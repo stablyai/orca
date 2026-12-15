@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useRef, useState } from 'react'
 import {
   ArrowLeft,
   Check,
@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -21,13 +22,13 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { GitHubUserAvatar } from '@/components/github/github-user-avatar'
-import { formatRelativeTime } from '@/components/github/work-item-state-presentation'
 import { HostedReviewUnlinkMenuItem } from '@/components/source-control/HostedReviewUnlinkMenuItem'
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
+import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
-import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
+import { useNow } from '@/lib/window-activity/use-now'
+import { formatCompactDuration } from '../../../../../../shared/agent-status/presentation/agent-row-decay-state'
 import { parseGitHubItemRepository } from '../../../../../../shared/github/work-items/work-item-target'
 import type { HostedReviewInfo as ChecksPanelReview } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import {
@@ -35,56 +36,55 @@ import {
   getTerminalUrlSystemBrowserHint
 } from '../../../terminal-pane/links/terminal-link-open-hints'
 import { resolveChecksPanelHostedReviewModifierDestination } from '../review-actions/checks-panel-hosted-review-click-routing'
+import type { PullRequestHeaderOverflowAction } from '../../hosted-review/provider-actions/use-pull-request-header-actions'
+import { HostedReviewActionError } from '../../hosted-review/provider-actions/HostedReviewStateActions'
 import type { ChecksPanelActiveContentModel } from './active-content-props'
 import { getPullRequestStateIcon } from './pull-request-state-icon'
 
-export const formatPullRequestHeaderAge = (
-  rel: string | null,
-  t: (key: string, fallback: string, vars?: Record<string, string>) => string
-) => (rel ? t('pullRequestSidebar.updatedAge', 'Updated {{time}}', { time: rel }) : null)
-
+const COMPACT_HEADER_WIDTH = 320
+const FULL_DATE_OPTIONS: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle: 'short' }
 const SPIN = 'animate-spin motion-reduce:animate-none'
+
+export function formatPullRequestHeaderAge(
+  iso: string | null | undefined,
+  now: number,
+  t: Pick<Translate, never> &
+    ((key: string, fallback: string, vars?: Record<string, string>) => string)
+): string | null {
+  if (!iso) {
+    return null
+  }
+  const ts = Date.parse(iso)
+  if (!Number.isFinite(ts)) {
+    return null
+  }
+  const delta = Math.max(0, now - ts)
+  if (delta < 60_000) {
+    return t('auto.components.dashboard.DashboardAgentRow.justNow', 'just now')
+  }
+  return t('auto.components.dashboard.DashboardAgentRow.timeAgo', '{{duration}} ago', {
+    duration: formatCompactDuration(delta)
+  })
+}
 
 export function PullRequestSidebarHeader(props: {
   review: ChecksPanelReview
   model: Omit<ChecksPanelActiveContentModel, 'titleInputRef'>
   titleInputRef: React.RefObject<HTMLInputElement | null>
-  author?: string | null
-  authorAvatarUrl?: string | null
   isClosingReview?: boolean
   onCloseReview?: () => void
   onBack?: () => void
   hideLinkActions?: boolean
-  children?: React.ReactNode
+  inlineActions?: React.ReactNode
+  overflowAction?: PullRequestHeaderOverflowAction | null
+  actionError?: string | null
 }): React.JSX.Element {
   const { review, model, titleInputRef, onCloseReview } = props
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const [repoId, prNum] = [model.repo?.id, model.pr?.number]
-  const cachedPair = useAppStoreKeyWhen(
-    Boolean(!props.author && repoId && prNum),
-    'workItemsCache',
-    (cache) => {
-      for (const { data } of Object.values(cache)) {
-        const hit = data?.find(
-          (i) =>
-            i.type === 'pr' &&
-            i.repoId === repoId &&
-            i.number === prNum &&
-            i.author &&
-            (!review.url || i.url === review.url)
-        )
-        if (hit?.author) {
-          return `${hit.author}\0${hit.authorAvatarUrl ?? ''}`
-        }
-      }
-      return null
-    },
-    null
-  )
-  const [cachedAuthor, cachedAvatar] = cachedPair?.split('\0') ?? [null, null]
-  const author = props.author ?? cachedAuthor
-  const authorAvatarUrl = props.authorAvatarUrl ?? cachedAvatar
+  const now = useNow(60_000)
+  const containerRef = useRef<HTMLDivElement | null>(null)
+  const [compactMenu, setCompactMenu] = useState(false)
   const isGitLab = review.provider === 'gitlab'
   const [numberLabel, hostLabel, shortLabel] = isGitLab
     ? [`!${review.number}`, 'GitLab', 'MR']
@@ -111,10 +111,11 @@ export function PullRequestSidebarHeader(props: {
   const hint =
     modDest &&
     (modDest === 'orca' ? getTerminalUrlOrcaBrowserHint() : getTerminalUrlSystemBrowserHint())
-  const ageText = formatPullRequestHeaderAge(
-    review.updatedAt ? formatRelativeTime(review.updatedAt, intlLocale) : null,
-    t
-  )
+  const ageText = formatPullRequestHeaderAge(review.updatedAt, now, t)
+  const updatedTs = review.updatedAt ? Date.parse(review.updatedAt) : Number.NaN
+  const fullDateTooltip = Number.isFinite(updatedTs)
+    ? uiDateTimeFormat(FULL_DATE_OPTIONS, intlLocale).format(new Date(updatedTs))
+    : null
   const editTitleLabel = t('pullRequestSidebar.editTitle', 'Click to edit title')
   const iconBtn = { type: 'button', size: 'icon-xs' } as const
   const SaveIcon = model.titleSaving ? LoaderCircle : Check
@@ -123,15 +124,16 @@ export function PullRequestSidebarHeader(props: {
       () => toast.success(t('pullRequestSidebar.linkCopied', 'Link copied')),
       () => toast.error(t('pullRequestSidebar.copyLinkFailed', 'Could not copy link'))
     )
+  const showOverflowItem = Boolean(props.overflowAction && compactMenu)
 
   return (
-    <div className="flex flex-col px-4 pt-[13px] pb-[14px]">
-      <div className="flex min-h-[22px] items-center gap-[5px] text-xs">
+    <div ref={containerRef} className="@container flex flex-col px-4 pt-[13px] pb-[14px]">
+      <div className="flex min-h-7 items-center gap-1.5">
         {props.onBack && (
           <Button
             {...iconBtn}
             variant="ghost-muted"
-            className="-ml-1"
+            className="-ml-1 shrink-0"
             aria-label={t('pullRequestSidebar.backToList', 'Back to pull requests')}
             onClick={props.onBack}
           >
@@ -140,22 +142,48 @@ export function PullRequestSidebarHeader(props: {
         )}
         <button
           type="button"
-          className="-ml-[3px] inline-flex min-w-0 cursor-pointer items-center gap-[5px] rounded px-[3px] py-px text-xs font-medium text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          className="-ml-[3px] inline-flex min-w-0 flex-1 cursor-pointer items-center gap-[5px] rounded px-[3px] py-px text-sm font-normal text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           title={hint ? `${openLabel}. ${hint}` : openLabel}
           onClick={model.handleOpenPR}
         >
-          <StateIcon className={cn('size-[13px] shrink-0', tone)} />
-          {repoSlug && <span className="truncate">{repoSlug}</span>}
+          <StateIcon className={cn('size-4 shrink-0', tone)} />
+          {repoSlug && <span className="min-w-0 truncate">{repoSlug}</span>}
           <span className={cn('shrink-0 font-medium tabular-nums', tone)}>{numberLabel}</span>
         </button>
-        <span className="flex-1" />
-        <DropdownMenu>
+        {props.inlineActions && (
+          <div className="flex shrink-0 items-center gap-1.5">{props.inlineActions}</div>
+        )}
+        <DropdownMenu
+          onOpenChange={(open) => {
+            if (open) {
+              setCompactMenu((containerRef.current?.clientWidth ?? 0) < COMPACT_HEADER_WIDTH)
+            }
+          }}
+        >
           <DropdownMenuTrigger asChild>
-            <Button {...iconBtn} variant="ghost-muted" aria-label={moreLabel} title={moreLabel}>
+            <Button
+              {...iconBtn}
+              variant="ghost-muted"
+              className="shrink-0"
+              aria-label={moreLabel}
+              title={moreLabel}
+            >
               <Ellipsis className="size-3.5" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-52 [&_svg]:size-3.5">
+            {showOverflowItem && props.overflowAction && (
+              <>
+                <DropdownMenuItem
+                  disabled={props.overflowAction.disabled}
+                  onSelect={props.overflowAction.onSelect}
+                >
+                  {props.overflowAction.icon}
+                  {props.overflowAction.label}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+              </>
+            )}
             <DropdownMenuItem
               disabled={model.isRefreshing}
               onSelect={() => void model.handleRefresh()}
@@ -256,25 +284,33 @@ export function PullRequestSidebarHeader(props: {
           <span className="min-w-0 flex-1 break-words text-[15.5px] font-semibold leading-[1.32] tracking-[-0.015em] text-foreground">
             {review.title}
           </span>
-          <Pencil className="mt-[3px] size-3 shrink-0 text-muted-foreground/60 transition-opacity can-hover:opacity-0 group-hover/title:opacity-100" />
+          <Pencil className="mt-[3px] size-3 shrink-0 text-muted-foreground/70 transition-opacity can-hover:opacity-0 group-hover/title:opacity-100" />
         </button>
       )}
-      {(author || ageText) && (
-        <div className="mt-[7px] flex items-center gap-1.5 text-xs text-muted-foreground">
-          {author && (
-            <GitHubUserAvatar
-              login={author}
-              avatarUrl={authorAvatarUrl || null}
-              title={author}
-              className="size-[18px] text-[9px]"
-            />
-          )}
-          {author && <span className="truncate font-medium text-foreground/85">{author}</span>}
-          {author && ageText && <span className="text-muted-foreground/60">·</span>}
-          {ageText && <span className="shrink-0">{ageText}</span>}
+      {ageText && (
+        <TooltipProvider>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <time
+                dateTime={review.updatedAt}
+                className="mt-1 inline-block w-fit whitespace-nowrap text-xs text-muted-foreground"
+              >
+                {ageText}
+              </time>
+            </TooltipTrigger>
+            {fullDateTooltip && (
+              <TooltipContent side="bottom" sideOffset={4}>
+                {fullDateTooltip}
+              </TooltipContent>
+            )}
+          </Tooltip>
+        </TooltipProvider>
+      )}
+      {props.actionError && (
+        <div className="mt-1.5">
+          <HostedReviewActionError message={props.actionError} />
         </div>
       )}
-      {props.children}
     </div>
   )
 }

@@ -10,6 +10,7 @@ import type { GitHubWorkItemDetails } from '../../../../../../shared/github/work
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { translate } from '@/i18n/i18n'
 import { callGitHubTargetOperation } from '@/lib/work-items/github/github-work-item-target-request'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 
 export function callSidebarGitHub<P extends Record<string, unknown>, T>(
@@ -58,13 +59,19 @@ export function usePullRequestSidebarDetails(
   const prPrefix = repo && pr ? `${repo.id}:${slug}:${pr.number}:` : null
   const reqKey =
     visible && prPrefix ? `${prPrefix}${pr?.headSha ?? ''}:${pr?.updatedAt ?? ''}` : null
-  const [st, setSt] = useState<{ key: string | null; details: GitHubWorkItemDetails | null }>({
+  const [st, setSt] = useState<{
+    key: string | null
+    details: GitHubWorkItemDetails | null
+    error: string | null
+  }>({
     key: null,
-    details: null
+    details: null,
+    error: null
   })
   const [nonce, setNonce] = useState(0)
   const same = Boolean(prPrefix && st.key?.startsWith(prPrefix))
   const details = same ? st.details : null
+  const error = same && !details ? st.error : null
   const ref = useRef({ repo, pr, has: false })
   const fetched = useRef<string | null>(null)
   useEffect(() => {
@@ -78,27 +85,35 @@ export function usePullRequestSidebarDetails(
       return
     }
     let off = false
-    const done = (next: GitHubWorkItemDetails | null, keep: boolean) => {
+    const done = (next: GitHubWorkItemDetails | null, err: string | null) => {
       if (!off) {
         fetched.current = tok
-        setSt((x) => ({
-          key: reqKey,
-          details: keep && x.key?.startsWith(prPrefix) ? x.details : next
-        }))
+        setSt((x) => {
+          const kept = err && x.key?.startsWith(prPrefix) ? x.details : null
+          return {
+            key: reqKey,
+            details: kept ?? next,
+            error: kept ? null : err
+          }
+        })
       }
     }
     const q = { number: p.number, type: 'pr' as const }
     const o = { ownerRepo: p.prRepo, read: true }
+    const fallbackErr = translate('pullRequestSidebar.couldNotLoadDetails', "Couldn't load details")
     void callSidebarGitHub(r, 'github.workItemDetails', q, window.api.gh.workItemDetails, o).then(
-      (d) => done(d ?? null, false),
-      () => done(null, true)
+      (d) => (d ? done(d, null) : done(null, fallbackErr)),
+      (e: unknown) => done(null, readIpcErrorDetail(e) ?? fallbackErr)
     )
     return () => {
       off = true
     }
   }, [reqKey, prPrefix, nonce])
 
-  const reloadDetails = useCallback(() => setNonce((n) => n + 1), [])
+  const reloadDetails = useCallback(() => {
+    setSt((x) => (x.error ? { key: null, details: null, error: null } : x))
+    setNonce((n) => n + 1)
+  }, [])
   const setBody = useCallback((body: string, bodyImageUrls?: Record<string, string>) => {
     if (!ref.current.has) {
       return setNonce((n) => n + 1)
@@ -106,5 +121,5 @@ export function usePullRequestSidebarDetails(
     const patch = bodyImageUrls ? { body, bodyImageUrls } : { body }
     setSt((x) => (x.details ? { ...x, details: { ...x.details, ...patch } } : x))
   }, [])
-  return { details, loading: Boolean(reqKey && !same), reloadDetails, setBody }
+  return { details, loading: Boolean(reqKey && !same), error, reloadDetails, setBody }
 }

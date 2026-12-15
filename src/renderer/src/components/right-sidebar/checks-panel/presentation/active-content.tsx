@@ -27,18 +27,17 @@ import { PullRequestSidebarHeader } from './pull-request-sidebar-header'
 import { PullRequestProperties } from './pull-request-properties'
 import { PullRequestDescriptionSection } from './pull-request-description-section'
 import { usePullRequestSidebarDetails } from '../review-data/use-pull-request-sidebar-details'
+import { derivePullRequestSidebarDetailsState } from '../review-data/pull-request-sidebar-detail-state'
 import { selectPullRequestAiActions } from '../../hosted-review/provider-actions/HostedReviewStateActions'
 import {
-  PullRequestPrimaryActionRow,
   useHostedReviewActionModel,
   type PullRequestPrimaryAiAction
 } from '../../hosted-review/provider-actions/HostedReviewActions'
+import { usePullRequestHeaderActions } from '../../hosted-review/provider-actions/use-pull-request-header-actions'
 
 function PullRequestHeaderWithActions({
   model,
   titleInputRef,
-  author,
-  authorAvatarUrl,
   aiBlocker,
   hasPendingChecks,
   onBack,
@@ -47,8 +46,6 @@ function PullRequestHeaderWithActions({
 }: {
   model: Omit<ChecksPanelActiveContentModel, 'titleInputRef'>
   titleInputRef: React.RefObject<HTMLInputElement | null>
-  author?: string | null
-  authorAvatarUrl?: string | null
   aiBlocker: PullRequestPrimaryAiAction | null
   hasPendingChecks: boolean
   onBack?: () => void
@@ -64,16 +61,29 @@ function PullRequestHeaderWithActions({
     worktree,
     onRefreshReview: model.refreshHostedReviewAfterMutation
   })
+  const { inlineActions, overflowAction, actionError } = usePullRequestHeaderActions({
+    review,
+    worktree,
+    actions,
+    aiBlocker,
+    hasPendingChecks,
+    hideDeleteWorkspace
+  })
   return (
     <PullRequestSidebarHeader
-      {...{ review, model, titleInputRef, author, authorAvatarUrl, onBack, hideLinkActions }}
+      {...{
+        review,
+        model,
+        titleInputRef,
+        onBack,
+        hideLinkActions,
+        inlineActions,
+        overflowAction,
+        actionError
+      }}
       isClosingReview={actions.stateUpdating !== null || actions.merging || actions.readying}
       onCloseReview={() => void actions.handleCloseReview()}
-    >
-      <PullRequestPrimaryActionRow
-        {...{ review, worktree, actions, aiBlocker, hasPendingChecks, hideDeleteWorkspace }}
-      />
-    </PullRequestSidebarHeader>
+    />
   )
 }
 
@@ -149,9 +159,28 @@ export function ChecksPanelActiveContent({
   const {
     details,
     loading: detailsLoading,
+    error: detailsError,
     reloadDetails,
     setBody
   } = usePullRequestSidebarDetails(repo, githubPr, isPanelVisible)
+  const detailStates = derivePullRequestSidebarDetailsState({
+    isGitHub: Boolean(githubPr && repo),
+    details,
+    detailsLoading,
+    detailsError,
+    reviewDecision: activeReview?.reviewDecision,
+    checks,
+    gitLabPipelineCheck,
+    checksLoaded,
+    checksLoading: model.checksLoading,
+    coldChecks,
+    checksError: manualRefreshError ? null : model.checksError,
+    commentsCount: comments.length,
+    commentsLoaded,
+    commentsLoading,
+    coldComments,
+    commentsError: manualRefreshError ? null : commentsError
+  })
   const stableReviewKey = checksPanelReviewStableKey(stateRequestKey)
   const unresolvedCommentGroups = useMemo(
     () => groupPRComments(comments).filter((group) => !isResolvedPRCommentGroup(group)),
@@ -213,16 +242,12 @@ export function ChecksPanelActiveContent({
         <PullRequestHeaderWithActions
           {...{ model, aiBlocker, hasPendingChecks, onBack, hideLinkActions, hideDeleteWorkspace }}
           titleInputRef={model.titleInputRef}
-          author={details?.item.author}
-          authorAvatarUrl={details?.item.authorAvatarUrl}
         />
       ) : (
         <PullRequestSidebarHeader
           {...{ model, onBack, hideLinkActions }}
           review={activeReview}
           titleInputRef={model.titleInputRef}
-          author={details?.item.author}
-          authorAvatarUrl={details?.item.authorAvatarUrl}
         />
       )}
       {(detachedHeadDisplay || (activeReview.provider === 'github' && pr?.stack)) && (
@@ -252,9 +277,8 @@ export function ChecksPanelActiveContent({
         key={`desc:${stableReviewKey}`}
         repo={repo}
         pr={githubPr}
-        body={details ? details.body : null}
-        bodyImageUrls={details?.bodyImageUrls}
-        loading={detailsLoading}
+        descriptionState={detailStates.description}
+        onRetry={reloadDetails}
         onBodySaved={setBody}
       />
       <PullRequestActivitySection

@@ -41,14 +41,14 @@ type Filter = 'all' | 'comments' | 'agents'
 type Entry = Ev | { type: 'thread'; key: string; t: number; agent: boolean; group: PRCommentGroup }
 
 const FOCUS = 'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring'
-const TAB = `inline-flex h-[22px] cursor-pointer items-center gap-1 rounded-[5px] px-[7px] text-[11.5px] font-medium text-muted-foreground/70 transition-colors hover:text-muted-foreground ${FOCUS}`
+const TAB = `inline-flex h-[22px] cursor-pointer items-center gap-1 rounded-[5px] px-[7px] text-xs font-medium text-muted-foreground/70 transition-colors hover:text-muted-foreground ${FOCUS}`
 const SPIN = 'animate-spin motion-reduce:animate-none'
 const IBTN = `inline-flex size-6 cursor-pointer items-center justify-center transition-colors disabled:pointer-events-none ${FOCUS}`
 const ATTACH_CLS = `${IBTN} rounded-[5px] text-muted-foreground/70 hover:bg-accent/50 hover:text-foreground disabled:opacity-40`
 const AREA =
-  'min-h-[44px] w-full resize-none border-0 bg-transparent px-2.5 pb-1 pt-2 text-[12.5px] leading-[1.45] text-foreground outline-none placeholder:text-muted-foreground/65'
+  'min-h-[44px] w-full resize-none border-0 bg-transparent px-2.5 pb-1 pt-2 text-[12.5px] leading-[1.45] text-foreground outline-none placeholder:text-muted-foreground/70'
 const COMP =
-  'mt-1 flex flex-col overflow-hidden rounded-lg border border-border bg-background/60 transition-colors focus-within:border-muted-foreground/50'
+  'mt-1 flex flex-col overflow-hidden rounded-lg border border-border bg-background/60 transition-colors focus-within:border-muted-foreground/70'
 
 function IconBtn({
   label,
@@ -256,7 +256,7 @@ export function PullRequestActivitySection(
     : undefined
   const qDis = p.commentsLoading || p.resolveCommentsWithAIDisabled
   const qTip = p.resolveCommentsWithAIDisabled ? p.resolveCommentsWithAIDisabledReason : undefined
-  const sendCls = `${IBTN} rounded-md ${ready ? 'bg-primary text-primary-foreground hover:opacity-90' : 'bg-secondary text-muted-foreground/60'}`
+  const sendCls = `${IBTN} rounded-md ${ready ? 'bg-primary text-primary-foreground hover:opacity-90' : 'bg-secondary text-muted-foreground/70'}`
   const pickFile = () => fileRef.current?.click()
   const hideEmpty =
     Boolean(p.commentsError && comments.length === 0) ||
@@ -282,9 +282,7 @@ export function PullRequestActivitySection(
             >
               {lbl}
               {id === 'comments' && unresolved > 0 && (
-                <span className="text-[10.5px] text-muted-foreground tabular-nums">
-                  {unresolved}
-                </span>
+                <span className="tabular-nums">{unresolved}</span>
               )}
             </button>
           ))}
@@ -336,7 +334,7 @@ export function PullRequestActivitySection(
           )}
         </div>
       ) : hideEmpty ? null : (
-        <div className="py-1 text-xs text-muted-foreground/75">{emptyTxt}</div>
+        <div className="py-1 text-xs text-muted-foreground/70">{emptyTxt}</div>
       )}
       {onAddComment && (
         <div className={COMP}>
@@ -389,7 +387,7 @@ export function PullRequestActivitySection(
             </IconBtn>
           </div>
           {err && (
-            <div className="border-t border-border/60 px-2.5 py-1 text-[11px] text-destructive">
+            <div className="border-t border-border/60 px-2.5 py-1 text-xs text-destructive">
               {err}
             </div>
           )}

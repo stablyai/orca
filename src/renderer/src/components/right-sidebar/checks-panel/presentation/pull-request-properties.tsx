@@ -123,7 +123,7 @@ function ConflictPropertyRow({ model }: { model: Model }) {
           </Button>
           <Button {...ACT_BTN} onClick={onCopy}>
             <Copy className="size-3" />
-            {t('auto.components.right.sidebar.checks.panel.content.084c516efb', 'Copy commands')}
+            {t('auto.components.right.sidebar.checks.panel.content.084c516efb', 'Copy Commands')}
           </Button>
         </div>
       </div>
@@ -277,8 +277,8 @@ export function PullRequestProperties(p: Props): React.JSX.Element {
           )}
           {(additions != null || deletions != null) && (
             <span className={DIFF_CLS}>
-              <span className="text-status-success">+{additions ?? 0}</span>
-              <span className="text-destructive">−{deletions ?? 0}</span>
+              <span className="text-[color:var(--git-decoration-added)]">+{additions ?? 0}</span>
+              <span className="text-[color:var(--git-decoration-deleted)]">-{deletions ?? 0}</span>
             </span>
           )}
         </div>

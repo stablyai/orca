@@ -273,7 +273,7 @@ export function ChecksPanelEmptyContent({
             <DetachedHeadBadge display={detachedHeadDisplay} side="bottom" />
           </div>
         )}
-        <div className="text-[13.5px] font-semibold text-foreground">{emptyStateCopy.title}</div>
+        <div className="text-sm font-medium text-foreground">{emptyStateCopy.title}</div>
         <div className="text-xs text-muted-foreground">{emptyStateCopy.description}</div>
         {!refreshFailure && reviewState.detail ? (
           <div className="text-xs text-muted-foreground">{reviewState.detail}</div>

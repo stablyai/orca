@@ -47,11 +47,11 @@ import type { PRCommentsListProps } from '../comments/use-comments-list-state'
 
 const SPIN = 'animate-spin motion-reduce:animate-none'
 const ACT =
-  'inline-flex h-[22px] shrink-0 cursor-pointer items-center gap-1 rounded-[5px] px-1.5 text-[11.5px] text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring'
+  'inline-flex h-[22px] shrink-0 cursor-pointer items-center gap-1 rounded-[5px] px-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring'
 const FIELD =
   'rounded-md border border-input bg-background text-xs text-foreground outline-none focus:ring-1 focus:ring-ring'
 const LOC =
-  'min-w-0 truncate rounded px-1 font-mono text-[11px] text-muted-foreground hover:bg-accent/50 hover:text-foreground'
+  'min-w-0 truncate rounded px-1 font-mono text-2xs text-muted-foreground hover:bg-accent/50 hover:text-foreground'
 const RAIL = 'ml-[9px] flex min-w-0 flex-col gap-1.5 border-l border-panel-border pl-4'
 const MD_CLS = getPRCommentPresentationClasses().commentBodyMarkdown
 
@@ -81,17 +81,17 @@ export function ActivityEventRow(p: { e: ActivityEventEntry; now: number }): Rea
   const { e, now } = p
   const [Icon, tone] = ICONS[e.ic]
   return (
-    <div className="flex min-w-0 items-start gap-2.5 text-xs leading-[1.45] text-muted-foreground">
-      <span className="flex h-[18px] w-4 shrink-0 items-center justify-center">
-        <Icon className={cn('size-[13px]', tone)} />
+    <div className="flex min-w-0 items-start gap-2 text-xs leading-[1.45] text-muted-foreground">
+      <span className="flex size-[18px] shrink-0 items-center justify-center">
+        <Icon className={cn('size-3.5', tone)} />
       </span>
       <div className="min-w-0 flex-1 break-words">
         {e.pre && `${e.pre} `}
         {e.actor && <span className="font-medium text-foreground">{e.actor}</span>}
         {e.txt && `${e.actor ? ' ' : ''}${e.txt}`}
-        {e.code && <code className="ml-1 font-mono text-[11px]">{e.code}</code>}
+        {e.code && <code className="ml-1 font-mono text-2xs">{e.code}</code>}
         {e.at && (
-          <span className="ml-1.5 whitespace-nowrap text-[11px] text-muted-foreground/70">
+          <span className="ml-1.5 whitespace-nowrap text-2xs tabular-nums text-muted-foreground/70">
             {formatPrCommentRelativeTime(e.at, now, t)}
           </span>
         )}
@@ -158,9 +158,9 @@ export function ReviewCommentThread(
   }
   const busy = resolving || inFlight
   const resIcon = busy ? (
-    <LoaderCircle className={cn('size-3 shrink-0', SPIN)} />
+    <LoaderCircle className={cn('size-3.5 shrink-0', SPIN)} />
   ) : (
-    <Check className="size-3 shrink-0" />
+    <Check className="size-3.5 shrink-0" />
   )
   const doResolve = (next: boolean) => {
     if (!tid || !onResolve || busy) {
@@ -176,10 +176,10 @@ export function ReviewCommentThread(
   const canResolve = Boolean(tid && onResolve && actionState === 'open')
   if (isResolved && !peekResolved) {
     const txt = t('pullRequestSidebar.resolvedBy', 'Resolved · {{author}}', { author: root.author })
-    const locCls = 'min-w-0 truncate font-mono text-[11px] text-muted-foreground/80'
+    const locCls = 'min-w-0 truncate font-mono text-2xs text-muted-foreground/70'
     return (
-      <div className="flex min-w-0 items-center gap-1.5 pl-6 text-[11.5px] text-muted-foreground/80">
-        {resIcon}
+      <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground/70">
+        <span className="flex size-[18px] shrink-0 items-center justify-center">{resIcon}</span>
         <button
           type="button"
           className="min-w-0 cursor-pointer truncate text-left hover:text-foreground"
@@ -227,8 +227,8 @@ export function ReviewCommentThread(
         ? () => setEdit({ id: c.id, draft: c.body, saving: false })
         : undefined
     const onDel = mut && onDeleteComment ? () => onDeleteComment(c) : undefined
-    const cls = cn('flex min-w-0 items-center', isRoot ? 'gap-2 text-xs' : 'gap-1.5 text-[11.5px]')
-    const av = isRoot ? 'size-[18px] shrink-0 text-[9px]' : 'size-4 shrink-0 text-[8px]'
+    const cls = cn('flex min-w-0 items-center', isRoot ? 'gap-2 text-xs' : 'gap-1.5 text-xs')
+    const av = isRoot ? 'size-[18px] shrink-0 text-3xs' : 'size-4 shrink-0 text-3xs'
     return (
       <div className={cls}>
         <GitHubUserAvatar login={c.author} avatarUrl={c.authorAvatarUrl} className={av} />
@@ -236,14 +236,14 @@ export function ReviewCommentThread(
           {c.author}
         </span>
         {isRoot && isBotPRComment(c, bots) && (
-          <span className="shrink-0 rounded bg-secondary px-1 py-px text-[10px] text-muted-foreground">
+          <span className="shrink-0 rounded-full bg-secondary px-1.5 py-px text-3xs font-medium text-muted-foreground">
             {t('pullRequestSidebar.botTag', 'bot')}
           </span>
         )}
         {isRoot && (
           <CommentLocationLabel comment={c} className={LOC} onOpenLocation={onOpenLocation} />
         )}
-        <span className="ml-auto shrink-0 text-[11px] text-muted-foreground/75">
+        <span className="ml-auto shrink-0 text-2xs tabular-nums text-muted-foreground/70">
           {formatPrCommentRelativeTime(c.createdAt, now, t)}
         </span>
         <CopyButton text={buildCopyText(c)} />
@@ -398,7 +398,7 @@ export function ReviewCommentThread(
               {replyLbl}
             </Button>
           </div>
-          {reply.err && <div className="text-[11px] text-destructive">{reply.err}</div>}
+          {reply.err && <div className="text-xs text-destructive">{reply.err}</div>}
         </div>
       )}
     </div>

@@ -88,7 +88,7 @@ export function HostedReviewActionError({
 }: {
   message: string | null
 }): React.JSX.Element | null {
-  return message ? <div className="text-[10px] text-destructive break-words">{message}</div> : null
+  return message ? <div className="text-xs text-destructive break-words">{message}</div> : null
 }
 
 export function DraftReviewActions(p: {
@@ -191,7 +191,7 @@ export function MergedReviewActions({
         <Trash2 className="size-3.5" />
       )}
       {isDeletingWorktree
-        ? t('auto.components.right.sidebar.HostedReviewActions.eefd50457e', 'Deleting...')
+        ? t('auto.components.right.sidebar.HostedReviewActions.eefd50457e', 'Deleting…')
         : deleteLabel}
     </Button>
   )

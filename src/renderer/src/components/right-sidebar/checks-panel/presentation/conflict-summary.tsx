@@ -177,7 +177,7 @@ function MergeabilityRecalculationCommandBox({
           {copied ? <Check className="size-3" /> : <Copy className="size-3" />}
           {copied
             ? t('auto.components.right.sidebar.checks.panel.content.1e53e45072', 'Copied')
-            : t('auto.components.right.sidebar.checks.panel.content.084c516efb', 'Copy commands')}
+            : t('auto.components.right.sidebar.checks.panel.content.084c516efb', 'Copy Commands')}
         </Button>
       </div>
       <pre className="scrollbar-sleek mt-2 max-h-28 overflow-auto whitespace-pre-wrap break-all rounded-md border border-border bg-background px-2 py-1.5 font-mono text-[10px] leading-4 text-foreground">
