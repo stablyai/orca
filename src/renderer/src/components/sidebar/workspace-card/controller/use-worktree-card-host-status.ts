@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
 
 import {
+  getWorktreeExecutionHostId,
   isRuntimeOwnedSshTargetId,
   parseExecutionHostId,
   toRuntimeExecutionHostId
@@ -8,6 +9,13 @@ import {
 import { getHostDisplayLabelOverrides } from '../../../../../../shared/execution-host/host-setting-overrides'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type { RuntimeEnvironmentStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
+import { parseRelayedWslHostEnvironmentId } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import {
+  formatRelayedWslHostLabel,
+  relayedWslHostOf,
+  subscribeRelayedWslHosts
+} from '../../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import { translate } from '@/i18n/i18n'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { hydrateRuntimeEnvironmentSshState } from '@/runtime/hosts/ssh/runtime-environment-ssh-state'
 import { isRuntimeHostKnownUnreachable } from '@/runtime/hosts/connections/runtime-host-connection-state'
@@ -131,6 +139,30 @@ export function useWorktreeCardHostStatus({
   const runtimeHostLabel = runtimeHostId
     ? (getHostDisplayLabelOverrides(settings).get(runtimeHostId) ?? runtimeEnvironmentName)
     : null
+  const rowHost = getWorktreeExecutionHostId(worktree, repo, runtimeHostId ?? undefined)
+  const parsedRowHost = parseExecutionHostId(rowHost)
+  const relay =
+    parsedRowHost?.kind === 'runtime'
+      ? parseRelayedWslHostEnvironmentId(parsedRowHost.environmentId)
+      : null
+  const listedRelay = useSyncExternalStore(
+    relay ? subscribeRelayedWslHosts : subscribeToNothing,
+    () => relayedWslHostOf(rowHost),
+    getNull
+  )
+  const pairedName = useAppStoreKeyWhen(
+    Boolean(relay),
+    'runtimeEnvironments',
+    (environments) =>
+      relay ? getRuntimeEnvironmentName(environments, relay.pairedEnvironmentId) : null,
+    null
+  )
+  const machine = pairedName || listedRelay?.pairedName
+  const distro = listedRelay?.distro || relay?.hostEnvironmentId.replace(/^wsl:/, '')
+  const relayedWslHostLabel = relay
+    ? (getHostDisplayLabelOverrides(settings).get(rowHost) ??
+      (distro && machine ? formatRelayedWslHostLabel(distro, machine, translate) : null))
+    : null
   // Missing runtime probe data means unknown, not disconnected.
   const isRuntimeDisconnected = useRuntimeHostDisconnected(runtimeOwnerEnvironmentId || null)
   // Reconnecting hosts are not 'disconnected', but a request to one only waits out the connect bound.
@@ -163,6 +195,7 @@ export function useWorktreeCardHostStatus({
     parsedRepoHost,
     runtimeHostId,
     runtimeHostLabel,
+    relayedWslHostLabel,
     isRuntimeDisconnected,
     isRuntimeKnownUnreachable,
     sshTargetLabel
