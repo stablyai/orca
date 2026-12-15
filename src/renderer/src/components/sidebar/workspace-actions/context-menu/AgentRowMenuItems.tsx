@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Folder, SquareArrowOutUpRight } from 'lucide-react'
+import { Folder, Pencil, SquareArrowOutUpRight } from 'lucide-react'
 import {
   DropdownMenuContent,
   DropdownMenuItem,
@@ -18,6 +18,7 @@ export function AgentRowAwareMenuContent({
   agentRow,
   worktreeId,
   openedFromKeyboard,
+  onRenameChat,
   onClose,
   children,
   ...props
@@ -25,6 +26,7 @@ export function AgentRowAwareMenuContent({
   agentRow: AgentRowMenuTarget | null
   worktreeId: string
   openedFromKeyboard: boolean
+  onRenameChat?: () => void
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -53,6 +55,7 @@ export function AgentRowAwareMenuContent({
             key={agentRow.event.timeStamp}
             target={agentRow}
             worktreeId={worktreeId}
+            onRenameChat={onRenameChat}
             onClose={onClose}
           />
           <DropdownMenuSeparator />
@@ -76,10 +79,12 @@ export function AgentRowAwareMenuContent({
 function AgentRowMenuItems({
   target,
   worktreeId,
+  onRenameChat,
   onClose
 }: {
   target: AgentRowMenuTarget
   worktreeId: string
+  onRenameChat?: () => void
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -99,6 +104,12 @@ function AgentRowMenuItems({
         <SquareArrowOutUpRight className="size-3.5" />
         {t('components.sidebar.agentRowMenu.open', 'Open')}
       </DropdownMenuItem>
+      {onRenameChat ? (
+        <DropdownMenuItem onSelect={onRenameChat}>
+          <Pencil className="size-3.5" />
+          {t('components.tab.bar.chatRename.label', 'Rename chat')}
+        </DropdownMenuItem>
+      ) : null}
       {tab ? (
         <CopyTabIdMenuItem
           reference={tab.reference}

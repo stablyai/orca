@@ -7,7 +7,8 @@ import { getAgentRowConversationName } from '../../../../../shared/agent-status/
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { structuredChatDisplayName } from '../../../../../shared/agent-session/view/structured-chat-row-name'
 import { resolveAgentRowPaneLiveTitle } from './agent-row-pane-live-title'
-import { structuredChatTabById } from '@/lib/agent-session/tab-identity/structured-chat-tab-index'
+import { chatPaneKeySessionId } from '../../../../../shared/agent-session/view/chat-pane-address'
+import { structuredChatTabForAgentRow } from '@/lib/agent-session/tab-identity/structured-chat-tab-index'
 import { useStructuredChatTabNaming } from '@/runtime/native-chat/naming/structured-conversation-name'
 import type { AppState } from '@/store/types'
 import type { DashboardAgentRow } from './dashboard-agent-row'
@@ -56,10 +57,16 @@ export function useAgentRowConversationNaming(agent: DashboardAgentRow): {
       ? undefined
       : getIndexedTab(s.tabsByWorktree[agent.tab.worktreeId], agent.tab.id)
   )
+  const sessionId = chatPaneKeySessionId(agent.paneKey)
   const structuredTab = useAppStateValue((s) =>
     cannotOwnTabName
       ? undefined
-      : structuredChatTabById(s.unifiedTabsByWorktree, agent.tab.worktreeId, agent.tab.id)
+      : structuredChatTabForAgentRow(
+          s.unifiedTabsByWorktree,
+          agent.tab.worktreeId,
+          agent.tab.id,
+          sessionId
+        )
   )
   const chatNaming = useStructuredChatTabNaming(structuredTab)
   const homeBot = useBotForChatTab(

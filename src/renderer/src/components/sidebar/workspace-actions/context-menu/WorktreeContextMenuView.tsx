@@ -34,6 +34,12 @@ import {
   shouldUseNativeContextMenu
 } from './worktree-context-menu-policy'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
+import { worktreeRowChatRenameTarget } from './worktree-row-chat-rename-target'
+import { CHAT_PANE_ADDRESS_PREFIX } from '../../../../../../shared/agent-session/view/chat-pane-address'
+import {
+  isChatContextMenuPress,
+  type ChatRenameTarget
+} from '@/components/tab-bar/session-actions/chat-rename-target'
 import { AgentRowMenuTargetContext, type AgentRowMenuTarget } from './agent-row-menu-target'
 
 const AGENT_ROW_MENU_OPEN_ATTR = 'data-agent-row-menu-open'
@@ -64,6 +70,7 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
   } = model
   const portalScope = useId()
   const [openedFromAgentRow, setOpenedFromAgentRow] = useState(false)
+  const [chatTarget, setChatTarget] = useState<ChatRenameTarget | null>(null)
   const [openedWorkspaceClaim, setOpenedWorkspaceClaim] = useState<WorkspaceWindowClaim | null>(
     null
   )
@@ -95,12 +102,17 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
     event.preventDefault()
     contextMenuOpenedAtRef.current = Date.now()
     window.dispatchEvent(new Event(CLOSE_ALL_CONTEXT_MENUS_EVENT))
-    const nextWorktrees = fromPortal
-      ? [worktree]
-      : (onContextMenuSelect?.(event) ?? effectiveSelectedWorktrees)
     setDeveloperMenuRevealed(event.altKey)
-    setOpenedFromAgentRow(fromPortal || isFromWorkspaceAgentRow(event.currentTarget, event.target))
+    const fromAgentRow = fromPortal || isFromWorkspaceAgentRow(event.currentTarget, event.target)
+    setOpenedFromAgentRow(fromAgentRow)
+    const chat =
+      fromAgentRow && event.target instanceof Element
+        ? worktreeRowChatRenameTarget(worktree, event.target)
+        : null
+    const selection = !fromPortal && !chat ? onContextMenuSelect?.(event) : undefined
+    const nextWorktrees = fromPortal ? [worktree] : (selection ?? effectiveSelectedWorktrees)
     setOpenEvent(event.nativeEvent)
+    setChatTarget(chat)
     setContextWorktrees(nextWorktrees)
     const bounds = event.currentTarget.getBoundingClientRect()
     setMenuPoint({ x: event.clientX - bounds.left, y: event.clientY - bounds.top })
@@ -171,6 +183,15 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
       className="relative"
       data-agent-row-menu-scope={agentRow ? '' : undefined}
       {...{ [WORKTREE_CONTEXT_MENU_SCOPE_ATTR]: 'worktree' }}
+      onMouseDownCapture={(event) => {
+        if (
+          isChatContextMenuPress(event) &&
+          event.target instanceof Element &&
+          event.target.closest(`[data-workspace-agent-row^="${CHAT_PANE_ADDRESS_PREFIX}"]`)
+        ) {
+          event.preventDefault()
+        }
+      }}
       onContextMenuCapture={(event) => {
         if (
           !isEventTargetInsideCurrentTarget(event.currentTarget, event.target) ||
@@ -205,9 +226,14 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
           <LazyWorktreeContextMenuPopup
             model={model}
             openedFromAgentRow={openedFromAgentRow}
+            chatTarget={chatTarget}
             agentRow={matchedRow}
-            // Keyboard-opened contextmenu events carry no pointer type.
-            openedFromKeyboard={openEvent instanceof PointerEvent && openEvent.pointerType === ''}
+            // Chromium can report Shift+F10 as a mouse event with no button change.
+            openedFromKeyboard={
+              openEvent instanceof PointerEvent &&
+              (openEvent.pointerType === '' ||
+                (openEvent.pointerType === 'mouse' && openEvent.button === -1))
+            }
             workspaceClaim={openedWorkspaceClaim}
             windowDestinations={windowDestinations}
             onMenuOpenChange={handleMenuOpenChange}

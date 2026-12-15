@@ -4,7 +4,8 @@ import { DASHBOARD_MAX_LABEL_LENGTH } from '../../../../../shared/agent-status/p
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { resolveAgentRowPaneLiveTitle } from '../rows/agent-row-pane-live-title'
-import { structuredChatTabById } from '@/lib/agent-session/tab-identity/structured-chat-tab-index'
+import { chatPaneKeySessionId } from '../../../../../shared/agent-session/view/chat-pane-address'
+import { structuredChatTabForAgentRow } from '@/lib/agent-session/tab-identity/structured-chat-tab-index'
 import { projectedStructuredChatTabName } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import type { StructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import type { TerminalLayoutSnapshot } from '../../../../../shared/workspace-layout/terminal-tab-types'
@@ -48,7 +49,12 @@ export function rowConversationName(
   ) {
     return undefined
   }
-  const chat = structuredChatTabById(tabs, row.tab.worktreeId, row.tab.id)
+  const chat = structuredChatTabForAgentRow(
+    tabs,
+    row.tab.worktreeId,
+    row.tab.id,
+    chatPaneKeySessionId(row.paneKey)
+  )
   if (chat) {
     return projectedStructuredChatTabName(chat, names)
   }
