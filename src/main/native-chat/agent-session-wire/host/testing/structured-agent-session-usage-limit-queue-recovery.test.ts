@@ -505,7 +505,15 @@ it.each([
         expectedRuntimeFence: fence()
       })
       const id = mutation.envelope.clientOperationId
-      expect(await host.send(QUEUED_RIG_CALLER, mutation)).toMatchObject({ ok: true })
+      expect(
+        await host.send(QUEUED_RIG_CALLER, {
+          ...mutation,
+          expectedContinuationLaunch: {
+            runtimeFence: fence(),
+            launchFence: current.store.getRecord(SESSION)?.launchedAccount?.fence
+          }
+        })
+      ).toMatchObject({ ok: true })
       await current.settleAccepted(id, id)
       await appendUsageLimitedTurn(journal, {
         fence: fence(),

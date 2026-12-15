@@ -84,7 +84,10 @@ it.each(['claude', 'codex', 'manual'] as const)(
         expect(store.getRecord(SESSION)?.launchedAccount?.accountId).toBe(id())
       )
       const { journal } = await host.conversation(SESSION)
-      let userItemId: string | undefined
+      const worker = await rig.workingSend({ internal: true })
+      await rig.settleAccepted(worker, 'worker')
+      rig.dispatch.mockClear()
+      let userItemId = agentJournalSubmissionKey(worker)
       for (let n = 0; n < 7; n++) {
         now += 1000
         enabled = false

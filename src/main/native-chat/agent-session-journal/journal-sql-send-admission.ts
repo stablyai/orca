@@ -208,12 +208,11 @@ export function applyJournalSqlSendAdmission(
         })
       : superseded()
   }
+  const parent = operation.continuationOfTurnItemId
   if (
     !failedTurn &&
-    operation.continuationOfTurnItemId !== undefined &&
-    (queue ||
-      readJournalSqlSweepCut(eligibility.context)?.turnItemId !==
-        operation.continuationOfTurnItemId)
+    parent !== undefined &&
+    (queue || readJournalSqlSweepCut(eligibility.context)?.turnItemId !== parent)
   ) {
     return superseded()
   }
@@ -278,9 +277,7 @@ export function applyJournalSqlSendAdmission(
   const settled = settleCarried()
   const targetSel = input.targetSelection
   const switches =
-    targetSel !== undefined &&
-    eligibility.record !== null &&
-    targetSel.agent !== eligibility.record.provider
+    targetSel && eligibility.record && targetSel.agent !== eligibility.record.provider
   const targetOpts = Object.keys(targetSel?.options ?? {}).length ? targetSel?.options : undefined
   const submissionInput = targetOpts
     ? { ...input, options: targetOpts }
@@ -288,7 +285,9 @@ export function applyJournalSqlSendAdmission(
       ? { ...input, options: undefined }
       : input
   const subOp = { kind: 'submission' as const, input: submissionInput }
-  const result = applyJournalDomainSubmission(db, stateDirectory, target, subOp, facts, savedAt)
+  const automaticLimitParent = launch && !failedTurn ? parent || null : null
+  const proof = { ...facts, automaticLimitParent }
+  const result = applyJournalDomainSubmission(db, stateDirectory, target, subOp, proof, savedAt)
   const submission = journalDomainSubmission(scope, id)
   if (!submission) {
     throw new Error('agent_session_submission_lost')

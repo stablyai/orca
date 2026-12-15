@@ -49,6 +49,52 @@ function account(
   }
 }
 
+export function automaticOpener(
+  { scope }: JournalSqlStatusContext,
+  input: NonNullable<ReturnType<JournalSqlStatusContext['inputForItem']>>
+) {
+  if (input.origin !== 'host') {
+    return null
+  }
+  const row = scope.db
+    .prepare(`SELECT ordinal,
+    json_type(facts_json,'$.admission.automaticLimitParent') AS kind,
+    json_extract(facts_json,'$.admission.automaticLimitParent') AS parent
+    FROM journal_submission_attempts WHERE session_id=? AND epoch=? AND message_id=? AND current=1`)
+    .get(...scope.prefix, input.clientMessageId)
+  if (!row) {
+    return undefined
+  }
+  const { kind, parent, ordinal } = scope.examined(row)
+  if (kind === 'null') {
+    return null
+  }
+  const marked = kind !== null
+  if (marked && (kind !== 'text' || typeof parent !== 'string' || !parent.trim())) {
+    return undefined
+  }
+  const tag = marked
+    ? undefined
+    : /^\d{13}-([0-9a-f]{16})[0-9a-f]{16}$/.exec(input.clientMessageId)?.[1]
+  if (!marked && !tag) {
+    return null
+  }
+  return {
+    ordinal: Number(ordinal),
+    marked,
+    matches(turnItemId: string, resetsAt?: number) {
+      if (marked) {
+        return parent === turnItemId
+      }
+      const hint = input.usageLimitContinuation
+      const reset =
+        resetsAt ??
+        (hint?.resetFromSwitch && hint.turnItemId === turnItemId ? hint.resetsAt : undefined)
+      return reset !== undefined && usageLimitContinueTag({ turnItemId, resetsAt: reset }) === tag
+    }
+  }
+}
+
 /** Follow only the automatic opener joins; unrelated requests end the chain. */
 export function readUsageLimitChain(
   state: JournalSqlStatusContext,
@@ -80,15 +126,14 @@ export function readUsageLimitChain(
     const input = state.inputForItem(
       alias ? String(state.scope.examined(alias).item_id) : userItemId
     )
-    const ordinal = input ? state.inputOrdinal(input.clientMessageId) : Infinity
-    const tag =
-      input?.origin === 'host'
-        ? /^\d{13}-([0-9a-f]{16})[0-9a-f]{16}$/.exec(input.clientMessageId)?.[1]
-        : undefined
-    if (!input || !tag) {
+    if (!input) {
       break
     }
-    if (ordinal >= inputBound) {
+    const opener = automaticOpener(state, input)
+    if (opener === null) {
+      break
+    }
+    if (!opener || !(opener.ordinal < inputBound && opener.ordinal >= 0)) {
       return { bounded: true, chain }
     }
     const openerKeys = new Set([userItemId, agentJournalSubmissionKey(input.clientMessageId)])
@@ -121,6 +166,9 @@ export function readUsageLimitChain(
       return { bounded: true, chain }
     }
     if (prevScan.kind !== 'found' || !readAgentJournalTurn(prevScan.candidate.item.body)) {
+      if (!opener.marked) {
+        break
+      }
       return { bounded: true, chain }
     }
     const previous = prevScan.candidate
@@ -133,19 +181,10 @@ export function readUsageLimitChain(
       previous.position,
       currentPosition
     )
-    if (!limit) {
-      return { bounded: true, chain }
-    }
-    const reset =
-      limit.resetsAt ??
-      (input.usageLimitContinuation?.resetFromSwitch === true &&
-      input.usageLimitContinuation.turnItemId === previous.item.itemId
-        ? input.usageLimitContinuation.resetsAt
-        : undefined)
-    if (
-      reset === undefined ||
-      usageLimitContinueTag({ turnItemId: previous.item.itemId, resetsAt: reset }) !== tag
-    ) {
+    if (!limit || !opener.matches(previous.item.itemId, limit.resetsAt)) {
+      if (!opener.marked) {
+        break
+      }
       return { bounded: true, chain }
     }
     const payer = account(state, previous.item.itemId, limit.resetsAt)
@@ -159,7 +198,7 @@ export function readUsageLimitChain(
     }
     current = previous.item
     currentPosition = previous.position
-    inputBound = ordinal
+    inputBound = opener.ordinal
   }
   if (!chain || !proven.size) {
     return { bounded: false, chain }
