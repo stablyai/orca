@@ -192,7 +192,7 @@ function MenuRow({
       }
       style={({ pressed }) => [
         styles.row,
-        member && styles.memberRow,
+        (member || row.kind === 'file') && styles.memberRow,
         unavailable && styles.rowUnavailable,
         pressed && !unavailable && styles.rowPressed
       ]}
@@ -201,7 +201,12 @@ function MenuRow({
       {row.kind === 'member' && row.icon ? (
         row.icon
       ) : (
-        <Icon size={16} color={colors.textSecondary} strokeWidth={2} style={styles.icon} />
+        <Icon
+          size={16}
+          color={colors.textSecondary}
+          strokeWidth={2}
+          style={row.kind === 'file' ? undefined : styles.icon}
+        />
       )}
       <View style={styles.body}>
         <View style={styles.nameLine}>
