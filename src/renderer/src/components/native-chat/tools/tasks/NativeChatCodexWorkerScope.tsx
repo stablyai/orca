@@ -1,5 +1,5 @@
 import { useMemo, useRef, type ReactNode } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { LinkActionPopover } from '@/components/link-actions/LinkActionPopover'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -7,8 +7,20 @@ import { NativeChatTranscriptScope } from '../../native-chat-transcript-scope'
 import { NativeChatLinkProviders } from '../../links/actions/NativeChatLinkProviders'
 import { useNativeChatLinkActions } from '../../links/actions/use-native-chat-link-actions'
 import { useNativeChatFileLinkExistence } from '../../links/actions/use-native-chat-file-link-existence'
-import { createNativeChatFileLinkContextSelector } from '../../links/actions/native-chat-file-link-context'
+import {
+  FILE_LINK_CONTEXT_INPUT_KEYS,
+  createNativeChatFileLinkContextSelector
+} from '../../links/actions/native-chat-file-link-context'
 import { createNativeChatImageRuntimeContextSelector } from '../../media/images/native-chat-image-runtime-context'
+
+const WORKER_LINK_CONTEXT_KEYS = [
+  ...FILE_LINK_CONTEXT_INPUT_KEYS,
+  'tabsByWorktree',
+  'unifiedTabsByWorktree',
+  'structuredSessionLaunchDirectoryByTabId',
+  'sshConnectionStates',
+  'sshStateByEnvironment'
+] as const
 
 /** A worker may have no tab, or belong to a different workspace or paired server. */
 export function NativeChatCodexWorkerScope({
@@ -33,8 +45,8 @@ export function NativeChatCodexWorkerScope({
     () => createNativeChatImageRuntimeContextSelector('', worktreeId),
     [worktreeId]
   )
-  const files = useAppStore(selectFiles)
-  const images = useAppStore(selectImages)
+  const files = useAppStoreFields(WORKER_LINK_CONTEXT_KEYS, selectFiles)
+  const images = useAppStoreFields(WORKER_LINK_CONTEXT_KEYS, selectImages)
   const resolved =
     target &&
     files &&
