@@ -17,9 +17,9 @@ function acpGroupedSelectChoices(option: SelectOption): GroupedSelectChoice[] {
   for (const entry of option.options) {
     const group = SessionConfigSelectGroupSchema.safeParse(entry)
     if (group.success) {
-      choices.push(
-        ...group.data.options.map((choice) => ({ ...choice, groupName: group.data.name }))
-      )
+      for (const choice of group.data.options) {
+        choices.push({ ...choice, groupName: group.data.name })
+      }
       continue
     }
     const choice = SessionConfigSelectOptionSchema.safeParse(entry)

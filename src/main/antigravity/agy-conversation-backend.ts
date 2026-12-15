@@ -101,9 +101,12 @@ function authRoute({ antigravityChatAuth }: AcpConversationBackendLaunch) {
     : 'agy-login'
 }
 
-const AGY_MODEL_DIALECT = {
+const AGY_INVALID_MODEL = {
   invalidOptionValue: (key: string, value: string) =>
-    key === 'model' && isAntigravityPlaceholderModel(value) ? value : undefined,
+    key === 'model' && isAntigravityPlaceholderModel(value) ? value : undefined
+}
+const AGY_MODEL_DIALECT = {
+  ...AGY_INVALID_MODEL,
   modelVariantFamilies: ANTIGRAVITY_MODEL_VARIANT_FAMILIES
 }
 
@@ -124,19 +127,13 @@ function collectAnchoredVariants(
   concrete: Set<string>,
   expanded: Set<string>
 ): void {
-  for (let i = id.indexOf(':', 1); i > 0; i = id.indexOf(':', i + 1)) {
-    const fam = id.slice(0, i)
-    if (cfg.has(fam) && efforts.has(id.slice(i + 1))) {
-      concrete.add(id)
-      expanded.add(fam)
-    }
-  }
-  for (let i = id.indexOf('-', 1); i > 0; i = id.indexOf('-', i + 1)) {
-    const fam = id.slice(0, i)
-    const suf = id.slice(i + 1)
-    if (cfg.has(fam) && !avail.has(fam) && efforts.has(suf) && !avail.has(`${fam}:${suf}`)) {
-      concrete.add(id)
-      expanded.add(fam)
+  for (const sep of [':', '-'] as const) {
+    for (let i = id.indexOf(sep, 1); i > 0; i = id.indexOf(sep, i + 1)) {
+      const fam = id.slice(0, i)
+      if (cfg.has(fam) && (sep === ':' || !avail.has(fam)) && efforts.has(id.slice(i + 1))) {
+        concrete.add(id)
+        expanded.add(fam)
+      }
     }
   }
 }
@@ -193,13 +190,13 @@ function resolveOfferedModel(model: string, inv: ResumeInventory, response: AgyR
     return undefined
   }
   inv.startup = inv.startup !== undefined ? inv.startup : (startupCursorModel(response) ?? null)
-  return inv.startup ?? undefined
+  return inv.startup && inv.concrete.has(inv.startup) ? inv.startup : undefined
 }
 
 function startupCursorModel(response: AgyResponse): string | undefined {
   const cfg = response.configOptions ?? []
   const models = response.models ?? null
-  const { model, effort } = acpCurrentModelAndEffort(AGY_MODEL_DIALECT, cfg, models)
+  const { model, effort } = acpCurrentModelAndEffort(AGY_INVALID_MODEL, cfg, models)
   return validCursorModel(acpConcreteModelId(model, effort, models, AGY_MODEL_DIALECT, cfg))
 }
 

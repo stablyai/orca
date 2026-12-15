@@ -707,32 +707,45 @@ it('preserves active bare family, grouped alias, overlapping prefix, and colon-e
     AGY_CONVERSATION_BACKEND.offeredResumeModel?.(bareCursor, driftedDualField)
   ).toBeUndefined()
 
-  const groupedConfig = [
+  const makeCfg = (
+    modelCurrent: string,
+    modelOpts: [string, string][],
+    effortCurrent: string,
+    effortOpts: string[]
+  ) => [
     {
       id: 'model',
       category: 'model' as const,
       name: 'Model',
       type: 'select' as const,
-      currentValue: 'gemini-4-neon-·-copilot',
-      options: [{ value: 'gemini-4-neon-·-copilot', name: 'Gemini 4 Neon · Copilot' }]
+      currentValue: modelCurrent,
+      options: modelOpts.map(([value, name]) => ({ value, name }))
     },
     {
       id: 'thought_level',
       category: 'thought_level' as const,
       name: 'Thought Level',
       type: 'select' as const,
-      currentValue: 'low',
-      options: [{ value: 'low', name: 'Low' }]
+      currentValue: effortCurrent,
+      options: effortOpts.map((value) => ({ value, name: value }))
     }
   ]
+  const makeModels = (currentModelId: string, rows: [string, string][]) => ({
+    currentModelId,
+    availableModels: rows.map(([modelId, name]) => ({ modelId, name }))
+  })
+
+  const groupedConfig = makeCfg(
+    'gemini-4-neon-·-copilot',
+    [['gemini-4-neon-·-copilot', 'Gemini 4 Neon · Copilot']],
+    'low',
+    ['low']
+  )
   const aliasCursor = AGY_CONVERSATION_BACKEND.record({}, { configOptions: groupedConfig })
   const groupedDual = {
-    models: {
-      currentModelId: 'copilot/gemini-4-neon:low',
-      availableModels: [
-        { modelId: 'copilot/gemini-4-neon:low', name: 'Gemini 4 Neon · Copilot (Low)' }
-      ]
-    },
+    models: makeModels('copilot/gemini-4-neon:low', [
+      ['copilot/gemini-4-neon:low', 'Gemini 4 Neon · Copilot (Low)']
+    ]),
     configOptions: groupedConfig
   }
   expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(aliasCursor, groupedDual)).toBe(false)
@@ -742,36 +755,18 @@ it('preserves active bare family, grouped alias, overlapping prefix, and colon-e
     '{"v":1,"auth":"agy-login","model":"copilot/gemini-4-neon:low","mcp":[]}'
   )
 
-  const overlapConfig = [
-    {
-      id: 'model',
-      category: 'model' as const,
-      name: 'Model',
-      type: 'select' as const,
-      currentValue: 'foo-extra',
-      options: [
-        { value: 'foo', name: 'Foo' },
-        { value: 'foo-extra', name: 'Foo Extra' }
-      ]
-    },
-    {
-      id: 'thought_level',
-      category: 'thought_level' as const,
-      name: 'Thought Level',
-      type: 'select' as const,
-      currentValue: 'high',
-      options: [
-        { value: 'high', name: 'High' },
-        { value: 'extra-high', name: 'Extra High' }
-      ]
-    }
-  ]
+  const overlapConfig = makeCfg(
+    'foo-extra',
+    [
+      ['foo', 'Foo'],
+      ['foo-extra', 'Foo Extra']
+    ],
+    'high',
+    ['high', 'extra-high']
+  )
   const overlapCursor = AGY_CONVERSATION_BACKEND.record({}, { configOptions: overlapConfig })
   const overlapDual = {
-    models: {
-      currentModelId: 'foo-extra-high',
-      availableModels: [{ modelId: 'foo-extra-high', name: 'Foo Extra High' }]
-    },
+    models: makeModels('foo-extra-high', [['foo-extra-high', 'Foo Extra High']]),
     configOptions: overlapConfig
   }
   expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(overlapCursor, overlapDual)).toBe(false)
@@ -790,28 +785,8 @@ it('preserves active bare family, grouped alias, overlapping prefix, and colon-e
   ).toBe(true)
 
   const colonEffortDual = {
-    models: {
-      currentModelId: 'foo:custom:high',
-      availableModels: [{ modelId: 'foo:custom:high', name: 'Foo Custom High' }]
-    },
-    configOptions: [
-      {
-        id: 'model',
-        category: 'model' as const,
-        name: 'Model',
-        type: 'select' as const,
-        currentValue: 'foo',
-        options: [{ value: 'foo', name: 'Foo' }]
-      },
-      {
-        id: 'thought_level',
-        category: 'thought_level' as const,
-        name: 'Thought Level',
-        type: 'select' as const,
-        currentValue: 'custom:high',
-        options: [{ value: 'custom:high', name: 'Custom High' }]
-      }
-    ]
+    models: makeModels('foo:custom:high', [['foo:custom:high', 'Foo Custom High']]),
+    configOptions: makeCfg('foo', [['foo', 'Foo']], 'custom:high', ['custom:high'])
   }
   const colonCursor = AGY_CONVERSATION_BACKEND.record({}, colonEffortDual)
   expect(colonCursor).toBe('{"v":1,"auth":"agy-login","model":"foo:custom:high","mcp":[]}')
@@ -821,33 +796,53 @@ it('preserves active bare family, grouped alias, overlapping prefix, and colon-e
   expect(colonResumed.result.resumeCursor).toBe(colonCursor)
 
   const leadingDelimDual = {
-    models: {
-      currentModelId: ':foo:high',
-      availableModels: [{ modelId: ':foo:high', name: 'Leading Colon' }]
-    },
-    configOptions: [
-      {
-        id: 'model',
-        category: 'model' as const,
-        name: 'Model',
-        type: 'select' as const,
-        currentValue: ':foo',
-        options: [{ value: ':foo', name: 'Leading Colon' }]
-      },
-      {
-        id: 'thought_level',
-        category: 'thought_level' as const,
-        name: 'Thought Level',
-        type: 'select' as const,
-        currentValue: 'high',
-        options: [{ value: 'high', name: 'High' }]
-      }
-    ]
+    models: makeModels(':foo:high', [[':foo:high', 'Leading Colon']]),
+    configOptions: makeCfg(':foo', [[':foo', 'Leading Colon']], 'high', ['high'])
   }
   const leadingCursor = AGY_CONVERSATION_BACKEND.record({}, leadingDelimDual)
   expect(leadingCursor).toBe('{"v":1,"auth":"agy-login","model":":foo:high","mcp":[]}')
   expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(leadingCursor, leadingDelimDual)).toBe(false)
   expect(AGY_CONVERSATION_BACKEND.offeredResumeModel?.(leadingCursor, leadingDelimDual)).toBe(
     ':foo:high'
+  )
+
+  const twinDual = {
+    models: makeModels('foo-high', [
+      ['foo-high', 'Foo High'],
+      ['foo:high', 'Foo Colon High']
+    ]),
+    configOptions: makeCfg('foo', [['foo', 'Foo']], 'high', ['high'])
+  }
+  const hyphenTwinCursor = '{"v":1,"auth":"agy-login","model":"foo-high","mcp":[]}'
+  expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(hyphenTwinCursor, twinDual)).toBe(false)
+  expect(AGY_CONVERSATION_BACKEND.offeredResumeModel?.(hyphenTwinCursor, twinDual)).toBe('foo-high')
+
+  const missingConcreteRow = {
+    models: makeModels('foo-high', [['foo-high', 'Foo High']]),
+    configOptions: makeCfg('foo', [['foo', 'Foo']], 'turbo', ['turbo'])
+  }
+  const bareFooCursor = '{"v":1,"auth":"agy-login","model":"foo","mcp":[]}'
+  expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(bareFooCursor, missingConcreteRow)).toBe(true)
+  expect(
+    AGY_CONVERSATION_BACKEND.offeredResumeModel?.(bareFooCursor, missingConcreteRow)
+  ).toBeUndefined()
+
+  const conflictingLevel = {
+    models: makeModels('foo:low', [
+      ['foo:low', 'Foo (Low)'],
+      ['foo:high', 'Foo (High)']
+    ]),
+    configOptions: makeCfg(
+      'foo:low',
+      [
+        ['foo:low', 'Foo (Low)'],
+        ['foo:high', 'Foo (High)']
+      ],
+      'high',
+      ['low', 'high']
+    )
+  }
+  expect(AGY_CONVERSATION_BACKEND.record({}, conflictingLevel)).toBe(
+    '{"v":1,"auth":"agy-login","mcp":[]}'
   )
 })

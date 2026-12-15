@@ -124,21 +124,28 @@ function measureSparseDisjoint(size: number) {
     ]
   }
   const cursor = '{"v":1,"auth":"agy-login","model":"cfg-0","mcp":[]}'
+  let moved: boolean | undefined
+  let offered: string | undefined
+  let setLookups = 0
   const setHasSpy = vi.spyOn(Set.prototype, 'has')
   try {
-    expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(cursor, response)).toBe(false)
-    expect(AGY_CONVERSATION_BACKEND.offeredResumeModel?.(cursor, response)).toBe('cfg-0')
-    return {
-      optionReads: optionsProxy.reads(),
-      availableReads: availableProxy.reads(),
-      effortReads: effortProxy.reads(),
-      setLookups: setHasSpy.mock.calls.length
-    }
+    moved = AGY_CONVERSATION_BACKEND.movedAfterResume?.(cursor, response)
+    offered = AGY_CONVERSATION_BACKEND.offeredResumeModel?.(cursor, response)
+    setLookups = setHasSpy.mock.calls.length
   } finally {
     setHasSpy.mockRestore()
   }
+  expect(moved).toBe(false)
+  expect(offered).toBe('cfg-0')
+  return {
+    optionReads: optionsProxy.reads(),
+    availableReads: availableProxy.reads(),
+    effortReads: effortProxy.reads(),
+    setLookups
+  }
 }
 
+// Guards PR #69565: Antigravity resumeModelInventory must stay linear in M, A, and E without M * E cross-product or duplicate rebuilds.
 it('scales linearly with models, availableModels, and live efforts while reusing inventory across resume checks', () => {
   const small = measureResumeReads(20)
   const large = measureResumeReads(200)
