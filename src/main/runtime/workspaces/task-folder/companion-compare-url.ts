@@ -9,12 +9,16 @@ export async function buildCompanionCompareUrl(
   checkoutPath: string,
   remote: string,
   remoteUrl: string,
-  branch: string
+  branch: string,
+  fetchUrl: string
 ): Promise<string | null> {
-  // Detection describes origin; a push to another remote keeps the host-name guess.
+  // Detection reads origin's fetch URL; a push elsewhere (another remote or push host) keeps the host-name guess.
   // The push already succeeded, so a failed detection only falls back to that guess.
+  const fetchHost = parseRemoteWebAddress(fetchUrl)?.host.replace(/:\d+$/, '')
   const provider =
-    remote === 'origin'
+    remote === 'origin' &&
+    fetchHost &&
+    fetchHost === parseRemoteWebAddress(remoteUrl)?.host.replace(/:\d+$/, '')
       ? await detectHostedReviewProvider({
           repoPath: checkoutPath,
           executionHostId: LOCAL_EXECUTION_HOST_ID
@@ -27,12 +31,9 @@ function normalizeRepoPath(rawPath: string): string {
   return rawPath.replace(/^\/+|\/+$/g, '').replace(/\.git$/i, '')
 }
 
-/** `provider` is the forge the app detected; without one, the host name decides. */
-function buildComparePrUrl(
-  remoteUrl: string,
-  branch: string,
-  provider?: HostedReviewProvider
-): string | null {
+type RemoteWebAddress = { protocol: 'http:' | 'https:'; host: string; repoPath: string }
+
+function parseRemoteWebAddress(remoteUrl: string): RemoteWebAddress | null {
   const trimmed = remoteUrl.trim().replace(/^git\+/i, '')
   let protocol: 'http:' | 'https:' = 'https:'
   let host: string | undefined
@@ -60,9 +61,21 @@ function buildComparePrUrl(
     host = sshMatch?.[1] ? normalizeForgeWebHost(sshMatch[1]) : undefined
     repoPath = sshMatch?.[2] ? normalizeRepoPath(sshMatch[2]) : undefined
   }
-  if (!host || !repoPath) {
+  return host && repoPath ? { protocol, host, repoPath } : null
+}
+
+/** `provider` is the forge the app detected; without one, the host name decides. */
+function buildComparePrUrl(
+  remoteUrl: string,
+  branch: string,
+  provider?: HostedReviewProvider
+): string | null {
+  const trimmed = remoteUrl.trim().replace(/^git\+/i, '')
+  const address = parseRemoteWebAddress(trimmed)
+  if (!address) {
     return null
   }
+  const { protocol, host, repoPath } = address
   const encodedBranch = encodeURIComponent(branch)
   const forge =
     provider && provider !== 'unsupported'

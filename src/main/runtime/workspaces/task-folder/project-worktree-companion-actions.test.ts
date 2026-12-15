@@ -19,7 +19,8 @@ vi.mock('../../../source-control/forge-provider-detection', () => ({
 }))
 
 const forgeRemote = vi.hoisted(() => {
-  const state: { url: string | null } = { url: null }
+  // `fetchUrl` stands for origin's fetch URL when it differs from the push URL.
+  const state: { url: string | null; fetchUrl?: string } = { url: null }
   return state
 })
 
@@ -30,7 +31,9 @@ vi.mock('./task-folder-git', async (importOriginal) => {
     ...actual,
     runTaskFolderGit: (cwd: string, args: readonly string[]) =>
       forgeRemote.url !== null && args[0] === 'remote' && args[1] === 'get-url'
-        ? Promise.resolve(`${forgeRemote.url}\n`)
+        ? Promise.resolve(
+            `${args.includes('--push') ? forgeRemote.url : (forgeRemote.fetchUrl ?? forgeRemote.url)}\n`
+          )
         : actual.runTaskFolderGit(cwd, args)
   }
 })
@@ -39,6 +42,7 @@ const tempDirs: string[] = []
 
 afterEach(async () => {
   forgeRemote.url = null
+  delete forgeRemote.fetchUrl
   detectForge.mockReset()
   detectForge.mockResolvedValue('unsupported')
   for (const dir of tempDirs.splice(0)) {
@@ -345,3 +349,13 @@ it.each([
     await expect(pushReportingRemote(remoteUrl)).resolves.toBe(expected)
   }
 )
+
+// Detection reads origin's fetch URL; a GitHub fetch must not name the forge of a GitLab push host.
+it('keeps the host-name guess when origin pushes to another host than it fetches from', async () => {
+  detectForge.mockResolvedValue('github')
+  forgeRemote.fetchUrl = 'git@github.com:team/app.git'
+
+  await expect(pushReportingRemote('git@gitlab.company.com:team/app.git')).resolves.toBe(
+    'https://gitlab.company.com/team/app/-/merge_requests/new?merge_request[source_branch]=feature%2Flogin'
+  )
+})

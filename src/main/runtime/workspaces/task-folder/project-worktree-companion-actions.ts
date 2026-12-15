@@ -182,16 +182,12 @@ export async function pushCompanionMember(args: {
       effectiveRemote
     ]).catch(() => '')
   ).trim()
-  const remoteUrl =
-    pushUrl ||
-    (
-      await runTaskFolderGit(member.checkoutPath, [
-        'remote',
-        'get-url',
-        '--',
-        effectiveRemote
-      ]).catch(() => '')
-    ).trim()
+  const fetchUrl = (
+    await runTaskFolderGit(member.checkoutPath, ['remote', 'get-url', '--', effectiveRemote]).catch(
+      () => ''
+    )
+  ).trim()
+  const remoteUrl = pushUrl || fetchUrl
   return {
     branch: destinationBranch,
     remote: effectiveRemote,
@@ -200,7 +196,8 @@ export async function pushCompanionMember(args: {
           member.checkoutPath,
           effectiveRemote,
           remoteUrl,
-          destinationBranch
+          destinationBranch,
+          fetchUrl
         )
       : null
   }
