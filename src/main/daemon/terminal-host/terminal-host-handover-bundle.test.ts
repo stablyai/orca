@@ -11,8 +11,15 @@ describe('isHandoverPathInsideDir', () => {
   })
 
   it('treats a backslash as a filename character on POSIX, not a separator', () => {
+    if (process.platform === 'win32') {
+      return
+    }
     // A sibling file literally named "orca-daemon\evil.json" lives beside the dir.
     expect(isHandoverPathInsideDir('/run/orca-daemon\\evil.json', '/run/orca-daemon')).toBe(false)
+    // NFC-equivalent but byte-distinct Linux paths are different directories.
+    expect(
+      isHandoverPathInsideDir('/home/cafe\u0301/daemon/bundle.json', '/home/caf\u00e9/daemon')
+    ).toBe(false)
   })
 
   it('contains children of the filesystem root', () => {
