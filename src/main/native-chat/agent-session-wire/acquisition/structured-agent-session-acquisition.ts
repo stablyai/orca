@@ -140,7 +140,10 @@ export async function acquireOwner(
           ? acquired.launchAccount.accountHome
           : undefined
     // Reattached children keep their launch account, not the selection resolved at reattach.
-    const accountKey = acquired.launchAccount.kind === 'kept' ? undefined : acquired.accountKey
+    const accountKey =
+      acquired.launchAccount.kind === 'kept'
+        ? proved.launchedAccount?.accountId
+        : acquired.accountKey
     return {
       record: proved,
       acquisitionGeneration: acquired.acquisitionGeneration,

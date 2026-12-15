@@ -21,7 +21,8 @@ import { restartIdleAgyChats } from '../../rpc/methods/accounts/antigravity-chat
 import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import {
   activeCooldownStateKey,
-  claudeCodexSelectedAccountLabel,
+  claudeCodexLaunchAccountId,
+  claudeCodexLaunchedAccountLabel,
   claudeCodexUsableStartAccount,
   earliestOtherCoolingDownAccountResetAt,
   readCodexLaunchHome,
@@ -108,7 +109,7 @@ export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
     now?: number
   ) => { label: string } | null
   launchedAccountLabel: (
-    record: Pick<AgentSessionRecord, 'provider' | 'location'>
+    record: Pick<AgentSessionRecord, 'provider' | 'location' | 'launchedAccount'>
   ) => { label: string } | null
 } {
   const ids = new WeakMap<WitnessedSource, number>()
@@ -183,7 +184,7 @@ export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
     },
     usableStartAccount: (record, now = Date.now()) =>
       claudeCodexUsableStartAccount(record, deps.settings(), deps.rateLimits(), now),
-    launchedAccountLabel: (record) => claudeCodexSelectedAccountLabel(record, deps.settings())
+    launchedAccountLabel: (record) => claudeCodexLaunchedAccountLabel(record, deps.settings())
   }
 }
 /** agy's saved accounts and sign-in methods share one home, so a hold reads which one starts now. */
@@ -208,6 +209,10 @@ export function withSavedAccounts(
   return {
     ...sources,
     ...accounts,
+    launchAccountId: (record: AgentSessionRecord) =>
+      record.provider === 'antigravity'
+        ? accounts.launchAccountId(record)
+        : claudeCodexLaunchAccountId(record, readSettings()),
     usableStartAccount: (record: AgentSessionRecord, now = Date.now()) =>
       record.provider === 'antigravity'
         ? agyUsableStartAccount(record, now)

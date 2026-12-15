@@ -83,7 +83,9 @@ export async function stageUsageLimitAccountMove(
         ? auto?.accountLabel?.(after.provider, after.launchedAccount.accountId)?.label?.trim()
         : undefined) ||
       auto?.launchedAccountLabel?.(after)?.label?.trim() ||
-      auto?.usableStartAccount?.(after, context.now())?.label?.trim()
+      (!after.launchedAccount.accountId
+        ? auto?.usableStartAccount?.(after, context.now())?.label?.trim()
+        : undefined)
     if (!label) {
       return
     }
