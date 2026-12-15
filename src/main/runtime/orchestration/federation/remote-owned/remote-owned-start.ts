@@ -33,6 +33,7 @@ import {
   reserveRemotePlacement
 } from '../../db/remote-owned/remote-placements'
 import {
+  isAcceptedRemoteStartRetry,
   markRemotePlacementNeverSent,
   refuseTaskOfClosedPairing
 } from '../../db/remote-owned/remote-placement-hold'
@@ -161,10 +162,17 @@ export async function startRemoteOwnedWorker(
     ctx.orchestrationCaller
   )
   const lineage = await forwardedChatLineage(runtime, db, params, ctx.orchestrationCaller, server)
-  const { run } = bindRun()
   // An older CLI sends no request ID; the start still runs, but a retry cannot find it.
   const forward = remoteForwardKey(runtime, ctx, params.from, callerRequestId ?? randomUUID())!
   const taskId = existingTask?.id ?? adoptedTaskId(forward.key)
+  // A completed retry recovers its receipt even after the room turn ends. Never attach
+  // that worker to a later turn. Admit new work before binding the Run or reserving the Task.
+  const replay =
+    callerRequestId && isAcceptedRemoteStartRetry(db, taskId, forward.key, server.environmentId)
+  const startCard = replay
+    ? undefined
+    : await prepareWorkerStartCard(runtime, ctx.orchestrationCaller)
+  const { run } = bindRun()
   const budgets = resolveFederatedWorkerStartBudgets(params.timeoutMs)
   // Before any link is written: a Task an earlier pairing with this server placed is not reused there.
   refuseTaskOfClosedPairing(db, taskId, server)
@@ -204,7 +212,6 @@ export async function startRemoteOwnedWorker(
     },
     (sessionId) => botOfSession(runtime.bots, sessionId) !== null
   )
-  const startCard = await prepareWorkerStartCard(runtime, ctx.orchestrationCaller)
   const baseParams = {
     ...options,
     // A retry names the server's existing Task, whose ordinary retry checks refuse a spec.
@@ -270,7 +277,7 @@ export async function startRemoteOwnedWorker(
         { server: server.name }
       )
     }
-    startCard({
+    startCard?.({
       // As local and attached starts do: a start the server could not ready leaves no card.
       ready: started.data.state === 'ready',
       dispatchId: started.data.dispatchId,

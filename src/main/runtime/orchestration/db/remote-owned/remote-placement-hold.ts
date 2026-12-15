@@ -62,6 +62,21 @@ export function getRemotePlacement(
     .get(taskId) as RemotePlacementRow | undefined
 }
 
+/** An accepted attempt already has a Dispatch. Its retry only recovers the server's receipt. */
+export function isAcceptedRemoteStartRetry(
+  db: OrchestrationDb,
+  taskId: string,
+  key: string,
+  environmentId: string
+): boolean {
+  const prior = getRemotePlacement(db, taskId)
+  return (
+    prior?.state === 'accepted' &&
+    prior.request_key === key &&
+    prior.environment_id === environmentId
+  )
+}
+
 export function noteRemoteRunLinkPeerRun(
   db: OrchestrationDb,
   conversationId: string,
