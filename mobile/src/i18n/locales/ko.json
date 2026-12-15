@@ -7834,7 +7834,8 @@
       "peerNeedsNewerOrca": "해당 봇을 그룹에 추가하려면 더 최신 버전이 필요합니다.",
       "memberAgents_one": "에이전트 {{count}}개",
       "stoppedBeforeReply": "응답하기 전에 중단됨",
-      "noReply": "응답 없이 종료됨"
+      "noReply": "응답 없이 종료됨",
+      "continuedInNextMessage": "다음 메시지에서 이어서 답변함"
     },
     "templates": {
       "title": "봇 템플릿",

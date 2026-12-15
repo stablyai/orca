@@ -1354,6 +1354,8 @@
       "noDiscordBots": "Discord에 아직 봇이 없습니다",
       "noTelegramBots": "Telegram에 아직 봇이 없습니다",
       "noLarkBots": "Feishu / Lark에 아직 봇이 없습니다",
+      "queueFollowUps": "봇이 작업하는 동안 후속 메시지를 대기열에 추가",
+      "queueFollowUpsDescription": "켜면 봇이 현재 작업을 마친 후 새 메시지를 처리합니다. 끄면 다음 단계에서 처리합니다. Slack 메시지에는 영향을 주지 않습니다.",
       "askAgentSwitch": "봇의 에이전트를 전환하기 전에 확인",
       "askAgentSwitchDescription": "봇의 홈 채팅에서 에이전트를 전환하기 전에 확인합니다. 이 작업은 봇의 기본 에이전트도 변경합니다."
     },
@@ -33243,6 +33245,7 @@
       "deliveryUnconfirmed": "전달 미확인",
       "starting": "시작 중…",
       "notStarted": "시작하지 않음",
+      "continuedInNextMessage": "다음 메시지에서 이어서 답변함",
       "renameThreadNeedsHostUpdate": "스레드 이름을 바꾸려면 {{host}}의 Orca를 업데이트하세요.",
       "claimWindowFailed": "이 그룹을 이 창에 추가할 수 없습니다.",
       "attachmentsHostUnreachable": "{{host}}에 연결할 수 없습니다. 온라인 상태이고 연결되어 있는지 확인한 후 다시 시도하세요."
@@ -34622,6 +34625,23 @@
       "continuesOnRemote": "이 홈 채팅은 해당 컴퓨터의 {{agent}} 계정을 사용하여 {model}에서 계속됩니다",
       "title": "{{name}}을(를) {{agent}}(으)로 전환할까요?",
       "action": "{{agent}}(으)로 전환"
+    },
+    "followUpsChangeNotice": {
+      "title": "이제 봇이 후속 메시지를 더 빠르게 처리합니다",
+      "howItWorks": "작동 방식"
+    },
+    "followUpsChangeDialog": {
+      "title": "작업 중인 봇에게 보내는 메시지",
+      "description": "봇이 작업 중일 때 보낸 메시지가 어떻게 처리되는지 알아보세요.",
+      "steerTitle": "다음 단계에서 처리",
+      "steerTag": "새 기본값",
+      "steerDescription": "수정 사항이 더 빨리 반영됩니다. 봇이 작업 도중 방향을 바꿀 수 있습니다.",
+      "queueTitle": "작업이 끝날 때까지 대기",
+      "queueTag": "이전 방식",
+      "queueDescription": "현재 작업은 중단되지 않으며 메시지는 순서대로 대기합니다.",
+      "footnote": "Slack 메시지에는 영향을 주지 않습니다. 설정 › 봇에서 언제든지 변경할 수 있습니다.",
+      "usePrevious": "이전 방식 사용",
+      "keepNew": "새 기본값 유지"
     },
     "chatAgentSwitch": {
       "thisChatOnly": "이 채팅만",
