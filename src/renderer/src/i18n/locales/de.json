@@ -530,12 +530,6 @@
       "findUnavailable": "Die Seitensuche ist nicht verfügbar, während diese Seite vom Remote-Host gestreamt wird.",
       "selectionTooLargeToCopy": "Die Auswahl ist zu groß, um sie von einer vom Remote-Host gestreamten Seite zu kopieren."
     },
-    "userAgentMigration": {
-      "degradedDescription": "Eine frühere Einstellung der Browser-Identität konnte nicht geprüft werden. In den Browser-Einstellungen „Bereinigt“ oder „Nativ“ auswählen. Änderungen werden nach einem Neustart wirksam.",
-      "description": "Die User-Agent-Einstellungen pro Profil wurden entfernt. In den Browser-Einstellungen „Bereinigt“ oder „Nativ“ auswählen. Änderungen werden nach einem Neustart wirksam.",
-      "title": "Browser-Identität gilt jetzt für die gesamte App",
-      "openSettings": "Einstellungen öffnen"
-    },
     "request": {
       "pairedServerWorkspace": "Dieser Arbeitsbereich läuft auf einem gekoppelten Server. Die Browser-Tabs dieses Servers verwenden.",
       "floatingWorkspaceDisabled": "Schwebender Arbeitsbereich ist auf diesem Desktop deaktiviert."
@@ -848,9 +842,12 @@
       "importing": "Wird importiert…",
       "submit": "Importieren",
       "result": {
-        "passwordsCount": "Hinzugefügte Passwörter: {{count}}",
-        "cookiesCount": "Importierte Cookies: {{count}}",
-        "historyCount": "Importierte Seiten: {{count}}",
+        "passwordsCount_one": "{{count}} Passwort hinzugefügt",
+        "passwordsCount_other": "{{count}} Passwörter hinzugefügt",
+        "cookiesCount_one": "{{count}} Cookie importiert",
+        "cookiesCount_other": "{{count}} Cookies importiert",
+        "historyCount_one": "{{count}} Seite importiert",
+        "historyCount_other": "{{count}} Seiten importiert",
         "extensionsCount": "{{count}} installiert",
         "extensionsAlready": "{{count}} bereits installiert"
       },
@@ -1759,7 +1756,8 @@
         "automation": "Löschen einer Automatisierung",
         "title": "Bestätigungen",
         "running": "Schließen eines laufenden Chats oder Terminals",
-        "chat": "Löschen eines Chats"
+        "chat": "Löschen eines Chats",
+        "forcePush": "Erzwungener Push eines Branches"
       },
       "pages": {
         "folder": "Arbeitsbereichsordner",
@@ -1803,7 +1801,8 @@
           "about": "über",
           "aboutTitle": "Info",
           "nest": "verschachteln",
-          "nonOrca": "Nicht-Orca"
+          "nonOrca": "Nicht-Orca",
+          "force_push": "Push erzwingen"
         }
       },
       "cli": {
@@ -2569,7 +2568,9 @@
       },
       "noDiscordBots": "Noch keine Bots auf Discord",
       "noTelegramBots": "Noch keine Bots auf Telegram",
-      "noLarkBots": "Noch keine Bots auf Feishu / Lark"
+      "noLarkBots": "Noch keine Bots auf Feishu / Lark",
+      "askAgentSwitch": "Vor dem Wechseln des Agenten eines Bots nachfragen",
+      "askAgentSwitchDescription": "Vor dem Wechseln des Agenten im Home-Chat eines Bots bestätigen, da dadurch auch der Standard-Agent des Bots geändert wird."
     },
     "windowMaterial": {
       "description": "Was hinter durchscheinenden Terminals angezeigt wird. Erfordert einen Neustart.",
@@ -10443,7 +10444,6 @@
           "9fec52de4b": "Anleitung zum Kopieren des Cookies",
           "remoteServerFallback": "den entfernten Server",
           "loadAccountsFailed": "Anbieterkonten konnten nicht geladen werden.",
-          "accountScopePrefix": "Kontogeltungsbereich",
           "accountScopeRemoteServerUnnamed": "Remote-Server",
           "remoteEmptyClaudeAccounts": "Keine verwalteten Claude-Konten auf {{value0}}. Der Server verwendet seine systemweite Standardanmeldung für Claude; Konten auf diesem Server hinzufügen.",
           "remoteEmptyCodexAccounts": "Keine verwalteten Codex-Konten auf {{value0}}. Der Server verwendet seine systemweite Standardanmeldung für Codex; Konten auf diesem Server hinzufügen.",
@@ -10487,7 +10487,6 @@
               "9447604f08": "API-Schlüssel für OpenCode Go"
             }
           },
-          "remoteScopeLocalAccountsKeptHostPicker": "Auf diesem Desktop verwaltete Konten bleiben unverändert. Um sie anzuzeigen, oben in den Einstellungen im Menü „Host“ diesen Computer auswählen.",
           "apiKeyUpdateFailed": "MiniMax-API-Schlüssel konnte nicht aktualisiert werden.",
           "91a1b78e67": "Kontospeicherort",
           "699680a328": "Konto entfernen",
@@ -19064,7 +19063,6 @@
             "eb88125c6f": "✓ Überprüft – „Try free“ funktioniert weiterhin.",
             "051c97d15a": ".pp-card[data-card=\"starter\"] .pp-cta",
             "4fa59ca545": "✓ Aktualisiert",
-            "1bec24acc1": "@keyframes browserFlash { 0% { opacity: 0; } 20% { opacity: 0.85; } 100% { opacity: 0; } } @keyframes browserTabIn { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: none; } } @keyframes browserViewIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }",
             "73bbb46073": "/pricing",
             "f39be6ca14": "/signup",
             "capturingPage": "(Seite wird erfasst)",
@@ -19093,8 +19091,7 @@
             "22ae7b4d9d": "Eine kurze Notiz für das Team – eine Übersicht der offenen Punkte vor der Veröffentlichung.",
             "5a55c00a81": "Veröffentlichungsplan",
             "218503f9f3": "automatisch gespeichert",
-            "cda56c5915": "notes / launch-plan.md",
-            "e16479c1c5": "[data-slash-menu] [data-slash-row].slash-active { background: rgba(24,24,27,0.07); box-shadow: inset 0 0 0 1px rgba(24,24,27,0.06); } [data-md-active-line][data-role=\"active\"] { color: rgb(113 113 122); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; } [data-md-active-line][data-role=\"h1\"] { color: inherit; font-family: inherit; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; margin-top: 6px; } [data-md-caret] { display: inline-block; width: 1.5px; height: 1em; background: currentColor; vertical-align: -2px; margin-left: 1px; animation: md-caret-blink 1.05s steps(1) infinite; } @keyframes md-caret-blink { 0%, 50% { opacity: 1 } 51%, 100% { opacity: 0 } } @keyframes md-block-in { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: none; } } @keyframes md-cursor-ripple { 0% { transform: scale(0.4); opacity: 0.9; } 100% { transform: scale(1.4); opacity: 0; } } [data-clicking=\"1\"] [data-cursor-ripple] { animation: md-cursor-ripple 460ms ease-out forwards; }"
+            "cda56c5915": "notes / launch-plan.md"
           },
           "FeatureWallBody": {
             "25ec5356d6": "Einrichtung"
@@ -23140,7 +23137,8 @@
         "agentSwitchNoAccount": "Wechsel zu {{targetAgent}} nicht möglich: Hier fehlt die Anmeldung. Melde dich bei {{targetAgent}} an und sende diese Nachricht erneut. Dieser Chat bleibt bei {{agent}}.",
         "agentSwitchDropsApprovals": "{{targetAgent}} kann vor dem Ausführen von Aktionen nicht um Freigabe bitten. Deshalb bleibt der Chat bei {{agent}}, solange dieser um Freigabe bittet.",
         "agentSwitchFailed": "Der Agent konnte nicht gewechselt werden. Dieser Chat bleibt bei {{agent}}.",
-        "permissionCheckUnavailable": "{{agent}} konnte die Tool-Berechtigungen nicht prüfen. Einige Aktionen wurden nicht ausgeführt. Du kannst in diesem Chat fortfahren."
+        "permissionCheckUnavailable": "{{agent}} konnte die Tool-Berechtigungen nicht prüfen. Einige Aktionen wurden nicht ausgeführt. Du kannst in diesem Chat fortfahren.",
+        "antigravityAuthUnreachable": "Antigravity konnte Google nicht erreichen, um deine Anmeldung zu überprüfen."
       },
       "writeNotice": {
         "notDoneReadHistory": "Der Verlauf dieses Chats konnte nicht geladen werden.",
@@ -23987,6 +23985,10 @@
         "unreported": "Die Kontextnutzung ist für diese Sitzung nicht verfügbar."
       },
       "agentMessage": {
+        "automationsSender": "Automatisierungen",
+        "itemsSender": "Elemente",
+        "backgroundTasksSender": "Hintergrundaufgaben",
+        "sideChatSender": "Nebenchat",
         "unnamedSender": "einem Agenten",
         "goToAgent": "Zum Agenten wechseln",
         "senderReplaced": "{{name}} läuft nicht mehr in seinem Terminal; dort läuft jetzt ein anderer Agent. Öffne das Terminal bei Bedarf über die Seitenleiste.",
@@ -25252,7 +25254,7 @@
       "steer": {
         "notAnswered": "Nicht beantwortet",
         "notAnsweredStop": "Vor dem Stoppen nicht beantwortet",
-        "unread": "Steuern · noch ungelesen"
+        "unread": "Noch ungelesen"
       },
       "mcpApp": {
         "closed": "Die {{server}}-App wurde geschlossen",
@@ -27387,6 +27389,11 @@
       "failedTitle": "{{count}} erforderliche(s) Secret(s) konnten nicht aufgelöst werden",
       "attentionTitle": "{{count}} erforderliche(s) Secret(s) erfordern Aufmerksamkeit",
       "configure": "Konfigurieren"
+    },
+    "forcePushConfirm": {
+      "title": "Push erzwingen",
+      "description": "Dadurch können Commits anderer auf {{upstream}} überschrieben werden.",
+      "descriptionRemote": "Dadurch können Commits anderer auf dem Remote überschrieben werden."
     }
   },
   "agentsSidebarIntro": {
@@ -34216,7 +34223,10 @@
         "pendingTitle": "Warten auf Admin-Genehmigung",
         "pendingDetail": "Direktnachrichten und <code>@{{name}}</code>-Erwähnungen funktionieren, sobald die App aktiviert ist. Folgeantworten ohne <code>@{{name}}</code> starten automatisch nach der Admin-Genehmigung.",
         "pendingStatus": "Warten auf Genehmigung in {{org}}…",
-        "yourOrg": "Deine Organisation"
+        "yourOrg": "Deine Organisation",
+        "pendingMentionOnly": "Direktnachrichten und <code>@{{name}}</code>-Erwähnungen funktionieren jetzt (für jede weitere Nachricht in Gruppen erneut erwähnen).",
+        "pendingOptionalAdmin": "Optional: Ein Organisations-Admin kann das Verfolgen von Threads hier genehmigen.",
+        "pendingEnableBody": "{{org}} verlangt, dass ein {{service}}-Admin {{name}} aktiviert, bevor jemand Nachrichten an den Bot senden kann."
       },
       "service": {
         "feishu": "Feishu",
@@ -34299,7 +34309,12 @@
         "failedDetail": "{{service}} hat die gespeicherten Zugangsdaten abgelehnt. Die App wurde möglicherweise gelöscht oder ihr App Secret wurde geändert.",
         "disconnectedRetrying": "Getrennt, neuer Versuch",
         "credentialsUnreadableDetail": "Die gespeicherten {{service}}-Anmeldedaten auf {{host}} konnten nicht gelesen werden. Sie wurden möglicherweise von einer anderen Kopie von Orca gespeichert. Eine erneute Einrichtung ersetzt gespeicherte {{service}}-Apps für alle Agenten hier.",
-        "hostStartFailedDetail": "{{service}} konnte auf {{host}} nicht gestartet werden. Prüfe die Dateiberechtigungen oder starte Orca neu."
+        "hostStartFailedDetail": "{{service}} konnte auf {{host}} nicht gestartet werden. Prüfe die Dateiberechtigungen oder starte Orca neu.",
+        "howToAskMentionOnly": "Sende eine Direktnachricht an <code>{{name}}</code> oder erwähne <code>@{{name}}</code> in einer Gruppe (für jede weitere Nachricht erneut erwähnen).",
+        "adminLinkCopied": "Link zur Admin-Genehmigung in die Zwischenablage kopiert",
+        "adminLinkCopyFailed": "Link zur Admin-Genehmigung konnte nicht kopiert werden",
+        "appNotEnabled": "App nicht aktiviert",
+        "appNotEnabledDetail": "Ein Organisations-Admin in {{org}} muss {{name}} aktivieren, bevor Direktnachrichten oder <code>@{{name}}</code>-Erwähnungen funktionieren."
       }
     },
     "toolOauth": {
@@ -34414,6 +34429,21 @@
       "ownerPlaceholder": "+1 415 555 0123 oder maya@example.com",
       "invalidOwner": "Gib eine E-Mail-Adresse oder eine Telefonnummer mit + und Landesvorwahl ein.",
       "sameOwner": "Verwende eine andere Adresse als die Konten auf diesem Mac."
+    },
+    "homeAgentSwitch": {
+      "continuesOn": "Dieser Home-Chat wird mit {model} fortgesetzt und nutzt das {{agent}}-Konto dieses Computers",
+      "changes": "Änderungen",
+      "default": "Wird zum Standard des Bots für Automatisierungen, neue Slack-Threads, Umsehen, Gedächtnispflege und neue Nebenchats",
+      "staysSame": "Bleibt unverändert",
+      "kept": "Diese Unterhaltung, Gedächtnis, Skills, Tools und Elemente",
+      "others": "Andere Chats und Slack-Threads behalten ihren Agenten",
+      "continuesOnRemote": "Dieser Home-Chat wird mit {model} fortgesetzt und nutzt das {{agent}}-Konto seines Computers",
+      "title": "{{name}} zu {{agent}} wechseln?",
+      "action": "Zu {{agent}} wechseln"
+    },
+    "chatAgentSwitch": {
+      "thisChatOnly": "Nur dieser Chat",
+      "defaultStays": "Der Standard von {{name}} bleibt {{agent}}. Wechsle im Home-Chat, um ihn zu ändern."
     }
   },
   "plugins": {

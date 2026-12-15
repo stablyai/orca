@@ -29,7 +29,6 @@ import {
 import { useNativeChatFallbackAnchor } from './use-native-chat-fallback-anchor'
 import { nextKeyedTranscriptState } from '../keyed-transcript-state'
 import { geometryOf, type ScrollGeometry } from '../scroll/native-chat-autoscroll'
-import { observeNativeChatReadableViewportRect } from '../scroll/use-native-chat-viewport-inset'
 
 /** Overscan by row because chat rows vary widely in height and rendering cost. */
 export const NATIVE_CHAT_WINDOW_OVERSCAN = 6
@@ -109,7 +108,6 @@ export function useNativeChatTranscriptWindow({
   const virtualizer = useVirtualizer({
     count: slots.length,
     getScrollElement: () => scrollRef.current,
-    observeElementRect: observeNativeChatReadableViewportRect,
     estimateSize,
     getItemKey,
     initialMeasurementsCache,
@@ -143,7 +141,13 @@ export function useNativeChatTranscriptWindow({
   useLayoutEffect(() => {
     virtualizerScrollOffset.current = () => virtualizer.scrollOffset
   }, [virtualizer])
-  useNativeChatKeptRowSizesEffects({ kept, keepRows, transcriptKey, virtualizer, virtualItems })
+  useNativeChatKeptRowSizesEffects({
+    kept,
+    keepRows,
+    transcriptKey,
+    virtualizer,
+    virtualItems
+  })
   const finishReaderTakeover = useCallback(() => {
     if (readerTakeoverFrameRef.current !== null) {
       window.cancelAnimationFrame(readerTakeoverFrameRef.current)
