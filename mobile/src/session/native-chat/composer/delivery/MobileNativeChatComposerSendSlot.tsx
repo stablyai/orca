@@ -69,7 +69,7 @@ export function MobileNativeChatComposerSendSlot({
   onWidth: (width: number) => void
 }): React.JSX.Element | null {
   const styles = useThemedStyles(stylesSheet)
-  const guardStop = useMobileStopAfterSendGuard(sending)
+  const guardStop = useMobileStopAfterSendGuard(sending, draftScopeKey)
   const dictationFailed = useMobileNativeChatDictationFailed()
   const steerChord = useMobileNativeChatSteerChordPreview({
     fieldRef,
