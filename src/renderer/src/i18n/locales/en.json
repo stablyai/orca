@@ -33660,6 +33660,7 @@
       "homeChat": "Home Chat",
       "link": {
         "fileIsFolder": "{{path}} is a folder",
+        "fileOpenFailed": "Couldn't open {{file}}",
         "fileOutside": "{{path}} isn't in this bot's folder",
         "issue": "Issue #{{number}}",
         "notRead": "Not read yet",
