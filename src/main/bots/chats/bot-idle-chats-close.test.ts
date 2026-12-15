@@ -152,5 +152,9 @@ describe('bots.chats.closeIdle', () => {
     expect(listed(true)).toEqual(expect.arrayContaining([BG_TASK_CHAT, DONE_CHAT]))
 
     expect(await closeIdle(runtime, bot.id, false)).toEqual({ closable: 0, closed: 0 })
+
+    // Without a chat host the owner hears so, not "nothing to close".
+    setStructuredAgentSessionHost(null)
+    await expect(closeIdle(runtime, bot.id, true)).rejects.toThrow("can't change")
   })
 })

@@ -68,15 +68,16 @@ async function idleBotChats(
   return idle
 }
 
-/** With `dryRun`, only counts the chats a close would take. Each close rechecks its chat. */
+/** With `dryRun`, only counts the chats a close would take. Each close rechecks its chat. Null when
+ *  this host's chats can't be changed (no chat host, or one a newer Orca wrote). */
 export async function closeIdleBotChats(
   runtime: OrcaRuntimeService,
   bot: Bot,
   dryRun: boolean
-): Promise<BotIdleChatsClose> {
+): Promise<BotIdleChatsClose | null> {
   const host = getStructuredAgentSessionHost()
   if (!host || host.deps.store.readOnly) {
-    return { closable: 0, closed: 0 }
+    return null
   }
   const chats = await idleBotChats(runtime, host, bot)
   if (dryRun) {
