@@ -828,10 +828,7 @@ it('preserves active bare family, grouped alias, overlapping prefix, and colon-e
   ).toBeUndefined()
 
   const conflictingLevel = {
-    models: makeModels('foo:low', [
-      ['foo:low', 'Foo (Low)'],
-      ['foo:high', 'Foo (High)']
-    ]),
+    models: makeModels('foo:low', [['foo:low', 'Foo (Low)']]),
     configOptions: makeCfg(
       'foo:low',
       [
@@ -844,5 +841,12 @@ it('preserves active bare family, grouped alias, overlapping prefix, and colon-e
   }
   expect(AGY_CONVERSATION_BACKEND.record({}, conflictingLevel)).toBe(
     '{"v":1,"auth":"agy-login","mcp":[]}'
+  )
+  const standaloneColon = {
+    models: makeModels('foo:low', [['foo:low', 'Foo (Low)']]),
+    configOptions: makeCfg('foo:low', [['foo:low', 'Foo (Low)']], 'high', ['low', 'high'])
+  }
+  expect(AGY_CONVERSATION_BACKEND.record({}, standaloneColon)).toBe(
+    '{"v":1,"auth":"agy-login","model":"foo:low","mcp":[]}'
   )
 })

@@ -16,6 +16,7 @@ import {
 } from '../acp/options/acp-option-write-resolution'
 import {
   acpEffortOption,
+  acpListedModels,
   acpSelectByCategory,
   acpSelectChoices
 } from '../acp/options/acp-select-choices'
@@ -119,25 +120,6 @@ type ResumeInventory = {
 }
 const inventoryCache = new WeakMap<object, { c: unknown; m: unknown; v: ResumeInventory }>()
 
-function collectAnchoredVariants(
-  id: string,
-  cfg: ReadonlySet<string>,
-  avail: ReadonlySet<string>,
-  efforts: ReadonlySet<string>,
-  concrete: Set<string>,
-  expanded: Set<string>
-): void {
-  for (const sep of [':', '-'] as const) {
-    for (let i = id.indexOf(sep, 1); i > 0; i = id.indexOf(sep, i + 1)) {
-      const fam = id.slice(0, i)
-      if (cfg.has(fam) && (sep === ':' || !avail.has(fam)) && efforts.has(id.slice(i + 1))) {
-        concrete.add(id)
-        expanded.add(fam)
-      }
-    }
-  }
-}
-
 function resumeModelInventory(response: AgyResponse): ResumeInventory {
   const cached = inventoryCache.get(response)
   if (cached && cached.c === response.configOptions && cached.m === response.models) {
@@ -163,7 +145,19 @@ function resumeModelInventory(response: AgyResponse): ResumeInventory {
         ...(effortOpt?.currentValue ? [effortOpt.currentValue] : [])
       ])
       for (const { modelId } of available) {
-        collectAnchoredVariants(modelId, cfg, avail, efforts, concrete, expanded)
+        for (const sep of [':', '-'] as const) {
+          for (let i = modelId.indexOf(sep, 1); i > 0; i = modelId.indexOf(sep, i + 1)) {
+            const fam = modelId.slice(0, i)
+            if (
+              cfg.has(fam) &&
+              (sep === ':' || !avail.has(fam)) &&
+              efforts.has(modelId.slice(i + 1))
+            ) {
+              concrete.add(modelId)
+              expanded.add(fam)
+            }
+          }
+        }
       }
       const selectors = new Set([...cfg].filter((id) => !avail.has(id)))
       if (selectors.size > 0) {
@@ -197,6 +191,13 @@ function startupCursorModel(response: AgyResponse): string | undefined {
   const cfg = response.configOptions ?? []
   const models = response.models ?? null
   const { model, effort } = acpCurrentModelAndEffort(AGY_INVALID_MODEL, cfg, models)
+  if (model?.includes(':') && effort) {
+    const listed = acpListedModels(acpSelectByCategory(cfg, 'model'), models)
+    const split = ANTIGRAVITY_MODEL_VARIANT_FAMILIES.splitCurrent(model, listed)
+    if (split && split.effort !== effort) {
+      return undefined
+    }
+  }
   return validCursorModel(acpConcreteModelId(model, effort, models, AGY_MODEL_DIALECT, cfg))
 }
 
