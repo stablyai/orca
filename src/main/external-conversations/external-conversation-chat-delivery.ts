@@ -10,7 +10,11 @@ import type {
   ExternalConversationLink,
   SlackPlace
 } from '../../shared/connectors/external-conversation-link'
-import { isValidSlackPlace, parseSlackPlace } from '../../shared/connectors/slack-mirror-state'
+import {
+  isValidSlackPlace,
+  opaqueSlackPlaceFromRef,
+  parseSlackPlace
+} from '../../shared/connectors/slack-mirror-state'
 import {
   chatPaneKey,
   watchChatNews,
@@ -237,9 +241,11 @@ export class ChatDeliveries {
         sent = undefined
       }
     }
-    const outcome = await deliverToChat((await chats?.ensure()) ?? null, chatLink(key, chat), {
+    const place = chat.slackPlace ? null : opaqueSlackPlaceFromRef(key, delivery.asker?.messageRef)
+    const target = place ? { ...chat, slackPlace: place } : chat
+    const outcome = await deliverToChat((await chats?.ensure()) ?? null, chatLink(key, target), {
       ...delivery,
-      ...(chat.botSwitch ? { resolveSwitch: chat.botSwitch.resolve } : {}),
+      ...(target.botSwitch ? { resolveSwitch: target.botSwitch.resolve } : {}),
       admitted
     }).finally(() => {
       sending.delete(attempt)
@@ -258,7 +264,7 @@ export class ChatDeliveries {
     } else {
       // Marked first, so a turn the link joins is the delivery's.
       this.delivered.add(chat.sessionId)
-      this.link(key, chat, delivery.asker?.text ?? delivery.text, delivery.asker)
+      this.link(key, target, delivery.asker?.text ?? delivery.text, delivery.asker)
     }
     return outcome
   }

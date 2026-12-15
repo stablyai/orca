@@ -12,7 +12,6 @@ import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-sc
 import type { AgentPaneWorkspace } from '../agent-hooks/observations/agent-transition-detector'
 import { chatLink, type LinkableChat } from './external-conversation-chat-delivery'
 import {
-  allLinks,
   findLink,
   findLinkForPane,
   linksOf,
@@ -23,7 +22,6 @@ import {
   type ExternalConversationLinkStore,
   type LinkedConversation
 } from './external-conversation-links'
-import type { ReadonlyAutomationRun } from '../../shared/automations/history/automation-run'
 import type { ConversationKey } from './external-conversation-types'
 
 function sameSlackPlace(a: SlackPlace | undefined, b: SlackPlace | undefined): boolean {
@@ -55,9 +53,11 @@ export function writeLinkFact(
 ): boolean {
   const kept = workspace && readLinks(store, workspace).find((link) => sameConversation(link, key))
   const linked = workspace ? (kept ? { workspace, link: kept } : null) : findLink(store, key)
+  if (!linked) {
+    return false
+  }
   if ('slackPlace' in fact) {
     if (
-      !linked ||
       !fact.slackPlace ||
       !isValidSlackPlace(fact.slackPlace) ||
       linked.link.source !== 'slack' ||
@@ -67,19 +67,20 @@ export function writeLinkFact(
       return false
     }
   }
-  const next = linked && { ...linked.link, ...fact }
+  const base =
+    'slackPlace' in fact ? (({ slackPlaceChecked: _c, ...rest }) => rest)(linked.link) : linked.link
+  const next = { ...base, ...fact }
   if (
-    !next ||
-    (next.agent === linked.link.agent &&
-      next.agentSwitchFence === linked.link.agentSwitchFence &&
-      next.pendingAgentSwitch?.agent === linked.link.pendingAgentSwitch?.agent &&
-      next.pendingAgentSwitch?.baseFence === linked.link.pendingAgentSwitch?.baseFence &&
-      next.place === linked.link.place &&
-      sameSlackPlace(next.slackPlace, linked.link.slackPlace) &&
-      next.lastTurn === linked.link.lastTurn &&
-      next.adoptedTurn === linked.link.adoptedTurn &&
-      next.muted === linked.link.muted &&
-      next.leaveLine === linked.link.leaveLine)
+    next.agent === linked.link.agent &&
+    next.agentSwitchFence === linked.link.agentSwitchFence &&
+    next.pendingAgentSwitch?.agent === linked.link.pendingAgentSwitch?.agent &&
+    next.pendingAgentSwitch?.baseFence === linked.link.pendingAgentSwitch?.baseFence &&
+    next.place === linked.link.place &&
+    sameSlackPlace(next.slackPlace, linked.link.slackPlace) &&
+    next.lastTurn === linked.link.lastTurn &&
+    next.adoptedTurn === linked.link.adoptedTurn &&
+    next.muted === linked.link.muted &&
+    next.leaveLine === linked.link.leaveLine
   ) {
     return false
   }
@@ -116,7 +117,15 @@ export function noteOpaqueSlackPlace(
   key: ConversationKey,
   place: SlackPlace | null
 ): boolean {
-  if (!place || !writeLinkFact(deps.store, key, { slackPlace: place })) {
+  if (!place) {
+    return false
+  }
+  try {
+    if (!writeLinkFact(deps.store, key, { slackPlace: place })) {
+      return false
+    }
+  } catch (error) {
+    console.warn('[connectors] could not persist Slack coordinates on link', error)
     return false
   }
   deps.onLinked?.()
@@ -201,11 +210,11 @@ export function writeChatLink(
   const kept = existing?.link
   const slackPlace =
     key.source === 'slack' && parseSlackPlace(key.externalId) === null
-      ? (kept?.slackPlace ?? base.slackPlace)
+      ? (kept?.slackPlace ?? base.slackPlace ?? found?.link.slackPlace)
       : undefined
   const link: ExternalConversationLink = {
     ...base,
-    ...(slackPlace ? { slackPlace } : {}),
+    ...(slackPlace ? { slackPlace } : kept?.slackPlaceChecked ? { slackPlaceChecked: true } : {}),
     // A rebind changes the recipient, never custody of the running turn's private opener.
     ...(adoptedTurn ? { adoptedTurn } : {}),
     // The thread's own facts go with it to its new chat.
@@ -230,57 +239,4 @@ export function writeChatLink(
   }
   writeLink(store, workspace, link)
   return { workspace, link }
-}
-
-/** One-shot startup backfill of validated `slackPlace` for already-persisted opaque Slack links. */
-export function backfillOpaqueSlackPlaces(
-  store: ExternalConversationLinkStore & {
-    listAutomationRuns: () => readonly ReadonlyAutomationRun[]
-  }
-): number {
-  const missing: LinkedConversation[] = []
-  for (const linked of allLinks(store)) {
-    if (
-      linked.link.source === 'slack' &&
-      linked.link.bot?.kind === 'bot' &&
-      !linked.link.slackPlace &&
-      parseSlackPlace(linked.link.externalId) === null
-    ) {
-      missing.push(linked)
-    }
-  }
-  if (missing.length === 0) {
-    return 0
-  }
-  const needed = new Set(missing.map(({ link }) => link.externalId))
-  const places = new Map<string, SlackPlace>()
-  for (const run of store.listAutomationRuns()) {
-    const event = run.event
-    if (
-      run.trigger === 'manual' ||
-      event?.source !== 'slack' ||
-      event.conversation?.source !== 'slack'
-    ) {
-      continue
-    }
-    const { externalId } = event.conversation
-    if (!needed.has(externalId) || places.has(externalId)) {
-      continue
-    }
-    const place = parseSlackPlace(event.subject)
-    if (place) {
-      places.set(externalId, place)
-      if (places.size === needed.size) {
-        break
-      }
-    }
-  }
-  let updated = 0
-  for (const { workspace, link } of missing) {
-    const slackPlace = places.get(link.externalId)
-    if (slackPlace && writeLinkFact(store, link, { slackPlace }, workspace)) {
-      updated += 1
-    }
-  }
-  return updated
 }

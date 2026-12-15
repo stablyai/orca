@@ -172,6 +172,8 @@ export function dispatchDelivery(
       const done = settle(async () => mutedDeliveryResult(delivery, await heldByMute))
       return { deliveryId, received: false, done }
     }
+  }
+  if (delivery.kind === 'start' || delivery.kind === 'send') {
     const place = opaqueSlackPlaceFromRef(delivery.conversation, delivery.asker?.messageRef)
     if (place) {
       seam.noteSlackPlace(delivery.conversation, place)

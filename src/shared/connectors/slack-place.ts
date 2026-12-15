@@ -31,7 +31,7 @@ function validSlackPlace(
   if (threadTs) {
     return { teamId, channelId, threadTs }
   }
-  return channelId.startsWith('D') && (threadPart === undefined || threadPart === channelId)
+  return channelId.startsWith('D') && threadPart === channelId
     ? { teamId, channelId, threadTs: null }
     : null
 }
@@ -116,9 +116,8 @@ export function slackChannelPlaceOf(
   key: { source: string; externalId: string },
   slackPlace?: SlackPlace
 ): { kind: 'channel'; id: string } | null {
-  const channelId =
-    key.source === 'slack' ? (slackPlace ?? parseSlackPlace(key.externalId))?.channelId : undefined
-  return channelId && !channelId.startsWith('D') ? { kind: 'channel', id: channelId } : null
+  const place = slackPlaceOfConversation({ ...key, ...(slackPlace ? { slackPlace } : {}) })
+  return place && !place.channelId.startsWith('D') ? { kind: 'channel', id: place.channelId } : null
 }
 
 /** Validated `SlackPlace` from a Slack trigger `event.subject` when its conversation id is opaque. */

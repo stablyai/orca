@@ -7,6 +7,7 @@ import { slackMirrorDefault } from '../../shared/connectors/slack-mirror-default
 import {
   isSlackChannelThread,
   parseSlackPlace,
+  slackChannelPlaceOf,
   slackMirrorAvailable,
   slackMirrorPostedAsker,
   slackPlaceOfConversation,
@@ -174,6 +175,13 @@ it('resolves Slack mirror, URL, DM, and relink persistence identically for opaqu
   expect(slackMirrorDefault({ role: 'member' }, 'public_channel', opaqueDm, undefined)).toBe(false)
   expect(isSlackDirectMessage(opaque)).toBe(false)
   expect(isSlackDirectMessage(opaqueDm)).toBe(true)
+  expect(slackChannelPlaceOf(opaque, channelPlace)).toEqual({ kind: 'channel', id: 'C1' })
+  expect(
+    slackChannelPlaceOf({ source: 'slack', externalId: 'T1:D1:D1:UBOT' }, channelPlace)
+  ).toBeNull()
+  expect(
+    slackChannelPlaceOf(opaque, { teamId: '', channelId: '../evil', threadTs: null })
+  ).toBeNull()
 
   // Preserves slackPlace across relinks, enforces write-once, and omits it on standard Slack ids.
   let record: { externalConversations?: unknown; hostId: typeof LOCAL_EXECUTION_HOST_ID } = {

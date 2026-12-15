@@ -77,6 +77,8 @@ export type ExternalConversationLink = {
   externalId: string
   /** Slack only, for opaque external ids (e.g. automation-adopted threads): validated coordinates. */
   slackPlace?: SlackPlace
+  /** Set once by startup backfill when no retained run existed; cleared when `slackPlace` self-heals. */
+  slackPlaceChecked?: true
   sessionId: string
   agent: NativeChatAgent
   /** The chat's `providerSwitchedAtFence` from the last bot-driven switch; distinguishes manual round-trips. */

@@ -27,6 +27,7 @@ export function fakeSeam() {
       initial: await outcome(id)
     })),
     send: vi.fn((_host: unknown, _key: unknown, id: string) => outcome(id)),
+    noteSlackPlace: vi.fn(() => false),
     answer: vi.fn((): Promise<Delivery> => {
       throw new Error('external_conversation_not_found')
     }),

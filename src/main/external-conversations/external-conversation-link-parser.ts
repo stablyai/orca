@@ -23,6 +23,7 @@ const ExternalConversationLinkSchema = lazyZodSchema(() =>
       .refine((place) => place.channelId.startsWith('D') || place.threadTs !== null)
       .optional()
       .catch(undefined),
+    slackPlaceChecked: z.literal(true).optional().catch(undefined),
     sessionId: z.string().min(1),
     agent: z.enum(NATIVE_CHAT_AGENTS),
     agentSwitchFence: z.number().int().nonnegative().optional().catch(undefined),

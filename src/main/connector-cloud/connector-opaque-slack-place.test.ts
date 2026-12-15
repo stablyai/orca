@@ -23,10 +23,10 @@ import { DeliveryReceipts } from '../external-conversations/external-conversatio
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import { findLink, writeLink } from '../external-conversations/external-conversation-links'
 import {
-  backfillOpaqueSlackPlaces,
-  readThreadMute,
-  writeLinkFact
+  noteOpaqueSlackPlace,
+  readThreadMute
 } from '../external-conversations/external-conversation-link-writes'
+import { backfillOpaqueSlackPlaces } from '../external-conversations/external-conversation-slack-place-backfill'
 import { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { replyTargetOf } from '../external-conversations/external-conversation-types'
 import { closeTestStores, createStore, testState } from '../persistence/persistence-test-harness'
@@ -74,6 +74,28 @@ afterEach(async () => {
   rmSync(testState.dir, { recursive: true, force: true })
 })
 
+function seedLink(
+  store: ReturnType<typeof createStore>,
+  worktreeId: string,
+  key: ConnectorConversation,
+  id: string,
+  extra: Partial<Parameters<typeof writeLink>[2]> = {}
+) {
+  writeLink(
+    store,
+    { worktreeId, sshHostId: null },
+    {
+      ...key,
+      sessionId: `session-${id}`,
+      agent: 'claude',
+      paneKey: `pane-${id}`,
+      bot: { kind: 'bot', botId: 'bot1' },
+      createdAt: 1,
+      ...extra
+    }
+  )
+}
+
 async function botHome() {
   const store = createStore()
   const group = store.createProjectGroup({
@@ -98,7 +120,19 @@ function connector(store: ReturnType<typeof createStore>) {
   const seam = {
     receipts,
     noteSlackPlace: (key: ConnectorConversation, place: SlackPlace) =>
-      writeLinkFact(store, key, { slackPlace: place }),
+      noteOpaqueSlackPlace({ store }, key, place),
+    start: async (
+      _host: unknown,
+      key: ConnectorConversation,
+      id: string,
+      input: { prompt: string }
+    ) => ({
+      conversation: key,
+      initial: await receipts.run(key, id, 'connector.start', [input.prompt], async () => {
+        turns.push(input.prompt)
+        return { outcome: 'accepted' }
+      })
+    }),
     send: (_host: unknown, key: ConnectorConversation, id: string, message: { text: string }) =>
       receipts.run(key, id, 'connector.send', [message.text], async () => {
         turns.push(message.text)
@@ -155,6 +189,9 @@ function leaveContextFor(
   } as unknown as Parameters<typeof CONNECTOR_LEAVE_THREAD_METHOD.handler>[1]
 }
 
+const leave = (store: ReturnType<typeof createStore>, key: ConnectorConversation) =>
+  CONNECTOR_LEAVE_THREAD_METHOD.handler({ sessionId: 'session-bot1' }, leaveContextFor(store, key))
+
 describe('automation-adopted opaque Slack threads', () => {
   it('adopts with slackPlace (mirror off), survives restart, leaves, silences plain replies and automations, and reopens on mention', async () => {
     const { store, worktreeId } = await botHome()
@@ -166,23 +203,17 @@ describe('automation-adopted opaque Slack threads', () => {
       onAgentPaneChange: () => () => {}
     })
     try {
-      expect(
-        seam.adoptRun(
-          OPAQUE,
-          {
-            worktreeId,
-            sessionId: 'session-bot1',
-            agent: 'claude',
-            bot: { kind: 'bot', botId: 'bot1' },
-            slackPlace: PLACE
-          },
-          'Automated triage'
-        )
-      ).toBe(true)
+      const chat = {
+        worktreeId,
+        sessionId: 'session-bot1',
+        agent: 'claude' as const,
+        bot: { kind: 'bot' as const, botId: 'bot1' },
+        slackPlace: PLACE
+      }
+      expect(seam.adoptRun(OPAQUE, chat, 'Automated triage')).toBe(true)
       expect(seam.slackPlaceOf(OPAQUE)).toEqual(PLACE)
-      const adopted = findLink(store, OPAQUE)!.link
-      expect(adopted.slackPlace).toEqual(PLACE)
-      expect(adopted.mirror).toBeUndefined()
+      expect(findLink(store, OPAQUE)?.link.slackPlace).toEqual(PLACE)
+      expect(findLink(store, OPAQUE)?.link.mirror).toBeUndefined()
       await store.flushPendingOrThrowAsync()
     } finally {
       seam.dispose('connectors_disabled')
@@ -220,12 +251,7 @@ describe('automation-adopted opaque Slack threads', () => {
         body: { kind: 'turn', turnId: 'p1', state: 'running', userItemId: 'u1' }
       }
     ]
-    await expect(
-      CONNECTOR_LEAVE_THREAD_METHOD.handler(
-        { sessionId: 'session-bot1' },
-        leaveContextFor(reopened, OPAQUE)
-      )
-    ).resolves.toEqual({ ok: true })
+    await expect(leave(reopened, OPAQUE)).resolves.toEqual({ ok: true })
     expect(readThreadMute(reopened, OPAQUE)).toEqual({
       botId: 'bot1',
       muted: true,
@@ -261,94 +287,96 @@ describe('automation-adopted opaque Slack threads', () => {
 
   it('refuses non-bot 3-segment links, DMs, and opaque links without slackPlace', async () => {
     const { store, worktreeId } = await botHome()
-    const workspace = { worktreeId, sshHostId: null }
     const cases: ConnectorConversation[] = [
       { source: 'slack', externalId: THREAD },
       { source: 'slack', externalId: 'T1:D1:D1:U0BOT' },
       { source: 'slack', externalId: 'trigger:noplace' }
     ]
     for (const [index, key] of cases.entries()) {
-      writeLink(store, workspace, {
-        ...key,
-        sessionId: 'session-bot1',
-        agent: 'claude',
-        paneKey: `pane-refuse-${index}`,
-        bot: { kind: 'bot', botId: 'bot1' },
-        createdAt: 1
-      })
-      await expect(
-        CONNECTOR_LEAVE_THREAD_METHOD.handler(
-          { sessionId: 'session-bot1' },
-          leaveContextFor(store, key)
-        )
-      ).rejects.toMatchObject({ code: 'not_a_thread' })
+      seedLink(store, worktreeId, key, `refuse-${index}`, { sessionId: 'session-bot1' })
+      await expect(leave(store, key)).rejects.toMatchObject({ code: 'not_a_thread' })
     }
   })
 
-  it('backfills persisted opaque links once from AutomationRun history and skips manual replays', async () => {
+  it('backfills opaque bot links in one folder write without scanning worktrees, converges on unmatched links, and still self-heals on send', async () => {
     const { store, worktreeId } = await botHome()
-    const workspace = { worktreeId, sshHostId: null }
+    const secondKey: ConnectorConversation = { source: 'slack', externalId: 'trigger:secondopaque' }
     const replayKey: ConnectorConversation = { source: 'slack', externalId: 'trigger:manualonly' }
-    writeLink(store, workspace, {
-      ...OPAQUE,
-      sessionId: 'session-opaque',
-      agent: 'claude',
-      paneKey: 'pane-opaque',
-      bot: { kind: 'bot', botId: 'bot1' },
-      createdAt: 1
-    })
-    writeLink(store, workspace, {
-      ...replayKey,
-      sessionId: 'session-manual',
-      agent: 'claude',
-      paneKey: 'pane-manual',
-      bot: { kind: 'bot', botId: 'bot1' },
-      createdAt: 1
-    })
-    vi.spyOn(store, 'listAutomationRuns').mockReturnValue(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: backfill reads only trigger and event.
-      [
-        { trigger: 'manual', event: { source: 'slack', subject: THREAD, conversation: replayKey } },
-        { trigger: 'event', event: { source: 'slack', subject: THREAD, conversation: OPAQUE } }
-      ] as unknown as ReturnType<typeof store.listAutomationRuns>
+    ;[OPAQUE, secondKey, replayKey].forEach((key, idx) =>
+      seedLink(store, worktreeId, key, `bf-${idx}`)
     )
-    expect(backfillOpaqueSlackPlaces(store)).toBe(1)
+    const worktreeSpy = vi.spyOn(store, 'getAllWorktreeMeta')
+    const folderWriteSpy = vi.spyOn(store, 'updateFolderWorkspace')
+    vi.spyOn(store, 'listAutomations').mockReturnValue([
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: backfill reads only id and bot.
+      { id: 'auto-1', bot: { botId: 'bot1' } } as ReturnType<typeof store.listAutomations>[number]
+    ])
+    const runsSpy = vi.spyOn(store, 'listAutomationRunsByAutomation').mockReturnValue(
+      new Map([
+        [
+          'auto-1',
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: backfill reads only trigger and event.
+          [
+            {
+              trigger: 'manual',
+              event: { source: 'slack', subject: THREAD, conversation: replayKey }
+            },
+            { trigger: 'event', event: { source: 'slack', subject: THREAD, conversation: OPAQUE } },
+            {
+              trigger: 'event',
+              event: { source: 'slack', subject: THREAD, conversation: secondKey }
+            }
+          ] as unknown as ReturnType<typeof store.listAutomationRuns>
+        ]
+      ])
+    )
+    expect(backfillOpaqueSlackPlaces(store)).toBe(2)
+    expect(worktreeSpy).not.toHaveBeenCalled()
+    expect(folderWriteSpy).toHaveBeenCalledTimes(1)
     expect(findLink(store, OPAQUE)?.link.slackPlace).toEqual(PLACE)
+    expect(findLink(store, secondKey)?.link.slackPlace).toEqual(PLACE)
     expect(findLink(store, replayKey)?.link.slackPlace).toBeUndefined()
+    expect(findLink(store, replayKey)?.link.slackPlaceChecked).toBe(true)
+
+    runsSpy.mockClear()
+    folderWriteSpy.mockClear()
     expect(backfillOpaqueSlackPlaces(store)).toBe(0)
+    expect(runsSpy).not.toHaveBeenCalled()
+    expect(folderWriteSpy).not.toHaveBeenCalled()
+
+    expect(noteOpaqueSlackPlace({ store }, replayKey, PLACE)).toBe(true)
+    expect(findLink(store, replayKey)?.link.slackPlace).toEqual(PLACE)
+    expect(findLink(store, replayKey)?.link.slackPlaceChecked).toBeUndefined()
   })
 
-  it('self-heals persisted opaque links from inbound send asker.messageRef before handleThreadMute (write-once)', async () => {
+  it('self-heals persisted opaque links from inbound send/start asker.messageRef (write-once) and survives write failure', async () => {
     const { store, worktreeId } = await botHome()
-    const workspace = { worktreeId, sshHostId: null }
-    writeLink(store, workspace, {
-      ...OPAQUE,
-      sessionId: 'session-bot1',
-      agent: 'claude',
-      paneKey: 'pane-selfheal',
-      bot: { kind: 'bot', botId: 'bot1' },
-      muted: true,
-      createdAt: 1
-    })
+    const startKey: ConnectorConversation = { source: 'slack', externalId: 'trigger:startselfheal' }
+    seedLink(store, worktreeId, OPAQUE, 'selfheal', { sessionId: 'session-bot1', muted: true })
+    seedLink(store, worktreeId, startKey, 'startheal', { muted: true })
     await store.flushPendingOrThrowAsync()
 
     const { deliver, turns } = connector(store)
-    expect(findLink(store, OPAQUE)?.link.slackPlace).toBeUndefined()
     expect(await deliver(send(OPAQUE, 'still muted'))).toEqual(MUTED)
     expect(turns).toEqual([])
     expect(findLink(store, OPAQUE)?.link.slackPlace).toEqual(PLACE)
 
-    // Write-once: a later delivery with a different ref never overwrites slackPlace, and a mention unmutes.
+    const placeId = Buffer.from(JSON.stringify(['bot', 'bot1'])).toString('base64url')
+    const start = (key: ConnectorConversation, prompt: string, extra = {}) => ({
+      ...send(key, prompt, extra),
+      kind: 'start',
+      agent: 'claude',
+      placeId,
+      prompt
+    })
+    expect(await deliver(start(startKey, 'ignored', { mentioned: false }))).toEqual(MUTED)
+    expect(findLink(store, startKey)?.link.slackPlace).toEqual(PLACE)
     expect(
       await deliver(
-        send(OPAQUE, 'wake up', {
+        start(OPAQUE, 'wake up', {
           mentioned: true,
           asker: {
-            userId: 'U1',
-            role: 'member',
-            place: { kind: 'public_channel', id: 'C9' },
-            text: 'wake up',
-            context: [],
+            ...send(OPAQUE, 'wake up').asker,
             messageRef: 'slack:T9:C9:1999999999.000999:1999999999.000998'
           }
         })
@@ -356,5 +384,14 @@ describe('automation-adopted opaque Slack threads', () => {
     ).toEqual({ outcome: 'accepted' })
     expect(turns).toEqual(['wake up'])
     expect(findLink(store, OPAQUE)?.link.slackPlace).toEqual(PLACE)
+
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const failingKey: ConnectorConversation = { source: 'slack', externalId: 'trigger:unwritable' }
+    seedLink(store, worktreeId, failingKey, 'fail')
+    vi.spyOn(store, 'updateFolderWorkspace').mockImplementationOnce(() => {
+      throw new Error('disk_readonly')
+    })
+    expect(noteOpaqueSlackPlace({ store }, failingKey, PLACE)).toBe(false)
+    warn.mockRestore()
   })
 })
