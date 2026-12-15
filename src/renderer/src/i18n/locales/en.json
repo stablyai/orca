@@ -2380,7 +2380,9 @@
       },
       "noDiscordBots": "No bots on Discord yet",
       "noTelegramBots": "No bots on Telegram yet",
-      "noLarkBots": "No bots on Feishu / Lark yet"
+      "noLarkBots": "No bots on Feishu / Lark yet",
+      "askAgentSwitch": "Ask before switching a bot’s agent",
+      "askAgentSwitchDescription": "Confirm before switching the agent in a bot’s Home Chat, which also changes the bot’s default agent."
     },
     "windowMaterial": {
       "description": "What shows behind translucent terminals. Requires restart.",
@@ -23031,6 +23033,7 @@
         "codexManagedNotSignedIn": "This Codex account isn't signed in. Sign in again in Codex Accounts settings.",
         "antigravityNotSignedIn": "Antigravity isn't signed in. Sign in under Settings → Accounts → Antigravity. Then send your message again.",
         "antigravitySystemNotSignedIn": "Antigravity isn't signed in. Sign in by running `agy` on the computer running this chat, then send your message again.",
+        "antigravityAuthUnreachable": "Antigravity couldn't reach Google to verify your sign-in.",
         "antigravityAccountTypeUnsupported": "Antigravity does not support the selected account type. Update Antigravity or change the account type in Settings.",
         "antigravityCloudProjectMissing": "Google Agent Platform needs a Google Cloud project. Run `gcloud config set project <id>` or enter one in Settings.",
         "antigravityApiKeyUnreadable": "The Gemini API key saved for Antigravity can't be read on this computer. Save it again under Settings → Accounts → Antigravity.",
@@ -34564,6 +34567,21 @@
       "ownerPlaceholder": "+1 415 555 0123 or maya@example.com",
       "invalidOwner": "Enter an email or a phone number with + and the country code.",
       "sameOwner": "Use a different address from the accounts on this Mac."
+    },
+    "homeAgentSwitch": {
+      "continuesOn": "This Home Chat continues on {model}, using this computer’s {{agent}} account",
+      "changes": "Changes",
+      "default": "Becomes the bot’s default for automations, new Slack threads, Look around, Memory upkeep and new side chats",
+      "staysSame": "Stays the same",
+      "kept": "This conversation, memory, skills, tools and items",
+      "others": "Other chats and Slack threads keep their agent",
+      "title": "Switch {{name}} to {{agent}}?",
+      "action": "Switch to {{agent}}",
+      "continuesOnRemote": "This Home Chat continues on {model}, using its computer’s {{agent}} account"
+    },
+    "chatAgentSwitch": {
+      "thisChatOnly": "This chat only",
+      "defaultStays": "{{name}}’s default stays {{agent}}. Switch in Home Chat to change it."
     }
   },
   "plugins": {
