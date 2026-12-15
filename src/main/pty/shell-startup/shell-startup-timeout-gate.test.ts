@@ -173,6 +173,28 @@ describe('gateStartupCommandOnTimeout', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
+  it('expires on elapsed time even when probes are slow, and ignores a probe that lands after expiry', async () => {
+    vi.useFakeTimers()
+    const startedAt = Date.now()
+    // Each fake-timer probe takes 1.5 s; the one in flight at the deadline would report the shell owning the PTY.
+    const slow = gate(
+      () =>
+        new Promise<ShellForegroundOwnership>((resolve) => {
+          const settle = (): void =>
+            resolve(
+              Date.now() - startedAt >= 119_000
+                ? { owned: true }
+                : { owned: false, foreground: 'login', reason: 'non_shell_foreground' }
+            )
+          setTimeout(settle, 1_500)
+        })
+    )
+    await vi.advanceTimersByTimeAsync(STARTUP_COMMAND_HOLD_MAX_MS)
+    expect(slow.calls).toEqual(['held', 'expired'])
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(slow.calls).toEqual(['held', 'expired'])
+  })
+
   it('ignores a probe that resolves after cancel', async () => {
     let resolveProbe: (value: ShellForegroundOwnership) => void = () => {}
     const pending = gate(
@@ -285,9 +307,10 @@ describe('local-pty startup-command foreground gate', () => {
     const rcRead = createLocalPtyHarness(async () => rcState)
     await vi.advanceTimersByTimeAsync(STARTUP_COMMAND_READY_MAX_WAIT_MS + 500)
     expect(rcRead.writes).toEqual([])
-    rcState = { owned: true }
+    // A proven shell prompt clears typed-ahead text first; a raw program (readyShell below) gets no clear.
+    rcState = { owned: true, atShellPrompt: true }
     await vi.advanceTimersByTimeAsync(3_000)
-    expect(rcRead.writes).toEqual(['echo LOCAL_SECRET\r'])
+    expect(rcRead.writes).toEqual([' \x15echo LOCAL_SECRET\r'])
     rcRead.session.prepareForExit()
 
     // 3. no marker, shell in foreground at timeout -> written.

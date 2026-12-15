@@ -13,6 +13,9 @@ import { readPtyTerminalRows } from '../process-retirement/terminal-process-rows
 
 const HOLD_POLL_MS = 2_000
 export const STARTUP_COMMAND_HOLD_MAX_MS = 120_000
+// Ctrl+U kills typed text left of the cursor in zsh, bash and fish, the only shells startup commands are held for.
+// The leading space keeps the cursor off column 0, where bash rings the bell on ^U (e.g. on an already empty line).
+export const KILL_TYPED_LINE = ' \x15'
 
 /** null: the probe cannot tell (no ps/stty, or it failed); a first-probe null sends as before the gate existed. */
 export type ShellForegroundOwnership =
@@ -99,33 +102,32 @@ export function gateStartupCommandOnTimeout(options: {
     return null
   }
   let cancelled = false
-  let polls = 0
-  let pollTimer: ReturnType<typeof setTimeout> | null = null
+  let firstProbe = true
+  let pollTimer: ReturnType<typeof setTimeout> | undefined
   const cancel = (): void => {
     cancelled = true
-    if (pollTimer) {
-      clearTimeout(pollTimer)
-    }
+    clearTimeout(pollTimer)
+    clearTimeout(expiryTimer)
   }
+  const expiryTimer = setTimeout(() => {
+    cancel()
+    options.onExpired()
+  }, STARTUP_COMMAND_HOLD_MAX_MS)
   const check = async (): Promise<void> => {
     const result = await probe().catch(() => null)
     if (cancelled) {
       return
     }
     // Fail open only on the first probe; a transient failure mid-hold must not type into a login prompt.
-    if (result?.owned || (!result && polls === 0)) {
+    if (result?.owned || (!result && firstProbe)) {
       cancel()
       options.onReady(result?.atShellPrompt === true)
       return
     }
-    if (result && polls === 0) {
+    if (result && firstProbe) {
       options.onHeld({ foreground: result.foreground, reason: result.reason })
     }
-    if (++polls > STARTUP_COMMAND_HOLD_MAX_MS / HOLD_POLL_MS) {
-      cancel()
-      options.onExpired()
-      return
-    }
+    firstProbe = false
     pollTimer = setTimeout(() => void check(), HOLD_POLL_MS)
   }
   void check()

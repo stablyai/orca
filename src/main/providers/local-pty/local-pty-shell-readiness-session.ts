@@ -107,9 +107,9 @@ export function createLocalPtyShellReadinessSession(args: {
             shell: basename(plan.shellPath),
             ...details
           })
-        const release = (): void => {
+        const release = (atShellPrompt = false): void => {
           releaseHeldShellReadyBytes()
-          finishShellReady({ postMarkerBytesObserved: false })
+          finishShellReady({ postMarkerBytesObserved: false, clearTypedLine: atShellPrompt })
         }
         timeoutGate = gateStartupCommandOnTimeout({
           rootPid: proc.pid,

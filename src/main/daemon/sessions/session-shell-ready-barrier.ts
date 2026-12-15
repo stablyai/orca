@@ -13,6 +13,7 @@ import {
 } from '../../pty/shell-startup/shell-startup-output-scanner'
 import {
   gateStartupCommandOnTimeout,
+  KILL_TYPED_LINE,
   type ShellForegroundProbe,
   type StartupTimeoutGate
 } from '../../pty/shell-startup/shell-startup-timeout-gate'
@@ -22,9 +23,6 @@ import { basename } from 'node:path'
 import type { ShellReadyState } from '../protocol/daemon-rpc-contract'
 
 const SHELL_READY_TIMEOUT_MS = 15_000
-// Ctrl+U kills typed text left of the cursor in zsh, bash and fish, the only shells this barrier holds commands for.
-// The leading space keeps the cursor off column 0, where bash rings the bell on ^U (e.g. on an already empty line).
-const KILL_TYPED_LINE = ' \x15'
 
 /** True when `data` leaves unsubmitted typed text on the current line after any line-submit/clear control. */
 function hasTrailingTypedLine(data: string): boolean {
