@@ -289,7 +289,7 @@ describe('assignUnassignedGitHubIssueOnStart', () => {
 
     await assignUnassignedGitHubIssueOnStart(
       { enabled: true, item: unassignedIssue, repoId: 'repo-1', sourceContext },
-      { addAssignees, patchWorkItem }
+      { getCurrentAssignees: async () => [], addAssignees, patchWorkItem }
     )
 
     expect(addAssignees).toHaveBeenCalledWith({
