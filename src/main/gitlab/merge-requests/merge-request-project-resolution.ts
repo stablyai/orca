@@ -1,7 +1,39 @@
 import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
-import { getGlabKnownHosts, type LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
+import {
+  getGlabKnownHosts,
+  getGlabPartialHosts,
+  type LocalGitExecOptions
+} from '../projects/gitlab-known-host-probe'
 import { resolveIssueSource } from '../issues/gitlab-issue-source-resolution'
-import type { ProjectRef } from '../projects/project-ref-parser'
+import {
+  DEFAULT_GITLAB_HOSTS,
+  normalizeGitLabHost,
+  type ProjectRef
+} from '../projects/project-ref-parser'
+
+export async function resolveExactGitLabReviewProject(
+  projectRef: ProjectRef | null | undefined,
+  connectionId?: string | null,
+  localGitOptions?: LocalGitExecOptions
+): Promise<ProjectRef | null> {
+  if (typeof projectRef?.host !== 'string' || typeof projectRef.path !== 'string') {
+    return null
+  }
+  const host = normalizeGitLabHost(projectRef.host)
+  const path = projectRef.path.trim()
+  if (!/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?(?::\d+)?$/.test(host) || !path) {
+    return null
+  }
+  // Probe the existing credential inventory without passing the untrusted hostname to glab.
+  if (
+    host !== DEFAULT_GITLAB_HOSTS[0] &&
+    !(await getGlabKnownHosts(connectionId, localGitOptions)).includes(host) &&
+    !getGlabPartialHosts(connectionId, localGitOptions).includes(host)
+  ) {
+    return null
+  }
+  return { ...projectRef, host, path }
+}
 
 export async function withProjectRef<T>(
   repoPath: string,

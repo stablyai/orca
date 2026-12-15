@@ -8,7 +8,7 @@ import type { LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
 import type { ProjectRef } from '../projects/project-ref-parser'
 import { encodedProject } from '../projects/project-path-encoding'
 import { stripGitLabDraftTitlePrefix } from './merge-request-draft-title'
-import { withProjectRef } from './merge-request-project-resolution'
+import { resolveExactGitLabReviewProject, withProjectRef } from './merge-request-project-resolution'
 import { mergeRequestSetDraft } from './merge-request-ready'
 import {
   codeHostFailure,
@@ -35,7 +35,8 @@ export async function updateMR(
     ) {
       return { ok: false, error: 'Marking a merge request as draft must be a separate update.' }
     }
-    if (!projectRef?.host.trim() || !projectRef.path.trim()) {
+    projectRef = await resolveExactGitLabReviewProject(projectRef, connectionId, localGitOptions)
+    if (!projectRef) {
       return codeHostFailure('gitlab.projectUnresolved')
     }
   }
