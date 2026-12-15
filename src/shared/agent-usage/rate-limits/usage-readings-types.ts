@@ -233,18 +233,17 @@ export function thinUsageReadingPoints(
     }
   }
   const budget = max - keep.size
-  if (budget <= 0) {
-    return points.slice(points.length - max)
-  }
-  // Why: usage only rises inside a window, so each bucket's last point keeps its peak and burn.
-  const firstSec = points[0][0]
-  const bucketSec = Math.max(1, (points[recentStart][0] - firstSec) / budget)
-  const lastInBucket = new Map<number, number>()
-  for (let i = 0; i < recentStart; i += 1) {
-    lastInBucket.set(Math.floor((points[i][0] - firstSec) / bucketSec), i)
-  }
-  for (const i of lastInBucket.values()) {
-    keep.add(i)
+  if (budget > 0) {
+    // Why: usage only rises inside a window, so each bucket's last point keeps its peak and burn.
+    const firstSec = points[0][0]
+    const bucketSec = Math.max(1, (points[recentStart][0] - firstSec) / budget)
+    const lastInBucket = new Map<number, number>()
+    for (let i = 0; i < recentStart; i += 1) {
+      lastInBucket.set(Math.floor((points[i][0] - firstSec) / bucketSec), i)
+    }
+    for (const i of lastInBucket.values()) {
+      keep.add(i)
+    }
   }
   const kept = [...keep].sort((a, b) => a - b).map((i) => points[i])
   return kept.length > max ? kept.slice(kept.length - max) : kept
