@@ -1393,7 +1393,7 @@
         "optionDevice": "This device",
         "optionDeviceTooltip": "Pages browse from this machine's network.",
         "rowTitle": "SSH workspaces",
-        "rowDescription": "Where browser traffic leaves from. Pages always render on this device.",
+        "rowDescription": "Where browser traffic leaves from. Pages always render on this device. Agent browser control requires SSH host routing. Choosing This device disables the host bridge without changing its permission.",
         "useHost": "Use SSH host"
       },
       "remoteBrowsing": {
@@ -12108,7 +12108,7 @@
           "reconnectOnLaunch": "Reconnect on launch",
           "reconnectOnLaunchHelp": "When off, Orca leaves this host, and any Orca server reached through it, disconnected at launch until you connect it.",
           "allowRemoteCliControl": "Allow this host to control Orca browser tabs in its workspaces",
-          "allowRemoteCliControlHelp": "On by default for new hosts. Agents and orca commands on this host can open, read and use Orca browser tabs on this desktop, only in this host's workspaces and only while it is connected. Tabs it controls show its name. Terminals started on this host by an older Orca also need this on to run orca orchestration commands. It cannot read your files, clipboard or cookies.",
+          "allowRemoteCliControlHelp": "On by default for new hosts. Agents and orca commands on this host can open, read and use Orca browser tabs on this desktop, only in this host's workspaces and only while it is connected. Also choose SSH host under Settings > Browser > SSH workspaces. Choosing This device disables the bridge without changing this permission. Tabs it controls show its name. Terminals started on this host by an older Orca also need this on to run orca orchestration commands. It cannot read your files, clipboard or cookies.",
           "editTitle": "Edit SSH host",
           "addTitle": "Add SSH host",
           "editDescription": "Update connection details for this machine. Changes apply on next connect.",
