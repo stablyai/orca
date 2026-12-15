@@ -58,16 +58,17 @@ if (process.isMainFrame) {
       on: (channel, listener) => ipcRenderer.on(channel, (_event, payload) => listener(payload))
     })
   }
-  installBrowserGuestEditProtection({
-    send: (channel, payload) => ipcRenderer.send(channel, payload),
-    on: (channel, listener) =>
-      ipcRenderer.on(channel, (_event, payload: unknown) => listener(payload))
-  })
   contextBridge.executeInMainWorld({
     func: installBrowserWindowCloseGuard,
     args: [() => ipcRenderer.sendToHost(PRELOAD_BROWSER_GUEST_WINDOW_CLOSE_CHANNEL)]
   })
 }
+// Every frame runs isolated-world boolean-only edit/PiP/PDF reporting so clean iframe pages can be discarded without leaking cross-origin data.
+installBrowserGuestEditProtection({
+  send: (channel, payload) => ipcRenderer.send(channel, payload),
+  on: (channel, listener) =>
+    ipcRenderer.on(channel, (_event, payload: unknown) => listener(payload))
+})
 // Electron reports no frame removal; a site iframe's demand for header rewrites ends with it.
 // Only those sites' documents report, so ordinary iframes send main nothing.
 if (!process.isMainFrame) {

@@ -3,37 +3,38 @@ import {
   releaseBrowserClientRetainedRendererPage,
   retireBrowserClientRetainedRendererPage
 } from './browser-client-page-retained-release'
-import { observeBrowserClientPageBootstrap } from './browser-client-page-bootstrap-readiness'
 import {
   BrowserClientPageRendererIdentity,
   type BrowserClientPageRendererIdentity as RendererPageIdentity,
   type BrowserClientPageRetiredGuest
 } from '../../../../../../shared/browser/client-hosting/browser-client-page-renderer-protocol'
 import {
-  createBrowserClientPageRetainedHost,
   createBrowserClientPageRetainedRoot,
-  createBrowserClientPageWebview,
   hasBrowserClientPageAttachedGuest,
   readBrowserClientPageAttachedGuestId
 } from './browser-client-page-retained-elements'
+import { createBrowserClientRetainedPage } from './browser-client-page-retained-factory'
 import { browserClientPageRetainedKey } from './browser-client-page-retained-key'
-import { takeFreedBrowserClientPageRevision } from './browser-client-page-freed-pages'
 import { retireBrowserGuestMetadata } from '../metadata/browser-guest-metadata-cache'
 import {
   resolveBrowserClientPageRetainedLimits,
   type BrowserClientPageRetainedLimits
 } from './browser-client-page-retained-limits'
 import {
-  retainBrowserClientPagePaint,
-  createBrowserClientPageLoadCommitHandler,
   forgetBrowserClientPageGuestActivity,
   trackBrowserClientPageGuestActivity
 } from './browser-client-page-paint-retention'
+import {
+  BrowserClientPageCapacityEvictor,
+  type BrowserClientPageEvictCallback
+} from './browser-client-page-retained-eviction'
 import { rekeyBrowserClientRetainedPage } from './browser-client-page-retained-rekey'
-import type { BrowserClientRetainedRendererPage as RetainedPage } from './browser-client-page-retained-state'
+import {
+  nextBrowserClientPageUsedOrder,
+  type BrowserClientRetainedRendererPage as RetainedPage
+} from './browser-client-page-retained-state'
 import {
   attachBrowserClientRetainedPage,
-  enrolRetainedHostDragPassthrough,
   findBrowserClientRetainedPageForAttachment,
   findNewestAttachedBrowserClientRetainedPage,
   type BrowserClientPageVisibleAttachment
@@ -47,6 +48,7 @@ export class BrowserClientPageRetainedRegistry {
   private readonly limits: BrowserClientPageRetainedLimits
   private readonly pages = new Map<string, RetainedPage>()
   private readonly partitionCounts = new Map<string, number>()
+  private readonly capacityEvictor = new BrowserClientPageCapacityEvictor()
   private root: HTMLDivElement | null = null
   private disposed = false
 
@@ -55,6 +57,7 @@ export class BrowserClientPageRetainedRegistry {
       document: Document
       createWebview?: () => Electron.WebviewTag
       onPageMounted?: (page: { browserPageId: string; pageHostGeneration: number }) => void
+      evictPage?: BrowserClientPageEvictCallback
       maxPages?: number
       maxPagesPerPartition?: number
       attachTimeoutMs?: number
@@ -74,29 +77,32 @@ export class BrowserClientPageRetainedRegistry {
       return Promise.reject(new Error('browser_client_page_renderer_registry_disposed'))
     }
     const key = browserClientPageRetainedKey(identity)
-    const existing = this.pages.get(key)
-    if (existing) {
-      if (existing.status === 'attaching') {
-        return existing.mount
-      }
-      if (existing.status === 'attached' && existing.webContentsId !== null) {
-        if (readBrowserClientPageAttachedGuestId(existing.webview) !== existing.webContentsId) {
-          this.fenceRendererLoss(existing)
-          return Promise.reject(new Error('browser_client_page_renderer_process_gone'))
-        }
-        return Promise.resolve({ webContentsId: existing.webContentsId })
-      }
-      // Main remounts a key only after its old guest is gone, as when Memory Saver remakes a page.
-      if (hasBrowserClientPageAttachedGuest(existing.webview)) {
-        return Promise.reject(new Error('browser_client_page_renderer_page_retiring'))
-      }
-      this.releasePage(existing)
+    const pendingMount = this.capacityEvictor.getPendingMount(key)
+    if (pendingMount) {
+      return pendingMount
     }
-    if (this.pages.size >= this.limits.maxPages) {
-      return Promise.reject(new Error('browser_client_page_renderer_capacity'))
+    const existingResult = this.resolveExistingMount(key)
+    if (existingResult) {
+      return existingResult
     }
-    if ((this.partitionCounts.get(identity.partition) ?? 0) >= this.limits.maxPagesPerPartition) {
-      return Promise.reject(new Error('browser_client_page_renderer_partition_capacity'))
+    const capacityError = this.capacityErrorFor(identity.partition)
+    if (capacityError) {
+      if (!this.options.evictPage) {
+        return Promise.reject(new Error(capacityError))
+      }
+      return this.capacityEvictor.mountAfterEviction({
+        identity,
+        key,
+        evictPage: this.options.evictPage,
+        pages: this.pages,
+        isDisposed: () => this.disposed,
+        capacityErrorFor: (partition) => this.capacityErrorFor(partition),
+        needsSamePartitionEviction: (partition) =>
+          (this.partitionCounts.get(partition) ?? 0) >= this.limits.maxPagesPerPartition,
+        resolveExistingMount: (mountKey) => this.resolveExistingMount(mountKey),
+        releasePage: (page) => this.releasePage(page),
+        createPageMount: (nextIdentity, mountKey) => this.createPage(nextIdentity, mountKey).mount
+      })
     }
     return this.createPage(identity, key).mount
   }
@@ -122,8 +128,10 @@ export class BrowserClientPageRetainedRegistry {
     if (!parsed.success) {
       throw new Error('browser_client_page_renderer_identity_invalid')
     }
+    const key = browserClientPageRetainedKey(parsed.data)
+    this.capacityEvictor.cancelPendingMount(key)
     return retireBrowserClientRetainedRendererPage(
-      this.pages.get(browserClientPageRetainedKey(parsed.data)),
+      this.pages.get(key),
       (page) => this.disconnectPage(page),
       (page) => this.releasePage(page)
     )
@@ -155,65 +163,26 @@ export class BrowserClientPageRetainedRegistry {
   }
 
   private createPage(identity: RendererPageIdentity, key: string): RetainedPage {
-    const host = createBrowserClientPageRetainedHost(this.options.document, identity.browserPageId)
-    const webview = createBrowserClientPageWebview({
-      createWebview: this.options.createWebview,
+    const page = createBrowserClientRetainedPage({
       document: this.options.document,
-      identity
-    })
-
-    let resolveMount!: RetainedPage['resolveMount']
-    let rejectMount!: RetainedPage['rejectMount']
-    const mount = new Promise<{ webContentsId: number }>((resolve, reject) => {
-      resolveMount = resolve
-      rejectMount = reject
-    })
-    const page = {} as RetainedPage
-    const onAttached = (): void => this.observeAttachment(page)
-    const releasePreparation = observeBrowserClientPageBootstrap(
-      webview,
-      () => page.status === 'attaching',
-      () => this.finishAttachment(page)
-    )
-    const onDestroyed = (): void => this.handleDestroyed(page)
-    const onRendererGone = (): void => this.fenceRendererLoss(page)
-    Object.assign(page, {
-      key,
+      createWebview: this.options.createWebview,
       identity,
-      host,
-      webview,
-      status: 'attaching',
-      webContentsId: null,
-      metadataRevision: takeFreedBrowserClientPageRevision(key),
-      attachmentObserved: false,
-      visibleAttachment: null,
-      mount,
-      resolveMount,
-      rejectMount,
-      attachTimer: setTimeout(
-        () => this.failAttachment(page, 'browser_client_page_renderer_attach_timeout'),
-        this.limits.attachTimeoutMs
-      ),
-      onAttached,
-      releasePreparation,
-      onDestroyed,
-      onRendererGone
+      key,
+      attachTimeoutMs: this.limits.attachTimeoutMs,
+      onAttached: (target) => this.observeAttachment(target),
+      onReady: (target) => this.finishAttachment(target),
+      onTimeout: (target) =>
+        this.failAttachment(target, 'browser_client_page_renderer_attach_timeout'),
+      onDestroyed: (target) => this.handleDestroyed(target),
+      onRendererGone: (target) => this.fenceRendererLoss(target)
     })
-    page.onLoadCommit = createBrowserClientPageLoadCommitHandler(page)
-    page.releaseDragPassthroughSurface = enrolRetainedHostDragPassthrough(page)
-    page.releasePaintRetention = retainBrowserClientPagePaint(page)
-    webview.addEventListener('did-attach', onAttached)
-    webview.addEventListener('destroyed', onDestroyed)
-    webview.addEventListener('render-process-gone', onRendererGone)
-    webview.addEventListener('load-commit', page.onLoadCommit)
     this.pages.set(key, page)
     this.partitionCounts.set(
       identity.partition,
       (this.partitionCounts.get(identity.partition) ?? 0) + 1
     )
-    host.appendChild(webview)
     this.root ??= createBrowserClientPageRetainedRoot(this.options.document)
-    this.root.appendChild(host)
+    this.root.appendChild(page.host)
     return page
   }
 
@@ -306,5 +275,44 @@ export class BrowserClientPageRetainedRegistry {
 
   private disconnectPage(page: RetainedPage): void {
     disconnectBrowserClientRetainedRendererPage(page, this.pages.values())
+  }
+
+  private resolveExistingMount(key: string): Promise<{ webContentsId: number }> | null {
+    const existing = this.pages.get(key)
+    if (!existing) {
+      return null
+    }
+    if (existing.status === 'attaching') {
+      return existing.mount
+    }
+    if (existing.status === 'attached' && existing.webContentsId !== null) {
+      if (readBrowserClientPageAttachedGuestId(existing.webview) !== existing.webContentsId) {
+        this.fenceRendererLoss(existing)
+        return Promise.reject(new Error('browser_client_page_renderer_process_gone'))
+      }
+      existing.lastUsedOrder = nextBrowserClientPageUsedOrder()
+      return Promise.resolve({ webContentsId: existing.webContentsId })
+    }
+    // Main remounts a key only after its old guest is gone, as when Memory Saver remakes a page.
+    if (hasBrowserClientPageAttachedGuest(existing.webview)) {
+      return Promise.reject(new Error('browser_client_page_renderer_page_retiring'))
+    }
+    this.releasePage(existing)
+    return null
+  }
+
+  private capacityErrorFor(
+    partition: string
+  ):
+    | 'browser_client_page_renderer_capacity'
+    | 'browser_client_page_renderer_partition_capacity'
+    | null {
+    if (this.pages.size >= this.limits.maxPages) {
+      return 'browser_client_page_renderer_capacity'
+    }
+    if ((this.partitionCounts.get(partition) ?? 0) >= this.limits.maxPagesPerPartition) {
+      return 'browser_client_page_renderer_partition_capacity'
+    }
+    return null
   }
 }

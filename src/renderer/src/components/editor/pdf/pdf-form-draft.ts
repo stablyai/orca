@@ -68,8 +68,14 @@ export function attachPdfFormDraft({
   const discarded = (): boolean =>
     unserialized?.discarded === true || (held && editorBytesEditingView(fileId) !== view)
 
+  let unregisterFlush: (() => void) | null = null
+  const clearFlushRegistration = (): void => {
+    unregisterFlush?.()
+    unregisterFlush = null
+  }
   const settle = (): void => {
     unserialized = null
+    clearFlushRegistration()
     if (held) {
       held = false
       releaseEditorBytesEdits(fileId, view)
@@ -89,6 +95,8 @@ export function attachPdfFormDraft({
       unserialized ??= captureViewEditGeneration(fileId)
       held ||= holdEditorBytesEdits(fileId, view)
       if (held) {
+        // Register flush only once edits exist so clean hidden PDFs can still be parked by TabGroupEditorSlot.
+        unregisterFlush ??= registerEditorFrameFlush(fileId, flush)
         // Why: a range read that fails after this edit would destroy the document and its values;
         // reading the whole file now leaves save and later pages nothing left to fetch.
         void recordBaseline().catch(() => {})
@@ -120,7 +128,6 @@ export function attachPdfFormDraft({
     flushing = flushing.then(serialize, serialize)
     return flushing
   }
-  const unregisterFlush = registerEditorFrameFlush(fileId, flush)
 
   return {
     detach: async () => {
@@ -132,7 +139,7 @@ export function attachPdfFormDraft({
       try {
         await flush()
       } finally {
-        unregisterFlush()
+        clearFlushRegistration()
       }
     }
   }

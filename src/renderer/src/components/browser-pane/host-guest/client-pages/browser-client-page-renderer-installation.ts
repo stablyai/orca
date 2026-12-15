@@ -56,7 +56,7 @@ export async function freeBrowserClientPage(
   browserPageId: string,
   webview: Electron.WebviewTag,
   webContentsId: number,
-  policyToken: BrowserGuestIdleDiscardToken
+  policyToken?: BrowserGuestIdleDiscardToken
 ): Promise<boolean> {
   if (findBrowserClientPageWebview(browserPageId) !== webview) {
     return false
@@ -160,6 +160,8 @@ export function installBrowserClientPageRenderer(
     options.registry ??
     new BrowserClientPageRetainedRegistry({
       document: options.document ?? document,
+      evictPage: ({ browserPageId, webview, webContentsId }) =>
+        freeBrowserClientPage(browserPageId, webview, webContentsId),
       onPageMounted: (page) => {
         noteBrowserClientPageMounted(page.browserPageId)
         for (const listener of mountedListeners) {

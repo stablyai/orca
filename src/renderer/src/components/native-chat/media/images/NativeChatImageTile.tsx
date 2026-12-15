@@ -6,6 +6,10 @@ import { useNativeChatPaneVisible } from '../../pane/ownership/native-chat-pane-
 import type { RuntimeFileOperationArgs } from '../../../../runtime/files/runtime-file-client-types'
 import { copyableNativeChatImageSrc } from './native-chat-image-copy'
 import { nativeChatImageLabel } from './native-chat-image-label'
+import {
+  resolveNativeChatTileMaxDim,
+  useNativeChatImageThumbnail
+} from './native-chat-image-thumbnail'
 import { observeTranscriptVisibility } from './native-chat-image-visibility'
 import {
   classifyRemoteImageRefBlock,
@@ -111,6 +115,7 @@ function NativeChatImageTileContent({
   const paneVisible = useNativeChatPaneVisible()
   const [near, setNear] = useState(false)
   const [thumbnailErrorSrc, setThumbnailErrorSrc] = useState<string | null>(null)
+  const [fallbackToOriginalSrc, setFallbackToOriginalSrc] = useState<string | null>(null)
   const ref = useRef<HTMLDivElement>(null)
   if (!paneVisible && near) {
     setNear(false)
@@ -118,6 +123,9 @@ function NativeChatImageTileContent({
   const active = near && paneVisible
   if (!active && thumbnailErrorSrc !== null) {
     setThumbnailErrorSrc(null)
+  }
+  if (!active && fallbackToOriginalSrc !== null) {
+    setFallbackToOriginalSrc(null)
   }
   const inStagedScope = useIsNativeChatStagedFileInScope(stagedScope, block.path ?? '')
   const stagedNow = Boolean(block.path && !block.url?.trim()) && inStagedScope
@@ -134,6 +142,14 @@ function NativeChatImageTileContent({
       ? null
       : runtimeContext
   const { source, displaySrc, external } = useTranscriptImageSrc(block, effectiveContext, active)
+  const thumbnailMaxDim = resolveNativeChatTileMaxDim(className)
+  const thumbnail = useNativeChatImageThumbnail(
+    displaySrc,
+    active && Boolean(displaySrc) && fallbackToOriginalSrc !== displaySrc,
+    thumbnailMaxDim
+  )
+  const renderedSrc =
+    displaySrc && fallbackToOriginalSrc === displaySrc ? displaySrc : thumbnail.src
   const label = nativeChatImageLabel(block)
   const viewImageLabel = t('components.native-chat.composer.viewAttachment', 'View image')
   const tooltip = uploadFailed
@@ -149,7 +165,7 @@ function NativeChatImageTileContent({
 
   const previewable = Boolean(source) && (external || effectiveContext !== null)
   const showPreview =
-    previewable && active && Boolean(displaySrc) && displaySrc !== thumbnailErrorSrc
+    previewable && active && Boolean(renderedSrc) && displaySrc !== thumbnailErrorSrc
 
   if (!previewable) {
     return (
@@ -199,10 +215,16 @@ function NativeChatImageTileContent({
         )}
       >
         <img
-          src={displaySrc}
+          src={renderedSrc}
           alt={label}
           decoding="async"
-          onError={() => setThumbnailErrorSrc(displaySrc ?? null)}
+          onError={() => {
+            if (thumbnail.isThumbnail && displaySrc && fallbackToOriginalSrc !== displaySrc) {
+              setFallbackToOriginalSrc(displaySrc)
+            } else {
+              setThumbnailErrorSrc(displaySrc ?? null)
+            }
+          }}
           className={cn(
             imageClassName,
             'transition-opacity duration-200',

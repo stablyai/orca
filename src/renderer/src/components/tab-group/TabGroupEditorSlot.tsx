@@ -87,12 +87,14 @@ export function TabGroupEditorSlot({
       if (openFile.isDirty) {
         return 'dirty' as const
       }
-      // Park Monaco code/diff editors quickly (15s); keep stateful rich/PR/preview tabs warm for 60s.
-      const isFastMonacoView =
+      // Park Monaco code/diff editors and clean PDFs quickly (15s); keep stateful rich/PR/preview tabs warm for 60s.
+      const isFastParkView =
         openFile.mode === 'diff' ||
         (openFile.mode === 'edit' &&
-          (state.editorViewMode?.[openFile.id] === 'changes' || isCodeViewTab(state, openFile)))
-      return isFastMonacoView ? ('clean-fast' as const) : ('clean-stateful' as const)
+          (state.editorViewMode?.[openFile.id] === 'changes' ||
+            isCodeViewTab(state, openFile) ||
+            /\.pdf$/i.test(openFile.filePath)))
+      return isFastParkView ? ('clean-fast' as const) : ('clean-stateful' as const)
     },
     'inactive' as const
   )

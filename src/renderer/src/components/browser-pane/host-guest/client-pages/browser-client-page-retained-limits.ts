@@ -1,5 +1,5 @@
-const DEFAULT_MAX_PAGES = 256
-const DEFAULT_MAX_PAGES_PER_PARTITION = 64
+const DEFAULT_MAX_PAGES = 64
+const DEFAULT_MAX_PAGES_PER_PARTITION = 32
 const DEFAULT_ATTACH_TIMEOUT_MS = 5_000
 
 export type BrowserClientPageRetainedLimits = {

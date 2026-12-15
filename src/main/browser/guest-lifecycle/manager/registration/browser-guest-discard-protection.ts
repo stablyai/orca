@@ -16,6 +16,11 @@ import {
   BROWSER_GUEST_PROTECTION_REPORT,
   type BrowserGuestDiscardProtection
 } from '../../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
+import {
+  createSubframeProtectionController,
+  readSubframesDiscardProtection,
+  type SubframeProtection
+} from './browser-guest-subframe-discard-protection'
 
 type ProtectionOwner = {
   generation: string | null
@@ -29,6 +34,7 @@ type ProtectionOwner = {
   // Null until the private observer reports them for the current challenge.
   pictureInPicture: boolean | null
   pdf: boolean | null
+  subframes: WeakMap<Electron.WebFrameMain, SubframeProtection>
   changed: () => void
 }
 const owners = new WeakMap<Electron.WebContents, ProtectionOwner>()
@@ -54,10 +60,6 @@ export function readBrowserGuestDiscardProtection(
   if (!owner || owner.unavailable || owner.navigating || owner.dirty === null) {
     return result('unknown', 'observer')
   }
-  // Input does not bubble out of child frames; retain their unobserved drafts conservatively.
-  if (mayHaveChildFrames(guest)) {
-    return result('unknown', 'frames')
-  }
   if (owner.dirty) {
     return result('protected', 'edits')
   }
@@ -74,6 +76,10 @@ export function readBrowserGuestDiscardProtection(
   if (owner.pdf) {
     return result('protected', 'pdf')
   }
+  const subframeResult = readSubframesDiscardProtection(guest, owner.subframes)
+  if (subframeResult) {
+    return result(subframeResult.protection, subframeResult.reason)
+  }
   if (guest.isCurrentlyAudible()) {
     return result('protected', 'audio')
   }
@@ -89,16 +95,6 @@ export function readBrowserGuestDiscardProtection(
     return result('unknown', 'observer')
   }
   return result('discardable', 'clean')
-}
-
-function mayHaveChildFrames(guest: Electron.WebContents): boolean {
-  try {
-    // Electron can omit or throw for the frame list of a disposed render frame.
-    const frames: unknown = guest.mainFrame.frames
-    return !Array.isArray(frames) || frames.length > 0
-  } catch {
-    return true
-  }
 }
 
 export function readBrowserGuestDiscardAdmission(
@@ -123,7 +119,8 @@ export function installBrowserGuestDiscardProtection(
     currentPostChecked: false,
     mediaGranted: false,
     pictureInPicture: null,
-    pdf: null
+    pdf: null,
+    subframes: new WeakMap()
   }
   owners.set(guest, owner)
   let published: BrowserGuestDiscardProtection | undefined
@@ -139,11 +136,18 @@ export function installBrowserGuestDiscardProtection(
     published = next
     changed()
   }
+  const subframes = createSubframeProtectionController({
+    guest,
+    isGuestBlocked: () => owner.navigating || owner.unavailable,
+    getSubframes: () => owner.subframes,
+    publish: () => publish()
+  })
   const invalidate = (): void => {
     owner.generation = null
     owner.dirty = null
     owner.pictureInPicture = null
     owner.pdf = null
+    owner.subframes = new WeakMap()
     publish(true)
   }
   const snapshot = (): void => {
@@ -166,10 +170,14 @@ export function installBrowserGuestDiscardProtection(
       channel !== BROWSER_GUEST_PROTECTION_REPORT ||
       guest.isDestroyed() ||
       event.sender !== guest ||
-      event.senderFrame !== guest.mainFrame ||
+      !event.senderFrame ||
       !payload ||
       typeof payload !== 'object'
     ) {
+      return
+    }
+    if (event.senderFrame !== guest.mainFrame) {
+      subframes.handleReport(event.senderFrame, payload)
       return
     }
     if ('ready' in payload && payload.ready === true) {
@@ -216,6 +224,9 @@ export function installBrowserGuestDiscardProtection(
       owner.currentPost ||= readBrowserGuestCurrentFormData(guest) !== 'none'
       publish()
     } else if (!details.isMainFrame) {
+      if (!details.isSameDocument && details.frame) {
+        subframes.markNavigating(details.frame)
+      }
       publish()
     }
   }
@@ -225,12 +236,14 @@ export function installBrowserGuestDiscardProtection(
     owner.currentPost = false
     owner.currentPostChecked = false
     owner.mediaGranted = false
+    owner.subframes = new WeakMap()
     publish()
   }
   const settled = (): void => {
     owner.navigating = false
     owner.unavailable = false
     snapshot()
+    subframes.snapshotSubframes(false)
   }
   const loadStopped = (): void => {
     const needsSnapshot = owner.navigating || owner.generation === null
@@ -240,6 +253,7 @@ export function installBrowserGuestDiscardProtection(
     } else {
       publish()
     }
+    subframes.snapshotSubframes(false)
   }
   const unresponsive = (): void => {
     owner.unavailable = true
@@ -248,8 +262,8 @@ export function installBrowserGuestDiscardProtection(
   const responsive = (): void => {
     owner.unavailable = false
     snapshot()
+    subframes.snapshotSubframes(true)
   }
-  const frameCreated = (): void => publish()
   const inPageNavigation = (_event: Electron.Event, _url: string, isMainFrame: boolean): void => {
     if (isMainFrame) {
       publish()
@@ -262,11 +276,11 @@ export function installBrowserGuestDiscardProtection(
   guest.on('responsive', responsive)
   guest.on('unresponsive', unresponsive)
   guest.on('render-process-gone', unresponsive)
-  guest.on('frame-created', frameCreated)
   guest.on('did-start-navigation', navigation)
   guest.on('did-navigate', committed)
   guest.on('did-navigate-in-page', inPageNavigation)
   return () => {
+    subframes.dispose()
     stopIdleProtection()
     if (owners.get(guest) === owner) {
       owners.delete(guest)
@@ -277,7 +291,6 @@ export function installBrowserGuestDiscardProtection(
     guest.off('responsive', responsive)
     guest.off('unresponsive', unresponsive)
     guest.off('render-process-gone', unresponsive)
-    guest.off('frame-created', frameCreated)
     guest.off('did-start-navigation', navigation)
     guest.off('did-navigate', committed)
     guest.off('did-navigate-in-page', inPageNavigation)

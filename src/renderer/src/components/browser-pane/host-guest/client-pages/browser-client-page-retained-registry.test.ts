@@ -1,6 +1,11 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BrowserClientPageRetainedRegistry } from './browser-client-page-retained-registry'
+import {
+  admitBrowserPageMount,
+  releaseBrowserPageMount
+} from '../retention/browser-page-mount-admission'
+import { updateBrowserGuestProtection } from '../browser-guest-activity'
 
 let nextGuestId = 40
 const guests: { webview: Electron.WebviewTag; destroy(): void }[] = []
@@ -188,5 +193,141 @@ describe('BrowserClientPageRetainedRegistry retirePage guest observations', () =
 
     guest.destroy()
     expect(registry.retirePage(page(5))).toEqual({ status: 'absent' })
+  })
+})
+
+describe('BrowserClientPageRetainedRegistry hidden layout and LRU eviction', () => {
+  it('hides inactive non-blank hosts with display:none without 1x1 shrink, and keeps mount-admitted hosts paintable', async () => {
+    const registry = new BrowserClientPageRetainedRegistry({ document, createWebview: createGuest })
+    registries.push(registry)
+    const id = {
+      partition: 'persist:orca-browser',
+      browserPageId: 'page-layout',
+      pageHostGeneration: 1
+    }
+    const mounted = registry.mountPage(id)
+    const guest = guests.at(-1)!.webview
+    guest.dispatchEvent(new Event('did-finish-load'))
+    guest.dispatchEvent(new Event('did-stop-loading'))
+    await mounted
+
+    const host = guest.parentElement
+    expect(host).toBeInstanceOf(HTMLDivElement)
+    if (!(host instanceof HTMLDivElement)) {
+      throw new Error('expected retained host div')
+    }
+    const container = document.createElement('div')
+    document.body.append(container)
+    let box = new DOMRect(20, 30, 900, 600)
+    container.getBoundingClientRect = () => box
+    container.checkVisibility = () => box.width > 0 && box.height > 0
+
+    const attachment = registry.attachPage(id, container)
+    guest.dispatchEvent(
+      Object.assign(new Event('load-commit'), { isMainFrame: true, url: 'https://example.com' })
+    )
+    expect(host.style.display).toBe('flex')
+    expect(host.style.width).toBe('900px')
+    expect(host.style.height).toBe('600px')
+
+    // Detaching hides the page with display:none while keeping its previous viewport dimensions.
+    attachment.detach()
+    expect(host.style.display).toBe('none')
+    expect(host.style.width).toBe('900px')
+    expect(host.style.height).toBe('600px')
+
+    // Mount admission restores display:flex at opacity 0 so Chromium can paint in the background.
+    admitBrowserPageMount(id.browserPageId)
+    try {
+      guest.dispatchEvent(
+        Object.assign(new Event('load-commit'), { isMainFrame: true, url: 'https://example.com' })
+      )
+      expect(host.style.display).toBe('flex')
+      expect(host.style.opacity).toBe('0')
+    } finally {
+      releaseBrowserPageMount(id.browserPageId)
+      container.remove()
+    }
+  })
+
+  it('evicts the least-recently-used clean hidden page at capacity while protecting visible and dirty pages', async () => {
+    const evictedIds: string[] = []
+    const registry = new BrowserClientPageRetainedRegistry({
+      document,
+      createWebview: createGuest,
+      maxPages: 3,
+      maxPagesPerPartition: 3,
+      evictPage: vi.fn(async ({ browserPageId }) => {
+        evictedIds.push(browserPageId)
+        return true
+      })
+    })
+    registries.push(registry)
+
+    const mountReady = async (browserPageId: string) => {
+      const mounted = registry.mountPage({
+        partition: 'persist:orca-browser',
+        browserPageId,
+        pageHostGeneration: 1
+      })
+      const guest = guests.at(-1)!
+      guest.webview.dispatchEvent(new Event('did-finish-load'))
+      guest.webview.dispatchEvent(new Event('did-stop-loading'))
+      const result = await mounted
+      return { ...result, guest }
+    }
+
+    const first = await mountReady('page-1-protected')
+    const second = await mountReady('page-2-visible')
+    const third = await mountReady('page-3-lru-clean')
+
+    updateBrowserGuestProtection({
+      browserPageId: 'page-1-protected',
+      webContentsId: first.webContentsId,
+      protection: 'protected',
+      reason: 'edits'
+    })
+
+    const visibleContainer = document.createElement('div')
+    document.body.append(visibleContainer)
+    visibleContainer.getBoundingClientRect = () => new DOMRect(0, 0, 800, 600)
+    visibleContainer.checkVisibility = () => true
+    const visibleAttachment = registry.attachPage(
+      { browserPageId: 'page-2-visible', pageHostGeneration: 1 },
+      visibleContainer
+    )
+
+    try {
+      const fourthPromise = registry.mountPage({
+        partition: 'persist:orca-browser',
+        browserPageId: 'page-4-new',
+        pageHostGeneration: 1
+      })
+      await Promise.resolve()
+      await Promise.resolve()
+      const fourthGuest = guests.at(-1)!
+      fourthGuest.webview.dispatchEvent(new Event('did-finish-load'))
+      fourthGuest.webview.dispatchEvent(new Event('did-stop-loading'))
+      await fourthPromise
+
+      expect(evictedIds).toEqual(['page-3-lru-clean'])
+      expect(
+        registry.hasAttachedPage({ browserPageId: 'page-1-protected', pageHostGeneration: 1 })
+      ).toBe(true)
+      expect(
+        registry.hasAttachedPage({ browserPageId: 'page-2-visible', pageHostGeneration: 1 })
+      ).toBe(true)
+      expect(
+        registry.hasAttachedPage({ browserPageId: 'page-3-lru-clean', pageHostGeneration: 1 })
+      ).toBe(false)
+      expect(registry.hasAttachedPage({ browserPageId: 'page-4-new', pageHostGeneration: 1 })).toBe(
+        true
+      )
+      expect(third.guest.webview.isConnected).toBe(false)
+      expect(second.guest.webview.isConnected).toBe(true)
+    } finally {
+      visibleAttachment.detach()
+      visibleContainer.remove()
+    }
   })
 })
