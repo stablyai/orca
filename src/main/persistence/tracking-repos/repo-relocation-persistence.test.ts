@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import type { Automation } from '../../../shared/automations/automation-definition'
+import type { MobileDiffReviewState } from '../../../shared/file-review/diff-comment-types'
 import { getDefaultPersistedState } from '../../../shared/orca-profiles/constants'
 import { composeWorktreeId } from '../../../shared/worktree/id'
 import {
@@ -160,7 +161,7 @@ it('merges tabs and open files already under a nested destination without rebasi
 })
 
 it.each(['canonical', 'legacy', 'shared'])(
-  'merges populated physical and alias rows without losing review notes (%s)',
+  'merges alias metadata and review notes without changing the destination identity (%s)',
   (storage) => {
     const state = getDefaultPersistedState('/home/sample')
     const repo = { id: 'app', path: '/alias', displayName: 'app', badgeColor: 'blue', addedAt: 1 }
@@ -178,11 +179,32 @@ it.each(['canonical', 'legacy', 'shared'])(
       createdAt: 1,
       updatedAt
     })
+    const mobileReview: MobileDiffReviewState = {
+      version: 1,
+      updatedAt: 12,
+      files: { readme: { key: 'readme', filePath: 'README.md', scope: 'branch', reviewedAt: 11 } }
+    }
+    const owner = { installationId: 'install', botId: 'alias-bot', how: 'created' as const }
+    const existingOwner = { ...owner, botId: 'physical-bot', released: true as const }
     for (const id of [physical, alias]) {
       const main = id === physical
       state.worktreeMeta[id] = mergeWorktreeMetaForWrite(
         undefined,
         {
+          ...(main
+            ? {
+                ...(storage === 'shared' ? { botOwner: existingOwner } : {}),
+                preserveBranchOnDelete: false,
+                manualOrder: 0
+              }
+            : {
+                botOwner: owner,
+                mobileDiffReview: mobileReview,
+                baseRef: 'origin/main',
+                preserveBranchOnDelete: true,
+                manualOrder: 1,
+                projectHostSetupId: 'stale-setup'
+              }),
           displayName: main ? 'Main' : '',
           comment: main ? '' : 'Alias notes',
           isPinned: !main,
@@ -223,6 +245,15 @@ it.each(['canonical', 'legacy', 'shared'])(
       comment: 'Alias notes',
       isPinned: true
     })
+    expect(row?.botOwner).toEqual(storage === 'shared' ? existingOwner : owner)
+    expect(row?.mobileDiffReview).toEqual(mobileReview)
+    expect(row).toMatchObject({
+      baseRef: 'origin/main',
+      preserveBranchOnDelete: false,
+      manualOrder: 0,
+      hostId: 'local'
+    })
+    expect(row?.projectHostSetupId).toBeUndefined()
     expect(row?.priorWorktreeIds?.toSorted()).toEqual(
       [physical, alias, 'previous-main', 'previous-alias'].sort()
     )

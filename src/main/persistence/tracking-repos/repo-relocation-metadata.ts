@@ -13,6 +13,26 @@ import { migrateLegacyWorktreeMetadata } from '../loading-store/worktree-metadat
 import { mergeWorktreeMetaForWrite } from '../loading-store/worktree-metadata/worktree-meta-write-normalization'
 import { ownsRawIdBucket } from '../loading-store/workspace-lineage/metadata-lineage-operations'
 
+// Identity stays with the destination. The pin belongs to the selected display name.
+const DESTINATION_FIELDS = new Set<string>([
+  'instanceId',
+  'hostId',
+  'projectId',
+  'projectHostSetupId',
+  'sortOrder',
+  'displayNameIsPinned'
+] satisfies (keyof WorktreeMeta)[])
+
+function missingMetadata(kept: WorktreeMeta, incoming: WorktreeMeta): Partial<WorktreeMeta> {
+  const existing: Readonly<Record<string, unknown>> = kept
+  return Object.fromEntries(
+    Object.entries(incoming).filter(
+      ([field, value]) =>
+        value !== undefined && existing[field] === undefined && !DESTINATION_FIELDS.has(field)
+    )
+  )
+}
+
 function mergeRows(kept: WorktreeMeta, incoming: WorktreeMeta, destination: string): WorktreeMeta {
   const notes = new Map<string, DiffComment>()
   for (const note of [...(kept.diffComments ?? []), ...(incoming.diffComments ?? [])]) {
@@ -31,14 +51,12 @@ function mergeRows(kept: WorktreeMeta, incoming: WorktreeMeta, destination: stri
     )
   )
   const label = kept.displayName ? kept : incoming
-  // Keep the destination instance and its lineage when two paths name the same checkout.
+  // Explicit merge rules below take precedence over the missing-field fallback.
   return mergeWorktreeMetaForWrite(kept, {
+    ...missingMetadata(kept, incoming),
     displayName: label.displayName,
     ...(label.displayNameIsPinned !== undefined
       ? { displayNameIsPinned: label.displayNameIsPinned }
-      : {}),
-    ...(kept.manualOrder === undefined && incoming.manualOrder !== undefined
-      ? { manualOrder: incoming.manualOrder }
       : {}),
     ...((!kept.workspaceStatus || kept.workspaceStatus === DEFAULT_WORKSPACE_STATUS_ID) &&
     incoming.workspaceStatus
