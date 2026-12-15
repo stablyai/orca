@@ -3,6 +3,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { chat } from '../../../codex/structured/threads/codex-thread-catch-up-contract-test-fixture'
+import Database from '../../../sqlite/sync-database'
+import { openCodeTranscriptDefaultDeps } from '../../transcript-history/opencode/transcript-opencode'
+import { readOpenCodeTranscriptPage } from '../../transcript-history/opencode/transcript-opencode-sqlite-query'
 import { readTestJournalItems } from '../journal-observation.test-support'
 import {
   importLegacyTranscriptIntoJournal,
@@ -11,6 +14,7 @@ import {
 } from './journal-legacy-import'
 import { createNewestItemWindow } from './journal-newest-item-window'
 import { replacementItems } from './journal-replacement-items'
+import { MAX_LEGACY_IMPORT_RETAINED_BYTES } from './journal-transcript-import-limits'
 
 const TARGET_REPLY_BYTES = 37_380
 const FINAL_CITATION = ' [citation: final-source-§9]'
@@ -324,5 +328,83 @@ describe('legacy import assistant text bounds', () => {
       role: 'assistant',
       blocks: [{ type: 'text', text: assistantReply }]
     })
+  })
+
+  it('bounds OpenCode legacy import to MAX_LEGACY_IMPORT_RETAINED_BYTES while keeping newest assistant replies whole', async () => {
+    tempDir = await mkdtemp(join(tmpdir(), 'orca-import-text-opencode-'))
+    const dbPath = join(tempDir, 'opencode.db')
+    const db = new Database(dbPath)
+    try {
+      db.exec(`
+        CREATE TABLE session (id TEXT PRIMARY KEY);
+        CREATE TABLE message (
+          id TEXT PRIMARY KEY,
+          session_id TEXT NOT NULL,
+          time_created INTEGER NOT NULL,
+          time_updated INTEGER NOT NULL,
+          data TEXT NOT NULL
+        );
+        CREATE TABLE part (
+          id TEXT PRIMARY KEY,
+          message_id TEXT NOT NULL,
+          session_id TEXT NOT NULL,
+          time_updated INTEGER NOT NULL,
+          data TEXT NOT NULL
+        );
+        INSERT INTO session (id) VALUES ('ses-1');
+      `)
+      const insertMessage = db.prepare(
+        'INSERT INTO message (id, session_id, time_created, time_updated, data) VALUES (?, ?, ?, ?, ?)'
+      )
+      const insertPart = db.prepare(
+        'INSERT INTO part (id, message_id, session_id, time_updated, data) VALUES (?, ?, ?, ?, ?)'
+      )
+      // 650 x 30 KiB (~19.5 MiB) spans two 500-message SQLite pages (each under the 16 MiB
+      // per-page query budget) while exceeding MAX_LEGACY_IMPORT_RETAINED_BYTES (16 MiB).
+      const chunk = 'x'.repeat(30 * 1024)
+      for (let i = 0; i < 650; i++) {
+        const msgId = `msg-${String(i).padStart(3, '0')}`
+        insertMessage.run(msgId, 'ses-1', 1000 + i, 1000 + i, JSON.stringify({ role: 'assistant' }))
+        insertPart.run(
+          `part-${i}`,
+          msgId,
+          'ses-1',
+          1000 + i,
+          JSON.stringify({ type: 'text', text: `${chunk} [end-${i}]` })
+        )
+      }
+    } finally {
+      db.close()
+    }
+
+    const originalReadPage = openCodeTranscriptDefaultDeps.readPage
+    openCodeTranscriptDefaultDeps.readPage = async (args) => readOpenCodeTranscriptPage(args)
+    let prepared: Awaited<ReturnType<typeof prepareLegacyTranscriptImport>>
+    try {
+      prepared = await prepareLegacyTranscriptImport({
+        agent: 'opencode',
+        sessionId: 'ses-1',
+        options: { filePath: dbPath }
+      })
+    } finally {
+      openCodeTranscriptDefaultDeps.readPage = originalReadPage
+    }
+    expect(prepared.ok).toBe(true)
+    if (!prepared.ok) {
+      return
+    }
+    const totalBytes = prepared.items.reduce(
+      (sum, item) => sum + Buffer.byteLength(JSON.stringify(item), 'utf8'),
+      0
+    )
+    expect(prepared.items.length).toBeLessThan(650)
+    expect(prepared.items.length).toBeGreaterThan(0)
+    expect(totalBytes).toBeLessThanOrEqual(MAX_LEGACY_IMPORT_RETAINED_BYTES)
+    const newest = prepared.items.at(-1)
+    expect(newest?.body.kind).toBe('message')
+    if (newest?.body.kind === 'message' && newest.body.blocks[0]?.type === 'text') {
+      expect(newest.body.blocks[0].text.endsWith('[end-649]')).toBe(true)
+      expect(newest.body.blocks[0].text).not.toContain('[Orca: output truncated —')
+    }
   })
 })
