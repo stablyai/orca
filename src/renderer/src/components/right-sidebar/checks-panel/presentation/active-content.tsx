@@ -23,13 +23,22 @@ import { openAnnotationLocation } from '@/components/editor/check-details/action
 import { useTranslate } from '@/i18n/use-translate'
 import type { ChecksPanelActiveContentModel } from './active-content-props'
 import { PullRequestSidebarHeader } from './pull-request-sidebar-header'
+import { selectPullRequestAiAction } from '../../hosted-review/provider-actions/HostedReviewStateActions'
 import {
   PullRequestPrimaryActionRow,
   useHostedReviewActionModel,
   type PullRequestPrimaryAiAction
 } from '../../hosted-review/provider-actions/HostedReviewActions'
 
-function PullRequestHeaderWithActions(props: {
+function PullRequestHeaderWithActions({
+  model,
+  titleInputRef,
+  aiBlocker,
+  hasPendingChecks,
+  onBack,
+  hideLinkActions,
+  hideDeleteWorkspace
+}: {
   model: Omit<ChecksPanelActiveContentModel, 'titleInputRef'>
   titleInputRef: React.RefObject<HTMLInputElement | null>
   aiBlocker: PullRequestPrimaryAiAction | null
@@ -38,15 +47,6 @@ function PullRequestHeaderWithActions(props: {
   hideLinkActions?: boolean
   hideDeleteWorkspace?: boolean
 }): React.JSX.Element {
-  const {
-    model,
-    titleInputRef,
-    aiBlocker,
-    hasPendingChecks,
-    onBack,
-    hideLinkActions,
-    hideDeleteWorkspace
-  } = props
   const review = model.activeReview!
   const worktree = model.activeWorktree!
   const actions = useHostedReviewActionModel({
@@ -160,40 +160,35 @@ export function ChecksPanelActiveContent({
     !hasBrokenChecks &&
     (checks.some((c) => classifyCheckOutcome(c) === 'pending') ||
       (checks.length === 0 && activeReview.status === 'pending'))
-  const conflictCanRun = Boolean(activeConflictReview && !aiActionDisabledReason)
-  const fixChecksCanRun = Boolean(
-    hasBrokenChecks && !fixChecksDisabledReason && (brokenCheckCount > 0 || pipelineFailed)
-  )
-  const aiBlocker: PullRequestPrimaryAiAction | null = !sourceControlAiActionsVisible
-    ? null
-    : activeConflictReview && (conflictCanRun || !fixChecksCanRun)
-      ? {
+  const aiBlocker = sourceControlAiActionsVisible
+    ? selectPullRequestAiAction(
+        activeConflictReview && {
           label: t('pullRequestSidebar.resolveWithAi', 'Resolve with AI'),
           busy: isResolvingConflictsWithAI,
           disabled: isResolvingConflictsWithAI || Boolean(aiActionDisabledReason),
           disabledReason: aiActionDisabledReason,
           onClick: () => void handleResolveConflictsWithAI()
-        }
-      : hasBrokenChecks
-        ? {
-            label: t('pullRequestSidebar.fixWithAi', 'Fix with AI'),
-            busy: isFixingChecksWithAI,
-            disabled:
-              isFixingChecksWithAI ||
-              Boolean(fixChecksDisabledReason) ||
-              (brokenCheckCount === 0 && !pipelineFailed),
-            disabledReason: fixChecksDisabledReason,
-            onClick: () => void handleFixChecksWithAI()
+        },
+        hasBrokenChecks && {
+          label: t('pullRequestSidebar.fixWithAi', 'Fix with AI'),
+          busy: isFixingChecksWithAI,
+          disabled:
+            isFixingChecksWithAI ||
+            Boolean(fixChecksDisabledReason) ||
+            (brokenCheckCount === 0 && !pipelineFailed),
+          disabledReason: fixChecksDisabledReason,
+          onClick: () => void handleFixChecksWithAI()
+        },
+        activeReview.reviewDecision === 'CHANGES_REQUESTED' &&
+          unresolvedCommentGroups.length > 0 && {
+            label: t('pullRequestSidebar.addressWithAgent', 'Address with agent'),
+            busy: false,
+            disabled: Boolean(resolveCommentsWithAIDisabledReason),
+            disabledReason: resolveCommentsWithAIDisabledReason,
+            onClick: () => handleResolveCommentsWithAI(unresolvedCommentGroups)
           }
-        : activeReview.reviewDecision === 'CHANGES_REQUESTED' && unresolvedCommentGroups.length > 0
-          ? {
-              label: t('pullRequestSidebar.addressWithAgent', 'Address with agent'),
-              busy: false,
-              disabled: Boolean(resolveCommentsWithAIDisabledReason),
-              disabledReason: resolveCommentsWithAIDisabledReason,
-              onClick: () => handleResolveCommentsWithAI(unresolvedCommentGroups)
-            }
-          : null
+      )
+    : null
   return (
     <div ref={setChecksPanelContentRef} className="flex-1 overflow-auto scrollbar-sleek">
       {refreshError && (
