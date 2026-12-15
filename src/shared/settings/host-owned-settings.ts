@@ -146,6 +146,7 @@ export function nextAutomaticAccountSwitchState(
 const HostOwnedSettingsSchema = z.object({
   branchPrefix: z.enum(['git-username', 'custom', 'none']),
   branchPrefixCustom: z.string(),
+  workspaceDir: z.string(),
   nestWorkspaces: z.boolean(),
   refreshLocalBaseRefOnWorktreeCreate: z.boolean(),
   localBaseRefSuggestionDismissed: z.boolean(),
@@ -190,6 +191,7 @@ export type HostOwnedSettingKey = keyof HostOwnedSettings
 const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   branchPrefix: 'git-username',
   branchPrefixCustom: '',
+  workspaceDir: '',
   nestWorkspaces: true,
   refreshLocalBaseRefOnWorktreeCreate: false,
   localBaseRefSuggestionDismissed: false,

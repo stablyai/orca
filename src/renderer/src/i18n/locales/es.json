@@ -13701,12 +13701,8 @@
         },
         "providerAccountScope": {
           "remoteServer": "Servidor remoto: {{value0}}",
-          "remoteServerRateLimit": "El presupuesto de API de {{value0}} se obtiene de la CLI en este servidor remoto. Elige otro host en el menú Host de la parte superior de Ajustes para ver su presupuesto.",
-          "localRateLimit": "El presupuesto de API de {{value0}} se obtiene de la CLI en este cliente de escritorio. Elige un servidor en el menú Host de la parte superior de Ajustes para ver su presupuesto.",
           "remoteServerCredentialsDefaultHost": "Las credenciales y comprobaciones de cuenta de este proveedor pertenecen a este servidor remoto. Para usar otro host, cambia el host predeterminado en Ajustes > Servidores remotos de Orca.",
-          "localCredentialsDefaultHost": "Las credenciales y comprobaciones de cuenta de este proveedor pertenecen a este cliente de escritorio. Para usar un servidor, cambia el host predeterminado en Ajustes > Servidores remotos de Orca.",
-          "remoteServerIntegration": "Esta cuenta está guardada en este servidor remoto y los cambios de aquí se aplican allí. Elige otro host en el menú Host en la parte superior de Configuración.",
-          "localIntegration": "Esta cuenta está guardada en este cliente de escritorio. Elige un servidor en el menú Host en la parte superior de Configuración para ver su cuenta."
+          "localCredentialsDefaultHost": "Las credenciales y comprobaciones de cuenta de este proveedor pertenecen a este cliente de escritorio. Para usar un servidor, cambia el host predeterminado en Ajustes > Servidores remotos de Orca."
         },
         "settingOwnership": {
           "clientDefault": "Predeterminado del cliente",
@@ -35246,15 +35242,9 @@
       "sameOwner": "Usa una dirección distinta a la de las cuentas de este Mac."
     },
     "homeAgentSwitch": {
-      "continuesOn": "Este Home Chat continúa en {model}, usando la cuenta de {{agent}} de este equipo",
-      "changes": "Cambios",
-      "default": "Pasa a ser el predeterminado del bot para automatizaciones, nuevos hilos de Slack, Revisión, Mantenimiento de la memoria y nuevos chats laterales",
-      "staysSame": "Se mantiene igual",
-      "kept": "Esta conversación, memoria, habilidades, herramientas y elementos",
-      "others": "Otros chats e hilos de Slack conservan su agente",
-      "continuesOnRemote": "Este Home Chat continúa en {model}, usando la cuenta de {{agent}} de su equipo",
       "title": "¿Cambiar {{name}} a {{agent}}?",
-      "action": "Cambiar a {{agent}}"
+      "action": "Cambiar a {{agent}}",
+      "body": "Este chat, los chats nuevos y las automatizaciones usarán {{agent}}. Los demás chats y los hilos de Slack no cambiarán."
     },
     "followUpsChangeNotice": {
       "title": "Nuevo: los bots te leen antes",

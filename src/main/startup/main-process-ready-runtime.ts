@@ -1,5 +1,5 @@
 import { readBrowserTabLiveRowFields } from '../browser/guest-lifecycle/manager/browser-tab-live-row-fields'
-import { app, nativeTheme, shell, webContents } from 'electron'
+import { app, nativeTheme, powerMonitor, shell, webContents } from 'electron'
 import { seedClaudePinnedPtyRegistry } from '../claude-accounts/claude-pty-account-registries-startup'
 import { performance } from 'node:perf_hooks'
 import { initializeSharedCodexServerRollout } from '../codex/app-server/shared-servers/codex-shared-server-rollout'
@@ -177,6 +177,11 @@ function desktopCoreNative(store: Store): DesktopCoreNative {
     startObservers: () => initializeMainProcessObservers(store),
     getWorkingAgentCount: () => getMaintenanceActiveWorktreeIds().length,
     getMaintenanceActiveWorktreeIds,
+    isOnBatteryPower: () => powerMonitor.isOnBatteryPower(),
+    subscribeBattery: (listener) => {
+      powerMonitor.on('on-battery', listener)
+      return () => powerMonitor.off('on-battery', listener)
+    },
     startUsageBackend,
     desktopHost: createElectronRuntimeDesktopHostPorts({
       getDesktopWindowStatus,

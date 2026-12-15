@@ -13484,12 +13484,8 @@
         },
         "providerAccountScope": {
           "remoteServer": "远程服务器：{{value0}}",
-          "remoteServerRateLimit": "{{value0}} API 额度从这台远程服务器上的 CLI 获取，要查看其他主机的额度，请在“设置”顶部的主机菜单中选择",
-          "localRateLimit": "{{value0}} API 额度从这台桌面客户端上的 CLI 获取，要查看服务器的额度，请在“设置”顶部的主机菜单中选择",
           "remoteServerCredentialsDefaultHost": "此提供商的凭据和账户检查由此远程服务器管理。若要使用其他主机，请在“设置 > 远程 Orca 服务器”中更改默认主机。",
-          "localCredentialsDefaultHost": "此提供商的凭据和账户检查由此桌面客户端管理。若要使用服务器，请在“设置 > 远程 Orca 服务器”中更改默认主机。",
-          "remoteServerIntegration": "此账户保存在该远程服务器上，此处的更改会在该服务器上生效。可在设置顶部的主机菜单中选择其他主机。",
-          "localIntegration": "此账户保存在此桌面客户端上。请在设置顶部的主机菜单中选择服务器以查看其账户。"
+          "localCredentialsDefaultHost": "此提供商的凭据和账户检查由此桌面客户端管理。若要使用服务器，请在“设置 > 远程 Orca 服务器”中更改默认主机。"
         },
         "settingOwnership": {
           "clientDefault": "客户端默认",
@@ -34560,15 +34556,9 @@
       "sameOwner": "请使用与这台 Mac 上账户不同的地址。"
     },
     "homeAgentSwitch": {
-      "continuesOn": "此主聊天将使用本机上的 {{agent}} 账户，在 {model} 上继续",
-      "changes": "变更内容",
-      "default": "成为该 bot 在自动化、新 Slack 话题、巡视、记忆维护和新支线聊天中的默认智能体",
-      "staysSame": "保持不变",
-      "kept": "当前对话、记忆、技能、工具和事项",
-      "others": "其他聊天和 Slack 话题仍保留各自的智能体",
-      "continuesOnRemote": "此主聊天将使用其所在电脑的 {{agent}} 账户，在 {model} 上继续",
       "title": "将 {{name}} 切换到 {{agent}}？",
-      "action": "切换到 {{agent}}"
+      "action": "切换到 {{agent}}",
+      "body": "此聊天、新聊天和自动化将使用 {{agent}}。其他聊天和 Slack 话题不会改变。"
     },
     "followUpsChangeNotice": {
       "title": "新变化：机器人会更早读取消息",
