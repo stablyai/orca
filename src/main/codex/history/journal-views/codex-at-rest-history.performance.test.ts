@@ -1,3 +1,4 @@
+// #70505 guards warm idle proof I/O, direct lookup, oversized reads and discovery past entry 4,096.
 // Perf contract: warm unchanged Codex at-rest reopen costs 1 async fs.stat() with 0 readdir,
 // 0 file opens/reads, 0 SQLite writes and 0 spawns; ENOENT holds a 30 s negative cooldown;
 // close/abort mid-stat or mid-open ends immediately with 0 stale cache entries; cold .zst avoids cross-home sync fs (#37263, #39805, #43833).
@@ -200,7 +201,13 @@ it('rediscovers newer compressed history after the plain cooldown', async () => 
   expect(await f.texts(chat.journal)).toContain('Ext reply')
 })
 
+function freezeProofClock() {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  vi.setSystemTime(f.NOW)
+}
+
 it('checks unchanged warm leases with one stat, refreshes local baselines and never writes during proof', async () => {
+  freezeProofClock()
   const chat = await f.setup()
   const rec = createCodexAtRestHistoryReconciler()
   const write = async (rows: typeof f.BASE, seconds: number) => {
@@ -242,6 +249,7 @@ it('checks unchanged warm leases with one stat, refreshes local baselines and ne
 })
 
 it('uses the admitted live path for proof and after retirement, and refuses an unavailable twin', async () => {
+  freezeProofClock()
   const chat = await f.setup({ rows: f.EXT })
   const rec = createCodexAtRestHistoryReconciler({ livePath: () => chat.file })
   await utimes(chat.file, new Date(f.NOW + 17000), new Date(f.NOW + 17000))
@@ -283,6 +291,7 @@ it('uses the admitted live path for proof and after retirement, and refuses an u
 })
 
 it('rejects oversized plain growth before journal scans or payload reads and still promotes an eligible twin', async () => {
+  freezeProofClock()
   const chat = await f.setup()
   const rec = createCodexAtRestHistoryReconciler({ maxBytes: Buffer.byteLength(f.toJsonl(f.EXT)) })
   const input = {
@@ -308,6 +317,7 @@ it('rejects oversized plain growth before journal scans or payload reads and sti
 })
 
 it('streams a missing-path search once and still finds a rollout beyond the first yield', async () => {
+  freezeProofClock()
   const chat = await f.setup()
   const input = {
     record: chat.view,
@@ -330,7 +340,7 @@ it('streams a missing-path search once and still finds a rollout beyond the firs
       expect(await direct.proveAdvance(input)).toBe(false)
       expect(directory.visited).toBe(0)
     }
-    directory.match = basename(chat.file)
+    directory.match = basename(chat.file).replace('.jsonl', '.JSONL')
     const file = join(chat.dayDir, '..', '..', '..', directory.match)
     await f.writeRows(file, f.EXT)
     await utimes(file, new Date(f.NOW + 17000), new Date(f.NOW + 17000))

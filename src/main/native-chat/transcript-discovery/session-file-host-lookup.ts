@@ -1,3 +1,4 @@
+import { extname } from 'node:path'
 import type { Dirent } from 'node:fs'
 import { setImmediate } from 'node:timers/promises'
 import { readdir } from 'node:fs/promises'
@@ -60,6 +61,7 @@ export async function findHostSessionFile(
   const { fileMatchesId, directoryPredicate } = SESSION_FILE_ID_LAYOUTS[agent]
   const wanted = (id: string): boolean => id === sessionId
   const compressed = agent === 'codex' && options.includeCompressed === true
+  const extensions = new Set(compressed ? ['.jsonl', COMPRESSED_ROLLOUT_SUFFIX] : ['.jsonl'])
   // An id names one file, so the walk stops at the first match through its own abort reason.
   const found = new AbortController()
   let hit: string | null = null
@@ -77,7 +79,7 @@ export async function findHostSessionFile(
       agent,
       [],
       {
-        extensions: new Set(compressed ? ['.jsonl', COMPRESSED_ROLLOUT_SUFFIX] : ['.jsonl']),
+        extensions,
         filePredicate: matches,
         directoryPredicate: directoryPredicate
           ? (name, depth) => directoryPredicate(name, depth, wanted)
@@ -99,7 +101,7 @@ export async function findHostSessionFile(
                       entries.push(entry)
                     } else if (
                       entry.isFile() &&
-                      (entry.name.endsWith('.jsonl') || entry.name.endsWith('.jsonl.zst')) &&
+                      extensions.has(extname(entry.name).toLowerCase()) &&
                       matches(entry.name)
                     ) {
                       return [entry]

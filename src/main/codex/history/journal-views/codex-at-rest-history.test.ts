@@ -303,33 +303,39 @@ it('requires a newer unseen completion beyond a valid boundary to retire a live 
   expect(await f.texts(chat.journal)).toEqual(INIT)
 })
 
-it('proves growth across compressed and plain twins and repeats the proof after idle confirmation', async () => {
-  let now = 0
-  const rec = createCodexAtRestHistoryReconciler({ now: () => now })
-  const chat = await f.setup()
-  const input = {
-    record: chat.view,
-    journal: chat.journal,
-    logger: chat.logger,
-    committedAt: f.NOW + 7000
+it.each([false, true])(
+  'proves twin growth after cooldown and idle confirmation (plain touched %s)',
+  async (touched) => {
+    let now = 0
+    const rec = createCodexAtRestHistoryReconciler({ now: () => now })
+    const chat = await f.setup()
+    const input = {
+      record: chat.view,
+      journal: chat.journal,
+      logger: chat.logger,
+      committedAt: f.NOW + 7000
+    }
+    const compressed = rolloutTwinPath(chat.file)
+    const time = new Date(f.NOW + 20000)
+    await utimes(chat.file, new Date(f.NOW), new Date(f.NOW))
+    expect(await rec.proveAdvance(input)).toBe(false)
+    await f.writeRows(compressed, f.EXT, { zst: true })
+    await utimes(compressed, time, time)
+    if (touched) {
+      await utimes(chat.file, new Date(f.NOW + 10000), new Date(f.NOW + 10000))
+    }
+    now += 30000
+    expect(await rec.proveAdvance(input)).toBe(true)
+    expect(await rec.proveAdvance(input)).toBe(true)
+    await unlink(chat.file)
+    await f.writeRows(compressed, f.BASE, { zst: true })
+    await utimes(compressed, new Date(f.NOW), new Date(f.NOW))
+    expect(await rec.proveAdvance(input)).toBe(false)
+    await f.writeRows(chat.file, f.EXT)
+    await utimes(chat.file, time, time)
+    expect(await rec.proveAdvance(input)).toBe(true)
   }
-  const compressed = rolloutTwinPath(chat.file)
-  const time = new Date(f.NOW + 20000)
-  await utimes(chat.file, new Date(f.NOW), new Date(f.NOW))
-  expect(await rec.proveAdvance(input)).toBe(false)
-  await f.writeRows(compressed, f.EXT, { zst: true })
-  await utimes(compressed, time, time)
-  now += 30000
-  expect(await rec.proveAdvance(input)).toBe(true)
-  expect(await rec.proveAdvance(input)).toBe(true)
-  await unlink(chat.file)
-  await f.writeRows(compressed, f.BASE, { zst: true })
-  await utimes(compressed, new Date(f.NOW), new Date(f.NOW))
-  expect(await rec.proveAdvance(input)).toBe(false)
-  await f.writeRows(chat.file, f.EXT)
-  await utimes(chat.file, time, time)
-  expect(await rec.proveAdvance(input)).toBe(true)
-})
+)
 
 it('keeps the lease if the completed suffix cannot fit in one journal transaction', async () => {
   const rows = [

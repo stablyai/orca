@@ -136,18 +136,22 @@ export function createCodexRolloutProofLookup(
       case 'unchanged':
         proof = await promoteTwin(sessionsDir, probed.proof, ctx)
         break
-      case 'changed':
+      case 'changed': {
         proof = probed.proof
-        if (
+        const due = nextTwinCheck.get(probed.previousProof) ?? 0
+        const force =
           committedAt !== undefined &&
           proof.mtimeMs > committedAt &&
           (proof.size !== probed.previousProof.size ||
             !probed.previousCleanProof ||
             proof.size > probed.previousCleanProof.size)
-        ) {
+        if (committedAt !== undefined && (force || now() >= due)) {
           proof = (await promoteTwin(sessionsDir, proof, ctx, true)) ?? proof
+        } else {
+          nextTwinCheck.set(proof, due)
         }
         break
+      }
       case 'miss':
         proof = await resolveProof(
           sessionsDir,
@@ -162,7 +166,9 @@ export function createCodexRolloutProofLookup(
     if (!proof) {
       return null
     }
-    nextTwinCheck.set(proof, now() + source.AT_REST_HISTORY_NEGATIVE_COOLDOWN_MS)
+    if (!nextTwinCheck.has(proof)) {
+      nextTwinCheck.set(proof, now() + source.AT_REST_HISTORY_NEGATIVE_COOLDOWN_MS)
+    }
     const prevClean = probed.kind === 'unchanged' ? undefined : probed.previousCleanProof
     const isTwinSwitch =
       prevClean !== undefined &&
