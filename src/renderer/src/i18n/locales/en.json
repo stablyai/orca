@@ -7744,7 +7744,8 @@
             "upcomingBucket": "Upcoming",
             "pooledBurnLabel": "Pooled burn",
             "burnLabel": "Burn",
-            "resetMarker": "{{account}} reset {{time}}"
+            "resetMarker": "{{account}} reset {{time}}",
+            "lastSevenDays": "Last 7 days"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "Updating {{value0}}/{{value1}}",
