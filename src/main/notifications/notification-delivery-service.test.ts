@@ -92,41 +92,50 @@ it('keeps no banner for a prompt answered before its dispatch arrived', () => {
   expect(announced.hasAnnouncement(request)).toBe(false)
 })
 
-it('lets a view during the permission check keep a displayed completion, but not a mark-read', async () => {
+// Wired as main wires the real registry: a remote chat this desktop also relays to phones.
+function displayedCompletionDelivery(options: { enabled?: boolean } = {}) {
   const announced = createAnnouncedNotificationRegistry()
   const authorizations: ((status: 'authorized') => void)[] = []
+  let now = 1
+  let delivered = 0
   const service = createNotificationDeliveryService({
     readNotificationSettings: () => ({
       ...getDefaultNotificationSettings(),
-      notifyViewedConversationCompletion: true
+      notifyViewedConversationCompletion: options.enabled ?? true
     }),
     findActiveWindow: () => null,
     isWindowVisible: () => true,
     setTrayAttention: () => {},
     isNotificationSupported: () => true,
-    dispatchMobileNotification: null,
+    dispatchMobileNotification: () => {},
     readAuthorizationStatus: () => new Promise((resolve) => authorizations.push(resolve)),
     recordDeliveryOutcome: () => {},
-    deliverNative: () => ({ delivered: true }),
+    deliverNative: () => {
+      delivered += 1
+      return { delivered: true }
+    },
     platform: 'darwin',
-    now: () => 1,
+    now: () => now,
     wasRead: announced.wasRead,
-    hasAnnouncement: ({ notificationId }) =>
-      notificationId !== undefined && announced.hasAnnouncement({ notificationId }),
+    isDesktopDuplicate: announced.isDesktopDuplicate,
     reserveNative: (dispatched) =>
       announced.reserveNative(
-        'chat:s1',
+        dispatched.paneKey!,
         dispatched.notificationId!,
         dispatched.structuredOrigin,
         dispatched
       ),
-    recordAnnounced: (dispatched) =>
-      announced.record(
-        'chat:s1',
-        dispatched.notificationId!,
-        dispatched.structuredOrigin,
-        dispatched
-      )
+    recordAnnounced: (dispatched, channel) => {
+      if (dispatched.viewedPrompt || !announced.wasRead(dispatched)) {
+        announced.record(
+          dispatched.paneKey!,
+          dispatched.notificationId!,
+          dispatched.structuredOrigin,
+          dispatched,
+          channel
+        )
+      }
+    }
   })
   const completion = (requestId: string, sequence: number): NotificationDispatchRequest => ({
     source: 'agent-task-complete',
@@ -134,6 +143,7 @@ it('lets a view during the permission check keep a displayed completion, but not
     agentState: 'done',
     notificationId: `turn:${requestId}`,
     attentionKey: `turn:${requestId}`,
+    executionHost: 'runtime:h1',
     paneKey: 'chat:s1',
     worktreeId: 'ws',
     isActiveWorktree: true,
@@ -145,18 +155,64 @@ it('lets a view during the permission check keep a displayed completion, but not
       journalCursor: { epoch: 'e1', sequence }
     }
   })
+  const read = (sequence: number, intent?: 'explicit') => ({
+    ...view,
+    observedCursor: { epoch: 'e1', sequence },
+    executionHost: 'runtime:h1' as const,
+    ...(intent ? { intent } : {})
+  })
+  return {
+    announced,
+    service,
+    completion,
+    read,
+    authorize: (index: number) => authorizations[index]('authorized'),
+    delivered: () => delivered,
+    at: (time: number) => {
+      now = time
+    }
+  }
+}
+
+it('keeps a displayed completion through views during the permission wait; only a mark-read cancels it', async () => {
+  const { announced, service, completion, read, authorize, delivered } =
+    displayedCompletionDelivery()
 
   const viewed = service.dispatch(completion('r1', 10))
-  announced.take('chat:s1', { ...view, observedCursor: { epoch: 'e1', sequence: 10 } })
-  authorizations[0]('authorized')
+  announced.take('chat:s1', read(10))
+  announced.takeAcknowledged({ reads: [read(10)] }, 'runtime:h1')
+  authorize(0)
   expect(await viewed).toEqual({ delivered: true })
 
   const marked = service.dispatch(completion('r2', 11))
-  announced.take('chat:s1', {
-    ...view,
-    observedCursor: { epoch: 'e1', sequence: 11 },
-    intent: 'explicit'
-  })
-  authorizations[1]('authorized')
+  announced.take('chat:s1', read(11, 'explicit'))
+  authorize(1)
   expect(await marked).toEqual({ delivered: false, reason: 'already-read' })
+  expect(delivered()).toBe(1)
+})
+
+it('lets a view cancel a completion during the permission wait when the option is off', async () => {
+  const { announced, service, completion, read, authorize, delivered } =
+    displayedCompletionDelivery({ enabled: false })
+
+  const viewed = service.dispatch(completion('r1', 10))
+  announced.take('chat:s1', read(10))
+  authorize(0)
+  expect(await viewed).toEqual({ delivered: false, reason: 'already-read' })
+  expect(delivered()).toBe(0)
+})
+
+it('rings a displayed completion once however late another window sends it', async () => {
+  const { service, completion, authorize, delivered, at } = displayedCompletionDelivery()
+  const { displayedCompletion: _, ...undisplayed } = completion('r1', 10)
+
+  const first = service.dispatch(completion('r1', 10))
+  at(6_002)
+  expect(service.dispatch(completion('r1', 10))).toEqual({ delivered: false, reason: 'cooldown' })
+  authorize(0)
+  expect(await first).toEqual({ delivered: true })
+  at(12_003)
+  expect(service.dispatch(completion('r1', 10))).toEqual({ delivered: false, reason: 'cooldown' })
+  expect(service.dispatch(undisplayed)).toEqual({ delivered: false, reason: 'cooldown' })
+  expect(delivered()).toBe(1)
 })

@@ -221,8 +221,7 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
             platform: process.platform,
             now: () => Date.now(),
             wasRead: announced.wasRead,
-            hasAnnouncement: ({ notificationId }) =>
-              notificationId !== undefined && announced.hasAnnouncement({ notificationId }),
+            isDesktopDuplicate: announced.isDesktopDuplicate,
             promptWasSettled: announced.promptWasSettled,
             repliesInSlack: (sessionId) => sessionRepliesInSlack(store, sessionId),
             isBotSession: (request) => {
@@ -253,7 +252,7 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
               discardEvictedAnnouncements(reservation.evicted)
               return reservation
             },
-            recordAnnounced: (request) => {
+            recordAnnounced: (request, channel) => {
               if (request.notificationId && (request.paneKey || request.worktreeId)) {
                 if (!request.viewedPrompt && announced.wasRead(request)) {
                   retireAnnouncements([
@@ -270,7 +269,8 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
                     request.paneKey ?? `worktree:${request.worktreeId}`,
                     request.notificationId,
                     request.structuredOrigin,
-                    request
+                    request,
+                    channel
                   )
                 )
               }

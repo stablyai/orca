@@ -48,12 +48,12 @@ export type NotificationDeliveryDependencies = {
     request: NotificationDispatchRequest
   ) => NativeNotificationReservation | undefined
   wasRead?: (request: NotificationDispatchRequest) => boolean
-  /** Main already holds this notification, pending or shown. */
-  hasAnnouncement?: (request: NotificationDispatchRequest) => boolean
+  /** This desktop already took a banner for this id, and one side was a displayed completion. */
+  isDesktopDuplicate?: (request: NotificationDispatchRequest) => boolean
   /** The prompt was answered before its dispatch arrived, so a viewer has no banner to keep. */
   promptWasSettled?: (request: NotificationDispatchRequest) => boolean
   /** Called for each actual desktop banner or mobile alert. */
-  recordAnnounced?: (request: NotificationDispatchRequest) => void
+  recordAnnounced?: (request: NotificationDispatchRequest, channel: 'mobile' | 'desktop') => void
   /** Whether the chat behind a structured notification answers a Slack thread. */
   repliesInSlack?: (sessionId: string) => boolean
   /** Authoritative local check for bot chats when the renderer's bot catalog is not yet hydrated. */
@@ -90,7 +90,7 @@ export function createNotificationDeliveryService(
         return { delivered: false, reason: 'already-read' }
       }
       if (result.delivered) {
-        deps.recordAnnounced?.(request)
+        deps.recordAnnounced?.(request, 'desktop')
       }
       return result
     }
@@ -121,10 +121,13 @@ export function createNotificationDeliveryService(
           request.source !== 'agent-task-complete' ||
           request.surface !== 'agent-session' ||
           request.viewedPrompt ||
-          request.structuredOrigin?.cause.kind !== 'completion' ||
-          deps.hasAnnouncement?.(request))
+          request.structuredOrigin?.cause.kind !== 'completion')
       ) {
         request = { ...request, displayedCompletion: undefined }
+      }
+      // Another window's late copy of a displayed completion must not ring twice.
+      if (deps.isDesktopDuplicate?.(request)) {
+        return { delivered: false, reason: 'cooldown' }
       }
       // A displayed completion still owes phones nothing once any view covered it.
       const alreadyRead =
@@ -245,7 +248,7 @@ export function createNotificationDeliveryService(
             ...(request.attentionKey ? { attentionKey: request.attentionKey } : {}),
             ...(mobileStructuredOrigin ? { structuredOrigin: mobileStructuredOrigin } : {})
           })
-          deps.recordAnnounced?.(request)
+          deps.recordAnnounced?.(request, 'mobile')
         }
       }
 

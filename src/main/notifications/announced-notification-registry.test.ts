@@ -67,6 +67,8 @@ it('keeps a pending displayed completion through views until a mark-read of its 
   }
 
   const reservation = registry.reserveNative('chat:s1', 'turn:r1', completion, request)
+  // Its phone alert lands while the banner waits.
+  registry.record('chat:s1', 'turn:r1', completion, request, 'mobile')
   expect(registry.take('chat:s1', view)).toEqual([])
   expect(registry.takeAcknowledged({ reads: [view] })).toEqual([])
   expect(registry.wasRead(request)).toBe(false)
