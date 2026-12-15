@@ -3146,6 +3146,7 @@
         "invalidNameShort": "Use A–Z, 0–9, and _",
         "duplicateName": "{{key}} already exists",
         "removedToast": "Removed {{key}}",
+        "saveError": "Could not save environment variables. Try again.",
         "title": "Environment variables",
         "descriptionShort": "Non-secret values for terminals, agents, and hooks.",
         "importDotenv": "Import .env",

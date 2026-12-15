@@ -6,6 +6,7 @@ import {
   type BotGroupLiveReader,
   type BotGroupTurn
 } from '../../../../shared/bots/bot-group'
+import { rowsBesideStreamedText } from '../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import { structuredAgentTurnAnchors } from '../../../../shared/native-chat/transcript/turns/native-chat-turn-membership'
 import { useBotGroupSessionHistoryPaging } from './use-bot-group-session-history-paging'
 
@@ -92,9 +93,10 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
     isVisible: visible,
     queueFollowUps: true
   })
+  const structure = rowsBesideStreamedText(controller.journalItems)
   const turnAnchors = useMemo(
-    () => structuredAgentTurnAnchors(controller.journalItems, controller.submissions),
-    [controller.journalItems, controller.submissions]
+    () => structuredAgentTurnAnchors(structure, controller.submissions),
+    [structure, controller.submissions]
   )
   const indexJournal = useMemo(() => createBotGroupJournalIndexer(), [])
   const persons = turn.personOperationIds
