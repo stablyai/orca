@@ -29,29 +29,36 @@ it('loads every worktree handler and base watcher without desktop APIs', async (
   ])
 })
 
-it('delivers a settled catalog once through the full-window host or the live fallback', () => {
+it('limits settled desktop refreshes to the supplied window and broadcasts without one', () => {
   const messages: unknown[] = []
-  let closed = false
-  const fallback = {
-    isDestroyed: () => closed,
+  const makeWindow = (id: number) => ({
+    isDestroyed: () => false,
     webContents: {
-      id: 1,
-      isDestroyed: () => closed,
-      send: (...args: unknown[]) => messages.push(args)
+      id,
+      isDestroyed: () => false,
+      send: (...args: unknown[]) => messages.push([id, ...args])
     }
-  }
-  notifyWatchedWorktreeCatalogSettled(fallback, 'local')
-  closed = true
-  notifyWatchedWorktreeCatalogSettled(fallback, 'closed')
-  setFullWindowBroadcaster((_window, ...args) => messages.push(args))
+  })
+  const main = makeWindow(1)
+  const windows = [main, makeWindow(2)]
+  setFullWindowBroadcaster((_fallback, channel, ...args) => {
+    for (const window of windows) {
+      window.webContents.send(channel, ...args)
+    }
+    return windows.length
+  })
   try {
-    notifyWatchedWorktreeCatalogSettled(null, 'host')
+    notifyWatchedWorktreeCatalogSettled(main, 'desktop')
+    notifyWatchedWorktreeCatalogSettled(null, 'backend')
+    main.isDestroyed = () => true
+    notifyWatchedWorktreeCatalogSettled(main, 'closed')
   } finally {
     setFullWindowBroadcaster(null)
   }
   expect(messages).toEqual([
-    ['worktrees:changed', { repoId: 'local' }],
-    ['worktrees:changed', { repoId: 'host' }]
+    [1, 'worktrees:changed', { repoId: 'desktop' }],
+    [1, 'worktrees:changed', { repoId: 'backend' }],
+    [2, 'worktrees:changed', { repoId: 'backend' }]
   ])
 })
 
