@@ -7,6 +7,7 @@ import type {
 } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
 import { dedupeTabOrder } from '../../../../../../shared/workspace-layout/tab-groups/tab-order'
 import type { AppState } from '../../../types'
+import { MAX_CLOSED_PAGE_URL_LENGTH } from '../../../../../../shared/workspace-layout/workspace-layout-command-types'
 import { pickNextActiveTab } from '../../tabs/tab-selection-history'
 import {
   getRecentlyClosedTabPosition,
@@ -79,9 +80,13 @@ export function closeBrowserTabThroughLayoutOwner(
     group?.activeTabId === entry.id
       ? pickNextActiveTab(dedupeTabOrder(group.tabOrder), group.recentTabIds, entry.id, tabs)
       : (group?.activeTabId ?? null)
+  const shownPageUrl = (pages.find((page) => page.id === record.activePageId) ?? pages[0])?.url
   return closeContentTabThroughLayoutOwner(get, entry, {
     nextActiveTabId,
     recordClose: reason,
+    ...(shownPageUrl && shownPageUrl.length <= MAX_CLOSED_PAGE_URL_LENGTH
+      ? { closedPageUrl: shownPageUrl }
+      : {}),
     closeHere: () => closeHere(),
     closed: () => closeHere(drawn),
     ...(landIfEmptied ? { landIfEmptied } : {})

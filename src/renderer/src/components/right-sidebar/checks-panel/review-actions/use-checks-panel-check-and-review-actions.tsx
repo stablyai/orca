@@ -167,6 +167,8 @@ export function useChecksPanelCheckAndReviewActions(model: ChecksPanelCheckAndRe
     gitLabProjectRefRef
   ])
 
+  // Read outside the callback so its deps name exactly what it uses.
+  const activeWorktreeHead = activeWorktree?.head ?? null
   const refreshLinkedGitHubPullRequest = useCallback(
     async (linkedPRNumber: number): Promise<void> => {
       if (!repo || !branch) {
@@ -202,6 +204,7 @@ export function useChecksPanelCheckAndReviewActions(model: ChecksPanelCheckAndRe
               repoId: repo.id,
               repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
               branch,
+              currentHeadOid: activeWorktreeHead,
               linkedGitHubPR: linkedPRNumber,
               userRefresh: true,
               linkedGitLabMR,
@@ -319,6 +322,7 @@ export function useChecksPanelCheckAndReviewActions(model: ChecksPanelCheckAndRe
       )
     },
     [
+      activeWorktreeHead,
       activeWorktreeId,
       branch,
       fetchHostedReviewForBranch,

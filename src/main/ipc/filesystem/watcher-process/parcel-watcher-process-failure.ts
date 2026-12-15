@@ -1,5 +1,7 @@
 export type WatcherProcessFailureScope = 'subscription' | 'supervisor'
 
+export const WATCHER_ROOT_DELETED = 'File watcher root was deleted'
+
 export type WatcherProcessFailureCode =
   | 'entry_missing'
   | 'process_unavailable'
@@ -38,4 +40,9 @@ export function isWatcherCrashFuseFailure(error: unknown): boolean {
     isWatcherProcessFailure(error) &&
     (error.code === 'supervisor_crash_fuse' || error.code === 'process_unavailable')
   )
+}
+
+/** The native subscribe crawl exceeded its timeout and the supervisor restarted the wedged child. */
+export function isWatcherSubscribeTimeoutFailure(error: unknown): boolean {
+  return isWatcherProcessFailure(error) && error.code === 'subscribe_timeout'
 }

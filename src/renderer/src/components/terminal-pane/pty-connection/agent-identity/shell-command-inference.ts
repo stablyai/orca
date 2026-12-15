@@ -1,5 +1,9 @@
 import { detectAgentStatusFromTitle as detectAgentStatusFromTitleDefault } from '../../../../../../shared/agent-status/title/agent-title-status'
 import { useAppStore } from '@/store/index'
+import {
+  readLiveRuntimePaneTitle,
+  readLiveTerminalTabTitle
+} from '@/store/keyed-subscriptions/live-tab-title-store'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import { AGENT_INTERRUPT_SETTLE_MS } from '../../../../../../shared/agent-status/lifecycle/agent-interrupt-intent'
 import { resolvePaneAgentOwner } from '../../../../../../shared/agent-status/identity/pane-agent-owner'
@@ -112,9 +116,21 @@ export function installShellCommandInference(session: ConnectPanePtySession): vo
       }) ?? undefined
     )
   }
+  // GPU veto needs current pane evidence: tab-shared/never-cleared launch seeds can describe siblings or dead agents. Use fresh active rows or command evidence; Pi/OMP titles retain their own guard (#7428).
+  session.getPaneScopedRendererOwner = (): AgentType | undefined => {
+    const entry = useAppStore.getState().agentStatusByPaneKey.get(session.cacheKey)
+    return (
+      session.commandInferredPaneAgent ??
+      (entry && session.isFreshActivePaneAgentEntry(entry) ? entry.agentType : undefined)
+    )
+  }
   session.clearInferredInterruptWorkingTitle = (): void => {
     const state = useAppStore.getState()
-    const currentTitle = state.runtimePaneTitlesByTabId?.[session.deps.tabId]?.[session.pane.id]
+    const currentTitle = readLiveRuntimePaneTitle(
+      state.runtimePaneTitlesByTabId,
+      session.deps.tabId,
+      session.pane.id
+    )
     const statusTitle = state.agentStatusByPaneKey.get(session.cacheKey)?.terminalTitle
     const neutralTitle = titleAfterInferredInterrupt(
       currentTitle ?? statusTitle,
@@ -141,10 +157,15 @@ export function installShellCommandInference(session: ConnectPanePtySession): vo
     if (state.agentStatusByPaneKey.get(session.cacheKey)) {
       return
     }
-    const runtimeTitle = state.runtimePaneTitlesByTabId?.[session.deps.tabId]?.[session.pane.id]
-    const tabTitle = (state.tabsByWorktree[session.deps.worktreeId] ?? []).find(
+    const runtimeTitle = readLiveRuntimePaneTitle(
+      state.runtimePaneTitlesByTabId,
+      session.deps.tabId,
+      session.pane.id
+    )
+    const tab = (state.tabsByWorktree[session.deps.worktreeId] ?? []).find(
       (entry) => entry.id === session.deps.tabId
-    )?.title
+    )
+    const tabTitle = tab ? readLiveTerminalTabTitle(tab.id, tab.title) : undefined
     const baselineTitle = runtimeTitle ?? tabTitle
     if (detectAgentStatusFromTitle(baselineTitle ?? '') !== 'working') {
       return
@@ -156,11 +177,17 @@ export function installShellCommandInference(session: ConnectPanePtySession): vo
         return
       }
       const currentState = useAppStore.getState()
-      const currentRuntimeTitle =
-        currentState.runtimePaneTitlesByTabId?.[session.deps.tabId]?.[session.pane.id]
-      const currentTabTitle = (currentState.tabsByWorktree[session.deps.worktreeId] ?? []).find(
+      const currentRuntimeTitle = readLiveRuntimePaneTitle(
+        currentState.runtimePaneTitlesByTabId,
+        session.deps.tabId,
+        session.pane.id
+      )
+      const currentTab = (currentState.tabsByWorktree[session.deps.worktreeId] ?? []).find(
         (entry) => entry.id === session.deps.tabId
-      )?.title
+      )
+      const currentTabTitle = currentTab
+        ? readLiveTerminalTabTitle(currentTab.id, currentTab.title)
+        : undefined
       const currentTitle = currentRuntimeTitle ?? currentTabTitle
       if (
         currentTitle === baselineTitle &&
@@ -180,10 +207,15 @@ export function installShellCommandInference(session: ConnectPanePtySession): vo
   }
   session.getCurrentTerminalTitle = (): string | null => {
     const state = useAppStore.getState()
-    const runtimeTitle = state.runtimePaneTitlesByTabId?.[session.deps.tabId]?.[session.pane.id]
-    const tabTitle = (state.tabsByWorktree[session.deps.worktreeId] ?? []).find(
+    const runtimeTitle = readLiveRuntimePaneTitle(
+      state.runtimePaneTitlesByTabId,
+      session.deps.tabId,
+      session.pane.id
+    )
+    const tab = (state.tabsByWorktree[session.deps.worktreeId] ?? []).find(
       (entry) => entry.id === session.deps.tabId
-    )?.title
+    )
+    const tabTitle = tab ? readLiveTerminalTabTitle(tab.id, tab.title) : undefined
     return runtimeTitle ?? tabTitle ?? null
   }
   session.reattachReplayPayloadHasCursorAgentSignal = false

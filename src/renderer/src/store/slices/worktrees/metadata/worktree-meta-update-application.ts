@@ -4,6 +4,7 @@ import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { worktreeRowMatchesMetaHost } from '../listing/worktree-meta-host-match'
 import { branchName } from '@/lib/source-control/branches/branch-name'
+import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
 import { normalizeWorkspaceAttachmentUpdate } from '../../../../../../shared/workspace-attachments/workspace-attachments'
 
 type RequiredKey<T> = { [K in keyof T]-?: undefined extends T[K] ? never : K }[keyof T]
@@ -101,5 +102,5 @@ export function applyWorktreeUpdates(
     return worktreesByRepo
   }
 
-  return { ...worktreesByRepo, [repoId]: nextWorktrees }
+  return replaceRecordEntries(worktreesByRepo, [[repoId, nextWorktrees]])
 }

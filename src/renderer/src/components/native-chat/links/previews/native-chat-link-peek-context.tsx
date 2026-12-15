@@ -28,15 +28,17 @@ export const NativeChatLinkPeekContext = createContext<NativeChatLinkPeek>({
 export function NativeChatLinkPeekProvider({
   fileLinkContext,
   hostId,
+  isVisible = true,
   children
 }: {
   fileLinkContext: NativeChatFileLinkContext | null
   /** The workspace's host when the caller knows it, as a bot's folder does: a same-id twin the
    *  active selection names on another host must not answer its GitHub links. */
   hostId?: ExecutionHostId
+  isVisible?: boolean
   children: ReactNode
 }): React.JSX.Element {
-  const githubRepo = useNativeChatGitHubRepo(fileLinkContext?.worktreeId, hostId)
+  const githubRepo = useNativeChatGitHubRepo(fileLinkContext?.worktreeId, isVisible, hostId)
   const webPreviewsEnabled = useAppStore(
     (state) => state.settings?.nativeChatLinkPreviews !== false
   )

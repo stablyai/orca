@@ -16,15 +16,17 @@ export function useNativeChatStructuredSessionController(
 ) {
   // The host's own word on whether the provider child has answered startup yet.
   const hostExecution = useStructuredAgentSessionHostExecution(props.sessionId, props.target)
+  const activeAgent = hostExecution.agent ?? props.agent
+  const activeProps = activeAgent === props.agent ? props : { ...props, agent: activeAgent }
   const paneKey = chatPaneKey(props.sessionId)
   // Chat-wide preference; an alternate send flips it for one message.
   const queueFollowUps = useAppStore((store) => nativeChatQueueFollowUps(store.settings))
   const composerRef = useRef<NativeChatComposerHandle>(null)
   // Paste target while a question card replaces the composer.
   const questionAnswerInputRef = useRef<HTMLTextAreaElement>(null)
-  const { rewindHost, focusComposer } = useNativeChatRewindHost(props, composerRef)
+  const { rewindHost, focusComposer } = useNativeChatRewindHost(activeProps, composerRef)
   const controller = useStructuredAgentSession({
-    ...props,
+    ...activeProps,
     // Why: Stop and a queued card's Edit give text back to the conversation's draft, as the composer keeps it.
     composerScopeKey: structuredAgentSessionDraftScopeKey(props.sessionId),
     queueFollowUps,

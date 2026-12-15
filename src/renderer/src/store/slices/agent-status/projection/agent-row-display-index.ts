@@ -1,11 +1,17 @@
 import type { AgentGroupSummary, AgentChildren, Group, Placement } from './agent-row-display-model'
 import { EMPTY_KEYS, EMPTY_CHILDREN, sameKeys, sameChildren } from './agent-row-display-model'
+import {
+  adjustDescendantCount,
+  adjustDisplayGroup,
+  dedupeDisplayRows,
+  detachStolenDisplayKeys,
+  type DisplayIndexTransferState
+} from './agent-row-display-owner-transfer'
 import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
 import { buildAgentRowLineageTree } from '@/components/dashboard/rows/agent-row-lineage-model'
 import { agentRowDisplayDotState } from '../../../../../../shared/agent-row-dot-state'
 import { SUMMARY_STATE_ORDER } from '@/components/sidebar/workspace-card/activity/worktree-card-agent-summary'
 import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
-import { KeyedDeadlines } from '../../../../../../shared/collections/keyed-deadlines'
 
 /** Display membership changes separately from immutable per-key row presentations. */
 export class AgentRowDisplayIndex {
@@ -17,6 +23,17 @@ export class AgentRowDisplayIndex {
   private readonly childrenOutput = new Map<string, AgentChildren>()
   private readonly groups = new Map<string, Map<AgentDotState, Group>>()
   private readonly summaries = new Map<string, readonly AgentGroupSummary[]>()
+  private readonly transferState: DisplayIndexTransferState = {
+    ownerKeys: this.ownerKeys,
+    placements: this.placements,
+    rootKeys: this.rootKeys,
+    childrenKeys: this.childrenKeys,
+    descendants: this.descendants,
+    childrenOutput: this.childrenOutput,
+    groups: this.groups,
+    summaries: this.summaries,
+    children: (key) => this.children(key)
+  }
 
   roots(owner: string): readonly string[] {
     return this.rootKeys.get(owner) ?? EMPTY_KEYS
@@ -88,12 +105,12 @@ export class AgentRowDisplayIndex {
       return []
     }
     if (!previous.parent) {
-      this.adjustGroup(key, previous, -1)
+      adjustDisplayGroup(this.groups, this.summaries, key, previous, -1)
     }
     const next = { ...previous, state, agentType }
     this.placements.set(key, next)
     if (!previous.parent) {
-      this.adjustGroup(key, next, 1)
+      adjustDisplayGroup(this.groups, this.summaries, key, next, 1)
     }
     const parents: string[] = [],
       visited = new Set<string>()
@@ -105,27 +122,36 @@ export class AgentRowDisplayIndex {
       visited.add(parent)
       parents.push(parent)
       const counts = this.descendants.get(parent)!
-      this.adjustCount(counts, previous.state, -1)
-      this.adjustCount(counts, state, 1)
+      adjustDescendantCount(counts, previous.state, -1)
+      adjustDescendantCount(counts, state, 1)
       this.childrenOutput.delete(parent)
     }
     return parents
   }
   arrange(owner: string, rows: readonly DashboardAgentRow[]): readonly string[] {
+    const uniqueRows = dedupeDisplayRows(rows)
     const previousKeys = this.ownerKeys.get(owner) ?? EMPTY_KEYS
     const previousChildren = new Map(previousKeys.map((key) => [key, this.children(key)]))
+    const affectedOtherKeys = detachStolenDisplayKeys(
+      this.transferState,
+      owner,
+      uniqueRows,
+      previousChildren
+    )
     const previousRoots = this.roots(owner)
-    const tree = buildAgentRowLineageTree(rows)
-    for (const key of this.ownerKeys.get(owner) ?? []) {
-      this.placements.delete(key)
-      this.childrenKeys.delete(key)
-      this.descendants.delete(key)
-      this.childrenOutput.delete(key)
+    const tree = buildAgentRowLineageTree(uniqueRows)
+    for (const key of previousKeys) {
+      if (this.placements.get(key)?.owner === owner) {
+        this.placements.delete(key)
+        this.childrenKeys.delete(key)
+        this.descendants.delete(key)
+        this.childrenOutput.delete(key)
+      }
     }
-    if (rows.length) {
+    if (uniqueRows.length) {
       this.ownerKeys.set(
         owner,
-        rows.map((row) => row.paneKey)
+        uniqueRows.map((row) => row.paneKey)
       )
     } else {
       this.ownerKeys.delete(owner)
@@ -146,7 +172,7 @@ export class AgentRowDisplayIndex {
     )
     this.groups.delete(owner)
     this.summaries.delete(owner)
-    rows.forEach((row, rank) =>
+    uniqueRows.forEach((row, rank) =>
       this.placements.set(row.paneKey, {
         owner,
         rank,
@@ -167,27 +193,36 @@ export class AgentRowDisplayIndex {
       }
       visiting.add(key)
       for (const child of this.childrenKeys.get(key) ?? []) {
-        this.adjustCount(counts, this.placements.get(child)!.state, 1)
+        adjustDescendantCount(counts, this.placements.get(child)!.state, 1)
         for (const [state, count] of countsFor(child, visiting)) {
-          this.adjustCount(counts, state, count)
+          adjustDescendantCount(counts, state, count)
         }
       }
       visiting.delete(key)
       return counts
     }
-    for (const row of rows) {
+    for (const row of uniqueRows) {
       countsFor(row.paneKey, new Set())
     }
     for (const key of this.roots(owner)) {
-      this.adjustGroup(key, this.placements.get(key)!, 1)
+      adjustDisplayGroup(this.groups, this.summaries, key, this.placements.get(key)!, 1)
     }
-    if (!rows.length) {
+    if (!uniqueRows.length) {
       this.rootKeys.delete(owner)
     } else if (sameKeys(previousRoots, this.roots(owner))) {
       this.rootKeys.set(owner, previousRoots)
     }
+    const keysToCheck = new Set<string>(previousKeys)
+    for (const row of uniqueRows) {
+      keysToCheck.add(row.paneKey)
+    }
+    if (affectedOtherKeys) {
+      for (const key of affectedOtherKeys) {
+        keysToCheck.add(key)
+      }
+    }
     const changed: string[] = []
-    for (const key of new Set([...previousKeys, ...rows.map((row) => row.paneKey)])) {
+    for (const key of keysToCheck) {
       const before = previousChildren.get(key) ?? EMPTY_CHILDREN
       const after = this.children(key)
       if (sameChildren(before, after)) {
@@ -236,47 +271,5 @@ export class AgentRowDisplayIndex {
       )
     }
     return captured
-  }
-  private adjustGroup(key: string, placement: Placement, delta: 1 | -1): void {
-    let states = this.groups.get(placement.owner)
-    if (!states) {
-      this.groups.set(placement.owner, (states = new Map()))
-    }
-    let group = states.get(placement.state)
-    if (!group) {
-      states.set(placement.state, (group = new Map()))
-    }
-    const type = placement.agentType ?? 'unknown'
-    let heap = group.get(type)
-    if (!heap) {
-      group.set(type, (heap = new KeyedDeadlines()))
-    }
-    if (delta === 1) {
-      heap.set(key, placement.rank)
-    } else {
-      heap.delete(key)
-    }
-    if (!heap.size) {
-      group.delete(type)
-    }
-    if (!group.size) {
-      states.delete(placement.state)
-    }
-    if (!states.size) {
-      this.groups.delete(placement.owner)
-    }
-    this.summaries.delete(placement.owner)
-  }
-  private adjustCount(
-    counts: Map<AgentDotState, number>,
-    state: AgentDotState,
-    delta: number
-  ): void {
-    const count = (counts.get(state) ?? 0) + delta
-    if (count) {
-      counts.set(state, count)
-    } else {
-      counts.delete(state)
-    }
   }
 }

@@ -1,6 +1,6 @@
-import { expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { makeTestBotItem } from '../../shared/bots/bot-item.test-fixture'
-import { lookAroundIdleItemFacts } from './bot-look-around-prompt'
+import { lookAroundIdleItemFacts, lookAroundPrompt } from './bot-look-around-prompt'
 
 it('keeps item and chat titles on one quoted line inside the facts fence', () => {
   const item = makeTestBotItem(7, {
@@ -15,5 +15,26 @@ it('keeps item and chat titles on one quoted line inside the facts fence', () =>
       `Item 7 "Redesign \\"icons\\" <<<< >>>>" is In progress with nothing running. Owning chat: "Side chat \\"design\\" ${'x'.repeat(41)}".`,
       '>>>>>'
     ].join('\n')
+  )
+})
+
+describe('the look prompt on Windows', () => {
+  const hostPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
+  afterEach(() => hostPlatform && Object.defineProperty(process, 'platform', hostPlatform))
+
+  it.each([
+    ['win32', true],
+    ['linux', false]
+  ] as const)(
+    'on %s, tells the run to escalate a sandbox-blocked Orca read: %s',
+    (platform, told) => {
+      Object.defineProperty(process, 'platform', { value: platform })
+      const prompt = lookAroundPrompt({
+        focus: '',
+        history: { open: [], started: [], dismissed: [] }
+      })
+      expect(prompt.includes('permission denied reading Orca runtime metadata')).toBe(told)
+      expect(prompt.includes('with escalated permissions')).toBe(told)
+    }
   )
 })

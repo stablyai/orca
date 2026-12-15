@@ -1,6 +1,6 @@
 // One notification in the flat inbox, and how each kind draws: an agent (or a bot's own chat), a bot's item in
 // Needs you, or an access request. Every row has one shape: avatar, who, when, what, and where.
-import React from 'react'
+import React, { useSyncExternalStore } from 'react'
 import { CircleHelp, UserPlus } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
@@ -10,10 +10,20 @@ import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { BotAvatar } from '@/components/bots/BotAvatar'
 import { openBotHomePanelFromSidebar } from '@/components/bots/BotRow'
 import { openBotItem } from '@/components/bots/items/bot-item-open'
-import { botItemLastRead, botItemsLastRead } from '@/components/bots/items/use-bot-items'
+import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import {
+  botItemLastRead,
+  botItemsLastRead,
+  useBotItems
+} from '@/components/bots/items/use-bot-items'
 import { botItemForChat } from './activity-inbox-chat-item'
+import { botItemLeftNeedsYou } from './activity-inbox-bot-item-reads'
+import { useNow } from '@/lib/window-activity/use-now'
+import { readBotHostState, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { findBotByWorkspace } from '@/components/bots/bot-workspace'
 import type { Bot } from '../../../../../shared/bot-types'
+import { markdownPlainText } from '../../../../../shared/markdown/markdown-plain-text'
 import { formatBotItemNumber, type BotItem } from '../../../../../shared/bots/bot-items'
 import {
   activityThreadRowCopy,
@@ -23,6 +33,7 @@ import {
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import { ActivityInboxRow, RowTimeLeft } from './ActivityInboxRow'
 import { ActivityInboxBotItemPopover } from './ActivityInboxBotItemPopover'
+import { useActivityInboxRowControls } from './ActivityInboxRowControls'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 
 export type ActivityInboxEntry =
@@ -32,11 +43,15 @@ export type ActivityInboxEntry =
       at: number
       thread: AgentPaneThread
       ask: boolean
+      /** Read rows stay listed, drawn read, until cleared. */
+      read: boolean
       /** Blocked on you: it stays until answered, opened or not. */
       todo?: true
       /** The bot whose workspace the agent runs in: its row is the bot's. */
       bot: Bot | null
       gone?: true
+      /** Kept only because it was opened, even if its pane still exists. */
+      openedOnly?: true
     }
   | {
       kind: 'item'
@@ -44,9 +59,11 @@ export type ActivityInboxEntry =
       at: number
       bot: Bot
       item: BotItem
+      read: boolean
       /** Its host is too old to say what is new to you: it stays until it is answered. */
       todo?: true
       gone?: true
+      openedOnly?: true
     }
   | {
       kind: 'access'
@@ -56,10 +73,8 @@ export type ActivityInboxEntry =
       bot: Bot | null
       /** Kept only because you opened it: answered, or its pane closed. Opening it again does nothing. */
       gone?: true
+      openedOnly?: true
     }
-
-// Rows show one plain line; inline code and bold markers would otherwise print as literal characters.
-const plainLine = (line: string): string => line.replace(/`|\*\*/g, '')
 
 const botAvatar = (bot: Bot): React.JSX.Element => (
   <BotAvatar bot={bot} className="size-4 rounded-full" />
@@ -67,6 +82,7 @@ const botAvatar = (bot: Bot): React.JSX.Element => (
 
 type RowProps<Kind extends ActivityInboxEntry['kind']> = {
   entry: Extract<ActivityInboxEntry, { kind: Kind }>
+  isFirst?: boolean
   selected: boolean
   /** Records the row you opened, before it opens: it stays listed and highlighted. */
   onOpened: (entry: ActivityInboxEntry) => void
@@ -74,6 +90,7 @@ type RowProps<Kind extends ActivityInboxEntry['kind']> = {
 
 type EntryRowProps = {
   entry: ActivityInboxEntry
+  isFirst?: boolean
   selected: boolean
   popoverOpen?: boolean
   onPopoverOpenChange?: (key: string, open: boolean) => void
@@ -87,6 +104,9 @@ function sameEntry(a: ActivityInboxEntry, b: ActivityInboxEntry): boolean {
     return true
   }
   if (a.kind !== b.kind || a.key !== b.key || a.at !== b.at || a.gone !== b.gone) {
+    return false
+  }
+  if (a.kind !== 'access' && b.kind !== 'access' && a.read !== b.read) {
     return false
   }
   switch (a.kind) {
@@ -107,6 +127,7 @@ function sameEntry(a: ActivityInboxEntry, b: ActivityInboxEntry): boolean {
 
 function sameEntryRowProps(prev: EntryRowProps, next: EntryRowProps): boolean {
   return (
+    prev.isFirst === next.isFirst &&
     prev.selected === next.selected &&
     prev.popoverOpen === next.popoverOpen &&
     prev.onPopoverOpenChange === next.onPopoverOpenChange &&
@@ -119,6 +140,7 @@ function sameEntryRowProps(prev: EntryRowProps, next: EntryRowProps): boolean {
 
 export const ActivityInboxEntryRow = React.memo(function ActivityInboxEntryRow({
   entry,
+  isFirst = false,
   selected,
   popoverOpen = false,
   onPopoverOpenChange,
@@ -131,6 +153,7 @@ export const ActivityInboxEntryRow = React.memo(function ActivityInboxEntryRow({
       return (
         <AgentEntryRow
           entry={entry}
+          isFirst={isFirst}
           selected={selected}
           onOpened={onOpened}
           onOpenThread={onOpenThread}
@@ -140,6 +163,7 @@ export const ActivityInboxEntryRow = React.memo(function ActivityInboxEntryRow({
       return (
         <ItemEntryRow
           entry={entry}
+          isFirst={isFirst}
           selected={selected}
           popoverOpen={popoverOpen}
           onPopoverOpenChange={onPopoverOpenChange}
@@ -148,7 +172,9 @@ export const ActivityInboxEntryRow = React.memo(function ActivityInboxEntryRow({
         />
       )
     case 'access':
-      return <AccessEntryRow entry={entry} selected={selected} onOpened={onOpened} />
+      return (
+        <AccessEntryRow entry={entry} isFirst={isFirst} selected={selected} onOpened={onOpened} />
+      )
   }
 }, sameEntryRowProps)
 
@@ -161,20 +187,25 @@ function showBotHomePanel(): void {
 
 function AgentEntryRow({
   entry,
+  isFirst,
   selected,
   onOpened,
   onOpenThread
 }: RowProps<'agent'> & { onOpenThread: (thread: AgentPaneThread) => void }): React.JSX.Element {
   const { thread, bot } = entry
   const t = useTranslate()
-  const { taskTitle, statusLine, workspaceLabel } = activityThreadRowCopy(thread, t)
+  const { taskTitle, statusLine, statusKind, workspaceLabel } = activityThreadRowCopy(thread, t)
   const where = bot ? taskTitle : workspaceLabel
+  const controls = useActivityInboxRowControls(entry)
   return (
     <ActivityInboxRow
+      rowKey={entry.key}
+      isFirst={isFirst}
+      {...controls}
       avatar={bot ? botAvatar(bot) : <AgentTypeIcon agentType={thread.agentType} size={14} />}
       title={bot ? bot.name : taskTitle}
       timestamp={thread.latestTimestamp}
-      line={statusLine === null ? null : plainLine(statusLine)}
+      line={statusKind === 'message' ? markdownPlainText(statusLine) : statusLine}
       contextIcon={<AgentStateDot state={activityThreadStatusId(thread)} size="sm" />}
       context={`${threadAgentStateLabel(thread, t)} · ${where}`}
       badge={entry.todo && !entry.gone ? t('activityInbox.toDo', 'To do') : undefined}
@@ -193,7 +224,9 @@ function AgentEntryRow({
           const item = botItemForChat(thread, botItemsLastRead(bot))
           if (item) {
             openBotItem(bot, item.uid)
-          } else {
+          } else if (
+            isWorkspaceOwnedByThisWindow(folderWorkspaceKey(bot.folderWorkspaceId), bot.hostId)
+          ) {
             showBotHomePanel()
           }
         }
@@ -204,6 +237,7 @@ function AgentEntryRow({
 
 function ItemEntryRow({
   entry,
+  isFirst,
   selected,
   popoverOpen,
   onPopoverOpenChange,
@@ -217,10 +251,28 @@ function ItemEntryRow({
   const { bot, item } = entry
   const t = useTranslate()
   const ask = item.question?.gist ?? item.waitingAsk
+  // Kept only because it was opened, it left Needs you (answered, snoozed or moved on): not proof of an answer.
+  // Said only once a fresh read of the bot's items, from a host live now, shows it; until then (a host
+  // reconnecting or offline) the row keeps its question. Only a kept row reads them.
+  const list = useBotItems(entry.gone ? bot : null)
+  const hostLive = useSyncExternalStore(
+    subscribeToBotChanges,
+    () => entry.gone === true && readBotHostState(bot.hostId) === 'live'
+  )
+  const now = useNow(60_000, entry.gone === true)
+  const status =
+    entry.gone && botItemLeftNeedsYou(list, item.uid, now, hostLive)
+      ? t('activityInbox.itemNoLongerNeedsYou', 'No longer needs you')
+      : ask || t('activityInbox.itemNeedsYou', 'Needs you')
   const canOpenInBot = !(entry.gone && !botItemLastRead(bot, item.uid))
+  const controls = useActivityInboxRowControls(entry)
   const openFullInBot = (): void => {
     onClosePopover?.()
     if (!canOpenInBot) {
+      return
+    }
+    if (!isWorkspaceOwnedByThisWindow(folderWorkspaceKey(bot.folderWorkspaceId), bot.hostId)) {
+      openBotItem(bot, item.uid)
       return
     }
     openBotHomePanelFromSidebar(bot, () => openBotItem(bot, item.uid))
@@ -236,12 +288,15 @@ function ItemEntryRow({
       renderAnchor={(controlsId, anchorRef) => (
         <ActivityInboxRow
           ref={anchorRef}
+          rowKey={entry.key}
+          isFirst={isFirst}
+          {...controls}
           avatar={botAvatar(bot)}
           title={bot.name}
           timestamp={item.lastActivityAt}
           line={item.title}
           contextIcon={<CircleHelp className="size-3" aria-hidden />}
-          context={`${formatBotItemNumber(item.number)} · ${ask ? plainLine(ask) : t('activityInbox.itemNeedsYou', 'Needs you')}`}
+          context={`${formatBotItemNumber(item.number)} · ${status}`}
           badge={entry.todo && !entry.gone ? t('activityInbox.toDo', 'To do') : undefined}
           selected={selected}
           popupExpanded={popoverOpen}
@@ -266,7 +321,12 @@ function ItemEntryRow({
   )
 }
 
-function AccessEntryRow({ entry, selected, onOpened }: RowProps<'access'>): React.JSX.Element {
+function AccessEntryRow({
+  entry,
+  isFirst,
+  selected,
+  onOpened
+}: RowProps<'access'>): React.JSX.Element {
   const { request, bot } = entry
   const t = useTranslate()
   // The name can be empty; the request toast falls back to the handle the same way.
@@ -274,6 +334,8 @@ function AccessEntryRow({ entry, selected, onOpened }: RowProps<'access'>): Reac
   const source = request.source === 'slack' ? 'Slack' : 'Linear'
   return (
     <ActivityInboxRow
+      rowKey={entry.key}
+      isFirst={isFirst}
       avatar={bot ? botAvatar(bot) : <UserPlus className="size-3.5 text-muted-foreground" />}
       title={bot?.name ?? requester}
       timestamp={request.createdAt}

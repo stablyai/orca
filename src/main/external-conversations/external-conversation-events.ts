@@ -9,9 +9,9 @@ import type { AgentTurnOutcome } from '../../shared/agent-status/lifecycle/agent
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import type {
   ConnectorActsFor,
+  ConnectorEvent,
   ConnectorFailure,
   ConnectorPrompt,
-  ConnectorTurnFor,
   ConnectorTurnOrigin
 } from '../../shared/connectors/connector-cloud-contract'
 import type { ConnectorWorkLink } from '../../shared/connector-work-link-contract'
@@ -28,7 +28,7 @@ import { writeLinkFact } from './external-conversation-link-writes'
 import { AnsweredPrompts } from './external-conversation-answered-prompts'
 import { ShownPrompts, type SnapshotEntryTrace } from './external-conversation-snapshot-prompts'
 import type { StructuredAgentSessionPromptStanding } from '../native-chat/agent-session-wire/observations/structured-agent-session-prompt-standing'
-import type { ConversationWorkersDeps } from './external-conversation-workers'
+import type { ConversationWorkersDeps, WorkersSnapshot } from './external-conversation-workers'
 import { ConversationTurnActivity, type ActivityEvent } from './external-conversation-turn-activity'
 import {
   conversationPane,
@@ -72,15 +72,14 @@ export type ConversationEvent =
       links?: ConnectorWorkLink[]
       /** An Orca-typed turn whose owner's words posted to the Slack thread: its reply posts too. */
       mirror?: true
-      /** Whom a turn no delivery started acts for, so its final post counts as them on Slack. */
-      turnFor?: ConnectorTurnFor
       /** The thread's turn state only: its answer goes through the reply outbox. */
       stateOnly?: true
       /** Paused at a usage limit with a known reset: an automatic continue picks it up then. */
       resumes?: true
-    })
-  // Whether orchestration workers the chat started still run, told on each change.
-  | (ConversationPane & { kind: 'workers'; running: boolean })
+    } & Pick<Extract<ConnectorEvent, { kind: 'turn-ended' }>, 'turnFor' | 'answerDeliveryId'>)
+  // Whether orchestration workers or Claude background tasks the chat started still run, told on each change.
+  | (ConversationPane &
+      NonNullable<WorkersSnapshot['workers']> & { kind: 'workers'; running: boolean })
   // What a heard turn is doing now (the tool it is inside), a few seconds apart at most.
   | ActivityEvent
 
@@ -94,11 +93,9 @@ export type ConversationSnapshot = {
     turnId: number | null
     /** When the conversation last showed activity: its link, or its agent's latest status report. */
     activeAt: number
-    /** Once the chat's workers were read. */
-    workersRunning?: boolean
     /** Why the entry reads as it does, for the snapshot's trace only; never sent. */
     trace?: SnapshotEntryTrace
-  })[]
+  } & WorkersSnapshot)[]
 }
 
 export type ConversationWatchListener = (event: ConversationSnapshot | ConversationEvent) => void

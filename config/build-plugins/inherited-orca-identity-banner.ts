@@ -8,7 +8,11 @@ import {
 } from '../../src/main/ipc/pty/host-env/inherited-orca-identity-env'
 
 /** Built entries that start children: the desktop/serve main and the terminal daemon. */
-export const HOST_ENTRY_FILE_NAMES: ReadonlySet<string> = new Set(['index.js', 'daemon-entry.js'])
+export const HOST_ENTRY_FILE_NAMES: ReadonlySet<string> = new Set([
+  'index.js',
+  'daemon-entry.js',
+  'daemon-relay-entry.js'
+])
 
 const MARKER = '/* orca: drop inherited identity */'
 

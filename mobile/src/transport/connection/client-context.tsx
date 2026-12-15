@@ -22,6 +22,7 @@ import { HostOpenRetryScheduler } from './host-open-retry-scheduler'
 import { openHostClientEntry, type HostClientStoreEntry } from './host-entry-opener'
 import { shouldPreserveActiveRelay } from '../relay/relay-reconnect-preservation'
 import { requestHostBundleRefresh } from '../../mobile-web-shell/update-recovery/host-bundle-refresh'
+import { mobileAgentSenderStore } from '../../session/native-chat/transcript/agent-messages/mobile-agent-sender-store'
 import {
   connectionLogStore,
   recordConnectionRevival
@@ -64,6 +65,8 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
 
   // Cache loaded profiles to avoid a second keychain/storage pass on cold start.
   const primedHostsRef = useRef<Map<string, HostProfile>>(new Map())
+  // Remember hosts that connected this session so manual Retry does not demote them to cold Tailnet dormancy.
+  const previouslyConnectedHostsRef = useRef<Set<string>>(new Set())
 
   const notifyHostState = (hostId: string, state: ConnectionState) =>
     notifyHostStateListeners(stateListenersRef.current, hostId, state)
@@ -85,6 +88,9 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
     }
     if (options.forgetPrimedHost) {
       primedHostsRef.current.delete(hostId)
+      if (!options.preserveAcquisitions) {
+        previouslyConnectedHostsRef.current.delete(hostId)
+      }
     }
     entry?.unsubState()
     entry?.unsubConnectionPath()
@@ -106,6 +112,7 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
           pendingOpens: pendingOpensRef.current,
           pendingAcquisitions: pendingAcquisitionsRef.current,
           primedHosts: primedHostsRef.current,
+          previouslyConnectedHosts: previouslyConnectedHostsRef.current,
           retryScheduler,
           notifyHostState,
           notifyAllHosts
@@ -172,6 +179,7 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
   const forgetHostClient = useCallback(
     (hostId: string) => {
       closeEntry(hostId, { forgetPrimedHost: true, preserveAcquisitions: false })
+      mobileAgentSenderStore.forgetHost(hostId)
     },
     [closeEntry]
   )
@@ -261,6 +269,9 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
       const savedRefCount = acquisitionsRef.current.count(hostId)
       manualDemandRef.current.add(hostId)
       if (entry) {
+        if (entry.client.getLastConnectedAt() !== null) {
+          previouslyConnectedHostsRef.current.add(hostId)
+        }
         entry.unsubState()
         entry.unsubConnectionPath()
         entry.client.close()

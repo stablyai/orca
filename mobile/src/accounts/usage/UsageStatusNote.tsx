@@ -4,9 +4,10 @@ import {
   getProviderUsageStatusLabel,
   type UsageStatusCopySource
 } from '../../../../src/shared/agent-usage/status-copy/usage-error-copy'
+import { formatRateLimitUserFacingError } from '../../../../src/shared/agent-usage/status-copy/rate-limit-user-facing-error'
 import type { ProviderRateLimits } from '../accounts-snapshot'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { typography } from '../../theme/mobile-theme'
+import { type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 // The decoded snapshot leaves usageMetadata untyped; read only the strings the copy needs.
 function readStatusCopySource(limits: ProviderRateLimits): UsageStatusCopySource {
@@ -36,11 +37,11 @@ export function UsageStatusNote({ limits }: { limits: ProviderRateLimits }) {
   if (!limits.error) {
     return null
   }
-  // Desktop shows an unavailable provider's own reason as is.
+  // An unavailable provider shows its own reason, translated when the catalog knows it, as on desktop.
   if (limits.status === 'unavailable') {
     return (
       <Text style={styles.message} numberOfLines={2}>
-        {limits.error}
+        {formatRateLimitUserFacingError(limits.error, t)}
       </Text>
     )
   }
@@ -63,12 +64,12 @@ export function UsageStatusNote({ limits }: { limits: ProviderRateLimits }) {
 
 const stylesSheet = themedStyleSheet((colors) => ({
   label: {
-    fontSize: typography.metaSize,
+    ...type.meta,
     fontWeight: '500',
     color: colors.textSecondary
   },
   message: {
-    fontSize: typography.metaSize,
+    ...type.meta,
     color: colors.textMuted
   }
 }))

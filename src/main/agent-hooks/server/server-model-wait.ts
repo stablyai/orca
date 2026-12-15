@@ -2,8 +2,13 @@ import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/
 import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
 import { PaneTimers } from './program-status/pane-timers'
 import { AgentHookServerIngestNormalization } from './server-ingest-normalization'
-import type { NormalizedLocalHook } from './server-types'
+import type { IncomingAgentHookEvent, NormalizedLocalHook } from './server-types'
 import { isValidPaneKey, paneCacheKeyMatchesTab } from './server-status-identity'
+
+type ModelWaitHookEvent = Pick<
+  AgentHookEventPayload | IncomingAgentHookEvent,
+  'paneKey' | 'toolAgentId' | 'toolUseId' | 'providerSession'
+>
 
 /** Model time, the stopwatch Claude's hooks can keep: a turn is open, no lead tool runs, no one is asked. */
 export type TerminalModelWait = {
@@ -75,7 +80,29 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
     }
   }
 
-  private observeModelWaitHook(event: AgentHookEventPayload, name: string): void {
+  protected observeRemoteModelWaitHook(
+    event: ModelWaitHookEvent & {
+      source?: AgentHookSource
+      hookEventName?: string
+      isReplay?: boolean
+    }
+  ): void {
+    if (event.source !== 'claude' || !event.hookEventName) {
+      return
+    }
+    const paneKey = this.resolvePaneKeyAlias(event.paneKey)
+    // A cached replay after relay reconnect must not clear an active stall or reset `since`.
+    if (
+      event.isReplay === true &&
+      !TURN_ENDS.has(event.hookEventName) &&
+      this.modelWaits.has(paneKey)
+    ) {
+      return
+    }
+    this.observeModelWaitHook(event, event.hookEventName)
+  }
+
+  protected observeModelWaitHook(event: ModelWaitHookEvent, name: string): void {
     const paneKey = this.resolvePaneKeyAlias(event.paneKey)
     const lead = event.toolAgentId === undefined
     // A nested Claude run by the lead's open tool is that tool's work, not the lead's turn.
@@ -125,7 +152,7 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
     const now = Date.now()
     for (const [paneKey, row] of this.state.lastStatusByPaneKey) {
       if (
-        row.connectionId === null &&
+        (row.connectionId === null || row.connectionId.startsWith('wsl:')) &&
         row.payload.agentType === 'claude' &&
         row.payload.state === 'working'
       ) {
@@ -180,6 +207,7 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
 
   protected override clearPaneProcessState(paneKey: string): void {
     this.endModelWait(paneKey)
+    this.batchingPanes.delete(paneKey)
     super.clearPaneProcessState(paneKey)
   }
 
@@ -274,7 +302,7 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
     }
   }
 
-  private fromNestedSession(paneKey: string, event: AgentHookEventPayload): boolean {
+  private fromNestedSession(paneKey: string, event: ModelWaitHookEvent): boolean {
     const known = this.modelWaits.get(paneKey)
     const session = event.providerSession?.id
     return Boolean(known?.session && session && session !== known.session && known.tools.size > 0)

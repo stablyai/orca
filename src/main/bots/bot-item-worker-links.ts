@@ -67,7 +67,6 @@ export class BotItemWorkerLinks {
         touched.push(uid)
       }
     }
-    // Read after the links above, whose writes drop the held set.
     const linkedRefs = await store.linkedDispatches()
     const refs =
       linkedRefs.size === 0

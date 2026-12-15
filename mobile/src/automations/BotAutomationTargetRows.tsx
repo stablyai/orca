@@ -55,7 +55,7 @@ function ChoiceRow<Value extends string>(props: {
       title={props.title}
       subtitle={props.subtitle}
       accessibilityLabel={props.subtitle ? `${props.title}, ${props.subtitle}` : undefined}
-      navigates={!props.disabled}
+      picker={!props.disabled}
       disabled={props.disabled}
       onPress={() =>
         props.present({

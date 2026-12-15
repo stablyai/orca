@@ -5,7 +5,10 @@ import type {
 import type { BrowserScreencastParams } from './browser-screencast-contracts'
 
 export function normalizeScreencastViewport(
-  params: BrowserScreencastParams
+  params: Pick<
+    BrowserScreencastParams,
+    'viewportWidth' | 'viewportHeight' | 'deviceScaleFactor' | 'mobile'
+  >
 ): BrowserScreencastViewport {
   return {
     viewportWidth: clampOptionalInteger(params.viewportWidth, 320, 3840),
@@ -36,6 +39,18 @@ export const CLEARED_SCREENCAST_VIEWPORT: BrowserScreencastViewport = {
 
 export function hasScreencastViewportSize(viewport: BrowserScreencastViewport): boolean {
   return viewport.viewportWidth !== undefined && viewport.viewportHeight !== undefined
+}
+
+export function screencastViewportsEqual(
+  a: BrowserScreencastViewport,
+  b: BrowserScreencastViewport
+): boolean {
+  return (
+    a.viewportWidth === b.viewportWidth &&
+    a.viewportHeight === b.viewportHeight &&
+    a.deviceScaleFactor === b.deviceScaleFactor &&
+    a.mobile === b.mobile
+  )
 }
 
 export function clampInteger(

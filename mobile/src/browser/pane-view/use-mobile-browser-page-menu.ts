@@ -2,7 +2,7 @@ import { ArrowRight, Copy, ExternalLink, Monitor, ShieldAlert } from 'lucide-rea
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { openExternalLink } from '../../platform/external-links/external-link'
-import { triggerError, triggerSuccess } from '../../platform/haptics/haptics'
+import { triggerError } from '../../platform/haptics/haptics'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
 import { phoneOpenableBrowserUrl } from '../link-open/phone-openable-browser-url'
 import type { MobileBrowserViewMode } from '../screencast/browser-screencast-request-parameters'
@@ -63,10 +63,7 @@ export function useMobileBrowserPageMenu({
             icon: Copy,
             onPress: () => {
               void clipboard.writeText(url).then(
-                () => {
-                  triggerSuccess()
-                  onToast(t('session.sheets.linkCopied', 'Link copied'))
-                },
+                () => onToast(t('session.sheets.linkCopied', 'Link copied')),
                 () => {
                   triggerError()
                   onToast(t('session.sheets.copyLinkFailed', "Couldn't copy link"), 1500)
@@ -91,7 +88,7 @@ export function useMobileBrowserPageMenu({
     ? [
         {
           id: 'proceedUnsafe',
-          label: t('browser.loadFailure.proceedUnsafe', 'Proceed Anyway (Unsafe)'),
+          label: t('browser.loadFailure.proceedUnsafe', 'Proceed anyway (unsafe)'),
           icon: ShieldAlert,
           destructive: true,
           onPress: proceedUnsafe

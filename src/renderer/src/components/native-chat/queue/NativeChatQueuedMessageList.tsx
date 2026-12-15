@@ -48,7 +48,7 @@ export function NativeChatQueuedMessageList({
   const unitRef = useRef<HTMLSpanElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
   const moreRef = useRef<HTMLButtonElement>(null)
-  const { cards, pause } = controller
+  const { cards, pause, sendAll } = controller
   const listId = useId()
   const [expanded, setExpanded] = useState(true)
   // The person unfolded a queue the dock had folded for room; that choice wins until the queue empties.
@@ -196,8 +196,11 @@ export function NativeChatQueuedMessageList({
       <span ref={unitRef} aria-hidden className="pointer-events-none absolute h-1 w-0" />
       {/* A paused queue holding only agent mail, which the transcript draws, still offers Resume. */}
       {cards.length > 0 || pause ? (
-        <div ref={queueRef} className="@container shrink-0 bg-chat-pane px-3 pt-2 sm:px-4">
-          <div className="mx-auto w-full max-w-(--chat-content-max-width) rounded-lg border border-border bg-muted/50 text-xs text-muted-foreground shadow-xs">
+        <div
+          ref={queueRef}
+          className="@container shrink-0 px-[max(calc(var(--spacing)*3),var(--native-chat-scrollbar-track-reserve,0px))] pt-2 sm:px-[max(calc(var(--spacing)*4),var(--native-chat-scrollbar-track-reserve,0px))]"
+        >
+          <div className="pointer-events-auto mx-auto w-full max-w-(--chat-content-max-width) rounded-lg border border-border bg-chat-canvas bg-[linear-gradient(color-mix(in_srgb,var(--muted)_50%,transparent),color-mix(in_srgb,var(--muted)_50%,transparent))] text-xs text-muted-foreground shadow-xs">
             <NativeChatQueueHeader
               foldRef={foldRef}
               count={cards.length}
@@ -210,6 +213,9 @@ export function NativeChatQueuedMessageList({
               onToggle={toggle}
               onClearAll={() => refocusAfter(controller.clear())}
               onResume={() => refocusAfter(controller.resume())}
+              sendAll={
+                sendAll && { block: sendAll.block, onPress: () => refocusAfter(sendAll.send()) }
+              }
             />
             {cards.length > 0 ? (
               <ul
@@ -236,7 +242,11 @@ export function NativeChatQueuedMessageList({
                 <NativeChatQueuedMessageRows
                   cards={shownCards}
                   allCards={cards}
-                  reorder={controller.editor ? undefined : controller.reorder}
+                  reorder={
+                    controller.editor || controller.queuePending === 'sendAll'
+                      ? undefined
+                      : controller.reorder
+                  }
                   renderCard={(card, drag) => (
                     <NativeChatQueuedMessageCard
                       key={card.messageId}
@@ -247,6 +257,7 @@ export function NativeChatQueuedMessageList({
                       statedFailures={statedFailures}
                       showsSteerShortcut={card === steerableHead}
                       agentWorking={controller.isWorking}
+                      steerInterrupts={controller.steerInterrupts}
                       steerHeld={steerHeld}
                       pending={controller.pending(card.messageId)}
                       onSteer={() => refocusAfter(controller.steer(card.messageId))}
@@ -262,7 +273,9 @@ export function NativeChatQueuedMessageList({
                           : undefined
                       }
                       editAttachTo={editAttachTo}
-                      editDisabled={controller.editor !== undefined}
+                      editDisabled={
+                        controller.editor !== undefined || controller.queuePending === 'sendAll'
+                      }
                     />
                   )}
                 />

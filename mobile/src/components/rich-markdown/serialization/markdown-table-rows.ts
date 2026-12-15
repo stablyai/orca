@@ -1,4 +1,4 @@
-// Backslash distinguishes literal pipe from cell separator; writer escapes backslashes before pipes, reader reverses both to preserve mixed content.
+// Backslash distinguishes literal pipe from cell separator; only a pipe and the backslash run before it are escaped, other backslashes stay as written.
 
 /** Whether the pipe ending `value` separates cells rather than belonging to one. */
 function endsWithUnescapedPipe(value: string): boolean {
@@ -42,16 +42,39 @@ export function splitTableRow(line: string): string[] {
   if (endsWithUnescapedPipe(body)) {
     cells.pop()
   }
-  return cells.map((cell) => cell.trim().replace(/\\([\\|])/g, '$1'))
+  return cells.map((cell) =>
+    cell
+      .trim()
+      .replace(/\\+\|?/g, (run) =>
+        run.endsWith('|') ? `${run.slice(0, run.length / 2 - 1)}|` : run
+      )
+  )
 }
 
-/** A cell's own backslashes and pipes, hidden from the row syntax that would split on them. */
+/** A cell's own pipes, and the backslashes before them, hidden from the row syntax that would split on them. */
 export function escapeTableCell(cell: string): string {
-  return cell.replace(/\\/g, '\\\\').replace(/\|/g, '\\|')
+  return cell.replace(/\\+\|?|\|/g, (run) =>
+    run.endsWith('|') ? `${run.slice(0, -1).repeat(2)}\\|` : run
+  )
 }
 
 /** The dashed row under a header, which is what makes the line above it a table rather than text. */
 export function isTableSeparator(line: string): boolean {
   const cells = splitTableRow(line)
   return cells.length > 0 && cells.every((cell) => /^:?-{3,}:?$/.test(cell))
+}
+
+/** The column alignment a separator cell's colons ask for, as the header cell's `align` value. */
+export function separatorAlignment(cell: string): 'left' | 'center' | 'right' | null {
+  if (cell.endsWith(':')) {
+    return cell.startsWith(':') ? 'center' : 'right'
+  }
+  return cell.startsWith(':') ? 'left' : null
+}
+
+/** The separator cell that reads back as a header cell's `align` value. */
+export function alignedSeparator(align: string | null): string {
+  const left = align === 'left' || align === 'center' ? ':' : ''
+  const right = align === 'right' || align === 'center' ? ':' : ''
+  return `${left}---${right}`
 }

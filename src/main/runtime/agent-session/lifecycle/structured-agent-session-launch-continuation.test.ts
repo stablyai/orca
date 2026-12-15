@@ -3,14 +3,20 @@ import {
   continueStructuredAgentSessionsAtLaunch,
   type StructuredAgentSessionLaunchContinuationDeps
 } from './structured-agent-session-launch-continuation'
+import { structuredAgentSessionResumableSet } from '../../../native-chat/agent-session-wire/recovery/structured-agent-session-restart-resume-set'
+import {
+  marker,
+  record
+} from '../../../native-chat/agent-session-wire/recovery/testing/structured-agent-session-restart-resume.test-fixture'
 
 // What the last run cut and this start left is the same set the restart offer shows, whether or not
 // this start continues on its own; only `automatic` says which.
 function deps(resumeWorkOnRestart: boolean) {
   const continueAfterRestart = vi.fn(async () => ({ resumed: [], continued: [] }))
+  const adoptCrashCuts = vi.fn(async () => 1)
   const launch: StructuredAgentSessionLaunchContinuationDeps = {
     restartResume: {
-      adoptCrashCuts: async () => 1,
+      adoptCrashCuts,
       continueAfterRestart,
       passOverAutomatic: async () => {},
       list: async () => [],
@@ -24,7 +30,7 @@ function deps(resumeWorkOnRestart: boolean) {
     previousRunStartedAt: async () => 1_000,
     resumeWorkOnRestart: () => resumeWorkOnRestart
   }
-  return { launch, continueAfterRestart }
+  return { launch, continueAfterRestart, adoptCrashCuts }
 }
 
 describe('continueStructuredAgentSessionsAtLaunch', () => {
@@ -40,5 +46,40 @@ describe('continueStructuredAgentSessionsAtLaunch', () => {
     const settled = await continueStructuredAgentSessionsAtLaunch(deps(true).launch)
     expect(settled.automatic).toBe(true)
     expect([...settled.cutByLastRun]).toEqual(['cut-chat'])
+  })
+
+  it('skips explicitly closed chats while preserving visible, background, and newer-Orca offers', async () => {
+    const { launch, adoptCrashCuts } = deps(false)
+    launch.store = {
+      listHeldSessionIds: () => ['visible-chat', 'closed-chat', 'background-chat'],
+      replacedRuntime: () => ({ runtime: 'last-run', fence: 1, runtimeEnd: 'crash' }),
+      isSessionExplicitlyClosed: (id) => id === 'closed-chat'
+    }
+
+    const settled = await continueStructuredAgentSessionsAtLaunch(launch)
+    expect(adoptCrashCuts).toHaveBeenCalledWith(
+      [
+        { sessionId: 'visible-chat', crashedRuntime: 'last-run' },
+        { sessionId: 'background-chat', crashedRuntime: 'last-run' }
+      ],
+      2_000
+    )
+    expect([...settled.cutByLastRun]).toEqual(['visible-chat', 'background-chat'])
+
+    const closedMarker = marker({ sessionId: 'closed-chat' })
+    const newerMarker = marker({ sessionId: 'newer-chat' })
+    const openMarker = marker({ sessionId: 'visible-chat' })
+    const result = await structuredAgentSessionResumableSet({
+      markers: [closedMarker, newerMarker, openMarker],
+      getRecord: (sessionId) => ({ ...record(), sessionId }),
+      supportsRecord: () => true,
+      latestPrompt: () => 'continue',
+      movedOn: () => false,
+      savedByNewerOrca: (sessionId) => sessionId === 'newer-chat',
+      isSessionClosed: (sessionId) => sessionId === 'closed-chat' || sessionId === 'newer-chat',
+      leaseState: 'may-be-held'
+    })
+    expect(result.candidates.map((row) => row.sessionId)).toEqual(['visible-chat'])
+    expect(result.superseded).toEqual([])
   })
 })

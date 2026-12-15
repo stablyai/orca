@@ -1,4 +1,7 @@
-import { MOBILE_BRIDGE_MAX_FRAME_BYTES } from '../../../../../src/shared/mobile-bridge/mobile-bridge-frame-bytes'
+import {
+  MOBILE_BRIDGE_MAX_FRAME_BYTES,
+  MOBILE_BRIDGE_MAX_REPLY_BYTES
+} from '../../../../../src/shared/mobile-bridge/mobile-bridge-frame-bytes'
 
 // Bound raw bytes before JSON.parse. Walk page-to-shell frames for depth/node limits, but not desktop replies: ordinary listings may contain thousands of rows.
 // Shell-to-page traffic retains frame/reply byte ceilings; share these predicates so sender and receiver bounds cannot drift.
@@ -86,7 +89,7 @@ export const BRIDGE_MAX_VIEWPORT_COLS = 1000
 export const BRIDGE_MAX_VIEWPORT_ROWS = 500
 
 // Keep reply policy separate from frame transport limits; lowering it invents failures for large diffs that native screens accept.
-export const BRIDGE_MAX_REPLY_BYTES = 8 * 1024 * 1024
+export const BRIDGE_MAX_REPLY_BYTES = MOBILE_BRIDGE_MAX_REPLY_BYTES
 
 // Reply parts embed printable JSON in JSON strings, at worst doubling quotes/backslashes; reserve an extra part for frame envelopes.
 export const BRIDGE_MAX_REPLY_PARTS =
@@ -171,10 +174,15 @@ function inspectDocument(root: unknown): DocumentRefusal | null {
   return null
 }
 
-// Share the receiver’s size predicate so senders refuse early instead of posting frames that get dropped without reply.
-// Code-unit length is a cheap safe rejection: each unit encodes to at least one UTF-8 byte; byte length decides the rest.
+// Code-unit length bounds UTF-8 length in [raw.length, raw.length * 3], so short strings skip scanning entirely.
 export function isBridgeFrameWithinCap(raw: string): boolean {
-  return raw.length <= BRIDGE_MAX_MESSAGE_BYTES && utf8ByteLength(raw) <= BRIDGE_MAX_MESSAGE_BYTES
+  if (raw.length > BRIDGE_MAX_MESSAGE_BYTES) {
+    return false
+  }
+  if (raw.length * 3 <= BRIDGE_MAX_MESSAGE_BYTES) {
+    return true
+  }
+  return utf8ByteLength(raw) <= BRIDGE_MAX_MESSAGE_BYTES
 }
 
 // Require an explicit direction because only page-to-shell frames receive document limits.

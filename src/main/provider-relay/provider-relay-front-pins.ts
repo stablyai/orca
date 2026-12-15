@@ -1,5 +1,6 @@
 import { providerDiagnostic } from '../../shared/agent-session/failures/agent-session-failure'
 import { BoundedMap } from '../../shared/collections/bounded-map'
+import { ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import type {
   ToolRelayFrontCaller,
   ToolRelayFrontGrant,
@@ -13,56 +14,117 @@ import type {
 export type ProviderRelayFrontPin = { daemonInstance: string; kept: ToolRelayFrontKept }
 
 type Pin = {
+  chatKey: string
   daemonInstance: string
   grants: Map<string, ToolRelayFrontGrant>
   caller?: ToolRelayFrontCaller
 }
 
+/** Names one launch attempt: its spawn token when it has one, else its chat (one launch at a time). */
+export type ProviderRelayFrontLaunch = { chatKey: string; spawnToken?: string | undefined }
+
+const keyOf = (launch: ProviderRelayFrontLaunch): string =>
+  launch.spawnToken ? `launch:${launch.spawnToken}` : `chat:${launch.chatKey}`
+
+/** The launch's spawn token, as its sealed environment carries it. */
+export function providerRelayFrontSpawnToken(
+  ...envs: (Readonly<Record<string, string | undefined>> | undefined)[]
+): string | undefined {
+  for (const env of envs) {
+    const token = env?.[ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV]
+    if (token) {
+      return token
+    }
+  }
+  return undefined
+}
+
 /**
- * Chats whose launch handed its agent a daemon start's tool relay front: that start is the only one
- * the agent may run under, so it never holds an address another start's exit could free.
+ * Launches whose tools were handed a daemon start's tool relay front: that start is the only one
+ * the agent may run under, so it never holds an address another start's exit could free. Keyed by
+ * launch, so two overlapping launches of one chat never take or clear each other's (STA-19403).
  */
 const pins = new Map<string, Pin>()
+/** Each chat's pinned launches, so a chat-wide refusal reads only its own. */
+const pinKeysByChat = new Map<string, Set<string>>()
 
-function pinOn(chatKey: string, daemonInstance: string): Pin {
-  const pinned = pins.get(chatKey)
+function dropPin(key: string): void {
+  const pin = pins.get(key)
+  if (!pin) {
+    return
+  }
+  pins.delete(key)
+  const keys = pinKeysByChat.get(pin.chatKey)
+  keys?.delete(key)
+  if (keys?.size === 0) {
+    pinKeysByChat.delete(pin.chatKey)
+  }
+}
+
+function dropChatPins(chatKey: string): boolean {
+  const given = pinKeysByChat.get(chatKey)
+  for (const key of given ?? []) {
+    dropPin(key)
+  }
+  return given !== undefined
+}
+
+function pinOn(launch: ProviderRelayFrontLaunch, daemonInstance: string): Pin {
+  const key = keyOf(launch)
+  const pinned = pins.get(key)
   if (pinned?.daemonInstance === daemonInstance) {
     return pinned
   }
-  const pin: Pin = { daemonInstance, grants: new Map() }
-  pins.set(chatKey, pin)
+  dropPin(key)
+  const pin: Pin = { chatKey: launch.chatKey, daemonInstance, grants: new Map() }
+  pins.set(key, pin)
+  const keys = pinKeysByChat.get(launch.chatKey) ?? new Set<string>()
+  keys.add(key)
+  pinKeysByChat.set(launch.chatKey, keys)
   return pin
 }
 
-/** Whether the chat's current launch was given a daemon start's front (read only). */
+/** Whether any launch of the chat was given a daemon start's front (read only). */
 export function providerRelayFrontPinned(chatKey: string): boolean {
-  return pins.has(chatKey)
+  return pinKeysByChat.has(chatKey)
 }
 
-/** Set (or, with null, clear) at each launch's tool resolution; grants staged for it stay. */
-export function pinProviderRelayFront(chatKey: string, daemonInstance: string | null): void {
-  if (daemonInstance === null) {
-    pins.delete(chatKey)
+/**
+ * Set (or, with null, clear) at the launch's tool resolution; grants staged for it stay. A bare
+ * chat key clears every launch of that chat.
+ */
+export function pinProviderRelayFront(
+  launch: ProviderRelayFrontLaunch | string,
+  daemonInstance: string | null
+): void {
+  if (typeof launch === 'string') {
+    if (daemonInstance === null) {
+      dropChatPins(launch)
+    } else {
+      pinOn({ chatKey: launch }, daemonInstance)
+    }
+  } else if (daemonInstance === null) {
+    dropPin(keyOf(launch))
   } else {
-    pinOn(chatKey, daemonInstance)
+    pinOn(launch, daemonInstance)
   }
 }
 
 /** A grant the launch's tools carry, for the daemon start whose front they were given. */
 export function stageProviderRelayFrontGrant(
-  chatKey: string,
+  launch: ProviderRelayFrontLaunch,
   daemonInstance: string,
   grant: ToolRelayFrontGrant
 ): void {
-  pinOn(chatKey, daemonInstance).grants.set(grant.owner, grant)
+  pinOn(launch, daemonInstance).grants.set(grant.owner, grant)
 }
 
 /** The launch's shared-tool caller; false when the launch has no front to keep it with. */
 export function stageProviderRelayFrontCaller(
-  chatKey: string,
+  launch: ProviderRelayFrontLaunch,
   caller: ToolRelayFrontCaller
 ): boolean {
-  const pin = pins.get(chatKey)
+  const pin = pins.get(keyOf(launch))
   if (!pin) {
     return false
   }
@@ -79,24 +141,39 @@ const asPin = (pin: Pin | undefined): ProviderRelayFrontPin | null =>
     : null
 
 /**
- * Taken once, by the launch's spawn, its process commit or its end, so no chat keeps one past its
- * launch; a reattach-only probe (which never spawns) only reads it.
+ * Taken once, by the launch's spawn, its process commit or its end, so no launch keeps one past
+ * itself; a reattach-only probe (which never spawns) only reads it.
  */
 export function launchProviderRelayFrontPin(
-  chatKey: string,
-  only: 'spawn' | 'reattach' | undefined
+  relay: {
+    chatKey: string
+    only?: 'spawn' | 'reattach'
+    inheritedEnv?: Readonly<Record<string, string | undefined>>
+  },
+  env: Readonly<Record<string, string | undefined>> | undefined
 ): ProviderRelayFrontPin | null {
-  const pinned = asPin(pins.get(chatKey))
+  const { chatKey, only } = relay
+  const key = keyOf({ chatKey, spawnToken: providerRelayFrontSpawnToken(env, relay.inheritedEnv) })
+  const pinned = asPin(pins.get(key))
   if (only !== 'reattach') {
-    pins.delete(chatKey)
+    dropPin(key)
   }
   return pinned
 }
 
-/** The launch is over (started or failed): its pin goes. */
-export function takeProviderRelayFrontPin(chatKey: string): string | null {
-  const pinned = pins.get(chatKey)?.daemonInstance ?? null
-  pins.delete(chatKey)
+/** The launch is over (started or failed): its pin goes; a legacy chat-wide cleanup removes all. */
+export function takeProviderRelayFrontPin(
+  launch: ProviderRelayFrontLaunch | string
+): string | null {
+  if (typeof launch === 'string') {
+    const first = pinKeysByChat.get(launch)?.values().next().value
+    const pinned = first ? (pins.get(first)?.daemonInstance ?? null) : null
+    dropChatPins(launch)
+    return pinned
+  }
+  const key = keyOf(launch)
+  const pinned = pins.get(key)?.daemonInstance ?? null
+  dropPin(key)
   return pinned
 }
 
@@ -147,10 +224,9 @@ export function refuseUnrelayedFront<R>(
   throw new ProviderRelayFrontMovedError(relay.chatKey, FRONT_UNUSED_DETAIL)
 }
 
-/** A launch that never relays (a pooled thread) refuses a front it was given, as above. */
+/** A launch that never relays (a pooled thread) refuses a front any launch of the chat was given. */
 export function refuseFrontOutsideRelay(chatKey: string): void {
-  if (pins.has(chatKey)) {
-    pins.delete(chatKey)
+  if (dropChatPins(chatKey)) {
     frontRefused.set(chatKey, true)
     throw new ProviderRelayFrontMovedError(chatKey, FRONT_UNUSED_DETAIL)
   }

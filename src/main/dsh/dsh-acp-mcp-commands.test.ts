@@ -1,0 +1,124 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, relative } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { acpStructuredLaunchPart } from '../acp/launch/acp-structured-launch-resolution'
+import { SessionMcpTools } from '../mcp-servers/session-mcp-tools'
+import { NO_LINKED_SKILLS } from '../native-chat/native-chat-skill-roots'
+import type { StructuredAgentLaunchBasis } from '../runtime/agent-session/launch/structured-agent-launch-composition'
+import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
+import { DSH_LAUNCH_SPEC } from './dsh-acp-launch-spec'
+
+const folders: string[] = []
+afterEach(() => {
+  folders.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true }))
+})
+
+function tempDir(prefix: string): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix))
+  folders.push(dir)
+  return dir
+}
+
+const relay = { grant: async () => ({ origin: 'http://127.0.0.1:1', token: 'token' }) }
+
+const STORED_SERVERS = [
+  { name: 'fake', command: 'fake-mcp', args: ['serve'] },
+  { name: 'missing', command: 'no-such-mcp-57745', args: [] },
+  { name: 'local', command: join('tools', 'local-mcp'), args: [] },
+  { name: 'own-path', command: 'own-mcp', args: [], env: { PATH: 'own-bin' } }
+]
+
+/** Launches `spec` in a session folder whose PATH holds `fake-mcp` only through a relative entry,
+ *  with `tools/local-mcp` and `own-bin/own-mcp` (on its server's own PATH only) in the folder, and
+ *  returns what reaches session/new. */
+async function launchedMcpServers(
+  spec: AcpLaunchSpec
+): Promise<{ mcpServers: unknown; onPath: string; inFolder: string; onOwnPath: string }> {
+  const home = tempDir('dsh-mcp-home-')
+  const bin = tempDir('dsh-mcp-bin-')
+  const cwd = join(home, 'workspace')
+  mkdirSync(cwd, { recursive: true })
+  const script = (path: string): string => {
+    writeFileSync(path, '#!/bin/sh\n', { mode: 0o755 })
+    return path
+  }
+  const onPath = script(join(bin, 'fake-mcp'))
+  mkdirSync(join(cwd, 'tools'))
+  const inFolder = script(join(cwd, 'tools', 'local-mcp'))
+  mkdirSync(join(cwd, 'own-bin'))
+  const onOwnPath = script(join(cwd, 'own-bin', 'own-mcp'))
+  // Relative, so it finds `fake-mcp` only from the session folder, not from Orca's own cwd.
+  const hostEnv = { HOME: home, USERPROFILE: home, PATH: relative(cwd, bin) }
+  const tools = await SessionMcpTools.for(
+    relay,
+    { bot: null, agent: 'dsh' },
+    { host: { folder: join(home, 'host-list'), servers: STORED_SERVERS } }
+  )
+  const part = acpStructuredLaunchPart(spec, {
+    savedSession: { hasProviderTurn: async () => false },
+    resolveCommand: () => join(bin, 'dsh'),
+    resolveLaunchArgs: () => [],
+    probeVersion: async () => ({ status: 'supported', version: '0.2.2' }),
+    inheritedEnv: {},
+    dataDirectory: tempDir('dsh-mcp-state-')
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: acpStructuredLaunchPart reads only accountHome and providerHandleChain on record.
+  const record = {
+    accountHome: { variable: 'DSH_HOME', path: join(home, '.dsh') },
+    providerHandleChain: []
+  } as never
+  const basis: StructuredAgentLaunchBasis = {
+    record,
+    launchDirectory: async () => cwd,
+    baseEnvironment: async () => ({ ...hostEnv }),
+    launchEnv: () => ({}),
+    environment: async () => ({ ...hostEnv }),
+    visuals: async () => null,
+    instructions: async () => null,
+    toolServers: async () => tools,
+    linkedSkills: async () => NO_LINKED_SKILLS,
+    ownSkills: async () => [],
+    linkedSkillsRefused: () => {},
+    commandSettings: () => ({}),
+    readOnly: null,
+    toolFree: false,
+    permissionMode: 'own'
+  }
+
+  const { launch } = await part(basis, {
+    sessionId: 's1',
+    workspaceId: 'w1',
+    hostId: 'local',
+    agent: 'dsh',
+    providerHandle: null
+  })
+  return { mcpServers: launch.mcpServers, onPath, inFolder, onOwnPath }
+}
+
+describe('a dsh chat’s MCP servers', () => {
+  // dsh's ACP server refuses `session/new` when a stdio server's command is not an absolute path.
+  it('reach session/new as absolute commands, without one nothing finds', async () => {
+    const { mcpServers, onPath, inFolder, onOwnPath } = await launchedMcpServers(DSH_LAUNCH_SPEC)
+
+    expect(mcpServers).toEqual([
+      { name: 'fake', command: onPath, args: ['serve'], env: [] },
+      { name: 'local', command: inFolder, args: [], env: [] },
+      { name: 'own-path', command: onOwnPath, args: [], env: [{ name: 'PATH', value: 'own-bin' }] }
+    ])
+  })
+
+  it('reach an agent without absoluteMcpCommands as stored', async () => {
+    const { absoluteMcpCommands, ...withoutFlag } = DSH_LAUNCH_SPEC
+    expect(absoluteMcpCommands).toBe(true)
+
+    const { mcpServers } = await launchedMcpServers(withoutFlag)
+
+    expect(mcpServers).toEqual(
+      STORED_SERVERS.map(({ env, ...server }) => ({
+        ...server,
+        env: Object.entries(env ?? {}).map(([name, value]) => ({ name, value }))
+      }))
+    )
+  })
+})

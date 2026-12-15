@@ -13,7 +13,7 @@ import { mobileNativeChatDisplayCopyText } from '../messages/mobile-native-chat-
 import {
   mobileAgentMessageLead,
   mobileAgentMessageUnnamed
-} from './MobileNativeChatAgentMessageCard'
+} from './mobile-agent-message-row-labels'
 
 /** Speaks each waiting agent message that arrives while a screen reader runs and this chat is open
  *  and loaded, as its row reads. What already waits when the chat opens, loads or the reader starts

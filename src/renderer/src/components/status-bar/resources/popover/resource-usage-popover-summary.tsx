@@ -172,13 +172,20 @@ const OWNER_SWATCH_CLS = {
   orca: 'bg-blue-500 dark:bg-blue-400',
   browsers: 'bg-violet-500 dark:bg-violet-400',
   agents: 'bg-teal-500 dark:bg-teal-400',
-  yourProcesses: 'bg-foreground/45'
+  yourProcesses: 'bg-foreground/45',
+  teammates: 'bg-fuchsia-500 dark:bg-fuchsia-400'
 } as const
 
 function visibleOwners(split: ResourceOwnerSplit): readonly ResourceOwnerKey[] {
-  return split.browsers
-    ? (['orca', 'browsers', 'agents', 'yourProcesses'] as const)
-    : (['orca', 'agents', 'yourProcesses'] as const)
+  const owners: ResourceOwnerKey[] = ['orca']
+  if (split.browsers) {
+    owners.push('browsers')
+  }
+  owners.push('agents', 'yourProcesses')
+  if (split.teammates) {
+    owners.push('teammates')
+  }
+  return owners
 }
 
 function OwnerSwatch({ owner }: { owner: ResourceOwnerKey }): React.JSX.Element {
@@ -199,7 +206,8 @@ function getResourceMemoryBar(split: ResourceOwnerSplit, hostTotalMemory?: numbe
   const browsers = safeBytes(split.browsers?.memory)
   const agents = safeBytes(split.agents.memory)
   const yourProcesses = safeBytes(split.yourProcesses.memory)
-  const trackedBytes = orca + browsers + agents + yourProcesses
+  const teammates = safeBytes(split.teammates?.memory)
+  const trackedBytes = orca + browsers + agents + yourProcesses + teammates
   const hostBytes = safeBytes(hostTotalMemory)
   // Shared pages can make the tracked sum exceed physical RAM.
   const scale = Math.max(hostBytes, trackedBytes) || 1
@@ -210,10 +218,20 @@ function getResourceMemoryBar(split: ResourceOwnerSplit, hostTotalMemory?: numbe
     100 - (orcaPct + browsersPct + agentsPct),
     (yourProcesses / scale) * 100
   )
+  const teammatesPct = Math.min(
+    100 - (orcaPct + browsersPct + agentsPct + otherPct),
+    (teammates / scale) * 100
+  )
   return {
     trackedBytes,
     hostBytes,
-    widths: { orca: orcaPct, browsers: browsersPct, agents: agentsPct, yourProcesses: otherPct }
+    widths: {
+      orca: orcaPct,
+      browsers: browsersPct,
+      agents: agentsPct,
+      yourProcesses: otherPct,
+      teammates: teammatesPct
+    }
   }
 }
 

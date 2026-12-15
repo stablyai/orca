@@ -113,7 +113,7 @@ export function NewBotRunsOnRow(props: {
       title={t('bots.new.runsOn', 'Runs on')}
       value={label}
       valueIcon={<HostKindIcon hostId={props.computer?.hostId} size={14} />}
-      navigates={!props.locked}
+      picker={!props.locked}
       {...(props.locked ? {} : { onPress: props.onPick })}
     />
   )
@@ -137,7 +137,7 @@ export function NewBotAgentRow(props: {
       accessory={
         props.loading ? <ActivityIndicator size="small" color={colors.textMuted} /> : undefined
       }
-      navigates={agent !== null}
+      picker={agent !== null}
       busy={props.loading}
       {...(agent ? { onPress: props.onPick } : {})}
     />

@@ -34,6 +34,7 @@ import {
   type UsageLimitMoreItem,
   type UsageLimitPendingFocus
 } from './NativeChatUsageLimitRowControls'
+import { UsageLimitAutoSwitchButton } from './NativeChatUsageLimitAutoSwitchButton'
 
 const AUTO_CONTINUE_OFF: NativeChatUsageLimitAutoContinueState = { kind: 'off' }
 
@@ -114,6 +115,7 @@ export function NativeChatUsageLimitCard({
       ? (auto ?? AUTO_CONTINUE_OFF)
       : null
   const phase: UsageLimitPhase = manualAt === undefined ? 'unknown' : passed ? 'ready' : 'waiting'
+  const limitedAccount = view.usageLimitLimitedAccount
   // Only a waiting card, or an unknown reset with a schedule, shows a day-relative time.
   useUsageLimitLocalDay(phase === 'waiting' || (phase === 'unknown' && scheduled !== null))
   const autoToday = scheduled ? isUsageLimitResetToday(scheduled.resetsAt) : true
@@ -129,6 +131,10 @@ export function NativeChatUsageLimitCard({
   const cancelAutoTime = scheduled
     ? formatCardClock(scheduled.resetsAt, 'components.native-chat.usageLimitActions.cancelAt')
     : null
+  const ownResetTime =
+    resetAt === undefined
+      ? null
+      : formatCardClock(resetAt, 'components.native-chat.usageLimitActions.resumeOnResetAt', true)
   const manualTime = manualAt === undefined ? null : formatCardClock(manualAt, manualCopyKey, true)
   const manualTooltipTime = manualAt === undefined ? null : formatCardClock(manualAt, manualCopyKey)
   const sameTime = scheduled !== null && scheduled.resetsAt === manualAt
@@ -158,9 +164,7 @@ export function NativeChatUsageLimitCard({
         : undefined,
       sameTime,
       actionable,
-      ...(view.usageLimitLimitedAccount !== undefined
-        ? { limitedAccount: view.usageLimitLimitedAccount }
-        : {})
+      limitedAccount
     },
     t
   )
@@ -181,6 +185,13 @@ export function NativeChatUsageLimitCard({
       restoreUsageLimitFocus(pending === 'slot' ? slotRef.current : null, moreRef.current)
     }
   }, [slotKey, detailsShown])
+
+  const shownClockAuto =
+    phase === 'waiting' ? clockAuto : phase === 'unknown' && scheduled ? scheduled : null
+  const canAutoSwitch = Boolean(actions?.canAutoSwitch && localSetting && shownClockAuto !== null)
+  // Codex gets one plain Auto-switch toggle in place of the clock and its switch-or-reset menu.
+  const autoSwitchButton = canAutoSwitch && actions?.showAutoSwitchLabel === true
+  const showResumeMenu = canAutoSwitch && !autoSwitchButton
 
   const moreItems: UsageLimitMoreItem[] = [
     ...(actions?.handOff
@@ -229,7 +240,9 @@ export function NativeChatUsageLimitCard({
         ]
       : []),
     // In waiting, the pressed clock cancels when both times agree; otherwise More names the later one.
-    ...(scheduled && phase === 'waiting' && !sameTime
+    // When the clock opens the switch-or-reset menu, cancel lives inside that menu instead; with
+    // Auto-switch in the clock's place, More always carries it.
+    ...(scheduled && phase === 'waiting' && (!sameTime || autoSwitchButton) && !showResumeMenu
       ? [
           {
             key: 'cancel',
@@ -257,12 +270,12 @@ export function NativeChatUsageLimitCard({
       : [])
   ]
 
-  const shownClockAuto =
-    phase === 'waiting' ? clockAuto : phase === 'unknown' && scheduled ? scheduled : null
-
   return (
     <NativeChatDockJoinedCardFrame data-native-chat-usage-card="">
-      <div className="flex min-h-8 items-center gap-2 py-[5px] pr-2.5 pl-3.5">
+      <div
+        data-wrap={autoSwitchButton}
+        className="flex min-h-8 items-center gap-2 py-[5px] pr-2.5 pl-3.5 @max-[360px]:data-[wrap=true]:flex-wrap @max-[360px]:data-[wrap=true]:gap-y-0.5"
+      >
         {phase === 'ready' ? (
           <Check aria-hidden="true" className="size-3.5 shrink-0 text-status-success" />
         ) : (
@@ -281,7 +294,7 @@ export function NativeChatUsageLimitCard({
                 <TooltipTrigger asChild>
                   <span
                     className={
-                      view.usageLimitLimitedAccount === undefined
+                      limitedAccount === undefined
                         ? 'min-w-0 whitespace-nowrap text-chat-foreground-faint tabular-nums'
                         : 'min-w-0 text-chat-foreground-faint tabular-nums'
                     }
@@ -296,7 +309,7 @@ export function NativeChatUsageLimitCard({
             ) : (
               <span
                 className={
-                  view.usageLimitLimitedAccount === undefined
+                  limitedAccount === undefined
                     ? 'min-w-0 whitespace-nowrap text-chat-foreground-faint tabular-nums'
                     : 'min-w-0 text-chat-foreground-faint tabular-nums'
                 }
@@ -306,17 +319,30 @@ export function NativeChatUsageLimitCard({
             )
           ) : null}
         </div>
-        <div ref={slotRef} className="flex shrink-0 items-center gap-0.5">
+        <div
+          ref={slotRef}
+          className={
+            autoSwitchButton
+              ? 'flex min-w-0 max-w-1/2 items-center gap-0.5 @max-[360px]:contents @max-[360px]:*:first:order-last @max-[360px]:*:first:basis-full @max-[360px]:*:first:pl-4'
+              : 'flex shrink-0 items-center gap-0.5'
+          }
+        >
           <UsageLimitFocusSlot key={slotKey} pendingFocus={pendingFocus}>
             {slotKey === 'tools' ? (
               <>
                 {actions?.account ? <span className="contents">{actions.account}</span> : null}
-                {shownClockAuto ? (
+                {autoSwitchButton && shownClockAuto ? (
+                  <UsageLimitAutoSwitchButton auto={shownClockAuto} disabled={!actionable} />
+                ) : shownClockAuto ? (
                   // Locally, a host still loading or yet to publish offers the setting as "off".
                   <UsageLimitAutoContinueTool
                     auto={shownClockAuto}
                     autoTime={cancelAutoTime ?? autoTime}
+                    ownResetTime={ownResetTime}
+                    canAutoSwitch={showResumeMenu}
                     disabled={!actionable}
+                    closing={closing}
+                    portalOwnerId={portalOwnerId}
                   />
                 ) : null}
               </>

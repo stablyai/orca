@@ -7,6 +7,8 @@ export const FLUSH_CARD_CONTENT_PULLBACK = 4
 export const NEW_CARD_STYLE_STATUS_LANE_EXTRA_PULLBACK = 8
 // Why: keeps a zero-indent flush card off the sidebar edge.
 export const FLUSH_CARD_MIN_CONTENT_INSET = 2
+// Why: lane-less new cards have no leading status column, so text needs symmetric inner padding.
+export const NEW_CARD_MIN_CONTENT_INSET = 10
 export const WORKTREE_CARD_SURFACE_MARGIN = 4
 export const WORKTREE_CARD_SURFACE_LEFT_INSET = WORKTREE_CARD_SURFACE_MARGIN + 1
 // Why: level-1 lineage keeps the grouped-card anchor; deeper levels advance evenly, not cumulatively.
@@ -21,6 +23,9 @@ const GROUPED_CARD_TITLE_HEADER_LABEL_OFFSET = 3
 export const PROJECT_GROUP_HEADER_BASE_PADDING = 10
 // Why: shared with project headers so titles don't shift when grouping mode changes.
 export const WORKTREE_SECTION_HEADER_PADDING_LEFT = PROJECT_GROUP_HEADER_BASE_PADDING
+// Why: Pinned has no leading icon, so its label must line up with the "Projects" section title
+// (px-2 + pl-2 = 16px) after the viewport's 4px pl-1 gutter.
+export const PINNED_SECTION_HEADER_PADDING_LEFT = 12
 export const PROJECT_GROUP_HEADER_INDENT = 10
 export const MAX_PROJECT_GROUP_HEADER_DEPTH = 6
 
@@ -146,14 +151,15 @@ export function getWorktreeCardSurfaceInset(args: {
 
 export function getFlushWorktreeCardPaddingLeft(
   contentIndent: number,
-  applyNewCardStyleStatusLaneOffset = false
+  applyNewCardStyleStatusLaneOffset = false,
+  minInset = FLUSH_CARD_MIN_CONTENT_INSET
 ): string {
   const pullback =
     FLUSH_CARD_CONTENT_PULLBACK +
     (applyNewCardStyleStatusLaneOffset ? NEW_CARD_STYLE_STATUS_LANE_EXTRA_PULLBACK : 0)
   return contentIndent > 0
-    ? `max(${FLUSH_CARD_MIN_CONTENT_INSET}px, calc(${contentIndent}px - ${pullback}px))`
-    : `${FLUSH_CARD_MIN_CONTENT_INSET}px`
+    ? `max(${minInset}px, calc(${contentIndent}px - ${pullback}px))`
+    : `${minInset}px`
 }
 
 export function getNewCardStyleParentContentMarginLeft(contentIndent: number): number {

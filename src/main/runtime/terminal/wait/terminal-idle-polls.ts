@@ -3,7 +3,7 @@ import type {
   RuntimeTerminalWait,
   RuntimeTerminalWaitBlockedReason
 } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import { detectTerminalWaitBlockedReason } from './terminal-wait-detection'
+import { detectTuiIdleBlockedReason } from './terminal-wait-detection'
 import {
   buildPtyTerminalWaitBlockedResult,
   buildPtyTerminalWaitResult
@@ -32,6 +32,8 @@ type RuntimeTerminalIdlePollDependencies = TuiIdleEvidenceSource & {
   getForegroundProcess(ptyId: string): Promise<string | null> | null
   /** Whether the pane's running command has painted anything of its own. */
   hasCommandPainted(ptyId: string): boolean
+  /** Whether the pane is a fresh explicit-command launch whose command has not painted yet. */
+  awaitsLaunchPaint(ptyId: string): boolean
   /** The pane's rendered viewport, or null when the runtime holds no screen model for it. */
   readVisibleScreen(ptyId: string): Promise<string | null> | null
   resolve(waiter: TerminalWaiter, result: RuntimeTerminalWait): void
@@ -109,6 +111,9 @@ export class RuntimeTerminalIdlePolls {
     if (!this.sweepTimer) {
       this.sweepTimer = setInterval(() => this.sweep(), this.deps.intervalMs)
     }
+    // Why now, not at the sweep: a reattached pane counts only once it repaints, and a short wait
+    // can expire before the first sweep asks (#62190).
+    this.deps.requestReattachedRepaint?.(pty.ptyId)
     // Probe weak ready immediately; short automation waits may expire before the next sweep.
     if (verdict?.kind === 'ready-weak') {
       void this.tick(entry)
@@ -156,9 +161,7 @@ export class RuntimeTerminalIdlePolls {
       ready: () => buildPtyTerminalWaitResult(handle, 'tui-idle', pty),
       blocked: (reason) => buildPtyTerminalWaitBlockedResult(handle, 'tui-idle', pty, reason),
       isQuiet: (lane) =>
-        isQuietForQuiescence(outputClockOf(this.deps, pty), this.deps.quiescenceMs, lane, () =>
-          this.deps.hasCommandPainted(pty.ptyId)
-        )
+        isQuietForQuiescence(outputClockOf(this.deps, pty), lane, pty.ptyId, this.deps)
     }
   }
 
@@ -328,7 +331,9 @@ export class RuntimeTerminalIdlePolls {
     }
     entry.screenReadInFlight = true
     return screenRead
-      .then((screen) => (screen ? detectTerminalWaitBlockedReason(screen) : null))
+      .then((screen) =>
+        screen ? detectTuiIdleBlockedReason(screen, this.deps.getPaneAgent(ptyId)) : null
+      )
       .finally(() => {
         entry.screenReadInFlight = false
       })

@@ -31,6 +31,8 @@ export type MobileFilePreviewResult =
       content: string
       truncated: boolean
       byteLength: number
+      /** Loaded past the single-read cap, so the phone can show it but not edit it. */
+      readOnly?: true
     }
   | {
       status: 'empty'
@@ -55,6 +57,10 @@ export function normalizeMobileFilePreviewResult(
 // Keep the refusal code because it supplies fallback display copy.
 export function previewErrorFromRefusal(error: RpcFailure['error']): MobileFilePreviewResult {
   return previewError(error.message || error.code)
+}
+
+export function isFileTooLargePreviewRefusal(error: RpcFailure['error']): boolean {
+  return `${error.code} ${error.message}`.toLowerCase().includes('file_too_large')
 }
 
 export function terminalArtifactPreviewChangedError(): MobileFilePreviewResult {
@@ -148,9 +154,10 @@ export function formatPreviewByteLength(
       size: byteLength.toLocaleString(intlLocale, { useGrouping: false })
     })
   }
-  if (byteLength < 1024 * 1024) {
+  const kilobytes = Math.round(byteLength / 1024)
+  if (kilobytes < 1024) {
     return t('files.filePreviewResponse.kilobytes', '{{size}} KB', {
-      size: Math.round(byteLength / 1024).toLocaleString(intlLocale, { useGrouping: false })
+      size: kilobytes.toLocaleString(intlLocale, { useGrouping: false })
     })
   }
   return t('files.filePreviewResponse.megabytes', '{{size}} MB', {

@@ -8,9 +8,13 @@ import {
   rememberAgentJournalItemWireForm
 } from '../agent-session-wire/publication/history/agent-session-item-wire-form'
 import type { HistoryItemForm } from '../agent-session-wire/publication/history/agent-session-history-page-bounds'
-import { journalDomainItemWire } from './journal-domain-item-wire'
+import {
+  decompressJournalWireBlob,
+  JOURNAL_COMPRESSED_WIRE_VERSION,
+  journalDomainItemDetail
+} from './journal-domain-item-wire'
 import { hydrateJournalStoredItem, readJournalStoredItem } from './journal-stored-output-rows'
-import { hydratedItemOwnerWireBytes } from './journal-item-owner-column'
+import { hydrateJournalItemOwner, hydratedItemOwnerWireBytes } from './journal-item-owner-column'
 import {
   journalDomainDisplayTurnState,
   readJournalDomainStopStates,
@@ -20,20 +24,25 @@ import {
 
 export function journalDomainClientFormColumns(alias = 'item'): string {
   const current = `${alias}.wire_version=${AGENT_SESSION_ITEM_WIRE_VERSION}`
+  const compressed = `${alias}.wire_version=${JOURNAL_COMPRESSED_WIRE_VERSION}`
+  const hasCompressed = `(${compressed} AND ${alias}.wire_blob IS NOT NULL)`
   return `${alias}.item_id,${alias}.wire_version,${boundedStoredJsonSql(
     `CASE WHEN ${current} THEN COALESCE(${alias}.wire_json,${alias}.payload_json)
+      WHEN ${hasCompressed} THEN NULL
       ELSE ${alias}.payload_json END`,
     'client_json',
     {
       bytes: `CASE WHEN ${current} THEN COALESCE(octet_length(${alias}.wire_json),octet_length(${alias}.payload_json))
+        WHEN ${hasCompressed} THEN 0
         ELSE octet_length(${alias}.payload_json) END`,
       shortenColumn: `${alias}.payload_json`
     }
   )},
-    CASE WHEN ${alias}.wire_version=${AGENT_SESSION_ITEM_WIRE_VERSION}
-      THEN COALESCE(${alias}.wire_bytes,octet_length(${alias}.payload_json)) END AS client_bytes,
-    CASE WHEN ${alias}.wire_version=${AGENT_SESSION_ITEM_WIRE_VERSION} AND ${alias}.wire_json IS NOT NULL
-      THEN NULL ELSE ${alias}.output_blob END AS output_blob,
+    CASE WHEN ${current} THEN COALESCE(${alias}.wire_bytes,octet_length(${alias}.payload_json))
+      WHEN ${compressed} THEN ${alias}.wire_bytes END AS client_bytes,
+    CASE WHEN (${current} AND ${alias}.wire_json IS NOT NULL) OR ${hasCompressed} THEN NULL
+      ELSE ${alias}.output_blob END AS output_blob,
+    CASE WHEN ${compressed} THEN ${alias}.wire_blob END AS wire_blob,
     ${alias}.item_owner_json`
 }
 
@@ -55,7 +64,11 @@ export function readJournalDomainClientForms(
     CROSS JOIN journal_items item
     WHERE item.session_id=? AND item.epoch=? AND item.item_id=wanted.value AND item.hidden=0`)
     .iterate(wantedJson, target.sessionId, target.epoch)) {
-    if (row.wire_version !== AGENT_SESSION_ITEM_WIRE_VERSION && states === undefined) {
+    if (
+      row.wire_version !== AGENT_SESSION_ITEM_WIRE_VERSION &&
+      row.wire_version !== JOURNAL_COMPRESSED_WIRE_VERSION &&
+      states === undefined
+    ) {
       states = readJournalDomainStopStates(db, target, wanted, wantedJson)
     }
     forms.set(String(row.item_id), readJournalDomainClientForm(db, target, row, states))
@@ -69,11 +82,48 @@ export function readJournalDomainClientForm(
   row: SqliteRow,
   states?: ReadonlyMap<string, unknown>
 ): HistoryItemForm {
+  if (row.wire_version === JOURNAL_COMPRESSED_WIRE_VERSION) {
+    if (
+      row.wire_blob instanceof Uint8Array &&
+      row.client_bytes !== null &&
+      row.client_bytes !== undefined
+    ) {
+      const wireJson = decompressJournalWireBlob(row.wire_blob, Number(row.client_bytes))
+      if (wireJson !== null) {
+        const parsed: AgentJournalRenderItem = JSON.parse(wireJson)
+        const item = hydrateJournalItemOwner(parsed, row.item_owner_json)
+        return rememberAgentJournalItemWireForm(
+          item,
+          Number(row.client_bytes) + hydratedItemOwnerWireBytes(item, row.item_owner_json)
+        )
+      }
+    }
+    // Fallback when wire_blob is missing/damaged: read canonical payload + output_blob by key.
+    const fallback =
+      row.client_json != null
+        ? { payload_json: boundedStoredJson(row, 'client_json'), output_blob: row.output_blob }
+        : db
+            .prepare(
+              `SELECT ${boundedStoredJsonSql('payload_json', 'payload_json', { shortenColumn: 'payload_json' })},
+                output_blob FROM journal_items
+              WHERE session_id=? AND epoch=? AND item_id=? AND hidden=0`
+            )
+            .get(target.sessionId, target.epoch, String(row.item_id))
+    const full = readJournalStoredItem(
+      db,
+      [target.sessionId, target.epoch],
+      fallback ? boundedStoredJson(fallback, 'payload_json') : '{}',
+      fallback?.output_blob,
+      row.item_owner_json
+    )
+    return agentJournalItemForWire(full)
+  }
+  const clientJson = boundedStoredJson(row, 'client_json')
   // The blob is selected only when the client form is the stored payload, never beside a saved head.
   const item = readJournalStoredItem(
     db,
     [target.sessionId, target.epoch],
-    boundedStoredJson(row, 'client_json'),
+    clientJson,
     row.output_blob,
     row.item_owner_json
   )
@@ -129,7 +179,10 @@ export function readJournalDomainItemDetail(
     undefined,
     row.item_owner_json
   )
-  if (row.wire_version === AGENT_SESSION_ITEM_WIRE_VERSION) {
+  if (
+    row.wire_version === AGENT_SESSION_ITEM_WIRE_VERSION ||
+    row.wire_version === JOURNAL_COMPRESSED_WIRE_VERSION
+  ) {
     return item
   }
   const states = readJournalDomainStopStates(db, target, [itemId])
@@ -139,10 +192,9 @@ export function readJournalDomainItemDetail(
     null,
     journalDomainDisplayTurnState(item, states)
   )
-  const wire = journalDomainItemWire(
+  return journalDomainItemDetail(
     item,
     item === parsed ? String(row.detail_json) : undefined,
     displayed
   )
-  return wire.detailJson === null ? displayed : JSON.parse(wire.detailJson)
 }

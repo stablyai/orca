@@ -171,6 +171,7 @@ export function provenOutcome(
 ): Partial<LegacyJournalRetirementOutcome> {
   return {
     outcome,
+    ...(outcome === 'delete_failed' ? { delete_step: 'helper', delete_errno: 'other' } : {}),
     // Counts that cover every page; a walk resumed from progress without them covers fewer.
     completeness: proven.whole ? 'complete' : 'partial',
     cumulative: proven.whole && proven.counts !== null,
@@ -179,6 +180,14 @@ export function provenOutcome(
     sourceBytes: sourceBytes(observation),
     activeMs
   }
+}
+
+export function createLegacyRetirementHold(
+  layout: JournalLegacyProof['layout'],
+  { proof, store }: LegacyProofObservation,
+  { counts, whole }: JournalLegacyProof['walked']
+): LegacySourceHeld {
+  return { version: 2, phase: 'held', layout, proof, store, counts, whole }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -230,4 +239,20 @@ export function walkedFor(
 ): JournalLegacyProof['walked'] | undefined {
   const same = finished?.proof === observation?.proof && finished?.store === observation?.store
   return same ? finished?.walked : undefined
+}
+
+/** Saves a finished proof the file is kept under; unsaved, the next launch would walk again. */
+export async function saveLegacyRetirementHold(
+  writer: Pick<JournalSqlOwner, 'maintain'>,
+  proven: LegacySourceHeld
+): Promise<void> {
+  const saved = await writer.maintain({
+    kind: 'legacy-retirement-save',
+    value: JSON.stringify(proven),
+    durable: false
+  })
+  if (saved !== true) {
+    // Reported and retried like one that threw.
+    throw new Error('legacy retirement hold was not acknowledged')
+  }
 }

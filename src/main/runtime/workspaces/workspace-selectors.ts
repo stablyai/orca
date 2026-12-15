@@ -31,14 +31,15 @@ import { folderIdOfSelector } from '../../../shared/workspace/identity/workspace
 import { storedNameMatcher } from '../../../shared/text/typed-name-normalization'
 import { worktreeMetaIdentityKey } from '../../../shared/worktree/identity'
 import {
+  filterWorktreesByHost,
   folderCandidate,
   folderCatalogOf,
   matchFolderWorkspaceRows,
   resolveKeyedFolderWorkspace,
+  selectSingleWorktreeCandidate,
   selectWorkspaceCandidate,
   type WorkspaceSelectorCandidate,
-  type WorkspaceSelectorOptions,
-  WORKSPACE_SELECTOR_NOT_FOUND
+  type WorkspaceSelectorOptions
 } from './catalog/workspace-selector-candidates'
 export abstract class RuntimeWorkspaceSelectors extends RuntimeProjectLaunchContext {
   protected abstract hasFreshResolvedWorktreeCache(
@@ -72,10 +73,33 @@ export abstract class RuntimeWorkspaceSelectors extends RuntimeProjectLaunchCont
         return scoped
       }
     }
-    const worktrees = (await this.listResolvedWorktrees()).filter(
-      (row) => requiredHostId === undefined || row.hostId === requiredHostId
+    const allWorktrees = await this.listResolvedWorktrees()
+    if (selector.startsWith('id:')) {
+      const worktreeId = explicitWorktreeId ?? selector.slice(3)
+      const indexed = this.resolvedWorktrees.matchById(allWorktrees, worktreeId, requiredHostId)
+      if (indexed !== null) {
+        const candidates = indexed.length ? indexed : this.sshIdFallback(worktreeId, requiredHostId)
+        return selectSingleWorktreeCandidate(candidates)
+      }
+    }
+    return this.matchWorktreeSelector(
+      selector,
+      filterWorktreesByHost(allWorktrees, requiredHostId),
+      explicitWorktreeId,
+      requiredHostId
     )
-    return this.matchWorktreeSelector(selector, worktrees, explicitWorktreeId, requiredHostId)
+  }
+
+  private sshIdFallback(id: string, requiredHostId?: ExecutionHostId): ResolvedWorktree[] {
+    if (requiredHostId !== undefined || !this.store || !splitWorktreeIdForFilesystem(id)) {
+      return []
+    }
+    const owner = resolveWorktreeMetaOwner(this.store, id)
+    const fallback =
+      owner && getSshTargetIdForExecutionHost(owner.hostId) && this.store.getWorktreeMeta(id)
+        ? this.buildResolvedWorktreeFromId(id)
+        : null
+    return fallback ? [fallback] : []
   }
 
   protected matchWorktreeSelector(
@@ -84,19 +108,9 @@ export abstract class RuntimeWorkspaceSelectors extends RuntimeProjectLaunchCont
     explicitWorktreeId = this.getValidatedExplicitWorktreeIdSelector(selector),
     requiredHostId?: ExecutionHostId
   ): ResolvedWorktree {
-    const candidates = this.matchWorktreeCandidates(
-      selector,
-      worktrees,
-      explicitWorktreeId,
-      requiredHostId
+    return selectSingleWorktreeCandidate(
+      this.matchWorktreeCandidates(selector, worktrees, explicitWorktreeId, requiredHostId)
     )
-    if (candidates.length === 1) {
-      return candidates[0]
-    }
-    if (candidates.length > 1) {
-      throw new Error('selector_ambiguous')
-    }
-    throw new Error(WORKSPACE_SELECTOR_NOT_FOUND)
   }
 
   /** Every repo-backed row the selector names; duplicate registrations of one checkout count once. */
@@ -124,24 +138,10 @@ export abstract class RuntimeWorkspaceSelectors extends RuntimeProjectLaunchCont
       candidates = worktrees.filter((worktree) => worktree.id === worktreeId)
       if (candidates.length === 0) {
         const comparisonKey = worktreeIdentityKey(worktreeId)
-        candidates = worktrees.filter(
-          (worktree) => worktreeIdentityKey(worktree.id) === comparisonKey
-        )
+        candidates = worktrees.filter((w) => worktreeIdentityKey(w.id) === comparisonKey)
       }
       if (candidates.length === 0) {
-        const parsed = splitWorktreeIdForFilesystem(worktreeId)
-        const owner = this.store && resolveWorktreeMetaOwner(this.store, worktreeId)
-        const fallback =
-          requiredHostId === undefined &&
-          parsed &&
-          owner &&
-          getSshTargetIdForExecutionHost(owner.hostId) &&
-          this.store?.getWorktreeMeta(worktreeId)
-            ? this.buildResolvedWorktreeFromId(worktreeId)
-            : null
-        if (fallback !== null) {
-          candidates = [fallback]
-        }
+        candidates = this.sshIdFallback(worktreeId, requiredHostId)
       }
     } else if (selector.startsWith('path:')) {
       candidates = worktrees.filter((worktree) =>
@@ -295,14 +295,14 @@ export abstract class RuntimeWorkspaceSelectors extends RuntimeProjectLaunchCont
 
   protected buildResolvedWorktreeFromId(
     worktreeId: string,
-    repos: RepoRowExecutionHostLookup<Repo> = createRepoRowExecutionHostLookup(
-      this.store?.getRepos() ?? []
-    )
+    knownRepos?: RepoRowExecutionHostLookup<Repo>
   ): ResolvedWorktree | null {
     const parsed = splitWorktreeIdForFilesystem(worktreeId)
     if (!parsed?.repoId || !parsed.worktreePath) {
       return null
     }
+    // After the parse: floating and folder ids have no repo, and their polls must not index every repo.
+    const repos = knownRepos ?? createRepoRowExecutionHostLookup(this.store?.getRepos() ?? [])
     const owner = this.store && resolveWorktreeMetaOwner(this.store, worktreeId, repos)
     if (!owner) {
       return null

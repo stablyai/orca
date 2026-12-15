@@ -1,23 +1,42 @@
-import { credentialFileExists, inCredentialFileOrder } from '../credentials/credential-file-io'
+import {
+  credentialFileExists,
+  inCredentialFileOrder,
+  stageCredentialFile
+} from '../credentials/credential-file-io'
 import { lstat, mkdir, readFile, stat } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
 import { writeCredentialFileAtomic } from '../credentials/integration-credential-file'
 import type { AntigravityAccountSummary } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
+import { MANAGED_ACCOUNT_DISPLAY_NAME_MAX_LENGTH } from '../../shared/agent-accounts/managed-account-display-names'
 import { parseAntigravityNativeCredential } from './native-credential-codec'
 import { readPrivateWindowsCredentialFile } from '../../shared/secure-storage/windows-credential-file-io'
+import {
+  sanitizeStoredAntigravityUsage,
+  type StoredAntigravityUsage
+} from './native-account-usage-reading'
+
+export type { StoredAntigravityUsage }
 
 export type StoredAntigravityAccount = AntigravityAccountSummary & {
   credentials: string
+  /** Last-known successful quota readings cached per runtime target so inactive rows never swap agy's login. */
+  usage?: StoredAntigravityUsage[]
+  /** When usage last found this login signed out; a later saved credential (`updatedAt`) or ok reading clears it. */
+  signedOutAt?: number
 }
 /** agy's login as Orca last read it, keyed by the fingerprint its keychain item had then, so a
  *  later listing can name it without reading the secret, which may raise a keychain dialog. */
 export type VerifiedAntigravityLogin = {
   fingerprint: string
+  /** The keychain item's `cdat`, which agy's in-place token refreshes keep. */
+  createdAt?: string
   email: string | null
   subject: string | null
   authMethod: string
   accountId: string | null
+  /** Digest of the checked OAuth grant, retained only in the encrypted vault. */
+  oauthGrant?: string
   /** When the login's access token expires; absent where agy saved none, and in older vaults. */
   expiresAt?: number
   /** The login has no refresh token, so agy can't renew it once its access token expires. */
@@ -27,7 +46,9 @@ export type VerifiedAntigravityLogin = {
 }
 export type AntigravityAccountVault = {
   accounts: StoredAntigravityAccount[]
+  accountOrder?: string[]
   selectedAccountId: string | null
+  pendingAutomaticSelection?: string
   /** Older builds drop it when they write the vault; Orca then reads the login again on request. */
   verifiedLogin?: VerifiedAntigravityLogin
 }
@@ -58,14 +79,27 @@ function isAccount(value: unknown): value is StoredAntigravityAccount {
 
 const nullableString = (value: unknown): boolean => value === null || typeof value === 'string'
 
+function sanitizeStoredDisplayName(value: unknown): string | undefined {
+  if (typeof value !== 'string') {
+    return undefined
+  }
+  const trimmed = value.trim()
+  return trimmed.length > 0 && trimmed.length <= MANAGED_ACCOUNT_DISPLAY_NAME_MAX_LENGTH
+    ? trimmed
+    : undefined
+}
+
 function isVerifiedLogin(value: unknown): value is VerifiedAntigravityLogin {
   return (
     isRecord(value) &&
     typeof value.fingerprint === 'string' &&
+    (value.createdAt === undefined || typeof value.createdAt === 'string') &&
     nullableString(value.email) &&
     nullableString(value.subject) &&
     typeof value.authMethod === 'string' &&
     nullableString(value.accountId) &&
+    (value.oauthGrant === undefined ||
+      (typeof value.oauthGrant === 'string' && /^[a-f0-9]{64}$/.test(value.oauthGrant))) &&
     (value.expiresAt === undefined || Number.isFinite(value.expiresAt)) &&
     (value.cannotRefresh === undefined || value.cannotRefresh === true) &&
     (value.expiryRead === undefined || value.expiryRead === true)
@@ -74,7 +108,15 @@ function isVerifiedLogin(value: unknown): value is VerifiedAntigravityLogin {
 
 function requireProtection(): void {
   const secrets = getSecretStore()
-  if (!secrets.isEncryptionAvailable() || secrets.describeProtectionGap() !== null) {
+  // A gap alone is not a refusal: a headless server seals with a key kept beside its credential
+  // directory and always reports that gap, so gating on the gap makes saving impossible there (#50266).
+  // Writers here differ by what they promise: profile-cloud-session-sealing.ts accepts the same
+  // kinds, mcp-server-set-key-secret.ts demands a real OS keychain, and
+  // browser-password-vault-file.ts refuses on any gap. Kind `none` is the Electron `basic_text`
+  // backend, whose built-in key leaves the file readable — and a store that cannot describe its
+  // seal is treated as unsealed, per the SecretStore contract.
+  const sealing = secrets.describeSealing?.()
+  if (!secrets.isEncryptionAvailable() || sealing?.kind === 'none' || !sealing) {
     throw new Error(
       'Protected secret storage is unavailable; Antigravity accounts were not changed.'
     )
@@ -92,6 +134,8 @@ export function createEncryptedAntigravityAccountStore(
           return { accounts: [], selectedAccountId: null }
         }
         requireProtection()
+        let stage: 'file access' | 'decryption' | 'JSON parsing' | 'account validation' =
+          'file access'
         try {
           const stat = await lstat(path)
           if (
@@ -108,7 +152,11 @@ export function createEncryptedAntigravityAccountStore(
           if (!raw) {
             throw new Error('vault disappeared')
           }
-          const value: unknown = JSON.parse(getSecretStore().decryptString(raw))
+          stage = 'decryption'
+          const decrypted = getSecretStore().decryptString(raw)
+          stage = 'JSON parsing'
+          const value: unknown = JSON.parse(decrypted)
+          stage = 'account validation'
           if (
             !isRecord(value) ||
             !Array.isArray(value.accounts) ||
@@ -138,21 +186,53 @@ export function createEncryptedAntigravityAccountStore(
             }
           }
           return {
-            // Older builds cached quota readings in `usage`; drop them so the next write removes them.
             accounts: value.accounts.map(
-              ({ usage: _usage, ...account }: StoredAntigravityAccount & { usage?: unknown }) =>
-                account
+              ({
+                usage,
+                displayName,
+                signedOutAt,
+                ...account
+              }: StoredAntigravityAccount & {
+                usage?: unknown
+                displayName?: unknown
+                signedOutAt?: unknown
+              }) => {
+                const validUsage = sanitizeStoredAntigravityUsage(usage)
+                const validDisplayName = sanitizeStoredDisplayName(displayName)
+                return {
+                  ...account,
+                  ...(validDisplayName ? { displayName: validDisplayName } : {}),
+                  ...(validUsage ? { usage: validUsage } : {}),
+                  ...(typeof signedOutAt === 'number' && Number.isFinite(signedOutAt)
+                    ? { signedOutAt }
+                    : {})
+                }
+              }
             ),
             selectedAccountId: value.selectedAccountId,
+            ...(typeof value.pendingAutomaticSelection === 'string' &&
+            ids.has(value.pendingAutomaticSelection)
+              ? { pendingAutomaticSelection: value.pendingAutomaticSelection }
+              : {}),
+            ...(Array.isArray(value.accountOrder) &&
+            value.accountOrder.every((id): id is string => typeof id === 'string')
+              ? { accountOrder: value.accountOrder }
+              : {}),
             // A malformed cache only costs a read on request, so it never fails the vault.
             ...(isVerifiedLogin(value.verifiedLogin)
               ? {
                   verifiedLogin: {
                     fingerprint: value.verifiedLogin.fingerprint,
+                    ...(value.verifiedLogin.createdAt
+                      ? { createdAt: value.verifiedLogin.createdAt }
+                      : {}),
                     email: value.verifiedLogin.email,
                     subject: value.verifiedLogin.subject,
                     authMethod: value.verifiedLogin.authMethod,
                     accountId: value.verifiedLogin.accountId,
+                    ...(value.verifiedLogin.oauthGrant
+                      ? { oauthGrant: value.verifiedLogin.oauthGrant }
+                      : {}),
                     ...(value.verifiedLogin.expiresAt === undefined
                       ? {}
                       : { expiresAt: value.verifiedLogin.expiresAt }),
@@ -164,7 +244,7 @@ export function createEncryptedAntigravityAccountStore(
           }
         } catch {
           throw new Error(
-            'Antigravity account snapshots could not be read; the existing vault was preserved.'
+            `Antigravity account snapshots could not be read (failed stage: ${stage}); the existing vault was preserved.`
           )
         }
       })
@@ -178,7 +258,14 @@ export function createEncryptedAntigravityAccountStore(
           if (encrypted.length > MAX_VAULT_BYTES) {
             throw new Error('vault exceeds readable size')
           }
-          await writeCredentialFileAtomic(path, encrypted, undefined, true)
+          await (vault.pendingAutomaticSelection
+            ? inCredentialFileOrder(path, () =>
+                stageCredentialFile(path, encrypted, {
+                  durable: true,
+                  requirePrivateWindowsFile: true
+                })
+              )
+            : writeCredentialFileAtomic(path, encrypted, undefined, true))
           if (process.platform !== 'win32' && ((await stat(path)).mode & 0o077) !== 0) {
             throw new Error('unsafe permissions')
           }

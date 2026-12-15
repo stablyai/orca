@@ -32,6 +32,7 @@ import {
   favorsAccurateSpeechModel,
   suggestSpeechModel
 } from '../../../../../shared/speech/models/speech-model-suggestion'
+import { appStoreActions } from '@/store/actions'
 
 type VoicePaneProps = {
   settings: GlobalSettings
@@ -49,8 +50,8 @@ export function VoicePane({
   const [defaultVoiceSettings] = useState(getDefaultVoiceSettings)
   const voiceSettings = settings.voice ?? defaultVoiceSettings
   const modelStates = useAppStore((s) => s.modelStates)
-  const refreshModelStates = useAppStore((s) => s.refreshModelStates)
-  const markFeatureTipsSeen = useAppStore((s) => s.markFeatureTipsSeen)
+  const refreshModelStates = appStoreActions.refreshModelStates
+  const markFeatureTipsSeen = appStoreActions.markFeatureTipsSeen
   const systemLanguageTag = useLanguageReadiness((s) => s.detection?.detectedTag)
   // null until main answers, so the status and list never show a state the catalog would contradict.
   const [loadedCatalog, setCatalog] = useState<SpeechModelManifest[] | null>(null)
@@ -241,8 +242,11 @@ export function VoicePane({
 
   const selectedState = modelStates.find((s) => s.id === voiceSettings.sttModel)
   const ratingLanguage =
-    speechModelRatingLanguage(voiceSettings.dictationLanguage, systemLanguageTag ?? undefined) ??
-    'en'
+    speechModelRatingLanguage(
+      voiceSettings.dictationLanguage,
+      systemLanguageTag ?? undefined,
+      settings.uiLanguage
+    ) ?? 'en'
   const platform = window.api.platform?.get()
   const suggestedModel = suggestSpeechModel(catalog, ratingLanguage, {
     selectedModelId: voiceSettings.sttModel,
@@ -272,7 +276,7 @@ export function VoicePane({
       : suggestedModel?.id
 
   return (
-    <div ref={handlePaneRef} className="flex flex-col gap-8">
+    <div ref={handlePaneRef} className="flex flex-col gap-10">
       <VoiceDictationSettings
         voiceSettings={voiceSettings}
         catalogLoaded={loadedCatalog !== null}

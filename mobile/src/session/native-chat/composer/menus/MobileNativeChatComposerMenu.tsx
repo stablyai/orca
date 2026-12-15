@@ -4,8 +4,10 @@ import { MobileNativeChatComposerMenuLayer } from './MobileNativeChatComposerMen
 import { Pressable, ScrollView, StyleSheet, Text, View, type HostInstance } from 'react-native'
 import { AtSign, FileText, Folder, Package, Terminal } from 'lucide-react-native'
 import type { NativeChatPickerItem } from '../../../../../../src/shared/native-chat/input/composer/native-chat-picker-items'
+import { localizeSkillUnavailableReason } from '../../../../../../src/shared/native-chat/input/composer/native-chat-reported-skill'
+import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { isFolderPath } from '../../../../../../src/shared/quick-open/quick-open-folder-paths'
-import { radii, spacing, typography } from '../../../../theme/mobile-theme'
+import { radii, spacing, type, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { COMPOSER_MENU_MAX_HEIGHT } from './mobile-native-chat-composer-menu-size'
@@ -47,8 +49,8 @@ const HEADINGS: Partial<Record<ComposerMenuRow['kind'], string>> = {
   command: 'Commands',
   skill: 'Skills',
   file: 'Files',
-  member: 'Bots',
-  bot: 'Bots'
+  member: 'Agents',
+  bot: 'Agents'
 }
 
 export function MobileNativeChatComposerSuggestions({
@@ -123,6 +125,7 @@ function MenuRow({
 }): React.JSX.Element {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
   const Icon =
     row.kind === 'skill'
       ? Package
@@ -133,19 +136,32 @@ function MenuRow({
           : isFolderPath(row.path)
             ? Folder
             : FileText
-  const description = row.kind === 'file' || row.kind === 'member' ? null : row.description
+  const unavailableReason =
+    row.kind === 'skill' && row.unavailableReason
+      ? localizeSkillUnavailableReason(row.unavailableReason, t)
+      : null
+  const description =
+    row.kind === 'file' || row.kind === 'member' ? null : (unavailableReason ?? row.description)
   const label = row.kind === 'file' ? row.path : row.kind === 'member' ? row.name : row.token
   const member = row.kind === 'member'
+  const unavailable = unavailableReason !== null
   return (
     <Pressable
+      disabled={unavailable}
       accessibilityRole="button"
+      accessibilityState={{ disabled: unavailable }}
       accessibilityLabel={
-        row.kind === 'skill' && row.location ? `${row.token}, ${row.location}` : label
+        unavailableReason
+          ? `${label}, ${unavailableReason}`
+          : row.kind === 'skill' && row.location
+            ? `${row.token}, ${row.location}`
+            : label
       }
       style={({ pressed }) => [
         styles.row,
         member && styles.memberRow,
-        pressed && styles.rowPressed
+        unavailable && styles.rowUnavailable,
+        pressed && !unavailable && styles.rowPressed
       ]}
       onPress={() => onPick(row)}
     >
@@ -193,12 +209,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
   scroll: {
     maxHeight: COMPOSER_MENU_MAX_HEIGHT
   },
+  // A list's section header: sentence case, at the rows' edge.
   heading: {
-    color: colors.textMuted,
-    fontSize: 11,
-    fontWeight: '600',
-    letterSpacing: 0.5,
-    textTransform: 'uppercase',
+    ...type.sectionHeader,
+    color: colors.textSecondary,
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.sm,
     paddingBottom: spacing.xs
@@ -215,7 +229,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center'
   },
   rowPressed: {
-    backgroundColor: colors.bgRaised
+    backgroundColor: colors.translucentFill
+  },
+  rowUnavailable: {
+    opacity: 0.5
   },
   icon: {
     marginTop: 2
@@ -239,7 +256,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     fontSize: 13.5
   },
   memberName: {
-    fontSize: 14
+    ...type.rowTitle
   },
   hint: {
     flexShrink: 1,

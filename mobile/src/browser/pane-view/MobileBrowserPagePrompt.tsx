@@ -19,15 +19,64 @@ type Translate = ReturnType<typeof useMobileTranslation>
 function promptCopy(state: MobileBrowserPagePromptState, t: Translate) {
   const { request } = state
   switch (request.kind) {
+    case 'cookie-import': {
+      const { action, sites, moreSiteCount, sourceLabel } = request.details
+      const total = sites.length + (moreSiteCount ?? 0)
+      const single = total === 1 ? sites[0] : null
+      const siteList =
+        moreSiteCount && moreSiteCount > 0
+          ? `${sites.join(', ')} +${moreSiteCount}`
+          : sites.join(', ')
+      return {
+        title: single
+          ? t(
+              'browser.pagePrompt.cookieImportTitleSingle',
+              'An agent wants your {{site}} sign-in',
+              {
+                site: single
+              }
+            )
+          : t(
+              'browser.pagePrompt.cookieImportTitleMany',
+              'An agent wants sign-ins for {{count}} sites',
+              { count: total }
+            ),
+        lines: [
+          action === 'refresh'
+            ? t(
+                'browser.pagePrompt.cookieRefreshDescription',
+                "Refresh {{sites}} cookies from {{source}} into this profile. Other sites aren't touched.",
+                { sites: single ?? siteList, source: sourceLabel }
+              )
+            : t(
+                'browser.pagePrompt.cookieImportDescription',
+                "Import {{sites}} cookies from {{source}} into this profile. Other sites aren't touched.",
+                { sites: single ?? siteList, source: sourceLabel }
+              )
+        ],
+        cancel: t('browser.pagePrompt.dontAllow', "Don't allow"),
+        confirm:
+          action === 'refresh'
+            ? t('browser.pagePrompt.refresh', 'Refresh')
+            : t('browser.pagePrompt.import', 'Import')
+      }
+    }
     case 'site-permission': {
       const { origin, permissions } = request.details
       return {
         title:
           origin === BROWSER_SITE_PERMISSION_LOCAL_FILES_ORIGIN
-            ? t('browser.pagePrompt.fileTitle', 'This file wants to')
-            : t('browser.pagePrompt.permissionTitle', '{{site}} wants to', {
-                site: mobileBrowserSiteName(origin, t)
-              }),
+            ? t(
+                'browser.pagePrompt.fileTitle',
+                'All local files in this browser share these permissions on the host computer'
+              )
+            : t(
+                'browser.pagePrompt.permissionTitle',
+                'On the computer running this page, {{site}} wants to:',
+                {
+                  site: mobileBrowserSiteName(origin, t)
+                }
+              ),
         lines: permissions.map((permission) => mobileBrowserPermissionLine(permission, t)),
         cancel: t('browser.pagePrompt.block', 'Block'),
         confirm: t('browser.pagePrompt.allow', 'Allow')
@@ -49,7 +98,7 @@ function promptCopy(state: MobileBrowserPagePromptState, t: Translate) {
             ? [
                 t(
                   'browser.pagePrompt.signInInsecure',
-                  "Your connection to this site isn't private."
+                  'The computer running this page has an unencrypted connection to this site.'
                 )
               ]
             : []),
@@ -64,19 +113,21 @@ function promptCopy(state: MobileBrowserPagePromptState, t: Translate) {
     case 'external-app': {
       const { origin, scheme } = request.details
       return {
-        title: t('browser.pagePrompt.openLinkTitle', 'Open this {{scheme}} link?', { scheme }),
+        title: t('browser.pagePrompt.openLinkTitle', 'Open this {{scheme}} link on this device?', {
+          scheme
+        }),
         lines: [
           origin
             ? t(
                 'browser.pagePrompt.openLinkDescription',
-                '{{origin}} wants to open another application.',
+                '{{origin}} wants to open another app on this device.',
                 {
                   origin
                 }
               )
             : t(
                 'browser.pagePrompt.openLinkAnonymous',
-                'A page in the browser wants to open another application.'
+                'A page in the browser wants to open another app on this device.'
               )
         ],
         cancel: t('common.cancel', 'Cancel'),
@@ -119,10 +170,15 @@ export function MobileBrowserPagePrompt({
   }
   const accept = () =>
     respond(
-      kind === 'site-permission' ? 'allow' : kind === 'http-auth' ? { username, password } : true
+      kind === 'site-permission' || kind === 'cookie-import'
+        ? 'allow'
+        : kind === 'http-auth'
+          ? { username, password }
+          : true
     )
   // Block is remembered for the site, as on the desktop; Cancel only declines this time.
-  const decline = () => respond(kind === 'site-permission' ? 'block' : null)
+  const decline = () =>
+    respond(kind === 'site-permission' ? 'block' : kind === 'cookie-import' ? 'deny' : null)
   const [message, ...moreLines] = copy.lines
   return (
     <ConfirmModal

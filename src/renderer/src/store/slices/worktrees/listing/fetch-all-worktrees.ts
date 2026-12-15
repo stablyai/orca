@@ -6,11 +6,10 @@ import {
   parseExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { getCurrentDirectSshAuthority } from './direct-ssh-authority'
+import { getRepoKind } from '../../../../../../shared/repository/repo-kind'
 import { listDetectedWorktreesForRepoCoalesced } from './detected-worktree-refresh'
-import {
-  getKnownWorktreeIdsForPurge,
-  getProjectHostSetupForRepoHost
-} from './worktree-host-ownership'
+import { getProjectHostSetupForRepoHost } from './worktree-host-ownership'
+import { getKnownWorktreeIdsForPurge } from './worktree-purge-ids'
 import { fetchKnownSshWorktreesForRepo } from './known-ssh-worktree-fetch'
 import { mergeFetchedWorktrees } from './fetched-worktree-merge'
 import { listingMetadataCoverage } from './workspace-metadata-coverage'
@@ -58,14 +57,22 @@ export function createFetchAllWorktrees(
             await fetchKnownSshWorktreesForRepo(set, repo.id, parsedHost.id)
             return failed
           }
+          const repoKind = getRepoKind(repo)
           const refresh = await listDetectedWorktreesForRepoCoalesced(repo.id, {
             executionHostId: hostId,
+            repoKind,
             reuseRecentCompatibilityFailure: true,
             directSshAuthority,
             connectionId: repo.connectionId,
             knownWorktreeIds: getKnownWorktreeIdsForPurge(requestStartedState, repo.id, hostId),
             isStaleCatalogPublication: (result) =>
-              isStaleWorktreeCatalogPublication(get(), repo.id, hostId, result.catalogVersion)
+              isStaleWorktreeCatalogPublication(
+                get(),
+                repo.id,
+                hostId,
+                result.catalogVersion,
+                result.repoKind ?? repoKind
+              )
           })
           if (refresh.status !== 'admitted') {
             return failed

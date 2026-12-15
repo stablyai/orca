@@ -3,13 +3,13 @@ import type { ReactNode } from 'react'
 import { Text, View } from 'react-native'
 import { ArrowRight } from 'lucide-react-native'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { spacing } from '../theme/mobile-theme'
+import { radii, spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { botInitial } from '../../../src/shared/bots/bot-avatar-fallback'
 import { mobileBotAvatarSource } from './host-bot-row-facts'
 import type { ListedBot } from './host-bots-operations'
-import { MobileBotAvatar } from './MobileBotAvatar'
+import { BOT_HERO_FACE, MobileBotAvatar } from './MobileBotAvatar'
 
 export function MobileBotImportHero(props: {
   oldName: string | null | undefined
@@ -25,7 +25,10 @@ export function MobileBotImportHero(props: {
     <View style={styles.hero}>
       <View style={styles.side}>
         {props.oldName ? (
-          <MobileBotAvatar avatar={{ kind: 'text', text: botInitial(props.oldName) }} size={56} />
+          <MobileBotAvatar
+            avatar={{ kind: 'text', text: botInitial(props.oldName) }}
+            size={BOT_HERO_FACE}
+          />
         ) : (
           <View style={styles.oldTile}>
             <Text style={styles.unknown}>?</Text>
@@ -38,7 +41,7 @@ export function MobileBotImportHero(props: {
       <ArrowRight size={20} color={colors.textMuted} />
       <View style={styles.side}>
         {existing ? (
-          <MobileBotAvatar avatar={mobileBotAvatarSource(existing)} size={72} />
+          <MobileBotAvatar avatar={mobileBotAvatarSource(existing)} size={BOT_HERO_FACE} />
         ) : (
           props.picture
         )}
@@ -59,16 +62,16 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingTop: spacing.sm
   },
   side: { alignItems: 'center', gap: spacing.xs, maxWidth: 120 },
-  label: { fontSize: 12, color: colors.textSecondary },
+  label: { ...type.meta, color: colors.textSecondary },
   oldTile: {
-    width: 56,
-    height: 56,
-    borderRadius: 14,
+    width: BOT_HERO_FACE,
+    height: BOT_HERO_FACE,
+    borderRadius: radii.surface,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
     borderStyle: 'dashed',
     borderColor: colors.borderSubtle
   },
-  unknown: { fontSize: 22, color: colors.textMuted }
+  unknown: { ...type.pageTitle, color: colors.textMuted }
 }))

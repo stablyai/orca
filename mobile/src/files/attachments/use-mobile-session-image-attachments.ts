@@ -48,7 +48,7 @@ type Args = {
   readonly readSeededLaunchDraft: () => string | null
   readonly showToast: (message: string, durationMs?: number) => void
   readonly onNativeChatSendError: (message: string) => void
-  readonly onSuccess: () => void
+  readonly onUploadStart: () => void
   readonly onError: () => void
 }
 
@@ -74,7 +74,7 @@ export function useMobileSessionImageAttachments({
   readSeededLaunchDraft,
   showToast,
   onNativeChatSendError,
-  onSuccess,
+  onUploadStart,
   onError
 }: Args): ReturnType<typeof useMobileImageAttachment> & {
   nativeChatImages: MobileNativeChatImageAttachments
@@ -93,7 +93,7 @@ export function useMobileSessionImageAttachments({
     beforeTerminalSend,
     getActiveWorktreeConnectionId,
     showToast,
-    onSuccess,
+    onUploadStart,
     onError
   })
   const nativeChatFiles = useMobileNativeChatFileAttachments({
@@ -121,7 +121,7 @@ export function useMobileSessionImageAttachments({
     onSendError: onNativeChatSendError,
     baseSend: nativeChatBaseSend,
     readSeededLaunchDraft,
-    onAttachSuccess: onSuccess,
+    onUploadStart,
     onError
   })
   return { ...terminalAttachments, nativeChatImages, nativeChatFiles }

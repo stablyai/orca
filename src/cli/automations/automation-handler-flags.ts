@@ -6,6 +6,7 @@ import {
 import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
 import { buildAutomationRrule } from '../../shared/automations/scheduling/automation-schedule-occurrences'
 import { getAutomationScheduleInputError } from '../../shared/automations/scheduling/automation-schedule-parsing'
+import { canonicalAutomationSchedule } from '../../shared/automations/scheduling/automation-schedule-canonical-form'
 import { EVENT_ONLY_SCHEDULE } from '../../shared/automation-event-triggers'
 import { TRIGGER_REFUSAL_HINTS } from '../specs/automation-trigger-hints'
 import { isTuiAgent } from '../../shared/agent-launch/catalog/tui-agent-config'
@@ -67,22 +68,6 @@ function getOptionalDayFlag(flags: Map<string, string | boolean>): number | unde
     throw new RuntimeClientError('invalid_argument', '--day must be an integer from 0 to 6')
   }
   return day
-}
-
-function requirePromptText(prompt: string): string {
-  if (!prompt.trim()) {
-    throw new RuntimeClientError('invalid_argument', '--prompt requires non-whitespace text')
-  }
-  return prompt
-}
-
-export function getPromptFlag(flags: Map<string, string | boolean>): string {
-  return requirePromptText(getRequiredStringFlag(flags, 'prompt'))
-}
-
-export function getOptionalPromptFlag(flags: Map<string, string | boolean>): string | undefined {
-  const prompt = getOptionalStringFlag(flags, 'prompt')
-  return prompt === undefined ? undefined : requirePromptText(prompt)
 }
 
 export function getProviderFlag(flags: Map<string, string | boolean>): TuiAgent {
@@ -175,7 +160,7 @@ export function getScheduleFlag(
         minute,
         dayOfWeek
       })
-    : raw
+    : canonicalAutomationSchedule(raw)
   const label = `Invalid automation trigger: ${raw}.`
   const scheduleError = getAutomationScheduleInputError(rrule, label, TRIGGER_REFUSAL_HINTS)
   if (scheduleError) {

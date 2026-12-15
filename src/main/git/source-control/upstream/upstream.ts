@@ -1,10 +1,6 @@
 import type { GitUpstreamStatus } from '../../../../shared/git/status/git-status-types'
 import type { GitPushTarget } from '../../../../shared/worktree/types'
 import {
-  type DivergedUpstreamProbe,
-  parseDivergedUpstreamProbe
-} from '../../../../shared/git/remotes/git-upstream-status'
-import {
   isNoUpstreamError,
   normalizeGitErrorMessage
 } from '../../../../shared/git/remotes/git-remote-error'
@@ -12,73 +8,35 @@ import { getEffectiveGitUpstreamStatus } from '../../../../shared/git/remotes/gi
 import { getPublishTargetStatus } from '../../../../shared/git/remotes/git-publish-target-status'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { validateGitPushTarget } from '../../remotes/push-target-validation'
+import {
+  invalidateDivergedUpstreamProbes,
+  probeDivergedUpstream,
+  toUpstreamGitExecOptions,
+  type UpstreamGitExecOptions
+} from './diverged-upstream-probe'
 import { nativeAndWslGitUpstreamStatusReadOwner } from './git-upstream-status-read-owner'
-import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
-
-type GitExecOptions = {
-  wslDistro?: string
-  admissionTier?: GitAdmissionTier
-}
 
 export function invalidateGitUpstreamStatusReads(): void {
+  invalidateDivergedUpstreamProbes()
   nativeAndWslGitUpstreamStatusReadOwner.invalidate()
-}
-
-function gitExecOptions(
-  cwd: string,
-  options: GitExecOptions = {}
-): { cwd: string; wslDistro?: string; admissionTier?: GitAdmissionTier } {
-  return {
-    cwd,
-    ...(options.wslDistro ? { wslDistro: options.wslDistro } : {}),
-    ...(options.admissionTier ? { admissionTier: options.admissionTier } : {})
-  }
-}
-
-async function probeDivergedUpstream(
-  worktreePath: string,
-  upstreamName: string,
-  options: GitExecOptions = {}
-): Promise<DivergedUpstreamProbe> {
-  try {
-    const { stdout } = await gitExecFileAsync(
-      [
-        'log',
-        '--no-show-signature',
-        '--no-color',
-        // Topo order lists the upstream tip first, giving its OID without another process.
-        '--format=%m %H',
-        '--topo-order',
-        '--cherry-mark',
-        '--right-only',
-        `HEAD...${upstreamName}`,
-        '--'
-      ],
-      gitExecOptions(worktreePath, options)
-    )
-    return parseDivergedUpstreamProbe(stdout)
-  } catch {
-    // Failed patch-equivalence probes retain the conservative pull-first behavior.
-    return { behindCommitsArePatchEquivalent: false }
-  }
 }
 
 async function readUpstreamStatus(
   worktreePath: string,
   pushTarget?: GitPushTarget,
-  options: GitExecOptions = {}
+  options: UpstreamGitExecOptions = {}
 ): Promise<GitUpstreamStatus> {
   try {
     if (pushTarget) {
       const target = await validateGitPushTarget(worktreePath, pushTarget, options)
       return await getPublishTargetStatus(
-        (args) => gitExecFileAsync(args, gitExecOptions(worktreePath, options)),
+        (args) => gitExecFileAsync(args, toUpstreamGitExecOptions(worktreePath, options)),
         target,
         (upstreamName) => probeDivergedUpstream(worktreePath, upstreamName, options)
       )
     }
     return await getEffectiveGitUpstreamStatus(
-      (args) => gitExecFileAsync(args, gitExecOptions(worktreePath, options)),
+      (args) => gitExecFileAsync(args, toUpstreamGitExecOptions(worktreePath, options)),
       (upstreamName) => probeDivergedUpstream(worktreePath, upstreamName, options)
     )
   } catch (error) {
@@ -98,7 +56,7 @@ async function readUpstreamStatus(
 export function getUpstreamStatus(
   worktreePath: string,
   pushTarget?: GitPushTarget,
-  options: GitExecOptions = {}
+  options: UpstreamGitExecOptions = {}
 ): Promise<GitUpstreamStatus> {
   const executionIdentity = options.wslDistro
     ? ({ kind: 'wsl', distro: options.wslDistro } as const)
@@ -107,6 +65,7 @@ export function getUpstreamStatus(
     executionIdentity,
     worktreePath,
     pushTarget,
-    () => readUpstreamStatus(worktreePath, pushTarget, options)
+    () => readUpstreamStatus(worktreePath, pushTarget, options),
+    options.divergedProbeMode ?? 'exact'
   )
 }

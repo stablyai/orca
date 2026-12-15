@@ -1,5 +1,5 @@
-import { rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { replaceSidecarFile, sidecarStats, unlinkSidecarFile } from './codex-account-copies-sidecar'
 
 // As git's automatic gc skips while its last unproductive run's log is under a day old: a home
 // whose whole walk found nothing to delete is walked again only once this has passed, so copies
@@ -9,11 +9,8 @@ const QUIET_FILE = '.orca-history-copies-quiet'
 
 /** Whether the home's last walk, under a day ago, found nothing to delete. */
 export function skipQuietHome(accountHome: string): boolean {
-  try {
-    return statSync(join(accountHome, QUIET_FILE)).mtimeMs > Date.now() - QUIET_FOR_MS
-  } catch {
-    return false
-  }
+  const stats = sidecarStats(join(accountHome, QUIET_FILE))
+  return stats !== null && Number(stats.mtimeMs) > Date.now() - QUIET_FOR_MS
 }
 
 /** After a walk: a complete one that found nothing marks the home quiet; finding anything clears it. */
@@ -21,13 +18,10 @@ export function noteHomeWalk(
   accountHome: string,
   walk: { complete: boolean; found: number }
 ): void {
-  try {
-    if (walk.found > 0) {
-      rmSync(join(accountHome, QUIET_FILE), { force: true })
-    } else if (walk.complete) {
-      writeFileSync(join(accountHome, QUIET_FILE), '')
-    }
-  } catch {
-    // Only a hint: the home is walked again.
+  const quietPath = join(accountHome, QUIET_FILE)
+  if (walk.found > 0) {
+    unlinkSidecarFile(quietPath)
+  } else if (walk.complete) {
+    replaceSidecarFile(quietPath, '')
   }
 }

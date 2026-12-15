@@ -7,7 +7,7 @@ import type { Worktree } from '../../../../../shared/worktree/types'
 
 export type WorktreeRuntimeOwnerState = {
   repos?: readonly (Pick<Repo, 'id' | 'connectionId' | 'executionHostId'> &
-    Partial<Pick<Repo, 'path' | 'projectGroupId'>>)[]
+    Partial<Pick<Repo, 'path' | 'projectGroupId' | 'kind' | 'folderUpgradeGitRootPath'>>)[]
   settings?: Pick<GlobalSettings, 'activeRuntimeEnvironmentId'> | null
   worktreesByRepo?: Record<
     string,
@@ -33,3 +33,18 @@ export type WorktreeRuntimeOwnerState = {
   runtimeEnvironmentCatalogHydrated?: boolean
   removedRuntimeEnvironmentIds?: ReadonlySet<string>
 }
+
+export const workspaceOwnerKeys: readonly (keyof WorktreeRuntimeOwnerState)[] = [
+  'repos',
+  'settings',
+  'worktreesByRepo',
+  'detectedWorktreesByRepo',
+  'folderWorkspaces',
+  'projectGroups',
+  'restoredRuntimeHostIdByWorkspaceSessionKey',
+  'activeWorktreeId',
+  'activeWorkspaceExecutionHostId',
+  'runtimeEnvironments',
+  'runtimeEnvironmentCatalogHydrated',
+  'removedRuntimeEnvironmentIds'
+]
