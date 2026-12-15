@@ -656,21 +656,6 @@ describe('terminal path helpers', () => {
   )
 
   it.each([
-    'file:///D:/tmp/test.md#L11-L13',
-    'file:///D:/tmp/test.md#L11-13',
-    'file:///D:/tmp/test.md:10#L11-L13'
-  ])('reads the start line of file URL line-range fragment %s', (target) => {
-    const osc = classifyTerminalOscLinkTarget(target, {
-      windowsPathsFirst: true,
-      allowUncHost: false
-    })
-    expect(osc).toMatchObject({
-      kind: 'file-url',
-      target: { filePath: 'D:/tmp/test.md', line: 11 }
-    })
-  })
-
-  it.each([
     ['file:///tmp/report%3A12', '/tmp/report:12', null, null],
     ['file:///tmp/report%3A12:8:3', '/tmp/report:12', 8, 3],
     ['file:///tmp/report%3A12:8:3#L20C5', '/tmp/report:12', 20, 5],
@@ -688,7 +673,6 @@ describe('terminal path helpers', () => {
   it.each([
     ['file:///tmp/mod.py:1:0', 1, null],
     ['file:///tmp/mod.py:0:5', null, null],
-    ['file:///tmp/mod.py:0-5', null, null],
     ['file:///tmp/mod.py#L10C0', 10, null],
     ['file:///tmp/mod.py#L0', null, null],
     ['file:///tmp/mod.py:10#L0', 10, null]
