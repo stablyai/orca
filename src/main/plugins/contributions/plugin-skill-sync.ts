@@ -197,9 +197,13 @@ export function installPluginSkillSync(
         running = run
         // Why after settling: mid-refresh nothing reads as approved, which would remove every skill.
         await service.whenReady()
+        let changedDisk = false
         try {
           const plan = await pluginSkillPlan(service, log)
           const { placePluginSkills } = await import('./plugin-skill-placement')
+          // Why assume a change until it returns: a pass aborted or failed midway may already have
+          // placed or removed a skill, and the rerun then finds nothing left to change.
+          changedDisk = true
           const result = await placePluginSkills(
             plan.skills,
             await placementContext(hostIdentity(), run.signal, plan.skills.length > 0),
@@ -213,15 +217,17 @@ export function installPluginSkillSync(
             log(`[plugins] could not sync a skill: ${error}`)
           }
           failed = result.errors.length > 0 || plan.readFailed
-          if (result.placed.length + result.removed.length > 0) {
-            const { clearSkillDiscoveryCaches } =
-              await import('../../skills/discovery/skill-discovery-target')
-            clearSkillDiscoveryCaches()
-          }
+          changedDisk = result.placed.length + result.removed.length > 0
         } catch (error) {
           if (!run.signal.aborted) {
             log(`[plugins] could not sync plugin skills: ${String(error)}`)
             failed = true
+          }
+        } finally {
+          if (changedDisk) {
+            const { clearSkillDiscoveryCaches } =
+              await import('../../skills/discovery/skill-discovery-target')
+            clearSkillDiscoveryCaches()
           }
         }
       } while (again)
