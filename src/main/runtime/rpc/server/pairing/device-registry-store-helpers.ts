@@ -7,14 +7,25 @@ export function carryForwardInFlightSightings(
   const byId = new Map(current.map((device) => [device.deviceId, device]))
   return written.map((device) => {
     const live = byId.get(device.deviceId)
-    if (!live || live.lastSeenAt <= device.lastSeenAt) {
+    if (!live) {
+      return device
+    }
+    const lastSeenAt = Math.max(device.lastSeenAt, live.lastSeenAt)
+    const lastSourceClass = live.lastSourceClass ?? device.lastSourceClass
+    const legacyE2EEAuthAt = live.legacyE2EEAuthAt ?? device.legacyE2EEAuthAt
+    if (
+      lastSeenAt === device.lastSeenAt &&
+      lastSourceClass === device.lastSourceClass &&
+      legacyE2EEAuthAt === device.legacyE2EEAuthAt &&
+      live.name === device.name
+    ) {
       return device
     }
     return {
       ...device,
-      lastSeenAt: live.lastSeenAt,
-      ...(live.lastSourceClass ? { lastSourceClass: live.lastSourceClass } : {}),
-      ...(live.legacyE2EEAuthAt !== undefined ? { legacyE2EEAuthAt: live.legacyE2EEAuthAt } : {}),
+      lastSeenAt,
+      ...(lastSourceClass !== undefined ? { lastSourceClass } : {}),
+      ...(legacyE2EEAuthAt !== undefined ? { legacyE2EEAuthAt } : {}),
       name: live.name
     }
   })
