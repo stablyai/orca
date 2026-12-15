@@ -174,7 +174,11 @@ export async function deleteCheckedWorkspace(args: {
     }
     // A terminal can resume while removal waits for its turn and does its Git checks; read it again last.
     const beforePtyStop = async (): Promise<void> => {
-      const evidence = await readWorkspaceCleanupRemovalEvidence(runtime, worktreeId)
+      const evidence = await readWorkspaceCleanupRemovalEvidence(
+        runtime,
+        worktreeId,
+        workspace.policy.rules.includeHiddenExternalWorktrees === true
+      )
       assertCleanupRunning(signal)
       if (!evidence) {
         throw new WorkspaceCleanupHold('terminal-unknown')

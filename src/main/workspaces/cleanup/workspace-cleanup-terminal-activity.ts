@@ -184,15 +184,18 @@ export type WorkspaceCleanupRemovalEvidence = {
  * row can't be read, so nothing can prove the workspace idle. */
 export async function readWorkspaceCleanupRemovalEvidence(
   runtime: WorkspaceCleanupTerminalRuntime & Pick<OrcaRuntimeService, 'getWorktreePs'>,
-  worktreeId: string
+  worktreeId: string,
+  includeSidebarHidden = false
 ): Promise<WorkspaceCleanupRemovalEvidence | null> {
   const inspection = await inspectWorkspaceCleanupTerminals(runtime, worktreeId)
   // Read after the inspections, closest to the answer. Scoped to one worktree, so the default page holds
   // its row on every host; cleanup removes this host's.
-  const ps = await runtime.getWorktreePs(undefined, true, false, worktreeId).catch((error) => {
-    console.warn('[workspace-cleanup] worktree.ps unreadable; keeping workspace', error)
-    return null
-  })
+  const ps = await runtime
+    .getWorktreePs(undefined, true, false, worktreeId, { viewer: 'owner', includeSidebarHidden })
+    .catch((error) => {
+      console.warn('[workspace-cleanup] worktree.ps unreadable; keeping workspace', error)
+      return null
+    })
   const summary = ps?.worktrees.find(
     (row) => row.worktreeId === worktreeId && summaryHostId(row) === LOCAL_EXECUTION_HOST_ID
   )

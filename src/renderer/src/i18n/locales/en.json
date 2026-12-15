@@ -26029,7 +26029,9 @@
           "keepIgnoredFiles": "Keep workspaces with ignored files",
           "keepIgnoredFilesDescription": "Doesn't apply to the Delete finished bot workspaces rule. Files like .env and local config can't be recovered. node_modules and build output don't count.",
           "alwaysKeptLabel": "Always kept",
-          "alwaysKeptList": "Pinned workspaces, running agents or terminals, unsaved editor changes, uncommitted changes, and unpushed commits (bot workspaces on a named branch keep their branch)."
+          "alwaysKeptList": "Pinned workspaces, running agents or terminals, unsaved editor changes, uncommitted changes, and unpushed commits (bot workspaces on a named branch keep their branch).",
+          "includeHiddenWorktrees": "Include hidden external worktrees",
+          "includeHiddenWorktreesDescription": "Apply automatic cleanup rules to registered worktrees hidden from the sidebar."
         },
         "activity": {
           "loadFailed": "Couldn't load activity: {{error}}",

@@ -306,15 +306,13 @@ export default function WorkspaceCleanupSetupDialog(): React.JSX.Element {
             />
           </SettingsGroup>
           <WorkspaceCleanupProtectionSection
-            keepIgnoredFiles={next.keepWhen === 'any-local-files'}
+            rules={next}
+            supportsHiddenExternal={false}
             forceVisible
             bodyClassName={framelessGroupClass}
             disabled={applying}
-            onToggleKeepIgnoredFiles={() =>
-              setDraft((prev) => ({
-                ...prev,
-                keepWhen: next.keepWhen === 'any-local-files' ? 'uncommitted' : 'any-local-files'
-              }))
+            onChangeRules={async (change) =>
+              setDraft((previous) => ({ ...previous, keepWhen: change(next).keepWhen }))
             }
           />
         </div>

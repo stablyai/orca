@@ -101,7 +101,7 @@ describe('bot worktree auto-cleanup policy defaults and opt-out preservation', (
       mode: 'custom',
       rules: {
         ...legacyWrite,
-        inactive: { ...legacyWrite.inactive, discardLocalChanges: false },
+        inactive: { ...legacyWrite.inactive, action: 'delete' },
         botWorkspaces: { enabled: false },
         includeHiddenExternalWorktrees: false
       }
@@ -117,7 +117,7 @@ describe('bot worktree auto-cleanup policy defaults and opt-out preservation', (
       mode: 'custom',
       rules: {
         ...legacyWrite,
-        inactive: { ...legacyWrite.inactive, discardLocalChanges: false },
+        inactive: { ...legacyWrite.inactive, action: 'delete' },
         botWorkspaces: { enabled: false },
         includeHiddenExternalWorktrees: false
       }
@@ -131,7 +131,7 @@ describe('bot worktree auto-cleanup policy defaults and opt-out preservation', (
       mode: 'custom',
       rules: {
         ...legacyWrite,
-        inactive: { ...legacyWrite.inactive, discardLocalChanges: false },
+        inactive: { ...legacyWrite.inactive, action: 'delete' },
         botWorkspaces: { enabled: false },
         includeHiddenExternalWorktrees: false
       }
