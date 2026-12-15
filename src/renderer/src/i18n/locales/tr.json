@@ -13652,7 +13652,7 @@
             "storage": "Eklentinin kendi depolama klasöründe veri saklar",
             "secrets": "Eklentinin kendi şifreli kasasında gizli bilgileri saklar ve okur",
             "settingsOwn": "Eklentinin kendi ayarlarını okur ve değiştirir",
-            "agentsRead": "Ajan durumu değiştiğinde bildirim al",
+            "agentsRead": "Ajan durumu değiştiğinde bildirim al ve yerel Native Chat oturumunun oluşturulma zamanını oku",
             "terminalRun": "SSH dahil terminalinizde komut çalıştır",
             "terminalRead": "SSH terminalleri dahil terminal çıktılarını oku",
             "workspaceWrite": "Çalışma alanlarını ve dosyaları aç, yerleşik komutları çalıştır",

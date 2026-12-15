@@ -13640,7 +13640,7 @@
             "storage": "Daten im eigenen Speicherordner des Plugins speichern",
             "secrets": "Geheimnisse im eigenen verschlüsselten Tresor des Plugins speichern und lesen",
             "settingsOwn": "Die eigenen Einstellungen des Plugins lesen und ändern",
-            "agentsRead": "Benachrichtigung bei Änderungen des Agent-Status",
+            "agentsRead": "Bei Änderungen des Agentenstatus benachrichtigt werden und den Erstellungszeitpunkt einer lokalen Native-Chat-Sitzung lesen",
             "terminalRun": "Befehle in deinen Terminals ausführen, auch über SSH",
             "terminalRead": "Die Ausgabe deiner Terminals lesen, auch über SSH",
             "workspaceWrite": "Deine Arbeitsbereiche und Dateien öffnen und integrierte Befehle ausführen",

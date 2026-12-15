@@ -8339,7 +8339,7 @@
             "secrets": "Guardar os próprios segredos criptografados",
             "settingsOwn": "Ler e alterar as próprias configurações",
             "terminalRun": "Executar comandos nos seus terminais, incluindo SSH",
-            "agentsRead": "Receber notificações quando o status do agente mudar",
+            "agentsRead": "Receber notificações quando o status do agente mudar e consultar quando uma sessão local do Native Chat foi criada",
             "terminalRead": "Leia a saída dos seus terminais, incluindo SSH",
             "workspaceWrite": "Abra seus espaços de trabalho e arquivos e execute comandos integrados",
             "agentLaunch": "Inicie agentes em seus espaços de trabalho, incluindo SSH",

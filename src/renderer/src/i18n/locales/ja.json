@@ -12754,7 +12754,7 @@
             "storage": "独自のデータを保存",
             "secrets": "独自の暗号化されたシークレットを保存",
             "settingsOwn": "独自の設定を読み取り・変更",
-            "agentsRead": "Agent ステータスが変更されたときに通知を受ける",
+            "agentsRead": "Agent のステータスが変わったときに通知を受け取り、ローカルの Native Chat セッションの作成日時を読み取る",
             "terminalRun": "ターミナルでコマンドを実行 (SSH を含む)",
             "terminalRead": "SSH を含む、ターミナルの出力を読み取り",
             "workspaceWrite": "ワークスペースとファイルを開き、組み込みコマンドを実行",

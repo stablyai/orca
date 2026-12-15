@@ -13458,7 +13458,7 @@
             "storage": "Stocker ses propres données",
             "secrets": "Stocker ses propres secrets chiffrés",
             "settingsOwn": "Lire et modifier ses propres réglages",
-            "agentsRead": "Être notifié quand le statut d'un agent change",
+            "agentsRead": "Recevoir une notification lorsque le statut d’un agent change et consulter la date de création d’une session Native Chat locale",
             "terminalRun": "Exécuter des commandes dans vos terminaux, y compris SSH",
             "terminalRead": "Lire la sortie de vos terminaux, y compris SSH",
             "workspaceWrite": "Ouvrir vos espaces de travail et vos fichiers, et exécuter des commandes intégrées",

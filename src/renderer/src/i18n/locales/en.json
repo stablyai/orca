@@ -14400,7 +14400,7 @@
             "storage": "Store its own data",
             "secrets": "Store its own encrypted secrets",
             "settingsOwn": "Read and change its own settings",
-            "agentsRead": "Get notified when agent status changes",
+            "agentsRead": "Get notified when agent status changes and read when a local Native Chat session was created",
             "terminalRun": "Run commands in your terminals, including SSH",
             "terminalRead": "Read the output of your terminals, including SSH",
             "workspaceWrite": "Open your workspaces and files, and run built-in commands",

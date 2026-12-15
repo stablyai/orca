@@ -28,7 +28,7 @@ export function pluginCapabilityDescription(
     case 'agent:read':
       return t(
         'auto.components.settings.PluginConsentDialog.capability.agentsRead',
-        'Get notified when agent status changes'
+        'Get notified when agent status changes and read when a local Native Chat session was created'
       )
     case 'terminal:send':
       return t(

@@ -12754,7 +12754,7 @@
             "storage": "存储自己的数据",
             "secrets": "存储自己的加密密钥",
             "settingsOwn": "读取和更改自己的设置",
-            "agentsRead": "在智能体状态更改时获得通知",
+            "agentsRead": "接收智能体状态变更通知，并读取本地原生聊天会话的创建时间",
             "terminalRun": "在终端中运行命令（包括 SSH）",
             "terminalRead": "读取终端的输出（包括 SSH）",
             "workspaceWrite": "打开你的工作区和文件，并运行内置命令",
