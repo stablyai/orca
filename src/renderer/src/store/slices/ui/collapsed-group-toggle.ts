@@ -1,3 +1,5 @@
+import { SETTINGS_BOTS_GROUP_KEY } from '../../../../../shared/sidebar-list/sections/group-keys'
+
 type FoldChange = { token: symbol; from?: symbol; keys?: readonly string[] }
 const changes = new WeakMap<ReadonlySet<string>, FoldChange>()
 
@@ -38,4 +40,9 @@ export function changedCollapsedGroupKeys(
 ): readonly string[] | undefined {
   const change = changes.get(next)
   return change?.from === changes.get(previous)?.token ? change?.keys : undefined
+}
+
+/** Drops every fold except the Settings Bots one, which is independent of the sidebar grouping. */
+export function keepSettingsCollapsedGroups(previous: ReadonlySet<string>): Set<string> {
+  return new Set(previous.has(SETTINGS_BOTS_GROUP_KEY) ? [SETTINGS_BOTS_GROUP_KEY] : [])
 }
