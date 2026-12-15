@@ -188,11 +188,9 @@ function structuredAgentLaunchState(
     options.resumeFrom,
     options.hostSeedOptions,
     options.activate,
-    options.forkFrom
+    options.forkFrom,
+    options.launchOptions ? { ...options.launchOptions } : undefined
   )
-  // A fork inherits its source's options.
-  intent.explicitLaunchOptions =
-    !options.forkFrom && options.launchOptions ? { ...options.launchOptions } : undefined
   intent.forkRequiresInheritedOriginal = options.forkRequiresInheritedOriginal
   intent.beforeCreate = options.beforeCreate
   intent.createAfter = options.createAfter
