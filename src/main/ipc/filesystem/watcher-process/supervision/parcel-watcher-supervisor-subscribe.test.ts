@@ -8,10 +8,11 @@ import { WatcherProcessSupervisor } from './parcel-watcher-process-supervisor'
 // Speaks the child protocol: acks every watch except `pending`, and, like the real child mid-setup,
 // answers a cancel with cancel-requires-restart.
 const CHILD = `
-const { appendFileSync } = require('node:fs')
-const log = (line) => appendFileSync(require('node:path').join(__dirname, 'log'), line + '\\n')
+const { appendFileSync, writeFileSync } = require('node:fs')
+const { join } = require('node:path')
+const log = (line) => appendFileSync(join(__dirname, 'log'), line + '\\n')
 log('start')
-process.on('SIGTERM', () => (log('exit'), process.exit(0)))
+writeFileSync(join(__dirname, 'pid'), String(process.pid))
 process.on('message', (m) => {
   log(m.op)
   if (m.op === 'subscribe') {
@@ -27,6 +28,16 @@ process.on('message', (m) => {
 
 const roots: string[] = []
 afterEach(() => roots.splice(0).forEach((root) => rmSync(root, { recursive: true, force: true })))
+
+// Checked from the parent: Windows kills the child without running any exit handler.
+function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EPERM'
+  }
+}
 
 it('closing a pending shallow watch unsubscribes it without restarting the shared child', async () => {
   const root = mkdtempSync(join(tmpdir(), 'watcher-shallow-abort-'))
@@ -51,8 +62,9 @@ it('closing a pending shallow watch unsubscribes it without restarting the share
     pending.close()
     await vi.waitFor(() => expect(log()).toContain('unsubscribe'))
     // With no record left, releasing the other watch leaves the child idle, so it is stopped.
+    const pid = Number(readFileSync(join(root, 'pid'), 'utf8'))
     await held.unsubscribe()
-    await vi.waitFor(() => expect(log()).toContain('exit'))
+    await vi.waitFor(() => expect(isAlive(pid)).toBe(false), { timeout: 5_000 })
     expect(log().filter((op) => op === 'start')).toHaveLength(1)
     expect(log()).not.toContain('cancel-subscribe')
   } finally {
