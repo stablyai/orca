@@ -104,8 +104,9 @@ export function NativeChatTranscriptItems({
                       <div
                         data-index={item.index}
                         data-native-chat-row-key={rowKeys[item.index]}
+                        // A fold's head stands for all its updates; each open member marks its own row.
                         data-native-chat-message-id={
-                          slot.kind === 'message' ? slot.message.id : undefined
+                          slot.kind === 'message' && !slot.updates ? slot.message.id : undefined
                         }
                         ref={measureRow}
                         className={leavesWhole ? 'w-full' : 'flow-root w-full'}
