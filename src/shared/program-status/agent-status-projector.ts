@@ -97,6 +97,8 @@ export type ProgramStatusPayload = {
   payload: ParsedAgentStatusPayload
   offset: number
   removesRow?: true
+  /** Emitted by prompt-start or full-reset ending a program, or superseded by one in the same chunk. */
+  programEnded?: true
 }
 
 /** Children report only changes, so a hold none refreshed within `lapseAfterMs` settles to the lead's verdict; its stamp keeps that quiet. */
@@ -324,6 +326,11 @@ export function createProgramStatusProjector(now: () => number = Date.now): Prog
             })
           } else if (payload) {
             payloads.push({ payload, offset: event.offset })
+          }
+        }
+        if (ended) {
+          for (const entry of payloads) {
+            entry.programEnded = true
           }
         }
         // After the ending event's own projection, so only the next report opens a new invocation.

@@ -18,6 +18,8 @@ export type ProcessedAgentStatusChunk = {
   programStatusPayloads?: ReadonlySet<ParsedAgentStatusPayload>
   /** The subset of those whose program left no records (see ProgramStatusPayload.removesRow). */
   programStatusRowRemovals?: ReadonlySet<ParsedAgentStatusPayload>
+  /** The subset of those emitted by or superseded by a program end in this chunk. */
+  programStatusEnded?: ReadonlySet<ParsedAgentStatusPayload>
   /** The chunk's net OSC 7501 facet change: new facet, `null` when cleared, absent when unchanged. */
   programStatusFacet?: ProgramStatusFacet | null
   /** Each change in the program's OSC 7501 activity, in byte order with `cleanData` offsets.

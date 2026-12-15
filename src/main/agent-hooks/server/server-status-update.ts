@@ -42,7 +42,7 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusR
     const sender = incoming.agentPresence?.process
     const rootContext = previewHookPresence(
       incoming,
-      recordedRow,
+      newRun && recordedRow?.agentPresence?.ended ? undefined : recordedRow,
       (origin === 'hook' || origin === 'launch') && !restated,
       retireBinding,
       // A relay's owner is root proof only with the binding this link issued for the pane; its
@@ -134,7 +134,7 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusR
         previous && !rootContext.acquired && this.sameTerminalOwner(previous, terminalOwnedPayload)
           ? {
               agentType: previous.payload.agentType,
-              state: previous.payload.state,
+              state: previous.providerSessionOnly ? 'done' : previous.payload.state,
               updatedAt: previous.receivedAt,
               restoredUnconfirmed: previous.restoredUnconfirmed,
               agentPresence: previous.providerSessionOnly ? undefined : rootContext.owner

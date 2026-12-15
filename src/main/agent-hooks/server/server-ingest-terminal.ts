@@ -60,6 +60,8 @@ export abstract class AgentHookServerIngestTerminal extends AgentHookServerInges
     fromProgramStatus?: true
     /** The program left no records: a row only OSC wrote is removed instead. */
     removesProgramStatusRow?: true
+    /** Came from a program end (OSC 133 A/D or reset), not a live report after it. */
+    endsProgramStatus?: true
     /** A repeat that renews a live program row's freshness; the window must see it too. */
     renewsProgramStatusLease?: true
     /** The lease tick settled a child hold no child refreshed; see programStatusHookYieldEndsAt. */
@@ -107,12 +109,19 @@ export abstract class AgentHookServerIngestTerminal extends AgentHookServerInges
       connectionId
     })
     const newRun = event.origin === 'process' && event.payload.state === 'working'
+    // A live report the program wrote proves it runs here now; a retired pane has no hook to say so.
+    const programSpeaks =
+      event.fromProgramStatus === true &&
+      event.removesProgramStatusRow !== true &&
+      event.endsProgramStatus !== true &&
+      event.renewsProgramStatusLease !== true &&
+      event.lapsesProgramStatusChildHold !== true
     const allowRetainedOwner =
       this.restartedStatusLaunchTokenHashByPaneKey.get(paneKey)?.allowRetainedOwner === true
-    // Process-lifetime working proves a new run, like a hook turn boundary.
+    // Process-lifetime working or a live OSC 7501 report proves a program runs in the pane now.
     const disposition = this.getAgentStatusDisposition(
       paneKey,
-      newRun
+      newRun || programSpeaks
         ? { processNewTurn: true, ...(allowRetainedOwner ? { retainedLaunchTokenHash } : {}) }
         : allowRetainedOwner
           ? { retainedLaunchTokenHash }
@@ -120,9 +129,6 @@ export abstract class AgentHookServerIngestTerminal extends AgentHookServerInges
     )
     if (disposition === 'suppress') {
       return
-    }
-    if (event.origin === 'process' && event.payload.state === 'working') {
-      this.forgetAgentExit(paneKey)
     }
     if (disposition === 'restart') {
       this.observations.rebind(paneKey)
@@ -155,6 +161,17 @@ export abstract class AgentHookServerIngestTerminal extends AgentHookServerInges
     const previous = this.state.lastStatusByPaneKey.get(paneKey) as
       | EnrichedAgentHookEventPayload
       | undefined
+    const priorExit = this.agentExitedAtByPaneKey.get(paneKey)
+    const previousEnded =
+      previous?.agentPresence?.ended === true ||
+      (priorExit !== undefined &&
+        (!previous ||
+          previous.providerSessionOnly === true ||
+          priorExit.at >= (previous.evidenceObservedAt ?? previous.receivedAt)))
+    if (newRun || programSpeaks) {
+      this.forgetAgentExit(paneKey)
+    }
+    const restartedProgram = programSpeaks && (disposition === 'restart' || previousEnded)
     // OSC 7501 names OpenCode 2 `opencode`; the row its hook or launch named keeps the generation.
     const payload: ParsedAgentStatusPayload =
       event.fromProgramStatus === true &&
@@ -238,6 +255,7 @@ export abstract class AgentHookServerIngestTerminal extends AgentHookServerInges
       previous?.payload.turnCompletedAt !== undefined &&
       previous.payload.turnCompletedAt === this.activeHookTurnCompletedAtByPaneKey.get(paneKey)
     if (
+      !restartedProgram &&
       !previous?.restoredUnconfirmed &&
       previous?.connectionId === connectionId &&
       previous.tabId === tabId &&
@@ -263,6 +281,7 @@ export abstract class AgentHookServerIngestTerminal extends AgentHookServerInges
       payload.agentType && payload.agentType !== 'unknown' ? payload.agentType : undefined
     // A live agent's turn after `done` keeps its session (OSC 7501 reports hookless slash commands); a new run or an exited agent's resume-only row does not. Launch seeds are not completed turns.
     const preservedProviderSession =
+      !restartedProgram &&
       previous?.providerSession &&
       (claimedAgentType === undefined || claimedAgentType === previous.payload.agentType) &&
       (previous.payload.state !== 'done' ||
@@ -274,7 +293,8 @@ export abstract class AgentHookServerIngestTerminal extends AgentHookServerInges
     // Without a new main-agent fact, preserve it only while the row's state and agent still match.
     const preservedMainAgent =
       payload.mainAgent ??
-      (previous?.payload.mainAgent &&
+      (!restartedProgram &&
+      previous?.payload.mainAgent &&
       previous.payload.state === payload.state &&
       (claimedAgentType === undefined || claimedAgentType === previous.payload.agentType)
         ? previous.payload.mainAgent
@@ -294,7 +314,7 @@ export abstract class AgentHookServerIngestTerminal extends AgentHookServerInges
       event.origin ?? 'osc',
       undefined,
       mutationBefore,
-      newRun,
+      newRun || restartedProgram,
       !preservedProviderSession
     )
   }

@@ -75,8 +75,8 @@ export type TerminalTitleTrackerCallbacks = {
 }
 
 export type TerminalTitleTracker = {
-  /** Feed one raw PTY chunk; titles are applied synchronously in byte order. */
-  handleChunk: (data: string, options?: TerminalTitleTrackerChunkOptions) => void
+  /** Feed one raw PTY chunk; returns the chunk's last OSC 133;D end offset, or -1. */
+  handleChunk: (data: string, options?: TerminalTitleTrackerChunkOptions) => number
   /** Parse fabricated spinner title/BEL frames statelessly so they cannot corrupt real cross-chunk escapes. */
   applySyntheticTitleFrame: (frame: string) => void
   /** Seed a mid-session tracker once without callbacks; observed/seeded live state wins. */
@@ -173,7 +173,7 @@ export function createTerminalTitleTracker(
     onProgramActivity?.(activity)
   }
 
-  function handleChunk(data: string, options: TerminalTitleTrackerChunkOptions = {}): void {
+  function handleChunk(data: string, options: TerminalTitleTrackerChunkOptions = {}): number {
     const titleScanData = options.titleScanData ?? data
     // Why: hot path — scan for the OSC introducer once and share it with the bell detector's fast-path gate.
     const containsOscIntroducer = options.containsOscIntroducer ?? data.includes('\x1b]')
@@ -229,8 +229,9 @@ export function createTerminalTitleTracker(
       }, STALE_WORKING_TITLE_TIMEOUT_MS)
     }
     // Fact order (matches renderer drain): titles → command-finished → pr-link → 2031-subscribe → bell; bell last.
+    let lastCommandFinishedOffset = -1
     if (!transientFactScanningSuppressed) {
-      commandFinishedScanner?.scan(data)
+      lastCommandFinishedOffset = commandFinishedScanner?.scan(data) ?? -1
       if (prLinkDetector) {
         for (const link of prLinkDetector(data)) {
           onPrLink?.(link)
@@ -252,6 +253,7 @@ export function createTerminalTitleTracker(
     if (containsBell) {
       onBell?.()
     }
+    return lastCommandFinishedOffset
   }
 
   function applySyntheticTitleFrame(frame: string): void {

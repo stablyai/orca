@@ -117,7 +117,9 @@ export abstract class OrcaRuntimeWithCreateTerminalSideEffectCommandCodeDetector
       | { renewsProgramStatusLease: true }
       | { lapsesProgramStatusChildHold: true },
     /** False for rows projected from the screen: they are not the agent's own prompt state. */
-    recordsPromptLifecycle = true
+    recordsPromptLifecycle = true,
+    /** Byte end of this chunk's last OSC 133;D in cleanData; earlier OSC 7501 reports predate exit. */
+    lastCommandFinishedOffset = -1
   ): void {
     const facet = chunk.programStatusFacet
     if (chunk.payloads.length === 0 && facet === undefined) {
@@ -146,8 +148,17 @@ export abstract class OrcaRuntimeWithCreateTerminalSideEffectCommandCodeDetector
         }
       }
     }
-    for (const payload of chunk.payloads) {
-      if (chunk.programStatusPayloads?.has(payload)) {
+    for (let index = 0; index < chunk.payloads.length; index += 1) {
+      const payload = chunk.payloads[index]!
+      const fromProgramStatus = chunk.programStatusPayloads?.has(payload) === true
+      const offset = chunk.payloadCleanOffsets?.[index]
+      const endsProgramStatus =
+        fromProgramStatus &&
+        (chunk.programStatusEnded?.has(payload) === true ||
+          (lastCommandFinishedOffset >= 0 &&
+            offset !== undefined &&
+            offset <= lastCommandFinishedOffset))
+      if (fromProgramStatus) {
         this.trackProgramStatusLease(ptyId, payload)
       }
       // Why not gated on a listener: the prompt lifecycle is main's own state, read by
@@ -168,10 +179,11 @@ export abstract class OrcaRuntimeWithCreateTerminalSideEffectCommandCodeDetector
             ...target,
             payload,
             ...provenance,
-            ...(chunk.programStatusPayloads?.has(payload) ? { fromProgramStatus: true } : {}),
+            ...(fromProgramStatus ? { fromProgramStatus: true } : {}),
             ...(chunk.programStatusRowRemovals?.has(payload)
               ? { removesProgramStatusRow: true }
-              : {})
+              : {}),
+            ...(endsProgramStatus ? { endsProgramStatus: true } : {})
           })
         } catch (err) {
           console.error('[runtime] terminal agent status listener threw', {
