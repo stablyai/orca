@@ -55,9 +55,16 @@ export function createManagedDataSwitchAdapter(
     if (service !== watched) {
       watched = service
       revision += 1
-      service.onChanged(() => {
+      service.onChanged((recovered) => {
         revision += 1
-        if (onward && !moving && service.list(provider).activeAccountId !== onward.to) {
+        if (recovered && provider !== 'opencode') {
+          return
+        }
+        if (
+          onward &&
+          !moving &&
+          (recovered ?? service.list(provider)).activeAccountId !== onward.to
+        ) {
           onward = undefined
         }
       })

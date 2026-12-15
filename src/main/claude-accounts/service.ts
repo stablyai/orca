@@ -33,6 +33,7 @@ type ClaudeAccountServiceStore = Omit<ClaudeAccountStore, 'getSettings'> & {
 
 export class ClaudeAccountService {
   private readonly mutations: HostAccountMutationQueue
+  readonly whenAccountMutationIdle = () => this.mutations.whenIdle()
   readonly accountMutationIdle = () => this.mutations.idle()
 
   private serializeMutation<T>(operation: () => Promise<T>): Promise<T> {

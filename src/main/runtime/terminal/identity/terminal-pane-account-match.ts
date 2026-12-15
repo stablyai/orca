@@ -1,3 +1,4 @@
+import { writeHostSwitchState } from '../../../providers/accounts/host-account-mutation-queue'
 import { nextAutomaticAccountSwitchState } from '../../../../shared/settings/host-owned-settings'
 import { hostCooldownAccountKey } from '../../../providers/accounts/next-account-resolution'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
@@ -81,7 +82,10 @@ export function noteClaudeOffHostCooldown(
   store:
     | {
         getSettings(): Partial<Pick<GlobalSettings, 'accountCooldowns'>>
-        updateSettings?(patch: Pick<GlobalSettings, 'accountCooldowns'>): void
+        updateSettings?(
+          patch: Pick<GlobalSettings, 'accountCooldowns'>,
+          options?: { notifyListeners?: boolean }
+        ): void
       }
     | undefined,
   accountId: string | null,
@@ -102,7 +106,7 @@ export function noteClaudeOffHostCooldown(
       [],
       now
     )
-    store.updateSettings({ accountCooldowns })
+    writeHostSwitchState(store, { accountCooldowns })
   }
 }
 

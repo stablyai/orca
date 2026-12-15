@@ -128,6 +128,71 @@ const onProfile = (id: string): AgentSessionAccountHome => ({
 describe.skipIf(process.platform === 'win32')(
   'automatic profile switch for profile-store agents',
   () => {
+    it.each([
+      [C, 'before', A],
+      [A, 'before', B],
+      [C, 'during', A],
+      [A, 'during', B]
+    ] as const)('rechecks sign-out of %s %s recovery', async (id, order, expected) => {
+      const { service } = await harness('opencode', openCodeProfiles)
+      await service.select('opencode', B)
+      const mark = () => service.markSignedOut('opencode', id, NOW)
+      let pending = order === 'before' ? mark() : undefined
+      await service.recoverOpenCode(({ accounts }) => {
+        pending ??= mark()
+        return accounts.find((account) => account.id === A && account.signedOutAt === undefined)?.id
+      })
+      await pending
+      const state = service.list('opencode')
+      expect(state.activeAccountId).toBe(expected)
+      expect(state.accounts.find((account) => account.id === id)?.signedOutAt).toBe(NOW)
+    })
+
+    it.each([
+      ['manual first', C],
+      ['unrelated Devin pick', A],
+      ['recovery only', A],
+      ['manual last', C]
+    ] as const)('respects OpenCode selection order with %s', async (order, expected) => {
+      const started = Promise.withResolvers<void>()
+      const release = Promise.withResolvers<void>()
+      const service = new ManagedDataAccountService(root, async () => {
+        started.resolve()
+        await release.promise
+      })
+      for (const provider of ['opencode', 'devin'] as const) {
+        const ids = [A, B, C]
+        for (const id of ids) {
+          mkdirSync(join(root, provider, id), { recursive: true })
+        }
+        writeSecureFile(
+          join(root, provider, 'accounts.json'),
+          JSON.stringify({
+            accounts: ids.map((id) => ({ id, label: id, integrations: [], createdAt: NOW })),
+            activeAccountId: B
+          })
+        )
+      }
+      const slow = service.remove('devin', A)
+      await started.promise
+      const published: string[] = []
+      service.onChanged(() => published.push(service.list('opencode').activeAccountId!))
+      const tasks: Promise<unknown>[] = [slow]
+      if (order === 'manual first') {
+        tasks.push(service.select('opencode', C))
+      }
+      tasks.push(service.recoverOpenCode((state) => state.accounts[0].id))
+      if (order === 'manual last' || order === 'unrelated Devin pick') {
+        tasks.push(service.select(order === 'manual last' ? 'opencode' : 'devin', C))
+      }
+      release.resolve()
+      await Promise.all(tasks)
+      expect(service.list('opencode').activeAccountId).toBe(expected)
+      if (expected === C) {
+        expect(published).toEqual([C])
+      }
+    })
+
     it('moves new OpenCode chats to the next usable profile once, and the limited chat stays', async () => {
       const { service, state, run } = await harness('opencode', openCodeProfiles)
 

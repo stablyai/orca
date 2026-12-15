@@ -1,3 +1,4 @@
+import { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS } from '../../../shared/agent-accounts/automatic-switch-providers'
 import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { ManagedDataAccountService } from '../../managed-data-accounts/service'
@@ -9,7 +10,6 @@ import * as recovery from './automatic-account-recovery-providers'
 import type { AccountSwitchSettings, AccountSwitchStatePatch } from './automatic-account-switch'
 
 export type RecoveryProvider = 'claude' | 'codex' | 'antigravity' | 'opencode'
-const PROVIDERS: readonly RecoveryProvider[] = ['claude', 'codex', 'antigravity', 'opencode']
 const MAX_TIMEOUT_MS = 2_147_483_647
 const WATCHED = new Set([
   'automaticAccountSwitching',
@@ -19,6 +19,7 @@ const WATCHED = new Set([
 ])
 
 type HostSelect = {
+  whenAccountMutationIdle: () => Promise<void>
   accountMutationIdle: () => boolean
   selectHostAccountIfIdle: (
     id: string,
@@ -40,7 +41,7 @@ export type AutomaticAccountRecoveryDeps = {
     runtime: Parameters<typeof applyAntigravityAccountSelection>[0]
     launchEnv: (s: AccountSwitchSettings) => Promise<NodeJS.ProcessEnv>
   }
-  managedDataService: () => Pick<ManagedDataAccountService, 'list' | 'select'>
+  managedDataService: () => Pick<ManagedDataAccountService, 'recoverOpenCode'>
   setTimer?: (run: () => void, delayMs: number) => { cancel: () => void }
   now?: () => number
 }
@@ -57,7 +58,8 @@ export class AutomaticAccountRecoveryCoordinator {
   private readonly setTimer: (run: () => void, delayMs: number) => { cancel: () => void }
   private readonly disposers: (() => void)[]
   private readonly inFlight = new Set<RecoveryProvider>()
-  private readonly pendingRecheck = new Set<RecoveryProvider>()
+  private readonly pendingRecheck = new Map<RecoveryProvider, () => boolean>()
+  private generation = 0
   private timer: { cancel: () => void; dueAt: number } | null = null
   private disposed = false
   private rescheduling = false
@@ -98,6 +100,7 @@ export class AutomaticAccountRecoveryCoordinator {
     if (patch) {
       this.deps.saveState(patch)
     }
+    this.reschedule()
     if (keys.length && this.deps.settings().automaticAccountSwitching === true) {
       this.triggerRecovery(p)
     }
@@ -114,22 +117,28 @@ export class AutomaticAccountRecoveryCoordinator {
         this.needsReschedule = false
         const now = this.now()
         const enabled = !this.disposed && this.deps.settings().automaticAccountSwitching === true
-        for (const p of enabled ? PROVIDERS : []) {
+        if (!enabled) {
+          this.generation++
+          this.pendingRecheck.clear()
+        }
+        for (const p of enabled ? AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS : []) {
           const expired = Object.entries(this.deps.settings().accountCooldowns?.[p] ?? {})
             .filter(([, u]) => !Number.isFinite(u) || u <= now)
             .map(([k]) => k)
           const patch = cooldown.clearProviderCooldownKeys(this.deps.settings(), p, expired)
           if (patch) {
             this.deps.saveState(patch)
-            this.triggerRecovery(p)
+            if (p !== 'devin') {
+              this.triggerRecovery(p)
+            }
           }
         }
         const latest = this.deps.settings()
         const dues =
           !this.disposed && latest.automaticAccountSwitching === true
-            ? PROVIDERS.flatMap((p) => Object.values(latest.accountCooldowns?.[p] ?? {})).filter(
-                (u) => Number.isFinite(u) && u > now
-              )
+            ? AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS.flatMap((p) =>
+                Object.values(latest.accountCooldowns?.[p] ?? {})
+              ).filter((u) => Number.isFinite(u) && u > now)
             : []
         const minDue = dues.length ? Math.min(...dues) : null
         if (minDue === null) {
@@ -153,26 +162,35 @@ export class AutomaticAccountRecoveryCoordinator {
   }
 
   private triggerRecovery(p: RecoveryProvider): void {
-    if (this.disposed || this.inFlight.has(p)) {
-      if (!this.disposed) {
-        this.pendingRecheck.add(p)
+    const generation = this.generation
+    const floor = this.deps.settings().automaticAccountSwitchFloors?.[p]
+    const current = () =>
+      !this.disposed &&
+      this.generation === generation &&
+      this.deps.settings().automaticAccountSwitching === true &&
+      this.deps.settings().automaticAccountSwitchFloors?.[p] === floor
+    if (!current() || this.inFlight.has(p)) {
+      if (current()) {
+        this.pendingRecheck.set(p, current)
       }
       return
     }
     this.inFlight.add(p)
     const run =
       p === 'claude' || p === 'codex'
-        ? recovery.recoverManagedHostAccount(p, this.deps, this.now)
+        ? recovery.recoverManagedHostAccount(p, this.deps, this.now, current)
         : p === 'antigravity'
           ? recovery.recoverAntigravityHostAccount(this.deps, this.now)
-          : recovery.recoverOpenCodeHostAccount(this.deps, this.now)
+          : recovery.recoverOpenCodeHostAccount(this.deps, this.now, current)
     void run
       .catch((error: unknown) =>
         console.warn('[accounts] host account recovery failed', { provider: p, error })
       )
       .finally(() => {
         this.inFlight.delete(p)
-        if (!this.disposed && this.pendingRecheck.delete(p)) {
+        const pending = this.pendingRecheck.get(p)
+        this.pendingRecheck.delete(p)
+        if (pending?.()) {
           this.triggerRecovery(p)
         }
       })

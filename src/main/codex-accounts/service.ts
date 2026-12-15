@@ -55,6 +55,7 @@ async function killLoginProcessTree(
 export class CodexAccountService {
   // Serialize settings read-modify-write operations to prevent overlapping account changes losing updates.
   private readonly mutations: HostAccountMutationQueue
+  readonly whenAccountMutationIdle = () => this.mutations.whenIdle()
   readonly accountMutationIdle = () => this.mutations.idle()
 
   private serializeMutation<T>(operation: () => Promise<T>): Promise<T> {

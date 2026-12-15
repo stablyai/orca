@@ -1,3 +1,4 @@
+import { writeHostSwitchState } from '../../../providers/accounts/host-account-mutation-queue'
 import type { OrderedAccountProvider } from '../../../../shared/agent-accounts/provider-account-order'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
@@ -60,7 +61,10 @@ export type HostAutomaticSwitchAdapterDeps = {
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
   requireStore: () => {
     getSettings: () => AccountSwitchSettings
-    updateSettings?: (patch: AccountSwitchStatePatch) => void
+    updateSettings?: (
+      patch: AccountSwitchStatePatch,
+      options?: { notifyListeners?: boolean }
+    ) => void
     onSettingsChanged?: (
       listener: (updates: Readonly<Record<string, unknown>>) => void
     ) => () => void
@@ -154,7 +158,7 @@ export function createHostAutomaticSwitchAdapters(
               lane: MANAGED_ACCOUNT_LANES[provider],
               settings: deps.settings,
               saveState: (patch) => {
-                store.updateSettings?.(patch)
+                writeHostSwitchState(store, patch)
               },
               rateLimits: deps.usageRateLimits(),
               markSignedOut: (id, signedOutAt) => selection.markAccountSignedOut(id, signedOutAt),
@@ -225,7 +229,7 @@ export function createHostAutomaticSwitchAdapters(
         },
         settings: deps.settings,
         saveState: (patch) => {
-          store.updateSettings?.(patch)
+          writeHostSwitchState(store, patch)
         },
         flushState: () =>
           store.flushPendingOrThrowAsync!({
@@ -242,7 +246,7 @@ export function createHostAutomaticSwitchAdapters(
   const dataAdapter = (provider: ManagedDataAccountProvider, label: string) =>
     createManagedDataSwitchAdapter(provider, label, {
       settings: deps.settings,
-      saveState: (patch) => deps.requireStore().updateSettings?.(patch),
+      saveState: (patch) => writeHostSwitchState(deps.requireStore(), patch),
       service: getManagedDataAccountService,
       stateKey: (now, extra) => deps.stateKey(provider, now, extra),
       now: Date.now
@@ -263,7 +267,7 @@ export function createHostAutomaticSwitchAdapters(
     const store = deps.requireStore()
     const recovery = new AutomaticAccountRecoveryCoordinator({
       settings: deps.settings,
-      saveState: (p) => store.updateSettings?.(p),
+      saveState: (p) => writeHostSwitchState(store, p),
       onSettingsChanged: store.onSettingsChanged ? (l) => store.onSettingsChanged!(l) : undefined,
       subscribeUsageEvents: (l) => subscribeOwnerUsageEvents(deps.terminalRuntime.accounts, l),
       rateLimits: deps.usageRateLimits,

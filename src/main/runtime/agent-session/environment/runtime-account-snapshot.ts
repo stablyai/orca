@@ -23,9 +23,25 @@ export function readStreamDataAccountsSnapshot(): Pick<AccountsSnapshot, 'openco
   return snapshot
 }
 
+export async function readStreamDataAccountsAsync(): Promise<
+  Pick<AccountsSnapshot, 'opencode' | 'devin'>
+> {
+  if (!hasAppEnvironment()) {
+    return {}
+  }
+  const service = getManagedDataAccountService()
+  const [opencode, devin] = await Promise.all([
+    service.listAsync('opencode').catch(() => undefined),
+    service.listAsync('devin').catch(() => undefined)
+  ])
+  return { ...(opencode && { opencode }), ...(devin && { devin }) }
+}
+
 export async function readRuntimeAccountsSnapshot(
   services: RuntimeAccountServices,
-  dataAccounts: () => Pick<AccountsSnapshot, 'opencode' | 'devin'>
+  dataAccounts: () =>
+    | Pick<AccountsSnapshot, 'opencode' | 'devin'>
+    | ReturnType<typeof readStreamDataAccountsAsync>
 ): Promise<RuntimeAccountsStreamSnapshot> {
   const { claudeAccounts, codexAccounts, rateLimits } = services
   let revision = 0
@@ -43,7 +59,7 @@ export async function readRuntimeAccountsSnapshot(
       const beforeRevision = revision
       const generations = rateLimits.getAccountRefreshGenerations()
       const accounts = {
-        ...dataAccounts(),
+        ...(await dataAccounts()),
         claude: await claudeAccounts.listAccountsAsync(),
         codex: await codexAccounts.listAccounts()
       }

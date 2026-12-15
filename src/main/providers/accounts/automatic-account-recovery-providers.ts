@@ -40,9 +40,24 @@ const ignoreMatch = <T>(p: Promise<T>, match: (e: unknown) => boolean): Promise<
 export async function recoverManagedHostAccount(
   provider: OrderedAccountProvider,
   deps: AutomaticAccountRecoveryDeps,
-  now: () => number
+  now: () => number,
+  current: () => boolean,
+  allowHandoff = true
 ): Promise<void> {
   const selection = deps.hostAccountSelection(provider)
+  if (!selection || !current()) {
+    return
+  }
+  const handoff = async () => {
+    if (!allowHandoff) {
+      return
+    }
+    await selection.whenAccountMutationIdle()
+    await recoverManagedHostAccount(provider, deps, now, current, false)
+  }
+  if (!selection.accountMutationIdle()) {
+    return handoff()
+  }
   const settings = deps.settings()
   const lane = MANAGED_ACCOUNT_LANES[provider]
   const currentId = hostSelectionId(provider, settings)
@@ -54,12 +69,11 @@ export async function recoverManagedHostAccount(
   const curIdx = currentId ? orderedIds.indexOf(currentId) : -1
   const launchEnv = deps.launchEnv(provider, settings)
   const launch =
-    selection?.accountMutationIdle() &&
     curIdx > 0 &&
     !(provider === 'claude' && CLAUDE_NON_SUBSCRIPTION_ENV.some((n) => launchEnv[n]?.trim()))
       ? await deps.hostLaunchHome(provider)
       : null
-  if (!selection || !launch || !isLegacyAgentSessionAccountHome(launch)) {
+  if (!launch || !isLegacyAgentSessionAccountHome(launch)) {
     return
   }
   const deadline = now() + SWITCH_LOCAL_OP_TIMEOUT_MS
@@ -79,6 +93,7 @@ export async function recoverManagedHostAccount(
       launchEnv,
       activeAccount: { id: currentId, home: launch.path, coveredBySystemDefault: covered },
       affectedChats: [],
+      onlyAboveCurrent: true,
       skipHistoryCheck: true,
       now: now()
     }),
@@ -90,10 +105,19 @@ export async function recoverManagedHostAccount(
     return
   }
   const superseded = new Error('Host account recovery superseded')
+  if (!current()) {
+    return
+  }
+  if (!selection.accountMutationIdle()) {
+    return handoff()
+  }
+  let interrupted = false
   const selectP = selection.selectHostAccountIfIdle(candidateId, (idle) => {
     const l = deps.settings()
+    interrupted = !idle()
     if (
-      !idle() ||
+      interrupted ||
+      !current() ||
       l.automaticAccountSwitching !== true ||
       !sameAutomaticSwitchSettings(provider, settings, l, lane) ||
       hostSelectionId(provider, l) !== currentId
@@ -104,6 +128,9 @@ export async function recoverManagedHostAccount(
   const moved = selectP
     ? await ignoreMatch(boundedSwitchAwait(selectP, deadline, now), (e) => e === superseded)
     : undefined
+  if (interrupted) {
+    return handoff()
+  }
   if (moved?.activeAccountId === candidateId && provider === 'claude') {
     deps.onAutomaticClaudeAccountSelected?.()
   }
@@ -195,29 +222,28 @@ export async function recoverAntigravityHostAccount(
   })
 }
 
-export async function recoverOpenCodeHostAccount(
+export function recoverOpenCodeHostAccount(
   deps: AutomaticAccountRecoveryDeps,
-  now: () => number
+  now: () => number,
+  current: () => boolean
 ): Promise<void> {
-  const s = deps.settings()
-  const svc = deps.managedDataService()
-  const st = svc.list('opencode')
-  const curIdx = st.activeAccountId ? st.accounts.findIndex((a) => a.id === st.activeAccountId) : -1
-  const usable = (cfg: typeof s, id: string) =>
-    !readPausedAccountIds(cfg, 'opencode').has(id) &&
-    !((cfg.accountCooldowns?.opencode?.[id] ?? 0) > now())
-  const target =
-    s.automaticAccountSwitching === true && curIdx > 0
-      ? st.accounts.slice(0, curIdx).find((a) => a.signedOutAt === undefined && usable(s, a.id))
-      : undefined
-  if (target) {
-    await svc.select(
-      'opencode',
-      target.id,
-      (cur) =>
-        cur === st.activeAccountId &&
-        deps.settings().automaticAccountSwitching === true &&
-        usable(deps.settings(), target.id)
-    )
-  }
+  return deps.managedDataService().recoverOpenCode(({ accounts, activeAccountId }) => {
+    if (!current() || !activeAccountId) {
+      return undefined
+    }
+    const index = accounts.findIndex((a) => a.id === activeAccountId)
+    if (index <= 0) {
+      return undefined
+    }
+    const settings = deps.settings()
+    const paused = readPausedAccountIds(settings, 'opencode')
+    return accounts
+      .slice(0, index)
+      .find(
+        (a) =>
+          a.signedOutAt === undefined &&
+          !paused.has(a.id) &&
+          !((settings.accountCooldowns?.opencode?.[a.id] ?? 0) > now())
+      )?.id
+  })
 }

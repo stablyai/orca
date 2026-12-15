@@ -50,6 +50,17 @@ export function hostSelectionId(
         null)
 }
 
+export function writeHostSwitchState<T extends Pick<FloorSettings, 'accountCooldowns'>>(
+  store: { updateSettings?: (patch: T, options?: { notifyListeners?: boolean }) => unknown },
+  patch: T
+): void {
+  if ('accountCooldowns' in patch) {
+    store.updateSettings?.(patch, { notifyListeners: true })
+  } else {
+    store.updateSettings?.(patch)
+  }
+}
+
 const KEY = 'accounts'
 
 /** Serializes one provider's account changes and keeps a person's apart from the automatic switch's. */
@@ -60,13 +71,19 @@ export class HostAccountMutationQueue {
     private readonly provider: OrderedAccountProvider,
     private readonly store: {
       getSettings: () => HostSelectionSettings & FloorSettings
-      updateSettings: (patch: FloorSettings) => unknown
+      updateSettings: (patch: FloorSettings, options?: { notifyListeners?: boolean }) => unknown
     },
     /** Whether a saved account runs on the System default login, which then holds its mark. */
     private readonly coveredBySystemDefault: (accountId: string) => boolean = () => false
   ) {}
 
   readonly idle = (): boolean => !this.queue.has(KEY)
+
+  async whenIdle(): Promise<void> {
+    while (this.queue.has(KEY)) {
+      await this.queue.get(KEY)
+    }
+  }
 
   /** A person's change (pick, add, sign in again, remove). When it leaves the host on another
    *  account, quota stops up to then no longer switch it: only a later stop may override it.
@@ -87,7 +104,7 @@ export class HostAccountMutationQueue {
         const settings = this.store.getSettings()
         const picked = hostSelectionId(this.provider, settings)
         if (picked !== before) {
-          this.store.updateSettings({
+          writeHostSwitchState(this.store, {
             ...dismissAutomaticAccountSwitchCuts(settings, [this.provider]),
             ...this.pickedAccountMarkCleared(settings, picked)
           })
@@ -99,7 +116,7 @@ export class HostAccountMutationQueue {
         ) {
           const cleared = this.pickedAccountMarkCleared(settings, picked)
           if (cleared) {
-            this.store.updateSettings(cleared)
+            writeHostSwitchState(this.store, cleared)
           }
         }
       }
