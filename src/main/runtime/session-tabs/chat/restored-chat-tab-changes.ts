@@ -164,14 +164,33 @@ export abstract class OrcaRuntimeWithStructuredSessionTabProjection extends Orca
   }
 
   /** The window follows a listed active chat only on its own intent (#5435), so a focused launch names it.
-   *  `inPlace` selects it in its own workspace while the window stays where it is. */
+   *  `inPlace` selects it in its own workspace while the window stays where it is. True when a window
+   *  took the request. */
   focusLaunchedChatInHostWindow(
     worktreeId: string,
     sessionId: string,
     options: FocusEditorTabOptions = { userInitiated: true }
-  ): void {
+  ): boolean {
     const tabId = structuredAgentSessionHostTabId(sessionId)
-    this.windowNotifierFor(worktreeId)?.focusEditorTab?.(tabId, worktreeId, options)
+    return this.windowNotifierFor(worktreeId)?.focusEditorTab?.(tabId, worktreeId, options) === true
+  }
+
+  /** Shows an open chat's workspace and selects its tab, as `focusTerminal` reveals a pane: false when
+   *  the tab is not open, no window took it, or a newer focus request won. */
+  async focusStructuredAgentSessionTab(workspaceId: string, sessionId: string): Promise<boolean> {
+    // A closed chat must not cancel a pending focus it would never claim.
+    if (!this.hasPublishedStructuredAgentSessionTab(workspaceId, sessionId)) {
+      return false
+    }
+    return this.terminalFocusNavigationCoalescer.run({
+      key: sessionId,
+      resolveSuperseded: () => false,
+      run: async (ctx) =>
+        ctx.isCurrent() &&
+        this.hasPublishedStructuredAgentSessionTab(workspaceId, sessionId) &&
+        this.focusLaunchedChatInHostWindow(workspaceId, sessionId) &&
+        ctx.isCurrent()
+    })
   }
 
   currentLocalStructuredSessionPresentation(
