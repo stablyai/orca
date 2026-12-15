@@ -56,13 +56,15 @@ export function useStructuredAgentSessionTranscript({
   const window = useStructuredAgentSessionHistoryWindow(target, sessionId, epoch)
   const shown = window.state
   const contextClear = useNativeChatContextClearFloor(epoch, shown?.items ?? chat.journalItems)
-  // Project since the latest /clear, add a notice only for cut turns without an explaining row, and fold each restart's resume into one row.
-  const transcriptItems = useMemo(
-    () =>
-      withNativeChatRestartContinuationRows(
-        withNativeChatCutTurnNotices(contextClear.rows, { agentName })
-      ),
+  // Project since the latest /clear and add a notice only for cut turns without an explaining row.
+  const structureItems = useMemo(
+    () => withNativeChatCutTurnNotices(contextClear.rows, { agentName }),
     [agentName, contextClear.rows]
+  )
+  // Shown rows fold each restart's resume into one row; requests and failures read the rows unfolded.
+  const transcriptItems = useMemo(
+    () => withNativeChatRestartContinuationRows(structureItems),
+    [structureItems]
   )
   const submissions = shown?.submissions ?? chat.submissions
   const messages = useStructuredAgentSessionMessages(
@@ -81,6 +83,7 @@ export function useStructuredAgentSessionTranscript({
     : live
   return {
     contextClear,
+    structureItems,
     transcriptItems,
     messages,
     submissions,

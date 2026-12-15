@@ -21,6 +21,7 @@ import {
   AGENT_SESSION_RESTART_NOT_CONNECTED_NOTE,
   isRestartContinuationInstruction
 } from '../../../agent-session/lifecycle/stopping/agent-session-restart-continuation'
+import { hostStatesTurnScopes } from '../turns/native-chat-turn-membership'
 import { RESTART_CONTINUATION_ROW_PREFIX } from '../../../agent-session/lifecycle/stopping/agent-session-stop-row-identity'
 import {
   noteStreamedTextRevision,
@@ -49,7 +50,6 @@ function isInstruction(item: AgentJournalRenderItem): boolean {
 function isRestartNote(item: AgentJournalRenderItem): boolean {
   const identity = parseAgentJournalItemKey(item.itemId)
   return (
-    item.body.kind === 'status' &&
     identity?.provider === 'orca' &&
     identity.clientMessageId.startsWith(RESTART_CONTINUATION_ROW_PREFIX)
   )
@@ -64,12 +64,25 @@ type Episode = {
 
 const rowCache = new WeakMap<
   AgentJournalRenderItem,
-  { outcome?: AgentJournalRenderItem; failed?: AgentJournalRenderItem; row: AgentJournalRenderItem }
+  {
+    outcome?: AgentJournalRenderItem
+    failed?: AgentJournalRenderItem
+    statesScopes: boolean
+    row: AgentJournalRenderItem
+  }
 >()
 
-function episodeRow({ first, outcome, failed }: Episode): AgentJournalRenderItem {
+function episodeRow(
+  { first, outcome, failed }: Episode,
+  statesScopes: boolean
+): AgentJournalRenderItem {
   const cached = rowCache.get(first)
-  if (cached && cached.outcome === outcome && cached.failed === failed) {
+  if (
+    cached &&
+    cached.outcome === outcome &&
+    cached.failed === failed &&
+    cached.statesScopes === statesScopes
+  ) {
     return cached.row
   }
   const note = outcome?.body.kind === 'status' ? outcome.body : undefined
@@ -105,9 +118,10 @@ function episodeRow({ first, outcome, failed }: Episode): AgentJournalRenderItem
     sequence: first.sequence,
     ...(first.sequenceIndex === undefined ? {} : { sequenceIndex: first.sequenceIndex }),
     observedAt: (outcome ?? first).observedAt,
-    turnScope: AGENT_JOURNAL_THREAD_SCOPE
+    // A scope on a journal that states none would change how every other row is placed.
+    ...(statesScopes ? { turnScope: AGENT_JOURNAL_THREAD_SCOPE } : {})
   }
-  rowCache.set(first, { outcome, failed, row })
+  rowCache.set(first, { outcome, failed, statesScopes, row })
   return row
 }
 
@@ -126,9 +140,11 @@ function placeEpisodes(items: readonly AgentJournalRenderItem[]): Placement | nu
       instructed = false
       return
     }
-    const note = !instruction && isRestartNote(item)
+    // Only status rows can be notes or failed starts; skip parsing every other row's key.
+    const status = !instruction && item.body.kind === 'status'
+    const note = status && isRestartNote(item)
     const failedStart =
-      instructed && !instruction && !note && isStructuredAgentSessionStartFailureRow(item.itemId)
+      status && instructed && !note && isStructuredAgentSessionStartFailureRow(item.itemId)
     if (!instruction && !note && !failedStart) {
       return
     }
@@ -149,13 +165,14 @@ function placeEpisodes(items: readonly AgentJournalRenderItem[]): Placement | nu
   if (folded.size === 0) {
     return null
   }
+  const statesScopes = hostStatesTurnScopes(items)
   const at = new Int32Array(items.length)
   const rows = new Map<number, AgentJournalRenderItem>()
   let position = 0
   items.forEach((_item, index) => {
     const episode = starts.get(index)
     if (episode) {
-      rows.set(index, episodeRow(episode))
+      rows.set(index, episodeRow(episode, statesScopes))
       at[index] = position++
     } else {
       at[index] = folded.has(index) ? -1 : position++

@@ -66,5 +66,7 @@ it('shows one row per restart, with the latest outcome, and leaves user messages
   expect(failed!.body).toMatchObject({ text: REFUSED, failure: { kind: 'providerStartFailed' } })
   // Retries update the same row rather than adding one.
   expect(retried!.itemId).toContain(firstTry.itemId)
+  // This journal states no turn scopes, so the row adds none that would regroup every other row.
+  expect(retried!.turnScope).toBeUndefined()
   expect(withNativeChatRestartContinuationRows([asked, reply])).toEqual([asked, reply])
 })
