@@ -27959,6 +27959,8 @@
       "pending": "Finish or cancel the current sign-in first.",
       "busy": "Wait for the account update to finish.",
       "signInCodex": "Sign in with Codex",
+      "signInCodexBrowser": "Sign in via browser",
+      "signInCodexDevice": "Sign in with a device code",
       "reapply": "Reapply account",
       "loadError": "Could not load accounts"
     },
@@ -28248,6 +28250,7 @@
       "cancelFailed": "Could not reach the server to cancel yet.",
       "cancel": "Cancel",
       "errors": {
+        "codexPort": "Orca could not listen on port 1455 on this device. Close any other Codex login or choose “Sign in with a device code”.",
         "ownerSilent": "The device that started this sign-in stopped answering.",
         "superseded": "An account change on this host stopped the sign-in. Start it again.",
         "noPrompt": "The server's login command didn't show a sign-in link within a minute. Update Orca on the server, then try again.",

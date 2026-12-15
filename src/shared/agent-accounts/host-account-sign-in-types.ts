@@ -5,6 +5,12 @@ import type {
 
 export type HostAccountSignInProvider = 'claude' | 'codex'
 
+export type HostAccountSignInOptions = {
+  accountId?: string
+  /** Only for adding a Codex account from a paired desktop. */
+  codexBrowser?: true
+}
+
 export type HostAccountSignInPhase =
   | 'starting'
   | 'waiting'
@@ -20,13 +26,15 @@ export type HostAccountSignInPrompt = {
   userCode: string | null
   /** Claude shows a code after sign-in that has to come back to the host. */
   needsCode: boolean
+  /** The desktop sends the authorization code from its loopback listener. */
+  codexBrowser?: true
 }
 
 /** How a login running on the host reaches the person signing in elsewhere. */
 export type HostAccountSignInChannel = {
   signal: AbortSignal
   onPrompt: (prompt: HostAccountSignInPrompt) => void
-  /** The code the person pasted back; rejects if the flow ends first. */
+  /** The code returned by the initiating client. Rejects if the flow ends first. */
   nextCode: () => Promise<string>
 }
 

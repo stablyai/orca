@@ -156,7 +156,7 @@ export function renderCodexAccountRow(
       `reauth:${account.id}`,
       () =>
         accountOwner.kind === 'environment'
-          ? signInCodexAccountOnHost(accountOwner, account.id)
+          ? signInCodexAccountOnHost(accountOwner, { accountId: account.id })
           : window.api.codexAccounts.reauthenticate({
               accountId: account.id
             }),

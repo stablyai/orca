@@ -42,12 +42,15 @@ export type CodexAppServerInvocation = {
   treeKillOnFinish?: boolean
   allowHost?: boolean
   /** Server notifications (no id), e.g. skills/changed; server requests are not delivered. */
-  onNotification?: (method: string) => void
+  onNotification?: (method: string, params?: unknown) => void
+  /** A caller awaiting a notification has no pending request to reject on exit. */
+  onClose?: () => void
 }
 
 type JsonRpcResponse = {
   id?: number
   method?: unknown
+  params?: unknown
   result?: unknown
   error?: { code?: number; message?: string }
 }
@@ -142,11 +145,10 @@ async function runCodexAppServerSessionOnce<T>(
   // close guarantees complete stderr for classifying missing-subcommand versus transient failure.
   child.on('close', () => {
     failPending(buildEarlyExitError())
+    invocation.onClose?.()
   })
   // Exit can race stdin.write(); reject RPCs on EPIPE instead of leaving an unhandled stream error.
-  child.stdin.on('error', (error) => {
-    failPending(error)
-  })
+  child.stdin.on('error', failPending)
 
   createProviderRecordReader({
     stdout: child.stdout,
@@ -157,7 +159,7 @@ async function runCodexAppServerSessionOnce<T>(
       const message = parsed as JsonRpcResponse
       if (typeof message.id !== 'number') {
         if (typeof message.method === 'string') {
-          invocation.onNotification?.(message.method)
+          invocation.onNotification?.(message.method, message.params)
         }
         return
       }

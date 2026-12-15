@@ -5,6 +5,7 @@ import {
   HOST_ACCOUNT_SIGN_IN_OWNER_SILENCE_MS,
   isHostAccountSignInPage,
   type HostAccountSignInChannel,
+  type HostAccountSignInOptions,
   type HostAccountSignInPrompt,
   type HostAccountSignInProvider,
   type HostAccountSignInStatus
@@ -27,7 +28,7 @@ type HostAccountSignInResult = Pick<HostAccountSignInStatus, 'claude' | 'codex'>
 export type HostAccountSignInRunner = (
   provider: HostAccountSignInProvider,
   channel: HostAccountSignInChannel,
-  accountId: string | undefined
+  options: HostAccountSignInOptions | undefined
 ) => Promise<HostAccountSignInResult>
 
 /** Whether a client elsewhere can sign accounts in on a host running `platform`. */
@@ -42,19 +43,19 @@ export class HostAccountSignInFlows extends CallerOwnedSignInFlows<
   HostAccountSignInPrompt,
   string,
   HostAccountSignInResult,
-  string
+  HostAccountSignInOptions
 > {
   constructor(run: HostAccountSignInRunner, platform: NodeJS.Platform = process.platform) {
     super(run, {
-      refuseStart: (accountId) =>
+      refuseStart: (options) =>
         hostAccountSignInRunsOn(platform)
           ? null
-          : accountId
+          : options?.accountId
             ? 'Signing in again from another device is not available on Windows hosts yet. Sign in again on that host.'
             : 'Adding accounts from another device is not available on Windows hosts yet. Run `orca account add` in a terminal on that host.',
-      startKey: (accountId) => accountId,
+      startKey: (options) => JSON.stringify([options?.accountId, options?.codexBrowser]),
       acceptsPrompt: (provider, prompt) => isHostAccountSignInPage(provider, prompt.url),
-      acceptsCode: (prompt) => prompt?.needsCode === true,
+      acceptsCode: (prompt) => prompt?.needsCode === true || prompt?.codexBrowser === true,
       describeFailure,
       promptDeadlineMs: PROMPT_DEADLINE_MS,
       ownerSilenceMs: HOST_ACCOUNT_SIGN_IN_OWNER_SILENCE_MS,

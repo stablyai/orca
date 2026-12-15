@@ -17,6 +17,7 @@ import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accou
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import type {
   HostAccountSignInChannel,
+  HostAccountSignInOptions,
   HostAccountSignInProvider,
   HostAccountSignInStatus
 } from '../../../../shared/agent-accounts/host-account-sign-in-types'
@@ -285,16 +286,16 @@ export class RuntimeAccountController {
     return this.requireServices().claudeAccounts.cancelSignIn(signIn)
   }
 
-  /** Adds, or re-authenticates `accountId`, a host account whose login a client on another device finishes. */
+  /** Adds or re-authenticates a host account from another device. */
   async runHostSignIn(
     provider: HostAccountSignInProvider,
     channel: HostAccountSignInChannel,
-    accountId?: string
+    options?: HostAccountSignInOptions
   ): Promise<Pick<HostAccountSignInStatus, 'claude' | 'codex'>> {
     const { claudeAccounts, codexAccounts } = this.requireServices()
     return provider === 'claude'
-      ? { claude: await claudeAccounts.signInWithPastedCode(channel, accountId) }
-      : { codex: await codexAccounts.signInWithDeviceCode(channel, accountId) }
+      ? { claude: await claudeAccounts.signInWithPastedCode(channel, options?.accountId) }
+      : { codex: await codexAccounts.signInOnHost(channel, options) }
   }
 
   removeCodex(accountId: string): Promise<CodexRateLimitAccountsState> {
