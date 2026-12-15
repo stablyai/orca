@@ -1,3 +1,4 @@
+import { renderPullError } from '@/lib/source-control/remote/render-pull-error'
 import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import { gitOperationExecutionHostId, resolveGitOperationTarget } from './git-operation-target'
@@ -91,7 +92,7 @@ export function createGitRemotePushPull(
           pushTarget
         )
       } catch (error) {
-        toast.error(resolveRemoteOperationErrorMessage(error))
+        toast.error(renderPullError(resolveRemoteOperationErrorMessage(error)))
         throw error
       } finally {
         endRemoteOperation()

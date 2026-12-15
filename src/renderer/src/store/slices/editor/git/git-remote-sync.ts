@@ -1,3 +1,4 @@
+import { renderPullError } from '@/lib/source-control/remote/render-pull-error'
 import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import { gitOperationExecutionHostId, resolveGitOperationTarget } from './git-operation-target'
@@ -59,7 +60,12 @@ export function createGitRemoteSync(
         }
       } catch (error) {
         toast.error(
-          resolveRemoteOperationErrorMessage(error, { isSync: true, isSyncPushStage: inPushStage })
+          renderPullError(
+            resolveRemoteOperationErrorMessage(error, {
+              isSync: true,
+              isSyncPushStage: inPushStage
+            })
+          )
         )
         throw inPushStage ? markSyncPushStageError(error) : error
       } finally {
