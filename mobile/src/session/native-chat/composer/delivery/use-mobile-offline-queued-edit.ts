@@ -24,13 +24,20 @@ const canSave = (text: string, draft: EditInputs): boolean =>
   draft.files.every(({ path }) => path !== null) &&
   Boolean(text.trim() || draft.images.length || draft.files.length)
 
-/** The card's new body, or undefined while it can't be saved yet. */
-function editBody(edit: Edit): Parameters<typeof finishMobileNativeChatOfflineEdit>[2] {
+/** The card's new body, or undefined while it can't be saved yet. `leaving` keeps what is
+ *  finished (an upload still going is dropped) so the edit, not the original, is what sends. */
+function editBody(
+  edit: Edit,
+  leaving = false
+): Parameters<typeof finishMobileNativeChatOfflineEdit>[2] {
   const draft = readMobileNativeChatDraftInputs(edit.key)
-  if (!canSave(edit.text, draft)) {
+  const kept = leaving
+    ? { ...draft, pending: 0, files: draft.files.filter(({ path }) => path !== null) }
+    : draft
+  if (!canSave(edit.text, kept)) {
     return undefined
   }
-  const { images, files, skills } = draft
+  const { images, files, skills } = kept
   const skillOrigin = leadingToken(edit.text) === edit.origin ? edit.origin : null
   return { text: edit.text, images, files, skills, skillOrigin }
 }
@@ -64,9 +71,9 @@ export function useMobileOfflineQueuedEdit(
       liveScope.current = null
       const current = active.current
       active.current = null
-      // Leaving keeps the edit, so the unedited original can't send in its place.
+      // Leaving keeps the edit, so the unedited original can't send in its place; an emptied one keeps the original.
       if (current) {
-        closeOfflineEdit(current, editBody(current))
+        closeOfflineEdit(current, editBody(current, true))
       }
     }
   }, [scope])
