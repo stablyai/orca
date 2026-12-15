@@ -120,7 +120,12 @@ export function installSecondaryWindowQuitCloseLifecycle(args: {
     if (typeof requestId === 'number' && requestId > lastAcknowledgedRequestId) {
       lastAcknowledgedRequestId = requestId
     }
-    quitAckWatchdog.acknowledge(requestId)
+    // Deliberately do not clear the quit watchdog on acknowledgment. The renderer acks the close
+    // request immediately, but confirmation (window:confirm-close) may not follow if a guard
+    // hangs or a save dialog is shown. The watchdog must stay armed so a quit that never
+    // confirms is bounded and the window is force-destroyed instead of leaving the process alive.
+    // The watchdog is cleared on confirmation (onConfirmClose), quit abort (abortQuit), or
+    // quit-attempt abort (onQuitAttemptAborted).
   }
 
   const onConfirmClose = (event: IpcMainEvent): void => {
