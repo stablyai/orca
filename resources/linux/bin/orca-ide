@@ -114,7 +114,9 @@ if [ "$USE_ELECTRON_ONLY" -eq 0 ] && [ "${ORCA_DISABLE_BUN_AOT_RUNTIME:-}" != "1
 	fi
 	AOT_ROOTS=()
 	for AOT_USER_DATA in "${AOT_CANDIDATES[@]}"; do
-		if [ -n "$AOT_USER_DATA" ] && [ -d "$AOT_USER_DATA/runtime/bun-aot" ]; then
+		[ -n "$AOT_USER_DATA" ] || continue
+		# Once a root exists, leave later profiles untouched until fallback is needed.
+		if [ "${#AOT_ROOTS[@]}" -gt 0 ] || [ -d "$AOT_USER_DATA/runtime/bun-aot" ]; then
 			AOT_ROOTS+=("$AOT_USER_DATA/runtime/bun-aot")
 		fi
 	done
