@@ -8,11 +8,7 @@ import type {
   AgentMenuRowsTarget,
   NewTabAgentMenuModel
 } from '../agent/launch-menu/new-tab-agent-menu-model'
-import {
-  botAgentChoices,
-  botSavedAgentUnavailable,
-  readyBotDefaultAgent
-} from '../../../../shared/bots/bot-agent-choices'
+import { botAgentChoices, readyBotDefaultAgent } from '../../../../shared/bots/bot-agent-choices'
 import { useWslHostDistro } from '@/components/wsl-host-mark/WslHostMark'
 
 export type BotAgentMenu = {
@@ -22,10 +18,17 @@ export type BotAgentMenu = {
    *  (`readyBotDefaultAgent`); while the menu loads, the host's default as known so far, so New bot
    *  doesn't open on another agent first. */
   defaultAgent: BotAgent | undefined
+  /** The agents the host's own Agent settings turn off. */
+  disabledAgents: readonly string[] | null | undefined
 }
 
-/** The host's agent menu as a bot's folder workspace there sees it, and the host's agent preferences. */
-function useBotHostAgentMenuObservation(hostId: ExecutionHostId, open: boolean) {
+/** The host's agent menu, for the bot agent picker, and the agents a bot can be set to there. */
+export function useBotAgentMenu(
+  hostId: ExecutionHostId,
+  open: boolean,
+  current?: BotAgent,
+  installedOnly = false
+): BotAgentMenu {
   // A bot lives in a folder workspace on its host.
   const home = useMemo<AgentMenuRowsTarget>(
     () => ({ workspace: { kind: 'folder', executionHostId: hostId } }),
@@ -37,17 +40,9 @@ function useBotHostAgentMenuObservation(hostId: ExecutionHostId, open: boolean) 
       ? { kind: 'runtime', environmentId: target.environmentId }
       : target
   }, [hostId])
-  return useAgentMenuObservation(home, open, detection, { offerAgentSetup: true })
-}
-
-/** The host's agent menu, for the bot agent picker, and the agents a bot can be set to there. */
-export function useBotAgentMenu(
-  hostId: ExecutionHostId,
-  open: boolean,
-  current?: BotAgent,
-  installedOnly = false
-): BotAgentMenu {
-  const { model, preferences } = useBotHostAgentMenuObservation(hostId, open)
+  const { model, preferences } = useAgentMenuObservation(home, open, detection, {
+    offerAgentSetup: true
+  })
   const hostDefault = preferences.defaultTuiAgent
   return {
     model,
@@ -57,24 +52,8 @@ export function useBotAgentMenu(
         ? readyBotDefaultAgent(model, model.defaultTuiAgent)
         : hostDefault && isBotAgent(hostDefault)
           ? hostDefault
-          : undefined
-  }
-}
-
-/** An existing bot's Settings picker: the agents its host runs as it is now, not chats that would
- *  install one first, then the bot's own agent, with why that one can't run there. */
-export function useBotSettingsAgentMenu(
-  hostId: ExecutionHostId,
-  current: BotAgent
-): Pick<BotAgentMenu, 'model' | 'choices'> & {
-  unavailable: ReturnType<typeof botSavedAgentUnavailable>
-} {
-  const { model, preferences } = useBotHostAgentMenuObservation(hostId, true)
-  const ready = botAgentChoices(model, undefined, true)
-  return {
-    model,
-    choices: ready.includes(current) ? ready : [...ready, current],
-    unavailable: botSavedAgentUnavailable(current, model, ready, preferences.disabledTuiAgents)
+          : undefined,
+    disabledAgents: preferences.disabledTuiAgents
   }
 }
 

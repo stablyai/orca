@@ -274,16 +274,14 @@ export function botAgentsNotRunnable(
   return unavailable
 }
 
-/** Why an existing bot's `agent` can't run on its host as it is now, given the agents that can
- *  (`ready`): off when the host's Agent settings turn it off, else its agent row's reason; none
- *  while it can or the menu loads. */
+/** Why an existing bot's `agent` can't run on its host as it is now: off when the host's Agent
+ *  settings turn it off, else its agent row's reason; none while it can or the menu loads. */
 export function botSavedAgentUnavailable(
   agent: BotAgent,
   model: BotAgentMenuModel,
-  ready: readonly BotAgent[],
   disabled: readonly string[] | null | undefined
 ): ChatUnavailableReason | 'off' | undefined {
-  const check = botAgentAvailability(agent, model, ready)
+  const check = botAgentAvailability(agent, model, botAgentChoices(model, undefined, true))
   if (check.kind !== 'unavailable' || model.state !== 'settled') {
     return undefined
   }

@@ -288,7 +288,6 @@ describe('botSavedAgentUnavailable', () => {
       'off'
     ]
   ])('%s', (_case, model, disabled, expected) => {
-    const ready = botAgentChoices(model, undefined, true)
-    expect(botSavedAgentUnavailable('claude', model, ready, disabled)).toBe(expected)
+    expect(botSavedAgentUnavailable('claude', model, disabled)).toBe(expected)
   })
 })

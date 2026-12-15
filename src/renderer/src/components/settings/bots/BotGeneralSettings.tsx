@@ -4,7 +4,7 @@ import { Check, Settings, TriangleAlert } from 'lucide-react'
 import { toast } from 'sonner'
 import { PermissionDefaultBadge } from '@/components/agent/launch-settings/AgentPermissionChoiceItems'
 import { useConfirmBotAgentSwitch } from '@/components/bots/bot-home-chat-confirm'
-import { useBotSettingsAgentMenu } from '@/components/bots/use-bot-agent-choices'
+import { useBotAgentMenu } from '@/components/bots/use-bot-agent-choices'
 import { BotAgentLaunchPicker, type BotAgentSetup } from '@/components/bots/BotAgentLaunchPicker'
 import {
   botDefaultPermissionBadgeLabel,
@@ -44,6 +44,7 @@ import {
 } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
+import { botSavedAgentUnavailable } from '../../../../../shared/bots/bot-agent-choices'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { useBotSettingsModel } from './use-bot-settings-model'
 
@@ -52,16 +53,18 @@ type Update = (updates: BotUpdateParams['updates']) => Promise<Bot | null>
 /** Agent and model: the picker, under its label at any width; switching agents asks first. */
 export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }): React.JSX.Element {
   const t = useTranslate()
-  const menu = useBotSettingsAgentMenu(bot.hostId, bot.agent)
+  // Like New bot on WSL: only agents that run as the host is now, then the bot's own.
+  const menu = useBotAgentMenu(bot.hostId, true, bot.agent, true)
+  const reason = botSavedAgentUnavailable(bot.agent, menu.model, menu.disabledAgents)
   const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
   const defaultModelHint = useBotSettingsModel(bot, worktreeId)
   const confirmAgentSwitch = useConfirmBotAgentSwitch()
   // The field keeps the bot's agent; this says under it why that agent can't run here as it is now.
   const unavailable =
-    menu.unavailable === 'off'
+    reason === 'off'
       ? t('components.native-chat.botCreateOffer.agentOff', 'Off in Agent settings')
-      : menu.unavailable
-        ? chatUnavailableLabel(menu.unavailable, t)
+      : reason
+        ? chatUnavailableLabel(reason, t)
         : undefined
   // The permission has its own subpage; the picker sets the agent and what it runs on.
   const setAgentSetup = async ({ agent, launch }: BotAgentSetup): Promise<void> => {
