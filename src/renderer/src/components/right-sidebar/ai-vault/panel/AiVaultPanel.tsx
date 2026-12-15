@@ -1,4 +1,7 @@
-import { useAiVaultClaudeAccountFilter } from '../scope/ai-vault-claude-account-filter'
+import {
+  setAiVaultClaudeAccountFilter,
+  useAiVaultClaudeAccountFilter
+} from '../scope/ai-vault-claude-account-filter'
 import { useMemo, useRef } from 'react'
 import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store/index'
@@ -225,16 +228,21 @@ export default function AiVaultPanel({
   })
   // The Session History picker always hides empty sessions, so the sidebar's empty-session setting does not apply.
   const alwaysHideEmptySessions = resumeHere !== undefined
-  const viewAdjustmentCount = countAiVaultViewAdjustments({
-    agents,
-    group,
-    hideEmptySessions: alwaysHideEmptySessions
-      ? DEFAULT_AI_VAULT_HIDE_EMPTY_SESSIONS
-      : hideEmptySessions,
-    sessionLimit
-  })
-
   const claudeAccount = useAiVaultClaudeAccountFilter()
+  // The account filter is an adjustment too, so the badge shows it and Reset view clears it.
+  const viewAdjustmentCount =
+    countAiVaultViewAdjustments({
+      agents,
+      group,
+      hideEmptySessions: alwaysHideEmptySessions
+        ? DEFAULT_AI_VAULT_HIDE_EMPTY_SESSIONS
+        : hideEmptySessions,
+      sessionLimit
+    }) + (claudeAccount === undefined ? 0 : 1)
+  const resetView = (): void => {
+    resetViewOptions()
+    setAiVaultClaudeAccountFilter(undefined)
+  }
   const { filteredSessions, groups } = useAiVaultPanelSessions(sessions, listMode, group, {
     query,
     agents,
@@ -308,7 +316,7 @@ export default function AiVaultPanel({
         onGroupChange={setGroup}
         onHideEmptySessionsChange={alwaysHideEmptySessions ? undefined : setHideEmptySessions}
         onSessionLimitChange={setSessionLimit}
-        onReset={resetViewOptions}
+        onReset={resetView}
         onRefresh={() => (searching ? search.retry() : void refresh({ force: true }))}
       />
 

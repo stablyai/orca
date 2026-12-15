@@ -213,8 +213,12 @@ export class ClaudeProfileRouter {
     return this.describe(accountId).home
   }
 
-  async prepareAccount(accountId: string): Promise<string> {
+  /** strict first drops the earlier setup's marker, so no launch trusts it while this one runs. */
+  async prepareAccount(accountId: string, strict = false): Promise<string> {
     const profile = this.describe(accountId)
+    if (strict) {
+      await profileLifecycle.invalidateProfileSetup(profile, this.setups)
+    }
     const report = await this.setUp(profile).catch(() => null)
     if (report?.outcome !== 'prepared') {
       throw new Error(CLAUDE_PROFILE_SETUP_FAILED_MESSAGE)

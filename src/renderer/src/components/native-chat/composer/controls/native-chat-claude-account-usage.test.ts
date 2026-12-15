@@ -50,11 +50,33 @@ describe('claudeChatAccountUsage', () => {
     })
     expect(claudeChatAccountUsage(wsl, settings, 'work', NOW).kind).toBe('not-read')
 
+    // A live reading that names no account may be System default's.
+    const unnamed = createEmptyRateLimitState({
+      claude: { ...reading(40, host('work')), usageMetadata: undefined }
+    })
+    expect(claudeChatAccountUsage(unnamed, settings, 'work', NOW).kind).toBe('not-read')
+
     const own = createEmptyRateLimitState({ claude: reading(100, host('work')) })
     expect(claudeChatAccountUsage(own, settings, 'work', NOW)).toMatchObject({
       kind: 'windows',
       limited: true,
       stale: false
     })
+  })
+
+  it('stops flagging a spent window once it resets', () => {
+    const settings = { activeClaudeManagedAccountId: 'work' }
+    const spentWeekly = reading(10, host('work'))
+    spentWeekly.weekly = {
+      usedPercent: 100,
+      windowMinutes: 10080,
+      resetsAt: NOW,
+      resetDescription: null
+    }
+    const state = createEmptyRateLimitState({ claude: spentWeekly })
+    expect(claudeChatAccountUsage(state, settings, 'work', NOW - 1)).toMatchObject({
+      limited: true
+    })
+    expect(claudeChatAccountUsage(state, settings, 'work', NOW)).toMatchObject({ limited: false })
   })
 })

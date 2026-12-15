@@ -10,6 +10,9 @@ import { getClaudeProfileRouter } from './claude-profile-installed-router'
 export type ClaudeBoundTerminalRoute = {
   envPatch: ClaudeEnvPatch
   preparation: ClaudeRuntimeAuthPreparation
+  /** Settles when the account's folder is set up; a direct claude launch must wait for it, since
+   *  a refused setup can leave the account on shared history. */
+  ready: Promise<void>
 }
 
 /** Null leaves the terminal on the selection: no binding, no router, or a WSL lane, which a host
@@ -25,8 +28,9 @@ export function claudeBoundTerminalRoute(
     return null
   }
   const home = router.accountHome(binding.accountId)
-  // Why not awaited: setup can take seconds, and the terminal opens either way.
-  void router.prepareAccount(binding.accountId).catch((error: unknown) => {
+  const ready = router.prepareAccount(binding.accountId).then(() => undefined)
+  // Why not awaited here: setup can take seconds, and a plain shell opens either way.
+  ready.catch((error: unknown) => {
     console.warn('[claude-profile] Could not set up the project Claude account:', error)
   })
   // Why the empty pointer: the `claude` shell function would otherwise re-read the selection.
@@ -40,6 +44,7 @@ export function claudeBoundTerminalRoute(
       wslLinuxConfigDir: null,
       envPatch,
       provenance: `profile:${binding.accountId}`
-    }
+    },
+    ready
   }
 }

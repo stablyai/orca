@@ -14,4 +14,4 @@ export const CLAUDE_PROFILE_SETUP_FAILED_MESSAGE =
   'The selected Claude account could not be set up. Try again or choose another account.'
 
 export const CLAUDE_ACCOUNT_BINDING_UNAVAILABLE_MESSAGE =
-  "This project's Claude account isn't available. Sign in to it again, or change the project's Claude account in its settings."
+  "The Claude account for this chat isn't available. Sign in to it again, or pick another account in the chat's account menu or the project's settings."

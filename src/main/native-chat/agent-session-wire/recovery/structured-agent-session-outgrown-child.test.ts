@@ -81,6 +81,7 @@ async function retire(
     settledChildWork?: boolean
     activeTurn?: boolean
     launchAccountKey?: string
+    accountRepicked?: boolean
     accountSwitch?: boolean
     next?: AgentJournalSubmission
     requiresModelTransitionRestart?: (next: AgentJournalSubmission) => boolean
@@ -126,6 +127,9 @@ async function retire(
       : {}),
     ...(race.launchAccountKey !== undefined
       ? { launchAccountKey: () => race.launchAccountKey! }
+      : {}),
+    ...(race.accountRepicked !== undefined
+      ? { takeAccountRepick: () => race.accountRepicked! }
       : {}),
     ...(race.accountSwitch
       ? {
@@ -201,6 +205,18 @@ describe('retireOutgrownStructuredAgentSessionChild', () => {
         accountSwitch: true
       })
     ).toBe(false)
+  })
+
+  it("replaces a busy agent on the old account only after the chat's own account pick", async () => {
+    const busy = { activeTurn: true, launchAccountKey: 'acct-b' }
+    const onOldAccount = () => usageLimitedSession({ usageLimited: false, accountKey: 'acct-a' })
+    // A selection switch leaves owed work to finish on the old account.
+    expect(await retire(onOldAccount().session, busy)).toBe(false)
+    // A pick for this chat must not let the next prompt join the old agent.
+    expect(await retire(onOldAccount().session, { ...busy, accountRepicked: true })).toBe(true)
+    // A pick never cuts work on an agent already on the picked account.
+    const onPicked = usageLimitedSession({ usageLimited: false, accountKey: 'acct-b' })
+    expect(await retire(onPicked.session, { ...busy, accountRepicked: true })).toBe(false)
   })
 
   it('retires an idle child on mail-notice for a model transition restart while keeping an active child', async () => {

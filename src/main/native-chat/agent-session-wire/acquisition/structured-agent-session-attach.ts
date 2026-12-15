@@ -101,6 +101,8 @@ export function attachFingerprintFields(params: AgentSessionAttachParams): Recor
     provider: params.provider,
     agent: params.agent,
     accountHome: params.accountHome,
+    // Absent keeps fingerprints of attaches without a chat account unchanged.
+    ...(params.claudeAccount ? { claudeAccount: params.claudeAccount } : {}),
     runtimeKind: params.runtimeKind,
     providerHandle: params.providerHandle,
     // Adoption changes identity; transcript location is transient and excluded.

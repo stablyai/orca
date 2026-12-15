@@ -15,6 +15,7 @@ import {
   type StructuredAgentLaunchPersistedRecord,
   structuredAgentLaunchRecordFor
 } from './structured-agent-session-launch-record'
+import { onPendingLaunchClaudeAccountChange } from './structured-launch-claude-account'
 
 // Leaf state store so launch-input and the registry share launch state without an import cycle.
 export type StructuredLaunchState = StructuredLaunchRecoveryState & {
@@ -33,6 +34,13 @@ export type StructuredLaunchState = StructuredLaunchRecoveryState & {
 }
 
 const structuredLaunchesBySessionId = new Map<string, StructuredLaunchState>()
+
+onPendingLaunchClaudeAccountChange((sessionId) => {
+  const state = structuredLaunchesBySessionId.get(sessionId)
+  if (state) {
+    persistStructuredLaunchState(state)
+  }
+})
 /** Null when the writer can't name its sessions, so subscribers re-read every launch. */
 type StructuredLaunchListener = (sessionIds: readonly string[] | null) => void
 const structuredLaunchListeners = new Set<StructuredLaunchListener>()

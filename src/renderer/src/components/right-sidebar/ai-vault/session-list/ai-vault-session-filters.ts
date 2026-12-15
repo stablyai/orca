@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { useAppStore } from '@/store'
 import type {
   AiVaultGroup,
   AiVaultSession
@@ -63,6 +64,7 @@ export function useAiVaultPanelSessions(
 ) {
   // Only the picker's hit filter reads hits; other lists don't recompute on a new hit map.
   const hitEvidence = alwaysHideEmptySessions && mode === 'search-hits' ? searchHits : undefined
+  const isolatedAccountIds = useIsolatedClaudeAccountIds()
   const filteredSessions = useMemo(() => {
     const titleMatches = (rows: readonly AiVaultSession[]) =>
       filterAiVaultSessions(roomRows.place(rows), {
@@ -82,7 +84,9 @@ export function useAiVaultPanelSessions(
     }
     const placed = roomRows
       .place(sessions)
-      .filter((session) => matchesAiVaultClaudeAccountFilter(session, claudeAccount))
+      .filter((session) =>
+        matchesAiVaultClaudeAccountFilter(session, claudeAccount, isolatedAccountIds)
+      )
     const listedHits = hitEvidence
       ? placed.filter(
           (session) =>
@@ -113,6 +117,7 @@ export function useAiVaultPanelSessions(
     projectLabelByKey,
     hideEmptySessions,
     claudeAccount,
+    isolatedAccountIds,
     alwaysHideEmptySessions,
     hitEvidence,
     titleFallback,
@@ -129,6 +134,20 @@ export function useAiVaultPanelSessions(
     [mode, filteredSessions, group, projectLabelByKey, sessionProjectById]
   )
   return { filteredSessions, groups }
+}
+
+/** Saved accounts whose history is separate: a search hit in one of their folders is theirs. */
+function useIsolatedClaudeAccountIds(): ReadonlySet<string> {
+  const accounts = useAppStore((state) => state.settings?.claudeManagedAccounts)
+  return useMemo(
+    () =>
+      new Set(
+        (accounts ?? [])
+          .filter((account) => account.historyIsolated === true)
+          .map((account) => account.id)
+      ),
+    [accounts]
+  )
 }
 
 // A hit and its history row share host, agent and session id; a redacted hit has no path.

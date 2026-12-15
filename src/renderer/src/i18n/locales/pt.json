@@ -14981,6 +14981,7 @@
         },
         "ProjectGroupClaudeAccount": {
           "menu": "Conta do Claude",
+          "saveFailed": "Não foi possível trocar a conta do Claude do grupo.",
           "useParentGroup": "Usar a conta de {{group}}"
         },
         "WorktreeList": {
@@ -24998,7 +24999,7 @@
         "historyInOtherAccount": "O histórico deste chat está em outra conta do Claude. Volte para essa conta para continuar.",
         "claudeAccountFolderMissing": "A pasta da conta do Claude selecionada não foi encontrada. Entre nela novamente ou escolha outra conta.",
         "claudeAccountSetupFailed": "Não foi possível configurar a conta do Claude selecionada. Tente novamente ou escolha outra conta.",
-        "claudeAccountBindingUnavailable": "A conta do Claude deste projeto não está disponível. Entre nela de novo ou troque a conta do Claude nas configurações do projeto.",
+        "claudeAccountBindingUnavailable": "A conta do Claude deste chat não está disponível. Entre nela de novo ou escolha outra conta no menu de conta do chat ou nas configurações do projeto.",
         "agentCommandNotRunnable": "O Comando do {{agent}} em Configurações → Agentes deve começar com um programa que o Orca consiga encontrar. Variáveis, pipes e outras sintaxes de shell não são compatíveis; use a configuração Ambiente para variáveis. Altere ou redefina o comando.",
         "agentCommandFailed": "O Comando do {{agent}} em Configurações → Agentes não iniciou o {{agent}}: {{detail}}. Altere ou redefina o comando.",
         "runtimeNotInstalled": "{{agent}} não está instalado no computador que executa este chat. Instale-o pelo chat em uma versão atual do Orca.",

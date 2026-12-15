@@ -113,6 +113,10 @@ export async function prepareRuntimePtySpawn(
   args.env = bound
     ? { ...args.env, ...bound.envPatch }
     : withClaudeProfileTerminalEnv(args.env, ctx.codexSelectionTarget)
+  if (bound && ctx.isClaudeLaunch) {
+    // A refused setup fails this launch like the selection's would, never runs on shared history.
+    await bound.ready
+  }
   ctx.claudeAuth = !ctx.isClaudeLaunch
     ? null
     : (bound?.preparation ??

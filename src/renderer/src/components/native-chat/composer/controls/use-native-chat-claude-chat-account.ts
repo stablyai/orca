@@ -48,10 +48,17 @@ export function useNativeChatClaudeChatAccount(args: {
   const { sessionId, agent, target, hostChoice, rereadOptions } = args
   const pending = useLaunchClaudeAccount(sessionId)
   const beforeCreate = useSyncExternalStore(subscribeLaunches, () => launchNamesAccount(sessionId))
-  // The host's answer arrives with the next options read; until then the pick shows. A pick holds
-  // only over the answer it was made against, so a newer answer replaces it.
+  // The host's answer arrives with the next options read; until then the pick shows. Any newer
+  // answer retires the pick for good, so a later answer can never bring it back.
   const [picked, setPicked] = useState<{ value: string | null; over: unknown } | null>(null)
   const hostChosen = hostChoice?.chosen
+  const [seenHostChosen, setSeenHostChosen] = useState(hostChosen)
+  if (seenHostChosen !== hostChosen) {
+    setSeenHostChosen(hostChosen)
+    if (picked) {
+      setPicked(null)
+    }
+  }
   const hasConversation = hostChoice?.hasConversation === true
   return useMemo((): NativeChatClaudeChatAccountControl | undefined => {
     if (agent !== 'claude' || target.kind !== 'local') {

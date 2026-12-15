@@ -115,6 +115,9 @@ export async function retireOutgrownStructuredAgentSessionChild(
     launchAccountKey?: () => string | null
     launchAuthRetired?: () => boolean
     launchToolsChanged?: () => Promise<boolean>
+    /** Takes the chat's own account pick made since the last send; a picked account replaces the
+     *  agent even while it owes work, so no prompt after the pick runs on the old account. */
+    takeAccountRepick?: () => boolean
     /** The send about to be handed over; a new model pick may need the requested approval mode. */
     next?: AgentJournalSubmission
     requiresModelTransitionRestart?: (next: AgentJournalSubmission) => boolean
@@ -166,6 +169,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
     )
     return
   }
+  const repicked = deps.takeAccountRepick?.() === true
   const facts = await session.journal.reads.outgrownChild({
     fence: child.fence,
     ...(deps.next ? { nextClientMessageId: deps.next.clientMessageId } : {})
@@ -202,9 +206,10 @@ export async function retireOutgrownStructuredAgentSessionChild(
   const work = await deps.work.currentWork()
   const spentAccount = reason === 'usage-limit' || reason === 'signed-out'
   const owes = () =>
-    structuredAgentSessionChildHasOpenWork(deps.work, work) ||
-    (!spentAccount &&
-      structuredAgentSessionChildOwesWakeUp(facts.newestTurnCompletedAt, deps.work.childWork()))
+    !(repicked && reason === 'account') &&
+    (structuredAgentSessionChildHasOpenWork(deps.work, work) ||
+      (!spentAccount &&
+        structuredAgentSessionChildOwesWakeUp(facts.newestTurnCompletedAt, deps.work.childWork())))
   if (owes()) {
     return
   }

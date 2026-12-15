@@ -212,7 +212,7 @@ export class ClaudeAccountService {
 
   setHistoryIsolated(accountId: string, isolated: boolean): Promise<ClaudeRateLimitAccountsState> {
     const deps = { store: this.store, selection: this.selection, runtimeAuth: this.runtimeAuth }
-    return this.serializeMutation(() => setClaudeAccountHistoryIsolated(deps, accountId, isolated))
+    return this.mutateAccounts(() => setClaudeAccountHistoryIsolated(deps, accountId, isolated))
   }
 
   selectAccount(accountId: string | null): Promise<ClaudeRateLimitAccountsState> {

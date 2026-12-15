@@ -100,13 +100,15 @@ export class ClaudeRuntimeAuthService {
     })
   }
 
+  /** strict (host only) sets the account up again without trusting its earlier setup. */
   async prepareAccountFolder(
     accountId: string,
-    target: ClaudeAccountSelectionTarget
+    target: ClaudeAccountSelectionTarget,
+    strict = false
   ): Promise<ClaudeAccountFolder> {
     const wsl = this.wslRouteFor(target)
     if (!wsl) {
-      const home = await this.router.prepareAccount(accountId)
+      const home = await this.router.prepareAccount(accountId, strict)
       return { configDir: home, readPath: home }
     }
     const home = await wsl.router.prepareAccount(wsl.distro, accountId)

@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import { removeClaudeAccountFolder } from '../../sign-in/claude-account-folder'
 import { claudeProfileMarkerPath, type ClaudeProfileDescriptor } from '../claude-profile-paths'
 import type { ClaudeProfileSetupReport } from '../setup/claude-profile-setup'
@@ -22,6 +23,15 @@ export async function prepareClaudeProfileForLaunch(
     console.warn('[claude-profile] Account refresh failed:', error)
   })
   await Promise.race([refresh, new Promise((resolve) => setTimeout(resolve, waitMs).unref())])
+}
+
+/** Drops the setup marker once any running setup ends, so the next launch takes the strict path. */
+export async function invalidateProfileSetup(
+  profile: ClaudeProfileDescriptor,
+  setups: ReadonlyMap<string, Promise<unknown>>
+): Promise<void> {
+  await setups.get(profile.accountId)?.catch(() => undefined)
+  await rm(claudeProfileMarkerPath(profile), { force: true })
 }
 
 /** Serialize account removal against in-flight setup and concurrent removals for the same account. */

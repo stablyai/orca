@@ -55,8 +55,15 @@ export function prepareStructuredLaunchCreateMessage(
     state.selection.explicit?.model !== undefined
       ? 'replace-model-selection'
       : undefined
+  const claudeAccount = takesLaunchClaudeAccount(intent)
+    ? launchClaudeAccount(intent.sessionId)
+    : undefined
   if (intent.createMessageSupport !== true) {
     prepareLegacyStructuredLaunchPrompts(intent.sessionId)
+    // Only local chats carry an account, and this build's host always takes it.
+    if (claudeAccount) {
+      intent.params = withCreateFingerprint(intent.sessionId, { ...intent.params, claudeAccount })
+    }
     intent.createPrepared = true
     notifyStructuredLaunchListeners(intent.sessionId)
     return
@@ -80,10 +87,7 @@ export function prepareStructuredLaunchCreateMessage(
     requested && state.selection.explicit && !optionsMode
       ? structuredLaunchCompatibleOptions(intent.agent, requested)
       : requested
-  const claudeAccount = takesLaunchClaudeAccount(intent)
-    ? launchClaudeAccount(intent.sessionId)
-    : undefined
-  const params = {
+  intent.params = withCreateFingerprint(intent.sessionId, {
     ...intent.params,
     ...(firstMessage
       ? { firstMessage: { ...firstMessage, ...(selection !== undefined ? { selection } : {}) } }
@@ -91,19 +95,22 @@ export function prepareStructuredLaunchCreateMessage(
     ...(options ? { options } : {}),
     ...(optionsMode ? { optionsMode } : {}),
     ...(claudeAccount ? { claudeAccount } : {})
-  }
-  intent.params = {
+  })
+  intent.createPrepared = true
+  notifyStructuredLaunchListeners(intent.sessionId)
+}
+
+function withCreateFingerprint<T extends StructuredLaunchState['intent']['params']>(
+  sessionId: string,
+  params: T
+): T {
+  return {
     ...params,
     envelope: {
       ...params.envelope,
-      payloadFingerprint: structuredAgentSessionCreateFingerprint({
-        sessionId: intent.sessionId,
-        ...params
-      })
+      payloadFingerprint: structuredAgentSessionCreateFingerprint({ sessionId, ...params })
     }
   }
-  intent.createPrepared = true
-  notifyStructuredLaunchListeners(intent.sessionId)
 }
 
 /** Hosts before options-mode may refuse an action's mode (older permission tables): the chat takes

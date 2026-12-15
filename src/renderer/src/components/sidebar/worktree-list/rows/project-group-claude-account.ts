@@ -9,6 +9,7 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { useAppStore } from '@/store'
+import { attributedClaudeAccountReading } from '@/components/native-chat/composer/controls/native-chat-claude-account-usage'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   claudeBindingLabel,
@@ -26,7 +27,8 @@ export type ProjectGroupClaudeAccount = {
   inheritedFrom: string | null
 }
 
-/** A saved account's last reading: the meter's own when it reads that account on the host. */
+/** A saved account's last reading, only one taken for that account: during a switch the live
+ *  meter may still hold the previous account's. */
 export function claudeAccountUsage(
   rateLimits: RateLimitState,
   settings: Pick<
@@ -35,17 +37,7 @@ export function claudeAccountUsage(
   > | null,
   accountId: string
 ): ProviderRateLimits | null {
-  const selected =
-    settings?.activeClaudeManagedAccountIdsByRuntime?.host ??
-    settings?.activeClaudeManagedAccountId ??
-    null
-  if (selected === accountId && rateLimits.claudeTarget.runtime === 'host') {
-    return rateLimits.claude
-  }
-  return (
-    rateLimits.inactiveClaudeAccounts.find((entry) => entry.accountId === accountId)?.rateLimits ??
-    null
-  )
+  return attributedClaudeAccountReading(rateLimits, settings, accountId).reading
 }
 
 /** Null for a group on another host: its bindings name that host's folders and accounts. */

@@ -305,7 +305,9 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
       const result = await this.restartAgentPaneInPlace(
         restarting,
         { agent: 'claude', providerSession: session },
-        () => this.claudePaneStillMoves(restarting, session, attempt > 0)
+        () => this.claudePaneStillMoves(restarting, session, attempt > 0),
+        // A project bound while the restart queued keeps its terminal on its own account.
+        (current) => !installedClaudeAccountBinding(current.worktreeId)
       )
       if (!result.ok) {
         // After a stop (create_failed) the pane shows a failed start; a view or Start resumes it.

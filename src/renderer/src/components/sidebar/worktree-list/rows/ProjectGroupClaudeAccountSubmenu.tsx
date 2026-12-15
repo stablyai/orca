@@ -9,6 +9,7 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
+import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { useTranslate } from '@/i18n/use-translate'
@@ -47,8 +48,21 @@ export function ProjectGroupClaudeAccountSubmenu({
   }
   const accounts = hostClaudeAccounts(settings)
   const current = claudeBindingValue(account.binding)
-  const save = (next: ClaudeAccountBinding | null): void => {
-    void updateProjectGroup(groupId, { claudeAccount: next }, hostId ? { hostId } : undefined)
+  const save = async (next: ClaudeAccountBinding | null): Promise<void> => {
+    // The store keeps the previous binding when persistence fails; say so instead of closing quietly.
+    const saved = await updateProjectGroup(
+      groupId,
+      { claudeAccount: next },
+      hostId ? { hostId } : undefined
+    ).catch(() => false)
+    if (!saved) {
+      toast.error(
+        t(
+          'auto.components.sidebar.ProjectGroupClaudeAccount.saveFailed',
+          "Could not change the group's Claude account."
+        )
+      )
+    }
   }
   return (
     <>
@@ -70,7 +84,7 @@ export function ProjectGroupClaudeAccountSubmenu({
             onValueChange={(value) => {
               const next = claudeBindingFromValue(value)
               if (value !== current && next !== undefined) {
-                save(next)
+                void save(next)
               }
             }}
           >

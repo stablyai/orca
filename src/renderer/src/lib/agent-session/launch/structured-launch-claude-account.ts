@@ -10,11 +10,20 @@ const armedByWorktreeId = new Map<string, { account: ClaudeAccountBinding; at: n
 // reach a chat opened much later.
 const ARMED_FOR_MS = 60_000
 const listeners = new Set<() => void>()
+const pendingChangeListeners = new Set<(sessionId: string) => void>()
 
 function notify(): void {
   for (const listener of listeners) {
     listener()
   }
+}
+
+/** Lets the launch store re-save a launch whose pending account changed. */
+export function onPendingLaunchClaudeAccountChange(
+  listener: (sessionId: string) => void
+): () => void {
+  pendingChangeListeners.add(listener)
+  return () => pendingChangeListeners.delete(listener)
 }
 
 function subscribe(listener: () => void): () => void {
@@ -45,6 +54,9 @@ export function setLaunchClaudeAccount(
     pendingBySessionId.delete(sessionId)
   }
   notify()
+  for (const listener of pendingChangeListeners) {
+    listener(sessionId)
+  }
 }
 
 export function launchClaudeAccount(sessionId: string): ClaudeAccountBinding | undefined {
