@@ -98,7 +98,7 @@ export function useSourceControlCreatePrIntentReview({
         return false
       }
 
-      const currentDefaults = resolveSourceControlAiPrCreationDefaults({
+      const savedDefaults = resolveSourceControlAiPrCreationDefaults({
         settings: useAppStore.getState().settings ?? {},
         repo: activeRepo
       })
@@ -114,12 +114,14 @@ export function useSourceControlCreatePrIntentReview({
         eligibility.provider,
         eligibility.bitbucketDraftCreationSupported
       )
+      const currentDefaults = { ...savedDefaults }
+      currentDefaults.draft = savedDefaults.draft && draftCreationSupported
       let fields = {
         base,
         title: resolveCreateReviewSeedText({ branch: token.branch, eligibility, jiraIssueKey })
           .title,
         body: eligibility.body ?? prBody,
-        draft: currentDefaults.draft && draftCreationSupported
+        draft: currentDefaults.draft
       }
 
       if (
