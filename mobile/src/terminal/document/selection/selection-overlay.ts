@@ -9,9 +9,6 @@ import { viewportPoint, viewportToCell } from '../viewport/viewport-cell'
 
 const EDGE_SCROLL_PX = 40
 
-// Half of the 44 px handle, so a parked one stays fully on screen.
-const PARKED_HANDLE_INSET = 22
-
 const EDGE_SCROLL_INTERVAL = 60
 
 export function repositionOverlay(scope: TerminalDocumentScope) {
@@ -28,18 +25,10 @@ export function repositionOverlay(scope: TerminalDocumentScope) {
   scope.handleStart!.style.top = sPx.y + 'px'
   scope.handleEnd!.style.left = ePx.x + 'px'
   scope.handleEnd!.style.top = ePx.y + cellH + 'px'
-  // A selection that runs past both screen edges would leave no handle to grab, so park both there.
-  const parked = sPx.y < 0 && ePx.y >= viewport.height
-  if (parked) {
-    scope.handleStart!.style.left = PARKED_HANDLE_INSET + 'px'
-    scope.handleStart!.style.top = PARKED_HANDLE_INSET + 'px'
-    scope.handleEnd!.style.left = viewport.width - PARKED_HANDLE_INSET + 'px'
-    scope.handleEnd!.style.top = viewport.height - PARKED_HANDLE_INSET + 'px'
-  }
   const startVisible = sPx.y >= 0 && sPx.y <= viewport.height
   const endVisible = ePx.y >= 0 && ePx.y <= viewport.height
-  scope.handleStart!.style.visibility = parked || startVisible ? 'visible' : 'hidden'
-  scope.handleEnd!.style.visibility = parked || endVisible ? 'visible' : 'hidden'
+  scope.handleStart!.style.visibility = startVisible ? 'visible' : 'hidden'
+  scope.handleEnd!.style.visibility = endVisible ? 'visible' : 'hidden'
   let menuCenterX: number, menuY: number, vTransform: string, marginTop: string
   // The menu's 44 pt row, its edge and the 12 px gap must fit on that side.
   if (startVisible && sPx.y > MENU_CLEARANCE) {
