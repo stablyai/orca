@@ -2,6 +2,20 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { GitHubAssignableUser } from '../../../shared/github/pull-requests/pull-request-types'
 
+const ISSUE_COMMENT_FIELDS = `
+          databaseId
+          body
+          bodyHTML
+          createdAt
+          url
+          viewerDidAuthor
+          author {
+            login
+            avatarUrl(size: 48)
+            ... on Bot { __typename }
+          }
+`
+
 export const ISSUE_DETAILS_QUERY = `query($owner: String!, $repo: String!, $number: Int!, $includeItem: Boolean!) {
   repository(owner: $owner, name: $repo) {
     issue(number: $number) {
@@ -24,20 +38,19 @@ export const ISSUE_DETAILS_QUERY = `query($owner: String!, $repo: String!, $numb
         nodes { login avatarUrl(size: 48) ... on User { name } }
       }
       comments(first: 100) {
-        pageInfo { hasNextPage }
-        nodes {
-          databaseId
-          body
-          bodyHTML
-          createdAt
-          url
-          viewerDidAuthor
-          author {
-            login
-            avatarUrl(size: 48)
-            ... on Bot { __typename }
-          }
-        }
+        pageInfo { hasNextPage endCursor }
+        nodes {${ISSUE_COMMENT_FIELDS}        }
+      }
+    }
+  }
+}`
+
+export const ISSUE_COMMENTS_PAGE_QUERY = `query($owner: String!, $repo: String!, $number: Int!, $after: String!) {
+  repository(owner: $owner, name: $repo) {
+    issue(number: $number) {
+      comments(first: 100, after: $after) {
+        pageInfo { hasNextPage endCursor }
+        nodes {${ISSUE_COMMENT_FIELDS}        }
       }
     }
   }
@@ -64,6 +77,20 @@ export const issueItemSchema = lazyZodSchema(() =>
   })
 )
 
+export type GraphQLIssueCommentNode = {
+  databaseId?: number | null
+  body?: string | null
+  bodyHTML?: unknown
+  createdAt?: string | null
+  url?: string | null
+  viewerDidAuthor?: boolean | null
+  author?: {
+    login?: string | null
+    avatarUrl?: string | null
+    __typename?: string
+  } | null
+}
+
 export type GraphQLIssueDetailsResponse = {
   data?: {
     repository?: {
@@ -73,20 +100,8 @@ export type GraphQLIssueDetailsResponse = {
         assignees?: { nodes?: (Partial<GitHubAssignableUser> | null)[] | null }
         participants?: { nodes?: GitHubAssignableUser[] }
         comments?: {
-          pageInfo?: { hasNextPage: boolean }
-          nodes?: ({
-            databaseId?: number | null
-            body?: string | null
-            bodyHTML?: unknown
-            createdAt?: string | null
-            url?: string | null
-            viewerDidAuthor?: boolean | null
-            author?: {
-              login?: string | null
-              avatarUrl?: string | null
-              __typename?: string
-            } | null
-          } | null)[]
+          pageInfo?: { hasNextPage: boolean; endCursor?: string | null }
+          nodes?: (GraphQLIssueCommentNode | null)[]
         }
       } | null
     } | null

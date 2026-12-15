@@ -1,9 +1,4 @@
-import {
-  GITHUB_BODY_MEDIA_TYPE,
-  githubBodyImageUrls,
-  removeFailedGitHubBodyHtml
-} from '../attachments/body-image-urls'
-import { extractExecError } from '../../git/command-runner/process-capture/exec-error'
+import { GITHUB_BODY_MEDIA_TYPE, githubBodyImageUrls } from '../attachments/body-image-urls'
 import type {
   GitHubIssueTimelineItem,
   PRComment
@@ -12,8 +7,13 @@ import type { GitHubAssignableUser } from '../../../shared/github/pull-requests/
 import {
   ISSUE_DETAILS_QUERY,
   issueItemSchema,
-  type GraphQLIssueDetailsResponse
+  type GraphQLIssueCommentNode
 } from './issue-details-query'
+import {
+  fetchRestIssueComments,
+  paginateIssueComments,
+  runIssueGraphqlQuery
+} from './issue-comments-pagination'
 import { mapIssueWorkItem } from '../client/map/work-item'
 import { restIssueActor } from '../client/map/issue-actor'
 import type { MainWorkItem } from '../client/map/work-item-field-coercion'
@@ -66,45 +66,38 @@ export async function getIssueDetailsViaGraphQL(
     const timelinePromise = getIssueTimelineItems(repository, issueNumber, ghOptions, fresh)
     // Attach a handler immediately so early returns never emit an unhandled rejection; fresh still awaits timelinePromise.
     const safeTimelinePromise = timelinePromise.catch((): GitHubIssueTimelineItem[] => [])
-    let stdout: string
-    let rejected = false
-    try {
-      ;({ stdout } = await ghExecFileAsync(
-        [
-          'api',
-          'graphql',
-          '-f',
-          `query=${ISSUE_DETAILS_QUERY}`,
-          '-f',
-          `owner=${repository.owner}`,
-          '-f',
-          `repo=${repository.repo}`,
-          '-F',
-          `number=${issueNumber}`,
-          '-F',
-          `includeItem=${includeItem}`
-        ],
-        ghOptions
-      ))
-    } catch (error) {
-      stdout = extractExecError(error).stdout
-      rejected = true
-    }
-    const parsed: GraphQLIssueDetailsResponse = JSON.parse(stdout)
-    const errors = removeFailedGitHubBodyHtml(parsed.data, parsed.errors)
-    if (errors?.length || (rejected && !parsed.errors?.length)) {
-      return null
-    }
-    const issue = parsed.data?.repository?.issue
+    const data = await runIssueGraphqlQuery(
+      [
+        'api',
+        'graphql',
+        '-f',
+        `query=${ISSUE_DETAILS_QUERY}`,
+        '-f',
+        `owner=${repository.owner}`,
+        '-f',
+        `repo=${repository.repo}`,
+        '-F',
+        `number=${issueNumber}`,
+        '-F',
+        `includeItem=${includeItem}`
+      ],
+      ghOptions
+    )
+    const issue = data?.repository?.issue
     if (!issue) {
       return null
     }
-    if (
-      fresh &&
-      (typeof issue.body !== 'string' ||
-        !Array.isArray(issue.comments?.nodes) ||
-        issue.comments?.pageInfo?.hasNextPage !== false)
-    ) {
+    if (fresh && typeof issue.body !== 'string') {
+      return null
+    }
+    const commentNodes = await paginateIssueComments(
+      issue.comments,
+      repository,
+      issueNumber,
+      ghOptions,
+      fresh
+    )
+    if (!commentNodes) {
       return null
     }
     const itemData = includeItem ? issueItemSchema.safeParse(issue) : undefined
@@ -112,13 +105,13 @@ export async function getIssueDetailsViaGraphQL(
       return null
     }
     const comments: PRComment[] = await Promise.all(
-      (issue.comments?.nodes ?? [])
+      commentNodes
         .filter(
-          (comment): comment is NonNullable<typeof comment> =>
-            typeof comment?.databaseId === 'number'
+          (comment): comment is GraphQLIssueCommentNode & { databaseId: number } =>
+            typeof comment.databaseId === 'number'
         )
         .map(async (comment) => ({
-          id: comment.databaseId as number,
+          id: comment.databaseId,
           author: comment.author?.login ?? 'ghost',
           authorAvatarUrl: comment.author?.avatarUrl ?? '',
           body: comment.body ?? '',
@@ -196,8 +189,8 @@ export async function getIssueBodyAndComments(
         }
         return { body: '', comments: [], assignees: [], timelineItems: [] }
       }
-      noteRepositoryRateLimitSpend(repository, 'core', 3, ghOptions)
-      const [issueResult, commentsResult, timelineItems, viewerLogin] = await Promise.all([
+      noteRepositoryRateLimitSpend(repository, 'core', 2, ghOptions)
+      const [issueResult, parsedComments, timelineItems, viewerLogin] = await Promise.all([
         ghExecFileAsync(
           [
             'api',
@@ -207,16 +200,7 @@ export async function getIssueBodyAndComments(
           ],
           ghOptions
         ),
-        ghExecFileAsync(
-          [
-            'api',
-            '-H',
-            GITHUB_BODY_MEDIA_TYPE,
-            ...(fresh ? ['--paginate', '--slurp'] : []),
-            `repos/${repository.owner}/${repository.repo}/issues/${issueNumber}/comments?per_page=100`
-          ],
-          ghOptions
-        ),
+        fetchRestIssueComments(repository, issueNumber, ghOptions, fresh),
         getIssueTimelineItems(repository, issueNumber, ghOptions, fresh),
         readViewerLogin(ghOptions)
       ])
@@ -225,21 +209,11 @@ export async function getIssueBodyAndComments(
         body_html?: unknown
         assignees?: { login: string }[]
       } = JSON.parse(issueResult.stdout)
-      type RESTComment = {
-        id: number
-        user: { login: string; avatar_url: string; type?: string } | null
-        body: string
-        body_html?: unknown
-        created_at: string
-        html_url: string
-      }
       if (fresh && !('body' in issue)) {
         throw new Error('GitHub details unavailable')
       }
-      // A slurped (paginated) read nests one array per page; an ordinary read is one page.
-      const parsedComments: RESTComment[][] | RESTComment[] = JSON.parse(commentsResult.stdout)
       const comments = await Promise.all(
-        parsedComments.flat().map(async (comment): Promise<PRComment> => ({
+        parsedComments.map(async (comment): Promise<PRComment> => ({
           id: comment.id,
           author: comment.user?.login ?? 'ghost',
           authorAvatarUrl: comment.user?.avatar_url ?? '',
