@@ -149,29 +149,27 @@ fn resolve_desktop_bun_aot_runtime(resources_directory: &Path) -> Option<PathBuf
     {
         return None;
     }
+    let user_data = env::var_os("ORCA_USER_DATA_PATH")
+        .filter(|path| !path.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| {
+            env::var_os("APPDATA")
+                .filter(|path| !path.is_empty())
+                .map(|path| PathBuf::from(path).join("orca"))
+        })?;
+    let root = user_data.join("runtime").join("bun-aot");
+    if !root.is_dir() {
+        return None;
+    }
     let version = read_packaged_version(
         &resources_directory
             .join("app.asar.unpacked")
             .join("out")
             .join("package.json"),
     )?;
-    let mut user_data_candidates = Vec::new();
-    if let Some(custom) = env::var_os("ORCA_USER_DATA_PATH").filter(|v| !v.is_empty()) {
-        user_data_candidates.push(PathBuf::from(custom));
-    }
-    if let Some(appdata) = env::var_os("APPDATA").filter(|v| !v.is_empty()) {
-        let base = PathBuf::from(appdata);
-        user_data_candidates.push(base.join("Orca"));
-        user_data_candidates.push(base.join("orca"));
-    }
-    for user_data in user_data_candidates {
-        let aot_dir = user_data.join("runtime").join("bun-aot").join(&version);
-        let runtime = aot_dir.join("orca-runtime.exe");
-        if aot_dir.join(".cli-enabled").is_file() && runtime.is_file() {
-            return Some(runtime);
-        }
-    }
-    None
+    let aot_dir = root.join(version);
+    let runtime = aot_dir.join("orca-runtime.exe");
+    (aot_dir.join(".cli-enabled").is_file() && runtime.is_file()).then_some(runtime)
 }
 
 /// The server mode: the pinned Node runs the active slot's CLI under the
