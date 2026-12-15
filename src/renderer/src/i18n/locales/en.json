@@ -280,8 +280,21 @@
     },
     "cardProperties": {
       "agentModel": "Agent model",
-      "projectBadge": "Project badge",
       "projectName": "Project name"
+    },
+    "cardDisplay": {
+      "workspace": "Workspace",
+      "links": "Links",
+      "agents": "Agents",
+      "more": "More",
+      "trackers": "Trackers",
+      "details": "Details",
+      "issues": "Issues",
+      "projectIcon": "Project icon",
+      "branch": "Branch",
+      "status": "Status",
+      "model": "Model",
+      "pr": "PR/MR"
     },
     "wslHostOffer": {
       "title": "Run {{distro}} as a host (recommended)",
@@ -9290,9 +9303,6 @@
           "ca4d3c522e": "Linear issue",
           "jiraIssue": "Jira issue",
           "91dfc653e8": "GitHub ticket",
-          "bdd23b4e07": "GitHub issues",
-          "44713a5d04": "Linear issues",
-          "jiraIssues": "Jira issues",
           "host": "Host",
           "cc17bd443b": "Detailed",
           "0f9b959b31": "PR",
@@ -9300,8 +9310,6 @@
           "c2c7a45cda": "None",
           "8d62c68b35": "Notes",
           "2d74665a56": "Ports",
-          "65a9820bd1": "Agent statuses",
-          "219ebf1961": "Branch name",
           "folderPathOnly": "Folder path",
           "folderPathIdentity": "Branch / folder path",
           "cli": "Orca CLI",
@@ -28258,7 +28266,8 @@
     "rename": {
       "action": "Rename",
       "inputLabel": "Account name",
-      "unsupportedHost": "Update Orca on {{host}} to change this setting there."
+      "unsupportedHost": "Update Orca on {{host}} to change this setting there.",
+      "unsupportedHostNoName": "Update Orca on the remote server to change this setting there."
     },
     "lastSignedInTooltip": "Last signed in: {{value0}}",
     "order": {
