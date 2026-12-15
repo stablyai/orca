@@ -337,13 +337,15 @@ function filenamePrefixBonus(
   query: string,
   queryWithoutSeparators: string | undefined
 ): number {
+  // PR #68214: separator-only terms get no filename-prefix tier in either branch.
+  const separatorOnly = queryWithoutSeparators === '' || /^[-_]+$/.test(query)
   const nameStart = filename.charCodeAt(0) === 46 && query.charCodeAt(0) !== 46 ? 1 : 0
   let prefixEnd = -1
-  if (queryWithoutSeparators === undefined) {
+  if (!separatorOnly && queryWithoutSeparators === undefined) {
     prefixEnd = filename.startsWith(query, nameStart) ? nameStart + query.length : -1
-  } else if (queryWithoutSeparators !== '') {
+  } else if (!separatorOnly && queryWithoutSeparators !== '') {
     // A separator-only query gets no bonus, so literal separators rank above their substitutes.
-    prefixEnd = separatorEquivalentPrefixEnd(filename, queryWithoutSeparators, nameStart)
+    prefixEnd = separatorEquivalentPrefixEnd(filename, queryWithoutSeparators ?? '', nameStart)
   }
   if (prefixEnd === -1) {
     return 0
