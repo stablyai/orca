@@ -27,20 +27,22 @@ export {
   type SidebarFeedView
 } from './plan-sidebar-feed-rows'
 
+type SidebarHostSectionView = Pick<
+  SidebarFeedView,
+  | 'workspaceHostScope'
+  | 'visibleWorkspaceHostIds'
+  | 'defaultHostId'
+  | 'localHostLabel'
+  | 'groupProjectsByHost'
+>
+
 /** The planned rows under `collapsedGroups`, wrapped in host sections. */
 export function renderSidebarFeedRows(
   planned: Pick<
     SidebarFeedPlan,
     'plan' | 'orderedHostOptions' | 'hostScoped' | 'projectWindowScope'
   >,
-  view: Pick<
-    SidebarFeedView,
-    | 'workspaceHostScope'
-    | 'visibleWorkspaceHostIds'
-    | 'defaultHostId'
-    | 'localHostLabel'
-    | 'groupProjectsByHost'
-  >,
+  view: SidebarHostSectionView,
   collapsedGroups: ReadonlySet<string>,
   forceCollapseHosts = false
 ): Pick<SidebarFeedRows, 'rows' | 'sectionRows'> {
@@ -55,6 +57,19 @@ export function renderSidebarFeedRows(
   const rows = planned.plan.render(
     planned.hostScoped ? deferHostSectionCollapse(collapsed, sectionsMayDraw) : collapsed
   )
+  return {
+    rows,
+    sectionRows: sectionSidebarFeedRows(planned, view, rows, collapsed, forceCollapseHosts)
+  }
+}
+
+export function sectionSidebarFeedRows(
+  planned: Pick<SidebarFeedPlan, 'plan' | 'orderedHostOptions' | 'hostScoped'>,
+  view: SidebarHostSectionView,
+  rows: SidebarFeedRows['rows'],
+  collapsed: ReadonlySet<string>,
+  forceCollapseHosts = false
+): SidebarFeedRows['sectionRows'] {
   const sectioned = addHostSectionRows({
     rows,
     hostOptions: planned.orderedHostOptions,
@@ -67,10 +82,15 @@ export function renderSidebarFeedRows(
     preferProjectGrouping: !view.groupProjectsByHost,
     getProjectGroupHostIds: planned.plan.getProjectGroupHostIds
   })
-  const sectionRows = planned.hostScoped
-    ? scopeHostSectionCollapse({ rows: sectioned, plannedRows: rows, collapsedGroups: collapsed })
+  return planned.hostScoped
+    ? scopeHostSectionCollapse({
+        rows: sectioned,
+        plannedRows: rows,
+        collapsedGroups: collapsed,
+        scopeLaneKeys:
+          !view.groupProjectsByHost || sectioned.some((row) => row.type === 'host-header')
+      })
     : sectioned
-  return { rows, sectionRows }
 }
 
 /** Build from published host inputs through shared filters/grouping without a clock; transient window overlays/cards stay outside. */

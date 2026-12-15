@@ -40,11 +40,6 @@ export function getWorktreeRevealCollapsedGroupKeys(args: {
   projectGroups: readonly ProjectGroup[]
   projectGrouping?: ProjectGroupingModel
 }): string[] {
-  const hostId = getWorktreeExecutionHostId(
-    args.worktree,
-    args.repoMap.get(args.worktree.repoId),
-    args.defaultHostId
-  )
   const plan =
     args.occurrencePlan ??
     planSidebarRows({
@@ -76,12 +71,18 @@ export function getWorktreeRevealCollapsedGroupKeys(args: {
   if (!occurrence) {
     return []
   }
-  const keys = [`host:${hostId}`]
-  let ancestor = occurrence.parent
-  while (ancestor) {
-    keys.push(getWorktreeLineageGroupKey(ancestor.row))
-    ancestor = ancestor.parent
+  const keys: string[] = []
+  let root = occurrence
+  while (root.parent) {
+    root = root.parent
+    keys.push(getWorktreeLineageGroupKey(root.row))
   }
+  const hostId = getWorktreeExecutionHostId(
+    root.row,
+    args.repoMap.get(root.row.repoId),
+    args.defaultHostId
+  )
+  keys.unshift(`host:${hostId}`)
   let path: typeof occurrence.sectionPath | undefined = occurrence.sectionPath
   while (path) {
     keys.push(args.hostScopedGroups ? getHostSectionCollapseKey(path.key, hostId) : path.key)

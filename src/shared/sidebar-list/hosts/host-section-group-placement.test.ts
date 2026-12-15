@@ -138,6 +138,31 @@ describe('project groups without rows in host sections', () => {
     ).toEqual(['local', 'ssh:box', 'b1'])
   })
 
+  it('preserves the unscoped pinned collapse until host headers are drawn', () => {
+    const worktrees = [worktree('b1', 'b', true), worktree('b2', 'b')]
+    const view = { visibleWorkspaceHostIds: null, groupProjectsByHost: true }
+    const collapsed = new Set(['pinned'])
+    const singleHost = hostSectionRows(ungrouped, worktrees, [], view, collapsed)
+    expect(singleHost.map((row) => (row.type === 'item' ? row.worktree.id : row.key))).toEqual([
+      'pinned',
+      'repo:b',
+      'b2'
+    ])
+    expect(singleHost[0]).not.toHaveProperty('collapseKey')
+
+    const mixedHosts = hostSectionRows(
+      ungrouped,
+      [...worktrees, worktree('a1', 'a')],
+      [],
+      view,
+      collapsed
+    )
+    expect(mixedHosts.find((row) => row.type === 'header' && row.key === 'pinned')).toMatchObject({
+      collapseKey: 'pinned:host:ssh:box'
+    })
+    expect(mixedHosts.some((row) => row.type === 'item' && row.worktree.id === 'b1')).toBe(true)
+  })
+
   it('draws the group where its projects are, not above every section', () => {
     expect(
       groupPlacement(
