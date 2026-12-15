@@ -70,5 +70,5 @@ export type PairedDesktopRevokeMobileResult = {
 export type PairedDesktopMobileOffersRpcContext = {
   create(params: PairedDesktopCreateMobileOfferParams): Promise<PairedDesktopMobileOfferResult>
   listMobile(): PairedDesktopListMobileResult
-  revokeMobile(deviceId: string): PairedDesktopRevokeMobileResult
+  revokeMobile(deviceId: string): Promise<PairedDesktopRevokeMobileResult>
 }

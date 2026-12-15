@@ -226,12 +226,12 @@ export function listPairedDesktopMobileDevices(
   }
 }
 
-export function revokePairedDesktopMobileDevice(
+export async function revokePairedDesktopMobileDevice(
   devices: readonly DeviceEntry[],
   callerDeviceId: string,
   deviceId: string,
-  revoke: (device: DeviceEntry) => boolean
-): PairedDesktopRevokeMobileResult {
+  revoke: (device: DeviceEntry) => Promise<boolean>
+): Promise<PairedDesktopRevokeMobileResult> {
   const byId = new Map(devices.map((device) => [device.deviceId, device]))
   const candidate = byId.get(deviceId)
   if (
@@ -245,7 +245,7 @@ export function revokePairedDesktopMobileDevice(
   ) {
     return { status: 'not_found' }
   }
-  return { status: revoke(candidate) ? 'revoked' : 'cleanup_failed' }
+  return { status: (await revoke(candidate)) ? 'revoked' : 'cleanup_failed' }
 }
 
 function buildSupersededMobileAnchorIds(devices: readonly DeviceEntry[]): ReadonlySet<string> {

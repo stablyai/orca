@@ -73,10 +73,6 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
     return registry.listDevices({ fresh: true })
   }
 
-  protected revokeDeviceEntry(device: DeviceEntry): boolean {
-    return this.revokeDevicesNow([device])
-  }
-
   async revokeMobileDevice(deviceId: string): Promise<boolean> {
     const device = this.deviceRegistry?.getDevice(deviceId)
     return device?.scope === 'mobile' && (await this.revokeDevicesAsync([device]))
@@ -111,7 +107,7 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
     return device?.scope === 'runtime' && (await this.revokeDevicesAsync([device]))
   }
 
-  private async revokeDevicesAsync(roots: readonly DeviceEntry[]): Promise<boolean> {
+  protected async revokeDevicesAsync(roots: readonly DeviceEntry[]): Promise<boolean> {
     const prepared = this.prepareRevocationPlan(roots)
     if (!prepared) {
       return false
