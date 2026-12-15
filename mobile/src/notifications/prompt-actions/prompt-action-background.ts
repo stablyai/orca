@@ -1,6 +1,6 @@
 import * as TaskManager from 'expo-task-manager'
 import * as Notifications from 'expo-notifications'
-import { translate } from '../../i18n/mobile-i18n'
+import { subscribeMobileUiLanguage, translate } from '../../i18n/mobile-i18n'
 import { DESKTOP_NOTIFICATION_CHANNEL_ID } from '../foreground-delivery/desktop-notification-channel'
 import { readNativeNotificationData } from '../payload-identity/native-notification-data'
 import { readOrcaPushPayload } from '../payload-identity/push-payload'
@@ -87,8 +87,18 @@ Notifications.addNotificationResponseReceivedListener((response) => {
   void handlePromptActionResponse(response).catch(() => {})
 })
 
+let languageSubscribed = false
+
 export async function registerPromptActionTask(): Promise<void> {
   await ensurePromptActionCategory()
+  if (!languageSubscribed) {
+    languageSubscribed = true
+    // The entry file registers before the saved language loads, so button titles are re-set once it does.
+    // Android keeps the last registered category, so a headless launch still shows the last language.
+    subscribeMobileUiLanguage(() => {
+      void ensurePromptActionCategory().catch(() => {})
+    })
+  }
   if (await TaskManager.isAvailableAsync()) {
     await Notifications.registerTaskAsync(TASK_NAME)
   }
