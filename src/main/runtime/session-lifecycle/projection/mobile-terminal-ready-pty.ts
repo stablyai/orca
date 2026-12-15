@@ -40,51 +40,50 @@ export function readyTerminalPty(
     : livePty
 }
 
+function liveBinding(
+  host: RuntimeMobileSessionProjectionHost,
+  snapshot: RuntimeMobileSessionTabsSnapshot,
+  tab: RuntimeMobileSessionTerminalTab
+): string | RuntimePtyWorktreeRecord | null {
+  const id = host.leaves.get(host.getLeafKey(tab.parentTabId, tab.leafId))?.ptyId
+  if (id && isPtyLive(host, id)) {
+    return id
+  }
+  const pty = findSnapshotPty(host, snapshot, tab)
+  return pty?.connected && isPtyLive(host, pty.ptyId) ? pty : null
+}
+
 export function shownTerminalHandle(
   snapshot: RuntimeMobileSessionTabsSnapshot,
   host: RuntimeMobileSessionProjectionHost
 ): string | null {
-  const tab = resolveMobileSessionActiveTab(snapshot, snapshot.tabs)
-  if (tab?.type !== 'terminal' || !hasValidMobileTerminalTabIdentity(tab)) {
+  // As in the client frame, remove duplicate PTYs before choosing a split's active pane.
+  const claimed = new Set<string>()
+  const rows = snapshot.tabs.filter((tab) => {
+    if (tab.type !== 'terminal') {
+      return true
+    }
+    if (!hasValidMobileTerminalTabIdentity(tab)) {
+      return false
+    }
+    const binding = liveBinding(host, snapshot, tab)
+    const id = typeof binding === 'string' ? binding : binding?.ptyId
+    if (id) {
+      if (claimed.has(id)) {
+        return false
+      }
+      claimed.add(id)
+    }
+    return true
+  })
+  const tab = resolveMobileSessionActiveTab(snapshot, rows)
+  if (tab?.type !== 'terminal') {
     return null
   }
-  const leafPtyId = host.leaves.get(host.getLeafKey(tab.parentTabId, tab.leafId))?.ptyId
-  const liveLeafPtyId = leafPtyId && isPtyLive(host, leafPtyId) ? leafPtyId : null
-  const livePty = liveLeafPtyId ? null : findSnapshotPty(host, snapshot, tab)
-  const id =
-    liveLeafPtyId ?? (livePty?.connected && isPtyLive(host, livePty.ptyId) ? livePty.ptyId : null)
-  if (!id) {
-    return null
-  }
-
-  // The frame gives a shared PTY to its first pane. Keep one lookup index until ownership is settled.
-  for (const earlier of snapshot.tabs) {
-    if (earlier === tab) {
-      break
-    }
-    if (earlier.type !== 'terminal' || !hasValidMobileTerminalTabIdentity(earlier)) {
-      continue
-    }
-    const bound = host.leaves.get(host.getLeafKey(earlier.parentTabId, earlier.leafId))?.ptyId
-    if (bound === id) {
-      return null
-    }
-    const saved = earlier.ptyId ?? earlier.parentLayout?.ptyIdsByLeafId?.[earlier.leafId]
-    if ((saved && saved !== id) || (bound && isPtyLive(host, bound))) {
-      continue
-    }
-    const candidate = findSnapshotPty(host, snapshot, earlier)
-    if (candidate?.connected && candidate.ptyId === id) {
-      return null
-    }
-  }
-  const pty = readyTerminalPty(
-    host,
-    snapshot.worktree,
-    tab,
-    mobileTerminalTabPaneKey(tab),
-    liveLeafPtyId,
-    livePty
-  )
+  const binding = liveBinding(host, snapshot, tab)
+  const pty =
+    typeof binding === 'string'
+      ? readyTerminalPty(host, snapshot.worktree, tab, mobileTerminalTabPaneKey(tab), binding, null)
+      : binding
   return pty ? host.issuePtyHandle(pty) : null
 }

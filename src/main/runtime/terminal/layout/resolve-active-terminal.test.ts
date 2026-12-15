@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { shownTerminalHandle } from '../../session-lifecycle/projection/mobile-terminal-ready-pty'
 import { setupTerminals, WORKTREE_ID } from './orca-runtime-layout-owner-start-fixture'
 
 const worktree = `id:${WORKTREE_ID}`
@@ -21,4 +22,35 @@ it('still refuses to guess an identity among several terminals', async () => {
   await expect(
     runtime.resolveActiveTerminal(worktree, { requireUnambiguous: true })
   ).rejects.toThrow('no_active_terminal')
+})
+
+it('keeps the shown split when its focused pane duplicates an earlier live PTY', async () => {
+  const { runtime, terminals } = await setupTerminals(2)
+  const shown = terminals[1]!
+  const host = runtime.projectionHost()
+  const group = { id: 'group', activeTabId: shown.tabId!, tabOrder: terminals.map((t) => t.tabId!) }
+  const handle = shownTerminalHandle(
+    {
+      worktree: WORKTREE_ID,
+      publicationEpoch: 'desktop:1',
+      snapshotVersion: 1,
+      activeGroupId: group.id,
+      tabGroups: [group],
+      activeTabId: 'focused',
+      activeTabType: 'terminal',
+      tabs: ['other', 'first', 'focused'].map((id) => ({
+        type: 'terminal',
+        title: 'Split',
+        parentTabId: id === 'other' ? terminals[0]!.tabId! : shown.tabId!,
+        id,
+        leafId: id,
+        isActive: id === 'focused'
+      }))
+    },
+    {
+      ...host,
+      findPty: (_, tab) => host.ptysById.get(tab.id === 'first' ? 'pty-2' : 'pty-1') ?? null
+    }
+  )
+  expect(handle).toBe(shown.handle)
 })
