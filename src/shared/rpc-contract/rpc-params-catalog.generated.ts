@@ -644,7 +644,11 @@ import {
   GoogleSetupStart,
   GoogleSetupWrite
 } from './google-setup-params'
-import { SheetsClearParams, SheetsTabCreateParams } from './google-sheets-edit-params'
+import {
+  SheetsClearParams,
+  SheetsTabCreateParams,
+  SheetsTabRenameParams
+} from './google-sheets-edit-params'
 import {
   CalendarCreateParams,
   CalendarDeleteParams,
@@ -2079,6 +2083,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'google.sheets.create': SheetsCreateParams,
   'google.sheets.read': SheetsReadParams,
   'google.sheets.tabCreate': SheetsTabCreateParams,
+  'google.sheets.tabRename': SheetsTabRenameParams,
   'google.sheets.upsert': SheetsUpsertParams,
   'google.sheets.write': SheetsWriteParams,
   'google.signIn.cancel': GoogleSignInFlowParams,

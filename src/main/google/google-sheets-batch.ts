@@ -26,3 +26,7 @@ export function newTabReply(kind: 'addSheet' | 'duplicateSheet') {
   const response = z.object({ replies: z.tuple([z.object({ [kind]: tab })]) })
   return (body: unknown) => response.safeParse(body).data?.replies[0]?.[kind]?.properties ?? null
 }
+
+export function changedSheetReply(body: unknown) {
+  return z.object({ spreadsheetId: z.string() }).safeParse(body).data ?? null
+}

@@ -9,6 +9,20 @@ const flags = (...names: string[]) => [...CLI_GLOBAL_FLAGS, 'account', 'ref', ..
 
 export const GOOGLE_SHEETS_EDIT_COMMAND_SPECS: CommandSpec[] = [
   {
+    path: ['sheets', 'tab-rename'],
+    summary: 'Rename a tab without changing its contents or identity',
+    usage: 'orca sheets tab-rename <sheet> <title> [--tab <name>] [--account <email>] [--json]',
+    allowedFlags: flags('tab', 'title'),
+    valueFlags: ['tab', 'title'],
+    positionalArgs: ['ref', 'title'],
+    notes: [
+      ACCOUNT,
+      TAB,
+      'Changes only the tab title; its numeric gid, cells and formatting remain.'
+    ],
+    examples: ['orca sheets tab-rename <sheet> "Final report" --tab Draft']
+  },
+  {
     path: ['sheets', 'tab-create'],
     summary: 'Add a tab to an existing spreadsheet',
     usage: 'orca sheets tab-create <sheet> <title> [--account <email>] [--json]',

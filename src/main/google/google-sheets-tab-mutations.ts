@@ -1,7 +1,7 @@
 import type { GoogleApi } from './google-api-client'
 import { getSpreadsheet } from './google-sheets'
-import { changeSheet, newTabReply } from './google-sheets-batch'
-import { editedSheet } from './google-sheets-edit-target'
+import { changedSheetReply, changeSheet, newTabReply } from './google-sheets-batch'
+import { editedSheet, sheetTarget, type SheetSelection } from './google-sheets-edit-target'
 
 export async function createSheetTab(api: GoogleApi, args: { ref: string; title: string }) {
   const spreadsheet = await getSpreadsheet(api, args.ref)
@@ -12,4 +12,20 @@ export async function createSheetTab(api: GoogleApi, args: { ref: string; title:
     newTabReply('addSheet')
   )
   return editedSheet(api, spreadsheet, tab, 'Created tab')
+}
+
+export async function renameSheetTab(api: GoogleApi, args: SheetSelection & { title: string }) {
+  const { spreadsheet, tab } = await sheetTarget(api, args)
+  await changeSheet(
+    api,
+    spreadsheet.spreadsheetId,
+    {
+      updateSheetProperties: {
+        properties: { sheetId: tab.sheetId, title: args.title },
+        fields: 'title'
+      }
+    },
+    changedSheetReply
+  )
+  return editedSheet(api, spreadsheet, { ...tab, title: args.title }, 'Renamed tab')
 }

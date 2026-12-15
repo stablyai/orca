@@ -1,13 +1,22 @@
 import { clearSheet } from '../../../google/google-sheets-clear'
-import { createSheetTab } from '../../../google/google-sheets-tab-mutations'
+import { createSheetTab, renameSheetTab } from '../../../google/google-sheets-tab-mutations'
 import {
   SheetsClearParams,
-  SheetsTabCreateParams
+  SheetsTabCreateParams,
+  SheetsTabRenameParams
 } from '../../../../shared/rpc-contract/google-sheets-edit-params'
 import { defineMethod } from '../core'
 import { googleApiForCaller } from '../google-caller-api'
 
 export const GOOGLE_SHEETS_EDIT_METHODS = [
+  defineMethod({
+    name: 'google.sheets.tabRename',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: SheetsTabRenameParams,
+    handler: async (params, context) =>
+      renameSheetTab(await googleApiForCaller(params, context), params)
+  }),
   defineMethod({
     name: 'google.sheets.tabCreate',
     permission: 'workspace',
