@@ -140,32 +140,28 @@
 }
 
 /* The transcript extended behind the dock shows only above the dock and the worker chip; the
-   scrollbar lane (its 16px hover width included) stays whole. A clip, not a backing, keeps
-   translucent window materials seamless. */
+   scrollbar lane (its 16px hover width included) stays whole. A mask, not a backing, keeps
+   translucent window materials seamless and, unlike a clip, still lets wheel input reach the
+   transcript beside docked rows. */
 [data-native-chat-viewport] > [data-native-chat-scroll] {
-  --native-chat-clip-lane: max(16px, var(--native-chat-scrollbar-track-reserve, 0px));
-  --native-chat-clip-end: calc(
-    100% - var(--native-chat-viewport-bottom-inset, 0px) - var(--native-chat-worker-chip-room, 0px)
-  );
-  clip-path: polygon(
-    0 0,
-    100% 0,
-    100% 100%,
-    calc(100% - var(--native-chat-clip-lane)) 100%,
-    calc(100% - var(--native-chat-clip-lane)) var(--native-chat-clip-end),
-    0 var(--native-chat-clip-end)
-  );
+  mask-image: linear-gradient(#000, #000), linear-gradient(#000, #000);
+  mask-size:
+    100%
+      calc(
+        100% - var(--native-chat-viewport-bottom-inset, 0px) -
+          var(--native-chat-worker-chip-room, 0px)
+      ),
+    max(16px, var(--native-chat-scrollbar-track-reserve, 0px)) 100%;
+  mask-position:
+    left top,
+    right top;
+  mask-repeat: no-repeat;
 }
 
 [data-native-chat-viewport] > [data-native-chat-scroll]:dir(rtl) {
-  clip-path: polygon(
-    0 0,
-    100% 0,
-    100% var(--native-chat-clip-end),
-    var(--native-chat-clip-lane) var(--native-chat-clip-end),
-    var(--native-chat-clip-lane) 100%,
-    0 100%
-  );
+  mask-position:
+    left top,
+    left top;
 }
 
 [data-native-chat-dock]
