@@ -7,6 +7,7 @@ import {
 } from '../../../shared/plugins/contributions/plugin-skill-contribution'
 import { declaredSkillMetadata } from '../../../shared/skills/discovery/skill-metadata'
 import {
+  SkillPackageManifestV1Schema,
   validateSkillPackageName,
   validateSkillPackagePath
 } from '../../../shared/skills/packages/skill-package-manifest'
@@ -117,6 +118,11 @@ async function readSkill(
     validateSkillPackageName(metadata.name)
   } catch {
     throw new Error(`"${metadata.name}" is not a skill name: lowercase letters, digits and -`)
+  }
+  // Why the package schema: a description it refuses passes approval but can't be placed.
+  const description = SkillPackageManifestV1Schema.shape.description
+  if (!description.safeParse(metadata.description).success) {
+    throw new Error(`${SKILL_FILE} description is over ${description.maxLength} characters`)
   }
   return {
     name: metadata.name,
