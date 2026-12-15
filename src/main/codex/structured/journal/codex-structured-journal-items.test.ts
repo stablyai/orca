@@ -71,9 +71,10 @@ it('marks a confirmed primary edit once and excludes replay and child-thread edi
             agentId: options.agentId
           }
           onCommitted?.(item, 'edit-epoch')
-          expect(item).not.toHaveProperty('editCompletedAt')
+          expect(item).not.toHaveProperty('editFollowReceipt')
           receipts.push(
-            withLiveConfirmedEdits('edit-follow-session', 'edit-epoch', [item])[0]?.editCompletedAt
+            withLiveConfirmedEdits('edit-follow-session', 'edit-epoch', [item])[0]
+              ?.editFollowReceipt?.completedAt
           )
         }
       },

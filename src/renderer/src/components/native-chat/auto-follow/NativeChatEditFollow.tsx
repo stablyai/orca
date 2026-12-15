@@ -12,7 +12,7 @@ import {
   type NativeChatEditFile
 } from '../../../../../shared/native-chat/tools/native-chat-edit-model'
 import { editLinesFromUnifiedPatch } from '../../../../../shared/native-chat/tools/native-chat-unified-patch'
-import { createEditFollowAdmission } from './edit-follow-admission'
+import { createEditFollowAdmission, latestConfirmedEdit } from './edit-follow-admission'
 import type { useNativeChatHostOutage } from '../host-access/use-native-chat-host-outage'
 import type { NativeChatStructuredViewProps } from '../native-chat-view-types'
 import type { useNativeChatStructuredSessionController } from '../use-native-chat-structured-session-controller'
@@ -160,17 +160,12 @@ function EditFollowPreview({
     if (mode !== 'following' || !isOrcaWindowForegroundFocused()) {
       return
     }
-    const row = items.findLast(
-      (item): item is AgentJournalRenderItem & { editCompletedAt: number } =>
-        item.body.kind === 'diff' &&
-        'editCompletedAt' in item &&
-        typeof item.editCompletedAt === 'number'
-    )
-    const body = row?.body
-    if (!row || row.recovered || row.shortened || body?.kind !== 'diff' || body.patch.truncated) {
+    const edit = latestConfirmedEdit(items)
+    if (!edit) {
       return
     }
-    const current = admission.admit(row.editCompletedAt, row.sequence)
+    const { body, editFollowReceipt } = edit
+    const current = admission.admit(editFollowReceipt.completedAt, editFollowReceipt.order)
     if (!current) {
       return
     }

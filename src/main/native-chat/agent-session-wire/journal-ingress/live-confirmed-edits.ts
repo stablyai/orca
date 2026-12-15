@@ -1,9 +1,11 @@
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionSubscribeEvent } from '../../../../shared/agent-session/agent-session-wire'
+import type { LiveConfirmedEditReceipt } from '../../../../shared/agent-session/journal/live-confirmed-edit-receipt'
 
-type PublishedEdit = AgentJournalRenderItem & { editCompletedAt?: number }
+type PublishedEdit = AgentJournalRenderItem & { editFollowReceipt?: LiveConfirmedEditReceipt }
 
 const MAX_RECENT_EDITS = 512
+let nextReceiptOrder = 0
 const receipts = new Map<
   string,
   {
@@ -11,7 +13,7 @@ const receipts = new Map<
     itemId: string
     sequence: number
     revision: number
-    editCompletedAt: number
+    confirmation: LiveConfirmedEditReceipt
   }
 >()
 
@@ -19,7 +21,7 @@ export function recordLiveConfirmedEdit(
   sessionId: string,
   epoch: string,
   item: AgentJournalRenderItem,
-  editCompletedAt: number
+  completedAt: number
 ): void {
   receipts.delete(sessionId)
   receipts.set(sessionId, {
@@ -27,7 +29,7 @@ export function recordLiveConfirmedEdit(
     itemId: item.itemId,
     sequence: item.sequence,
     revision: item.revision,
-    editCompletedAt
+    confirmation: { completedAt, order: ++nextReceiptOrder }
   })
   if (receipts.size > MAX_RECENT_EDITS) {
     const oldest = receipts.keys().next().value
@@ -61,7 +63,7 @@ export function withLiveConfirmedEdits(
   }
   const liveItem: PublishedEdit = {
     ...item,
-    editCompletedAt: receipt.editCompletedAt
+    editFollowReceipt: receipt.confirmation
   }
   return items.with(index, liveItem)
 }
