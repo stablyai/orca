@@ -184,7 +184,7 @@ export function isDocumentWatcherKeyUnderTree(rootKey: string, treePath: string)
     return false
   }
   try {
-    const [, doc] = JSON.parse(rootKey) as [unknown, unknown]
+    const [, doc]: [unknown, unknown] = JSON.parse(rootKey)
     const slash = typeof doc === 'string' ? doc.lastIndexOf('/') : -1
     if (typeof doc !== 'string' || slash === -1) {
       return false

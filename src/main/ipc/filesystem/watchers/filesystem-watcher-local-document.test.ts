@@ -45,7 +45,7 @@ import {
   startShallowWatcher
 } from '../watcher-process/native-subscriptions/parcel-watcher-shallow-subscription'
 import { watcherLifecycleState } from './filesystem-watcher-lifecycle-state'
-import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
+import { partialRuntimeStore } from '../../../runtime/construction/test-context/runtime-store-partial-fixture'
 
 type WatchCallback = (err: Error | null, events: { type: string; path: string }[]) => void
 type Handler = (event: unknown, args: unknown) => unknown
@@ -62,7 +62,7 @@ function makeSender(id: number) {
   return { id, isDestroyed: () => false, send: vi.fn(), on: vi.fn(), removeListener: vi.fn() }
 }
 
-const fakeStore = {} as RuntimeStore
+const fakeStore = partialRuntimeStore()
 
 describe('local single-document shallow watches', () => {
   const handlers = new Map<string, Handler>()
@@ -95,7 +95,7 @@ describe('local single-document shallow watches', () => {
   })
 
   const watch = (sender: ReturnType<typeof makeSender>, args: Record<string, unknown>) =>
-    handlers.get('fs:watchWorktree')!({ sender }, args) as Promise<unknown>
+    handlers.get('fs:watchWorktree')!({ sender }, args)
   const unwatch = (sender: ReturnType<typeof makeSender>, args: Record<string, unknown>) =>
     handlers.get('fs:unwatchWorktree')!({ sender }, args)
 
@@ -182,6 +182,7 @@ describe('local single-document shallow watches', () => {
       const dir = await mkdtemp(join(tmpdir(), 'orca-doc-link-'))
       const linkPath = join(dir, 'evil-link')
       await symlink('//attacker/share/secret', linkPath)
+      resolveLocalFileMock.mockClear()
       try {
         await expect(
           watch(sender, {
@@ -190,6 +191,7 @@ describe('local single-document shallow watches', () => {
             access: { kind: 'user-file' }
           })
         ).rejects.toThrow()
+        expect(resolveLocalFileMock).not.toHaveBeenCalled()
       } finally {
         await rm(dir, { recursive: true, force: true })
         vi.useFakeTimers()
