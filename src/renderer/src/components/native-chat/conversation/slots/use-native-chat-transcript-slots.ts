@@ -253,7 +253,7 @@ export function useNativeChatTranscriptSlots({
       unfoldBotUpdates: unfoldedForFind,
       inSubagentSheet,
       foldedRequestMail,
-      timedRows: botChat ? timedRows : undefined
+      timedRows
     }),
     [
       botAnswers,
