@@ -1,12 +1,22 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import {
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction
+} from 'react'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import type { useAppStore } from '@/store/index'
+import { useAppStore } from '@/store/index'
+import { invalidateEditorBufferRecordForFile } from '@/store/slices/editor/buffers/editor-buffer-record'
 import type {
   DiffContent,
   FileContent,
+  FileContentPanelState,
   OutstandingDiffRead,
   ReloadContentOptions
 } from './editor-panel-content-types'
+import { markFileContentsStaleAtOrder } from '../model-lifetime/buffer-text/editor-buffer-adapter'
 import {
   useEditorPanelExternalContentEvents,
   usePruneClosedEditorContent
@@ -49,9 +59,15 @@ export function useEditorPanelContentState({
   gitStatusEntries,
   editorViewMode
 }: UseEditorPanelContentStateParams): UseEditorPanelContentStateResult {
-  const [fileContents, setFileContents] = useState<Record<string, FileContent>>(() =>
-    seedCachedFileContents(openFiles)
-  )
+  const [fileContentState, setFileContentState] = useState<FileContentPanelState>(() => {
+    const byId = seedCachedFileContents(openFiles)
+    const orderById: Record<string, number> = {}
+    for (const id of Object.keys(byId)) {
+      orderById[id] = 0
+    }
+    return { byId, orderById }
+  })
+  const fileContents = fileContentState.byId
   const [diffContents, setDiffContents] = useState<Record<string, DiffContent>>(() =>
     seedCachedDiffContents(openFiles)
   )
@@ -86,26 +102,36 @@ export function useEditorPanelContentState({
     syncEditorPanelContentCache(fileContents, diffContents, openFiles)
   }, [activeContentFileId, diffContents, editorViewMode, fileContents, isVisible, openFiles])
 
-  const invalidateFileContent = useCallback((fileIds: string[]): void => {
-    const uniqueIds = new Set(fileIds)
-    for (const fileId of uniqueIds) {
-      fileReadGenerationRef.current[fileId] = ++fileReadGenerationCounterRef.current
-      delete fileLoadRetryAttemptsRef.current[fileId]
-    }
-    setFileContents((prev) => {
-      const next = { ...prev }
-      let changed = false
-      for (const fileId of uniqueIds) {
-        const existing = next[fileId]
-        // Keep last-known text until lazy reload lands to avoid Loading flashes on reveal.
-        if (existing && existing.isStale !== true) {
-          next[fileId] = { ...existing, isStale: true }
-          changed = true
+  const setFileContents = useCallback<Dispatch<SetStateAction<Record<string, FileContent>>>>(
+    (update) => {
+      setFileContentState((prev) => {
+        const nextById = typeof update === 'function' ? update(prev.byId) : update
+        if (nextById === prev.byId) {
+          return prev
         }
+        const nextOrderById: Record<string, number> = {}
+        for (const id of Object.keys(nextById)) {
+          nextOrderById[id] = prev.orderById[id] ?? 0
+        }
+        return { byId: nextById, orderById: nextOrderById }
+      })
+    },
+    []
+  )
+
+  const invalidateFileContent = useCallback(
+    (fileIds: string[], invalidationOrder?: number): void => {
+      const uniqueIds = [...new Set(fileIds)]
+      for (const fileId of uniqueIds) {
+        fileReadGenerationRef.current[fileId] = ++fileReadGenerationCounterRef.current
+        delete fileLoadRetryAttemptsRef.current[fileId]
       }
-      return changed ? next : prev
-    })
-  }, [])
+      setFileContentState((prev) =>
+        markFileContentsStaleAtOrder(prev, uniqueIds, invalidationOrder)
+      )
+    },
+    []
+  )
 
   const invalidateDiffContent = useCallback((fileIds: string[]): void => {
     const uniqueIds = new Set(fileIds)
@@ -126,14 +152,6 @@ export function useEditorPanelContentState({
       return changed ? next : prev
     })
   }, [])
-
-  const invalidateContent = useCallback(
-    (fileIds: string[]): void => {
-      invalidateFileContent(fileIds)
-      invalidateDiffContent(fileIds)
-    },
-    [invalidateDiffContent, invalidateFileContent]
-  )
 
   const loadFileContent = useEditorPanelFileContentLoader({
     fileLoadRetryAttemptsRef,
@@ -173,6 +191,9 @@ export function useEditorPanelContentState({
       if (options?.onlyIfFailed && !fileContentsRef.current[file.id]?.loadError) {
         return
       }
+      if (!options?.alreadyInvalidated) {
+        useAppStore.setState((s) => invalidateEditorBufferRecordForFile(s, file.id) ?? s)
+      }
       delete fileLoadRetryAttemptsRef.current[file.id]
       setFileContents((prev) => {
         if (!prev[file.id]) {
@@ -187,7 +208,7 @@ export function useEditorPanelContentState({
         ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
       })
     },
-    [loadDiffContent, loadFileContent]
+    [loadDiffContent, loadFileContent, setFileContents]
   )
 
   useLocalLogTail({ openFiles, fileContents, setFileContents, reloadContent })
@@ -232,14 +253,14 @@ export function useEditorPanelContentState({
 
   useEditorPanelExternalContentEvents({
     activeContentFileIdRef,
-    invalidateContent,
     invalidateDiffContent,
+    invalidateFileContent,
     isVisibleRef,
     loadDiffContent,
     loadFileContent,
     openFilesRef,
     editorViewModeRef,
-    setFileContents,
+    setFileContentState,
     setDiffContents
   })
   usePruneClosedEditorContent(
@@ -247,7 +268,7 @@ export function useEditorPanelContentState({
     fileLoadRetryAttemptsRef,
     fileReadGenerationRef,
     diffReadGenerationRef,
-    setFileContents,
+    setFileContentState,
     setDiffContents
   )
 

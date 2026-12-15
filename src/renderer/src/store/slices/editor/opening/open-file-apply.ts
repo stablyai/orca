@@ -32,6 +32,7 @@ import { emptySplitGroup, insertSplitGroup } from '../../tabs/tabs-group-actions
 import { translate } from '@/i18n/i18n'
 import { refreshExistingOpenFile } from './open-file-existing-tab-refresh'
 import { isLocalEditorFile } from './local-editor-file-alias'
+import { invalidateEditorBufferRecordForFile } from '../buffers/editor-buffer-record'
 
 export type OpenFileApplyScratch = {
   editorItemFileId: string
@@ -164,9 +165,14 @@ export function applyOpenFileToState(
     if (!refreshed) {
       return { ...splitState, ...activeResult }
     }
+    const reloadNonce =
+      refreshed.fileContentReloadNonce !== existing.fileContentReloadNonce
+        ? refreshed.fileContentReloadNonce
+        : undefined
     return {
       ...splitState,
       openFiles: s.openFiles.map((f) => (f.id === id ? refreshed : f)),
+      ...(reloadNonce !== undefined ? invalidateEditorBufferRecordForFile(s, id, reloadNonce) : {}),
       ...activeResult
     }
   }

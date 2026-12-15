@@ -27,6 +27,8 @@ export type ReloadContentOptions = {
   wakeWslDistro?: boolean
   /** Skip a file that is no longer failed, such as one already reloaded when its host answered. */
   onlyIfFailed?: boolean
+  /** Caller already invalidated the live record before invoking reloadContent. */
+  alreadyInvalidated?: boolean
 }
 
 /** A user's Retry may boot a stopped WSL distro. */
@@ -65,6 +67,11 @@ export type DiffContent = GitDiffResult & {
 }
 
 export type OutstandingDiffRead = { generation: number; encodingKey?: string }
+
+export type FileContentPanelState = {
+  byId: Record<string, FileContent>
+  orderById: Record<string, number>
+}
 
 export type InFlightContentRead<T> = {
   externalEventGeneration?: number

@@ -1,5 +1,9 @@
 import type { OpenFile } from '../types/open-file'
-import { editorBufferRecordFromFile, isMovedEditorBufferId } from './editor-buffer-record'
+import {
+  editorBufferRecordFromFile,
+  isMovedEditorBufferId,
+  withFreshEditorDiskOrder
+} from './editor-buffer-record'
 import {
   decideEditorBufferJoin,
   isDirtyEditorBufferSide,
@@ -166,15 +170,19 @@ function joinView(
       write.setKept(want, undefined)
     } else if (kept && (join === 'attach' || join === 'merge')) {
       write.setKept(want, undefined)
-      write.setRecord(want, kept.record)
-      write.showView(viewId, kept)
+      const reattached = withFreshEditorDiskOrder(kept.record)
+      write.setRecord(want, reattached)
+      write.showView(viewId, { ...kept, record: reattached })
       index.place(viewId, want)
       return want
     } else if (kept) {
       // Why detached: divergent text leaves the kept record, and the model at its address, alone.
-      return detachView(viewId, want, joining, write, index, detached)
+      return detachView(viewId, want, joining, source, write, index, detached)
     }
-    write.setRecord(want, joining.record)
+    write.setRecord(
+      want,
+      source !== undefined ? withFreshEditorDiskOrder(joining.record) : joining.record
+    )
     index.place(viewId, want)
     return want
   }
@@ -183,9 +191,10 @@ function joinView(
     draft: write.drafts[targetViews[0]]
   }
   const adopt = (): string => {
-    write.setRecord(want, joining.record)
+    const adopted = withFreshEditorDiskOrder(joining.record)
+    write.setRecord(want, adopted)
     for (const targetView of targetViews) {
-      write.showView(targetView, joining)
+      write.showView(targetView, { ...joining, record: adopted })
     }
     index.place(viewId, want)
     return want
@@ -201,7 +210,7 @@ function joinView(
     for (const targetView of targetViews) {
       detached[targetView] = { recordId: keptOff, key: want }
     }
-    write.setRecord(want, joining.record)
+    write.setRecord(want, withFreshEditorDiskOrder(joining.record))
     index.place(viewId, want)
     return want
   }
@@ -234,7 +243,7 @@ function joinView(
       index.place(viewId, want)
       return want
     case 'detach':
-      return detachView(viewId, want, joining, write, index, detached)
+      return detachView(viewId, want, joining, source, write, index, detached)
   }
 }
 
@@ -242,12 +251,16 @@ function detachView(
   viewId: string,
   want: string,
   joining: EditorBufferJoinSide,
+  source: string | undefined,
   write: ReconcileWrite,
   index: IndexBuilder,
   detached: EditorBufferDetachments
 ): string {
   const keptOff = detachedEditorBufferId(viewId)
-  write.setRecord(keptOff, joining.record)
+  write.setRecord(
+    keptOff,
+    source !== undefined ? withFreshEditorDiskOrder(joining.record) : joining.record
+  )
   detached[viewId] = { recordId: keptOff, key: want }
   index.place(viewId, keptOff)
   return keptOff

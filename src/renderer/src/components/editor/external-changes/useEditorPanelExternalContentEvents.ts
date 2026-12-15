@@ -5,12 +5,14 @@ import { getConnectionIdForFile } from '@/lib/workspace/ownership/connection-con
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import {
   ORCA_EDITOR_EXTERNAL_FILE_CHANGE_EVENT,
+  ORCA_EDITOR_EXTERNAL_TEXT_RELOAD_EVENT,
   ORCA_EDITOR_FILE_CACHE_STALE_EVENT,
   ORCA_EDITOR_FILE_SAVED_EVENT,
+  type EditorExternalTextReloadDetail,
   type EditorFileSavedDetail,
   type EditorPathMutationTarget
 } from '../autosave/editor-autosave'
-import type { DiffContent, FileContent } from '../loading/editor-panel-content-types'
+import type { DiffContent, FileContentPanelState } from '../loading/editor-panel-content-types'
 import { pruneClosedRecordEntries } from '../loading/editor-panel-content-cache'
 import { isReloadableSingleFileDiffTab } from '../loading/editor-panel-diff-reload'
 import { createEditorWatcherReloadCoalescer } from './editor-watcher-reload-coalescer'
@@ -18,9 +20,10 @@ import { markFileChangedOnDisk } from './editor-changed-on-disk-mark'
 import { hasRecentSelfWrite } from './editor-self-write-registry'
 import { isEditorModelDirty } from '../save/queue/editor-save-disk-precondition'
 import {
+  applySavedEditorTextToState,
+  applyStaleSiblingToState,
   externalChangeRecordViewIds,
-  updateStaleEditorText,
-  withRecordDiskText
+  pruneClosedFileContentState
 } from '../model-lifetime/buffer-text/editor-buffer-adapter'
 
 type EditorViewModeByFile = ReturnType<typeof useAppStore.getState>['editorViewMode']
@@ -34,8 +37,8 @@ export type EditorPanelContentLoadOptions = {
 
 type UseEditorPanelExternalContentEventsParams = {
   activeContentFileIdRef: MutableRefObject<string | null>
-  invalidateContent: (fileIds: string[]) => void
   invalidateDiffContent: (fileIds: string[]) => void
+  invalidateFileContent: (fileIds: string[], invalidationOrder?: number) => void
   isVisibleRef: MutableRefObject<boolean>
   loadDiffContent: (file: OpenFile | null, options?: EditorPanelContentLoadOptions) => Promise<void>
   loadFileContent: (
@@ -47,7 +50,7 @@ type UseEditorPanelExternalContentEventsParams = {
   ) => Promise<void>
   openFilesRef: MutableRefObject<OpenFile[]>
   editorViewModeRef: MutableRefObject<EditorViewModeByFile>
-  setFileContents: Dispatch<SetStateAction<Record<string, FileContent>>>
+  setFileContentState: Dispatch<SetStateAction<FileContentPanelState>>
   setDiffContents: Dispatch<SetStateAction<Record<string, DiffContent>>>
 }
 
@@ -66,14 +69,14 @@ function getExternalEventGeneration(event: Event): number {
 
 export function useEditorPanelExternalContentEvents({
   activeContentFileIdRef,
-  invalidateContent,
   invalidateDiffContent,
+  invalidateFileContent,
   isVisibleRef,
   loadDiffContent,
   loadFileContent,
   openFilesRef,
   editorViewModeRef,
-  setFileContents,
+  setFileContentState,
   setDiffContents
 }: UseEditorPanelExternalContentEventsParams): void {
   useEffect(() => {
@@ -100,17 +103,6 @@ export function useEditorPanelExternalContentEvents({
       }
       return isVisibleRef.current && file.id === activeContentFileIdRef.current ? file : 'stale'
     }
-    const runContentReload = async (fileId: string, eventGeneration: number): Promise<void> => {
-      const target = resolveReloadTarget(fileId)
-      if (target === 'stale') {
-        invalidateContent([fileId])
-      } else if (target) {
-        await loadFileContent(target.filePath, target.id, target.worktreeId, target.relativePath, {
-          force: true,
-          externalEventGeneration: eventGeneration
-        })
-      }
-    }
     const runDiffReload = async (fileId: string, eventGeneration: number): Promise<void> => {
       const target = resolveReloadTarget(fileId)
       if (target === 'stale') {
@@ -126,7 +118,6 @@ export function useEditorPanelExternalContentEvents({
       }
       const eventGeneration = getExternalEventGeneration(event)
       const invalidatedDiffFileIds: string[] = []
-      const invalidatedFileIds: string[] = []
       const storeState = useAppStore.getState()
       const siblingIds = externalChangeRecordViewIds(storeState, openFilesRef.current, detail)
       for (const file of openFilesRef.current.filter((tab) => siblingIds.has(tab.id))) {
@@ -139,12 +130,10 @@ export function useEditorPanelExternalContentEvents({
           continue
         }
         if (!isVisibleRef.current || file.id !== activeContentFileIdRef.current) {
-          invalidatedFileIds.push(file.id)
+          invalidatedDiffFileIds.push(file.id)
           continue
         }
         if (file.mode === 'edit' || file.mode === 'markdown-preview') {
-          // External changes must supersede reads started before the write instead of reusing stale dedupe results.
-          reloads.run(`content:${file.id}`, () => runContentReload(file.id, eventGeneration))
           if (editorViewModeRef.current[file.id] === 'changes') {
             reloads.run(`diff:${file.id}`, () => runDiffReload(file.id, eventGeneration))
           } else {
@@ -154,23 +143,60 @@ export function useEditorPanelExternalContentEvents({
           reloads.run(`diff:${file.id}`, () => runDiffReload(file.id, eventGeneration))
         }
       }
-      if (invalidatedFileIds.length > 0) {
-        invalidateContent(invalidatedFileIds)
-      }
       if (invalidatedDiffFileIds.length > 0) {
         invalidateDiffContent(invalidatedDiffFileIds)
       }
     }
+    const onTextReload = (event: Event): void => {
+      const detail = (event as CustomEvent<EditorExternalTextReloadDetail>).detail
+      if (!detail) {
+        return
+      }
+      const state = useAppStore.getState()
+      const liveRecord = state.editorBuffers[detail.recordId]
+      if (!liveRecord || detail.diskOrder < liveRecord.diskOrder) {
+        return
+      }
+      const viewIds = new Set(detail.viewIds)
+      const hiddenIds: string[] = []
+      for (const file of openFilesRef.current) {
+        if (!viewIds.has(file.id) || (file.mode !== 'edit' && file.mode !== 'markdown-preview')) {
+          continue
+        }
+        const live = state.openFiles.find((tab) => tab.id === file.id)
+        if (!live || isEditorModelDirty(state, live)) {
+          continue
+        }
+        if (!isVisibleRef.current || file.id !== activeContentFileIdRef.current) {
+          hiddenIds.push(file.id)
+        } else {
+          detail.collectLoad(
+            loadFileContent(file.filePath, file.id, file.worktreeId, file.relativePath, {
+              force: true,
+              externalEventGeneration: detail.eventGeneration
+            })
+          )
+        }
+      }
+      if (hiddenIds.length > 0) {
+        invalidateFileContent(hiddenIds, detail.diskOrder)
+      }
+    }
     window.addEventListener(ORCA_EDITOR_EXTERNAL_FILE_CHANGE_EVENT, handler as EventListener)
+    window.addEventListener(ORCA_EDITOR_EXTERNAL_TEXT_RELOAD_EVENT, onTextReload as EventListener)
     return () => {
       reloads.dispose()
       window.removeEventListener(ORCA_EDITOR_EXTERNAL_FILE_CHANGE_EVENT, handler as EventListener)
+      window.removeEventListener(
+        ORCA_EDITOR_EXTERNAL_TEXT_RELOAD_EVENT,
+        onTextReload as EventListener
+      )
     }
   }, [
     activeContentFileIdRef,
     editorViewModeRef,
-    invalidateContent,
     invalidateDiffContent,
+    invalidateFileContent,
     isVisibleRef,
     loadDiffContent,
     loadFileContent,
@@ -185,21 +211,28 @@ export function useEditorPanelExternalContentEvents({
       }
       const file = openFilesRef.current.find((openFile) => openFile.id === detail.fileId)
       const recordViewIds = detail.recordViewIds ?? [detail.fileId]
-      updateSavedPreviewTabs(openFilesRef.current, detail, setFileContents)
-      if (!file) {
-        // Saved text still reaches record siblings after the saving view closes.
-        setFileContents((prev) =>
-          withRecordDiskText(prev, recordViewIds, detail.fileId, detail.content)
+      const sources = new Set<string | undefined>([detail.fileId, ...recordViewIds])
+      const previewTabIds = openFilesRef.current
+        .filter(
+          (openFile) =>
+            openFile.mode === 'markdown-preview' &&
+            sources.has(openFile.markdownPreviewSourceFileId)
         )
-        return
-      }
-      if (file.mode === 'edit' || file.mode === 'markdown-preview') {
-        setFileContents((prev) => ({
-          ...withRecordDiskText(prev, recordViewIds, file.id, detail.content),
-          [file.id]: { content: detail.content, isBinary: false }
-        }))
-      }
-      if (file.mode === 'edit' || file.mode === 'markdown-preview') {
+        .map((openFile) => openFile.id)
+      const directIds = [
+        ...(file && (file.mode === 'edit' || file.mode === 'markdown-preview') ? [file.id] : []),
+        ...previewTabIds
+      ]
+      setFileContentState((prev) =>
+        applySavedEditorTextToState(
+          prev,
+          recordViewIds,
+          directIds,
+          detail.content,
+          detail.diskOrder
+        )
+      )
+      if (!file || file.mode === 'edit' || file.mode === 'markdown-preview') {
         return
       }
       setDiffContents((prev) => {
@@ -213,7 +246,9 @@ export function useEditorPanelExternalContentEvents({
     const onCacheStale = (event: Event): void => {
       if (event instanceof CustomEvent && typeof event.detail?.fileId === 'string') {
         const fileId: string = event.detail.fileId
-        setFileContents((prev) => updateStaleEditorText(prev, fileId, event.detail.savedContent))
+        setFileContentState((prev) =>
+          applyStaleSiblingToState(prev, fileId, event.detail.savedContent, event.detail.diskOrder)
+        )
         // Why: the visible tab has no other trigger to reload; hidden tabs load lazily on reveal.
         const file = openFilesRef.current.find((candidate) => candidate.id === fileId)
         if (file && isVisibleRef.current && fileId === activeContentFileIdRef.current) {
@@ -235,31 +270,8 @@ export function useEditorPanelExternalContentEvents({
     loadFileContent,
     openFilesRef,
     setDiffContents,
-    setFileContents
+    setFileContentState
   ])
-}
-
-function updateSavedPreviewTabs(
-  openFiles: OpenFile[],
-  detail: EditorFileSavedDetail,
-  setFileContents: Dispatch<SetStateAction<Record<string, FileContent>>>
-): void {
-  // Why the record's views: the saving view may have closed while its siblings' previews remain.
-  const sources = new Set<string | undefined>([detail.fileId, ...(detail.recordViewIds ?? [])])
-  const previewTabs = openFiles.filter(
-    (openFile) =>
-      openFile.mode === 'markdown-preview' && sources.has(openFile.markdownPreviewSourceFileId)
-  )
-  if (previewTabs.length === 0) {
-    return
-  }
-  setFileContents((prev) => {
-    const next = { ...prev }
-    for (const previewTab of previewTabs) {
-      next[previewTab.id] = { content: detail.content, isBinary: false }
-    }
-    return next
-  })
 }
 
 export function usePruneClosedEditorContent(
@@ -267,7 +279,7 @@ export function usePruneClosedEditorContent(
   fileLoadRetryAttemptsRef: MutableRefObject<Record<string, number>>,
   fileReadGenerationRef: MutableRefObject<Record<string, number>>,
   diffReadGenerationRef: MutableRefObject<Record<string, number>>,
-  setFileContents: Dispatch<SetStateAction<Record<string, FileContent>>>,
+  setFileContentState: Dispatch<SetStateAction<FileContentPanelState>>,
   setDiffContents: Dispatch<SetStateAction<Record<string, DiffContent>>>
 ): void {
   const previousOpenFileIdsRef = useRef<ReadonlyMap<string, OpenFile> | null>(null)
@@ -280,18 +292,15 @@ export function usePruneClosedEditorContent(
       }
     }
     // Conflict-review IDs can lack tabs; prune generations only when their tab closes.
-    for (const fileId of Object.keys(fileReadGenerationRef.current)) {
-      if (previousOpenFileIdsRef.current?.has(fileId) && !openIds.has(fileId)) {
-        delete fileReadGenerationRef.current[fileId]
-      }
-    }
-    for (const fileId of Object.keys(diffReadGenerationRef.current)) {
-      if (previousOpenFileIdsRef.current?.has(fileId) && !openIds.has(fileId)) {
-        delete diffReadGenerationRef.current[fileId]
+    for (const generations of [fileReadGenerationRef.current, diffReadGenerationRef.current]) {
+      for (const fileId of Object.keys(generations)) {
+        if (previousOpenFileIdsRef.current?.has(fileId) && !openIds.has(fileId)) {
+          delete generations[fileId]
+        }
       }
     }
     previousOpenFileIdsRef.current = openIds
-    setFileContents((prev) => pruneClosedRecordEntries(prev, openIds))
+    setFileContentState((prev) => pruneClosedFileContentState(prev, openIds))
     setDiffContents((prev) => pruneClosedRecordEntries(prev, openIds))
   }, [
     diffReadGenerationRef,
@@ -300,6 +309,6 @@ export function usePruneClosedEditorContent(
     previousOpenFileIdsRef,
     openFiles,
     setDiffContents,
-    setFileContents
+    setFileContentState
   ])
 }

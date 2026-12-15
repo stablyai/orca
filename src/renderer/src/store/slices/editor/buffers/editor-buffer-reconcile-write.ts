@@ -1,6 +1,7 @@
 import type { OpenFile } from '../types/open-file'
 import {
   EDITOR_BUFFER_FIELDS,
+  stripEditorBufferTransientFields,
   type EditorBufferRecord,
   type EditorBufferRecords
 } from './editor-buffer-record'
@@ -82,7 +83,7 @@ export function showEditorBufferView(
   file: OpenFile,
   record: EditorBufferRecord | undefined
 ): OpenFile {
-  return record ? { ...file, ...record } : file
+  return record ? { ...file, ...stripEditorBufferTransientFields(record) } : file
 }
 
 /** The state after a reconcile, with `openFiles` as the caller wrote it. */

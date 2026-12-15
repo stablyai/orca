@@ -222,22 +222,23 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
     if (writeResult.unchanged) {
       clearSelfWrite(liveFile.filePath, liveFile.runtimeEnvironmentId)
     }
-    const settledViewIds = settleEditorRecordAfterWrite(
+    const settled = settleEditorRecordAfterWrite(
       store,
       recordViewIds,
       operation.file,
       contentToSave,
       discarded()
     )
-    if (settledViewIds.length === 0) {
+    if (settled.viewIds.length === 0) {
       return 'written'
     }
     window.dispatchEvent(
       new CustomEvent<EditorFileSavedDetail>(ORCA_EDITOR_FILE_SAVED_EVENT, {
         detail: {
-          fileId: settledViewIds.includes(fileId) ? fileId : settledViewIds[0],
+          fileId: settled.viewIds.includes(fileId) ? fileId : settled.viewIds[0],
           content: contentToSave,
-          recordViewIds: settledViewIds
+          recordViewIds: settled.viewIds,
+          ...(settled.diskOrder !== undefined ? { diskOrder: settled.diskOrder } : {})
         }
       })
     )

@@ -8,10 +8,8 @@ import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { getDiskBaselineSignature } from '../../../../../shared/file-write/disk-baseline-signature'
-import {
-  editorModelSiblingTabs,
-  setEditorDiskBaseline
-} from '../save/queue/editor-save-disk-precondition'
+import { editorModelSiblingTabs } from '../save/queue/editor-save-disk-precondition'
+import { commitEditorDiskBaseline } from '../save/queue/editor-save-rebaseline'
 import type { CustomEditorHost } from './plugin-custom-editor-host-types'
 import {
   ORCA_EDITOR_FILE_SAVED_EVENT,
@@ -136,15 +134,15 @@ export async function mergeOutsideChangeIntoEditor(
     if (disk === null || merged === null || liveTab(fileId)?.externalMutation !== 'changed') {
       return false
     }
-    const state = useAppStore.getState()
-    setEditorDiskBaseline(state, fileId, getDiskBaselineSignature(disk))
-    state.setExternalMutation(fileId, null)
+    const { diskOrder } = commitEditorDiskBaseline(fileId, getDiskBaselineSignature(disk), {
+      externalMutation: undefined
+    })
     recordCustomEditorAncestor(fileId, disk)
     // The tab's saved text (what its dirty state compares to) is now this disk text, as after a
     // save; otherwise typing back to the old ancestor would look clean while disk differs.
     window.dispatchEvent(
       new CustomEvent<EditorFileSavedDetail>(ORCA_EDITOR_FILE_SAVED_EVENT, {
-        detail: { fileId, content: disk, recordViewIds: [fileId] }
+        detail: { fileId, content: disk, recordViewIds: [fileId], diskOrder }
       })
     )
     // A write that landed after the snapshot is not merged yet: put the conflict back for it.

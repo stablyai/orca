@@ -51,7 +51,7 @@ type ScopedEditorHydration = {
     | 'activeTabType'
     | 'activeTabTypeByWorktree'
     | 'strandedEditorDrafts'
-  >
+  > & { readonly editorBufferIdOf?: AppState['editorBufferIdOf'] }
   readonly replaceWorkspaceKeys: ReadonlySet<string>
   readonly preserveActiveSelection?: boolean
 }
@@ -277,9 +277,23 @@ export function buildHydratedEditorSessionState(
       }
     : hydratedFrontmatter
 
-  // Why own records: the record middleware joins restored views once their identities resolve.
-  const viewIndex = buildEditorBufferViewIndex(openFiles, (file) => file.id)
-  const priorBuffers = replaceKeys ? scoped!.current.editorBuffers : {}
+  // Keep prior mappings and records only for kept views; replaced workspaces always seed fresh records.
+  const keptRecordIds = new Set<string>()
+  const viewIndex = buildEditorBufferViewIndex(openFiles, (file) => {
+    if (!keptFileIds.has(file.id)) {
+      return file.id
+    }
+    const priorRecordId = scoped?.current.editorBufferIdOf?.[file.id] ?? file.id
+    keptRecordIds.add(priorRecordId)
+    return priorRecordId
+  })
+  const priorBuffers = replaceKeys
+    ? Object.fromEntries(
+        Object.entries(scoped!.current.editorBuffers).filter(([recordId]) =>
+          keptRecordIds.has(recordId)
+        )
+      )
+    : {}
   const nextDetached = replaceKeys
     ? Object.fromEntries(
         Object.entries(scoped!.current.editorBufferDetached).filter(([id]) => keptFileIds.has(id))

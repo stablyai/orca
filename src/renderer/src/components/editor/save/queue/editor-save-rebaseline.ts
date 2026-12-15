@@ -1,8 +1,12 @@
 import { editorSaveResourceKey } from '@/store/slices/editor/buffers/editor-buffer-identity'
 import { sameEditorSaveResource } from './editor-save-writer-view'
 import type { AppStoreApi } from './editor-save-queue-contract'
-import { writeEditorBuffer } from '@/store/slices/editor/buffers/editor-buffer-record'
+import {
+  nextEditorDiskOrder,
+  writeEditorBuffer
+} from '@/store/slices/editor/buffers/editor-buffer-record'
 import { editorBufferIdOfView } from '@/store/slices/editor/buffers/editor-buffer-views'
+import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { getWrittenContentDiskSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
@@ -52,6 +56,32 @@ export function waitForModelBaselineRestamps(state: AppState, file: OpenFile): P
   return Promise.all(tabs.map((sibling) => waitForEditorBaselineRestamp(sibling.id)))
 }
 
+/** Atomically commit an explicit rebaseline (Keep My Edits, Undo Reload, plugin outside merge) with a fresh ticket. */
+export function commitEditorDiskBaseline(
+  fileId: string,
+  signature: string | undefined,
+  extraPatch?: Partial<Pick<OpenFile, 'externalMutation'>>
+): { moved: OpenFile[]; diskOrder: number } {
+  const diskOrder = nextEditorDiskOrder()
+  let moved: OpenFile[] = []
+  useAppStore.setState((state) => {
+    const file = state.openFiles.find((openFile) => openFile.id === fileId)
+    if (!file) {
+      return state
+    }
+    moved = editorModelSiblingTabs(state, file).filter(
+      (tab) => tab.id !== fileId && tab.lastKnownDiskSignature !== signature
+    )
+    return writeEditorBuffer(state, fileId, {
+      ...extraPatch,
+      lastKnownDiskSignature: signature,
+      diskOrder,
+      committedDiskOrder: diskOrder
+    })
+  })
+  return { moved, diskOrder }
+}
+
 /** Publish baseline, dirty state and drafts together; a completed write never changes another host's record. */
 export function settleEditorRecordAfterWrite(
   store: AppStoreApi,
@@ -59,16 +89,18 @@ export function settleEditorRecordAfterWrite(
   source: OpenFile,
   content: string,
   discarded: boolean
-): string[] {
+): { viewIds: string[]; diskOrder?: number } {
   const resourceKey = editorSaveResourceKey(source, store.getState())
   const signature = getWrittenContentDiskSignature(content)
   const moved: OpenFile[] = []
+  let settleOrder: number | undefined
   store.setState((state) => {
     let next = state
     const writerStillOpen = state.openFiles.some(
       (file) => viewIds.includes(file.id) && sameEditorSaveResource(state, source, file)
     )
     const seen = new Set<string>()
+    const settledSourceIds = new Set<string>()
     for (const file of state.openFiles) {
       const recordId = editorBufferIdOfView(state, file.id)
       if (!sameEditorSaveResource(state, source, file) || seen.has(recordId)) {
@@ -86,11 +118,20 @@ export function settleEditorRecordAfterWrite(
       if (!original && isDirty && writerStillOpen) {
         continue
       }
+      if (!discarded) {
+        settleOrder ??= nextEditorDiskOrder()
+      }
       const editorDrafts = { ...next.editorDrafts }
       for (const peer of siblings) {
         moved.push(peer)
+        settledSourceIds.add(peer.id)
         if (!isDirty && !discarded) {
           delete editorDrafts[peer.id]
+        }
+      }
+      if (original) {
+        for (const id of viewIds) {
+          settledSourceIds.add(id)
         }
       }
       next = {
@@ -99,9 +140,36 @@ export function settleEditorRecordAfterWrite(
           isDirty,
           lastKnownDiskSignature: signature,
           externalMutation:
-            !discarded && file.externalMutation === 'changed' ? undefined : file.externalMutation
+            !discarded && file.externalMutation === 'changed' ? undefined : file.externalMutation,
+          ...(settleOrder !== undefined
+            ? { diskOrder: settleOrder, committedDiskOrder: settleOrder }
+            : {})
         }),
         editorDrafts
+      }
+    }
+    if (!discarded && settledSourceIds.size > 0 && settleOrder !== undefined) {
+      for (const file of next.openFiles) {
+        if (
+          file.mode !== 'markdown-preview' ||
+          !file.markdownPreviewSourceFileId ||
+          !settledSourceIds.has(file.markdownPreviewSourceFileId)
+        ) {
+          continue
+        }
+        const recordId = editorBufferIdOfView(next, file.id)
+        if (seen.has(recordId)) {
+          continue
+        }
+        seen.add(recordId)
+        next = {
+          ...next,
+          ...writeEditorBuffer(next, file.id, {
+            lastKnownDiskSignature: signature,
+            diskOrder: settleOrder,
+            committedDiskOrder: settleOrder
+          })
+        }
       }
     }
     const editorBufferKept = { ...next.editorBufferKept }
@@ -149,8 +217,8 @@ export function settleEditorRecordAfterWrite(
     ) {
       // Only the views this save captured can use its text while their disk read refreshes.
       const savedContent = !discarded && viewIds.includes(file.id) ? content : undefined
-      notifyEditorFileCacheStale(file.id, savedContent)
+      notifyEditorFileCacheStale(file.id, savedContent, settleOrder)
     }
   }
-  return moved.filter(currentView).map((file) => file.id)
+  return { viewIds: moved.filter(currentView).map((file) => file.id), diskOrder: settleOrder }
 }

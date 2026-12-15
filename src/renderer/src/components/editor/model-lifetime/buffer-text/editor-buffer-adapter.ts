@@ -14,7 +14,7 @@ import {
   getOpenFilesForExternalFileChange,
   type EditorPathMutationTarget
 } from '../../autosave/editor-autosave'
-import type { FileContent } from '../../loading/editor-panel-content-types'
+import type { FileContent, FileContentPanelState } from '../../loading/editor-panel-content-types'
 import { getModelText, replaceModelText } from './monaco-model-file-text'
 
 /** Apply rich/notebook/CSV commits to hidden retained models as one undo step; visible code models follow their own content sync. */
@@ -60,7 +60,147 @@ function savedEditorText(
   if (!loaded || loaded.isBinary || loaded.loadError || loaded.csvPreview) {
     return undefined
   }
-  return loaded.content === content ? loaded : { ...loaded, content }
+  if (loaded.content === content && loaded.isStale !== true) {
+    return loaded
+  }
+  return loaded.isStale ? { ...loaded, content, isStale: undefined } : { ...loaded, content }
+}
+
+/** Pure ordered panel state update: older writes cannot undo newer ones and duplicate tickets are idempotent. */
+export function applyOrderedFileContent(
+  state: FileContentPanelState,
+  fileId: string,
+  content: FileContent,
+  order: number,
+  mode: 'replace' | 'fill-missing-or-stale' = 'replace'
+): FileContentPanelState {
+  const existing = state.byId[fileId]
+  if (
+    (mode === 'fill-missing-or-stale' && existing && existing.isStale !== true) ||
+    (state.orderById[fileId] !== undefined && state.orderById[fileId] >= order)
+  ) {
+    return state
+  }
+  const fresh = content.isStale ? { ...content, isStale: undefined } : content
+  return {
+    byId: { ...state.byId, [fileId]: fresh },
+    orderById: { ...state.orderById, [fileId]: order }
+  }
+}
+
+export function markFileContentsStaleAtOrder(
+  state: FileContentPanelState,
+  fileIds: readonly string[],
+  order?: number
+): FileContentPanelState {
+  let byId = state.byId
+  let orderById = state.orderById
+  for (const id of fileIds) {
+    const existing = byId[id]
+    if (!existing || (order !== undefined && (orderById[id] ?? 0) >= order)) {
+      continue
+    }
+    if (existing.isStale !== true) {
+      byId = byId === state.byId ? { ...state.byId } : byId
+      byId[id] = { ...existing, isStale: true }
+    }
+    if (order !== undefined) {
+      orderById = orderById === state.orderById ? { ...state.orderById } : orderById
+      orderById[id] = order
+    }
+  }
+  return byId === state.byId && orderById === state.orderById ? state : { byId, orderById }
+}
+
+export function pruneClosedFileContentState(
+  state: FileContentPanelState,
+  allowedKeys: ReadonlyMap<string, OpenFile>
+): FileContentPanelState {
+  const keys = Object.keys(state.byId)
+  if (
+    keys.every((key) => allowedKeys.has(key)) &&
+    Object.keys(state.orderById).every((key) => allowedKeys.has(key))
+  ) {
+    return state
+  }
+  const byId: Record<string, FileContent> = {}
+  const orderById: Record<string, number> = {}
+  for (const key of keys) {
+    if (allowedKeys.has(key)) {
+      byId[key] = state.byId[key]
+      orderById[key] = state.orderById[key] ?? 0
+    }
+  }
+  return { byId, orderById }
+}
+
+export function applySavedEditorTextToState(
+  state: FileContentPanelState,
+  recordViewIds: readonly string[],
+  directFileIds: readonly string[],
+  content: string,
+  order: number | undefined
+): FileContentPanelState {
+  let byId = state.byId
+  let orderById = state.orderById
+  const directSet = new Set(directFileIds)
+  const canApply = (id: string): boolean => order === undefined || (orderById[id] ?? 0) < order
+  for (const id of directSet) {
+    if (!canApply(id)) {
+      continue
+    }
+    byId = byId === state.byId ? { ...state.byId } : byId
+    byId[id] = { content, isBinary: false }
+    if (order !== undefined) {
+      orderById = orderById === state.orderById ? { ...state.orderById } : orderById
+      orderById[id] = order
+    }
+  }
+  for (const id of recordViewIds) {
+    if (directSet.has(id) || !canApply(id)) {
+      continue
+    }
+    const saved = savedEditorText(byId[id], content)
+    if (!saved) {
+      continue
+    }
+    if (saved !== byId[id]) {
+      byId = byId === state.byId ? { ...state.byId } : byId
+      byId[id] = saved
+    }
+    if (order !== undefined) {
+      orderById = orderById === state.orderById ? { ...state.orderById } : orderById
+      orderById[id] = order
+    }
+  }
+  return byId === state.byId && orderById === state.orderById ? state : { byId, orderById }
+}
+
+export function applyStaleSiblingToState(
+  state: FileContentPanelState,
+  fileId: string,
+  savedContent: string | undefined,
+  order: number | undefined
+): FileContentPanelState {
+  if (order !== undefined && (state.orderById[fileId] ?? 0) >= order) {
+    return state
+  }
+  const nextById = updateStaleEditorText(state.byId, fileId, savedContent)
+  if (!(fileId in nextById)) {
+    if (!(fileId in state.byId) && !(fileId in state.orderById)) {
+      return state
+    }
+    const orderById = { ...state.orderById }
+    delete orderById[fileId]
+    return { byId: nextById, orderById }
+  }
+  if (nextById === state.byId && order === undefined) {
+    return state
+  }
+  return {
+    byId: nextById,
+    orderById: order !== undefined ? { ...state.orderById, [fileId]: order } : state.orderById
+  }
 }
 
 /** Refresh a stale sibling without unmounting its editor when a successful save supplied its text. */

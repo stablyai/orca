@@ -23,6 +23,10 @@ import {
   promotePreviewTabsThroughLayoutOwner
 } from '../../tabs/preview-tab-promotion'
 import { replaceTabBuckets } from '../../../record-transitions/keyed-record-transitions'
+import {
+  invalidateEditorBufferRecordForFile,
+  nextEditorDiskOrder
+} from '../buffers/editor-buffer-record'
 
 type FileReadAuthority = Pick<
   OpenFile,
@@ -146,9 +150,11 @@ export function createMarkdownPreviewActions(
           const nextRelativePath = isPathAlias ? existing.relativePath : file.relativePath
           previewRelativePath = nextRelativePath
           // Why: a fresh grant means the file was re-resolved; cached bytes may predate it.
-          const grantChanged =
+          const reloadNonce =
             terminalArtifactGrantId !== undefined &&
             existing.terminalArtifactGrantId !== terminalArtifactGrantId
+              ? nextEditorDiskOrder()
+              : undefined
           const needsUpdate =
             existing.operationProvenance !== operationProvenance ||
             existing.relativePath !== nextRelativePath ||
@@ -175,15 +181,14 @@ export function createMarkdownPreviewActions(
                         externalSshTargetId,
                         terminalArtifactGrantId,
                         readOnly,
-                        ...(grantChanged
-                          ? { fileContentReloadNonce: (openFile.fileContentReloadNonce ?? 0) + 1 }
-                          : {}),
+                        ...(reloadNonce ? { fileContentReloadNonce: reloadNonce } : {}),
                         markdownPreviewSourceFileId: sourceFileId,
                         markdownPreviewAnchor: anchor,
                         mode: 'markdown-preview' as const
                       }
                     : openFile
                 ),
+                ...(reloadNonce ? invalidateEditorBufferRecordForFile(s, id, reloadNonce) : {}),
                 ...activeResult
               }
             : activeResult

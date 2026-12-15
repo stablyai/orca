@@ -37,7 +37,7 @@ function markFrameBaselinesLocallyEdited(
 }
 
 /** Drops the drafts of every view sharing a record with `fileIds`. */
-function clearEditorDraftsOf<
+export function clearEditorDraftsOf<
   TState extends Pick<AppState, 'editorDrafts' | 'frameEditorDraftsByFileId'> &
     EditorBufferViewIndex
 >(

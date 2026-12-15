@@ -19,10 +19,19 @@ import {
   editorModelSiblingTabs,
   isEditorBaselineRestampSuperseded,
   isEditorModelDirty,
-  setEditorDiskBaseline,
   trackEditorBaselineRestamp
 } from '../save/queue/editor-save-disk-precondition'
-import { setModelExternalMutation } from '../save/queue/editor-save-rebaseline'
+import {
+  commitEditorDiskBaseline,
+  setModelExternalMutation
+} from '../save/queue/editor-save-rebaseline'
+import {
+  liveEditorBufferRecord,
+  nextEditorDiskOrder,
+  writeEditorBuffer
+} from '@/store/slices/editor/buffers/editor-buffer-record'
+import { clearEditorDraftsOf } from '@/store/slices/editor/buffers/editor-draft-state'
+import type { ReloadContentOptions } from '../loading/editor-panel-content-types'
 import { notifyEditorFileCacheStale } from '../autosave/editor-autosave'
 import { EXTERNAL_CHANGE_BANNER_FILE_ATTR } from './reload-from-disk/editor-reload-from-disk-feedback'
 
@@ -32,7 +41,7 @@ const RELOAD_UNDO_TOAST_DURATION_MS = 8_000
 
 export function reloadTabContentFromDisk(
   file: OpenFile,
-  reloadContent: (file: OpenFile) => void
+  reloadContent: (file: OpenFile, options?: ReloadContentOptions) => void
 ): void {
   const state = useAppStore.getState()
   const liveTab = state.openFiles.find((openFile) => openFile.id === file.id)
@@ -40,13 +49,39 @@ export function reloadTabContentFromDisk(
   const holder = liveTab ? editorModelDraftHolder(state, liveTab) : undefined
   const discardedDraft = state.editorDrafts[holder?.id ?? file.id]
   const discardedDiskSignature = liveTab?.lastKnownDiskSignature
-  // Clear every model sibling’s draft before reload because drafts shadow loaded content.
+  // Clear every model sibling’s draft and invalidate each affected record before launching any reload.
   const siblings = liveTab ? editorModelSiblingTabs(state, liveTab) : [file]
+  const siblingIds = siblings.map((tab) => tab.id)
+  useAppStore.setState((s) => {
+    let next = s
+    const invalidated = new Set<string>()
+    for (const tabId of siblingIds) {
+      if (!next.openFiles.some((candidate) => candidate.id === tabId)) {
+        continue
+      }
+      const live = liveEditorBufferRecord(next, tabId)
+      const needsInvalidate = live !== null && !invalidated.has(live.recordId)
+      if (live) {
+        invalidated.add(live.recordId)
+      }
+      next = {
+        ...next,
+        ...writeEditorBuffer(next, tabId, {
+          isDirty: false,
+          externalMutation: undefined,
+          ...(needsInvalidate ? { diskOrder: nextEditorDiskOrder() } : {})
+        })
+      }
+    }
+    const draftPatch = clearEditorDraftsOf(next, siblingIds)
+    return {
+      openFiles: next.openFiles,
+      editorBuffers: next.editorBuffers,
+      ...(draftPatch !== next ? draftPatch : {})
+    }
+  })
   for (const tab of siblings) {
-    state.clearEditorDraft(tab.id)
-    state.markFileDirty(tab.id, false)
-    state.setExternalMutation(tab.id, null)
-    reloadContent(tab)
+    reloadContent(tab, { alreadyInvalidated: true })
   }
   if (discardedDraft === undefined) {
     return
@@ -71,10 +106,11 @@ export function reloadTabContentFromDisk(
           const liveSiblings = modelTabs.filter((tab) =>
             siblings.some((reloaded) => reloaded.id === tab.id)
           )
-          if (discardedDiskSignature !== undefined) {
-            // Restore the old disk signature so restart scans preserve the conflict alongside the recovered draft.
-            setEditorDiskBaseline(current, file.id, discardedDiskSignature)
-          }
+          // Restore the old disk signature with a fresh ticket so older reload reads cannot overwrite the recovered draft.
+          commitEditorDiskBaseline(
+            file.id,
+            discardedDiskSignature ?? liveFile.lastKnownDiskSignature
+          )
           for (const tab of liveSiblings) {
             current.setEditorDraft(tab.id, discardedDraft)
             current.markFileDirty(tab.id, true)
@@ -122,14 +158,19 @@ export function keepTabEditsOverExternalChange(file: OpenFile): void {
     ) {
       return
     }
-    // Move the shared model baseline once for all sibling views.
-    const moved = setEditorDiskBaseline(current, file.id, getDiskBaselineSignature(result.content))
+    // Move the shared model baseline once for all sibling views with a fresh ticket.
+    const { moved, diskOrder } = commitEditorDiskBaseline(
+      file.id,
+      getDiskBaselineSignature(result.content)
+    )
+    const afterCommit = useAppStore.getState()
+    const liveAfterCommit = afterCommit.openFiles.find((openFile) => openFile.id === file.id)
     // Dirty siblings share the kept text; revealing them must not reload disk.
-    const modelDirty = isEditorModelDirty(current, liveFile)
+    const modelDirty = liveAfterCommit ? isEditorModelDirty(afterCommit, liveAfterCommit) : true
     for (const tab of moved) {
-      current.setExternalMutation(tab.id, null)
-      if (!modelDirty && current.editorDrafts[tab.id] === undefined) {
-        notifyEditorFileCacheStale(tab.id)
+      afterCommit.setExternalMutation(tab.id, null)
+      if (!modelDirty && afterCommit.editorDrafts[tab.id] === undefined) {
+        notifyEditorFileCacheStale(tab.id, undefined, diskOrder)
       }
     }
   })

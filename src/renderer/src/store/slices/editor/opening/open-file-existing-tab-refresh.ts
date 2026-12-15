@@ -1,5 +1,6 @@
 import type { OpenFile } from '../types/open-file'
 import type { OpenFileOptions } from '../types/editor-files-slice'
+import { nextEditorDiskOrder } from '../buffers/editor-buffer-record'
 import { shouldRequestExistingFileContentReload } from '../file-ids/editor-file-ids'
 
 /** The re-opened tab with the requested file shape, or null when the existing tab already matches. */
@@ -25,7 +26,7 @@ export function refreshExistingOpenFile(args: {
     file.mode,
     options
   )
-    ? (existing.fileContentReloadNonce ?? 0) + 1
+    ? nextEditorDiskOrder()
     : existing.fileContentReloadNonce
   // Normal open explicitly enables editing of a View Log; View Log must never downgrade an already writable tab.
   const nextReadOnly = existing.readOnly === true && file.readOnly === true ? true : undefined

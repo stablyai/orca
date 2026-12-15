@@ -3,6 +3,7 @@ import {
   ORCA_EDITOR_QUIESCE_FILE_SAVES_EVENT,
   ORCA_EDITOR_SAVE_AND_CLOSE_EVENT,
   ORCA_EDITOR_SAVE_FILE_EVENT,
+  type EditorPathMutationTarget,
   type EditorSaveAndCloseDetail,
   type EditorSaveFileDetail,
   type EditorSaveQuiesceDetail
@@ -22,6 +23,7 @@ import {
 } from '../save/queue/editor-save-disk-precondition'
 import { createEditorRestartSaveHandlers } from './editor-restart-save-handlers'
 import { createEditorExternalChangeTabReset } from '../external-changes/editor-external-change-tab-reset'
+import { createEditorExternalWatchTextAdmission } from '../external-changes/editor-external-watch-text-admission'
 import { hasEditorBytesDraft } from '../save/bytes/editor-bytes-documents'
 import {
   ORCA_EDITOR_PREPARE_HOT_EXIT_EVENT,
@@ -40,7 +42,15 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
     settleFileSaves
   })
 
-  const handleExternalFileChange = createEditorExternalChangeTabReset(store)
+  const handleExternalChangeTabReset = createEditorExternalChangeTabReset(store)
+  const watchTextAdmission = createEditorExternalWatchTextAdmission(store)
+  const handleExternalFileChange = (event: Event): void => {
+    handleExternalChangeTabReset(event)
+    const detail = (event as CustomEvent<EditorPathMutationTarget>).detail
+    if (detail) {
+      watchTextAdmission.submit(detail)
+    }
+  }
 
   const handleSaveAndClose = async (event: Event): Promise<void> => {
     if (!(event instanceof CustomEvent)) {
@@ -159,8 +169,12 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
 
   // Store writes are frequent; scan only when autosave inputs change.
   let previousAutosaveInputs = getAutosaveSubscriberInputs(store.getState())
+  let previousOpenFiles = store.getState().openFiles
   const unsubscribe = store.subscribe(() => {
-    const nextAutosaveInputs = getAutosaveSubscriberInputs(store.getState())
+    const current = store.getState()
+    watchTextAdmission.onStoreChange(previousOpenFiles)
+    previousOpenFiles = current.openFiles
+    const nextAutosaveInputs = getAutosaveSubscriberInputs(current)
     if (autosaveSubscriberInputsEqual(previousAutosaveInputs, nextAutosaveInputs)) {
       return
     }
@@ -199,6 +213,7 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
       ORCA_EDITOR_EXTERNAL_FILE_CHANGE_EVENT,
       handleExternalFileChange as EventListener
     )
+    watchTextAdmission.dispose()
     saveQueue.dispose()
   }
 }

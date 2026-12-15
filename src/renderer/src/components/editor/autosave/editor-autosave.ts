@@ -18,12 +18,28 @@ export const ORCA_EDITOR_SAVE_AND_CLOSE_EVENT = 'orca:save-and-close'
 export const ORCA_EDITOR_FILE_SAVED_EVENT = 'orca:editor-file-saved'
 // Refresh sibling caches when their disk baseline advances.
 export const ORCA_EDITOR_FILE_CACHE_STALE_EVENT = 'orca:editor-file-cache-stale'
+export const ORCA_EDITOR_EXTERNAL_TEXT_RELOAD_EVENT = 'orca:editor-external-text-reload'
 
-export function notifyEditorFileCacheStale(fileId: string, savedContent?: string): void {
+export type EditorExternalTextReloadDetail = {
+  recordId: string
+  viewIds: readonly string[]
+  diskOrder: number
+  eventGeneration: number
+  collectLoad: (promise: Promise<void>) => void
+}
+
+export function notifyEditorFileCacheStale(
+  fileId: string,
+  savedContent?: string,
+  diskOrder?: number
+): void {
   window.dispatchEvent(
-    new CustomEvent<{ fileId: string; savedContent?: string }>(ORCA_EDITOR_FILE_CACHE_STALE_EVENT, {
-      detail: { fileId, savedContent }
-    })
+    new CustomEvent<{ fileId: string; savedContent?: string; diskOrder?: number }>(
+      ORCA_EDITOR_FILE_CACHE_STALE_EVENT,
+      {
+        detail: { fileId, savedContent, ...(diskOrder !== undefined ? { diskOrder } : {}) }
+      }
+    )
   )
 }
 export const ORCA_EDITOR_REQUEST_CMD_SAVE_EVENT = 'orca:editor-request-cmd-save'
@@ -82,6 +98,7 @@ export type EditorFileSavedDetail = {
   content: string
   /** Every view of the saved record, read when the write landed: the saving view may close. */
   recordViewIds?: readonly string[]
+  diskOrder?: number
 }
 
 export type EditorRequestFileCloseDetail = {
