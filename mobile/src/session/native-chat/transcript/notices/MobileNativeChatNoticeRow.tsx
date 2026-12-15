@@ -1,4 +1,5 @@
 import { MobileNativeChatGoalCheckNotice } from './MobileNativeChatGoalCheckNotice'
+import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
 import { ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED } from '../../../../../../src/shared/agent-accounts/antigravity/antigravity-launch-messages'
 import * as Fallback from '../../../../../../src/shared/native-chat/transcript/notices/claude-model-fallback'
 import * as CodexReroute from '../../../../../../src/shared/native-chat/transcript/notices/codex-model-reroute'
@@ -16,10 +17,7 @@ import {
   nativeChatNoticeLook,
   type NativeChatNoticeTone
 } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
-import {
-  isTextBlock,
-  type NativeChatBlock
-} from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { readWholeAgentSessionFailureFact } from '../../../../../../src/shared/agent-session/failures/agent-session-failure'
 import { isAgentSessionSetupFailureKind } from '../../../../../../src/shared/agent-session/failures/agent-session-visible-failures'
 import { agentSessionFailureDetailText } from '../../../../../../src/shared/agent-session/failures/agent-session-failure-quoted-detail'
@@ -43,7 +41,7 @@ import { mobileNativeChatNoticeStylesSheet } from './mobile-native-chat-notice-s
 import { MobileNativeChatToneIcon } from './MobileNativeChatToneIcon'
 import { nativeChatNoticeCopy } from './native-chat-notice-copy'
 import { MobileNativeChatHostStatusRow } from './MobileNativeChatHostStatusRow'
-import { noticeLineText } from './native-chat-notice-line-text'
+import { noticeLineText, quietNoticeText } from './native-chat-notice-line-text'
 import { nativeChatHostDetailText } from './native-chat-host-detail-text'
 import { nativeChatNoticeSignIn } from './native-chat-notice-sign-in'
 import { nativeChatReviewNoticeSummary } from './native-chat-review-notice-copy'
@@ -103,10 +101,7 @@ export function MobileNativeChatNoticeRow({
   }
 
   if (!notice) {
-    const text = blocks
-      .filter(isTextBlock)
-      .map((block) => block.text)
-      .join('\n')
+    const text = quietNoticeText(blocks, t)
     return text ? (
       <MobileNativeChatQuietNotice {...quiet}>{text}</MobileNativeChatQuietNotice>
     ) : null
@@ -202,7 +197,15 @@ export function MobileNativeChatNoticeRow({
     case 'compaction':
       return <MobileNativeChatCompactionDivider {...{ look, fontScale }} failureText={lineText} />
     case 'harness-switched':
-      return <MobileNativeChatDivider label={notice.text} fontScale={fontScale} />
+      return (
+        <MobileNativeChatDivider
+          label={t('chat.notice.harnessSwitched', 'Switched from {{from}} to {{to}}', {
+            from: mobileTuiAgentLabel(look.fromAgent),
+            to: mobileTuiAgentLabel(look.toAgent)
+          })}
+          fontScale={fontScale}
+        />
+      )
     case 'automatic-switch':
       return <MobileNativeChatAutomaticSwitchDivider look={look} fontScale={fontScale} />
     case 'forked-from': {

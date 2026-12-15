@@ -163,6 +163,9 @@ function BotSlackSetupFlow({
   const reconnecting = step.kind === 'token' && step.reconnect
   const reconnectOffer = reconnecting ? slackReconnectOffer(offer, hostName) : null
   const intro = installed ? '' : connectorSetupFor(bot, hostName)
+  // Never a raw Slack user ID: with no installer name, the header simply has no installed-by line.
+  const installerName =
+    installedState?.state === 'installed' ? installedState.installerName?.trim() : undefined
   // Progressive disclosure: until installed, the header names only the bot; how to ask waits for Done.
   const header = (
     <ConnectorSetupHeader
@@ -176,9 +179,9 @@ function BotSlackSetupFlow({
       }
       intro={intro}
       line={
-        installedState?.state === 'installed' ? (
+        installerName ? (
           t('bots.slack.connection.installedBy', 'installed by {{installer}}', {
-            installer: installedState.installerName ?? installedState.installerUserId
+            installer: installerName
           })
         ) : reconnecting ? (
           <SlackOneLineIntro text={intro} />
@@ -370,7 +373,7 @@ function BotSlackSetupFlow({
               <BotSlackPostAs bot={bot} slack={installedState} setupState={step.setupState} />
             ) : null}
             <DialogFooter>
-              <SlackOpenAppButton bot={bot} slack={installedState} onOpenedInOrca={onClose} />
+              <SlackOpenAppButton bot={bot} slack={installedState} />
               <Button autoFocus onClick={onClose}>
                 {t('bots.slack.setup.done', 'Done')}
               </Button>

@@ -30,7 +30,7 @@ import {
   nativeChatRowSpeaksOrActs
 } from '../../../../../../shared/native-chat/transcript/folding/native-chat-trailing-run'
 import { nativeChatTranscriptWorkRuns } from '../../tools/runs/native-chat-transcript-work-runs'
-import { nativeChatGroupedSlots, type BotChatSlotFields } from './native-chat-bot-chat-folds'
+import { nativeChatGroupedSlots, type GroupedChatSlotFields } from './native-chat-bot-chat-folds'
 import {
   markNativeChatActivityJoins,
   markNativeChatTurnContinuations
@@ -50,7 +50,6 @@ import { markNativeChatTurnBarJoins } from './native-chat-turn-bar-joins'
 import { nativeChatBotIntroTurn, nativeChatShownRows } from './native-chat-quiet-turn-rows'
 import { nativeChatUndrawnAnswerSlots } from './native-chat-undrawn-quiet-answers'
 import type { Translate } from '../../../../i18n/use-translate'
-import type { NativeChatCodexWorkerStart } from './native-chat-codex-worker-slots'
 
 export type NativeChatTranscriptSlot = NativeChatMessageSlot | NativeChatSubagentHeadSlot
 
@@ -111,10 +110,9 @@ export type NativeChatMessageSlot = {
   workRun?: readonly NativeChatMessage[]
   /** Consecutive quiet item notes drawn close together, with message as the first. */
   itemNotes?: readonly NativeChatMessage[]
-  codexWorkerStarts?: NativeChatCodexWorkerStart[]
   /** Opens on an activity row right below the slot before's: drawn 4 px below it, not a row gap below. */
   followsActivity?: boolean
-} & BotChatSlotFields
+} & GroupedChatSlotFields
 
 const NO_SUBAGENT_HEADS: readonly NativeChatSubagentHead[] = []
 
@@ -134,6 +132,8 @@ export function buildNativeChatTranscript(
   forkPoint: NativeChatSideChatForkPoint | null
   /** Settled quiet turns, drawn or still fading out. */
   quietTurnKeys: ReadonlySet<string>
+  /** True when the live turn already draws a running top status bar. */
+  hasLiveTurnStatus: boolean
 } {
   const {
     imageSources = nativeChatMarkdownImageSources,
@@ -282,10 +282,12 @@ export function buildNativeChatTranscript(
   const lastWordsByTurn = new Map<string, NativeChatMessageSlot>()
   const lastImageByTurn = new Map<string, NativeChatMessageSlot>()
   let newestOffered: NativeChatMessageSlot | undefined
+  let hasLiveTurnStatus = false
   for (const slot of drawn) {
     if (slot.kind !== 'message') {
       continue
     }
+    hasLiveTurnStatus ||= slot.turnKey === liveTurnKey && slot.status?.workedSeconds === null
     if (forkOffer && nativeChatSlotOffersFork(slot, forkOffer)) {
       newestOffered = slot
     }
@@ -339,6 +341,7 @@ export function buildNativeChatTranscript(
   return {
     slots: drawn,
     quietTurnKeys: leaving.turns.size ? new Set([...quiet.turns, ...leaving.turns]) : quiet.turns,
-    forkPoint: forkOffer ? undrawn.forkPoint(newestOffered, forkOffer, working) : null
+    forkPoint: forkOffer ? undrawn.forkPoint(newestOffered, forkOffer, working) : null,
+    hasLiveTurnStatus
   }
 }

@@ -16,7 +16,6 @@ import { commitPtyIpcSpawn } from './spawn-commit'
 import { createPtyIpcSpawnState } from './spawn-state'
 import { triggerPtySpawnPushTargetMaterialization } from './spawn-push-target-materialization'
 import type { PtySpawnIpcArgs, PtySpawnIpcDeps } from './spawn-types'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { refuseClosedPaneSpawn } from './closed-pane-spawn-refusal'
 import { resolveStablePaneOwner } from '../pane/stable-owner'
 import { excludeReplacedPaneOwner } from '../pane/replaced-pane-owner'
@@ -86,7 +85,12 @@ export async function runPtyIpcSpawn(deps: PtySpawnIpcDeps, request: PtySpawnIpc
         await planPaneAgentLaunch(ctx)
       }
       if (!ctx.earlyStablePaneOwner) {
+        const planned = ctx.args.command
         ctx.args = await applyAgentLaunchPluginHook(ctx.args, deps.runtime)
+        // A plugin's own command may not apply the planned options.
+        if (ctx.args.command !== planned) {
+          ctx.launchSessionOptions = undefined
+        }
       }
       await preparePtyIpcSpawnPreflight(ctx)
       await assemblePtyIpcSpawnEnv(ctx)
@@ -96,15 +100,16 @@ export async function runPtyIpcSpawn(deps: PtySpawnIpcDeps, request: PtySpawnIpc
     facts: () => ({
       validateDispatch: () => {
         ctx.paneAgentLaunch?.refuseIfClosed()
-        if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-          refuseClosedPaneSpawn(deps.store, ctx.args.tabId, ctx.args.leafId)
-        }
+
+        refuseClosedPaneSpawn(deps.store, ctx.args.tabId, ctx.args.leafId)
       },
       sessionId: ctx.effectiveSessionId,
       savedResumePaneKey: ctx.stablePaneKey,
       launchConfig: ctx.effectiveLaunchConfig,
+      launchSessionOptions: ctx.launchSessionOptions,
       suppressRefusedLaunch: () => {
         ctx.launchCommand = undefined
+        ctx.launchSessionOptions = undefined
         ctx.env = ctx.baseEnv = ctx.spawnEnv = ctx.spawnOptions.env
         ctx.effectiveLaunchConfig = undefined
         ctx.antigravityLaunchAccountId = undefined

@@ -14,6 +14,7 @@ import {
 } from './messages/actions/use-native-chat-reveal-latest'
 import { useNativeChatLaunchPromptDeliveryNotice } from './session/terminal/delivery/use-native-chat-launch-prompt-delivery-notice'
 import { NativeChatComposer } from './composer/NativeChatComposer'
+import { NativeChatComposerTrayStack } from './composer/tray/NativeChatComposerTrayStack'
 import { useNativeChatCanSend } from './host-access/use-native-chat-can-send'
 import { NativeChatInteractiveCard } from './prompts/NativeChatInteractiveCard'
 import type { NativeChatComposerHandle } from './composer/native-chat-composer-types'
@@ -337,9 +338,11 @@ export function NativeChatResolvedView({
           {collapsedCard ? (
             <NativeChatPromptStrip card={collapsedCard} onExpand={promptCardPresentation.expand} />
           ) : null}
+          <NativeChatComposerTrayStack />
           {/* Honor mobile PTY ownership; retain the hidden composer’s state but detach its ref from typing, paste and focus routes. */}
           <div
             data-native-chat-dock-contents
+            data-native-chat-composer-dock-sibling=""
             hidden={shownPromptCard !== null}
             className="contents"
           >

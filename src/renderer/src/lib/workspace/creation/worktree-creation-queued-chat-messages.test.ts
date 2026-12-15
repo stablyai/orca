@@ -1,6 +1,12 @@
+import type * as RuntimeRpcCallModule from '@/runtime/rpc/calls/runtime-rpc-call'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import {
+  drawTabsFromMain,
+  type TabsDrawnFromMain
+} from '@/store/slices/tabs/tabs-drawn-from-main.test-fixture'
+import { layoutApplyTestTransport } from '@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture'
 import {
   holdNativeChatStagedInput,
   reconcileNativeChatStagedDraft,
@@ -39,9 +45,27 @@ vi.mock('@/lib/agent-session/structured-agent-session-provisional-tab', () => ({
   }
 }))
 
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) =>
+  (
+    await import('@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture')
+  ).runtimeRpcClientWithLayoutApply({
+    ...(await importOriginal<typeof RuntimeRpcCallModule>()),
+    callRuntimeRpc: vi.fn().mockResolvedValue({ ok: true })
+  })
+)
+vi.mock('@/runtime/workspace-layout/frames/runtime-layout-client', async (importOriginal) =>
+  (
+    await import('@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture')
+  ).runtimeLayoutClientWithTestFrames(await importOriginal())
+)
+
 const WT = 'repo-1::/repo/feature'
 
+let main: TabsDrawnFromMain | undefined
+
 afterEach(() => {
+  main?.close()
+  main = undefined
   useAppStore.setState(useAppStore.getInitialState(), true)
 })
 
@@ -166,6 +190,13 @@ async function closeChatBeforeQueueSends(
       [WT]: [{ id: 'group-1', worktreeId: WT, activeTabId: tab.id, tabOrder: [tab.id] }]
     }
   })
+  main?.close()
+  if (executionHostId === 'local') {
+    main = await drawTabsFromMain(useAppStore)
+  } else {
+    main = undefined
+    layoutApplyTestTransport.answerWith({ refuse: 'workspace_not_found' })
+  }
   const queued = capturePendingCreationQueuedChatMessages(
     pendingCreationChatDraftScopeKey(`creation-${sessionId}`),
     { queuedChatMessages: [{ id: 'q1', text: 'and then the tests' }] }
@@ -173,6 +204,7 @@ async function closeChatBeforeQueueSends(
   const firstMessage = Promise.withResolvers<{ delivered: boolean }>()
   queued.deliverToTab(tab.id, firstMessage.promise)
   useAppStore.getState().closeUnifiedTab(tab.id)
+  await (main ? main.settle() : layoutApplyTestTransport.settle())
   beforeFirst?.()
   firstMessage.resolve({ delivered: true })
   return structuredAgentSessionDraftScopeKey(sessionId)

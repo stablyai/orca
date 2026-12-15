@@ -132,10 +132,20 @@ export class BotItemLinkJoin {
     return reads
   }
 
-  /** Lightweight link views for close-guard checks: skips worker report reads and non-open-PR repo scans. */
-  async readCloseGuardLinkViews(links: readonly BotItemLinkRecord[]): Promise<BotItemLinkView[]> {
+  /** Lightweight link views for close-guard and passive-close checks: skips worker report reads. */
+  async readCloseGuardLinkViews(
+    links: readonly BotItemLinkRecord[],
+    {
+      pullRequests = true,
+      openPrOnly = true
+    }: { pullRequests?: boolean; openPrOnly?: boolean } = {}
+  ): Promise<BotItemLinkView[]> {
     const refs = links.flatMap((link) => (link.kind === 'dispatch' ? [link.ref] : []))
-    const workers = await this.readLinkedWorkers(refs, { openPrOnly: true, includeReports: false })
+    const workers = await this.readLinkedWorkers(refs, {
+      pullRequests,
+      openPrOnly,
+      includeReports: false
+    })
     const automationsById = links.some((link) => link.kind === 'automation')
       ? new Map(this.automations().map((entry) => [entry.id, entry]))
       : undefined
@@ -237,6 +247,9 @@ export class BotItemLinkJoin {
             ? { neverStarted: true as const }
             : {}),
           host: worker?.hostName ?? (worker && worker.host !== 'local' ? worker.host : null),
+          ...(worker && worker.host && worker.host !== 'local'
+            ? { hostEnvironmentId: worker.host }
+            : {}),
           startedAt: worker?.startedAt ?? null,
           settledAt: worker?.settledAt ?? null,
           report: read?.report ?? null,

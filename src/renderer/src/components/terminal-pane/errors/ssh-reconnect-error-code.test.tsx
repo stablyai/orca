@@ -92,7 +92,11 @@ describe('SSH connect failure typed error classification', () => {
     vi.stubGlobal('api', {
       ssh: {
         needsPassphrasePrompt: vi.fn().mockResolvedValue(false),
-        connect: vi.fn().mockRejectedValue(new Error('timeout'))
+        connect: vi
+          .fn()
+          .mockRejectedValue(
+            new Error("Error invoking remote method 'ssh:connect': Error: timeout")
+          )
       }
     })
     useAppStore.setState({

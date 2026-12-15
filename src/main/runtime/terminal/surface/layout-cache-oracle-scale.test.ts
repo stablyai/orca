@@ -1,7 +1,7 @@
 // Scale cache oracle: exercises incremental persistence, partial reload, stream frames, surface index,
 // and owned session rows above MAX_LAYOUT_CACHE_ORACLE_WORKSPACES (64), where the e2e oracle skips.
 
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -56,10 +56,6 @@ import { composeMainTerminalSurfaces } from './main-terminal-surface-compose'
 import { mainTerminalSurfaces } from './main-terminal-surfaces'
 import { TerminalSurfaceIndex } from './terminal-surface-index'
 import { WorkspaceLayoutStream, type WorkspaceLayoutReads } from './workspace-layout-stream'
-
-vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: true
-}))
 
 const WORKSPACE_COUNT = 220
 
@@ -754,7 +750,7 @@ describe('layout cache oracle at scale (> MAX_LAYOUT_CACHE_ORACLE_WORKSPACES)', 
       ]
     }
     publisher.withMainSurfaces(1, baseGraph)
-    viewReports.recordWindow(rendererGen, {})
+    viewReports.recordWindow(1, rendererGen, {})
     publisher.refreshOwnedRows()
 
     // Commit split + PTY bind + register PTY on workspace 12.
@@ -816,7 +812,7 @@ describe('layout cache oracle at scale (> MAX_LAYOUT_CACHE_ORACLE_WORKSPACES)', 
     refreshScoped()
 
     // Real WorkspaceViewReports update for workspace 30 refreshes only workspace 30 without scanning all 220.
-    viewReports.recordWindow(rendererGen, {
+    viewReports.recordWindow(1, rendererGen, {
       [key(30)]: { activeGroupId: 'grp-30-1', activeTabByGroup: { 'grp-30-1': 'tab-30-b' } }
     })
     refreshScoped()

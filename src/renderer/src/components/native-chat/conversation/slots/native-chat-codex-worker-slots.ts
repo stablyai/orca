@@ -17,6 +17,8 @@ export type NativeChatCodexWorkerStart = {
   report?: { messageIds: string[]; subject: string; text: string }
 }
 
+export type NativeChatCodexWorkerSlotFields = { codexWorkerStarts?: NativeChatCodexWorkerStart[] }
+
 type Placement = { index: number; turnKey: string | undefined }
 
 function foldWorkerReport(
@@ -221,4 +223,15 @@ export function nativeChatCodexWorkerSlots(
   }
   result.push(...(insertions.get(slots.length) ?? []))
   return result
+}
+
+export function codexWorkerTranscriptMode(
+  agent: string,
+  subagentId: string | null,
+  returnToLive: (() => void) | undefined
+): 'history' | 'live' | undefined {
+  if (agent === 'claude' && subagentId === null) {
+    return returnToLive ? 'history' : 'live'
+  }
+  return undefined
 }

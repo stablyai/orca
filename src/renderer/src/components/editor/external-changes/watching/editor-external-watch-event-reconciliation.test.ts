@@ -37,14 +37,25 @@ const create = (path: string, isDirectory?: boolean): FsChangeEvent => ({
 const createDir = (path: string): FsChangeEvent => create(path, true)
 const createFile = (path: string): FsChangeEvent => create(path, false)
 
-const openEditTab = (relativePath: string, base = root): string =>
-  useAppStore.getState().openFile({
-    filePath: joinPath(base, relativePath),
-    relativePath,
-    worktreeId: 'wt',
-    language: 'typescript',
-    mode: 'edit'
-  })
+const openEditTab = (relativePath: string, base = root): string => {
+  const filePath = joinPath(base, relativePath)
+  const id = `wt::${filePath}`
+  useAppStore.setState((state) => ({
+    openFiles: [
+      ...state.openFiles,
+      {
+        id,
+        filePath,
+        relativePath,
+        worktreeId: 'wt',
+        language: 'typescript',
+        isDirty: false,
+        mode: 'edit'
+      }
+    ]
+  }))
+  return id
+}
 
 type Disk = { disk: string[] | 'unverifiable' | 'probe fails' }
 

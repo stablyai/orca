@@ -1,4 +1,11 @@
-import { useContext, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useSyncExternalStore
+} from 'react'
 import { useAppStore } from '@/store'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
@@ -79,13 +86,15 @@ export function useRecheckNativeChatFileLinksWhenTurnEnds(isWorking: boolean): v
  *  folder the chat runs in. */
 
 export function useNativeChatTabFileLinkExistence(
-  tabId: string
+  tabId: string,
+  isVisible = true
 ): NativeChatFileLinkExistence | null {
-  return useNativeChatFileLinkExistence(useNativeChatFileLinkContext(tabId))
+  return useNativeChatFileLinkExistence(useNativeChatFileLinkContext(tabId), isVisible)
 }
 
 export function useNativeChatFileLinkExistence(
-  context: ReturnType<typeof useNativeChatFileLinkContext>
+  context: ReturnType<typeof useNativeChatFileLinkContext>,
+  isVisible = true
 ): NativeChatFileLinkExistence | null {
   const worktreeId = context?.worktreeId
   const worktreePath = context?.worktreePath
@@ -95,7 +104,7 @@ export function useNativeChatFileLinkExistence(
   const connectionId = useAppStore((s) =>
     worktreeId ? getConnectionIdFromState(s, worktreeId) : null
   )
-  const existence = useMemo(
+  const rawExistence = useMemo(
     () =>
       worktreeId && worktreePath && cwd
         ? createNativeChatFileLinkExistence({
@@ -108,6 +117,33 @@ export function useNativeChatFileLinkExistence(
         : null,
     [connectionId, cwd, runtimeEnvironmentId, worktreeId, worktreePath]
   )
+  const isVisibleRef = useRef(isVisible)
+  const pendingRecheckForRef = useRef<NativeChatFileLinkExistence | null>(null)
+  const existence = useMemo(
+    () =>
+      rawExistence
+        ? {
+            ...rawExistence,
+            recheck: () => {
+              if (!isVisibleRef.current) {
+                pendingRecheckForRef.current = rawExistence
+                return
+              }
+              pendingRecheckForRef.current = null
+              rawExistence.recheck()
+            }
+          }
+        : null,
+    [rawExistence]
+  )
+  // Why useLayoutEffect: runs before child turn-end effects so a tab hiding in the same commit defers recheck.
+  useLayoutEffect(() => {
+    isVisibleRef.current = isVisible
+    if (isVisible && rawExistence && pendingRecheckForRef.current === rawExistence) {
+      pendingRecheckForRef.current = null
+      rawExistence.recheck()
+    }
+  }, [rawExistence, isVisible])
   useRecheckWhenHostReturns(existence, useFileLinkHostEpoch(connectionId, runtimeEnvironmentId))
   return existence
 }

@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 const READY_TIMEOUT_MS = 300_000
+const READY_POLL_MS = 50
 
 function readWindowState() {
   return {
@@ -37,7 +38,7 @@ export async function waitForAppWindow(app, { label, userDataDir, outDir, stderr
         return page
       }
     }
-    await new Promise((resolve) => setTimeout(resolve, 2_000))
+    await new Promise((resolve) => setTimeout(resolve, READY_POLL_MS))
   }
   const windows = []
   for (const page of app.windows()) {

@@ -35,6 +35,7 @@ import {
 import { listEnvironments } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { getRuntimeEnvironmentRegistryRoot } from '../runtime-environments/catalog/runtime-environment-registry-root'
 import { isGatedOffWslHost } from '../../wsl/host-lifecycle/wsl-host-gate'
+import { trackProjectMembersUpdate } from '../../telemetry/multi-repo-project-telemetry'
 
 export function registerRepoCatalogHandlers(
   mainWindow: BrowserWindow,
@@ -87,8 +88,10 @@ export function registerRepoCatalogHandlers(
     )
     const project = store.getProjects().find((entry) => entry.id === args.projectId)
     assertWslMoveReposWritable(store, project?.sourceRepoIds ?? [])
+    const finishMembersTelemetry = trackProjectMembersUpdate(project)
     const updated = store.updateProject(args.projectId, args.updates)
     if (updated) {
+      finishMembersTelemetry(updated)
       notifyReposChanged(mainWindow)
     }
     return updated

@@ -16,22 +16,25 @@ import {
 } from '../../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import { NATIVE_CHAT_ONE_LINE_ROW_PX } from '../../viewport/virtualization/native-chat-row-height-estimate'
 import { nativeChatMessageSlotHeight } from './native-chat-message-slot-height'
-import { nativeChatCodexWorkerSlots } from './native-chat-codex-worker-slots'
+import {
+  nativeChatCodexWorkerSlots,
+  type NativeChatCodexWorkerSlotFields
+} from './native-chat-codex-worker-slots'
 import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
 import type {
   NativeChatMessageSlot,
   NativeChatTranscriptSlot
 } from './native-chat-transcript-slots'
 
-/** What a bot's chat adds to a message slot. */
-export type BotChatSlotFields = {
+/** What grouped transcript rows add to a message slot. */
+export type GroupedChatSlotFields = {
   /** Back-to-back background updates folded into one row, oldest first, with the slot's message as
    *  the first. Two or more; a lone update has none. */
   updates?: readonly NativeChatMessage[]
   /** The items this note asked the owner about, drawn as Needs you cards. */
   needsYou?: readonly NativeChatBotAskedItem[]
   botUpdateKey?: string
-}
+} & NativeChatCodexWorkerSlotFields
 
 function failedWorker(
   message: NativeChatMessage,

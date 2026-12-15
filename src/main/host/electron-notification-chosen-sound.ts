@@ -1,6 +1,6 @@
 import type { DesktopNotificationSound } from '../runtime/construction/runtime-desktop-surface'
 import { NOTIFICATION_PLAY_SOUND_REQUESTED_CHANNEL } from '../../shared/notifications/notification-settings-types'
-import { getTrustedUIRendererWebContents } from '../ipc/ui'
+import { focusedFullWindow } from '../window/app-window-registry'
 import { readNotificationAuthorizationStatus } from '../ipc/notifications/notification-authorization-status'
 
 export type ChosenNotificationSound = { silent: boolean; play?: () => void }
@@ -31,7 +31,7 @@ export function resolveChosenNotificationSound(
 }
 
 function playInTrustedRenderer(sound: DesktopNotificationSound): ChosenNotificationSound {
-  const player = getTrustedUIRendererWebContents()
+  const player = focusedFullWindow()?.window.webContents ?? null
   // A loading or crashed window has no listener, so the OS tone stays rather than nothing.
   if (!player || player.isLoading() || player.isCrashed()) {
     return OS_TONE

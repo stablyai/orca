@@ -1,5 +1,5 @@
 import { RailPageScroll } from '@/components/rail-page/RailPage'
-import React, { useEffect, useRef } from 'react'
+import React, { useCallback, useEffect, useRef } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { Loader2 } from 'lucide-react'
 import { cn } from '@/lib/class-names'
@@ -58,7 +58,7 @@ export function AutomationRunsTable({
     estimateSize: () => RUN_ROW_HEIGHT_PX,
     overscan: RUN_ROW_OVERSCAN,
     initialRect: RUNS_VIEWPORT_INITIAL_RECT,
-    getItemKey: (index) => entries[index]?.key ?? index
+    getItemKey: useCallback((index: number) => entries[index]?.key ?? index, [entries])
   })
   useRevealAutomationRun(
     // Why: the same run id can appear under two hosts; the qualified key picks the right row.

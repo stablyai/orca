@@ -1,3 +1,4 @@
+import { getPublishedHostDescriptor } from '../../../hosts/platform-probe/host-descriptor'
 // Updates for the user's own agent CLIs, checked and run on the host they are installed on.
 
 import { captureAgentCliPolicy } from '../../../../orca-profiles/cloud-auth/active-team-capabilities'
@@ -57,7 +58,17 @@ export const AGENT_CLI_UPDATE_METHODS = [
     permission: 'host-admin',
     share: 'not-shared',
     params: AgentCliConsentGetParams,
-    handler: (_params, context) => readAgentCliConsent(consentOwner(context))
+    handler: (_params, context) =>
+      readAgentCliConsent(consentOwner(context)).then(async (consent) => {
+        if (context.caller?.kind !== 'desktop') {
+          return consent
+        }
+        const { runtime } = context
+        const installationId =
+          getPublishedHostDescriptor(runtime.getRuntimeId())?.installationId ??
+          (await runtime.readStoreInstallationId())
+        return { ...consent, installationId }
+      })
   }),
   defineMethod({
     name: 'agentCliUpdate.consentSet',

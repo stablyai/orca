@@ -1,22 +1,16 @@
 import {
   useCallback,
+  useEffect,
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
   type Dispatch,
   type SetStateAction
 } from 'react'
 import { Animated as ScrollAnimated, FlatList, View } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ChevronLeft, FolderOpen, X } from 'lucide-react-native'
-import {
-  partialMatchKey,
-  useQueryClient,
-  type QueryClient,
-  type QueryKey,
-  type UseQueryResult
-} from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-host'
 import { useWorkspaceRouteHandoff } from '../../navigation/workspace-route-handoff'
 import { useHostQueries, useHostQuery } from '../../query/host-query'
@@ -25,11 +19,22 @@ import { hostScreenState } from '../../query/host-query-screen-state'
 import { useForceReconnect } from '../../transport/connection/host-client-hooks'
 import { useWorkspaceClient } from '../../worktree/execution-hosts/use-workspace-client'
 import { connectionRetryAction } from '../../transport/connection/connection-retry-action'
-import type { ConnectionState } from '../../transport/connection/connection-state'
 import { getWorktreeLabel } from '../../worktree/row-presentation/worktree-label'
-import type { DirectoryCache, DirectoryState } from './file-tree'
+import type { DirectoryCache, DirectoryState, TreeNode } from './file-tree'
 import { spacing } from '../../theme/mobile-theme'
 import { fileDirectoryQuery, type DirectoryRead } from './mobile-file-explorer-operations'
+import {
+  directoryState,
+  folderPathOf,
+  folderState,
+  pickFolderReads,
+  shownFolders,
+  useListingsVersion
+} from './mobile-file-explorer-directory-cache'
+import {
+  useMobileFileExplorerSymlinks,
+  withOpenedSymlinkDirectories
+} from './use-mobile-file-explorer-symlinks'
 import { fileExplorerStylesSheet } from './mobile-file-explorer-styles'
 import { useMobileFileExplorerRows } from './mobile-file-explorer-rows'
 import { useFileExplorerRowRenderer } from './mobile-file-explorer-row'
@@ -50,7 +55,6 @@ import {
 import { BottomSearchBar } from '../../components/nav-bar/BottomSearchBar'
 import { NavBar, type NavBarScrollProps } from '../../components/nav-bar/NavBar'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
-import type { Translate } from '../../i18n/mobile-i18n'
 import { recomputeOn } from '../../hooks/recompute-on'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../theme/themed-styles'
@@ -61,87 +65,6 @@ const SEARCH_RESULT_LIMIT = 32
 // As long as the host keeps its own file list, so files an agent just made turn up.
 const SEARCH_MAX_AGE_MS = 30_000
 const NO_FOLDERS: ReadonlySet<string> = new Set()
-
-type FolderRead = Pick<UseQueryResult<DirectoryRead>, 'data' | 'error' | 'isFetching'>
-
-// Stable, so useQueries memoizes the folder reads; a loaded folder's background refetch changes nothing here.
-function pickFolderReads(results: UseQueryResult<DirectoryRead>[]): FolderRead[] {
-  return results.map(({ data, error, isFetching }) =>
-    data === undefined ? { data, error, isFetching } : { data, error: null, isFetching: false }
-  )
-}
-
-// Open folders whose parents are all open: only these are on screen, so only these refetch on reconnect.
-function shownFolders(expanded: ReadonlySet<string>): { relativePath: string }[] {
-  return [...expanded]
-    .filter((path) => {
-      const segments = path.split('/')
-      return segments.every(
-        (_, index) => index === 0 || expanded.has(segments.slice(0, index).join('/'))
-      )
-    })
-    .map((relativePath) => ({ relativePath }))
-}
-
-function folderPathOf(key: QueryKey): string | undefined {
-  const params: unknown = key[4]
-  return typeof params === 'object' &&
-    params !== null &&
-    'relativePath' in params &&
-    typeof params.relativePath === 'string'
-    ? params.relativePath
-    : undefined
-}
-
-function directoryState(read: Extract<DirectoryRead, { kind: 'directory' }>): DirectoryState {
-  return { entries: read.entries, total: read.total, hasMore: read.hasMore }
-}
-
-// Counts listings landing under `prefix` (keep it stable), observed or not: a folder closed before its read (or a
-// later page) finished still feeds the filter.
-function useListingsVersion(queryClient: QueryClient, prefix: QueryKey): number {
-  const version = useRef(0)
-  const subscribe = useCallback(
-    (notify: () => void) =>
-      queryClient.getQueryCache().subscribe((event) => {
-        if (
-          event.type === 'updated' &&
-          event.action.type === 'success' &&
-          partialMatchKey(event.query.queryKey, prefix)
-        ) {
-          version.current += 1
-          notify()
-        }
-      }),
-    [prefix, queryClient]
-  )
-  return useSyncExternalStore(subscribe, () => version.current)
-}
-
-// A folder keeps its last rows while it refreshes or fails; only an empty one shows loading or why it is empty.
-function folderState(read: FolderRead, connState: ConnectionState, t: Translate): DirectoryState {
-  switch (hostScreenState(read, connState)) {
-    case 'data':
-      return read.data?.kind === 'directory' ? directoryState(read.data) : { entries: [] }
-    case 'empty-loading':
-      return { entries: [], loading: true }
-    case 'empty-error':
-      return {
-        entries: [],
-        error:
-          read.error?.message || t('files.fileExplorerPanel.loadFailed', 'Unable to load files')
-      }
-    case 'empty-connecting':
-    case 'empty-offline':
-      return {
-        entries: [],
-        error:
-          connState === 'connected'
-            ? t('common.connectingToHost', 'Connecting to host…')
-            : t('common.waitingForHost', 'Waiting for host…')
-      }
-  }
-}
 
 export function MobileFileExplorerPanel(props: {
   hostId: string
@@ -199,6 +122,20 @@ export function MobileFileExplorerPanel(props: {
       }),
     [hostId, queryClient, target]
   )
+  const {
+    openedSymlinkDirs,
+    openSymlink,
+    toggleDirectoryWithSymlinkRevalidation,
+    cancelPendingSymlink,
+    onSymlinkPathMoved
+  } = useMobileFileExplorerSymlinks({
+    scope,
+    client,
+    connState,
+    worktreeId,
+    setExpanded,
+    refreshDirectory
+  })
 
   const { folderPaging, showMore } = useMobileFileExplorerPaging({
     scope,
@@ -220,22 +157,40 @@ export function MobileFileExplorerPanel(props: {
         }
         // Closed folders and earlier visits stay in the cache, so reopening one shows its rows at once.
         const cached = queryClient.getQueriesData<DirectoryRead>({ queryKey: listingsKey })
+        const withOpenedLinks = (relativePath: string, state: DirectoryState): DirectoryState => {
+          const entries = withOpenedSymlinkDirectories(
+            state.entries,
+            relativePath,
+            openedSymlinkDirs
+          )
+          return entries === state.entries ? state : { ...state, entries }
+        }
         // fromEntries keeps a folder named __proto__ an own key; assignment would set the prototype.
         return Object.fromEntries([
           ...cached.flatMap(([key, data]): [string, DirectoryState][] => {
             const relativePath = folderPathOf(key)
             return relativePath !== undefined && data?.kind === 'directory'
-              ? [[relativePath, directoryState(data)]]
+              ? [[relativePath, withOpenedLinks(relativePath, directoryState(data))]]
               : []
           }),
           ...folders.map(({ relativePath }, index): [string, DirectoryState] => [
             relativePath,
-            folderState(folderReads[index], connState, t)
+            withOpenedLinks(relativePath, folderState(folderReads[index], connState, t))
           ])
         ])
       }),
     // listingsVersion marks cache writes that getQueriesData reads but nothing here observes.
-    [connState, folderReads, folders, listingsKey, listingsVersion, queryClient, rootRead, t]
+    [
+      connState,
+      folderReads,
+      folders,
+      listingsKey,
+      listingsVersion,
+      openedSymlinkDirs,
+      queryClient,
+      rootRead,
+      t
+    ]
   )
 
   const search = useMobileNativeChatFileSearch({
@@ -280,6 +235,7 @@ export function MobileFileExplorerPanel(props: {
 
   const previewFile = useCallback(
     (relativePath: string, displayName: string, at?: { line: number; column: number }) => {
+      cancelPendingSymlink()
       navigateToMobileFilePreview(
         router,
         {
@@ -293,7 +249,16 @@ export function MobileFileExplorerPanel(props: {
         { embedded, onRequestClose }
       )
     },
-    [embedded, hostId, name, onRequestClose, router, worktreeId]
+    [cancelPendingSymlink, embedded, hostId, name, onRequestClose, router, worktreeId]
+  )
+  const symlinkHandlersRef = useRef({ filtering, onToggleDirectory, previewFile })
+  useEffect(() => {
+    symlinkHandlersRef.current = { filtering, onToggleDirectory, previewFile }
+  }, [filtering, onToggleDirectory, previewFile])
+  const handleToggleDirectory = useCallback(
+    (relativePath: string) =>
+      toggleDirectoryWithSymlinkRevalidation(relativePath, expanded, symlinkHandlersRef),
+    [expanded, toggleDirectoryWithSymlinkRevalidation]
   )
   const { openRowActions, rootMenuButton, newEntry, overlays } = useMobileFileExplorerActions({
     hostId,
@@ -303,16 +268,23 @@ export function MobileFileExplorerPanel(props: {
     pagedListing: rootRead?.kind === 'directory',
     headerless: headerless === true,
     setExpanded,
+    onPathMoved: onSymlinkPathMoved,
     previewFile
   })
+
+  const handleOpenSymlink = useCallback(
+    (node: TreeNode) => openSymlink(node, symlinkHandlersRef),
+    [openSymlink]
+  )
 
   const renderItem = useFileExplorerRowRenderer({
     maximumIndentation: Math.max(0, panelWidth / 3 - spacing.lg),
     expanded,
     decorate,
     onPreviewFile: previewFile,
+    onOpenSymlink: handleOpenSymlink,
     onRetryDirectory: retryDirectory,
-    onToggleDirectory,
+    onToggleDirectory: handleToggleDirectory,
     onOpenActions: openRowActions,
     folderPaging,
     onShowMore: showMore

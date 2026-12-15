@@ -357,7 +357,7 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
             trust: trustedOrcaHooks,
             mismatch
           }),
-          created: { worktreeId: created.worktreeId, open }
+          created: { worktreeId: created.worktreeId, executionHost: targetServer, open }
         })
       } catch (err) {
         triggerError()

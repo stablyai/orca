@@ -37,7 +37,7 @@ export function finishWorktreeNameSegment(segment: string, gitPlatform: NodeJS.P
 }
 
 export function finishWorktreeBranchSegment(segment: string, gitPlatform: NodeJS.Platform): string {
-  // Why: Git rejects a ref component ending in .lock; only the branch is rewritten so the folder keeps its name.
+  // Why: Git rejects a ref component ending in .lock.
   return finishWorktreeNameSegment(segment, gitPlatform).replace(/-?\.lock$/, '-lock')
 }
 
@@ -51,16 +51,25 @@ export function getWorktreeNameGitPlatform(
     : process.platform
 }
 
-export function sanitizeWorktreeBranchName(
+/** Sanitizes each `/` segment of a branch name; returns '' when nothing Git-safe remains. */
+export function sanitizeWorktreeBranchSegments(
   input: string,
-  gitPlatform: NodeJS.Platform = process.platform
+  gitPlatform: NodeJS.Platform
 ): string {
-  const sanitized = replaceKnownEmojiWithShortcodes(input)
+  return replaceKnownEmojiWithShortcodes(input)
     .split('/')
     .map((segment) => finishWorktreeBranchSegment(sanitizeNameSegment(segment), gitPlatform))
     .filter(Boolean)
     .join('/')
-  return sanitized || sanitizeWorktreeName(input, gitPlatform)
+}
+
+export function sanitizeWorktreeBranchName(
+  input: string,
+  gitPlatform: NodeJS.Platform = process.platform
+): string {
+  return (
+    sanitizeWorktreeBranchSegments(input, gitPlatform) || sanitizeWorktreeName(input, gitPlatform)
+  )
 }
 
 export function sanitizeWorktreeName(
