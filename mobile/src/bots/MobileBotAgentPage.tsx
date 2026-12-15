@@ -244,16 +244,17 @@ export function MobileBotAgentPage(props: {
   )
 }
 
-// A literal slot, not an i18n variable, so the agent's mark can sit beside its name.
-const AGENT_SLOT = '{agent}'
+// Stands in for the agent so its mark can sit beside its name.
+const AGENT_SLOT = '\uFFFC'
 
 function AgentSwitchDetails({ agent }: { agent: BotAgent }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
   const label = botAgentLabel(agent)
   const [before, after] = t(
-    'bots.agentSwitch.homeChatContinues',
-    'Home Chat continues on {agent}'
+    'bots.agentSwitch.homeChatContinuesOn',
+    'Home Chat continues on {{agent}}',
+    { agent: AGENT_SLOT }
   ).split(AGENT_SLOT)
   const bullet = (content: ReactNode) => (
     <View style={styles.item}>
@@ -264,27 +265,28 @@ function AgentSwitchDetails({ agent }: { agent: BotAgent }) {
   return (
     <View style={styles.groups}>
       <View>
-        <Text style={styles.label}>{t('bots.agentSwitch.changes', 'Changes')}</Text>
+        <Text style={styles.label}>{t('bots.agentSwitch.changesHeading', 'Changes')}</Text>
         {bullet(
           <>
-            {before}
+            {after === undefined ? `${before} ` : before}
             <View style={styles.mark}>
               <MobileAgentIcon agentId={agent} size={14} />
             </View>
-            {label}
+            {/* Word joiner: the mark never wraps away from the name. */}
+            {`\u2060${label}`}
             {after}
           </>
         )}
         {bullet(
-          t('bots.agentSwitch.newChats', 'New chats and automations use {{agent}}', {
+          t('bots.agentSwitch.newChatsUse', 'New chats and automations use {{agent}}', {
             agent: label
           })
         )}
       </View>
       <View>
-        <Text style={styles.label}>{t('bots.agentSwitch.staysSame', 'Stays the same')}</Text>
-        {bullet(t('bots.agentSwitch.kept', 'Home Chat history, memory, skills and tools'))}
-        {bullet(t('bots.agentSwitch.others', 'Other chats keep their agent'))}
+        <Text style={styles.label}>{t('bots.agentSwitch.staysSameHeading', 'Stays the same')}</Text>
+        {bullet(t('bots.agentSwitch.keptItems', 'Home Chat history, memory, skills and tools'))}
+        {bullet(t('bots.agentSwitch.otherChatsKeep', 'Other chats keep their agent'))}
       </View>
     </View>
   )
@@ -305,5 +307,5 @@ const stylesSheet = themedStyleSheet((colors) => ({
     marginRight: spacing.sm
   },
   itemText: { ...type.footnote, color: colors.textPrimary, flexShrink: 1 },
-  mark: { marginRight: spacing.xs, transform: [{ translateY: 2 }] }
+  mark: { paddingRight: spacing.xs, transform: [{ translateY: 2 }] }
 }))
