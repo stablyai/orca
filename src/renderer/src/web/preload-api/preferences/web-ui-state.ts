@@ -71,10 +71,12 @@ export function mergeHostWebUIState(
   const pinned = {
     automationHostFilter: local.automationHostFilter,
     hideWorkspacesFromOtherDevices: local.hideWorkspacesFromOtherDevices === true,
+    hidePoppedOutWorkspaces: local.hidePoppedOutWorkspaces === true,
     manualRepoOrder: local.manualRepoOrder,
     workspaceHostOrder: local.workspaceHostOrder,
     sidebarOpen: local.sidebarOpen,
     uiZoomLevel: local.uiZoomLevel,
+    nativeChatFontSize: undefined,
     activityBarPosition: local.activityBarPosition,
     activityBarOrder: local.activityBarOrder,
     activityBarBotOrder: local.activityBarBotOrder,

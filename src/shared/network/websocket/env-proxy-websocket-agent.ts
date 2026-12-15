@@ -3,7 +3,7 @@ import type { Duplex } from 'node:stream'
 import WebSocket, { type ClientOptions } from 'ws'
 import {
   firstNonEmptyEnv,
-  normalizeProxyBypassRules,
+  normalizeNoProxyRules,
   normalizeProxyUrl,
   withDefaultHttpProxyScheme
 } from '../network-proxy'
@@ -71,7 +71,7 @@ export function resolveEnvProxyForUrl(
   const targetHost = unbracketHost(parsedTarget.hostname)
   const targetPort = parseExplicitPort(parsedTarget.port, isSecure ? 443 : 80)
   const rawNoProxy = env.no_proxy?.trim() || env.NO_PROXY?.trim() || ''
-  const bypassRules = normalizeProxyBypassRules(rawNoProxy.replace(/\s+/g, ','))
+  const bypassRules = normalizeNoProxyRules(rawNoProxy)
   if (matchesProxyBypassRules({ host: targetHost, port: targetPort }, bypassRules, 'no-proxy')) {
     return null
   }

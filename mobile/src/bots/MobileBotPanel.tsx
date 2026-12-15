@@ -3,8 +3,9 @@
 // settings, and an item, an access request or an automation opens as a page pushed over it, with Back
 // returning one page at a time. Its toast sits just above the bottom, or above an item page's comment box.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ScrollView, View } from 'react-native'
+import { Animated as ScrollAnimated, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import {
   BOT_ITEM_NO_FILTER,
   botItemStaleDays,
@@ -27,6 +28,7 @@ import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { MobileBotChatsTab } from './MobileBotActivityTab'
 import { MobileBotSettingsTab } from './MobileBotSettingsTab'
 import type { BotSettingsTarget } from './MobileBotSettingsRoot'
+import { useNavBarScrollDivider } from '../components/nav-bar/NavBar'
 import { SheetPageScroll } from '../components/nav-bar/sheet-page-scroll'
 import { MobileBotUpNext } from './MobileBotUpNext'
 import { botAgentLabel } from './mobile-bot-sheet-copy'
@@ -75,6 +77,7 @@ export function MobileBotPanel(props: {
   /** The computer the bot runs on, for "Studio Mac is offline." */
   hostName: string
   hostId: string
+  executionHost?: ExecutionHostId
   worktreeId: string
   /** The phone's key for the bot's host (`hostBotsKey`). */
   hostKey: string
@@ -99,6 +102,7 @@ export function MobileBotPanel(props: {
   const keyboardLift = useMobileSessionKeyboardLift(insets.bottom)
   const { bot } = props.routeBot
   const [tab, setTab] = useState<PanelTab>('items')
+  const scrollDivider = useNavBarScrollDivider()
   const pager = useOptionPager<PanelPage>()
   const { message, action, showToast } = useTransientToast()
   const automations = useBotPanelAutomations(props, pager, showToast)
@@ -121,6 +125,9 @@ export function MobileBotPanel(props: {
   useEffect(() => {
     shownRef.current = props.shown
   })
+  useEffect(() => {
+    scrollDivider.reset()
+  }, [tab, scrollDivider])
 
   const items = usePhoneBotItems({
     client: props.client,
@@ -226,7 +233,8 @@ export function MobileBotPanel(props: {
   let body: ReactNode
   if (tab === 'items') {
     body = (
-      <ScrollView
+      <ScrollAnimated.ScrollView
+        {...scrollDivider.scrollProps}
         style={styles.scroll}
         contentContainerStyle={
           selectedItems.length > 0 ? styles.scrollSelecting : styles.scrollContent
@@ -261,7 +269,7 @@ export function MobileBotPanel(props: {
           listVisible={props.shown && pager.page === null}
           showToast={showToast}
         />
-      </ScrollView>
+      </ScrollAnimated.ScrollView>
     )
   } else if (tab === 'chats') {
     body = (
@@ -279,6 +287,7 @@ export function MobileBotPanel(props: {
         online={props.online}
         hostName={props.hostName}
         withoutUpNext
+        scrollProps={scrollDivider.scrollProps}
       />
     )
   } else {
@@ -290,6 +299,7 @@ export function MobileBotPanel(props: {
           name={bot.name}
           embedded
           headerless
+          scrollProps={scrollDivider.scrollProps}
         />
       </View>
     )
@@ -308,6 +318,7 @@ export function MobileBotPanel(props: {
         needsYouOnly={filter.needsYou}
         onNeedsYouOnly={() => changeFilter({ ...filter, needsYou: !filter.needsYou })}
         onSettings={() => showSettings(undefined)}
+        dividerOpacity={scrollDivider.dividerOpacity}
       />
       <View style={styles.inset}>
         {body}
@@ -357,6 +368,7 @@ export function MobileBotPanel(props: {
         client={props.client}
         hostKey={props.hostKey}
         hostId={props.hostId}
+        executionHost={props.executionHost}
         bot={bot}
         showToast={showToast}
         reads={props.routeBot.itemReads}

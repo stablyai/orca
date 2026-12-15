@@ -1,9 +1,9 @@
 import { Text, View } from 'react-native'
 import type { NativeChatBackgroundTaskBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { nativeChatBackgroundTaskRun } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-background-task-run'
-import { AgentStateDot } from '../../../../agents/presentation/AgentStateDot'
+import { AGENT_STATE_DOT_SIZE, AgentStateDot } from '../../../../agents/presentation/AgentStateDot'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
-import { spacing, typography } from '../../../../theme/mobile-theme'
+import { radii, spacing, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { mobileBackgroundTaskSay } from '../../input/tasks/mobile-background-task-copy'
@@ -41,7 +41,18 @@ export function MobileNativeChatBackgroundTaskRun({
             color={colors.textMuted}
           />
         </View>
-        <AgentStateDot state={row.dotState} />
+        {row.dotState === 'working' ? (
+          <View
+            aria-hidden
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            style={styles.workingDotBox}
+          >
+            <View style={styles.workingDot} />
+          </View>
+        ) : (
+          <AgentStateDot state={row.dotState} />
+        )}
         <Text
           selectable={INLINE_TEXT_SELECTION}
           style={[styles.label, chatRowType(fontScale)]}
@@ -99,6 +110,18 @@ const stylesSheet = themedStyleSheet((colors) => ({
     width: TRANSCRIPT_GLYPH_SLOT,
     alignItems: 'center',
     marginRight: TRANSCRIPT_TEXT_INDENT - TRANSCRIPT_GLYPH_SLOT - spacing.xsm
+  },
+  workingDotBox: {
+    width: AGENT_STATE_DOT_SIZE,
+    height: AGENT_STATE_DOT_SIZE,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  workingDot: {
+    width: 6,
+    height: 6,
+    borderRadius: radii.pill,
+    backgroundColor: colors.agentWorking
   },
   label: {
     flexShrink: 1,

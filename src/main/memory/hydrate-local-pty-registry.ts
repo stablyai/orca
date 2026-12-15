@@ -50,7 +50,10 @@ export const LOCAL_PTY_REGISTRY_GIT_ENUMERATION_CONCURRENCY = 4
 let hasHydrated = false
 let hydrationInFlight: Promise<void> | null = null
 
-export function hydrateLocalPtyRegistryAtBoot(store: HydrationStore): Promise<void> {
+export function hydrateLocalPtyRegistryAtBoot(
+  store: HydrationStore,
+  onHydratedPty?: (ptyId: string, worktreeId: string) => void
+): Promise<void> {
   if (hasHydrated) {
     return Promise.resolve()
   }
@@ -64,7 +67,7 @@ export function hydrateLocalPtyRegistryAtBoot(store: HydrationStore): Promise<vo
   }, LOCAL_PTY_REGISTRY_BOOT_HYDRATION_DEADLINE_MS)
   let attempt!: Promise<void>
   attempt = waitForPromiseWithSignal(
-    hydrateLocalPtyRegistry(store, controller.signal),
+    hydrateLocalPtyRegistry(store, controller.signal, onHydratedPty),
     controller.signal
   )
     .then((complete) => {
@@ -87,7 +90,8 @@ export function hydrateLocalPtyRegistryAtBoot(store: HydrationStore): Promise<vo
 
 async function hydrateLocalPtyRegistry(
   store: HydrationStore,
-  signal: AbortSignal
+  signal: AbortSignal,
+  onHydratedPty?: (ptyId: string, worktreeId: string) => void
 ): Promise<boolean> {
   throwIfSignalAborted(signal)
   const provider = getDaemonProvider()
@@ -187,6 +191,7 @@ async function hydrateLocalPtyRegistry(
     if (!worktreeId || !isVerifiedLocalWorktree(worktreeId)) {
       continue
     }
+    onHydratedPty?.(info.sessionId, worktreeId)
     registerPty({
       ptyId: info.sessionId,
       worktreeId,

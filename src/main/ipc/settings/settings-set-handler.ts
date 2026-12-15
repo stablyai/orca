@@ -1,3 +1,4 @@
+import { prepareAgentCliConsent } from '../../agent-cli-update/agent-cli-consent'
 import { nativeTheme, type IpcMainInvokeEvent } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
@@ -22,10 +23,6 @@ import {
   automaticUpdateSettingsForMode,
   normalizeAutomaticUpdateMode
 } from '../../../shared/updater/automatic-update-mode'
-import {
-  agentCliUpdateSettingsForMode,
-  resolveAgentCliUpdateMode
-} from '../../../shared/updater/agent-cli-update-mode'
 import { resolveAiVaultSearchSettings } from '../../../shared/ai-vault/search/ai-vault-search-settings'
 import { normalizeGiteaApiBaseUrlSetting } from '../../../shared/source-control/gitea-settings'
 import { normalizeDefaultWorktreeHostId } from '../../../shared/execution-host/default-worktree-host'
@@ -53,12 +50,9 @@ export async function handleSettingsSet(
   delete sanitizedArgs.automaticAccountSwitchHandledCuts
   delete sanitizedArgs.automaticAccountSwitchFloors
   delete sanitizedArgs.automaticAccountSwitchHistory
-  if ('agentCliUpdateMode' in sanitizedArgs || 'checkAgentCliUpdates' in sanitizedArgs) {
-    Object.assign(
-      sanitizedArgs,
-      agentCliUpdateSettingsForMode(resolveAgentCliUpdateMode(sanitizedArgs))
-    )
-  }
+  const changesCli =
+    'agentCliUpdateMode' in sanitizedArgs || 'checkAgentCliUpdates' in sanitizedArgs
+  const saveConsent = changesCli ? prepareAgentCliConsent(store, sanitizedArgs) : undefined
   if ('automaticUpdateMode' in sanitizedArgs) {
     Object.assign(
       sanitizedArgs,
@@ -134,9 +128,6 @@ export async function handleSettingsSet(
       args.mobilePairingCustomAddresses
     )
   }
-  if (args.theme) {
-    nativeTheme.themeSource = args.theme
-  }
   if (sanitizedArgs.browserPasswordsFillRequiresReauth === false) {
     const { confirmBrowserPasswordOwner } =
       await import('../../browser-passwords/browser-password-reauth')
@@ -155,12 +146,15 @@ export async function handleSettingsSet(
     notifyListeners: true,
     originWebContentsId: event.sender.id
   }
-  const result =
-    'agentCliUpdateMode' in sanitizedArgs ||
-    'alwaysForceDeleteWorktrees' in sanitizedArgs ||
-    'alwaysForceDeletePreservedBranches' in sanitizedArgs
+  const result = saveConsent
+    ? await saveConsent(event.sender.id)
+    : 'alwaysForceDeleteWorktrees' in sanitizedArgs ||
+        'alwaysForceDeletePreservedBranches' in sanitizedArgs
       ? await store.updateSettingsAndFlush(sanitizedArgs, updateOptions)
       : store.updateSettings(sanitizedArgs, updateOptions)
+  if (args.theme) {
+    nativeTheme.themeSource = store.getSettings().theme
+  }
   // Enter side effects synchronously after persisting so proxy request barriers activate before yielding.
   await applySettingsUpdateSideEffects({
     store,

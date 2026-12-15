@@ -44,10 +44,6 @@ const reservation = {
   digest: 'a'.repeat(64)
 }
 
-vi.mock('@/store', () => ({
-  useAppStore: (selector: (state: { runtimeEnvironments: [] }) => unknown) =>
-    selector({ runtimeEnvironments: [] })
-}))
 vi.mock('@/store/slices/runtime-status/views/use-runtime-status-view', () => ({
   useRuntimeStatusByEnvironmentId: () => new Map()
 }))

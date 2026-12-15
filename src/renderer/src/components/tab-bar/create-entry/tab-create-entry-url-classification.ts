@@ -6,6 +6,7 @@ import {
   IPV4_PATTERN,
   isPrivateIpv4
 } from '../../../../../shared/browser/navigation/http-default-local-host'
+import { parseLocalFileUrl } from '../../../../../shared/file-links/html-file-url'
 
 const HOST_FILE_EXTENSIONS = new Set([
   'css',
@@ -24,6 +25,7 @@ const HOST_FILE_EXTENSIONS = new Set([
 
 const DOMAIN_PATTERN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i
 const HTTP_SCHEME_PATTERN = /^https?:\/\//i
+const FILE_SCHEME_PATTERN = /^file:\/\//i
 const BRACKETED_IPV6_ATTEMPT_PATTERN = /^\[[0-9a-f:]+\](?::[^/?#]*)?(?:[/?#].*)?$/i
 const SCHEME_PREFIX_PATTERN = /^[a-z][a-z0-9+.-]*:/i
 const SCHEME_WITH_SLASHES_PATTERN = /^[a-z][a-z0-9+.-]*:\/\//i
@@ -31,6 +33,7 @@ const SCHEME_WITH_SLASHES_PATTERN = /^[a-z][a-z0-9+.-]*:\/\//i
 export type ExplicitUrlClassification =
   | { kind: 'blocked'; message: string }
   | { kind: 'explicit-url'; url: string }
+  | { kind: 'file-url'; filePath: string; hash?: string }
 
 export type HostUrlClassification =
   | { kind: 'blocked'; message: string }
@@ -112,6 +115,10 @@ export function classifyExplicitUrl(
 ): ExplicitUrlClassification | null {
   if (HTTP_SCHEME_PATTERN.test(query)) {
     return parseHttpUrl(query, t)
+  }
+  if (FILE_SCHEME_PATTERN.test(query)) {
+    const localFile = parseLocalFileUrl(query)
+    return localFile ? { kind: 'file-url', ...localFile } : invalidUrl(t)
   }
   if (SCHEME_WITH_SLASHES_PATTERN.test(query)) {
     return invalidUrl(t)

@@ -1,4 +1,4 @@
-import type { IpcMainInvokeEvent, NativeImage, WebContents } from 'electron'
+import type { BrowserWindow, IpcMainInvokeEvent, NativeImage, WebContents } from 'electron'
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('electron', () => ({
@@ -7,10 +7,8 @@ vi.mock('electron', () => ({
   screen: { getDisplayMatching: vi.fn() },
   ipcMain: { handle: vi.fn(), removeHandler: vi.fn() }
 }))
-// The real sender check runs; only the popout window module (which opens windows) is left out.
-vi.mock('../dashboard-popout-window', () => ({ isDashboardPopoutRenderer: () => false }))
 
-import { setTrustedClipboardRendererWebContentsId } from '../clipboard/clipboard-ipc-sender-trust'
+import { registerAppWindow, resetAppWindowRegistryForTests } from '../app-window-registry'
 import { queueGeneratedNoteImageSave } from '../clipboard/generated-note-image-admission'
 import {
   captureNativeChatFrame,
@@ -271,7 +269,13 @@ describe('registerNativeChatFrameCaptureChannel', () => {
       handle: (channel, listener) => handlers.set(channel, listener)
     })
     const handler = handlers.get('nativeChat:captureFrame')!
-    setTrustedClipboardRendererWebContentsId(1)
+    const mainWindowStub = {
+      webContents: { id: 1, once: () => {}, isDestroyed: () => false },
+      once: () => {},
+      isDestroyed: () => false
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the registry reads only these window members.
+    registerAppWindow(mainWindowStub as unknown as BrowserWindow, { kind: 'main', restore: 'none' })
     const from = (id: number) =>
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the trust check reads only these sender members.
       ({
@@ -285,6 +289,6 @@ describe('registerNativeChatFrameCaptureChannel', () => {
     await expect(async () =>
       handler(from(1), { x: 0, y: 0, width: 10, height: 10 })
     ).rejects.toThrow('No window to capture')
-    setTrustedClipboardRendererWebContentsId(null)
+    resetAppWindowRegistryForTests()
   })
 })

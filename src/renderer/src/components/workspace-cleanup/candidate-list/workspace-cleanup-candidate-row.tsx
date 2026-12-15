@@ -126,7 +126,7 @@ export const CandidateRow = React.memo(function CandidateRow({
       </label>
       {failure ? (
         <div className="flex min-h-5 items-center gap-1.5 px-2 pb-1 pl-8.5 text-xs text-destructive">
-          <span>{failure.message}</span>
+          <span className="min-w-0 break-words">{failure.message}</span>
           {failure.canDeleteAnyway ? (
             <WorkspaceCleanupRetryButton candidate={candidate} onConfirm={onDeleteAnyway} />
           ) : null}

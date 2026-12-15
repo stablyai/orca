@@ -38,7 +38,7 @@ describe.skipIf(process.platform === 'win32')('native CLI admission', () => {
         env: { HOME: root, DISABLE_AUTOUPDATER: '1' }
       },
       userEnv: {},
-      settings: {}
+      settings: { agentCliUpdateMode: 'auto', checkAgentCliUpdates: true }
     } as const
   }
   it('distinguishes startup suppression from a user opt-out or policy lock', async () => {

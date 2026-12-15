@@ -23,6 +23,7 @@ export function BotSidebarNewMenu({
   open,
   onOpenChange,
   canCreateGroup,
+  hideNewGroupWhenUnavailable = false,
   onNewBot,
   onImport,
   onNewSquad,
@@ -31,9 +32,10 @@ export function BotSidebarNewMenu({
   open: boolean
   onOpenChange: (open: boolean) => void
   canCreateGroup: boolean
+  hideNewGroupWhenUnavailable?: boolean
   onNewBot: () => void
   onImport: () => void
-  onNewSquad: () => void
+  onNewSquad?: () => void
   onNewGroup: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -107,19 +109,23 @@ export function BotSidebarNewMenu({
             </DropdownMenuItem>
           </DropdownMenuSubContent>
         </DropdownMenuSub>
-        <DropdownMenuItem onSelect={onNewSquad}>
-          <span className={BOT_MENU_ROW}>
-            <Layers className="size-3.5" />
-            {t('bots.squads.newSquad', 'New squad')}
-          </span>
-        </DropdownMenuItem>
-        {/* A group chat needs two bots to talk to each other. */}
-        <DropdownMenuItem disabled={!canCreateGroup} onSelect={onNewGroup}>
-          <span className={BOT_MENU_ROW}>
-            <Users className="size-3.5" />
-            {t('bots.groups.newGroupChat', 'New group chat')}
-          </span>
-        </DropdownMenuItem>
+        {onNewSquad ? (
+          <DropdownMenuItem onSelect={onNewSquad}>
+            <span className={BOT_MENU_ROW}>
+              <Layers className="size-3.5" />
+              {t('bots.squads.newSquad', 'New squad')}
+            </span>
+          </DropdownMenuItem>
+        ) : null}
+        {/* A group needs two bots to talk to each other. */}
+        {hideNewGroupWhenUnavailable && !canCreateGroup ? null : (
+          <DropdownMenuItem disabled={!canCreateGroup} onSelect={onNewGroup}>
+            <span className={BOT_MENU_ROW}>
+              <Users className="size-3.5" />
+              {t('bots.groups.newGroupChat', 'New group chat')}
+            </span>
+          </DropdownMenuItem>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   )

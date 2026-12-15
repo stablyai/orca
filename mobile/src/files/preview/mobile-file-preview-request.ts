@@ -28,6 +28,7 @@ import {
   type MobileTerminalArtifactPreviewSource,
   type TerminalArtifactRetryOptions
 } from '../terminal-artifacts/mobile-terminal-artifact-grant-refresh'
+import { settleMobileFilePreviewRead } from './mobile-html-chunk-read'
 
 export type MobileFilePreviewReadMethod = 'files.read' | 'files.readPreview'
 export type MobileTerminalArtifactPreviewReadMethod =
@@ -180,9 +181,7 @@ export async function loadMobileFilePreview(
       return { status: 'ready', kind: 'media', media: largeImage }
     }
   }
-  return read.accepted
-    ? normalizeMobileFilePreviewResult(previewPathForSource(source), read.payload)
-    : previewErrorFromRefusal(read.refusal)
+  return settleMobileFilePreviewRead(client, source, read, options)
 }
 
 export async function saveMobileTerminalArtifactPreview(
@@ -308,8 +307,4 @@ async function writeTerminalArtifactPreview(
     }),
     terminalArtifactWrite.interpret
   )
-}
-
-function previewPathForSource(source: MobileFilePreviewSource): string {
-  return source.source === 'terminalArtifact' ? source.absolutePath : source.relativePath
 }

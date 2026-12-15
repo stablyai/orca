@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { canHidePoppedOut } from '@/lib/workspace/ownership/window-ownership-client'
 import { useOrderHeldWhileEngaged } from '@/components/sidebar/worktree-list/listing/use-order-hold'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
@@ -22,14 +23,20 @@ export type DesktopBotSidebarDisplayRow = BotSidebarSquadDisplayRow<Bot, BotGrou
 export function useBotSidebarSquadRows(
   entries: readonly DesktopBotSidebarEntry[],
   factsByBotKey: ReadonlyMap<string, BotPreviewFacts>,
-  activityOf: BotSidebarActivityOf
+  activityOf: BotSidebarActivityOf,
+  poppedOutIds?: ReadonlySet<string>,
+  windowScoped = false
 ): DesktopBotSidebarDisplayRow[] {
-  const view = useAppStore((s) => s.botSidebarView)
+  const view = useAppStoreKey('botSidebarView')
   const { anyShared, isShared } = useSharedBotHostCheck()
-  const visibleHostIds = useAppStore((s) => s.botsVisibleHostIds)
-  const squads = useAppStore((s) => s.botSquads)
-  const squadFolds = useAppStore((s) => s.botSquadFolds)
+  const visibleHostIds = useAppStoreKey('botsVisibleHostIds')
+  const squads = useAppStoreKey('botSquads')
+  const squadFolds = useAppStoreKey('botSquadFolds')
+  const hidePoppedOut = view.hidePoppedOutBots && canHidePoppedOut()
   const rankedRows = useMemo(() => {
+    if (windowScoped) {
+      return []
+    }
     const hostEntries = filterBotSidebarEntriesForHostsAndSharing(
       entries,
       visibleHostIds,
@@ -37,7 +44,9 @@ export function useBotSidebarSquadRows(
       isShared
     )
     return buildBotSidebarSquadRows({
-      entries: hostEntries,
+      entries: hidePoppedOut
+        ? hostEntries.filter((entry) => !poppedOutIds?.has(entry.id))
+        : hostEntries,
       squads,
       view,
       activityOf,
@@ -45,11 +54,17 @@ export function useBotSidebarSquadRows(
       isFolded: (squadId) => squadFolds[squadId] === 'folded',
       // A filter that can empty a Squad hides its header; with no such filter an empty Squad stays.
       hideEmptySquads:
-        visibleHostIds !== null || view.hideSleepingBots || (anyShared && view.hideSharedBots)
+        hidePoppedOut ||
+        visibleHostIds !== null ||
+        view.hideSleepingBots ||
+        (anyShared && view.hideSharedBots)
     })
   }, [
     entries,
     visibleHostIds,
+    windowScoped,
+    hidePoppedOut,
+    poppedOutIds,
     anyShared,
     isShared,
     squads,

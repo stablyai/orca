@@ -56,19 +56,19 @@ export function BotsSettingsPane({
     />
   )
   return (
-    <div className="space-y-8">
+    <div className="space-y-10">
       <div>
         {enableRow}
         {enabled ? (
           <SettingsSwitchRow
-            label={t('settings.bots.askNewHomeChat', 'Ask before a new Home Chat')}
+            label={t('settings.bots.askAgentSwitch', 'Ask before switching a bot’s agent')}
             description={t(
-              'settings.bots.askNewHomeChatDescription',
-              'Confirm before New Home Chat replaces the conversation a bot carries.'
+              'settings.bots.askAgentSwitchDescription',
+              'Confirm before switching the agent in a bot’s Home Chat, which also changes the bot’s default agent.'
             )}
-            checked={!settings.skipNewHomeChatConfirm}
+            checked={!settings.skipBotAgentSwitchConfirm}
             onChange={() =>
-              updateSettings({ skipNewHomeChatConfirm: !settings.skipNewHomeChatConfirm })
+              updateSettings({ skipBotAgentSwitchConfirm: !settings.skipBotAgentSwitchConfirm })
             }
           />
         ) : null}

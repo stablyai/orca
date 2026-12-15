@@ -39,7 +39,7 @@ function subagentDetails(
   const text =
     (working ? subagentEntryDetail(agent) : subagentMessageText(agent.lastMessage ?? '')) ?? ''
   const facts = [
-    subagentRoleLabel(agent.agentType),
+    subagentRoleLabel(agent.agentType, t),
     subagentEntryRunsOn(agent, mobileNativeChatSessionOptionSay(t)),
     typeof agent.tokens === 'number'
       ? mobileNativeChatSubagentGroupSay(t)('tokens', {
@@ -62,16 +62,19 @@ function Elapsed({
   settledAt: number | null
   counting: boolean
 }): React.JSX.Element {
+  const t = useMobileTranslation()
   const now = useNow(1_000, counting)
   const end = counting ? now : (settledAt ?? now)
   // Keep "3m 21s" together so the wrap point doesn't move as it ticks.
   return (
-    <>{formatNativeChatDuration(Math.max(0, (end - startedAt) / 1000)).replace(/ /g, '\u00a0')}</>
+    <>
+      {formatNativeChatDuration(Math.max(0, (end - startedAt) / 1000), t).replace(/ /g, '\u00a0')}
+    </>
   )
 }
 
-/** One subagent as a status row: the agent mark with a spinner while it works and a red ✕ when it
- *  failed, then its name. Opens to what it is doing or its result. */
+/** One subagent as a status row: the agent mark with a static working dot while it works and a red ✕
+ *  when it failed, then its name. Opens to what it is doing or its result. */
 function SubagentRow({
   agent,
   groupId,
@@ -92,6 +95,7 @@ function SubagentRow({
       testID="subagent-row"
       icon={<Bot size={EVENT_GLYPH_SIZE} color={colors.textMuted} strokeWidth={2} />}
       badge={state === 'working' ? 'running' : state === 'failed' ? 'failed' : null}
+      staticWorkingBadge
       label={agent.label}
       timestamp={agent.startedAt ?? null}
       disclosureKey={`subagent:${groupId}:${agent.id}`}
@@ -156,6 +160,7 @@ export function MobileNativeChatSubagentGroup({
       badge={
         working ? 'running' : (alertState ?? header.verdictState) === 'failed' ? 'failed' : null
       }
+      staticWorkingBadge
       label={[headline, summary, header.tokens].filter(Boolean).join(', ')}
       disclosureKey={`subagent-roster:${block.groupId}`}
       fontScale={fontScale}

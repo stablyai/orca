@@ -1,4 +1,4 @@
-import type * as Fs from 'node:fs'
+import type * as Fs from 'node:fs/promises'
 import {
   appendFileSync,
   existsSync,
@@ -9,7 +9,7 @@ import {
   rmSync,
   writeFileSync
 } from 'node:fs'
-import { appendFile } from 'node:fs/promises'
+import { appendFile, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -22,19 +22,15 @@ import { createCodexSessionBackfillAuditPass } from './codex-session-backfill-au
 
 vi.mock('../../app-server/codex-app-server-session', () => ({}))
 vi.mock('../../configuration/homes/codex-home-paths', () => ({
+  resolveOrcaManagedCodexHomePath: () => join(root, 'managed'),
   getOrcaManagedCodexHomePath: () => join(root, 'managed'),
   getSystemCodexHomePath: () => join(root, 'system'),
   getCodexSessionBackfillStateDirPath: () => root
 }))
-vi.mock(import('node:fs/promises'), async (load) => {
-  const fs = await load()
-  return { ...fs, appendFile: vi.fn(fs.appendFile) }
-})
-vi.mock('node:fs', async (load) => {
+vi.mock('node:fs/promises', async (load) => {
   const fs = await load<typeof Fs>()
-  return { ...fs, readFileSync: vi.fn(fs.readFileSync) }
+  return { ...fs, readFile: vi.fn(fs.readFile), appendFile: vi.fn(fs.appendFile) }
 })
-
 let root: string
 let paths: ReturnType<typeof resolveCodexSessionBackfillPaths>
 const thread = '11111111-0000-4000-8000-000000000000'
@@ -101,7 +97,7 @@ it('does not publish over an unreadable clean baseline', async () => {
       baselineScannedFiles: 1
     })
   )
-  vi.mocked(readFileSync).mockImplementationOnce(() => {
+  vi.mocked(readFile).mockImplementationOnce(() => {
     throw Object.assign(new Error('busy'), { code: 'EBUSY' })
   })
   await startCodexSessionBackfillInBackground()

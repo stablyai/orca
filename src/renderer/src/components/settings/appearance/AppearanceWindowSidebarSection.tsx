@@ -5,7 +5,7 @@ import { TilingModeRestartBanner } from './TilingModeRestartBanner'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroupDisclosure } from '../section-layout/SettingsGroupDisclosure'
 import { SettingsGroupNestedRows, SettingsGroupSubsection } from '../section-layout/SettingsGroup'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   SettingsRow,
   SettingsSegmentedControl,
@@ -58,18 +58,18 @@ export function AppearanceWindowSidebarSection({
   forceVisiblePrimary = false
 }: AppearanceWindowSidebarSectionProps): React.JSX.Element {
   const t = useTranslate()
-  const searchQuery = useAppStore((state) => state.settingsSearchQuery)
+  const searchQuery = useAppStoreKey('settingsSearchQuery')
   const isSearching = normalizeSettingsSearchQuery(searchQuery).length > 0
-  const statusBarItems = useAppStore((state) => state.statusBarItems)
+  const statusBarItems = useAppStoreKey('statusBarItems')
   const toggleStatusBarItem = appStoreActions.toggleStatusBarItem
-  const usagePercentageDisplay = useAppStore((state) => state.usagePercentageDisplay)
+  const usagePercentageDisplay = useAppStoreKey('usagePercentageDisplay')
   const setUsagePercentageDisplay = appStoreActions.setUsagePercentageDisplay
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const setWorktreeCardMode = appStoreActions.setWorktreeCardMode
   const visibleStatusBarToggles = useAvailableStatusBarToggles(getStatusBarToggles())
   const usagePercentageDisplayEntry = getUsagePercentageDisplayEntry()
   const statusBarUsageFormatEntry = getStatusBarUsageFormatEntry()
-  const statusBarUsageFormat = useAppStore((state) => state.statusBarUsageFormat)
+  const statusBarUsageFormat = useAppStoreKey('statusBarUsageFormat')
   const setStatusBarUsageFormat = appStoreActions.setStatusBarUsageFormat
   const leftSidebarAppearanceEntry = getLeftSidebarAppearanceEntry()
   const sidebarEntries = getSidebarEntries()
@@ -260,7 +260,7 @@ export function AppearanceWindowSidebarSection({
               <SearchableSetting
                 title={t('auto.components.settings.AppearancePane.e0f9902e18', 'Show tasks button')}
                 description={sidebarEntries[0]?.description}
-                keywords={sidebarEntries[0]?.keywords ?? ['tasks', 'sidebar', 'button']}
+                keywords={sidebarEntries[0]?.keywords}
               >
                 <SettingsSwitchRow
                   label={t(
@@ -280,7 +280,7 @@ export function AppearanceWindowSidebarSection({
                   'Show automations button'
                 )}
                 description={sidebarEntries[1]?.description}
-                keywords={sidebarEntries[1]?.keywords ?? ['automations', 'automation', 'schedule']}
+                keywords={sidebarEntries[1]?.keywords}
               >
                 <SettingsSwitchRow
                   label={t(
@@ -302,7 +302,7 @@ export function AppearanceWindowSidebarSection({
                   'Show Orca Mobile button'
                 )}
                 description={sidebarEntries[2]?.description}
-                keywords={sidebarEntries[2]?.keywords ?? ['mobile', 'phone', 'sidebar']}
+                keywords={sidebarEntries[2]?.keywords}
               >
                 <SettingsSwitchRow
                   label={t(
@@ -357,7 +357,7 @@ export function AppearanceWindowSidebarSection({
                   t('auto.components.settings.AppearancePane.7e958ee950', 'Show Git-ignored files')
                 }
                 description={layoutEntries[0]?.description}
-                keywords={layoutEntries[0]?.keywords ?? ['git', 'gitignore', 'ignored']}
+                keywords={layoutEntries[0]?.keywords}
               >
                 <SettingsSwitchRow
                   label={t(

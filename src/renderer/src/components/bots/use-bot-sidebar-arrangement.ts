@@ -2,6 +2,7 @@ import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views
 import { useCallback, useMemo, useState } from 'react'
 import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { createAgentStatusEpochSelector } from '@/lib/agent-status/evidence/agent-status-epoch-selector'
 import {
@@ -11,6 +12,11 @@ import {
 } from '@/store/slices/worktrees/session/workspace-activity-stamps'
 import { selectSidebarChildrenByParentIdentity } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import { useWorktreeActivityStatuses } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-statuses'
+import {
+  canHidePoppedOut,
+  useWindowOwnershipSnapshot
+} from '@/lib/workspace/ownership/window-ownership-client'
+import { useUnownedBotHomeFeedActivityFlags } from './bot-feed-home-status'
 import {
   selectBotStoreInstallationId,
   selectStampedBotWorktrees,
@@ -24,17 +30,20 @@ import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-worksp
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { Worktree } from '../../../../shared/worktree/types'
-import type { WorktreeStatus } from '../../../../shared/worktree/row-display/worktree-status-rollup'
+import {
+  rankWorktreeStatus,
+  type WorktreeStatus
+} from '../../../../shared/worktree/row-display/worktree-status-rollup'
 import {
   botPreviewFacts,
   botPreviewSignal,
-  type BotPreviewFacts,
   type BotPreviewSignal
 } from '../../../../shared/bots/bot-collapsed-preview'
 import { botGroupStatus } from '../../../../shared/bots/bot-group-status'
 import {
   arrangeBotSidebarEntries,
-  type BotSidebarEntryActivity
+  type BotSidebarEntryActivity,
+  withoutPoppedOutBots
 } from '../../../../shared/bots/bot-sidebar-view'
 import { filterBotSidebarEntriesForHostsAndSharing } from '../../../../shared/bots/bot-sidebar-host-filter'
 import {
@@ -44,7 +53,6 @@ import {
 import type { BotSidebarEntry } from '../../../../shared/bots/bot-sidebar-entries'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
-import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 
 export type BotHomeWorkersEntry = {
@@ -98,41 +106,24 @@ export function useBotHomeWorkers(
     [statusWorkersByHome]
   )
   const own = useWorktreeActivityStatuses(homeIds)
+  const ownershipSnapshot = useWindowOwnershipSnapshot()
+  const feedFlags = useUnownedBotHomeFeedActivityFlags(homes, ownershipSnapshot)
   const workerStatuses = useBotWorkerWorkspaceStatuses(workerIds)
   return useMemo(
     () =>
-      homes.map(({ home }, index) => ({
-        own: own.get(folderWorkspaceKey(home.id)) ?? 'inactive',
-        workers: statusWorkersByHome[index]!,
-        workerStatuses: statusWorkersByHome[index]!.map(
-          (worker) => workerStatuses.get(worker.id) ?? 'inactive'
-        )
-      })),
-    [homes, statusWorkersByHome, own, workerStatuses]
-  )
-}
-
-/** Hide sleeping bots keeps the open bot, as the projects' Hide sleeping keeps the open workspace. */
-export function useBotAsleepIds(
-  savedFacts: readonly (BotPreviewFacts & { bot: Bot; home: FolderWorkspace })[],
-  activeWorkspaceId: string | null,
-  homeWorkersByHostIdentity: ReadonlyMap<string, BotHomeWorkersEntry>
-): Set<string> {
-  return useMemo(
-    () =>
-      new Set(
-        savedFacts
-          .filter(
-            (fact) =>
-              botPreviewSignal(fact) === null &&
-              activeWorkspaceId !== folderWorkspaceKey(fact.home.id) &&
-              !homeWorkersByHostIdentity
-                .get(getFolderWorkspaceHostIdentity(fact.home))
-                ?.workers.some((worker) => worker.id === activeWorkspaceId)
+      homes.map(({ home }, index) => {
+        const homeKey = folderWorkspaceKey(home.id)
+        const localStatus = own.get(homeKey) ?? 'inactive'
+        const flags = feedFlags.get(homeKey)
+        return {
+          own: flags ? rankWorktreeStatus(localStatus, flags) : localStatus,
+          workers: statusWorkersByHome[index]!,
+          workerStatuses: statusWorkersByHome[index]!.map(
+            (worker) => workerStatuses.get(worker.id) ?? 'inactive'
           )
-          .map((fact) => botSidebarEntryKey(fact.bot))
-      ),
-    [savedFacts, activeWorkspaceId, homeWorkersByHostIdentity]
+        }
+      }),
+    [homes, statusWorkersByHome, own, feedFlags, workerStatuses]
   )
 }
 
@@ -176,14 +167,18 @@ export function useBotSidebarActivity(
   asleepIds: ReadonlySet<string>,
   sortSignals: ReadonlyMap<string, BotPreviewSignal>
 ): BotSidebarActivityOf {
-  const sortBy = useAppStore((s) => s.botSidebarView.sortBy)
-  // Why gated: Manual and Name order read no activity, so stamps must not rerank them.
-  const readsActivity = sortBy !== 'manual' && sortBy !== 'name'
-  const worktreeActivityStamps = useAppStore((s) =>
-    readsActivity ? s.worktreeActivityStamps : NO_ACTIVITY_STAMPS
+  const sortBy = useAppStoreKey('botSidebarView', (view) => view.sortBy)
+  // Why gated: empty lists and Manual/Name order read no activity, so stamps must not rerank them.
+  const readsActivity = entries.length > 0 && sortBy !== 'manual' && sortBy !== 'name'
+  const readsWorktreeActivity =
+    readsActivity && homeWorkers.some((entry) => entry.workers.length > 0)
+  const worktreeActivityStamps = useAppStoreKey(
+    'worktreeActivityStamps',
+    (worktreeActivityStamps) =>
+      readsWorktreeActivity ? worktreeActivityStamps : NO_ACTIVITY_STAMPS
   )
-  const folderActivityStamps = useAppStore((s) =>
-    readsActivity ? s.folderActivityStamps : NO_ACTIVITY_STAMPS
+  const folderActivityStamps = useAppStoreKey('folderActivityStamps', (folderActivityStamps) =>
+    readsActivity ? folderActivityStamps : NO_ACTIVITY_STAMPS
   )
   // A group's row dot is its room members' turns, which its home's status doesn't hold. Compared
   // shallowly, so another agent's turn doesn't re-render the section.
@@ -250,13 +245,27 @@ export function useBotSidebarActivity(
 /** The Bots section's entries as Bot options list them, held still while the pointer is on the list. */
 export function useBotSidebarArrangement(
   entries: readonly Entry[],
-  activityOf: BotSidebarActivityOf
+  activityOf: BotSidebarActivityOf,
+  poppedOutIds: ReadonlySet<string>,
+  ignoreFilters: boolean
 ): Entry[] {
-  const view = useAppStore((s) => s.botSidebarView)
+  const savedView = useAppStoreKey('botSidebarView')
+  const view = ignoreFilters
+    ? { ...savedView, hideSleepingBots: false, hideSharedBots: false, hidePoppedOutBots: false }
+    : savedView
   const { isShared } = useSharedBotHostCheck()
-  const visibleHostIds = useAppStore((s) => s.botsVisibleHostIds)
+  const visibleHostIds = useAppStoreKey('botsVisibleHostIds')
   const ranked = arrangeBotSidebarEntries(
-    filterBotSidebarEntriesForHostsAndSharing(entries, visibleHostIds, view, isShared),
+    withoutPoppedOutBots(
+      filterBotSidebarEntriesForHostsAndSharing(
+        entries,
+        ignoreFilters ? null : visibleHostIds,
+        view,
+        isShared
+      ),
+      canHidePoppedOut() ? view : { ...view, hidePoppedOutBots: false },
+      (entry) => poppedOutIds.has(entry.id)
+    ),
     view,
     activityOf
   ).map(({ id }) => id)

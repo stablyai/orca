@@ -2,6 +2,7 @@ import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 're
 import { BOT_WORK_KINDS } from '../../../../shared/bots/bot-change-scope'
 import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../shared/bot-types'
@@ -22,6 +23,7 @@ import { folderWorkspaceKey } from '../../../../shared/workspace/identity/worksp
 
 /** Work changes come in bursts, so reads start at most this often. */
 const CHAT_TREE_MIN_READ_GAP_MS = 1000
+const KEPT_CHAT_TREES = 64
 
 // One read per bot for the panel and the sidebar alike; kept, so unfolding a bot again shows its chats at once.
 const chatTreeRead = createBotHostRead<BotChatTreeRead>(
@@ -30,7 +32,7 @@ const chatTreeRead = createBotHostRead<BotChatTreeRead>(
   'Failed to read bot chats:',
   BOT_WORK_KINDS,
   CHAT_TREE_MIN_READ_GAP_MS,
-  true
+  KEPT_CHAT_TREES
 )
 
 export type BotChatTree = {
@@ -212,7 +214,8 @@ export function useBotChatTree(bot: Bot | null): BotChatTree {
   // chats have one.
   const sharedHome =
     bot && sharedBotHostOf(bot.hostId) ? folderWorkspaceKey(bot.folderWorkspaceId) : null
-  const localTabs = useAppStore(
+  const localTabs = useAppStoreFields(
+    ['unifiedTabsByWorktree'],
     useShallow((s) =>
       sharedHome
         ? (s.unifiedTabsByWorktree[sharedHome] ?? []).flatMap((tab) =>

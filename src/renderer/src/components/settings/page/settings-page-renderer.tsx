@@ -17,6 +17,7 @@ import { getGeneralSubPageTitle } from '../general/general-sub-pages'
 import { getProjectSubPageTitle } from '../repository/project/ProjectSettingsHub'
 import { ActiveSettingsSectionProvider } from '../section-layout/SettingsSection'
 import { SettingsContentScrollElementProvider } from './settings-content-scroll-element'
+import { useSettingsSetupGuideProgress } from '../setup-guide/settings-setup-guide-progress'
 import { SettingsSidebar } from '../navigation/SettingsSidebar'
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
@@ -127,14 +128,17 @@ function renderSettingsHeaderHostPicker(context: SettingsRenderContext): React.R
   ) : null
 }
 
-export function renderSettingsPage(
-  context: SettingsRenderContext,
-  t: Translate = translate
-): React.JSX.Element {
+function SettingsNavigation({
+  context,
+  browseLabel
+}: {
+  context: SettingsRenderContext
+  browseLabel: string
+}): React.JSX.Element {
+  const setupGuideProgress = useSettingsSetupGuideProgress()
   const { model, interactions, navigation, actions, view } = context
   const { compact, navigationOpen, setNavigationOpen, browseButtonRef, searchInputRef } =
     interactions
-  const browseLabel = t('settings.navigation.browse', 'Browse settings')
   const closeNavigation = (): void => {
     if (compact) {
       setNavigationOpen(false)
@@ -144,6 +148,7 @@ export function renderSettingsPage(
   const sidebar = (
     <SettingsSidebar
       settings={model.settings}
+      setupGuideProgress={setupGuideProgress}
       activeSectionId={model.activeSectionId}
       activeCheckout={view.activeCheckout}
       revealRequestTick={model.pendingNavRequestTick}
@@ -172,44 +177,54 @@ export function renderSettingsPage(
       }}
     />
   )
+  return compact ? (
+    <Sheet
+      open={navigationOpen}
+      onOpenChange={(open) => (open ? setNavigationOpen(true) : closeNavigation())}
+    >
+      <SheetContent
+        side="left"
+        aria-describedby={undefined}
+        className="top-(--app-header-height) h-auto w-72 max-w-full"
+        onOpenAutoFocus={(event) => {
+          event.preventDefault()
+          searchInputRef.current?.focus()
+          searchInputRef.current?.select()
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          browseButtonRef.current?.focus()
+        }}
+        onEscapeKeyDown={(event) => {
+          if (useAppStore.getState().settingsSearchInputQuery) {
+            event.preventDefault()
+            model.setSettingsSearchQuery('')
+            searchInputRef.current?.focus()
+          }
+        }}
+      >
+        <SheetTitle className="sr-only">{browseLabel}</SheetTitle>
+        {sidebar}
+      </SheetContent>
+    </Sheet>
+  ) : (
+    sidebar
+  )
+}
+
+export function renderSettingsPage(
+  context: SettingsRenderContext,
+  t: Translate = translate
+): React.JSX.Element {
+  const { model, interactions, navigation, actions, view } = context
+  const { compact, navigationOpen, setNavigationOpen, browseButtonRef } = interactions
+  const browseLabel = t('settings.navigation.browse', 'Browse settings')
   return (
     <div
       ref={interactions.setSettingsRootNode}
       className="settings-view-shell flex min-h-0 flex-1 overflow-hidden bg-background"
     >
-      {compact ? (
-        <Sheet
-          open={navigationOpen}
-          onOpenChange={(open) => (open ? setNavigationOpen(true) : closeNavigation())}
-        >
-          <SheetContent
-            side="left"
-            aria-describedby={undefined}
-            className="top-(--app-header-height) h-auto w-72 max-w-full"
-            onOpenAutoFocus={(event) => {
-              event.preventDefault()
-              searchInputRef.current?.focus()
-              searchInputRef.current?.select()
-            }}
-            onCloseAutoFocus={(event) => {
-              event.preventDefault()
-              browseButtonRef.current?.focus()
-            }}
-            onEscapeKeyDown={(event) => {
-              if (useAppStore.getState().settingsSearchInputQuery) {
-                event.preventDefault()
-                model.setSettingsSearchQuery('')
-                searchInputRef.current?.focus()
-              }
-            }}
-          >
-            <SheetTitle className="sr-only">{browseLabel}</SheetTitle>
-            {sidebar}
-          </SheetContent>
-        </Sheet>
-      ) : (
-        sidebar
-      )}
+      <SettingsNavigation context={context} browseLabel={browseLabel} />
 
       <div data-settings-card="" className="flex min-h-0 min-w-0 flex-1 flex-col">
         <SettingsHeader
@@ -285,12 +300,12 @@ export function renderSettingsPage(
             // Why a stable gutter: pages that start or stop scrolling must not shift sideways.
             view.isFocusedShortcutsPane
               ? 'overflow-hidden'
-              : 'overflow-y-auto scrollbar-sleek [scrollbar-gutter:stable]'
+              : 'settings-content-scroll overflow-y-auto scrollbar-sleek [scrollbar-gutter:stable]'
           )}
         >
           <div
             className={cn(
-              'mx-auto flex w-full flex-col gap-6 px-8 pt-6',
+              'mx-auto flex w-full flex-col gap-6 px-3 pt-6 sm:px-8',
               view.isFocusedShortcutsPane ? 'h-full pb-6' : 'pb-24',
               view.isFocusedSetupGuidePane || view.isWidePluginsPane ? 'max-w-6xl' : 'max-w-[784px]'
             )}
