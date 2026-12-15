@@ -3,7 +3,10 @@
 // ends once, as interrupted, so the conversation offers Resume.
 
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
-import type { StructuredAgentSessionRestartCut } from '../native-chat/agent-session-wire/recovery/structured-agent-session-restart-resume-contract'
+import type {
+  StructuredAgentSessionRestartCut,
+  StructuredAgentSessionRestartResume
+} from '../native-chat/agent-session-wire/recovery/structured-agent-session-restart-resume-contract'
 import type { ConversationEvent } from './external-conversation-events'
 import {
   findLinksForSession,
@@ -23,6 +26,7 @@ export type RestartCutTurnEndsDeps = {
   /** The launch continuation's chats the last run cut that this start did not continue. */
   cutByLastRun: ReadonlySet<string>
   startRetryResult?: (id: string) => Promise<boolean> | undefined
+  onDismissed?: StructuredAgentSessionRestartResume['onDismissed']
   signal?: AbortSignal
   onDeferredEnd?: (end: TurnEnded) => void
   linksFor: (sessionId: string) => readonly LinkedConversation[]
@@ -77,14 +81,14 @@ export async function restartCutTurnEnds(deps: RestartCutTurnEndsDeps): Promise<
   const linked = [...deps.cutByLastRun].flatMap((sessionId) =>
     deps.linksFor(sessionId).length > 0 ? [sessionId] : []
   )
-  if (linked.length === 0) {
-    return []
-  }
-  const offered = await deps.offeredCuts()
   const ends: TurnEnded[] = []
-  const endOne = async (sessionId: string, emit: (event: TurnEnded) => void) => {
+  const endOne = async (
+    sessionId: string,
+    emit: (event: TurnEnded) => void,
+    readCut: () => Promise<StructuredAgentSessionRestartCut | null>
+  ) => {
     await deps.open(sessionId)
-    const cut = await deps.cutOf(sessionId, offered)
+    const cut = await readCut()
     // An agent that may still be running may still end its own turn; a lead that finished already
     // told its conversation how it went, though its background work was cut.
     if (!cut || cut.exitUnproven || cut.continuationUnconfirmed || cut.leadDone) {
@@ -107,17 +111,35 @@ export async function restartCutTurnEnds(deps: RestartCutTurnEndsDeps): Promise<
       })
     }
   }
+  // An earlier launch may have quit during its retry wait. Its cut now ends on dismissal.
+  deps.onDismissed?.((rows) => {
+    const tell = deps.onDeferredEnd
+    for (const { sessionId: id, cut } of rows) {
+      if (tell && !deps.signal?.aborted && !deps.cutByLastRun.has(id) && deps.linksFor(id).length) {
+        void endOne(id, tell, async () => cut).catch((error) =>
+          console.warn('[connector] ending dismissed turn failed', error)
+        )
+      }
+    }
+  })
+  if (linked.length === 0) {
+    return []
+  }
+  const offered = await deps.offeredCuts()
   for (const id of linked) {
+    const readCut = () => deps.cutOf(id, offered)
     const pending = deps.startRetryResult?.(id)
     const tell = deps.onDeferredEnd
     if (pending && tell) {
       void pending
-        .then((continued) => (continued || deps.signal?.aborted ? undefined : endOne(id, tell)))
+        .then((continued) =>
+          continued || deps.signal?.aborted ? undefined : endOne(id, tell, readCut)
+        )
         .catch((error) => {
           console.warn('[connector] ending a deferred restart turn failed', error)
         })
     } else {
-      await endOne(id, (event) => ends.push(event))
+      await endOne(id, (event) => ends.push(event), readCut)
     }
   }
   return ends
@@ -151,14 +173,15 @@ export function endRestartCutTurns(
   signal: AbortSignal,
   tell: (event: TurnEnded) => void
 ): void {
-  const end = async (cutByLastRun: ReadonlySet<string>) => {
+  const end = async (cutByLastRun: ReadonlySet<string>, watch = false) => {
     const host = getStructuredAgentSessionHost()
-    if (!host || signal.aborted || cutByLastRun.size === 0) {
+    if (!host || signal.aborted) {
       return
     }
     const ends = await restartCutTurnEnds({
       cutByLastRun,
       signal,
+      onDismissed: watch ? host.restartResume.onDismissed : undefined,
       startRetryResult: host.restartResume.startRetryResult,
       onDeferredEnd: (event) => {
         if (!signal.aborted) {
@@ -179,8 +202,13 @@ export function endRestartCutTurns(
   }
   void launch?.continued
     .then(async ({ cutByLastRun, goneCut }) => {
-      await end(cutByLastRun)
-      await end((await goneCut) ?? new Set())
+      const handled = new Set(cutByLastRun)
+      await end(handled, true)
+      const gone = await goneCut
+      if (gone) {
+        gone.forEach((id) => handled.add(id))
+        await end(gone)
+      }
     })
     .catch((error: unknown) => {
       console.warn('[connector] ending turns a restart cut failed', error)

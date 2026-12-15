@@ -452,68 +452,62 @@ it('reserves the whole fleet once per wave and drops pending reports at quit', a
   expect(attempts).toHaveLength(100)
 }, 60_000)
 
-it.each(['file', 'dismiss', 'stop', 'takeover'])('settles restart after %s', async (action) => {
-  const id = 'chat-worker'
-  let manual: Promise<unknown> | undefined
-  const h = await createRestartHarness({
-    sessions: [{ sessionId: id, behavior: 'offline', delayMs: 0 }],
-    answerWaitMs: 500,
-    onPublishStatus: (_, phase) => {
-      if (action === 'takeover' && phase === 'queued' && h.attempts.length === 1 && !manual) {
-        manual = host.continueAfterRestart([id], 'manual')
+it.each(['file', 'dismiss', 'stop', 'takeover', 'named', 'all'])(
+  'settles restart after %s',
+  async (action) => {
+    const id = 'chat-worker'
+    let manual: Promise<unknown> | undefined
+    const h = await createRestartHarness({
+      sessions: [{ sessionId: id, behavior: 'offline', delayMs: 0 }],
+      answerWaitMs: 500,
+      onPublishStatus: (_, phase) => {
+        if (action === 'takeover' && phase === 'queued' && h.attempts.length === 1 && !manual) {
+          manual = host.continueAfterRestart([id], 'manual')
+        }
       }
-    }
-  })
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  const { restartResume: host, capsule, attempts, byId, behaviors } = h
-  if (action === 'file') {
-    vi.spyOn(capsule, 'failResume').mockRejectedValueOnce(new Error('disk'))
-  }
-  await host.continueAfterRestart(undefined, 'launch', undefined, { automatic: true })
-  if (action === 'dismiss') {
-    vi.spyOn(capsule, 'dismiss').mockRejectedValueOnce(new Error('disk'))
-    await expect(host.dismiss([id])).rejects.toThrow('disk')
-    behaviors.set(id, 'accept')
-  }
-  if (action === 'stop') {
-    host.cancelStartRetry(id)
-  }
-  if (action === 'file' || action === 'stop') {
-    expect(host.startRetryResult(id)).toBeUndefined()
-    await vi.waitFor(async () => {
-      const { result } = await byId.get(id)!.journal.history({ direction: 'tail', limit: 20 })
-      expect(
-        result.ok &&
-          result.page.items.filter((i) => i.body.kind === 'status' && i.body.text === REFUSED)
-      ).toHaveLength(1)
     })
-    return
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const { restartResume: host, capsule, attempts, byId, behaviors } = h
+    if (action === 'file') {
+      vi.spyOn(capsule, 'failResume').mockRejectedValueOnce(new Error('disk'))
+    }
+    await host.continueAfterRestart(undefined, 'launch', undefined, { automatic: true })
+    if (action === 'dismiss') {
+      vi.spyOn(capsule, 'dismiss').mockRejectedValueOnce(new Error('disk'))
+      await expect(host.dismiss([id])).rejects.toThrow('disk')
+    }
+    if (action === 'stop') {
+      host.cancelStartRetry(id)
+    }
+    if (action === 'file' || action === 'stop') {
+      expect(host.startRetryResult(id)).toBeUndefined()
+      await vi.waitFor(async () => {
+        const { result } = await byId.get(id)!.journal.history({ direction: 'tail', limit: 20 })
+        expect(
+          result.ok &&
+            result.page.items.filter((i) => i.body.kind === 'status' && i.body.text === REFUSED)
+        ).toHaveLength(1)
+      })
+      return
+    }
+    const done = host.startRetryResult(id)
+    if (action !== 'takeover') {
+      behaviors.set(id, 'accept')
+    }
+    if (action === 'named' || action === 'all') {
+      await host.continueAfterRestart(action === 'named' ? [id] : undefined, 'person')
+      expect(await done).toBe(true)
+    }
+    await vi.advanceTimersByTimeAsync(60_000)
+    if (action === 'takeover') {
+      await vi.waitFor(() => expect(manual).toBeDefined())
+      expect(await manual).toMatchObject({ continued: [{ sessionId: id, outcome: 'refused' }] })
+    }
+    expect(await done).toBe(action !== 'takeover')
+    await vi.advanceTimersByTimeAsync(180_000)
+    expect(attempts).toHaveLength(2)
   }
-  const done = host.startRetryResult(id)
-  await vi.advanceTimersByTimeAsync(60_000)
-  if (action === 'takeover') {
-    await vi.waitFor(() => expect(manual).toBeDefined())
-    expect(await manual).toMatchObject({ continued: [{ sessionId: id, outcome: 'refused' }] })
-  }
-  expect(await done).toBe(action === 'dismiss')
-  await vi.advanceTimersByTimeAsync(180_000)
-  expect(attempts).toHaveLength(2)
-})
-
-it.each([true, false])('manual Retry takes over the pending report (named %s)', async (named) => {
-  const { restartResume, behaviors, attempts } = await createRestartHarness({
-    sessions: [{ sessionId: 'chat-worker', behavior: 'offline', delayMs: 0 }],
-    answerWaitMs: 500
-  })
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  await restartResume.continueAfterRestart(undefined, 'launch', undefined, { automatic: true })
-  const result = restartResume.startRetryResult('chat-worker')
-  behaviors.set('chat-worker', 'accept')
-  await restartResume.continueAfterRestart(named ? ['chat-worker'] : undefined, 'person')
-  expect(await result).toBe(true)
-  await vi.advanceTimersByTimeAsync(600_000)
-  expect(attempts).toEqual(['chat-worker', 'chat-worker'])
-})
+)
 
 it('only retries automatic starts before handover and delivers once after a 135 second outage', async () => {
   const { restartResume, attempts, behaviors, byId, otherAccount } = await createRestartHarness({

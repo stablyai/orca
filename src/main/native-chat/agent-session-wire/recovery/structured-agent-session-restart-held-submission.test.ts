@@ -109,38 +109,17 @@ it('moves durable dispatchState pending -> unknown only when handedOverAt is set
     now
   }
 
-  const handedStarted = await startStructuredAgentSessionContinuation(
-    continuationDeps(host, async () => true),
-    'chat-handed-over',
-    {},
-    'cont-handed-over'
-  )
-  expect('verdict' in handedStarted).toBe(true)
-  if ('verdict' in handedStarted) {
-    await handedStarted.settleUnanswered()
-  }
-
-  const heldVerdictStarted = await startStructuredAgentSessionContinuation(
-    continuationDeps(host, async () => true),
-    'chat-host-held-verdict',
-    {},
-    'cont-host-held-verdict'
-  )
-  expect('verdict' in heldVerdictStarted).toBe(true)
-  if ('verdict' in heldVerdictStarted) {
-    await heldVerdictStarted.verdict()
-  }
-
-  const heldDeadlineStarted = await startStructuredAgentSessionContinuation(
-    continuationDeps(host, async () => true),
-    'chat-host-held-deadline',
-    {},
-    'cont-host-held-deadline'
-  )
-  expect('verdict' in heldDeadlineStarted).toBe(true)
-  if ('verdict' in heldDeadlineStarted) {
-    // Exercise deadline settleUnanswered() directly on an unclaimed host-held continuation.
-    await heldDeadlineStarted.settleUnanswered()
+  for (const sessionId of sessions.keys()) {
+    const started = await startStructuredAgentSessionContinuation(
+      continuationDeps(host, async () => true),
+      sessionId,
+      {},
+      `cont-${sessionId}`
+    )
+    if (!('verdict' in started)) {
+      throw new Error(`expected an unsettled continuation for ${sessionId}`)
+    }
+    await (sessionId === 'chat-host-held-verdict' ? started.verdict() : started.settleUnanswered())
   }
 
   const handedSubmission = await handedOverJournal.reads.submission(

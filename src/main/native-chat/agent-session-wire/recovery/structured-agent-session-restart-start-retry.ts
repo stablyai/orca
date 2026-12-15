@@ -217,21 +217,15 @@ export function createRestartStartRetries(
                 if (!(await continuationHost.stillResumable(marker))) {
                   return false
                 }
-                if (
-                  ticket &&
-                  (pending.get(marker.sessionId) !== ticket ||
-                    (options?.startRetry &&
-                      (ticket.teardownId !== marker.teardownId ||
-                        !(await wanted(marker.sessionId, ticket)))))
-                ) {
-                  cancelled.add(marker.sessionId)
-                  return false
-                }
                 if (ticket) {
+                  const stale =
+                    options?.startRetry &&
+                    (ticket.teardownId !== marker.teardownId ||
+                      !(await wanted(marker.sessionId, ticket)))
                   while (waves.dismissal()) {
                     await waves.dismissal()
                   }
-                  if (pending.get(marker.sessionId) !== ticket) {
+                  if (stale || pending.get(marker.sessionId) !== ticket) {
                     cancelled.add(marker.sessionId)
                     return false
                   }

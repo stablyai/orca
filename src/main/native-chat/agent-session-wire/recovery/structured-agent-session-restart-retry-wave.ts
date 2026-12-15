@@ -20,16 +20,12 @@ export function createRetryWaves(
         }
         return result
       })
-      const gate = settled
-        .then(
-          () => {},
-          () => {}
-        )
-        .finally(() => {
-          if (dismissal === gate) {
-            dismissal = undefined
-          }
-        })
+      const clear = () => {
+        if (dismissal === gate) {
+          dismissal = undefined
+        }
+      }
+      const gate = settled.then(clear, clear)
       dismissal = gate
       return settled
     },
