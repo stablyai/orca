@@ -143,13 +143,7 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
       agent: opts?.agent
     })
   }
-  const finalState = useAppStore.getState()
-  if (
-    !isPlainAlreadyActiveFolder ||
-    finalState.getActiveTab(workspaceKey)?.lastFocusedAt === undefined
-  ) {
-    recordShownTabFocus(finalState, workspaceKey)
-  }
+  recordShownTabFocus(useAppStore.getState(), workspaceKey, isPlainAlreadyActiveFolder)
 
   return { opened: { primaryTabId } }
 }

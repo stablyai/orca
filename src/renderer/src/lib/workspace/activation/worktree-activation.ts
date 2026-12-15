@@ -182,13 +182,7 @@ export function activateAndRevealWorktreeWithOutcome(
       startup: opts?.startup,
       agent: opts?.agent
     })
-  const finalState = useAppStore.getState()
-  if (
-    !isPlainAlreadyActiveTerminal ||
-    finalState.getActiveTab(worktreeId)?.lastFocusedAt === undefined
-  ) {
-    recordShownTabFocus(finalState, worktreeId)
-  }
+  recordShownTabFocus(useAppStore.getState(), worktreeId, isPlainAlreadyActiveTerminal)
 
   return { opened: { primaryTabId, ...(startupAccepted ? { startupAccepted } : {}) } }
 }

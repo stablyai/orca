@@ -35,8 +35,17 @@ import {
   writeCommittedPartsTree
 } from './profile-state-parts-tree-storage'
 import { recordRemoteLayoutFrame } from '../../../remote-layout-snapshot/remote-layout-snapshot-recorder'
+import { registerSessionReadAndFlushHandlers } from '../../../ipc/session-write-trace'
+import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { persistBotStore } from '../../../bots/bot-controller-store'
 import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+
+const handlers = vi.hoisted(() => new Map<string, () => Promise<void>>())
+vi.mock('electron', () => ({
+  ipcMain: {
+    handle: (channel: string, handler: () => Promise<void>) => handlers.set(channel, handler)
+  }
+}))
 
 const tempDirs: string[] = []
 
@@ -552,14 +561,24 @@ describe('profile-state-writer incremental performance contract', () => {
     expect(readState().workspaceSession.activeTabId).toBe('tab-local-edited')
   })
 
+  // PR #69511: an untracked session or bot barrier woke the writer and widened queued writes.
   it('skips worker writes on clean trackedOnly flushes and preserves selective workspaceSession patches when coalesced', async () => {
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
     const appDir = makeTempDir('orca-perf-tracked-only-flush-')
     installFakeAppEnvironment({ getPath: () => appDir })
     const { store, authority, readState } = await fixture()
 
-    // Warm the workspaceSession baseline so subsequent session edits patch selectively.
-    store.setWorkspaceSession({ ...store.getWorkspaceSession(), activeTabId: 'tab-warm' })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only session:flush runs, and it reads only the Store.
+    registerSessionReadAndFlushHandlers(store, {} as OrcaRuntimeService, () => {})
+    const flushSession = handlers.get('session:flush')!
+    const visits = Object.fromEntries(
+      Array.from({ length: 1_900 }, (_, i) => [`repo::/wt/${i}`, i + 1])
+    )
+    store.setWorkspaceSession({
+      ...store.getWorkspaceSession(),
+      activeTabId: 'tab-warm',
+      lastVisitedAtByWorktreeId: visits
+    })
     await store.flushPendingOrThrowAsync({ trackedOnly: true })
 
     authority.captures.length = 0
@@ -569,6 +588,7 @@ describe('profile-state-writer incremental performance contract', () => {
     // Clean trackedOnly flushes (and callers like persistBotStore) perform zero worker writes and zero revision-fence wakeups.
     await store.flushPendingOrThrowAsync({ trackedOnly: true })
     await persistBotStore(store)
+    await flushSession()
     expect(authority.captures).toHaveLength(0)
     expect(authority.patchCaptures).toHaveLength(0)
     expect(revisionChecks).not.toHaveBeenCalled()
@@ -579,11 +599,18 @@ describe('profile-state-writer incremental performance contract', () => {
     const firstFlush = store.flushPendingOrThrowAsync({ trackedOnly: true })
     await gate.started.promise
 
-    store.setWorkspaceSession({ ...store.getWorkspaceSession(), activeTabId: 'tab-coalesced' })
-    const queuedSelective = store.flushPendingOrThrowAsync({ trackedOnly: true })
+    const target = 'repo::/wt/1899'
+    store.setWorkspaceSession({
+      ...store.getWorkspaceSession(),
+      lastVisitedAtByWorktreeId: { ...visits, [target]: 9_999 }
+    })
+    const queuedSelective = flushSession()
     const coalescedTracked = persistBotStore(store)
     gate.finish.resolve()
     await Promise.all([firstFlush, queuedSelective, coalescedTracked])
+    await flushSession()
+    expect(authority.captures).toHaveLength(2)
+    expect(revisionChecks).not.toHaveBeenCalled()
 
     const wholeDomains = authority.captures.flat().map(({ domain }) => domain)
     const patchedOps = authority.patchCaptures
@@ -594,11 +621,12 @@ describe('profile-state-writer incremental performance contract', () => {
     expect(wholeDomains).not.toContain('workspaceSession')
     expect(patchedOps).toEqual([
       'workspaceSession set activeTabId',
-      'workspaceSession set activeTabId'
+      'workspaceSession set lastVisitedAtByWorktreeId/repo::/wt/1899'
     ])
-    expect(readState().workspaceSession.activeTabId).toBe('tab-coalesced')
+    expect(readState().workspaceSession.lastVisitedAtByWorktreeId[target]).toBe(9_999)
   })
 
+  // PRs #44784 and #61132: existing SQLite part updates and legacy mirror removal, independent of #69511's Store barrier.
   it('keeps warm visit-only workspaceSession updates single-part and identical replays zero-write with zero legacy payload rewrites', () => {
     const dir = makeTempDir('orca-perf-warm-visit-')
     const { db } = openProfileStateDatabase(join(dir, 'profile-state.db'), 'perf-warm-visit')

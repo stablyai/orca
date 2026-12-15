@@ -48,17 +48,21 @@ export function tabActivationPatch(
   tab: Tab,
   worktreeId: string,
   opts: { preservePreview?: boolean; recordFocus?: boolean } | undefined,
-  endsPreview: boolean
+  endsPreview: boolean,
+  skipIfActive = false,
+  stampedAt?: number
 ): Partial<ActivationState> {
   const tabId = tab.id
   const nextTab = withPreviewOnActivation(tab, opts?.preservePreview === true, endsPreview)
-  const recordFocus = opts?.recordFocus !== false
-  const updatesTabEntry = recordFocus || nextTab !== tab
+  let recordFocus = opts?.recordFocus !== false
   const existingGroups = state.groupsByWorktree[worktreeId] ?? []
   let groupsChanged = !Object.hasOwn(state.groupsByWorktree, worktreeId)
   const nextGroups = existingGroups.map((group) => {
     if (group.id !== tab.groupId) {
       return group
+    }
+    if (skipIfActive && group.activeTabId === tabId) {
+      recordFocus = false
     }
     const nextRecentTabIds = recordRecentTabActivation(
       group.recentTabIds,
@@ -78,7 +82,7 @@ export function tabActivationPatch(
     }
   })
   return {
-    ...(updatesTabEntry
+    ...(recordFocus || nextTab !== tab
       ? {
           unifiedTabsByWorktree: replaceTabBuckets(state.unifiedTabsByWorktree, [
             [
@@ -87,7 +91,7 @@ export function tabActivationPatch(
                 item.id === tabId
                   ? {
                       ...withPreviewOnActivation(item, opts?.preservePreview === true, endsPreview),
-                      ...(recordFocus ? { lastFocusedAt: Date.now() } : {})
+                      ...(recordFocus ? { lastFocusedAt: stampedAt ?? Date.now() } : {})
                     }
                   : item
               )
@@ -166,32 +170,26 @@ export function createTabsFocusActions(
         if (promotesPreview) {
           promoted.push(tab)
         }
-        const alreadyTopFocused =
+        const skipIfActive =
+          opts?.recordFocus === undefined &&
+          !promotesPreview &&
           state.activeWorktreeId === worktreeId &&
-          tab.lastFocusedAt !== undefined &&
+          state.activeGroupIdByWorktree[worktreeId] === tab.groupId &&
           lastFocusRecorded?.worktreeId === worktreeId &&
           lastFocusRecorded.tabId === tab.id &&
-          lastFocusRecorded.stampedAt === tab.lastFocusedAt &&
-          state.activeGroupIdByWorktree[worktreeId] === tab.groupId &&
-          (state.groupsByWorktree[worktreeId] ?? []).some(
-            (group) => group.id === tab.groupId && group.activeTabId === tab.id
-          )
-        const effectiveOpts =
-          alreadyTopFocused && !promotesPreview ? { ...opts, recordFocus: false } : opts
+          lastFocusRecorded.stampedAt === tab.lastFocusedAt
+        const stampedAt = opts?.recordFocus === false ? undefined : Date.now()
         const patch = tabActivationPatch(
           state,
           tab,
           worktreeId,
-          effectiveOpts,
-          endsPreviewHere(state, worktreeId)
+          opts,
+          endsPreviewHere(state, worktreeId),
+          skipIfActive,
+          stampedAt
         )
-        if (effectiveOpts?.recordFocus !== false) {
-          const stampedAt = patch.unifiedTabsByWorktree?.[worktreeId]?.find(
-            (item) => item.id === tab.id
-          )?.lastFocusedAt
-          if (stampedAt !== undefined) {
-            lastFocusRecorded = { worktreeId, tabId: tab.id, stampedAt }
-          }
+        if (stampedAt !== undefined && patch.unifiedTabsByWorktree) {
+          lastFocusRecorded = { worktreeId, tabId: tab.id, stampedAt }
         }
         if (
           patch.unifiedTabsByWorktree === undefined &&

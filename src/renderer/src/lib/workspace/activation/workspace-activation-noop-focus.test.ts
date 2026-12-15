@@ -1,4 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { registerPendingCreatedTab } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
+import { showFramePatch } from '@/store/slices/tabs/moved-tab-selection'
+import {
+  peekPendingFrameDrawnFollow,
+  recordPendingFrameDrawnFollow,
+  workspaceFollowSelectionKey
+} from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-follow-intent'
 import { createTestStore } from '@/store/testing/app-store-test-fixture'
 import { useAppStore } from '@/store/index'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
@@ -112,22 +119,30 @@ describe('no-op reselect focus and visit suppression', () => {
     expect(store.getState().unifiedTabsByWorktree['wt-a']?.[1]?.lastFocusedAt).toBe(50_000)
   })
 
-  it('keeps unifiedTabsByWorktree and lastVisitedAtByWorktreeId reference-equal on plain worktree reselect', () => {
+  function seedWorkspace(folder: boolean, lastFocusedAt?: number) {
     vi.useFakeTimers()
     vi.setSystemTime(100_000)
-
-    const worktreeId = 'repo-1::/tmp/wt-1'
-    const tab = makeTab({ id: 'tab-wt-1', worktreeId, groupId: 'grp-wt-1' })
+    const folderId = 'folder-1'
+    const worktreeId = folder ? folderWorkspaceKey(folderId) : 'repo-1::/tmp/wt-1'
+    const tab = makeTab({ id: 'tab-wt-1', worktreeId, groupId: 'grp-wt-1', lastFocusedAt })
     useAppStore.setState({
-      activeRepoId: 'repo-1',
+      activeRepoId: folder ? null : 'repo-1',
       activeWorktreeId: worktreeId,
-      activeWorkspaceKey: `worktree:${worktreeId}`,
+      activeWorkspaceKey: folder ? folderWorkspaceKey(folderId) : `worktree:${worktreeId}`,
+      folderWorkspaces: folder
+        ? [makeFolderWorkspace({ id: folderId, folderPath: '/tmp/folder-1' })]
+        : [],
       activeWorkspaceExecutionHostId: null,
       activeView: 'terminal',
       activeTabId: tab.id,
       activeTabType: 'terminal',
       everActivatedWorktreeIds: new Set([worktreeId]),
-      worktreesByRepo: { 'repo-1': [makeWorktree({ id: worktreeId, repoId: 'repo-1' })] },
+      worktreesByRepo: {
+        'repo-1': [
+          ...(folder ? [] : [makeWorktree({ id: worktreeId, repoId: 'repo-1' })]),
+          makeWorktree({ id: 'repo-1::/tmp/empty', repoId: 'repo-1' })
+        ]
+      },
       lastVisitedAtByWorktreeId: { [worktreeId]: 90_000 },
       tabsByWorktree: {
         [worktreeId]: [
@@ -159,83 +174,63 @@ describe('no-op reselect focus and visit suppression', () => {
       activeGroupIdByWorktree: { [worktreeId]: 'grp-wt-1' }
     })
 
-    // First plain reselect stamps the unstamped tab once without bumping lastVisitedAtByWorktreeId.
-    const visitsBefore = useAppStore.getState().lastVisitedAtByWorktreeId
-    activateAndRevealWorktreeWithOutcome(worktreeId, { providesInitialSurface: true })
-    const afterStamp = useAppStore.getState()
-    expect(afterStamp.lastVisitedAtByWorktreeId).toBe(visitsBefore)
-    expect(afterStamp.unifiedTabsByWorktree[worktreeId]?.[0]?.lastFocusedAt).toBe(100_000)
+    const activate = () =>
+      folder
+        ? activateAndRevealFolderWorkspaceWithOutcome(folderId, { providesInitialSurface: true })
+        : activateAndRevealWorktreeWithOutcome(worktreeId, { providesInitialSurface: true })
+    return { tab, worktreeId, activate }
+  }
 
-    // Subsequent plain reselect leaves both unifiedTabsByWorktree and lastVisitedAtByWorktreeId unchanged.
-    vi.setSystemTime(120_000)
-    activateAndRevealWorktreeWithOutcome(worktreeId, { providesInitialSurface: true })
-    expect(useAppStore.getState().unifiedTabsByWorktree).toBe(afterStamp.unifiedTabsByWorktree)
-    expect(useAppStore.getState().lastVisitedAtByWorktreeId).toBe(
-      afterStamp.lastVisitedAtByWorktreeId
-    )
-  })
-
-  it('keeps unifiedTabsByWorktree and lastVisitedAtByWorktreeId reference-equal on plain folder workspace reselect', () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(200_000)
-
-    const folderId = 'folder-1'
-    const workspaceKey = folderWorkspaceKey(folderId)
-    const tab = makeTab({ id: 'tab-folder-1', worktreeId: workspaceKey, groupId: 'grp-folder-1' })
-    useAppStore.setState({
-      activeRepoId: null,
-      activeWorktreeId: workspaceKey,
-      activeWorkspaceKey: workspaceKey,
-      activeWorkspaceExecutionHostId: null,
-      activeView: 'terminal',
-      activeTabId: tab.id,
-      activeTabType: 'terminal',
-      everActivatedWorktreeIds: new Set([workspaceKey]),
-      folderWorkspaces: [makeFolderWorkspace({ id: folderId, folderPath: `/tmp/${folderId}` })],
-      lastVisitedAtByWorktreeId: { [workspaceKey]: 190_000 },
-      tabsByWorktree: {
-        [workspaceKey]: [
-          {
-            id: tab.id,
-            ptyId: 'pty-folder-1',
-            worktreeId: workspaceKey,
-            title: 'Terminal',
-            customTitle: null,
-            color: null,
-            sortOrder: 0,
-            createdAt: 1_000
-          }
-        ]
-      },
-      ptyIdsByTabId: { [tab.id]: ['pty-folder-1'] },
-      unifiedTabsByWorktree: { [workspaceKey]: [tab] },
-      groupsByWorktree: {
-        [workspaceKey]: [
-          {
-            id: 'grp-folder-1',
-            worktreeId: workspaceKey,
-            activeTabId: tab.id,
-            tabOrder: [tab.id],
-            recentTabIds: [tab.id]
-          }
-        ]
-      },
-      activeGroupIdByWorktree: { [workspaceKey]: 'grp-folder-1' }
+  describe.each(['folder', 'worktree'])('%s', (kind) => {
+    it('stamps an unstamped tab once and records a return through an empty workspace', () => {
+      const { worktreeId, activate } = seedWorkspace(kind === 'folder')
+      const visits = useAppStore.getState().lastVisitedAtByWorktreeId
+      activate()
+      const stamped = useAppStore.getState().unifiedTabsByWorktree
+      expect(stamped[worktreeId]?.[0]?.lastFocusedAt).toBe(100_000)
+      vi.setSystemTime(120_000)
+      activate()
+      expect(useAppStore.getState().unifiedTabsByWorktree).toBe(stamped)
+      expect(useAppStore.getState().lastVisitedAtByWorktreeId).toBe(visits)
+      const empty = 'repo-1::/tmp/empty'
+      activateAndRevealWorktreeWithOutcome(empty, { providesInitialSurface: true })
+      expect(useAppStore.getState().activeWorktreeId).toBe(empty)
+      expect(useAppStore.getState().getActiveTab(empty)).toBeNull()
+      vi.setSystemTime(150_000)
+      activate()
+      expect(useAppStore.getState().unifiedTabsByWorktree[worktreeId]?.[0]?.lastFocusedAt).toBe(
+        150_000
+      )
     })
 
-    // First plain reselect stamps the unstamped tab once without bumping lastVisitedAtByWorktreeId.
-    const visitsBefore = useAppStore.getState().lastVisitedAtByWorktreeId
-    activateAndRevealFolderWorkspaceWithOutcome(folderId, { providesInitialSurface: true })
-    const afterStamp = useAppStore.getState()
-    expect(afterStamp.lastVisitedAtByWorktreeId).toBe(visitsBefore)
-    expect(afterStamp.unifiedTabsByWorktree[workspaceKey]?.[0]?.lastFocusedAt).toBe(200_000)
-
-    // Subsequent plain reselect leaves both unifiedTabsByWorktree and lastVisitedAtByWorktreeId unchanged.
-    vi.setSystemTime(220_000)
-    activateAndRevealFolderWorkspaceWithOutcome(folderId, { providesInitialSurface: true })
-    expect(useAppStore.getState().unifiedTabsByWorktree).toBe(afterStamp.unifiedTabsByWorktree)
-    expect(useAppStore.getState().lastVisitedAtByWorktreeId).toBe(
-      afterStamp.lastVisitedAtByWorktreeId
-    )
+    it('reselects a hydrated tab without restamping or letting an earlier create frame steal focus', () => {
+      const { worktreeId, tab, activate } = seedWorkspace(kind === 'folder', 42)
+      const before = useAppStore.getState()
+      const created = makeTab({ id: 'pending', groupId: tab.groupId, worktreeId })
+      const reply = registerPendingCreatedTab(worktreeId, created.id)
+      try {
+        before.activateTab(created.id, { worktreeId })
+        recordPendingFrameDrawnFollow({
+          worktreeId,
+          environmentId: 'remote',
+          target: { kind: 'terminal', desktopTabId: created.id },
+          selection: workspaceFollowSelectionKey(before, worktreeId),
+          recordedAt: Date.now()
+        })
+        activate()
+        const after = useAppStore.getState()
+        expect(after.unifiedTabsByWorktree).toBe(before.unifiedTabsByWorktree)
+        expect(after.lastVisitedAtByWorktreeId).toBe(before.lastVisitedAtByWorktreeId)
+        const group = after.groupsByWorktree[worktreeId]![0]!
+        showFramePatch(useAppStore, {
+          unifiedTabsByWorktree: { [worktreeId]: [tab, created] },
+          groupsByWorktree: { [worktreeId]: [{ ...group, tabOrder: [tab.id, created.id] }] }
+        })
+        expect(useAppStore.getState().getActiveTab(worktreeId)?.id).toBe(tab.id)
+        expect(peekPendingFrameDrawnFollow(worktreeId)).toBeNull()
+      } finally {
+        reply('main', true)
+      }
+    })
   })
 })

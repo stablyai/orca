@@ -87,7 +87,7 @@ describe('capturedResumeRecord periodic no-op gating', () => {
     connectionId: null,
     prompt: 'initial prompt',
     state: 'working',
-    capturedAt: 1_000,
+    capturedAt: 61_000,
     updatedAt: 1_000,
     terminalTitle: 'Claude',
     lastAssistantMessage: 'working on it',
@@ -111,13 +111,14 @@ describe('capturedResumeRecord periodic no-op gating', () => {
     mode: 'periodic' | 'quit',
     entryOverrides: Partial<ResumeRecordStatus> = {},
     existingRecord: SleepingAgentSessionRecord | undefined = existing,
-    launchConfig?: SleepingAgentSessionRecord['launchConfig']
+    launchConfig?: SleepingAgentSessionRecord['launchConfig'],
+    capturedAt = 61_000
   ) =>
     capturedResumeRecord({
       entry: { ...baseEntry, ...entryOverrides },
       existing: existingRecord,
       mode,
-      capturedAt: 61_000,
+      capturedAt,
       worktreeIdOf: () => 'wt-1',
       tabOf: () => ({ id: 'tab-1', title: 'Claude' }),
       launchConfigOf: () => launchConfig
@@ -134,19 +135,35 @@ describe('capturedResumeRecord periodic no-op gating', () => {
     ).toBeNull()
   })
 
+  it.each([1_800_000, 1_860_000])(
+    'repairs a stale %i ms gap once when fresh evidence arrives',
+    (gap) => {
+      const stale = { ...existing, capturedAt: existing.updatedAt + gap }
+      expect(capture('periodic', {}, stale, undefined, 1_900_000)).toBeNull()
+      const healed = capture('periodic', { updatedAt: 1_950_000 }, stale, undefined, 1_960_000)
+      expect(healed).toMatchObject({ capturedAt: 1_960_000, updatedAt: 1_950_000 })
+      expect(
+        capture('periodic', { updatedAt: 2_010_000 }, healed!, undefined, 2_020_000)
+      ).toBeNull()
+    }
+  )
+
   it('still updates in periodic mode when resumable identity or settings change', () => {
-    expect(capture('periodic', { state: 'waiting', updatedAt: 60_500 })?.state).toBe('waiting')
+    expect(capture('periodic', { state: 'waiting' })?.state).toBe('waiting')
     expect(
       capture('periodic', {
-        providerSession: { key: 'session_id', id: 'session-a', effort: 'high' },
-        updatedAt: 60_500
+        providerSession: { key: 'session_id', id: 'session-a', effort: 'high' }
       })?.providerSession.effort
     ).toBe('high')
-    expect(capture('periodic', { connectionId: 'ssh-1', updatedAt: 60_500 })?.connectionId).toBe(
-      'ssh-1'
-    )
+  })
+
+  it('records a connection change with unchanged status time', () => {
+    expect(capture('periodic', { connectionId: 'ssh-1' })?.connectionId).toBe('ssh-1')
+  })
+
+  it('records changes to the launch recipe', () => {
     expect(
-      capture('periodic', { updatedAt: 60_500 }, existing, {
+      capture('periodic', {}, existing, {
         agentArgs: '--model opus',
         agentEnv: {}
       })?.launchConfig?.agentArgs
