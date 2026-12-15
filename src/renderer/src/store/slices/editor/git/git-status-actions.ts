@@ -1,3 +1,4 @@
+import { emitGitStatusRead } from './git-status-read-signal'
 import {
   omitWorktreeRecordKey as omitKey,
   setBoundedWorktreeRecordEntry
@@ -80,6 +81,7 @@ export function createGitStatusActions(
         get().setConflictOperation(worktreeId, status.conflictOperation)
         return
       }
+      const previousEntries = get().gitStatusByWorktree[worktreeId]
       const filesBefore = get().openFiles
       set((s) => {
         const hadStatusEntry = Object.hasOwn(s.gitStatusByWorktree, worktreeId)
@@ -288,6 +290,7 @@ export function createGitStatusActions(
           gitBranchChangesByWorktree: nextBranchChanges
         }
       })
+      emitGitStatusRead(worktreeId, previousEntries === get().gitStatusByWorktree[worktreeId])
       // A resolved deleted-side conflict drops its placeholder record; main closes its tab, and its frame drops it.
       if (filesBefore && filesBefore !== get().openFiles) {
         closeDroppedEditorFileTabsThroughLayoutOwner(get(), filesBefore, worktreeId)

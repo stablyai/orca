@@ -41,6 +41,7 @@ export type TreeNode = {
 export type FileExplorerDirMore = { after: DirEntryCursor }
 
 export type DirCache = {
+  hasGitMarker?: boolean
   error?: string
   children: TreeNode[]
   operationOwner?: FileExplorerOperationOwner

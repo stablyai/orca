@@ -1,3 +1,12 @@
+import {
+  checkoutPlan,
+  readCheckoutRows,
+  explorerStatusEntries,
+  hasGitMarker,
+  type CheckoutRows,
+  parseCheckoutPlan
+} from '../../../../src/shared/git/status/explorer-checkout-status'
+import { gitStatusHostPayloadSchema } from '../../source-control/git/git-status-reply-schema'
 import { useCallback, useMemo } from 'react'
 import * as z from 'zod'
 import type { UseQueryResult } from '@tanstack/react-query'
@@ -76,6 +85,57 @@ const ignoredPathsQuery = defineHostQuery({
   }
 })
 
+const childStatus = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'git.child-checkout-status',
+    method: 'git.childCheckoutStatus',
+    acceptance: 'success-result-or-skip',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('child-status', gitStatusHostPayloadSchema)
+  })
+)
+
+const checkoutQuery = defineHostQuery({
+  family: 'git.childCheckoutStatus',
+  staleTime: 3000,
+  refetchOnWindowFocus: true,
+  signal: gitStatusSummaryQuery.signal,
+  fetch: (
+    client: RpcClient,
+    target,
+    input: { plan: string },
+    previous: CheckoutRows | null | undefined,
+    read
+  ) => {
+    if (previous === null) {
+      return Promise.resolve(null)
+    }
+    const signal = read.abortSignal
+    return readCheckoutRows(
+      parseCheckoutPlan(input.plan),
+      async (childPath) => {
+        const outcome = await childStatus.request(
+          client,
+          { worktree: `id:${target.worktree}`, childPath },
+          { signal }
+        )
+        const result = childStatus.interpret(outcome)
+        if (!result.accepted) {
+          throw outcome.ok ? new Error('Invalid child status') : outcome.error
+        }
+        return result.value.entries
+      },
+      signal
+    )
+  }
+})
+
+const serverCheckoutQuery = defineHostQuery({
+  ...checkoutQuery,
+  family: 'git.childCheckoutStatus.server',
+  signal: undefined
+})
+
 function shownRowsByFolder(rows: readonly FileExplorerRow[]): Map<string, string[]> {
   const byFolder = new Map<string, string[]>()
   for (const row of rows) {
@@ -104,10 +164,11 @@ export function useMobileFileExplorerDecorations(args: {
   target: HostQueryTarget & { worktree: string }
   /** Hosts old enough to need the whole-tree fallback get no decorations. */
   enabled: boolean
+  expanded: ReadonlySet<string>
   directoryCache: DirectoryCache
   rows: readonly FileExplorerRow[]
 }): DecorateFileRow {
-  const { host, target, directoryCache, rows } = args
+  const { host, target, directoryCache, rows, expanded } = args
   // Folder workspaces have no repository to read status or ignore rules from.
   const enabled = args.enabled && !target.worktree.startsWith('folder:')
   const { data: status } = useHostQuery(
@@ -117,12 +178,37 @@ export function useMobileFileExplorerDecorations(args: {
     {},
     { enabled }
   )
-  const entries = status?.kind === 'ready' ? status.status.entries : undefined
-  const statusByPath = useMemo(() => buildStatusMap(entries ?? []), [entries])
-  const folderStatusByPath = useMemo(() => buildFolderStatusMap(entries ?? []), [entries])
-
-  // Only a repository answers status, and only folders with rows on screen are asked about.
   const repository = enabled && status?.kind === 'ready' && !status.status.readError
+  const root = status?.kind === 'ready' ? status.status.entries : undefined
+  const plan = useMemo(() => {
+    if (!repository || !root) {
+      return null
+    }
+    const folders = rows.flatMap((row) => {
+      if (row.kind !== 'directory' || !expanded.has(row.relativePath)) {
+        return []
+      }
+      const dir = getDirectoryCacheState(directoryCache, row.relativePath)
+      return [
+        { path: row.relativePath, marker: hasGitMarker(dir?.entries ?? []), paged: !!dir?.hasMore }
+      ]
+    })
+    return checkoutPlan(root, folders)
+  }, [repository, root, rows, expanded, directoryCache])
+  const { data: children } = useHostQuery(
+    target.exec === LOCAL_EXECUTION_HOST_ID ? checkoutQuery : serverCheckoutQuery,
+    host,
+    target,
+    { plan: JSON.stringify(plan) },
+    { enabled: !!plan }
+  )
+  const entries = useMemo(
+    () => explorerStatusEntries(root ?? [], plan ? (children ?? undefined) : undefined),
+    [root, children, plan]
+  )
+  const statusByPath = useMemo(() => buildStatusMap(entries), [entries])
+  const folderStatusByPath = useMemo(() => buildFolderStatusMap(entries), [entries])
+
   const shownByFolder = useMemo(
     () => (repository ? shownRowsByFolder(rows) : new Map<string, string[]>()),
     [repository, rows]
