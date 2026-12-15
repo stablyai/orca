@@ -1,0 +1,48 @@
+// @vitest-environment happy-dom
+import { describe, expect, it } from 'vitest'
+import { quietRichMarkdownEditorHost } from '../document/rich-markdown-editor-host.test-support'
+import { createRichMarkdownEditorScope } from '../document/document-scope'
+import { RICH_MARKDOWN_EDITOR_MARKUP } from '../document/document-markup'
+import { currentMarkdown } from '../editing/editor-content'
+import { startEditorSurface } from '../editing/editor-surface'
+import { markdownToHtml } from './markdown-to-html'
+
+function surface(markdown: string) {
+  document.body.innerHTML = RICH_MARKDOWN_EDITOR_MARKUP
+  const scope = createRichMarkdownEditorScope(quietRichMarkdownEditorHost())
+  scope.editable = true
+  startEditorSurface(scope)
+  const editor = document.getElementById('editor')!
+  editor.innerHTML = markdownToHtml(scope, markdown)
+  return { scope, editor }
+}
+
+describe('an indented code block in a note', () => {
+  const code = ['# install deps', '- not a list', 'x = a * b * c']
+
+  it.each([
+    ['four spaces', '    '],
+    ['a tab', '\t']
+  ])('reads lines indented by %s as code and saves them unchanged', (_name, indent) => {
+    const { scope, editor } = surface(
+      ['Run this:', '', ...code.map((line) => indent + line)].join('\n')
+    )
+
+    expect(editor.querySelector('pre')?.textContent).toBe(code.join('\n'))
+    expect(editor.querySelector('h1, ul')).toBeNull()
+    const saved = currentMarkdown(scope)
+    expect(saved).toBe(['Run this:', '', '```', ...code, '```'].join('\n'))
+    expect(surface(saved).editor.querySelector('h1, ul')).toBeNull()
+  })
+
+  it('keeps an indented paragraph after a list item as text', () => {
+    expect(surface('- a\n\n    more about a').editor.querySelector('pre')).toBeNull()
+  })
+
+  it('keeps an indented line right after a paragraph in that paragraph', () => {
+    const { editor } = surface('Intro\n    more intro')
+
+    expect(editor.querySelector('pre')).toBeNull()
+    expect(editor.querySelector('p')?.textContent).toContain('more intro')
+  })
+})

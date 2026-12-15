@@ -3,6 +3,7 @@ import { renderInline } from './markdown-inline-render'
 import { renderItemInline, renderListItems } from './markdown-list-render'
 import { isThematicBreak, parseListTree } from './markdown-list-parse'
 import { closesFence, openingFence } from './markdown-code-fence'
+import { readIndentedCode } from './markdown-indented-code'
 import { isTableSeparator, separatorAlignment, splitTableRow } from './markdown-table-rows'
 import { blockMarkdown } from './html-block-markdown'
 import type { RichMarkdownEditorScope } from '../document/document-scope'
@@ -149,6 +150,21 @@ export function markdownToHtml(
         blockStart,
         index,
         `<pre data-language="${escapeLiteralHtml(fence.language)}"><code>${escapeLiteralHtml(code.join('\n'))}</code></pre>`
+      )
+      continue
+    }
+    // Indented code can't interrupt a paragraph, and list items take no continuation blocks here.
+    const afterParagraph = /^<p[ >]/.test(html.at(-1) ?? '') && !!lines[index - 1]?.trim()
+    const indentedCode =
+      afterParagraph || /^<(?:ul|ol)[ >]/.test(html.at(-1) ?? '')
+        ? null
+        : readIndentedCode(lines, index)
+    if (indentedCode) {
+      index = indentedCode.end
+      pushBlock(
+        blockStart,
+        index,
+        `<pre data-language=""><code>${escapeLiteralHtml(indentedCode.code)}</code></pre>`
       )
       continue
     }
