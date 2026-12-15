@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, type RefObject } from 'react'
 
-type Anchor = { node: Element; top: number }
+type Anchor = { node: Element; top: number; height: number }
 
 /** The first row the viewport's top edge crosses or sits above, descending into partly hidden rows. */
 function topRow(scroller: HTMLElement, content: HTMLElement): Element {
@@ -45,9 +45,19 @@ export function useBotTranscriptReaderAnchor({
       anchor.current = null
       return
     }
+    // Scroll can run before ResizeObserver. Account for a resized row before replacing the anchor.
+    const height = content.offsetHeight
+    const held = anchor.current
+    const rowTop = (row: Element) => row.getBoundingClientRect().top + scroller.scrollTop
+    if (held && held.height !== height && held.node.isConnected && !readerAtEnd()) {
+      const moved = rowTop(held.node) - held.top
+      if (moved !== 0) {
+        scrollTo(scroller.scrollTop + moved)
+      }
+    }
     const node = topRow(scroller, content)
-    anchor.current = { node, top: node.getBoundingClientRect().top }
-  }, [contentRef, enabled, scrollRef])
+    anchor.current = { node, top: rowTop(node), height }
+  }, [contentRef, enabled, readerAtEnd, scrollRef, scrollTo])
   useEffect(() => {
     if (!enabled) {
       return
@@ -57,18 +67,9 @@ export function useBotTranscriptReaderAnchor({
     if (!scroller || !content || typeof ResizeObserver === 'undefined') {
       return
     }
-    const observer = new ResizeObserver(() => {
-      const held = anchor.current
-      if (held && held.node.isConnected && !readerAtEnd()) {
-        const moved = held.node.getBoundingClientRect().top - held.top
-        if (moved !== 0) {
-          scrollTo(scroller.scrollTop + moved)
-        }
-      }
-      record()
-    })
+    const observer = new ResizeObserver(record)
     observer.observe(content)
     return () => observer.disconnect()
-  }, [contentRef, enabled, readerAtEnd, record, scrollRef, scrollTo])
+  }, [contentRef, enabled, record, scrollRef])
   return record
 }
