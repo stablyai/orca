@@ -1,6 +1,7 @@
 import React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import { getScreenSubmitModifierLabel } from '@/lib/keyboard/screen-submit-shortcut'
 import { resolveProjectCloneUrlPrefill } from '@/lib/workspace/creation/project-clone-url-prefill'
@@ -91,11 +92,14 @@ export default function NewWorkspaceComposerCard(
     applyDrop: props.onNativeFileDrop
   })
   const openModal = appStoreActions.openModal
-  const activeModal = useAppStore((state) => state.activeModal)
-  const defaultTuiAgent = useAppStore((state) => state.settings?.defaultTuiAgent ?? null)
+  const activeModal = useAppStoreKey('activeModal')
+  const defaultTuiAgent = useAppStoreKey(
+    'settings',
+    (settings) => settings?.defaultTuiAgent ?? null
+  )
   const updateSettings = appStoreActions.updateSettings
-  const projects = useAppStore((state) => state.projects)
-  const repos = useAppStore((state) => state.repos)
+  const projects = useAppStoreKey('projects')
+  const repos = useAppStoreKey('repos')
   const nameInputFocusFrameRef = React.useRef<number | null>(null)
   const branchNameInputId = React.useId()
   const projectDescriptionId = React.useId()

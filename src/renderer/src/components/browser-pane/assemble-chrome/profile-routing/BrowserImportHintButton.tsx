@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react'
 import { Import, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { BrowserDataImportDialog } from '../../import/BrowserDataImportDialog'
 import { shouldShowBrowserImportHint } from './browser-import-hint-visibility'
@@ -28,8 +28,8 @@ export function BrowserImportHintButton({
   const { pageRoute, detectedBrowsers, detectedBrowsersLoaded, fetchDetectedBrowsers } =
     useBrowserPageCookieImport(worktreeId, clientHostedPage)
   const [open, setOpen] = useState(false)
-  const browserImportHintHidden = useAppStore((s) => s.browserImportHintHidden)
-  const persistedUIReady = useAppStore((s) => s.persistedUIReady)
+  const browserImportHintHidden = useAppStoreKey('browserImportHintHidden')
+  const persistedUIReady = useAppStoreKey('persistedUIReady')
   const setBrowserImportHintHidden = appStoreActions.setBrowserImportHintHidden
 
   const effectiveProfileId = profileId ?? 'default'
