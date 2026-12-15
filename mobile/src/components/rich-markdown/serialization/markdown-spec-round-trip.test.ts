@@ -29,6 +29,12 @@ const CORPUS: readonly string[] = [
   '| abc | def |\n| --- | --- |\n| bar | baz |\nbar\n\nbar',
   '| abc | def |\n| --- | --- |\n| bar |\n| bar | baz | boo |',
   '| abc | def |\n| --- | --- |',
+  '| abc | defghi |\n:-: | -----------:\nbar | baz',
+  '| abc | def |\n| --- |\n| bar |',
+  // #69420: delimiter rows of one or two dashes
+  '| Name | Size |\n|:-|-:|\n| a | 1 |',
+  '| a | b |\n|-|-|\n| 1 | 2 |',
+  'a | b\n-|-\n1 | 2',
   // Links and images
   '[link](/uri "title")',
   '[link](/uri)',
