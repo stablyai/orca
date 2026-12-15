@@ -56,6 +56,11 @@ export type AgentListRow = Readonly<{
   offline: boolean
   /** The desktop's read verdict; undefined when it gave none, so the phone claims nothing. */
   unread?: boolean
+  /**
+   * A relayed host's own read verdict (#68363). The desktop neither reads nor clears it, so it only
+   * keeps the row under Unread only; `unread` stays unset and the row offers no read actions.
+   */
+  hostUnread?: boolean
   /** A finished turn the desktop can clear from its Agents list. */
   clearable: boolean
   depth: number
@@ -146,6 +151,7 @@ export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
           ? change.unread
           : liveVerdict.unread
         : undefined,
+      ...(live && server && verdict ? { hostUnread: verdict.unread } : {}),
       clearable: liveVerdict?.clearable === true,
       depth,
       workers: node.children.flatMap((child) => descendants(child, depth + 1, server))

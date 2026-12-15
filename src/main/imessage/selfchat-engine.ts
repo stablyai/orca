@@ -117,7 +117,7 @@ export function readSelfChat(reader: Reader, now: number, signature: string) {
   return { ...result, requests, echoes, paired }
 }
 
-export type Reply = { request: string; id: string; text: string }
+export type Reply = { request?: string; id: string; text: string }
 export type Send = (
   target: SelfChat,
   text: string
@@ -148,7 +148,11 @@ export async function attemptReply(
     if (state.prepare('SELECT 1 FROM attempt WHERE reply=?').get(id)) {
       return 'already-attempted'
     }
-    if (!state.prepare('SELECT 1 FROM request WHERE key=?').get(request)) {
+    const requestKey =
+      request !== undefined
+        ? state.prepare('SELECT key FROM request WHERE key=?').get(request)?.key
+        : state.prepare('SELECT key FROM request ORDER BY created DESC LIMIT 1').get()?.key
+    if (typeof requestKey !== 'string') {
       return 'unknown-request'
     }
     const usage = state
@@ -184,7 +188,7 @@ export async function attemptReply(
       }
       return readProblem(error) ?? 'database'
     }
-    state.prepare('INSERT INTO attempt VALUES(?,?,?,?,NULL,NULL)').run(id, request, hash, now)
+    state.prepare('INSERT INTO attempt VALUES(?,?,?,?,NULL,NULL)').run(id, requestKey, hash, now)
     state
       .prepare(
         'INSERT INTO send_budget VALUES (?,1) ON CONFLICT(generation) DO UPDATE SET used=used+1'

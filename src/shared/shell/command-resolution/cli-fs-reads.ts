@@ -33,6 +33,8 @@ export type AsyncCliFsReadOptions = {
   skipWindowsAppExecutionAliases?: boolean
   /** Passive revalidation must reuse cached Windows Codex app dirs without spawning reg.exe. */
   useCachedCodexAppDirs?: boolean
+  /** Optional agent-only candidate check applied only after an executable file hit. */
+  validateRunnable?: (candidatePath: string) => Promise<boolean>
 }
 
 /** Sync resolvers skip the WindowsApps alias fallback because it would add synchronous I/O. */
@@ -112,8 +114,13 @@ async function readAsync(
   signal?.throwIfAborted()
   try {
     switch (read.kind) {
-      case 'runnable':
-        return await isRunnableCommandAsync(read.platform, read.path, options)
+      case 'runnable': {
+        const runnable = await isRunnableCommandAsync(read.platform, read.path, options)
+        if (!runnable) {
+          return false
+        }
+        return options.validateRunnable ? await options.validateRunnable(read.path) : true
+      }
       case 'file': {
         if (!(await stat(read.path)).isFile()) {
           return null

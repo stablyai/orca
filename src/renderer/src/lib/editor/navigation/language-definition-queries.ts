@@ -53,8 +53,10 @@ export const GO_DEFINITIONS = `
   (type_spec name: (type_identifier) @name)
   (const_spec name: (identifier) @name)
   (var_spec name: (identifier) @name)
+  (type_spec type: (struct_type (field_declaration_list (field_declaration name: (field_identifier) @outline_name))))
 `
 
+// Macro invocation and macro_rules! bodies are opaque token trees, so their `use crate::y::Z;` imports are read from the macro text.
 export const RUST_DEFINITIONS = `
   (function_item name: (identifier) @name)
   (function_signature_item name: (identifier) @name)
@@ -62,10 +64,15 @@ export const RUST_DEFINITIONS = `
   (enum_item name: (type_identifier) @name)
   (trait_item name: (type_identifier) @name)
   (type_item name: (type_identifier) @name)
+  (union_item name: (type_identifier) @name)
   (mod_item name: (identifier) @name)
   (const_item name: (identifier) @name)
   (static_item name: (identifier) @name)
   (macro_definition name: (identifier) @name)
+  (use_declaration) @import
+  (mod_item !body) @import
+  (macro_invocation) @import
+  (macro_definition) @import
 `
 
 export const JAVA_DEFINITIONS = `
@@ -89,6 +96,7 @@ export const CPP_DEFINITIONS = `
   (class_specifier name: (type_identifier) @name)
   (struct_specifier name: (type_identifier) @name)
   (enum_specifier name: (type_identifier) @name)
+  (union_specifier name: (type_identifier) @name body: (_))
   (type_definition declarator: (type_identifier) @name)
   (alias_declaration name: (type_identifier) @name)
   (namespace_definition name: (namespace_identifier) @name)
@@ -139,8 +147,12 @@ export const PHP_DEFINITIONS = `
   (const_element (name) @name)
   (namespace_definition name: (namespace_name) @outline_name)
   (property_declaration (property_element (variable_name) @outline_name))
+  (namespace_use_declaration) @import
+  (use_declaration) @import
 `
 
 export const BASH_DEFINITIONS = `
   (function_definition name: (word) @name)
+  (program (variable_assignment name: (variable_name) @outline_name))
+  (program (declaration_command (variable_assignment name: (variable_name) @outline_name)))
 `

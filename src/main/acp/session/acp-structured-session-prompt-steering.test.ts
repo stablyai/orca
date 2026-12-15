@@ -209,7 +209,7 @@ async function openAntigravityChat(options: { stopGraceMs?: number } = {}) {
         { optionId: 'deny', name: 'Deny', kind: 'reject_once' }
       ]
     })
-  const askQuestion = (id: number) =>
+  const askQuestion = (id: number | string, extra: Record<string, unknown> = {}) =>
     agent.request(id, 'elicitation/create', {
       sessionId: SESSION,
       mode: 'form',
@@ -227,7 +227,8 @@ async function openAntigravityChat(options: { stopGraceMs?: number } = {}) {
           }
         },
         required: ['color']
-      }
+      },
+      ...extra
     })
   const pendingCard = (kind: 'approval' | 'question' = 'approval') =>
     vi.waitFor(async () => {
@@ -439,6 +440,40 @@ describe('ACP concurrent session/prompt steering', () => {
     await vi.waitFor(async () =>
       expect(await chat.drawn()).toEqual(['Keep working.', 'Second. (not answered: stop)'])
     )
+  })
+
+  it('keeps the turn open and mid-turn mail unread when elicitation/create names an already-shown ask_question call', async () => {
+    const chat = await openAntigravityChat()
+    await chat.toolCall('call-ask-1')
+    const mailId = await chat.mail()
+    const steer = await chat.request(PROMPT, 1)
+    chat.agent.reply(chat.first, { stopReason: 'end_turn' })
+
+    // agy 1.5.30 attaches the ask_question toolCallId to elicitation/create; the call is already pending in turn 1.
+    const answered = chat.askQuestion('1', { toolCallId: 'call-ask-1' })
+    const card = await chat.pendingCard('question')
+    expect(await chat.drawn()).toEqual(['Keep working.', `${MAIL_TEXT} (unread)`])
+    const history = await chat.rig.host.history({
+      sessionId: HOST_TEST_SESSION,
+      direction: 'tail'
+    })
+    const cardTurnId = card.turnScope?.kind === 'turn' ? card.turnScope.turnItemId : undefined
+    const turn1 = history.ok
+      ? history.page.items.find((item) => item.body.kind === 'turn' && item.itemId === cardTurnId)
+      : undefined
+    expect(turn1?.body).toMatchObject({ kind: 'turn', state: 'running' })
+
+    await chat.answerCard('question')
+    expect(await answered).toMatchObject({
+      result: { action: 'accept', content: { color: 'blue' } }
+    })
+    chat.endReply()
+    chat.say('Follow-up handled.')
+    chat.endReply()
+    chat.agent.reply(steer, { stopReason: 'end_turn' })
+    await eventually(async () => {
+      expect(await chat.submissions(mailId)).toMatchObject([{ dispatchState: 'accepted' }])
+    })
   })
 
   it('injects Antigravity orchestration mail via concurrent session/prompt without cancel, a second mail at once', async () => {

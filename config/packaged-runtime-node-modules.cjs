@@ -50,6 +50,7 @@ const PACKAGED_RUNTIME_PACKAGE_ROOTS = [
   // WeCom's long-connection SDK loads from node_modules at runtime (axios/eventemitter3/ws come with it).
   '@wecom/aibot-node-sdk',
   'tweetnacl',
+  'undici',
   'ws',
   'yaml',
   'zod'

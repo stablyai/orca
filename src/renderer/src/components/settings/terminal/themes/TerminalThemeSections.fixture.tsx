@@ -7,11 +7,12 @@ import { TerminalThemeCatalogSection } from './TerminalThemeSections'
 import { useWarpThemeImport } from './useWarpThemeImport'
 import { WarpThemeImportModal } from './WarpThemeImportModal'
 import { appStoreActions } from '@/store/actions'
+import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 
 function TerminalThemesFixture(): React.JSX.Element {
   const settings = useAppStore((state) => state.settings)
   const updateSettings = appStoreActions.updateSettings
-  const warpThemes = useWarpThemeImport(updateSettings, settings)
+  const warpThemes = useWarpThemeImport(settings)
   if (!settings) {
     throw new Error('The theme fixture requires settings.')
   }
@@ -35,15 +36,18 @@ function TerminalThemesFixture(): React.JSX.Element {
   )
 }
 
+async function writeFixtureSettings(updates: Partial<GlobalSettings>): Promise<void> {
+  const settings = useAppStore.getState().settings
+  if (!settings) {
+    throw new Error('The theme fixture requires settings.')
+  }
+  useAppStore.setState({ settings: { ...settings, ...updates } })
+}
+
 function setup(): void {
   useAppStore.setState({
-    updateSettings: async (updates) => {
-      const settings = useAppStore.getState().settings
-      if (!settings) {
-        throw new Error('The theme fixture requires settings.')
-      }
-      useAppStore.setState({ settings: { ...settings, ...updates } })
-    }
+    updateSettings: writeFixtureSettings,
+    updateSettingsOrThrow: writeFixtureSettings
   })
 }
 

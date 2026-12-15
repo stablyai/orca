@@ -119,13 +119,14 @@ export function buildAgentList(
   const nameDesktop = input.hosts.length > 1 && options.hostFilter === null
   const query = toComposedSearchQuery(options.query.trim())
 
-  // Unread is the desktop's verdict alone. Rows it gave none stay: hiding them would claim they
-  // were read. A coordinator stays for its unread worker.
+  // Unread is the desktop's verdict, or a relayed host's own. Rows with neither stay: hiding them
+  // would claim they were read. A coordinator stays for its unread worker.
+  const isUnread = (row: AgentListRow) => (row.unread ?? row.hostUnread) === true
   const shown = (row: AgentListRow) =>
     !view.unreadOnly ||
-    row.unread === true ||
+    isUnread(row) ||
     (row.unread === undefined && !listedAgentVerdict(row.entry.agent)) ||
-    row.workers.some((worker) => worker.unread)
+    row.workers.some(isUnread)
   // `flat`: each agent under its own status, as desktop's Status grouping lists them.
   const topLevel = (host: HostAgents, flat = false): AgentListRow[] => {
     if (query.lower) {
