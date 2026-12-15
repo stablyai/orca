@@ -9,6 +9,7 @@ import {
   type ClaudeProfileDescriptor
 } from '../claude-profile-paths'
 import { CLAUDE_PROFILE_MEMORY_IMPORT, provisionClaudeProfile } from './claude-profile-provisioning'
+import type { ClaudeProfileSettingsWrite } from './claude-profile-settings'
 import {
   restoreClaudeProfileSettings,
   snapshotClaudeProfileSettings
@@ -165,6 +166,7 @@ export async function provisionClaudeAccountProfile(args: {
     ? undefined
     : previous
   const copiedFiles: Record<string, string> = {}
+  let settingsWrite: ClaudeProfileSettingsWrite | null = null
   let rollingBack = false
   let settingsRestored = true
   // Re-verify an explicit chosen folder after async work so history setup never recreates a deleted one.
@@ -204,6 +206,11 @@ export async function provisionClaudeAccountProfile(args: {
           firstSetup: rollingBack ? false : firstSetup,
           createDefaultHome: createRoot,
           skipSettingsSync: rollingBack && settingsRestored,
+          onSettingsWrite: rollingBack
+            ? undefined
+            : (write) => {
+                settingsWrite = write
+              },
           copiedFiles: passCopies
         })
     ]) {
@@ -241,7 +248,7 @@ export async function provisionClaudeAccountProfile(args: {
     if (!switching) {
       return { outcome: 'refused', ...report }
     }
-    settingsRestored = await restoreClaudeProfileSettings(settingsSnapshot)
+    settingsRestored = await restoreClaudeProfileSettings(settingsSnapshot, settingsWrite)
     const releasedFailed = await releaseClaudeProfileSource(
       home,
       source,

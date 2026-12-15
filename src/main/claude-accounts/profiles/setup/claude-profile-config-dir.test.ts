@@ -20,6 +20,14 @@ import { describeClaudeProfile } from '../claude-profile-paths'
 import { mergeClaudeProfileDirectory, shareClaudeProfileHistory } from './claude-profile-history'
 import { provisionClaudeAccountProfile } from './claude-profile-setup'
 import {
+  syncClaudeProfileSettings,
+  type ClaudeProfileSettingsWrite
+} from './claude-profile-settings'
+import {
+  restoreClaudeProfileSettings,
+  snapshotClaudeProfileSettings
+} from './claude-profile-settings-snapshot'
+import {
   claudeProfileSourceChanged,
   readClaudeProfileSource,
   readClaudeProfileSourceRecord,
@@ -342,6 +350,96 @@ describe('Claude account config folder', () => {
       expect(await claudeProfileSourceChanged(home, customA, customA)).toBe(false)
     }
   )
+
+  it('reconciles settings rollback with newer account-local edits and protects absent-snapshot creations', async () => {
+    const { personal, home } = fixture()
+    mkdirSync(home, { recursive: true })
+    const settingsPath = join(home, 'settings.json')
+    const syncPath = join(dirname(home), 'settings-sync.json')
+
+    // Case 1: Pre-existing settings + concurrent edits after this attempt wrote `personal`.
+    writeFileSync(
+      settingsPath,
+      JSON.stringify({
+        model: 'work',
+        theme: 'dark',
+        localOverride: 'keep-me',
+        env: { ANTHROPIC_BASE_URL: 'https://a.invalid', ANTHROPIC_API_KEY: 'acct-key' }
+      })
+    )
+    writeFileSync(
+      join(personal, 'settings.json'),
+      JSON.stringify({ model: 'personal', env: { ANTHROPIC_BASE_URL: 'https://b.invalid' } })
+    )
+    const snapshot = await snapshotClaudeProfileSettings(home)
+    let write: ClaudeProfileSettingsWrite | null = null
+    syncClaudeProfileSettings(join(personal, 'settings.json'), settingsPath, syncPath, (entry) => {
+      write = entry
+    })
+    // Running Claude saves a new top-level key and a new env key after the attempt wrote.
+    const afterAttempt = JSON.parse(readFileSync(settingsPath, 'utf8'))
+    writeFileSync(
+      settingsPath,
+      JSON.stringify({
+        ...afterAttempt,
+        effort: 'high',
+        env: { ...afterAttempt.env, EXTRA_FLAG: '1' }
+      })
+    )
+    expect(await restoreClaudeProfileSettings(snapshot, write)).toBe(true)
+    expect(JSON.parse(readFileSync(settingsPath, 'utf8'))).toEqual({
+      model: 'work',
+      theme: 'dark',
+      localOverride: 'keep-me',
+      effort: 'high',
+      env: {
+        ANTHROPIC_BASE_URL: 'https://a.invalid',
+        ANTHROPIC_API_KEY: 'acct-key',
+        EXTRA_FLAG: '1'
+      }
+    })
+
+    // Case 2: Running Claude overwrites the same key (`model`) after this attempt wrote it.
+    writeFileSync(settingsPath, JSON.stringify({ ...afterAttempt, model: 'opus' }))
+    expect(await restoreClaudeProfileSettings(snapshot, write)).toBe(true)
+    expect(JSON.parse(readFileSync(settingsPath, 'utf8'))).toMatchObject({
+      model: 'opus',
+      theme: 'dark',
+      localOverride: 'keep-me'
+    })
+
+    // Case 3: Absent snapshot — never delete a file created by a running Claude.
+    rmSync(settingsPath, { force: true })
+    rmSync(syncPath, { force: true })
+    const absentSnapshot = await snapshotClaudeProfileSettings(home)
+    // 3a: Attempt never wrote settings.json; Claude created it meanwhile.
+    writeFileSync(settingsPath, JSON.stringify({ effort: 'max' }))
+    expect(await restoreClaudeProfileSettings(absentSnapshot, null)).toBe(true)
+    expect(JSON.parse(readFileSync(settingsPath, 'utf8'))).toEqual({ effort: 'max' })
+
+    // 3b: Attempt created settings.json, then Claude added `effort: 'high'`.
+    rmSync(settingsPath, { force: true })
+    let createdWrite: ClaudeProfileSettingsWrite | null = null
+    syncClaudeProfileSettings(join(personal, 'settings.json'), settingsPath, syncPath, (entry) => {
+      createdWrite = entry
+    })
+    writeFileSync(
+      settingsPath,
+      JSON.stringify({ ...JSON.parse(readFileSync(settingsPath, 'utf8')), effort: 'high' })
+    )
+    expect(await restoreClaudeProfileSettings(absentSnapshot, createdWrite)).toBe(true)
+    expect(JSON.parse(readFileSync(settingsPath, 'utf8'))).toEqual({ effort: 'high' })
+
+    // 3c: Attempt created settings.json and nobody else touched it — rollback deletes it cleanly.
+    rmSync(settingsPath, { force: true })
+    rmSync(syncPath, { force: true })
+    let untouchedWrite: ClaudeProfileSettingsWrite | null = null
+    syncClaudeProfileSettings(join(personal, 'settings.json'), settingsPath, syncPath, (entry) => {
+      untouchedWrite = entry
+    })
+    expect(await restoreClaudeProfileSettings(absentSnapshot, untouchedWrite)).toBe(true)
+    expect(existsSync(settingsPath)).toBe(false)
+  })
 
   it('does not recreate a disappeared chosen folder during history setup or directory merge', async () => {
     const { userHome, home } = fixture()

@@ -3,6 +3,8 @@ import { lstat, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { renameFileWithWindowsRetryAsync } from '../../../../shared/file-write/windows-retry-file-operations'
+import { parseJsonWithoutByteOrderMark } from '../../../../shared/text/byte-order-mark'
+import type { ClaudeProfileSettingsWrite } from './claude-profile-settings'
 
 type FileSnapshot =
   | { kind: 'file'; bytes: Buffer; mode: number }
@@ -16,6 +18,10 @@ export type ClaudeProfileSettingsSnapshot = {
   sync: FileSnapshot
 }
 
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
 async function snapshotFile(path: string): Promise<FileSnapshot> {
   try {
     const info = await lstat(path)
@@ -24,6 +30,16 @@ async function snapshotFile(path: string): Promise<FileSnapshot> {
       : { kind: 'skip' }
   } catch (error) {
     return isDefinitiveAbsence(error) ? { kind: 'absent' } : { kind: 'skip' }
+  }
+}
+
+async function writeAtomically(path: string, bytes: Buffer | string, mode: number): Promise<void> {
+  const staged = `${path}.${process.pid}.${randomUUID()}.tmp`
+  try {
+    await writeFile(staged, bytes, { mode: mode || 0o600 })
+    await renameFileWithWindowsRetryAsync(staged, path)
+  } finally {
+    await rm(staged, { force: true })
   }
 }
 
@@ -39,17 +55,114 @@ async function restoreFile(path: string, snapshot: FileSnapshot): Promise<boolea
     if ((await readFile(path).catch(() => null))?.equals(snapshot.bytes)) {
       return true
     }
-    const staged = `${path}.${process.pid}.${randomUUID()}.tmp`
-    try {
-      await writeFile(staged, snapshot.bytes, { mode: snapshot.mode || 0o600 })
-      await renameFileWithWindowsRetryAsync(staged, path)
-    } finally {
-      await rm(staged, { force: true })
-    }
+    await writeAtomically(path, snapshot.bytes, snapshot.mode)
     return true
   } catch {
     return false
   }
+}
+
+/** Undo only the keys this attempt changed, preserving newer account-local edits saved meanwhile. */
+function undoRecordChanges(
+  live: Record<string, unknown>,
+  before: Record<string, unknown>,
+  after: Record<string, unknown>
+): Record<string, unknown> {
+  const next: Record<string, unknown> = { ...live }
+  for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    const hadBefore = Object.hasOwn(before, key)
+    const hadAfter = Object.hasOwn(after, key)
+    if (hadBefore === hadAfter && JSON.stringify(before[key]) === JSON.stringify(after[key])) {
+      continue
+    }
+    const hasLive = Object.hasOwn(live, key)
+    if (
+      hadBefore &&
+      hadAfter &&
+      hasLive &&
+      isPlainRecord(before[key]) &&
+      isPlainRecord(after[key]) &&
+      isPlainRecord(live[key])
+    ) {
+      next[key] = undoRecordChanges(live[key], before[key], after[key])
+      continue
+    }
+    const liveMatchesAfter =
+      hasLive === hadAfter && (!hasLive || JSON.stringify(live[key]) === JSON.stringify(after[key]))
+    if (!liveMatchesAfter) {
+      continue
+    }
+    if (hadBefore) {
+      next[key] = before[key]
+    } else {
+      delete next[key]
+    }
+  }
+  return next
+}
+
+async function reconcileSettingsFile(
+  path: string,
+  snapshot: FileSnapshot,
+  write: ClaudeProfileSettingsWrite
+): Promise<boolean> {
+  if (!write.after) {
+    return true
+  }
+  const mode = snapshot.kind === 'file' ? snapshot.mode : 0o600
+  let planned: { raw: Buffer; next: Record<string, unknown> } | undefined
+  for (let reads = 0; reads < 4; reads++) {
+    let raw: Buffer
+    try {
+      const info = await lstat(path)
+      if (!info.isFile()) {
+        return true
+      }
+      raw = await readFile(path)
+    } catch (error) {
+      return isDefinitiveAbsence(error)
+    }
+    if (write.before === null && write.afterBytes && raw.equals(write.afterBytes)) {
+      if (snapshot.kind === 'absent') {
+        await rm(path, { force: true })
+        return true
+      }
+      if (snapshot.kind === 'file') {
+        await writeAtomically(path, snapshot.bytes, snapshot.mode)
+        return true
+      }
+    }
+    let parsed: unknown
+    try {
+      parsed = parseJsonWithoutByteOrderMark(raw.toString('utf8'))
+    } catch {
+      return false
+    }
+    if (!isPlainRecord(parsed)) {
+      return false
+    }
+    if (planned && raw.equals(planned.raw)) {
+      if (
+        write.before === null &&
+        snapshot.kind === 'absent' &&
+        Object.keys(planned.next).length === 0
+      ) {
+        await rm(path, { force: true })
+        return true
+      }
+      await writeAtomically(path, `${JSON.stringify(planned.next, null, 2)}\n`, mode)
+      return true
+    }
+    const next = undoRecordChanges(parsed, write.before ?? {}, write.after)
+    if (
+      JSON.stringify(next) === JSON.stringify(parsed) &&
+      !(write.before === null && snapshot.kind === 'absent' && Object.keys(next).length === 0)
+    ) {
+      return true
+    }
+    planned = { raw, next }
+  }
+  return false
 }
 
 /** Capture profile settings and sync digests before a folder switch so rollback restores overrides. */
@@ -62,15 +175,19 @@ export async function snapshotClaudeProfileSettings(
   return { settingsPath, syncPath, settings, sync }
 }
 
-/** Restore both files from a pre-switch snapshot without relying on incremental sync digests. */
+/** Undo only this attempt's settings writes while preserving newer account-local edits. */
 export async function restoreClaudeProfileSettings(
-  snapshot: ClaudeProfileSettingsSnapshot | null
+  snapshot: ClaudeProfileSettingsSnapshot | null,
+  write: ClaudeProfileSettingsWrite | null
 ): Promise<boolean> {
-  if (!snapshot) {
+  if (!snapshot || !write) {
     return true
   }
-  return (
-    (await restoreFile(snapshot.settingsPath, snapshot.settings)) &&
-    (await restoreFile(snapshot.syncPath, snapshot.sync))
-  )
+  try {
+    const settingsOk = await reconcileSettingsFile(snapshot.settingsPath, snapshot.settings, write)
+    const syncOk = write.wroteSync ? await restoreFile(snapshot.syncPath, snapshot.sync) : true
+    return settingsOk && syncOk
+  } catch {
+    return false
+  }
 }

@@ -143,6 +143,15 @@ function mergeSettings(
   return settings
 }
 
+/** Record of what a single `syncClaudeProfileSettings` call actually wrote, for safe rollback. */
+export type ClaudeProfileSettingsWrite = {
+  /** Parsed object immediately before this attempt wrote `settings.json`, or null if absent/unparsed. */
+  before: Record<string, unknown> | null
+  after?: Record<string, unknown>
+  afterBytes?: Buffer
+  wroteSync?: boolean
+}
+
 /**
  * Apply each top-level key the default home changed since the last sync, and keep the rest of
  * the profile copy so settings Claude saves there itself, like `/model`, survive the next launch.
@@ -150,7 +159,8 @@ function mergeSettings(
 export function syncClaudeProfileSettings(
   source: string,
   target: string,
-  record: string
+  record: string,
+  onWrite?: (write: ClaudeProfileSettingsWrite) => void
 ): ClaudeProfileSurfaceOutcome {
   if (lstatIfPresent(target)?.isSymbolicLink()) {
     return 'user-owned'
@@ -167,7 +177,10 @@ export function syncClaudeProfileSettings(
   const lastSync = readClaudeProfileObject(record)
   const digests = digestSettings(defaults)
   let outcome: ClaudeProfileSurfaceOutcome | undefined
-  let planned: { read: string; settings: Record<string, unknown> } | undefined
+  let planned:
+    | { read: string; before: Record<string, unknown> | null; settings: Record<string, unknown> }
+    | undefined
+  let written: ClaudeProfileSettingsWrite | undefined
   // Write only once a fresh read matches the merge's input, so a save made meanwhile is merged too.
   for (let reads = 0; reads < 4 && !outcome; reads++) {
     const current = readClaudeProfileObject(target)
@@ -182,9 +195,16 @@ export function syncClaudeProfileSettings(
           ? ''
           : `unparsed:${current.text}`
     if (planned?.read === read) {
-      writeFileAtomically(target, `${JSON.stringify(planned.settings, null, 2)}\n`, {
+      const text = `${JSON.stringify(planned.settings, null, 2)}\n`
+      writeFileAtomically(target, text, {
         mode: input.kind === 'present' ? statSync(source).mode & 0o777 : 0o600
       })
+      written = {
+        before: planned.before,
+        after: planned.settings,
+        afterBytes: Buffer.from(text)
+      }
+      onWrite?.(written)
       outcome = 'synced'
       continue
     }
@@ -196,7 +216,11 @@ export function syncClaudeProfileSettings(
     if (unchanged) {
       outcome = 'unchanged'
     }
-    planned = { read, settings }
+    planned = {
+      read,
+      before: current.kind === 'present' ? current.value : null,
+      settings
+    }
   }
   if (!outcome) {
     throw new ClaudeProfileSurfaceError('locked', 'Profile Claude settings kept changing')
@@ -205,6 +229,7 @@ export function syncClaudeProfileSettings(
     JSON.stringify(digests) !== JSON.stringify(lastSync.kind === 'present' ? lastSync.value : null)
   ) {
     writeFileAtomically(record, `${JSON.stringify(digests)}\n`, { mode: 0o600 })
+    onWrite?.({ ...(written ?? { before: null }), wroteSync: true })
   }
   return outcome
 }

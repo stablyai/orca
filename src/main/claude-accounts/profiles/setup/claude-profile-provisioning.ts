@@ -16,7 +16,10 @@ import {
   type ClaudeProfileReport,
   type ClaudeProfileSurfaceOutcome
 } from '../claude-profile-report'
-import { syncClaudeProfileSettings } from './claude-profile-settings'
+import {
+  syncClaudeProfileSettings,
+  type ClaudeProfileSettingsWrite
+} from './claude-profile-settings'
 import { mergeClaudeProfileState, selectSharedClaudeProfileState } from './claude-profile-state'
 import { copyClaudeProfileFile, linkClaudeProfileDirectory } from './claude-profile-sharing'
 
@@ -188,6 +191,8 @@ export async function provisionClaudeProfile(args: {
   createDefaultHome?: boolean
   /** True when rollback already restored settings.json directly from its pre-switch snapshot. */
   skipSettingsSync?: boolean
+  /** Reports what this attempt wrote to settings.json / settings-sync.json for safe rollback. */
+  onSettingsWrite?: (write: ClaudeProfileSettingsWrite) => void
   /** Filled with SHA-256 digests of regular files Orca copied, so folder switches drop stale copies. */
   copiedFiles?: Record<string, string>
 }): Promise<ClaudeProfileReport> {
@@ -249,7 +254,8 @@ export async function provisionClaudeProfile(args: {
         join(defaultHome, 'settings.json'),
         join(args.profileHome, 'settings.json'),
         // Beside the setup marker, outside the folder Claude reads.
-        join(dirname(args.profileHome), 'settings-sync.json')
+        join(dirname(args.profileHome), 'settings-sync.json'),
+        args.onSettingsWrite
       )
     )
   }
