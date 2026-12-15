@@ -157,6 +157,15 @@ it('a closing connection is not replaced, even after its input broke', async () 
   })
 })
 
+function queuedFrame(text: string): SDKUserMessage {
+  return {
+    type: 'user',
+    message: { role: 'user', content: text },
+    parent_tool_use_id: null,
+    session_id: SESSION
+  }
+}
+
 it.each(['direct', 'kept', 'replacement'])(
   'Stop preserves the ordered queue during %s handover',
   async (path) => {
@@ -165,7 +174,7 @@ it.each(['direct', 'kept', 'replacement'])(
     const inbox = createClaudeUserMessageQueue()
     const entered = Promise.withResolvers<void>()
     const frames = inbox.messages[Symbol.asyncIterator]()
-    const first = inbox.push({} as SDKUserMessage).catch(() => {})
+    const first = inbox.push(queuedFrame('active')).catch(() => {})
     await frames.next()
     let release = () => {}
     try {
@@ -188,7 +197,7 @@ it.each(['direct', 'kept', 'replacement'])(
           Object.assign(agent.connection, { kept: {} })
         }
         agent.connection.send = (message, before, signal) => {
-          const result = inbox.push(message as unknown as SDKUserMessage, before, signal)
+          const result = inbox.push(queuedFrame(String(message.uuid)), before, signal)
           entered.resolve()
           return result
         }
@@ -237,7 +246,7 @@ it('Stop withdraws the next frame while the handed-off frame remains uncertain',
   const frames = inbox.messages[Symbol.asyncIterator]()
   const queued = Promise.withResolvers<void>()
   agent.connection.send = (message, before, signal) => {
-    const pushed = inbox.push(message as unknown as SDKUserMessage, before, signal)
+    const pushed = inbox.push(queuedFrame(String(message.uuid)), before, signal)
     if (waiting) {
       queued.resolve()
     }
