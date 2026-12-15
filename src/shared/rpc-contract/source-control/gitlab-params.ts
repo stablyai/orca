@@ -99,7 +99,8 @@ export const UpdateMr = lazyZodSchema(() =>
       body: z.string().optional(),
       addLabels: z.array(z.string()).optional(),
       removeLabels: z.array(z.string()).optional(),
-      readyForReview: z.literal(true).optional()
+      readyForReview: z.literal(true).optional(),
+      draft: z.literal(true).optional()
     }),
     projectRef: GitLabProjectRef
   })

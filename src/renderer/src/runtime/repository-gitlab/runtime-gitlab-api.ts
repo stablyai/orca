@@ -2,6 +2,8 @@ import type { PreloadApi } from '../../../../preload/api-types'
 import {
   GITLAB_ISSUE_SEARCH_RUNTIME_CAPABILITY,
   GITLAB_ISSUE_SEARCH_UPDATE_REQUIRED_MESSAGE,
+  GITLAB_MARK_MR_DRAFT_RUNTIME_CAPABILITY,
+  GITLAB_MARK_MR_DRAFT_UPDATE_REQUIRED_MESSAGE,
   GITLAB_MR_INVOLVEMENT_RUNTIME_CAPABILITY,
   GITLAB_MR_INVOLVEMENT_UPDATE_REQUIRED_MESSAGE,
   GITLAB_READY_FOR_REVIEW_RUNTIME_CAPABILITY,
@@ -129,6 +131,20 @@ export function createRuntimeGitLabApi(transport: RuntimeGitLabTransport): GitLa
       }),
     mergeMR: (args) => route<GitLabApiResult<'mergeMR'>>(GITLAB_WEB_RPC_METHODS.mergeMR, args),
     updateMR: async (args) => {
+      if (args.updates.draft) {
+        try {
+          return await transport.call<GitLabApiResult<'updateMR'>>(
+            GITLAB_WEB_RPC_METHODS.updateMR,
+            mapRepoPathArg(args),
+            { requiredCapability: GITLAB_MARK_MR_DRAFT_RUNTIME_CAPABILITY }
+          )
+        } catch (error) {
+          if (!(error instanceof RuntimeCapabilityMissingError)) {
+            throw error
+          }
+          return { ok: false, error: GITLAB_MARK_MR_DRAFT_UPDATE_REQUIRED_MESSAGE }
+        }
+      }
       if (
         args.updates.readyForReview &&
         !(await transport.supportsCapability(GITLAB_READY_FOR_REVIEW_RUNTIME_CAPABILITY))

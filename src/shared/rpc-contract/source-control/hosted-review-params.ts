@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { OptionalBoolean, requiredString } from '../rpc-param-primitives'
+import { OptionalBoolean, OptionalString, requiredString } from '../rpc-param-primitives'
 import { OptionalGitAdmissionTier } from './git-admission-tier-params'
 
 export const HostedReviewDetectProvider = lazyZodSchema(() =>
@@ -66,3 +66,40 @@ export const HostedReviewCreate = lazyZodSchema(() =>
     useTemplate: z.boolean().optional()
   })
 )
+
+export const HostedReviewProperties = lazyZodSchema(() =>
+  z.object({
+    repo: requiredString('Missing repository ID'),
+    target: z.discriminatedUnion('provider', [
+      z.object({
+        provider: z.literal('github'),
+        number: z.number().int().positive(),
+        prRepo: z.object({
+          host: requiredString('Missing GitHub host'),
+          owner: requiredString('Missing GitHub owner'),
+          repo: requiredString('Missing GitHub repository')
+        })
+      }),
+      z.object({
+        provider: z.literal('gitlab'),
+        number: z.number().int().positive(),
+        projectRef: z.object({
+          host: requiredString('Missing GitLab host'),
+          path: requiredString('Missing GitLab project path'),
+          subfolder: OptionalString
+        })
+      })
+    ])
+  })
+)
+
+export type HostedReviewPropertiesParams = z.infer<typeof HostedReviewProperties>
+
+export type HostedReviewPropertiesResult = {
+  canClose: boolean
+  canReopen: boolean
+  canChangeDraft: boolean
+  canEditLabels: boolean
+  canRequestReviewers: boolean | null
+  allowsMultipleReviewers: boolean
+}

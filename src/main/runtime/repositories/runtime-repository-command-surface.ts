@@ -1,6 +1,5 @@
 import type {
   GitHubRepositoryQueryCommandName,
-  HostedReviewCommandName,
   RuntimeGitHubRepositoryQuerySurface,
   RuntimeHostedReviewSurface,
   RuntimeRepositoryHooksSurface,
@@ -73,7 +72,7 @@ export type RuntimeRepositoryCommandSurface = {
   inspectRepoSetupScriptImports: RuntimeRepositoryHooksSurface['inspectRepoSetupScriptImports']
   readRepoIssueCommand: RuntimeRepositoryIssueCommandSurface['read']
   writeRepoIssueCommand: RuntimeRepositoryIssueCommandSurface['write']
-} & Pick<RuntimeHostedReviewSurface, HostedReviewCommandName> &
+} & RuntimeHostedReviewSurface &
   Pick<RuntimeGitHubRepositoryQuerySurface, GitHubRepositoryQueryCommandName>
 
 type RuntimeRepositoryCommandOwners = {
@@ -215,6 +214,7 @@ export function installRuntimeRepositoryCommandSurface(
     getRepoPRForBranch: reviews.getRepoPRForBranch.bind(reviews),
     detectHostedReviewProvider: reviews.detectHostedReviewProvider.bind(reviews),
     getHostedReviewForBranch: reviews.getHostedReviewForBranch.bind(reviews),
+    getHostedReviewProperties: reviews.getHostedReviewProperties.bind(reviews),
     getHostedReviewCreationEligibility: reviews.getHostedReviewCreationEligibility.bind(reviews),
     createHostedReview: reviews.createHostedReview.bind(reviews),
     createStackedHostedReview: reviews.createStackedHostedReview.bind(reviews),

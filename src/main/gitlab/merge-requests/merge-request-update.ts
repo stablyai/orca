@@ -9,7 +9,7 @@ import type { ProjectRef } from '../projects/project-ref-parser'
 import { encodedProject } from '../projects/project-path-encoding'
 import { stripGitLabDraftTitlePrefix } from './merge-request-draft-title'
 import { withProjectRef } from './merge-request-project-resolution'
-import { tryMarkMRReady } from './merge-request-ready'
+import { mergeRequestSetDraft } from './merge-request-ready'
 import {
   codeHostFailure,
   classifiedFailure
@@ -25,6 +25,20 @@ export async function updateMR(
   projectRef?: ProjectRef | null,
   localGitOptions: LocalGitExecOptions = {}
 ): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (updates.draft) {
+    if (
+      updates.readyForReview ||
+      updates.title !== undefined ||
+      updates.body !== undefined ||
+      updates.addLabels !== undefined ||
+      updates.removeLabels !== undefined
+    ) {
+      return { ok: false, error: 'Marking a merge request as draft must be a separate update.' }
+    }
+    if (!projectRef?.host.trim() || !projectRef.path.trim()) {
+      return codeHostFailure('gitlab.projectUnresolved')
+    }
+  }
   return withProjectRef<{ ok: true } | { ok: false; error: string }>(
     repoPath,
     preference,
@@ -32,6 +46,7 @@ export async function updateMR(
     projectRef,
     async (projectRef) => {
       if (
+        !updates.draft &&
         !updates.readyForReview &&
         updates.title === undefined &&
         updates.body === undefined &&
@@ -49,20 +64,33 @@ export async function updateMR(
 
         const endpoint = `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}`
         let title = updates.title?.trim()
-        const query = `mutation { mergeRequestSetDraft(input: { projectPath: ${JSON.stringify(projectRef.path)}, iid: ${JSON.stringify(String(iid))}, draft: false }) { mergeRequest { iid } errors } }`
-        if (updates.readyForReview) {
-          readinessApplied = await tryMarkMRReady(
+        if (updates.readyForReview || updates.draft) {
+          const draft = updates.draft === true
+          const query = `mutation { mergeRequestSetDraft(input: { projectPath: ${JSON.stringify(projectRef.path)}, iid: ${JSON.stringify(String(iid))}, draft: ${draft} }) { mergeRequest { iid${draft ? ' draft' : ''} } errors } }`
+          const applied = await mergeRequestSetDraft(
             [
               'api',
-              ...glabHostnameArgs(projectRef, connectionId),
+              ...(draft
+                ? ['--hostname', projectRef.host]
+                : glabHostnameArgs(projectRef, connectionId)),
               'graphql',
               '-i',
               '-f',
               `query=${query}`
             ],
-            glabRepoExecOptions(repoPath, connectionId, localGitOptions),
-            iid
+            { ...glabRepoExecOptions(repoPath, connectionId, localGitOptions), idempotent: false },
+            iid,
+            draft
           )
+          if (draft) {
+            return applied
+              ? { ok: true }
+              : {
+                  ok: false,
+                  error: 'This GitLab instance does not support marking a merge request as draft.'
+                }
+          }
+          readinessApplied = applied
         }
         if (updates.readyForReview && !readinessApplied) {
           const response = await glabExecFileAsync(

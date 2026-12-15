@@ -6,7 +6,8 @@ import {
   HostedReviewCreate,
   HostedReviewCreationEligibility,
   HostedReviewDetectProvider,
-  HostedReviewForBranch
+  HostedReviewForBranch,
+  HostedReviewProperties
 } from '../../../../../../shared/rpc-contract/source-control/hosted-review-params'
 
 export const HOSTED_REVIEW_METHODS = [
@@ -48,6 +49,13 @@ export const HOSTED_REVIEW_METHODS = [
         linkedGiteaPR: params.linkedGiteaPR ?? null
       })
     }
+  }),
+  defineMethod({
+    name: 'hostedReview.properties',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: HostedReviewProperties,
+    handler: async (params, { runtime }) => runtime.getHostedReviewProperties(params)
   }),
   defineMethod({
     name: 'hostedReview.getCreationEligibility',
