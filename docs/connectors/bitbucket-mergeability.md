@@ -12,4 +12,4 @@ Unavailable, malformed, truncated, contradictory or unknown results cannot estab
 
 API reference: [Bitbucket Cloud mergeability checks](https://developer.atlassian.com/cloud/bitbucket/rest/api-group-pullrequests/#api-repositories-workspace-repo-slug-pullrequests-pull-request-id-mergeability-checks-get).
 
-Seeded visual verification: `ORCA_BACKGROUND_LAUNCH=1 pnpm fixtures:shot sidebar/workspace-card/review/bitbucket-mergeability --theme both --out /private/tmp/bitbucket-linked-after`. This renders the production linked-items section headlessly with a fixed 360px viewport and seeded data. It never uses real repository data or reveals a desktop window.
+Seeded visual verification: `ORCA_BACKGROUND_LAUNCH=1 pnpm fixtures:shot sidebar/workspace-card/review/bitbucket-mergeability --theme both`. This renders the production linked-items section headlessly with a fixed 360px viewport and seeded data. It never uses real repository data or reveals a desktop window.

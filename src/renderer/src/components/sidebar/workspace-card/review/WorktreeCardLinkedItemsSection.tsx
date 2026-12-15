@@ -194,7 +194,7 @@ export function WorktreeCardLinkedItemsSection({
                         <div className="pl-5">
                           <WorktreeCardBitbucketMergeability
                             workspace={workspace}
-                            item={item}
+                            item={row.storedItem ?? item}
                             review={live}
                             stale={detail?.stale}
                           />

@@ -8,6 +8,7 @@ import type { WorkspaceAttachment, Worktree } from '../../../../../../shared/wor
 import type { WorktreeCardPrDisplay } from './worktree-card-pr-display'
 import { getWorkspaceReferenceRequest } from './workspace-reference-details'
 import { canReadWorkspaceReferenceReview } from './workspace-reference-review-source'
+import { canUseWorkspaceReviewForChecks } from '../metadata/worktree-attachment-editing'
 import { BitbucketMergeabilitySummary } from './BitbucketMergeabilitySummary'
 
 export function WorktreeCardBitbucketMergeability({
@@ -27,10 +28,13 @@ export function WorktreeCardBitbucketMergeability({
   )
   const [refreshing, setRefreshing] = useState(false)
   const [failed, setFailed] = useState(false)
-  const request = repo ? getWorkspaceReferenceRequest(item, workspace, repo) : null
-  const canRefresh = request && canReadWorkspaceReferenceReview(request, review?.provider)
+  const canRefresh = canUseWorkspaceReviewForChecks(item, repo, review?.provider)
   const refresh = async () => {
-    if (!repo || !request || !canRefresh || refreshing) {
+    if (!repo || !canRefresh || refreshing) {
+      return
+    }
+    const request = getWorkspaceReferenceRequest(item, workspace, repo)
+    if (!canReadWorkspaceReferenceReview(request, review?.provider)) {
       return
     }
     setRefreshing(true)
@@ -42,13 +46,13 @@ export function WorktreeCardBitbucketMergeability({
         repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
         linkedBitbucketPR: item.number,
         active: true,
-        userRefresh: true
+        userRefresh: true,
+        wakeWslDistro: true
       })
     } catch {
       setFailed(true)
-    } finally {
-      setRefreshing(false)
     }
+    setRefreshing(false)
   }
   return (
     <div className="space-y-1">
