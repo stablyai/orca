@@ -5,10 +5,10 @@ import {
   type UsageReadingsSnapshot
 } from '../rate-limits/usage-readings-types'
 import { clampUsedPercent, type UsagePercentageDisplay } from './usage-percentage-display'
-import { estimateWindowRunOut, type UsageRunOutEstimate } from './usage-run-out'
 import {
   computeBucketBurn,
   expandResets,
+  findResetDrops,
   interpolateUsedAt,
   type SeriesPoint
 } from './usage-trend-interpolation'
@@ -16,30 +16,23 @@ import {
   computeUsageNextRefill,
   type UsagePaceBucket,
   type UsageTrendAccountInput,
+  type UsageTrendReset,
   type UsageTrendSample,
   type UsageWindowTrend
 } from './usage-details-view'
 export type * from './usage-details-view'
 
 const MIN_MS = 60_000
+const DAY_MS = 24 * 60 * MIN_MS
+export const USAGE_TREND_RANGE_MINUTES = 7 * 24 * 60
+const RANGE_MS = USAGE_TREND_RANGE_MINUTES * MIN_MS
+const SAMPLE_STEP_MS = 60 * MIN_MS
 const DAY_ONE_THRESHOLD_SHARE = 0.05
-const TREND_SAMPLES = 24
 
 function toDisplayValue(usedPercent: number, display: UsagePercentageDisplay): number {
   return display === 'remaining'
     ? 100 - clampUsedPercent(usedPercent)
     : clampUsedPercent(usedPercent)
-}
-
-/** Even-pace value at tMs for a pace line that is 0% at paceStartMs and 100% one window later. */
-export function usageEvenPaceAt(
-  tMs: number,
-  paceStartMs: number,
-  windowMs: number,
-  display: UsagePercentageDisplay
-): number {
-  const share = Math.max(0, Math.min(1, (tMs - paceStartMs) / Math.max(1, windowMs)))
-  return Math.round((display === 'remaining' ? 1 - share : share) * 100)
 }
 
 function resolveAccountSeries(
@@ -56,11 +49,23 @@ function resolveAccountSeries(
   const seriesKey = buildUsageReadingSeriesKey(hostId, provider, normalizedKey, readingWindowKey)
   const rawPoints: readonly UsageReadingPoint[] = readings?.series[seriesKey]?.points ?? []
   const stored: SeriesPoint[] = []
+  let before: SeriesPoint | null = null
   for (const [tSec, used, resetsAtSec] of rawPoints) {
     const tMs = tSec * 1000
-    if (tMs >= startMs && tMs <= nowMs) {
-      stored.push([tMs, clampUsedPercent(used), resetsAtSec !== null ? resetsAtSec * 1000 : null])
+    const point: SeriesPoint = [
+      tMs,
+      clampUsedPercent(used),
+      resetsAtSec !== null ? resetsAtSec * 1000 : null
+    ]
+    if (tMs < startMs) {
+      before = point
+    } else if (tMs <= nowMs) {
+      stored.push(point)
     }
+  }
+  // Why: the last reading before the range lets a line start at the left edge.
+  if (before) {
+    stored.unshift(before)
   }
   const all = [...stored]
   if (account.usedPercent !== null) {
@@ -75,19 +80,7 @@ function resolveAccountSeries(
   return { stored: stored.map(([tMs, used]) => [tMs, used]), all: expandResets(all) }
 }
 
-/** Each account's own elapsed share, clamped and averaged, the same way the pooled ring does it. */
-function meanAccountElapsedShare(
-  accounts: readonly UsageTrendAccountInput[],
-  windowMs: number,
-  nowMs: number
-): number | null {
-  if (accounts.length === 0 || accounts.some((a) => !Number.isFinite(a.resetsAt ?? Number.NaN))) {
-    return null
-  }
-  const shares = accounts.map((a) => Math.max(0, Math.min(1, 1 - (a.resetsAt! - nowMs) / windowMs)))
-  return shares.reduce((sum, share) => sum + share, 0) / shares.length
-}
-
+/** The last 7 days of each account's readings, plus pace buckets for the agent's own window. */
 export function buildUsageWindowTrend(input: {
   hostId: string
   provider: string
@@ -97,8 +90,6 @@ export function buildUsageWindowTrend(input: {
   nowMs: number
   accounts: readonly UsageTrendAccountInput[]
   readings: UsageReadingsSnapshot | null
-  estimate?: UsageRunOutEstimate
-  meanElapsedShare?: number | null
 }): UsageWindowTrend {
   const { hostId, provider, readingWindowKey, windowMinutes, display, nowMs, accounts, readings } =
     input
@@ -106,135 +97,85 @@ export function buildUsageWindowTrend(input: {
   const activeAccounts = accounts.filter(
     (a) => a.usedPercent !== null && Number.isFinite(a.usedPercent)
   )
-  const validResets = activeAccounts
-    .map((a) => a.resetsAt)
-    .filter((v): v is number => v !== null && Number.isFinite(v) && v > nowMs)
-    .sort((a, b) => a - b)
-  // Why: the window ends at the soonest reset, the same reset the next-refill footer names.
-  const endMs = validResets[0] ?? nowMs + windowMs * 0.25
-  const startMs = endMs - windowMs
-  const meanElapsed =
-    input.meanElapsedShare !== undefined
-      ? input.meanElapsedShare
-      : meanAccountElapsedShare(activeAccounts, windowMs, nowMs)
-  // Why: pooled pace starts where the caption's mean elapsed share puts 0%, so usage sits
-  // above the pace line exactly when the caption says it runs out.
-  const evenPaceStartMs = meanElapsed !== null ? nowMs - meanElapsed * windowMs : startMs
-  const evenPaceAt = (tMs: number): number =>
-    usageEvenPaceAt(tMs, evenPaceStartMs, windowMs, display)
-
-  const accountSeries = activeAccounts.map((account) => ({
-    account,
-    ...resolveAccountSeries(account, hostId, provider, readingWindowKey, startMs, nowMs, readings)
-  }))
+  const startMs = nowMs - RANGE_MS
+  const accountSeries = activeAccounts
+    .map((account) => ({
+      account,
+      ...resolveAccountSeries(account, hostId, provider, readingWindowKey, startMs, nowMs, readings)
+    }))
+    .map((entry) => ({ ...entry, firstMs: entry.all[0]?.[0] ?? nowMs }))
   const firstStoredTimes = accountSeries
     .map((entry) => entry.stored[0]?.[0] ?? null)
     .filter((v): v is number => v !== null)
   const recordedSinceMs = firstStoredTimes.length > 0 ? Math.min(...firstStoredTimes) : null
-
   const isDayOne =
-    recordedSinceMs === null || recordedSinceMs > startMs + windowMs * DAY_ONE_THRESHOLD_SHARE
-  const solidStartMs = recordedSinceMs ?? nowMs
+    recordedSinceMs === null || recordedSinceMs > startMs + RANGE_MS * DAY_ONE_THRESHOLD_SHARE
 
-  const buildSample = (tMs: number, projected: boolean, recorded: boolean): UsageTrendSample => {
-    const perAccount = accountSeries.map(({ account, all }) => ({
-      id: account.id,
-      label: account.label,
-      value: Math.round(toDisplayValue(interpolateUsedAt(all, tMs), display))
-    }))
+  const resets: UsageTrendReset[] = accountSeries.flatMap(({ account, all }) =>
+    findResetDrops(all)
+      .filter(([tMs]) => tMs > startMs && tMs <= nowMs)
+      .map(([tMs, used]) => ({
+        accountId: account.id,
+        label: account.label,
+        tMs,
+        value: Math.round(toDisplayValue(used, display))
+      }))
+  )
+
+  const buildSample = (tMs: number): UsageTrendSample => {
+    // Why: an account's line starts at its first reading, never stretched back before it.
+    const present = accountSeries.filter((entry) => entry.firstMs <= tMs)
     const meanUsed =
-      accountSeries.length > 0
-        ? accountSeries.reduce((s, { all }) => s + interpolateUsedAt(all, tMs), 0) /
-          accountSeries.length
+      present.length > 0
+        ? present.reduce((sum, { all }) => sum + interpolateUsedAt(all, tMs), 0) / present.length
         : 0
     return {
       tMs,
       pooled: Math.round(toDisplayValue(meanUsed, display)),
-      evenPace: evenPaceAt(tMs),
-      projected,
-      recorded,
-      perAccount
+      perAccount: present.map(({ account, all }) => ({
+        id: account.id,
+        label: account.label,
+        value: Math.round(toDisplayValue(interpolateUsedAt(all, tMs), display))
+      }))
     }
   }
-  const startVal = display === 'remaining' ? 100 : 0
-  const dottedOrigin: UsageTrendSample | null =
-    isDayOne && accountSeries.length > 0
-      ? {
-          tMs: startMs,
-          pooled: startVal,
-          evenPace: startVal,
-          projected: false,
-          recorded: false,
-          perAccount: accountSeries.map(({ account }) => ({
-            id: account.id,
-            label: account.label,
-            value: startVal
-          }))
-        }
-      : null
-
   const samples: UsageTrendSample[] = []
   if (accountSeries.length > 0) {
-    const sampleSpan = Math.max(0, nowMs - solidStartMs)
-    const steps = sampleSpan > 0 ? TREND_SAMPLES : 0
-    for (let i = 0; i <= steps; i += 1) {
-      const tMs = steps === 0 ? nowMs : Math.round(solidStartMs + (sampleSpan * i) / steps)
-      samples.push(buildSample(tMs, false, true))
+    const sampleStartMs = Math.max(startMs, Math.min(...accountSeries.map((e) => e.firstMs)))
+    const times = new Set<number>([sampleStartMs, nowMs])
+    for (let tMs = sampleStartMs + SAMPLE_STEP_MS; tMs < nowMs; tMs += SAMPLE_STEP_MS) {
+      times.add(tMs)
     }
-  }
-
-  // Project forward using the exact same average-rate estimate as RunOutCaption.
-  const projection: UsageTrendSample[] = []
-  let runOutAtMs: number | null = null
-  if (accountSeries.length > 0 && endMs > nowMs) {
-    const nowUsed =
-      accountSeries.reduce((sum, { all }) => sum + interpolateUsedAt(all, nowMs), 0) /
-      accountSeries.length
-    const estimate =
-      input.estimate ??
-      estimateWindowRunOut({
-        memberCount: accountSeries.length,
-        pooledUsedPercent: nowUsed,
-        windowMinutes,
-        meanElapsedShare: meanElapsed,
-        soonestResetAt: validResets[0] ?? null,
-        now: nowMs
-      })
-    const pushLinear = (targetMs: number, targetUsed: number): void => {
-      for (let i = 1; i <= 8; i += 1) {
-        const tMs = Math.round(nowMs + ((targetMs - nowMs) * i) / 8)
-        const projUsed = nowUsed + ((targetUsed - nowUsed) * i) / 8
-        projection.push({
-          tMs,
-          pooled: Math.round(toDisplayValue(projUsed, display)),
-          evenPace: evenPaceAt(tMs),
-          projected: true,
-          recorded: false,
-          perAccount: []
-        })
+    for (const { firstMs } of accountSeries) {
+      if (firstMs > sampleStartMs) {
+        times.add(firstMs)
       }
     }
-    // Why: the caption's rate, cut at the soonest reset or the run-out point if that comes first.
-    const ratePerMs =
-      meanElapsed !== null && meanElapsed > 0 ? nowUsed / (meanElapsed * windowMs) : null
-    if (estimate.kind === 'out' && estimate.at <= endMs) {
-      runOutAtMs = Math.max(nowMs + 1, estimate.at)
-      pushLinear(runOutAtMs, 100)
-    } else if ((estimate.kind === 'out' || estimate.kind === 'lasts') && ratePerMs !== null) {
-      pushLinear(endMs, Math.min(100, nowUsed + ratePerMs * (endMs - nowMs)))
-    } else if (estimate.kind === 'limit') {
-      pushLinear(endMs, 100)
+    // Why: sampling both sides of each reset draws its drop as a cliff, not a slope.
+    for (const reset of resets) {
+      times.add(Math.max(sampleStartMs, reset.tMs - 1))
+      times.add(reset.tMs)
+    }
+    for (const tMs of [...times].sort((a, b) => a - b)) {
+      samples.push(buildSample(tMs))
     }
   }
 
-  // Pace buckets: 5 hourly for <=6h, 7 daily for <=7d, 7 equal spans for monthly.
-  const bucketCount = windowMinutes <= 360 ? 5 : 7
-  const bucketSpanMs = windowMs / bucketCount
+  // Pace: 5 hourly buckets of the current window for <=6h, else 7 daily buckets of the same 7 days.
+  const shortWindow = windowMinutes <= 360
+  const soonestReset = activeAccounts
+    .map((a) => a.resetsAt)
+    .filter((v): v is number => v !== null && Number.isFinite(v) && v > nowMs)
+    .sort((a, b) => a - b)[0]
+  const paceEndMs = shortWindow ? (soonestReset ?? nowMs + windowMs * 0.25) : nowMs
+  const bucketCount = shortWindow ? 5 : 7
+  const bucketSpanMs = shortWindow ? windowMs / bucketCount : DAY_MS
+  const paceStartMs = paceEndMs - bucketSpanMs * bucketCount
   const paceBuckets: UsagePaceBucket[] = []
   const denom = Math.max(1, accountSeries.length)
   for (let i = 0; i < bucketCount; i += 1) {
-    const bStart = startMs + bucketSpanMs * i
-    const bEnd = startMs + bucketSpanMs * (i + 1)
+    const bStart = paceStartMs + bucketSpanMs * i
+    const bEnd = paceStartMs + bucketSpanMs * (i + 1)
     const future = bStart > nowMs
     const sinceMs = recordedSinceMs
     const recorded = !future && sinceMs !== null && bEnd > sinceMs
@@ -262,18 +203,15 @@ export function buildUsageWindowTrend(input: {
 
   return {
     startMs,
-    endMs,
+    endMs: nowMs,
     nowMs,
-    evenPaceStartMs,
     windowMinutes,
     recordedSinceMs,
     isDayOne,
-    dottedOrigin,
     samples,
-    projection,
-    runOutAtMs,
+    resets,
     paceBuckets,
-    evenPacePerBucket: +(100 / bucketCount).toFixed(1),
+    evenPacePerBucket: +((100 * bucketSpanMs) / windowMs).toFixed(1),
     nextRefill: computeUsageNextRefill(activeAccounts, nowMs),
     accountOrder: activeAccounts.map((a) => ({ id: a.id, label: a.label }))
   }
