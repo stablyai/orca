@@ -24,11 +24,15 @@ const state = vi.hoisted(() => {
   const preferences: ConversationPreferences = { revision: 0, entries: {} }
   return {
     preferences,
+    personalOrderSupported: true,
     setPreference: vi.fn(),
     projectVisibilitySupported: true,
     setProjectHidden: vi.fn()
   }
 })
+vi.mock('@/hooks/use-personal-project-order', () => ({
+  usePersonalProjectOrderSupported: () => state.personalOrderSupported
+}))
 vi.mock('./use-conversation-preferences', () => ({ useConversationPreferences: () => state }))
 vi.mock('./SidebarConversationStart', () => ({
   SidebarConversationStart: ({
@@ -44,6 +48,7 @@ vi.mock('../right-sidebar/ai-vault/session-list/use-ai-vault-session-display-tit
 }))
 beforeEach(() => {
   state.preferences = { revision: 0, entries: {} }
+  state.personalOrderSupported = true
   state.projectVisibilitySupported = true
   state.setPreference.mockReset().mockResolvedValue(undefined)
   state.setProjectHidden
@@ -205,7 +210,7 @@ describe('Projects containing conversations', () => {
 it('reuses registered project settings and removal confirmation actions', async () => {
   mount()
   await userEvent.click(screen.getByRole('button', { name: 'Project actions for Acme' }))
-  expect(screen.getByRole('menuitem', { name: 'Project Settings' })).toBeTruthy()
+  expect(await screen.findByRole('menuitem', { name: 'Project Settings' })).toBeTruthy()
   expect(screen.getByRole('menuitem', { name: 'Change Project Icon' })).toBeTruthy()
   await userEvent.click(screen.getByRole('menuitem', { name: 'Remove Project' }))
   expect(useAppStore.getState().activeModal).toBe('confirm-remove-folder')
@@ -282,6 +287,9 @@ it('moves only the selected host project when adjacent projects share a repo id'
     executionHostScope: 'all'
   })
   const [first, second] = screen.getAllByRole('region')
+  const originalLabels = screen
+    .getAllByRole('region')
+    .map((region) => region.getAttribute('aria-label'))
   if (!first || !second) {
     throw new Error('Expected both host-qualified projects')
   }
@@ -291,6 +299,9 @@ it('moves only the selected host project when adjacent projects share a repo id'
     'ssh:box',
     'local'
   ])
+  expect(screen.getAllByRole('region').map((region) => region.getAttribute('aria-label'))).toEqual(
+    originalLabels.toReversed()
+  )
   expect(persist).toHaveBeenCalledWith({
     manualRepoOrder: [
       { hostId: 'ssh:box', repoId: 'same' },
@@ -298,4 +309,20 @@ it('moves only the selected host project when adjacent projects share a repo id'
     ]
   })
   vi.restoreAllMocks()
+})
+
+it('shows unsupported project modes disabled on older hosts', async () => {
+  state.personalOrderSupported = false
+  mount()
+  await userEvent.click(screen.getByRole('button', { name: 'Project order' }))
+  for (const label of ['Name', 'Frequent']) {
+    expect(screen.getByRole('menuitemradio', { name: label }).getAttribute('aria-disabled')).toBe(
+      'true'
+    )
+  }
+  for (const label of ['Manual', 'Recent']) {
+    expect(
+      screen.getByRole('menuitemradio', { name: label }).getAttribute('aria-disabled')
+    ).not.toBe('true')
+  }
 })

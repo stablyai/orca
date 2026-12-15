@@ -31,6 +31,8 @@ type SidebarSectionHeaderProps = {
   titleAccessory?: React.ReactNode
   tourTarget?: string
   reorderable?: boolean
+  /** Omit top margin when sitting directly under a popped-out window toolbar. */
+  flushTop?: boolean
 }
 
 /** A top-level sidebar section's header row: its title on the left, its controls on the right. */
@@ -43,7 +45,8 @@ export function SidebarSectionHeader({
   summary,
   titleAccessory,
   tourTarget,
-  reorderable = false
+  reorderable = false,
+  flushTop = false
 }: SidebarSectionHeaderProps): React.JSX.Element {
   const { setNodeRef, setActivatorNodeRef, listeners, isDragging } = useDraggable({
     id: sectionId,
@@ -60,7 +63,8 @@ export function SidebarSectionHeader({
       ref={headerRef}
       data-sidebar-section-header={fold ? sectionId : undefined}
       className={cn(
-        'group/sidebar-header mt-2 flex h-8 min-w-0 shrink-0 items-center justify-between gap-1.5 px-2',
+        'group/sidebar-header flex h-8 min-w-0 shrink-0 items-center justify-between gap-1.5 px-2',
+        !flushTop && 'mt-2',
         isDragging && 'pointer-events-none opacity-0',
         isOver &&
           !isDragging &&
@@ -102,13 +106,11 @@ export function SidebarSectionHeader({
             </TooltipContent>
           </Tooltip>
         ) : null}
-        {showChevron ? <SidebarSectionFoldChevron collapsed={fold.collapsed} /> : null}
         {titleControl ?? (
           <span
             // Truncate localized titles because fixed-width actions cannot shrink inside the short header row.
             className={cn(
-              'min-w-0 truncate select-none pr-0.5 text-xs font-semibold text-muted-foreground/80',
-              showChevron ? 'pl-0' : 'pl-2',
+              'min-w-0 truncate select-none pr-0.5 pl-2 text-xs font-semibold text-muted-foreground/80',
               fold && 'pointer-events-none'
             )}
             data-sidebar-section-title={sectionId}
@@ -116,6 +118,7 @@ export function SidebarSectionHeader({
             {title}
           </span>
         )}
+        {showChevron ? <SidebarSectionFoldChevron collapsed={fold.collapsed} /> : null}
         {titleAccessory}
         {summary}
       </div>

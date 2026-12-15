@@ -32,6 +32,7 @@ import {
   type CommandHandler,
   type DispatcherOptions,
   failedCommandResult,
+  findOldestRetiredPageBefore,
   type CommandRecord,
   type PageState,
   removeActiveCommandRecord,
@@ -91,11 +92,16 @@ export class BrowserClientHostCommandDispatcher {
           : failedCommandResult('browser_host_page_retirement_pending')
       )
     }
+    const evictCandidate =
+      !previousPage && this.pages.size >= this.limits.maxPages
+        ? findOldestRetiredPageBefore(this.pages, acceptedCommand.pageHostGeneration)
+        : undefined
     const admission = selectCommandPage(
       this.pages,
       this.limits.maxPages,
       this.retiredGenerationFloor,
-      acceptedCommand
+      acceptedCommand,
+      evictCandidate !== undefined
     )
     const { page } = admission
     const existing = findExistingCommand(page, acceptedCommand)
@@ -111,6 +117,9 @@ export class BrowserClientHostCommandDispatcher {
     }
     if (acceptedCommand.command.type === 'createPage') {
       page.initialization = this.acquireInitialization?.(acceptedCommand)
+    }
+    if (evictCandidate) {
+      this.forgetPage(evictCandidate.browserPageId, evictCandidate.generation)
     }
     admission.commit()
     recordNewPageCommand(page, acceptedCommand)

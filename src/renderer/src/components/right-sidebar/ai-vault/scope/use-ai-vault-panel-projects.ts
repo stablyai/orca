@@ -7,11 +7,11 @@ import {
 } from '../../../../../../shared/ai-vault/scanning/ai-vault-scope-paths'
 import {
   buildAiVaultProjectContext,
-  buildAiVaultSessionProjectById
+  createAiVaultSessionProjectResolver
 } from './ai-vault-session-projects'
 
 type ProjectContextArgs = Omit<Parameters<typeof buildAiVaultProjectContext>[0], 'sessions'>
-type SessionProjectArgs = Omit<Parameters<typeof buildAiVaultSessionProjectById>[0], 'sessions'>
+type SessionProjectArgs = Parameters<typeof createAiVaultSessionProjectResolver>[0]
 
 export function useAiVaultPanelProjectContext({
   folderWorkspaces,
@@ -67,18 +67,18 @@ export function useAiVaultPanelSessionProjects(
           : indexed,
     [includeHistory, searching, history, indexed]
   )
-  return useMemo(
+  const resolver = useMemo(
     () =>
-      buildAiVaultSessionProjectById({
+      createAiVaultSessionProjectResolver({
         folderWorkspaces,
         repos,
         worktrees,
         projectHostSetupProjection,
-        settings,
-        sessions
+        settings
       }),
-    [worktrees, projectHostSetupProjection, repos, sessions, folderWorkspaces, settings]
+    [worktrees, projectHostSetupProjection, repos, folderWorkspaces, settings]
   )
+  return useMemo(() => resolver.buildMap(sessions), [resolver, sessions])
 }
 
 export function useAiVaultPanelScopePaths(

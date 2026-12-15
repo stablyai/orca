@@ -3,10 +3,9 @@ import { isValidResolvedWorktreeLineageEdge } from '../../../shared/worktree/lin
 import { normalizeLocalBranchName } from '../../runtime/workspaces/catalog/runtime-worktree-selection'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
-import {
-  listWorkerCreatedWorktrees,
-  type WorkerCreatedWorktree
-} from '../../runtime/orchestration/db/worker-dispatch/worker-created-worktrees'
+import { orchestrationReader } from '../../runtime/orchestration/db/reader-worker/orchestration-reader-client'
+import type { WorkerCreatedWorktree } from '../../runtime/orchestration/db/worker-dispatch/worker-created-worktrees'
+import { throwIfWorkspaceCleanupScanAborted } from './workspace-cleanup-scan-primitives'
 
 /** A workspace a worker start created whose worker has been released. */
 export type WorkspaceCleanupReleasedWorker = {
@@ -17,27 +16,35 @@ export type WorkspaceCleanupReleasedWorker = {
 export type WorkspaceCleanupReleasedWorkerLookup = (
   worktree: Worktree,
   repoWorktrees: readonly Worktree[]
-) => WorkspaceCleanupReleasedWorker | undefined
+) => Promise<WorkspaceCleanupReleasedWorker | undefined>
 
-/** Reads the host's workers at most once per scan; a host that never ran orchestration has none. */
+/** Reads only the scoped worktrees' workers at most once per scan, off the main thread; a host that never ran orchestration has none. */
 export function createWorkspaceCleanupReleasedWorkerLookup(
   store: RuntimeStore,
-  getOrchestrationDb: (() => OrchestrationDb | null) | undefined
+  getOrchestrationDb: (() => OrchestrationDb | null) | undefined,
+  worktreeIds?: readonly string[],
+  signal?: AbortSignal
 ): WorkspaceCleanupReleasedWorkerLookup {
-  let workerCreatedWorktrees: ReadonlyMap<string, WorkerCreatedWorktree> | undefined
-  return (worktree, repoWorktrees) => {
-    workerCreatedWorktrees ??= readWorkerCreatedWorktrees(getOrchestrationDb)
-    return resolveReleasedWorker(worktree, repoWorktrees, workerCreatedWorktrees, store)
+  let workerCreatedWorktrees: Promise<ReadonlyMap<string, WorkerCreatedWorktree>> | undefined
+  return async (worktree, repoWorktrees) => {
+    workerCreatedWorktrees ??= readWorkerCreatedWorktrees(getOrchestrationDb, worktreeIds, signal)
+    return resolveReleasedWorker(worktree, repoWorktrees, await workerCreatedWorktrees, store)
   }
 }
 
-function readWorkerCreatedWorktrees(
-  getOrchestrationDb: (() => OrchestrationDb | null) | undefined
-): ReadonlyMap<string, WorkerCreatedWorktree> {
+async function readWorkerCreatedWorktrees(
+  getOrchestrationDb: (() => OrchestrationDb | null) | undefined,
+  worktreeIds?: readonly string[],
+  signal?: AbortSignal
+): Promise<ReadonlyMap<string, WorkerCreatedWorktree>> {
+  throwIfWorkspaceCleanupScanAborted(signal)
   try {
     const db = getOrchestrationDb?.()
-    return db ? listWorkerCreatedWorktrees(db) : new Map()
+    return db
+      ? await orchestrationReader().read(db, 'workerCreatedWorktrees', { worktreeIds }, signal)
+      : new Map()
   } catch (error) {
+    throwIfWorkspaceCleanupScanAborted(signal)
     console.warn('Workspace cleanup could not read orchestration workers', error)
     return new Map()
   }

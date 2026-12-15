@@ -14,13 +14,18 @@ export function isLikelyInteractiveRedraw(data: string): boolean {
   return data.length <= INTERACTIVE_REDRAW_MAX_CHARS && data.includes('\x1b[')
 }
 
-export function shouldSendInteractiveOutputNow(id: string, data: string, now: number): boolean {
+// A null payload is too large for an interactive redraw and still exhausts the budget.
+export function shouldSendInteractiveOutputNow(
+  id: string,
+  data: string | null,
+  now: number
+): boolean {
   const lastInputAt = lastInputAtByPty.get(id)
   if (lastInputAt === undefined || now - lastInputAt > INTERACTIVE_OUTPUT_WINDOW_MS) {
     interactiveOutputCharsByPty.delete(id)
     return false
   }
-  if (!isLikelyInteractiveRedraw(data)) {
+  if (data === null || !isLikelyInteractiveRedraw(data)) {
     interactiveOutputCharsByPty.set(id, INTERACTIVE_OUTPUT_BUDGET_CHARS)
     return false
   }

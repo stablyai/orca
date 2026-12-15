@@ -11,12 +11,18 @@ import {
 } from '../../../../shared/agent-status/contracts/agent-status-freshness'
 import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { terminalTitleBlocksExplicitAgentStatus } from '../../workspaces/process-listing/runtime-worktree-status-projection'
+import {
+  classifyAgentTitle,
+  terminalTitleBlocksExplicitAgentStatus
+} from '../../workspaces/process-listing/runtime-worktree-status-projection'
 import {
   toHookLiveAgentRow,
   type HookLiveAgentRow
 } from '../../workspaces/process-listing/hook-live-agent-row'
-import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
+import type {
+  RuntimeLeafRecord,
+  RuntimePtyWorktreeRecord
+} from '../../terminal/records/runtime-terminal-state-records'
 import { codexAsyncQuestionOutlivesWorkingTitle } from './codex-async-question-title-hold'
 
 export function renewRuntimeMobileAgentStatusFromPtyTitle(
@@ -61,7 +67,7 @@ export function renewRuntimeMobileAgentStatusFromPtyTitle(
     pty.lastAgentStatus !== 'working' &&
     pty.lastAgentStatus !== 'permission'
   ) {
-    const updatedAt = Math.max(status.updatedAt, titleEvidenceAt ?? 0)
+    const updatedAt = Math.max(status.updatedAt, ptyStatusEvidenceAt(pty, titleEvidenceAt ?? 0))
     return updatedAt === status.updatedAt
       ? status
       : { ...status, updatedAt, evidenceObservedAt: agentStatusAuthorityObservedAt(status) }
@@ -82,6 +88,7 @@ export function renewRuntimeMobileAgentStatusFromPtyTitle(
     stateHistory: [],
     ...(status.agentType ? { agentType: status.agentType } : {}),
     ...(status.terminalHandle ? { terminalHandle: status.terminalHandle } : {}),
+    ...(status.orchestration ? { orchestration: status.orchestration } : {}),
     ...(status.worktreeId ? { worktreeId: status.worktreeId } : {}),
     ...(status.tabId ? { tabId: status.tabId } : {}),
     ...(status.terminalTitle ? { terminalTitle: status.terminalTitle } : {}),
@@ -251,6 +258,21 @@ export function resolveRuntimeHookLiveAgentRow(
     }) >= (pty?.lastOscTitleEpochMs ?? 0)
     ? live
     : null
+}
+
+export function resolveMainLayoutStatusPty(
+  leaf: RuntimeLeafRecord | null,
+  liveLeafPty: RuntimePtyWorktreeRecord | null,
+  mobileStatusPty: RuntimePtyWorktreeRecord | null
+): RuntimePtyWorktreeRecord | null {
+  const latestOscTitleAt = Math.max(leaf?.lastOscTitleAt ?? -1, liveLeafPty?.lastOscTitleAt ?? -1)
+  const leafClearedOscTitle =
+    leaf?.paneTitleAuthoritativeRevision !== undefined &&
+    Boolean(leaf.paneTitle?.trim()) &&
+    leaf.paneTitleUpdatedAt !== null &&
+    leaf.paneTitleUpdatedAt >= latestOscTitleAt &&
+    classifyAgentTitle(leaf.paneTitle ?? null) !== 'agent'
+  return leafClearedOscTitle ? mobileStatusPty : (liveLeafPty ?? mobileStatusPty)
 }
 
 export {

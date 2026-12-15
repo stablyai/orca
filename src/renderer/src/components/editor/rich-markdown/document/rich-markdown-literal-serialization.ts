@@ -64,8 +64,9 @@ export function preserveLiteralMarkdownSource(
         continue
       }
       try {
+        // Parse with a trailing newline so continuation-line fences interrupt as in a full document.
         const parsed = manager.parse(
-          encodeRawMarkdownHtmlForRichEditor(candidate, codec, { htmlSuperscriptLinks })
+          encodeRawMarkdownHtmlForRichEditor(`${candidate}\n`, codec, { htmlSuperscriptLinks })
         )
         // Every mark, attribute and text position must survive reopening this block.
         if (

@@ -1,5 +1,6 @@
 import { resolve, relative, isAbsolute, sep, dirname } from 'node:path'
-import { statSync } from 'node:fs'
+import { statSync, type Stats } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import { realpathAcrossWslDriveMount } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 
@@ -50,15 +51,53 @@ function foldedContainmentAncestor(resolvedTarget: string, resolvedBase: string)
   return ancestor
 }
 
+function isSameIdentity(statA: Stats, statB: Stats): boolean {
+  return statA.ino !== 0 && statA.dev === statB.dev && statA.ino === statB.ino
+}
+
 /** Fail closed unless both spellings have a nonzero inode and match filesystem identity; folded names alone can be distinct on ext4. */
 function isSameFilesystemObject(pathA: string, pathB: string): boolean {
   try {
-    const statA = statSync(pathA)
-    const statB = statSync(pathB)
-    return statA.ino !== 0 && statA.dev === statB.dev && statA.ino === statB.ino
+    return isSameIdentity(statSync(pathA), statSync(pathB))
   } catch {
     return false
   }
+}
+
+async function isSameFilesystemObjectAsync(pathA: string, pathB: string): Promise<boolean> {
+  try {
+    const [statA, statB] = await Promise.all([stat(pathA), stat(pathB)])
+    return isSameIdentity(statA, statB)
+  } catch {
+    return false
+  }
+}
+
+/** isDescendantOrEqual for event-loop callers: the Unicode identity proof stats without blocking. */
+export async function isDescendantOrEqualAsync(
+  resolvedTarget: string,
+  resolvedBase: string
+): Promise<boolean> {
+  return isDescendantOrEqualToAnyAsync(resolvedTarget, [resolvedBase])
+}
+
+/** Whether any base contains the target; the I/O-free exact pass runs first so only a Unicode-equivalent spelling waits. */
+export async function isDescendantOrEqualToAnyAsync(
+  resolvedTarget: string,
+  resolvedBases: Iterable<string>
+): Promise<boolean> {
+  // Snapshot before awaiting: callers pass live registries.
+  const bases = [...resolvedBases]
+  if (bases.some((base) => isDescendantOrEqualExact(resolvedTarget, base))) {
+    return true
+  }
+  for (const base of bases) {
+    const ancestor = foldedContainmentAncestor(resolvedTarget, base)
+    if (ancestor !== null && (await isSameFilesystemObjectAsync(ancestor, base))) {
+      return true
+    }
+  }
+  return false
 }
 
 // Match the full Node phrase so unrelated ENOENT mentions cannot imply absence.

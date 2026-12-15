@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { AgentBrowserDevice, applyAgentViewport } from './agent-browser-viewport'
 import type { BrowserMouseModifier } from '../../cdp/input/cdp-pointer-targets'
 import { BrowserError } from '../../browser-error'
 import {
@@ -8,21 +8,27 @@ import {
   resolveMobileTouchClickPoint
 } from '../../cdp/input/cdp-pointer-targets'
 import { acquireElectronDebugger } from '../../cdp/debugger/electron-debugger-lease'
-import { assertExpectedPageUrlForStep } from '../../cdp/input/browser-expected-page-url'
+import {
+  assertExpectedPageUrlForStep,
+  runWithoutExpectedPageUrl
+} from '../../cdp/input/browser-expected-page-url'
 import { sendGuestCdpCommand } from '../../cdp/debugger/guest-cdp-command'
 import { touchEmulationParams } from '../../cdp/input/guest-touch-emulation'
 import { assertRemoteCliBrowserAccess } from '../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
+import { forgetRemoteCliHeldMousePress } from '../../routing/input-ownership/remote-cli-page-admission'
 import { AgentBrowserBridgePointerCommands } from './agent-browser-bridge-pointer-commands'
 import { agentBrowserSetMediaArguments } from '../protocol/agent-browser-set-media-arguments'
 import { forgetBrowserGuestInputGestures } from '../../guest-lifecycle/input/browser-guest-input-gesture'
-import { assertFinitePointerValues } from '../../cdp/input/cdp-pointer-input'
+import { assertFinitePointerValues, cdpPointerStateFor } from '../../cdp/input/cdp-pointer-input'
+import { activeRpcBrowserPagePicker } from '../session-routing/person-pick-hold'
 import { assertUploadFilesExist } from '../../cdp/input/browser-upload-files'
-
-const AgentBrowserDevice = z.object({
-  width: z.number().positive(),
-  height: z.number().positive(),
-  deviceScaleFactor: z.number().positive()
-})
+import { noteInjectedRightPress } from '../../guest-lifecycle/input/browser-guest-context-menu-target'
+import { setBrowserGuestHttpAuthCredentials } from '../../guest-lifecycle/prompts/browser-http-auth-credentials'
+import {
+  armViewerClipboardCapture,
+  beginActiveViewerClipboardCapture,
+  type StreamedBrowserClipboardCaptureOption
+} from '../../guest-lifecycle/input/browser-streamed-clipboard-rpc'
 
 export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridgePointerCommands {
   async mouseClick(
@@ -32,7 +38,8 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
     worktreeId?: string,
     browserPageId?: string,
     radius?: number,
-    modifiers?: BrowserMouseModifier[]
+    modifiers?: BrowserMouseModifier[],
+    captureClipboard?: StreamedBrowserClipboardCaptureOption
   ): Promise<unknown> {
     return this.enqueuePageAction(
       worktreeId,
@@ -45,52 +52,143 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
             `Browser page ${target.browserPageId} is no longer available`
           )
         }
+        assertFinitePointerValues({ x, y })
         const cdpButton = normalizeCdpMouseButton(button)
         const buttons = cdpPointerButtonMask(cdpButton)
         const cdpModifiers = cdpMouseModifierMask(modifiers)
         const lease = acquireElectronDebugger(wc)
         let releaseFocusGuard = (): void => {}
+        let clipboard: ReturnType<typeof beginActiveViewerClipboardCapture>
+        const clip = cdpButton === 'left' ? captureClipboard : undefined
+        let succeeded = false
         try {
+          armViewerClipboardCapture(wc, clip)
           await this.waitForPagePaint(wc, target.webContentsId)
           await this.browserManager.showAgentPointer(wc, { type: 'mouseMoved', x, y })
-          releaseFocusGuard = await this.focusPageForPress(wc, target.webContentsId)
-          // Hit testing can activate an element; recheck access after awaiting focus.
+          // Only a phone's tap (it sends a radius) can focus its target while hit testing.
+          if (radius !== undefined) {
+            releaseFocusGuard = await this.focusPageForPress(wc, target.webContentsId)
+          }
+          // Hit testing can activate an element; recheck access and held buttons before touching the page.
           assertRemoteCliBrowserAccess(target.webContentsId)
           assertExpectedPageUrlForStep()
+          const state = cdpPointerStateFor(wc, activeRpcBrowserPagePicker())
+          const heldButtons = state.buttons
+          if ((heldButtons & buttons) !== 0) {
+            throw new BrowserError(
+              'invalid_argument',
+              `Mouse button ${cdpButton} is already pressed; release it before clicking.`
+            )
+          }
           // A DOM-activated tap fires no guest input event, so credit it before it can open a link.
-          this.browserManager.creditPageInput(target.webContentsId)
-          forgetBrowserGuestInputGestures(wc)
+          const creditClick = (): void => {
+            this.browserManager.creditPageInput(target.webContentsId)
+            forgetBrowserGuestInputGestures(wc)
+          }
+          if (radius !== undefined) {
+            creditClick()
+            clipboard = beginActiveViewerClipboardCapture(wc, clip)
+          }
           const point =
             cdpButton === 'left'
               ? // DOM activation drops modifiers; let CDP dispatch modifier clicks.
                 await resolveMobileTouchClickPoint(wc.debugger, x, y, radius, cdpModifiers === 0)
               : { x, y, adjusted: false, handled: false }
-          // Mobile-emulated guests can ignore CDP clicks, so hit testing may already activate the control.
-          await this.browserManager.showAgentPointer(wc, {
-            type: 'mousePressed',
-            x: point.x,
-            y: point.y
-          })
-          if (!point.handled) {
+          const pressPointer = { type: 'mousePressed', x: point.x, y: point.y }
+          if (point.handled) {
+            // Mobile-emulated guests can ignore CDP clicks, so hit testing already activated the control.
+            await this.browserManager.showAgentPointer(wc, pressPointer)
+          } else {
+            // Keep preparatory mouseMoved outside clipboard capture so hover handlers cannot hijack clicks.
+            clipboard = (clipboard?.close({ grantAsyncCredit: false }), undefined)
+            // Hit testing awaits the page; recheck the URL before sending the initial move.
+            assertExpectedPageUrlForStep()
+            await sendGuestCdpCommand(wc, 'Input.dispatchMouseEvent', {
+              type: 'mouseMoved',
+              x: point.x,
+              y: point.y,
+              button: state.button,
+              buttons: heldButtons,
+              modifiers: cdpModifiers
+            })
+            // The page's pointer is here now, even if the guard refuses the press.
+            state.x = point.x
+            state.y = point.y
+            if (radius === undefined) {
+              // Guard at the press: a hidden page answers the move slowly, and a guard taken before
+              // it misses an IME composition the user starts meanwhile (#60396).
+              releaseFocusGuard = await this.focusPageForPress(wc, target.webContentsId)
+              assertRemoteCliBrowserAccess(target.webContentsId)
+              // A refused click must leave the person's earlier input in the page as it was.
+              creditClick()
+            }
+            // Not awaited: its viewport read would reopen the gap between the guard and the press.
+            void this.browserManager.showAgentPointer(wc, pressPointer).catch(() => {})
+            assertExpectedPageUrlForStep()
+            if (cdpButton === 'right') {
+              noteInjectedRightPress(wc, 'mousePressed')
+            } else {
+              clipboard = beginActiveViewerClipboardCapture(wc, clip)
+            }
             await sendGuestCdpCommand(wc, 'Input.dispatchMouseEvent', {
               type: 'mousePressed',
               x: point.x,
               y: point.y,
               button: cdpButton,
-              buttons,
+              buttons: heldButtons | buttons,
               modifiers: cdpModifiers,
               clickCount: 1
             })
-            await sendGuestCdpCommand(wc, 'Input.dispatchMouseEvent', {
-              type: 'mouseReleased',
-              x: point.x,
-              y: point.y,
-              button: cdpButton,
-              buttons: 0,
-              modifiers: cdpModifiers,
-              clickCount: 1
-            })
+            try {
+              assertExpectedPageUrlForStep()
+              if (cdpButton === 'right') {
+                noteInjectedRightPress(wc, 'mouseReleased')
+              }
+              await sendGuestCdpCommand(wc, 'Input.dispatchMouseEvent', {
+                type: 'mouseReleased',
+                x: point.x,
+                y: point.y,
+                button: cdpButton,
+                buttons: heldButtons,
+                modifiers: cdpModifiers,
+                clickCount: 1
+              })
+            } catch (error) {
+              clipboard = (clipboard?.close({ grantAsyncCredit: false }), undefined)
+              // Cancel with button:'none' off-frame so a capturing button on the new route never fires click.
+              if (cdpButton === 'right') {
+                noteInjectedRightPress(wc, 'mouseReleased')
+              }
+              await runWithoutExpectedPageUrl(async () => {
+                await sendGuestCdpCommand(wc, 'Input.dispatchMouseEvent', {
+                  type: 'mouseReleased',
+                  x: -1,
+                  y: -1,
+                  button: 'none',
+                  buttons: heldButtons,
+                  modifiers: cdpModifiers,
+                  clickCount: 0
+                })
+                if (heldButtons === 0) {
+                  // Release any pointer capture taken on pointerdown without firing click.
+                  await sendGuestCdpCommand(wc, 'Input.dispatchMouseEvent', {
+                    type: 'mouseMoved',
+                    x: -1,
+                    y: -1,
+                    button: 'none',
+                    buttons: 0,
+                    modifiers: cdpModifiers
+                  })
+                }
+              })
+                .then(() => forgetRemoteCliHeldMousePress(target.webContentsId, cdpButton))
+                .catch(() => {})
+              throw error
+            }
           }
+          state.x = point.x
+          state.y = point.y
+          succeeded = true
           return {
             clicked: {
               x: point.x,
@@ -98,9 +196,11 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
               button: cdpButton,
               adjusted: point.adjusted,
               handled: point.handled
-            }
+            },
+            ...clipboard?.result()
           }
         } finally {
+          clipboard?.close({ grantAsyncCredit: succeeded })
           releaseFocusGuard()
           lease.release()
         }
@@ -149,13 +249,9 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
     worktreeId?: string,
     browserPageId?: string
   ): Promise<unknown> {
-    const run = async (sessionName: string): Promise<unknown> => {
-      const args = ['find', locator, value, action]
-      if (text) {
-        args.push(text)
-      }
-      return await this.execAgentBrowser(sessionName, args)
-    }
+    const args =
+      text !== undefined ? ['find', locator, value, action, text] : ['find', locator, value, action]
+    const run = (sessionName: string): Promise<unknown> => this.execAgentBrowser(sessionName, args)
     // `text` reads the element; every other find action acts on it.
     return action === 'text'
       ? this.enqueueTargetedCommand(worktreeId, browserPageId, run)
@@ -179,26 +275,19 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
       )
       const device = AgentBrowserDevice.safeParse(result)
       if (device.success) {
-        // Like `viewport`: a pane smaller than the device clips what the page draws and captures.
-        this.browserManager.showAgentViewportInPane(target.webContentsId, {
-          width: device.data.width,
-          height: device.data.height,
-          deviceScaleFactor: device.data.deviceScaleFactor,
-          mobile
-        })
+        // Held across loads like `viewport`, but the page keeps the device's own user agent.
+        const override = { ...device.data, mobile }
+        const options = { hold: true, keepUserAgent: true }
+        await applyAgentViewport(this.browserManager, wc, target, override, options)
       }
       return result
     })
   }
 
   async setOffline(state?: string, worktreeId?: string, browserPageId?: string): Promise<unknown> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      const args = ['set', 'offline']
-      if (state) {
-        args.push(state)
-      }
-      return await this.execAgentBrowser(sessionName, args)
-    })
+    return this.enqueueTargetedCommand(worktreeId, browserPageId, (sessionName) =>
+      this.execAgentBrowser(sessionName, state ? ['set', 'offline', state] : ['set', 'offline'])
+    )
   }
 
   async setHeaders(
@@ -206,9 +295,9 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
     worktreeId?: string,
     browserPageId?: string
   ): Promise<unknown> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      return await this.execAgentBrowser(sessionName, ['set', 'headers', headersJson])
-    })
+    return this.enqueueTargetedCommand(worktreeId, browserPageId, (sessionName) =>
+      this.execAgentBrowser(sessionName, ['set', 'headers', headersJson])
+    )
   }
 
   async setCredentials(
@@ -217,9 +306,9 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
     worktreeId?: string,
     browserPageId?: string
   ): Promise<unknown> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      return await this.execAgentBrowser(sessionName, ['set', 'credentials', user, pass])
-    })
+    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (_session, target) =>
+      setBrowserGuestHttpAuthCredentials(this.requireTargetWebContents(target), user, pass)
+    )
   }
 
   async setMedia(
@@ -229,8 +318,8 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
     browserPageId?: string
   ): Promise<unknown> {
     const args = agentBrowserSetMediaArguments(colorScheme, reducedMotion)
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      return await this.execAgentBrowser(sessionName, args)
-    })
+    return this.enqueueTargetedCommand(worktreeId, browserPageId, (sessionName) =>
+      this.execAgentBrowser(sessionName, args)
+    )
   }
 }

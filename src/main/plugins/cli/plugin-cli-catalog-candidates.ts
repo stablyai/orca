@@ -16,6 +16,7 @@ import type {
   PluginMarketplaceInstallPreview
 } from '../catalog/plugin-marketplace-installer'
 import { marketplaceInstallOf } from '../catalog/plugin-marketplace-install-origin'
+import { installedCatalogSource } from '../../../shared/plugins/catalog/plugin-installed-catalog'
 import type { PluginMarketplaceService } from '../catalog/plugin-marketplace-service'
 import type {
   PluginMarketplaceListing,
@@ -144,7 +145,9 @@ function candidateFromPreview(
   if (preview.blockedByKillList) {
     throw new PluginCliError(
       PLUGIN_BLOCKED_CODE,
-      `${preview.pluginKey} is blocked by Orca's safety list: ${preview.blockedByKillList.reason}`,
+      preview.blockedByKillList.team
+        ? preview.blockedByKillList.reason
+        : `${preview.pluginKey} is blocked by Orca's safety list: ${preview.blockedByKillList.reason}`,
       {
         pluginKey: preview.pluginKey,
         nextSteps: ['Do not try to install this plugin another way.']
@@ -216,7 +219,7 @@ export async function catalogUpdateCandidate(
 ): Promise<PluginCliInstallCandidate | PluginCliSettledCandidate> {
   const installed = marketplaceInstallOf(entry)
   const state = installed
-    ? (await catalogs.marketplace.listSources()).find((source) => source.id === installed.sourceId)
+    ? installedCatalogSource(installed.marketplace, await catalogs.marketplace.listSources())
     : undefined
   if (!installed || !state) {
     if (settleDropped) {

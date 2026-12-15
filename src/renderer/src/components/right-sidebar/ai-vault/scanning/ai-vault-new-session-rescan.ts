@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getAgentSessionIdsKey } from './ai-vault-agent-session-refresh-key'
 import { claimAiVaultForcedRescan, aiVaultForcedRescanDelay } from './ai-vault-forced-rescan-budget'
 
 /** In-app launches never blur; rescan on new provider session IDs, avoiding frequent state transitions. */
 export function useAiVaultNewSessionRescan(
-  refresh: (args: { background: true; force: true }) => Promise<void>,
+  refresh: (args: { background: true; force: true; poll: true }) => Promise<void>,
   terminalOnly = false
 ): void {
   // The budget is shared across remounts so session creation cannot amplify full scans; a throttled
@@ -14,7 +14,7 @@ export function useAiVaultNewSessionRescan(
   const requestForcedRescan = useCallback(() => {
     function attempt(): void {
       if (claimAiVaultForcedRescan()) {
-        void refresh({ background: true, force: true })
+        void refresh({ background: true, force: true, poll: true })
         return
       }
       if (forcedRescanTimerRef.current !== null) {
@@ -38,8 +38,8 @@ export function useAiVaultNewSessionRescan(
     []
   )
 
-  const agentSessionIdsKey = useAppStore((s) =>
-    getAgentSessionIdsKey(s.agentStatusByPaneKey, terminalOnly)
+  const agentSessionIdsKey = useAppStoreKey('agentStatusByPaneKey', (agentStatusByPaneKey) =>
+    getAgentSessionIdsKey(agentStatusByPaneKey, terminalOnly)
   )
   const seenAgentSessionIdsRef = useRef<Set<string> | null>(null)
   useEffect(() => {
