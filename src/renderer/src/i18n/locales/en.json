@@ -1719,6 +1719,18 @@
       "reasoningEffort": "Reasoning effort",
       "search": {
         "duration": "duration"
+      },
+      "claudeFlaggedRequest": {
+        "title": "When Claude flags a request",
+        "description": "When a safety check flags a request, Claude can re-run it on its fallback model and keep using that model, or end the turn with an error. Applies to Claude chats and terminals started after you change it.",
+        "stop": "Stop with an error",
+        "switchModel": "Switch to Claude's fallback model",
+        "unsupported": "Update Orca on {{host}} to change this setting there.",
+        "updateFailed": "Could not update the setting on {{host}}.",
+        "searchFallback": "fallback",
+        "searchModel": "model",
+        "searchRefusal": "refusal",
+        "searchSafety": "safety"
       }
     },
     "followSymlinkedDirectoriesKeywords": {
@@ -23149,7 +23161,8 @@
         "runCommandWhenDone": "Run /{{command}} when it's done.",
         "commandAfterAnswer": "Answer the agent's question or approval, then run /{{command}}.",
         "attachmentsExpired": "{{names}} expired.",
-        "permissionCheckUnavailable": "{{agent}} couldn't check tool permissions. Some actions did not run. You can continue in this chat."
+        "permissionCheckUnavailable": "{{agent}} couldn't check tool permissions. Some actions did not run. You can continue in this chat.",
+        "flaggedRequestNotSwitched": "{{agent}} declined this request, and switching models on flagged requests is off. Rephrase it and send again, or change \"When Claude flags a request\" in Settings → Agents."
       },
       "writeNotice": {
         "notDoneReadHistory": "This chat's history couldn't be loaded.",

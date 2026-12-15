@@ -18,6 +18,7 @@ const REWORDABLE_FAILURE_KINDS: ReadonlySet<AgentSessionFailureFact['kind']> = n
   'claudeBackgroundSessionOwned',
   'pluginInputRequired',
   'modelUnavailable',
+  'flaggedRequestNotSwitched',
   'providerUnavailable',
   'providerSafetyStopped',
   'providerResponseFailed',

@@ -1,3 +1,4 @@
+import { ClaudeRefusalDetails } from './claude-refusal-details'
 import {
   agentSessionFailureFact,
   providerDiagnostic
@@ -9,7 +10,7 @@ import {
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalItemBody } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { BoundedMap } from '../../../../shared/collections/bounded-map'
-import { claudeRecord, claudeText } from './claude-structured-item-translation'
+import { claudeText } from './claude-structured-item-translation'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import { isRootClaudeFrame } from '../turns/claude-turn-opening'
 import {
@@ -28,6 +29,7 @@ type ClaudeFailureRow = AgentSessionFailureRowWords & { kind: 'status'; tone: 'e
 
 /** Associates the assistant's typed error with its duplicate result, never with error text. */
 export class ClaudeAssistantFailures {
+  private readonly refusals = new ClaudeRefusalDetails(() => this.stopsOnFlaggedRequest?.())
   private readonly shown = new BoundedMap<string, string | null>({ maxEntries: 128 })
   /** The turn a credential retry failed, and its row; another turn never reads it. */
   private authFailure: {
@@ -181,30 +183,23 @@ export class ClaudeAssistantFailures {
     return notice
   }
 
-  /** Classify without recording it as shown; a caller that keeps the row must write it. */
-  foldsNoFallbackNotice(message: Record<string, unknown>): boolean {
-    return (
-      message.type === 'system' &&
-      message.subtype === 'model_refusal_no_fallback' &&
-      this.stopsOnFlaggedRequest?.() === true
-    )
+  foldsNoFallbackNotice(message: Record<string, unknown>) {
+    return this.refusals.foldsNoFallbackNotice(message)
   }
-
   notice(message: Record<string, unknown>) {
     const root = (message.parent_tool_use_id ?? null) === null
     const unavailable = message.error === 'model_not_found' && root
-    const refused =
-      root &&
-      typeof message.error === 'string' &&
-      claudeRecord(message.message)?.stop_reason === 'refusal' &&
-      this.stopsOnFlaggedRequest?.() === true
-    if (
-      message.type !== 'assistant' ||
-      (!unavailable && !refused && message.error !== 'authentication_failed')
-    ) {
+    if (message.type !== 'assistant') {
       return null
     }
     const text = claudeAssistantText(message)
+    const detail = this.refusals.detail(message, text)
+    if (detail !== null) {
+      return this.failureRow('flaggedRequestNotSwitched', providerDiagnostic(detail, 'person'))
+    }
+    if (!unavailable && message.error !== 'authentication_failed') {
+      return null
+    }
     if (unavailable) {
       return this.failureRow(
         'modelUnavailable',
