@@ -18,6 +18,7 @@ import {
   readCheckoutMarkerState
 } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { getErrorCode, type GitWorktreeExecOptions } from '../worktree-operation-options'
+import { assertWorktreeDirectoriesRemovable } from './worktree-removal-permissions'
 import {
   assertWorktreeAdminHasNoSubmodules,
   assertWorktreeAdminUnlocked,
@@ -40,14 +41,15 @@ export function isGitFileWorktreePath(worktreePath: string): boolean {
   return worktreePath.split(/[\\/]/).at(-1) === '.git'
 }
 
-/** Capture host marker presence and root `dev:ino` right before `git worktree remove`. */
-export async function captureHostPreGitRemoveState(
+/** Assert local removal permissions, then capture the marker and root `dev:ino` before Git removes. */
+export async function prepareHostPreGitRemoveState(
   targetPath: string,
   options: GitWorktreeExecOptions = {}
 ): Promise<{ hadMarker: boolean; expectedRoot?: string }> {
   if (options.wslDistro || parseWslPath(targetPath)) {
     return { hadMarker: false }
   }
+  await assertWorktreeDirectoriesRemovable(targetPath, options)
   const [hadMarker, expectedRoot] = await Promise.all([
     lstat(join(targetPath, '.git')).then(
       () => true,

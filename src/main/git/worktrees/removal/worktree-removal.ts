@@ -41,7 +41,7 @@ import { readCheckoutMarkerState } from '../../../workspaces/removal/worktree-re
 import { runKeyedSerializedOperation } from '../../../../shared/concurrency/keyed-serialized-operations'
 import { removeMissingWorktreeRegistration } from './missing-worktree-registration-removal'
 import {
-  captureHostPreGitRemoveState,
+  prepareHostPreGitRemoveState,
   combineRemovalSignals,
   isGitFileWorktreePath,
   removeMarkerlessWorktreeDirectly,
@@ -172,7 +172,7 @@ async function performRemoveWorktree(
         await removeMissingWorktreeRegistration(repoPath, worktreePath, { ...options, force })
       }
     } else {
-      const { hadMarker, expectedRoot } = await captureHostPreGitRemoveState(targetPath, options)
+      const { hadMarker, expectedRoot } = await prepareHostPreGitRemoveState(targetPath, options)
       try {
         await gitExecFileAsync(args, execOptions)
       } catch (error) {
