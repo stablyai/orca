@@ -42,33 +42,27 @@ type CachedEntry =
       status: AtRestHistoryProofStatus
       identityKey: string
       proof: AtRestHistoryFileProof
+      lastCleanProof?: AtRestHistoryFileProof
       boundary?: string
       offset?: number
     }
-  | { kind: 'missing'; identityKey: string; negativeUntil: number }
+  | {
+      kind: 'missing'
+      identityKey: string
+      negativeUntil: number
+      lastCleanProof?: AtRestHistoryFileProof
+    }
 
 export type AtRestHistoryProbeResult =
-  | {
-      kind: 'unchanged'
-      status: AtRestHistoryProofStatus
-      proof: AtRestHistoryFileProof
-      boundary?: string
-      offset?: number
-    }
+  | { kind: 'unchanged'; status: AtRestHistoryProofStatus; proof: AtRestHistoryFileProof }
   | {
       kind: 'changed'
-      previousStatus: AtRestHistoryProofStatus
       proof: AtRestHistoryFileProof
       previousProof: AtRestHistoryFileProof
-      previousBoundary?: string
-      previousOffset?: number
+      previousCleanProof?: AtRestHistoryFileProof
     }
   | { kind: 'cooldown' }
-  | {
-      kind: 'miss'
-      previousProof?: AtRestHistoryFileProof
-      previousStatus?: AtRestHistoryProofStatus
-    }
+  | { kind: 'miss'; previousCleanProof?: AtRestHistoryFileProof }
   | { kind: 'unavailable'; error: unknown }
 
 export type AtRestHistoryStatResult =
@@ -169,6 +163,13 @@ export function createAtRestHistorySourceCache(options?: {
     }
   }
 
+  const preservedCleanProof = (
+    token: AtRestHistorySourceToken
+  ): AtRestHistoryFileProof | undefined => {
+    const existing = entries.peek(token.sessionId)
+    return existing?.identityKey === token.identityKey ? existing.lastCleanProof : undefined
+  }
+
   const recordFound = (
     status: AtRestHistoryProofStatus,
     token: AtRestHistorySourceToken,
@@ -180,6 +181,7 @@ export function createAtRestHistorySourceCache(options?: {
       status,
       identityKey: token.identityKey,
       proof,
+      lastCleanProof: status === 'clean' ? proof : preservedCleanProof(token),
       boundary,
       offset
     })
@@ -255,11 +257,13 @@ export function createAtRestHistorySourceCache(options?: {
         return { kind: 'miss' }
       }
       if (cached.kind === 'missing') {
-        return now() < cached.negativeUntil ? { kind: 'cooldown' } : { kind: 'miss' }
+        return now() < cached.negativeUntil
+          ? { kind: 'cooldown' }
+          : { kind: 'miss', previousCleanProof: cached.lastCleanProof }
       }
       const checked = await statAdmittedFile(cached.proof.transcriptPath, signal, assertCurrent)
       if (checked.kind === 'missing') {
-        return { kind: 'miss', previousProof: cached.proof, previousStatus: cached.status }
+        return { kind: 'miss', previousCleanProof: cached.lastCleanProof }
       }
       if (checked.kind === 'unavailable') {
         return checked
@@ -268,21 +272,13 @@ export function createAtRestHistorySourceCache(options?: {
         isAtRestHistoryProofEqual(cached.proof, checked.proof) &&
         (boundary === undefined || cached.boundary === boundary)
       ) {
-        return {
-          kind: 'unchanged',
-          status: cached.status,
-          proof: cached.proof,
-          boundary: cached.boundary,
-          offset: cached.offset
-        }
+        return { kind: 'unchanged', status: cached.status, proof: cached.proof }
       }
       return {
         kind: 'changed',
-        previousStatus: cached.status,
         proof: checked.proof,
         previousProof: cached.proof,
-        previousBoundary: cached.boundary,
-        previousOffset: cached.offset
+        previousCleanProof: cached.lastCleanProof
       }
     },
 
@@ -297,7 +293,8 @@ export function createAtRestHistorySourceCache(options?: {
       return entries.set(token.sessionId, {
         kind: 'missing',
         identityKey: token.identityKey,
-        negativeUntil: now() + negativeCooldownMs
+        negativeUntil: now() + negativeCooldownMs,
+        lastCleanProof: preservedCleanProof(token)
       })
     },
 

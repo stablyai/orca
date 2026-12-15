@@ -42,7 +42,6 @@ export async function resolveAdmittedClaudeTranscriptPath(
   const projectsDir = join(admittedHome, 'projects')
   const fileName = `${providerSessionId}.jsonl`
   const matches = new Set<string>()
-  const trimmedCwd = cwd?.trim()
   const checkedBuckets = new Set<string>()
 
   const checkFile = async (candidate: string): Promise<boolean> => {
@@ -82,11 +81,11 @@ export async function resolveAdmittedClaudeTranscriptPath(
     return true
   }
 
-  if (!trimmedCwd) {
+  if (!cwd?.trim()) {
     // Never enumerate all project buckets when launchDirectory is unknown.
     return { kind: 'unavailable' }
   }
-  const encoded = encodeClaudeProjectPaths(trimmedCwd)
+  const encoded = encodeClaudeProjectPaths(cwd)
   for (const bucket of encoded) {
     checkedBuckets.add(bucket)
     const bucketDir = join(projectsDir, bucket)

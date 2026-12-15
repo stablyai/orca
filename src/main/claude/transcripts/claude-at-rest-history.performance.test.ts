@@ -5,7 +5,6 @@
 import type * as FsPromises from 'node:fs/promises'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { AT_REST_HISTORY_NEGATIVE_COOLDOWN_MS } from '../../native-chat/agent-session-wire/host/structured-agent-session-at-rest-history-source'
 import { createClaudeAtRestHistoryReconciler } from './claude-at-rest-history'
 import {
   BASE_CLAUDE_ROWS,
@@ -113,7 +112,7 @@ it('holds ENOENT negative-lookup cooldown for 30 s before re-resolving on demand
       .map((entry) => JSON.stringify(entry))
       .join('\n')}\n`
   )
-  clock += AT_REST_HISTORY_NEGATIVE_COOLDOWN_MS - 1
+  clock += 29_999
   resetCounts()
   await reconciler.reconcile({ record: view, journal, logger })
   expect(fsCalls).toEqual({ stat: 0, lstat: 0, readdir: 0, open: 0, readFile: 0 })

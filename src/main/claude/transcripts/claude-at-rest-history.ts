@@ -146,8 +146,8 @@ export function createClaudeAtRestHistoryReconciler(options?: {
         let proof: AtRestHistoryFileProof
         if (probed.kind === 'changed') {
           if (
-            probed.previousStatus === 'clean' &&
-            isAtRestHistoryProofRegressed(probed.previousProof, probed.proof)
+            probed.previousCleanProof &&
+            isAtRestHistoryProofRegressed(probed.previousCleanProof, probed.proof)
           ) {
             return
           }
@@ -178,9 +178,8 @@ export function createClaudeAtRestHistoryReconciler(options?: {
           }
           if (
             statted.kind === 'unavailable' ||
-            (probed.previousProof &&
-              probed.previousStatus === 'clean' &&
-              isAtRestHistoryProofRegressed(probed.previousProof, statted.proof))
+            (probed.previousCleanProof &&
+              isAtRestHistoryProofRegressed(probed.previousCleanProof, statted.proof))
           ) {
             return
           }
