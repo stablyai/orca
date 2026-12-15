@@ -11,6 +11,8 @@ import { createStructuredAgentSessionLogger } from '../../../native-chat/agent-s
 import { createDeferredStructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import { createLegacyProviderTimelineIdentityScheme } from '../../../native-chat/agent-session-timeline/provider-timeline-identity'
 import { providerTimelineSink } from '../../../native-chat/agent-session-timeline/provider-timeline-plan'
+import { ProviderRelayIdleStop } from '../../../daemon/provider-relay/provider-relay-idle-stop'
+import { policyFor } from '../../../provider-relay/provider-relay-detach-policy-for'
 import {
   providerKey,
   ProviderTimelineRows
@@ -25,6 +27,7 @@ import type { AcpStructuredChild } from '../children/acp-structured-child'
 import { AcpStructuredLane } from '../../journal/acp-structured-lane'
 import { acpLaunchSpecFor } from '../../launch/acp-launch-registry'
 import { AcpStructuredOptions } from '../../options/acp-structured-options'
+import { acpRelayWorkMarkers } from '../../process/acp-relay-work-markers'
 import type { AcpSessionEvent } from '../../protocol/acp-session-events'
 import { routeAcpSessionEvent } from '../../timeline/acp-session-event-routing'
 import {
@@ -268,13 +271,17 @@ async function silentTurn() {
   }
   await appendTaskRow(journal, PROVIDER_SESSION, { ...saved, startedAt: T0 - 120 * MIN }, T0)
   await addTurn(journal, 'turn-1', T0, TURN_END)
-  return { journal, row: { ...saved, startedAt: T0 - 120 * MIN } }
+  return {
+    journal,
+    row: { ...saved, startedAt: T0 - 120 * MIN },
+    openWork: acpChildRelayOpenWork(child(first, journal)) ?? {}
+  }
 }
 
 function child(
   laneInstance: AcpStructuredLane,
   journal: TestJournal,
-  wakeTasks: readonly string[] = ['sh_1']
+  openWork: Record<string, string[][]> = { 'wake-task': [['sh_1']] }
 ): AcpStructuredChild {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Minimal child double carrying the kept connection, lane, and journal reads carryKeptAcpBackgroundWork uses.
   return {
@@ -293,12 +300,36 @@ function child(
     },
     connection: {
       kept: {
-        openWork: (group: string) => (group === 'wake-task' ? [...wakeTasks] : [])
+        openWork: (group: string, ended?: boolean) =>
+          ended ? [] : (openWork[group] ?? []).flatMap((key) => key[0] ?? [])
       },
       exited: false,
       closed: false
     }
   } as unknown as AcpStructuredChild
+}
+
+function keptWorkState() {
+  const markers = acpRelayWorkMarkers('opencode2')
+  let attached = false
+  const idle = new ProviderRelayIdleStop({
+    attached: () => attached,
+    live: () => true,
+    pendingCount: () => 0,
+    unacked: () => [],
+    stop: () => {}
+  })
+  return {
+    attach(): Record<string, string[][]> {
+      attached = true
+      idle.disarm()
+      return idle.carriedWork().openWork ?? {}
+    },
+    detach(open: Record<string, string[][]>) {
+      attached = false
+      idle.arm(policyFor(markers, open))
+    }
+  }
 }
 
 it('resumes a kept shell’s silence deadline instead of restarting it on each reattach', async () => {
@@ -359,9 +390,18 @@ it('renews the deadline for real activity and still accepts a late terminal rece
 })
 
 it('settles an expired shell from a late knownOnly receipt in a rebuilt kept translator', async () => {
-  const { journal } = await silentTurn()
+  const { journal, openWork: turnEndOpenWork } = await silentTurn()
+  expect(turnEndOpenWork).toEqual({
+    task: [],
+    'wake-task': [['sh_1']],
+    subagent: []
+  })
+  const daemonWork = keptWorkState()
+  daemonWork.detach(turnEndOpenWork)
+  const openAt45 = daemonWork.attach()
+  expect(openAt45['wake-task']).toEqual([['sh_1']])
   const reattached = persistedLane(journal, TURN_END + 45 * MIN)
-  const child45 = child(reattached.lane, journal)
+  const child45 = child(reattached.lane, journal, openAt45)
   await carryKeptAcpBackgroundWork(child45, 'opencode2')
   expect(reattached.lane.translator.backgroundTasks.runningIds).toEqual(['sh_1'])
   expect(reattached.lane.translator.backgroundTasks.wakePinnedIds).toEqual(['sh_1'])
@@ -378,12 +418,18 @@ it('settles an expired shell from a late knownOnly receipt in a rebuilt kept tra
     label: 'gh run watch',
     startedAt: T0 - 120 * MIN
   })
+  const openAtRetire = acpChildRelayOpenWork(child45) ?? {}
+  expect(openAtRetire).toEqual({ task: [], subagent: [] })
+  daemonWork.detach(openAtRetire)
   reattached.events.close()
   await journal.close()
 
   const keptJournal = await reopenKeptJournal(journal, TURN_END + 75 * MIN)
+  const openAt75 = daemonWork.attach()
+  expect(openAt75['wake-task'] ?? []).toEqual([])
+  expect(openAt75.task ?? []).toEqual([])
   const rebuilt = persistedLane(keptJournal, TURN_END + 75 * MIN)
-  const child75 = child(rebuilt.lane, keptJournal)
+  const child75 = child(rebuilt.lane, keptJournal, openAt75)
   await carryKeptAcpBackgroundWork(child75, 'opencode2')
   expect(rebuilt.lane.translator.backgroundTasks.runningIds).toEqual([])
   expect(rebuilt.lane.translator.backgroundTasks.wakePinnedIds).toEqual([])
@@ -433,12 +479,9 @@ it('does not misidentify unknown, other-namespace, or already terminated tasks a
   await appendTaskRow(journal, 'oc-session-other', taskBlock('sh_other', 'unverifiable'), TURN_END)
   await addTurn(journal, 'turn-1', T0, TURN_END)
   const rebuilt = persistedLane(journal, TURN_END + 75 * MIN)
-  const rebuiltChild = child(rebuilt.lane, journal, [
-    'sh_live',
-    'sh_done',
-    'sh_other',
-    'sh_unknown'
-  ])
+  const rebuiltChild = child(rebuilt.lane, journal, {
+    'wake-task': ['sh_live', 'sh_done', 'sh_other', 'sh_unknown'].map((id) => [id])
+  })
   await carryKeptAcpBackgroundWork(rebuiltChild, 'opencode2')
   expect(rebuilt.lane.translator.backgroundTasks.runningIds).toEqual([])
   expect(rebuilt.lane.translator.backgroundTasks.wakePinnedIds).toEqual([])
