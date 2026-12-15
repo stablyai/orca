@@ -13,8 +13,6 @@
   --ring: var(--chat-focus-ring);
   /* Icons, gaps and row heights follow the UI size: 4px at the 13px default (UI size 14px). */
   --spacing: calc(var(--chat-ui-size) / 3.5);
-  /* One side gutter for the transcript and the composer lane. */
-  --chat-lane-gutter: calc(var(--spacing) * 3);
   font-family: var(--chat-font-family, var(--font-sans));
   letter-spacing: 0;
 }
@@ -112,11 +110,16 @@
   );
 }
 
-/* Registered so 100cqi resolves to px against the chat root and inherits as that width. */
+/* Registered so 100cqi resolves to px against the scroller's parent container and inherits as that width. */
 @property --native-chat-scroll-outer {
   syntax: '<length>';
   inherits: true;
   initial-value: 0px;
+}
+
+/* One side gutter for the transcript and the composer lane, set on both so unscoped hosts get it too. */
+:is(.native-chat-transcript-inset, .native-chat-composer-gutter) {
+  --chat-lane-gutter: calc(var(--spacing) * 3);
 }
 
 [data-native-chat-scroll] {
@@ -164,7 +167,7 @@
 }
 
 @media (width >= 40rem) {
-  .native-chat-appearance {
+  :is(.native-chat-transcript-inset, .native-chat-composer-gutter) {
     --chat-lane-gutter: calc(var(--spacing) * 4);
   }
 }
