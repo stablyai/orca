@@ -180,9 +180,8 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
             <div
               key={vItem.key}
               data-index={vItem.index}
-              ref={virtualizer.measureElement}
               className="absolute left-0 right-0"
-              style={{ transform: `translateY(${vItem.start}px)` }}
+              style={{ height: vItem.size, transform: `translateY(${vItem.start}px)` }}
             >
               <InlineInputRow
                 depth={inlineDepth - displayDepthOffset}
@@ -217,9 +216,8 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
           <div
             key={vItem.key}
             data-index={vItem.index}
-            ref={virtualizer.measureElement}
             className={cn('absolute left-0 right-0', isInDropTarget && 'bg-border')}
-            style={{ transform: `translateY(${vItem.start}px)` }}
+            style={{ height: vItem.size, transform: `translateY(${vItem.start}px)` }}
           >
             <FileExplorerRow
               displayDepthOffset={displayDepthOffset}
