@@ -39,6 +39,7 @@ export function createLazyXtermAddonLoader<TConstructor>(config: {
         return load ?? Promise.resolve()
       }
       if (attempts >= attemptLimit) {
+        handlers?.onFailed?.()
         return Promise.resolve()
       }
       attempts += 1
