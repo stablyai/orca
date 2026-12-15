@@ -8,6 +8,7 @@ import {
   reduceStructuredAgentSession,
   type StructuredAgentSessionState
 } from '../../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
+import { StructuredAgentSessionAcquireAborts } from '../../../startup/structured-agent-session-acquire-aborts'
 import { publishAttachedChild } from '../../../acquisition/structured-agent-session-attach-publish'
 import type { StructuredAgentSessionAttachContext } from '../../../acquisition/structured-agent-session-attach-context'
 import type { StructuredAgentSessionObservedWork } from '../../../observations/structured-agent-session-observed-work'
@@ -127,6 +128,7 @@ describe('subscriber fence rebase on same-epoch attach', () => {
       const context = {
         deps: { adapter: {} },
         runtimeState: {
+          acquireAborts: new StructuredAgentSessionAcquireAborts(),
           adoptEventSink: () => {},
           startFlights: {
             takeLost: () => false,
