@@ -75,12 +75,11 @@ function isMissingGitConfigKeyError(error: unknown): boolean {
   if (error instanceof GitConfigSnapshotKeyNotFoundError) {
     return true
   }
-  if (!error || typeof error !== 'object') {
+  if (!error || typeof error !== 'object' || !('code' in error) || error.code !== 1) {
     return false
   }
-  const candidate = error as { code?: unknown; stderr?: unknown }
-  const stderr = typeof candidate.stderr === 'string' ? candidate.stderr.trim() : ''
-  return candidate.code === 1 && stderr.length === 0
+  const stderr = 'stderr' in error && typeof error.stderr === 'string' ? error.stderr.trim() : ''
+  return stderr.length === 0
 }
 
 /** True when Git refuses divergent merges on pull (pull.ff=only, or merge.ff=only with pull.ff unset); undefined on unreadable config. */
