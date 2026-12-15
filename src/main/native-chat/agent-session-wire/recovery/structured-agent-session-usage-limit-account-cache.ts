@@ -2,12 +2,11 @@ import type { NativeChatUsageLimitCut } from '../../../../shared/native-chat/tra
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { UsageLimitSweepDeps } from './structured-agent-session-host-background'
 import { cancelsCut } from './structured-agent-session-usage-limit-disposition'
-import { usageLimitCutLaunch } from './structured-agent-session-usage-limit-relaunch'
 import {
   switchFreeIdentity,
-  type HostUsageLimitCut
+  type HostUsageLimitCut,
+  type SwitchReset
 } from './structured-agent-session-usage-limit-chain'
-import type { SwitchReset } from './structured-agent-session-usage-limit-chain'
 import { withMovedCutReset } from './structured-agent-session-usage-limit-account-schedule'
 import type {
   UsageLimitAccountLabel,
@@ -15,6 +14,7 @@ import type {
 } from './structured-agent-session-usage-limit-account-types'
 import {
   sameAccountHome,
+  usageLimitCutLaunch,
   type UsageLimitRelaunchedCuts
 } from './structured-agent-session-usage-limit-relaunch'
 import type { UsageLimitSavedAccountMove } from './structured-agent-session-usage-limit-saved-accounts'
