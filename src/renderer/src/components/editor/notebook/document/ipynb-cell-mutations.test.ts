@@ -56,6 +56,8 @@ describe('a notebook that is not formatted the way Jupyter writes it', () => {
     ['Colab', JSON.stringify(root, null, 2)],
     ['four spaces', `${JSON.stringify(root, null, 4)}\n`],
     ['tabs', `${JSON.stringify(root, null, '\t')}\n`],
+    // Wider than the ten characters JSON.stringify keeps.
+    ['twelve spaces', `${JSON.stringify(root, null, '\t').replace(/\t/g, ' '.repeat(12))}\n`],
     ['line breaks without an indent', jupyter.replace(/\n +/g, '\n')],
     ['one line', JSON.stringify(root)],
     ['CRLF', jupyter.replace(/\n/g, '\r\n')],

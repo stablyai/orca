@@ -56,9 +56,13 @@ const ESCAPED_CHARACTERS = [
 function serializeNotebook(content: string, root: Record<string, unknown>): string {
   const body = content.trim()
   const indent = /\n([ \t]*)\S/.exec(body)?.[1]
-  let text = JSON.stringify(root, null, indent === '' ? 1 : indent)
+  // JSON.stringify cuts an indent to ten characters; write one tab per level (JSON escapes tabs in text) and widen it.
+  const wide = indent !== undefined && indent.length > 10
+  let text = JSON.stringify(root, null, indent === '' ? 1 : wide ? '\t' : indent)
   if (indent === '') {
     text = text.replace(/\n +/g, '\n')
+  } else if (wide) {
+    text = text.replace(/\n\t+/g, (tabs) => `\n${indent.repeat(tabs.length - 1)}`)
   }
   for (const { raw, escape } of ESCAPED_CHARACTERS) {
     if (escape.test(body) && body.search(raw) === -1) {
