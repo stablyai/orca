@@ -1,0 +1,135 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+
+const { execFileMock, webContentsFromIdMock, existsSyncMock, readFileSyncMock, stdinWrites } =
+  vi.hoisted(() => ({
+    execFileMock: vi.fn(),
+    webContentsFromIdMock: vi.fn(),
+    existsSyncMock: vi.fn(() => false),
+    readFileSyncMock: vi.fn(() => Buffer.from('')),
+    stdinWrites: new Array<string>()
+  }))
+
+vi.mock('child_process', () => ({ execFile: execFileMock }))
+vi.mock('fs', () => ({
+  existsSync: existsSyncMock,
+  readFileSync: readFileSyncMock,
+  accessSync: vi.fn(),
+  chmodSync: vi.fn(),
+  constants: { X_OK: 1 }
+}))
+vi.mock('os', () => ({ platform: () => 'darwin', arch: () => 'arm64' }))
+vi.mock('electron', () => ({
+  app: { getPath: vi.fn(() => '/app'), getAppPath: vi.fn(() => '/project'), isPackaged: false },
+  webContents: { fromId: webContentsFromIdMock }
+}))
+const { CdpWsProxyMock } = vi.hoisted(() => {
+  const instances: unknown[] = []
+  const MockClass = vi.fn().mockImplementation(function (this: Record<string, unknown>) {
+    this.start = vi.fn(async () => 'ws://127.0.0.1:9222')
+    this.stop = vi.fn(async () => {})
+    this.getPort = vi.fn(() => 9222)
+    instances.push(this)
+  })
+  return { CdpWsProxyMock: Object.assign(MockClass, { instances }) }
+})
+vi.mock('../../cdp/transport/cdp-ws-proxy', () => ({ CdpWsProxy: CdpWsProxyMock }))
+
+import { AgentBrowserBridge } from '../agent-browser-bridge'
+import {
+  answerAgentBrowserCommands,
+  mockBrowserManager,
+  overrideBridgeWebContentsLookup,
+  resetAgentBrowserBridgeMocks
+} from '../testing/agent-browser-bridge-test-harness'
+
+overrideBridgeWebContentsLookup(AgentBrowserBridge.prototype, webContentsFromIdMock)
+
+// Reply shapes recorded from agent-browser 0.45.0 `network route|unroute|requests --json`.
+function replyFor(command: string[]): unknown {
+  if (command[1] === 'route') {
+    return { routed: command[2] }
+  }
+  if (command[1] === 'unroute') {
+    return { unrouted: command[2] ?? 'all' }
+  }
+  if (command[1] === 'requests') {
+    return {
+      requests: [
+        {
+          requestId: '81690.14',
+          method: 'GET',
+          url: 'http://127.0.0.1/a/one.json',
+          resourceType: 'Fetch',
+          headers: {},
+          status: 200
+        }
+      ]
+    }
+  }
+  return {}
+}
+
+const PATTERN_CASES: [string[] | undefined, string[]][] = [
+  [
+    ['**/a/*', '**/b/*'],
+    ['**/a/*', '**/b/*']
+  ],
+  [undefined, ['**/*']]
+]
+
+describe('AgentBrowserBridge request interception', () => {
+  let bridge: AgentBrowserBridge
+  let commands: string[][]
+
+  beforeEach(() => {
+    resetAgentBrowserBridgeMocks({
+      webContentsFromIdMock,
+      existsSyncMock,
+      readFileSyncMock,
+      stdinWrites,
+      cdpWsProxyInstances: CdpWsProxyMock.instances
+    })
+    commands = []
+    answerAgentBrowserCommands(execFileMock, stdinWrites, (command, reply) => {
+      commands.push(command)
+      reply(null, JSON.stringify([{ success: true, result: replyFor(command) }]))
+    })
+    bridge = new AgentBrowserBridge(mockBrowserManager())
+    bridge.setActiveTab(100)
+  })
+
+  const routes = (): string[] =>
+    commands.filter((c) => c[0] === 'network' && c[1] === 'route').map((c) => c[2])
+
+  it.each(PATTERN_CASES)('routes %j as %j and reports what it routed', async (patterns, routed) => {
+    const result = await bridge.interceptEnable(patterns, undefined, 'tab-1')
+    expect(routes()).toEqual(routed)
+    expect(result).toEqual({ enabled: true, patterns: routed })
+  })
+
+  it.each(PATTERN_CASES)('restores %j as %j after a process swap', async (patterns, routed) => {
+    await bridge.interceptEnable(patterns, undefined, 'tab-1')
+    commands = []
+    await bridge.onProcessSwap('tab-1', 100)
+    await bridge.interceptList(undefined, 'tab-1')
+    expect(routes()).toEqual(routed)
+  })
+
+  it('clears every route on disable', async () => {
+    await bridge.interceptEnable(['**/a/*', '**/b/*'], undefined, 'tab-1')
+    await expect(bridge.interceptDisable(undefined, 'tab-1')).resolves.toEqual({ disabled: true })
+    expect(commands.at(-1)).toEqual(['network', 'unroute'])
+  })
+
+  it('lists requests with the id agent-browser reports as requestId', async () => {
+    const { requests } = await bridge.interceptList(undefined, 'tab-1')
+    expect(requests).toEqual([
+      expect.objectContaining({
+        id: '81690.14',
+        method: 'GET',
+        url: 'http://127.0.0.1/a/one.json',
+        resourceType: 'Fetch'
+      })
+    ])
+  })
+})
