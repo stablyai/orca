@@ -17,6 +17,7 @@ import {
   isWorktreeHostIdentity
 } from '../../shared/worktree/host-qualified-identity'
 import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import { followUpServerFlag } from '../hosts/remote-server-selection'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -92,7 +93,8 @@ async function runTabMove(
   workspace: TabWorkspace,
   tabId: string,
   target: TabMoveTarget,
-  focus: boolean
+  focus: boolean,
+  serverFlag?: string
 ): Promise<RuntimeRpcSuccess<ClaimResult>> {
   if (target.kind === 'new-window') {
     const item: TabWindowItem = { kind: 'tab', ...workspace, tabId }
@@ -111,16 +113,16 @@ async function runTabMove(
       MAIN_WINDOW_KEY
     return await moveTabsInto(client, workspace, tabId, ownerWindowKey)
   }
-  const resolved = resolveWindowFocusKey(listed.windows, target.selector)
+  const resolved = resolveWindowFocusKey(listed.windows, target.selector, serverFlag)
   return await moveTabsInto(client, workspace, tabId, resolved.windowKey)
 }
 
-function moveFailureMessage(code: ClaimRefusalCode): string {
+function moveFailureMessage(code: ClaimRefusalCode, serverFlag?: string): string {
   switch (code) {
     case 'busy':
       return 'This workspace is already moving between windows. Retry in a moment.'
     case 'invalid_target':
-      return "That window does not show this tab's workspace. Pick one from `orca window list`."
+      return `That window does not show this tab's workspace. Pick one from \`orca window list${serverFlag ? ` ${serverFlag}` : ''}\`.`
     case 'item_not_found':
       return 'That tab is no longer open.'
     case 'host_outdated':
@@ -140,10 +142,14 @@ export const TAB_WINDOW_MOVE_HANDLERS: Record<string, CommandHandler> = {
     const target = readMoveTarget(flags)
     const workspace = await findTabWorkspace(client, tabId)
     const focus = flags.get('focus') === true
-    const response = await runTabMove(client, workspace, tabId, target, focus)
+    const serverFlag = followUpServerFlag(flags)
+    const response = await runTabMove(client, workspace, tabId, target, focus, serverFlag)
     const result = response.result
     if (!result.ok) {
-      throw new RuntimeClientError(result.code, result.message ?? moveFailureMessage(result.code))
+      throw new RuntimeClientError(
+        result.code,
+        result.message ?? moveFailureMessage(result.code, serverFlag)
+      )
     }
     // window.moveTabs never raises its target; --focus does it once the move has landed.
     if (focus && target.kind !== 'new-window') {
