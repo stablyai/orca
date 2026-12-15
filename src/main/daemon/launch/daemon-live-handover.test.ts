@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { access, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -15,6 +16,7 @@ import {
 } from '../../pty/rust-pty-host/rust-pty-host-endpoint'
 import { RustPtyHostClient } from '../../pty/rust-pty-host/rust-pty-host-client'
 import { createPtySubprocess } from '../pty-subprocess/pty-subprocess'
+import * as terminal from '../terminal-host/terminal-host-handover'
 import { DaemonServer } from '../server/daemon-server'
 import { DaemonProtocolError } from '../protocol/daemon-errors'
 import { DaemonClient } from '../transport/client/daemon-client'
@@ -102,8 +104,21 @@ describe.skipIf(process.platform === 'win32')(
         }
       )
 
-      // Freeze streaming at an exact causal barrier.
-      await ctrlA.prepareHandover()
+      // An importer still validating the previous bundle must lose even if export restarts.
+      await ctrlA.prepareHandover('abandoned')
+      await ctrlA.abortHandover()
+      const staleClaim = () =>
+        RustPtyHostClient.connectDetached({
+          endpoint,
+          binaryPath: bin,
+          claimController: true,
+          handoverId: 'abandoned',
+          onClosed: () => {}
+        })
+      await expect(staleClaim()).rejects.toThrow('handover_expired')
+      expect(await ctrlA.ping()).toBe(true)
+      await ctrlA.prepareHandover('next')
+      await expect(staleClaim()).rejects.toThrow('handover_expired')
       // Trigger output on shellA and release fastA while Rust is buffering.
       shellA.write(`printf "BUFFERED_LINE_99\\n"; touch "${shellDoneMarker}"\n`)
       await writeFile(fastGoMarker, 'go')
@@ -126,6 +141,7 @@ describe.skipIf(process.platform === 'win32')(
         endpoint,
         binaryPath: bin,
         claimController: true,
+        handoverId: 'next',
         startBuffered: true,
         onClosed: () => {}
       })
@@ -208,6 +224,7 @@ describe.skipIf(process.platform === 'win32')(
           socketPath,
           tokenPath,
           protocolVersion,
+          hostTerminalLedgerDir: socketPath === sock69 ? join(dir, 'ledger') : undefined,
           spawnSubprocess: (opts) => createPtySubprocess(opts)
         })
         await server.start()
@@ -287,6 +304,26 @@ describe.skipIf(process.platform === 'win32')(
         protocolVersion: 69
       })
       await abandonedUpdater.ensureConnectedWithin(3_000)
+      const prepare = terminal.exportTerminalHostHandover
+      const start = () => abandonedUpdater.request('exportHandoverState', undefined)
+      let bundle = ''
+      let second: unknown
+      const spy = vi
+        .spyOn(terminal, 'exportTerminalHostHandover')
+        .mockImplementationOnce(async (...args) => {
+          const result = await prepare(...args)
+          if (result.ok) {
+            bundle = result.bundlePath
+            await abandonedUpdater.request('abortHandoverState', undefined)
+            second = await start()
+          }
+          return result
+        })
+      const first = await start().finally(() => spy.mockRestore())
+      expect(first).toEqual({ ok: false, reason: 'handover_aborted' })
+      expect(second).toEqual({ ok: false, reason: 'handover_already_in_progress' })
+      await expect(access(bundle)).rejects.toMatchObject({ code: 'ENOENT' })
+
       const abandonedExport = await abandonedUpdater.request<{
         ok: boolean
         bundlePath?: string
@@ -327,6 +364,16 @@ describe.skipIf(process.platform === 'win32')(
       // 1) Same-protocol handover: succeeds on both Linux and macOS, rebinding canonical sock69.
       const staged: { server: DaemonServer | null } = { server: null }
       let launchStagedCalls = 0
+      const share = join(dir, 'ledger', `${process.pid}.json`)
+      await access(share)
+      const detach = terminal.detachTerminalHostSessionsForHandover
+      let countedAtDetach = true
+      const detachSpy = vi
+        .spyOn(terminal, 'detachTerminalHostSessionsForHandover')
+        .mockImplementationOnce((host) => {
+          countedAtDetach = existsSync(share)
+          detach(host)
+        })
       const handleB = await trySameProtocolDaemonHandover({
         runtimeDir: dir,
         socketPath: sock69,
@@ -345,7 +392,8 @@ describe.skipIf(process.platform === 'win32')(
             isAlive: () => true
           }
         }
-      })
+      }).finally(() => detachSpy.mockRestore())
+      expect(countedAtDetach).toBe(false)
       expect(handleB).not.toBeNull()
       expect(launchStagedCalls).toBe(1)
       expect(staged.server?.host.listSessions()).toHaveLength(1)

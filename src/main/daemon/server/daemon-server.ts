@@ -62,7 +62,7 @@ export class DaemonServer {
   private stopStreamBacklogProbe: () => void = () => {}
   private readonly terminalPolicy: HostTerminalPolicy
   private terminalPolicyNonce = ''
-  private readonly handover = new DaemonHandoverController()
+  private readonly handover: DaemonHandoverController
   private readonly handoverCtx: ReturnType<typeof buildDaemonHandoverContext>
 
   constructor(options: DaemonServerOptions) {
@@ -77,6 +77,7 @@ export class DaemonServer {
       listSessions: () => this.host.listSessions(),
       ownsEndpoint: () => !this.endpoint.lost && !this.handover.isRetired
     })
+    this.handover = new DaemonHandoverController(this.automaticWork.gate.stopHostTerminals)
     this.host = new TerminalHost({
       spawnSubprocess: options.spawnSubprocess,
       spawnGate: this.automaticWork.gate,
@@ -263,8 +264,7 @@ export class DaemonServer {
     const noClients = this.connections.transportCount === 0 && this.connections.size === 0
     return (
       this.admission.inFlight === 0 &&
-      !this.handover.isExporting &&
-      !this.handover.hasInFlightImport &&
+      !this.handover.busy &&
       !this.host.hasLiveSessions() &&
       (this.endpoint.lost || noClients) &&
       this.relays.idle()

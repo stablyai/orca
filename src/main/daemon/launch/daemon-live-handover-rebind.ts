@@ -83,18 +83,6 @@ export function removePathsBestEffort(paths: readonly string[]): Promise<void[]>
   return Promise.all(paths.map((p) => rm(p, { force: true }).catch(() => {})))
 }
 
-export async function retireLegacyHandoverSource(
-  legacyClient: Pick<DaemonClient, 'request'>,
-  legacy: { pidPath: string; tokenPath: string; socketPath: string }
-): Promise<void> {
-  await legacyClient.request('completeHandoverRetirement', undefined, 5_000).catch(() => {})
-  await removePathsBestEffort([
-    legacy.pidPath,
-    legacy.tokenPath,
-    ...(process.platform !== 'win32' && dirname(legacy.socketPath) ? [legacy.socketPath] : [])
-  ])
-}
-
 export type HandoverImportOutcome =
   | { status: 'imported'; importedCount: number; failedCount: number }
   | { status: 'rejected' | 'ambiguous'; error: unknown }

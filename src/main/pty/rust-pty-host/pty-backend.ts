@@ -214,7 +214,12 @@ export async function warmDetachedRustPtyHost(): Promise<void> {
 
 export async function adoptSharedRustPtyHostClient(
   endpoint: RustPtyHostEndpoint,
-  options?: { claimController?: boolean; startBuffered?: boolean; binaryPath?: string }
+  options?: {
+    handoverId?: string
+    claimController?: boolean
+    startBuffered?: boolean
+    binaryPath?: string
+  }
 ): Promise<RustPtyHostClient> {
   if (sharedClientInit) {
     await sharedClientInit.catch(() => null)
@@ -229,6 +234,7 @@ export async function adoptSharedRustPtyHostClient(
     endpoint,
     binaryPath: options?.binaryPath,
     claimController: options?.claimController ?? true,
+    handoverId: options?.handoverId,
     startBuffered: options?.startBuffered ?? true,
     onClosed: clearSharedClient,
     notifyHostControllerChange: async (pid) => {

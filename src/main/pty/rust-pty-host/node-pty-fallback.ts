@@ -121,6 +121,7 @@ export function shouldRetryClaimHelloError(error: unknown): boolean {
 export async function adoptDetachedRustPtyHost(params: {
   endpoint: RustPtyHostEndpoint
   binaryPath?: string
+  handoverId?: string
   claimController: boolean
   startBuffered: boolean
   onClosed: (client: RustPtyHostClient) => void
@@ -132,6 +133,7 @@ export async function adoptDetachedRustPtyHost(params: {
       endpoint: params.endpoint,
       binaryPath: params.binaryPath,
       claimController: params.claimController,
+      handoverId: params.handoverId,
       startBuffered: params.startBuffered,
       onClosed: () => {
         if (client) {

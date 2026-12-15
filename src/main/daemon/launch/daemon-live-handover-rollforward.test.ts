@@ -226,6 +226,11 @@ describe.skipIf(process.platform === 'win32')(
         .spyOn(DaemonClient.prototype, 'request')
         .mockImplementation(async function (this: DaemonClient, type, payload, timeoutMs, signal) {
           const result = await originalRequest.call(this, type, payload, timeoutMs, signal)
+          if (type === 'completeHandoverRetirement') {
+            // Another daemon published its identity before the retirement reply arrived.
+            await writeFile(pid69, 'replacement')
+            await writeFile(tok69, 'replacement')
+          }
           if (
             type === 'exportHandoverState' &&
             typeof result === 'object' &&
@@ -351,6 +356,8 @@ describe.skipIf(process.platform === 'win32')(
           current: { protocolVersion: 70, socketPath: sock70, tokenPath: tok70 }
         })
         expect(migrated).toBe(true)
+        expect(await readFile(pid69, 'utf8')).toBe('replacement')
+        expect(await readFile(tok69, 'utf8')).toBe('replacement')
         expect(resumeCalls).toBe(2)
         expect(claimCalls).toBe(1)
         expect(daemonA.host.listSessions()).toHaveLength(0)
