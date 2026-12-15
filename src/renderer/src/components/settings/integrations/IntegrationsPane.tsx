@@ -21,6 +21,8 @@ import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { INTEGRATION_SETTING_TARGET_IDS } from './integrations-search'
 import { useTranslate } from '@/i18n/use-translate'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import { SettingsHostBadge, settingsHostSentenceName } from '../host-scope/SettingsHostBadge'
+import { useScopeServerName } from '../../provider-accounts/use-provider-host-scope'
 
 function ProviderRow({
   id,
@@ -45,6 +47,40 @@ function ProviderRow({
     >
       <IntegrationRowOpen value={open}>{children}</IntegrationRowOpen>
     </Collapsible>
+  )
+}
+
+/** Names the picked server beside the Integrations page heading. */
+export function IntegrationsHostBadge({
+  hostScope
+}: {
+  hostScope: SettingsHostScope
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  const hostName = useScopeServerName(hostScope.target)
+  if (hostScope.target.kind !== 'environment') {
+    return null
+  }
+  return (
+    <SettingsHostBadge
+      hostName={hostName}
+      lines={[
+        t(
+          'components.settings.integrations.hostBadgeShowing',
+          'Showing integrations from {{value0}}.',
+          { value0: settingsHostSentenceName(hostName, t) }
+        ),
+        // A web client has no sign-ins of its own to keep.
+        ...(isWebClientLocation()
+          ? []
+          : [
+              t(
+                'components.settings.integrations.hostBadgeLocalUnchanged',
+                'Sign-ins on this computer are unchanged.'
+              )
+            ])
+      ]}
+    />
   )
 }
 
