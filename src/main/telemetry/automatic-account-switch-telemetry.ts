@@ -233,9 +233,20 @@ type PendingContinuation = {
 }
 
 export function continuedReleaseResult(
-  keepCut: { signedOut?: unknown } | null | undefined
+  keepCut: { signedOut?: { cause?: string } } | null | undefined
 ): AutomaticAccountSwitchContinuedResult {
-  return keepCut?.signedOut ? 'signed_out_onward' : keepCut ? 'limit_again' : 'not_continued'
+  if (!keepCut) {
+    return 'not_continued'
+  }
+  if (!keepCut.signedOut) {
+    return 'limit_again'
+  }
+  const cause = keepCut.signedOut.cause ?? 'signed-out'
+  return cause === 'signed-out'
+    ? 'signed_out_onward'
+    : cause === 'quota'
+      ? 'limit_again'
+      : 'not_continued'
 }
 
 /** Tracks moved chat cuts until their continuation settles once; cleared with the verdict map. */

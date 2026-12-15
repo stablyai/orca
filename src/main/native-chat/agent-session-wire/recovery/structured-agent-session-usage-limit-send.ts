@@ -60,6 +60,7 @@ export async function sendUsageLimitContinue(args: {
   eligible: (id: string, cut: HostUsageLimitCut) => cut is UsageLimitContinueSendCut
   id: string
   cut: UsageLimitContinueSendCut
+  switched?: boolean
   onAccepted?: () => void
   onTerminalFailure?: (reason: 'superseded' | 'failed') => Promise<void> | void
 }): Promise<void> {
@@ -93,7 +94,8 @@ export async function sendUsageLimitContinue(args: {
       sessionId: id,
       cut,
       at,
-      expectedRuntimeFence: runtimeFence
+      expectedRuntimeFence: runtimeFence,
+      switched: args.switched
     })
     const result = await deps.send({
       ...mutation,
@@ -104,6 +106,8 @@ export async function sendUsageLimitContinue(args: {
         if (
           !current ||
           attemptIdentity(current) !== attemptIdentity(cut) ||
+          current.signedOut?.at !== cut.signedOut?.at ||
+          current.signedOut?.fence !== cut.signedOut?.fence ||
           !eligible(id, current) ||
           (await holds.moveBlocked(id, current)) ||
           !holds.bindingHolds(id, deps.host, binding) ||

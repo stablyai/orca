@@ -15,6 +15,7 @@ export async function usageLimitContinueMutation(input: {
   cut: Pick<HostUsageLimitCut, 'turnItemId' | 'resetsAt'> & SwitchReset
   at: number
   expectedRuntimeFence: number
+  switched?: boolean
 }) {
   const { sessionId, cut } = input
   const claim = await connectorClaimFor(sessionId, { turnId: cut.turnItemId, kind: 'usage_limit' })
@@ -33,7 +34,7 @@ export async function usageLimitContinueMutation(input: {
       ...(claim ? { connectorClaim: claim } : {})
     },
     usageLimitContinuationOfTurnItemId: cut.turnItemId,
-    ...(cut.resetFromSwitch && cut.resetsAt !== undefined
+    ...((cut.resetFromSwitch || input.switched) && cut.resetsAt !== undefined
       ? {
           usageLimitContinuation: {
             turnItemId: cut.turnItemId,

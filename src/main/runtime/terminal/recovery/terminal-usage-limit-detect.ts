@@ -1,7 +1,9 @@
+import { automaticAccountSwitchReasonText } from '../../../providers/accounts/automatic-switch-reason'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { usageLimitResetsAt } from '../../../../shared/agent-session/failures/agent-session-usage-limit'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
+import { isAntigravityPredictionPermissionDeniedText } from '../../../acp/acp-dialects/antigravity-executor-error'
 import { antigravityQuotaFailure } from '../../../acp/acp-dialects/antigravity-quota-notice'
 import { agyQuotaGroup } from '../../../antigravity/agy-quota-group'
 import {
@@ -11,6 +13,7 @@ import {
 import { codexUsageLimitResetFromText } from '../../../codex/structured/catalog/codex-usage-limits'
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
 import type {
+  AutomaticAccountSwitchResult,
   AutomaticSwitchAdapter,
   AutomaticSwitchProvider,
   AutomaticSwitchTerminalLimit
@@ -82,14 +85,20 @@ export function detectAntigravityTerminalUsageLimit(
   now: number
 ): AutomaticSwitchTerminalLimit | null {
   const msg = row.mainAgent?.outcome === 'failure' ? row.mainAgent.failure?.message : undefined
-  const quota = msg ? antigravityQuotaFailure(msg, row.mainAgent?.stateStartedAt ?? now) : null
-  return quota
-    ? {
-        ...(quota.usageLimit?.resetsAt !== undefined && {
-          resetsAt: quota.usageLimit.resetsAt
-        }),
-        group: agyQuotaGroup(row.model)
-      }
+  if (!msg || row.turnEndDisposition === 'ambiguous') {
+    return null
+  }
+  const quota = antigravityQuotaFailure(msg, row.mainAgent?.stateStartedAt ?? now)
+  if (quota) {
+    return {
+      ...(quota.usageLimit?.resetsAt !== undefined && {
+        resetsAt: quota.usageLimit.resetsAt
+      }),
+      group: agyQuotaGroup(row.model)
+    }
+  }
+  return isAntigravityPredictionPermissionDeniedText(msg)
+    ? { group: agyQuotaGroup(row.model), cause: 'prediction-denied' }
     : null
 }
 
@@ -167,7 +176,8 @@ export function buildTerminalSwitchCut(args: {
       chain: 0,
       turnItemId: String(turnEndedAt),
       turnEndedAt,
-      ...(limit.resetsAt !== undefined && { resetsAt: limit.resetsAt })
+      ...(limit.resetsAt !== undefined && { resetsAt: limit.resetsAt }),
+      ...(limit.cause === 'prediction-denied' && { switchOnly: true as const })
     },
     home,
     ...(account !== null && { launchedAccountId: account })
@@ -192,7 +202,7 @@ export function noteLocalTerminalLimit(
   startedAt: number,
   isTurnEnd: boolean
 ): void {
-  if (row && adapter && limit !== null) {
+  if (row && adapter && limit !== null && limit.cause !== 'prediction-denied') {
     noteTerminalLimitReached({
       deduper,
       paneKey,
@@ -217,7 +227,7 @@ export function noteDisabledOrRemoteTerminalLimit(
   switchingEnabled: boolean
 ): void {
   const detected = row ? detectTerminalUsageLimit(row, now) : null
-  if (row && detected) {
+  if (row && detected && detected.limit.cause !== 'prediction-denied') {
     noteTerminalLimitReached({
       deduper,
       paneKey,
@@ -229,4 +239,60 @@ export function noteDisabledOrRemoteTerminalLimit(
       switchingEnabled
     })
   }
+}
+export async function runSerializedTerminalSwitch<T>(
+  inFlightByProvider: Map<AutomaticSwitchProvider, Promise<T | undefined>>,
+  provider: AutomaticSwitchProvider,
+  hostAccount: () => string | null,
+  account: string | null,
+  canStart: () => boolean,
+  start: () => Promise<T | undefined>
+): Promise<{ result: T | undefined; aborted: boolean }> {
+  // The account service records each waiting Antigravity pane's own switch history.
+  if (provider === 'antigravity' && hostAccount() === account) {
+    return canStart()
+      ? { result: await start(), aborted: false }
+      : { result: undefined, aborted: true }
+  }
+  let result: T | undefined
+  for (
+    let attempt = 0;
+    attempt < 2 && result === undefined && hostAccount() === account;
+    attempt++
+  ) {
+    const inFlight = inFlightByProvider.get(provider)
+    if (inFlight) {
+      result = await inFlight
+      if (attempt === 0) {
+        continue
+      }
+      break
+    }
+    if (!canStart()) {
+      return { result: undefined, aborted: true }
+    }
+    const switchPromise = start()
+    inFlightByProvider.set(provider, switchPromise)
+    try {
+      result = await switchPromise
+    } finally {
+      if (inFlightByProvider.get(provider) === switchPromise) {
+        inFlightByProvider.delete(provider)
+      }
+    }
+    break
+  }
+  return { result, aborted: false }
+}
+export function terminalSwitchReasonOutcome(
+  result: AutomaticAccountSwitchResult | undefined,
+  label: string,
+  suppressReasonText = false
+): TerminalLimitSwitchOutcome | undefined {
+  if (!result || !('reasons' in result)) {
+    return undefined
+  }
+  const reason = suppressReasonText ? undefined : result.reasons[0]?.reason
+  const reasonText = reason && automaticAccountSwitchReasonText(reason, label)
+  return reasonText ? { outcome: 'unmoved', reasonText } : { outcome: 'unmoved' }
 }

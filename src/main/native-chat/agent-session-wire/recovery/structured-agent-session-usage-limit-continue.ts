@@ -158,6 +158,7 @@ export class StructuredAgentSessionUsageLimitContinue {
       !this.disposed &&
       read &&
       !read.signedOut &&
+      !read.switchOnly &&
       read.turnEndedAt !== undefined &&
       read.turnEndedAt >= this.startedAt
     ) {
@@ -201,7 +202,7 @@ export class StructuredAgentSessionUsageLimitContinue {
   ): AgentSessionStatusSummary['usageLimitContinue'] => {
     const active = this.activeCut(id, read)
     this.noteLimitReached(id, active)
-    this.noteLimitedCut(id, active?.signedOut ? null : active)
+    this.noteLimitedCut(id, active?.signedOut || active?.switchOnly ? null : active)
     return resolveUsageLimitReadState({
       deps: this.deps,
       holds: this.holds,
@@ -250,6 +251,8 @@ export class StructuredAgentSessionUsageLimitContinue {
   private continuable = (id: string, cut: HostUsageLimitCut): boolean =>
     !this.disposed &&
     usageLimitCutContinuable(this.deps.host, id, cut) &&
+    (!cut.switchOnly ||
+      (this.deps.accountSwitch?.active() === true && this.holds.isSwitchedMove(id, cut))) &&
     isSignedOutContinueAllowed(this.deps.host, id, cut)
 
   private updateCancel = (

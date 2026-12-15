@@ -37,6 +37,8 @@ export type HostUsageLimitFailedContinue = {
   cause?: HostUsageLimitOnwardCause
   /** Latest failure's quota reset time when `cause === 'quota'` reported one. */
   resetsAt?: number
+  /** Latest failed continuation turn id when the onward failure ended a turn. */
+  turnItemId?: string
 }
 
 /** A cut as the host's sweep reads it: with the chain that led to it and the runtime fence that
