@@ -24,7 +24,11 @@ import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { taskFolderCreationBase } from './task-folder-git'
 import { materializeTaskCompanions } from './materialize-task-companions'
 import { rollbackTaskFolderItems, type TaskFolderRollbackItem } from './task-folder-rollback'
-import { linkNestedCompanion } from './link-nested-companion'
+import {
+  linkNestedCompanion,
+  type NestedCompanionLink,
+  rollbackNestedLinks
+} from './link-nested-companion'
 import { assignUniqueSegments } from './member-folder-names'
 
 export type ResolvedWorktreeMember = {
@@ -178,6 +182,7 @@ export async function materializeCompanionMembersForWorktree(args: {
   staleBaseWarning?: string
   taskFolderRoot: string
   members: TaskFolderMemberCheckout[]
+  nestedLinks: NestedCompanionLink[]
 }> {
   const { plan, taskRootPath, anchorCheckoutPath, branchName, memberBaseBranches } = args
   const taskFolderId = crypto.randomUUID()
@@ -202,6 +207,7 @@ export async function materializeCompanionMembersForWorktree(args: {
     }
   ]
   const rollbacks: TaskFolderRollbackItem[] = []
+  const nestedLinks: NestedCompanionLink[] = []
 
   try {
     // Also copy anchor repo's orca.yaml worktree.include files if configured.
@@ -223,13 +229,14 @@ export async function materializeCompanionMembersForWorktree(args: {
     })
     for (const companion of companions) {
       if (companion.kind === 'git') {
-        const linkedInsideAnchor = await linkNestedCompanion(
+        const link = await linkNestedCompanion(
           plan.anchor.sourcePath,
           anchorCheckoutPath,
           companion.sourcePath,
           companion.checkoutPath
         )
-        if (linkedInsideAnchor) {
+        if (link) {
+          nestedLinks.push(link)
           companion.linkedInsideAnchor = true
         }
       }
@@ -256,9 +263,11 @@ export async function materializeCompanionMembersForWorktree(args: {
       ...(warnings.length ? { staleBaseWarning: warnings.join(' ') } : {}),
       taskFolderId,
       taskFolderRoot: taskRootPath,
+      nestedLinks,
       members
     }
   } catch (error) {
+    await rollbackNestedLinks(nestedLinks)
     await rollbackTaskFolderItems(rollbacks, taskRootPath)
     throw error
   }

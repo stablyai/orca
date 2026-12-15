@@ -3,7 +3,10 @@ import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import { resolveRemoteTrackingBase } from '../../repositories/remote-tracking-base-resolution'
 import { RuntimeRemoteFetchController } from '../../repositories/runtime-remote-fetch-controller'
 import { runRemoteTrackingBaseFetch } from '../../repositories/runtime-remote-tracking-base-fetch'
-import { trackSameNameRemoteBase } from '../../../git/worktrees/creation/worktree-add'
+import {
+  persistWorktreeCreationBase,
+  trackSameNameRemoteBase
+} from '../../../git/worktrees/creation/worktree-add'
 import { refuseWslHostWindowsDrivePath } from '../../terminal/launch/wsl-host-windows-drive-guard'
 import { getErrorCode } from '../../../git/worktrees/worktree-operation-options'
 import { getLocalWorktreePathAccess } from '../../../workspaces/removal/local-worktree-filesystem'
@@ -151,7 +154,7 @@ async function inferRefreshedStart(args: MemberBase): Promise<MemberStart | unde
   }
   const oid = await runTaskFolderGit(repoPath, ['rev-parse', '--verify', `${base.ref}^{commit}`])
   await runTaskFolderGit(repoPath, ['merge-base', '--is-ancestor', 'HEAD', oid])
-  return { ref: base.ref, oid }
+  return (await isTaskFolderGitDirty(repoPath)) ? undefined : { ref: base.ref, oid }
 }
 
 export async function resolveTaskFolderMemberBaseRef(
@@ -265,10 +268,8 @@ export async function addTaskFolderGitMember(
     : await taskFolderCreationBase(args.repoPath, requested?.ref)
   const base = requested?.oid ?? start ?? requested?.ref
   const distro = parseWslUncPath(args.repoPath)?.distro
-  const { statPath } = getLocalWorktreePathAccess(
-    distro ? { wslDistro: distro } : {},
-    args.checkoutPath
-  )
+  const options = distro ? { wslDistro: distro } : {}
+  const { statPath } = getLocalWorktreePathAccess(options, args.checkoutPath)
   if (!(await isWorktreePathMissing(args.checkoutPath, statPath))) {
     throw new Error(`Task folder checkout path is already in use: ${args.checkoutPath}`)
   }
@@ -302,9 +303,11 @@ export async function addTaskFolderGitMember(
     throw error
   }
   args.rollbacks.push(rollback)
+  // Only a named base can prove another ref retains this commit during cleanup.
+  if (start?.startsWith('refs/')) {
+    await persistWorktreeCreationBase(args.checkoutPath, branch, start, options)
+  }
   if (base?.startsWith('refs/remotes/')) {
-    const wslDistro = parseWslUncPath(args.checkoutPath)?.distro
-    const options = wslDistro ? { wslDistro } : {}
     const remoteTrackingBase = await resolveRemoteTrackingBase(args.repoPath, base, options)
     await trackSameNameRemoteBase(
       args.checkoutPath,

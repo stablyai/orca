@@ -1,5 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
+import { readCheckoutMarkerIdentity } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { resolveExpectedBranchOid } from '../../../git/worktrees/creation/worktree-add-missing-registration'
 import { findRegisteredWorktreeAtPath } from '../../../git/worktrees/creation/worktree-registered-at-path'
@@ -8,6 +10,7 @@ import { normalizeLocalBranchRef } from '../../../git/worktrees/worktree-operati
 import { removeWorktree } from '../../../git/worktrees/removal/worktree-removal'
 import type { LocalGitExecOptions } from '../../../git/refs/resolution/repo-default-base-ref'
 import { isTaskFolderGitDirty, runTaskFolderGit } from './task-folder-git'
+import { rollbackNestedLinks, type NestedCompanionLink } from './link-nested-companion'
 import { removeSymlinkOrJunction } from './task-folder-symlink'
 
 export type GitRollback = {
@@ -27,13 +30,42 @@ export type TaskFolderRollbackItem =
 
 export async function rollbackTaskAnchor(
   repoPath: string,
-  checkoutPath: string,
+  anchor: Pick<GitWorktreeInfo, 'path' | 'branch' | 'head'>,
   deleteBranch: boolean,
-  options: LocalGitExecOptions
+  options: LocalGitExecOptions,
+  expectedMarker: string | undefined,
+  nestedLinks: readonly NestedCompanionLink[] = []
 ): Promise<void> {
-  if (!(await isTaskFolderGitDirty(checkoutPath, true))) {
-    await removeWorktree(repoPath, checkoutPath, false, { ...options, deleteBranch })
+  const checkoutPath = anchor.path
+  const isOriginal = async () => {
+    if (
+      !expectedMarker ||
+      (await readCheckoutMarkerIdentity(checkoutPath, options)) !== expectedMarker
+    ) {
+      return false
+    }
+    const registered = await findRegisteredWorktreeAtPath(repoPath, checkoutPath, options)
+    return (
+      registered &&
+      registered.head === anchor.head &&
+      normalizeLocalBranchRef(registered.branch) === normalizeLocalBranchRef(anchor.branch)
+    )
   }
+  if (!(await isOriginal())) {
+    return
+  }
+  await rollbackNestedLinks(nestedLinks)
+  await removeWorktree(repoPath, checkoutPath, false, {
+    ...options,
+    deleteBranch,
+    expectedMarker,
+    knownRemovedWorktree: anchor,
+    beforeCheckoutDelete: async () => {
+      if (!(await isOriginal()) || (await isTaskFolderGitDirty(checkoutPath, true))) {
+        throw new Error('Preserving changed task anchor during rollback')
+      }
+    }
+  })
 }
 
 async function rollbackGitMember(item: GitRollback): Promise<void> {

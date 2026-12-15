@@ -13,7 +13,8 @@ import type {
   ResolvedWorktreeMember
 } from './project-worktree-companion-members'
 import { memberPathKey } from './member-folder-names'
-import { linkLooseFiles } from './link-loose-files'
+import { linkLooseFiles, rollbackLooseFiles, type LooseFileRollback } from './link-loose-files'
+import { assertRealTaskFolderRoot, verifyTaskFolderRootIdentity } from './task-folder-symlink'
 
 function pathsOverlap(left: string, right: string): boolean {
   const a = memberPathKey(left)
@@ -75,7 +76,12 @@ export async function materializePlainFolderTaskFolder(args: {
   const taskFolderId = crypto.randomUUID()
   const rollbacks: TaskFolderRollbackItem[] = []
   const usedRelativePaths = new Set<string>()
+  const looseEntries: LooseFileRollback[] = []
   await fs.mkdir(taskRootPath, { recursive: true })
+  const root = await assertRealTaskFolderRoot(taskRootPath)
+  if (!root) {
+    throw new Error('Task folder disappeared during creation')
+  }
 
   try {
     await preflightMemberOverrides(plan, memberBaseBranches)
@@ -94,7 +100,8 @@ export async function materializePlainFolderTaskFolder(args: {
     const linkedRootEntries = await linkLooseFiles(
       plan.anchor.sourcePath,
       taskRootPath,
-      usedRelativePaths
+      usedRelativePaths,
+      looseEntries
     )
 
     const now = Date.now()
@@ -123,8 +130,13 @@ export async function materializePlainFolderTaskFolder(args: {
       linkedRootEntries
     }
   } catch (error) {
-    await rollbackTaskFolderItems(rollbacks, taskRootPath)
-    await fs.rmdir(taskRootPath).catch(() => undefined)
+    if (await verifyTaskFolderRootIdentity(root).catch(() => false)) {
+      await rollbackLooseFiles(root, looseEntries)
+      await rollbackTaskFolderItems(rollbacks, taskRootPath)
+      if (await verifyTaskFolderRootIdentity(root).catch(() => false)) {
+        await fs.rmdir(taskRootPath).catch(() => undefined)
+      }
+    }
     throw error
   }
 }
