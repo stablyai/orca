@@ -117,5 +117,8 @@ export type ExternalConversationLink = {
   /** The turn (as its conversation numbers it) whose "Left this thread" line Orca still owes
    *  the thread, saved with the mute so a restart still posts it. Main-process data. */
   leaveLine?: number
+  /** Slack: the channel thread (`T:C:ts`) a conversation whose id names none answers, as an
+   *  automation run's `trigger:` conversation. Main-process data. */
+  slackThread?: string
   createdAt: number
 }
