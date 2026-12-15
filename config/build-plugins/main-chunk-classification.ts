@@ -88,6 +88,7 @@ export type MainChunkGraphSets = {
   profileIndexIds: Set<string>
   unpackedWorkerIds: Set<string>
   packedWorkerIds: Set<string>
+  packedWorkerGroups: { name: string; ids: Set<string> }[]
   backendIds: Set<string>
   backendStaticIds: Set<string>
   backendUsageIds: Set<string>
@@ -218,7 +219,10 @@ export function classifyMainBuildModule(
     if (normalizedId.includes('/node_modules/pdfjs-dist/')) {
       return 'packed-workers-pdf'
     }
-    return isMainStatic ? 'packed-workers-startup' : 'packed-workers'
+    if (isMainStatic) {
+      return 'packed-workers-startup'
+    }
+    return sets.packedWorkerGroups.find((group) => group.ids.has(id))?.name ?? 'packed-workers'
   }
   if (sets.backendIds.has(id)) {
     if (sets.backendStaticIds.has(id)) {

@@ -21,6 +21,7 @@ import {
   normalizeModulePath,
   PACKED_BACKEND_LAZY_DOMAIN_CHUNKS,
   PACKED_LAZY_CHUNK_PREFIX,
+  PACKED_WORKER_GROUPS,
   SESSION_SCANNER_WORKER_ENTRY_NAMES,
   STT_WORKER_ENTRY_NAMES,
   UNPACKED_CHUNK_PREFIX,
@@ -176,6 +177,10 @@ export function createMainChunkGrouping(): MainChunkGrouping {
           UNPACKED_MAIN_WORKER_ENTRY_NAMES.filter((name) => name !== 'daemon-entry')
         ),
         packedWorkerIds: reachableFor(PACKED_WORKER_ENTRY_NAMES),
+        packedWorkerGroups: PACKED_WORKER_GROUPS.map(({ name, entries }) => ({
+          name,
+          ids: reachableFor(entries)
+        })),
         backendIds,
         backendStaticIds: collectReachableModules(idsFor(['backend-entry']), getModuleInfo, false),
         backendUsageIds: usageServiceModuleId

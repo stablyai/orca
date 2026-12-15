@@ -86,6 +86,21 @@ export const ZOD_LIGHT_WORKER_ENTRY_NAMES = [
   'foreign-sqlite-reader-entry'
 ] as const
 
+// Keep unrelated imports out of workers that would otherwise share packed-workers.
+export const PACKED_WORKER_GROUPS = [
+  { name: 'packed-worker-usage', priority: 27, entries: ['usage-scan-worker-entry'] },
+  {
+    name: 'packed-worker-cookies',
+    priority: 26.5,
+    entries: ['browser-cookie-source-sites-worker-entry']
+  },
+  {
+    name: 'packed-worker-accounts',
+    priority: 26,
+    entries: ['claude-profile-setup-worker-entry', 'codex-account-copies-worker-entry']
+  }
+] as const
+
 export const PACKED_LAZY_CHUNK_PREFIX = 'main-lazy-'
 export const PACKED_BACKEND_LAZY_CHUNK_PREFIX = 'packed-backend-lazy-'
 
@@ -190,6 +205,7 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: 'packed-worker-zodfree', priority: 31 },
   { name: 'packed-workers-pdf', priority: 30 },
   { name: 'packed-workers-startup', priority: 28 },
+  ...PACKED_WORKER_GROUPS,
   { name: 'packed-workers', priority: 25 },
   { name: 'packed-backend-bootstrap', priority: 24.8 },
   { name: 'packed-backend-usage', priority: 24.6 },
