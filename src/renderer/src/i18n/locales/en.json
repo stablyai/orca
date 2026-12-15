@@ -27776,9 +27776,6 @@
   "accounts": {
     "directory": {
       "selected": "Current accounts",
-      "keep": "Running sessions stay on the previous account.",
-      "restart": "Eligible sessions restart on the new account, interrupting any work in progress.",
-      "restartAgy": "Busy sessions stop their work and restart. Sessions without a saved chat start a new one.",
       "multiple": "{{value0}} active",
       "usageOnly": "Usage only",
       "copyClaude": "Copy Claude sign-in link",
@@ -27950,7 +27947,6 @@
         "strandedOther": "{{count}} Antigravity sessions may still be on {{previous}}. Restart them manually to switch.",
         "settingTitle": "Running Antigravity terminals",
         "settingDescription": "Idle resumable sessions move automatically. Busy sessions or ones without a saved chat stay running with an option to restart.",
-        "unsavedLogin": "agy's earlier login",
         "freshRestarts_one": "{{count}} starts a new conversation, because Orca doesn't know which one it was in.",
         "freshRestarts_other": "{{count}} start new conversations, because Orca doesn't know which ones they were in."
       },
@@ -28009,9 +28005,6 @@
           "restart": "restart",
           "running": "running"
         },
-        "settingAsk": "Restart idle sessions",
-        "settingRestart": "Always restart",
-        "settingKeep": "Never restart",
         "restartingOne": "Restarting 1 Claude session on {{account}}",
         "restartingOther": "Restarting {{count}} Claude sessions on {{account}}",
         "groupOnAccount": "Running on {{account}}",
