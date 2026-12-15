@@ -146,6 +146,18 @@ describe('Codex standalone generated images', () => {
     expect(decoded.map((message) => message.id)).toEqual(['ig_2'])
   })
 
+  it('labels an unfinished generation as generating', () => {
+    const line = responseItem({
+      type: 'image_generation_call',
+      id: 'g',
+      status: 'in_progress',
+      result: ''
+    })
+    expect(decodeCodexTranscriptLine(line, 'x')?.blocks).toEqual([
+      { type: 'text', text: 'Generating image…', presentation: 'image-operation' }
+    ])
+  })
+
   it('fails closed on oversized or corrupt image data', () => {
     const [oversized, corrupt] = decodeAll([
       responseItem({
