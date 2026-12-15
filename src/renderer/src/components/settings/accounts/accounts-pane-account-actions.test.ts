@@ -2,20 +2,20 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import {
   CODEX_LOGIN_CANCELLED_MESSAGE,
-  CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE
+  CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE as codexMessage
 } from '../../../../../shared/agent-accounts/codex/codex-auth-errors'
-import { CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE } from '../../../../../shared/agent-accounts/claude/claude-sign-in-link'
+import { CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE as claudeMessage } from '../../../../../shared/agent-accounts/claude/claude-sign-in-link'
 import {
   createClaudeAccountActionRunner,
   createCodexAccountActionRunner,
-  registerAccountRunners
+  createRetryTarget
 } from './accounts-pane-account-actions'
 import { i18n } from '@/i18n/i18n'
 import {
-  getClaudeOnboardingSignInErrorDescription,
-  getCodexOnboardingSignInErrorDescription,
-  isClaudeSignInClosedEarly,
-  isCodexSignInClosedEarly
+  getClaudeOnboardingSignInErrorDescription as claudeError,
+  getCodexOnboardingSignInErrorDescription as codexError,
+  isClaudeSignInClosedEarly as claudeClosed,
+  isCodexSignInClosedEarly as codexClosed
 } from '@/lib/provider-accounts/provider-account-action-errors'
 
 const mocks = vi.hoisted(() => ({
@@ -37,7 +37,7 @@ function pane(label: string | null, activeAccountId: string | null = null) {
   const setCodexAction = vi.fn()
   const setCodexAccounts = vi.fn()
   const isCurrentAccountOwner = vi.fn(() => true)
-  const context: Parameters<typeof createCodexAccountActionRunner>[0] = {
+  const context = {
     settings: getDefaultSettings('/tmp'),
     accountOwner:
       label === null ? { kind: 'local' } : { kind: 'environment', environmentId: 'paired' },
@@ -50,25 +50,38 @@ function pane(label: string | null, activeAccountId: string | null = null) {
     fetchSettings: vi.fn(),
     recordFeatureInteraction: vi.fn(),
     isCurrentAccountOwner
-  }
+  } satisfies Parameters<typeof createCodexAccountActionRunner>[0]
   const run = createCodexAccountActionRunner(context)
   const setClaudeAccounts = vi.fn()
-  const claude = createClaudeAccountActionRunner({
+  const claudeContext = {
     ...context,
     claudeAccounts: { accounts: [], activeAccountId },
     setClaudeAccounts,
     setClaudeAction: vi.fn()
-  })
-  const mount = () => registerAccountRunners('local', { codex: run, claude })
-  return {
-    run,
-    claude,
-    mount,
-    setClaudeAccounts,
-    setCodexAction,
-    setCodexAccounts,
-    isCurrentAccountOwner
   }
+  const claude = createClaudeAccountActionRunner(claudeContext)
+  const register = createRetryTarget('local')
+  const mount = (loading?: 'codex' | 'claude') => {
+    const empty = { accounts: [], activeAccountId: null }
+    return register(
+      {
+        codex:
+          loading === 'codex'
+            ? createCodexAccountActionRunner({ ...context, codexAccounts: empty })
+            : run,
+        claude:
+          loading === 'claude'
+            ? createClaudeAccountActionRunner({ ...claudeContext, claudeAccounts: empty })
+            : claude
+      },
+      {
+        codexAccountsLoaded: loading !== 'codex',
+        claudeAccountsLoaded: loading !== 'claude',
+        rosterFailed: false
+      }
+    )
+  }
+  return { ...context, run, claude, mount, setClaudeAccounts }
 }
 
 describe('Account failure toasts', () => {
@@ -118,7 +131,7 @@ describe('Account failure toasts', () => {
 
   it('routes retry through the remounted pane with its live active account', async () => {
     const retired = pane(null, 'a')
-    const add = failedAdd(CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE)
+    const add = failedAdd(codexMessage)
     const unmount = retired.mount()
     await retired.run('adding', add)
     unmount()
@@ -126,16 +139,16 @@ describe('Account failure toasts', () => {
     retry()
     expect(add).toHaveBeenCalledOnce()
     const live = pane(null, 'b')
-    const dispose = live.mount()
-    const pending = live.run('adding', async () => {
-      throw new Error(CODEX_LOGIN_CANCELLED_MESSAGE)
-    })
+    const stopLoading = live.mount('codex')
     retry()
     expect(add).toHaveBeenCalledOnce()
-    await pending
+    stopLoading()
+    const dispose = live.mount()
+    expect(add).toHaveBeenCalledTimes(2)
     retry()
+    expect(add).toHaveBeenCalledTimes(2)
     await vi.waitFor(() => expect(live.setCodexAccounts).toHaveBeenCalledWith(result))
-    expect(live.setCodexAction.mock.calls).toEqual([['adding'], ['idle'], ['adding'], ['idle']])
+    expect(live.setCodexAction.mock.calls).toEqual([['adding'], ['idle']])
     dispose()
     expect(retired.setCodexAccounts).not.toHaveBeenCalled()
     expect(mocks.markRestart).toHaveBeenCalledWith(
@@ -146,11 +159,15 @@ describe('Account failure toasts', () => {
   it('passes the current Claude account to session handling after a remount', async () => {
     const retired = pane(null, 'a')
     const unmount = retired.mount()
-    await retired.claude('adding', failedAdd(CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE))
+    const add = failedAdd(claudeMessage)
+    await retired.claude('adding', add)
     unmount()
     const live = pane(null, 'b')
-    const dispose = live.mount()
+    const stopLoading = live.mount('claude')
     mocks.toastError.mock.calls[0][1].action.onClick()
+    expect(add).toHaveBeenCalledOnce()
+    stopLoading()
+    const dispose = live.mount()
     await vi.waitFor(() => expect(mocks.handleClaudeSwitch).toHaveBeenCalledOnce())
     expect(mocks.handleClaudeSwitch.mock.calls[0]).toMatchObject([
       { before: { accountId: 'b' }, after: { accountId: 'c' } }
@@ -167,18 +184,8 @@ describe('Account failure toasts', () => {
     try {
       await i18n.changeLanguage('x-pseudo')
       for (const [provider, message, matches, describeError] of [
-        [
-          'Codex',
-          CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE,
-          isCodexSignInClosedEarly,
-          getCodexOnboardingSignInErrorDescription
-        ],
-        [
-          'Claude',
-          CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE,
-          isClaudeSignInClosedEarly,
-          getClaudeOnboardingSignInErrorDescription
-        ]
+        ['Codex', codexMessage, codexClosed, codexError],
+        ['Claude', claudeMessage, claudeClosed, claudeError]
       ] as const) {
         const channel = `${provider.toLowerCase()}Accounts:add`
         for (const prefix of [

@@ -32,7 +32,7 @@ import type {
 } from './accounts-pane-types'
 import { EMPTY_WSL_DISTROS, getSelectedAccountRuntime } from './scope/accounts-pane-runtime'
 import { getRuntimeSentenceLabel } from '../../../lib/provider-accounts/account-runtime-label'
-import { createAccountsPaneRunners, registerAccountRunners } from './accounts-pane-account-actions'
+import { createAccountsPaneRunners, createRetryTarget } from './accounts-pane-account-actions'
 import { renderAccountsLocationSection } from './scope/accounts-pane-location-section'
 import { isSystemDefaultActive } from './scope/system-default-lanes'
 import { renderClaudeAccountsSection } from './claude/accounts-pane-claude-section'
@@ -225,13 +225,11 @@ export function AccountsPane({
       fetchSettings: appStoreActions.fetchSettings,
       recordFeatureInteraction
     })
+  const [register] = useState(() => createRetryTarget(accountOwnerKey))
   useLayoutEffect(() => {
     currentAccountOwnerKeyRef.current = accountOwnerKey
-    return registerAccountRunners(accountOwnerKey, {
-      codex: runCodexAccountAction,
-      claude: runClaudeAccountAction
-    })
-  }, [accountOwnerKey, runCodexAccountAction, runClaudeAccountAction])
+    return register({ codex: runCodexAccountAction, claude: runClaudeAccountAction }, roster)
+  })
   const baseModel: AccountsPaneSectionModel = {
     settings,
     accountOrder: accountOrder && {

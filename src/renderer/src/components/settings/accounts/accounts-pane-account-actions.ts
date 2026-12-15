@@ -25,14 +25,7 @@ import type {
   CodexAccountActionRunner
 } from './accounts-pane-types'
 import type { LocalAccountRuntime } from '../../../lib/provider-accounts/account-runtime-label'
-import {
-  getClaudeAccountErrorDescription,
-  getCodexAccountErrorDescription,
-  isClaudeAccountCancellation,
-  isClaudeSignInClosedEarly,
-  isCodexAccountCancellation,
-  isCodexSignInClosedEarly
-} from '../../../lib/provider-accounts/provider-account-action-errors'
+import * as errors from '@/lib/provider-accounts/provider-account-action-errors'
 import { getClaudeAccountLabel } from '@/lib/provider-accounts/claude-account-label'
 import { handleRunningClaudeSessionsAfterSwitch } from '@/lib/provider-accounts/claude-account-switch-sessions'
 import { createAccountRenameRunner, type AccountRenameContext } from './account-rename-runner'
@@ -40,28 +33,45 @@ import { PartialAccountUpdateError, toRuntimeList } from './accounts-pane-partia
 
 type ActionSetter = Dispatch<SetStateAction<ProviderAccountAction>>
 type PaneRunners = { codex: CodexAccountActionRunner; claude: ClaudeAccountActionRunner }
-const mounted: (PaneRunners & { key: string })[] = []
-export function registerAccountRunners(key: string, runners: PaneRunners): () => void {
-  const pane = { key, ...runners }
-  mounted.push(pane)
-  return () => {
-    const index = mounted.indexOf(pane)
-    if (index !== -1) {
-      mounted.splice(index, 1)
+type Provider = keyof PaneRunners
+type Retry = (runners: PaneRunners) => void
+type Roster = { codexAccountsLoaded: boolean; claudeAccountsLoaded: boolean; rosterFailed: boolean }
+const mounted = new Set<{ key: string; retry: (provider: Provider, run: Retry) => void }>()
+
+export function createRetryTarget(key: string) {
+  const waiting = new Map<Provider, Retry>()
+  return (runners: PaneRunners, roster: Roster) => {
+    const retry = (provider: Provider, run: Retry) => {
+      if (roster[`${provider}AccountsLoaded`]) {
+        waiting.delete(provider)
+        run(runners)
+      } else if (roster.rosterFailed) {
+        waiting.delete(provider)
+      } else {
+        waiting.set(provider, run)
+      }
     }
+    const pane = { key, retry }
+    mounted.add(pane)
+    waiting.forEach((run, provider) => retry(provider, run))
+    return () => void mounted.delete(pane)
   }
 }
 
 const pending = new Set<string>()
-function trackAction(
-  provider: keyof PaneRunners,
-  owner: RuntimeClientTarget,
-  setAction: ActionSetter
-) {
+function trackAction(provider: Provider, owner: RuntimeClientTarget, setAction: ActionSetter) {
   const key = getProviderAccountsOwnerKey(owner)
   const id = `${provider}:${key}`
   return {
-    current: () => mounted.findLast((pane) => pane.key === key),
+    showRetry: (title: string, run: Retry) => {
+      const label = translate('auto.store.slices.runtime.status.tryAgain', 'Try again')
+      const onClick = () => [...mounted].findLast((pane) => pane.key === key)?.retry(provider, run)
+      toast.error(title, {
+        duration: 10_000,
+        classNames: INLINE_ACTION_CLASS_NAMES,
+        action: { label, onClick }
+      })
+    },
     begin: (action: ProviderAccountAction) => {
       if (pending.has(id)) {
         return false
@@ -75,15 +85,6 @@ function trackAction(
       setAction('idle')
     }
   }
-}
-
-const toastSignInClosedEarly = (title: string, onRetry: () => void): void => {
-  const label = translate('auto.store.slices.runtime.status.tryAgain', 'Try again')
-  toast.error(title, {
-    duration: 10_000,
-    classNames: INLINE_ACTION_CLASS_NAMES,
-    action: { label, onClick: onRetry }
-  })
 }
 
 type SharedActionContext = {
@@ -196,12 +197,12 @@ export function createCodexAccountActionRunner(
       }
       const error = failure instanceof PartialAccountUpdateError ? failure.cause : failure
       // Explicit cancellation and superseding logins are user actions, not failures.
-      if (isCodexAccountCancellation(error)) {
+      if (errors.isCodexAccountCancellation(error)) {
         return
       }
-      if (isCodexSignInClosedEarly(error)) {
-        return toastSignInClosedEarly(getCodexAccountErrorDescription(error), () => {
-          void tracker.current()?.codex(action, operation, actionRuntime)
+      if (errors.isCodexSignInClosedEarly(error)) {
+        return tracker.showRetry(errors.getCodexAccountErrorDescription(error), (pane) => {
+          void pane.codex(action, operation, actionRuntime)
         })
       }
       toast.error(
@@ -215,7 +216,7 @@ export function createCodexAccountActionRunner(
               'auto.components.settings.AccountsPane.5bf8764953',
               'Codex account update failed.'
             ),
-        { description: getCodexAccountErrorDescription(error) }
+        { description: errors.getCodexAccountErrorDescription(error) }
       )
     } finally {
       tracker.end()
@@ -294,12 +295,12 @@ export function createClaudeAccountActionRunner(
         showUpdatedToast()
       }
     } catch (error) {
-      if (isClaudeAccountCancellation(error)) {
+      if (errors.isClaudeAccountCancellation(error)) {
         return
       }
-      if (isClaudeSignInClosedEarly(error)) {
-        return toastSignInClosedEarly(getClaudeAccountErrorDescription(error), () => {
-          void tracker.current()?.claude(action, operation, actionRuntime)
+      if (errors.isClaudeSignInClosedEarly(error)) {
+        return tracker.showRetry(errors.getClaudeAccountErrorDescription(error), (pane) => {
+          void pane.claude(action, operation, actionRuntime)
         })
       }
       toast.error(
@@ -307,7 +308,7 @@ export function createClaudeAccountActionRunner(
           'auto.components.settings.AccountsPane.2743cdc0af',
           'Claude account update failed.'
         ),
-        { description: getClaudeAccountErrorDescription(error) }
+        { description: errors.getClaudeAccountErrorDescription(error) }
       )
     } finally {
       tracker.end()
