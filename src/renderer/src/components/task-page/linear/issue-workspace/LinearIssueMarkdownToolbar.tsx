@@ -1,4 +1,4 @@
-import React, { useCallback } from 'react'
+import React, { useCallback, useState } from 'react'
 import { useEditorState, type Editor } from '@tiptap/react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -17,8 +17,10 @@ import {
 } from 'lucide-react'
 
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
+import { Input } from '@/components/ui/input'
+import { applyRichMarkdownLinkSave } from '@/components/editor/rich-markdown/links/useLinkBubble'
 import { cn } from '@/lib/class-names'
-import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 
 type LinearIssueMarkdownToolbarButtonProps = {
@@ -59,34 +61,6 @@ function LinearIssueMarkdownToolbarButton({
 
 function LinearIssueMarkdownToolbarSeparator(): React.JSX.Element {
   return <div className="linear-issue-markdown-toolbar-separator" />
-}
-
-function applyLinearIssueLink(editor: Editor | null): void {
-  if (!editor) {
-    return
-  }
-  if (editor.isActive('link')) {
-    editor.chain().focus().unsetLink().run()
-    return
-  }
-
-  const previousHref = editor.getAttributes('link').href as string | undefined
-  const href = window.prompt(
-    translate('auto.components.LinearIssueMarkdownDescriptionEditor.5c16ec8f14', 'Link URL'),
-    previousHref ?? ''
-  )
-  if (href === null) {
-    editor.chain().focus().run()
-    return
-  }
-
-  const trimmed = href.trim()
-  if (!trimmed) {
-    editor.chain().focus().unsetLink().run()
-    return
-  }
-
-  editor.chain().focus().extendMarkRange('link').setLink({ href: trimmed }).run()
 }
 
 type ActiveFormat =
@@ -141,6 +115,12 @@ export function LinearIssueMarkdownToolbar({
   // the selector closes over `editor` so a new editor recomputes before its first transaction.
   const active =
     useEditorState({ editor, selector: () => readActiveFormats(editor) }) ?? readActiveFormats(null)
+  // Why: Electron has no window.prompt (it returns null), so the URL is asked for here.
+  const [linkDraft, setLinkDraft] = useState<string | null>(null)
+  const linkUrlLabel = t(
+    'auto.components.LinearIssueMarkdownDescriptionEditor.5c16ec8f14',
+    'Link URL'
+  )
 
   return (
     <div
@@ -255,18 +235,64 @@ export function LinearIssueMarkdownToolbar({
       >
         <Quote className="size-3.5" />
       </LinearIssueMarkdownToolbarButton>
-      <LinearIssueMarkdownToolbarButton
-        label={
-          active.link
-            ? t('auto.components.LinearIssueMarkdownDescriptionEditor.340160f4e8', 'Remove link')
-            : t('auto.components.LinearIssueMarkdownDescriptionEditor.632096eb1c', 'Link')
-        }
-        active={active.link}
-        disabled={disabled}
-        onClick={() => runCommand(applyLinearIssueLink)}
+      <Popover
+        open={linkDraft !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setLinkDraft(null)
+          }
+        }}
       >
-        <LinkIcon className="size-3.5" />
-      </LinearIssueMarkdownToolbarButton>
+        <PopoverAnchor asChild>
+          <span className="inline-flex">
+            <LinearIssueMarkdownToolbarButton
+              label={
+                active.link
+                  ? t(
+                      'auto.components.LinearIssueMarkdownDescriptionEditor.340160f4e8',
+                      'Remove link'
+                    )
+                  : t('auto.components.LinearIssueMarkdownDescriptionEditor.632096eb1c', 'Link')
+              }
+              active={active.link}
+              disabled={disabled}
+              onClick={() =>
+                runCommand((nextEditor) => {
+                  if (nextEditor.isActive('link')) {
+                    nextEditor.chain().focus().extendMarkRange('link').unsetLink().run()
+                  } else {
+                    setLinkDraft('')
+                  }
+                })
+              }
+            >
+              <LinkIcon className="size-3.5" />
+            </LinearIssueMarkdownToolbarButton>
+          </span>
+        </PopoverAnchor>
+        <PopoverContent align="end" className="w-72 p-2">
+          <form
+            className="flex items-center gap-2"
+            onSubmit={(event) => {
+              event.preventDefault()
+              const href = linkDraft?.trim()
+              setLinkDraft(null)
+              if (href && editor && !disabled) {
+                applyRichMarkdownLinkSave(editor, href)
+              }
+            }}
+          >
+            <Input
+              autoFocus
+              aria-label={linkUrlLabel}
+              placeholder="https://"
+              value={linkDraft ?? ''}
+              onChange={(event) => setLinkDraft(event.target.value)}
+              className="h-7 text-xs"
+            />
+          </form>
+        </PopoverContent>
+      </Popover>
     </div>
   )
 }
