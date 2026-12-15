@@ -18,7 +18,7 @@ import {
   stopDevApp,
   waitForStoreReady
 } from '../../../config/scripts/windows-apphang-repro/electron-dev-session.mjs'
-import { stopCopyDaemons } from '../../../config/scripts/performance/fleet-gate/fleet-gate-copies.mjs'
+import { stopCopyDaemonsConfirmed } from '../../../config/scripts/performance/fleet-gate/fleet-gate-copies.mjs'
 import {
   createCompletedOnboardingProfile,
   safeRemoveLocalDirectory
@@ -540,18 +540,16 @@ async function main() {
       report.appLogsTail = launched.logs.slice(-60)
     }
     // The terminal daemon runs detached in its own process group, so stopping the app never reaches it.
-    if (userDataDir && process.platform !== 'win32') {
-      try {
-        await stopCopyDaemons(userDataDir)
-      } catch (error) {
-        report.cleanupErrors.push(error instanceof Error ? error.message : String(error))
-      }
+    const stop =
+      userDataDir && process.platform !== 'win32' ? await stopCopyDaemonsConfirmed(userDataDir) : {}
+    if (stop.error) {
+      report.cleanupErrors.push(`kept ${userDataDir} (daemon cleanup unconfirmed): ${stop.error}`)
     }
     if (!args.keep) {
       if (fixture) {
         safeRemoveLocalDirectory(fixture.baseDir, report.cleanupErrors)
       }
-      if (userDataDir) {
+      if (userDataDir && !stop.error) {
         safeRemoveLocalDirectory(userDataDir, report.cleanupErrors)
       }
     }
