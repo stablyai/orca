@@ -37,7 +37,13 @@ export type ManualAccountSwitchBlockedGroup = {
   count: number
   message: string
 }
-export type ManualAccountSwitchCounts = { chats: number; terminals: number; workers: number }
+export type ManualAccountSwitchCounts = {
+  chats: number
+  terminals: number
+  workers: number
+  limitStopped?: number
+  busy?: number
+}
 export type ManualAccountSwitchResult = {
   decision: ManualAccountSwitchDecision
   provider: AutomaticAccountSwitchProvider
