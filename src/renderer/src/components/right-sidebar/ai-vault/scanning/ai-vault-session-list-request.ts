@@ -24,7 +24,7 @@ export type AiVaultSessionListRequest = {
   sessionLimit: AiVaultSessionLimit
 }
 
-/** `poll`: a list nobody asked for (focus, a new session, navigation); it never wakes a host. */
+/** `poll`: a list nobody asked for (focus, gesture-less navigation); it never wakes a host. */
 type AiVaultSessionListOptions = { force?: boolean; poll?: boolean; requestToken: string }
 
 export function aiVaultSessionListArgs(
