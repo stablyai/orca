@@ -27,6 +27,7 @@ import {
   patchLiveStatusCard,
   releaseTurnSlot
 } from './lark-status-cards'
+import { asLocalBridge } from '../external-conversations/external-conversation-local-bridge-watches'
 
 export { larkReplyAccount } from './lark-reply-drainer'
 
@@ -78,7 +79,7 @@ export class LarkBridge {
     if (!seam) {
       return
     }
-    this.unwatch = seam.watch(this.deps.host(), (event) => {
+    this.unwatch = seam.watch(asLocalBridge(this.deps.host()), (event) => {
       void this.handleSeamEvent(event).catch((err: unknown) =>
         console.warn('[lark-bridge] seam event error', err)
       )
