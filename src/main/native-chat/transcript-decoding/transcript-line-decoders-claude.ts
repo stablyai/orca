@@ -22,7 +22,7 @@ import { structuredAgentSessionStatusBlock } from '../../../shared/agent-session
 import {
   claudeMessageWithoutSyntheticText,
   isClaudeInjectedUserMessage,
-  isClaudeTaskNotificationTurnStart
+  isClaudeProviderDeliveryTurnStart
 } from '../../claude/structured/journal/claude-internal-message-content'
 import { NATIVE_CHAT_PROVIDER_TURN_START_PRESENTATION } from '../../../shared/native-chat/transcript/turns/native-chat-provider-turn-start'
 import { claudeLocalCommandReplyText } from '../../claude/transcripts/claude-local-command-reply'
@@ -177,15 +177,17 @@ export function decodeClaudeChatTranscriptLine(
   line: string,
   fallbackId: string
 ): NativeChatMessage | null {
-  const record = line.includes('task-notification') ? parseJsonObject(line) : null
-  const content = asRecord(record?.message)?.content
-  // One row per record: a notification that also settles a waiting call keeps its results instead.
+  const record = parseJsonObject(line)
+  if (!record) {
+    return null
+  }
+  const content = asRecord(record.message)?.content
+  // One row per record: a delivery that also settles a waiting call keeps its results instead.
   if (
-    !record ||
-    !isClaudeTaskNotificationTurnStart(record) ||
+    !isClaudeProviderDeliveryTurnStart(record) ||
     (Array.isArray(content) && content.some(isClaudeToolResultContent))
   ) {
-    return decodeClaudeTranscriptLine(line, fallbackId)
+    return decodeClaudeTranscriptRecord(record, fallbackId)
   }
   return {
     id: extractString(record.uuid) ?? fallbackId,

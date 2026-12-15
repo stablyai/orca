@@ -200,6 +200,7 @@ async function relaunchAfter(
     warnings: entries.map((entry) => `${entry.message} ${JSON.stringify(entry.fields)}`),
     turnItemId: turn.itemId,
     turns: items.filter((item) => item.body.kind === 'turn'),
+    userItems: items.filter((item) => item.body.kind === 'message' && item.body.role === 'user'),
     assistantItems: items.filter(
       (item) => item.body.kind === 'message' && item.body.role === 'assistant'
     ),
@@ -723,3 +724,57 @@ it('rejects a posted SQL reader request immediately when its signal aborts behin
   await expect(first).resolves.toMatchObject({ type: 'point' })
   expect(slot.pendingCount).toBe(0)
 })
+
+it.each([
+  [
+    'cross-session tag',
+    '<cross-session-message from="worker">Checks passed</cross-session-message>'
+  ],
+  ['cross-session prose', 'Another Claude session sent a message: Checks passed'],
+  ['teammate-message', '<teammate-message teammate_id="lead">Review done</teammate-message>'],
+  ['agent-message', '<agent-message from="bot">Wake up</agent-message>'],
+  ['arrived prose', 'A message arrived from helper: ready'],
+  ['channel envelope', '<channel source="discord">User replied</channel>'],
+  [
+    'origin-less task-notification',
+    '<task-notification><status>completed</status></task-notification>'
+  ]
+])(
+  'catch-up settles the prior turn on hidden %s delivery without journaling a user row',
+  async (_label, deliveryText) => {
+    const wake = row('del1', 'a2', 8, {
+      type: 'user',
+      message: { role: 'user', content: deliveryText }
+    })
+    const wakeReply = reply('a3', 'del1', 9, 'Wake reply summary', 'end_turn')
+    const relaunched = await relaunchAfter([
+      ...before,
+      asked,
+      firstPart,
+      lastPart,
+      turnEnded('d1', 'a2', 7),
+      wake,
+      wakeReply,
+      turnEnded('d2', 'a3', 10)
+    ])
+    expect(relaunched.warnings).toEqual([])
+    expect(relaunched.state).toBe('completed')
+    // No role:'user' journal row is persisted for the hidden delivery.
+    expect(
+      relaunched.userItems.some((item) =>
+        item.body.kind === 'message'
+          ? item.body.blocks.some((block) => 'text' in block && block.text === deliveryText)
+          : false
+      )
+    ).toBe(false)
+    // Wake reply lives in its own provider-resumed turn, separate from Turn 1.
+    const wakeItem = relaunched.assistantItems.find(
+      (item) =>
+        item.body.kind === 'message' &&
+        item.body.blocks.some((block) => 'text' in block && block.text === 'Wake reply summary')
+    )
+    expect(wakeItem).toBeDefined()
+    expect(wakeItem?.turnScope).not.toEqual({ kind: 'turn', turnItemId: relaunched.turnItemId })
+    expect(relaunched.turns.length).toBeGreaterThanOrEqual(2)
+  }
+)

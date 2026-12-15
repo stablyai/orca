@@ -7,45 +7,22 @@ import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent
 import { readPromptSuggestionText } from '../../../native-chat/agent-session-wire/publication/subscribers/agent-session-prompt-suggestion-text'
 import {
   claudeCurrentTurnIdentity,
+  claudeTurnEndResolution,
   claudeTurnLifecycleItem,
   type ClaudeCurrentTurn,
   type ClaudeTurnEnd
 } from './claude-turn-lifecycle-item'
 import type { ClaudeCommandTurn } from './claude-command-turn'
 import { createClaudeTurnOpener, type ClaudeTurnSource } from './claude-turn-opening'
-import {
-  claudeQuotaTurnEndResolution,
-  refineClaudeQuotaTurnEnd
-} from '../journal/claude-terminal-failure'
+import { refineClaudeQuotaTurnEnd } from '../journal/claude-terminal-failure'
 import { writeClaudeStopReadings, type ClaudeStopCheck } from '../../claude-stop-readings'
-import {
-  agentJournalTurnRowReservedBytes,
-  writeAgentJournalTurnRow
-} from '../../../native-chat/agent-session-timeline/agent-journal-turn-row-revision'
-import type { JournalTimelineItemResolution } from '../../../native-chat/agent-session-journal/writing/journal-timeline-resolution'
+import { writeAgentJournalTurnRow } from '../../../native-chat/agent-session-timeline/agent-journal-turn-row-revision'
 import type { ClaudeUsageLimitEvidence } from '../journal/claude-usage-limits'
 import type { ClaudeStartedSend } from '../claude-structured-dispatch-state'
 import type { ClaudeStructuredSessionEvent } from '../lifecycle/claude-structured-session-event'
 
 /** The ending a person's Stop at the write position would record instead. */
 export type ClaudeStoppedTurnEnd = { check: ClaudeStopCheck; end: ClaudeTurnEnd }
-
-function claudeTurnEndResolution(
-  turn: ClaudeCurrentTurn,
-  end: ClaudeTurnEnd,
-  contextUsage: AgentSessionContextUsage | undefined,
-  quotaEnd: boolean
-): { resolution: JournalTimelineItemResolution; reservedBytes: number } {
-  const item = claudeTurnLifecycleItem(turn, end)
-  const write = { lifecycle: item.body, ...(contextUsage ? { contextUsage } : {}) }
-  const target = { identity: item.identity }
-  return {
-    resolution: quotaEnd
-      ? claudeQuotaTurnEndResolution(item.identity, write)
-      : { kind: 'turn-row', target, write },
-    reservedBytes: agentJournalTurnRowReservedBytes(target, write)
-  }
-}
 
 export type ClaudeOpenTurnDeps = {
   sink: StructuredAgentSessionEventSink
@@ -74,6 +51,7 @@ export class ClaudeOpenTurn {
   /** The ending of a step a steer cut short, until the steer's own cycle starts. */
   private steerHandoffEnd: ClaudeTurnEnd | null = null
   private startedSend: ClaudeStartedSend | null = null
+  private rootWordsReply = false
   private readonly opener: ReturnType<typeof createClaudeTurnOpener>
 
   constructor(private readonly deps: ClaudeOpenTurnDeps) {
@@ -188,6 +166,7 @@ export class ClaudeOpenTurn {
     this.opener.clearOrigin()
     this.steerHandoffEnd = null
     this.usageLimitEvidence = null
+    this.rootWordsReply = false
     this.deps.onOpen?.(turn)
     if (this.current) {
       this.deps.turnSuperseded()
@@ -213,6 +192,7 @@ export class ClaudeOpenTurn {
     if (this.current?.command && this.current.turnId === turnId) {
       this.usageLimitEvidence = null
       this.inputChoiceWorkObserved = false
+      this.rootWordsReply = false
       this.current = null
       this.cycleTurn = null
     }
@@ -256,6 +236,7 @@ export class ClaudeOpenTurn {
     this.cycleTurn = null
     this.inputChoiceWorkObserved = false
     this.usageLimitEvidence = null
+    this.rootWordsReply = false
     // End suppressed work even when no turn is open, at the real settle time.
     this.deps.endOpenWork(this.current?.sessionId ?? null, settled.completedAt, true)
     if (this.current) {
@@ -286,6 +267,22 @@ export class ClaudeOpenTurn {
   /** Keep failure suppression latched until a send or a new provider cycle. */
   suppressReopenOnFailure(failed: boolean): void {
     this.reopenSuppressed ||= failed
+  }
+
+  noteRootWordsReply(): void {
+    this.rootWordsReply = true
+  }
+
+  clearRootWordsReply(): void {
+    this.rootWordsReply = false
+  }
+
+  consumeUnboundedWordsReply(): boolean {
+    if (!this.rootWordsReply) {
+      return false
+    }
+    this.rootWordsReply = false
+    return true
   }
 
   private publish(

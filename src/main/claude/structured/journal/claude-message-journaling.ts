@@ -40,6 +40,7 @@ import {
   claudeTurnOpenedBySendEcho,
   type ClaudeTurnSource
 } from '../turns/claude-turn-opening'
+import * as claudeInternal from './claude-internal-message-content'
 import type { ClaudeOpenTurn } from '../turns/claude-open-turn'
 import type { ClaudeAssistantFailures } from './claude-assistant-failures'
 import type { ClaudeUsageLimits } from './claude-usage-limits'
@@ -85,6 +86,7 @@ export function journalClaudeStream(
   if (delta) {
     ctx.streamedText.append(delta.identity, delta.text, delta.parentToolUseId)
   }
+  claudeInternal.observeClaudeStreamWords(ctx.turn, message, delta)
   return placed || delta !== null || thinking
 }
 
@@ -165,6 +167,7 @@ export function journalClaudeMessage(
     observedAt,
     message[CLAUDE_RELAY_CONTINUATION_KEY] !== undefined
   )
+  const toolUses = claudeToolUses(outputEnvelope)
   if (body) {
     // Open before appending so backward scans include the turn's first output.
     ctx.turn.ensureOpen(message, source, observedAt)
@@ -174,6 +177,11 @@ export function journalClaudeMessage(
       ctx.sink.appendItem(identity, body, { ...stamp(identity, body), lifecycle: true })
       if (producerRef === null) {
         ctx.assistantFailures.noteRootWritten(ctx.turn.id, identity, body)
+        claudeInternal.noteClaudeRootWordsReply(
+          ctx.turn,
+          body === messageBody ? messageBody : null,
+          toolUses.length
+        )
       }
       if (!streamed && envelope.messageId && message[CLAUDE_RELAY_CONTINUATION_KEY]) {
         ctx.streamedBlocks.holdUnplaced({ ...envelope, messageId: envelope.messageId }, (row) => {
@@ -205,13 +213,14 @@ export function journalClaudeMessage(
     })
     changed = true
   }
-  for (const tool of claudeToolUses(outputEnvelope)) {
+  for (const tool of toolUses) {
     ctx.turn.ensureOpen(message, source, observedAt)
     ctx.tools.set(tool.id, tool)
     // Record child-owned calls here: grandchild frames name their tool IDs, absent from the root transcript.
     if (envelope.parentToolUseId) {
       ctx.toolOrigins.recordChildOwned(tool.id, envelope.parentToolUseId)
     } else {
+      ctx.turn.clearRootWordsReply()
       ctx.toolOrigins.recordTopLevel(
         tool.id,
         ctx.turn.identity && !isOrcaWorkerStartTool(tool.name, tool.input)
@@ -276,6 +285,11 @@ export function journalClaudeMessage(
   changed =
     appendUnmodeledContent(ctx.providerFallback, outputEnvelope, message, openOutputTurn, stamp) ||
     changed
+  if (!startsTurn && results.length === 0) {
+    changed =
+      claudeInternal.journalClaudeProviderDelivery(ctx, envelope, message, identity, stamp) ||
+      changed
+  }
   const sendEchoTurn = claudeTurnOpenedBySendEcho({
     envelope,
     frame: message,
