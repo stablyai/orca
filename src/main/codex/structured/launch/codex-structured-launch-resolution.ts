@@ -191,12 +191,13 @@ export function codexStructuredLaunchPart(
     if (
       resumeThreadId &&
       selectedHome &&
-      !agentSessionAccountHomesEqual(selectedHome, sourceHome)
+      (recordHome.roundRobinAccountId || !agentSessionAccountHomesEqual(selectedHome, sourceHome))
     ) {
       await moveCodexThreadIntoAccountHome({
         threadId: resumeThreadId,
         fromHome: sourceHome.path,
-        toHome: accountHome.path
+        toHome: accountHome.path,
+        pinned: !!recordHome.roundRobinAccountId
       })
     }
     const linkedSkills = await basis.linkedSkills()

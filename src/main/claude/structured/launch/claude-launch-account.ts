@@ -1,3 +1,4 @@
+import { hasClaudeNonSubscriptionSettingsEnv } from '../../../providers/accounts/account-recovery-history'
 import { claudeRecoveryLogin } from '../../../providers/accounts/next-account-sign-in'
 import { defaultClaudeConfigDir, claudeConfigDirEnvPatch } from './claude-config-dir-pin'
 import type { ClaudeAccountRecipe } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
@@ -42,6 +43,11 @@ export async function prepareClaudeLaunchAccount(
       throw new Error('The Claude account assigned to this chat is unavailable.')
     }
     const home = await router.prepareAccount(pinnedId)
+    if (await hasClaudeNonSubscriptionSettingsEnv(home)) {
+      throw new Error(
+        'The Claude account assigned to this chat has a non-subscription settings override.'
+      )
+    }
     applyClaudeEnvPatch(env, { CLAUDE_CONFIG_DIR: home })
     return { route: 'managed', accountId: pinnedId, home }
   }

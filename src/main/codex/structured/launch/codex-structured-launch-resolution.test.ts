@@ -1,4 +1,14 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { unshareCodexAccountHistory } from '../../history/shared-store/codex-account-history-links'
+import {
+  appendFileSync,
+  existsSync,
+  readFileSync,
+  symlinkSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import type * as Os from 'node:os'
 import { join } from 'node:path'
@@ -106,64 +116,111 @@ describe('codexStructuredLaunchPart host-list name reservation', () => {
     expect(state.reserved).toEqual(['docs', 'account-srv', 'project-srv'])
   })
 
+  async function resolveLaunch(
+    root: string,
+    readOnly: 'look-around' | null,
+    existingThreadId: string | null = null,
+    pinned = false
+  ) {
+    const accountHome = join(root, 'account')
+    const repo = join(root, 'repo')
+    const handle = existingThreadId ? codexProviderHandle(existingThreadId) : null
+    const record = {
+      ...agentSessionRecordFixture(),
+      provider: 'codex',
+      providerHandleChain: handle
+        ? [
+            {
+              linkId: 'link-1',
+              handle,
+              origin: 'created' as const,
+              mintedAtFence: 1,
+              observedAt: 1
+            }
+          ]
+        : [],
+      accountHome: pinned
+        ? { variable: 'CODEX_HOME', path: accountHome, roundRobinAccountId: 'a' }
+        : agentSessionAccountHome(CODEX_STRUCTURED_AGENT, accountHome)
+    }
+    return codexStructuredLaunchPart({
+      prepareLaunchAccountHome: pinned ? async () => record.accountHome : undefined,
+      resolveLaunchArgs: () => [],
+      savedSession: { hasProviderTurn: async () => true },
+      resolveCommand: () => ({ command: 'codex', prefixArgs: [] })
+    })(
+      {
+        record,
+        launchDirectory: async () => repo,
+        baseEnvironment: async () => ({}),
+        launchEnv: () => ({}),
+        environment: async () => ({}),
+        visuals: async () => null,
+        instructions: async () => null,
+        toolServers: async () => SessionMcpTools.none,
+        linkedSkills: async () => NO_LINKED_SKILLS,
+        ownSkills: async () => [],
+        linkedSkillsRefused: () => {},
+        commandSettings: () => ({}),
+        readOnly,
+        toolFree: false
+      },
+      {
+        sessionId: record.sessionId,
+        workspaceId: record.location.workspaceId,
+        hostId: record.location.executionHostId,
+        agent: 'codex',
+        providerHandle: handle
+      }
+    )
+  }
+
+  it('restores only the saved pinned thread after unsharing, keeping future turns private', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'codex-unshare-'))
+    roots.push(root)
+    state.homeDir = join(root, 'home')
+    vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'data'))
+    const accountHome = join(root, 'account')
+    const storeHome = join(state.homeDir, '.codex')
+    const thread = '019fd532-7c11-7a90-b6de-4e1a2c3d5f60'
+    const dir = join('sessions', '2026', '01', '01')
+    const file = join(dir, `rollout-2026-01-01T00-00-00-${thread}.jsonl`)
+    try {
+      mkdirSync(join(storeHome, dir), { recursive: true })
+      mkdirSync(accountHome)
+      symlinkSync(join(storeHome, 'sessions'), join(accountHome, 'sessions'), 'junction')
+      writeFileSync(join(accountHome, file), 'shared\n')
+      writeFileSync(join(storeHome, dir, 'rollout-unrelated.jsonl'), 'other')
+      expect(
+        await unshareCodexAccountHistory({
+          accountHome,
+          storeHome,
+          onWarning: (error) => {
+            throw error
+          }
+        })
+      ).toBe(true)
+      const { launch } = await resolveLaunch(root, null, thread, true)
+      expect(launch.resumeThreadId).toBe(thread)
+      expect(launch.codexHome).toBe(accountHome)
+      expect(readFileSync(join(accountHome, file), 'utf8')).toBe('shared\n')
+      expect(existsSync(join(accountHome, dir, 'rollout-unrelated.jsonl'))).toBe(false)
+      appendFileSync(join(accountHome, file), 'private\n')
+      await resolveLaunch(root, null, thread, true)
+      expect(readFileSync(join(accountHome, file), 'utf8')).toBe('shared\nprivate\n')
+      expect(readFileSync(join(storeHome, file), 'utf8')).toBe('shared\n')
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   it('launches look-around runs ephemerally, supersedes unsaved retries, and still resumes legacy saved runs', async () => {
     const root = mkdtempSync(join(tmpdir(), 'codex-look-around-'))
     roots.push(root)
     state.homeDir = join(root, 'home')
-    const accountHome = join(root, 'account')
     const repo = join(root, 'repo')
-    const resolve = async (
-      readOnly: 'look-around' | null,
-      existingThreadId: string | null = null
-    ) => {
-      const handle = existingThreadId ? codexProviderHandle(existingThreadId) : null
-      const record = {
-        ...agentSessionRecordFixture(),
-        provider: 'codex',
-        providerHandleChain: handle
-          ? [
-              {
-                linkId: 'link-1',
-                handle,
-                origin: 'created' as const,
-                mintedAtFence: 1,
-                observedAt: 1
-              }
-            ]
-          : [],
-        accountHome: agentSessionAccountHome(CODEX_STRUCTURED_AGENT, accountHome)
-      }
-      return codexStructuredLaunchPart({
-        resolveLaunchArgs: () => [],
-        savedSession: { hasProviderTurn: async () => true },
-        resolveCommand: () => ({ command: 'codex', prefixArgs: [] })
-      })(
-        {
-          record,
-          launchDirectory: async () => repo,
-          baseEnvironment: async () => ({}),
-          launchEnv: () => ({}),
-          environment: async () => ({}),
-          visuals: async () => null,
-          instructions: async () => null,
-          toolServers: async () => SessionMcpTools.none,
-          linkedSkills: async () => NO_LINKED_SKILLS,
-          ownSkills: async () => [],
-          linkedSkillsRefused: () => {},
-          commandSettings: () => ({}),
-          readOnly,
-          toolFree: false
-        },
-        {
-          sessionId: record.sessionId,
-          workspaceId: record.location.workspaceId,
-          hostId: record.location.executionHostId,
-          agent: 'codex',
-          providerHandle: handle
-        }
-      )
-    }
-
+    const resolve = (readOnly: 'look-around' | null, thread?: string) =>
+      resolveLaunch(root, readOnly, thread)
     const freshLook = await resolve('look-around')
     expect(freshLook.launch.ephemeral).toBe(true)
     expect(freshLook.launch.readOnly).toBe('look-around')

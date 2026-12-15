@@ -1,4 +1,13 @@
-import { mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises'
+import {
+  appendFile,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  utimes,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -40,6 +49,37 @@ describe('moving a compressed Codex thread into another account home', () => {
 
   const move = () =>
     moveCodexThreadIntoAccountHome({ threadId: thread, fromHome: from, toHome: to })
+
+  it('carries new turns back to a stale pinned copy without sharing future writes', async () => {
+    await rollout(from, 'A\n', plain)
+    await moveCodexThreadIntoAccountHome({
+      threadId: thread,
+      fromHome: from,
+      toHome: to,
+      pinned: true
+    })
+    await appendFile(at(to, plain), 'B\n')
+    expect(await readFile(at(from, plain), 'utf8')).toBe('A\n')
+    await moveCodexThreadIntoAccountHome({
+      threadId: thread,
+      fromHome: to,
+      toHome: from,
+      pinned: true
+    })
+    expect(await readFile(at(from, plain), 'utf8')).toBe('A\nB\n')
+    await appendFile(at(from, plain), 'A again\n')
+    expect(await readFile(at(to, plain), 'utf8')).toBe('A\nB\n')
+  })
+
+  it('refuses a longer source with different turns and preserves both pinned copies', async () => {
+    await rollout(from, 'shared\nsource only\n', plain)
+    await rollout(to, 'shared\nprivate\n', plain)
+    await expect(
+      moveCodexThreadIntoAccountHome({ threadId: thread, fromHome: from, toHome: to, pinned: true })
+    ).rejects.toThrow('histories differ')
+    expect(await readFile(at(from, plain), 'utf8')).toBe('shared\nsource only\n')
+    expect(await readFile(at(to, plain), 'utf8')).toBe('shared\nprivate\n')
+  })
 
   it('brings the compressed rollout along', async () => {
     await rollout(from, 'source')

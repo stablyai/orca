@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
-import { chmodSync, rmSync } from 'node:fs'
+import { chmodSync, rmSync, mkdirSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import type { CodexManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
 import type { Store } from '../../../persistence/loading-store/store'
@@ -92,6 +92,35 @@ describe('CodexRuntimeHomeService async polled home resolution', () => {
     )
     await expect(launch()).rejects.toThrow('unavailable')
     expect(service.resolveHostCodexHomePathForLaunchReadOnly()).toBe(accounts[0]!.managedHomePath)
+  })
+
+  it('refuses to launch a private pinned session if history preparation left the store junction in place', async () => {
+    const email = 'pin@example.test'
+    const home = createManagedAuth(
+      testState.userDataDir,
+      'pin',
+      createCodexAuthJson(email, 'pin', 'fixture')
+    )
+    const store = createStore(
+      createSettings({
+        codexManagedAccounts: [createCodexAccountRecord('pin', email, 'pin', home)],
+        codexShareHistoryAcrossAccounts: false
+      })
+    )
+    const shared = join(testState.fakeHomeDir, '.codex', 'sessions')
+    mkdirSync(shared, { recursive: true })
+    symlinkSync(shared, join(home, 'sessions'), 'junction')
+    const { CodexRuntimeHomeService } = await import('../../runtime-home-service')
+    const service = new CodexRuntimeHomeService(asStore(store))
+    vi.spyOn(service, 'prepareAccountHistory').mockResolvedValueOnce()
+    const launch = () =>
+      service.prepareForCodexLaunchAsync(
+        undefined,
+        {},
+        { roundRobinHome: { accountId: 'pin', path: home } }
+      )
+    await expect(launch()).rejects.toThrow('still linked')
+    await expect(launch()).resolves.toBe(home)
   })
 
   it('resolves polled rate-limit, inactive, and status homes asynchronously without sync verdict calls', async () => {

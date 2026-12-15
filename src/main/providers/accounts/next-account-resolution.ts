@@ -226,7 +226,7 @@ export async function resolveNextHostAccount(
       continue
     }
     if (
-      activeAccount?.pinned &&
+      (rotation || activeAccount?.pinned) &&
       provider === 'claude' &&
       (await hasClaudeNonSubscriptionSettingsEnv(login.home))
     ) {

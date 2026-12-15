@@ -1,3 +1,5 @@
+import { join } from 'node:path'
+import { isLinkedDirectory } from '../../../filesystem/merged-directory-link'
 import { hasCodexSubscription } from '../../../providers/accounts/next-account-sign-in'
 import { resolveHostCodexSessionSourceHome } from '../../../codex/history/rollouts/codex-session-source-home'
 import { startSystemCodexSessionBridgeInBackground } from '../../../codex/history/bridges/codex-session-bridge'
@@ -138,9 +140,20 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
       for (let attempt = 0; attempt < 3; attempt += 1) {
         const shared = isCodexHistorySharedAcrossAccounts(this.store.getSettings())
         await this.prepareAccountHistory(pin.path, { forLaunch: true })
+        const stillShared =
+          !shared &&
+          (await isLinkedDirectory(
+            join(pin.path, 'sessions'),
+            join(getSystemCodexHomePath(), 'sessions')
+          ))
         const latest = this.store.getSettings()
         if (shared !== isCodexHistorySharedAcrossAccounts(latest)) {
           continue
+        }
+        if (stillShared) {
+          throw new Error(
+            'Codex history is still linked to the shared store. Retry after unlinking completes.'
+          )
         }
         const saved = latest.codexManagedAccounts.find((item) => item.id === pin.accountId)
         if (!saved || this.getTrustedSelfContainedManagedHomePath(saved) !== pin.path) {

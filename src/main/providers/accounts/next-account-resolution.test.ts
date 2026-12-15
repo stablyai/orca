@@ -510,6 +510,32 @@ it('launches a pinned Claude profile without changing the host or falling back w
   })
 })
 
+it('skips settings-file API keys on assignment and rejects one added before Claude launch', async () => {
+  await withClaudeAccounts(['a', 'b'], ['a', 'b'], async ({ settings, homeOf, router }) => {
+    settings.roundRobinAccounts = { claude: { enabled: true, ids: ['a', 'b'] } }
+    const override = (id: string) =>
+      writeFile(
+        join(homeOf(id), 'settings.json'),
+        JSON.stringify({ env: { ANTHROPIC_API_KEY: 'fixture' } })
+      )
+    await override('a')
+    const pin = await new RoundRobinLane().start({
+      sessionId: 'fresh',
+      provider: 'claude',
+      settings: () => settings,
+      usage: () => undefined,
+      launchEnv: {},
+      location: { executionHostId: 'local', wslDistro: null },
+      existing: () => undefined
+    })
+    expect(pin?.roundRobinAccountId).toBe('b')
+    await override('b')
+    await expect(prepareClaudeLaunchAccount(router, {}, homeOf('b'), false, 'b')).rejects.toThrow(
+      'override'
+    )
+  })
+})
+
 it('serializes independent starts, preserves pins across retries and owner replacement, and keeps opt-out inert', async () => {
   await withClaudeAccounts(
     ['a', 'b', 'c', 'other'],

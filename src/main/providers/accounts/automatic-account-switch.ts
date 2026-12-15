@@ -108,11 +108,10 @@ export async function switchAccountAfterLimit(
   const bound = <T>(p: Promise<T>) => boundedSwitchAwait(p, deadlineAt, deps.now, superseded)
   const timed = <T>(p: Promise<T>) => withTimeoutResult(p, Math.max(1, deadlineAt - deps.now()))
   const first = pending[0]
-  const launchP = first?.record
-    ? deps.launchHome(first.record)
-    : first
-      ? deps.hostLaunchHome?.()
-      : null
+  if (!first) {
+    return
+  }
+  const launchP = first.record ? deps.launchHome(first.record) : deps.hostLaunchHome?.()
   const launch = launchP
     ? await timed(Promise.resolve(launchP)).then((r) => (r.ok ? r.value : null))
     : null
@@ -232,22 +231,24 @@ export async function switchAccountAfterLimit(
         if (!movePin || !next.home) {
           return
         }
-        await movePin(next.candidate.id, next.home, () => {
+        // The journal may commit after the sweep times out. Settle its bookkeeping exactly once.
+        const committed = movePin(next.candidate.id, next.home, () => {
           assertCurrent()
           if (deps.now() >= Math.min(resetAt, deadlineAt)) {
             throw superseded
           }
-        })
-        deps.saveState(
-          nextAutomaticAccountSwitchState(
-            deps.settings(),
-            provider,
-            sourceKey,
-            resetAt,
-            handledIds,
-            deps.now()
+        }).then((record) => {
+          const saved = roundRobinPin(record)
+          if (saved?.roundRobinAccountId !== next.candidate.id || saved.path !== next.home) {
+            throw superseded
+          }
+          const latest = deps.settings()
+          const at = deps.now()
+          deps.saveState(
+            nextAutomaticAccountSwitchState(latest, provider, sourceKey, resetAt, handledIds, at)
           )
-        )
+        })
+        await bound(committed)
         return { ...trigger, movedTo: next.candidate.label }
       }
       const rec = createManagedRollbackRecorder(

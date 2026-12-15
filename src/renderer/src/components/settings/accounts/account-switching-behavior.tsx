@@ -1,4 +1,9 @@
-import { useState } from 'react'
+import { useState, useSyncExternalStore } from 'react'
+import {
+  subscribeRoundRobinWrite,
+  roundRobinWritePending,
+  writeRoundRobinSettings
+} from './round-robin-writes'
 import { useSettingsTargetReveal } from '../section-layout/settings-target-highlight'
 import { getCodexAccountDisplayDetail } from '../../../../../shared/agent-accounts/codex-account-display-label'
 import { getClaudeAccountOrganizationLabel } from '@/lib/provider-accounts/claude-account-label'
@@ -243,17 +248,21 @@ function RoundRobinSettings({
   const policy = policies?.[provider]
   const ids = Array.isArray(policy?.ids) ? policy.ids : []
   const enabled = policy?.enabled === true
-  const [saving, setSaving] = useState(false)
+  const saving = useSyncExternalStore(
+    subscribeRoundRobinWrite,
+    roundRobinWritePending,
+    roundRobinWritePending
+  )
   const save = async (next: boolean, participants: string[]) => {
-    setSaving(true)
     try {
-      await model.updateSettings({
-        roundRobinAccounts: { ...policies, [provider]: { enabled: next, ids: participants } }
-      })
+      await writeRoundRobinSettings(() =>
+        model.updateSettings({
+          roundRobinAccounts: { ...policies, [provider]: { enabled: next, ids: participants } }
+        })
+      )
     } catch (error) {
       console.error('Failed to save Round Robin settings', error)
     }
-    setSaving(false)
   }
   return (
     <div className="space-y-3 py-3">
