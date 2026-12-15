@@ -28,7 +28,6 @@
 1 src/renderer/src/components/terminal-pane/layout/ownership/use-terminal-pane-layout-bindings.ts
 1 src/renderer/src/components/terminal-pane/links/handles/terminal-handle-links.ts
 1 src/renderer/src/components/terminal-pane/pty-connection/lifecycle/active-pane-pty-binding.ts
-1 src/renderer/src/components/terminal-pane/pty-connection/reattach/reattach-result-handler.ts
 1 src/renderer/src/components/terminal-pane/pty-connection/spawn/disposed-spawn-retention.ts
 1 src/renderer/src/components/terminal-pane/pty-connection/terminal-tab-id.ts
 1 src/renderer/src/components/terminal-pane/worker-lifetime/bound-worker-link.ts

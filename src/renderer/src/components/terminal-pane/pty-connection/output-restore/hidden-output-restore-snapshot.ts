@@ -3,13 +3,13 @@ import { safeFit, safeFitAndThen } from '@/lib/pane-manager/terminal-fit/pane-fi
 import { getFitOverrideForPty } from '@/lib/pane-manager/terminal-fit/mobile-fit-overrides'
 import { waitForTerminalReplayWritesParsed } from '../../snapshots/replay-guard'
 import {
-  POST_REPLAY_LIVE_AGENT_SNAPSHOT_RESET,
-  POST_REPLAY_LIVE_SNAPSHOT_RESET,
-  POST_REPLAY_DEAD_TUI_RESET,
-  POST_REPLAY_REATTACH_RESET,
   RESET_AFTER_BYTE_GAP,
   buildKittyKeyboardRestore
 } from '../../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
+import {
+  chooseHiddenOutputRestoreReset,
+  probeReattachForegroundProcess
+} from '../reattach/live-tui-reattach-owner'
 import { discardTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-queue-registry'
 import { writeTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
 import { recordTerminalOutput } from '@/lib/pane-manager/terminal-scroll/pane-scroll'
@@ -89,6 +89,12 @@ export function bindHiddenOutputRestoreSnapshot(session: ConnectPanePtySession):
   }): Promise<void> {
     const restorePtyId = session.transport.getPtyId()
     const restoreGeneration = session.hiddenOutputRestoreGeneration
+    const foregroundProbe =
+      restorePtyId &&
+      snapshot.terminalOwner !== 'shell' &&
+      !session.hasLiveAgentReattachStatusOrTitleSignal(snapshot.lastTitle)
+        ? probeReattachForegroundProcess(restorePtyId)
+        : null
     if (session.hiddenOutputSnapshotScrollRestore) {
       session.cancelSnapshotScrollRestore()
     }
@@ -172,16 +178,28 @@ export function bindHiddenOutputRestoreSnapshot(session: ConnectPanePtySession):
               session.writeReplayData(replayChunk)
             }
           }
+          const foregroundProcess = foregroundProbe ? await foregroundProbe : null
+          if (
+            foregroundProbe &&
+            (session.disposed ||
+              session.transport.getPtyId() !== restorePtyId ||
+              session.hiddenOutputRestoreGeneration !== restoreGeneration)
+          ) {
+            return
+          }
+          if (foregroundProbe && restorePtyId) {
+            session.commitReattachForegroundProcess?.(restorePtyId, foregroundProcess)
+          }
           const hasLiveAgent = session.hasLiveAgentReattachStatusOrTitleSignal(snapshot.lastTitle)
           // Match reattach’s live-pane fallback when alternateScreen is absent; even same-buffer ?1049l runs cursor restore.
-          const postReplayReset =
-            snapshot.terminalOwner === 'shell'
-              ? (snapshot.alternateScreen ?? session.isPaneOnAlternateScreen())
-                ? POST_REPLAY_DEAD_TUI_RESET
-                : POST_REPLAY_REATTACH_RESET
-              : hasLiveAgent
-                ? POST_REPLAY_LIVE_AGENT_SNAPSHOT_RESET
-                : POST_REPLAY_LIVE_SNAPSHOT_RESET
+          const alternateScreen = snapshot.alternateScreen ?? session.isPaneOnAlternateScreen()
+          const postReplayReset = chooseHiddenOutputRestoreReset({
+            payload: snapshot.data,
+            alternateScreen,
+            terminalOwner: snapshot.terminalOwner,
+            hasLiveAgent,
+            foregroundProcess
+          })
           session.writeReplayEpilogue(postReplayReset)
           // The image cannot carry palette mutations the program made while this pane missed its bytes.
           writeTerminalColorState(session.pane.terminal, snapshot.colorState)

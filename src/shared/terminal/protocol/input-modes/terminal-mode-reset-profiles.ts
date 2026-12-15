@@ -40,11 +40,14 @@ export const POST_REPLAY_DEAD_TUI_RESET = `\x1b[?1049l${POST_REPLAY_REATTACH_RES
 // Live alt-screen TUIs retain rehydrated mouse modes or drags become selection (#8291); normal-buffer shells must shed stale modes (#7893).
 export const POST_REPLAY_REATTACH_RESET_KEEP_MOUSE = `${RESET_TERMINAL_CURSOR_STYLE}\x1b[?25h\x1b[?1004l`
 
-// Why: a live agent owns focus reporting; resetting ?1004h suppresses the focus-in it needs to re-anchor its cursor (IME).
-export const POST_REPLAY_LIVE_AGENT_REATTACH_RESET = `${RESET_TERMINAL_CURSOR_STYLE}\x1b[?25h`
+// Why: a live TUI owns its cursor shape, visibility, mouse and focus modes; replay restored tracked state (#69686).
+export const POST_REPLAY_LIVE_TUI_RESET = '\x1b[?25h'
 
-// Why: a live agent owns cursor/focus here; forcing ?25h/?1004l breaks a parked agent that only arms ?1004h at startup.
-export const POST_REPLAY_LIVE_AGENT_SNAPSHOT_RESET = RESET_TERMINAL_CURSOR_STYLE
+// Why: a live agent owns focus reporting and cursor state; never reset ?1004h or its rehydrated cursor shape.
+export const POST_REPLAY_LIVE_AGENT_REATTACH_RESET = POST_REPLAY_LIVE_TUI_RESET
+
+// Why: live snapshot replay rehydrates tracked cursor/focus state, so no post-replay reset may clear it.
+export const POST_REPLAY_LIVE_AGENT_SNAPSHOT_RESET = ''
 
 // CAN aborts without side effects; bare ESC commits truncated OSC/DCS/APC (including title and OSC 52 clipboard writes).
 export const ABORT_TRUNCATED_CONTROL_STRING = '\x18'
@@ -104,9 +107,11 @@ export function replayPayloadEndsWithCursorHidden(payload: string): boolean {
   return hideIndex !== -1 && hideIndex > payload.lastIndexOf('\x1b[?25h')
 }
 
-// Live agents may draw their own cursor; preserve final visibility unless later process evidence proves the TUI dead.
+// Live TUIs may draw their own cursor; preserve final visibility unless later process evidence proves the TUI dead.
+export function buildPostReplayLiveTuiReattachReset(payload: string): string {
+  return replayPayloadEndsWithCursorHidden(payload) ? '' : POST_REPLAY_LIVE_TUI_RESET
+}
+
 export function buildPostReplayLiveAgentReattachReset(payload: string): string {
-  return replayPayloadEndsWithCursorHidden(payload)
-    ? RESET_TERMINAL_CURSOR_STYLE
-    : POST_REPLAY_LIVE_AGENT_REATTACH_RESET
+  return buildPostReplayLiveTuiReattachReset(payload)
 }

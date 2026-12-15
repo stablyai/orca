@@ -113,6 +113,34 @@ describe('cursor restore after wrap-pending replay (BUG C, absolute-cursor harde
   })
 })
 
+it('rehydrates tracked cursor style and focus reporting into a fresh terminal', async () => {
+  const emulator = new HeadlessEmulator({ cols: 10, rows: 5 })
+  try {
+    expect(emulator.writeSync('\x1b[?1049h\x1b[?1004h\x1b[3 qhello')).toBe(true)
+    const snapshot = emulator.getSnapshot()
+    expect(snapshot.modes.focusReporting).toBe(true)
+    expect(snapshot.modes.cursorStyle).toBe('underline')
+    expect(snapshot.modes.cursorBlink).toBe(true)
+    expect(snapshot.rehydrateSequences).toContain('\x1b[?1004h')
+    expect(snapshot.rehydrateSequences).toContain('\x1b[3 q')
+    const restored = await replay(snapshot.rehydrateSequences + snapshot.snapshotAnsi)
+    expect(restored.modes.sendFocusMode).toBe(true)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reads vendored xterm internal mode state, matching production.
+    const restoredWithCore = restored as Terminal & {
+      _core?: {
+        coreService?: {
+          decPrivateModes?: { cursorStyle?: string; cursorBlink?: boolean }
+        }
+      }
+    }
+    const decPrivate = restoredWithCore._core?.coreService?.decPrivateModes
+    expect(decPrivate?.cursorStyle).toBe('underline')
+    expect(decPrivate?.cursorBlink).toBe(true)
+  } finally {
+    emulator.dispose()
+  }
+})
+
 describe('pending-wrap cursor after replay (STA-16354)', () => {
   // 10x8 grid, header rows 1-3; ten characters fill a row and leave the wrap pending.
   const HEADER = 'HEADER1\r\nHEADER2\r\nHEADER3'

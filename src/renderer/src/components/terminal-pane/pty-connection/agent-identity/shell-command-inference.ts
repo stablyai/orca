@@ -15,10 +15,16 @@ import {
   terminalOwnsDomFocus,
   hasCursorAgentReattachPayloadScreenSignal
 } from '../reattach/cursor-agent-reattach-screen'
+import {
+  installLiveTuiReattachOwnership,
+  isNonShellForegroundProcess,
+  isShellForegroundProcess
+} from '../reattach/live-tui-reattach-owner'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
 export function installShellCommandInference(session: ConnectPanePtySession): void {
+  installLiveTuiReattachOwnership(session)
   const detectAgentStatusFromTitle =
     session.deps.detectAgentStatusFromTitle ?? detectAgentStatusFromTitleDefault
   session.observeAcceptedShellCommandInput = (data: string): void => {
@@ -259,10 +265,23 @@ export function installShellCommandInference(session: ConnectPanePtySession): vo
     // Preserve those modes only when reattach still looks agent-owned.
     return session.hasLiveAgentReattachSignal(imageTitle)
   }
-  session.shouldSendFocusedAgentReattachFocusIn = (imageTitle?: string): boolean => {
+  session.shouldPreserveLiveTuiReattachModes = (): boolean => {
+    const ptyId = session.activePanePtyBinding ?? session.transport.getPtyId()
+    const foregroundProcess = session.reattachForegroundProcessFor?.(ptyId) ?? null
+    if (isShellForegroundProcess(foregroundProcess)) {
+      return false
+    }
+    if (isNonShellForegroundProcess(foregroundProcess)) {
+      return true
+    }
+    return session.isPaneOnAlternateScreen()
+  }
+  session.shouldSendReattachFocusIn = (imageTitle?: string): boolean => {
     return (
       terminalOwnsDomFocus(session.pane.terminal) &&
-      session.shouldPreserveAgentReattachModes(imageTitle)
+      (session.shouldPreserveAgentReattachModes(imageTitle) ||
+        session.shouldPreserveLiveTuiReattachModes())
     )
   }
+  session.shouldSendFocusedAgentReattachFocusIn = session.shouldSendReattachFocusIn
 }

@@ -21,7 +21,10 @@ type SuspendGuardBuffer = {
 
 type TerminalCoreForModes = {
   writeSync?: unknown
-  coreService?: { kittyKeyboard?: { flags?: number } }
+  coreService?: {
+    kittyKeyboard?: { flags?: number }
+    decPrivateModes?: { cursorStyle?: unknown; cursorBlink?: unknown }
+  }
   buffers?: { normal?: SuspendGuardBuffer; alt?: SuspendGuardBuffer }
   _inputHandler?: {
     _parser?: { currentState?: number }
@@ -204,6 +207,9 @@ export function readTerminalModes(terminal: Terminal): TerminalModes {
   const mouseTrackingMode = terminal.modes.mouseTrackingMode
   const mouseEncoding = readTerminalMouseEncoding(terminal)
   const modifyOtherKeys = modifyOtherKeysByTerminal.get(terminal)
+  const decPrivateModes = asModeCore(terminal)?.coreService?.decPrivateModes
+  const cursorStyle = decPrivateModes?.cursorStyle
+  const cursorBlink = decPrivateModes?.cursorBlink
   return {
     bracketedPaste: terminal.modes.bracketedPasteMode,
     mouseTracking: mouseTrackingMode !== 'none',
@@ -213,6 +219,13 @@ export function readTerminalModes(terminal: Terminal): TerminalModes {
     applicationCursor: buffer.type === 'normal' ? terminal.modes.applicationCursorKeysMode : false,
     alternateScreen: buffer.type === 'alternate',
     kittyKeyboardFlags: readKittyKeyboardFlags(terminal),
-    ...(modifyOtherKeys?.armed ? { modifyOtherKeys: modifyOtherKeys.level } : {})
+    ...(modifyOtherKeys?.armed ? { modifyOtherKeys: modifyOtherKeys.level } : {}),
+    focusReporting: terminal.modes.sendFocusMode === true,
+    ...(cursorStyle === 'block' || cursorStyle === 'underline' || cursorStyle === 'bar'
+      ? {
+          cursorStyle,
+          ...(typeof cursorBlink === 'boolean' ? { cursorBlink } : {})
+        }
+      : {})
   }
 }

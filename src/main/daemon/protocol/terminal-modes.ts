@@ -10,4 +10,9 @@ export type TerminalModes = {
   kittyKeyboardFlags?: number
   /** XTMODKEYS level; absent until first set, including an explicit disable. */
   modifyOtherKeys?: number
+  /** Focus reporting (?1004) enabled by the running program. */
+  focusReporting?: boolean
+  /** DECSCUSR override set by the running program; absent means the user's configured cursor. */
+  cursorStyle?: 'block' | 'underline' | 'bar'
+  cursorBlink?: boolean
 }

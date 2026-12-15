@@ -1,5 +1,24 @@
 import type { TerminalModes } from '../protocol/terminal-modes'
-import { RESET_GRAPHIC_RENDITION } from '../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
+import {
+  RESET_GRAPHIC_RENDITION,
+  RESET_TERMINAL_CURSOR_STYLE
+} from '../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
+
+export function buildCursorStyleSequence(
+  modes: Pick<TerminalModes, 'cursorStyle' | 'cursorBlink'>
+): string {
+  const blink = modes.cursorBlink === true
+  if (modes.cursorStyle === 'block') {
+    return blink ? '\x1b[1 q' : '\x1b[2 q'
+  }
+  if (modes.cursorStyle === 'underline') {
+    return blink ? '\x1b[3 q' : '\x1b[4 q'
+  }
+  if (modes.cursorStyle === 'bar') {
+    return blink ? '\x1b[5 q' : '\x1b[6 q'
+  }
+  return RESET_TERMINAL_CURSOR_STYLE
+}
 
 // Restore kitty flags separately after screen switches, which swap their state.
 export function buildRehydrateSequences(modes: TerminalModes): string {
@@ -8,6 +27,10 @@ export function buildRehydrateSequences(modes: TerminalModes): string {
     // The alternate buffer assumes default SGR; normal-buffer replay may leave a different pen active.
     seqs.push(`${RESET_GRAPHIC_RENDITION}\x1b[?1049h`)
   }
+  if (modes.focusReporting === true) {
+    seqs.push('\x1b[?1004h')
+  }
+  seqs.push(buildCursorStyleSequence(modes))
   if (modes.bracketedPaste) {
     seqs.push('\x1b[?2004h')
   }

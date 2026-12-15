@@ -2,10 +2,10 @@ import { replayIntoTerminal, replayIntoTerminalAsync } from '../../snapshots/rep
 import { terminalOutputPrefersRenderRefresh } from '@/lib/pane-manager/terminal-rendering/terminal-complex-script'
 import {
   buildPostReplayLiveAgentReattachReset,
+  buildPostReplayLiveTuiReattachReset,
   POST_REPLAY_DEAD_TUI_RESET,
   POST_REPLAY_MODE_RESET,
   POST_REPLAY_REATTACH_RESET,
-  POST_REPLAY_REATTACH_RESET_KEEP_MOUSE,
   buildKittyKeyboardRestore
 } from '../../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import { buildFreshShellViewportSequence } from '../../../../../../shared/terminal/viewport/terminal-fresh-shell-viewport'
@@ -15,6 +15,10 @@ import {
   markTerminalFollowOutput
 } from '@/lib/pane-manager/terminal-scroll/terminal-scroll-intent'
 import { deferTerminalGeometryMutationDuringRebuild } from '@/lib/pane-manager/terminal-scroll/terminal-scroll-intent-rebuild'
+import {
+  isNonShellForegroundProcess,
+  isShellForegroundProcess
+} from '../reattach/live-tui-reattach-owner'
 
 import type { FreshSpawnOptions } from '../startup/fresh-spawn-types'
 
@@ -153,23 +157,32 @@ export function bindFreshSpawnFollowReset(session: ConnectPanePtySession): void 
     ownerProcessEnded = false,
     isAlternateScreen?: boolean,
     terminalOwner?: 'shell',
-    imageTitle?: string
+    imageTitle?: string,
+    foregroundProcess?: string | null
   ): string => {
     // Cold restore replaces the dead process despite persisted agent titles/status; clear stale mouse/focus/paste modes before the fresh shell (#12101).
     if (ownerProcessEnded) {
       return POST_REPLAY_MODE_RESET
     }
+    const alternateScreen = isAlternateScreen ?? session.kittyKeyboardModes.isAlternateScreen
+    const foreground =
+      foregroundProcess !== undefined
+        ? foregroundProcess
+        : (session.reattachForegroundProcessFor?.(
+            session.activePanePtyBinding ?? session.transport?.getPtyId?.()
+          ) ?? null)
     if (terminalOwner === 'shell') {
-      return (isAlternateScreen ?? session.kittyKeyboardModes.isAlternateScreen)
-        ? POST_REPLAY_DEAD_TUI_RESET
-        : POST_REPLAY_REATTACH_RESET
+      return alternateScreen ? POST_REPLAY_DEAD_TUI_RESET : POST_REPLAY_REATTACH_RESET
+    }
+    if (isShellForegroundProcess(foreground) && !alternateScreen) {
+      return POST_REPLAY_REATTACH_RESET
     }
     if (session.shouldPreserveAgentReattachModes(imageTitle)) {
       return buildPostReplayLiveAgentReattachReset(payload)
     }
-    // Alt-screen panes can be live unrecognized TUIs; preserve mouse modes the replay restored (#8291).
-    return (isAlternateScreen ?? session.kittyKeyboardModes.isAlternateScreen)
-      ? POST_REPLAY_REATTACH_RESET_KEEP_MOUSE
+    // A non-shell foreground process or an unrecognized alt-screen TUI is live-owned (#8291, #69686).
+    return isNonShellForegroundProcess(foreground) || alternateScreen
+      ? buildPostReplayLiveTuiReattachReset(payload)
       : POST_REPLAY_REATTACH_RESET
   }
 

@@ -12,9 +12,9 @@ import { warnTerminalLifecycleAnomaly } from '../../layout/reconciliation/termin
 import { notifyCodexPaneBoundForStaleSweep } from '@/lib/agent-session/accounts/codex/codex-stale-pane-sweep'
 import { useAppStore } from '@/store/index'
 import { resolveHiddenRestoreScrollbackRows } from '../../snapshots/terminal-hidden-restore-scrollback'
-import { shouldIgnoreStalePanePtyLayoutBinding } from './pane-pty-layout-binding'
-
 import { hasEmptyReattachRetireEvidence } from './empty-reattach-retire-evidence'
+import { probeReattachForegroundProcess } from './live-tui-reattach-owner'
+import { commitReattachTabPtyId } from './reattach-tab-pty-binding'
 import { mainStartsPane } from '../spawn/main-starts-pane'
 import * as mainPaneResume from '../spawn/main-pane-resume-banner'
 import type { ColdRestoreAgentResumeStartup } from '../startup/fresh-spawn-types'
@@ -220,32 +220,7 @@ export function bindHandleReattachResult(sessionBag: ConnectPanePtySession): voi
     session.reportPanePtyVisibility(ptyId, session.deps.isVisibleRef.current)
     session.registerSideEffectFactConsumerForPty(ptyId)
     session.syncHiddenRendererPtyDelivery()
-    const currentTabPtyId = Object.values(useAppStore.getState().tabsByWorktree)
-      .flat()
-      .find((tab) => tab.id === session.deps.tabId)?.ptyId
-    const existingLeafPtyId =
-      useAppStore.getState().terminalLayoutsByTabId[session.deps.tabId]?.ptyIdsByLeafId?.[
-        session.pane.leafId
-      ]
-    // Only replace tab-level PTY identity when it belongs to this leaf; split spawn cannot rewrite its unrelated source sibling.
-    const inferredReplacementPtyId =
-      currentTabPtyId &&
-      shouldIgnoreStalePanePtyLayoutBinding({
-        existingPtyId: existingLeafPtyId,
-        nextPtyId: ptyId,
-        tabPtyId: currentTabPtyId
-      })
-        ? existingLeafPtyId
-        : undefined
-    const replacementPtyId =
-      staleSessionId && staleSessionId !== ptyId ? staleSessionId : inferredReplacementPtyId
-    if (replacementPtyId) {
-      session.deps.updateTabPtyId(session.deps.tabId, ptyId, replacementPtyId)
-    } else {
-      session.deps.updateTabPtyId(session.deps.tabId, ptyId)
-    }
-    // Keep layout sync after the identity commit; replacement paths are atomic.
-    session.syncPanePtyLayoutBinding(ptyId)
+    commitReattachTabPtyId(session, ptyId, staleSessionId)
     useAppStore.getState().restoreAgentPaneAuthority?.(session.cacheKey)
     notifyCodexPaneBoundForStaleSweep(ptyId)
     session.agentCompletionCoordinator.startProcessTracking()
@@ -255,6 +230,12 @@ export function bindHandleReattachResult(sessionBag: ConnectPanePtySession): voi
     // Why: mobile streaming needs xterm's exact screen state; install the serializer + lastTitle source for main-process hydration parity.
     session.registerPaneSerializerFor(ptyId)
 
+    const reattachForegroundProbe =
+      !connectResult?.coldRestore &&
+      (connectResult?.isReattach === true ||
+        Boolean(connectResult?.snapshot || connectResult?.replay))
+        ? probeReattachForegroundProcess(ptyId)
+        : null
     // Spend the park-reveal probe once; later in-place reconnects must not pay another timeout before replay.
     const revealFollowsTerminalPark =
       session.mountFollowsTerminalPark &&
@@ -287,6 +268,13 @@ export function bindHandleReattachResult(sessionBag: ConnectPanePtySession): voi
       if (!isCurrentReattachPayload()) {
         return false
       }
+    }
+    if (reattachForegroundProbe) {
+      const foregroundProcess = await reattachForegroundProbe
+      if (!isCurrentReattachPayload()) {
+        return false
+      }
+      session.commitReattachForegroundProcess?.(ptyId, foregroundProcess)
     }
     // Keep the model paint in the structural transaction so live output cannot overtake the snapshot.
     const shouldApplyStructuralPayload = hasStructuralReplay || prefetchedParkModelSnapshot !== null

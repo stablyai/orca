@@ -8,6 +8,7 @@ import {
 } from '../../../shared/terminal/replay/terminal-serialize-absolute-cursor'
 
 import type { TerminalModes } from '../protocol/terminal-modes'
+import { buildCursorStyleSequence } from './terminal-mode-rehydrate-sequences'
 
 export function buildFrameRestoreSnapshotFields(
   serializer: SerializeAddon,
@@ -34,6 +35,7 @@ function buildTerminalFrameRestoreSequences(
 ): string {
   const terminalModes = terminal.modes
   const seqs: string[] = ['\x1b[0m\x1b[?1049h', serializeCurrentPenState(serializer, terminal)]
+  seqs.push(buildCursorStyleSequence(modes))
   if (terminalModes.applicationCursorKeysMode) {
     seqs.push('\x1b[?1h')
   }
@@ -49,7 +51,7 @@ function buildTerminalFrameRestoreSequences(
   if (terminalModes.reverseWraparoundMode) {
     seqs.push('\x1b[?45h')
   }
-  if (terminalModes.sendFocusMode) {
+  if (terminalModes.sendFocusMode || modes.focusReporting === true) {
     seqs.push('\x1b[?1004h')
   }
   if (!terminalModes.wraparoundMode) {
