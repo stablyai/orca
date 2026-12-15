@@ -35,6 +35,10 @@ export function* sqlJournalStatusItems(
     case 'clear':
       predicates.push('context_clear=1')
       single = true
+      // SQLite ties on the full visible ordering and scans a no-clear chat.
+      indexedBy = hasJournalLookupIndex(scope.db, 'journal_items_context_clear')
+        ? 'INDEXED BY journal_items_context_clear'
+        : ''
       break
     case 'boundary':
       predicates.push('turn_marker=1')
