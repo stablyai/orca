@@ -254,26 +254,38 @@ async function readHead(worktreePath: string, options: GitRuntimeOptions): Promi
   }
 }
 
+// `git ls-files -u` records start with `<mode> <oid> <stage>\t`; matching avoids WSL login-shell noise.
+const UNMERGED_STAGE_LINE = /^[0-7]{6} [0-9a-f]{40,64} [1-3]\t/
+
 async function hasUnmergedPaths(
   worktreePath: string,
   options: GitRuntimeOptions
 ): Promise<boolean> {
   try {
     let found = false
+    let remainder = ''
     await gitStreamStdout(['ls-files', '-u'], {
       cwd: worktreePath,
       ...(options.wslDistro ? { wslDistro: options.wslDistro } : {}),
       ...(options.signal ? { signal: options.signal } : {}),
       ...(options.admissionTier ? { admissionTier: options.admissionTier } : {}),
       onStdout: (chunk) => {
-        if (chunk.trim().length > 0) {
+        const lines = (remainder + chunk).split('\n')
+        remainder = lines.pop() ?? ''
+        if (
+          lines.some((line) => UNMERGED_STAGE_LINE.test(line)) ||
+          UNMERGED_STAGE_LINE.test(remainder)
+        ) {
           found = true
           return true
+        }
+        if (remainder.length > 80) {
+          remainder = remainder.slice(0, 80)
         }
         return undefined
       }
     })
-    return found
+    return found || UNMERGED_STAGE_LINE.test(remainder)
   } catch {
     return false
   }

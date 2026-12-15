@@ -63,24 +63,36 @@ async function commitActionDiffRefs(
 // git commit's status trailer for an empty commit; Orca pins Git output to English.
 const NOTHING_TO_COMMIT = /^(?:nothing (?:added )?to commit|no changes added to commit)\b/m
 
+// `git ls-files -u` records start with `<mode> <oid> <stage>\t`; matching avoids WSL login-shell noise.
+const UNMERGED_STAGE_LINE = /^[0-7]{6} [0-9a-f]{40,64} [1-3]\t/
+
 async function hasUnmergedEntries(
   execution: ReturnType<typeof gitOptionsForWorktree>
 ): Promise<boolean> {
   let found = false
+  let remainder = ''
   await gitStreamStdout(['ls-files', '-u'], {
     cwd: execution.cwd,
     ...(execution.wslDistro ? { wslDistro: execution.wslDistro } : {}),
     ...(execution.signal ? { signal: execution.signal } : {}),
     ...(execution.admissionTier ? { admissionTier: execution.admissionTier } : {}),
     onStdout: (chunk) => {
-      if (chunk.trim().length > 0) {
+      const lines = (remainder + chunk).split('\n')
+      remainder = lines.pop() ?? ''
+      if (
+        lines.some((line) => UNMERGED_STAGE_LINE.test(line)) ||
+        UNMERGED_STAGE_LINE.test(remainder)
+      ) {
         found = true
         return true
+      }
+      if (remainder.length > 80) {
+        remainder = remainder.slice(0, 80)
       }
       return undefined
     }
   })
-  return found
+  return found || UNMERGED_STAGE_LINE.test(remainder)
 }
 
 async function finishEmptyCommitAction(
