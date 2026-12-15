@@ -208,7 +208,7 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       'It asks an Orca window to show the terminal; agents should run it only when the user asked to switch.',
       "With --environment, Orca asks that server's window first, then this machine's desktop app if the server succeeds without confirming.",
-      "Given a chat's pane address (structured-agent-session-<id>), it shows that chat as `orca chat switch` does."
+      "Given a chat's pane address (structured-agent-session-<id>), it shows that chat as `orca chat switch` does, without the desktop app fallback."
     ],
     examples: ['orca terminal switch --terminal term_abc123']
   },

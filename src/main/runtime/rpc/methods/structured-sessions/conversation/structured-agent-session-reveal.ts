@@ -181,9 +181,9 @@ export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
         for (const id of new Set([params.sessionId, revealed.sessionId])) {
           ctx.runtime.markBotThreadSeen(id, ctx.callerScope)
         }
-        if (params.focus) {
+        const navigated =
+          params.focus &&
           ctx.runtime.focusLaunchedChatInHostWindow(revealed.workspaceId, revealed.sessionId)
-        }
         // Return named fields only; private journal-open reasons stay on the host.
         const { sessionId, workspaceId, agent, readable } = revealed
         return {
@@ -192,7 +192,7 @@ export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
           workspaceId,
           agent,
           readable,
-          ...(params.focus ? { focused: true as const } : {})
+          ...(navigated !== undefined ? { navigated } : {})
         }
       } catch (error) {
         if (!effects && !(error instanceof StructuredWorkspaceUnavailable)) {

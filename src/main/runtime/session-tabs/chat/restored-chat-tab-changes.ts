@@ -164,14 +164,14 @@ export abstract class OrcaRuntimeWithStructuredSessionTabProjection extends Orca
   }
 
   /** The window follows a listed active chat only on its own intent (#5435), so a focused launch names it.
-   *  `inPlace` selects it in its own workspace while the window stays where it is. */
+   *  `inPlace` selects it in its own workspace while the window stays where it is. True once a window took it. */
   focusLaunchedChatInHostWindow(
     worktreeId: string,
     sessionId: string,
     options: FocusEditorTabOptions = { userInitiated: true }
-  ): void {
+  ): boolean {
     const tabId = structuredAgentSessionHostTabId(sessionId)
-    this.windowNotifierFor(worktreeId)?.focusEditorTab?.(tabId, worktreeId, options)
+    return this.windowNotifierFor(worktreeId)?.focusEditorTab?.(tabId, worktreeId, options) === true
   }
 
   currentLocalStructuredSessionPresentation(

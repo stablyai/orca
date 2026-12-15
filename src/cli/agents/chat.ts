@@ -3,11 +3,12 @@ import type { RuntimeClient } from '../runtime/client'
 import { getPresentStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '../../shared/agent-session/identity/orca-session-address-prefix'
 import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 
 type ChatRenameResult = { name: string | null; applied: boolean }
 type ChatSwitchReply =
-  | { ok: true; sessionId: string; workspaceId: string; agent: string; focused?: true }
+  | { ok: true; sessionId: string; workspaceId: string; agent: string; navigated: boolean }
   | { ok: false; refusal: { code: string; message: string } }
 
 export const CHAT_HANDLERS: Record<string, CommandHandler> = {
@@ -36,7 +37,12 @@ export const CHAT_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, (value) => `Renamed chat to "${value.name}".`)
   },
   'chat switch': async ({ flags, client, json }) => {
-    await switchToChat(client, getRequiredStringFlag(flags, 'session'), json)
+    const session = getRequiredStringFlag(flags, 'session')
+    // `agent list` prints the prefixed address; the host takes the bare id.
+    const sessionId = session.startsWith(ORCA_SESSION_ADDRESS_PREFIX)
+      ? session.slice(ORCA_SESSION_ADDRESS_PREFIX.length)
+      : session
+    await switchToChat(client, sessionId, json)
   }
 }
 
@@ -55,18 +61,16 @@ export async function switchToChat(
   if (!reply.ok) {
     throw new RuntimeClientError(reply.refusal.code, reply.refusal.message)
   }
-  // Without focused the host published the tab but did not move its window.
-  if (reply.focused !== true) {
-    throw new RuntimeClientError(
-      'incompatible_runtime',
-      'This Orca host opened the chat but cannot show it from the CLI. Update Orca on that host.'
-    )
+  const chat = {
+    sessionId: reply.sessionId,
+    worktreeId: reply.workspaceId,
+    agent: reply.agent,
+    navigated: reply.navigated
   }
-  const chat = { sessionId: reply.sessionId, worktreeId: reply.workspaceId, agent: reply.agent }
-  printResult(
-    { ...response, result: { chat } },
-    json,
-    () => `Asked Orca to show chat ${sessionId}.`
+  printResult({ ...response, result: { chat } }, json, () =>
+    chat.navigated
+      ? `Asked Orca to show chat ${chat.sessionId}.`
+      : `Request to show chat ${chat.sessionId} was not confirmed.`
   )
 }
 

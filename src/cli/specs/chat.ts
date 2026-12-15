@@ -24,7 +24,7 @@ export const CHAT_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       '--session takes the chat session id `orca agent launch` and `orca agent list` print.',
       'It asks an Orca window to show the chat, opening its tab if it was closed; agents should run it only when the user asked to switch.',
-      "With --environment, Orca asks that server's window."
+      "With --environment, Orca asks that server's window. `navigated: false` means no window took the request."
     ],
     examples: [
       'orca chat switch --session <sessionId>',
