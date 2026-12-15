@@ -8,7 +8,9 @@ import type {
   CreateWorktreeArgs,
   CreateWorktreeResult
 } from '../../../../../../shared/worktree/create-types'
-import type { AppState } from '../../../types'
+import type { Project, ProjectHostSetup } from '../../../../../../shared/project/project-types'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { PersistedTrustedOrcaHooks } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import { approvedOrcaHookContentHashes } from '../../../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
 import {
   getRepoExecutionHostId,
@@ -162,7 +164,12 @@ function sharedCreateFields(
 }
 
 export function localCompanionSetupApprovals(
-  state: Pick<AppState, 'repos' | 'projects' | 'projectHostSetups' | 'trustedOrcaHooks'>,
+  state: {
+    repos: readonly Repo[]
+    projects: readonly Project[]
+    projectHostSetups: readonly ProjectHostSetup[]
+    trustedOrcaHooks: PersistedTrustedOrcaHooks
+  },
   anchorId: string
 ): NonNullable<CreateWorktreeArgs['companionSetupApprovals']> {
   const setup = state.projectHostSetups?.find(
