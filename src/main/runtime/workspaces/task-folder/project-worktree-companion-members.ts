@@ -15,6 +15,8 @@ import {
   copyWorktreeIncludedFiles,
   readWorktreeIncludeFromOrcaYaml
 } from './task-folder-include-copy'
+import { resolveLocalWorktreeBaseRef } from '../../../git/worktrees/creation/worktree-base-ref-probe'
+import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { taskFolderCreationBase } from './task-folder-git'
 import { materializeTaskCompanions } from './materialize-task-companions'
 import { rollbackTaskFolderItems, type TaskFolderRollbackItem } from './task-folder-rollback'
@@ -154,7 +156,11 @@ export async function materializeCompanionMembersForWorktree(args: {
   const { plan, taskRootPath, anchorCheckoutPath, branchName, memberBaseBranches } = args
   const taskFolderId = crypto.randomUUID()
   const anchorBase = args.anchorBaseRef
-    ? await taskFolderCreationBase(plan.anchor.sourcePath, args.anchorBaseRef)
+    ? await resolveLocalWorktreeBaseRef(plan.anchor.sourcePath, args.anchorBaseRef, {
+        wslDistro: parseWslUncPath(plan.anchor.sourcePath)?.distro
+      })
+        .then((ref) => taskFolderCreationBase(plan.anchor.sourcePath, ref))
+        .catch(() => undefined)
     : undefined
   const members: TaskFolderMemberCheckout[] = [
     {
