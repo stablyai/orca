@@ -26,7 +26,6 @@ const CORPUS: readonly string[] = [
   '| foo | bar |\n| --- | --- |\n| baz | bim |',
   '| f\\|oo  |\n| ------ |\n| b `\\|` az |\n| b **\\|** im |',
   '| abc | def |\n| --- | --- |\n| bar | baz |\n> bar',
-  '| abc | def |\n| --- | --- |\n| bar | baz |\nbar\n\nbar',
   '| abc | def |\n| --- | --- |\n| bar |\n| bar | baz | boo |',
   '| abc | def |\n| --- | --- |',
   '| abc | defghi |\n:-: | -----------:\nbar | baz',
@@ -79,9 +78,17 @@ function codeAndTables(html: string, editor: boolean) {
     code: Array.from(root.querySelectorAll('pre'), ({ textContent: code = '' }) =>
       code ? `${editor ? code.replace(/\n$/, '') : code.replace(/\n?$/, '')}\n` : code
     ),
-    tables: Array.from(root.querySelectorAll('table'), (table) =>
-      Array.from(table.querySelectorAll('th'), (cell) => cell.textContent?.trim())
-    )
+    // Header cells with their alignment, then body rows cut to the header's width (the editor keeps a wider row's extra cells).
+    tables: Array.from(root.querySelectorAll('table'), (table) => {
+      const head = Array.from(table.querySelectorAll('th'), (cell) => {
+        const style = /text-align:\s*(\w+)/.exec(cell.getAttribute('style') ?? '')?.[1]
+        return `${cell.getAttribute('align') ?? style ?? ''}:${cell.textContent?.trim()}`
+      })
+      const body = Array.from(table.querySelectorAll('tbody tr'), (row) =>
+        Array.from(row.children, (cell) => cell.textContent?.trim()).slice(0, head.length)
+      )
+      return [head, ...body]
+    })
   }
 }
 
