@@ -21,6 +21,7 @@ import {
   recordRemoteDispatchState
 } from './remote-dispatch-records'
 import { recordRemoteDispatchProgress } from './remote-dispatch-progress'
+import { ANSWERED_HERE } from './remote-start-answer'
 import { adoptRemoteAttempt, currentRemoteAttempt } from './remote-placements'
 import { noteRemoteRunLinkPeerRun } from './remote-placement-hold'
 import { recordMessageSenderDispatch } from '../messages/message-sender-dispatch'
@@ -296,7 +297,8 @@ function importWorkerState(
     settleTaskAfterLostWorker(db, dispatch.taskId, 'ready')
     return undefined
   }
-  if (record.task_settled_here) {
+  const correcting = !state.removed && state.correctedUnobservedPrompt
+  if (record.task_settled_here && !(record.task_settled_here === ANSWERED_HERE && correcting)) {
     return undefined
   }
   if (state.removed || task.status === 'failed') {
@@ -305,7 +307,7 @@ function importWorkerState(
       dispatchId: dispatch.id,
       outcome: 'failed',
       result: state.removed?.reason ?? task.result ?? dispatch.lastFailure ?? '',
-      correctedUnobservedPrompt: !state.removed && state.correctedUnobservedPrompt
+      correctedUnobservedPrompt: correcting
     })
   } else if (task.status === 'completed') {
     db.settleRemoteAttemptResult({

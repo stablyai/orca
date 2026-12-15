@@ -37,7 +37,6 @@ import {
   refuseTaskOfClosedPairing
 } from '../../db/remote-owned/remote-placement-hold'
 import { openRemoteRunLink } from '../../db/remote-owned/remote-run-links'
-import { recordRemoteStartAnswer } from '../../db/remote-owned/remote-start-answer'
 import { attemptHereRetriedOnServer, withQuestionLeftHere } from './remote-owned-local-retry'
 import { callRemoteOwnedServer } from './remote-owned-calls'
 import { resolveRemoteOwnedWorktreeLinkage } from '../cross-machine-child-parent'
@@ -47,6 +46,7 @@ import {
   answeredWorktreeId,
   errorData,
   failedBeforeSending,
+  failedStartError,
   inServerTerms,
   serverNeverAnswered,
   StartedOnServer
@@ -251,15 +251,16 @@ export async function startRemoteOwnedWorker(
   if (started.success) {
     // The server's receipt names the agent in its launch, as a local start's does.
     const agent = started.data.agent ?? workerLaunchAgent(started.data.launch)
-    const recorded = recordRemoteStartAnswer(db, {
+    const recorded = recordRemoteStart(db, {
       conversationId: link.conversation_id,
       taskId,
       dispatchId: started.data.dispatchId,
       requestKey: forward.key,
       peerRunId: started.data.run?.id,
+      answeredTaskId: started.data.taskId,
       agent,
       worktreeId: answeredWorktreeId(receipt),
-      answer: started.data
+      failure: failedStartError(receipt)
     })
     if (!recorded) {
       // A reset already removed the reservation; a re-made pairing keeps it, so a later start of the Task there is refused here.
