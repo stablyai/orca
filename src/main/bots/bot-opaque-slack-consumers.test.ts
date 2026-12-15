@@ -393,10 +393,11 @@ describe('opaque Slack thread consumers', () => {
     } as unknown as NonNullable<Parameters<typeof setStructuredAgentSessionHost>[0]>)
 
     let currentTarget = replyTarget(PLACE)
+    let currentDb = db
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: readBotTurn/readBotTurnStart read only these runtime members.
     const runtime = {
       ensureStructuredAgentSessionHost: async () => {},
-      getOrchestrationDb: () => db,
+      getOrchestrationDb: () => currentDb,
       getExternalConversationSeam: () => ({ replyTarget: () => currentTarget }),
       bots: { list: () => [] }
     } as unknown as OrcaRuntimeService
@@ -414,21 +415,13 @@ describe('opaque Slack thread consumers', () => {
     const dbMissing = new OrchestrationDb(':memory:')
     dbs.push(dbMissing)
     currentTarget = replyTarget(undefined)
-    const withoutPlace = await readBotTurn(
-      { ...runtime, getOrchestrationDb: () => dbMissing } as unknown as OrcaRuntimeService,
-      dbMissing,
-      'session-2'
-    )
+    currentDb = dbMissing
+    const withoutPlace = await readBotTurn(runtime, dbMissing, 'session-2')
     expect(withoutPlace.conversation).toEqual(OPAQUE)
     expect(withoutPlace.turn.askers).toEqual([
       expect.objectContaining({ kind: 'person', userId: 'U_MEMBER', workspaceId: null })
     ])
-    const startWithoutPlace = await readBotTurnStart(
-      { ...runtime, getOrchestrationDb: () => dbMissing } as unknown as OrcaRuntimeService,
-      dbMissing,
-      'session-2',
-      'session-2'
-    )
+    const startWithoutPlace = await readBotTurnStart(runtime, dbMissing, 'session-2', 'session-2')
     expect(startWithoutPlace.actsFor).toEqual([
       expect.objectContaining({ kind: 'person', userId: 'U_MEMBER', workspaceId: null })
     ])
