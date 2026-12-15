@@ -35042,7 +35042,10 @@
         "invalidCredentials": "{{service}} no aceptó esas credenciales. Revisa el App ID, el App Secret y la región.",
         "denied": "Se canceló el inicio de sesión en {{service}}. Escanea de nuevo o configúralo manualmente.",
         "qrDenied": "Se canceló el inicio de sesión en {{service}}.",
-        "qrGeneric": "No se pudo conectar con {{service}}."
+        "qrGeneric": "No se pudo conectar con {{service}}.",
+        "appAlreadyLinkedHost": "Esta aplicación de {{service}} ya está conectada en {{host}}. Desconéctala allí o usa una aplicación diferente.",
+        "appAlreadyLinkedLocal": "Esta aplicación de {{service}} ya está conectada en este equipo. Desconéctala primero o usa una aplicación diferente.",
+        "appAlreadyLinked": "Esta aplicación de {{service}} ya está conectada en otro equipo. Desconéctala allí o usa una aplicación diferente."
       },
       "whoCanAsk": {
         "searchIn": "Buscar personas en {{org}}",

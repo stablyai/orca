@@ -34362,7 +34362,10 @@
         "invalidCredentials": "{{service}} 未接受这些凭据。请检查 App ID、App Secret 和地区。",
         "denied": "已在 {{service}} 中取消登录。请重新扫码或手动设置。",
         "qrDenied": "已在 {{service}} 中取消登录。",
-        "qrGeneric": "无法连接到 {{service}}。"
+        "qrGeneric": "无法连接到 {{service}}。",
+        "appAlreadyLinkedHost": "此 {{service}} 应用已在 {{host}} 上连接。请先在那里断开连接，或使用单独的应用。",
+        "appAlreadyLinkedLocal": "此 {{service}} 应用已在此电脑上连接。请先断开连接，或使用单独的应用。",
+        "appAlreadyLinked": "此 {{service}} 应用已在另一台电脑上连接。请先在那里断开连接，或使用单独的应用。"
       },
       "whoCanAsk": {
         "searchIn": "搜索 {{org}} 中的用户",

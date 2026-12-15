@@ -26,6 +26,8 @@ import {
   LarkPendingEnableStep,
   LarkRegionAndQrSteps
 } from './BotLarkSetupSteps'
+import { probeLarkApproval, type PendingApprovalStep } from './lark-approval-probe'
+import { findDuplicateLarkAppError, larkAppAlreadyLinkedErrorForHost } from './lark-duplicate-app'
 import {
   INITIAL_LARK_SETUP_STEP,
   LARK_SETUP_ERR,
@@ -48,45 +50,6 @@ async function withBusy<T>(setBusy: (busy: boolean) => void, fn: () => Promise<T
     return await fn()
   } finally {
     setBusy(false)
-  }
-}
-
-type PendingApprovalStep = Extract<LarkSetupStep, { kind: 'pending-admin' | 'pending-enable' }>
-
-async function probeApproval(
-  hostId: Bot['hostId'],
-  step: PendingApprovalStep,
-  dispatch: React.Dispatch<Parameters<typeof reduceLarkSetupStep>[1]>,
-  showError: boolean,
-  stateRef: React.RefObject<{ seq: number; inFlight: boolean }>
-): Promise<void> {
-  if (!showError && stateRef.current.inFlight) {
-    return
-  }
-  const seq = ++stateRef.current.seq
-  stateRef.current.inFlight = true
-  try {
-    const res = await botLarkCalls(hostId).checkApproval({ appId: step.app.appId })
-    if (stateRef.current.seq !== seq) {
-      return
-    }
-    if (!res.ok) {
-      if (showError) {
-        dispatch({ type: 'error', error: res.error })
-      }
-      return
-    }
-    const { status, groupMsgStatus, appEnabled } = res.value
-    const shown = step.kind === 'pending-enable' ? 'pending_enable' : 'pending_admin'
-    if (status !== 'auth_error' && status !== shown) {
-      void refreshBotLark(hostId)
-      const app = { ...step.app, groupMsgStatus, ...(appEnabled !== undefined && { appEnabled }) }
-      dispatch({ type: status, app })
-    }
-  } finally {
-    if (stateRef.current.seq === seq) {
-      stateRef.current.inFlight = false
-    }
   }
 }
 
@@ -186,7 +149,7 @@ export function BotLarkSetupDialog(p: {
             dispatch({ type: 'qr_expired' })
           }
         } else if (watch?.kind === 'pending-admin' || watch?.kind === 'pending-enable') {
-          await probeApproval(bot.hostId, watch, guarded, false, approvalRef)
+          await probeLarkApproval(bot.hostId, watch, guarded, false, approvalRef)
         } else if (watch) {
           await pollManualFinish(bot.hostId, watch, guarded)
         }
@@ -301,17 +264,28 @@ export function BotLarkSetupDialog(p: {
   }
   const onManualConnect = async (appId: string, appSecret: string) => {
     const replacing = replaceAppId
+    const targetAppId = replacing ?? appId
+    const duplicate = replacing ? null : findDuplicateLarkAppError(bot, targetAppId)
+    if (duplicate) {
+      return dispatch({ type: 'error', error: duplicate })
+    }
     const res = await withBusy(setBusy, () =>
       calls.connectManual({
         botId: bot.id,
         region: replacing && replaceApp ? replaceApp.region : step.region,
-        appId: replacing ?? appId,
+        appId: targetAppId,
         appSecret,
         ...(replacing ? { replaceAppId: replacing } : {})
       })
     )
     if (!res.ok) {
-      return dispatch({ type: 'error', error: res.error })
+      return dispatch({
+        type: 'error',
+        error:
+          res.error === LARK_SETUP_ERR.appAlreadyLinked
+            ? larkAppAlreadyLinkedErrorForHost(bot.hostId)
+            : res.error
+      })
     }
     const v = res.value
     if (v.status === 'auth_error') {
@@ -326,7 +300,7 @@ export function BotLarkSetupDialog(p: {
     dispatch(manualConnectedEvent(v))
   }
   const checkAgain = (s: PendingApprovalStep) =>
-    void withBusy(setBusy, () => probeApproval(bot.hostId, s, dispatch, true, approvalRef))
+    void withBusy(setBusy, () => probeLarkApproval(bot.hostId, s, dispatch, true, approvalRef))
   const common = { botName: bot.name, hostLabel: computerLabel, service, busy, onClose: close }
   const pickRegion = (region: LarkRegion) => dispatch({ type: 'pick_region', region })
   return (
@@ -397,6 +371,7 @@ export function BotLarkSetupDialog(p: {
           replaceAppId={replaceAppId}
           onPickRegion={pickRegion}
           onConnect={(id, sec) => void onManualConnect(id, sec)}
+          onClearError={() => dispatch({ type: 'clear_error' })}
           onUseQr={() => dispatch({ type: 'open_region' })}
         />
       ) : (

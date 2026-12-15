@@ -35042,7 +35042,10 @@
         "invalidCredentials": "Ces identifiants n’ont pas été acceptés par {{service}}. Vérifiez l’App ID, l’App Secret et la région.",
         "denied": "La connexion a été annulée dans {{service}}. Scannez à nouveau ou configurez manuellement.",
         "qrDenied": "La connexion a été annulée dans {{service}}.",
-        "qrGeneric": "Impossible de se connecter à {{service}}."
+        "qrGeneric": "Impossible de se connecter à {{service}}.",
+        "appAlreadyLinkedHost": "Cette application {{service}} est déjà connectée sur {{host}}. Déconnectez-la là-bas ou utilisez une autre application.",
+        "appAlreadyLinkedLocal": "Cette application {{service}} est déjà connectée sur cet ordinateur. Déconnectez-la d’abord ou utilisez une autre application.",
+        "appAlreadyLinked": "Cette application {{service}} est déjà connectée sur un autre ordinateur. Déconnectez-la là-bas ou utilisez une autre application."
       },
       "whoCanAsk": {
         "searchIn": "Rechercher des personnes dans {{org}}",

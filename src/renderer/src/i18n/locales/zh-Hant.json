@@ -34337,7 +34337,10 @@
         "invalidCredentials": "{{service}} 未接受這些憑證。請檢查 App ID、App Secret 與區域。",
         "denied": "已在 {{service}} 中取消登入。請重新掃描或改為手動設定。",
         "qrDenied": "已在 {{service}} 中取消登入。",
-        "qrGeneric": "無法連線至 {{service}}。"
+        "qrGeneric": "無法連線至 {{service}}。",
+        "appAlreadyLinkedHost": "此 {{service}} 應用程式已在 {{host}} 上連線。請先在該處中斷連線，或使用個別的應用程式。",
+        "appAlreadyLinkedLocal": "此 {{service}} 應用程式已在這台電腦上連線。請先中斷連線，或使用個別的應用程式。",
+        "appAlreadyLinked": "此 {{service}} 應用程式已在另一台電腦上連線。請先在該處中斷連線，或使用個別的應用程式。"
       },
       "whoCanAsk": {
         "searchIn": "搜尋 {{org}} 中的人員",

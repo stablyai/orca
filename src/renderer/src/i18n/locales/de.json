@@ -34298,7 +34298,10 @@
         "invalidCredentials": "Diese Zugangsdaten wurden von {{service}} nicht akzeptiert. Prüfe App ID, App Secret und Region.",
         "denied": "Anmeldung in {{service}} abgebrochen. Scanne erneut oder richte es manuell ein.",
         "qrDenied": "Anmeldung in {{service}} abgebrochen.",
-        "qrGeneric": "Verbindung zu {{service}} fehlgeschlagen."
+        "qrGeneric": "Verbindung zu {{service}} fehlgeschlagen.",
+        "appAlreadyLinkedHost": "Diese {{service}}-App ist bereits auf {{host}} verbunden. Trenne sie dort oder verwende eine separate App.",
+        "appAlreadyLinkedLocal": "Diese {{service}}-App ist bereits auf diesem Computer verbunden. Trenne sie zuerst oder verwende eine separate App.",
+        "appAlreadyLinked": "Diese {{service}}-App ist bereits auf einem anderen Computer verbunden. Trenne sie dort oder verwende eine separate App."
       },
       "whoCanAsk": {
         "searchIn": "Personen in {{org}} suchen",
