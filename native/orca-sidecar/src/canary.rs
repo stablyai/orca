@@ -146,6 +146,8 @@ impl DeliveryCanary {
     }
 
     fn start_in_dir(canary_dir: PathBuf, emitter: NdjsonEmitter) -> Option<Self> {
+        // Resolve symlinked canary dirs once so Linux ONLYDIR | DONT_FOLLOW watches the real directory.
+        let canary_dir = std::fs::canonicalize(&canary_dir).ok()?;
         if !canary_dir.is_dir() {
             return None;
         }

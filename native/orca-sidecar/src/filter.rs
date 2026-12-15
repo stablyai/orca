@@ -1,5 +1,5 @@
 use crate::protocol::WatcherSubscribeOptions;
-use regex::{RegexSet, RegexSetBuilder};
+use regex::{Regex, RegexBuilder, RegexSet, RegexSetBuilder};
 use std::borrow::Cow;
 use std::collections::HashSet;
 use std::path::{Component, Path, PathBuf};
@@ -9,14 +9,57 @@ const CASE_INSENSITIVE_PATHS: bool = true;
 #[cfg(not(any(target_os = "windows", target_os = "macos")))]
 const CASE_INSENSITIVE_PATHS: bool = false;
 
+enum RegexMatcher {
+    Set(RegexSet),
+    Individual(Vec<Regex>),
+}
+
+impl RegexMatcher {
+    fn compile(
+        patterns: &[String],
+        case_insensitive: bool,
+        error_prefix: &str,
+    ) -> Result<Option<Self>, String> {
+        if patterns.is_empty() {
+            return Ok(None);
+        }
+        match RegexSetBuilder::new(patterns)
+            .case_insensitive(case_insensitive)
+            .build()
+        {
+            Ok(set) => Ok(Some(Self::Set(set))),
+            Err(regex::Error::CompiledTooBig(_)) => {
+                // Preserve per-pattern size budgets when an aggregate RegexSet exceeds the default limit.
+                let mut compiled = Vec::with_capacity(patterns.len());
+                for pattern in patterns {
+                    let re = RegexBuilder::new(pattern)
+                        .case_insensitive(case_insensitive)
+                        .build()
+                        .map_err(|err| format!("{error_prefix}: {err}"))?;
+                    compiled.push(re);
+                }
+                Ok(Some(Self::Individual(compiled)))
+            }
+            Err(err) => Err(format!("{error_prefix}: {err}")),
+        }
+    }
+
+    fn is_match(&self, text: &str) -> bool {
+        match self {
+            Self::Set(set) => set.is_match(text),
+            Self::Individual(regexes) => regexes.iter().any(|re| re.is_match(text)),
+        }
+    }
+}
+
 pub struct WatchFilter {
     root: PathBuf,
     #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
     native_root: PathBuf,
     shallow: bool,
     ignore_paths: Vec<PathBuf>,
-    ignore_glob_set: Option<RegexSet>,
-    ignore_pattern_set: Option<RegexSet>,
+    ignore_glob_set: Option<RegexMatcher>,
+    ignore_pattern_set: Option<RegexMatcher>,
     include_rel: HashSet<String>,
     include_paths: Vec<PathBuf>,
     shallow_subdirs: Vec<PathBuf>,
@@ -533,16 +576,11 @@ impl WatchFilter {
                 ignore_paths.push(resolved);
             }
         }
-        let ignore_glob_set = if ignore_glob_sources.is_empty() {
-            None
-        } else {
-            Some(
-                RegexSetBuilder::new(&ignore_glob_sources)
-                    .case_insensitive(CASE_INSENSITIVE_PATHS)
-                    .build()
-                    .map_err(|err| format!("Invalid ignore glob: {err}"))?,
-            )
-        };
+        let ignore_glob_set = RegexMatcher::compile(
+            &ignore_glob_sources,
+            CASE_INSENSITIVE_PATHS,
+            "Invalid ignore glob",
+        )?;
 
         // Mirror `withMacosProtectedWatchExclusions`: skip in shallow mode, check both $HOME and
         // OS account home, canonicalize Library directly, and exclude only when root is strict ancestor.
@@ -566,21 +604,13 @@ impl WatchFilter {
         }
 
         // Match Parcel `Glob.cc` (`std::regex_match`): whole-path anchored, case-sensitive by default.
-        let ignore_pattern_set = if opts.ignore_globs.is_empty() {
-            None
-        } else {
-            let anchored_patterns: Vec<String> = opts
-                .ignore_globs
-                .iter()
-                .map(|pattern| format!("^(?:{pattern})$"))
-                .collect();
-            Some(
-                RegexSetBuilder::new(&anchored_patterns)
-                    .case_insensitive(false)
-                    .build()
-                    .map_err(|err| format!("Invalid ignoreGlob pattern: {err}"))?,
-            )
-        };
+        let anchored_patterns: Vec<String> = opts
+            .ignore_globs
+            .iter()
+            .map(|pattern| format!("^(?:{pattern})$"))
+            .collect();
+        let ignore_pattern_set =
+            RegexMatcher::compile(&anchored_patterns, false, "Invalid ignoreGlob pattern")?;
 
         let mut include_rel = HashSet::new();
         let mut include_paths = Vec::new();

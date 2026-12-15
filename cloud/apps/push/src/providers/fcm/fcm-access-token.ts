@@ -10,7 +10,8 @@ export function createFcmAccessTokenProvider(): (options?: {
     const client = await auth.getClient()
     if (options?.forceRefresh && 'credentials' in client && client.credentials) {
       client.credentials.access_token = null
-      client.credentials.expiry_date = null
+      // Truthy expired timestamp so google-auth-library's isTokenExpiring() forces JWT token cache refresh.
+      client.credentials.expiry_date = 1
     }
     const token = await client.getAccessToken()
     if (!token.token) throw new Error('fcm_access_token_unavailable')

@@ -20,6 +20,7 @@ function loadGitLastModifiedIndex(): Map<string, Date> {
         '-c',
         'core.quotepath=off',
         'log',
+        '--cc',
         '--format=commit:%cI',
         '--name-only',
         '--',

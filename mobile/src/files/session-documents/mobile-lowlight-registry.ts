@@ -5,6 +5,7 @@ type CommonLanguageName = keyof typeof common
 
 // Map highlight.js aliases to canonical `common` grammars so grammars register lazily on first highlight.
 const COMMON_LANGUAGE_ALIASES = new Map<string, CommonLanguageName>([
+  ['ino', 'arduino'],
   ['sh', 'bash'],
   ['zsh', 'bash'],
   ['h', 'c'],
@@ -84,6 +85,7 @@ const COMMON_SUB_LANGUAGES: Readonly<
   'php-template': ['xml', 'php'],
   'python-repl': ['python'],
   shell: ['bash'],
+  typescript: ['xml', 'css', 'graphql'],
   xml: ['css', 'javascript'],
   yaml: ['ruby']
 }

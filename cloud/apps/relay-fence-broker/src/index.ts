@@ -17,10 +17,10 @@ const shutdown = (): void => {
     return
   }
   stopping = true
+  // Keep the unref'd deadline active so orphaned child mutations cannot hang shutdown after server.close().
   const deadline = setTimeout(() => process.exit(1), SHUTDOWN_GRACE_MS)
   deadline.unref()
   server.close((error) => {
-    clearTimeout(deadline)
     if (error) {
       console.error('[relay-fence-broker] shutdown failed', error)
       process.exitCode = 1

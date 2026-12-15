@@ -35,15 +35,17 @@ export function decodeDeviceStoreValue(raw: string): unknown {
       return undefined
     }
     const isize = readGzipIsize(bytes)
-    if (isize === null) {
-      return undefined
+    let output: Uint8Array | null = null
+    if (isize !== null) {
+      const candidate = native
+        ? native.gunzip(bytes, isize + 1)
+        : gunzipSync(bytes, { out: new Uint8Array(isize + 1) })
+      if (candidate.byteLength <= isize) {
+        output = candidate
+      }
     }
-    const output = native
-      ? native.gunzip(bytes, isize + 1)
-      : gunzipSync(bytes, { out: new Uint8Array(isize + 1) })
-    if (output.byteLength > isize) {
-      return undefined
-    }
+    // Fall back to unbounded inflate when ISIZE exceeds the fast-path cap or under-reports actual length.
+    output ??= gunzipSync(bytes)
     const json = native?.decodeUtf8(output) ?? strFromU8(output)
     return JSON.parse(json)
   } catch {

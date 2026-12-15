@@ -240,15 +240,31 @@ class SqliteDatabase extends SqliteTransaction {
 
 class PostgresTransaction implements CloudDatabase {
   readonly dialect = 'postgres' as const
+  // Lost replies leave pg's active query running; queued COMMIT could commit timed-out work.
+  private lostReply: Error | undefined
 
   constructor(
     private readonly client: pg.ClientBase,
     private readonly afterCommitQueue?: AfterCommitQueue
   ) {}
 
+  get poisonedBy(): Error | undefined {
+    return this.lostReply
+  }
+
   async query(sql: string, params: unknown[] = []): Promise<SqlRow[]> {
-    const result = await this.client.query(postgresSql(sql), params)
-    return returnsRows(sql) ? (result.rows as SqlRow[]) : [{ changes: result.rowCount ?? 0 }]
+    if (this.lostReply) {
+      throw this.lostReply
+    }
+    try {
+      const result = await this.client.query(postgresSql(sql), params)
+      return returnsRows(sql) ? (result.rows as SqlRow[]) : [{ changes: result.rowCount ?? 0 }]
+    } catch (error) {
+      if (isPostgresReadTimeout(error)) {
+        this.lostReply ??= error
+      }
+      throw error
+    }
   }
 
   async transaction<T>(operation: (transaction: CloudDatabase) => Promise<T>): Promise<T> {
@@ -290,13 +306,19 @@ class PostgresTransaction implements CloudDatabase {
 // One transaction on a caller's own connection, such as the one holding a session lock.
 export async function runClientTransaction<T>(
   client: pg.ClientBase,
-  operation: (transaction: CloudDatabase) => Promise<T>
+  operation: (transaction: CloudDatabase) => Promise<T>,
+  options?: { onDestroyRequired?: (error: Error) => void }
 ): Promise<T> {
   const afterCommit = new AfterCommitQueue()
+  const transaction = new PostgresTransaction(client, afterCommit)
   let result: T
   try {
     await client.query('BEGIN')
-    result = await operation(new PostgresTransaction(client, afterCommit))
+    result = await operation(transaction)
+    // Even if the callback caught a read timeout, COMMIT must not run behind an uncertain query.
+    if (transaction.poisonedBy) {
+      throw transaction.poisonedBy
+    }
     // COMMIT of an aborted transaction (a caught SQL error) rolls back and reports ROLLBACK.
     const commit = await client.query('COMMIT')
     if (commit.command !== 'COMMIT') {
@@ -304,11 +326,24 @@ export async function runClientTransaction<T>(
     }
   } catch (error) {
     afterCommit.discard()
-    await client.query('ROLLBACK').catch(() => undefined)
+    const poison =
+      transaction.poisonedBy ??
+      (shouldDestroyPostgresClient(error) ? toReleaseDestroyError(error) : undefined)
+    if (poison) {
+      options?.onDestroyRequired?.(poison)
+    } else {
+      await client.query('ROLLBACK').catch((rollbackError: unknown) => {
+        options?.onDestroyRequired?.(toReleaseDestroyError(rollbackError))
+      })
+    }
     throw error
   }
   afterCommit.run()
   return result
+}
+
+function isPostgresReadTimeout(error: unknown): error is Error {
+  return error instanceof Error && error.message.startsWith('Query read timeout')
 }
 
 // pg may keep broken or timed-out sessions marked queryable until socket end; destroy on release so the pool never reuses them.
@@ -324,10 +359,7 @@ function shouldDestroyPostgresClient(error: unknown): boolean {
   if (!(error instanceof Error)) {
     return false
   }
-  return (
-    error.message.startsWith('Connection terminated') ||
-    error.message.startsWith('Query read timeout')
-  )
+  return error.message.startsWith('Connection terminated') || isPostgresReadTimeout(error)
 }
 
 function toReleaseDestroyError(error: unknown): Error {
@@ -374,10 +406,14 @@ class PostgresDatabase implements CloudDatabase {
       const client = await this.pool.connect()
       let destroyError: Error | undefined
       try {
-        return await runClientTransaction(client, operation)
+        return await runClientTransaction(client, operation, {
+          onDestroyRequired: (destroyReason) => {
+            destroyError ??= destroyReason
+          }
+        })
       } catch (error) {
         if (shouldDestroyPostgresClient(error)) {
-          destroyError = toReleaseDestroyError(error)
+          destroyError ??= toReleaseDestroyError(error)
         }
         if (
           !retryablePostgresTransactionError(error) ||
@@ -475,17 +511,23 @@ async function applySchemaOnUntimedPool(
       return
     }
     const client = await pool.connect()
+    let destroyError: Error | undefined
     try {
       await applyOwnedPostgresSchema({
         session: new PostgresTransaction(client),
-        transaction: (operation) => runClientTransaction(client, operation),
+        transaction: (operation) =>
+          runClientTransaction(client, operation, {
+            onDestroyRequired: (destroyReason) => {
+              destroyError ??= destroyReason
+            }
+          }),
         service,
         schemaStatements,
         lockTimeoutMs: POSTGRES_LOCK_TIMEOUT_MS,
         ...migrationOwner
       })
     } finally {
-      client.release()
+      client.release(destroyError)
     }
   } finally {
     await database.close().catch(() => undefined)
@@ -543,17 +585,14 @@ export function postgresPoolConfig(
     'service' | 'poolMax' | 'connectionTimeoutMs' | 'applicationName' | 'readOnly'
   > & { databaseUrl: string }
 ): pg.PoolConfig {
-  let connection: pg.ClientConfig = { connectionString: input.databaseUrl }
+  const connection: pg.ClientConfig = parseIntoClientConfig(input.databaseUrl)
+  // Avoid letting pg reparse connectionString and overwrite appended session options.
+  delete connection.connectionString
   const idleSessionOption = `-c idle_session_timeout=${POSTGRES_IDLE_SESSION_TIMEOUT_MS}`
-  if (input.readOnly) {
-    connection = parseIntoClientConfig(input.databaseUrl)
-    // A URL parameter must not trigger a second parse that overrides read-only options.
-    delete connection.connectionString
-    connection.options =
-      `${connection.options ?? ''} -c default_transaction_read_only=on ${idleSessionOption}`.trim()
-  } else {
-    connection.options = `${connection.options ?? ''} ${idleSessionOption}`.trim()
-  }
+  const extraOptions = input.readOnly
+    ? `-c default_transaction_read_only=on ${idleSessionOption}`
+    : idleSessionOption
+  connection.options = `${connection.options ?? ''} ${extraOptions}`.trim()
   return {
     ...connection,
     max: input.poolMax ?? 10,

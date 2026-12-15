@@ -573,39 +573,35 @@ impl OutboundHub {
                 dropped_bytes_by_pty,
             };
             let Some(ctrl) = guard.active.as_mut() else {
+                guard.pending = pending;
                 return;
             };
             let mut write_failed =
                 write_typed_reply_buffered(&mut ctrl.writer, id, Ok(reply_payload)).is_err();
-            let mut remaining = HashMap::new();
             let mut delivered_exits = Vec::new();
-            for (pty_id, mut buf) in pending {
-                if write_failed {
-                    remaining.insert(pty_id, buf);
-                    continue;
-                }
-                while let Some(frame) = buf.frames.pop_front() {
-                    let res = match &frame {
-                        BufferedFrame::Data { fg_pgid, bytes, .. } => {
-                            wire::write_data_frame_buffered(
-                                &mut ctrl.writer,
-                                pty_id,
-                                *fg_pgid,
-                                bytes,
-                            )
+            if !write_failed {
+                'outer: for (&pty_id, buf) in &pending {
+                    for frame in &buf.frames {
+                        let res = match frame {
+                            BufferedFrame::Data { fg_pgid, bytes, .. } => {
+                                wire::write_data_frame_buffered(
+                                    &mut ctrl.writer,
+                                    pty_id,
+                                    *fg_pgid,
+                                    bytes,
+                                )
+                            }
+                            BufferedFrame::Event(event) => {
+                                wire::write_json_frame_buffered(&mut ctrl.writer, event)
+                            }
+                        };
+                        if res.is_err() {
+                            write_failed = true;
+                            break 'outer;
                         }
-                        BufferedFrame::Event(event) => {
-                            wire::write_json_frame_buffered(&mut ctrl.writer, event)
+                        if let BufferedFrame::Event(HostEvent::Exit { pty_id, .. }) = frame {
+                            delivered_exits.push(*pty_id);
                         }
-                    };
-                    if res.is_err() {
-                        write_failed = true;
-                        buf.frames.push_front(frame);
-                        remaining.insert(pty_id, buf);
-                        break;
-                    }
-                    if let BufferedFrame::Event(HostEvent::Exit { pty_id, .. }) = frame {
-                        delivered_exits.push(pty_id);
                     }
                 }
             }
@@ -613,13 +609,8 @@ impl OutboundHub {
                 write_failed = true;
             }
             if write_failed {
-                for (pty_id, buf) in remaining {
-                    guard.pending.insert(pty_id, buf);
-                }
-                for pty_id in delivered_exits {
-                    guard.exited_unacked.remove(&pty_id);
-                    guard.replay_buffers.remove(&pty_id);
-                }
+                // Retain all pending frames and unacked exits until the batch flush reaches the transport.
+                guard.pending = pending;
                 let old = guard.active.take();
                 if let Some(old_ctrl) = old {
                     (old_ctrl.cancel)();
