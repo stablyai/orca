@@ -3,7 +3,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import {
-  usageEvenPaceAt,
+  USAGE_TREND_RANGE_MINUTES,
   type UsageTrendSample,
   type UsageWindowTrend
 } from '../../../../../shared/agent-usage/display/usage-trend'
@@ -12,10 +12,10 @@ import {
   USAGE_ACCOUNT_CHART_DOT,
   USAGE_ACCOUNT_CHART_FILL,
   USAGE_ACCOUNT_CHART_STROKE,
-  usageAccountColorIndex,
   type UsageTrendPoint
 } from './usage-trend-series'
-import { UsageTrendAxisLabels } from './UsageTrendAxisLabels'
+import { UsageTrendAxisLabels, usageTrendDayTicks } from './UsageTrendAxisLabels'
+import { UsageTrendResetMarkers } from './UsageTrendResetMarkers'
 
 const VB_H = 150
 const PAD_L = 28
@@ -122,6 +122,7 @@ export function UsageTrendChart({
   const t = useTranslate()
   const gradId = useId()
   const [hoverIdx, setHoverIdx] = useState<number | null>(null)
+  const [hoverResetIdx, setHoverResetIdx] = useState<number | null>(null)
   const vbW = 400
   const plotW = vbW - PAD_L - PAD_R
   const spanMs = Math.max(1, trend.endMs - trend.startMs)
@@ -130,7 +131,7 @@ export function UsageTrendChart({
   const yOf = (pct: number): number =>
     +(PAD_T + (1 - Math.max(0, Math.min(100, pct)) / 100) * PLOT_H).toFixed(1)
 
-  const allPoints: UsageTrendSample[] = [...trend.samples, ...trend.projection]
+  const allPoints = trend.samples
   const pathOf = (pts: readonly UsageTrendSample[]): string =>
     pts.map((s, i) => `${i === 0 ? 'M' : 'L'}${xOf(s.tMs)} ${yOf(s.pooled)}`).join(' ')
   const pointsPath = (pts: readonly UsageTrendPoint[]): string =>
@@ -152,22 +153,8 @@ export function UsageTrendChart({
   const nowX = xOf(trend.nowMs)
   const recordStartX = firstSolid ? xOf(firstSolid.tMs) : nowX
   const showRecordingSince = trend.isDayOne && firstSolid !== undefined && recordStartX > PAD_L + 6
-  const projPath =
-    lastSolid && trend.projection.length > 0 ? pathOf([lastSolid, ...trend.projection]) : ''
-  const windowMs = trend.windowMinutes * 60_000
-  const clampToWindow = (tMs: number): number => Math.max(trend.startMs, Math.min(trend.endMs, tMs))
-  const pacePath = [
-    trend.startMs,
-    clampToWindow(trend.evenPaceStartMs),
-    clampToWindow(trend.evenPaceStartMs + windowMs),
-    trend.endMs
-  ]
-    .map(
-      (tMs, i) =>
-        `${i === 0 ? 'M' : 'L'}${xOf(tMs)} ${yOf(usageEvenPaceAt(tMs, trend.evenPaceStartMs, windowMs, display))}`
-    )
-    .join(' ')
-  const hovered = hoverIdx !== null ? (allPoints[hoverIdx] ?? null) : null
+  const hoveredReset = hoverResetIdx !== null ? (trend.resets[hoverResetIdx] ?? null) : null
+  const hovered = hoverIdx !== null && !hoveredReset ? (allPoints[hoverIdx] ?? null) : null
   const hoveredX = hovered ? xOf(hovered.tMs) : null
   const unit =
     display === 'remaining'
@@ -213,13 +200,6 @@ export function UsageTrendChart({
           </linearGradient>
         </defs>
         <UsageChartGrid ticks={[0, 50, 100]} yOf={yOf} vbW={vbW} />
-        <path
-          d={pacePath}
-          fill="none"
-          strokeWidth={1}
-          strokeDasharray="3 3"
-          className="stroke-muted-foreground/50"
-        />
         <line
           x1={nowX}
           y1={PAD_T}
@@ -269,16 +249,6 @@ export function UsageTrendChart({
             style={{ opacity: hasHighlight ? 0.45 : 1 }}
           />
         ) : null}
-        {projPath ? (
-          <path
-            d={projPath}
-            fill="none"
-            strokeWidth={1.75}
-            strokeDasharray="4 3"
-            className={mainStrokeClass}
-            style={{ opacity: hasHighlight ? 0.4 : 0.85 }}
-          />
-        ) : null}
         {highlightedLine ? (
           <g data-usage-trend-account={highlightedLine.id} data-usage-trend-highlighted="true">
             {highlightedLine.solidPoints.length > 1 ? (
@@ -301,15 +271,18 @@ export function UsageTrendChart({
             style={{ opacity: hasHighlight ? 0.45 : 1 }}
           />
         ) : null}
-        {trend.runOutAtMs !== null ? (
-          <circle
-            cx={xOf(trend.runOutAtMs)}
-            cy={yOf(display === 'remaining' ? 0 : 100)}
-            r={3}
-            strokeWidth={1.5}
-            className="fill-status-warning stroke-popover"
-          />
-        ) : null}
+        <UsageTrendResetMarkers
+          resets={trend.resets}
+          xOf={xOf}
+          yOf={yOf}
+          fillClassOf={(accountId) =>
+            USAGE_ACCOUNT_CHART_FILL[
+              accountLines.find((line) => line.id === accountId)?.colorIndex ?? 0
+            ]
+          }
+          hoveredIndex={hoverResetIdx}
+          onHover={setHoverResetIdx}
+        />
         {hovered && hoveredX !== null ? (
           <>
             <line
@@ -330,28 +303,36 @@ export function UsageTrendChart({
           </>
         ) : null}
         <UsageTrendAxisLabels
-          startLabel={fmtUsageAxisTime(trend.startMs, trend.windowMinutes)}
+          ticks={usageTrendDayTicks(trend.startMs, trend.endMs).map((tMs) => ({
+            x: xOf(tMs),
+            label: fmtUsageAxisTime(tMs, USAGE_TREND_RANGE_MINUTES)
+          }))}
           nowLabel={t('auto.components.status.bar.UsageDetails.axisNow', 'Now')}
-          endLabel={fmtUsageAxisTime(trend.endMs, trend.windowMinutes)}
           left={PAD_L}
-          nowX={nowX}
           right={vbW - PAD_R}
+          plotBottom={PAD_T + PLOT_H}
           y={VB_H - 4}
         />
       </svg>
 
+      {hoveredReset ? (
+        <div
+          className="pointer-events-none absolute top-1 z-20 rounded-md border border-border bg-popover px-2 py-1.5 text-[11px] text-popover-foreground shadow-md"
+          style={xOf(hoveredReset.tMs) > vbW * 0.55 ? { left: 6 } : { right: 6 }}
+        >
+          {t('auto.components.status.bar.UsageDetails.resetMarker', '{{account}} reset {{time}}', {
+            account: hoveredReset.label,
+            time: fmtUsageTipTime(hoveredReset.tMs, USAGE_TREND_RANGE_MINUTES)
+          })}
+        </div>
+      ) : null}
       {hovered ? (
         <div
           className="pointer-events-none absolute top-1 z-20 min-w-[150px] rounded-md border border-border bg-popover px-2 py-1.5 text-[11px] text-popover-foreground shadow-md"
           style={hoveredX !== null && hoveredX > vbW * 0.55 ? { left: 6 } : { right: 6 }}
         >
-          <div className="mb-1 flex items-center justify-between gap-2 font-medium">
-            <span>{fmtUsageTipTime(hovered.tMs, trend.windowMinutes)}</span>
-            {hovered.projected ? (
-              <span className="text-[10px] font-normal text-muted-foreground">
-                {t('auto.components.status.bar.UsageDetails.projected', 'Projected')}
-              </span>
-            ) : null}
+          <div className="mb-1 font-medium">
+            {fmtUsageTipTime(hovered.tMs, USAGE_TREND_RANGE_MINUTES)}
           </div>
           <div className="space-y-0.5 tabular-nums">
             <div className="flex items-center justify-between gap-3">
@@ -365,9 +346,10 @@ export function UsageTrendChart({
               </span>
             </div>
             {accountLines.length > 0 &&
-              hovered.perAccount.map((item, idx) => {
+              hovered.perAccount.map((item) => {
                 const dotClass =
-                  USAGE_ACCOUNT_CHART_DOT[usageAccountColorIndex(item.id, resolvedRowIds, idx)]
+                  accountLines.find((line) => line.id === item.id)?.dotClass ??
+                  USAGE_ACCOUNT_CHART_DOT[0]
                 return (
                   <div key={item.id} className="flex items-center justify-between gap-3">
                     <span className="flex min-w-0 items-center gap-1.5 truncate text-muted-foreground">
@@ -378,12 +360,6 @@ export function UsageTrendChart({
                   </div>
                 )
               })}
-            <div className="flex items-center justify-between gap-3 border-t border-border/60 pt-0.5 text-muted-foreground">
-              <span>{t('auto.components.status.bar.UsageDetails.evenPaceLabel', 'Even pace')}</span>
-              <span>
-                {hovered.evenPace}% {unit}
-              </span>
-            </div>
           </div>
         </div>
       ) : null}

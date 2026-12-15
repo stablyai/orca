@@ -36,7 +36,7 @@ function makeReadings(
 }
 
 describe('buildUsageTrendAccountLines', () => {
-  it('builds one line per active account in row order with chart-1..5 tokens and no projection', () => {
+  it('builds one line per active account in row order with chart-1..5 tokens', () => {
     const ids = ['a1', 'a2', 'a3', 'a4', 'a5', 'a6']
     const trend = buildUsageWindowTrend({
       hostId: 'local',
@@ -64,8 +64,6 @@ describe('buildUsageTrendAccountLines', () => {
         }))
       )
     })
-
-    expect(trend.projection.length).toBeGreaterThan(0)
 
     const lines = buildUsageTrendAccountLines(trend, ids)
     expect(lines.map((l) => l.id)).toEqual(ids)
@@ -172,46 +170,7 @@ describe('buildUsageTrendAccountLines', () => {
     ])
   })
 
-  it('includes dotted origin points on day one and omits per-account lines for single-account trends', () => {
-    const dayOneTrend = buildUsageWindowTrend({
-      hostId: 'local',
-      provider: 'claude',
-      readingWindowKey: 'session',
-      windowMinutes: 300,
-      display: 'remaining',
-      nowMs: NOW,
-      accounts: [
-        {
-          id: 'mia',
-          label: 'mia@example.test',
-          usedPercent: 30,
-          resetsAt: NOW + 150 * MIN,
-          updatedAt: NOW - 2 * MIN,
-          stale: false
-        },
-        {
-          id: 'lee',
-          label: 'lee@example.test',
-          usedPercent: 60,
-          resetsAt: NOW + 150 * MIN,
-          updatedAt: NOW - 2 * MIN,
-          stale: false
-        }
-      ],
-      readings: { version: 1, series: {} }
-    })
-
-    const dayOneLines = buildUsageTrendAccountLines(dayOneTrend, ['mia', 'lee'])
-    expect(dayOneLines).toHaveLength(2)
-    expect(dayOneLines[0].dottedPoints).toEqual([
-      { tMs: dayOneTrend.startMs, value: 100 },
-      { tMs: NOW, value: 70 }
-    ])
-    expect(dayOneLines[1].dottedPoints).toEqual([
-      { tMs: dayOneTrend.startMs, value: 100 },
-      { tMs: NOW, value: 40 }
-    ])
-
+  it('omits per-account lines for single-account trends', () => {
     const singleTrend = buildUsageWindowTrend({
       hostId: 'local',
       provider: 'opencode-go',
@@ -262,7 +221,6 @@ describe('buildUsageTrendAccountLines', () => {
       ['seasoned', true]
     ])
     expect(lines[0].solidPoints).toEqual([])
-    expect(trend.projection.length).toBeGreaterThan(0)
   })
 })
 
