@@ -12,12 +12,13 @@ import { endedPresenceOf } from './agent-exit-evidence'
 import type { LaunchResumeIdentityEvent } from './launch-resume-identity-event'
 import { agentProviderSessionsEqual } from '../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import { agentPaneSleepStatus } from '../../../shared/agent-status/lifecycle/agent-pane-sleep-status'
+import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import { AGENT_STATUS_HYDRATE_MAX_AGE_MS } from '../../../shared/agent-status/contracts/agent-status-freshness'
 
 export abstract class AgentHookServerPaneSleep extends AgentHookServerAuthorityFences {
   abstract dropStatusEntry(paneKey: string, options?: { preserveResumeIdentity?: boolean }): void
 
-  /** Drops rows only a pane's placement kept: a slept pane's, and an idle agent's past the TTL. */
+  /** Reconcile saved rows once the workspace can answer which panes still exist. */
   pruneUnplacedPanes(): void {
     const ttlCutoff = Date.now() - AGENT_STATUS_HYDRATE_MAX_AGE_MS
     for (const [paneKey, entry] of this.state.lastStatusByPaneKey) {
@@ -32,6 +33,18 @@ export abstract class AgentHookServerPaneSleep extends AgentHookServerAuthorityF
         this.emitPaneStatusCleared({ paneKey })
       } else if (row.receivedAt < ttlCutoff && !row.structuredHost) {
         this.dropStatusEntry(paneKey, { preserveResumeIdentity: false })
+      } else if (
+        row.payload.state === 'done' &&
+        row.payload.agentType &&
+        row.payload.agentType !== 'unknown' &&
+        row.connectionId === null &&
+        !row.structuredHost &&
+        !row.providerSessionOnly &&
+        !this.runtimeObservedStatusPaneKeys.has(paneKey) &&
+        parsePaneKey(paneKey)
+      ) {
+        // A sibling PTY can keep the tab live after this leaf vanished. Keep its resume identity.
+        this.dropStatusEntry(paneKey)
       }
     }
   }
