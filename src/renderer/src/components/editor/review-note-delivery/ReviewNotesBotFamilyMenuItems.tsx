@@ -150,7 +150,19 @@ export function ReviewNotesBotFamilyMenuItems({
       'unifiedTabsByWorktree',
       'terminalLayoutsByTabId',
       'ptyIdsByTabId',
-      'runtimePaneTitlesByTabId'
+      'runtimePaneTitlesByTabId',
+      'repos',
+      'settings',
+      'worktreesByRepo',
+      'detectedWorktreesByRepo',
+      'folderWorkspaces',
+      'projectGroups',
+      'restoredRuntimeHostIdByWorkspaceSessionKey',
+      'activeWorktreeId',
+      'activeWorkspaceExecutionHostId',
+      'runtimeEnvironments',
+      'runtimeEnvironmentCatalogHydrated',
+      'removedRuntimeEnvironmentIds'
     ],
     selectSiblingTargets
   )

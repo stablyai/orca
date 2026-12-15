@@ -1,19 +1,16 @@
 import {
   canonicalExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
-  parseExecutionHostId,
-  toRuntimeExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
-import {
-  isRemoteRuntimePtyId,
-  parseRemoteRuntimePtyId
-} from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { getPtyExecutionHost } from '../../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
 import { composeWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { worktreeOwnerMatchesHost } from '@/lib/workspace/ownership/workspace-catalog-owner-index'
+import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import type { StructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-tab-name'
+import { structuredAgentSessionOwnerForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { structuredChatTabById } from '../tab-identity/structured-chat-tab-index'
 import {
   deriveNotesSendAgentTargets,
@@ -96,12 +93,22 @@ function worktreeLabel(worktree: Pick<Worktree, 'displayName' | 'branch' | 'path
 function targetMatchesSiblingHost(
   state: NotesSendAgentTargetState,
   sibling: Worktree,
-  target: NotesSendAgentTarget
+  target: NotesSendAgentTarget,
+  ownerState?: WorktreeRuntimeOwnerState
 ): boolean {
   if (target.messageTarget.kind === 'structured-session') {
     const tab = structuredChatTabById(state.unifiedTabsByWorktree, sibling.id, target.tabId)
-    const tabHostId = canonicalExecutionHostId(tab?.executionHostId)
-    return !tabHostId || worktreeOwnerMatchesHost(sibling, tabHostId)
+    if (!tab) {
+      return false
+    }
+    const explicitHostId = canonicalExecutionHostId(tab.executionHostId)
+    if (explicitHostId) {
+      return worktreeOwnerMatchesHost(sibling, explicitHostId)
+    }
+    const resolvedHostId = ownerState
+      ? canonicalExecutionHostId(structuredAgentSessionOwnerForTab(ownerState, tab))
+      : null
+    return resolvedHostId !== null && worktreeOwnerMatchesHost(sibling, resolvedHostId)
   }
   if (target.messageTarget.kind === 'terminal') {
     const leafId = target.messageTarget.leafId
@@ -110,19 +117,18 @@ function targetMatchesSiblingHost(
       state.terminalLayoutsByTabId[target.tabId]?.ptyIdsByLeafId?.[leafId] ??
       state.ptyIdsByTabId[target.tabId]?.[0] ??
       tab?.ptyId
-    if (ptyId && isRemoteRuntimePtyId(ptyId)) {
-      const parsed = parseRemoteRuntimePtyId(ptyId)
-      return parsed?.environmentId
-        ? worktreeOwnerMatchesHost(sibling, toRuntimeExecutionHostId(parsed.environmentId))
-        : !worktreeOwnerMatchesHost(sibling, LOCAL_EXECUTION_HOST_ID)
+    const ptyHost = getPtyExecutionHost(ptyId)
+    if (ptyHost === 'foreign') {
+      return !worktreeOwnerMatchesHost(sibling, LOCAL_EXECUTION_HOST_ID)
+    }
+    if (ptyHost) {
+      return worktreeOwnerMatchesHost(sibling, ptyHost)
     }
     const connectionId = state.agentStatusByPaneKey.get(target.paneKey)?.connectionId?.trim()
     if (connectionId) {
       return worktreeOwnerMatchesHost(sibling, toSshExecutionHostId(connectionId))
     }
-    if (ptyId && parseExecutionHostId(sibling.hostId)?.kind === 'runtime') {
-      return false
-    }
+    return worktreeOwnerMatchesHost(sibling, LOCAL_EXECUTION_HOST_ID)
   }
   return true
 }
@@ -130,10 +136,11 @@ function targetMatchesSiblingHost(
 /** Derives sendable agent targets across sibling child workspaces under the same Bot. */
 export function deriveSiblingWorktreeSendTargets(input: {
   state: NotesSendAgentTargetState
+  ownerState?: WorktreeRuntimeOwnerState
   siblingWorktrees: readonly Worktree[]
   chatNames: StructuredChatTabNames
 }): SiblingNotesSendAgentTarget[] {
-  const { state, siblingWorktrees, chatNames } = input
+  const { state, ownerState, siblingWorktrees, chatNames } = input
   const targets: SiblingNotesSendAgentTarget[] = []
   const seenPanes = new Set<string>()
 
@@ -144,7 +151,7 @@ export function deriveSiblingWorktreeSendTargets(input: {
     const branch = cleanBranch && cleanBranch !== 'HEAD' ? cleanBranch : null
     const hostKey = canonicalExecutionHostId(sibling.hostId) ?? LOCAL_EXECUTION_HOST_ID
     for (const target of rawTargets) {
-      if (!targetMatchesSiblingHost(state, sibling, target)) {
+      if (!targetMatchesSiblingHost(state, sibling, target, ownerState)) {
         continue
       }
       const dedupeKey = `${hostKey}\u0000${sibling.id}\u0000${target.paneKey}`

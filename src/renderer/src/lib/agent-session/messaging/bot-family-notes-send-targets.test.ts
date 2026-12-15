@@ -4,13 +4,15 @@ import type { BotChatTreeChat, BotChatTreeRead } from '../../../../../shared/bot
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import {
   LOCAL_EXECUTION_HOST_ID,
-  toRuntimeExecutionHostId
+  toRuntimeExecutionHostId,
+  toSshExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { toRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { stampBotHost } from '@/lib/bot-catalog-snapshot'
+import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import {
   collectSiblingWorkspaces,
@@ -543,6 +545,239 @@ describe('bot-family-notes-send-targets', () => {
       { host: LOCAL_EXECUTION_HOST_ID, workspace: 'Local Twin', tabId: 'chat-tab-local' },
       { host: remoteHostId, workspace: 'Remote Twin', tabId: 'tab-remote' },
       { host: remoteHostId, workspace: 'Remote Twin', tabId: 'chat-tab-remote' }
+    ])
+  })
+
+  it('resolves legacy structured tabs by effective owner and excludes local terminal panes from SSH siblings', () => {
+    const sharedId = 'repo::/tmp/wt-shared'
+    const singleLocalId = 'repo::/tmp/wt-local-only'
+    const remoteHostId = toRuntimeExecutionHostId('server-a')
+    const sshHostId = toSshExecutionHostId('box-1')
+    const otherSshHostId = toSshExecutionHostId('box-2')
+
+    const localTwin = makeWorktree({
+      id: sharedId,
+      repoId: 'repo-local',
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      displayName: 'Local Twin'
+    })
+    const remoteTwin = makeWorktree({
+      id: sharedId,
+      repoId: 'repo-remote',
+      hostId: remoteHostId,
+      displayName: 'Remote Twin'
+    })
+    const sshTwin = makeWorktree({
+      id: sharedId,
+      repoId: 'repo-ssh',
+      hostId: sshHostId,
+      displayName: 'SSH Twin'
+    })
+    const otherSshTwin = makeWorktree({
+      id: sharedId,
+      repoId: 'repo-ssh-2',
+      hostId: otherSshHostId,
+      displayName: 'Other SSH Twin'
+    })
+    const singleLocal = makeWorktree({
+      id: singleLocalId,
+      repoId: 'repo-local',
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      displayName: 'Local Only'
+    })
+
+    const localLeaf = '00000000-0000-4000-8000-000000000011'
+    const sshConnLeaf = '00000000-0000-4000-8000-000000000012'
+    const localPaneKey = makePaneKey('term-local', localLeaf)
+    const sshConnPaneKey = makePaneKey('term-ssh', sshConnLeaf)
+
+    const baseState = {
+      agentStatusByPaneKey: acceptedAgentStatuses([
+        [
+          localPaneKey,
+          {
+            paneKey: localPaneKey,
+            state: 'done',
+            agentType: 'claude',
+            prompt: '',
+            stateStartedAt: 100,
+            updatedAt: 100,
+            stateHistory: []
+          }
+        ],
+        [
+          sshConnPaneKey,
+          {
+            paneKey: sshConnPaneKey,
+            state: 'done',
+            agentType: 'codex',
+            prompt: '',
+            connectionId: 'box-1',
+            stateStartedAt: 100,
+            updatedAt: 100,
+            stateHistory: []
+          }
+        ]
+      ]),
+      tabsByWorktree: {
+        [sharedId]: [
+          {
+            id: 'term-local',
+            ptyId: 'pty-local-plain',
+            worktreeId: sharedId,
+            title: 'Local Terminal',
+            customTitle: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: 1
+          },
+          {
+            id: 'term-ssh',
+            ptyId: 'pty-ssh-plain',
+            worktreeId: sharedId,
+            title: 'SSH Terminal',
+            customTitle: null,
+            color: null,
+            sortOrder: 1,
+            createdAt: 2
+          }
+        ]
+      },
+      unifiedTabsByWorktree: {
+        [sharedId]: [
+          {
+            id: 'legacy-source-chat',
+            entityId: 'sess-legacy',
+            groupId: 'g1',
+            worktreeId: sharedId,
+            contentType: 'agent-session' as const,
+            label: 'Legacy Chat',
+            customLabel: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: 1,
+            agentSessionAgent: 'claude' as const
+          },
+          {
+            id: 'explicit-remote-chat',
+            entityId: 'sess-remote-explicit',
+            groupId: 'g1',
+            worktreeId: sharedId,
+            contentType: 'agent-session' as const,
+            label: 'Remote Explicit Chat',
+            customLabel: null,
+            color: null,
+            sortOrder: 1,
+            createdAt: 2,
+            agentSessionAgent: 'codex' as const,
+            executionHostId: remoteHostId
+          }
+        ],
+        [singleLocalId]: [
+          {
+            id: 'legacy-single-local-chat',
+            entityId: 'sess-single-local',
+            groupId: 'g1',
+            worktreeId: singleLocalId,
+            contentType: 'agent-session' as const,
+            label: 'Single Local Legacy Chat',
+            customLabel: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: 1,
+            agentSessionAgent: 'claude' as const
+          }
+        ]
+      },
+      terminalLayoutsByTabId: {
+        'term-local': {
+          root: { type: 'leaf' as const, leafId: localLeaf },
+          activeLeafId: localLeaf,
+          expandedLeafId: null,
+          ptyIdsByLeafId: { [localLeaf]: 'pty-local-plain' }
+        },
+        'term-ssh': {
+          root: { type: 'leaf' as const, leafId: sshConnLeaf },
+          activeLeafId: sshConnLeaf,
+          expandedLeafId: null,
+          ptyIdsByLeafId: { [sshConnLeaf]: 'pty-ssh-plain' }
+        }
+      },
+      ptyIdsByTabId: {
+        'term-local': ['pty-local-plain'],
+        'term-ssh': ['pty-ssh-plain']
+      },
+      runtimePaneTitlesByTabId: {}
+    }
+
+    const baseOwnerState: WorktreeRuntimeOwnerState = {
+      repos: [
+        { id: 'repo-local', connectionId: null, executionHostId: LOCAL_EXECUTION_HOST_ID },
+        { id: 'repo-remote', connectionId: null, executionHostId: remoteHostId },
+        { id: 'repo-ssh', connectionId: 'box-1', executionHostId: sshHostId },
+        { id: 'repo-ssh-2', connectionId: 'box-2', executionHostId: otherSshHostId }
+      ],
+      worktreesByRepo: {
+        'repo-local': [localTwin, singleLocal],
+        'repo-remote': [remoteTwin],
+        'repo-ssh': [sshTwin],
+        'repo-ssh-2': [otherSshTwin]
+      },
+      detectedWorktreesByRepo: {},
+      folderWorkspaces: [],
+      projectGroups: [],
+      runtimeEnvironments: [{ id: 'server-a' }],
+      runtimeEnvironmentCatalogHydrated: true
+    }
+
+    // Active local source workspace W: legacy chat resolves to local (excluded from remote twin),
+    // local terminal stays on local twin (excluded from SSH twins), and SSH terminal matches only box-1.
+    const activeLocalTargets = deriveSiblingWorktreeSendTargets({
+      siblingWorktrees: [localTwin, remoteTwin, sshTwin, otherSshTwin, singleLocal],
+      chatNames: new Map(),
+      state: baseState,
+      ownerState: {
+        ...baseOwnerState,
+        activeWorktreeId: sharedId,
+        activeWorkspaceExecutionHostId: LOCAL_EXECUTION_HOST_ID
+      }
+    })
+    expect(
+      activeLocalTargets.map((target) => ({
+        host: target.targetHostId,
+        workspace: target.workspaceLabel,
+        tabId: target.tabId
+      }))
+    ).toEqual([
+      { host: LOCAL_EXECUTION_HOST_ID, workspace: 'Local Twin', tabId: 'term-local' },
+      { host: LOCAL_EXECUTION_HOST_ID, workspace: 'Local Twin', tabId: 'legacy-source-chat' },
+      { host: remoteHostId, workspace: 'Remote Twin', tabId: 'explicit-remote-chat' },
+      { host: sshHostId, workspace: 'SSH Twin', tabId: 'term-ssh' },
+      { host: LOCAL_EXECUTION_HOST_ID, workspace: 'Local Only', tabId: 'legacy-single-local-chat' }
+    ])
+
+    // Unrelated active workspace: legacy chat on twin W is ambiguous and omitted from both twins,
+    // while explicit remote chat and non-twin local legacy chat remain eligible.
+    const ambiguousTwinTargets = deriveSiblingWorktreeSendTargets({
+      siblingWorktrees: [localTwin, remoteTwin, singleLocal],
+      chatNames: new Map(),
+      state: baseState,
+      ownerState: {
+        ...baseOwnerState,
+        activeWorktreeId: 'repo::/tmp/unrelated',
+        activeWorkspaceExecutionHostId: LOCAL_EXECUTION_HOST_ID
+      }
+    })
+    expect(
+      ambiguousTwinTargets.map((target) => ({
+        host: target.targetHostId,
+        workspace: target.workspaceLabel,
+        tabId: target.tabId
+      }))
+    ).toEqual([
+      { host: LOCAL_EXECUTION_HOST_ID, workspace: 'Local Twin', tabId: 'term-local' },
+      { host: remoteHostId, workspace: 'Remote Twin', tabId: 'explicit-remote-chat' },
+      { host: LOCAL_EXECUTION_HOST_ID, workspace: 'Local Only', tabId: 'legacy-single-local-chat' }
     ])
   })
 })

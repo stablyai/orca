@@ -26,6 +26,7 @@ import {
   type SiblingNotesSendAgentTarget
 } from '@/lib/agent-session/messaging/bot-family-notes-send-targets'
 import type { StructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-tab-name'
+import { structuredAgentSessionOwnerInputs } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import type { AppState } from '@/store/types'
 import { selectKnownWorktreeById } from '@/store/workspaces/selection/known-worktree-selection'
 
@@ -56,6 +57,18 @@ export type SiblingTargetsSelectorState = Pick<
   | 'terminalLayoutsByTabId'
   | 'ptyIdsByTabId'
   | 'runtimePaneTitlesByTabId'
+  | 'repos'
+  | 'settings'
+  | 'worktreesByRepo'
+  | 'detectedWorktreesByRepo'
+  | 'folderWorkspaces'
+  | 'projectGroups'
+  | 'restoredRuntimeHostIdByWorkspaceSessionKey'
+  | 'activeWorktreeId'
+  | 'activeWorkspaceExecutionHostId'
+  | 'runtimeEnvironments'
+  | 'runtimeEnvironmentCatalogHydrated'
+  | 'removedRuntimeEnvironmentIds'
 >
 
 export function resolveChatTreeWorkerHostId(
@@ -143,7 +156,12 @@ export function createSiblingTargetsSelector(
   let inputs: unknown[] = []
   let previous: SiblingTargetRow[] = []
   return (state: SiblingTargetsSelectorState) => {
-    const nextInputs: unknown[] = [guardIds, state.agentStatusEpoch, chatNames]
+    const nextInputs: unknown[] = [
+      guardIds,
+      state.agentStatusEpoch,
+      chatNames,
+      ...structuredAgentSessionOwnerInputs(state)
+    ]
     for (const sibling of siblingWorktrees) {
       nextInputs.push(
         state.tabsByWorktree[sibling.id],
@@ -168,6 +186,7 @@ export function createSiblingTargetsSelector(
         runtimePaneTitlesByTabId: state.runtimePaneTitlesByTabId,
         sendApprovalGuardEnvironmentIds: guardIds
       },
+      ownerState: state,
       siblingWorktrees,
       chatNames
     })
