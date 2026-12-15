@@ -1,6 +1,10 @@
 import { useContext } from 'react'
 import { hostCopyStatusRowText } from '@/lib/host-copy/host-copy-text'
 import { NativeChatGoalCheckNotice } from './NativeChatGoalCheckNotice'
+import {
+  foreignOrgThinkingDetail,
+  NativeChatForeignOrgThinkingNotice
+} from './NativeChatForeignOrgThinkingNotice'
 import { NativeChatInSubagentSheet } from '../../subagents/native-chat-subagent-sheet-context'
 import { BotTidyUpLine } from '@/components/bots/BotTidyUpLine'
 import { BotTurnedOffLine } from '@/components/bots/BotTurnedOffLine'
@@ -245,6 +249,13 @@ export function NativeChatNoticeRow({
         {payload?.head}
       </Details.NativeChatDetailsDisclosure>
     )
+  }
+  const foreignOrgDetail =
+    look.kind === 'line' && look.tone === 'warning' && !block.failure && !block.orcaStop
+      ? foreignOrgThinkingDetail(block.text)
+      : null
+  if (foreignOrgDetail) {
+    return <NativeChatForeignOrgThinkingNotice detail={foreignOrgDetail} />
   }
   // Name Orca and its host as the stop cause; without host context, preserve the original words.
   const { orcaStop } = block
