@@ -13,7 +13,7 @@ vi.mock('node:os', async (actual) => ({
 const { saveGoogleAccount } = await import('./google-credential-store')
 const { googleApi } = await import('./google-api-client')
 const { openComments } = await import('./google-docs-comments')
-const { replyToDriveComment } = await import('./google-drive-collaboration')
+const { replyToDriveComment, resolveDriveComment } = await import('./google-drive-collaboration')
 
 const NOW = 1_800_000_000_000
 const EMAIL = 'writer@example.com'
@@ -90,5 +90,42 @@ it('reads a comment id and posts a JSON reply to that exact thread', async () =>
     commentId: 'AAA+BBB',
     replyId: 'reply-7',
     done: 'Replied'
+  })
+})
+
+it('resolves through a reply action and retains caller attribution', async () => {
+  let posted: unknown
+  const api = await googleApi(EMAIL, {
+    now: () => NOW,
+    http: async (input, init) => {
+      const url = new URL(String(input))
+      posted = {
+        method: init?.method,
+        path: url.pathname,
+        fields: url.searchParams.get('fields'),
+        resourceKey: new Headers(init?.headers).get('x-goog-drive-resource-keys'),
+        body: JSON.parse(String(init?.body))
+      }
+      return Response.json({ id: 'resolution-8', action: 'resolve' })
+    }
+  })
+  const result = await resolveDriveComment(api, {
+    ref: `https://drive.google.com/file/d/${ID}/view?resourcekey=${KEY}`,
+    commentId: 'AAA+BBB',
+    askedBy: 'asked by Sam via Atlas'
+  })
+  expect(posted).toEqual({
+    method: 'POST',
+    path: '/drive/v3/files/1AbCdEfGhIjKlMnOpQrStUvWxYz/comments/AAA%2BBBB/replies',
+    fields: 'id,action',
+    resourceKey: '1AbCdEfGhIjKlMnOpQrStUvWxYz/0-AbC_dEf-123',
+    body: { action: 'resolve', content: 'asked by Sam via Atlas' }
+  })
+  expect(result).toEqual({
+    account: EMAIL,
+    fileId: ID,
+    commentId: 'AAA+BBB',
+    replyId: 'resolution-8',
+    done: 'Resolved'
   })
 })

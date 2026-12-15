@@ -15,5 +15,13 @@ export const GOOGLE_DRIVE_COLLABORATION_HANDLERS: Record<string, CommandHandler>
       text: (await readTextOrFileFlag(flags, cwd, 'body', true)) ?? ''
     })
     printResult(result, json, formatDriveCommentWrite)
+  },
+  'drive resolve': async ({ flags, client, json }) => {
+    const result = await callGoogle<DriveCommentWriteView>(client, 'google.drive.resolve', {
+      ...googleCallParams(flags),
+      ref: getRequiredStringFlag(flags, 'ref'),
+      commentId: getRequiredStringFlag(flags, 'comment-id')
+    })
+    printResult(result, json, formatDriveCommentWrite)
   }
 }

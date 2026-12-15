@@ -4,5 +4,5 @@ export type DriveCommentWriteView = {
   fileId: string
   commentId: string
   replyId: string
-  done: 'Replied'
+  done: 'Replied' | 'Resolved'
 }

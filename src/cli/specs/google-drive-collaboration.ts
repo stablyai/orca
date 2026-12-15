@@ -16,5 +16,18 @@ export const GOOGLE_DRIVE_COLLABORATION_COMMAND_SPECS: CommandSpec[] = [
     positionalArgs: ['ref', 'comment-id'],
     notes: [ACCOUNT, COMMENT, 'Give --body or --body-file, up to 1,900 characters.'],
     examples: ['orca drive reply 1AbC…xyz AAABBB --body "Updated the figures in section 2."']
+  },
+  {
+    path: ['drive', 'resolve'],
+    summary: 'Resolve an existing Drive or Google Docs comment',
+    usage: 'orca drive resolve <file> <comment-id> [--account <email>] [--json]',
+    allowedFlags: [...CLI_GLOBAL_FLAGS, 'account', 'ref', 'comment-id'],
+    positionalArgs: ['ref', 'comment-id'],
+    notes: [
+      ACCOUNT,
+      COMMENT,
+      'Records a resolution in the thread; it does not delete the discussion.'
+    ],
+    examples: ['orca drive resolve 1AbC…xyz AAABBB']
   }
 ]

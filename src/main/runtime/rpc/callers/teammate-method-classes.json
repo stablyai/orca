@@ -963,6 +963,7 @@
     "google.drive.move",
     "google.drive.read",
     "google.drive.reply",
+    "google.drive.resolve",
     "google.drive.search",
     "google.drive.share",
     "google.drive.upload",

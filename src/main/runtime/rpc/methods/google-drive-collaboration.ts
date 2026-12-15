@@ -1,7 +1,13 @@
-import { replyToDriveComment } from '../../../google/google-drive-collaboration'
-import { DriveReplyParams } from '../../../../shared/rpc-contract/google-drive-collaboration-params'
+import {
+  replyToDriveComment,
+  resolveDriveComment
+} from '../../../google/google-drive-collaboration'
+import {
+  DriveReplyParams,
+  DriveResolveParams
+} from '../../../../shared/rpc-contract/google-drive-collaboration-params'
 import { defineMethod } from '../core'
-import { attributedGoogleText, googleApiForCaller } from '../google-caller-api'
+import { attributedGoogleText, googleApiForCaller, googleWriteAskedBy } from '../google-caller-api'
 
 export const GOOGLE_DRIVE_COLLABORATION_METHODS = [
   defineMethod({
@@ -13,6 +19,17 @@ export const GOOGLE_DRIVE_COLLABORATION_METHODS = [
       replyToDriveComment(await googleApiForCaller(params, context), {
         ...params,
         text: (await attributedGoogleText(params.text, params, context)) ?? params.text
+      })
+  }),
+  defineMethod({
+    name: 'google.drive.resolve',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: DriveResolveParams,
+    handler: async (params, context) =>
+      resolveDriveComment(await googleApiForCaller(params, context), {
+        ...params,
+        askedBy: await googleWriteAskedBy(params, context)
       })
   })
 ] as const

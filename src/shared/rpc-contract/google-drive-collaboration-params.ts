@@ -11,3 +11,11 @@ export const DriveReplyParams = lazyZodSchema(() =>
     text: z.string().trim().min(1).max(1_900)
   })
 )
+
+export const DriveResolveParams = lazyZodSchema(() =>
+  z.object({
+    ...GoogleCallParams,
+    ref: GoogleRef,
+    commentId: z.string().trim().min(1).max(2_048)
+  })
+)
