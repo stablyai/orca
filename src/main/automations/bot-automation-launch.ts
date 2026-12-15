@@ -94,7 +94,7 @@ const MAX_NOT_STARTED_ERROR_LENGTH = 2000
 
 /** Links a run's chat to the cloud conversation its event came in; false when it couldn't. */
 export type BotRunThreads = {
-  adopt(conversation: ConversationKey, chat: LinkableChat, text: string): boolean
+  adopt(conversation: ConversationKey, chat: LinkableChat, text: string, thread?: string): boolean
   /** The chat linked here to a thread's owning conversation; 'gone' once that chat was deleted,
    *  null when no chat here answers it. */
   ownerChat?(conversation: ConversationKey): Promise<LinkableChat | 'gone' | null>
@@ -152,7 +152,10 @@ function threadResults(
   if (event?.source === 'linear' && event.subject && LINEAR_ISSUE_KEY_PATTERN.test(event.subject)) {
     return { linearIssue: event.subject }
   }
-  return event?.conversation && threads?.adopt(event.conversation, chat, title) ? 'thread' : 'none'
+  // A Slack event's subject is its thread (`T:C:ts`).
+  const thread = event?.source === 'slack' ? event.subject : undefined
+  const adopted = event?.conversation && threads?.adopt(event.conversation, chat, title, thread)
+  return adopted ? 'thread' : 'none'
 }
 
 /** The run completes when the turn its prompt started ends, after its result is delivered. */
@@ -224,10 +227,10 @@ export function createBotAutomationDispatcher(
         }
       }
       const watch = () => {
-        let endedSucceeded: boolean | undefined
+        let completionSucceeded: boolean | undefined
         return turns
           .next(send)
-          .then((ended) => {
+          .then(async (ended) => {
             // A run that timed out before its prompt landed has already failed; nothing posts for it.
             if (!gate.open()) {
               return {
@@ -235,10 +238,7 @@ export function createBotAutomationDispatcher(
                 error: new AutomationLaunchWithdrawnError().message
               }
             }
-            if ('outcome' in ended) {
-              endedSucceeded = ended.outcome === 'success'
-            }
-            return results.deliver({
+            const delivered = await results.deliver({
               automation,
               run,
               bot: target.bot,
@@ -251,6 +251,8 @@ export function createBotAutomationDispatcher(
               sessionId: send.sessionId,
               ended
             })
+            completionSucceeded = 'outcome' in ended ? delivered.status === 'completed' : undefined
+            return delivered
           })
           .finally(() => {
             // Only a conversation the run started is its own to release.
@@ -259,12 +261,12 @@ export function createBotAutomationDispatcher(
                 resultsTo !== 'thread' &&
                 run.trigger !== 'event' &&
                 !automation.on?.length &&
-                endedSucceeded !== undefined
+                completionSucceeded !== undefined
                   ? {
                       automationId: automation.id,
                       bot: target.bot,
                       scheduledFor: run.scheduledFor,
-                      succeeded: endedSucceeded
+                      succeeded: completionSucceeded
                     }
                   : undefined
               void sessions.release(send.sessionId, reconcile)

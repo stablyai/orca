@@ -4,6 +4,7 @@ import type {
   AgentJournalMessageItem,
   AgentJournalSubmission
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { USER_MESSAGE_SOURCE } from '../../../../shared/agent-session/journal/agent-session-message-source'
 import type { AgentChildWorkView } from '../../../../shared/agent-status/child-work/agent-status-child-work-view'
 import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
 import type { JournalWorkAnswer } from '../../agent-session-journal/journal-work-read'
@@ -35,6 +36,16 @@ export function structuredAgentSessionChildOwesWakeUp(
 ): boolean {
   return (childWork ?? []).some(
     (work) => work.settledAt !== undefined && (ended === undefined || work.settledAt > ended)
+  )
+}
+
+function isPersonSend(submission: AgentJournalSubmission | undefined): boolean {
+  if (!submission) {
+    return false
+  }
+  return (
+    submission.source?.kind === USER_MESSAGE_SOURCE.kind ||
+    (submission.source === undefined && submission.origin === 'client')
   )
 }
 
@@ -101,6 +112,17 @@ async function launchedWithOtherTools(
   return await changed().catch(() => false)
 }
 
+/** The installed CLI changed since this child launched; a start resumes on the new binary. */
+async function launchedWithOutdatedCli(
+  child: OutgrownChildReading['child'],
+  outdated: (() => Promise<boolean>) | undefined
+): Promise<boolean> {
+  if (!child || child.phase === 'starting' || child.close || !outdated) {
+    return false
+  }
+  return await outdated().catch(() => false)
+}
+
 /** Retire under serialization only when no work is owed; failed Stop leaves a close for startup to join. */
 export async function retireOutgrownStructuredAgentSessionChild(
   sessionId: string,
@@ -115,6 +137,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
     launchAccountKey?: () => string | null
     launchAuthRetired?: () => boolean
     launchToolsChanged?: () => Promise<boolean>
+    launchCliOutdated?: () => Promise<boolean>
     /** Takes the chat's own account pick made since the last send; a picked account replaces the
      *  agent even while it owes work, so no prompt after the pick runs on the old account. */
     takeAccountRepick?: () => boolean
@@ -198,16 +221,36 @@ export async function retireOutgrownStructuredAgentSessionChild(
                 ? 'account'
                 : (await launchedWithOtherTools(session.child, deps.launchToolsChanged))
                   ? 'tools'
-                  : null
+                  : (await launchedWithOutdatedCli(session.child, deps.launchCliOutdated))
+                    ? 'cli-upgrade'
+                    : null
   if (reason === null) {
     return
   }
+  const spentAccount = reason === 'usage-limit' || reason === 'signed-out'
+  // Once switched away from a spent account, open in-process subagents no longer hold replacement,
+  // and a person's explicit send also retires over background commands instead of failing at once.
+  const switchedSpentAccount =
+    spentAccount &&
+    (await launchedUnderOtherAccount(
+      session.child,
+      deps.launchAccountHome,
+      deps.launchAccountKey,
+      deps.launchAuthRetired
+    ))
+  const canDropNonAgentChildWork = switchedSpentAccount && isPersonSend(deps.next)
   const unchanged = unchangedStructuredAgentSessionChild(session, child)
   const work = await deps.work.currentWork()
-  const spentAccount = reason === 'usage-limit' || reason === 'signed-out'
+  const childWorkBlocks = () =>
+    !switchedSpentAccount
+      ? deps.work.childWorkOpen()
+      : !canDropNonAgentChildWork && (deps.work.nonAgentChildWorkOpen ?? deps.work.childWorkOpen)()
   const owes = () =>
     !(repicked && reason === 'account') &&
-    (structuredAgentSessionChildHasOpenWork(deps.work, work) ||
+    (structuredAgentSessionChildHasOpenWork(
+      { ...deps.work, childWorkOpen: childWorkBlocks },
+      work
+    ) ||
       (!spentAccount &&
         structuredAgentSessionChildOwesWakeUp(facts.newestTurnCompletedAt, deps.work.childWork())))
   if (owes()) {

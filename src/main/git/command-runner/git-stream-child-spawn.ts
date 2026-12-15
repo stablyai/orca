@@ -1,6 +1,8 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { spawnNativeProcess } from '@orca/process-host/native-process-spawn'
 import { createPosixGroupTermination } from '@orca/process-host/posix-group-termination'
+import { classifyGitCommand } from '../../../shared/git/commands/git-command-classification'
+import { boundChildOutputAfterExit } from '../../../shared/process-streams/bounded-child-output-drain'
 import { recordSubprocessSpawn } from '../../diagnostics/main-thread-churn-probe'
 import type { ResolvedCommand } from './host-routing/wsl-command-resolution'
 import {
@@ -81,6 +83,7 @@ export function spawnGitStreamChild(
     return { child, ownedGroupChild: child, ownedWorkerGroupChild: null }
   }
   const spawnStartedAt = performance.now()
+  const boundOutputAfterExit = process.platform === 'win32' && classifyGitCommand(args) === 'read'
   if (process.platform === 'win32' && canSpawnOnWorkerThread()) {
     // Windows CreateProcessW can stall the calling loop for seconds under endpoint security (#11161, #27362).
     // The resolved command is the one main would start: native Git, WSL's direct Git, or wsl.exe.
@@ -92,7 +95,8 @@ export function spawnGitStreamChild(
         ? { env: spawnOptions.env }
         : spawnOptions.gitEnvRecipe
           ? { gitEnvRecipe: spawnOptions.gitEnvRecipe }
-          : { gitEnvRecipe: { untranslatedOutput: true } })
+          : { gitEnvRecipe: { untranslatedOutput: true } }),
+      ...(boundOutputAfterExit ? { boundOutputAfterExit: true as const } : {})
     })
     child.stdin.end()
     recordSubprocessSpawn(command.binary, command.args, performance.now() - spawnStartedAt)
@@ -106,11 +110,18 @@ export function spawnGitStreamChild(
       windowsHide: true
     })
     recordSubprocessSpawn(command.binary, command.args, performance.now() - spawnStartedAt)
+    if (boundOutputAfterExit) {
+      boundChildOutputAfterExit(child)
+    }
     return { child, ownedGroupChild: null, ownedWorkerGroupChild: null }
   }
   const { gitEnvRecipe: _gitEnvRecipe, ...nativeOptions } = spawnOptions
+  const child = gitSpawn(args, { ...nativeOptions, env: resolveMainStreamEnv(spawnOptions) })
+  if (boundOutputAfterExit) {
+    boundChildOutputAfterExit(child)
+  }
   return {
-    child: gitSpawn(args, { ...nativeOptions, env: resolveMainStreamEnv(spawnOptions) }),
+    child,
     ownedGroupChild: null,
     ownedWorkerGroupChild: null
   }

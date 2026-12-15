@@ -1,4 +1,4 @@
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { useNow } from '@/lib/window-activity/use-now'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
@@ -80,11 +80,9 @@ export function NativeChatClaudeAccountUsage({
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const now = useNow(60_000)
-  const settings = useAppStore((state) => state.settings)
-  const rateLimits = useAppStore((state) => state.rateLimits)
-  const display = normalizeUsagePercentageDisplay(
-    useAppStore((state) => state.usagePercentageDisplay)
-  )
+  const settings = useAppStoreKey('settings')
+  const rateLimits = useAppStoreKey('rateLimits')
+  const display = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
   const usage = claudeChatAccountUsage(rateLimits, settings, accountId, now)
   const muted = 'block truncate text-2xs text-muted-foreground'
   switch (usage.kind) {

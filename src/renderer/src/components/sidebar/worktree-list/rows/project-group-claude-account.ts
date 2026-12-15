@@ -8,7 +8,7 @@ import {
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { attributedClaudeAccountReading } from '@/components/native-chat/composer/controls/native-chat-claude-account-usage'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -46,17 +46,17 @@ export function useProjectGroupClaudeAccount(
   hostId: ExecutionHostId | undefined
 ): ProjectGroupClaudeAccount | null {
   const t = useTranslate()
-  const group = useAppStore((state) =>
-    state.projectGroups.find(
+  const group = useAppStoreKey('projectGroups', (projectGroups) =>
+    projectGroups.find(
       (candidate) =>
         candidate.id === groupId && (!hostId || getRepoExecutionHostId(candidate) === hostId)
     )
   )
-  const inheritedFrom = useAppStore((state) =>
-    inheritedClaudeAccountGroupName(state.projectGroups, groupId)
+  const inheritedFrom = useAppStoreKey('projectGroups', (projectGroups) =>
+    inheritedClaudeAccountGroupName(projectGroups, groupId)
   )
-  const settings = useAppStore((state) => state.settings)
-  const rateLimits = useAppStore((state) => state.rateLimits)
+  const settings = useAppStoreKey('settings')
+  const rateLimits = useAppStoreKey('rateLimits')
   if (!group || getRepoExecutionHostId(group) !== 'local') {
     return null
   }

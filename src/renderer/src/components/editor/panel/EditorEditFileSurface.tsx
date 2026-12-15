@@ -356,6 +356,7 @@ export function EditorEditFileSurface({
       worktreeId={activeFile.worktreeId}
       runtimeEnvironmentId={activeFile.runtimeEnvironmentId}
       preferenceKey={pdfPreferenceKey}
+      viewStateKey={`${editorViewStateKey}:csv`}
       fileId={activeFile.id}
       isDirty={activeFile.isDirty}
       onDirtyStateHint={activeFile.readOnly ? undefined : handleDirtyStateHint}
@@ -407,8 +408,6 @@ function matchesPendingEditorReveal(
   file: Pick<OpenFile, 'id' | 'filePath'>,
   viewStateId: string
 ): reveal is PendingEditorReveal {
-  if (!reveal || (reveal.viewStateId && reveal.viewStateId !== viewStateId)) {
-    return false
-  }
-  return reveal.fileId ? reveal.fileId === file.id : reveal.filePath === file.filePath
+  const sameView = reveal !== null && (!reveal.viewStateId || reveal.viewStateId === viewStateId)
+  return sameView && (reveal.fileId ? reveal.fileId === file.id : reveal.filePath === file.filePath)
 }

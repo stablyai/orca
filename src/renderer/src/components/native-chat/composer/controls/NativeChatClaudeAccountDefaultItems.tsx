@@ -3,6 +3,7 @@ import { Pin } from 'lucide-react'
 import { toast } from 'sonner'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
@@ -84,10 +85,10 @@ export function NativeChatClaudeAccountDefaultItems({
   accountName: string
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const repos = useAppStore((state) => state.repos)
-  const projectGroups = useAppStore((state) => state.projectGroups)
+  const repos = useAppStoreKey('repos')
+  const projectGroups = useAppStoreKey('projectGroups')
   const folderWorkspaces = useAppStore(selectFolderWorkspaces)
-  const worktreesByRepo = useAppStore((state) => state.worktreesByRepo)
+  const worktreesByRepo = useAppStoreKey('worktreesByRepo')
   const [saving, setSaving] = useState(false)
   const scopes = useMemo(
     () =>

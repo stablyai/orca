@@ -15,6 +15,14 @@ const ExternalConversationLinkSchema = lazyZodSchema(() =>
     externalId: z.string(),
     sessionId: z.string().min(1),
     agent: z.enum(NATIVE_CHAT_AGENTS),
+    agentSwitchFence: z.number().int().nonnegative().optional().catch(undefined),
+    pendingAgentSwitch: z
+      .object({
+        agent: z.enum(NATIVE_CHAT_AGENTS),
+        baseFence: z.number().int().nonnegative().optional()
+      })
+      .optional()
+      .catch(undefined),
     paneKey: z.string(),
     bot: z.object({ kind: z.enum(['bot', 'bot-chat']), botId: z.string().min(1) }).optional(),
     title: z.string().optional(),
@@ -52,6 +60,7 @@ const ExternalConversationLinkSchema = lazyZodSchema(() =>
       .catch(undefined),
     muted: z.literal(true).optional().catch(undefined),
     leaveLine: z.number().optional().catch(undefined),
+    slackThread: z.string().optional().catch(undefined),
     createdAt: z.number()
   })
 )

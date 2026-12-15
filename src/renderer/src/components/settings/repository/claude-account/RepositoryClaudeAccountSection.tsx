@@ -6,7 +6,7 @@ import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { translate } from '@/i18n/i18n'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import { searchKeywordTranslator } from '../../search/settings-search-keywords'
 import type { SettingsSearchEntry } from '../../search/settings-search'
@@ -71,19 +71,17 @@ export function RepositoryClaudeAccountSection({
   const [accounts, setAccounts] = useState<ClaudeManagedAccountSummary[]>([])
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
-  const group = useAppStore((state) =>
+  const group = useAppStoreKey('projectGroups', (projectGroups) =>
     repo.projectGroupId
-      ? state.projectGroups.find(
+      ? projectGroups.find(
           (candidate) =>
             candidate.id === repo.projectGroupId && getRepoExecutionHostId(candidate) === 'local'
         )
       : undefined
   )
   // An unbound group runs on its nearest bound parent's account, not the selection.
-  const inheritedFrom = useAppStore((state) =>
-    repo.projectGroupId
-      ? inheritedClaudeAccountGroupName(state.projectGroups, repo.projectGroupId)
-      : null
+  const inheritedFrom = useAppStoreKey('projectGroups', (projectGroups) =>
+    repo.projectGroupId ? inheritedClaudeAccountGroupName(projectGroups, repo.projectGroupId) : null
   )
   const updateProjectGroup = appStoreActions.updateProjectGroup
   const isLocal = isClaudeAccountBindableRepo(repo)

@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type {
   AiVaultGroup,
   AiVaultSession
@@ -138,7 +138,7 @@ export function useAiVaultPanelSessions(
 
 /** Saved accounts whose history is separate: a search hit in one of their folders is theirs. */
 function useIsolatedClaudeAccountIds(): ReadonlySet<string> {
-  const accounts = useAppStore((state) => state.settings?.claudeManagedAccounts)
+  const accounts = useAppStoreKey('settings', (settings) => settings?.claudeManagedAccounts)
   return useMemo(
     () =>
       new Set(

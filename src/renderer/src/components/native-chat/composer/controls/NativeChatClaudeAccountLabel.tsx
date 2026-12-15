@@ -1,7 +1,7 @@
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { ClaudeIcon } from '@/components/status-bar/accounts/provider-icons'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   claudeAccountName,
   hostClaudeAccounts
@@ -36,7 +36,7 @@ export function NativeChatClaudeAccountLabel({
   textClassName: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const settings = useAppStore((state) => state.settings)
+  const settings = useAppStoreKey('settings')
   const names: ClaudeAccountNames = {
     accounts: hostClaudeAccounts(settings),
     names: settings?.managedAccountDisplayNames

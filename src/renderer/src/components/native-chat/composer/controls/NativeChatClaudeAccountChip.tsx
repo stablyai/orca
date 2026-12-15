@@ -14,6 +14,7 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useShallow } from '@/store/shallow'
 import { appStoreActions } from '@/store/actions'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -122,10 +123,8 @@ export function NativeChatClaudeAccountChip({
   textClassName: string
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const settings = useAppStore((state) => state.settings)
-  const usageDisplay = normalizeUsagePercentageDisplay(
-    useAppStore((state) => state.usagePercentageDisplay)
-  )
+  const settings = useAppStoreKey('settings')
+  const usageDisplay = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
   const fallback = useAppStore(
     useShallow((state) => {
       const resolved = worktreeId

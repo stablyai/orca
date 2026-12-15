@@ -26,9 +26,11 @@ export function botAutomationServiceOptions(runtime: OrcaRuntimeService) {
             runtimeBotAutomationSessions(runtime),
             runtimeBotRunResults(runtime),
             {
-              adopt: (conversation, chat, text) => {
+              adopt: (conversation, chat, text, slackThread) => {
                 const adopted =
-                  runtime.getExternalConversationSeam()?.adoptRun(conversation, chat, text) ?? false
+                  runtime
+                    .getExternalConversationSeam()
+                    ?.adoptRun(conversation, chat, text, slackThread) ?? false
                 if (adopted) {
                   // A run's thread is the run's, never a new thread waiting to be opened.
                   runtime.markBotThreadSeen(chat.sessionId, OWNER_RPC_CALLER_SCOPE)

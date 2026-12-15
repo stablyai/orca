@@ -229,7 +229,9 @@ it('shows the one-time manual update tip only for old Linux orcad servers', () =
         }
       })
     )
-  ).toBe('Update build-box once on the server. After that you can update it from here.')
+  ).toBe(
+    "This server is on an older version that doesn't support cross-machine updates. Update it once on the server itself, then you can update it from here."
+  )
 
   // Supervised-but-ineligible Linux orcad (arm64, Bun, AppImage): keeps Node server copy, no tip, no apt/dnf, no "Remote updates are off:".
   const manualOnlyText = getRemoteServerManualUpdateHelp(

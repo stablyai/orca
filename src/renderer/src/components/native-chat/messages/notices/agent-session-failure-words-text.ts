@@ -15,6 +15,7 @@ import { PROVIDER_RETRY_PIECES } from './agent-session-provider-retry-words-text
 import { USAGE_LIMIT_PIECES } from './agent-session-usage-limit-words-text'
 import { PROVIDER_FAILURE_PIECES } from './agent-session-provider-failure-words-text'
 import { START_FAILURE_PIECES } from './agent-session-start-failure-words-text'
+import { CLAUDE_ACCOUNT_FAILURE_PIECES } from './agent-session-claude-account-words-text'
 
 // The pieces a refusal notice says too keep the notice's keys, so each has one translation.
 const PIECES: Record<AgentSessionFailureCopyId, (values: AgentSessionFailureCopyValues) => string> =
@@ -76,6 +77,11 @@ const PIECES: Record<AgentSessionFailureCopyId, (values: AgentSessionFailureCopy
       translate('components.native-chat.writeNotice.startNewChat', COPY.startNewChat),
     notSignedIn: (values) =>
       translate('components.native-chat.failureWords.notSignedIn', COPY.notSignedIn, values),
+    antigravityAuthUnreachable: () =>
+      translate(
+        'components.native-chat.failureWords.antigravityAuthUnreachable',
+        COPY.antigravityAuthUnreachable
+      ),
     ...AVAILABILITY_PIECES,
     signInFirst: () =>
       translate('components.native-chat.failureWords.signInFirst', COPY.signInFirst),
@@ -115,21 +121,8 @@ const PIECES: Record<AgentSessionFailureCopyId, (values: AgentSessionFailureCopy
         'components.native-chat.failureWords.historyInOtherAccount',
         COPY.historyInOtherAccount
       ),
-    claudeAccountFolderMissing: () =>
-      translate(
-        'components.native-chat.failureWords.claudeAccountFolderMissing',
-        COPY.claudeAccountFolderMissing
-      ),
-    claudeAccountSetupFailed: () =>
-      translate(
-        'components.native-chat.failureWords.claudeAccountSetupFailed',
-        COPY.claudeAccountSetupFailed
-      ),
-    claudeAccountBindingUnavailable: () =>
-      translate(
-        'components.native-chat.failureWords.claudeAccountBindingUnavailable',
-        COPY.claudeAccountBindingUnavailable
-      ),
+    ...CLAUDE_ACCOUNT_FAILURE_PIECES,
+
     codexSystemHomeMissing: () =>
       translate(
         'components.native-chat.failureWords.codexSystemHomeMissing',

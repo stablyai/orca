@@ -10,7 +10,7 @@ import {
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
 import { toast } from 'sonner'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import { useTranslate } from '@/i18n/use-translate'
 import { ClaudeIcon } from '@/components/status-bar/accounts/provider-icons'
@@ -36,11 +36,9 @@ export function ProjectGroupClaudeAccountSubmenu({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const account = useProjectGroupClaudeAccount(groupId, hostId)
-  const settings = useAppStore((state) => state.settings)
-  const rateLimits = useAppStore((state) => state.rateLimits)
-  const display = normalizeUsagePercentageDisplay(
-    useAppStore((state) => state.usagePercentageDisplay)
-  )
+  const settings = useAppStoreKey('settings')
+  const rateLimits = useAppStoreKey('rateLimits')
+  const display = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
   const updateProjectGroup = appStoreActions.updateProjectGroup
   const fetchInactiveUsage = appStoreActions.fetchInactiveClaudeAccountUsage
   if (!account) {

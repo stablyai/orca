@@ -74,6 +74,10 @@ export type ExternalConversationLink = {
   externalId: string
   sessionId: string
   agent: NativeChatAgent
+  /** The chat's `providerSwitchedAtFence` from the last bot-driven switch; distinguishes manual round-trips. */
+  agentSwitchFence?: number
+  /** In-flight bot-driven switch waiting for handover commit; distinguishes it from a user-staged pick. Main-process data. */
+  pendingAgentSwitch?: { agent: NativeChatAgent; baseFence?: number }
   /** The chat's status row pane key, derived from `sessionId`. */
   paneKey: string
   /** Set for a bot's conversation, so every delivery checks the bot and a DM reaches its current Chat. */
@@ -113,5 +117,8 @@ export type ExternalConversationLink = {
   /** The turn (as its conversation numbers it) whose "Left this thread" line Orca still owes
    *  the thread, saved with the mute so a restart still posts it. Main-process data. */
   leaveLine?: number
+  /** Slack: the channel thread (`T:C:ts`) a conversation whose id names none answers, as an
+   *  automation run's `trigger:` conversation. Main-process data. */
+  slackThread?: string
   createdAt: number
 }

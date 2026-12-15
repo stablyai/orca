@@ -4,7 +4,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuSeparator
 } from '@/components/ui/dropdown-menu'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   claudeAccountName,
@@ -23,7 +23,7 @@ const SYSTEM_DEFAULT = '__system_default__'
  *  filter is still set, so a filter left by a removed account can be cleared. */
 export function AiVaultClaudeAccountFilterMenu(): React.JSX.Element | null {
   const t = useTranslate()
-  const settings = useAppStore((state) => state.settings)
+  const settings = useAppStoreKey('settings')
   const filter = useAiVaultClaudeAccountFilter()
   const accounts = hostClaudeAccounts(settings)
   if (accounts.length === 0 && filter === undefined) {

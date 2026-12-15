@@ -8,6 +8,8 @@ import { isBotAgent } from '../../shared/bot-types'
 import {
   type ConversationChatHost,
   chatTurnFacts,
+  runningTurnAnswerDeliveryId,
+  sessionProviderOf,
   watchChatNews
 } from './external-conversation-chat'
 import { answerConversation } from './external-conversation-answer'
@@ -38,7 +40,7 @@ import {
   findConversationChat,
   type LinkedConversation
 } from './external-conversation-links'
-import { writeChatLink } from './external-conversation-link-writes'
+import { writeChatLink, writeLinkFact } from './external-conversation-link-writes'
 import {
   conversationId,
   type ConnectorMessage,
@@ -139,6 +141,11 @@ export class ExternalConversationSeam {
     )
   }
 
+  /** The single connector delivery the chat's running turn answers, if any. */
+  turnAnswerDeliveryId(chats: ConversationChatHost | undefined, sessionId: string) {
+    return runningTurnAnswerDeliveryId(chats, sessionId, this.linkForSession(sessionId))
+  }
+
   linkForSession = (sessionId: string) => findLinkForSession(this.deps.store, sessionId)?.link
 
   private turnFacts(chats: ConversationChatHost | undefined) {
@@ -159,6 +166,7 @@ export class ExternalConversationSeam {
       store: this.deps.store,
       readHookRow: this.deps.readHookRow,
       onAgentPaneChange: this.deps.onAgentPaneChange,
+      agentOf: (id) => sessionProviderOf(host.chat, id),
       ...chatPromptReads(host.chat),
       onChatNews: (listener) => (host.chat ? watchChatNews(host.chat, listener) : () => {}),
       onWatchDisposed: () => this.chatDeliveries.followUnwatched(host.chat),
@@ -249,14 +257,18 @@ export class ExternalConversationSeam {
 
   /**
    * Links an event's conversation to the chat its automation run already started, as a delivery would:
-   * the turn's replies and final message go to the event's thread. False once connectors are off.
+   * the turn's replies and final message go to the event's thread, which a `trigger:` id doesn't
+   * name, so its Slack thread is kept with the link. False once connectors are off.
    */
-  adoptRun(key: ConversationKey, chat: LinkableChat, text: string): boolean {
+  adoptRun(key: ConversationKey, chat: LinkableChat, text: string, slackThread?: string): boolean {
     if (this.abort.signal.aborted) {
       return false
     }
     try {
       this.chatDeliveries.adopt(key, chat, text)
+      if (slackThread) {
+        writeLinkFact(this.deps.store, key, { slackThread })
+      }
     } catch (error) {
       console.warn('[connectors] could not link an automation run to its thread', error)
       return false
@@ -286,7 +298,7 @@ export class ExternalConversationSeam {
 
   /** Which side began the chat's latest turn, as its host admitted the message. */
   messageAdmitted(message: AdmittedMessage): void {
-    if (recordAdmittedTurn(this.deps, message)) {
+    if (recordAdmittedTurn(this.deps, message, this.abort.signal)) {
       this.deps.slackMirror?.()?.admitted(message)
     }
   }
@@ -306,22 +318,16 @@ export class ExternalConversationSeam {
   ): Promise<Delivery> {
     this.linked.set(conversationId(key), { key, worktreeId: chat.worktreeId })
     // A bot's request (and any carried follow-ups) may list images; they go with its words.
-    const images = await fetchAskerImages(this.deps.askerImages, chat, key, message, signal)
-    const delivered = await this.chatDeliveries.deliver(host.chat, key, chat, {
-      ...message,
-      signal,
-      ...(images.length > 0 ? { images } : {})
-    })
-    // Its outbox row may have committed even when the send was then rejected: watch from now on.
+    const agent = sessionProviderOf(host.chat, chat.sessionId)
+    const images = await fetchAskerImages(this.deps.askerImages, chat, key, message, signal, agent)
+    const payload = { ...message, signal, ...(images.length > 0 ? { images } : {}) }
+    const delivered = await this.chatDeliveries.deliver(host.chat, key, chat, payload)
     if (message.reply) {
       this.deps.replyAdmitted?.(chat.sessionId)
     }
-    // A new conversation's link is written only once its chat took the message, after admission.
     if (delivered.outcome !== 'refused') {
-      recordLastTurn(this.deps, key, 'conversation', {
-        worktreeId: chat.worktreeId,
-        sshHostId: null
-      })
+      const loc = { worktreeId: chat.worktreeId, sshHostId: null }
+      recordLastTurn(this.deps, key, 'conversation', loc)
     }
     return delivered
   }

@@ -25,8 +25,7 @@ import { getStickyHeaderRowProps, type StickyPushRange } from '../viewport/virtu
 import { canCollapseSectionHeader, getSidebarHeaderVisual } from './header-visuals'
 import { resolveProjectGroupHeaderColor } from './project-header-color'
 import { ProjectHeaderActions } from './ProjectHeaderActions'
-import { GroupClaudeAccountLine, GroupClaudeAccountName } from './ProjectGroupClaudeAccount'
-import { groupHeaderDetailLines } from './group-header-detail-lines'
+import * as GroupClaudeAccount from './ProjectGroupClaudeAccount'
 import {
   getProjectGroupHeaderPaddingLeft,
   PINNED_SECTION_HEADER_PADDING_LEFT,
@@ -114,9 +113,10 @@ export function renderWorktreeSectionHeaderRow(
     headerDrag.canReorderRepoHeaders &&
     projectIdForHeader &&
     repoHeaderBucketKey &&
-    (rootProjectHeaderCount !== undefined
-      ? rootProjectHeaderCount > 1
-      : (headerDrag.sidebarRepoHeaderIdsByBucket.get(repoHeaderBucketKey)?.length ?? 0) > 1)
+    (window.api?.ownership?.dropTarget ||
+      (rootProjectHeaderCount !== undefined
+        ? rootProjectHeaderCount > 1
+        : (headerDrag.sidebarRepoHeaderIdsByBucket.get(repoHeaderBucketKey)?.length ?? 0) > 1))
   )
   const isDraggableProjectGroupHeader = Boolean(
     headerDrag.canReorderProjectGroupHeaders &&
@@ -329,7 +329,7 @@ export function renderWorktreeSectionHeaderRow(
                   className={cn(
                     'flex size-4 shrink-0 items-center justify-center rounded-[4px]',
                     // Why: beside the name, not centered on the name plus its usage line.
-                    groupHeaderDetailLines(row) > 0 && 'self-start',
+                    GroupClaudeAccount.groupHeaderDetailLines(row) > 0 && 'self-start',
                     repoHeaderColor ? 'text-muted-foreground' : headerVisual.tone
                   )}
                 >
@@ -355,7 +355,7 @@ export function renderWorktreeSectionHeaderRow(
                   </div>
                   {isPinnedHeader ? collapseAffordance : null}
                   {hostContext ? <ProjectHeaderHostLabel context={hostContext} /> : null}
-                  <GroupClaudeAccountName row={row} />
+                  <GroupClaudeAccount.GroupClaudeAccountName row={row} />
                   <RepoForkIndicator upstream={row.repo?.upstream} />
                   <FolderPathStatusIndicator status={projectGroupPathStatus} />
                   <FolderGroupWslBridgeOfflineIndicator
@@ -366,7 +366,7 @@ export function renderWorktreeSectionHeaderRow(
                   />
                   {isRepoHeader ? <RepoScanUnavailableIndicator repo={row.repo!} /> : null}
                 </div>
-                <GroupClaudeAccountLine row={row} />
+                <GroupClaudeAccount.GroupClaudeAccountLine row={row} />
               </div>
             </div>
 
