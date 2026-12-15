@@ -42,7 +42,9 @@ type OrcadAccountServices = {
   attachToRuntime: (
     runtime: Pick<
       OrcaRuntimeService,
-      'setAccountServices' | 'setCommitMessageAgentEnvironmentResolvers'
+      | 'setAccountServices'
+      | 'setCommitMessageAgentEnvironmentResolvers'
+      | 'ensureStructuredAgentSessionHost'
     >
   ) => void
 }
@@ -126,6 +128,13 @@ export function createOrcadAccountServices(args: {
         prepareForClaudeLaunch: prepareClaudeAuth,
         resolveBaseEnvironment: () => resolveHostAgentBaseEnvironment(store.getSettings())
       })
+      const s = store.getSettings()
+      if (
+        s.automaticAccountSwitching === true &&
+        Object.values(s.accountCooldowns ?? {}).some((m) => Object.keys(m ?? {}).length > 0)
+      ) {
+        runtime.ensureStructuredAgentSessionHost()
+      }
     }
   }
 }

@@ -135,11 +135,13 @@ export class ClaudeAccountService {
 
   private mutateAccounts(
     operation: () => Promise<ClaudeRateLimitAccountsState>,
-    clearSelectedCooldown = false
+    clearCooldownFor?: { accountId: string | null }
   ): Promise<ClaudeRateLimitAccountsState> {
     return this.mutations.person(
       () => operation().then(this.withSystemDefaultSignInStatus),
-      clearSelectedCooldown ? { clearSelectedCooldown: true } : undefined
+      clearCooldownFor
+        ? { clearSelectedCooldownForAccountId: clearCooldownFor.accountId }
+        : undefined
     )
   }
 
@@ -224,7 +226,7 @@ export class ClaudeAccountService {
     this.supersedePendingLogin()
     return this.mutateAccounts(
       () => this.trackSelection(() => this.selection.select(accountId, target)),
-      !target || target.runtime === 'host'
+      !target || target.runtime === 'host' ? { accountId } : undefined
     )
   }
 

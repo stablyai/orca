@@ -49,10 +49,32 @@ export function readingProvesWindowReset(
     return matching.every((w) => w.usedPercent === 0)
   }
   const cutoff = cooldownUntil + RESET_WINDOW_MATCH_TOLERANCE_MS
-  if (present.some((w) => w.usedPercent > 0 && (resetOf(w) ?? 0) > now && resetOf(w)! <= cutoff)) {
+  if (
+    present.some((w) => {
+      if (w.usedPercent <= 0) {
+        return false
+      }
+      const at = resetOf(w)
+      return at === null || (at > now && at <= cutoff)
+    })
+  ) {
     return false
   }
-  return present.some((w) => w.usedPercent === 0 || (resetOf(w) ?? 0) > cutoff)
+  return present.some((w) => {
+    if (w.usedPercent === 0) {
+      return true
+    }
+    const at = resetOf(w)
+    if (at === null || at <= cutoff) {
+      return false
+    }
+    const durMs = w.windowMinutes * 60_000
+    // A daily/weekly/monthly window with non-zero usage must not lift a shorter cooldown.
+    if (w.windowMinutes >= 24 * 60 && cooldownUntil - now <= 6 * 60 * 60_000) {
+      return false
+    }
+    return durMs <= 0 || at - cooldownUntil <= durMs
+  })
 }
 
 export function liftedCooldownKeysFromReading(
@@ -72,15 +94,24 @@ export function liftedCooldownKeysFromReading(
   }
   if (limits.provider === 'claude' || limits.provider === 'codex') {
     const id = explicitAccountKey !== undefined ? explicitAccountKey : readingAccount?.accountId
-    const key =
+    const primary =
       id === undefined ? undefined : (id ?? HOST_SYSTEM_DEFAULT_USAGE_IDS[limits.provider])
-    const until = key ? cooldowns[key] : undefined
-    return key &&
-      until &&
-      until > now &&
-      readingProvesWindowReset([limits.session, limits.weekly, limits.monthly], until, now)
-      ? [key]
-      : []
+    const keys = [
+      ...(primary ? [primary] : []),
+      ...(limits.provider === 'claude' &&
+      limits.usageMetadata?.authProvenance === 'system' &&
+      primary !== HOST_SYSTEM_DEFAULT_USAGE_IDS.claude
+        ? [HOST_SYSTEM_DEFAULT_USAGE_IDS.claude]
+        : [])
+    ]
+    return keys.filter((key) => {
+      const until = cooldowns[key]
+      return (
+        until !== undefined &&
+        until > now &&
+        readingProvesWindowReset([limits.session, limits.weekly, limits.monthly], until, now)
+      )
+    })
   }
   if (limits.provider === 'antigravity') {
     const id = explicitAccountKey ?? limits.usageMetadata?.account?.id

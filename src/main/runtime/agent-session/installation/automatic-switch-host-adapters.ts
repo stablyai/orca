@@ -264,7 +264,7 @@ export function createHostAutomaticSwitchAdapters(
     const recovery = new AutomaticAccountRecoveryCoordinator({
       settings: deps.settings,
       saveState: (patch) => store.updateSettings?.(patch),
-      onSettingsChanged: store.onSettingsChanged,
+      onSettingsChanged: store.onSettingsChanged ? (l) => store.onSettingsChanged!(l) : undefined,
       subscribeUsageEvents: (l) => subscribeOwnerUsageEvents(deps.terminalRuntime.accounts, l),
       rateLimits: deps.usageRateLimits,
       hostAccountSelection: deps.hostAccountSelection,

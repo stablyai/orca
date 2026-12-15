@@ -74,6 +74,8 @@ export class AutomaticAccountRecoveryCoordinator {
   private readonly pendingRecheck = new Set<RecoveryProvider>()
   private timer: { cancel: () => void; dueAt: number } | null = null
   private disposed = false
+  private rescheduling = false
+  private needsReschedule = false
 
   constructor(private readonly deps: AutomaticAccountRecoveryDeps) {
     this.now = deps.now ?? Date.now
@@ -119,24 +121,47 @@ export class AutomaticAccountRecoveryCoordinator {
   }
 
   reschedule(): void {
-    const settings = this.deps.settings()
-    if (this.disposed || settings.automaticAccountSwitching !== true) {
+    if (this.rescheduling) {
+      this.needsReschedule = true
+      return
+    }
+    this.rescheduling = true
+    try {
+      do {
+        this.needsReschedule = false
+        this.runReschedulePass()
+      } while (this.needsReschedule && !this.disposed)
+    } finally {
+      this.rescheduling = false
+    }
+  }
+
+  private runReschedulePass(): void {
+    if (this.disposed || this.deps.settings().automaticAccountSwitching !== true) {
       this.timer?.cancel()
       this.timer = null
       return
     }
     const now = this.now()
-    let minDue: number | null = null
     for (const p of PROVIDERS) {
-      for (const until of Object.values(settings.accountCooldowns?.[p] ?? {})) {
-        if (Number.isFinite(until) && until > now && (minDue === null || until < minDue)) {
-          minDue = until
-        }
-      }
       const patch = pruneExpiredProviderCooldowns(this.deps.settings(), p, now)
       if (patch) {
         this.deps.saveState(patch)
         this.triggerRecovery(p)
+      }
+    }
+    const latest = this.deps.settings()
+    if (this.disposed || latest.automaticAccountSwitching !== true) {
+      this.timer?.cancel()
+      this.timer = null
+      return
+    }
+    let minDue: number | null = null
+    for (const p of PROVIDERS) {
+      for (const until of Object.values(latest.accountCooldowns?.[p] ?? {})) {
+        if (Number.isFinite(until) && until > now && (minDue === null || until < minDue)) {
+          minDue = until
+        }
       }
     }
     if (minDue === null) {

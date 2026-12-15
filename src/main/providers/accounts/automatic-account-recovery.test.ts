@@ -168,51 +168,37 @@ async function withSeededClaudeHarness(
 
 describe('readingProvesWindowReset anti-flapping guard', () => {
   it('rejects stale under-100% same-window readings and accepts genuine resets', () => {
+    const win = (usedPercent: number, windowMinutes: number, resetsAt: number | null) => ({
+      usedPercent,
+      windowMinutes,
+      resetsAt,
+      resetDescription: null
+    })
     const resetAt = NOW + 3 * HOUR
     expect(
-      readingProvesWindowReset(
-        [
-          { usedPercent: 85, windowMinutes: 300, resetsAt: resetAt, resetDescription: null },
-          { usedPercent: 40, windowMinutes: 10080, resetsAt: NOW + 5 * DAY, resetDescription: null }
-        ],
-        resetAt,
-        NOW
-      )
+      readingProvesWindowReset([win(85, 300, resetAt), win(40, 10080, NOW + 5 * DAY)], resetAt, NOW)
     ).toBe(false)
-    expect(
-      readingProvesWindowReset(
-        [
-          { usedPercent: 100, windowMinutes: 300, resetsAt: NOW + 5 * HOUR, resetDescription: null }
-        ],
-        resetAt,
-        NOW
-      )
-    ).toBe(false)
+    expect(readingProvesWindowReset([win(100, 300, NOW + 5 * HOUR)], resetAt, NOW)).toBe(false)
     const weeklyReset = NOW + 5 * DAY
     expect(
       readingProvesWindowReset(
-        [
-          { usedPercent: 0, windowMinutes: 300, resetsAt: NOW + 5 * HOUR, resetDescription: null },
-          { usedPercent: 95, windowMinutes: 10080, resetsAt: weeklyReset, resetDescription: null }
-        ],
+        [win(0, 300, NOW + 5 * HOUR), win(95, 10080, weeklyReset)],
         weeklyReset,
         NOW
       )
     ).toBe(false)
+    expect(readingProvesWindowReset([win(0, 300, null)], resetAt, NOW)).toBe(true)
+    expect(readingProvesWindowReset([win(5, 300, NOW + 5 * HOUR)], resetAt, NOW)).toBe(true)
+    // Partial/null-reset readings must NOT lift a shorter cooldown via a longer weekly window.
+    expect(readingProvesWindowReset([null, win(40, 10080, NOW + 5 * DAY)], resetAt, NOW)).toBe(
+      false
+    )
     expect(
-      readingProvesWindowReset(
-        [{ usedPercent: 0, windowMinutes: 300, resetsAt: null, resetDescription: null }],
-        resetAt,
-        NOW
-      )
-    ).toBe(true)
-    expect(
-      readingProvesWindowReset(
-        [{ usedPercent: 5, windowMinutes: 300, resetsAt: NOW + 5 * HOUR, resetDescription: null }],
-        resetAt,
-        NOW
-      )
-    ).toBe(true)
+      readingProvesWindowReset([win(85, 300, null), win(40, 10080, NOW + 5 * DAY)], resetAt, NOW)
+    ).toBe(false)
+    expect(readingProvesWindowReset([win(85, 300, NOW + 3 * HOUR)], NOW + 5 * HOUR, NOW)).toBe(
+      false
+    )
   })
 
   it('evaluates Antigravity per-group buckets independently', () => {
@@ -412,7 +398,7 @@ describe('AutomaticAccountRecoveryCoordinator end-to-end host switch-back', () =
     coordinator.dispose()
   })
 
-  it('clears cooldown when the user picks an account by hand', async () => {
+  it('clears cooldown when the user picks an account by hand and never clears host cooldown on a WSL pick', async () => {
     let settings: AccountSwitchSettings = {
       ...getDefaultSettings('/tmp'),
       activeClaudeManagedAccountId: 'a',
@@ -425,7 +411,11 @@ describe('AutomaticAccountRecoveryCoordinator end-to-end host switch-back', () =
         settings = { ...settings, ...patch }
       }
     })
-    await queue.person(async () => {}, { clearSelectedCooldown: true })
+    // A targetless pick of a WSL account leaves host on 'a' and must not clear 'a's cooldown.
+    await queue.person(async () => {}, { clearSelectedCooldownForAccountId: 'wsl-1' })
+    expect(settings.accountCooldowns?.claude).toEqual({ a: NOW + HOUR })
+    // Picking host account 'a' by hand clears its cooldown even when already selected.
+    await queue.person(async () => {}, { clearSelectedCooldownForAccountId: 'a' })
     expect(settings.accountCooldowns?.claude).toEqual({})
     const cleared = clearProviderCooldownKeys(
       { accountCooldowns: { opencode: { a: NOW + HOUR, b: NOW + HOUR } } },

@@ -19,6 +19,7 @@ export type UsageReadingEvent =
 export abstract class RateLimitServiceReadings extends RateLimitServiceState {
   protected readingsStore: UsageReadingsStore | null = null
   private readonly usageEventListeners = new Set<(event: UsageReadingEvent) => void>()
+  private readonly lastAgyReadingUpdatedAt = new Map<string, number>()
 
   onUsageEvent(listener: (event: UsageReadingEvent) => void): () => void {
     this.usageEventListeners.add(listener)
@@ -28,11 +29,11 @@ export abstract class RateLimitServiceReadings extends RateLimitServiceState {
   }
 
   protected emitClaudeResetCredit(accountId: string | null): void {
-    this.notifyUsageEvent({
-      kind: 'resetCredit',
-      provider: 'claude',
-      accountKey: accountId ?? HOST_SYSTEM_DEFAULT_USAGE_IDS.claude
-    })
+    const key =
+      this.usageReadingAccounts.claude?.provenance === 'system'
+        ? HOST_SYSTEM_DEFAULT_USAGE_IDS.claude
+        : (accountId ?? HOST_SYSTEM_DEFAULT_USAGE_IDS.claude)
+    this.notifyUsageEvent({ kind: 'resetCredit', provider: 'claude', accountKey: key })
   }
 
   setReadingsStore(store: UsageReadingsStore | null): void {
@@ -52,6 +53,7 @@ export abstract class RateLimitServiceReadings extends RateLimitServiceState {
   ): void {
     if (provider === 'antigravity') {
       this.antigravitySnapshotGeneration += 1
+      this.lastAgyReadingUpdatedAt.delete(accountId)
     }
     this.readingsStore?.deleteAccount(hostId, provider, accountId)
   }
@@ -65,8 +67,22 @@ export abstract class RateLimitServiceReadings extends RateLimitServiceState {
       return
     }
     this.readingsStore?.recordAntigravityAccounts(LOCAL_USAGE_READINGS_HOST_ID, accounts)
-    for (const a of this.usageEventListeners.size ? accounts : []) {
-      if (a.rateLimits?.status === 'ok') {
+    if (this.antigravityFetchTarget.runtime !== 'host') {
+      return
+    }
+    for (const a of accounts) {
+      if (a.rateLimits?.status !== 'ok') {
+        continue
+      }
+      const prev = this.lastAgyReadingUpdatedAt.get(a.accountId)
+      if (prev !== undefined && a.rateLimits.updatedAt <= prev) {
+        continue
+      }
+      this.lastAgyReadingUpdatedAt.set(a.accountId, a.rateLimits.updatedAt)
+      if (
+        this.usageEventListeners.size &&
+        (prev !== undefined || Date.now() - a.rateLimits.updatedAt <= 60_000)
+      ) {
         this.notifyUsageEvent({
           kind: 'reading',
           limits: a.rateLimits,
