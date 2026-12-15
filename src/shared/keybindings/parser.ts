@@ -107,7 +107,7 @@ export function normalizeKeyToken(token: string): string | null {
 }
 
 // Why: keybindings.json and the Shortcuts search box must accept the same modifier names.
-const MODIFIER_TOKEN_NAMES: ReadonlyMap<string, ModifierToken> = new Map([
+export const MODIFIER_TOKEN_NAMES: ReadonlyMap<string, ModifierToken> = new Map([
   ['mod', 'Mod'],
   ['cmdorctrl', 'Mod'],
   ['commandorcontrol', 'Mod'],
@@ -128,18 +128,6 @@ const MODIFIER_TOKEN_NAMES: ReadonlyMap<string, ModifierToken> = new Map([
 
 export function parseModifierToken(rawPart: string): ModifierToken | null {
   return MODIFIER_TOKEN_NAMES.get(rawPart.toLowerCase()) ?? null
-}
-
-/** Modifiers with a name that starts with `prefix` (`sh` → Shift), for a chord still being typed. */
-export function modifierTokensWithNamePrefix(prefix: string): ModifierToken[] {
-  const lower = prefix.toLowerCase()
-  const tokens = new Set<ModifierToken>()
-  for (const [name, token] of MODIFIER_TOKEN_NAMES) {
-    if (name.startsWith(lower)) {
-      tokens.add(token)
-    }
-  }
-  return [...tokens]
 }
 
 export function applyModifierToken(parsed: ParsedKeybinding, modifier: ModifierToken): void {

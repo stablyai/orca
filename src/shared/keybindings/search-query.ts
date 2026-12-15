@@ -7,7 +7,7 @@ import {
   resolveModifierToken
 } from './matching-key'
 import {
-  modifierTokensWithNamePrefix,
+  MODIFIER_TOKEN_NAMES,
   normalizeKeyToken,
   parseKeybinding,
   parseModifierToken
@@ -24,15 +24,22 @@ function spellMetaKeyForParser(query: string, platform: NodeJS.Platform): string
     .join('+')
 }
 
-function modifiersNamedWithPrefix(prefix: string, platform: NodeJS.Platform): ModifierToken[] {
-  const exact = parseModifierToken(prefix)
-  if (exact) {
-    return [exact]
+// Modifiers a half-typed word could still become (`sh` → Shift), Win/Super included.
+function modifiersWithNamePrefix(prefix: string, platform: NodeJS.Platform): ModifierToken[] {
+  if (!prefix) {
+    return []
   }
-  const tokens = modifierTokensWithNamePrefix(prefix)
-  return formatMetaKey(platform).toLowerCase().startsWith(prefix.toLowerCase())
-    ? [...tokens, 'Cmd']
-    : tokens
+  const lower = prefix.toLowerCase()
+  const tokens = new Set<ModifierToken>()
+  for (const [name, token] of MODIFIER_TOKEN_NAMES) {
+    if (name.startsWith(lower)) {
+      tokens.add(token)
+    }
+  }
+  if (formatMetaKey(platform).toLowerCase().startsWith(lower)) {
+    tokens.add('Cmd')
+  }
+  return [...tokens]
 }
 
 /**
@@ -73,11 +80,13 @@ export function keybindingsMatchSearchQuery(
   if (required.size === 0 && !key && !typing) {
     return false
   }
-  const typedModifiers = typing
-    ? modifiersNamedWithPrefix(typing, platform).map((token) =>
-        resolveModifierToken(token, platform)
-      )
-    : []
+  const typedModifier = parseModifierToken(typing)
+  const typedModifiers = typedModifier
+    ? [resolveModifierToken(typedModifier, platform)]
+    : modifiersWithNamePrefix(typing, platform)
+        .map((token) => resolveModifierToken(token, platform))
+        // A guess already typed (`cmd+com` → Command) would match every row; let the key name narrow.
+        .filter((modifier) => !required.has(modifier))
   return bindings.some((binding) => {
     const parsed = parseKeybinding(binding)
     if (!parsed || (key && parsed.key !== key)) {
