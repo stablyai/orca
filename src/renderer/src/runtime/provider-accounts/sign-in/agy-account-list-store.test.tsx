@@ -307,6 +307,7 @@ describe('useAgyAccountList usageMenu reduced mode', () => {
 
   it.each([
     [19900, 'a2'],
+    [19999, 'a2'],
     [20000, 'a1'],
     [20100, 'a1']
   ] as const)(
@@ -324,10 +325,17 @@ describe('useAgyAccountList usageMenu reduced mode', () => {
         })
         await act(async () => {
           vi.advanceTimersByTime(at - 2000)
+          if (at === 19999) {
+            // Cross the deadline between reply evaluation and the queued read.
+            vi.spyOn(performance, 'now')
+              .mockReturnValueOnce(at)
+              .mockReturnValue(at + 2)
+          }
           first.resolve(makeState('a1'))
         })
         expect(menu.result.current.activeAccountId).toBe(expected)
       } finally {
+        vi.restoreAllMocks()
         menu.unmount()
       }
     }

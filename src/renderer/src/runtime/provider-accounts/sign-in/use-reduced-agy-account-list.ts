@@ -23,8 +23,8 @@ type Answer = {
   sequence: AgyAccountListSequence
 }
 
-function needsReread(next: { deadline?: number } | null): boolean {
-  return next !== null && (next.deadline === undefined || next.deadline > performance.now())
+function needsReread(next: { deadline?: number } | null, now: number): boolean {
+  return next !== null && (next.deadline === undefined || next.deadline > now)
 }
 
 function currentLogin(owner: RuntimeClientTarget) {
@@ -62,6 +62,7 @@ export function useAgyMenuList(
         return pending.current
       }
       // Fold same-turn invalidations into the read before capturing its revision.
+      let evaluatedAt: number | undefined
       const request = Promise.resolve()
         .then(async () => {
           if (pending.current !== request) {
@@ -80,9 +81,10 @@ export function useAgyMenuList(
             signal: abort.signal,
             timeoutMs: options?.timeoutMs ?? ANTIGRAVITY_LIST_TIMEOUT_MS
           })
+          evaluatedAt = performance.now()
           if (
             pending.current !== request ||
-            needsReread(queued.current) ||
+            needsReread(queued.current, evaluatedAt) ||
             login !== currentLogin(owner) ||
             sequence.started < captureSequence().write
           ) {
@@ -102,7 +104,9 @@ export function useAgyMenuList(
           queued.current = null
           if (next) {
             const timeoutMs =
-              next.deadline === undefined ? undefined : next.deadline - performance.now()
+              next.deadline === undefined
+                ? undefined
+                : next.deadline - (evaluatedAt ?? performance.now())
             if (timeoutMs === undefined || timeoutMs > 0) {
               void read({ timeoutMs })
             }
