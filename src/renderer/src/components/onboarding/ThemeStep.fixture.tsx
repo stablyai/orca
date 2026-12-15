@@ -47,8 +47,17 @@ export const systemNarrow = defineFixture({
   render: () => <ThemeStepHarness initialTheme="system" />
 })
 
-const pickLook = (id: string) => (frame: HTMLElement) => {
-  frame.querySelector<HTMLElement>(`[data-theme-look="${id}"]`)?.click()
+const pickLook = (id: string) => async (frame: HTMLElement) => {
+  const card = frame.querySelector<HTMLElement>(`[data-theme-look="${id}"]`)
+  if (!card) {
+    throw new Error(`Missing theme look: ${id}`)
+  }
+  card.click()
+  await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+  if (card.getAttribute('aria-pressed') !== 'true') {
+    throw new Error(`Theme look was not selected: ${id}`)
+  }
+  card.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'instant' })
 }
 
 export const pickedPalette = defineFixture({
