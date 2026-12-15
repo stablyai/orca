@@ -11,7 +11,6 @@ import {
   nativeChatFindGeometry,
   nativeChatFindScrollDelta
 } from '../find/native-chat-find-visibility'
-import { nativeChatReadableViewportRect } from './use-native-chat-viewport-inset'
 
 const READER_SCROLL_KEYS = new Set([
   'ArrowUp',
@@ -225,7 +224,7 @@ export function useNativeChatReaderScrollInput(
       }
       const delta = nativeChatFindScrollDelta(
         match.getBoundingClientRect(),
-        nativeChatReadableViewportRect(transcript),
+        transcript.getBoundingClientRect(),
         bar
       )
       const maxScrollTop = transcript.scrollHeight - transcript.clientHeight

@@ -16,6 +16,10 @@ import {
   type MobilePushDeliveryMode
 } from './mobile-push-delivery-policy'
 import { captureNotificationReplyTarget } from './notification-reply-target'
+import {
+  notificationHasReplyFields,
+  notificationWithoutReplyFields
+} from './push-notification-reply-fields'
 import { dropDeadPushRegistrations, livePushTargets } from './push-target-registry'
 import type { PushGatewayClient, PushSendNotification } from './push-gateway-client'
 import type { DesktopPushPrompt } from './desktop-push-prompt'
@@ -299,25 +303,17 @@ export class PushDispatcher {
       }
       // Retry transport misses once; an identical refused payload will be refused again.
       if (attempt === 0 && result.reason === 'unreachable') {
-        this.scheduleRetry(() => {
-          void this.deliver(targets, notification, attempt + 1)
-        }, PUSH_RETRY_DELAY_MS)
+        // Inside this delivery, so a mirroring host's coverage ask waits for the retry's outcome.
+        return await new Promise((resolve) => {
+          this.scheduleRetry(
+            () => resolve(this.deliver(targets, notification, attempt + 1)),
+            PUSH_RETRY_DELAY_MS
+          )
+        })
       }
     } catch (error) {
       console.warn('[push] Push send failed:', error)
     }
     return NOTHING_QUEUED
   }
-}
-
-function notificationHasReplyFields(notification: PushSendNotification): boolean {
-  return notification.replyTarget !== undefined || notification.category === 'orca.reply'
-}
-
-function notificationWithoutReplyFields(notification: PushSendNotification): PushSendNotification {
-  if (!notificationHasReplyFields(notification)) {
-    return notification
-  }
-  const { replyTarget: _replyTarget, category, ...rest } = notification
-  return category === 'orca.reply' ? rest : { ...rest, category }
 }

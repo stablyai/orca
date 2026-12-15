@@ -101,7 +101,7 @@ export function createMarkdownLinkAction(
         column: number | undefined
       ): void => {
         const language = detectLanguage(file.filePath)
-        const fileId = get().openFile(
+        const opened = get().openFile(
           {
             filePath: file.filePath,
             relativePath: file.relativePath,
@@ -119,19 +119,31 @@ export function createMarkdownLinkAction(
           {
             preview: true,
             targetGroupId: get().activeGroupIdByWorktree?.[file.worktreeId],
-            recordReplacedPreview: true
+            recordReplacedPreview: true,
+            requireSelectionForResult:
+              line !== undefined || (Boolean(target.anchor) && language === 'markdown')
           }
         )
-        // openFile already cleared any earlier anchor; the markdown surface drops it in source mode.
-        if (target.anchor && line === undefined && language === 'markdown') {
-          get().setPendingMarkdownAnchor({ fileId, anchor: target.anchor })
-        }
-        if (line !== undefined) {
-          // Why: MonacoEditor drops the reveal if the file stays in rich mode; switch to source using the resolved owner-qualified id.
-          if (language === 'markdown') {
-            get().setMarkdownViewMode(fileId, 'source')
+        const finishNavigation = (fileId: string | undefined): void => {
+          if (!fileId || !isCurrent()) {
+            return
           }
-          scheduleEditorLineReveal(get, file.filePath, line, column, fileId)
+          // openFile already cleared any earlier anchor; the markdown surface drops it in source mode.
+          if (target.anchor && line === undefined && language === 'markdown') {
+            get().setPendingMarkdownAnchor({ fileId, anchor: target.anchor })
+          }
+          if (line !== undefined) {
+            // Why: MonacoEditor drops the reveal if the file stays in rich mode; switch to source using the resolved owner-qualified id.
+            if (language === 'markdown') {
+              get().setMarkdownViewMode(fileId, 'source')
+            }
+            scheduleEditorLineReveal(get, file.filePath, line, column, fileId)
+          }
+        }
+        if (typeof opened === 'string') {
+          finishNavigation(opened)
+        } else {
+          void opened.then(finishNavigation)
         }
       }
 

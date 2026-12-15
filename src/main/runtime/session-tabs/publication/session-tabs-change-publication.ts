@@ -13,6 +13,7 @@ import type {
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { UNPUBLISHED_WORKTREE_PUBLICATION_EPOCH } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
+import { buildListedBrowserTabsByPageId } from '../../session-lifecycle/projection/headless-browser-tab-persisted-props'
 import { readCreatedWorkspaceLaunch } from '../../../agent-launch/agent-launch-created-workspace'
 import type { AgentSenderRevision } from '../../../../shared/orchestration/mailbox/agent-sender-associations'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
@@ -295,26 +296,19 @@ export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends Or
   }
 
   /** Every browser tab clients see: running pages and saved tabs whose page starts on first consume. */
-  protected getListedBrowserTabsByPageId(list: string): Map<string, BrowserTabInfo> {
+  protected getListedBrowserTabsByPageId(
+    list: string,
+    readEngineTabs?: Parameters<typeof buildListedBrowserTabsByPageId>[0]['readEngineTabs']
+  ): Map<string, BrowserTabInfo> {
     // A teammate's own workspace's pages run in its Home and are listed under it, after no engine tab.
     const worktreeId = toWireWorkspaceId(list)
-    const liveTabs = this.agentBrowserBridge?.tabList?.(worktreeId).tabs ?? []
-    const byPageId = new Map(liveTabs.map((tab) => [tab.browserPageId, tab]))
-    let index = windowOwns(list) ? liveTabs.length : 0
-    for (const page of getRuntimeBrowserPageRegistry(this).everyPage(list)) {
-      byPageId.set(page.browserPageId, {
-        browserPageId: page.browserPageId,
-        index: index++,
-        url: page.url,
-        title: page.title,
-        active: page.active,
-        worktreeId,
-        profileId: page.browserProfileId
-      })
-    }
-    for (const tab of this.serveBrowserTabs.listUnstarted(worktreeId)) {
-      byPageId.set(tab.browserPageId, tab)
-    }
-    return byPageId
+    return buildListedBrowserTabsByPageId({
+      worktreeId,
+      includeEngineTabs: windowOwns(list),
+      liveTabs: this.agentBrowserBridge?.tabList?.(worktreeId).tabs ?? [],
+      clientPages: getRuntimeBrowserPageRegistry(this).everyPage(list),
+      unstartedTabs: this.serveBrowserTabs.listUnstarted(worktreeId),
+      readEngineTabs
+    })
   }
 }

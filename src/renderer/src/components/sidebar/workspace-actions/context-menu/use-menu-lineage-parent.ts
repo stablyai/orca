@@ -1,9 +1,5 @@
-import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useMemo } from 'react'
-import { useAppStore } from '@/store'
-import { selectSidebarLineageParentIdentities } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
-import type { AppState } from '@/store/types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { WorktreeMenuData } from './use-worktree-menu-data'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import {
   getCyclicProjectedWorktreeLineageIds,
@@ -13,13 +9,8 @@ import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-
 import { getEligibleWorktreeParents } from '../parenting/worktree-parent-candidates'
 import { useEligibleFolderParents } from '../parenting/use-eligible-folder-parents'
 import { useBotOwnerMatcher } from '@/components/bots/use-worktree-bot'
-import { selectBotsEnabled } from '@/lib/bots-enabled'
-import {
-  EMPTY_CROSS_STORE_LINEAGE_BY_STORE_KEY,
-  EMPTY_CYCLIC_LINEAGE_IDS,
-  hasWorktreeParentLink,
-  selectMenuScopedMap
-} from './worktree-context-menu-policy'
+import { isTopLevelBotWorkspace } from '../../../../../../shared/bots/bot-homes'
+import { EMPTY_CYCLIC_LINEAGE_IDS, hasWorktreeParentLink } from './worktree-context-menu-policy'
 
 /** The menu's parent facts: its links (a parent on another machine included), the parent to open,
  * and how many parents Set Parent offers. Closed menus read empty maps. */
@@ -27,32 +18,28 @@ export function useMenuLineageParent(args: {
   menuOpen: boolean
   worktree: Worktree
   activeContextWorktrees: readonly Worktree[]
-  allWorktrees: readonly Worktree[]
-  worktreeMap: ReadonlyMap<string, Worktree>
-  repoMap: ReadonlyMap<string, Pick<Repo, 'connectionId' | 'executionHostId'>>
-  worktreeLineageById: AppState['worktreeLineageById']
-  workspaceLineageByChildKey: AppState['workspaceLineageByChildKey']
+  data: WorktreeMenuData
 }) {
-  const { menuOpen, worktree, allWorktrees, worktreeMap, repoMap, worktreeLineageById } = args
-  const crossStoreLineageByStoreKey = useAppStore((s) =>
-    selectMenuScopedMap(
-      menuOpen,
-      s.crossStoreLineageByStoreKey,
-      EMPTY_CROSS_STORE_LINEAGE_BY_STORE_KEY
-    )
-  )
-  const parentIdentities = useAppStoreWithHostStatuses((s, statuses) =>
-    menuOpen ? selectSidebarLineageParentIdentities(s, statuses) : undefined
-  )
-  const botsEnabled = useAppStore((s) => (menuOpen ? selectBotsEnabled(s) : false))
+  const { menuOpen, worktree, activeContextWorktrees, data } = args
+  const {
+    allWorktrees,
+    worktreeMap,
+    repoMap,
+    worktreeLineageById,
+    workspaceLineageByChildKey,
+    crossStoreLineageByStoreKey,
+    parentIdentities,
+    botsEnabled
+  } = data
   const matchBotOwner = useBotOwnerMatcher(
-    botsEnabled && Boolean(worktree.botOwner && !worktree.botOwner.released)
+    botsEnabled &&
+      Boolean(worktree.botOwner && !worktree.botOwner.released && !isTopLevelBotWorkspace(worktree))
   )
   const hasLineageLink = (item: Worktree): boolean =>
     hasWorktreeParentLink(
       item,
       worktreeLineageById,
-      args.workspaceLineageByChildKey,
+      workspaceLineageByChildKey,
       crossStoreLineageByStoreKey
     )
   const cyclicLineageIds = useMemo(
@@ -106,11 +93,11 @@ export function useMenuLineageParent(args: {
     hasParentLink: hasWorktreeParentLink(
       worktree,
       worktreeLineageById,
-      args.workspaceLineageByChildKey,
+      workspaceLineageByChildKey,
       crossStoreLineageByStoreKey,
       matchBotOwner
     ),
-    hasAnyContextLineage: args.activeContextWorktrees.some(hasLineageLink),
+    hasAnyContextLineage: activeContextWorktrees.some(hasLineageLink),
     cyclicLineageIds,
     validParent,
     eligibleParentCount

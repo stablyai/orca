@@ -1,5 +1,9 @@
 import type { Plugin, Rollup } from 'vite'
 import {
+  assertDeferredPluginAndBackendReadyIsolation,
+  collectChunkClosure
+} from './main-chunk-isolation-guard'
+import {
   LIGHTWEIGHT_WORKER_ENTRY_NAMES,
   MAX_PRE_WHEN_READY_CHUNKS,
   MAX_TOTAL_MAIN_CHUNKS,
@@ -17,35 +21,6 @@ import {
 type NormalizedInputOptions = Rollup.NormalizedInputOptions
 type OutputBundle = Rollup.OutputBundle
 type OutputChunk = Rollup.OutputChunk
-
-function collectChunkClosure(
-  entry: OutputChunk,
-  byFileName: Map<string, OutputChunk>,
-  includeDynamic: boolean
-): OutputChunk[] {
-  const seen = new Set<string>()
-  const result: OutputChunk[] = []
-  const stack = [entry.fileName]
-  while (stack.length > 0) {
-    const fileName = stack.pop()!
-    if (seen.has(fileName)) {
-      continue
-    }
-    seen.add(fileName)
-    const chunk = byFileName.get(fileName)
-    if (!chunk) {
-      continue
-    }
-    result.push(chunk)
-    const next = includeDynamic ? [...chunk.imports, ...chunk.dynamicImports] : chunk.imports
-    for (const dep of next) {
-      if (!seen.has(dep)) {
-        stack.push(dep)
-      }
-    }
-  }
-  return result
-}
 
 function isMainChunkFile(fileName: string): boolean {
   return fileName.startsWith('chunks/') && fileName.endsWith('.js')
@@ -132,7 +107,7 @@ const SESSION_SCANNER_CLOSURE_BUDGETS: Readonly<
   'wsl-transcript-fs-process-entry': 1024 * 1024,
   // Own packed-worker-stt bucket (~38 KB closure); keep it off the shared zod-free bucket.
   'stt-worker': 128 * 1024,
-  'warp-theme-parser-worker': 1024 * 1024
+  'warp-theme-parser-worker': 512 * 1024
 }
 
 const ZOD_ISOLATED_CLOSURE_BUDGETS: Readonly<
@@ -147,8 +122,9 @@ const ZOD_ISOLATED_CLOSURE_BUDGETS: Readonly<
   'bots-db-worker-entry': 1700 * 1024,
   'foreign-sqlite-reader-entry': 1800 * 1024,
   'journal-sql-worker-entry': 2850 * 1024,
-  'journal-sql-reader-entry': 2850 * 1024,
-  'orca-profiles/profile-index-store': 3000 * 1024
+  'journal-sql-reader-entry': 2600 * 1024,
+  // Own node-cli-profile-startup chunk keeps unrelated CLI startup code out (~2,170 KiB closure).
+  'orca-profiles/profile-index-store': 2400 * 1024
 }
 
 const PACKED_WORKER_CLOSURE_BUDGETS: Readonly<Record<string, number>> = {
@@ -222,6 +198,10 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
             `budget ${MAX_TOTAL_MAIN_CHUNKS}`
         )
       }
+
+      assertDeferredPluginAndBackendReadyIsolation(allMainChunks, byFileName, (id) =>
+        this.getModuleInfo(id)
+      )
 
       const indexEntry = entryByName.get('index')
       let preWhenReadyChunks: OutputChunk[] = []
