@@ -23,6 +23,9 @@ const MERGE_REQUEST_TEMPLATE_CANDIDATES = [
 ]
 
 function getTemplateCandidates(provider?: HostedReviewProvider | null): string[] {
+  if (provider === 'bitbucket') {
+    return ['.bitbucket/pull_request_template.md', ...PULL_REQUEST_TEMPLATE_CANDIDATES]
+  }
   if (provider === 'gitlab') {
     return [...MERGE_REQUEST_TEMPLATE_CANDIDATES, ...PULL_REQUEST_TEMPLATE_CANDIDATES]
   }

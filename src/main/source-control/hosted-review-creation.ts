@@ -29,6 +29,7 @@ import {
 } from './hosted-review-creation-git-state'
 import { isProviderAuthenticated, reviewCopy } from './hosted-review-creation-provider'
 import { hostedReviewSshConnectionId } from './hosted-review-execution-host'
+import { readHostedReviewTemplate } from './pull-request-template'
 import {
   getHostedReviewLocalGitOptions,
   type HostedReviewExecutionOptions
@@ -185,6 +186,15 @@ export async function getHostedReviewCreationEligibility(
       : null
   const baseResult = {
     provider,
+    ...(provider === 'bitbucket' && !args.localGitExecOptions?.wslDistro
+      ? {
+          body: await readHostedReviewTemplate(
+            args.repoPath,
+            hostedReviewSshConnectionId(args.executionHostId),
+            provider
+          )
+        }
+      : {}),
     review: review ? { number: review.number, url: review.url } : null,
     reviewLookupOutcome,
     defaultBaseRef,
