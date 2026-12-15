@@ -10,6 +10,10 @@ type Collection = string[] | Set<string> | Map<string, string | null>
 export type HistoryChunk = { field: string; values: Collection }
 const budget = JOURNAL_READER_REPLY_BYTE_LIMIT / 8
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
 // Native copies retain both the original ordered IDs and their membership set.
 function* collections(history: History['history']): Generator<[string, Collection]> {
   for (const [field, value] of Object.entries(history)) {
@@ -18,17 +22,17 @@ function* collections(history: History['history']): Generator<[string, Collectio
     }
   }
   const origin = 'origin' in history && history.origin
-  const ids = origin && typeof origin === 'object' && 'ids' in origin && origin.ids
-  if (Array.isArray(ids) && ids.length) {
+  const ids = isRecord(origin) && isRecord(origin.raw) && origin.raw.ids
+  if (Array.isArray(ids) && ids.length && ids.every((id) => typeof id === 'string')) {
     yield ['origin', ids]
   }
 }
 
 function withIds(origin: unknown, ids: Collection | undefined) {
-  if (!origin || typeof origin !== 'object' || !Array.isArray(ids)) {
+  if (!isRecord(origin) || !isRecord(origin.raw) || !Array.isArray(ids)) {
     throw new Error('invalid history origin')
   }
-  return { ...origin, ids }
+  return { ...origin, raw: { ...origin.raw, ids } }
 }
 
 function empty(source: Collection): Collection {

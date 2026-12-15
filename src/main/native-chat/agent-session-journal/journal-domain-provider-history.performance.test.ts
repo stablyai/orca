@@ -102,12 +102,15 @@ it('keeps each history page below the real reader limit without dropping identit
     ['a', null],
     ['b', 'a']
   ])
+  const providerHandle = { kind: 'codex', threadId: 't' }
+  const copy = { version: 1, kind: 'native_copy', unit: 'codex-turn', agent: 'codex' }
+  const origin = { providerHandle, raw: { ...copy, providerHandle, ids: ['one', ...ids, 'one'] } }
   const codex = pages.start(++id, {
     kind: 'codex-history',
     history: {
       epoch: 'epoch',
       known: ids,
-      origin: { kind: 'native_copy', ids: ['one', 'one', 'two'] },
+      origin,
       nativePromptKeys: new Set(),
       latest: null,
       latestPosition: null,
@@ -132,7 +135,7 @@ it('keeps each history page below the real reader limit without dropping identit
   if (merged.type !== 'point' || merged.result.kind !== 'codex-history') {
     throw new Error('missing history')
   }
-  expect(merged.result.history.origin).toEqual({ kind: 'native_copy', ids: ['one', 'one', 'two'] })
+  expect(merged.result.history.origin).toEqual(origin)
   expect(merged.result.history.known.size).toBe(ids.size)
   expect(merged.result.history.workingHelpers).toEqual(helpers)
   const cursor = ++id
