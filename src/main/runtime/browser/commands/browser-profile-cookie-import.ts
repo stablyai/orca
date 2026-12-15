@@ -8,8 +8,10 @@ import type { BrowserProfileImportFromBrowserResult } from '../../../../shared/b
 import type { BrowserCookieImportSelection } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import { requestAgentCookieApproval } from '../../../browser/cookies/agent-approval/browser-cookie-agent-approval'
 import { importCookiesIntoBrowserProfile } from '../../../browser/cookies/imports/browser-profile-cookie-import'
-import { resolveBrowserImportSelection } from '../../../browser/cookies/sources/browser-cookie-detection'
-import { resolveCookieImportBrowser } from '../../../browser/cookies/sources/resolve-cookie-import-browser'
+import {
+  resolveBrowserImportSelection,
+  resolveCookieImportBrowser
+} from '../../../browser/cookies/sources/resolve-cookie-import-browser'
 import { browserSessionRegistry } from '../../../browser/sessions/profiles/browser-session-registry'
 
 export type RuntimeProfileCookieImportParams = {
@@ -81,10 +83,16 @@ export async function importCookiesIntoRuntimeProfile(
   const { browserCookieImportSource } =
     await import('../../../browser/cookies/route-partition/browser-route-partition-cookie-import')
   const result = await importCookiesIntoBrowserProfile(profile, (previous) =>
-    browserCookieImportSource(params, previous, {
-      canReportPartitionSkippedCookies: params.supportsPartitionSkippedCookies === true,
-      ...(sites.sites ? { sites: sites.sites } : {})
-    })
+    browserCookieImportSource(
+      {
+        ...params,
+        cookieImportOptions: {
+          canReportPartitionSkippedCookies: params.supportsPartitionSkippedCookies === true,
+          ...(sites.sites ? { sites: sites.sites } : {})
+        }
+      },
+      previous
+    )
   )
   if (!result.ok) {
     return result

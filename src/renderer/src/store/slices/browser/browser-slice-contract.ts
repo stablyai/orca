@@ -1,14 +1,17 @@
 import type { StateCreator } from 'zustand'
 import type { BrowserPageLoadingOwner } from '@/lib/browser/browser-page-loading-ownership'
 import type { ManagedBrowserProfileOwner } from '../../../../../shared/browser/profiles/browser-profile-scope'
+import type {
+  BrowserCookieImportExecutionResult,
+  BrowserPageCookieImportRoute,
+  BrowserSessionImportState
+} from './browser-cookie-import-types'
 
 /** What a new tab opens on; a partition only when it must not be derived from the profile. */
 export type NewBrowserTabProfile = { sessionProfileId: string | null; sessionPartition?: string }
 import type { AppState } from '../../types'
 import type {
   BrowserCertificateFailure,
-  BrowserCookieImportResult,
-  BrowserCookieImportSummary,
   BrowserHistoryEntry,
   BrowserLoadError,
   BrowserPage,
@@ -116,26 +119,11 @@ export type RemovedBrowserHistory = {
   workspaceDocHistory: WorkspaceDocHistoryEntry[]
 }
 
-export type BrowserCookieImportExecutionResult = BrowserCookieImportResult & {
-  executionHostId: ExecutionHostId
-  executionHostLabel: string
-  // Why: for a remote environment the import silently runs on either machine; toasts must say which.
-  executionMachine: 'client' | 'remote'
-  executionRemoteEnvironment: boolean
-}
-
-/** A page browsing through an SSH host keeps cookies in that host's jar, not the profile's. */
-export type BrowserSshPageCookieImportRoute = {
-  sshTargetId: string
-  hostLabel: string
-}
-
-/** The jar a page's own import fills; Settings imports (no route) follow the Settings host instead. */
-export type BrowserPageCookieImportRoute =
-  | { kind: 'local' }
-  | ({ kind: 'ssh' } & BrowserSshPageCookieImportRoute)
-  /** A server's page this desktop hosts: its jar depends on the page's profile and network host. */
-  | { kind: 'client-host'; environmentId: string; browserPageId: string; hostLabel: string }
+export type {
+  BrowserCookieImportExecutionResult,
+  BrowserSshPageCookieImportRoute,
+  BrowserPageCookieImportRoute
+} from './browser-cookie-import-types'
 
 export type BrowserSlice = {
   browserTabsByWorktree: Record<string, BrowserWorkspace[]>
@@ -264,15 +252,8 @@ export type BrowserSlice = {
   browserSessionProfilesByHostId: Partial<Record<ExecutionHostId, BrowserSessionProfile[]>>
   browserSessionHostIdOverride: ExecutionHostId | null
   setBrowserSessionHostId: (hostId: ExecutionHostId) => Promise<void>
-  browserSessionImportState: {
-    profileId: string
-    status: 'idle' | 'importing' | 'success' | 'error'
-    summary: BrowserCookieImportSummary | null
-    error: string | null
-  } | null
-  browserSessionImportStateByHostId?: Partial<
-    Record<ExecutionHostId, BrowserSlice['browserSessionImportState']>
-  >
+  browserSessionImportState: BrowserSessionImportState | null
+  browserSessionImportStateByHostId?: Partial<Record<ExecutionHostId, BrowserSessionImportState>>
   /** Loads one host's profiles; defaults to the host Browser settings is showing. */
   fetchBrowserSessionProfiles: (hostId?: ExecutionHostId) => Promise<void | {
     hostId: ExecutionHostId

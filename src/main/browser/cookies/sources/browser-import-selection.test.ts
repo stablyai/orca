@@ -48,20 +48,21 @@ it('refreshes the saved directory through a rename and refuses it after removal'
   if ('reason' in original) {
     throw new Error(original.reason)
   }
-  const saved = original.importedSource()
+  const saved = original.badge
   const selection = { refreshSourceId: saved.chromeProfile!.id }
+  const previous = { ...saved, importedAt: 1 }
   writeProfiles({ Default: { name: 'Work' }, 'Profile 2': { name: 'Renamed' } })
-  const refreshed = await browserCookieImportSource(selection, saved)
+  const refreshed = await browserCookieImportSource(selection, previous)
   if ('reason' in refreshed) {
     throw new Error(refreshed.reason)
   }
-  expect(refreshed.importedSource()).toMatchObject({
+  expect(refreshed.badge).toMatchObject({
     profileName: 'Renamed',
     chromeProfile: { directory: 'Profile 2' }
   })
 
   writeProfiles({ Default: { name: 'Work' } })
-  expect(await browserCookieImportSource(selection, saved)).toMatchObject({
+  expect(await browserCookieImportSource(selection, previous)).toMatchObject({
     ok: false,
     reasonCode: 'savedChromeProfileUnavailable'
   })
@@ -73,6 +74,6 @@ it('keeps the manual import badge for the legacy Default fallback without a refr
   if ('reason' in source) {
     throw new Error(source.reason)
   }
-  expect(source.importedSource()).toMatchObject({ browserFamily: 'chrome', profileName: 'Default' })
-  expect(source.importedSource().chromeProfile).toBeUndefined()
+  expect(source.badge).toMatchObject({ browserFamily: 'chrome', profileName: 'Default' })
+  expect(source.badge.chromeProfile).toBeUndefined()
 })

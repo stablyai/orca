@@ -5,9 +5,11 @@ import type {
   BrowserSessionProfileSource
 } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import type { BrowserCookieImportFailure } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
-import { resolveBrowserImportSelection } from '../sources/browser-cookie-detection'
 import { importedBrowserProfileBadge } from '../sources/browser-cookie-source-profiles'
-import { resolveCookieImportBrowser } from '../sources/resolve-cookie-import-browser'
+import {
+  resolveBrowserImportSelection,
+  resolveCookieImportBrowser
+} from '../sources/resolve-cookie-import-browser'
 import { withCookieImportSourceLock } from '../mutation/cookie-mutation-lock'
 import type { CookieImportOptions } from '../imports/cookie-import-contracts'
 import type { DetectedBrowser } from '../sources/browser-cookie-source-profiles'

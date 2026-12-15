@@ -35,7 +35,7 @@ export function importCookiesIntoBrowserProfile(
       return browserCookieImportFailure('profileNotFound')
     }
     if (result.ok && result.summary.importedCookies > 0) {
-      browserSessionRegistry.updateProfileSource(id, source.importedSource())
+      browserSessionRegistry.updateProfileSource(id, { ...source.badge, importedAt: Date.now() })
     }
     return result
   })

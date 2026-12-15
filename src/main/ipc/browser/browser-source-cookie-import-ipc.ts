@@ -102,8 +102,11 @@ export function registerBrowserSourceCookieImportHandlers(ipc: IpcHandleRegistra
     'browser:session:importFromBrowser',
     async (
       event,
-      args: { profileId: string; sshTargetId?: unknown; sites?: unknown } &
-        BrowserCookieImportSelection
+      args: {
+        profileId: string
+        sshTargetId?: unknown
+        sites?: unknown
+      } & BrowserCookieImportSelection
     ): Promise<BrowserCookieImportResult> => {
       if (!isTrustedBrowserRenderer(event.sender)) {
         return browserCookieImportFailure('notAuthorized')

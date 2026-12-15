@@ -55,8 +55,7 @@ export function registerClientHostCookieImportHandlers(ipc: IpcHandleRegistrar =
     'browser:session:importFromBrowserForClientHost',
     async (
       event,
-      args: ClientHostCookieImportTargetArgs &
-        BrowserCookieImportSelection & { sites?: unknown }
+      args: ClientHostCookieImportTargetArgs & BrowserCookieImportSelection & { sites?: unknown }
     ): Promise<BrowserCookieImportResult | null> => {
       if (!isTrustedBrowserRenderer(event.sender)) {
         return browserCookieImportFailure('notAuthorized')

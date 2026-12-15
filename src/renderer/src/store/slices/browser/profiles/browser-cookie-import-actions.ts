@@ -54,13 +54,7 @@ export function createBrowserCookieImportActions(
   get: BrowserSliceGet
 ): Pick<BrowserSlice, 'importCookiesFromBrowser' | 'clearBrowserProfileCookies'> {
   return {
-    importCookiesFromBrowser: async (
-      profileId,
-      source,
-      browserProfile?,
-      pageRoute?,
-      sites?
-    ) => {
+    importCookiesFromBrowser: async (profileId, source, browserProfile?, pageRoute?, sites?) => {
       const selection =
         typeof source === 'string'
           ? { browserFamily: source, browserProfile }

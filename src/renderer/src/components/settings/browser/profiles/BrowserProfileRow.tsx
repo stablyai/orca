@@ -145,7 +145,11 @@ export function BrowserProfileRow({
               disabled={isImporting || isRefreshing || clearingCookies}
               onClick={() => void refreshChromeProfileCookies(profile, hostId)}
             >
-              {isImporting ? <Loader2 className="size-3 animate-spin" /> : <RefreshCw className="size-3" />}
+              {isImporting ? (
+                <Loader2 className="size-3 animate-spin" />
+              ) : (
+                <RefreshCw className="size-3" />
+              )}
               {t('browser.cookieImport.refreshChrome', 'Refresh from Chrome')}
             </Button>
           ) : null}

@@ -7,7 +7,7 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { BrowserPageCookieImportRoute } from '@/store/slices/browser/browser-slice-contract'
 import { pageCookieImportHostId } from '@/store/slices/browser/profiles/browser-page-cookie-import-route'
 import { refreshChromeProfileCookies } from '@/lib/browser/cookies/refresh-chrome-profile-cookies'
@@ -43,8 +43,9 @@ export function BrowserToolbarProfileSub({
   const t = useTranslate()
   const hostId = pageCookieImportHostId(pageRoute)!
   const currentProfile = allProfiles.find((profile) => profile.id === effectiveProfileId)
-  const isImporting = useAppStore((s) => {
-    const pending = s.browserSessionImportStateByHostId?.[hostId]
+  // The page's own host: another host's same-id profile must not disable this refresh.
+  const isImporting = useAppStoreKey('browserSessionImportStateByHostId', (byHostId) => {
+    const pending = byHostId?.[hostId]
     return pending?.profileId === effectiveProfileId && pending.status === 'importing'
   })
   return (

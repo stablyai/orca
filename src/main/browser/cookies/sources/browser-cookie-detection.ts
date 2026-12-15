@@ -1,14 +1,6 @@
 import { access, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
-  browserCookieImportFailure,
-  type BrowserCookieImportFailure
-} from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
-import type {
-  BrowserCookieImportSelection,
-  BrowserSessionProfileSource
-} from '../../../../shared/browser/workspaces/browser-workspace-types'
-import {
   CHROMIUM_BROWSERS,
   browserRootPath,
   discoverChromiumProfiles,
@@ -246,36 +238,6 @@ export async function detectInstalledBrowsers(): Promise<DetectedBrowser[]> {
   }
 
   return detected
-}
-
-export type BrowserImportProfile = {
-  browserFamily: string
-  browserProfile?: string
-  refresh?: true
-}
-
-export function resolveBrowserImportSelection(
-  selection: BrowserCookieImportSelection,
-  previous: BrowserSessionProfileSource | null | undefined
-): BrowserImportProfile | BrowserCookieImportFailure {
-  if ('refreshSourceId' in selection) {
-    const saved = previous?.browserFamily === 'chrome' ? previous.chromeProfile : undefined
-    if (
-      !saved?.id ||
-      saved.id !== selection.refreshSourceId ||
-      !isSafeBrowserProfileDirectory(saved.directory)
-    ) {
-      return browserCookieImportFailure('savedChromeProfileUnavailable')
-    }
-    return { browserFamily: 'chrome', browserProfile: saved.directory, refresh: true }
-  }
-  if (selection.browserProfile && !isSafeBrowserProfileDirectory(selection.browserProfile)) {
-    return browserCookieImportFailure('invalidBrowserProfile')
-  }
-  if (!selection.browserFamily) {
-    return browserCookieImportFailure('browserNotFound')
-  }
-  return selection
 }
 
 export async function selectBrowserProfile(

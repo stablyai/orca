@@ -87,9 +87,7 @@ async function importIntoClientRoutePartition(
       // Only the profile's own jar has a recorded source; a page's jar is never refreshed from one.
       const previous =
         target.browserPageId === undefined
-          ? (await openClientRouteCookieImportSources(sourceRoute)).sources[
-              destination.profileId
-            ]
+          ? (await openClientRouteCookieImportSources(sourceRoute)).sources[destination.profileId]
           : undefined
       return resolveSource(previous)
     },

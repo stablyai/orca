@@ -12,9 +12,8 @@ export async function clearRoutePartitionCookies(
   partition: string,
   clearSource: () => boolean | Promise<boolean> = () => true
 ): Promise<boolean> {
-  const { clearRouteCookieJarWithSource } = await import(
-    '../session-restore/browser-session-cookie-clear'
-  )
+  const { clearRouteCookieJarWithSource } =
+    await import('../session-restore/browser-session-cookie-clear')
   const cleared = await clearRouteCookieJarWithSource(partition, async () => {
     if (!(await clearSource())) {
       return false

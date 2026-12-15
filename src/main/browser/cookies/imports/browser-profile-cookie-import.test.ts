@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest'
 import type { BrowserSessionProfile } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import { importCookiesIntoBrowserProfile } from './browser-profile-cookie-import'
 import { withCookieMutationLock } from '../mutation/cookie-mutation-lock'
-import { resolveBrowserImportSelection } from '../sources/browser-cookie-detection'
+import { resolveBrowserImportSelection } from '../sources/resolve-cookie-import-browser'
 
 const { jar, registry } = vi.hoisted(() => ({
   jar: {},
@@ -24,7 +24,7 @@ it('rejects a queued refresh after a manual import replaces the same jar’s sou
     chromeProfile: { directory: 'Default', id: 'profile-a' },
     importedAt: 1
   } as const
-  const newSource = { browserFamily: 'chrome', profileName: 'Work', importedAt: 2 } as const
+  const newSource = { browserFamily: 'chrome', profileName: 'Work' } as const
   const profile: BrowserSessionProfile = {
     id: 'default',
     label: 'Default',
@@ -50,7 +50,7 @@ it('rejects a queued refresh after a manual import replaces the same jar’s sou
         jarValue = 'b'
         return { ok: true, profileId: 'default', summary: importedSummary }
       }),
-    importedSource: () => newSource
+    badge: newSource
   }))
   await started.promise
   const refresh = importCookiesIntoBrowserProfile(profile, (previous) => {
@@ -63,7 +63,7 @@ it('rejects a queued refresh after a manual import replaces the same jar’s sou
         jarValue = 'a'
         return { ok: true, profileId: 'default', summary: importedSummary }
       },
-      importedSource: () => originalSource
+      badge: originalSource
     }
   })
   write.resolve()
@@ -73,7 +73,7 @@ it('rejects a queued refresh after a manual import replaces the same jar’s sou
     reasonCode: 'savedChromeProfileUnavailable'
   })
   expect(jarValue).toBe('b')
-  expect(current.source).toEqual(newSource)
+  expect(current.source).toMatchObject(newSource)
 
   await expect(
     importCookiesIntoBrowserProfile(profile, () => ({
@@ -82,8 +82,8 @@ it('rejects a queued refresh after a manual import replaces the same jar’s sou
         profileId: 'default',
         summary: { importedCookies: 0, skippedCookies: 1, totalCookies: 1, domains: [] }
       }),
-      importedSource: () => originalSource
+      badge: originalSource
     }))
   ).resolves.toMatchObject({ ok: true })
-  expect(current.source).toEqual(newSource)
+  expect(current.source).toMatchObject(newSource)
 })

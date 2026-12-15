@@ -10,8 +10,7 @@ import type { PreloadApi } from '../../api-types'
 /** Importing this desktop's browser cookies into a profile, an SSH host's jar or a paired page's jar. */
 export const browserCookieImportApi = {
   sessionImportFromBrowser: (
-    args: BrowserProfileCookieImportArgs &
-      BrowserCookieImportSelection & { sites?: string[] }
+    args: BrowserProfileCookieImportArgs & BrowserCookieImportSelection & { sites?: string[] }
   ) => ipcRenderer.invoke('browser:session:importFromBrowser', args),
   sessionListSourceSites: (args: { browserFamily: string; browserProfile?: string }) =>
     ipcRenderer.invoke('browser:session:listSourceSites', args),
@@ -20,7 +19,6 @@ export const browserCookieImportApi = {
   sessionRefreshCookies: (target: BrowserCookieRefreshTarget & { includeChanged?: boolean }) =>
     ipcRenderer.invoke('browser:session:refreshCookies', target),
   sessionImportFromBrowserForClientHost: (
-    args: BrowserClientHostCookieImportArgs &
-      BrowserCookieImportSelection & { sites?: string[] }
+    args: BrowserClientHostCookieImportArgs & BrowserCookieImportSelection & { sites?: string[] }
   ) => ipcRenderer.invoke('browser:session:importFromBrowserForClientHost', args)
 } satisfies Partial<PreloadApi['browser']>

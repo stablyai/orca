@@ -11,9 +11,10 @@ import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
+import type { BrowserSessionImportState } from '../browser-cookie-import-types'
 import type {
-  BrowserSlice,
   BrowserCookieImportExecutionResult,
+  BrowserSlice,
   RemoteBrowserPageHandle
 } from '../browser-slice-contract'
 import { parseRelayedWslHostEnvironmentId } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
@@ -217,7 +218,7 @@ export function updateDefaultBrowserProfileForHost(
 export function browserImportStateForHostUpdate(
   state: AppState,
   hostId: ExecutionHostId,
-  browserSessionImportState: BrowserSlice['browserSessionImportState']
+  browserSessionImportState: BrowserSessionImportState
 ): Partial<BrowserSlice> {
   return {
     browserSessionImportStateByHostId: {
