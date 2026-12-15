@@ -78,7 +78,6 @@ export async function queueLocalReply(
   if (connectorPostAttempts.tried(paneKey, replyId)) {
     return
   }
-  const takeBack = connectorPostAttempts.attempted(paneKey, replyId, key.externalId)
   const run = journal
     .enqueueFilled({
       account,
@@ -90,13 +89,12 @@ export async function queueLocalReply(
       filledAt: Date.now(),
       turnStartedAt: turnId
     })
-    .then(
-      () => undefined,
-      (error: unknown) => {
-        takeBack()
-        throw error
+    .then((saved) => {
+      if (!saved) {
+        throw new Error('reply_not_saved')
       }
-    )
+      connectorPostAttempts.attempted(paneKey, replyId, key.externalId)
+    })
     .finally(() => queueing.delete(queued))
   queueing.set(queued, run)
   return run
@@ -128,7 +126,7 @@ export async function enqueueLocalTurnReply(
   if (!prose || !journal?.enqueueFilled) {
     return false
   }
-  await journal.enqueueFilled({
+  return await journal.enqueueFilled({
     account,
     deliveryId: localTurnReplyDeliveryId(
       event.conversation.externalId,
@@ -142,7 +140,6 @@ export async function enqueueLocalTurnReply(
     filledAt: event.at,
     ...(event.turnId !== null ? { turnStartedAt: event.turnId } : {})
   })
-  return true
 }
 
 /** Why a row's turn failed, as Slack words it, when the chat could tell; else null. */

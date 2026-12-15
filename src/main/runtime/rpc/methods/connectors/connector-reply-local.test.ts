@@ -4,10 +4,15 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { ConnectorReplyJournal } from '../../../../connector-cloud/connector-reply-outbox'
+import { connectorPostAttempts } from '../../../../external-conversations/connector-post-attempts'
+import type { EndedChatTurn } from '../../../../external-conversations/external-conversation-ended-turn'
 import type { ConversationWatchListener } from '../../../../external-conversations/external-conversation-events'
+import type { LinkedConversation } from '../../../../external-conversations/external-conversation-links'
+import { resolveOriginTurnEnd } from '../../../../external-conversations/external-conversation-origin-turn-end'
 import type { ExternalConversationSeam } from '../../../../external-conversations/external-conversation-seam'
 import { createIMessageBridge } from '../../../../imessage/imessage-bridge'
 import { LarkBridge } from '../../../../lark/lark-bridge'
@@ -23,6 +28,7 @@ import {
   readJournalConnectorReplies,
   readOwedJournalConnectorReplies
 } from '../../../../native-chat/agent-session-journal/connector-replies/journal-connector-replies-read'
+import { JournalSqlConnectorReplies } from '../../../../native-chat/agent-session-journal/connector-replies/journal-sql-connector-replies'
 import { migrateJournalDomainSchema } from '../../../../native-chat/agent-session-journal/journal-domain-schema'
 import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import Database from '../../../../sqlite/sync-database'
@@ -30,6 +36,7 @@ import { FakeTelegramServer } from '../../../../telegram/__tests__/fake-telegram
 import { TelegramBotApiClient } from '../../../../telegram/telegram-bot-api'
 import { TelegramBridge } from '../../../../telegram/telegram-bridge'
 import { TelegramStateStore } from '../../../../telegram/telegram-state-store'
+import { mapRuntimeError } from '../../responses/rpc-response'
 import { CONNECTOR_METHODS } from './connector'
 
 const CHAT = '66666666-6666-4666-8666-666666666666'
@@ -37,6 +44,8 @@ const PANE = chatPaneKey(CHAT)
 const BOT = { id: 'bot-wren', folderWorkspaceId: 'folder-wren' }
 // After the turn's start (1), as a turn's end always is.
 const NOW = 1_800_000_000_000
+// Fixed future bound above connectorPostAttempts' wall-clock timestamp so the singleton matches.
+const TURN_END = 4_000_000_000_000
 
 type Rig = {
   key: { source: 'telegram' | 'lark' | 'imessage'; externalId: string }
@@ -257,7 +266,13 @@ async function restart(): Promise<{ handler: ReplyHandler; stop: () => void }> {
   return { handler, stop: () => registry.setStructuredAgentSessionHost(null) }
 }
 
-function reply(rig: Rig, replyId: string, text: string, handler: ReplyHandler = replyHandler) {
+function reply(
+  rig: Rig,
+  replyId: string,
+  text: string,
+  handler: ReplyHandler = replyHandler,
+  sessionId = CHAT
+) {
   const runtime = {
     bots: { enabled: () => true, list: () => [BOT] },
     getExternalConversationSeam: () => ({
@@ -272,7 +287,56 @@ function reply(rig: Rig, replyId: string, text: string, handler: ReplyHandler = 
     getConnectorCloud: () => null,
     ...rig.drainers
   }
-  return handler({ sessionId: CHAT, replyId, text }, { runtime })
+  return handler({ sessionId, replyId, text }, { runtime })
+}
+
+function backgroundFollowupWords(
+  key: Rig['key'],
+  sessionId: string,
+  text: string,
+  turnStartedAt: number,
+  endedAt: number
+): string | null {
+  const paneKey = chatPaneKey(sessionId)
+  const linked: LinkedConversation = {
+    workspace: { worktreeId: folderWorkspaceKey(BOT.folderWorkspaceId), sshHostId: null },
+    link: {
+      ...key,
+      sessionId,
+      agent: 'claude',
+      paneKey,
+      bot: { kind: 'bot', botId: BOT.id },
+      createdAt: 1
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resolveOriginTurnEnd reads only originOpener and turn prose/timing fields.
+  const originOpener = {
+    itemId: 'u-origin',
+    revision: 1,
+    sequence: 1,
+    observedAt: 1,
+    body: {
+      kind: 'message',
+      role: 'user',
+      origin: 'connector',
+      connectorConversation: key,
+      connectorDelivery: { account: 'acct-wren', conversation: key, deliveryId: 'del-origin' },
+      blocks: [{ type: 'text', text: 'check status' }]
+    }
+  } as AgentJournalRenderItem
+  const turn: EndedChatTurn = {
+    turnItemId: 't-followup',
+    turnStartedAt,
+    turnBotProse: text,
+    originOpener
+  }
+  return resolveOriginTurnEnd({
+    turn,
+    linked,
+    origin: 'local',
+    paneKey,
+    ended: { turnId: turnStartedAt, at: endedAt }
+  }).words('not-covered')
 }
 
 it.each([
@@ -332,6 +396,102 @@ it('a duplicate of a reply still being written shares its refusal, and a retry t
     expect(rig.posts()).toEqual([expect.stringContaining('halfway there')])
   } finally {
     journal.enqueueFilled = enqueue
+    await rig.close()
+  }
+})
+
+it('read-only journal: reply fails without recording an attempt, and the turn-end final message still posts', async () => {
+  const sessionId = '77777777-7777-4777-8777-777777777771'
+  const paneKey = chatPaneKey(sessionId)
+  const serialize = vi.fn()
+  const readOnlyJournal = new JournalSqlConnectorReplies({
+    readOnly: true,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: readOnlyJournal returns early before serialize or readers on enqueueFilled
+    readers: {
+      database: async () => ({ kind: 'connector-replies', rows: readJournalConnectorReplies(db) })
+    } as never,
+    serialize
+  })
+  journal = readOnlyJournal
+  const rig = await telegramRig()
+  try {
+    const failed = await reply(
+      rig,
+      'reply-readonly',
+      'halfway there',
+      replyHandler,
+      sessionId
+    ).then(
+      () => null,
+      (error: unknown) => error
+    )
+    expect(failed).toBeInstanceOf(Error)
+    expect(failed instanceof Error ? failed.message : null).toBe('reply_not_saved')
+    expect(mapRuntimeError('req-1', { runtimeId: 'rt-1' }, failed)).toMatchObject({
+      ok: false,
+      error: { code: 'reply_not_saved' }
+    })
+    expect(serialize).not.toHaveBeenCalled()
+    expect(readJournalConnectorReplies(db)).toHaveLength(0)
+    expect(connectorPostAttempts.tried(paneKey, 'reply-readonly')).toBe(false)
+    const finalWords = backgroundFollowupWords(rig.key, sessionId, 'all done', 1, TURN_END)
+    expect(finalWords).toBe('all done')
+    rig.online.value = true
+    rig.endTurn(finalWords!)
+    await vi.waitFor(() => expect(rig.posts()).toEqual([expect.stringContaining('all done')]))
+  } finally {
+    await rig.close()
+  }
+})
+
+it('save rejects while a background follow-up turn ends: final message still posts', async () => {
+  const sessionId = '77777777-7777-4777-8777-777777777772'
+  const paneKey = chatPaneKey(sessionId)
+  const rig = await telegramRig()
+  const enqueue = journal.enqueueFilled!
+  try {
+    let rejectSave: (error: Error) => void = () => {}
+    let saveStarted = false
+    journal.enqueueFilled = (row) => {
+      if (!saveStarted) {
+        saveStarted = true
+        return new Promise<boolean>((_, reject) => {
+          rejectSave = reject
+        })
+      }
+      return enqueue(row)
+    }
+    rig.online.value = true
+    const pending = reply(rig, 'reply-window', 'halfway there', replyHandler, sessionId)
+    expect(saveStarted).toBe(true)
+    // Turn ends while the explicit reply write is still unsettled: attempt is not recorded yet.
+    const finalWords = backgroundFollowupWords(rig.key, sessionId, 'final answer', 1, TURN_END)
+    expect(finalWords).toBe('final answer')
+    rig.endTurn(finalWords!)
+    rejectSave(new Error('journal_write_failed'))
+    await expect(pending).rejects.toThrow('journal_write_failed')
+    expect(connectorPostAttempts.tried(paneKey, 'reply-window')).toBe(false)
+    await vi.waitFor(() => expect(rig.posts()).toEqual([expect.stringContaining('final answer')]))
+  } finally {
+    journal.enqueueFilled = enqueue
+    await rig.close()
+  }
+})
+
+it('happy path background follow-up: queued reply suppresses trailing prose so nothing posts twice', async () => {
+  const sessionId = '77777777-7777-4777-8777-777777777773'
+  const paneKey = chatPaneKey(sessionId)
+  const rig = await telegramRig()
+  try {
+    await expect(
+      reply(rig, 'reply-bg-happy', 'halfway there', replyHandler, sessionId)
+    ).resolves.toEqual({ status: 'queued', place: 'the telegram chat', local: true })
+    expect(connectorPostAttempts.tried(paneKey, 'reply-bg-happy')).toBe(true)
+    expect(backgroundFollowupWords(rig.key, sessionId, 'trailing prose', 1, TURN_END)).toBeNull()
+    rig.online.value = true
+    await rig.settle()
+    expect(rig.posts()).toEqual([expect.stringContaining('halfway there')])
+  } finally {
     await rig.close()
   }
 })
