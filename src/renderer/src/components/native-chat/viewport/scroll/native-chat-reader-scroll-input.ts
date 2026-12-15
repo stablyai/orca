@@ -139,6 +139,10 @@ export function nativeChatReaderScrollInputHandlers({
         report({ kind: 'scrollbar-press' }, event)
         return
       }
+      // A press on content hidden under the dock (cancelled by the viewport guard) is no reading.
+      if (event.defaultPrevented) {
+        return
+      }
       onReaderAct?.()
       report({ kind: 'content-press' }, event)
     }

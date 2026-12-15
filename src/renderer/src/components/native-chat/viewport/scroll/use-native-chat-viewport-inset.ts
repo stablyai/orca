@@ -140,8 +140,16 @@ export function useNativeChatViewportInset({
         event.preventDefault()
         // pointerdown still bubbles so open popovers see an outside press; handlers that respect
         // defaultPrevented (Radix triggers) ignore it.
-        if (event.type !== 'pointerdown') {
-          event.stopPropagation()
+        if (event.type === 'pointerdown') {
+          return
+        }
+        event.stopPropagation()
+        if (event.type === 'click') {
+          // Popovers dismiss on the outside click; hand them one outside any React tree.
+          const { clientX, clientY, button } = event
+          scroller.ownerDocument.documentElement.dispatchEvent(
+            new MouseEvent('click', { bubbles: true, clientX, clientY, button })
+          )
         }
       }
     }
