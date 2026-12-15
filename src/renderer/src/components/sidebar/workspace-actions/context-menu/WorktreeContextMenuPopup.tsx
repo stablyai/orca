@@ -7,7 +7,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Bell, BellOff, Pencil, Pin, PinOff, Unlink } from 'lucide-react'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { WorktreeRowOpenInSubMenu } from '../open/WorktreeRowOpenInSubMenu'
 import { WorktreeDeveloperMenu } from '../open/WorktreeDeveloperMenu'
 import { WorkspaceSleepMenuItems } from '../sleep/WorkspaceSleepMenuItems'
@@ -97,11 +97,11 @@ export function WorktreeContextMenuPopup({
   } = model
   const t = useTranslate()
   // The setting pins every default branch, so a per-row toggle would do nothing.
-  const defaultBranchPinnedBySetting = useAppStore(
-    (s) => s.settings?.pinDefaultBranchToProject === true && worktree.isMainWorktree
-  )
+  const defaultBranchPinnedBySetting =
+    useAppStoreKey('settings', (s) => s?.pinDefaultBranchToProject === true) &&
+    worktree.isMainWorktree
   // Project pins only reorder Project grouping, so the action is offered only there.
-  const groupedByProject = useAppStore((s) => s.groupBy === 'repo')
+  const groupedByProject = useAppStoreKey('groupBy', (groupBy) => groupBy === 'repo')
   useWorktreeContextMenuDeleteShortcut({
     enabled:
       menuOpen &&
