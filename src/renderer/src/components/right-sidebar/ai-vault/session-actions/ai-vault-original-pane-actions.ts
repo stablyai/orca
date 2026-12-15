@@ -20,7 +20,11 @@ import { findStructuredAgentSessionTab } from '@/lib/agent-session/structured-ag
 import { flashChatPaneRim } from '@/components/terminal-pane/input/focus/focused-pane-rim-flash'
 import { translate } from '@/i18n/i18n'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import { resolveOriginalPaneTarget, type AiVaultOriginalPaneTarget } from './ai-vault-original-pane'
+import {
+  resolveOriginalPaneTarget,
+  type AiVaultOriginalPaneTarget,
+  type OriginalPaneState
+} from './ai-vault-original-pane'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
   createLazyAiVaultOriginalPaneIndex,
@@ -36,6 +40,7 @@ import { aiVaultPaneMatchesSessionHost } from './ai-vault-original-pane-tabs'
 import { isAgentForegroundProcess } from '../../../../../../shared/agent-status/process/agent-process-recognition'
 import { withTimeoutResult } from '../../../../../../shared/concurrency/promise-timeout-fallback'
 import { aiVaultHistoryAgents } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import { sweepTreatsAsFinished } from '@/lib/agent-session/resume/swept-sleep-record-settlement'
 import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 
@@ -152,17 +157,21 @@ export function useAiVaultOriginalPaneActions(): {
         }
         // The probe awaited; the tab can close meanwhile. Re-resolve before focusing.
         const state = useAppStore.getState()
-        const target = resolveOriginalPaneTarget({
-          state,
-          paneKey: candidate.target.paneKey,
-          worktreeIdHint: candidate.target.worktreeId,
-          tabIdHint: candidate.target.tabId
-        })
-        if (!target || !aiVaultPaneMatchesSessionHost(state, target, session)) {
+        const target = resolveCurrentTarget(candidate.target, state)
+        if (
+          !target ||
+          !aiVaultPaneMatchesSessionHost(state, target, session) ||
+          !candidateStillOwnsSession(state, candidate, session)
+        ) {
           continue
         }
-        focusOriginalPaneTarget(target, session.executionHostId)
-        return true
+        if (focusOriginalPaneTarget(target, session.executionHostId)) {
+          return true
+        }
+        // A proven live process must not be duplicated even when the reveal is refused.
+        if (candidate.liveEntry && resolveCurrentTarget(candidate.target, useAppStore.getState())) {
+          return true
+        }
       }
       return false
     },
@@ -238,6 +247,44 @@ async function livePaneIsRunningAgent(
     aiVaultHistoryAgents(session.agent).some((agent) =>
       isAgentForegroundProcess(inspection.value.foregroundProcess, agent)
     )
+  )
+}
+
+function resolveCurrentTarget(
+  target: AiVaultOriginalPaneTarget,
+  state: OriginalPaneState
+): AiVaultOriginalPaneTarget | null {
+  return resolveOriginalPaneTarget({
+    state,
+    paneKey: target.paneKey,
+    worktreeIdHint: target.worktreeId,
+    tabIdHint: target.tabId
+  })
+}
+
+function candidateStillOwnsSession(
+  state: OriginalPaneState,
+  candidate: AiVaultResumablePaneCandidate,
+  session: AiVaultSession
+): boolean {
+  const agentMatches = (agent: string | null | undefined): boolean =>
+    aiVaultHistoryAgents(session.agent).some((expected) => expected === agent)
+  if (candidate.liveEntry) {
+    const entry = state.agentStatusByPaneKey.get(candidate.target.paneKey)
+    return Boolean(
+      entry &&
+      agentMatches(entry.agentType) &&
+      entry.providerSession?.id === session.sessionId &&
+      !entry.resumeRetired &&
+      !entry.paneSleep
+    )
+  }
+  const record = state.sleepingAgentSessionsByPaneKey[candidate.target.paneKey]
+  return Boolean(
+    record &&
+    agentMatches(record.agent) &&
+    record.providerSession?.id === session.sessionId &&
+    !sweepTreatsAsFinished(record)
   )
 }
 
