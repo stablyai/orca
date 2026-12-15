@@ -1,4 +1,5 @@
 import type { SecretAtRestProtection } from '../../../shared/secure-storage/secret-at-rest-protection'
+import type { SonioxRegion } from '../../../shared/speech/soniox-region'
 import type { DictationCleanupResult } from '../../../shared/speech/dictation/dictation-cleanup'
 import type {
   DictationContext,
@@ -21,6 +22,22 @@ export type SpeechApi = {
   }>
   saveOpenAiApiKey: (apiKey: string) => Promise<{ configured: boolean }>
   clearOpenAiApiKey: () => Promise<{ configured: boolean }>
+  getSonioxApiKeyStatus: () => Promise<{
+    configured: boolean
+    protection: SecretAtRestProtection | null
+    /** The region the saved key belongs to; null without a readable key. */
+    region: SonioxRegion | null
+  }>
+  /** Verified against, and afterwards sent only to, the region's Soniox host. */
+  saveSonioxApiKey: (
+    apiKey: string,
+    region: SonioxRegion
+  ) => Promise<{
+    configured: boolean
+    protection: SecretAtRestProtection | null
+    region: SonioxRegion
+  }>
+  clearSonioxApiKey: () => Promise<{ configured: boolean; protection: null; region: null }>
   /** Never returns the saved key. */
   getOpenAiCompatibleProvider: () => Promise<OpenAiCompatibleSpeechProviderSummary | null>
   /** A blank key keeps the saved one while the base URL is unchanged. */

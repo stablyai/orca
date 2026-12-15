@@ -16,6 +16,7 @@ import {
   type MobileSpeechModel,
   type MobileSpeechSetup
 } from '../mobile-dictation-setup'
+import { cloudModelServiceLabel } from '../dictation-cloud-service'
 
 type Props = {
   setup: MobileSpeechSetup
@@ -38,7 +39,7 @@ function formatSize(bytes: number | null | undefined, t: Translate, intlLocale: 
 
 function modelMeta(model: MobileSpeechModel, t: Translate, intlLocale: string): string {
   if (model.provider === 'openai') {
-    return 'OpenAI API'
+    return cloudModelServiceLabel(model)
   }
   const inFlight = isModelInFlight(model)
   if (inFlight && model.progress != null) {

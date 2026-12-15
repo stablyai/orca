@@ -14,6 +14,7 @@ import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
 import { useDictationSetupPoller } from '../use-dictation-setup-poller'
+import { cloudModelServiceLabel } from '../dictation-cloud-service'
 import {
   cloudModelNeedsKey,
   dictationModelLabel,
@@ -73,7 +74,9 @@ function formatSize(bytes: number | null | undefined, t: Translate, locale: stri
 
 function modelMetadata(model: MobileSpeechModel, t: Translate, locale: string): string {
   const details =
-    model.provider === 'openai' ? 'OpenAI API' : formatSize(model.sizeBytes, t, locale)
+    model.provider === 'openai'
+      ? cloudModelServiceLabel(model)
+      : formatSize(model.sizeBytes, t, locale)
   if (isModelInFlight(model) && model.progress != null) {
     return t('components.dictationSetupSheet.modelProgress', '{{details}} · {{progress}}%', {
       details,
