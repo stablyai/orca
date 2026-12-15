@@ -18,6 +18,7 @@ import {
   resolveColocatedJetBrainsGuiExecutable
 } from './jetbrains-windows-gui-launchers'
 import { findBundledEditorCli } from './editor-bundled-cli-paths'
+import { isWindowsGuiExecutable } from './windows-gui-executable'
 import {
   getCmdExePath,
   getSpawnArgsForWindows
@@ -278,15 +279,32 @@ function startExternalEditorProcess(launchSpec: ExternalEditorLaunchSpec): Child
     }
   )
   if (!launchSpec.hideWindowsConsole) {
-    // process-host hides consoles; Windows terminal editors need a visible console.
+    // process-host hides consoles; Windows terminal editors need a visible console, GUI apps a visible first window.
     return spawn(spawnCmd, spawnArgs, { ...detachedOptions, windowsHide: false })
   }
   return spawnProcess({ program: spawnCmd, args: spawnArgs, ...detachedOptions })
 }
 
+/** windowsHide makes a GUI app's first ShowWindow use SW_HIDE, so its first window never appears. */
+export async function showWindowsGuiExecutableWindow(
+  launchSpec: ExternalEditorLaunchSpec,
+  platform: NodeJS.Platform = process.platform
+): Promise<ExternalEditorLaunchSpec> {
+  if (
+    platform !== 'win32' ||
+    launchSpec.kind !== 'executable' ||
+    !launchSpec.hideWindowsConsole ||
+    !(await isWindowsGuiExecutable(launchSpec.spawnCmd))
+  ) {
+    return launchSpec
+  }
+  return { ...launchSpec, hideWindowsConsole: false }
+}
+
 export async function launchExternalEditor(launchSpec: ExternalEditorLaunchSpec): Promise<void> {
+  const resolvedSpec = await showWindowsGuiExecutableWindow(launchSpec)
   await new Promise<void>((resolvePromise, rejectPromise) => {
-    const child = startExternalEditorProcess(launchSpec)
+    const child = startExternalEditorProcess(resolvedSpec)
     let settled = false
     function cleanup(): void {
       child.off('error', onError)
