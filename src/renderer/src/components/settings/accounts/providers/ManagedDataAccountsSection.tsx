@@ -1,3 +1,4 @@
+import type { AccountsPaneSectionModel } from '../accounts-pane-types'
 import { useEffect, useState } from 'react'
 import { Copy, RefreshCw } from 'lucide-react'
 import { DropdownMenuItem, DropdownMenuSeparator } from '../../../ui/dropdown-menu'
@@ -24,6 +25,7 @@ import { AccountProvider, useAccountFilter } from '../account-provider'
 import { AccountRowMoreMenu } from '../account-row-more-menu'
 import { joinAccountDetails } from '../scope/accounts-pane-runtime'
 import { AccountCard } from '../account-card'
+import { ProfileSwitchPreviews, type ProfileSwitchSettings } from './profile-switch-previews'
 import { SavedAccountList } from '../provider-account-list'
 
 type Snapshot = { opencode?: ManagedDataAccountsState; devin?: ManagedDataAccountsState }
@@ -32,12 +34,38 @@ function accountSearchText(account: ManagedDataAccountSummary): string {
   return [account.label, ...account.integrations].join(' ')
 }
 
+export function renderManagedDataSection(
+  model: AccountsPaneSectionModel,
+  provider: ManagedDataAccountProvider
+) {
+  if (model.searchQuery && !/opencode|devin|account/i.test(model.searchQuery)) {
+    return null
+  }
+  const preview =
+    model.pausedAccounts && !model.isRemoteAccountScope && model.accountRuntime.runtime === 'host'
+      ? {
+          pausedAccounts: model.pausedAccounts,
+          cooldowns: model.settings.accountCooldowns?.[provider]
+        }
+      : undefined
+  return (
+    <ManagedDataAccountsSection
+      key={provider}
+      provider={provider}
+      target={model.accountOwner}
+      preview={preview}
+    />
+  )
+}
+
 export function ManagedDataAccountsSection({
   provider,
-  target
+  target,
+  preview
 }: {
   provider: ManagedDataAccountProvider
   target: RuntimeClientTarget
+  preview?: ProfileSwitchSettings
 }): React.JSX.Element {
   const t = useTranslate()
   const name =
@@ -209,6 +237,13 @@ export function ManagedDataAccountsSection({
         <p role="alert" className="py-2 text-settings-detail text-destructive break-words">
           {error}
         </p>
+      )}
+      {preview && state && !error && (
+        <ProfileSwitchPreviews
+          provider={provider}
+          state={{ accounts, activeAccountId: state.activeAccountId }}
+          {...preview}
+        />
       )}
       <SavedAccountList
         accounts={accounts}

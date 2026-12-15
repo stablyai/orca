@@ -27935,6 +27935,7 @@
       "more": "More providers",
       "order": "Drag saved accounts into priority order. Paused accounts stay available for manual switching.",
       "auto": "Try the next eligible account when a usage limit is reached.",
+      "autoSameProvider": "Try the next eligible account for the same provider when a usage limit is reached.",
       "switch": "Switch",
       "details": "Details",
       "loading": "Loading accounts…",
@@ -28290,7 +28291,34 @@
       "oldAgy": "Update agy to read this account's usage",
       "notReadInactive": "Updates when this account is active"
     },
-    "remoteScopeAccountsAddHere": "Showing accounts managed by {{value0}}. New accounts sign in there; you finish in this device’s browser."
+    "remoteScopeAccountsAddHere": "Showing accounts managed by {{value0}}. New accounts sign in there; you finish in this device’s browser.",
+    "switchPreview": {
+      "devin": "Devin switch preview",
+      "openCode": "OpenCode switch preview ({{integration}})",
+      "openCodeDefault": "OpenCode switch preview (models without an integration prefix)",
+      "profiles": "Only new chats move to the next profile. Existing chats keep their original profile.",
+      "codex": "Codex switch preview",
+      "claude": "Claude switch preview",
+      "claudeFable": "Claude Fable switch preview",
+      "agyGemini": "Antigravity switch preview (Gemini)",
+      "agyThirdParty": "Antigravity switch preview (Claude and GPT)",
+      "agyOther": "Antigravity switch preview (other models)",
+      "next": "First to check: {{account}}",
+      "nextUnknown": "First to check: {{account}} (quota unknown)",
+      "noneEligible": "No eligible backup in the current snapshot.",
+      "noBackup": "No other saved account.",
+      "checks": "After a confirmed limit, Orca checks sign-in, session history access, and quota as needed.",
+      "reason": {
+        "integration": "Integration unavailable",
+        "wsl": "WSL account",
+        "paused": "Paused for automatic switching",
+        "signedOut": "Sign-in required",
+        "cooldown": "Waiting for quota reset",
+        "spent": "Cached quota exhausted",
+        "sameLogin": "Uses the current login"
+      },
+      "skipped": "{{account}} · {{reason}}"
+    }
   },
   "fileSearch": {
     "failed": "Search failed. Try again.",

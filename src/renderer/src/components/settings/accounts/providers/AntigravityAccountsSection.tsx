@@ -381,6 +381,7 @@ export function AntigravityAccountsSection({
             setRenameTarget((current) => (current?.id === account.id ? null : current))
         }}
         pause={chats ? pausedAccounts : undefined}
+        showSwitchPreview={ownerKind === 'local'}
         {...(signInControls ? { signIn: signInControls } : {})}
       />
       {chatsHere ? (

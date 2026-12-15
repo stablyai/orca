@@ -1,8 +1,5 @@
 import { join } from 'node:path'
-import {
-  accountsAfterInOrder,
-  subscriptionSpentUntil
-} from '../../../shared/agent-accounts/next-account-in-order'
+import { accountsAfterInOrder } from '../../../shared/agent-accounts/next-account-in-order'
 import {
   normalizeProviderAccountOrder,
   type OrderedAccountProvider
@@ -14,7 +11,7 @@ import type {
   CodexManagedAccount
 } from '../../../shared/agent-accounts/managed-account-types'
 import { getObservedAccountUsage } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
-import { usageSignedOutAt } from '../../../shared/agent-usage/rate-limits/usage-sign-out'
+import { readAccountSwitchUsage } from '../../../shared/agent-accounts/account-switch-usage'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import { memoizeStringResult } from '../../../shared/collections/string-result-cache'
 import { switchDestinationBlock } from '../../../shared/agent-accounts/switch-destination'
@@ -27,7 +24,6 @@ import {
   type RecoveryHistorySubject
 } from './account-recovery-history'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
-import { STALE_THRESHOLD_MS } from '../../rate-limits/service/service-types'
 import { claudeRecoveryLogin, hasCodexSubscription } from './next-account-sign-in'
 import { logNoAccountOnce, type SkippedAccountCandidate } from './next-account-skip-log'
 import {
@@ -180,15 +176,17 @@ export async function resolveNextHostAccount(input: {
       continue
     }
     const latest = latestAccountReading(observations, login.covered ? null : account.id)
-    const reading = latest && now - latest.updatedAt <= STALE_THRESHOLD_MS ? latest : null
-    if (subscriptionSpentUntil(reading, modelWindow, now) !== undefined) {
+    const { spent, signedOut } = readAccountSwitchUsage(
+      latest,
+      account.lastAuthenticatedAt,
+      modelWindow,
+      now
+    )
+    if (spent) {
       skip(account, 'coolingDown')
       continue
     }
-    // A confirmed sign-out holds until the account signs in again; a renewable access token does not.
-    const signedOutAt = latest ? usageSignedOutAt(latest) : undefined
-    const authRejected = signedOutAt !== undefined && account.lastAuthenticatedAt <= signedOutAt
-    if (authRejected || (await login.checkLogin?.()) !== true) {
+    if (signedOut || (await login.checkLogin?.()) !== true) {
       skip(account, 'notSignedIn')
       continue
     }

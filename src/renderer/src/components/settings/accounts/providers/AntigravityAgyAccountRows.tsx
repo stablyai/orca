@@ -11,6 +11,7 @@ import { AccountCard, AccountCardPlaceholder, AccountCardTag } from '../account-
 import type { AccountsPanePaused } from '../accounts-pane-types'
 import { SavedAccountList } from '../provider-account-list'
 import { AntigravityAgySignedInCard } from './AntigravityAgySignedInCard'
+import { AntigravitySwitchPreviewSection } from './antigravity-switch-previews'
 import {
   AntigravitySavedAccountCard,
   type AntigravityAccountRename
@@ -36,6 +37,7 @@ export function AntigravityAgyAccountRows({
   reorder,
   rename,
   pause,
+  showSwitchPreview,
   signIn
 }: {
   state: AntigravityAccountState | null
@@ -50,6 +52,7 @@ export function AntigravityAgyAccountRows({
   reorder?: (accountIds: string[]) => void
   rename?: AntigravityAccountRename
   pause?: AccountsPanePaused
+  showSwitchPreview?: boolean
   /** This host's in-app agy sign-in; absent where Orca can't run it (a WSL distro). */
   signIn?: AntigravityChatSignInControls
 }): React.JSX.Element {
@@ -351,6 +354,9 @@ export function AntigravityAgyAccountRows({
         />
       ) : null}
       {cards}
+      {showSwitchPreview && pause && state && (
+        <AntigravitySwitchPreviewSection state={state} readings={readings} pausedAccounts={pause} />
+      )}
       {showSetup && addsAccount && (
         <div data-settings-row="" className="flex flex-wrap items-center gap-3 py-3">
           <p className="min-w-0 flex-1 basis-48 text-settings-detail text-muted-foreground">

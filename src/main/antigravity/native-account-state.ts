@@ -1,4 +1,5 @@
 import { orderedAntigravityVault } from './native-account-order'
+import { readAgySwitchBackups } from './agy-quota-group'
 import type { AntigravityAccountState } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
 import {
   parseAntigravityNativeCredential,
@@ -218,7 +219,8 @@ export function antigravityAccountState(
   vault: AntigravityAccountVault,
   login: AntigravityLoginView | 'unread' | null,
   restoresSelectionAtLaunch: boolean,
-  now: number
+  now: number,
+  parseCredential = parseAntigravityNativeCredential
 ): AntigravityAccountState {
   const known = login === 'unread' ? null : login
   const accounts = vault.accounts.map((account) => {
@@ -240,10 +242,18 @@ export function antigravityAccountState(
     ? vault.accounts.find((entry) => entry.id === known.accountId)
     : undefined
   const activeAccountId = activeAccount?.id ?? null
+  const skipped: NonNullable<AntigravityAccountState['automaticSwitchSkipped']> =
+    Object.create(null)
+  const preview =
+    restoresSelectionAtLaunch &&
+    readAgySwitchBackups(vault, parseCredential, new Set(), now, (id, reason) => {
+      skipped[id] = reason
+    })
   return {
     accounts,
     activeAccountId,
     selectedAccountId: vault.selectedAccountId,
+    ...(preview ? { automaticSwitchSkipped: skipped } : {}),
     ...(restoresSelectionAtLaunch ? { restoresSelectionAtLaunch: true as const } : {}),
     currentAccount:
       login === 'unread'

@@ -1,9 +1,6 @@
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionProviderHandleChainHead } from '../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import type {
-  ProviderRateLimits,
-  RateLimitRuntimeTarget
-} from '../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { RateLimitRuntimeTarget } from '../../shared/agent-usage/rate-limits/rate-limit-types'
 import { getOptionalEmailAccountInlineLabel } from '../../shared/agent-accounts/managed-account-display-names'
 import { accountsAfterInOrder } from '../../shared/agent-accounts/next-account-in-order'
 import { normalizeProviderAccountOrder } from '../../shared/agent-accounts/provider-account-order'
@@ -16,7 +13,13 @@ import type { AntigravityNativeCredential } from './native-credential-codec'
 import { antigravityOAuthGrant, storedAntigravityReading } from './native-account-usage-schema'
 import { pickAutomaticSwitchSkipReason } from '../providers/accounts/automatic-switch-reason'
 
-export type AgyQuotaGroup = 'gemini' | '3p' | 'all'
+import {
+  agyCooldownKey,
+  agyReadingVetoesGroup,
+  isAgyAccountCoolingDown,
+  type AgyQuotaGroup
+} from '../../shared/agent-accounts/antigravity/antigravity-switch-quota'
+export { agyCooldownKey, agyReadingVetoesGroup, isAgyAccountCoolingDown, type AgyQuotaGroup }
 
 /** Maps an Antigravity model id to its shared quota group; unknown models cool all groups. */
 export function agyQuotaGroup(model?: string): AgyQuotaGroup {
@@ -63,23 +66,6 @@ export function agyRecordQuotaGroup(
   return group
 }
 
-export function agyCooldownKey(accountId: string, group: AgyQuotaGroup): string {
-  return `${accountId}:${group}`
-}
-
-export function isAgyAccountCoolingDown(
-  cooldowns: Readonly<Record<string, number>> | undefined,
-  accountId: string,
-  group: AgyQuotaGroup,
-  now: number
-): boolean {
-  const active = (g: AgyQuotaGroup) => (cooldowns?.[agyCooldownKey(accountId, g)] ?? 0) > now
-  return Boolean(
-    cooldowns &&
-    (active('all') || (group === 'all' ? active('gemini') || active('3p') : active(group)))
-  )
-}
-
 export function isAgyCredentialSignedIn(
   parsed: Pick<AntigravityNativeCredential, 'refreshToken' | 'accessTokenExpiresAt'>,
   now: number
@@ -95,7 +81,8 @@ export function readAgySwitchBackups(
   vault: AntigravityAccountVault,
   parse: (credentials: StoredAntigravityAccount['credentials']) => AntigravityNativeCredential,
   paused: ReadonlySet<string>,
-  now: number
+  now: number,
+  onSkip?: (id: string, reason: 'same-login' | 'signed-out') => void
 ) {
   const source = !vault.pendingAutomaticSelection
     ? vault.accounts.find((account) => account.id === vault.selectedAccountId)
@@ -114,6 +101,7 @@ export function readAgySwitchBackups(
   const ordered = normalizeProviderAccountOrder(vault.accounts, vault.accountOrder)
   for (const account of accountsAfterInOrder(ordered, vault.selectedAccountId)) {
     if (source.subject && source.subject === account.subject) {
+      onSkip?.(account.id, 'same-login')
       continue
     }
     if (switchDestinationBlock(account, paused) === 'paused') {
@@ -124,16 +112,18 @@ export function readAgySwitchBackups(
       const parsed = parse(account.credentials)
       const grant = antigravityOAuthGrant(parsed)
       if (sourceGrant && grant && sourceGrant === grant) {
+        onSkip?.(account.id, 'same-login')
         continue
       }
       if (account.updatedAt > (account.signedOutAt ?? -1) && isAgyCredentialSignedIn(parsed, now)) {
         backups.push({ account, parsed })
-      } else {
-        flags.notSignedIn = true
+        continue
       }
     } catch {
-      flags.notSignedIn = true
+      // An unreadable saved credential needs a fresh sign-in.
     }
+    onSkip?.(account.id, 'signed-out')
+    flags.notSignedIn = true
   }
   return {
     selectedAccountId: vault.selectedAccountId,
@@ -282,34 +272,4 @@ export function collectAgyGroupResets<
     }
   }
   return { resetAt, handledIds, groupResets }
-}
-
-/** Optional veto from a fresh cached reading: only a matching group bucket at 0 remaining vetoes. */
-export function agyReadingVetoesGroup(
-  reading: ProviderRateLimits | null | undefined,
-  group: AgyQuotaGroup,
-  now: number,
-  staleMs: number
-): boolean {
-  return !reading ||
-    reading.status !== 'ok' ||
-    reading.error !== null ||
-    reading.extraUsage?.enabled ||
-    now - reading.updatedAt > staleMs ||
-    !reading.buckets?.length
-    ? false
-    : reading.buckets.some((bucket) => {
-        const matches =
-          group === 'all' ||
-          (bucket.id
-            ? bucket.id.startsWith(`${group}-`)
-            : group === 'gemini'
-              ? /^gemini\b/i.test(bucket.group ?? '')
-              : Boolean(bucket.group && !/^gemini\b/i.test(bucket.group)))
-        return (
-          matches &&
-          bucket.usedPercent >= 100 &&
-          (bucket.resetsAt === null || bucket.resetsAt > now)
-        )
-      })
 }

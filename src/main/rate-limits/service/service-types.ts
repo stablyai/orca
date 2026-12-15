@@ -118,7 +118,7 @@ export const INDIVIDUALLY_REFRESHABLE_PROVIDERS: ReadonlySet<ActiveRateLimitProv
   'kimi',
   'antigravity'
 ])
-export const STALE_THRESHOLD_MS = 30 * 60 * 1000
+export { ACCOUNT_USAGE_STALE_THRESHOLD_MS as STALE_THRESHOLD_MS } from '../../../shared/agent-accounts/account-switch-usage'
 // 429 Retry-After and an idle Claude login's lapsed token outlast generic expiry; keep informational quota visible.
 export const LONG_STALE_THRESHOLD_MS = 24 * 60 * 60 * 1000
 // Deduplicate identical per-turn live posts to avoid renderer push floods.
