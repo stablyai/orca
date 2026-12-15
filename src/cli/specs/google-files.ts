@@ -18,12 +18,14 @@ export const GOOGLE_FILES_COMMAND_SPECS: CommandSpec[] = [
     path: ['drive', 'search'],
     summary: 'Find Drive files by words in their name or text, or the newest ones',
     usage:
-      'orca drive search [<words>] [--in <folder>] [--limit <n>] [--page <token>] [--account <email>] [--json]',
-    allowedFlags: flags('query', 'in', 'limit', 'page'),
+      'orca drive search [<words>] [--in <folder>] [--trashed] [--limit <n>] [--page <token>] [--account <email>] [--json]',
+    allowedFlags: flags('query', 'in', 'trashed', 'limit', 'page'),
+    booleanFlags: ['trashed'],
     positionalArgs: ['query'],
     notes: [
       AS_OWNER,
       FILE,
+      '--trashed searches the trash so a file can be restored with orca drive restore <id>. By default only files outside the trash are shown.',
       'Lists 20 files (--limit up to 50): id, name, type, modified, owner; the last line gives the next page. No words lists the newest.'
     ],
     examples: ['orca drive search "Q4 budget"', 'orca drive search --in "Board decks"']

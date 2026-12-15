@@ -11,3 +11,5 @@ export const DriveCopyParams = lazyZodSchema(() =>
 )
 
 export const DriveTrashParams = lazyZodSchema(() => z.object({ ...Call, ref: Ref }))
+
+export const DriveRestoreParams = lazyZodSchema(() => z.object({ ...Call, ref: Ref }))

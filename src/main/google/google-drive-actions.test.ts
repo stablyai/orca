@@ -9,9 +9,12 @@ vi.mock('node:os', async (actual) => ({ ...(await actual<typeof os>()), homedir:
 
 const { saveGoogleAccount } = await import('./google-credential-store')
 const { googleApi } = await import('./google-api-client')
-const { renameDrive, copyDrive, trashDrive } = await import('./google-drive-actions')
-const { DriveRenameParams, DriveCopyParams, DriveTrashParams } =
+const { renameDrive, copyDrive, trashDrive, restoreDrive } = await import('./google-drive-actions')
+const { DriveRenameParams, DriveCopyParams, DriveTrashParams, DriveRestoreParams } =
   await import('../../shared/rpc-contract/google-drive-actions-params')
+
+const { searchDrive } = await import('./google-drive')
+const { DriveSearchParams } = await import('../../shared/rpc-contract/google-files-params')
 
 const NOW = 1_800_000_000_000
 const EMAIL = 'owner@example.com'
@@ -163,5 +166,43 @@ it('trashes only the named file while retaining the bytes and link needed to res
     mimeType: 'text/plain',
     trashed: true,
     bytes: 'preserved'
+  })
+})
+
+it('finds a trashed file and restores that same file without replacing its content', async () => {
+  const stored = {
+    id: ID,
+    name: 'Recovered budget',
+    mimeType: 'text/plain',
+    trashed: true,
+    bytes: 'unchanged'
+  }
+  const api = await googleApi(EMAIL, {
+    now: () => NOW,
+    http: async (input, init) => {
+      const url = new URL(String(input))
+      if (init?.method === 'GET') {
+        expect(url.pathname).toBe('/drive/v3/files')
+        expect(url.searchParams.get('q')).toBe('trashed = true')
+        return Response.json({ files: stored.trashed ? [stored] : [] })
+      }
+      expect(url.pathname).toBe(`/drive/v3/files/${ID}`)
+      expect(init?.method).toBe('PATCH')
+      const body = JSON.parse(String(init?.body))
+      expect(body).toEqual({ trashed: false })
+      Object.assign(stored, body)
+      return Response.json(stored)
+    }
+  })
+  const found = await searchDrive(api, DriveSearchParams.parse({ trashed: true }))
+  expect(found.files).toHaveLength(1)
+  const restored = await restoreDrive(api, DriveRestoreParams.parse({ ref: found.files[0]?.id }))
+  expect(restored.file).toMatchObject({ id: ID, name: 'Recovered budget' })
+  expect(stored).toEqual({
+    id: ID,
+    name: 'Recovered budget',
+    mimeType: 'text/plain',
+    trashed: false,
+    bytes: 'unchanged'
   })
 })

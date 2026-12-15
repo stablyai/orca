@@ -91,3 +91,20 @@ export async function trashDrive(api: GoogleApi, args: { ref: string }): Promise
   )
   return { account: api.email, file: summarize(file), done: 'Moved to trash' }
 }
+
+export async function restoreDrive(api: GoogleApi, args: { ref: string }): Promise<DriveWriteView> {
+  const ref = requireDriveRef(args.ref)
+  const url = fileUrl(ref.id)
+  url.searchParams.set('fields', FILE_FIELDS)
+  const file = await api.send(
+    'drive',
+    {
+      method: 'PATCH',
+      url: url.toString(),
+      headers: ref.headers,
+      json: { trashed: false }
+    },
+    parseGoogleJson(DriveFileSchema)
+  )
+  return { account: api.email, file: summarize(file), done: 'Restored from trash' }
+}

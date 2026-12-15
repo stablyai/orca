@@ -1,13 +1,27 @@
-import { renameDrive, copyDrive, trashDrive } from '../../../google/google-drive-actions'
+import {
+  renameDrive,
+  copyDrive,
+  trashDrive,
+  restoreDrive
+} from '../../../google/google-drive-actions'
 import {
   DriveRenameParams,
   DriveCopyParams,
-  DriveTrashParams
+  DriveTrashParams,
+  DriveRestoreParams
 } from '../../../../shared/rpc-contract/google-drive-actions-params'
 import { defineMethod } from '../core'
 import { googleApiForCaller } from '../google-caller-api'
 
 export const GOOGLE_DRIVE_ACTION_METHODS = [
+  defineMethod({
+    name: 'google.drive.restore',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: DriveRestoreParams,
+    handler: async (params, context) =>
+      restoreDrive(await googleApiForCaller(params, context), params)
+  }),
   defineMethod({
     name: 'google.drive.trash',
     permission: 'workspace',

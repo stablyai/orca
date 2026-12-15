@@ -9,6 +9,19 @@ const FILE =
 
 export const GOOGLE_DRIVE_ACTION_COMMAND_SPECS: CommandSpec[] = [
   {
+    path: ['drive', 'restore'],
+    summary: 'Restore a Drive file from the trash',
+    usage: 'orca drive restore <file> [--account <email>] [--json]',
+    allowedFlags: flags('ref'),
+    positionalArgs: ['ref'],
+    notes: [
+      ACCOUNT,
+      FILE,
+      'Find a trashed file with orca drive search --trashed. Restores the same file id and content; permanently deleted files cannot be restored. For an indirectly trashed child, restore its trashed parent folder.'
+    ],
+    examples: ['orca drive search "budget" --trashed', 'orca drive restore 1AbC…xyz']
+  },
+  {
     path: ['drive', 'trash'],
     summary: 'Move a Drive file or folder to the trash',
     usage: 'orca drive trash <file> [--account <email>] [--json]',
@@ -17,7 +30,7 @@ export const GOOGLE_DRIVE_ACTION_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       ACCOUNT,
       FILE,
-      'Google enforces ownership and shared-drive permissions. This moves the file to Drive trash; it does not permanently delete it. Restore it from Drive while it remains in the trash.'
+      'Google enforces ownership and shared-drive permissions. This moves the file to Drive trash; it does not permanently delete it. Use orca drive restore while it remains in the trash.'
     ],
     examples: ['orca drive trash 1AbC…xyz']
   },

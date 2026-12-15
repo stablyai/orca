@@ -139,7 +139,7 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
   },
   {
     name: 'google-drive-actions',
-    keys: ['drive rename', 'drive copy', 'drive trash'],
+    keys: ['drive rename', 'drive copy', 'drive trash', 'drive restore'],
     load: async () =>
       (await import('../google/google-drive-actions.js')).GOOGLE_DRIVE_ACTION_HANDLERS
   },

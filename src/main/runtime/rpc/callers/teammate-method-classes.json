@@ -964,6 +964,7 @@
     "google.drive.move",
     "google.drive.read",
     "google.drive.rename",
+    "google.drive.restore",
     "google.drive.search",
     "google.drive.share",
     "google.drive.trash",
