@@ -1,8 +1,14 @@
 import { basename } from 'node:path'
-import { subscribeViaWatcherProcess } from '../ipc/filesystem/watcher-process/parcel-watcher-process'
+import type { subscribeViaWatcherProcess } from '../ipc/filesystem/watcher-process/parcel-watcher-process'
 import type { WatcherProcessSubscription } from '../ipc/filesystem/watcher-process/parcel-watcher-process-subscription'
 
 export type DirectoryEntryWatch = { close: () => void }
+
+// Lazy so importers don't pull the watcher child's launch graph (and its import-time probe) into theirs.
+const subscribeViaWatcherChild: typeof subscribeViaWatcherProcess = async (...args) =>
+  (
+    await import('../ipc/filesystem/watcher-process/parcel-watcher-process')
+  ).subscribeViaWatcherProcess(...args)
 
 /** Watches `names` in `dir` from the watcher child: on macOS, closing a directory fs.watch on main
  *  blocks until libuv re-registers its shared FSEvents stream, which can take seconds. `onChange`
@@ -12,7 +18,7 @@ export function watchDirectoryEntries(
   names: readonly string[],
   onChange: (name: string | null) => void,
   onError: () => void,
-  subscribe = subscribeViaWatcherProcess
+  subscribe = subscribeViaWatcherChild
 ): DirectoryEntryWatch {
   let closed = false
   let subscription: WatcherProcessSubscription | null = null
