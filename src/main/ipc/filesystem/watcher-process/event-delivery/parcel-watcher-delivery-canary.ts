@@ -3,8 +3,10 @@
 import { type FSWatcher, mkdtempSync, rmSync, watch, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type * as ParcelWatcher from '@parcel/watcher'
-import { loadParcelWatcher } from '../native-subscriptions/parcel-watcher-module-loader'
+import {
+  loadParcelWatcher,
+  withDefaultParcelWatcherBackend
+} from '../native-subscriptions/parcel-watcher-module-loader'
 import {
   hasShallowWatchDelivered,
   noteShallowWatchDelivered
@@ -80,8 +82,8 @@ export async function startWatcherDeliveryCanary(
   try {
     canaryDir = configuredCanaryDir ?? mkdtempSync(join(tmpdir(), 'orca-watcher-canary-'))
     const watcher = await loadParcelWatcher()
-    // Match the Windows subscriptions so the canary never probes for Watchman.
-    const opts: ParcelWatcher.Options = process.platform === 'win32' ? { backend: 'windows' } : {}
+    // Pin the native OS backend so the canary never probes for Watchman.
+    const opts = withDefaultParcelWatcherBackend()
     await watcher.subscribe(
       canaryDir,
       (err) => {

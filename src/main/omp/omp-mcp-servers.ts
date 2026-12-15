@@ -43,7 +43,12 @@ async function readJsonObject(path: string): Promise<Record<string, unknown>> {
 async function readOmpSettings(agentDir: string): Promise<Record<string, unknown> | null> {
   for (const name of ['config.yml', 'config.yaml']) {
     try {
-      return record(parseYaml(await readFile(join(agentDir, name), 'utf8')))
+      return record(
+        parseYaml(await readFile(join(agentDir, name), 'utf8'), {
+          maxAliasCount: 0,
+          logLevel: 'silent'
+        })
+      )
     } catch (error) {
       if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
         return null

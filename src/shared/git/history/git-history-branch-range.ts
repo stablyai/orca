@@ -76,7 +76,7 @@ async function resolveEffectiveUpstreamOid(
   cwd: string
 ): Promise<string | null> {
   const upstream = await resolveEffectiveGitUpstream((args) => git(args, cwd)).catch(() => null)
-  if (!upstream) {
+  if (!upstream || !upstream.upstreamName || upstream.upstreamName.startsWith('-')) {
     return null
   }
   // Resolve the name as git.upstreamStatus does: a local upstream like team/base has no refs/remotes entry.

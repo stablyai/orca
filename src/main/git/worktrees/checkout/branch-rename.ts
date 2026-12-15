@@ -31,12 +31,26 @@ export async function probeBranchUpstream(exec: GitExec): Promise<BranchUpstream
   }
 }
 
-async function localBranchExists(exec: GitExec, branch: string): Promise<boolean> {
+function sharedPrefix(a: string, b: string): string {
+  const limit = Math.min(a.length, b.length)
+  let index = 0
+  while (index < limit && a[index] === b[index]) {
+    index += 1
+  }
+  return a.slice(0, index)
+}
+
+async function listLocalBranchNames(exec: GitExec, pattern: string): Promise<Set<string>> {
   try {
-    await exec(['show-ref', '--verify', '--quiet', `refs/heads/${branch}`])
-    return true
+    const { stdout } = await exec(['for-each-ref', '--format=%(refname:short)', pattern])
+    return new Set(
+      stdout
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean)
+    )
   } catch {
-    return false
+    return new Set()
   }
 }
 
@@ -48,17 +62,25 @@ export async function resolveUniqueBranchName(
   currentBranch: string,
   maxAttempts = 100
 ): Promise<string | null> {
-  const isAvailable = async (candidate: string): Promise<boolean> =>
-    candidate === currentBranch ||
-    !(await Promise.all(execs.map((exec) => localBranchExists(exec, candidate)))).includes(true)
-
   const first = compute(leaf)
-  if (await isAvailable(first)) {
+  if (first === currentBranch) {
+    return first
+  }
+  const second = compute(`${leaf}-2`)
+  const prefix = sharedPrefix(first, second)
+  const pattern = prefix && !/[*?[\]\\]/.test(prefix) ? `refs/heads/${prefix}*` : 'refs/heads/'
+  const existing = new Set<string>()
+  for (const names of await Promise.all(execs.map((exec) => listLocalBranchNames(exec, pattern)))) {
+    for (const name of names) {
+      existing.add(name)
+    }
+  }
+  if (!existing.has(first)) {
     return first
   }
   for (let suffix = 2; suffix <= maxAttempts; suffix += 1) {
     const candidate = compute(`${leaf}-${suffix}`)
-    if (await isAvailable(candidate)) {
+    if (candidate === currentBranch || !existing.has(candidate)) {
       return candidate
     }
   }
@@ -66,5 +88,5 @@ export async function resolveUniqueBranchName(
 }
 
 export async function renameCurrentBranch(exec: GitExec, newBranch: string): Promise<void> {
-  await exec(['branch', '-m', newBranch])
+  await exec(['branch', '-m', '--', newBranch])
 }

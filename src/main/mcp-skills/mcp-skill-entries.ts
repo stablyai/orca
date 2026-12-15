@@ -146,7 +146,7 @@ function frontmatterOf(markdown: string): Record<string, unknown> | null {
     throw new McpSkillVerificationError('its SKILL.md frontmatter exceeds the 32 KiB size limit')
   }
   try {
-    return record(parseYaml(match[1]))
+    return record(parseYaml(match[1], { maxAliasCount: 0, logLevel: 'silent' }))
   } catch {
     return null
   }

@@ -259,7 +259,7 @@ async function hasUnmergedPaths(
 ): Promise<boolean> {
   try {
     const { stdout } = await gitExecFileAsync(
-      ['diff', '--name-only', '--diff-filter=U'],
+      ['ls-files', '-u'],
       gitOptionsForWorktree(worktreePath, options)
     )
     return stdout.trim().length > 0

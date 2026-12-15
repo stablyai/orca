@@ -203,10 +203,7 @@ export async function applyCommit(
     if (empty) {
       return empty
     }
-    const { stdout: conflicts } = await gitExecFileAsync(
-      ['diff', '--name-only', '--diff-filter=U'],
-      execution
-    )
+    const { stdout: conflicts } = await gitExecFileAsync(['ls-files', '-u'], execution)
     if (conflicts.trim() && (await detectConflictOperation(worktreePath, options)) === operation) {
       return { outcome: 'conflicted' }
     }

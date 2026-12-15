@@ -1,4 +1,5 @@
 import type * as ParcelWatcher from '@parcel/watcher'
+import { withDefaultParcelWatcherBackend } from './parcel-watcher-module-loader'
 import {
   createWatcherProcessEventDeliveryQueue,
   isParcelWatcherRescanRequiredError
@@ -109,7 +110,7 @@ export async function subscribeWithInProcessWatcher(
       }
       eventDelivery.enqueue(events)
     },
-    opts as ParcelWatcher.Options
+    withDefaultParcelWatcherBackend(opts as ParcelWatcher.Options)
   )
   let subscription: ParcelWatcher.AsyncSubscription
   try {
