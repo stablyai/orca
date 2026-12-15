@@ -1,5 +1,6 @@
 import { useRef } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
 import { selectSidebarCycleOrigin } from './sidebar-keyboard-cycle-state'
 import { useWorktreeListKeyboardNavigation } from './use-keyboard'
@@ -12,10 +13,11 @@ const ignoreScrollInput = (): void => {}
 export function WorktreeListShortcutKeyboard(): null {
   const scrollRef = useRef<HTMLDivElement>(null)
   const activeWorktreeId = useAppStore(selectSidebarCycleOrigin)
-  const activeWorkspaceExecutionHostId = useAppStore(
-    (s) => s.activeWorkspaceExecutionHostId ?? null
+  const activeWorkspaceExecutionHostId = useAppStoreKey(
+    'activeWorkspaceExecutionHostId',
+    (activeWorkspaceExecutionHostId) => activeWorkspaceExecutionHostId ?? null
   )
-  const activeModal = useAppStore((s) => s.activeModal)
+  const activeModal = useAppStoreKey('activeModal')
   useWorktreeListKeyboardNavigation({
     rows: NO_ROWS,
     activeWorktreeId,
