@@ -130,7 +130,14 @@ export function useNativeChatViewportInset({
         event.stopPropagation()
       }
     }
-    const pressEvents = ['mousedown', 'click', 'auxclick', 'dblclick', 'contextmenu'] as const
+    const pressEvents = [
+      'pointerdown',
+      'mousedown',
+      'click',
+      'auxclick',
+      'dblclick',
+      'contextmenu'
+    ] as const
     for (const type of pressEvents) {
       scroller.addEventListener(type, blockHidden, true)
     }

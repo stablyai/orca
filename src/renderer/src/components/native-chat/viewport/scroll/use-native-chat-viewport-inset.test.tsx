@@ -213,7 +213,14 @@ describe('useNativeChatViewportInset', () => {
     const press = (target: HTMLElement, type: string, clientY: number): boolean =>
       target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientY }))
 
-    for (const type of ['click', 'mousedown', 'auxclick', 'dblclick', 'contextmenu']) {
+    for (const type of [
+      'pointerdown',
+      'click',
+      'mousedown',
+      'auxclick',
+      'dblclick',
+      'contextmenu'
+    ]) {
       expect(press(link, type, 600)).toBe(false)
       expect(press(link, type, 500)).toBe(true)
     }
