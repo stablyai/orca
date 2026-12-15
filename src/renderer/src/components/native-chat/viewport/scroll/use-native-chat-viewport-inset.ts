@@ -27,16 +27,16 @@ export function nativeChatReadableViewportHeight(scroller: HTMLElement): number 
   return (nativeChatReadableViewport(scroller) ?? scroller).clientHeight
 }
 
-/** Readable transcript rectangle, excluding the dock and the worker chip band the transcript is clipped under. */
+/** Readable transcript rectangle, excluding the dock and the band above it where the worker chip
+ *  floats and the transcript fades out. */
 export function nativeChatReadableViewportRect(scroller: Element): DOMRect {
   const rect = (nativeChatReadableViewport(scroller) ?? scroller).getBoundingClientRect()
-  const chipRoom =
-    Number.parseFloat(
-      getComputedStyle(scroller).getPropertyValue('--native-chat-worker-chip-room')
-    ) || 0
-  return chipRoom > 0
-    ? new DOMRect(rect.x, rect.y, rect.width, Math.max(0, rect.height - chipRoom))
-    : rect
+  const style = getComputedStyle(scroller)
+  const band = Math.max(
+    Number.parseFloat(style.getPropertyValue('--native-chat-worker-chip-room')) || 0,
+    Number.parseFloat(style.getPropertyValue('--native-chat-dock-fade')) || 0
+  )
+  return band > 0 ? new DOMRect(rect.x, rect.y, rect.width, Math.max(0, rect.height - band)) : rect
 }
 
 /** A press on extended-transcript content hidden under the dock: the mask keeps that content
@@ -50,7 +50,8 @@ export function isHiddenTranscriptPress(event: MouseEvent): boolean {
   return (
     scroller !== null &&
     scroller !== target &&
-    event.clientY > nativeChatReadableViewportRect(scroller).bottom
+    event.clientY >
+      (nativeChatReadableViewport(scroller) ?? scroller).getBoundingClientRect().bottom
   )
 }
 

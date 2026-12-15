@@ -230,6 +230,12 @@ describe('useNativeChatViewportInset', () => {
       expect(press(link, type, 500)).toBe(true)
     }
     expect(reachedPane).toEqual(['contextmenu'])
+    // Text in the 40px fade above the dock is still visible, so presses there act; Find treats the
+    // fade as out of view and scrolls matches clear of it.
+    scroller.style.setProperty('--native-chat-dock-fade', '40px')
+    expect(press(link, 'click', 545)).toBe(true)
+    expect(nativeChatReadableViewportRect(scroller).bottom).toBe(520)
+    scroller.style.removeProperty('--native-chat-dock-fade')
     // A hidden pointerdown is cancelled but still bubbles to document outside-dismiss listeners.
     const reachedDocument: boolean[] = []
     const onDocumentPointerDown = (event: Event): void => {

@@ -144,7 +144,7 @@
    least the fade, so nothing is faded at rest. A mask, not a backing, keeps translucent windows
    seamless and, unlike a clip, still lets wheel input reach the transcript beside docked rows. */
 [data-native-chat-viewport] {
-  --native-chat-dock-fade: calc(var(--spacing) * 10);
+  --native-chat-dock-fade: 40px;
 }
 
 [data-native-chat-viewport] > [data-native-chat-scroll] {
