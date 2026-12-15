@@ -1871,7 +1871,8 @@
         "automation": "Deleting an automation",
         "title": "Confirmations",
         "running": "Closing a running chat or terminal",
-        "chat": "Deleting a chat"
+        "chat": "Deleting a chat",
+        "forcePush": "Force pushing a branch"
       },
       "pages": {
         "folder": "Workspace folder",
@@ -1915,7 +1916,8 @@
           "about": "about",
           "aboutTitle": "About",
           "nest": "nest",
-          "nonOrca": "non-Orca"
+          "nonOrca": "non-Orca",
+          "force_push": "force push"
         }
       },
       "cli": {
@@ -27418,6 +27420,11 @@
       "failedTitle": "{{count}} required secret(s) failed to resolve",
       "attentionTitle": "{{count}} required secret(s) need attention",
       "configure": "Configure"
+    },
+    "forcePushConfirm": {
+      "title": "Force Push",
+      "description": "This can overwrite other people’s commits on {{upstream}}.",
+      "descriptionRemote": "This can overwrite other people’s commits on the remote."
     }
   },
   "agentsSidebarIntro": {

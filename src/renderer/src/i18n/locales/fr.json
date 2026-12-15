@@ -2111,7 +2111,8 @@
         "automation": "Suppression d'une automatisation",
         "title": "Confirmations",
         "running": "Fermeture d'un chat ou d'un terminal en cours d'exécution",
-        "chat": "Suppression d'un chat"
+        "chat": "Suppression d'un chat",
+        "forcePush": "Force push d'une branche"
       },
       "pages": {
         "folder": "Dossier des espaces de travail",
@@ -2155,7 +2156,8 @@
           "about": "à propos",
           "aboutTitle": "À propos",
           "nest": "imbriquer",
-          "nonOrca": "hors Orca"
+          "nonOrca": "hors Orca",
+          "force_push": "force push"
         }
       },
       "cli": {
@@ -27857,6 +27859,11 @@
       "failedTitle": "{{count}} secret(s) requis n’ont pas pu être résolus",
       "attentionTitle": "{{count}} secret(s) requis nécessitent votre attention",
       "configure": "Configurer"
+    },
+    "forcePushConfirm": {
+      "title": "Force Push",
+      "description": "Cela peut écraser les commits d'autres personnes sur {{upstream}}.",
+      "descriptionRemote": "Cela peut écraser les commits d'autres personnes sur le dépôt distant."
     }
   },
   "agentsSidebarIntro": {
