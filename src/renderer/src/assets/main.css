@@ -1643,6 +1643,11 @@ body[data-modal-overlay-open]
   isolation: isolate;
 }
 
+/* The main window's top strip already starts at the pane card edge; only split strips need the left inset. */
+[data-tab-group-strip-id][data-shell-top-strip] .terminal-tab-strip {
+  padding-left: 0;
+}
+
 .terminal-tab-strip::-webkit-scrollbar,
 .project-view-tab-strip::-webkit-scrollbar {
   width: 0;
