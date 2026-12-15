@@ -66,6 +66,7 @@ export async function createOrAttachTerminalSession(
       terminalSessionExitCode(attachedSession)
     )
     const snapshot = existing.getSnapshot()
+    opts.onSessionResolved?.(opts.sessionId, existing.terminalHandle)
     existing.detachAllClients()
     const token = existing.attachClient(opts.streamClient)
     attachSessionInputViewer(existing, opts.streamClient)
@@ -73,6 +74,7 @@ export async function createOrAttachTerminalSession(
       isNew: false,
       snapshot,
       pid: existing.pid,
+      ...(existing.terminalHandle ? { terminalHandle: existing.terminalHandle } : {}),
       shellState: existing.shellState,
       incarnationId: existing.incarnationId,
       ...getDaemonSessionResultMetadata(existing),

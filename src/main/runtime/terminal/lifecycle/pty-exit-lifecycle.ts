@@ -11,8 +11,6 @@ import {
 } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import { SSH_EXIT_UNCONFIRMED_REASON } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import type { PtyLivenessVerdict } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
-import type { RetiredTerminalSurface } from '../surface/mobile-session-terminal-retirement'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { advertisedUrlWatcher } from '../../../ports/advertised-url-watcher'
 
 import { exitedSplitPaneFacts } from './exited-split-pane-rule'
@@ -99,14 +97,12 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
     }
     const processDeathCertified =
       exitCode >= 0 || options.hostExitConfirmed === true || options.providerExitObserved === true
+    const resolvedExitIncarnation = exitIncarnationId ?? candidateIncarnation ?? undefined
+    const duplicateExit =
+      priorExit?.status === 'exited' &&
+      (resolvedExitIncarnation === undefined || priorExit.incarnationId === resolvedExitIncarnation)
     const endedOnItsOwn =
-      processDeathCertified &&
-      !stopRequested &&
-      options.hostLost !== true &&
-      !(
-        priorExit?.status === 'exited' &&
-        priorExit.incarnationId === (pty?.incarnationId ?? undefined)
-      )
+      processDeathCertified && !stopRequested && options.hostLost !== true && !duplicateExit
     if (processDeathCertified) {
       // An unverifiable exit keeps the facet tracked until a certified exit or prune.
       this.clearLiveProgramStatusFacet(ptyId)
@@ -135,38 +131,8 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
     let retirement: Promise<void> | undefined
     // Why all kinds: a sleep keeps its wake hint, and a restart's replacement takes the pane.
     const preservesIntentionallyStoppedSurface = intentionalStops.length > 0
+    const exactSurfaces = this.collectExactExitSurfaces(ptyId, pty, closedPane)
     try {
-      const exactSurfaceByKey = new Map<
-        string,
-        Pick<RetiredTerminalSurface, 'worktreeId' | 'parentTabId' | 'leafId'>
-      >()
-      const addExactSurface = (worktreeId: string, parentTabId: string, leafId: string): void => {
-        exactSurfaceByKey.set(`${worktreeId}\0${parentTabId}\0${leafId}`, {
-          worktreeId,
-          parentTabId,
-          leafId
-        })
-      }
-      for (const [worktreeId, snapshot] of this.mobileSessionTabsByWorktree) {
-        for (const tab of snapshot.tabs) {
-          if (
-            tab.type === 'terminal' &&
-            (tab.ptyId === ptyId || tab.parentLayout?.ptyIdsByLeafId?.[tab.leafId] === ptyId)
-          ) {
-            addExactSurface(worktreeId, tab.parentTabId, tab.leafId)
-          }
-        }
-      }
-      for (const leaf of this.getLeavesForPty(ptyId)) {
-        addExactSurface(leaf.worktreeId, leaf.tabId, leaf.leafId)
-      }
-      const recorded = closedPane ?? this.paneOfPty(pty)
-      const parsedPaneKey = parsePaneKey(recorded.paneKey ?? '')
-      if (pty && recorded.tabId && parsedPaneKey) {
-        // The tab list its pane is in: a teammate's own workspace for theirs.
-        addExactSurface(pty.worktreeId, recorded.tabId, parsedPaneKey.leafId)
-      }
-      const exactSurfaces = [...exactSurfaceByKey.values()]
       advertisedUrlWatcher.unbindPty(ptyId)
       this.mobileSubscribers.delete(ptyId)
       this.terminalViewSubscribers.clearSubscribers(ptyId)
@@ -280,7 +246,13 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
             exactSurfaces,
             // Main decides an exited split pane's close.
             exitedSplitPaneFacts(this.terminalRunFacts, pty, ptyId, exitCode, options),
-            closedPane ?? undefined
+            closedPane ?? undefined,
+            endedOnItsOwn &&
+              options.paneRespawning !== true &&
+              exitCause.kind !== 'operator_close' &&
+              !isUnobservedTerminalExit(exitCause)
+              ? { exitCode, exitCause }
+              : undefined
           )
         } catch (error) {
           console.error('[runtime] failed to publish terminal retirement:', error)

@@ -16,9 +16,15 @@ export async function handleDaemonTerminalKill(
   }
 ): Promise<Record<string, never>> {
   const { sessionId, immediate } = payload
+  const terminalHandle = deps.host.listSessions?.([sessionId])[0]?.terminalHandle ?? null
   const canceledPendingSpawn = deps.preparations.cancel(sessionId)
   deps.attachments.clearInput(sessionId)
-  const attribution = { sessionId, immediate: immediate === true, clientId }
+  const attribution = {
+    sessionId,
+    ...(terminalHandle ? { terminalHandle } : {}),
+    immediate: immediate === true,
+    clientId
+  }
   try {
     await deps.host.kill(sessionId, { immediate })
   } catch (error) {

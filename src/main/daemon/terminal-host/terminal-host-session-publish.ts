@@ -38,6 +38,7 @@ import {
   createSessionExitHandler,
   isCwdReadableByThisProcess
 } from './terminal-host-session-process'
+import { logUnattachedSessionExit } from './terminal-host-session-exit'
 import type { TerminalHostSessionCreateDependencies } from './terminal-host-session-create'
 export async function spawnAndPublishSession(
   opts: InternalCreateOrAttachOptions,
@@ -115,6 +116,7 @@ export async function spawnAndPublishSession(
   let recordRoot = (root: WslGuestRoot): void => {
     heldRoot = root
   }
+  opts.onSessionResolved?.(opts.sessionId, opts.env?.ORCA_TERMINAL_HANDLE ?? null)
   const session = new Session({
     sessionId: opts.sessionId,
     cols: size.cols,
@@ -155,6 +157,8 @@ export async function spawnAndPublishSession(
   physical.useRecovery(recoverUnpublishedTerminalSession(session))
   opts.onPhysicalOwner?.(session.physicalCompletion, terminalSessionExitCode(session))
   if (!session.isAlive) {
+    // Exited before publication into deps.sessions, so handleSessionExit had no session to log.
+    logUnattachedSessionExit(opts.sessionId, session, deps.reportReadinessEvent)
     const error = terminalStartError(
       'agent_session_exited_during_start',
       session.exitCause,
@@ -241,6 +245,7 @@ export async function spawnAndPublishSession(
     isNew: true,
     snapshot: null,
     pid: subprocess.pid,
+    ...(session.terminalHandle ? { terminalHandle: session.terminalHandle } : {}),
     shellState: session.shellState,
     incarnationId: session.incarnationId,
     ...getDaemonSessionResultMetadata(session),

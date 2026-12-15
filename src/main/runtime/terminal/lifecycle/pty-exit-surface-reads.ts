@@ -4,6 +4,8 @@ import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle
 import { closedPaneOfExitedPty, type ClosedPaneOfExit } from './closed-pane-of-exited-pty'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import type { RuntimeTerminalResolvePane } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { RetiredTerminalSurface } from '../surface/mobile-session-terminal-retirement'
+import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 
 export abstract class RuntimePtyExitSurfaceReads extends OrcaRuntimeWithOnClientDisconnected {
   abstract resolveTerminalPane(paneKey: string): RuntimeTerminalResolvePane
@@ -48,6 +50,44 @@ export abstract class RuntimePtyExitSurfaceReads extends OrcaRuntimeWithOnClient
       pty,
       exitIncarnationId ?? pty.incarnationId
     )
+  }
+
+  protected collectExactExitSurfaces(
+    ptyId: string,
+    pty: RuntimePtyWorktreeRecord | undefined,
+    closedPane: ClosedPaneOfExit | null
+  ): Pick<RetiredTerminalSurface, 'worktreeId' | 'parentTabId' | 'leafId'>[] {
+    const exactSurfaceByKey = new Map<
+      string,
+      Pick<RetiredTerminalSurface, 'worktreeId' | 'parentTabId' | 'leafId'>
+    >()
+    const addExactSurface = (worktreeId: string, parentTabId: string, leafId: string): void => {
+      exactSurfaceByKey.set(`${worktreeId}\0${parentTabId}\0${leafId}`, {
+        worktreeId,
+        parentTabId,
+        leafId
+      })
+    }
+    for (const [worktreeId, snapshot] of this.mobileSessionTabsByWorktree) {
+      for (const tab of snapshot.tabs) {
+        if (
+          tab.type === 'terminal' &&
+          (tab.ptyId === ptyId || tab.parentLayout?.ptyIdsByLeafId?.[tab.leafId] === ptyId)
+        ) {
+          addExactSurface(worktreeId, tab.parentTabId, tab.leafId)
+        }
+      }
+    }
+    for (const leaf of this.getLeavesForPty(ptyId)) {
+      addExactSurface(leaf.worktreeId, leaf.tabId, leaf.leafId)
+    }
+    const recorded = closedPane ?? this.paneOfPty(pty)
+    const parsedPaneKey = parsePaneKey(recorded.paneKey ?? '')
+    if (pty && recorded.tabId && parsedPaneKey) {
+      // The tab list its pane is in: a teammate's own workspace for theirs.
+      addExactSurface(pty.worktreeId, recorded.tabId, parsedPaneKey.leafId)
+    }
+    return [...exactSurfaceByKey.values()]
   }
 
   protected notifyPtyExitListeners(ptyId: string): void {
