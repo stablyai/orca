@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import type { GlobalSettings } from '../../../../../../shared/global-settings-types'
-import { resolveNativeChatAppearanceSettings } from '../../../../../../shared/native-chat/native-chat-appearance-settings'
+import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import { resolveNativeChatAppearanceSettings } from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   NATIVE_CHAT_APPEARANCE_ROOT_CLASS,
@@ -74,11 +74,16 @@ export function ChatFontFamilySetting({
       />
       <p
         aria-label={t('settings.appearance.chat.fontPreviewLabel', 'Chat font preview')}
-        className={`${NATIVE_CHAT_APPEARANCE_ROOT_CLASS} mb-3 rounded-md border border-border px-3 py-2 text-sm text-chat-foreground`}
+        className={`${NATIVE_CHAT_APPEARANCE_ROOT_CLASS} mb-3 rounded-md border border-border px-3 py-2 text-sm leading-(--chat-prose-line-height) text-chat-foreground`}
         style={style}
       >
         {t('settings.appearance.chat.fontPreview', 'The quick brown fox jumps over the lazy dog.')}{' '}
         <code className="font-mono text-chat-code">fontFamily</code>
+        <br />
+        {t(
+          'settings.appearance.chat.fontPreviewLineSpacing',
+          'Longer replies wrap cleanly at your chosen line height.'
+        )}
       </p>
     </SearchableSetting>
   )

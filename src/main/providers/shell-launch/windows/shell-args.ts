@@ -1,22 +1,23 @@
 import { win32 as pathWin32 } from 'node:path'
 import { isWindowsGitBashShellPath } from '../../../pty/shell-startup/git-bash'
 import { parseWslPath } from '../../../wsl/filesystem/unc-path-access'
-import { toLinuxPath, toWindowsWslPath } from '../../../../shared/wsl-paths'
-import { msysDrivePathToWindows } from '../../../../shared/cross-platform-path'
+import { toWindowsWslPath } from '../../../../shared/file-access/wsl-paths'
+import { buildWslPaneCdCommand } from './wsl-pane-cd-command'
+import { msysDrivePathToWindows } from '../../../../shared/file-access/cross-platform-path'
 import {
   buildWslExecArgs,
   buildWslInteractiveLoginShellCommand
-} from '../../../../shared/wsl-login-shell-command'
+} from '../../../../shared/shell/wsl/wsl-login-shell-command'
 import { quotePosixShell } from '../../../../shared/shell/launch/shell-argument-quoting'
 import { getBashWrapperLaunchArgs } from '../../local-pty/local-pty-shell-ready'
 import { ensureShellReadyWrappersAt } from '../../local-pty/local-pty-shell-ready-wrapper-generation'
-import { encodePowerShellCommand } from '../../../../shared/powershell-command-encoding'
+import { encodePowerShellCommand } from '../../../../shared/shell/launch/powershell-command-encoding'
 import {
   getPowerShellOsc133Bootstrap,
   getPowerShellOsc133StartupCommandMark
 } from '../../../pty/shell-startup/powershell-osc133-bootstrap'
 import { quoteStartupArg } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
-import { WSL_GUEST_ROOT_MARKER_COMMAND } from '../../../../shared/wsl-guest-root-marker'
+import { WSL_GUEST_ROOT_MARKER_COMMAND } from '../../../../shared/shell/wsl/wsl-guest-root-marker'
 
 /** cmd.exe's own documented ceiling; callers that go through sshd budget below it. */
 export const CMD_EXE_COMMAND_LINE_MAX_CHARS = 8191
@@ -62,8 +63,9 @@ function getCmdShellArgStartupCommand(command?: string): string | null {
   if (!command || command.length > STARTUP_COMMAND_TEXT_MAX_CHARS) {
     return null
   }
-  // node-pty C-runtime escaping changes cmd /K quotes; interactive stdin preserves them.
-  if (command.includes('"')) {
+  // C-runtime escaping mutates cmd /K quotes and trailing backslashes, and cmd /K stops at CR/LF;
+  // interactive stdin preserves all three.
+  if (command.includes('"') || /[\r\n]/.test(command) || command.endsWith('\\')) {
     return null
   }
   const commandArg = `${CMD_UTF8_SETUP_COMMAND} & ${command}`
@@ -106,10 +108,10 @@ function getPowerShellEncodedCommand(
   }
 }
 
-function buildWslShellArgs(linuxCwd: string, distro?: string): string[] {
+function buildWslShellArgs(cwd: string | null, distro?: string): string[] {
   ensureShellReadyWrappersAt()
   const setupCommand = [
-    `cd ${quotePosixShell(linuxCwd)}`,
+    buildWslPaneCdCommand(cwd),
     'export PATH="$HOME/.local/bin:$PATH"',
     // Before any user startup file: the PTY owner binds this guest root to its live terminal.
     WSL_GUEST_ROOT_MARKER_COMMAND,
@@ -184,9 +186,11 @@ export function resolveWindowsShellLaunchArgs(
       }
     }
     const driveMatch = nativeCwd.replace(/\\/g, '/').match(/^([A-Za-z]):\/?(.*)$/)
-    const linuxCwd = driveMatch ? toLinuxPath(nativeCwd) : '/mnt/c'
     return {
-      shellArgs: buildWslShellArgs(linuxCwd, wslContext?.distro),
+      shellArgs: buildWslShellArgs(
+        driveMatch ? `${driveMatch[1]}:\\${driveMatch[2]}` : null,
+        wslContext?.distro
+      ),
       effectiveCwd: defaultCwd,
       validationCwd: nativeCwd
     }

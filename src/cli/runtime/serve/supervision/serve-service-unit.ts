@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
-import { SERVE_LAUNCHD_LABEL_PREFIX } from '../../../../shared/serve-bundle-coordination'
+import { SERVE_LAUNCHD_LABEL_PREFIX } from '../../../../shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
 
 export type ServeServiceManager = 'launchd' | 'systemd'
 
@@ -16,6 +16,7 @@ export type ServeServiceSpec = {
 export type ServeServiceInput = {
   platform: NodeJS.Platform
   homeDir: string
+  systemdUnitDir: string
   /** Absolute path of the stable `orca` launcher, never a version-specific executable. */
   command: string
   userDataPath: string
@@ -82,7 +83,7 @@ export function renderServeService(input: ServeServiceInput): ServeServiceSpec {
   return {
     manager,
     name,
-    unitPath: join(input.homeDir, '.config', 'systemd', 'user', name),
+    unitPath: join(input.systemdUnitDir, name),
     logPath: null,
     content: renderSystemdUnit(argv, env)
   }
@@ -168,6 +169,7 @@ Restart=on-failure
 RestartSec=10
 TimeoutStopSec=90
 KillMode=process
+TasksMax=infinity
 
 [Install]
 WantedBy=default.target

@@ -1,27 +1,41 @@
 import { useState } from 'react'
+import type { ITheme } from '@xterm/xterm'
+import { ChevronRight } from 'lucide-react'
 import {
   TERMINAL_COLOR_OVERRIDES_SETTING,
-  terminalColorOverridesForSlot
+  terminalColorOverridesForSlot,
+  type TerminalColorOverrides,
+  type TerminalThemeSlot
 } from '../../../../../../shared/terminal-themes/terminal-color-overrides'
-import type { TerminalThemeSlot } from '../../../../../../shared/terminal-themes/terminal-color-overrides'
+import { lookupTerminalSlotTheme } from '../../../../../../shared/terminal-themes/terminal-theme-selection'
+import {
+  DEFAULT_TERMINAL_PADDING_X,
+  DEFAULT_TERMINAL_PADDING_Y
+} from '../../../../../../shared/terminal/appearance/terminal-padding'
 import { Button } from '../../../ui/button'
 import { Label } from '../../../ui/label'
 import { Switch } from '../../../ui/switch'
 import { ColorField, NumberField } from '../../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { searchKeywords } from '../../search/settings-search-keywords'
 import { SettingsGroupSubsection } from '../../section-layout/SettingsGroup'
 import { clampNumber } from '@/lib/terminal/appearance/terminal-theme'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { WindowMaterialSetting } from '../../appearance/WindowMaterialSetting'
 import { useTranslate } from '@/i18n/use-translate'
 import { COLOR_OVERRIDE_GROUPS } from './terminal-window-color-groups'
-import type { GlobalSettings } from '../../../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 
 type TerminalWindowSectionProps = {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void
   /** Theme slot the Color Overrides editor writes, following the theme catalog's Dark/Light target. */
   colorOverrideSlot: TerminalThemeSlot
+}
+
+// An empty `<input type="color">` paints black, so show the theme's own `#rrggbb` until an override is saved.
+function themeColorSwatch(theme: ITheme | null, key: keyof TerminalColorOverrides): string {
+  return key === 'bold' ? '' : (theme?.[key] ?? '')
 }
 
 export function TerminalWindowSection({
@@ -33,6 +47,7 @@ export function TerminalWindowSection({
   const [colorOverridesExpanded, setColorOverridesExpanded] = useState(false)
   const colorOverridesSetting = TERMINAL_COLOR_OVERRIDES_SETTING[colorOverrideSlot]
   const colorOverrides = terminalColorOverridesForSlot(settings, colorOverrideSlot)
+  const slotTheme = lookupTerminalSlotTheme(settings, colorOverrideSlot)
 
   return (
     <SettingsGroupSubsection
@@ -48,7 +63,18 @@ export function TerminalWindowSection({
           'auto.components.settings.TerminalWindowSection.03acb60aa0',
           'Controls the transparency of the terminal background.'
         )}
-        keywords={['opacity', 'transparency', 'background', 'alpha']}
+        keywords={searchKeywords(
+          [
+            { key: 'auto.components.settings.terminal.search.46d99ef4bb', fallback: 'opacity' },
+            {
+              key: 'auto.components.settings.terminal.search.4f7f8f28ca',
+              fallback: 'transparency'
+            },
+            { key: 'auto.components.settings.terminal.search.f6dd9ff606', fallback: 'background' },
+            { key: 'auto.components.settings.terminal.search.7db59c4738', fallback: 'alpha' }
+          ],
+          t
+        )}
       >
         <NumberField
           label={t(
@@ -78,7 +104,23 @@ export function TerminalWindowSection({
             'settings.windowMaterial.description',
             'What shows behind translucent terminals. Requires restart.'
           )}
-          keywords={['window', 'blur', 'background', 'transparency', 'vibrancy', 'acrylic']}
+          keywords={searchKeywords(
+            [
+              { key: 'auto.components.settings.terminal.search.0838b3717b', fallback: 'window' },
+              { key: 'auto.components.settings.terminal.search.71eb45e293', fallback: 'blur' },
+              {
+                key: 'auto.components.settings.terminal.search.f6dd9ff606',
+                fallback: 'background'
+              },
+              {
+                key: 'auto.components.settings.terminal.search.4f7f8f28ca',
+                fallback: 'transparency'
+              },
+              { key: 'auto.components.settings.terminal.search.6c2f9f05c8', fallback: 'vibrancy' },
+              { key: 'settings.windowMaterial.keywords.acrylic', fallback: 'acrylic' }
+            ],
+            t
+          )}
           className="space-y-3 py-2"
         >
           <WindowMaterialSetting settings={settings} updateSettings={updateSettings} />
@@ -91,7 +133,15 @@ export function TerminalWindowSection({
           'auto.components.settings.TerminalWindowSection.25e2f8e8e1',
           'Horizontal padding around the terminal grid in pixels.'
         )}
-        keywords={['padding', 'horizontal', 'spacing', 'margin']}
+        keywords={searchKeywords(
+          [
+            { key: 'auto.components.settings.terminal.search.e8baf0d12c', fallback: 'padding' },
+            { key: 'auto.components.settings.terminal.search.54a9b3725b', fallback: 'horizontal' },
+            { key: 'auto.components.settings.terminal.search.b2f52cb96c', fallback: 'spacing' },
+            { key: 'auto.components.settings.terminal.search.f25d948664', fallback: 'margin' }
+          ],
+          t
+        )}
       >
         <NumberField
           label={t(
@@ -99,8 +149,8 @@ export function TerminalWindowSection({
             'Horizontal padding'
           )}
           description=""
-          value={settings.terminalPaddingX ?? 4}
-          defaultValue={4}
+          value={settings.terminalPaddingX ?? DEFAULT_TERMINAL_PADDING_X}
+          defaultValue={DEFAULT_TERMINAL_PADDING_X}
           min={0}
           max={512}
           step={1}
@@ -115,13 +165,21 @@ export function TerminalWindowSection({
           'auto.components.settings.TerminalWindowSection.1846f6ee6a',
           'Vertical padding around the terminal grid in pixels.'
         )}
-        keywords={['padding', 'vertical', 'spacing', 'margin']}
+        keywords={searchKeywords(
+          [
+            { key: 'auto.components.settings.terminal.search.e8baf0d12c', fallback: 'padding' },
+            { key: 'auto.components.settings.terminal.search.18ce996647', fallback: 'vertical' },
+            { key: 'auto.components.settings.terminal.search.b2f52cb96c', fallback: 'spacing' },
+            { key: 'auto.components.settings.terminal.search.f25d948664', fallback: 'margin' }
+          ],
+          t
+        )}
       >
         <NumberField
           label={t('auto.components.settings.TerminalWindowSection.44c6f429e9', 'Vertical padding')}
           description=""
-          value={settings.terminalPaddingY ?? 4}
-          defaultValue={4}
+          value={settings.terminalPaddingY ?? DEFAULT_TERMINAL_PADDING_Y}
+          defaultValue={DEFAULT_TERMINAL_PADDING_Y}
           min={0}
           max={512}
           step={1}
@@ -139,7 +197,15 @@ export function TerminalWindowSection({
           'auto.components.settings.TerminalWindowSection.1d1920dc8a',
           'Hide the mouse cursor when typing in the terminal.'
         )}
-        keywords={['mouse', 'hide', 'typing', 'cursor']}
+        keywords={searchKeywords(
+          [
+            { key: 'auto.components.settings.terminal.search.ea364ce6e4', fallback: 'mouse' },
+            { key: 'auto.components.settings.terminal.search.ee611ae238', fallback: 'hide' },
+            { key: 'auto.components.settings.terminal.search.34fe1af39d', fallback: 'typing' },
+            { key: 'auto.components.settings.terminal.search.6eaf7ee0e4', fallback: 'cursor' }
+          ],
+          t
+        )}
         className="flex items-center justify-between gap-4 py-2"
       >
         <div className="space-y-0.5">
@@ -170,18 +236,30 @@ export function TerminalWindowSection({
           'auto.components.settings.TerminalWindowSection.e86e09b5c7',
           'Override individual terminal colors.'
         )}
-        keywords={['color', 'override', 'ansi', 'palette', 'theme']}
+        keywords={searchKeywords(
+          [
+            { key: 'auto.components.settings.terminal.search.674b7c8436', fallback: 'color' },
+            { key: 'auto.components.settings.terminal.search.d8bd6182b8', fallback: 'override' },
+            { key: 'auto.components.settings.terminal.search.11fd3fbcf2', fallback: 'ansi' },
+            { key: 'auto.components.settings.terminal.search.4ba8623632', fallback: 'palette' },
+            { key: 'auto.components.settings.terminal.search.0ce176909a', fallback: 'theme' }
+          ],
+          t
+        )}
         className="space-y-3"
       >
         <div className="space-y-2">
           <button
+            type="button"
+            aria-expanded={colorOverridesExpanded}
             onClick={() => setColorOverridesExpanded((prev) => !prev)}
-            className="flex items-center gap-2 text-sm font-medium"
+            className="flex items-center gap-1.5 text-sm font-medium"
           >
-            <span className={`transition-transform ${colorOverridesExpanded ? 'rotate-90' : ''}`}>
-              ▶
-            </span>
             {t('auto.components.settings.TerminalWindowSection.c9d73aee44', 'Color overrides')}
+            <ChevronRight
+              aria-hidden="true"
+              className={`size-3.5 shrink-0 text-muted-foreground transition-transform ${colorOverridesExpanded ? 'rotate-90' : ''}`}
+            />
           </button>
           <div
             className={`grid overflow-hidden transition-all duration-300 ease-out ${
@@ -210,7 +288,7 @@ export function TerminalWindowSection({
                         label={item.label}
                         description={item.description}
                         value={colorOverrides?.[item.key] ?? ''}
-                        fallback=""
+                        fallback={themeColorSwatch(slotTheme, item.key)}
                         onChange={(value) =>
                           updateSettings({
                             [colorOverridesSetting]: {

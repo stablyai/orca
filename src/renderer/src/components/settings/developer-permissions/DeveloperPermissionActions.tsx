@@ -3,7 +3,7 @@ import { toast } from 'sonner'
 import type {
   DeveloperPermissionId,
   DeveloperPermissionStatus
-} from '../../../../../shared/developer-permissions-types'
+} from '../../../../../shared/app-lifecycle/permissions/developer-permissions-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../ui/button'
 
@@ -37,7 +37,7 @@ export function DeveloperPermissionActions({
   }
 
   return (
-    <div className="flex shrink-0 gap-2">
+    <div className="flex max-w-full flex-wrap gap-2">
       <Button
         variant={id === 'local-network' ? 'default' : 'outline'}
         size="sm"

@@ -1,5 +1,5 @@
 import { useTranslate } from '@/i18n/use-translate'
-import type { PairingNetworkInterface } from '../../../../shared/pairing-address-auto-selection'
+import type { PairingNetworkInterface } from '../../../../shared/remote-runtime/pairing/pairing-address-auto-selection'
 import { HeroFlow, type Platform, type StepIndex } from './MobileHero'
 import { HeroIntro } from './MobileHeroIntro'
 import { HeroPaired } from './MobileHeroPairedDevices'
@@ -39,6 +39,7 @@ type MobilePageContentProps = {
   pairQrDataUrl: string | null
   pairQrSize: number | null
   pairingUrl: string | null
+  pairingEndpoint: string | null
   pairingQrError: boolean
   relayMintFailure: MobileRelayMintFailure | null
   onUseLan: () => void
@@ -85,6 +86,7 @@ export function MobilePageContent({
   pairQrDataUrl,
   pairQrSize,
   pairingUrl,
+  pairingEndpoint,
   pairingQrError,
   relayMintFailure,
   onUseLan,
@@ -134,6 +136,7 @@ export function MobilePageContent({
               pairQrDataUrl={pairQrDataUrl}
               pairQrSize={pairQrSize}
               pairingUrl={pairingUrl}
+              pairingEndpoint={pairingEndpoint}
               pairingQrError={pairingQrError}
               relayMintFailure={relayMintFailure}
               onUseLan={onUseLan}

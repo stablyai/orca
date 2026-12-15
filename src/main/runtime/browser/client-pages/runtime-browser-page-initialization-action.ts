@@ -1,10 +1,11 @@
+import type { ClientPageList } from './runtime-browser-client-page'
 import {
   normalizeBrowserNavigationUrl,
   redactKagiSessionToken
-} from '../../../../shared/browser-url'
+} from '../../../../shared/browser/navigation/browser-url'
 import type { BrowserPageInitializationAction } from '../../../../shared/browser/client-hosting/browser-page-initialization-action'
-import type { RuntimeBrowserClientPlacement } from '../../../../shared/runtime-browser-placement'
-import { sameRuntimeBrowserPlacement } from '../../../../shared/runtime-browser-placement'
+import type { RuntimeBrowserClientPlacement } from '../../../../shared/browser/client-hosting/runtime-browser-placement'
+import { sameRuntimeBrowserPlacement } from '../../../../shared/browser/client-hosting/runtime-browser-placement'
 import type { BrowserHostLeaseRegistry } from '../../browser-host/leases/browser-host-lease-registry'
 import type { BrowserExecutionHostKeyResolution } from './runtime-browser-client-page-adoption'
 import type {
@@ -48,7 +49,7 @@ export function actOnRuntimeBrowserInitialization(input: {
   action: BrowserPageInitializationAction
   explicitUrl?: boolean
   resolveExecutionHostKey(workspaceId: string): Promise<BrowserExecutionHostKeyResolution>
-  notifyWorkspace(workspaceId: string): void
+  notifyPageList(page: ClientPageList): void
 }): Promise<string | undefined> {
   const { pages, authority, page, action } = input
   const url = action.type === 'navigate' ? normalizeBrowserNavigationUrl(action.url) : undefined
@@ -101,7 +102,7 @@ export function actOnRuntimeBrowserInitialization(input: {
           agent: false
         }
   )
-  input.notifyWorkspace(page.workspaceId)
+  input.notifyPageList(page)
   return issued.result.then((result) => {
     if (result.status === 'failed') {
       throw new Error(result.errorCode)

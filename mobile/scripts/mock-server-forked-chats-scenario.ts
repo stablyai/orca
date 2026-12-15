@@ -1,13 +1,13 @@
 import { structuredAgentSessionTabId } from '../../src/shared/agent-session/view/structured-agent-session-projection'
 import {
-  DESKTOP_PROTOCOL_VERSION,
-  MIN_COMPATIBLE_MOBILE_VERSION
-} from '../../src/shared/protocol-version'
+  RUNTIME_PROTOCOL_VERSION,
+  MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION
+} from '../../src/shared/remote-runtime/protocol/protocol-version'
+import type { RuntimeMobileSessionTabsResult } from '../../src/shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
-  RuntimeMobileSessionTabsResult,
   RuntimeWorktreeAgentRow,
   RuntimeWorktreePsSummary
-} from '../../src/shared/runtime-types'
+} from '../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import type { RpcRequest, RpcResponse } from './mock-server-rpc-handlers'
 
 type Respond = (response: RpcResponse) => void
@@ -191,9 +191,10 @@ function historySession(chat: MockChat, index: number) {
 export function handleMockForkedChatsRequest(
   request: RpcRequest,
   respond: Respond,
-  success: Success
+  success: Success,
+  enabled?: boolean
 ): boolean {
-  if (process.env.MOCK_FORKED_CHATS !== '1') {
+  if (!(enabled ?? process.env.MOCK_FORKED_CHATS === '1')) {
     return false
   }
   switch (request.method) {
@@ -201,8 +202,8 @@ export function handleMockForkedChatsRequest(
       respond(
         success(request.id, {
           runtimeId: 'mock-runtime',
-          protocolVersion: DESKTOP_PROTOCOL_VERSION,
-          minCompatibleMobileVersion: MIN_COMPATIBLE_MOBILE_VERSION,
+          protocolVersion: RUNTIME_PROTOCOL_VERSION,
+          minCompatibleMobileVersion: MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION,
           capabilities: ['aiVault.v1'],
           graphStatus: 'ready',
           windowCount: 1,

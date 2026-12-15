@@ -59,14 +59,18 @@ export function traceShellStep(
     case 'manifest-read':
     case 'fetch-progress':
     case 'download-staged':
+    case 'download-deferred':
     case 'download-failed':
     case 'shell-failed':
     case 'retry-pressed':
+    case 'route-unsupported':
     case 'page-painted':
     case 'page-back-claim':
     case 'page-ready-deadline':
     case 'document-load-deadline':
     case 'layout-changed':
+    case 'app-resumed':
+    case 'update-swap':
       return trace
   }
 }
@@ -127,13 +131,21 @@ export function shellStallLine(
   }
 }
 
+export function pageFaultSummary(error: BridgeErrorCapture): string {
+  const firstLine = (error.message.split(/\r?\n/, 1)[0] ?? '').trim()
+  const category = error.category.trim()
+  if (firstLine === '') {
+    return maskUserText(category)
+  }
+  const summary =
+    category === '' || firstLine.startsWith(`${category}:`)
+      ? firstLine
+      : `${category}: ${firstLine}`
+  return maskUserText(summary)
+}
+
 export function pageFaultLine(error: BridgeErrorCapture): ShellLifecycleLine {
-  const firstLine = error.message.split(/\r?\n/, 1)[0] ?? ''
-  return pageLine(
-    'warn',
-    'Web shell: page faulted',
-    `${error.category}: ${maskUserText(firstLine)}`
-  )
+  return pageLine('warn', 'Web shell: page faulted', pageFaultSummary(error))
 }
 
 export function hostProfileUnreadableLine(): ShellLifecycleLine {
@@ -151,6 +163,19 @@ function eventLines(
       flowLine('warn', 'Web shell: app download failed', `reason=${event.cause.reason}${code}`)
     ]
   }
+  if (
+    event.type === 'manifest-read' &&
+    before.retryingSameBuildId === event.manifest.buildId &&
+    before.cached?.buildId === event.manifest.buildId
+  ) {
+    return [
+      flowLine(
+        'info',
+        'Web shell: host still serves the same build; skipping redownload',
+        `build=${buildPrefix(event.manifest.buildId)}`
+      )
+    ]
+  }
   if (before.state.kind !== 'ready') {
     return []
   }
@@ -161,6 +186,14 @@ function eventLines(
           'warn',
           'Web shell: page load failed',
           `reason=${event.reason}${event.reclaimed === true ? ' reclaimed=yes' : ''}`
+        )
+      ]
+    case 'route-unsupported':
+      return [
+        pageLine(
+          'warn',
+          'Web shell: page build does not support this route',
+          `build=${buildPrefix(before.state.buildId)}`
         )
       ]
     case 'page-painted':
@@ -182,6 +215,15 @@ function eventLines(
       return before.documentLoaded || before.pageReady
         ? []
         : [pageLine('warn', 'Web shell: document never finished loading before the deadline')]
+    case 'update-swap':
+      return [
+        pageLine(
+          'info',
+          'Web shell: reopening on a newer build after resume',
+          `from=${buildPrefix(before.state.buildId)}`
+        )
+      ]
+    case 'app-resumed':
     case 'document-started':
     case 'document-loaded':
     case 'page-ready':
@@ -190,6 +232,7 @@ function eventLines(
     case 'manifest-read':
     case 'fetch-progress':
     case 'download-staged':
+    case 'download-deferred':
     case 'activated':
     case 'remounted':
     case 'page-back-claim':
@@ -234,12 +277,15 @@ function transitionLine(
         `reason=${after.verdict.reason}${side}`
       )
     }
-    case 'failed':
+    case 'failed': {
+      const cause = after.detailKind ? ` cause=${after.detailKind}` : ''
+      const sameBuild = after.sameBuildFailed ? ' sameBuild=yes' : ''
       return flowLine(
         'error',
         'Web shell: failed',
-        `reason=${after.reason} retried=${after.retriedOnce ? 'yes' : 'no'}`
+        `reason=${after.reason} retried=${after.retriedOnce ? 'yes' : 'no'}${cause}${sameBuild}`
       )
+    }
   }
 }
 

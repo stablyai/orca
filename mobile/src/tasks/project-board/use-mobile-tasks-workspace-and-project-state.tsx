@@ -1,9 +1,9 @@
-import { useRef, useCallback, useState } from 'react'
+import { useRef, useCallback, useLayoutEffect, useState } from 'react'
 import { useBottomDrawerFollowUp } from '../../components/bottom-drawer/use-bottom-drawer-follow-up'
 import type { RouteAndItemStateModel } from '../screen-state/use-mobile-tasks-route-and-item-state'
 import type { WorkspaceSshRecord } from '../../new-workspace/creation/workspace-ssh-gate'
 import { useProjectRowCommentDraft, useTaskCommentDraft } from '../item-detail/task-draft-rows'
-import type { BaseRefSearchResult } from '../../../../src/shared/repo-types'
+import type { BaseRefSearchResult } from '../../../../src/shared/repository/repo-types'
 import type {
   GitHubProjectPartialFailure,
   GitHubProjectSettings,
@@ -11,7 +11,7 @@ import type {
   GitHubProjectViewSummary
 } from './github-project-reference'
 import type { GitHubProjectIdentity as GitHubProjectRef } from '../../../../src/shared/github/projects/project-identity'
-import type { PersistedTrustedOrcaHooks } from '../../../../src/shared/orca-yaml-hook-types'
+import type { PersistedTrustedOrcaHooks } from '../../../../src/shared/workspace-setup/orca-yaml-hook-types'
 import type { SparsePreset } from '../../../../src/shared/worktree/create-types'
 import type { WorkspaceAgentChoice } from '../../new-workspace/creation/workspace-agent-selection'
 import type {
@@ -129,7 +129,6 @@ export function useMobileTasksWorkspaceAndProjectState(model: RouteAndItemStateM
   )
   const [showGitHubProjectPicker, setShowGitHubProjectPicker] = useState(false)
   const [showGitHubProjectViewPicker, setShowGitHubProjectViewPicker] = useState(false)
-  const [showGitHubProjectFieldsPicker, setShowGitHubProjectFieldsPicker] = useState(false)
   // The project being picked keeps its own views, so cancelling leaves the active project's list intact.
   const [pendingGitHubProjectViewSelection, setPendingGitHubProjectViewSelection] = useState<{
     project: GitHubProjectRef
@@ -159,12 +158,39 @@ export function useMobileTasksWorkspaceAndProjectState(model: RouteAndItemStateM
   const [projectMutating, setProjectMutating] = useState(false)
   const [projectRepoNotInOrca, setProjectRepoNotInOrca] =
     useState<ProjectRepoNotInOrcaPrompt | null>(null)
-  const taskDetailHandoff = useBottomDrawerFollowUp(() => model.setActionItem(null))
+  const openProjectRowId = useRef<string | null>(null)
+  const leftProjectRowError = useRef('')
+  const { setError } = model
+  const projectRowId = projectRowItem?.id ?? null
+  useLayoutEffect(() => {
+    openProjectRowId.current = projectRowId
+    const left = leftProjectRowError.current
+    if (projectRowId && left) {
+      leftProjectRowError.current = ''
+      setError((current) => (current === left ? '' : current))
+    }
+  }, [projectRowId, setError])
+  const isProjectRowOpen = useCallback(
+    (row: GitHubProjectRow) => openProjectRowId.current === row.id,
+    []
+  )
+  const reportProjectRowError = useCallback(
+    (row: GitHubProjectRow, message: string) => {
+      if (isProjectRowOpen(row)) {
+        setProjectRowDetailError(message)
+        return
+      }
+      // The row was left, so the list names it; opening a row clears this again.
+      leftProjectRowError.current = `#${row.content.number}: ${message}`
+      setError(leftProjectRowError.current)
+    },
+    [isProjectRowOpen, setError]
+  )
   const projectRowHandoff = useBottomDrawerFollowUp(() => setProjectRowItem(null))
   const repoPickerHandoff = useBottomDrawerFollowUp(() => setWorkspaceRepoPickerItem(null))
 
-  return Object.assign(model, {
-    taskDetailHandoff,
+  return {
+    ...model,
     projectRowHandoff,
     repoPickerHandoff,
     workspaceRepoPickerItem,
@@ -229,7 +255,9 @@ export function useMobileTasksWorkspaceAndProjectState(model: RouteAndItemStateM
     setLinearStatusPickerItem,
     setupPrompt,
     setSetupPrompt,
-    creatingKey,
+    // A created workspace's review, including its approved run, keeps its item busy until it settles.
+    creatingKey:
+      creatingKey ?? (orcaYamlTrustPrompt?.created ? orcaYamlTrustPrompt.item.key : null),
     setCreatingKey,
     mutatingStatus,
     tryBeginMutation,
@@ -287,12 +315,12 @@ export function useMobileTasksWorkspaceAndProjectState(model: RouteAndItemStateM
     setShowGitHubProjectPicker,
     showGitHubProjectViewPicker,
     setShowGitHubProjectViewPicker,
-    showGitHubProjectFieldsPicker,
-    setShowGitHubProjectFieldsPicker,
     pendingGitHubProjectViewSelection,
     setPendingGitHubProjectViewSelection,
     projectRowItem,
     setProjectRowItem,
+    isProjectRowOpen,
+    reportProjectRowError,
     projectRowDetail,
     setProjectRowDetail,
     projectRowDetailLoading,
@@ -337,7 +365,7 @@ export function useMobileTasksWorkspaceAndProjectState(model: RouteAndItemStateM
     setProjectMutating,
     projectRepoNotInOrca,
     setProjectRepoNotInOrca
-  })
+  }
 }
 
 export type WorkspaceAndProjectStateModel = ReturnType<

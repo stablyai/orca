@@ -40,6 +40,39 @@ export function buildDraftPrecheck(draft: AutomationDraft): AutomationPrecheck |
   }
 }
 
+const DRAFT_SCHEDULE_FIELDS = ['preset', 'time', 'dayOfWeek', 'customSchedule'] as const
+
+/** What changed since the editor opened; with no opened draft, every field counts as changed. */
+export function draftEdits(
+  draft: AutomationDraft,
+  draftAtOpen: AutomationDraft | null
+): { edited: (key: keyof AutomationDraft) => boolean; scheduleEdited: boolean } {
+  const edited = (key: keyof AutomationDraft): boolean =>
+    !draftAtOpen || draft[key] !== draftAtOpen[key]
+  return { edited, scheduleEdited: DRAFT_SCHEDULE_FIELDS.some(edited) }
+}
+
+/** The rule and grace a save sends, plus this computer's zone for a new schedule. */
+export function buildDraftSchedule(
+  draft: Pick<AutomationDraft, 'preset' | 'customSchedule' | 'dayOfWeek' | 'missedRunGraceMinutes'>,
+  time: { hour: number; minute: number }
+): { timezone: string; rrule: string; missedRunGraceMinutes: number } {
+  const rawGrace = Number(draft.missedRunGraceMinutes)
+  return {
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    rrule:
+      draft.preset === 'custom'
+        ? draft.customSchedule.trim()
+        : buildAutomationRrule({
+            preset: draft.preset,
+            hour: time.hour,
+            minute: time.minute,
+            dayOfWeek: Number(draft.dayOfWeek)
+          }),
+    missedRunGraceMinutes: Number.isFinite(rawGrace) ? Math.max(0, rawGrace) : 720
+  }
+}
+
 export function getAgentLabel(agentId: string): string {
   return getAgentCatalog().find((agent) => agent.id === agentId)?.label ?? agentId
 }
@@ -78,22 +111,4 @@ export function draftExtraAgentArgsNeedFreshSession(
     (draft.surface !== 'chat' &&
       (draft.agentArgs !== undefined || hasExtraAgentArgs(draft.extraAgentArgs)))
   return consumed && draft.workspaceMode === 'existing' && draft.reuseSession
-}
-
-export function buildDraftSchedule(
-  draft: AutomationDraft,
-  time: { hour: number; minute: number }
-): { rrule: string; missedRunGraceMinutes: number } {
-  const rrule =
-    draft.preset === 'custom'
-      ? draft.customSchedule.trim()
-      : buildAutomationRrule({
-          preset: draft.preset,
-          hour: time.hour,
-          minute: time.minute,
-          dayOfWeek: Number(draft.dayOfWeek)
-        })
-  const rawGrace = Number(draft.missedRunGraceMinutes)
-  const missedRunGraceMinutes = Number.isFinite(rawGrace) ? Math.max(0, rawGrace) : 720
-  return { rrule, missedRunGraceMinutes }
 }

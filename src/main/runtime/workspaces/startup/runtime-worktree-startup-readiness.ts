@@ -1,25 +1,27 @@
+import { assertAgentPromptRequestActive } from '../../terminal/input/agent-prompt-signals'
 import type { TerminalReadinessCreation } from '../../terminal/wait/launched-agent-composer-readiness'
 import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
 import { isAgentForegroundProcess } from '../../../../shared/agent-status/process/agent-process-recognition'
 import {
   createDraftPasteReadyScanner,
   resolvePasteReadySignal
-} from '../../../../shared/draft-paste-ready-scanner'
-import { resolveDraftPasteReadyTimeoutMs } from '../../../../shared/draft-paste-ready-timeout'
+} from '../../../../shared/agent-launch/startup/readiness/draft-paste-ready-scanner'
+import { resolveDraftPasteReadyTimeoutMs } from '../../../../shared/agent-launch/startup/readiness/draft-paste-ready-timeout'
+import {
+  createSetupWaitGate,
+  SETUP_WAIT_GATE_MAX_MS,
+  type SetupWaitPhase
+} from '../../../../shared/agent-launch/startup/setup-wait-output-gate'
 import { TUI_AGENT_CONFIG } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
-import type {
-  WorktreeStartupDraftPaste,
-  WorktreeStartupFollowup
-} from './runtime-worktree-agent-startup'
+import type { WorktreeStartupFollowup } from './runtime-worktree-agent-startup'
 import {
   deliverTerminalAgentLaunchPrompt,
+  writePrePastePrefix,
   type TerminalPromptRuntime
 } from '../../rpc/methods/agent-launch/agent-launch-terminal-prompt'
 
-const BRACKETED_PASTE_BEGIN = '\x1b[200~'
-const BRACKETED_PASTE_END = '\x1b[201~'
 const BRACKETED_PASTE_QUIET_MS = 1500
 // Shells enable bracketed paste at their prompt; only markers after the last command handoff (?2004l) belong to the agent.
 const DECRST_BRACKETED_PASTE = '\x1b[?2004l'
@@ -35,26 +37,11 @@ export type WorktreeStartupReadinessHost = {
   write: (ptyId: string, data: string, inputKind: TerminalInputKind) => void
 }
 
-export function pasteWorktreeStartupDraftWhenReady(
-  host: WorktreeStartupReadinessHost,
-  handle: string,
-  draft: WorktreeStartupDraftPaste
-): void {
-  void waitForWorktreeStartupDraft(host, handle, draft.agent)
-    .then((ptyId) => {
-      if (!ptyId) {
-        console.warn('[worktree-create] agent did not become ready for draft paste')
-        return
-      }
-      host.write(ptyId, `${BRACKETED_PASTE_BEGIN}${draft.content}${BRACKETED_PASTE_END}`, 'launch')
-    })
-    .catch((error) => console.warn('[worktree-create] failed to paste startup draft:', error))
-}
-
 export type StartupFollowupPromptOptions = {
   signal?: AbortSignal
   agentLaunch?: boolean
   terminalCreation?: TerminalReadinessCreation
+  assertBeforePromptWrite?: () => void
 }
 
 /** A post-start agent's first prompt: its process in front can still drop typed text (#10336). */
@@ -62,11 +49,12 @@ export async function deliverStartupFollowupPrompt(
   runtime: TerminalPromptRuntime,
   host: WorktreeStartupReadinessHost,
   handle: string,
-  { agent, prompt }: WorktreeStartupFollowup,
+  { agent, prompt, beforePaste }: WorktreeStartupFollowup,
   options: StartupFollowupPromptOptions = {}
 ): Promise<boolean> {
-  const { signal } = options
+  const { signal, assertBeforePromptWrite } = options
   try {
+    assertAgentPromptRequestActive(signal)
     const ptyId = host.getPtyId(handle)
     // Where no read proves the agent in front (Windows), its process must be seen first: a lone shell's prompt also reads as ready.
     if (ptyId && runtime.launchedAgentHostProvesAgent?.(ptyId) === false) {
@@ -76,8 +64,18 @@ export async function deliverStartupFollowupPrompt(
         )
         return false
       }
+      const write = (id: string, data: string) => host.write(id, data, 'launch')
       // WSL and SSH-to-Windows cannot prove a lone shell either: keep their typed follow-up; agent.launch refused there.
       if (!options.agentLaunch && runtime.launchedAgentHostProvesShellAlone?.(ptyId) !== true) {
+        await writePrePastePrefix({
+          beforePaste,
+          ptyId,
+          write,
+          beforeWrite: () => assertBeforePromptWrite?.(),
+          signal
+        })
+        assertAgentPromptRequestActive(signal)
+        assertBeforePromptWrite?.()
         host.write(ptyId, `${prompt}\r`, 'launch')
         return true
       }
@@ -90,7 +88,10 @@ export async function deliverStartupFollowupPrompt(
       terminalCreation: options.terminalCreation,
       text: prompt,
       unprovableHost: 'write-if-shell-provable',
-      ...(signal ? { signal } : {})
+      beforePaste,
+      writeBeforePaste: (id, data) => host.write(id, data, 'launch'),
+      assertBeforePromptWrite,
+      signal
     })
   } catch (error) {
     console.warn('[agent-startup] failed to deliver the startup prompt:', error)
@@ -117,13 +118,13 @@ export async function waitForWorktreeStartupFollowup(
     }
     try {
       const foregroundProcess = await host.getForegroundProcess(ptyId)
-      if (isAgentForegroundProcess(foregroundProcess, agent)) {
+      if (
+        isAgentForegroundProcess(foregroundProcess, agent) ||
+        (attempt >= 4 &&
+          !isShellProcess(foregroundProcess ?? '') &&
+          ((await host.hasChildProcesses?.(ptyId).catch(() => false)) ?? false))
+      ) {
         return ptyId
-      }
-      if (attempt >= 4 && !isShellProcess(foregroundProcess ?? '')) {
-        if ((await host.hasChildProcesses?.(ptyId).catch(() => false)) ?? false) {
-          return ptyId
-        }
       }
     } catch {
       // Ignore transient PTY inspection failures and keep polling.
@@ -142,6 +143,8 @@ export type StartupDraftReadinessOptions = {
   isShellInFront?: (ptyId: string) => Promise<boolean>
   /** Enter follows the paste, so the agent's submit signal is waited for instead of its draft one. */
   submit?: boolean
+  /** A wait-for-setup pane's Setup time does not count: the deadline restarts when Setup ends. */
+  afterSetup?: boolean
 }
 
 export function waitForWorktreeStartupDraft(
@@ -166,6 +169,7 @@ export function waitForWorktreeStartupDraft(
     let hardTimer: NodeJS.Timeout | null = null
     let deadlineCheckTimer: NodeJS.Timeout | null = null
     let unsubscribe: (() => void) | null = null
+    const setupGate = options.afterSetup ? createSetupWaitGate() : null
     // A check begun before a shell handoff cannot settle after it.
     let handoffs = 0
     let handoffCarry = ''
@@ -173,31 +177,28 @@ export function waitForWorktreeStartupDraft(
     /** The hand-off count at a signal that fired while a check ran. */
     let recheckAt: number | null = null
     const onAbort = (): void => finish(null)
+    const clear = (t: NodeJS.Timeout | null): null => {
+      if (t) {
+        clearTimeout(t)
+      }
+      return null
+    }
+    const clearGrace = (): void => {
+      graceTimer = clear(graceTimer)
+      graceElapsed = false
+    }
     const finish = (value: string | null): void => {
       if (settled) {
         return
       }
       settled = true
-      if (quietTimer) {
-        clearTimeout(quietTimer)
-      }
+      quietTimer = clear(quietTimer)
+      hardTimer = clear(hardTimer)
+      deadlineCheckTimer = clear(deadlineCheckTimer)
       clearGrace()
-      if (hardTimer) {
-        clearTimeout(hardTimer)
-      }
-      if (deadlineCheckTimer) {
-        clearTimeout(deadlineCheckTimer)
-      }
       unsubscribe?.()
       options.signal?.removeEventListener('abort', onAbort)
       resolve(value)
-    }
-    const clearGrace = (): void => {
-      if (graceTimer) {
-        clearTimeout(graceTimer)
-        graceTimer = null
-      }
-      graceElapsed = false
     }
     /** The screen holds nothing the input must not answer and no shell is proven in front. */
     const passesSettleChecks = async (): Promise<boolean> =>
@@ -242,10 +243,7 @@ export function waitForWorktreeStartupDraft(
       }
       handoffs += 1
       scanner = createDraftPasteReadyScanner(signal)
-      if (quietTimer) {
-        clearTimeout(quietTimer)
-        quietTimer = null
-      }
+      quietTimer = clear(quietTimer)
       clearGrace()
       return window.slice(handoff + DECRST_BRACKETED_PASTE.length)
     }
@@ -253,7 +251,15 @@ export function waitForWorktreeStartupDraft(
       if (settled) {
         return
       }
-      const data = isShellInFront ? sinceShellHandoff(chunk) : chunk
+      const gated = setupGate?.observe(chunk)
+      if (gated?.phase) {
+        restartForSetupPhase(gated.phase)
+        if (settled) {
+          return
+        }
+      }
+      const output = gated ? gated.output : chunk
+      const data = isShellInFront ? sinceShellHandoff(output) : output
       const result = scanner.observe(data)
       if (result.ready) {
         return onSignal()
@@ -272,9 +278,7 @@ export function waitForWorktreeStartupDraft(
         }
       }
       if (result.armQuietTimer && !options.requireComposerMarker) {
-        if (quietTimer) {
-          clearTimeout(quietTimer)
-        }
+        quietTimer = clear(quietTimer)
         quietTimer = setTimeout(onSignal, BRACKETED_PASTE_QUIET_MS)
       }
     }
@@ -292,7 +296,25 @@ export function waitForWorktreeStartupDraft(
         () => finish(null)
       )
     }
-    hardTimer = setTimeout(onDeadline, options.timeoutMs ?? resolveDraftPasteReadyTimeoutMs(agent))
+    const armDeadline = (
+      ms = options.timeoutMs ?? resolveDraftPasteReadyTimeoutMs(agent)
+    ): void => {
+      hardTimer = setTimeout(onDeadline, ms)
+    }
+    /** Output before Setup ended was the wrapper's, so its scan and timers start over. */
+    function restartForSetupPhase(phase: SetupWaitPhase): void {
+      if (phase === 'failed') {
+        return finish(null)
+      }
+      // A check begun on the wrapper's output cannot settle.
+      handoffs += 1
+      scanner = createDraftPasteReadyScanner(signal)
+      quietTimer = clear(quietTimer)
+      clearGrace()
+      hardTimer = clear(hardTimer)
+      armDeadline(phase === 'waiting' ? SETUP_WAIT_GATE_MAX_MS : undefined)
+    }
+    armDeadline()
     const replay = host.readRecentOutput(ptyId)
     if (replay) {
       observe(replay)

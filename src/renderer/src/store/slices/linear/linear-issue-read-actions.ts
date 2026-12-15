@@ -28,7 +28,7 @@ export function openStoreLinearIssueRead<T extends LinearIssueData>(args: {
   dispatch: (force: boolean) => Promise<T>
   publish: (data: T) => void
 }): LinearIssueRequest<T> {
-  const { scope, requests, key, get } = args
+  const { scope, requests, key, get, set, publish, workspaceId } = args
   const expose = (read: LinearIssueRequest<T>): LinearIssueRequest<T> => ({
     ...read,
     acquire: (isLive = () => true) =>
@@ -51,7 +51,7 @@ export function openStoreLinearIssueRead<T extends LinearIssueData>(args: {
   let read: LinearIssueRequest<T> | undefined
   read = openLinearIssueRead<T>({
     scope,
-    workspaceId: args.workspaceId,
+    workspaceId,
     identifier: args.identifier,
     workspaces:
       get().linearStatusContextKey === scope.runtimeContextKey ||
@@ -71,7 +71,7 @@ export function openStoreLinearIssueRead<T extends LinearIssueData>(args: {
     dispatch: args.dispatch,
     publish: (data) => {
       if (canPublishLinearScopeCache(scope, get().settings)) {
-        args.publish(data)
+        publish(data)
       }
     },
     isCurrent: () => scope.isCurrentRuntime() && (!read || requests.get(requestKey) === read),
@@ -87,7 +87,7 @@ export function openStoreLinearIssueRead<T extends LinearIssueData>(args: {
       const rejected = linearReadAccountRejections(
         data,
         error,
-        args.workspaceId,
+        workspaceId,
         get().linearStatus,
         scope.settings
       )
@@ -95,9 +95,9 @@ export function openStoreLinearIssueRead<T extends LinearIssueData>(args: {
         return
       }
       if (rejected.length) {
-        removeLinearAccountWorkspaces(args.set, get, scope, rejected)
+        removeLinearAccountWorkspaces(set, get, scope, rejected)
       }
-      void readLinearAccountStatus(args.set, get, scope)
+      void readLinearAccountStatus(set, get, scope)
     }
   })
   requests.set(requestKey, read)

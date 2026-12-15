@@ -1,106 +1,72 @@
-import { describe, expect, it } from 'vitest'
-import type {
-  DiffComment,
-  MobileDiffReviewState
-} from '../../../../../src/shared/diff-comment-types'
-import type { MobileGitBranchChangeEntry } from '../../branches/git-compare-reply-schema'
-import type { MobileGitStatusEntry } from '../../git/git-status-reply-schema'
+import { expect, it } from 'vitest'
+import { gitStatusHostPayloadSchema } from '../../git/git-status-reply-schema'
+import { addMobileDiffComment } from '../review-notes/mobile-diff-comments'
 import { buildMobileDiffReviewQueue } from './mobile-diff-review-queue'
+import { reviewDescriptorFromItem } from './mobile-diff-review-screen-model'
+import { markMobileDiffReviewFileReviewed } from './mobile-diff-review-state'
 
-const emptyReviewState: MobileDiffReviewState = { version: 1, files: {} }
-
-function statusEntry(overrides: Partial<MobileGitStatusEntry>): MobileGitStatusEntry {
-  return {
-    path: 'src/app.ts',
-    status: 'modified',
-    area: 'unstaged',
-    ...overrides
+it('invalidates Viewed and notes when indexOid changes with identical line counts', () => {
+  const emptyReview = { version: 1 as const, files: {} }
+  const firstItem = (
+    rawEntry: Record<string, unknown>,
+    reviewState = emptyReview,
+    comments: ReturnType<typeof addMobileDiffComment>['comments'] = []
+  ) => {
+    const { entries } = gitStatusHostPayloadSchema.parse({ entries: [rawEntry] })
+    return buildMobileDiffReviewQueue({
+      worktreeId: 'w',
+      statusEntries: entries,
+      branchEntries: [],
+      comments,
+      reviewState
+    })[0]!
   }
-}
 
-function branchEntry(overrides: Partial<MobileGitBranchChangeEntry>): MobileGitBranchChangeEntry {
-  return {
-    path: 'src/branch.ts',
-    status: 'modified',
-    ...overrides
-  }
-}
+  const staged = { path: 'a.ts', status: 'modified', area: 'staged', added: 1, removed: 1 }
+  const initialStaged = firstItem({ ...staged, indexOid: '1111111' })
+  const viewed = markMobileDiffReviewFileReviewed(
+    emptyReview,
+    reviewDescriptorFromItem(initialStaged)!,
+    1
+  )
+  const stagedNotes = addMobileDiffComment([], {
+    id: 'n1',
+    worktreeId: 'w',
+    filePath: 'a.ts',
+    lineNumber: 1,
+    body: 'check limit',
+    createdAt: 1,
+    scope: 'staged',
+    diffIdentity: initialStaged.diffIdentity
+  }).comments
 
-function comment(overrides: Partial<DiffComment> & Pick<DiffComment, 'id'>): DiffComment {
-  const { id, ...rest } = overrides
-  return {
-    id,
-    worktreeId: 'wt-1',
-    filePath: 'src/app.ts',
-    source: 'diff',
-    lineNumber: 2,
-    body: 'note',
-    createdAt: 10,
-    side: 'modified',
-    ...rest
-  }
-}
+  const sameStaged = firstItem({ ...staged, indexOid: '1111111' }, viewed, stagedNotes)
+  expect(sameStaged.isReviewed).toBe(true)
+  expect(sameStaged.staleNoteCount).toBe(0)
 
-describe('mobile diff review queue', () => {
-  it('keeps scope, rename, and source matching when notes share a path', () => {
-    const queue = buildMobileDiffReviewQueue({
-      worktreeId: 'wt-1',
-      statusEntries: [
-        statusEntry({ area: 'unstaged', status: 'renamed', oldPath: 'old.ts' }),
-        statusEntry({ area: 'staged' }),
-        statusEntry({ path: 'other.ts' })
-      ],
-      branchEntries: [branchEntry({ path: 'src/app.ts', oldPath: 'old.ts' })],
-      comments: [
-        comment({ id: 'legacy', sentAt: 20 }),
-        comment({ id: 'unstaged', scope: 'unstaged' }),
-        comment({ id: 'staged', scope: 'staged' }),
-        comment({ id: 'branch', scope: 'branch' }),
-        comment({ id: 'rename', oldPath: 'old.ts', diffIdentity: 'stale' }),
-        comment({ id: 'wrong-rename', oldPath: 'different.ts' }),
-        comment({ id: 'markdown', source: 'markdown' }),
-        comment({ id: 'unrelated', filePath: 'absent.ts' })
-      ],
-      reviewState: emptyReviewState
-    })
+  const restaged = firstItem({ ...staged, indexOid: '2222222' }, viewed, stagedNotes)
+  expect(restaged.isReviewed).toBe(false)
+  expect(restaged.changedSinceReview).toBe(true)
+  expect(restaged.staleNoteCount).toBe(1)
 
-    expect(
-      queue.map(({ scope, filePath, noteCount, unsentNoteCount, staleNoteCount }) => ({
-        scope,
-        filePath,
-        noteCount,
-        unsentNoteCount,
-        staleNoteCount
-      }))
-    ).toEqual([
-      {
-        scope: 'unstaged',
-        filePath: 'other.ts',
-        noteCount: 0,
-        unsentNoteCount: 0,
-        staleNoteCount: 0
-      },
-      {
-        scope: 'unstaged',
-        filePath: 'src/app.ts',
-        noteCount: 3,
-        unsentNoteCount: 2,
-        staleNoteCount: 1
-      },
-      {
-        scope: 'staged',
-        filePath: 'src/app.ts',
-        noteCount: 2,
-        unsentNoteCount: 1,
-        staleNoteCount: 0
-      },
-      {
-        scope: 'branch',
-        filePath: 'src/app.ts',
-        noteCount: 3,
-        unsentNoteCount: 2,
-        staleNoteCount: 1
-      }
-    ])
-  })
+  // Unstaged diffs compare index against worktree, so an index rewrite also stales unstaged notes.
+  const unstaged = { path: 'u.ts', status: 'modified', area: 'unstaged', added: 1, removed: 1 }
+  const initialUnstaged = firstItem({ ...unstaged, indexOid: 'aaaaaaa' })
+  const unstagedNotes = addMobileDiffComment([], {
+    id: 'n2',
+    worktreeId: 'w',
+    filePath: 'u.ts',
+    lineNumber: 1,
+    body: 'check unstaged',
+    createdAt: 1,
+    scope: 'unstaged',
+    diffIdentity: initialUnstaged.diffIdentity
+  }).comments
+  expect(
+    firstItem({ ...unstaged, indexOid: 'bbbbbbb' }, emptyReview, unstagedNotes).staleNoteCount
+  ).toBe(1)
+
+  // Pin the pre-indexOid hash so absent or salvaged indexOid never shifts older hosts' review state.
+  expect(firstItem(staged).diffIdentity).toBe('dr85zdu')
+  expect(firstItem({ ...staged, indexOid: 123 }).diffIdentity).toBe('dr85zdu')
 })

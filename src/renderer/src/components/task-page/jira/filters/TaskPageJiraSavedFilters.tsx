@@ -1,4 +1,4 @@
-import { isUtf8ByteLengthWithinLimit } from '../../../../../../shared/utf8-byte-limits'
+import { isUtf8ByteLengthWithinLimit } from '../../../../../../shared/text/utf8-byte-limits'
 import { useState } from 'react'
 import { Check, ListFilter, Pencil, Plus, Trash2 } from 'lucide-react'
 import {
@@ -8,6 +8,7 @@ import {
   type JiraSavedFilter
 } from '../../../../../../shared/jira/jira-saved-filters'
 import { useTranslate } from '@/i18n/use-translate'
+import { composedCommandFilter } from '@/components/ui/command-composed-filter'
 import {
   Command,
   CommandInput,
@@ -109,13 +110,17 @@ export function TaskPageJiraSavedFilters({
     setDraft(null)
   }
 
+  const savedFiltersLabel = t(
+    'auto.components.TaskPageJiraSavedFilters.6c381858a1',
+    'Saved filters'
+  )
   return (
     <>
       <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
         <PopoverTrigger asChild>
-          <Button type="button" variant="outline" size="xs">
+          <Button type="button" variant="outline" size="toolbar" aria-label={savedFiltersLabel}>
             <ListFilter />
-            {t('auto.components.TaskPageJiraSavedFilters.6c381858a1', 'Saved filters')}
+            <span className="@max-[40rem]/rail-page:hidden">{savedFiltersLabel}</span>
           </Button>
         </PopoverTrigger>
         <PopoverContent align="start" sideOffset={6} className="w-72">
@@ -134,7 +139,7 @@ export function TaskPageJiraSavedFilters({
               </Button>
             </div>
           ) : null}
-          <Command>
+          <Command filter={composedCommandFilter}>
             <CommandInput placeholder={t('jira.savedFilters.find', 'Find a saved filter')} />
             <CommandList className="max-h-72">
               {filters.length > 0 ? (

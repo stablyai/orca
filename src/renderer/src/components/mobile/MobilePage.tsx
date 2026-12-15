@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import '@/assets/mobile-page.css'
 import { toast } from 'sonner'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import { useAppStore } from '@/store'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Platform, StepIndex } from './MobileHero'
-import type { PairingNetworkInterface } from '../../../../shared/pairing-address-auto-selection'
+import type { PairingNetworkInterface } from '../../../../shared/remote-runtime/pairing/pairing-address-auto-selection'
 import { translate } from '@/i18n/i18n'
 import { useMobilePageEscape } from './use-mobile-page-escape'
 import { MobilePageContent } from './MobilePageContent'
@@ -13,16 +14,19 @@ import {
   type MobilePairingConnectionMode
 } from '../../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
 import { useMobilePairingConnectionMode } from './use-mobile-pairing-connection-mode'
+import { useMobilePairingRelayLocalPath } from './use-mobile-pairing-relay-local-path'
 import { useMobilePairingGeneration } from './use-mobile-pairing-generation'
 import { useMobilePairingQrInvalidation } from './use-mobile-pairing-qr-invalidation'
 import { useMobileInstallActions } from './use-mobile-install-actions'
 import { useMobilePagePairedDevices } from './use-mobile-page-paired-devices'
 import { usePairingOfferExpiry } from './use-pairing-offer-expiry'
+import { useMobileRelayMintRecovery } from './use-mobile-relay-status'
 import type { MobileRelayMintFailure } from '../../../../shared/remote-runtime/relay/mobile-relay-mint-failure'
 import {
   type MobilePairingAddressChange,
   useMobilePairingAddressPreference
 } from './use-mobile-pairing-address-preference'
+import { appStoreActions } from '@/store/actions'
 
 export default function MobilePage(): React.JSX.Element {
   const [stepIdx, setStepIdx] = useState<StepIndex>(0)
@@ -33,12 +37,17 @@ export default function MobilePage(): React.JSX.Element {
   const [pairQrSize, setPairQrSize] = useState<number | null>(null)
   const [pairingUrl, setPairingUrl] = useState<string | null>(null)
   const [pairExpiresAt, setPairExpiresAt] = useState<number | null>(null)
+  const [pairingEndpoint, setPairingEndpoint] = useState<string | null>(null)
   const [pairingQrError, setPairingQrError] = useState(false)
   const [relayMintFailure, setRelayMintFailure] = useState<MobileRelayMintFailure | null>(null)
   const [pairLoading, setPairLoading] = useState(false)
-  const signedIn = useAppStore((state) => state.orcaProfileAuthStatus?.state === 'connected')
-  const refreshAuthStatus = useAppStore((state) => state.fetchOrcaProfileAuthStatus)
+  const signedIn = useAppStoreFields(
+    ['orcaProfileAuthStatus'],
+    (state) => state.orcaProfileAuthStatus?.state === 'connected'
+  )
+  const refreshAuthStatus = appStoreActions.fetchOrcaProfileAuthStatus
   const [connectionMode, setConnectionMode] = useMobilePairingConnectionMode()
+  const relayLocalPath = useMobilePairingRelayLocalPath()
   const [networkInterfaces, setNetworkInterfaces] = useState<PairingNetworkInterface[]>([])
   const pairingAddressChangeRef = useRef<(change: MobilePairingAddressChange) => void>(() => {})
   const notifyPairingAddressChange = useCallback(
@@ -66,9 +75,12 @@ export default function MobilePage(): React.JSX.Element {
   const pairingAddressSettled = addressedFlowVisit === pairingFlowVisit
   const networkInterfacesRequestIdRef = useRef(0)
   const mountedRef = useMountedRef()
-  const closeMobilePage = useAppStore((s) => s.closeMobilePage)
-  const showMobileButton = useAppStore((s) => s.settings?.showMobileButton !== false)
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const closeMobilePage = appStoreActions.closeMobilePage
+  const showMobileButton = useAppStoreKey(
+    'settings',
+    (settings) => settings?.showMobileButton === true
+  )
+  const updateSettings = appStoreActions.updateSettings
   const {
     devices,
     enterFlow: showFirstPairingFlow,
@@ -85,6 +97,7 @@ export default function MobilePage(): React.JSX.Element {
 
   const { generatePairing } = useMobilePairingGeneration({
     connectionMode,
+    localPath: relayLocalPath,
     signedIn,
     selectedAddress,
     mountedRef,
@@ -94,6 +107,7 @@ export default function MobilePage(): React.JSX.Element {
     setPairQrSize,
     setPairingUrl,
     setPairExpiresAt,
+    setPairingEndpoint,
     setPairingQrError,
     setPairLoading,
     setRelayMintFailure,
@@ -174,6 +188,7 @@ export default function MobilePage(): React.JSX.Element {
 
   useMobilePairingQrInvalidation({
     connectionMode,
+    localPath: relayLocalPath,
     signedIn,
     pairLoading,
     hasGeneratedRef,
@@ -185,6 +200,14 @@ export default function MobilePage(): React.JSX.Element {
     setPairLoading,
     setRelayMintFailure,
     regenerate: (mode, opts) => void generatePairing(opts.rotate, undefined, mode)
+  })
+
+  // Back from Step 2 keeps relayMintFailure, so gate on the step that shows it.
+  const relayMintFailureShown = stage === 'flow' && stepIdx === 1 && connectionMode === 'automatic'
+  useMobileRelayMintRecovery({
+    failure: relayMintFailureShown ? relayMintFailure : null,
+    busy: pairLoading,
+    onRecover: () => void generatePairing(true)
   })
 
   const loadNetworkInterfaces = useCallback(async () => {
@@ -352,6 +375,7 @@ export default function MobilePage(): React.JSX.Element {
       pairQrDataUrl={pairQrDataUrl}
       pairQrSize={pairQrSize}
       pairingUrl={pairingUrl}
+      pairingEndpoint={pairingEndpoint}
       pairingQrError={pairingQrError}
       relayMintFailure={
         connectionMode === 'automatic' && pairQrDataUrl == null ? relayMintFailure : null

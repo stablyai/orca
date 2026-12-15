@@ -1,4 +1,4 @@
-import { parseOrcaSessionAddress } from '../../../../../../shared/orca-session-address'
+import { parseOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import {
@@ -19,6 +19,8 @@ import { resolveOrcaSessionParty } from '../../../../orchestration/addressing/or
 import { readStructuredAgentSessionRecord } from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import { createHash } from 'node:crypto'
 import { escalateWorkerFailure } from '../../../../orchestration/workers/reports/worker-failure-escalation'
+import { bounceStoppedWorkerUnreadMail } from '../../../../orchestration/workers/reports/unread-worker-mail-bounce'
+import { armRestoredHeldDispatchMail } from './send-delivery-hold'
 import { dispatchReportMailbox } from '../../../../orchestration/workers/reports/dispatch-report-mailbox'
 import {
   planWorkerFollowUp,
@@ -27,6 +29,8 @@ import {
 } from './worker-follow-up'
 import { captureReportedWorkerResumeSession } from '../worker/follow-up/worker-resume-session-capture'
 import { reportedWorkerOutcome } from '../worker/start/worker-start-receipt'
+import { afterWorkerStartWait } from '../worker/start/readiness/worker-start-waits'
+import { failedWorkerChatAttachment } from '../../../../orchestration/db/worker-dispatch/restart-cut-worker-start'
 
 /** After a report settles (or replays): save the worker's conversation, then continue mail it never read. */
 export function followThroughWorkerReport(
@@ -77,13 +81,13 @@ async function continueUnreadMail(
   }
   const worker = db.getWorkerDispatch(dispatchId)
   if (worker?.state === 'stopped') {
-    // Orca does not restart a stopped worker on its own; the next send carries its mail.
+    bounceStoppedWorkerUnreadMail(runtime, db, dispatchId)
     return
   }
   if (
-    worker?.state === 'starting' &&
-    worker.runtime_epoch &&
-    worker.runtime_epoch !== runtime.getRuntimeId()
+    worker?.runtime_epoch &&
+    worker.runtime_epoch !== runtime.getRuntimeId() &&
+    (worker.state === 'starting' || failedWorkerChatAttachment(worker))
   ) {
     if (worker.agent_terminal_handle) {
       // Its agent may still run, so only the coordinator can tell whether to retry.
@@ -190,6 +194,8 @@ export function passHeldWorkerMail(
   const custody = custodyOf(db, followUpId)
   if (custody === 'starting') {
     runtime.withdrawStaleChatMail(lineageMailboxes)
+    // A start still waiting on its agent settles later, in the background: pass the mail on then.
+    afterWorkerStartWait(followUpId, 'held-mail', () => passHeldWorkerMail(runtime, db, followUpId))
     return
   }
   const worker = db.getWorkerDispatch(followUpId)
@@ -302,6 +308,7 @@ export function continueAllUnreadWorkerMail(
     for (const dispatchId of listDispatchesWithFollowUpMail(db)) {
       continueUnreadWorkerMail(runtime, db, dispatchId)
     }
+    armRestoredHeldDispatchMail(runtime, db)
   } catch (error) {
     // A database closed before this ran (shutdown, tests) has nothing left to continue.
     console.warn('[orchestration] restored worker mail was not scanned', error)

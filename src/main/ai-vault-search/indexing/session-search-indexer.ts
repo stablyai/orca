@@ -4,7 +4,10 @@ import {
   DEFAULT_SESSION_SEARCH_PASS_DEADLINE_FRACTION,
   DEFAULT_SESSION_SEARCH_RECENT_PER_AGENT,
   DEFAULT_SESSION_SEARCH_RECONCILE_INTERVAL_MS,
-  type SessionSearchIndexerOptions
+  type SessionSearchIndexPhase,
+  type SessionSearchIndexStatus,
+  type SessionSearchIndexerOptions,
+  type SessionSearchManagedStore
 } from './session-search-indexer-options'
 import { SessionSearchDirectoryListings } from '../discovery/session-search-directory-listings'
 import { registerSessionSearchIndexConsumer } from './session-search-index-consumer'
@@ -14,27 +17,16 @@ import type { SessionSearchStateCounts } from '../storage/session-search-store-t
 import { SessionSearchWorkerStore } from '../worker/session-search-worker-store'
 import type { SessionSearchDegradedRoot } from '../discovery/session-search-degraded-roots'
 import { SessionSearchWorkLoop } from './session-search-work-loop'
+import { AntigravityWorkspaceSearchCache } from './session-search-antigravity-cwd-backfill'
+import { SessionDiscoveryStatCache } from '../../ai-vault/discovery/session-discovery-stat-cache'
+
+// Files untouched this long reuse their indexed stat until a scheduled sweep or a directory change.
+const SESSION_SEARCH_QUIET_FILE_MS = 24 * 60 * 60_000
 
 // Duplicate indexers would register competing consumers and fence each other’s writes.
 const liveIndexerPaths = new Set<string>()
 
-export type SessionSearchIndexPhase = 'idle' | 'indexing' | 'current' | 'degraded' | 'closed'
-
-export type SessionSearchIndexStatus = {
-  phase: SessionSearchIndexPhase
-  /** Rows indexed through the file stat they record. */
-  filesIndexed: number
-  /** Due rows plus unread candidates deferred by the last pass, which may have no row yet. */
-  filesDue: number
-  /** Rows whose last read did not commit. */
-  filesFailed: number
-  messagesIndexed: number
-  degradedRoots: SessionSearchDegradedRoot[]
-  lastReconcileAt: number | null
-  /** Last full sweep with no deferred reads; null until one completes. */
-  lastSweepCompletedAt: number | null
-  sessionsByAgent: Record<string, number>
-}
+export type { SessionSearchIndexPhase, SessionSearchIndexStatus }
 
 /** Reconfigure by closing and constructing anew; persisted file rows determine which reads are owed. */
 export class SessionSearchIndexer {
@@ -48,7 +40,7 @@ export class SessionSearchIndexer {
   private readonly onError: (error: unknown) => void
 
   private readonly loop: SessionSearchWorkLoop
-  private readonly store: SessionSearchWorkerStore
+  private readonly store: SessionSearchManagedStore
   private readonly unregister: () => void
   /** Null means unobserved; an empty set records a real pass. */
   private previousRootsWithFiles: ReadonlySet<string> | null = null
@@ -60,8 +52,19 @@ export class SessionSearchIndexer {
   private lastCounts: SessionSearchStateCounts | null = null
   private cyclesSinceSweep = 0
   private sweepNext = false
+  /** Deferred reads repeat full discovery with reused stats until a pass finishes its reads. */
+  private drainNext = false
+  private readonly statCache = new SessionDiscoveryStatCache((path) =>
+    this.store.committedStat(path)
+  )
+  private readonly antigravityWorkspaceCache = new AntigravityWorkspaceSearchCache()
   private started = false
   private closed = false
+  private passing = false
+  private runningFull = false
+  private initialRecentPass = false
+  private initialCatchupResolve: (() => void) | null = null
+  private readonly initialCatchupPromise: Promise<void>
 
   constructor(private readonly options: SessionSearchIndexerOptions) {
     this.roots = options.roots
@@ -83,37 +86,61 @@ export class SessionSearchIndexer {
       intervalMs: this.intervalMs,
       onFailure: onError
     })
+    this.initialCatchupPromise = new Promise<void>((resolveCatchup) => {
+      this.initialCatchupResolve = resolveCatchup
+    })
     if (liveIndexerPaths.has(this.ownershipPath)) {
       throw new Error(
         `SessionSearchIndexer: ${options.databasePath} already has a live indexer; close it first`
       )
     }
     // Claim ownership before async initialization so another indexer cannot race the writer open.
-    this.store = new SessionSearchWorkerStore(options.databasePath, onError, () => {
+    const onInvalidated = (): void => {
       this.sweepNext = true
-    })
+      this.antigravityWorkspaceCache.clear()
+    }
+    this.store =
+      options.createStore?.({
+        databasePath: options.databasePath,
+        onError,
+        onInvalidated
+      }) ?? new SessionSearchWorkerStore(options.databasePath, onError, onInvalidated)
     liveIndexerPaths.add(this.ownershipPath)
     this.store.setRetentionCutoffMs(this.cutoffMs())
     this.unregister = registerSessionSearchIndexConsumer(this.store)
   }
 
-  /** Begin with a full sweep; subsequent ticks reconcile recent files and sweep periodically. */
+  /** Begin with a full sweep (or a fast recent pass first on a warm DB when configured). */
   start(): Promise<void> {
     if (this.closed || this.started) {
       return this.loop.settled
     }
     this.started = true
-    this.sweepNext = true
+    this.initialRecentPass =
+      this.options.recentBeforeInitialSweep === true && (this.readCounts()?.current ?? 0) > 0
+    this.sweepNext = !this.initialRecentPass
     return this.tick()
   }
 
+  /** Resolves once the initial recent-files catch-up (or first full sweep on an empty DB) finishes. */
+  coldCatchupSettled(): Promise<void> {
+    return this.initialCatchupPromise.then(() => this.store.flush())
+  }
+
+  get isPassing(): boolean {
+    return this.passing
+  }
+
   /** Queue a pass now; requires a started, open indexer. */
-  reconcile(options: { full?: boolean } = {}): Promise<void> {
+  reconcile(options: { full?: boolean; joinInFlightFull?: boolean } = {}): Promise<void> {
     if (this.closed) {
       throw new Error('SessionSearchIndexer.reconcile: the indexer is closed')
     }
     if (!this.started) {
       throw new Error('SessionSearchIndexer.reconcile: start() first')
+    }
+    if (options.joinInFlightFull && options.full === true && this.runningFull) {
+      return this.loop.settled
     }
     this.sweepNext ||= options.full === true
     return this.tick()
@@ -152,9 +179,11 @@ export class SessionSearchIndexer {
     // Preserve final counts for status calls after the store closes.
     this.lastCounts = this.readCounts() ?? this.lastCounts
     this.closed = true
+    this.resolveInitialCatchup()
     // Cancel queued and in-flight passes before closing their store.
     this.loop.close()
     this.unregister()
+    this.antigravityWorkspaceCache.clear()
     this.store.close()
     liveIndexerPaths.delete(this.ownershipPath)
     return this.store.retired()
@@ -198,11 +227,9 @@ export class SessionSearchIndexer {
     if (this.degradedRoots.length > 0 || counts.failed > 0) {
       return 'degraded'
     }
-    // Deferred candidates may have no rows, so due-row counts alone cannot prove completion.
-    if (this.left > 0) {
-      return 'indexing'
-    }
-    return counts.due === 0 && this.lastSweepCompletedAt !== null ? 'current' : 'indexing'
+    return this.left === 0 && counts.due === 0 && this.lastSweepCompletedAt !== null
+      ? 'current'
+      : 'indexing'
   }
 
   private tick(): Promise<void> {
@@ -215,56 +242,98 @@ export class SessionSearchIndexer {
   private async pass(signal: AbortSignal): Promise<void> {
     // Refresh the cutoff each pass so purged transcripts cannot immediately be re-indexed.
     this.store.setRetentionCutoffMs(this.cutoffMs())
-    const startedAt = this.clock.now()
-    const full = this.sweepNext
-    // Consume the flag before awaiting so requests arriving during this pass survive.
+    const scheduled = this.sweepNext
+    const full = scheduled || this.drainNext
+    // Consume the flags before awaiting so requests arriving during this pass survive.
     this.sweepNext = false
+    this.drainNext = false
+    this.passing = true
+    this.runningFull = full
+    this.options.onPassStarted?.()
+    let settled = false
+    let queueFullSweep = false
     try {
-      if (full && this.options.resolveRoots) {
+      if (scheduled && this.options.resolveRoots) {
         const roots = await this.options.resolveRoots(signal)
         if (signal.aborted) {
           return
         }
         this.roots = roots
       }
+      this.statCache.beginPass(this.clock.now() - SESSION_SEARCH_QUIET_FILE_MS, !scheduled)
       const result = await runSessionSearchPass({
         store: this.store,
         roots: this.roots,
         full,
+        skipPurge: !scheduled,
         recentPerAgent: this.recentPerAgent,
         previousRootsWithFiles: this.previousRootsWithFiles ?? undefined,
-        overdue: () => this.clock.now() - startedAt >= this.passDeadlineMs,
+        readDeadline: () => {
+          const startedAt = this.clock.now()
+          return () => this.clock.now() - startedAt >= this.passDeadlineMs
+        },
+        statCache: this.statCache,
         listings: new SessionSearchDirectoryListings(),
+        antigravityWorkspaceCache: this.antigravityWorkspaceCache,
         signal
       })
       if (!result.completed) {
         // Preserve previous health findings and retry the sweep after an incomplete pass.
-        this.sweepNext ||= full
+        this.retry(scheduled, full)
         return
       }
+      this.statCache.endPass()
       this.degradedRoots = result.degradedRoots
       this.previousRootsWithFiles = result.rootsWithFiles
       this.lastReconcileAt = this.clock.now()
       this.left = result.left
       // Repeat full discovery while backlogged so reads outside the recency window can progress.
-      this.sweepNext ||= result.outOfTime
-      if (full) {
-        // Deferred reads prevent a sweep from establishing that the index is current.
-        if (!result.outOfTime) {
-          this.lastSweepCompletedAt = this.lastReconcileAt
-        }
+      this.drainNext ||= result.outOfTime
+      // Deferred reads prevent a sweep from establishing that the index is current.
+      if (full && !result.outOfTime) {
+        this.lastSweepCompletedAt = this.lastReconcileAt
+      }
+      if (scheduled) {
         this.cyclesSinceSweep = 0
-        return
+      } else {
+        // Drain passes count too, so a long backlog cannot postpone the full restat and purge.
+        this.cyclesSinceSweep += 1
+        if (this.cyclesSinceSweep >= this.fullSweepEveryCycles) {
+          this.sweepNext = true
+        }
       }
-      this.cyclesSinceSweep += 1
-      if (this.cyclesSinceSweep >= this.fullSweepEveryCycles) {
+      this.store.shrinkMemory?.()
+      settled = true
+      if (this.initialRecentPass) {
+        this.initialRecentPass = false
         this.sweepNext = true
+        queueFullSweep = true
       }
+      this.resolveInitialCatchup()
     } catch (error) {
       // Retry a failed sweep rather than waiting for the periodic cadence.
-      this.sweepNext ||= full
+      this.retry(scheduled, full)
       throw error
+    } finally {
+      this.passing = false
+      this.runningFull = false
     }
+    if (settled) {
+      this.options.onPassSettled?.()
+    }
+    if (queueFullSweep && !this.closed) {
+      void this.tick()
+    }
+  }
+
+  private resolveInitialCatchup(): void {
+    this.initialCatchupResolve?.()
+    this.initialCatchupResolve = null
+  }
+
+  private retry(scheduled: boolean, full: boolean): void {
+    this.sweepNext ||= scheduled
+    this.drainNext ||= full && !scheduled
   }
 
   private cutoffMs(): number | null {

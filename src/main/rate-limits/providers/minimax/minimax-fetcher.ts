@@ -1,5 +1,5 @@
-import type { ProviderRateLimits } from '../../../../shared/rate-limit-types'
-import type { MiniMaxEndpoint } from '../../../../shared/global-settings-types'
+import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { MiniMaxEndpoint } from '../../../../shared/settings/global-settings-types'
 import {
   extractMiniMaxCookieValue,
   fetchMiniMaxWithApiKey,
@@ -19,6 +19,7 @@ import {
   makeMiniMaxUnavailable,
   type MiniMaxModelList
 } from './minimax-fetcher-data'
+import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 
 const API_TIMEOUT_MS = 15_000
 
@@ -29,6 +30,7 @@ export type FetchMiniMaxRateLimitsOptions = {
   endpoint?: string
   endpointMode?: MiniMaxEndpoint
   apiKey?: string | null
+  signal?: AbortSignal
 }
 
 async function fetchMiniMaxResponseWithCookie(args: {
@@ -41,6 +43,9 @@ async function fetchMiniMaxResponseWithCookie(args: {
   try {
     return await fetchMiniMaxWithSessionCookieJar(args)
   } catch (sessionFetchError) {
+    if (args.signal.aborted) {
+      throw sessionFetchError
+    }
     const message =
       sessionFetchError instanceof Error ? sessionFetchError.message : String(sessionFetchError)
     console.warn(
@@ -58,6 +63,9 @@ async function fetchMiniMaxResponseWithCookie(args: {
 export async function fetchMiniMaxRateLimits(
   options: FetchMiniMaxRateLimitsOptions
 ): Promise<ProviderRateLimits> {
+  if (options.signal?.aborted) {
+    return makeMiniMaxUnavailable('MiniMax usage request cancelled')
+  }
   const rawCookie = options.cookie?.trim() ?? ''
   const rawApiKey = options.apiKey?.trim() ?? ''
   const endpointMode: MiniMaxEndpoint = options.endpointMode ?? 'overseas'
@@ -69,7 +77,8 @@ export async function fetchMiniMaxRateLimits(
     return await fetchMiniMaxWithApiKeyFlow({
       apiKey: rawApiKey,
       endpoint,
-      models: options.models
+      models: options.models,
+      signal: options.signal
     })
   }
 
@@ -91,7 +100,7 @@ export async function fetchMiniMaxRateLimits(
       endpoint,
       groupId,
       endpointMode,
-      signal: AbortSignal.timeout(API_TIMEOUT_MS)
+      signal: abortSignalWithTimeout(options.signal, API_TIMEOUT_MS)
     })
     return await parseMiniMaxUsageResponse(fetchResult, options.models)
   } catch (error) {
@@ -104,12 +113,13 @@ async function fetchMiniMaxWithApiKeyFlow(args: {
   apiKey: string
   endpoint: string
   models: MiniMaxModelList
+  signal?: AbortSignal
 }): Promise<ProviderRateLimits> {
   try {
     const fetchResult = await fetchMiniMaxWithApiKey({
       apiKey: args.apiKey,
       endpoint: args.endpoint,
-      signal: AbortSignal.timeout(MINIMAX_API_KEY_TIMEOUT_MS)
+      signal: abortSignalWithTimeout(args.signal, MINIMAX_API_KEY_TIMEOUT_MS)
     })
     return await parseMiniMaxUsageResponse(fetchResult, args.models)
   } catch (error) {

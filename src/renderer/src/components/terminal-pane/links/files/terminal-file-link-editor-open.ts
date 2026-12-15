@@ -3,13 +3,13 @@ import { useAppStore } from '@/store/index'
 import { scheduleEditorLineReveal } from '@/store/slices/editor/focus/editor-focus-reveal'
 import '@/store/slices/editor/tabs/editor-open-target-group'
 import { isLiveLinkOpenGroup as isLiveEditorOpenGroup } from '@/lib/links/placement/link-open-intent'
-import { flashRevealedEditorView } from '@/components/tab-group/editor-reveal-flash'
+import { flashRevealedEditorView } from '@/components/tab-group/editor-reveal/editor-reveal-flash'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type {
   EditorOpenLinkIntent,
   EditorOpenResult
 } from '@/store/slices/editor/types/editor-open-link-intent'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 
 /** An explicit group request may only end in an editor in the scope it was captured from. */
 export function isExplicitEditorScopeKept(
@@ -43,7 +43,7 @@ export function openLinkedFileInEditor(
   intent: EditorOpenLinkIntent | null,
   position: { line: number | null; column: number | null },
   isCurrentRequest: () => boolean
-): EditorOpenResult | null {
+) {
   const language = detectLanguage(file.filePath)
   const existingViews = useAppStore.getState().unifiedTabsByWorktree?.[file.worktreeId] ?? []
   // Why on shown: a layout-owner build draws a new view only with main's frame.
@@ -84,6 +84,7 @@ export function openLinkedFileInEditor(
       { ...file, language, mode: 'edit' },
       { forceContentReload: true },
       intent,
-      reveal
+      reveal,
+      isCurrentRequest
     )
 }

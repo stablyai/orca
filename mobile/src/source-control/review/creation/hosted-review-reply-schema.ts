@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { salvagedOptional } from '../../../../../src/shared/zod-salvage'
+import { salvagedOptional } from '../../../../../src/shared/validation/zod-salvage'
 
 // Require provider for compose routing; preserve unknown tokens that newer hosts may publish.
 // Provider round-trips on create, so enum fallback would corrupt the host’s token; gate support at the UI.
@@ -27,6 +27,8 @@ export const hostedReviewCreateFailedSchema = z.looseObject({
   ok: z.literal(false),
   error: z.string(),
   code: z.string().optional(),
+  /** Absent from older hosts; the phone then shows `error`. */
+  reason: salvagedOptional('reason', z.string()),
   existingReview: salvagedOptional('existingReview', hostedReviewSummarySchema)
 })
 

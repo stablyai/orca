@@ -1,11 +1,15 @@
 import * as z from 'zod'
-import { salvagedOptional, salvagingArray } from '../../../../../src/shared/zod-salvage'
+import { salvagedOptional, salvagingArray } from '../../../../../src/shared/validation/zod-salvage'
+import {
+  isPRRevalidationOnly,
+  type PRRevalidationOnly
+} from '../../../../../src/shared/github/pull-requests/refresh/pull-request-refresh-types'
 import type { PRInfo } from '../../../../../src/shared/github/pull-requests/pull-request-types'
 import type {
   GitHubWorkItem,
   GitHubWorkItemDetails
 } from '../../../../../src/shared/github/work-items/work-item-types'
-import type { HostedReviewInfo } from '../../../../../src/shared/source-control/hosted-review/hosted-review-contracts'
+import { hostedReviewForBranchSchema } from '../pull-request/mobile-gitlab-mr-schemas'
 import {
   CHECK_STATUS,
   MERGEABLE_STATE,
@@ -27,17 +31,7 @@ import {
   prUserList
 } from './github-pr-entity-reply-schema'
 
-// Require entity identity and default the rest for unguarded renderers; malformed containers reject, while valid null still means no review.
-
-const HOSTED_REVIEW_STATE = ['open', 'closed', 'merged', 'draft'] as const
-const HOSTED_REVIEW_PROVIDER = [
-  'github',
-  'gitlab',
-  'bitbucket',
-  'azure-devops',
-  'gitea',
-  'unsupported'
-] as const
+export { hostedReviewForBranchSchema }
 
 // Require slug string fields but retain legacy acceptance of empty strings.
 export const githubPrRepoSlugSchema = z
@@ -47,46 +41,6 @@ export const githubPrRepoSlugSchema = z
     repo: slug.repo,
     ...(slug.host ? { host: slug.host } : {})
   }))
-  .nullable()
-
-// Unknown hosted-review providers degrade to null; the create gate recognizes only this closed provider set.
-export const hostedReviewForBranchSchema = z
-  .looseObject({
-    provider: salvagedOptional('provider', z.enum(HOSTED_REVIEW_PROVIDER)),
-    number: prCount('number'),
-    title: prText('title'),
-    state: salvagedOptional('state', z.enum(HOSTED_REVIEW_STATE)),
-    url: prText('url'),
-    status: salvagedOptional('status', z.enum(CHECK_STATUS)),
-    checksSummary: prCheckSummary('checksSummary'),
-    updatedAt: prText('updatedAt'),
-    mergeable: salvagedOptional('mergeable', z.enum(MERGEABLE_STATE)),
-    reviewDecision: salvagedOptional('reviewDecision', z.enum(REVIEW_DECISION).nullable()),
-    autoMergeEnabled: prFlag('autoMergeEnabled'),
-    autoMergeAllowed: prNullableFlag('autoMergeAllowed'),
-    mergeStateStatus: prNullableText('mergeStateStatus'),
-    headSha: prText('headSha')
-  })
-  .transform((review): HostedReviewInfo | null =>
-    review.provider === undefined || review.number === undefined
-      ? null
-      : {
-          provider: review.provider,
-          number: review.number,
-          title: review.title ?? '',
-          state: review.state ?? 'open',
-          url: review.url ?? '',
-          status: review.status ?? 'pending',
-          checksSummary: review.checksSummary,
-          updatedAt: review.updatedAt ?? '',
-          mergeable: review.mergeable ?? 'UNKNOWN',
-          reviewDecision: review.reviewDecision,
-          autoMergeEnabled: review.autoMergeEnabled,
-          autoMergeAllowed: review.autoMergeAllowed,
-          mergeStateStatus: review.mergeStateStatus,
-          headSha: review.headSha
-        }
-  )
   .nullable()
 
 // Merge gating reads each downstack entry; drop malformed entries rather than the stack.
@@ -165,20 +119,38 @@ const pullRequestSchema = z
   )
 
 // Expose only fields actually sent/read; do not fabricate PRRefreshOutcome metadata.
+// `retryAfterMs`: the host is still revalidating this answer and asks to be read again that soon.
 export type GitHubPrForBranchOutcome =
   | { kind: 'upstream-error'; message: string }
-  | { kind: 'found'; pr: PRInfo }
+  | { kind: 'found'; pr: PRInfo; retryAfterMs?: number }
+  | { kind: 'no-pr'; retryAfterMs: number }
+  | { kind: 'revalidating'; retryAfterMs: number }
+
+const revalidationSchema = z.looseObject({ retryAfterMs: z.number().finite().nonnegative() })
+
+function receiptRetryAfterMs(revalidation: unknown): { retryAfterMs?: number } {
+  const receipt = revalidationSchema.safeParse(revalidation)
+  return receipt.success ? { retryAfterMs: receipt.data.retryAfterMs } : {}
+}
 
 // Accept legacy bare PR/null and classified outcomes; preserve upstream-error text as an in-band host result.
 export const githubPrForBranchSchema: z.ZodType<GitHubPrForBranchOutcome | null, unknown> = z.union(
   [
+    // A host that kept no answer for this read only says when to read again; it carries no data.
+    z.custom<PRRevalidationOnly>(isPRRevalidationOnly).transform((reply) => ({
+      kind: 'revalidating' as const,
+      retryAfterMs: reply.revalidation.retryAfterMs
+    })),
     z
       .looseObject({ kind: z.literal('upstream-error'), message: prText('message') })
       .transform((outcome) => ({
         kind: 'upstream-error' as const,
         message: outcome.message ?? ''
       })),
-    z.looseObject({ kind: z.literal('no-pr') }).transform(() => null),
+    z.looseObject({ kind: z.literal('no-pr') }).transform((outcome) => {
+      const { retryAfterMs } = receiptRetryAfterMs(outcome.revalidation)
+      return retryAfterMs === undefined ? null : { kind: 'no-pr' as const, retryAfterMs }
+    }),
     z.looseObject({ kind: z.literal('found'), pr: pullRequestSchema }).transform((outcome, ctx) => {
       if (!outcome.pr) {
         ctx.addIssue({
@@ -188,7 +160,11 @@ export const githubPrForBranchSchema: z.ZodType<GitHubPrForBranchOutcome | null,
         })
         return z.NEVER
       }
-      return { kind: 'found' as const, pr: outcome.pr }
+      return {
+        kind: 'found' as const,
+        pr: outcome.pr,
+        ...receiptRetryAfterMs(outcome.revalidation)
+      }
     }),
     pullRequestSchema.transform((pr, ctx) => {
       if (!pr) {

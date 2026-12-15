@@ -1,6 +1,7 @@
-import { isCommittedChatAttachmentCandidate } from '../../../../src/shared/native-chat-text-attachment-references'
+import { isChatAttachmentStorePath } from '../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
 import { createMobileFilePreviewHref } from '../preview/mobile-file-preview-route'
 import { useCallback, useLayoutEffect, useRef, type MutableRefObject } from 'react'
+import { translate } from '../../i18n/mobile-i18n'
 import type { ParsedFileLinkLocation } from '../../../../src/shared/file-links/file-link-location'
 import { hostStackRouteHref } from '../../navigation/host-stack-navigation'
 import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-host'
@@ -37,7 +38,7 @@ export function useMobileFileTapHandlers<T extends FileTapSessionTab>(
   options: MobileFileTapHandlerOptions<T>
 ): {
   handleFileTap: (handle: string, candidates: readonly ParsedFileLinkLocation[]) => void
-  handleNativeChatFileTap: (pathText: string) => void
+  handleNativeChatFileTap: (pathText: string, cwd?: string) => void
 } {
   const {
     activeHandleRef,
@@ -151,7 +152,12 @@ export function useMobileFileTapHandlers<T extends FileTapSessionTab>(
         scheduleDelayedAction: current.scheduleDelayedAction,
         onOpenFailed: ({ kind, message, pathText }) => {
           if (kind === 'failed') {
-            current.reportChatTapFailure(message?.trim() || `Couldn't open ${pathText}`)
+            current.reportChatTapFailure(
+              message?.trim() ||
+                translate('files.markdownFileLink.openFailed', "Couldn't open {{path}}", {
+                  path: pathText
+                })
+            )
           }
         }
       })
@@ -159,9 +165,9 @@ export function useMobileFileTapHandlers<T extends FileTapSessionTab>(
     []
   )
 
-  const handleNativeChatFileTap = useCallback((pathText: string) => {
+  const handleNativeChatFileTap = useCallback((pathText: string, cwd?: string) => {
     const current = optionsRef.current
-    if (current.structuredAttachments && isCommittedChatAttachmentCandidate(pathText)) {
+    if (current.structuredAttachments && isChatAttachmentStorePath(pathText)) {
       ++activationSeqRef.current
       routerRef.current.push(
         createMobileFilePreviewHref({
@@ -188,6 +194,7 @@ export function useMobileFileTapHandlers<T extends FileTapSessionTab>(
       worktreeId: current.worktreeId,
       worktreeName: current.worktreeName,
       pathText,
+      ...(cwd ? { cwd } : {}),
       nativeChatContext:
         nativeChatSessionId && nativeChatTabId
           ? { tabId: nativeChatTabId, sessionId: nativeChatSessionId }
@@ -221,7 +228,12 @@ export function useMobileFileTapHandlers<T extends FileTapSessionTab>(
       switchSessionTab: current.switchSessionTab,
       scheduleDelayedAction: current.scheduleDelayedAction,
       onOpenFailed: ({ message }) =>
-        current.reportChatTapFailure(message?.trim() || `Couldn't open ${pathText}`)
+        current.reportChatTapFailure(
+          message?.trim() ||
+            translate('files.markdownFileLink.openFailed', "Couldn't open {{path}}", {
+              path: pathText
+            })
+        )
     })
   }, [])
 

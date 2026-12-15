@@ -1,13 +1,13 @@
-import { legacyBaseRefSearchResult } from '../../../../../src/shared/base-ref-search-result'
+import { legacyBaseRefSearchResult } from '../../../../../src/shared/worktree/base-refs/base-ref-search-result'
 import { translate } from '../../../i18n/mobile-i18n'
 import { refusedRpcMessageOrFallback } from '../../../transport/rpc/rpc-refusal-message'
 import type { UnvalidatedRpcRequestPort } from '../../../transport/rpc/unvalidated-rpc-request-port'
 import { resolveCreateReviewSeedFromCommits } from '../../../../../src/shared/source-control/hosted-review/hosted-review-create-seed'
 import {
-  normalizeCreateReviewBaseSearchResults,
-  normalizeHostedReviewBaseRef
+  hostedReviewBaseForGeneration,
+  normalizeCreateReviewBaseSearchResults
 } from '../../../../../src/shared/source-control/hosted-review/hosted-review-refs'
-import { TEXT_GENERATION_CLIENT_TIMEOUT_MS } from '../../../../../src/shared/text-generation-client-timeout'
+import { TEXT_GENERATION_CLIENT_TIMEOUT_MS } from '../../../../../src/shared/text-generation/text-generation-client-timeout'
 import type { HostedReviewProvider } from '../../../../../src/shared/source-control/hosted-review/hosted-review-contracts'
 import type { MobileGitStatusHostPayload as MobileGitStatusResult } from '../../git/git-status-reply-schema'
 import { fetchMobileGitHistory } from '../../history/mobile-git-history'
@@ -16,7 +16,6 @@ import type {
   MobileGitHistoryResult
 } from '../../history/git-history-reply-schema'
 import { getMobilePrEligibilityReadiness } from './mobile-open-pr-prefill'
-import './mobile-pr-create'
 import {
   mobileRepoSelectorFromWorktreeId,
   resolveMobileHostedReviewPrefill as resolveMobilePrPrefill
@@ -71,12 +70,11 @@ export async function loadMobilePrCreateDraft(
     },
     commits
   })
-  // The host's default can be remote-qualified (origin/main); the API and the picker use branch names.
   return {
     prefill,
     title: seed.title,
     body: seed.body,
-    base: normalizeHostedReviewBaseRef(prefill.base)
+    base: prefill.base
   }
 }
 
@@ -98,7 +96,7 @@ export async function generateMobilePrFields(
     client,
     {
       worktree: `id:${worktreeId}`,
-      base: input.base,
+      base: hostedReviewBaseForGeneration(input.base),
       title: input.title,
       body: input.body,
       draft: input.draft,

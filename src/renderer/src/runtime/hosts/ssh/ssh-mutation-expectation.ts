@@ -1,10 +1,18 @@
-import { parseExecutionHostId, toSshExecutionHostId } from '../../../../../shared/execution-host'
+import {
+  parseExecutionHostId,
+  toSshExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import { resolveOwner } from '../../../lib/workspace/ownership/resolve-owner'
-import type { SshMutationExpectation } from '../../../../../shared/ssh-types'
+import type { SshMutationExpectation } from '../../../../../shared/remote-runtime/ssh/ssh-types'
 import type { AppState } from '@/store/types'
+import { translate } from '@/i18n/i18n'
 
-const SSH_OWNER_CHANGED_MESSAGE =
-  "Couldn't verify the SSH connection. Reconnect the host and try again."
+function sshOwnerChangedMessage(): string {
+  return translate(
+    'files.fileMutationOwnership.sshOwnerChanged',
+    "Couldn't verify the SSH connection. Reconnect the host and try again."
+  )
+}
 
 type DirectSshMutationState = Pick<AppState, 'sshConnectionStates'> &
   Partial<Pick<AppState, 'sshStateByEnvironment'>>
@@ -25,7 +33,7 @@ export function captureDirectSshMutationExpectation(
         ?.connectionGeneration
     : state.sshConnectionStates.get(connectionId)?.connectionGeneration
   if (generation === undefined) {
-    throw new Error(SSH_OWNER_CHANGED_MESSAGE)
+    throw new Error(sshOwnerChangedMessage())
   }
   return {
     expectedExecutionHostId: toSshExecutionHostId(connectionId),
@@ -41,7 +49,7 @@ export function captureWorktreeSshMutationExpectation(
 ): SshMutationExpectation & { expectedExecutionHostId: 'local' | `ssh:${string}` } {
   const match = resolveOwner(state, { workspaceId: worktreeId })
   if (match.kind !== 'resolved') {
-    throw new Error(SSH_OWNER_CHANGED_MESSAGE)
+    throw new Error(sshOwnerChangedMessage())
   }
   const { endpoint, at } = match.owner
   const host = parseExecutionHostId(at)

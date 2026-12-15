@@ -1,10 +1,10 @@
 import { orderPRWatchOutcome } from './pr-watch-outcome-order'
-import { sweepGonePRChats } from './pr-watch-chat-retirement'
+import { PRChatSweepCadence, sweepGonePRChats } from './pr-watch-chat-retirement'
 // The host's CI-line service: chats' verified PR actions start watches the pr-refresh queue reads;
 // each new final result on a head becomes one line in every chat that owned the PR when it landed.
 
 import type * as reads from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
-import { pullRequestKey } from '../../../shared/native-chat/native-chat-pull-request-event'
+import { pullRequestKey } from '../../../shared/native-chat/transcript/notices/native-chat-pull-request-event'
 import type { JournalWriterCommit } from '../../native-chat/agent-session-journal/journal-writer-changes'
 import type { AgentSessionJournal } from '../../native-chat/agent-session-journal/journal-store'
 import { resolveGitHubApiRepositoryCandidates } from '../repositories/github-api-repository'
@@ -12,7 +12,8 @@ import { observedPRCheckRollup } from '../client/lookup/pr-refresh-outcome-assem
 import * as refresh from '../pull-requests/refresh/pr-refresh-coordinator'
 import {
   prWatchSettled,
-  prWatchNextDueAt,
+  prWatchPlanDueAt,
+  prWatchReadPlan,
   type PRWatchJob
 } from '../pull-requests/refresh/pr-refresh-watch-jobs'
 import { PREarlierHeadJobs } from './pr-earlier-head-jobs'
@@ -27,7 +28,6 @@ import { prKeyOf, prWatchCandidate, type PRWatchServiceDeps } from './pr-watch-t
 
 const ACTION_WINDOW_MS = 14 * 24 * 60 * 60_000
 const STARTUP_SPACING_MS = 10_000
-const SWEEP_INTERVAL_MS = 60_000
 
 type ChatWatch = { candidate: reads.GitHubPRRefreshCandidate; lastActionAt: number }
 
@@ -38,7 +38,7 @@ export class PRWatchService {
   private readonly deliveries: PREventDeliveryTrigger
   private stopObserving: (() => void) | null = null
   private readonly outcomes = new Map<string, Promise<unknown>>()
-  private lastSweepAt = 0
+  private readonly sweeps = new PRChatSweepCadence(() => this.now())
   private readonly now: () => number
 
   constructor(private readonly deps: PRWatchServiceDeps) {
@@ -262,9 +262,10 @@ export class PRWatchService {
       await this.endChatWatch(prKey)
       return
     }
-    const nextDueAt = prWatchNextDueAt(outcome)
-    if (nextDueAt !== null) {
-      refresh.schedulePRWatchRead({ prKey }, active, nextDueAt, { defer: true })
+    const plan = prWatchReadPlan(outcome)
+    const nextDueAt = plan && prWatchPlanDueAt(plan)
+    if (plan && nextDueAt !== null) {
+      refresh.schedulePRWatchRead({ prKey }, active, nextDueAt, { defer: true, plan })
     }
   }
 
@@ -298,21 +299,21 @@ export class PRWatchService {
   }
 
   private async sweepGoneChats(force: boolean): Promise<void> {
-    if (!force && this.now() - this.lastSweepAt < SWEEP_INTERVAL_MS) {
+    const due = this.sweeps.due(force)
+    if (!due) {
       return
     }
-    this.lastSweepAt = this.now()
     await sweepGonePRChats(
       this.deps,
       () => this.stopped,
       this.chatWatches.keys(),
       (id) => this.deliveries.forget(id),
-      (key) => this.endChatWatch(key)
+      (key) => this.endChatWatch(key),
+      due
     )
   }
-  private readonly failed = (error: unknown): void => {
+  private readonly failed = (error: unknown): void =>
     this.deps.logger.warn('updating CI-line watches failed', { scope: 'pr-watch', error })
-  }
 
   private inOrder<T>(prKey: string, run: () => Promise<T>): Promise<T> {
     return orderPRWatchOutcome(this.outcomes, prKey, run)

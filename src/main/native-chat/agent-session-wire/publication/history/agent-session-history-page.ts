@@ -26,16 +26,26 @@ type HistoryReadOptions = {
   scope?: AgentSessionHistoryScope
   reader?: HistoryReader
   rowReplay?: boolean
+  acceptedUnopened?: true
 }
 
-export type AgentSessionHistoryFrame<T> = { result: T; work?: JournalSqlWorkResult }
+export type AgentSessionHistoryFrame<T> = {
+  result: T
+  work?: JournalSqlWorkResult
+  acceptedUnopened?: boolean
+}
 
 /** The page and any requested work share one reader snapshot. `inLane`: the caller already holds
  *  the chat's command lane, which is not reentrant. */
 export async function readAgentSessionHistoryFrame(
   journal: SqlAgentSessionJournal,
   request: AgentSessionHistoryRequest,
-  { scope = 'every-agent', reader = CLIENT_HISTORY_READER, rowReplay = false }: HistoryReadOptions,
+  {
+    scope = 'every-agent',
+    reader = CLIENT_HISTORY_READER,
+    rowReplay = false,
+    acceptedUnopened
+  }: HistoryReadOptions,
   work?: JournalDomainHistoryWork,
   inLane = false
 ): Promise<AgentSessionHistoryFrame<AgentSessionHistoryResult>> {
@@ -45,6 +55,7 @@ export async function readAgentSessionHistoryFrame(
         ...request,
         scope,
         rowReplay,
+        ...(acceptedUnopened ? { acceptedUnopened } : {}),
         reader: {
           form: reader.wireForm ?? 'client',
           budgetBytes: reader.budgetBytes,
@@ -53,7 +64,8 @@ export async function readAgentSessionHistoryFrame(
             : {})
         }
       },
-      work
+      work,
+      reader.signal
     )
     return {
       ...frame,
@@ -74,13 +86,14 @@ export async function readAgentSessionHistoryFrame(
 /** Subscriber catch-up reads inside its held frame capture. */
 export function createAgentSessionCatchUpReader(
   journal: SqlAgentSessionJournal,
-  reader: HistoryReader = CLIENT_HISTORY_READER
+  reader: HistoryReader = CLIENT_HISTORY_READER,
+  scope: AgentSessionHistoryScope = 'every-agent'
 ): (
   request: AgentSessionHistoryRequest,
   work?: JournalDomainHistoryWork
 ) => Promise<AgentSessionHistoryFrame<AgentSessionHistoryResult>> {
   return (request, work) =>
-    readAgentSessionHistoryFrame(journal, request, { reader, rowReplay: true }, work, true)
+    readAgentSessionHistoryFrame(journal, request, { scope, reader, rowReplay: true }, work, true)
 }
 
 export async function readAgentSessionHydrationPage(
@@ -96,13 +109,15 @@ export async function readAgentSessionHydrationFrame(
   fence?: number,
   reader: HistoryReader = CLIENT_HISTORY_READER,
   work?: JournalDomainHistoryWork,
-  inLane = false
+  inLane = false,
+  scope: AgentSessionHistoryScope = 'every-agent'
 ): Promise<AgentSessionHistoryFrame<AgentSessionHistoryPage>> {
   const read = async (): Promise<AgentSessionHistoryFrame<AgentSessionHistoryPage>> => {
     const frame = await journal.history(
       {
         direction: 'hydrate',
         fence,
+        scope,
         reader: {
           form: reader.wireForm ?? 'client',
           budgetBytes: reader.budgetBytes,
@@ -111,7 +126,8 @@ export async function readAgentSessionHydrationFrame(
             : {})
         }
       },
-      work
+      work,
+      reader.signal
     )
     return { ...frame, result: await projectPage(journal, frame.result.page, reader, false) }
   }

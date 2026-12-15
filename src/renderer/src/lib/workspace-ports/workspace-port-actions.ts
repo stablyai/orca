@@ -1,26 +1,31 @@
+import { portSystemBrowserOpener } from './server-port-forward-open'
+import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { translate } from '@/i18n/i18n'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
-import { assertRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
-import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import { runWorkspacePortScanForTarget } from './workspace-port-scan-client'
 import { browserUrlForPort } from './workspace-port-urls'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../shared/non-secure-context-uuid'
 import { BROWSER_SCREENCAST_RUNTIME_CAPABILITY } from '../../../../shared/browser/runtime/browser-runtime-capabilities'
-import { RUNTIME_BROWSER_UNAVAILABLE_MESSAGE } from '../workspace/creation/surface-policy/client-creation-action-policy'
-import type { useAppStore } from '@/store/index'
-import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
+import { canOpenWorkspaceBrowserTabOnRuntime } from '@/lib/browser/workspace/workspace-browser-route-eligibility'
+import { openWorkspaceBrowserTab } from '@/lib/browser/workspace/workspace-browser-tab-open'
+import { useAppStore } from '@/store/index'
+import { openWorkspacePortInStreamedBrowser } from './workspace-port-remote-browser-open'
+import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   WorkspacePort,
   WorkspacePortKillResult,
   WorkspacePortScanResult
-} from '../../../../shared/workspace-ports'
-import type { LocalhostWorktreeLabelRoute } from '../../../../shared/localhost-worktree-labels'
+} from '../../../../shared/workspace/ports/workspace-ports'
+import type { LocalhostWorktreeLabelRoute } from '../../../../shared/workspace/ports/localhost-worktree-labels'
 
 const WORKSPACE_PORT_STOP_SETTLE_MS = 500
-const WORKSPACE_PORT_TARGET_UNAVAILABLE_REASON =
-  'Workspace ports are unavailable for this execution host.'
+function workspacePortTargetUnavailableReason(): string {
+  return translate(
+    'auto.lib.workspacePorts.targetUnavailable',
+    'Workspace ports are unavailable for this execution host.'
+  )
+}
 
 /** Projection key for the merged multi-host view; never a per-host scan key. */
 export const WORKSPACE_PORT_ALL_HOSTS_SCAN_KEY = 'all-hosts:all'
@@ -77,6 +82,16 @@ export async function resolveWorkspacePortBrowserUrl(args: {
   }
 }
 
+// Why: servers without a browser engine (managed SSH, desktop-hosted pages) open links here; ports must too.
+function opensRuntimePortOnThisDesktop(worktreeId: string, environmentId: string): boolean {
+  const state = useAppStore.getState()
+  const capabilities = readRuntimeHostStatusEntry(environmentId)?.status?.capabilities
+  return (
+    !capabilities?.includes(BROWSER_SCREENCAST_RUNTIME_CAPABILITY) &&
+    canOpenWorkspaceBrowserTabOnRuntime(state, worktreeId, environmentId)
+  )
+}
+
 export async function openWorkspacePortInBrowser(args: {
   port: WorkspacePort
   activeWorktreeId?: string | null
@@ -87,16 +102,24 @@ export async function openWorkspacePortInBrowser(args: {
   localhostLabelRoute?: LocalhostWorktreeLabelRoute | null
 }): Promise<{ ok: true } | { ok: false; reason: string }> {
   if (!args.runtimeTarget) {
-    return { ok: false, reason: WORKSPACE_PORT_TARGET_UNAVAILABLE_REASON }
+    return { ok: false, reason: workspacePortTargetUnavailableReason() }
   }
   const url = await resolveWorkspacePortBrowserUrl({
     port: args.port,
     runtimeTarget: args.runtimeTarget,
     localhostLabelRoute: args.localhostLabelRoute
   })
-  if (args.openInOrcaBrowser === false && args.runtimeTarget.kind === 'local') {
+  const openInSystemBrowser =
+    args.openInOrcaBrowser === false
+      ? portSystemBrowserOpener(
+          url,
+          args.runtimeTarget,
+          args.port.kind === 'workspace' ? args.port.owner.worktreeId : null
+        )
+      : null
+  if (openInSystemBrowser) {
     try {
-      await window.api.shell.openUrl(url)
+      await openInSystemBrowser()
       return { ok: true }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
@@ -113,26 +136,21 @@ export async function openWorkspacePortInBrowser(args: {
   activateAndRevealWorktree(worktreeId, { providesInitialSurface: true })
   if (args.runtimeTarget.kind === 'environment') {
     try {
-      await assertRuntimeEnvironmentCapability(
-        args.runtimeTarget.environmentId,
-        BROWSER_SCREENCAST_RUNTIME_CAPABILITY,
-        RUNTIME_BROWSER_UNAVAILABLE_MESSAGE
-      )
-      const remotePage = await callRuntimeRpc<{ browserPageId: string }>(
-        args.runtimeTarget,
-        'browser.tabCreate',
-        { worktree: toRuntimeWorktreeSelector(worktreeId), url },
-        { timeoutMs: 30_000 }
-      )
-      const browserPageId = createBrowserUuid()
-      args.createBrowserTab(worktreeId, url, {
-        activate: true,
-        browserRuntimeEnvironmentId: args.runtimeTarget.environmentId,
-        browserPageId
-      })
-      args.setRemoteBrowserPageHandle(browserPageId, {
+      if (opensRuntimePortOnThisDesktop(worktreeId, args.runtimeTarget.environmentId)) {
+        await openWorkspaceBrowserTab({
+          workspaceId: worktreeId,
+          url,
+          intent: { kind: 'url' },
+          expectedRuntimeEnvironmentId: args.runtimeTarget.environmentId
+        })
+        return { ok: true }
+      }
+      await openWorkspacePortInStreamedBrowser({
         environmentId: args.runtimeTarget.environmentId,
-        remotePageId: remotePage.browserPageId
+        worktreeId,
+        url,
+        createBrowserTab: args.createBrowserTab,
+        setRemoteBrowserPageHandle: args.setRemoteBrowserPageHandle
       })
       return { ok: true }
     } catch (error) {
@@ -169,7 +187,7 @@ export async function refreshWorkspacePortScanAfterStop(
   }
 ): Promise<{ ok: true } | { ok: false; reason: string }> {
   if (!args.runtimeTarget) {
-    return { ok: false, reason: WORKSPACE_PORT_TARGET_UNAVAILABLE_REASON }
+    return { ok: false, reason: workspacePortTargetUnavailableReason() }
   }
   const scanKey = workspacePortScanKeyForTarget(args.runtimeTarget)
   const publishScan = (scan: WorkspacePortScanResult): void => {
@@ -256,7 +274,8 @@ function workspacePortScanRequestKey(target: RuntimeClientTarget, repoId?: strin
 
 export async function scanWorkspacePortsForTarget(
   target: RuntimeClientTarget,
-  repoId?: string
+  repoId?: string,
+  options?: { background?: boolean }
 ): Promise<WorkspacePortScanResult> {
   const key = workspacePortScanRequestKey(target, repoId)
   const existing = inFlightWorkspacePortScans.get(key)
@@ -265,7 +284,7 @@ export async function scanWorkspacePortsForTarget(
   }
 
   // Coalesce same-tick surface refreshes to avoid duplicate lsof/netstat/RPC work.
-  const promise = runWorkspacePortScanForTarget(target, repoId).finally(() => {
+  const promise = runWorkspacePortScanForTarget(target, repoId, options).finally(() => {
     if (inFlightWorkspacePortScans.get(key) === promise) {
       inFlightWorkspacePortScans.delete(key)
     }
@@ -279,7 +298,7 @@ export async function killWorkspacePortForTarget(
   args: { repoId: string; pid: number; port: number }
 ): Promise<WorkspacePortKillResult> {
   if (!target) {
-    return { ok: false, reason: WORKSPACE_PORT_TARGET_UNAVAILABLE_REASON }
+    return { ok: false, reason: workspacePortTargetUnavailableReason() }
   }
   if (target.kind === 'local') {
     return window.api.workspacePorts.kill(args)

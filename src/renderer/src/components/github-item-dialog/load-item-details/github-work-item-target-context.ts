@@ -1,8 +1,8 @@
-import { useGitHubOperationOwner } from '@/hooks/useGitHubOperationScope'
+import { useGitHubOperationOwner } from '@/lib/work-items/github/useGitHubOperationScope'
 import { canUseGitHubRepoContext } from '@/lib/work-items/github/github-source-runtime-context'
 import { resolvePullRequestRepo } from '@/components/github/github-work-item-identity'
 import {
-  parseGitHubItemRepository as parseOwnerRepoFromItemUrl,
+  resolveGitHubItemUrlRepository,
   type GitHubWorkItemTarget
 } from '../../../../../shared/github/work-items/work-item-target'
 import {
@@ -13,7 +13,7 @@ import type { GitHubWorkItem } from '../../../../../shared/github/work-items/wor
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
 import { getWorkItemDetailsCacheKey } from './work-item-details-cache'
 
-import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { createContext, useContext, useMemo } from 'react'
 
 export const GitHubWorkItemTargetContext = createContext<{
@@ -49,7 +49,7 @@ export function useGitHubItemTargetIdentity({
       workItem
         ? workItem.type === 'pr'
           ? resolvePullRequestRepo(workItem, projectOrigin)
-          : (projectOrigin ?? parseOwnerRepoFromItemUrl(workItem.url))
+          : (projectOrigin ?? resolveGitHubItemUrlRepository(workItem))
         : null,
     [projectOrigin, workItem]
   )

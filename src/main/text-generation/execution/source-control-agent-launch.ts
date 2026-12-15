@@ -1,15 +1,20 @@
-import { wslDistroForCommand } from '../../../shared/wsl-paths'
+import { isAbsolute } from 'node:path'
+import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
 import { spawnProcess } from '@orca/process-host'
 import {
   withCliRuntimeOnPath,
   resolveCliCommand
-} from '../../../shared/node-cli-command-resolution'
+} from '../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { ORCA_AGENT_HOOKS_DISABLED_ENV } from '../../../shared/agent-hook-listener/transport/agent-hook-suppression-env'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import { wslAwareSpawn } from '../../git/command-runner/host-routing/wsl-aware-spawn'
 import { AGENT_PANE_HOOK_ENV_KEYS } from '../../ipc/pty/host-env/spawn-env-keys'
 import { processEnvWithoutAgentSession } from '../../../shared/agent-launch/startup/parent-agent-session-env'
-import { spawnSupervisedAgent } from './source-control-supervised-agent-spawn'
+import {
+  nativeAgentLookupOptions,
+  spawnSupervisedAgent
+} from './source-control-supervised-agent-spawn'
+import { resolveGuestNativeProgramAsync } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 import type {
   SourceControlAgentSpawnInput,
   SpawnedSourceControlAgentProcess,
@@ -49,6 +54,20 @@ function buildWslLauncherEnv(explicitEnv: NodeJS.ProcessEnv | undefined): NodeJS
   return env
 }
 
+/** The executable a native spawn of `input.binary` would run, found off the main thread; null when
+ *  there is none. Windows also accepts Store aliases, which process-host's PATH walk launches. */
+export async function findSourceControlAgentBinary(
+  input: Pick<SourceControlAgentSpawnInput, 'binary' | 'cwd' | 'env' | 'useCwdForNative'> & {
+    signal?: AbortSignal
+  }
+): Promise<string | null> {
+  const found = await resolveGuestNativeProgramAsync(input.binary, {
+    ...nativeAgentLookupOptions(input, input.env ?? processEnvWithoutAgentSession()),
+    signal: input.signal
+  })
+  return found !== null && isAbsolute(found) ? found : null
+}
+
 export const spawnSourceControlAgent: SpawnSourceControlAgent = (input) => {
   const wslDistro = input.preparation
     ? wslDistroForCommand(input.cwd, input.wslDistro)
@@ -63,9 +82,19 @@ export const spawnSourceControlAgent: SpawnSourceControlAgent = (input) => {
   spawnEnv[ORCA_AGENT_HOOKS_DISABLED_ENV] = '1'
   if (process.platform === 'win32' && wslDistro) {
     // Apply command assignments after guest login-shell setup, never to the Windows launcher.
-    const assignments = Object.entries(input.commandEnv ?? {})
-      .filter(([key]) => !BACKGROUND_HOOK_ENV_KEYS.has(key))
-      .map(([key, value]) => `${key}=${value}`)
+    const commandEntries = Object.entries(input.commandEnv ?? {}).filter(
+      ([key]) => !BACKGROUND_HOOK_ENV_KEYS.has(key)
+    )
+    // Export safe POSIX assignments in-shell so login-shell functions (e.g. `claude()`) remain callable instead of bypassing lookup via /usr/bin/env.
+    const shellExportable = commandEntries.every(
+      ([key, value]) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(key) && !/[\0\r\n]/.test(value)
+    )
+    const exportStatements = shellExportable
+      ? commandEntries.map(([key, value]) => `command export ${key}=${quotePosixShell(value)}`)
+      : []
+    const assignments = shellExportable
+      ? []
+      : commandEntries.map(([key, value]) => `${key}=${value}`)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: WSL spawn pipes both output streams and supplies the configured stdin stream.
     return wslAwareSpawn(
       assignments.length ? '/usr/bin/env' : input.binary,
@@ -77,10 +106,14 @@ export const spawnSourceControlAgent: SpawnSourceControlAgent = (input) => {
         windowsHide: true,
         wslDistro,
         useWslLoginShell: true,
+        literalArgIndices: input.literalArgIndices?.map(
+          (index) => index + (assignments.length ? assignments.length + 1 : 0)
+        ),
         // Profiles may restore pane identity; clear it in the guest before invoking the agent.
         wslShellCommand: [
           `command unset ${AGENT_PANE_HOOK_ENV_KEYS.join(' ')}`,
           `command export ${ORCA_AGENT_HOOKS_DISABLED_ENV}=1`,
+          ...exportStatements,
           quotePosixShell(assignments.length ? '/usr/bin/env' : input.binary)
         ].join(' && '),
         ...(input.preparation ? { preparation: input.preparation } : {})
@@ -102,9 +135,10 @@ function spawnWindowsAgent(
   input: SourceControlAgentSpawnInput,
   spawnEnv: NodeJS.ProcessEnv
 ): SpawnedSourceControlAgentProcess {
-  const resolvedBinary = resolveCliCommand(input.binary, {
-    pathEnv: spawnEnv.PATH ?? spawnEnv.Path ?? null
-  })
+  // An absolute path is already resolved, so skip the sync PATH walk on the main thread.
+  const resolvedBinary = isAbsolute(input.binary)
+    ? input.binary
+    : resolveCliCommand(input.binary, nativeAgentLookupOptions(input, spawnEnv))
   // #28768: let process-host resolve npm shims as node + script so multiline argv survives.
   return spawnProcess({
     program: resolvedBinary,

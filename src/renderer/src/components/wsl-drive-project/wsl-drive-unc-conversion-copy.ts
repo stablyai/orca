@@ -3,7 +3,7 @@ import { translate } from '@/i18n/i18n'
 import type {
   WslDriveUncConversionBlocker,
   WslDriveUncConversionResult
-} from '../../../../shared/wsl-drive-unc-conversion-types'
+} from '../../../../shared/wsl-move/wsl-drive-unc-conversion-types'
 import { wslDriveProjectBlockerMessage } from './wsl-drive-project-copy'
 
 export function wslDriveUncConversionMessages(
@@ -38,8 +38,14 @@ function blockerMessage(blocker: WslDriveUncConversionBlocker, drivePath: string
         'Orca is already converting a project. It finishes when Orca restarts.'
       )
     case 'windows-git-missing':
-    case 'wsl-authored-worktrees':
       return wslDriveProjectBlockerMessage(blocker)
+    case 'wsl-authored-worktrees':
+      // No Repair here: worktree repair only takes a repo opened at its drive path, not a UNC one.
+      return translate(
+        'wslDriveUnc.blocker.wslWorktrees',
+        'WSL Git created these workspaces, and Git for Windows cannot read them: {{paths}}. Remove them, or keep opening this project through WSL.',
+        { paths: blocker.paths.join(', ') }
+      )
     case 'state-conflict':
       if (blocker.cause === 'differing-saved-data') {
         return translate(

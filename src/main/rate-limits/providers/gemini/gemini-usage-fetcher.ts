@@ -1,15 +1,19 @@
+import * as z from 'zod'
 import { getMainHttpClient } from '../../../network/http-client'
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import type {
   ProviderRateLimits,
   UsageRateLimitFailureKind
-} from '../../../../shared/rate-limit-types'
+} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import {
   loadProjectId,
   readAuthJson,
   readGeminiCredentials,
   saveGeminiCredentials,
+  requestSignal,
   tryRefreshTokenFromBundle,
   type GeminiCredentials,
+  type GeminiCredentialsSnapshot,
   type GoogleAuthEntry
 } from './gemini-oauth-sources'
 import {
@@ -19,21 +23,12 @@ import {
 } from './gemini-bucket-formatting'
 import { classifyThrownUsageRequestError } from '../usage-request-failure-kind'
 
-const API_TIMEOUT_MS = 10_000
 const RETRIEVE_QUOTA_URL = 'https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota'
 
-type QuotaBucket = { remainingFraction: number; resetTime: string; modelId: string }
-
-function isQuotaBucket(o: unknown): o is QuotaBucket {
-  return (
-    typeof o === 'object' &&
-    o !== null &&
-    typeof (o as QuotaBucket).remainingFraction === 'number' &&
-    Number.isFinite((o as QuotaBucket).remainingFraction) &&
-    typeof (o as QuotaBucket).resetTime === 'string' &&
-    typeof (o as QuotaBucket).modelId === 'string'
-  )
-}
+const QuotaBucketSchema = lazyZodSchema(() =>
+  z.object({ remainingFraction: z.number().finite(), resetTime: z.string(), modelId: z.string() })
+)
+type QuotaBucket = z.infer<typeof QuotaBucketSchema>
 
 function parseQuotaResponse(data: unknown): QuotaBucket[] {
   let rawBuckets: unknown[] = []
@@ -42,7 +37,10 @@ function parseQuotaResponse(data: unknown): QuotaBucket[] {
   } else if (data && typeof data === 'object' && 'buckets' in data && Array.isArray(data.buckets)) {
     rawBuckets = data.buckets
   }
-  return rawBuckets.filter((b) => isQuotaBucket(b))
+  return rawBuckets.flatMap((bucket) => {
+    const parsed = QuotaBucketSchema.safeParse(bucket)
+    return parsed.success ? [parsed.data] : []
+  })
 }
 
 function geminiError(err: unknown, failureKind?: UsageRateLimitFailureKind): ProviderRateLimits {
@@ -57,17 +55,17 @@ function geminiError(err: unknown, failureKind?: UsageRateLimitFailureKind): Pro
   }
 }
 
-async function fetchQuota(accessToken: string, projectId: string): Promise<ProviderRateLimits> {
-  const controller = new AbortController()
-  const timeout = setTimeout(() => {
-    controller.abort()
-  }, API_TIMEOUT_MS)
+async function fetchQuota(
+  accessToken: string,
+  projectId: string,
+  signal: AbortSignal | undefined
+): Promise<ProviderRateLimits> {
   try {
     const res = await getMainHttpClient().fetch(RETRIEVE_QUOTA_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
       body: JSON.stringify({ project: projectId }),
-      signal: controller.signal
+      signal: requestSignal(signal)
     })
     if (!res.ok) {
       return {
@@ -79,7 +77,7 @@ async function fetchQuota(accessToken: string, projectId: string): Promise<Provi
         status: 'error'
       }
     }
-    const data = (await res.json()) as unknown
+    const data: unknown = await res.json()
     const buckets = deduplicateBuckets(
       parseQuotaResponse(data).map((b) => ({ ...buildRateLimitBucket(b), modelId: b.modelId }))
     )
@@ -94,132 +92,143 @@ async function fetchQuota(accessToken: string, projectId: string): Promise<Provi
     }
   } catch (err) {
     return geminiError(err, classifyThrownUsageRequestError(err))
-  } finally {
-    clearTimeout(timeout)
   }
+}
+
+function tokenRefreshFailed(): ProviderRateLimits {
+  return {
+    provider: 'gemini',
+    session: null,
+    weekly: null,
+    updatedAt: Date.now(),
+    error: 'Token refresh failed',
+    status: 'error'
+  }
+}
+
+function projectIdNotFound(): ProviderRateLimits {
+  return {
+    provider: 'gemini',
+    session: null,
+    weekly: null,
+    updatedAt: Date.now(),
+    error: 'Gemini project ID not found',
+    status: 'error'
+  }
+}
+
+function expiryFrom(expiresIn: number | undefined, fallback: number): number {
+  return expiresIn ? Date.now() + expiresIn * 1000 : fallback
+}
+
+// OpenCode's auth.json is not ours to rewrite, so a token refreshed from it is kept here until it expires.
+let authJsonRefreshed: { refreshToken: string; accessToken: string; expiresAt: number } | null =
+  null
+
+async function refreshAuthJsonToken(
+  refreshToken: string,
+  allowCliOAuth: boolean,
+  signal: AbortSignal | undefined
+): Promise<string | null> {
+  const refreshed = await tryRefreshTokenFromBundle(refreshToken, allowCliOAuth, signal)
+  if (!refreshed?.accessToken) {
+    return null
+  }
+  authJsonRefreshed = refreshed.expiresIn
+    ? {
+        refreshToken,
+        accessToken: refreshed.accessToken,
+        expiresAt: expiryFrom(refreshed.expiresIn, 0)
+      }
+    : null
+  return refreshed.accessToken
 }
 
 async function fetchViaAuthJson(
   auth: GoogleAuthEntry,
-  geminiCliOAuthEnabled = false
+  geminiCliOAuthEnabled: boolean,
+  signal: AbortSignal | undefined
 ): Promise<ProviderRateLimits> {
-  let accessToken = auth.access
   const refreshToken = (auth.refresh || '').split('|')[0] ?? ''
+  let accessToken: string | null = auth.access
   if (auth.expires < Date.now() || !accessToken) {
-    const refreshResult = await tryRefreshTokenFromBundle(refreshToken, geminiCliOAuthEnabled)
-    if (!refreshResult?.accessToken) {
-      return {
-        provider: 'gemini',
-        session: null,
-        weekly: null,
-        updatedAt: Date.now(),
-        error: 'Token refresh failed',
-        status: 'error'
-      }
-    }
-    accessToken = refreshResult.accessToken
-  }
-  let effectiveProjectId = ''
-  try {
-    effectiveProjectId = await loadProjectId(accessToken)
-  } catch {
-    effectiveProjectId =
-      (auth.refresh || '').split('|')[1] || (auth.refresh || '').split('|')[2] || ''
-  }
-  if (!effectiveProjectId) {
-    return {
-      provider: 'gemini',
-      session: null,
-      weekly: null,
-      updatedAt: Date.now(),
-      error: 'Gemini project ID not found',
-      status: 'error'
+    const cached = authJsonRefreshed
+    accessToken =
+      cached?.refreshToken === refreshToken && cached.expiresAt > Date.now()
+        ? cached.accessToken
+        : await refreshAuthJsonToken(refreshToken, geminiCliOAuthEnabled, signal)
+    if (!accessToken) {
+      return tokenRefreshFailed()
     }
   }
-  const result = await fetchQuota(accessToken, effectiveProjectId)
-  if (result.status === 'error' && result.error?.includes('401')) {
-    const refreshResult = await tryRefreshTokenFromBundle(refreshToken, geminiCliOAuthEnabled)
-    if (refreshResult?.accessToken) {
-      const newProjectId = await loadProjectId(refreshResult.accessToken).catch(() => {
-        return effectiveProjectId
-      })
-      return fetchQuota(refreshResult.accessToken, newProjectId)
-    }
+  const fallbackProjectId =
+    (auth.refresh || '').split('|')[1] || (auth.refresh || '').split('|')[2] || ''
+  const projectId = await loadProjectId(accessToken, signal).catch(() => fallbackProjectId)
+  if (!projectId) {
+    return projectIdNotFound()
   }
-  return result
+  const result = await fetchQuota(accessToken, projectId, signal)
+  if (result.status !== 'error' || !result.error?.includes('401') || signal?.aborted) {
+    return result
+  }
+  const retried = await refreshAuthJsonToken(refreshToken, geminiCliOAuthEnabled, signal)
+  if (!retried) {
+    return result
+  }
+  const retryProjectId = await loadProjectId(retried, signal).catch(() => projectId)
+  return fetchQuota(retried, retryProjectId, signal)
 }
 
 async function fetchViaOauthCreds(
-  creds: GeminiCredentials,
-  geminiCliOAuthEnabled = false
+  snapshot: GeminiCredentialsSnapshot,
+  geminiCliOAuthEnabled: boolean,
+  signal: AbortSignal | undefined
 ): Promise<ProviderRateLimits> {
-  let accessToken = creds.access_token
-  let currentCreds = creds
-  if (creds.expiry_date < Date.now()) {
-    const refreshResult = await tryRefreshTokenFromBundle(
-      creds.refresh_token,
-      geminiCliOAuthEnabled
+  let current = snapshot
+  // Gemini CLI may sign in or out meanwhile; only an unchanged file takes the refreshed token.
+  const refresh = async (): Promise<string | null> => {
+    const refreshed = await tryRefreshTokenFromBundle(
+      current.credentials.refresh_token,
+      geminiCliOAuthEnabled,
+      signal
     )
-    if (!refreshResult?.accessToken) {
-      return {
-        provider: 'gemini',
-        session: null,
-        weekly: null,
-        updatedAt: Date.now(),
-        error: 'Token refresh failed',
-        status: 'error'
-      }
+    if (!refreshed?.accessToken || signal?.aborted) {
+      return null
     }
-    accessToken = refreshResult.accessToken
-    currentCreds = {
-      ...creds,
-      access_token: accessToken,
-      expiry_date: refreshResult.expiresIn
-        ? Date.now() + refreshResult.expiresIn * 1000
-        : creds.expiry_date
+    const credentials: GeminiCredentials = {
+      ...current.credentials,
+      access_token: refreshed.accessToken,
+      expiry_date: expiryFrom(refreshed.expiresIn, current.credentials.expiry_date)
     }
-    await saveGeminiCredentials(currentCreds)
+    current = (await saveGeminiCredentials(credentials, current.raw)) ?? { ...current, credentials }
+    return refreshed.accessToken
   }
-  const projectId = await loadProjectId(accessToken).catch(() => {
-    return ''
-  })
+  let accessToken: string | null = current.credentials.access_token
+  if (current.credentials.expiry_date < Date.now()) {
+    accessToken = await refresh()
+    if (!accessToken) {
+      return tokenRefreshFailed()
+    }
+  }
+  const projectId = await loadProjectId(accessToken, signal).catch(() => '')
   if (!projectId) {
-    return {
-      provider: 'gemini',
-      session: null,
-      weekly: null,
-      updatedAt: Date.now(),
-      error: 'Gemini project ID not found',
-      status: 'error'
-    }
+    return projectIdNotFound()
   }
-  const result = await fetchQuota(accessToken, projectId)
-  if (result.status === 'error' && result.error?.includes('401')) {
-    const refreshResult = await tryRefreshTokenFromBundle(
-      currentCreds.refresh_token,
-      geminiCliOAuthEnabled
-    )
-    if (refreshResult?.accessToken) {
-      const newProjectId = await loadProjectId(refreshResult.accessToken).catch(() => {
-        return ''
-      })
-      if (newProjectId) {
-        await saveGeminiCredentials({
-          ...currentCreds,
-          access_token: refreshResult.accessToken,
-          expiry_date: refreshResult.expiresIn
-            ? Date.now() + refreshResult.expiresIn * 1000
-            : currentCreds.expiry_date
-        })
-        return fetchQuota(refreshResult.accessToken, newProjectId)
-      }
-    }
+  const result = await fetchQuota(accessToken, projectId, signal)
+  if (result.status !== 'error' || !result.error?.includes('401') || signal?.aborted) {
+    return result
   }
-  return result
+  const retried = await refresh()
+  if (!retried) {
+    return result
+  }
+  const retryProjectId = await loadProjectId(retried, signal).catch(() => '')
+  return retryProjectId ? fetchQuota(retried, retryProjectId, signal) : result
 }
 
 export async function fetchGeminiRateLimits(
-  geminiCliOAuthEnabled = false
+  geminiCliOAuthEnabled = false,
+  signal?: AbortSignal
 ): Promise<ProviderRateLimits> {
   if (!geminiCliOAuthEnabled) {
     // OAuth sources include other apps' macOS folders; background polling requires user opt-in.
@@ -235,23 +244,21 @@ export async function fetchGeminiRateLimits(
 
   try {
     const authJson = await readAuthJson()
-    const result =
-      authJson?.google?.type === 'oauth'
-        ? await fetchViaAuthJson(authJson.google, geminiCliOAuthEnabled)
-        : await (async () => {
-            const creds = await readGeminiCredentials()
-            return !creds
-              ? ({
-                  provider: 'gemini',
-                  session: null,
-                  weekly: null,
-                  updatedAt: Date.now(),
-                  error: 'Gemini CLI credentials not found',
-                  status: 'unavailable'
-                } as ProviderRateLimits)
-              : await fetchViaOauthCreds(creds, geminiCliOAuthEnabled)
-          })()
-    return result
+    if (authJson?.google?.type === 'oauth') {
+      return await fetchViaAuthJson(authJson.google, geminiCliOAuthEnabled, signal)
+    }
+    const snapshot = await readGeminiCredentials()
+    if (!snapshot) {
+      return {
+        provider: 'gemini',
+        session: null,
+        weekly: null,
+        updatedAt: Date.now(),
+        error: 'Gemini CLI credentials not found',
+        status: 'unavailable'
+      }
+    }
+    return await fetchViaOauthCreds(snapshot, geminiCliOAuthEnabled, signal)
   } catch (err) {
     return geminiError(err)
   }

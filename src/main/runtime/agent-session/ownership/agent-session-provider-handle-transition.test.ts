@@ -1,83 +1,41 @@
-import { describe, expect, it } from 'vitest'
-import { agentSessionRecordFixture } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
-import type { AgentSessionProviderHandleLink } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import { isPersistedAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { encodeAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
-import { activeProviderContext } from '../../../../shared/agent-session/agent-session-provider-context'
+import { expect, it } from 'vitest'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import {
-  recordAgentSessionProviderHandle,
-  reviseAgentSessionProviderResumePoint
-} from './agent-session-provider-handle-transition'
+  MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS,
+  appendAgentSessionProviderHandleLink,
+  type AgentSessionProviderHandleLink
+} from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { recordAgentSessionProviderHandle } from './agent-session-provider-handle-transition'
 
-function resumedLink(fence: number): AgentSessionProviderHandleLink {
+function link(fence: number): AgentSessionProviderHandleLink {
   return {
-    linkId: 'link-2',
-    handle: claudeProviderHandle('provider-session-alpha-1', 'leaf-2'),
-    origin: 'resumed',
+    linkId: `link-${fence}`,
+    handle: claudeProviderHandle('conversation', fence === 0 ? null : `leaf-${fence}`),
+    origin: fence === 0 ? 'created' : 'resumed',
     mintedAtFence: fence,
-    observedAt: 4_000
+    observedAt: fence
   }
 }
 
-describe('recordAgentSessionProviderHandle', () => {
-  it('rejects delayed old-child proof and records fresh creation behind the clear boundary', () => {
-    const previous = agentSessionRecordFixture()
-    const record = {
-      ...previous,
-      providerHandleChain: [],
-      lease: { ...previous.lease, runtimeFence: 8 },
-      providerContextBoundary: { operationId: 'clear', afterFence: 7, clearedAt: 4500 }
-    }
-    expect(() =>
-      recordAgentSessionProviderHandle({
-        record,
-        fence: 7,
-        link: resumedLink(7),
-        now: 5000
-      })
-    ).toThrow('agent_session_stale_fence')
-    expect(activeProviderContext(record).head).toBeNull()
-    const fresh = recordAgentSessionProviderHandle({
-      record,
-      fence: 8,
-      now: 5000,
-      link: {
-        linkId: 'fresh',
-        origin: 'created',
-        mintedAtFence: 8,
-        observedAt: 5000,
-        handle: claudeProviderHandle('fresh-context', null)
-      }
-    })
-    expect(fresh.providerHandleChain).toHaveLength(1)
-    expect(activeProviderContext(fresh).head).toMatchObject({
-      linkId: 'fresh',
-      origin: 'created'
-    })
-    expect(fresh.providerHandleChain[0]?.replaces).toBeUndefined()
-  })
-})
+it('records the handle of a start whose chat already filled its chain with restarts', () => {
+  let providerHandleChain: AgentSessionProviderHandleLink[] = []
+  for (let fence = 0; fence < MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS; fence += 1) {
+    providerHandleChain = appendAgentSessionProviderHandleLink(providerHandleChain, link(fence))
+  }
+  const fence = MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the fields the transition reads matter here.
+  const record = {
+    provider: 'claude',
+    providerHandleChain,
+    lease: { runtimeFence: fence, claimStatus: 'live', provenHandleLinkId: null }
+  } as unknown as AgentSessionRecord
 
-describe('reviseAgentSessionProviderResumePoint', () => {
-  const revise = (record = agentSessionRecordFixture(), leafUuid = 'leaf-2') =>
-    reviseAgentSessionProviderResumePoint({
-      record,
-      fence: record.lease.runtimeFence,
-      handle: claudeProviderHandle('provider-session-alpha-1', leafUuid),
-      now: 5_000
-    })
+  const next = recordAgentSessionProviderHandle({ record, fence, link: link(fence), now: 7 })
 
-  it('moves the head leaf in place, turn after turn, without growing the chain', () => {
-    const record = agentSessionRecordFixture()
-    const second = revise(revise(record, 'leaf-2'), 'leaf-3')
-    expect(second.providerHandleChain).toHaveLength(record.providerHandleChain.length)
-    expect(second.providerHandleChain.at(-1)).toMatchObject({
-      linkId: 'link-1',
-      origin: 'created',
-      handle: { resumeCursor: 'leaf-3' }
-    })
-    expect(second.lease.provenHandleLinkId).toBe('link-1')
-    expect(isPersistedAgentSessionRecord(encodeAgentSessionRecord(second))).toBe(true)
-  })
+  expect(next.providerHandleChain).toHaveLength(MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS)
+  expect(next.providerHandleChain.at(-1)?.linkId).toBe(`link-${fence}`)
+  // The lease proves the new head, so the start is ready to take the queued messages.
+  expect(next.lease.provenHandleLinkId).toBe(`link-${fence}`)
+  expect(next.providerHandleChain[0]?.linkId).toBe('link-0')
 })

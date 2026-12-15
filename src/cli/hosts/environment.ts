@@ -9,15 +9,15 @@ import {
   LOCAL_HOST_LIST_NAME,
   type SshTargetSummary
 } from './host-selector-alternatives'
-import { normalizeTypedName } from '../../shared/typed-name-normalization'
+import { normalizeTypedName } from '../../shared/text/typed-name-normalization'
 import { getDefaultUserDataPath } from '../runtime/profile/metadata'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
-import type { RuntimeRpcSuccess } from '../../shared/runtime-rpc-envelope'
+import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 
 import { rejectRemoteSelectionFlags } from '../dispatch/remote-selection-flag-rejection'
 import { redactRuntimeEnvironment } from '../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { RuntimeStatus } from '../../shared/runtime-session-contracts'
+import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   addEnvironmentFromPairingCode,
   removeEnvironment,
@@ -27,6 +27,7 @@ import {
 } from '../runtime/pairing/environments'
 import { exchangeCliPairingCode } from '../runtime/pairing/environment-pairing-exchange'
 import { refuseReservedEnvironmentName } from './local-environment-selector'
+import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { listEnvironments } from '../../shared/remote-runtime/host-store/runtime-environment-store'
 
 export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
@@ -55,7 +56,7 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
     refuseReservedEnvironmentName(name)
     const pairingCode = await exchangeCliPairingCode(getRequiredStringFlag(flags, 'pairing-code'))
     const environment = redactRuntimeEnvironment(
-      addEnvironmentFromPairingCode(getDefaultUserDataPath(), {
+      await addEnvironmentFromPairingCode(getDefaultUserDataPath(), {
         name,
         pairingCode
       })
@@ -84,12 +85,17 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
     }))
     // Read the local pairing store without dialing every server, so listing works offline.
     const localStatus = await readLocalHostDescriptor(client)
-    const environments = listEnvironments(getDefaultUserDataPath()).map((environment) => ({
+    const paired = await listEnvironments(getDefaultUserDataPath())
+    const environments = paired.map((environment) => ({
       kind: 'environment' as const,
       name: environment.name,
       id: environment.id,
-      selector: `--environment ${environment.name}`
+      selector: `--environment ${quoteCliCommandArgument(environment.name)}`
     }))
+    const relayed =
+      flags.get('include-wsl') === true
+        ? await listRelayedWslHostsForCli(paired)
+        : { hosts: [], unknown: [] }
     const hosts = [
       {
         kind: 'local' as const,
@@ -100,9 +106,12 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
         platform: localStatus.platform ?? process.platform
       },
       ...sshTargets,
-      ...environments
+      ...environments,
+      ...relayed.hosts
     ]
-    printResult(localSuccess({ hosts }), json, formatHostList)
+    const relayedWslUnknown =
+      relayed.unknown.length > 0 ? { relayedWslUnknown: relayed.unknown } : {}
+    printResult(localSuccess({ hosts, ...relayedWslUnknown }), json, formatHostList)
   },
   'host rm': async ({ client, flags, json }) => {
     rejectLocalPairingStoreRetargeting(
@@ -140,13 +149,15 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
       '`orca environment list`. Paired servers are stored on this machine, so there is no other host to ask.',
       'Run `orca environment list` on that machine to see the servers paired with it.'
     )
-    const environments = listEnvironments(getDefaultUserDataPath()).map(redactRuntimeEnvironment)
+    const environments = (await listEnvironments(getDefaultUserDataPath())).map(
+      redactRuntimeEnvironment
+    )
     printResult(localSuccess({ environments }), json, formatEnvironmentList)
   },
   'environment show': async ({ flags, json }) => {
     const selector = getRequiredStringFlag(flags, 'environment')
     const environment = redactRuntimeEnvironment(
-      resolveEnvironment(getDefaultUserDataPath(), selector)
+      await resolveEnvironment(getDefaultUserDataPath(), selector)
     )
     printResult(localSuccess({ environment }), json, ({ environment: value }) =>
       formatEnvironment(value)
@@ -154,7 +165,9 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
   },
   'environment rm': async ({ flags, json }) => {
     const selector = getRequiredStringFlag(flags, 'environment')
-    const removed = redactRuntimeEnvironment(removeEnvironment(getDefaultUserDataPath(), selector))
+    const removed = redactRuntimeEnvironment(
+      await removeEnvironment(getDefaultUserDataPath(), selector)
+    )
     printResult(
       localSuccess({ removed }),
       json,
@@ -162,6 +175,37 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
         `Removed environment ${result.removed.name} (${result.removed.id}).`
     )
   }
+}
+
+/** Each paired machine's own WSL hosts, dialed in parallel; reads only their catalogs. */
+async function listRelayedWslHostsForCli(
+  paired: readonly { id: string; name: string; source?: string; orcadDeployment?: unknown }[]
+) {
+  if (paired.length === 0) {
+    return { hosts: [], unknown: [] }
+  }
+  const [
+    { listRelayedWslHostEntries, couldRelayWslHosts },
+    { resolveRemoteConnection },
+    transport
+  ] = await Promise.all([
+    import('./relayed-wsl-host-list.js'),
+    import('../runtime/pairing/runtime-remote-pairing.js'),
+    import('../runtime/connection/websocket-transport.js')
+  ])
+  const userDataPath = getDefaultUserDataPath()
+  return await listRelayedWslHostEntries(paired.filter(couldRelayWslHosts), {
+    resolveConnection: (environmentId) =>
+      resolveRemoteConnection(userDataPath, null, environmentId),
+    sendWithStatusPreflight: (connection, method, params, timeoutMs, validateStatus) =>
+      transport.sendWebSocketRequestWithStatusPreflight(
+        connection,
+        method,
+        params,
+        timeoutMs,
+        validateStatus
+      )
+  })
 }
 
 function describeRuntimeHost(status: RuntimeStatus): HostNameResult {

@@ -1,4 +1,4 @@
-import { LINEAR_AUTHENTICATION_ERROR } from '../../../shared/integration-credential-errors'
+import { LINEAR_AUTHENTICATION_ERROR } from '../../../shared/secure-storage/integration-credential-errors'
 import type { LinearIssue } from '../../../shared/linear/issue-types'
 import type {
   LinearCustomViewModel,
@@ -225,6 +225,7 @@ export function mapIssueForWorkspace(
     id: issue.id,
     identifier: issue.identifier,
     title: issue.title,
+    branchName: issue.branchName ?? undefined,
     description: issue.description ?? undefined,
     url: issue.url,
     state: {
@@ -269,14 +270,16 @@ export function mapCustomViewForWorkspace(
   }
   return {
     id: view.id,
+    slugId: view.slugId ?? undefined,
     workspaceId: entry.workspace.id,
     workspaceName: entry.workspace.organizationName,
     name: view.name,
     description: view.description ?? undefined,
     model,
-    url: view.slugId
-      ? `https://linear.app/${entry.workspace.organizationUrlKey}/view/${view.slugId}`
-      : undefined,
+    url:
+      view.slugId && entry.workspace.organizationUrlKey
+        ? `https://linear.app/${encodeURIComponent(entry.workspace.organizationUrlKey)}/view/${encodeURIComponent(view.slugId)}`
+        : undefined,
     color: view.color ?? undefined,
     icon: view.icon ?? undefined,
     shared: view.shared ?? undefined,

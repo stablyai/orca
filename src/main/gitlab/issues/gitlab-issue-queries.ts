@@ -1,6 +1,10 @@
-import type { ClassifiedError } from '../../../shared/classified-error'
-import type { GitLabCommentResult, GitLabIssueInfo, MRComment } from '../../../shared/gitlab-types'
-import type { IssueSourcePreference } from '../../../shared/repo-types'
+import type { ClassifiedError } from '../../../shared/errors/classified-error'
+import type {
+  GitLabCommentResult,
+  GitLabIssueInfo,
+  MRComment
+} from '../../../shared/gitlab/gitlab-types'
+import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
 import { mapGitLabIssueInfo } from '../requests/gitlab-response-mapping'
 // prettier-ignore
 import { glabApiWithHeaders, acquire, release } from '../requests/glab-request-admission'
@@ -13,7 +17,10 @@ import { parseGlabJsonList, parseGlabPaginationHeader } from '../requests/glab-a
 import type { ProjectRef } from '../projects/project-ref-parser'
 import { encodedProject } from '../projects/project-path-encoding'
 import { isTaskRepositoryIneligible } from '../../git/remotes/task-repository-eligibility'
-import { codeHostFailure, classifiedFailure } from '../../../shared/code-host-failure-copy'
+import {
+  codeHostFailure,
+  classifiedFailure
+} from '../../../shared/source-control/code-host-failure-copy'
 
 // Distinguish a confirmed empty list from fetch failure.
 export type IssueListResult = {
@@ -58,6 +65,16 @@ export async function getIssue(
 // GitLab issues have no merged state; all omits the API state parameter.
 export type IssueListState = 'opened' | 'closed' | 'all'
 
+export function issueSearchParam(query?: string): string {
+  const trimmed = query?.trim()
+  if (!trimmed) {
+    return ''
+  }
+  // GitLab text search does not interpret issue-reference syntax; use the IID filter for #N.
+  const iid = /^#(\d+)$/.exec(trimmed)?.[1]
+  return iid ? `&iids[]=${iid}` : `&search=${encodeURIComponent(trimmed)}`
+}
+
 export async function listIssues(
   repoPath: string,
   limit = 20,
@@ -66,7 +83,8 @@ export async function listIssues(
   assignee?: string,
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {},
-  page = 1
+  page = 1,
+  query?: string
 ): Promise<IssueListResult> {
   const currentPage = Number.isFinite(page) ? Math.max(1, Math.trunc(page)) : 1
   const perPage = Number.isFinite(limit) ? Math.max(1, Math.trunc(limit)) : 20
@@ -96,10 +114,11 @@ export async function listIssues(
   try {
     const stateParam = state === 'all' ? '' : `&state=${state}`
     const scopeParam = assignee === '@me' ? '&scope=assigned_to_me' : ''
+    const searchParam = issueSearchParam(query)
     const { body, headers } = await glabApiWithHeaders(
       [
         ...glabHostnameArgs(projectRef, connectionId),
-        `projects/${encodedProject(projectRef.path)}/issues?page=${currentPage}&per_page=${perPage}&order_by=updated_at&sort=desc${stateParam}${scopeParam}`
+        `projects/${encodedProject(projectRef.path)}/issues?page=${currentPage}&per_page=${perPage}&order_by=updated_at&sort=desc${stateParam}${scopeParam}${searchParam}`
       ],
       glabRepoExecOptions(repoPath, connectionId, localGitOptions)
     )

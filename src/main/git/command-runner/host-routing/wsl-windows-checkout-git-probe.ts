@@ -3,7 +3,8 @@ import { win32 } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { resolveSelectedLocalCommand } from '../../../ipc/command-path/command-path-resolver'
 import { runWslProcess, type WslResult, type WslSpec } from '../../../wsl/execution/wsl-runner'
-import { translateArgForWsl } from './wsl-path-translation'
+import { translateUncArgForWsl } from './wsl-path-translation'
+import { wslGuestShellPaths } from '../../../wsl/filesystem/wsl-guest-drive-path'
 import { acquireGitAdmission } from '../admission/git-subprocess-admission'
 import { nonInteractiveGitEnv } from '../git-environment/git-process-env'
 import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
@@ -37,6 +38,12 @@ export const SAMPLE_SCRIPT = [
   'git -C "$1" ls-files --eol | head -n "$3" | grep "^i/lf  *w/[a-z]*  *attr/ *$tab" | head -n "$2"'
 ].join('\n')
 
+/** The checkout becomes `$1` in the guest, ahead of the two limits, so a drive resolves under its own mount. */
+function sampleScript(cwd: string): string {
+  const { prelude, words } = wslGuestShellPaths([translateUncArgForWsl(cwd)], 1)
+  return `${prelude}set -- ${words[0]} "$@"\n${SAMPLE_SCRIPT}`
+}
+
 export type HostGitResult = {
   code: number | null
   stdout: string
@@ -66,7 +73,7 @@ function isNotARepository(stderr: string): boolean {
 async function defaultRunHostGit(cwd: string, args: string[]): Promise<HostGitResult> {
   const env = nonInteractiveGitEnv(process.env)
   const result = await runProcess({
-    program: resolveSelectedLocalCommand('git', { env, cwd }),
+    program: await resolveSelectedLocalCommand('git', { env, cwd }),
     args: ['-C', cwd, ...args],
     env,
     timeoutMs: HOST_PROBE_TIMEOUT_MS,
@@ -159,12 +166,8 @@ async function probeSample(
     () =>
       (deps.runWsl ?? runWslProcess)({
         distro: options.wslDistro,
-        script: SAMPLE_SCRIPT,
-        args: [
-          translateArgForWsl(options.cwd),
-          String(LINE_ENDING_SAMPLE_LIMIT),
-          String(LINE_ENDING_SCAN_LIMIT)
-        ],
+        script: sampleScript(options.cwd),
+        args: [String(LINE_ENDING_SAMPLE_LIMIT), String(LINE_ENDING_SCAN_LIMIT)],
         loginPath: 'preferred',
         timeoutMs: SAMPLE_PROBE_TIMEOUT_MS,
         maxOutputBytes: 1024 * 1024
@@ -298,9 +301,4 @@ export function pendingWslWindowsCheckoutGitConfig(
     options.signal,
     deps
   )
-}
-
-export function resetWslWindowsCheckoutProbesForTests(): void {
-  pending.clear()
-  failures.clear()
 }

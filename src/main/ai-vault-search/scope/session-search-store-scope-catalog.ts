@@ -2,18 +2,24 @@ import {
   getRepoExecutionHostId,
   normalizeExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host'
-import type { ProjectHostSetup } from '../../../shared/project-types'
+} from '../../../shared/execution-host/execution-host'
+import type { ProjectHostSetup } from '../../../shared/project/project-types'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
-import type { GlobalSettings } from '../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { readAllWorktreeMetaForHost } from '../../persistence/host-qualified-worktree-meta'
-import type { SessionSearchScopeCatalog } from './session-search-scope-catalog'
+import type {
+  SessionSearchFolderHostState,
+  SessionSearchScopeCatalog
+} from './session-search-scope-catalog'
 
 export type SessionSearchScopeStore = {
   getRepos(): readonly (SessionSearchScopeCatalog['repos'][number] & {
     connectionId?: string | null
     executionHostId?: ProjectHostSetup['hostId'] | null
+    projectGroupId?: string | null
   })[]
+  getFolderWorkspaces(): SessionSearchFolderHostState['folderWorkspaces']
+  getProjectGroups(): SessionSearchFolderHostState['projectGroups']
   getProjects(): readonly SessionSearchScopeCatalog['projects'][number][]
   getProjectHostSetups(): readonly (SessionSearchScopeCatalog['projectHostSetups'][number] & {
     hostId: ProjectHostSetup['hostId']
@@ -29,8 +35,15 @@ export function sessionSearchScopeCatalogFromStore(
   executionHostId: ExecutionHostId
 ): SessionSearchScopeCatalog {
   const settings = store.getSettings()
+  const repos = store.getRepos()
   return {
-    repos: store.getRepos().filter((repo) => getRepoExecutionHostId(repo) === executionHostId),
+    repos: repos.filter((repo) => getRepoExecutionHostId(repo) === executionHostId),
+    executionHostId,
+    readFolderHostState: () => ({
+      folderWorkspaces: store.getFolderWorkspaces(),
+      projectGroups: store.getProjectGroups(),
+      repos
+    }),
     projects: store.getProjects(),
     projectHostSetups: store
       .getProjectHostSetups()

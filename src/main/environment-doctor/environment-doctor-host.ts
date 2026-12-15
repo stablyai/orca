@@ -7,7 +7,7 @@ import {
   resolveCommandOnLocalPath
 } from '../ipc/command-path/command-path-resolver'
 import { hydrateShellPathForAgentDetection } from '../ipc/command-path/agent-detection-shell-path'
-import { buildLocalPreflightEnv } from '../ipc/preflight-local-env'
+import { buildLocalPreflightEnv } from '../ipc/preflight/preflight-local-env'
 import { detectInstalledAgents } from '../preflight/installed-agent-detection'
 import { resolveGitBashPath } from '../pty/shell-startup/git-bash'
 import {
@@ -15,6 +15,7 @@ import {
   buildWindowsRunnerScript
 } from '../workspace-hooks/setup-runner-script-text'
 import { getSetupEnvVars } from '../workspace-hooks/setup-hook-env-vars'
+import { decodeShellOutputTail } from '../windows/windows-shell-output-decoding'
 import { gitCredentialPromptGuardEnv } from '../../shared/git/commands/git-credential-prompt-env'
 import { scriptDeclaresPosixShell } from '../../shared/workspace-setup/setup-script-shebang'
 import type { EnvironmentDoctorCommandResult, EnvironmentDoctorDeps } from './environment-doctor'
@@ -86,19 +87,31 @@ export function createHostEnvironmentDoctorDeps(
           ...baseEnv(),
           ...getSetupEnvVars({ path: rootPath }, worktreePath)
         })
-        return toResult(
-          await runProcess(
-            {
-              program: bash ?? runnerPath,
-              args: bash ? [runnerPath] : [],
-              cwd: worktreePath,
-              env,
-              timeoutMs: SETUP_TIMEOUT_MS,
-              maxOutputBytes: SETUP_OUTPUT_BYTES
-            },
-            'tail'
-          )
+        // cmd.exe prints its own messages in the OEM code page, so decode the raw bytes once at the end.
+        const result = await runProcess(
+          {
+            program: bash ?? runnerPath,
+            args: bash ? [runnerPath] : [],
+            cwd: worktreePath,
+            env,
+            timeoutMs: SETUP_TIMEOUT_MS,
+            maxOutputBytes: SETUP_OUTPUT_BYTES,
+            captureStdoutAsBytes: true,
+            captureStderrAsBytes: true
+          },
+          'tail'
         )
+        return toResult({
+          ...result,
+          stdout: decodeShellOutputTail(
+            result.stdoutBytes ?? Buffer.alloc(0),
+            result.stdoutTruncated === true
+          ),
+          stderr: decodeShellOutputTail(
+            result.stderrBytes ?? Buffer.alloc(0),
+            result.stderrTruncated === true
+          )
+        })
       } finally {
         await rm(dir, { recursive: true, force: true })
       }

@@ -1,7 +1,7 @@
 import type { HostedReviewProvider } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { WorkspaceAttachmentMutation } from '../../../../../../shared/workspace-attachments/workspace-attachment-mutation'
 import { translate } from '@/i18n/i18n'
-import type { Repo } from '../../../../../../shared/repo-types'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { normalizeGitRemoteUrl } from '../../../../../../shared/git/remotes/git-remote-identity'
 import type { WorkspaceAttachment, Worktree } from '../../../../../../shared/worktree/types'
 import type { WorktreeMeta } from '../../../../../../shared/worktree/meta-types'
@@ -88,15 +88,15 @@ export function parseWorkspaceAttachmentInput(
   const jira = parseJiraIssueUrl(value)
   const linear = parseLinearIssueInput(value)
   if (/^https?:\/\//i.test(value)) {
-    const otherReview = parseOtherReviewUrl(value)
-    if (otherReview) {
-      return otherReview
-    }
     if (github) {
       return { provider: 'github', type: github.type, number: github.number, url: value }
     }
-    if (gitlab && Number.isSafeInteger(gitlab.number) && gitlab.number > 0) {
+    if (gitlab) {
       return { provider: 'gitlab', type: gitlab.type, number: gitlab.number, url: value }
+    }
+    const otherReview = parseOtherReviewUrl(value)
+    if (otherReview) {
+      return otherReview
     }
     if (jira) {
       return {
@@ -192,7 +192,8 @@ function parseOtherReviewUrl(value: string): WorkspaceAttachment | null {
   if (url.username || url.password) {
     return null
   }
-  const match = /\/(pull-requests|pullrequest|pulls)\/(\d+)\/?$/.exec(url.pathname)
+  // Why: links copied from a review's Diff, Files or Commits tab carry that tab after the number.
+  const match = /\/(pull-requests|pullrequest|pulls)\/(\d+)(?:\/.*)?$/.exec(url.pathname)
   if (!match) {
     return null
   }

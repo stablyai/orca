@@ -2,7 +2,7 @@ import { runProcess } from '@orca/process-host'
 import {
   buildWslCapturedLoginShellCommand,
   buildWslExecArgs
-} from '../../../shared/wsl-login-shell-command'
+} from '../../../shared/shell/wsl/wsl-login-shell-command'
 import { resolveWslExecutablePath } from './wsl-executable-path'
 import { resolveWslInteropSpawnCwd } from './wsl-interop-spawn-directory'
 
@@ -69,7 +69,9 @@ async function probeGuestEnvironment(
     env: { ...process.env, WSL_UTF8: '1' },
     cwd: resolveWslInteropSpawnCwd(),
     timeoutMs: Math.min(PROBE_TIMEOUT_MS, budgetMs),
-    maxOutputBytes: PROBE_MAX_OUTPUT_BYTES
+    maxOutputBytes: PROBE_MAX_OUTPUT_BYTES,
+    // Root-only kill leaves wsl.exe's Windows-side children (conhost) behind on a wedged distro.
+    terminationBarrier: true
   })
   if (result.timedOut) {
     return { kind: 'transient' }
@@ -148,11 +150,12 @@ export function getWslGuestEnvironment(
         Date.now() + (outcome.kind === 'transient' ? TRANSIENT_RETRY_MS : REJECTED_RETRY_MS)
       )
       probedWithBudget.set(key, budgetMs)
-      // Discard transient null promises so cooldown and larger-budget escape can permit a new probe.
-      if (outcome.kind === 'transient' && inFlight.get(key) === probe) {
+      return null
+    })
+    .finally(() => {
+      if (inFlight.get(key) === probe) {
         inFlight.delete(key)
       }
-      return null
     })
   inFlight.set(key, probe)
   return probe
@@ -180,15 +183,4 @@ export function peekWslGuestEnvironment(
   distro: string | undefined
 ): WslGuestEnvironment | undefined {
   return resolved.get(cacheKey(distro))
-}
-
-/** Test-only: pretend a distro has already been probed. */
-export function seedWslGuestEnvironmentForTests(
-  distro: string | undefined,
-  environment: WslGuestEnvironment
-): void {
-  const key = cacheKey(distro)
-  inFlight.set(key, Promise.resolve(environment))
-  resolved.set(key, environment)
-  retryAfter.delete(key)
 }

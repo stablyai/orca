@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
-import type { SshTarget } from '../../../../../../shared/ssh-types'
+import type { SshTarget } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
 import { useAppStore } from '@/store/index'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
 import { isConnectingSshStatus } from '../../../../ssh/ssh-connection-recoverability'
 import { formatSshUserFacingError } from './ssh-user-facing-error'
+import { appStoreActions } from '@/store/actions'
 
 type TestOutcome = { ok: true } | { ok: false; message: string }
 
@@ -20,7 +21,7 @@ export function useSshTargetTests(): {
 } {
   const t = useTranslate()
   const mountedRef = useMountedRef()
-  const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const [testingIds, setTestingIds] = useState<ReadonlySet<string>>(new Set())
   const [bulkTesting, setBulkTesting] = useState(false)
 

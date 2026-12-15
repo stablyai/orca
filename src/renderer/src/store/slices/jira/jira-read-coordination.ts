@@ -1,5 +1,5 @@
 import type { AppState } from '../../types'
-import type { GlobalSettings } from '../../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { CacheEntry } from '../../github/cache/cache-model'
 import type { JiraSlice, JiraSliceSet } from './jira-slice-contract'
 import type {
@@ -18,7 +18,7 @@ import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-h
 import type { RowLessSource } from '@/runtime/hosts/selection/default-creation-host'
 
 const CACHE_TTL = 60_000
-const MAX_CACHE_ENTRIES = 500
+const MAX_CACHE_ENTRIES = 150
 
 export type InflightJiraReadRequest<T> = {
   promise: Promise<T>

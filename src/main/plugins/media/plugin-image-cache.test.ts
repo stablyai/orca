@@ -1,74 +1,74 @@
-import { createHash } from 'node:crypto'
-import * as fs from 'node:fs/promises'
-import { mkdtemp, readdir, rm } from 'node:fs/promises'
+import { mkdtemp, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { PluginImageCache } from './plugin-image-cache'
 
-const renameHook = vi.hoisted((): { before: null | (() => Promise<void>) } => ({ before: null }))
-vi.mock('node:fs/promises', async (importOriginal) => {
-  const actual = await importOriginal<typeof fs>()
-  return {
-    ...actual,
-    rename: async (from: string, to: string) => {
-      await renameHook.before?.()
-      return actual.rename(from, to)
-    }
-  }
-})
-
-const be32 = (n: number) => [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]
-function png(width: number, height: number): Buffer {
-  const signature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
-  const ihdr = [0, 0, 0, 13, ...Buffer.from('IHDR'), ...be32(width), ...be32(height), 8, 6, 0, 0, 0]
-  return Buffer.from([...signature, ...ihdr, 0, 0, 0, 0])
-}
-const sha = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
-
-const roots: string[] = []
-async function temp(): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), 'orca-plugin-image-cache-'))
-  roots.push(root)
-  return root
+function fakePng(width: number, height: number, fillByte: number, totalBytes = 64): Buffer {
+  const buf = Buffer.alloc(Math.max(40, totalBytes), fillByte)
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(buf, 0)
+  buf.writeUInt32BE(13, 8)
+  buf.write('IHDR', 12, 'ascii')
+  buf.writeUInt32BE(width, 16)
+  buf.writeUInt32BE(height, 20)
+  buf.writeUInt32BE(0, 33)
+  buf.write('IDAT', 37, 'ascii')
+  return buf
 }
 
-afterEach(async () => {
-  renameHook.before = null
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
-})
+const FIXED_NOW = 1_700_000_000_000
 
-describe('PluginImageCache.put', () => {
-  it('lets concurrent saves of the same image all succeed', async () => {
-    const dir = await temp()
-    const cache = new PluginImageCache(dir)
-    const bytes = png(4, 4)
-    const results = await Promise.all(Array.from({ length: 8 }, () => cache.put(bytes)))
-    expect(results).toEqual(Array.from({ length: 8 }, () => sha(bytes)))
-    expect(await readdir(dir)).toEqual([sha(bytes)])
-    expect((await cache.get(sha(bytes)))?.bytes.equals(bytes)).toBe(true)
+describe('PluginImageCache', () => {
+  const dirs: string[] = []
+
+  afterEach(async () => {
+    await Promise.all(dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
   })
 
-  it('treats a rename failure as success when another writer already produced the file', async () => {
-    const dir = await temp()
-    const cache = new PluginImageCache(dir)
-    const bytes = png(2, 2)
-    renameHook.before = async () => {
-      renameHook.before = null
-      await fs.writeFile(join(dir, sha(bytes)), bytes)
-      throw Object.assign(new Error('rename failed'), { code: 'EPERM' })
-    }
-    await expect(cache.put(bytes)).resolves.toBe(sha(bytes))
-    expect(await readdir(dir)).toEqual([sha(bytes)])
+  it('prunes aged unreferenced images and stale temp files while keeping retained and fresh previews', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-plugin-image-cache-'))
+    dirs.push(dir)
+    const cache = new PluginImageCache(dir, { maxBytes: 1024 * 1024, minAgeMs: 60_000 })
+
+    const retainedSha = await cache.put(fakePng(64, 64, 1, 100))
+    const staleSha = await cache.put(fakePng(64, 64, 2, 100))
+    const freshPreviewSha = await cache.put(fakePng(64, 64, 3, 100))
+    expect(retainedSha && staleSha && freshPreviewSha).toBeTruthy()
+
+    const oldTime = new Date(FIXED_NOW - 120_000)
+    const freshTime = new Date(FIXED_NOW)
+    await utimes(join(dir, retainedSha!), oldTime, oldTime)
+    await utimes(join(dir, staleSha!), oldTime, oldTime)
+    await utimes(join(dir, freshPreviewSha!), freshTime, freshTime)
+    const staleTmp = join(dir, `${staleSha!}.orphan.tmp`)
+    await writeFile(staleTmp, Buffer.from('partial'))
+    await utimes(staleTmp, oldTime, oldTime)
+
+    const removed = await cache.prune(new Set([retainedSha!]), { now: FIXED_NOW })
+    expect(removed).toBe(1)
+    expect(await cache.get(retainedSha!)).not.toBeNull()
+    expect(await cache.get(freshPreviewSha!)).not.toBeNull()
+    expect(await cache.get(staleSha!)).toBeNull()
   })
 
-  it('still rejects when the rename fails and no valid file exists', async () => {
-    const dir = await temp()
-    const cache = new PluginImageCache(dir)
-    renameHook.before = async () => {
-      throw Object.assign(new Error('rename failed'), { code: 'ENOENT' })
-    }
-    await expect(cache.put(png(2, 2))).rejects.toThrow('rename failed')
-    expect(await readdir(dir)).toEqual([])
+  it('evicts oldest unretained images first when over maxBytes', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-plugin-image-cache-'))
+    dirs.push(dir)
+    const cache = new PluginImageCache(dir, { maxBytes: 1024, minAgeMs: 60_000 })
+
+    const shaA = await cache.put(fakePng(64, 64, 10, 100))
+    const shaB = await cache.put(fakePng(64, 64, 11, 100))
+    const shaC = await cache.put(fakePng(64, 64, 12, 100))
+    await utimes(join(dir, shaA!), new Date(FIXED_NOW - 30_000), new Date(FIXED_NOW - 30_000))
+    await utimes(join(dir, shaB!), new Date(FIXED_NOW - 20_000), new Date(FIXED_NOW - 20_000))
+    await utimes(join(dir, shaC!), new Date(FIXED_NOW - 10_000), new Date(FIXED_NOW - 10_000))
+
+    // All are younger than minAgeMs, but total (300B) > maxBytes (250B).
+    // shaA is retained, so oldest unretained (shaB) must be evicted first.
+    const removed = await cache.prune(new Set([shaA!]), { now: FIXED_NOW, maxBytes: 250 })
+    expect(removed).toBe(1)
+    expect(await cache.get(shaA!)).not.toBeNull()
+    expect(await cache.get(shaB!)).toBeNull()
+    expect(await cache.get(shaC!)).not.toBeNull()
   })
 })

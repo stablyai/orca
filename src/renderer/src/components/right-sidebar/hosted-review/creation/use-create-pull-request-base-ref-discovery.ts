@@ -3,15 +3,12 @@ import { useSourceControlScope } from '../../source-control/panel/worktree-scope
 import { translate } from '@/i18n/i18n'
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
 import { findRepoForHost } from '@/store/repos/repo-host-identity'
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host'
+import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
   getRuntimeRepoBaseRefDefault,
   searchRuntimeRepoBaseRefDetails
 } from '@/runtime/source-control/references/runtime-repo-client'
-import {
-  normalizeHostedReviewBaseRef as stripBaseRef,
-  normalizeCreateReviewBaseSearchResults
-} from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
+import { normalizeCreateReviewBaseSearchResults } from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
 
 type CreatePullRequestBaseRefDiscoveryOptions = {
   open: boolean
@@ -58,7 +55,7 @@ export function useCreatePullRequestBaseRefDiscovery({
     void getRuntimeRepoBaseRefDefault(repoHostId, repoId)
       .then((result) => {
         if (!stale && result.defaultBaseRef) {
-          setRepoDefault({ repoId, baseRef: stripBaseRef(result.defaultBaseRef) })
+          setRepoDefault({ repoId, baseRef: result.defaultBaseRef })
         }
       })
       .catch(() => undefined)

@@ -1,13 +1,16 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { Plus, X } from 'lucide-react'
-import type { VoiceSettings } from '../../../../../shared/speech-types'
+import type { VoiceSettings } from '../../../../../shared/speech/speech-types'
 import {
   MAX_DICTATION_TERMS,
   MAX_DICTATION_TERM_LENGTH,
   type DictationTerm
-} from '../../../../../shared/dictation-dictionary'
-import { getRepoExecutionHostId, type ExecutionHostId } from '../../../../../shared/execution-host'
+} from '../../../../../shared/speech/dictation/dictation-dictionary'
+import {
+  getRepoExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import { useAppStore } from '@/store'
 import { selectRepoByIdForActiveWorkspace } from '@/store/repos/active-workspace-repository'
 import { useTranslate } from '@/i18n/use-translate'
@@ -17,6 +20,7 @@ import {
   SettingsSegmentedControl,
   SettingsSubsectionHeader
 } from '../form-controls/SettingsFormControls'
+import { appStoreActions } from '@/store/actions'
 
 type VocabularyScope = 'personal' | 'repo'
 
@@ -34,7 +38,7 @@ export function VoiceVocabularySetting({
   const t = useTranslate()
   // The repo you're working in; a folder workspace has none, so only personal terms show.
   const repo = useAppStore((s) => selectRepoByIdForActiveWorkspace(s, s.activeRepoId))
-  const updateRepo = useAppStore((s) => s.updateRepo)
+  const updateRepo = appStoreActions.updateRepo
   const [chosenScope, setScope] = useState<VocabularyScope>('personal')
   // A repo write is a round trip (RPC for a remote host); the next edit builds on it, not on the stored list.
   const [pending, setPending] = useState<{

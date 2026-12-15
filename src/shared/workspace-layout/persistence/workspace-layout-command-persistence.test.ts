@@ -1,7 +1,7 @@
 // Verify disk effects: legacy row ownership/revision, distinct tab/terminal IDs and dirty-draft refusal on preview replacement.
 
 import { describe, expect, it } from 'vitest'
-import '../../execution-host'
+import '../../execution-host/execution-host'
 import { applyLayoutCommand } from '../workspace-layout-commands'
 import { build, testContext, WS } from '../commands/workspace-layout-command.test-fixture'
 import './workspace-layout-load'

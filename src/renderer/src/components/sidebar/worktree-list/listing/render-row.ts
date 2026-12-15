@@ -1,3 +1,4 @@
+import { fingerprintStringList } from '../../../../../../shared/text/string-fingerprint'
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
 
 export type RenderRow = HostSectionRow
@@ -21,5 +22,17 @@ export function getRenderRowKey(row: RenderRow): string {
   if (row.type === 'folder-workspace') {
     return row.key
   }
+  if (row.type === 'project-window-marker') {
+    return row.key
+  }
   return `wt:${row.rowKey}`
+}
+
+/** Each row key's index and a fingerprint of the key list, for restoring a virtual list's measurements. */
+export function buildRenderRowKeyIndex(rows: readonly RenderRow[]) {
+  const keys = rows.map(getRenderRowKey)
+  return {
+    rowIndexByKey: new Map(keys.map((key, index) => [key, index])),
+    restoreSignal: fingerprintStringList(keys)
+  }
 }

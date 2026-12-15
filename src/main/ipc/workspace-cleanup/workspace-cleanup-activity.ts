@@ -154,7 +154,7 @@ function parseNewestReflogEntryAt(reflog: string): number {
   return 0
 }
 
-async function readLocalWorktreeGitDir(
+export async function readLocalWorktreeGitDir(
   worktreePath: string,
   gitPath: string,
   readTextFile: ReadTextFile

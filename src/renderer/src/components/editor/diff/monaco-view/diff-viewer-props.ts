@@ -1,10 +1,12 @@
 import type { WorkspaceResource } from '@/lib/workspace/ownership/workspace-copy-owner'
-import type { LargeDiffRenderLimit } from '../../../../../../shared/large-diff-render-limit'
+import type { LargeDiffRenderLimit } from '../../../../../../shared/source-control/diff/large-diff-render-limit'
 
 export type DiffViewerProps = {
   modelKey: string
   /** Open-file ID that owns the models, so closing the file releases every view scope. */
   modelOwnerKey?: string
+  /** Pane scope ID for pendingEditorFocusRequest matching; distinct from composite modelKey. */
+  viewStateId?: string
   originalModelKey?: string
   modifiedModelKey?: string
   originalContent: string

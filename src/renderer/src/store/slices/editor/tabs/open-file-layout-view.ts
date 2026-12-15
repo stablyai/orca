@@ -1,6 +1,6 @@
 // Encode/decode nonedit OpenFile views so frames can rebuild diff/conflict/preview/check-detail tabs absent from this window.
 
-import type { EditorTabView } from '../../../../../../shared/editor-tab-view-types'
+import type { EditorTabView } from '../../../../../../shared/editor/views/editor-tab-view-types'
 import type { LayoutEditorView } from '../../../../../../shared/workspace-layout/editor-tabs/layout-editor-view'
 import { pickStoredFields } from '../../../../../../shared/workspace-layout/persistence/stored-record-fields'
 import type { OpenFile } from '../types/open-file'
@@ -33,6 +33,8 @@ function editorTabViewOf(file: OpenFile): EditorTabView | null {
       return { mode: 'conflict-review', ...pickStoredFields(file, ['conflictReview']) }
     case 'git-graph':
       return { mode: 'git-graph' }
+    case 'pull-request':
+      return { mode: 'pull-request' }
     case 'check-details':
       return { mode: 'check-details', ...pickStoredFields(file, ['checkRunDetails']) }
   }

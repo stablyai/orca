@@ -5,7 +5,7 @@ import type {
 } from './emulator-types'
 import type { EmulatorSessionState } from './emulator-bridge-types'
 import type { EmulatorBackend } from './backends/emulator-backend'
-import { withTimeout } from '../../shared/promise-timeout-fallback'
+import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import { deriveAvccUrlFromStreamUrl } from './serve-sim-detached-session'
 
 const DEVICE_LISTING_BUDGET_MS = 5_000
@@ -102,13 +102,17 @@ export class EmulatorSessionRegistry {
     return [...this.sessions.values()]
   }
 
-  clearSessionAndWorktrees(key: string): void {
+  /** Returns the worktrees whose active session it ended. */
+  clearSessionAndWorktrees(key: string): string[] {
     this.sessions.delete(key)
+    const cleared: string[] = []
     for (const [worktreeId, activeKey] of this.activeByWorktree.entries()) {
       if (activeKey === key) {
         this.activeByWorktree.delete(worktreeId)
+        cleared.push(worktreeId)
       }
     }
+    return cleared
   }
 
   /** Drop managed records whose device stopped outside Orca; true while any managed device still runs. */

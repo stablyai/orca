@@ -2,7 +2,7 @@ import { toast } from 'sonner'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host'
+} from '../../../../../../shared/execution-host/execution-host'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import type { WorkspaceSpaceWorktree } from '../../../../../../shared/workspace-disk-space/workspace-space-types'
 import type { WorkspaceSpaceChange } from '../../../../../../shared/workspace-disk-space/workspace-space-change'
@@ -13,6 +13,7 @@ import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-a
 import { getRuntimeGitStatus } from '@/runtime/source-control/git/runtime-git-status-client'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { openUncommittedEntry } from '../../../right-sidebar/source-control/listing/open-uncommitted-entry'
+import { readGitCommandFailureMessage } from '../../../right-sidebar/source-control/commit/git-command-failure-message'
 import { translate } from '@/i18n/i18n'
 
 export function openWorkspaceSpaceChange(
@@ -86,7 +87,7 @@ export async function revealWorkspaceSpaceChange(
     })
   } catch (error) {
     toast.error(translate('workspaceSpace.changes.openFailed', 'Could not open changes'), {
-      description: error instanceof Error ? error.message : String(error)
+      description: readGitCommandFailureMessage(error) ?? String(error)
     })
   }
 }

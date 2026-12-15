@@ -1,11 +1,11 @@
-import type { GroupHookCheckResult } from '../../../../shared/project-group-hooks'
-import type { OrcaHooks } from '../../../../shared/orca-yaml-hook-types'
-import type { ExecutionHostId } from '../../../../shared/execution-host'
+import type { GroupHookCheckResult } from '../../../../shared/project/groups/project-group-hooks'
+import type { OrcaHooks } from '../../../../shared/workspace-setup/orca-yaml-hook-types'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { SetupScriptImportCandidate } from '../../../../shared/workspace-setup/setup-script-imports'
 import { callRuntimeRpc } from '../rpc/calls/runtime-rpc-call'
 import { ipcOrRuntimeTargetForHostId } from '../rpc/targets/runtime-client-target'
-import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
-import { repoHooksCheckWakeParams } from '../../../../shared/repo-hooks-check-wake'
+import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { repoHooksCheckWakeParams } from '../../../../shared/workspace-setup/hooks/repo-hooks-check-wake'
 import type { SetupHooksCreateSource } from '../../../../shared/worktree/setup-hooks-create-source'
 
 /** The repo's own host: a server's runtime, or this app (with `hostId`) for local and SSH repos. */
@@ -42,7 +42,11 @@ export type IssueCommandReadResult = {
 export async function checkRuntimeHooks(
   hostId: ExecutionHostId,
   repoId: string,
-  options: { background?: boolean; createSource?: SetupHooksCreateSource } = {}
+  options: {
+    background?: boolean
+    createSource?: SetupHooksCreateSource
+    signal?: AbortSignal
+  } = {}
 ): Promise<HookCheckResult> {
   const target = getHookInspectionTarget(hostId)
   const createSource = options.createSource ? { createSource: options.createSource } : {}
@@ -58,13 +62,14 @@ export async function checkRuntimeHooks(
     target,
     'repo.hooksCheck',
     { repo: repoId, ...repoHooksCheckWakeParams(options.background), ...createSource },
-    { timeoutMs: 15_000 }
+    { timeoutMs: 15_000, ...(options.signal ? { signal: options.signal } : {}) }
   )
 }
 
 export async function inspectRuntimeSetupScriptImports(
   hostId: ExecutionHostId,
-  repoId: string
+  repoId: string,
+  options: { signal?: AbortSignal } = {}
 ): Promise<SetupScriptImportCandidate[]> {
   const target = getHookInspectionTarget(hostId)
   if (target.kind !== 'environment') {
@@ -74,7 +79,7 @@ export async function inspectRuntimeSetupScriptImports(
     target,
     'repo.setupScriptImports',
     { repo: repoId },
-    { timeoutMs: 15_000 }
+    { timeoutMs: 15_000, ...(options.signal ? { signal: options.signal } : {}) }
   )
 }
 
@@ -118,7 +123,7 @@ export async function writeRuntimeIssueCommand(
   )
 }
 
-export type { GroupHookCheckResult } from '../../../../shared/project-group-hooks'
+export type { GroupHookCheckResult } from '../../../../shared/project/groups/project-group-hooks'
 
 export async function checkRuntimeGroupHooks(
   hostId: ExecutionHostId,

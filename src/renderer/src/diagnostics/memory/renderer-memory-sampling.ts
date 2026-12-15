@@ -1,6 +1,6 @@
 /** Emit periodic renderer_memory samples and one-shot renderer_memory_highwater subsystem censuses. */
-import type { CrashReportDetailValue } from '../../../../shared/crash-reporting'
-import type { RendererProcessMemory } from '../../../../shared/renderer-process-memory'
+import type { CrashReportDetailValue } from '../../../../shared/crash-reporting/crash-reporting'
+import type { RendererProcessMemory } from '../../../../shared/crash-reporting/renderer-process-memory'
 import {
   getBrowserWebviewMemoryProfile,
   type BrowserWebviewMemoryProfile
@@ -8,6 +8,10 @@ import {
 import { recordRendererCrashBreadcrumb } from '../crash-reporting/crash-breadcrumb-recorder'
 import { compactBreadcrumbData, toMegabytes } from '../crash-reporting/crash-breadcrumb-data'
 import { collectRendererMemoryProfileCounts } from './renderer-memory-profile'
+import {
+  resetRendererInputStallSampling,
+  startRendererInputStallSampling
+} from './renderer-input-stall-sampling'
 
 const BYTES_PER_KILOBYTE = 1024
 // Why: one detailed breadcrumb per threshold names what grew before an OOM.
@@ -49,6 +53,7 @@ function accumulateLongTasks(entries: PerformanceEntry[]): void {
 }
 
 export function startRendererLongTaskSampling(): void {
+  startRendererInputStallSampling(() => rendererSurface)
   if (
     longTaskObserver ||
     typeof PerformanceObserver === 'undefined' ||
@@ -68,6 +73,7 @@ export function setRendererMemorySamplingSurface(surface: RendererSurface): void
 export function resetRendererMemorySampling(): void {
   longTaskObserver?.disconnect()
   longTaskObserver = null
+  resetRendererInputStallSampling()
   longTasks = { longTaskMs: 0, longTaskCount: 0, longestTaskMs: 0 }
   emittedHighwaterRatios.clear()
   emittedPrivateHighwaterMarks.clear()

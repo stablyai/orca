@@ -57,7 +57,7 @@ export function EditorDiffFileSurface({
   const isEditable = activeFile.diffSource === 'unstaged'
   if (diffContent.kind === 'binary') {
     if (diffContent.tooLarge) {
-      return <DiffTooLargeNotice />
+      return <DiffTooLargeNotice forConnection={diffContent.tooLargeForConnection} />
     }
     if (diffContent.isImage) {
       return (
@@ -153,6 +153,7 @@ export function EditorDiffFileSurface({
       key={`${viewStateScopeId}:${diffReloadNonce}`}
       modelKey={diffViewStateKey}
       modelOwnerKey={activeFile.id}
+      viewStateId={viewStateScopeId}
       originalModelKey={originalModelKey}
       modifiedModelKey={modifiedModelKey}
       originalContent={diffContent.originalContent}

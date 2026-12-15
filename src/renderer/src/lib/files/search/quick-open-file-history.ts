@@ -1,8 +1,9 @@
+import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
 import { useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { normalizeRuntimePathForComparison } from '../../../../../shared/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '../../../../../shared/file-access/cross-platform-path'
 import { resolveWorktreeOperationRoute } from '../../workspace/ownership/worktree-operation-route'
 
 const STORAGE_KEY = 'orca.quick-open-history.v1'
@@ -89,7 +90,11 @@ export function recordQuickOpenFileVisit(state: AppState, file: OpenFile | undef
   ) {
     return
   }
-  const scope = quickOpenHistoryScope(state, file.worktreeId, worktree.path)
+  const scope = quickOpenHistoryScope(
+    state,
+    file.worktreeId,
+    workspaceFileRoot(worktree) ?? worktree.path
+  )
   if (!scope) {
     return
   }

@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useState } from 'react'
 import { requireGitOwnerTarget } from '../sync/worktree-git-owner-target'
-import type { RuntimeClientTarget } from '../../../../../../shared/runtime-client-target'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
-import { isWslDistroNotRunningRefusal } from '../../../../../../shared/wsl-distro-not-running-refusal'
+import { isWslDistroNotRunningRefusal } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import {
   sourceControlConnectionId,
   useSourceControlScope,
   useSourceControlSectionActive
 } from '../panel/worktree-scope'
 import { getRuntimeGitSubmoduleStatus } from '@/runtime/source-control/git/runtime-git-status-client'
+import { readGitCommandFailureMessage } from '../commit/git-command-failure-message'
 import {
   getSubmoduleExpansionKey,
   isExpandableSubmoduleEntry,
@@ -114,7 +115,7 @@ export function useSourceControlSubmoduleStatus(
                   ...prev.byKey,
                   [expansionKey]: {
                     status: 'error',
-                    error: error instanceof Error ? error.message : String(error)
+                    error: readGitCommandFailureMessage(error) ?? String(error)
                   }
                 }
               }

@@ -11,8 +11,7 @@ import {
   type NativeChatLeafRoute
 } from '../../native-chat/pane/routing/native-chat-leaf-routing'
 import type { TerminalPaneTitleController } from '../titles/use-terminal-pane-title-state'
-import { readTerminalCursorLineContext } from '../../../../../shared/terminal/input/terminal-cursor-line-context'
-import { readTerminalComposerTypedText } from '../../../../../shared/terminal/input/terminal-composer-draft'
+import { readTerminalComposerDraft } from './terminal-composer-draft-read'
 
 export function useTerminalPaneChatState(controller: TerminalPaneTitleController) {
   const {
@@ -41,16 +40,16 @@ export function useTerminalPaneChatState(controller: TerminalPaneTitleController
   const {
     unifiedTabId,
     isChatViewMode,
-    unifiedTabLabel,
+    tabAgent,
     isTabPinned,
     effectiveChatViewMode,
-    runtimePaneTitlesByPaneId,
+    paneAgents,
     tabAgentTypeByLeaf,
     savedLayout,
     terminalTab,
     restoredLayout,
     expectedLayoutLeafIds
-  } = useTerminalPaneTabState({ tabId, worktreeId })
+  } = useTerminalPaneTabState({ tabId, worktreeId, paneTitles: controller.paneTitles })
   const getNativeChatLeafIds = useCallback((): string[] => {
     const mountedLeafIds = managerRef.current?.getPanes().map((pane) => pane.leafId) ?? []
     return [...new Set([...expectedLayoutLeafIds, ...mountedLeafIds])]
@@ -83,19 +82,11 @@ export function useTerminalPaneChatState(controller: TerminalPaneTitleController
       return resolveNativeChatLeafTitleAgent({
         leafId,
         panes: managerRef.current?.getPanes() ?? [],
-        runtimePaneTitlesByPaneId,
-        tabLabel: hasSingleKnownLeaf ? unifiedTabLabel : null,
-        terminalTitle: hasSingleKnownLeaf ? terminalTab?.title : null
+        paneAgents,
+        tabAgent: hasSingleKnownLeaf ? tabAgent : null
       })
     },
-    [
-      getNativeChatLeafIds,
-      getTabWideAgentHintLeafId,
-      runtimePaneTitlesByPaneId,
-      terminalTab?.title,
-      unifiedTabLabel,
-      managerRef
-    ]
+    [getNativeChatLeafIds, getTabWideAgentHintLeafId, paneAgents, tabAgent, managerRef]
   )
   const isChatEligibleForLeaf = useCallback(
     (leafId: string | null): boolean => {
@@ -231,17 +222,9 @@ export function useTerminalPaneChatState(controller: TerminalPaneTitleController
         : undefined,
     [chatLeafId, managerRef]
   )
-  const readNativeChatTerminalScreen = useCallback(
-    (): string | null => findNativeChatPane()?.serializeAddon.serialize({ scrollback: 0 }) ?? null,
-    [findNativeChatPane]
-  )
   const readNativeChatTerminalDraft = useCallback((): string | null => {
     const pane = findNativeChatPane()
-    return pane
-      ? readTerminalComposerTypedText(
-          readTerminalCursorLineContext(pane.terminal, pane.terminal.rows)
-        )
-      : null
+    return pane ? readTerminalComposerDraft(pane.terminal) : null
   }, [findNativeChatPane])
 
   return {
@@ -253,9 +236,7 @@ export function useTerminalPaneChatState(controller: TerminalPaneTitleController
     unifiedTabId,
     isChatViewMode,
     effectiveChatViewMode,
-    unifiedTabLabel,
     isTabPinned,
-    runtimePaneTitlesByPaneId,
     tabAgentTypeByLeaf,
     setTabViewMode,
     savedLayout,
@@ -272,7 +253,6 @@ export function useTerminalPaneChatState(controller: TerminalPaneTitleController
     handleToggleNativeChat,
     applyNativeChatLeafRoute,
     switchNativeChatToTerminal,
-    readNativeChatTerminalScreen,
     readNativeChatTerminalDraft
   }
 }

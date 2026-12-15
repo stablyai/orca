@@ -1,8 +1,13 @@
 import type { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
 import { seedSavedStructuredSessionTabs } from '../observations/structured-agent-session-saved-status'
 import type { StructuredAgentSessionHostDeps } from './structured-agent-session-host-types'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type {
+  AgentSessionExecutionLocation,
+  AgentSessionRecord
+} from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
+import type { AgentSessionTabVisibilityOptions } from '../../../runtime/agent-session/records/agent-session-tab-table'
 import type { StructuredAgentSessionLogger } from './structured-agent-session-logger'
 
 /** Retire durable tabs/restart offers together; advisory recovery bookkeeping must never block chat close. */
@@ -15,8 +20,7 @@ export async function setStructuredAgentSessionTabVisibility(
           sessionId: string,
           visible: boolean,
           tabId?: string,
-          check?: () => void,
-          capture?: (tabId: string | null) => void
+          options?: AgentSessionTabVisibilityOptions
         ) => Promise<void>
       }
       onSessionTabHidden?: (sessionId: string, tabId?: string) => void
@@ -26,11 +30,10 @@ export async function setStructuredAgentSessionTabVisibility(
   sessionId: string,
   visible: boolean,
   tabId?: string,
-  check?: () => void,
-  capture?: (tabId: string | null) => void
+  options?: AgentSessionTabVisibilityOptions
 ): Promise<void> {
-  await (check || capture
-    ? host.deps.store.setSessionTabVisibility(sessionId, visible, tabId, check, capture)
+  await (options
+    ? host.deps.store.setSessionTabVisibility(sessionId, visible, tabId, options)
     : host.deps.store.setSessionTabVisibility(sessionId, visible, tabId))
   if (!visible) {
     void host.restartResume.dismiss([sessionId]).catch(() => {
@@ -48,13 +51,32 @@ export type StructuredAgentSessionTab = {
   agent: AgentSessionRecord['provider']
 }
 
-type TabSessions = ReadonlyMap<
+type LocationSyncSession = {
+  journal: { identity: { workspaceId: string } }
+  params: { location: AgentSessionExecutionLocation }
+}
+
+type TabSessions = Map<
   string,
-  {
+  LocationSyncSession & {
     child?: unknown
-    params: { location: { workspaceId: string }; provider: AgentSessionRecord['provider'] }
+    params: { location: AgentSessionExecutionLocation; provider: AgentSessionRecord['provider'] }
   }
 >
+
+export function syncStructuredSessionLocationFromStore(
+  store: Pick<AgentSessionRecordStore, 'getRecord'>,
+  sessionId: string,
+  session: LocationSyncSession
+): AgentSessionRecord | null {
+  const current = store.getRecord(sessionId)
+  if (!current) {
+    return null
+  }
+  session.params = { ...session.params, location: current.location }
+  session.journal.identity.workspaceId = current.location.workspaceId
+  return current
+}
 
 export function createStructuredAgentSessionTabSurface(
   host: Parameters<typeof setStructuredAgentSessionTabVisibility>[0] & {
@@ -65,6 +87,7 @@ export function createStructuredAgentSessionTabSurface(
         | 'getSessionTabId'
         | 'showSessionTabs'
         | 'getConversation'
+        | 'getRecord'
         | 'listConversations'
         | 'listVisibleSessionIds'
         | 'isSessionTabVisible'
@@ -74,11 +97,49 @@ export function createStructuredAgentSessionTabSurface(
   sessions: TabSessions,
   delivery: Pick<
     StructuredAgentSessionClientDelivery,
-    'forgetStatus' | 'publishStatus' | 'publishSavedStatusGroup'
+    | 'forgetStatus'
+    | 'publishStatus'
+    | 'publishSavedStatusGroup'
+    | 'readStatusSummary'
+    | 'removeStatus'
   >,
   recover: (ids: readonly string[]) => Promise<void>
 ) {
   return {
+    rekeyWorkspaceLocations: (sessionIds: readonly string[]): void => {
+      const atRest: { conversation: AgentSessionConversationView; markerAt?: number }[] = []
+      for (const sessionId of sessionIds) {
+        const session = sessions.get(sessionId)
+        if (session) {
+          if (syncStructuredSessionLocationFromStore(host.deps.store, sessionId, session)) {
+            delivery.publishStatus(sessionId)
+          }
+          continue
+        }
+        if (!host.deps.store.getRecord(sessionId)) {
+          continue
+        }
+        const previous = delivery.readStatusSummary(sessionId)
+        if (previous) {
+          const conversation = host.deps.store.getConversation(sessionId)
+          delivery.forgetStatus(sessionId)
+          if (conversation && host.deps.store.isSessionTabVisible(sessionId)) {
+            const markerAt =
+              !conversation.lastTurn && previous.status !== null
+                ? previous.statusStartedAt
+                : undefined
+            atRest.push({ conversation, markerAt })
+          }
+        }
+      }
+      if (atRest.length > 0) {
+        delivery.publishSavedStatusGroup((publish) => {
+          for (const entry of atRest) {
+            publish(entry.conversation, entry.markerAt)
+          }
+        })
+      }
+    },
     listSessionTabs: (): StructuredAgentSessionTab[] =>
       host.deps.store.listVisibleSessionIds().flatMap((sessionId) => {
         const record = host.deps.store.getConversation(sessionId)
@@ -117,21 +178,23 @@ export function createStructuredAgentSessionTabSurface(
       options?: {
         deferHiddenNotice?: boolean
         check?: () => void
+        writerFence?: Int32Array
         capture?: (tabId: string | null) => void
+        /** Hide the tab but keep the chat open: it works on with no tab. */
+        background?: boolean
       }
     ): Promise<void> => {
       let actualId: string | null = null
-      await setStructuredAgentSessionTabVisibility(
-        host,
-        sessionId,
-        visible,
-        tabId,
-        options?.check,
-        (id) => {
+      await setStructuredAgentSessionTabVisibility(host, sessionId, visible, tabId, {
+        check: options?.check,
+        writerFence: options?.writerFence,
+        capture: (id) => {
           actualId = id
           options?.capture?.(id)
-        }
-      )
+        },
+        background: options?.background,
+        ...(visible ? { now: host.deps.now?.() ?? Date.now() } : {})
+      })
       if (!visible) {
         if (!options?.deferHiddenNotice) {
           notifyTabHidden(host, sessionId, actualId ?? undefined)
@@ -140,7 +203,15 @@ export function createStructuredAgentSessionTabSurface(
       delivery.publishStatus(sessionId)
       // Tab visibility and handle closure jointly determine status-row lifetime.
       if (!visible && !sessions.get(sessionId)?.child) {
-        delivery.forgetStatus(sessionId)
+        const record =
+          !options?.background && !sessions.has(sessionId)
+            ? host.deps.store.getConversation(sessionId)
+            : null
+        if (record) {
+          delivery.removeStatus([{ sessionId, agent: record.provider }])
+        } else {
+          delivery.forgetStatus(sessionId)
+        }
       }
     }
   }

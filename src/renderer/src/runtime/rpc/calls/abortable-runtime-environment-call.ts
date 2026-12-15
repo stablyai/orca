@@ -1,10 +1,17 @@
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/non-secure-context-uuid'
-import type { RuntimeRpcResponse } from '../../../../../shared/runtime-rpc-envelope'
+import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 
 export function createRuntimeRpcAbortError(): Error {
   const error = new Error('Runtime request aborted')
   error.name = 'AbortError'
   return error
+}
+
+export class RuntimeRpcDeadlineError extends Error {
+  constructor(method: string) {
+    super(`Runtime request timed out before ${method} completed`)
+    this.name = 'RuntimeRpcDeadlineError'
+  }
 }
 
 export async function callAbortableRuntimeEnvironment(
@@ -14,7 +21,10 @@ export async function callAbortableRuntimeEnvironment(
   timeoutMs: number | undefined,
   signal: AbortSignal,
   expectedEnvironmentPairingRevision?: number,
-  expectedEnvironmentRuntimeId?: string
+  expectedEnvironmentRuntimeId?: string,
+  background?: boolean,
+  wake?: boolean,
+  responseTimeoutMs?: number
 ): Promise<RuntimeRpcResponse<unknown>> {
   if (signal.aborted) {
     throw createRuntimeRpcAbortError()
@@ -25,12 +35,13 @@ export async function callAbortableRuntimeEnvironment(
     let handle: { unsubscribe: () => void } | null = null
     let settled = false
     // Subscription timeout bounds start only; retain the response deadline or connected unresponsive hosts stall forever.
+    const deadlineMs = responseTimeoutMs ?? timeoutMs
     const deadline =
-      timeoutMs === undefined
+      deadlineMs === undefined
         ? null
         : setTimeout(() => {
-            finish(() => reject(new Error(`Runtime request timed out before ${method} completed`)))
-          }, timeoutMs)
+            finish(() => reject(new RuntimeRpcDeadlineError(method)))
+          }, deadlineMs)
     const finish = (complete: () => void): void => {
       if (settled) {
         return
@@ -59,7 +70,9 @@ export async function callAbortableRuntimeEnvironment(
           params,
           timeoutMs,
           expectedEnvironmentPairingRevision,
-          expectedEnvironmentRuntimeId
+          expectedEnvironmentRuntimeId,
+          ...(background ? { background: true } : {}),
+          ...(wake ? { wake: true } : {})
         },
         {
           onResponse: (response) => finish(() => resolve(response)),

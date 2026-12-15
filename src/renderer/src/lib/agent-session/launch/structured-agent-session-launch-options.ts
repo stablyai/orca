@@ -11,7 +11,7 @@ import {
 } from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/non-secure-context-uuid'
+import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import {
   getStructuredLaunchStateBySessionId,
   subscribeStructuredAgentLaunchStatus,
@@ -32,11 +32,13 @@ import type {
   AgentSessionOptionResult
 } from '../../../../../shared/agent-session/agent-session-wire'
 import type { StructuredAgentLaunchReceipt } from './structured-agent-session-launch-recovery'
-import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { StructuredAgentSessionLaunchIntent } from './structured-agent-session-launch-intent'
 
 /** The options a launch starts with, replaced whole so readers can compare by identity. */
 export type StructuredLaunchSelection = {
+  /** Agent this launch seed belongs to; prevents applying an outgoing agent's seed after a harness switch. */
+  agent?: string
   /** The immutable create seed, until a queried host answer replaces it. */
   seed?: Readonly<Record<string, string>>
   /** Immutable action input, separate from later picker operations. */
@@ -52,6 +54,7 @@ export function initialStructuredLaunchSelection(
     return {}
   }
   return {
+    agent: intent.params.agent,
     seed: intent.seedOptions,
     ...(intent.explicitLaunchOptions ? { explicit: intent.explicitLaunchOptions } : {}),
     ...(intent.target.kind !== 'local' && !intent.seedOptions ? { seedPending: true } : {})

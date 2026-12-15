@@ -6,23 +6,39 @@ import type {
 } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import type { JournalOperationReceipt } from '../../agent-session-journal/writing/journal-row-writer'
-import type { JournalAutomaticSelection } from '../../agent-session-journal/journal-automatic-submission'
+import type {
+  JournalAutomaticAdmit,
+  JournalAutomaticSelection
+} from '../../agent-session-journal/journal-automatic-submission'
 import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
 import { restoreJournalSqlFailure } from '../../agent-session-journal/journal-sql-failure'
 import { AgentSessionJournalError } from '../../agent-session-journal/writing/journal-write-guards'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
+import { BotFailureError } from '../../../../shared/bots/bot-failure-copy'
+import { admitQueuedMessage } from './structured-agent-session-queued-mail'
+import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 export { maybeQueueStructuredAgentSessionSend } from './structured-agent-session-send-admission'
 
 export type QueuedMessageDrainDeps = {
+  assertQueuedMessageAllowed?: (sessionId: string, messageId: string) => void
+  getRecord: (sessionId: string) => AgentSessionRecord | null
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
   serialize: <T>(sessionId: string, task: () => Promise<T>) => Promise<T>
   conversationFence: (sessionId: string) => number
+  owedWork?: (sessionId: string) => Promise<boolean>
   captureSelection: (
     sessionId: string,
     journal: SqlAgentSessionJournal
   ) => Promise<JournalAutomaticSelection>
   wakeDelivery: (sessionId: string) => void
+  /** The daemon still holds this chat's agent from the last run; its attach writes and wakes the drain. */
+  keptAgentPending?: (sessionId: string) => Promise<boolean>
   submissionReceipt?: (sessionId: string) => JournalOperationReceipt
-  owed?: StructuredAgentSessionHostDeps['queuedAgentMessageOwed']
+  queuedAgentMessageOwed?: StructuredAgentSessionHostDeps['queuedAgentMessageOwed']
+  onMessageAdmitted?: StructuredAgentSessionHostDeps['onMessageAdmitted']
+  /** Unreleased, claimed picks are ignored, so gate-off dispatch stays exactly as before. */
+  isProviderSwitchReleased?: () => boolean
   logger: StructuredAgentSessionLogger
 }
 
@@ -41,6 +57,9 @@ export class StructuredAgentSessionQueuedMessageDrain {
   schedule(sessionId: string): void {
     const journal = this.disposed ? undefined : this.deps.sessions.get(sessionId)?.journal
     if (!journal) {
+      return
+    }
+    if (journal.queuedMessages.waitingCount() === 0 && journal.reopenFloor() === null) {
       return
     }
     if (this.scheduled.has(sessionId)) {
@@ -62,13 +81,49 @@ export class StructuredAgentSessionQueuedMessageDrain {
       })
   }
 
+  private admitted(
+    sessionId: string,
+    claimed: { clientMessageId: string; body: AgentJournalMessageItem; steer: boolean }
+  ): void {
+    const record = this.deps.getRecord(sessionId)
+    if (record) {
+      this.deps.onMessageAdmitted?.({
+        sessionId,
+        workspaceId: record.location.workspaceId,
+        clientMessageId: claimed.clientMessageId,
+        body: claimed.body,
+        joinsRunningTurn: claimed.steer
+      })
+    }
+  }
+
   private async step(sessionId: string): Promise<void> {
     const session = this.deps.sessions.get(sessionId)
     if (this.disposed || !session) {
       return
     }
+    // Without its kept agent the chat looks idle, and a card claimed now would start a second turn.
+    if (!session.child && (await this.deps.keptAgentPending?.(sessionId))) {
+      return
+    }
     const journal = session.journal
+    if (journal.queuedMessages.waitingCount() === 0 && journal.reopenFloor() === null) {
+      return
+    }
     const fence = this.deps.conversationFence(sessionId)
+    // A guarded host claims only the card its guard passed, asked within the claim's lane.
+    let refused: { error: unknown } | undefined
+    const admit: JournalAutomaticAdmit | undefined = this.deps.assertQueuedMessageAllowed
+      ? (card) => {
+          try {
+            admitQueuedMessage(this.deps, sessionId, card.messageId, card.body)
+            return true
+          } catch (error) {
+            refused = { error }
+            return false
+          }
+        }
+      : undefined
     const result = await journal.claimAutomaticSubmission(
       { clientMessageId: createStructuredAgentSessionOperationId(randomUUID), fence },
       async () => {
@@ -78,10 +133,36 @@ export class StructuredAgentSessionQueuedMessageDrain {
         }
         return selection
       },
-      (source) => this.deps.owed?.(sessionId, source) ?? 'owed',
-      this.deps.submissionReceipt?.(sessionId)
+      (source) => this.deps.queuedAgentMessageOwed?.(sessionId, source) ?? 'owed',
+      this.deps.submissionReceipt?.(sessionId),
+      admit,
+      async () => {
+        const owes = (await this.deps.owedWork?.(sessionId)) ?? false
+        // Asked mid-claim: a quit or close meanwhile cancels the claim, as after the capture.
+        if (this.disposed || this.deps.sessions.get(sessionId) !== session) {
+          throw new AgentSessionJournalError('journal_closed', 'queued delivery was cancelled')
+        }
+        return owes
+      }
     )
+    if (result.kind === 'needs-admission') {
+      // A card whose turn ended for good returns as stopped; any other refusal is held as a failed send.
+      const turnEnded =
+        refused?.error instanceof BotFailureError &&
+        refused.error.data.botFailure.code === 'groupTurnInactive'
+      await (turnEnded
+        ? journal.queuedMessages.returnStopped([result.messageId])
+        : journal.queuedMessages.hold({
+            messageIds: [result.messageId],
+            reason: QUEUED_MESSAGE_PAUSED_SEND_FAILED
+          }))
+      throw refused?.error ?? new Error('queued message was not admitted')
+    }
     if (result.kind === 'claimed') {
+      // A picked card is told at its handover, whatever agent the chat is on by then.
+      if (!(this.deps.isProviderSwitchReleased?.() && result.targetSelection)) {
+        this.admitted(sessionId, result)
+      }
       this.deps.wakeDelivery(sessionId)
     } else if (result.kind === 'failed') {
       throw restoreJournalSqlFailure(result.failure)

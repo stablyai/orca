@@ -1,14 +1,14 @@
-import { getDefaultWorkspaceSession } from '../../../shared/constants'
-import type { ExecutionHostId } from '../../../shared/execution-host'
+import { isRecordedWslMovedRepo } from '../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
+import { getDefaultWorkspaceSession } from '../../../shared/orca-profiles/constants'
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
-import { parseWorkspaceKey } from '../../../shared/workspace-scope'
-import { SESSION_FIELDS_PRUNED_BY_OWNER_KEY } from './profile-project-session-field-disposition'
-import { markdownFileIdCandidates } from './profile-session-markdown-transfer'
+import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import {
-  isRepoWorktreeId,
-  ownerKeyBelongsToRepo,
-  removeRepoWorktreeRecord
-} from './profile-project-worktree-identity'
+  SESSION_FIELDS_PRUNED_BY_OWNER_KEY,
+  sessionFieldsRemovedWithWorkspace
+} from './profile-project-session-field-disposition'
+import { removeWorkspaceSessionOwners } from '../../persistence/restoring-sessions/session-owner-removal'
+import { isRepoWorktreeId, ownerKeyBelongsToRepo } from './profile-project-worktree-identity'
 
 function mergeTerminalTopologyRevisions(
   base: Record<string, number> | undefined,
@@ -137,89 +137,93 @@ export function removeRepoFromHostWorkspaceSessions(
   sessions: Partial<Record<ExecutionHostId, WorkspaceSessionState>> | undefined,
   repoId: string
 ): Partial<Record<ExecutionHostId, WorkspaceSessionState>> {
-  const next: Partial<Record<ExecutionHostId, WorkspaceSessionState>> = {}
-  for (const [hostId, session] of Object.entries(sessions ?? {})) {
-    next[hostId as ExecutionHostId] = removeRepoFromWorkspaceSession(session, repoId)
+  // A moved repo's id names its host's live workspaces too; removing the local row spares them.
+  if (isRecordedWslMovedRepo(repoId)) {
+    return sessions ?? {}
   }
-  return next
+  let next: Partial<Record<ExecutionHostId, WorkspaceSessionState>> | null = sessions ? null : {}
+  for (const [hostId, session] of Object.entries(sessions ?? {})) {
+    const updated = removeRepoFromWorkspaceSession(session, repoId)
+    if (next) {
+      Reflect.set(next, hostId, updated)
+    } else if (updated !== session) {
+      next = { ...sessions }
+      Reflect.set(next, hostId, updated)
+    }
+  }
+  return next ?? sessions ?? {}
 }
 
 export function removeRepoFromWorkspaceSession(
   session: WorkspaceSessionState | undefined,
   repoId: string
 ): WorkspaceSessionState {
-  const next = structuredClone(session ?? getDefaultWorkspaceSession())
-  const removedTerminalTabIds = new Set<string>()
-  const removedMarkdownFileIds = new Set<string>()
-  for (const [ownerKey, files] of Object.entries(next.openFilesByWorktree ?? {})) {
-    if (!ownerKeyBelongsToRepo(ownerKey, repoId)) {
-      continue
-    }
-    for (const file of files) {
-      markdownFileIdCandidates(file.filePath, ownerKey, file.runtimeEnvironmentId).forEach((id) =>
-        removedMarkdownFileIds.add(id)
-      )
-    }
-  }
-  for (const [ownerKey, tabs] of Object.entries(next.tabsByWorktree)) {
-    if (!ownerKeyBelongsToRepo(ownerKey, repoId)) {
-      continue
-    }
-    tabs.forEach((tab) => removedTerminalTabIds.add(tab.id))
-    delete next.tabsByWorktree[ownerKey]
-  }
-  for (const tabId of removedTerminalTabIds) {
-    delete next.terminalLayoutsByTabId[tabId]
-    delete next.localOnlyScrollbackByTabId?.[tabId]
-  }
-  const removedBrowserWorkspaceIds = new Set<string>()
-  for (const [ownerKey, workspaces] of Object.entries(next.browserTabsByWorktree ?? {})) {
-    if (!ownerKeyBelongsToRepo(ownerKey, repoId)) {
-      continue
-    }
-    workspaces.forEach((workspace) => removedBrowserWorkspaceIds.add(workspace.id))
-    delete next.browserTabsByWorktree![ownerKey]
-  }
-  if (next.browserPagesByWorkspace) {
-    for (const workspaceId of removedBrowserWorkspaceIds) {
-      delete next.browserPagesByWorkspace[workspaceId]
+  const base = session ?? getDefaultWorkspaceSession()
+  // Workspace removal owns the per-workspace field census, including tab, pane and file entries;
+  // the rules below cover keys no workspace owner names (bare repo IDs, orphaned rows).
+  const ownerKeys = new Set<string>()
+  for (const field of [
+    'tabsByWorktree',
+    'browserTabsByWorktree',
+    ...sessionFieldsRemovedWithWorkspace('ownerKey')
+  ] as const) {
+    for (const ownerKey of Object.keys(base[field] ?? {})) {
+      if (ownerKeyBelongsToRepo(ownerKey, repoId)) {
+        ownerKeys.add(ownerKey)
+      }
     }
   }
+  const afterOwners = ownerKeys.size > 0 ? removeWorkspaceSessionOwners(base, ownerKeys)! : base
+  let next: WorkspaceSessionState | null = null
+  const draft = (): WorkspaceSessionState => (next ??= { ...afterOwners })
   for (const field of SESSION_FIELDS_PRUNED_BY_OWNER_KEY) {
-    const record = next[field] as Record<string, unknown> | undefined
-    ;(next as Record<string, unknown>)[field] = removeRepoWorktreeRecord(record, repoId)
+    const raw: unknown = (next ?? afterOwners)[field]
+
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+      continue
+    }
+    let copy: Record<string, unknown> | null = null
+    for (const key of Object.keys(raw)) {
+      if (ownerKeyBelongsToRepo(key, repoId)) {
+        copy ??= { ...raw }
+        delete copy[key]
+      }
+    }
+    if (copy) {
+      Reflect.set(draft(), field, copy)
+    }
   }
-  if (next.markdownFrontmatterVisible) {
-    next.markdownFrontmatterVisible = Object.fromEntries(
-      Object.entries(next.markdownFrontmatterVisible).filter(
-        ([fileId]) => !removedMarkdownFileIds.has(fileId)
-      )
-    )
+  if (afterOwners.terminalSurfaceTombstonesByPaneKey) {
+    const tombstones = afterOwners.terminalSurfaceTombstonesByPaneKey
+
+    let copy: typeof tombstones | null = null
+    for (const [key, tombstone] of Object.entries(tombstones)) {
+      if (ownerKeyBelongsToRepo(tombstone.worktreeId, repoId)) {
+        copy ??= { ...tombstones }
+        delete copy[key]
+      }
+    }
+    if (copy) {
+      draft().terminalSurfaceTombstonesByPaneKey = copy
+    }
   }
-  if (next.terminalSurfaceTombstonesByPaneKey) {
-    next.terminalSurfaceTombstonesByPaneKey = Object.fromEntries(
-      Object.entries(next.terminalSurfaceTombstonesByPaneKey).filter(
-        ([, tombstone]) => !ownerKeyBelongsToRepo(tombstone.worktreeId, repoId)
-      )
-    )
+  if (afterOwners.activeWorktreeId && isRepoWorktreeId(repoId, afterOwners.activeWorktreeId)) {
+    draft().activeWorktreeId = null
   }
-  if (next.terminalPtyIncarnationsByPaneKey) {
-    next.terminalPtyIncarnationsByPaneKey = Object.fromEntries(
-      Object.entries(next.terminalPtyIncarnationsByPaneKey).filter(([paneKey]) => {
-        const separator = paneKey.lastIndexOf(':')
-        return separator < 1 || !removedTerminalTabIds.has(paneKey.slice(0, separator))
-      })
-    )
-  }
-  if (next.activeWorktreeId && isRepoWorktreeId(repoId, next.activeWorktreeId)) {
-    next.activeWorktreeId = null
-  }
-  const activeScope = next.activeWorkspaceKey ? parseWorkspaceKey(next.activeWorkspaceKey) : null
+  const activeScope = afterOwners.activeWorkspaceKey
+    ? parseWorkspaceKey(afterOwners.activeWorkspaceKey)
+    : null
   if (activeScope?.type === 'worktree' && isRepoWorktreeId(repoId, activeScope.worktreeId)) {
-    next.activeWorkspaceKey = null
+    draft().activeWorkspaceKey = null
   }
-  next.activeWorktreeIdsOnShutdown = next.activeWorktreeIdsOnShutdown?.filter(
-    (worktreeId) => !isRepoWorktreeId(repoId, worktreeId)
-  )
-  return next
+  if (
+    afterOwners.activeWorktreeIdsOnShutdown?.some((worktreeId) =>
+      isRepoWorktreeId(repoId, worktreeId)
+    )
+  ) {
+    draft().activeWorktreeIdsOnShutdown = afterOwners.activeWorktreeIdsOnShutdown?.filter(
+      (worktreeId) => !isRepoWorktreeId(repoId, worktreeId)
+    )
+  }
+  return next ?? afterOwners
 }

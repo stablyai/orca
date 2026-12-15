@@ -23,7 +23,7 @@ import {
   type StepOutcome
 } from '../../../../../../shared/source-control/checks/pr-check-step-status'
 import { formatJobsForClipboard } from '../actions/check-run-clipboard-text'
-import { CheckRunCopyButton } from './CheckRunCopyButton'
+import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -99,14 +99,14 @@ function OtherJobSteps({
       className="mt-1"
     >
       <CollapsibleTrigger asChild>
-        <Button type="button" variant="ghost" size="xs" className="w-full justify-start">
+        <Button type="button" variant="ghost" size="xs" className="w-full min-w-0 justify-start">
+          <span className="min-w-0 truncate">{summary}</span>
           <ChevronDown
             className={cn(
               'size-3.5 shrink-0 transition-transform motion-reduce:transition-none',
               !open && '-rotate-90'
             )}
           />
-          <span>{summary}</span>
         </Button>
       </CollapsibleTrigger>
       <CollapsibleContent animation="height">
@@ -250,7 +250,7 @@ export function CheckRunJobs({
             ? t('auto.components.editor.CheckRunDetailsPanel.066fedd446', 'Failed jobs')
             : t('auto.components.editor.CheckRunDetailsPanel.49731703ea', 'Jobs')}
         </div>
-        <CheckRunCopyButton
+        <CopyTextButton
           text={clipboardText}
           label={t('auto.components.editor.CheckRunJobs.copy', 'Copy jobs')}
         />
