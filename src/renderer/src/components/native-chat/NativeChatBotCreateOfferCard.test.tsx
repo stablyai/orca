@@ -304,6 +304,14 @@ it('opens the prefilled edit dialog from the header pencil by keyboard', async (
   expect(screen.getByDisplayValue('Ledger')).toBeTruthy()
 })
 
+it("uses the proposer's agent when an offer omits --agent", async () => {
+  card({ ...offer, proposal: { ...offer.proposal, agent: undefined } })
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+  await screen.findByRole('dialog', { name: 'New bot' })
+  expect(screen.getByText('Claude')).toBeTruthy()
+  expect(screen.queryByText('Chat default')).toBeNull()
+})
+
 it('does not create an offer when Edit wins the same-frame race', async () => {
   card()
   const edit = screen.getByRole<HTMLButtonElement>('button', { name: 'Edit' })
