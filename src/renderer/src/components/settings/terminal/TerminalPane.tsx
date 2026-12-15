@@ -12,7 +12,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../../ui/co
 import { cn } from '@/lib/class-names'
 import { SettingsSectionStack } from '../section-layout/SettingsSectionStack'
 import { matchesSettingsSearch } from '../search/settings-search'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isMacUserAgent, isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { getManageSessionsSearchEntries } from './session-management/manage-sessions-search'
@@ -73,7 +73,7 @@ export function TerminalPane({
   isWindowsTerminalHost = false
 }: TerminalPaneProps): React.JSX.Element {
   const t = useTranslate()
-  const searchQuery = useAppStore((state) => state.settingsSearchQuery)
+  const searchQuery = useAppStoreKey('settingsSearchQuery')
   const isWindows = isWindowsUserAgent()
   const showPosixShellSettings = !(isLocalWindowsHost ?? isWindows)
   const showWindowsShellSettings = !showPosixShellSettings || isWindowsTerminalHost

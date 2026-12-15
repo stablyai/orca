@@ -200,7 +200,7 @@ export type PersistedUIState = {
   /** User template for footer usage text; empty template keeps the built-in rendering. */
   statusBarUsageFormat?: StatusBarUsageFormat
   dismissedUpdateVersion: string | null
-  /** Version when the sign-out notice was seen or dismissed; any value suppresses future appearances. */
+  /** Sign-out event id (or legacy app version) for which the sign-out notice was seen or dismissed. */
   dismissedUnexpectedSignoutVersion?: string | null
   lastUpdateCheckAt: number | null
   /** Dev-only update channel override; absent means the build's own channel. */

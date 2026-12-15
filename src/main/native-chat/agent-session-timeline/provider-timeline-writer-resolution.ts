@@ -68,6 +68,7 @@ export type ProviderTimelineWrittenItem = {
 export type ProviderTimelineTurnVerdict =
   | { kind: 'resolved'; item: ProviderTimelineWrittenItem }
   | { kind: 'dropped'; reason: 'turn-settled'; turnItemId: string }
+  | { kind: 'dropped'; reason: 'request-pending' }
   | { kind: 'dropped' }
 
 export type ProviderTimelineSettlementResolution =
@@ -147,7 +148,7 @@ export function resolveProviderTimelineRequestOpen(
   }
   const { held, next } = providerTimelineRequestRows(resolution.request, view.itemBody)
   if (held && pendingPrompt(view.itemBody(held.itemId))) {
-    return { kind: 'dropped' }
+    return { kind: 'dropped', reason: 'request-pending' }
   }
   return { kind: 'resolved', item: { identity: next.identity, body: resolution.body } }
 }

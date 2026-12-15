@@ -31,6 +31,7 @@ import { useBotHostNeedsBot } from '@/lib/bot-host-page'
 import { botHostNeedsBotMessage } from '@/components/bots/bot-host-copy'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
   toRuntimeExecutionHostId,
@@ -366,7 +367,7 @@ function ComposioKeySection({
 /** The servers this computer is paired to and the hosts of agents shared with it, each with its
  *  switch for messages to bots here. */
 function LocalPairedServers(): React.JSX.Element | null {
-  const environments = useAppStore((state) => state.runtimeEnvironments)
+  const environments = useAppStoreKey('runtimeEnvironments')
   const sharedIds = useSharedBotHosts().map((host) => host.environmentId)
   const { servers, setAccess } = usePairedServerAgentAccess([
     ...environments.map((environment) => environment.id),
@@ -394,7 +395,7 @@ function LocalPairedServers(): React.JSX.Element | null {
 /** This computer's group: its connectors, Google and Composio key; its switch is at the top. */
 function LocalGroup({ computer }: { computer: BotSettingsComputer }): React.JSX.Element {
   const t = useTranslate()
-  const email = useAppStore((state) => state.orcaProfileAuthStatus?.cloud?.email ?? null)
+  const email = useAppStoreKey('orcaProfileAuthStatus', (s) => s?.cloud?.email ?? null)
   return (
     <SettingsGroup icon={Laptop} title={computer.name} detail={email}>
       <ComputerBots computer={computer} />
