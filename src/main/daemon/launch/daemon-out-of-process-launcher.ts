@@ -100,11 +100,13 @@ export function createOutOfProcessLauncher(
 
     const preserveDaemon = async (
       mode?: 'degraded-new-pty-fallback',
-      overrides?: { adopted?: boolean; shutdown?: () => Promise<void> }
+      reusedClient?: DaemonClient
     ): Promise<DaemonProcessHandle> => {
-      const connectedClient = adoptionClient ?? undefined
-      adoptionClient = null
-      return leaseHandle(createPreservedDaemonHandle(runtimeDir, pidPath, { mode, ...overrides }), {
+      const connectedClient = reusedClient ?? adoptionClient ?? undefined
+      if (!reusedClient) {
+        adoptionClient = null
+      }
+      return leaseHandle(createPreservedDaemonHandle(runtimeDir, pidPath, { mode }), {
         connectedClient
       })
     }
