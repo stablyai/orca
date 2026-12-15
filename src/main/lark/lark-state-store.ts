@@ -224,6 +224,11 @@ export class LarkStateStore {
     return this.pendingStatusCards.has(pairKey(appId, messageId))
   }
 
+  getPendingStatusCard(appId: string, messageId: string): LarkPendingStatusCard | undefined {
+    const entry = this.pendingStatusCards.get(pairKey(appId, messageId))
+    return entry ? { ...entry, deliveryIds: [...entry.deliveryIds] } : undefined
+  }
+
   removePendingStatusCard(appId: string, messageId: string): boolean {
     const removed = this.pendingStatusCards.delete(pairKey(appId, messageId))
     if (removed) {

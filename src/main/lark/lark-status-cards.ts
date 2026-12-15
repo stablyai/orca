@@ -270,7 +270,11 @@ export async function sweepOrphanLarkStatusCards(
     return
   }
   const account = larkReplyAccount(appId)
-  const rows = await journal.read()
+  const keys = [...new Set(candidates.flatMap((card) => card.deliveryIds))].map((deliveryId) => ({
+    account,
+    deliveryId
+  }))
+  const rows = keys.length > 0 ? await journal.read(undefined, { keys }) : []
   const owedDeliveries = new Set(
     rows.filter((row) => row.account === account).map((row) => row.deliveryId)
   )

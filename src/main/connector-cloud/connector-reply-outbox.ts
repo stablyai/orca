@@ -14,6 +14,7 @@ import type {
   JournalConnectorReplyCutRows,
   JournalConnectorReplyFill,
   JournalConnectorReplyKey,
+  JournalConnectorReplyReadOptions,
   JournalConnectorReplyRetryRows,
   JournalConnectorReplyRow
 } from '../../shared/agent-session/journal/journal-connector-reply'
@@ -24,7 +25,10 @@ import { outcomeSentence } from './connector-reply-outcome-sentence'
 import type { ConnectorReplyBody } from './connector-replies'
 
 export type ConnectorReplyJournal = {
-  read(sessionId?: string): Promise<JournalConnectorReplyRow[]>
+  read(
+    sessionId?: string,
+    options?: JournalConnectorReplyReadOptions
+  ): Promise<JournalConnectorReplyRow[]>
   /** One page of an account's filled, unsent rows after a delivery id, in delivery id order. */
   readOwed(
     account: string,

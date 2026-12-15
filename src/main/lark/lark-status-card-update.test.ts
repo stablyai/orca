@@ -2,7 +2,10 @@ import { mkdirSync, mkdtempSync, rmdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
+import type {
+  JournalConnectorReplyReadOptions,
+  JournalConnectorReplyRow
+} from '../../shared/agent-session/journal/journal-connector-reply'
 import { setSecretStore } from '../../shared/secure-storage/secret-store'
 import { makeTestBot } from '../bots/bot.test-fixture'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
@@ -65,6 +68,10 @@ describe('LarkHostService in-place status card updates against FakeLarkServer', 
       patchError?: { httpStatus: number; code: number; msg: string }
       sendErrors?: { msgType?: string; httpStatus: number; code: number; msg: string }[]
       persistState?: boolean
+      onJournalRead?: (
+        sessionId: string | undefined,
+        options: JournalConnectorReplyReadOptions | undefined
+      ) => void
       onJournalSent?: (keys: readonly { account: string; deliveryId: string }[]) => void
     } = {}
   ) {
@@ -111,7 +118,14 @@ describe('LarkHostService in-place status card updates against FakeLarkServer', 
     } as unknown as ExternalConversationSeam
 
     const journal: ConnectorReplyJournal = {
-      read: async () => [...rows],
+      read: async (sessionId, readOptions) => {
+        options.onJournalRead?.(sessionId, readOptions)
+        if (readOptions?.keys) {
+          const wanted = new Set(readOptions.keys.map((k) => `${k.account}\0${k.deliveryId}`))
+          return rows.filter((r) => wanted.has(`${r.account}\0${r.deliveryId}`))
+        }
+        return [...rows]
+      },
       readOwed: async (account) =>
         rows.filter((r) => r.account === account && r.fill !== undefined),
       fillOutcomes: async () => true,
@@ -628,13 +642,13 @@ describe('LarkHostService in-place status card updates against FakeLarkServer', 
     const card = await waitForPendingCard(service, 'om_dm_disk_fail')
     await service.stateStore.flush()
 
-    // Let pre-PATCH flush succeed, then break disk writes during the post-PATCH confirmation flush.
+    // Break disk writes during the post-PATCH confirmation flush.
     const realFlush = service.stateStore.flush.bind(service.stateStore)
     let strictFlushCalls = 0
     vi.spyOn(service.stateStore, 'flush').mockImplementation(async (options) => {
       if (options?.throwOnError) {
         strictFlushCalls += 1
-        if (strictFlushCalls === 2) {
+        if (strictFlushCalls === 1) {
           rmSync(statePath, { force: true })
           mkdirSync(statePath)
         }
@@ -660,7 +674,7 @@ describe('LarkHostService in-place status card updates against FakeLarkServer', 
     })
     service.repliesFilled()
 
-    await vi.waitFor(() => expect(strictFlushCalls).toBeGreaterThanOrEqual(3))
+    await vi.waitFor(() => expect(strictFlushCalls).toBeGreaterThanOrEqual(2))
     await vi.waitFor(() =>
       expect(server.ops.some((op) => op.kind === 'patch' && op.messageId === card.messageId)).toBe(
         true
@@ -680,5 +694,71 @@ describe('LarkHostService in-place status card updates against FakeLarkServer', 
     ).toHaveLength(1)
     expect(server.ops.filter((op) => op.kind === 'send')).toHaveLength(1)
     expect(server.ops.filter((op) => op.kind === 'delete')).toEqual([])
+  })
+
+  it('uses at most one strict flush, O(1) card lookup during patch, and a key-filtered sweep read per reply', async () => {
+    const journalReads: {
+      sessionId: string | undefined
+      options: JournalConnectorReplyReadOptions | undefined
+    }[] = []
+    const { server, service, waitForPendingCard, rows } = await createHarness({
+      persistState: true,
+      onJournalRead: (sessionId, options) => {
+        journalReads.push({ sessionId, options })
+      }
+    })
+    const externalId = larkConversationExternalId(APP_SCOUT, 'oc_dm_perf')
+
+    await server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
+      sender: { sender_id: { open_id: 'ou_owner_ada' }, sender_type: 'user' },
+      message: {
+        message_id: 'om_dm_perf_1',
+        chat_id: 'oc_dm_perf',
+        chat_type: 'p2p',
+        message_type: 'text',
+        content: JSON.stringify({ text: 'check flush and sweep cost' })
+      }
+    })
+    const card = await waitForPendingCard(service, 'om_dm_perf_1')
+    await service.stateStore.flush()
+
+    const flushSpy = vi.spyOn(service.stateStore, 'flush')
+    const listSpy = vi.spyOn(service.stateStore, 'listPendingStatusCards')
+
+    rows.push({
+      account: larkReplyAccount(APP_SCOUT),
+      deliveryId: 'om_dm_perf_1',
+      conversation: { source: 'lark', externalId },
+      sessionId: 'sess_perf',
+      epoch: 'ep_1',
+      messageId: 'm_perf_1',
+      queued: false,
+      fill: {
+        outcome: 'answered',
+        answerDeliveryId: 'om_dm_perf_1',
+        prose: 'Single flush and filtered sweep.',
+        tookMs: 2_000,
+        filledAt: 1_700_000_002_000
+      }
+    })
+    service.repliesFilled()
+
+    await vi.waitFor(() => expect(rows).toEqual([]))
+    await vi.waitFor(() =>
+      expect(service.stateStore.getPendingStatusCard(APP_SCOUT, card.messageId)).toBeUndefined()
+    )
+
+    const strictFlushes = flushSpy.mock.calls.filter(([opts]) => opts?.throwOnError === true)
+    expect(strictFlushes).toHaveLength(1)
+    expect(journalReads).toEqual([
+      {
+        sessionId: undefined,
+        options: {
+          keys: [{ account: larkReplyAccount(APP_SCOUT), deliveryId: 'om_dm_perf_1' }]
+        }
+      }
+    ])
+    // Once to claim the turn's card (scoped to externalId) and once for the post-ack sweep; never inside patch.
+    expect(listSpy.mock.calls).toEqual([[APP_SCOUT, externalId], [APP_SCOUT]])
   })
 })
