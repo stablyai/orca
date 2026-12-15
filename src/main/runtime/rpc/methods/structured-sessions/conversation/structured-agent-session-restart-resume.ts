@@ -103,7 +103,10 @@ export const STRUCTURED_AGENT_SESSION_RESTART_RESUME_METHODS = [
         }
       }
       const { continued, answer } = await launch.done
-      launch.markAnswered()
+      // 'settled' is a paired client following along; the server's own window still gets the run.
+      if (params.until !== 'settled') {
+        launch.markAnswered()
+      }
       if (!answer) {
         return { continuedSessionIds: [...continued] }
       }

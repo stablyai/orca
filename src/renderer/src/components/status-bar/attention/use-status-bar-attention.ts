@@ -144,7 +144,10 @@ export function useStatusBarAttention(): StatusBarAttention {
     runtimes.forEach((runtime, index) => {
       const snapshot = remote[index]
       if (snapshot) {
-        const summary = summarizeResumeHost(snapshot.offer, snapshot.run)
+        // A server resuming its own agents stays quiet until it reports what it left.
+        const run =
+          snapshot.run?.startedBy === 'launch' && snapshot.run.inFlight ? null : snapshot.run
+        const summary = summarizeResumeHost(snapshot.offer, run)
         all.push({
           key: runtime.environment.id,
           name: runtime.environment.name,

@@ -1,6 +1,12 @@
 import type { RuntimeEnvironmentStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { HostOfferRead } from './native-chat-restart-host-offer'
+import {
+  readRestartHostLaunchTaken,
+  type HostOfferRead,
+  type NativeChatRestartOffer
+} from './native-chat-restart-host-offer'
+import type { ResumeCandidate } from '../tree/native-chat-resume-on-restart-grouping'
+import type { ResumeRun } from '../runs/native-chat-resume-run'
 
 export const RESTART_READ_RETRY_DELAYS_MS = [100, 250, 500] as const
 
@@ -31,12 +37,31 @@ export function remoteRestartRuntimeId(status: RuntimeEnvironmentStatus | undefi
   return verified ? status?.status?.runtimeId : undefined
 }
 
+/** A server's own launch resume brought every agent back and left none to offer: nothing to report. */
+export function remoteLaunchClean(
+  target: RuntimeClientTarget,
+  run: ResumeRun,
+  offer: NativeChatRestartOffer
+): boolean {
+  return (
+    target.kind !== 'local' &&
+    run.startedBy === 'launch' &&
+    !run.inFlight &&
+    offer.candidates.length + offer.failed.length === 0 &&
+    (run.continued ?? []).every((entry) => entry.outcome === 'continued')
+  )
+}
+
 /** Contact attempts belong to one occurrence; only a confirmed observation spends its first offer. */
 export function createRemoteRestartOfferLifecycle({
+  target,
+  followHostLaunch,
   read,
   requestDialog,
   currentAction
 }: {
+  target: RuntimeClientTarget
+  followHostLaunch: (ids: readonly string[], taken: readonly ResumeCandidate[]) => Promise<void>
   read: (current: () => boolean) => Promise<HostOfferRead>
   requestDialog: () => void
   currentAction: () => number
@@ -52,8 +77,25 @@ export function createRemoteRestartOfferLifecycle({
   }
   async function discover() {
     const token = (attempt = {})
-    const issued = currentAction()
+    let issued = currentAction()
     const current = () => attempt === token && currentAction() === issued
+    // The server resumes its own agents first; wait for that, so only what it left is offered.
+    if (!observed) {
+      const taken = await readRestartHostLaunchTaken(target)
+      if (!current()) {
+        return
+      }
+      if (taken !== 'unsupported' && taken.length > 0) {
+        await followHostLaunch(
+          taken.map((row) => row.sessionId),
+          taken
+        )
+        if (attempt !== token) {
+          return
+        }
+        issued = currentAction()
+      }
+    }
     for (const delay of [0, ...RESTART_READ_RETRY_DELAYS_MS]) {
       if (delay) {
         await new Promise<void>((resolve) => {

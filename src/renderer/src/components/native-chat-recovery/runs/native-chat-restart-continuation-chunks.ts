@@ -2,6 +2,7 @@ import type { ResumeFailure } from '../tree/native-chat-resume-on-restart-groupi
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { createRuntimeRpcAbortError } from '@/runtime/rpc/calls/abortable-runtime-environment-call'
+import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import {
   failedFrom,
   type HostOfferRead,
@@ -61,7 +62,12 @@ export async function continueRestartChunks(
         owner.followHostLaunch
           ? 'agentSession.restartLaunchSettled'
           : 'agentSession.restartContinue',
-        owner.followHostLaunch ? {} : { sessionIds: chunk },
+        // A paired client leaves the launch answer for the server's own window.
+        owner.followHostLaunch
+          ? target.kind === 'local'
+            ? {}
+            : { until: 'settled' }
+          : { sessionIds: chunk },
         {
           beforeSend: () => {
             if (!owner.current()) {
@@ -96,6 +102,11 @@ export async function continueRestartChunks(
       if (!owner.current()) {
         break
       }
+      // An older server can't be followed without taking its window's answer; leave its run be.
+      if (owner.followHostLaunch && rpcInvalidArgument(error)) {
+        result.attempted.length = 0
+        break
+      }
       console.warn('[native-chat-resume] continuation reply unavailable', error)
       result.continued.push(
         ...chunk.map((sessionId) => ({ sessionId, outcome: 'unknown' as const }))
@@ -109,4 +120,8 @@ export async function continueRestartChunks(
     }
   }
   return result
+}
+
+function rpcInvalidArgument(error: unknown): boolean {
+  return error instanceof RuntimeRpcCallError && error.code === 'invalid_argument'
 }

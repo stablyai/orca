@@ -26,7 +26,8 @@ import * as dialog from '../dialogs/native-chat-resume-on-restart-dialog'
 import { createOfferedChatWatch } from './native-chat-resume-offered-chat-watch'
 import {
   createRemoteRestartOfferLifecycle,
-  readDesktopCreatedChatIds
+  readDesktopCreatedChatIds,
+  remoteLaunchClean
 } from './native-chat-remote-restart-offer'
 import {
   continueRestartChunks,
@@ -261,9 +262,10 @@ export function createNativeChatRestartOccurrence(
       }
     }
     await reconcile
-    // The toast reports the settled run, even after it was closed mid-run; a reply that left other
-    // chats resuming, or a report closed during the re-read, requests nothing.
-    if (current() && run !== null && !run.inFlight) {
+    // Report the settled run, even one closed mid-run; never one still resuming or closed since.
+    if (current() && run !== null && remoteLaunchClean(target, run, offer)) {
+      setRun(null)
+    } else if (current() && run !== null && !run.inFlight) {
       requestNativeChatResumeOnRestartDialog()
     }
   }
@@ -314,6 +316,8 @@ export function createNativeChatRestartOccurrence(
   }
 
   const discovery = createRemoteRestartOfferLifecycle({
+    target,
+    followHostLaunch: (ids, taken) => continueNativeChatRestartOffer(ids, 'launch', taken),
     read: (allowed) => readNativeChatRestartOffer(allowed, true),
     requestDialog: () => {
       if (current()) {
