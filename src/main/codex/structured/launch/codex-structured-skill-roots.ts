@@ -1,13 +1,26 @@
-import type { NativeChatVisualsLaunch } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
+import {
+  NATIVE_CHAT_SCRATCH_DIR_ENV,
+  type NativeChatVisualsLaunch
+} from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
-import { isCodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
+import {
+  isCodexAppServerRequestError,
+  CodexAppServerTimeoutError
+} from '../../app-server/codex-app-server-request-error'
+import { codexSharedServerSkillRoots } from '../../app-server/shared-servers/codex-shared-server-lease-requests'
 import {
   isCodexAppServerUnsupportedError,
   isCodexMethodNotFoundError,
   type CodexAppServerRpc
 } from '../../app-server/codex-app-server-session'
 import type { CodexStructuredPermissionPolicy } from '../../../../shared/agent-launch/permissions/codex-permission-policy'
+import {
+  codexExcludeEnvConfig,
+  isCodexConfigReadUnsupportedError
+} from './codex-structured-permission-protocol'
+import { isPathWritableByCodexPermissionProfile } from './codex-structured-permission-paths'
+import { analyzeCodexDefaultPermissionProfile } from './codex-structured-permission-profile'
 
 /** Bound local setup requests so optional visuals do not delay the first prompt indefinitely. */
 export const CODEX_VISUALS_SETUP_BUDGET_MS = 2_000
@@ -98,7 +111,12 @@ async function writableRootsConfig(
   connection: CodexVisualsConnection,
   input: { cwd: string; folder: string },
   report: (message: string, error: unknown) => void
-): Promise<{ threadConfig: Record<string, unknown> | null; configRead?: unknown }> {
+): Promise<{
+  threadConfig: Record<string, unknown> | null
+  configRead?: unknown
+  configReadError?: unknown
+  configReadAttempted: true
+}> {
   let configRead: unknown
   try {
     configRead = await connection.request(
@@ -108,21 +126,23 @@ async function writableRootsConfig(
     )
   } catch (error) {
     report('codex config/read failed; the chat folder is not a writable root', error)
-    return { threadConfig: null }
+    return { threadConfig: null, configReadError: error, configReadAttempted: true }
   }
   const roots = writableRootsOf(configRead)
   if (!roots) {
     report('codex config/read gave no readable writable roots', null)
-    return { threadConfig: null, configRead }
+    return { threadConfig: null, configRead, configReadAttempted: true }
   }
   return {
     threadConfig: { [WRITABLE_ROOTS_KEY]: [...new Set([...roots, input.folder])] },
-    configRead
+    configRead,
+    configReadAttempted: true
   }
 }
 
 type CodexSkillRootsLaunch = {
   cwd: string
+  readOnly?: unknown
   visuals?: NativeChatVisualsLaunch | null
   linkedSkillsRoot?: string
   permissionPolicy?: CodexStructuredPermissionPolicy
@@ -137,6 +157,9 @@ export async function prepareCodexThreadSkills(
   rootsTaken: boolean
   /** The `config/read` answer for `launch.cwd`, when this setup made one. */
   configRead?: unknown
+  configReadError?: unknown
+  configReadAttempted?: boolean
+  visualsDegraded?: boolean
 }> {
   const { visuals } = launch
   const roots = codexSkillRoots({
@@ -152,13 +175,84 @@ export async function prepareCodexThreadSkills(
       sessionId: log.sessionId,
       ...(error === null ? {} : { error })
     })
-  const [rootsTaken, writable] = await Promise.all([
-    setSkillRoots(connection, roots, report),
-    !visuals || launch.permissionPolicy?.sandbox === 'danger-full-access'
-      ? { threadConfig: null }
-      : writableRootsConfig(connection, { cwd: launch.cwd, folder: visuals.folder }, report)
-  ])
-  return { ...writable, rootsTaken }
+  const needsConfig = Boolean(visuals && launch.permissionPolicy?.sandbox !== 'danger-full-access')
+  if (!needsConfig || !visuals) {
+    const rootsTaken = await setSkillRoots(connection, roots, report)
+    return { threadConfig: null, rootsTaken }
+  }
+  const checksProfile = Boolean(!launch.readOnly && launch.permissionPolicy)
+  if (!checksProfile) {
+    const [rootsTaken, writable] = await Promise.all([
+      setSkillRoots(connection, roots, report),
+      writableRootsConfig(connection, { cwd: launch.cwd, folder: visuals.folder }, report)
+    ])
+    return { ...writable, rootsTaken }
+  }
+  const registerRemainingRoots = (): Promise<boolean> => {
+    const remainingRoots = launch.linkedSkillsRoot ? [launch.linkedSkillsRoot] : []
+    const sharedRoots = codexSharedServerSkillRoots(connection)
+    const canMutateRoots = !sharedRoots || !sharedRoots.includes(visuals.skill.skillsRoot)
+    return canMutateRoots && remainingRoots.length > 0
+      ? setSkillRoots(connection, remainingRoots, report)
+      : Promise.resolve(false)
+  }
+  const writable = await writableRootsConfig(
+    connection,
+    { cwd: launch.cwd, folder: visuals.folder },
+    report
+  )
+  if (
+    writable.configReadError !== undefined &&
+    !isCodexConfigReadUnsupportedError(writable.configReadError)
+  ) {
+    const autoTimeout =
+      launch.permissionPolicy?.sandbox === 'workspace-write' &&
+      writable.configReadError instanceof CodexAppServerTimeoutError
+    return {
+      ...writable,
+      rootsTaken: autoTimeout ? await registerRemainingRoots() : false,
+      ...(writable.configReadError instanceof CodexAppServerTimeoutError
+        ? { visualsDegraded: true }
+        : {})
+    }
+  }
+  const analysis =
+    writable.configRead !== undefined
+      ? analyzeCodexDefaultPermissionProfile(writable.configRead)
+      : null
+  if (!analysis) {
+    const rootsTaken = await setSkillRoots(connection, roots, report)
+    return { ...writable, rootsTaken }
+  }
+  const visualsWritable =
+    launch.permissionPolicy?.sandbox === 'workspace-write' &&
+    isPathWritableByCodexPermissionProfile(
+      writable.configRead,
+      analysis.id,
+      visuals.folder,
+      launch.cwd
+    )
+  if (!visualsWritable) {
+    report(
+      'codex permission profile does not grant write access to the chat scratch folder; skipping chat visuals setup',
+      null
+    )
+    const rootsTaken = await registerRemainingRoots()
+    return {
+      threadConfig: codexExcludeEnvConfig(writable.configRead, NATIVE_CHAT_SCRATCH_DIR_ENV),
+      configRead: writable.configRead,
+      configReadAttempted: true,
+      visualsDegraded: true,
+      rootsTaken
+    }
+  }
+  const rootsTaken = await setSkillRoots(connection, roots, report)
+  return {
+    threadConfig: null,
+    configRead: writable.configRead,
+    configReadAttempted: true,
+    rootsTaken
+  }
 }
 
 /** Codex takes roots at thread open and rereads their contents; run setup after initialize and

@@ -1,7 +1,13 @@
+import { readFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import path from 'node:path'
 import {
   spawnCodexAppServerConnection,
   spawnRelayedCodexAppServerConnection
 } from '../../app-server/codex-app-server-connection'
+import { scopeCodexSharedServerLaunch } from '../../app-server/shared-servers/codex-shared-server-key'
+import { noteCodexSharedServerSkillRoots } from '../../app-server/shared-servers/codex-shared-server-lease-requests'
+import { readCodexTopLevelString } from '../../configuration/toml/config-toml-top-level-string'
 import { codexLaunchToolsKey } from '../../app-server/codex-app-server-relay'
 import {
   reportCodexServerLaunch,
@@ -60,7 +66,10 @@ export function codexConnectionOpener(
     | 'appBoundGrants'
     | 'ephemeral'
     | 'threadConfig'
-  >,
+  > &
+    Partial<
+      Pick<CodexStructuredLaunch, 'permissionPolicy' | 'readOnly' | 'cwd' | 'codexHome' | 'args'>
+    >,
   /** The chat's start: cancelled or superseded, or its Stop aborted the signal. */
   startup: { attempt?: { readonly cancelled: boolean }; signal?: AbortSignal | undefined } = {},
   platform: NodeJS.Platform = process.platform,
@@ -166,10 +175,19 @@ export function codexConnectionOpener(
     refuseFrontOutsideRelay(sessionId)
     // A pooled launch retires a hand-back's exemption, as a relayed one does.
     takeProviderRelayHandedBack(sessionId)
+    const { effectiveRoots, keyScope } = await resolvePooledSkillRoots(
+      launch,
+      connectionLaunch,
+      skillRoots,
+      sessionId
+    )
+    const pooledLaunch = keyScope
+      ? scopeCodexSharedServerLaunch(connectionLaunch, keyScope)
+      : connectionLaunch
     return pool()
-      .open(connectionLaunch, handlers ?? {}, {
+      .open(pooledLaunch, handlers ?? {}, {
         sessionId,
-        skillRoots,
+        skillRoots: effectiveRoots,
         codexVersion: launch.codexVersion ?? null,
         ...(freshStart ? { freshStart } : {}),
         // A shared server runs no daemon tool front, and an ephemeral thread has no persisted
@@ -177,6 +195,9 @@ export function codexConnectionOpener(
         keepable: !appBound
       })
       .then((connection) => {
+        if (!keyScope) {
+          noteCodexSharedServerSkillRoots(connection, effectiveRoots)
+        }
         reportCodexServerLaunch('shared')
         return connection
       })
@@ -209,4 +230,96 @@ export function codexConnectionOpener(
 async function ownRunMayBeKept(sessionId: string): Promise<boolean> {
   const run = providerRelayPlacedRunOf(sessionId)
   return run !== null && (await providerRelayRunGate(sessionId, 'gone')) !== 'gone'
+}
+
+const NON_STRING_TOML_VALUE =
+  /^(?:true|false|[+-]?(?:inf|nan|\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d[\d_]*)?)|0x[0-9a-fA-F_]+|0o[0-7_]+|0b[01_]+|\[.*|\{.*)$/i
+
+function parseCliDefaultPermissionsValue(raw: string): string | null {
+  const quoted = readCodexTopLevelString(raw, 'default_permissions')
+  if (quoted !== null) {
+    return quoted
+  }
+  const value = /^\s*default_permissions\s*=\s*(.+)$/.exec(raw)?.[1]?.trim()
+  if (
+    !value ||
+    value.startsWith('"') ||
+    value.startsWith("'") ||
+    value.startsWith('#') ||
+    NON_STRING_TOML_VALUE.test(value)
+  ) {
+    return null
+  }
+  return value
+}
+
+function cliDefaultPermissionsOverride(args: readonly string[] | undefined): string | null {
+  let matched: string | null = null
+  const list = args ?? []
+  for (let i = 0; i < list.length; i += 1) {
+    const arg = list[i] ?? ''
+    const raw =
+      arg === '-c' || arg === '--config'
+        ? (list[i + 1] ?? '')
+        : (/^(?:--config=|-c=?)(.+)$/.exec(arg)?.[1] ?? '')
+    const parsed = raw ? parseCliDefaultPermissionsValue(raw) : null
+    if (parsed !== null) {
+      matched = parsed
+    }
+  }
+  return matched
+}
+
+async function resolvePooledSkillRoots(
+  launch: Pick<CodexStructuredLaunch, 'visuals' | 'linkedSkillsRoot'> &
+    Partial<
+      Pick<CodexStructuredLaunch, 'permissionPolicy' | 'readOnly' | 'cwd' | 'codexHome' | 'args'>
+    >,
+  connectionLaunch: Parameters<CodexConnectionOpen>[0],
+  defaultRoots: readonly string[],
+  sessionId: string
+): Promise<{ effectiveRoots: readonly string[]; keyScope?: string }> {
+  const sandbox = launch.permissionPolicy?.sandbox
+  if (!launch.visuals || launch.readOnly || !sandbox || sandbox === 'danger-full-access') {
+    return { effectiveRoots: defaultRoots }
+  }
+  let profile = cliDefaultPermissionsOverride(connectionLaunch.args ?? launch.args)
+  if (profile === null) {
+    const codexHome =
+      connectionLaunch.env?.CODEX_HOME || launch.codexHome || path.join(homedir(), '.codex')
+    const candidates: string[] = [path.join(codexHome, 'config.toml')]
+    const cwd = connectionLaunch.cwd || launch.cwd
+    if (cwd) {
+      const dirs: string[] = []
+      for (let dir = path.resolve(cwd); ; dir = path.dirname(dir)) {
+        dirs.push(dir)
+        if (path.dirname(dir) === dir) {
+          break
+        }
+      }
+      for (const dir of dirs.toReversed()) {
+        candidates.push(path.join(dir, '.codex', 'config.toml'))
+      }
+    }
+    const texts = await Promise.all(
+      candidates.map((file) => readFile(file, 'utf8').catch(() => null))
+    )
+    for (const text of texts) {
+      const found = text ? readCodexTopLevelString(text, 'default_permissions') : null
+      if (found !== null) {
+        profile = found
+      }
+    }
+  }
+  if (!profile || profile.trim().length === 0 || profile.startsWith(':')) {
+    return { effectiveRoots: defaultRoots }
+  }
+  if (sandbox === 'read-only') {
+    return {
+      effectiveRoots: launch.linkedSkillsRoot
+        ? codexSkillRoots({ linkedSkillsRoot: launch.linkedSkillsRoot })
+        : []
+    }
+  }
+  return { effectiveRoots: defaultRoots, keyScope: sessionId }
 }

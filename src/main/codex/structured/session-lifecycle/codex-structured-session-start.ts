@@ -25,6 +25,7 @@ import type { CodexJournalTranslator } from '../journal/codex-structured-journal
 import { codexProviderHandleLink } from '../acquisition/codex-structured-owner-identity'
 import { codexOpenCatchUps } from '../threads/codex-structured-thread-catch-up'
 import * as codexBotTools from '../launch/codex-bot-tools-fit'
+import { codexSessionPermissionsState } from '../launch/codex-structured-auto-sandbox'
 import { withCodexReadOnlyMcpOff } from '../prompts/codex-structured-read-only'
 import { NATIVE_CHAT_SCRATCH_DIR_ENV } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import {
@@ -108,7 +109,9 @@ export async function openCodexStructuredSession(
   current()
   const commandEnv = {
     ...launch.commandEnv,
-    ...(launch.visuals ? { [NATIVE_CHAT_SCRATCH_DIR_ENV]: launch.visuals.folder } : {})
+    ...(launch.visuals && !threadLaunch.visualsDegraded
+      ? { [NATIVE_CHAT_SCRATCH_DIR_ENV]: launch.visuals.folder }
+      : {})
   }
   const opened = await wait(
     codexBotTools.openCodexThreadFitted(
@@ -220,13 +223,7 @@ export async function openCodexStructuredSession(
     ...codexSessionLifecycle(input.fence, generation),
     threadId: opened.threadId,
     historyMode: opened.historyMode,
-    permissions: {
-      acquiredMode: input.permissionMode ?? 'ask',
-      ...(opened.sandbox ? { acquiredSandbox: opened.sandbox } : {}),
-      launchSandboxIntact: true,
-      cwd: launch.cwd,
-      ...(launch.visuals ? { visualsFolder: launch.visuals.folder } : {})
-    },
+    permissions: codexSessionPermissionsState(input.permissionMode, threadLaunch, opened),
     // A kept turn still running is Stop's to interrupt, as when it started live.
     activeTurnIds: new Set(
       keptTurns.flatMap((turn) =>

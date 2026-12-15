@@ -55,6 +55,18 @@ async function launchGeneration(
   return codexVersion === null ? [randomUUID()] : [codexVersion, ...mtimes]
 }
 
+const launchKeyScopes = new WeakMap<CodexAppServerLaunch, string>()
+
+/** Scopes a pooled launch's hash key so process-wide skill-root changes cannot affect other chats. */
+export function scopeCodexSharedServerLaunch(
+  launch: CodexAppServerLaunch,
+  scope: string
+): CodexAppServerLaunch {
+  const scoped = { ...launch }
+  launchKeyScopes.set(scoped, scope)
+  return scoped
+}
+
 /** Chats share a server only when the binary, flags, account home, base env and skill roots match. */
 export async function codexSharedServerSpec(
   launch: CodexAppServerLaunch,
@@ -86,6 +98,7 @@ export async function codexSharedServerSpec(
     delete env[key]
   }
   const envToDelete = [...new Set([...(launch.envToDelete ?? []), ...PER_CHAT_ENV_KEYS])].sort()
+  const keyScope = launchKeyScopes.get(launch)
   const key = createHash('sha256')
     .update(
       JSON.stringify({
@@ -95,6 +108,7 @@ export async function codexSharedServerSpec(
         env: Object.entries(env).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
         envToDelete,
         skillRoots,
+        ...(keyScope ? { keyScope } : {}),
         cwd
       })
     )

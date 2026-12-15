@@ -17,11 +17,18 @@ import {
 import type { CodexStructuredPermissionPolicy } from '../../../../shared/agent-launch/permissions/codex-permission-policy'
 import { readCodexThreadId } from '../../app-server/codex-structured-thread-facts'
 import {
+  codexOpenedPermissionReceipt,
+  codexThreadOpenSettings,
+  isCodexPermissionsParamUnsupportedError,
+  type CodexOpenedPermissionReceipt
+} from '../launch/codex-structured-permission-protocol'
+import type { CodexInstalledDerivedAsk } from '../launch/codex-structured-permission-profile'
+import {
   readCodexSandboxPolicy,
   type CodexSandboxPolicy
 } from '../launch/codex-structured-sandbox-policy'
 
-export type CodexOpenedThread = {
+export type CodexOpenedThread = CodexOpenedPermissionReceipt & {
   threadId: string
   reportedPermissionMode?: string | null
   supersededThreadId?: string
@@ -96,6 +103,9 @@ export async function openCodexThread(
     resumeThreadId: string | null
     supersedeIfUnsaved?: boolean
     permissionPolicy?: CodexStructuredPermissionPolicy
+    permissionProfile?: string
+    installedDerivedAsk?: CodexInstalledDerivedAsk
+    omitSandboxOnOpen?: boolean
     /** Avoid a duplicate base prompt caused by switching models on the first turn. */
     model?: string
     threadConfig?: Record<string, unknown>
@@ -110,47 +120,60 @@ export async function openCodexThread(
 ): Promise<CodexOpenedThread> {
   const resumeThreadId = launch.resumeThreadId
   const config = { ...launch.threadConfig, ...shellEnvironmentSetConfig(launch.commandEnv) }
-  const threadSettings = {
-    cwd: launch.cwd,
-    ...launch.permissionPolicy,
-    ...(Object.keys(config).length > 0 ? { config } : {})
+  let useProfile = Boolean(launch.permissionPolicy && launch.permissionProfile)
+  let permissionsFallback = false
+  const threadSettings = () => codexThreadOpenSettings(launch, config, useProfile)
+  const withFallback = async (call: () => Promise<unknown>): Promise<unknown> => {
+    try {
+      return await call()
+    } catch (error) {
+      // Never silently fall back a named Ask profile to legacy read-only, which strips deny rules.
+      if (
+        !useProfile ||
+        launch.permissionPolicy?.sandbox === 'read-only' ||
+        !isCodexPermissionsParamUnsupportedError(error)
+      ) {
+        throw error
+      }
+      useProfile = false
+      permissionsFallback = true
+      return call()
+    }
   }
-  const startThread = (): Promise<unknown> => {
-    throwIfSignalAborted(signal)
-    return connection.request(
-      'thread/start',
-      {
-        ...threadSettings,
-        // Codex shows a server's form in Full Access only on a user thread.
-        threadSource: 'user',
-        ...(launch.ephemeral ? { ephemeral: true } : {}),
-        ...(launch.model ? { model: launch.model } : {}),
-        // A resumed thread keeps the instructions it started with; Codex ignores new ones.
-        ...(launch.developerInstructions
-          ? { developerInstructions: launch.developerInstructions }
-          : {})
-      },
-      { timeoutMs }
-    )
-  }
+  const startThread = (): Promise<unknown> =>
+    withFallback(() => {
+      throwIfSignalAborted(signal)
+      return connection.request(
+        'thread/start',
+        {
+          ...threadSettings(),
+          // Codex shows a server's form in Full Access only on a user thread.
+          threadSource: 'user',
+          ...(launch.ephemeral ? { ephemeral: true } : {}),
+          ...(launch.model ? { model: launch.model } : {}),
+          // A resumed thread keeps the instructions it started with; Codex ignores new ones.
+          ...(launch.developerInstructions
+            ? { developerInstructions: launch.developerInstructions }
+            : {})
+        },
+        { timeoutMs }
+      )
+    })
   let supersededThreadId: string | undefined
   let opened: unknown
   if (!resumeThreadId) {
     opened = await startThread()
   } else {
     // Omitting model preserves the resumed thread's model, provider and effort.
-    const resumeParams = {
-      threadId: resumeThreadId,
-      ...threadSettings
-    }
-    const requestResume = (): Promise<unknown> => {
-      throwIfSignalAborted(signal)
-      return connection.request(
-        'thread/resume',
-        { ...resumeParams, excludeTurns: true },
-        { timeoutMs }
-      )
-    }
+    const requestResume = (): Promise<unknown> =>
+      withFallback(() => {
+        throwIfSignalAborted(signal)
+        return connection.request(
+          'thread/resume',
+          { threadId: resumeThreadId, ...threadSettings(), excludeTurns: true },
+          { timeoutMs }
+        )
+      })
     let retriedClosing = false
     let retriedWriter = false
     const resume = (): Promise<unknown> =>
@@ -239,6 +262,13 @@ export async function openCodexThread(
   const serviceTierKnown = Object.hasOwn(result, 'serviceTier')
   const serviceTier = nonEmptyString(result.serviceTier)
   const sandbox = readCodexSandboxPolicy(result.sandbox)
+  const permissionReceipt = codexOpenedPermissionReceipt({
+    result,
+    ...launch,
+    sandbox,
+    useProfile,
+    permissionsFallback
+  })
   const ephemeral =
     thread.ephemeral === true ||
     (launch.ephemeral === true && (!resumeThreadId || supersededThreadId !== undefined))
@@ -254,6 +284,7 @@ export async function openCodexThread(
     ...(model ? { model } : {}),
     ...(effort || result.reasoningEffort === null ? { effort } : {}),
     ...(sandbox ? { sandbox } : {}),
+    ...permissionReceipt,
     ...(serviceTierKnown ? { serviceTier } : {})
   }
 }
