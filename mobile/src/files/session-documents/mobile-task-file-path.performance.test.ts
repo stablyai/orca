@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { mobileTaskFilePath } from './mobile-task-file-path'
 
+// #68229 added a serial worktree.show request to every phone file-tab read.
 it('shares a file root across concurrent tabs and revisits only within the same connection', async () => {
   let calls = 0
   let connectedAt = 1
