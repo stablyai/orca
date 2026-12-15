@@ -7,7 +7,6 @@ import { createRoot, type Root } from 'react-dom/client'
 import { attachExplorerFileAsContext } from '@/components/right-sidebar/file-explorer/panel/file-explorer-attach-as-context'
 import { formatNativeChatFileReference } from '../../../../../../shared/agent-image-paste'
 import {
-  markNativeChatComposerPathAttachFocused,
   resetNativeChatComposerPathAttachForTests
 } from './native-chat-composer-path-attach'
 import { useNativeChatComposerPathAttach } from './use-native-chat-composer-path-attach'
@@ -31,7 +30,12 @@ function Probe({ scopeKey, caret, disabled, initialDraft }: ProbeProps): React.J
     [caret]
   )
   useNativeChatComposerPathAttach(scopeKey, attachResolvedPaths, disabled)
-  return <output data-draft={scopeKey}>{draft}</output>
+  return (
+    <div data-native-chat-composer-scope={scopeKey}>
+      <textarea aria-label={scopeKey} />
+      <output data-draft={scopeKey}>{draft}</output>
+    </div>
+  )
 }
 
 async function renderDual(args: {
@@ -41,6 +45,7 @@ async function renderDual(args: {
 }): Promise<{
   backgroundDraft: () => string
   focusedDraft: () => string
+  focusComposer: (scopeKey: string) => void
   root: Root
   strayTextarea: HTMLTextAreaElement
   rerender: (next: {
@@ -84,6 +89,15 @@ async function renderDual(args: {
   return {
     backgroundDraft: () => container.querySelector('[data-draft="pane-a"]')?.textContent ?? '',
     focusedDraft: () => container.querySelector('[data-draft="pane-b"]')?.textContent ?? '',
+    focusComposer: (scopeKey) => {
+      const textarea = container.querySelector<HTMLTextAreaElement>(
+        `[data-native-chat-composer-scope="${scopeKey}"] textarea`
+      )
+      if (!textarea) {
+        throw new Error(`Composer ${scopeKey} was not rendered`)
+      }
+      textarea.focus()
+    },
     root,
     strayTextarea,
     rerender: render
@@ -98,7 +112,7 @@ describe('useNativeChatComposerPathAttach', () => {
 
   it('keeps the focused controlled composer after a caret move when two are ready', async () => {
     const view = await renderDual({ focusedCaret: 3 })
-    markNativeChatComposerPathAttachFocused('pane-b')
+    view.focusComposer('pane-b')
 
     await view.rerender({ focusedCaret: 0 })
 
@@ -114,7 +128,7 @@ describe('useNativeChatComposerPathAttach', () => {
 
   it('honors a later disabled flag without dropping the other ready composer', async () => {
     const view = await renderDual({ focusedCaret: 3 })
-    markNativeChatComposerPathAttachFocused('pane-b')
+    view.focusComposer('pane-b')
 
     await view.rerender({ focusedCaret: 3, focusedDisabled: true })
 

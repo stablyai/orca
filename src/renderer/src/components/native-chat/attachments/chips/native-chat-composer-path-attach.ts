@@ -38,7 +38,8 @@ export function markNativeChatComposerPathAttachFocused(scopeKey: string): void 
 
 export function attachResolvedPathsToActiveNativeChatComposer(
   paths: string[],
-  connectionId?: string | null
+  connectionId?: string | null,
+  options?: NativeChatResolvedPathOptions
 ): boolean {
   if (paths.length === 0) {
     return false
@@ -47,7 +48,11 @@ export function attachResolvedPathsToActiveNativeChatComposer(
   if (!attacher) {
     return false
   }
-  attacher.attachResolvedPaths(paths, connectionId)
+  if (options) {
+    attacher.attachResolvedPaths(paths, connectionId, options)
+  } else {
+    attacher.attachResolvedPaths(paths, connectionId)
+  }
   return true
 }
 

@@ -17,9 +17,14 @@ describe('attachExplorerFileAsContext', () => {
   it('attaches the resolved path through the active native-chat composer', () => {
     const attachResolvedPaths = vi.fn()
     registerNativeChatComposerPathAttach('pane-a', { attachResolvedPaths, disabled: false })
+    const options = { targetOwnerIsCurrent: () => true }
 
-    expect(attachExplorerFileAsContext('/repo/src/index.ts', 'ssh-1')).toBe(true)
-    expect(attachResolvedPaths).toHaveBeenCalledExactlyOnceWith(['/repo/src/index.ts'], 'ssh-1')
+    expect(attachExplorerFileAsContext('/repo/src/index.ts', 'ssh-1', options)).toBe(true)
+    expect(attachResolvedPaths).toHaveBeenCalledExactlyOnceWith(
+      ['/repo/src/index.ts'],
+      'ssh-1',
+      options
+    )
   })
 
   it('does not mutate a focused textarea when no native-chat composer is registered', () => {

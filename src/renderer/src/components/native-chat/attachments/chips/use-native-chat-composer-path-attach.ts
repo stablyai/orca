@@ -47,8 +47,11 @@ export function useNativeChatComposerPathAttach(
 }
 
 function composerSurfaceContains(scopeKey: string, node: Node): boolean {
-  for (const surface of document.querySelectorAll('[data-composer-scope-key]')) {
-    if (surface.getAttribute('data-composer-scope-key') === scopeKey && surface.contains(node)) {
+  for (const surface of document.querySelectorAll('[data-native-chat-composer-scope]')) {
+    if (
+      surface.getAttribute('data-native-chat-composer-scope') === scopeKey &&
+      surface.contains(node)
+    ) {
       return true
     }
   }
