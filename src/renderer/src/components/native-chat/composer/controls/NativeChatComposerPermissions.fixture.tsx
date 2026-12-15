@@ -164,8 +164,8 @@ function permissionFixture({
         throw new Error(`The permission pill must be named "${state.name}" for assistive tech`)
       }
       const pillBox = pill.getBoundingClientRect()
-      if (Math.abs(pillBox.height - 28) > 0.5 || (folded && Math.abs(pillBox.width - 28) > 0.5)) {
-        throw new Error('The permission pill must be 28px tall, and square when folded')
+      if (Math.abs(pillBox.height - 28) > 0.5) {
+        throw new Error('The permission pill must be 28px tall')
       }
       // The name folds before the model name does, even in the narrowest composer.
       const model = host.querySelector<HTMLElement>('[data-composer-control="model"] button')

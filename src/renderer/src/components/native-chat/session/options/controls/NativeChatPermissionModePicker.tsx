@@ -215,7 +215,7 @@ function NativeChatPermissionModePickerInner({
                 appearance === 'form'
                   ? 'h-8 w-64 max-w-full justify-between'
                   : composer
-                    ? 'h-7 pointer-coarse:h-11 group-data-[folded=true]/toolbar:aspect-square group-data-[folded=true]/toolbar:px-0'
+                    ? 'h-7 pointer-coarse:h-11'
                     : 'min-w-0 shrink'
               }
             >
