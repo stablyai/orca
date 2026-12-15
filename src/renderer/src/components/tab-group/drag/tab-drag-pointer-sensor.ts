@@ -18,6 +18,7 @@ import {
   PointerSensorListenerBag,
   shouldActivateTabDragFromDistanceSample,
   subtractCoordinates,
+  TAB_DRAG_EARLY_MOVE_CONFIRMATION_MS,
   type PointerCoordinates
 } from './tab-drag-pointer-constraints'
 
@@ -144,6 +145,14 @@ export class TabDragPointerSensor implements SensorInstance {
 
   private handleMove(event: PointerEvent): void {
     if (this.ended) {
+      return
+    }
+    // Why: a release the page never saw (window drag region, native view) sends no pointerup; with no button held the press is over, so cancel instead of dragging or dropping.
+    if (
+      (event.buttons & 1) === 0 &&
+      performance.now() - this.pointerDownTime >= TAB_DRAG_EARLY_MOVE_CONFIRMATION_MS
+    ) {
+      this.handleCancel()
       return
     }
     const coordinates = getPointerCoordinates(event)
