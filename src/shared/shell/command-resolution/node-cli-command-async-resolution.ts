@@ -34,7 +34,7 @@ function abortErrorFor(signal?: AbortSignal): unknown {
 }
 
 function lookupPassKey(commandName: string, options: AsyncResolveCommandOptions): string | null {
-  if (options.installDirAllowed && !options.lookupScope) {
+  if ((options.installDirAllowed || options.validateRunnable) && !options.lookupScope) {
     return null
   }
   const platform = options.platform ?? process.platform
