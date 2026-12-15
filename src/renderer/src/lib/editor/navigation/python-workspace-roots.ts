@@ -28,29 +28,38 @@ export function clearPythonImportRootsCache(): void {
 
 function stripTomlComments(text: string): string {
   let out = ''
-  let quote: '"' | "'" | null = null
-  for (let i = 0; i < text.length; i++) {
+  let i = 0
+  while (i < text.length) {
     const ch = text[i]!
-    if (quote) {
-      out += ch
-      if (ch === quote && text[i - 1] !== '\\') {
-        quote = null
-      }
-      continue
-    }
     if (ch === '"' || ch === "'") {
-      quote = ch
-      out += ch
+      const triple = text.startsWith(ch.repeat(3), i)
+      const delim = triple ? ch.repeat(3) : ch
+      out += delim
+      i += delim.length
+      while (i < text.length) {
+        if (ch === '"' && text[i] === '\\') {
+          out += text[i]! + (text[i + 1] ?? '')
+          i += 2
+          continue
+        }
+        if (text.startsWith(delim, i)) {
+          out += delim
+          i += delim.length
+          break
+        }
+        out += text[i]!
+        i++
+      }
       continue
     }
     if (ch === '#') {
       while (i < text.length && text[i] !== '\n') {
         i++
       }
-      out += '\n'
       continue
     }
     out += ch
+    i++
   }
   return out
 }

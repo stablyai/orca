@@ -68,6 +68,21 @@ describe('Python import roots in monorepo workspaces', () => {
       parsePyprojectWorkspaceMembers('[tool.uv.workspace]\nmembers = ["libs/*", "services/*"]\n')
     ).toEqual(['libs/*', 'services/*'])
     expect(parsePyprojectWorkspaceMembers('[project]\nname = "x"\n')).toEqual([])
+    expect(
+      parsePyprojectWorkspaceMembers(
+        '[tool.uv.workspace]\n# members = ["old"]\nmembers = ["packages/sdk"]\n'
+      )
+    ).toEqual(['packages/sdk'])
+    expect(
+      parsePyprojectWorkspaceMembers(
+        "[project]\ndescription = '''It's useful.'''\n[tool.uv.workspace] # workspace\nmembers = [\"packages/sdk\"]\n"
+      )
+    ).toEqual(['packages/sdk'])
+    expect(
+      parsePyprojectWorkspaceMembers(
+        '[project]\nabout = """a # not a comment"""\n[tool.uv.workspace]\nmembers = ["libs/*"]\n'
+      )
+    ).toEqual(['libs/*'])
   })
 
   it('resolves absolute imports of packages under member src roots, including namespace packages', async () => {
