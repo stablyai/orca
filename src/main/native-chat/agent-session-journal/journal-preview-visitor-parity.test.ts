@@ -1,3 +1,6 @@
+import { discoverCodexHistory } from '../../codex/structured/threads/codex-structured-thread-history-pages'
+import { codexNonMessageIdentity } from '../../codex/structured/items/codex-thread-item-identity'
+import { unhandledProviderFrameJournalItem } from '../agent-session-wire/providers/unhandled-provider-frame'
 import { readJournalDomainClaudeIdentities } from './journal-sql-claude-identities'
 import { insertJournalDomainItemRows } from './journal-domain-import-rows'
 import { afterEach, expect, it } from 'vitest'
@@ -419,20 +422,6 @@ it('retains receipt progress, queued prompts, nested cards and first-agent/last-
     turnId: 'local',
     providerTurnId: 'remote'
   })
-  row(
-    db,
-    orcaKey('dynamic'),
-    {
-      kind: 'status',
-      text: '',
-      providerFrame: {
-        provider: 'codex',
-        kind: 'item:dynamicToolCall',
-        payload: { head: '', byteLength: 0, digest: '', truncated: false }
-      }
-    },
-    { turnScope: { kind: 'turn', turnItemId: orcaKey('turn') } }
-  )
   for (const [agentId, providerParentRef, attempt] of [
     ['a', 'a', 1],
     ['b', 'b', 1],
@@ -476,7 +465,6 @@ it('retains receipt progress, queued prompts, nested cards and first-agent/last-
   const signal = new AbortController().signal
   const codex = await readCodexHistoryJournalView(journal, THREAD, signal, false, true)
   expect([...codex.known]).toEqual(['remote', 'receipt'])
-  expect(codex.openTools).toEqual(new Set(['remote']))
   expect(codex.workingHelpers).toEqual(new Map([['nested', 'a']]))
   expect(codex.nativePromptKeys).toEqual(new Set(['orca:accepted', 'orca:queued', 'orca:missing']))
   expect([...(codex.unresolvedIds ?? [])]).toEqual(['queued', 'missing'])
@@ -506,4 +494,50 @@ it('retains receipt progress, queued prompts, nested cards and first-agent/last-
   expect(await reads.claudeHistoryHead('s:id', signal)).toEqual({ turns: 2, newest: 'first' })
   row(db, orcaKey('own'), message, { sequence: 14 })
   expect((await readPiHistoryJournalView(journal, lineage)).ownWorkSequence).toBe(14)
+})
+
+it('re-selects settled turns with pre-upgrade dynamicToolCall status diagnostics on ordinary reopen', async () => {
+  const db = previewJournalDatabase()
+  databases.push(db)
+  sequence = 0
+  const threadId = THREAD
+  const turnId = 'turn-1'
+  const turnKey = orcaKey('codex-turn:sess-1:turn-1')
+  row(db, turnKey, {
+    kind: 'turn',
+    turnId,
+    providerTurnId: turnId,
+    state: 'completed',
+    outcome: 'success'
+  })
+  const status = unhandledProviderFrameJournalItem('codex', 'item:dynamicToolCall', {
+    type: 'dynamicToolCall',
+    id: 'call-1',
+    status: 'failed'
+  })!
+  row(db, key(codexNonMessageIdentity(threadId, turnId, 'call-1')), status.body, {
+    turnScope: { kind: 'turn', turnItemId: turnKey }
+  })
+  const journal = previewHistoryJournal(previewJournalReads(db))
+  const view = await readCodexHistoryJournalView(journal, threadId, new AbortController().signal)
+  expect(view.terminal?.has(turnId)).toBe(true)
+  expect(view.openTools?.has(turnId)).toBe(true)
+  const discovered = await discoverCodexHistory(
+    {
+      connection: {
+        request: async () => ({
+          data: [
+            { id: turnId, status: 'completed', items: [{ id: 'call-1', type: 'dynamicToolCall' }] }
+          ],
+          nextCursor: null
+        })
+      },
+      threadId,
+      signal: new AbortController().signal,
+      deadline: Number.MAX_SAFE_INTEGER,
+      check: () => {}
+    },
+    view
+  )
+  expect(discovered.pages.flatMap((page) => [...page.selected])).toEqual([turnId])
 })
