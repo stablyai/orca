@@ -11,6 +11,10 @@ import { generateId } from '../generated-id'
 import type { OrchestrationDb } from '../orchestration-db'
 import { questionChanged } from './owner-inbox-question-changed'
 import {
+  withdrawUnreadQuestionAnswers,
+  type OwnerInboxAnswerWithdrawalMethods
+} from './owner-inbox-answer-withdrawal'
+import {
   attachOwnerInboxOwnerStore,
   type OwnerInboxOwnerStoreMethods
 } from './owner-inbox-owner-store'
@@ -83,7 +87,7 @@ export function getOwnerInboxAskerIdentity(
   }
 }
 
-/** The asker's own entries of a kind; `all` adds the closed ones its asker no longer sees. */
+/** The asker's own entries of a kind, not a replaced agent's; `all` adds the closed ones its asker no longer sees. */
 export function listOwnerInboxEntriesForAsker(
   this: OrchestrationDb,
   kind: OwnerInboxKind,
@@ -92,7 +96,9 @@ export function listOwnerInboxEntriesForAsker(
 ): OwnerInboxEntry[] {
   const spec = OWNER_INBOX_KIND_SPECS[kind]
   const states = all ? spec.states : spec.askerStates
-  return selectEntries(this, { kind, states, session: asker }).map(toEntry)
+  return selectEntries(this, { kind, states, session: asker })
+    .filter((row) => isSameAgent(row, asker))
+    .map(toEntry)
 }
 
 function entryNotFound(kind: OwnerInboxKind, id: string): OrchestrationError {
@@ -226,15 +232,16 @@ export function answerOwnerInboxQuestion(
   )
 }
 
-export type OwnerInboxEntryStoreMethods = OwnerInboxOwnerStoreMethods & {
-  addOwnerInboxEntry: typeof addOwnerInboxEntry
-  getOwnerInboxEntry: typeof getOwnerInboxEntry
-  getOwnerInboxAskerIdentity: typeof getOwnerInboxAskerIdentity
-  listOwnerInboxEntriesForAsker: typeof listOwnerInboxEntriesForAsker
-  removeOwnerInboxEntry: typeof removeOwnerInboxEntry
-  updateOwnerInboxEntry: typeof updateOwnerInboxEntry
-  answerOwnerInboxQuestion: typeof answerOwnerInboxQuestion
-}
+export type OwnerInboxEntryStoreMethods = OwnerInboxOwnerStoreMethods &
+  OwnerInboxAnswerWithdrawalMethods & {
+    addOwnerInboxEntry: typeof addOwnerInboxEntry
+    getOwnerInboxEntry: typeof getOwnerInboxEntry
+    getOwnerInboxAskerIdentity: typeof getOwnerInboxAskerIdentity
+    listOwnerInboxEntriesForAsker: typeof listOwnerInboxEntriesForAsker
+    removeOwnerInboxEntry: typeof removeOwnerInboxEntry
+    updateOwnerInboxEntry: typeof updateOwnerInboxEntry
+    answerOwnerInboxQuestion: typeof answerOwnerInboxQuestion
+  }
 
 export function attachOwnerInboxEntryStore(ctor: { prototype: object }): void {
   attachOwnerInboxOwnerStore(ctor)
@@ -245,6 +252,7 @@ export function attachOwnerInboxEntryStore(ctor: { prototype: object }): void {
     listOwnerInboxEntriesForAsker,
     removeOwnerInboxEntry,
     updateOwnerInboxEntry,
-    answerOwnerInboxQuestion
+    answerOwnerInboxQuestion,
+    withdrawUnreadQuestionAnswers
   })
 }

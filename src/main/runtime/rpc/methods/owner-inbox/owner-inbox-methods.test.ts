@@ -4,7 +4,7 @@ import { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
 import type { OrchestrationCompatibilityEvidence } from '../../../../../shared/orchestration/orchestration-compatibility-evidence'
 import type { RpcContext } from '../../core'
 import { isDismissedQuestion } from '../../../../../shared/owner-inbox/owner-inbox-entry'
-import { questionAnswerMailId } from './owner-inbox-answer-delivery'
+import { questionAnswerMailId } from '../../../orchestration/db/owner-inbox/owner-inbox-answer-withdrawal'
 import { OWNER_INBOX_METHODS } from './owner-inbox-methods'
 
 const PANE_A = 'tab_a:11111111-1111-4111-8111-111111111111'
@@ -140,6 +140,7 @@ describe('owner inbox methods', () => {
         state: 'open',
         revision: 1
       })
+      expect(await call('questions.list', { all: true }, newer)).toEqual({ questions: [] })
     })
 
     it('refuses a caller that is no verified agent session, and mail posing as the questions sender', async () => {
@@ -226,6 +227,27 @@ describe('owner inbox methods', () => {
       await expect(
         Promise.resolve().then(() => answer(question.id, 'After lunch', owner, 1))
       ).rejects.toMatchObject({ code: 'answer_conflict' })
+    })
+
+    it('takes back an answer its asking launch ended without reading, and keeps one it read', async () => {
+      const unread = await ask(PANE_A, 'Merge now?')
+      const read = await ask(PANE_A, 'Delete branch?')
+      const owner = context('owner')
+      await answer(unread.id, 'Wait', owner)
+      await answer(read.id, 'Yes', owner)
+      db.markAsRead([questionAnswerMailId(read.id)], { kind: 'terminal', handle: 'term_live_a' })
+
+      // The launch that asked ends: another agent now runs in the same pane and handle.
+      expect(db.withdrawUnreadQuestionAnswers('launch_a1')).toEqual(['wt_1'])
+      liveLaunches = { ...liveLaunches, [PANE_A]: 'launch_a2' }
+
+      expect(db.getUnreadMessages('term_live_a')).toEqual([])
+      expect(db.getOwnerInboxEntry(unread.id)).toMatchObject({ state: 'open', answerText: null })
+      expect(db.getOwnerInboxEntry(read.id)).toMatchObject({ state: 'answered', answerText: 'Yes' })
+      await expect(
+        Promise.resolve().then(() => answer(unread.id, 'Wait', owner))
+      ).rejects.toMatchObject({ code: 'asker_unavailable' })
+      expect(answerMails()).toHaveLength(1)
     })
 
     it('archives a question without answering it, once, with no mail', async () => {
