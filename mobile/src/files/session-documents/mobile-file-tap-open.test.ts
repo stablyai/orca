@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import type { MobileFilePreviewHref } from '../preview/mobile-file-preview-route'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import type { UnvalidatedRpcRequestPort } from '../../transport/rpc/unvalidated-rpc-request-port'
 import { openMobileFileTap, type MobileFileTapFailure } from './mobile-file-tap-open'
@@ -24,7 +25,7 @@ function makeChatTapHarness(
   } = {}
 ) {
   const openWorkspace = vi.fn<(worktreeId: string) => void>()
-  const pushPreviewRoute = vi.fn()
+  const pushPreviewRoute = vi.fn<(href: MobileFilePreviewHref) => void>()
   const triggerOpenFeedback = vi.fn()
   const onOpenFailed = vi.fn<(failure: MobileFileTapFailure) => void>()
 
@@ -140,5 +141,49 @@ describe('openMobileFileTap', () => {
     expect(ownRoot.triggerOpenFeedback).not.toHaveBeenCalled()
     expect(ownRoot.openWorkspace).not.toHaveBeenCalled()
     expect(ownRoot.onOpenFailed).not.toHaveBeenCalled()
+  })
+
+  it('forwards readOnly: "1" when an absolute-file openTarget is read-only and omits it otherwise', async () => {
+    const readOnlyTap = makeChatTapHarness(
+      async () =>
+        ok({
+          worktree: 'wt-1',
+          relativePath: null,
+          absolutePath: '/tmp/artifact.md',
+          exists: true,
+          isDirectory: false,
+          openTarget: {
+            kind: 'absolute-file',
+            provider: 'local',
+            absolutePath: '/tmp/artifact.md',
+            grantId: 'grant-ro',
+            readOnly: true
+          }
+        }),
+      { pathText: '/tmp/artifact.md' }
+    )
+    const writableTap = makeChatTapHarness(
+      async () =>
+        ok({
+          worktree: 'wt-1',
+          relativePath: null,
+          absolutePath: '/tmp/writable.md',
+          exists: true,
+          isDirectory: false,
+          openTarget: {
+            kind: 'absolute-file',
+            provider: 'local',
+            absolutePath: '/tmp/writable.md',
+            grantId: 'grant-rw'
+          }
+        }),
+      { pathText: '/tmp/writable.md' }
+    )
+    await flushMicrotasks()
+
+    expect(readOnlyTap.pushPreviewRoute).toHaveBeenCalledTimes(1)
+    expect(readOnlyTap.pushPreviewRoute.mock.calls[0]?.[0]?.params.readOnly).toBe('1')
+    expect(writableTap.pushPreviewRoute).toHaveBeenCalledTimes(1)
+    expect(writableTap.pushPreviewRoute.mock.calls[0]?.[0]?.params.readOnly).toBeUndefined()
   })
 })
