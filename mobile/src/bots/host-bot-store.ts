@@ -9,7 +9,7 @@ import type { PhoneBot } from './host-bots-operations'
 import type { BotOthersWork } from '../../../src/shared/bots/bot-others-work'
 
 // Every screen reads a host's bots from here, so the list, a link and a bot's sheet show one answer.
-type HostBotsEntry = {
+export type HostBotsEntry = {
   bots: readonly PhoneBot[]
   hideBotCreated: boolean
   /** The status the host list rolled up for each bot, which its header shows too. */
@@ -27,6 +27,8 @@ type HostBotsEntry = {
 type HostBotIndex = SameHostBotIndex<PhoneBot>
 
 const entries = new Map<string, HostBotsEntry>()
+let entriesSnapshot: ReadonlyMap<string, HostBotsEntry> = new Map()
+const EMPTY_ENTRIES: ReadonlyMap<string, HostBotsEntry> = new Map()
 // The listing key each published bot object came from, so its upload reads only from that host.
 const botHostKeys = new WeakMap<object, string>()
 const indexForBots = createSameHostBotIndexCache<PhoneBot>()
@@ -34,6 +36,7 @@ const listeners = new Set<() => void>()
 const botsListeners = new Set<() => void>()
 
 function notify(): void {
+  entriesSnapshot = new Map(entries)
   listeners.forEach((listener) => listener())
 }
 
@@ -41,6 +44,10 @@ function notifyBots(): void {
   notify()
   botsListeners.forEach((listener) => listener())
 }
+
+const readEntriesSnapshot = (): ReadonlyMap<string, HostBotsEntry> => entriesSnapshot
+const readEmptyEntriesSnapshot = (): ReadonlyMap<string, HostBotsEntry> => EMPTY_ENTRIES
+const subscribeNothing = (): (() => void) => () => {}
 
 function subscribe(listener: () => void): () => void {
   listeners.add(listener)
@@ -139,6 +146,15 @@ export function useHostBotsEntry(key: string | null): HostBotsEntry | null {
     subscribe,
     () => (key ? (entries.get(key) ?? null) : null),
     () => null
+  )
+}
+
+/** Cached snapshot of every listed host's bots; skips subscription while `enabled` is false. */
+export function useHostBotsEntries(enabled = true): ReadonlyMap<string, HostBotsEntry> {
+  return useSyncExternalStore(
+    enabled ? subscribe : subscribeNothing,
+    enabled ? readEntriesSnapshot : readEmptyEntriesSnapshot,
+    readEmptyEntriesSnapshot
   )
 }
 

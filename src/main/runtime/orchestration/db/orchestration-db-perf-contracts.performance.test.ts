@@ -233,11 +233,11 @@ describe('orchestration db perf contracts', () => {
     const pragmaSpy = vi.spyOn(db.db, 'pragma')
     maintenance.start()
     try {
-      // Advance past the 10s startup shrink and clear the spy before testing 60s maintenance passes.
-      await vi.advanceTimersByTimeAsync(15_000)
+      // Advance past the 10s startup shrink and 60s write-idle shrink before testing 60s maintenance passes.
+      await vi.advanceTimersByTimeAsync(65_000)
       pragmaSpy.mockClear()
 
-      // Four consecutive non-prune 60s passes (within the 5m write-idle window) must not flush cache.
+      // Four consecutive non-prune 60s passes must not flush cache.
       await vi.advanceTimersByTimeAsync(4 * 60_000)
       const nonPruneShrinks = pragmaSpy.mock.calls.filter(
         ([sql]) => typeof sql === 'string' && sql.includes('shrink_memory')

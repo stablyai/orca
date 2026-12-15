@@ -27,7 +27,7 @@ export async function reserveGroupTurns(
   completed: Awaited<ReturnType<typeof completedGroupReplies>>
 }> {
   const page = groups.store.roomMessages(group.id, threadId, 40)
-  const completed = await completedGroupReplies(groups, page)
+  const completed = await completedGroupReplies(groups, page, { groupId: group.id, threadId })
   // Remote answers are merged after that read, so one that arrived during it is in this context.
   const history = collectRemoteAnswers(groups, page)
   const contexts = new Map<string, string>()

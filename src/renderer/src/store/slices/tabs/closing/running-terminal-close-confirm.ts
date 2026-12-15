@@ -8,17 +8,12 @@ export type RunningTerminalCloseConfirmRequest = {
   copyKind: CloseTerminalDialogCopyKind
   /** The tab's workspace, named in the title. */
   worktreeId?: string
-  /** Sleeping this workspace keeps the busy agents resumable, so it is offered instead. */
-  canSleepInstead?: boolean
-  /** Queued offers must be checked again when this request becomes visible. */
-  checkSleepOffer?: () => Promise<boolean>
   onConfirm: () => void
   onCancel?: () => void
 }
 
 type PendingCloseRequest = RunningTerminalCloseConfirmRequest & {
   requestId: number
-  sleepOfferCheck?: symbol
 }
 
 export type RunningTerminalCloseConfirmState = {
@@ -28,7 +23,6 @@ export type RunningTerminalCloseConfirmState = {
   /** Opting out accepts visible and queued requests; no disabled confirmation may remain waiting. */
   confirmAllRunningTerminalCloses: () => void
   dismissRunningTerminalClose: () => boolean
-  recheckRunningTerminalCloseSleepOffer: () => void
 }
 
 /** Merge duplicate tab requests so both initiating surfaces receive callbacks. */
@@ -60,32 +54,11 @@ export const useRunningTerminalCloseConfirmStore = create<RunningTerminalCloseCo
   const INTER_REQUEST_ACTION_GUARD_MS = 350
   let nextRequestActionAllowedAt = 0
 
-  const showRequest = (next: PendingCloseRequest | null): boolean => {
-    const recheck = next?.checkSleepOffer && (next.canSleepInstead || next.sleepOfferCheck)
-    const visible =
-      recheck && next ? { ...next, canSleepInstead: false, sleepOfferCheck: Symbol() } : next
-    set({ runningTerminalCloseConfirm: visible })
-    if (visible?.sleepOfferCheck && visible.checkSleepOffer) {
-      void Promise.resolve()
-        .then(() => visible.checkSleepOffer!())
-        .catch(() => false)
-        .then((canSleepInstead) => {
-          const current = get().runningTerminalCloseConfirm
-          if (current && current.sleepOfferCheck === visible.sleepOfferCheck) {
-            set({
-              runningTerminalCloseConfirm: {
-                ...current,
-                canSleepInstead,
-                sleepOfferCheck: undefined
-              }
-            })
-          }
-        })
-    }
+  const advanceRequest = (): boolean => {
+    const next = queuedRequests.shift() ?? null
+    set({ runningTerminalCloseConfirm: next })
     return next !== null
   }
-
-  const advanceRequest = (): boolean => showRequest(queuedRequests.shift() ?? null)
 
   const guardNextAction = (revealedNextRequest: boolean): void => {
     nextRequestActionAllowedAt = revealedNextRequest
@@ -95,9 +68,6 @@ export const useRunningTerminalCloseConfirmStore = create<RunningTerminalCloseCo
 
   return {
     runningTerminalCloseConfirm: null,
-    recheckRunningTerminalCloseSleepOffer: () => {
-      showRequest(get().runningTerminalCloseConfirm)
-    },
 
     requestRunningTerminalCloseConfirm: (request) => {
       const visible = get().runningTerminalCloseConfirm

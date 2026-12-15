@@ -71,8 +71,8 @@ export class BackendSupervisor {
     this.documents = new BackendDocumentPortBroker({
       isDesiredRunning: () => this.desiredRunning,
       onActivity: () => this.idleStop.clear(),
-      onDocumentRetired: (id) => {
-        this.child?.postMessage({ type: 'retire', document: id })
+      onDocumentRetired: (id, reason) => {
+        this.child?.postMessage({ type: 'retire', document: id, reason })
         this.scheduleIdleStopIfUnused()
       },
       acquireReady: (admittedPurpose) => ({

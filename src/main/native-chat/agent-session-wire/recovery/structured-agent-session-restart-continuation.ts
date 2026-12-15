@@ -29,24 +29,18 @@ import type { AgentSessionResumeMarker } from '../../../../shared/agent-session/
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import { liftStructuredQueueRestartHold } from '../delivery/structured-agent-session-queued-pause'
 
-import type { StructuredAgentSessionRestartResumeSurfaces } from './structured-agent-session-restart-resume-wiring'
-
 export { RESTART_CONTINUATION_UNANSWERED }
 
 /** Envelope acceptance proves only host ownership; preserve provider pending/unknown/rejected outcomes. */
 export type StructuredAgentSessionContinuationOutcome = {
   sessionId: string
   outcome: 'continued' | 'pending' | 'unknown' | 'refused'
-  transientStart?: true
   reason?: string
   /** Startup refusal; reason then carries its code. */
   refusal?: AgentSessionRefusalReference
 }
 
-export type StructuredAgentSessionContinuationHost = Pick<
-  StructuredAgentSessionRestartResumeSurfaces,
-  'awaitSendSettlement' | 'awaitSendHandedOver' | 'awaitSendDispatched'
-> & {
+export type StructuredAgentSessionContinuationHost = {
   sessions: ReadonlyMap<string, { journal: AgentSessionJournal }>
   /** Record fence, even for closed conversations; null means no record. */
   conversationFence: (sessionId: string) => number | null
@@ -56,6 +50,22 @@ export type StructuredAgentSessionContinuationHost = Pick<
     continuation?: true
     beforeRun?: () => void | Promise<void>
   }) => Promise<AgentSessionMutationResult<AgentSessionSendResult>>
+  awaitSendSettlement: (
+    sessionId: string,
+    clientMessageId: string,
+    signal?: AbortSignal,
+    budgetMs?: number
+  ) => Promise<{ value: AgentSessionSendResult } | undefined>
+  awaitSendHandedOver: (
+    sessionId: string,
+    clientMessageId: string
+  ) => Promise<{ value: AgentSessionSendResult } | undefined>
+  awaitSendDispatched: (
+    sessionId: string,
+    clientMessageId: string,
+    signal?: AbortSignal,
+    budgetMs?: number
+  ) => Promise<{ value: AgentSessionSendResult } | undefined>
   logger: StructuredAgentSessionLogger
   now: () => number
   /** Recheck under acceptance serialization so the first post-restart message wins. */
@@ -67,13 +77,11 @@ export function continuationDeps(
   host: Omit<StructuredAgentSessionContinuationHost, 'stillResumable'>,
   stillWanted: () => Promise<boolean>,
   options?: {
-    deferRefusedNote?: () => boolean
     answerWaitMs?: number
     boundSettlement?: <T>(task: () => Promise<T>) => Promise<T>
   }
 ): StructuredAgentSessionContinuationDeps {
   return {
-    deferRefusedNote: options?.deferRefusedNote,
     currentFence: host.conversationFence,
     send: (input) =>
       host.send({
@@ -145,7 +153,6 @@ export class RestartContinuationSupersededError extends AgentSessionPreDispatchE
 }
 
 export type StructuredAgentSessionContinuationDeps = {
-  deferRefusedNote?: () => boolean
   currentFence: (sessionId: string) => number | null
   send: (input: {
     envelope: AgentSessionMutationEnvelope
