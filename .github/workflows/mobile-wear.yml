@@ -2,12 +2,14 @@ name: Mobile Wear Checks
 
 # mobile/wear is a standalone Gradle build, so it never runs with the Expo app build. It compiles the phone
 # module's dev/orca/watchwire sources, which is why that module's Android directory triggers this job too.
+# SnapshotCodec mirrors mobile/src/watch/watch-contract.ts, so a contract edit re-runs it.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
       - 'mobile/wear/**'
       - 'mobile/modules/orca-watch-connectivity/android/**'
+      - 'mobile/src/watch/watch-contract.ts'
       - '.github/workflows/mobile-wear.yml'
 
 permissions:
@@ -44,7 +46,8 @@ jobs:
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           gradle-version: 9.9.4
-          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+          # This job only runs on pull requests, which cannot share a cache with main, and a main run would cost more than it saves.
+          cache-disabled: true
 
       - name: Unit tests and debug build
         run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
