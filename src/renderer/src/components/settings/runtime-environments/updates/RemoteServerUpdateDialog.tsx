@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/dialog'
 import { Progress } from '@/components/ui/progress'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRemoteServerUpdates } from '@/runtime/hosts/updates/use-remote-server-updates'
 import type { RemoteServerUpdateEntry } from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
 import { isRemoteServerCurrentButOlderThanClient } from '../../../../../../shared/remote-runtime/host-updates/remote-server-version-skew'
@@ -152,12 +153,12 @@ function ServerUpdateRow({
 
 export function RemoteServerUpdateDialog(): React.JSX.Element {
   const t = useTranslate()
-  const open = useAppStore((state) => state.remoteServerUpdateDialogOpen)
+  const open = useAppStoreKey('remoteServerUpdateDialogOpen')
   const setOpen = appStoreActions.setRemoteServerUpdateDialogOpen
   const entryMap = useRemoteServerUpdates()
   const entries = [...entryMap.values()]
-  const checking = useAppStore((state) => state.remoteServerUpdatesChecking)
-  const running = useAppStore((state) => state.remoteServerUpdatesRunning)
+  const checking = useAppStoreKey('remoteServerUpdatesChecking')
+  const running = useAppStoreKey('remoteServerUpdatesRunning')
   const refresh = appStoreActions.refreshRemoteServerUpdates
   const start = appStoreActions.startRemoteServerUpdates
   const eligible = entries.filter(
@@ -189,8 +190,8 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
   // check or update was running is retried once that work ends; a failed one waits for Retry.
   // The opening id is bumped synchronously by the store on every open and close, so a check or
   // failure from an earlier opening never counts for this one, even across a batched reopen.
-  const revision = useAppStore((state) => state.remoteServerUpdatesCheckRevision)
-  const openingId = useAppStore((state) => state.remoteServerUpdateDialogOpeningId)
+  const revision = useAppStoreKey('remoteServerUpdatesCheckRevision')
+  const openingId = useAppStoreKey('remoteServerUpdateDialogOpeningId')
   const [owned, setOwned] = useState<{ check: RemoteServerUpdateCheck; openingId: number } | null>(
     null
   )

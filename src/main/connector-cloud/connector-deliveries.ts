@@ -149,14 +149,17 @@ export function dispatchDelivery(
   }
   if (delivery.kind === 'pr_event') {
     const hold = machine.prEvent
-    if (!hold) {
-      return refuse(deliveryId, { outcome: 'unsupported' })
-    }
-    const done = settle(async () => {
-      await hold(delivery)
-      return { outcome: 'accepted' }
-    })
-    return { deliveryId, received: false, done }
+    return hold
+      ? {
+          deliveryId,
+          received: false,
+          done: settle(() => hold(delivery).then(() => ({ outcome: 'accepted' })))
+        }
+      : refuse(deliveryId, { outcome: 'unsupported' })
+  }
+  // Fail closed until host-side item_answer admission is wired; never fall through to chat.
+  if (delivery.kind === 'item_answer') {
+    return refuse(deliveryId, { outcome: 'unsupported' })
   }
   const startTarget = delivery.kind === 'start' ? placeLaunchTarget(delivery.placeId) : null
   if (delivery.kind === 'start' && !startTarget) {

@@ -121,6 +121,7 @@ export function SourceControlBranchSection({
             <VirtualizedList
               rows={visibleBranchTreeRows}
               scrollElement={fileListScrollElement}
+              fixedRowHeight
               getRowKey={(node) => node.key}
               renderRow={(node) => {
                 if (node.type === 'directory') {
@@ -155,6 +156,7 @@ export function SourceControlBranchSection({
             <VirtualizedList
               rows={filteredBranchEntries}
               scrollElement={fileListScrollElement}
+              fixedRowHeight
               getRowKey={(entry) => `branch::${entry.path}`}
               renderRow={(entry) => (
                 <BranchEntryRow

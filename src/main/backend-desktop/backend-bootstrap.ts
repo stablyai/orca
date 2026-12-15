@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { app, type MessagePortMain, type UtilityProcess } from 'electron'
 import {
   createDesktopOwnerWatchServer,
@@ -10,14 +11,18 @@ import {
   type BackendSupervisorRole
 } from '../../shared/backend/backend-service-contract'
 import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '../../shared/backend/desktop-core-owner-switch'
+import { mainProcessState } from '../startup/main-process-state'
 import { resolvedWslHostsGate } from '../wsl/host-lifecycle/wsl-host-gate'
 
 export let capturedBootstrap: BackendBootstrap | undefined
+// Replacement children retry the same launch until the profile records it.
+const desktopLaunchId = randomUUID()
 
 /** Capture at the same pre-name-change phase as the former usage path initializers. */
 export function captureBackendBootstrap(): void {
   const role: BackendSupervisorRole = ORCA_DESKTOP_CORE_OWNER_IS_BACKEND ? 'runtime' : 'usage'
   const { services, requiredCapabilities } = backendBootstrapRequirements(role)
+  const ns = mainProcessState.devAgentHookEndpointNamespace
   capturedBootstrap = {
     protocol: 1,
     requiredCapabilities,
@@ -25,7 +30,8 @@ export function captureBackendBootstrap(): void {
     build: app.getVersion(),
     paths: { userData: app.getPath('userData') },
     appPath: app.getAppPath(),
-    isPackaged: app.isPackaged
+    isPackaged: app.isPackaged,
+    ...(ns ? { agentHookEndpointNamespace: ns } : {})
   }
 }
 
@@ -60,6 +66,7 @@ export function sendBackendBootstrap(
           ...capturedBootstrap,
           ...req,
           desktopOwner: owner,
+          ...(role === 'runtime' ? { desktopLaunchId } : {}),
           // Resolved by now: main awaits the gate before it starts any backend.
           ...(role === 'runtime' ? { wslHostsGate: resolvedWslHostsGate() } : {})
         }
