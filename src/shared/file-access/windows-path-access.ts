@@ -1,6 +1,37 @@
 /** Translate Windows access only for the resource owner’s WSL host, using its registered distro. Pure desktop-side path work; SSH/paired/local hosts have no translation. */
 import { parseRoutableExecutionHostId } from '../execution-host/execution-host'
-import { parseWslUncPath, toWindowsWslUncPath } from './wsl-paths'
+import { getRuntimePathBasename, isPosixAbsolutePath } from './cross-platform-path'
+import { isWslUncPath, parseWslUncPath, toWindowsWslUncPath } from './wsl-paths'
+
+export const WINDOWS_RESERVED_DEVICE_NAME =
+  /^(?:con|prn|aux|nul|conin\$|conout\$|clock\$|com[0-9\u00B9\u00B2\u00B3]|lpt[0-9\u00B9\u00B2\u00B3]) *(?:[.:]|$)/i
+
+export const isWindowsReservedDeviceEntryName = (name: string): boolean =>
+  WINDOWS_RESERVED_DEVICE_NAME.test(name)
+
+/** True when a path is a local non-UNC/non-device file path safe for exact document watching. */
+export function isSafeLocalDocumentPathText(p: string, flavor?: 'posix' | 'windows'): boolean {
+  if (!p || p.includes('\0') || isWslUncPath(p) || /^[/\\]{2}/.test(p)) {
+    return false
+  }
+  const win = /^[A-Za-z]:[\\/]/.test(p)
+  const posix = isPosixAbsolutePath(p)
+  if (flavor ? (flavor === 'windows' ? !win : !posix) : !win && !posix) {
+    return false
+  }
+  if (!win) {
+    const base = getRuntimePathBasename(p, 'posix')
+    return !p.endsWith('/') && base.length > 0 && base !== '.' && base !== '..'
+  }
+  const segs = /[\\/]$/.test(p)
+    ? []
+    : p
+        .slice(3)
+        .split(/[\\/]+/)
+        .filter(Boolean)
+  const leaf = segs.at(-1)
+  return !!leaf && leaf !== '.' && leaf !== '..' && !segs.some(isWindowsReservedDeviceEntryName)
+}
 
 export type WindowsPathAccess = {
   /** The distro as registered, which is the casing every emitted path uses. */

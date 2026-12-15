@@ -281,8 +281,14 @@ export const fsApi = {
   },
   watchWorktree: (args) => ipcRenderer.invoke('fs:watchWorktree', args),
   unwatchWorktree: (args) => ipcRenderer.invoke('fs:unwatchWorktree', args),
-  onFsChanged: (callback) => {
-    const listener = (_: Electron.IpcRendererEvent, p: FsChangedPayload) => callback(p)
+  onFsChanged: (callback, options?) => {
+    const includeDocumentWatches = options?.includeDocumentWatches === true
+    const listener = (_: Electron.IpcRendererEvent, p: FsChangedPayload) => {
+      if (p.documentPath && !includeDocumentWatches) {
+        return
+      }
+      callback(p)
+    }
     ipcRenderer.on('fs:changed', listener)
     return () => ipcRenderer.removeListener('fs:changed', listener)
   },

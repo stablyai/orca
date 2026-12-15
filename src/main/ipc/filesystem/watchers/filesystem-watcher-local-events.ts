@@ -10,16 +10,18 @@ import {
   queueWatcherEvents,
   type WatcherEventBatchState
 } from './filesystem-watcher-event-batch'
-// Filter high-churn events at source; Explorer display filters only hide rows.
-import { buildParcelWatcherIgnoreOptions } from './filesystem-watcher-ignore'
-import { WATCHER_IGNORE_DIRS } from '../../../../shared/file-watch/watcher-ignore-dirs'
 import { RUNTIME_FILE_WATCH_CRAWL_TIMEOUT_MS } from '../../../../shared/file-watch/runtime-file-watch-limits'
 import type { WatchedRoot } from './filesystem-watcher-wsl'
 import {
   setSharedWatcherDeliveryStallListener,
   subscribeViaWatcherProcess
 } from '../watcher-process/parcel-watcher-process'
-import { normalizeWatcherEventPath } from './filesystem-watcher-paths'
+import {
+  buildLocalWatcherSubscribeOptions,
+  normalizeWatcherEventPath,
+  rememberDocumentWatcherEntryPath,
+  watchedRootPayload
+} from './filesystem-watcher-paths'
 import { watcherLifecycleState } from './filesystem-watcher-lifecycle-state'
 import {
   isWatcherCrashFuseFailure,
@@ -116,13 +118,6 @@ async function tryStatIsDirectory(
   }
 }
 
-function overflowPayload(root: WatchedRoot): FsChangedPayload {
-  return {
-    worktreePath: root.rootPath,
-    events: [{ kind: 'overflow', absolutePath: root.rootPath }]
-  }
-}
-
 function emitPayload(root: WatchedRoot, payload: FsChangedPayload): void {
   for (const [, wc] of root.listeners) {
     if (!wc.isDestroyed()) {
@@ -132,7 +127,7 @@ function emitPayload(root: WatchedRoot, payload: FsChangedPayload): void {
 }
 
 function emitOverflowPayload(root: WatchedRoot): void {
-  emitPayload(root, overflowPayload(root))
+  emitPayload(root, watchedRootPayload(root))
 }
 
 async function flushBatch(root: WatchedRoot): Promise<void> {
@@ -194,7 +189,7 @@ async function flushBatch(root: WatchedRoot): Promise<void> {
       return
     }
 
-    emitPayload(root, { worktreePath: root.rootPath, events })
+    emitPayload(root, watchedRootPayload(root, events))
   } finally {
     root.batch.flushing = null
     root.batch.flushInFlight = false
@@ -228,17 +223,17 @@ export function undeliveredBatchPayload(root: WatchedRoot): FsChangedPayload | u
     queueWatcherEvents(pending, events)
   }
   if (pending.overflowed) {
-    return overflowPayload(root)
+    return watchedRootPayload(root)
   }
   const coalesced = coalesceEvents(pending.events)
   // Why: a create then delete of one path cancels out, leaving nothing worth a renderer pass.
   if (coalesced.length === 0) {
     return undefined
   }
-  return {
-    worktreePath: root.rootPath,
-    events: coalesced.map(({ type, path }) => ({ kind: type, absolutePath: path }))
-  }
+  return watchedRootPayload(
+    root,
+    coalesced.map(({ type, path }) => ({ kind: type, absolutePath: path }))
+  )
 }
 
 export function scheduleLocalBatchFlush(root: WatchedRoot): void {
@@ -268,28 +263,27 @@ export async function createLocalWatcher(
   rootPath: string,
   signal?: AbortSignal,
   /** Retains installed listeners if the owner can recover from a watch failure. */
-  deferWatchRetry?: (listeners: WatchedRoot['listeners'], error: Error) => boolean
+  deferWatchRetry?: (listeners: WatchedRoot['listeners'], error: Error) => boolean,
+  document?: { documentPath: string; basename: string }
 ): Promise<WatchedRoot> {
   const root: WatchedRoot = {
     subscription: null!,
     listeners: new Map(),
     batch: createDebouncedBatch(),
-    rootPath
+    rootPath: document?.documentPath ?? rootPath
   }
+  rememberDocumentWatcherEntryPath(root, document?.documentPath)
 
   try {
     // Errors can precede subscribe resolution; retain cleanup evidence to retire the orphan handle.
     let errorCleanedUp = false
     let cleanedUpError: unknown
 
-    const watcherOptions = {
-      ...buildParcelWatcherIgnoreOptions(WATCHER_IGNORE_DIRS),
-      // Pin Windows backend to avoid Parcel's noisy Watchman probe.
-      ...(process.platform === 'win32' ? { backend: 'windows' as const } : {})
-    }
-
+    const watcherOptions = buildLocalWatcherSubscribeOptions(document)
     const markWatcherInterrupted = (): void => {
-      notifyLocalWatcherInterrupted(root)
+      if (!document) {
+        notifyLocalWatcherInterrupted(root)
+      }
       root.batch.overflowed = true
       scheduleLocalBatchFlush(root)
     }
@@ -304,7 +298,9 @@ export async function createLocalWatcher(
         if (err) {
           // Errors invalidate path precision; force a conservative renderer refresh.
           console.error(`[filesystem-watcher] error for ${rootKey}:`, err)
-          notifyLocalWatcherInterrupted(root)
+          if (!document) {
+            notifyLocalWatcherInterrupted(root)
+          }
           emitOverflowPayload(root)
           // Retire native subscriptions that may be invalid after errors or root deletion.
           cancelLocalBatchFlush(root)
@@ -324,7 +320,9 @@ export async function createLocalWatcher(
           return
         }
 
-        notifyLocalWatcherEvents(root, events)
+        if (!document) {
+          notifyLocalWatcherEvents(root, events)
+        }
         queueWatcherEvents(root.batch, events)
         scheduleLocalBatchFlush(root)
       },

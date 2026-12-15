@@ -1,13 +1,17 @@
 import { isCurrentWatcherSender } from './filesystem-watcher-sender-lifetime'
 import type { WebContents } from 'electron'
-import type { FsChangedPayload } from '../../../../shared/file-watch/filesystem-change-event'
 import {
   createWatcherRemovalDeadline,
   drainBeforeWatcherRemoval,
   WATCHER_REMOVAL_FINAL_DRAIN_RESERVE_MS,
   type WatcherRemovalDeadline
 } from '../../../workspaces/removal/watcher-removal-drain'
-import { getLocalWatcherRoot } from './filesystem-watcher-paths'
+import {
+  collectLocalTreeKeys,
+  getDocumentWatcherEntryPath,
+  getLocalWatcherPayloadScope,
+  localWatchPayload
+} from './filesystem-watcher-paths'
 import { watcherLifecycleState } from './filesystem-watcher-lifecycle-state'
 import {
   abandonLocalUnsubscribes,
@@ -15,16 +19,53 @@ import {
   clearLocalCapacityRetry,
   trackDetachedLocalUnsubscribe
 } from './filesystem-watcher-listener-lifecycle'
+import { scheduleLocalCapacityRetry } from './filesystem-watcher-local-capacity'
 import { subscribeLocalWatcher } from './filesystem-watcher-local-subscription'
 import { cancelLocalBatchFlush } from './filesystem-watcher-batch-control'
+
+async function runAllSettledOrThrow(tasks: readonly Promise<void>[]): Promise<void> {
+  const failed = (await Promise.allSettled(tasks)).find((r) => r.status === 'rejected')
+  if (failed) {
+    throw failed.reason
+  }
+}
 
 export async function closeLocalWatcherForWorktreePath(
   worktreePath: string,
   deadline: WatcherRemovalDeadline = createWatcherRemovalDeadline()
 ): Promise<void> {
-  const { key: rootKey } = getLocalWatcherRoot(worktreePath)
-  const suspended = watcherLifecycleState.suspendedLocalWatcherListeners.get(rootKey) ?? {
+  const s = watcherLifecycleState
+  const keys = collectLocalTreeKeys(
     worktreePath,
+    s.watchedRoots,
+    s.inFlightLocalInstalls,
+    s.pendingLocalInstallPromises,
+    s.pendingLocalCapacityRetries,
+    s.cancelledLocalInstallWaiters,
+    s.pendingLocalUnsubscribesByRoot,
+    s.failedLocalUnsubscribes,
+    s.suspendedLocalWatcherListeners,
+    s.pendingTeardowns
+  )
+  const pathOf = (k: string) =>
+    s.watchedRoots.get(k)?.rootPath ??
+    s.suspendedLocalWatcherListeners.get(k)?.worktreePath ??
+    getDocumentWatcherEntryPath(
+      s.inFlightLocalInstalls.get(k) ??
+        s.pendingLocalCapacityRetries.get(k) ??
+        s.cancelledLocalInstallWaiters.get(k)
+    ) ??
+    worktreePath
+  await runAllSettledOrThrow(keys.map((k) => closeLocalWatcherRoot(k, pathOf(k), deadline)))
+}
+
+async function closeLocalWatcherRoot(
+  rootKey: string,
+  storedPath: string,
+  deadline: WatcherRemovalDeadline
+): Promise<void> {
+  const suspended = watcherLifecycleState.suspendedLocalWatcherListeners.get(rootKey) ?? {
+    worktreePath: storedPath,
     listeners: new Map<number, WebContents>()
   }
   const waiters = watcherLifecycleState.cancelledLocalInstallWaiters.get(rootKey)
@@ -119,11 +160,19 @@ export async function closeLocalWatcherForWorktreePath(
 }
 
 export async function restoreLocalWatcherAfterFailedRemoval(worktreePath: string): Promise<void> {
-  const { key: rootKey } = getLocalWatcherRoot(worktreePath)
+  const keys = collectLocalTreeKeys(
+    worktreePath,
+    watcherLifecycleState.suspendedLocalWatcherListeners
+  )
+  await runAllSettledOrThrow(keys.map(restoreLocalWatcherRoot))
+}
+
+async function restoreLocalWatcherRoot(rootKey: string): Promise<void> {
   const suspended = watcherLifecycleState.suspendedLocalWatcherListeners.get(rootKey)
   if (!suspended) {
     return
   }
+  const scope = getLocalWatcherPayloadScope(rootKey, suspended.worktreePath)
   const failures: {
     sender: WebContents
     signal: AbortSignal
@@ -144,15 +193,11 @@ export async function restoreLocalWatcherAfterFailedRemoval(worktreePath: string
       continue
     }
     try {
-      await subscribeLocalWatcher(suspended.worktreePath, sender, undefined, signal)
+      await subscribeLocalWatcher(scope.worktreePath, sender, undefined, signal, scope.documentPath)
       if (!isCurrentWatcherSender(sender, signal)) {
         continue
       }
-      sender.send('fs:changed', {
-        worktreePath: suspended.worktreePath,
-        events: [{ kind: 'overflow', absolutePath: suspended.worktreePath }],
-        resync: true
-      } satisfies FsChangedPayload)
+      sender.send('fs:changed', localWatchPayload(scope, undefined, { resync: true }))
     } catch (error) {
       if (!isCurrentWatcherSender(sender, signal)) {
         continue
@@ -181,5 +226,44 @@ export async function restoreLocalWatcherAfterFailedRemoval(worktreePath: string
 }
 
 export function forgetLocalWatcherRemovalSnapshot(worktreePath: string): void {
-  watcherLifecycleState.suspendedLocalWatcherListeners.delete(getLocalWatcherRoot(worktreePath).key)
+  const suspended = watcherLifecycleState.suspendedLocalWatcherListeners
+  for (const key of collectLocalTreeKeys(worktreePath, suspended)) {
+    suspended.delete(key)
+  }
+}
+
+/** A mounted volume can cover the directory an existing native subscription watches. */
+export async function rewatchLocalRootAfterRemount(worktreePath: string): Promise<void> {
+  const s = watcherLifecycleState
+  const keys = collectLocalTreeKeys(worktreePath, s.watchedRoots, s.pendingLocalInstallPromises)
+  await Promise.all(
+    keys.map(async (rootKey) => {
+      const gen = s.localWatcherLifecycleGeneration
+      await s.pendingLocalInstallPromises.get(rootKey)?.catch(() => {})
+      const root = s.watchedRoots.get(rootKey)
+      if (!root || gen !== s.localWatcherLifecycleGeneration) {
+        return
+      }
+      const { worktreePath: dir, documentPath: doc } = getLocalWatcherPayloadScope(
+        rootKey,
+        root.rootPath
+      )
+      s.watchedRoots.delete(rootKey)
+      cancelLocalBatchFlush(root)
+      const detached = trackDetachedLocalUnsubscribe(rootKey, root)
+      const sub = (p: string, l: WebContents) =>
+        subscribeLocalWatcher(p, l, undefined, undefined, doc)
+      scheduleLocalCapacityRetry(
+        rootKey,
+        doc ? dir : worktreePath,
+        root.listeners,
+        sub,
+        (retry) => {
+          void detached.then(retry, retry)
+          return () => {}
+        },
+        doc
+      )
+    })
+  )
 }

@@ -6,7 +6,11 @@ import {
   WATCHER_TEARDOWN_GRACE_MS,
   watcherLifecycleState
 } from './filesystem-watcher-lifecycle-state'
-import { getLocalWatcherRoot } from './filesystem-watcher-paths'
+import {
+  getLocalWatcherRoot,
+  isDocumentWatcherKey,
+  rememberDocumentWatcherEntryPath
+} from './filesystem-watcher-paths'
 import {
   addCancelledInstallWaiter,
   addInFlightLocalInstallListener,
@@ -30,95 +34,70 @@ import { publishLocalWatchPause, sendLocalWatchPauseTo } from './filesystem-watc
 
 const cancelledInstallWaiters = watcherLifecycleState.cancelledLocalInstallWaiters
 
+const isLiveGeneration = (sender: WebContents, signal: AbortSignal, generation: number): boolean =>
+  isCurrentWatcherSender(sender, signal) &&
+  !watcherLifecycleState.localWatchersClosed &&
+  generation === watcherLifecycleState.localWatcherLifecycleGeneration
+
 /** Whether this renderer now listens to the root, waits on its capacity retry, or has nothing. */
-export function localWatchResultFor(worktreePath: string, senderId: number): WatchWorktreeResult {
-  const { key } = getLocalWatcherRoot(worktreePath)
+export function localWatchResultFor(
+  worktreePath: string,
+  senderId: number,
+  documentPath?: string
+): WatchWorktreeResult {
+  const { key } = getLocalWatcherRoot(worktreePath, documentPath)
   if (watcherLifecycleState.watchedRoots.get(key)?.listeners.has(senderId)) {
     return 'watching'
   }
   // Why in-flight too: a capacity retry that already started reinstalling has left the retry queue.
-  if (
-    watcherLifecycleState.pendingLocalCapacityRetries.get(key)?.listeners.has(senderId) ||
+  return watcherLifecycleState.pendingLocalCapacityRetries.get(key)?.listeners.has(senderId) ||
     watcherLifecycleState.inFlightLocalInstalls.get(key)?.listeners.has(senderId)
-  ) {
-    return 'deferred'
-  }
-  return 'unavailable'
+    ? 'deferred'
+    : 'unavailable'
 }
 
 export async function subscribeLocalWatcher(
   worktreePath: string,
   sender: WebContents,
   generation = watcherLifecycleState.localWatcherLifecycleGeneration,
-  senderSignal = registerWatcherSenderCleanup(sender)
+  senderSignal = registerWatcherSenderCleanup(sender),
+  documentPath?: string
 ): Promise<void> {
-  if (
-    !isCurrentWatcherSender(sender, senderSignal) ||
-    watcherLifecycleState.localWatchersClosed ||
-    generation !== watcherLifecycleState.localWatcherLifecycleGeneration
-  ) {
+  if (!isLiveGeneration(sender, senderSignal, generation)) {
     return
   }
-  const finishInstall = beginWatcherInstall(worktreePath)
+  const target = getLocalWatcherRoot(worktreePath, documentPath)
+  const finishInstall = beginWatcherInstall(target.documentPath ?? worktreePath)
   try {
-    await subscribeWhileRemovalAllowed(worktreePath, sender, generation, senderSignal)
+    await subscribeWhileRemovalAllowed(worktreePath, sender, generation, senderSignal, documentPath)
     // Every subscribe outcome settles here; publish even for a retired sender, whose install may have carried other windows.
-    const { key, path } = getLocalWatcherRoot(worktreePath)
+    const pausePath = target.documentPath ?? target.path
     if (isCurrentWatcherSender(sender, senderSignal)) {
-      sendLocalWatchPauseTo(key, path, sender)
+      sendLocalWatchPauseTo(target.key, pausePath, sender)
     } else {
-      publishLocalWatchPause(key, path)
+      publishLocalWatchPause(target.key, pausePath)
     }
   } finally {
     finishInstall()
   }
 }
 
-/** A mounted volume can cover the directory an existing native subscription watches. */
-export async function rewatchLocalRootAfterRemount(worktreePath: string): Promise<void> {
-  const { key: rootKey } = getLocalWatcherRoot(worktreePath)
-  const generation = watcherLifecycleState.localWatcherLifecycleGeneration
-  const pending = watcherLifecycleState.pendingLocalInstallPromises.get(rootKey)
-  if (pending) {
-    await pending.catch(() => {})
-  }
-  const root = watcherLifecycleState.watchedRoots.get(rootKey)
-  if (!root || generation !== watcherLifecycleState.localWatcherLifecycleGeneration) {
-    // Missing roots already have their own deferred rewatch.
-    return
-  }
-  watcherLifecycleState.watchedRoots.delete(rootKey)
-  cancelLocalBatchFlush(root)
-  const detached = trackDetachedLocalUnsubscribe(rootKey, root)
-  scheduleLocalCapacityRetry(
-    rootKey,
-    worktreePath,
-    root.listeners,
-    subscribeLocalWatcher,
-    (retry) => {
-      void detached.then(retry, retry)
-      return () => {}
-    }
-  )
-}
+export { rewatchLocalRootAfterRemount } from './filesystem-watcher-local-removal'
 
 async function subscribeWhileRemovalAllowed(
   worktreePath: string,
   sender: WebContents,
   generation: number,
-  senderSignal: AbortSignal
+  senderSignal: AbortSignal,
+  documentPath?: string
 ): Promise<void> {
-  if (
-    !isCurrentWatcherSender(sender, senderSignal) ||
-    watcherLifecycleState.localWatchersClosed ||
-    generation !== watcherLifecycleState.localWatcherLifecycleGeneration
-  ) {
+  if (!isLiveGeneration(sender, senderSignal, generation) || sender.isDestroyed()) {
     return
   }
-  const { key: rootKey, path: rootPath } = getLocalWatcherRoot(worktreePath)
-  if (sender.isDestroyed()) {
-    return
-  }
+  const target = getLocalWatcherRoot(worktreePath, documentPath)
+  const { key: rootKey, path: rootPath } = target
+  const retrySubscribe = (path: string, listener: WebContents): Promise<void> =>
+    subscribeLocalWatcher(path, listener, undefined, undefined, target.documentPath)
 
   if (watcherLifecycleState.unwatchableRoots.has(rootKey)) {
     rememberUnwatchableRoot(rootKey)
@@ -159,6 +138,12 @@ async function subscribeWhileRemovalAllowed(
     const waitToken = canJoinInstall
       ? null
       : addCancelledInstallWaiter(cancelledInstallWaiters, rootKey, sender)
+    if (waitToken !== null) {
+      const waiters = cancelledInstallWaiters.get(rootKey)
+      if (waiters) {
+        rememberDocumentWatcherEntryPath(waiters, target.documentPath)
+      }
+    }
     const result = await pendingInstall
     const stillWanted =
       waitToken === null ||
@@ -189,7 +174,8 @@ async function subscribeWhileRemovalAllowed(
             worktreePath,
             listener,
             generation,
-            listener === sender ? senderSignal : retrySignals.get(listener.id)!
+            listener === sender ? senderSignal : retrySignals.get(listener.id)!,
+            target.documentPath
           )
         }
       }
@@ -207,7 +193,14 @@ async function subscribeWhileRemovalAllowed(
         if (senderIsCurrent) {
           retryListeners.set(sender.id, sender)
         }
-        scheduleLocalCapacityRetry(rootKey, worktreePath, retryListeners, subscribeLocalWatcher)
+        scheduleLocalCapacityRetry(
+          rootKey,
+          worktreePath,
+          retryListeners,
+          retrySubscribe,
+          undefined,
+          target.documentPath
+        )
       }
     }
     if (
@@ -226,6 +219,7 @@ async function subscribeWhileRemovalAllowed(
     listeners: new Map(),
     abortController: new AbortController()
   }
+  rememberDocumentWatcherEntryPath(cancelToken, target.documentPath)
   watcherLifecycleState.inFlightLocalInstalls.set(rootKey, cancelToken)
   for (const listener of capacityRetryListeners) {
     addInFlightLocalInstallListener(cancelToken, listener)
@@ -241,9 +235,13 @@ async function subscribeWhileRemovalAllowed(
         rootKey,
         worktreePath,
         listeners,
-        subscribeLocalWatcher,
-        waitForRetry
-      )
+        retrySubscribe,
+        waitForRetry,
+        target.documentPath
+      ),
+    target.documentPath && target.documentBasename
+      ? { documentPath: target.documentPath, basename: target.documentBasename }
+      : undefined
   )
   watcherLifecycleState.pendingLocalInstallPromises.set(rootKey, installPromise)
   try {
@@ -259,9 +257,10 @@ async function subscribeWhileRemovalAllowed(
 export function unsubscribeLocalWatcher(
   worktreePath: string,
   senderId: number,
-  handOver = false
+  handOver = false,
+  documentPath?: string
 ): FsChangedPayload | undefined {
-  const { key: rootKey } = getLocalWatcherRoot(worktreePath)
+  const { key: rootKey } = getLocalWatcherRoot(worktreePath, documentPath)
   forgetCancelledInstallWaiter(cancelledInstallWaiters, rootKey, senderId)
   const suspended = watcherLifecycleState.suspendedLocalWatcherListeners.get(rootKey)
   suspended?.listeners.delete(senderId)
@@ -294,18 +293,25 @@ export function unsubscribeLocalWatcher(
   const undelivered =
     root.listeners.delete(senderId) && handOver ? undeliveredBatchPayload(root) : undefined
 
-  // Grace teardown lets rapid workspace switches reuse native watchers.
   if (root.listeners.size === 0) {
     if (root.batch.timer) {
       clearTimeout(root.batch.timer)
       // Clear retired handles so grace-window re-subscribe arms a fresh timer.
       root.batch.timer = null
     }
+    // Single-document shallow subscriptions release immediately on last consumer without idle retention.
+    if (isDocumentWatcherKey(rootKey)) {
+      void trackDetachedLocalUnsubscribe(rootKey, root)
+      cancelLocalBatchFlush(root)
+      watcherLifecycleState.watchedRoots.delete(rootKey)
+      return undelivered
+    }
     // Duplicate unwatch calls must not overwrite and leak existing grace timers.
     if (watcherLifecycleState.pendingTeardowns.has(rootKey)) {
       return undelivered
     }
 
+    // Grace teardown lets rapid workspace switches reuse native recursive watchers.
     const teardownTimer = setTimeout(() => {
       watcherLifecycleState.pendingTeardowns.delete(rootKey)
       const currentRoot = watcherLifecycleState.watchedRoots.get(rootKey)

@@ -10,10 +10,14 @@ import {
   registerWatcherSenderCleanup
 } from './filesystem-watcher-listener-lifecycle'
 import { isWatcherRemovalInProgressError } from '../../../workspaces/removal/watcher-removal-gate'
-import type { FsChangedPayload } from '../../../../shared/file-watch/filesystem-change-event'
 import { CRASH_FUSE_COOLDOWN_INITIAL_MS } from '../watcher-process/supervision/parcel-watcher-crash-fuse'
 import { publishLocalWatchPause, sendLocalWatchPauseTo } from './filesystem-watcher-pause-state'
-import { getLocalWatcherRoot } from './filesystem-watcher-paths'
+import {
+  getLocalWatcherPayloadScope,
+  getLocalWatcherRoot,
+  localWatchPayload,
+  rememberDocumentWatcherEntryPath
+} from './filesystem-watcher-paths'
 import { startCrashFuseResync } from './filesystem-watcher-crash-fuse-resync'
 
 export type SubscribeLocalWatcher = (worktreePath: string, sender: WebContents) => Promise<void>
@@ -43,16 +47,20 @@ export function scheduleLocalCapacityRetry(
   worktreePath: string,
   listeners: Map<number, WebContents>,
   subscribe: SubscribeLocalWatcher,
-  waitForRetry: WaitForLocalWatcherRetry = onWatcherChildCapacityAvailable
+  waitForRetry: WaitForLocalWatcherRetry = onWatcherChildCapacityAvailable,
+  documentPath?: string
 ): void {
-  const rootPath = getLocalWatcherRoot(worktreePath).path
+  const target = getLocalWatcherRoot(worktreePath, documentPath)
+  const rootPath = target.path
+  const pausePath = target.documentPath ?? target.path
   const existing = watcherLifecycleState.pendingLocalCapacityRetries.get(rootKey)
   if (existing) {
+    rememberDocumentWatcherEntryPath(existing, target.documentPath)
     for (const listener of listeners.values()) {
       if (!listener.isDestroyed()) {
         existing.listeners.set(listener.id, listener)
         // Merging changes no pause input, so a publish would not reach the new listener.
-        sendLocalWatchPauseTo(rootKey, rootPath, listener)
+        sendLocalWatchPauseTo(rootKey, pausePath, listener)
       }
     }
     return
@@ -60,12 +68,14 @@ export function scheduleLocalCapacityRetry(
 
   let retry!: LocalWatcherCapacityRetry
   const resync = (): void => {
-    const payload: FsChangedPayload = {
-      worktreePath: rootPath,
-      events: [{ kind: 'overflow', absolutePath: rootPath }],
-      resync: true,
-      watchStillDown: true
-    }
+    const payload = localWatchPayload(
+      {
+        worktreePath: rootPath,
+        ...(target.documentPath ? { documentPath: target.documentPath } : {})
+      },
+      undefined,
+      { resync: true, watchStillDown: true }
+    )
     for (const listener of retry.listeners.values()) {
       if (!listener.isDestroyed()) {
         listener.send('fs:changed', payload)
@@ -91,11 +101,12 @@ export function scheduleLocalCapacityRetry(
           // Writes after IPC returned but before installation require a resync.
           const root = watcherLifecycleState.watchedRoots.get(rootKey)
           if (root?.listeners.has(listener.id) && !listener.isDestroyed()) {
-            listener.send('fs:changed', {
-              worktreePath: root.rootPath,
-              events: [{ kind: 'overflow', absolutePath: root.rootPath }],
-              resync: true
-            } satisfies FsChangedPayload)
+            listener.send(
+              'fs:changed',
+              localWatchPayload(getLocalWatcherPayloadScope(rootKey, root.rootPath), undefined, {
+                resync: true
+              })
+            )
           }
         })
       )
@@ -103,6 +114,7 @@ export function scheduleLocalCapacityRetry(
     { rootKey, run: resync }
   )
   retry = { listeners: new Map(), cancelWait }
+  rememberDocumentWatcherEntryPath(retry, target.documentPath)
   watcherLifecycleState.pendingLocalCapacityRetries.set(rootKey, retry)
   for (const listener of listeners.values()) {
     if (!listener.isDestroyed()) {
@@ -115,5 +127,5 @@ export function scheduleLocalCapacityRetry(
     return
   }
   // A root whose watch dropped after install (crash fuse) has no subscribe in flight to announce it.
-  publishLocalWatchPause(rootKey, rootPath)
+  publishLocalWatchPause(rootKey, pausePath)
 }

@@ -7,7 +7,10 @@ import type { PdfExportResult } from '../../../shared/document-preview/pdf-expor
 import type { DirEntry } from '../../../shared/file-listing/directory-entry'
 import type {
   FsChangedPayload,
-  FsWatchPausedPayload
+  FsWatchPausedPayload,
+  OnFsChangedOptions,
+  UnwatchWorktreeArgs,
+  WatchWorktreeArgs
 } from '../../../shared/file-watch/filesystem-change-event'
 import type { MarkdownDocument } from '../../../shared/file-listing/file-document'
 import type {
@@ -275,17 +278,13 @@ export type FilesystemApi = {
       callback: (payload: AgentSessionAttachmentUploadProgressEvent) => void
     ) => () => void
     /** Local roots resolve with the outcome; remote roots resolve undefined. */
-    watchWorktree: (args: {
-      worktreePath: string
-      connectionId?: string
-    }) => Promise<WatchWorktreeResult | undefined>
+    watchWorktree: (args: WatchWorktreeArgs) => Promise<WatchWorktreeResult | undefined>
     /** With `handOver`, a local root resolves with the events queued for this window that it would otherwise miss. */
-    unwatchWorktree: (args: {
-      worktreePath: string
-      connectionId?: string
-      handOver?: boolean
-    }) => Promise<FsChangedPayload | undefined>
-    onFsChanged: (callback: (payload: FsChangedPayload) => void) => () => void
+    unwatchWorktree: (args: UnwatchWorktreeArgs) => Promise<FsChangedPayload | undefined>
+    onFsChanged: (
+      callback: (payload: FsChangedPayload) => void,
+      options?: OnFsChangedOptions
+    ) => () => void
     /** Local watch roots whose auto-reload paused or resumed; main pushes only on change. */
     onWatchPaused: (callback: (payload: FsWatchPausedPayload) => void) => () => void
   }

@@ -1,5 +1,6 @@
 import { lstat } from 'node:fs/promises'
 import { basename, dirname, sep } from 'node:path'
+import { isWindowsReservedDeviceEntryName } from '../../shared/file-access/windows-path-access'
 import { parseWslUncPath } from '../../shared/file-access/wsl-paths'
 import { isENOENT } from './local-file-io/filesystem-path-containment'
 
@@ -8,16 +9,13 @@ export function usesWindowsPaths(): boolean {
   return sep === '\\'
 }
 
-const WINDOWS_RESERVED_DEVICE_NAME =
-  /^(?:con|prn|aux|nul|conin\$|conout\$|clock\$|com[0-9\u00B9\u00B2\u00B3]|lpt[0-9\u00B9\u00B2\u00B3]) *(?:[.:]|$)/i
-
 /** Windows device names remain devices through extensions, trailing spaces/dots and alternate streams. */
 export function isWindowsReservedDeviceName(filePath: string): boolean {
   if (!usesWindowsPaths()) {
     return false
   }
   // Anchored single pass: stripping trailing dots/spaces with a regex is quadratic on long runs.
-  return WINDOWS_RESERVED_DEVICE_NAME.test(basename(filePath))
+  return isWindowsReservedDeviceEntryName(basename(filePath))
 }
 
 // Why: Node creates through `\\?\`, so Windows keeps these as entries Explorer, cmd and Git can't open,

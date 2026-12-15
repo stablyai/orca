@@ -23,7 +23,7 @@ import {
   UNWATCHABLE_ROOT_CACHE_MAX,
   watcherLifecycleState
 } from './filesystem-watcher-lifecycle-state'
-import { isFilesystemDriveRoot } from './filesystem-watcher-paths'
+import { isFilesystemDriveRoot, isSafeLocalDocumentWatchPath } from './filesystem-watcher-paths'
 import { createLocalWatcher, scheduleLocalBatchFlush } from './filesystem-watcher-local-events'
 import {
   registerWatcherSenderCleanup,
@@ -69,7 +69,8 @@ export async function installLocalWatcher(
   scheduleRetry: (
     listeners: Map<number, Electron.WebContents>,
     waitForRetry?: WaitForLocalWatcherRetry
-  ) => void
+  ) => void,
+  document?: { documentPath: string; basename: string }
 ): Promise<LocalWatcherInstallResult> {
   const waitForDistro =
     (distro: string): WaitForLocalWatcherRetry =>
@@ -81,22 +82,27 @@ export async function installLocalWatcher(
       () => void retry(),
       (stats) => stats.isDirectory()
     )
-  const wslPath = isWslPath(worktreePath)
+  const isDocumentWatch = document !== undefined
+  const wslPath = !isDocumentWatch && isWslPath(worktreePath)
   let root: WatchedRoot
   // An offline bridge project is never watched: no probe, no 9P stat, no WSL watcher (slice 10).
   // The gate is fixed for the run, so nothing waits to retry it.
-  if (wslBridgeOfflineDistroOfPath(worktreePath)) {
+  if (!isDocumentWatch && wslBridgeOfflineDistroOfPath(worktreePath)) {
     rememberUnwatchableRoot(rootKey)
     return 'unavailable'
   }
   try {
-    if (isFilesystemDriveRoot(rootPath)) {
+    if (isDocumentWatch && !isSafeLocalDocumentWatchPath(document.documentPath)) {
+      rememberUnwatchableRoot(rootKey)
+      return 'unavailable'
+    }
+    if (!isDocumentWatch && isFilesystemDriveRoot(rootPath)) {
       console.warn(`[filesystem-watcher] refusing recursive watch on filesystem root: ${rootKey}`)
       rememberUnwatchableRoot(rootKey)
       return 'unavailable'
     }
     // The stat and the watcher spawn would both boot a stopped distro; wait for it to run instead.
-    const blocked = await blockedWslDistroForPath(worktreePath)
+    const blocked = isDocumentWatch ? null : await blockedWslDistroForPath(worktreePath)
     if (blocked) {
       scheduleRetry(cancelToken.listeners, waitForDistro(blocked.distro))
       return 'capacity'
@@ -172,7 +178,8 @@ export async function installLocalWatcher(
                 }
               }
               return false
-            }
+            },
+            document
           )
     } catch (error) {
       // Retain physical ownership if setup failed before the child proved exit.
