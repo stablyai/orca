@@ -341,6 +341,7 @@ export function MobileNativeChatComposer({
               >
                 <MobileNativeChatComposerAttachButton
                   onAttachImage={onAttachImage}
+                  onAttachSketch={onPasteImages ? (drawn) => onPasteImages({ drawn }) : undefined}
                   onAttachFiles={structured?.onAttachFiles}
                   structured={structured !== null}
                   isAttaching={isAttaching}
