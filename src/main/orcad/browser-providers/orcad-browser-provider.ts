@@ -12,6 +12,7 @@ import {
 import { ExternalChromiumBrowserProcess } from './chromium/external-chromium-browser-process'
 import type { ExternalChromiumLaunch } from './chromium/external-chromium-browser-session'
 import { resolveOrcadAgentBrowserBinary } from './orcad-agent-browser-binary'
+import { tilionLaunch } from './tilion-launch'
 import { ElectronServeBrowserProcess } from './electron/electron-serve-browser-process'
 import { electronSidecarIdentity } from './electron/electron-sidecar-identity'
 import {
@@ -24,7 +25,7 @@ import { errorMessage } from '../../../shared/errors/error-message'
 import { ORCA_SERVE_APPIMAGE_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 
 export type OrcadBrowserProvider = {
-  kind: 'electron' | 'chromium'
+  kind: ExternalChromiumLaunch['provider']
   factory: RuntimeBrowserCommandsFactory
   isAvailable(): boolean
   /** Engine-served capabilities, such as the cookie clears, that an older browser engine lacks. */
@@ -230,9 +231,10 @@ export async function resolveOrcadBrowserProvider(
     return null
   }
 
-  const installedElectronExecutable = await (
-    options.resolveInstalledElectronExecutable ?? resolveInstalledElectronExecutable
-  )()
+  const cloud = environment.ORCA_BROWSER_PROVIDER?.trim() === 'tilion'
+  const installedElectronExecutable = cloud
+    ? null
+    : await (options.resolveInstalledElectronExecutable ?? resolveInstalledElectronExecutable)()
   if (options.signal?.aborted) {
     return null
   }
@@ -260,41 +262,56 @@ export async function resolveOrcadBrowserProvider(
   }
 
   // Read configuration before probing drivers so missing drivers cannot look like missing configuration.
-  const chromiumExecutable = environment.ORCA_BROWSER_EXECUTABLE?.trim()
-  if (!chromiumExecutable) {
+  const chromiumExecutable = environment.ORCA_BROWSER_EXECUTABLE?.trim() ?? ''
+  if (!cloud && !chromiumExecutable) {
     return declined(electronFailure ?? { reason: 'unconfigured' })
   }
 
   const agentBrowserPath = (options.resolveAgentBrowserBinary ?? resolveOrcadAgentBrowserBinary)()
   if (!agentBrowserPath) {
-    return declined({ reason: 'driver_missing' })
+    return declined(
+      cloud
+        ? { reason: 'tilion_start_failed', detail: 'The agent-browser driver is unavailable.' }
+        : { reason: 'driver_missing' }
+    )
   }
 
-  const probe = await probeExecutable(chromiumExecutable)
+  let launch: ExternalChromiumLaunch
+  if (cloud) {
+    const tilion = await tilionLaunch(environment)
+    if ('error' in tilion) {
+      return declined({ reason: 'tilion_start_failed', detail: tilion.error })
+    }
+    launch = tilion
+  } else {
+    const probe = await probeExecutable(chromiumExecutable)
+    if (probe !== 'ok') {
+      return declined({
+        reason: probe === 'missing' ? 'executable_not_found' : 'executable_not_executable',
+        detail: chromiumExecutable
+      })
+    }
+    launch = { executablePath: chromiumExecutable, provider: 'chromium' }
+  }
   if (options.signal?.aborted) {
     return null
-  }
-  if (probe !== 'ok') {
-    return declined({
-      reason: probe === 'missing' ? 'executable_not_found' : 'executable_not_executable',
-      detail: chromiumExecutable
-    })
   }
 
   try {
     setRuntimeBrowserUnavailableCause(null)
-    return await startProvider(
-      agentBrowserPath,
-      { executablePath: chromiumExecutable, provider: 'chromium' },
-      options.userDataPath,
-      options.signal
-    )
+    return await startProvider(agentBrowserPath, launch, options.userDataPath, options.signal)
   } catch (error) {
     if (error instanceof OrcadBrowserCleanupError) {
       throw error
     }
     if (options.signal?.aborted) {
       return null
+    }
+    if (cloud) {
+      return declined({
+        reason: 'tilion_start_failed',
+        detail: 'Check Node.js, the plugin and the Tilion credentials.'
+      })
     }
     console.warn('[orcad] External Chromium browser provider unavailable:', error)
     return declined({ reason: 'chromium_start_failed', detail: errorMessage(error) })

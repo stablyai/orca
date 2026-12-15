@@ -2,7 +2,7 @@ import { access, readFile, realpath } from 'node:fs/promises'
 import { userInfo } from 'node:os'
 import { basename, join } from 'node:path'
 import { parse as parseYaml } from 'yaml'
-import type { ExternalChromiumLaunch } from './external-chromium-browser-session'
+import type { ExternalChromiumLaunch } from './external-chromium-agent-browser-environment'
 
 export type ExternalChromiumProfileEnvironment = {
   platform: NodeJS.Platform
@@ -79,12 +79,15 @@ async function hasChromiumUsedProfile(profilePath: string): Promise<boolean> {
 
 /** Strict snaps cannot write dot-directories in $HOME, so their profile lives in the snap's common data. */
 export async function resolveExternalChromiumProfilePath(
-  launch: Pick<ExternalChromiumLaunch, 'executablePath' | 'provider'>,
+  launch: ExternalChromiumLaunch,
   statePath: string,
   sessionIdentity: string,
   environment: ExternalChromiumProfileEnvironment = HOST_ENVIRONMENT
 ): Promise<string> {
   const stateProfilePath = join(statePath, `browser-${launch.provider}`)
+  if (launch.provider === 'tilion') {
+    return stateProfilePath
+  }
   const snapName = await strictSnapNameForExecutable(launch.executablePath, environment)
   if (!snapName || (await hasChromiumUsedProfile(stateProfilePath))) {
     return stateProfilePath
