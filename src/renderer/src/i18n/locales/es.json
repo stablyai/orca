@@ -24435,8 +24435,7 @@
         "notHeld": "No se pudo volver a enviar"
       },
       "needsYou": {
-        "tag": "Te necesita",
-        "open": "Abrir"
+        "tag": "Te necesita"
       },
       "botFold": {
         "count": "{{count}} actualizaciones",

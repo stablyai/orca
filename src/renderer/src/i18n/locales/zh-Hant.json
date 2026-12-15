@@ -25201,8 +25201,7 @@
         "notHeld": "無法再次傳送"
       },
       "needsYou": {
-        "tag": "需要你",
-        "open": "開啟"
+        "tag": "需要你"
       },
       "botFold": {
         "count": "{{count}} 則更新",

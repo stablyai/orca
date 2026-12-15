@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
-import { act, cleanup, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { openBotItem } from '@/components/bots/items/bot-item-open'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
 import type { BotItem, BotItemStatus } from '../../../../../shared/bots/bot-items'
 import type { botItemsNoticeParts } from '../../../../../shared/bots/bot-items-notice-parts'
@@ -90,8 +91,10 @@ async function landHeldRead(): Promise<void> {
   await settle()
 }
 
-it('drops Needs you and Open once an answer moves the item on, and only for that item', async () => {
+it('switches from plain Needs you (always-visible arrow) to status (hover-only arrow) once answered, with full-row click in both states', async () => {
   const uid = newItemUid()
+  const openMock = vi.mocked(openBotItem)
+  openMock.mockClear()
   const { container, queryByText } = render(
     <NativeChatBotNeedsYouCards
       items={[{ uid, questionId: 'e4', question: 'Ship it?' }]}
@@ -101,7 +104,17 @@ it('drops Needs you and Open once an answer moves the item on, and only for that
   )
   await settle()
   expect(queryByText('Needs you')).not.toBeNull()
-  expect(queryByText('Open')).not.toBeNull()
+  expect(queryByText('Open')).toBeNull()
+  const waitingRow = container.querySelector<HTMLButtonElement>('[data-bot-needs-you]')
+  expect(waitingRow?.tagName).toBe('BUTTON')
+  expect(waitingRow?.getAttribute('data-bot-needs-you-state')).toBe('waiting')
+  expect(
+    waitingRow
+      ?.querySelector('[data-timeline-right-slot="open"]')
+      ?.getAttribute('data-reveal-on-hover')
+  ).toBe('false')
+  fireEvent.click(waitingRow!)
+  expect(openMock).toHaveBeenCalledWith(BOT, uid, 'bot-1')
 
   host.status = 'working'
   host.waitingAsk = undefined
@@ -113,9 +126,18 @@ it('drops Needs you and Open once an answer moves the item on, and only for that
   itemsNotice([uid])
   await settle()
   expect(queryByText('Needs you')).toBeNull()
-  expect(queryByText('Open')).toBeNull()
   expect(queryByText('In progress')).not.toBeNull()
   expect(container.textContent).toContain('Ship it?')
+  const resolvedRow = container.querySelector<HTMLButtonElement>('[data-bot-needs-you]')
+  expect(resolvedRow?.tagName).toBe('BUTTON')
+  expect(resolvedRow?.getAttribute('data-bot-needs-you-state')).toBe('resolved')
+  expect(
+    resolvedRow
+      ?.querySelector('[data-timeline-right-slot="open"]')
+      ?.getAttribute('data-reveal-on-hover')
+  ).toBe('true')
+  fireEvent.click(resolvedRow!)
+  expect(openMock).toHaveBeenCalledTimes(2)
 })
 
 it('follows the ask, not the status: a partly answered ask still waits, an older one asked again does not', async () => {
@@ -142,10 +164,14 @@ it('follows the ask, not the status: a partly answered ask still waits, an older
   itemsNotice([uid])
   await settle()
   const [older, newer] = container.querySelectorAll('[data-bot-needs-you]')
-  // The older ask's row: the item's status and the open icon; only the newer ask's keeps Open.
-  expect(older?.querySelector('button')?.textContent).toBe('')
-  expect(older?.querySelector('button')?.getAttribute('aria-label')).toBe('Open')
-  expect(newer?.querySelector('button')?.textContent).toBe('Open')
+  expect(older?.getAttribute('data-bot-needs-you-state')).toBe('resolved')
+  expect(
+    older?.querySelector('[data-timeline-right-slot="open"]')?.getAttribute('data-reveal-on-hover')
+  ).toBe('true')
+  expect(newer?.getAttribute('data-bot-needs-you-state')).toBe('waiting')
+  expect(
+    newer?.querySelector('[data-timeline-right-slot="open"]')?.getAttribute('data-reveal-on-hover')
+  ).toBe('false')
 })
 
 it('decides by the status for a row whose note names no ask', async () => {

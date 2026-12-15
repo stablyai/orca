@@ -24143,8 +24143,7 @@
         "notHeld": "다시 보낼 수 없음"
       },
       "needsYou": {
-        "tag": "확인 필요",
-        "open": "열기"
+        "tag": "확인 필요"
       },
       "botFold": {
         "count": "업데이트 {{count}}개",
