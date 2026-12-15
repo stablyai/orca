@@ -2,7 +2,7 @@ import { withGitHubRepoExecution } from '../../repositories/github-repository-id
 import type { IssueSourcePreference } from '../../../../shared/repository/repo-types'
 import type { GhAccountBinding } from '../../../../shared/github/accounts/account-binding'
 import type { GitHubPrStartPoint, GitPushTarget } from '../../../../shared/worktree/types'
-import { fetchCompareBaseRefWithLocalFallback } from '../../../git/remotes/compare-base-ref-fetch'
+import { fetchReviewHead, localCompareBase } from '../../../git/remotes/compare-base-ref-fetch'
 import { isMissingRemoteRefGitError } from '../../../../shared/git/refs/git-missing-remote-ref'
 import { isTransientReviewHeadFetchError } from '../../../git/remotes/fetch-error-classification'
 import { getPullRequestPushTarget } from '../../client/lookup/pull-request-push-target'
@@ -24,9 +24,13 @@ type ResolveGitHubPrStartPointArgs = {
   connectionId?: string | null
   localGitOptions?: { wslDistro?: string; ghAccount?: GhAccountBinding }
   gitExec: GitExec
-  fetchRemoteTrackingRef: (remote: string, branch: string) => Promise<void>
+  fetchRemoteTrackingRef: (remote: string, branch: string, baseRefspec?: string) => Promise<void>
   // Return the written durable ref so success never recomputes its remote identity.
-  fetchPullRequestHeadRef: (remote: string, prNumber: number) => Promise<string>
+  fetchPullRequestHeadRef: (
+    remote: string,
+    prNumber: number,
+    baseRefspec?: string
+  ) => Promise<string>
   resolveRemote: () => Promise<string>
 }
 
@@ -102,17 +106,8 @@ export async function resolveGitHubPrStartPoint(
 
       const compareBaseRef = baseRefName ? `refs/remotes/${remote}/${baseRefName}` : undefined
 
-      const fetchCompareBaseRef = (): Promise<boolean> =>
-        fetchCompareBaseRefWithLocalFallback({
-          compareBaseRef,
-          fetchCompareBaseRef: () => args.fetchRemoteTrackingRef(remote, baseRefName),
-          gitExec: args.gitExec,
-          logLabel: '[github:resolvePrStartPoint]',
-          logContext: { remote, baseRefName, prNumber: args.prNumber }
-        })
-
       const fetchPullRequestHeadSha = async (): Promise<
-        { baseBranch: string } | { error: string }
+        { baseBranch: string; compareBaseRef?: string } | { error: string }
       > => {
         const pullRef = `refs/pull/${args.prNumber}/head`
         // Failed fetches return no ref path, so only soft-keep must independently resolve its identity.
@@ -147,12 +142,17 @@ export async function resolveGitHubPrStartPoint(
           }
         }
         try {
-          const localRef = await args.fetchPullRequestHeadRef(remote, args.prNumber)
+          const { head: localRef, ...comparison } = await fetchReviewHead(
+            (base) => args.fetchPullRequestHeadRef(remote, args.prNumber, base),
+            args.gitExec,
+            baseRefName,
+            compareBaseRef
+          )
           const sha = await resolveDurableHeadSha(localRef)
           if (!sha) {
             return reviewStartPointFailure('github.forkHeadUnresolved', { number: args.prNumber })
           }
-          return { baseBranch: sha }
+          return { baseBranch: sha, ...comparison }
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error)
           // Reuse durable heads only for transient transport failures; deleted/auth/stale-relay errors stay actionable.
@@ -167,7 +167,10 @@ export async function resolveGitHubPrStartPoint(
                   error: message.split('\n')[0]
                 }
               )
-              return { baseBranch: localSha }
+              return {
+                baseBranch: localSha,
+                ...(await localCompareBase(args.gitExec, compareBaseRef))
+              }
             }
           }
           return reviewStartPointFailure('fetchFailed', {
@@ -183,11 +186,9 @@ export async function resolveGitHubPrStartPoint(
         if ('error' in result) {
           return result
         }
-        const compareBaseFetched = await fetchCompareBaseRef()
         // Keep the contributor's branch name locally; push still targets the fork.
         return {
           ...result,
-          ...(compareBaseFetched && compareBaseRef ? { compareBaseRef } : {}),
           headSha: result.baseBranch,
           branchNameOverride: headRefName,
           ...(pushTarget ? { pushTarget } : {}),
@@ -195,8 +196,15 @@ export async function resolveGitHubPrStartPoint(
         }
       }
 
+      let resolvedBase: string | undefined
       try {
-        await args.fetchRemoteTrackingRef(remote, headRefName)
+        const result = await fetchReviewHead(
+          (base) => args.fetchRemoteTrackingRef(remote, headRefName, base),
+          args.gitExec,
+          baseRefName,
+          compareBaseRef
+        )
+        resolvedBase = result.compareBaseRef
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error)
         // Missing fork metadata can mimic a same-repo branch; only missing-ref errors allow pull-head fallback.
@@ -204,10 +212,8 @@ export async function resolveGitHubPrStartPoint(
           const result = await fetchPullRequestHeadSha()
           if (!('error' in result)) {
             await resolvePushTarget()
-            const compareBaseFetched = await fetchCompareBaseRef()
             return {
               ...result,
-              ...(compareBaseFetched && compareBaseRef ? { compareBaseRef } : {}),
               headSha: result.baseBranch,
               branchNameOverride: headRefName,
               ...(pushTarget ? { pushTarget } : {}),
@@ -234,11 +240,10 @@ export async function resolveGitHubPrStartPoint(
       if (!headSha) {
         return reviewStartPointFailure('github.headShaEmpty', { number: args.prNumber })
       }
-      const compareBaseFetched = await fetchCompareBaseRef()
 
       return {
         baseBranch: headSha,
-        ...(compareBaseFetched && compareBaseRef ? { compareBaseRef } : {}),
+        ...(resolvedBase ? { compareBaseRef: resolvedBase } : {}),
         headSha,
         branchNameOverride: headRefName,
         pushTarget: { remoteName: remote, branchName: headRefName }

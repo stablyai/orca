@@ -63,12 +63,22 @@ export function registerReviewBaseHandlers(
           ? { ghAccount: repo.ghAccount }
           : undefined
         : getLocalProjectGhExecOptions(store, repo)
-      const fetchRemoteTrackingRef = (remote: string, branch: string): Promise<void> =>
+      const fetchRemoteTrackingRef = (
+        remote: string,
+        branch: string,
+        baseRefspec?: string
+      ): Promise<void> =>
         fetchPrHeadTrackingRef(repo, remote, branch, {
+          baseRefspec,
           localGitExecOptions: getLocalProjectGitExecOptions(store, repo)
         })
-      const fetchPullRequestHeadRef = (remote: string, prNumber: number): Promise<string> =>
+      const fetchPullRequestHeadRef = (
+        remote: string,
+        prNumber: number,
+        baseRefspec?: string
+      ): Promise<string> =>
         fetchGitHubPullRequestHeadRef(repo, remote, prNumber, {
+          baseRefspec,
           localGitExecOptions: getLocalProjectGitExecOptions(store, repo)
         })
 

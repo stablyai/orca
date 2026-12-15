@@ -22,7 +22,7 @@ export async function fetchGitLabMergeRequestHeadRef(
   repo: { path: string } & Pick<Repo, 'connectionId' | 'executionHostId'>,
   remote: string,
   mrIid: number,
-  options: { localGitExecOptions?: LocalGitExecOptions } = {}
+  options: { localGitExecOptions?: LocalGitExecOptions; baseRefspec?: string } = {}
 ): Promise<string> {
   if (!isValidReviewHeadNumber(mrIid)) {
     throw new Error(`Invalid merge request iid: ${String(mrIid)}`)
@@ -39,7 +39,13 @@ export async function fetchGitLabMergeRequestHeadRef(
   // Return the written ref so callers do not recompute its identity.
   const localRef = gitlabMergeRequestHeadLocalRef(remoteComponent, mrIid)
   await gitExecFileAsync(
-    ['fetch', '--no-tags', remote, `+refs/merge-requests/${mrIid}/head:${localRef}`],
+    [
+      'fetch',
+      '--no-tags',
+      remote,
+      `+refs/merge-requests/${mrIid}/head:${localRef}`,
+      ...(options.baseRefspec ? [options.baseRefspec] : [])
+    ],
     { ...localGitExecOptions, timeout: REVIEW_HEAD_FETCH_TIMEOUT_MS }
   )
   return localRef

@@ -22,14 +22,19 @@ export async function fetchPrHeadTrackingRef(
   repo: { path: string } & Pick<Repo, 'connectionId' | 'executionHostId'>,
   remote: string,
   branch: string,
-  options: { localGitExecOptions?: LocalGitExecOptions } = {}
+  options: { localGitExecOptions?: LocalGitExecOptions; baseRefspec?: string } = {}
 ): Promise<void> {
   const sshTargetId = getRepoRoutingConnectionId(repo)
   if (sshTargetId) {
     throw new SshHostNotServedError(sshTargetId, SSH_GIT_RECONNECT_MESSAGE)
   }
   await gitExecFileAsync(
-    ['fetch', remote, `+refs/heads/${branch}:refs/remotes/${remote}/${branch}`],
+    [
+      'fetch',
+      remote,
+      `+refs/heads/${branch}:refs/remotes/${remote}/${branch}`,
+      ...(options.baseRefspec ? [options.baseRefspec] : [])
+    ],
     {
       ...(options.localGitExecOptions ?? { cwd: repo.path }),
       timeout: REVIEW_HEAD_FETCH_TIMEOUT_MS
@@ -41,7 +46,7 @@ export async function fetchGitHubPullRequestHeadRef(
   repo: { path: string } & Pick<Repo, 'connectionId' | 'executionHostId'>,
   remote: string,
   prNumber: number,
-  options: { localGitExecOptions?: LocalGitExecOptions } = {}
+  options: { localGitExecOptions?: LocalGitExecOptions; baseRefspec?: string } = {}
 ): Promise<string> {
   if (!isValidReviewHeadNumber(prNumber)) {
     throw new Error(`Invalid pull request number: ${String(prNumber)}`)
@@ -58,7 +63,13 @@ export async function fetchGitHubPullRequestHeadRef(
   // Return the written ref so callers do not recompute its remote identity.
   const localRef = githubPullRequestHeadLocalRef(remoteComponent, prNumber)
   await gitExecFileAsync(
-    ['fetch', '--no-tags', remote, `+refs/pull/${prNumber}/head:${localRef}`],
+    [
+      'fetch',
+      '--no-tags',
+      remote,
+      `+refs/pull/${prNumber}/head:${localRef}`,
+      ...(options.baseRefspec ? [options.baseRefspec] : [])
+    ],
     { ...localGitExecOptions, timeout: REVIEW_HEAD_FETCH_TIMEOUT_MS }
   )
   return localRef

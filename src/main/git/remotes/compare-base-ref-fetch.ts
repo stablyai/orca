@@ -1,43 +1,46 @@
-type CompareBaseGitExec = (args: string[]) => Promise<{ stdout: string }>
+type GitExec = (args: string[]) => Promise<{ stdout: string }>
 
-/** Keep a locally resolvable base after fetch failure; dropping it can make fork reviews diff against themselves. */
-export async function fetchCompareBaseRefWithLocalFallback(options: {
+export async function localCompareBase(
+  gitExec: GitExec,
   compareBaseRef: string | undefined
-  fetchCompareBaseRef: (compareBaseRef: string) => Promise<void>
-  gitExec: CompareBaseGitExec
-  /** Log prefix identifying the calling resolver, e.g. `[github:resolvePrStartPoint]`. */
-  logLabel: string
-  /** Resolver-specific fields (remote, branch, review id) merged into the warning. */
-  logContext: Record<string, unknown>
-}): Promise<boolean> {
-  if (!options.compareBaseRef) {
-    return false
+): Promise<{ compareBaseRef?: string }> {
+  if (!compareBaseRef) {
+    return {}
   }
   try {
-    await options.fetchCompareBaseRef(options.compareBaseRef)
-    return true
-  } catch (error) {
-    const localBaseResolved = await compareBaseRefResolvesLocally(
-      options.gitExec,
-      options.compareBaseRef
-    )
-    console.warn(`${options.logLabel} optional compare-base fetch failed`, {
-      ...options.logContext,
-      localBaseResolved,
-      error: error instanceof Error ? error.message.split('\n')[0] : String(error)
-    })
-    return localBaseResolved
+    const { stdout } = await gitExec(['rev-parse', '--verify', `${compareBaseRef}^{commit}`])
+    return stdout.trim() ? { compareBaseRef } : {}
+  } catch {
+    return {}
   }
 }
 
-async function compareBaseRefResolvesLocally(
-  gitExec: CompareBaseGitExec,
-  compareBaseRef: string
-): Promise<boolean> {
+export async function fetchReviewHead<T>(
+  fetchHead: (baseRefspec?: string) => Promise<T>,
+  gitExec: GitExec,
+  baseBranch: string,
+  compareBaseRef: string | undefined
+): Promise<{ head: T; compareBaseRef?: string }> {
+  if (!compareBaseRef) {
+    return { head: await fetchHead() }
+  }
+  const source = `refs/heads/${baseBranch}`
   try {
-    const { stdout } = await gitExec(['rev-parse', '--verify', `${compareBaseRef}^{commit}`])
-    return stdout.trim().length > 0
-  } catch {
-    return false
+    const head = await fetchHead(`+${source}:${compareBaseRef}`)
+    return { head, compareBaseRef }
+  } catch (error) {
+    // Only retry a rejected target. The command in Error.message can contain both refspecs.
+    const detail =
+      error && typeof error === 'object' && 'stderr' in error
+        ? String(error.stderr)
+        : error instanceof Error
+          ? error.message
+          : String(error)
+    const refs = detail.split(/[\s'":]+/)
+    if (!refs.includes(source) && !refs.includes(compareBaseRef)) {
+      throw error
+    }
+    const head = await fetchHead()
+    return { head, ...(await localCompareBase(gitExec, compareBaseRef)) }
   }
 }
