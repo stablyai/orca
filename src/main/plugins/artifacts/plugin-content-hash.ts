@@ -24,7 +24,13 @@ export const DEV_FOLDER_SKIPPED_DIRECTORIES: ReadonlySet<string> = new Set([
 
 export type PluginTreeHashResult =
   | { ok: true; hash: string; fileCount: number; totalBytes: number }
-  | { ok: false; error: string }
+  | {
+      ok: false
+      error: string
+      /** The filesystem error code (EACCES, ...) when a read failed, so callers need not parse
+       *  `error`, which can hold a path. */
+      code?: string
+    }
 
 async function collectFiles(
   root: string,
@@ -163,7 +169,12 @@ export async function hashPluginTree(
       totalBytes
     }
   } catch (error) {
-    return { ok: false, error: errorMessage(error) }
+    const code = error instanceof Error && 'code' in error ? error.code : undefined
+    return {
+      ok: false,
+      error: errorMessage(error),
+      ...(typeof code === 'string' ? { code } : {})
+    }
   }
 }
 

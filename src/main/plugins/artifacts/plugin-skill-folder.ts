@@ -64,7 +64,7 @@ async function assertPackageableSkill(directory: string): Promise<void> {
     })
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
-    throw new Error(SHAPE_ERRORS[message] ?? message)
+    throw new Error(SHAPE_ERRORS[message] ?? message, { cause: error })
   }
   await assertPackagePaths(directory, directory)
 }
@@ -173,7 +173,8 @@ export async function resolvePluginSkills(
       skills.push(...(await entrySkills(rootDir, rootReal, contribution)))
     } catch (error) {
       throw new Error(
-        `skill ${contribution.path}: ${error instanceof Error ? error.message : String(error)}`
+        `skill ${contribution.path}: ${error instanceof Error ? error.message : String(error)}`,
+        { cause: error }
       )
     }
   }
