@@ -88,7 +88,8 @@ function wordCellRange(
   // around on a full buffer, so stay inside the kept rows.
   while (start === 0 && range.start.row > 0 && buffer.getLine(range.start.row)?.isWrapped) {
     const above = unitsOf(range.start.row - 1)
-    if (!above?.length || !joins(above[above.length - 1])) {
+    const aboveLast = above?.at(-1)
+    if (!above || !aboveLast || !joins(aboveLast)) {
       break
     }
     start = above.length - 1
