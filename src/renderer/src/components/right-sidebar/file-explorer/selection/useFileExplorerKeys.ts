@@ -201,7 +201,10 @@ export function useFileExplorerKeys(opts: {
         return
       }
 
+      // A key bound to Open file outranks the tree's own navigation and search keys.
+      const wantsOpen = keybindingMatchesAction('fileExplorer.open', e, platform, keybindings)
       if (
+        !wantsOpen &&
         applyFileExplorerNavigation(
           {
             rowProjection: rowProjectionRef.current,
@@ -223,7 +226,7 @@ export function useFileExplorerKeys(opts: {
         return
       }
 
-      if (tryHandleFileExplorerSearchShortcut(e, onOpenSearchRef.current)) {
+      if (!wantsOpen && tryHandleFileExplorerSearchShortcut(e, onOpenSearchRef.current)) {
         return
       }
 
@@ -234,12 +237,7 @@ export function useFileExplorerKeys(opts: {
       const node =
         (focused !== null ? rowProjectionRef.current.getRowAtIndex(focused) : null) ??
         selectedNodeRef.current
-      if (
-        !inToolbar &&
-        node &&
-        ((e.key === ' ' && !e.shiftKey) ||
-          keybindingMatchesAction('fileExplorer.open', e, platform, keybindings))
-      ) {
+      if (!inToolbar && node && ((e.key === ' ' && !e.shiftKey) || wantsOpen)) {
         e.preventDefault()
         activateNodeRef.current(node)
         return
