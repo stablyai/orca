@@ -1,4 +1,4 @@
-import type { GoogleApi } from './google-api-client'
+import { GoogleToolError, type GoogleApi } from './google-api-client'
 import { getSpreadsheet } from './google-sheets'
 import { changedSheetReply, changeSheet, newTabReply } from './google-sheets-batch'
 import { editedSheet, sheetTarget, type SheetSelection } from './google-sheets-edit-target'
@@ -39,4 +39,21 @@ export async function duplicateSheetTab(api: GoogleApi, args: SheetSelection & {
     newTabReply('duplicateSheet')
   )
   return editedSheet(api, spreadsheet, created, 'Duplicated tab')
+}
+
+export async function deleteSheetTab(api: GoogleApi, args: { ref: string; tab: string }) {
+  if (!args.tab.trim()) {
+    throw new GoogleToolError('Name the tab to delete with --tab.')
+  }
+  const { spreadsheet, tab } = await sheetTarget(api, args)
+  if (spreadsheet.sheets.length <= 1) {
+    throw new GoogleToolError('Cannot delete the last tab in a spreadsheet.')
+  }
+  await changeSheet(
+    api,
+    spreadsheet.spreadsheetId,
+    { deleteSheet: { sheetId: tab.sheetId } },
+    changedSheetReply
+  )
+  return editedSheet(api, spreadsheet, tab, 'Deleted tab')
 }

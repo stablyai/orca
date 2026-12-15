@@ -33,6 +33,13 @@ function formatEdit(view: SheetsEditView): string {
 }
 
 export const GOOGLE_SHEETS_EDIT_HANDLERS: Record<string, CommandHandler> = {
+  'sheets tab-delete': async ({ flags, client, json }) => {
+    const result = await callGoogle<SheetsEditView>(client, 'google.sheets.tabDelete', {
+      ...target(flags),
+      tab: getRequiredStringFlag(flags, 'tab')
+    })
+    printResult(result, json, formatEdit)
+  },
   'sheets tab-duplicate': async ({ flags, client, json }) => {
     const result = await callGoogle<SheetsEditView>(client, 'google.sheets.tabDuplicate', {
       ...target(flags),

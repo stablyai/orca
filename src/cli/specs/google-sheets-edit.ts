@@ -9,6 +9,20 @@ const flags = (...names: string[]) => [...CLI_GLOBAL_FLAGS, 'account', 'ref', ..
 
 export const GOOGLE_SHEETS_EDIT_COMMAND_SPECS: CommandSpec[] = [
   {
+    path: ['sheets', 'tab-delete'],
+    destructive: true,
+    summary: 'Delete a named tab while retaining at least one tab',
+    usage: 'orca sheets tab-delete <sheet> --tab <name> [--account <email>] [--json]',
+    allowedFlags: flags('tab'),
+    valueFlags: ['tab'],
+    positionalArgs: ['ref'],
+    notes: [
+      ACCOUNT,
+      'Requires an explicit --tab name and refuses the last remaining tab. This removes that tab and all of its contents.'
+    ],
+    examples: ['orca sheets tab-delete <sheet> --tab "Obsolete import"']
+  },
+  {
     path: ['sheets', 'tab-duplicate'],
     summary: 'Copy a tab with its cells, formulas and formatting',
     usage: 'orca sheets tab-duplicate <sheet> <title> [--tab <name>] [--account <email>] [--json]',

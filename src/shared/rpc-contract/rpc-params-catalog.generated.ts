@@ -647,6 +647,7 @@ import {
 import {
   SheetsClearParams,
   SheetsTabCreateParams,
+  SheetsTabDeleteParams,
   SheetsTabDuplicateParams,
   SheetsTabRenameParams
 } from './google-sheets-edit-params'
@@ -2084,6 +2085,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'google.sheets.create': SheetsCreateParams,
   'google.sheets.read': SheetsReadParams,
   'google.sheets.tabCreate': SheetsTabCreateParams,
+  'google.sheets.tabDelete': SheetsTabDeleteParams,
   'google.sheets.tabDuplicate': SheetsTabDuplicateParams,
   'google.sheets.tabRename': SheetsTabRenameParams,
   'google.sheets.upsert': SheetsUpsertParams,

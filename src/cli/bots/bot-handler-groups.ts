@@ -139,7 +139,13 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
   },
   {
     name: 'google-sheets-edit',
-    keys: ['sheets clear', 'sheets tab-create', 'sheets tab-rename', 'sheets tab-duplicate'],
+    keys: [
+      'sheets clear',
+      'sheets tab-create',
+      'sheets tab-rename',
+      'sheets tab-duplicate',
+      'sheets tab-delete'
+    ],
     load: async () => (await import('../google/google-sheets-edit.js')).GOOGLE_SHEETS_EDIT_HANDLERS
   },
   {
