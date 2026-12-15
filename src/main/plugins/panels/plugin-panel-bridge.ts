@@ -39,7 +39,12 @@ import {
 type PushChannel = {
   pluginKey: string
   deliver: (push: PluginPanelPush) => void
+  /** The desktop window's renderer that opened it; absent for a client with no Orca window. */
+  webContentsId?: number
 }
+
+/** Narrows a publish: to one plugin's panels, and to one window's (null: main's and windowless). */
+export type PluginPanelPublishScope = { pluginKey?: string; window?: string | null }
 
 export type PluginPanelBridgeDependencies = {
   findApprovedPlugin: (pluginKey: string) => ValidDiscoveredPlugin | null
@@ -79,8 +84,17 @@ export class PluginPanelBridge {
   constructor(private readonly deps: PluginPanelBridgeDependencies) {}
 
   /** A renderer listens to one open panel; the returned function stops it. */
-  open(caller: PluginPanelCaller, pluginKey: string, deliver: PushChannel['deliver']): () => void {
-    const channel: PushChannel = { pluginKey, deliver }
+  open(
+    caller: PluginPanelCaller,
+    pluginKey: string,
+    deliver: PushChannel['deliver'],
+    webContentsId?: number
+  ): () => void {
+    const channel: PushChannel = {
+      pluginKey,
+      deliver,
+      ...(webContentsId === undefined ? {} : { webContentsId })
+    }
     this.channels.set(caller.id, channel)
     void this.replay(caller.id)
     return () => {
@@ -130,7 +144,8 @@ export class PluginPanelBridge {
     }
     this.replays.delete(panelId)
     for (const event of owed) {
-      const { context } = (await readPluginWorkspaceChange(delegate)).change
+      const window = this.windowOf(channel) ?? undefined
+      const { context } = (await readPluginWorkspaceChange(delegate, window)).change
       const payload = { context: pluginFrameWorkspaceContext(context) }
       if (
         this.channels.get(panelId) === channel &&
@@ -145,6 +160,26 @@ export class PluginPanelBridge {
   /** Whether an open panel subscribed to `event`. */
   hasSubscribers(event: PluginEventName): boolean {
     return [...this.channels.keys()].some((panelId) => this.subscriptions.get(panelId)?.has(event))
+  }
+
+  /** The secondary windows drawing an open panel subscribed to `event`. */
+  listeningWindows(event: PluginEventName): ReadonlySet<string> {
+    const windows = new Set<string>()
+    for (const [panelId, channel] of this.channels) {
+      const window = this.subscriptions.get(panelId)?.has(event) ? this.windowOf(channel) : null
+      if (window) {
+        windows.add(window)
+      }
+    }
+    return windows
+  }
+
+  /** The secondary window a panel's channel draws in; null keeps the main session's focus. */
+  private windowOf(channel: PushChannel): string | null {
+    const { webContentsId } = channel
+    return webContentsId === undefined
+      ? null
+      : (this.deps.runtimeDelegate?.()?.frameWindowOf?.(webContentsId) ?? null)
   }
 
   async request(request: PluginPanelRequest): Promise<PluginJsonValue> {
@@ -212,8 +247,8 @@ export class PluginPanelBridge {
   }
 
   /** A projected workspace or agent event, to panels that subscribed and may read its domain. */
-  /** Returns how many open panels heard it; `pluginKey` limits it to one plugin's panels. */
-  publishEvent(event: PluginEventName, raw: unknown, only?: { pluginKey: string }): number {
+  /** Returns how many open panels heard it; `only` limits it to one plugin's or window's panels. */
+  publishEvent(event: PluginEventName, raw: unknown, only?: PluginPanelPublishScope): number {
     // Why: payloads are bounded projections, so a malformed one never reaches a panel.
     const projected = PLUGIN_EVENT_PAYLOAD_SCHEMAS[event].safeParse(raw)
     if (!projected.success) {
@@ -223,7 +258,8 @@ export class PluginPanelBridge {
     let delivered = 0
     for (const [panelId, channel] of this.channels) {
       if (
-        (!only || channel.pluginKey === only.pluginKey) &&
+        (only?.pluginKey === undefined || channel.pluginKey === only.pluginKey) &&
+        (only?.window === undefined || this.windowOf(channel) === only.window) &&
         this.subscriptions.get(panelId)?.has(event) === true &&
         this.deps.findApprovedPlugin(channel.pluginKey) &&
         pluginEventCapabilityGranted(event, this.deps.grantedCapabilities(channel.pluginKey))

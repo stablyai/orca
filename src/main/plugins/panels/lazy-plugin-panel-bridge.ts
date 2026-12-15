@@ -92,8 +92,12 @@ export class LazyPluginPanelBridge {
     this.bridge?.onWorkerPost(pluginKey, post)
   }
 
-  publishEvent(event: PluginEventName, raw: unknown, only?: { pluginKey: string }): number {
-    return this.bridge?.publishEvent(event, raw, only) ?? 0
+  publishEvent(...args: Parameters<PluginPanelBridge['publishEvent']>): number {
+    return this.bridge?.publishEvent(...args) ?? 0
+  }
+
+  listeningWindows(event: PluginEventName): ReadonlySet<string> {
+    return this.bridge?.listeningWindows(event) ?? new Set()
   }
 
   dataChanged(pluginKey: string, area: PluginDataArea, key: string): void {

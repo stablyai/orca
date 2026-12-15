@@ -329,7 +329,9 @@ To show the workspace's agents, list them once with `agents.list` (`agent:read`)
 event's `paneKey` is Orca's own pane id. `workspace.changed` (`workspace:read`) carries the new
 `workspace.readContext` answer whenever focus moves to another workspace or its terminals open,
 close or are renamed, and once right when a panel or worker subscribes, so a panel never polls
-and never starts out stale.
+and never starts out stale. A panel or editor follows the workspace its own window shows (one in
+a workspace's own window keeps that workspace while the main window moves on); a worker follows
+the main window.
 
 ```ts
 import { atom, host, on, read, set, update } from 'orca'

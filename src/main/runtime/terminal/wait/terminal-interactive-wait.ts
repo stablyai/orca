@@ -18,10 +18,11 @@ import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fall
 import { TERMINAL_INTERACTIVE_WAIT_PROBE_TIMEOUT_MS } from './terminal-interactive-probe-budget'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import {
-  activeSessionWorkspaceId,
+  activeSessionFocus,
   activeWorkspaceSelectorScopes,
   resolveRemoteWorkspaceContext,
   type ActiveWorkspaceContext,
+  type ActiveWorkspaceFocus,
   type PairedWorkspaceContextSource
 } from './active-worktree-context-fallback'
 import type { ExactWorkerProviderSession } from '../../../../shared/orchestration/workers/orchestration-worker-output'
@@ -151,14 +152,19 @@ export abstract class OrcaRuntimeWithGetTerminalInteractiveWait extends OrcaRunt
     this.pairedWorkspaceContexts = source
   }
 
-  /** The workspace the stored session focuses; null on the start screen, never another tab's. */
-  async resolveActiveWorktreeContext(): Promise<ActiveWorkspaceContext | null> {
-    const session = this.store?.getWorkspaceSession?.()
-    const hostId = session?.activeWorkspaceExecutionHostId ?? undefined
-    const worktreeId = activeSessionWorkspaceId(session)
-    if (!worktreeId) {
+  /**
+   * The workspace the stored session focuses; null on the start screen, never another tab's.
+   * `workspace` names one instead (a secondary window's own), null when that window shows none.
+   */
+  async resolveActiveWorktreeContext(
+    workspace?: ActiveWorkspaceFocus | null
+  ): Promise<ActiveWorkspaceContext | null> {
+    const focus =
+      workspace === undefined ? activeSessionFocus(this.store?.getWorkspaceSession?.()) : workspace
+    if (!focus) {
       return null
     }
+    const { hostId, workspaceKey: worktreeId } = focus
     for (const scope of activeWorkspaceSelectorScopes(hostId)) {
       try {
         const resolved = await this.resolveWorkspaceSelector(`id:${worktreeId}`, scope)

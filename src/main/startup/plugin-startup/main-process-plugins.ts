@@ -276,9 +276,14 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
   })
   watchPluginWorkspaceContext({
     delegate: pluginDelegate,
-    events: pluginService,
+    events: {
+      emitEvent: (event, payload, window) => pluginService.emitEvent(event, payload, window),
+      wantsEvent: (event) => pluginService.wantsEvent(event),
+      listeningWindows: (event) => pluginService.panelBridge.listeningWindows(event)
+    },
     onSessionWritten: (listener) => store.onWorkspaceSessionWritten(listener),
-    onStateWritten: (listener) => store.onStateWritten(listener)
+    onStateWritten: (listener) => store.onStateWritten(listener),
+    onWindowsChanged: (listener) => runtime.windowOwnership.onStateChanged(listener)
   })
   runtime.onWorktreeLifecycle(emitPluginWorktreeLifecycle)
 }

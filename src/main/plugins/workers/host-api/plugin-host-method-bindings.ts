@@ -77,7 +77,8 @@ export type PluginHostServices = {
   appearance?: PluginAppearanceService | null
   /** This Orca's own editor settings; absent where no profile is loaded (relay conformance). */
   editorTypography?: PluginEditorTypographySource | null
-  resolveActiveWorktreeContext(): Promise<PluginWorktreeContext | null>
+  /** The main session's focused workspace; a frame's host WebContents answers its own window's. */
+  resolveActiveWorktreeContext(callerWebContentsId?: number): Promise<PluginWorktreeContext | null>
   listWorktreeTerminals(worktreeId: string): Promise<PluginWorkspaceTerminal[]>
   listAgentStatuses(): readonly PluginAgentStatusRow[]
   /** The title of the orchestration task each pane runs, by pane key (`tabId:leafId`); absent
@@ -162,8 +163,8 @@ const HANDLERS: Record<PluginHostMethodName, BoundPluginHostMethod> = {
   }),
   'workspace.readContext': bind(
     api['workspace.readContext'],
-    async (_params, { services, surface }) => {
-      const context = await services.resolveActiveWorktreeContext()
+    async (_params, { services, surface, scope }) => {
+      const context = await services.resolveActiveWorktreeContext(scope.callerWebContentsId)
       // A remote host may be unreachable; its workspace context still exists, so omit only its terminals.
       const terminals = context
         ? await services.listWorktreeTerminals(context.worktreeId).catch(() => [])
@@ -181,7 +182,7 @@ const HANDLERS: Record<PluginHostMethodName, BoundPluginHostMethod> = {
             scope.signal ? { signal: scope.signal } : {}
           )
         ).worktree.id
-      : (await services.resolveActiveWorktreeContext())?.worktreeId
+      : (await services.resolveActiveWorktreeContext(scope.callerWebContentsId))?.worktreeId
     if (!worktreeId) {
       return { agents: [] }
     }
