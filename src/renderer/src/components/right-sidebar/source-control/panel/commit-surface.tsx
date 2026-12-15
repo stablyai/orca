@@ -89,10 +89,12 @@ export function SourceControlCommitSurface({
   const divergedTwinsNotice = divergedTwinsNextStep
     ? localizedDivergedTwinsNextStep(divergedTwinsNextStep, upstreamName)
     : null
-  // Sync's twins stop names the same next step the warning line already shows.
+  // Sync's review stop is the only Sync error shown verbatim (others are rewritten), and the
+  // warning line already names its next step; matching on text would break on a language switch.
   const hideTwinsSyncStop =
     divergedTwinsNotice !== null &&
-    remoteActionError?.message === localizedDivergedTwinsNextStep('pull', upstreamName)
+    remoteActionError?.kind === 'sync' &&
+    remoteActionError.message === remoteActionError.rawError
 
   if (directCreatePrAction) {
     return (

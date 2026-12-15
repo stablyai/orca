@@ -89,7 +89,9 @@ export function useSourceControlPanelModel() {
   const divergedTwinsNextStep =
     conflictOperation !== 'unknown' || !hasUpstreamPatchIdCollision(remoteStatusForActions)
       ? undefined
-      : orcaRebaseMarkerMatchesCollisionHead(foundation.orcaRebase, branchName, remoteStatus)
+      : orcaRebaseMarkerMatchesCollisionHead(foundation.orcaRebase, branchName, remoteStatus) &&
+          // Status can observe a reset before the upstream probe catches up.
+          (!activeGitStatusHead || activeGitStatusHead === foundation.orcaRebase?.headOid)
         ? ('force_push' as const)
         : ('pull' as const)
   // Twins without a proven Orca rewrite (e.g. the tip moved since) fall back to Pull.
