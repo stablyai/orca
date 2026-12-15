@@ -35,6 +35,11 @@ import {
 import { firstAutomationRunAt } from './automation-schedule-operations'
 import { canonicalAutomationSchedule } from '../../../shared/automations/scheduling/automation-schedule-canonical-form'
 import { botAndTriggerFields } from './automation-bot-trigger-fields'
+import {
+  automationsPastTriggerCapAfterCreate,
+  AUTOMATION_CAP_NAME_COLLATION
+} from '../../../shared/automations/automation-trigger-cap'
+import { CONNECTOR_CLIENT_LIMITS } from '../../../shared/connectors/connector-client-limits'
 import { refuseManagedOrcadHost } from '../../automations/ownership/orcad-fenced-automation'
 import {
   automationProjectionContext,
@@ -60,7 +65,7 @@ export type AutomationDefinitionOperations = {
 export function listAutomations(state: PersistedState): Automation[] {
   return (state.automations ?? [])
     .map((automation) => automationWithLaunchSetup(normalizeAutomationSessionReuse(automation)))
-    .sort((left, right) => left.name.localeCompare(right.name))
+    .sort((left, right) => left.name.localeCompare(right.name, AUTOMATION_CAP_NAME_COLLATION))
 }
 
 export function createAutomation(
@@ -155,6 +160,18 @@ export function createAutomation(
   operations.state.automations = [...(operations.state.automations ?? []), automation]
   operations.recordCreated()
   operations.flush()
+  const newlyPastCap = automationsPastTriggerCapAfterCreate(
+    operations.state.automations ?? [],
+    automation
+  )
+  if (newlyPastCap.size > 0) {
+    console.warn(
+      '[automations] this machine sends bot automations at most ' +
+        `${CONNECTOR_CLIENT_LIMITS.maxHelloTriggers} event rules to Orca Cloud; rules of ` +
+        `${[...newlyPastCap].map((past) => `"${past.name}"`).join(', ')} past the cap never ` +
+        'fire (automations list marks them)'
+    )
+  }
   return automationWithLaunchSetup(automation)
 }
 

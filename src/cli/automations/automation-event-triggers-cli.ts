@@ -9,6 +9,8 @@ import {
   offeredEventSources,
   parseAutomationEventSource
 } from './automation-trigger-options'
+import { automationsPastTriggerCap } from '../../shared/automations/automation-trigger-cap'
+import { CONNECTOR_CLIENT_LIMITS } from '../../shared/connectors/connector-client-limits'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import {
@@ -95,6 +97,13 @@ export async function withWontFire<Listed extends { result: AutomationListPayloa
   if (withRules.length === 0) {
     return listed
   }
+  const pastCap = automationsPastTriggerCap(withRules)
+  const capNotes = new Map(
+    [...pastCap].map((automation) => [
+      automation.id,
+      `only the first ${CONNECTOR_CLIENT_LIMITS.maxHelloTriggers} event rules across this machine's bot automations reach Orca Cloud, by automation name; some rules of this one never fire`
+    ])
+  )
   const { bots, webhooks, connectorStatus, signInServer } = await callBots<BotsListResult>(
     client,
     'bots.list'
@@ -105,17 +114,19 @@ export async function withWontFire<Listed extends { result: AutomationListPayloa
   const notes = withRules.flatMap(({ id, bot: target, on }) => {
     // A deleted bot's automation runs nowhere; the listing says nothing more about its rules.
     const bot = bots.find((entry) => entry.id === target?.botId)
+    const capNote = capNotes.get(id)
     const note =
-      bot &&
-      wontFireNote(
-        {
-          ...bot,
-          webhooks,
-          cloudSignedOut: orcaCloudNeedsSignIn(connectorStatus),
-          ...(signInServer !== undefined ? { signInServer } : {})
-        },
-        on ?? []
-      )
+      capNote ??
+      (bot &&
+        wontFireNote(
+          {
+            ...bot,
+            webhooks,
+            cloudSignedOut: orcaCloudNeedsSignIn(connectorStatus),
+            ...(signInServer !== undefined ? { signInServer } : {})
+          },
+          on ?? []
+        ))
     return note ? [[id, note] as const] : []
   })
   return notes.length > 0
