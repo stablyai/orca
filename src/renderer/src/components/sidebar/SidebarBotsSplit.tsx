@@ -1,5 +1,5 @@
 import React, { useCallback, useRef } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useSidebarResize } from '@/hooks/useSidebarResize'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
@@ -90,9 +90,11 @@ export function SidebarBotsSplit({
   children: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
-  const savedHeight = useAppStore((s) => s.sidebarBotsHeight)
+  const savedHeight = useAppStoreKey('sidebarBotsHeight')
   const setSidebarBotsHeight = appStoreActions.setSidebarBotsHeight
-  const collapsed = useAppStore((s) => s.collapsedGroups.has(BOTS_GROUP_KEY))
+  const collapsed = useAppStoreKey('collapsedGroups', (collapsedGroups) =>
+    collapsedGroups.has(BOTS_GROUP_KEY)
+  )
   const fillsSidebar = projectsCollapsed && !collapsed
   const resizeDirection = projectsFirst ? -1 : 1
   // Set from drag start until the drag ends: only then do applied sizes move the search hold.

@@ -8,7 +8,7 @@ import {
   getStructuredAgentSessionTabs,
   type StructuredTab
 } from '@/components/native-chat/session/status/structured-agent-session-tabs'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import type { AppState } from '@/store/types'
@@ -60,7 +60,7 @@ export type AgentPaneThreadsStoreData = AllAgentPaneThreadsStoreData & {
 
 /** Focused-host fallback for the scope filter and row actions; the unscoped list never reads it. */
 export function useAgentPaneThreadsDefaultHostId(): ExecutionHostId {
-  return useAppStore((s) => getSettingsFocusedExecutionHostId(s.settings))
+  return useAppStoreKey('settings', (settings) => getSettingsFocusedExecutionHostId(settings))
 }
 
 // Window-wide so every consumer passes the same tab identities to the shared Activity projection.
