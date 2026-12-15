@@ -1,5 +1,4 @@
 import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '../../shared/backend/desktop-core-owner-switch'
-import { initializeMainProcessI18nAndMenu } from './main-window/main-process-i18n-menu'
 import { mainProcessState as state } from './main-process-state'
 import { markHostShuttingDown } from './quit/host-shutdown-state'
 import { releaseDesktopActivationAfter } from './serve-launch/serve-desktop-activation'
@@ -25,11 +24,13 @@ export async function initializeMainProcessReady(
     const [
       { initializeReadyFoundation },
       { initializeReadyRuntimeServices },
-      { initializeMainProcessRuntimeLaunch }
+      { initializeMainProcessRuntimeLaunch },
+      { initializeMainProcessI18nAndMenu }
     ] = await Promise.all([
       import('./main-process-ready-foundation'),
       import('./main-process-ready-runtime'),
-      import('./runtime-startup/main-process-runtime-launch')
+      import('./runtime-startup/main-process-runtime-launch'),
+      import('./main-window/main-process-i18n-menu')
     ])
     await initializeReadyFoundation()
     await state.wslMoveStartupRewriteReady

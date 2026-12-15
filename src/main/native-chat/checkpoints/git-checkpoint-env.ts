@@ -113,20 +113,6 @@ export function quoteGitAlternatePath(value: string): string {
   return `"${escaped}"`
 }
 
-export function gitConfigEnv(
-  baseEnv: NodeJS.ProcessEnv,
-  key: string,
-  value: string
-): NodeJS.ProcessEnv {
-  const rawCount = Number(baseEnv.GIT_CONFIG_COUNT ?? '0')
-  const count = Number.isInteger(rawCount) && rawCount >= 0 ? rawCount : 0
-  return {
-    GIT_CONFIG_COUNT: String(count + 1),
-    [`GIT_CONFIG_KEY_${count}`]: key,
-    [`GIT_CONFIG_VALUE_${count}`]: value
-  }
-}
-
 export function buildCheckpointEnv(overrides: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
   return { ...process.env, ...PATHSPEC_MODE_RESET_GIT_ENV, ...overrides }
 }

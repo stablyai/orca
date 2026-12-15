@@ -9,7 +9,7 @@ import {
   type ZcodePlanSite
 } from '../../../../../../shared/agent-accounts/usage-credentials/zcode-plan-sites'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '../../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useNow } from '../../../../lib/window-activity/use-now'
 import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
@@ -67,7 +67,7 @@ export function ZcodePlanAccountsSection({
 }): React.JSX.Element {
   const t = useTranslate()
   const refreshZcodeRateLimits = appStoreActions.refreshZcodeRateLimits
-  const storeZcodeUsage = useAppStore((s) => s.rateLimits.zcode)
+  const storeZcodeUsage = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.zcode)
   const hostLabel = host.label
   // This computer’s usage poll cannot describe another host’s plan.
   const zcodeUsage = hostLabel === null ? storeZcodeUsage : null

@@ -255,9 +255,13 @@ export async function planAntigravityReconcileBatches(input: {
         const hasKeptRows =
           baseline.hasRows &&
           (matchedPrefix > 0 || baseline.hasPriorConversation || baseline.contextFloorSequence > 0)
+        const alreadyInExternalHistory =
+          !needsDeletion &&
+          matchedPrefix > 0 &&
+          journalTurns[matchedPrefix - 1]?.importedOnly === true
         const legacyId = (sessionId: string, recordId: string) =>
           ({ provider: 'legacy', agent: 'antigravity', sessionId, recordId }) as const
-        if (hasKeptRows) {
+        if (hasKeptRows && !alreadyInExternalHistory) {
           const dividerIdentity = legacyId(
             input.sessionId,
             continuedOutsideRecordId(entriesToInsert[0]!.mutation.identity.recordId)

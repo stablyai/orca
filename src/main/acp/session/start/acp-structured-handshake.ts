@@ -39,7 +39,7 @@ import { AcpStructuredTurns } from '../../turns/acp-structured-turns'
 import type { AcpStructuredTurnsDeps } from '../../turns/acp-turn-dispatch-contract'
 import { acpNoModelSelected } from '../../turns/acp-model-command'
 import { applyAcpHandshakePermissionMode } from '../../options/acp-live-permission-mode'
-import { bindAcpResumeCursor, completeAcpHandshakeLink } from '../../options/acp-resume-cursor-sync'
+import * as cursorSync from '../../options/acp-resume-cursor-sync'
 import {
   acpDeferredPermissionHooks,
   deferAcpPermissionMode
@@ -212,6 +212,7 @@ export async function initializeAcpStructuredSession(
   if (!liveLane) {
     throw new Error('ACP session did not open')
   }
+  cursorSync.assertAcpOpenModelList(spec, Boolean(connection.kept), options)
   // Session open completed (session/new, load, or resume), so MCP startup cache reconciliation is done.
   child.releaseSpawnWindow?.()
   // Only a load that reopened the chat's own conversation catches up, and only from what that
@@ -257,7 +258,7 @@ export async function initializeAcpStructuredSession(
     assertStarting
   })
   const deferredPermission = permissionOutcome.deferred
-  const { link, resumeCursor } = await completeAcpHandshakeLink(input, started, takeover)
+  const { link, resumeCursor } = await cursorSync.completeAcpHandshakeLink(input, started, takeover)
   assertStarting()
   const reading = liveLane
   child.unbindReadingControl = acquire.events?.bindReadingControl?.(
@@ -274,7 +275,7 @@ export async function initializeAcpStructuredSession(
   child.resumed = started.kind !== 'new'
   child.childStops = childStops
   child.lane = liveLane
-  bindAcpResumeCursor(child, deps, resumeCursor)
+  cursorSync.bindAcpResumeCursor(child, deps, resumeCursor)
   child.turns = new AcpStructuredTurns({
     steeringSessionId: spec.dialect.sessionSteering?.(initialized) ? started.sessionId : undefined,
     connection,

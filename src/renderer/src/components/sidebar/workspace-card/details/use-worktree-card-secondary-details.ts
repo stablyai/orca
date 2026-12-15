@@ -1,3 +1,4 @@
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import React, { useCallback } from 'react'
 import type { WorktreeMeta } from '../../../../../../shared/worktree/meta-types'
 import type { WorkspaceAttachment } from '../../../../../../shared/worktree/types'
@@ -23,7 +24,6 @@ import { useWorktreeAgentRows } from '../activity/useWorktreeAgentRows'
 import type { WorktreeCardSecondaryDetailsInputs } from './worktree-card-secondary-details-inputs'
 import { useWorktreeBot } from '@/components/bots/use-worktree-bot'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
-import { useAppStoreKeys3 } from '@/store/use-app-store-keys'
 
 export function useWorktreeCardSecondaryDetails({
   worktree,
@@ -72,11 +72,9 @@ export function useWorktreeCardSecondaryDetails({
   const metaReview = showPR ? hoverReview : null
   const metaAutomationProvenance = showAutomation ? worktree.automationProvenance : null
   const metaCliProvenance = showCli ? worktree.cliProvenance : null
-  const showBotOwner = useAppStoreKeys3(
-    'settings',
-    'orcaProfileAuthStatus',
-    'hideBotCreatedWorkspaces',
-    (currentSettings, orcaProfileAuthStatus, hideBotCreatedWorkspaces) =>
+  const showBotOwner = useAppStoreFields(
+    ['settings', 'orcaProfileAuthStatus', 'hideBotCreatedWorkspaces'],
+    ({ settings: currentSettings, orcaProfileAuthStatus, hideBotCreatedWorkspaces }) =>
       hideBotCreatedWorkspaces === false &&
       selectBotsEnabled({ settings: currentSettings, orcaProfileAuthStatus })
   )

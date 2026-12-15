@@ -170,7 +170,7 @@ const HTML_BLOCK_OPEN = new RegExp(
 function joinWrappedLines(lines: string[], startIndex: number, item: ParsedListItem): number {
   let index = startIndex + 1
   const width = markerContentColumn(lines[startIndex] ?? '')
-  if (width === null || !item.text.trim() || openingFence(item.text)) {
+  if (width === null || !item.text.trim() || (item.task === null && openingFence(item.text))) {
     return index
   }
   for (; index < lines.length; index += 1) {
@@ -181,7 +181,7 @@ function joinWrappedLines(lines: string[], startIndex: number, item: ParsedListI
       parseListLine(line) ||
       openingFence(text) ||
       HTML_BLOCK_OPEN.test(text) ||
-      /^(?:~{3}|(?:[-*+]|\d+[.)])$)/.test(text) ||
+      /^(?:[-*+]|\d+[.)])$/.test(text) ||
       endsItemBlocks(text, lines[index + 1] ?? '')
     ) {
       break

@@ -197,24 +197,33 @@ export function openSessionSearchDatabase(path: string): SyncDatabase {
         )
         WHERE agent = 'cursor' AND updated_at IS NULL
           AND EXISTS (SELECT 1 FROM files WHERE files.path = sessions.file_path
-            AND files.session_row_id = sessions.id)
+            AND files.session_row_id = sessions.id);
+        PRAGMA analysis_limit = 400;
+        PRAGMA optimize = 0x10002;
       `)
       addSessionSearchPrefixHashColumn(db)
     }
   })
 }
 
-/** Version 8 indexes predate the column; check under the write lock so concurrent openers add it once. */
+/** Version 8 indexes predate the column; check under the write lock only when missing. */
 export function addSessionSearchPrefixHashColumn(db: SyncDatabase): void {
+  const tableInfo = db.prepare('PRAGMA table_info(files)')
+  const hasColumn = (): boolean =>
+    tableInfo.all().some((column) => asRecord(column)?.name === 'prefix_hash')
+  if (hasColumn()) {
+    return
+  }
   db.exec('BEGIN IMMEDIATE')
   try {
-    const columns = db.prepare('PRAGMA table_info(files)').all()
-    if (!columns.some((column) => asRecord(column)?.name === 'prefix_hash')) {
+    if (!hasColumn()) {
       db.exec('ALTER TABLE files ADD COLUMN prefix_hash TEXT')
     }
     db.exec('COMMIT')
   } catch (error) {
-    db.exec('ROLLBACK')
+    if (db.isTransaction) {
+      db.exec('ROLLBACK')
+    }
     throw error
   }
 }
