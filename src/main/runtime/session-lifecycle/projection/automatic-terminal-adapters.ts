@@ -137,6 +137,7 @@ export function createClaudeAutomaticTerminalAdapter(
       const pane = isLocalLivePty(pty) ? rt.claudePaneOf(pty) : null
       return pane ? toClaudePane(pane, paneKey) : null
     },
+    ...(rt.persistedPaneAccounts ? { warm: () => warmTerminalPaneAccounts() } : {}),
     ...liveSnapshotGuards(rt, 'claude'),
     panes: async () => {
       if (rt.persistedPaneAccounts) {
@@ -215,16 +216,18 @@ export function createAntigravityAutomaticTerminalAdapter(
     resumes: true,
     limit: detectAntigravityTerminalUsageLimit,
     hostAccount: () => AGY_HOST_SELECTION.current(),
-    isAccountSpent: (accountId, cooldowns, now) =>
+    isAccountSpent: (accountId, cooldowns, now, group) =>
       accountId !== null &&
-      (['all', 'gemini', '3p'] as const).some(
-        (g) => (cooldowns?.[agyCooldownKey(accountId, g)] ?? 0) > now
-      ),
+      (group === 'gemini' || group === '3p'
+        ? (['all', group] as const)
+        : (['all', 'gemini', '3p'] as const)
+      ).some((g) => (cooldowns?.[agyCooldownKey(accountId, g)] ?? 0) > now),
     paneForKey: (paneKey) => {
       const pty = rt.getPtyRecordForPaneKey?.(paneKey)
       const terminal = isLocalLivePty(pty) ? rt.agyTerminalOf(pty) : null
       return terminal ? toAgyPane(terminal, paneKey) : null
     },
+    ...(rt.persistedPaneAccounts ? { warm: () => warmTerminalPaneAccounts() } : {}),
     ...liveSnapshotGuards(rt, 'antigravity'),
     panes: async () => {
       if (rt.persistedPaneAccounts) {

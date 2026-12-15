@@ -180,6 +180,7 @@ export type AutomaticSwitchTerminalAdapter = {
   ptyIds?(): Iterable<string>
   sessionRowPaneKeys?(sessionId: string): Iterable<string>
   paneForKey?(paneKey: string): AutomaticSwitchTerminalPane | null
+  warm?(): Promise<void>
   limit?(row: AgentStatusIpcPayload, now: number): AutomaticSwitchTerminalLimit | null
   paneAccount(pane: AutomaticSwitchTerminalPane): string | null | undefined
   hostAccount(): string | null
@@ -187,7 +188,8 @@ export type AutomaticSwitchTerminalAdapter = {
   isAccountSpent?(
     accountId: string | null,
     cooldowns: Readonly<Record<string, number>> | undefined,
-    now: number
+    now: number,
+    group?: string
   ): boolean
   resumes: boolean
   continueBeforePaste?(

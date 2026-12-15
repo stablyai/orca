@@ -74,14 +74,31 @@ export function createCodexAutomaticTerminalAdapter(
     },
     limit: detectCodexTerminalUsageLimit,
     hostAccount: () => hostSelectionId('codex', settings()),
-    get paneForKey() {
-      return rt.isCodexPaneAccountsWarm && !rt.isCodexPaneAccountsWarm()
-        ? undefined
-        : (paneKey: string) => {
-            const pty = rt.getPtyRecordForPaneKey?.(paneKey)
-            return pty ? codexPaneOf(pty) : null
-          }
+    paneForKey: (paneKey: string) => {
+      const pty = rt.getPtyRecordForPaneKey?.(paneKey)
+      return pty ? codexPaneOf(pty) : null
     },
+    warm: async () => {
+      await Promise.all([
+        rt.warmCodexPaneAccounts?.(),
+        ...(rt.persistedPaneAccounts ? [warmTerminalPaneAccounts()] : [])
+      ])
+    },
+    ptyIds: function* (): Iterable<string> {
+      for (const [ptyId, pty] of rt.ptysById) {
+        if (isLocalLivePty(pty) && !isRemoteRuntimePtyId(ptyId)) {
+          yield ptyId
+        }
+      }
+    },
+    ...(rt.getAgentStatusRowsForSessionId
+      ? {
+          sessionRowPaneKeys: (id: string): string[] =>
+            rt.getAgentStatusRowsForSessionId!(id)
+              .filter((r) => r.agentType === 'codex' && r.providerSession?.id === id)
+              .map((r) => r.paneKey)
+        }
+      : {}),
     panes: async () => {
       await Promise.all([
         rt.warmCodexPaneAccounts?.(),

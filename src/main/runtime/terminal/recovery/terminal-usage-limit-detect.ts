@@ -32,6 +32,8 @@ export type TerminalUsageLimitDeps = {
   readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
   phaseOf: (paneKey: string) => AgentPhase
   readCooldowns: (provider: AutomaticSwitchProvider) => Readonly<Record<string, number>> | undefined
+  setTimer?: (run: () => void, delayMs: number) => { cancel: () => void }
+  attemptTimeoutMs?: number
   now: () => number
 }
 
@@ -39,10 +41,11 @@ export const isTerminalAccountSpent = (
   adapter: AutomaticSwitchAdapter,
   accountId: string | null,
   cooldowns: Readonly<Record<string, number>> | undefined,
-  now: number
+  now: number,
+  group?: string
 ): boolean =>
   adapter.terminal?.isAccountSpent
-    ? adapter.terminal.isAccountSpent(accountId, cooldowns, now)
+    ? adapter.terminal.isAccountSpent(accountId, cooldowns, now, group)
     : (adapter.provider === 'claude' || adapter.provider === 'codex') &&
       (cooldowns?.[hostCooldownAccountKey(adapter.provider, accountId)] ?? 0) > now
 

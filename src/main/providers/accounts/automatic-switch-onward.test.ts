@@ -340,11 +340,10 @@ describe('automatic-switch-onward invariants', () => {
       paneMover: () =>
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal mover stub for TerminalUsageLimit
         ({
-          noteLimitedPane: () => ({ followupAccepted: Promise.resolve(followupResult) }),
-          unnoteLimitedPane: () => {},
-          whenIdle: async () => {},
-          movePane: async () => true,
-          followupAccepted: () => Promise.resolve(followupResult),
+          movePane: async () => ({
+            moved: true,
+            followupAccepted: Promise.resolve(followupResult)
+          }),
           clearHolderSnapshots: () => {}
         }) as never,
       adapters: () =>

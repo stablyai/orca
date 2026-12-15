@@ -181,45 +181,44 @@ export function resolveTerminalOnwardAccount(
   return adapter.onwardAccount?.(onward.cutId, undefined, onward.accountId)
 }
 
-export async function moveTerminalPaneIfSpent(args: {
-  paneKey: string
+export async function moveLimitedTerminalPane(args: {
   adapter: AutomaticSwitchAdapter
   pane: AutomaticSwitchTerminalPane
   account: string | null
+  limit: AutomaticSwitchTerminalLimit
   mover: AutomaticPaneMover
   deps: Pick<TerminalUsageLimitDeps, 'readCooldowns' | 'now'>
-  limitMove: ReturnType<AutomaticPaneMover['noteLimitedPane']> | undefined
-  continueAfterLimit: boolean
-}): Promise<TerminalLimitSwitchOutcome> {
-  const { paneKey, adapter, pane, account, mover, deps, limitMove, continueAfterLimit } = args
+  allowSameAccount?: boolean
+  deadline: number
+}): Promise<{ outcome: TerminalLimitSwitchOutcome; targetSpent: boolean; sameAccount: boolean }> {
+  const { adapter, pane, account, limit, mover, deps, allowSameAccount, deadline } = args
   const terminal = adapter.terminal!
-  const current = terminal.paneForKey?.(paneKey)
-  const alreadyMoved = Boolean(
-    current &&
-    current.pty.ptyId !== pane.pty.ptyId &&
-    terminal.paneAccount(current) === terminal.hostAccount()
-  )
   const target = terminal.hostAccount()
   const cooldowns = deps.readCooldowns(adapter.provider)
   const now = deps.now()
-  const spent =
-    target !== account &&
-    isTerminalAccountSpent(adapter, account, cooldowns, now) &&
-    (adapter.provider !== 'claude' || !isTerminalAccountSpent(adapter, target, cooldowns, now))
-  const moved =
-    alreadyMoved ||
-    (spent && (await mover.movePane(adapter.provider, terminal, pane, { continueAfterLimit })))
-  if (!moved) {
-    return { outcome: 'unmoved' }
+  const targetSpent = isTerminalAccountSpent(adapter, target, cooldowns, now, limit.group)
+  const sameAccount = target === account
+  if (targetSpent || (sameAccount && !allowSameAccount)) {
+    return { outcome: { outcome: 'unmoved' }, targetSpent, sameAccount }
   }
-  const ptyId = continueAfterLimit ? terminal.paneForKey?.(paneKey)?.pty.ptyId : undefined
-  const followup = continueAfterLimit
-    ? (limitMove?.followupAccepted ?? (ptyId ? mover.followupAccepted(ptyId) : null))
+  const moveResult = await mover.movePane(adapter.provider, terminal, pane, {
+    target,
+    allowSameAccount,
+    deadline,
+    now: deps.now
+  })
+  if (!moveResult.moved) {
+    return { outcome: { outcome: 'unmoved' }, targetSpent: false, sameAccount }
+  }
+  const remaining = Math.min(TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS, Math.max(1, deadline - deps.now()))
+  const accepted = moveResult.followupAccepted
+    ? await withTimeoutResult(moveResult.followupAccepted, remaining)
     : null
-  const accepted = followup
-    ? await withTimeoutResult(followup, TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS)
-    : null
-  return { outcome: 'moved', continued: accepted?.ok === true && accepted.value }
+  return {
+    outcome: { outcome: 'moved', continued: accepted?.ok === true && accepted.value },
+    targetSpent: false,
+    sameAccount
+  }
 }
 
 export function terminalSwitchReasonOutcome(

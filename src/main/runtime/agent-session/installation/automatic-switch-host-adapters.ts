@@ -26,10 +26,6 @@ import type { AntigravityHostSwitch } from '../../session-lifecycle/projection/a
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { createPersistedPaneAccountOps } from '../../terminal/identity/terminal-pane-account-match'
 import {
-  AutomaticPaneMover,
-  type AutomaticPaneMoveDeps
-} from '../../session-lifecycle/projection/automatic-pane-move'
-import {
   createAntigravityAutomaticTerminalAdapter,
   createClaudeAutomaticTerminalAdapter,
   type AutomaticTerminalRuntime
@@ -72,16 +68,27 @@ export type HostAutomaticSwitchAdapterDeps = {
     change: AntigravityHostSwitch
   ) => Promise<Pick<AntigravityAccountSelectResult, 'runningTerminals' | 'runningSessions'>>
   onAutomaticClaudeAccountSelected: () => void
-  paneMover?: AutomaticPaneMover
-  paneMove: AutomaticPaneMoveDeps
   terminalRuntime: AutomaticTerminalRuntime & CodexAutomaticTerminalRuntime
+}
+
+export function createAutomaticSwitchStateKey(
+  settings: () => AccountSwitchSettings,
+  accountWitness: (provider: AutomaticAccountSwitchProvider) => string
+) {
+  return (provider: AutomaticAccountSwitchProvider, now: number, extra = '') => {
+    const activeCooldowns = Object.entries(settings().accountCooldowns?.[provider] ?? {})
+      .filter(([, until]) => Number.isFinite(until) && until > now)
+      .map(([key]) => key)
+      .sort()
+      .join(',')
+    return `${accountWitness(provider)}:${activeCooldowns}${extra}`
+  }
 }
 
 export function createHostAutomaticSwitchAdapters(
   deps: HostAutomaticSwitchAdapterDeps
 ): ReadonlyMap<AutomaticSwitchProvider, AutomaticSwitchAdapter> {
   const transcripts = new WeakMap<AgentSessionRecord, RecoveryContextCache>()
-  const paneMover = deps.paneMover ?? new AutomaticPaneMover(deps.paneMove)
   const terminalRuntime = deps.terminalRuntime.persistedPaneAccounts
     ? deps.terminalRuntime
     : {
@@ -164,13 +171,9 @@ export function createHostAutomaticSwitchAdapters(
               },
               canPrepare: selection.accountMutationIdle,
               select: async (id, beforeCommit) => {
-                const fromAccountId = terminal?.hostAccount()
                 const moved = await selection.selectHostAccountIfIdle(id, beforeCommit)
-                if (moved?.activeAccountId === id && terminal) {
-                  if (provider === 'claude') {
-                    deps.onAutomaticClaudeAccountSelected()
-                  }
-                  void paneMover.moveAfterSwitch(provider, terminal, fromAccountId)
+                if (moved?.activeAccountId === id && provider === 'claude') {
+                  deps.onAutomaticClaudeAccountSelected()
                 }
                 return moved
               }
@@ -208,17 +211,11 @@ export function createHostAutomaticSwitchAdapters(
       const rateLimits = deps.usageRateLimits()
       const { switchAntigravityAfterLimit } =
         await import('../../../providers/accounts/automatic-antigravity-account-switch')
-      let switchedFrom: string | null | undefined = agyTerminal.hostAccount() ?? undefined
-      const outcome = await switchAntigravityAfterLimit(input, {
+      return switchAntigravityAfterLimit(input, {
         runtime: {
           requireStore: () => store,
           getUsageRateLimits: () => rateLimits,
-          onAntigravityAccountSwitched: (change) => {
-            if (change.to !== null && change.from !== null) {
-              switchedFrom = change.from
-            }
-            return deps.onAntigravityAccountSwitched(change)
-          }
+          onAntigravityAccountSwitched: (change) => deps.onAntigravityAccountSwitched(change)
         },
         settings: deps.settings,
         saveState: (patch) => {
@@ -233,10 +230,6 @@ export function createHostAutomaticSwitchAdapters(
           resolveHostStructuredAgentLaunchEnvironment('antigravity', value, true),
         now: Date.now
       })
-      if (outcome && 'movedTo' in outcome && outcome.movedTo !== undefined) {
-        void paneMover.moveAfterSwitch('antigravity', agyTerminal, switchedFrom)
-      }
-      return outcome
     }
   }
 

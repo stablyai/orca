@@ -137,7 +137,6 @@ it.each([true, false])('Antigravity waits for follow-up (%s)', async (accepted) 
   const terminal = { ...realAgy, hostAccount: () => hostAccount, paneStillMoves: () => true }
   const switchSpy = vi.fn(async (req: { cuts: readonly AutomaticAccountSwitchCut[] }) => {
     hostAccount = 'agy-b'
-    void paneMover.moveAfterSwitch('antigravity', terminal, 'agy-a')
     // Another switch moved the host while this pane's own attempt waited on a busy service.
     return accepted
       ? { ...req.cuts[0], movedTo: 'Agy B' }
@@ -185,7 +184,6 @@ it.each([true, false])('Antigravity waits for follow-up (%s)', async (accepted) 
     return result
   })
   await replacement.promise
-  await paneMover.whenIdle('antigravity')
   await flush()
   expect(settled).toBe(false)
   followup.resolve(accepted)

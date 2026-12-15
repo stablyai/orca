@@ -180,21 +180,26 @@ it('scans once per switch across N=50 and N=300 tracked panes while preserving i
       }
     })
 
-    await mover.moveAfterSwitch('claude', adapter, 'acct-a')
+    await Promise.all(
+      Array.from({ length: 5 }, (_, i) => {
+        const paneKey = `t:${i}`
+        return mover.movePane('claude', adapter, panesByKey.get(paneKey)!)
+      })
+    )
     expect(restarted).toHaveLength(5)
     expect(scans).toBe(1)
-    expect(claudePaneOfCalls).toBe(totalPanes)
+    expect(claudePaneOfCalls).toBe(totalPanes + 5)
 
     for (let i = 5; i < 5 + completions; i += 1) {
       const paneKey = `t:${i}`
       phases.set(paneKey, 'done')
       const pane = panesByKey.get(paneKey)!
-      expect(await mover.movePane('claude', adapter, pane)).toBe(true)
+      expect((await mover.movePane('claude', adapter, pane)).moved).toBe(true)
     }
     expect(restarted).toHaveLength(5 + completions)
     expect(scans).toBe(1)
-    // 1 full scan visits all N panes; each movePane calls paneForKey once for itself.
-    expect(claudePaneOfCalls).toBe(totalPanes + completions)
+    // 1 coalesced scan visits all N panes; each movePane calls paneForKey once for itself.
+    expect(claudePaneOfCalls).toBe(totalPanes + 5 + completions)
   }
 
   await runScale(50, 45)
@@ -252,14 +257,13 @@ it('rescans once on shared sessions, new ptys, or hook session rows without movi
     }
   })
 
-  await mover.moveAfterSwitch('claude', adapter, 'acct-a')
-  expect(scans).toBe(1)
-
-  // Repeated shared-session refusals confirm in O(1) via paneForKey with zero rescans or PTY traversals.
+  // First shared-session refusal performs one cold scan; repeated refusals confirm in O(1) via paneForKey.
   phases.set('t:1', 'done')
+  expect((await mover.movePane('claude', adapter, panes[0])).moved).toBe(false)
+  expect(scans).toBe(1)
   const traversalsBeforeRefusals = ptyIdTraversals
   for (let i = 0; i < 100; i += 1) {
-    expect(await mover.movePane('claude', adapter, panes[0])).toBe(false)
+    expect((await mover.movePane('claude', adapter, panes[0])).moved).toBe(false)
   }
   expect(scans).toBe(1)
   expect(ptyIdTraversals).toBe(traversalsBeforeRefusals)
@@ -268,7 +272,7 @@ it('rescans once on shared sessions, new ptys, or hook session rows without movi
   // Closing the second holder lets the remaining pane move on its next turn end.
   panes.splice(1, 1)
   livePtyIds.delete('p2')
-  expect(await mover.movePane('claude', adapter, panes[0])).toBe(true)
+  expect((await mover.movePane('claude', adapter, panes[0])).moved).toBe(true)
   expect(scans).toBe(2)
   expect(restarted).toEqual(['p1'])
 
@@ -277,19 +281,19 @@ it('rescans once on shared sessions, new ptys, or hook session rows without movi
   panes.push(intruder)
   livePtyIds.add('p-new')
   phases.set('t:3', 'done')
-  expect(await mover.movePane('claude', adapter, panes[1])).toBe(false)
+  expect((await mover.movePane('claude', adapter, panes[1])).moved).toBe(false)
   expect(scans).toBe(3)
 
   // A hook moves an existing pane onto s-4: exactly one rescan, p4 does not move.
   rowPaneKeysBySession.set('s-4', ['t:hook'])
   panes.push(makePane('p-hook', 't:hook', 's-4'))
   phases.set('t:4', 'done')
-  expect(await mover.movePane('claude', adapter, panes[2])).toBe(false)
+  expect((await mover.movePane('claude', adapter, panes[2])).moved).toBe(false)
   expect(scans).toBe(4)
 
   // Unshared pane p5 moves using the refreshed snapshot with zero extra rescans.
   phases.set('t:5', 'done')
-  expect(await mover.movePane('claude', adapter, panes[3])).toBe(true)
+  expect((await mover.movePane('claude', adapter, panes[3])).moved).toBe(true)
   expect(scans).toBe(4)
   expect(restarted).toEqual(['p1', 'p5'])
 
@@ -309,9 +313,6 @@ it('rescans once on shared sessions, new ptys, or hook session rows without movi
   panes.push(p6)
   livePtyIds.add('p6')
   accounts.set('p6', 'acct-a')
-  phases.set('t:6', 'working')
-  await mover.moveAfterSwitch('claude', adapter, 'acct-a')
-  expect(scans).toBe(5)
   // Observe once while enabled so TerminalUsageLimit tracks that switching was active.
   limit.observe({
     kind: 'moved',
@@ -334,8 +335,8 @@ it('rescans once on shared sessions, new ptys, or hook session rows without movi
   })
   switchingEnabled = true
   phases.set('t:6', 'done')
-  expect(await mover.movePane('claude', adapter, p6)).toBe(true)
-  expect(scans).toBe(6)
+  expect((await mover.movePane('claude', adapter, p6)).moved).toBe(true)
+  expect(scans).toBe(5)
 
   // Retiring every PTY in the snapshot drops it so the next movePane rescans cleanly.
   for (const id of livePtyIds) {
@@ -346,8 +347,8 @@ it('rescans once on shared sessions, new ptys, or hook session rows without movi
   livePtyIds.add('p7')
   accounts.set('p7', 'acct-a')
   phases.set('t:7', 'done')
-  expect(await mover.movePane('claude', adapter, p7)).toBe(true)
-  expect(scans).toBe(7)
+  expect((await mover.movePane('claude', adapter, p7)).moved).toBe(true)
+  expect(scans).toBe(6)
 })
 
 it('fails closed and rescans when optional live guards are absent on an adapter', async () => {
@@ -368,15 +369,20 @@ it('fails closed and rescans when optional live guards are absent on an adapter'
     isSwitchingEnabled: () => true,
     phaseOf: () => phase,
     restartRefusalBeforeStop: () => null,
-    restartAgentPaneInPlace: async (ptyId) => ({ ok: true, ptyId: `${ptyId}-next` })
+    restartAgentPaneInPlace: async (ptyId, _s, stillCurrent) => {
+      if (!(await stillCurrent())) {
+        return { ok: false, reason: 'busy' }
+      }
+      return { ok: true, ptyId: `${ptyId}-next` }
+    }
   })
-  await mover.moveAfterSwitch('claude', adapter, 'acct-a')
+  phase = 'done'
+  expect((await mover.movePane('claude', adapter, panes[0])).moved).toBe(true)
   expect(scans).toBe(1)
 
   // A second pane shares s-1 after the switch; without live guards, movePane must rescan and refuse.
   panes.push(makePane('p2', 't:2', 's-1'))
-  phase = 'done'
-  expect(await mover.movePane('claude', adapter, panes[0])).toBe(false)
+  expect((await mover.movePane('claude', adapter, panes[0])).moved).toBe(false)
   expect(scans).toBe(2)
 })
 
@@ -406,16 +412,22 @@ it('prunes stale shared-holder keys in O(1) amortized and drops pending scans cl
     isSwitchingEnabled: () => true,
     phaseOf: () => 'done',
     restartRefusalBeforeStop: () => null,
-    restartAgentPaneInPlace: async (ptyId) => ({ ok: true, ptyId: `${ptyId}-next` })
+    restartAgentPaneInPlace: async (ptyId, _s, stillCurrent) => {
+      if (!(await stillCurrent())) {
+        return { ok: false, reason: 'busy' }
+      }
+      return { ok: true, ptyId: `${ptyId}-next` }
+    }
   })
-  await mover.moveAfterSwitch('claude', { ...adapter, paneAccount: () => 'acct-b' }, 'acct-a')
+  // Warm snapshot via first refusal, then prune stale keys in O(1) amortized.
+  expect((await mover.movePane('claude', adapter, panes[0])).moved).toBe(false)
   for (let i = 1; i < 99; i += 1) {
     byKey.set(`t:${i}`, makePane(`p-${i}`, `t:${i}`, `other-${i}`))
   }
   lookups = 0
   const scansBefore = scans
   for (let i = 0; i < 100; i += 1) {
-    expect(await mover.movePane('claude', adapter, panes[0])).toBe(false)
+    expect((await mover.movePane('claude', adapter, panes[0])).moved).toBe(false)
   }
   expect(scans).toBe(scansBefore)
   // Refusal 1 prunes t:1..t:98 once; refusals 2..100 visit only t:99 (298 lookups total, not 10,000).
@@ -427,7 +439,7 @@ it('prunes stale shared-holder keys in O(1) amortized and drops pending scans cl
   const clearGatedAdapter: AutomaticSwitchTerminalAdapter = {
     ...adapter,
     ptyIds: () => [lone.pty.ptyId],
-    paneAccount: () => 'acct-b',
+    paneAccount: () => 'acct-a',
     panes: async () => {
       scans += 1
       await new Promise<void>((resolve) => {
@@ -436,25 +448,27 @@ it('prunes stale shared-holder keys in O(1) amortized and drops pending scans cl
       return [lone]
     }
   }
-  const pendingClear = mover.moveAfterSwitch('antigravity', clearGatedAdapter, 'acct-a')
+  const pendingClear = mover.movePane('antigravity', clearGatedAdapter, lone)
   await Promise.resolve()
   mover.clearHolderSnapshots('antigravity')
   resolveClearGate()
   await pendingClear
   const scansAfterClear = scans
   expect(
-    await mover.movePane(
-      'antigravity',
-      {
-        ...adapter,
-        ptyIds: () => [lone.pty.ptyId],
-        panes: async () => {
-          scans += 1
-          return [lone]
-        }
-      },
-      lone
-    )
+    (
+      await mover.movePane(
+        'antigravity',
+        {
+          ...adapter,
+          ptyIds: () => [lone.pty.ptyId],
+          panes: async () => {
+            scans += 1
+            return [lone]
+          }
+        },
+        lone
+      )
+    ).moved
   ).toBe(true)
   expect(scans).toBe(scansAfterClear + 1)
 
@@ -466,7 +480,8 @@ it('prunes stale shared-holder keys in O(1) amortized and drops pending scans cl
   const exitGatedAdapter: AutomaticSwitchTerminalAdapter = {
     ...adapter,
     ptyIds: () => [survivorA.pty.ptyId, exitingB.pty.ptyId],
-    paneAccount: () => 'acct-b',
+    paneAccount: () => 'acct-a',
+    paneStillMoves: () => false,
     panes: async () => {
       scans += 1
       await new Promise<void>((resolve) => {
@@ -475,26 +490,28 @@ it('prunes stale shared-holder keys in O(1) amortized and drops pending scans cl
       return [survivorA, exitingB]
     }
   }
-  const pendingExit = mover.moveAfterSwitch('antigravity', exitGatedAdapter, 'acct-a')
+  const pendingExit = mover.movePane('antigravity', exitGatedAdapter, survivorA)
   await Promise.resolve()
   mover.notePtyExited(exitingB.pty.ptyId)
   resolveExitGate()
   await pendingExit
   const scansAfterExit = scans
   expect(
-    await mover.movePane(
-      'antigravity',
-      {
-        ...adapter,
-        ptyIds: () => [survivorA.pty.ptyId],
-        paneForKey: (key) => (key === survivorA.paneKey ? survivorA : null),
-        panes: async () => {
-          scans += 1
-          return [survivorA]
-        }
-      },
-      survivorA
-    )
+    (
+      await mover.movePane(
+        'antigravity',
+        {
+          ...adapter,
+          ptyIds: () => [survivorA.pty.ptyId],
+          paneForKey: (key) => (key === survivorA.paneKey ? survivorA : null),
+          panes: async () => {
+            scans += 1
+            return [survivorA]
+          }
+        },
+        survivorA
+      )
+    ).moved
   ).toBe(true)
   expect(scans).toBe(scansAfterExit)
 })
