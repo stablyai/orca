@@ -179,7 +179,14 @@ describe('TelegramRouter', () => {
     if (mention.kind === 'message') {
       expect(mention.externalId).toBe('telegram:100001001:-500:chain:101')
       expect(mention.text).toBe('check logs')
-      expect(mention.contextBlock).toContain('Staging latency jumped to 800ms.')
+      expect(mention.context).toEqual([
+        {
+          kind: 'earlier',
+          userId: '500001',
+          name: 'Maya',
+          text: 'Staging latency jumped to 800ms.'
+        }
+      ])
     }
 
     // Group migrates to supergroup -100500.
@@ -291,7 +298,14 @@ describe('TelegramRouter', () => {
     expect(topicFollowUp.kind).toBe('message')
     if (topicFollowUp.kind === 'message') {
       expect(topicFollowUp.externalId).toBe('telegram:100001001:-100999:topic:200')
-      expect(topicFollowUp.contextBlock).toContain('Priya Nair: I saw the same crash on Linux.')
+      expect(topicFollowUp.context).toEqual([
+        {
+          kind: 'no_access',
+          userId: '700001',
+          name: 'Priya Nair',
+          text: 'I saw the same crash on Linux.'
+        }
+      ])
     }
 
     // In a non-forum supergroup, replying to a top-level bot message sets message_thread_id === reply_to_message.message_id and MUST be seen as a reply.

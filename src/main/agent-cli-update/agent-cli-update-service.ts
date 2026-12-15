@@ -33,7 +33,7 @@ import {
 } from './agent-cli-model-requirements'
 import {
   agentCliUpdateDefinition,
-  isNpmInstall,
+  agentCliUpdaterLimits,
   type AgentCliUpdatePlan
 } from './agent-cli-update-agents'
 import { checkThroughGate, updateThroughGate } from './agent-cli-update-gate'
@@ -258,9 +258,7 @@ async function updateAgentCli(
       args: plan.args,
       cwd: homedir(),
       env: agentCliUpdaterEnvironment(agent, cli.env),
-      // npm prints nothing while it downloads, and its install can outlast the idle stop; killing it
-      // mid-install leaves the CLI it replaced without the binary it needs.
-      idleStop: !isNpmInstall(cli.realPath)
+      ...agentCliUpdaterLimits(agent, cli.realPath)
     })
   } catch (error) {
     return { ok: false, output: error instanceof Error ? error.message : String(error), command }
@@ -317,7 +315,7 @@ export function runAgentCliUpdate(
     return run.manual && !run.started ? updateAgentCli(agent, run.manual, run) : answer
   }).finally(() => {
     runs.delete(agent)
-    if (!auto || run.started) {
+    if (!run.auto) {
       notifyAgentCliUpdateFinished(agent)
     }
   })

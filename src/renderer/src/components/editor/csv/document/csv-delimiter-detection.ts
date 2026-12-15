@@ -29,7 +29,7 @@ export function detectCsvDelimiter(
     const { delimiter, records } = pickCommaOrTab(text, firstRecord, commas, tabs, truncated)
     // A semicolon minority wins only over a header-only delimiter, with consistent semicolon rows.
     return semicolons > 0 &&
-      appearsOnlyInHeader(records ?? sampleCsvDelimiterCounts(text, delimiter, truncated)) &&
+      delimiterAppearsOnlyInHeader(text, delimiter, truncated, records) &&
       hasConsistentCsvColumns(sampleCsvDelimiterCounts(text, ';', truncated))
       ? ';'
       : delimiter
@@ -93,6 +93,24 @@ function pickCommaOrTab(
     : { delimiter: headerDelimiter, records: headerRecords }
 }
 
+// Decimal commas (1,25) are cell content, but only when commas do not already form consistent columns.
+function delimiterAppearsOnlyInHeader(
+  text: string,
+  delimiter: string,
+  truncated: boolean,
+  records: CsvSniffRecord[] | undefined
+): boolean {
+  const sampled = records ?? sampleCsvDelimiterCounts(text, delimiter, truncated)
+  return (
+    appearsOnlyInHeader(sampled) ||
+    (delimiter === ',' &&
+      !hasConsistentCsvColumns(sampled) &&
+      appearsOnlyInHeader(
+        sampleCsvDelimiterCounts(text, ',', truncated, { ignoreDecimalCommas: true })
+      ))
+  )
+}
+
 // True when at least two sampled data rows exist and none of them contains the delimiter.
 function appearsOnlyInHeader(records: CsvSniffRecord[]): boolean {
   return records.length > 2 && records.slice(1).every((record) => record.delimiters === 0)
@@ -101,7 +119,8 @@ function appearsOnlyInHeader(records: CsvSniffRecord[]): boolean {
 function sampleCsvDelimiterCounts(
   text: string,
   delimiter: string,
-  truncated: boolean
+  truncated: boolean,
+  { ignoreDecimalCommas = false }: { ignoreDecimalCommas?: boolean } = {}
 ): CsvSniffRecord[] {
   const scanLength = Math.min(text.length, CSV_DELIMITER_SNIFF_SCAN_CODE_UNITS)
   const records: CsvSniffRecord[] = []
@@ -147,7 +166,14 @@ function sampleCsvDelimiterCounts(
       }
       continue
     }
-    if (ch === delimiter) {
+    if (
+      ch === delimiter &&
+      !(
+        ignoreDecimalCommas &&
+        isAsciiDigit(text.charCodeAt(index - 1)) &&
+        isAsciiDigit(text.charCodeAt(index + 1))
+      )
+    ) {
       delimiters += 1
       fieldIsEmpty = true
     } else {
@@ -234,6 +260,10 @@ function isCsvSniffWhitespace(codeUnit: number): boolean {
     codeUnit === 0x20 ||
     codeUnit === 0xa0
   )
+}
+
+function isAsciiDigit(codeUnit: number): boolean {
+  return codeUnit >= 0x30 && codeUnit <= 0x39
 }
 
 function countDelimiterOutsideQuotes(line: string, delimiter: string): number {

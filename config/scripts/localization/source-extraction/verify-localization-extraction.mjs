@@ -123,6 +123,8 @@ export function collectKeyLiterals(sourceText, evidence) {
   return evidence
 }
 
+const SOURCE_READ_CONCURRENCY = 64
+
 async function collectSourceKeyEvidence(root) {
   const evidence = {
     literals: new Set(),
@@ -130,13 +132,20 @@ async function collectSourceKeyEvidence(root) {
     translatorAliases: [],
     keywordSpecs: []
   }
-  for (const file of await collectSourceFiles(root, path.join(root, KEY_LITERAL_SCAN_ROOT))) {
-    const sourceText = await fs.readFile(file, 'utf8')
-    collectKeyLiterals(sourceText, evidence)
-    const diagnostics = collectSearchKeywordDiagnostics(file, sourceText, root)
-    evidence.translatorAliases.push(...diagnostics.translatorAliases)
-    evidence.keywordSpecs.push(...diagnostics.keywordSpecs)
-  }
+  const files = await collectSourceFiles(root, path.join(root, KEY_LITERAL_SCAN_ROOT))
+  let index = 0
+  await Promise.all(
+    Array.from({ length: Math.min(SOURCE_READ_CONCURRENCY, files.length) }, async () => {
+      while (index < files.length) {
+        const file = files[index++]
+        const sourceText = await fs.readFile(file, 'utf8')
+        collectKeyLiterals(sourceText, evidence)
+        const diagnostics = collectSearchKeywordDiagnostics(file, sourceText, root)
+        evidence.translatorAliases.push(...diagnostics.translatorAliases)
+        evidence.keywordSpecs.push(...diagnostics.keywordSpecs)
+      }
+    })
+  )
   return evidence
 }
 
@@ -186,15 +195,18 @@ async function extractToTemporaryCatalog(root, tempDir) {
   const cliPath = path.join(root, 'node_modules', 'i18next-cli', 'dist', 'esm', 'cli.js')
   const outputPattern = path.join(tempDir, '{{language}}.json')
   // Treat extraction as check evidence, not another committed catalog feature authors must synchronize.
-  const [{ runProcessSync }, { describeProcessFailure }, { resolvePinnedBunExecutable }] =
-    await Promise.all([
-      import('@orca/process-host'),
-      import('../../tool-invocation/process-failure-message.mjs'),
-      import('../../tool-invocation/pinned-bun-executable.mjs')
-    ])
+  const [
+    { runProcess, runProcessSync },
+    { describeProcessFailure },
+    { resolvePinnedBunExecutable }
+  ] = await Promise.all([
+    import('@orca/process-host'),
+    import('../../tool-invocation/process-failure-message.mjs'),
+    import('../../tool-invocation/pinned-bun-executable.mjs')
+  ])
   // Missing or unusable optional Bun keeps the existing parent runtime.
   const program = resolvePinnedBunExecutable(root, runProcessSync) ?? process.execPath
-  const result = runProcessSync({
+  const result = await runProcess({
     program,
     args: [cliPath, '--config', 'config/i18next.config.ts', 'extract', '--sync-primary', '--quiet'],
     cwd: root,

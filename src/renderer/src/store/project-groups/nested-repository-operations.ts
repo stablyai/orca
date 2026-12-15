@@ -9,6 +9,7 @@ import type {
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import { runtimeTargetForOwnerEnvironment } from '../../runtime/rpc/targets/runtime-client-target'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { RepoSlice } from '../repos/repo-state'
 
 export function normalizeNestedRepoScanResult(scan: NestedRepoScanResult): NestedRepoScanResult {
@@ -114,7 +115,7 @@ export function createNestedRepositoryActions(
         toast.error(
           translate('auto.store.slices.repos.6d3318e813', 'Failed to import repositories'),
           {
-            description: err instanceof Error ? err.message : String(err)
+            description: readIpcErrorDetail(err) ?? String(err)
           }
         )
         return null

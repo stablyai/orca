@@ -164,7 +164,7 @@ export function SidebarRowAsk({
   )
 }
 
-/** A section's label, the list's 13 pt label lined up with the rows' marks, with its count. */
+/** A section's label: small and semibold so it reads as a divider, not a row; its count lighter beside it. */
 export function SidebarLabel({ title, count }: { title: string; count?: number }) {
   const sidebarRowStyles = useThemedStyles(sidebarRowStylesSheet)
   return (
@@ -172,7 +172,7 @@ export function SidebarLabel({ title, count }: { title: string; count?: number }
       <Text style={sidebarRowStyles.labelText} numberOfLines={1}>
         {title}
       </Text>
-      {count ? <Text style={sidebarRowStyles.labelText}>{count}</Text> : null}
+      {count ? <Text style={sidebarRowStyles.labelCount}>{count}</Text> : null}
     </View>
   )
 }
@@ -224,21 +224,40 @@ export const sidebarRowStylesSheet = themedStyleSheet((colors, scheme) => {
       borderRadius: radii.pill,
       backgroundColor: ground
     },
-    // ListGroup's SectionHeader type and spacing.
+    // Sidebar type has three steps only: 13 pt semibold labels, rowTitle rows, 13 pt secondary text.
+    // Fixed at 13 so a label always sits clearly under the rows, whatever rowTitle is.
     label: {
       flexDirection: 'row',
       alignItems: 'baseline',
       gap: spacing.xsm,
       paddingLeft: spacing.md,
-      paddingTop: spacing.lg,
-      paddingBottom: spacing.xsm
+      paddingTop: spacing.lg + spacing.xs,
+      paddingBottom: spacing.xs
     },
-    labelText: { ...type.sectionHeader, color: colors.textSecondary },
+    labelText: { fontSize: 13, lineHeight: 18, fontWeight: '600', color: colors.textMuted },
+    labelCount: { fontSize: 13, lineHeight: 18, fontWeight: '400', color: colors.textMuted },
     text: { flex: 1, minWidth: 0 },
-    // rowTitle at the content weight: a tab is a thing in a list, 600 while unread.
-    title: { ...type.rowTitle, fontWeight: '500', color: colors.textPrimary },
+    // Every row title, place, tab or workspace, at one regular weight; only unread steps up.
+    title: { ...type.rowTitle, fontWeight: '400', color: colors.textPrimary },
     titleUnread: { fontWeight: '600' },
-    detail: { ...type.rowSubtitle, color: colors.textSecondary },
+    detail: { fontSize: 13, lineHeight: 18, fontWeight: '400', color: colors.textSecondary },
+    // A secondary action in the list ("Close 2 finished tabs", "3 older"): small text on the title rail.
+    quietAction: {
+      minHeight: 36,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.xs,
+      paddingLeft: spacing.md + SIDEBAR_MARK_SIZE + spacing.md,
+      borderRadius: ROW_RADIUS
+    },
+    quietActionText: {
+      fontSize: 13,
+      lineHeight: 18,
+      fontWeight: '500',
+      color: colors.textSecondary
+    },
+    // Trailing meta such as "2m", on the row's right edge.
+    trailingMeta: { ...type.meta, fontSize: 13, color: colors.textMuted },
     ask: { fontWeight: '600', color: colors.agentQuestionText },
     failed: { fontWeight: '600', color: colors.statusRed }
   }

@@ -52,6 +52,35 @@ function ends(overrides: Partial<RestartCutTurnEndsDeps> = {}) {
 }
 
 describe('restartCutTurnEnds', () => {
+  it('ends a linked turn dismissed after another restart dropped its timer', async () => {
+    const ended: string[] = []
+    await ends({
+      cutByLastRun: new Set(),
+      onDismissed: (listen) => listen([{ sessionId: 'chat-1', cut: CUT }]),
+      onDeferredEnd: (event) => ended.push(event.stopReason ?? '')
+    })
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(ended).toEqual(['interruption'])
+  })
+  it.each([true, false])(
+    'waits for automatic recovery before ending a linked turn (continued %s)',
+    async (continued) => {
+      const retry = Promise.withResolvers<boolean>()
+      const ended: string[] = []
+      expect(
+        await ends({
+          startRetryResult: () => retry.promise,
+          onDismissed: (listen) => listen([{ sessionId: 'chat-1', cut: CUT }]),
+          onDeferredEnd: (event) => ended.push(event.stopReason ?? '')
+        })
+      ).toEqual([])
+      expect(ended).toEqual([])
+      retry.resolve(continued)
+      await new Promise((resolve) => setImmediate(resolve))
+      expect(ended).toEqual(continued ? [] : ['interruption'])
+    }
+  )
+
   it('ends a linked chat the restart cut and nothing continued, once, as interrupted', async () => {
     expect(await ends()).toEqual([
       {

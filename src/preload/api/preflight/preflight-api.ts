@@ -65,6 +65,7 @@ export type PreflightApi = {
       enabledOnly?: boolean
       wakeWslDistro?: boolean
       userInitiated?: boolean
+      backgroundPreviousAgents?: readonly string[]
     }
   ) => Promise<RefreshAgentsResult>
   detectRemoteAgents: (args: { connectionId: string }) => Promise<string[]>

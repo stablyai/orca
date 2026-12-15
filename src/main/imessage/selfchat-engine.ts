@@ -1,8 +1,9 @@
+import type { IMessageProblem } from '../../shared/connector-imessage-contract'
 import { createHmac } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import { scan, verifySendTarget, type Reader, type SelfRow } from './chat-db-reader'
-import { connectionKey, transaction, type SelfChat } from './imessage-state'
-import { retryRead } from './imessage-retry'
+import { DELIVERY_UNKNOWN, connectionKey, transaction, type SelfChat } from './imessage-state'
+import { readProblem, retryRead } from './imessage-retry'
 import { requireIMessageHost } from './imessage-switch'
 
 const ECHO_TTL_MS = 3 * 60_000
@@ -22,59 +23,73 @@ function normalizeForComparison(text: string): string {
   return unified.slice(start).normalize('NFC')
 }
 
-function digest(secret: Uint8Array, text: string): string {
+export function digest(secret: Uint8Array, text: string): string {
   return createHmac('sha256', secret)
     .update('text:')
     .update(normalizeForComparison(text))
     .digest('hex')
 }
 
-function match(state: DatabaseSync, row: SelfRow, secret: Uint8Array, signature: string) {
+function match(
+  state: DatabaseSync,
+  row: SelfRow,
+  secret: Uint8Array,
+  signature: string,
+  dedicated: boolean
+) {
   const hash = digest(secret, row.text)
-  // Use creation time so a late scan can still reconcile a timely echo.
-  const echoes = state
-    .prepare(`SELECT reply, outgoing, incoming FROM attempt
+  if (!dedicated) {
+    // Use creation time so a late scan can still reconcile a timely echo.
+    const echoes = state
+      .prepare(`SELECT reply, outgoing, incoming FROM attempt
     WHERE digest=? AND sent>? AND sent<=? AND (outgoing IS NULL OR incoming IS NULL) LIMIT 2`)
-    .all(hash, row.created - ECHO_TTL_MS, row.created + EARLY_SKEW)
-  const companions = state
-    .prepare(`SELECT key FROM request WHERE digest=? AND direction<>?
+      .all(hash, row.created - ECHO_TTL_MS, row.created + EARLY_SKEW)
+    const companions = state
+      .prepare(`SELECT key FROM request WHERE digest=? AND direction<>?
     AND created BETWEEN ? AND ? AND companion IS NULL LIMIT 2`)
-    .all(hash, Number(row.fromMe), row.created - PAIR_SKEW, row.created + PAIR_SKEW)
-  if (echoes.length) {
-    const echo = echoes[0]
-    const otherKey = row.fromMe ? echo.incoming : echo.outgoing
-    const otherTime =
-      otherKey && state.prepare('SELECT created FROM observed WHERE key=?').get(otherKey)?.created
-    if (
-      echoes.length > 1 ||
-      companions.length ||
-      (row.fromMe ? echo.outgoing : echo.incoming) ||
-      (typeof otherTime === 'number' && Math.abs(otherTime - row.created) > PAIR_SKEW)
-    ) {
-      throw new Error('IMESSAGE_AMBIGUOUS_ECHO')
+      .all(hash, Number(row.fromMe), row.created - PAIR_SKEW, row.created + PAIR_SKEW)
+    if (echoes.length) {
+      const echo = echoes[0]
+      const otherKey = row.fromMe ? echo.incoming : echo.outgoing
+      const otherTime =
+        otherKey && state.prepare('SELECT created FROM observed WHERE key=?').get(otherKey)?.created
+      if (
+        echoes.length > 1 ||
+        companions.length ||
+        (row.fromMe ? echo.outgoing : echo.incoming) ||
+        (typeof otherTime === 'number' && Math.abs(otherTime - row.created) > PAIR_SKEW)
+      ) {
+        throw new Error('IMESSAGE_AMBIGUOUS_ECHO')
+      }
+      state
+        .prepare(
+          row.fromMe
+            ? 'UPDATE attempt SET outgoing=? WHERE reply=?'
+            : 'UPDATE attempt SET incoming=? WHERE reply=?'
+        )
+        .run(row.key, echo.reply)
+      return 'echo'
     }
-    state
-      .prepare(
-        row.fromMe
-          ? 'UPDATE attempt SET outgoing=? WHERE reply=?'
-          : 'UPDATE attempt SET incoming=? WHERE reply=?'
-      )
-      .run(row.key, echo.reply)
-    return 'echo'
-  }
-  if (signature && normalizeForComparison(row.text).startsWith(signature)) {
-    throw new Error('IMESSAGE_UNMATCHED_REPLY')
-  }
-  if (companions.length > 1) {
-    throw new Error('IMESSAGE_AMBIGUOUS_PAIR')
-  }
-  if (companions.length === 1) {
-    state.prepare('UPDATE request SET companion=? WHERE key=?').run(row.key, companions[0].key)
-    return 'paired'
+    const normalized = normalizeForComparison(row.text)
+    if (
+      (signature && normalized.startsWith(signature)) ||
+      (normalized.startsWith('[') &&
+        state.prepare('SELECT 1 FROM attempt WHERE digest=?').get(hash))
+    ) {
+      throw new Error('IMESSAGE_UNMATCHED_REPLY')
+    }
+    if (companions.length > 1) {
+      throw new Error('IMESSAGE_AMBIGUOUS_PAIR')
+    }
+    if (companions.length === 1) {
+      state.prepare('UPDATE request SET companion=? WHERE key=?').run(row.key, companions[0].key)
+      return 'paired'
+    }
   }
   state
     .prepare('INSERT INTO request VALUES(?,?,?,?,NULL)')
     .run(row.key, hash, Number(row.fromMe), row.created)
+  state.prepare('INSERT INTO pending VALUES(?)').run(row.key)
   return 'request'
 }
 
@@ -84,7 +99,13 @@ export function readSelfChat(reader: Reader, now: number, signature: string) {
   let echoes = 0
   let paired = 0
   const result = scan(reader, now, (row, secret) => {
-    const disposition = match(reader.state, row, secret, signature)
+    const disposition = match(
+      reader.state,
+      row,
+      secret,
+      signature,
+      Boolean(reader.target.dedicatedAccount)
+    )
     if (disposition === 'request') {
       requests.push(row)
     } else if (disposition === 'echo') {
@@ -96,8 +117,11 @@ export function readSelfChat(reader: Reader, now: number, signature: string) {
   return { ...result, requests, echoes, paired }
 }
 
-export type Reply = { request: string; id: string; text: string }
-export type Send = (target: SelfChat, text: string) => Promise<void>
+export type Reply = { request?: string; id: string; text: string }
+export type Send = (
+  target: SelfChat,
+  text: string
+) => Promise<void | IMessageProblem | 'permission'>
 
 export async function attemptReply(
   reader: Reader,
@@ -110,7 +134,7 @@ export async function attemptReply(
   const target = { ...reader.target }
   const { text, id, request } = reply
   if (!id || !text.trim() || text.includes('\0') || Buffer.byteLength(text) > 4096) {
-    throw new Error('IMESSAGE_INVALID_REPLY')
+    return 'not-ready'
   }
   const outcome = transaction(state, () => {
     const secret = connectionKey(state, connection, target)
@@ -121,10 +145,14 @@ export async function attemptReply(
     ) {
       return 'paused'
     }
-    if (state.prepare('SELECT 1 FROM attempt WHERE reply=? OR request=?').get(id, request)) {
+    if (state.prepare('SELECT 1 FROM attempt WHERE reply=?').get(id)) {
       return 'already-attempted'
     }
-    if (!state.prepare('SELECT 1 FROM request WHERE key=?').get(request)) {
+    const requestKey =
+      request !== undefined
+        ? state.prepare('SELECT key FROM request WHERE key=?').get(request)?.key
+        : state.prepare('SELECT key FROM request ORDER BY created DESC LIMIT 1').get()?.key
+    if (typeof requestKey !== 'string') {
       return 'unknown-request'
     }
     const usage = state
@@ -144,6 +172,7 @@ export async function attemptReply(
     }
     const hash = digest(secret, text)
     if (
+      !target.dedicatedAccount &&
       state
         .prepare(`SELECT 1 FROM attempt WHERE digest=? AND sent>? AND
       (outgoing IS NULL OR incoming IS NULL)`)
@@ -157,10 +186,9 @@ export async function attemptReply(
       if (error instanceof Error && error.message === 'IMESSAGE_BUSY') {
         return 'deferred'
       }
-      state.prepare('UPDATE checkpoint SET paused=1 WHERE generation=?').run(connection.generation)
-      return 'paused'
+      return readProblem(error) ?? 'database'
     }
-    state.prepare('INSERT INTO attempt VALUES(?,?,?,?,NULL,NULL)').run(id, request, hash, now)
+    state.prepare('INSERT INTO attempt VALUES(?,?,?,?,NULL,NULL)').run(id, requestKey, hash, now)
     state
       .prepare(
         'INSERT INTO send_budget VALUES (?,1) ON CONFLICT(generation) DO UPDATE SET used=used+1'
@@ -173,10 +201,21 @@ export async function attemptReply(
   }
   try {
     requireIMessageHost()
-    await send(target, text)
+    const refused = await send(target, text)
+    if (refused) {
+      transaction(state, () => {
+        state.prepare('DELETE FROM attempt WHERE reply=?').run(id)
+        state
+          .prepare('UPDATE send_budget SET used=used-1 WHERE generation=?')
+          .run(connection.generation)
+      })
+      return refused
+    }
     return 'submitted'
   } catch {
-    state.prepare('UPDATE checkpoint SET paused=1 WHERE generation=?').run(connection.generation)
+    state
+      .prepare('UPDATE checkpoint SET paused=? WHERE generation=?')
+      .run(DELIVERY_UNKNOWN, connection.generation)
     return 'unknown'
   }
 }

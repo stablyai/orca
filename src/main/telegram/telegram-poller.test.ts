@@ -38,14 +38,14 @@ describe('TelegramPollerManager', () => {
     return join(dir, 'state.json')
   }
 
-  it('refuses to start polling when telegram-switch is OFF by default', async () => {
+  it('refuses to start polling when telegram-switch is explicitly turned OFF', async () => {
     const stateStore = new TelegramStateStore(makeStatePath())
     const poller = makePoller({
       stateStore,
       onUpdate: async () => undefined
     })
     const prev = process.env.ORCA_TELEGRAM_CONNECTOR
-    delete process.env.ORCA_TELEGRAM_CONNECTOR
+    process.env.ORCA_TELEGRAM_CONNECTOR = '0'
     try {
       expect(
         poller.startBot({
@@ -58,6 +58,8 @@ describe('TelegramPollerManager', () => {
     } finally {
       if (prev !== undefined) {
         process.env.ORCA_TELEGRAM_CONNECTOR = prev
+      } else {
+        delete process.env.ORCA_TELEGRAM_CONNECTOR
       }
     }
   })

@@ -148,21 +148,29 @@ export async function openQuickOpenFile(
   }
   assertCurrent()
   const store = useAppStore.getState()
-  const fileId = store.openFile({
-    filePath,
-    relativePath,
-    worktreeId,
-    runtimeEnvironmentId: target.kind === 'environment' ? target.environmentId : null,
-    ...(route.connectionId && getRelativePathInsideRoot(filePath, root) === null
-      ? { externalSshTargetId: route.connectionId }
-      : {}),
-    ...(terminalArtifactGrantId
-      ? { terminalArtifactGrantId, ...(grantReadOnly ? { readOnly: true } : {}) }
-      : {}),
-    language: detectLanguage(filePath),
-    mode: 'edit'
-  })
+  const opened = store.openFile(
+    {
+      filePath,
+      relativePath,
+      worktreeId,
+      runtimeEnvironmentId: target.kind === 'environment' ? target.environmentId : null,
+      ...(route.connectionId && getRelativePathInsideRoot(filePath, root) === null
+        ? { externalSshTargetId: route.connectionId }
+        : {}),
+      ...(terminalArtifactGrantId
+        ? { terminalArtifactGrantId, ...(grantReadOnly ? { readOnly: true } : {}) }
+        : {}),
+      language: detectLanguage(filePath),
+      mode: 'edit'
+    },
+    { requireSelectionForResult: !literalSelected && navigation.line !== undefined }
+  )
   if (!literalSelected && navigation.line !== undefined) {
+    const fileId = typeof opened === 'string' ? opened : await opened
+    assertCurrent()
+    if (!fileId) {
+      return
+    }
     if (detectLanguage(filePath) === 'markdown') {
       useAppStore.getState().setMarkdownViewMode(fileId, 'source')
     }

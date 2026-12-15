@@ -271,7 +271,11 @@ export function RepositoryGitHubAccountSection({
             void applyBinding({ host: account.host, user: account.user })
           }}
         >
-          <SelectTrigger size="sm" className="w-full" aria-labelledby={selectLabelId}>
+          <SelectTrigger
+            size="sm"
+            className="h-auto! min-h-8 w-full text-left whitespace-normal wrap-anywhere"
+            aria-labelledby={selectLabelId}
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

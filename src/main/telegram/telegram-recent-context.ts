@@ -1,5 +1,10 @@
 // In-memory bounded ring buffer of recent seen group/topic messages (Telegram has no history API).
+import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+import {
+  localConnectorContextItem,
+  type LocalConnectorContextLine
+} from '../external-conversations/local-connector-admission'
 
 export const TELEGRAM_RECENT_CONTEXT_MAX_MESSAGES = 20
 export const TELEGRAM_RECENT_CONTEXT_MAX_RINGS = 256
@@ -7,8 +12,8 @@ export const TELEGRAM_RECENT_CONTEXT_MAX_CHARS = 1000
 
 export type TelegramRecentMessage = {
   messageId: number
+  senderId: string
   senderName: string
-  senderUsername?: string
   text: string
   timestampSec: number
 }
@@ -19,6 +24,7 @@ function ringKey(chatId: number, topicId?: number): string {
 
 export class TelegramRecentContext {
   private readonly perBot = new Map<string, Map<string, TelegramRecentMessage[]>>()
+  private readonly teammate = new Map<string, LocalConnectorContextLine[]>()
   private readonly maxMessages: number
   private readonly maxRings: number
 
@@ -78,21 +84,19 @@ export class TelegramRecentContext {
       : list.filter((m) => m.messageId !== excludeMessageId)
   }
 
-  formatContextBlock(
+  readContextItems(
     telegramBotId: string,
     chatId: number,
     topicId: number | undefined,
-    excludeMessageId?: number
-  ): string | null {
-    const items = this.readExcluding(telegramBotId, chatId, topicId, excludeMessageId)
-    if (items.length === 0) {
-      return null
-    }
-    const lines = items.map((item) => {
-      const handle = item.senderUsername ? ` (@${item.senderUsername})` : ''
-      return `- ${item.senderName}${handle}: ${item.text}`
-    })
-    return `<recent_context>\n${lines.join('\n')}\n</recent_context>`
+    excludeMessageId: number | undefined,
+    roleOf: (senderId: string) => 'owner' | 'member' | null
+  ): ConnectorContextItem[] {
+    return this.readExcluding(telegramBotId, chatId, topicId, excludeMessageId).map((m) =>
+      localConnectorContextItem(
+        { userId: m.senderId, name: m.senderName, text: m.text },
+        roleOf(m.senderId)
+      )
+    )
   }
 
   migrateChat(telegramBotId: string, oldChatId: number, newChatId: number): void {
@@ -113,8 +117,25 @@ export class TelegramRecentContext {
     }
   }
 
+  pushTeammate(conversationId: string, entry: LocalConnectorContextLine): void {
+    const prev = this.teammate.get(conversationId) ?? []
+    this.teammate.set(conversationId, [...prev, entry].slice(-this.maxMessages))
+  }
+
+  takeTeammateContext(conversationId: string): ConnectorContextItem[] {
+    const buffered = this.teammate.get(conversationId) ?? []
+    this.teammate.delete(conversationId)
+    return buffered.map((line) => localConnectorContextItem(line, null))
+  }
+
   clearBot(telegramBotId: string): void {
     this.perBot.delete(telegramBotId)
+    const prefix = `telegram:${telegramBotId}:`
+    for (const key of this.teammate.keys()) {
+      if (key.startsWith(prefix)) {
+        this.teammate.delete(key)
+      }
+    }
   }
 
   ringCount(telegramBotId: string): number {

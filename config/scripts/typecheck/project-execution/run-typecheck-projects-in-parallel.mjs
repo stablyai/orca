@@ -9,23 +9,31 @@ import {
   resolvePinnedBunExecutable
 } from '../../tool-invocation/pinned-bun-executable.mjs'
 import { resolveTsrsTypecheckCommand, supportsTsrs } from './tsrs-typecheck-compiler.mjs'
+import {
+  acquireHostTypecheckLease,
+  isHostTypecheckTerminating
+} from './typecheck-host-memory-lease.mjs'
 
 const BYTES_PER_GIB = 1024 ** 3
 
-// Admit by measured peak tsc heap, not cores alone: node+web exceed 16GB runners and OOM looks like lost runner rather than type error.
+// Admit by measured peak tsc heap, not cores alone: node+web exceed 16GB runners and cold web peaks ~9.1GB (#28662).
 export const TYPECHECK_PROJECTS = [
   { config: 'config/tsconfig.node.json', heapGib: 7 },
-  { config: 'config/tsconfig.tc.web.json', heapGib: 6 },
+  { config: 'config/tsconfig.tc.web.json', heapGib: 10 },
   { config: 'config/tsconfig.cli.json', heapGib: 2 },
   { config: 'config/tsconfig.tc.bot-evals.json', heapGib: 2 },
   // Root projects exclude workspace package tests; each runs with its package's compiler.
   { config: 'src/packages/process-host/tsconfig.test.json', heapGib: 1 }
 ]
 
-// Selected only by --project: mobile is a separate install that root checks cannot assume.
+// Selected only by --project: mobile is a separate install, and process-host source is already covered by tsconfig.node.json.
 export const MOBILE_TYPECHECK_PROJECTS = [
   { config: 'mobile/tsconfig.json', heapGib: 2 },
   { config: 'mobile/tsconfig.test.json', heapGib: 3 }
+]
+
+export const EXTRA_TYPECHECK_PROJECTS = [
+  { config: 'src/packages/process-host/tsconfig.json', heapGib: 1 }
 ]
 
 // The OS, node itself, and the runner agent need their share; the rest is what tsc may hold.
@@ -98,9 +106,11 @@ export function parseTypecheckOptions(args) {
       options.checkers = Number(argument.slice('--checkers='.length))
     } else if (argument.startsWith('--project=')) {
       const config = argument.slice('--project='.length)
-      const project = [...TYPECHECK_PROJECTS, ...MOBILE_TYPECHECK_PROJECTS].find(
-        (candidate) => candidate.config === config
-      )
+      const project = [
+        ...TYPECHECK_PROJECTS,
+        ...MOBILE_TYPECHECK_PROJECTS,
+        ...EXTRA_TYPECHECK_PROJECTS
+      ].find((candidate) => candidate.config === config)
       if (!project) {
         throw new Error(`Unknown typecheck project: ${config}`)
       }
@@ -224,13 +234,14 @@ export function resolveTypecheckCommand(
 
 function checkProject(
   config,
-  { compiler, bunExecutable, bunThreads, checkers, root, spawnCompiler }
+  { compiler, bunExecutable, bunThreads, checkers, root, spawnCompiler, onSpawn }
 ) {
   return new Promise((resolve, reject) => {
     const child = spawnCompiler({
       ...resolveTypecheckCommand(config, { compiler, bunExecutable, bunThreads, checkers, root }),
       stdio: 'inherit'
     })
+    onSpawn?.(child)
     child.on('error', reject)
     child.on('close', (code, signal) => {
       if (signal) {
@@ -260,9 +271,37 @@ export async function runTypecheckProjects({
   projects = TYPECHECK_PROJECTS,
   spawnCompiler = spawnProcess,
   memoryBytes = typecheckMemoryBytes(),
-  parallelism = availableParallelism()
+  parallelism = availableParallelism(),
+  coordinateHostMemory = !process.env.CI &&
+    spawnCompiler === spawnProcess &&
+    process.env.ORCA_TYPECHECK_HOST_COORDINATION !== '0'
 } = {}) {
   const batches = typecheckBatches(projects, { compiler, bunConcurrency, memoryBytes, parallelism })
+  const budgetGib = admissibleHeapGib(memoryBytes)
+  const runWithLease = async (project) => {
+    if (coordinateHostMemory && isHostTypecheckTerminating()) {
+      return
+    }
+    const lease = coordinateHostMemory
+      ? await acquireHostTypecheckLease({ heapGib: project.heapGib, budgetGib })
+      : null
+    try {
+      if (coordinateHostMemory && isHostTypecheckTerminating()) {
+        return
+      }
+      await checkProject(project.config, {
+        compiler,
+        bunExecutable,
+        bunThreads,
+        checkers,
+        root,
+        spawnCompiler,
+        onSpawn: (child) => lease?.attachChild(child)
+      })
+    } finally {
+      lease?.release()
+    }
+  }
   if (compiler === 'bun' || compiler === 'tsrs') {
     // Keep a freed compiler slot busy while its peer finishes.
     const pending = batches.flat()
@@ -273,14 +312,7 @@ export async function runTypecheckProjects({
         while (next < pending.length) {
           const index = next++
           try {
-            await checkProject(pending[index].config, {
-              compiler,
-              bunExecutable,
-              bunThreads,
-              checkers,
-              root,
-              spawnCompiler
-            })
+            await runWithLease(pending[index])
           } catch (reason) {
             failures.push({ index, reason })
           }
@@ -292,18 +324,7 @@ export async function runTypecheckProjects({
   // Every batch runs even after one fails, so a single broken project still reports the rest.
   const failures = []
   for (const batch of batches) {
-    const results = await Promise.allSettled(
-      batch.map((project) =>
-        checkProject(project.config, {
-          compiler,
-          bunExecutable,
-          bunThreads,
-          checkers,
-          root,
-          spawnCompiler
-        })
-      )
-    )
+    const results = await Promise.allSettled(batch.map((project) => runWithLease(project)))
     for (const result of results) {
       if (result.status === 'rejected') {
         failures.push(result.reason)

@@ -41,7 +41,7 @@ import {
   capturePtyTreeMemoryAtIncident,
   renamePtyTreeMemoryDetails
 } from '../memory/pre-gone-pty-tree-memory'
-import { flushActiveSink, startSpan } from '../../observability/tracer'
+import { drainActiveSinkAsync, startSpan } from '../../observability/tracer'
 import {
   attachProcessGoneMinidumpSignature,
   type MinidumpCapture
@@ -229,11 +229,11 @@ export function recordProcessGoneCrash(
       breadcrumbs: reportBreadcrumbs
     }
   })
-  // Flush before another process can exit during the trace batch window.
+  // Start draining on this tick without blocking main on disk I/O.
   span.fail(
     `${event.source} process gone: ${event.processType} ${event.reason} (${event.exitCode ?? 'unknown'})`
   )
-  flushActiveSink()
+  drainActiveSinkAsync()
 
   const crashedAtMs = Date.now()
   const expectedProcessType = expectedCrashpadProcessType(event)

@@ -23,7 +23,12 @@ export function WorkspaceCleanupManualSection(): React.JSX.Element {
             </Label>
             <p className="select-text text-xs text-muted-foreground">{search.review.description}</p>
           </div>
-          <Button variant="secondary" size="sm" onClick={() => openModal('workspace-cleanup')}>
+          <Button
+            variant="secondary"
+            size="sm"
+            className="h-auto min-h-8 max-w-full whitespace-normal"
+            onClick={() => openModal('workspace-cleanup')}
+          >
             <List className="size-3.5" />
             {search.review.title}
           </Button>

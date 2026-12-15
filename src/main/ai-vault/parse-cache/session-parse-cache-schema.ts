@@ -75,7 +75,9 @@ const ROWS_REPAIR_ENTRIES: readonly [versionKey: string, rowFilter: string][] = 
     // Untitled Kiro CLI rows cached with the generated title before the first-Prompt fallback.
     'kiro_cli_prompt_title_rows_version',
     `instr(rows.session, '"agent":"kiro"') > 0 AND instr(rows.session, '"title":"Kiro ') > 0`
-  ]
+  ],
+  // Jcode rows that counted injected <system-reminder> messages and their tokens.
+  ['jcode_system_reminder_rows_version', `instr(rows.session, '"agent":"jcode"') > 0`]
 ]
 
 export const SESSION_PARSE_CACHE_REPAIR_SQL = ROWS_REPAIR_ENTRIES.map(([key, filter]) =>

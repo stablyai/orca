@@ -25,7 +25,16 @@ describe('JsoncAwareJSONWorker', () => {
     'file:///repo/wrangler.JSONC',
     'vscode-remote://0123456789abcdef/home/me/tsconfig.json',
     'file:///c%3A/repo/jsconfig.base.json',
-    'file:///repo/tsconfig-build.json'
+    'file:///repo/tsconfig-build.json',
+    'file:///repo/.vscode/settings.json',
+    'file:///repo/.devcontainer/devcontainer.json',
+    'file:///repo/.devcontainer.json',
+    'file:///repo/.eslintrc.json',
+    'file:///repo/.eslintrc',
+    'file:///repo/.babelrc',
+    'file:///repo/babel.config.json',
+    'file:///repo/.jshintrc',
+    'file:///repo/typedoc.json'
   ])('ignores comments and warns on trailing commas in %s', async (uri) => {
     expect(await syntaxDiagnostics(uri)).toEqual([[TRAILING_COMMA, 2]])
   })
@@ -33,7 +42,9 @@ describe('JsoncAwareJSONWorker', () => {
   it.each([
     'file:///repo/package.json',
     'file:///repo/mytsconfig.json',
-    'file:///repo/a.jsonc.json'
+    'file:///repo/a.jsonc.json',
+    'file:///repo/.claude/settings.json',
+    'file:///repo/keybindings.json'
   ])('keeps strict JSON errors in %s', async (uri) => {
     expect(await syntaxDiagnostics(uri)).toEqual([
       [TRAILING_COMMA, 1],

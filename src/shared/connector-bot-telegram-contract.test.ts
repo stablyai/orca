@@ -51,11 +51,14 @@ describe('Telegram connector contract & BotSchema compatibility', () => {
     expect(TELEGRAM_BOT_USERNAME_PATTERN.test('abot')).toBe(false)
   })
 
-  it('defaults telegram-switch to OFF unless ORCA_TELEGRAM_CONNECTOR=1', () => {
-    expect(isTelegramConnectorEnabled({})).toBe(false)
-    expect(isTelegramConnectorEnabled({ ORCA_TELEGRAM_CONNECTOR: '0' })).toBe(false)
+  it('defaults telegram-switch to ON and stays OFF when ORCA_TELEGRAM_CONNECTOR disables it', () => {
+    expect(isTelegramConnectorEnabled({})).toBe(true)
+    expect(isTelegramConnectorEnabled({ ORCA_TELEGRAM_CONNECTOR: '' })).toBe(true)
     expect(isTelegramConnectorEnabled({ ORCA_TELEGRAM_CONNECTOR: '1' })).toBe(true)
     expect(isTelegramConnectorEnabled({ ORCA_TELEGRAM_CONNECTOR: 'true' })).toBe(true)
+    expect(isTelegramConnectorEnabled({ ORCA_TELEGRAM_CONNECTOR: '0' })).toBe(false)
+    expect(isTelegramConnectorEnabled({ ORCA_TELEGRAM_CONNECTOR: 'false' })).toBe(false)
+    expect(isTelegramConnectorEnabled({ ORCA_TELEGRAM_CONNECTOR: ' FALSE ' })).toBe(false)
   })
 
   it('parses legacy bots without telegramBots and recovers from malformed telegramBots', () => {

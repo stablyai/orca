@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 export async function pickLocalProjectLocationFolder(
   onPicked: (path: string) => void
@@ -9,6 +10,6 @@ export async function pickLocalProjectLocationFolder(
       onPicked(path)
     }
   } catch (error) {
-    toast.error(error instanceof Error ? error.message : String(error))
+    toast.error(readIpcErrorDetail(error) ?? String(error))
   }
 }

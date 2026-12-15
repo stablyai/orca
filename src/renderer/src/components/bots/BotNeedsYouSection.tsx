@@ -12,7 +12,8 @@ import type { Bot } from '../../../../shared/bot-types'
 import type { BotItem } from '../../../../shared/bots/bot-items'
 import type { BotSessionActivityRow } from '../../../../shared/bots/bot-activity-model'
 import { CONNECTOR_SOURCE_NAMES } from '../../../../shared/connectors/external-conversation-link'
-import { approvalDetailPreview } from '../../../../shared/agent-session/requests/prompts/agent-session-approval-detail-preview'
+import { approvalDetailChip } from '../../../../shared/agent-session/requests/prompts/agent-session-approval-detail-chip'
+import { approvalJournalTitleTranslated } from '../native-chat/prompts/native-chat-interactive-prompt'
 import { manageConnectors } from './bot-connector-descriptions'
 import { openBotAutomation } from './bot-automation-open'
 import { botWorkerRowOpener } from './bot-worker-open'
@@ -85,8 +86,8 @@ function SessionNeedRow({
       <NeedRow
         kind="approval"
         title={title}
-        detail={permission(t, body.title || null)}
-        code={body.detail ? approvalDetailPreview(body.detail).split('\n')[0] : null}
+        detail={permission(t, approvalJournalTitleTranslated(body) || null)}
+        code={body.detail ? approvalDetailChip(body.detail) : null}
         action={action}
       />
     )

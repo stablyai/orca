@@ -128,8 +128,9 @@ export function withSubscriberLiveText(
   readLive: (itemIds: () => ReadonlySet<string>) => readonly AgentJournalRenderItem[],
   form: HistoryReader['form'],
   applied?: (live: AgentJournalRenderItem, sent: AgentJournalRenderItem, bytes: number) => void,
-  /** The rest of the page (its submissions and removals), which shares the page's budget. */
-  besides: unknown = null
+  /** The page budget live growth must fit, less the rest of the page (its submissions and
+   *  removals); null when the caller bounds the rows it shows itself. */
+  pageBudget: { besides: unknown } | null = { besides: null }
 ): AgentJournalRenderItem[] {
   let itemIds: ReadonlySet<string> | undefined
   const live =
@@ -153,11 +154,14 @@ export function withSubscriberLiveText(
     if (grown <= 0) {
       return item
     }
-    room ??= HISTORY_PAGE_CONTENT_BUDGET_BYTES - sizedPageBytes(items) - jsonBytes(besides)
-    if (grown > room) {
-      return item
+    if (pageBudget) {
+      room ??=
+        HISTORY_PAGE_CONTENT_BUDGET_BYTES - sizedPageBytes(items) - jsonBytes(pageBudget.besides)
+      if (grown > room) {
+        return item
+      }
+      room -= grown
     }
-    room -= grown
     changed = true
     applied?.(shown, sent, bytes)
     return sent
@@ -184,10 +188,9 @@ export function batchWithSubscriberLiveText(
     forgetEndedLiveRows(subscriber, rows, itemIds())
     return rows
   }
-  return withSubscriberLiveText(page.items, live, reader.form, noteSubscriberLiveRow(subscriber), [
-    page.submissions,
-    page.removedItemIds
-  ])
+  return withSubscriberLiveText(page.items, live, reader.form, noteSubscriberLiveRow(subscriber), {
+    besides: [page.submissions, page.removedItemIds]
+  })
 }
 
 /** The session's live text this subscriber takes: a reply's newest text only while it is shown. */
@@ -214,10 +217,9 @@ export function pageWithSubscriberLiveText(
   subscriber.liveShortened = undefined
   return subscriber.boundedFrames
     ? page.items
-    : withSubscriberLiveText(page.items, live, reader.form, noteSubscriberLiveRow(subscriber), [
-        page.submissions,
-        page.removedItemIds
-      ])
+    : withSubscriberLiveText(page.items, live, reader.form, noteSubscriberLiveRow(subscriber), {
+        besides: [page.submissions, page.removedItemIds]
+      })
 }
 
 /** Send a phone the live rows its replacement page left out. */

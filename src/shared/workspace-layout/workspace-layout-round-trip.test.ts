@@ -38,16 +38,26 @@ const PROFILES = WORKSPACE_LAYOUT_PROFILES.map(
   (profile) => [profile.name, profile.hostId, profile.build] as const
 )
 
+function deepFreeze<T>(value: T): T {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+    Object.freeze(value)
+    for (const child of Object.values(value)) {
+      deepFreeze(child)
+    }
+  }
+  return value
+}
+
 describe('workspace layout Loader and Serializer', () => {
   it.each(PROFILES)(
     '%s: save(load(stored)) writes exactly what was stored',
     (_name, hostId, build) => {
-      const stored = build()
+      const stored = deepFreeze(build())
       const before = structuredClone(stored)
       const { loaded, saved } = roundTrip(hostId, stored)
       expect(loaded.changes).toEqual([])
       expect(onDisk(saved)).toEqual(onDisk(stored))
-      // The Loader never edits the Store's object.
+      // The Loader never edits the Store's object (enforced by deepFreeze as well).
       expect(stored).toEqual(before)
     }
   )
@@ -69,16 +79,31 @@ describe('workspace layout Loader and Serializer', () => {
     }
   )
 
-  it('keeps the untitled flags out of the model, since no layout command clears them', () => {
+  it('round-trips untitled note flags', () => {
     const stored = localDesktopSession()
     const [file] = stored.openFilesByWorktree?.['repo-1::/Users/dev/orca'] ?? []
     Object.assign(file!, { isUntitled: true, deleteUntouchedOnClose: false })
     const { loaded, saved } = roundTrip(LOCAL_EXECUTION_HOST_ID, stored)
-    expect(JSON.stringify(loaded.layout)).not.toContain('Untitled')
-    expect(saved.openFilesByWorktree?.['repo-1::/Users/dev/orca']?.[0]).not.toHaveProperty(
-      'isUntitled'
-    )
+    expect(loaded.changes).toEqual([])
+    expect(loaded.layout.workspaces['repo-1::/Users/dev/orca']?.editorFiles?.[0]).toMatchObject({
+      isUntitled: true,
+      deleteUntouchedOnClose: false
+    })
+    expect(saved.openFilesByWorktree?.['repo-1::/Users/dev/orca']?.[0]).toMatchObject({
+      isUntitled: true,
+      deleteUntouchedOnClose: false
+    })
     expect(checkLayoutRoundTrip(LOCAL_EXECUTION_HOST_ID, stored).findings).toEqual([])
+
+    const legacy = localDesktopSession()
+    const legacyRoundTrip = roundTrip(LOCAL_EXECUTION_HOST_ID, legacy)
+    expect(legacyRoundTrip.loaded.changes).toEqual([])
+    expect(
+      legacyRoundTrip.saved.openFilesByWorktree?.['repo-1::/Users/dev/orca']?.[0]
+    ).not.toHaveProperty('isUntitled')
+    expect(
+      legacyRoundTrip.saved.openFilesByWorktree?.['repo-1::/Users/dev/orca']?.[0]
+    ).not.toHaveProperty('deleteUntouchedOnClose')
   })
 
   it('keeps one record per tab and per-view state out of the model', () => {

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import type { useWorkspaceRepos } from './WorkspaceRepoPicker'
 import type { AddProjectFlow } from '../../../project-admission/use-add-project-flow'
 import {
   AddProjectView,
@@ -49,6 +50,7 @@ export function NewWorktreeFormSheet(props: {
   addFlow: AddProjectFlow<undefined> | null
   /** Set when this computer takes new projects from the phone: the empty state offers the ways. */
   onAddProject: ((way: AddProjectWay) => void) | null
+  repoSelection: ReturnType<typeof useWorkspaceRepos>
   project: Selection | null
   runTarget: (Selection & { hostId: string }) | null
   /** Sits above the Where group: picks project and run target from typed names. */
@@ -161,6 +163,8 @@ function NewWorktreeFormContent(props: Parameters<typeof NewWorktreeFormSheet>[0
         <>
           {props.quickPick}
           <NewWorktreeProjectTargetFields
+            creating={props.creating}
+            repoSelection={props.repoSelection}
             project={props.project}
             runTarget={props.runTarget}
             projectBadgeColor={props.projectBadgeColor}
