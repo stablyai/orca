@@ -2,6 +2,7 @@ import type { CommandHandler } from '../dispatch/dispatch'
 import { getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import type { RuntimeClient } from '../runtime/client'
 import { getOptionalPositiveIntegerValueFlag } from '../orchestration/numeric-flags'
 import { readRetryRequestFlag } from '../orchestration/recovery/retry-request-flag'
@@ -147,16 +148,20 @@ function formatAgentSend(
 }
 
 /** The same `--environment` the command ran with, for the next command it suggests (never prints a pairing secret). */
-function environmentFlag(flags: Map<string, string | boolean>, client: RuntimeClient): string {
+export function environmentFlag(
+  flags: Map<string, string | boolean>,
+  client: RuntimeClient
+): string {
   const env = flags.get('environment')
   if (typeof env === 'string' && env.length > 0) {
-    return ` --environment ${JSON.stringify(env)}`
+    // `--environment "--lab"` must survive shell parsing as a value, not a new flag.
+    return ` --environment=${quoteCliCommandArgument(env)}`
   }
   if (typeof flags.get('pairing-code') === 'string') {
     return ''
   }
   return client.environmentSelector
-    ? ` --environment ${JSON.stringify(client.environmentSelector)}`
+    ? ` --environment=${quoteCliCommandArgument(client.environmentSelector)}`
     : ''
 }
 
