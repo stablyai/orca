@@ -29,6 +29,45 @@ export function readCodexTopLevelString(config: string, key: string): string | n
   return null
 }
 
+/** Remove the first root string assignment for `key`, preserving every surrounding byte. */
+export function removeCodexTopLevelString(config: string, key: string): string {
+  let state = createTomlLineScanState()
+  let lineOffset = 0
+  while (lineOffset < config.length) {
+    const lineEnd = config.indexOf('\n', lineOffset)
+    const end = lineEnd === -1 ? config.length : lineEnd
+    const line = config.slice(lineOffset, end)
+    if (isTomlStructuralLine(state)) {
+      if (getTomlTableHeader(line)) {
+        return config
+      }
+      const valueOffset = getTopLevelValueOffset(line, key)
+      if (valueOffset !== null) {
+        return removeTopLevelStringAssignment(config, lineOffset, lineOffset + valueOffset)
+      }
+    }
+    state = updateTomlLineScanState(state, line)
+    if (lineEnd === -1) {
+      break
+    }
+    lineOffset = lineEnd + 1
+  }
+  return config
+}
+
+function removeTopLevelStringAssignment(
+  config: string,
+  lineStart: number,
+  valueOffset: number
+): string {
+  const parsed = parseTomlStringValue(config, valueOffset)
+  if (!parsed) {
+    return config
+  }
+  const nextLine = config.indexOf('\n', parsed.end)
+  return config.slice(0, lineStart) + config.slice(nextLine === -1 ? config.length : nextLine + 1)
+}
+
 function getTopLevelValueOffset(line: string, key: string): number | null {
   let index = 0
   while (line[index] === ' ' || line[index] === '\t') {
