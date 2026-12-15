@@ -1,6 +1,9 @@
 import type { PersistedState } from '../../orca-profiles/persisted-state-types'
 import type { Project } from '../project-types'
-import { getHostLocalProjectId } from '../host-setup/project-host-setup-projection'
+import {
+  getHostLocalProjectId,
+  type ProjectHostSetupProjection
+} from '../host-setup/project-host-setup-projection'
 import { markImmutableBotSnapshot } from '../../bots/bot-lookup-index'
 
 export type ProjectIdentitySuccession = {
@@ -22,34 +25,22 @@ export type ProjectIdBindingDomain = (typeof PROJECT_ID_BINDING_DOMAINS)[number]
 
 export type ProjectIdBindings = Partial<Pick<PersistedState, ProjectIdBindingDomain>>
 
-/** `repo:<id>` IDs a projected Project now owns, when no live Project still uses that ID. */
-function strandedHostLocalProjectIds(
-  projectedProjects: readonly Project[],
-  liveProjectIds: ReadonlySet<string>
-): Map<string, string> {
-  const stranded = new Map<string, string>()
-  for (const project of projectedProjects) {
-    for (const repoId of project.sourceRepoIds) {
-      const hostLocalId = getHostLocalProjectId(repoId)
-      if (!liveProjectIds.has(hostLocalId) && !stranded.has(hostLocalId)) {
-        stranded.set(hostLocalId, project.id)
-      }
-    }
-  }
-  return stranded
-}
-
-/** Rewrites bindings to renamed Projects, including ones older builds left on a gone `repo:<id>`. */
+/** Repair stranded references only when a prior promotion identifies the checkout. */
 export function followProjectIdentitySuccession(
   state: ProjectIdBindings,
   succession: ProjectIdentitySuccession,
   liveProjects: readonly Project[]
 ): ProjectIdBindings {
   const liveProjectIds = new Set(liveProjects.map((project) => project.id))
-  const remappedProjectIds = new Map([
-    ...strandedHostLocalProjectIds(succession.projects, liveProjectIds),
-    ...succession.remappedProjectIds
-  ])
+  const remappedProjectIds = new Map(succession.remappedProjectIds)
+  for (const project of succession.projects) {
+    if (project.promotedFromRepoId) {
+      const localId = getHostLocalProjectId(project.promotedFromRepoId)
+      if (!liveProjectIds.has(localId)) {
+        remappedProjectIds.set(localId, project.id)
+      }
+    }
+  }
   if (remappedProjectIds.size === 0) {
     return {}
   }
@@ -89,12 +80,17 @@ export function followProjectIdentitySuccession(
   }
 }
 
-function carryUserState(projected: Project, previous: Project): Project {
+function carryUserState(
+  projected: Project,
+  previous: Project,
+  ambiguous: ReadonlySet<string>
+): Project {
   // Only a direct, unambiguous promotion can carry the original checkout's local secret scope.
   const repoId = projected.sourceRepoIds[0]
   const promotedFromRepoId =
     repoId &&
     projected.sourceRepoIds.length === 1 &&
+    !ambiguous.has(repoId) &&
     previous.isStandalone !== true &&
     (previous.id === projected.id
       ? previous.promotedFromRepoId === repoId
@@ -135,13 +131,49 @@ function compareStrings(left: string, right: string): number {
   return left < right ? -1 : left > right ? 1 : 0
 }
 
+// Projection deduplicates sourceRepoIds, so check the original setup rows for host collisions.
+function ambiguousCheckoutIds(
+  projection: ProjectHostSetupProjection,
+  previous: Pick<PersistedState, 'projects' | 'projectHostSetups'>
+): Set<string> {
+  const ambiguous = new Set<string>()
+  const hosts = new Map<string, string>()
+  for (const setup of projection.setups) {
+    if (hosts.has(setup.repoId)) {
+      ambiguous.add(setup.repoId)
+    }
+    hosts.set(setup.repoId, setup.hostId)
+  }
+  for (const setup of previous.projectHostSetups ?? []) {
+    if (hosts.has(setup.repoId) && hosts.get(setup.repoId) !== setup.hostId) {
+      ambiguous.add(setup.repoId)
+    }
+  }
+  const seen = new Set<string>()
+  for (const project of previous.projects ?? []) {
+    if (project.isStandalone) {
+      continue
+    }
+    for (const id of project.sourceRepoIds) {
+      if (seen.has(id)) {
+        ambiguous.add(id)
+      }
+      seen.add(id)
+    }
+  }
+  return ambiguous
+}
+
 /** Carry user state/references through repo→git→github identity promotion and re-probes, preserving preferences without ghost rows.
  * Choose predecessors by shared source repos, newest updatedAt, then lowest prior/new IDs. Claim each prior once:
  * never merge distinct preferences; unmatched rows retain their own identity. */
 export function carryProjectStateThroughIdentityChange(
-  projectedProjects: readonly Project[],
-  previousProjects: readonly Project[]
+  projection: ProjectHostSetupProjection,
+  previous: Pick<PersistedState, 'projects' | 'projectHostSetups'>
 ): ProjectIdentitySuccession {
+  const projectedProjects = projection.projects
+  const previousProjects = previous.projects ?? []
+  const ambiguous = ambiguousCheckoutIds(projection, previous)
   const previousById = new Map(previousProjects.map((project) => [project.id, project]))
   const projectedIds = new Set(projectedProjects.map((project) => project.id))
   // Why: a row still projected under its own id, or a standalone row, is live, not a predecessor.
@@ -153,6 +185,9 @@ export function carryProjectStateThroughIdentityChange(
   if (unmatched.length > 0) {
     orphanedPrevious.forEach((previous, index) => {
       for (const repoId of previous.sourceRepoIds) {
+        if (ambiguous.has(repoId)) {
+          continue
+        }
         const indices = previousIndicesByRepo.get(repoId)
         if (indices) {
           indices.push(index)
@@ -201,14 +236,30 @@ export function carryProjectStateThroughIdentityChange(
   const projects = projectedProjects.map((project) => {
     const exact = previousById.get(project.id)
     if (exact) {
-      return carryUserState(project, exact)
+      return carryUserState(project, exact, ambiguous)
     }
     const predecessor = predecessorByProjectId.get(project.id)
     if (!predecessor) {
       return project
     }
     remappedProjectIds.set(predecessor.id, project.id)
-    return carryUserState(project, predecessor)
+    return carryUserState(project, predecessor, ambiguous)
   })
+  // A checkout can join an existing remote Project without becoming its config predecessor.
+  for (const project of projects) {
+    for (const repoId of project.sourceRepoIds) {
+      const localId = getHostLocalProjectId(repoId)
+      const local = previousById.get(localId)
+      if (
+        local &&
+        !local.isStandalone &&
+        local.sourceRepoIds.includes(repoId) &&
+        !ambiguous.has(repoId) &&
+        !projectedIds.has(localId)
+      ) {
+        remappedProjectIds.set(localId, project.id)
+      }
+    }
+  }
   return { projects, remappedProjectIds }
 }

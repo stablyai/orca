@@ -84,3 +84,30 @@ it('requires a fresh grant for any moved bot even when the promoted Project has 
   }
   expect(promoted.bots?.[1]?.projectSecretGrants).toEqual(['DISPOSABLE'])
 })
+
+it('never picks a successor for a checkout ID that identifies two hosts', () => {
+  const repo = {
+    id: 'checkout',
+    path: '/checkout',
+    displayName: 'api',
+    badgeColor: '#146c54',
+    addedAt: 1
+  }
+  const source = mergeProjectHostSetupCompatibilityState({ projects: [], projectHostSetups: [] }, [
+    repo
+  ])
+  const local = { ...repo, upstream: { owner: 'demo', repo: 'api' } }
+  const remote = { ...repo, connectionId: 'remote', upstream: { owner: 'other', repo: 'api' } }
+  const bot = makeTestBot({ projectId: 'repo:checkout' })
+  const merged = mergeProjectHostSetupCompatibilityState({ ...source, bots: [bot] }, [
+    local,
+    remote
+  ])
+  expect(merged.projects.map((project) => project.promotedFromRepoId)).toEqual([
+    undefined,
+    undefined
+  ])
+  expect(merged.bots).toBeUndefined()
+  const reloaded = mergeProjectHostSetupCompatibilityState({ ...merged, bots: [bot] }, [remote])
+  expect(reloaded.bots).toBeUndefined()
+})
