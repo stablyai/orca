@@ -102,7 +102,8 @@ export function agentMcpConfigServersIn(
   location: AgentMcpConfigLocation,
   text: string,
   skipProject: (projectPath: string) => boolean = () => false,
-  withOrcaOwned = false
+  withOrcaOwned = false,
+  platform?: NodeJS.Platform
 ): AgentMcpConfigServer[] | null {
   const parsed = parseAgentMcpConfigText(text, location.format)
   if (!parsed) {
@@ -112,7 +113,8 @@ export function agentMcpConfigServersIn(
     location,
     parsed,
     agentMcpServerBlocks(location, parsed, skipProject),
-    withOrcaOwned
+    withOrcaOwned,
+    platform
   )
 }
 
@@ -120,11 +122,12 @@ function serversInBlocks(
   location: AgentMcpConfigLocation,
   parsed: Record<string, unknown>,
   blocks: readonly AgentMcpServerBlock[],
-  withOrcaOwned: boolean
+  withOrcaOwned: boolean,
+  platform: NodeJS.Platform | undefined
 ): AgentMcpConfigServer[] {
   return blocks.flatMap((block) =>
     Object.entries(record(valueAtKeyPath(parsed, block.path)) ?? {}).flatMap(([name, raw]) => {
-      const entry = agentMcpConfigEntry(name, raw, block.dialect)
+      const entry = agentMcpConfigEntry(name, raw, block.dialect, platform)
       if (
         !entry ||
         (!withOrcaOwned && isOrcaOwnedAgentMcpServer(entry.server)) ||
@@ -159,13 +162,14 @@ const warnUnparsed = (location: AgentMcpConfigLocation): void =>
 async function readLocation(
   location: AgentMcpConfigLocation,
   skipProject?: (projectPath: string) => boolean,
-  withOrcaOwned?: boolean
+  withOrcaOwned?: boolean,
+  platform?: NodeJS.Platform
 ): Promise<AgentMcpConfigServer[]> {
   const text = await readLocationText(location)
   if (text === null) {
     return []
   }
-  const servers = agentMcpConfigServersIn(location, text, skipProject, withOrcaOwned)
+  const servers = agentMcpConfigServersIn(location, text, skipProject, withOrcaOwned, platform)
   if (!servers) {
     warnUnparsed(location)
   }
@@ -229,7 +233,9 @@ export async function readAgentMcpServers(
 ): Promise<AgentMcpConfigServer[]> {
   const locations = await agentMcpConfigLocations(agent, context, options.projectPath)
   const read = await Promise.all(
-    locations.map((location) => readLocation(location, options.skipProject, options.withOrcaOwned))
+    locations.map((location) =>
+      readLocation(location, options.skipProject, options.withOrcaOwned, context.platform)
+    )
   )
   return read.flat()
 }

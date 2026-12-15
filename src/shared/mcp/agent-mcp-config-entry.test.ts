@@ -58,4 +58,13 @@ describe('agentMcpConfigEntry', () => {
     const entry = { type: 'http', url: 'https://b.example.com', httpUrl: url }
     expect(agentMcpConfigEntry('docs', entry, 'gemini')).toEqual(docsEntry)
   })
+
+  it('leaves gemini env values Gemini expands as %VAR% in Gemini, on Windows only', () => {
+    const entry = { command: 'node', args: [], env: { TEMP_DIR: '%TEMP%' } }
+    expect(agentMcpConfigEntry('docs', entry, 'gemini', 'win32')).toBeNull()
+    expect(agentMcpConfigEntry('docs', entry, 'gemini', 'linux')?.server).toEqual({
+      name: 'docs',
+      ...entry
+    })
+  })
 })

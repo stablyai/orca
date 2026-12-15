@@ -176,12 +176,19 @@ function substitutes(value: string, dialect: AgentMcpConfigDialect): boolean {
   )
 }
 
-function fieldsSubstitute(fields: ServerFields, dialect: AgentMcpConfigDialect): boolean {
+function fieldsSubstitute(
+  fields: ServerFields,
+  dialect: AgentMcpConfigDialect,
+  platform: NodeJS.Platform | undefined
+): boolean {
+  const passed = Object.values(('url' in fields ? fields.headers : fields.env) ?? {})
   const values =
-    'url' in fields
-      ? [fields.url, ...Object.values(fields.headers ?? {})]
-      : [fields.command, ...fields.args, ...Object.values(fields.env ?? {})]
-  return values.some((value) => substitutes(value, dialect))
+    'url' in fields ? [fields.url, ...passed] : [fields.command, ...fields.args, ...passed]
+  return (
+    values.some((value) => substitutes(value, dialect)) ||
+    // Gemini on Windows also expands `%VAR%`, in env and header values only.
+    (dialect === 'gemini' && platform === 'win32' && passed.some((value) => /%\w+%/.test(value)))
+  )
 }
 
 // Only pasted configs read other clients' spellings; agent files keep their agents' documented ones.
@@ -280,15 +287,17 @@ export function agentMcpConfigEntryDisabled(
 /**
  * Null when Orca can't run the entry exactly as its agent does: SSE, a key Orca would drop (tool
  * filters, OAuth client, token file, working folder), a value the agent substitutes, a bad value.
+ * `platform`: the OS of the host whose agent reads the entry.
  */
 export function agentMcpConfigEntry(
   configName: string,
   raw: unknown,
-  dialect: AgentMcpConfigDialect
+  dialect: AgentMcpConfigDialect,
+  platform?: NodeJS.Platform
 ): AgentMcpConfigEntry | null {
   const entry = record(raw)
   const fields = entry ? entryFields(entry, dialect) : null
-  if (!entry || !fields || fieldsSubstitute(fields, dialect)) {
+  if (!entry || !fields || fieldsSubstitute(fields, dialect, platform)) {
     return null
   }
   const detail = 'url' in fields ? fields.url : [fields.command, ...fields.args].join(' ')
