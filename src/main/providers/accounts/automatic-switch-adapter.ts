@@ -84,6 +84,7 @@ export type AutomaticSwitchTerminalAdapter = {
   limit?(row: AgentStatusIpcPayload, now: number): AutomaticSwitchTerminalLimit | null
   paneAccount(pane: AutomaticSwitchTerminalPane): string | null | undefined
   hostAccount(): string | null
+  noteOffHostLimit?(accountId: string | null, resetAt: number, now: number): void
   isAccountSpent?(
     accountId: string | null,
     cooldowns: Readonly<Record<string, number>> | undefined,
@@ -125,6 +126,12 @@ export type AutomaticSwitchAdapter = {
     cutId: string
   ) => boolean
   terminal?: AutomaticSwitchTerminalAdapter
+  /** Advances a blocked Codex host selection once for a real resume launch. */
+  advanceBlockedSelectionForResume?(input: {
+    transcriptPath: string
+    activeHome: string
+    sourceHome: string
+  }): Promise<boolean>
   switch(
     request: HostAutomaticAccountSwitchRequest
   ): Promise<AutomaticAccountSwitchResult | undefined>

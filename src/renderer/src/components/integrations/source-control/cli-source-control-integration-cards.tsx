@@ -11,12 +11,16 @@ import {
   useIntegrationSubordinateRowClass
 } from '../presentation/integration-card-presentation'
 import { ProviderHostScopeControl } from '../../provider-accounts/ProviderHostScopeControl'
-import { usePreflightCardStatuses } from './source-control-preflight-card-status'
+import {
+  usePreflightCardStatuses,
+  type ReviewProviderCardProps
+} from './source-control-preflight-card-status'
 import { usePreflightHostScope } from './preflight-host-scope'
 import type { PreflightStatusHost } from '@/store/slices/preflight/preflight'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import type { SettingsHostScope } from '../../settings/host-scope/settings-host-scope'
 
 function integrationStatusLabel(
   status: 'connected' | 'unavailable' | 'not-installed' | 'not-authenticated' | 'checking',
@@ -50,9 +54,11 @@ function integrationStatusLabel(
 
 function ProviderAccountScopeDetails({
   host,
+  hostScope,
   children
 }: {
   host: PreflightStatusHost | null
+  hostScope?: SettingsHostScope
   children?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
@@ -64,7 +70,8 @@ function ProviderAccountScopeDetails({
     t(
       'auto.components.settings.cli.source.control.integration.cards.scopeFollowsWorkspace',
       'Checked with the CLI on the host that runs the open workspace.'
-    )
+    ),
+    hostScope
   )
   const subordinateRowClass = useIntegrationSubordinateRowClass('text-xs')
 
@@ -77,15 +84,22 @@ function ProviderAccountScopeDetails({
         )}
         scope={accountScope}
         className={subordinateRowClass}
+        followsHostPicker={hostScope !== undefined}
       />
       {children}
     </IntegrationCardDetails>
   )
 }
 
-export function GitHubIntegrationCard(): React.JSX.Element {
+export function GitHubIntegrationCard({
+  hostScope,
+  pickedPreflight
+}: ReviewProviderCardProps): React.JSX.Element {
   const t = useTranslate()
-  const { statuses, unavailable, host, refresh } = usePreflightCardStatuses('gh')
+  const { statuses, unavailable, unreachableNote, host, refresh } = usePreflightCardStatuses(
+    'gh',
+    pickedPreflight
+  )
   const status = unavailable ? 'unavailable' : statuses.ghStatus
   const connected = status === 'connected'
   const commandRowClass = useIntegrationCommandRowClass()
@@ -110,15 +124,16 @@ export function GitHubIntegrationCard(): React.JSX.Element {
       statusTone={connected ? 'connected' : 'attention'}
       statusLabel={integrationStatusLabel(status, t)}
     >
-      <ProviderAccountScopeDetails host={host}>
+      <ProviderAccountScopeDetails host={host} hostScope={hostScope}>
         {status !== 'checking' && !connected ? (
           status === 'unavailable' ? (
             <>
               <p className="text-xs text-muted-foreground">
-                {t(
-                  'auto.components.settings.cli.source.control.integration.cards.6f30fc4216',
-                  'GitHub CLI status is not available in this runtime yet.'
-                )}
+                {unreachableNote ??
+                  t(
+                    'auto.components.settings.cli.source.control.integration.cards.6f30fc4216',
+                    'GitHub CLI status is not available in this runtime yet.'
+                  )}
               </p>
               <Button variant="ghost" size="sm" onClick={refresh}>
                 {t(
@@ -199,9 +214,15 @@ export function GitHubIntegrationCard(): React.JSX.Element {
   )
 }
 
-export function GitLabIntegrationCard(): React.JSX.Element {
+export function GitLabIntegrationCard({
+  hostScope,
+  pickedPreflight
+}: ReviewProviderCardProps): React.JSX.Element {
   const t = useTranslate()
-  const { statuses, unavailable, host, refresh } = usePreflightCardStatuses('glab')
+  const { statuses, unavailable, unreachableNote, host, refresh } = usePreflightCardStatuses(
+    'glab',
+    pickedPreflight
+  )
   const status = unavailable ? 'unavailable' : statuses.glabStatus
   const connected = status === 'connected'
   const commandRowClass = useIntegrationCommandRowClass()
@@ -226,15 +247,16 @@ export function GitLabIntegrationCard(): React.JSX.Element {
       statusTone={connected ? 'connected' : 'attention'}
       statusLabel={integrationStatusLabel(status, t)}
     >
-      <ProviderAccountScopeDetails host={host}>
+      <ProviderAccountScopeDetails host={host} hostScope={hostScope}>
         {status !== 'checking' && !connected ? (
           status === 'unavailable' ? (
             <>
               <p className="text-xs text-muted-foreground">
-                {t(
-                  'auto.components.settings.cli.source.control.integration.cards.faddeb763d',
-                  'GitLab CLI status is not available in this runtime yet.'
-                )}
+                {unreachableNote ??
+                  t(
+                    'auto.components.settings.cli.source.control.integration.cards.faddeb763d',
+                    'GitLab CLI status is not available in this runtime yet.'
+                  )}
               </p>
               <Button variant="ghost" size="sm" onClick={refresh}>
                 {t(

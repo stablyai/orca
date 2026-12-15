@@ -75,6 +75,12 @@ function useStableStores(
   return same ? stable : stores
 }
 
+/** A server resuming its own agents stays quiet until it reports what it left. */
+function shownRun(store: NativeChatRestartStore): ResumeRun | null {
+  const run = store.getNativeChatRestartRun()
+  return run?.startedBy === 'launch' && run.inFlight ? null : run
+}
+
 function useRestartStoreSnapshots(
   stores: readonly NativeChatRestartStore[]
 ): readonly StoreSnapshot[] {
@@ -92,14 +98,14 @@ function useRestartStoreSnapshots(
           previous.every(
             (entry, i) =>
               entry.offer === stores[i]!.getNativeChatRestartOffer() &&
-              entry.run === stores[i]!.getNativeChatRestartRun()
+              entry.run === shownRun(stores[i]!)
           )
         ) {
           return previous
         }
         const next = stores.map((store) => ({
           offer: store.getNativeChatRestartOffer(),
-          run: store.getNativeChatRestartRun()
+          run: shownRun(store)
         }))
         snapshotCache.set(stores, next)
         return next
