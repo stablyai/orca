@@ -12,17 +12,13 @@ export const AGENT_START_GRACE_MS = 2 * 60 * 1000
 /** Only output after the prompt: a refusal further up predates this turn. */
 const MISSING_COMMAND_TAIL_LINES = 6
 
-// bash (also translated), zsh, dash/sh, fish, PowerShell and cmd.exe refusing a command that does not exist. Substring-matched so a
+// bash, zsh, dash/sh, fish, PowerShell and cmd.exe refusing a command that does not exist. Substring-matched so a
 // user's agent command override (`claude-work`, a quoted path), which the names omit, still counts.
 const MISSING_COMMAND_PATTERNS = [
   /command not found/i,
   /^\S+: \d+: \S+: not found$/i,
   /unknown command/i,
-  /is not recognized as (?:the name of a cmdlet|an internal or external command)/i,
-  // bash's own translations (bash 5.2 "%s: command not found", 5.3 "command not found"; 5.2 fr puts a no-break space
-  // before the colon, zh_TW a fullwidth colon): de, fr, es, ja, zh_CN, zh_TW, ru, ko (5.2, 5.3), pt/pt_BR, tr.
-  // Escaped so the orcad bundle stays ASCII.
-  /[:\uff1a] ?(?:Kommando nicht gefunden|commande introuvable|orden no encontrada|\u30b3\u30de\u30f3\u30c9\u304c\u898b\u3064\u304b\u308a\u307e\u305b\u3093|\u672a\u627e\u5230\u547d\u4ee4|\u6307\u4ee4\u627e\u4e0d\u5230|\u043a\u043e\u043c\u0430\u043d\u0434\u0430 \u043d\u0435 \u043d\u0430\u0439\u0434\u0435\u043d\u0430|\uba85\ub839(?:\uc5b4\ub97c|\uc744) \ucc3e\uc744 \uc218 \uc5c6\uc74c|comando n\u00e3o encontrado|komut yok)/i
+  /is not recognized as (?:the name of a cmdlet|an internal or external command)/i
 ]
 // Windows refusals that quote the refused command, so it must be the agent's exactly. Windows PowerShell 5.1's message
 // row sits above the tail window, so match the start of its CategoryInfo row, which a narrow pane does not wrap away.
@@ -30,7 +26,12 @@ const NAMED_MISSING_COMMAND_PATTERNS = [
   /'([^']+)' is not recognized as a name of a cmdlet/i,
   // The empty activity list is command resolution's; a cmdlet's own ObjectNotFound row names the cmdlet there.
   /^\+ CategoryInfo +: [^(]*\(([^()]+?) ?:String\) \[\], /,
-  /^'([^']+)' \u4e0d\u662f[\u5185\u5167]\u90e8\u6216\u5916\u90e8\u547d\u4ee4/
+  /^'([^']+)' \u4e0d\u662f[\u5185\u5167]\u90e8\u6216\u5916\u90e8\u547d\u4ee4/,
+  // bash's own translations, which name the refused command just before the colon (bash 5.2 "%s: command not found",
+  // 5.3 "command not found"; 5.2 fr puts a no-break space before the colon, zh_TW a fullwidth colon): de, fr, es, ja,
+  // zh_CN, zh_TW, ru, ko (5.2, 5.3), pt/pt_BR, tr. Named, unlike English: an rc-file path in the line can hold the agent's
+  // name while the refusal is another command's. Escaped so the orcad bundle stays ASCII.
+  /([^\s:\uff1a]+)[ \u00a0]?[:\uff1a] ?(?:Kommando nicht gefunden|commande introuvable|orden no encontrada|\u30b3\u30de\u30f3\u30c9\u304c\u898b\u3064\u304b\u308a\u307e\u305b\u3093|\u672a\u627e\u5230\u547d\u4ee4|\u6307\u4ee4\u627e\u4e0d\u5230|\u043a\u043e\u043c\u0430\u043d\u0434\u0430 \u043d\u0435 \u043d\u0430\u0439\u0434\u0435\u043d\u0430|\uba85\ub839(?:\uc5b4\ub97c|\uc744) \ucc3e\uc744 \uc218 \uc5c6\uc74c|comando n\u00e3o encontrado|komut yok)/i
 ]
 
 // An rc file's startup `read` can eat the `.` of `. '<staged script>'`, so the shell runs the 0600 script and refuses it.

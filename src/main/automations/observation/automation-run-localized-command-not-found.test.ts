@@ -59,4 +59,16 @@ describe('a run whose localized bash refused the agent command', () => {
     expect(judge('bash: rg: Kommando nicht gefunden.')).toEqual({ kind: 'completed' })
     expect(judge('bash: rg: 未找到命令')).toEqual({ kind: 'completed' })
   })
+
+  it('completes when only an rc-file path in the refusal line holds the agent name', () => {
+    expect(judge('bash: /home/claude/.bashrc: Zeile 1: rg: Kommando nicht gefunden.')).toEqual({
+      kind: 'completed'
+    })
+  })
+
+  it('fails when an rc file refuses the agent command itself', () => {
+    expect(
+      judge('bash: /home/me/.bashrc: Zeile 1: claude: Kommando nicht gefunden.')
+    ).toMatchObject({ kind: 'failed', errorCode: 'agentCommandMissing' })
+  })
 })
