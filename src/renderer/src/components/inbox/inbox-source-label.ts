@@ -53,7 +53,7 @@ export function selectInboxWorkspaceLabel(
     const folder = selectFolderWorkspaceOnHost(state, scope.folderWorkspaceId, LOCAL)
     return folder ? withGroup(state, folder.projectGroupId, folder.name) : null
   }
-  const worktree = findWorktreeById(state, worktreeId)
+  const worktree = findWorktreeById(state, worktreeId, LOCAL)
   if (!worktree) {
     return null
   }

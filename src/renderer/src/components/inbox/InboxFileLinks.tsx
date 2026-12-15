@@ -2,6 +2,7 @@
 // and a click opens them in Orca.
 import { useMemo } from 'react'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import {
   createWorkspaceFileLinkContextSelector,
   FILE_LINK_CONTEXT_INPUT_KEYS
@@ -19,9 +20,13 @@ export function InboxFileLinks({
   workspaceId: string | null
   children: React.ReactNode
 }): React.JSX.Element {
+  // This Inbox reads this computer's runtime, so its files are this computer's even where a remote twin is active.
   // An empty id resolves no context.
   const id = workspaceId ?? ''
-  const select = useMemo(() => createWorkspaceFileLinkContextSelector(id), [id])
+  const select = useMemo(
+    () => createWorkspaceFileLinkContextSelector(id, LOCAL_EXECUTION_HOST_ID),
+    [id]
+  )
   const context = useAppStoreFields(FILE_LINK_CONTEXT_INPUT_KEYS, select)
   const existence = useNativeChatFileLinkExistenceFor(context)
   // No popover to show here, so a click opens the file as the link-click settings allow.
