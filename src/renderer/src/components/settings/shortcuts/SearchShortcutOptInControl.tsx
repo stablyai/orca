@@ -5,6 +5,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import {
   describeSearchShortcutSwitch,
+  useTerminalFirstShortcuts,
   requestSearchShortcutChoice,
   useSearchShortcutOfferState,
   type SearchShortcutOfferState
@@ -31,6 +32,7 @@ type SearchKeyOption = 'legacy' | 'mod-k'
 
 function SearchShortcutOptInRow({ state }: { state: SearchShortcutOfferState }): React.JSX.Element {
   const t = useTranslate()
+  const terminalFirst = useTerminalFirstShortcuts()
   const mountedRef = useMountedRef()
   const [pending, setPending] = useState(false)
   const [notice, setNotice] = useState<{
@@ -61,7 +63,7 @@ function SearchShortcutOptInRow({ state }: { state: SearchShortcutOfferState }):
       label={title}
       description={
         <>
-          {describeOffer(state, t)}
+          {describeOffer(state, t, terminalFirst)}
           {notice?.outcome === 'unconfirmed' ? (
             <span className="block text-muted-foreground" role="status">
               {t(
@@ -109,7 +111,8 @@ function SearchShortcutOptInRow({ state }: { state: SearchShortcutOfferState }):
 
 function describeOffer(
   state: SearchShortcutOfferState,
-  t: ReturnType<typeof useTranslate>
+  t: ReturnType<typeof useTranslate>,
+  terminalFirst: boolean
 ): string {
   const keys = { key: state.searchKeyLabel, legacyKey: state.legacyKeyLabel }
   const mac = state.platform === 'darwin'
@@ -158,8 +161,8 @@ function describeOffer(
         "Your keybindings file couldn't be read. Fix it or restart Orca, then try again."
       )
     case 'eligible': {
-      const { cost, legacy } = describeSearchShortcutSwitch(state, t)
-      return legacy ? `${cost} ${legacy}` : cost
+      const { cost, legacy } = describeSearchShortcutSwitch(state, t, terminalFirst)
+      return [cost, legacy].filter(Boolean).join(' ')
     }
   }
 }

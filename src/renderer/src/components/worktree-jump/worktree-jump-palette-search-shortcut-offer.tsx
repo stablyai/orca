@@ -7,6 +7,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import {
   describeSearchShortcutSwitch,
+  useTerminalFirstShortcuts,
   requestSearchShortcutChoice,
   useLegacySearchShortcutSnapshot,
   useSearchShortcutOfferState,
@@ -89,7 +90,7 @@ function SearchShortcutOfferCard({
   const [pending, setPending] = useState(false)
   const [failed, setFailed] = useState(false)
   const keys = { key: state.searchKeyLabel, legacyKey: state.legacyKeyLabel }
-  const copy = describeSearchShortcutSwitch(state, t)
+  const copy = describeSearchShortcutSwitch(state, t, useTerminalFirstShortcuts())
   const title = t(
     'searchShortcutOptIn.cardTitle',
     'Switch Search from {{legacyKey}} to {{key}}?',
@@ -155,8 +156,12 @@ function SearchShortcutOfferCard({
         ) : (
           <>
             {copy.cost}
-            {/* Narrow cards keep one line; Settings still says the legacy key keeps working. */}
-            {copy.legacy ? <span className="@max-[500px]:hidden"> {copy.legacy}</span> : null}
+            {/* Narrow cards keep one line, so the legacy line hides only when it follows the cost. */}
+            {copy.cost && copy.legacy ? (
+              <span className="@max-[500px]:hidden"> {copy.legacy}</span>
+            ) : (
+              copy.legacy
+            )}
           </>
         )}
       </div>

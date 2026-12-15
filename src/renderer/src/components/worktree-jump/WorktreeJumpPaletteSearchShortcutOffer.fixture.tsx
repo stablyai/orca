@@ -43,12 +43,14 @@ function offerCase({
   platform = 'darwin',
   dialogWidth,
   clicks = [],
-  outcome = 'applied'
+  outcome = 'applied',
+  terminalFirst = false
 }: {
   platform?: KeybindingPlatform
   dialogWidth?: number
   clicks?: string[]
   outcome?: SearchShortcutChoiceResult['outcome']
+  terminalFirst?: boolean
 }) {
   return defineFixture({
     store: {
@@ -58,7 +60,11 @@ function offerCase({
     setup: () =>
       useAppStore.setState((state) => ({
         // Bots need a paired runtime the fixture host lacks; the offer doesn't depend on them.
-        settings: state.settings && { ...state.settings, botsEnabled: false },
+        settings: state.settings && {
+          ...state.settings,
+          botsEnabled: false,
+          terminalShortcutPolicy: terminalFirst ? 'terminal-first' : 'orca-first'
+        },
         // No main process here: report each choice as saved without changing the snapshot.
         setSearchShortcutChoice: async () => outcome
       })),
@@ -85,6 +91,13 @@ export const wide = offerCase({})
 export const narrow = offerCase({ dialogWidth: 480 })
 export const windowsNarrow = offerCase({ platform: 'win32', dialogWidth: 400 })
 export const windowsWide = offerCase({ platform: 'win32' })
+// Terminal first already sends Ctrl+K to the terminal, so the body only says the old key still works.
+export const windowsTerminalFirst = offerCase({ platform: 'win32', terminalFirst: true })
+export const windowsTerminalFirstNarrow = offerCase({
+  platform: 'win32',
+  terminalFirst: true,
+  dialogWidth: 400
+})
 export const switched = offerCase({ clicks: ['Switch'] })
 export const undone = offerCase({ clicks: ['Switch', 'Undo'] })
 // Mod+K was taken after the card rendered: the card explains instead of vanishing.

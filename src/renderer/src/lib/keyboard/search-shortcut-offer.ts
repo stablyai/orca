@@ -8,6 +8,7 @@ import {
 import type { PluginHostListEntry } from '../../../../shared/plugins/plugin-list-entry'
 import { getLegacySearchBindings } from '../../../../shared/keybindings/definitions'
 import { formatKeybindingList } from '../../../../shared/keybindings/formatting'
+import { normalizeTerminalShortcutPolicy } from '../../../../shared/keybindings/effective'
 import {
   planSearchShortcutOptInForSnapshot,
   type SearchShortcutOffer
@@ -77,15 +78,19 @@ function getSearchShortcutOfferState(
 /** The switch's cost and the kept legacy key, worded once for the palette card and Settings. */
 export function describeSearchShortcutSwitch(
   state: SearchShortcutOfferState,
-  t: Translate
-): { cost: string; legacy: string | null } {
+  t: Translate,
+  terminalFirst: boolean
+): { cost: string | null; legacy: string | null } {
   const keys = { key: state.searchKeyLabel, legacyKey: state.legacyKeyLabel }
   const mac = state.platform === 'darwin'
   const keepsLegacyKey = state.offer.kind === 'eligible' && state.offer.keepsLegacyKey
   return {
     cost: mac
       ? t('searchShortcutOptIn.costMac', '{{key}} will no longer clear the terminal.', keys)
-      : t('searchShortcutOptIn.costOther', '{{key}} stops cutting terminal lines.', keys),
+      : // Terminal first already sends Ctrl+K to the terminal, so switching costs nothing there.
+        terminalFirst
+        ? null
+        : t('searchShortcutOptIn.costOther', '{{key}} stops cutting terminal lines.', keys),
     legacy: keepsLegacyKey ? describeKeptLegacyKey(state.platform, state.legacyKeyLabel, t) : null
   }
 }
@@ -98,6 +103,14 @@ function describeKeptLegacyKey(
   return platform === 'darwin'
     ? t('searchShortcutOptIn.legacyKeeps', '{{legacyKey}} keeps working.', { legacyKey })
     : t('searchShortcutOptIn.legacyStillWorks', '{{legacyKey}} still works.', { legacyKey })
+}
+
+export function useTerminalFirstShortcuts(): boolean {
+  return useAppStoreKey(
+    'settings',
+    (settings) =>
+      normalizeTerminalShortcutPolicy(settings?.terminalShortcutPolicy) === 'terminal-first'
+  )
 }
 
 /** Cheap gate: only legacy search-cohort profiles carry `searchShortcut`, so others never plan or subscribe further. */
