@@ -1,3 +1,4 @@
+import { mobileTaskFilePath } from '../../../files/session-documents/mobile-task-file-path'
 import { buildMobileDiffLines } from '../diff-state/mobile-diff-lines'
 import { playableMobileFileMedia } from '../../../files/media/mobile-file-media'
 import { mobileDiffImageDataUri } from '../../../files/session-documents/mobile-diff-image-preview'
@@ -213,6 +214,7 @@ export async function loadMobileDiffReviewDiff(
     ) {
       const media = playableMobileFileMedia(worktreeId, input.filePath)
       if (media) {
+        media.relativePath = await mobileTaskFilePath(client, worktreeId, input.filePath)
         return { kind: 'media', itemKey: input.itemKey, media }
       }
     }
