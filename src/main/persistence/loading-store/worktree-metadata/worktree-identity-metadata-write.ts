@@ -227,8 +227,9 @@ export function setWorktreeMetaBatchForHost(
           // The refused row can notify metadata listeners before the batch reaches finally.
           if (!preservesWorktreeMetaKeys) {
             invalidateWorktreeMetaStructureIndex(runtime.state.worktreeMeta)
+          } else {
+            invalidateLocalTaskFolderRootsIndex(runtime.state.worktreeMeta)
           }
-          invalidateLocalTaskFolderRootsIndex(runtime.state.worktreeMeta)
         }
       )
       applied.push(result)

@@ -7,7 +7,10 @@ import { isRecordedLocalRoot } from '../../../ipc/worktrees/removal/registered-w
 import { getRepoForSourceControlAi } from '../../../ipc/filesystem/source-control/filesystem-source-control-ai-targets'
 import { mergeWorktreeMetaForWrite } from './worktree-meta-write-normalization'
 import { catalogIds, local, pathStore } from './worktree-path-index.test-fixture'
-import { getIndexedWorktreeRepoIdsByComparableLocalPath } from './worktree-meta-structure-index'
+import {
+  getIndexedCatalogWorktreeIds,
+  getIndexedWorktreeRepoIdsByComparableLocalPath
+} from './worktree-meta-structure-index'
 
 it('publishes current path membership and roots to synchronous observers across moves and removal', () => {
   const store = pathStore()
@@ -158,3 +161,45 @@ it('preserves raw catalog order, path boundaries, host scope and duplicate roots
   expect(getLocalRepoForRegisteredWorktree(store, '/other', root)).toBeUndefined()
   expect(getLocalTaskFolderRoots(store)).toEqual([root])
 })
+
+it.each(['worktree removal', 'project removal', 'adoption'])(
+  'forgets a deleted path immediately during %s',
+  (operation) => {
+    const target = local('r::/old')
+    const store = pathStore()
+    const root = resolve('/one')
+    store.setWorktreeMeta(target, { taskFolderRoot: root })
+    const snapshot = () => ({
+      roots: getLocalTaskFolderRoots(store),
+      recorded: isRecordedLocalRoot(root, [], store),
+      owner: getLocalRepoForRegisteredWorktree(store, '/old', '/old')?.id,
+      catalog: getIndexedCatalogWorktreeIds(store.getAllWorktreeMeta(), {
+        repoId: 'r',
+        worktreePath: '/'
+      })
+    })
+    expect(snapshot()).toEqual({ roots: [root], recorded: true, owner: 'r', catalog: [target.id] })
+    const empty = { roots: [], recorded: false, owner: undefined, catalog: [] }
+    if (operation === 'adoption') {
+      expect(
+        store.adoptWorktreeIdentity(local('r::/missing'), target.id, {
+          replaceDestinationMeta: true
+        })
+      ).toBe(true)
+    } else {
+      store['state'].workspaceSession = {
+        ...store.getWorkspaceSession(),
+        activeWorktreeId: target.id
+      }
+      const seen: ReturnType<typeof snapshot>[] = []
+      store.onWorkspaceSessionWritten(() => seen.push(snapshot()))
+      if (operation === 'worktree removal') {
+        store.removeWorktreeMeta(target)
+      } else {
+        store.removeProjectForHost({ id: 'r', executionHostId: 'local' })
+      }
+      expect(seen).toEqual([empty])
+    }
+    expect(snapshot()).toEqual(empty)
+  }
+)

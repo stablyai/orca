@@ -59,6 +59,7 @@ export function invalidateWorktreeMetaStructureIndex(
 ): void {
   trackedRecords.add(worktreeMeta)
   cacheByMeta.delete(worktreeMeta)
+  invalidateLocalTaskFolderRootsIndex(worktreeMeta)
   comparableLocalPathIndexByMeta.delete(worktreeMeta)
   workspaceCatalogPathIndexByMeta.delete(worktreeMeta)
 }

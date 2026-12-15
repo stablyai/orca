@@ -231,8 +231,7 @@ function scheduleDomainSave(
   if (dirtyDomains === undefined || dirtyDomains.includes('worktreeMeta')) {
     if (!options?.preservesWorktreeMetaKeys) {
       invalidateWorktreeMetaStructureIndex(runtime.state.worktreeMeta)
-    }
-    if (!options?.preservesTaskFolderRoots) {
+    } else if (!options?.preservesTaskFolderRoots) {
       invalidateLocalTaskFolderRootsIndex(runtime.state.worktreeMeta)
     }
   }
