@@ -33248,7 +33248,7 @@
       "retryFailed": "Impossible de réessayer. Réessayez dans un instant.",
       "failed": "Impossible de terminer la configuration",
       "tryAgain": "Réessayer",
-      "subtitle": "Configuration avec {{agent}}",
+      "subtitle": "Votre nouveau bot · utilise votre {{agent}}",
       "reading": "Découverte de votre configuration…",
       "read": "Découverte de votre configuration",
       "notSignedInOnHost": "{{agent}} n’est pas connecté sur {{host}}.",

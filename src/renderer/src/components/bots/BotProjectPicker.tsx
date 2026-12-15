@@ -1,6 +1,6 @@
 import { Suspense, useCallback, useId, useMemo, useRef, useState, type RefObject } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
-import { Check, ChevronDown, Folder, Plus, Settings, X } from 'lucide-react'
+import { Check, ChevronDown, Plus, Settings, X } from 'lucide-react'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { BOTS_PROJECT_BINDING_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import type { Project } from '../../../../shared/project/project-types'
@@ -232,7 +232,7 @@ export function BotProjectPicker({
                 </>
               ) : (
                 <>
-                  <Folder aria-hidden className="text-muted-foreground" />
+                  <Plus aria-hidden className="size-3.5 text-muted-foreground" />
                   <span id={`${fieldId}-value`} className="truncate text-muted-foreground">
                     {t('bots.new.linkProject', 'Link to a project')}
                   </span>

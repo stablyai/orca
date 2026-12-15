@@ -34355,7 +34355,7 @@
       "retryFailed": "Não foi possível tentar novamente. Tente daqui a pouco.",
       "failed": "Não foi possível terminar a configuração",
       "tryAgain": "Tentar novamente",
-      "subtitle": "Configurando com {{agent}}",
+      "subtitle": "Seu novo bot · usa seu {{agent}}",
       "reading": "Conhecendo sua configuração…",
       "read": "Conheceu sua configuração",
       "notSignedInOnHost": "{{agent}} não está conectado em {{host}}.",

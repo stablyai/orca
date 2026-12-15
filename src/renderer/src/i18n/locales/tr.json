@@ -33544,7 +33544,7 @@
       "retryFailed": "Yeniden denenemedi. Birazdan deneyin.",
       "failed": "Kurulum tamamlanamadı",
       "tryAgain": "Yeniden deneyin",
-      "subtitle": "{{agent}} ile kurulum yapılıyor",
+      "subtitle": "Yeni botunuz · {{agent}} ile çalışır",
       "reading": "Kurulumunuz tanınıyor…",
       "read": "Kurulumunuz tanınıyor",
       "notSignedInOnHost": "{{agent}}, {{host}} üzerinde oturum açmamış.",

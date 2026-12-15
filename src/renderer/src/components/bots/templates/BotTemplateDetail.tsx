@@ -29,12 +29,12 @@ export function BotTemplateDetail({
       <div
         role="region"
         aria-label={t('bots.templates.aboutTemplate', 'About {{name}}', { name })}
-        className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 scrollbar-sleek [overflow-wrap:anywhere] @min-[36rem]:p-6"
+        className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4 scrollbar-sleek [overflow-wrap:anywhere] @min-[36rem]:p-6"
       >
         <div className="flex items-center gap-3">
           <BotTemplateMascot template={template} className="size-14 shrink-0 rounded-xl" />
           <div className="min-w-0">
-            <h2 className="flex flex-wrap items-center gap-x-2 gap-y-1 text-lg leading-snug font-semibold">
+            <h2 className="flex flex-wrap items-center gap-x-2 gap-y-1 text-lg font-semibold text-foreground">
               <span>{name}</span>
               {template.needsSetup ? <BotTemplateNeedsSetupBadge /> : null}
             </h2>
@@ -52,9 +52,10 @@ export function BotTemplateDetail({
             </p>
           </div>
         </div>
-        <p className="text-sm text-pretty">{botTemplateWord(template, 'line', t)}</p>
-        <div className="rounded-md border border-border bg-muted/40 p-3">
-          <p className="flex flex-wrap items-center gap-x-1 text-xs text-muted-foreground">
+        <p className="text-sm text-foreground">{botTemplateWord(template, 'line', t)}</p>
+        <div className="rounded-lg border border-border bg-muted/40 p-3">
+          <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
+            <BotTemplateMascot template={template} className="size-4 rounded" />
             <span className="font-medium text-foreground">{name}</span>
             {t('bots.templates.inItsChat', 'in its chat')}
           </p>

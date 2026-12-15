@@ -22,7 +22,7 @@ function NewBotTopBand({ band }: { band: string | null }): React.JSX.Element | n
     <div
       aria-hidden
       style={style}
-      className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-20 bg-[linear-gradient(180deg,color-mix(in_srgb,var(--new-bot-band)_32%,transparent),transparent)] dark:bg-[linear-gradient(180deg,color-mix(in_srgb,var(--new-bot-band)_16%,transparent),transparent)]"
+      className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[84px] bg-[linear-gradient(180deg,color-mix(in_srgb,var(--new-bot-band)_46%,transparent),transparent)] dark:bg-[linear-gradient(180deg,color-mix(in_srgb,var(--new-bot-band)_26%,transparent),transparent)]"
     />
   )
 }
@@ -68,7 +68,7 @@ export function NewBotDialogForm({
       surface={fromShare ? 'security' : undefined}
       showCloseButton
       className={cn(
-        'max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] grid-rows-[auto_minmax(0,1fr)] overflow-hidden [&>[data-slot=dialog-close]]:top-5.5',
+        'max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] grid-rows-[auto_minmax(0,1fr)] overflow-hidden',
         wide && 'max-w-xl sm:max-w-xl'
       )}
       // Only a proposal's origin describes it; without one there is no description to point at.

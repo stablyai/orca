@@ -104,9 +104,9 @@ export function NewBotDialog({
   const runnable = agentAskedBy ? botAgentChoices(menu.model, undefined, true) : undefined
   const agentSetup = useBotAgentSetup(menu, hostId, initialSetup, fromShare && 'ask', runnable)
   const [creating, setCreating] = useState(false)
-  const [createError, setCreateError] = useState<{
+  const [failure, setFailure] = useState<{
     hostId: typeof hostId
-    field: 'name' | 'form'
+    takenName: string | null
     message: string
   } | null>(null)
   const createInFlight = useRef(false)
@@ -122,13 +122,15 @@ export function NewBotDialog({
   const { intake, face } = useNewBotDialogPicture(picture, creating)
   const shownIdentity = shownTemplateIdentity(proposal, t)
   const purposeTooLong = identityTooLong(proposal, draft, t)
-  const failure = createError?.hostId === hostId ? createError : null
+  // A catalog refresh can change a shared bot's suggested name without an input event.
+  const nameChanged = failure?.takenName && failure.takenName !== trimmedName
+  if (failure && (failure.hostId !== hostId || nameChanged)) {
+    setFailure(null)
+  }
   const nameError =
     submitted && !trimmedName
       ? t('bots.new.validation.addName', 'Add a name')
-      : failure?.field === 'name'
-        ? failure.message
-        : null
+      : failure?.takenName && failure.message
   // From Bot templates itself (Blank bot), the row would only lead back to it.
   const fromTemplates = useAppStoreKey(
     'activeModal',
@@ -166,7 +168,7 @@ export function NewBotDialog({
 
   const close = (made?: Bot): void => {
     setSubmitted(false)
-    setCreateError(null)
+    setFailure(null)
     setName(fromShare ? null : (proposal?.name ?? initialName ?? ''))
     setAddHostMode(null)
     projectField.reset()
@@ -200,7 +202,7 @@ export function NewBotDialog({
     if (createInFlight.current || hostChoice.busy) {
       return
     }
-    setCreateError(null)
+    setFailure(null)
     if (!trimmedName || purposeTooLong || blocked || !menu.choices.length || intake.reading) {
       flushSync(() => setSubmitted(true))
       formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
@@ -251,9 +253,9 @@ export function NewBotDialog({
       const nameTaken = error instanceof Error && error.message === 'bot_name_taken'
       flushSync(() => {
         setCreating(false)
-        setCreateError({
+        setFailure({
           hostId,
-          field: nameTaken ? 'name' : 'form',
+          takenName: nameTaken ? trimmedName : null,
           message: fromShare
             ? botShareErrorMessage(error)
             : botCreateErrorMessage(error, made?.purpose, label)
@@ -300,10 +302,10 @@ export function NewBotDialog({
         picture={picture}
         wide={Boolean(proposal && !template)}
         creating={creating}
-        error={failure?.field === 'form' ? failure.message : undefined}
-        onChange={(event) => {
-          if (failure?.field !== 'name' || event.target === nameRef.current) {
-            setCreateError(null)
+        error={failure?.takenName === null ? failure.message : undefined}
+        onChange={() => {
+          if (failure?.takenName === null) {
+            setFailure(null)
           }
         }}
         onSubmit={handleSubmit}
@@ -320,7 +322,7 @@ export function NewBotDialog({
         {onImport && hostId === LOCAL_EXECUTION_HOST_ID ? (
           <BotImportNudge open={open} onImport={() => leaveDialog(onImport)} />
         ) : null}
-        <div className="space-y-4 pt-1">
+        <div className="space-y-3 pt-1">
           <NewBotPictureButton {...pictureButton} onLeaveForSettings={leaveDialog}>
             <Label variant="settings" htmlFor={nameId} className="mb-1">
               {t('bots.new.name', 'Name')}

@@ -85,7 +85,7 @@ function TryAgain({
   const button = signIn?.button ?? null
   const hint = signIn?.steps ?? signInWhere
   return (
-    <div className="@container/actions mt-2 flex flex-col gap-2 border-t border-border pt-3">
+    <div className="@container/actions mt-1 flex flex-col gap-2 border-t border-border pt-2">
       {hint ? (
         <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{hint}</p>
       ) : null}
@@ -179,8 +179,8 @@ function BotSetupSteps({
         )
       : null
   return (
-    <div className="w-full rounded-xl border border-border bg-card px-3.5 py-3 text-sm text-card-foreground">
-      <ol className="flex flex-col gap-1" aria-live="polite">
+    <div className="w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground">
+      <ol className="flex flex-col" aria-live="polite">
         {steps.map(({ id, step, label }) => (
           <li key={id} className="flex flex-col gap-0.5 py-1">
             <div className="flex items-center gap-2">
@@ -208,9 +208,8 @@ function BotSetupSteps({
               </p>
             ) : null}
             {step.providerDetail ? (
-              <div className="ml-3.5">
+              <div className="ml-4">
                 <NativeChatDetailsDisclosure
-                  summaryClassName="font-sans"
                   bodyClassName="[overflow-wrap:anywhere]"
                   summary={t('components.native-chat.notices.details', 'Details')}
                 >
@@ -259,23 +258,28 @@ export function BotFirstScreen({
   const reading = rows.some((row) => row.state === 'running')
   return (
     <div className="scrollbar-sleek absolute inset-0 flex flex-col items-center justify-center-safe overflow-y-auto px-4 py-5">
-      <div className="flex w-full max-w-md shrink-0 flex-col gap-4">
-        <div className="flex min-w-0 items-center gap-3">
-          <BotAvatar bot={bot} size="large" className="size-12 rounded-xl text-xl" />
-          <div className="min-w-0 [overflow-wrap:anywhere]">
-            <h2 className="text-base font-semibold text-chat-foreground-strong">{bot.name}</h2>
-            <p className="text-sm text-chat-foreground-faint" role="status">
-              {failed
-                ? t('bots.firstScreen.failed', 'Couldn’t finish setting up')
-                : t('bots.firstScreen.subtitle', 'Setting up with {{agent}}', {
-                    agent: botAgentLabel(bot.agent)
-                  })}
-            </p>
-          </div>
+      <div className="flex w-96 max-w-full shrink-0 flex-col gap-4">
+        <div className="flex min-w-0 flex-col items-center text-center [overflow-wrap:anywhere]">
+          <BotAvatar
+            bot={bot}
+            size="large"
+            className={cn(
+              'size-14 rounded-2xl text-3xl',
+              !failed && isVisible && 'animate-pulse motion-reduce:animate-none'
+            )}
+          />
+          <h2 className="pt-2 text-xl font-semibold text-chat-foreground-strong">{bot.name}</h2>
+          <p className="pt-1 text-sm text-chat-foreground-faint" role="status">
+            {failed
+              ? t('bots.firstScreen.failed', 'Couldn’t finish setting up')
+              : t('bots.firstScreen.subtitle', 'Your new bot · runs your {{agent}}', {
+                  agent: botAgentLabel(bot.agent)
+                })}
+          </p>
         </div>
         <BotSetupSteps bot={bot} firstScreen={firstScreen} isVisible={isVisible} />
         {rows.length > 0 ? (
-          <div className="flex flex-col gap-2 px-1">
+          <div className="flex flex-col gap-2">
             <span className="text-xs text-chat-foreground-faint">
               {reading || !failed
                 ? t('bots.firstScreen.reading', 'Getting to know your setup…')

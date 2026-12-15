@@ -14,7 +14,7 @@ export function NativeChatBotOfferHost({
     return null
   }
   return (
-    <div className="mt-0.5 mb-1.5 overflow-hidden text-xs text-muted-foreground">
+    <div className="mb-1 overflow-hidden text-xs text-muted-foreground">
       {/* Clip the separator of whichever group starts a line. */}
       <div className="-ml-3.5 flex flex-wrap items-baseline *:flex *:min-w-0 *:max-w-full">
         {host ? (

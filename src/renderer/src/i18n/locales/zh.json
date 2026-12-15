@@ -32057,7 +32057,7 @@
       "retryFailed": "无法重试。请稍后再试",
       "failed": "无法完成设置",
       "tryAgain": "重试",
-      "subtitle": "正在使用 {{agent}} 设置",
+      "subtitle": "你的新 bot · 由你的 {{agent}} 驱动",
       "reading": "正在了解你的工作环境…",
       "read": "了解你的工作环境",
       "notSignedInOnHost": "{{agent}} 未在 {{host}} 上登录。",

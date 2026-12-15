@@ -289,15 +289,8 @@ function OfferCard({
         }
       >
         <NativeChatBotOfferHost host={host} agent={agent} />
-        <div className="mt-1 min-w-0 space-y-0.5 text-xs text-muted-foreground [overflow-wrap:anywhere]">
-          <p
-            className={cn(
-              'text-sm text-pretty text-foreground',
-              hasDetails && !open && 'line-clamp-2'
-            )}
-          >
-            {view.purpose}
-          </p>
+        <div className="min-w-0 text-xs text-muted-foreground [overflow-wrap:anywhere]">
+          <p className={hasDetails && !open ? 'line-clamp-2' : undefined}>{view.purpose}</p>
           {view.takeover ? <p>{view.takeover}</p> : null}
           {view.open?.note ? <p>{view.open.note}</p> : null}
         </div>
@@ -307,13 +300,14 @@ function OfferCard({
             type="button"
             variant="link-muted"
             size="inlineText"
-            className="mt-1.5"
+            className="mt-1"
             aria-expanded={open}
             aria-label={t('components.native-chat.botCreateOffer.details', 'Details of {{name}}', {
               name: view.title
             })}
             onClick={() => setOpen(!open)}
           >
+            {t('components.native-chat.notices.details', 'Details')}
             <ChevronRight
               className={cn(
                 'size-3 transition-transform motion-reduce:transition-none',
@@ -321,7 +315,6 @@ function OfferCard({
               )}
               aria-hidden
             />
-            {t('components.native-chat.notices.details', 'Details')}
           </Button>
         ) : null}
         {agent?.warning ? (
