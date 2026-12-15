@@ -193,3 +193,15 @@ describe('BackendPortRpc', () => {
     }
   })
 })
+
+it('rejects a burst on one channel without disconnecting other calls', async () => {
+  const [a, b] = createLinkedPorts()
+  const server = new BackendPortRpc(b, 'one', async (method) => method, undefined, undefined, {
+    limits: { channels: { pty: 2 }, requestsPerSecond: { pty: 1 } }
+  })
+  const client = new BackendPortRpc(a, 'renderer', async () => null)
+  await expect(client.call('pty:writeAccepted')).resolves.toBe('pty:writeAccepted')
+  await expect(client.call('pty:writeAccepted')).rejects.toThrow('Too many pty')
+  await expect(client.call('claudeUsage:getSummary')).resolves.toBe('claudeUsage:getSummary')
+  server.close()
+})
