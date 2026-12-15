@@ -127,10 +127,47 @@
 .native-chat-composer-gutter {
   --composer-gutter: calc(var(--spacing) * 3);
   padding-inline: clamp(
-    0px,
+    var(--native-chat-scrollbar-track-reserve, 0px),
     calc((100cqi - var(--composer-atomic-width) - 2px - var(--spacing) * 3) / 2),
-    var(--composer-gutter)
+    max(var(--composer-gutter), var(--native-chat-scrollbar-track-reserve, 0px))
   );
+}
+
+/* Dock controls float above the extended transcript scroller: empty gutters pass wheel/pointer input
+   through to the scroller while actual cards, prompts, notices and controls stay interactive. */
+[data-native-chat-dock] {
+  --chat-pane: transparent;
+  /* Page-colored backing clear of both scrollbar tracks, so the transcript scrolling behind never shows between or around docked rows. */
+  background: linear-gradient(var(--chat-canvas), var(--chat-canvas)) center /
+    calc(100% - var(--native-chat-scrollbar-track-reserve, 0px) * 2) 100% no-repeat;
+}
+
+[data-native-chat-dock]
+  :is(
+    [data-native-chat-dock-clip],
+    [data-native-chat-prompt-strip],
+    [data-native-chat-approval-card],
+    [data-native-chat-worker-approvals],
+    [data-native-chat-install='strip'],
+    [data-native-chat-joined-card],
+    [data-bot-server-outage],
+    [data-notice-kind],
+    [role='combobox']
+  ) {
+  pointer-events: auto;
+}
+
+/* Keep docked prompt cards and strips clear of wider classic scrollbar tracks (>12px) at narrow widths. */
+[data-native-chat-dock]
+  :is(
+    [data-native-chat-dock-clip],
+    [data-native-chat-prompt-strip],
+    [data-native-chat-install='strip']
+  ) {
+  /* Full width up to the cap: auto margins alone shrink a flex-column child to its content. */
+  width: 100%;
+  margin-inline: auto;
+  max-width: calc(100cqi - var(--native-chat-scrollbar-track-reserve, 0px) * 2);
 }
 
 .native-chat-composer-card {
@@ -205,6 +242,8 @@
 
 [data-native-chat-dock-fit~='dock'] [data-native-chat-dock] {
   animation-timeline: scroll(self);
+  /* Its margins already clear the scrollbar tracks. */
+  background-size: 100% 100%;
 }
 
 /* A long question scrolls in its own box; it fades only while more of it lies below. */
