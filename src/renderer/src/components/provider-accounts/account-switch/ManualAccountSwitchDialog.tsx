@@ -11,10 +11,7 @@ import {
 import { ConfirmationDontAskAgain } from '@/components/dismiss/confirmation/ConfirmationDialogSurface'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ManualAccountSwitchPrompt } from '@/lib/provider-accounts/manual-account-switch-prompt'
-import type {
-  ManualAccountSwitchAnswerAction,
-  ManualAccountSwitchCounts
-} from '../../../../../shared/agent-accounts/manual-account-switch-types'
+import type { ManualAccountSwitchAnswerAction } from '../../../../../shared/agent-accounts/manual-account-switch-types'
 import { ManualAccountSwitchBlockedLines } from './ManualAccountSwitchBlockedLines'
 
 /** Asks, after a manual account switch, whether running or limit-stopped chats and terminals move. */
@@ -27,10 +24,8 @@ export default function ManualAccountSwitchDialog({
 }): React.JSX.Element {
   const t = useTranslate()
   const [remember, setRemember] = useState(false)
-  // limitStopped and busy come from hosts that report them; both are part of chats and terminals.
-  const counts: ManualAccountSwitchCounts & Partial<Record<'limitStopped' | 'busy', number>> =
-    result.counts
-  const { chats, terminals, workers, limitStopped = 0, busy } = counts
+  // limitStopped and busy are within chats and terminals; older hosts omit them.
+  const { chats, terminals, workers, limitStopped = 0, busy } = result.counts
   const account = result.targetLabel
   const allStopped = limitStopped > 0 && limitStopped >= chats + terminals
   const showBusy = busy === undefined ? !allStopped : busy > 0

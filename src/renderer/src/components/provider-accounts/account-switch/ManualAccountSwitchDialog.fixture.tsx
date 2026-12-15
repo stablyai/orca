@@ -14,7 +14,7 @@ import ManualAccountSwitchDialog from './ManualAccountSwitchDialog'
 const LOCAL = { kind: 'local' } as const
 
 const ask = (
-  counts: ManualAccountSwitchCounts & Partial<Record<'limitStopped' | 'busy', number>>,
+  counts: ManualAccountSwitchCounts,
   blocked: ManualAccountSwitchBlockedReason[] = []
 ): ManualAccountSwitchPrompt => ({
   owner: LOCAL,
