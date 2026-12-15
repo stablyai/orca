@@ -75,6 +75,39 @@ describe('concurrent connects to an idle-stopped WSL host', () => {
     expect(manager.ensure).not.toHaveBeenCalled()
   })
 
+  it('hands a joined caller the pending connect rejection instead of hanging', async () => {
+    manager.get.mockReturnValue(connection(1))
+    liveness.connect.mockRejectedValue(new Error('wake failed'))
+    noteWslHostIdleStop('wsl:ubuntu')
+    const hosts = connector()
+
+    const first = hosts.connect(DISTRO)
+    const joined = hosts.connect(DISTRO)
+    withWslHostIdleStop(DISTRO, null, { state: 'idle', terminals: 'unverifiable' })
+
+    await expect(first).rejects.toThrow('wake failed')
+    await expect(joined).rejects.toThrow('wake failed')
+    expect(liveness.connect).toHaveBeenCalledOnce()
+    expect(manager.ensure).not.toHaveBeenCalled()
+  })
+
+  it('lets a no-boot caller join a pending booting connect', async () => {
+    manager.get.mockReturnValue(connection(1))
+    liveness.connect.mockResolvedValue(connection(2))
+    noteWslHostIdleStop('wsl:ubuntu')
+    const hosts = connector()
+
+    const booting = hosts.connect(DISTRO)
+    const noBoot = hosts.connect(DISTRO, { noBoot: true })
+    withWslHostIdleStop(DISTRO, null, { state: 'idle', terminals: 'unverifiable' })
+
+    expect((await Promise.all([booting, noBoot])).map((c) => c.pid)).toEqual([2, 2])
+    expect(liveness.connect).toHaveBeenCalledOnce()
+    // The one connect is the booting one: the joined no-boot caller added no running gate.
+    expect(liveness.connect.mock.calls[0][1]).not.toHaveProperty('requireRunning')
+    expect(manager.ensure).not.toHaveBeenCalled()
+  })
+
   it('still runs Force/Update on its own rather than joining', async () => {
     manager.get.mockReturnValue(connection(1))
     liveness.connect.mockResolvedValue(connection(2))
