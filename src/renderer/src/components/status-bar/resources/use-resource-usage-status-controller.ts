@@ -56,7 +56,6 @@ export function useResourceUsageStatusController() {
   const resourceViewActive = tabActive && selectedTab === 'resources'
   const shown = useResourceShownMachine(tabActive, resourceViewActive)
   const { serverEnvironmentId } = shown
-  // PTYs and Cleanup list this computer only, so with a server shown they read nothing.
   const ptyViewActive = tabActive && selectedTab === 'ptys' && !serverEnvironmentId
   const cleanupViewActive = tabActive && selectedTab === 'cleanup' && !serverEnvironmentId
   const viewActive = resourceViewActive || ptyViewActive

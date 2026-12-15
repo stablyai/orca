@@ -6,7 +6,6 @@ import { HOST_MARK, noWrapHost } from './resource-usage-host-recovery'
 import { UsageMachineSwitcher } from '../../usage/UsageMachineSwitcher'
 import type { UsageMachineView } from '../../usage/use-usage-host-options'
 
-/** Everything below describes one machine, so its switch sits above the tabs; hidden with no other machine. */
 export function ResourceMachineRow({
   machine
 }: {
@@ -72,10 +71,7 @@ function LocalOnlyNotice({
       </p>
       <Button variant="outline" size="xs" onClick={onShowLocal}>
         <Laptop className="size-3" aria-hidden />
-        {noWrapHost(
-          t('resourceManager.showMachine', 'Show {{host}}', { host: HOST_MARK }),
-          localLabel
-        )}
+        {t('resourceManager.showMachine', 'Show {{host}}', { host: localLabel })}
       </Button>
     </div>
   )

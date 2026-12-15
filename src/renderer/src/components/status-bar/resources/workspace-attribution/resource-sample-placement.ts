@@ -65,7 +65,6 @@ export function pairedSamplePlacement(
     worktreeName: (owned && worktree?.displayName?.trim()) || wt.worktreeName,
     repoId: owned ? repoId : `${host.hostId}|${wt.repoId}`,
     repoName: (owned && ctx.repoDisplayNameById.get(repoId)) || wt.repoName,
-    // The machine row names the server, so its rows carry no remote suffix.
     isRemote: false,
     ...(owned ? { runtimeHostId: host.hostId } : { unplaced: true as const }),
     readOnly: true

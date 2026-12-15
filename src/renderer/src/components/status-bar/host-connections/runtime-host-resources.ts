@@ -9,7 +9,6 @@ import type {
 } from '../../../../../shared/diagnostics/process-stats-types'
 
 export type RuntimeHostResourceResult =
-  /** agentProcesses is absent when the server predates sending agents, so its Agents value is unknown. */
   | { status: 'sampled'; snapshot: MemorySnapshot }
   // An unanswered server is unverifiable, not idle.
   | { status: 'unreachable' }
@@ -100,7 +99,6 @@ export function parseRuntimeHostSnapshot(value: unknown): MemorySnapshot | null 
     ...(unattributed > 0 ? { unattributedTerminalCount: Math.floor(unattributed) } : {}),
     ...(agentProcesses ? { agentProcesses } : {}),
     ...(browserProcesses ? { browserProcesses } : {}),
-    // Windows servers' commit charge; absent means unknown, so both travel together.
     ...(value.processCommitMetric === 'private-bytes' && totalPrivateMemory !== null
       ? { processCommitMetric: 'private-bytes' as const, totalPrivateMemory }
       : {})

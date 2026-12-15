@@ -184,7 +184,6 @@ function UsageMachinePickerContent({
       event.preventDefault()
       focusOption(totalItems - 1)
     } else if (event.key === 'Enter' || (event.key === ' ' && !inSearchInput)) {
-      // Enter in a filter matching nothing does nothing; a focused Follow row still activates.
       if (inSearchInput && normalizedQuery !== '' && filtered.length === 0) {
         event.preventDefault()
       } else if (clampedIndex >= 0) {

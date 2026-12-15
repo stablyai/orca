@@ -28,7 +28,6 @@ export function useResourceShownMachine(open: boolean, resourceViewActive: boole
         : { ...usageMachine, shownHostId: LOCAL_EXECUTION_HOST_ID, shownLabel: localLabel },
     [usageMachine, serverEnvironmentId, localLabel]
   )
-  // Only the shown server is polled; this computer's figures come from its own snapshot.
   const server = useRuntimeHostResources(resourceViewActive, serverEnvironmentId, POLL_MS)
   const t = useTranslate()
   const serverProblem =

@@ -142,7 +142,6 @@ export function useUsageMachine(withLabels = true): UsageMachineView {
   )
 }
 
-/** This computer's name as the machine switch shows it; reads the hostname only when enabled. */
 export function useLocalMachineLabel(enabled: boolean): string {
   const needsHostname = useAppStore(
     (s) =>

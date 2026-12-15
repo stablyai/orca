@@ -15,14 +15,16 @@ export const UNKNOWN_MEMORY_STYLE: React.CSSProperties = {
 export const HOST_MARK = '\u0001'
 /** Keeps a translated line's host on one line, so build-box never breaks at its hyphen. */
 export function noWrapHost(text: string, host: string): React.ReactNode[] {
-  const [before, after] = text.split(HOST_MARK)
-  return [
-    before,
-    <span key="host" className="whitespace-nowrap">
-      {host}
-    </span>,
-    after
-  ]
+  return text.split(HOST_MARK).flatMap((part, i) =>
+    i
+      ? [
+          <span key={i} className="whitespace-nowrap">
+            {host}
+          </span>,
+          part
+        ]
+      : [part]
+  )
 }
 
 /** The shown server can't be sampled: why, with its one next step, in the list's place. */

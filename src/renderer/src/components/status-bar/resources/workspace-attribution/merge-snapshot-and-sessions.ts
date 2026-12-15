@@ -159,7 +159,6 @@ export function mergeSnapshotAndSessions(
     groups.addChatRowGroup(part)
   }
 
-  // A server's unchanged chat lists are kept, so a 2 s sample doesn't redraw their rows.
   for (const host of ctx.runtimeHostResources ?? []) {
     const priorChats = priorSamples?.get(host.hostId)?.mixedChats
     const hostChats = new Map<string, readonly ChatAgentMemory[]>()
