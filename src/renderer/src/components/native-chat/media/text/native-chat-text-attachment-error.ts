@@ -56,17 +56,17 @@ export function formatAttachmentPreviewError(message: string, t: Translate = tra
     case 'This attachment is no longer pending on this device.':
       return t(
         'components.native-chat.textAttachmentPreview.stagedExpired',
-        'This attachment is no longer pending on this device.'
+        'This file is no longer available here. Attach it again.'
       )
     case 'Attachment changed while it was loading.':
       return t(
         'components.native-chat.textAttachmentPreview.stagedChanged',
-        'Attachment changed while it was loading.'
+        'This file changed while it was loading. Open it again.'
       )
     case 'Unable to read this attachment on this device. The file may have been removed or changed.':
       return t(
         'components.native-chat.textAttachmentPreview.stagedReadFailed',
-        'Unable to read this attachment on this device. The file may have been removed or changed.'
+        "Orca can't read this file. It may have been moved or changed. Attach it again."
       )
     case 'This file is too large to preview.':
       return t(

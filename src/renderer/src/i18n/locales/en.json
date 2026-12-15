@@ -24518,9 +24518,9 @@
         "hostUnavailable": "The attachment host is unavailable. Reconnect and retry.",
         "connectionChanged": "Connection changed. Close this attachment and reopen it.",
         "readFailed": "Unable to read this attachment on its host. Reconnect and try again. The file may have been removed or changed.",
-        "stagedExpired": "This attachment is no longer pending on this device.",
-        "stagedChanged": "Attachment changed while it was loading.",
-        "stagedReadFailed": "Unable to read this attachment on this device. The file may have been removed or changed."
+        "stagedExpired": "This file is no longer available here. Attach it again.",
+        "stagedChanged": "This file changed while it was loading. Open it again.",
+        "stagedReadFailed": "Orca can't read this file. It may have been moved or changed. Attach it again."
       },
       "settings": "Chat settings",
       "composerWorkspace": {

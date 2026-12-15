@@ -429,20 +429,20 @@ describe('scoped pending attachment preview routing', () => {
     const seenKeys: string[] = []
     const t = (key: string, fallback?: string) => {
       seenKeys.push(key)
-      return `[${key}] ${fallback ?? ''}`
+      return fallback ?? key
     }
     expect(
       formatAttachmentPreviewError('This attachment is no longer pending on this device.', t)
-    ).toContain('components.native-chat.textAttachmentPreview.stagedExpired')
-    expect(formatAttachmentPreviewError('Attachment changed while it was loading.', t)).toContain(
-      'components.native-chat.textAttachmentPreview.stagedChanged'
+    ).toBe('This file is no longer available here. Attach it again.')
+    expect(formatAttachmentPreviewError('Attachment changed while it was loading.', t)).toBe(
+      'This file changed while it was loading. Open it again.'
     )
     expect(
       formatAttachmentPreviewError(
         'Unable to read this attachment on this device. The file may have been removed or changed.',
         t
       )
-    ).toContain('components.native-chat.textAttachmentPreview.stagedReadFailed')
+    ).toBe("Orca can't read this file. It may have been moved or changed. Attach it again.")
     expect(seenKeys).toEqual([
       'components.native-chat.textAttachmentPreview.stagedExpired',
       'components.native-chat.textAttachmentPreview.stagedChanged',
