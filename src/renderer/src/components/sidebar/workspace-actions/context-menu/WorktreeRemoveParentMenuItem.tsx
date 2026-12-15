@@ -11,6 +11,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
+import { isTopLevelBotWorkspace } from '../../../../../../shared/bots/bot-homes'
 
 const NO_FOLDERS: readonly FolderWorkspace[] = []
 
@@ -28,7 +29,8 @@ export function WorktreeRemoveParentMenuItem({
   // With bots off, the home is an ordinary folder and the workspace already shows in its project.
   const botsEnabled = useBotsEnabled()
   const matchBotOwner = useBotOwnerMatcher(
-    botsEnabled && Boolean(worktree.botOwner && !worktree.botOwner.released)
+    botsEnabled &&
+      Boolean(worktree.botOwner && !worktree.botOwner.released && !isTopLevelBotWorkspace(worktree))
   )
   const ownedByBot = Boolean(matchBotOwner?.(worktree))
   const folders = useAppStoreWithHostStatuses((s, statuses) =>

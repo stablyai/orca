@@ -74,6 +74,17 @@ export type JournalConnectorReplyFill = JournalConnectorReplyKey & {
   acknowledged?: true
 }
 
+/** A filled reply written directly into the outbox (e.g. a local connector's worker-report turn end). */
+export type JournalConnectorFilledReply = {
+  account: string
+  deliveryId: string
+  conversation: { source: string; externalId: string }
+  sessionId: string
+  prose: string
+  filledAt: number
+  turnStartedAt?: number
+}
+
 /** An outbox row not yet accepted by the cloud. */
 export type JournalConnectorReplyRow = JournalConnectorReplyKey & {
   conversation: { source: string; externalId: string }
