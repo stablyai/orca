@@ -1,5 +1,6 @@
 import { createRemoteRefProbeCache } from '../git/remotes/remote-ref-probe-cache'
 import { isAzureDevOpsOrganizationName } from '../../shared/git/remotes/azure-devops-organization-name'
+import { normalizeAzureDevOpsApiBaseUrl } from './azure-devops-api-request'
 
 export type AzureDevOpsRepoRef = {
   host: string
@@ -212,8 +213,29 @@ export function parseAzureDevOpsRepoRef(remoteUrl: string): AzureDevOpsRepoRef |
     }
 
     const parsed = parseGitHttpPath(splitPath(url.pathname))
-    if (!parsed || !['http:', 'https:'].includes(url.protocol.toLowerCase())) {
+    if (!parsed) {
       return null
+    }
+    if (url.protocol === 'ssh:' || url.protocol === 'git+ssh:') {
+      // The SSH host and port are not an API endpoint. Only use the configured collection.
+      const configured = process.env.ORCA_AZURE_DEVOPS_API_BASE_URL?.trim()
+      if (!configured || !host || !parsed.prefix.length) {
+        return null
+      }
+      const base = new URL(normalizeAzureDevOpsApiBaseUrl(configured))
+      if (base.protocol !== 'https:' && base.protocol !== 'http:') {
+        return null
+      }
+      const { prefix, project, repository } = parsed
+      const collection = joinUrl(base.origin, prefix)
+      const projectUrl = joinUrl(collection, [project])
+      if (base.href !== collection && base.href !== projectUrl) {
+        return null
+      }
+      return {
+        ...makeServerRef(host, `https://${host}`, prefix, project, repository),
+        apiBaseUrl: projectUrl
+      }
     }
     // Self-hosted Azure remotes are identified by the _git path, not the hostname.
     return makeServerRef(host, url.origin, parsed.prefix, parsed.project, parsed.repository)
