@@ -2613,7 +2613,6 @@
       "acrylic": "Akrilik bulanıklık",
       "blur": "Bulanık",
       "reducedEffects": "Görsel efektleri azaltma veya sistemdeki saydamlığı azaltma ayarı açıkken devre dışıdır.",
-      "needsOpacity": "Masaüstünü terminalin arkasında görmek için Arka plan opaklığı değerini 1’in altına indirin.",
       "linuxCompositor": "Bulanıklığı pencere birleştiriciniz belirler. Yeniden başlatma gerekir.",
       "restartDescription": "Pencere malzemesi değişikliğini uygulamak için Orca’yı yeniden başlatın.",
       "keywords": {

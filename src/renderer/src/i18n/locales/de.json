@@ -2596,7 +2596,6 @@
       "acrylic": "Acryl-Unschärfe",
       "blur": "Unscharf",
       "reducedEffects": "Deaktiviert, solange „Visuelle Effekte reduzieren“ oder die Systemeinstellung „Transparenz reduzieren“ aktiv ist.",
-      "needsOpacity": "Senke die Hintergrunddeckkraft unter 1, um den Desktop durch die Terminals zu sehen.",
       "linuxCompositor": "Dein Compositor entscheidet, ob er es unscharf darstellt. Erfordert einen Neustart.",
       "restartDescription": "Starte Orca neu, um die Änderung des Fenstermaterials anzuwenden.",
       "keywords": {

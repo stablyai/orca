@@ -2413,14 +2413,14 @@
       "acrylic": "Acrylic blur",
       "blur": "Blurred",
       "reducedEffects": "Off while Reduce Visual Effects or the system Reduce Transparency setting is on.",
-      "needsOpacity": "Lower Background Opacity below 1 to see the desktop through terminals.",
       "linuxCompositor": "Your compositor decides whether to blur it. Requires restart.",
       "restartDescription": "Restart Orca to apply the window material change.",
       "keywords": {
         "acrylic": "acrylic"
       },
       "windowsUnsupported": "Requires Windows 11 version 22H2 or later.",
-      "fc2ba9b528": "Window material"
+      "fc2ba9b528": "Window material",
+      "needsAnyOpacity": "Lower Background opacity or General opacity below 1 to see the desktop through the window."
     },
     "updateDelay": {
       "description": "Wait this many days after a release is published before Orca offers it.",
@@ -3355,6 +3355,11 @@
         "readFailed": "Could not read config: {{message}}",
         "readFileFallback": "Could not read config file"
       }
+    },
+    "windowOpacity": {
+      "title": "General opacity",
+      "description": "Controls the transparency of the whole window: sidebar, titlebar and tab strips.",
+      "longDescription": "Controls the transparency of the whole window and sets Background opacity to match. Needs a Window material. 1 is fully opaque, 0 is fully transparent."
     }
   },
   "menu": {
@@ -16795,7 +16800,8 @@
           "terminalTuiScrollSensitivity": "TUI Scroll Speed",
           "terminalUseSeparateLightTheme": "Separate Light Theme",
           "terminalWordSeparator": "Word Separator",
-          "windowMaterial": "Window Material"
+          "windowMaterial": "Window Material",
+          "windowOpacity": "General Opacity"
         },
         "RepositorySourceControlAiLabels": {
           "customizedForRepo": "Customized for this repository",

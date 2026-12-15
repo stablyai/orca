@@ -2040,7 +2040,6 @@
       "acrylic": "Flou acrylique",
       "blur": "Flouté",
       "reducedEffects": "Désactivé tant que Réduire les effets visuels ou le réglage système Réduire la transparence est activé.",
-      "needsOpacity": "Baissez l'opacité de l'arrière-plan sous 1 pour voir le bureau à travers les terminaux.",
       "linuxCompositor": "Votre compositeur décide s'il applique un flou. Nécessite un redémarrage.",
       "restartDescription": "Redémarrez Orca pour appliquer le changement de matériau de fenêtre.",
       "keywords": {

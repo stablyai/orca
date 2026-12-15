@@ -1194,7 +1194,6 @@
       "acrylic": "亚克力模糊",
       "blur": "模糊",
       "reducedEffects": "开启“减少视觉效果”或系统“降低透明度”设置时不生效",
-      "needsOpacity": "将背景不透明度调到 1 以下，即可透过终端看到桌面",
       "linuxCompositor": "是否模糊由你的合成器决定，需要重启",
       "restartDescription": "重启 Orca 以应用窗口材质更改",
       "keywords": {

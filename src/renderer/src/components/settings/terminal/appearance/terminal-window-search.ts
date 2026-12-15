@@ -4,6 +4,22 @@ import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 
 export const getTerminalWindowSearchEntries = createLocalizedCatalog(() => [
   {
+    title: translate('settings.windowOpacity.title', 'General opacity'),
+    description: translate(
+      'settings.windowOpacity.description',
+      'Controls the transparency of the whole window: sidebar, titlebar and tab strips.'
+    ),
+    keywords: [
+      ...translateSearchKeyword('auto.components.settings.terminal.search.46d99ef4bb', 'opacity'),
+      ...translateSearchKeyword(
+        'auto.components.settings.terminal.search.4f7f8f28ca',
+        'transparency'
+      ),
+      ...translateSearchKeyword('auto.components.settings.terminal.search.0838b3717b', 'window'),
+      ...translateSearchKeyword('auto.components.settings.terminal.search.7db59c4738', 'alpha')
+    ]
+  },
+  {
     title: translate('auto.components.settings.terminal.search.9b41f4be64', 'Background opacity'),
     description: translate(
       'auto.components.settings.terminal.search.4c643695aa',

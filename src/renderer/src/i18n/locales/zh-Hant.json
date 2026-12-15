@@ -2281,7 +2281,6 @@
       "acrylic": "壓克力模糊",
       "blur": "模糊",
       "reducedEffects": "開啟「減少視覺效果」或系統的「減少透明度」設定時會關閉。",
-      "needsOpacity": "將「背景不透明度」調到小於 1，即可透過終端機看到桌面。",
       "linuxCompositor": "是否套用模糊由你的合成器決定。需要重新啟動。",
       "restartDescription": "重新啟動 Orca 以套用視窗材質變更。",
       "keywords": {

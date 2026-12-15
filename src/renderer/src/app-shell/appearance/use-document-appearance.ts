@@ -71,6 +71,13 @@ export function useDocumentAppearance(): void {
       String(surfaceOpacity)
     )
   }, [surfaceOpacity])
+  const windowOpacity = useAppStore((s) => s.settings?.windowOpacity ?? 1)
+  useEffect(() => {
+    document.documentElement.style.setProperty(
+      '--orca-window-chrome-opacity',
+      String(windowOpacity)
+    )
+  }, [windowOpacity])
   // Why re-parse: the theme list keeps the registration as received, and a newer host may send
   // a background this build cannot paint; it must drop to no image, never reach CSS.
   const registeredBackground = pluginTheme?.background

@@ -1366,7 +1366,6 @@
       "acrylic": "아크릴 블러",
       "blur": "흐림",
       "reducedEffects": "시각 효과 줄이기 또는 시스템의 투명도 줄이기 설정이 켜져 있으면 꺼집니다.",
-      "needsOpacity": "터미널 너머로 바탕 화면을 보려면 배경 불투명도를 1보다 낮추세요.",
       "linuxCompositor": "흐림 적용 여부는 컴포지터가 결정합니다. 다시 시작해야 합니다.",
       "restartDescription": "창 배경 효과 변경을 적용하려면 Orca를 다시 시작하세요.",
       "keywords": {

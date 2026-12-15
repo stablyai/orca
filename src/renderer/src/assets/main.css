@@ -1830,6 +1830,59 @@ body[data-modal-overlay-open]
   background-color: var(--background);
 }
 
+/* Whole-window opacity (Warp-style): the chrome surfaces follow General Opacity (windowOpacity); terminals keep
+   Background Opacity.
+   Why snapshot on :root and mix on body: a custom property cannot reference itself on the same element. */
+:root[data-window-material]:not([data-theme-background]) {
+  --orca-solid-background: var(--background);
+  --orca-solid-worktree-sidebar: var(--worktree-sidebar);
+  --orca-solid-sidebar: var(--sidebar);
+  --orca-solid-shell-frame: var(--shell-frame);
+  --orca-solid-tab-active-base: var(--tab-active-base);
+  --orca-solid-app-canvas: var(--app-canvas);
+  --orca-solid-editor-surface: var(--editor-surface);
+  --orca-window-surface-percent: calc(var(--orca-window-chrome-opacity, 1) * 100%);
+}
+
+:root[data-window-material]:not([data-theme-background])
+  body:not([data-modal-overlay-open], [data-onboarding-overlay-open]) {
+  --background: color-mix(
+    in srgb,
+    var(--orca-solid-background) var(--orca-window-surface-percent),
+    transparent
+  );
+  --worktree-sidebar: color-mix(
+    in srgb,
+    var(--orca-solid-worktree-sidebar) var(--orca-window-surface-percent),
+    transparent
+  );
+  --sidebar: color-mix(
+    in srgb,
+    var(--orca-solid-sidebar) var(--orca-window-surface-percent),
+    transparent
+  );
+  --shell-frame: color-mix(
+    in srgb,
+    var(--orca-solid-shell-frame) var(--orca-window-surface-percent),
+    transparent
+  );
+  --tab-active-base: color-mix(
+    in srgb,
+    var(--orca-solid-tab-active-base) var(--orca-window-surface-percent),
+    transparent
+  );
+  --app-canvas: color-mix(
+    in srgb,
+    var(--orca-solid-app-canvas) var(--orca-window-surface-percent),
+    transparent
+  );
+  --editor-surface: color-mix(
+    in srgb,
+    var(--orca-solid-editor-surface) var(--orca-window-surface-percent),
+    transparent
+  );
+}
+
 /* The modal blur samples transparent pixels past the window edge; keep it over an opaque base. */
 :root[data-window-material] body:is([data-modal-overlay-open], [data-onboarding-overlay-open]) {
   background-color: var(--background);

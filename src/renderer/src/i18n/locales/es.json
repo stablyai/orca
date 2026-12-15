@@ -1417,7 +1417,6 @@
       "acrylic": "Desenfoque acrílico",
       "blur": "Desenfocado",
       "reducedEffects": "Desactivado mientras Reducir efectos visuales o el ajuste del sistema Reducir transparencia estén activados.",
-      "needsOpacity": "Baja la Opacidad del fondo por debajo de 1 para ver el escritorio a través de los terminales.",
       "linuxCompositor": "Tu compositor decide si lo desenfoca. Requiere reiniciar.",
       "restartDescription": "Reinicia Orca para aplicar el cambio de material de la ventana.",
       "keywords": {

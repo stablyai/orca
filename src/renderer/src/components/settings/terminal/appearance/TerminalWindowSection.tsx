@@ -24,6 +24,7 @@ import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { WindowMaterialSetting } from '../../appearance/WindowMaterialSetting'
 import { useTranslate } from '@/i18n/use-translate'
 import { COLOR_OVERRIDE_GROUPS } from './terminal-window-color-groups'
+import { getTerminalWindowSearchEntries } from './terminal-window-search'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 
 type TerminalWindowSectionProps = {
@@ -57,6 +58,34 @@ export function TerminalWindowSection({
         'Window appearance and background settings.'
       )}
     >
+      <SearchableSetting
+        title={t('settings.windowOpacity.title', 'General opacity')}
+        description={t(
+          'settings.windowOpacity.description',
+          'Controls the transparency of the whole window: sidebar, titlebar and tab strips.'
+        )}
+        keywords={getTerminalWindowSearchEntries()[0]?.keywords}
+      >
+        <NumberField
+          label={t('settings.windowOpacity.title', 'General opacity')}
+          description={t(
+            'settings.windowOpacity.longDescription',
+            'Controls the transparency of the whole window and sets Background opacity to match. Needs a Window material. 1 is fully opaque, 0 is fully transparent.'
+          )}
+          value={settings.windowOpacity ?? 1}
+          defaultValue={1}
+          min={0}
+          max={1}
+          step={0.05}
+          suffix="0 to 1"
+          onChange={(value) => {
+            const opacity = clampNumber(value, 0, 1)
+            // Why both: General drives the whole window, terminals included; Background stays a per-terminal override set after it.
+            updateSettings({ windowOpacity: opacity, terminalBackgroundOpacity: opacity })
+          }}
+        />
+      </SearchableSetting>
+
       <SearchableSetting
         title={t('auto.components.settings.TerminalWindowSection.e80b782206', 'Background opacity')}
         description={t(

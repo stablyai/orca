@@ -6,6 +6,7 @@ import {
   resolveWindowMaterial,
   selectableWindowMaterials,
   windowMaterialPreference,
+  windowSeeThroughRequested,
   type WindowMaterial,
   type WindowMaterialHost
 } from '../../../../../shared/app-lifecycle/windows/window-material'
@@ -66,10 +67,10 @@ function windowMaterialHint(
       'Off while Reduce Visual Effects or the system Reduce Transparency setting is on.'
     )
   }
-  if ((settings.terminalBackgroundOpacity ?? 1) >= 1) {
+  if (!windowSeeThroughRequested(settings)) {
     return t(
-      'settings.windowMaterial.needsOpacity',
-      'Lower Background Opacity below 1 to see the desktop through terminals.'
+      'settings.windowMaterial.needsAnyOpacity',
+      'Lower Background opacity or General opacity below 1 to see the desktop through the window.'
     )
   }
   return host.platform === 'linux'

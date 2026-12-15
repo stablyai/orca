@@ -10,9 +10,16 @@ export type WindowMaterialSettings = {
   windowBackgroundBlur?: boolean
   /** Drops modal/backdrop blur and the window material for remote or GPU-less sessions (#20936). */
   reduceVisualEffects?: boolean
+  /** Opacity of the window chrome (sidebars, titlebar, tab strips) over the material; terminals keep terminalBackgroundOpacity. */
+  windowOpacity?: number
 }
 
 type WindowMaterialInputs = WindowMaterialSettings & { terminalBackgroundOpacity?: number }
+
+/** True when a terminal or the window chrome is set below fully opaque, so the material can show through. */
+export function windowSeeThroughRequested(settings: WindowMaterialInputs): boolean {
+  return (settings.terminalBackgroundOpacity ?? 1) < 1 || (settings.windowOpacity ?? 1) < 1
+}
 
 function isWindowMaterial(value: unknown): value is WindowMaterial {
   return value === 'off' || value === 'translucent' || value === 'blur'
@@ -73,8 +80,7 @@ export function resolveWindowMaterial(
   if (!settings || settings.reduceVisualEffects === true || prefersReducedTransparency) {
     return 'off'
   }
-  const opacity = settings.terminalBackgroundOpacity
-  if (opacity === undefined || !(opacity < 1)) {
+  if (!windowSeeThroughRequested(settings)) {
     return 'off'
   }
   return hostWindowMaterial(windowMaterialPreference(settings, host.platform), host)

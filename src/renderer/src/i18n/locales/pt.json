@@ -3168,7 +3168,6 @@
       "acrylic": "Desfoque acrílico",
       "blur": "Desfocado",
       "reducedEffects": "Desativado enquanto a configuração Reduzir efeitos visuais ou Reduzir transparência do sistema estiver ativada.",
-      "needsOpacity": "Reduza a opacidade do plano de fundo para menos de 1 para ver a área de trabalho através dos terminais.",
       "linuxCompositor": "O compositor determina se aplicará desfoque. Requer reinicialização.",
       "restartDescription": "Reinicie o Orca para aplicar a alteração do material da janela.",
       "keywords": {
