@@ -90,8 +90,6 @@ function SubagentRow({
     <MobileNativeChatEventRow
       testID="subagent-row"
       icon={<Bot size={EVENT_GLYPH_SIZE} color={colors.textMuted} strokeWidth={2} />}
-      badge={state === 'working' ? 'running' : state === 'failed' ? 'failed' : null}
-      staticWorkingBadge
       label={agent.label}
       value={value}
       valueTone={state === 'failed' ? 'failed' : undefined}
@@ -164,10 +162,7 @@ export function MobileNativeChatSubagentGroup({
     <MobileNativeChatEventRow
       testID="subagent-summary"
       icon={<Bot size={EVENT_GLYPH_SIZE} color={colors.textMuted} strokeWidth={2} />}
-      badge={
-        working ? 'running' : (alertState ?? header.verdictState) === 'failed' ? 'failed' : null
-      }
-      staticWorkingBadge
+      badge={(alertState ?? header.verdictState) === 'failed' ? 'failed' : null}
       label={[headline, summary].filter(Boolean).join(', ')}
       disclosureKey={`subagent-roster:${block.groupId}`}
       fontScale={fontScale}

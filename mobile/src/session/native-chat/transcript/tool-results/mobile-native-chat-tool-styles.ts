@@ -62,16 +62,12 @@ export const toolStylesSheet = themedStyleSheet((colors) => ({
     flexShrink: 1,
     color: colors.textMuted
   },
+  // The step running now reads a shade brighter than a settled run's sentence.
   headerSentenceLive: {
-    flexShrink: 0,
-    maxWidth: '72%'
+    color: colors.textSecondary
   },
   headerMarks: {
     flexShrink: 0
-  },
-  headerLatest: {
-    flexShrink: 1,
-    color: colors.textMuted
   },
   // The rule runs down the middle of the header's glyph slot; member glyphs start on the words' column.
   members: {

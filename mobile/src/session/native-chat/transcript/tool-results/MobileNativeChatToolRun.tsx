@@ -1,6 +1,5 @@
 import { useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
-  Animated,
   Pressable,
   Platform,
   Text,
@@ -11,8 +10,7 @@ import {
   type ScrollViewInstance
 } from 'react-native'
 import { ChevronRight } from 'lucide-react-native'
-import { useWorkingPulse } from '../../../../components/motion/use-working-motion'
-import { MobileNativeChatReplyRevealsContext } from './mobile-native-chat-reply-reveals'
+import { LoadingSpinner } from '../../../../components/feedback/LoadingSpinner'
 import {
   nativeChatToolActivityCopy,
   nativeChatToolCallCount
@@ -63,27 +61,6 @@ import { useThemedStyles } from '../../../../theme/themed-styles'
 /** Desktop's 18rem: an opened run lists this much before it scrolls in place. */
 const MEMBERS_MIN_HEIGHT = 288
 const FOLLOW_REARM_PX = 24
-const LATEST_CALL_MIN_WIDTH = 360
-
-// Keep one header element so live-to-settled changes cannot remount it.
-function PulsingText({
-  pulsing,
-  style,
-  children
-}: {
-  pulsing: boolean
-  style?: React.ComponentProps<typeof Animated.Text>['style']
-  children: React.ReactNode
-}): React.JSX.Element {
-  // The transcript's one Reduce Motion read; without it (unknown) the header holds still.
-  const reducedMotion = useContext(MobileNativeChatReplyRevealsContext)?.reducedMotion ?? true
-  const pulse = useWorkingPulse(pulsing && !reducedMotion)
-  return (
-    <Animated.Text ref={pulse.ref} style={[style, pulse.style]} numberOfLines={2}>
-      {children}
-    </Animated.Text>
-  )
-}
 
 function ToolRunMembers({
   followKey,
@@ -193,8 +170,6 @@ export function ToolRun({
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const locale = intlLocaleFor(useMobileUiLocale())
-  // On a narrow phone the latest call's preview would cut to a stub beside the sentence.
-  const showsLatest = useWindowDimensions().width >= LATEST_CALL_MIN_WIDTH
   const runKey = disclosureId === undefined ? undefined : `run:${disclosureId}`
   const asideCount = asides
     ? asides.after.length +
@@ -254,7 +229,12 @@ export function ToolRun({
         accessibilityState={{ expanded: open }}
         accessibilityLiveRegion="polite"
       >
-        {headerIcon ? (
+        {/* The chat's one spinner sits on the step that's running now. */}
+        {live ? (
+          <View style={styles.glyphSlot}>
+            <LoadingSpinner size={14 * fontScale} color={colors.textMuted} />
+          </View>
+        ) : headerIcon ? (
           <View style={styles.glyphSlot}>
             <MobileNativeChatToolGlyph
               name={failed ? 'alert' : headerIcon}
@@ -263,12 +243,17 @@ export function ToolRun({
             />
           </View>
         ) : null}
-        <PulsingText
-          pulsing={live}
-          style={[styles.headerSentence, type.row, live && styles.headerSentenceLive]}
+        {/* While it runs, the run says the step it is on; settled, what it did. */}
+        <Text
+          style={[
+            styles.headerSentence,
+            type.row,
+            live && latestWords && styles.headerSentenceLive
+          ]}
+          numberOfLines={2}
         >
-          {sentence ?? fallbackLabel}
-        </PulsingText>
+          {(live ? latestWords : null) ?? sentence ?? fallbackLabel}
+        </Text>
         {marks.length > 0 ? (
           <Text
             style={[styles.lineMeta, styles.headerMarks, type.meta, failed && styles.errorText]}
@@ -277,11 +262,7 @@ export function ToolRun({
             {` · ${marks.join(', ')}`}
           </Text>
         ) : null}
-        {latestWords && showsLatest ? (
-          <Text style={[styles.headerLatest, type.meta]} numberOfLines={1}>
-            {latestWords}
-          </Text>
-        ) : null}
+
         <View style={open ? styles.caretOpen : undefined}>
           <ChevronRight size={14 * fontScale} color={colors.textMuted} strokeWidth={2} />
         </View>

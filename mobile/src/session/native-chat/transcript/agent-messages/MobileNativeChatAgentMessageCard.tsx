@@ -172,13 +172,8 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
           />
         )
       }
-      badge={
-        isItemMail || waiting
-          ? null
-          : badge === undefined && view.dot === 'working'
-            ? 'running'
-            : badge
-      }
+      // A sender that is still working isn't news on its mail row; the chat keeps one spinner.
+      badge={isItemMail || waiting ? null : badge}
       label={`${spokenHead}${waiting ? `, ${t('chat.agentMessage.row.notSentYet', 'not sent yet')}` : ''}${
         preview ? `: ${preview}` : ''
       }`}
