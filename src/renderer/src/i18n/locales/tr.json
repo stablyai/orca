@@ -35346,6 +35346,11 @@
       "pairServerFirst": "Önce bu web istemcisini bir Orca sunucusuyla eşleştirin."
     }
   },
+  "skydive": {
+    "open": "Skydive’ı aç",
+    "description": "Skydive etkinken Mac ekranınızı görebilir.",
+    "launchFailed": "Skydive açılamadı. Mac için ChatGPT’de Skydive’ı ayarlayıp tekrar deneyin."
+  },
   "pullRequestTab": {
     "openAction": "Pull request’i aç",
     "title": "Pull Request"

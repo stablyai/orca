@@ -36680,6 +36680,11 @@
       "pairServerFirst": "Сначала выполните сопряжение этого веб-клиента с сервером Orca."
     }
   },
+  "skydive": {
+    "open": "Открыть Skydive",
+    "description": "Когда Skydive активен, он видит экран вашего Mac.",
+    "launchFailed": "Не удалось открыть Skydive. Настройте Skydive в ChatGPT для Mac и повторите попытку."
+  },
   "pullRequestTab": {
     "openAction": "Открыть пул-реквест",
     "title": "Пул-реквест"

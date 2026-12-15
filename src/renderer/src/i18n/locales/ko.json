@@ -35354,6 +35354,11 @@
       "pairServerFirst": "먼저 이 웹 클라이언트를 Orca 서버와 페어링하세요."
     }
   },
+  "skydive": {
+    "open": "Skydive 열기",
+    "description": "Skydive가 활성화되면 Mac 화면을 볼 수 있습니다.",
+    "launchFailed": "Skydive를 열 수 없습니다. Mac용 ChatGPT에서 Skydive를 설정한 후 다시 시도하세요."
+  },
   "pullRequestTab": {
     "openAction": "PR 열기",
     "title": "PR"

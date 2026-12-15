@@ -30,6 +30,14 @@ export const shellApi = {
   ): Promise<ShellOpenExternalEditorResult> =>
     ipcRenderer.invoke('shell:openInExternalEditor', request),
 
+  openSkydive:
+    process.platform === 'darwin'
+      ? (): Promise<boolean> =>
+          navigator.userActivation.isActive
+            ? ipcRenderer.invoke('shell:openSkydive')
+            : Promise.resolve(false)
+      : undefined,
+
   openUrl: (url: string): Promise<void> => ipcRenderer.invoke('shell:openUrl', url),
 
   openForwardedUrl: (request: ForwardedUrlOpenRequest): Promise<ForwardedUrlOpenResult> =>

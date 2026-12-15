@@ -25,6 +25,7 @@ import {
 import { resolveRemoteSshEditorLaunchSpec } from '../../external-editors/remote-ssh-editor-launch'
 import { resolveOpenInEditorCommand } from '../../external-editors/open-in-editor-command'
 import { openPathInDefaultApp } from '../../external-editors/default-app-location-open'
+import { registerSkydiveOpenHandler } from './skydive-open-handler'
 import { registerForwardedUrlOpenHandler } from './forwarded-url-open-handler'
 import { toSshExecutionHostId } from '../../../shared/execution-host/execution-host'
 import {
@@ -171,6 +172,7 @@ export function registerShellHandlers(
   )
 
   registerForwardedUrlOpenHandler(ipc)
+  registerSkydiveOpenHandler(ipc)
 
   ipc.handle('shell:openUrl', (_event, rawUrl: string) => {
     let parsed: URL

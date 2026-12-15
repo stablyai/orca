@@ -35343,6 +35343,11 @@
       "pairServerFirst": "Kopple diesen Web-Client zuerst mit einem Orca-Server."
     }
   },
+  "skydive": {
+    "open": "Skydive öffnen",
+    "description": "Wenn Skydive aktiv ist, kann es den Bildschirm deines Mac sehen.",
+    "launchFailed": "Skydive konnte nicht geöffnet werden. Richte Skydive in ChatGPT für Mac ein und versuche es erneut."
+  },
   "pullRequestTab": {
     "openAction": "Pull Request öffnen",
     "title": "Pull Request"

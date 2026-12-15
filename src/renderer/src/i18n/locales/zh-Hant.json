@@ -35416,6 +35416,11 @@
       "pairServerFirst": "請先將此網頁用戶端與 Orca 伺服器配對。"
     }
   },
+  "skydive": {
+    "open": "開啟 Skydive",
+    "description": "Skydive 啟用時可以看到你的 Mac 螢幕。",
+    "launchFailed": "無法開啟 Skydive。請在 Mac 版 ChatGPT 中設定 Skydive，然後再試一次。"
+  },
   "pullRequestTab": {
     "openAction": "開啟 PR",
     "title": "PR"

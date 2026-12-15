@@ -4,6 +4,7 @@ import {
   pullRequestTabScope
 } from '@/lib/source-control/review/pull-request-tab'
 import {
+  ExternalLink,
   GitGraph,
   GitPullRequest,
   FileText,
@@ -248,6 +249,32 @@ export const getCmdJQuickActions = createLocalizedCatalog((): CmdJQuickAction[] 
         return { status: 'unavailable', reason: availability.reason }
       }
       ctx.deleteActiveWorkspace()
+      return { status: 'ok' }
+    }
+  },
+  {
+    id: 'open-skydive',
+    kind: 'action',
+    title: translate('skydive.open', 'Open Skydive'),
+    description: translate('skydive.description', 'Skydive can see your Mac screen when active.'),
+    icon: ExternalLink,
+    verbKeywords: ['skydive', 'open skydive'],
+    isAvailable: (ctx) =>
+      ctx.runtimeMode === 'local-desktop' && window.api.shell.openSkydive
+        ? { available: true }
+        : { available: false, reason: 'client-action-unsupported' },
+    run: async (ctx) => {
+      if (ctx.runtimeMode !== 'local-desktop' || !window.api.shell.openSkydive) {
+        return { status: 'unavailable', reason: 'client-action-unsupported' }
+      }
+      if (!(await window.api.shell.openSkydive())) {
+        throw new Error(
+          translate(
+            'skydive.launchFailed',
+            'Could not open Skydive. Set up Skydive in ChatGPT for Mac and try again.'
+          )
+        )
+      }
       return { status: 'ok' }
     }
   },
