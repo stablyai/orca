@@ -26369,11 +26369,11 @@
         "styleNone": "Aucun"
       },
       "accounts": {
-        "hostBadgeShowing": "Affichage des comptes de {{value0}}.",
+        "hostBadgeShowing": "Affichage des comptes depuis {{value0}}.",
         "hostBadgeLocalUnchanged": "Les comptes sur cet ordinateur restent inchangés."
       },
       "integrations": {
-        "hostBadgeShowing": "Affichage des intégrations de {{value0}}.",
+        "hostBadgeShowing": "Affichage des intégrations depuis {{value0}}.",
         "hostBadgeLocalUnchanged": "Les connexions sur cet ordinateur restent inchangées."
       }
     },

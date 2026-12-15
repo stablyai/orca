@@ -29069,9 +29069,9 @@
     },
     "serverNeedsUpdateTitle": "{{host}} güncelleme gerektiriyor",
     "serverNeedsUpdateBody": "Kaynaklarını görmek için {{host}} üzerindeki Orca'yı güncelleyin.",
-    "ptysLocalOnly": "PTY'ler yalnızca {{host}} gösterir",
-    "cleanupLocalOnly": "Temizlik yalnızca {{host}} gösterir",
-    "showMachine": "{{host}} göster",
+    "ptysLocalOnly": "PTY'ler yalnızca {{host}} için gösterilir",
+    "cleanupLocalOnly": "Temizlik yalnızca {{host}} için gösterilir",
+    "showMachine": "Göster: {{host}}",
     "killAllLocalSessionsMenu": "Tüm yerel oturumları sonlandır…",
     "unknownValue": "Bilinmiyor"
   },

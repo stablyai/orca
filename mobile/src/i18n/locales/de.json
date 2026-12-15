@@ -8421,7 +8421,7 @@
       "homeChatContinuesOn": "Home-Chat läuft mit {{agent}} weiter",
       "newChatsUse": "Neue Chats und Automatisierungen nutzen {{agent}}",
       "staysSameHeading": "Bleibt gleich",
-      "keptItems": "Home-Chat-Verlauf, Speicher, Skills und Tools",
+      "keptItems": "Home-Chat-Verlauf, Gedächtnis, Skills und Tools",
       "otherChatsKeep": "Andere Chats behalten ihren Agenten"
     },
     "tools": {
