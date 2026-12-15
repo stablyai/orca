@@ -6,19 +6,29 @@ import { openBotItem } from '@/components/bots/items/bot-item-open'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
 import type { BotItem, BotItemStatus } from '../../../../../shared/bots/bot-items'
 import type { botItemsNoticeParts } from '../../../../../shared/bots/bot-items-notice-parts'
+import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
+import { useResolvedAskMessageIds } from './bot-item-live-read'
 import { NativeChatBotNeedsYouCards } from './NativeChatBotNeedsYouCard'
 
-const BOT = { hostId: 'local', id: 'bot-1' }
+const BOT = { hostId: 'local' as const, id: 'bot-1' }
 
 const host = vi.hoisted(
   (): {
     status: BotItemStatus
     waitingAsk?: string
+    byUid: Record<string, { status: BotItemStatus; waitingAsk?: string }>
     reads: { uid: string; page: unknown }[]
     // While set, each read waits here until the test lets it land.
     held: (() => void)[] | null
     noticeParses: number
-  } => ({ status: 'needs_you', waitingAsk: 'e4', reads: [], held: null, noticeParses: 0 })
+  } => ({
+    status: 'needs_you',
+    waitingAsk: 'e4',
+    byUid: {},
+    reads: [],
+    held: null,
+    noticeParses: 0
+  })
 )
 
 vi.mock('@/components/bots/bot-workspace', () => ({
@@ -31,7 +41,9 @@ vi.mock('@/components/bots/items/use-bot-items', () => ({
   botItemLastRead: (_bot: unknown, uid: string) => readItem({ uid, status: 'working' }),
   showBotItem: (_bot: unknown, uid: string, page: unknown) => {
     host.reads.push({ uid, page })
-    const { status, waitingAsk } = host
+    const entry = host.byUid[uid]
+    const status = entry?.status ?? host.status
+    const waitingAsk = entry ? entry.waitingAsk : host.waitingAsk
     const lastEventId = `e${host.reads.length + 10}`
     const shown = { item: readItem({ uid, status, waitingAsk, lastEventId }), events: [] }
     const held = host.held
@@ -59,6 +71,7 @@ afterEach(() => {
   cleanup()
   host.status = 'needs_you'
   host.waitingAsk = 'e4'
+  host.byUid = {}
   host.reads = []
   host.held = null
   host.noticeParses = 0
@@ -276,4 +289,100 @@ it('reads only the named item when many items of one bot are shown, parsing the 
   await settle()
   expect(host.noticeParses).toBe(1)
   expect(host.reads.map((read) => read.uid)).toEqual([uid])
+})
+
+it('reads only mounted asks in a 150-ask transcript, skips folded asks on unnamed notices, and adds one read per new ask', async () => {
+  const askMsg = (id: string, uid: string, questionId: string): NativeChatMessage => ({
+    id,
+    role: 'system',
+    source: 'transcript',
+    timestamp: 1,
+    blocks: [],
+    botItemNote: {
+      noteId: id,
+      by: 'bot',
+      entries: [
+        {
+          uid,
+          number: 1,
+          title: `Item ${uid}`,
+          status: 'working',
+          event: 'commented',
+          text: `Question ${id}?`,
+          question: { id: questionId, text: `Question ${id}?` }
+        },
+        {
+          uid,
+          number: 1,
+          title: `Item ${uid}`,
+          status: 'needs_you',
+          event: 'status',
+          from: 'working',
+          to: 'needs_you'
+        }
+      ]
+    }
+  })
+
+  const uids = Array.from({ length: 150 }, () => newItemUid())
+  const messages = uids.map((uid, index) => askMsg(`ask-${index}`, uid, `q-${index}`))
+  const resolvedUid = uids[148]!
+  const openUid = uids[149]!
+  host.byUid[resolvedUid] = { status: 'working', waitingAsk: undefined }
+  host.byUid[openUid] = { status: 'needs_you', waitingAsk: 'q-149' }
+
+  let resolvedIds: ReadonlySet<string> | undefined
+  function Harness({
+    rows,
+    visible
+  }: {
+    rows: readonly NativeChatMessage[]
+    visible: readonly { id: string; uid: string; questionId: string }[]
+  }) {
+    resolvedIds = useResolvedAskMessageIds(true, BOT, rows)
+    const openVisible = visible.filter((item) => !resolvedIds?.has(item.id))
+    return (
+      <NativeChatBotNeedsYouCards
+        items={openVisible.map(({ uid, questionId }) => ({
+          uid,
+          questionId,
+          question: `Question ${uid}?`
+        }))}
+        ownerBotId={BOT.id}
+      />
+    )
+  }
+
+  const visible = [
+    { id: 'ask-148', uid: resolvedUid, questionId: 'q-148' },
+    { id: 'ask-149', uid: openUid, questionId: 'q-149' }
+  ]
+  const { rerender } = render(<Harness rows={messages} visible={visible} />, {
+    wrapper: TooltipProvider
+  })
+  await settle()
+
+  // Only the 2 mounted asks were read — not all 150 asks in the transcript.
+  expect(host.reads.map((read) => read.uid)).toEqual([resolvedUid, openUid])
+  expect(resolvedIds?.has('ask-148')).toBe(true)
+  expect(resolvedIds?.has('ask-149')).toBe(false)
+
+  // Unnamed items notice re-reads only the still-open mounted ask, never the already-folded ask or unmounted asks.
+  host.reads = []
+  act(() => emitBotsChangedWindowEvent('local', { kinds: ['items'] }))
+  await settle()
+  expect(host.reads.map((read) => read.uid)).toEqual([openUid])
+
+  // A new ask arriving triggers only one read for the new ask, without re-reading earlier asks.
+  host.reads = []
+  const freshUid = newItemUid()
+  host.byUid[freshUid] = { status: 'needs_you', waitingAsk: 'q-150' }
+  rerender(
+    <Harness
+      rows={[...messages, askMsg('ask-150', freshUid, 'q-150')]}
+      visible={[...visible, { id: 'ask-150', uid: freshUid, questionId: 'q-150' }]}
+    />
+  )
+  await settle()
+  expect(host.reads.map((read) => read.uid)).toEqual([freshUid])
 })

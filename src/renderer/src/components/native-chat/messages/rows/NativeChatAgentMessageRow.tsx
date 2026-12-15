@@ -1,5 +1,4 @@
 import { useContext, useId, useLayoutEffect, useRef, useState } from 'react'
-import { ChevronRight } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { workerActivityBadgeLabel } from '../../../../../../shared/orchestration/workers/worker-activity-badge'
 import { cn } from '@/lib/class-names'
@@ -14,10 +13,9 @@ import {
 } from '../events/NativeChatEventRow'
 import {
   NATIVE_CHAT_TIMELINE_ICON_SLOT_CLASS,
-  NATIVE_CHAT_TIMELINE_RIGHT_REVEAL_CLASS,
-  NATIVE_CHAT_TIMELINE_RIGHT_SLOT_CLASS,
   NATIVE_CHAT_TIMELINE_ROW_CLASS,
-  NATIVE_CHAT_TIMELINE_ROW_INTERACTIVE_CLASS
+  NATIVE_CHAT_TIMELINE_ROW_INTERACTIVE_CLASS,
+  NativeChatTimelineRightSlot
 } from '../events/native-chat-timeline-row'
 import {
   NativeChatMessageTimestamp,
@@ -305,23 +303,12 @@ export function NativeChatAgentMessageRow({
             </span>
           ) : null}
           {expandable ? (
-            <span
-              aria-hidden
-              data-timeline-right-slot="chevron"
-              data-reveal-on-hover="true"
-              className={cn(
-                NATIVE_CHAT_TIMELINE_RIGHT_SLOT_CLASS,
-                'ms-0',
-                toggles ? NATIVE_CHAT_TIMELINE_RIGHT_REVEAL_CLASS : 'invisible'
-              )}
-            >
-              <ChevronRight
-                className={cn(
-                  'size-3.5 shrink-0 transition-transform motion-reduce:transition-none dark:opacity-75',
-                  shown && 'rotate-90'
-                )}
-              />
-            </span>
+            <NativeChatTimelineRightSlot
+              kind="chevron"
+              open={shown}
+              revealOnHover
+              className={cn('ms-0', !toggles && 'invisible')}
+            />
           ) : null}
         </span>
       </div>

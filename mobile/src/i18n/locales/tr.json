@@ -2272,6 +2272,15 @@
         "role": {
           "generalPurpose": "Genel amaçlı"
         }
+      },
+      "botContext": {
+        "soul": "Botun güncellenen kişilik tanımı uygulandı",
+        "memory": "Bellek bu sohbetin dışında düzenlendi"
+      },
+      "tidyUp": {
+        "changes_one": "{{count}} değişiklik",
+        "changes_other": "{{count}} değişiklik",
+        "tidiedMemory": "Bellek düzenlendi"
       }
     },
     "pullDownMenu": {

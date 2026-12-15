@@ -253,6 +253,10 @@ export function NativeChatEventRow({
   const hasTime = timestamp !== undefined && timestamp !== null
   // Find searches drawn text: while it has a query, folded details are drawn so it can reach them.
   const shown = open || findActive
+  const hasRightSlot = (toggles && !chevronInline) || (!toggles && onOpen !== undefined)
+  const hasAction = action !== undefined && action !== null && action !== false
+  const hasOverlay = hasAction || hasTime
+  const inlineHoverTime = hasRightSlot && !hasAction && hasTime
   return (
     <div className={className}>
       <div
@@ -319,30 +323,52 @@ export function NativeChatEventRow({
             )}
           />
         ) : null}
-        {action || (toggles && !chevronInline) || (!toggles && onOpen !== undefined) ? (
-          <span className="ms-auto flex shrink-0 items-center gap-1.5">
+        {/* Hover-only action and timestamp overlay: takes 0px at rest and never shifts the right slot. */}
+        {hasOverlay ? (
+          <span
+            className={cn(
+              'relative flex shrink-0 items-center gap-1.5 pl-2',
+              inlineHoverTime
+                ? cn(
+                    'pointer-events-none',
+                    !shown &&
+                      'can-hover:hidden can-hover:group-hover/event-row:flex can-hover:group-focus-within/event-row:flex'
+                  )
+                : cn(
+                    'ml-auto can-hover:absolute can-hover:inset-y-0 can-hover:bg-chat-pane can-hover:before:pointer-events-none can-hover:before:absolute can-hover:before:inset-y-0 can-hover:before:right-full can-hover:before:w-4 can-hover:before:bg-linear-to-r can-hover:before:from-transparent can-hover:before:to-chat-pane can-hover:before:content-[""]',
+                    hasRightSlot ? 'can-hover:right-7' : 'can-hover:right-1.5',
+                    clickable
+                      ? cn('pointer-events-none', !shown && REVEAL_OPACITY)
+                      : !shown && NATIVE_CHAT_EVENT_ROW_REVEAL
+                  )
+            )}
+          >
             {action ? (
               <span
                 className={cn(
                   'relative flex',
                   clickable && 'pointer-events-auto',
-                  !shown && NATIVE_CHAT_EVENT_ROW_REVEAL
+                  clickable && !shown && REVEAL_POINTER
                 )}
               >
                 {action}
               </span>
             ) : null}
-            {toggles && !chevronInline ? (
-              <NativeChatTimelineRightSlot
-                kind="chevron"
-                open={shown}
-                revealOnHover
-                className="ms-0"
-              />
-            ) : !toggles && onOpen !== undefined ? (
-              <NativeChatTimelineRightSlot kind="open" revealOnHover className="ms-0" />
+            {hasTime ? (
+              // A narrow pane drops the time; the row button still names it.
+              <span className="hidden @sm/event-row:block">
+                <NativeChatMessageTimestamp timestamp={timestamp} />
+              </span>
             ) : null}
           </span>
+        ) : null}
+        {hasRightSlot ? (
+          <NativeChatTimelineRightSlot
+            kind={toggles ? 'chevron' : 'open'}
+            open={shown}
+            revealOnHover
+            className="ms-0"
+          />
         ) : null}
       </div>
       {toggles && shown ? (
@@ -352,7 +378,11 @@ export function NativeChatEventRow({
           findActive={findActive}
           rows={detailsAreRows}
         >
-          {hasTime ? <NativeChatMessageTimestamp timestamp={timestamp} /> : null}
+          {hasTime ? (
+            <span className="@sm/event-row:hidden">
+              <NativeChatMessageTimestamp timestamp={timestamp} />
+            </span>
+          ) : null}
           {details}
         </NativeChatEventDetails>
       ) : null}

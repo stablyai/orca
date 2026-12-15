@@ -30,6 +30,8 @@ type LiveBot = { shown: Map<string, LiveItem>; stopNotices: () => void }
 const IDLE_LIMIT = 200
 const liveItems = new Map<string, LiveItem>()
 const liveBots = new Map<string, LiveBot>()
+const cacheListeners = new Set<() => void>()
+const resolvedAskKeys = new Set<string>()
 
 function liveItemKey(bot: BotRef, uid: string): string {
   return `${botRefKey(bot)}\u0000${uid}`
@@ -70,6 +72,9 @@ async function readLiveItem(entry: LiveItem, bot: BotRef, uid: string): Promise<
     if (!sameForRows(entry.item, page.item)) {
       entry.item = page.item
       for (const listener of entry.listeners) {
+        listener()
+      }
+      for (const listener of cacheListeners) {
         listener()
       }
     }
@@ -197,21 +202,11 @@ type WatchedAsk = {
 
 const NO_WATCHED_ASKS: readonly WatchedAsk[] = []
 
-function encodeLiveTargets(targets: readonly { bot: BotRef; uid: string }[]): string {
-  return targets.map(({ bot, uid }) => `${bot.id}\u0001${uid}`).join('\u0002')
-}
-
-function decodeLiveTargets(
-  hostId: BotRef['hostId'],
-  encoded: string
-): { bot: BotRef; uid: string }[] {
-  if (!encoded) {
-    return []
+function subscribeCache(listener: () => void): () => void {
+  cacheListeners.add(listener)
+  return () => {
+    cacheListeners.delete(listener)
   }
-  return encoded.split('\u0002').map((part) => {
-    const [id = '', uid = ''] = part.split('\u0001')
-    return { bot: { hostId, id }, uid }
-  })
 }
 
 function sameStringSet(
@@ -232,7 +227,7 @@ function sameStringSet(
   return true
 }
 
-/** Message ids of asks whose items have moved on (answered, superseded, closed) so they can fold. */
+/** Passively watches cached live reads (driven by mounted rows) to report asks that moved on. */
 export function useResolvedAskMessageIds(
   enabled: boolean,
   bot: BotRef | null,
@@ -240,12 +235,11 @@ export function useResolvedAskMessageIds(
 ): ReadonlySet<string> | undefined {
   const hostId = bot?.hostId ?? null
   const botId = bot?.id ?? null
-  const { asks, targetsKey } = useMemo(() => {
+  const asks = useMemo(() => {
     if (!enabled || !hostId || !botId) {
-      return { asks: NO_WATCHED_ASKS, targetsKey: '' }
+      return NO_WATCHED_ASKS
     }
     const askList: WatchedAsk[] = []
-    const unique = new Map<string, { bot: BotRef; uid: string }>()
     for (const message of messages) {
       const note = message.botItemNote
       if (!note) {
@@ -256,39 +250,12 @@ export function useResolvedAskMessageIds(
         continue
       }
       const itemBot: BotRef = { hostId, id: note.owner?.botId ?? botId }
-      const checks = items.map((item) => {
-        const key = liveItemKey(itemBot, item.uid)
-        if (!unique.has(key)) {
-          unique.set(key, { bot: itemBot, uid: item.uid })
-        }
-        return { key, item }
-      })
+      const checks = items.map((item) => ({ key: liveItemKey(itemBot, item.uid), item }))
       askList.push({ messageId: message.id, checks })
     }
-    if (!askList.length) {
-      return { asks: NO_WATCHED_ASKS, targetsKey: '' }
-    }
-    return {
-      asks: askList,
-      targetsKey: encodeLiveTargets([...unique.values()])
-    }
+    return askList.length ? askList : NO_WATCHED_ASKS
   }, [enabled, hostId, botId, messages])
-  const subscribe = useCallback(
-    (listener: () => void) => {
-      if (!hostId || !targetsKey) {
-        return subscribeToNothing()
-      }
-      const stops = decodeLiveTargets(hostId, targetsKey).map((target) =>
-        subscribeLiveItem(target.bot, target.uid, listener)
-      )
-      return () => {
-        for (const stop of stops) {
-          stop()
-        }
-      }
-    },
-    [hostId, targetsKey]
-  )
+  const subscribe = asks.length ? subscribeCache : subscribeToNothing
   const previousRef = useRef<ReadonlySet<string> | undefined>(undefined)
   const snapshot = useCallback((): ReadonlySet<string> | undefined => {
     if (!asks.length) {
@@ -298,8 +265,18 @@ export function useResolvedAskMessageIds(
     let next: Set<string> | undefined
     for (const ask of asks) {
       const resolved = ask.checks.every(({ key, item }) => {
+        const askKey = `${key}\u0000${item.questionId ?? ''}`
         const live = liveItems.get(key)?.item
-        return live != null && !isBotAskedItemWaiting(item, live)
+        if (live != null) {
+          const done = !isBotAskedItemWaiting(item, live)
+          if (done) {
+            resolvedAskKeys.add(askKey)
+          } else {
+            resolvedAskKeys.delete(askKey)
+          }
+          return done
+        }
+        return resolvedAskKeys.has(askKey)
       })
       if (resolved) {
         if (next === undefined) {
