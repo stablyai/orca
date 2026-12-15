@@ -31711,7 +31711,6 @@
       "useNamed": "Usar {{name}}",
       "use": "Usar",
       "noMatch": "Ninguna plantilla coincide con «{{query}}»",
-      "noMatchLine": "Empieza con un bot en blanco y dile para qué sirve en su primer chat.",
       "blankFor": "Bot en blanco para «{{query}}»",
       "clearSearch": "Borrar búsqueda",
       "closeTooltip": "Cerrar · Esc",
@@ -32120,7 +32119,8 @@
             "action": "Nota de preparación"
           }
         }
-      }
+      },
+      "useSearch": "Tu búsqueda aparecerá en el campo «Identidad»."
     },
     "options": {
       "title": "Opciones de bots",
@@ -32199,7 +32199,7 @@
       "takesOver": "Se hace cargo de",
       "agentsKeepRunning": "Sus agentes siguen en ejecución.",
       "name": "Nombre",
-      "namePlaceholder": "Ponle nombre a tu bot",
+      "namePlaceholder": "Pon nombre al bot",
       "picture": "Imagen",
       "previousPicture": "Imagen anterior",
       "nextPicture": "Imagen siguiente",
@@ -33696,7 +33696,7 @@
       "retryFailed": "No se pudo reintentar. Prueba en un momento.",
       "failed": "No se pudo terminar la configuración",
       "tryAgain": "Reintentar",
-      "subtitle": "Tu nuevo bot · usa tu {{agent}}",
+      "subtitle": "Configurando con {{agent}}",
       "reading": "Conociendo tu configuración…",
       "read": "Conociendo tu configuración",
       "notSignedInOnHost": "{{agent}} no tiene sesión iniciada en {{host}}.",

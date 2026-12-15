@@ -31801,7 +31801,7 @@
       "retryFailed": "Could not try again. Try in a moment.",
       "failed": "Couldn’t finish setting up",
       "tryAgain": "Try again",
-      "subtitle": "Your new bot · runs your {{agent}}",
+      "subtitle": "Setting up with {{agent}}",
       "reading": "Getting to know your setup…",
       "read": "Getting to know your setup"
     },
@@ -32433,7 +32433,6 @@
       "useNamed": "Use {{name}}",
       "use": "Use",
       "noMatch": "No templates match “{{query}}”",
-      "noMatchLine": "Start a blank bot and tell it what it’s for in its first chat.",
       "blankFor": "Blank bot for “{{query}}”",
       "clearSearch": "Clear search",
       "closeTooltip": "Close · Esc",
@@ -32842,7 +32841,8 @@
             "action": "Prep note"
           }
         }
-      }
+      },
+      "useSearch": "Start with your search in the Identity field."
     },
     "options": {
       "title": "Bot options",

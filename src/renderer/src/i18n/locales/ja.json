@@ -31194,7 +31194,6 @@
       "useNamed": "{{name}} を使用",
       "use": "使用",
       "noMatch": "「{{query}}」に一致するテンプレートはありません",
-      "noMatchLine": "空のボットを作成し、最初のチャットで用途を伝えましょう。",
       "blankFor": "「{{query}}」用の空のボット",
       "clearSearch": "検索をクリア",
       "closeTooltip": "閉じる · Esc",
@@ -31603,7 +31602,8 @@
             "action": "準備メモ"
           }
         }
-      }
+      },
+      "useSearch": "検索した内容が「人物像」欄に入力されます。"
     },
     "options": {
       "title": "ボットのオプション",
@@ -31753,7 +31753,7 @@
       "removeProject": "プロジェクトを削除",
       "searchProjects": "プロジェクトを検索…",
       "noProjectsMatch": "一致するプロジェクトはありません",
-      "projectStandalone": "なし（スタンドアロン）",
+      "projectStandalone": "なし（単独）",
       "addProject": "プロジェクトを追加…",
       "manageProjects": "プロジェクトを管理",
       "agentAsked": "{{bot}} が {{agent}} を指定しました。",
@@ -33156,7 +33156,7 @@
       "retryFailed": "再試行できませんでした。少し待ってからお試しください。",
       "failed": "設定を完了できませんでした",
       "tryAgain": "再試行",
-      "subtitle": "新規ボット · {{agent}} で動作",
+      "subtitle": "{{agent}} で設定中",
       "reading": "環境を把握しています…",
       "read": "環境を把握しています",
       "notSignedInOnHost": "{{host}} で {{agent}} にサインインしていません。",

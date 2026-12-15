@@ -30554,7 +30554,6 @@
       "useNamed": "{{name}} öğesini kullan",
       "use": "Kullan",
       "noMatch": "“{{query}}” ile eşleşen şablon yok",
-      "noMatchLine": "Boş bir bot oluşturun ve ilk sohbette ne yapmasını istediğinizi anlatın.",
       "blankFor": "“{{query}}” için boş bot",
       "clearSearch": "Aramayı temizle",
       "closeTooltip": "Kapat · Esc",
@@ -30953,7 +30952,8 @@
             "action": "Hazırlık notu"
           }
         }
-      }
+      },
+      "useSearch": "Arama metniniz “Kimlik” alanına eklenir."
     },
     "new": {
       "fromTemplate": "Şablon",
@@ -33544,7 +33544,7 @@
       "retryFailed": "Yeniden denenemedi. Birazdan deneyin.",
       "failed": "Kurulum tamamlanamadı",
       "tryAgain": "Yeniden deneyin",
-      "subtitle": "Yeni botunuz · {{agent}} ile çalışır",
+      "subtitle": "{{agent}} ile kurulum yapılıyor",
       "reading": "Kurulumunuz tanınıyor…",
       "read": "Kurulumunuz tanınıyor",
       "notSignedInOnHost": "{{agent}}, {{host}} üzerinde oturum açmamış.",

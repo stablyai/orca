@@ -116,3 +116,28 @@ export const allRead = defineFixture({
   setup: () => stubBots([builder]),
   render: () => screen(true)
 })
+
+const coordinator = { ...builder, name: 'Release Coordinator' }
+
+export const failedCommand = defineFixture({
+  width: 296,
+  setup: () => stubBots([coordinator]),
+  render: () => (
+    <NativeChatVisualOwnerContext.Provider value={owner}>
+      <div className="native-chat-appearance relative h-[430px] bg-background">
+        <BotFirstScreen
+          firstScreen={{
+            phase: 'failed',
+            turn: [],
+            refused: {
+              kind: 'agentCommandNotRunnable',
+              reason: 'The Claude Code command could not be found on this computer.',
+              providerDetail: 'Command not found: claude'
+            }
+          }}
+          isVisible={false}
+        />
+      </div>
+    </NativeChatVisualOwnerContext.Provider>
+  )
+})

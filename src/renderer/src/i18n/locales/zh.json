@@ -30706,7 +30706,6 @@
       "useNamed": "使用 {{name}}",
       "use": "使用",
       "noMatch": "没有与“{{query}}”匹配的模板",
-      "noMatchLine": "新建一个空白 bot，在首次聊天中告诉它要做什么",
       "blankFor": "为“{{query}}”创建空白 bot",
       "clearSearch": "清除搜索",
       "closeTooltip": "关闭 · Esc",
@@ -31115,7 +31114,8 @@
             "action": "准备笔记"
           }
         }
-      }
+      },
+      "useSearch": "搜索内容会自动填入“身份”栏。"
     },
     "new": {
       "fromTemplate": "模板",
@@ -32057,7 +32057,7 @@
       "retryFailed": "无法重试。请稍后再试",
       "failed": "无法完成设置",
       "tryAgain": "重试",
-      "subtitle": "你的新 bot · 由你的 {{agent}} 驱动",
+      "subtitle": "正在使用 {{agent}} 设置",
       "reading": "正在了解你的工作环境…",
       "read": "了解你的工作环境",
       "notSignedInOnHost": "{{agent}} 未在 {{host}} 上登录。",

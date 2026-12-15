@@ -31043,7 +31043,6 @@
       "useNamed": "使用 {{name}}",
       "use": "使用",
       "noMatch": "沒有符合「{{query}}」的範本",
-      "noMatchLine": "建立一個空白機器人，並在第一次聊天中告訴它用途。",
       "blankFor": "「{{query}}」的空白機器人",
       "clearSearch": "清除搜尋",
       "closeTooltip": "關閉 · Esc",
@@ -31452,7 +31451,8 @@
             "action": "會議準備筆記"
           }
         }
-      }
+      },
+      "useSearch": "搜尋內容會自動填入「身分」欄位。"
     },
     "options": {
       "title": "機器人選項",
@@ -32862,7 +32862,7 @@
       "retryFailed": "無法重試。請稍後再試。",
       "failed": "無法完成設定",
       "tryAgain": "重試",
-      "subtitle": "你的新機器人 · 執行你的 {{agent}}",
+      "subtitle": "正在使用 {{agent}} 設定",
       "reading": "正在瞭解你的環境…",
       "read": "正在瞭解你的環境",
       "notSignedInOnHost": "{{agent}} 尚未在 {{host}} 上登入。",

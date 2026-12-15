@@ -31477,12 +31477,11 @@
       "useNamed": "Utiliser {{name}}",
       "use": "Utiliser",
       "noMatch": "Aucun modèle ne correspond à « {{query}} »",
-      "noMatchLine": "Créez un bot vierge et dites-lui à quoi il sert dans son premier chat.",
       "blankFor": "Bot vierge pour « {{query}} »",
       "clearSearch": "Effacer la recherche",
       "closeTooltip": "Fermer · Esc",
       "fromLink": "Depuis un lien",
-      "search": "Rechercher des modèles",
+      "search": "Chercher un modèle",
       "aboutTemplate": "À propos de {{name}}",
       "allTemplates": "Tous les modèles",
       "filterCategory": "Filtrer par catégorie",
@@ -31886,7 +31885,8 @@
             "action": "Note de préparation"
           }
         }
-      }
+      },
+      "useSearch": "Votre recherche sera reprise dans le champ « Identité »."
     },
     "options": {
       "title": "Options des bots",
@@ -33248,7 +33248,7 @@
       "retryFailed": "Impossible de réessayer. Réessayez dans un instant.",
       "failed": "Impossible de terminer la configuration",
       "tryAgain": "Réessayer",
-      "subtitle": "Votre nouveau bot · utilise votre {{agent}}",
+      "subtitle": "Configuration avec {{agent}}",
       "reading": "Découverte de votre configuration…",
       "read": "Découverte de votre configuration",
       "notSignedInOnHost": "{{agent}} n’est pas connecté sur {{host}}.",

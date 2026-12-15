@@ -31136,7 +31136,6 @@
       "useNamed": "{{name}} 사용",
       "use": "사용",
       "noMatch": "“{{query}}”과(와) 일치하는 템플릿 없음",
-      "noMatchLine": "빈 봇을 시작하고 첫 채팅에서 어떤 용도인지 알려 주세요.",
       "blankFor": "“{{query}}”용 빈 봇",
       "clearSearch": "검색 지우기",
       "closeTooltip": "닫기 · Esc",
@@ -31545,7 +31544,8 @@
             "action": "준비 노트"
           }
         }
-      }
+      },
+      "useSearch": "검색어가 ‘정체성’ 입력란에 자동으로 채워집니다."
     },
     "options": {
       "title": "봇 옵션",
@@ -33098,7 +33098,7 @@
       "retryFailed": "다시 시도할 수 없습니다. 잠시 후 시도하세요.",
       "failed": "설정을 마치지 못했습니다",
       "tryAgain": "다시 시도",
-      "subtitle": "새 봇 · {{agent}} 실행",
+      "subtitle": "{{agent}}로 설정 중",
       "reading": "설정을 파악하는 중…",
       "read": "설정을 파악하는 중",
       "notSignedInOnHost": "{{host}}에서 {{agent}}에 로그인되어 있지 않습니다.",

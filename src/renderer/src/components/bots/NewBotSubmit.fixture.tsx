@@ -94,7 +94,7 @@ function submitReview(
         shortcut(name)
         await new Promise(requestAnimationFrame)
         shortcut(name, true)
-        if (creates() !== 1 || !create.disabled || !create.querySelector('.animate-spin')) {
+        if (creates() !== 1 || !create.disabled || create.getAttribute('aria-busy') !== 'true') {
           throw new Error('Creating must show the busy state and reject repeat submissions')
         }
         return

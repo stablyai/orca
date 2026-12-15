@@ -162,7 +162,7 @@ const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim()
 // Names that keep their capital mid-sentence ("Watches Linear projects", "Watches your Orca workspaces").
 const PROPER_NAMES = new Set([...Object.values(BOT_CONNECTOR_NAMES), 'Orca'])
 const midSentence = (text: string): string =>
-  PROPER_NAMES.has(text.split(' ', 1)[0] ?? '')
+  /^[A-Z]{2}/.test(text) || PROPER_NAMES.has(text.split(' ', 1)[0] ?? '')
     ? text
     : text.charAt(0).toLowerCase() + text.slice(1)
 const sentence = (text: string): string => (/[.!?]$/.test(text) ? text : `${text}.`)
