@@ -139,6 +139,27 @@ export const TerminalColorQueryReplyColorsParam = lazyZodSchema(() =>
   })
 )
 
+/** The host reads sessionOptions in place of launchPreferences, so a profile sent only in
+ *  launchPreferences next to sessionOptions would start Codex without it. */
+export function assertLaunchProfileInSessionOptions(
+  sessionOptions: Record<string, string> | undefined,
+  launchPreferences: { profile?: string } | undefined,
+  context: z.RefinementCtx,
+  field: 'sessionOptions' | 'startupSessionOptions' = 'sessionOptions'
+): void {
+  if (
+    launchPreferences?.profile !== undefined &&
+    sessionOptions !== undefined &&
+    sessionOptions.profile !== launchPreferences.profile
+  ) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: [field],
+      message: `With ${field}, the Codex profile goes in ${field}.profile.`
+    })
+  }
+}
+
 export const AutomaticEnsure = lazyZodSchema(() =>
   z
     .object({
@@ -246,5 +267,6 @@ export const CreateAgentSessionParams: z.ZodType<RuntimeCreateAgentSessionReques
             message: 'Draft delivery requires a non-empty prompt'
           })
         }
+        assertLaunchProfileInSessionOptions(value.sessionOptions, value.launchPreferences, context)
       })
 )
