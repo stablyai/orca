@@ -36,6 +36,12 @@ export function closesFence(line: string, fence: string): boolean {
 }
 
 // Text lines the reader would open a ~~~ fence on encode their third tilde, so a leading `~~` strike delimiter still pairs.
+// Backtick runs encode whole: a backtick fence opens only when no later backtick on the line closes an info string.
 export function escapeFenceLikeLines(markdown: string): string {
-  return markdown.replace(/^( {0,3}~~)~/gm, '$1&#126;')
+  return markdown
+    .replace(/^( {0,3}~~)~/gm, '$1&#126;')
+    .replace(
+      /^( {0,3})(`{3,})(?=[^`\r\n]*\r?$)/gm,
+      (_, indent: string, run: string) => `${indent}${'&#96;'.repeat(run.length)}`
+    )
 }
