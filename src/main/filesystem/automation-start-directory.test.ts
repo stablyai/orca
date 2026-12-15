@@ -1,15 +1,23 @@
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { normalizeAutomationStartDir } from '../../shared/automations/launch/automation-start-directory'
 import { resolveAutomationStartDirectory } from './automation-start-directory'
+
+it('keeps a folder component intact when the CLI and runtime both normalize it', () => {
+  const normalized = normalizeAutomationStartDir('app /')
+
+  expect(normalized).toBe('app ')
+  expect(normalizeAutomationStartDir(normalized)).toBe('app ')
+})
 
 describe('resolveAutomationStartDirectory', () => {
   let fixture: string
   let workspace: string
 
   beforeEach(async () => {
-    fixture = await mkdtemp(join(tmpdir(), 'orca-automation-start-dir-'))
+    fixture = await mkdtemp(join(await realpath(tmpdir()), 'orca-automation-start-dir-'))
     workspace = join(fixture, 'workspace')
     await mkdir(join(workspace, 'packages', 'app'), { recursive: true })
   })

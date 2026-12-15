@@ -2,7 +2,7 @@
 // after start; the run must record that paste's real result, not claim the line carried it.
 import { describe, expect, it, vi } from 'vitest'
 import { execFile } from 'node:child_process'
-import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -143,7 +143,7 @@ function harness(
 }
 
 it('starts the agent process inside the selected existing workspace directory', async () => {
-  const workspace = await mkdtemp(join(tmpdir(), 'orca-automation-terminal-cwd-'))
+  const workspace = await mkdtemp(join(await realpath(tmpdir()), 'orca-automation-terminal-cwd-'))
   try {
     const cwd = join(workspace, 'packages', 'app')
     await mkdir(cwd, { recursive: true })

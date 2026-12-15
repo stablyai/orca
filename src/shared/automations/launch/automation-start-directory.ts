@@ -1,7 +1,7 @@
 import type { Automation } from '../automation-definition'
 
 export function normalizeAutomationStartDir(value: string | null | undefined): string | null {
-  const path = value?.trim().replaceAll('\\', '/') ?? ''
+  const path = value?.replaceAll('\\', '/') ?? ''
   const parts = path.split('/').filter((part) => part && part !== '.')
   if (
     path.startsWith('/') ||

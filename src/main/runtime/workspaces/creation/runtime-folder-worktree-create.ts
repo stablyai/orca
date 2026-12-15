@@ -215,10 +215,10 @@ export async function createRuntimeFolderWorktree(args: {
   let startupTerminal: CreateWorktreeResult['startupTerminal']
   // Main owns failed agent startup too, so its pane can show the reason without a terminal service.
   if (args.startup) {
-    const cwd = request.startupWorkspaceSubdirectory
-      ? await resolveAutomationStartDirectory(worktree.path, request.startupWorkspaceSubdirectory)
-      : request.startupCwd
     try {
+      const cwd = request.startupWorkspaceSubdirectory
+        ? await resolveAutomationStartDirectory(worktree.path, request.startupWorkspaceSubdirectory)
+        : request.startupCwd
       const launchRuntime = args.startupLaunchRuntime
       const terminal = await deps.terminals.createTerminal(`id:${worktree.id}`, {
         command: args.startup.command,

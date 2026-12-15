@@ -325,10 +325,9 @@ export class RuntimeAutomationController {
     expectedOwner: AutomationOwnerPrecondition | undefined,
     operation: AutomationOwnerFenceOperation
   ): void {
-    if (this.store?.assertAutomationOwnerFence) {
-      this.store.assertAutomationOwnerFence({ id, expectedOwner, operation })
-    } else if (expectedOwner) {
-      this.unavailable()
+    if (expectedOwner && !this.store?.assertAutomationOwnerFence) {
+      throw new Error('runtime_unavailable')
     }
+    this.store?.assertAutomationOwnerFence?.({ id, expectedOwner, operation })
   }
 }

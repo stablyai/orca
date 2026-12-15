@@ -114,10 +114,10 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
 
   // Main owns failed agent startup too, keeping its reason visible without a terminal service.
   if (sequencedStartup) {
-    const cwd = request.startupWorkspaceSubdirectory
-      ? await resolveAutomationStartDirectory(worktree.path, request.startupWorkspaceSubdirectory)
-      : request.startupCwd
     try {
+      const cwd = request.startupWorkspaceSubdirectory
+        ? await resolveAutomationStartDirectory(worktree.path, request.startupWorkspaceSubdirectory)
+        : request.startupCwd
       const launchRuntime = args.startupLaunchRuntime
       const terminal = await ports.createTerminal(`id:${worktree.id}`, {
         command: sequencedStartup.command,

@@ -24,6 +24,7 @@ import { toAgentLaunchPreferences } from '../../../../../shared/agent-launch/cho
 import type { AgentLaunchParams } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
 import { agentLaunchFolderWorkspaceCreator } from './agent-launch-folder-workspace-creation'
 import { agentLaunchMovesHostWindow } from './agent-launch-tab-publication'
+import { AutomationStartDirectoryError } from '../../../../filesystem/automation-start-directory'
 
 type WorktreeCreateParams = Extract<
   AgentLaunchParams['target'],
@@ -75,6 +76,8 @@ export function agentLaunchWorkspaceFactory(
           authority: runtime,
           provenance: params.clientAutomationProvenance
         })
+      const startupSubdirectory =
+        automationProvenance && params.automationProvenanceRequest ? cwd : undefined
       // Reserved before creation so a retry can recover; a failed attempt has to release it.
       try {
         const result = await runtime.createManagedWorktree({
@@ -107,8 +110,8 @@ export function agentLaunchWorkspaceFactory(
                 }
               }
             : {}),
-          ...(cwd && automationProvenance && params.automationProvenanceRequest
-            ? { startupWorkspaceSubdirectory: cwd }
+          ...(startupSubdirectory
+            ? { startupWorkspaceSubdirectory: startupSubdirectory }
             : cwd
               ? { startupCwd: cwd }
               : {}),
@@ -131,6 +134,11 @@ export function agentLaunchWorkspaceFactory(
           await waitForStructuredSetup(runtime, result.setupReceipt)
         }
         finishAutomationWorkspaceProvenanceRequest(params.automationProvenanceRequest)
+        if (startupSubdirectory && startupAgent && !result.startupTerminal?.handle) {
+          throw new AutomationStartDirectoryError(
+            result.warning ?? 'Automation workspace was created, but no agent terminal started.'
+          )
+        }
         const warning =
           result.warnings?.reduce(
             (combined, lineage) => combineLaunchWarnings(combined, lineage.message),
