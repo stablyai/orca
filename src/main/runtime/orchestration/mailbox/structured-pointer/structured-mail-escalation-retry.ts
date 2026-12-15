@@ -31,7 +31,8 @@ export function retryStructuredEscalation<TWaiter extends OrchestrationMessageWa
     if (
       admission.authority.ended(mailbox) ||
       deps.host.mailHeld?.(target.sessionId) ||
-      admission.startRetry?.held(mailbox, target.sessionId)
+      admission.startRetry?.held(mailbox, target.sessionId) ||
+      deps.host.chatGone?.(target.sessionId)
     ) {
       return false
     }
