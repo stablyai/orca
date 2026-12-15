@@ -33,6 +33,7 @@ import type { MessageInboxMethods } from './messages/message-inbox'
 import type { BotRequestStoreMethods } from './bot-requests/bot-request-store'
 import type { BotConversationActsForMethods } from './bot-requests/bot-conversation-acts-for-store'
 import type { BotRunResendMethods } from './bot-requests/bot-run-resend-store'
+import type { OwnerInboxEntryStoreMethods } from './owner-inbox/owner-inbox-entry-store'
 import type { BotRequestOutcomeMethods } from './bot-requests/bot-request-outcomes'
 import type { MessageInsertMethods } from './messages/message-insert'
 import type { RoleMailboxDeliveryMethods } from './messages/role-mailbox-delivery'
@@ -75,6 +76,7 @@ export type OrchestrationDbMethods = AttemptObservationStoreMethods &
   BotRequestStoreMethods &
   BotConversationActsForMethods &
   BotRunResendMethods &
+  OwnerInboxEntryStoreMethods &
   MailWakeAttemptStoreMethods &
   BotRequestOutcomeMethods &
   CreateTablesMethods &

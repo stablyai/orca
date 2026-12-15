@@ -38,6 +38,10 @@ export type BotItemQuestionSteps = {
 
 export type BotItemQuickReplyActions = {
   send: (text: string) => BotItemHeldAnswersLimit | null | void
+  /** Takes typed Other… words in place of `send`; false leaves them in their field, the answer not yet taken. */
+  sendOther?: (words: string) => boolean
+  /** Told on each edit of an Other… field; `starting`: the field was empty before it. */
+  otherEdited?: (starting: boolean) => void
   edit: (text: string) => void
   /** A held answer back into the box, its files and skills too, to change and hold again; `plain`:
    *  answers held for an earlier ask, as a comment of its own answering no line. True once the box's

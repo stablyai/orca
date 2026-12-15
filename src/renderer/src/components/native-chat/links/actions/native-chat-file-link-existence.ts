@@ -58,7 +58,8 @@ export function createNativeChatFileLinkExistence(
       const current = getTerminalFileContext(
         host.worktreeId,
         host.worktreePath,
-        host.runtimeEnvironmentId
+        host.runtimeEnvironmentId,
+        host.hostId
       )
       if (
         !current.sourceHostResolved ||

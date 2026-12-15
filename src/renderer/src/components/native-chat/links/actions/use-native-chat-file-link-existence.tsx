@@ -6,6 +6,7 @@ import {
   useRef,
   useSyncExternalStore
 } from 'react'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
@@ -16,6 +17,7 @@ import {
 } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import type { FileLinkExists } from '../../../../../../shared/native-chat/file-access/native-chat-file-link-tree'
 import { useNativeChatFileLinkContext } from './use-native-chat-file-link-context'
+import type { NativeChatFileLinkContext } from './native-chat-file-link-context'
 import {
   createNativeChatFileLinkExistence,
   NativeChatFileLinkExistenceContext
@@ -90,15 +92,25 @@ export function useNativeChatTabFileLinkExistence(
   tabId: string,
   isVisible = true
 ): NativeChatFileLinkExistence | null {
-  const context = useNativeChatFileLinkContext(tabId)
+  return useNativeChatFileLinkExistenceFor(useNativeChatFileLinkContext(tabId), isVisible)
+}
+
+/** Paths in text that opens files through `context` are checked on its workspace's host. */
+export function useNativeChatFileLinkExistenceFor(
+  context: NativeChatFileLinkContext | null,
+  isVisible = true
+): NativeChatFileLinkExistence | null {
   const worktreeId = context?.worktreeId
   const worktreePath = context?.worktreePath
   // Relative paths are checked where they resolve; files are still addressed from the workspace.
   const cwd = context?.pathBase ?? worktreePath
   const runtimeEnvironmentId = context?.runtimeEnvironmentId ?? null
-  const connectionId = useAppStore((s) =>
+  const hostId = context?.hostId
+  const storedConnectionId = useAppStore((s) =>
     worktreeId ? getConnectionIdFromState(s, worktreeId) : null
   )
+  // A selected local host has no SSH connection, whichever host is active.
+  const connectionId = hostId === LOCAL_EXECUTION_HOST_ID ? null : storedConnectionId
   const rawExistence = useMemo(
     () =>
       worktreeId && worktreePath && cwd
@@ -107,10 +119,11 @@ export function useNativeChatTabFileLinkExistence(
             worktreeId,
             worktreePath,
             runtimeEnvironmentId,
+            hostId,
             connectionId
           })
         : null,
-    [connectionId, cwd, runtimeEnvironmentId, worktreeId, worktreePath]
+    [connectionId, cwd, hostId, runtimeEnvironmentId, worktreeId, worktreePath]
   )
   const isVisibleRef = useRef(isVisible)
   const pendingRecheckForRef = useRef<NativeChatFileLinkExistence | null>(null)

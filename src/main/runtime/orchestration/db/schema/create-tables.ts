@@ -14,6 +14,7 @@ import { PEER_RUN_SCHEMA_SQL } from '../peer-runs/peer-run-queue-sql'
 import { WORKER_PRESENCE_SCHEMA_SQL } from '../worker-presence/worker-presence-store'
 import { PAIRED_SERVER_ASKS_SCHEMA_SQL } from '../federation/paired-server-asks-store'
 import { WORKER_BOUND_TERMINAL_SCHEMA_SQL } from '../worker-terminal/worker-bound-terminals'
+import { installOwnerInboxSchema } from '../owner-inbox/owner-inbox-schema'
 
 export function createTables(this: OrchestrationDb): void {
   this.db.exec(
@@ -86,6 +87,7 @@ export function createTables(this: OrchestrationDb): void {
   `)
   this.createMailboxDeliveryIndexesIfPossible()
   this.db.exec(DERIVED_DELIVERY_SCHEMA_SQL)
+  installOwnerInboxSchema(this)
 }
 
 export type CreateTablesMethods = {

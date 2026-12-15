@@ -35520,5 +35520,23 @@
       "hostAsleep": "{{host}} is asleep. These forwards work again once it's woken: open a terminal on it to wake it.",
       "hostNeedsUpdate": "{{host}} needs an update on {{machine}} before these forwards work."
     }
+  },
+  "inbox": {
+    "tab": "Inbox",
+    "countLabel": "{{count}} waiting for you",
+    "answerLabel": "Your answer",
+    "send": "Send",
+    "archiveUnanswered": "Archive without answering",
+    "noWorkspace": "No workspace",
+    "allEmpty": "Nothing is waiting for you across your workspaces.",
+    "readFailed": "Couldn't read your Inbox.",
+    "retry": "Try again",
+    "day": {
+      "today": "Today",
+      "yesterday": "Yesterday"
+    },
+    "questionChanged": "The agent changed this question. Read it again, then answer.",
+    "questionChangedKept": "The agent changed this question. Read it again, then send; your text is kept.",
+    "askerUnavailable": "The agent that asked is no longer running here, so it cannot get your answer. The question stays open."
   }
 }

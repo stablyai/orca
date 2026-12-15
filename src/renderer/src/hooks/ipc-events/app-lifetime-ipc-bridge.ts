@@ -18,6 +18,7 @@ import { installWindowOwnershipAgentLaunchListener } from '@/runtime/window-owne
 import { selectRevealedTabInWorktree } from '@/runtime/window-ownership/window-ownership-tab-reveal'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
 import { emitPeerMailReturnedWindowEvent } from '@/lib/peer-mail-returned-window-event'
+import { emitOwnerInboxChangedWindowEvent } from '@/lib/owner-inbox-changed-window-event'
 import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-window-event'
 import { installBotHostListing } from '@/lib/bot-host-listing'
 import { installSharedBotHostCatalog } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
@@ -128,6 +129,7 @@ export function installAppLifetimeIpcEvents(): () => void {
     window.api.runtime.onPeerMailReturned?.(() =>
       emitPeerMailReturnedWindowEvent(LOCAL_EXECUTION_HOST_ID)
     ),
+    window.api.runtime.onOwnerInboxChanged?.((change) => emitOwnerInboxChangedWindowEvent(change)),
     window.api.runtime.onMcpServersChanged?.(() =>
       emitMcpServersChangedWindowEvent(LOCAL_EXECUTION_HOST_ID)
     )

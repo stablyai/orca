@@ -83,6 +83,20 @@ type CardProps = {
   children?: React.ReactNode
 } & Omit<React.HTMLAttributes<HTMLDivElement>, 'children'>
 
+/** Opaque under the surface's tint so the Activity rail never shows through. */
+export const BOT_ITEM_ACTIVITY_CARD_BACKING = 'relative my-1.5 rounded-[12px] bg-sidebar'
+
+/** The card's own surface; `quiet` for a row that needs nothing. */
+export function botItemActivityCardSurface(quiet: boolean): string {
+  return cn(
+    'rounded-[12px] px-4 py-3.5 outline-none focus:ring-2 focus:ring-ring/50',
+    // In dark, the muted surface: a tint alone lost the card's edge on the page.
+    quiet
+      ? 'bg-foreground/[0.032] inset-ring inset-ring-foreground/[0.045]'
+      : 'bg-foreground/[0.035] inset-ring inset-ring-border dark:bg-muted'
+  )
+}
+
 export const BotItemActivityCard = forwardRef<HTMLDivElement, CardProps>(
   function BotItemActivityCard(
     { avatar, name, heading, at, tag, quiet = false, children, className, ...surface },
@@ -90,20 +104,12 @@ export const BotItemActivityCard = forwardRef<HTMLDivElement, CardProps>(
   ) {
     const hasHeader = Boolean(avatar || name || heading || tag)
     return (
-      // Opaque under the surface's tint so the Activity rail never shows through.
-      <div className="relative my-1.5 rounded-[12px] bg-sidebar">
+      <div className={BOT_ITEM_ACTIVITY_CARD_BACKING}>
         <div
           ref={ref}
           {...surface}
           data-item-activity-card=""
-          className={cn(
-            'rounded-[12px] px-4 py-3.5 outline-none focus:ring-2 focus:ring-ring/50',
-            // In dark, the muted surface: a tint alone lost the card's edge on the page.
-            quiet
-              ? 'bg-foreground/[0.032] inset-ring inset-ring-foreground/[0.045]'
-              : 'bg-foreground/[0.035] inset-ring inset-ring-border dark:bg-muted',
-            className
-          )}
+          className={cn(botItemActivityCardSurface(quiet), className)}
         >
           {hasHeader ? (
             <>

@@ -6,6 +6,7 @@ import {
   BOT_ITEM_WRITE_METHOD_NAMES
 } from '../../../shared/bots/bot-items'
 import { CONNECTOR_POST_METHOD_NAMES } from '../../../shared/connector-action-contract'
+import { OWNER_INBOX_AGENT_METHOD_NAMES } from '../../../shared/owner-inbox/owner-inbox-entry'
 import type { RuntimeOrchestrationEnvelope } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 
 export function createOrchestrationCompatibilityEnvelope(
@@ -45,6 +46,7 @@ const SESSION_EVIDENCE_METHODS: ReadonlySet<string> = new Set([
 ])
 
 const BOT_ITEM_READS: ReadonlySet<string> = new Set(BOT_ITEM_READ_METHOD_NAMES)
+const OWNER_INBOX_AGENT_CALLS: ReadonlySet<string> = new Set(OWNER_INBOX_AGENT_METHOD_NAMES)
 
 function namesChatCaller(method: string): boolean {
   return SESSION_EVIDENCE_METHODS.has(method) || method.startsWith('browser.')
@@ -91,6 +93,12 @@ export class OrchestrationRequestEvidence {
       return Object.keys(evidence).length > 0
         ? { orchestrationCompatibilityEvidence: evidence }
         : {}
+    }
+    // A terminal agent proves its pane, a chat its session; the host takes whichever it can verify.
+    if (OWNER_INBOX_AGENT_CALLS.has(method) && !request.remote) {
+      return {
+        orchestrationCompatibilityEvidence: this.orchestration.orchestrationCompatibilityEvidence
+      }
     }
     return namesChatCaller(method) && !request.remote && this.chatCaller
       ? { orchestrationCompatibilityEvidence: this.chatCaller }

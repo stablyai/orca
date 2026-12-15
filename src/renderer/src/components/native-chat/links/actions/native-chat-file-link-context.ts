@@ -1,3 +1,7 @@
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 import type { TerminalFileOpenDeps } from '@/components/terminal-pane/links/files/terminal-file-open-deps'
 import { nativeChatPathBase } from '../../../../../../shared/native-chat/file-access/native-chat-path-base'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '../../../../lib/workspace/ownership/worktree-runtime-owner'
@@ -18,6 +22,8 @@ export type NativeChatFileLinkContext = {
   worktreeId: string
   worktreePath: string
   runtimeEnvironmentId: string | null
+  /** The host the files were selected on, for a context whose caller names one (the Inbox). */
+  hostId?: ExecutionHostId
   /** The chat's own tab (terminal or agent-session); editor opens place beside its group. */
   sourceTabId?: string
   /** Where relative paths resolve when not worktreePath: a group member's own folder, a
@@ -106,15 +112,59 @@ export function createNativeChatFileLinkContextSelector(tabId: string) {
   }
 }
 
+type WorkspaceFileLinkState = Readonly<
+  Pick<AppState, (typeof FILE_LINK_CONTEXT_INPUT_KEYS)[number]>
+>
+
+/** A workspace's own file-link context on `hostId`, for text no chat tab owns (the Inbox): paths resolve from its folder there. */
+export function createWorkspaceFileLinkContextSelector(
+  worktreeId: string,
+  hostId: ExecutionHostId
+) {
+  let inputs: unknown[] | null = null
+  let context: NativeChatFileLinkContext | null = null
+  return (state: WorkspaceFileLinkState) => {
+    const next = FILE_LINK_CONTEXT_INPUT_KEYS.map((key) => state[key])
+    if (!inputs || next.some((input, index) => input !== inputs?.[index])) {
+      inputs = next
+      context = workspaceContext(state, worktreeId, hostId)
+    }
+    return context
+  }
+}
+
+// No tab: the workspace's directory, not a chat's pinned folder.
+function workspaceContext(
+  state: WorkspaceFileLinkState,
+  worktreeId: string,
+  hostId: ExecutionHostId
+): NativeChatFileLinkContext | null {
+  const resolved = resolveNativeChatFileLinkContextForOwner(state, '', worktreeId, hostId)
+  return (
+    resolved && {
+      worktreeId: resolved.worktreeId,
+      worktreePath: resolved.worktreePath,
+      runtimeEnvironmentId: resolved.runtimeEnvironmentId,
+      hostId: LOCAL_EXECUTION_HOST_ID
+    }
+  )
+}
+
 export function resolveNativeChatFileLinkContextForOwner(
   state: Omit<NativeChatFileLinkState, 'tabsByWorktree'>,
   terminalTabId: string,
-  worktreeId: string | null
+  worktreeId: string | null,
+  hostId?: ExecutionHostId
 ): NativeChatFileLinkContext | null {
   if (!worktreeId) {
     return null
   }
-  const directory = resolveNativeChatTabDirectoryResolution(state, terminalTabId, worktreeId)
+  const directory = resolveNativeChatTabDirectoryResolution(
+    state,
+    terminalTabId,
+    worktreeId,
+    hostId
+  )
   if (directory.status !== 'resolved') {
     return null
   }
@@ -128,7 +178,7 @@ export function resolveNativeChatFileLinkContextForOwner(
   return {
     worktreeId,
     worktreePath,
-    runtimeEnvironmentId: runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId),
+    runtimeEnvironmentId: runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId, hostId),
     sourceTabId: terminalTabId,
     ...(pathBase ? { pathBase } : {})
   }

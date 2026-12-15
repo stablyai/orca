@@ -3,6 +3,7 @@ import type { AgentStatusOrchestrationContext } from '../../../../shared/agent-s
 import { OrcaRuntimeWithVerifyOrchestrationCompatibilityCaller } from '../../orchestration/terminal-authority/verify-orchestration-compatibility-caller'
 import type { OrchestrationCompatibilityTerminalAuthority } from '../../orchestration/terminal-authority/orchestration-compatibility-authority'
 import { createHash } from 'node:crypto'
+import { takeBackUnreadQuestionAnswers } from '../../orchestration/db/owner-inbox/owner-inbox-answer-withdrawal'
 import {
   isTerminalLeafId,
   makePaneKey,
@@ -193,6 +194,8 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
     // receipt-only pane's key comes from.
     const paneKeys = this.collectPaneKeysForPty(ptyId)
     const changed = Boolean(pty.launchToken || pty.launchIncarnationId)
+    const db = this.getOrchestrationDbIfAvailable?.()
+    takeBackUnreadQuestionAnswers(db, pty, receipt, this.notifier)
     this.restoredOrchestrationAuthorityByPtyId.delete(ptyId)
     this.terminalIdentity.setPtyLaunchIdentity(pty, null, null)
     pty.launchAgent = null

@@ -47,6 +47,7 @@ export function nativeChatFileOpenDeps(
     worktreeId: context.worktreeId,
     worktreePath: context.worktreePath,
     runtimeEnvironmentId: context.runtimeEnvironmentId,
+    hostId: context.hostId,
     hostFileOnly: true,
     sourceTabId: context.sourceTabId,
     onOpenFailure: (failure) => showFileLinkOpenFailureToast(target.absolutePath, failure),

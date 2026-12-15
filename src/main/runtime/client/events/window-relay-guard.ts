@@ -88,6 +88,7 @@ export const WINDOW_RELAY_TABLE: { [M in NotifierMethod]-?: WindowRelayRow<M> } 
   closeTerminal: act((_tabId, worktreeId) => ({ worktreeId })),
   closeTerminalPane: act((_tabId, _leafId, worktreeId) => ({ worktreeId })),
   closeTerminalTab: act((_tabId, worktreeId) => ({ worktreeId }), true),
+  ownerInboxChanged: notice((change) => ({ worktreeId: change.worktreeId })),
   workspaceSleepChanged: notice((sleep) => ({ worktreeId: sleep.worktreeId })),
   resumeSleepingAgents: act((worktreeId) => ({ worktreeId }), true),
   terminalFitOverrideChanged: notice((ptyId) => ({ ptyId })),
