@@ -96,7 +96,6 @@ describe('WeixinBridge reply drain', () => {
       host: () => ({}) as never,
       stateStore,
       getClient: () => client,
-      getAccount: () => null,
       listAccountIds: () => [ILINK_BOT_ID],
       getBotForAccount: () => null,
       replyJournal: () => journal,
