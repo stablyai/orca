@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, type CSSProperties } from 'react'
+import { useCallback, useLayoutEffect, useRef, type CSSProperties } from 'react'
 import {
   Columns2,
   Ellipsis,
@@ -23,6 +23,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { cn } from '@/lib/class-names'
+import { isKeyboardOrVirtualFocus } from '@/lib/keyboard/keyboard-input-modality'
 import {
   refreshTabGroupBodyRect,
   registerTabGroupBody
@@ -40,6 +41,29 @@ import {
   focusWorkspaceChatSplitPane,
   removeWorkspaceChatSplitPane
 } from './workspace-chat-split-actions'
+
+function useChatSplitToggle(entry: ShownNativeChatSurfaceEntry, split: WorkspaceChatSplit) {
+  const toggleButton = useRef<HTMLButtonElement>(null)
+  const menuButton = useRef<HTMLButtonElement>(null)
+  const restoring = useRef(false)
+  useLayoutEffect(() => {
+    if (restoring.current && !split.expanded) {
+      restoring.current = false
+      // Restoring a narrow pane hides the inline button.
+      if (!toggleButton.current?.getClientRects().length) {
+        menuButton.current?.focus({ preventScroll: true })
+      }
+    }
+  }, [split.expanded])
+  const toggle = () => {
+    focusWorkspaceChatSplitPane(entry)
+    if (useWorkspaceChatSplitStore.getState().split === split) {
+      restoring.current = !!split.expanded && isKeyboardOrVirtualFocus()
+      useWorkspaceChatSplitStore.setState({ split: { ...split, expanded: !split.expanded } })
+    }
+  }
+  return { toggleButton, menuButton, toggle }
+}
 
 function WorkspaceChatSplitPane({
   entry,
@@ -83,18 +107,10 @@ function WorkspaceChatSplitPane({
   const chatName = entry.tab.customLabel || entry.tab.generatedLabel || entry.tab.label
   const identity = [workspaceName, hostName, chatName].filter(Boolean).join(' · ')
   const menuLabel = t('workspaceChatSplit.actions', 'Chat actions for {{name}}', { name: identity })
+  const { toggleButton, menuButton, toggle } = useChatSplitToggle(entry, split)
   const actions = [
-    {
-      icon: ExpandIcon,
-      label: expandLabel,
-      run: () => {
-        focusWorkspaceChatSplitPane(entry)
-        if (useWorkspaceChatSplitStore.getState().split === split) {
-          useWorkspaceChatSplitStore.setState({ split: { ...split, expanded: !split.expanded } })
-        }
-      }
-    },
-    { icon: X, label: removeLabel, run: () => removeWorkspaceChatSplitPane(entry) }
+    { id: 'toggle', icon: ExpandIcon, label: expandLabel, run: toggle },
+    { id: 'remove', icon: X, label: removeLabel, run: () => removeWorkspaceChatSplitPane(entry) }
   ]
   return (
     <section className="@container/chat-pane flex min-h-0 min-w-0 flex-1 flex-col bg-background text-foreground">
@@ -123,10 +139,16 @@ function WorkspaceChatSplitPane({
           </span>
         </Button>
         <div className="flex @max-[10rem]/chat-pane:hidden">
-          {actions.map(({ icon: Icon, label, run }) => (
-            <Tooltip key={label}>
+          {actions.map(({ id, icon: Icon, label, run }) => (
+            <Tooltip key={id}>
               <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon-xs" aria-label={label} onClick={run}>
+                <Button
+                  ref={id === 'toggle' ? toggleButton : undefined}
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={label}
+                  onClick={run}
+                >
                   <Icon />
                 </Button>
               </TooltipTrigger>
@@ -141,6 +163,7 @@ function WorkspaceChatSplitPane({
             <TooltipTrigger asChild>
               <DropdownMenuTrigger asChild>
                 <Button
+                  ref={menuButton}
                   variant="ghost"
                   size="icon-xs"
                   className="h-8.5 @max-[5rem]/chat-pane:w-full @min-[10rem]/chat-pane:hidden"
@@ -154,13 +177,24 @@ function WorkspaceChatSplitPane({
               {menuLabel}
             </TooltipContent>
           </Tooltip>
-          <DropdownMenuContent align="end" className="max-w-80">
+          <DropdownMenuContent
+            align="end"
+            className="max-w-80"
+            onCloseAutoFocus={(event) => {
+              // Expanding from the menu hides its trigger. Wait for the menu to release focus.
+              const button = toggleButton.current
+              if (isKeyboardOrVirtualFocus() && button?.getClientRects().length) {
+                event.preventDefault()
+                button.focus({ preventScroll: true })
+              }
+            }}
+          >
             <DropdownMenuItem onSelect={() => focusWorkspaceChatSplitPane(entry)}>
               <span className="min-w-0 whitespace-normal break-words">{identity}</span>
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            {actions.map(({ icon: Icon, label, run }) => (
-              <DropdownMenuItem key={label} onSelect={run}>
+            {actions.map(({ id, icon: Icon, label, run }) => (
+              <DropdownMenuItem key={id} onSelect={run}>
                 <Icon />
                 {label}
               </DropdownMenuItem>

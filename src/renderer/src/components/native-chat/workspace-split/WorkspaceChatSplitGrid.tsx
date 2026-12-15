@@ -69,9 +69,10 @@ export function WorkspaceChatSplitGrid({
       const clamp = (value: number) => Math.max(min, Math.min(max, value))
       const active = drag?.axis === axis && drag.index === index
       const equal = index / total
+      const saved = split.dividers?.[axis]?.[index] ?? equal
       const commit = (value: number) => {
         const clamped = clamp(Math.abs(value - equal) < 1e-10 ? equal : value)
-        if (clamped === (split.dividers?.[axis]?.[index] ?? equal)) {
+        if (clamped === saved) {
           return
         }
         const next = edges.slice()
@@ -86,14 +87,18 @@ export function WorkspaceChatSplitGrid({
           split: { ...split, dividers: sizes.columns || sizes.rows ? sizes : undefined }
         })
       }
-      const pointerPosition = (event: PointerEvent<HTMLDivElement>, offset: number) => {
+      const pointerPosition = (event: PointerEvent<HTMLDivElement>, gesture: Drag) => {
+        // Returning to the starting coordinate must preview the saved ratio, even inside the snap zone.
+        const coordinate = column ? event.clientX : event.clientY
+        if (coordinate === gesture.start) {
+          return saved
+        }
         const rect = event.currentTarget.parentElement!.getBoundingClientRect()
         const available = (column ? rect.width : rect.height) - (total - 1)
-        const pixel = column ? event.clientX - rect.left : event.clientY - rect.top
         if (available <= 0) {
-          return position
+          return saved
         }
-        const edge = pixel - i - offset
+        const edge = coordinate - (column ? rect.left : rect.top) - i - gesture.offset
         // Keep fractional equal positions reachable even during fine adjustment.
         const tolerance = event.altKey ? 0.5 : SNAP_PX
         return clamp(Math.abs(edge - equal * available) <= tolerance ? equal : edge / available)
@@ -183,19 +188,15 @@ export function WorkspaceChatSplitGrid({
               if (event.buttons === 0) {
                 stopDrag()
               } else {
-                setDrag({ ...drag, position: pointerPosition(event, drag.offset) })
+                setDrag({ ...drag, position: pointerPosition(event, drag) })
               }
             }
           }}
           onPointerUp={(event) => {
             if (active && event.pointerId === drag.pointerId && releaseDrag.current) {
-              // A fractional track can round to a different ratio even when the pointer did not move.
-              const moved = (column ? event.clientX : event.clientY) !== drag.start
-              const value = moved ? pointerPosition(event, drag.offset) : null
+              const value = pointerPosition(event, drag)
               stopDrag()
-              if (value !== null) {
-                commit(value)
-              }
+              commit(value)
             }
           }}
           onPointerCancel={(event) => {
