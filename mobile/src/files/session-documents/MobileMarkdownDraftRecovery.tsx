@@ -11,6 +11,8 @@ import {
 } from '../../drafts/markdown-draft-recovery'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 
+const DISCOVERY_RETRY_DELAYS_MS = [1_000, 3_000, 10_000] as const
+
 export function MobileMarkdownDraftRecovery({
   hostId,
   executionHost,
@@ -38,17 +40,30 @@ export function MobileMarkdownDraftRecovery({
 
   useEffect(() => {
     let active = true
-    void loadMissingMarkdownDrafts(scope, openTabIds)
-      .then((loaded) => {
-        if (active && loaded) {
-          setDrafts(loaded)
-        }
-      })
-      .catch((error: unknown) =>
+    let retry: ReturnType<typeof setTimeout> | undefined
+
+    async function discover(attempt: number) {
+      const loaded = await loadMissingMarkdownDrafts(scope, openTabIds).catch((error: unknown) => {
         console.warn('[markdown-drafts] Could not load saved edits', error)
-      )
+        return undefined
+      })
+      if (!active) {
+        return
+      }
+      if (loaded !== undefined) {
+        setDrafts(loaded)
+        return
+      }
+      const delay = DISCOVERY_RETRY_DELAYS_MS[attempt]
+      if (delay !== undefined) {
+        retry = setTimeout(() => void discover(attempt + 1), delay)
+      }
+    }
+
+    void discover(0)
     return () => {
       active = false
+      clearTimeout(retry)
     }
   }, [openTabIds, scope])
 

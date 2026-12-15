@@ -50,7 +50,7 @@ async function withWorkspaceIndex(
 async function updateIndex(
   backend: DurableDraftRowBackend,
   location: MarkdownDraftLocation,
-  keep: boolean
+  action: 'register' | 'refresh' | 'remove'
 ): Promise<boolean> {
   const result = await backend.read()
   if (!result.ok) {
@@ -58,8 +58,8 @@ async function updateIndex(
   }
   const entries = indexSchema.safeParse(result.value).data ?? []
   const at = entries.findIndex((entry) => entry.tabId === location.tabId)
-  if (keep) {
-    if (entries[at]?.path === location.path) {
+  if (action !== 'remove') {
+    if (action === 'register' && entries[at]?.path === location.path) {
       return true
     }
     const entry = { tabId: location.tabId, path: location.path }
@@ -85,7 +85,7 @@ export function markdownRecoveryBackend(
   async function register() {
     if (!indexed) {
       indexed = await withWorkspaceIndex(workspaceKey, (index) =>
-        updateIndex(index, location, true)
+        updateIndex(index, location, 'register')
       ).catch(() => false)
     }
   }
@@ -105,14 +105,20 @@ export function markdownRecoveryBackend(
         }
         indexed = false
         await withWorkspaceIndex(workspaceKey, (index) =>
-          updateIndex(index, location, false)
+          updateIndex(index, location, 'remove')
         ).catch(() => false)
         return true
       }
       // Index first: a crash can leave a pointer without a draft, which discovery ignores.
       await register()
-      // Keep ordinary tab recovery available even when its index write fails.
-      return (await draft.write(value)) && indexed
+      if (!(await draft.write(value))) {
+        return false
+      }
+      // The store expires rows by write time, so refresh the index after its draft.
+      indexed = await withWorkspaceIndex(workspaceKey, (index) =>
+        updateIndex(index, location, 'refresh')
+      ).catch(() => false)
+      return indexed
     }
   }
 }
@@ -135,9 +141,15 @@ export async function loadMissingMarkdownDrafts(
       .filter(({ tabId }) => !open.has(tabId))
       .map(async (entry) => {
         const result = await pageDraftRowBackend(markdownTabDraftKey(scope, entry.tabId)).read()
-        const draft = result.ok ? documentEditDraftSchema.safeParse(result.value).data : undefined
+        if (!result.ok) {
+          return undefined
+        }
+        const draft = documentEditDraftSchema.safeParse(result.value).data
         return draft ? { ...entry, ...draft } : null
       })
   )
-  return drafts.filter((draft) => draft !== null).sort((a, b) => b.savedAt - a.savedAt)
+  if (drafts.includes(undefined)) {
+    return undefined
+  }
+  return drafts.filter((draft) => draft != null).sort((a, b) => b.savedAt - a.savedAt)
 }
