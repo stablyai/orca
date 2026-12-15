@@ -1,0 +1,26 @@
+import { describe, expect, it } from 'vitest'
+import { withClaudeArtifactChoice } from './claude-artifact-env'
+
+const launchEnv = { PATH: '/bin' }
+
+describe('withClaudeArtifactChoice', () => {
+  it('sends Artifact tools on when the user did not set the variable', () => {
+    expect(withClaudeArtifactChoice(launchEnv, undefined, true, 'linux')).toEqual({
+      PATH: '/bin',
+      CLAUDE_CODE_ARTIFACT: '1'
+    })
+  })
+
+  it('sends Artifact tools off when the user did not set the variable', () => {
+    expect(withClaudeArtifactChoice(launchEnv, undefined, false, 'linux')).toEqual({
+      PATH: '/bin',
+      CLAUDE_CODE_ARTIFACT: '0'
+    })
+  })
+
+  it('leaves the launch environment unchanged when the user already set the variable', () => {
+    expect(
+      withClaudeArtifactChoice(launchEnv, { CLAUDE_CODE_ARTIFACT: 'user' }, true, 'linux')
+    ).toEqual({ PATH: '/bin' })
+  })
+})
