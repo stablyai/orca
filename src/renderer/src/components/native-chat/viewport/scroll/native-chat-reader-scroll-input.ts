@@ -11,7 +11,10 @@ import {
   nativeChatFindGeometry,
   nativeChatFindScrollDelta
 } from '../find/native-chat-find-visibility'
-import { nativeChatReadableViewportRect } from './use-native-chat-viewport-inset'
+import {
+  isHiddenTranscriptPress,
+  nativeChatReadableViewportRect
+} from './use-native-chat-viewport-inset'
 
 const READER_SCROLL_KEYS = new Set([
   'ArrowUp',
@@ -139,8 +142,8 @@ export function nativeChatReaderScrollInputHandlers({
         report({ kind: 'scrollbar-press' }, event)
         return
       }
-      // A press on content hidden under the dock (cancelled by the viewport guard) is no reading.
-      if (event.defaultPrevented) {
+      // A press on content hidden under the dock is no reading.
+      if (isHiddenTranscriptPress(event.nativeEvent)) {
         return
       }
       onReaderAct?.()

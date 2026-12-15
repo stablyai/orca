@@ -239,15 +239,18 @@ describe('useNativeChatViewportInset', () => {
     press(link, 'pointerdown', 600)
     document.removeEventListener('pointerdown', onDocumentPointerDown)
     expect(reachedDocument).toEqual([true])
-    // A hidden click is stopped at the transcript, and outside-click listeners get a plain click instead.
-    const documentClicks: (EventTarget | null)[] = []
-    const onDocumentClick = (event: Event): void => {
-      documentClicks.push(event.target)
+    // Hidden mousedown/click are stopped at the transcript; outside listeners get a plain one instead.
+    const documentPresses: string[] = []
+    const onDocumentPress = (event: Event): void => {
+      documentPresses.push(`${event.type}:${event.target === document.documentElement}`)
     }
-    document.addEventListener('click', onDocumentClick)
+    document.addEventListener('mousedown', onDocumentPress)
+    document.addEventListener('click', onDocumentPress)
+    press(link, 'mousedown', 600)
     press(link, 'click', 600)
-    document.removeEventListener('click', onDocumentClick)
-    expect(documentClicks).toEqual([document.documentElement])
+    document.removeEventListener('mousedown', onDocumentPress)
+    document.removeEventListener('click', onDocumentPress)
+    expect(documentPresses).toEqual(['mousedown:true', 'click:true'])
     // The scroller's own presses (its scrollbar) still work under the dock.
     expect(press(scroller, 'mousedown', 600)).toBe(true)
   })

@@ -41,7 +41,7 @@ export function nativeChatReadableViewportRect(scroller: Element): DOMRect {
 
 /** A press on extended-transcript content hidden under the dock: the mask keeps that content
  *  hit-testable (so wheel input there still scrolls), but it must not act on presses. */
-function isHiddenTranscriptPress(event: MouseEvent): boolean {
+export function isHiddenTranscriptPress(event: MouseEvent): boolean {
   const target = event.target
   if (!(target instanceof Element)) {
     return false
@@ -144,13 +144,15 @@ export function useNativeChatViewportInset({
           return
         }
         event.stopPropagation()
-        if (event.type === 'click') {
-          // Popovers dismiss on the outside click; hand them one outside any React tree.
-          const { clientX, clientY, button } = event
-          scroller.ownerDocument.documentElement.dispatchEvent(
-            new MouseEvent('click', { bubbles: true, clientX, clientY, button })
-          )
+        // Outside-dismiss logic (Radix popovers track mousedown and click) still needs the press;
+        // hand it one outside any React tree.
+        const { type, clientX, clientY, button } = event
+        if (type === 'contextmenu') {
+          return
         }
+        scroller.ownerDocument.documentElement.dispatchEvent(
+          new MouseEvent(type, { bubbles: true, clientX, clientY, button })
+        )
       }
     }
     const presses = new AbortController()
