@@ -260,14 +260,14 @@ export const getCmdJQuickActions = createLocalizedCatalog((): CmdJQuickAction[] 
     icon: ExternalLink,
     verbKeywords: ['skydive', 'open skydive'],
     isAvailable: (ctx) =>
-      ctx.runtimeMode === 'local-desktop' && window.api.shell.openSkydive
+      ctx.openSkydive
         ? { available: true }
         : { available: false, reason: 'client-action-unsupported' },
     run: async (ctx) => {
-      if (ctx.runtimeMode !== 'local-desktop' || !window.api.shell.openSkydive) {
+      if (!ctx.openSkydive) {
         return { status: 'unavailable', reason: 'client-action-unsupported' }
       }
-      if (!(await window.api.shell.openSkydive())) {
+      if (!(await ctx.openSkydive())) {
         throw new Error(
           translate(
             'skydive.launchFailed',

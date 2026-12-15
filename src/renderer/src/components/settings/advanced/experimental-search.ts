@@ -14,6 +14,10 @@ export function sharedCodexServersSettingAvailable(): boolean {
   return !isWebClientLocation()
 }
 
+export function skydiveSettingAvailable(): boolean {
+  return typeof window !== 'undefined' && typeof window.api?.shell?.openSkydive === 'function'
+}
+
 export const getExperimentalSearchEntry = createLocalizedCatalog(
   () =>
     ({
@@ -101,6 +105,19 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
             'worktrees'
           )
         ]
+      },
+      skydive: {
+        title: translate('skydive.settingTitle', 'Skydive launcher'),
+        description: translate(
+          'skydive.settingDescription',
+          'Add Open Skydive to the Jump Palette on this Mac. Skydive can see your screen when active.'
+        ),
+        keywords: translateSearchKeyword(
+          'auto.components.settings.experimental.search.0d24759f14',
+          'experimental',
+          { aliases: ['Skydive', 'ChatGPT', 'OpenAI'] }
+        ),
+        targetSectionId: 'experimental-skydive'
       },
       sharedCodexServers: {
         title: translate(
@@ -221,7 +238,9 @@ function isOptInOnlyExperimentKey(key: string): key is OptInOnlyExperimentKey {
 const getAvailableExperimentalSearchEntries = createLocalizedCatalog(
   (): [string, SettingsSearchEntry][] =>
     Object.entries(getExperimentalSearchEntry()).filter(
-      ([key]) => key !== 'sharedCodexServers' || sharedCodexServersSettingAvailable()
+      ([key]) =>
+        (key !== 'sharedCodexServers' || sharedCodexServersSettingAvailable()) &&
+        (key !== 'skydive' || skydiveSettingAvailable())
     )
 )
 

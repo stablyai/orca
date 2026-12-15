@@ -35355,6 +35355,8 @@
     }
   },
   "skydive": {
+    "settingTitle": "Skydive 실행기",
+    "settingDescription": "이 Mac의 점프 팔레트에 ‘Skydive 열기’를 추가합니다. Skydive가 활성화되면 화면을 볼 수 있습니다.",
     "open": "Skydive 열기",
     "description": "Skydive가 활성화되면 Mac 화면을 볼 수 있습니다.",
     "launchFailed": "Skydive를 열 수 없습니다. Mac용 ChatGPT에서 Skydive를 설정한 후 다시 시도하세요."

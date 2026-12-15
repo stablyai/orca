@@ -172,7 +172,7 @@ export function registerShellHandlers(
   )
 
   registerForwardedUrlOpenHandler(ipc)
-  registerSkydiveOpenHandler(ipc)
+  registerSkydiveOpenHandler(ipc, () => store.getSettings().experimentalSkydive === true)
 
   ipc.handle('shell:openUrl', (_event, rawUrl: string) => {
     let parsed: URL

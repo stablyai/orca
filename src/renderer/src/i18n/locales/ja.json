@@ -35347,6 +35347,8 @@
     }
   },
   "skydive": {
+    "settingTitle": "Skydive ランチャー",
+    "settingDescription": "この Mac のジャンプパレットに「Skydive を開く」を追加します。Skydive は動作中に画面を見ることができます。",
     "open": "Skydive を開く",
     "description": "Skydive は動作中に Mac の画面を見ることができます。",
     "launchFailed": "Skydive を開けませんでした。Mac 版 ChatGPT で Skydive を設定し、もう一度お試しください。"

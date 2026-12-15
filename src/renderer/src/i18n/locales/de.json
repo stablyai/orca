@@ -35344,6 +35344,8 @@
     }
   },
   "skydive": {
+    "settingTitle": "Skydive-Startoption",
+    "settingDescription": "Fügt „Skydive öffnen“ zur Sprungpalette auf diesem Mac hinzu. Wenn Skydive aktiv ist, kann es deinen Bildschirm sehen.",
     "open": "Skydive öffnen",
     "description": "Wenn Skydive aktiv ist, kann es den Bildschirm deines Mac sehen.",
     "launchFailed": "Skydive konnte nicht geöffnet werden. Richte Skydive in ChatGPT für Mac ein und versuche es erneut."

@@ -35988,6 +35988,8 @@
     }
   },
   "skydive": {
+    "settingTitle": "Inicializador do Skydive",
+    "settingDescription": "Adiciona “Abrir o Skydive” à paleta de navegação deste Mac. Quando ativo, o Skydive pode ver sua tela.",
     "open": "Abrir o Skydive",
     "description": "Quando ativo, o Skydive pode ver a tela do seu Mac.",
     "launchFailed": "Não foi possível abrir o Skydive. Configure o Skydive no ChatGPT para Mac e tente novamente."

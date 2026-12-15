@@ -50,6 +50,7 @@ export type CmdJQuickActionContext = {
   openCreateWorkspace: () => void
   deleteActiveWorkspace: () => void
   openAddQuickCommand: () => void
+  openSkydive?: () => Promise<boolean>
   canSplitActiveChat?: boolean
   splitActiveChat?: (direction: NativeChatSplitDirection) => boolean
   /** The active group's editor file that Reload File from Disk would act on, if any. */
@@ -194,6 +195,10 @@ export function buildCmdJQuickActionContext(args: {
     openCreateWorkspace: args.openCreateWorkspace,
     deleteActiveWorkspace: args.deleteActiveWorkspace,
     openAddQuickCommand: args.openAddQuickCommand,
+    openSkydive:
+      runtimeMode === 'local-desktop' && args.state.settings?.experimentalSkydive === true
+        ? window.api.shell.openSkydive
+        : undefined,
     canSplitActiveChat: canRunNativeChatSplitTarget(args.state, activeChatTarget),
     splitActiveChat: (direction) =>
       runActiveNativeChatSplit(activeWorktreeId, activeGroupId, direction),

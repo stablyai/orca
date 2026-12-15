@@ -35347,6 +35347,8 @@
     }
   },
   "skydive": {
+    "settingTitle": "Skydive başlatıcısı",
+    "settingDescription": "Bu Mac’te atlama paletine “Skydive’ı aç” komutunu ekler. Skydive etkinken ekranınızı görebilir.",
     "open": "Skydive’ı aç",
     "description": "Skydive etkinken Mac ekranınızı görebilir.",
     "launchFailed": "Skydive açılamadı. Mac için ChatGPT’de Skydive’ı ayarlayıp tekrar deneyin."

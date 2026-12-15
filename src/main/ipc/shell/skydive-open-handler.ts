@@ -2,12 +2,16 @@ import { runProcess } from '@orca/process-host'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { isFullTrustWindowSender } from '../../window/app-window-registry'
 
-export function registerSkydiveOpenHandler(ipc: IpcHandleRegistrar): void {
+export function registerSkydiveOpenHandler(
+  ipc: IpcHandleRegistrar,
+  isEnabled: () => boolean
+): void {
   ipc.handle('shell:openSkydive', async (event): Promise<boolean> => {
     if (
       process.platform !== 'darwin' ||
       !isFullTrustWindowSender(event.sender) ||
-      event.senderFrame !== event.sender.mainFrame
+      event.senderFrame !== event.sender.mainFrame ||
+      !isEnabled()
     ) {
       return false
     }

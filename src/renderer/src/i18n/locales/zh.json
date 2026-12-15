@@ -35347,6 +35347,8 @@
     }
   },
   "skydive": {
+    "settingTitle": "Skydive 启动器",
+    "settingDescription": "将“打开 Skydive”添加到这台 Mac 的跳转面板。Skydive 启用时可以看到你的屏幕。",
     "open": "打开 Skydive",
     "description": "Skydive 启用时可以看到你的 Mac 屏幕。",
     "launchFailed": "无法打开 Skydive。请在 Mac 版 ChatGPT 中设置 Skydive，然后重试。"

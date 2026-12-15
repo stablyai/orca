@@ -8,10 +8,11 @@ import { matchesSettingsSearch } from '../search/settings-search'
 import {
   getExperimentalSearchEntry,
   sharedCodexServersSettingAvailable,
+  skydiveSettingAvailable,
   type OptInOnlyExperimentVisibility
 } from './experimental-search'
 import { HiddenExperimentalGroup } from './HiddenExperimentalGroup'
-import { NumberField } from '../form-controls/SettingsFormControls'
+import { NumberField, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentDashboardExperimentalSetting } from '../../dashboard/settings/AgentDashboardExperimentalSetting'
 import { EphemeralVmsExperimentalSetting } from '../virtual-machines/recipes/EphemeralVmsExperimentalSetting'
@@ -44,6 +45,7 @@ export function ExperimentalPane({
   const t = useTranslate()
   const searchQuery = useAppStoreKey('settingsSearchQuery')
   const showPet = matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().pet])
+  const skydive = getExperimentalSearchEntry().skydive
   const showAgentDashboard =
     optInOnlyExperimentRows.agentDashboard &&
     matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().agentDashboard])
@@ -173,6 +175,18 @@ export function ExperimentalPane({
                 />
               </div>
             ) : null}
+          </SearchableSetting>
+        ) : null}
+
+        {skydiveSettingAvailable() ? (
+          <SearchableSetting id={skydive.targetSectionId} {...skydive}>
+            <SettingsSwitchRow
+              setting="experimentalSkydive"
+              label={skydive.title}
+              description={skydive.description}
+              checked={settings.experimentalSkydive === true}
+              onChange={(checked) => updateSettings({ experimentalSkydive: checked })}
+            />
           </SearchableSetting>
         ) : null}
 
