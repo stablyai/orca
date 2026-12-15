@@ -21,11 +21,11 @@ import {
 } from './journal-sql-usage-limit-lookup'
 import {
   latestRequestBoundary,
-  readUsageLimitChain,
   usageLimitCutForBoundary,
   type LatestRequestBoundary
 } from './journal-sql-status-cuts'
 
+import { readUsageLimitChain } from './journal-sql-quota-chain'
 function turnSignedOut(state: JournalSqlStatusContext, turnItemId: string, floor: number): boolean {
   const row = state.scope.db
     .prepare(
@@ -163,10 +163,14 @@ export function readJournalSqlSignedOutContinue(
       ) {
         return null
       }
+      const lineage = readUsageLimitChain(state, prev.item.itemId, prev.position)
+      if (lineage.bounded) {
+        return null
+      }
       const fence = state.itemFence(prev.item.itemId)
       return {
         turnItemId: prev.item.itemId,
-        chain: readUsageLimitChain(state, prev.item.itemId, prev.position).chain,
+        chain: lineage.chain,
         ...(fence === undefined ? {} : { fence }),
         ...(limit.resetsAt !== undefined ? { resetsAt: limit.resetsAt } : {}),
         turnEndedAt: prevTurn.completedAt ?? prev.item.recoveredAt,

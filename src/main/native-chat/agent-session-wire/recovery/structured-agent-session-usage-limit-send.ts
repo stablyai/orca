@@ -6,6 +6,7 @@ import {
   type SwitchReset,
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
+import { sameQuotaLineage } from './structured-agent-session-switch-eligibility'
 import { RestartContinuationSupersededError } from './structured-agent-session-restart-continuation'
 import type { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import type { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
@@ -81,6 +82,11 @@ export async function sendUsageLimitContinue(args: {
   }
   const selectionUsable = () => {
     const record = deps.host.store.getRecord(id)
+    if (cut.quota) {
+      return (
+        !!record && !!deps.host.usageLimitAutoContinue?.usableStartAccount?.(record, deps.now())
+      )
+    }
     return (
       !holds.hasUsableSelection(id, cut) ||
       (record &&
@@ -114,6 +120,7 @@ export async function sendUsageLimitContinue(args: {
         const current = read && holds.withSwitchReset(id, read)
         if (
           !current ||
+          !sameQuotaLineage(current, cut) ||
           attemptIdentity(current) !== attemptIdentity(cut) ||
           !eligible(id, current) ||
           (await holds.moveBlocked(id, current)) ||

@@ -2,16 +2,41 @@
 // account is another than the one its cut hit. Each account's (and group's) last known reset is
 // kept, so moving to an account still out of quota on the same group waits instead of releasing.
 
+import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
+import type { HostUsageLimitCut } from './structured-agent-session-usage-limit-chain'
+import type { usageLimitCutLaunch } from './structured-agent-session-usage-limit-relaunch'
 import { agyRecordQuotaGroup } from '../../../antigravity/agy-quota-group'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 
 /** A move to another saved account in the same home; `limitedUntil` when that account is still out. */
-export type UsageLimitSavedAccountMove = { account: string; limitedUntil?: number }
+export type UsageLimitSavedAccountMove = {
+  account: string
+  limitedUntil?: number
+  scheduledReset?: number
+}
 
 export class UsageLimitSavedAccountResets {
   private readonly resets = new Map<string, number>()
   private readonly agyGroups = new Map<string, { cursor: string | undefined; group: string }>()
 
+  noteLaunch(
+    id: string,
+    record: AgentSessionRecord | null,
+    auto: StructuredAgentSessionHostDeps['usageLimitAutoContinue'],
+    limited: Omit<HostUsageLimitCut, 'chain'>,
+    hit: ReturnType<typeof usageLimitCutLaunch>,
+    now: number
+  ) {
+    const normalizedHitAccountId =
+      record && hit.accountId !== undefined
+        ? (auto?.normalizeHitAccountId?.(record.provider, hit.accountId) ?? hit.accountId)
+        : hit.accountId
+    const savedGroup = this.groupFor(id, record)
+    if (record && !limited.signedOut && (hit.route === 'managed' || hit.route === 'system')) {
+      this.note(record.provider, normalizedHitAccountId, limited.resetsAt, savedGroup, now)
+    }
+    return { normalizedHitAccountId, savedGroup }
+  }
   groupFor(
     id: string,
     record: Pick<AgentSessionRecord, 'provider' | 'providerHandleChain'> | null | undefined

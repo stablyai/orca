@@ -128,6 +128,7 @@ export function createHostAutomaticSwitchAdapters(
     return {
       provider,
       label,
+      accountCount: () => deps.settings()[`${provider}ManagedAccounts`]?.length ?? 0,
       pendingMutation: () =>
         inFlightSwitch ?? deps.hostAccountSelection(provider)?.whenAccountMutationIdle(),
       historyTarget: () => hostSelectionId(provider, deps.settings()),
@@ -195,9 +196,7 @@ export function createHostAutomaticSwitchAdapters(
             }
           )
         } finally {
-          if (inFlightSwitch === flight) {
-            inFlightSwitch = null
-          }
+          inFlightSwitch = null
           releaseFlight()
         }
       }

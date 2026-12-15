@@ -1,3 +1,5 @@
+import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
+import type { RecoveryTranscriptReader } from './account-recovery-history'
 import {
   nextAutomaticAccountSwitchState,
   type AutomaticAccountSwitchSettings
@@ -8,6 +10,7 @@ import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import { usageLimitCutLaunch } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import { hostSelectionId } from './host-account-mutation-queue'
 import type {
+  AccountSwitchSettings,
   AutomaticAccountSwitchSkipReason,
   ManagedAccountLane
 } from './automatic-switch-reason'
@@ -155,6 +158,7 @@ export type AutomaticAccountSwitchResult =
       skippedReasons?: readonly AutomaticAccountSwitchSkip[]
     })
   | {
+      recovered?: ReadonlyMap<AutomaticAccountSwitchCut, number>
       reasons: readonly AutomaticAccountSwitchSkip[]
       /** Not decided this attempt (agy was busy): the sweep tries them again. Never also in `reasons`. */
       deferred?: readonly AutomaticAccountSwitchCut[]
@@ -210,6 +214,7 @@ export type AutomaticSwitchAdapter = {
   label: string
   after(): number
   idle(): boolean
+  accountCount?: () => number
   pendingMutation?: () => Promise<void> | undefined
   stateKey(now: number): string
   /** Display only: true when another saved account could take a limited chat over. */
@@ -250,3 +255,22 @@ export type AccountSwitchStatePatch = Pick<
   AutomaticAccountSwitchSettings,
   'accountCooldowns' | 'automaticAccountSwitchHandledCuts'
 >
+
+export type ManagedSwitchDeps = {
+  lane: ManagedAccountLane
+  settings: () => AccountSwitchSettings
+  saveState: (patch: AccountSwitchStatePatch) => void
+  rateLimits: Pick<RateLimitService, 'cachedAccountUsage'> | null
+  markSignedOut?: (accountId: string, signedOutAt: number) => Promise<void> | void
+  launchEnv: () => NodeJS.ProcessEnv
+  launchHome: (record: AgentSessionRecord) => Promise<AgentSessionAccountHome | null>
+  hostLaunchHome?: () => Promise<AgentSessionAccountHome | null>
+  deferChatHistory?: boolean
+  transcript: RecoveryTranscriptReader
+  canPrepare: () => boolean
+  select: (
+    id: string,
+    beforeCommit: (stillIdle: () => boolean) => void
+  ) => Promise<{ activeAccountId: string | null } | undefined> | undefined
+  now: () => number
+}

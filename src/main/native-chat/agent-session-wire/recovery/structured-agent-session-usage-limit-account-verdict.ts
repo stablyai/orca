@@ -153,6 +153,7 @@ export function isAccountHoldReady({
   scope,
   now,
   notBefore,
+  payerReset,
   movedFree
 }: {
   hold: UsageLimitAccountVerdict
@@ -160,6 +161,7 @@ export function isAccountHoldReady({
   scope: UsageLimitAccountScope | undefined
   now: number
   notBefore: number
+  payerReset?: number
   movedFree: boolean
 }): boolean {
   if (hold.awaitingRoom || hold.unknownReset) {
@@ -169,7 +171,8 @@ export function isAccountHoldReady({
     return false
   }
   const waitUntil = hold.resetsAt + (hold.releasedByRoom || movedFree ? 0 : GRACE_MS)
-  if (now < Math.max(waitUntil, notBefore)) {
+  // A recovered sibling can wake the scheduler, but the current payer still owes its own wait.
+  if (now < Math.max(waitUntil, notBefore, (payerReset ?? -Infinity) + GRACE_MS)) {
     return false
   }
   if (movedFree) {

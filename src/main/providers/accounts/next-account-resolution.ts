@@ -37,6 +37,8 @@ import {
   type AutomaticAccountSwitchSkipReason
 } from './automatic-switch-reason'
 
+import { spentUntilKnownReset, visitedQuotaAccount } from './automatic-switch-quota'
+import type { QuotaLineage } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 export type AccountCandidateSettings = Partial<
   Pick<
     GlobalSettings,
@@ -74,30 +76,10 @@ function latestAccountReading(
   )
 }
 
-/** Usage only falls at a reset, so an older reading still vetoes while any spent window's known
- *  reset is ahead, even beside a spent window with no reset, unless the account signed in again. */
-function spentUntilKnownReset(
-  latest: ReturnType<typeof latestAccountReading>,
-  account: { lastAuthenticatedAt: number },
-  modelWindow: 'fableWeekly' | undefined,
-  now: number
-): boolean {
-  if (!latest || latest.status !== 'ok' || latest.updatedAt < account.lastAuthenticatedAt) {
-    return false
-  }
-  return [latest.session, latest.weekly, latest.monthly, modelWindow && latest[modelWindow]].some(
-    (window) =>
-      window != null &&
-      window.usedPercent >= 100 &&
-      typeof window.resetsAt === 'number' &&
-      Number.isFinite(window.resetsAt) &&
-      window.resetsAt > now
-  )
-}
-
 export type NextHostAccountResolution =
   | { candidate: AccountCandidate }
   | {
+      recoveredIds?: ReadonlySet<string | null>
       reason: AutomaticAccountSwitchSkipReason
       /** Why each later account was passed over, for the log. */
       skipped?: SkippedAccountCandidate[]
@@ -116,6 +98,7 @@ export async function resolveNextHostAccount(input: {
   activeAccount: { id: string | null; home: string; coveredBySystemDefault?: boolean }
   affectedChats: readonly RecoveryHistorySubject[]
   skipHistoryCheck?: boolean
+  quota?: QuotaLineage
   onlyAboveCurrent?: boolean
   now: number
   assertCurrent?: () => void
@@ -174,6 +157,7 @@ export async function resolveNextHostAccount(input: {
     login: Login
     latest: ReturnType<typeof latestAccountReading>
   }[] = []
+  const recoveredIds = new Set<string | null>()
   const admit = async (
     account: (typeof candidates)[number],
     login: Login,
@@ -185,6 +169,21 @@ export async function resolveNextHostAccount(input: {
     if (authRejected || (await login.checkLogin?.()) !== true) {
       skip(account, 'notSignedIn')
       return undefined
+    }
+    if (input.quota) {
+      const previous = await visitedQuotaAccount(
+        input.quota,
+        login.covered ? null : account.id,
+        login.home,
+        resolveHome
+      )
+      if (previous) {
+        recoveredIds.add(previous.id)
+        return undefined
+      }
+      if (input.quota.visited.length >= roster.length) {
+        return undefined
+      }
     }
     if (!input.skipHistoryCheck) {
       history ??= await readRecoveryHistory(provider, input.affectedChats, input.assertCurrent)
@@ -280,7 +279,9 @@ export async function resolveNextHostAccount(input: {
     }
   }
   return {
-    reason: pickAutomaticSwitchSkipReason(flags),
+    ...(recoveredIds.size ? { recoveredIds } : {}),
+    reason:
+      input.quota && flags.notSignedIn ? 'not-signed-in' : pickAutomaticSwitchSkipReason(flags),
     ...(skipped.length ? { skipped } : {})
   }
 }

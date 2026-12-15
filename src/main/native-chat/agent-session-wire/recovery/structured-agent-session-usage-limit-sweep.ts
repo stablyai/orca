@@ -172,7 +172,8 @@ export async function runUsageLimitContinueSweep(args: {
     args.onDeferredSwitchWake,
     (id, cut) =>
       holds.hasUsableSelection(id, cut) &&
-      holds.bindingHolds(id, deps.host, holds.attributionBinding(id))
+      holds.bindingHolds(id, deps.host, holds.attributionBinding(id)),
+    (entry, at) => holds.recovered.note(entry, at, deps.host.usageLimitAutoContinue)
   )
   const due: { id: string; cut: Cut; at: number }[] = []
   const discardedIds: string[] = []
