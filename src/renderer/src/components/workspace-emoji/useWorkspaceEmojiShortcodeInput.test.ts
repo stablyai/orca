@@ -27,15 +27,26 @@ function pickFirstSuggestion(hook: ReturnType<typeof renderShortcodeInput>): str
   return hook.result.current.value
 }
 
-// maxLength stops typing only; a picked emoji and its trailing space could push a name past it.
-it('keeps a picked suggestion within maxLength, cutting whole characters only', () => {
-  const prefix = `${'a'.repeat(61)} `
-  const value = pickFirstSuggestion(renderShortcodeInput(`${prefix}:q`, 64))
+function pickFirstSuggestionAt(initial: string, cursor: number, maxLength: number): string {
+  const hook = renderShortcodeInput(initial, maxLength)
+  const input = Object.assign(document.createElement('input'), { value: initial })
+  input.setSelectionRange(cursor, cursor)
+  act(() => hook.result.current.emoji.syncCursor(input))
+  const [first] = hook.result.current.emoji.suggestions
+  expect(first).toBeDefined()
+  act(() => hook.result.current.emoji.selectSuggestion(first!))
+  return hook.result.current.value
+}
 
-  expect(value.length).toBeLessThanOrEqual(64)
-  expect(value.startsWith(prefix)).toBe(true)
-  expect(value).not.toContain(':q')
-  expect(value).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/)
+// maxLength stops typing only; a picked emoji and its trailing space could push a name past it.
+it('leaves the name as typed when a picked suggestion would not fit', () => {
+  const typed = `${'a'.repeat(61)} :q`
+  expect(pickFirstSuggestion(renderShortcodeInput(typed, 64))).toBe(typed)
+})
+
+it('keeps text after the shortcode instead of cutting it to fit', () => {
+  const typed = `:q${'x'.repeat(62)}`
+  expect(pickFirstSuggestionAt(typed, 2, 64)).toBe(typed)
 })
 
 it('leaves a picked suggestion whole when it fits or no limit is set', () => {

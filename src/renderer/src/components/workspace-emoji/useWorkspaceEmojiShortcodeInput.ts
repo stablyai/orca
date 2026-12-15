@@ -8,12 +8,11 @@ import {
   type WorkspaceEmojiReplacement
 } from '@/lib/workspace/display/workspace-emoji-shortcodes'
 import type { StandardEmojiShortcodeEntry } from '../../../../shared/text/emoji-shortcode-catalog'
-import { sliceAtGraphemeCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 
 type WorkspaceEmojiShortcodeInputOptions = {
   disabled?: boolean
   inputRef: RefObject<HTMLInputElement | null>
-  /** The field's maxLength; it stops typing only, so replacements are cut to it here. */
+  /** The field's maxLength; it stops typing only, so a replacement that would pass it is not applied. */
   maxLength?: number
   onValueChange: (value: string) => void
   value: string
@@ -59,12 +58,11 @@ export function useWorkspaceEmojiShortcodeInput({
   useEffect(() => cancelFocusFrame, [cancelFocusFrame])
 
   const applyReplacement = useCallback(
-    (fullReplacement: WorkspaceEmojiReplacement) => {
-      // Whole graphemes only: a cut flag or ZWJ emoji would leave a stray half.
-      const replacement =
-        maxLength === undefined || fullReplacement.value.length <= maxLength
-          ? fullReplacement
-          : capReplacement(fullReplacement, maxLength)
+    (replacement: WorkspaceEmojiReplacement): boolean => {
+      // Why: cutting the result to fit would drop the user's text after the shortcode, or half an emoji.
+      if (maxLength !== undefined && replacement.value.length > maxLength) {
+        return false
+      }
       onValueChange(replacement.value)
       setCursor(null)
       cancelFocusFrame()
@@ -73,6 +71,7 @@ export function useWorkspaceEmojiShortcodeInput({
         inputRef.current?.focus({ preventScroll: true })
         inputRef.current?.setSelectionRange(replacement.cursor, replacement.cursor)
       })
+      return true
     },
     [cancelFocusFrame, inputRef, maxLength, onValueChange]
   )
@@ -83,8 +82,7 @@ export function useWorkspaceEmojiShortcodeInput({
       nextCursor: number | null = inputRef.current?.selectionStart ?? nextValue.length
     ) => {
       const completedEmoji = replaceCompletedWorkspaceEmojiShortcode(nextValue, nextCursor)
-      if (completedEmoji) {
-        applyReplacement(completedEmoji)
+      if (completedEmoji && applyReplacement(completedEmoji)) {
         return
       }
       onValueChange(nextValue)
@@ -105,7 +103,9 @@ export function useWorkspaceEmojiShortcodeInput({
       if (!activeShortcode) {
         return
       }
-      applyReplacement(applyWorkspaceEmojiSuggestion(value, activeShortcode, suggestion))
+      if (!applyReplacement(applyWorkspaceEmojiSuggestion(value, activeShortcode, suggestion))) {
+        setCursor(null)
+      }
     },
     [activeShortcode, applyReplacement, value]
   )
@@ -164,12 +164,4 @@ export function useWorkspaceEmojiShortcodeInput({
     suggestions,
     syncCursor
   }
-}
-
-function capReplacement(
-  replacement: WorkspaceEmojiReplacement,
-  maxLength: number
-): WorkspaceEmojiReplacement {
-  const value = sliceAtGraphemeCodeUnitLimit(replacement.value, maxLength)
-  return { value, cursor: Math.min(replacement.cursor, value.length) }
 }
