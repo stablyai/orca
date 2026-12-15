@@ -13071,10 +13071,10 @@
           "searchLanguages": "Pesquisar idiomas…"
         },
         "accountsPaneActionErrors": {
-          "codexSignInClosedEarly": "O login do Codex foi fechado antes de concluir.",
+          "codexSignInClosedEarly": "O login do Codex não foi concluído",
           "codexSignInTimedOut": "O login do Codex demorou demais para concluir. Tente novamente.",
           "codexSignInUnavailable": "O login do Codex está temporariamente indisponível. Tente novamente em um minuto.",
-          "claudeSignInClosedEarly": "O login do Claude foi fechado antes de concluir.",
+          "claudeSignInClosedEarly": "O login do Claude não foi concluído",
           "claudeSignInFailed": "Falha no login do Claude. Tente novamente.",
           "claudeCliNotFound": "CLI do Claude Code não encontrada. Instale o Claude Code e verifique se `{{command}}` está no seu {{pathVariable}} (reinicie o Orca se você acabou de instalá-lo) e tente novamente."
         },

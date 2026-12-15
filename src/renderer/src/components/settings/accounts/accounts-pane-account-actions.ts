@@ -8,6 +8,7 @@ import type {
 } from '../../../../../shared/agent-accounts/managed-account-types'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { INLINE_ACTION_CLASS_NAMES } from '@/components/ui/sonner'
 import {
   markLiveCodexSessionsForRestart,
   resolveCodexRestartPromptAccountLabel
@@ -27,12 +28,25 @@ import {
   getClaudeAccountErrorDescription,
   getCodexAccountErrorDescription,
   isClaudeAccountCancellation,
-  isCodexAccountCancellation
+  isClaudeSignInClosedEarly,
+  isCodexAccountCancellation,
+  isCodexSignInClosedEarly
 } from '../../../lib/provider-accounts/provider-account-action-errors'
 import { getClaudeAccountLabel } from '@/lib/provider-accounts/claude-account-label'
 import { handleRunningClaudeSessionsAfterSwitch } from '@/lib/provider-accounts/claude-account-switch-sessions'
 import { createAccountRenameRunner, type AccountRenameContext } from './account-rename-runner'
 import { PartialAccountUpdateError, toRuntimeList } from './accounts-pane-partial-update'
+
+function toastSignInClosedEarly(title: string, onRetry: () => void): void {
+  toast.error(title, {
+    duration: 10_000,
+    classNames: INLINE_ACTION_CLASS_NAMES,
+    action: {
+      label: translate('auto.store.slices.runtime.status.tryAgain', 'Try again'),
+      onClick: onRetry
+    }
+  })
+}
 
 type CodexActionContext = {
   settings: GlobalSettings
@@ -133,7 +147,11 @@ export function createCodexAccountActionRunner(
   }
 
   // Remote Windows combines host/WSL rows; compare the selected row’s runtime slot, not the forced host view.
-  return async (action, operation, actionRuntime = accountRuntime): Promise<void> => {
+  const run: CodexAccountActionRunner = async (
+    action,
+    operation,
+    actionRuntime = accountRuntime
+  ): Promise<void> => {
     setCodexAction(action)
     try {
       await applyCodexResult(action, await operation(), toRuntimeList(actionRuntime))
@@ -146,6 +164,12 @@ export function createCodexAccountActionRunner(
       const error = failure instanceof PartialAccountUpdateError ? failure.cause : failure
       // Explicit cancellation and superseding logins are user actions, not failures.
       if (isCodexAccountCancellation(error)) {
+        return
+      }
+      if (isCodexSignInClosedEarly(error)) {
+        toastSignInClosedEarly(getCodexAccountErrorDescription(error), () => {
+          void run(action, operation, actionRuntime)
+        })
         return
       }
       toast.error(
@@ -167,6 +191,7 @@ export function createCodexAccountActionRunner(
       setCodexAction('idle')
     }
   }
+  return run
 }
 
 type ClaudeActionContext = {
@@ -206,7 +231,11 @@ export function createClaudeAccountActionRunner(
     }
   }
 
-  return async (action, operation, actionRuntime = accountRuntime): Promise<void> => {
+  const run: ClaudeAccountActionRunner = async (
+    action,
+    operation,
+    actionRuntime = accountRuntime
+  ): Promise<void> => {
     const previousActiveAccountId = getProviderAccountActiveIdForView(claudeAccounts, actionRuntime)
     setClaudeAction(action)
     try {
@@ -255,6 +284,12 @@ export function createClaudeAccountActionRunner(
       if (isClaudeAccountCancellation(error)) {
         return
       }
+      if (isClaudeSignInClosedEarly(error)) {
+        toastSignInClosedEarly(getClaudeAccountErrorDescription(error), () => {
+          void run(action, operation, actionRuntime)
+        })
+        return
+      }
       toast.error(
         translate(
           'auto.components.settings.AccountsPane.2743cdc0af',
@@ -268,6 +303,7 @@ export function createClaudeAccountActionRunner(
       setClaudeAction('idle')
     }
   }
+  return run
 }
 
 export function createAccountsPaneRunners(

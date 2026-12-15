@@ -10,8 +10,8 @@ import {
   createCodexAccountActionRunner
 } from './accounts-pane-account-actions'
 
-const mocks = vi.hoisted(() => ({ toastError: vi.fn(), markRestart: vi.fn() }))
-vi.mock('sonner', () => ({ toast: { error: mocks.toastError } }))
+const mocks = vi.hoisted(() => ({ toastError: vi.fn(), toastInfo: vi.fn(), markRestart: vi.fn() }))
+vi.mock('sonner', () => ({ toast: { error: mocks.toastError, info: mocks.toastInfo } }))
 vi.mock('@/lib/agent-session/accounts/codex/codex-session-restart', () => ({
   markLiveCodexSessionsForRestart: mocks.markRestart
 }))
@@ -78,14 +78,29 @@ describe('Codex account failure toasts', () => {
     expect(mocks.toastError).not.toHaveBeenCalled()
   })
 
-  it('shows the closed-early message for Codex and Claude without saving and returns to idle for retry', async () => {
+  it('shows a one-line closed-early toast with Try again for Codex and Claude and restarts sign-in on click', async () => {
     const codex = pane(null)
-    await codex.run('adding', () => Promise.reject(new Error(CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE)))
-    expect(mocks.toastError).toHaveBeenCalledWith('Codex account update failed.', {
-      description: CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE
+    let codexAttempts = 0
+    await codex.run('adding', () => {
+      codexAttempts += 1
+      if (codexAttempts === 1) {
+        return Promise.reject(new Error(CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE))
+      }
+      return Promise.resolve({ accounts: [], activeAccountId: null })
     })
+    expect(mocks.toastError).toHaveBeenCalledWith(
+      CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE,
+      expect.objectContaining({
+        action: expect.objectContaining({ label: 'Try again', onClick: expect.any(Function) })
+      })
+    )
+    expect(mocks.toastError.mock.calls[0]?.[1]).not.toHaveProperty('description')
     expect(codex.setCodexAccounts).not.toHaveBeenCalled()
     expect(codex.setCodexAction.mock.calls).toEqual([['adding'], ['idle']])
+
+    mocks.toastError.mock.calls[0]?.[1]?.action?.onClick()
+    await vi.waitFor(() => expect(codexAttempts).toBe(2))
+    expect(codex.setCodexAccounts).toHaveBeenCalledOnce()
 
     const setClaudeAccounts = vi.fn()
     const setClaudeAction = vi.fn()
@@ -100,11 +115,26 @@ describe('Codex account failure toasts', () => {
       recordFeatureInteraction: vi.fn(),
       isCurrentAccountOwner: () => true
     })
-    await runClaude('adding', () => Promise.reject(new Error(CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE)))
-    expect(mocks.toastError).toHaveBeenCalledWith('Claude account update failed.', {
-      description: CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE
+    let claudeAttempts = 0
+    await runClaude('adding', () => {
+      claudeAttempts += 1
+      if (claudeAttempts === 1) {
+        return Promise.reject(new Error(CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE))
+      }
+      return Promise.resolve({ accounts: [], activeAccountId: null })
     })
+    expect(mocks.toastError).toHaveBeenCalledWith(
+      CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE,
+      expect.objectContaining({
+        action: expect.objectContaining({ label: 'Try again', onClick: expect.any(Function) })
+      })
+    )
+    expect(mocks.toastError.mock.calls[1]?.[1]).not.toHaveProperty('description')
     expect(setClaudeAccounts).not.toHaveBeenCalled()
     expect(setClaudeAction.mock.calls).toEqual([['adding'], ['idle']])
+
+    mocks.toastError.mock.calls[1]?.[1]?.action?.onClick()
+    await vi.waitFor(() => expect(claudeAttempts).toBe(2))
+    expect(setClaudeAccounts).toHaveBeenCalledOnce()
   })
 })

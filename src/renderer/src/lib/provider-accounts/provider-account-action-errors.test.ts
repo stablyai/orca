@@ -15,7 +15,9 @@ import {
   getCodexOnboardingSignInErrorDescription,
   isClaudeAccountCancellation,
   isClaudeAccountNeedsSignIn,
-  isCodexAccountCancellation
+  isClaudeSignInClosedEarly,
+  isCodexAccountCancellation,
+  isCodexSignInClosedEarly
 } from './provider-account-action-errors'
 
 const PSEUDO_LOCALE = 'x-pseudo'
@@ -160,6 +162,7 @@ describe('closed-early sign-in errors', () => {
       expect(getCodexOnboardingSignInErrorDescription(error)).toBe(
         CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE
       )
+      expect(isCodexSignInClosedEarly(error)).toBe(true)
       expect(isCodexAccountCancellation(error)).toBe(false)
     }
     for (const error of viaIpc(CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE)) {
@@ -167,8 +170,11 @@ describe('closed-early sign-in errors', () => {
       expect(getClaudeOnboardingSignInErrorDescription(error)).toBe(
         CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE
       )
+      expect(isClaudeSignInClosedEarly(error)).toBe(true)
       expect(isClaudeAccountCancellation(error)).toBe(false)
     }
+    expect(isCodexSignInClosedEarly(new Error(UNRELATED_ERRORS.unknown))).toBe(false)
+    expect(isClaudeSignInClosedEarly(new Error(UNRELATED_ERRORS.unknown))).toBe(false)
 
     await usePseudoLocale()
     for (const error of codexIpcErrors) {

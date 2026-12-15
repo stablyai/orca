@@ -16456,10 +16456,10 @@
           "searchLanguages": "Rechercher des langues…"
         },
         "accountsPaneActionErrors": {
-          "codexSignInClosedEarly": "La connexion Codex a été fermée avant d’être terminée.",
+          "codexSignInClosedEarly": "La connexion Codex ne s'est pas terminée",
           "codexSignInTimedOut": "La connexion Codex a pris trop de temps. Réessayez.",
           "codexSignInUnavailable": "La connexion Codex est temporairement indisponible. Réessayez dans une minute.",
-          "claudeSignInClosedEarly": "La connexion Claude a été fermée avant d’être terminée.",
+          "claudeSignInClosedEarly": "La connexion Claude ne s'est pas terminée",
           "claudeSignInFailed": "Échec de la connexion Claude. Réessayez.",
           "claudeCliNotFound": "CLI Claude Code introuvable. Installez Claude Code et assurez-vous que `{{command}}` est dans votre {{pathVariable}} (redémarrez Orca si vous venez de l’installer), puis réessayez."
         },

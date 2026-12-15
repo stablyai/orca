@@ -39,7 +39,7 @@ export function getCodexAccountErrorDescription(error: unknown): string {
   if (message === CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE) {
     return translate(
       'auto.components.settings.accountsPaneActionErrors.codexSignInClosedEarly',
-      'Codex sign-in was closed before it finished.'
+      "Codex sign-in didn't finish"
     )
   }
   if (normalizedMessage.includes('timed out waiting for codex login to finish')) {
@@ -75,7 +75,7 @@ export function getClaudeAccountErrorDescription(error: unknown): string {
   if (message === CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE) {
     return translate(
       'auto.components.settings.accountsPaneActionErrors.claudeSignInClosedEarly',
-      'Claude sign-in was closed before it finished.'
+      "Claude sign-in didn't finish"
     )
   }
   if (message === CLAUDE_CLI_NOT_FOUND_MESSAGE) {
@@ -118,6 +118,14 @@ export function isCodexAccountCancellation(error: unknown): boolean {
 
 export function isClaudeAccountCancellation(error: unknown): boolean {
   return getClaudeAccountErrorDescription(error).toLowerCase() === 'claude sign-in was cancelled.'
+}
+
+export function isCodexSignInClosedEarly(error: unknown): boolean {
+  return readIpcErrorMessage(error) === CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE
+}
+
+export function isClaudeSignInClosedEarly(error: unknown): boolean {
+  return readIpcErrorMessage(error) === CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE
 }
 
 /** A select refused because the account's folder holds no usable login. */

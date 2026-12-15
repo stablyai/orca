@@ -16655,10 +16655,10 @@
           "searchLanguages": "搜尋語言…"
         },
         "accountsPaneActionErrors": {
-          "codexSignInClosedEarly": "Codex 登入在完成前已關閉。",
+          "codexSignInClosedEarly": "Codex 登入未完成",
           "codexSignInTimedOut": "Codex 登入花費太久，未能完成。請再試一次。",
           "codexSignInUnavailable": "Codex 登入暫時無法使用。請過一分鐘再試一次。",
-          "claudeSignInClosedEarly": "Claude 登入在完成前已關閉。",
+          "claudeSignInClosedEarly": "Claude 登入未完成",
           "claudeSignInFailed": "Claude 登入失敗。請再試一次。",
           "claudeCliNotFound": "找不到 Claude Code CLI。請安裝 Claude Code，並確認 `{{command}}` 在你的 {{pathVariable}} 中（若剛安裝完畢，請重新啟動 Orca），然後再試一次。"
         },

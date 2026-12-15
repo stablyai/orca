@@ -16684,10 +16684,10 @@
           "kitty_not_found": "Bu bilgisayarda kitty.conf bulunamadı. Başka bir konumdan içe aktarmak için bir yapılandırma dosyası seçin."
         },
         "accountsPaneActionErrors": {
-          "codexSignInClosedEarly": "Codex oturum açma işlemi tamamlanmadan kapatıldı.",
+          "codexSignInClosedEarly": "Codex oturumu tamamlanmadı",
           "codexSignInTimedOut": "Codex oturumu açılırken zaman aşımına uğrandı. Yeniden deneyin.",
           "codexSignInUnavailable": "Codex’te şu anda oturum açılamıyor. Bir dakika sonra yeniden deneyin.",
-          "claudeSignInClosedEarly": "Claude oturum açma işlemi tamamlanmadan kapatıldı.",
+          "claudeSignInClosedEarly": "Claude oturumu tamamlanmadı",
           "claudeSignInFailed": "Claude oturumu açılamadı. Yeniden deneyin.",
           "claudeCliNotFound": "Claude Code CLI bulunamadı. Claude Code'u yükleyin ve `{{command}}` komutunun {{pathVariable}} üzerinde bulunduğundan emin olun (yeni yüklediyseniz Orca'yı yeniden başlatın), ardından yeniden deneyin."
         },

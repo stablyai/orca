@@ -15608,10 +15608,10 @@
           "searchLanguages": "言語を検索…"
         },
         "accountsPaneActionErrors": {
-          "codexSignInClosedEarly": "Codex へのサインインが完了する前に閉じられました。",
+          "codexSignInClosedEarly": "Codex へのサインインが完了しませんでした",
           "codexSignInTimedOut": "Codex へのサインインに時間がかかりすぎました。もう一度お試しください。",
           "codexSignInUnavailable": "Codex へのサインインは一時的に利用できません。少し待ってからもう一度お試しください。",
-          "claudeSignInClosedEarly": "Claude へのサインインが完了する前に閉じられました。",
+          "claudeSignInClosedEarly": "Claude へのサインインが完了しませんでした",
           "claudeSignInFailed": "Claude へのサインインに失敗しました。もう一度お試しください。",
           "claudeCliNotFound": "Claude Code CLI が見つかりません。Claude Code をインストールし、`{{command}}` が {{pathVariable}} に含まれていることを確認してから（インストール直後の場合は Orca を再起動してください）、もう一度お試しください。"
         },

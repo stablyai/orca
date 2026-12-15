@@ -16652,10 +16652,10 @@
           "searchLanguages": "Sprachen suchen…"
         },
         "accountsPaneActionErrors": {
-          "codexSignInClosedEarly": "Die Codex-Anmeldung wurde geschlossen, bevor sie abgeschlossen war.",
+          "codexSignInClosedEarly": "Codex-Anmeldung wurde nicht abgeschlossen",
           "codexSignInTimedOut": "Die Codex-Anmeldung hat zu lange gedauert. Bitte versuche es erneut.",
           "codexSignInUnavailable": "Die Codex-Anmeldung ist vorübergehend nicht verfügbar. Bitte versuche es in einer Minute erneut.",
-          "claudeSignInClosedEarly": "Die Claude-Anmeldung wurde geschlossen, bevor sie abgeschlossen war.",
+          "claudeSignInClosedEarly": "Claude-Anmeldung wurde nicht abgeschlossen",
           "claudeSignInFailed": "Claude-Anmeldung fehlgeschlagen. Bitte versuche es erneut.",
           "claudeCliNotFound": "Claude-Code-CLI nicht gefunden. Installiere Claude Code, stelle sicher, dass `{{command}}` in deinem {{pathVariable}} liegt (starte Orca neu, falls du es gerade installiert hast), und versuche es erneut."
         },

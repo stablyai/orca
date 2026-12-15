@@ -17152,10 +17152,10 @@
           "searchLanguages": "Поиск языков…"
         },
         "accountsPaneActionErrors": {
-          "codexSignInClosedEarly": "Вход в Codex был закрыт до завершения.",
+          "codexSignInClosedEarly": "Вход в Codex не завершился",
           "codexSignInTimedOut": "Вход в Codex занял слишком много времени. Повторите попытку.",
           "codexSignInUnavailable": "Вход в Codex временно недоступен. Повторите попытку через минуту.",
-          "claudeSignInClosedEarly": "Вход в Claude был закрыт до завершения.",
+          "claudeSignInClosedEarly": "Вход в Claude не завершился",
           "claudeSignInFailed": "Не удалось войти в Claude. Повторите попытку.",
           "claudeCliNotFound": "CLI Claude Code не найден. Установите Claude Code и убедитесь, что команда `{{command}}` доступна через {{pathVariable}}. Если вы только что установили Claude Code, перезапустите Orca. Затем повторите попытку."
         },

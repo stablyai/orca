@@ -4,12 +4,17 @@ import { Loader2, Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
+import { INLINE_ACTION_CLASS_NAMES } from '@/components/ui/sonner'
 import { ClaudeIcon, OpenAIIcon } from '@/components/status-bar/accounts/provider-icons'
 import { cn } from '@/lib/class-names'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import {
+  getClaudeAccountErrorDescription,
   getClaudeOnboardingSignInErrorDescription,
-  getCodexOnboardingSignInErrorDescription
+  getCodexAccountErrorDescription,
+  getCodexOnboardingSignInErrorDescription,
+  isClaudeSignInClosedEarly,
+  isCodexSignInClosedEarly
 } from '@/lib/provider-accounts/provider-account-action-errors'
 import type {
   ClaudeRateLimitAccountsState,
@@ -177,15 +182,24 @@ export function UsageAccountsCard(props: {
       }
     } catch (error) {
       if (mountedRef.current) {
-        toast.error(
-          t(
-            'auto.components.feature.wall.agents.orchestration.UsageAccountsCard.4e71d72912',
-            'Claude sign-in failed.'
-          ),
-          {
-            description: getClaudeOnboardingSignInErrorDescription(error)
-          }
-        )
+        if (isClaudeSignInClosedEarly(error)) {
+          toast.error(getClaudeAccountErrorDescription(error), {
+            duration: 10_000,
+            classNames: INLINE_ACTION_CLASS_NAMES,
+            action: {
+              label: t('auto.store.slices.runtime.status.tryAgain', 'Try again'),
+              onClick: () => mountedRef.current && void handleClaudeSignIn()
+            }
+          })
+        } else {
+          toast.error(
+            t(
+              'auto.components.feature.wall.agents.orchestration.UsageAccountsCard.4e71d72912',
+              'Claude sign-in failed.'
+            ),
+            { description: getClaudeOnboardingSignInErrorDescription(error) }
+          )
+        }
       }
     } finally {
       if (mountedRef.current) {
@@ -218,15 +232,24 @@ export function UsageAccountsCard(props: {
       }
     } catch (error) {
       if (mountedRef.current) {
-        toast.error(
-          t(
-            'auto.components.feature.wall.agents.orchestration.UsageAccountsCard.8919321417',
-            'Codex sign-in failed.'
-          ),
-          {
-            description: getCodexOnboardingSignInErrorDescription(error)
-          }
-        )
+        if (isCodexSignInClosedEarly(error)) {
+          toast.error(getCodexAccountErrorDescription(error), {
+            duration: 10_000,
+            classNames: INLINE_ACTION_CLASS_NAMES,
+            action: {
+              label: t('auto.store.slices.runtime.status.tryAgain', 'Try again'),
+              onClick: () => mountedRef.current && void handleCodexSignIn()
+            }
+          })
+        } else {
+          toast.error(
+            t(
+              'auto.components.feature.wall.agents.orchestration.UsageAccountsCard.8919321417',
+              'Codex sign-in failed.'
+            ),
+            { description: getCodexOnboardingSignInErrorDescription(error) }
+          )
+        }
       }
     } finally {
       if (mountedRef.current) {

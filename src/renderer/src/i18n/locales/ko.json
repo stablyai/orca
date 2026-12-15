@@ -15608,10 +15608,10 @@
           "searchLanguages": "언어 검색…"
         },
         "accountsPaneActionErrors": {
-          "codexSignInClosedEarly": "Codex 로그인이 완료되기 전에 닫혔습니다.",
+          "codexSignInClosedEarly": "Codex 로그인이 완료되지 않았습니다",
           "codexSignInTimedOut": "Codex 로그인을 완료하는 데 시간이 너무 오래 걸렸습니다. 다시 시도하세요.",
           "codexSignInUnavailable": "Codex 로그인을 일시적으로 사용할 수 없습니다. 잠시 후 다시 시도하세요.",
-          "claudeSignInClosedEarly": "Claude 로그인이 완료되기 전에 닫혔습니다.",
+          "claudeSignInClosedEarly": "Claude 로그인이 완료되지 않았습니다",
           "claudeSignInFailed": "Claude 로그인에 실패했습니다. 다시 시도하세요.",
           "claudeCliNotFound": "Claude Code CLI를 찾을 수 없습니다. Claude Code를 설치하고 `{{command}}`가 {{pathVariable}}에 있는지 확인한 다음(방금 설치했다면 Orca를 다시 시작) 다시 시도하세요."
         },
