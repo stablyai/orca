@@ -43,7 +43,7 @@ export function useBrowserAgentCursor(
     let deactivating = false
     let cursorHidden = true
     let removeNotBefore = 0
-    let lastPressAt = 0
+    let lastPressAt = -Infinity
     let removalTimer: ReturnType<typeof setTimeout> | null = null
     let fallbackTimer: ReturnType<typeof setTimeout> | null = null
     let orphanTimer: ReturnType<typeof setTimeout> | null = null
@@ -69,14 +69,22 @@ export function useBrowserAgentCursor(
       }
     }
 
+    const flushAwaitedSequence = (): void => {
+      if (awaitedSequence !== null) {
+        const sequence = awaitedSequence
+        awaitedSequence = null
+        window.api.browser.agentCursorArrived(sequence)
+      }
+    }
+
     const removeDrawn = (): void => {
       clearOrphanTimer()
       clearRemovalTimers()
+      flushAwaitedSequence()
       drawn?.cursor.destroy()
       drawn?.layer.remove()
       drawn = null
       cursorHidden = true
-      awaitedSequence = null
     }
 
     const tryRemoveAfterFade = (): void => {
@@ -176,6 +184,7 @@ export function useBrowserAgentCursor(
         x: page.left - layerRect.left + (event.x * page.width) / event.viewportWidth,
         y: page.top - layerRect.top + (event.y * page.height) / event.viewportHeight
       }
+      flushAwaitedSequence()
       awaitedSequence = event.awaitsArrival ? event.sequence : null
       cursorHidden = false
       cursor.moveTo(point, event.sequence)

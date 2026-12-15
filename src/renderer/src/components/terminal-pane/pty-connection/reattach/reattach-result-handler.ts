@@ -303,7 +303,7 @@ export function bindHandleReattachResult(sessionBag: ConnectPanePtySession): voi
     if (shouldApplyStructuralPayload) {
       await runStructuralReattachAfterWebgl(
         sessionBag,
-        isCurrentReattachPayload,
+        reattachPayload,
         applyReattachPayload,
         fitAfterReattachRestore
       )
