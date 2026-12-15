@@ -1,6 +1,6 @@
 /** Translate Windows access only for the resource owner’s WSL host, using its registered distro. Pure desktop-side path work; SSH/paired/local hosts have no translation. */
 import { parseRoutableExecutionHostId } from '../execution-host/execution-host'
-import { parseWslUncPath, toWindowsWslUncPath } from './wsl-paths'
+import { parseWslUncPath, toWindowsWslPath } from './wsl-paths'
 
 export type WindowsPathAccess = {
   /** The distro as registered, which is the casing every emitted path uses. */
@@ -38,7 +38,8 @@ export function wslDistroWindowsPathAccess(distro: string): WindowsPathAccess {
     wslDistro: distro,
     toWindows: (linuxPath) => {
       const normalized = normalizeLinuxPath(linuxPath)
-      return normalized === null ? null : toWindowsWslUncPath(normalized, distro)
+      // Drive mounts (`/mnt/d/...`) open through their native drive path; UNC into drvfs is EPERM.
+      return normalized === null ? null : toWindowsWslPath(normalized, distro)
     },
     fromWindows: (windowsPath) => {
       // No trim: a Linux name may end in a space, and the share lists `report ` apart from `report`.

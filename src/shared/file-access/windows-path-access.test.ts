@@ -16,4 +16,12 @@ describe('wslDistroWindowsPathAccess', () => {
     const access = wslDistroWindowsPathAccess('Ubuntu')
     expect(access.fromWindows(access.toWindows('/home/example/a\\b')!)).toBe('/home/example/a\\b')
   })
+
+  it('maps a /mnt drive path to its Windows drive path and keeps distro UNC for Linux paths', () => {
+    const access = wslDistroWindowsPathAccess('Ubuntu')
+    expect(access.toWindows('/mnt/d/Projects/App')).toBe('D:\\Projects\\App')
+    expect(access.toWindows('/home/me/repo/notes.md')).toBe(
+      '\\\\wsl.localhost\\Ubuntu\\home\\me\\repo\\notes.md'
+    )
+  })
 })

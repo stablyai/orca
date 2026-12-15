@@ -72,6 +72,12 @@ describe('shell:openFilePath for a WSL host file (#63251)', () => {
     expect(openPath).toHaveBeenCalledWith('\\\\wsl.localhost\\Ubuntu\\home\\me\\repo\\notes.md')
   })
 
+  it('opens a /mnt drive-mount path through its native Windows drive path', async () => {
+    const open = openFilePathHandler()
+    await expect(open({}, '/mnt/d/Projects/App/notes.md', 'runtime:wsl-ubuntu')).resolves.toBe(true)
+    expect(openPath).toHaveBeenCalledWith('D:\\Projects\\App\\notes.md')
+  })
+
   it('refuses a server this computer does not run as a WSL host, touching nothing', async () => {
     const open = openFilePathHandler()
     await expect(open({}, '/home/me/repo/notes.md', 'runtime:paired-server')).resolves.toBe(false)
