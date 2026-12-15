@@ -11,12 +11,16 @@ type ScannedBracket = [number, number, boolean]
 /** The `)` closing the `(` at an index, or null when nothing closes it. */
 export type ParenCloseLookup = (openParen: number) => number | null
 
-// markdown-it caps nesting at 32 as well; the cap keeps a run of unclosed openers from each rescanning the whole note.
+// markdown-it caps nesting at 32 too; with titles ending only at their `)`, the cap bounds failed scans to ~33 passes.
 const MAX_DESTINATION_DEPTH = 32
 
-/** Closes a destination at its balanced `)`, skipping a `"title"` opened after a space, which may hold any paren. */
+/**
+ * Closes a destination at its balanced `)`; a `"title"` after a space may hold any paren when `)` follows it.
+ * Without a balanced close it falls back to the first `)`, which hrefs saved with a raw `\` or `(` rely on.
+ */
 export function createParenCloseLookup(text: string): ParenCloseLookup {
   let noQuoteFrom = text.length
+  let noParenFrom = text.length
   const closingQuote = (from: number): number => {
     if (from >= noQuoteFrom) {
       return -1
@@ -32,7 +36,18 @@ export function createParenCloseLookup(text: string): ParenCloseLookup {
     noQuoteFrom = from
     return -1
   }
-  return (openParen) => {
+  const titleEnd = (quote: number): number => {
+    const close = closingQuote(quote + 1)
+    if (close === -1) {
+      return -1
+    }
+    let i = close + 1
+    while (text.charCodeAt(i) === 32 || text.charCodeAt(i) === 9) {
+      i++
+    }
+    return text.charCodeAt(i) === 41 /* ) */ ? i : -1
+  }
+  const balancedClose = (openParen: number): number | null => {
     let depth = 0
     for (let i = openParen + 1; i < text.length; i++) {
       const code = text.charCodeAt(i)
@@ -49,15 +64,26 @@ export function createParenCloseLookup(text: string): ParenCloseLookup {
         }
         depth -= 1
       } else if (code === 34 /* " */ && depth === 0 && isSpaceCode(text.charCodeAt(i - 1))) {
-        // An unclosed quote is just a character, as it was before titles were read.
-        const close = closingQuote(i + 1)
-        if (close !== -1) {
-          i = close
+        const end = titleEnd(i)
+        if (end !== -1) {
+          return end
         }
       }
     }
     return null
   }
+  const firstClose = (from: number): number | null => {
+    if (from >= noParenFrom) {
+      return null
+    }
+    const close = text.indexOf(')', from)
+    if (close === -1) {
+      noParenFrom = from
+      return null
+    }
+    return close
+  }
+  return (openParen) => balancedClose(openParen) ?? firstClose(openParen + 1)
 }
 
 function nextCharPos(text: string, ch: string, from: number, cursor: SearchCursor): number {
@@ -77,7 +103,7 @@ function nextCharPos(text: string, ch: string, from: number, cursor: SearchCurso
   return cursor[0]
 }
 
-// O(n)-total image scanner matching `!\[[^\]]*\]\([^)]+\)` using monotonic `]` and `)` cursors.
+// Image scanner for `![alt](target)`: a monotonic `]` cursor, then the destination's own `)`.
 export function scanImg(
   text: string,
   start: number,
@@ -94,7 +120,7 @@ export function scanImg(
     : null
 }
 
-// O(n)-total link scanner matching `[label](target)` with nested `![alt](url)` and code spans.
+// Link scanner for `[label](target)` with nested `![alt](url)` and code spans.
 export function scanLink(
   text: string,
   start: number,

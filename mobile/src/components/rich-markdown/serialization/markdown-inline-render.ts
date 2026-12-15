@@ -58,7 +58,7 @@ function formatCodeSpan(rawCode: string): string {
 const CLEAR_REGEXP_INPUT = /^/
 const LARGE_INPUT_THRESHOLD = 4096
 
-// Single-pass O(n) inline tokenizer with online CommonMark emphasis resolution and O(n)-total image/link/URL scans.
+// Single-pass O(n) inline tokenizer with online CommonMark emphasis resolution and linear-bounded image/link/URL scans.
 export function renderInline(text: string, allowLineBreaks = false, insideLink = false): string {
   const pattern = /\\[\\*_[](?:\\[\\*_[])*|`+|https?:\/\/|<[bB][rR][ \t]*\/?>|\*+|_+|~~+|!\[|\[/g
   const firstMatch = pattern.exec(text)
