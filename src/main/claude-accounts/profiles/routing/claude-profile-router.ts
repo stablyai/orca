@@ -245,8 +245,9 @@ export class ClaudeProfileRouter {
     return this.homesCache.copiedLoginIntoSystemDefaultAsync()
   }
 
-  userConfigDir(): string | undefined {
-    return readUserClaudeConfigDir(this.env)
+  /** `asSet` keeps the shell's spelling, which is part of the Keychain identity. */
+  userConfigDir(asSet = false): string | undefined {
+    return (asSet ? readUserClaudeConfigDirAsSet : readUserClaudeConfigDir)(this.env)
   }
 
   private describe(accountId: string): ClaudeProfileDescriptor {
