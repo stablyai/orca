@@ -138,11 +138,7 @@ export function useAddRepoServerPathFlow({
                 ? {
                     scanId,
                     onProgress: (progressScan: NestedRepoScanResult) => {
-                      if (
-                        gen !== serverAddGenRef.current ||
-                        progressScan.selectedPathKind !== 'non_git_folder' ||
-                        progressScan.repos.length === 0
-                      ) {
+                      if (gen !== serverAddGenRef.current || progressScan.repos.length === 0) {
                         return
                       }
                       showNestedRepoReview({
@@ -173,7 +169,7 @@ export function useAddRepoServerPathFlow({
                 scan
               })
             )
-            if (scan?.selectedPathKind === 'non_git_folder' && scan.repos.length > 0) {
+            if (scan && scan.repos.length > 0) {
               showNestedRepoReview({
                 scan,
                 selectedPath: path,

@@ -102,7 +102,7 @@ export async function refreshFolderProjectGroup(
     scanId,
     runtimeEnvironmentId
   })
-  if (!scan || scan.selectedPathKind !== 'non_git_folder') {
+  if (!scan) {
     toast.error(
       translate(
         'auto.components.sidebar.WorktreeList.projectGroupRefreshScanFailed',

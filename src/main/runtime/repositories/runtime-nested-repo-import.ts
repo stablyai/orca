@@ -87,7 +87,8 @@ export class RuntimeNestedRepoImport {
         parentPath: scan.selectedPath,
         projectName: args.groupName,
         selectedPaths: selection.selectedPaths,
-        rejectedPaths: selection.rejectedPaths
+        rejectedPaths: selection.rejectedPaths,
+        rootKind: scan.selectedPathKind === 'git_repo' ? 'git' : 'folder'
       })
       if (result.importedCount + result.alreadyKnownCount > 0) {
         for (const entry of result.projects) {
