@@ -14,6 +14,10 @@ import type {
   RateLimitWindow
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import {
+  rateLimitResetTimes,
+  withoutResetWindows
+} from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
+import {
   type UsagePercentageDisplay,
   clampUsedPercent,
   getDisplayedUsagePercentage
@@ -48,7 +52,10 @@ import {
   createPoolGroupLabelIndex,
   isGroupedUsagePool
 } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
-import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
+import {
+  useResetCountdownClock,
+  useResetExpiryClock
+} from '@/components/status-bar/usage/useResetCountdownClock'
 import { useNow } from '@/lib/window-activity/use-now'
 
 const CALM_STALE_USAGE_MAX_AGE_MS = 30 * 60_000
@@ -256,11 +263,6 @@ export function ProviderSegment({
   // Why: not a problem; the CLI updates its own login the next time it runs.
   const calm = p ? isUsageWaitingForCli(p) : false
   const calmClock = useNow(60_000, calm && p?.status === 'error')
-  const tightest = p
-    ? mode === 'compact' || p.provider === 'antigravity' || p.provider === 'claude'
-      ? getUsageHeadlineSection(p, t, 'all')
-      : getTightestUsageSection(p, t, 'all')
-    : null
   const showLabels = mode === 'verbose' || !compact
   // Why: gate only the clock, never the label, so visibility can't change width and re-trigger itself.
   const now = useResetCountdownClock(
@@ -271,19 +273,26 @@ export function ProviderSegment({
         : getStatusBarCountdownResetTimestamps(p, mode),
     countdownActive
   )
-  const activeNow = countdownActive ? now : undefined
+  const expiryNow = useResetExpiryClock(p ? rateLimitResetTimes(p) : [], countdownActive)
+  const activeNow = countdownActive ? Math.max(now, expiryNow) : undefined
+  const current = p && activeNow !== undefined ? withoutResetWindows(p, activeNow) : p
+  const tightest = current
+    ? mode === 'compact' || current.provider === 'antigravity' || current.provider === 'claude'
+      ? getUsageHeadlineSection(current, t, 'all')
+      : getTightestUsageSection(current, t, 'all')
+    : null
   // Why: measuring copies have no clock, so they measure the widest form a lifting block returns to.
-  const sections = getStatusBarUsageSections(p, mode, t, activeNow, !measuring)
+  const sections = getStatusBarUsageSections(current, mode, t, activeNow, !measuring)
   const groupedBuckets = sections.map((section) => section.window).filter(isGroupedUsagePool)
 
   const compactBar = barMode === 'compact'
   const chipClass = compactBar
     ? 'inline-flex items-center gap-[5px]'
     : 'inline-flex items-center gap-1.5'
-  const hasData = p ? hasUsageData(p) || Boolean(p.apiSpend) : false
+  const hasData = current ? hasUsageData(current) || Boolean(current.apiSpend) : false
 
   // Why static: unfocused windows never poll, so a pending chip's pulse would redraw the compositor indefinitely.
-  if (!p || p.status === 'idle' || (p.status === 'fetching' && !hasData)) {
+  if (!current || current.status === 'idle' || (current.status === 'fetching' && !hasData)) {
     return (
       <span className={`${chipClass} text-muted-foreground`}>
         <ProviderIcon provider={provider} size={12} />
@@ -292,16 +301,16 @@ export function ProviderSegment({
     )
   }
 
-  const description = getUsageChipDescription(p, t)
+  const description = getUsageChipDescription(current, t)
   const chipTitle =
     description && !measuring ? [description, hostLabel].filter(Boolean).join('\n') : undefined
 
   // Why before "--": an API-key login has no plan windows, so today's spend from local logs stands in.
-  if (p.apiSpend) {
+  if (current.apiSpend) {
     return (
       <ApiSpendChip
-        p={p}
-        spend={p.apiSpend}
+        p={current}
+        spend={current.apiSpend}
         className={chipClass}
         compact={compact}
         compactBar={compactBar}
@@ -311,7 +320,7 @@ export function ProviderSegment({
     )
   }
 
-  const chatBilling = antigravityChatBillingSource(p.usageMetadata?.chatBilledMethod, t)
+  const chatBilling = antigravityChatBillingSource(current.usageMetadata?.chatBilledMethod, t)
   if (chatBilling) {
     const title = [`${getProviderDisplayName(provider)} · ${chatBilling.label}`, hostLabel]
     return (
@@ -322,7 +331,7 @@ export function ProviderSegment({
     )
   }
 
-  if (p.status === 'unavailable') {
+  if (current.status === 'unavailable') {
     return (
       <span className={`${chipClass} text-muted-foreground`} title={chipTitle}>
         <ProviderIcon provider={provider} size={12} />
@@ -333,7 +342,7 @@ export function ProviderSegment({
 
   if (description) {
     // Why "--", not the alert: not set up, unavailable and similar states are not failures to fix.
-    if (isUsageStatusNotice(p)) {
+    if (isUsageStatusNotice(current)) {
       return (
         <span className={`${chipClass} text-muted-foreground`} title={chipTitle}>
           <ProviderIcon provider={provider} size={12} />
@@ -350,7 +359,7 @@ export function ProviderSegment({
   }
 
   // Why text: only a calm CLI wait reaches here, and it is not a problem to flag.
-  if (p.status === 'error' && !hasData) {
+  if (current.status === 'error' && !hasData) {
     return (
       <span className={`${chipClass} text-muted-foreground`}>
         <ProviderIcon provider={provider} size={12} />
@@ -362,23 +371,25 @@ export function ProviderSegment({
   // Why: calm is honest only while the kept bars are recent; old ones still deserve the warning.
   // A notice (e.g. no subscription) is not a failure, so its kept bars never carry the alert.
   const isStale =
-    p.status === 'error' &&
-    !isUsageStatusNotice(p) &&
-    (!calm || calmClock - p.updatedAt > CALM_STALE_USAGE_MAX_AGE_MS)
-  const showBalance = isExtraUsageActive(p)
+    current.status === 'error' &&
+    !isUsageStatusNotice(current) &&
+    (!calm || calmClock - current.updatedAt > CALM_STALE_USAGE_MAX_AGE_MS)
+  const showBalance = isExtraUsageActive(current)
   const showGroupedPools =
     mode === 'verbose' && groupedBuckets.length > 0 && groupedBuckets.length === sections.length
   const sectionPoolLabels =
-    !template && !showGroupedPools && mode !== 'compact' && p.buckets?.length
-      ? createPoolGroupLabelIndex(p.buckets)
+    !template && !showGroupedPools && mode !== 'compact' && current.buckets?.length
+      ? createPoolGroupLabelIndex(current.buckets)
       : undefined
 
-  const balanceLabel = sections.length === 0 ? formatBalanceOnlyLabel(p, t) : ''
+  const balanceLabel = sections.length === 0 ? formatBalanceOnlyLabel(current, t) : ''
 
   // Why the form, not barMode: a narrow Detailed chip is a bare percent too, so it needs the name.
   const compactTitle =
     mode === 'compact' && (tightest || balanceLabel) && !measuring
-      ? [formatUsageChipTitle(p, sections[0], display, t), hostLabel].filter(Boolean).join('\n')
+      ? [formatUsageChipTitle(current, sections[0], display, t), hostLabel]
+          .filter(Boolean)
+          .join('\n')
       : undefined
 
   return (
@@ -388,11 +399,11 @@ export function ProviderSegment({
         <MiniBar usedPct={clampUsedPercent(tightest.window.usedPercent)} display={display} />
       ) : null}
       {template ? (
-        <CustomUsageText template={template} limits={p} display={display} now={activeNow} />
+        <CustomUsageText template={template} limits={current} display={display} now={activeNow} />
       ) : showGroupedPools ? (
         <GroupedPoolUsage
           visibleBuckets={groupedBuckets}
-          allBuckets={p.buckets ?? []}
+          allBuckets={current.buckets ?? []}
           display={display}
           now={activeNow}
         />
@@ -400,7 +411,7 @@ export function ProviderSegment({
         <span className={compactBar ? 'tabular-nums text-foreground' : 'tabular-nums'}>
           {balanceLabel}
         </span>
-      ) : (
+      ) : sections.length > 0 ? (
         sections.map((section, index) => (
           <React.Fragment key={section.key}>
             {index > 0 ? <span className="text-muted-foreground">·</span> : null}
@@ -409,7 +420,7 @@ export function ProviderSegment({
               label={
                 mode === 'compact'
                   ? section.label
-                  : formatStatusBarSectionLabel(p, section, activeNow, t, sectionPoolLabels)
+                  : formatStatusBarSectionLabel(current, section, activeNow, t, sectionPoolLabels)
               }
               display={display}
               showLabel={showLabels && section.label !== '' && !(compactBar && section.labelFirst)}
@@ -418,11 +429,13 @@ export function ProviderSegment({
             />
           </React.Fragment>
         ))
+      ) : (
+        <span className="text-muted-foreground">--</span>
       )}
-      {!template && showBalance && p.extraUsage ? (
+      {!template && showBalance && current.extraUsage ? (
         <>
           <span className="text-muted-foreground">·</span>
-          <span className="tabular-nums">{formatCompactExtraUsage(p.extraUsage, t)}</span>
+          <span className="tabular-nums">{formatCompactExtraUsage(current.extraUsage, t)}</span>
         </>
       ) : null}
       {isStale && <AlertTriangle size={11} className="text-muted-foreground/80" />}

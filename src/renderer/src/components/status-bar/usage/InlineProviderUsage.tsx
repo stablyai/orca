@@ -7,6 +7,7 @@ import type {
   ProviderRateLimits,
   RateLimitWindow
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { withoutResetWindows } from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
 import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import {
   getDisplayedUsagePercentage,
@@ -56,50 +57,51 @@ export function InlineUsageBars({
     // Monthly also when hidden: a spent month names its reset in blocked rows' hover text.
     limits.monthly?.resetsAt
   ])
+  const current = withoutResetWindows(limits, now)
   const usageWindows = [
-    limits.session
+    current.session
       ? {
           key: 'session',
-          used: clampUsedPercent(limits.session.usedPercent),
-          label: formatWindowLabel(limits.session.windowMinutes),
-          resetsAt: limits.session.resetsAt,
-          source: limits.session
+          used: clampUsedPercent(current.session.usedPercent),
+          label: formatWindowLabel(current.session.windowMinutes),
+          resetsAt: current.session.resetsAt,
+          source: current.session
         }
       : null,
-    limits.weekly
+    current.weekly
       ? {
           key: 'weekly',
-          used: clampUsedPercent(limits.weekly.usedPercent),
+          used: clampUsedPercent(current.weekly.usedPercent),
           label: t('auto.components.status.bar.StatusBar.5c938d39ac', 'wk'),
-          resetsAt: limits.weekly.resetsAt,
-          source: limits.weekly
+          resetsAt: current.weekly.resetsAt,
+          source: current.weekly
         }
       : null,
-    limits.fableWeekly
+    current.fableWeekly
       ? {
           key: 'fableWeekly',
-          used: clampUsedPercent(limits.fableWeekly.usedPercent),
+          used: clampUsedPercent(current.fableWeekly.usedPercent),
           label: t('auto.components.status.bar.StatusBar.54e8d6bb2d', 'Fable'),
-          resetsAt: limits.fableWeekly.resetsAt,
-          source: limits.fableWeekly
+          resetsAt: current.fableWeekly.resetsAt,
+          source: current.fableWeekly
         }
       : null,
     // Why: matches the status bar chip; monthly is the only limit when there is no 5h/7d window.
-    limits.monthly && !limits.session && !limits.weekly
+    current.monthly && !current.session && !current.weekly
       ? {
           key: 'monthly',
-          used: clampUsedPercent(limits.monthly.usedPercent),
-          label: formatWindowLabel(limits.monthly.windowMinutes),
-          resetsAt: limits.monthly.resetsAt,
-          source: limits.monthly
+          used: clampUsedPercent(current.monthly.usedPercent),
+          label: formatWindowLabel(current.monthly.windowMinutes),
+          resetsAt: current.monthly.resetsAt,
+          source: current.monthly
         }
       : null
   ].filter((window): window is InlineUsageWindow => window !== null)
-  const blocked = getBlockedUsageWindows(limits)
+  const blocked = getBlockedUsageWindows(current)
   // Why: a lapsed token or failed refresh is not a sign-out; ask for a sign-in only when one is confirmed.
   const emptyState =
-    usageWindows.length === 0 && limits.status === 'error'
-      ? getUsageRosterRowState(limits, false, t)
+    usageWindows.length === 0 && current.status === 'error'
+      ? getUsageRosterRowState(current, false, t)
       : null
 
   return (
@@ -122,7 +124,7 @@ export function InlineUsageBars({
                     : uiNumberFormat(RESET_UNIT_FORMATS[unit], intlLocale).format(value)
                 )
         const blocker = blocked.get(window.source)
-        const blockedReason = formatBlockedUsageReason(limits, blocker, now, t)
+        const blockedReason = formatBlockedUsageReason(current, blocker, now, t)
         return (
           <div
             key={window.key}

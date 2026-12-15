@@ -44,3 +44,129 @@ it('treats denied_actions envelopes as a billed model turn (#13023)', () => {
   ).toBe(true)
   expect(stdoutShowsModelTurn('{"status":"SUCCESS","denied_actions":[]}\n')).toBe(false)
 })
+
+function usageEnvelope(groups: unknown[]) {
+  return { status: 'SUCCESS', command: { name: 'usage', data: { groups } } }
+}
+
+it('rejects incomplete primary Gemini groups so missing remaining_fraction never promotes 3p or 5h', () => {
+  const geminiMissingAll = parseAntigravityUsageEnvelope(
+    usageEnvelope([
+      {
+        name: 'Gemini Models',
+        buckets: [
+          { id: 'gemini-5h', name: 'Five Hour Limit Remaining', window: '5h' },
+          { id: 'gemini-weekly', name: 'Weekly Limit Remaining', window: 'weekly' }
+        ]
+      },
+      {
+        name: 'Claude and GPT models',
+        buckets: [
+          {
+            id: '3p-5h',
+            name: 'Five Hour Limit Remaining',
+            window: '5h',
+            remaining_fraction: 1
+          }
+        ]
+      }
+    ])
+  )
+  expect(geminiMissingAll).toBeNull()
+
+  const geminiMissingWeekly = parseAntigravityUsageEnvelope(
+    usageEnvelope([
+      {
+        name: 'Gemini Models',
+        buckets: [
+          {
+            id: 'gemini-5h',
+            name: 'Five Hour Limit Remaining',
+            window: '5h',
+            remaining_fraction: 1
+          },
+          { id: 'gemini-weekly', name: 'Weekly Limit Remaining', window: 'weekly' }
+        ]
+      }
+    ])
+  )
+  expect(geminiMissingWeekly).toBeNull()
+})
+
+it('drops an incomplete secondary 3p group atomically while preserving a complete Gemini group', () => {
+  const reading = parseAntigravityUsageEnvelope(
+    usageEnvelope([
+      {
+        name: 'Gemini Models',
+        buckets: [
+          {
+            id: 'gemini-5h',
+            name: 'Five Hour Limit Remaining',
+            window: '5h',
+            remaining_fraction: 0.4
+          },
+          {
+            id: 'gemini-weekly',
+            name: 'Weekly Limit Remaining',
+            window: 'weekly',
+            remaining_fraction: 0.65
+          }
+        ]
+      },
+      {
+        name: 'Claude and GPT models',
+        buckets: [
+          { id: '3p-5h', name: 'Five Hour Limit Remaining', window: '5h', remaining_fraction: 1 },
+          { id: '3p-weekly', name: 'Weekly Limit Remaining', window: 'weekly' }
+        ]
+      }
+    ])
+  )
+
+  expect(reading?.buckets.map(({ id, usedPercent }) => ({ id, usedPercent }))).toEqual([
+    { id: 'gemini-5h', usedPercent: 60 },
+    { id: 'gemini-weekly', usedPercent: 35 }
+  ])
+  expect(reading?.session?.usedPercent).toBe(60)
+  expect(reading?.weekly?.usedPercent).toBe(35)
+})
+
+it('preserves explicit zero fractions, ignores disabled buckets without fractions, empty groups, and 3p-only accounts', () => {
+  const withZeroAndDisabled = parseAntigravityUsageEnvelope(
+    usageEnvelope([
+      {
+        name: 'Gemini Models',
+        buckets: [
+          {
+            id: 'gemini-5h',
+            name: 'Five Hour Limit Remaining',
+            window: '5h',
+            remaining_fraction: 0
+          },
+          { id: 'gemini-disabled', name: 'Disabled', window: 'weekly', disabled: true }
+        ]
+      }
+    ])
+  )
+  expect(withZeroAndDisabled?.buckets.map(({ id, usedPercent }) => ({ id, usedPercent }))).toEqual([
+    { id: 'gemini-5h', usedPercent: 100 }
+  ])
+
+  const emptyGroups = parseAntigravityUsageEnvelope(usageEnvelope([]))
+  expect(emptyGroups?.buckets).toEqual([])
+
+  const thirdPartyOnly = parseAntigravityUsageEnvelope(
+    usageEnvelope([
+      {
+        name: 'Claude and GPT models',
+        buckets: [
+          { id: '3p-5h', name: 'Five Hour Limit Remaining', window: '5h', remaining_fraction: 0.75 }
+        ]
+      }
+    ])
+  )
+  expect(thirdPartyOnly?.buckets.map(({ id, usedPercent }) => ({ id, usedPercent }))).toEqual([
+    { id: '3p-5h', usedPercent: 25 }
+  ])
+  expect(thirdPartyOnly?.session?.usedPercent).toBe(25)
+})

@@ -5,6 +5,7 @@ import { cn } from '@/lib/class-names'
 import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { withoutResetWindows } from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { ProviderIcon } from './provider-usage-panel'
 import { UsageRefreshButton } from './UsageRefreshButton'
@@ -59,19 +60,22 @@ export function UsageRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const sections = usedSections(p, t)
-  const hasUsage = sections.length > 0 || Boolean(p.prepaidBalance)
-  const name = getUsageRowProviderName(p)
-  const plan = formatPlanLabel(p.planType, p.provider)
+  const current = withoutResetWindows(p, now)
+  const sections = usedSections(current, t)
+  const hasUsage = sections.length > 0 || Boolean(current.prepaidBalance)
+  const name = getUsageRowProviderName(current)
+  const plan = formatPlanLabel(current.planType, current.provider)
   const isCompact = mode === 'compact'
   // Why: Detailed lists every window below, so a top-right summary would repeat one of them.
   const showDetails = hasUsage && !isCompact
-  const blocked = showDetails ? getBlockedUsageWindows(p) : null
+  const blocked = showDetails ? getBlockedUsageWindows(current) : null
   const soonestReset = showDetails ? soonestResetLabel(sections, now, intlLocale, t, blocked) : null
   const poolContext = showDetails
     ? {
-        poolLabels: createPoolGroupLabelIndex(p.buckets ?? []),
-        bucketNames: p.buckets?.length ? new Set(p.buckets.map((bucket) => bucket.name)) : undefined
+        poolLabels: createPoolGroupLabelIndex(current.buckets ?? []),
+        bucketNames: current.buckets?.length
+          ? new Set(current.buckets.map((bucket) => bucket.name))
+          : undefined
       }
     : undefined
   const pulseClass = isRefreshing ? 'animate-pulse motion-reduce:animate-none' : undefined
@@ -172,7 +176,7 @@ export function UsageRow({
           <span className="ml-auto flex shrink-0 items-center gap-2">
             {action}
             <span className={pulseClass}>
-              <UsageRosterRowSummary p={p} display={display} now={now} />
+              <UsageRosterRowSummary p={current} display={display} now={now} />
             </span>
           </span>
         )}
@@ -185,10 +189,10 @@ export function UsageRow({
       {showDetails && sections.length > 0 ? (
         <div className={cn('flex flex-wrap items-center gap-x-2.5 gap-y-1 pl-[30px]', pulseClass)}>
           {sections.map((section) => {
-            const label = shortUsageLabel(p, section, false, t, poolContext)
+            const label = shortUsageLabel(current, section, false, t, poolContext)
             const blocker = blocked?.get(section.window)
-            const title = formatScopedUsageTitle(p, { ...section, label }, display, t)
-            const reason = formatBlockedUsageReason(p, blocker, now, t)
+            const title = formatScopedUsageTitle(current, { ...section, label }, display, t)
+            const reason = formatBlockedUsageReason(current, blocker, now, t)
             return (
               <DetailMetric
                 key={section.label}
@@ -263,8 +267,11 @@ export function UsageRosterPanel({
         : resets
     })
   )
+  const rawByProvider = new Map(providers.map((provider) => [provider.provider, provider]))
   // Why primary-only: a spent Fable/MCP window must not push a healthy provider to the top.
-  const sorted = sortUsageRosterProviders(providers)
+  const sorted = sortUsageRosterProviders(
+    providers.map((provider) => withoutResetWindows(provider, now))
+  )
 
   const refreshContext = React.useMemo(
     () =>
@@ -306,6 +313,7 @@ export function UsageRosterPanel({
       </div>
       <div className="border-t border-border/70" />
       {sorted.map((p) => {
+        const raw = rawByProvider.get(p.provider) ?? p
         const hasAnyWindow = hasUsageData(p)
         const state = getUsageRosterRowState(p, hasAnyWindow, t, statusBarUsageMode)
         const showSignInAction =
@@ -316,7 +324,7 @@ export function UsageRosterPanel({
           actionsAvailable &&
           !showSignInAction &&
           Boolean(onRefreshProvider) &&
-          needsUsageRefresh(p, now)
+          needsUsageRefresh(raw, now)
         const buildRow = (action?: React.ReactNode): React.ReactNode => (
           <UsageRow
             noteId={noteId}
@@ -343,7 +351,7 @@ export function UsageRosterPanel({
             </DropdownMenuItem>
           )
         }
-        const custom = actionsAvailable ? renderRow?.(p, rowNode, buildRow) : null
+        const custom = actionsAvailable ? renderRow?.(raw, rowNode, buildRow) : null
         if (custom) {
           return (
             <UsageProviderRefreshContext.Provider key={p.provider} value={refreshContext}>

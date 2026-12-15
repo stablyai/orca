@@ -23,6 +23,12 @@ import {
   isUsageUrgent
 } from './usage/StatusBarProviderSegment'
 import { UsageOverflowChip } from './usage/usage-overflow-chip'
+import { useResetExpiryClock } from './usage/useResetCountdownClock'
+import { sortUsageRosterProviders } from './usage/usage-headline-sections'
+import {
+  rateLimitResetTimes,
+  withoutResetWindows
+} from '../../../../shared/agent-usage/rate-limits/without-reset-windows'
 import { getUsageChipDescription } from './usage/UsageErrorAlert'
 import {
   USAGE_ROW_LEVELS,
@@ -61,7 +67,7 @@ export function StatusBarUsageArea({
     isRefreshing,
     ownerUsage,
     remoteOwner,
-    rosterProviders,
+    rosterProviders: rawRosterProviders,
     showEmptyUsageCta,
     statusBarUsageMode,
     usageMachine,
@@ -70,6 +76,11 @@ export function StatusBarUsageArea({
     usageMenuOpen,
     usagePercentageDisplay
   } = controller
+  // Why: chips, layout facts and the overflow tooltip read windows that have not reset yet.
+  const expiryNow = useResetExpiryClock(rawRosterProviders.flatMap(rateLimitResetTimes))
+  const rosterProviders = sortUsageRosterProviders(
+    rawRosterProviders.map((p) => withoutResetWindows(p, expiryNow))
+  )
   const levelMode = (level: number) =>
     USAGE_ROW_LEVELS[level]?.tightestOnly ? 'compact' : statusBarUsageMode
   const chipFacts: UsageChipFacts[] = rosterProviders.map((p) => ({
@@ -196,7 +207,7 @@ export function StatusBarUsageArea({
                     remoteOwner.environmentId !== null ||
                     remoteOwner.wslDistro !== undefined
                   }
-                  providers={rosterProviders}
+                  providers={rawRosterProviders}
                   display={usagePercentageDisplay}
                   machine={usageMachine}
                   statusBarUsageMode={statusBarUsageMode}
