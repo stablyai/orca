@@ -37,6 +37,15 @@ function formatEdit(view: SheetsEditView): string {
 }
 
 export const GOOGLE_SHEETS_EDIT_HANDLERS: Record<string, CommandHandler> = {
+  'sheets delete': async ({ flags, client, json }) => {
+    const result = await callGoogle<SheetsEditView>(client, 'google.sheets.delete', {
+      ...target(flags),
+      axis: getRequiredStringFlag(flags, 'axis'),
+      start: getRequiredFiniteNumber(flags, 'start'),
+      count: getRequiredFiniteNumber(flags, 'count')
+    })
+    printResult(result, json, formatEdit)
+  },
   'sheets insert': async ({ flags, client, json }) => {
     const result = await callGoogle<SheetsEditView>(client, 'google.sheets.insert', {
       ...target(flags),

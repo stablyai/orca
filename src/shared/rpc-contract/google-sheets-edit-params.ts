@@ -41,3 +41,5 @@ const Dimensions = {
 }
 
 export const SheetsInsertParams = lazyZodSchema(() => z.object(Dimensions))
+
+export const SheetsDeleteParams = lazyZodSchema(() => z.object(Dimensions))

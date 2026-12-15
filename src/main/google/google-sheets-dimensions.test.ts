@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { insertSheetDimensions } from './google-sheets-dimensions'
+import { deleteSheetDimensions, insertSheetDimensions } from './google-sheets-dimensions'
 import { sheetEditFixture } from './google-sheets-edit.test-fixture'
 
 it('inserts at one-based boundaries without inheriting from a nonexistent preceding row', async () => {
@@ -42,4 +42,31 @@ it('inserts at one-based boundaries without inheriting from a nonexistent preced
     ).rejects.toThrow('positive whole')
   }
   expect(writes).toEqual([])
+})
+
+it('never deletes an entire dimension or a range past the grid boundary', async () => {
+  const { api, writes } = sheetEditFixture()
+  const target = { ref: 'sheets-edit-fixture', tab: 'Archive' }
+  await expect(
+    deleteSheetDimensions(api, { ...target, axis: 'rows', start: 1, count: 20 })
+  ).rejects.toThrow('every row')
+  await expect(
+    deleteSheetDimensions(api, { ...target, axis: 'columns', start: 1, count: 8 })
+  ).rejects.toThrow('every column')
+  await expect(
+    deleteSheetDimensions(api, { ...target, axis: 'rows', start: 20, count: 2 })
+  ).rejects.toThrow('beyond')
+  expect(writes).toEqual([])
+  await deleteSheetDimensions(api, { ...target, axis: 'columns', start: 7, count: 2 })
+  expect(writes.map((write) => write.json)).toEqual([
+    {
+      requests: [
+        {
+          deleteDimension: {
+            range: { sheetId: 0, dimension: 'COLUMNS', startIndex: 6, endIndex: 8 }
+          }
+        }
+      ]
+    }
+  ])
 })

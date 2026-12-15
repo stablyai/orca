@@ -51,3 +51,29 @@ export async function insertSheetDimensions(api: GoogleApi, args: DimensionArgs)
     `${args.axis} ${args.start}:${range.endIndex}`
   )
 }
+
+export async function deleteSheetDimensions(api: GoogleApi, args: DimensionArgs) {
+  const { spreadsheet, tab } = await sheetTarget(api, args)
+  const { range, size } = dimensionRange(tab, args)
+  if (range.endIndex > size) {
+    throw new GoogleToolError(`The requested ${args.axis} extend beyond this tab.`)
+  }
+  if (args.count === size) {
+    throw new GoogleToolError(
+      `Cannot delete every ${args.axis === 'rows' ? 'row' : 'column'} in a tab.`
+    )
+  }
+  await changeSheet(
+    api,
+    spreadsheet.spreadsheetId,
+    { deleteDimension: { range } },
+    changedSheetReply
+  )
+  return editedSheet(
+    api,
+    spreadsheet,
+    tab,
+    `Deleted ${args.count} ${args.axis}`,
+    `${args.axis} ${args.start}:${range.endIndex}`
+  )
+}

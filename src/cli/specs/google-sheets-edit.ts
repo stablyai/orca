@@ -9,6 +9,22 @@ const flags = (...names: string[]) => [...CLI_GLOBAL_FLAGS, 'account', 'ref', ..
 
 export const GOOGLE_SHEETS_EDIT_COMMAND_SPECS: CommandSpec[] = [
   {
+    path: ['sheets', 'delete'],
+    destructive: true,
+    summary: 'Delete whole rows or columns and shift the remaining cells',
+    usage:
+      'orca sheets delete <sheet> --axis <rows|columns> --start <n> --count <n> [--tab <name>] [--account <email>] [--json]',
+    allowedFlags: flags('tab', 'axis', 'start', 'count'),
+    valueFlags: ['tab'],
+    positionalArgs: ['ref'],
+    notes: [
+      ACCOUNT,
+      TAB,
+      'Start is one-based (column A is 1). Removes these rows/columns, including their contents. The range must fit the tab, and at least one row and one column must remain. Use sheets clear to keep the grid and formatting.'
+    ],
+    examples: ['orca sheets delete <sheet> --tab Data --axis rows --start 2 --count 5']
+  },
+  {
     path: ['sheets', 'insert'],
     summary: 'Insert whole rows or columns and shift existing cells',
     usage:

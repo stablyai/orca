@@ -974,6 +974,7 @@
     "google.sheets.append",
     "google.sheets.clear",
     "google.sheets.create",
+    "google.sheets.delete",
     "google.sheets.insert",
     "google.sheets.read",
     "google.sheets.tabCreate",
