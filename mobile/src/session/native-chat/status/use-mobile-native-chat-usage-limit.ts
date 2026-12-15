@@ -167,10 +167,13 @@ export function useMobileNativeChatUsageLimit(
     token: object
     replied?: true
   } | null>(null)
-  const autoContinuePending =
-    pending?.turnItemId === turnItemId && !(pending.replied && state !== pending.from)
-      ? pending.on
-      : null
+  // Spent once the host replied and the feed shows the change, so a later change from elsewhere
+  // shows as is (React's adjust-state-while-rendering pattern, not an effect).
+  const landed = pending?.replied === true && state !== pending.from
+  if (landed) {
+    setPending(null)
+  }
+  const autoContinuePending = pending?.turnItemId === turnItemId && !landed ? pending.on : null
   const canCancel = hostSupport?.usageLimitContinueCancel === true
   const canResume = hostSupport?.usageLimitContinueResume === true
   const setAutoContinue = useCallback(
