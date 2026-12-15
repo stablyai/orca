@@ -69,6 +69,13 @@ export const systemWithGhostty = defineFixture({
   width: 1036,
   setup: () => {
     seedPluginThemes()
+    // Ghostty discovery only runs on macOS; pin the platform so non-Mac hosts capture the row too.
+    if (!navigator.userAgent.includes('Mac')) {
+      Object.defineProperty(navigator, 'userAgent', {
+        value: `${navigator.userAgent} (Macintosh; Intel Mac OS X 14_0)`,
+        configurable: true
+      })
+    }
     window.api.settings.previewGhosttyImport = async () => ({
       found: true,
       configPath: '/Users/preview/.config/ghostty/config',

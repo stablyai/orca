@@ -148,7 +148,8 @@ export function AgentStep({
   const isPinned = (agent: AgentCatalogEntry): boolean => agent.id === pinnedInstalledId
   const isPriorityFeatured = (agent: AgentCatalogEntry): boolean =>
     FEATURED_AGENT_ORDER.includes(agent.id)
-  const hasFeaturedInstalled = featured.some(isPriorityFeatured)
+  // Uninstalled popular picks fall through to the capped overflow list below.
+  const hasFeaturedInstalled = hasDetected && featured.some(isPriorityFeatured)
   const chatFallback = chatSection.some((agent) => isPriorityFeatured(agent) || isPinned(agent))
     ? undefined
     : chatSection[0]

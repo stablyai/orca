@@ -204,13 +204,13 @@ describe('StarNagService agent value moment', () => {
     expect(getUI().starNagAgentValueMomentAppVersion).toBe('1.5.0')
   })
 
-  it('returns waiting rather than skipped when another star-nag evaluation is already running', async () => {
+  it('returns busy rather than skipped when another star-nag evaluation is already running', async () => {
     const firstCheck = Promise.withResolvers<boolean | null>()
     mocks.checkOrcaStarred.mockReturnValueOnce(firstCheck.promise)
     const { invoke, getUI } = createHarness({ onboardingSettled: true, starNagCleanAgentRuns: 2 })
 
     const first = invoke('star-nag:agentValueMoment', 1)
-    await expect(invoke('star-nag:agentValueMoment', 1)).resolves.toEqual({ status: 'waiting' })
+    await expect(invoke('star-nag:agentValueMoment', 1)).resolves.toEqual({ status: 'busy' })
     expect(getUI().starNagAgentValueMomentAppVersion).toBeUndefined()
 
     firstCheck.resolve(false)

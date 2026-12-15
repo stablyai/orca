@@ -1,4 +1,5 @@
 import type { Store } from '../../persistence/loading-store/store'
+import type { BackendBootstrap } from '../../../shared/backend/backend-service-contract'
 
 export const ONBOARDING_SETTLE_LAUNCHES = 2
 export const ONBOARDING_SETTLE_MS = 24 * 60 * 60 * 1000
@@ -34,7 +35,11 @@ export function advanceOnboardingSettlement(
 
 export async function prepareFirstRunEducationState(
   store: Store,
-  { isDev, isServeMode = false }: { isDev: boolean; isServeMode?: boolean }
+  {
+    isDev,
+    isServeMode = false,
+    countLaunch = true
+  }: { isDev: boolean; isServeMode?: boolean; countLaunch?: boolean }
 ): Promise<void> {
   if (isDev) {
     const { shouldSuppressDevEducation, suppressDevEducationForStore } =
@@ -44,7 +49,17 @@ export async function prepareFirstRunEducationState(
     }
   }
   // Serve hosts skip counting; dev serve hosts still suppress education as before.
-  if (!isServeMode) {
+  if (!isServeMode && countLaunch) {
     advanceOnboardingSettlement(store)
   }
+}
+
+export function prepareBackendFirstRunEducation(
+  store: Store,
+  config: Pick<BackendBootstrap, 'isPackaged' | 'countsDesktopLaunch'>
+): Promise<void> {
+  return prepareFirstRunEducationState(store, {
+    isDev: !config.isPackaged,
+    countLaunch: config.countsDesktopLaunch !== false
+  })
 }

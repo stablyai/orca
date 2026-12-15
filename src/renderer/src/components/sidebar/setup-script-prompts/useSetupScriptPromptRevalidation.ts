@@ -99,9 +99,12 @@ export function useSetupScriptPromptRevalidation(input: {
         }
       }
     }
-    if (hostChanged || unsuppressed || isDismissed) {
-      // A repo/host switch or unsuppression runs the card's own inspection, so no extra pass is owed.
+    if (hostChanged || isDismissed) {
+      // A repo/host switch runs the card's own inspection, so no extra pass is owed.
       pendingRevalidationRef.current = false
+    } else if (unsuppressed) {
+      // Unsuppression may serve a cached result, so a newly activated worktree still owes a fresh read.
+      pendingRevalidationRef.current = worktreeChanged && firstActivation
     } else if (reconnected) {
       pendingRevalidationRef.current = true
     } else if (worktreeChanged) {

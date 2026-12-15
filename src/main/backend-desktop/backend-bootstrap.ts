@@ -14,6 +14,8 @@ import { mainProcessState } from '../startup/main-process-state'
 import { resolvedWslHostsGate } from '../wsl/host-lifecycle/wsl-host-gate'
 
 export let capturedBootstrap: BackendBootstrap | undefined
+// Only the first runtime child of this app launch counts toward onboarding settlement.
+let desktopLaunchHandedOff = false
 
 /** Capture at the same pre-name-change phase as the former usage path initializers. */
 export function captureBackendBootstrap(): void {
@@ -56,6 +58,10 @@ export function sendBackendBootstrap(
         ? { ...desktopOwner, socketPath: watchHandle.socketPath }
         : desktopOwner
     const req = role ? backendBootstrapRequirements(role) : undefined
+    const countsDesktopLaunch = role === 'runtime' && !desktopLaunchHandedOff
+    if (countsDesktopLaunch) {
+      desktopLaunchHandedOff = true
+    }
     child.postMessage(
       {
         type: 'bootstrap',
@@ -63,6 +69,7 @@ export function sendBackendBootstrap(
           ...capturedBootstrap,
           ...req,
           desktopOwner: owner,
+          ...(role === 'runtime' ? { countsDesktopLaunch } : {}),
           // Resolved by now: main awaits the gate before it starts any backend.
           ...(role === 'runtime' ? { wslHostsGate: resolvedWslHostsGate() } : {})
         }

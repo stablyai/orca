@@ -228,7 +228,8 @@ export class ProfilePreferences {
     }
   ): PersistedState['onboarding'] {
     const current = this.getOnboarding()
-    this[profilePreferencesContext].runtime.state.onboarding = {
+    const { runtime, scheduling } = this[profilePreferencesContext]
+    runtime.state.onboarding = {
       ...current,
       ...updates,
       checklist: {
@@ -236,7 +237,18 @@ export class ProfilePreferences {
         ...updates.checklist
       }
     }
-    scheduleSave(this[profilePreferencesContext].scheduling, ['onboarding'])
+    const ui = runtime.state.ui
+    // Why: reopening onboarding restarts the settle wait, so launches before the replay must not count.
+    if (
+      updates.closedAt === null &&
+      ui?.onboardingSettled === false &&
+      ui.launchesSinceOnboardingClosed
+    ) {
+      runtime.state.ui = { ...ui, launchesSinceOnboardingClosed: 0 }
+      scheduleSave(scheduling, ['onboarding', 'ui'])
+    } else {
+      scheduleSave(scheduling, ['onboarding'])
+    }
     return this.getOnboarding()
   }
 

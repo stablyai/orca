@@ -17,6 +17,7 @@ export type OnboardingApi = {
 export type StarNagAgentValueMomentResult =
   | { status: 'ready'; mode: 'gh' | 'web' }
   | { status: 'waiting' }
+  | { status: 'busy' }
   | { status: 'skipped' }
 
 export type StarNagApi = {

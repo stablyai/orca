@@ -114,8 +114,15 @@ function useCardTarget(band: HTMLElement | null): HTMLElement | null {
       attributeFilter: ['aria-current']
     })
     root.addEventListener('scroll', schedule, { capture: true, passive: true })
+    // Shrinking the list can clip the target card without any scroll or DOM change.
+    const resizeObserver = new ResizeObserver(schedule)
+    const list = findCardList(root)
+    if (list) {
+      resizeObserver.observe(list)
+    }
     return () => {
       observer.disconnect()
+      resizeObserver.disconnect()
       root.removeEventListener('scroll', schedule, { capture: true })
       cancelAnimationFrame(frame)
     }

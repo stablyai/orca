@@ -10,6 +10,8 @@ export type AgentValueMomentPreparation =
   | { status: 'ready'; mode: StarNagPromptMode }
   // Not yet eligible; the moment stays unspent so a later clean run can ask again.
   | { status: 'waiting' }
+  // Another check is running; this run was not recorded, so the caller should retry it.
+  | { status: 'busy' }
   | { status: 'skipped' }
 
 type StarNagAgentValueMomentDeps = {
@@ -37,7 +39,7 @@ export class StarNagAgentValueMoment {
       return { status: 'skipped' }
     }
     if (this.deps.isEvaluating()) {
-      return { status: 'waiting' }
+      return { status: 'busy' }
     }
     if (ui.starNagCompleted) {
       this.consumeMoment()

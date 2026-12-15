@@ -81,6 +81,10 @@ async function runValueMomentCheck(
       if (!state.mounted) {
         return
       }
+      if (preparation.status === 'busy') {
+        shouldReschedule = true
+        return
+      }
       if (preparation.status === 'waiting') {
         state.unrecordedRuns = Math.max(0, state.unrecordedRuns - 1)
         if (state.unrecordedRuns === 0) {
