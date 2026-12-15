@@ -11,7 +11,11 @@ import {
 } from './source-control/ai/generation/commit-message-prompt'
 import { englishTranslate, type CopyTranslate } from './i18n/english-translate'
 import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
-import { agentMcpConfigEntry, type AgentMcpConfigEntry } from './mcp/agent-mcp-config-entry'
+import {
+  agentMcpConfigEntry,
+  type AgentMcpConfigDialect,
+  type AgentMcpConfigEntry
+} from './mcp/agent-mcp-config-entry'
 import {
   McpAddCommandError,
   mcpAddCommandKind,
@@ -90,22 +94,45 @@ function pastedConfigServers(text: string): AgentMcpConfigEntry[] | null {
   const root = Object.fromEntries(Object.entries(raw))
   const block = root.mcpServers ?? root.servers
   if (block !== undefined) {
-    if (typeof block !== 'object' || block === null || Array.isArray(block)) {
-      return null
-    }
-    return Object.entries(block).flatMap(([name, entry]) => {
-      const read = agentMcpConfigEntry(name, entry, 'pasted-json')
-      return read ? [read] : []
-    })
+    const servers = record(block)
+    return servers ? serverEntries(servers, 'pasted-json') : null
   }
   const single = agentMcpConfigEntry('', root, 'pasted-json')
   if (single) {
     return [single]
   }
-  return Object.entries(root).flatMap(([name, entry]) => {
-    const read = agentMcpConfigEntry(name, entry, 'pasted-json')
+  // A server keyed `mcp` or `amp.mcpServers` itself still reads as that server.
+  const named = serverEntries(root, 'pasted-json')
+  return named.length > 0 ? named : agentSettingsServers(root)
+}
+
+function record(value: unknown): Record<string, unknown> | null {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? Object.fromEntries(Object.entries(value))
+    : null
+}
+
+function serverEntries(
+  block: Record<string, unknown> | null,
+  dialect: AgentMcpConfigDialect
+): AgentMcpConfigEntry[] {
+  return Object.entries(block ?? {}).flatMap(([name, entry]) => {
+    const read = agentMcpConfigEntry(name, entry, dialect)
     return read ? [read] : []
   })
+}
+
+/** Amp's and OpenCode's server blocks, read as Orca reads those agents' own files. */
+function agentSettingsServers(root: Record<string, unknown>): AgentMcpConfigEntry[] {
+  const openCode = record(root.mcp)
+  // OpenCode 2.x nests servers in `mcp.servers`; a 1.x server named "servers" has a `type`.
+  const nested = record(openCode?.servers)
+  return [
+    ...serverEntries(record(root['amp.mcpServers']), 'pasted-json'),
+    ...(nested && typeof nested.type !== 'string'
+      ? serverEntries(nested, 'opencode-v2')
+      : serverEntries(openCode, 'opencode-v1'))
+  ]
 }
 
 /** A `$NAME` the shell would fill in: anywhere outside single quotes, respecting double quotes and escapes. */
@@ -230,7 +257,8 @@ function mcpAddLineServer(
 
 /**
  * The servers a Custom server paste names: a URL, a start command, an `mcpServers` JSON block
- * (or one entry of it), or `claude mcp add` / `claude mcp add-json` / `codex mcp add` lines.
+ * (or one entry of it), Amp's or OpenCode's server block, or `claude mcp add` /
+ * `claude mcp add-json` / `codex mcp add` lines.
  * Later servers with a name already taken replace the earlier one. Throws when it names none.
  */
 export function parseMcpServersPaste(

@@ -46,6 +46,23 @@ describe('parseMcpServersPaste', () => {
     ])
   })
 
+  it("reads Amp's and OpenCode's server blocks as the Playwright MCP README prints them", () => {
+    const playwright = [{ name: 'playwright', command: 'npx', args: ['@playwright/mcp@latest'] }]
+    expect(
+      paste(`"amp.mcpServers": {
+        "playwright": { "command": "npx", "args": ["@playwright/mcp@latest"] }
+      }`)
+    ).toEqual(playwright)
+    expect(
+      paste(`{
+        "$schema": "https://opencode.ai/config.json",
+        "mcp": {
+          "playwright": { "type": "local", "command": ["npx", "@playwright/mcp@latest"], "enabled": true }
+        }
+      }`)
+    ).toEqual(playwright)
+  })
+
   it('reads a copied entry fragment and a bare entry', () => {
     expect(paste('"my.server": { "httpUrl": "https://mcp.example.com/mcp" }')).toEqual([
       { name: 'my-server', url: 'https://mcp.example.com/mcp' }
