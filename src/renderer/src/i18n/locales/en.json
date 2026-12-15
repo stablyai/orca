@@ -10461,7 +10461,6 @@
           "9fec52de4b": "How to copy the cookie",
           "remoteServerFallback": "the remote server",
           "loadAccountsFailed": "Could not load provider accounts.",
-          "accountScopePrefix": "Account scope",
           "accountScopeRemoteServerUnnamed": "Remote server",
           "remoteEmptyClaudeAccounts": "No managed Claude accounts on {{value0}}. It uses its system default Claude login; add accounts on that server.",
           "remoteEmptyCodexAccounts": "No managed Codex accounts on {{value0}}. It uses its system default Codex login; add accounts on that server.",
@@ -10505,7 +10504,6 @@
               "9447604f08": "OpenCode Go API key"
             }
           },
-          "remoteScopeLocalAccountsKeptHostPicker": "Accounts managed on this desktop are unchanged. Choose this computer in the Host menu at the top of Settings to view them.",
           "apiKeyUpdateFailed": "MiniMax API key update failed.",
           "91a1b78e67": "Account location",
           "699680a328": "Remove account",
@@ -26301,7 +26299,8 @@
         "loadFailed": "Could not load settings for this host.",
         "updateHostToChange": "Update Orca on {{host}} to change this setting there.",
         "updateFailed": "Couldn't update the setting on {{host}}.",
-        "thisComputer": "This computer"
+        "thisComputer": "This computer",
+        "aRemoteServer": "a remote server"
       },
       "git": {
         "branchPrefixHostGitUsername": "Git username on {{host}}"
@@ -26348,6 +26347,10 @@
         "styleUnderline": "Underline",
         "styleDim": "Dim",
         "styleNone": "None"
+      },
+      "accounts": {
+        "hostBadgeShowing": "Showing accounts from {{value0}}.",
+        "hostBadgeLocalUnchanged": "Accounts on this computer are unchanged."
       }
     },
     "agentChildRow": {
