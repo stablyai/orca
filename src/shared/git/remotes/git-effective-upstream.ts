@@ -239,8 +239,9 @@ async function pushDestinationIsUpstream(
     return false
   }
   const remoteBranch = target.refspec === 'HEAD' ? branch : target.refspec.replace(/^HEAD:/, '')
+  const destination = `${target.remote}/${remoteBranch}`
   // Git abbreviates as remotes/<remote>/<branch> when a local branch shares that name.
-  return upstreamName.replace(/^remotes\//, '') === `${target.remote}/${remoteBranch}`
+  return upstreamName === destination || upstreamName === `remotes/${destination}`
 }
 
 /** Refresh ahead/behind with one rev-list when branch/config-derived upstream resolution is already cached. */
