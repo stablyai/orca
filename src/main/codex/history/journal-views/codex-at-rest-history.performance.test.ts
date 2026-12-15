@@ -2,6 +2,7 @@
 // 0 file opens/reads, 0 SQLite writes and 0 spawns; ENOENT holds a 30 s negative cooldown;
 // close/abort mid-stat or mid-open ends immediately with 0 stale cache entries; cold .zst avoids cross-home sync fs (#37263, #39805, #43833).
 
+import { basename, join } from 'node:path'
 import type * as FsPromises from 'node:fs/promises'
 import { mkdir, rmdir, unlink, utimes } from 'node:fs/promises'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -20,7 +21,7 @@ const fsCalls = vi.hoisted(() => ({
   open: 0,
   readFile: 0
 }))
-const directory = vi.hoisted(() => ({ size: 0, visited: 0 }))
+const directory = vi.hoisted(() => ({ size: 0, visited: 0, match: '' }))
 const fsHang = vi.hoisted(() => ({ stat: false, open: false }))
 vi.mock('node:fs/promises', async (importOriginal) => {
   const a = await importOriginal<typeof FsPromises>()
@@ -40,7 +41,8 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       return (async function* () {
         for (let i = 0; i < directory.size; i++) {
           directory.visited++
-          yield { name: `other-${i}.jsonl`, isDirectory: () => false, isFile: () => true }
+          const name = i === 4096 && directory.match ? directory.match : `other-${i}.jsonl`
+          yield { name, isDirectory: () => false, isFile: () => true }
         }
       })()
     }),
@@ -297,7 +299,7 @@ it('rejects oversized plain growth before journal scans or payload reads and sti
   expect(await rec.proveAdvance(input)).toBe(true)
 })
 
-it('bounds missing-path discovery across large homes and cools down exhausted searches', async () => {
+it('streams a missing-path search once and still finds a rollout beyond the first yield', async () => {
   const chat = await f.setup()
   const input = {
     record: chat.view,
@@ -313,10 +315,22 @@ it('bounds missing-path discovery across large homes and cools down exhausted se
       reset()
       expect(await rec.proveAdvance(input)).toBe(false)
       expect(await rec.proveAdvance(input)).toBe(false)
-      expect(directory.visited).toBe(4097)
+      expect(directory.visited).toBe(size)
       expect(fsCalls).toEqual({ ...ZERO_FS, opendir: 1 })
+      const direct = createCodexAtRestHistoryReconciler({ livePath: () => chat.file })
+      directory.visited = 0
+      expect(await direct.proveAdvance(input)).toBe(false)
+      expect(directory.visited).toBe(0)
     }
+    directory.match = basename(chat.file)
+    const file = join(chat.dayDir, '..', '..', '..', directory.match)
+    await f.writeRows(file, f.EXT)
+    await utimes(file, new Date(f.NOW + 17000), new Date(f.NOW + 17000))
+    directory.visited = 0
+    expect(await createCodexAtRestHistoryReconciler().proveAdvance(input)).toBe(true)
+    expect(directory.visited).toBe(4097)
   } finally {
+    directory.match = ''
     directory.size = 0
   }
 })

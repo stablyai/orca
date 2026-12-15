@@ -1,4 +1,5 @@
 import type { Dirent } from 'node:fs'
+import { setImmediate } from 'node:timers/promises'
 import { opendir, readdir } from 'node:fs/promises'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { forEachSessionFile } from '../../ai-vault/discovery/session-scanner-discovery'
@@ -22,7 +23,7 @@ export type HostSessionLookupOptions = {
   strictErrors?: boolean
   assertCurrent?: () => void
   includeCompressed?: boolean
-  maxEntries?: number
+  streamDirectory?: boolean
 }
 
 export async function findHostSessionFile(
@@ -61,7 +62,13 @@ export async function findHostSessionFile(
   // An id names one file, so the walk stops at the first match through its own abort reason.
   const found = new AbortController()
   let hit: string | null = null
-  let remaining = options.maxEntries ?? Infinity
+  let visited = 0
+  const matches = (path: string) =>
+    path.endsWith(COMPRESSED_ROLLOUT_SUFFIX)
+      ? compressed &&
+        path.endsWith(`.jsonl${COMPRESSED_ROLLOUT_SUFFIX}`) &&
+        fileMatchesId(rolloutTwinPath(path), sessionId)
+      : fileMatchesId(path, sessionId)
   try {
     // The walk handles missing roots; synchronous existence probes would block the main thread.
     await forEachSessionFile(
@@ -70,27 +77,32 @@ export async function findHostSessionFile(
       [],
       {
         extensions: new Set(compressed ? ['.jsonl', COMPRESSED_ROLLOUT_SUFFIX] : ['.jsonl']),
-        filePredicate: (path) =>
-          path.endsWith(COMPRESSED_ROLLOUT_SUFFIX)
-            ? path.endsWith(`.jsonl${COMPRESSED_ROLLOUT_SUFFIX}`) &&
-              fileMatchesId(rolloutTwinPath(path), sessionId)
-            : fileMatchesId(path, sessionId),
+        filePredicate: matches,
         directoryPredicate: directoryPredicate
           ? (name, depth) => directoryPredicate(name, depth, wanted)
           : undefined,
         signal: signal ? AbortSignal.any([signal, found.signal]) : found.signal,
         readDirectory:
-          assertCurrent || options.maxEntries !== undefined
+          assertCurrent || options.streamDirectory
             ? async (path) => {
                 assertCurrent?.()
-                if (options.maxEntries !== undefined) {
+                if (options.streamDirectory) {
                   const entries: Dirent[] = []
                   for await (const entry of await opendir(path)) {
                     signal?.throwIfAborted()
-                    if (--remaining < 0) {
-                      throw new Error('The conversation history index is too large.')
+                    if (++visited % 4096 === 0) {
+                      await setImmediate(undefined, { signal })
+                      assertCurrent?.()
                     }
-                    entries.push(entry)
+                    if (entry.isDirectory()) {
+                      entries.push(entry)
+                    } else if (
+                      entry.isFile() &&
+                      (entry.name.endsWith('.jsonl') || entry.name.endsWith('.jsonl.zst')) &&
+                      matches(entry.name)
+                    ) {
+                      return [entry]
+                    }
                   }
                   assertCurrent?.()
                   return entries

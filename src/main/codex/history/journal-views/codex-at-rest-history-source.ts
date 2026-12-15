@@ -48,14 +48,11 @@ export function createCodexRolloutProofLookup(
     const lookup = findSingleHomeRollout(sessionsDir, threadId, {
       strictErrors: true,
       ...ctx,
-      ...(warm && { maxEntries: 4096 })
+      streamDirectory: warm
     })
     const found = await waitForPromiseWithSignal(lookup, ctx.signal).catch((err: unknown) => {
       ctx.signal.throwIfAborted()
       ctx.assertCurrent?.()
-      if (err instanceof Error && err.message === 'The conversation history index is too large.') {
-        cache.recordMissing(token, ctx)
-      }
       if (err instanceof Error && err.message.startsWith('session-')) {
         throw err
       }

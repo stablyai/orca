@@ -46,11 +46,11 @@ export function findSingleHomeRollout(
     strictErrors?: boolean
     assertCurrent?: () => void
     signal?: AbortSignal
-    maxEntries?: number
+    streamDirectory?: boolean
   } = {}
 ) {
   const includeCompressed = !isLegacySharedCodexHome(dirname(sessionsDir))
-  if (options.maxEntries !== undefined) {
+  if (options.streamDirectory) {
     // One pass over a single local store, including both twins.
     return findHostSessionFile('codex', sessionsDir, threadId, { ...options, includeCompressed })
   }
