@@ -1,5 +1,6 @@
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { it, expect, vi } from 'vitest'
+import * as destinations from '../../../shared/agent-accounts/switch-destination'
 import * as identities from '../../claude-accounts/sign-in/claude-account-folder'
 import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
 import { indexAccountUsageObservations } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
@@ -34,6 +35,8 @@ it.each([
         cut: { chain: 0, fence: 1, turnItemId: id, turnEndedAt: now - 1, resetsAt: now + 60000 }
       }
     })
+    const visits = vi.spyOn(destinations, 'switchDestinationBlock')
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const read = vi.spyOn(identities, 'readClaudeFolderLoginAsync')
     const cachedAccountUsage = vi.fn(() =>
       indexAccountUsageObservations<ProviderRateLimits>(null, [])
@@ -60,9 +63,15 @@ it.each([
       expect(result && 'reasons' in result && result.reasons.map((r) => r.reason)).toEqual(
         sources.map(() => 'all-cooling-down')
       )
+      // Source attribution uses its own empty pause set before the chooser visits the roster.
+      const passes = Map.groupBy(visits.mock.calls, ([, paused]) => paused)
+      expect([...passes.values()].map((pass) => pass.length)).toEqual([count, expected])
+      expect(warnings).toHaveBeenCalledTimes(0)
       expect(read).toHaveBeenCalledTimes(expected)
       expect(cachedAccountUsage).toHaveBeenCalledTimes(1)
     } finally {
+      visits.mockRestore()
+      warnings.mockRestore()
       read.mockRestore()
     }
   })

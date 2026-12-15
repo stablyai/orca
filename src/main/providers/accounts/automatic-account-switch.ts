@@ -107,7 +107,6 @@ async function planSwitch(
   }
   const id = blocked ? (cuts[0]?.launchedAccountId ?? null) : deps.lane.hostId(settings)
   accounts = deps.lane.accounts(settings) ?? []
-  let paused = readPausedAccountIds(settings, provider)
   const handled = readAutomaticAccountSwitchHandledCuts(settings, provider)
   const cutIdOf = (e: AutomaticAccountSwitchCut) => automaticSwitchCutIdentity(e.id, e.cut)
   const { onward, pending } = filterManagedSwitchCuts(
@@ -144,7 +143,7 @@ async function planSwitch(
     (c) => (onward || sameAccountHome(c.home, launch)) && isCurrent(c)
   )
   const trigger = affected[0]
-  const active = accounts.find((account) => account.id === id)
+  const active = id === null ? undefined : getRoster(settings, launchEnv, now).byId.get(id)
   if (!trigger || (id !== null && !active) || (skipHome && (await skipHome(launch.path)))) {
     return
   }
@@ -174,11 +173,11 @@ async function planSwitch(
     }
     settings = next
     accounts = deps.lane.accounts(settings) ?? []
-    paused = readPausedAccountIds(settings, provider)
   }
-  const otherReason = otherHostAccountsSkipReason(accounts, id, paused)
+  const otherReason =
+    !blocked && otherHostAccountsSkipReason(accounts, id, readPausedAccountIds(settings, provider))
   if (otherReason) {
-    return blocked ? undefined : reasonResult(otherReason)
+    return reasonResult(otherReason)
   }
 
   const current = () =>

@@ -34,9 +34,6 @@ export function resolveManagedCutSourceKey(
   cut: AutomaticAccountSwitchCut,
   accounts: readonly (ClaudeManagedAccount | CodexManagedAccount)[]
 ): string | undefined {
-  const hostAccounts = accounts.filter(
-    (account) => switchDestinationBlock(account, EMPTY_PAUSED) !== 'other-runtime'
-  )
   const proof = cut.sourceProof
   if (proof?.kind === 'unknown') {
     return undefined
@@ -44,6 +41,9 @@ export function resolveManagedCutSourceKey(
   if (proof?.kind === 'system') {
     return HOST_SYSTEM_DEFAULT_USAGE_IDS[provider]
   }
+  const hostAccounts = accounts.filter(
+    (account) => switchDestinationBlock(account, EMPTY_PAUSED) !== 'other-runtime'
+  )
   if (proof?.kind === 'managed') {
     return hostAccounts.some((a) => a.id === proof.accountId) ? proof.accountId : undefined
   }
@@ -90,6 +90,7 @@ export async function recordManagedSourceCooldowns<T extends AutomaticAccountSwi
   const existing = deps.settings().accountCooldowns?.[provider]
   const updates: Record<string, number> = {}
   const skippedHomes = new Map<string, boolean>()
+  const byId = cuts.length ? new Map(accounts.map((a) => [a.id, a])) : undefined
   for (const entry of cuts) {
     if (
       entry.onward ||
@@ -108,7 +109,12 @@ export async function recordManagedSourceCooldowns<T extends AutomaticAccountSwi
         continue
       }
     }
-    const key = resolveManagedCutSourceKey(provider, entry, accounts)
+    const source =
+      entry.sourceProof?.kind === 'managed' ? byId?.get(entry.sourceProof.accountId) : undefined
+    if (entry.sourceProof?.kind === 'managed' && !source) {
+      continue
+    }
+    const key = resolveManagedCutSourceKey(provider, entry, source ? [source] : accounts)
     if (!key) {
       continue
     }

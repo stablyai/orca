@@ -8,7 +8,7 @@ import type { OrderedAccountProvider } from '../../../shared/agent-accounts/prov
 import { getManagedAccountDisplayName } from '../../../shared/agent-accounts/managed-account-display-names'
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
 import { rateLimitShowsRoom } from '../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
-import { createSwitchRoster } from './automatic-switch-roster'
+import { createSwitchRoster, followIndex } from './automatic-switch-roster'
 import { usageSignedOutAt } from '../../../shared/agent-usage/rate-limits/usage-sign-out'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import { switchDestinationBlock } from '../../../shared/agent-accounts/switch-destination'
@@ -79,17 +79,19 @@ export async function resolveNextHostAccount(input: {
   assertCurrent?: () => void
 }): Promise<NextHostAccountResolution> {
   const { provider, settings, cooldowns, activeAccount, now } = input
-  const { ordered, paused, router, resolveHome, loginFor, reading } =
-    input.roster ?? createSwitchRoster(input)
-  const candidates = input.onlyAboveCurrent
-    ? ordered.slice(
-        0,
-        Math.max(
+  const roster = input.roster ?? createSwitchRoster(input)
+  const { ordered, paused, router, resolveHome, loginFor, reading } = roster
+  const candidates = input.blockedFollowTarget
+    ? ordered
+    : input.onlyAboveCurrent
+      ? ordered.slice(
           0,
-          ordered.findIndex((a) => a.id === activeAccount.id)
+          Math.max(
+            0,
+            ordered.findIndex((a) => a.id === activeAccount.id)
+          )
         )
-      )
-    : accountsFromTopInOrder(ordered, activeAccount.id)
+      : accountsFromTopInOrder(ordered, activeAccount.id)
   if (!candidates.length) {
     return { reason: 'no-other-account' }
   }
@@ -108,6 +110,20 @@ export async function resolveNextHostAccount(input: {
   )
     ? 'fableWeekly'
     : undefined
+  const target = input.blockedFollowTarget
+  const scope = modelWindow ?? 'general'
+  const resultForSource = async (index: ReturnType<typeof followIndex>) =>
+    index.result(
+      activeAccount.id,
+      (await resolveHome(activeAccount.home)) ??
+        normalizeRuntimePathForComparison(activeAccount.home),
+      activeAccount.id === null || !!activeAccount.coveredBySystemDefault
+    )
+  const prior = roster.followByWindow.get(scope)
+  if (target && prior) {
+    return resultForSource(prior)
+  }
+  const follow = target ? followIndex(target) : undefined
   const names = settings.managedAccountDisplayNames
   const flags = {
     historyBlocked: false,
@@ -117,6 +133,12 @@ export async function resolveNextHostAccount(input: {
   }
   const skipped: SkippedAccountCandidate[] = []
   const skip = (account: { id: string }, reason: SkippedAccountCandidate['reason']) => {
+    if (follow) {
+      if (reason === 'notSignedIn') {
+        follow.block(account.id)
+      }
+      return
+    }
     skipped.push({ id: account.id, reason })
     flags[reason] = true
   }
@@ -208,34 +230,36 @@ export async function resolveNextHostAccount(input: {
       continue
     }
     const candidateKey = hostCooldownAccountKey(provider, account.id, login.covered)
-    if (candidateKey === sourceKey) {
+    if (!follow && candidateKey === sourceKey) {
       continue
     }
-    currentHome ??=
-      (await resolveHome(activeAccount.home)) ??
-      normalizeRuntimePathForComparison(activeAccount.home)
-    if (
-      currentHome === normalizeRuntimePathForComparison(login.home) ||
-      currentHome === (await resolveHome(login.home))
-    ) {
-      continue
+    const home = (await resolveHome(login.home)) ?? normalizeRuntimePathForComparison(login.home)
+    if (!follow) {
+      currentHome ??=
+        (await resolveHome(activeAccount.home)) ??
+        normalizeRuntimePathForComparison(activeAccount.home)
+      if (currentHome === home || currentHome === normalizeRuntimePathForComparison(login.home)) {
+        continue
+      }
     }
     const latest = reading(login.covered ? null : account.id)
     if (account.id === input.blockedFollowTarget && !(await signedIn(account, login, latest))) {
       continue
     }
-    if ((cooldowns?.[candidateKey] ?? 0) > now) {
-      skip(account, 'coolingDown')
-      continue
-    }
 
     const fresh = latest && now - latest.updatedAt <= STALE_THRESHOLD_MS ? latest : null
     if (
-      fresh
+      (cooldowns?.[candidateKey] ?? 0) > now ||
+      (fresh
         ? subscriptionSpentUntil(fresh, modelWindow, now) !== undefined
-        : spentUntilKnownReset(latest, account, modelWindow, now)
+        : spentUntilKnownReset(latest, account, modelWindow, now))
     ) {
+      follow?.cooling(account.id, home, login.covered)
       skip(account, 'coolingDown')
+      continue
+    }
+    if (follow) {
+      follow.block(account.id, home, login.covered)
       continue
     }
     // A model chat's own window with room counts too; a spent one was vetoed above.
@@ -248,6 +272,10 @@ export async function resolveNextHostAccount(input: {
     if (picked) {
       return picked
     }
+  }
+  if (follow) {
+    roster.followByWindow.set(scope, follow)
+    return resultForSource(follow)
   }
   for (const { account, login, latest } of unknown) {
     input.assertCurrent?.()
@@ -268,7 +296,9 @@ export async function resolveNextHostAccount(input: {
 
 /** `resolveNextHostAccount`, logging why no account could take over. */
 export const resolveNextHostAccountLogged: typeof resolveNextHostAccount = async (input) =>
-  logNoAccountOnce(input.provider, await resolveNextHostAccount(input))
+  input.blockedFollowTarget
+    ? resolveNextHostAccount(input)
+    : logNoAccountOnce(input.provider, await resolveNextHostAccount(input))
 
 export async function selectNextHostAccount(
   input: Parameters<typeof resolveNextHostAccount>[0]

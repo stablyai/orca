@@ -67,6 +67,8 @@ export function createSwitchRoster({
   const readings = new Map<string | null, ReturnType<typeof latestAccountReading>>()
   return {
     ordered,
+    byId: new Map(accounts.map((a) => [a.id, a])),
+    followByWindow: new Map<string, ReturnType<typeof followIndex>>(),
     paused,
     router,
     resolveHome,
@@ -103,5 +105,51 @@ export function batchRoster(provider: OrderedAccountProvider, deps: ManagedSwitc
       })
     }
     return roster
+  }
+}
+
+// A usable account rules out exhaustion even if it was visited (it has recovered).
+// Count exceptions by home so excluding the source and its aliases needs no roster scan.
+export function followIndex(target: string) {
+  const byId = new Map<string, { home?: string; covered: boolean }>()
+  const counts = [new Map<string, number>(), new Map<string, number>()] as const
+  let coveredCount = 0
+  let spent: { home: string; covered: boolean } | undefined
+  return {
+    block(id: string, home?: string, covered = false) {
+      byId.set(id, { home, covered })
+      if (covered) {
+        coveredCount++
+      }
+      if (home) {
+        const homes = counts[covered ? 1 : 0]
+        homes.set(home, (homes.get(home) ?? 0) + 1)
+      }
+    },
+    cooling(id: string, home: string, covered: boolean) {
+      if (id === target) {
+        spent = { home, covered }
+      }
+    },
+    result(id: string | null, home: string, system: boolean) {
+      const own = id === null ? undefined : byId.get(id)
+      const excluded =
+        (counts[0].get(home) ?? 0) +
+        (system ? coveredCount : (counts[1].get(home) ?? 0)) +
+        (own && own.home !== home && !(system && own.covered) ? 1 : 0)
+      if (
+        spent &&
+        id !== target &&
+        spent.home !== home &&
+        !(system && spent.covered) &&
+        byId.size === excluded
+      ) {
+        return {
+          reason: 'all-cooling-down' as const,
+          skipped: [{ id: target, reason: 'coolingDown' as const }]
+        }
+      }
+      return { reason: 'could-not-check' as const }
+    }
   }
 }
