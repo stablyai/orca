@@ -4,7 +4,7 @@ import {
   CONNECTOR_REPLY_MAX_FILES
 } from '../../shared/connector-action-contract'
 import type { CommandSpec } from '../discovery/command-spec'
-import { DINGTALK_CALENDARS_COMMAND } from '../../shared/bots/bot-dingtalk'
+import { BOT_DINGTALK_COMMAND_SPECS } from './bot-dingtalk'
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import { SLACK_MARKDOWN, SLACK_MENTION, TEXT_FILE } from './slack'
 
@@ -172,15 +172,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       '--offer shows the owner a Connect card in this chat; when the turn answers a Slack, Linear or GitHub thread, the answer says what to tell the owner there (on Slack, a line that gets an Open in Orca link). --workspace names a workspace or org they asked for that is not listed. Already connected: it says so and shows no card. Signed out of Orca: a connector the bot has, or webhook, shows a Sign in line instead.'
     ]
   },
-  {
-    path: ['bot', 'dingtalk', 'calendars'],
-    summary: 'List calendars visible to the DingTalk CLI account on this computer',
-    usage: `${DINGTALK_CALENDARS_COMMAND} [--json]`,
-    allowedFlags: [...GLOBAL_FLAGS],
-    notes: [
-      'Run from a bot responding to its owner in Orca desktop with DingTalk CLI enabled in Connectors.'
-    ]
-  },
+  ...BOT_DINGTALK_COMMAND_SPECS,
   {
     path: ['bot', 'import', 'sources'],
     summary: 'List the bots OpenClaw, Hermes and OpenBot keep on this computer, and their folders',

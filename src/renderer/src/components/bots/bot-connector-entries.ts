@@ -1,7 +1,6 @@
 // The desktop's reads of a bot's connectors, as the shared list (src/shared/bots/bot-connector-entries). Settings
 // and the bot page's Connectors tab list these rows; Needs you and the tab count the ones that need the owner.
 import { useMemo } from 'react'
-import { useIMessageSupported } from './bot-connectors'
 import { imessageState } from '@/lib/bot-imessage-state'
 import { botTarget, ownBotHost } from '@/lib/bot-hosts'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -18,7 +17,7 @@ import {
 } from '../../../../shared/bots/bot-connector-entries'
 import { DINGTALK_CLI_NAME } from '../../../../shared/bots/bot-dingtalk'
 import type { BotConnectorTitle } from '../../../../shared/bots/bot-connector-titles'
-import { connectorAdded } from './bot-connectors'
+import { connectorAdded, useIMessageSupported } from './bot-connectors'
 import type { BotGitHubView } from '@/lib/bot-github-state'
 import type { BotLinearView } from '@/lib/bot-linear-state'
 import type { BotSlackView } from '@/lib/bot-slack-state'

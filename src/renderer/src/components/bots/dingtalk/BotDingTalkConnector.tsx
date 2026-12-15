@@ -98,6 +98,15 @@ function useDingTalkStatusLabel(status: DingTalkCliStatus | null): string {
   }
 }
 
+async function addDingTalkAccess(bot: Bot): Promise<boolean> {
+  try {
+    await callBotRpc(bot, 'bots.dingtalk.setAccess', { botId: bot.id, enabled: true })
+    return true
+  } catch {
+    return false
+  }
+}
+
 export function BotDingTalkSetupDialog({
   bot,
   onOpenChange
@@ -113,19 +122,18 @@ export function BotDingTalkSetupDialog({
   const connect = async (): Promise<void> => {
     setBusy(true)
     setFailed(false)
-    try {
-      await callBotRpc(bot, 'bots.dingtalk.setAccess', { botId: bot.id, enabled: true })
+    const connected = await addDingTalkAccess(bot)
+    if (connected) {
       onOpenChange(false)
-    } catch {
+    } else {
       setFailed(true)
       check.refresh()
-    } finally {
-      setBusy(false)
     }
+    setBusy(false)
   }
   return (
     <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent surface="security" className="sm:max-w-md">
+      <DialogContent surface="security" className="sm:max-w-md" busy={busy}>
         <DialogHeader>
           <BotAppBrandLogo app={DINGTALK_CONNECTOR} />
           <DialogTitle>{DINGTALK_CONNECTOR.label}</DialogTitle>

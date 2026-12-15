@@ -2,16 +2,21 @@ import { homedir } from 'node:os'
 import { runProcess } from '@orca/process-host'
 import { z } from 'zod'
 import type { DingTalkCalendar, DingTalkCliStatus } from '../../shared/bots/bot-dingtalk'
+import { resolveCliCommandAsync } from '../../shared/shell/command-resolution/node-cli-command-async-resolution'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 
 const Status = lazyZodSchema(() =>
-  z.object({
-    success: z.literal(true),
-    authenticated: z.boolean(),
-    token_valid: z.boolean().optional(),
-    refresh_token_valid: z.boolean().optional(),
-    reason: z.string().optional()
-  })
+  z
+    .object({
+      success: z.literal(true),
+      authenticated: z.boolean(),
+      token_valid: z.boolean().optional(),
+      refresh_token_valid: z.boolean().optional(),
+      reason: z.string().optional()
+    })
+    .refine((status) => !status.authenticated || status.token_valid !== undefined, {
+      message: 'token_valid is required when authenticated'
+    })
 )
 
 const CalendarList = lazyZodSchema(() =>
@@ -30,7 +35,7 @@ async function runDingTalk(
 ): Promise<{ kind: 'ok'; value: unknown } | { kind: 'missing' | 'failed' }> {
   try {
     const result = await runProcess({
-      program: 'dws',
+      program: await resolveCliCommandAsync('dws'),
       args,
       cwd: homedir(),
       env: { ...process.env, DWS_NO_UPDATE_CHECK: '1' },
@@ -55,7 +60,7 @@ export async function readDingTalkCliStatus(signal?: AbortSignal): Promise<DingT
     return answer.kind
   }
   const status = Status.safeParse(answer.value).data
-  if (!status || status.reason || (status.authenticated && status.token_valid === undefined)) {
+  if (!status || status.reason) {
     return 'failed'
   }
   return status.authenticated && (status.token_valid || status.refresh_token_valid)

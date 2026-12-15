@@ -1,6 +1,7 @@
 import { readDingTalkCliStatus, listDingTalkCalendars } from '../../../bots/bot-dingtalk-cli'
 import { botOfToken } from '../../../bots/bot-of-caller'
 import { botOfSession } from '../../../bots/bot-session-tabs'
+import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
 import {
   BotDingTalkAccess,
   BotDingTalkCalendars,
@@ -24,6 +25,7 @@ export const BOT_DINGTALK_METHODS = [
   defineMethod({
     name: 'bots.dingtalk.status',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotDingTalkStatus,
     handler: (params, context) => {
       requireLocalDingTalk(context, 'desktop')
@@ -34,6 +36,7 @@ export const BOT_DINGTALK_METHODS = [
   defineMethod({
     name: 'bots.dingtalk.setAccess',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotDingTalkAccess,
     handler: async ({ botId, enabled }, context) => {
       requireLocalDingTalk(context, 'desktop')
@@ -48,18 +51,24 @@ export const BOT_DINGTALK_METHODS = [
   defineMethod({
     name: 'bots.dingtalk.calendars',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotDingTalkCalendars,
     handler: async ({ botToken, callerSessionId }, context) => {
       requireLocalDingTalk(context, 'local-cli')
       const caller = botOfToken(context.runtime, botToken, undefined)
+      // The owner turn is read from the session the host verified; a caller-chosen id could name
+      // another chat of the same bot.
+      const sessionId = sessionCallerOf(context.orchestrationCaller)?.sessionId ?? undefined
       if (
         caller.kind !== 'bot' ||
         caller.bot.dingtalk !== true ||
-        botOfSession(context.runtime.bots, callerSessionId)?.id !== caller.bot.id
+        !sessionId ||
+        (callerSessionId !== undefined && callerSessionId !== sessionId) ||
+        botOfSession(context.runtime.bots, sessionId)?.id !== caller.bot.id
       ) {
         throw new InvalidArgumentError('Ask your owner to add DingTalk CLI in Connectors.')
       }
-      const request = await readBotWriteTurn(context.runtime, callerSessionId, undefined)
+      const request = await readBotWriteTurn(context.runtime, sessionId, undefined)
       if (!request || request.inConversation || !request.turn.typedByOwner) {
         throw new InvalidArgumentError('Your owner can ask for DingTalk calendars in Orca desktop.')
       }

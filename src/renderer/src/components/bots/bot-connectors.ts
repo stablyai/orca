@@ -212,8 +212,8 @@ export function useBotConnectorState(bot: Bot): {
       connector.id === 'dingtalk'
         ? showsLocalBotConnectors(bot)
         : connector.id === 'webhooks'
-        ? webhooks !== null
-        : accountAvailable(connector) && (setUpHere || connector.id === 'google'),
+          ? webhooks !== null
+          : accountAvailable(connector) && (setUpHere || connector.id === 'google'),
     added: (connector) =>
       connector.id === 'webhooks'
         ? webhooks === 'added'
