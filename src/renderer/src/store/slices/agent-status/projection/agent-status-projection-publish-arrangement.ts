@@ -30,7 +30,9 @@ export function publishProjectionArrangement(
 ): void {
   const { changedTabs } = topology
   const { prepared } = rows
-  let changedIdentity = false
+  const published = data.tabProjection
+  let tabTypes: typeof published.tabAgentTypesByTabId | null = null
+  let unsafeTabs: typeof published.nativeChatTabWideFallbackUnsafeTabsById | null = null
   let identityTabs: ReadonlySet<string>
   if (prepared.size === 0) {
     identityTabs = changedTabs
@@ -58,22 +60,30 @@ export function publishProjectionArrangement(
           ? state.agentStatusByPaneKey.get(firstKey)?.agentType
           : undefined
     const unsafe = layout && !isNativeChatTabWideFallbackSafe(layout) ? true : undefined
-    if (data.tabTypes[tabId] !== agentType || data.unsafeTabs[tabId] !== unsafe) {
-      changedIdentity = true
+    if (published.tabAgentTypesByTabId[tabId] !== agentType) {
+      tabTypes ??= { ...published.tabAgentTypesByTabId }
       if (agentType) {
-        data.tabTypes[tabId] = agentType
+        tabTypes[tabId] = agentType
       } else {
-        delete data.tabTypes[tabId]
+        delete tabTypes[tabId]
       }
+    }
+    if (published.nativeChatTabWideFallbackUnsafeTabsById[tabId] !== unsafe) {
+      unsafeTabs ??= { ...published.nativeChatTabWideFallbackUnsafeTabsById }
       if (unsafe) {
-        data.unsafeTabs[tabId] = unsafe
+        unsafeTabs[tabId] = unsafe
       } else {
-        delete data.unsafeTabs[tabId]
+        delete unsafeTabs[tabId]
       }
     }
   }
-  if (changedIdentity) {
-    data.tabProjection = { ...data.tabProjection, revision: data.tabProjection.revision + 1 }
+  if (tabTypes || unsafeTabs) {
+    data.tabProjection = {
+      tabAgentTypesByTabId: tabTypes ?? published.tabAgentTypesByTabId,
+      nativeChatTabWideFallbackUnsafeTabsById:
+        unsafeTabs ?? published.nativeChatTabWideFallbackUnsafeTabsById,
+      revision: published.revision + 1
+    }
   }
   for (const owner of arrange) {
     data.touchedWorktrees.add(owner)

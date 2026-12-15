@@ -95,12 +95,20 @@ it('keeps the opened time when the host republishes a chat that has no request y
 })
 
 it('accepts an authoritative harness switch on reconnect within 30 minutes without terminal child suppression', () => {
-  project(
+  const before = project(
     summary({ agent: 'claude', status: 'working', latestPrompt: 'hello', updatedAt: openedAt + 1 })
-  )
+  ).projection.tabBar()
+  expect(before.tabAgentTypesByTabId[tab.id]).toBe('claude')
   const switched = project(
     summary({ agent: 'codex', status: 'idle', latestPrompt: 'hello', updatedAt: openedAt + 5_000 })
   )
   expect(switched.get(paneKey)?.agentType).toBe('codex')
-  expect(switched.projection.tabBar().tabAgentTypesByTabId[tab.id]).toBe('codex')
+  const after = switched.projection.tabBar()
+  expect(after.tabAgentTypesByTabId[tab.id]).toBe('codex')
+  // Memoized tab bars compare by reference: a changed map must be a new object, an unchanged one kept.
+  expect(after.tabAgentTypesByTabId).not.toBe(before.tabAgentTypesByTabId)
+  expect(before.tabAgentTypesByTabId[tab.id]).toBe('claude')
+  expect(after.nativeChatTabWideFallbackUnsafeTabsById).toBe(
+    before.nativeChatTabWideFallbackUnsafeTabsById
+  )
 })

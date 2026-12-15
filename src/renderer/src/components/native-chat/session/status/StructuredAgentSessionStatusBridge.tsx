@@ -109,6 +109,9 @@ function installStatusProjection(): () => void {
     if (!current(input)) {
       return
     }
+    if (input.summary?.agent && input.summary.agent !== tab.agentSessionAgent) {
+      writes.push({ kind: 'chat-agent', tabId: tab.id, agent: input.summary.agent })
+    }
     const latestDirectory = member.group?.feed.getSnapshot().get(tab.entityId)?.launchDirectory
     if (latestDirectory !== directory) {
       return

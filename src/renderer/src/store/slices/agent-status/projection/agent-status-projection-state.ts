@@ -80,13 +80,12 @@ export class AgentStatusProjectionState {
   readonly suppressed = new Map<string, number>()
   readonly suppressionsBySource = new Map<string, readonly string[]>()
   readonly ranks = new Map<string, number>()
-  readonly tabTypes: Record<string, AgentType> = {}
-  readonly unsafeTabs: Record<string, true> = {}
-  tabProjection = {
-    tabAgentTypesByTabId: this.tabTypes,
-    nativeChatTabWideFallbackUnsafeTabsById: this.unsafeTabs,
-    revision: 0
-  }
+  // Copy-on-write: a published map is never mutated, so memoized readers see each change.
+  tabProjection: {
+    tabAgentTypesByTabId: Record<string, AgentType>
+    nativeChatTabWideFallbackUnsafeTabsById: Record<string, true>
+    revision: number
+  } = { tabAgentTypesByTabId: {}, nativeChatTabWideFallbackUnsafeTabsById: {}, revision: 0 }
   nextRank = 0
   nextRowRevision = 0
   /** Workspaces whose rows, arrangement or summary moved in the commit being published. */
