@@ -33,3 +33,28 @@ describe('shouldBypassXtermKeyboardEvent on Windows/Linux', () => {
     }
   })
 })
+
+describe('shouldBypassXtermKeyboardEvent for a handled bare function key', () => {
+  it('keeps a bare or Shift function key Orca handled out of the PTY on every platform', () => {
+    const f2 = { ...noModifiers, key: 'F2', code: 'F2', keyCode: 113, defaultPrevented: true }
+    const enter = {
+      ...noModifiers,
+      key: 'Enter',
+      code: 'Enter',
+      keyCode: 13,
+      defaultPrevented: true
+    }
+    for (const isMac of [true, false]) {
+      const bypassesOn = (event: XtermBypassEvent): boolean =>
+        shouldBypassXtermKeyboardEvent(event, {
+          isMac,
+          hasSelection: false,
+          matchesPasteBinding: () => false
+        })
+      expect(bypassesOn(f2)).toBe(true)
+      expect(bypassesOn({ ...f2, shiftKey: true })).toBe(true)
+      expect(bypassesOn({ ...f2, defaultPrevented: false })).toBe(false)
+      expect(bypassesOn(enter)).toBe(false)
+    }
+  })
+})

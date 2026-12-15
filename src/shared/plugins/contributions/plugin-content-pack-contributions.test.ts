@@ -11,3 +11,10 @@ it('requires the portable Plus spelling for the + key in plugin keybindings', ()
     expect(parseKey(key).error?.issues[0]?.message).toBe('write the + key as Plus, like Mod+Plus')
   }
 })
+
+it('keeps plugin keybindings modifier-only, even for function keys', () => {
+  for (const key of ['F5', 'Shift+F5']) {
+    const result = pluginKeybindingContributionSchema.safeParse({ command: 'demo.run', key })
+    expect(result.error?.issues[0]?.message).toBe('Include at least one modifier key.')
+  }
+})

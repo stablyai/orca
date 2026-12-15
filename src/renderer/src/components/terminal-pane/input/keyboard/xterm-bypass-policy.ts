@@ -1,4 +1,5 @@
 import { keybindingMatchesInput } from '../../../../../../shared/keybindings/matching'
+import { isFunctionKeyName } from '../../../../../../shared/keybindings/parser'
 import { isHangulJamoKeyText } from '../ime/hangul-jamo-key'
 import { getLayoutBaseCharacterForCode } from '../../../../lib/keyboard-layout/layout-base-character'
 import { isTerminalImeCandidateSelectionKeyEvent } from '../ime/terminal-ime-candidate-key-release-guard'
@@ -262,7 +263,10 @@ export function shouldBypassXtermKeyboardEvent(
     ? event.metaKey && !event.ctrlKey
     : event.ctrlKey && !event.metaKey
 
-  if (event.defaultPrevented && platformModifierHeld) {
+  const bareOrShiftFunctionKey =
+    !event.ctrlKey && !event.altKey && !event.metaKey && isFunctionKeyName(event.key)
+
+  if (event.defaultPrevented && (platformModifierHeld || bareOrShiftFunctionKey)) {
     // Already-handled app shortcuts must not also reach the shell when propagation continues.
     return true
   }
