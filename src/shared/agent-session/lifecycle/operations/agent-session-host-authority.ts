@@ -96,6 +96,8 @@ export type AgentLaunchPreferences = {
   model?: string
   effort?: string
   mode?: string
+  /** Codex only: the `--profile` this terminal starts with. */
+  profile?: string
 }
 
 export const OPENCODE_RESUME_PREFERENCES_REFUSAL =

@@ -18,6 +18,7 @@ import {
 import type { CodexSessionResumePreparation } from '../../../codex/history/resume/codex-session-resume-home'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import { isSafePtySessionId } from '../../../daemon/sessions/pty-session-id'
+import { codexProfileLaunchEnv, type CodexProfileLaunchHost } from './codex-profile-launch-check'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { stampWslOrchestrationCompatibilityHost } from '../../../pty/shell-startup/wsl-orca-env'
 import { getRuntimeSourceStamp } from '../../../runtime/hosts/platform-probe/host-descriptor'
@@ -75,7 +76,7 @@ export type PtySpawnHostEnv = {
   validateCodexResumeDispatch?: () => void
 }
 
-type PtySpawnHostEnvArgs = {
+type PtySpawnHostEnvArgs = CodexProfileLaunchHost & {
   launchAgent: TuiAgent | undefined
   command: string | undefined
   resumeProviderSession: AgentProviderSessionMetadata | undefined
@@ -186,6 +187,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
     })
     selectedCodexHomePath = resolution instanceof Promise ? await resolution : resolution
   }
+  const launchEnv = await codexProfileLaunchEnv(args, launchCommand, selectedCodexHomePath, baseEnv)
   const validateCodexResumeDispatch = skipResumePrep
     ? undefined
     : bindCodexResumeDispatchValidator(codexResumeHome, selectedCodexHomePath)
@@ -206,8 +208,8 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
   const hostEnv: PtySpawnHostEnv = {
     codexResumeLaunch,
     launchCommand,
-    baseEnv,
-    env: baseEnv,
+    baseEnv: launchEnv,
+    env: launchEnv,
     selectedCodexHomePath,
     codexResumeHomeSelected: Boolean(
       codexResumeHome && codexHomePathsEqual(selectedCodexHomePath, codexResumeHome.codexHomePath)
@@ -241,7 +243,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
   }
   const wslDistro = target.runtime === 'wsl' ? args.expectedWslDistro : null
   // Preserve caller environment for reused renderer/split requests.
-  const env = { ...baseEnv }
+  const env = { ...launchEnv }
   try {
     await inheritOmpLaunchEnvironment(env, {
       isWsl,

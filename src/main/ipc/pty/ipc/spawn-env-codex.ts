@@ -32,6 +32,7 @@ export async function assemblePtyIpcSpawnCodexEnv(ctx: PtyIpcSpawnState): Promis
     emptySessionIdSkipsHostEnv: false,
     wslPassiveRestore: args.wslPassiveRestore === true,
     requestedAgentTeamsPath: ctx.requestedAgentTeamsPath,
+    agentRunsOnThisHost: !args.connectionId,
     provider: ctx.provider,
     deps: ctx.deps,
     mark: (phase) => ctx.spawnTiming.mark(phase)
