@@ -183,6 +183,7 @@ export async function startRemoteOwnedWorker(
     link,
     taskId,
     requestKey: forward.key,
+    roomOperationId: startCard?.roomOperationId,
     retryOf: params.retryOf,
     retriesAttemptHere: attemptHere !== undefined,
     creator: resolveDispatchCreator(runtime, params.from, ctx.orchestrationCaller),
@@ -277,7 +278,7 @@ export async function startRemoteOwnedWorker(
         { server: server.name }
       )
     }
-    startCard?.({
+    startCard?.recordStart({
       // As local and attached starts do: a start the server could not ready leaves no card.
       ready: started.data.state === 'ready',
       dispatchId: started.data.dispatchId,

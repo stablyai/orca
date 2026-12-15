@@ -17,6 +17,7 @@ export type RemotePlacementRow = {
   conversation_id: string
   state: 'reserved' | 'accepted'
   request_key: string
+  room_operation_id: string | null
   prior_task_status: TaskStatus
   dispatch_id: string | null
   created_at: string
@@ -40,6 +41,7 @@ const REMOTE_PLACEMENT_COLUMNS = everyColumnOf<RemotePlacementRow>()([
   'conversation_id',
   'state',
   'request_key',
+  'room_operation_id',
   'prior_task_status',
   'dispatch_id',
   'created_at',
@@ -248,5 +250,20 @@ export function refuseTaskOfClosedPairing(
       `Task ${taskId} was placed through a pairing with ${server.name} that was re-made or removed; create a new task to run it there. No effects were applied.`,
       { taskId, effectsApplied: false }
     )
+  }
+}
+
+export function acceptRemotePlacement(
+  db: OrchestrationDb,
+  placement: RemotePlacementRow,
+  dispatchId: string
+): void {
+  db.db
+    .prepare(`UPDATE remote_placements SET state = 'accepted', dispatch_id = ? WHERE task_id = ?`)
+    .run(dispatchId, placement.task_id)
+  // The relay can be our only answer. Bind the first Dispatch in the same transaction,
+  // before its mail is routed. Later attempts must not inherit this room turn.
+  if (placement.state === 'reserved' && placement.room_operation_id) {
+    db.bindBotGroupWorker(dispatchId, placement.room_operation_id)
   }
 }

@@ -90,7 +90,7 @@ export function dispatchWorkerStarted(
 export async function prepareWorkerStartCard(
   runtime: OrcaRuntimeService,
   caller: OrchestrationEntryCaller | undefined
-): Promise<(args: WorkerStarted) => void> {
+): Promise<{ recordStart: (args: WorkerStarted) => void; roomOperationId: string | null }> {
   // A paired Orca has no chat here to show the card in, and is no bot here.
   const callerSession = sessionCallerOf(caller)
   const publish = prepareAgentCreationCard(callerSession?.sessionId)
@@ -101,7 +101,8 @@ export async function prepareWorkerStartCard(
           operation: runtimeBotGroups(runtime).captureLiveOperation(callerSession.sessionId)
         }
       : null
-  if (groupWork && !(await groupWork.operation)) {
+  const roomOperationId = groupWork ? await groupWork.operation : null
+  if (groupWork && !roomOperationId) {
     throw new OrchestrationError(
       'invalid_argument',
       'This group member has no active room request to receive worker mail. Start the worker from a room request or a separate bot chat.',
@@ -116,7 +117,7 @@ export async function prepareWorkerStartCard(
     },
     callerSession
   )
-  return (args) => {
+  const recordStart = (args: WorkerStarted) => {
     if (args.ready && !args.reusedTerminal && publish) {
       publish(() => ({
         kind: 'agent-start',
@@ -140,6 +141,7 @@ export async function prepareWorkerStartCard(
       void botWork(args)
     }
   }
+  return { recordStart, roomOperationId }
 }
 
 function logStartCardFailure(error: unknown): void {
