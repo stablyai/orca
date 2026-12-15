@@ -120,10 +120,14 @@ export function useNativeChatViewportInset({
       return
     }
     // The mask hides the transcript under the dock but keeps its hit-testing (so wheel input there
-    // still scrolls); presses on that hidden content must not reach links or start selections.
+    // still scrolls); presses on that hidden content must not reach links, menus or selections.
+    // Window capture runs before any ancestor's capture handler, such as the pane's context menu.
     const blockHidden = (event: MouseEvent): void => {
+      const target = event.target
       if (
-        event.target !== scroller &&
+        target !== scroller &&
+        target instanceof Node &&
+        scroller.contains(target) &&
         event.clientY > nativeChatReadableViewportRect(scroller).bottom
       ) {
         event.preventDefault()
@@ -140,7 +144,10 @@ export function useNativeChatViewportInset({
       'contextmenu'
     ] as const
     for (const type of pressEvents) {
-      scroller.addEventListener(type, blockHidden, { capture: true, signal: presses.signal })
+      scroller.ownerDocument.defaultView?.addEventListener(type, blockHidden, {
+        capture: true,
+        signal: presses.signal
+      })
     }
     return () => {
       presses.abort()

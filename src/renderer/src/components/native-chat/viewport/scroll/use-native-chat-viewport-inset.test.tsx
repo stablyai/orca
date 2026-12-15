@@ -210,6 +210,11 @@ describe('useNativeChatViewportInset', () => {
     const scroller = container.querySelector<HTMLElement>('[data-native-chat-scroll]')!
     const link = container.querySelector<HTMLElement>('[data-testid="transcript-link"]')!
     setBox(viewport, { top: 0, bottom: 560, width: 800 })
+    // An ancestor's capture handler (the pane's context menu) must not see hidden presses either.
+    const reachedPane: string[] = []
+    container
+      .querySelector('[data-native-chat-root]')!
+      .addEventListener('contextmenu', (event) => reachedPane.push(event.type), true)
     const press = (target: HTMLElement, type: string, clientY: number): boolean =>
       target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientY }))
 
@@ -224,6 +229,7 @@ describe('useNativeChatViewportInset', () => {
       expect(press(link, type, 600)).toBe(false)
       expect(press(link, type, 500)).toBe(true)
     }
+    expect(reachedPane).toEqual(['contextmenu'])
     // The scroller's own presses (its scrollbar) still work under the dock.
     expect(press(scroller, 'mousedown', 600)).toBe(true)
   })
