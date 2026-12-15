@@ -38,6 +38,21 @@ it("puts a Claude resume's own folder on the claude invocation, after a cd to it
   expect(resumed!.env).toEqual({ DISABLE_AUTOUPDATER: '1' })
 })
 
+it('puts Claude resume permission flags before a plugin directory', () => {
+  const resumed = buildAgentResumeStartupPlan({
+    agent: 'claude',
+    providerSession: { key: 'session_id', id: 's-1' },
+    cmdOverrides: {},
+    platform: 'darwin',
+    shell: 'posix',
+    agentArgs: "--plugin-dir '/Users/me/Library/Application Support/orca/claude-agent-view/x'",
+    sessionOptions: { permissionMode: 'full-access' }
+  })
+  expect(resumed!.launchCommand).toContain(
+    "claude '--dangerously-skip-permissions' '--plugin-dir' '/Users/me/Library/Application Support/orca/claude-agent-view/x'"
+  )
+})
+
 it.each([
   ['darwin', 'posix'],
   ['win32', 'powershell'],

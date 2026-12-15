@@ -173,7 +173,15 @@ export function resolveAgentLaunchCommand(args: {
     ...getAgentResumeLaunchModelArgs(args.agent, resolvedOptions.args),
     ...(resolvedOptions.permissionArgs ?? [])
   ]
-  const resumeArgs = render(insertBeforeTerminator(args.agent, keptTokens, resumeOptionArgs))
+  const resumeTokens =
+    args.agent === 'claude' && resolvedOptions.permissionArgs?.length
+      ? insertClaudeResumePermissionArgs(
+          keptTokens,
+          getAgentResumeLaunchModelArgs(args.agent, resolvedOptions.args),
+          resolvedOptions.permissionArgs
+        )
+      : insertBeforeTerminator(args.agent, keptTokens, resumeOptionArgs)
+  const resumeArgs = render(resumeTokens)
   return {
     ok: true,
     command: withArgs(render(launchTokens), launchHead),
@@ -200,6 +208,23 @@ function insertBeforeTerminator(
 ): string[] {
   const terminator = agentArgTerminatorIndex(agent, tokens)
   return [...tokens.slice(0, terminator), ...inserted, ...tokens.slice(terminator)]
+}
+
+function insertClaudeResumePermissionArgs(
+  tokens: readonly string[],
+  modelArgs: readonly string[],
+  permissionArgs: readonly string[]
+): string[] {
+  const withModel = insertBeforeTerminator('claude', tokens, modelArgs)
+  const terminator = agentArgTerminatorIndex('claude', withModel)
+  const pluginDir = withModel.findIndex(
+    (token, index) =>
+      index < terminator && (token === '--plugin-dir' || token.startsWith('--plugin-dir='))
+  )
+  if (pluginDir === -1) {
+    return insertBeforeTerminator('claude', withModel, permissionArgs)
+  }
+  return [...withModel.slice(0, pluginDir), ...permissionArgs, ...withModel.slice(pluginDir)]
 }
 
 /** Resolve authored defaults against the original raw text before compiling either into argv. */
