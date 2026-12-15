@@ -324,6 +324,24 @@ describe.skipIf(process.platform === 'win32')(
       expect(second).toEqual({ ok: false, reason: 'handover_already_in_progress' })
       await expect(access(bundle)).rejects.toMatchObject({ code: 'ENOENT' })
 
+      const completed = await abandonedUpdater.request<{ bundlePath: string }>(
+        'exportHandoverState',
+        undefined
+      )
+      const remove = terminal.removeExportedBundle
+      let duringCleanup: unknown
+      const removal = vi
+        .spyOn(terminal, 'removeExportedBundle')
+        .mockImplementationOnce(async (path) => {
+          duringCleanup = await start()
+          await remove(path)
+        })
+      await abandonedUpdater
+        .request('abortHandoverState', undefined)
+        .finally(() => removal.mockRestore())
+      expect(duringCleanup).toEqual({ ok: false, reason: 'handover_already_in_progress' })
+      await expect(access(completed.bundlePath)).rejects.toMatchObject({ code: 'ENOENT' })
+
       const abandonedExport = await abandonedUpdater.request<{
         ok: boolean
         bundlePath?: string

@@ -1,4 +1,3 @@
-import { rm } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import {
   detachSharedRustPtyHostClient,
@@ -13,7 +12,8 @@ import {
   canImportTerminalHostHandover,
   detachTerminalHostSessionsForHandover,
   exportTerminalHostHandover,
-  importTerminalHostHandover
+  importTerminalHostHandover,
+  removeExportedBundle
 } from '../terminal-host/terminal-host-handover'
 import { releaseHostProcessKillOnCloseJob } from '../../windows/windows-pty-job'
 import {
@@ -34,7 +34,12 @@ export class DaemonHandoverController {
   private inFlightImports = 0
   private postEvictionAbortRetries = 0
   private exportedRustClient: RustPtyHostClient | null = null
-  private lease: { clientId: string; ctx: DaemonHandoverContext; bundlePath?: string } | null = null
+  private lease: {
+    clientId: string
+    ctx: DaemonHandoverContext
+    bundlePath?: string
+    cleanup?: Promise<void>
+  } | null = null
   private exportAbandonTimer: ReturnType<typeof setTimeout> | null = null
   private readonly importReceipts = new HandoverImportReceiptCache()
 
@@ -157,7 +162,7 @@ export class DaemonHandoverController {
       const result = await exportTerminalHostHandover(ctx.hostHandover(), dirname(ctx.tokenPath()))
       if (this.lease !== lease) {
         if (result.ok) {
-          await rm(result.bundlePath, { force: true }).catch(() => {})
+          await removeExportedBundle(result.bundlePath)
         }
         return { ok: false, reason: 'handover_aborted' }
       }
@@ -186,45 +191,41 @@ export class DaemonHandoverController {
       return { ok: true }
     }
     const lease = this.lease
-    const current = () => this.lease === lease
-    if (this.exportedRustClient?.isClosed) {
+    const client = this.exportedRustClient
+    if (client?.isClosed || client !== getActiveRustPtyHostClient()) {
       const claimed = await isDetachedRustPtyHostOwnedByAnotherDaemon().catch(() => false)
-      if (!current()) {
+      if (this.lease !== lease) {
         return { ok: true }
       }
-      if (claimed) {
-        this.clearExportLease()
-        await this.retireAfterCommit('abort-after-commit', ctx, (serverClose) =>
-          ctx.lifecycle().finishRpcShutdownWithoutReply(serverClose)
-        )
-        ctx
-          .log()
-          .log('handover-retired-after-commit', abandonedReason ? { abandonedReason } : undefined)
-        return { ok: true }
-      }
-      // Controller was evicted by an importing daemon that may not have committed ownership yet; re-check boundedly.
-      if (this.postEvictionAbortRetries < MAX_POST_EVICTION_ABORT_RETRIES) {
-        this.postEvictionAbortRetries += 1
+      // Ownership publication can lag eviction, but an evicted controller can never resume.
+      if (!claimed && this.postEvictionAbortRetries++ < MAX_POST_EVICTION_ABORT_RETRIES) {
         this.armExportLease(2_000)
         return { ok: true }
       }
+      this.clearExportLease()
+      await this.retireAfterCommit('abort-after-commit', ctx, (serverClose) =>
+        ctx.lifecycle().finishRpcShutdownWithoutReply(serverClose)
+      )
+      ctx.log().log('handover-retired-after-commit', { abandonedReason, claimed })
+      return { ok: true }
     }
     let rolledBack: boolean
     try {
-      rolledBack = await abortTerminalHostHandover(this.exportedRustClient)
+      rolledBack = await abortTerminalHostHandover(client)
     } catch (error) {
-      if (current()) {
+      if (this.lease === lease) {
         this.armExportLease()
       }
       throw error
     }
-    if (!current()) {
+    if (this.lease === lease && rolledBack && lease.bundlePath) {
+      lease.cleanup ??= removeExportedBundle(lease.bundlePath)
+      await lease.cleanup
+    }
+    if (this.lease !== lease) {
       return { ok: true }
     }
     this.resetExportState()
-    if (rolledBack && lease.bundlePath) {
-      await rm(lease.bundlePath, { force: true }).catch(() => {})
-    }
     ctx.lifecycle().reevaluateIdleShutdown()
     ctx.log().log('handover-aborted', abandonedReason ? { abandonedReason } : undefined)
     return { ok: true }

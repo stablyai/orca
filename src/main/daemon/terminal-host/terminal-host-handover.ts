@@ -110,7 +110,7 @@ export async function exportTerminalHostHandover(
       const record = await session.exportHandoverRecord()
       if (!record) {
         await handle.close().catch(() => {})
-        await rm(bundlePath, { force: true }).catch(() => {})
+        await removeExportedBundle(bundlePath)
         await rustClient.abortHandover()
         return { ok: false, reason: 'session_export_incomplete' }
       }
@@ -119,7 +119,7 @@ export async function exportTerminalHostHandover(
     }
   } catch (error) {
     await handle.close().catch(() => {})
-    await rm(bundlePath, { force: true }).catch(() => {})
+    await removeExportedBundle(bundlePath)
     throw error
   } finally {
     await handle.close().catch(() => {})
@@ -133,6 +133,10 @@ export async function exportTerminalHostHandover(
     exportedCount,
     rustHostEndpoint: rustClient.endpoint
   }
+}
+
+export function removeExportedBundle(bundlePath: string): Promise<void> {
+  return rm(bundlePath, { force: true }).catch(() => {})
 }
 
 export async function abortTerminalHostHandover(
@@ -270,6 +274,6 @@ export async function importTerminalHostHandover(
       })
     }
   }
-  await rm(bundlePath, { force: true }).catch(() => {})
+  await removeExportedBundle(bundlePath)
   return { importedCount, failedCount }
 }
