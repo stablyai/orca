@@ -222,6 +222,8 @@ function chainPosixSteps(
         `  cd ${checkoutPath} || exit 1`,
         `  export ORCA_ROOT_PATH=${shellSingleQuote(toShellPath(step.sourcePath))}`,
         `  export ORCA_WORKTREE_PATH=${checkoutPath}`,
+        '  export CONDUCTOR_ROOT_PATH="$ORCA_ROOT_PATH" GHOSTX_ROOT_PATH="$ORCA_ROOT_PATH"',
+        '  export CONDUCTOR_WORKSPACE_PATH="$ORCA_WORKTREE_PATH"',
         ...posixStepBody(step.script),
         ')'
       ].join('\n')
