@@ -2,6 +2,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import { rebasePathInsideRoot } from '../../../../shared/file-access/cross-platform-path'
 import type {
   AgentSessionRecord,
   AgentSessionWorkspaceKind
@@ -12,12 +13,18 @@ import {
 } from './agent-session-conversation-key-index'
 import type { AgentSessionStoreState } from './agent-session-store-state'
 
+export type AgentSessionLaunchDirectoryRebase = {
+  fromRoot: string
+  toRoot: string
+}
+
 export type AgentSessionWorkspaceRekey = {
   fromWorkspaceId: string
   toWorkspaceId: string
   toWorkspaceKind: AgentSessionWorkspaceKind
   executionHostId?: ExecutionHostId
   toWslDistro?: string | null
+  rebaseLaunchDirectory?: AgentSessionLaunchDirectoryRebase
 }
 
 export type AgentSessionWorkspaceRekeyApplied = {
@@ -26,15 +33,35 @@ export type AgentSessionWorkspaceRekeyApplied = {
   toWorkspaceId: string
 }
 
+function rebasedRecordLaunchDirectory(
+  launchDirectory: string | undefined,
+  rebase: AgentSessionLaunchDirectoryRebase | undefined
+): string | null {
+  if (!launchDirectory || !rebase) {
+    return null
+  }
+  const rebased = rebasePathInsideRoot(launchDirectory, rebase.fromRoot, rebase.toRoot)
+  return rebased !== null && rebased !== launchDirectory ? rebased : null
+}
+
+function isEffectiveRekeyEntry(entry: AgentSessionWorkspaceRekey): boolean {
+  return entry.fromWorkspaceId !== entry.toWorkspaceId || entry.rebaseLaunchDirectory !== undefined
+}
+
 export function matchesAgentSessionWorkspaceRekey(
-  record: Pick<AgentSessionRecord, 'location'>,
+  record: Pick<AgentSessionRecord, 'location' | 'launchDirectory'>,
   entry: AgentSessionWorkspaceRekey
 ): boolean {
+  if (
+    record.location.workspaceId !== entry.fromWorkspaceId ||
+    (entry.executionHostId !== undefined &&
+      record.location.executionHostId !== entry.executionHostId)
+  ) {
+    return false
+  }
   return (
-    entry.fromWorkspaceId !== entry.toWorkspaceId &&
-    record.location.workspaceId === entry.fromWorkspaceId &&
-    (entry.executionHostId === undefined ||
-      record.location.executionHostId === entry.executionHostId)
+    entry.fromWorkspaceId !== entry.toWorkspaceId ||
+    rebasedRecordLaunchDirectory(record.launchDirectory, entry.rebaseLaunchDirectory) !== null
   )
 }
 
@@ -46,7 +73,7 @@ export function collectWorkspaceRekeySessionIds(
   const sessionIds = new Set<string>()
   const index = keyIndexes.get(state, workspaceConversationKeys)
   for (const entry of rekeys) {
-    if (entry.fromWorkspaceId === entry.toWorkspaceId) {
+    if (!isEffectiveRekeyEntry(entry)) {
       continue
     }
     for (const id of index.sessionIds(entry.fromWorkspaceId)) {
@@ -87,7 +114,7 @@ export function rekeyAgentSessionRecordWorkspaces(
   }
   const byFromId = new Map<string, AgentSessionWorkspaceRekey[]>()
   for (const entry of rekeys) {
-    if (entry.fromWorkspaceId === entry.toWorkspaceId) {
+    if (!isEffectiveRekeyEntry(entry)) {
       continue
     }
     const list = byFromId.get(entry.fromWorkspaceId)
@@ -107,6 +134,10 @@ export function rekeyAgentSessionRecordWorkspaces(
     if (!target) {
       continue
     }
+    const rebasedLaunch = rebasedRecordLaunchDirectory(
+      record.launchDirectory,
+      target.rebaseLaunchDirectory
+    )
     records.set(sessionId, {
       ...record,
       location: {
@@ -114,7 +145,8 @@ export function rekeyAgentSessionRecordWorkspaces(
         workspaceId: target.toWorkspaceId,
         workspaceKind: target.toWorkspaceKind,
         ...(target.toWslDistro !== undefined ? { wslDistro: target.toWslDistro } : {})
-      }
+      },
+      ...(rebasedLaunch !== null ? { launchDirectory: rebasedLaunch } : {})
     })
     applied.push({
       sessionId,

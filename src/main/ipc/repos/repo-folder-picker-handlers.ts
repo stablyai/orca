@@ -1,6 +1,7 @@
 import type { BrowserWindow, OpenDialogOptions } from 'electron'
 import { ipcMain } from 'electron'
-import { dirname } from 'node:path'
+import { stat } from 'node:fs/promises'
+import { dirname, isAbsolute } from 'node:path'
 import type { Store } from '../../persistence/loading-store/store'
 import type { Repo } from '../../../shared/repository/repo-types'
 import {
@@ -25,19 +26,44 @@ function newestLocalProjectParent(store: Pick<Store, 'getRepos'>): string | unde
   return newest ? dirname(newest.path) : undefined
 }
 
+async function resolvePickerDefaultPath(
+  requested: unknown,
+  fallback: string | undefined
+): Promise<string | undefined> {
+  const candidate =
+    typeof requested === 'object' &&
+    requested !== null &&
+    'defaultPath' in requested &&
+    typeof (requested as { defaultPath?: unknown }).defaultPath === 'string'
+      ? (requested as { defaultPath: string }).defaultPath.trim()
+      : ''
+  if (!candidate || !isAbsolute(candidate)) {
+    return fallback
+  }
+  for (const dir of [candidate, dirname(candidate)]) {
+    const info = await stat(dir).catch(() => null)
+    if (info?.isDirectory()) {
+      return dir
+    }
+  }
+  return fallback
+}
+
 export function registerRepoFolderPickerHandlers(
   mainWindow: BrowserWindow,
   store: Pick<Store, 'getRepos'>,
   ipc: Pick<typeof ipcMain, 'handle'> = ipcMain
 ): void {
   const projectPickerOptions = (
-    properties: OpenDialogOptions['properties']
-  ): OpenDialogOptions => ({ defaultPath: newestLocalProjectParent(store), properties })
+    properties: OpenDialogOptions['properties'],
+    defaultPath = newestLocalProjectParent(store)
+  ): OpenDialogOptions => ({ defaultPath, properties })
 
-  ipc.handle('repos:pickFolder', async (event) => {
+  ipc.handle('repos:pickFolder', async (event, rawArgs?: unknown) => {
     const parentWindow = resolveSenderWindow(event.sender) ?? mainWindow
+    const defaultPath = await resolvePickerDefaultPath(rawArgs, newestLocalProjectParent(store))
     const result = await showSingleFlightOpenDialog(
-      projectPickerOptions(['openDirectory']),
+      projectPickerOptions(['openDirectory'], defaultPath),
       parentWindow
     )
     if (result.canceled || result.filePaths.length === 0) {

@@ -3279,6 +3279,11 @@
         "members": "members",
         "repositories": "repositories",
         "folders": "folders"
+      },
+      "location": {
+        "locating": "Locating…",
+        "locateFolder": "Locate folder…",
+        "label": "Folder location"
       }
     },
     "projectGroup": {
@@ -4129,7 +4134,10 @@
             "openedIpv4Reason": "Another app on this computer uses localhost:{{port}}."
           }
         },
-        "duplicateProjectMore": "{{firstDetail}} (+{{count}} more)"
+        "duplicateProjectMore": "{{firstDetail}} (+{{count}} more)",
+        "locateMovedProject": {
+          "relocated": "Project location updated"
+        }
       },
       "worktree": {
         "activation": {

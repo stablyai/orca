@@ -12,6 +12,7 @@ import type { RepositoryPaneRepoUpdate } from './repository-pane-repo-update'
 import { getRepositoryIconSectionId } from './repository-settings-targets'
 import { RepositoryIconPicker } from './identity/RepositoryIconPicker'
 import { RepoSettingsDraftInput } from './RepositorySettingsDraftInput'
+import { RepositoryLocationRow } from './RepositoryLocationRow'
 import { RepositoryJiraProjectSection } from './RepositoryJiraProjectSection'
 import { RepositoryAgentTrustSection } from './RepositoryAgentTrustSection'
 import { RepositoryBrowserProfileSection } from './RepositoryBrowserProfileSection'
@@ -85,6 +86,16 @@ export function RepositoryIdentitySearchRows(
           onTextChange={(text) => updateSelectedRepo(repo.id, { displayName: text })}
           className="h-9 text-sm"
         />
+      </SearchableSetting>
+
+      <SearchableSetting
+        title={t('settings.project.location.label', 'Folder location')}
+        description={repo.path}
+        keywords={searchKeywords([repo.displayName, repo.path, 'location', 'folder', 'path'], t)}
+        className="py-0"
+        forceVisible={forceVisible}
+      >
+        <RepositoryLocationRow repo={repo} />
       </SearchableSetting>
 
       <SearchableSetting

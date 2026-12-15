@@ -20,6 +20,7 @@ export type RuntimeStore = {
   createProjectHostSetup?: Store['createProjectHostSetup']
   updateProjectHostSetup?: Store['updateProjectHostSetup']
   deleteProjectHostSetup?: Store['deleteProjectHostSetup']
+  relocateProjectPath?: Store['relocateProjectPath']
   getProjectGroups?: Store['getProjectGroups']
   createProjectGroup?: Store['createProjectGroup']
   updateProjectGroup?: Store['updateProjectGroup']

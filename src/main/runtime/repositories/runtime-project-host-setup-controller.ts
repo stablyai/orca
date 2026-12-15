@@ -56,6 +56,7 @@ type RuntimeProjectHostSetupDependencies = RepositoryMetadataOwner & {
   cloneRepo: (args: ProjectHostSetupCloneArgs) => Promise<Repo>
   invalidateResolvedWorktrees: () => void
   invalidateWorktreeScan: (repoId: string) => void
+  notifyWorktreeFolderRenamed?: (repoId: string, oldId: string, newId: string) => void
   notifyReposChanged: () => void
   countLiveTerminalsForRepo: (repo: Repo) => number
 }
@@ -68,10 +69,6 @@ function assertCloneHostIsSupported(hostId: ExecutionHostId | null | undefined):
   throw new Error(
     'Cloning onto an SSH host is not supported. Clone the repository on the host, then set the project up from that existing folder.'
   )
-}
-
-function sshTargetNotServedError(connectionId: string): SshHostNotServedError {
-  return new SshHostNotServedError(connectionId, SERVER_SSH_PROJECT_ADD_UNAVAILABLE_MESSAGE)
 }
 
 export class RuntimeProjectHostSetupController {
@@ -131,7 +128,7 @@ export class RuntimeProjectHostSetupController {
     const kind = args.kind === 'folder' ? 'folder' : 'git'
     const sshTargetId = getSshTargetIdForExecutionHost(args.hostId)
     if (sshTargetId) {
-      throw sshTargetNotServedError(sshTargetId)
+      throw new SshHostNotServedError(sshTargetId, SERVER_SSH_PROJECT_ADD_UNAVAILABLE_MESSAGE)
     }
     const { repo, created: repoWasCreated } = await this.deps.addRepo(args.path, kind, args.hostId)
     // Stored remotes may predate user-added ones; probe current Git state.
@@ -208,7 +205,8 @@ export class RuntimeProjectHostSetupController {
         return updateProjectHostSetup(setupArgs)
       },
       args,
-      true
+      true,
+      this.deps.notifyWorktreeFolderRenamed
     )
     if (!result) {
       throw new Error(`Project host setup not found: ${args.setupId}`)

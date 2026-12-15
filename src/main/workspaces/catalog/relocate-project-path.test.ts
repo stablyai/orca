@@ -1,0 +1,502 @@
+import { execFile } from 'node:child_process'
+import { mkdir, mkdtemp, realpath, rename, rm, symlink } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { promisify } from 'node:util'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { filesystemPathToFileUri } from '../../../shared/file-links/file-uri-path'
+import { hostWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
+import type { AgentSessionExecutionLocation } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import type { Repo } from '../../../shared/repository/repo-types'
+import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import { Store } from '../../persistence/loading-store/store'
+import { closeTestStores, createSqliteTestStore } from '../../persistence/persistence-test-harness'
+import {
+  closeTestAgentSessionRecordStores,
+  openTestAgentSessionRecordStore
+} from '../../runtime/agent-session/records/agent-session-record-store-test-harness'
+import type { AgentSessionRecordStore } from '../../runtime/agent-session/records/agent-session-record-store'
+import { rebaseFolderWorkspaceSessionLaunchDirectories } from '../../runtime/session-tabs/chat/migrated-folder-workspace-rekey'
+import { updateProjectHostSetupWithProvenKind } from './folder-repo-git-conversion'
+
+const execFileAsync = promisify(execFile)
+
+const { chatHost } = vi.hoisted(() => ({
+  chatHost: { current: null as unknown }
+}))
+
+vi.mock('../../native-chat/agent-session-wire/host/structured-agent-session-registry', () => ({
+  getStructuredAgentSessionHost: () => chatHost.current
+}))
+
+const NOW = 1_800_000_000_000
+let opCounter = 0
+
+function nextOpId(): string {
+  opCounter += 1
+  return `${NOW}-${String(opCounter).padStart(32, '0')}`
+}
+
+async function seedChat(
+  chatStore: AgentSessionRecordStore,
+  sessionId: string,
+  location: AgentSessionExecutionLocation,
+  launchDirectory?: string
+): Promise<void> {
+  await chatStore.reserveOwner({
+    sessionId,
+    location,
+    provider: 'claude',
+    accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: '/home/dev/.claude' },
+    expectedFence: null,
+    spawnToken: `spawn-${sessionId}`,
+    claimKeyId: 'key-1',
+    handoffOperationId: null,
+    probe: { outcome: 'indeterminate', reason: 'test' },
+    operation: { callerKey: 'test', operationId: nextOpId(), fingerprint: sessionId },
+    now: NOW,
+    ...(launchDirectory ? { launchDirectory } : {})
+  })
+}
+
+async function initGitRepo(dir: string, remoteUrl?: string): Promise<void> {
+  await mkdir(dir, { recursive: true })
+  await execFileAsync('git', ['init', '-b', 'main'], { cwd: dir })
+  if (remoteUrl) {
+    await execFileAsync('git', ['remote', 'add', 'origin', remoteUrl], { cwd: dir })
+  }
+}
+
+describe('relocateProjectPath', () => {
+  let sandbox = ''
+
+  afterEach(async () => {
+    chatHost.current = null
+    await closeTestAgentSessionRecordStores()
+    await closeTestStores()
+    if (sandbox) {
+      await rm(sandbox, { recursive: true, force: true, maxRetries: 3 })
+      sandbox = ''
+    }
+  })
+
+  it('relocates a renamed folder project with its workspaces, saved paths, and native chats', async () => {
+    sandbox = await realpath(await mkdtemp(join(tmpdir(), 'orca-relocate-folder-')))
+    const oldDir = join(sandbox, 'notes')
+    const newDir = join(sandbox, 'notes-renamed')
+    const siblingDir = join(sandbox, 'notes-2')
+    await mkdir(join(oldDir, 'docs'), { recursive: true })
+    await mkdir(siblingDir, { recursive: true })
+
+    const store = createSqliteTestStore(Store, { dataFile: join(sandbox, 'profile', 'data.json') })
+    const repo: Repo = {
+      id: 'repo-folder',
+      path: oldDir,
+      displayName: 'notes',
+      badgeColor: '#146c54',
+      kind: 'folder',
+      addedAt: NOW
+    }
+    store.addRepo(repo)
+    const setup = store.getProjectHostSetups().find((entry) => entry.repoId === repo.id)!
+    const oldRootId = `${repo.id}::${oldDir}`
+    const extraSuffix = '11111111-1111-4111-8111-111111111111'
+    const oldExtraId = `${repo.id}::${oldDir}::workspace:${extraSuffix}`
+    const newRootId = `${repo.id}::${newDir}`
+    const newExtraId = `${repo.id}::${newDir}::workspace:${extraSuffix}`
+
+    store.setWorktreeMeta(hostWorktreeTarget({ id: oldRootId, hostId: 'local' }), {
+      displayName: 'Main notes',
+      taskFolderRoot: join(oldDir, 'tasks'),
+      taskFolderMembers: [
+        {
+          memberId: 'm-1',
+          displayName: 'notes',
+          kind: 'folder',
+          sourcePath: oldDir,
+          checkoutPath: join(oldDir, 'tasks', 'notes'),
+          relativePath: 'notes'
+        }
+      ]
+    })
+    store.setWorktreeMeta(hostWorktreeTarget({ id: oldExtraId, hostId: 'local' }), {
+      displayName: 'Scratchpad'
+    })
+
+    const oldFile = join(oldDir, 'docs', 'plan.md')
+    const siblingFile = join(siblingDir, 'keep.md')
+    const session: WorkspaceSessionState = {
+      activeRepoId: repo.id,
+      activeWorktreeId: oldRootId,
+      activeTabId: null,
+      terminalLayoutsByTabId: {},
+      tabsByWorktree: {
+        [oldRootId]: [
+          {
+            id: 'term-1',
+            ptyId: null,
+            worktreeId: oldRootId,
+            title: 'Terminal',
+            customTitle: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: NOW,
+            startupCwd: join(oldDir, 'docs')
+          }
+        ]
+      },
+      openFilesByWorktree: {
+        [oldRootId]: [
+          {
+            filePath: oldFile,
+            relativePath: 'docs/plan.md',
+            worktreeId: oldRootId,
+            language: 'markdown'
+          },
+          {
+            filePath: siblingFile,
+            relativePath: '../notes-2/keep.md',
+            worktreeId: oldRootId,
+            language: 'markdown'
+          }
+        ]
+      },
+      activeFileIdByWorktree: { [oldRootId]: `editor::${oldFile}` },
+      markdownFrontmatterVisible: { [oldFile]: true },
+      unifiedTabs: {
+        [oldRootId]: [
+          {
+            id: `editor::${oldFile}`,
+            entityId: oldFile,
+            groupId: 'g-1',
+            worktreeId: oldRootId,
+            contentType: 'editor',
+            label: 'plan.md',
+            customLabel: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: NOW
+          }
+        ]
+      },
+      tabGroups: {
+        [oldRootId]: [
+          {
+            id: 'g-1',
+            worktreeId: oldRootId,
+            activeTabId: `editor::${oldFile}`,
+            tabOrder: [`editor::${oldFile}`]
+          }
+        ]
+      },
+      browserTabsByWorktree: {
+        [oldRootId]: [
+          {
+            id: 'b-1',
+            worktreeId: oldRootId,
+            url: `${filesystemPathToFileUri(oldFile)}#top`,
+            title: 'Preview',
+            loading: false,
+            faviconUrl: null,
+            canGoBack: false,
+            canGoForward: false,
+            loadError: null,
+            createdAt: NOW
+          },
+          {
+            id: 'b-2',
+            worktreeId: oldRootId,
+            url: 'https://example.com',
+            title: 'Docs',
+            loading: false,
+            faviconUrl: null,
+            canGoBack: false,
+            canGoForward: false,
+            loadError: null,
+            createdAt: NOW
+          }
+        ]
+      }
+    }
+    store.setWorkspaceSession(session)
+
+    const chatStore = await openTestAgentSessionRecordStore(join(sandbox, 'chats'), {
+      hostId: 'local'
+    })
+    const rekeyedTabCalls: string[][] = []
+    chatHost.current = {
+      deps: { store: chatStore },
+      tabs: { rekeyWorkspaceLocations: (ids: string[]) => rekeyedTabCalls.push(ids) }
+    }
+    await seedChat(
+      chatStore,
+      'chat-root',
+      {
+        executionHostId: 'local',
+        wslDistro: null,
+        workspaceId: oldRootId,
+        workspaceKind: 'git-worktree'
+      },
+      join(oldDir, 'docs')
+    )
+    await seedChat(
+      chatStore,
+      'chat-extra',
+      {
+        executionHostId: 'local',
+        wslDistro: null,
+        workspaceId: oldExtraId,
+        workspaceKind: 'git-worktree'
+      },
+      oldDir
+    )
+    await seedChat(
+      chatStore,
+      'chat-sibling-cwd',
+      {
+        executionHostId: 'local',
+        wslDistro: null,
+        workspaceId: oldRootId,
+        workspaceKind: 'git-worktree'
+      },
+      siblingDir
+    )
+
+    await rename(oldDir, newDir)
+
+    const notifiedRenames: [string, string, string][] = []
+    const result = await updateProjectHostSetupWithProvenKind(
+      store,
+      (args) => store.updateProjectHostSetup(args),
+      { setupId: setup.id, hostId: 'local', updates: { path: newDir } },
+      true,
+      (repoId, oldId, newId) => notifiedRenames.push([repoId, oldId, newId])
+    )
+
+    expect(result?.repo?.id).toBe(repo.id)
+    expect(result?.repo?.path).toBe(newDir)
+    expect(result?.setup.path).toBe(newDir)
+    expect(store.getRepo(repo.id)?.path).toBe(newDir)
+
+    const movedMeta = store.getWorktreeMetaForHost(newRootId, 'local')
+    expect(movedMeta?.displayName).toBe('Main notes')
+    expect(movedMeta?.taskFolderRoot).toBe(join(newDir, 'tasks'))
+    expect(movedMeta?.taskFolderMembers?.[0]?.sourcePath).toBe(newDir)
+    expect(movedMeta?.taskFolderMembers?.[0]?.checkoutPath).toBe(join(newDir, 'tasks', 'notes'))
+    expect(store.getWorktreeMetaForHost(newExtraId, 'local')?.displayName).toBe('Scratchpad')
+
+    const movedSession = store.getWorkspaceSession()
+    const newFile = join(newDir, 'docs', 'plan.md')
+    expect(movedSession.activeWorktreeId).toBe(newRootId)
+    expect(movedSession.tabsByWorktree[newRootId]?.[0]?.startupCwd).toBe(join(newDir, 'docs'))
+    expect(movedSession.openFilesByWorktree?.[newRootId]?.map((entry) => entry.filePath)).toEqual([
+      newFile,
+      siblingFile
+    ])
+    expect(movedSession.activeFileIdByWorktree?.[newRootId]).toBe(`editor::${newFile}`)
+    expect(movedSession.markdownFrontmatterVisible).toEqual({ [newFile]: true })
+    expect(movedSession.unifiedTabs?.[newRootId]?.[0]?.id).toBe(`editor::${newFile}`)
+    expect(movedSession.tabGroups?.[newRootId]?.[0]?.activeTabId).toBe(`editor::${newFile}`)
+    expect(movedSession.browserTabsByWorktree?.[newRootId]?.map((entry) => entry.url)).toEqual([
+      `${filesystemPathToFileUri(newFile)}#top`,
+      'https://example.com'
+    ])
+
+    expect(chatStore.getRecord('chat-root')?.location.workspaceId).toBe(newRootId)
+    expect(chatStore.getRecord('chat-root')?.launchDirectory).toBe(join(newDir, 'docs'))
+    expect(chatStore.getRecord('chat-extra')?.location.workspaceId).toBe(newExtraId)
+    expect(chatStore.getRecord('chat-extra')?.launchDirectory).toBe(newDir)
+    expect(chatStore.getRecord('chat-sibling-cwd')?.location.workspaceId).toBe(newRootId)
+    expect(chatStore.getRecord('chat-sibling-cwd')?.launchDirectory).toBe(siblingDir)
+    expect(rekeyedTabCalls.flat().toSorted()).toEqual([
+      'chat-extra',
+      'chat-root',
+      'chat-sibling-cwd'
+    ])
+    expect(notifiedRenames).toContainEqual([repo.id, oldRootId, newRootId])
+    expect(notifiedRenames).toContainEqual([repo.id, oldExtraId, newExtraId])
+  })
+
+  it('validates Git repository identity and relocates a moved Git repository with its chats', async () => {
+    sandbox = await realpath(await mkdtemp(join(tmpdir(), 'orca-relocate-git-')))
+    const oldDir = join(sandbox, 'app')
+    const newDir = join(sandbox, 'app-moved')
+    const plainDir = join(sandbox, 'not-git')
+    const otherGitDir = join(sandbox, 'other-repo')
+    await initGitRepo(oldDir, 'https://github.com/acme/app.git')
+    await mkdir(join(oldDir, 'sub'), { recursive: true })
+    await mkdir(plainDir, { recursive: true })
+    await initGitRepo(otherGitDir, 'https://github.com/acme/different.git')
+
+    const store = createSqliteTestStore(Store, { dataFile: join(sandbox, 'profile', 'data.json') })
+    const repo: Repo = {
+      id: 'repo-git',
+      path: oldDir,
+      displayName: 'app',
+      badgeColor: '#146c54',
+      kind: 'git',
+      gitRemoteIdentity: {
+        canonicalKey: 'github.com/acme/app',
+        remoteName: 'origin',
+        remoteUrl: 'https://github.com/acme/app.git'
+      },
+      addedAt: NOW
+    }
+    store.addRepo(repo)
+    const setup = store.getProjectHostSetups().find((entry) => entry.repoId === repo.id)!
+    const oldRootId = `${repo.id}::${oldDir}`
+    const newRootId = `${repo.id}::${newDir}`
+
+    const chatStore = await openTestAgentSessionRecordStore(join(sandbox, 'chats'), {
+      hostId: 'local'
+    })
+    chatHost.current = {
+      deps: { store: chatStore },
+      tabs: { rekeyWorkspaceLocations: () => undefined }
+    }
+    await seedChat(
+      chatStore,
+      'git-repo-chat',
+      {
+        executionHostId: 'local',
+        wslDistro: null,
+        workspaceId: oldRootId,
+        workspaceKind: 'git-worktree'
+      },
+      oldDir
+    )
+
+    await rename(oldDir, newDir)
+
+    const relocate = (destination: string) =>
+      updateProjectHostSetupWithProvenKind(
+        store,
+        (args) => store.updateProjectHostSetup(args),
+        { setupId: setup.id, hostId: 'local', updates: { path: destination } },
+        true,
+        () => undefined
+      )
+
+    await expect(relocate(plainDir)).rejects.toThrow(/not a Git repository/)
+    await expect(relocate(join(newDir, 'sub'))).rejects.toThrow(/subdirectory/)
+    await expect(relocate(otherGitDir)).rejects.toThrow(/different Git repository/)
+    expect(store.getRepo(repo.id)?.path).toBe(oldDir)
+    expect(chatStore.getRecord('git-repo-chat')?.location.workspaceId).toBe(oldRootId)
+
+    const result = await relocate(newDir)
+    expect(result?.repo?.path).toBe(newDir)
+    expect(chatStore.getRecord('git-repo-chat')?.location.workspaceId).toBe(newRootId)
+    expect(chatStore.getRecord('git-repo-chat')?.launchDirectory).toBe(newDir)
+  })
+
+  it('refuses invalid relocations without mutating state and permits relocating from a symlinked old path', async () => {
+    sandbox = await realpath(await mkdtemp(join(tmpdir(), 'orca-relocate-guards-')))
+    const oldDir = join(sandbox, 'proj-a')
+    const newDir = join(sandbox, 'proj-a-moved')
+    const existingOther = join(sandbox, 'proj-b')
+    const symlinkToOther = join(sandbox, 'proj-b-link')
+    await mkdir(oldDir, { recursive: true })
+    await mkdir(newDir, { recursive: true })
+    await mkdir(existingOther, { recursive: true })
+    await symlink(existingOther, symlinkToOther)
+
+    const store = createSqliteTestStore(Store, { dataFile: join(sandbox, 'profile', 'data.json') })
+    const repoA: Repo = {
+      id: 'repo-a',
+      path: oldDir,
+      displayName: 'proj-a',
+      badgeColor: '#146c54',
+      kind: 'folder',
+      addedAt: NOW
+    }
+    store.addRepo(repoA)
+    store.addRepo({
+      id: 'repo-b',
+      path: existingOther,
+      displayName: 'proj-b',
+      badgeColor: '#2563eb',
+      kind: 'folder',
+      addedAt: NOW
+    })
+    const setupA = store.getProjectHostSetups().find((entry) => entry.repoId === repoA.id)!
+
+    await expect(
+      updateProjectHostSetupWithProvenKind(
+        store,
+        (args) => store.updateProjectHostSetup(args),
+        { setupId: setupA.id, hostId: 'local', updates: { path: newDir, displayName: 'nope' } },
+        true,
+        () => undefined
+      )
+    ).rejects.toThrow(/separately/)
+
+    await expect(
+      updateProjectHostSetupWithProvenKind(
+        store,
+        (args) => store.updateProjectHostSetup(args),
+        { setupId: setupA.id, hostId: 'local', updates: { path: newDir } },
+        true,
+        () => undefined
+      )
+    ).rejects.toThrow(/still exists/)
+
+    await rm(oldDir, { recursive: true, force: true })
+    await expect(
+      updateProjectHostSetupWithProvenKind(
+        store,
+        (args) => store.updateProjectHostSetup(args),
+        { setupId: setupA.id, hostId: 'local', updates: { path: symlinkToOther } },
+        true,
+        () => undefined
+      )
+    ).rejects.toThrow(/already registered/)
+    expect(store.getRepo(repoA.id)?.path).toBe(oldDir)
+
+    // Old path replaced by a symlink pointing at the new destination is allowed.
+    await symlink(newDir, oldDir)
+    const relocated = await updateProjectHostSetupWithProvenKind(
+      store,
+      (args) => store.updateProjectHostSetup(args),
+      { setupId: setupA.id, hostId: 'local', updates: { path: newDir } },
+      true,
+      () => undefined
+    )
+    expect(relocated?.repo?.path).toBe(newDir)
+  })
+
+  it('rebases pinned launch directories when a standalone folder workspace path changes', async () => {
+    sandbox = await realpath(await mkdtemp(join(tmpdir(), 'orca-relocate-fw-')))
+    const chatStore = await openTestAgentSessionRecordStore(join(sandbox, 'chats'), {
+      hostId: 'local'
+    })
+    const rekeyed: string[][] = []
+    chatHost.current = {
+      deps: { store: chatStore },
+      tabs: { rekeyWorkspaceLocations: (ids: string[]) => rekeyed.push(ids) }
+    }
+    await seedChat(
+      chatStore,
+      'folder-workspace-chat',
+      {
+        executionHostId: 'local',
+        wslDistro: null,
+        workspaceId: 'folder:fw-1',
+        workspaceKind: 'folder'
+      },
+      '/projects/old-docs/sub'
+    )
+
+    await rebaseFolderWorkspaceSessionLaunchDirectories({
+      folderWorkspaceId: 'fw-1',
+      executionHostId: 'local',
+      fromRoot: '/projects/old-docs',
+      toRoot: '/projects/new-docs'
+    })
+
+    expect(chatStore.getRecord('folder-workspace-chat')?.location.workspaceId).toBe('folder:fw-1')
+    expect(chatStore.getRecord('folder-workspace-chat')?.launchDirectory).toBe(
+      '/projects/new-docs/sub'
+    )
+    expect(rekeyed).toEqual([['folder-workspace-chat']])
+  })
+})

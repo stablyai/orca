@@ -38,6 +38,8 @@ export function TerminalErrorToast({
   onOpenNewTerminal,
   onClosePane,
   onConnectHost,
+  onLocateFolder,
+  locatingFolder = false,
   wslBridgeDistro = null
 }: {
   error: string
@@ -55,6 +57,9 @@ export function TerminalErrorToast({
   onClosePane?: () => void
   /** The pane's WSL host waits on the user's Connect (WSL hosts off): an expected state, not a bug. */
   onConnectHost?: () => Promise<boolean>
+  /** Offers in-place relocation when a local project directory was moved or renamed. */
+  onLocateFolder?: () => void
+  locatingFolder?: boolean
   /** The distro whose `\\wsl.localhost` share holds this pane's workspace, if any. */
   wslBridgeDistro?: string | null
 }): React.JSX.Element {
@@ -75,6 +80,7 @@ export function TerminalErrorToast({
     !hostState &&
     !paneOwnerUnverified &&
     !showDaemonRestart &&
+    !onLocateFolder &&
     !isAgentLaunchOnlyError(error) &&
     !isExplainedTerminalError(error) &&
     !isFolderWorkspacePathOnlyError(error) &&
@@ -239,9 +245,17 @@ export function TerminalErrorToast({
         ) : null}
         {showDaemonRestart ||
         onConnectHost ||
+        onLocateFolder ||
         (paneOwnerUnverified && (onRetry || onOpenNewTerminal)) ||
         (onClosePane && isRemoteTerminalClosedError(error)) ? (
           <div className="mt-4 flex flex-wrap gap-2">
+            {onLocateFolder ? (
+              <Button size="sm" disabled={locatingFolder} onClick={onLocateFolder}>
+                {locatingFolder
+                  ? t('settings.project.location.locating', 'Locating…')
+                  : t('settings.project.location.locateFolder', 'Locate folder…')}
+              </Button>
+            ) : null}
             {onConnectHost ? (
               <Button
                 size="sm"

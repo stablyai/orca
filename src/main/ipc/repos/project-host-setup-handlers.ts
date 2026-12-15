@@ -24,6 +24,7 @@ import {
 import { prepareLocalWorktreeRootForRepo } from '../../workspaces/creation/worktree-root-preparation'
 import { updateProjectHostSetupWithProvenKind } from '../../workspaces/catalog/folder-repo-git-conversion'
 import { invalidateAuthorizedRootsCache } from '../worktrees/removal/registered-worktree-roots-cache'
+import { runWorktreeChangeInvalidators } from '../worktrees/listing/worktree-change-invalidators'
 import { emitRepoAdded } from './repo-added-telemetry'
 import { notifyReposChanged } from './repos-changed-notification'
 import {
@@ -55,7 +56,8 @@ export function registerProjectHostSetupHandlers(
   mainWindow: BrowserWindow,
   store: Store,
   metadata: RepositoryMetadataOwner,
-  ipc: Pick<typeof ipcMain, 'handle'> = ipcMain
+  ipc: Pick<typeof ipcMain, 'handle'> = ipcMain,
+  notifyWorktreeFolderRenamed?: (repoId: string, oldId: string, newId: string) => void
 ): void {
   ipc.handle(
     'projectHostSetups:create',
@@ -90,13 +92,19 @@ export function registerProjectHostSetupHandlers(
           assertWslMoveHostSetupIdWritable(store, setupArgs)
           return store.updateProjectHostSetup(setupArgs)
         },
-        args
+        args,
+        false,
+        notifyWorktreeFolderRenamed
       )
       if (!result) {
         throw new Error(`Project host setup not found: ${args.setupId}`)
       }
       if ('worktreeBasePath' in args.updates && result.repo) {
         void prepareLocalWorktreeRootForRepo(store, result.repo)
+        invalidateAuthorizedRootsCache()
+      }
+      if (result.repo && ('path' in args.updates || 'kind' in args.updates)) {
+        runWorktreeChangeInvalidators(result.repo.id)
         invalidateAuthorizedRootsCache()
       }
       notifyReposChanged(mainWindow)

@@ -24,6 +24,9 @@ import {
   isLocalWslMoveRow,
   shouldDropWslMoveProjectUpdate
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import { getFolderWorkspaceHostId } from '../../../shared/folder-workspaces/folder-workspace-host-id'
+import { rebaseFolderWorkspaceSessionLaunchDirectories } from '../../runtime/session-tabs/chat/migrated-folder-workspace-rekey'
+import { invalidateAuthorizedRootsCache } from '../worktrees/removal/registered-worktree-roots-cache'
 
 export function registerFolderWorkspaceHandlers(
   mainWindow: BrowserWindow,
@@ -106,8 +109,18 @@ export function registerFolderWorkspaceHandlers(
         })
         assertFolderWorkspacePathUsable(status)
       }
+      const previousPath = existing?.folderPath
       const updated = store.updateFolderWorkspace(args.folderWorkspaceId, args.updates)
       if (updated) {
+        if (previousPath && previousPath !== updated.folderPath) {
+          invalidateAuthorizedRootsCache()
+          await rebaseFolderWorkspaceSessionLaunchDirectories({
+            folderWorkspaceId: updated.id,
+            executionHostId: getFolderWorkspaceHostId(updated, store.getProjectGroups()),
+            fromRoot: previousPath,
+            toRoot: updated.folderPath
+          })
+        }
         notifyReposChanged(mainWindow)
       }
       return updated

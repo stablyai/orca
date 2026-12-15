@@ -169,7 +169,8 @@ export function createProjectHostSetupActions(
           return {
             repos: nextRepos,
             projects: upsertProjectKeepingLocalName(s.projects, project, nextRepos),
-            projectHostSetups: upsertProjectHostSetup(s.projectHostSetups, setup)
+            projectHostSetups: upsertProjectHostSetup(s.projectHostSetups, setup),
+            ...('path' in args.updates ? { folderWorkspacePathStatuses: {} } : {})
           }
         })
         return { ...result, project, repo, setup }

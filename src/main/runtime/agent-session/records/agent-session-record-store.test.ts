@@ -724,4 +724,127 @@ describe('workspace location rekey', () => {
     })
     expect(reopened.getRecord('session-ssh')?.location).toEqual(sshTwin)
   })
+
+  it('rebases pinned launchDirectory inside a relocated root without touching sibling prefixes or external paths', async () => {
+    const db = await openTestAgentSessionDatabase(directory)
+    const store = await open()
+    const oldLocation: AgentSessionExecutionLocation = {
+      ...NATIVE,
+      workspaceId: 'repo-1::/projects/acme',
+      workspaceKind: 'git-worktree'
+    }
+    const newLocation: AgentSessionExecutionLocation = {
+      ...NATIVE,
+      workspaceId: 'repo-1::/projects/acme-renamed',
+      workspaceKind: 'git-worktree'
+    }
+    for (const [sessionId, launchDirectory] of [
+      ['session-inside', '/projects/acme/packages/api'],
+      ['session-sibling', '/projects/acme-2/sub'],
+      ['session-outside', '/elsewhere/scratch']
+    ] as const) {
+      await store.reserveOwner(
+        reserveRequest({
+          sessionId,
+          location: oldLocation,
+          launchDirectory,
+          spawnToken: `spawn-${sessionId}`,
+          operation: { callerKey: 'client-1', operationId: operationId(), fingerprint: sessionId }
+        })
+      )
+      await db.openSession(
+        {
+          sessionId,
+          workspaceId: oldLocation.workspaceId,
+          hostId: 'local',
+          agent: 'claude',
+          providerHandle: null
+        },
+        NOW
+      )
+    }
+
+    const updated = await store.rekeyWorkspaceLocations([
+      {
+        fromWorkspaceId: oldLocation.workspaceId,
+        toWorkspaceId: newLocation.workspaceId,
+        toWorkspaceKind: 'git-worktree',
+        executionHostId: 'local',
+        toWslDistro: null,
+        rebaseLaunchDirectory: { fromRoot: '/projects/acme', toRoot: '/projects/acme-renamed' }
+      }
+    ])
+    expect(updated.toSorted()).toEqual(['session-inside', 'session-outside', 'session-sibling'])
+    expect(store.getRecord('session-inside')?.launchDirectory).toBe(
+      '/projects/acme-renamed/packages/api'
+    )
+    expect(store.getRecord('session-sibling')?.launchDirectory).toBe('/projects/acme-2/sub')
+    expect(store.getRecord('session-outside')?.launchDirectory).toBe('/elsewhere/scratch')
+
+    await closeTestAgentSessionDatabase(directory)
+    const reopened = await open()
+    expect(reopened.getRecord('session-inside')?.location.workspaceId).toBe(newLocation.workspaceId)
+    expect(reopened.getRecord('session-inside')?.launchDirectory).toBe(
+      '/projects/acme-renamed/packages/api'
+    )
+    expect(reopened.getRecord('session-sibling')?.launchDirectory).toBe('/projects/acme-2/sub')
+  })
+
+  it('rebases launchDirectory for standalone folder workspaces even when workspaceId does not change', async () => {
+    const db = await openTestAgentSessionDatabase(directory)
+    const store = await open()
+    const folderLocation: AgentSessionExecutionLocation = {
+      ...NATIVE,
+      workspaceId: 'folder:fw-1',
+      workspaceKind: 'folder'
+    }
+    await store.reserveOwner(
+      reserveRequest({
+        sessionId: 'folder-chat-inside',
+        location: folderLocation,
+        launchDirectory: '/projects/docs/notes',
+        spawnToken: 'spawn-folder-inside',
+        operation: { callerKey: 'client-1', operationId: operationId(), fingerprint: 'f-in' }
+      })
+    )
+    await store.reserveOwner(
+      reserveRequest({
+        sessionId: 'folder-chat-outside',
+        location: folderLocation,
+        launchDirectory: '/other/place',
+        spawnToken: 'spawn-folder-outside',
+        operation: { callerKey: 'client-1', operationId: operationId(), fingerprint: 'f-out' }
+      })
+    )
+    await db.openSession(
+      {
+        sessionId: 'folder-chat-inside',
+        workspaceId: 'folder:fw-1',
+        hostId: 'local',
+        agent: 'codex',
+        providerHandle: null
+      },
+      NOW
+    )
+
+    const rekey = {
+      fromWorkspaceId: 'folder:fw-1',
+      toWorkspaceId: 'folder:fw-1',
+      toWorkspaceKind: 'folder' as const,
+      executionHostId: 'local' as const,
+      toWslDistro: null,
+      rebaseLaunchDirectory: { fromRoot: '/projects/docs', toRoot: '/projects/docs-v2' }
+    }
+    expect(await store.rekeyWorkspaceLocations([rekey])).toEqual(['folder-chat-inside'])
+    expect(store.getRecord('folder-chat-inside')?.launchDirectory).toBe('/projects/docs-v2/notes')
+    expect(store.getRecord('folder-chat-outside')?.launchDirectory).toBe('/other/place')
+    expect(await store.rekeyWorkspaceLocations([rekey])).toEqual([])
+
+    await closeTestAgentSessionDatabase(directory)
+    const reopened = await open()
+    expect(reopened.getRecord('folder-chat-inside')?.launchDirectory).toBe(
+      '/projects/docs-v2/notes'
+    )
+    expect(reopened.getRecord('folder-chat-inside')?.location.workspaceId).toBe('folder:fw-1')
+  })
 })
