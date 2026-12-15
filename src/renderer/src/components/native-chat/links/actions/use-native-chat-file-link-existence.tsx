@@ -16,6 +16,7 @@ import {
 } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import type { FileLinkExists } from '../../../../../../shared/native-chat/file-access/native-chat-file-link-tree'
 import { useNativeChatFileLinkContext } from './use-native-chat-file-link-context'
+import type { NativeChatFileLinkContext } from './native-chat-file-link-context'
 import {
   createNativeChatFileLinkExistence,
   NativeChatFileLinkExistenceContext
@@ -90,7 +91,14 @@ export function useNativeChatTabFileLinkExistence(
   tabId: string,
   isVisible = true
 ): NativeChatFileLinkExistence | null {
-  const context = useNativeChatFileLinkContext(tabId)
+  return useNativeChatFileLinkExistenceFor(useNativeChatFileLinkContext(tabId), isVisible)
+}
+
+/** Paths in text that opens files through `context` are checked on its workspace's host. */
+export function useNativeChatFileLinkExistenceFor(
+  context: NativeChatFileLinkContext | null,
+  isVisible = true
+): NativeChatFileLinkExistence | null {
   const worktreeId = context?.worktreeId
   const worktreePath = context?.worktreePath
   // Relative paths are checked where they resolve; files are still addressed from the workspace.

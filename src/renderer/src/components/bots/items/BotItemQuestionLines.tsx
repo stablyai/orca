@@ -51,7 +51,8 @@ export function BotItemQuestionLines({
   byOrder,
   ended = null,
   onShowLive,
-  actions
+  actions,
+  shownTitle
 }: {
   shape: BotItemQuestionShape
   /** The ask's event id. */
@@ -72,6 +73,8 @@ export function BotItemQuestionLines({
   onShowLive?: () => void
   /** While it waits, what its quick replies do; absent where the item takes no comment. */
   actions?: BotItemQuickReplyActions
+  /** A title the card already shows: an open question of the same words draws only its replies. */
+  shownTitle?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const steps = actions?.steps?.askId === askId ? actions.steps : null
@@ -203,20 +206,23 @@ export function BotItemQuestionLines({
               </div>
             )
           }
+          const titled = open && decision.question.trim() === shownTitle?.trim()
           return (
             // A decision's question is unique within its ask.
             <div key={decision.question}>
-              <div
-                className={cn(
-                  open
-                    ? actions
-                      ? BOT_ITEM_OPEN_QUESTION_TEXT
-                      : 'font-semibold [&_p]:font-semibold'
-                    : 'font-medium text-muted-foreground [&_*]:text-muted-foreground [&_p]:font-medium'
-                )}
-              >
-                <BotItemMarkdown text={decision.question} />
-              </div>
+              {titled ? null : (
+                <div
+                  className={cn(
+                    open
+                      ? actions
+                        ? BOT_ITEM_OPEN_QUESTION_TEXT
+                        : 'font-semibold [&_p]:font-semibold'
+                      : 'font-medium text-muted-foreground [&_*]:text-muted-foreground [&_p]:font-medium'
+                  )}
+                >
+                  <BotItemMarkdown text={decision.question} />
+                </div>
+              )}
               {open && actions ? (
                 <BotItemQuickReplyRows
                   key={askId}

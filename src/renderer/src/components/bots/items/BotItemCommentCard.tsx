@@ -24,6 +24,7 @@ import { BotItemCommentImages } from './BotItemCommentImages'
 import { BotItemCommentFiles } from './BotItemCommentFiles'
 import { stripSentImagePromptMarkers } from '../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { BotItemActivityCard, BotItemActorAvatar } from './BotItemActivityCard'
+import { BotItemNeedsYouTag } from './BotItemNeedsYouTag'
 import { BotItemClampedText } from './BotItemClampedText'
 import { BotItemMarkdown } from './BotItemMarkdown'
 import type { BotItemActivityEntry } from '../../../../../shared/bots/bot-item-activity'
@@ -38,16 +39,6 @@ import { BOT_ITEM_COMMENT_ATTRIBUTE } from './bot-item-comment-reveal'
 import { botItemCommentDraftScope } from './bot-item-comment-draft'
 import { botItemHeldAnswersScope } from './bot-item-held-answers'
 import type { BotItemQuickReplyActions } from './use-bot-item-question-steps'
-
-function NeedsYouTag(): React.JSX.Element {
-  const t = useTranslate()
-  return (
-    <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-agent-question/12 px-2 py-px text-2xs font-semibold leading-4 text-agent-question-text">
-      <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-agent-question" />
-      {t('bots.items.status.needsYou', 'Needs you')}
-    </span>
-  )
-}
 
 type CommentEntry = Pick<
   Extract<BotItemActivityEntry, { kind: 'comment' }>,
@@ -155,7 +146,7 @@ export function BotItemCommentCard({
       }
       name={name}
       at={event.at}
-      tag={waiting ? <NeedsYouTag /> : null}
+      tag={waiting ? <BotItemNeedsYouTag /> : null}
       quiet={done || !showSender}
       {...{ [BOT_ITEM_COMMENT_ATTRIBUTE]: event.id }}
       tabIndex={-1}

@@ -20,6 +20,7 @@ const FolderWorkspacePrChecksPanel = lazy(
   () => import('./hosted-review/folder-checks/FolderWorkspacePrChecksPanel')
 )
 const BotActivityPanel = lazy(() => import('../bots/BotActivityPanel'))
+const InboxPanel = lazy(() => import('../inbox/InboxPanel'))
 const BotConnectorsPanel = lazy(() => import('../bots/BotConnectorsPanel'))
 const BotChatsPanel = lazy(() => import('../bots/BotChatsPanel'))
 const BotPeoplePanel = lazy(() => import('../bots/people/BotPeoplePanel'))
@@ -72,6 +73,7 @@ export function RightSidebarPanelContent({
           />
         )}
         {effectiveTab === 'bot-activity' && <BotActivityPanel />}
+        {effectiveTab === 'session-questions' && <InboxPanel />}
         {effectiveTab === 'bot-connectors' && <BotConnectorsPanel />}
         {effectiveTab === 'bot-chats' && <BotChatsPanel />}
         {effectiveTab === 'bot-people' && <BotPeoplePanel />}

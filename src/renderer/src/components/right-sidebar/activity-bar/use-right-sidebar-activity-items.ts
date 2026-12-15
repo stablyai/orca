@@ -40,6 +40,7 @@ import { useBotNeedsYouCount, useBotNow } from '../../bots/use-bot-now'
 import { usePublishedBotsNeedsYou } from '../../bots/bot-needs-you-published'
 import { useBotGroupMembers } from '../../bots/use-bot-group-members'
 import { useCanViewTeammates } from '@/runtime/teammate-view/teammate-view-owner'
+import { useInboxWaitingCount } from '../../inbox/use-inbox-feed'
 
 export type RightSidebarActivityItems = {
   visibleItems: ActivityBarItem[]
@@ -95,6 +96,7 @@ export function useRightSidebarActivityItems({
   const showsPeopleTab = useCanViewTeammates(bot)
   // The same read as Activity's count, so connector reads aren't repeated for the tab.
   const connectorsNeedingOwner = needs.filter((need) => need.kind === 'connector').length
+  const inboxWaiting = useInboxWaitingCount()
   // Creation shows neither the prior chat's workers nor polls for them.
   const hasChatWorkers =
     useFocusedChatWorkers(rightSidebarOpen && !isBot && !creatingWorktree).workers.length > 0 &&
@@ -138,7 +140,8 @@ export function useRightSidebarActivityItems({
       showsHomeTab,
       needsYou,
       connectorsNeedingOwner,
-      showsPeopleTab
+      showsPeopleTab,
+      inboxWaiting
     })
     return [
       ...builtInItems,
@@ -166,6 +169,7 @@ export function useRightSidebarActivityItems({
     needsYou,
     connectorsNeedingOwner,
     showsPeopleTab,
+    inboxWaiting,
     languageRevision,
     t
   ])
