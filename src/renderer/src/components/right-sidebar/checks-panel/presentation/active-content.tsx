@@ -27,13 +27,24 @@ import { PullRequestSidebarHeader } from './pull-request-sidebar-header'
 import { PullRequestProperties } from './pull-request-properties'
 import { PullRequestDescriptionSection } from './pull-request-description-section'
 import { usePullRequestSidebarDetails } from '../review-data/use-pull-request-sidebar-details'
+import { selectPullRequestAiAction } from '../../hosted-review/provider-actions/HostedReviewStateActions'
 import {
   PullRequestPrimaryActionRow,
   useHostedReviewActionModel,
   type PullRequestPrimaryAiAction
 } from '../../hosted-review/provider-actions/HostedReviewActions'
 
-function PullRequestHeaderWithActions(props: {
+function PullRequestHeaderWithActions({
+  model,
+  titleInputRef,
+  author,
+  authorAvatarUrl,
+  aiBlocker,
+  hasPendingChecks,
+  onBack,
+  hideLinkActions,
+  hideDeleteWorkspace
+}: {
   model: Omit<ChecksPanelActiveContentModel, 'titleInputRef'>
   titleInputRef: React.RefObject<HTMLInputElement | null>
   author?: string | null
@@ -44,15 +55,6 @@ function PullRequestHeaderWithActions(props: {
   hideLinkActions?: boolean
   hideDeleteWorkspace?: boolean
 }): React.JSX.Element {
-  const {
-    model,
-    titleInputRef,
-    aiBlocker,
-    hasPendingChecks,
-    onBack,
-    hideLinkActions,
-    hideDeleteWorkspace
-  } = props
   const review = model.activeReview!
   const worktree = model.activeWorktree!
   const actions = useHostedReviewActionModel({
@@ -64,9 +66,7 @@ function PullRequestHeaderWithActions(props: {
   })
   return (
     <PullRequestSidebarHeader
-      {...{ review, model, titleInputRef, onBack, hideLinkActions }}
-      author={props.author}
-      authorAvatarUrl={props.authorAvatarUrl}
+      {...{ review, model, titleInputRef, author, authorAvatarUrl, onBack, hideLinkActions }}
       isClosingReview={actions.stateUpdating !== null || actions.merging || actions.readying}
       onCloseReview={() => void actions.handleCloseReview()}
     >
@@ -170,40 +170,35 @@ export function ChecksPanelActiveContent({
     !hasBrokenChecks &&
     (checks.some((c) => classifyCheckOutcome(c) === 'pending') ||
       (checks.length === 0 && activeReview.status === 'pending'))
-  const conflictCanRun = Boolean(activeConflictReview && !aiActionDisabledReason)
-  const fixChecksCanRun = Boolean(
-    hasBrokenChecks && !fixChecksDisabledReason && (brokenCheckCount > 0 || pipelineFailed)
-  )
-  const aiBlocker: PullRequestPrimaryAiAction | null = !sourceControlAiActionsVisible
-    ? null
-    : activeConflictReview && (conflictCanRun || !fixChecksCanRun)
-      ? {
+  const aiBlocker = sourceControlAiActionsVisible
+    ? selectPullRequestAiAction(
+        activeConflictReview && {
           label: t('pullRequestSidebar.resolveWithAi', 'Resolve with AI'),
           busy: isResolvingConflictsWithAI,
           disabled: isResolvingConflictsWithAI || Boolean(aiActionDisabledReason),
           disabledReason: aiActionDisabledReason,
           onClick: () => void handleResolveConflictsWithAI()
-        }
-      : hasBrokenChecks
-        ? {
-            label: t('pullRequestSidebar.fixWithAi', 'Fix with AI'),
-            busy: isFixingChecksWithAI,
-            disabled:
-              isFixingChecksWithAI ||
-              Boolean(fixChecksDisabledReason) ||
-              (brokenCheckCount === 0 && !pipelineFailed),
-            disabledReason: fixChecksDisabledReason,
-            onClick: () => void handleFixChecksWithAI()
+        },
+        hasBrokenChecks && {
+          label: t('pullRequestSidebar.fixWithAi', 'Fix with AI'),
+          busy: isFixingChecksWithAI,
+          disabled:
+            isFixingChecksWithAI ||
+            Boolean(fixChecksDisabledReason) ||
+            (brokenCheckCount === 0 && !pipelineFailed),
+          disabledReason: fixChecksDisabledReason,
+          onClick: () => void handleFixChecksWithAI()
+        },
+        activeReview.reviewDecision === 'CHANGES_REQUESTED' &&
+          unresolvedCommentGroups.length > 0 && {
+            label: t('pullRequestSidebar.addressWithAgent', 'Address with agent'),
+            busy: false,
+            disabled: Boolean(resolveCommentsWithAIDisabledReason),
+            disabledReason: resolveCommentsWithAIDisabledReason,
+            onClick: () => handleResolveCommentsWithAI(unresolvedCommentGroups)
           }
-        : activeReview.reviewDecision === 'CHANGES_REQUESTED' && unresolvedCommentGroups.length > 0
-          ? {
-              label: t('pullRequestSidebar.addressWithAgent', 'Address with agent'),
-              busy: false,
-              disabled: Boolean(resolveCommentsWithAIDisabledReason),
-              disabledReason: resolveCommentsWithAIDisabledReason,
-              onClick: () => handleResolveCommentsWithAI(unresolvedCommentGroups)
-            }
-          : null
+      )
+    : null
   return (
     <div ref={setChecksPanelContentRef} className="flex-1 overflow-auto scrollbar-sleek">
       {refreshError && (
