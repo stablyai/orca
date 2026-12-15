@@ -11,6 +11,14 @@ export type LocalFileAccess =
   /** A folder listed through a symlink inside a project that leads out of it; listing only. */
   | { kind: 'project-folder-link' }
 
+export type LocalPathExistsRequest = {
+  filePath: string
+  connectionId?: string
+  access?: LocalFileAccess
+  /** Automatic preview requires an existing regular file inside this workspace's real root. */
+  withinWorktree?: string
+}
+
 /** Main's refusal of a request that resolves outside every root it may serve. */
 export const PATH_OUTSIDE_ALLOWED_DIRECTORIES =
   'Access denied: path resolves outside allowed directories'

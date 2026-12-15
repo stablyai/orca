@@ -25292,6 +25292,10 @@
         "seconds": "{{seconds}}s",
         "minutesSeconds": "{{minutes}}m {{seconds}}s",
         "hoursMinutesSeconds": "{{hours}}h {{minutes}}m {{seconds}}s"
+      },
+      "editFollow": {
+        "toggle": "Follow edits",
+        "resume": "Resume following"
       }
     },
     "tab": {

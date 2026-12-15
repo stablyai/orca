@@ -7,7 +7,10 @@ import type {
   PreparedDroppedPaths
 } from '../../../shared/file-import/native-file-drop-preparation'
 import type { SshMutationExpectation } from '../../../shared/remote-runtime/ssh/ssh-types'
-import type { LocalFileAccess } from '../../../shared/file-access/local-file-access'
+import type {
+  LocalFileAccess,
+  LocalPathExistsRequest
+} from '../../../shared/file-access/local-file-access'
 import type { RemoteFilePreviewAddress } from '../../../shared/file-preview/remote-file-preview-address'
 import type { FileBytesWritePrecondition } from '../../../shared/file-write/file-bytes-write'
 import type {
@@ -209,11 +212,8 @@ export const fsApi = {
     filePaths: string[]
     connectionId?: string
   }): Promise<PathExistenceResult[]> => ipcRenderer.invoke('fs:pathsExist', args),
-  pathExists: (args: {
-    filePath: string
-    connectionId?: string
-    access?: LocalFileAccess
-  }): Promise<boolean> => ipcRenderer.invoke('fs:pathExists', args),
+  pathExists: (args: LocalPathExistsRequest): Promise<boolean> =>
+    ipcRenderer.invoke('fs:pathExists', args),
   listFiles: (args: {
     rootPath: string
     connectionId?: string

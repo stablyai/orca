@@ -68,6 +68,8 @@ export type NativeChatReadSessionOptions = {
 }
 
 export type NativeChatApi = {
+  /** Desktop only. Omit the session for the resume barrier, pass it for the latest committed edit. */
+  editFollowOrder?: (sessionId?: string) => Promise<number>
   /** A PNG of what the window shows inside `rect` (CSS pixels), within the notes-image limits:
    *  a paused video's frame, and the PNG's size.
    *  Desktop only; absent where the window can't be captured. */

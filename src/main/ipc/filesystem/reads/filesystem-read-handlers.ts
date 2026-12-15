@@ -16,7 +16,11 @@ import type { MarkdownDocument } from '../../../../shared/file-listing/file-docu
 import { sortDirEntries } from '../../../../shared/file-listing/file-name-sort'
 import { SshHostNotServedError } from '../../../providers/ssh-host-not-served-error'
 import { resolveRegisteredWorktreePath } from '../../worktrees/removal/registered-worktree-roots-cache'
-import type { LocalFileAccess } from '../../../../shared/file-access/local-file-access'
+import { verifyWorktreeFile } from './verify-worktree-file'
+import type {
+  LocalFileAccess,
+  LocalPathExistsRequest
+} from '../../../../shared/file-access/local-file-access'
 import type { ConvertedImageDestination } from '../../../../shared/native-chat/input/composer/agent-inline-image-types'
 import {
   resolveDesktopAuthorizedPath,
@@ -290,28 +294,25 @@ export function registerFilesystemReadHandlers(
     }
   )
 
-  ipc.handle(
-    'fs:pathExists',
-    async (
-      _event,
-      args: { filePath: string; connectionId?: string; access?: LocalFileAccess }
-    ): Promise<boolean> => {
-      try {
-        if (args.connectionId) {
-          throw new SshHostNotServedError(args.connectionId)
-        }
-        await guardWslUncPathAccess(args.filePath, async () =>
-          statWithoutArchiveLock(
-            windowsFsPath(await resolveLocalFileRequestPath(args.filePath, args.access, store))
-          )
-        )
-        return true
-      } catch (error) {
-        if (isPathAbsentError(error)) {
-          return false
-        }
-        throw error
+  ipc.handle('fs:pathExists', async (_event, args: LocalPathExistsRequest): Promise<boolean> => {
+    try {
+      if (args.connectionId) {
+        throw new SshHostNotServedError(args.connectionId)
       }
+      if (args.withinWorktree !== undefined) {
+        return await verifyWorktreeFile(args.withinWorktree, args.filePath, store)
+      }
+      await guardWslUncPathAccess(args.filePath, async () =>
+        statWithoutArchiveLock(
+          windowsFsPath(await resolveLocalFileRequestPath(args.filePath, args.access, store))
+        )
+      )
+      return true
+    } catch (error) {
+      if (isPathAbsentError(error)) {
+        return false
+      }
+      throw error
     }
-  )
+  })
 }

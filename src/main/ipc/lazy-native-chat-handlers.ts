@@ -3,6 +3,7 @@ import type * as NativeChatIpc from './native-chat'
 import { registerLazyIpcHandleGroup } from './lazy-ipc-handle-group'
 
 const NATIVE_CHAT_HANDLE_CHANNELS = [
+  'nativeChat:editFollowOrder',
   'nativeChat:readSession',
   'nativeChat:resolveGrokTranscriptPath',
   'nativeChat:conversationNameFailureOutput'

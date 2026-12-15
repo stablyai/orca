@@ -1,3 +1,4 @@
+import { stampCodexEditOrder } from '../items/codex-confirmed-edit'
 import { readRecord } from '../../app-server/codex-item-field-readers'
 import type { CodexAppServerConnectionHandlers } from '../../app-server/codex-app-server-connection-types'
 import { isCodexRelayReplay } from '../../app-server/codex-app-server-relay'
@@ -16,7 +17,7 @@ export function codexAcquisitionNotificationHandler(input: {
   sessionId: string
   dispatchEchoes: CodexDispatchEchoes
   primaryThreadId: () => string | null
-  notificationRetries: CodexStructuredNotificationRetry
+  notificationRetries: Pick<CodexStructuredNotificationRetry, 'handle'>
   deliver: (
     acquisition: CodexAcquisitionWindow,
     sessionId: string,
@@ -27,6 +28,9 @@ export function codexAcquisitionNotificationHandler(input: {
 }): NonNullable<CodexAppServerConnectionHandlers['onNotification']> {
   return (method, params) => {
     const observedAt = CODEX_RECEIPT_TIMED_METHODS.has(method) ? input.now() : undefined
+    if (method === 'item/completed') {
+      stampCodexEditOrder(params)
+    }
     const itemBoundary = method === 'item/started' || method === 'item/completed'
     let dispatchSequenceAtReceipt: number | undefined
     if (itemBoundary || method === 'turn/started') {

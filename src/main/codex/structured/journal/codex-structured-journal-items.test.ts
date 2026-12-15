@@ -16,6 +16,13 @@ import { CODEX_JOURNAL_ADMITTED } from './codex-structured-journal-contracts'
 import { MAX_CODEX_GENERIC_ROWS_PER_TURN } from './codex-structured-journal-limits'
 import { createCodexJournalTranslator } from './codex-structured-journal-translation'
 import { CodexTurnFailures } from './codex-turn-failures'
+import { codexAcquisitionNotificationHandler } from '../acquisition/codex-structured-acquisition-notification'
+import { CodexAcquisitionWindow } from '../acquisition/codex-structured-acquisition-window'
+import { createCodexDispatchEchoes } from '../turns/codex-structured-dispatch-echo'
+import {
+  editFollowOrder,
+  withLiveConfirmedEdits
+} from '../../../native-chat/agent-session-wire/journal-ingress/live-confirmed-edits'
 
 it('keeps a reply whose item id a provider reuses in a later turn as its own row', () => {
   const rows = new Map<string, unknown>()
@@ -49,6 +56,80 @@ it('keeps a reply whose item id a provider reuses in a later turn as its own row
   expect([...rows.keys()]).toEqual(['codex:t:turn-a:1', 'codex:t:turn-b:1'])
   expect(bodyJson('codex:t:turn-a:1')).toContain('first answer')
   expect(bodyJson('codex:t:turn-b:1')).toContain('second answer')
+})
+
+it('marks a confirmed primary edit once and excludes replay and child-thread edits', () => {
+  const receipts: (number | undefined)[] = []
+  let sequence = 0
+  const translator = createCodexJournalTranslator({
+    sessionId: 'edit-follow-session',
+    localClock: true,
+    primaryThreadId: () => 'primary',
+    sink: {
+      appendItem: (identity, body, options, onCommitted) => {
+        if (body.kind === 'diff') {
+          const item = {
+            itemId: agentJournalItemKey(identity),
+            body,
+            sequence: ++sequence,
+            revision: sequence,
+            observedAt: 1234,
+            agentId: options.agentId
+          }
+          onCommitted?.(item, 'edit-epoch')
+          expect(item).not.toHaveProperty('editFollowReceipt')
+          receipts.push(
+            withLiveConfirmedEdits('edit-follow-session', 'edit-epoch', [item])[0]
+              ?.editFollowReceipt?.completedAt
+          )
+        }
+      },
+      appendTombstone: () => {},
+      publish: () => {}
+    }
+  })
+  const edit = (threadId: string, id: string, sequence: number) => {
+    const item = {
+      id,
+      type: 'fileChange',
+      changes: [
+        { path: '/fixture/demo.txt', kind: { type: 'update' }, diff: '@@ -1 +1 @@\n-a\n+b' }
+      ]
+    }
+    const receive = codexAcquisitionNotificationHandler({
+      acquisition: new CodexAcquisitionWindow(),
+      sessionId: 'edit-follow-session',
+      dispatchEchoes: createCodexDispatchEchoes(),
+      primaryThreadId: () => 'primary',
+      now: () => 1234,
+      notificationRetries: {
+        handle: (sessionId, method, params, observedAt) =>
+          translator.handle({
+            type: 'notification',
+            sessionId,
+            threadId,
+            method,
+            params,
+            observedAt,
+            dispatchSequenceAtReceipt: sequence
+          })
+      },
+      deliver: (_acquisition, sessionId, deliver) => {
+        const barrier = editFollowOrder()
+        deliver()
+        expect(editFollowOrder(sessionId)).toBeLessThanOrEqual(barrier)
+      }
+    })
+    const notify = (method: string, status: string) =>
+      receive(method, { threadId, turnId: 'turn', item: { ...item, status } })
+    notify('item/started', 'inProgress')
+    notify('item/completed', 'completed')
+    notify('item/completed', 'completed')
+  }
+  edit('primary', 'live', 1)
+  edit('primary', 'replay', -1)
+  edit('child', 'helper', 1)
+  expect(receipts.filter((at) => at !== undefined)).toEqual([1234])
 })
 
 it('journals Codex throttles as provider unavailability and quota errors as usage limits', () => {

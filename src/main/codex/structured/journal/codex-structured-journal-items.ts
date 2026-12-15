@@ -45,6 +45,7 @@ import {
 } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-reasoning-row'
 import type { CodexRowAttribution } from '../background-work/codex-subagent-linkage'
 import { codexFileChangeApprovalDetail } from '../prompts/codex-file-change-approval-detail'
+import { codexConfirmedEditCommit } from '../items/codex-confirmed-edit'
 
 export class CodexJournalItems {
   readonly ordinals = new CodexTurnOrdinals()
@@ -65,6 +66,9 @@ export class CodexJournalItems {
       | 'historyImport'
       | 'dispatchEchoes'
       | 'mcpApps'
+      | 'localClock'
+      | 'primaryThreadId'
+      | 'sessionId'
     > & { attributionFor: CodexRowAttribution },
     private readonly activeTurn: (threadId: string) => string | null,
     private readonly suppress: (threadId: string, turnId: string) => void,
@@ -159,6 +163,10 @@ export class CodexJournalItems {
     }
     // Coalescing can delay the first write until completion; preserve the item's start time.
     const startedAt = event.method === 'item/completed' ? active?.startedAt : receivedAt
+    const confirmedEdit =
+      translated.body.kind === 'diff' && source === 'live'
+        ? codexConfirmedEditCommit(event, item, active, this.deps)
+        : undefined
     const admission = appendCodexTranslatedItem(
       this.deps.sink,
       event.method,
@@ -167,7 +175,8 @@ export class CodexJournalItems {
       {
         ...this.deps.attributionFor(event.threadId, turnId),
         ...(startedAt === undefined ? {} : { observedAt: startedAt })
-      }
+      },
+      confirmedEdit
     )
     if (!admission.accepted) {
       return { handled: true, admission }

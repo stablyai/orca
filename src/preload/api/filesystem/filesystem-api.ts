@@ -25,7 +25,10 @@ import type {
   LocalLogTailWatchArgs
 } from '../../../shared/file-content/local-log-tail-types'
 import type { SshMutationExpectation } from '../../../shared/remote-runtime/ssh/ssh-types'
-import type { LocalFileAccess } from '../../../shared/file-access/local-file-access'
+import type {
+  LocalFileAccess,
+  LocalPathExistsRequest
+} from '../../../shared/file-access/local-file-access'
 import type { RemoteFilePreviewAddress } from '../../../shared/file-preview/remote-file-preview-address'
 import type { FileBytesWritePrecondition } from '../../../shared/file-write/file-bytes-write'
 import type {
@@ -220,11 +223,7 @@ export type FilesystemApi = {
       filePaths: string[]
       connectionId?: string
     }) => Promise<PathExistenceResult[]>
-    pathExists: (args: {
-      filePath: string
-      connectionId?: string
-      access?: LocalFileAccess
-    }) => Promise<boolean>
+    pathExists: (args: LocalPathExistsRequest) => Promise<boolean>
     listFiles: (args: {
       rootPath: string
       connectionId?: string
