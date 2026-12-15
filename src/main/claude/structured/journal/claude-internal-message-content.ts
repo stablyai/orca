@@ -1,5 +1,6 @@
 import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
 import { claudeMessageWithoutSyntheticText } from '../../../../shared/agent-hook-listener/providers/claude/transcripts/claude-synthetic-message'
+import { isClaudeToolUseContent } from '../../../../shared/agent-hook-listener/providers/claude/transcripts/claude-tool-content'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type {
   AgentJournalItemBody,
@@ -64,12 +65,14 @@ export function isClaudeInjectedUserMessage(frame: Record<string, unknown>): boo
 
 /** A delivered provider turn (task notification, cross-session, teammate, agent, or channel): Claude resuming on its own. */
 export function isClaudeProviderDeliveryTurnStart(frame: Record<string, unknown>): boolean {
+  const originKind = asRecord(frame.origin)?.kind
   return (
     frame.type === 'user' &&
+    originKind !== 'human' &&
     frame.isMeta !== true &&
     frame.isSynthetic !== true &&
     frame.isCompactSummary !== true &&
-    (asRecord(frame.origin)?.kind === 'task-notification' ||
+    (originKind === 'task-notification' ||
       isKnownHarnessDeliveryTurnText(claudeUserFrameText(frame)))
   )
 }
@@ -90,10 +93,7 @@ export function observeClaudeStreamWords(
     !(typeof frame.parent_tool_use_id === 'string' && frame.parent_tool_use_id.length > 0)
   ) {
     const event = asRecord(frame.event)
-    if (
-      event?.type === 'content_block_start' &&
-      asRecord(event.content_block)?.type === 'tool_use'
-    ) {
+    if (event?.type === 'content_block_start' && isClaudeToolUseContent(event.content_block)) {
       turn.clearRootWordsReply()
     }
   }

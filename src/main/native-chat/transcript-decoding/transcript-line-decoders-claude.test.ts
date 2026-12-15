@@ -365,5 +365,22 @@ describe('decodeClaudeChatTranscriptLine hidden deliveries', () => {
       'fallback'
     )
     expect(machinery ? isNativeChatProviderTurnStart(machinery) : false).toBe(false)
+
+    const humanQuoted = decodeClaudeChatTranscriptLine(
+      JSON.stringify({
+        type: 'user',
+        uuid: 'human-1',
+        sessionId: 'session-1',
+        origin: { kind: 'human' },
+        timestamp: '2026-01-01T00:01:00.000Z',
+        message: {
+          role: 'user',
+          content: 'Another Claude session sent a message: why did this fold?'
+        }
+      }),
+      'fallback'
+    )
+    expect(humanQuoted?.role).toBe('user')
+    expect(humanQuoted ? isNativeChatProviderTurnStart(humanQuoted) : true).toBe(false)
   })
 })

@@ -146,7 +146,7 @@ describe('createClaudeJournalTranslator disposal', () => {
 })
 
 describe('createClaudeJournalTranslator hidden deliveries', () => {
-  it('marks hidden deliveries as injected so replay resolution never matches them as user send echoes', () => {
+  it('marks hidden deliveries as injected while preserving human-origin prompts that quote delivery text', () => {
     const envelope = readClaudeMessageEnvelope({
       type: 'user',
       session_id: 'claude-session',
@@ -159,6 +159,20 @@ describe('createClaudeJournalTranslator hidden deliveries', () => {
     })
     expect(envelope?.isInjectedUserTurn).toBe(true)
     expect(envelope ? claudeHasReplayContent(envelope) : true).toBe(false)
+
+    const humanEnvelope = readClaudeMessageEnvelope({
+      type: 'user',
+      session_id: 'claude-session',
+      uuid: 'u-human-1',
+      parent_tool_use_id: null,
+      origin: { kind: 'human' },
+      message: {
+        role: 'user',
+        content: 'Another Claude session sent a message: why did this fold?'
+      }
+    })
+    expect(humanEnvelope?.isInjectedUserTurn).toBe(false)
+    expect(humanEnvelope ? claudeHasReplayContent(humanEnvelope) : false).toBe(true)
   })
 
   it('lifts reopen suppression on an idle hidden delivery after a failed turn without system:init', () => {
@@ -436,5 +450,49 @@ describe('createClaudeJournalTranslator hidden deliveries', () => {
       }
     })
     expect(toMessages(streamedWords.items).messages.some(isAgentSessionReplyBoundary)).toBe(true)
+
+    const streamedTool = createRecordingTranslator()
+    streamedTool.frame(1_000, { type: 'system', subtype: 'init', uuid: 'init-st' })
+    streamedTool.frame(
+      1_000,
+      {
+        type: 'user',
+        uuid: 'u1',
+        message: { role: 'user', content: [{ type: 'text', text: 'Go' }] }
+      },
+      true
+    )
+    streamedTool.frame(1_050, {
+      type: 'stream_event',
+      uuid: 'se-start-2',
+      event: { type: 'message_start', message: { id: 'msg-s2' } }
+    })
+    streamedTool.frame(1_060, {
+      type: 'stream_event',
+      uuid: 'se-text-2',
+      event: {
+        type: 'content_block_delta',
+        index: 0,
+        delta: { type: 'text_delta', text: 'Checking files...' }
+      }
+    })
+    streamedTool.frame(1_070, {
+      type: 'stream_event',
+      uuid: 'se-tool-start',
+      event: {
+        type: 'content_block_start',
+        index: 1,
+        content_block: { type: 'tool_use', id: 'toolu_s', name: 'Read', input: {} }
+      }
+    })
+    streamedTool.frame(1_100, {
+      type: 'user',
+      uuid: 'del-stream-tool',
+      message: {
+        role: 'user',
+        content: '<cross-session-message from="worker">Ping</cross-session-message>'
+      }
+    })
+    expect(toMessages(streamedTool.items).messages.some(isAgentSessionReplyBoundary)).toBe(false)
   })
 })
