@@ -105,7 +105,7 @@ export function StatusBarSurface({
           {showGitBlame ? <GitBlameStatusSegment /> : null}
           <React.Suspense fallback={null}>
             {/* Why: always on (not statusBarItems) so switching default agent is one click, matching Settings > Agents without a dig through the pane. */}
-            <DefaultAgentStatusSegment iconOnly={segmentsIconOnly} />
+            <DefaultAgentStatusSegment iconOnly={false} />
             {petEnabled ? <PetStatusSegment /> : null}
             {showResourceUsage ? <ResourceUsageStatusSegment /> : null}
             {showPorts ? <PortsStatusSegment /> : null}

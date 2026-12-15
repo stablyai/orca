@@ -6807,13 +6807,13 @@
             "runningSkills_many": "Actualizando {{count}} skills…"
           },
           "DefaultAgentStatusSegment": {
-            "auto": "Auto",
-            "blank": "Blank",
-            "ariaLabel": "Default agent: {{value0}}",
-            "tooltip": "Default agent — {{value0}}",
-            "title": "Default Agent",
-            "blankTerminal": "No agent (blank terminal)",
-            "settings": "Agent settings…"
+            "auto": "Automático",
+            "blank": "Sin agente",
+            "ariaLabel": "Agente predeterminado: {{value0}}",
+            "tooltip": "Agente predeterminado — {{value0}}",
+            "title": "Agente predeterminado",
+            "blankTerminal": "Sin agente (terminal vacío)",
+            "settings": "Configuración de agentes…"
           },
           "NativeChatResumeStatusSegment": {
             "resumingProgressLabel": "Reanudando agentes {{value0}}/{{value1}}",

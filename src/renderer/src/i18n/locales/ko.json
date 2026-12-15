@@ -6683,13 +6683,13 @@
             "runningSkills_other": "스킬 {{count}}개 업데이트 중…"
           },
           "DefaultAgentStatusSegment": {
-            "auto": "Auto",
-            "blank": "Blank",
-            "ariaLabel": "Default agent: {{value0}}",
-            "tooltip": "Default agent — {{value0}}",
-            "title": "Default Agent",
-            "blankTerminal": "No agent (blank terminal)",
-            "settings": "Agent settings…"
+            "auto": "자동",
+            "blank": "에이전트 없음",
+            "ariaLabel": "기본 에이전트: {{value0}}",
+            "tooltip": "기본 에이전트 — {{value0}}",
+            "title": "기본 에이전트",
+            "blankTerminal": "에이전트 없음(빈 터미널)",
+            "settings": "에이전트 설정…"
           },
           "RuntimeHostStatusRow": {
             "previous_connection_closed": "이전 연결이 종료되었습니다.",

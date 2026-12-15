@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo } from 'react'
 import { Check, Settings2, Sparkles, Terminal } from 'lucide-react'
+import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -9,10 +10,12 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { AgentIcon, getAgentCatalog, getAgentLabel } from '@/lib/agent-catalog'
+import { getAgentCatalog, getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { useAppStore } from '../../store'
-import { translate } from '@/i18n/i18n'
-import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from './status-bar-context-menu-policy'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useTranslate } from '@/i18n/use-translate'
+import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
+import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from './composition/status-bar-context-menu-policy'
 import {
   listSelectableDefaultAgents,
   resolveDefaultAgentSelection,
@@ -21,17 +24,15 @@ import {
 } from './default-agent-status-selection'
 
 function DefaultAgentStatusSegmentInner({ iconOnly }: { iconOnly: boolean }): React.JSX.Element {
-  const defaultAgent = useAppStore((s) => s.settings?.defaultTuiAgent)
-  const disabledAgents = useAppStore((s) => s.settings?.disabledTuiAgents)
-  const updateSettings = useAppStore((s) => s.updateSettings)
-  const detectedAgentIds = useAppStore((s) => s.detectedAgentIds)
-  const ensureDetectedAgents = useAppStore((s) => s.ensureDetectedAgents)
-  const openSettingsPage = useAppStore((s) => s.openSettingsPage)
-  const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
+  const t = useTranslate()
+  useUiLanguageRevision()
+  const defaultAgent = useAppStoreKey('settings', (settings) => settings?.defaultTuiAgent)
+  const disabledAgents = useAppStoreKey('settings', (settings) => settings?.disabledTuiAgents)
+  const detectedAgentIds = useAppStoreKey('detectedAgentIds')
 
   useEffect(() => {
-    void ensureDetectedAgents()
-  }, [ensureDetectedAgents])
+    void useAppStore.getState().ensureDetectedAgents()
+  }, [])
 
   const detectedIds = useMemo(
     () => (detectedAgentIds === null ? null : new Set(detectedAgentIds)),
@@ -42,27 +43,21 @@ function DefaultAgentStatusSegmentInner({ iconOnly }: { iconOnly: boolean }): Re
     () =>
       resolveDefaultAgentSelection({
         defaultAgent,
-        detectedIds,
         disabledAgents
       }),
-    [defaultAgent, detectedIds, disabledAgents]
+    [defaultAgent, disabledAgents]
   )
 
-  const selectableAgents = useMemo(
-    () =>
-      listSelectableDefaultAgents({
-        catalog: getAgentCatalog(),
-        detectedIds,
-        disabledAgents
-      }),
-    [detectedIds, disabledAgents]
-  )
+  const selectedAgent = defaultAgent && defaultAgent !== 'blank' ? defaultAgent : null
+  const selectableAgents = listSelectableDefaultAgents({
+    catalog: getAgentCatalog(),
+    detectedIds,
+    disabledAgents,
+    selectedAgent
+  })
 
-  const autoLabel = translate('auto.components.status.bar.DefaultAgentStatusSegment.auto', 'Auto')
-  const blankLabel = translate(
-    'auto.components.status.bar.DefaultAgentStatusSegment.blank',
-    'Blank'
-  )
+  const autoLabel = t('auto.components.status.bar.DefaultAgentStatusSegment.auto', 'Auto')
+  const blankLabel = t('auto.components.status.bar.DefaultAgentStatusSegment.blank', 'Blank')
   const agentLabel =
     selection.kind === 'agent' && selection.agentId ? getAgentLabel(selection.agentId) : null
   const triggerLabel = resolveDefaultAgentTriggerLabel({
@@ -72,17 +67,15 @@ function DefaultAgentStatusSegmentInner({ iconOnly }: { iconOnly: boolean }): Re
     blankLabel
   })
 
-  const setDefault = useCallback(
-    (next: DefaultAgentChoice) => {
-      void updateSettings({ defaultTuiAgent: next })
-    },
-    [updateSettings]
-  )
+  const setDefault = useCallback((next: DefaultAgentChoice) => {
+    void useAppStore.getState().updateSettings({ defaultTuiAgent: next })
+  }, [])
 
   const openAgentSettings = useCallback(() => {
-    openSettingsTarget({ pane: 'agents', repoId: null })
-    openSettingsPage()
-  }, [openSettingsPage, openSettingsTarget])
+    const state = useAppStore.getState()
+    state.openSettingsTarget({ pane: 'agents', repoId: null })
+    state.openSettingsPage()
+  }, [])
 
   const triggerIcon =
     selection.kind === 'agent' && selection.agentId ? (
@@ -102,7 +95,7 @@ function DefaultAgentStatusSegmentInner({ iconOnly }: { iconOnly: boolean }): Re
               type="button"
               {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
               className="inline-flex cursor-pointer items-center gap-1.5 rounded px-1 py-0.5 hover:bg-accent/70"
-              aria-label={translate(
+              aria-label={t(
                 'auto.components.status.bar.DefaultAgentStatusSegment.ariaLabel',
                 'Default agent: {{value0}}',
                 { value0: triggerLabel }
@@ -118,7 +111,7 @@ function DefaultAgentStatusSegmentInner({ iconOnly }: { iconOnly: boolean }): Re
           </DropdownMenuTrigger>
         </TooltipTrigger>
         <TooltipContent side="top" sideOffset={6}>
-          {translate(
+          {t(
             'auto.components.status.bar.DefaultAgentStatusSegment.tooltip',
             'Default agent — {{value0}}',
             { value0: triggerLabel }
@@ -133,7 +126,7 @@ function DefaultAgentStatusSegmentInner({ iconOnly }: { iconOnly: boolean }): Re
         className="min-w-[220px]"
       >
         <DropdownMenuLabel>
-          {translate('auto.components.status.bar.DefaultAgentStatusSegment.title', 'Default Agent')}
+          {t('auto.components.status.bar.DefaultAgentStatusSegment.title', 'Default Agent')}
         </DropdownMenuLabel>
         <DropdownMenuItem onSelect={() => setDefault(null)}>
           <span className="flex w-4 items-center justify-center">
@@ -148,7 +141,7 @@ function DefaultAgentStatusSegmentInner({ iconOnly }: { iconOnly: boolean }): Re
           </span>
           <Terminal className="size-3.5 text-muted-foreground" aria-hidden />
           <span className="flex-1">
-            {translate(
+            {t(
               'auto.components.status.bar.DefaultAgentStatusSegment.blankTerminal',
               'No agent (blank terminal)'
             )}
@@ -170,10 +163,7 @@ function DefaultAgentStatusSegmentInner({ iconOnly }: { iconOnly: boolean }): Re
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={openAgentSettings}>
           <Settings2 className="size-3.5" aria-hidden />
-          {translate(
-            'auto.components.status.bar.DefaultAgentStatusSegment.settings',
-            'Agent settings…'
-          )}
+          {t('auto.components.status.bar.DefaultAgentStatusSegment.settings', 'Agent settings…')}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
