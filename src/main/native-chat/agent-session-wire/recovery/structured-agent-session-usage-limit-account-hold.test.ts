@@ -69,6 +69,48 @@ it('holds it while the account it moved to is spent too', async () => {
   expect(holds.verdict('chat', cut, SWITCHED + 20_000).resetsAt).toBe(spentUntil)
 })
 
+it('holds two chats of one provider by the account each launches on', async () => {
+  const launchHomes: Record<string, LegacyAgentSessionAccountHome> = {
+    'bot-a': { variable: 'CODEX_HOME', path: '/homes/a' },
+    'bot-b': { variable: 'CODEX_HOME', path: '/homes/b' }
+  }
+  const spentUntil: Record<string, number> = {
+    '/homes/a': SWITCHED + 7_200_000,
+    '/homes/b': SWITCHED + 600_000
+  }
+  const holds = new UsageLimitAccountHolds()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: attribution reads only these fields
+  const host = {
+    store: {
+      getRecord: (sessionId: string) => ({
+        sessionId,
+        provider: 'codex',
+        location: { wslDistro: null },
+        launchedAccount: { fence: 3, accountHome: HIT },
+        lease: { runtimeFence: 3 }
+      })
+    },
+    launchAccountHome: async (record: { sessionId: string }) => launchHomes[record.sessionId],
+    usageLimitAutoContinue: {
+      accountUsage: async (_provider: string, home: LegacyAgentSessionAccountHome) => ({
+        scope: home.path,
+        account: {
+          key: home.path,
+          read: () => reading({ usedPercent: 100, resetsAt: spentUntil[home.path] }),
+          refresh: () => true
+        }
+      })
+    }
+  } as unknown as Parameters<UsageLimitAccountHolds['attribute']>[1]
+  await holds.attribute('bot-a', host, CUT, SWITCHED)
+  await holds.attribute('bot-b', host, CUT, SWITCHED)
+  const resetsAt = (id: string) =>
+    holds.verdict(id, { ...holds.withSwitchReset(id, CUT), resetsAt: SWITCHED }, SWITCHED + 20_000)
+      .resetsAt
+  expect(resetsAt('bot-a')).toBe(SWITCHED + 7_200_000)
+  expect(resetsAt('bot-b')).toBe(SWITCHED + 600_000)
+})
+
 it('does not use an old-account reading after a moved chat changes reading source', async () => {
   let current = true
   const holds = new UsageLimitAccountHolds()
