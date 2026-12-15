@@ -1,6 +1,21 @@
-import { describe, expect, it } from 'vitest'
-import { rememberKnownSecret } from './known-secret-redaction'
-import { redactString } from './redactor'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import type { rememberKnownSecret as RememberKnownSecret } from './known-secret-redaction'
+import type { redactString as RedactString } from './redactor'
+
+// Remembered values last for the process, so this file uses its own module copies: a shared worker
+// would otherwise redact these words in every later file.
+let rememberKnownSecret: typeof RememberKnownSecret
+let redactString: typeof RedactString
+
+beforeAll(async () => {
+  vi.resetModules()
+  ;({ rememberKnownSecret } = await import('./known-secret-redaction'))
+  ;({ redactString } = await import('./redactor'))
+})
+
+afterAll(() => {
+  vi.resetModules()
+})
 
 describe('known secret redaction', () => {
   it('masks a whole provider token that contains a shorter known value', () => {

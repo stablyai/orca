@@ -9,6 +9,7 @@ export const SECRET_COMMAND_SPECS: CommandSpec[] = [
       'orca secret request --name <NAME> --why <text> [--scope project|bot|once | --verify] [--project <id>] [--timeout <seconds>] [--json] [-- <command> [args...]]',
     allowedFlags: [...GLOBAL_FLAGS, 'name', 'why', 'scope', 'verify', 'project', 'timeout'],
     valueFlags: ['name', 'why', 'scope', 'project', 'timeout'],
+    booleanFlags: ['verify'],
     examples: [
       'orca secret request --name NPM_TOKEN --why "Publish acme-web to the registry" -- npm publish',
       'orca secret request --name DEPLOY_KEY --why "One deploy to ci-pool" --scope once',
