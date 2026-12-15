@@ -1,10 +1,11 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react'
-import type { Editor } from '@tiptap/react'
+import type { Editor, EditorEvents } from '@tiptap/react'
 import {
   markdownModePositionCache,
   scrollTopCache,
   setWithLRU
 } from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
+import { getRichMarkdownSerializationDocument } from '../schema/rich-markdown-trailing-paragraph'
 import {
   applyRichMarkdownModePosition,
   captureRichMarkdownModePosition,
@@ -94,27 +95,90 @@ export function useEditorScrollRestore(
       }
 
       handoffPendingRef.current = true
+      const initialDoc = editor.state.doc
+      const initialSelection = editor.state.selection
+      const initialScrollTop = container.scrollTop
+      let cancelled = false
+      let frameId = 0
+      let previousScrollHeight = -1
       let attempts = 0
+      const cancelInitialFocus = (): void => {
+        editor.off('create', cancelInitialFocus)
+        modeSyncRef.current?.cancelAutoFocusRef.current?.()
+      }
+      const detach = (): void => {
+        editor.off('create', cancelInitialFocus)
+        editor.off('transaction', onTransaction)
+        container.removeEventListener('pointerdown', onUserInput)
+        container.removeEventListener('wheel', onUserInput)
+        container.removeEventListener('scroll', onUserScroll)
+      }
+      const cancelPendingHandoff = (retireHandoff: boolean): void => {
+        cancelled = true
+        window.cancelAnimationFrame(frameId)
+        detach()
+        handoffPendingRef.current = false
+        if (retireHandoff && markdownModePositionCache.get(sharedKey) === handoff) {
+          // A selection can arrive before onCreate schedules its start-of-document autofocus.
+          if (editor.isInitialized) {
+            cancelInitialFocus()
+          } else {
+            editor.on('create', cancelInitialFocus)
+          }
+          setWithLRU(markdownModePositionCache, sharedKey, { ...handoff, mode: 'rich' })
+        }
+      }
+      const onTransaction = ({ transaction }: EditorEvents['transaction']): void => {
+        if (!cancelled && (transaction.docChanged || !transaction.selection.eq(initialSelection))) {
+          cancelPendingHandoff(true)
+        }
+      }
+      const onUserInput = (): void => cancelPendingHandoff(true)
+      const onUserScroll = (): void => {
+        if (container.scrollTop !== initialScrollTop) {
+          cancelPendingHandoff(true)
+        }
+      }
+      editor.on('transaction', onTransaction)
+      container.addEventListener('pointerdown', onUserInput, { passive: true })
+      container.addEventListener('wheel', onUserInput, { passive: true })
+      container.addEventListener('scroll', onUserScroll, { passive: true })
+
       const restorePassage = (): void => {
-        if (editor.isDestroyed || markdownModePositionCache.get(sharedKey) !== handoff) {
+        if (
+          cancelled ||
+          editor.isDestroyed ||
+          markdownModePositionCache.get(sharedKey) !== handoff
+        ) {
+          cancelPendingHandoff(false)
+          return
+        }
+        // The first metadata-only transaction can append Tiptap's synthetic trailing paragraph.
+        const { doc, selection } = editor.state
+        const docChanged =
+          doc !== initialDoc &&
+          (doc.childCount !== initialDoc.childCount + 1 ||
+            !getRichMarkdownSerializationDocument(editor).eq(initialDoc))
+        if (docChanged || !selection.eq(initialSelection)) {
+          cancelPendingHandoff(true)
           return
         }
         attempts += 1
-        if (
-          attempts < 30 &&
-          (!editor.isInitialized ||
-            !container.clientHeight ||
-            container.scrollHeight <= container.clientHeight)
-        ) {
+        const { clientHeight, scrollHeight } = container
+        const mounting = !editor.isInitialized || clientHeight === 0 || scrollHeight === 0
+        const settling = scrollHeight <= clientHeight && previousScrollHeight !== scrollHeight
+        if (attempts < 30 && (mounting || settling)) {
+          previousScrollHeight = scrollHeight
           frameId = window.requestAnimationFrame(restorePassage)
           return
         }
-        if (!container.clientHeight) {
-          handoffPendingRef.current = false
+        if (clientHeight === 0) {
+          cancelPendingHandoff(false)
           return
         }
         const sync = modeSyncRef.current
         const { topLine, cursorLine = topLine } = handoff
+        detach()
         applyRichMarkdownModePosition({
           editor,
           container,
@@ -128,11 +192,8 @@ export function useEditorScrollRestore(
         setWithLRU(markdownModePositionCache, sharedKey, { mode: 'rich', topLine, cursorLine })
         handoffPendingRef.current = false
       }
-      let frameId = window.requestAnimationFrame(restorePassage)
-      return () => {
-        window.cancelAnimationFrame(frameId)
-        handoffPendingRef.current = false
-      }
+      frameId = window.requestAnimationFrame(restorePassage)
+      return () => cancelPendingHandoff(false)
     }
 
     const targetScrollTop = scrollTopCache.get(scrollCacheKey)

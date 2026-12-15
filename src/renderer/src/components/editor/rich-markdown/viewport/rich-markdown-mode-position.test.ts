@@ -24,6 +24,7 @@ import {
 import { useEditorScrollRestore } from './useEditorScrollRestore'
 
 const key = 'novel.md'
+const compact = '# One\n# Two\n# Three'
 const chapters = Array.from({ length: 24 }, (_, i) => `# Chapter ${i + 1}`).join('\n\n')
 const dispose: (() => void)[] = []
 monaco.languages.register({ id: 'markdown' })
@@ -46,14 +47,14 @@ afterEach(() => {
   scrollTopCache.clear()
 })
 
-async function frames(): Promise<void> {
+async function frames(milliseconds = 64): Promise<void> {
   await act(async () => {
-    await vi.advanceTimersByTimeAsync(64)
+    await vi.advanceTimersByTimeAsync(milliseconds)
   })
 }
 
-function sourceModel(language = 'markdown') {
-  const model = monaco.editor.createModel(chapters, language)
+function sourceModel(language = 'markdown', content = chapters) {
+  const model = monaco.editor.createModel(content, language)
   dispose.push(() => model.dispose())
   return model
 }
@@ -95,7 +96,7 @@ function openRich(content = chapters, hasPendingAnchor = false) {
   editor.state.doc.forEach((_, offset) => starts.push(offset + 1))
   Object.defineProperties(container, {
     clientHeight: { value: 100, configurable: true },
-    scrollHeight: { value: starts.length * 40 }
+    scrollHeight: { value: starts.length * 40, configurable: true }
   })
   vi.spyOn(container, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 25, 600, 100))
   vi.spyOn(editor.view, 'posAtCoords').mockImplementation(({ top }) => {
@@ -120,6 +121,76 @@ function openRich(content = chapters, hasPendingAnchor = false) {
   rerender(editor)
   return { editor, container, unmount }
 }
+
+function openShortRich() {
+  markdownModePositionCache.set(key, { mode: 'source', topLine: 1, cursorLine: 3 })
+  const { editor, container } = openRich('# One\n\n# Two\n\n# Three')
+  Object.defineProperties(container, {
+    clientHeight: { value: 200 },
+    scrollHeight: { value: 90 }
+  })
+  return editor
+}
+
+it.each([
+  ['LF', compact],
+  ['CRLF', '# One\r\n# Two\r\n# Three']
+])('maps consecutive headings to their original %s lines in both directions', (_, source) => {
+  const { editor } = openRich(source)
+  expect(richMarkdownPosToSourceLine(editor, 6)).toBe(2)
+  expect(richMarkdownPosToSourceLine(editor, 11)).toBe(3)
+  expect(sourceLineToRichMarkdownPos(editor, 2)).toBe(6)
+  expect(sourceLineToRichMarkdownPos(editor, 3)).toBe(11)
+})
+
+it('keeps line two through a Rich to Raw to Rich switch between consecutive headings', async () => {
+  const first = openRich(compact)
+  first.editor.commands.setTextSelection(6)
+  first.unmount()
+  const raw = openRaw(sourceModel('markdown', compact))
+  await frames()
+  expect(raw.getPosition()?.lineNumber).toBe(2)
+  snapshotMonacoViewState({ current: raw }, key)
+  const second = openRich(compact)
+  // The document-link refresh on mount lets Tiptap append its synthetic trailing paragraph.
+  second.editor.view.dispatch(second.editor.state.tr.setMeta('docLinksUpdated', true))
+  await frames()
+  expect(second.editor.state.selection.$head.parent.textContent).toBe('Two')
+  second.unmount()
+  expect(markdownModePositionCache.get(key)?.cursorLine).toBe(2)
+})
+
+it('counts extra blank lines and interpolates within a fence adjoining headings', () => {
+  const spaced = openRich('# One\n\n\n\n# Two').editor
+  expect(richMarkdownPosToSourceLine(spaced, 8)).toBe(5)
+  expect(sourceLineToRichMarkdownPos(spaced, 5)).toBe(8)
+  const fenced = openRich('# One\n```js\na\nb\n```\n# Two').editor
+  expect(richMarkdownPosToSourceLine(fenced, 7)).toBe(3)
+  expect(sourceLineToRichMarkdownPos(fenced, 4)).toBe(9)
+  expect(richMarkdownPosToSourceLine(fenced, 11)).toBe(6)
+  expect(sourceLineToRichMarkdownPos(fenced, 6)).toBe(11)
+})
+
+it('restores a stable short document by the second frame', async () => {
+  const editor = openShortRich()
+  await frames(32)
+  expect(editor.state.selection.$head.parent.textContent).toBe('Two')
+  expect(markdownModePositionCache.get(key)?.mode).toBe('rich')
+})
+
+it.each([0, 16])(
+  'retires a pending handoff when the user selects another heading after %i ms',
+  async (delay) => {
+    const editor = openShortRich()
+    if (delay) {
+      await frames(delay)
+    }
+    editor.commands.setTextSelection(11)
+    expect(markdownModePositionCache.get(key)?.mode).toBe('rich')
+    await frames(512)
+    expect(editor.state.selection.$head.parent.textContent).toBe('Three')
+  }
+)
 
 it('opens Raw at chapter 20 after leaving a saved Raw view at chapter 3', async () => {
   const model = sourceModel()

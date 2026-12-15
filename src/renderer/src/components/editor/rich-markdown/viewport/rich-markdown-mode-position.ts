@@ -1,11 +1,19 @@
 import type { RefObject } from 'react'
 import type { Editor } from '@tiptap/core'
 import { Selection } from '@tiptap/pm/state'
+import {
+  getRichMarkdownSourceLineBlocks,
+  type RichMarkdownSourceLineBlock
+} from '../document/rich-markdown-block-source'
 import { autoFocusRichEditor } from '../instance/rich-markdown-auto-focus'
 import { getRichMarkdownCommentBlocks } from '../review/rich-markdown-comment-blocks'
 
 export function sharedMarkdownModeKey(scrollCacheKey: string): string | null {
   return scrollCacheKey.endsWith(':rich') ? scrollCacheKey.slice(0, -':rich'.length) : null
+}
+
+function positionBlocks(editor: Editor): readonly RichMarkdownSourceLineBlock[] {
+  return getRichMarkdownSourceLineBlocks(editor) ?? getRichMarkdownCommentBlocks(editor)
 }
 
 // Multi-line blocks have source bounds but no exact mapping for the text between them.
@@ -22,7 +30,7 @@ export function richMarkdownPosToSourceLine(
   pos: number,
   markdownSourceLineOffset = 0
 ): number {
-  const blocks = getRichMarkdownCommentBlocks(editor)
+  const blocks = positionBlocks(editor)
   const block = blocks.find((item) => item.to >= pos) ?? blocks.at(-1)
   const line = block ? interpolate(pos, block.from, block.to, block.startLine, block.endLine) : 1
   return Math.max(1, line + markdownSourceLineOffset)
@@ -34,7 +42,7 @@ export function sourceLineToRichMarkdownPos(
   markdownSourceLineOffset = 0
 ): number {
   const bodyLine = Math.max(1, rawLine - markdownSourceLineOffset)
-  const blocks = getRichMarkdownCommentBlocks(editor)
+  const blocks = positionBlocks(editor)
   const block = blocks.find((item) => item.endLine >= bodyLine) ?? blocks.at(-1)
   const pos = block
     ? interpolate(bodyLine, block.startLine, block.endLine, block.from, block.to)
@@ -44,7 +52,7 @@ export function sourceLineToRichMarkdownPos(
 }
 
 function topVisiblePosition(editor: Editor, container: HTMLElement, rect: DOMRect): number {
-  const blocks = getRichMarkdownCommentBlocks(editor)
+  const blocks = positionBlocks(editor)
   if (container.scrollTop <= 1) {
     return blocks[0]?.from ?? 1
   }
