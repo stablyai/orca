@@ -29,15 +29,21 @@ function AccountStatusCell({
   compact?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const dim = account.paused ? 'opacity-60' : undefined
   if (account.status === 'loading') {
     return (
-      <span className="h-[5px] w-[52px] shrink-0 animate-pulse rounded-full bg-foreground/10 motion-reduce:animate-none" />
+      <span
+        className={cn(
+          'h-[5px] w-[52px] shrink-0 animate-pulse rounded-full bg-foreground/10 motion-reduce:animate-none',
+          dim
+        )}
+      />
     )
   }
   if (account.status === 'failed') {
     return (
       <span
-        className="h-[5px] w-[52px] shrink-0 rounded-full"
+        className={cn('h-[5px] w-[52px] shrink-0 rounded-full', dim)}
         style={{
           background:
             'repeating-linear-gradient(135deg, var(--status-warning) 0 2px, transparent 2px 4px)'
@@ -60,14 +66,16 @@ function AccountStatusCell({
         {t('auto.components.status.bar.StatusBar.c35af53b73', 'Sign in')}
       </Button>
     ) : (
-      <span className="shrink-0 text-[11px] text-muted-foreground">
+      <span className={cn('shrink-0 text-[11px] text-muted-foreground', dim)}>
         {t('auto.components.status.bar.UsageDetails.notSignedIn', 'Not signed in')}
       </span>
     )
   }
   if (account.status === 'notChecked') {
     return (
-      <span className={cn('shrink-0 text-[11px] text-muted-foreground', compact && 'text-right')}>
+      <span
+        className={cn('shrink-0 text-[11px] text-muted-foreground', compact && 'text-right', dim)}
+      >
         {t('auto.components.status.bar.UsageRosterPanel.notChecked', 'Not checked')}
       </span>
     )
@@ -190,10 +198,11 @@ export function UsageDetailsAccountTable({
               data-usage-account-dot={account.id}
               className={cn(
                 'size-2 shrink-0 rounded-[2px]',
-                hasReading ? dotClass : 'border border-muted-foreground/50 bg-transparent'
+                hasReading ? dotClass : 'border border-muted-foreground/50 bg-transparent',
+                account.paused && 'opacity-60'
               )}
             />
-            <span className="flex min-w-0 flex-1 flex-col">
+            <span className={cn('flex min-w-0 flex-1 flex-col', account.paused && 'opacity-60')}>
               <span className="flex min-w-0 items-center gap-1">
                 <span className="truncate">{account.label}</span>
                 {account.active ? (
@@ -233,6 +242,7 @@ export function UsageDetailsAccountTable({
             <TooltipTrigger asChild>
               <div
                 data-usage-details-row={rowKey}
+                data-paused={account.paused ? 'true' : undefined}
                 className={cn(
                   stackedWindows
                     ? 'min-h-[44px] px-2.5 py-1.5 hover:bg-accent/60'
@@ -265,7 +275,12 @@ export function UsageDetailsAccountTable({
                       {statusNode}
                     </div>
                     {account.status === 'ok' ? (
-                      <div className="grid grid-cols-2 gap-x-2.5 gap-y-1 pl-3 pt-1.5">
+                      <div
+                        className={cn(
+                          'grid grid-cols-2 gap-x-2.5 gap-y-1 pl-3 pt-1.5',
+                          account.paused && 'opacity-60'
+                        )}
+                      >
                         {section.pools.map(({ key, label }) => {
                           const win = account.windows.find((w) => w.key === key)
                           return (
@@ -309,7 +324,13 @@ export function UsageDetailsAccountTable({
                       ringKeys.map((key) => {
                         const win = account.windows.find((w) => w.key === key)
                         return win ? (
-                          <div key={key} className="flex items-center justify-end">
+                          <div
+                            key={key}
+                            className={cn(
+                              'flex items-center justify-end',
+                              account.paused && 'opacity-60'
+                            )}
+                          >
                             <AccountWindowBar
                               usedPercent={win.usedPercent}
                               display={display}
@@ -323,7 +344,10 @@ export function UsageDetailsAccountTable({
                         ) : (
                           <div
                             key={key}
-                            className="flex items-center justify-end text-xs text-muted-foreground"
+                            className={cn(
+                              'flex items-center justify-end text-xs text-muted-foreground',
+                              account.paused && 'opacity-60'
+                            )}
                           >
                             —
                           </div>

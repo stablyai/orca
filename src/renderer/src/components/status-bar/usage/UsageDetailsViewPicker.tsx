@@ -17,7 +17,11 @@ import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/d
 import type { UsageDetailsView } from '../../../../../shared/agent-usage/display/usage-details-view'
 import { buildUsageWindowTrend } from '../../../../../shared/agent-usage/display/usage-trend'
 import { computeUsageNextRefill } from '../../../../../shared/agent-usage/display/usage-details-view'
-import type { UsageReadingsSnapshot } from '../../../../../shared/agent-usage/rate-limits/usage-readings-types'
+import {
+  LOCAL_USAGE_READINGS_HOST_ID,
+  type UsageReadingsSnapshot
+} from '../../../../../shared/agent-usage/rate-limits/usage-readings-types'
+import { useUsageDetailsPausedAccounts } from './use-usage-details-paused-accounts'
 import { PooledUsageRing } from './PooledUsageRing'
 import { UsageTrendChart } from './UsageTrendChart'
 import { UsagePaceChart } from './UsagePaceChart'
@@ -47,10 +51,18 @@ export function formatRefillDuration(ms: number): string {
   return `${rem}m`
 }
 
-export function useUsageDetailsChartState(open: boolean, readingsHostId: string) {
+export function useUsageDetailsChartState(
+  open: boolean,
+  readingsHostId: string,
+  pausedEnabled = true
+) {
   const [readings, setReadings] = useState<UsageReadingsSnapshot | null>(null)
   const view = useAppStore((s) => s.usageDetailsView)
   const setView = appStoreActions.setUsageDetailsView
+  const pausedAccounts = useUsageDetailsPausedAccounts(
+    readingsHostId === LOCAL_USAGE_READINGS_HOST_ID ? null : readingsHostId,
+    open && pausedEnabled
+  )
 
   useEffect(() => {
     if (!open) {
@@ -70,7 +82,7 @@ export function useUsageDetailsChartState(open: boolean, readingsHostId: string)
     }
   }, [open, readingsHostId])
 
-  return { readings, view, setView }
+  return { readings, view, setView, pausedAccounts }
 }
 
 function ViewIcon({ view }: { view: UsageDetailsView }): React.JSX.Element {
@@ -227,6 +239,10 @@ export function UsageDetailsWindowCell({
       )
 
   const accountRowIds = buildAccountColorOrder(section.accounts)
+  const pausedAccountIds = useMemo(() => {
+    const ids = section.accounts.filter((a) => a.paused).map((a) => a.id)
+    return ids.length > 0 ? new Set(ids) : undefined
+  }, [section.accounts])
   const accountLabelsById = new Map(section.accounts.map((a) => [a.id, a.label]))
   const handleRingHover = (accountId: string | null): void => {
     setRingHoveredId(accountId)
@@ -308,6 +324,7 @@ export function UsageDetailsWindowCell({
             display={display}
             wide={isSingleWindow}
             accountRowIds={accountRowIds}
+            pausedAccountIds={pausedAccountIds}
             highlightedAccountId={highlightedAccountId}
             ariaLabel={`${section.name} ${wp.label}`}
           />
