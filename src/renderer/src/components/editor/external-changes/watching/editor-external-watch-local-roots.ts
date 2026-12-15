@@ -55,6 +55,15 @@ export function acquireWatchRoot(
     held.consumers += 1
     if (!held.args.access && target.access) {
       held.args = { ...held.args, access: target.access }
+      // A pending project request cannot authorize a newly joined user-file consumer.
+      if (held.status === 'pending') {
+        return held.installed.then(() => {
+          if (roots.get(key) === held && held.status === 'failed') {
+            requestWatch(held, onError)
+          }
+          return held.installed
+        })
+      }
     }
     // Why: a failed request is not a watch; the next workspace to need this root retries it. A deferred one is already queued in main.
     if (held.status === 'failed') {

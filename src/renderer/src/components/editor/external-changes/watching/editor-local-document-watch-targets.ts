@@ -155,7 +155,6 @@ function collectLocalDocumentWatchCandidates(state: DocumentState): LocalDocumen
 
 let inputs: readonly unknown[] = []
 let candidates: LocalDocumentWatchCandidate[] = []
-let eligible: ReadonlySet<string> = new Set()
 let visible = new Map<string, EditorExternalWatchTarget>()
 let owners: string[] = []
 let visibility: readonly unknown[] = []
@@ -180,7 +179,10 @@ export function selectVisibleDocumentWatches(
     inputs = nextInputs
     candidates = collectLocalDocumentWatchCandidates(state)
     if (candidates.length) {
-      eligible = eligibleWatchWorkspaceIds(state, sectionTargets)
+      const eligible = eligibleWatchWorkspaceIds(state, sectionTargets)
+      candidates = candidates.filter(
+        ({ floating, worktreeId }) => floating || eligible.has(worktreeId)
+      )
     }
     owners = [...new Set(candidates.map((candidate) => candidate.worktreeId))]
     visibility = []
@@ -203,7 +205,7 @@ export function selectVisibleDocumentWatches(
   const displayed = new Map<string, Set<string>>()
   const next = new Map<string, EditorExternalWatchTarget>()
   for (const { worktreeId, fileId, floating, key, target } of candidates) {
-    if (!(floating ? floatingVisible : eligible.has(worktreeId))) {
+    if (floating && !floatingVisible) {
       continue
     }
     let ids = displayed.get(worktreeId)
