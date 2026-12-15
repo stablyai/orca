@@ -24,6 +24,7 @@ import {
 } from '../../../shared/worktree/branch-auto-rename-failure-headlines'
 import {
   probeBranchUpstream,
+  publishableBranchNameTaken,
   resolveUniqueBranchName
 } from '../../git/worktrees/checkout/branch-rename'
 import { prepareGenerationTarget, stoppedGenerationDistro } from './first-work-generation-target'
@@ -240,7 +241,8 @@ async function runAutoRename(
         slug,
         // Use the nonthrowing builder so invalid prefixes follow this background task's stop/retry policy.
         (slugLeaf) => computeBranchName(slugLeaf, settings, username),
-        currentBranch
+        currentBranch,
+        publishableBranchNameTaken
       )
       if (!newBranch || newBranch === currentBranch) {
         return stop('no-distinct-name', `no distinct unique branch name for slug "${slug}"`, true)

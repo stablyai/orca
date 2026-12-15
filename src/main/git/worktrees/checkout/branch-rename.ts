@@ -1,3 +1,4 @@
+import { getBranchConflictKindViaExec } from '../../refs/resolution/repo-branch-conflict'
 import {
   isNoUpstreamError,
   stripCredentialsFromMessage
@@ -40,17 +41,28 @@ async function localBranchExists(exec: GitExec, branch: string): Promise<boolean
   }
 }
 
+/** Workspace creation's rule: a fetched remote branch of the name is taken too, or the first push collides. */
+export async function publishableBranchNameTaken(exec: GitExec, branch: string): Promise<boolean> {
+  try {
+    return (await getBranchConflictKindViaExec(exec, branch)) !== null
+  } catch {
+    // A namespace clash (e.g. `fix` beside `fix/x`) makes the name uncreatable or unpushable.
+    return true
+  }
+}
+
 /** Apply compute to suffixed leaves (-2, -3, …) until free in every repo, excluding currentBranch. */
 export async function resolveUniqueBranchName(
   execs: readonly GitExec[],
   leaf: string,
   compute: (leaf: string) => string,
   currentBranch: string,
+  isTaken: (exec: GitExec, candidate: string) => Promise<boolean> = localBranchExists,
   maxAttempts = 100
 ): Promise<string | null> {
   const isAvailable = async (candidate: string): Promise<boolean> =>
     candidate === currentBranch ||
-    !(await Promise.all(execs.map((exec) => localBranchExists(exec, candidate)))).includes(true)
+    !(await Promise.all(execs.map((exec) => isTaken(exec, candidate)))).includes(true)
 
   const first = compute(leaf)
   if (await isAvailable(first)) {
