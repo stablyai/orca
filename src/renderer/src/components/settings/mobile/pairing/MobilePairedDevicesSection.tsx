@@ -47,6 +47,17 @@ export function MobilePairedDevicesSection({
                     <span className="ml-2 font-mono text-[11px]">{device.keyFingerprint}</span>
                   ) : null}
                 </div>
+                {device.identity ? (
+                  <div className="text-muted-foreground text-xs">
+                    {[
+                      device.identity.modelName,
+                      device.identity.appName ?? device.identity.appId,
+                      device.identity.buildNumber
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </div>
+                ) : null}
                 {device.usesLegacyEncryption ? (
                   <LegacyEncryptionNotice
                     message={t(
