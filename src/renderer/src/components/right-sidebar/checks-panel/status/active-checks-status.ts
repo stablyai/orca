@@ -45,7 +45,7 @@ function branchDisplayName(branch: string): string {
 export type ActivePullRequestTabState = {
   state: HostedReviewState
   provider: HostedReviewProvider
-  checksStatus: CheckStatus | null
+  checksStatus: 'pending' | 'failure' | null
 }
 
 // The always-mounted sidebar runs this on every store write; cache by input references to avoid rebuilding keys.
@@ -88,7 +88,7 @@ export function getActivePullRequestTabState(
 }
 
 export function getActiveChecksStatus(state: ActiveChecksStatusState): CheckStatus | null {
-  return resolvePullRequestTabIcon(getActivePullRequestTabState(state)).statusIndicator
+  return getActivePullRequestTabState(state)?.checksStatus ?? null
 }
 
 function toTabState(
@@ -97,7 +97,12 @@ function toTabState(
   checksSummary: Parameters<typeof getProviderChecksOutcome>[0],
   status: CoarseCheckStatus
 ): ActivePullRequestTabState {
-  return { state, provider, checksStatus: getProviderChecksOutcome(checksSummary, status) }
+  const checksStatus = resolvePullRequestTabIcon({
+    state,
+    provider,
+    checksStatus: getProviderChecksOutcome(checksSummary, status)
+  }).statusIndicator
+  return { state, provider, checksStatus }
 }
 
 function computeActivePullRequestTabState(
@@ -139,17 +144,12 @@ function computeActivePullRequestTabState(
     activeRepo.executionHostId,
     true
   )
-  const hostedReviewEntry = state.hostedReviewCache?.[hostedReviewCacheKey]
-  const hostedReview = isStaleMergedGitHubReviewForHead(hostedReviewEntry, activeWorktree.head)
+  const hostedEntry = state.hostedReviewCache?.[hostedReviewCacheKey]
+  const hosted = isStaleMergedGitHubReviewForHead(hostedEntry, activeWorktree.head)
     ? null
-    : (hostedReviewEntry?.data ?? null)
-  if (hostedReview && hostedReview.provider !== 'github') {
-    return toTabState(
-      hostedReview.state,
-      hostedReview.provider,
-      hostedReview.checksSummary,
-      hostedReview.status
-    )
+    : (hostedEntry?.data ?? null)
+  if (hosted && hosted.provider !== 'github') {
+    return toTabState(hosted.state, hosted.provider, hosted.checksSummary, hosted.status)
   }
   if (
     (activeWorktree.linkedGitLabMR ?? null) !== null ||
@@ -160,20 +160,16 @@ function computeActivePullRequestTabState(
     return null
   }
   const prEntry = state.prCache[prCacheKey]
-  const branchPR = isStaleMergedGitHubReviewForHead(prEntry, activeWorktree.head)
+  const pr = isStaleMergedGitHubReviewForHead(prEntry, activeWorktree.head)
     ? null
     : (prEntry?.data ?? null)
   const linkedPR = activeWorktree.linkedPR ?? null
-  if (
-    branchPR &&
-    (linkedPR === null || branchPR.number === linkedPR) &&
-    !isGitHubPRSuppressed(activeWorktree, branchPR.number)
-  ) {
-    return toTabState(branchPR.state, 'github', branchPR.checksSummary, branchPR.checksStatus)
+  const match = (n: number) =>
+    (linkedPR === null || n === linkedPR) && !isGitHubPRSuppressed(activeWorktree, n)
+  const ghPr = pr && match(pr.number) ? pr : null
+  const ghHosted = hosted?.provider === 'github' && match(hosted.number) ? hosted : null
+  if (ghHosted && (!ghPr || (hostedEntry?.fetchedAt ?? 0) > (prEntry?.fetchedAt ?? 0))) {
+    return toTabState(ghHosted.state, 'github', ghHosted.checksSummary, ghHosted.status)
   }
-  return hostedReview?.provider === 'github' &&
-    (linkedPR === null || hostedReview.number === linkedPR) &&
-    !isGitHubPRSuppressed(activeWorktree, hostedReview.number)
-    ? toTabState(hostedReview.state, 'github', hostedReview.checksSummary, hostedReview.status)
-    : null
+  return ghPr ? toTabState(ghPr.state, 'github', ghPr.checksSummary, ghPr.checksStatus) : null
 }
