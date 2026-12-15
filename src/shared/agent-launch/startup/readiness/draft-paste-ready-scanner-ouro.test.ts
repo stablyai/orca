@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createDraftPasteReadyScanner } from './draft-paste-ready-scanner'
+import { createDraftPasteReadyScanner, isStructuralSignal } from './draft-paste-ready-scanner'
 
 const report = (pairs: string): string => `\x1b]7501;${pairs}\x1b\\`
 // What `ouro chat` writes as its composer opens (title is base64 "slugger").
@@ -73,5 +73,14 @@ describe('ouro-composer-prompt', () => {
     const scanner = createDraftPasteReadyScanner('ouro-composer-prompt')
     expect(scanner.observe(long.slice(0, 2000)).ready).toBe(false)
     expect(scanner.observe(long.slice(2000)).ready).toBe(true)
+  })
+})
+
+describe('the startup draft deadline', () => {
+  // At the deadline `ouro chat` may still show its agent picker, with `ouro` in the foreground.
+  it('waits for the composer report for Ouro and Codex, never a foreground check', () => {
+    expect(isStructuralSignal('ouro-composer-prompt')).toBe(true)
+    expect(isStructuralSignal('codex-composer-prompt')).toBe(true)
+    expect(isStructuralSignal('render-quiet-after-bracketed-paste')).toBe(false)
   })
 })

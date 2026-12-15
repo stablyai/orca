@@ -1,7 +1,10 @@
 import { inspectRuntimeTerminalProcess } from '@/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection'
 import { isAgentForegroundProcess } from '../../../../../../shared/agent-status/process/agent-process-recognition'
 import { resolveDraftPasteReadyTimeoutMs } from '../../../../../../shared/agent-launch/startup/readiness/draft-paste-ready-timeout'
-import { createDraftPasteReadyScanner } from '../../../../../../shared/agent-launch/startup/readiness/draft-paste-ready-scanner'
+import {
+  createDraftPasteReadyScanner,
+  isStructuralSignal
+} from '../../../../../../shared/agent-launch/startup/readiness/draft-paste-ready-scanner'
 import {
   createSetupWaitGate,
   SETUP_WAIT_GATE_MAX_MS
@@ -154,7 +157,9 @@ export function bindStartupDraftPaste(session: ConnectPanePtySession): void {
     }).onTimeout()
   }
   const onStartupDraftDeadline = (): void => {
-    if (session.startupDraftAgent === 'codex') {
+    // The agent owns the PTY before its composer is up (Ouro's agent picker), so only its report counts.
+    const signal = session.startupDraftAgentConfig?.draftPasteReadySignal
+    if (signal && isStructuralSignal(signal)) {
       return abandonStartupDraft()
     }
     startupDraftHardTimer = null

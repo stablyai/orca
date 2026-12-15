@@ -177,6 +177,11 @@ export function createDraftPasteReadyScanner(
   }
 }
 
+/** Only the agent's own report proves its composer is up; a deadline must not paste in its place. */
+export function isStructuralSignal(signal: DraftPasteReadySignal): signal is StructuralSignal {
+  return signal in STRUCTURAL_SCANNERS
+}
+
 function isSingleSignal(signal: DraftPasteReadySignal): signal is SingleSignal {
   return !(signal in STRUCTURAL_SCANNERS)
 }
