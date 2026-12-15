@@ -177,9 +177,8 @@ export class RuntimeRepositoryRelocationController {
     const persistOptions = await assertSameGitRepository(repo, newPath, force)
 
     await this.deps.assertAgentSessionStoreWritable()
-    const oldPath = repo.path
-    const { moved, physicalRoot } = await repairLinkedWorktrees(oldPath, newPath, commonDir)
-    const initialWorktreeIds = collectRelocatedWorktreeIds(store, repo, oldPath, newPath, moved)
+    const roots = await repairLinkedWorktrees(repo.path, newPath, commonDir)
+    const initialWorktreeIds = collectRelocatedWorktreeIds(store, repo, newPath, roots)
     const relocateRepoPath = store.relocateRepoPath.bind(store)
     const { relocated, worktreeIds } = await withProjectProcessesStopped(
       this.deps,
@@ -189,7 +188,7 @@ export class RuntimeRepositoryRelocationController {
         assertWslMoveRepoWritable(store, repo)
         assertNoProjectWorktreeCreate(repo)
 
-        const worktreeIds = collectRelocatedWorktreeIds(store, repo, oldPath, newPath, moved)
+        const worktreeIds = collectRelocatedWorktreeIds(store, repo, newPath, roots)
         for (const id of worktreeIds.keys()) {
           if (!initialWorktreeIds.has(id)) {
             throw new Error('Worktrees changed during relocation. Retry to stop the new worktrees.')
@@ -212,7 +211,7 @@ export class RuntimeRepositoryRelocationController {
         const ordered = new Map(worktreeMoveBatches([...worktreeIds]).flat())
         const relocated = relocateRepoPath(repo, newPath, ordered, {
           ...persistOptions,
-          physicalRoot
+          physicalRoot: roots.physicalRoot
         })
         return { relocated, worktreeIds: ordered }
       }

@@ -1,13 +1,16 @@
-import { join } from 'node:path'
 import { realpath, stat } from 'node:fs/promises'
+import { join } from 'node:path'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
-import { readAllWorktreeMetaForRepo } from '../../persistence/host-qualified-worktree-meta'
+import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { composeWorktreeId, splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
+import { readAllWorktreeMetaForRepo } from '../../persistence/host-qualified-worktree-meta'
+import { rebaseIfInside } from '../../persistence/tracking-repos/repo-relocation-session-paths'
 import { probeGitRemoteIdentity } from '../../workspaces/catalog/repo-git-remote-identity'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { runtimePathsEqual } from '../workspaces/catalog/runtime-worktree-path-identity'
+import type { RelocationRoots } from './repo-relocation-worktrees'
 
 export async function isSameOrSymlinkRoot(inputPath: string, rootPath: string): Promise<boolean> {
   if (runtimePathsEqual(inputPath, rootPath)) {
@@ -122,28 +125,36 @@ export async function assertSameGitRepository(
 export function collectRelocatedWorktreeIds(
   store: RuntimeStore,
   repo: Repo,
-  oldPath: string,
   newPath: string,
-  moved: ReadonlyMap<string, string>
+  { physicalRoot, moved }: RelocationRoots
 ): Map<string, string> {
   const worktreeIds = new Map<string, string>()
-  worktreeIds.set(composeWorktreeId(repo.id, oldPath), composeWorktreeId(repo.id, newPath))
-
+  const destinations = new Map<string, string>()
+  const add = (from: string, to: string): void => {
+    if (runtimePathsEqual(from, to)) {
+      return
+    }
+    const destination = composeWorktreeId(repo.id, to)
+    worktreeIds.set(composeWorktreeId(repo.id, from), destination)
+    destinations.set(normalizeRuntimePathForComparison(from), destination)
+  }
+  // Git can own the physical workspace even when only the alias appears in the catalog.
+  add(physicalRoot, newPath)
+  add(repo.path, newPath)
   for (const [from, to] of moved) {
-    worktreeIds.set(composeWorktreeId(repo.id, from), composeWorktreeId(repo.id, to))
+    add(from, to)
+    if (physicalRoot !== repo.path) {
+      add(rebaseIfInside(to, newPath, physicalRoot), to)
+      add(rebaseIfInside(to, newPath, repo.path), to)
+    }
   }
   for (const worktreeId of Object.keys(readAllWorktreeMetaForRepo(store, repo))) {
     const parsed = splitWorktreeIdForFilesystem(worktreeId)
-    if (!parsed || parsed.repoId !== repo.id) {
-      continue
-    }
-    if (runtimePathsEqual(parsed.worktreePath, oldPath)) {
-      worktreeIds.set(worktreeId, composeWorktreeId(repo.id, newPath))
-      continue
-    }
-    const rebased = moved.get(parsed.worktreePath)
-    if (rebased) {
-      worktreeIds.set(worktreeId, composeWorktreeId(repo.id, rebased))
+    if (parsed?.repoId === repo.id) {
+      const destination = destinations.get(normalizeRuntimePathForComparison(parsed.worktreePath))
+      if (destination && destination !== worktreeId) {
+        worktreeIds.set(worktreeId, destination)
+      }
     }
   }
   return worktreeIds

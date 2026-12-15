@@ -17,24 +17,18 @@ import { getHistorySessionDirName } from '../../daemon/history/storage/history-p
 import { getDaemonHistoryDir } from '../../daemon/launch/daemon-launch-paths'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { journalDomainDatabasePath } from '../../native-chat/agent-session-journal/database/journal-host-database'
-import { Store } from '../../persistence/loading-store/store'
-import {
-  closeTestStores,
-  createSqliteTestStore,
-  readPersistedState
-} from '../../persistence/persistence-test-harness'
+import { closeTestStores, readPersistedState } from '../../persistence/persistence-test-harness'
 import { hashWorktreeId } from '../../pty/history/terminal-history-id'
 import { getHistoryRoot, getHistoryRootWsl } from '../../pty/history/terminal-history-paths'
 import Database from '../../sqlite/sync-database'
-import {
-  closeTestAgentSessionRecordStores,
-  openTestAgentSessionRecordStoreSlot
-} from '../agent-session/records/agent-session-record-store-test-harness'
+import { closeTestAgentSessionRecordStores } from '../agent-session/records/agent-session-record-store-test-harness'
 import { retireAgentSessionRecordStore } from '../agent-session/records/agent-session-record-store-slot'
-import { OrcaRuntimeService } from '../orca-runtime'
-import type { RpcRequest } from '../rpc/core'
-import { RpcDispatcher } from '../rpc/dispatcher'
-import { REPO_METHODS } from '../rpc/methods/projects/repo'
+import {
+  setupRuntime,
+  initGitRepo,
+  seedPhysicalWorkspace,
+  registerAlias
+} from './repo-relocation-test-harness'
 
 vi.mock('../../../shared/workspace-layout/layout-owner-switch', () => ({
   ORCA_LAYOUT_OWNER_IS_MAIN: false
@@ -67,19 +61,6 @@ vi.mock(import('../../worker-threads/worker-thread-entry-path'), async (load) =>
 let sandbox: string
 let previousAppEnvironment: AppEnvironment | null = null
 
-async function initGitRepo(dir: string, message = 'init', remoteUrl?: string): Promise<void> {
-  await mkdir(dir, { recursive: true })
-  await gitExecFileAsync(['init'], { cwd: dir })
-  await gitExecFileAsync(['config', 'user.email', 'test@example.com'], { cwd: dir })
-  await gitExecFileAsync(['config', 'user.name', 'Test User'], { cwd: dir })
-  await writeFile(join(dir, 'README.md'), `${message}\n`)
-  await gitExecFileAsync(['add', 'README.md'], { cwd: dir })
-  await gitExecFileAsync(['commit', '-m', message], { cwd: dir })
-  if (remoteUrl) {
-    await gitExecFileAsync(['remote', 'add', 'origin', remoteUrl], { cwd: dir })
-  }
-}
-
 beforeEach(async () => {
   sandbox = await realpath(await mkdtemp(join(tmpdir(), 'orca-repo-relocate-')))
   previousAppEnvironment = hasAppEnvironment() ? getAppEnvironment() : null
@@ -105,65 +86,6 @@ afterEach(async () => {
   }
   await rm(sandbox, { recursive: true, force: true, maxRetries: 3 })
 })
-
-const noopLogger = {
-  info: () => {},
-  warn: () => {},
-  error: () => {},
-  debug: () => {}
-}
-
-async function setupRuntime(sandboxDir: string) {
-  const dataFile = join(sandboxDir, 'profile', 'data.json')
-  const journalDir = join(sandboxDir, 'profile')
-  const store = createSqliteTestStore(Store, { dataFile })
-  const runtime = new OrcaRuntimeService(store)
-  const { store: recordStore, journalDatabase } = await openTestAgentSessionRecordStoreSlot({
-    stateDirectory: journalDir,
-    hostId: 'local',
-    logger: noopLogger,
-    legacySessionTabIds: [],
-    teammateHomeBots: () => []
-  })
-  const dispatcher = new RpcDispatcher({ runtime, methods: [...REPO_METHODS] })
-  const call = (method: string, params: RpcRequest['params']) =>
-    dispatcher.dispatch({ id: 'req-1', authToken: 'test', method, params })
-  async function seedChat(index: number, workspaceId: string, launchDirectory: string) {
-    const sessionId = `session-chat-${index}`
-    const now = Date.UTC(2026, 0, 1)
-    await recordStore.reserveOwner({
-      sessionId,
-      provider: 'claude',
-      location: {
-        executionHostId: 'local',
-        wslDistro: null,
-        workspaceId,
-        workspaceKind: 'git-worktree'
-      },
-      accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: join(sandbox, 'claude-home') },
-      spawnToken: `spawn-${index}`,
-      claimKeyId: `key-${index}`,
-      handoffOperationId: null,
-      probe: { outcome: 'indeterminate', reason: 'no answer' },
-      expectedFence: null,
-      now,
-      operation: {
-        callerKey: 'test',
-        operationId: `${now}-0000000000000000000000000000000${index}`,
-        fingerprint: `fp-${index}`
-      }
-    })
-    await recordStore.pinLaunchDirectory(sessionId, launchDirectory)
-    await journalDatabase.openSession({
-      sessionId,
-      workspaceId,
-      hostId: 'local',
-      agent: 'claude',
-      providerHandle: null
-    })
-  }
-  return { runtime, dataFile, journalDir, store, recordStore, seedChat, call }
-}
 
 describe('repo.relocate', () => {
   it('relocates a moved Git repo across stores, histories, journal, and linked worktrees', async () => {
@@ -656,12 +578,14 @@ describe('repo.relocate', () => {
     }
   })
 
-  it('preserves the exiting pane and excludes spawns through the relocation commit', async () => {
+  it('stops the physical pane and excludes spawns when a saved alias is dangling', async () => {
     const source = join(sandbox, 'source')
     const destination = join(sandbox, 'destination')
     await initGitRepo(source, 'init', 'https://github.com/acme/demo.git')
     const { runtime, store, call } = await setupRuntime(sandbox)
-    await call('repo.add', { path: source, kind: 'git' })
+    const alias = join(sandbox, 'alias')
+    await symlink(source, alias, 'junction')
+    registerAlias(store, alias)
     const [repo] = store.getRepos()
     const id = composeWorktreeId(repo.id, source)
     const target = hostWorktreeTarget({ id, hostId: 'local' })
@@ -683,9 +607,9 @@ describe('repo.relocate', () => {
       }
     })
     await rename(source, destination)
-    expect(await call('repo.relocate', { repo: `id:${repo.id}`, path: destination })).toMatchObject(
-      { ok: true }
-    )
+    expect(
+      await call('repo.relocate', { repo: `id:${repo.id}`, path: destination, force: true })
+    ).toMatchObject({ ok: true })
     expect({ spawnPath: await spawnPath, reversible }).toEqual({
       spawnPath: destination,
       reversible: true
@@ -726,6 +650,67 @@ describe('repo.relocate', () => {
     })
   })
 
+  it.each([false, true])(
+    'recovers the physical checkout and its alias after a journal failure (nested %s)',
+    async (nested) => {
+      const source = join(sandbox, 'source')
+      const alias = join(sandbox, 'alias')
+      const destination = join(sandbox, 'destination')
+      await initGitRepo(source)
+      if (nested) {
+        await gitExecFileAsync(['worktree', 'add', '-b', 'nested', join(source, 'wt')], {
+          cwd: source
+        })
+      }
+      await symlink(source, alias, 'junction')
+      const { store, call, recordStore, seedChat, dataFile } = await setupRuntime(sandbox)
+      registerAlias(store, alias)
+      const id = (path: string) => composeWorktreeId('app', path)
+      const paths = [source, alias, ...(nested ? [join(source, 'wt'), join(alias, 'wt')] : [])]
+      seedPhysicalWorkspace(store, source, id(source), id(nested ? alias : source))
+      for (const [index, path] of paths.entries()) {
+        await seedChat(index + 1, id(path), join(path === alias ? source : path, 'docs'))
+      }
+      await rename(source, destination)
+      const move = () => call('repo.relocate', { repo: 'id:app', path: destination, force: true })
+      const interrupted = vi
+        .spyOn(recordStore, 'rekeyWorkspaceLocations')
+        .mockRejectedValueOnce(new Error('journal locked'))
+      try {
+        expect(await move()).toMatchObject({ ok: false, error: { data: { pending: ['chats'] } } })
+      } finally {
+        interrupted.mockRestore()
+      }
+      const state = readPersistedState(dataFile)
+      const target = (path: string) =>
+        path === source || path === alias ? destination : join(destination, 'wt')
+      expect(state.repos[0]).toMatchObject({
+        pendingRelocation: {
+          pairs: expect.arrayContaining(paths.map((path) => [id(path), id(target(path))]))
+        }
+      })
+      expect(state.workspaceSession.tabsByWorktree[id(destination)]).toMatchObject([
+        { id: 'main-tab', worktreeId: id(destination), startupCwd: join(destination, 'src') }
+      ])
+      expect(state.workspaceSession.activeWorktreeId).toBe(id(destination))
+      expect(state.workspaceSession.openFilesByWorktree?.[id(destination)]?.[0]?.filePath).toBe(
+        join(destination, 'README.md')
+      )
+      expect(state.worktreeMeta[id(destination)]).toMatchObject({
+        displayName: 'Physical',
+        priorWorktreeIds: expect.arrayContaining([id(source), id(alias)])
+      })
+      await rm(alias)
+      expect(await move()).toMatchObject({ ok: true })
+      for (const [index, path] of paths.entries()) {
+        expect(recordStore.getRecord(`session-chat-${index + 1}`)).toMatchObject({
+          location: { workspaceId: id(target(path)) },
+          launchDirectory: join(target(path), 'docs')
+        })
+      }
+    }
+  )
+
   it('records priorWorktreeIds without prior worktreeMeta and validates root symlinks', async () => {
     const oldPath = join(sandbox, 'sym-old')
     const newPath = join(sandbox, 'sym-new')
@@ -746,9 +731,9 @@ describe('repo.relocate', () => {
     })
 
     await rename(oldPath, newPath)
-    await symlink(newPath, oldPath)
-    await symlink(newPath, repoLink)
-    await symlink(join(newPath, 'src'), subLink)
+    await symlink(newPath, oldPath, 'junction')
+    await symlink(newPath, repoLink, 'junction')
+    await symlink(join(newPath, 'src'), subLink, 'junction')
 
     expect(await call('repo.relocate', { repo: 'id:repo-symlink', path: subLink })).toMatchObject({
       ok: false
@@ -800,6 +785,14 @@ describe('repo.relocate', () => {
     expect(await call('repo.relocate', { repo: `id:${folderRepo.id}`, path: repoA })).toMatchObject(
       { ok: false }
     )
+    for (const target of [subDir, linkedWt, repoB, join(sandbox, 'missing')]) {
+      const path = `${target}-link`
+      await symlink(target, path, 'junction')
+      expect(
+        await call('repo.relocate', { repo: `id:${mainRepo.id}`, path, force: true }),
+        path
+      ).toMatchObject({ ok: false })
+    }
     for (const path of [nonRepo, subDir, linkedWt, repoB, otherRepoCopy]) {
       expect(await call('repo.relocate', { repo: `id:${mainRepo.id}`, path }), path).toMatchObject({
         ok: false

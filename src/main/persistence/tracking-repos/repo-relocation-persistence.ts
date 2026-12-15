@@ -157,11 +157,17 @@ export function applyRepoRelocationToState(
       newWorktreeId,
       hostId
     )
-    const priorAdded = ensurePriorWorktreeId(state, oldWorktreeId, newWorktreeId, hostId)
-    if (legacyChanged || canonicalChanged || priorAdded) {
+    if (legacyChanged || canonicalChanged) {
       identityMigrated = true
     }
     rebaseWorktreeDiffComments(state, oldWorktreeId, newWorktreeId, hostId)
+  }
+
+  // An empty alias must not create placeholder metadata before its physical sibling moves.
+  for (const [from, to] of worktreeIds) {
+    if (from !== to && ensurePriorWorktreeId(state, from, to, hostId)) {
+      identityMigrated = true
+    }
   }
 
   if (Array.isArray(state.automations)) {

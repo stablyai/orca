@@ -7,6 +7,7 @@ import { checkWorktreeFolder } from '../../git/worktrees/removal/worktree-git-fi
 import { isForeignLink } from '../../git/worktrees/removal/worktree-prune-guard'
 import { rebaseIfInside } from '../../persistence/tracking-repos/repo-relocation-session-paths'
 import { runtimePathsEqual } from '../workspaces/catalog/runtime-worktree-path-identity'
+import { isSameOrSymlinkRoot } from './repo-relocation-git-checks'
 
 export function resolveWorktreeLink(base: string, link: string): string {
   const guest = parseWslUncPath(base)
@@ -61,18 +62,21 @@ async function physicalSourceRoot(path: string, links = 0): Promise<string> {
   return physicalSourceRoot(resolveWorktreeLink(base, target), links + 1)
 }
 
+export type RelocationRoots = { physicalRoot: string; moved: ReadonlyMap<string, string> }
+
 export async function repairLinkedWorktrees(
   savedRoot: string,
   newRoot: string,
   commonDir: string
-): Promise<{ moved: Map<string, string>; physicalRoot: string }> {
+): Promise<RelocationRoots> {
+  const physicalRoot = await physicalSourceRoot(savedRoot)
+  const liveAlias = runtimePathsEqual(physicalRoot, newRoot)
+  const oldRoot = liveAlias ? savedRoot : physicalRoot
   const entries = await adminEntries(join(commonDir, 'worktrees'))
   const moved = new Map<string, string>()
   if (!entries.length) {
-    return { moved, physicalRoot: savedRoot }
+    return { moved, physicalRoot: oldRoot }
   }
-  const physicalRoot = await physicalSourceRoot(savedRoot)
-  const oldRoot = runtimePathsEqual(physicalRoot, newRoot) ? savedRoot : physicalRoot
   const distro = (path: string) => parseWslUncPath(path)?.distro.toLowerCase()
   if (
     distro(savedRoot) !== distro(oldRoot) ||
@@ -94,7 +98,8 @@ export async function repairLinkedWorktrees(
     const aliasCandidate = rebaseIfInside(dir, savedRoot, newRoot)
     let found = false
     let missing = true
-    for (const folder of new Set([dir, candidate, aliasCandidate])) {
+    const folders = liveAlias ? [candidate, dir] : [dir, candidate, aliasCandidate]
+    for (const folder of new Set(folders)) {
       const check = await checkWorktreeFolder(folder)
       if (check.state === 'missing') {
         continue
@@ -115,8 +120,8 @@ export async function repairLinkedWorktrees(
         continue
       }
       const current =
-        runtimePathsEqual(back, entry) &&
-        runtimePathsEqual(resolveWorktreeLink(entry, link), join(folder, '.git'))
+        runtimePathsEqual(resolveWorktreeLink(entry, link), join(folder, '.git')) &&
+        (await isSameOrSymlinkRoot(back, entry))
       if (!current) {
         repairs.set(entry, folder)
       }
@@ -150,7 +155,7 @@ export async function repairLinkedWorktrees(
       if (
         check.state !== 'present' ||
         !check.link ||
-        !runtimePathsEqual(resolveWorktreeLink(folder, check.link), entry) ||
+        !(await isSameOrSymlinkRoot(resolveWorktreeLink(folder, check.link), entry)) ||
         !runtimePathsEqual(
           resolveWorktreeLink(entry, await readAdminLink(entry)),
           join(folder, '.git')
