@@ -29,7 +29,11 @@ const read = createOwnerInboxRead<OwnerInboxList>({
 function publish(): void {
   inbox =
     listeners.size > 0
-      ? { loaded: read.loaded(), failed: read.failed(), entries: read.value()?.feed ?? [] }
+      ? {
+          loaded: read.loaded(),
+          failed: read.failed() && !read.loaded(),
+          entries: read.value()?.feed ?? []
+        }
       : EMPTY
   listeners.forEach((listener) => listener())
 }

@@ -4,7 +4,7 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { ownBotHost } from '@/lib/bot-hosts'
 import { onOwnerInboxChanged } from '@/lib/owner-inbox-changed-window-event'
 
-/** How long a read that never answered waits before trying again. */
+/** How long a failed read waits before trying again. */
 const RETRY_AFTER_MS = 10_000
 
 export type OwnerInboxRead<T> = {
@@ -12,7 +12,7 @@ export type OwnerInboxRead<T> = {
   value: () => T | null
   /** Whether an answer has landed. */
   loaded: () => boolean
-  /** Whether the reads so far have all failed: nothing is known, which is not an empty inbox. */
+  /** Whether the latest read failed. Before any answer has landed, nothing is known, which is not an empty inbox. */
   failed: () => boolean
   /** Changes what the read holds, ahead of the next read; nothing before an answer has landed. */
   amend: (change: (held: T) => T) => void
@@ -59,7 +59,7 @@ export function createOwnerInboxRead<T>(options: {
       .catch((error) => {
         if (mine === lifetime) {
           console.warn('Failed to read the owner inbox:', error)
-          failed = value === null
+          failed = true
         }
       })
       .finally(() => {
