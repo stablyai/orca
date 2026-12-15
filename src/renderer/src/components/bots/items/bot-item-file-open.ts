@@ -229,23 +229,18 @@ export function handleBotItemFileLinkClick(
 }
 
 // Rebuild the context without a routing callback so async resolution cannot bounce back.
-export function openRoutedBotItemFile(bot: Bot, target: BotOpenFileTarget): void {
-  const state = useAppStore.getState()
-  const folder = selectFolderWorkspaces(state).find(
-    (e) =>
-      e.id === bot.folderWorkspaceId && !e.connectionId && getRepoExecutionHostId(e) === bot.hostId
-  )
-  if (!folder) {
-    showBotItemFileOpenFailedToast(target.path)
-    return
-  }
-  const worktreeId = folderWorkspaceKey(folder.id)
+export function openRoutedBotItemFile(
+  bot: Bot,
+  target: BotOpenFileTarget,
+  worktreePath: string
+): void {
+  const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
   const runtimeTarget = botTarget(bot)
   const fileLinkContext: NativeChatFileLinkContext = {
     worktreeId,
-    worktreePath: folder.folderPath,
+    worktreePath,
     runtimeEnvironmentId: runtimeTargetEnvironmentId(runtimeTarget),
-    sourceTabId: selectFocusedTab(state, worktreeId)?.id
+    sourceTabId: selectFocusedTab(useAppStore.getState(), worktreeId)?.id
   }
   // Literal hrefs resolve without a position, so the sender's line and column are passed as is.
   const line = target.line ?? null
@@ -273,7 +268,7 @@ export function openRoutedBotItemFile(bot: Bot, target: BotOpenFileTarget): void
   }
   const context: BotItemFileContext = {
     fileLinkContext,
-    runtimeContext: { target: runtimeTarget, worktreeId, worktreePath: folder.folderPath }
+    runtimeContext: { target: runtimeTarget, worktreeId, worktreePath }
   }
   const resolved = resolveBotItemFileTarget(target.path, context)
   if (!resolved) {

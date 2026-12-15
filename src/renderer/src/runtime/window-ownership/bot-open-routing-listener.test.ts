@@ -4,11 +4,15 @@ import { toast } from 'sonner'
 import { drawTabsFromMain } from '@/store/slices/tabs/tabs-drawn-from-main.test-fixture'
 import { fixtureCos } from '@/component-fixtures/fixture-bot-panel'
 import { selectFocusedTab } from '@/lib/focused-chat-workers'
+import { stampBotHost } from '@/lib/bot-catalog-snapshot'
 import { readHostBots, refreshBotHost } from '@/lib/bot-catalog'
 import { useAppStore } from '@/store'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { createGlobalSettingsFixture } from '../../../../shared/settings/global-settings-test-fixture'
-import type { BotOpenFileTarget } from '../../../../shared/window-ownership/bot-open-request'
+import type {
+  BotOpenFileTarget,
+  BotOpenRequest
+} from '../../../../shared/window-ownership/bot-open-request'
 import * as routing from '@/components/terminal-pane/links/files/terminal-file-open-routing'
 import { applyBotOpenRequest } from './bot-open-routing-listener'
 
@@ -41,10 +45,13 @@ const folder = makeFolderWorkspace({
   folderPath: '/bot'
 })
 const ready = { workspaceSessionReady: true, terminalStartupRestorationReady: true }
-function receive(overrides: Partial<BotOpenFileTarget> = {}) {
+function receive(
+  overrides: Partial<BotOpenFileTarget> = {},
+  hostId: BotOpenRequest['hostId'] = 'local'
+) {
   return applyBotOpenRequest({
     botId: fixtureCos.id,
-    hostId: 'local',
+    hostId,
     homeWorkspaceKey: 'folder:wrong',
     target: { kind: 'file', path: '/bot/notes.md', confined: true, ...overrides }
   })
@@ -146,4 +153,46 @@ it('refuses a confined file outside the resolved home', async () => {
   await receive({ path: '/elsewhere/notes.md' })
   expect(open).not.toHaveBeenCalled()
   expect(toast.error).toHaveBeenCalledWith(expect.stringContaining("isn't in this bot's folder"))
+})
+
+it.each([true, false])('loads a missing paired home once (found: %s)', async (found) => {
+  const hostId = 'runtime:paired'
+  vi.mocked(readHostBots).mockReturnValue([stampBotHost(hostId, fixtureCos)])
+  const open = vi.spyOn(routing, 'openDetectedFilePath').mockImplementation(() => {})
+  const fetchFolderWorkspaces = vi.fn(async () => {
+    if (found) {
+      useAppStore.setState({
+        folderWorkspaces: [folder, { ...folder, executionHostId: hostId, folderPath: '/srv/bot' }]
+      })
+    }
+  })
+  useAppStore.setState({ fetchFolderWorkspaces })
+  await receive({ path: '/srv/bot/notes.md' }, hostId)
+  expect(fetchFolderWorkspaces).toHaveBeenCalledExactlyOnceWith({ runtimeEnvironmentId: 'paired' })
+  if (found) {
+    expect(open).toHaveBeenCalledWith(
+      '/srv/bot/notes.md',
+      null,
+      null,
+      expect.objectContaining({ worktreePath: '/srv/bot', runtimeEnvironmentId: 'paired' })
+    )
+    expect(toast.error).not.toHaveBeenCalled()
+  } else {
+    expect(open).not.toHaveBeenCalled()
+    expect(toast.error).toHaveBeenCalledWith("Couldn't open notes.md")
+  }
+})
+
+it('discards a delayed bot refresh when a newer file opens', async () => {
+  const refresh = Promise.withResolvers<void>()
+  vi.mocked(readHostBots).mockReturnValueOnce([])
+  vi.mocked(refreshBotHost).mockReturnValueOnce(refresh.promise)
+  const open = vi.spyOn(routing, 'openDetectedFilePath').mockImplementation(() => {})
+  const older = receive()
+  await vi.waitFor(() => expect(refreshBotHost).toHaveBeenCalled())
+  await receive({ path: '/bot/new.md' })
+  refresh.resolve()
+  await older
+  expect(open).toHaveBeenCalledExactlyOnceWith('/bot/new.md', null, null, expect.anything())
+  expect(toast.error).not.toHaveBeenCalled()
 })

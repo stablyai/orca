@@ -15,7 +15,11 @@ import {
   openRoutedBotItemFile,
   showBotItemFileOpenFailedToast
 } from '@/components/bots/items/bot-item-file-open'
-import { sayBotItemNotOpened } from '@/lib/bot-link-open'
+import { isBotHome } from '../../../../shared/bots/bot-homes'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
+import { fetchBotHomeFolders, sayBotItemNotOpened } from '@/lib/bot-link-open'
 import { requestNativeChatComposerFocus } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
 import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
 import { appendNativeChatDraftCache } from '@/components/native-chat/drafts/native-chat-draft-views'
@@ -40,17 +44,39 @@ async function resolveTargetBot(request: BotOpenRequest) {
 /** Apply an owner-routed bot open locally without bouncing it back to main. */
 export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void> {
   const { target } = request
-  // Pending opens can arrive before the folder catalog and restored tabs, even on degraded startup.
-  if (target.kind === 'file' && !(await waitForWorkspaceSessionReady())) {
-    showBotItemFileOpenFailedToast(target.path)
+  if (target.kind === 'file') {
+    const isCurrent = beginLinkOpenRequest()
+    const ready = await waitForWorkspaceSessionReady()
+    const bot = ready && isCurrent() ? await resolveTargetBot(request) : null
+    if (!isCurrent()) {
+      return
+    }
+    if (!bot) {
+      showBotItemFileOpenFailedToast(target.path)
+      return
+    }
+    const findHome = () =>
+      selectFolderWorkspaces(useAppStore.getState()).find(
+        (folder) => !folder.connectionId && isBotHome(folder, bot)
+      )
+    let home = findHome()
+    // Startup skips paired host catalogs. Only fetch the host that owns this file.
+    if (!home && request.hostId !== LOCAL_EXECUTION_HOST_ID) {
+      await fetchBotHomeFolders(bot).catch(() => {})
+      if (!isCurrent()) {
+        return
+      }
+      home = findHome()
+    }
+    if (!home) {
+      showBotItemFileOpenFailedToast(target.path)
+      return
+    }
+    runFromOwnerRouting(() => openRoutedBotItemFile(bot, target, home.folderPath))
     return
   }
   const bot = await resolveTargetBot(request)
   if (!bot) {
-    // Why: this window just came forward for the file, so a silent miss would look like a hang.
-    if (target.kind === 'file') {
-      showBotItemFileOpenFailedToast(target.path)
-    }
     return
   }
   switch (target.kind) {
@@ -100,9 +126,6 @@ export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void
       return
     case 'connectors':
       runFromOwnerRouting(() => openBotConnectorsTab(bot, target.entryKey))
-      return
-    case 'file':
-      runFromOwnerRouting(() => openRoutedBotItemFile(bot, target))
       return
     case 'people': {
       runFromOwnerRouting(() => {
