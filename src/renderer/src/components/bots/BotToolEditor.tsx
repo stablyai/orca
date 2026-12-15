@@ -1,11 +1,9 @@
 import { useTranslate } from '@/i18n/use-translate'
 import React, { useEffect, useRef, useState } from 'react'
-import { ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DialogError, DialogWarning } from '@/components/ui/dialog-parts'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { cn } from '@/lib/class-names'
 import {
   freeBotToolName,
   type BotToolContext,
@@ -25,6 +23,7 @@ import {
 } from '../../../../shared/bots/bot-tool-draft'
 import { BotToolDetailsFields } from './BotToolDetailsFields'
 import { BotToolPastedServers } from './BotToolPastedServers'
+import { BotFoldChevron } from './BotFoldChevron'
 
 /** The editor outside a bot (Settings › MCP servers): its own words, and no bot facts. */
 export type BotToolEditorWords = {
@@ -304,10 +303,10 @@ export function BotToolEditor({
             aria-expanded={expanded}
             aria-controls={expanded ? 'bot-tool-details' : undefined}
             onClick={() => setExpanded(!expanded)}
-            className="-ml-2"
+            className="-ml-2.5"
           >
+            <BotFoldChevron open={expanded} className="size-3.5" />
             {t('settings.bots.tools.details.disclosure', 'Edit details')}
-            <ChevronDown className={cn('size-4 transition-transform', expanded && 'rotate-180')} />
           </Button>
           {manual && !expanded ? (
             <span className="truncate font-mono text-xs text-muted-foreground" title={draft.name}>

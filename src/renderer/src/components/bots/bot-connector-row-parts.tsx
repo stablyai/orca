@@ -4,7 +4,6 @@ import {
   CircleStop,
   Ellipsis,
   ExternalLink,
-  LoaderCircle,
   Plus,
   RefreshCw,
   Unplug,
@@ -12,6 +11,7 @@ import {
 } from 'lucide-react'
 import type { IntegrationCardStatusTone } from '@/components/integrations/presentation/integration-card-shell'
 import { Button } from '@/components/ui/button'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Popover, PopoverAnchor } from '@/components/ui/popover'
 import {
   DropdownMenu,
@@ -53,7 +53,7 @@ export function ConnectorStatus(props: {
   checking: boolean
 }): React.JSX.Element {
   if (props.checking) {
-    return <LoaderCircle className="size-4 shrink-0 animate-spin text-muted-foreground" />
+    return <LoadingSpinner className="size-4" />
   }
   return (
     <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground [overflow-wrap:anywhere]">
