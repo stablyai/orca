@@ -27,7 +27,7 @@ import { PullRequestSidebarHeader } from './pull-request-sidebar-header'
 import { PullRequestProperties } from './pull-request-properties'
 import { PullRequestDescriptionSection } from './pull-request-description-section'
 import { usePullRequestSidebarDetails } from '../review-data/use-pull-request-sidebar-details'
-import { selectPullRequestAiAction } from '../../hosted-review/provider-actions/HostedReviewStateActions'
+import { selectPullRequestAiActions } from '../../hosted-review/provider-actions/HostedReviewStateActions'
 import {
   PullRequestPrimaryActionRow,
   useHostedReviewActionModel,
@@ -54,7 +54,7 @@ function PullRequestHeaderWithActions({
   onBack?: () => void
   hideLinkActions?: boolean
   hideDeleteWorkspace?: boolean
-}): React.JSX.Element {
+}) {
   const review = model.activeReview!
   const worktree = model.activeWorktree!
   const actions = useHostedReviewActionModel({
@@ -170,8 +170,8 @@ export function ChecksPanelActiveContent({
     !hasBrokenChecks &&
     (checks.some((c) => classifyCheckOutcome(c) === 'pending') ||
       (checks.length === 0 && activeReview.status === 'pending'))
-  const aiBlocker = sourceControlAiActionsVisible
-    ? selectPullRequestAiAction(
+  const { primary: aiBlocker, secondaryFix } = sourceControlAiActionsVisible
+    ? selectPullRequestAiActions(
         activeConflictReview && {
           label: t('pullRequestSidebar.resolveWithAi', 'Resolve with AI'),
           busy: isResolvingConflictsWithAI,
@@ -198,7 +198,7 @@ export function ChecksPanelActiveContent({
             onClick: () => handleResolveCommentsWithAI(unresolvedCommentGroups)
           }
       )
-    : null
+    : { primary: null, secondaryFix: null }
   return (
     <div ref={setChecksPanelContentRef} className="flex-1 overflow-auto scrollbar-sleek">
       {refreshError && (
@@ -246,6 +246,7 @@ export function ChecksPanelActiveContent({
         coldChecks={coldChecks}
         unresolvedCommentCount={unresolvedCommentGroups.length}
         onReviewersChanged={reloadDetails}
+        fixChecksAction={secondaryFix}
       />
       <PullRequestDescriptionSection
         key={`desc:${stableReviewKey}`}

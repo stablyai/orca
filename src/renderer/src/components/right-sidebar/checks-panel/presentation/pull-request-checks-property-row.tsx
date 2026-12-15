@@ -21,6 +21,10 @@ import { CHECK_COLOR, CHECK_ICON, checkPresentationKey } from './check-presentat
 import { CheckRunTime } from './check-run-time'
 import { useChecksListState } from '../refresh/use-checks-list-state'
 import { callSidebarGitHub } from '../review-data/use-pull-request-sidebar-details'
+import {
+  AiBlockerActionButton,
+  type PullRequestPrimaryAiAction
+} from '../../hosted-review/provider-actions/HostedReviewStateActions'
 import type { ChecksPanelActiveContentModel } from './active-content-props'
 import type {
   PRCheckDetail,
@@ -31,7 +35,7 @@ const SPIN = 'animate-spin motion-reduce:animate-none'
 const FOCUS = 'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring'
 const SHELL_BTN = `flex min-h-[34px] w-full items-center gap-2.5 rounded-md px-2 py-1 text-left text-[12.5px] transition-colors ${FOCUS}`
 
-export function PropertyRowShell(props: {
+export function PropertyRowShell(p: {
   title?: string
   icon: React.ReactNode
   leading?: React.ReactNode
@@ -39,30 +43,25 @@ export function PropertyRowShell(props: {
   expandable?: boolean
   onOpenChange?: (open: boolean) => void
   children: React.ReactNode
-}): React.JSX.Element {
+}) {
   const [open, setOpen] = useState(false)
-  const can = props.expandable ?? true
+  const can = p.expandable ?? true
   const chev = cn(
     'size-3.5 shrink-0 text-muted-foreground/70 transition-transform',
     open && 'rotate-90'
   )
-  const toggle = can ? () => (setOpen(!open), props.onOpenChange?.(!open)) : undefined
+  const toggle = can ? () => (setOpen(!open), p.onOpenChange?.(!open)) : undefined
+  const btn = { type: 'button' as const, title: p.title, disabled: !can, onClick: toggle }
+  const cls = cn(SHELL_BTN, can && 'cursor-pointer hover:bg-accent/40')
   return (
     <div>
-      <button
-        type="button"
-        title={props.title}
-        disabled={!can}
-        aria-expanded={can ? open : undefined}
-        onClick={toggle}
-        className={cn(SHELL_BTN, can && 'cursor-pointer hover:bg-accent/40')}
-      >
-        <span className="flex w-4 shrink-0 items-center justify-center">{props.icon}</span>
-        {props.leading}
-        <span className="min-w-0 flex-1">{props.summary}</span>
+      <button {...btn} aria-expanded={can ? open : undefined} className={cls}>
+        <span className="flex w-4 shrink-0 items-center justify-center">{p.icon}</span>
+        {p.leading}
+        <span className="min-w-0 flex-1">{p.summary}</span>
         {can && <ChevronRight className={chev} />}
       </button>
-      {open && can && <div className="pb-2.5 pl-[34px] pr-2 pt-0.5 text-xs">{props.children}</div>}
+      {open && can && <div className="pb-2.5 pl-[34px] pr-2 pt-0.5 text-xs">{p.children}</div>}
     </div>
   )
 }
@@ -72,7 +71,7 @@ const ROW_CLS =
   'group/chk -mx-1.5 flex min-h-[26px] items-center gap-2 rounded px-1.5 py-0.5 text-xs hover:bg-accent/40'
 const LOG_CLS =
   'm-0 mt-1.5 whitespace-pre-wrap break-words rounded-md border border-border bg-muted/40 px-2.5 py-1.5 font-mono text-[10.5px] leading-[1.5] text-foreground/90'
-const RERUN_BTN = { type: 'button', variant: 'outline', size: 'xs', className: 'mt-2' } as const
+const RERUN_BTN = { type: 'button', variant: 'outline', size: 'xs' } as const
 const isFail = (c: PRCheckDetail) =>
   classifyCheckOutcome(c) === 'failed' && c.conclusion?.toLowerCase() !== 'cancelled'
 
@@ -91,13 +90,12 @@ function failureTail(d: PRCheckRunDetails | null | undefined): string | null {
 
 type Model = Omit<ChecksPanelActiveContentModel, 'titleInputRef'>
 
-export function ChecksPropertyRow({
-  model,
-  coldChecks
-}: {
+export function ChecksPropertyRow(p: {
   model: Model
   coldChecks: boolean
-}): React.JSX.Element {
+  fixChecksAction?: PullRequestPrimaryAiAction | null
+}) {
+  const { model, coldChecks, fixChecksAction } = p
   const t = useTranslate()
   const [open, setOpen] = useState(false)
   const [rerunning, setRerunning] = useState(false)
@@ -191,28 +189,22 @@ export function ChecksPropertyRow({
     'auto.components.right.sidebar.checks.panel.content.0dca6bfab5',
     'Open check details'
   )
-  const cancelLbl = t('pullRequestSidebar.checksCancelled', '{{count}} cancelled', {
-    count: cancelled
-  })
-  const unresLbl = t(
-    'auto.components.right.sidebar.checks.panel.content.unresolvedCount',
-    '{{count}} unresolved',
-    { count: neutral }
-  )
-  const loadLbl = t('pullRequestSidebar.checksLoading', 'Checking status…')
-  const noneLbl = t(
-    'auto.components.right.sidebar.checks.panel.content.991f50c7e4',
-    'No checks configured'
-  )
   const fallback = passed
     ? passLbl
     : cancelled
-      ? cancelLbl
+      ? t('pullRequestSidebar.checksCancelled', '{{count}} cancelled', { count: cancelled })
       : neutral
-        ? unresLbl
+        ? t(
+            'auto.components.right.sidebar.checks.panel.content.unresolvedCount',
+            '{{count}} unresolved',
+            { count: neutral }
+          )
         : loading || !model.checksLoaded
-          ? loadLbl
-          : noneLbl
+          ? t('pullRequestSidebar.checksLoading', 'Checking status…')
+          : t(
+              'auto.components.right.sidebar.checks.panel.content.991f50c7e4',
+              'No checks configured'
+            )
   const summary =
     err && !allRows.length ? (
       <span className="truncate text-destructive">{err}</span>
@@ -228,6 +220,7 @@ export function ChecksPropertyRow({
     )
   const title = t('auto.components.PullRequestPage.94d95cf1f7', 'Checks')
   const logLbl = t('pullRequestSidebar.loadingFailureLog', 'Loading failure output…')
+  const canRerun = Boolean(failed > 0 && isGH && model.repo && model.pr)
   return (
     <PropertyRowShell
       title={title}
@@ -276,11 +269,16 @@ export function ChecksPropertyRow({
       {firstBroken && (tail || brokenSt?.loading) && (
         <pre className={LOG_CLS}>{brokenSt?.loading ? logLbl : tail}</pre>
       )}
-      {failed > 0 && isGH && model.repo && model.pr && (
-        <Button {...RERUN_BTN} disabled={rerunning} onClick={rerun}>
-          <RotateCw className={cn('size-3', rerunning && SPIN)} />
-          {t('pullRequestSidebar.rerunFailed', 'Rerun failed')}
-        </Button>
+      {(canRerun || fixChecksAction) && (
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          {canRerun && (
+            <Button {...RERUN_BTN} disabled={rerunning} onClick={rerun}>
+              <RotateCw className={cn('size-3', rerunning && SPIN)} />
+              {t('pullRequestSidebar.rerunFailed', 'Rerun failed')}
+            </Button>
+          )}
+          {fixChecksAction && <AiBlockerActionButton action={fixChecksAction} inline />}
+        </div>
       )}
     </PropertyRowShell>
   )
