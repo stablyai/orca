@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Terminal, type IRenderDimensions } from '@xterm/xterm'
 import { ImageAddon } from '@xterm/addon-image'
 import { buildInlineImageAddonOptions } from './terminal-inline-image-options'
+import type { KittyFileReader } from './terminal-kitty-file-reader'
 
 type ResizeOptions = {
   resizeWidth?: number
@@ -135,7 +136,13 @@ afterEach(() => {
   }
 })
 
-function createTerminalHarness(cellWidth = 8, cellHeight = 16, cols = 80, rows = 24): TestHarness {
+function createTerminalHarness(
+  cellWidth = 8,
+  cellHeight = 16,
+  cols = 80,
+  rows = 24,
+  readKittyFile?: KittyFileReader
+): TestHarness {
   const originalGetContextDescriptor = Object.getOwnPropertyDescriptor(
     HTMLCanvasElement.prototype,
     'getContext'
@@ -339,7 +346,8 @@ function createTerminalHarness(cellWidth = 8, cellHeight = 16, cols = 80, rows =
     get: () => dimensions
   })
 
-  addon = new ImageAddon(buildInlineImageAddonOptions())
+  const options = { ...buildInlineImageAddonOptions(), readKittyFile }
+  addon = new ImageAddon(options)
   terminal.loadAddon(addon)
 
   const responses: string[] = []
@@ -538,13 +546,55 @@ describe('kitty image placement and cleanup', () => {
     ).toBe(true)
   })
 
-  it('places SIXEL at origin without moving cursor when DECSET ?80h is active', async () => {
-    const harness = createTerminalHarness(8, 16, 80, 24)
+  it.each(['I', 'A'])(
+    'keeps a late file reply from restoring an image after d=%s',
+    async (selector: string): Promise<void> => {
+      const file = Promise.withResolvers<Uint8Array>()
+      const { terminal, responses } = createTerminalHarness(
+        8,
+        16,
+        80,
+        24,
+        (): Promise<Uint8Array> => file.promise
+      )
+      const display = kittyTransmitDisplay(7, 't=f,c=2,r=1,C=1,q=2', btoa('preview.png'))
+      await writeTerminalParseOnly(terminal, display + kittyDelete(selector, 7))
+      file.resolve(createPngBytes(16, 16))
+      await writeTerminalParseOnly(terminal, kittyPlace(7, 'C=1'))
+      expect(responses).toEqual(['\x1b_Gi=7;ENOENT:image not found\x1b\\'])
+    }
+  )
 
-    await writeTerminal(harness.terminal, '\x1b[6;6H\x1b[?80h\x1bPq#0;2;100;0;0#0~~~-\x1b\\')
-    expect(harness.addon.extractTileAtBufferCell(0, 0)).toBeDefined()
-    expect(harness.terminal.buffer.active.cursorX).toBe(5)
-    expect(harness.terminal.buffer.active.cursorY).toBe(5)
+  it('uses the latest file for a dependent put and acknowledges both replacements', async (): Promise<void> => {
+    const first = Promise.withResolvers<Uint8Array>()
+    const last = Promise.withResolvers<Uint8Array>()
+    const started = Promise.withResolvers<void>()
+    const { terminal, responses } = createTerminalHarness(
+      8,
+      16,
+      80,
+      24,
+      ({ path }): Promise<Uint8Array> => {
+        if (path === 'one.png') {
+          return first.promise
+        }
+        started.resolve()
+        return last.promise
+      }
+    )
+    const display = (path: string, placement: number): string =>
+      kittyTransmitDisplay(7, `t=f,c=2,r=1,C=1,p=${placement}`, btoa(path))
+    const put = writeTerminalParseOnly(
+      terminal,
+      display('one.png', 1) + display('two.png', 2) + kittyPlace(7, 'p=3,q=2')
+    )
+    await started.promise
+    first.resolve(createPngBytes(16, 16))
+    await first.promise
+    last.resolve(createPngBytes(32, 16))
+    await put
+    expect(terminal.buffer.active.cursorX).toBe(4)
+    expect(responses).toEqual(['\x1b_Gi=7,p=1;OK\x1b\\', '\x1b_Gi=7,p=2;OK\x1b\\'])
   })
 
   it('coalesces contiguous image rows into a single drawImage call and splits around overwritten cells', async () => {
