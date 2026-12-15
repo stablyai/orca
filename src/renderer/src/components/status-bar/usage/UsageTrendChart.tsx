@@ -113,12 +113,14 @@ export function UsageTrendChart({
   trend,
   display,
   accountRowIds,
+  pausedAccountIds,
   highlightedAccountId = null,
   ariaLabel
 }: {
   trend: UsageWindowTrend
   display: UsagePercentageDisplay
   accountRowIds?: readonly string[]
+  pausedAccountIds?: ReadonlySet<string>
   highlightedAccountId?: string | null
   ariaLabel: string
 }): React.JSX.Element {
@@ -147,6 +149,8 @@ export function UsageTrendChart({
   const highlightedLine = accountLines.find((line) => line.id === highlightedAccountId) ?? null
   const hasHighlight = highlightedLine !== null
   const isSingle = accountLines.length === 0
+  const singlePaused =
+    isSingle && resolvedRowIds.length === 1 && pausedAccountIds?.has(resolvedRowIds[0]) === true
   const mainStrokeClass = isSingle ? USAGE_ACCOUNT_CHART_STROKE[0] : 'stroke-foreground'
   const mainFillClass = isSingle ? USAGE_ACCOUNT_CHART_FILL[0] : 'fill-foreground'
   const solidPath = pathOf(pooledSamples)
@@ -232,9 +236,14 @@ export function UsageTrendChart({
           if (highlightedLine && line.id === highlightedLine.id) {
             return null
           }
-          const opacity = hasHighlight ? 0.2 : 1
+          const isPaused = pausedAccountIds?.has(line.id) === true
+          const opacity = hasHighlight ? 0.2 : isPaused ? 0.6 : 1
           return (
-            <g key={line.id} data-usage-trend-account={line.id}>
+            <g
+              key={line.id}
+              data-usage-trend-account={line.id}
+              data-paused={isPaused ? 'true' : undefined}
+            >
               {line.solidPoints.length > 1 ? (
                 <path
                   d={pointsPath(line.solidPoints)}
@@ -261,11 +270,16 @@ export function UsageTrendChart({
             fill="none"
             strokeWidth={2.5}
             className={mainStrokeClass}
-            style={{ opacity: hasHighlight ? 0.45 : 1 }}
+            style={{ opacity: hasHighlight ? 0.45 : singlePaused ? 0.6 : 1 }}
           />
         ) : null}
         {highlightedLine ? (
-          <g data-usage-trend-account={highlightedLine.id} data-usage-trend-highlighted="true">
+          <g
+            data-usage-trend-account={highlightedLine.id}
+            data-usage-trend-highlighted="true"
+            data-paused={pausedAccountIds?.has(highlightedLine.id) ? 'true' : undefined}
+            style={pausedAccountIds?.has(highlightedLine.id) ? { opacity: 0.6 } : undefined}
+          >
             {highlightedLine.solidPoints.length > 1 ? (
               <path
                 d={pointsPath(highlightedLine.solidPoints)}
@@ -290,7 +304,7 @@ export function UsageTrendChart({
             r={3}
             strokeWidth={1.5}
             className={`${mainFillClass} stroke-popover`}
-            style={{ opacity: hasHighlight ? 0.45 : 1 }}
+            style={{ opacity: hasHighlight ? 0.45 : singlePaused ? 0.6 : 1 }}
           />
         ) : null}
         <UsageTrendResetMarkers
