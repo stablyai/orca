@@ -185,6 +185,9 @@ export class DaemonRequestRouter {
         this.options.host[request.type](request.payload.sessionId)
         return {}
       case 'listSessions': {
+        if (request.payload?.presenceOnly === true) {
+          return { hasLiveSessions: this.options.host.hasLiveSessions() }
+        }
         const ids = request.payload?.sessionIds
         // A malformed target lists everything: a caller filtering the reply still finds its rows.
         const targeted = Array.isArray(ids) && ids.every((id) => typeof id === 'string')

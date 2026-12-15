@@ -16,7 +16,12 @@ import {
   DaemonRequestTimeoutError
 } from '../protocol/daemon-errors'
 import { CLEAN_DISCONNECT_PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
-import { countLiveDaemonSessions, type ListSessionsResult } from '../protocol/daemon-rpc-contract'
+import {
+  countLiveDaemonSessions,
+  type ListSessionsResult,
+  type SessionPresenceResult
+} from '../protocol/daemon-rpc-contract'
+import { daemonRecoveryProbeTimeoutMs } from './daemon-recovery-budget'
 
 const DAEMON_SELF_SHUTDOWN_WAIT_MS = 5_000
 const IDLE_SHUTDOWN_RETRY_DELAY_MS = 50
@@ -56,6 +61,8 @@ export type OrphanedDaemonCleanupResult = {
   killedCount: number
   /** Live chat relays the stop ended (v63+ daemons); kept apart so PTY counts read as before. */
   killedRelayCount?: number
+  /** Caller owns this lease until handover or re-adoption. */
+  busyClient?: DaemonClient
 }
 
 export async function cleanupDaemonForProtocol(
@@ -67,6 +74,7 @@ export async function cleanupDaemonForProtocol(
     /** Atomically retire via `shutdownIfIdle`; never kill live sessions or fall back to PID kill. */ idleOnly?: boolean
     /** Reuse an already-connected adoption client so disconnecting it does not race idle self-retirement. */ existingClient?: DaemonClient
     /** Known incumbent PID used to verify process exit before treating an unconfirmed dead socket as retired. */ observedPid?: number
+    /** When attempting live handover, keep the connected client if it owns PTYs. */ handoverDeadlineMs?: number
   }
 ): Promise<OrphanedDaemonCleanupResult> {
   const socketPath = getDaemonSocketPath(runtimeDir, protocolVersion)
@@ -124,6 +132,7 @@ export async function cleanupDaemonForProtocol(
   let didRequestShutdown = false
   let didKillStaleDaemon = false
   let idleTransportFailed = false
+  let keepClient = false
   try {
     if (!reusableClient) {
       await client.ensureConnected()
@@ -135,6 +144,22 @@ export async function cleanupDaemonForProtocol(
       )
     }
     if (idleOnly) {
+      if (options?.handoverDeadlineMs !== undefined) {
+        // v74 cannot distinguish a live PTY from a trailing probe in a shutdownIfIdle refusal.
+        const presence = await client.request<SessionPresenceResult>(
+          'listSessions',
+          { presenceOnly: true },
+          daemonRecoveryProbeTimeoutMs(options.handoverDeadlineMs)
+        )
+        if (
+          'hasLiveSessions' in presence
+            ? presence.hasLiveSessions
+            : presence.sessions.some((session) => session.isAlive)
+        ) {
+          keepClient = true
+          return { cleaned: false, killedCount: 0, busyClient: client }
+        }
+      }
       let result = await client.request<{ retiring?: boolean }>('shutdownIfIdle', undefined)
       if (result?.retiring !== true) {
         // A preceding short-lived probe client's disconnect may still be draining on the daemon.
@@ -188,7 +213,9 @@ export async function cleanupDaemonForProtocol(
       }
     }
   } finally {
-    client.disconnect()
+    if (!keepClient) {
+      client.disconnect()
+    }
   }
 
   if (idleTransportFailed) {

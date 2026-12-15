@@ -36,19 +36,20 @@ export { liveHandoverDeclineReason, type LiveHandoverAttemptResult }
 
 const HANDOVER_CONNECT_TIMEOUT_MS = 5_000
 const HANDOVER_RPC_TIMEOUT_MS = 15_000
-const INCUMBENT_EXIT_DRAIN_WAIT_MS = 2_500
+
+export type HandoverIncumbent = { incumbentPid?: number; busyClient?: DaemonClient }
 
 export function createSameProtocolHandoverAttempt(
   params: Omit<
     Parameters<typeof trySameProtocolDaemonHandover>[0],
-    'incumbentPid' | 'onIncumbentExitedBeforeConnect'
+    keyof HandoverIncumbent | 'onIncumbentExitedBeforeConnect'
   > & { leaseHandle: (handle: DaemonProcessHandle) => Promise<DaemonProcessHandle> }
-): (options?: { incumbentPid?: number }) => Promise<LiveHandoverAttemptResult> {
+): (options?: HandoverIncumbent) => Promise<LiveHandoverAttemptResult> {
   return async (options) => {
     let incumbentExited = false
     const handle = await trySameProtocolDaemonHandover({
       ...params,
-      ...(options?.incumbentPid !== undefined ? { incumbentPid: options.incumbentPid } : {}),
+      ...options,
       onIncumbentExitedBeforeConnect: () => {
         incumbentExited = true
       }
@@ -76,23 +77,24 @@ export type StagedDaemonLaunchFn = (
  * staged daemon from the current bundle, retires the stale daemon cleanly, and rebinds the
  * canonical endpoint. Returns null if handover cannot complete safely (leaving incumbent intact).
  */
-export async function trySameProtocolDaemonHandover(params: {
-  runtimeDir: string
-  socketPath: string
-  tokenPath: string
-  pidPath: string
-  protocolVersion?: number
-  incumbentPid?: number
-  onIncumbentExitedBeforeConnect?: () => void
-  launchStaged: StagedDaemonLaunchFn
-}): Promise<DaemonProcessHandle | null> {
+export async function trySameProtocolDaemonHandover(
+  params: HandoverIncumbent & {
+    runtimeDir: string
+    socketPath: string
+    tokenPath: string
+    pidPath: string
+    protocolVersion?: number
+    onIncumbentExitedBeforeConnect?: () => void
+    launchStaged: StagedDaemonLaunchFn
+  }
+): Promise<DaemonProcessHandle | null> {
   const { runtimeDir, socketPath, tokenPath, pidPath } = params
   const confirmIncumbentExited = (): Promise<boolean> =>
     confirmHandoverIncumbentExited({
       socketPath,
       pidPath,
       incumbentPid: params.incumbentPid,
-      timeoutMs: INCUMBENT_EXIT_DRAIN_WAIT_MS,
+      timeoutMs: 2_500,
       onExited: params.onIncumbentExitedBeforeConnect
     })
   const declineReason = await liveHandoverDeclineReason('same-protocol', {
@@ -101,7 +103,7 @@ export async function trySameProtocolDaemonHandover(params: {
   })
   if (declineReason) {
     // On Linux, an idle daemon that already retired unlinks its PID/host files, causing a scope decline before connect.
-    if (!(await confirmIncumbentExited())) {
+    if (params.busyClient?.isConnected() || !(await confirmIncumbentExited())) {
       logKeepingRunningDaemon(declineReason)
     }
     return null
@@ -116,7 +118,7 @@ export async function trySameProtocolDaemonHandover(params: {
     socketPath
   )
   const canonicalTarget = { socketPath, tokenPath, pidPath }
-  const incumbent = new DaemonClient({ ...canonicalTarget, protocolVersion })
+  const incumbent = params.busyClient ?? new DaemonClient({ ...canonicalTarget, protocolVersion })
   let stagedHandle: DaemonProcessHandle | null = null
   let stagedClient: DaemonClient | null = null
   let exportedBundlePath: string | null = null

@@ -157,7 +157,7 @@ export type ListSessionsRequest = {
   id: string
   type: 'listSessions'
   /** Only these sessions are listed. Daemons from earlier builds ignore it and list every session. */
-  payload?: { sessionIds?: readonly string[] }
+  payload?: { sessionIds?: readonly string[]; presenceOnly?: true }
 }
 
 export type ShutdownIfIdleRequest = {
@@ -319,6 +319,9 @@ export type ListSessionsResult = {
   /** Of liveRelays, records which cannot be reclaimed by idle retirement. */
   outstandingRelays?: number
 }
+
+/** Older daemons ignore presenceOnly and return the full inventory. */
+export type SessionPresenceResult = { hasLiveSessions: boolean } | ListSessionsResult
 
 /** Everything that would end if this daemon stopped: live PTYs plus live chat relays. */
 export function countLiveDaemonSessions(result: ListSessionsResult): number {
