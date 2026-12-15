@@ -22,6 +22,8 @@ type TurnEnded = Extract<ConversationEvent, { kind: 'turn-ended' }>
 export type RestartCutTurnEndsDeps = {
   /** The launch continuation's chats the last run cut that this start did not continue. */
   cutByLastRun: ReadonlySet<string>
+  startRetryResult?: (id: string) => Promise<boolean> | undefined
+  onDeferredEnd?: (end: TurnEnded) => void
   linksFor: (sessionId: string) => readonly LinkedConversation[]
   /** Opens the chat so its cut is read from its journal. */
   open: (sessionId: string) => Promise<unknown>
@@ -79,20 +81,20 @@ export async function restartCutTurnEnds(deps: RestartCutTurnEndsDeps): Promise<
   }
   const offered = await deps.offeredCuts()
   const ends: TurnEnded[] = []
-  for (const sessionId of linked) {
+  const endOne = async (sessionId: string, emit: (event: TurnEnded) => void) => {
     await deps.open(sessionId)
     const cut = await deps.cutOf(sessionId, offered)
     // An agent that may still be running may still end its own turn; a lead that finished already
     // told its conversation how it went, though its background work was cut.
     if (!cut || cut.exitUnproven || cut.continuationUnconfirmed || cut.leadDone) {
-      continue
+      return
     }
     const opener = await deps.openerOf(sessionId, cut.turnId)
     for (const conversation of deps.linksFor(sessionId)) {
       if (!conversationHeardTurn(conversation, opener)) {
         continue
       }
-      ends.push({
+      emit({
         kind: 'turn-ended',
         ...conversationPane(conversation.link, conversation.workspace.worktreeId),
         // A fence, not the turn's own start (lost with the last run): the cloud ends its open turn
@@ -102,6 +104,19 @@ export async function restartCutTurnEnds(deps: RestartCutTurnEndsDeps): Promise<
         // No words: Slack and GitHub edit the status only, Linear ends its session with the error.
         at: deps.now()
       })
+    }
+  }
+  for (const id of linked) {
+    const pending = deps.startRetryResult?.(id)
+    const tell = deps.onDeferredEnd
+    if (pending && tell) {
+      void pending
+        .then((continued) => (continued ? undefined : endOne(id, tell)))
+        .catch((error) => {
+          console.warn('[connector] ending a deferred restart turn failed', error)
+        })
+    } else {
+      await endOne(id, (event) => ends.push(event))
     }
   }
   return ends
@@ -142,6 +157,12 @@ export function endRestartCutTurns(
     }
     const ends = await restartCutTurnEnds({
       cutByLastRun,
+      startRetryResult: host.restartResume.startRetryResult,
+      onDeferredEnd: (event) => {
+        if (!signal.aborted) {
+          tell(event)
+        }
+      },
       linksFor: (sessionId) => findLinksForSession(store, sessionId),
       open: (sessionId) => host.revealSession(sessionId).catch(() => null),
       offeredCuts: () => host.restartResume.offeredCuts(),

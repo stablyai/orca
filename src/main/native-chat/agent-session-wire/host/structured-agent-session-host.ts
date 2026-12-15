@@ -118,6 +118,11 @@ export class StructuredAgentSessionHost {
     const surfaces = restartSurfaces(this, this.clientDelivery, this.now)
     this.restartResume = createResume(deps, this.sessions, surfaces)
     this.lifetime = lifetime.createStructuredAgentSessionConversationLifetime({
+      cancelStartRetry: (id, cause) => {
+        if (cause !== 'evict') {
+          this.restartResume.cancelStartRetry(id)
+        }
+      },
       context: () => this.lifetimeContext(),
       sessions: this.sessions,
       serialize: (sessionId, task) => this.serialize(sessionId, task),
@@ -178,12 +183,7 @@ export class StructuredAgentSessionHost {
     openConversation: this.conversationDelivery.open
   })
   /** Release resources; user-close cancels cut turns, while eviction leaves their failure reportable. */
-  close: typeof this.lifetime.close = async (...args) => {
-    await this.lifetime.close(...args)
-    if (args[1] === 'user-close') {
-      this.restartResume.cancelStartRetry(args[0])
-    }
-  }
+  close: typeof this.lifetime.close = (...args) => this.lifetime.close(...args)
 
   /** Stop a finished background run's agent now, as the idle sweep would; owed work keeps it, and
    *  so does a viewer unless `anyway`. */

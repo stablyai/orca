@@ -44,11 +44,18 @@ type LiveSession = StructuredAgentSessionRestartOfferSession
 export function createStructuredAgentSessionRestartResume(
   deps: Pick<
     StructuredAgentSessionHostDeps,
-    'store' | 'adapter' | 'recoveryCapsule' | 'logger' | 'agents' | 'journalDatabase'
+    | 'store'
+    | 'adapter'
+    | 'recoveryCapsule'
+    | 'logger'
+    | 'agents'
+    | 'journalDatabase'
+    | 'launchAccountHome'
   >,
   sessions: ReadonlyMap<string, LiveSession>,
   surfaces: StructuredAgentSessionRestartResumeSurfaces
 ): StructuredAgentSessionRestartResume & {
+  startRetryResult: (id: string) => Promise<boolean> | undefined
   cancelStartRetry: (id: string) => void
   dispose: () => void
 } {
@@ -219,7 +226,8 @@ export function createStructuredAgentSessionRestartResume(
     (id) => (isSessionClosed(id) ? null : deps.store.getRecord(id)),
     (id, startRetry) =>
       continueAfterRestart([id], 'trusted-local:restart-start-retry', undefined, { startRetry }),
-    deps.logger
+    deps.logger,
+    deps.launchAccountHome
   )
   const continueAfterRestart: StructuredAgentSessionRestartResume['continueAfterRestart'] = async (
     sessionIds,
@@ -227,14 +235,11 @@ export function createStructuredAgentSessionRestartResume(
     audience,
     options
   ) => {
+    if (!options?.automatic && !options?.startRetry) {
+      retries.cancelFor(sessionIds, audience)
+    }
     const progress = createRestartResumeProgress(sessions, surfaces.publishStatus, options)
-    const batch = retries.batch(
-      continuationHost,
-      progress,
-      sessionIds,
-      options,
-      surfaces.answerWaitMs
-    )
+    const batch = retries.batch(continuationHost, progress, options, surfaces.answerWaitMs)
     const { continued } = batch
     try {
       // Hold startup slots through handover/start failure, awaiting provider answers separately.
@@ -250,7 +255,8 @@ export function createStructuredAgentSessionRestartResume(
       await batch.settleWithinDeadline()
       const resumed = action?.outcomes ?? []
       if (action) {
-        await failures.settle(action.operationId, resumed, {
+        // A withdrawn retry releases its reservation without spending the original failure.
+        await failures.settle(action.operationId, batch.cancelled() ? [] : resumed, {
           candidates: action.candidates,
           markers: action.markers,
           ...continuationFailuresBySession(continued)
@@ -269,7 +275,7 @@ export function createStructuredAgentSessionRestartResume(
         ))
       }
     } finally {
-      batch.finish()
+      await batch.finish()
       progress.clear()
     }
   }
@@ -277,6 +283,7 @@ export function createStructuredAgentSessionRestartResume(
   const dismissals = createRestartOfferDismissals()
 
   return {
+    startRetryResult: retries.result,
     cancelStartRetry: retries.cancel,
     dispose: retries.dispose,
     adoptCrashCuts: witnesses.recordCrashCuts,
@@ -292,12 +299,7 @@ export function createStructuredAgentSessionRestartResume(
     // Reveal before dismiss-all so newer/unlisted chats remain preserved.
     dismiss: dismissals.dismissing(
       (ids, clear, audience) => {
-        for (const id of ids ?? retries.ids()) {
-          const record = deps.store.getRecord(id)
-          if (!audience || (record && audience(record.provider))) {
-            retries.cancel(id)
-          }
-        }
+        retries.cancelFor(ids, audience)
         return failures.dismiss(ids, clear, audience)
       },
       async (clearAudience) => {

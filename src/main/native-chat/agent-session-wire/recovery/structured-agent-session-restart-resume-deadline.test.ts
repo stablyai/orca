@@ -90,6 +90,7 @@ async function createRestartHarness(input: {
   const capsule = new AgentSessionRecoveryCapsule(root)
   const sessionsMap = new Map<string, StructuredAgentSessionRestartOfferSession>()
   const byId = new Map<string, HarnessSession>()
+  const otherAccount = new Set<string>()
   const attempts: string[] = []
   const behaviors = new Map<string, SessionBehavior>()
   const delays = new Map<string, number | undefined>()
@@ -381,6 +382,10 @@ async function createRestartHarness(input: {
       store,
       adapter,
       recoveryCapsule: capsule,
+      launchAccountHome: async (record) =>
+        otherAccount.has(record.sessionId)
+          ? { variable: 'CLAUDE_CONFIG_DIR', path: '/home/dev/other' }
+          : record.accountHome,
       logger: createStructuredAgentSessionLogger(),
       agents: claudeAndCodexDeclared(),
       journalDatabase
@@ -406,6 +411,7 @@ async function createRestartHarness(input: {
   return {
     restartResume,
     attempts,
+    otherAccount,
     behaviors,
     byId,
     capsule,
@@ -419,11 +425,12 @@ async function createRestartHarness(input: {
 }
 
 it('only retries automatic starts before handover and delivers once after a 135 second outage', async () => {
-  const { restartResume, attempts, behaviors, byId } = await createRestartHarness({
+  const { restartResume, attempts, behaviors, byId, otherAccount } = await createRestartHarness({
     sessions: [
       { sessionId: 'chat-worker', behavior: 'offline', delayMs: 0 },
       { sessionId: 'chat-dismissed', behavior: 'offline' },
       { sessionId: 'chat-stopped', behavior: 'offline' },
+      { sessionId: 'chat-account', behavior: 'offline' },
       { sessionId: 'chat-person', behavior: 'offline' },
       { sessionId: 'chat-manual', behavior: 'offline' },
       { sessionId: 'chat-handed', behavior: 'reject', delayMs: 0 },
@@ -434,7 +441,11 @@ it('only retries automatic starts before handover and delivers once after a 135 
   })
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   await restartResume.continueAfterRestart(undefined, 'launch', undefined, { automatic: true })
-  expect(attempts).toHaveLength(8)
+  expect(attempts).toHaveLength(9)
+  otherAccount.add('chat-account')
+  const result = restartResume.startRetryResult('chat-worker')
+  const dismissed = restartResume.startRetryResult('chat-dismissed')
+  const stopped = restartResume.startRetryResult('chat-stopped')
   const person = byId.get('chat-person')!
   await person.journal.appendSubmission({
     clientMessageId: 'personal-message',
@@ -453,6 +464,8 @@ it('only retries automatic starts before handover and delivers once after a 135 
   await restartResume.dismiss(['chat-dismissed'])
   restartResume.cancelStartRetry('chat-stopped')
   await restartResume.continueAfterRestart(['chat-manual'], 'person')
+  expect(await dismissed).toBe(false)
+  expect(await stopped).toBe(false)
   attempts.length = 0
   await vi.advanceTimersByTimeAsync(59_999)
   expect(attempts).toEqual([])
@@ -470,17 +483,37 @@ it('only retries automatic starts before handover and delivers once after a 135 
     expect(attempts).toEqual(['chat-worker', 'chat-worker'])
     expect(worker.entry.restartResume).toBeUndefined()
   })
+  expect(await result).toBe(true)
   await vi.advanceTimersByTimeAsync(600_000)
   expect(attempts).toEqual(['chat-worker', 'chat-worker'])
-  expect((await worker.journal.reads.submission(worker.clientMessageId!))?.dispatchState).toBe(
-    'accepted'
-  )
-  expect((await restartResume.listFailures()).some((row) => row.sessionId === 'chat-worker')).toBe(
-    false
-  )
-  expect((await person.journal.reads.submission('personal-message'))?.dispatchState).toBe(
-    'rejected'
-  )
+  const last = await worker.journal.reads.submission(worker.clientMessageId!)
+  expect(last?.dispatchState).toBe('accepted')
+  const failures = await restartResume.listFailures()
+  expect(failures.some((row) => row.sessionId === 'chat-worker')).toBe(false)
+  const own = await person.journal.reads.submission('personal-message')
+  expect(own?.dispatchState).toBe('rejected')
+})
+
+it('keeps the cut pending across both failed starts until retries run out', async () => {
+  const { restartResume, attempts, byId } = await createRestartHarness({
+    sessions: [{ sessionId: 'chat-worker', behavior: 'offline' }],
+    answerWaitMs: 500
+  })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  await restartResume.continueAfterRestart(undefined, 'launch', undefined, { automatic: true })
+  const results: boolean[] = []
+  const done = restartResume.startRetryResult('chat-worker')?.then((value) => results.push(value))
+  await vi.advanceTimersByTimeAsync(60_000)
+  await vi.waitFor(() => {
+    expect(attempts).toHaveLength(2)
+    expect(byId.get('chat-worker')!.entry.restartResume).toBeUndefined()
+  })
+  expect(results).toEqual([])
+  await vi.advanceTimersByTimeAsync(180_000)
+  await done
+  expect(results).toEqual([false])
+  await vi.advanceTimersByTimeAsync(600_000)
+  expect(attempts).toHaveLength(3)
 })
 
 describe('restart resume bounded post-handover deadline invariants', () => {
