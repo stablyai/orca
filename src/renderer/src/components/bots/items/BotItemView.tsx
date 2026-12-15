@@ -280,7 +280,8 @@ export function BotItemBody({
     item.waitingAsk ?? item.question?.eventId,
     view,
     activityMounted,
-    follow.scrollMessageToTop
+    follow.scrollMessageToTop,
+    jumpToLatest
   )
   const waitingOn = waitingLine ? { ...waitingLine, asker: item.owner.name ?? bot.name } : null
   const showEarlier = (): void => {

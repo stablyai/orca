@@ -22,12 +22,12 @@ import { useBotItemOtherDictation } from './use-bot-item-other-dictation'
 const EMPTY_CHECKS: ReadonlySet<string> = new Set()
 
 const ROW =
-  'flex min-h-[34px] w-full items-center gap-2 rounded-md px-2 text-left text-[13px] leading-[19px]'
+  'flex min-h-[34px] w-full items-center gap-2 rounded-md px-2 text-left text-[13px] leading-[19px] @max-[252px]/item-activity:min-h-8 @max-[252px]/item-activity:px-1.5 @max-[252px]/item-activity:py-1.5'
 const OPTION_SLOT = 'flex h-[19px] shrink-0 items-center'
 
 /** An open question's rows: a tinted block on the body's edges, under the question. */
 const BOT_ITEM_OPEN_QUESTION_BLOCK =
-  'rounded-[10px] border border-border bg-foreground/[0.035] p-2 dark:bg-foreground/[0.04]'
+  'rounded-[10px] border border-border bg-foreground/[0.035] p-2 @max-[252px]/item-activity:p-1.5 dark:bg-foreground/[0.04]'
 
 /** The open question's words, flush with the body above its rows. */
 export const BOT_ITEM_OPEN_QUESTION_TEXT = 'mb-1.5 font-semibold [&_p]:font-semibold'

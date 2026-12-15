@@ -24,6 +24,7 @@ const FLASH_STILL_MS = 1600
 const flashTimers = new WeakMap<HTMLElement, number>()
 
 const PROMPT = '[data-bot-item-prompt]'
+const LAST_COMMENT = `[${BOT_ITEM_COMMENT_SLOT_ATTRIBUTE}]:last-child`
 
 function roomBelowHeader(scroller: HTMLElement): number {
   return scroller.clientHeight - (Number.parseFloat(scroller.style.scrollPaddingTop) || 0)
@@ -115,7 +116,8 @@ export function useScrollToInitialBotItemQuestion(
   questionId: string | undefined,
   view: BotItemViewRead,
   activityMounted: boolean,
-  scrollMessageToTop: (element: HTMLElement, edge?: 'start' | 'end', inset?: number) => void
+  scrollMessageToTop: (element: HTMLElement, edge?: 'start' | 'end', inset?: number) => void,
+  jumpToLatest: () => void
 ): RefObject<HTMLDivElement | null> {
   const { events, eventsRead, refreshed, hasEarlier, loadEarlier } = view
   // Declared first: layout effects run in order, and the scroll below reads this padding.
@@ -133,6 +135,7 @@ export function useScrollToInitialBotItemQuestion(
   const settled = useRef<{ questionId: string | undefined; final: boolean } | null>(null)
   // Set once the reader scrolls, presses or types in the item; a fresh read then never moves them.
   const readerMoved = useRef(false)
+  const pendingFit = useRef<ResizeObserver | null>(null)
   useEffect(() => {
     const scroller = scrollRef.current
     if (!scroller) {
@@ -140,6 +143,8 @@ export function useScrollToInitialBotItemQuestion(
     }
     const moved = (): void => {
       readerMoved.current = true
+      pendingFit.current?.disconnect()
+      pendingFit.current = null
     }
     // Presses and typing count anywhere in the item's pane, comment box included; scrolling only in the scroller.
     const pane =
@@ -159,17 +164,20 @@ export function useScrollToInitialBotItemQuestion(
   }, [scrollRef])
   useLayoutEffect(() => {
     const done = settled.current
-    if (done?.final || !eventsRead || !activityMounted) {
+    // Resume only the unfinished fit when a refresh restarts this effect.
+    const refitting = pendingFit.current !== null && done?.questionId === questionId
+    if ((done?.final && !refitting) || !eventsRead || !activityMounted) {
       return
     }
     if (readerMoved.current) {
       settled.current = { questionId, final: true }
       return
     }
-    if (done && done.questionId === questionId) {
+    if (done && done.questionId === questionId && !refitting) {
       settled.current = { questionId, final: refreshed }
       return
     }
+    pendingFit.current = null
     if (!questionId) {
       // An older read with no question may predate a new one; only the fresh read settles it.
       if (refreshed) {
@@ -187,19 +195,52 @@ export function useScrollToInitialBotItemQuestion(
       return
     }
     settled.current = { questionId, final: refreshed }
-    // Why: a card taller than the room below the header (less the 8px inset) would hide its question and quick
-    // replies; show its end.
     const scroller = scrollRef.current
-    const room = scroller ? roomBelowHeader(scroller) : Number.POSITIVE_INFINITY
-    const prompt = target.querySelector<HTMLElement>(PROMPT)
-    if (
-      prompt &&
-      target.getBoundingClientRect().bottom - prompt.getBoundingClientRect().top + 8 > room
-    ) {
-      scrollMessageToTop(prompt, 'start', 8)
+    if (!scroller) {
       return
     }
-    scrollMessageToTop(target, target.offsetHeight > room - 8 ? 'end' : undefined, 8)
+    const prompt = target.querySelector<HTMLElement>(PROMPT)
+    const align = (): boolean => {
+      const room = roomBelowHeader(scroller)
+      const latest = target.closest(LAST_COMMENT)
+      if (prompt) {
+        // Measure scroll offsets in layout pixels even during the Activity popover's zoom.
+        const rect = scroller.getBoundingClientRect()
+        const scale = rect.height / scroller.offsetHeight || 1
+        const top = prompt.getBoundingClientRect().top
+        if ((target.getBoundingClientRect().bottom - top) / scale + 8 > room) {
+          scrollMessageToTop(prompt, 'start', 8)
+          return Boolean(latest)
+        }
+        if (
+          latest &&
+          scroller.scrollHeight - scroller.scrollTop - (top - rect.top) / scale + 8 > room
+        ) {
+          scrollMessageToTop(target, 'end')
+          return true
+        }
+      }
+      if (latest) {
+        // Aligning a row detaches transcript follow, stranding Send when the composer grows.
+        jumpToLatest()
+      } else {
+        scrollMessageToTop(target, target.offsetHeight > room - 8 ? 'end' : undefined, 8)
+      }
+      return false
+    }
+    if (!align() || typeof ResizeObserver === 'undefined') {
+      return
+    }
+    const observer = new ResizeObserver(() => {
+      if (!target.isConnected || !target.closest(LAST_COMMENT) || readerMoved.current || !align()) {
+        observer.disconnect()
+        pendingFit.current = null
+      }
+    })
+    pendingFit.current = observer
+    observer.observe(scroller)
+    observer.observe(target)
+    return () => observer.disconnect()
   }, [
     questionId,
     eventsRead,
@@ -208,7 +249,8 @@ export function useScrollToInitialBotItemQuestion(
     events.length,
     hasEarlier,
     scrollRef,
-    scrollMessageToTop
+    scrollMessageToTop,
+    jumpToLatest
   ])
   return headerRef
 }
