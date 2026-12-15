@@ -255,14 +255,13 @@ export function installShellCommandInference(session: ConnectPanePtySession): vo
     )
   }
   session.shouldPreserveAgentReattachModes = (imageTitle?: string): boolean => {
-    // Why: ordinary shells can inherit stale ?25l/?1004h from replay bytes.
-    // Preserve those modes only when reattach still looks agent-owned.
+    // Normal-buffer shells can inherit stale ?25l/?1004h from replay bytes.
     return session.hasLiveAgentReattachSignal(imageTitle)
   }
-  session.shouldSendFocusedAgentReattachFocusIn = (imageTitle?: string): boolean => {
+  session.shouldSendReattachFocusIn = (imageTitle?: string): boolean => {
     return (
       terminalOwnsDomFocus(session.pane.terminal) &&
-      session.shouldPreserveAgentReattachModes(imageTitle)
+      (session.isPaneOnAlternateScreen() || session.shouldPreserveAgentReattachModes(imageTitle))
     )
   }
 }

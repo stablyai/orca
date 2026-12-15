@@ -54,7 +54,7 @@ export function bindReplayDataDrain(session: ConnectPanePtySession): void {
       }
       // Reattach preserves DOM focus, so live TUIs may miss focus-in needed to unpark their cursor; inject only with ?1004h to spare bare shells.
       const sendFocusMode = terminalHasFocusReportingEnabled(session.pane.terminal)
-      if (!session.shouldSendFocusedAgentReattachFocusIn(imageTitle) || !sendFocusMode) {
+      if (!sendFocusMode || !session.shouldSendReattachFocusIn(imageTitle)) {
         return
       }
       session.transport.sendInput(TERMINAL_FOCUS_IN_SEQUENCE, 'query-reply')
