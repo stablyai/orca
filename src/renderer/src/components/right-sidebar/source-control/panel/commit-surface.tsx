@@ -24,7 +24,6 @@ export function SourceControlCommitSurface({
     commitError,
     commitFailureRecoveryPrompt,
     createPrIntentNotice,
-    conflictOperation,
     directCreatePrAction,
     divergedTwinsNextStep,
     dropdownItems,
@@ -86,11 +85,14 @@ export function SourceControlCommitSurface({
     operationView
   } = model
   const commitMessage = useStore(operationView, (s) => s.draft)
-  // Merge/rebase recovery owns the panel while an operation is paused.
-  const divergedTwinsNotice =
-    divergedTwinsNextStep && conflictOperation === 'unknown'
-      ? localizedDivergedTwinsNextStep(divergedTwinsNextStep, remoteStatusForActions?.upstreamName)
-      : null
+  const upstreamName = remoteStatusForActions?.upstreamName
+  const divergedTwinsNotice = divergedTwinsNextStep
+    ? localizedDivergedTwinsNextStep(divergedTwinsNextStep, upstreamName)
+    : null
+  // Sync's twins stop names the same next step the warning line already shows.
+  const hideTwinsSyncStop =
+    divergedTwinsNotice !== null &&
+    remoteActionError?.message === localizedDivergedTwinsNextStep('pull', upstreamName)
 
   if (directCreatePrAction) {
     return (
@@ -154,10 +156,7 @@ export function SourceControlCommitSurface({
       commitFailureRecoveryPrompt={commitFailureRecoveryPrompt}
       pushRecovery={pushRecovery}
       remoteActionError={
-        // Sync's twins stop repeats the warning line, so it is not shown twice.
-        pushRecovery || remoteActionError?.message === divergedTwinsNotice
-          ? null
-          : (remoteActionError?.message ?? null)
+        pushRecovery || hideTwinsSyncStop ? null : (remoteActionError?.message ?? null)
       }
       divergedTwinsNotice={divergedTwinsNotice}
       createPrIntentNotice={createPrIntentNotice}

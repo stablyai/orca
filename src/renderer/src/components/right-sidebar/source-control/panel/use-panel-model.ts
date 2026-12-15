@@ -85,11 +85,13 @@ export function useSourceControlPanelModel() {
     remoteStatus
   })
   // Whitespace twins: Pull merges both, unless Orca's own rebase produced this exact local tip.
-  const divergedTwinsNextStep = !hasUpstreamPatchIdCollision(remoteStatusForActions)
-    ? undefined
-    : orcaRebaseMarkerMatchesCollisionHead(foundation.orcaRebase, branchName, remoteStatus)
-      ? ('force_push' as const)
-      : ('pull' as const)
+  // A paused merge or rebase owns the panel; its recovery replaces the twins advice.
+  const divergedTwinsNextStep =
+    conflictOperation !== 'unknown' || !hasUpstreamPatchIdCollision(remoteStatusForActions)
+      ? undefined
+      : orcaRebaseMarkerMatchesCollisionHead(foundation.orcaRebase, branchName, remoteStatus)
+        ? ('force_push' as const)
+        : ('pull' as const)
   // Twins without a proven Orca rewrite (e.g. the tip moved since) fall back to Pull.
   const suppressPullAfterRebase = orcaRebaseApplies && divergedTwinsNextStep !== 'pull'
   const {
