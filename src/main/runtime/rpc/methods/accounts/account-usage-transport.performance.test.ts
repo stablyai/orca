@@ -3,6 +3,7 @@ import { resolve } from 'node:path'
 import type { BrowserWindow } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { getManagedDataAccountService } from '../../../../managed-data-accounts/service'
 import { hasMiniMaxSessionCookie } from '../../../../minimax/minimax-cookie-store'
 import { RuntimeAccountController } from '../../../agent-session/environment/runtime-account-controller'
 import { RateLimitService } from '../../../../rate-limits/service/rate-limit-service'
@@ -115,6 +116,11 @@ it('sends one usage row for one change with 1,000 cached accounts per provider',
     const controller = new RuntimeAccountController()
     const listClaude = vi.fn(() => ({ accounts, activeAccountId: null }))
     const listCodex = vi.fn(async () => ({ accounts, activeAccountId: null }))
+    // Fake timer advances cannot flush the host's asynchronous roster reads.
+    vi.spyOn(getManagedDataAccountService(), 'listAsync').mockResolvedValue({
+      accounts: [],
+      activeAccountId: null
+    })
     const renames = new EventEmitter()
     controller.setServices({
       rateLimits: service,

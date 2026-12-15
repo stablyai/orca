@@ -256,7 +256,10 @@ it.each(['claude', 'codex'] as const)(
     await waitFor(() => expect(state.catalogCalls).toEqual(['cooldown']))
     await act(async () => {
       useAppStore.setState({
-        settings: { ...settings, accountCooldowns: { [agent]: { a: Date.now() + 60000 } } }
+        settings: {
+          ...settings,
+          accountCooldowns: { [agent]: { a: Date.parse('2099-01-01T00:00:00Z') } }
+        }
       })
     })
     expect(state.catalogCalls).toEqual(['cooldown'])
