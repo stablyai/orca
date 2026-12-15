@@ -13,6 +13,7 @@ import { resolveActiveEditorReloadFileId } from './editor-reload-quick-action'
 import type { AppState } from '@/store/types'
 import type { LocalFileUrl } from '../../../../shared/file-links/html-file-url'
 import type { Worktree } from '../../../../shared/worktree/types'
+import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { SshConnectionStatus } from '../../../../shared/remote-runtime/ssh/ssh-types'
 import type { NativeChatSplitDirection } from '@/components/native-chat/pane/routing/native-chat-pane-shortcut'
 import type { TabSplitDirection } from '@/store/slices/tabs/tabs-slice-contract'
@@ -139,6 +140,16 @@ export function getCurrentWorkspaceActionAvailability(
     return { available: false, reason: 'ssh-disconnected' }
   }
   return { available: true }
+}
+
+/** Delete Worktree runs Git worktree deletion, which leaves a folder workspace untouched. */
+export function getDeleteWorktreeActionAvailability(
+  ctx: Pick<CmdJQuickActionContext, 'activeView' | 'activeWorktreeId' | 'isLoading' | 'sshStatus'>
+): CmdJQuickActionAvailability {
+  if (ctx.activeWorktreeId && parseWorkspaceKey(ctx.activeWorktreeId)?.type === 'folder') {
+    return { available: false, reason: 'no-active-workspace' }
+  }
+  return getCurrentWorkspaceActionAvailability(ctx)
 }
 
 export function buildCmdJQuickActionContext(args: {

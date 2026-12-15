@@ -17,7 +17,7 @@ import {
 import type { LucideIcon } from 'lucide-react'
 import type { CmdJQuickActionAvailability, CmdJQuickActionContext } from './quick-action-context'
 import {
-  getCurrentWorkspaceActionAvailability,
+  getDeleteWorktreeActionAvailability,
   getBrowserWorkspaceActionAvailability,
   getWorkspaceScopedActionAvailability
 } from './quick-action-context'
@@ -51,12 +51,6 @@ export const CREATE_WORKSPACE_QUICK_ACTION_ID = 'create-workspace'
 
 function workspaceActionAvailability(ctx: CmdJQuickActionContext): CmdJQuickActionAvailability {
   return getWorkspaceScopedActionAvailability(ctx)
-}
-
-function currentWorkspaceActionAvailability(
-  ctx: CmdJQuickActionContext
-): CmdJQuickActionAvailability {
-  return getCurrentWorkspaceActionAvailability(ctx)
 }
 
 export async function runWorkspaceAction(
@@ -241,9 +235,9 @@ export const getCmdJQuickActions = createLocalizedCatalog((): CmdJQuickAction[] 
       translate('auto.components.cmd.j.quick.actions.verbs.removeWorktree', 'remove worktree'),
       translate('auto.components.cmd.j.quick.actions.verbs.trashWorktree', 'trash worktree')
     ],
-    isAvailable: currentWorkspaceActionAvailability,
+    isAvailable: getDeleteWorktreeActionAvailability,
     run: async (ctx) => {
-      const availability = currentWorkspaceActionAvailability(ctx)
+      const availability = getDeleteWorktreeActionAvailability(ctx)
       if (!availability.available) {
         return { status: 'unavailable', reason: availability.reason }
       }

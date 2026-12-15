@@ -5,6 +5,7 @@ import type { AppState } from '@/store/types'
 import type { SshConnectionStatus } from '../../../../shared/remote-runtime/ssh/ssh-types'
 import { makeRepo, makeWorktree } from '../worktree-jump/worktree-jump-palette-test-fixtures'
 import { buildCmdJQuickActionContext } from './quick-action-context'
+import { getCmdJQuickActions } from './quick-actions'
 
 const repo = makeRepo()
 const worktreeId = `${repo.id}::${repo.path}`
@@ -41,7 +42,7 @@ function pairedSshState(status: SshConnectionStatus): AppState['sshStateByEnviro
   ])
 }
 
-function readQuickActionSshStatus(overrides: Partial<AppState>) {
+function buildQuickActionContext(overrides: Partial<AppState>) {
   const noop = () => {}
   const noopAsync = async () => {}
   return buildCmdJQuickActionContext({
@@ -54,7 +55,11 @@ function readQuickActionSshStatus(overrides: Partial<AppState>) {
     openCreateWorkspace: noop,
     deleteActiveWorkspace: noop,
     openAddQuickCommand: noop
-  }).sshStatus
+  })
+}
+
+function readQuickActionSshStatus(overrides: Partial<AppState>) {
+  return buildQuickActionContext(overrides).sshStatus
 }
 
 it('reads a bridged SSH workspace from the paired server with no direct SSH state', () => {
@@ -87,4 +92,19 @@ it('skips runtime-owned SSH targets and still reads ordinary direct SSH state', 
       readQuickActionSshStatus({ ...state, repos: [{ ...repo, connectionId }] })
     )
   ).toEqual([null, 'connected', 'disconnected'])
+})
+
+it('offers Delete Worktree for a Git worktree but not for a folder workspace it cannot delete', () => {
+  const deleteWorktree = getCmdJQuickActions().find((action) => action.id === 'delete-workspace')!
+  const state = {
+    activeView: 'terminal' as const,
+    worktreesByRepo: { [repo.id]: [makeWorktree(worktreeId, 'Git workspace')] }
+  }
+  expect(
+    [worktreeId, 'folder:notes'].map(
+      (activeWorktreeId) =>
+        deleteWorktree.isAvailable(buildQuickActionContext({ ...state, activeWorktreeId }))
+          .available
+    )
+  ).toEqual([true, false])
 })
