@@ -90,6 +90,11 @@ describe('Python import roots in monorepo workspaces', () => {
     ).toEqual(['packages/sdk'])
     expect(
       parsePyprojectWorkspaceMembers(
+        '[project]\ndescription = """\n[tool.uv.workspace]\nmembers = ["bogus"]\n"""\n\n[tool.uv.workspace]\nmembers = ["libs/acme-auth"]\n'
+      )
+    ).toEqual(['libs/acme-auth'])
+    expect(
+      parsePyprojectWorkspaceMembers(
         "[project]\ndescription = '''quoted ''content'''''\n[tool.uv.workspace]\nmembers = ['libs/*']\n"
       )
     ).toEqual(['libs/*'])

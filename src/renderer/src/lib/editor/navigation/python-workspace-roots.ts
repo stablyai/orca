@@ -26,40 +26,48 @@ export function clearPythonImportRootsCache(): void {
   rootsInFlight.clear()
 }
 
-function stripTomlComments(text: string): string {
-  let out = ''
+/** Structural TOML text with comments removed and every string literal replaced by a `"S<n>"` marker that maps into
+ * `strings` (multiline strings keep their newlines outside the marker); section headers and keys stay in place. */
+function scanToml(text: string): { structure: string; strings: string[] } {
+  let structure = ''
+  const strings: string[] = []
   let i = 0
   while (i < text.length) {
     const ch = text[i]!
     if (ch === '"' || ch === "'") {
       const triple = text.startsWith(ch.repeat(3), i)
       const delim = triple ? ch.repeat(3) : ch
-      out += delim
       i += delim.length
+      let value = ''
+      let newlines = ''
       while (i < text.length) {
         if (ch === '"' && text[i] === '\\') {
-          out += text[i]! + (text[i + 1] ?? '')
+          value += text[i]! + (text[i + 1] ?? '')
           i += 2
           continue
         }
         if (text.startsWith(delim, i)) {
           if (!triple) {
-            out += delim
             i += delim.length
             break
           }
-          // A multiline string may end with one or two content quotes right before the closing """/''' run.
+          // A multiline string may end with one or two content quotes right before the closing run.
           let runEnd = i
           while (runEnd < text.length && text[runEnd] === ch) {
             runEnd++
           }
-          out += text.slice(i, runEnd)
+          value += ch.repeat(runEnd - i - 3)
           i = runEnd
           break
         }
-        out += text[i]!
+        if (text[i] === '\n') {
+          newlines += '\n'
+        }
+        value += text[i]!
         i++
       }
+      const index = strings.push(value) - 1
+      structure += `"S${index}"${newlines}`
       continue
     }
     if (ch === '#') {
@@ -68,20 +76,20 @@ function stripTomlComments(text: string): string {
       }
       continue
     }
-    out += ch
+    structure += ch
     i++
   }
-  return out
+  return { structure, strings }
 }
 
 /** `[tool.uv.workspace] members = [...]` of a pyproject.toml, as written (globs included). */
 export function parsePyprojectWorkspaceMembers(toml: string): string[] {
-  const cleaned = stripTomlComments(toml)
-  const header = /^[ \t]*\[tool\.uv\.workspace\][ \t]*$/m.exec(cleaned)
+  const { structure, strings } = scanToml(toml)
+  const header = /^[ \t]*\[tool\.uv\.workspace\][ \t]*$/m.exec(structure)
   if (!header) {
     return []
   }
-  const after = cleaned.slice(header.index + header[0].length)
+  const after = structure.slice(header.index + header[0].length)
   const nextSection = /\n[ \t]*\[/.exec(after)
   const section = nextSection ? after.slice(0, nextSection.index) : after
   const members = /\bmembers\s*=\s*\[([\s\S]*?)\]/.exec(section)
@@ -89,8 +97,8 @@ export function parsePyprojectWorkspaceMembers(toml: string): string[] {
     return []
   }
   const list: string[] = []
-  for (const match of members[1].matchAll(/"([^"\n]{1,256})"|'([^'\n]{1,256})'/g)) {
-    const value = (match[1] ?? match[2] ?? '').trim()
+  for (const match of members[1].matchAll(/"S(\d+)"/g)) {
+    const value = (strings[Number(match[1])] ?? '').trim()
     if (value) {
       list.push(value)
     }
