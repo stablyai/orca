@@ -247,49 +247,38 @@ export function PullRequestPrimaryActionRow(props: {
       ) : null
     return content ? <div className="mt-3">{content}</div> : null
   }
-  if (!actions.isGitLab && review.mergeQueueRequired && review.autoMergeEnabled) {
+  const queueBlocked =
+    review.mergeable === 'CONFLICTING' ||
+    ['REVIEW_REQUIRED', 'CHANGES_REQUESTED'].includes(review.reviewDecision ?? '') ||
+    ['DIRTY', 'BEHIND', 'BLOCKED'].includes(review.mergeStateStatus ?? '')
+  const queueEligible = !actions.isGitLab && Boolean(review.mergeQueueRequired) && !queueBlocked
+  const autoAction = mergePresentation.autoMergeAction
+  if (queueEligible && review.autoMergeEnabled && !aiBlocker) {
     return (
       <MergeQueueReviewActions
-        canLeave={Boolean(mergePresentation.autoMergeAction)}
+        canLeave={Boolean(autoAction)}
         disabled={menuDisabled}
         actionError={actions.actionError}
-        leadingAction={aiButton}
         onLeaveQueue={() => void actions.handleAutoMerge()}
       />
     )
   }
-
-  const autoAction = mergePresentation.autoMergeAction
-  const isQueueReady = Boolean(
-    !actions.isGitLab &&
-    review.mergeQueueRequired &&
-    !review.autoMergeEnabled &&
-    !hasPendingChecks &&
-    autoAction &&
-    review.mergeable !== 'CONFLICTING' &&
-    !['REVIEW_REQUIRED', 'CHANGES_REQUESTED'].includes(review.reviewDecision ?? '') &&
-    !['DIRTY', 'BEHIND', 'BLOCKED'].includes(review.mergeStateStatus ?? '')
-  )
-  const useGreenMerge =
-    !aiBlocker && (isQueueReady || (mergePresentation.directMergeAvailable && !hasPendingChecks))
+  const directOk = mergePresentation.directMergeAvailable
+  const isQueueReady =
+    queueEligible && !review.autoMergeEnabled && !hasPendingChecks && Boolean(autoAction)
+  const useGreenMerge = !aiBlocker && (isQueueReady || (directOk && !hasPendingChecks))
   const splitVariant = useGreenMerge ? 'merge' : 'outline'
   const useAutoMerge =
     isQueueReady ||
-    (!aiBlocker &&
-      Boolean(autoAction) &&
-      (hasPendingChecks || !mergePresentation.directMergeAvailable))
-  const mergeDisabled =
-    menuDisabled ||
-    (aiBlocker
-      ? !mergePresentation.directMergeAvailable
-      : !mergePresentation.directMergeAvailable && !autoAction)
+    Boolean(autoAction && (aiBlocker ? review.mergeQueueRequired : hasPendingChecks || !directOk))
+  const mergeDisabled = menuDisabled || (!directOk && !useAutoMerge)
   const mergeLabel = actions.merging
     ? t('auto.components.right.sidebar.HostedReviewActions.d2ca293f3d', 'Working...')
-    : aiBlocker
-      ? t('auto.components.github.pr.merge.state.bd4f27b50e', 'Merge')
-      : useAutoMerge
-        ? (autoAction?.label ?? mergePresentation.label)
-        : mergePresentation.directMergeAvailable
+    : useAutoMerge
+      ? (autoAction?.label ?? mergePresentation.label)
+      : aiBlocker
+        ? t('auto.components.github.pr.merge.state.bd4f27b50e', 'Merge')
+        : directOk
           ? (actions.stackMergeLabel ?? getPullRequestMergeMethodLabel(selectedMergeMethod, t))
           : mergePresentation.label
   const showMethodItems = !actions.stackUsesMergeQueue

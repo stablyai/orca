@@ -45,6 +45,7 @@ export function ActionTooltip(props: {
     <Tooltip>
       <TooltipTrigger asChild>
         <span
+          tabIndex={props.disabled && props.text ? 0 : undefined}
           className={cn('inline-flex', props.className, props.disabled && 'cursor-not-allowed')}
         >
           {props.children}
@@ -176,13 +177,11 @@ export function MergeQueueReviewActions(props: {
   canLeave: boolean
   disabled: boolean
   actionError: string | null
-  leadingAction?: React.ReactNode
   onLeaveQueue: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   return (
     <div className="mt-3 space-y-2">
-      {props.leadingAction}
       <div className="flex min-h-7 items-center gap-2 text-xs text-foreground/85">
         <LoaderCircle className="size-3.5 shrink-0 animate-spin text-status-warning-text motion-reduce:animate-none" />
         <span className="min-w-0 flex-1 truncate font-medium text-foreground">

@@ -70,11 +70,16 @@ export function PullRequestSidebarHeader({
     'workItemsCache',
     (cache) => {
       for (const e of Object.values(cache)) {
-        const m = e.data?.find(
-          (i) => i.type === 'pr' && i.repoId === repoId && i.number === prNum && i.author
-        )
-        if (m?.author) {
-          return `${m.author}\0${m.authorAvatarUrl ?? ''}`
+        for (const i of e.data ?? []) {
+          if (
+            i.type === 'pr' &&
+            i.repoId === repoId &&
+            i.number === prNum &&
+            (!review.url || i.url === review.url) &&
+            i.author
+          ) {
+            return `${i.author}\0${i.authorAvatarUrl ?? ''}`
+          }
         }
       }
       return null
@@ -112,41 +117,25 @@ export function PullRequestSidebarHeader({
       : modDest === 'orca'
         ? getTerminalUrlOrcaBrowserHint()
         : null
-  const openTitle = hint ? `${openLabel}. ${hint}` : openLabel
   const relTime = review.updatedAt ? formatRelativeTime(review.updatedAt, intlLocale) : null
   const ageText = !relTime
     ? null
-    : review.state === 'merged'
-      ? author
-        ? t('pullRequestSidebar.mergedAge', 'merged {{time}}', { time: relTime })
-        : t('pullRequestSidebar.mergedAgeCapitalized', 'Merged {{time}}', { time: relTime })
-      : author
-        ? relTime
-        : t('pullRequestSidebar.updatedAge', 'Updated {{time}}', { time: relTime })
-  const backLabel = t('pullRequestSidebar.backToList', 'Back to pull requests')
-  const saveLabel = t('auto.components.right.sidebar.ChecksPanel.2ab7fd4b6d', 'Save')
-  const cancelLabel = t('auto.components.right.sidebar.ChecksPanel.058039787c', 'Cancel')
-  const closeLabel = t(
-    'auto.components.right.sidebar.HostedReviewActions.closeReview',
-    'Close {{review}}',
-    { review: shortLabel }
-  )
-  const linkLabel = isGitLab
-    ? t('auto.components.right.sidebar.ChecksPanel.gitlabLinkAnother', 'Link another MR')
-    : t('auto.components.right.sidebar.ChecksPanel.07871c0589', 'Link another PR')
-  const copyOk = t('pullRequestSidebar.linkCopied', 'Link copied')
-  const copyErr = t('pullRequestSidebar.copyLinkFailed', 'Could not copy link')
+    : author
+      ? relTime
+      : t('pullRequestSidebar.updatedAge', 'Updated {{time}}', { time: relTime })
+  const editTitleLabel = t('pullRequestSidebar.editTitle', 'Click to edit title')
+  const iconBtn = { type: 'button', size: 'icon-xs' } as const
+  const SaveIcon = model.titleSaving ? LoaderCircle : Check
 
   return (
     <div className="flex flex-col px-4 pt-[13px] pb-[14px]">
       <div className="flex min-h-[22px] items-center gap-[5px] text-xs">
         {props.onBack && (
           <Button
-            type="button"
+            {...iconBtn}
             variant="ghost-muted"
-            size="icon-xs"
             className="-ml-1"
-            aria-label={backLabel}
+            aria-label={t('pullRequestSidebar.backToList', 'Back to pull requests')}
             onClick={props.onBack}
           >
             <ArrowLeft className="size-3.5" />
@@ -155,7 +144,7 @@ export function PullRequestSidebarHeader({
         <button
           type="button"
           className="-ml-[3px] inline-flex min-w-0 cursor-pointer items-center gap-[5px] rounded px-[3px] py-px text-xs font-medium text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-          title={openTitle}
+          title={hint ? `${openLabel}. ${hint}` : openLabel}
           onClick={model.handleOpenPR}
         >
           <StateIcon className={cn('size-[13px] shrink-0', tone)} />
@@ -165,13 +154,7 @@ export function PullRequestSidebarHeader({
         <span className="flex-1" />
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost-muted"
-              size="icon-xs"
-              aria-label={moreLabel}
-              title={moreLabel}
-            >
+            <Button {...iconBtn} variant="ghost-muted" aria-label={moreLabel} title={moreLabel}>
               <Ellipsis className="size-3.5" />
             </Button>
           </DropdownMenuTrigger>
@@ -192,8 +175,9 @@ export function PullRequestSidebarHeader({
                 <DropdownMenuItem
                   onSelect={() =>
                     void window.api.ui.writeClipboardText(review.url!).then(
-                      () => toast.success(copyOk),
-                      () => toast.error(copyErr)
+                      () => toast.success(t('pullRequestSidebar.linkCopied', 'Link copied')),
+                      () =>
+                        toast.error(t('pullRequestSidebar.copyLinkFailed', 'Could not copy link'))
                     )
                   }
                 >
@@ -207,7 +191,12 @@ export function PullRequestSidebarHeader({
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onSelect={model.handleLinkAnotherReview}>
                   <Link className="size-3.5" />
-                  {linkLabel}
+                  {isGitLab
+                    ? t(
+                        'auto.components.right.sidebar.ChecksPanel.gitlabLinkAnother',
+                        'Link another MR'
+                      )
+                    : t('auto.components.right.sidebar.ChecksPanel.07871c0589', 'Link another PR')}
                 </DropdownMenuItem>
                 <HostedReviewUnlinkMenuItem
                   reviewLabel={shortLabel}
@@ -227,7 +216,11 @@ export function PullRequestSidebarHeader({
                   onSelect={onCloseReview}
                 >
                   <GitPullRequestClosed className="size-3.5" />
-                  {closeLabel}
+                  {t(
+                    'auto.components.right.sidebar.HostedReviewActions.closeReview',
+                    'Close {{review}}',
+                    { review: shortLabel }
+                  )}
                 </DropdownMenuItem>
               </>
             )}
@@ -238,6 +231,7 @@ export function PullRequestSidebarHeader({
         <div className="mt-1.5 flex items-center gap-1">
           <ImeInput
             ref={titleInputRef}
+            aria-label={editTitleLabel}
             className="h-7 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-[13px] font-medium text-foreground outline-none focus:ring-1 focus:ring-ring"
             value={model.titleDraft}
             onChange={(e) => model.setTitleDraft(e.target.value)}
@@ -245,24 +239,20 @@ export function PullRequestSidebarHeader({
             disabled={model.titleSaving}
           />
           <Button
-            type="button"
+            {...iconBtn}
             variant="ghost"
-            size="icon-xs"
-            aria-label={saveLabel}
+            aria-label={t('auto.components.right.sidebar.ChecksPanel.2ab7fd4b6d', 'Save')}
             onClick={() => void model.handleSaveTitle()}
             disabled={model.titleSaving}
           >
-            {model.titleSaving ? (
-              <LoaderCircle className={cn('size-3.5', SPIN)} />
-            ) : (
-              <Check className="size-3.5 text-status-success" />
-            )}
+            <SaveIcon
+              className={cn('size-3.5', model.titleSaving ? SPIN : 'text-status-success')}
+            />
           </Button>
           <Button
-            type="button"
+            {...iconBtn}
             variant="ghost-muted"
-            size="icon-xs"
-            aria-label={cancelLabel}
+            aria-label={t('auto.components.right.sidebar.ChecksPanel.058039787c', 'Cancel')}
             onClick={model.handleCancelEdit}
             disabled={model.titleSaving}
           >
@@ -273,7 +263,7 @@ export function PullRequestSidebarHeader({
         <button
           type="button"
           className="group/title -mx-1 mt-1.5 flex cursor-pointer items-start gap-1.5 rounded-[5px] px-1 py-0.5 text-left transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-          title={t('pullRequestSidebar.editTitle', 'Click to edit title')}
+          title={editTitleLabel}
           onClick={model.handleStartEdit}
         >
           <span className="min-w-0 flex-1 break-words text-[15.5px] font-semibold leading-[1.32] tracking-[-0.015em] text-foreground">

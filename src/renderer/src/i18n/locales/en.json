@@ -35483,8 +35483,6 @@
     "resolveWithAi": "Resolve with AI",
     "fixWithAi": "Fix with AI",
     "addressWithAgent": "Address with agent",
-    "mergedAge": "merged {{time}}",
-    "mergedAgeCapitalized": "Merged {{time}}",
     "updatedAge": "Updated {{time}}",
     "linkCopied": "Link copied",
     "copyLinkFailed": "Could not copy link",

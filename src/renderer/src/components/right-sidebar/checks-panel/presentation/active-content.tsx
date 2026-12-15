@@ -59,7 +59,7 @@ function PullRequestHeaderWithActions(props: {
   return (
     <PullRequestSidebarHeader
       {...{ review, model, titleInputRef, onBack, hideLinkActions }}
-      isClosingReview={actions.stateUpdating === 'closed'}
+      isClosingReview={actions.stateUpdating !== null || actions.merging || actions.readying}
       onCloseReview={() => void actions.handleCloseReview()}
     >
       <PullRequestPrimaryActionRow
@@ -160,9 +160,13 @@ export function ChecksPanelActiveContent({
     !hasBrokenChecks &&
     (checks.some((c) => classifyCheckOutcome(c) === 'pending') ||
       (checks.length === 0 && activeReview.status === 'pending'))
+  const conflictCanRun = Boolean(activeConflictReview && !aiActionDisabledReason)
+  const fixChecksCanRun = Boolean(
+    hasBrokenChecks && !fixChecksDisabledReason && (brokenCheckCount > 0 || pipelineFailed)
+  )
   const aiBlocker: PullRequestPrimaryAiAction | null = !sourceControlAiActionsVisible
     ? null
-    : activeConflictReview
+    : activeConflictReview && (conflictCanRun || !fixChecksCanRun)
       ? {
           label: t('pullRequestSidebar.resolveWithAi', 'Resolve with AI'),
           busy: isResolvingConflictsWithAI,
