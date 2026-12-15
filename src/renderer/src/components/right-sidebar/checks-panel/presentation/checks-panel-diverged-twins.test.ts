@@ -3,6 +3,7 @@ import { checksPanelDivergedTwins, getChecksPanelReviewState } from './checks-pa
 import { orcaRebaseMarkerFromResult } from '../../source-control/sync/orca-rebase-marker'
 import { shouldForcePushWithLeaseForUpstream } from '../../../../../../shared/git/remotes/git-upstream-status'
 import type { GitUpstreamStatus } from '../../../../../../shared/git/status/git-status-types'
+import type { GitPushTarget } from '../../../../../../shared/worktree/types'
 
 const twins: GitUpstreamStatus = {
   hasUpstream: true,
@@ -17,7 +18,7 @@ const marker = orcaRebaseMarkerFromResult('topic', { integratedUpstreamOid: 'u1'
 const t = (_key: string, fallback: string, vars?: Record<string, unknown>): string =>
   fallback.replace(/\{\{(\w+)\}\}/g, (_m, name: string) => String(vars?.[name] ?? ''))
 
-function stateFor(status: GitUpstreamStatus, rebase = marker) {
+function stateFor(status: GitUpstreamStatus, rebase = marker, pushTarget?: GitPushTarget) {
   return getChecksPanelReviewState(
     {
       operationLabel: null,
@@ -34,7 +35,7 @@ function stateFor(status: GitUpstreamStatus, rebase = marker) {
       hasUpstream: true,
       hasCurrentBranch: true,
       requiresForcePushWithLease: shouldForcePushWithLeaseForUpstream(status),
-      divergedTwins: checksPanelDivergedTwins(status, rebase, 'topic')
+      divergedTwins: checksPanelDivergedTwins(status, rebase, 'topic', pushTarget)
     },
     t
   )
@@ -54,6 +55,12 @@ describe('Checks panel diverged twins', () => {
       workflowAction: 'force_push_branch'
     })
     expect(stateFor({ ...twins, headOid: 'moved' }).workflowAction).toBe('pull_branch')
+    // A push target other than the upstream would leave the twins in place, so Force Push is not the one step.
+    const fork = { remoteName: 'fork', branchName: 'topic' }
+    expect(stateFor(twins, marker, fork).workflowAction).toBe('pull_branch')
+    expect(
+      stateFor(twins, marker, { remoteName: 'origin', branchName: 'topic' }).workflowAction
+    ).toBe('force_push_branch')
   })
 
   it('keeps exact copies and ordinary divergence on their existing states', () => {

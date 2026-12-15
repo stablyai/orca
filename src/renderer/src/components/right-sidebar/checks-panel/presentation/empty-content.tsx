@@ -217,7 +217,12 @@ export function ChecksPanelEmptyContent({
         hasUpstream: publishActionRemoteStatus?.hasUpstream,
         hasCurrentBranch: Boolean(branch),
         requiresForcePushWithLease: shouldForcePushWithLeaseForUpstream(publishActionRemoteStatus),
-        divergedTwins: checksPanelDivergedTwins(publishActionRemoteStatus, orcaRebase, branch)
+        divergedTwins: checksPanelDivergedTwins(
+          publishActionRemoteStatus,
+          orcaRebase,
+          branch,
+          activeWorktree.pushTarget
+        )
       },
       t
     )

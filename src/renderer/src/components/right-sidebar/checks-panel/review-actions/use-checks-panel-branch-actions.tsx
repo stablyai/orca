@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 
 import type { ChecksPanelControllerState } from '../panel/use-checks-panel-controller-state'
 import { runWithFinally } from '@/lib/run-with-finally'
@@ -42,6 +42,8 @@ export function useChecksPanelBranchActions(model: ChecksPanelBranchActionsInput
   const [isForcePushingBranch, setIsForcePushingBranch] = useState(false)
   const [isPullingBranch, setIsPullingBranch] = useState(false)
   const confirmForcePush = useConfirmForcePush()
+  // Claimed synchronously so Pull cannot start while Force Push is still confirming (state lags a render).
+  const pullOrForcePushInFlightRef = useRef(false)
   const pushBeforeCreatePullRequest = useCallback(async (): Promise<boolean> => {
     if (!activeWorktreeId || !activeWorktree?.path) {
       return false
@@ -177,11 +179,13 @@ export function useChecksPanelBranchActions(model: ChecksPanelBranchActionsInput
       !activeWorktree?.path ||
       isPullingBranch ||
       isForcePushingBranch ||
-      isRemoteOperationActive
+      isRemoteOperationActive ||
+      pullOrForcePushInFlightRef.current
     ) {
       return
     }
     const connectionId = activeConnectionId ?? undefined
+    pullOrForcePushInFlightRef.current = true
     setIsPullingBranch(true)
     await runWithFinally(
       async () => {
@@ -198,6 +202,7 @@ export function useChecksPanelBranchActions(model: ChecksPanelBranchActionsInput
         }
       },
       () => {
+        pullOrForcePushInFlightRef.current = false
         setGitStatusRefreshNonce((value) => value + 1)
         setIsPullingBranch(false)
       }
@@ -219,11 +224,13 @@ export function useChecksPanelBranchActions(model: ChecksPanelBranchActionsInput
       !activeWorktree?.path ||
       isForcePushingBranch ||
       isPullingBranch ||
-      isRemoteOperationActive
+      isRemoteOperationActive ||
+      pullOrForcePushInFlightRef.current
     ) {
       return
     }
     const connectionId = activeConnectionId ?? undefined
+    pullOrForcePushInFlightRef.current = true
     const confirmed = await confirmForcePush({
       worktreeId: activeWorktreeId,
       worktreePath: activeWorktree.path,
@@ -231,8 +238,9 @@ export function useChecksPanelBranchActions(model: ChecksPanelBranchActionsInput
       runtimeTarget: ownerTarget,
       pushTarget: activeWorktree.pushTarget,
       branch: activeWorktree.branch
-    })
+    }).catch(() => false)
     if (!confirmed) {
+      pullOrForcePushInFlightRef.current = false
       return
     }
     setIsForcePushingBranch(true)
@@ -259,6 +267,7 @@ export function useChecksPanelBranchActions(model: ChecksPanelBranchActionsInput
         }
       },
       () => {
+        pullOrForcePushInFlightRef.current = false
         setGitStatusRefreshNonce((value) => value + 1)
         setIsForcePushingBranch(false)
       }
