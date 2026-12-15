@@ -13,6 +13,7 @@ import type {
   GitUpstreamStatus
 } from '../../../shared/git/status/git-status-types'
 import type { GitPushTarget } from '../../../shared/worktree/types'
+import type { GitUpstreamDivergedProbeMode } from '../../../shared/git/remotes/git-upstream-status'
 import type { WorktreeAtRiskLocalFiles } from '../../../shared/worktree/removal/at-risk-local-files'
 import type {
   GitHistoryItemRef,
@@ -96,6 +97,7 @@ export type GitInspectionApi = {
     oldPath?: string
     connectionId?: string
     wakeWslDistro?: boolean
+    taskFolderWorktreeId?: string
   }) => Promise<GitDiffResult>
   branchCompare: (args: {
     worktreePath: string
@@ -112,6 +114,7 @@ export type GitInspectionApi = {
     worktreePath: string
     connectionId?: string
     pushTarget?: GitPushTarget
+    divergedProbeMode?: GitUpstreamDivergedProbeMode
   }) => Promise<GitUpstreamStatus>
   branchDiff: (args: {
     worktreePath: string

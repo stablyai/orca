@@ -1,6 +1,8 @@
+import type { CodexRateLimitResetRpcResult } from './runtime-account-reset-result'
+export type { CodexRateLimitResetRpcResult } from './runtime-account-reset-result'
 import type { ClaudeAccountSwitchRunningSessions } from '../../../../shared/agent-accounts/claude/claude-account-switch-settings'
-import type { ClaudeAccountService } from '../../../claude-accounts/service'
 import { hasAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { getManagedDataAccountService } from '../../../managed-data-accounts/service'
 import type {
   ClaudeAccountSelectedHandler,
@@ -13,7 +15,6 @@ import type {
   ManagedDataAccountsState
 } from '../../../../shared/agent-accounts/managed-account-types'
 import type { CodexAccountService } from '../../../codex-accounts/service'
-import type { CodexResetCreditRejectedBeforeProviderReason } from '../../../codex-accounts/account-management/codex-account-service-types'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import type {
@@ -21,11 +22,7 @@ import type {
   HostAccountSignInProvider,
   HostAccountSignInStatus
 } from '../../../../shared/agent-accounts/host-account-sign-in-types'
-import type {
-  CodexRateLimitResetOutcome,
-  RateLimitState,
-  RuntimeTargetUsageProvider
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { RuntimeTargetUsageProvider } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { CodexResetCreditExpectedScope } from '../../../../shared/agent-accounts/codex/codex-reset-credit-scope'
 import type { CommitMessageAgentEnvironmentResolvers } from '../../../text-generation/execution/commit-message-agent-environment'
 import {
@@ -34,6 +31,7 @@ import {
   type ClaudeAccountSelectionTarget
 } from '../../../claude-accounts/selection/runtime-selection'
 import {
+  ACCOUNTS_MANAGED_BY_DESKTOP_ERROR_CODE,
   hostAccountsManagedByDesktopMessage,
   type HostAccountLaunchEnv
 } from '../../../../shared/agent-launch/startup/host-account-launch-env'
@@ -47,32 +45,8 @@ import {
   type RuntimeAccountsStreamSnapshot
 } from './runtime-account-snapshot'
 import type { ManagedAccountNameProvider } from '../../../../shared/agent-accounts/managed-account-display-names'
-
-export type RuntimeAccountServices = {
-  claudeAccounts: ClaudeAccountService
-  codexAccounts: CodexAccountService
-  rateLimits: RateLimitService
-}
-
-export type AccountsSnapshot = {
-  opencode?: ManagedDataAccountsState
-  devin?: ManagedDataAccountsState
-  claude: ClaudeRateLimitAccountsState
-  codex: CodexRateLimitAccountsState
-  rateLimits: RateLimitState
-}
-
-export type CodexRateLimitResetRpcResult = {
-  scope: CodexResetCreditExpectedScope
-  snapshot: AccountsSnapshot
-} & (
-  | { outcome: CodexRateLimitResetOutcome }
-  | {
-      status: 'rejectedBeforeProvider'
-      retryDisposition: 'discardAttempt'
-      reason: CodexResetCreditRejectedBeforeProviderReason
-    }
-)
+import type { AccountsSnapshot, RuntimeAccountServices } from './runtime-account-services'
+import { withCodexUsageRetry } from '../../../rate-limits/providers/codex/codex-usage-refresh-retry'
 
 export class RuntimeAccountController {
   private services: RuntimeAccountServices | null = null
@@ -96,14 +70,14 @@ export class RuntimeAccountController {
   }
 
   /** Refused where this host has account services of its own: they already decide every launch. */
-  setHostLaunchEnv(launchEnv: HostAccountLaunchEnv): void {
-    this.hostAccounts.setHostLaunchEnv(launchEnv)
+  setHostLaunchEnv(launchEnv: HostAccountLaunchEnv): Promise<void> {
+    return this.hostAccounts.setHostLaunchEnv(launchEnv)
   }
 
   /** orcad's store: starts from the last pushed env, so launches before a reconnect keep it. */
   restoreHostLaunchEnv(
     saved: HostAccountLaunchEnv | null,
-    persist: (launchEnv: HostAccountLaunchEnv) => void,
+    persist: (launchEnv: HostAccountLaunchEnv) => Promise<void>,
     options: { expectDesktopPush?: boolean; refreshClaudeProfile?: HostClaudeProfileRefresh } = {}
   ): void {
     this.hostAccounts.restoreHostLaunchEnv(saved, persist, options)
@@ -135,6 +109,11 @@ export class RuntimeAccountController {
 
   getClaudeAccountsSnapshot(): ClaudeRateLimitAccountsState {
     return this.requireServices().claudeAccounts.listAccounts()
+  }
+
+  /** Undefined on a host whose desktop manages its Claude accounts. */
+  async readClaudeAccountsAsync() {
+    return this.services?.claudeAccounts.listAccountsAsync()
   }
 
   async getSnapshot(): Promise<AccountsSnapshot> {
@@ -180,11 +159,16 @@ export class RuntimeAccountController {
 
   async refreshForMobile(displayedAccounts?: readonly RuntimeTargetUsageProvider[]): Promise<void> {
     const { rateLimits } = this.requireServices()
-    await Promise.allSettled([
-      rateLimits.refresh(displayedAccounts),
-      rateLimits.fetchInactiveClaudeAccountsOnOpen(),
-      rateLimits.fetchInactiveCodexAccountsOnOpen()
-    ])
+    const refresh = () =>
+      Promise.allSettled([
+        rateLimits.refresh(displayedAccounts),
+        // Keep the RPC within the mobile 30s timeout while the forced pass finishes and streams results.
+        withTimeout(rateLimits.fetchInactiveClaudeAccountsOnOpen(false, true), 10_000, undefined),
+        rateLimits.fetchInactiveCodexAccountsOnOpen()
+      ])
+    // Only the phone's Refresh names its displayed accounts; the stream's fallback refresh does not.
+    await (displayedAccounts ? withCodexUsageRetry(refresh) : refresh())
+    void rateLimits.fetchInactiveAntigravityAccountsOnOpen().catch(() => {})
   }
 
   async refreshForMobileSubscriber(): Promise<void> {
@@ -212,7 +196,9 @@ export class RuntimeAccountController {
     }
     const before = claudeAccounts.listAccounts()
     // An answer to Ask selects nothing, so it can never undo a later switch.
-    const after = options.answersAsk ? before : await claudeAccounts.selectAccount(accountId)
+    const after = options.answersAsk
+      ? await claudeAccounts.withSystemDefaultSignInStatus(before)
+      : await claudeAccounts.selectAccount(accountId)
     const account = before.accounts.find((candidate) => candidate.id === accountId)
     const target: ClaudeAccountSelectionTarget = account
       ? getClaudeSelectionTargetForAccount(account)
@@ -256,7 +242,7 @@ export class RuntimeAccountController {
     // A phone replaces its whole snapshot with this one, so it keeps the OpenCode and Devin profiles.
     const snapshot = {
       ...readStreamDataAccountsSnapshot(),
-      claude: claudeAccounts.listAccounts(),
+      claude: await claudeAccounts.listAccountsAsync(),
       codex: result.codex,
       rateLimits: result.rateLimits
     }
@@ -308,7 +294,9 @@ export class RuntimeAccountController {
 
   renameAccount(provider: ManagedAccountNameProvider, id: string, name: string | null) {
     const { claudeAccounts, codexAccounts } = this.requireServices()
-    return (provider === 'claude' ? claudeAccounts : codexAccounts).renameAccount(id, name)
+    return provider === 'claude'
+      ? claudeAccounts.withSystemDefaultSignInStatus(claudeAccounts.renameAccount(id, name))
+      : codexAccounts.renameAccount(id, name)
   }
 
   addCodexFromHome(
@@ -339,11 +327,12 @@ export class RuntimeAccountController {
 
   private requireServices(): RuntimeAccountServices {
     if (!this.services) {
-      throw new Error(
-        this.hostAccounts.current
-          ? hostAccountsManagedByDesktopMessage(this.hostAccounts.current.wslDistro)
-          : 'Account services are not configured on this runtime'
-      )
+      throw this.hostAccounts.current
+        ? Object.assign(
+            new Error(hostAccountsManagedByDesktopMessage(this.hostAccounts.current.wslDistro)),
+            { code: ACCOUNTS_MANAGED_BY_DESKTOP_ERROR_CODE }
+          )
+        : new Error('Account services are not configured on this runtime')
     }
     return this.services
   }

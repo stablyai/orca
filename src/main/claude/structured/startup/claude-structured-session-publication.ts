@@ -1,6 +1,7 @@
 import { withAgentSessionCreatePhase } from '../../../observability/agent-session-instrumentation'
 import { agentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { CLAUDE_STRUCTURED_AGENT } from '../claude-structured-agent-definition'
+import { keptClaudeAgentRelay } from '../../relay/claude-kept-agent-connection'
 import { randomUUID } from 'node:crypto'
 import { refreshClaudeStructuredSessionOptions } from '../launch/claude-structured-session-options'
 import type {
@@ -26,8 +27,10 @@ import type { ClaudeStructuredLaunch } from '../launch/claude-structured-launch-
 import type { ClaudeAcquisitionLaunch } from '../launch/claude-structured-acquisition-launch'
 import type { ClaudeNamingGeneration } from '../../conversation-naming/claude-naming-generation'
 import { readClaudeStartupFacts } from './claude-structured-session-startup'
+import { isClaudeNoLoginStartFailure } from './claude-structured-init-proof'
+import { claudeLaunchExternalAuth, claudeUsesExternalAuth } from './claude-external-auth'
 
-function claudeSessionInitialization(input: {
+export function claudeSessionInitialization(input: {
   launch: ClaudeStructuredLaunch
   proof: ClaudeSession['initialization']['proof']
   contextActivity: number
@@ -39,6 +42,8 @@ function claudeSessionInitialization(input: {
   requestTimeoutMs: number | undefined
 }): ClaudeSession['initialization'] {
   const { launch, proof, contextActivity, onLateRefusal, startup, naming, connection } = input
+  const launchExternalAuth = claudeLaunchExternalAuth(launch.env)
+  const launchSendsCustomAuthHeader = launchExternalAuth.customAuthHeader === true
   const facts = naming
     ? readClaudeStartupFacts({
         connection,
@@ -47,6 +52,7 @@ function claudeSessionInitialization(input: {
         providerSessionId: launch.providerSessionId,
         resumesTranscript: launch.resumesTranscript,
         account: launch.account,
+        launchSendsCustomAuthHeader,
         emit: input.emit,
         requestTimeoutMs: input.requestTimeoutMs
       })
@@ -57,6 +63,12 @@ function claudeSessionInitialization(input: {
       async (error: unknown) => {
         // Independent startup cleanup remains live after delivery stops.
         proof.reject(error instanceof Error ? error : new Error(String(error)))
+        // A no-login answer the send may replay ends through the open, whose host stops this
+        // agent: closing it here would make its end the agent's own exit, and the replay waits
+        // for that stop's proof. Naming follows the connection's close.
+        if (isClaudeNoLoginStartFailure(error)) {
+          return
+        }
         try {
           await connection.close()
         } finally {
@@ -69,10 +81,13 @@ function claudeSessionInitialization(input: {
     proof,
     ...(facts ? { facts } : {}),
     account: launch.account,
+    launchSendsCustomAuthHeader,
+    launchExternalAuth,
     ...(launch.accountRecipe ? { accountRecipe: launch.accountRecipe } : {}),
     resumesTranscript: launch.resumesTranscript,
     claudeConfigDir: launch.claudeConfigDir,
     cwd: launch.cwd,
+    ...(launch.options?.mcpServers ? { mcpServers: launch.options.mcpServers } : {}),
     history: {
       leafUuid: launch.resumeLeafUuid,
       covered: !launch.resumesTranscript || launch.resumeLeafUuid === null,
@@ -120,12 +135,19 @@ export function createClaudeSessionPublication(input: {
       input.launch.resumeLeafUuid
       ? { providerSessionId: input.launch.providerSessionId, leafUuid: input.launch.resumeLeafUuid }
       : undefined
+  const initialization = claudeSessionInitialization({
+    ...input.initialization,
+    launch: input.launch,
+    connection: input.connection,
+    requestTimeoutMs: input.deps.requestTimeoutMs
+  })
   return {
     acquisition: {
       process: input.process,
       acquisitionGeneration,
       ...(input.launch.accountRecipe ? { accountRecipe: input.launch.accountRecipe } : {}),
-      accountHome: agentSessionAccountHome(CLAUDE_STRUCTURED_AGENT, input.launch.claudeConfigDir)
+      accountHome: agentSessionAccountHome(CLAUDE_STRUCTURED_AGENT, input.launch.claudeConfigDir),
+      ...(keptClaudeAgentRelay(input.connection) ? { reattached: true as const } : {})
     },
     session: {
       connection: input.connection,
@@ -162,12 +184,8 @@ export function createClaudeSessionPublication(input: {
       events: input.request.events,
       ...(input.unbindReadingControl ? { unbindReadingControl: input.unbindReadingControl } : {}),
       link,
-      initialization: claudeSessionInitialization({
-        ...input.initialization,
-        launch: input.launch,
-        connection: input.connection,
-        requestTimeoutMs: input.deps.requestTimeoutMs
-      })
+      usesExternalAuth: claudeUsesExternalAuth({ launch: initialization.launchExternalAuth }),
+      initialization
     }
   }
 }

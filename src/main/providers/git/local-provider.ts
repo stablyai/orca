@@ -8,7 +8,6 @@ import { getHistory, getHistoryRefs } from '../../git/source-control/history'
 import { gitFastForward, gitFetch, gitPull, gitPush } from '../../git/remotes/remote'
 import { gitPullRebaseFromBase } from '../../git/remotes/remote-rebase'
 import { getRemoteCommitUrl, getRemoteFileUrl } from '../../git/remotes/repo-remote-queries'
-import { isGitRepo } from '../../git/repositories/discovery/repo-detection'
 import { awaitWindowsHostGitEnvironmentReady } from '../../git/command-runner/host-routing/windows-host-git-environment'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import {
@@ -22,6 +21,7 @@ import {
   bulkDiscardChanges,
   discardChanges
 } from '../../git/source-control/mutations/discard-changes'
+import { discardStagedChanges } from '../../git/source-control/mutations/discard-staged-changes'
 import {
   bulkStageFiles,
   bulkUnstageFiles,
@@ -123,6 +123,8 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
     discardChanges: (worktreePath, filePath) => discardChanges(worktreePath, filePath, interactive),
     bulkDiscardChanges: (worktreePath, filePaths) =>
       bulkDiscardChanges(worktreePath, filePaths, interactive),
+    discardStagedChanges: (worktreePath, filePaths) =>
+      discardStagedChanges(worktreePath, filePaths, interactive),
     detectConflictOperation: (worktreePath) => detectConflictOperation(worktreePath, base),
     abortMerge: (worktreePath, request) => abortMerge(worktreePath, interactive, request),
     abortRebase: (worktreePath, request) => abortRebase(worktreePath, interactive, request),
@@ -144,8 +146,13 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
       }),
     getCommitCompare: (worktreePath, commitId) =>
       getCommitCompare(worktreePath, commitId, interactive),
-    getUpstreamStatus: (worktreePath, pushTarget) =>
-      getUpstreamStatus(worktreePath, pushTarget, base),
+    getUpstreamStatus: (worktreePath, pushTarget, upstreamOptions) =>
+      getUpstreamStatus(worktreePath, pushTarget, {
+        ...base,
+        ...(upstreamOptions?.divergedProbeMode
+          ? { divergedProbeMode: upstreamOptions.divergedProbeMode }
+          : {})
+      }),
     pushBranch: (worktreePath, publish, pushTarget, pushOptions) =>
       gitPush(worktreePath, publish === true, pushTarget, {
         forceWithLease: pushOptions?.forceWithLease === true,
@@ -166,7 +173,6 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
       getCommitDiff(worktreePath, args, { ...interactive, ...diffEncoding }),
     listWorktrees: (repoPath, listOptions) =>
       listWorktrees(repoPath, listOptions?.signal ? { ...base, signal: listOptions.signal } : base),
-    isGitRepo: (path) => isGitRepo(path),
     exec: (args, cwd, execOptions) =>
       gitExecFileAsync(args, {
         ...base,

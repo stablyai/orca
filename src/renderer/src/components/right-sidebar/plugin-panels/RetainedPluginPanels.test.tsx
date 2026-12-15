@@ -43,6 +43,8 @@ function plugin(name: string, retainWhenHidden: boolean): PluginHostListEntry {
 
 let readPanelEntry: ReturnType<typeof vi.fn>
 let entryFails: Set<string>
+/** Plugins whose panel is a components (declarative) panel run by a hidden guest. */
+let declarativePlugins: Set<string>
 /** Bumped to give every panel new HTML, as a plugin update would. */
 let entryVersion: number
 let changeListeners: Set<() => void>
@@ -60,6 +62,7 @@ afterAll(() => {
 
 beforeEach(() => {
   entryFails = new Set()
+  declarativePlugins = new Set()
   entryVersion = 1
   changeListeners = new Set()
   readPanelEntry = vi.fn(async ({ pluginKey }: { pluginKey: string }) =>
@@ -68,7 +71,8 @@ beforeEach(() => {
       : {
           html: `<p>panel ${entryVersion}</p>`,
           sessionToken: `session:${pluginKey}`,
-          guest: { partition: `persist:plugin-${pluginKey}`, url: `orca-plugin://${pluginKey}/` }
+          guest: { partition: `persist:plugin-${pluginKey}`, url: `orca-plugin://${pluginKey}/` },
+          ...(declarativePlugins.has(pluginKey) ? { ui: 'components' } : {})
         }
   )
   const plugins = [plugin('kept', true), plugin('also', true), plugin('plain', false)]
@@ -243,6 +247,20 @@ describe('RetainedPluginPanels', () => {
     await show(KEPT)
     expect(webviewOf(container, KEPT)).not.toBeNull()
     expect(webviewOf(container, KEPT)).not.toBe(frame)
+  })
+
+  it('remounts a components panel whose hidden guest crashed', async () => {
+    declarativePlugins.add('samples.plain')
+    const { container } = mount(PLAIN)
+    await settle()
+    const frame = frameOf(container, PLAIN)
+    await act(async () => {
+      frame.dispatchEvent(new Event('render-process-gone'))
+    })
+    await settle()
+    expect(readPanelEntry).toHaveBeenCalledTimes(2)
+    expect(webviewOf(container, PLAIN)).not.toBeNull()
+    expect(webviewOf(container, PLAIN)).not.toBe(frame)
   })
 
   it('does not keep a panel that failed to load', async () => {

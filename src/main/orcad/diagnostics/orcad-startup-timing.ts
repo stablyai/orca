@@ -9,12 +9,14 @@ type OrcadStartupPhase = [name: string, startMs: number, endMs: number]
 export function createOrcadStartupTiming(
   env: NodeJS.ProcessEnv = process.env,
   now: () => number = () => performance.now(),
-  write: (line: string) => void = (line) => console.error(line)
+  write: (line: string) => void = (line) => console.error(line),
+  onPhaseStart?: (name: string) => void
 ) {
   const enabled = env[ORCAD_STARTUP_TIMING_ENV] === '1'
   const phases: OrcadStartupPhase[] = []
   return {
     async time<T>(name: string, run: () => Promise<T>): Promise<T> {
+      onPhaseStart?.(name)
       if (!enabled) {
         return run()
       }
@@ -34,4 +36,8 @@ export function createOrcadStartupTiming(
       }
     }
   }
+}
+
+export function createOrcadStartupTimingForHost(onPhaseStart?: (name: string) => void) {
+  return createOrcadStartupTiming(undefined, undefined, undefined, onPhaseStart)
 }

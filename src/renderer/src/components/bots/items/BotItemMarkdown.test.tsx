@@ -15,3 +15,10 @@ it('draws item text as chat does: code block header, literal ~ and unknown tags 
   expect(container.querySelector('del')).toBeNull()
   expect(container.textContent).toContain('Takes ~5 min, then ~10. Returns Promise<void>.')
 })
+
+it('pads ordered lists numbered past 99 by one ch per extra digit', () => {
+  const { container } = render(<BotItemMarkdown text={'100. a\n101. b\n\ntext\n\n1. c\n2. d'} />)
+  const [wide, short] = container.querySelectorAll('ol')
+  expect(wide.style.paddingInlineStart).toBe('1ch')
+  expect(short.getAttribute('style')).toBeNull()
+})

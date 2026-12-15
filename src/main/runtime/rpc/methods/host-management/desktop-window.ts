@@ -1,5 +1,12 @@
+import {
+  DESKTOP_OPEN_MOBILE_PAIRING_METHOD,
+  DesktopOpenMobilePairingParamsSchema
+} from '../../../../../shared/remote-runtime/pairing/paired-desktop-mobile-offer-contract'
 import { defineMethod } from '../../core'
-import { requestBackgroundWindowOpen } from '../../../../window/activation/background-window-open'
+import {
+  requestBackgroundWindowOpen,
+  requestMobilePairingUiOpen
+} from '../../../../window/activation/background-window-open'
 
 export const DESKTOP_WINDOW_METHODS = [
   // `orca open` asks the running app instead of relaunching it, which would hand it the foreground.
@@ -9,5 +16,21 @@ export const DESKTOP_WINDOW_METHODS = [
     share: 'not-shared',
     params: null,
     handler: async () => ({ requested: requestBackgroundWindowOpen() })
+  }),
+  // Opens Settings > Mobile on screen; owner desktop only, never mints or returns credentials.
+  defineMethod({
+    name: DESKTOP_OPEN_MOBILE_PAIRING_METHOD,
+    permission: 'desktop-control',
+    share: 'not-shared',
+    params: DesktopOpenMobilePairingParamsSchema,
+    handler: ({ environmentId }, ctx) => {
+      if (ctx.callerScope && ctx.callerScope.kind !== 'owner') {
+        throw new Error('desktop_owner_required')
+      }
+      return {
+        opened: requestMobilePairingUiOpen(environmentId),
+        host: environmentId ?? 'local'
+      }
+    }
   })
 ]

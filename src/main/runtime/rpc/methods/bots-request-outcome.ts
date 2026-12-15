@@ -22,21 +22,27 @@ export const BOT_REQUEST_OUTCOME_METHOD = defineMethod({
       throw new InvalidArgumentError('Bot requests are read in Orca.')
     }
     const botRequest = db.getBotRequest(messageId)
-    const request = botRequest ? db.getMessageById(messageId) : undefined
-    if (!botRequest || !request) {
+    if (!botRequest) {
       return { outcome: null, answer: null, mailIds: [], chatId: null }
+    }
+    const outcome = db.getBotRequestOutcome(messageId)
+    const request = db.getMessageById(messageId)
+    // Retiring a Run or resetting messages deletes the mail but keeps the request and its outcome.
+    if (!request) {
+      return { outcome, answer: null, mailIds: [], chatId: null }
     }
     const replies = db.getThreadMessagesFor(request.thread_id ?? request.id, request.from_handle)
     // The newest answer: an acceptance first, then the result, which the card shows once it lands.
     const answer = replies.findLast((reply) => isBotAnswerTo(reply.payload, messageId))
     return {
-      outcome: db.getBotRequestOutcome(messageId),
+      outcome,
       answer: answer?.body ?? null,
       // Only a bot's chat (from_bot_id set, see botRequestSender) folds the reply mail into the card; a
       // project chat keeps it as the rows its agent was woken by, so a late answer lands at the bottom.
       mailIds: botRequest.from_bot_id ? replies.map((reply) => reply.id) : [],
       // A request is mailed to the chat it runs in: the bot's Chat, a named one, or one made for it.
-      chatId: parseOrcaSessionAddress(request.to_handle)
+      chatId: parseOrcaSessionAddress(request.to_handle),
+      delivered: true
     }
   }
 })

@@ -83,6 +83,7 @@ export function useMobileSessionPanelRouteActions(scope: MobileSessionPresentati
               }
               void sendDiffNotesToNewAgent(delivery, async () => {
                 await handleCreateTerminal(option.agent, {
+                  chatOnly: option.chatOnly,
                   initialPrompt: delivery.prompt,
                   onPromptSent: () => void clearDeliveredDiffComments(delivery.comments)
                 })

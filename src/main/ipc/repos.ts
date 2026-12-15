@@ -81,6 +81,7 @@ export function registerRepoHandlers(
   ipcMain.removeHandler('projectGroups:scanNested')
   ipcMain.removeHandler('projectGroups:cancelNestedScan')
   ipcMain.removeHandler('projectGroups:importNested')
+  ipcMain.removeHandler('projectGroups:upgradeToMultiRepoProject')
   ipcMain.removeHandler('folderWorkspaces:list')
   ipcMain.removeHandler('folderWorkspaces:get')
   ipcMain.removeHandler('folderWorkspaces:create')

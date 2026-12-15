@@ -1,5 +1,6 @@
 import type { VirtualizedScrollAnchor } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
+import { hasUnsavedEdit } from '../load-sections/combined-diff-section-load-state'
 
 export type CachedCombinedDiffViewState = {
   entrySignature: string
@@ -7,6 +8,8 @@ export type CachedCombinedDiffViewState = {
   sections: DiffSection[]
   sectionHeights: Record<number, number>
   loadedIndices: number[]
+  /** A section reloads from disk, so a remount rebuilds the view and keeps only its unsaved sections. */
+  requiresReload?: true
 }
 
 type CombinedDiffViewMemory = {
@@ -37,8 +40,8 @@ export type CombinedDiffViewLease = {
 }
 
 // Drafts and mounted views are pinned, so the cache may exceed this while they are held.
-const MAX_CACHED_COMBINED_DIFF_VIEWS = 20
-const MAX_INACTIVE_COMBINED_DIFF_BODY_CHARACTERS = 16_000_000
+const MAX_CACHED_COMBINED_DIFF_VIEWS = 10
+const MAX_INACTIVE_COMBINED_DIFF_BODY_CHARACTERS = 6_000_000
 
 const bodyCharactersBySections = new WeakMap<DiffSection[], number>()
 const memoryByViewKey = new Map<string, CombinedDiffViewMemory>()
@@ -169,8 +172,14 @@ export function rememberCombinedDiffView(
   trimInactiveDiffBodies()
 }
 
-function hasUnsavedEdit(section: DiffSection): boolean {
-  return Boolean(section.dirty || section.saveConflict)
+/** Keeps the current sections by reference, so marking stays O(1) per reloaded section. */
+export function markCombinedDiffViewForReload(
+  lease: CombinedDiffViewLease | null,
+  sections: DiffSection[]
+): void {
+  const memory = lease ? memoryByViewKey.get(lease.viewKey) : undefined
+  const view = memory && memory.worktreeId === lease?.worktreeId ? memory.view : undefined
+  rememberCombinedDiffView(lease, { view: view && { ...view, sections, requiresReload: true } })
 }
 
 // Dirty edits and save conflicts must survive invalidation; loading and on-demand sections hold no body to release.
@@ -211,8 +220,13 @@ function cachedBodyCharacters(view: CachedCombinedDiffViewState): number {
 function trimInactiveDiffBodies(): void {
   let retainedCharacters = 0
   for (const [viewKey, memory] of memoryByViewKey) {
-    if (memory.view && !isMountedViewKey(viewKey)) {
-      retainedCharacters += cachedBodyCharacters(memory.view)
+    const view = isMountedViewKey(viewKey) ? undefined : memory.view
+    // A remount rebuilds a reload-marked view from disk, so its clean bodies are already dead.
+    if (view?.requiresReload && cachedBodyCharacters(view) > 0) {
+      const sections = view.sections.filter(hasUnsavedEdit)
+      memoryByViewKey.set(viewKey, { ...memory, view: { ...view, sections } })
+    } else if (view) {
+      retainedCharacters += cachedBodyCharacters(view)
     }
   }
   for (const [viewKey, memory] of memoryByViewKey) {

@@ -125,6 +125,16 @@ export function resolveSynchronizedOutputSafeSplit(
   if (data.length <= limit) {
     return data.length
   }
+  return resolveSynchronizedOutputWindowSplit(data, limit, markerTail, wasActive)
+}
+
+/** When more output is queued, scan a full window without borrowing a character from the next chunk. */
+export function resolveSynchronizedOutputWindowSplit(
+  data: string,
+  limit = data.length,
+  markerTail = '',
+  wasActive = false
+): number {
   // Cut before an ESC whose marker cannot finish by the limit.
   let candidate = limit
   const guardStart = Math.max(0, limit - SYNCHRONIZED_OUTPUT_MARKER_TAIL_CHARS)

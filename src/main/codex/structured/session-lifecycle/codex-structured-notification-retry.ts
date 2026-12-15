@@ -1,4 +1,5 @@
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
+import { ReaderPauseHolds } from '../../../jsonl-rpc/reader-pause-holds'
 import type { CodexJournalTranslationAdmission } from '../journal/codex-structured-journal-contracts'
 import type { CodexSession } from './codex-structured-session-state'
 
@@ -21,11 +22,14 @@ type RetryState = {
   failed: boolean
 }
 
-export function createCodexStructuredNotificationRetry(deps: {
-  sessionFor: (sessionId: string) => CodexSession | undefined
+// The queue reads only these members; translate gets the caller's own session back.
+type RetrySession = Pick<CodexSession, 'connection' | 'ended' | 'forceCloseUnexpected'>
+
+export function createCodexStructuredNotificationRetry<Session extends RetrySession>(deps: {
+  sessionFor: (sessionId: string) => Session | undefined
   translate: (
     sessionId: string,
-    session: CodexSession,
+    session: Session,
     method: string,
     params: unknown,
     observedAt?: number,
@@ -33,6 +37,24 @@ export function createCodexStructuredNotificationRetry(deps: {
   ) => CodexJournalTranslationAdmission
 }) {
   const states = new Map<string, RetryState>()
+  // The journal sink and this queue each pause one connection; reading resumes once both release.
+  const readers = new WeakMap<CodexAppServerConnection, ReaderPauseHolds<'journal' | 'retry'>>()
+  const reading = (connection: CodexAppServerConnection, owner: 'journal' | 'retry') => {
+    let holds = readers.get(connection)
+    if (!holds) {
+      holds = new ReaderPauseHolds(() => connection)
+      readers.set(connection, holds)
+    }
+    return holds.control(owner)
+  }
+  // Forgets the queue before resuming, since resuming can hand on frames that queue again.
+  const release = (sessionId: string, state: RetryState): void => {
+    if (states.get(sessionId) !== state) {
+      return
+    }
+    states.delete(sessionId)
+    reading(state.connection, 'retry').resumeReading()
+  }
 
   const retry = (sessionId: string, connection: CodexAppServerConnection): void => {
     const state = states.get(sessionId)
@@ -79,7 +101,7 @@ export function createCodexStructuredNotificationRetry(deps: {
         state.bytes = Math.max(0, state.bytes - pending.bytes)
       }
       if (state.events.length === 0) {
-        states.delete(sessionId)
+        release(sessionId, state)
       }
     } finally {
       state.running = false
@@ -95,11 +117,10 @@ export function createCodexStructuredNotificationRetry(deps: {
       clearTimeout(state.timer)
       state.timer = null
     }
-    // Unreplayable queues must release paused reads before host recovery.
+    // Drops only this queue's reading hold; a journal hold still keeps reading paused.
     state.events.length = 0
     state.bytes = 0
-    state.connection.resumeReading?.()
-    states.delete(sessionId)
+    release(sessionId, state)
     const session = deps.sessionFor(sessionId)
     if (session?.connection === state.connection) {
       void session.forceCloseUnexpected?.(new Error(reason))
@@ -132,7 +153,7 @@ export function createCodexStructuredNotificationRetry(deps: {
       ...(dispatchSequenceAtReceipt !== undefined ? { dispatchSequenceAtReceipt } : {})
     })
     state.bytes += bytes
-    connection.pauseReading?.()
+    reading(connection, 'retry').pauseReading()
   }
 
   return {
@@ -174,7 +195,6 @@ export function createCodexStructuredNotificationRetry(deps: {
       }
       return admission
     },
-    retry,
     clear: (sessionId: string, connection: CodexAppServerConnection | null): void => {
       const state = states.get(sessionId)
       if (!state || (connection && state.connection !== connection)) {
@@ -185,8 +205,18 @@ export function createCodexStructuredNotificationRetry(deps: {
       }
       state.events.length = 0
       state.bytes = 0
-      state.connection.resumeReading?.()
-      states.delete(sessionId)
+      release(sessionId, state)
+    },
+    /** The journal sink's hold: owed notifications retry before reading resumes. */
+    readingControl: (sessionId: string, connection: CodexAppServerConnection) => {
+      const journal = reading(connection, 'journal')
+      return {
+        pauseReading: journal.pauseReading,
+        resumeReading: () => {
+          journal.resumeReading()
+          retry(sessionId, connection)
+        }
+      }
     }
   }
 }

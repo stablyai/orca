@@ -553,3 +553,264 @@ it('ignores stale discovery completions after a newer attempt replaces them', ()
     reservedByMailbox: new Map([['run:b', new Set(['heartbeat'])]])
   })
 })
+
+function announcementScreen(
+  cardLines: readonly string[],
+  prompt = '> Auto mode: edits & safe commands auto-approved (shift+tab to cycle)',
+  title = 'agy'
+): string {
+  const body = [...cardLines, '────────────', prompt, '────────────', '? for shortcuts'].join(
+    '\r\n'
+  )
+  return `\x1b[H\x1b[2J\x1b]0;${title}\x07\x1b[16;1H${body}\x1b[20;2H`
+}
+
+it('dismisses stacked Antigravity announcement banners with Esc so queued mail delivers on live-idle and statusless panes', async () => {
+  for (const mode of ['live-idle', 'statusless'] as const) {
+    vi.useFakeTimers()
+    const db = createDatabase(`orca-agy-mail-dismiss-banner-${mode}-`)
+    const title = mode === 'live-idle' ? 'agy' : 'Inspect queued mail'
+    const frames = [
+      announcementScreen(['┃ Introducing Gemini 4 Neon', '┃ esc to dismiss'], undefined, title),
+      announcementScreen(
+        [
+          '┃ Auto is now the default agent mode',
+          '┃ Press Shift+Tab to switch agent modes, or change Agent Mode in /config.',
+          '┃ esc to dismiss'
+        ],
+        undefined,
+        title
+      ),
+      composer('>', '? for shortcuts', title)
+    ]
+    let frameIndex = 0
+    const { runtime, write } = await createRuntime(db, {
+      launchAgent: 'antigravity',
+      foregroundProcess: 'agy',
+      size: { cols: 100, rows: 24 }
+    })
+    write.mockImplementation((ptyId: string, data: string) => {
+      if (ptyId === PTY_ID && data === '\x1b' && frameIndex < frames.length - 1) {
+        frameIndex += 1
+        runtime.onPtyData(PTY_ID, frames[frameIndex], frameIndex + 1)
+      }
+      return { outcome: 'accepted' as const }
+    })
+    try {
+      await runtime.listTerminals()
+      runtime.onPtyData(PTY_ID, frames[0], 1)
+      await runtime.serializeMainTerminalBuffer(PTY_ID)
+      await vi.advanceTimersByTimeAsync(4_000)
+
+      const run = createBoundRun(db, `Dismiss stacked banners (${mode})`)
+      const message = insertDirectRunMessage(db, run.id, 'Deliver after banner dismiss')
+      runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+
+      for (let i = 0; i < 6; i += 1) {
+        await runtime.serializeMainTerminalBuffer(PTY_ID)
+        await vi.advanceTimersByTimeAsync(2_500)
+      }
+
+      const escWrites = write.mock.calls.filter(([, payload]) => payload === '\x1b')
+      expect(escWrites).toHaveLength(2)
+      expect(pointerCount(write)).toBe(1)
+      expect(write.mock.calls.filter(([, payload]) => payload === '\r')).toHaveLength(1)
+      expect(db.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
+    } finally {
+      db.close()
+    }
+  }
+})
+
+it('dismisses the banner when the launched-agent foreground probe is inconclusive', async () => {
+  vi.useFakeTimers()
+  const db = createDatabase('orca-agy-mail-dismiss-unknown-foreground-')
+  const frames = [
+    announcementScreen(['┃ Auto is now the default agent mode', '┃ esc to dismiss']),
+    composer('>', '? for shortcuts', 'agy')
+  ]
+  const { runtime, write } = await createRuntime(db, {
+    launchAgent: 'antigravity',
+    foregroundProcess: async () => {
+      throw new Error('foreground unreadable')
+    },
+    size: { cols: 100, rows: 24 }
+  })
+  write.mockImplementation((ptyId: string, data: string) => {
+    if (ptyId === PTY_ID && data === '\x1b') {
+      runtime.onPtyData(PTY_ID, frames[1], 2)
+    }
+    return { outcome: 'accepted' as const }
+  })
+  try {
+    await runtime.listTerminals()
+    runtime.onPtyData(PTY_ID, frames[0], 1)
+    await runtime.serializeMainTerminalBuffer(PTY_ID)
+    await vi.advanceTimersByTimeAsync(4_000)
+    const run = createBoundRun(db, 'Unknown foreground banner')
+    const message = insertDirectRunMessage(db, run.id, 'Deliver after screen-checked dismiss')
+    runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+    for (let i = 0; i < 4; i += 1) {
+      await runtime.serializeMainTerminalBuffer(PTY_ID)
+      await vi.advanceTimersByTimeAsync(2_500)
+    }
+
+    expect(write.mock.calls.filter(([, payload]) => payload === '\x1b')).toHaveLength(1)
+    expect(pointerCount(write)).toBe(1)
+    expect(db.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
+  } finally {
+    db.close()
+  }
+})
+
+const AUTO_MODE_CARD = ['┃ Auto is now the default agent mode', '┃ esc to dismiss']
+
+function escWriteCount(write: { mock: { calls: unknown[][] } }): number {
+  return write.mock.calls.filter(([, payload]) => payload === '\x1b').length
+}
+
+async function createBannerRuntime(prefix: string, foregroundProcess = 'agy') {
+  const db = createDatabase(prefix)
+  const harness = await createRuntime(db, {
+    launchAgent: 'antigravity',
+    foregroundProcess,
+    size: { cols: 100, rows: 24 }
+  })
+  await harness.runtime.listTerminals()
+  return { db, ...harness }
+}
+
+it('does not send Esc to dismiss an announcement banner over a composer draft', async () => {
+  vi.useFakeTimers()
+  const { db, runtime, write } = await createBannerRuntime('orca-agy-mail-dismiss-draft-')
+  try {
+    runtime.onPtyData(PTY_ID, announcementScreen(AUTO_MODE_CARD, '> my draft'), 1)
+    await runtime.serializeMainTerminalBuffer(PTY_ID)
+    await vi.advanceTimersByTimeAsync(4_000)
+    const run = createBoundRun(db, 'Banner over a draft')
+    const message = insertDirectRunMessage(db, run.id, 'Deliverable while a draft is open')
+    runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+    await vi.advanceTimersByTimeAsync(6_000)
+
+    expect(escWriteCount(write)).toBe(0)
+    expect(pointerCount(write)).toBe(0)
+    expect(db.getMessageById(message.id)?.delivered_at).toBeNull()
+  } finally {
+    db.close()
+  }
+})
+
+it('does not send Esc to dismiss an announcement banner for reserved-only mail', async () => {
+  vi.useFakeTimers()
+  const { db, runtime, write } = await createBannerRuntime('orca-agy-mail-dismiss-reserved-')
+  try {
+    runtime.onPtyData(PTY_ID, announcementScreen(AUTO_MODE_CARD), 1)
+    await runtime.serializeMainTerminalBuffer(PTY_ID)
+    await vi.advanceTimersByTimeAsync(4_000)
+    const run = createBoundRun(db, 'Reserved-only mail behind a banner')
+    const reserved = db.insertMessage({
+      from: 'term_worker',
+      to: `run:${run.id}`,
+      subject: 'Reserved question only',
+      type: 'question',
+      runId: run.id,
+      deliveryContract: 'current_delivery'
+    })
+    runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE, new Set(['question']))
+    await vi.advanceTimersByTimeAsync(6_000)
+
+    expect(escWriteCount(write)).toBe(0)
+    expect(db.getMessageById(reserved.id)?.delivered_at).toBeNull()
+  } finally {
+    db.close()
+  }
+})
+
+it('caps Esc dismissals per PTY incarnation when agy repaints the banner after each one', async () => {
+  vi.useFakeTimers()
+  const { db, runtime, write } = await createBannerRuntime('orca-agy-mail-dismiss-cap-')
+  let sequence = 1
+  write.mockImplementation((ptyId: string, data: string) => {
+    if (ptyId === PTY_ID && data === '\x1b') {
+      sequence += 1
+      runtime.onPtyData(PTY_ID, announcementScreen(AUTO_MODE_CARD), sequence)
+    }
+    return { outcome: 'accepted' as const }
+  })
+  try {
+    runtime.onPtyData(PTY_ID, announcementScreen(AUTO_MODE_CARD), 1)
+    await runtime.serializeMainTerminalBuffer(PTY_ID)
+    await vi.advanceTimersByTimeAsync(4_000)
+    const run = createBoundRun(db, 'Banner that ignores Esc')
+    const message = insertDirectRunMessage(db, run.id, 'Deliverable status')
+    runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+    for (let i = 0; i < 10; i += 1) {
+      await vi.advanceTimersByTimeAsync(2_500)
+    }
+    expect(escWriteCount(write)).toBe(5)
+
+    // A fresh trigger or a quiet banner-less paint does not refill the same incarnation's budget.
+    runtime.onPtyData(PTY_ID, composer('>', '? for shortcuts', 'agy'), ++sequence)
+    await runtime.serializeMainTerminalBuffer(PTY_ID)
+    runtime.onPtyData(PTY_ID, announcementScreen(AUTO_MODE_CARD), ++sequence)
+    await runtime.serializeMainTerminalBuffer(PTY_ID)
+    runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+    for (let i = 0; i < 10; i += 1) {
+      await vi.advanceTimersByTimeAsync(2_500)
+    }
+    expect(escWriteCount(write)).toBe(5)
+    expect(pointerCount(write)).toBe(0)
+    expect(db.getMessageById(message.id)?.delivered_at).toBeNull()
+  } finally {
+    db.close()
+  }
+})
+
+it('does not send Esc to a shell in front of a stale agy banner', async () => {
+  vi.useFakeTimers()
+  const { db, runtime, write } = await createBannerRuntime('orca-agy-mail-dismiss-shell-', 'zsh')
+  const readForeground = vi.spyOn(runtime, 'readLaunchedAgentForeground').mockResolvedValue('shell')
+  try {
+    runtime.onPtyData(PTY_ID, announcementScreen(AUTO_MODE_CARD), 1)
+    await runtime.serializeMainTerminalBuffer(PTY_ID)
+    await vi.advanceTimersByTimeAsync(4_000)
+    const run = createBoundRun(db, 'Bare shell with stale agy banner')
+    insertDirectRunMessage(db, run.id, 'Do not send Esc to shell')
+    runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+    await vi.advanceTimersByTimeAsync(6_000)
+
+    expect(readForeground).toHaveBeenCalledWith(PTY_ID, 'antigravity')
+    expect(escWriteCount(write)).toBe(0)
+    expect(pointerCount(write)).toBe(0)
+  } finally {
+    db.close()
+  }
+})
+
+it('sends one Esc for a burst of delivery passes before agy repaints', async () => {
+  vi.useFakeTimers()
+  const { db, runtime, write } = await createBannerRuntime('orca-agy-mail-dismiss-burst-')
+  try {
+    runtime.onPtyData(PTY_ID, announcementScreen(AUTO_MODE_CARD), 1)
+    await runtime.serializeMainTerminalBuffer(PTY_ID)
+    await vi.advanceTimersByTimeAsync(4_000)
+    const run = createBoundRun(db, 'Burst of passes behind a banner')
+    const message = insertDirectRunMessage(db, run.id, 'Deliver once agy repaints')
+    for (let i = 0; i < 4; i += 1) {
+      runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+      await vi.advanceTimersByTimeAsync(5)
+    }
+    expect(escWriteCount(write)).toBe(1)
+
+    runtime.onPtyData(PTY_ID, composer('>', '? for shortcuts', 'agy'), 2)
+    for (let i = 0; i < 4; i += 1) {
+      await runtime.serializeMainTerminalBuffer(PTY_ID)
+      await vi.advanceTimersByTimeAsync(2_500)
+    }
+    expect(escWriteCount(write)).toBe(1)
+    expect(pointerCount(write)).toBe(1)
+    expect(db.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
+  } finally {
+    db.close()
+  }
+})

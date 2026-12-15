@@ -1,4 +1,5 @@
-import { rmSync } from 'node:fs'
+import { readFileSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   WRITE_ACCEPTED,
@@ -42,8 +43,24 @@ const TITLES = {
   codex: { working: '⠋ Codex', idle: 'Codex done' },
   opencode: { working: '⠋ OpenCode', idle: 'OpenCode ready' }
 }
+const AGY_FIXTURES = join(__dirname, '..', '..', '..', '__fixtures__')
+const AGY_BUSY_SCREEN = readFileSync(join(AGY_FIXTURES, 'antigravity-busy-mid-turn.txt'), 'utf8')
+const AGY_IDLE_SCREEN = readFileSync(join(AGY_FIXTURES, 'antigravity-busy-turn-ended.txt'), 'utf8')
+const AGY_RULE = '─'.repeat(60)
+const AGY_QUESTION_MENU = [
+  '\x1b[H\x1b[2J\x1b[10;1H',
+  AGY_RULE,
+  '> Use ask_question to pick a color',
+  'Question',
+  AGY_RULE,
+  'Question 1/1: Pick a color:',
+  '> 1. Red',
+  '  2. Blue',
+  '  ↑/↓ Navigate · enter Select · esc Skip',
+  'esc to cancel'
+].join('\r\n')
 
-type Agent = keyof typeof TITLES
+type Agent = keyof typeof TITLES | 'antigravity'
 type Runtime = Awaited<ReturnType<typeof createRuntime>>['runtime']
 type Rig = Awaited<ReturnType<typeof setUp>>
 
@@ -75,8 +92,11 @@ async function startRuntime(
   foregroundObservation = true,
   hookRows: AgentStatusIpcPayload[] = []
 ) {
+  const foreground = agent === 'antigravity' ? 'agy' : agent
   const { runtime } = await createRuntime(db, {
     launchAgent: agent,
+    foregroundProcess: foreground,
+    ...(agent === 'antigravity' ? { size: { cols: 120, rows: 40 } } : {}),
     getPublicAgentStatusSnapshotForPane: () => hookRows
   })
   const writes: { ptyId: string; data: string }[] = []
@@ -91,11 +111,12 @@ async function startRuntime(
       return (await settle?.(data)) ?? WRITE_ACCEPTED
     },
     kill: vi.fn(),
-    getForegroundProcess: async () => agent,
+    getForegroundProcess: async () => foreground,
+    ...(agent === 'antigravity' ? { getSize: () => ({ cols: 120, rows: 40 }) } : {}),
     supportsForegroundObservation: () => foregroundObservation,
     listProcesses,
     inspectProcess: async (ptyId) => ({
-      foregroundProcess: agent,
+      foregroundProcess: foreground,
       hasChildProcesses: true,
       foregroundObservation: {
         ptyId,
@@ -106,7 +127,7 @@ async function startRuntime(
         verdict: 'observed',
         source: 'pty-master',
         foregroundKind: 'non-shell',
-        processName: agent
+        processName: foreground
       }
     })
   })
@@ -116,17 +137,22 @@ async function startRuntime(
   )
   await runtime.listTerminals()
   const title = async (ptyId: string, state: 'working' | 'idle' | 'permission') => {
+    if (agent === 'antigravity') {
+      return
+    }
     const text = state === 'permission' ? `${agent} action required` : TITLES[agent][state]
     runtime.onPtyData(ptyId, `\x1b]0;${text}\x07`, 1)
     await runtime.serializeMainTerminalBuffer(ptyId)
   }
   const typed = (ptyId = PTY_ID) =>
     writes.filter((write) => write.ptyId === ptyId).map((write) => write.data)
-  await title(PTY_ID, 'working')
+  if (agent !== 'antigravity') {
+    await title(PTY_ID, 'working')
+  }
   return { runtime, title, typed, listProcesses }
 }
 
-/** One Claude or Codex worker terminal mid-turn on a Dispatch of the coordinator's Run. */
+/** One Claude, Codex, OpenCode, or Antigravity worker terminal mid-turn on a Dispatch of the coordinator's Run. */
 async function setUp(
   agent: Agent,
   options: {
@@ -198,6 +224,24 @@ function workingHookRow(startedAt: number): AgentStatusIpcPayload {
     prompt: '',
     receivedAt: startedAt,
     stateStartedAt: startedAt
+  }
+}
+
+function agyHookRow(
+  state: 'working' | 'done',
+  at: number,
+  turnStartedAt?: number
+): AgentStatusIpcPayload {
+  return {
+    paneKey: PANE_KEY,
+    terminalHandle: TERMINAL_HANDLE,
+    connectionId: null,
+    agentType: 'antigravity',
+    state,
+    prompt: '',
+    receivedAt: at,
+    stateStartedAt: at,
+    ...(turnStartedAt !== undefined ? { turnStartedAt } : {})
   }
 }
 
@@ -598,6 +642,191 @@ posix('send --interrupt to a terminal worker mid-turn', () => {
       expect(pointers(rig.typed())).toBe(1)
     } finally {
       rig.db.close()
+    }
+  })
+
+  it('antigravity: presses Esc once mid-turn via live OSC 7501 without hooks, holds pointer, then delivers on idle', async () => {
+    const { db, runtime, send, typed } = await setUp('antigravity')
+    try {
+      runtime.onPtyData(PTY_ID, `\x1b]7501;state=working:app=antigravity\x07${AGY_BUSY_SCREEN}`, 1)
+      await runtime.serializeMainTerminalBuffer(PTY_ID)
+      await vi.advanceTimersByTimeAsync(1_000)
+
+      await expect(send(true)).resolves.toMatchObject({ interrupt: 'stop requested' })
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect(typed()).toEqual([ESC])
+
+      runtime.onPtyData(PTY_ID, `\x1b]7501;state=idle:app=antigravity\x07${AGY_IDLE_SCREEN}`, 2)
+      await runtime.serializeMainTerminalBuffer(PTY_ID)
+      await vi.advanceTimersByTimeAsync(3_000)
+      expect(stops(typed())).toBe(1)
+      expect(pointers(typed())).toBe(1)
+      expect(typed().at(-1)).toBe('\r')
+    } finally {
+      db.close()
+    }
+  })
+
+  it.each([
+    [
+      'title-only working without OSC 7501 or hook',
+      `\x1b]0;agy working on auth\x07${AGY_BUSY_SCREEN}`,
+      (): AgentStatusIpcPayload[] => []
+    ],
+    [
+      'idle composer even under OSC 7501 working',
+      `\x1b]7501;state=working:app=antigravity\x07${AGY_IDLE_SCREEN}`,
+      (): AgentStatusIpcPayload[] => []
+    ],
+    [
+      'explicit OSC 7501 blocked overriding a stale working hook row',
+      `\x1b]7501;state=blocked:kind=question:app=antigravity\x07${AGY_BUSY_SCREEN}`,
+      (): AgentStatusIpcPayload[] => [agyHookRow('working', Date.now(), Date.now())]
+    ]
+  ] as const)('antigravity: presses no Esc on %s', async (_label, stream, makeHooks) => {
+    const hookRows: AgentStatusIpcPayload[] = []
+    const { db, runtime, send, typed } = await setUp('antigravity', { hookRows })
+    try {
+      await vi.advanceTimersByTimeAsync(1_000)
+      hookRows.push(...makeHooks())
+      runtime.onPtyData(PTY_ID, stream, 1)
+      await runtime.serializeMainTerminalBuffer(PTY_ID)
+      await vi.advanceTimersByTimeAsync(1_000)
+
+      await expect(send(true)).resolves.toMatchObject({
+        interrupt: 'not available for this agent (delivered as normal mail)'
+      })
+      await vi.advanceTimersByTimeAsync(3_000)
+      expect(stops(typed())).toBe(0)
+    } finally {
+      db.close()
+    }
+  })
+
+  it('antigravity: aborts without Esc if an ask_question menu paints during the foreground read', async () => {
+    const { db, runtime, send, typed } = await setUp('antigravity')
+    const read = runtime.readLaunchedAgentForeground.bind(runtime)
+    let finishRead = () => {}
+    vi.spyOn(runtime, 'readLaunchedAgentForeground').mockImplementationOnce(
+      (...args) =>
+        new Promise((resolve) => {
+          finishRead = () => resolve(read(...args))
+        })
+    )
+    try {
+      runtime.onPtyData(PTY_ID, `\x1b]7501;state=working:app=antigravity\x07${AGY_BUSY_SCREEN}`, 1)
+      await runtime.serializeMainTerminalBuffer(PTY_ID)
+      await vi.advanceTimersByTimeAsync(1_000)
+
+      await expect(send(true)).resolves.toMatchObject({ interrupt: 'stop requested' })
+      runtime.onPtyData(PTY_ID, AGY_QUESTION_MENU, 2)
+      finishRead()
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(stops(typed())).toBe(0)
+    } finally {
+      db.close()
+    }
+  })
+
+  it('antigravity: arms across 1-chunk lag, re-checks foreground after catch-up, and unspends on abort', async () => {
+    const { db, runtime, send, typed } = await setUp('antigravity')
+    const read = runtime.readLaunchedAgentForeground.bind(runtime)
+    const origWaiter = runtime.hasMessageWaiterFor.bind(runtime)
+    let seq = 1
+    let exactProbe = 0
+    vi.spyOn(runtime, 'hasMessageWaiterFor').mockImplementation((mailbox, type) => {
+      // Queue a repaint synchronously right before arming so headless lags by 1 chunk.
+      runtime.onPtyData(PTY_ID, '\x1b[s\x1b[1;1H\x1b[u', ++seq)
+      return origWaiter(mailbox, type)
+    })
+    vi.spyOn(runtime, 'readLaunchedAgentForeground').mockImplementation(
+      async (ptyId, agent, exact) => {
+        if (!exact) {
+          return read(ptyId, agent)
+        }
+        exactProbe += 1
+        if (exactProbe === 1 || exactProbe === 3) {
+          const result = await read(ptyId, agent, exact)
+          // Queue a repaint so catchUpTrustedScreen must wait and re-check foreground.
+          runtime.onPtyData(PTY_ID, '\x1b[s\x1b[1;1H\x1b[u', ++seq)
+          return result
+        }
+        // Second exact probe runs after catchUpTrustedScreen; a child taking foreground aborts without Esc.
+        return exactProbe === 2 ? 'unknown' : read(ptyId, agent, exact)
+      }
+    )
+    try {
+      runtime.onPtyData(
+        PTY_ID,
+        `\x1b]7501;state=working:app=antigravity\x07${AGY_BUSY_SCREEN}`,
+        seq
+      )
+      await runtime.serializeMainTerminalBuffer(PTY_ID)
+      await vi.advanceTimersByTimeAsync(1_000)
+
+      await expect(send(true)).resolves.toMatchObject({ interrupt: 'stop requested' })
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(stops(typed())).toBe(0)
+
+      await expect(send(true, 'Retry after child exits')).resolves.toMatchObject({
+        interrupt: 'stop requested'
+      })
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(stops(typed())).toBe(1)
+    } finally {
+      db.close()
+    }
+  })
+
+  it('antigravity: presses Esc once on a hook-only working turn without OSC 7501 and delivers once the hook finishes', async () => {
+    const hookRows: AgentStatusIpcPayload[] = []
+    const { db, runtime, send, typed } = await setUp('antigravity', { hookRows })
+    try {
+      await vi.advanceTimersByTimeAsync(1_000)
+      hookRows.push(agyHookRow('working', Date.now(), Date.now()))
+      runtime.onPtyData(PTY_ID, AGY_BUSY_SCREEN, 1)
+      await runtime.serializeMainTerminalBuffer(PTY_ID)
+      await vi.advanceTimersByTimeAsync(1_000)
+
+      await expect(send(true)).resolves.toMatchObject({ interrupt: 'stop requested' })
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect(typed()).toEqual([ESC])
+
+      hookRows.splice(0, hookRows.length, agyHookRow('done', Date.now()))
+      runtime.onPtyData(PTY_ID, AGY_IDLE_SCREEN, 2)
+      await runtime.serializeMainTerminalBuffer(PTY_ID)
+      await vi.advanceTimersByTimeAsync(4_000)
+      expect(stops(typed())).toBe(1)
+      expect(pointers(typed())).toBe(1)
+      expect(typed().at(-1)).toBe('\r')
+    } finally {
+      db.close()
+    }
+  })
+
+  it('antigravity: hook-only mode refuses Esc when turnStartedAt is missing or predates mid-turn input', async () => {
+    const hookRows: AgentStatusIpcPayload[] = []
+    const { db, runtime, send, typed } = await setUp('antigravity', { hookRows })
+    try {
+      const turnStartedAt = Date.now()
+      runtime.onPtyData(PTY_ID, AGY_BUSY_SCREEN, 1)
+      await runtime.serializeMainTerminalBuffer(PTY_ID)
+      await vi.advanceTimersByTimeAsync(500)
+      runtime.terminalRunFacts.recordInput(PTY_ID, 'driving', 'queued')
+      await vi.advanceTimersByTimeAsync(30_000)
+      const resumedAt = Date.now()
+      hookRows.splice(0, hookRows.length, agyHookRow('working', resumedAt))
+      await expect(send(true)).resolves.toMatchObject({
+        interrupt: 'not available for this agent (delivered as normal mail)'
+      })
+      hookRows.splice(0, hookRows.length, agyHookRow('working', resumedAt, turnStartedAt))
+      await expect(send(true)).resolves.toMatchObject({
+        interrupt: 'not available for this agent (delivered as normal mail)'
+      })
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect(stops(typed())).toBe(0)
+    } finally {
+      db.close()
     }
   })
 })

@@ -20,9 +20,10 @@ import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
 import { getBrowserSitePermissionsSearchEntry } from './browser-site-permissions-search'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { translateBrowserSessionProfileLabel } from '@/lib/browser/profiles/browser-session-profile-label'
+import { appStoreActions } from '@/store/actions'
 
 // Permissions in prompt order, then apps by scheme; apps can't be blocked, only asked again.
 function sitePermissionRows(
@@ -60,29 +61,30 @@ function SitePermissionRow({
   onChange: (permission: BrowserSitePermissionKey, value: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const decision = entry.decisions[permission]
+  const allowLabel = t('settings.browser.sitePermissions.allow', 'Allow')
+  const blockLabel = t('settings.browser.sitePermissions.block', 'Block')
+  const askLabel = t('settings.browser.sitePermissions.ask', 'Ask again')
+  const selectedDecisionLabel =
+    decision === 'allow' ? allowLabel : decision === 'block' ? blockLabel : undefined
   return (
     <SettingsRow
-      label={label}
+      label={<span className="min-w-0 wrap-break-word">{label}</span>}
       control={
-        <Select
-          value={entry.decisions[permission]}
-          onValueChange={(value) => onChange(permission, value)}
-        >
-          <SelectTrigger size="sm" className="w-28" aria-label={label}>
-            <SelectValue />
+        <Select value={decision} onValueChange={(value) => onChange(permission, value)}>
+          <SelectTrigger size="sm" className="min-w-28 max-w-full" aria-label={label}>
+            {selectedDecisionLabel ? (
+              <SelectValue className="min-w-0">
+                <span className="min-w-0 truncate">{selectedDecisionLabel}</span>
+              </SelectValue>
+            ) : (
+              <SelectValue />
+            )}
           </SelectTrigger>
           <SelectContent align="end">
-            <SelectItem value="allow">
-              {t('settings.browser.sitePermissions.allow', 'Allow')}
-            </SelectItem>
-            {canBlock ? (
-              <SelectItem value="block">
-                {t('settings.browser.sitePermissions.block', 'Block')}
-              </SelectItem>
-            ) : null}
-            <SelectItem value="ask">
-              {t('settings.browser.sitePermissions.ask', 'Ask again')}
-            </SelectItem>
+            <SelectItem value="allow">{allowLabel}</SelectItem>
+            {canBlock ? <SelectItem value="block">{blockLabel}</SelectItem> : null}
+            <SelectItem value="ask">{askLabel}</SelectItem>
           </SelectContent>
         </Select>
       }
@@ -95,9 +97,12 @@ const NO_PROFILES: readonly BrowserSessionProfile[] = []
 /** Remembered answers live on this computer, so only its own browser profiles are listed. */
 export function BrowserSitePermissionsSetting(): React.JSX.Element {
   const t = useTranslate()
-  const profiles =
-    useAppStore((s) => s.browserSessionProfilesByHostId[LOCAL_EXECUTION_HOST_ID]) ?? NO_PROFILES
-  const fetchBrowserSessionProfiles = useAppStore((s) => s.fetchBrowserSessionProfiles)
+  const profiles = useAppStoreEntry(
+    'browserSessionProfilesByHostId',
+    LOCAL_EXECUTION_HOST_ID,
+    (entry) => entry ?? NO_PROFILES
+  )
+  const fetchBrowserSessionProfiles = appStoreActions.fetchBrowserSessionProfiles
   const [selectedProfileId, setSelectedProfileId] = useState('default')
   const profileId = profiles.some((profile) => profile.id === selectedProfileId)
     ? selectedProfileId
@@ -109,6 +114,11 @@ export function BrowserSitePermissionsSetting(): React.JSX.Element {
   } | null>(null)
   const entries = loaded?.profileId === profileId ? loaded.entries : null
   const searchEntry = getBrowserSitePermissionsSearchEntry()
+  const selectedProfile =
+    profiles.length > 1 ? profiles.find((profile) => profile.id === profileId) : undefined
+  const selectedProfileLabel = selectedProfile
+    ? translateBrowserSessionProfileLabel(selectedProfile.label, selectedProfile.id, t)
+    : undefined
 
   // Startup may load server profiles; this computer’s permissions need local profiles explicitly.
   useEffect(() => {
@@ -151,25 +161,36 @@ export function BrowserSitePermissionsSetting(): React.JSX.Element {
   }
 
   return (
-    <SearchableSetting id="browser-site-permissions" {...searchEntry} className="space-y-3 py-3">
-      <div className="flex items-center justify-between gap-3">
-        <div className="space-y-0.5">
-          <Label>{searchEntry.title}</Label>
+    <SearchableSetting
+      id="browser-site-permissions"
+      {...searchEntry}
+      className="@container/site-permissions space-y-3 py-3"
+    >
+      <div className="flex flex-col gap-x-3 gap-y-2 @[26rem]/site-permissions:flex-row @[26rem]/site-permissions:items-center @[26rem]/site-permissions:justify-between">
+        <div className="min-w-0 flex-1 space-y-0.5">
+          <Label className="block wrap-break-word">{searchEntry.title}</Label>
           <p className="text-xs text-muted-foreground">{searchEntry.description}</p>
         </div>
         {profiles.length > 1 ? (
           <Select value={profileId} onValueChange={setSelectedProfileId}>
             <SelectTrigger
               size="sm"
-              className="max-w-48 shrink-0"
+              className="max-w-full min-w-0 shrink-0 self-start @[26rem]/site-permissions:max-w-48 @[26rem]/site-permissions:self-auto"
+              title={selectedProfileLabel}
               aria-label={t('settings.browser.sitePermissions.profile', 'Browser profile')}
             >
-              <SelectValue />
+              {selectedProfileLabel ? (
+                <SelectValue className="min-w-0">
+                  <span className="min-w-0 truncate">{selectedProfileLabel}</span>
+                </SelectValue>
+              ) : (
+                <SelectValue />
+              )}
             </SelectTrigger>
             <SelectContent align="end">
               {profiles.map((profile) => (
                 <SelectItem key={profile.id} value={profile.id}>
-                  {translateBrowserSessionProfileLabel(profile.label, profile.id)}
+                  {translateBrowserSessionProfileLabel(profile.label, profile.id, t)}
                 </SelectItem>
               ))}
             </SelectContent>

@@ -5,6 +5,7 @@ import {
   getConfiguredBranchRemoteUpstream,
   hasConfiguredBranchPushTarget
 } from './git-configured-branch-target'
+import { resolveConfiguredGitPushTarget } from './git-push-target-resolution'
 import { splitRemoteBranchName } from './git-remote-branch-name'
 import { parseGitRevListAheadBehindCounts } from '../refs/git-rev-list-output'
 import { iterateProcessOutputLines } from '../../process-observation/process-output-field-scanner'
@@ -112,9 +113,10 @@ async function remoteTrackingRefExists(
 
 async function resolveEffectiveGitUpstreamForBranch(
   runGit: GitCommandRunner,
-  currentBranchName: string | null
+  currentBranchName: string | null,
+  preloadedConfigured: EffectiveGitUpstream | null
 ): Promise<EffectiveGitUpstream | null> {
-  let configured = await getConfiguredUpstream(runGit)
+  let configured = preloadedConfigured
 
   if (configured) {
     if (
@@ -180,7 +182,11 @@ export async function resolveEffectiveGitUpstream(
   execGit: GitCommandRunner
 ): Promise<EffectiveGitUpstream | null> {
   const runGit = createGitConfigSnapshotRunner(execGit)
-  return resolveEffectiveGitUpstreamForBranch(runGit, await getGitCurrentBranchName(runGit))
+  const [currentBranchName, configured] = await Promise.all([
+    getGitCurrentBranchName(runGit),
+    getConfiguredUpstream(runGit)
+  ])
+  return resolveEffectiveGitUpstreamForBranch(runGit, currentBranchName, configured)
 }
 
 export async function getEffectiveGitUpstreamStatus(
@@ -188,8 +194,11 @@ export async function getEffectiveGitUpstreamStatus(
   probeDivergedUpstream?: (upstreamName: string) => Promise<DivergedUpstreamProbe>
 ): Promise<GitUpstreamStatus> {
   const runGit = createGitConfigSnapshotRunner(execGit)
-  const currentBranchName = await getGitCurrentBranchName(runGit)
-  const upstream = await resolveEffectiveGitUpstreamForBranch(runGit, currentBranchName)
+  const [currentBranchName, configured] = await Promise.all([
+    getGitCurrentBranchName(runGit),
+    getConfiguredUpstream(runGit)
+  ])
+  const upstream = await resolveEffectiveGitUpstreamForBranch(runGit, currentBranchName, configured)
   if (!upstream) {
     const hasConfiguredPushTarget = currentBranchName
       ? await hasConfiguredBranchPushTarget(runGit, currentBranchName)
@@ -202,14 +211,45 @@ export async function getEffectiveGitUpstreamStatus(
     }
   }
 
-  return getGitUpstreamStatusForUpstreamName(runGit, upstream.upstreamName, probeDivergedUpstream)
+  return getGitUpstreamStatusForUpstreamName(
+    runGit,
+    upstream.upstreamName,
+    probeDivergedUpstream,
+    currentBranchName ?? undefined
+  )
+}
+
+/** Uses the resolver plain Push uses; first-publish, refusals and read errors count as elsewhere. */
+async function pushDestinationIsUpstream(
+  runGit: GitCommandRunner,
+  branch: string,
+  upstreamName: string
+): Promise<boolean> {
+  // A status read never goes to the network; an answer that needs ls-remote counts as unknown.
+  let neededNetwork = false
+  const localOnly: GitCommandRunner = (args) => {
+    if (args[0] === 'ls-remote') {
+      neededNetwork = true
+      return Promise.reject(new Error('ls-remote skipped during status read'))
+    }
+    return runGit(args)
+  }
+  const target = await resolveConfiguredGitPushTarget(localOnly).catch(() => null)
+  if (neededNetwork || target?.kind !== 'target') {
+    return false
+  }
+  const remoteBranch = target.refspec === 'HEAD' ? branch : target.refspec.replace(/^HEAD:/, '')
+  const destination = `${target.remote}/${remoteBranch}`
+  // Git abbreviates as remotes/<remote>/<branch> when a local branch shares that name.
+  return upstreamName === destination || upstreamName === `remotes/${destination}`
 }
 
 /** Refresh ahead/behind with one rev-list when branch/config-derived upstream resolution is already cached. */
 export async function getGitUpstreamStatusForUpstreamName(
   runGit: GitCommandRunner,
   upstreamName: string,
-  probeDivergedUpstream?: (upstreamName: string) => Promise<DivergedUpstreamProbe>
+  probeDivergedUpstream?: (upstreamName: string) => Promise<DivergedUpstreamProbe>,
+  currentBranchName?: string
 ): Promise<GitUpstreamStatus> {
   const { stdout } = await runGit(['rev-list', '--left-right', '--count', `HEAD...${upstreamName}`])
   const counts = parseGitRevListAheadBehindCounts(stdout)
@@ -224,6 +264,11 @@ export async function getGitUpstreamStatusForUpstreamName(
     counts.ahead > 0 && counts.behind > 0 && probeDivergedUpstream
       ? await probeDivergedUpstream(upstreamName)
       : undefined
+  // Config reads come from the caller's config snapshot, and only twins need to know where Force Push lands.
+  const pushesToUpstream =
+    diverged?.hasPatchIdCollision === true && currentBranchName
+      ? await pushDestinationIsUpstream(runGit, currentBranchName, upstreamName)
+      : false
 
   return {
     hasUpstream: true,
@@ -232,7 +277,12 @@ export async function getGitUpstreamStatusForUpstreamName(
     behind: counts.behind,
     ...(diverged
       ? {
-          behindCommitsArePatchEquivalent: diverged.behindCommitsArePatchEquivalent,
+          ...(diverged.behindCommitsArePatchEquivalent !== undefined
+            ? { behindCommitsArePatchEquivalent: diverged.behindCommitsArePatchEquivalent }
+            : {}),
+          ...(diverged.hasPatchIdCollision ? { hasPatchIdCollision: true } : {}),
+          ...(pushesToUpstream ? { pushesToUpstream: true } : {}),
+          ...(diverged.headOid ? { headOid: diverged.headOid } : {}),
           ...(diverged.upstreamOid ? { upstreamOid: diverged.upstreamOid } : {})
         }
       : {})

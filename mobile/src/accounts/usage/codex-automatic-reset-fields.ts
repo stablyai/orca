@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import * as z from 'zod'
 
 const AutomaticResetStatusSchema = z
   .enum(['reset', 'nothingToReset', 'noCredit', 'alreadyRedeemed', 'retrying', 'offerChanged'])

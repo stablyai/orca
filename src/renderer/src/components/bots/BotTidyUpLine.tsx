@@ -1,7 +1,6 @@
 // The quiet Home Chat line a tidy-up that changed something leaves; its change count opens the review.
 import { useCardBot } from '@/lib/bot-catalog'
 import { useState } from 'react'
-import { openBotSettings } from '@/components/bots/bot-settings-open'
 import { BotTidyUpReview } from '@/components/bots/BotTidyUpReview'
 import { useBotTidyUp } from '@/components/bots/use-bot-tidy-up'
 import { useTranslate } from '@/i18n/use-translate'
@@ -22,10 +21,6 @@ function Review({
       open
       onOpenChange={(open) => !open && onClose()}
       onUndo={() => view.last?.rowId && void undo(view.last.rowId)}
-      onOpenHistory={() => {
-        onClose()
-        openBotSettings(botId, 'memory-history')
-      }}
     />
   ) : null
 }

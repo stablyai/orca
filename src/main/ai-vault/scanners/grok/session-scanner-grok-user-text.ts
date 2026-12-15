@@ -22,6 +22,14 @@ export function extractGrokFirstUserPromptText(value: unknown): string | null {
   return trimmed
 }
 
+/** Grok writes bootstrap context and synthetic rows with the user role; neither is a prompt. */
+export function isGrokNonPromptUserRecord(record: Record<string, unknown>, content: unknown) {
+  return (
+    (typeof record.synthetic_reason === 'string' && record.synthetic_reason.trim().length > 0) ||
+    (flattenGrokUserContent(content) !== null && extractGrokFirstUserPromptText(content) === null)
+  )
+}
+
 function flattenGrokUserContent(value: unknown): string | null {
   if (typeof value === 'string') {
     return value

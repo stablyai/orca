@@ -1,4 +1,3 @@
-import { net } from 'electron'
 import {
   findInstallerAssetName,
   getReleaseRepoForChannel,
@@ -10,6 +9,7 @@ import {
   type ReleaseChannel
 } from '../../../shared/updater/release-channel'
 import { parseRetryAfterHeaderMs } from '../../../shared/network/retry-after-header'
+import { getMainHttpClient } from '../../network/http-client'
 import {
   getGhRateLimitBlockedUntilMs,
   recordGhPrimaryRateLimit
@@ -42,7 +42,7 @@ function fetchReleases(
   if (token) {
     headers.Authorization = `Bearer ${token}`
   }
-  return net.fetch(getReleasesApiUrl(repo, page), {
+  return getMainHttpClient().fetch(getReleasesApiUrl(repo, page), {
     headers,
     signal: budget
       ? AbortSignal.any([AbortSignal.timeout(FETCH_TIMEOUT_MS), budget])
@@ -150,7 +150,7 @@ function parseReleaseEntry(
   if (
     requiredAsset
       ? !assetNames.includes(requiredAsset)
-      : !hasInstallableArtifactForPlatform(platform, assetNames, arch)
+      : !hasInstallableArtifactForPlatform(platform, assetNames, arch, channel)
   ) {
     return null
   }

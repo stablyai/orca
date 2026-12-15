@@ -6,7 +6,6 @@ import type {
   LayoutApplyReply
 } from '../../../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WindowTabCreateReply } from '../../../../../../shared/rpc-contract/terminal/window-tab-start-params'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import { isSupportedWindowsShellOverride } from '../../../../../../shared/shell/launch/windows-terminal-shell'
@@ -29,9 +28,6 @@ type StartStore = {
 
 /** Whether main starts this tab's first terminal: a local, plain tab with no terminal yet. */
 export function windowTabStartsInMain(state: AppState, tab: TerminalTab): boolean {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return false
-  }
   return !tab.ptyId && tabStartRunsInMain(state, tab, state.pendingStartupByTabId[tab.id])
 }
 
@@ -40,9 +36,6 @@ export function windowTabStartsInMain(state: AppState, tab: TerminalTab): boolea
  * the switch off, so main only writes it. A startup or window-only cwd rides the one create call.
  */
 export function windowTabStartsAtFirstConnect(state: AppState, tab: TerminalTab): boolean {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return false
-  }
   return (
     tab.worktreeId !== state.activeWorktreeId &&
     state.pendingStartupByTabId[tab.id] === undefined &&
@@ -57,9 +50,6 @@ export function tabStartRunsInMain(
   tab: Pick<TerminalTab, 'worktreeId' | 'forceHostRuntime' | 'shellOverride'>,
   startup: Parameters<typeof startupNeedsWindowSpawn>[0]
 ): boolean {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return false
-  }
   return (
     !tab.forceHostRuntime &&
     // SSH and WSL starts keep the window's spawn and its prompts until L252.
@@ -90,9 +80,6 @@ export function askMainToStartWindowTab(
   leafId: string,
   startup: TabStartup | undefined
 ): void {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return
-  }
   askMainToStartPane(makePaneKey(tabId, leafId))
   handStartupToMain(worktreeId, tabId, startup)
 }
@@ -103,9 +90,6 @@ export function windowStartsWindowTab(
   leafId: string,
   startup: TabStartup | undefined
 ): void {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return
-  }
   giveWindowTabStartBack(tab, makePaneKey(tab.id, leafId), startup)
 }
 
@@ -119,9 +103,6 @@ export function createWindowTabInMain(
   command: CommandOf<'createTerminalTab'> & { tabId: string; leafId: string },
   startup: TabStartup | undefined
 ): Promise<LayoutApplyReply> {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return Promise.resolve({ ok: false, code: 'host_not_owned' })
-  }
   const state = store.getState()
   const { leafId } = command
   const paneKey = makePaneKey(tab.id, leafId)

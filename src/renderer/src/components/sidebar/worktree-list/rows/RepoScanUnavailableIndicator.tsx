@@ -8,7 +8,16 @@ import {
 } from '../../../repo/toolchain/repo-scan-failure'
 import { selectDetectedWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { wslHostsAvailable } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
-import { selectRepoOnTurnedOffWslHost } from './repo-wsl-hosts-turned-off'
+import {
+  selectRepoOnTurnedOffWslHost,
+  selectRepoStoppedWslHostDistro,
+  selectRepoWslHostEnvironmentId
+} from './repo-wsl-hosts-turned-off'
+import {
+  getRepoExecutionHostId,
+  parseExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import { useWslBridgeOfflineDistro } from '@/components/wsl-move/use-wsl-bridge-offline-distro'
 
 const LazyRepoWslDistroStoppedIndicator = lazyWithRetry(
   () =>
@@ -26,6 +35,14 @@ const LazyRepoWslHostsTurnedOffIndicator = lazyWithRetry(
   { reloadKey: 'repo-wsl-hosts-turned-off-indicator' }
 )
 
+const LazyRepoWslBridgeOfflineIndicator = lazyWithRetry(
+  () =>
+    import('./RepoWslBridgeOfflineIndicator').then((module) => ({
+      default: module.RepoWslBridgeOfflineIndicator
+    })),
+  { reloadKey: 'repo-wsl-bridge-offline-indicator' }
+)
+
 const LazyRepoScanUnavailableBadge = lazyWithRetry(
   () =>
     import('./RepoScanUnavailableBadge').then((module) => ({
@@ -38,6 +55,18 @@ const LazyRepoScanUnavailableBadge = lazyWithRetry(
 export function RepoScanUnavailableIndicator({ repo }: { repo: Repo }): React.JSX.Element | null {
   const detected = useAppStore((s) => selectDetectedWorktreesByRepo(s)[repo.id])
   const wslHostsTurnedOff = useAppStore((s) => selectRepoOnTurnedOffWslHost(s, repo))
+  const hostId = useAppStore((s) => selectRepoWslHostEnvironmentId(s, repo))
+  const stoppedHostDistro = useAppStore((s) => selectRepoStoppedWslHostDistro(s, repo))
+  const offlineDistro = useWslBridgeOfflineDistro(repo)
+  const host = parseExecutionHostId(getRepoExecutionHostId(repo))
+  // Offline outranks a stopped distro: starting it would bring nothing back.
+  if (offlineDistro) {
+    return (
+      <React.Suspense fallback={null}>
+        <LazyRepoWslBridgeOfflineIndicator repo={repo} distro={offlineDistro} />
+      </React.Suspense>
+    )
+  }
   if (detected && !detected.authoritative && detected.wslDistroStopped) {
     return (
       <React.Suspense fallback={null}>
@@ -45,11 +74,23 @@ export function RepoScanUnavailableIndicator({ repo }: { repo: Repo }): React.JS
       </React.Suspense>
     )
   }
-  // Why: a stopped distro is the more specific explanation, so it wins over the turned-off hint.
-  if (wslHostsTurnedOff && wslHostsAvailable()) {
+  // Why: a WSL host project's stop comes from main's host status; the local scanner never sees it.
+  if (hostId && stoppedHostDistro) {
     return (
       <React.Suspense fallback={null}>
-        <LazyRepoWslHostsTurnedOffIndicator />
+        <LazyRepoWslDistroStoppedIndicator
+          repo={repo}
+          notRunning={{ distro: stoppedHostDistro, state: 'stopped' }}
+          hostEnvironmentId={hostId}
+        />
+      </React.Suspense>
+    )
+  }
+  // Why: a stopped distro is the more specific explanation, so it wins over the turned-off hint.
+  if (wslHostsTurnedOff && host?.kind === 'runtime' && wslHostsAvailable()) {
+    return (
+      <React.Suspense fallback={null}>
+        <LazyRepoWslHostsTurnedOffIndicator environmentId={host.environmentId} />
       </React.Suspense>
     )
   }

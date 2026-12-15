@@ -11,7 +11,6 @@ import {
   Plus
 } from 'lucide-react-native'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
-import { TUI_AGENT_DISPLAY_NAMES } from '../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
 import { agentTypeToIconAgent } from '../../../../src/shared/agent-status/presentation/agent-type-icon-agent'
 import { formatAgentTypeLabel } from '../../../../src/shared/agent-status/presentation/agent-type-label'
 import type { BotItemActivityEntry } from '../../../../src/shared/bots/bot-item-activity'
@@ -27,13 +26,7 @@ export function MobileBotItemActivityIcon({ entry, size }: { entry: LineEntry; s
     if (entry.phase === 'started') {
       const agent = agentTypeToIconAgent(entry.link.agent)
       return agent ? (
-        <View
-          accessible
-          accessibilityRole="image"
-          accessibilityLabel={
-            agent === 'dsb' ? formatAgentTypeLabel(agent) : TUI_AGENT_DISPLAY_NAMES[agent]
-          }
-        >
+        <View accessible accessibilityRole="image" accessibilityLabel={formatAgentTypeLabel(agent)}>
           <MobileAgentIcon agentId={agent} size={size} />
         </View>
       ) : (

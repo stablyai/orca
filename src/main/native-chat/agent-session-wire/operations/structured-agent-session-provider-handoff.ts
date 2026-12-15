@@ -1,13 +1,14 @@
 // Budgeted context handoff and option/permission sanitization for in-chat harness switches.
 import { readAgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
 
+import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
-  AGENT_JOURNAL_THREAD_SCOPE,
-  type AgentJournalMessageItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+  agentJournalItemKey,
+  agentJournalSubmissionKey
+} from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION,
+  providerSwitchDividerItemId,
   type AgentSessionProviderHandoff
 } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import {
@@ -17,6 +18,7 @@ import {
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { isAgentSessionInteractionMode } from '../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
+import { isAgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import {
   agentChatPermissionModes,
@@ -24,10 +26,7 @@ import {
 } from '../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import { projectStructuredAgentSessionMessages } from '../../../../shared/agent-session/view/structured-agent-session-message-projection'
 import { buildAgentSessionHandoffContext } from '../../../../shared/native-chat/transcript/agent-session-handoff-context'
-import {
-  agentSessionSendCarriesStoppedHistory,
-  messageWords
-} from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
+import { formatAgentSessionHandoffState } from '../../../../shared/native-chat/transcript/agent-session-handoff-state'
 import { projectSavedChatContextItems } from '../../conversation-context/agent-session-saved-prompt-text'
 import {
   readMissingContinuedExcerpts,
@@ -57,11 +56,10 @@ export function buildProviderSwitchHandoff(args: {
   previousHandoff: AgentSessionProviderHandoff | undefined
   fromProvider: StructuredAgentId
   targetProvider: StructuredAgentId
-  dividerItemId: string | undefined
   switchBoundaryOperationId: string
   now: number
 }): AgentSessionProviderHandoff {
-  const { record, previousHandoff, fromProvider, targetProvider, dividerItemId, now } = args
+  const { record, previousHandoff, fromProvider, targetProvider, now } = args
   const preservedHandleChain =
     previousHandoff?.previousHandleChain ??
     (record.providerHandleChain.length > 0
@@ -79,7 +77,6 @@ export function buildProviderSwitchHandoff(args: {
     fromProvider,
     toProvider: targetProvider,
     switchedAt: now,
-    ...(dividerItemId ? { dividerItemId } : {}),
     ...(preservedHandleChain ? { previousHandleChain: preservedHandleChain } : {}),
     ...(preservedContextBoundary ? { previousContextBoundary: preservedContextBoundary } : {}),
     ...(preservedHandleChain ? { previousAccountHome: preservedAccountHome } : {}),
@@ -136,11 +133,9 @@ export function resolveCompatiblePermissionMode(
   if (accepts(explicitMode)) {
     return explicitMode
   }
-  // Never silently carry full-access across providers; require per-destination opt-in.
-  if (currentMode === 'full-access') {
-    return accepts('ask') ? 'ask' : undefined
-  }
-  return accepts(currentMode) ? currentMode : undefined
+  return isAgentChatPermissionChoice(currentMode)
+    ? savedChatPermissionMode(supported, currentMode)
+    : undefined
 }
 
 // 'own' defers to the agent's own configuration, which can be unrestricted.
@@ -203,23 +198,27 @@ export async function appendHarnessSwitchDivider(
   )
 }
 
-/** Heals a divider omitted if the process crashed between committing the switch record and appending the divider. */
-export async function ensureCommittedProviderSwitchDivider(
+/** Writes the divider the record's last switch owes when the journal lacks it. Idempotent. */
+export async function writeOwedProviderSwitchDivider(
   journal: AgentSessionJournal,
-  record: AgentSessionRecord
+  record: Pick<AgentSessionRecord, 'providerSwitchDivider' | 'providerSwitchedAtFence' | 'lease'>
 ): Promise<boolean> {
-  const handoff = record.providerHandoff
-  if (
-    !handoff?.dividerItemId ||
-    (await journal.reads.itemBody(agentJournalSubmissionKey(handoff.dividerItemId)))
-  ) {
+  const divider = record.providerSwitchDivider
+  if (!divider || record.providerSwitchedAtFence === undefined) {
+    return false
+  }
+  const identity = {
+    provider: 'orca' as const,
+    clientMessageId: providerSwitchDividerItemId(record.providerSwitchedAtFence)
+  }
+  if (await journal.reads.itemBody(agentJournalItemKey(identity))) {
     return false
   }
   await appendHarnessSwitchDivider(journal, {
-    dividerItemId: handoff.dividerItemId,
-    fromProvider: handoff.fromProvider,
-    toProvider: record.provider,
-    toModel: record.options?.model,
+    dividerItemId: identity.clientMessageId,
+    fromProvider: divider.fromAgent,
+    toProvider: divider.toAgent,
+    toModel: divider.toModel,
     fence: record.lease.runtimeFence
   })
   return true
@@ -239,14 +238,14 @@ export async function hasConversationHistorySinceClear(
 
 export async function hasProviderHandoffBeenConsumed(
   journal: Pick<AgentSessionJournal, 'reads'>,
-  switchedAtSequence: number,
+  switchedAtFence: number,
   currentClientMessageId: string,
   currentFence: number
 ): Promise<boolean> {
   const context = await journal.reads.continuationContext({
     beforeFence: currentFence + 1,
     excludeSubmission: currentClientMessageId,
-    checkConsumedAfterSequence: switchedAtSequence
+    checkConsumedAtOrAfterFence: switchedAtFence
   })
   return context.handoffAlreadyConsumed === true
 }
@@ -287,35 +286,37 @@ export async function buildStructuredAgentSessionProviderHandoffText(
   const priorSubmissions = context.submissions.filter(
     (submission) => submission.clientMessageId !== currentClientMessageId
   )
-  const messages = projectStructuredAgentSessionMessages(
-    priorItems,
-    [],
-    priorSubmissions,
-    projectSavedChatContextItems
-  )
-  const excerpt = buildAgentSessionHandoffContext(messages).trim()
-  if (!excerpt) {
+  const project = (entries: typeof priorItems) =>
+    projectStructuredAgentSessionMessages(
+      entries,
+      [],
+      priorSubmissions,
+      projectSavedChatContextItems
+    )
+  const stateMessages = project(priorItems)
+  const excerptItems = priorItems.filter((item) => item.body.kind !== 'status')
+  const excerptMessages =
+    excerptItems.length === priorItems.length ? stateMessages : project(excerptItems)
+  const goalSource = await journal.reads.threadGoalSource()
+  const id = goalSource.row?.identity
+  const goalProvider =
+    id?.provider === 'legacy' ? id.agent : id && id.provider !== 'orca' ? id.provider : null
+  const stateHeader = formatAgentSessionHandoffState({
+    goal: goalSource.goal,
+    goalProvider,
+    messages: stateMessages
+  })
+  const excerpt = buildAgentSessionHandoffContext(
+    excerptMessages,
+    stateHeader ? stateHeader.length + 2 : 0
+  ).trim()
+  if (!excerpt && !stateHeader) {
     return null
   }
-  return [PROVIDER_HANDOFF_PREAMBLE, excerpt, PROVIDER_HANDOFF_CLOSER].join('\n\n')
-}
-
-/** Prepends handoff context to the outgoing prompt without altering the persisted journal item. */
-export function withProviderHandoffContext(
-  body: AgentJournalMessageItem,
-  handoffText: string
-): AgentJournalMessageItem {
-  if (!handoffText) {
-    return body
-  }
-  if (agentSessionSendCarriesStoppedHistory(body)) {
-    return {
-      ...body,
-      blocks: [{ type: 'text', text: [handoffText, messageWords(body)].join('\n\n') }]
-    }
-  }
-  return {
-    ...body,
-    blocks: [{ type: 'text', text: handoffText }, ...body.blocks]
-  }
+  return [
+    PROVIDER_HANDOFF_PREAMBLE,
+    ...(stateHeader ? [stateHeader] : []),
+    ...(excerpt ? [excerpt] : []),
+    PROVIDER_HANDOFF_CLOSER
+  ].join('\n\n')
 }

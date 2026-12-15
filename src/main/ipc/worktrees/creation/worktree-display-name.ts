@@ -1,5 +1,6 @@
 import type { CreateWorktreeArgs } from '../../../../shared/worktree/create-types'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
+import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 
 type DisplayNameKind = CreateWorktreeArgs['displayNameKind']
 
@@ -8,13 +9,12 @@ export function sanitizeWorktreeDisplayName(input: string): string | undefined {
     const code = char.charCodeAt(0)
     return code <= 0x1f || (code >= 0x7f && code <= 0x9f) ? ' ' : char
   }).join('')
-  const sanitized = withoutControls
+  const collapsed = withoutControls
     // External titles can contain bidi overrides that visually reorder sidebar text.
     .replace(/[\u202a-\u202e\u2066-\u2069]/g, '')
     .replace(/\s+/g, ' ')
     .trim()
-    .slice(0, 120)
-    .trim()
+  const sanitized = sliceAtCodeUnitLimit(collapsed, 120).trim()
 
   return sanitized || undefined
 }

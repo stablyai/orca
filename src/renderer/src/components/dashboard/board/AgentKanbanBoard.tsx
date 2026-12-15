@@ -9,6 +9,8 @@ import {
 } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
 import type { RepoIcon } from '../../../../../shared/repository/appearance/repo-icon'
 import { cn } from '@/lib/class-names'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { keyTokenFromInput } from '../../../../../shared/keybindings/input-key-identities'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { AgentKanbanLaneCardList } from './AgentKanbanLaneCardList'
@@ -159,10 +161,9 @@ export function AgentKanbanBoard({
 
   useEffect(() => {
     const handleSearchShortcut = (event: KeyboardEvent): void => {
-      const usesPlatformModifier = navigator.userAgent.includes('Mac')
-        ? event.metaKey
-        : event.ctrlKey
-      if (!usesPlatformModifier || event.key.toLowerCase() !== 'k') {
+      const platform = getShortcutPlatform()
+      const usesPlatformModifier = platform === 'darwin' ? event.metaKey : event.ctrlKey
+      if (!usesPlatformModifier || event.altKey || keyTokenFromInput(event, platform) !== 'K') {
         return
       }
       if (
