@@ -1,5 +1,16 @@
 const DIALOG_OVERLAY = '[data-slot="dialog-overlay"]'
-export const WINDOW_DIALOG_OVERLAY = `body > ${DIALOG_OVERLAY}`
+const WINDOW_DIALOG_OVERLAY = `body > ${DIALOG_OVERLAY}`
+
+export function dialogOverlayStylesInPaintOrder(): CSSStyleDeclaration[] {
+  const styles = Array.from(document.querySelectorAll(WINDOW_DIALOG_OVERLAY), (overlay) =>
+    getComputedStyle(overlay)
+  )
+  // Stable sorting preserves DOM order at equal levels, including auto and zero.
+  if (styles.length > 1) {
+    styles.sort((a, b) => (Number(a.zIndex) || 0) - (Number(b.zIndex) || 0))
+  }
+  return styles
+}
 
 function isRunningFiniteAnimation(animation: Animation): boolean {
   return animation.playState === 'running' && animation.effect?.getTiming().iterations !== Infinity
