@@ -70,7 +70,7 @@ export function followProjectIdentitySuccession(
       : { ...row, projectId }
   }
   const followRows = <T extends BoundRecord>(rows: T[] | undefined): T[] | undefined =>
-    rows?.some(needsUpdate) ? rows.map(follow) : undefined
+    Array.isArray(rows) && rows.some(needsUpdate) ? rows.map(follow) : undefined
   // Why: getBots trusts a marked array as unchanged; an unmarked one is copied and compared per read.
   const bots = followRows(state.bots)
   const botsNewerAgents = followRows(state.botsNewerAgents)
