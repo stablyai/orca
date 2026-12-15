@@ -28,7 +28,7 @@ function chatIsReachable(runtime: OrcaRuntimeService, sessionId: string): boolea
     return false
   }
   const reach = structuredSessionMailReach(store, found.record, runtime.getOrchestrationDb())
-  return reach.kind === 'reachable' || reach.kind === 'unverifiable'
+  return reach.kind === 'reachable'
 }
 
 /** The mailbox of the agent that asked, if it is still that agent and running: its terminal agent as
