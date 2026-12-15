@@ -32,6 +32,19 @@ export function expandResets(points: readonly SeriesPoint[]): [number, number][]
   return out
 }
 
+/** Each reset drop expandResets marked, as [tMs, used just before]. */
+export function findResetDrops(points: readonly [number, number][]): [number, number][] {
+  const drops: [number, number][] = []
+  for (let i = 1; i < points.length; i += 1) {
+    const [tMs, used] = points[i]
+    const [prevMs, prevUsed] = points[i - 1]
+    if (tMs === prevMs && used === 0 && prevUsed > 0) {
+      drops.push([tMs, prevUsed])
+    }
+  }
+  return drops
+}
+
 /** Usage at tMs; at a timestamp with several points (a reset), the last one, as the saved reading shows. */
 export function interpolateUsedAt(points: readonly [number, number][], tMs: number): number {
   if (points.length === 0) {
