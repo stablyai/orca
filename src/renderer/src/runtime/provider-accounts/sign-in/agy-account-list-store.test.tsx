@@ -304,4 +304,32 @@ describe('useAgyAccountList usageMenu reduced mode', () => {
       menu.unmount()
     }
   })
+
+  it.each([
+    [19900, 'a2'],
+    [20000, 'a1'],
+    [20100, 'a1']
+  ] as const)(
+    'only lets an unexpired fallback supersede a reply at %i ms',
+    async (at, expected) => {
+      const first = Promise.withResolvers<AntigravityAccountState>()
+      rpcMock.call.mockReturnValueOnce(first.promise).mockResolvedValue(makeState('a2'))
+      const menu = renderHook(() =>
+        useAgyAccountList(LOCAL, HOST, { follow: true, usageMenu: true })
+      )
+      try {
+        await act(async () => {
+          vi.advanceTimersByTime(2000)
+          void menu.result.current.refresh({ fresh: true })
+        })
+        await act(async () => {
+          vi.advanceTimersByTime(at - 2000)
+          first.resolve(makeState('a1'))
+        })
+        expect(menu.result.current.activeAccountId).toBe(expected)
+      } finally {
+        menu.unmount()
+      }
+    }
+  )
 })

@@ -23,6 +23,10 @@ type Answer = {
   sequence: AgyAccountListSequence
 }
 
+function needsReread(next: { deadline?: number } | null): boolean {
+  return next !== null && (next.deadline === undefined || next.deadline > performance.now())
+}
+
 function currentLogin(owner: RuntimeClientTarget) {
   const frame = agyLoginRevisions.read(owner)
   return frame.kind === 'known' ? frame.state.login : null
@@ -78,7 +82,7 @@ export function useAgyMenuList(
           })
           if (
             pending.current !== request ||
-            queued.current ||
+            needsReread(queued.current) ||
             login !== currentLogin(owner) ||
             sequence.started < captureSequence().write
           ) {
