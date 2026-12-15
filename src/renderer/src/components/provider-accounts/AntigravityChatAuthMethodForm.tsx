@@ -1,0 +1,113 @@
+import { useId, useState } from 'react'
+import { useTranslate } from '@/i18n/use-translate'
+import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { AntigravityChatApiKeyStatus } from '../../../../shared/rpc-contract/accounts/antigravity-accounts-params'
+import {
+  resolveAntigravityChatAuthConfig,
+  type AntigravityChatAuthConfig
+} from '../../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import { Button } from '../ui/button'
+import { antigravityChatAuthMethodLabel } from './AntigravityChatAuthMethodItems'
+import { AntigravityChatApiKeyField } from './AntigravityChatApiKeyField'
+import { AntigravityChatGcpFields } from './AntigravityChatGcpFields'
+import type { AntigravityChatAuth, AntigravityChatAuthMethod } from './use-antigravity-chat-auth'
+
+const ignore = (): void => {}
+
+/** Sets up or edits one non-Google chat sign-in method. Nothing changes on the host until Save;
+ *  Cancel leaves the saved method as it was. */
+export function AntigravityChatAuthMethodForm({
+  owner,
+  auth,
+  method,
+  onSaved
+}: {
+  owner: RuntimeClientTarget
+  auth: AntigravityChatAuth
+  method: Exclude<AntigravityChatAuthMethod, 'oauth-personal'>
+  onSaved: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const id = useId()
+  const saved: AntigravityChatAuthConfig | null =
+    auth.config?.method === method ? auth.config : null
+  const [project, setProject] = useState(saved?.gcpProject ?? '')
+  const [location, setLocation] = useState(saved?.gcpLocation ?? '')
+  const [keyStatus, setKeyStatus] = useState<AntigravityChatApiKeyStatus | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const draft = {
+    method,
+    ...(project.trim() ? { gcpProject: project.trim() } : {}),
+    ...(location.trim() ? { gcpLocation: location.trim() } : {})
+  }
+  let complete = true
+  try {
+    resolveAntigravityChatAuthConfig(draft)
+  } catch {
+    complete = false
+  }
+  const submit = (): void => {
+    setError(null)
+    auth.save(draft).then(
+      () => {
+        onSaved()
+        auth.edit(null)
+      },
+      (cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause))
+    )
+  }
+  const apiKey = method === 'gemini-api-key'
+  // A pasted key saves with its own button; Save here only adopts a key the host already has.
+  const showSave = apiKey
+    ? keyStatus !== null &&
+      ((keyStatus.inEnvironment && !keyStatus.saved) || (keyStatus.saved && !saved))
+    : true
+  return (
+    <div data-settings-row="" data-chat-auth-form={method} className="space-y-3 py-3">
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-sm font-medium">{antigravityChatAuthMethodLabel(method, t)}</p>
+        <Button type="button" size="xs" variant="ghost" onClick={() => auth.edit(null)}>
+          {t('accounts.antigravity.chatCancel', 'Cancel')}
+        </Button>
+      </div>
+      {apiKey ? (
+        <AntigravityChatApiKeyField
+          owner={owner}
+          disabled={auth.pending}
+          replacing={Boolean(saved)}
+          onStatus={setKeyStatus}
+          onSaved={submit}
+        />
+      ) : (
+        <AntigravityChatGcpFields
+          id={id}
+          project={project}
+          location={location}
+          optional={method === 'agent-platform'}
+          disabled={auth.pending}
+          onProject={(value) => {
+            setProject(value)
+            setError(null)
+          }}
+          onLocation={(value) => {
+            setLocation(value)
+            setError(null)
+          }}
+          onCommit={ignore}
+        />
+      )}
+      {error ? (
+        <p role="alert" className="text-xs text-destructive">
+          {error}
+        </p>
+      ) : null}
+      {showSave ? (
+        <div className="flex justify-end">
+          <Button type="button" size="sm" disabled={auth.pending || !complete} onClick={submit}>
+            {t('accounts.antigravity.apiKeySave', 'Save')}
+          </Button>
+        </div>
+      ) : null}
+    </div>
+  )
+}

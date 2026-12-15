@@ -14,20 +14,26 @@ const GET_KEY_URL = 'https://aistudio.google.com/apikey'
 type Props = {
   owner: RuntimeClientTarget
   disabled: boolean
+  /** Opens on the paste field even when a key is saved. */
+  replacing: boolean
   onStatus: (status: AntigravityChatApiKeyStatus | null) => void
+  /** After a pasted key saves. */
+  onSaved: () => void
 }
 
 /** Paste a Gemini API key, kept encrypted on the chat's host; GEMINI_API_KEY is the fallback. */
 export function AntigravityChatApiKeyField({
   owner,
   disabled,
-  onStatus
+  replacing: startReplacing,
+  onStatus,
+  onSaved
 }: Props): React.JSX.Element {
   const t = useTranslate()
   const id = useId()
   const [status, setStatus] = useState<AntigravityChatApiKeyStatus | null>(null)
   const [draft, setDraft] = useState('')
-  const [replacing, setReplacing] = useState(false)
+  const [replacing, setReplacing] = useState(startReplacing)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const environmentId = owner.kind === 'environment' ? owner.environmentId : null
@@ -54,6 +60,9 @@ export function AntigravityChatApiKeyField({
         setStatus(next)
         setDraft('')
         setReplacing(false)
+        if (action.kind === 'save') {
+          onSaved()
+        }
       })
       .catch((cause: unknown) =>
         setError(
@@ -77,7 +86,9 @@ export function AntigravityChatApiKeyField({
 
   return (
     <div className="space-y-1.5">
-      <Label htmlFor={`${id}-key`}>{t('accounts.antigravity.apiKeyLabel', 'Gemini API key')}</Label>
+      <Label htmlFor={`${id}-key`} className="sr-only">
+        {t('accounts.antigravity.apiKeyLabel', 'Gemini API key')}
+      </Label>
       {editing ? (
         <form
           className="flex items-center gap-2"
@@ -104,11 +115,6 @@ export function AntigravityChatApiKeyField({
           <Button type="submit" size="sm" disabled={busy || !draft.trim()}>
             {t('accounts.antigravity.apiKeySave', 'Save')}
           </Button>
-          {replacing && (
-            <Button type="button" size="sm" variant="ghost" onClick={() => setReplacing(false)}>
-              {t('accounts.antigravity.chatCancel', 'Cancel')}
-            </Button>
-          )}
         </form>
       ) : (
         <div className="flex items-center gap-2">

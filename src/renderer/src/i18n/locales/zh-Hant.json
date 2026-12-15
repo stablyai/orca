@@ -27912,7 +27912,6 @@
       "switched": "已切換至 {{account}}",
       "switchedDescription": "新聊天現在就會使用此帳戶。正在執行回合的聊天會在下一則訊息時切換。",
       "switchFailedToast": "Antigravity 帳戶更新失敗。",
-      "authMethod": "登入方式",
       "personal": "Google 帳戶",
       "enterprise": "Gemini Enterprise",
       "gcpProject": "Google Cloud 專案",
@@ -27963,12 +27962,9 @@
       "chatTitle": "Antigravity 聊天",
       "terminalTitle": "終端機中的 agy",
       "terminalDescription": "使用 agy 本身已儲存的帳戶。切換後會套用至新的 agy 工作階段。",
-      "addAccountHelp": "若要新增帳戶，請在 agy 中執行 /logout 並重新登入，然後在這裡儲存。",
       "description": "聊天和終端機中的 agy 共用 agy 的 Google 帳戶。聊天也可以改用 Gemini API 金鑰或 gcloud 登入。",
       "descriptionWindows": "聊天和終端機中的 agy 共用 agy 的 Google 帳戶。切換會套用至主機預設的 agy 憑證。聊天也可以改用 Gemini API 金鑰或 gcloud 登入。",
       "signInGoogle": "使用 Google 登入",
-      "addAccount": "新增帳戶",
-      "addAccountInApp": "登入另一個 Google 帳戶。兩個帳戶都會儲存在這裡，方便切換。",
       "chatCancelSignIn": "取消登入",
       "chatCopied": "已複製",
       "chatCopySignInLink": "複製登入連結",
@@ -28021,7 +28017,6 @@
       "terminalAccountFallbackDescription": "無法使用 {{selected}}：{{reason}}",
       "errors": {
         "accountsLoadFailed": "無法載入 Antigravity 帳戶。",
-        "incompleteAuthConfig": "Antigravity 帳戶設定不完整。請選擇帳戶類型，並為 Gemini Enterprise 輸入 Google Cloud 專案與位置。",
         "missingGcpFields": "請輸入 Google Cloud 專案與位置。"
       },
       "addAdc": "此主機使用 gcloud。取消設定 AGY_ADC_AUTH 即可新增 Google 帳戶。",
