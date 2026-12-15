@@ -27,7 +27,10 @@ import { AddAccountDropdown } from '../add-account-dropdown'
 import { DropdownMenuItem } from '../../../ui/dropdown-menu'
 import { Button } from '../../../ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
-import { clearAntigravityChatSignInError } from '@/runtime/provider-accounts/sign-in/antigravity-chat-sign-in-status'
+import {
+  clearAntigravityChatSignInError,
+  readAntigravityChatSignInSnapshot
+} from '@/runtime/provider-accounts/sign-in/antigravity-chat-sign-in-status'
 import { AntigravityChatAuthRows } from '../../../provider-accounts/AntigravityChatAuthRows'
 import { useAntigravityChatSignInControls } from '../../../provider-accounts/use-antigravity-chat-sign-in'
 import { ChatUnavailableOnWindowsNote } from '../../../agent/launch-settings/AgentChatChoiceControls'
@@ -247,13 +250,15 @@ export function AntigravityAccountsSection({
   // first value, so the first sign-in after mount re-reads too.
   const flow = signIn.flow
   const flowEnded = flow !== null && !signIn.signingIn
-  const endedFlow = !signIn.known
-    ? null
-    : flowEnded
-      ? `${flow.flowId ?? 'another client'}:${flow.phase}`
-      : 'idle'
-  // A sign-in signs in the host's agy, not a WSL distro's; a hidden window reads once shown again.
-  useOnLaterChange(chats && shown ? endedFlow : null, reread)
+  const settledFlow = flowEnded ? `${flow.flowId ?? 'another client'}:${flow.phase}` : 'idle'
+  const signInSnapshot = readAntigravityChatSignInSnapshot(owner)
+  const hostInvalidation =
+    signInSnapshot.kind === 'known' ? (signInSnapshot.state.invalidation ?? 0) : 0
+  // One key covers ended flows, background auth settlement and host env changes; a hidden window reads once shown.
+  useOnLaterChange(
+    chats && shown && signIn.known ? `${settledFlow}|${signIn.auth}|${hostInvalidation}` : null,
+    reread
+  )
   useOnLaterChange(accountSwitchingEnabled ? 'on' : 'off', reread)
   const description = windowsHost
     ? t(
@@ -321,7 +326,6 @@ export function AntigravityAccountsSection({
         </AddAccountDropdown>
       }
       current={current}
-      configured={Boolean(count || login || listError || state?.agyAdcAuth || signIn.signingIn)}
       limits={launch && !expired && !state?.agyAdcAuth ? view.readings.get(launch.id) : undefined}
       matches={showCurrent}
       matchedCount={

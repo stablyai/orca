@@ -6,20 +6,29 @@ import type {
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useAgyLoginChange } from '@/components/settings/accounts/providers/use-agy-login-change'
 import { callAntigravityAccounts } from './runtime-antigravity-accounts-client'
+import { onRuntimeEnvironmentsRetired } from '../../rpc/environment-revisions/runtime-environment-revision'
 import { translate } from '@/i18n/i18n'
 import { hostRpcErrorText } from '@/lib/host-copy/host-copy-text'
+import {
+  evictUnusedEntries,
+  isEntryUnused,
+  isExpiredSnapshot,
+  reconcileRenames,
+  retiredEnvironmentEntries,
+  resolveAccountIds,
+  withDisplayName,
+  type AgyAccountIdFallback,
+  type AgyAccountListSnapshot,
+  type CommittedRename
+} from './agy-account-list-cache'
 
-export type AgyAccountListSnapshot = { state: AntigravityAccountState | null; error: string | null }
-export type AgyAccountIdFallback = {
-  liveAccountId?: string | null
-  activeAccountId?: string | null
-  selectedAccountId?: string | null
-}
+export type { AgyAccountIdFallback, AgyAccountListSnapshot }
 export type RefreshAgyAccountListOptions = { fresh?: boolean; quiet?: boolean }
 
-type CommittedRename = { afterSequence: number; displayName: string | null }
 type Entry = {
   snapshot: AgyAccountListSnapshot
+  cachedAt: number
+  followers: number
   listeners: Set<() => void>
   writeSequence: number
   renameSequence: number
@@ -34,14 +43,31 @@ const EMPTY_SNAPSHOT: AgyAccountListSnapshot = { state: null, error: null }
 const entries = new Map<string, Entry>()
 const noop = (): void => {}
 
+onRuntimeEnvironmentsRetired((environmentIds) => {
+  // A retired id may be re-paired to another machine; mounted readers keep the entry, so reset it.
+  for (const [key, entry] of retiredEnvironmentEntries(entries, environmentIds)) {
+    if (entry.listeners.size === 0) {
+      entries.delete(key)
+    }
+    entry.writeSequence += 1
+    entry.inFlight = null
+    entry.rereadQueued = false
+    entry.snapshot = EMPTY_SNAPSHOT
+    entry.listeners.forEach((listener) => listener())
+  }
+})
+
 const agyAccountListKey = (owner: RuntimeClientTarget, target: AntigravityAccountTarget): string =>
   `${owner.kind === 'local' ? 'local' : `env:${owner.environmentId}`}|${target.runtime === 'wsl' ? `wsl:${target.wslDistro ?? ''}` : 'host'}`
 
 function getOrCreateEntry(key: string): Entry {
+  evictUnusedEntries(entries)
   let entry = entries.get(key)
   if (!entry) {
     entry = {
       snapshot: EMPTY_SNAPSHOT,
+      cachedAt: 0,
+      followers: 0,
       listeners: new Set(),
       writeSequence: 0,
       renameSequence: 0,
@@ -57,45 +83,26 @@ function getOrCreateEntry(key: string): Entry {
 }
 
 const pruneIfUnused = (key: string, entry: Entry): void => {
-  if (entry.listeners.size === 0 && entry.inFlight === null) {
-    entries.delete(key)
+  if (!isEntryUnused(entry)) {
+    return
   }
-}
-
-const withDisplayName = (
-  current: AntigravityAccountState,
-  accountId: string,
-  displayName: string | null
-): AntigravityAccountState =>
-  current.accounts.some((a) => a.id === accountId)
-    ? {
-        ...current,
-        accounts: current.accounts.map((a) =>
-          a.id !== accountId
-            ? a
-            : displayName
-              ? { ...a, displayName }
-              : (({ displayName: _prev, ...rest }) => rest)(a)
-        )
-      }
-    : current
-
-function reconcileRenames(
-  state: AntigravityAccountState,
-  startedAt: number | undefined,
-  committedRenames: Map<string, CommittedRename>
-): AntigravityAccountState {
-  if (committedRenames.size === 0 || startedAt === undefined) {
-    return state
+  // Passive readers fall back to the usage stream once no follower or read holds the list.
+  entry.listeners.forEach((listener) => listener())
+  if (entry.snapshot.state === null || entry.snapshot.error !== null) {
+    if (entry.listeners.size === 0) {
+      entries.delete(key)
+    }
+    return
   }
-  return [...committedRenames].reduce(
-    (acc, [id, rename]) =>
-      startedAt <= rename.afterSequence ? withDisplayName(acc, id, rename.displayName) : acc,
-    state
-  )
+  entries.delete(key)
+  entries.set(key, entry)
+  evictUnusedEntries(entries)
 }
 
 function commit(entry: Entry, next: AgyAccountListSnapshot): void {
+  if (next.state !== null && next.error === null) {
+    entry.cachedAt = Date.now()
+  }
   if (entry.snapshot.state === next.state && entry.snapshot.error === next.error) {
     return
   }
@@ -165,15 +172,15 @@ export function refreshAgyAccountList(
         return
       }
       entry.inFlight = null
-      const rerun = entry.rereadQueued && entry.listeners.size > 0
+      const rerun = entry.rereadQueued && entry.followers > 0
       const nextQuiet = entry.rereadQuiet
       entry.rereadQueued = false
       entry.rereadQuiet = true
       if (rerun) {
         void refreshAgyAccountList(owner, target, { quiet: nextQuiet })
-      } else {
-        pruneIfUnused(key, entry)
+        return
       }
+      pruneIfUnused(key, entry)
     })
   entry.inFlight = request
   return request
@@ -197,7 +204,7 @@ export function applyAgyAccountList(
   entry.rereadQueued = false
   entry.rereadQuiet = true
   commit(entry, { state: reconciled, error: null })
-  if (overlapped && entry.listeners.size > 0) {
+  if (overlapped && entry.followers > 0) {
     void refreshAgyAccountList(owner, target, { quiet: true })
   } else {
     pruneIfUnused(key, entry)
@@ -222,27 +229,6 @@ export function applyAgyAccountRename(
   }
   pruneIfUnused(key, entry)
 }
-
-const resolveAccountIds = (
-  state: AntigravityAccountState | null,
-  fallback?: AgyAccountIdFallback
-) =>
-  !state
-    ? {
-        activeAccountId: fallback?.activeAccountId ?? fallback?.liveAccountId ?? null,
-        selectedAccountId: fallback?.selectedAccountId ?? fallback?.liveAccountId ?? null
-      }
-    : state.currentAccount?.unread === true
-      ? {
-          activeAccountId:
-            state.activeAccountId ?? fallback?.liveAccountId ?? fallback?.activeAccountId ?? null,
-          selectedAccountId:
-            state.selectedAccountId ??
-            fallback?.liveAccountId ??
-            fallback?.selectedAccountId ??
-            null
-        }
-      : { activeAccountId: state.activeAccountId, selectedAccountId: state.selectedAccountId }
 
 export function useAgyAccountList(
   owner: RuntimeClientTarget,
@@ -273,17 +259,34 @@ export function useAgyAccountList(
     (listener: () => void) => {
       const entry = getOrCreateEntry(key)
       entry.listeners.add(listener)
+      // Passive readers see an entry only while a follower keeps it live, and a new follower never
+      // sees an expired or failed list a passive reader kept.
+      const expired = entry.followers === 0 && isExpiredSnapshot(entry, Date.now())
+      if (follow && ++entry.followers === 1) {
+        if (expired) {
+          entry.snapshot = EMPTY_SNAPSHOT
+        }
+        entry.listeners.forEach((other) => other())
+      }
       return () => {
         entry.listeners.delete(listener)
+        if (follow) {
+          entry.followers -= 1
+        }
         pruneIfUnused(key, entry)
       }
     },
-    [key]
+    [key, follow]
   )
-  const getSnapshot = useCallback(
-    (): AgyAccountListSnapshot => entries.get(key)?.snapshot ?? EMPTY_SNAPSHOT,
-    [key]
-  )
+  const getSnapshot = useCallback((): AgyAccountListSnapshot => {
+    const entry = entries.get(key)
+    // Unfollowed, passive readers fall back to the live usage stream; nobody sees an expired list.
+    return !entry ||
+      (!follow && isEntryUnused(entry)) ||
+      (entry.followers === 0 && isExpiredSnapshot(entry, Date.now()))
+      ? EMPTY_SNAPSHOT
+      : entry.snapshot
+  }, [key, follow])
   const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
   const refresh = useCallback(
     (opts?: RefreshAgyAccountListOptions) => refreshAgyAccountList(stableOwner, stableTarget, opts),

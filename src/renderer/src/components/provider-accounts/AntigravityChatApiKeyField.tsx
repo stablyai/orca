@@ -1,6 +1,10 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useState, useSyncExternalStore } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { callAntigravityChatApiKey } from '@/runtime/provider-accounts/sign-in/runtime-antigravity-accounts-client'
+import {
+  readAntigravityChatCatalogVersion,
+  subscribeAntigravityChatSignIns
+} from '@/runtime/provider-accounts/sign-in/antigravity-chat-sign-in-status'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AntigravityChatApiKeyStatus } from '../../../../shared/rpc-contract/accounts/antigravity-accounts-params'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
@@ -31,6 +35,10 @@ export function AntigravityChatApiKeyField({
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const environmentId = owner.kind === 'environment' ? owner.environmentId : null
+  // The host bumps this when its environment or credentials change, e.g. once a login shell is read.
+  const hostVersion = useSyncExternalStore(subscribeAntigravityChatSignIns, () =>
+    readAntigravityChatCatalogVersion(owner)
+  )
 
   useEffect(() => {
     let current = true
@@ -43,7 +51,7 @@ export function AntigravityChatApiKeyField({
     return () => {
       current = false
     }
-  }, [environmentId])
+  }, [environmentId, hostVersion])
   useEffect(() => onStatus(status), [status, onStatus])
 
   const run = (action: { kind: 'save'; apiKey: string } | { kind: 'clear' }): void => {

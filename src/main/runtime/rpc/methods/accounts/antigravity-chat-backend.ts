@@ -14,15 +14,19 @@ import {
   resolveHostStructuredAgentLaunchEnvironment,
   type LaunchEnvironmentSettings
 } from '../../../agent-session/launch/structured-agent-launch-support'
+import { structuredAgentEnvironmentIdentity } from '../../../agent-session/environment/structured-agent-shell-environment'
 import { acpHostBackendInput } from '../../../../acp/launch/acp-launch-command'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../../../antigravity/antigravity-acp-launch-spec'
 import { getProfileUserDataPath } from '../../../../orca-profiles/profile-storage-paths'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import {
+  antigravityAgyLoginGeneration,
   antigravityAgySignIn,
+  lastAntigravityAgySignIn,
   savedChatAuthIsPersonal,
   savedChatAuthUsesAgyLogin
 } from '../../../../antigravity/antigravity-chat-route'
+import { antigravityChatSignIn } from '../../../../antigravity/antigravity-chat-account'
 import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
 import { antigravityUsesFileStoreAsync } from '../../../../antigravity/native-file-credentials'
 import { envSelectsAgyAdcAuth } from '../../../../antigravity/antigravity-chat-credential'
@@ -33,40 +37,105 @@ import {
   UNRESOLVED_WSL_DEFAULT
 } from '../../../../wsl/discovery/wsl-default-distro'
 
-const CHAT_BACKEND_WAIT_MS = 1_500
 const LAUNCH_HOME_WAIT_MS = 1_000
+const BACKGROUND_SIGN_IN_DEDUPE_MS = 5_000
 
-/** The agy new chats on this host would run, found where launches look; bare when absent. */
-async function hostAgyInput(runtime: OrcaRuntimeService) {
-  const settings = runtime.requireStore().getSettings()
-  const env = await resolveHostStructuredAgentLaunchEnvironment('antigravity', settings)
-  // Someone is looking (a chat or Settings), so agy may be started once to answer.
-  return acpHostBackendInput(ANTIGRAVITY_LAUNCH_SPEC, env, getProfileUserDataPath(), settings, {
-    startsProgram: true
-  })
+let inFlightSignInRead: Promise<void> | null = null
+let lastSettledKey = ''
+let lastSettledAt = 0
+// Environments answered from the cache since the last background refresh compared them.
+const servedEnvIdentities = new Set<string>()
+
+const readCachedHostEnv = (settings: LaunchEnvironmentSettings) =>
+  resolveHostStructuredAgentLaunchEnvironment('antigravity', settings, true)
+
+/** The host launch environment as last captured, without waiting on a login shell; a background
+ *  refresh tells open surfaces to read again when a newer capture differs from what was served. */
+export async function cachedHostLaunchEnv(
+  runtime: OrcaRuntimeService
+): Promise<Record<string, string>> {
+  const env = await readCachedHostEnv(runtime.requireStore().getSettings())
+  servedEnvIdentities.add(structuredAgentEnvironmentIdentity(env))
+  readAgySignInInBackground(runtime)
+  return env
 }
 
-/** Where new chats on this host run, and agy's own sign-in for those on its home. */
-async function hostChatRoute(
-  runtime: OrcaRuntimeService,
-  input?: Awaited<ReturnType<typeof hostAgyInput>>
-) {
+function bumpChatSignInInvalidation(): void {
+  const current = antigravityChatSignIn.get().value
+  antigravityChatSignIn.set({ ...current, invalidation: (current.invalidation ?? 0) + 1 })
+}
+
+/** Refreshes the host launch environment and, for Google-account chats, reads agy's sign-in. */
+async function hostChatRoute(runtime: OrcaRuntimeService): Promise<void> {
   const settings = runtime.requireStore().getSettings()
-  const orcaHome = !savedChatAuthIsPersonal(settings.antigravityChatAuth)
-  // Enterprise runs on Orca's home but with agy's login, so its sign-in is read too.
-  if (orcaHome && !savedChatAuthUsesAgyLogin(settings.antigravityChatAuth)) {
-    return { agy: false as const, orcaHome }
+  const freshEnv = await resolveHostStructuredAgentLaunchEnvironment('antigravity', settings)
+  // Compared through the same cached read callers use, so an unchanged capture never re-reads.
+  const current = structuredAgentEnvironmentIdentity(await readCachedHostEnv(settings))
+  const envChanged = [...servedEnvIdentities].some((served) => served !== current)
+  servedEnvIdentities.clear()
+  if (envChanged) {
+    bumpChatSignInInvalidation()
   }
-  const agy = input === undefined ? await hostAgyInput(runtime) : input
-  return { agy: agy ? await antigravityAgySignIn(agy) : ('unknown' as const), orcaHome }
+  if (!savedChatAuthUsesAgyLogin(settings.antigravityChatAuth)) {
+    return
+  }
+  const input = await acpHostBackendInput(
+    ANTIGRAVITY_LAUNCH_SPEC,
+    freshEnv,
+    getProfileUserDataPath(),
+    settings,
+    { startsProgram: true }
+  )
+  const revisionBefore = antigravityChatSignIn.get().revision
+  const signInBefore = lastAntigravityAgySignIn()
+  if (input) {
+    await antigravityAgySignIn(input)
+  }
+  // An answer the shown auth doesn't carry (agy missing, unknown) still updates the rows.
+  if (
+    lastAntigravityAgySignIn() !== signInBefore &&
+    antigravityChatSignIn.get().revision === revisionBefore
+  ) {
+    bumpChatSignInInvalidation()
+  }
 }
 
-/** Asks agy's sign-in for Google-account chats without waiting, so every surface that subscribes
- *  to it (a chat, Settings) gets an answer, not only the one that asked first. */
+function backgroundReadKey(runtime: OrcaRuntimeService): string | null {
+  try {
+    const settings = runtime.requireStore().getSettings()
+    const usesAgyLogin = savedChatAuthUsesAgyLogin(settings.antigravityChatAuth)
+    return `${antigravityAgyLoginGeneration()}:${usesAgyLogin ? 1 : 0}`
+  } catch {
+    return null
+  }
+}
+
+/** Single-flight background refresh of host launch env and agy sign-in so concurrent account reads
+ *  never fan out into parallel keyring or `agy acp` probes. */
 export function readAgySignInInBackground(runtime: OrcaRuntimeService): void {
-  void hostChatRoute(runtime).catch((error: unknown) =>
-    console.warn("[antigravity] agy's sign-in couldn't be read:", error)
-  )
+  const key = backgroundReadKey(runtime)
+  if (inFlightSignInRead !== null || key === null) {
+    return
+  }
+  if (lastSettledKey === key && Date.now() - lastSettledAt < BACKGROUND_SIGN_IN_DEDUPE_MS) {
+    return
+  }
+  const run = hostChatRoute(runtime)
+    .then(() => {
+      lastSettledKey = key
+      lastSettledAt = Date.now()
+    })
+    .catch((error: unknown) => {
+      console.warn("[antigravity] agy's sign-in couldn't be read:", error)
+    })
+    .finally(() => {
+      inFlightSignInRead = null
+      // A login or chat auth change during the read asks again under the new one.
+      if (backgroundReadKey(runtime) !== key) {
+        readAgySignInInBackground(runtime)
+      }
+    })
+  inFlightSignInRead = run
 }
 
 /** The HOME new host agy chats launch with, when it shares the login an account switch changes;
@@ -96,14 +165,6 @@ export function sharedAgyLaunchHome(
   )
 }
 
-/** agy in the terminal and on agy's own home starts with the shell's AGY_ADC_AUTH. */
-async function agyLaunchUsesAdc(runtime: OrcaRuntimeService): Promise<boolean> {
-  const settings = runtime.requireStore().getSettings()
-  return envSelectsAgyAdcAuth(
-    await resolveHostStructuredAgentLaunchEnvironment('antigravity', settings)
-  )
-}
-
 /** Adds whether new chats on this host run on agy, and so on the account these rows switch. */
 export async function withAntigravityChatBackend(
   runtime: OrcaRuntimeService,
@@ -119,41 +180,47 @@ export async function withAntigravityChatBackend(
       ? { ...state, resolvedWslDistro: resolved }
       : state
   }
-  // Found as a launch finds it (PATH, then Google's install folders), on the host, not in WSL.
-  const input = await withTimeout(
-    hostAgyInput(runtime).catch(() => null),
-    CHAT_BACKEND_WAIT_MS,
-    null
-  )
+  let settings: ReturnType<ReturnType<OrcaRuntimeService['requireStore']>['getSettings']>
+  try {
+    settings = runtime.requireStore().getSettings()
+  } catch {
+    return state
+  }
+  const env = await cachedHostLaunchEnv(runtime).catch(() => null)
+  // A stalled PATH directory must not hold the read; past the wait, agyInstalled is left unsaid.
+  const input = env
+    ? await withTimeout(
+        acpHostBackendInput(ANTIGRAVITY_LAUNCH_SPEC, env, getProfileUserDataPath(), settings).catch(
+          () => null
+        ),
+        LAUNCH_HOME_WAIT_MS,
+        null
+      )
+    : null
   const installed = input ? { agyInstalled: isAbsolute(input.command) } : {}
-  // A cold agy check takes seconds; the rows don't wait for it, and a later refresh shows it.
-  const [route, adc] = await Promise.all([
-    withTimeout(
-      hostChatRoute(runtime, input ?? undefined).catch(() => ({
-        agy: 'unknown' as const,
-        orcaHome: false
-      })),
-      CHAT_BACKEND_WAIT_MS,
-      null
-    ),
-    withTimeout(
-      agyLaunchUsesAdc(runtime).catch(() => false),
-      CHAT_BACKEND_WAIT_MS,
-      false
-    )
-  ])
-  const withAdc: AntigravityAccountState = adc ? { ...state, agyAdcAuth: true } : state
-  if (route === null) {
+  const withAdc: AntigravityAccountState =
+    env && envSelectsAgyAdcAuth(env) ? { ...state, agyAdcAuth: true } : state
+  const orcaHome = !savedChatAuthIsPersonal(settings.antigravityChatAuth)
+  readAgySignInInBackground(runtime)
+  if (orcaHome) {
+    return {
+      ...withAdc,
+      ...installed,
+      chatUsesAgy: false,
+      chatAgySignedOut: false,
+      chatKeyOnAgy: true
+    }
+  }
+  const cachedSignIn = lastAntigravityAgySignIn()
+  if (cachedSignIn === null) {
     return { ...withAdc, ...installed }
   }
-  const agy = route.orcaHome ? false : route.agy
-  const version = agy === 'signedIn' ? readyAntigravityHostAcpVersion() : null
+  const version = cachedSignIn === 'signedIn' ? readyAntigravityHostAcpVersion() : null
   return {
     ...withAdc,
     ...installed,
-    chatUsesAgy: agy === 'signedIn',
-    chatAgySignedOut: agy === 'signedOut',
-    ...(route.orcaHome ? { chatKeyOnAgy: true } : {}),
+    chatUsesAgy: cachedSignIn === 'signedIn',
+    chatAgySignedOut: cachedSignIn === 'signedOut',
     ...(version ? { chatAgyVersion: version } : {})
   }
 }

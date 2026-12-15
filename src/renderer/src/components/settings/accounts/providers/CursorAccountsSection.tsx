@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { ExternalLink, Loader2, RefreshCw, ShieldCheck } from 'lucide-react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { isLinuxUserAgent } from '@/app-shell/platform/user-agent-platform'
@@ -11,7 +11,7 @@ import { Button } from '../../../ui/button'
 import type { CursorAccountStatus } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
-import { AccountProvider } from '../account-provider'
+import { AccountProvider, ProviderDirectory, useAccountFilter } from '../account-provider'
 import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
 import { appStoreActions } from '@/store/actions'
 
@@ -47,6 +47,17 @@ export function CursorAccountsSection(): React.JSX.Element {
   const t = useTranslate()
   const refreshCursorRateLimits = appStoreActions.refreshCursorRateLimits
   const cursorUsage = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.cursor)
+  const cursorAuthConfigured = useAppStoreKey(
+    'rateLimits',
+    (rateLimits) => rateLimits.cursorAuthConfigured
+  )
+  const directory = useContext(ProviderDirectory)
+  const { query, match } = useAccountFilter('Cursor')
+  const shouldLoadStatus =
+    !directory ||
+    directory.expanded === ACCOUNTS_SECTION_IDS.cursor ||
+    directory.searchingSettings ||
+    Boolean(query && match())
   const [status, setStatus] = useState<CursorAccountStatus | null>(null)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -80,10 +91,17 @@ export function CursorAccountsSection(): React.JSX.Element {
     }
   }, [])
 
-  // Background usage updates can change sign-in state; reload status on arrival.
+  // Background usage updates can change sign-in state; reload status only while open so collapsed Settings never probes keychain/SQLite.
   useEffect(() => {
+    if (!shouldLoadStatus) {
+      latestLoad.current += 1
+      return
+    }
     void loadStatus()
-  }, [loadStatus, cursorUsage?.updatedAt])
+    return () => {
+      latestLoad.current += 1
+    }
+  }, [loadStatus, shouldLoadStatus, cursorUsage?.updatedAt])
 
   // Let the snapshot effect reload status once; each extra read touches an externally owned keychain item.
   const handleRefreshUsage = async (): Promise<void> => {
@@ -96,6 +114,7 @@ export function CursorAccountsSection(): React.JSX.Element {
   }
 
   const signedIn = status?.signedIn === true
+  const configured = shouldLoadStatus && status !== null ? signedIn : cursorAuthConfigured
   const tokenFresh = status?.tokenFresh === true
   const sourceLabel = credentialSourceLabel(status?.credentialSource ?? null, t)
   const pools = cursorUsage?.buckets ?? []
@@ -119,7 +138,7 @@ export function CursorAccountsSection(): React.JSX.Element {
       usageOnly
       name="Cursor"
       limits={cursorUsage}
-      configured={signedIn}
+      configured={configured}
       title={
         <span className="flex items-center gap-2">
           <AgentIcon agent="cursor" size={16} />
