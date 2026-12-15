@@ -9,7 +9,7 @@ import { agentPromptRespond } from './prompt-action-operations'
 
 const RESPOND_TIMEOUT_MS = 20_000
 
-export type PromptActionOutcome = 'answered' | 'stale' | 'needs-phone' | 'unavailable'
+export type PromptActionOutcome = 'answered' | 'stale' | 'needs-phone' | 'changed' | 'unavailable'
 
 /** Answers one prompt through the paired host. Never throws: every failure maps to an outcome. */
 export async function respondToPrompt(input: {
@@ -59,5 +59,9 @@ export function outcomeForResult(result: AgentPromptRespondResult): PromptAction
     return 'answered'
   }
   // The prompt is gone or already answered elsewhere: nothing left to do, nothing to retry.
-  return result.reason === 'stale' || result.reason === 'not_found' ? 'stale' : 'unavailable'
+  if (result.reason === 'stale' || result.reason === 'not_found') {
+    return 'stale'
+  }
+  // The host is reachable but this option is no longer offered: the prompt changed under the tap.
+  return result.reason === 'rejected' ? 'changed' : 'unavailable'
 }

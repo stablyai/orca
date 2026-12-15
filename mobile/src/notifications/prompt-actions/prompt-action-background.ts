@@ -24,6 +24,8 @@ export function claimPromptTap(identifier: string, action: string): boolean {
   return true
 }
 
+// The in-memory claim set is safe across a headless restart: the host ledger keys on the
+// operation id, so a repeated tap is a no-op there.
 export async function handlePromptActionResponse(
   response: Pick<Notifications.NotificationResponse, 'actionIdentifier' | 'notification'>
 ): Promise<boolean> {
@@ -59,18 +61,28 @@ async function settleNotification(
     identifier: request.identifier,
     content: {
       title: translate('notifications.promptActions.failedTitle', 'Orca could not answer'),
-      body:
-        outcome === 'needs-phone'
-          ? translate('notifications.promptActions.needsPhone', 'Open Orca to answer this one.')
-          : translate(
-              'notifications.promptActions.unreachable',
-              'Could not reach your computer. Open Orca to answer.'
-            ),
+      body: failureBody(outcome),
       data: readNativeNotificationData(request) as Record<string, unknown>,
       sound: false
     },
     trigger: { channelId: DESKTOP_NOTIFICATION_CHANNEL_ID }
   })
+}
+
+function failureBody(outcome: PromptActionOutcome): string {
+  if (outcome === 'needs-phone') {
+    return translate('notifications.promptActions.needsPhone', 'Open Orca to answer this one.')
+  }
+  if (outcome === 'changed') {
+    return translate(
+      'notifications.promptActions.changed',
+      'This prompt changed. Open Orca to answer.'
+    )
+  }
+  return translate(
+    'notifications.promptActions.unreachable',
+    'Could not reach your computer. Open Orca to answer.'
+  )
 }
 
 TaskManager.defineTask<Notifications.NotificationTaskPayload>(

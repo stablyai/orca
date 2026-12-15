@@ -22,7 +22,7 @@ describe('outcomeForResult', () => {
     [{ ok: true }, 'answered'],
     [{ ok: false, reason: 'stale' }, 'stale'],
     [{ ok: false, reason: 'not_found' }, 'stale'],
-    [{ ok: false, reason: 'rejected' }, 'unavailable'],
+    [{ ok: false, reason: 'rejected' }, 'changed'],
     [{ ok: false, reason: 'unavailable' }, 'unavailable']
   ] as const)('%j -> %s', (result, expected) => {
     expect(outcomeForResult(result)).toBe(expected)

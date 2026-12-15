@@ -1305,6 +1305,7 @@
       "open": "Open on phone",
       "failedTitle": "Orca could not answer",
       "needsPhone": "Open Orca to answer this one.",
+      "changed": "This prompt changed. Open Orca to answer.",
       "unreachable": "Could not reach your computer. Open Orca to answer."
     }
   },
