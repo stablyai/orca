@@ -6,10 +6,14 @@
     "current": "Current folder",
     "explain": "Orca will link your chats and tabs to the selected folder. Active terminals may close and agents may pause. No project files will move.",
     "force": "Relink anyway",
+    "incomplete": "Finish updating the project",
     "link": "Relink project",
     "locate": "Locate folder…",
-    "mismatch": "This looks like a different repository",
+    "mismatch": "Check the repository before relinking",
     "pickError": "Could not open the folder picker",
+    "resume": "Orca saved the folder below. Retry to finish migrating chats or history.",
+    "retry": "Retry migration",
+    "retryFailed": "Migration is still incomplete. You can try again later from Project Settings by selecting this folder.",
     "saved": "Project location confirmed",
     "selected": "Selected folder",
     "stale": "The project changed. Select the folder again.",
@@ -17,7 +21,7 @@
     "trust": "I trust this folder and want to use it for this project.",
     "unavailable": "Repository unavailable",
     "unavailableName": "Repository unavailable for {{name}}",
-    "warning": "The Git remote or commit history differs. Check the selected folder before continuing."
+    "warning": "Orca could not confirm that this is the same Git repository. Check the remote and commit history before continuing."
   },
   "queueBatch": {
     "changed": "The queue changed. Check the latest messages and try again.",

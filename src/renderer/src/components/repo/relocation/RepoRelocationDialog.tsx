@@ -17,6 +17,7 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { useAppStore } from '@/store'
 import { isSameRepoRow } from '@/store/repos/repo-host-identity'
+import { isRecord } from '../../../../../shared/validation/is-record'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { useRepoRelocation, canRelocateRepo } from './repo-relocation'
 
@@ -31,6 +32,7 @@ export default function RepoRelocationDialog({
   const [busy, setBusy] = useState(false)
   const [trusted, setTrusted] = useState(false)
   const [mismatch, setMismatch] = useState(false)
+  const [resumePath, setResumePath] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const close = () => useRepoRelocation.setState(null, true)
 
@@ -39,7 +41,11 @@ export default function RepoRelocationDialog({
       return
     }
     const current = useAppStore.getState().repos.find((row) => isSameRepoRow(row, repo))
-    if (!current || !canRelocateRepo(current) || current.path !== repo.path) {
+    if (
+      !current ||
+      !canRelocateRepo(current) ||
+      (current.path !== repo.path && current.path !== resumePath)
+    ) {
       close()
       toast.error(t('repoLocation.stale', 'The project changed. Select the folder again.'))
       return
@@ -49,7 +55,7 @@ export default function RepoRelocationDialog({
     try {
       const result = await callRuntimeRpc<{ repo: Repo }>({ kind: 'local' }, 'repo.relocate', {
         repo: `id:${repo.id}`,
-        path,
+        path: resumePath ?? path,
         ...(mismatch ? { force: true } : {})
       })
       close()
@@ -57,7 +63,25 @@ export default function RepoRelocationDialog({
         description: result.repo.path
       })
     } catch (cause) {
+      setBusy(false)
+      if (cause instanceof RuntimeRpcCallError && cause.code === 'repo_relocation_incomplete') {
+        const data = cause.response.error.data
+        if (isRecord(data) && data.repoId === repo.id && typeof data.path === 'string') {
+          setMismatch(false)
+          if (resumePath) {
+            setError(
+              t(
+                'repoLocation.retryFailed',
+                'Migration is still incomplete. You can try again later from Project Settings by selecting this folder.'
+              )
+            )
+          }
+          setResumePath(data.path)
+          return
+        }
+      }
       if (
+        !resumePath &&
         !mismatch &&
         cause instanceof RuntimeRpcCallError &&
         cause.code === 'repo_identity_mismatch'
@@ -68,8 +92,6 @@ export default function RepoRelocationDialog({
         setMismatch(false)
         setError(cause instanceof Error ? cause.message : String(cause))
       }
-    } finally {
-      setBusy(false)
     }
   }
 
@@ -85,38 +107,51 @@ export default function RepoRelocationDialog({
       <DialogContent size="confirm" surface="security" initialFocus="cancel" busy={busy} scrollable>
         <DialogHeader>
           <DialogTitle>
-            {mismatch
-              ? t('repoLocation.mismatch', 'This looks like a different repository')
-              : t('repoLocation.confirm', 'Change the location of {{name}}?', {
-                  name: repo.displayName
-                })}
+            {resumePath
+              ? t('repoLocation.incomplete', 'Finish updating the project')
+              : mismatch
+                ? t('repoLocation.mismatch', 'Check the repository before relinking')
+                : t('repoLocation.confirm', 'Change the location of {{name}}?', {
+                    name: repo.displayName
+                  })}
           </DialogTitle>
           <DialogDescription>
-            {t(
-              'repoLocation.explain',
-              'Orca will link your chats and tabs to the selected folder. Active terminals may close and agents may pause. No project files will move.'
-            )}
+            {resumePath
+              ? t(
+                  'repoLocation.resume',
+                  'Orca saved the folder below. Retry to finish migrating chats or history.'
+                )
+              : t(
+                  'repoLocation.explain',
+                  'Orca will link your chats and tabs to the selected folder. Active terminals may close and agents may pause. No project files will move.'
+                )}
           </DialogDescription>
         </DialogHeader>
-        <dl className="space-y-2 text-xs">
-          {[
-            [t('repoLocation.current', 'Current folder'), repo.path],
-            [t('repoLocation.selected', 'Selected folder'), path]
-          ].map(([label, value]) => (
-            <div key={label}>
-              <dt className="text-muted-foreground">{label}</dt>
-              <dd className="font-mono wrap-anywhere" dir="auto">
-                {value}
-              </dd>
-            </div>
-          ))}
-        </dl>
+        {resumePath ? (
+          <p className="font-mono text-xs wrap-anywhere" dir="auto">
+            {resumePath}
+          </p>
+        ) : (
+          <dl className="space-y-2 text-xs">
+            {[
+              [t('repoLocation.current', 'Current folder'), repo.path],
+              [t('repoLocation.selected', 'Selected folder'), path]
+            ].map(([label, value]) => (
+              <div key={label}>
+                <dt className="text-muted-foreground">{label}</dt>
+                <dd className="font-mono wrap-anywhere" dir="auto">
+                  {value}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        )}
         {mismatch ? (
           <div className="space-y-3">
             <DialogWarning role="alert">
               {t(
                 'repoLocation.warning',
-                'The Git remote or commit history differs. Check the selected folder before continuing.'
+                'Orca could not confirm that this is the same Git repository. Check the remote and commit history before continuing.'
               )}
             </DialogWarning>
             <Label variant="dialog">
@@ -129,7 +164,7 @@ export default function RepoRelocationDialog({
         <DialogFooter>
           <DialogCancel />
           <Button
-            key={String(mismatch)}
+            key={resumePath ?? String(mismatch)}
             size="sm"
             variant={mismatch ? 'destructive' : 'default'}
             disabled={busy || (mismatch && !trusted)}
@@ -137,9 +172,11 @@ export default function RepoRelocationDialog({
           >
             {busy
               ? t('repoLocation.busy', 'Relinking…')
-              : mismatch
-                ? t('repoLocation.force', 'Relink anyway')
-                : t('repoLocation.link', 'Relink project')}
+              : resumePath
+                ? t('repoLocation.retry', 'Retry migration')
+                : mismatch
+                  ? t('repoLocation.force', 'Relink anyway')
+                  : t('repoLocation.link', 'Relink project')}
           </Button>
         </DialogFooter>
       </DialogContent>

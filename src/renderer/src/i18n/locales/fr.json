@@ -6,10 +6,14 @@
     "current": "Dossier actuel",
     "explain": "Orca associera vos discussions et vos onglets au dossier sélectionné. Les terminaux actifs peuvent se fermer et les agents se mettre en pause. Aucun fichier du projet ne sera déplacé.",
     "force": "Associer quand même",
+    "incomplete": "Terminer la mise à jour du projet",
     "link": "Associer le projet",
     "locate": "Localiser le dossier…",
-    "mismatch": "Ce dépôt semble différent",
+    "mismatch": "Vérifiez le dépôt avant de l’associer",
     "pickError": "Impossible d’ouvrir le sélecteur de dossier",
+    "resume": "Orca a enregistré le dossier ci-dessous. Réessayez pour terminer la migration des discussions ou de l’historique.",
+    "retry": "Reprendre la migration",
+    "retryFailed": "La migration reste incomplète. Vous pouvez réessayer plus tard en sélectionnant ce dossier dans les paramètres du projet.",
     "saved": "Emplacement du projet confirmé",
     "selected": "Dossier sélectionné",
     "stale": "Le projet a changé. Sélectionnez à nouveau le dossier.",
@@ -17,7 +21,7 @@
     "trust": "Je fais confiance à ce dossier et souhaite l’utiliser pour ce projet.",
     "unavailable": "Dépôt indisponible",
     "unavailableName": "Dépôt indisponible pour {{name}}",
-    "warning": "Le dépôt distant ou l’historique Git diffère. Vérifiez le dossier sélectionné avant de continuer."
+    "warning": "Orca n’a pas pu confirmer qu’il s’agit du même dépôt Git. Vérifiez le dépôt distant et l’historique des commits avant de continuer."
   },
   "agentLaunch": {
     "connectSsh": "Connectez-vous à l’hôte SSH de cet espace de travail, puis réessayez.",
