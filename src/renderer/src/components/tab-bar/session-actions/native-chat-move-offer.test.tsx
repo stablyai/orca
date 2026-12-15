@@ -1,10 +1,13 @@
 // @vitest-environment happy-dom
 
-import { cleanup, renderHook, waitFor } from '@testing-library/react'
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useNativeChatMoveOffer } from './native-chat-move-offer'
 
-const revision = vi.hoisted((): { current: number | undefined } => ({ current: 7 }))
+const revision = vi.hoisted((): { current: number | undefined; published: Set<() => void> } => ({
+  current: 7,
+  published: new Set()
+}))
 
 vi.mock('@/store/index', () => ({
   useAppStore: (select: (state: unknown) => unknown) =>
@@ -19,12 +22,17 @@ vi.mock('@/runtime/rpc/compatibility/runtime-capability-proof', () => ({
   runtimeEnvironmentSupportsCapability: async () => true
 }))
 vi.mock('@/runtime/rpc/environment-revisions/runtime-environment-revision', () => ({
-  getRuntimeEnvironmentRevision: () => revision.current
+  getRuntimeEnvironmentRevision: () => revision.current,
+  onRuntimeEnvironmentRevisionsPublished: (listener: () => void) => {
+    revision.published.add(listener)
+    return () => revision.published.delete(listener)
+  }
 }))
 
 afterEach(() => {
   cleanup()
   revision.current = 7
+  revision.published.clear()
 })
 
 describe('useNativeChatMoveOffer', () => {
@@ -45,5 +53,18 @@ describe('useNativeChatMoveOffer', () => {
     revision.current = 8
     rerender({ open: false })
     expect(result.current?.pairingRevision).toBe(7)
+  })
+
+  it('offers no move from a host the catalog has not published yet, then asks once it is', async () => {
+    revision.current = undefined
+    const { result } = renderHook(() =>
+      useNativeChatMoveOffer('repo-1::/a', 'tab-1', { sessionId: 'chat-1', agent: 'claude' }, true)
+    )
+    await act(async () => {})
+    expect(result.current).toBeNull()
+    revision.current = 9
+    act(() => revision.published.forEach((listener) => listener()))
+    await waitFor(() => expect(result.current).not.toBeNull())
+    expect(result.current?.pairingRevision).toBe(9)
   })
 })
