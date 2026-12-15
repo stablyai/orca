@@ -386,6 +386,16 @@ describe('UsageReadingsStore', () => {
     expect(kept[0]).toEqual(points[0])
     expect(kept.at(-1)).toEqual(points.at(-1))
     expect(resets(kept)).toEqual(resets(points))
+
+    // A reset time that comes and goes is not a reset, so it never defeats thinning.
+    const blinking = points.map(([t, used, r], i): UsageReadingPoint => [t, used, i % 2 ? null : r])
+    const thinned = parseUsageReadingsSnapshot({
+      version: 1,
+      series: { [key]: { windowMinutes: 300, points: blinking } }
+    })!.snapshot.series[key].points
+    expect(thinned.length).toBeLessThan(MAX_POINTS_PER_SERIES)
+    expect(thinned[0]).toEqual(blinking[0])
+    expect(thinned.at(-1)).toEqual(blinking.at(-1))
   })
 
   it('never leaves a removed account on disk when the app quits before the first load', () => {

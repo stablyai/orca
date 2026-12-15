@@ -223,9 +223,15 @@ export function thinUsageReadingPoints(points: readonly UsageReadingPoint[]): Us
     keep.add(i)
   }
   for (let i = 1; i <= recentStart; i += 1) {
-    const [, prevUsed, prevReset] = points[i - 1]
-    const [, used, reset] = points[i]
-    if (hasUsageReadingResetChanged(prevReset, reset) || used < prevUsed - RESET_DROP_POINTS) {
+    const [prevSec, prevUsed, prevReset] = points[i - 1]
+    const [sec, used, reset] = points[i]
+    // Why: same rule as the trend reader; a reset time appearing or vanishing is not a reset.
+    const storedReset =
+      prevReset !== null &&
+      prevReset > prevSec &&
+      sec >= prevReset &&
+      hasUsageReadingResetChanged(prevReset, reset)
+    if (storedReset || used < prevUsed - RESET_DROP_POINTS) {
       keep.add(i - 1)
       keep.add(i)
     }
@@ -244,7 +250,8 @@ export function thinUsageReadingPoints(points: readonly UsageReadingPoint[]): Us
     }
   }
   const kept = [...keep].sort((a, b) => a - b).map((i) => points[i])
-  return kept.length > max ? kept.slice(kept.length - max) : kept
+  // Why: if resets alone overflow the bound, keep the start and the newest readings.
+  return kept.length > max ? [kept[0], ...kept.slice(kept.length - max + 1)] : kept
 }
 
 export function parseUsageReadingsSnapshot(
