@@ -108,6 +108,16 @@ export const BotChats = lazyZodSchema(() =>
   })
 )
 
+/** The owner's Close idle chats on one bot; `dryRun` only counts them. */
+export const BotChatsCloseIdle = lazyZodSchema(() =>
+  z.object({
+    botId: requiredString('Missing bot id'),
+    dryRun: OptionalBoolean
+  })
+)
+
+export type BotIdleChatsClose = { closable: number; closed: number }
+
 /** Adopts an existing continuation chat in the bot's home folder as its new owner Home Chat. */
 export const BotChatAdoptContinuedHome = lazyZodSchema(() =>
   z.object({

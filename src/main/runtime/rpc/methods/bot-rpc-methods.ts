@@ -13,6 +13,7 @@ import { BOT_LARK_METHODS } from './bots-lark'
 import { BOT_CONNECT_METHODS } from './bots-connect'
 import { BOT_LOOK_AROUND_METHODS } from './bots-look-around'
 import { BOT_TIDY_UP_METHODS } from './bots-tidy-up'
+import { BOT_CHATS_CLOSE_IDLE_METHOD } from './bots-chats-close-idle'
 import { BOT_WORK_METHODS } from './bots-work'
 import { BOT_ITEMS_METHODS } from './bots-items'
 import { BOT_CONNECTOR_OFFER_METHOD } from './bots-connector-offer'
@@ -57,6 +58,7 @@ export const BOT_RPC_METHODS = [
   ...BOT_CONNECT_METHODS,
   ...BOT_LOOK_AROUND_METHODS,
   ...BOT_TIDY_UP_METHODS,
+  BOT_CHATS_CLOSE_IDLE_METHOD,
   ...BOT_WORK_METHODS,
   ...BOT_ITEMS_METHODS,
   BOT_CONNECTOR_OFFER_METHOD,

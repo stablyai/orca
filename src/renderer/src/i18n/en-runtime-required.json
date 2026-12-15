@@ -1994,6 +1994,10 @@
       "working_other": "{{count}} working"
     },
     "row": {
+      "closeIdleDone_one": "Closed {{count}} chat",
+      "closeIdleDone_other": "Closed {{count}} chats",
+      "closeIdleTitle_one": "Close {{count}} idle chat?",
+      "closeIdleTitle_other": "Close {{count}} idle chats?",
       "reading": "Reading your message",
       "replying": "Replying",
       "replyingIn": "Replying in {{place}}",

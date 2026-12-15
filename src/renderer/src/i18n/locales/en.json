@@ -30655,7 +30655,15 @@
       "disconnected": "Disconnected",
       "connecting": "Connecting…",
       "runsOn": "Runs on {{host}}",
-      "permissionNeeded": "Permission needed"
+      "permissionNeeded": "Permission needed",
+      "closeIdle": "Close idle chats…",
+      "closeIdleNone": "No idle chats to close",
+      "closeIdleTitle_one": "Close {{count}} idle chat?",
+      "closeIdleTitle_other": "Close {{count}} idle chats?",
+      "closeIdleDescription": "They leave the sidebar and their history stays. The Home Chat, working chats, chats open in a tab and chats with open items stay open.",
+      "closeIdleConfirm": "Close chats",
+      "closeIdleDone_one": "Closed {{count}} chat",
+      "closeIdleDone_other": "Closed {{count}} chats"
     },
     "new": {
       "agentClaude": "Claude Code",
