@@ -16,6 +16,7 @@ import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/
 import { pairingEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import {
   parseRoutableExecutionHostId,
   type ExecutionHostId
@@ -58,7 +59,17 @@ export function orcaChatGroupDeleteReason(t: Translate = translate): string {
 /** Why the host can't delete chats: an older paired server. Null while unknown, so a click asks. */
 export function useOrcaChatDeleteHostReason(hostId: ExecutionHostId): string | null {
   const environmentId = runtimeEnvironmentOf(hostId)
-  const label = useAppStore((s) => selectExecutionHostDisplayLabel(s, hostId))
+  const label = useAppStoreFields(
+    [
+      'settings',
+      'runtimeEnvironments',
+      'runtimeStatusByEnvironmentId',
+      'sshTargetLabels',
+      'removedSshTargetLabels',
+      'sshStateByEnvironment'
+    ],
+    (state) => selectExecutionHostDisplayLabel(state, hostId)
+  )
   const lacksDelete = useRuntimeHostStatusSelector(environmentId, (entry) => {
     const capabilities = environmentId ? lastVerifiedRuntimeStatus(entry)?.capabilities : null
     return capabilities ? !capabilities.includes(AGENT_SESSION_DELETE_RUNTIME_CAPABILITY) : false
