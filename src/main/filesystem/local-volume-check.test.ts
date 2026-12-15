@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseMount, verdictFor } from './local-volume-check'
+import { parseMount, verdictFor, windowsDriveLetter } from './local-volume-check'
 
 const MOUNTS = [
   '/dev/disk3s5 on /System/Volumes/Data (apfs, local, journaled, nobrowse, protect, root data)',
@@ -19,5 +19,29 @@ describe('volume verdicts', () => {
     expect(verdict('/Volumes/Missing')).toBeNull()
     expect(verdictFor({ type: 'exfat', local: true })).toBe('volume-type')
     expect(verdictFor({ type: 'ntfs', local: true })).toBe('ok')
+  })
+})
+
+describe('windowsDriveLetter', () => {
+  it('extracts uppercase drive letters for standard and extended-length local paths', () => {
+    expect(windowsDriveLetter('C:\\repo')).toBe('C')
+    expect(windowsDriveLetter('c:/repo')).toBe('C')
+    expect(windowsDriveLetter('C:\\')).toBe('C')
+    expect(windowsDriveLetter('\\\\?\\C:\\repo')).toBe('C')
+    expect(windowsDriveLetter('\\\\?\\c:\\long\\path')).toBe('C')
+    expect(windowsDriveLetter('\\\\?\\C:\\')).toBe('C')
+  })
+
+  it('rejects UNC, device namespace, volume GUID, drive-relative, and POSIX paths', () => {
+    expect(windowsDriveLetter('\\\\server\\share\\repo')).toBeNull()
+    expect(windowsDriveLetter('//server/share/repo')).toBeNull()
+    expect(windowsDriveLetter('\\\\?\\UNC\\server\\share\\repo')).toBeNull()
+    expect(windowsDriveLetter('\\\\.\\C:')).toBeNull()
+    expect(windowsDriveLetter('\\\\.\\pipe\\orca')).toBeNull()
+    expect(windowsDriveLetter('\\\\?\\Volume{12345678-1234-1234-1234-1234567890ab}\\')).toBeNull()
+    expect(windowsDriveLetter('C:relative\\path')).toBeNull()
+    expect(windowsDriveLetter('\\\\?\\C:relative')).toBeNull()
+    expect(windowsDriveLetter('/Users/me/repo')).toBeNull()
+    expect(windowsDriveLetter('')).toBeNull()
   })
 })
