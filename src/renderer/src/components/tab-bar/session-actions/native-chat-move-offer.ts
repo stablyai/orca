@@ -2,7 +2,10 @@ import { useEffect, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import { getAiVaultResumeWorkspaceExecutionHostId } from '@/lib/agent-session/resume/history/ai-vault-resume-target'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
-import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import {
+  getRuntimeEnvironmentRevision,
+  onRuntimeEnvironmentRevisionsPublished
+} from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseRoutableExecutionHostId,
@@ -44,18 +47,30 @@ export function useNativeChatMoveOffer(
   const [proof, setProof] = useState<{
     hostId: ExecutionHostId
     canMove: boolean
-    pairingRevision?: number
+    pairingRevision: number
   } | null>(null)
+  // Bumped when the host catalog publishes, so a host listed late is asked again.
+  const [published, setPublished] = useState(0)
   const runtimeHost = parseRoutableExecutionHostId(hostId)
   const environmentId = runtimeHost?.kind === 'runtime' ? runtimeHost.environmentId : null
+  useEffect(() => {
+    if (!environmentId || !menuOpen) {
+      return
+    }
+    return onRuntimeEnvironmentRevisionsPublished(() => setPublished((count) => count + 1))
+  }, [environmentId, menuOpen])
   useEffect(() => {
     // A closed menu shows nothing, so the host is asked only when it opens.
     if (!environmentId || !menuOpen) {
       return
     }
-    let current = true
-    // Read before the ask, so the offer names the pairing that answered it.
+    // Read before the ask, so the offer names the pairing that answered it. A host the catalog
+    // has not published yet has no pairing to pin the move to: no offer until it is published.
     const pairingRevision = getRuntimeEnvironmentRevision(environmentId)
+    if (pairingRevision === undefined) {
+      return
+    }
+    let current = true
     void runtimeEnvironmentSupportsCapability(
       environmentId,
       AGENT_SESSION_MOVE_OPEN_RUNTIME_CAPABILITY
@@ -65,12 +80,14 @@ export function useNativeChatMoveOffer(
     return () => {
       current = false
     }
-  }, [hostId, environmentId, menuOpen])
-  const hostCanMove =
-    hostId === LOCAL_EXECUTION_HOST_ID || (proof?.hostId === hostId && proof.canMove)
-  if (!agent || !hostCanMove) {
+  }, [hostId, environmentId, menuOpen, published])
+  if (!agent) {
     return null
   }
-  const pairingRevision = proof?.hostId === hostId ? proof.pairingRevision : undefined
-  return pairingRevision !== undefined ? { hostId, agent, pairingRevision } : { hostId, agent }
+  if (hostId === LOCAL_EXECUTION_HOST_ID) {
+    return { hostId, agent }
+  }
+  return proof?.hostId === hostId && proof.canMove
+    ? { hostId, agent, pairingRevision: proof.pairingRevision }
+    : null
 }
