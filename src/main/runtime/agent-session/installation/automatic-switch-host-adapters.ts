@@ -263,7 +263,7 @@ export function createHostAutomaticSwitchAdapters(
     const store = deps.requireStore()
     const recovery = new AutomaticAccountRecoveryCoordinator({
       settings: deps.settings,
-      saveState: (patch) => store.updateSettings?.(patch),
+      saveState: (p) => store.updateSettings?.(p),
       onSettingsChanged: store.onSettingsChanged ? (l) => store.onSettingsChanged!(l) : undefined,
       subscribeUsageEvents: (l) => subscribeOwnerUsageEvents(deps.terminalRuntime.accounts, l),
       rateLimits: deps.usageRateLimits,

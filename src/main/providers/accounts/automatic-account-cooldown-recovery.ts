@@ -13,7 +13,7 @@ import { agyCooldownKey, type AgyQuotaGroup } from '../../antigravity/agy-quota-
 export const RESET_WINDOW_MATCH_TOLERANCE_MS = 2 * 60_000
 const AGY_GROUPS: readonly AgyQuotaGroup[] = ['gemini', '3p', 'all']
 
-const agyBucketMatchesGroup = (b: RateLimitBucket, g: AgyQuotaGroup): boolean =>
+const agyBucketMatches = (b: RateLimitBucket, g: AgyQuotaGroup): boolean =>
   g === 'all' ||
   (b.id
     ? b.id.startsWith(`${g}-`)
@@ -21,148 +21,118 @@ const agyBucketMatchesGroup = (b: RateLimitBucket, g: AgyQuotaGroup): boolean =>
       ? /^gemini\b/i.test(b.group ?? '')
       : Boolean(b.group && !/^gemini\b/i.test(b.group)))
 
-const resetOf = (w: RateLimitWindow): number | null =>
+const resetOf = (w: RateLimitWindow) =>
   w.resetsAt !== null && Number.isFinite(w.resetsAt) ? w.resetsAt : null
 
-/** Anti-flapping guard: true only when a fresh ok reading proves the exhausted window restarted
- *  (resetsAt moved to a newer window or usage is 0). Never lifts a reported reset for a stale <100% reading. */
+/** Anti-flapping guard: true only when a fresh ok reading proves the exhausted window restarted. */
 export function readingProvesWindowReset(
   windows: readonly (RateLimitWindow | null | undefined)[],
   cooldownUntil: number,
   now: number
 ): boolean {
-  if (!Number.isFinite(cooldownUntil) || cooldownUntil <= now) {
-    return false
-  }
   const present = windows.filter((w): w is RateLimitWindow => w != null)
   if (
+    !Number.isFinite(cooldownUntil) ||
+    cooldownUntil <= now ||
     !present.length ||
     present.some((w) => w.usedPercent >= 100 && (resetOf(w) === null || w.resetsAt! > now))
   ) {
     return false
   }
-  const matching = present.filter((w) => {
-    const at = resetOf(w)
-    return at !== null && Math.abs(at - cooldownUntil) <= RESET_WINDOW_MATCH_TOLERANCE_MS
-  })
+  const tol = RESET_WINDOW_MATCH_TOLERANCE_MS
+  const matching = present.filter((w) => Math.abs((resetOf(w) ?? -Infinity) - cooldownUntil) <= tol)
   if (matching.length) {
     return matching.every((w) => w.usedPercent === 0)
   }
-  const cutoff = cooldownUntil + RESET_WINDOW_MATCH_TOLERANCE_MS
+  const cutoff = cooldownUntil + tol
   if (
-    present.some((w) => {
-      if (w.usedPercent <= 0) {
-        return false
-      }
-      const at = resetOf(w)
-      return at === null || (at > now && at <= cutoff)
-    })
+    present.some(
+      (w) =>
+        w.usedPercent > 0 &&
+        ((resetOf(w) ?? 0) === 0 || (resetOf(w)! > now && resetOf(w)! <= cutoff))
+    )
   ) {
     return false
   }
   return present.some((w) => {
-    if (w.usedPercent === 0) {
-      return true
-    }
     const at = resetOf(w)
-    if (at === null || at <= cutoff) {
-      return false
-    }
     const durMs = w.windowMinutes * 60_000
-    // A daily/weekly/monthly window with non-zero usage must not lift a shorter cooldown.
-    if (w.windowMinutes >= 24 * 60 && cooldownUntil - now <= 6 * 60 * 60_000) {
-      return false
-    }
-    return durMs <= 0 || at - cooldownUntil <= durMs
+    return (
+      w.usedPercent === 0 ||
+      (at !== null &&
+        at > cutoff &&
+        !(w.windowMinutes >= 1440 && cooldownUntil - now <= 21_600_000) &&
+        (durMs <= 0 || at - cooldownUntil <= durMs))
+    )
   })
 }
 
 export function liftedCooldownKeysFromReading(
   limits: ProviderRateLimits,
-  explicitAccountKey: string | null | undefined,
+  explicitKey: string | null | undefined,
   cooldowns: Readonly<Record<string, number>> | undefined,
   now: number
 ): string[] {
-  const readingAccount = limits.usageMetadata?.readingAccount
-  if (
-    !cooldowns ||
-    limits.status !== 'ok' ||
-    limits.error !== null ||
-    readingAccount?.runtime === 'wsl'
-  ) {
+  const ra = limits.usageMetadata?.readingAccount
+  if (!cooldowns || limits.status !== 'ok' || limits.error !== null || ra?.runtime === 'wsl') {
     return []
   }
   if (limits.provider === 'claude' || limits.provider === 'codex') {
-    const id = explicitAccountKey !== undefined ? explicitAccountKey : readingAccount?.accountId
+    const id = explicitKey !== undefined ? explicitKey : ra?.accountId
     const primary =
       id === undefined ? undefined : (id ?? HOST_SYSTEM_DEFAULT_USAGE_IDS[limits.provider])
+    const sys = HOST_SYSTEM_DEFAULT_USAGE_IDS.claude
     const keys = [
       ...(primary ? [primary] : []),
       ...(limits.provider === 'claude' &&
       limits.usageMetadata?.authProvenance === 'system' &&
-      primary !== HOST_SYSTEM_DEFAULT_USAGE_IDS.claude
-        ? [HOST_SYSTEM_DEFAULT_USAGE_IDS.claude]
+      primary !== sys
+        ? [sys]
         : [])
     ]
-    return keys.filter((key) => {
-      const until = cooldowns[key]
-      return (
-        until !== undefined &&
-        until > now &&
-        readingProvesWindowReset([limits.session, limits.weekly, limits.monthly], until, now)
-      )
-    })
-  }
-  if (limits.provider === 'antigravity') {
-    const id = explicitAccountKey ?? limits.usageMetadata?.account?.id
-    if (!id || !limits.buckets?.length) {
-      return []
-    }
-    return AGY_GROUPS.flatMap((group) => {
-      const key = agyCooldownKey(id, group)
-      const until = cooldowns[key]
-      return until &&
-        until > now &&
+    return keys.filter(
+      (k) =>
+        (cooldowns[k] ?? 0) > now &&
         readingProvesWindowReset(
-          limits.buckets!.filter((b) => agyBucketMatchesGroup(b, group)),
-          until,
+          [limits.session, limits.weekly, limits.monthly],
+          cooldowns[k]!,
           now
         )
-        ? [key]
-        : []
-    })
+    )
   }
-  return []
+  const agyId =
+    limits.provider === 'antigravity'
+      ? (explicitKey ?? limits.usageMetadata?.account?.id)
+      : undefined
+  if (!agyId || !limits.buckets?.length) {
+    return []
+  }
+  return AGY_GROUPS.flatMap((g) => {
+    const k = agyCooldownKey(agyId, g)
+    const u = cooldowns[k] ?? 0
+    return u > now &&
+      readingProvesWindowReset(
+        limits.buckets!.filter((b) => agyBucketMatches(b, g)),
+        u,
+        now
+      )
+      ? [k]
+      : []
+  })
 }
 
-export function clearProviderCooldownKeys(
+export const clearProviderCooldownKeys = (
   settings: Pick<AutomaticAccountSwitchSettings, 'accountCooldowns'>,
   provider: AutomaticAccountSwitchProvider,
   keys: readonly string[]
-): Pick<AutomaticAccountSwitchSettings, 'accountCooldowns'> | null {
+): Pick<AutomaticAccountSwitchSettings, 'accountCooldowns'> | null => {
   const existing = settings.accountCooldowns?.[provider]
-  if (!existing || !keys.length) {
-    return null
-  }
   const remove = new Set(keys)
-  const kept = Object.entries(existing).filter(([k]) => !remove.has(k))
-  return kept.length < Object.keys(existing).length
+  const kept =
+    existing && keys.length ? Object.entries(existing).filter(([k]) => !remove.has(k)) : null
+  return kept && kept.length < Object.keys(existing!).length
     ? { accountCooldowns: { ...settings.accountCooldowns, [provider]: Object.fromEntries(kept) } }
     : null
 }
 
-export const pruneExpiredProviderCooldowns = (
-  settings: Pick<AutomaticAccountSwitchSettings, 'accountCooldowns'>,
-  provider: AutomaticAccountSwitchProvider,
-  now: number
-): Pick<AutomaticAccountSwitchSettings, 'accountCooldowns'> | null =>
-  clearProviderCooldownKeys(
-    settings,
-    provider,
-    Object.entries(settings.accountCooldowns?.[provider] ?? {})
-      .filter(([, until]) => !Number.isFinite(until) || until <= now)
-      .map(([k]) => k)
-  )
-
-export const agyAccountCooldownKeys = (accountId: string): readonly string[] =>
-  AGY_GROUPS.map((group) => agyCooldownKey(accountId, group))
+export const agyAccountCooldownKeys = (id: string) => AGY_GROUPS.map((g) => agyCooldownKey(id, g))

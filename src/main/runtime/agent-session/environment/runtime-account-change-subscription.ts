@@ -135,35 +135,28 @@ export function subscribeRuntimeAccountChanges(
   }
 }
 
-type EventSub = { listener: (event: UsageReadingEvent) => void; unsub: () => void }
-const relaysByOwner = new WeakMap<object, { rl: RateLimitService | null; subs: Set<EventSub> }>()
-const relayFor = (owner: object) => {
-  let relay = relaysByOwner.get(owner)
-  if (!relay) {
-    relay = { rl: null, subs: new Set() }
-    relaysByOwner.set(owner, relay)
-  }
-  return relay
-}
+type UsageListener = (event: UsageReadingEvent) => void
+const relays = new WeakMap<
+  object,
+  { rl: RateLimitService | null; subs: Map<UsageListener, () => void> }
+>()
+const relayFor = (o: object) =>
+  relays.get(o) ?? relays.set(o, { rl: null, subs: new Map() }).get(o)!
 
-export function attachOwnerRateLimits(owner: object, rateLimits: RateLimitService): void {
+export function attachOwnerRateLimits(owner: object, rl: RateLimitService): void {
   const relay = relayFor(owner)
-  relay.rl = rateLimits
-  for (const sub of relay.subs) {
-    sub.unsub()
-    sub.unsub = rateLimits.onUsageEvent(sub.listener)
+  relay.rl = rl
+  for (const [fn, unsub] of relay.subs) {
+    unsub()
+    relay.subs.set(fn, rl.onUsageEvent(fn))
   }
 }
 
-export function subscribeOwnerUsageEvents(
-  owner: object,
-  listener: (event: UsageReadingEvent) => void
-): () => void {
+export function subscribeOwnerUsageEvents(owner: object, fn: UsageListener): () => void {
   const relay = relayFor(owner)
-  const sub: EventSub = { listener, unsub: relay.rl ? relay.rl.onUsageEvent(listener) : () => {} }
-  relay.subs.add(sub)
+  relay.subs.set(fn, relay.rl ? relay.rl.onUsageEvent(fn) : () => {})
   return () => {
-    sub.unsub()
-    relay.subs.delete(sub)
+    relay.subs.get(fn)?.()
+    relay.subs.delete(fn)
   }
 }

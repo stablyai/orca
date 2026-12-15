@@ -23,17 +23,17 @@ export abstract class RateLimitServiceReadings extends RateLimitServiceState {
 
   onUsageEvent(listener: (event: UsageReadingEvent) => void): () => void {
     this.usageEventListeners.add(listener)
-    return () => {
-      this.usageEventListeners.delete(listener)
-    }
+    return () => void this.usageEventListeners.delete(listener)
   }
 
   protected emitClaudeResetCredit(accountId: string | null): void {
-    const key =
-      this.usageReadingAccounts.claude?.provenance === 'system'
-        ? HOST_SYSTEM_DEFAULT_USAGE_IDS.claude
-        : (accountId ?? HOST_SYSTEM_DEFAULT_USAGE_IDS.claude)
-    this.notifyUsageEvent({ kind: 'resetCredit', provider: 'claude', accountKey: key })
+    const sys = HOST_SYSTEM_DEFAULT_USAGE_IDS.claude
+    this.notifyUsageEvent({
+      kind: 'resetCredit',
+      provider: 'claude',
+      accountKey:
+        this.usageReadingAccounts.claude?.provenance === 'system' ? sys : (accountId ?? sys)
+    })
   }
 
   setReadingsStore(store: UsageReadingsStore | null): void {
@@ -71,23 +71,17 @@ export abstract class RateLimitServiceReadings extends RateLimitServiceState {
       return
     }
     for (const a of accounts) {
-      if (a.rateLimits?.status !== 'ok') {
-        continue
-      }
+      const rl = a.rateLimits
       const prev = this.lastAgyReadingUpdatedAt.get(a.accountId)
-      if (prev !== undefined && a.rateLimits.updatedAt <= prev) {
+      if (rl?.status !== 'ok' || (prev !== undefined && rl.updatedAt <= prev)) {
         continue
       }
-      this.lastAgyReadingUpdatedAt.set(a.accountId, a.rateLimits.updatedAt)
+      this.lastAgyReadingUpdatedAt.set(a.accountId, rl.updatedAt)
       if (
         this.usageEventListeners.size &&
-        (prev !== undefined || Date.now() - a.rateLimits.updatedAt <= 60_000)
+        (prev !== undefined || Date.now() - rl.updatedAt <= 60_000)
       ) {
-        this.notifyUsageEvent({
-          kind: 'reading',
-          limits: a.rateLimits,
-          explicitAccountKey: a.accountId
-        })
+        this.notifyUsageEvent({ kind: 'reading', limits: rl, explicitAccountKey: a.accountId })
       }
     }
   }
@@ -107,11 +101,11 @@ export abstract class RateLimitServiceReadings extends RateLimitServiceState {
   }
 
   private notifyUsageEvent(event: UsageReadingEvent): void {
-    for (const listener of Array.from(this.usageEventListeners)) {
+    for (const listener of this.usageEventListeners) {
       try {
         listener(event)
-      } catch (error) {
-        console.warn('[rate-limits] usage event listener failed', error)
+      } catch (e) {
+        console.warn('[rate-limits] usage event listener failed', e)
       }
     }
   }

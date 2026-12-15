@@ -134,15 +134,9 @@ export class ClaudeAccountService {
   }
 
   private mutateAccounts(
-    operation: () => Promise<ClaudeRateLimitAccountsState>,
-    clearCooldownFor?: { accountId: string | null }
+    operation: () => Promise<ClaudeRateLimitAccountsState>
   ): Promise<ClaudeRateLimitAccountsState> {
-    return this.mutations.person(
-      () => operation().then(this.withSystemDefaultSignInStatus),
-      clearCooldownFor
-        ? { clearSelectedCooldownForAccountId: clearCooldownFor.accountId }
-        : undefined
-    )
+    return this.serializeMutation(() => operation().then(this.withSystemDefaultSignInStatus))
   }
 
   /** Adds a host account, or re-authenticates `accountId`, through a code pasted on another device. */
@@ -224,9 +218,14 @@ export class ClaudeAccountService {
     target?: ClaudeAccountSelectionTarget
   ): Promise<ClaudeRateLimitAccountsState> {
     this.supersedePendingLogin()
-    return this.mutateAccounts(
-      () => this.trackSelection(() => this.selection.select(accountId, target)),
-      !target || target.runtime === 'host' ? { accountId } : undefined
+    return this.mutations.person(
+      () =>
+        this.trackSelection(() => this.selection.select(accountId, target)).then(
+          this.withSystemDefaultSignInStatus
+        ),
+      !target || target.runtime === 'host'
+        ? { clearSelectedCooldownForAccountId: accountId }
+        : undefined
     )
   }
 

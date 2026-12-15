@@ -55,11 +55,14 @@ export async function selectAntigravityAccount(
   })
   if (target.runtime === 'host') {
     const store = runtime.requireStore?.()
-    const settings = store?.getSettings()
-    const cleared = settings
-      ? clearProviderCooldownKeys(settings, 'antigravity', agyAccountCooldownKeys(accountId))
-      : null
-    if (store && cleared) {
+    const cleared =
+      store &&
+      clearProviderCooldownKeys(
+        store.getSettings(),
+        'antigravity',
+        agyAccountCooldownKeys(accountId)
+      )
+    if (cleared) {
       store.updateSettings?.(cleared)
     }
   }

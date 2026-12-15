@@ -93,7 +93,7 @@ export class HostAccountMutationQueue {
           })
         } else if (
           succeeded &&
-          options !== undefined &&
+          options &&
           'clearSelectedCooldownForAccountId' in options &&
           picked === options.clearSelectedCooldownForAccountId
         ) {
