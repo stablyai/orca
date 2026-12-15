@@ -18,7 +18,7 @@ import { openBotHomeTab, useBots } from '@/lib/bot-catalog'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotShareReview } from '../../../../../shared/bots/bot-share-received'
 import { parseBotShareId } from '../../../../../shared/skills/sharing/skill-share-link'
-import { botShareErrorMessage } from './bot-share-error-copy'
+import { botShareReceiveErrorMessage } from './bot-share-error-copy'
 import { BotAvatar } from '../BotAvatar'
 import { closeBotShareLink, type BotShareReceiveRequest } from './bot-share-receive-open'
 import { reviewBotShare } from './bot-share-rpc'
@@ -192,7 +192,7 @@ export function BotShareReceiveFlow({
       },
       (cause: unknown) => {
         if (current) {
-          toast.error(botShareErrorMessage(cause))
+          toast.error(botShareReceiveErrorMessage(cause))
           closeBotShareLink()
         }
       }

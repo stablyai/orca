@@ -70,3 +70,36 @@ export function botShareErrorMessage(cause: unknown): string {
   const code = botShareErrorCode(cause)
   return code ? copyFor(code) : botErrorMessage(cause)
 }
+
+// Link review uses the skill downloader. Do not surface arbitrary host messages or signed URLs.
+export function botShareReceiveErrorMessage(cause: unknown): string {
+  switch (cause instanceof Error ? cause.message : '') {
+    case 'skill-download-grant-expired':
+      return translate(
+        'bots.share.receive.downloadExpired',
+        'The download expired. Open the bot link again to start a new download.'
+      )
+    case 'skill-download-transport-failed':
+    case 'skill-cloud-request-timeout':
+      return translate(
+        'bots.share.receive.downloadFailed',
+        'Couldn’t download the bot. Check your connection and open the link again.'
+      )
+    case 'skill-download-write-failed':
+      return translate(
+        'bots.share.receive.writeFailed',
+        'Couldn’t save the download. Check free space on the receiving computer and try again.'
+      )
+    case 'skill-download-size-mismatch':
+    case 'skill-download-archive-digest-mismatch':
+    case 'bot-package-archive-digest-mismatch':
+    case 'bot-package-identity-mismatch':
+    case 'bot-package-invalid':
+      return translate(
+        'bots.share.receive.verificationFailed',
+        'Orca couldn’t verify the downloaded bot. Ask the sender for a new link.'
+      )
+    default:
+      return botShareErrorMessage(cause)
+  }
+}
