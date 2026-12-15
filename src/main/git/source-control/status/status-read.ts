@@ -4,7 +4,10 @@ import type {
   GitStatusResult,
   GitUpstreamStatus
 } from '../../../../shared/git/status/git-status-types'
-import { resolveGitStatusLimit } from '../../../../shared/git/status/git-status-limit'
+import {
+  DEFAULT_GIT_STATUS_LIMIT,
+  resolveGitStatusLimit
+} from '../../../../shared/git/status/git-status-limit'
 import { stableInFlightKey } from '../../../../shared/concurrency/in-flight-promise-dedupe'
 import { beginGitStatusLineStatsCacheWrite } from '../../../../shared/git/status/git-status-line-stats-write-token'
 import {
@@ -14,7 +17,14 @@ import {
 import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
 import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
-import { readStatusPorcelain } from './status-porcelain-stream'
+import { realpathAcrossWslDriveMount } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
+import { isDescendantOrEqualAsync } from '../../../filesystem/local-file-io/filesystem-path-containment'
+import { resolveSubmoduleWorktreePath } from '../submodules/submodule-paths'
+import {
+  readChildCheckoutPorcelain,
+  type StatusPorcelainRead,
+  readStatusPorcelain
+} from './status-porcelain-stream'
 import { readIndexRowsPastLimit } from './status-index-past-limit'
 import { waitForIndexLockRelease } from './status-index-lock-wait'
 import { findExistingWorktreeSymlinkPaths } from '../../worktrees/content-paths/worktree-symlink-detection'
@@ -84,6 +94,73 @@ function describeStatusReadError(error: unknown): string {
   return sliceAtCodeUnitLimit(text, STATUS_READ_ERROR_MAX_LENGTH)
 }
 
+async function statusEntries(
+  parser: StatusPorcelainRead['parser'],
+  hostWorktreePath: string,
+  didHitLimit: boolean,
+  limit: number
+): Promise<GitStatusEntry[]> {
+  const entries: GitStatusEntry[] = []
+  // Resolve conflicts in Git output order so the cap cannot hide early conflicts behind later ordinary rows.
+  for (const record of parser.statusRecords) {
+    if (didHitLimit && entries.length >= limit) {
+      break
+    }
+    if (record.type === 'entry') {
+      entries.push(record.entry)
+    } else {
+      const unmergedEntry = await parseUnmergedEntry(hostWorktreePath, record.line)
+      if (unmergedEntry) {
+        entries.push(unmergedEntry)
+      }
+    }
+  }
+  return entries
+}
+
+export async function getChildCheckoutStatus(
+  worktreePath: string,
+  childPath: string,
+  options: GetStatusOptions = {}
+): Promise<Pick<GitStatusResult, 'entries' | 'didHitLimit'>> {
+  const root = resolveWorktreeHostPath(worktreePath, options) ?? worktreePath
+  const child = resolveSubmoduleWorktreePath(root, childPath)
+  const key = `${getStatusLineStatsCacheKey(worktreePath, options)}\0${stableInFlightKey(['childCheckoutStatus', child])}`
+  const { entries, didHitLimit } = await statusReadLeaseOwner.lease(
+    key,
+    options.signal,
+    async (signal) => {
+      const [parent, cwd] = await Promise.all([
+        realpathAcrossWslDriveMount(root),
+        realpathAcrossWslDriveMount(child)
+      ])
+      if (cwd === parent || !(await isDescendantOrEqualAsync(cwd, parent))) {
+        throw new Error('Access denied: child checkout outside selected worktree')
+      }
+      const limit = DEFAULT_GIT_STATUS_LIMIT
+      signal.throwIfAborted()
+      const { parser, stoppedEarly, error } = await readChildCheckoutPorcelain(
+        cwd,
+        {
+          ...options,
+          admissionTier: 'status',
+          signal
+        },
+        limit
+      )
+      if (error !== undefined) {
+        throw error
+      }
+      return {
+        entries: await statusEntries(parser, cwd, stoppedEarly, limit),
+        didHitLimit: stoppedEarly,
+        conflictOperation: 'unknown'
+      }
+    }
+  )
+  return { entries, didHitLimit }
+}
+
 async function runGetStatus(
   worktreePath: string,
   options: GetStatusOptions = {}
@@ -132,25 +209,11 @@ async function runGetStatus(
     readError = describeStatusReadError(statusError)
   }
 
-  let entries: GitStatusEntry[] = []
   const { head, branch, upstreamName, upstreamAheadBehind } = parser.branch
   // Node filesystem probes need host paths even when Git reports guest spellings.
   const hostWorktreePath = resolveWorktreeHostPath(worktreePath, options) ?? worktreePath
 
-  // Resolve conflicts in Git output order so the cap cannot hide early conflicts behind later ordinary rows.
-  for (const record of parser.statusRecords) {
-    if (didHitLimit && entries.length >= limit) {
-      break
-    }
-    if (record.type === 'entry') {
-      entries.push(record.entry)
-    } else {
-      const unmergedEntry = await parseUnmergedEntry(hostWorktreePath, record.line)
-      if (unmergedEntry) {
-        entries.push(unmergedEntry)
-      }
-    }
-  }
+  let entries = await statusEntries(parser, hostWorktreePath, didHitLimit, limit)
   // Untracked rows print after every changed and unmerged row, so a cap reached among them hid none.
   const lastRecord = parser.statusRecords.at(-1)
   if (didHitLimit && !(lastRecord?.type === 'entry' && lastRecord.entry.area === 'untracked')) {

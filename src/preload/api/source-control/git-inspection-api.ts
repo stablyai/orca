@@ -49,6 +49,12 @@ export type GitInspectionApi = {
     branch?: string
     upstreamName?: string
   }) => Promise<void>
+  childCheckoutStatus: (args: {
+    worktreePath: string
+    childPath: string
+    connectionId?: string
+    requestToken?: string
+  }) => Promise<Pick<GitStatusResult, 'entries' | 'didHitLimit'>>
   submoduleStatus: (args: {
     worktreePath: string
     submodulePath: string

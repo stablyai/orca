@@ -24,7 +24,8 @@ export const webGitStatusAbortControllers = new Map<string, AbortController>()
 
 export async function callAbortableRuntimeStatus<TResult>(
   requestToken: string,
-  params: unknown
+  params: unknown,
+  method: 'git.status' | 'git.childCheckoutStatus' = 'git.status'
 ): Promise<TResult> {
   const environment = requireActiveEnvironment()
   webGitStatusAbortControllers.get(requestToken)?.abort()
@@ -33,7 +34,7 @@ export async function callAbortableRuntimeStatus<TResult>(
   try {
     const response = await callAbortableRuntimeEnvironment(
       environment.id,
-      'git.status',
+      method,
       params,
       undefined,
       controller.signal
@@ -80,6 +81,13 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
       webGitStatusAbortControllers.get(requestToken)?.abort()
     },
     setStatusUpstreamRefWatch: async () => {},
+    childCheckoutStatus: async ({ worktreePath, childPath, requestToken }) => {
+      const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
+      const params = { worktree: toRuntimeWorktreeSelector(worktree.id), childPath }
+      return requestToken
+        ? callAbortableRuntimeStatus(requestToken, params, 'git.childCheckoutStatus')
+        : callRuntimeResult('git.childCheckoutStatus', params)
+    },
     submoduleStatus: async ({ worktreePath, submodulePath, area }) => {
       const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
       return callRuntimeResult('git.submoduleStatus', {

@@ -20,6 +20,7 @@ function lazyInstance<T>(factory: () => Promise<T>): () => Promise<T> {
 
 export class RuntimeGitCommands {
   readonly getRuntimeGitStatus: RuntimeGitStatusCommands['getRuntimeGitStatus']
+  readonly getRuntimeGitChildCheckoutStatus: RuntimeGitStatusCommands['getRuntimeGitChildCheckoutStatus']
   readonly getRuntimeGitSubmoduleStatus: RuntimeGitStatusCommands['getRuntimeGitSubmoduleStatus']
   readonly checkRuntimeGitIgnoredPaths: RuntimeGitStatusCommands['checkRuntimeGitIgnoredPaths']
   readonly getRuntimeGitRefs: RuntimeGitStatusCommands['getRuntimeGitRefs']
@@ -100,6 +101,8 @@ export class RuntimeGitCommands {
     )
 
     this.getRuntimeGitStatus = async (...args) => (await getStatus()).getRuntimeGitStatus(...args)
+    this.getRuntimeGitChildCheckoutStatus = async (...args) =>
+      (await getStatus()).getRuntimeGitChildCheckoutStatus(...args)
     this.getRuntimeGitSubmoduleStatus = async (...args) =>
       (await getStatus()).getRuntimeGitSubmoduleStatus(...args)
     this.checkRuntimeGitIgnoredPaths = async (...args) =>
