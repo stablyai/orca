@@ -64,6 +64,8 @@ function StructuredAgentSessionOwnedAttention({
   const explicitFrontier = useRef<StructuredSubjectRead | undefined>(undefined)
   // Whether a prompt was handed over while focus suppression was off, so main may keep its banner.
   const mayKeepPromptBanner = useRef(false)
+  // Whether a completion was handed over that only a mark-read may cancel.
+  const mayKeepCompletionAlert = useRef(false)
   // Where the newest edge this tab was handed sits in the journal: what lit its row.
   const surfaced = useRef<AgentJournalCursor | undefined>(undefined)
   // A remote prompt this desktop relayed to its phones, until the host says none is pending.
@@ -117,7 +119,9 @@ function StructuredAgentSessionOwnedAttention({
       // A mark-read after a view of the same state still has a kept prompt banner to retire.
       if (
         read.observationKey === lastAttempt?.observationKey &&
-        (lastAttempt.explicit || read.intent !== 'explicit' || !mayKeepPromptBanner.current)
+        (lastAttempt.explicit ||
+          read.intent !== 'explicit' ||
+          (!mayKeepPromptBanner.current && !mayKeepCompletionAlert.current))
       ) {
         return
       }
@@ -166,6 +170,7 @@ function StructuredAgentSessionOwnedAttention({
       readFrontier.current = undefined
       explicitFrontier.current = undefined
       mayKeepPromptBanner.current = false
+      mayKeepCompletionAlert.current = false
       surfaced.current = undefined
     }
   }, [paneKey, tab.entityId, target])
@@ -205,6 +210,9 @@ function StructuredAgentSessionOwnedAttention({
             settleRelayedPrompt.current()
           }
         } else if (edge.completion.sessionId === tab.entityId) {
+          if (useAppStore.getState().settings?.notifications?.notifyViewedConversationCompletion) {
+            mayKeepCompletionAlert.current = true
+          }
           dispatchStructuredTurnCompletionAttention(tab, edge.completion, target)
         }
       }),

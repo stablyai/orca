@@ -41,6 +41,8 @@ export type NotificationSettings = {
   notifyHiddenWorkspaces: boolean
   /** macOS Dock unread-workspace count. Local only. */
   dockUnreadBadge: boolean
+  /** Completions of the chat shown in this window still alert; only a mark-read silences them. Local only. */
+  notifyViewedConversationCompletion: boolean
 }
 
 /** The switches a host applies to its own phone pushes; sounds and per-source mutes stay with each client. */
@@ -138,6 +140,8 @@ export type NotificationDispatchRequest = {
   mobileDeliveredByHost?: boolean
   /** A prompt the user has on screen: with suppressWhenFocused off it still alerts until answered. */
   viewedPrompt?: true
+  /** A completion of the chat this window displays: an on-screen view of it never silences it. */
+  displayedCompletion?: true
 }
 
 export type NotificationDispatchResult = {

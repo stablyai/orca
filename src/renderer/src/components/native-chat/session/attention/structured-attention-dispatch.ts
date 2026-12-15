@@ -17,13 +17,13 @@ import {
   type AgentSessionAttentionEdge
 } from '../../../../../../shared/agent-session/view/agent-session-attention'
 import { applyAgentAttention, resolveAgentAttention } from '@/attention/agent-attention-policy'
+import { isTabDisplayed } from '@/attention/agent-auto-ack-targets'
 import {
   deliverAgentAttentionNotification,
   readAgentAttentionNotificationSound
 } from '@/attention/agent-attention-notification-delivery'
 import { useAppStore } from '@/store'
 import { noteWorktreeAgentActivity } from '@/store/slices/worktrees/session/worktree-agent-activity'
-import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { readBots } from '@/lib/bot-catalog'
 import { readStructuredChatTabName } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import { findBotByWorkspace } from '@/components/bots/bot-workspace'
@@ -34,10 +34,7 @@ import {
   findBotGroupRoomOfSession,
   isBotGroupMemberSession
 } from '../../../../../../shared/bots/bot-group'
-import {
-  folderWorkspaceKey,
-  parseWorkspaceKey
-} from '../../../../../../shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { isBotAttentionSilenced } from '../../../../../../shared/bot-notifications'
 import { isQuietBotResult, quietBotResultText } from '../../../../../../shared/bot-quiet-result'
 import { agentSessionPendingQuestionFields } from '../../../../../../shared/notifications/agent-turn-notification-fields'
@@ -57,6 +54,7 @@ import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { getNotificationWorkspaceLabels } from '@/attention/notification-workspace-labels'
 import { createStructuredAttentionSurface } from './structured-attention-surface'
+import { isSlackThreadSession } from './structured-slack-thread-session'
 import { readStructuredPrompt, type StructuredPromptReads } from './structured-prompt-reads'
 import { alertsOnViewedPrompts } from '../../../../../../shared/notifications/notification-source-gate'
 import { readBotBackgroundSessionTabs } from '../../../bots/bot-background-sessions'
@@ -228,6 +226,12 @@ function dispatchStructuredAttention(
             surface.isSurfaceViewed({ workspaceId: tab.worktreeId, surfaceKey: paneKey }))
             ? { viewedPrompt: true as const }
             : {}),
+          // The completion feed is live-only, so this edge is fresh news, not a replay.
+          ...(edge.type === 'completion' &&
+          deliveryState.settings?.notifications?.notifyViewedConversationCompletion === true &&
+          isTabDisplayed(deliveryState, tab.worktreeId, tab.id, 'structured')
+            ? { displayedCompletion: true as const }
+            : {}),
           worktreeId: request.workspaceId,
           workspaceExecutionHostId: notificationWorkspaceExecutionHostForOwner(owner),
           ...(executionHost ? { executionHost } : {}),
@@ -263,26 +267,6 @@ function dispatchStructuredAttention(
       )
     }
   })
-}
-
-/** Whether the session answers a Slack thread, per the links its folder workspace keeps. */
-function isSlackThreadSession(
-  state: ReturnType<typeof useAppStore.getState>,
-  workspaceId: string,
-  sessionId: string
-): boolean {
-  const scope = parseWorkspaceKey(workspaceId)
-  const folderId = scope?.type === 'folder' ? scope.folderWorkspaceId : null
-  return (
-    folderId !== null &&
-    (selectFolderWorkspaces(state) ?? []).some(
-      (workspace) =>
-        workspace.id === folderId &&
-        workspace.externalConversations?.some(
-          (link) => link.sessionId === sessionId && link.source === 'slack'
-        )
-    )
-  )
 }
 
 /** A turn in the tabless session of the bot whose home this is: see isBotBackgroundChatNews. */

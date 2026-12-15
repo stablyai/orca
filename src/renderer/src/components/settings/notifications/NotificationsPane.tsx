@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { Button } from '../../ui/button'
-import { BellRing, Bot, CircleDot, EyeOff, MessageCircleQuestion, Siren } from 'lucide-react'
+import { BellRing, Bot, CircleDot, Eye, EyeOff, MessageCircleQuestion, Siren } from 'lucide-react'
 import { isMac } from '@/app-shell/chrome/app-window-chrome'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useAppStore } from '@/store/index'
@@ -265,6 +265,29 @@ export function NotificationsPane({
             })
           }
         />
+
+        {/* Browser clients deliver no notifications, so the row would promise nothing. */}
+        {!isWebClientLocation() ? (
+          <NotificationSettingToggle
+            icon={<Eye className="size-4" />}
+            label={t(
+              'settings.notifications.displayedConversationCompletion.label',
+              'Notify when the displayed conversation finishes'
+            )}
+            description={t(
+              'settings.notifications.displayedConversationCompletion.description',
+              'Having a chat on screen no longer silences its finished alert and sound. Suppress while focused still applies; marking the chat read cancels a pending alert. Off by default.'
+            )}
+            checked={notificationSettings.notifyViewedConversationCompletion}
+            disabled={!notificationSettings.enabled || !notificationSettings.agentTaskComplete}
+            onToggle={() =>
+              void updateNotificationSettings({
+                notifyViewedConversationCompletion:
+                  !notificationSettings.notifyViewedConversationCompletion
+              })
+            }
+          />
+        ) : null}
 
         <PerfNoticeToggles settings={settings} />
 

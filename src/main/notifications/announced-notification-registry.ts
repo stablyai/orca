@@ -25,11 +25,17 @@ export type AnnouncedNotification = {
   pendingOnly?: true
   /** Outlives views of its chat: only an explicit read or its prompt's answer retires it. */
   viewedPrompt?: true
+  /** A pending completion of a displayed chat: views cannot cancel it, only an explicit read. */
+  displayedCompletion?: true
 } & Pick<NotificationDispatchRequest, 'worktreeId' | 'executionHost' | 'workspaceExecutionHostId'>
 
 type AnnouncedDetails = Pick<
   NotificationDispatchRequest,
-  'worktreeId' | 'executionHost' | 'workspaceExecutionHostId' | 'viewedPrompt'
+  | 'worktreeId'
+  | 'executionHost'
+  | 'workspaceExecutionHostId'
+  | 'viewedPrompt'
+  | 'displayedCompletion'
 >
 
 export type AnnouncedNotificationRegistry = {
@@ -54,6 +60,7 @@ export type AnnouncedNotificationRegistry = {
     executionHost?: NotificationDispatchRequest['executionHost']
   ) => readonly AnnouncedNotification[]
   hasAnnouncement: (request: Pick<NotificationDispatchRequest, 'notificationId'>) => boolean
+  /** A displayed completion counts only explicit reads: views of its chat cannot silence it. */
   wasRead: (request: NotificationDispatchRequest) => boolean
   hasUnpositionedSubject: (paneKey: string) => boolean
   /** Journal-positioned announcements require a covering read to retire. */
@@ -111,6 +118,7 @@ export function createAnnouncedNotificationRegistry(limits?: {
   }
 
   const frontiers = new NotificationAttentionReadFrontiers()
+  const explicitFrontiers = new NotificationAttentionReadFrontiers()
   const takeSelected = (paneKey: string, selects: (entry: AnnouncedNotification) => boolean) => {
     const ids = idsBySubject.get(paneKey)
     if (!ids?.some(selects)) {
@@ -135,7 +143,13 @@ export function createAnnouncedNotificationRegistry(limits?: {
   ) => {
     const previous = idsBySubject.get(paneKey)
     const ids = (previous ?? []).filter((entry) => entry.id !== notificationId)
-    const { worktreeId, executionHost, workspaceExecutionHostId, viewedPrompt } = details ?? {}
+    const {
+      worktreeId,
+      executionHost,
+      workspaceExecutionHostId,
+      viewedPrompt,
+      displayedCompletion
+    } = details ?? {}
     const entry: AnnouncedNotification = {
       id: notificationId,
       paneKey,
@@ -144,7 +158,9 @@ export function createAnnouncedNotificationRegistry(limits?: {
       executionHost,
       workspaceExecutionHostId,
       ...(pendingOnly ? { pendingOnly } : {}),
-      ...(viewedPrompt ? { viewedPrompt } : {})
+      ...(viewedPrompt ? { viewedPrompt } : {}),
+      // Once shown, its banner retires like any other on the next view.
+      ...(displayedCompletion && pendingOnly ? { displayedCompletion } : {})
     }
     ids.push(entry)
     const evicted = ids.slice(0, Math.max(0, ids.length - maxIdsPerSubject))
@@ -173,15 +189,23 @@ export function createAnnouncedNotificationRegistry(limits?: {
       [...idsBySubject.values()].some((entries) =>
         entries.some((entry) => entry.id === request.notificationId)
       ),
-    wasRead: (request) => frontiers.covers({ ...request, origin: request.structuredOrigin }),
+    wasRead: (request) =>
+      (request.displayedCompletion ? explicitFrontiers : frontiers).covers({
+        ...request,
+        origin: request.structuredOrigin
+      }),
     takeAcknowledged: (acknowledgement, executionHost) => {
       frontiers.accept(acknowledgement, executionHost)
+      // Read echoes may be this desktop's own view; only a workspace mark-read is explicit.
+      const explicit = acknowledgement.worktree !== undefined
+      if (explicit) {
+        explicitFrontiers.accept(acknowledgement, executionHost)
+      }
       return [...idsBySubject.keys()].flatMap((paneKey) =>
         takeSelected(
           paneKey,
           (entry) =>
-            // Read echoes may be this desktop's own view; only a workspace mark-read is explicit.
-            (!entry.viewedPrompt || acknowledgement.worktree !== undefined) &&
+            ((!entry.viewedPrompt && !entry.displayedCompletion) || explicit) &&
             notificationWasAcknowledged(entry, acknowledgement, executionHost)
         )
       )
@@ -207,6 +231,9 @@ export function createAnnouncedNotificationRegistry(limits?: {
     take: (paneKey, read) => {
       if (read) {
         frontiers.accept({ reads: [read] }, read.executionHost)
+        if (read.intent === 'explicit') {
+          explicitFrontiers.accept({ reads: [read] }, read.executionHost)
+        }
       }
       return takeSelected(
         paneKey,
@@ -214,7 +241,7 @@ export function createAnnouncedNotificationRegistry(limits?: {
           !entry.origin ||
           Boolean(
             read &&
-            (!entry.viewedPrompt || read.intent === 'explicit') &&
+            ((!entry.viewedPrompt && !entry.displayedCompletion) || read.intent === 'explicit') &&
             notificationWasAcknowledged(entry, { reads: [read] }, read.executionHost)
           )
       )

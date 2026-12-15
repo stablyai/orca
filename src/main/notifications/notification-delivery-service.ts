@@ -48,6 +48,8 @@ export type NotificationDeliveryDependencies = {
     request: NotificationDispatchRequest
   ) => NativeNotificationReservation | undefined
   wasRead?: (request: NotificationDispatchRequest) => boolean
+  /** Main already holds this notification, pending or shown. */
+  hasAnnouncement?: (request: NotificationDispatchRequest) => boolean
   /** The prompt was answered before its dispatch arrived, so a viewer has no banner to keep. */
   promptWasSettled?: (request: NotificationDispatchRequest) => boolean
   /** Called for each actual desktop banner or mobile alert. */
@@ -113,8 +115,26 @@ export function createNotificationDeliveryService(
       ) {
         request = { ...request, viewedPrompt: undefined }
       }
-      const alreadyRead = deps.wasRead?.(request) === true
-      if (alreadyRead && !request.viewedPrompt) {
+      if (
+        request.displayedCompletion &&
+        (!settings.notifyViewedConversationCompletion ||
+          request.source !== 'agent-task-complete' ||
+          request.surface !== 'agent-session' ||
+          request.viewedPrompt ||
+          request.structuredOrigin?.cause.kind !== 'completion' ||
+          deps.hasAnnouncement?.(request))
+      ) {
+        request = { ...request, displayedCompletion: undefined }
+      }
+      // A displayed completion still owes phones nothing once any view covered it.
+      const alreadyRead =
+        deps.wasRead?.(
+          request.displayedCompletion ? { ...request, displayedCompletion: undefined } : request
+        ) === true
+      if (
+        !request.viewedPrompt &&
+        (request.displayedCompletion ? deps.wasRead?.(request) === true : alreadyRead)
+      ) {
         return { delivered: false, reason: 'already-read' }
       }
       const isBotSession =
@@ -239,7 +259,7 @@ export function createNotificationDeliveryService(
       const browserWindow = deps.findActiveWindow(request)
       if (
         settings.suppressWhenFocused &&
-        request.isActiveWorktree &&
+        (request.isActiveWorktree || request.displayedCompletion) &&
         browserWindow &&
         browserWindow.isFocused()
       ) {

@@ -56,6 +56,37 @@ it('keeps a viewed prompt banner through views of its chat until it is marked re
   ).toEqual(['prompt:p1'])
 })
 
+it('keeps a pending displayed completion through views until a mark-read of its own chat', () => {
+  const registry = createAnnouncedNotificationRegistry()
+  const completion = { ...origin, cause: { kind: 'completion', requestId: 'r1' } } as const
+  const request = {
+    source: 'agent-task-complete' as const,
+    paneKey: 'chat:s1',
+    structuredOrigin: completion,
+    displayedCompletion: true as const
+  }
+
+  const reservation = registry.reserveNative('chat:s1', 'turn:r1', completion, request)
+  expect(registry.take('chat:s1', view)).toEqual([])
+  expect(registry.takeAcknowledged({ reads: [view] })).toEqual([])
+  expect(registry.wasRead(request)).toBe(false)
+  // The same view still covers it for anything but this displayed completion.
+  expect(registry.wasRead({ ...request, displayedCompletion: undefined })).toBe(true)
+  // A mark-read of another session or host is not a read of this chat.
+  const otherSession = { ...view, paneKey: 'chat:s2', sessionId: 's2', intent: 'explicit' as const }
+  expect(registry.take('chat:s2', otherSession)).toEqual([])
+  expect(
+    registry.take('chat:s1', { ...view, intent: 'explicit', executionHost: 'runtime:h2' })
+  ).toEqual([])
+  expect(reservation.isCurrent()).toBe(true)
+
+  expect(
+    registry.take('chat:s1', { ...view, intent: 'explicit' }).map((entry) => entry.id)
+  ).toEqual(['turn:r1'])
+  expect(reservation.isCurrent()).toBe(false)
+  expect(registry.wasRead(request)).toBe(true)
+})
+
 it("retires a closed chat's kept prompt banners and nothing else", () => {
   const registry = createAnnouncedNotificationRegistry()
   const completion = {

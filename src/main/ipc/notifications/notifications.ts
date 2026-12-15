@@ -221,6 +221,8 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
             platform: process.platform,
             now: () => Date.now(),
             wasRead: announced.wasRead,
+            hasAnnouncement: ({ notificationId }) =>
+              notificationId !== undefined && announced.hasAnnouncement({ notificationId }),
             promptWasSettled: announced.promptWasSettled,
             repliesInSlack: (sessionId) => sessionRepliesInSlack(store, sessionId),
             isBotSession: (request) => {

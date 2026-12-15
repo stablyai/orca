@@ -70,7 +70,11 @@ export function normalizeNotificationSettings(value: unknown): NotificationSetti
       candidate.notifyHiddenWorkspaces,
       defaults.notifyHiddenWorkspaces
     ),
-    dockUnreadBadge: booleanOr(candidate.dockUnreadBadge, defaults.dockUnreadBadge)
+    dockUnreadBadge: booleanOr(candidate.dockUnreadBadge, defaults.dockUnreadBadge),
+    notifyViewedConversationCompletion: booleanOr(
+      candidate.notifyViewedConversationCompletion,
+      defaults.notifyViewedConversationCompletion
+    )
   }
 }
 
@@ -94,6 +98,8 @@ function sameNotificationSettingValue(raw: unknown, normalized: unknown): boolea
   return raw === normalized
 }
 
+const OPT_IN_FLAGS = new Set<string>(['dockUnreadBadge', 'notifyViewedConversationCompletion'])
+
 /** Persist repairs so they do not repeat on launch; an absent block is not a repair. */
 export function persistedNotificationSettingsRepaired(
   value: unknown,
@@ -108,8 +114,8 @@ export function persistedNotificationSettingsRepaired(
   const raw = value as Record<string, unknown>
   return Object.entries(normalized).some(
     ([key, normalizedValue]) =>
-      // Why: a missing Dock flag reads as off; writing it alone is not worth an upgrade-time profile save.
-      !(key === 'dockUnreadBadge' && raw[key] === undefined) &&
+      // Why: a missing opt-in flag reads as off; writing it alone is not worth an upgrade-time profile save.
+      !(OPT_IN_FLAGS.has(key) && raw[key] === undefined) &&
       !sameNotificationSettingValue(raw[key], normalizedValue)
   )
 }

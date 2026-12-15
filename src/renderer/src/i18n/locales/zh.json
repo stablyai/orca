@@ -1029,6 +1029,15 @@
           "badge": "角标",
           "unread": "未读"
         }
+      },
+      "displayedConversationCompletion": {
+        "label": "显示中的对话完成时也通知",
+        "description": "聊天显示在屏幕上时，其完成提醒和提示音不再被静音。“专注时抑制”仍然生效；将聊天标为已读会取消尚未发出的提醒。默认关闭。",
+        "search": {
+          "chat": "聊天",
+          "sound": "提示音",
+          "background": "后台"
+        }
       }
     },
     "general": {

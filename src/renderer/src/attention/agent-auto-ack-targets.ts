@@ -105,6 +105,21 @@ export function isWorkspaceOnScreen(state: AutoAckTargetState, workspaceId: stri
   )
 }
 
+/** Whether this window lays the tab out on screen, focused or not. */
+export function isTabDisplayed(
+  state: AutoAckTargetState,
+  worktreeId: string,
+  tabId: string,
+  surfaceKind: AutoAckTabTarget['surfaceKind']
+): boolean {
+  return resolveAutoAckTabTargets(state).some(
+    (target) =>
+      target.surfaceKind === surfaceKind &&
+      target.tabId === tabId &&
+      target.worktreeId === worktreeId
+  )
+}
+
 /** Use the scan’s visibility/focus/presence gate so marking skips exactly the attention the scan would immediately acknowledge. */
 export function isTabOnScreen(
   state: AutoAckTargetState,
@@ -115,11 +130,6 @@ export function isTabOnScreen(
   return (
     isOrcaWindowForegroundFocused() &&
     isPresenceConfirmed() &&
-    resolveAutoAckTabTargets(state).some(
-      (target) =>
-        target.surfaceKind === surfaceKind &&
-        target.tabId === tabId &&
-        target.worktreeId === worktreeId
-    )
+    isTabDisplayed(state, worktreeId, tabId, surfaceKind)
   )
 }

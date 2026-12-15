@@ -91,3 +91,72 @@ it('keeps no banner for a prompt answered before its dispatch arrived', () => {
   expect(deliverNative).not.toHaveBeenCalled()
   expect(announced.hasAnnouncement(request)).toBe(false)
 })
+
+it('lets a view during the permission check keep a displayed completion, but not a mark-read', async () => {
+  const announced = createAnnouncedNotificationRegistry()
+  const authorizations: ((status: 'authorized') => void)[] = []
+  const service = createNotificationDeliveryService({
+    readNotificationSettings: () => ({
+      ...getDefaultNotificationSettings(),
+      notifyViewedConversationCompletion: true
+    }),
+    findActiveWindow: () => null,
+    isWindowVisible: () => true,
+    setTrayAttention: () => {},
+    isNotificationSupported: () => true,
+    dispatchMobileNotification: null,
+    readAuthorizationStatus: () => new Promise((resolve) => authorizations.push(resolve)),
+    recordDeliveryOutcome: () => {},
+    deliverNative: () => ({ delivered: true }),
+    platform: 'darwin',
+    now: () => 1,
+    wasRead: announced.wasRead,
+    hasAnnouncement: ({ notificationId }) =>
+      notificationId !== undefined && announced.hasAnnouncement({ notificationId }),
+    reserveNative: (dispatched) =>
+      announced.reserveNative(
+        'chat:s1',
+        dispatched.notificationId!,
+        dispatched.structuredOrigin,
+        dispatched
+      ),
+    recordAnnounced: (dispatched) =>
+      announced.record(
+        'chat:s1',
+        dispatched.notificationId!,
+        dispatched.structuredOrigin,
+        dispatched
+      )
+  })
+  const completion = (requestId: string, sequence: number): NotificationDispatchRequest => ({
+    source: 'agent-task-complete',
+    surface: 'agent-session',
+    agentState: 'done',
+    notificationId: `turn:${requestId}`,
+    attentionKey: `turn:${requestId}`,
+    paneKey: 'chat:s1',
+    worktreeId: 'ws',
+    isActiveWorktree: true,
+    displayedCompletion: true,
+    structuredOrigin: {
+      scope,
+      sessionId: 's1',
+      cause: { kind: 'completion', requestId },
+      journalCursor: { epoch: 'e1', sequence }
+    }
+  })
+
+  const viewed = service.dispatch(completion('r1', 10))
+  announced.take('chat:s1', { ...view, observedCursor: { epoch: 'e1', sequence: 10 } })
+  authorizations[0]('authorized')
+  expect(await viewed).toEqual({ delivered: true })
+
+  const marked = service.dispatch(completion('r2', 11))
+  announced.take('chat:s1', {
+    ...view,
+    observedCursor: { epoch: 'e1', sequence: 11 },
+    intent: 'explicit'
+  })
+  authorizations[1]('authorized')
+  expect(await marked).toEqual({ delivered: false, reason: 'already-read' })
+})

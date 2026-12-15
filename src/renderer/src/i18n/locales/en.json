@@ -2629,6 +2629,15 @@
           "label": "Large chat history",
           "description": "Suggest deleting Orca chats with their workspace when chat history grows large."
         }
+      },
+      "displayedConversationCompletion": {
+        "label": "Notify when the displayed conversation finishes",
+        "description": "Having a chat on screen no longer silences its finished alert and sound. Suppress while focused still applies; marking the chat read cancels a pending alert. Off by default.",
+        "search": {
+          "chat": "chat",
+          "sound": "sound",
+          "background": "background"
+        }
       }
     },
     "automaticUpdates": {
