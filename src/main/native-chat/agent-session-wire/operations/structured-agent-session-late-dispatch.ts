@@ -1,4 +1,7 @@
-import type { AgentJournalAnsweredTurnIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalAnsweredTurnIdentity,
+  AgentJournalNotAnswered
+} from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalDispatchRejection } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import type { JournalLateDispatchInput } from '../../agent-session-journal/journal-store-contracts'
@@ -19,6 +22,7 @@ export async function settleStructuredAgentSessionLateDispatch(
         providerIdentity: AgentJournalItemIdentity
         /** The running turn it joined, which another send opened. */
         answeredInTurn?: AgentJournalAnsweredTurnIdentity
+        notAnswered?: AgentJournalNotAnswered
       }
     | ({
         state: 'rejected'
@@ -40,6 +44,7 @@ export async function settleStructuredAgentSessionLateDispatch(
           state: 'accepted',
           providerIdentity: input.providerIdentity,
           ...(input.answeredInTurn ? { answeredInTurn: input.answeredInTurn } : {}),
+          ...(input.notAnswered ? { notAnswered: input.notAnswered } : {}),
           fence
         }
       : input.state === 'unknown'
@@ -69,12 +74,11 @@ export async function settleStructuredAgentSessionLateDispatch(
         context.sealEventSink(input.sessionId)
         const handover = await session.journal.settleLateDispatch(settlement)
         const record = context.deps.store.getRecord(input.sessionId)
-        const switchedAt = record?.providerSwitchedAt
+        const switchFence = record?.providerSwitchedAtFence
         if (
           !handover ||
           !record?.providerHandoff ||
-          (switchedAt &&
-            (handover.epoch !== switchedAt.epoch || handover.sequence <= switchedAt.sequence))
+          (switchFence !== undefined && (handover.fence ?? fence) < switchFence)
         ) {
           return
         }

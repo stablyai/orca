@@ -3,6 +3,7 @@ import { DaemonClient } from '../transport/client/daemon-client'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import { readDaemonProcessIncarnation } from '../endpoint/identity/daemon-ready-identity'
 import { parseDaemonPidFile } from '../endpoint/identity/daemon-pid-file-parse'
+import { readSystemBootId } from '../../system/system-boot'
 import {
   type DaemonPidFile,
   type DaemonProcessHandle,
@@ -101,6 +102,12 @@ async function readDaemonOwnerMetadata(
   if (incarnation) {
     metadata.linuxStartTicks = incarnation.linuxStartTicks
     metadata.bootId = incarnation.bootId
+  } else {
+    // The endpoint just answered, so its daemon runs in this boot.
+    const bootId = await readSystemBootId()
+    if (bootId) {
+      metadata.bootId = bootId
+    }
   }
   return metadata
 }

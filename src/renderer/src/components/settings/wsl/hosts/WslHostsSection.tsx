@@ -11,7 +11,7 @@ import {
 } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   AddRemoteHostDialog,
   type AddRemoteHostMode
@@ -45,7 +45,7 @@ export function WslHostsSection({
 }): React.JSX.Element | null {
   const t = useTranslate()
   // Read WSL hosts directly because the remote-server catalog excludes them.
-  const environments = useAppStore((s) => s.runtimeEnvironments)
+  const environments = useAppStoreKey('runtimeEnvironments')
   const enabled = useWslHostsEnabled()
   const acceptsNewWork = useWslHostsAcceptNewWork()
   const paused = useWslHostsPaused()
@@ -56,7 +56,7 @@ export function WslHostsSection({
     : enabled
       ? null
       : getWslHostsTurnedOffLabel(t)
-  const statuses = useAppStore((s) => s.wslHostStatuses)
+  const statuses = useAppStoreKey('wslHostStatuses')
   const [dialogMode, setDialogMode] = useState<AddRemoteHostMode | null>(null)
   const [connectingId, setConnectingId] = useState<string | null>(null)
   const [removing, setRemoving] = useState<PublicKnownRuntimeEnvironment | null>(null)
@@ -84,6 +84,8 @@ export function WslHostsSection({
       // Update retries a deferred or skipped update behind the terminal check; Force passes it.
       await api.connect({
         environmentId,
+        // The row's Connect is the user's click; a replaced distro's new server may pair here.
+        acceptReplacedDistro: true,
         ...(intent ? { intent } : {}),
         ...(pastLiveTerminals ? { pastLiveTerminals } : {})
       })

@@ -19,7 +19,8 @@ for arg in "$@"; do
   esac
 done
 if [ "$has_simulator_target" = "1" ]; then
-  /usr/bin/open -gj -a Simulator 2>/dev/null || /usr/bin/open "$@"
+  # No fallback: Xcode 27 has no Simulator.app and retrying "$@" opens Device Hub (#48233).
+  /usr/bin/open -gj -a Simulator 2>/dev/null
   exit 0
 fi
 exec /usr/bin/open "$@"
@@ -69,7 +70,8 @@ function resolveMaterializedServeSimPackageDir(bundledPackageDir: string): strin
   materializedServeSimPackageDir = materializeServeSimRuntime({
     bundledPackageDir,
     targetRootDir: join(getAppEnvironment().getPath('userData'), 'serve-sim-runtime'),
-    version: getAppEnvironment().getVersion()
+    version: getAppEnvironment().getVersion(),
+    arch: process.arch
   })
   if (materializedServeSimPackageDir === null) {
     console.warn(

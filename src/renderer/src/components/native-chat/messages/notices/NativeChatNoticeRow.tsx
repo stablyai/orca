@@ -1,4 +1,5 @@
 import { useContext } from 'react'
+import { hostCopyStatusRowText } from '@/lib/host-copy/host-copy-text'
 import { NativeChatGoalCheckNotice } from './NativeChatGoalCheckNotice'
 import { NativeChatInSubagentSheet } from '../../subagents/native-chat-subagent-sheet-context'
 import { BotTidyUpLine } from '@/components/bots/BotTidyUpLine'
@@ -7,9 +8,9 @@ import { nativeChatBotCard } from '../../native-chat-bot-cards'
 import { nativeChatSwitchNoticeText } from './native-chat-switch-notice-text'
 import { NativeChatPermissionNextMessageRow } from './NativeChatPermissionNextMessageRow'
 import { AlertCircle, AlertTriangle, Globe, Info, Notebook } from 'lucide-react'
-import { useTranslation } from 'react-i18next'
 import { NativeChatForkedFromRow } from './NativeChatForkedFromRow'
 import { NativeChatHarnessSwitchedRow } from './NativeChatHarnessSwitchedRow'
+import { NativeChatAutomaticSwitchRow } from '../reasoning/NativeChatSwitchingAccountsLine'
 import { NativeChatAutoReviewDenialRow } from './NativeChatAutoReviewDenialRow'
 import { NativeChatPullRequestEventLine } from './NativeChatPullRequestEventLine'
 import { NativeChatEventRow } from '../events/NativeChatEventRow'
@@ -49,6 +50,7 @@ import {
 import { agentSessionFailureDetailText } from '../../../../../../shared/agent-session/failures/agent-session-failure-quoted-detail'
 import { readWholeAgentSessionFailureFact } from '../../../../../../shared/agent-session/failures/agent-session-failure'
 import { nativeChatFailureNoticeText } from './native-chat-failure-notice-text'
+import { nativeChatHostDetailText } from './native-chat-host-detail-text'
 import { NativeChatTranscriptSignInNotice } from '../../host-access/NativeChatSignInRow'
 import { nativeChatSignInHostWords } from '../../host-access/native-chat-sign-in-notice'
 import { NativeChatNoticeAuthRecovery } from '../../antigravity-auth/NativeChatAntigravityAuthRecovery'
@@ -87,7 +89,6 @@ export function NativeChatNoticeRow({
   suppressUsageLimitRow?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  useTranslation()
   const inSubagentSheet = useContext(NativeChatInSubagentSheet)
   const orcaStopView = useNativeChatOrcaStopView()
 
@@ -108,12 +109,15 @@ export function NativeChatNoticeRow({
       <NativeChatPullRequestEventLine block={block} messageId={messageId} timestamp={timestamp} />
     )
   }
-  const look = nativeChatNoticeLook(block)
+  const look = nativeChatNoticeLook(block, messageId)
   if (look.kind === 'forked-from') {
     return <NativeChatForkedFromRow look={look} />
   }
   if (look.kind === 'harness-switched') {
     return <NativeChatHarnessSwitchedRow look={look} />
+  }
+  if (look.kind === 'automatic-switch') {
+    return <NativeChatAutomaticSwitchRow look={look} />
   }
   if (look.kind === 'divider') {
     return (
@@ -259,7 +263,8 @@ export function NativeChatNoticeRow({
         { continueAvailable, remoteHost },
         sayNativeChatOrcaStopTranslated
       )
-    : nativeChatFailureNoticeText({
+    : (hostCopyStatusRowText(block, t) ??
+      nativeChatFailureNoticeText({
         text: block.text,
         failure,
         agentName,
@@ -268,7 +273,7 @@ export function NativeChatNoticeRow({
         remoteHost,
         wslDistro,
         t
-      })
+      }))
   const failureDetail = agentSessionFailureDetailText(failure)
   // The dock's card says the chat's current stop, and a past one leaves only Antigravity's sign-in
   // offer; a current notice the card is not saying (e.g. a /compact's) keeps its full row.
@@ -283,6 +288,7 @@ export function NativeChatNoticeRow({
     return <NativeChatNoticeAuthRecovery block={block} agentName={agentName} standalone />
   }
   const detail = failureDetail?.trim() !== text.trim() ? failureDetail : undefined
+  const shownDetail = detail && nativeChatHostDetailText(detail, t)
   const tone = named ? 'notice' : look.kind === 'line' ? look.tone : null
   const Icon =
     tone === 'warning'
@@ -296,7 +302,7 @@ export function NativeChatNoticeRow({
     block.providerFrame || detail ? (
       <Details.ProviderFrameRow
         block={block}
-        detail={detail}
+        detail={shownDetail}
         summary={t('components.native-chat.notices.details', 'Details')}
       />
     ) : null
@@ -328,10 +334,13 @@ export function NativeChatNoticeRow({
     // The fact names the failure, so an older host's longer sentence still reads as the short one;
     // words beyond the standard sentence stay under Details.
     const hostWords = nativeChatSignInHostWords(block.text, failure, agentName)
+    const rawDetail = detail?.trim()
     const signInDetail =
-      hostWords && detail && !hostWords.includes(detail.trim())
-        ? `${hostWords}\n\n${detail}`
-        : (hostWords ?? detail)
+      hostWords && rawDetail
+        ? hostWords.includes(rawDetail)
+          ? hostWords.split(rawDetail).join(nativeChatHostDetailText(rawDetail, t))
+          : `${hostWords}\n\n${shownDetail}`
+        : (hostWords ?? shownDetail)
     return (
       <NativeChatTranscriptSignInNotice
         agentName={agentName}

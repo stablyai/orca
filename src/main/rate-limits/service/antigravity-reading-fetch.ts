@@ -9,6 +9,14 @@ import type {
   RateLimitRuntimeTarget
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { AntigravityAccountUsageRecorder } from '../providers/antigravity/antigravity-account-usage'
+import type { AntigravityUsageLoginToken } from '../../antigravity/native-account-usage-reading'
+
+export type AntigravityAccountRead = {
+  target: RateLimitRuntimeTarget
+  login: AntigravityUsageLoginToken | null
+  /** Snapshot generation at read start; an account removal bumps it. */
+  snapshotGen: number
+}
 
 /** Best-effort outgoing cache seed followed by a quiet snapshot read during an account switch. */
 export async function seedAndReadAntigravitySwitchSnapshot(options: {
@@ -119,4 +127,14 @@ export function fetchAntigravityReadingForTarget(options: {
       status: 'error',
       usageMetadata: { authProvenance: options.targetKey }
     }))
+}
+
+/** Preserve signed-out provenance across switch refreshes so remote hosts do not flicker hidden. */
+export function withSwitchProvenance(
+  pending: ProviderRateLimits,
+  previous: ProviderRateLimits | null | undefined
+): ProviderRateLimits {
+  return previous?.usageMetadata?.failureKind === 'missing-credentials'
+    ? { ...pending, usageMetadata: { failureKind: 'missing-credentials' } }
+    : pending
 }

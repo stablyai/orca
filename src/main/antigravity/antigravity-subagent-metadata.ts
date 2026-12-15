@@ -13,6 +13,11 @@ import {
   seedFileTailAtEnd,
   type FileTail
 } from './antigravity-brain-paths'
+import {
+  classifyReadAgainstCache,
+  isStatCleanUnchanged,
+  type CachedFileStat
+} from './antigravity-racy-stat'
 
 const MAX_SUBAGENT_META_BYTES = 16 * 1024
 
@@ -28,14 +33,15 @@ const subagentMetadataSchema = lazyZodSchema(() =>
   })
 )
 
-export type SubagentKilledStat = { mtimeMs: number; size: number; killed: boolean }
+export type SubagentKilledStat = CachedFileStat & { killed: boolean }
 
 export type SubagentMetadataRead =
-  | { kind: 'unchanged' | 'missing' | 'error' }
-  | { kind: 'invalid'; stat: { mtimeMs: number; size: number } }
+  | { kind: 'missing' | 'error' }
+  | { kind: 'unchanged'; stat?: CachedFileStat }
+  | { kind: 'invalid'; stat: CachedFileStat }
   | {
       kind: 'parsed'
-      stat: { mtimeMs: number; size: number }
+      stat: CachedFileStat
       role?: string
       typeName?: string
       state?: string
@@ -75,7 +81,7 @@ export async function readAntigravitySubagentMetadata(
   brainDir: string,
   rootSessionId: string,
   childSessionId: string,
-  prevStat?: { mtimeMs: number; size: number }
+  prevStat?: CachedFileStat
 ): Promise<SubagentMetadataRead> {
   if (
     !isSafeAntigravityConversationId(rootSessionId) ||
@@ -84,6 +90,7 @@ export async function readAntigravitySubagentMetadata(
     return { kind: 'missing' }
   }
   const metaPath = antigravitySubagentMetadataPath(brainDir, rootSessionId, childSessionId)
+  const statStartedAt = Date.now()
   let st
   try {
     st = await stat(metaPath)
@@ -94,7 +101,7 @@ export async function readAntigravitySubagentMetadata(
     return { kind: 'missing' }
   }
   const fileStat = { mtimeMs: st.mtimeMs, size: st.size }
-  if (prevStat && fileStat.mtimeMs === prevStat.mtimeMs && fileStat.size === prevStat.size) {
+  if (isStatCleanUnchanged(fileStat, prevStat)) {
     return { kind: 'unchanged' }
   }
   if (fileStat.size > MAX_SUBAGENT_META_BYTES) {
@@ -107,13 +114,17 @@ export async function readAntigravitySubagentMetadata(
   if (read.kind !== 'ok') {
     return { kind: read.kind }
   }
+  const cacheCheck = classifyReadAgainstCache(fileStat, prevStat, read.text, statStartedAt)
+  if (cacheCheck.kind === 'unchanged') {
+    return cacheCheck
+  }
   try {
     const parsed = subagentMetadataSchema.safeParse(JSON.parse(read.text)).data
     return parsed
-      ? { kind: 'parsed', stat: fileStat, ...parsed.subagentDescriptor, state: parsed.state }
-      : { kind: 'invalid', stat: fileStat }
+      ? { kind: 'parsed', stat: cacheCheck.stat, ...parsed.subagentDescriptor, state: parsed.state }
+      : { kind: 'invalid', stat: cacheCheck.stat }
   } catch {
-    return { kind: 'invalid', stat: fileStat }
+    return { kind: 'invalid', stat: cacheCheck.stat }
   }
 }
 
@@ -127,6 +138,38 @@ export async function readAntigravitySubagentLabel(
     return null
   }
   return meta.role?.trim() || meta.typeName?.trim() || null
+}
+
+/** Antigravity writes SUBAGENT_STATE_KILLED here on manage_subagents kill, without touching members.json. */
+export async function readAntigravitySubagentKilled(
+  brainDir: string,
+  rootSessionId: string,
+  childSessionId: string,
+  cached?: SubagentKilledStat
+): Promise<{ killed: boolean; stat?: SubagentKilledStat; retryable?: boolean }> {
+  const meta = await readAntigravitySubagentMetadata(
+    brainDir,
+    rootSessionId,
+    childSessionId,
+    cached
+  )
+  if (meta.kind === 'unchanged' && cached) {
+    return {
+      killed: cached.killed,
+      stat: meta.stat ? { ...meta.stat, killed: cached.killed } : cached
+    }
+  }
+  if (meta.kind === 'error') {
+    return { killed: false, stat: cached, retryable: true }
+  }
+  if (meta.kind === 'invalid') {
+    return { killed: false, stat: { ...meta.stat, killed: false } }
+  }
+  if (meta.kind !== 'parsed') {
+    return { killed: false }
+  }
+  const killed = meta.state?.trim().toUpperCase() === 'SUBAGENT_STATE_KILLED'
+  return { killed, stat: { ...meta.stat, killed } }
 }
 
 export async function readSubagentWakeSnapshot(

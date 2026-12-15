@@ -19,6 +19,9 @@ import type { Bot } from '../../../../../shared/bot-types'
 import type { BotGroup } from '../../../../../shared/bots/bot-group'
 import { BotGroupNewThreadMenuItems } from '../../bots/BotGroupNewThreadMenuItems'
 import { advanceAgentSessionsTourPastNewTab } from '@/components/contextual-tours/agent-sessions-tour-new-tab'
+import { floatingTerminalCreateActions } from '@/components/floating-terminal/workspace/use-floating-terminal-create-actions'
+import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 
 export type TabBarNewTabMenuContentProps = {
   props: TabBarProps
@@ -173,7 +176,9 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
             // A group's home offers its agents only through its thread, below; a bot's
             // home searches its own chats in their place.
             hideAgents={botGroup !== null}
-            botHome={bot && botOffers && !terminalOnly ? { bot, agents: botOffers.agents } : null}
+            botHome={
+              bot && botOffers && !terminalOnly ? { bot, agents: botOffers.searchAgents } : null
+            }
             onLaunchAgentOption={launchAgentFromNewTabEntry}
             onOpenDefaultTerminal={() => {
               queueNewActiveTerminalFocusAfterNewTabMenuClose()
@@ -190,7 +195,16 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
       ) : null}
       {/* While a query is typed, the bot's chats are search results above instead. */}
       {bot && botOffers && !terminalOnly && showStaticCreateMenuItems ? (
-        <BotNewChatMenuItems bot={bot} offers={botOffers} workspaceId={worktreeId} />
+        <>
+          <BotNewChatMenuItems
+            bot={bot}
+            offers={botOffers}
+            workspaceId={worktreeId}
+            model={agentMenu}
+            runLaunch={launchAgentRow}
+          />
+          <DropdownMenuSeparator />
+        </>
       ) : null}
       {botGroup && !terminalOnly ? (
         <>
@@ -245,14 +259,41 @@ export function TabBarNewTabMenuContent({
   sharedBot,
   botGroup
 }: TabBarNewTabMenuContentProps): React.JSX.Element {
+  // The floating panel's menu leads with Markdown, opens local documents and has no agent picker.
+  const floatingPanel = isFloatingWorkspaceId(props.worktreeId)
+  const dismissedByEscapeRef = React.useRef(false)
+  const menuOpen = createMenu.newTabMenuOpen
+  React.useEffect(() => {
+    if (!menuOpen) {
+      return
+    }
+    // Window capture runs before the Radix layers whose Escape closes the menu ahead of React handlers.
+    const trackKey = (event: KeyboardEvent): void => {
+      dismissedByEscapeRef.current = event.key === 'Escape' && !isImeOwnedKeyboardEvent(event)
+    }
+    const clear = (): void => {
+      dismissedByEscapeRef.current = false
+    }
+    window.addEventListener('keydown', trackKey, true)
+    window.addEventListener('pointerdown', clear, true)
+    window.addEventListener('blur', clear)
+    return () => {
+      window.removeEventListener('keydown', trackKey, true)
+      window.removeEventListener('pointerdown', clear, true)
+      window.removeEventListener('blur', clear)
+    }
+  }, [menuOpen])
   return (
     <NewTabMenuContent
       align="start"
       sideOffset={6}
       className="w-72 max-w-[calc(100vw-1rem)] rounded-[11px] border-border/80 p-1 shadow-[0_16px_36px_rgba(0,0,0,0.24)]"
       onCloseAutoFocus={(event) => {
-        // Why: Radix restores focus to the "+" trigger on close, stealing it from the freshly-mounted terminal.
-        event.preventDefault()
+        // Why: Radix restores focus to the "+" trigger on close, stealing it from the freshly-mounted terminal; Escape mounts nothing.
+        if (!dismissedByEscapeRef.current) {
+          event.preventDefault()
+        }
+        dismissedByEscapeRef.current = false
         createMenu.runPendingNewTabMenuFocusAfterClose()
         advanceAgentSessionsTourPastNewTab()
       }}
@@ -282,14 +323,18 @@ export function TabBarNewTabMenuContent({
         defaultWindowsShell={runtime.defaultWindowsShell}
         defaultWindowsPowerShellImplementation={runtime.defaultWindowsPowerShellImplementation}
         windowsTerminalCapabilities={runtime.windowsTerminalCapabilities}
-        newTabMenuSurface={props.newTabMenuSurface}
+        newTabMenuSurface={floatingPanel ? 'floating-panel' : 'tab-bar'}
         onNewTerminalTab={props.onNewTerminalTab}
         onNewTerminalWithShell={props.onNewTerminalWithShell}
         onNewBrowserTab={props.onNewBrowserTab}
         onNewSimulatorTab={props.onNewSimulatorTab}
         onNewFileTab={props.onNewFileTab}
-        onOpenFileTab={props.onOpenFileTab}
-        onOpenEntry={props.onOpenEntry}
+        onOpenFileTab={
+          floatingPanel
+            ? () => floatingTerminalCreateActions.openFloatingMarkdownTab(runtime.resolvedGroupId)
+            : props.onOpenFileTab
+        }
+        onOpenEntry={floatingPanel ? undefined : props.onOpenEntry}
         bot={bot}
         sharedBot={sharedBot}
         botGroup={botGroup}

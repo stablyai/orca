@@ -54,3 +54,22 @@ describe('nested repo gitignore bracket expressions', () => {
     expect(await isIgnoredByGitignore(gitignore, path)).toBe(ignored)
   })
 })
+
+describe('nested repo gitignore ** and name-only rules', () => {
+  it.each([
+    // A trailing /** matches what is inside the folder, never the folder itself.
+    ['workspaces/**\n!workspaces/alpha', 'workspaces', false],
+    ['workspaces/**\n!workspaces/alpha', 'workspaces/alpha', false],
+    ['workspaces/**\n!workspaces/alpha', 'workspaces/beta', true],
+    ['**/a/**', 'x/a', false],
+    ['**/a/**', 'x/a/b', true],
+    ['a/**/b', 'a/b', true],
+    // A rule without a slash tests the folder's own name; ignored parents are never walked.
+    ['*\n!apps', 'apps', false],
+    ['*\n!apps', 'apps/foo', true],
+    ['*\n!apps\n!apps/**', 'apps/foo', false],
+    ['cache\n!/cache', 'cache/sub', false]
+  ])('%j ignores %s: %s', async (gitignore, path, ignored) => {
+    expect(await isIgnoredByGitignore(gitignore, path)).toBe(ignored)
+  })
+})

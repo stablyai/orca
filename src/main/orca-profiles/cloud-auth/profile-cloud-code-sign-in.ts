@@ -48,7 +48,8 @@ export async function signInCurrentOrcaProfileWithCode(
     return { status: 'cancelled', auth: auth() }
   }
   if (outcome.status === 'refused') {
-    return { status: 'failed', auth: auth(), error: outcome.error }
+    // The refusal's English, and its code when it has one.
+    return { ...outcome, status: 'failed', auth: auth() }
   }
   return {
     status: 'connected',

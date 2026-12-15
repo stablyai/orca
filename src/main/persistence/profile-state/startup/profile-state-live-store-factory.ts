@@ -1,6 +1,7 @@
 import type { OnboardingAgentSurfaceCohort } from '../../../../shared/telemetry/telemetry-settings-types'
+import { ProtectedSecretPersistence } from '../../../credentials/protected-secret-persistence'
+import { hydrateProfileSecretsForLoad } from '../../loading-store/profile-loading/hydrate-profile-secrets'
 import { Store } from '../../loading-store/store'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { ensureProfileStatePreMigrationBackup } from '../backup/profile-state-pre-migration-backup'
 import { runProfileStateBackupWorker } from '../backup/profile-state-backup-worker'
 import {
@@ -12,6 +13,13 @@ import {
   ProfileStateWorkerAuthority,
   type ProfileStateWorkerAuthorityOptions
 } from '../profile-state-worker-authority'
+import { openProfileStateDatabaseReadOnly } from '../database/profile-state-database'
+import {
+  isNonCorruptProfileStateOpenError,
+  ProfileStateDatabaseOpenError
+} from '../database/profile-state-database-errors'
+import { ProfileStateRecoveryRequiredError } from '../recovery/profile-state-recovery-required'
+import { ProfileStateWriterError } from '../writer/profile-state-writer-errors'
 
 // Startup waits on this copy; a stalled disk must fall back to skipping the repairs, not hang the boot.
 const STARTUP_BACKUP_TIMEOUT_MS = 30_000
@@ -23,7 +31,9 @@ export async function createLiveProfileStateStore(
   },
   workerOptions: ProfileStateWorkerAuthorityOptions = {}
 ): Promise<ProfileStateStoreFactoryResult> {
-  const { initialState: initial, ...prepared } = prepareProfileStateStore(options)
+  const { initialState: initial, ...prepared } = prepareProfileStateStore(options, {
+    verifyBootstrapReadIntegrity: false
+  })
 
   // Consume before retirement to preserve the bootstrap revision fence.
   const parsed = initial.takeParsedState?.()
@@ -32,11 +42,12 @@ export async function createLiveProfileStateStore(
     initial.authority.retireForWorker(),
     workerOptions
   )
+  let workerReady = false
   try {
     await authority.ready
-    // COMPAT(layout-owner): profile copy before the layout repairs at load; remove one release after the window-owned path is deleted.
+    workerReady = true
+    // COMPAT(profile-pre-migration-backup): profile copy before the layout repairs at load; remove one release after the window-owned path is deleted.
     const skipLayoutOwnerLoadRepairs =
-      ORCA_LAYOUT_OWNER_IS_MAIN &&
       (await ensureProfileStatePreMigrationBackup(options.databaseFile, options.profileId, (job) =>
         runProfileStateBackupWorker(job, {
           workerPath: workerOptions.backupWorkerPath,
@@ -46,20 +57,27 @@ export async function createLiveProfileStateStore(
     if (skipLayoutOwnerLoadRepairs) {
       console.error('[persistence] Skipping layout repairs at load until the profile copy succeeds')
     }
-    const initialAuthorityState = initial.takeParsedState
-      ? { authority, takeParsedState: () => parsed }
-      : { authority, serializedState }
+    const protectedSecrets = new ProtectedSecretPersistence()
+    const hydratedParsed = await hydrateProfileSecretsForLoad(
+      protectedSecrets,
+      parsed,
+      serializedState
+    )
+    const initialAuthorityState =
+      initial.takeParsedState || hydratedParsed !== undefined
+        ? { authority, takeParsedState: () => hydratedParsed }
+        : { authority, serializedState }
     return {
       ...prepared,
       store: new Store({
         dataFile: options.dataFile,
         storageAuthority: options.storageAuthority,
         initializeHomeWorkspace: options.initializeHomeWorkspace,
-        assignOnboardingAgentSurfaceCohort:
-          prepared.classification === 'neither'
-            ? options.assignOnboardingAgentSurfaceCohort
-            : undefined,
+        // The loader enrolls only a profile with no stored document, minting its identity on this
+        // launch; a first boot that published its empty database but never committed counts.
+        assignOnboardingAgentSurfaceCohort: options.assignOnboardingAgentSurfaceCohort,
         profileStateAuthority: authority,
+        protectedSecrets,
         skipLayoutOwnerLoadRepairs,
         initialAuthorityState: {
           ...initialAuthorityState,
@@ -72,6 +90,32 @@ export async function createLiveProfileStateStore(
       await authority.close()
     } catch (closeError) {
       console.error('[persistence] Failed to close a refused profile writer:', closeError)
+    }
+    if (!workerReady) {
+      if (
+        error instanceof ProfileStateDatabaseOpenError &&
+        !isNonCorruptProfileStateOpenError(error)
+      ) {
+        throw new ProfileStateRecoveryRequiredError(options, error)
+      }
+      if (error instanceof ProfileStateWriterError) {
+        try {
+          openProfileStateDatabaseReadOnly(options.databaseFile, options.profileId).db.close()
+        } catch (openError) {
+          if (
+            openError instanceof ProfileStateDatabaseOpenError &&
+            !isNonCorruptProfileStateOpenError(openError)
+          ) {
+            throw new ProfileStateRecoveryRequiredError(options, openError)
+          }
+          if (
+            openError instanceof ProfileStateDatabaseOpenError &&
+            openError.code === 'wal-shm-unsupported'
+          ) {
+            throw openError
+          }
+        }
+      }
     }
     throw error
   }

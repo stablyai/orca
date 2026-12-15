@@ -1,6 +1,6 @@
 import type { Stats } from 'node:fs'
 import type * as FsPromises from 'node:fs/promises'
-import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -15,6 +15,7 @@ import {
 } from './worktree-stat-client'
 import { createWorktreeStatDispatcher } from './worktree-stat-dispatcher'
 import type { WorktreeStatMessage } from './worktree-stat-protocol'
+import { WorktreeStatQueries } from './worktree-stat-queries'
 
 afterEach(() => {
   installWorktreeStatWorker()
@@ -472,6 +473,71 @@ it('falls back queued reads after the 3rd crash without spawning a 4th worker', 
     ])
     expect(worker.controls.spawned).toBe(3)
   } finally {
+    await rm(fixture, { recursive: true, force: true })
+  }
+})
+
+it('evicts removed pending folder markers so healthy folders keep detecting Git upgrades', async () => {
+  const fixture = await mkdtemp(join(tmpdir(), 'orca-removed-markers-'))
+  const healthy = join(fixture, 'healthy')
+  await mkdir(join(healthy, '.git'), { recursive: true })
+  const held = Promise.withResolvers<Stats>()
+  const releaseOne = Promise.withResolvers<Stats>()
+  const stalePaths = Array.from({ length: 16 }, (_, index) => join(fixture, `stale-${index}`))
+  stalePaths.forEach((path, index) => {
+    delayedStats.set(join(path, '.git'), () => (index === 2 ? releaseOne.promise : held.promise))
+  })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    const first = readWorktreeStats({ type: 'folder-markers', paths: stalePaths })
+    await vi.advanceTimersByTimeAsync(20_000)
+    await expect(first).resolves.toEqual({ type: 'folder-markers', signatures: [] })
+
+    const secondPromise = readWorktreeStats({ type: 'folder-markers', paths: [healthy] })
+    releaseOne.resolve(await stat(fixture))
+    const second = await secondPromise
+    expect(second.type).toBe('folder-markers')
+    if (second.type === 'folder-markers') {
+      expect(second.signatures).toHaveLength(1)
+      expect(second.signatures[0]![0]).toBe(0)
+    }
+  } finally {
+    releaseOne.resolve(await stat(fixture))
+    held.resolve(await stat(fixture))
+    delayedStats.clear()
+    await rm(fixture, { recursive: true, force: true })
+  }
+})
+
+it('drops a late folder marker signature when local fallback state is cleared', async () => {
+  const fixture = await mkdtemp(join(tmpdir(), 'orca-folder-stat-'))
+  const marker = join(fixture, '.git')
+  await mkdir(marker)
+  const stale = await stat(marker)
+  await utimes(marker, new Date(0), new Date(0))
+  const current = await stat(marker)
+  const late = Promise.withResolvers<Stats>()
+  delayedStats.set(marker, () => late.promise)
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    const queries = new WorktreeStatQueries()
+    const query = { type: 'folder-markers' as const, paths: [fixture] }
+    const first = queries.run(query, 1)
+    await vi.advanceTimersByTimeAsync(2_000)
+    await expect(first).resolves.toEqual({ type: 'folder-markers', signatures: [] })
+    late.resolve(stale)
+    await vi.advanceTimersByTimeAsync(0)
+    delayedStats.delete(marker)
+
+    queries.clear()
+
+    await expect(queries.run(query, 2)).resolves.toEqual({
+      type: 'folder-markers',
+      signatures: [[0, `${current.mtimeMs}:${current.ctimeMs}:${current.ino}`]]
+    })
+  } finally {
+    delayedStats.clear()
+    vi.useRealTimers()
     await rm(fixture, { recursive: true, force: true })
   }
 })

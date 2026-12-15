@@ -56,11 +56,13 @@ export function useNativeChatTranscriptSlots({
     activityText?: string | null
     retry?: AgentSessionTurnRetryActivity | null
     waitingFor?: string | null
+    delivering?: boolean
   }
 }): {
   slots: NativeChatTranscriptSlot[]
   forkPoint: NativeChatSideChatForkPoint | null
   liveLine: NativeChatLiveLine | null
+  hasLiveTurnStatus: boolean
   botChat: boolean
   unfoldedForFind: boolean
 } {
@@ -159,7 +161,15 @@ export function useNativeChatTranscriptSlots({
     forkOffer,
     timedRows
   } = input
-  const { tailRow, thinking, stopping = false, activityText, retry = null, waitingFor } = line
+  const {
+    tailRow,
+    thinking,
+    stopping = false,
+    activityText,
+    retry = null,
+    waitingFor,
+    delivering
+  } = line
   const draws = tailRow === 'activity'
   const working = isWorking || lifecycleWorking
   // Which rows are in the live turn is structure: found once per save, not per streamed frame.
@@ -177,6 +187,9 @@ export function useNativeChatTranscriptSlots({
       ),
     [structureRows, turnKeys, liveTurnKey, working, unresolvedRowIds]
   )
+  // Only depend on live messages when the activity line actually discloses live reasoning, so prose streaming frames keep liveLine referentially stable.
+  const liveReasoningMessages =
+    draws && thinking && !stopping && retry === null && liveTurnHasRows ? messages : NO_ROWS
   const liveLine = useMemo(
     () =>
       nativeChatLiveLine({
@@ -186,23 +199,24 @@ export function useNativeChatTranscriptSlots({
         activityText,
         retry,
         waitingFor,
-        messages: liveTurnHasRows ? messages : NO_ROWS,
+        delivering,
+        messages: liveReasoningMessages,
         inLiveWorkingTurn: (index) =>
           isNativeChatRowInLiveWorkingTurn(
             turnKeys[index],
             liveTurnKey,
             working,
-            unresolvedRowIds?.has(messages[index]!.id)
+            unresolvedRowIds?.has(liveReasoningMessages[index]!.id)
           )
       }),
     [
       activityText,
       retry,
       waitingFor,
+      delivering,
       draws,
-      liveTurnHasRows,
+      liveReasoningMessages,
       liveTurnKey,
-      messages,
       stopping,
       thinking,
       turnKeys,
@@ -269,7 +283,7 @@ export function useNativeChatTranscriptSlots({
     ]
   )
   const [streamedTranscript] = useState(createNativeChatStreamedTranscript)
-  const { slots, forkPoint, quietTurnKeys } = useMemo(
+  const { slots, forkPoint, quietTurnKeys, hasLiveTurnStatus } = useMemo(
     () => streamedTranscript(buildInput, saved, messages),
     [streamedTranscript, buildInput, saved, messages]
   )
@@ -284,6 +298,7 @@ export function useNativeChatTranscriptSlots({
     slots,
     forkPoint,
     liveLine,
+    hasLiveTurnStatus,
     botChat,
     unfoldedForFind
   }

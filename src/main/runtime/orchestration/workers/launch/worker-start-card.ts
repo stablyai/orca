@@ -129,7 +129,7 @@ export function prepareWorkerStartCard(
         .catch(logStartCardFailure)
     }
     if (!args.reusedTerminal) {
-      botWork(args)
+      void botWork(args)
     }
   }
 }

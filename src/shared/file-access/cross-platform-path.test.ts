@@ -149,4 +149,11 @@ describe('getRuntimePathBasename', () => {
     expect(getRuntimePathBasename('///\\\\')).toBe('')
     expect(getRuntimePathBasename('')).toBe('')
   })
+
+  it('keeps backslashes in absolute POSIX names but splits them in Windows and relative paths', () => {
+    expect(getRuntimePathBasename('/home/u/report\\draft.txt')).toBe('report\\draft.txt')
+    expect(getRuntimePathBasename('/home/u/dir\\/')).toBe('dir\\')
+    expect(getRuntimePathBasename('\\\\wsl.localhost\\Ubuntu\\home\\a.txt')).toBe('a.txt')
+    expect(getRuntimePathBasename('docs\\a.txt')).toBe('a.txt')
+  })
 })

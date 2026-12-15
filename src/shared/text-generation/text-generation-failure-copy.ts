@@ -27,6 +27,10 @@ export const TEXT_GENERATION_FAILURE_COPY = {
   emptyPullRequestDetailsWithDetail: '{{label}} returned an empty details. CLI output: {{detail}}',
   emptyJiraSummary: '{{label}} returned an empty summary.',
   emptyJiraSummaryWithDetail: '{{label}} returned an empty summary. CLI output: {{detail}}',
+  agentAccountPrepareFailed:
+    'Failed to prepare the selected agent account for commit message generation.',
+  branchNameEmptyAfterSanitization: 'Generated branch name was empty after sanitization.',
+  dictationReturnedNoText: '{{agent}} returned no text.',
   commitMessageUnparseable: 'Generated commit message could not be parsed.',
   pullRequestDetailsUnparseable: 'Generated pull request details could not be parsed.',
   jiraSummaryEmptyAfterSanitization: 'Generated summary was empty after sanitization.',
@@ -41,6 +45,7 @@ export const TEXT_GENERATION_FAILURE_COPY = {
   commandTemplateEmptyBranchName: 'Command template is empty for branch names.',
   commandTemplateEmptyChatName: 'Command template is empty for chat names.',
   commandTemplateEmptyDictationCleanup: 'Command template is empty for dictation cleanup.',
+  claudeCliCannotRunToolFree: 'Claude Code needs an update.',
   sourceControlAgentUnsupported:
     'Choose a supported Source Control AI agent for this action in Settings -> Git -> Source Control AI. Supported agents: {{agents}}, or Custom command.',
   chatNameAgentUnsupported:

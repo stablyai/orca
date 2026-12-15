@@ -69,6 +69,67 @@ describe('Mobile Markdown host file link path normalization', () => {
     })
     expect(buildMobileMarkdownHostPathRequest(worktreeParams, '/home/user/a\0b.md')).toBeNull()
   })
+
+  it('resolves relative links in chat attachments against the workspace root without attachment-store cwd', () => {
+    const attachmentParams = {
+      source: 'chatAttachment' as const,
+      absolutePath: '/home/user/.orca/agent-session-attachments/upload-1/notes.md'
+    }
+    expect(buildMobileMarkdownHostPathRequest(attachmentParams, './src/app.ts:12:3')).toEqual({
+      requestPath: 'src/app.ts',
+      line: 12,
+      column: 3
+    })
+    expect(buildMobileMarkdownHostPathRequest(attachmentParams, '../sibling/doc.md')).toEqual({
+      requestPath: '../sibling/doc.md',
+      line: null,
+      column: null
+    })
+    expect(buildMobileMarkdownHostPathRequest(attachmentParams, '.')).toBeNull()
+    expect(buildMobileMarkdownHostPathRequest(attachmentParams, './')).toBeNull()
+    expect(buildMobileMarkdownHostPathRequest(attachmentParams, 'src/a\0b.ts')).toBeNull()
+  })
+
+  it('preserves explicit relativity when normalization exposes host-special syntax and keeps genuine tilde links', () => {
+    const attachmentParams = {
+      source: 'chatAttachment' as const,
+      absolutePath: '/home/user/.orca/agent-session-attachments/upload-1/notes.md'
+    }
+    expect(buildMobileMarkdownHostPathRequest(attachmentParams, './~/notes.md:4')).toEqual({
+      requestPath: './~/notes.md',
+      line: 4,
+      column: null
+    })
+    expect(buildMobileMarkdownHostPathRequest(worktreeParams, '../../~/notes.md')).toEqual({
+      requestPath: './~/notes.md',
+      line: null,
+      column: null
+    })
+    expect(buildMobileMarkdownHostPathRequest(attachmentParams, './C:/notes.md')).toEqual({
+      requestPath: './C:/notes.md',
+      line: null,
+      column: null
+    })
+    expect(buildMobileMarkdownHostPathRequest(attachmentParams, '~/notes.md')).toEqual({
+      requestPath: '~/notes.md',
+      line: null,
+      column: null
+    })
+  })
+
+  it('rejects drive-qualified relative links in chat attachments before normalization', () => {
+    const attachmentParams = {
+      source: 'chatAttachment' as const,
+      absolutePath: '/home/user/.orca/agent-session-attachments/upload-1/notes.md'
+    }
+    expect(buildMobileMarkdownHostPathRequest(attachmentParams, 'C:docs/../private.md')).toBeNull()
+    expect(buildMobileMarkdownHostPathRequest(attachmentParams, 'C:private.md:8')).toBeNull()
+    expect(buildMobileMarkdownHostPathRequest(attachmentParams, 'C:/docs/notes.md')).toEqual({
+      requestPath: 'C:/docs/notes.md',
+      line: null,
+      column: null
+    })
+  })
 })
 
 describe('Mobile Markdown host file link resolution', () => {

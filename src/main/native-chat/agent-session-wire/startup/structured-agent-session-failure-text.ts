@@ -27,6 +27,7 @@ import {
   providerLaunchFolderMissing
 } from '../../../provider-process/provider-executable-missing'
 import { providerRequestTimeoutOf } from '../../../provider-process/provider-request-timeout'
+import { providerFailedMcpServerOf } from '../../../provider-process/provider-failed-mcp-server'
 import { providerOutcomeLost } from '../../../provider-process/provider-process-exit-status'
 import { findInErrorChain } from '../../../provider-process/provider-error-chain'
 import { argumentProblemOf } from '../../agent-launch/structured-agent-arguments-error'
@@ -37,6 +38,7 @@ const TYPED_START_REFUSALS = [
   'savedConversationMissing',
   'claudeBackgroundSessionOwned',
   'notSignedIn',
+  'antigravityAuthUnreachable',
   'cliMissing',
   'historyTooLarge',
   'managedAccountEnvOverride',
@@ -176,7 +178,8 @@ export function providerStartupFailureFact(cause?: unknown): SubmissionRejection
       : {}),
     detail: providerDiagnosticOf(cause),
     argumentProblem: argumentProblemOf(cause),
-    requestTimeout
+    requestTimeout,
+    failedMcpServer: providerFailedMcpServerOf(cause)
   })
 }
 

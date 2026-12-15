@@ -129,6 +129,7 @@ const CALLS: [string, (query: ClaudeKeptAgentQuery) => Promise<unknown>][] = [
   ['stop_task', (q) => q.stopTask('task-1')],
   ['background_tasks', (q) => q.backgroundTasks('toolu-1')],
   ['mcp_status', (q) => q.mcpServerStatus()],
+  ['mcp_read_resource', (q) => q.readMcpResource('srv', 'ui://srv/app.html')],
   ['get_context_usage', (q) => q.getContextUsage({ detail: 'summary' })],
   ['mcp_reconnect', (q) => q.reconnectMcpServer('srv')],
   ['mcp_toggle', (q) => q.toggleMcpServer('srv', false)],

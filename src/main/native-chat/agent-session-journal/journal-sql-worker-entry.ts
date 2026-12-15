@@ -7,11 +7,7 @@ import { JournalCheckpointOwner } from './database/journal-checkpoint-owner'
 import { journalWalWriterRelief } from './database/journal-wal-writer-relief'
 import { JournalSqlBatch } from './journal-sql-batch'
 import { JournalSqlCommand } from './journal-sql-command'
-import {
-  journalSqlLeavesForksAlone,
-  type JournalSqlWriteContext,
-  type JournalSqlWriteRequest
-} from './journal-sql-write-request'
+import type { JournalSqlWriteContext, JournalSqlWriteRequest } from './journal-sql-write-request'
 import {
   journalDestinationMatches,
   openJournalSqlWorkerDatabase,
@@ -21,9 +17,8 @@ import { journalSqlFailure } from './journal-sql-failure'
 import type { JournalSqlRequest, JournalSqlResponse } from './journal-sql-protocol'
 import { tryFoldJournalTextTails } from './journal-text-tail'
 import { installWorkerSendLedger } from '../../worker-threads/worker-send-ledger'
-import { JournalSqlQueueClock, journalSqlTimedGate } from './journal-sql-writer-timing'
+import { JournalSqlQueueClock } from './journal-sql-writer-timing'
 import { JournalSqlWriterQueue } from './journal-sql-writer-queue'
-import { JournalSqlWalParking } from './journal-sql-wal-parking'
 import { SqliteIdleShrinkTimer } from '../../sqlite/row-cache/sqlite-idle-shrink-timer'
 import { setJournalStoredOutputWrites, settleJournalLazyOutputs } from './journal-stored-output'
 import { setJournalTextTailWrites } from './journal-text-tail-writes'
@@ -64,16 +59,15 @@ let scheduled = false
 const deferredIndexes = createJournalDeferredIndexController()
 const idleShrink = new SqliteIdleShrinkTimer()
 const queue = new JournalSqlWriterQueue()
-let parking: JournalSqlWalParking | undefined
-const clock = new JournalSqlQueueClock(() => parking?.mark() ?? { bulk: 0, urgent: 0 })
-const gate = { ms: 0 }
+const clock = new JournalSqlQueueClock()
 
 async function open(): Promise<void> {
   try {
     const opened = await openJournalSqlWorkerDatabase(
       workerData.filename,
       stateDirectory,
-      workerData.measureWriteVolume
+      workerData.measureWriteVolume,
+      workerData.initialized === true
     )
     db = opened.db
     destinationMain = opened.destinationMain
@@ -85,9 +79,8 @@ async function open(): Promise<void> {
       checkpoint = new JournalCheckpointOwner(db, workerData.filename, {
         relief: journalWalWriterRelief(db, workerData.filename)
       })
-      parking = new JournalSqlWalParking(checkpoint)
     }
-    batch = new JournalSqlBatch(db, checkpoint && journalSqlTimedGate(checkpoint, gate))
+    batch = new JournalSqlBatch(db, checkpoint)
     reply({ type: 'ready', readOnly })
     scheduleIdleShrink()
   } catch (error) {
@@ -112,9 +105,7 @@ function discardLegacyCustody(): void {
 
 port.on('message', (request: JournalSqlRequest) => {
   if (request.command.type === 'promote') {
-    if (queue.promote(request.command.sessionId)) {
-      parking?.interrupt()
-    }
+    queue.promote(request.command.sessionId)
     return
   }
   if (request.command.type === 'stored-output-writes') {
@@ -133,11 +124,7 @@ port.on('message', (request: JournalSqlRequest) => {
       deferredIndexes.start(
         db,
         readOnly,
-        () =>
-          closing ||
-          scheduled ||
-          queue.size > 0 ||
-          (parking !== undefined && !checkpoint!.admits(false)),
+        () => closing || scheduled || queue.size > 0 || checkpoint?.oversized() === true,
         () => {
           checkpoint?.afterCommit()
           scheduleIdleShrink()
@@ -166,9 +153,7 @@ port.on('message', (request: JournalSqlRequest) => {
     scheduleIdleShrink()
   }
   clock.receive(request.id)
-  if (queue.push(request)) {
-    parking?.interrupt()
-  }
+  queue.push(request)
   if (!scheduled) {
     scheduled = true
     setImmediate(() => {
@@ -184,19 +169,6 @@ function reply(response: JournalSqlResponse): void {
 
 /** Bound ready work before opening a transaction, then yield after its acknowledgements. */
 async function drain(): Promise<void> {
-  const head = queue.peek()
-  if (
-    head &&
-    head.command.type !== 'close' &&
-    !journalSqlLeavesForksAlone(head) &&
-    parking &&
-    !checkpoint!.admits(!!head.urgent)
-  ) {
-    // Waiting for WAL room must not hold the writer while a send's urgent write queues behind it.
-    await parking.park(!!head.urgent)
-    scheduleNextDrain()
-    return
-  }
   const depth = queue.size
   const startedAt = performance.now()
   const pending = queue.take()
@@ -230,10 +202,10 @@ async function drain(): Promise<void> {
     let { responses } = writeResult
     const { rolledBack } = writeResult
     // A whole-transaction failure (a full disk) sends each write back alone, so only its cause fails.
-    const runMs = performance.now() - startedAt - gate.ms
+    const runMs = performance.now() - startedAt
     if (rolledBack && writes.length > 1) {
       for (const request of writes) {
-        clock.retried(request.id, gate.ms, runMs)
+        clock.retried(request.id, runMs)
       }
       queue.retryAlone(writes)
       retried = true
@@ -247,20 +219,15 @@ async function drain(): Promise<void> {
         ...response,
         timing: {
           depth,
-          ...clock.timing(request, startedAt, gate.ms, runMs),
+          ...clock.timing(request, startedAt, runMs),
           batch: writes.length,
           walFrames
         }
       })
     }
-    gate.ms = 0
   }
   for (const request of retried ? [] : pending) {
     clock.forget(request.id)
-  }
-  if (parking && !queue.hasBulk) {
-    // A send that promoted every bulk write must not leave its old WAL wait rechecking.
-    parking.release(false)
   }
   if (close) {
     try {
