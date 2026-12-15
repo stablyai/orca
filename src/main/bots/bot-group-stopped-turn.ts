@@ -1,3 +1,5 @@
+import { BotFailureError } from '../../shared/bots/bot-failure-copy'
+import { assertBotRunWanted, type BotRunFields } from './bot-run-message-body'
 import type { BotGroupMessage, BotGroupTurn } from '../../shared/bots/bot-group'
 import type { BotGroupRuntime } from './bot-group-runtime'
 
@@ -35,4 +37,20 @@ export function stoppedGroupQueuedMessage(
 ): BotGroupMessage | undefined {
   const found = groupOperationTurn(groups, sessionId, operationId)
   return found && isGroupTurnStopped(groups, found.message, found.turn) ? found.message : undefined
+}
+
+export function assertTurnActive(
+  groups: BotGroupRuntime,
+  message: BotGroupMessage,
+  turn: BotGroupTurn,
+  run?: BotRunFields
+): void {
+  assertBotRunWanted(run)
+  if (isGroupTurnStopped(groups, message, turn)) {
+    throw new BotFailureError('groupTurnInactive')
+  }
+  const bot = groups.runtime.bots.list().find((bot) => bot.id === turn.botId)
+  if (!bot || bot.paused || !groups.runtime.bots.enabled()) {
+    throw new BotFailureError('groupBotUnavailable')
+  }
 }

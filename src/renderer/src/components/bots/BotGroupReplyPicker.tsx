@@ -78,7 +78,13 @@ export function BotGroupReplyPicker({
               variant="ghost"
               size="sm"
               className="w-full justify-start"
-              onClick={() => void choose({ kind: 'bot', botId: bot.id })}
+              onClick={() =>
+                void choose({
+                  kind: 'bot',
+                  botId: bot.id,
+                  ...(mode.kind === 'bot' && mode.privateWork ? { privateWork: true } : {})
+                })
+              }
             >
               <BotAvatar bot={bot} className="size-5" />
               <span className="flex-1 truncate text-left">{bot.name}</span>
@@ -86,6 +92,23 @@ export function BotGroupReplyPicker({
             </Button>
           ))}
         </div>
+        {mode.kind === 'bot' && (
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-pressed={Boolean(mode.privateWork)}
+            onClick={() =>
+              void choose({
+                kind: 'bot',
+                botId: mode.botId,
+                ...(!mode.privateWork ? { privateWork: true } : {})
+              })
+            }
+          >
+            {t('bots.groups.privateWork', 'Work in the background')}
+            {mode.privateWork && <Check className="size-4" />}
+          </Button>
+        )}
         {(['all', 'mentions'] as const).map((kind) => (
           <Button
             key={kind}

@@ -21,7 +21,9 @@ export async function completedGroupReplies(
 ): Promise<Map<string, string>> {
   const turns = messages.flatMap((message) => message.turns)
   const unsaved = Map.groupBy(
-    turns.filter((turn) => turn.reply === undefined && !turn.frozenItems && !turn.error),
+    turns.filter(
+      (turn) => turn.reply === undefined && !turn.frozenItems && !turn.error && !turn.privateWork
+    ),
     (turn) => turn.sessionId
   )
   const reads = botChatReads(groups.runtime)

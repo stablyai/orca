@@ -106,8 +106,11 @@ export const BotGroupTurn = memo(function BotGroupTurn({
   const submissions = session?.submissions ?? noItems
   const readTurn = session?.groupTurnItems
   const journalItems = useMemo(
-    () => turn.frozenItems ?? readTurn?.(turn.operationId, turn.workerDispatchIds) ?? noItems,
-    [turn.frozenItems, turn.operationId, turn.workerDispatchIds, readTurn]
+    () =>
+      turn.privateWork
+        ? noItems
+        : (turn.frozenItems ?? readTurn?.(turn.operationId, turn.workerDispatchIds) ?? noItems),
+    [turn.privateWork, turn.frozenItems, turn.operationId, turn.workerDispatchIds, readTurn]
   )
   const { items, expanded, toggleExpanded } = useBotGroupTurnRows({
     hostId,
@@ -328,7 +331,9 @@ export const BotGroupTurn = memo(function BotGroupTurn({
             }
             expanded={expanded}
             onToggleExpanded={
-              lifecycle || savedStatus || (turn.revoked && groupId) ? toggleExpanded : undefined
+              !turn.privateWork && (lifecycle || savedStatus || (turn.revoked && groupId))
+                ? toggleExpanded
+                : undefined
             }
             actions={
               <>
