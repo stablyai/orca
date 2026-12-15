@@ -238,7 +238,7 @@ export function BotItemQuestionLines({
                     }
                   }}
                   onOther={(words) => {
-                    const accepted = sendQuick(words)
+                    const accepted = actions.sendOther ? actions.sendOther(words) : sendQuick(words)
                     if (accepted) {
                       typed.setDraft(index, '')
                     }
@@ -249,7 +249,10 @@ export function BotItemQuestionLines({
                     actions.type(words)
                   }}
                   other={typed.drafts[index] ?? ''}
-                  onOtherChange={(words) => typed.setDraft(index, words)}
+                  onOtherChange={(words) => {
+                    actions.otherEdited?.(!typed.drafts[index])
+                    typed.setDraft(index, words)
+                  }}
                 />
               ) : null}
             </div>

@@ -65,8 +65,9 @@ export function InboxQuestionCard({
   const t = useTranslate()
   const shape = useQuestionShape(entry)
   const [draft, setDraft] = useState<string | null>(null)
-  // The wording the draft was started on: text typed for an old one is not sent as the answer to a new one.
+  // The wording each typed answer was started on: text typed for an old one is not sent as the answer to a new one.
   const [draftRevision, setDraftRevision] = useState(entry.revision)
+  const [otherRevision, setOtherRevision] = useState(entry.revision)
   const [reworded, setReworded] = useState(false)
   const { doing, error, run } = useOwnerAction<'answer' | 'archive'>()
 
@@ -77,21 +78,29 @@ export function InboxQuestionCard({
     setReworded(false)
     setDraft(value)
   }
-  const sendDraft = (text: string): void => {
-    if (draftRevision !== entry.revision) {
-      setDraftRevision(entry.revision)
-      setReworded(true)
-      return
+  // Text typed on an older wording is held back once, so the owner reads the new one; sending again goes through.
+  const heldBackAsStale = (startedOn: number, readAgain: (revision: number) => void): boolean => {
+    if (startedOn === entry.revision) {
+      setReworded(false)
+      return false
     }
-    answer(text)
+    readAgain(entry.revision)
+    setReworded(true)
+    return true
+  }
+  const sendDraft = (text: string): void => {
+    if (!heldBackAsStale(draftRevision, setDraftRevision)) {
+      answer(text, true)
+    }
   }
 
-  const answer = (text: string): void => {
+  // `typed`: the words stay on the card until the answer is taken, so a failure costs no retyping.
+  const answer = (text: string, typed: boolean): void => {
     const words = text.trim()
     if (words && doing === null) {
       run('answer', () =>
         onAnswer(words).catch((failure: unknown) => {
-          throw refusalOf(failure, t, draft !== null)
+          throw refusalOf(failure, t, typed)
         })
       )
     }
@@ -133,7 +142,22 @@ export function InboxQuestionCard({
           waiting
           shownTitle={entry.title}
           actions={{
-            send: answer,
+            send: (text) => {
+              setReworded(false)
+              answer(text, draft !== null)
+            },
+            sendOther: (words) => {
+              if (!heldBackAsStale(otherRevision, setOtherRevision)) {
+                answer(words, true)
+              }
+              return false
+            },
+            otherEdited: (starting) => {
+              setReworded(false)
+              if (starting) {
+                setOtherRevision(entry.revision)
+              }
+            },
             edit: changeDraft,
             type: (words) => changeDraft(words ?? ''),
             restore: () => false,
