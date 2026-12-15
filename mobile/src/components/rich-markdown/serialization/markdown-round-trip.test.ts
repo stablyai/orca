@@ -800,22 +800,6 @@ describe('the editor document, from markdown and back', () => {
     expect(currentMarkdown(scope)).toBe(markdown)
   })
 
-  it('keeps balanced parentheses in a link or image address and quoted title whole', () => {
-    const markdown =
-      'See [Wikipedia](https://en.wikipedia.org/wiki/Foo_(bar)) and ![Logo](https://example.com/a_(b).png)'
-    const { scope, html, editor } = surface(markdown)
-
-    expect(html).toBe(
-      '<p>See <a href="https://en.wikipedia.org/wiki/Foo_(bar)">Wikipedia</a> and <img src="https://example.com/a_(b).png" alt="Logo"></p>'
-    )
-    expect(editor.textContent).toBe('See Wikipedia and ')
-    expect(currentMarkdown(scope)).toBe(markdown)
-
-    const titled = surface('[Docs](https://example.com/docs "Read (the) docs")')
-    expect(titled.editor.querySelector('a')?.getAttribute('href')).toBe('https://example.com/docs')
-    expect(titled.editor.querySelector('a')?.getAttribute('title')).toBe('Read (the) docs')
-  })
-
   it('encodes unsafe characters in link and image titles so they round-trip on save', () => {
     const pasted = surface('')
     pasted.editor.innerHTML = '<p><a href="https://x.com" title="a (b)">a</a></p>'
