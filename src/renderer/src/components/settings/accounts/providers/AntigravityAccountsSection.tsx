@@ -238,7 +238,7 @@ export function AntigravityAccountsSection({
     )
   }
 
-  // A pick moves new chats between agy's own home and Orca's, which the description follows.
+  // A pick moves new chats between agy's own home and Orca's, so re-read the account list.
   const reread = () => void run('List', undefined, true)
   // Every sign-in that ends changes what the rows show: agy's new login, or, when cancelled or
   // failed, its current one saved before the sign-in began. 'idle' once the status is read is a
@@ -256,13 +256,10 @@ export function AntigravityAccountsSection({
   const description = windowsHost
     ? t(
         'accounts.antigravity.descriptionWindows',
-        "Chats and agy in the terminal share agy's Google accounts. Switching applies to the host default agy credential. Chats can sign in with a Gemini API key or gcloud instead."
+        'Switching applies to the host default agy credential.'
       )
     : chats
-      ? t(
-          'accounts.antigravity.description',
-          "Chats and agy in the terminal share agy's Google accounts. Chats can sign in with a Gemini API key or gcloud instead."
-        )
+      ? undefined
       : t(
           'accounts.antigravity.terminalDescription',
           "Uses agy's own saved accounts. Switching applies to new agy sessions."

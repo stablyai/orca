@@ -148,7 +148,13 @@ export function AccountProvider({
             <Collapse id={panelId} open={open} keepMounted>
               <div className="@min-[440px]/providers:pl-6">
                 {(description || action) && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 pb-3 text-settings-detail text-muted-foreground">
+                  <div
+                    className={
+                      description
+                        ? 'flex flex-wrap items-center justify-between gap-2 pb-3 text-settings-detail text-muted-foreground'
+                        : 'flex flex-wrap items-center justify-end gap-2 pb-2 text-settings-detail text-muted-foreground'
+                    }
+                  >
                     {description && <div className="min-w-0 flex-1 basis-60">{description}</div>}
                     {action}
                   </div>
