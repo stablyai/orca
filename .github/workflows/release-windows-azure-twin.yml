@@ -941,12 +941,13 @@ jobs:
             throw "Failed to extract approved signing batch zip (exit $LASTEXITCODE)"
           }
 
+          $env:BATCH_DIR = $batchDir
           node -e '
             const crypto = require("node:crypto");
             const fs = require("node:fs");
             const path = require("node:path");
 
-            const root = process.argv[2];
+            const root = process.env.BATCH_DIR;
             const dossierPath = path.join(root, "batch-digests.json");
             const dossierBytes = fs.readFileSync(dossierPath);
             const actualSha = crypto.createHash("sha256").update(dossierBytes).digest("hex");
@@ -992,7 +993,7 @@ jobs:
               }
             }
             console.log(`Approved batch verified: ${doc.files.length} files (${doc.uniqueInnerCount} unique inner PEs)`);
-          ' $batchDir
+          '
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           $catalogPath = Join-Path $batchDir 'combined-inner-stage\files-catalog.txt'
@@ -1335,7 +1336,7 @@ jobs:
             timeStamperSubject = $tsCert.Subject
           }
           $verifiedJsonPath = Join-Path $handoffDir 'verified-installer.json'
-          $record | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $verifiedJsonPath -Encoding utf8
+          $record | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $verifiedJsonPath -Encoding utf8NoBOM
           Copy-Item -LiteralPath $verifiedJsonPath -Destination (Join-Path $evidenceDir 'verified-installer.json') -Force
           $verifiedJsonSha256 = (Get-FileHash -LiteralPath $verifiedJsonPath -Algorithm SHA256).Hash.ToLowerInvariant()
           Write-Host "Pre-upload verification PASSED ($installerName, $($fileItem.Length) bytes, sha256=$sha256, thumbprint=$($signer.Thumbprint))"
@@ -1437,11 +1438,11 @@ jobs:
             exit 1
           fi
 
-          node -e '
+          HANDOFF_DIR="$HANDOFF_DIR" node -e '
             const crypto = require("node:crypto");
             const fs = require("node:fs");
             const path = require("node:path");
-            const dir = process.argv[2];
+            const dir = process.env.HANDOFF_DIR;
             const rec = JSON.parse(fs.readFileSync(path.join(dir, "verified-installer.json"), "utf8"));
             const full = path.join(dir, rec.filename);
             const bytes = fs.readFileSync(full);
@@ -1450,7 +1451,7 @@ jobs:
               throw new Error(`Signed installer digest mismatch for ${rec.filename}: expected ${rec.sha256} (${rec.size}B), got ${sha} (${bytes.length}B)`);
             }
             console.log(`Verified handoff installer: ${rec.filename} (${bytes.length}B, sha256=${sha})`);
-          ' "$HANDOFF_DIR"
+          '
 
       - name: Upload verified Azure twin installer to R2 (downloads.orca.dev)
         env:

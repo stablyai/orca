@@ -1,4 +1,5 @@
 import { useAppStore } from '../index'
+import { useAppStoreKeys3 } from '../use-app-store-keys'
 import { useShallow } from '@/store/shallow'
 import { getIndexedRepoMap as getCachedRepoMap } from './repository-catalog-index'
 import { selectRepoByIdForActiveWorkspace } from './active-workspace-repository'
@@ -11,4 +12,13 @@ export const useActiveRepo = () =>
 export const useRepoMap = () => useAppStore((s) => getCachedRepoMap(s.repos))
 
 export const useRepoById = (repoId: string | null) =>
-  useAppStore((s) => selectRepoByIdForActiveWorkspace(s, repoId))
+  useAppStoreKeys3(
+    'repos',
+    'activeRepoId',
+    'activeWorkspaceExecutionHostId',
+    (repos, activeRepoId, activeWorkspaceExecutionHostId) =>
+      selectRepoByIdForActiveWorkspace(
+        { repos, activeRepoId, activeWorkspaceExecutionHostId },
+        repoId
+      )
+  )

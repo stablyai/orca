@@ -26,6 +26,7 @@ import type { AcpLoadHistoryFrame } from '../../history/acp-history-replay'
 import { acpAgentName } from '../acp-structured-agent-definitions'
 import { settleAcpSessionMigration } from '../../launch/acp-session-store-migration'
 import { probeAcpChildStops } from '../../turns/acp-structured-child-stop'
+import { startAcpSessionClassified } from '../../launch/acp-auth-error-classifier'
 import type { AcpStructuredConnection } from '../../process/acp-structured-connection'
 import type { AcpStructuredLane } from '../../journal/acp-structured-lane'
 import type { AcpStructuredLaunch } from '../../launch/acp-structured-launch-resolution'
@@ -75,6 +76,10 @@ type AcpHandshakeInput = {
   onCancelTimeout?: AcpStructuredTurnsDeps['onCancelTimeout']
 }
 
+// The session/new and session/load fields a caller chooses; the handshake fills in the rest.
+type AcpStartFields = Parameters<AcpStructuredConnection['start']>[0]
+type AcpOpenFields = Pick<AcpStartFields, 'sessionId' | '_meta' | 'additionalDirectories'>
+
 export async function initializeAcpStructuredSession(
   input: AcpHandshakeInput
 ): Promise<StructuredAgentSessionProviderOpenResult> {
@@ -84,6 +89,7 @@ export async function initializeAcpStructuredSession(
   const backend = spec.conversationBackend
   const sessionId = acquire.identity.sessionId
   const now = deps.now ?? Date.now
+  const launchedAtMs = now()
   const assertStarting = () => assertAcpStartingSession(child, input.abandoned)
   const agentName = acpAgentName(spec.agent)
   assertStarting()
@@ -135,18 +141,14 @@ export async function initializeAcpStructuredSession(
     }
     options.adoptSession(accepted.response, accepted.kind === 'new' ? 'new' : 'loaded')
   }
-  const openIn = (
-    cwd: string,
-    fields: {
-      sessionId?: string
-      _meta?: Record<string, unknown>
-      additionalDirectories?: string[]
-    }
-  ) => {
+  const openIn = (cwd: string, fields: AcpOpenFields) => {
     const open = () =>
-      connection.start(
+      startAcpSessionClassified(
+        connection,
         { cwd, mcpServers: launch.mcpServers ?? [], ...fields, ...setup },
-        acceptSession
+        acceptSession,
+        launch,
+        launchedAtMs
       )
     // A kept relay is already open; reattaching must not place opening rules again.
     return connection.kept
@@ -306,6 +308,9 @@ export async function initializeAcpStructuredSession(
   return {
     link,
     reportedOptions: options.observedCurrent(child.permissionModes),
+    ...(spec.dialect.steerCommand && options.hasSteerCommand
+      ? { steering: 'inject' as const }
+      : {}),
     catalogListing: options.startListing(),
     ...(permissionOutcome.fellBackFromAuto ? { permissionFallback: 'ask' as const } : {})
   }

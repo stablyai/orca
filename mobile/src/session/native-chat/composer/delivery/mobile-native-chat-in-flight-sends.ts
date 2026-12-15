@@ -68,6 +68,7 @@ export function beginMobileNativeChatInFlightSend(
   const queued = extra.intent?.queued
   const carried = queued ?? extra.intent?.carried
   const id = queued?.id ?? createUuidV4()
+  const targetSelection = extra.intent?.targetSelection ?? queued?.targetSelection
   inFlightSends.set(id, {
     scope,
     held: true,
@@ -89,7 +90,8 @@ export function beginMobileNativeChatInFlightSend(
       ...(extra.command ? { command: true } : {}),
       normalizedText: origin.normalizedText,
       baselineTailMessageId: origin.boundary.afterMessageId ?? null,
-      ...(origin.queuedDuringWorkingEpoch !== undefined ? { queuedDuringWork: true } : {})
+      ...(origin.queuedDuringWorkingEpoch !== undefined ? { queuedDuringWork: true } : {}),
+      ...(targetSelection ? { targetSelection } : {})
     }
   })
   saveMobileNativeChatDraft(scope, 'immediate')

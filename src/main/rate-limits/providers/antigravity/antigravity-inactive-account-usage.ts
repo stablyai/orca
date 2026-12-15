@@ -15,7 +15,8 @@ import {
 import {
   ANTIGRAVITY_PROBE_ENV,
   ANTIGRAVITY_USAGE_TIMEOUT_MS,
-  antigravityUsageArgsForVersion
+  antigravityUsageArgsForVersion,
+  supportsInactiveAntigravityUsageOnPlatform
 } from './antigravity-usage-command'
 import { stderrShowsInteractiveSignIn } from './antigravity-usage-error'
 import {
@@ -51,9 +52,11 @@ const SCRUBBED_ENV_KEYS = new Set(
   [
     'AGY_ADC_AUTH GEMINI_API_KEY GOOGLE_API_KEY GOOGLE_APPLICATION_CREDENTIALS',
     'GOOGLE_CLOUD_PROJECT GOOGLE_CLOUD_LOCATION GOOGLE_CLOUD_QUOTA_PROJECT GOOGLE_GENAI_USE_VERTEXAI',
-    'GCLOUD_PROJECT CLOUDSDK_CORE_PROJECT AGY_ACP_CCPA_PROJECT AGY_ACP_ENABLE_OAUTH GEMINI_HOME',
+    'GCLOUD_PROJECT CLOUDSDK_CORE_PROJECT AGY_ACP_CCPA_PROJECT AGY_ACP_ENABLE_OAUTH GEMINI_HOME GEMINI_DIR',
     'AGY_ACP_FORCE_FILE_STORAGE AGY_CLI_FORCE_FILE_TOKEN_STORAGE AGY_CLI_DISABLE_AUTO_UPDATE',
-    'AGY_UNIFIED_LOGIN',
+    'AGY_UNIFIED_LOGIN AGY_ENABLE_SHARED_SERVER AGY_CLI_EMBEDDED AGY_CLI_TOKEN_SEEDED AGY_ACCOUNT',
+    'ANTIGRAVITY_APP_DATA_DIR ANTIGRAVITY_CONFIG_REL_DIR ANTIGRAVITY_GEMINI_DIR',
+    'JETSKI_APP_DATA_DIR JETSKI_OAUTH_TOKEN XDG_CONFIG_HOME',
     'BROWSER PYTHONUNBUFFERED ELECTRON_RUN_AS_NODE CHROME_CRASHPAD_PIPE_NAME HOME USERPROFILE'
   ]
     .join(' ')
@@ -181,7 +184,7 @@ export async function fetchInactiveAntigravityAccountUsage(
     now?: () => number
   } = {}
 ): Promise<InactiveAntigravityReadResult> {
-  if (runner.platform === 'win32' || options.signal?.aborted) {
+  if (!supportsInactiveAntigravityUsageOnPlatform(runner.platform) || options.signal?.aborted) {
     return { kind: 'skipped' }
   }
   const runtimeKey = localAccountRuntimeTargetKey({ runtime: 'host', wslDistro: null })
