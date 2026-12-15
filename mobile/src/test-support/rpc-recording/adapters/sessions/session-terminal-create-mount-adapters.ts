@@ -1,4 +1,5 @@
 import type * as UseMobileSessionTerminalCreateActionsModule from '../../../../terminal/session/creation/use-mobile-session-terminal-create-actions'
+import { toastContent, type ToastContent } from '../../../../components/feedback/toast-content'
 import type { PendingSessionSelection } from '../../../../session/tabs/pending-session-selection'
 import { hookMount } from '../../react-mounting/hook-mount'
 import { mountFixture } from '../../react-mounting/recorder-fixture-shape'
@@ -9,7 +10,7 @@ import type {
   MobileSessionTabType
 } from '../../../../session/tabs/mobile-session-tabs'
 import type { TerminalRecord as Terminal } from '../../../../terminal/session/inventory/mobile-terminal-records'
-import { SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY } from '../../../../../../src/shared/session-tabs-runtime-capabilities'
+import { SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY } from '../../../../../../src/shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 
 const PREVIOUS_HANDLE = 'terminal-0'
 
@@ -88,8 +89,11 @@ export function sessionTerminalCreateMountAdapters(
               effect('schedule-delayed-action', { delayMs: ms })
               delayedActionTimers.add(setTimeout(fn, ms))
             },
-            showToast: (message: string, durationMs?: number) =>
-              effect('toast', { message, durationMs: durationMs ?? null }),
+            showToast: (toast: string | ToastContent, durationMs?: number) =>
+              effect('toast', {
+                message: toastContent(toast).message,
+                durationMs: durationMs ?? null
+              }),
             unsubscribeTerminal: (handle: string) => {
               initializedHandlesRef.current.delete(handle)
               effect('unsubscribe-terminal', { handle })

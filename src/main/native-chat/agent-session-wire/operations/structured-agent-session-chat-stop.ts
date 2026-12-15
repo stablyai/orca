@@ -2,7 +2,7 @@
 // Queue session-ending wind-down in the mutation’s tick; saved failures answer from the receipt.
 
 import type { UsageLimitContinueIdentity } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
-import { usageLimitContinueIdentity } from '../../../../shared/native-chat/native-chat-usage-limit-cut'
+import { usageLimitStopWithdrawal } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type {
   AgentSessionCancelResult,
   AgentSessionMutationEnvelope,
@@ -36,8 +36,8 @@ import { performCancel, type AcceptedChatStop } from './structured-agent-session
 import { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
 import type { AgentSessionTurnContext, TurnOutcome } from './structured-agent-session-turns'
 import type { AgentSessionCloseObserver } from '../providers/structured-agent-session-adapter-stop'
+import { isStructuredAgentSessionCommandTurnId } from '../../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
 import {
-  isStructuredAgentSessionCommandTurnId,
   structuredAgentSessionStopNoteIdentity,
   structuredAgentSessionCommandWasStopped
 } from './structured-agent-session-command-turn'
@@ -180,7 +180,7 @@ export function mutateWithChatStop<TValue>(
   const stop = async (ctx: AgentSessionTurnContext): Promise<ChatStopOutcome> => {
     // Capture once on the lane; the acceptance receipt owns the exact-cut withdrawal.
     if (turnId === undefined) {
-      withdrawnCut = usageLimitContinueIdentity(await ctx.journal.reads.usageLimitCut())
+      withdrawnCut = usageLimitStopWithdrawal(await ctx.journal.reads.usageLimitCut())
     }
     const operations = context.acquireAborts.captureOperations(sessionId)
     const flight = context.startFlights.get(sessionId)

@@ -1,5 +1,9 @@
 import * as z from 'zod'
-import { openEnum, salvagedOptional, salvagingArray } from '../../../../src/shared/zod-salvage'
+import {
+  openEnum,
+  salvagedOptional,
+  salvagingArray
+} from '../../../../src/shared/validation/zod-salvage'
 
 // Require only unguarded consumer fields; unread host metadata must not become a compatibility gate.
 
@@ -35,6 +39,7 @@ const gitStatusEntrySchema = z.looseObject({
   status: openEnum(GIT_FILE_STATUS, 'modified'),
   area: openEnum(GIT_STAGING_AREA, undefined),
   oldPath: z.string().optional(),
+  indexOid: salvagedOptional('indexOid', z.string()),
   conflictKind: openEnum(GIT_CONFLICT_KIND, undefined).optional(),
   conflictStatus: openEnum(GIT_CONFLICT_STATUS, undefined).optional(),
   conflictStatusSource: openEnum(GIT_CONFLICT_SOURCE, undefined).optional(),

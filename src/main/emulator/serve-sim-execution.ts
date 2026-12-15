@@ -2,7 +2,7 @@ import { runProcess } from '@orca/process-host'
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { platform, tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
-import { getAppEnvironment } from '../../shared/app-environment'
+import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { EmulatorError } from './emulator-errors'
 import { materializeServeSimRuntime } from './serve-sim-runtime-materializer'
 
@@ -69,7 +69,8 @@ function resolveMaterializedServeSimPackageDir(bundledPackageDir: string): strin
   materializedServeSimPackageDir = materializeServeSimRuntime({
     bundledPackageDir,
     targetRootDir: join(getAppEnvironment().getPath('userData'), 'serve-sim-runtime'),
-    version: getAppEnvironment().getVersion()
+    version: getAppEnvironment().getVersion(),
+    arch: process.arch
   })
   if (materializedServeSimPackageDir === null) {
     console.warn(

@@ -1,6 +1,6 @@
 import { captureNotificationTransportOwner } from '@/attention/notification-subject-owner'
 import { AGENT_TASK_COMPLETE_NOTIFICATION_GRACE_MS } from '../../notifications/agent-task-complete-policy'
-import { hasPendingHookLaneCompletion } from '@/hooks/agent-hook-completion-notifications'
+import { hasPendingHookLaneCompletion } from '@/components/terminal-pane/agent-completion/hook-lane/agent-hook-completion-notifications'
 import {
   isAgentTaskCompleteNotificationEnabled,
   isAgentTaskCompleteTrackingEnabled
@@ -14,7 +14,8 @@ export function installTerminalBellCompletionArbitration(session: ConnectPanePty
     session.deps.markTerminalBell({
       worktreeId: session.deps.worktreeId,
       tabId: session.deps.tabId,
-      paneKey: session.cacheKey
+      paneKey: session.cacheKey,
+      workspaceOwner: captureNotificationTransportOwner(session.transport)
     })
     // Delay BEL’s OS notice so a same-burst title completion can win the shared cooldown.
     if (session.hookOwnedIdleAbsorbsBell === true) {

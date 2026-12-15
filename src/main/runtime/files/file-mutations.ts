@@ -12,7 +12,8 @@ import { resolveRuntimeAuthorizedPath } from './chat-scratch-file-root'
 import { constants, copyFile, mkdir, rm } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import type { FileBytesWritePrecondition } from '../../../shared/file-write/file-bytes-write'
-import { replaceLocalFileBytesIfUnchanged } from '../../ipc/filesystem/local-disk-bytes-replace'
+import { replaceLocalFileBytesIfUnchanged } from '../../filesystem/local-file-io/local-disk-bytes-replace'
+import { assertWindowsUsableNewPath } from '../../filesystem/windows-entry-name'
 import type {
   FileWriteDiskPrecondition,
   FileWriteResult
@@ -20,7 +21,7 @@ import type {
 
 type RuntimeFileMutationHost = Pick<
   RuntimeFileCommandHost,
-  'requireStore' | 'resolveRuntimeFileTarget'
+  'requireStore' | 'resolveRuntimeFileTarget' | 'beforeEditorSave'
 >
 
 export class RuntimeFileMutations {
@@ -55,7 +56,9 @@ export class RuntimeFileMutations {
     expectedSshConnectionGeneration?: number,
     expectedSshTargetId?: string,
     expectedExecutionHostId?: string,
-    diskPrecondition?: FileWriteDiskPrecondition
+    diskPrecondition?: FileWriteDiskPrecondition,
+    /** A teammate's save: never the owner's memory change, which only the owner makes. */
+    teammate = false
   ): Promise<FileWriteResult> {
     const target = await resolveFileExplorerPath(this.host, worktreeSelector, relativePath)
     assertRuntimeFileMutationExpectation(
@@ -64,11 +67,21 @@ export class RuntimeFileMutations {
       expectedSshTargetId,
       expectedSshConnectionGeneration
     )
-    return requireRuntimeFileProvider(target, this.host).writeFileWithDiskPrecondition(
+    const provider = requireRuntimeFileProvider(target, this.host)
+    let saved: ((saved: string) => void) | null | undefined
+    // Only an authorized path is looked at, as the desktop save does.
+    const result = await provider.writeFileWithDiskPrecondition(
       target.path,
       content,
-      diskPrecondition
+      diskPrecondition,
+      async (path) => {
+        saved = teammate ? null : await this.host.beforeEditorSave?.(path)
+      }
     )
+    if (result.ok) {
+      saved?.(content)
+    }
+    return result
   }
 
   async writeFileExplorerFileBase64(
@@ -191,6 +204,7 @@ export class RuntimeFileMutations {
     const store = this.host.requireStore()
     const tempPath = await resolveRuntimeAuthorizedPath(tempTarget.path, store)
     const finalPath = await resolveRuntimeAuthorizedPath(finalTarget.path, store)
+    await assertWindowsUsableNewPath(finalPath)
     await mkdir(dirname(finalPath), { recursive: true })
     await copyFile(tempPath, finalPath, constants.COPYFILE_EXCL)
     await rm(tempPath, { force: true })

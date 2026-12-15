@@ -6,6 +6,12 @@ import {
 } from '../../../../../../shared/agent-session/failures/agent-session-failure-copy'
 
 export const PROVIDER_FAILURE_PIECES = {
+  permissionCheckUnavailable: (values) =>
+    translate(
+      'components.native-chat.failureWords.permissionCheckUnavailable',
+      COPY.permissionCheckUnavailable,
+      values
+    ),
   selectedModel: (values) =>
     translate('components.native-chat.failureWords.selectedModel', COPY.selectedModel, values),
   providerUnavailable: (values) =>
@@ -24,6 +30,12 @@ export const PROVIDER_FAILURE_PIECES = {
     translate(
       'components.native-chat.failureWords.providerResponseFailed',
       COPY.providerResponseFailed,
+      values
+    ),
+  providerResponseFailedQuoted: (values) =>
+    translate(
+      'components.native-chat.failureWords.providerResponseFailedQuoted',
+      COPY.providerResponseFailedQuoted,
       values
     )
 } satisfies Partial<

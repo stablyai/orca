@@ -1,11 +1,11 @@
-import { abortSignalReason } from '../../../../../shared/abort-signal-reason'
+import { abortSignalReason } from '../../../../../shared/concurrency/abort-signal-reason'
 import {
   CLIPBOARD_IMAGE_MAX_PIXELS,
   assertClipboardImageByteLengthWithinLimit,
   assertClipboardImageDimensionsWithinLimit,
   encodeClipboardImageWithinLimit,
   type ClipboardImageDimensions
-} from '../../../../../shared/clipboard-image'
+} from '../../../../../shared/clipboard/clipboard-image'
 
 export function blobToBase64(blob: Blob, signal?: AbortSignal): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -50,28 +50,33 @@ async function hasPngSignature(blob: Blob): Promise<boolean> {
   return PNG_SIGNATURE.every((byte, index) => head[index] === byte)
 }
 
-function encodeImagePng(
+async function encodeImagePng(
   image: HTMLImageElement,
   { height, width }: ClipboardImageDimensions
 ): Promise<Blob> {
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
-  const context = canvas.getContext('2d')
-  if (!context) {
-    throw new Error('Clipboard image could not be decoded')
+  try {
+    const context = canvas.getContext('2d')
+    if (!context) {
+      throw new Error('Clipboard image could not be decoded')
+    }
+    context.imageSmoothingQuality = 'high'
+    context.drawImage(image, 0, 0, width, height)
+    return await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob((png) => {
+        if (png) {
+          resolve(png)
+        } else {
+          reject(new Error('Clipboard image could not be encoded as PNG'))
+        }
+      }, 'image/png')
+    })
+  } finally {
+    canvas.width = 0
+    canvas.height = 0
   }
-  context.imageSmoothingQuality = 'high'
-  context.drawImage(image, 0, 0, width, height)
-  return new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob((png) => {
-      if (png) {
-        resolve(png)
-      } else {
-        reject(new Error('Clipboard image could not be encoded as PNG'))
-      }
-    }, 'image/png')
-  })
 }
 
 // Pastes shrink to fit the save limit; copies keep full size and fail instead of silently degrading.

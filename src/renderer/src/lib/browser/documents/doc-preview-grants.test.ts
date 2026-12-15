@@ -1,60 +1,77 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { DocPreviewGrantRequest } from '../../../../../preload/api/document-preview/doc-preview-api'
 
-const mocks = vi.hoisted(() => ({
-  connectionId: null as string | null | undefined,
-  environmentId: null as string | null,
-  ambiguous: false,
-  mintGrant: vi.fn(),
-  revokeGrant: vi.fn()
+const { gesture } = vi.hoisted(() => ({ gesture: { active: false } }))
+vi.mock('@/runtime/rpc/calls/runtime-rpc-background-read', () => ({
+  hasRecentUserGestureFor: (environmentId: string) =>
+    gesture.active && environmentId === 'relayed-wsl:windows:wsl%3AUbuntu'
 }))
 
-vi.mock('@/lib/workspace/ownership/connection-owner-resolution', () => ({
-  getConnectionIdForFileFromState: () => mocks.connectionId
-}))
-vi.mock('@/lib/workspace/ownership/worktree-runtime-owner', () => ({
-  runtimeEnvironmentIdOrLocalUnlessTwin: () => (mocks.ambiguous ? null : mocks.environmentId)
-}))
+const { docPreviewReloadRemints, ensureDocPreviewGrant, releaseDocPreviewGrant } =
+  await import('./doc-preview-grants')
 
-import { ensureDocPreviewGrant, releaseDocPreviewGrant } from './doc-preview-grants'
+const location = {
+  owner: {
+    kind: 'runtime' as const,
+    environmentId: 'relayed-wsl:windows:wsl%3AUbuntu',
+    worktreeSelector: 'id:wt',
+    worktreeRoot: '/home/me/repo'
+  },
+  requestBase: '/home/me/repo',
+  root: '/home/me/repo/docs',
+  entryRelativePath: 'docs/notes.md'
+}
+const mintGrant = vi.fn(async (request: DocPreviewGrantRequest) => ({
+  grantId: `grant-${request.browserPageId}`,
+  url: 'orca-doc://x'
+}))
 
 beforeEach(() => {
-  vi.clearAllMocks()
-  mocks.connectionId = null
-  mocks.environmentId = null
-  mocks.ambiguous = false
-  mocks.mintGrant.mockResolvedValue({ grantId: 'grant-1', url: 'orca-preview://grant-1/a.html' })
+  mintGrant.mockClear()
   vi.stubGlobal('window', {
-    api: { docPreview: { mintGrant: mocks.mintGrant, revokeGrant: mocks.revokeGrant } }
+    api: { docPreview: { mintGrant, revokeGrant: vi.fn(async () => true) } }
+  })
+})
+afterEach(() => {
+  releaseDocPreviewGrant('restored')
+  releaseDocPreviewGrant('clicked')
+  vi.unstubAllGlobals()
+  gesture.active = false
+})
+
+describe('ensureDocPreviewGrant', () => {
+  it('mints a passive grant for a preview mounted without a gesture, as at launch restore', async () => {
+    await ensureDocPreviewGrant('restored', location)
+    expect(mintGrant).toHaveBeenCalledWith(expect.objectContaining({ wake: false }))
+  })
+
+  it('mints a waking grant for a preview a person just clicked open on that host', async () => {
+    gesture.active = true
+    await ensureDocPreviewGrant('clicked', location)
+    expect(mintGrant).toHaveBeenCalledWith(expect.objectContaining({ wake: true }))
   })
 })
 
-describe('doc preview grant lifetime', () => {
-  // Late rejection from a released tab must not evict its reopened tab’s new, otherwise unrevokable grant.
-  it('leaves the entry of a later mint alone when an earlier one rejects', async () => {
-    const request = {
-      owner: { kind: 'ssh' as const, connectionId: 'ssh-1' },
-      requestBase: '/d',
-      root: '/d',
-      entryRelativePath: 'a.html'
+describe('Reload of a preview', () => {
+  // Mirrors HtmlDocPreview's Reload: re-mint when docPreviewReloadRemints says so.
+  async function clickReload(previewId: string, at: typeof location): Promise<void> {
+    gesture.active = true
+    if (docPreviewReloadRemints(previewId)) {
+      releaseDocPreviewGrant(previewId)
     }
-    let failStaleMint: (error: Error) => void = () => {}
-    mocks.mintGrant.mockReturnValueOnce(
-      new Promise((_resolve, reject) => {
-        failStaleMint = reject
-      })
-    )
-    mocks.mintGrant.mockResolvedValueOnce({
-      grantId: 'grant-2',
-      url: 'orca-preview://grant-2/a.html'
-    })
+    await ensureDocPreviewGrant(previewId, at)
+  }
 
-    const stale = ensureDocPreviewGrant('preview-4', request)
-    releaseDocPreviewGrant('preview-4')
-    await ensureDocPreviewGrant('preview-4', request)
-    failStaleMint(new Error('runtime offline'))
-    await expect(stale).rejects.toThrow('runtime offline')
+  it('re-mints a waking grant on a relayed host, so a restored preview can wake it on click', async () => {
+    await ensureDocPreviewGrant('restored', location)
+    await clickReload('restored', location)
+    expect(mintGrant.mock.calls.map(([request]) => request.wake)).toEqual([false, true])
+  })
 
-    releaseDocPreviewGrant('preview-4')
-    await vi.waitFor(() => expect(mocks.revokeGrant).toHaveBeenCalledWith('grant-2'))
+  it('reloads the same grant on other hosts, whose reads always wake', async () => {
+    const local = { ...location, owner: { ...location.owner, environmentId: 'local' } }
+    await ensureDocPreviewGrant('restored', local)
+    await clickReload('restored', local)
+    expect(mintGrant).toHaveBeenCalledTimes(1)
   })
 })

@@ -67,10 +67,10 @@ const CONTRAST_RULE_DEFINITIONS: readonly ContrastRule[] = [
     over: '--worktree-sidebar'
   },
   { ...textPair('--host-badge', '--host-badge-foreground'), over: '--worktree-sidebar' },
-  textPair('--tab-active', '--tab-active-foreground'),
-  textPair('--tab-inactive', '--tab-inactive-foreground'),
+  { ...textPair('--tab-active', '--tab-active-foreground'), over: '--tab-bar' },
+  { ...textPair('--tab-inactive', '--tab-inactive-foreground'), over: '--tab-bar' },
   // Hovered inactive tabs take the active text color.
-  textPair('--tab-inactive', '--tab-active-foreground'),
+  { ...textPair('--tab-inactive', '--tab-active-foreground'), over: '--tab-bar' },
   chatPair('--chat-user-message', '--chat-foreground-strong', ['--chat-user-message']),
   ...['added', 'removed'].flatMap((side): ContrastRule[] => {
     const tint = (kind: string): ContrastRule => ({
@@ -119,6 +119,13 @@ const CONTRAST_RULE_DEFINITIONS: readonly ContrastRule[] = [
     ['--chat-inline-code', '--chat-user-message']
   ].map((under) => chatPair('--chat-selection', '--chat-selection-foreground', undefined, under)),
   { ...textPair('--editor-surface', '--text-link'), drop: ['--text-link'] },
+  // The accent fill's label: derived from the accent when omitted, so only an explicit one can fail.
+  { ...textPair('--text-link', '--theme-accent-foreground'), drop: ['--theme-accent-foreground'] },
+  {
+    ...textPair('--editor-selection', '--foreground'),
+    drop: ['--editor-selection'],
+    over: '--editor-surface'
+  },
   chatPair('--chat-user-message', '--chat-link', ['--chat-user-message']),
   ...GIT_DECORATIONS.map((status): ContrastRule => ({
     surface: '--sidebar',
@@ -135,16 +142,18 @@ export const CONTRAST_RULES = CONTRAST_RULE_DEFINITIONS.map((rule) => ({
 export const RINGS: readonly (readonly [string, string])[] = [
   ['--ring', '--background'],
   ['--sidebar-ring', '--sidebar'],
-  ['--worktree-sidebar-ring', '--worktree-sidebar'],
-  ['--tab-active-indicator', '--tab-active']
+  ['--worktree-sidebar-ring', '--worktree-sidebar']
 ]
 export const MIN_RING_CONTRAST = 2
 // Why a floor, not opaque: Orca's own dark borders are 7% white; 0 or near-0 alpha hides them.
 export const BORDERS = [
   '--border',
+  '--floating-border',
+  '--menu-separator',
   '--input',
   '--sidebar-border',
   '--worktree-sidebar-border',
+  '--worktree-sidebar-section-divider',
   '--worktree-sidebar-active-border',
   '--split-divider',
   '--split-divider-hover'

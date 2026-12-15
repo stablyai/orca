@@ -1,5 +1,5 @@
 import type { AgentSessionSlashCommand } from '../../../../shared/agent-session/agent-session-wire'
-import { structuredSlashCommands } from '../../../../shared/agent-session/view/structured-agent-session-composer'
+import { structuredSlashCommands } from '../../../../shared/agent-session/view/structured-agent-session-slash-menu'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import {
   type CodexAppServerRpc,
@@ -9,6 +9,7 @@ import {
 import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 
 export const CODEX_SKILLS_LIST_METHOD = 'skills/list'
+export const CODEX_SKILLS_CHANGED_METHOD = 'skills/changed'
 
 /** Older Codex versions retain the client folder scan when skills/list is unsupported. */
 export function isCodexSkillsListUnsupported(error: unknown): boolean {

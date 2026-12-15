@@ -9,6 +9,7 @@ import {
   type GitRuntimeOptions
 } from '../../command-runner/git-runtime-options'
 import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
+import { getGitCurrentBranchName } from '../../../../shared/git/refs/git-current-branch'
 
 export class BranchSwitchCollisionError extends Error {
   constructor(readonly branch: string) {
@@ -23,15 +24,9 @@ export async function readCurrentBranch(
   worktreePath: string,
   options: GitRuntimeOptions
 ): Promise<string | null> {
-  try {
-    const { stdout } = await gitExecFileAsync(
-      ['symbolic-ref', '--quiet', '--short', 'HEAD'],
-      gitOptionsForWorktree(worktreePath, options)
-    )
-    return stdout.trim() || null
-  } catch {
-    return null
-  }
+  return getGitCurrentBranchName((args) =>
+    gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options))
+  )
 }
 
 export async function readBranchSwitchHead(
@@ -141,10 +136,13 @@ export function branchSwitchFailure(error: unknown, branch: string): Error {
   if (/already exists/.test(text)) {
     return new BranchSwitchCollisionError(branch)
   }
-  const occupied = /(?:already checked out at|already used by worktree at) ['"](.+?)['"]/.exec(text)
+  // Why: git quotes the path raw, so an apostrophe inside it must not end the match.
+  const occupied = /(?:already checked out at|already used by worktree at) (['"])(.+)\1\s*$/m.exec(
+    text
+  )
   if (occupied) {
     return new Error(
-      `Checked out in ${occupied[1]}. Open that workspace or switch its branch in a terminal, then try again.`
+      `Checked out in ${occupied[2]}. Open that workspace or switch its branch in a terminal, then try again.`
     )
   }
   const tracking = branchSwitchTrackingFailure(text, branch)

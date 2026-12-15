@@ -3,7 +3,7 @@
 import {
   EXTERNAL_AUTOMATION_SCOPE_CODES,
   type ExternalAutomationScopeCode
-} from '../../../../../shared/external-automation-scope'
+} from '../../../../../shared/automations/external/external-automation-scope'
 import type { AutomationOwnerRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
 import type { AutomationHostCatalogEntry } from '../hosts/automation-host-catalog-types'
 import type { AutomationHostFilterResolution } from '../hosts/automation-host-filter-resolution'
@@ -37,6 +37,10 @@ export function resolveExternalAutomationScopeGate(
   }
   if (entry.stableRef.authority.kind !== 'desktop') {
     return notListed(EXTERNAL_AUTOMATION_SCOPE_CODES.authorityNotSupported)
+  }
+  // The managed server owns this host's automations; main rejects the external probe as hidden.
+  if (entry.servedBy !== undefined) {
+    return notListed(EXTERNAL_AUTOMATION_SCOPE_CODES.targetHidden)
   }
   if (entry.kind === 'orphan') {
     return notListed(null)

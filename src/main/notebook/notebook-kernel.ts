@@ -1,12 +1,12 @@
 import bridgePath from '../../../resources/notebook/kernel-bridge.py?asset&asarUnpack'
 import { spawnProcess } from '@orca/process-host'
 import { forceTerminateProcessTree } from '@orca/process-host/process-tree-termination'
-import { createNdjsonParser } from '../../shared/main-process-ndjson-framer'
+import { createNdjsonParser } from '../../shared/json-stream/main-process-ndjson-framer'
 import {
   KERNEL_OUTPUT_TYPES,
   type KernelFrame,
   type KernelStartResult
-} from '../../shared/notebook-kernel-types'
+} from '../../shared/editor/notebooks/notebook-kernel-types'
 
 const STDERR_TAIL_CHARS = 4000
 const SHUTDOWN_GRACE_MS = 5000
@@ -130,6 +130,8 @@ export function startNotebookKernel({
       interrupt: () => send({ op: 'interrupt' }),
       shutdown: () => {
         stopping = true
+        // The bridge reports ready before it reads stdin, so a start stopped mid-launch must not settle as ready.
+        settle({ status: 'failed', detail: '' })
         child.stdin.end()
         const forceKill = setTimeout(() => void forceTerminateProcessTree(child), SHUTDOWN_GRACE_MS)
         forceKill.unref()

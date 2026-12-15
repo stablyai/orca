@@ -3,8 +3,8 @@ import type {
   SetupDecision,
   SetupTrustMismatch
 } from '../../../../shared/worktree/create-types'
-import type { WorkspaceHookOwner } from '../../../../shared/workspace-hook-owner'
-import { loadHooks, runHook } from '../../../workspace-hooks/hooks'
+import type { WorkspaceHookOwner } from '../../../../shared/workspace-setup/hooks/workspace-hook-owner'
+import { loadHooksAsync, runHook } from '../../../workspace-hooks/hooks'
 import {
   createSetupRunnerScript,
   resolveSetupRunnerShell
@@ -20,8 +20,8 @@ import {
   folderSharedSetupLacksApproval
 } from '../../../workspace-hooks/created-worktree-setup-trust'
 import type { HookWorkspaceIdentity } from '../../../workspace-hooks/setup-hook-env-vars'
-import { scopeHooksToRepoKind } from '../../../../shared/folder-workspace-hooks'
-import { isFolderRepo } from '../../../../shared/repo-kind'
+import { scopeHooksToRepoKind } from '../../../../shared/folder-workspaces/folder-workspace-hooks'
+import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import type { RuntimeManagedWorktreeCreateArgs } from './runtime-managed-worktree-create-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
@@ -58,7 +58,7 @@ export async function prepareRuntimeLocalWorktreeSetup(args: {
   const { request, repo, worktreePath, settings } = args
   let warning = args.warning
   let setup: CreateWorktreeResult['setup']
-  const yamlHooks = scopeHooksToRepoKind(repo, loadHooks(worktreePath))
+  const yamlHooks = scopeHooksToRepoKind(repo, await loadHooksAsync(worktreePath))
   // One parse feeds both the trust check and the runner, so approved bytes are the bytes that run.
   const hooks = getEffectiveHooksFromConfig(repo, yamlHooks)
   const effectiveDecision = resolveRuntimeSetupDecision(request)
@@ -124,7 +124,8 @@ export async function prepareRuntimeLocalWorktreeSetup(args: {
     } else {
       didStartInProcessSetupHook = true
       void runHook('setup', worktreePath, repo, worktreePath, args.runtimeTarget, {
-        identity: args.identity
+        identity: args.identity,
+        hooks
       }).then((result) => {
         if (!result.success) {
           console.error(`[hooks] setup hook failed for ${worktreePath}:`, result.output)

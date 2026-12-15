@@ -1,29 +1,19 @@
 import { describe, expect, it } from 'vitest'
-
-import type { GitStatusEntry } from '../../git/status/git-status-types'
 import { buildSourceControlTree, collectSourceControlTreeFileEntries } from './source-control-tree'
 
-function entry(partial: Partial<GitStatusEntry> & { path: string }): GitStatusEntry {
-  return {
-    status: 'modified',
-    area: 'unstaged',
-    ...partial
-  }
-}
-
 describe('buildSourceControlTree', () => {
-  it('collects all descendant file entries for directory actions', () => {
-    const tree = buildSourceControlTree('unstaged', [
-      entry({ path: 'src/app.ts' }),
-      entry({ path: 'src/components/Button.tsx' }),
-      entry({ path: 'docs/readme.md' })
+  it('treats a backslash in a git path as part of the file name', () => {
+    const roots = buildSourceControlTree('untracked', [
+      { path: 'docs/other.md' },
+      { path: 'docs\\guide.md' }
     ])
 
-    const src = tree.find((node) => node.type === 'directory' && node.path === 'src')
-
-    expect(src ? collectSourceControlTreeFileEntries(src).map((item) => item.path) : []).toEqual([
-      'src/components/Button.tsx',
-      'src/app.ts'
+    expect(roots.map((node) => `${node.type}:${node.path}`)).toEqual([
+      'directory:docs',
+      'file:docs\\guide.md'
+    ])
+    expect(collectSourceControlTreeFileEntries(roots[0]!).map((entry) => entry.path)).toEqual([
+      'docs/other.md'
     ])
   })
 })

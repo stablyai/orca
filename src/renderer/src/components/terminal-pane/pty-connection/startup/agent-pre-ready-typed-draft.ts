@@ -3,12 +3,15 @@
 import { useAppStore } from '@/store/index'
 import { TUI_AGENT_CONFIG } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
-import { resolveDraftPasteReadyTimeoutMs } from '../../../../../../shared/draft-paste-ready-timeout'
+import { resolveDraftPasteReadyTimeoutMs } from '../../../../../../shared/agent-launch/startup/readiness/draft-paste-ready-timeout'
 import { waitForAgentDraftInputReady } from '@/lib/agent-session/messaging/paste/agent-draft-readiness'
 import { sendAgentDraftPasteContent } from '@/lib/agent-session/messaging/paste/agent-draft-paste-content'
 import { createPasteReadinessTimeoutNotice } from '@/lib/agent-session/launch/prompt/launch-agent-paste-timeout-notice'
 import { PTY_PRECONNECT_INPUT_MAX_CODE_UNITS } from '../../pty-transport/input/pty-preconnect-input-buffer'
-import { writeTerminalPastePtyInput } from '../../input/paste/terminal-pty-paste-writer'
+import {
+  writeTerminalPastePtyInput,
+  writeTerminalPastePtyInputBatch
+} from '../../input/paste/terminal-pty-paste-writer'
 import { findColdRestoreResumeSource } from './cold-restore-resume-startup'
 import { paneHasStartupWork } from '../pane-transport-options'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
@@ -93,7 +96,7 @@ export function installAgentPreReadyTypedDraft(session: ConnectPanePtySession): 
       phase = 'closed'
       return
     }
-    const status = useAppStore.getState().agentStatusByPaneKey[session.cacheKey]?.state
+    const status = useAppStore.getState().agentStatusByPaneKey.get(session.cacheKey)?.state
     // Why drop: the user is already driving the screen, or a prompt is waiting on an answer.
     if (liveInputSinceBind || status === 'blocked' || status === 'waiting') {
       dropDraft(draftAgent)
@@ -107,8 +110,14 @@ export function installAgentPreReadyTypedDraft(session: ConnectPanePtySession): 
       session.startupDraftPrompt = joinDraftText(session.startupDraftPrompt, text)
       return
     }
-    await sendAgentDraftPasteContent(ptyId, text, 'driving', (data) =>
-      writeTerminalPastePtyInput(session.transport, data, 'driving')
+    await sendAgentDraftPasteContent(
+      ptyId,
+      text,
+      'driving',
+      (data) => writeTerminalPastePtyInput(session.transport, data, 'driving'),
+      session.transport.sendInputBatchAccepted
+        ? (chunks) => writeTerminalPastePtyInputBatch(session.transport, chunks, 'driving')
+        : undefined
     ).catch(() => false)
   }
 

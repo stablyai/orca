@@ -1,4 +1,4 @@
-import { useMemo, type JSX } from 'react'
+import { useState, type JSX } from 'react'
 import { Terminal } from 'lucide-react'
 import { CUSTOM_PROMPT_PLACEHOLDER } from '../../../../../shared/source-control/ai/generation/commit-message-prompt'
 import {
@@ -9,13 +9,12 @@ import type { CommitMessageAiSettings } from '../../../../../shared/source-contr
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
 import { AgentLaunchPicker } from '../../agent/AgentLaunchPicker'
-import { DropdownMenuItem } from '../../ui/dropdown-menu'
 import type {
   AgentPickerDraft,
   AgentPickerEntry
 } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import { aiCommitPrPickerDraft, commitMessagePickerModel } from './ai-commit-pr-picker'
+import { aiCommitPrPickerDraft, useCommitMessagePickerDetection } from './ai-commit-pr-picker'
 import { useTranslate } from '@/i18n/use-translate'
 
 type AiCommitPrSettingsFieldsProps = {
@@ -42,7 +41,8 @@ export function AiCommitPrSettingsFields({
   writeConfig
 }: AiCommitPrSettingsFieldsProps): JSX.Element {
   const t = useTranslate()
-  const model = useMemo(() => commitMessagePickerModel(pickerEntries), [pickerEntries])
+  const [menuOpen, setMenuOpen] = useState(false)
+  const { entries, model } = useCommitMessagePickerDetection(pickerEntries, 'local', menuOpen)
   return (
     <div className="flex flex-col gap-2.5">
       <div className="grid grid-cols-[92px_minmax(0,1fr)] items-center gap-3">
@@ -51,10 +51,11 @@ export function AiCommitPrSettingsFields({
         </Label>
         <AgentLaunchPicker
           model={model}
-          entries={pickerEntries}
+          entries={entries}
           agent={activeCapability?.id ?? null}
           draftForEntry={aiCommitPrPickerDraft}
           portalContainer={selectPortalRoot}
+          onOpenChange={setMenuOpen}
           onPick={onPick}
           triggerLabel={
             isCustom
@@ -73,12 +74,15 @@ export function AiCommitPrSettingsFields({
                   'Not configured'
                 )
           }
-        >
-          <DropdownMenuItem onSelect={() => onAgentChange(CUSTOM_AGENT_ID)}>
-            <Terminal className="size-3.5" />
-            {t('auto.components.feature.wall.AiCommitPrSettingsCard.560d4feb00', 'Custom')}
-          </DropdownMenuItem>
-        </AgentLaunchPicker>
+          choices={[
+            {
+              id: CUSTOM_AGENT_ID,
+              label: t('auto.components.feature.wall.AiCommitPrSettingsCard.560d4feb00', 'Custom'),
+              icon: <Terminal className="size-3.5" />,
+              onSelect: () => onAgentChange(CUSTOM_AGENT_ID)
+            }
+          ]}
+        />
         {unsupportedAgentLabel ? (
           <p className="col-start-2 text-2xs leading-snug text-muted-foreground">
             {t(

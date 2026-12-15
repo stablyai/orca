@@ -8,6 +8,7 @@ import {
   ORCHESTRATION_DELIVERY_BATCH_LIMIT,
   type ForeignDirectMailboxRoutingPage
 } from './mailbox-routing-page'
+import { noteRoutedMessagesToRunMailbox } from './run-mailbox-audience-cache'
 
 export function findActiveDispatchForDirectMessageOwner(
   this: OrchestrationDb,
@@ -111,7 +112,8 @@ export function routeForeignDirectMessagesToOwnedMailboxes(
       ])
     }
     const limitedBranches = branches.map(
-      (branch) => `SELECT * FROM (${branch} ORDER BY candidate.sequence LIMIT ?)`
+      (branch) =>
+        `SELECT id, run_id, type, sequence FROM (${branch} ORDER BY candidate.sequence LIMIT ?)`
     )
     const rows = this.db
       .prepare(
@@ -159,6 +161,9 @@ export function routeForeignDirectMessagesToOwnedMailboxes(
         .run(mailboxHandle, directHandle, ...ids)
     }
     this.db.exec('COMMIT')
+    for (const [mailboxHandle, ids] of idsByMailbox) {
+      noteRoutedMessagesToRunMailbox(this, mailboxHandle, ids)
+    }
     return {
       routedCount: page.length,
       hasMore: rows.length > ORCHESTRATION_DELIVERY_BATCH_LIMIT,

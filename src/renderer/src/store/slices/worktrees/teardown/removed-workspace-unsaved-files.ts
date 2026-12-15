@@ -9,8 +9,11 @@ import {
 } from '@/components/editor/save/flush/removal-unsaved-editor-files'
 import { worktreePurgeClosedFileIds } from './worktree-purge-closed-files'
 import { resolveEditorModelOwner } from '@/components/editor/model-lifetime/identity/editor-model-owner'
-import { isRemovedRuntimeHostId } from '../../../host-catalog/removed-runtime-host-rows'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace-scope'
+import {
+  isRemovedRuntimeEnvironmentId,
+  isRemovedRuntimeHostId
+} from '../../../host-catalog/removed-runtime-host-rows'
+import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { findFolderWorkspaceRecord } from '../../../folder-workspaces/folder-workspace-record-index'
 import {
   selectFolderWorkspaces,
@@ -69,7 +72,8 @@ export function flushRetiredHostEdits(state: AppState, removed: ReadonlySet<stri
       const owner = resolveEditorModelOwner(file, state)
       const retired =
         !owner.hostId ||
-        (owner.environmentId !== null && removed.has(owner.environmentId)) ||
+        (owner.environmentId !== null &&
+          isRemovedRuntimeEnvironmentId(owner.environmentId, removed)) ||
         isRemovedRuntimeHostId(owner.hostId, removed)
       return retired ? [file.id] : []
     })

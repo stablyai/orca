@@ -1,4 +1,6 @@
+import { createCipheriv, createHash, randomBytes } from 'node:crypto'
 import {
+  chmodSync,
   cpSync,
   mkdirSync,
   mkdtempSync,
@@ -306,4 +308,227 @@ describe('external v2 file boundaries', () => {
       ).toBe('ok')
     }
   )
+})
+
+function sealV2(value: string, source: 'env' | 'os', secret: string): string {
+  const key = createHash('sha256').update(secret).digest()
+  const fingerprint = createHash('sha256').update(key).digest('hex').slice(0, 24)
+  const iv = randomBytes(12)
+  const cipher = createCipheriv('aes-256-gcm', key, iv)
+  const ciphertext = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()])
+  const payload = [iv, cipher.getAuthTag(), ciphertext]
+    .map((p) => p.toString('base64url'))
+    .join('.')
+  return `enc:v2:${source}:${fingerprint}:${payload}`
+}
+
+describe('ZCode enc:v2 credentials and Team Coding Plan quota', () => {
+  it('decrypts enc:v2:env credentials from env, explicit secret file, and private credential-secret', () => {
+    install()
+    const secret = '0123456789abcdef0123456789abcdef0123456789abcdef'
+    const credsPath = join(dir, '.zcode', 'v2', 'credentials.json')
+    const idKey = 'account-provider:account:zai-individual-coding-plan:identity'
+    const apiKeyField =
+      'account-provider:coding-plan:account:zai-individual-coding-plan:account:acct-v2:api-key'
+    writeFileSync(
+      credsPath,
+      JSON.stringify({
+        [idKey]: sealV2('acct-v2', 'env', secret),
+        [apiKeyField]: sealV2('synthetic-v2-key', 'env', secret)
+      })
+    )
+    const readWith = (env: NodeJS.ProcessEnv) =>
+      readZcodeV2PlanCredential({
+        ...host,
+        platform: process.platform,
+        env: { ZCODE_DATA_BASE_DIR: dir, ...env }
+      })
+
+    expect(readWith({ ZCODE_CREDENTIAL_SECRET: secret })).toMatchObject({
+      status: 'ok',
+      apiKey: 'synthetic-v2-key',
+      baseUrl: 'https://api.z.ai'
+    })
+    expect(readWith({ ZCODE_CREDENTIAL_SECRET: 'wrong-secret-value' })).toEqual({ status: 'error' })
+
+    const explicitFile = join(dir, 'explicit-secret')
+    writeFileSync(explicitFile, secret)
+    expect(readWith({ ZCODE_CREDENTIAL_SECRET_FILE: explicitFile })).toMatchObject({
+      status: 'ok',
+      apiKey: 'synthetic-v2-key'
+    })
+    expect(
+      readWith({ ZCODE_CREDENTIAL_SECRET: secret, ZCODE_CREDENTIAL_SECRET_FILE: explicitFile })
+    ).toEqual({ status: 'error' })
+
+    const defaultSecretPath = join(dir, '.zcode', 'v2', 'credential-secret')
+    writeFileSync(defaultSecretPath, secret, { mode: 0o600 })
+    if (process.platform !== 'win32') {
+      chmodSync(defaultSecretPath, 0o644)
+      expect(readWith({})).toEqual({ status: 'error' })
+      chmodSync(defaultSecretPath, 0o600)
+    }
+    expect(readWith({})).toMatchObject({ status: 'ok', apiKey: 'synthetic-v2-key' })
+  })
+
+  it('reports enc:v2:os and unknown enc prefixes as errors without falling back to plaintext or legacy config', async () => {
+    install()
+    legacy()
+    const credsPath = join(dir, '.zcode', 'v2', 'credentials.json')
+    const idKey = 'account-provider:account:zai-individual-coding-plan:identity'
+    writeFileSync(
+      credsPath,
+      JSON.stringify({ [idKey]: sealV2('acct-os', 'os', '0123456789abcdef0123456789abcdef') })
+    )
+    expect(readZcodeV2PlanCredential(host)).toEqual({ status: 'error', reason: 'os-keychain' })
+    const fetched = await fetchZcodeRateLimits({ credentialHost: host })
+    expect(fetched.status).toBe('error')
+    expect(fetched.error).toContain('OS keychain')
+    expect(fetch).not.toHaveBeenCalled()
+
+    writeFileSync(credsPath, JSON.stringify({ [idKey]: 'enc:v3:future:payload' }))
+    expect(readZcodeV2PlanCredential(host)).toEqual({ status: 'error' })
+  })
+
+  it('discovers Team Coding Plan scope, preserves cache on 429, invalidates on 401, and advances past 3 projects', async () => {
+    const noPlan = () =>
+      new Response(JSON.stringify({ code: 500, msg: '当前用户不存在coding plan', success: false }))
+    const fetchMock = vi.mocked(fetch)
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = String(input)
+      const headers = new Headers(init?.headers)
+      if (url.endsWith('/quota/limit')) {
+        return noPlan()
+      }
+      if (url.endsWith('/getCustomerInfo')) {
+        return new Response(
+          JSON.stringify({
+            code: 200,
+            data: {
+              organizations: [
+                {
+                  organizationId: 'org-1',
+                  projects: [
+                    { projectId: 'proj-personal', projectType: 1 },
+                    { projectId: 'proj-team', projectType: 2 }
+                  ]
+                }
+              ]
+            }
+          })
+        )
+      }
+      if (
+        url.endsWith('/quota/limit?type=2') &&
+        headers.get('bigmodel-organization') === 'org-1' &&
+        headers.get('bigmodel-project') === 'proj-team'
+      ) {
+        return new Response(
+          JSON.stringify({
+            code: 200,
+            success: true,
+            data: {
+              level: 'pro',
+              limits: [
+                { type: 'CREDIT_LIMIT', unit: 3, number: 5, percentage: 25 },
+                { type: 'CREDIT_LIMIT', unit: 6, number: 1, percentage: 40 }
+              ]
+            }
+          })
+        )
+      }
+      return new Response('unexpected', { status: 404 })
+    })
+
+    const teamCred = { apiKey: 'synthetic-team-plan-key-1', baseUrl: 'https://api.z.ai' }
+    expect(await fetchZcodeRateLimits({ planCredential: teamCred })).toMatchObject({
+      status: 'ok',
+      planType: 'pro',
+      session: { usedPercent: 25 },
+      weekly: { usedPercent: 40 }
+    })
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+
+    fetchMock.mockClear()
+    expect((await fetchZcodeRateLimits({ planCredential: teamCred })).status).toBe('ok')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    fetchMock.mockClear()
+    fetchMock.mockResolvedValueOnce(
+      new Response('slow down', { status: 429, headers: { 'Retry-After': '120' } })
+    )
+    const limited = await fetchZcodeRateLimits({ planCredential: teamCred })
+    expect(limited.usageMetadata?.failureKind).toBe('rate-limited')
+    expect(limited.usageMetadata?.retryAtMs).toBeGreaterThan(0)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    // Subsequent healthy read still uses the cached team scope in 1 request.
+    fetchMock.mockClear()
+    expect((await fetchZcodeRateLimits({ planCredential: teamCred })).status).toBe('ok')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    fetchMock.mockImplementation(async (input) =>
+      String(input).endsWith('/quota/limit')
+        ? noPlan()
+        : new Response(JSON.stringify({ code: 401, success: false }), { status: 401 })
+    )
+    expect((await fetchZcodeRateLimits({ planCredential: teamCred })).error).toContain('(401)')
+
+    // Verify 401 actually evicted the cached team scope: personal quota must win over team quota.
+    fetchMock.mockImplementation(async (input) => {
+      const url = String(input)
+      return new Response(
+        JSON.stringify({
+          code: 200,
+          success: true,
+          data: {
+            limits: [
+              {
+                type: 'CREDIT_LIMIT',
+                unit: 3,
+                number: 5,
+                percentage: url.includes('type=2') ? 88 : 12
+              }
+            ]
+          }
+        })
+      )
+    })
+    expect(await fetchZcodeRateLimits({ planCredential: teamCred })).toMatchObject({
+      status: 'ok',
+      session: { usedPercent: 12 }
+    })
+
+    // Multi-project cursor advances past the first 3 candidates on the next refresh.
+    const multiCred = { apiKey: 'synthetic-team-plan-key-4proj', baseUrl: 'https://api.z.ai' }
+    const projects = ['p1', 'p2', 'p3', 'p4'].map((projectId) => ({ projectId, projectType: 2 }))
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = String(input)
+      if (url.endsWith('/getCustomerInfo')) {
+        return new Response(
+          JSON.stringify({
+            code: 200,
+            data: { organizations: [{ organizationId: 'o', projects }] }
+          })
+        )
+      }
+      if (
+        url.endsWith('/quota/limit?type=2') &&
+        new Headers(init?.headers).get('bigmodel-project') === 'p4'
+      ) {
+        return new Response(
+          JSON.stringify({
+            code: 200,
+            success: true,
+            data: { limits: [{ type: 'CREDIT_LIMIT', unit: 3, number: 5, percentage: 15 }] }
+          })
+        )
+      }
+      return noPlan()
+    })
+    expect((await fetchZcodeRateLimits({ planCredential: multiCred })).status).toBe('error')
+    expect((await fetchZcodeRateLimits({ planCredential: multiCred })).session?.usedPercent).toBe(
+      15
+    )
+  })
 })

@@ -1,4 +1,4 @@
-import { isTmuxInnerSubject } from '../../../shared/tmux-selected-status'
+import { isTmuxInnerSubject } from '../../../shared/agent-hook-listener/presence/tmux-selected-status'
 import {
   getLegacyStatusListingOrder,
   type HookListenerState
@@ -28,6 +28,13 @@ export function combinedAgentStatusEntries(
   },
   paneKey?: string
 ): EnrichedAgentHookEventPayload[] {
+  if (
+    paneKey !== undefined &&
+    !source.state.lastStatusByPaneKey.has(paneKey) &&
+    !source.canonicalSubjectsByPane.has(paneKey)
+  ) {
+    return []
+  }
   const rows: { entry: EnrichedAgentHookEventPayload; order: number }[] = []
   const legacy =
     paneKey === undefined

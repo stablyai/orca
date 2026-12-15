@@ -1,5 +1,6 @@
 import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
 import { ipcRenderer } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import type { GitHubCommentResult } from '../../../shared/github/comments/comment-types'
 import type { GitHubAssignableUser } from '../../../shared/github/pull-requests/pull-request-types'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../shared/github/repositories/repository-identity'
@@ -40,7 +41,7 @@ import type {
   UpdatePullRequestBySlugArgs,
   UpdateProjectItemFieldArgs
 } from '../../../shared/github/projects/project-request-types'
-import type { AppStarSource } from '../../../shared/gh-star-source'
+import type { AppStarSource } from '../../../shared/github/repositories/gh-star-source'
 import type { PreloadApi } from '../../api-types'
 
 export const ghMutationsAndProjectsApi = {
@@ -157,8 +158,7 @@ export const ghMutationsAndProjectsApi = {
       _event: Electron.IpcRendererEvent,
       payload: { repoPath: string; repoId?: string; type: 'issue' | 'pr'; number: number }
     ): void => callback(payload)
-    ipcRenderer.on('gh:workItemMutated', listener)
-    return () => ipcRenderer.removeListener('gh:workItemMutated', listener)
+    return subscribeToIpc('gh:workItemMutated', listener)
   },
   checkOrcaStarred: (): Promise<boolean | null> => ipcRenderer.invoke('gh:checkOrcaStarred'),
   starOrca: (source: AppStarSource): Promise<boolean> => ipcRenderer.invoke('gh:starOrca', source),

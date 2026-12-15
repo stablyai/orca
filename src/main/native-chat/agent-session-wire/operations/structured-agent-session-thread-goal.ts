@@ -7,13 +7,13 @@ import type {
   AgentJournalCursor,
   AgentJournalItemIdentity
 } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalThreadGoal } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { JournalThreadGoalSource } from '../../agent-session-journal/projection/journal-thread-goal-source'
 import type { AgentSessionMutationEnvelope } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionOptionsResult } from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
 import type {
   AgentSessionThreadGoalChange,
   AgentSessionThreadGoalResult
-} from '../../../../shared/agent-session/agent-session-thread-goal-wire'
+} from '../../../../shared/agent-session/thread-goals/agent-session-thread-goal-wire'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
 import type { MutationPlan } from './structured-agent-session-mutation-plans'
@@ -24,7 +24,7 @@ import {
 } from './structured-agent-session-turns'
 import { isAgentSessionAttachmentExpiredError } from '../../agent-session-attachments/agent-session-attachment-claims'
 import { captureStructuredExecutionOptions } from '../options/structured-agent-session-execution-options'
-import { throwIfSignalAborted } from '../../../../shared/abort-signal-reason'
+import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
 import { readContextStructuredAgentSessionTurnScope } from '../observations/structured-agent-session-read-work'
 
 function refused(
@@ -106,6 +106,14 @@ export async function performThreadGoalChange(
         throw error
       }
     }
+    // A host resume joins its continue's running turn; a rejected or stopped continue left none.
+    if (
+      change.kind === 'status' &&
+      change.onlyFrom &&
+      (await ctx.journal.reads.runningTurn({ root: true })) === null
+    ) {
+      return refused('providerRejected', 'No running turn for the goal to join.')
+    }
     const withdrawObjective = async (): Promise<void> => {
       if (change.kind === 'set') {
         await ctx.journal.withdrawGoalObjective(identity, { fence: ctx.fence })
@@ -128,7 +136,7 @@ export async function performThreadGoalChange(
     })
     if (!result.ok) {
       await withdrawObjective()
-      return refused('providerRejected', result.rejected)
+      return refused(result.goalsDisabled ? 'goalsDisabled' : 'providerRejected', result.rejected)
     }
     return { ok: true, value: { change: change.kind } }
   } finally {
@@ -162,11 +170,17 @@ export function threadGoalPlan(params: {
 /** Report host-changeable goals separately from goals only the agent’s /goal can change. */
 export function structuredAgentSessionThreadGoalReport(
   hostChangesGoal: boolean,
-  current: AgentJournalThreadGoal | null,
-  contextFloor: { contextFloor?: AgentJournalCursor }
+  source: Pick<JournalThreadGoalSource, 'goal' | 'ownerFence'>,
+  scope: { contextFloor?: AgentJournalCursor; afterFence?: number }
 ): Pick<AgentSessionOptionsResult, 'threadGoal' | 'reportedThreadGoal'> {
+  const { afterFence, ...contextFloor } = scope
+  const current =
+    afterFence !== undefined && source.ownerFence !== undefined && source.ownerFence <= afterFence
+      ? null
+      : source.goal
   if (hostChangesGoal) {
     return { threadGoal: { current, ...contextFloor } }
   }
-  return current ? { reportedThreadGoal: { current, ...contextFloor } } : {}
+  // Sent without a goal too, so a goal the agent sets mid-turn shows from its first journal row.
+  return { reportedThreadGoal: { current, ...contextFloor } }
 }

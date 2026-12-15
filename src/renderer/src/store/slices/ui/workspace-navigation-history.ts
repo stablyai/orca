@@ -1,24 +1,21 @@
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
-import { findFirstIndexedWorktree } from '../../../lib/workspace/ownership/worktree-runtime-owner-index'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { JiraIssue } from '../../../../../shared/jira/jira-types'
 import type { LinearIssue } from '../../../../../shared/linear/issue-types'
-import type { GitLabWorkItem } from '../../../../../shared/gitlab-types'
+import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
 import {
   getTaskSourceCacheScope,
   type TaskSourceContext
 } from '../../../../../shared/work-items/task-source-context'
-import { parseWorkspaceKey } from '../../../../../shared/workspace-scope'
+import { isPersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
 import {
   automationsPageLocationKey,
   isAutomationsHistoryEntry,
   type AutomationsPageLocation
 } from './automations-page-location'
-import {
-  selectFolderWorkspaces,
-  selectWorktreesByRepo
-} from '../../workspaces/catalog/workspace-record-fields'
+import type { WindowOwnershipSnapshot as OwnershipSnap } from '../../../../../shared/window-ownership/window-claims'
+import { isLiveWorkspaceHistoryEntry } from './workspace-navigation-live-entry'
 
 // Why: bound per-session history growth; 50 keeps goBack/goForward's linear scans cheap yet is never hit in normal use.
 const MAX_HISTORY = 50
@@ -151,23 +148,23 @@ function getHistoryEntryKey(entry: WorktreeNavHistoryEntry): string {
   return `view:task-detail:linear:${sourceScope}:${entry.issue.workspaceId ?? 'selected'}:${entry.issue.id}`
 }
 
-function isLiveEntry(entry: WorktreeNavHistoryEntry, state: AppState): boolean {
-  if (isViewEntry(entry)) {
-    return true
-  }
-  const workspaceScope = parseWorkspaceKey(entry)
-  if (workspaceScope?.type === 'folder') {
-    return selectFolderWorkspaces(state).some(
-      (workspace) => workspace.id === workspaceScope.folderWorkspaceId
-    )
-  }
-  return findFirstIndexedWorktree(selectWorktreesByRepo(state), entry) !== undefined
+type WorkspaceCatalog = Pick<AppState, 'folderWorkspaces' | 'worktreesByRepo'>
+
+export function isLiveEntry(
+  entry: WorktreeNavHistoryEntry,
+  state: WorkspaceCatalog,
+  snap?: OwnershipSnap
+): boolean {
+  return isViewEntry(entry) || isLiveWorkspaceHistoryEntry(entry, state, snap)
 }
 
 export function appendHistoryEntry(
   s: { worktreeNavHistory: WorktreeNavHistoryEntry[]; worktreeNavHistoryIndex: number },
   entry: WorktreeNavHistoryEntry
 ): { worktreeNavHistory: WorktreeNavHistoryEntry[]; worktreeNavHistoryIndex: number } {
+  if (typeof entry === 'string' && isPersonWorkspaceKey(entry)) {
+    return s
+  }
   // Why: de-dup only against the current entry so A -> B -> A stays a valid stack.
   const current = s.worktreeNavHistory[s.worktreeNavHistoryIndex]
   if (current !== undefined && getHistoryEntryKey(current) === getHistoryEntryKey(entry)) {
@@ -192,28 +189,52 @@ export function appendHistoryEntry(
   }
 }
 
-export function findPrevLiveWorktreeHistoryIndex(state: AppState): number | null {
+/** The most recent still-existing workspace at or before the current history entry, skipping pages. */
+export function findLastVisitedLiveWorkspaceId(
+  history: readonly WorktreeNavHistoryEntry[],
+  index: number,
+  catalog: WorkspaceCatalog
+): string | null {
+  for (let i = index; i >= 0; i--) {
+    const entry = history[i]
+    if (!isViewEntry(entry) && isLiveEntry(entry, catalog)) {
+      return entry
+    }
+  }
+  return null
+}
+
+export function findPrevLiveWorktreeHistoryIndex(
+  state: AppState,
+  snap?: OwnershipSnap
+): number | null {
   for (let i = state.worktreeNavHistoryIndex - 1; i >= 0; i--) {
-    if (isLiveEntry(state.worktreeNavHistory[i], state)) {
+    if (isLiveEntry(state.worktreeNavHistory[i], state, snap)) {
       return i
     }
   }
   return null
 }
 
-export function findPrevLiveNonTaskStackHistoryIndex(state: AppState): number | null {
+export function findPrevLiveNonTaskStackHistoryIndex(
+  state: AppState,
+  snap?: OwnershipSnap
+): number | null {
   for (let i = state.worktreeNavHistoryIndex - 1; i >= 0; i--) {
     const entry = state.worktreeNavHistory[i]
-    if (!isTaskStackEntry(entry) && isLiveEntry(entry, state)) {
+    if (!isTaskStackEntry(entry) && isLiveEntry(entry, state, snap)) {
       return i
     }
   }
   return null
 }
 
-export function findNextLiveWorktreeHistoryIndex(state: AppState): number | null {
+export function findNextLiveWorktreeHistoryIndex(
+  state: AppState,
+  snap?: OwnershipSnap
+): number | null {
   for (let i = state.worktreeNavHistoryIndex + 1; i < state.worktreeNavHistory.length; i++) {
-    if (isLiveEntry(state.worktreeNavHistory[i], state)) {
+    if (isLiveEntry(state.worktreeNavHistory[i], state, snap)) {
       return i
     }
   }
@@ -240,12 +261,12 @@ export function rewindHistoryIndexPastView(
   return state.worktreeNavHistoryIndex
 }
 
-export function canGoBackWorktreeHistory(state: AppState): boolean {
-  return findPrevLiveWorktreeHistoryIndex(state) !== null
+export function canGoBackWorktreeHistory(state: AppState, snap?: OwnershipSnap): boolean {
+  return findPrevLiveWorktreeHistoryIndex(state, snap) !== null
 }
 
-export function canGoForwardWorktreeHistory(state: AppState): boolean {
-  return findNextLiveWorktreeHistoryIndex(state) !== null
+export function canGoForwardWorktreeHistory(state: AppState, snap?: OwnershipSnap): boolean {
+  return findNextLiveWorktreeHistoryIndex(state, snap) !== null
 }
 
 export const createWorktreeNavHistorySlice: StateCreator<
@@ -258,21 +279,10 @@ export const createWorktreeNavHistorySlice: StateCreator<
   worktreeNavHistoryIndex: -1,
   isNavigatingHistory: false,
 
-  recordWorktreeVisit: (worktreeId) => {
-    set((s) => appendHistoryEntry(s, worktreeId))
-  },
-
-  recordViewVisit: (entry) => {
-    set((s) => appendHistoryEntry(s, entry))
-  },
-
-  goBackWorktree: () => {
-    navigateToIndex(get, set, 'back')
-  },
-
-  goForwardWorktree: () => {
-    navigateToIndex(get, set, 'forward')
-  }
+  recordWorktreeVisit: (worktreeId) => set((s) => appendHistoryEntry(s, worktreeId)),
+  recordViewVisit: (entry) => set((s) => appendHistoryEntry(s, entry)),
+  goBackWorktree: () => navigateToIndex(get, set, 'back'),
+  goForwardWorktree: () => navigateToIndex(get, set, 'forward')
 })
 
 function navigateToIndex(
@@ -281,14 +291,12 @@ function navigateToIndex(
   direction: 'back' | 'forward'
 ): void {
   const state = get()
-  if (direction === 'back') {
-    if (state.worktreeNavHistoryIndex <= 0) {
-      return
-    }
-  } else {
-    if (state.worktreeNavHistoryIndex >= state.worktreeNavHistory.length - 1) {
-      return
-    }
+  const atBound =
+    direction === 'back'
+      ? state.worktreeNavHistoryIndex <= 0
+      : state.worktreeNavHistoryIndex >= state.worktreeNavHistory.length - 1
+  if (atBound) {
+    return
   }
   const targetIndex =
     direction === 'back'

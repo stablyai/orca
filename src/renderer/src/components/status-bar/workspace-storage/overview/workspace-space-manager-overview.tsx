@@ -2,7 +2,7 @@ import { AlertTriangle, HardDrive, Loader2, RefreshCw, X } from 'lucide-react'
 import { Button } from '../../../ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/popover'
 import { getWorkspaceSpaceScanningFallbackLabel } from '../workspace-space-format'
-import { formatBytes } from '../../../../../../shared/format-bytes'
+import { formatBytes } from '../../../../../../shared/text/format-bytes'
 import { useTranslate } from '@/i18n/use-translate'
 import { Metric, UpdatedMetric } from './workspace-space-metrics'
 import { WorkspaceSpaceTreemap } from './workspace-space-treemap'
@@ -50,7 +50,9 @@ export function WorkspaceSpaceManagerOverview({
             'Scan your workspaces to compare sizes, inspect their largest folders, and review space you can reclaim.'
           )}
         </p>
-        {scanError ? <p className="mt-4 max-w-md text-sm text-destructive">{scanError}</p> : null}
+        {scanError ? (
+          <p className="mt-4 max-w-md text-sm text-destructive wrap-anywhere">{scanError}</p>
+        ) : null}
         <Button variant="default" size="sm" onClick={refresh} className="mt-6">
           <RefreshCw className="size-4" />
           {t('workspaceSpace.empty.scan', 'Scan workspaces')}

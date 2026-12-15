@@ -2,14 +2,15 @@ import type { AppState } from '../../types'
 import {
   DEFAULT_WORKSPACE_STATUS_ID,
   mergeHostWorkspaceStatuses
-} from '../../../../../shared/workspace-statuses'
-import { parseExecutionHostId } from '../../../../../shared/execution-host'
+} from '../../../../../shared/workspace/status/workspace-statuses'
+import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type {
   WorkspaceStatus,
   WorkspaceStatusDefinition
 } from '../../../../../shared/worktree/types'
 import { getIndexedAllWorktrees } from '../../slices/worktrees/listing/worktree-catalog-index'
 import { selectFolderWorkspaces, selectWorktreesByRepo } from '../catalog/workspace-record-fields'
+import { isRemovedRuntimeEnvironmentId } from '../../host-catalog/removed-runtime-host-rows'
 
 export type HostStatusColumnInputs = Pick<AppState, 'workspaceStatuses'> &
   Partial<Pick<AppState, 'hostWorkspaceStatuses' | 'removedRuntimeEnvironmentIds'>>
@@ -37,7 +38,10 @@ function liveHostStatuses(
   owner: StatusColumnOwner | null | undefined
 ): readonly WorkspaceStatusDefinition[] | undefined {
   const environmentId = ownerEnvironmentId(owner)
-  if (!environmentId || state.removedRuntimeEnvironmentIds?.has(environmentId)) {
+  if (
+    !environmentId ||
+    isRemovedRuntimeEnvironmentId(environmentId, state.removedRuntimeEnvironmentIds)
+  ) {
     return undefined
   }
   return state.hostWorkspaceStatuses?.[environmentId]

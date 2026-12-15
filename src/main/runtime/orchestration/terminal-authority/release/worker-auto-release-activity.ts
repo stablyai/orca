@@ -36,7 +36,10 @@ export class WorkerAutoReleaseActivity {
     }
     this.chatWorking.set(summary.sessionId, working)
     const db = this.getDb()
-    const paneKey = db && resolveStructuredWorkerIdentityForSession(summary.sessionId, db)?.paneKey
+    if (!db?.hasAnyArmedWorkerTerminalAutoRelease()) {
+      return
+    }
+    const paneKey = resolveStructuredWorkerIdentityForSession(summary.sessionId, db)?.paneKey
     if (paneKey) {
       this.apply(paneKey, working)
     }
@@ -45,10 +48,13 @@ export class WorkerAutoReleaseActivity {
   private apply(paneKey: string, working: boolean): void {
     try {
       const db = this.getDb()
+      if (!db?.hasArmedWorkerTerminalAutoReleaseForPane(paneKey)) {
+        return
+      }
       if (working) {
-        db?.suspendWorkerTerminalAutoRelease(paneKey)
+        db.suspendWorkerTerminalAutoRelease(paneKey)
       } else {
-        db?.restartWorkerTerminalAutoRelease(paneKey)
+        db.restartWorkerTerminalAutoRelease(paneKey)
       }
     } catch (error) {
       console.warn('[orchestration] worker auto-release activity update failed', error)

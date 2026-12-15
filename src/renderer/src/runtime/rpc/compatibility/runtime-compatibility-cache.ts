@@ -1,5 +1,5 @@
-import type { RuntimeCapability } from '../../../../../shared/protocol-version'
-import type { RuntimeStatus } from '../../../../../shared/runtime-session-contracts'
+import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
+import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { isRuntimeStatusCompatible } from './runtime-protocol-compat'
 
 /** The capability as last probed, without waiting (for synchronous terminal replies); null before
@@ -29,9 +29,27 @@ export type RuntimeCompatibilityCacheEntry = {
   // Why: statusCheckedAt is cleared after a negative verdict to force async re-probes; the sync
   // peek keeps answering from this so many mounts on an old host do not each fire status.get.
   statusObservedAt: number | null
+  /** Probed for an automatic caller (tagged background): its machine never woke an idle host for
+   *  it, so its refusal is no verdict for a person's call, which may wake the host. */
+  background?: true
 }
 
 export const runtimeCompatibilityChecks = new Map<string, RuntimeCompatibilityCacheEntry>()
+const compatibilityStatusListeners = new Set<(environmentId: string) => void>()
+
+/** Fires with the changed environment id, or `''` when the whole cache clears. */
+export function subscribeRuntimeCompatibilityStatus(
+  listener: (environmentId: string) => void
+): () => void {
+  compatibilityStatusListeners.add(listener)
+  return () => compatibilityStatusListeners.delete(listener)
+}
+
+export function notifyRuntimeCompatibilityStatusChanged(environmentId: string): void {
+  for (const listener of compatibilityStatusListeners) {
+    listener(environmentId)
+  }
+}
 
 /** A pending probe by default; an observed status is proof of itself. */
 export function compatibilityEntry(
@@ -76,6 +94,7 @@ export function rememberRuntimeEnvironmentCompatibility(
   environmentId: string,
   entry: RuntimeCompatibilityCacheEntry
 ): void {
+  const previousStatus = runtimeCompatibilityChecks.get(environmentId)?.status ?? null
   // Why: saved/removed remote runtimes can churn through unique ids in long
   // renderer sessions; compatibility cache entries should not grow forever.
   runtimeCompatibilityChecks.delete(environmentId)
@@ -85,7 +104,14 @@ export function rememberRuntimeEnvironmentCompatibility(
     if (oldest === undefined) {
       break
     }
+    const evictedStatus = runtimeCompatibilityChecks.get(oldest)?.status ?? null
     runtimeCompatibilityChecks.delete(oldest)
+    if (evictedStatus !== null) {
+      notifyRuntimeCompatibilityStatusChanged(oldest)
+    }
+  }
+  if (entry.status !== previousStatus) {
+    notifyRuntimeCompatibilityStatusChanged(environmentId)
   }
 }
 
@@ -122,10 +148,15 @@ export function clearRecentRuntimeCompatibilityFailure(
 export function clearRuntimeCompatibilityCache(environmentId?: string | null): void {
   const trimmed = environmentId?.trim()
   if (trimmed) {
-    runtimeCompatibilityChecks.delete(trimmed)
+    if (runtimeCompatibilityChecks.delete(trimmed)) {
+      notifyRuntimeCompatibilityStatusChanged(trimmed)
+    }
     return
   }
-  runtimeCompatibilityChecks.clear()
+  if (runtimeCompatibilityChecks.size > 0) {
+    runtimeCompatibilityChecks.clear()
+    notifyRuntimeCompatibilityStatusChanged('')
+  }
 }
 
 export function markRuntimeEnvironmentCompatible(
@@ -137,6 +168,11 @@ export function markRuntimeEnvironmentCompatible(
     return
   }
   rememberRuntimeEnvironmentCompatibility(trimmed, compatibilityEntry(status ?? null, true))
+}
+
+/** The runtime the last observed status named for this environment, if any. Never issues a request. */
+export function observedRuntimeEnvironmentRuntimeId(environmentId: string): string | undefined {
+  return runtimeCompatibilityChecks.get(environmentId.trim())?.status?.runtimeId
 }
 
 /**

@@ -10,6 +10,17 @@ import { deferTerminalGeometryMutationDuringRebuild } from '@/lib/pane-manager/t
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
+// Hidden (display:none) worktrees collapse panes to 0x0, where fit proposals clamp to 2x1; reporting that would poison desktop restore baselines.
+function readVisibleProposedTerminalGrid(
+  session: ConnectPanePtySession
+): { cols: number; rows: number } | null {
+  const paneSize = session.readPaneSize()
+  if (paneSize && (paneSize.width <= 0 || paneSize.height <= 0)) {
+    return null
+  }
+  return session.readProposedTerminalGrid()
+}
+
 export function installPtyResizeGeometry(session: ConnectPanePtySession): void {
   session.handleObservedPaneGeometry = (): void => {
     session.pendingGeometryReportRaf = null
@@ -30,7 +41,7 @@ export function installPtyResizeGeometry(session: ConnectPanePtySession): void {
     const currentPtyId = session.transport.getPtyId()
     if (!currentPtyId) {
       // Initial ResizeObserver measurements can precede binding; retain them so the first focused resize still claims ownership.
-      const proposed = session.readProposedTerminalGrid()
+      const proposed = readVisibleProposedTerminalGrid(session)
       if (proposed) {
         session.lastObservedDesktopGrid = proposed
       }
@@ -53,13 +64,8 @@ export function installPtyResizeGeometry(session: ConnectPanePtySession): void {
       )
       return
     }
-    let proposed: { cols: number; rows: number } | undefined
-    try {
-      proposed = session.pane.fitAddon.proposeDimensions()
-    } catch {
-      proposed = undefined
-    }
-    if (!proposed || proposed.cols <= 0 || proposed.rows <= 0) {
+    const proposed = readVisibleProposedTerminalGrid(session)
+    if (!proposed) {
       return
     }
     const priorProposed = session.lastObservedDesktopGrid

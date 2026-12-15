@@ -1,13 +1,13 @@
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { Store } from '../../persistence/loading-store/store'
-import type { GlobalSettings } from '../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type {
   CodexHomePtySpawnedLifecycleArgs,
   GetSelectedCodexHomePath,
   PrepareClaudeAuth,
   PrepareCodexSessionResume
 } from './host-env/types'
-import { registerPtyHandlers } from './register-handlers'
+import { installPtyIpc } from './register-handlers'
 import { hydrateLocalPtyRegistryAtBoot } from '../../memory/hydrate-local-pty-registry'
 
 export function registerHeadlessPtyRuntime(
@@ -22,14 +22,13 @@ export function registerHeadlessPtyRuntime(
     onPtyExit?: (id: string, exitSequence: number) => void
   }
 ): Promise<void> {
-  registerPtyHandlers(
-    undefined,
+  installPtyIpc({
     runtime,
     getSelectedCodexHomePath,
     getSettings,
     prepareClaudeAuth,
     store,
-    { prepareCodexSessionResume, ...lifecycle }
-  )
+    options: { prepareCodexSessionResume, ...lifecycle }
+  })
   return store ? hydrateLocalPtyRegistryAtBoot(store) : Promise.resolve()
 }

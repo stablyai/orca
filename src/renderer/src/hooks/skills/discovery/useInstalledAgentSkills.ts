@@ -1,6 +1,6 @@
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { agentReadsSkill } from '@/lib/skills/agent-skill-coverage'
-import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type {
   DiscoveredSkill,
@@ -8,7 +8,7 @@ import type {
   SkillDiscoverySource,
   SkillDiscoveryTarget,
   SkillSourceKind
-} from '../../../../../shared/skills'
+} from '../../../../../shared/skills/discovery/skills'
 import { ORCHESTRATION_SKILL_NAME } from '@/lib/skills/installation/agent-feature-skill-names'
 import { markOrchestrationSetupComplete } from '@/components/orchestration/setup/orchestration-setup-state'
 import {
@@ -28,6 +28,7 @@ import {
 import { useActiveSkillDiscoveryRuntimeTarget } from './use-active-skill-discovery-runtime-target'
 import { useMountedRef } from '../../useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
+import { translate } from '@/i18n/i18n'
 
 /** Placeholder key while the owning runtime is unknown; nothing is cached under it. */
 const UNRESOLVED_RUNTIME_DISCOVERY_KEY = 'runtime:unresolved'
@@ -233,18 +234,14 @@ export function useInstalledAgentSkillNames(
           setError(null)
         })
       } catch (refreshError) {
-        writeIfCurrent(() => {
-          setError(
-            refreshError instanceof Error
-              ? refreshError.message
-              : 'Could not scan installed skills.'
-          )
-        })
+        const message =
+          refreshError instanceof Error
+            ? refreshError.message
+            : translate('auto.hooks.skills.scanInstalledFailed', 'Could not scan installed skills.')
+        writeIfCurrent(() => setError(message))
       } finally {
         // Only the winning generation clears loading, even when a silent refresh supersedes a visible scan.
-        writeIfCurrent(() => {
-          setLoading(false)
-        })
+        writeIfCurrent(() => setLoading(false))
       }
       return installedAfterRefresh
     },

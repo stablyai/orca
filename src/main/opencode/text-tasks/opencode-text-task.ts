@@ -1,7 +1,7 @@
-import { mergeCommandEnvironment } from '../../../shared/command-environment'
-import { textGenerationFailure } from '../../../shared/text-generation-failure-copy'
+import { mergeCommandEnvironment } from '../../../shared/shell/launch/command-environment'
+import { textGenerationFailure } from '../../../shared/text-generation/text-generation-failure-copy'
 import { cleanAgentAnswer } from '../../text-generation/failures/source-control-agent-failure'
-import { wslDistroForCommand } from '../../../shared/wsl-paths'
+import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
 import type { CommitMessagePlan } from '../../../shared/source-control/ai/generation/commit-message-plan'
 import { OpenCodeTextTaskError, runOwnedOpenCodeTextTask } from './opencode-owned-text-task'
 import { runOpenCodeWslTextTask } from './wsl/opencode-wsl-text-task'
@@ -27,6 +27,7 @@ export async function runOpenCodeTextTask(input: {
   spawnAgent: SpawnSourceControlAgent
   shouldExecute?: () => boolean
   legacyVariantFlag?: boolean
+  timeoutMs?: number
 }): Promise<InternalTextGenerationResult> {
   const task = input.plan.openCodeTask
   if (!task || input.plan.stdinPayload === null) {
@@ -36,8 +37,9 @@ export async function runOpenCodeTextTask(input: {
     }
   }
   const canceled = new AbortController()
+  const totalTimeoutMs = input.timeoutMs ?? SOURCE_CONTROL_GENERATION_TIMEOUT_MS
   // WSL runtime preparation counts against this deadline too; it is not a separate budget.
-  const deadline = AbortSignal.timeout(SOURCE_CONTROL_GENERATION_TIMEOUT_MS)
+  const deadline = AbortSignal.timeout(totalTimeoutMs)
   const signal = AbortSignal.any([canceled.signal, deadline])
   const cancel = () => canceled.abort()
   const lane = localGenerationLaneKey(input.operation, input.target.cwd, input.target.laneId)
@@ -68,7 +70,7 @@ export async function runOpenCodeTextTask(input: {
             distro,
             env: input.target.env,
             commandEnv: input.plan.env,
-            timeoutMs: SOURCE_CONTROL_GENERATION_TIMEOUT_MS,
+            timeoutMs: totalTimeoutMs,
             shouldExecute: input.shouldExecute
           },
           { spawnAgent: input.spawnAgent }
@@ -98,7 +100,7 @@ export async function runOpenCodeTextTask(input: {
       success: false,
       ...(deadline.aborted
         ? textGenerationFailure('timedOut', {
-            seconds: SOURCE_CONTROL_GENERATION_TIMEOUT_MS / 1000
+            seconds: totalTimeoutMs / 1000
           })
         : textGenerationFailure(
             error instanceof OpenCodeTextTaskError && error.stage === 'session'

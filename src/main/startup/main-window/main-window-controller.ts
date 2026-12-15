@@ -15,15 +15,23 @@ import {
   startWindowsInstallDirAclRepairIfPoisoned
 } from '../windows-install-permissions/windows-install-dir-acl-recovery'
 import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
-import { notifyMainWindowBecameVisible } from '../../window/visibility/main-window-visibility'
-import { setTrayAttention } from '../../tray/system-tray'
-import { createSystemTrayDeferred, showRendererRecoveryPrompt } from './main-window-actions'
-import { attachMainWindowCoreServices } from './main-window-core-services'
 import {
-  clearMainWindowAgentStatusListeners,
-  installMainWindowAgentStatusListeners
-} from './main-window-agent-status'
+  notifyMainWindowBecameVisible,
+  notifyMainWindowFocused,
+  notifyMainWindowHidden,
+  trackMainWindowShown
+} from '../../window/visibility/main-window-visibility'
+import { setTrayAttention } from '../../tray/system-tray'
+import { createSystemTrayDeferred } from './main-window-actions'
+import { showRendererRecoveryPrompt } from './main-window-renderer-recovery-prompt'
+import { installMainWindowAgentStatusListeners } from './main-window-agent-status'
 import { mainProcessState as state } from '../main-process-state'
+import {
+  hasFullTrustWindow,
+  isFullTrustWindowSender,
+  mainWindow
+} from '../../window/app-window-registry'
+import { abortMainProcessQuit } from '../quit/main-process-quit'
 import {
   clearExpectedRendererReload,
   markExpectedRendererReload,
@@ -31,6 +39,7 @@ import {
   getExpectedTeardownScope,
   recordProcessGoneCrash
 } from './main-window-lifecycle-flags'
+import { watchGpuFallbackRecoveredLaunchPrompt } from '../gpu-recovery/gpu-fallback-recovered-launch-gate'
 import { presentGpuFallbackRecoveredLaunchPrompt } from '../gpu-recovery/gpu-lifecycle'
 import {
   resumeSyntheticTitleSpinnerTimer,
@@ -38,37 +47,44 @@ import {
 } from './synthetic-title-runtime'
 import { requireMainWindowServices } from './main-window-service-readiness'
 import { recordRendererLaunchFailureProbe } from '../../window/renderer-recovery/renderer-launch-failure-probe'
-import { trackBrowserExtensionMainWindow } from '../../browser/extensions/tabs-and-windows/browser-extension-window-model'
+import { watchBrowserMainWindowReadiness } from '../../browser/guest-lifecycle/browser-main-window-readiness'
+import { trackBrowserExtensionMainWindowIfLoaded } from '../../browser/extensions/browser-extension-runtime-hooks'
 
 import { isResourceWindowVisible } from '../../window/visibility/resource-view-admission'
 import {
   applyBackgroundActivationPolicy,
   applyServeDesktopWindowActivationPolicy
 } from '../../window/activation/foreground-activation-policy'
+import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '../../../shared/backend/desktop-core-owner-switch'
 import type { MainWindowOpenOptions } from '../../window/main-window/main-window-contracts'
-import { argvRequestsBackgroundOpen } from '../../../shared/background-open-argv'
+import { installedBundleRestart } from '../quit/installed-bundle-restart'
+import { isCrashReportReason } from '../../../shared/crash-reporting/crash-reporting'
+import { argvRequestsBackgroundOpen } from '../../../shared/app-lifecycle/launch/background-open-argv'
 
 const TRAY_CREATE_FALLBACK_MS = 12_000
 const AGENT_STATE_CRASH_BREADCRUMB_MIN_INTERVAL_MS = 30_000
 
-export function openMainWindow(options: MainWindowOpenOptions = {}): BrowserWindow {
+export async function openMainWindow(options: MainWindowOpenOptions = {}): Promise<BrowserWindow> {
   logStartupMilestone('open-main-window-start')
   // The launch's first window honours the background request `orca open` put on its argv.
   const revealInBackground =
     options.revealInBackground ??
     (!state.hasOpenedMainWindow && argvRequestsBackgroundOpen(process.argv))
-  const { store, keybindings } = requireMainWindowServices({
-    store: state.store,
-    runtime: state.runtime,
-    stats: state.stats,
-    rateLimits: state.rateLimits,
-    automations: state.automations,
-    codexAccounts: state.codexAccounts,
-    codexRuntimeHome: state.codexRuntimeHome,
-    claudeAccounts: state.claudeAccounts,
-    claudeRuntimeAuth: state.claudeRuntimeAuth,
-    keybindings: state.keybindings
-  })
+  const backendOwned = ORCA_DESKTOP_CORE_OWNER_IS_BACKEND && !state.isServeMode
+  const keybindings = backendOwned
+    ? null
+    : requireMainWindowServices({
+        store: state.store,
+        runtime: state.core.runtime,
+        stats: state.core.stats,
+        rateLimits: state.core.rateLimits,
+        automations: state.core.automations,
+        codexAccounts: state.core.codexAccounts,
+        codexRuntimeHome: state.core.codexRuntimeHome,
+        claudeAccounts: state.core.claudeAccounts,
+        claudeRuntimeAuth: state.core.claudeRuntimeAuth,
+        keybindings: state.core.keybindings
+      }).keybindings
   if (process.platform === 'win32') {
     logStartupMilestone('acl-grant-start')
     ensureWindowsUserDataAclGrant(app.getPath('userData'), {
@@ -97,11 +113,12 @@ export function openMainWindow(options: MainWindowOpenOptions = {}): BrowserWind
   if (state.isServeMode) {
     applyServeDesktopWindowActivationPolicy({ warn: console.warn, background: revealInBackground })
   }
-  const window = createMainWindow(store, {
+  const window = createMainWindow(state.nativeSettings, {
     getIsQuitting: () => state.isQuitting,
-    onQuitAborted: () => {
-      state.isQuitting = false
-      clearExpectedRendererReload()
+    onQuitAborted: abortMainProcessQuit,
+    onSessionEnd: () => {
+      state.core.runtime?.windowOwnership.freezeForQuit()
+      state.store?.markQuitPending()
     },
     onRendererProcessGone: (details, webContentsId, liveness) => {
       recordProcessGoneCrash(
@@ -116,12 +133,21 @@ export function openMainWindow(options: MainWindowOpenOptions = {}): BrowserWind
       if (details.reason === 'launch-failed' && !state.isQuitting) {
         void recordRendererLaunchFailureProbe(details)
       }
+      // Only unplanned deaths: clean exits and expected reload teardown are not bundle mismatches.
+      if (
+        isCrashReportReason(details.reason) &&
+        getExpectedTeardownScope(webContentsId, false) === 'none'
+      ) {
+        void installedBundleRestart.onRendererExit()
+      }
     },
     shouldRecoverRenderer: (details, webContentsId) =>
+      !installedBundleRestart.isReloadSuppressed() &&
       shouldRecoverRendererAfterProcessGone({
         reason: details.reason,
         expectedTeardown: getExpectedTeardownScope(webContentsId, false)
       }),
+    subscribeRendererRecoveryResume: installedBundleRestart.onReloadHoldReleased,
     onRendererRecoveryExhausted: ({ details, recentRecoveryCount, cause, lowCommit, retry }) => {
       // Name non-breaker failures separately so diagnostics do not misreport an opened breaker.
       recordDurableCrashBreadcrumb(
@@ -150,9 +176,11 @@ export function openMainWindow(options: MainWindowOpenOptions = {}): BrowserWind
     ...(options.revealOnDidFinishLoad === true ? { revealOnDidFinishLoad: true } : {}),
     revealInBackground,
     title: state.devInstanceIdentity?.name ?? app.name,
-    getKeybindings: () => keybindings.getOverrides(),
+    getKeybindings: () => keybindings?.getOverrides() ?? {},
+    getFloatingWorkspaceShortcutsActive: () =>
+      keybindings?.committedFloatingWorkspaceShortcutsActive() ?? false,
     onBeforeReload: ({ ignoreCache, webContentsId }) => {
-      if (state.mainWindow?.webContents.id === webContentsId) {
+      if (isFullTrustWindowSender({ id: webContentsId, isDestroyed: () => false })) {
         markExpectedRendererReload(webContentsId)
       }
       recordCrashBreadcrumb('manual_reload_requested', { ignoreCache })
@@ -178,6 +206,10 @@ export function openMainWindow(options: MainWindowOpenOptions = {}): BrowserWind
   })
   window.once('show', () => {
     logStartupMilestone('window-shown')
+  })
+  // Must precede listeners that read isWindowShownAndVisible synchronously during 'show', before any await.
+  trackMainWindowShown(window)
+  watchGpuFallbackRecoveredLaunchPrompt(window, () => {
     void presentGpuFallbackRecoveredLaunchPrompt(window)
   })
   const trayCreateFallback = setTimeout(createTray, TRAY_CREATE_FALLBACK_MS)
@@ -195,13 +227,40 @@ export function openMainWindow(options: MainWindowOpenOptions = {}): BrowserWind
     }
   }
   window.webContents.on('did-finish-load', onFirstWindowLoad)
-  attachMainWindowCoreServices(window, {
-    markExpectedRendererReload,
-    recordRendererReload: (ignoreCache) =>
-      recordCrashBreadcrumb('renderer_reload_requested', { ignoreCache })
-  })
-  state.mainWindow = window
   state.hasOpenedMainWindow = true
+  window.on('closed', () => {
+    // The registry already dropped this window; a replacement may have registered since.
+    if (!mainWindow()) {
+      if (state.isServeMode) {
+        applyBackgroundActivationPolicy({ serveWithoutDesktopWindow: true, warn: console.warn })
+      }
+    }
+    clearExpectedRendererReload(rendererWebContentsId)
+    if (!hasFullTrustWindow()) {
+      stopSyntheticTitleSpinnerTimer()
+    }
+  })
+  const hostInitialization = Promise.withResolvers<void>()
+  if (!backendOwned) {
+    try {
+      const { attachMainWindowCoreServices } = await import('./main-window-core-services')
+      await attachMainWindowCoreServices(window, {
+        hostInitialization: hostInitialization.promise,
+        markExpectedRendererReload,
+        recordRendererReload: (ignoreCache) =>
+          recordCrashBreadcrumb('renderer_reload_requested', { ignoreCache })
+      })
+      if (window.isDestroyed() || mainWindow() !== window || state.isQuitting) {
+        throw new Error('Main window closed while preparing services')
+      }
+    } catch (error) {
+      hostInitialization.resolve()
+      if (!window.isDestroyed()) {
+        window.destroy()
+      }
+      throw error
+    }
+  }
   const publishResourceVisibility = (): void => {
     if (!window.isDestroyed()) {
       window.webContents.send('memory:resourceWindowVisibility', isResourceWindowVisible(window))
@@ -211,17 +270,20 @@ export function openMainWindow(options: MainWindowOpenOptions = {}): BrowserWind
   window.on('restore', publishResourceVisibility)
   window.on('hide', publishResourceVisibility)
   window.on('minimize', publishResourceVisibility)
-  trackBrowserExtensionMainWindow(window)
+  watchBrowserMainWindowReadiness(window)
+  trackBrowserExtensionMainWindowIfLoaded(window)
   window.on('show', resumeSyntheticTitleSpinnerTimer)
   window.on('restore', resumeSyntheticTitleSpinnerTimer)
   window.on('hide', stopSyntheticTitleSpinnerTimer)
   window.on('minimize', stopSyntheticTitleSpinnerTimer)
   window.on('show', notifyMainWindowBecameVisible)
   window.on('restore', notifyMainWindowBecameVisible)
+  window.on('focus', notifyMainWindowFocused)
+  window.on('hide', notifyMainWindowHidden)
+  window.on('minimize', notifyMainWindowHidden)
   window.on('show', () => setTrayAttention(false))
   window.on('restore', () => setTrayAttention(false))
   installMainWindowAgentStatusListeners({
-    window,
     onRecordAgentState: (agentType, status) =>
       recordCoalescedCrashBreadcrumb({
         name: 'agent_state_changed',
@@ -230,17 +292,8 @@ export function openMainWindow(options: MainWindowOpenOptions = {}): BrowserWind
         minIntervalMs: AGENT_STATE_CRASH_BREADCRUMB_MIN_INTERVAL_MS
       })
   })
-  window.on('closed', () => {
-    if (state.mainWindow === window) {
-      state.mainWindow = null
-      if (state.isServeMode) {
-        applyBackgroundActivationPolicy({ serveWithoutDesktopWindow: true, warn: console.warn })
-      }
-    }
-    clearExpectedRendererReload(rendererWebContentsId)
-    clearMainWindowAgentStatusListeners()
-  })
   logStartupMilestone('load-start')
-  loadMainWindow(window)
+  loadMainWindow(window, options.loadObserver)
+  hostInitialization.resolve()
   return window
 }

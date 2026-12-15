@@ -4,16 +4,22 @@ import {
 } from '../../../../../../src/shared/native-chat/tools/native-chat-turn-diffs'
 import { MobileNativeChatTurnDiffRollup } from '../tool-results/MobileNativeChatTurnDiffRollup'
 import { memo, useContext, useMemo, type ComponentProps } from 'react'
+import { View } from 'react-native'
 import {
   MobileNativeChatItemSourceContext,
   MobileNativeChatRootItemSourceContext
 } from './mobile-native-chat-item-read'
 import { MobileNativeChatMessage } from '../messages/MobileNativeChatMessage'
+import { MobileNativeChatWorkerApprovalReceipts } from '../messages/MobileNativeChatWorkerApprovalReceipts'
+import { mobileNativeChatActivityJoinMargins } from '../messages/mobile-native-chat-activity-join'
+import { MobileNativeChatQuietTurnContext } from '../message-content/MobileNativeChatAnswerProse'
+import type { NativeChatActivityJoin } from '../../../../../../src/shared/native-chat/transcript/events/native-chat-activity-rows'
 import {
   resolveMobileNativeChatRowProps,
   type MobileNativeChatRowLookups
 } from './use-mobile-native-chat-row-props'
 import { equalMobileNativeChatRowContent } from './mobile-native-chat-row-projection'
+import { mobileNativeChatRowId } from '../viewport/mobile-native-chat-reading-place'
 import type { MobileNativeChatVisualSource } from '../../visual/mobile-native-chat-visual-read'
 import type { MobileNativeChatMessageDetail } from './use-mobile-native-chat-message-detail'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
@@ -29,6 +35,10 @@ type Recovery = MobileNativeChatVisualSource & {
 export type MobileNativeChatRowContentProps = ComponentProps<typeof MobileNativeChatMessage> & {
   scope: string
   turnDiff?: NativeChatTurnDiff
+  /** The sides where this activity row touches another. */
+  activityJoin?: NativeChatActivityJoin
+  inAutomationTurn?: true
+  inActingTurn?: true
   source: Recovery | null
 }
 
@@ -43,6 +53,9 @@ export const MobileNativeChatRowContent = memo(function MobileNativeChatRowConte
   source,
   scope: _scope,
   turnDiff,
+  activityJoin,
+  inAutomationTurn,
+  inActingTurn,
   ...props
 }: MobileNativeChatRowContentProps) {
   const value = useMemo(() => {
@@ -60,9 +73,22 @@ export const MobileNativeChatRowContent = memo(function MobileNativeChatRowConte
       }
     }
   }, [source])
+  const quietTurn = useMemo(
+    () => ({ inAutomationTurn: inAutomationTurn === true, inActingTurn: inActingTurn === true }),
+    [inAutomationTurn, inActingTurn]
+  )
   return (
     <MobileNativeChatItemSourceContext.Provider value={value}>
-      <MobileNativeChatMessage {...props} />
+      {/* Always this View, so a row a new one joins keeps its mounted content. It carries the
+          row's tag because the reading place reads it on the row box's direct children. */}
+      <View
+        style={mobileNativeChatActivityJoinMargins(activityJoin, props.message)}
+        testID={mobileNativeChatRowId(props.rowKey ?? props.message.id)}
+      >
+        <MobileNativeChatQuietTurnContext.Provider value={quietTurn}>
+          <MobileNativeChatMessage {...props} />
+        </MobileNativeChatQuietTurnContext.Provider>
+      </View>
       {turnDiff ? <TurnDiffOutcome diff={turnDiff} fontScale={props.fontScale ?? 1} /> : null}
     </MobileNativeChatItemSourceContext.Provider>
   )
@@ -95,7 +121,15 @@ export function MobileNativeChatRow({
         })
       }
     : null
-  return <MobileNativeChatRowContent {...props} {...outer} source={source} />
+  return (
+    <>
+      <MobileNativeChatRowContent {...props} {...outer} source={source} />
+      <MobileNativeChatWorkerApprovalReceipts
+        messageId={message.id}
+        fontScale={outer.fontScale ?? 1}
+      />
+    </>
+  )
 }
 async function unavailable(): Promise<void> {
   throw new Error('Message unavailable')

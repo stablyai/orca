@@ -1,4 +1,5 @@
 import { ipcMain, app } from 'electron'
+import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { getLocalWorktreeCatalogVersion } from '../../../workspaces/catalog/local-worktree-scan-generation'
 import type {
   CreateWorktreeArgs,
@@ -12,20 +13,21 @@ import {
   addWorktreeCreatePhaseAttributes,
   withWorktreeSpan
 } from '../../../observability/instrumentation'
-import { workspaceSourceSchema, type WorkspaceSource } from '../../../../shared/telemetry-events'
+import { workspaceSourceSchema } from '../../../../shared/telemetry/schemas/telemetry-property-schemas'
+import type { WorkspaceSource } from '../../../../shared/workspace/creation/workspace-source'
 
-import { isFolderRepo } from '../../../../shared/repo-kind'
-import { createLocalWorktree, notifyWorktreesChanged } from '../../worktree-remote'
+import { isFolderRepo } from '../../../../shared/repository/repo-kind'
+import { createLocalWorktree, notifyWorktreesChanged } from '../worktree-remote'
 import { SshHostNotServedError } from '../../../providers/ssh-host-not-served-error'
 import { track } from '../../../telemetry/client'
-import { classifyWorkspaceCreateError } from '../../workspace-create-error-classifier'
+import { classifyWorkspaceCreateError } from '../creation/workspace-create-error-classifier'
 import { getCohortAtEmit } from '../../../telemetry/cohort-classifier'
 import { adoptProvisionedRootSshCheckout } from '../../../workspaces/catalog/provisioned-root-ssh-adoption'
 import { normalizeLinkedWorkItemFields } from '../ipc-context-schemas'
 import { createFolderWorkspace } from './folder-workspace-creation'
 import { findExactRepoOwner, isCapturedRepoCurrent } from '../listing/worktree-host-ownership'
 import { requireWorktreeCreateRoute } from '../../../workspaces/creation/worktree-create-execution-host-route'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host'
+import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { workspaceLifecycleKey } from '../../../runtime/workspaces/lifecycle/workspace-lifecycle-commands'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import { beginWorkspaceCreateTelemetry } from '../../../workspaces/creation/workspace-create-telemetry'
@@ -33,13 +35,65 @@ import { assertWslMoveRepoWritable } from '../../../persistence/moving-wsl-proje
 import { applyWorkspaceCreatePluginHook } from '../../../plugins/hooks/workspace-create-plugin-hook'
 import { withProjectWorktreeCreate } from '../../../workspaces/creation/worktree-create-in-flight'
 import { createdWorktreeLifecycleIdentity } from '../../../runtime/workspaces/lifecycle/worktree-lifecycle-event'
+import { OWNERSHIP_CREATED_ELSEWHERE_CHANNEL } from '../../../../shared/window-ownership/window-ownership-contracts'
+import { MAIN_WINDOW_KEY } from '../../../../shared/window-ownership/window-claims'
+import { windowOfSender } from '../../../window/app-window-registry'
+import { ownerOf, sendToSenderWindow } from '../../../window/app-window-routing'
 
-export function registerWorktreeCreateHandlers(context: WorktreeIpcContext): void {
+export function registerWorktreeCreateHandlers(
+  context: WorktreeIpcContext,
+  ipc: IpcHandleRegistrar = ipcMain
+): void {
   const { mainWindow, store, runtime, options } = context
 
-  ipcMain.handle(
+  const finalizeCreatedWorktreeOwnership = async (
+    sender: Electron.WebContents,
+    repoId: string,
+    worktree: CreateWorktreeResult['worktree'],
+    hostId: ReturnType<typeof getRepoExecutionHostId>
+  ): Promise<string> => {
+    await runtime.noteWorkspaceCreated?.(
+      worktree.hostId === hostId ? worktree : { ...worktree, hostId }
+    )
+    runtime.windowOwnership.reconcileNewProjectWorkspacesIfDirty()
+    const createdWorkspace = runtime.resolveWorkspaceIdentity(worktree.id, hostId)
+    const senderWindow = windowOfSender(sender)
+    const creatorWindowKey = senderWindow?.windowKey ?? MAIN_WINDOW_KEY
+    if (senderWindow?.kind === 'workspace' && ownerOf(createdWorkspace) !== creatorWindowKey) {
+      try {
+        await runtime.windowOwnership.claim(
+          {
+            kind: 'workspace',
+            hostId,
+            workspaceKey: worktree.id,
+            ...(worktree.instanceId ? { instanceId: worktree.instanceId } : {})
+          },
+          { windowKey: creatorWindowKey },
+          { cause: 'user', select: true }
+        )
+      } catch (error) {
+        // Worktree already exists on disk; fall through to ownerOf so create still succeeds without duplicating on retry.
+        console.warn('[worktrees:create] Failed to claim created worktree in sender window:', {
+          repoId,
+          worktreeId: worktree.id,
+          creatorWindowKey,
+          error
+        })
+      }
+    }
+    const ownerWindowKey = ownerOf(createdWorkspace)
+    if (creatorWindowKey !== ownerWindowKey) {
+      sendToSenderWindow(sender, OWNERSHIP_CREATED_ELSEWHERE_CHANNEL, {
+        workspace: createdWorkspace,
+        windowKey: ownerWindowKey
+      })
+    }
+    return ownerWindowKey
+  }
+
+  ipc.handle(
     'worktrees:create',
-    async (_event, rawArgs: CreateWorktreeArgs): Promise<CreateWorktreeResult> => {
+    async (event, rawArgs: CreateWorktreeArgs): Promise<CreateWorktreeResult> => {
       const args = normalizeLinkedWorkItemFields(rawArgs)
       // Parent Git spans without recording user branch names or remote URLs.
       return withWorktreeSpan({ stage: 'create' }, async (span) => {
@@ -98,7 +152,7 @@ export function registerWorktreeCreateHandlers(context: WorktreeIpcContext): voi
             addWorktreeCreatePhaseAttributes(span, result.timing)
           }
 
-          telemetry.succeeded(result.timing)
+          telemetry.succeeded(result.timing, result.worktree)
 
           if (isFolderRepo(repo)) {
             notifyWorktreesChanged(mainWindow, repo.id)
@@ -112,14 +166,27 @@ export function registerWorktreeCreateHandlers(context: WorktreeIpcContext): voi
             ...createdWorktreeLifecycleIdentity(result.worktree)
           })
 
+          // Register the fresh row and flush placement before reading ownerOf (N6, Owner Decision 5, F8/R3).
+          const createdHostId = result.worktree.hostId ?? getRepoExecutionHostId(repo)
+          const ownerWindowKey = await finalizeCreatedWorktreeOwnership(
+            event.sender,
+            repo.id,
+            result.worktree,
+            createdHostId
+          )
+
           // Stamp after the create notification bumps generation so the reply names its resulting catalog.
-          return { ...result, catalogVersion: getLocalWorktreeCatalogVersion(repo.id) }
+          return {
+            ...result,
+            catalogVersion: getLocalWorktreeCatalogVersion(repo.id),
+            ownerWindowKey
+          }
         })
       })
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'worktrees:runApprovedSetup',
     (_event, args: RunApprovedWorktreeSetupArgs): Promise<RunApprovedWorktreeSetupResult> =>
       // A click on the trust prompt is the user's act, so it may start the repo's WSL distro.
@@ -128,9 +195,9 @@ export function registerWorktreeCreateHandlers(context: WorktreeIpcContext): voi
       })
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'worktrees:adoptProvisionedRoot',
-    async (_event, rawArgs: AdoptProvisionedRootArgs): Promise<CreateWorktreeResult> => {
+    async (event, rawArgs: AdoptProvisionedRootArgs): Promise<CreateWorktreeResult> => {
       const args = normalizeLinkedWorkItemFields(rawArgs)
       return withWorktreeSpan({ stage: 'create' }, async () => {
         const repo = findExactRepoOwner(store, args.repoId, args.executionHostId)
@@ -170,7 +237,18 @@ export function registerWorktreeCreateHandlers(context: WorktreeIpcContext): voi
           branch: result.worktree.branch,
           ...createdWorktreeLifecycleIdentity(result.worktree)
         })
-        return { ...result, catalogVersion: getLocalWorktreeCatalogVersion(repo.id) }
+        const adoptedHostId = result.worktree.hostId ?? getRepoExecutionHostId(repo)
+        const ownerWindowKey = await finalizeCreatedWorktreeOwnership(
+          event.sender,
+          repo.id,
+          result.worktree,
+          adoptedHostId
+        )
+        return {
+          ...result,
+          catalogVersion: getLocalWorktreeCatalogVersion(repo.id),
+          ownerWindowKey
+        }
       })
     }
   )

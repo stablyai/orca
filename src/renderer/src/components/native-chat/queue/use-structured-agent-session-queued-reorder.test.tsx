@@ -1,84 +1,56 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from '@testing-library/react'
-import { afterEach, expect, it, vi } from 'vitest'
-import { toast } from 'sonner'
-import { useStructuredAgentSessionQueuedReorder } from './use-structured-agent-session-queued-reorder'
+import type { ReactNode } from 'react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { useAppStore } from '@/store'
+import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { QueuedMessageCard } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
-import { useStructuredAgentSessionMutate } from '../session/structured/writes/use-structured-agent-session-mutate'
-import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
+import {
+  NativeChatViewTabContext,
+  releaseNativeChatViewTabs
+} from '../pane/ownership/native-chat-view-memory'
+import type { QueuedEditTransport } from './editing/native-chat-queued-edit-session'
+import { useStructuredAgentSessionQueuedReorder } from './use-structured-agent-session-queued-reorder'
 
-vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
-vi.mock('@/i18n/i18n', () => ({ translate: (_key: string, fallback: string) => fallback }))
-vi.mock('../../../runtime/native-chat/requests/structured-agent-session-call', () => ({
-  callStructuredAgentSession: vi.fn()
-}))
+const TAB = { tabId: 'tab-1', worktreeId: 'wt-1' }
+const inTab = ({ children }: { children: ReactNode }) => (
+  <NativeChatViewTabContext value={TAB}>{children}</NativeChatViewTabContext>
+)
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a move reads only a card's id and hold.
+const card = (messageId: string) => ({ messageId, hold: 'turn' }) as QueuedMessageCard
+const CARDS = [card('a'), card('b')]
+
+beforeEach(() => {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these checks read only a tab's id.
+  useAppStore.setState({ unifiedTabsByWorktree: { [TAB.worktreeId]: [{ id: TAB.tabId } as Tab] } })
+})
 afterEach(() => {
   cleanup()
-  vi.clearAllMocks()
+  releaseNativeChatViewTabs([TAB.tabId])
 })
 
-it.each(['stale', 'not-done'] as const)(
-  'settles an admitted %s move without feedback after the issuing visit ends',
-  async (outcome) => {
-    const cards: QueuedMessageCard[] = ['a', 'b'].map((messageId, position) => ({
-      messageId,
-      position,
-      text: messageId,
-      state: 'waiting',
-      hold: 'queue-paused'
-    }))
-    for (const departure of ['unmount', 'switch-away-and-back'] as const) {
-      const answer = Promise.withResolvers<unknown>()
-      vi.mocked(callStructuredAgentSession).mockReturnValueOnce(answer.promise)
-      const hook = renderHook(
-        ({ sessionId }) => {
-          const transport = { target: { kind: 'local' as const }, sessionId }
-          const mutation = useStructuredAgentSessionMutate({
-            ...transport,
-            stateRef: { current: { fence: 3 } }
-          })
-          return useStructuredAgentSessionQueuedReorder(
-            cards,
-            { ...transport, capable: true, reorderCapable: true, write: mutation.write },
-            mutation.capturePresentation
-          )
-        },
-        { initialProps: { sessionId: 'session-a' } }
-      )
-      let moved: Promise<void> | undefined
-      act(() => {
-        moved = hook.result.current.reorder?.move('a', { afterMessageId: 'b' })
-      })
-      expect(callStructuredAgentSession).toHaveBeenLastCalledWith(
-        { kind: 'local' },
-        'agentSession.queuedMessageMove',
-        expect.objectContaining({
-          envelope: expect.objectContaining({ sessionId: 'session-a' }),
-          messageId: 'a',
-          afterMessageId: 'b'
-        })
-      )
-      if (departure === 'unmount') {
-        hook.unmount()
-      } else {
-        hook.rerender({ sessionId: 'session-b' })
-        hook.rerender({ sessionId: 'session-a' })
-      }
-      await act(async () => {
-        answer.resolve(
-          outcome === 'stale'
-            ? { ok: true, value: { messageId: 'a', status: 'stale' } }
-            : { ok: false, refusal: { code: 'agent_session_conflict', message: 'Changed.' } }
-        )
-        await moved
-      })
-      expect(toast.error).not.toHaveBeenCalled()
-      if (departure !== 'unmount') {
-        expect(hook.result.current.cards).toBe(cards)
-        expect(hook.result.current.reorder?.pending).toBe(false)
-        hook.unmount()
-      }
-    }
-    expect(callStructuredAgentSession).toHaveBeenCalledTimes(2)
+it('a chat released mid-move returns still moving: its preview stays and a second move is refused', () => {
+  const write = vi.fn(() => new Promise<never>(() => {}))
+  const transport: QueuedEditTransport = {
+    target: { kind: 'local' },
+    sessionId: 's',
+    capable: true,
+    reorderCapable: true,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the move never settles, so its result type is never read.
+    write: write as unknown as QueuedEditTransport['write']
   }
-)
+  // A remount rebuilds the cards: equal ones, in new arrays.
+  const view = (cards: QueuedMessageCard[]) =>
+    renderHook(
+      () => useStructuredAgentSessionQueuedReorder(cards, cards, transport, () => () => true),
+      { wrapper: inTab }
+    )
+  const first = view(CARDS)
+  act(() => void first.result.current.reorder!.move('b', { beforeMessageId: 'a' }))
+  first.unmount()
+  const again = view([card('a'), card('b')])
+  expect(again.result.current.reorder!.pending).toBe(true)
+  expect(again.result.current.cards.map((each) => each.messageId)).toEqual(['b', 'a'])
+  act(() => void again.result.current.reorder!.move('a', { beforeMessageId: 'b' }))
+  expect(write).toHaveBeenCalledTimes(1)
+})

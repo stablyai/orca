@@ -1,6 +1,7 @@
 import type { JiraIssue } from '../../../../../../shared/jira/jira-types'
 import { parseJiraStatusError } from '../../../../../../shared/jira/jira-status-error'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 export type TaskPageJiraLoadError = {
   title: string
@@ -13,12 +14,13 @@ export type TaskPageJiraLoadFailureState = {
 }
 
 function getErrorMessage(error: unknown): string {
-  return error instanceof Error
-    ? error.message
-    : translate(
-        'auto.components.taskPageJiraLoadState.failedToLoadIssues',
-        'Failed to load Jira issues.'
-      )
+  return (
+    readIpcErrorDetail(error) ??
+    translate(
+      'auto.components.taskPageJiraLoadState.failedToLoadIssues',
+      'Failed to load Jira issues.'
+    )
+  )
 }
 
 function inferErrorCode(message: string): number | null {
@@ -78,12 +80,6 @@ function getIssueSearchErrorSummary(message: string, code: number | null): strin
     'auto.components.taskPageJiraLoadState.loadFailed',
     "Couldn't load Jira issues. Try again in a moment."
   )
-}
-
-/** Jira's reason when it rejected the request as malformed (HTTP 400); null for other failures. */
-export function getJiraBadRequestReason(error: unknown): string | null {
-  const status = parseJiraStatusError(getErrorMessage(error))
-  return status?.code === 400 ? status.details : null
 }
 
 export function createTaskPageJiraLoadFailureState(error: unknown): TaskPageJiraLoadFailureState {

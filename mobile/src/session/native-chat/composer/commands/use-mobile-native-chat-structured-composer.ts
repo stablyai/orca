@@ -1,9 +1,11 @@
 import { useMemo } from 'react'
-import type { AgentSessionConversationCommand } from '../../../../../../src/shared/agent-session/agent-session-conversation-command'
+import type { AgentSessionConversationCommand } from '../../../../../../src/shared/agent-session/conversation-context/agent-session-conversation-command'
 import type { MobileNativeChatStructuredComposer } from './mobile-native-chat-structured-composer'
 import type { MobileNativeChatFileAttachments } from '../attachments/use-mobile-native-chat-file-attachments'
 import type { useMobileStructuredSessionCommands } from './use-mobile-structured-session-commands'
 import type { MobileStructuredThreadGoal } from '../../input/tasks/use-mobile-structured-thread-goal'
+import type { MobileStructuredMcpPanel } from '../../mcp/use-mobile-structured-mcp-panel'
+import type { MobileStructuredAccountUsage } from '../../usage/use-mobile-structured-account-usage'
 
 const NO_COMMANDS: readonly AgentSessionConversationCommand[] = []
 
@@ -16,22 +18,32 @@ export function useMobileNativeChatStructuredComposer(args: {
   compactInstructions?: boolean | undefined
   files: MobileNativeChatFileAttachments
   threadGoal: MobileStructuredThreadGoal | null
+  mcpPanel: MobileStructuredMcpPanel | null
+  accountUsage: MobileStructuredAccountUsage | null
+  onCommandNotice: (message: string) => void
 }): MobileNativeChatStructuredComposer | null {
-  const { structured, acceptsFiles, compactInstructions, files, threadGoal } = args
+  const { structured, acceptsFiles, compactInstructions, files, threadGoal, mcpPanel } = args
+  const { accountUsage, onCommandNotice } = args
   const conversationCommands = args.conversationCommands ?? NO_COMMANDS
-  const { commands, refresh, setMenuOpen } = args.sessionCommands
+  const { commands, onMenuOpen, setMenuOpen } = args.sessionCommands
   const { files: pendingFiles, attachFiles, attachPastedText, removeFiles } = files
   // Memoize commands separately so attachment changes cannot rebuild the menu catalog.
+  const offersMcpPanel = mcpPanel !== null
   const catalog = useMemo(
-    () => ({ reported: commands, conversationCommands, compactInstructions }),
-    [commands, compactInstructions, conversationCommands]
+    () => ({
+      reported: commands,
+      conversationCommands,
+      compactInstructions,
+      mcpPanel: offersMcpPanel
+    }),
+    [commands, compactInstructions, conversationCommands, offersMcpPanel]
   )
   return useMemo(
     () =>
       structured
         ? {
             catalog,
-            onSlashMenuOpen: refresh,
+            onSlashMenuOpen: onMenuOpen,
             onSlashMenuDemand: setMenuOpen,
             onAttachFiles: acceptsFiles ? () => void attachFiles() : undefined,
             onAttachPastedText:
@@ -40,17 +52,23 @@ export function useMobileNativeChatStructuredComposer(args: {
                 : undefined,
             files: pendingFiles,
             onRemoveFile: (id: string) => removeFiles([id]),
-            threadGoal
+            threadGoal,
+            mcpPanel,
+            accountUsage,
+            onCommandNotice
           }
         : null,
     [
       threadGoal,
+      mcpPanel,
+      accountUsage,
+      onCommandNotice,
       acceptsFiles,
       attachFiles,
       attachPastedText,
       catalog,
       pendingFiles,
-      refresh,
+      onMenuOpen,
       removeFiles,
       setMenuOpen,
       structured

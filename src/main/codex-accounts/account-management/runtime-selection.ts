@@ -1,19 +1,21 @@
-import type { GlobalSettings } from '../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type {
   CodexManagedAccount,
   CodexManagedAccountRuntimeSelection
-} from '../../../shared/managed-account-types'
+} from '../../../shared/agent-accounts/managed-account-types'
 // Share lane keys so renderer switch guards agree with launch routing.
 import {
   getWslSelectionKey,
   normalizeCodexAccountSelectionTarget,
   type CodexAccountSelectionTarget
-} from '../../../shared/codex-selection-lane'
+} from '../../../shared/agent-accounts/codex/codex-selection-lane'
+
+export type CodexAccountSelectionSettings = Partial<
+  Pick<GlobalSettings, 'activeCodexManagedAccountId' | 'activeCodexManagedAccountIdsByRuntime'>
+>
 
 export function normalizeCodexRuntimeSelection(
-  settings: Partial<
-    Pick<GlobalSettings, 'activeCodexManagedAccountId' | 'activeCodexManagedAccountIdsByRuntime'>
-  >
+  settings: CodexAccountSelectionSettings
 ): CodexManagedAccountRuntimeSelection {
   return {
     host:
@@ -25,10 +27,7 @@ export function normalizeCodexRuntimeSelection(
 }
 
 export function getSelectedCodexAccountIdForTarget(
-  settings: Pick<
-    GlobalSettings,
-    'activeCodexManagedAccountId' | 'activeCodexManagedAccountIdsByRuntime'
-  >,
+  settings: CodexAccountSelectionSettings,
   target?: CodexAccountSelectionTarget | null
 ): string | null {
   const selection = normalizeCodexRuntimeSelection(settings)

@@ -5,9 +5,9 @@ import {
   ORCAD_TERMINAL_CENSUS_METHOD,
   OrcadTerminalCensusParamsSchema,
   type OrcadTerminalCensus
-} from '../../../../../shared/orcad-terminal-census'
+} from '../../../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
-const SPAWN_SETTLE_MS = 10_000
 const UNVERIFIABLE: OrcadTerminalCensus = {
   liveSessions: null,
   startedSinceActivation: null,
@@ -18,22 +18,34 @@ export const ORCAD_TERMINAL_CENSUS_METHODS = [
   defineMethod({
     name: ORCAD_TERMINAL_CENSUS_METHOD,
     permission: 'host-admin',
+    share: 'not-shared',
     params: OrcadTerminalCensusParamsSchema,
     handler: async (params, { runtime }) => {
       if (params.closeAdmissionForMs === undefined) {
-        return countTerminals(params, runtime)
+        return withChatSessions(await countTerminals(params, runtime))
       }
       // Before counting: a terminal admitted after the count would die with the stop, uncounted.
-      const admission = runtime.terminalUpdateAdmission
-      const admissionClosedUntil = admission.close(params.closeAdmissionForMs)
-      // A spawn admitted before the close may still be starting; count only once it has.
-      if (admissionClosedUntil > 0 && !(await admission.waitForSpawnsToSettle(SPAWN_SETTLE_MS))) {
-        return { ...UNVERIFIABLE, admissionClosedUntil }
-      }
-      return { ...(await countTerminals(params, runtime)), admissionClosedUntil }
+      const drained = await runtime.terminalUpdateAdmission.closeAndCount(
+        { durationMs: params.closeAdmissionForMs, fenceId: params.admissionFenceId },
+        async () => withChatSessions(await countTerminals(params, runtime))
+      )
+      return drained.settled
+        ? { ...drained.value, admissionClosedUntil: drained.closedUntil }
+        : { ...UNVERIFIABLE, inProcessSessions: null, admissionClosedUntil: drained.closedUntil }
     }
   })
 ]
+
+/** Chats are not terminals, but their providers run inside orcad and end with its stop. */
+function withChatSessions(census: OrcadTerminalCensus): OrcadTerminalCensus {
+  let chatSessions: number | null
+  try {
+    chatSessions = getStructuredAgentSessionHost()?.chatSessionCount() ?? 0
+  } catch {
+    chatSessions = null
+  }
+  return { ...census, chatSessions }
+}
 
 async function countTerminals(
   params: z.infer<typeof OrcadTerminalCensusParamsSchema>,

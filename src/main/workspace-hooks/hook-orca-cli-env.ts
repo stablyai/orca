@@ -1,5 +1,9 @@
-import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-environment'
-import { toLinuxPath } from '../../shared/wsl-paths'
+import {
+  ORCA_SCRUB_SAFE_LAUNCH_ENV,
+  ORCA_SCRUB_SAFE_PANE_ENV
+} from '../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
+import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { toLinuxPath } from '../../shared/file-access/wsl-paths'
 import { prependOrcaCliDirToChildPath } from '../cli/launchers/orca-cli-child-path'
 import { getManagedWslCliDir, getWslCliCommandName } from '../cli/wsl/wsl-managed-cli'
 import { WSL_MANAGED_CLI_PATH_RESTORE } from '../wsl/execution/wsl-managed-cli-path-restore'
@@ -8,8 +12,10 @@ import { WSL_MANAGED_CLI_PATH_RESTORE } from '../wsl/execution/wsl-managed-cli-p
 const INHERITED_PANE_IDENTITY_KEYS = [
   'ORCA_TERMINAL_HANDLE',
   'ORCA_PANE_KEY',
+  ORCA_SCRUB_SAFE_PANE_ENV,
   'ORCA_TAB_ID',
   'ORCA_AGENT_LAUNCH_TOKEN',
+  ORCA_SCRUB_SAFE_LAUNCH_ENV,
   'ORCA_WORKSPACE_ID',
   'ORCA_WORKTREE_ID'
 ] as const

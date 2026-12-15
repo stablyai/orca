@@ -1,6 +1,9 @@
-import type { PersistedState } from '../../../shared/persisted-state-types'
-import type { ProjectHostSetup, ProjectHostSetupUpdateArgs } from '../../../shared/project-types'
-import type { Repo } from '../../../shared/repo-types'
+import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
+import type {
+  ProjectHostSetup,
+  ProjectHostSetupUpdateArgs
+} from '../../../shared/project/project-types'
+import type { Repo } from '../../../shared/repository/repo-types'
 import type { RepoUpdatePersistenceOperations } from './repo-update-operations'
 
 export type ProjectHostSetupUpdateOperations = {
@@ -38,6 +41,9 @@ export class ProjectHostSetupPersistenceOperations {
     }
     if (updates.setupState !== undefined && updates.setupState !== 'ready') {
       throw new Error('Repo-backed project host setups cannot be marked unavailable.')
+    }
+    if (updates.gitUsername !== undefined) {
+      throw new Error('Repo-backed project host setups take their git username from git config.')
     }
     const repoUpdates: Parameters<RepoUpdatePersistenceOperations['updateRepo']>[1] = {}
     if (updates.displayName !== undefined) {

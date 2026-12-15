@@ -1,8 +1,9 @@
-import type { GlobalSettings } from '../../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { useTranslate } from '@/i18n/use-translate'
+import { getReduceVisualEffectsEntries } from './appearance-reduce-visual-effects-search'
 
 export function ReduceVisualEffectsSetting({
   entry,
@@ -19,7 +20,7 @@ export function ReduceVisualEffectsSetting({
     <SearchableSetting
       title={title}
       description={entry?.description}
-      keywords={entry?.keywords ?? ['blur', 'transparency']}
+      keywords={entry?.keywords ?? getReduceVisualEffectsEntries()[0]?.keywords}
     >
       <SettingsSwitchRow
         label={title}

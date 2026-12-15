@@ -1,9 +1,9 @@
-import type { GlobalSettings } from '../../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import {
   nativeChatShowsCiResultLines,
   nativeChatShowsTurnDiffSummary
-} from '../../../../../shared/native-chat/native-chat-appearance-settings'
-import { useAppStore } from '../../../store/index'
+} from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
@@ -25,7 +25,7 @@ export function ChatTurnActivitySetting({
   forceVisible?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const query = useAppStore((state) => state.settingsSearchQuery)
+  const query = useAppStoreKey('settingsSearchQuery')
   const entries = getChatTurnActivityEntriesByKey()
   if (!forceVisible && !matchesSettingsSearch(query, Object.values(entries))) {
     return null

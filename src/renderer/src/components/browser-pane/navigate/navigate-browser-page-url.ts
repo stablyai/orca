@@ -1,20 +1,19 @@
-import { issueBrowserGuestNavigation } from '../host-guest/browser-guest-metadata-cache'
+import { issueBrowserGuestNavigation } from '../host-guest/metadata/browser-guest-metadata-cache'
+import { queueKagiPrivateInitialNavigation } from '@/lib/kagi-private-initial-navigation'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
-import {
-  isPathInsideWorktree,
-  toWorktreeRelativePath
-} from '../../../../../shared/terminal/links/terminal-links'
-import { useAppStore } from '@/store'
+import { toWorktreeRelativePath } from '../../../../../shared/terminal/links/terminal-links'
+import { useAppStore } from '@/store/index'
+import { worktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import {
   normalizeBrowserNavigationUrl,
   redactKagiSessionToken
-} from '../../../../../shared/browser-url'
-import type { BrowserLoadError } from '../../../../../shared/browser-workspace-types'
-import '../../../../../shared/constants'
+} from '../../../../../shared/browser/navigation/browser-url'
+import type { BrowserLoadError } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import '../../../../../shared/orca-profiles/constants'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../../shared/browser/browser-blank-page'
-import { BROWSER_GUEST_RECOVERY_ERROR_CODE } from '../host-guest/browser-page-guest-recovery'
+import { BROWSER_GUEST_RECOVERY_ERROR_CODE } from '../host-guest/recovery/browser-page-guest-recovery'
 import {
   getBrowserDisplayTitle,
   getNotebookPathFromBrowserUrl,
@@ -83,6 +82,10 @@ export function navigateBrowserPageToUrl({
     recoveryNavigationValidationRef.current = recoveryLoadError
       ? { committed: false, started: false, targetUrl: normalizedBrowserModelUrl }
       : null
+    if (webview.dataset.orcaAttachWaiting) {
+      queueKagiPrivateInitialNavigation(browserTabId, targetUrl)
+      webview.dataset.orcaAttachRequestedUrl = normalizedBrowserModelUrl
+    }
     issueBrowserGuestNavigation(webview, () => {
       webview.src = targetUrl
     })
@@ -118,12 +121,11 @@ export function navigateBrowserPageToUrl({
 
         let relativePath = notebookPath
         // Why: a project link out of the project keeps its absolute path, so it reads as user-named.
-        if (
-          activeWorktree?.path &&
-          !stat.escapesWorktree &&
-          isPathInsideWorktree(notebookPath, activeWorktree.path)
-        ) {
-          relativePath = toWorktreeRelativePath(notebookPath, activeWorktree.path) ?? notebookPath
+        if (activeWorktree?.path && !stat.escapesWorktree) {
+          relativePath =
+            toWorktreeRelativePath(notebookPath, activeWorktree.path, {
+              foldUnicode: worktreeHostFoldsUnicodeSpellings(worktreeId, activeWorktree.path)
+            }) ?? notebookPath
         }
 
         // Why: file:// notebooks in the browser are otherwise rendered as raw JSON by Chromium.

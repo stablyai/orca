@@ -1,14 +1,18 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
 import { toast } from 'sonner'
-import type { CodexRateLimitAccountsState } from '../../../../../shared/managed-account-types'
+import type { CodexRateLimitAccountsState } from '../../../../../shared/agent-accounts/managed-account-types'
 import type { AppState } from '../../../store/types'
 import { translate } from '@/i18n/i18n'
 import {
   markLiveCodexSessionsForRestart,
   resolveCodexRestartPromptAccountLabel
 } from '@/lib/agent-session/accounts/codex/codex-session-restart'
+import { getRuntimeSentenceLabel } from '@/lib/provider-accounts/account-runtime-label'
 import { getCodexStatusActiveId } from './status-bar-codex-accounts'
-import type { CodexStatusRuntimeTarget } from './status-bar-runtime-targets'
+import {
+  getCodexStatusRuntimeLabel,
+  type CodexStatusRuntimeTarget
+} from './status-bar-runtime-targets'
 
 type CodexSignInActionDependencies = {
   accountState: CodexRateLimitAccountsState
@@ -17,9 +21,11 @@ type CodexSignInActionDependencies = {
   fetchSettings: AppState['fetchSettings']
   isSwitching: boolean
   mountedRef: MutableRefObject<boolean>
+  /** False once the account owner changes; gates work for the old owner's menu. */
+  ownerMountedRef: MutableRefObject<boolean>
   reauthenticatingAccountId: string | null
   recordFeatureInteraction: AppState['recordFeatureInteraction']
-  setAccounts: Dispatch<SetStateAction<CodexRateLimitAccountsState>>
+  setAccounts: (next: CodexRateLimitAccountsState) => void
   setReauthenticatingAccountId: Dispatch<SetStateAction<string | null>>
 }
 
@@ -35,6 +41,7 @@ export async function signInCodexAccount(
     fetchSettings,
     isSwitching,
     mountedRef,
+    ownerMountedRef,
     reauthenticatingAccountId,
     recordFeatureInteraction,
     setAccounts,
@@ -44,6 +51,11 @@ export async function signInCodexAccount(
     return
   }
   const previousActiveAccountId = getCodexStatusActiveId(accountState, target)
+  // Why: the result can land after the user moved to another runtime, so the toast names its own.
+  const runtimeLabel = getRuntimeSentenceLabel({
+    runtime: target.runtime,
+    label: getCodexStatusRuntimeLabel(target)
+  })
   setReauthenticatingAccountId(accountId)
   try {
     const next = await window.api.codexAccounts.reauthenticate({
@@ -71,18 +83,23 @@ export async function signInCodexAccount(
         owner: { kind: 'local' },
         target
       })
-    } else if (mountedRef.current && menuOpenRef.current) {
+    } else if (ownerMountedRef.current && menuOpenRef.current) {
       await fetchInactiveCodexAccountUsage()
     }
     toast.success(
-      translate('auto.components.status.bar.StatusBar.codexSignInSuccess', 'Signed in to Codex')
+      translate(
+        'auto.components.status.bar.StatusBar.codexSignInSuccessOnRuntime',
+        'Signed in to Codex on {{runtime}}',
+        { runtime: runtimeLabel }
+      )
     )
   } catch (error) {
     console.error('Failed to re-authenticate Codex account from status bar:', error)
     toast.error(
       translate(
-        'auto.components.status.bar.StatusBar.codexSignInError',
-        'Codex sign-in failed. Please try again.'
+        'auto.components.status.bar.StatusBar.codexSignInFailedOnRuntime',
+        'Codex sign-in failed on {{runtime}}.',
+        { runtime: runtimeLabel }
       )
     )
   } finally {

@@ -4,6 +4,7 @@ import {
   type ConversationNameContext
 } from '../../../shared/source-control/ai/generation/conversation-name-generation'
 import type { ResolvedSourceControlAiGenerationParams } from '../../../shared/source-control/ai/source-control-ai-operation-resolution'
+import { chatNamingFailure } from '../../../shared/text-generation/chat-naming-failure-copy'
 import { captureAgentGenerationFailureOutput } from '../failures/agent-failure-output'
 import { runGenerationRequest } from '../agent-generation-request'
 import type {
@@ -36,7 +37,7 @@ export async function generateConversationName(input: {
     ? { success: true, name, agentLabel: result.agentLabel }
     : {
         success: false,
-        error: 'Generated chat name was empty after sanitization.',
+        ...chatNamingFailure('chatNameEmptyAfterSanitization'),
         failureOutput:
           captureAgentGenerationFailureOutput(
             result.agentLabel ?? params.agentId,

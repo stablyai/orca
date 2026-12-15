@@ -4,13 +4,14 @@
  */
 import { posix } from 'node:path'
 import { runProcess } from '@orca/process-host'
-import { buildPosixStdoutFence } from '../../../shared/posix-stdout-fence'
-import { normalizeRuntimePathForComparison } from '../../../shared/cross-platform-path'
-import { buildWslExecArgs } from '../../../shared/wsl-login-shell-command'
-import { wslUncPathToLinux } from '../../../shared/wsl-paths'
+import { buildPosixStdoutFence } from '../../../shared/shell/launch/posix-stdout-fence'
+import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
+import { buildWslExecArgs } from '../../../shared/shell/wsl/wsl-login-shell-command'
+import { wslUncPathToLinux } from '../../../shared/file-access/wsl-paths'
 import { parseWindowsDriveMountInfo, type WindowsDriveMount } from './wsl-guest-drive-mountinfo'
 import { resolveWslInteropSpawnCwd } from '../execution/wsl-interop-spawn-directory'
 import { resolveWslExecutablePath } from '../execution/wsl-executable-path'
+import { signalWslDistroLaunched } from '../discovery/wsl-distro-launch-signal'
 
 const READ_TIMEOUT_MS = 10_000
 
@@ -27,6 +28,7 @@ export async function readWslDistroDriveMounts(
     timeoutMs: READ_TIMEOUT_MS,
     maxOutputBytes: 1_048_576
   })
+  signalWslDistroLaunched(distro)
   const mountInfo = result.timedOut || result.code !== 0 ? null : fence.readStdout(result.stdout)
   return mountInfo === null ? null : parseWindowsDriveMountInfo(mountInfo)
 }

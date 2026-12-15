@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { runProcessSync } from '@orca/process-host'
 import { describeProcessFailure } from '../../tool-invocation/process-failure-message.mjs'
-import { ORCAD_SESSION_SCANNER_SERVICE_ENTRY } from '../../../../src/shared/orcad-artifacts.ts'
+import { ORCAD_SESSION_SCANNER_SERVICE_ENTRY } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
 import { AI_VAULT_SERVICE_PROTOCOL_VERSION } from '../../../../src/main/ai-vault/scan-service/session-scanner-service-protocol.ts'
 
 // Probe forks with shipped runtime’s execPath; judge exit code, never matched output.
@@ -24,16 +24,21 @@ child.stderr.on('data', (chunk) => { stderr += String(chunk) })
 setTimeout(() => { child.kill('SIGKILL'); fail(3, 'session scanner did not answer\\n' + stderr) }, 30000).unref()
 child.on('error', (error) => fail(4, String(error && error.stack || error)))
 child.on('exit', (code, signal) => fail(5, 'session scanner exited ' + code + ' ' + signal + '\\n' + stderr))
+const pages = []
 child.on('message', (message) => {
   if (message && message.type === 'ready') {
     child.send({ type: 'request', id: 1, operation: 'scan', options: { limit: 5 } })
+    return
+  }
+  if (message && message.id === 1 && message.type === 'sessions') {
+    pages.push(...message.sessions)
     return
   }
   // Progress frames share the request id; only the result or error answers it.
   if (!message || message.id !== 1 || (message.type !== 'result' && message.type !== 'error')) {
     return
   }
-  const sessions = message.type === 'result' ? message.value.result.sessions : []
+  const sessions = message.type === 'result' ? pages : []
   if (!sessions.some((session) => session.agent === 'claude' && session.sessionId === 'smoke-session')) {
     fail(6, 'scan answered ' + JSON.stringify(message).slice(0, 2000))
   }

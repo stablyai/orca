@@ -1,12 +1,12 @@
 import type React from 'react'
 import { Loader2, Store, Zap } from 'lucide-react'
-import type { GlobalSettings } from '../../../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type { PluginThemeRegistration } from '../../../../../../shared/plugins/artifacts/plugin-theme-artifact'
 import {
   editorThemeSlotUpdate,
   MATCH_TERMINAL_APP_THEME,
   pluginAppThemeSlotUpdate
-} from '../../../../../../shared/plugin-theme-settings'
+} from '../../../../../../shared/plugins/appearance/plugin-theme-settings'
 import { Button } from '../../../ui/button'
 import {
   SettingsSearchableSelect,
@@ -124,7 +124,7 @@ export function AppearanceThemeControl({
 }): React.JSX.Element {
   const t = useTranslate()
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       {/* Why desktop only: the web client has no plugin catalog to open. */}
       {isWebClientLocation() ? null : (
         <Button variant="outline" size="sm" onClick={() => requestPluginBrowse('themes')}>
@@ -287,7 +287,7 @@ export function AppearanceThemeSlotSelect({
         >
           {t(
             'auto.components.settings.AppearanceThemeControl.useTerminalTheme',
-            'Use its terminal colors'
+            'Use theme colors'
           )}
         </Button>
       ) : null}

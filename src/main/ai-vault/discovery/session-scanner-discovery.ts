@@ -1,27 +1,24 @@
 import type { Dirent } from 'node:fs'
 import { extname, join } from 'node:path'
-import { mapWithConcurrency } from '../../../shared/map-with-concurrency'
-import { PrioritySemaphore } from '../../../shared/priority-semaphore'
-import { isWslUncPath } from '../../../shared/wsl-paths'
+import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
+import { PrioritySemaphore } from '../../../shared/concurrency/priority-semaphore'
+import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { SessionNewestFiles } from './session-newest-files'
-import type { SessionSidecarObservation } from '../parse-cache/session-sidecar-stat'
 import type {
   AiVaultAgent,
   AiVaultScanIssue
 } from '../../../shared/ai-vault/contracts/ai-vault-types'
-import {
-  wslGatedReaddir,
-  wslGatedStat
-} from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
+import { wslGatedReaddir } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import { WslTranscriptFsError } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-error'
 import { recordSessionScanIssue, scanIssueTextFromError } from '../parsing/session-scan-issues'
 import { aiVaultScanIssueText } from '../../../shared/ai-vault/scanning/ai-vault-scan-issue-copy'
 import type {
   FileWithMtime,
   SessionFileDiscovery,
-  SessionFileWalkOptions
+  SessionFileWalkOptions,
+  UnlimitedOverflowSink
 } from '../session-scanner-types'
-import { errorMessage } from '../../../shared/error-message'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { throwIfAiVaultScanCancelled } from '../scan-lifecycle/ai-vault-scan-cancellation'
 import {
   noteAiVaultScanFileFound,
@@ -29,14 +26,16 @@ import {
   openAiVaultScanSource
 } from '../scan-lifecycle/ai-vault-scan-progress'
 import { isMissingTranscriptPathError } from './session-path-absence'
+import type { SessionDiscoveryStatCache } from './session-discovery-stat-cache'
+import {
+  directoryMtime,
+  observeSessionFile,
+  type SessionFileObservation
+} from './session-file-observation'
 
 const NATIVE_DISCOVERY_CONCURRENCY = 4
 const NATIVE_DISCOVERY_BATCH_SIZE = 16
 const nativeDiscoverySlots = new PrioritySemaphore(8)
-
-type SessionFileObservation =
-  | { file: Omit<FileWithMtime, 'modifiedAt'>; sidecarPath?: string }
-  | { issue: Omit<AiVaultScanIssue, 'agent' | 'kind' | 'executionHostId'> }
 
 async function withNativeDiscoverySlot<T>(read: () => Promise<T>): Promise<T> {
   const release = await nativeDiscoverySlots.acquire(0)
@@ -54,15 +53,21 @@ export async function discoverFiles(args: {
   issues: AiVaultScanIssue[]
   extensions: string[]
   filePredicate?: (path: string) => boolean
+  selectFiles?: (files: readonly FileWithMtime[]) => FileWithMtime[]
   contentDependencyPath?: (path: string) => string | undefined | Promise<string | undefined>
   directoryPredicate?: (name: string, depth: number) => boolean
   // Sees each listing the walk already made, so callers can read layout without another readdir.
   onDirectoryEntries?: (dirPath: string, entries: readonly Dirent[]) => void
   // A scoped scan walks every file this agent has, not only the newest `limit`.
   keepScopeFiles?: boolean
+  // Unlimited scans stream files past `limit` here instead of keeping them.
+  overflow?: UnlimitedOverflowSink
+  statCache?: SessionDiscoveryStatCache
   signal?: AbortSignal
 }): Promise<SessionFileDiscovery> {
+  const selectFiles = args.selectFiles
   const files = new SessionNewestFiles(args.limit)
+  const collectedForSelect: FileWithMtime[] | null = selectFiles ? [] : null
   const scopeFiles: FileWithMtime[] | undefined = args.keepScopeFiles ? [] : undefined
   let refusedSidecar = false
   let paths: string[] = []
@@ -92,18 +97,23 @@ export async function discoverFiles(args: {
       }
       try {
         const modifiedAt = new Date(observation.file.mtimeMs)
-        if (
-          Number.isNaN(modifiedAt.getTime()) ||
-          files.wouldRetain(observation.file.mtimeMs) ||
-          scopeFiles
-        ) {
-          const left = files.add({
+        if (collectedForSelect) {
+          collectedForSelect.push({
             ...observation.file,
             modifiedAt: modifiedAt.toISOString()
           })
-          if (left) {
-            scopeFiles?.push(left)
-          }
+        } else if (
+          Number.isNaN(modifiedAt.getTime()) ||
+          files.wouldRetain(observation.file.mtimeMs) ||
+          scopeFiles ||
+          args.overflow
+        ) {
+          keepOverflow(
+            files.add({
+              ...observation.file,
+              modifiedAt: modifiedAt.toISOString()
+            })
+          )
         }
       } catch (err) {
         recordSessionScanIssue(args.issues, {
@@ -116,10 +126,19 @@ export async function discoverFiles(args: {
     noteAiVaultScanWorkChanged(args.signal)
   }
 
+  function keepOverflow(left: FileWithMtime | null): void {
+    if (left && args.overflow) {
+      args.overflow.add(left)
+    } else if (left) {
+      scopeFiles?.push(left)
+    }
+  }
+
   async function finishPending(): Promise<void> {
     if (pending) {
       consume(await pending)
       pending = null
+      await args.overflow?.settle()
     }
   }
 
@@ -148,7 +167,7 @@ export async function discoverFiles(args: {
           if (args.signal?.aborted) {
             break
           }
-          files.push(await observeSessionFile(path, args.contentDependencyPath, args.signal))
+          files.push(await observe(path))
         }
         return files
       })
@@ -156,10 +175,31 @@ export async function discoverFiles(args: {
     return observations.flat()
   }
 
+  // Sidecars can change without their transcript, so agents with one always restat.
+  const statCache = args.contentDependencyPath ? undefined : args.statCache
+
+  async function observe(path: string): Promise<SessionFileObservation> {
+    const reused = statCache?.reusable(path)
+    if (reused) {
+      return reused
+    }
+    const observation = await observeSessionFile(path, args.contentDependencyPath, args.signal)
+    statCache?.observed(path, 'file' in observation ? observation : null)
+    return observation
+  }
+
   async function readDirectory(path: string): Promise<Dirent[]> {
     const entries = native
       ? await withNativeDiscoverySlot(() => wslGatedReaddir(path, 'scan', args.signal))
       : await wslGatedReaddir(path, 'scan', args.signal)
+    if (statCache?.wantsDirectoryMtime(path, entries)) {
+      const mtimeMs = native
+        ? await withNativeDiscoverySlot(() => directoryMtime(path, args.signal))
+        : await directoryMtime(path, args.signal)
+      statCache.observeDirectory(path, mtimeMs)
+    } else {
+      statCache?.observeDirectory(path, null)
+    }
     // Report a source only after its root directory can be listed.
     if (path === args.rootDir) {
       source.close = openAiVaultScanSource(args.signal, args.agent)
@@ -183,14 +223,17 @@ export async function discoverFiles(args: {
         },
         native
           ? queueNativeFile
-          : async (path) =>
-              consume([await observeSessionFile(path, args.contentDependencyPath, args.signal)])
+          : async (path) => {
+              consume([await observe(path)])
+              await args.overflow?.settle()
+            }
       )
     } finally {
       // One read batch overlaps directory traversal; commit in traversal order.
       await finishPending()
       if (paths.length) {
         consume(await readBatch(paths))
+        await args.overflow?.settle()
       }
     }
   } catch (err) {
@@ -208,53 +251,15 @@ export async function discoverFiles(args: {
   } finally {
     source.close()
   }
+  if (selectFiles && collectedForSelect) {
+    for (const file of selectFiles(collectedForSelect)) {
+      if (files.wouldRetain(file.mtimeMs) || scopeFiles || args.overflow) {
+        keepOverflow(files.add(file))
+        await args.overflow?.settle()
+      }
+    }
+  }
   return { agent: args.agent, rootDir: args.rootDir, files: files.newest(), scopeFiles }
-}
-
-async function observeSessionFile(
-  path: string,
-  contentDependencyPath?: (path: string) => string | undefined | Promise<string | undefined>,
-  signal?: AbortSignal
-): Promise<SessionFileObservation> {
-  try {
-    const fileStat = await wslGatedStat(path, 'scan', signal)
-    const sidecarPath = contentDependencyPath ? await contentDependencyPath(path) : undefined
-    const sidecar = sidecarPath ? await observeSessionSidecar(sidecarPath, signal) : 'none'
-    return {
-      file: {
-        path,
-        mtimeMs: fileStat.mtimeMs,
-        sizeBytes: fileStat.size,
-        sidecar,
-        dev: fileStat.dev,
-        ino: fileStat.ino,
-        nlink: fileStat.nlink
-      },
-      sidecarPath
-    }
-  } catch (err) {
-    return { issue: { path, ...scanIssueTextFromError(err) } }
-  }
-}
-
-/** Only missing sidecars are none; other stat failures stay unknown so cached enrichment can retry. */
-async function observeSessionSidecar(
-  filePath: string | undefined,
-  signal?: AbortSignal
-): Promise<SessionSidecarObservation> {
-  if (!filePath) {
-    return 'none'
-  }
-  try {
-    const fileStat = await wslGatedStat(filePath, 'scan', signal)
-    return {
-      path: filePath,
-      mtimeMs: fileStat.mtimeMs,
-      sizeBytes: fileStat.size
-    }
-  } catch (error) {
-    return isMissingTranscriptPathError(error) ? 'none' : 'unknown'
-  }
 }
 
 /** Collecting form for callers that want every match; bounded scans stream. */

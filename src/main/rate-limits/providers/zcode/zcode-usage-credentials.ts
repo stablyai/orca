@@ -6,7 +6,7 @@ import {
   localZcodeCredentialHost,
   type ZcodeCredentialHost
 } from '../../../zcode/zcode-v2-plan-credentials'
-import type { ProviderRateLimits } from '../../../../shared/rate-limit-types'
+import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 
 const SUPPORTED_HOSTS = new Set(['api.z.ai', 'open.bigmodel.cn', 'dev.bigmodel.cn'])
 const CREDENTIAL_IDENTITY_KEY = randomBytes(32)
@@ -18,7 +18,8 @@ export type ZcodeUsageCredentialOptions = {
   credentialHost?: ZcodeCredentialHost
 }
 export type ZcodeUsageCredentialRead =
-  | { status: 'unavailable' | 'error' }
+  | { status: 'unavailable' }
+  | { status: 'error'; reason?: 'os-keychain' }
   | { status: 'ok'; credentials: ZcodeUsageCredentials; source: string }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -108,7 +109,7 @@ export function readZcodeUsageCredentials(
       ? { status: 'absent' as const }
       : readZcodeV2PlanCredential(host)
   if (v2.status === 'error') {
-    return { status: 'error' }
+    return v2.reason ? { status: 'error', reason: v2.reason } : { status: 'error' }
   }
   if (v2.status === 'unavailable') {
     return { status: 'unavailable' }

@@ -1,4 +1,4 @@
-import { useProjectGroupSetup } from './use-project-group-setup'
+import { useProjectGroupSetup } from './workspace-setup/use-project-group-setup'
 import { useFolderSetupSupport } from '@/lib/workspace/creation/setup/folder-setup-support'
 import type { DerivedComposerStateInput } from './composer-target-input-contracts'
 
@@ -6,7 +6,7 @@ import { useMemo } from 'react'
 import {
   normalizeSparseDirectoryLines,
   sparseDirectoriesMatch
-} from '@/lib/directory-input/sparse-paths'
+} from '../../../../shared/worktree/creation/sparse-directory-paths'
 import {
   parseGitHubIssueOrPRNumber,
   parseGitHubIssueOrPRLink
@@ -20,14 +20,16 @@ import {
   DEFAULT_ISSUE_COMMAND_TEMPLATE,
   renderIssueCommandTemplate
 } from '@/lib/workspace/creation/new-workspace'
-import { getSetupConfig } from '../../../../shared/orca-hook-setup-config'
+import { getSetupConfig } from '../../../../shared/workspace-setup/hooks/orca-hook-setup-config'
 import { deriveWorkspaceSetupState } from '@/lib/workspace/creation/setup/workspace-setup-preparation'
 import type { SparsePreset } from '../../../../shared/worktree/create-types'
-import { useRetiredWorktreeNames } from '@/hooks/useRetiredWorktreeNames'
+import { useRetiredWorktreeNames } from '@/hooks/composer-state/workspace-identity/useRetiredWorktreeNames'
 import { getSuggestedCreatureName } from '@/components/sidebar/workspace-creation/naming/worktree-name-suggestions'
+import { useTranslate } from '@/i18n/use-translate'
 const EMPTY_SPARSE_PRESETS: SparsePreset[] = []
 
 export function useDerivedComposerState(input: DerivedComposerStateInput) {
+  const t = useTranslate()
   const {
     selectedProjectGroup,
     isProjectGroupTarget,
@@ -90,18 +92,27 @@ export function useDerivedComposerState(input: DerivedComposerStateInput) {
       return null
     }
     if (selectedRepo?.connectionId) {
-      return 'Sparse checkout is only supported for local repos right now.'
+      return t(
+        'auto.hooks.useComposerState.sparseError.localReposOnly',
+        'Sparse checkout is only supported for local repos right now.'
+      )
     }
     if (normalizedSparseDirectories.length === 0) {
-      return 'Enter at least one repo-relative directory.'
+      return t(
+        'auto.hooks.useComposerState.sparseError.emptyDirectories',
+        'Enter at least one repo-relative directory.'
+      )
     }
     if (
       normalizedSparseDirectories.some((entry) => entry === '.' || entry.split('/').includes('..'))
     ) {
-      return 'Use repo-relative directories, not root or parent paths.'
+      return t(
+        'auto.hooks.useComposerState.sparseError.invalidDirectories',
+        'Use repo-relative directories, not root or parent paths.'
+      )
     }
     return null
-  }, [normalizedSparseDirectories, selectedRepo?.connectionId, selectedRepoIsGit, sparseEnabled])
+  }, [normalizedSparseDirectories, selectedRepo?.connectionId, selectedRepoIsGit, sparseEnabled, t])
 
   const parsedLinkedIssueNumber = useMemo(
     () => (linkedIssue.trim() ? parseGitHubIssueOrPRNumber(linkedIssue) : null),

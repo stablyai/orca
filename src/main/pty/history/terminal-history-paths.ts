@@ -1,6 +1,7 @@
 import { existsSync, readdirSync } from 'node:fs'
+import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { getAppEnvironment } from '../../../shared/app-environment'
+import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 
 const HISTORY_DIR_NAME = 'terminal-history'
 const HISTORY_DIR_NAME_WSL = 'terminal-history-wsl'
@@ -22,6 +23,15 @@ export function listWslHistoryRoots(): string[] {
   }
   try {
     return readdirSync(wslRoot).map((distro) => join(wslRoot, distro))
+  } catch {
+    return []
+  }
+}
+
+export async function listWslHistoryRootsAsync(): Promise<string[]> {
+  const wslRoot = join(getAppEnvironment().getPath('userData'), HISTORY_DIR_NAME_WSL)
+  try {
+    return (await readdir(wslRoot)).map((distro) => join(wslRoot, distro))
   } catch {
     return []
   }

@@ -1,11 +1,11 @@
-import * as ExpoCrypto from 'expo-crypto'
+import { randomSecureBytes } from '../platform/random-secure-bytes'
 import { sha256 } from '@noble/hashes/sha256'
-import { z } from 'zod'
+import * as z from 'zod'
 import type {
   PairingRelay,
   PairingOffer
 } from '../../../src/shared/remote-runtime/pairing/mobile-relay-pairing-offer'
-import { hashMobileRelayCredential } from '../transport/relay/mobile-relay-credential-hash'
+import { hashRelayCredential } from '../../../src/shared/remote-runtime/relay/relay-credential-hash'
 
 const Base64Url32ByteSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/)
 
@@ -70,7 +70,7 @@ export function createMobileRelayPairingJournal(args: {
   now?: number
   randomBytes?: (length: number) => Uint8Array
 }): MobileRelayPairingJournal {
-  const randomBytes = args.randomBytes ?? ExpoCrypto.getRandomBytes
+  const randomBytes = args.randomBytes ?? randomSecureBytes
   const pendingResumeToken = encodeBase64Url(randomBytes(32))
   const journalId = `pair-${encodeBase64Url(randomBytes(16))}`
   const installReqId = `install-${encodeBase64Url(randomBytes(16))}`
@@ -91,7 +91,7 @@ export function createMobileRelayPairingJournal(args: {
       relay: relayMetadata,
       installReqId,
       resumeConfirmReqId,
-      pendingResumeTokenHash: hashMobileRelayCredential(pendingResumeToken)
+      pendingResumeTokenHash: hashRelayCredential(pendingResumeToken)
     }),
     secrets: {
       v: 1,

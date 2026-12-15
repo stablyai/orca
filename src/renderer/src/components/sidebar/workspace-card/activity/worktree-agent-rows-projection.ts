@@ -1,167 +1,99 @@
-import { resolveQualifiedWorktreeExecutionOwner } from '@/lib/workspace/ownership/qualified-worktree-execution-owner'
-import { isExecutionHostAliasForWorktree } from '@/lib/workspace/ownership/worktree-execution-host-alias'
+import { SEAM_TAB_MAP_FIELDS } from '@/store/workspace-layout/seam-record-fields'
+import { shallow } from '@/store/shallow'
 import { structuredAgentSessionOwnerInputs } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
-import { getStructuredAgentSessionTabsByPaneKey } from '@/components/native-chat/session/status/structured-agent-session-tabs'
 import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
 import { applyAgentRowLineage } from '@/components/dashboard/rows/agent-row-lineage'
-import { migrationUnsupportedToAgentStatusEntry } from '../../../../../../shared/migration-unsupported-agent-entry'
 import type { AppState } from '@/store/types'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { reuseArrayIfEqual } from './worktree-agent-row-selectors'
 import {
-  selectLivePtyIdsForWorktree,
-  selectPaneForegroundAgentsForWorktree,
-  selectRuntimePaneTitlesForWorktree
-} from './worktree-card-status-inputs'
-import { buildWorktreeAgentRows } from './worktree-agent-rows'
-import {
-  selectLiveAgentStatusEntriesForWorktree,
-  selectMigrationUnsupportedEntriesForWorktree,
-  selectRetainedAgentEntriesForWorktree,
-  selectTerminalLayoutsForWorktree
-} from './worktree-agent-row-selectors'
-import { selectWorktreeAgentOrchestration as selectRuntimeAgentOrchestrationForWorktree } from './worktree-agent-orchestration-index'
-
-import { EMPTY_TABS } from './worktree-card-empty-inputs'
-import { createWorktreeAgentFreshnessSelector } from './worktree-agent-freshness-selector'
-
-import type { ExecutionHostId } from '../../../../../../shared/execution-host'
-import { getAgentPaneExecutionHost } from '@/store/slices/agent-status/agent-pane-execution-host'
+  agentRowFields,
+  createWorktreeAgentHostOwnership,
+  type AgentRowState
+} from './worktree-agent-host-ownership'
 
 export const EMPTY_AGENT_ROWS: DashboardAgentRow[] = []
 
-function rowBelongsToHost(
-  state: AppState,
-  row: DashboardAgentRow,
-  hostId: ExecutionHostId,
-  owner: ReturnType<typeof resolveQualifiedWorktreeExecutionOwner> | undefined,
-  stampedHosts: ReadonlyMap<string, ExecutionHostId | undefined>
-): boolean {
-  const paneKey = row.activationPaneKey ?? row.paneKey
-  const entry =
-    state.agentStatusByPaneKey[paneKey] ??
-    state.retainedAgentsByPaneKey[paneKey]?.entry ??
-    row.entry
-  const retainedHost = state.agentStatusByPaneKey[paneKey]
-    ? undefined
-    : state.retainedAgentsByPaneKey[paneKey]?.executionHostId
-  const paneHost =
-    retainedHost ??
-    getAgentPaneExecutionHost(state, paneKey, entry, row.tab.ptyId, stampedHosts.get(row.tab.id))
-  return (
-    paneHost === hostId ||
-    Boolean(
-      paneHost &&
-      paneHost !== 'foreign' &&
-      owner &&
-      isExecutionHostAliasForWorktree(paneHost, {
-        ...owner.worktree,
-        hostId:
-          owner.worktree.hostId ??
-          (owner.worktree.runtimeOwnerEnvironmentId?.trim() ? undefined : owner.hostId)
-      })
-    )
+function reuseUnchangedRows(previous: DashboardAgentRow[], next: DashboardAgentRow[]) {
+  const byPaneKey = new Map(previous.map((row) => [row.paneKey, row]))
+  return reuseArrayIfEqual(
+    previous,
+    next.map((row) => {
+      const old = byPaneKey.get(row.paneKey)
+      return old &&
+        shallow(old.tab, row.tab) &&
+        shallow(old.lineage, row.lineage) &&
+        shallow({ ...old, tab: row.tab, lineage: row.lineage }, row)
+        ? old
+        : row
+    })
   )
 }
 
 /** The row model shared by mounted cards and hidden-workspace summaries. */
 export function createWorktreeAgentRowsSelector(worktreeId: string, hostId?: ExecutionHostId) {
-  const selectFreshness = createWorktreeAgentFreshnessSelector(worktreeId, () => Date.now())
-  let previous: readonly unknown[] = []
+  const ownership = hostId ? createWorktreeAgentHostOwnership(worktreeId, hostId) : null
+  let previous: DashboardAgentRow[] | undefined
   let result = EMPTY_AGENT_ROWS
-  let ownerTabs: ReturnType<typeof getStructuredAgentSessionTabsByPaneKey> | undefined
-  let needsWorkspaceOwner = false
-  return (state: AppState): DashboardAgentRow[] => {
-    const tabs = state.tabsByWorktree[worktreeId] ?? EMPTY_TABS
-    const liveEntries = selectLiveAgentStatusEntriesForWorktree(state, worktreeId)
-    const migrationUnsupported = selectMigrationUnsupportedEntriesForWorktree(state, worktreeId)
-    const retained = selectRetainedAgentEntriesForWorktree(state, worktreeId)
-    const runtimePaneTitlesByTabId = selectRuntimePaneTitlesForWorktree(state, worktreeId)
-    const ptyIdsByTabId = selectLivePtyIdsForWorktree(state, worktreeId)
-    const terminalLayoutsByTabId = selectTerminalLayoutsForWorktree(state, worktreeId)
-    const runtimeAgentOrchestrationByPaneKey = selectRuntimeAgentOrchestrationForWorktree(
-      state,
-      worktreeId
-    )
-    const paneForegroundAgentByPaneKey = selectPaneForegroundAgentsForWorktree(state, worktreeId)
-    const representedTabs = getStructuredAgentSessionTabsByPaneKey(
-      state.unifiedTabsByWorktree[worktreeId]
-    )
-    const workspaceOwner = hostId
-      ? resolveQualifiedWorktreeExecutionOwner(
-          selectWorktreesByRepo(state),
-          state.repos,
-          worktreeId,
-          hostId
-        )
-      : undefined
-    if (hostId && ownerTabs !== representedTabs) {
-      ownerTabs = representedTabs
-      needsWorkspaceOwner = false
-      for (const tab of representedTabs.values()) {
-        if (!tab.executionHostId) {
-          needsWorkspaceOwner = true
-          break
-        }
-      }
+  return (state: AgentRowState): DashboardAgentRow[] => {
+    // The keyed projection owns the workspace's rows; a host only filters them.
+    const rows = state.agentStatusByPaneKey.projection.list(worktreeId)
+    if (!ownership || rows.length === 0) {
+      previous = rows
+      result = rows
+      return rows
     }
-    const inputs = [
-      tabs,
-      liveEntries,
-      migrationUnsupported,
-      retained,
-      runtimePaneTitlesByTabId,
-      ptyIdsByTabId,
-      terminalLayoutsByTabId,
-      runtimeAgentOrchestrationByPaneKey,
-      paneForegroundAgentByPaneKey,
-      selectFreshness(state),
-      representedTabs,
-      state.unifiedTabsByWorktree[worktreeId],
-      workspaceOwner?.hostId,
-      workspaceOwner?.worktree.runtimeOwnerEnvironmentId,
-      workspaceOwner?.worktree.hostId,
-      ...(needsWorkspaceOwner ? structuredAgentSessionOwnerInputs(state) : []),
-      ...(hostId ? [state.terminalLayoutsByTabId, state.ptyIdsByTabId] : [])
-    ]
+    if (rows === previous && !ownership.stale(state)) {
+      return result
+    }
+    previous = rows
+    const owned = rows.filter(ownership.record(state, rows))
+    // Same-ID twins on another host are rare; an unfiltered list keeps the projection's rows.
+    result =
+      owned.length === rows.length
+        ? rows
+        : // Re-lineage clones every row, so keep unchanged ones for card memos.
+          reuseUnchangedRows(result, applyAgentRowLineage(owned))
+    return result
+  }
+}
+
+/** Root keys a host-scoped card renders; returns `keys` itself while every row is on the host. */
+export function createWorktreeAgentHostKeysSelector(worktreeId: string, hostId: ExecutionHostId) {
+  const ownership = createWorktreeAgentHostOwnership(worktreeId, hostId)
+  let prevKeys: readonly string[] | undefined
+  let prevProjection: AppState['agentStatusByPaneKey']['projection'] | undefined
+  let prevRevision = -1
+  let result: readonly string[] = []
+  return (state: AgentRowState, keys: readonly string[]): readonly string[] => {
+    const projection = state.agentStatusByPaneKey.projection
+    const revision = projection.revision(worktreeId)
+    if (keys.length === 0) {
+      prevKeys = keys
+      prevProjection = projection
+      prevRevision = revision
+      result = keys
+      return keys
+    }
+    // Any row change in this workspace moves its revision, so unchanged roots are not read.
     if (
-      inputs.length === previous.length &&
-      inputs.every((value, index) => Object.is(value, previous[index]))
+      prevKeys === keys &&
+      prevProjection === projection &&
+      prevRevision === revision &&
+      !ownership.stale(state)
     ) {
       return result
     }
-    previous = inputs
-    const entries =
-      migrationUnsupported.length > 0
-        ? [
-            ...liveEntries,
-            ...migrationUnsupported.flatMap((unsupported) => {
-              const entry = migrationUnsupportedToAgentStatusEntry(unsupported)
-              return entry ? [{ ...entry, terminalHandle: unsupported.ptyId }] : []
-            })
-          ]
-        : liveEntries
-    const rows = buildWorktreeAgentRows({
-      tabs,
-      representedTabs,
-      entries,
-      retained,
-      runtimePaneTitlesByTabId,
-      ptyIdsByTabId,
-      terminalLayoutsByTabId,
-      runtimeAgentOrchestrationByPaneKey,
-      paneForegroundAgentByPaneKey,
-      now: Date.now()
+    prevKeys = keys
+    prevProjection = projection
+    prevRevision = revision
+    const rows = keys.map((key) => projection.row(key))
+    const belongs = ownership.record(state, rows)
+    const owned = keys.filter((_, index) => {
+      const row = rows[index]
+      return !row || belongs(row)
     })
-    const stampedHosts = new Map(
-      (state.unifiedTabsByWorktree[worktreeId] ?? [])
-        .filter((tab) => tab.contentType === 'terminal')
-        .map((tab) => [tab.entityId, tab.executionHostId])
-    )
-    result = applyAgentRowLineage(
-      hostId
-        ? rows.filter((row) => rowBelongsToHost(state, row, hostId, workspaceOwner, stampedHosts))
-        : rows
-    )
+    result = owned.length === keys.length ? keys : owned
     return result
   }
 }
@@ -190,15 +122,28 @@ export function getSharedWorktreeAgentRowsSelector(worktreeId: string, hostId?: 
 }
 
 /** Structural ownership, live status, and acknowledgements used by lineage summaries. */
-export function worktreeAgentProjectionInputs(state: AppState): readonly unknown[] {
+export const lineageFields = [
+  ...agentRowFields,
+  SEAM_TAB_MAP_FIELDS[0],
+  'migrationUnsupportedByPtyId',
+  'runtimeAgentOrchestrationByPaneKey',
+  'remoteAgentOrchestrationByHost',
+  'paneForegroundAgentByPaneKey',
+  'runtimePaneTitlesByTabId',
+  'agentStatusEpoch',
+  'acknowledgedAgentsByPaneKey'
+] as const
+export type LineageState = Pick<AppState, (typeof lineageFields)[number]>
+
+export function worktreeAgentProjectionInputs(state: LineageState): readonly unknown[] {
   return [
     state.tabsByWorktree,
     state.unifiedTabsByWorktree,
     state.migrationUnsupportedByPtyId,
-    state.retainedAgentsByPaneKey,
     state.ptyIdsByTabId,
     state.terminalLayoutsByTabId,
     state.runtimeAgentOrchestrationByPaneKey,
+    state.remoteAgentOrchestrationByHost,
     state.paneForegroundAgentByPaneKey,
     ...structuredAgentSessionOwnerInputs(state),
     state.runtimePaneTitlesByTabId,

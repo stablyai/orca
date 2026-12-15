@@ -7,11 +7,14 @@ describe('command disclosure', () => {
       type: 'tool-call',
       name: 'Bash',
       state: 'running',
-      input: { command: 'git status --short', description: 'Inspect changes' }
+      input: { command: ' git status --short ' }
     })
     expect(view.hasDetail).toBe(true)
     expect(view.body).toBeUndefined()
-    expect(view.label).toMatchObject({ fullCommand: 'git status --short', commandDetail: null })
+    expect(view.label).toMatchObject({
+      fullCommand: 'git status --short',
+      commandDetail: ' git status --short '
+    })
   })
 
   it('keeps the full command accessible when metadata accompanies a shortened label', () => {
@@ -24,6 +27,11 @@ describe('command disclosure', () => {
     })
     expect(view.hasDetail).toBe(true)
     expect(view.label?.target.length).toBeLessThan(command.trim().length)
-    expect(view.label?.commandDetail).toBe(command.trim())
+    expect(view.label?.fullCommand).toBe(command.trim())
+    expect(view.label?.commandDetail).toBeNull()
+    if (!view.call) {
+      throw new Error('Expected a tool call')
+    }
+    expect(view.call.input).toMatchObject({ command, timeout: 600000 })
   })
 })

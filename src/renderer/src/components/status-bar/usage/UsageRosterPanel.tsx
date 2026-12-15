@@ -1,130 +1,38 @@
 import React from 'react'
-import { ChevronRight, RefreshCw } from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
-import { SettingsSegmentedControl } from '@/components/settings/form-controls/SettingsFormControls'
-import { useResetCountdownClock } from '@/hooks/useResetCountdownClock'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
+import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import { ProviderIcon } from './provider-usage-panel'
+import { UsageRefreshButton } from './UsageRefreshButton'
+import { UsageProviderRefreshContext } from './ProviderDetailsMenu'
+import { needsUsageRefresh } from './usage-row-actions'
 import {
-  formatRateLimitWindowChipLabel,
-  formatWindowLabel
-} from './rate-limit-window-localized-label'
-import { CURSOR_MODELS_BUCKET_NAME } from '../../../../../shared/cursor-usage-buckets'
-import type { ProviderRateLimits, RateLimitWindow } from '../../../../../shared/rate-limit-types'
-import {
-  clampUsedPercent,
-  getDisplayedUsagePercentage,
-  type UsagePercentageDisplay
-} from '../../../../../shared/usage-percentage-display'
-import { getWindowSections, ProviderIcon } from './provider-usage-panel'
-import { barColor } from './provider-extra-usage-section'
-import { formatResetCountdown } from '../../../../../shared/rate-limit-reset-format'
-import { getProviderDisplayName } from '../../../../../shared/usage-provider-windows'
-import { formatPlanLabel, usageTextColorClass } from './usage-roster-formatting'
+  getUsageWindowSections,
+  hasUsageData
+} from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import { createPoolGroupLabelIndex } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
+import { formatPlanLabel } from './usage-roster-formatting'
+import { getUsageRowProviderName } from './usage-chip-title'
 import { getUsageRosterRowState, type UsageRosterRowState } from './usage-roster-row-state'
-import type { StatusBarUsageMode } from '../../../../../shared/status-bar-usage-mode'
+import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
+import { shortUsageLabel, sortUsageRosterProviders, usedSections } from './usage-headline-sections'
+import { soonestResetLabel } from './usage-reset-caption'
+import { formatScopedUsageTitle } from './usage-percentage-label'
+import { UsageHeaderRefreshButton, UsageOptionsMenu } from './UsageOptionsMenu'
+import type { UsageMachineView } from './use-usage-host-options'
+import { UsageMachineSwitcher } from './UsageMachineSwitcher'
+import { DetailMetric } from './usage-roster-metrics'
+import { formatBlockedUsageReason } from './usage-blocked-reason'
+import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
+import { PrepaidBalanceRosterSummary } from './PrepaidBalanceDetails'
+import { UsageRosterRowSummary } from './UsageRosterRowSummary'
+import { UsageNoteInfo } from './UsageNoteInfo'
 
 type ProviderId = ProviderRateLimits['provider']
-export type UsageSection = { label: string; window: RateLimitWindow }
-
-// Drop null and missing windows from partial/rehydrated snapshots before reading percentages.
-function usedSections(p: ProviderRateLimits, t?: Translate): UsageSection[] {
-  return getWindowSections(p, t).filter(
-    (s): s is UsageSection => s.window !== null && s.window !== undefined
-  )
-}
-
-function providerMaxUsed(sections: UsageSection[]): number {
-  return sections.length > 0
-    ? Math.max(...sections.map((s) => clampUsedPercent(s.window.usedPercent)))
-    : 0
-}
-
-// Buckets (Gemini Flash/Pro) keep their model name; windows use their duration.
-function shortLabel(
-  p: ProviderRateLimits,
-  section: UsageSection,
-  useRemainingDuration = false
-): string {
-  if (p.buckets?.some((b) => b.name === section.label)) {
-    return section.label
-  }
-  // Distinguish Fable from the other weekly window instead of rendering two wk labels.
-  if (section.window === p.fableWeekly) {
-    return 'Fable'
-  }
-  if (p.provider === 'zcode' && section.window === p.monthly) {
-    return section.label
-  }
-  return useRemainingDuration
-    ? formatRateLimitWindowChipLabel(section.window)
-    : formatWindowLabel(section.window.windowMinutes)
-}
-
-export function getTightestUsageSection(p: ProviderRateLimits, t?: Translate): UsageSection | null {
-  const sections = usedSections(p, t)
-  if (sections.length === 0) {
-    return null
-  }
-  // Rank by consumption even when the displayed percentage means remaining allowance.
-  const tightest = sections.reduce((current, candidate) =>
-    clampUsedPercent(candidate.window.usedPercent) > clampUsedPercent(current.window.usedPercent)
-      ? candidate
-      : current
-  )
-  return { ...tightest, label: shortLabel(p, tightest, true) }
-}
-
-export function getUsageHeadlineSection(p: ProviderRateLimits, t?: Translate): UsageSection | null {
-  if (p.provider === 'cursor') {
-    const primary = usedSections(p, t).find(
-      (section) => section.label === CURSOR_MODELS_BUCKET_NAME
-    )
-    if (primary) {
-      return { ...primary, label: shortLabel(p, primary, true) }
-    }
-  }
-  return getTightestUsageSection(p, t)
-}
-
-function soonestResetLabel(sections: UsageSection[], now: number): string | null {
-  const resets = sections
-    .map((s) => s.window.resetsAt)
-    .filter((r): r is number => typeof r === 'number' && Number.isFinite(r))
-  if (resets.length === 0) {
-    return null
-  }
-  return formatResetCountdown(Math.min(...resets) - now)
-}
-
-function UsageMetric({
-  section,
-  label,
-  display,
-  showBar = true
-}: {
-  section: UsageSection
-  label: string
-  display: UsagePercentageDisplay
-  showBar?: boolean
-}): React.JSX.Element {
-  const used = clampUsedPercent(section.window.usedPercent)
-  const shown = getDisplayedUsagePercentage(section.window.usedPercent, display)
-
-  return (
-    <span data-usage-window={section.label} className="flex shrink-0 items-center gap-1.5">
-      <span className="text-[10px] text-muted-foreground">{label}</span>
-      {showBar ? (
-        <span data-usage-bar className="h-[5px] w-7 overflow-hidden rounded-full bg-muted">
-          <span
-            className={`block h-full rounded-full ${barColor(used)}`}
-            style={{ width: `${shown}%` }}
-          />
-        </span>
-      ) : null}
-      <span className={`tabular-nums text-[11px] ${usageTextColorClass(used)}`}>{shown}%</span>
-    </span>
-  )
-}
 
 export function UsageRow({
   p,
@@ -132,22 +40,87 @@ export function UsageRow({
   state,
   showSignInAction,
   now,
-  mode = 'verbose'
+  mode = 'verbose',
+  noteId,
+  onRefresh,
+  isRefreshing = false,
+  action
 }: {
   p: ProviderRateLimits
   display: UsagePercentageDisplay
+  noteId?: string
   state: UsageRosterRowState
   showSignInAction: boolean
   now: number
   mode?: StatusBarUsageMode
+  onRefresh?: () => void
+  isRefreshing?: boolean
+  action?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
   const sections = usedSections(p, t)
-  const hasUsage = sections.length > 0
-  const name = getProviderDisplayName(p.provider)
-  const plan = formatPlanLabel(p.planType)
-  const reset = hasUsage ? soonestResetLabel(sections, now) : null
-  const tightest = mode === 'compact' ? getUsageHeadlineSection(p, t) : null
+  const hasUsage = sections.length > 0 || Boolean(p.prepaidBalance)
+  const name = getUsageRowProviderName(p)
+  const plan = formatPlanLabel(p.planType, p.provider)
+  const isCompact = mode === 'compact'
+  // Why: Detailed lists every window below, so a top-right summary would repeat one of them.
+  const showDetails = hasUsage && !isCompact
+  const blocked = showDetails ? getBlockedUsageWindows(p) : null
+  const soonestReset = showDetails ? soonestResetLabel(sections, now, intlLocale, t, blocked) : null
+  const poolContext = showDetails
+    ? {
+        poolLabels: createPoolGroupLabelIndex(p.buckets ?? []),
+        bucketNames: p.buckets?.length ? new Set(p.buckets.map((bucket) => bucket.name)) : undefined
+      }
+    : undefined
+  const pulseClass = isRefreshing ? 'animate-pulse motion-reduce:animate-none' : undefined
+  const statusContent = !hasUsage ? (
+    <>
+      {state.statusLabel ? (
+        <span
+          title={isCompact ? state.statusLabel : undefined}
+          className={cn(
+            'min-w-0 text-[11px] text-muted-foreground',
+            isCompact ? 'truncate text-right' : 'break-words',
+            pulseClass
+          )}
+        >
+          {state.statusLabel}
+        </span>
+      ) : null}
+      {state.note ? (
+        <>
+          <UsageNoteInfo note={state.note} />
+          <span id={noteId} hidden>
+            {state.note}
+          </span>
+        </>
+      ) : null}
+      {p.provider === 'antigravity' && !p.usageMetadata?.chatBilledMethod ? (
+        <span
+          data-usage-placeholder=""
+          className={cn(
+            'w-9 shrink-0 text-right text-[12px] font-medium tabular-nums text-muted-foreground',
+            !isCompact && 'ml-auto',
+            pulseClass
+          )}
+        >
+          --
+        </span>
+      ) : null}
+      {showSignInAction ? (
+        <span
+          className={cn(
+            'shrink-0 rounded-md border border-border bg-secondary px-2.5 py-0.5 text-xs text-foreground',
+            !isCompact && p.provider !== 'antigravity' && 'ml-auto'
+          )}
+        >
+          {t('auto.components.status.bar.StatusBar.c35af53b73', 'Sign in')}
+        </span>
+      ) : null}
+    </>
+  ) : null
 
   return (
     <div data-usage-mode={mode} className="flex min-w-0 flex-1 flex-col gap-1">
@@ -155,47 +128,82 @@ export function UsageRow({
         <span className="flex size-5 shrink-0 items-center justify-center rounded-md border border-border bg-secondary">
           <ProviderIcon provider={p.provider} />
         </span>
-        <span className="min-w-0 shrink truncate text-[13px] font-medium text-foreground">
-          {name}
-          {plan ? <span className="font-normal text-muted-foreground"> · {plan}</span> : null}
+        <span
+          className={cn(
+            'flex shrink items-center gap-0.5 text-[13px] font-medium text-foreground',
+            // Why: a fixed minimum would leave a gap before the reset that follows a short name.
+            showDetails ? 'min-w-0' : 'min-w-14'
+          )}
+        >
+          <span className="truncate">
+            {name}
+            {plan ? <span className="font-normal text-muted-foreground"> · {plan}</span> : null}
+          </span>
+          {onRefresh ? (
+            <UsageRefreshButton
+              providerName={name}
+              isRefreshing={isRefreshing}
+              onRefresh={onRefresh}
+              stopRowEvents
+            />
+          ) : null}
         </span>
         {!hasUsage ? (
-          <>
-            <span className="min-w-0 truncate text-[11px] text-muted-foreground">
-              {state.statusLabel}
+          isCompact ? (
+            <span className="ml-auto flex min-w-0 items-center justify-end gap-2">
+              {statusContent}
             </span>
-            {showSignInAction ? (
-              <span className="ml-auto shrink-0 rounded-md border border-border bg-secondary px-2.5 py-0.5 text-xs text-foreground">
-                {t('auto.components.status.bar.StatusBar.c35af53b73', 'Sign in')}
+          ) : (
+            statusContent
+          )
+        ) : showDetails ? (
+          <>
+            {soonestReset ? (
+              <span
+                data-usage-reset
+                className={cn('shrink-0 text-[11px] text-muted-foreground', pulseClass)}
+              >
+                {soonestReset}
               </span>
             ) : null}
+            {action ? <span className="ml-auto shrink-0">{action}</span> : null}
           </>
-        ) : tightest ? (
-          <span className="ml-auto">
-            <UsageMetric
-              section={tightest}
-              label={tightest.label}
-              display={display}
-              showBar={false}
-            />
+        ) : (
+          <span className="ml-auto flex shrink-0 items-center gap-2">
+            {action}
+            <span className={pulseClass}>
+              <UsageRosterRowSummary p={p} display={display} now={now} />
+            </span>
           </span>
-        ) : reset ? (
-          <span className="shrink-0 text-[11px] text-muted-foreground">{reset}</span>
-        ) : null}
+        )}
       </div>
       {state.detail ? (
-        <span className="pl-[30px] text-[11px] text-muted-foreground">{state.detail}</span>
+        <span className="pl-[30px] text-[11px] break-words text-muted-foreground">
+          {state.detail}
+        </span>
       ) : null}
-      {hasUsage && mode === 'verbose' ? (
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 pl-[30px]">
-          {sections.map((section) => (
-            <UsageMetric
-              key={section.label}
-              section={section}
-              label={shortLabel(p, section)}
-              display={display}
-            />
-          ))}
+      {showDetails && sections.length > 0 ? (
+        <div className={cn('flex flex-wrap items-center gap-x-2.5 gap-y-1 pl-[30px]', pulseClass)}>
+          {sections.map((section) => {
+            const label = shortUsageLabel(p, section, false, t, poolContext)
+            const blocker = blocked?.get(section.window)
+            const title = formatScopedUsageTitle(p, { ...section, label }, display, t)
+            const reason = formatBlockedUsageReason(p, blocker, now, t)
+            return (
+              <DetailMetric
+                key={section.label}
+                section={section}
+                label={label}
+                display={display}
+                title={title && reason ? `${title}. ${reason}` : (reason ?? title)}
+                blocked={blocker !== undefined}
+              />
+            )
+          })}
+        </div>
+      ) : showDetails && p.prepaidBalance ? (
+        <div className={pulseClass}>
+          <PrepaidBalanceRosterSummary balance={p.prepaidBalance} />
         </div>
       ) : null}
     </div>
@@ -207,108 +215,123 @@ export function UsageRosterPanel({
   providers,
   display,
   statusBarUsageMode,
-  onStatusBarUsageModeChange,
   isRefreshing,
   onRefresh,
+  isProviderRefreshing,
+  onRefreshProvider,
   onOpenProvider,
   onSignIn,
   canSignIn,
   onManageAccounts,
   onUsageDetails,
+  actionsAvailable = true,
+  machine,
   renderRow
 }: {
   providers: ProviderRateLimits[]
   display: UsagePercentageDisplay
+  machine?: UsageMachineView
   statusBarUsageMode: StatusBarUsageMode
-  onStatusBarUsageModeChange: (mode: StatusBarUsageMode) => void
   isRefreshing: boolean
   onRefresh: () => void
+  isProviderRefreshing?: (provider: ProviderId) => boolean
+  onRefreshProvider?: (provider: ProviderId) => void
   onOpenProvider: (provider: ProviderId) => void
   onSignIn: (provider: ProviderId) => void
   canSignIn: (provider: ProviderId) => boolean
   onManageAccounts: () => void
+  actionsAvailable?: boolean
   onUsageDetails: () => void
   // Return null to use the default row instead of a host-supplied detail/account wrapper.
-  renderRow?: (p: ProviderRateLimits, row: React.ReactNode) => React.ReactNode
+  renderRow?: (
+    p: ProviderRateLimits,
+    row: React.ReactNode,
+    renderRowWithAction: (action: React.ReactNode) => React.ReactNode
+  ) => React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
+  const panelId = React.useId()
   // Why: one boundary-scheduled clock keeps every open row current without per-provider timers.
   const now = useResetCountdownClock(
-    providers.flatMap((provider) =>
-      usedSections(provider, t).map((section) => section.window.resetsAt)
-    )
+    providers.flatMap((provider) => {
+      const resets = getUsageWindowSections(provider).flatMap((section) =>
+        section.window ? [section.window.resetsAt] : []
+      )
+      const retryAtMs = provider.status === 'error' ? provider.usageMetadata?.retryAtMs : undefined
+      return typeof retryAtMs === 'number' && Number.isFinite(retryAtMs)
+        ? [...resets, retryAtMs]
+        : resets
+    })
   )
-  const sorted = [...providers].sort(
-    (a, b) => providerMaxUsed(usedSections(b, t)) - providerMaxUsed(usedSections(a, t))
+  // Why primary-only: a spent Fable/MCP window must not push a healthy provider to the top.
+  const sorted = sortUsageRosterProviders(providers)
+
+  const refreshContext = React.useMemo(
+    () =>
+      actionsAvailable && onRefreshProvider
+        ? {
+            onRefreshProvider,
+            isProviderRefreshing: isProviderRefreshing ?? (() => false)
+          }
+        : null,
+    [actionsAvailable, onRefreshProvider, isProviderRefreshing]
   )
 
+  const showMachineSwitcher =
+    machine !== undefined && (machine.hasOtherMachines || machine.pickedHostId !== null)
+
   return (
-    <div className="w-[360px] text-xs">
-      <div className="flex items-center justify-between px-3.5 pb-2 pt-3">
-        <span className="text-[13px] font-semibold text-foreground">
-          {t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')}
-        </span>
-        <div className="flex items-center gap-2 text-muted-foreground">
-          <span className="text-[11px]">
-            {t('auto.components.status.bar.UsageRosterPanel.allAgents', 'all agents')}
+    <div className="@container w-full text-xs">
+      <div className="flex items-center justify-between gap-2 px-3.5 pb-2 pt-3">
+        <div className="flex min-w-0 flex-1 items-center gap-1.5 text-muted-foreground">
+          <span className="shrink-0 text-[13px] font-semibold text-foreground">
+            {t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')}
           </span>
-          <DropdownMenuItem
-            onSelect={(event) => {
-              event.preventDefault()
-              onRefresh()
-            }}
-            aria-label={t('auto.components.status.bar.StatusBar.3325d996cb', 'Refresh rate limits')}
-            className="size-5 justify-center p-0"
-          >
-            <RefreshCw size={12} className={isRefreshing ? 'animate-spin' : ''} />
-          </DropdownMenuItem>
-        </div>
-      </div>
-      {/* Keep the density picker in the popover so both usage modes are discoverable. */}
-      <div className="px-3.5 pb-2.5">
-        <SettingsSegmentedControl<StatusBarUsageMode>
-          value={statusBarUsageMode}
-          onChange={onStatusBarUsageModeChange}
-          ariaLabel={t(
-            'auto.components.status.bar.UsageRosterPanel.footerDetailAria',
-            'Usage footer detail'
+          {showMachineSwitcher && machine ? (
+            <UsageMachineSwitcher machine={machine} />
+          ) : (
+            <span className="truncate text-[11px]">
+              · {t('auto.components.status.bar.UsageRosterPanel.allAgents', 'all agents')}
+            </span>
           )}
-          size="sm"
-          equalWidth
-          options={[
-            {
-              value: 'verbose',
-              label: t('auto.components.status.bar.UsageRosterPanel.detailed', 'Detailed'),
-              tooltip: t(
-                'auto.components.status.bar.UsageRosterPanel.detailedTooltip',
-                'Full usage with bars, labels, and percentages'
-              )
-            },
-            {
-              value: 'compact',
-              label: t('auto.components.status.bar.UsageRosterPanel.compact', 'Compact'),
-              tooltip: t(
-                'auto.components.status.bar.UsageRosterPanel.compactTooltip',
-                'Condensed usage: one summary per provider'
-              )
-            }
-          ]}
-        />
+        </div>
+        <div className="flex shrink-0 items-center gap-0.5">
+          <UsageHeaderRefreshButton
+            disabled={!actionsAvailable}
+            isRefreshing={isRefreshing}
+            onRefresh={onRefresh}
+          />
+          <UsageOptionsMenu />
+        </div>
       </div>
       <div className="border-t border-border/70" />
       {sorted.map((p) => {
-        const state = getUsageRosterRowState(p, usedSections(p, t).length > 0, t)
-        const showSignInAction = state.kind === 'sign-in' && canSignIn(p.provider)
-        const rowNode = (
+        const hasAnyWindow = hasUsageData(p)
+        const state = getUsageRosterRowState(p, hasAnyWindow, t, statusBarUsageMode)
+        const showSignInAction =
+          actionsAvailable && state.kind === 'sign-in' && canSignIn(p.provider)
+        const noteId = state.note ? `${panelId}-note-${p.provider}` : undefined
+        const providerRefreshing = isProviderRefreshing?.(p.provider) ?? false
+        const showRowRefresh =
+          actionsAvailable &&
+          !showSignInAction &&
+          Boolean(onRefreshProvider) &&
+          needsUsageRefresh(p, now)
+        const buildRow = (action?: React.ReactNode): React.ReactNode => (
           <UsageRow
+            noteId={noteId}
             p={p}
             display={display}
             state={state}
             showSignInAction={showSignInAction}
             now={now}
             mode={statusBarUsageMode}
+            onRefresh={showRowRefresh ? () => onRefreshProvider?.(p.provider) : undefined}
+            isRefreshing={providerRefreshing}
+            action={action}
           />
         )
+        const rowNode = buildRow()
         if (showSignInAction) {
           return (
             <DropdownMenuItem
@@ -320,13 +343,19 @@ export function UsageRosterPanel({
             </DropdownMenuItem>
           )
         }
-        const custom = renderRow?.(p, rowNode)
+        const custom = actionsAvailable ? renderRow?.(p, rowNode, buildRow) : null
         if (custom) {
-          return <React.Fragment key={p.provider}>{custom}</React.Fragment>
+          return (
+            <UsageProviderRefreshContext.Provider key={p.provider} value={refreshContext}>
+              {custom}
+            </UsageProviderRefreshContext.Provider>
+          )
         }
         return (
           <DropdownMenuItem
             key={p.provider}
+            aria-describedby={noteId}
+            disabled={!actionsAvailable}
             onSelect={() => onOpenProvider(p.provider)}
             className="w-full cursor-pointer rounded-none px-3.5 py-2.5"
           >
@@ -336,6 +365,7 @@ export function UsageRosterPanel({
       })}
       <div className="border-t border-border/70" />
       <DropdownMenuItem
+        disabled={!actionsAvailable}
         onSelect={onUsageDetails}
         className="w-full cursor-pointer justify-between rounded-none px-3.5 py-2.5 text-[13px] text-foreground"
       >
@@ -343,6 +373,7 @@ export function UsageRosterPanel({
         <ChevronRight size={14} className="text-muted-foreground" />
       </DropdownMenuItem>
       <DropdownMenuItem
+        disabled={!actionsAvailable}
         onSelect={onManageAccounts}
         className="w-full cursor-pointer justify-between rounded-none px-3.5 py-2.5 text-[13px] text-foreground"
       >

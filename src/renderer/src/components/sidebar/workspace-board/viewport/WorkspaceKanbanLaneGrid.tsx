@@ -8,7 +8,7 @@ import React, {
   useState
 } from 'react'
 import { useVirtualizer, type Range } from '@tanstack/react-virtual'
-import type { Repo } from '../../../../../../shared/repo-types'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type {
   WorkspaceStatus,
   WorkspaceStatusDefinition,
@@ -189,8 +189,6 @@ export default function WorkspaceKanbanLaneGrid({
         return (
           <div
             key={virtualLane.key}
-            ref={laneVirtualizer.measureElement}
-            data-index={virtualLane.index}
             className="absolute left-0 top-0 h-full"
             style={{
               width: `${columnWidth}px`,

@@ -1,12 +1,18 @@
 import { agentNoUpdateLabel } from '../../../../../src/shared/agent-status/presentation/agent-row-decay-state'
+import { MobileForkMarkedName } from '../../../session/fork/MobileForkMarkedName'
+import { mobileForkAccessibleName } from '../../../session/fork/mobile-fork-marked-name'
 import { memo, type ReactNode } from 'react'
+import { Bell } from 'lucide-react-native'
+import { listedAgentVerdict } from '../../../agents/agent-list-rows'
+import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { Pressable, Text, View } from 'react-native'
-import type { RuntimeWorktreeAgentRow } from '../../../../../src/shared/runtime-worktree-contracts'
-import { withoutNativeChatVisualDirectiveLines } from '../../../../../src/shared/native-chat/native-chat-visual-directive'
-import { colors, spacing, pressedStyle } from '../../../theme/mobile-theme'
-import { themedStyleSheet } from '../../../theme/themed-styles'
-import { useMobileColorScheme } from '../../../theme/use-mobile-color-scheme'
+import type { RuntimeWorktreeAgentRow } from '../../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
+import { withoutNativeChatVisualDirectiveLines } from '../../../../../src/shared/native-chat/visuals/native-chat-visual-directive'
+import { spacing, pressedStyle } from '../../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
+import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import {
+  agentDisplayForkedLead,
   agentDisplayLabel,
   agentDotState,
   agentRowTimeAt,
@@ -44,7 +50,9 @@ function WorktreeAgentRowComponent({
   onLongPress,
   trailing
 }: Props) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
   const dotState = childRow?.displayState ?? agentDotState(agent, now)
   // Visuals render only in transcript; row keeps surrounding prose and treats visual-only reply as empty.
   const reply = agent.lastAssistantMessage
@@ -52,9 +60,11 @@ function WorktreeAgentRowComponent({
     reply
       ? { ...agent, lastAssistantMessage: withoutNativeChatVisualDirectiveLines(reply) }
       : agent,
-    now
+    now,
+    t
   )
-  const childText = childRow ? mobileAgentChildRowText(childRow, now) : null
+  const forkedLead = agentDisplayForkedLead(agent, label)
+  const childText = childRow ? mobileAgentChildRowText(childRow, now, t) : null
   const timeAt = childRow ? childRow.firstObservedAt : agentRowTimeAt(agent)
   // Like desktop, a silent row reports how long since its last update, not when its turn began.
   const ts =
@@ -62,7 +72,7 @@ function WorktreeAgentRowComponent({
       ? ''
       : !childRow && dotState === 'unverifiable'
         ? agentNoUpdateLabel(agent, now)
-        : formatTimeAgo(timeAt, now)
+        : formatTimeAgo(timeAt, now, t)
 
   const content = (
     <View style={[styles.row, { paddingLeft: depth * AGENT_ROW_INDENT_PER_DEPTH }]}>
@@ -71,16 +81,37 @@ function WorktreeAgentRowComponent({
       {!childRow && agent.agentType ? (
         <MobileAgentIcon agentId={agent.agentType} size={13} />
       ) : null}
-      <Text style={[styles.label, unvisited && styles.labelUnvisited]} numberOfLines={1}>
+      <Text
+        style={[styles.label, unvisited && styles.labelUnvisited]}
+        numberOfLines={1}
+        accessibilityLabel={
+          !childText && forkedLead
+            ? `${mobileForkAccessibleName(forkedLead.name, t)}${forkedLead.rest}`
+            : undefined
+        }
+      >
         {childText ? (
           <>
             {childText.lead}
             {childText.trail ? ` · ${childText.trail}` : ''}
           </>
+        ) : forkedLead ? (
+          <>
+            <MobileForkMarkedName name={forkedLead.name} />
+            {forkedLead.rest}
+          </>
         ) : (
           label
         )}
       </Text>
+      {!childRow && listedAgentVerdict(agent)?.unread ? (
+        <Bell
+          size={12}
+          color={colors.statusAmber}
+          fill={colors.statusAmber}
+          accessibilityLabel={t('agents.list.unread', 'Unread')}
+        />
+      ) : null}
       {trailing}
       <Text style={styles.time}>{ts}</Text>
     </View>
@@ -106,7 +137,7 @@ function WorktreeAgentRowComponent({
 
 export const WorktreeAgentRow = memo(WorktreeAgentRowComponent)
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
