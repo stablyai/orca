@@ -70,8 +70,8 @@ export function useAiVaultSessionRefresh(
   requestTokenRef.current ??= createBrowserUuid()
   const refreshIdRef = useRef(0)
   const refreshInFlightRef = useRef(false)
-  const pendingRef = useRef<AiVaultPendingRefresh>(undefined!)
-  pendingRef.current ??= new AiVaultPendingRefresh()
+  // One queue per mount; created once, never replaced.
+  const [pending] = useState(() => new AiVaultPendingRefresh())
   const conditionalSnapshotRef = useRef<(AiVaultConditionalSnapshot & { scopeKey: string }) | null>(
     null
   )
@@ -170,7 +170,7 @@ export function useAiVaultSessionRefresh(
       }
       // Queue scope changes during an in-flight scan so the new view still refreshes.
       if (refreshInFlightRef.current) {
-        pendingRef.current.queue(args, cachedResult !== null)
+        pending.queue(args, cachedResult !== null)
         if (args.force === true && args.background !== true) {
           void window.api.aiVault
             .cancelListSessions({ requestToken: requestTokenRef.current })
@@ -235,14 +235,14 @@ export function useAiVaultSessionRefresh(
         if (mountedRef.current && refreshIdRef.current === refreshId) {
           setLoading(false)
         }
-        const queued = mountedRef.current ? pendingRef.current.take() : null
+        const queued = mountedRef.current ? pending.take() : null
         if (queued) {
           void refresh(queued)
         }
       }
       // Read changing scope through refs; recursion requires a stable refresh identity.
     },
-    [applyScan, currentScanScopeKey]
+    [applyScan, currentScanScopeKey, pending]
   )
 
   useEffect(() => {
@@ -252,18 +252,18 @@ export function useAiVaultSessionRefresh(
       mountedRef.current = false
       partialStateRef.current = null
       publicationGate.cancel()
-      pendingRef.current.clear()
+      pending.clear()
       refreshIdRef.current += 1
       refreshInFlightRef.current = false
       // The scan keeps running so the host caches it; the next visit joins it rather than restarting.
     }
-  }, [])
+  }, [pending])
 
   // Panel entry reuses the renderer result, else paints the last list while the host answers.
   useEffect(() => {
     partialStateRef.current = null
     publicationGateRef.current.cancel()
-    pendingRef.current.clear()
+    pending.clear()
     if (refreshInFlightRef.current) {
       void window.api.aiVault.cancelListSessions({
         requestToken: requestTokenRef.current
@@ -275,7 +275,7 @@ export function useAiVaultSessionRefresh(
       reuseLoadedDepth: true,
       poll: !isAiVaultScopeListAskedByPerson(executionHostScope)
     })
-  }, [associations, executionHostScope, refresh, scanScopeKey])
+  }, [associations, executionHostScope, pending, refresh, scanScopeKey])
 
   useAiVaultPartialSessions({
     executionHostScope,
