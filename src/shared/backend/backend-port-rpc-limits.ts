@@ -37,13 +37,14 @@ function validateLimit(limit: number, label: string): number {
 }
 
 function unrefTimer(timer: ReturnType<typeof setTimeout>): void {
+  const handle: unknown = timer
   if (
-    typeof timer === 'object' &&
-    timer !== null &&
-    'unref' in timer &&
-    typeof timer.unref === 'function'
+    typeof handle === 'object' &&
+    handle !== null &&
+    'unref' in handle &&
+    typeof handle.unref === 'function'
   ) {
-    timer.unref()
+    handle.unref()
   }
 }
 
