@@ -3,6 +3,7 @@ import type { Translate } from '@/i18n/use-translate'
 import type { Automation } from '../../../../../shared/automations/automation-definition'
 import type { AutomationUsageSummary } from '../../../../../shared/automations/history/automation-usage-summary'
 import {
+  hasPromptCacheHeadline,
   hasPromptCacheRuns,
   mergePromptCacheSummaries,
   promptCacheHitRate,
@@ -18,6 +19,13 @@ export function formatPromptCacheRate(bucket: PromptCacheBucket): string {
   return rate === null ? '—' : `${Math.round(rate * 100)}%`
 }
 
+/** Tokens saved, or a dash when no headline run was measured (unknown is not zero). */
+export function formatPromptCacheSaved(summary: PromptCacheSummary, intlLocale?: string): string {
+  return hasPromptCacheHeadline(summary)
+    ? formatAutomationTokens(promptCacheTokensSaved(summary), intlLocale)
+    : '—'
+}
+
 export function formatPromptCacheFloor(intlLocale?: string): string {
   return formatAutomationTokens(PROMPT_CACHE_HEADLINE_MIN_PROMPT_TOKENS, intlLocale)
 }
@@ -25,12 +33,17 @@ export function formatPromptCacheFloor(intlLocale?: string): string {
 /** One cell's headline: the first-run rate, else the resumed one; short runs only in the detail. */
 export function promptCacheCellText(
   summary: PromptCacheSummary | undefined,
+  /** Runs in the history, measured or not: runs without cache numbers are unknown, not none. */
+  runCount: number,
   t: Translate = translate,
   intlLocale?: string
 ): { value: string; detail: string | null } {
   if (!summary || !hasPromptCacheRuns(summary)) {
     return {
-      value: t('auto.components.automations.promptCache.noRuns', 'No runs'),
+      value:
+        runCount > 0
+          ? t('auto.components.automations.promptCache.unknown', 'Unknown')
+          : t('auto.components.automations.promptCache.noRuns', 'No runs'),
       detail: null
     }
   }
@@ -82,7 +95,12 @@ export type AutomationPromptCacheRow = {
 
 /** A bot's automations count as the bot; any other automation stands alone. */
 export function automationPromptCacheRows(
-  rows: readonly { automation: Automation; usageSummary: AutomationUsageSummary | null }[],
+  rows: readonly {
+    /** The row's host-qualified key: two hosts may hold automations with one id. */
+    key: string
+    automation: Automation
+    usageSummary: AutomationUsageSummary | null
+  }[],
   botName: (botId: string) => string | null
 ): { rows: AutomationPromptCacheRow[]; total: PromptCacheSummary } {
   const grouped = new Map<
@@ -91,13 +109,13 @@ export function automationPromptCacheRows(
       summaries: PromptCacheSummary[]
     }
   >()
-  for (const { automation, usageSummary } of rows) {
+  for (const { key: rowKey, automation, usageSummary } of rows) {
     const summary = usageSummary?.promptCache
     if (!summary || !hasPromptCacheRuns(summary)) {
       continue
     }
     const botId = automation.bot?.botId
-    const key = botId ? `bot:${botId}` : `automation:${automation.id}`
+    const key = botId ? `bot:${botId}` : `automation:${rowKey}`
     const entry = grouped.get(key) ?? {
       key,
       kind: botId ? ('bot' as const) : ('automation' as const),
