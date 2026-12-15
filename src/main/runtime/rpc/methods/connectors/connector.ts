@@ -27,6 +27,9 @@ import { CONNECTOR_REACT_METHOD } from '../connector-react'
 import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { CONNECTOR_LEAVE_THREAD_METHOD } from '../connector-leave-thread'
 import { splitSlackHtmlReply } from '../../../../../shared/connectors/slack-html-reply'
+import { connectorReviewText } from '../../../../../shared/connector-review-text'
+import type { ReplyTarget } from '../../../../external-conversations/external-conversation-types'
+import { parseTelegramConversationExternalId } from '../../../../telegram/telegram-addressing'
 import type { ConnectorCloudFeature } from '../../../../../shared/connector-cloud-features'
 import { botOfSession } from '../../../../bots/bot-session-tabs'
 import { botSessionAgent } from '../../../../bots/bot-preamble'
@@ -45,7 +48,7 @@ export function requireSeam(
 }
 
 export const CONNECTOR_METHODS = [
-  // `orca bot reply`: the calling pane names its cloud conversation and turn; Orca Cloud posts it.
+  // `orca bot reply`: the calling pane names its conversation and turn.
   defineMethod({
     name: 'connector.reply',
     permission: 'workspace',
@@ -65,6 +68,15 @@ export const CONNECTOR_METHODS = [
       )
       if (botRefusal) {
         throw new Error(botRefusal)
+      }
+      if (target.key.source === 'telegram') {
+        return replyInTelegram(
+          context.runtime,
+          paneKey,
+          replyId,
+          review ? connectorReviewText(text, review) : text,
+          target
+        )
       }
       const conversation = cloudConversation(target.key)
       if (!conversation) {
@@ -179,6 +191,41 @@ export const CONNECTOR_METHODS = [
   CONNECTOR_REACT_METHOD,
   CONNECTOR_LEAVE_THREAD_METHOD
 ]
+
+/** Telegram is a local connector: the host's own bridge posts, as scheduled replies do. */
+async function replyInTelegram(
+  runtime: OrcaRuntimeService,
+  paneKey: string,
+  replyId: string,
+  text: string,
+  target: ReplyTarget
+): Promise<{ status: 'posted'; place: string }> {
+  if (target.turnId === null) {
+    throw new Error('no_current_turn')
+  }
+  const telegram = runtime.telegramHost
+  const address = parseTelegramConversationExternalId(target.key.externalId)
+  const credential = address && telegram?.getCredential(address.telegramBotId)
+  if (!telegram || !credential) {
+    throw new Error('connector_not_connected')
+  }
+  if (credential.botId !== target.bot?.botId) {
+    throw new Error('not_this_bots_conversation')
+  }
+  const refused = connectorPostAttempts.attempted(paneKey, replyId, target.key.externalId)
+  const delivered = await telegram.deliverScheduledReply(target.key.externalId, text).catch(() => {
+    console.warn('[telegram] bot reply delivery failed')
+    return 'uncertain' as const
+  })
+  if (delivered === false) {
+    refused()
+    throw new Error('connector_not_connected')
+  }
+  if (delivered === 'uncertain') {
+    throw new Error('connector_unavailable')
+  }
+  return { status: 'posted', place: target.place }
+}
 
 /** Whether the chat's running turn answered a message of `conversation`, checked on the journal
  *  reader (opener first, stopping at the first matching steer); false when no turn runs. */
