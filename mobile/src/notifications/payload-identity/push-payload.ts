@@ -1,3 +1,6 @@
+import type { MobilePushPrompt } from '../../../../src/shared/notifications/mobile-push-contract'
+import { readPushPrompt } from '../prompt-actions/prompt-action-choice'
+
 // APNs nests custom fields under orca; FCM data is flat/string-valued. Read both and coerce numeric fields.
 export type OrcaPushPayload = {
   readonly kind?: 'alert' | 'dismiss'
@@ -10,6 +13,7 @@ export type OrcaPushPayload = {
   readonly executionHost?: string
   readonly source?: string
   readonly agentState?: string
+  readonly prompt?: MobilePushPrompt
 }
 
 function readString(value: unknown): string | undefined {
@@ -32,6 +36,7 @@ export function readOrcaPushPayload(data: unknown): OrcaPushPayload | null {
   if (!hostFingerprint) {
     return null
   }
+  const prompt = readPushPrompt(record.prompt)
   return {
     hostFingerprint,
     ...(record.kind === 'dismiss' || record.kind === 'alert' ? { kind: record.kind } : {}),
@@ -42,6 +47,7 @@ export function readOrcaPushPayload(data: unknown): OrcaPushPayload | null {
     worktreeId: readString(record.worktreeId),
     executionHost: readString(record.executionHost),
     source: readString(record.source),
-    agentState: readString(record.agentState)
+    agentState: readString(record.agentState),
+    ...(prompt ? { prompt } : {})
   }
 }

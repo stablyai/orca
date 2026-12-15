@@ -1298,6 +1298,14 @@
     "desktopChannel": {
       "silentName": "Orca silent notifications",
       "name": "Desktop Notifications"
+    },
+    "promptActions": {
+      "allow": "Allow",
+      "deny": "Deny",
+      "open": "Open on phone",
+      "failedTitle": "Orca could not answer",
+      "needsPhone": "Open Orca to answer this one.",
+      "unreachable": "Could not reach your computer. Open Orca to answer."
     }
   },
   "onboarding": {

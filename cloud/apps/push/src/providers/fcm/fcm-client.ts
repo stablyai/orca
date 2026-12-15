@@ -45,6 +45,8 @@ export function fcmMessageBody(input: {
               title: delivery.title,
               message: delivery.body,
               tag: delivery.collapseId,
+              // Expo reads categoryId to attach the Allow/Deny buttons it registered on the phone.
+              ...(delivery.orca.category ? { categoryId: delivery.orca.category } : {}),
               channelId: delivery.sound === false ? `${input.channelId}-silent` : input.channelId,
               ...(delivery.sound === false ? { sound: '' } : {})
             })
