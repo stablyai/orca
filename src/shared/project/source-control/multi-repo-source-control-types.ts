@@ -24,6 +24,7 @@ export type MultiRepoRepositoryStatus = {
   relativePath: string
   displayName: string
   memberId?: string
+  baseRef?: string
   statusToken?: string
   branch: string | null
   upstream: string | null

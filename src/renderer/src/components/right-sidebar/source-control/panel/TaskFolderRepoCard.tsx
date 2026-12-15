@@ -67,6 +67,10 @@ export function TaskFolderRepoCard({
   const isExpanded = expandedOverride ?? defaultExpanded
   const branch =
     repo.branch ?? (!repo.error ? t('sourceControl.multiRepo.detachedHead', 'Detached HEAD') : null)
+  const base = repo.baseRef?.replace(/^refs\/(?:heads|remotes)\//, '')
+  const baseLabel = base
+    ? t('sourceControl.multiRepo.createdFrom', 'Created from {{base}}', { base })
+    : t('sourceControl.multiRepo.baseUnknown', 'Creation base unknown')
   return (
     <section>
       <div className="group/repo flex items-center gap-1.5 bg-muted/20 px-3 py-1.5 hover:bg-accent/40">
@@ -84,7 +88,7 @@ export function TaskFolderRepoCard({
         <button
           type="button"
           aria-expanded={isExpanded}
-          title={[repo.rootPath, branch].filter(Boolean).join(' · ')}
+          title={[repo.rootPath, branch, baseLabel].filter(Boolean).join(' · ')}
           onClick={() => setExpandedOverride(!isExpanded)}
           className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
         >
@@ -93,21 +97,28 @@ export function TaskFolderRepoCard({
           ) : (
             <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
           )}
-          <span className="flex min-w-0 flex-1 flex-col @min-[260px]:flex-row @min-[260px]:items-center @min-[260px]:gap-1.5">
-            <span className="truncate text-xs font-semibold text-foreground">
-              {repo.displayName}
-            </span>
-            {branch ? (
-              <span
-                title={branch}
-                className="flex min-w-0 items-center gap-1 text-2xs text-muted-foreground @min-[260px]:max-w-1/2"
-              >
-                <span aria-hidden className="hidden @min-[260px]:inline">
-                  ·
-                </span>
-                <span className="truncate">{branch}</span>
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="flex min-w-0 flex-1 flex-col @min-[260px]:flex-row @min-[260px]:items-center @min-[260px]:gap-1.5">
+              <span className="truncate text-xs font-semibold text-foreground">
+                {repo.displayName}
               </span>
-            ) : null}
+              {branch ? (
+                <span
+                  title={branch}
+                  className="flex min-w-0 items-center gap-1 text-2xs text-muted-foreground @min-[260px]:max-w-1/2"
+                >
+                  <span aria-hidden className="hidden @min-[260px]:inline">
+                    ·
+                  </span>
+                  <span className="truncate">{branch}</span>
+                </span>
+              ) : null}
+            </span>
+            {!repo.error && (
+              <span title={baseLabel} className="truncate text-2xs text-muted-foreground">
+                {baseLabel}
+              </span>
+            )}
           </span>
         </button>
 

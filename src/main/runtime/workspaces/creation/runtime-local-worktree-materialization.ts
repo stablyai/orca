@@ -91,6 +91,7 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
         plan: args.multiMemberPlan,
         taskRootPath: args.taskFolderRootPath,
         anchorCheckoutPath: created.path,
+        anchorBaseRef: checkoutExistingBranch ? undefined : (remoteTrackingBase?.ref ?? baseBranch),
         branchName,
         refreshRemoteBase: settings.refreshLocalBaseRefOnWorktreeCreate,
         memberBaseBranches: request.memberBaseBranches

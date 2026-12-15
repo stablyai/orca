@@ -229,20 +229,35 @@ async function resolveTaskFolderMemberBaseRef(args: MemberBase): Promise<string 
   return undefined
 }
 
+// A symbolic HEAD can move to another branch after creation. Persist its target instead.
+export async function taskFolderCreationBase(
+  repoPath: string,
+  requested = 'HEAD'
+): Promise<string | undefined> {
+  const resolve = (flags: string[], rev: string) =>
+    runTaskFolderGit(repoPath, ['rev-parse', '--verify', ...flags, '--end-of-options', rev]).catch(
+      () => undefined
+    )
+  const ref = await resolve(['--symbolic-full-name'], requested)
+  return ref?.startsWith('refs/') ? ref : resolve([], `${requested}^{commit}`)
+}
+
 export async function addTaskFolderGitMember(
   args: MemberBase & {
     branchName: string
     checkoutPath: string
     rollbacks: TaskFolderRollbackItem[]
   }
-): Promise<void> {
+): Promise<string | undefined> {
   const branch = assertSafeGitArg(args.branchName, 'branch')
   if (await taskFolderBranchExists(args.repoPath, branch)) {
     throw new Error(
       `Branch "${branch}" already exists in "${args.memberDisplayName}". Choose a different branch name.`
     )
   }
-  const base = await resolveTaskFolderMemberBaseRef(args)
+  const requested = await resolveTaskFolderMemberBaseRef(args)
+  const start = await taskFolderCreationBase(args.repoPath, requested)
+  const base = start ?? requested
   const distro = parseWslUncPath(args.repoPath)?.distro
   const { statPath } = getLocalWorktreePathAccess(
     distro ? { wslDistro: distro } : {},
@@ -293,4 +308,5 @@ export async function addTaskFolderGitMember(
       { ...options, remoteTrackingBase: remoteTrackingBase ?? undefined }
     )
   }
+  return start
 }

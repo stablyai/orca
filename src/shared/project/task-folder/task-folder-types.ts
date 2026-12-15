@@ -41,6 +41,8 @@ export type TaskFolderMemberCheckout = {
   relativePath: string
   repoId?: string
   branch?: string
+  /** Resolved starting ref when Orca created this branch. Never inferred from later project settings. */
+  baseRef?: string
   /** Canonical Git administrative directory (`git rev-parse --git-dir`) captured when created; verified before teardown. */
   gitdirPath?: string
   /** Device+inode stamp (`dev:ino`) of the checkout's `.git` marker file captured at creation; distinguishes reused gitdirs. */
