@@ -6,6 +6,27 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+it('keeps an imported conversation on its original thread until an external writer releases it', async () => {
+  const { connect } = fakeCodex('ends', 'exited', true, { rejectOtherWriters: true })
+  const desktop = await connect(launch())
+  const threadId = await startThread(desktop)
+  const orca = await connect(launch())
+  const waiting = Promise.withResolvers<void>()
+  const open = openCodexThread(
+    orca,
+    { cwd: '/work', resumeThreadId: threadId },
+    null,
+    new AbortController().signal,
+    async () => {
+      waiting.resolve()
+      return true
+    }
+  )
+  await waiting.promise
+  await desktop.request('thread/unsubscribe', { threadId })
+  await expect(open).resolves.toMatchObject({ threadId })
+})
+
 it('retries a refused resume when the previous lease finishes unloading the thread', async () => {
   vi.useFakeTimers()
   const { servers, pool } = fakeCodex('ends', 'exited', true, { deferUnloads: true })

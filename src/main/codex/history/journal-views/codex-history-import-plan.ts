@@ -15,7 +15,7 @@ import type { AgentSessionJournalReads } from '../../../native-chat/agent-sessio
 import { createJournalHistoryItems } from '../../../native-chat/agent-session-journal/journal-history-items'
 import { codexHelperRowLinkage, type CodexHistoryHelper } from './codex-history-helper-import'
 import type { CodexThreadItem } from '../../structured/items/codex-thread-item-identity'
-import { codexHistoryItemKeys } from './codex-history-item-keys'
+import { codexHistoryItemKeys, historyTurnIdentity } from './codex-history-item-keys'
 import {
   continuedOutsideRecordId,
   createHistoryCatchUpBatch
@@ -28,10 +28,7 @@ import {
   historicalTurnLifecycle
 } from '../../structured/journal/codex-structured-journal-translation-restore'
 import { agentJournalTurnBody as codexTurnLifecycleBody } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import {
-  codexTurnLifecycleIdentity,
-  reviseCodexTurnRow
-} from '../../structured/journal/codex-structured-journal-translation-turns'
+import { reviseCodexTurnRow } from '../../structured/journal/codex-structured-journal-translation-turns'
 import { codexCompactionKey } from '../../structured/journal/codex-structured-journal-compactions'
 import { readCodexSubagentAnnouncements } from '../../structured/background-work/codex-subagent-activity'
 import {
@@ -43,6 +40,7 @@ import {
 export function createCodexHistoryImportPlan(input: {
   sessionId: string
   threadId: string
+  unfinishedImports?: ReadonlySet<string>
   epoch: string
   reads: Pick<AgentSessionJournalReads, 'historyItems'>
   subagentExecutions?: CodexSubagentExecutions
@@ -77,7 +75,7 @@ export function createCodexHistoryImportPlan(input: {
       observations.release()
       return
     }
-    const identity = codexTurnLifecycleIdentity(input.sessionId, turn.id)
+    const identity = historyTurnIdentity(input, turn.id)
     const helperScope = helper?.turnScope(turn.source.startedAt)
     const scope: AgentJournalTurnScope = helperScope ?? { kind: 'turn', turnItemId: turn.key }
     const live = input.liveTurns === true && turn.reported === 'inProgress'
@@ -96,8 +94,9 @@ export function createCodexHistoryImportPlan(input: {
     let changed = false
     let compacted = false
     const outside =
-      ![...turn.items.values()].some(({ native }) => native) ||
-      [...turn.items.values()].some(({ item, native }) => item.type === 'userMessage' && !native)
+      !input.unfinishedImports?.has(turn.id) &&
+      (![...turn.items.values()].some(({ native }) => native) ||
+        [...turn.items.values()].some(({ item, native }) => item.type === 'userMessage' && !native))
     const append = (
       identity: AgentJournalItemIdentity,
       given: AgentJournalItemBody,
@@ -226,7 +225,8 @@ export function createCodexHistoryImportPlan(input: {
           item,
           saved,
           false,
-          (id) => helpers.label(id) ?? input.subagentExecutions?.label(id) ?? null
+          (id) => helpers.label(id) ?? input.subagentExecutions?.label(id) ?? null,
+          input.unfinishedImports?.has(turn.id)
         )
       }
       if (!translated) {

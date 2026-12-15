@@ -112,6 +112,33 @@ export function nativeChatTurnBarRows(
 export function nativeChatTurnDrawOrder(
   messages: readonly NativeChatTurnRow[],
   turnKeys: readonly (string | undefined)[],
+  openers: ReadonlySet<string>,
+  items?: readonly AgentJournalRenderItem[]
+): number[] | null {
+  const recovered = new Set<string>()
+  for (const item of items ?? []) {
+    if (item.body.kind === 'message' && item.body.recoveredTurnReply) {
+      recovered.add(item.itemId)
+    }
+  }
+  if (recovered.size) {
+    // Place recovered replies before resolving sends queued during the preceding turn.
+    const grouped = recoveredReplyOrder(messages, turnKeys, recovered)
+    if (grouped) {
+      const queued = queuedOpenerOrder(
+        grouped.map((index) => messages[index]!),
+        grouped.map((index) => turnKeys[index]),
+        openers
+      )
+      return queued ? queued.map((index) => grouped[index]!) : grouped
+    }
+  }
+  return queuedOpenerOrder(messages, turnKeys, openers)
+}
+
+function queuedOpenerOrder(
+  messages: readonly NativeChatTurnRow[],
+  turnKeys: readonly (string | undefined)[],
   openers: ReadonlySet<string>
 ): number[] | null {
   const opensTurn = (index: number): boolean =>
@@ -184,6 +211,31 @@ export function nativeChatTurnDrawOrder(
     ...(moved.has(index) ? [] : [index]),
     ...(movedAfter.get(index) ?? [])
   ])
+}
+
+function recoveredReplyOrder(
+  messages: readonly NativeChatTurnRow[],
+  turnKeys: readonly (string | undefined)[],
+  recovered: ReadonlySet<string>
+): number[] | null {
+  const groups: number[][] = []
+  const lastGroup = new Map<string, number[]>()
+  let moved = false
+  for (const [index, message] of messages.entries()) {
+    const turn = turnKeys[index]
+    const anchor = turn !== undefined && lastGroup.get(turn)
+    if (anchor && recovered.has(message.id)) {
+      anchor.push(index)
+      moved ||= anchor !== groups.at(-1)
+      continue
+    }
+    const group = [index]
+    groups.push(group)
+    if (turn !== undefined) {
+      lastGroup.set(turn, group)
+    }
+  }
+  return moved ? groups.flat() : null
 }
 
 /** `rows` in the transcript's draw order. */

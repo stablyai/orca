@@ -111,3 +111,68 @@ export function codexLegacyMirrorRecords() {
     }
   ]
 }
+
+export async function writeIncompleteCodexRollout(
+  root: string,
+  threadId: string,
+  startedAt: number,
+  messages: {
+    type: string
+    id: string
+    text?: string
+    phase?: string
+    content?: { type: string; text: string }[]
+  }[],
+  secondImported: boolean
+) {
+  function rolloutTurn(turnId: string, start: number, entries: typeof messages) {
+    return [
+      {
+        type: 'event_msg',
+        payload: { type: 'task_started', turn_id: turnId, started_at: start }
+      },
+      ...entries.map((item) => ({
+        type: 'event_msg',
+        payload: {
+          type: 'item_completed',
+          thread_id: threadId,
+          turn_id: turnId,
+          item:
+            item.type === 'userMessage'
+              ? { ...item, type: 'UserMessage' }
+              : { ...item, type: 'AgentMessage', content: [{ type: 'Text', text: item.text }] }
+        }
+      }))
+    ]
+  }
+  const records = [
+    { type: 'session_meta', payload: { id: threadId, history_mode: 'paginated' } },
+    ...rolloutTurn('turn-1', startedAt, messages),
+    ...(secondImported
+      ? [
+          ...rolloutTurn('turn-2', startedAt + 100, [
+            { type: 'userMessage', id: 'u-2', content: [{ type: 'text', text: 'ask 2' }] },
+            { type: 'agentMessage', id: 'a-2', phase: 'final_answer', text: 'answer 2' }
+          ]),
+          {
+            type: 'event_msg',
+            payload: { type: 'task_complete', turn_id: 'turn-2', completed_at: startedAt + 150 }
+          }
+        ]
+      : [])
+  ]
+  const filePath = join(root, `rollout-2026-10-27T00-00-00-${threadId}.jsonl`)
+  await writeFile(
+    filePath,
+    records
+      .map((row, ordinal) =>
+        JSON.stringify({
+          ...row,
+          ordinal,
+          timestamp: new Date(startedAt * 1000 + ordinal).toISOString()
+        })
+      )
+      .join('\n')
+  )
+  return filePath
+}
