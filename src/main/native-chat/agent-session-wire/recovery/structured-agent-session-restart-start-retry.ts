@@ -155,7 +155,7 @@ export function createRestartStartRetries(
     ) {
       const tickets = new Map(options?.startRetry)
       const cancelled = new Set<string>()
-      const releases = new Set<Promise<void> | undefined>()
+      const releases = new Set<Promise<void>>()
       // A manual start inherits the reporting obligation, never the automatic retry budget.
       if (!options?.automatic && !options?.startRetry) {
         for (const id of sessionIds ?? pending.keys()) {
@@ -164,7 +164,10 @@ export function createRestartStartRetries(
           if (!ticket?.withdraw || !record || (audience && !audience(record.provider))) {
             continue
           }
-          releases.add(ticket.withdraw())
+          const release = ticket.withdraw()
+          if (release) {
+            releases.add(release)
+          }
           const manual = { ...ticket, withdraw: undefined, attempt: delays.length }
           pending.set(id, manual)
           tickets.set(id, manual)
