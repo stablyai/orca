@@ -59,6 +59,19 @@ export function BotsSettingsPane({
     <div className="space-y-10">
       <div>
         {enableRow}
+        {enabled ? (
+          <SettingsSwitchRow
+            label={t('settings.bots.askAgentSwitch', 'Ask before switching a bot’s agent')}
+            description={t(
+              'settings.bots.askAgentSwitchDescription',
+              'Confirm before switching the agent in a bot’s Home Chat, which also changes the bot’s default agent.'
+            )}
+            checked={!settings.skipBotAgentSwitchConfirm}
+            onChange={() =>
+              updateSettings({ skipBotAgentSwitchConfirm: !settings.skipBotAgentSwitchConfirm })
+            }
+          />
+        ) : null}
         {enabled && sharingOffered ? (
           <SettingsSwitchRow
             label={t('settings.bots.askRemoveAccess', 'Ask before removing access')}
