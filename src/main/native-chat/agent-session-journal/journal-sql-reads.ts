@@ -231,3 +231,9 @@ export function journalSqlReads(
     }
   })
 }
+
+/** Whether the agent accepted a person's send after `at`. */
+export async function personSentAfter(reads: JournalSqlReads, at: number): Promise<boolean> {
+  const sentAt = await reads.latestPersonAcceptedAt()
+  return sentAt !== null && sentAt > at
+}

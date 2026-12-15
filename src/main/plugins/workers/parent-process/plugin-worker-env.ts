@@ -1,3 +1,4 @@
+import type { ChildProcess, ForkOptions, SpawnOptions } from 'node:child_process'
 import {
   getAppEnvironment,
   hasAppEnvironment
@@ -10,6 +11,37 @@ import { resolveDesktopBunAotRuntimePath } from '../../../../shared/runtime/desk
 import { deleteEnvKeys } from '../../../../shared/runtime/install-sibling-require'
 import { buildOrcaInternalChildArgs } from '../../../../shared/runtime/orcad-internal-child'
 import { removeChromiumDisabledSessionBus } from '../../../pty/shell-startup/chromium-session-bus-env'
+import {
+  PLUGIN_WORKER_PARENT_WATCHDOG_ENV,
+  PLUGIN_WORKER_PARENT_WATCHDOG_FD
+} from '../child-runtime/plugin-worker-parent-watchdog'
+
+export const pluginWorkerStdio = ['ignore', 'pipe', 'pipe', 'ipc'] satisfies SpawnOptions['stdio']
+
+export function pluginWorkerForkOptions(
+  env: NodeJS.ProcessEnv,
+  electron = process.versions.electron !== undefined
+): ForkOptions {
+  if (process.platform !== 'win32' || !electron) {
+    return { env, stdio: pluginWorkerStdio }
+  }
+  // Electron workers can leave libuv's job without detaching a hidden Windows console.
+  // Overlapped gives the watchdog an async pipe handle so normal worker exit does not cancel a blocking read.
+  return {
+    detached: true,
+    stdio: [...pluginWorkerStdio, 'overlapped'],
+    env: { ...env, [PLUGIN_WORKER_PARENT_WATCHDOG_ENV]: '1' }
+  }
+}
+
+export function attachPluginWorkerWatchdogPipe(child: ChildProcess): void {
+  const watchdogPipe = child.stdio?.[PLUGIN_WORKER_PARENT_WATCHDOG_FD]
+  if (!watchdogPipe) {
+    return
+  }
+  watchdogPipe.on('error', () => {})
+  child.once('exit', () => watchdogPipe.destroy())
+}
 
 // Allowlist worker environment to exclude shell/CI credentials from third-party code.
 
@@ -43,6 +75,8 @@ const WORKER_ENV_ALLOWLIST = [
   // Windows profile folders (paths, not credentials): the `orca` CLI finds the running app under %APPDATA%.
   'APPDATA',
   'LOCALAPPDATA',
+  // Windows OpenSSH exits at startup without %ProgramData%.
+  'PROGRAMDATA',
   // The profile Orca runs from (a path, not a credential), so a worker's `orca` CLI reaches this app.
   'ORCA_USER_DATA_PATH',
   // The user's TLS trust settings (paths and a flag, not credentials), so corporate CAs verify

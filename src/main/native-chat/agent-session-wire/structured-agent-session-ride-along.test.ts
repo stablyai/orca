@@ -71,7 +71,8 @@ function chat() {
     FOLDER,
     { soul: 'Be brief.', memory: OLD },
     true,
-    HELD_BOT_RULES
+    HELD_BOT_RULES,
+    false
   )
   const rows: { clientMessageId: string; body: AgentJournalItemBody }[] = []
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the ride-along reads only these two members.

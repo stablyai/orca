@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useShallow } from 'zustand/react/shallow'
 import { onOnboardingReopened } from '../../components/onboarding/show-onboarding-event'
 import { shouldShowOnboarding } from '../../components/onboarding/should-show-onboarding'
 import {
@@ -13,10 +12,12 @@ import {
   trackCmdJPaletteFeatureTipShown,
   trackOrcaCliFeatureTipShown
 } from '../../components/feature-tips/feature-tip-telemetry'
-import { useAppStore } from '../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { isWebClientLocation } from '../platform/web-client-location'
 import { useBotsEnabled, useHasBot } from '../../lib/bot-catalog'
 import type { OnboardingState } from '../../../../shared/onboarding/onboarding-state-types'
+import { appStoreActions } from '@/store/actions'
 
 export type OnboardingGate = ReturnType<typeof useOnboardingAndFeatureTips>
 
@@ -29,24 +30,23 @@ export function useOnboardingAndFeatureTips() {
   const promptedThisSessionRef = useRef(false)
   const suppressedByOnboardingThisSessionRef = useRef(false)
 
-  const activeModal = useAppStore((s) => s.activeModal)
-  const settings = useAppStore((s) => s.settings)
-  const persistedUIReady = useAppStore((s) => s.persistedUIReady)
-  const featureTipsSeenIds = useAppStore((s) => s.featureTipsSeenIds)
-  const featureInteractions = useAppStore((s) => s.featureInteractions)
-  const chatUiLaunchTipVariant = useAppStore((s) => s.chatUiLaunchTipVariant)
-  const contextualToursAutoEligible = useAppStore((s) => s.contextualToursAutoEligible)
+  const activeModal = useAppStoreKey('activeModal')
+  const settings = useAppStoreKey('settings')
+  const persistedUIReady = useAppStoreKey('persistedUIReady')
+  const featureTipsSeenIds = useAppStoreKey('featureTipsSeenIds')
+  const featureInteractions = useAppStoreKey('featureInteractions')
+  const chatUiLaunchTipVariant = useAppStoreKey('chatUiLaunchTipVariant')
+  const contextualToursAutoEligible = useAppStoreKey('contextualToursAutoEligible')
   const botsEnabled = useBotsEnabled()
-  const hasBot = useHasBot(botsEnabled && !isWebClientLocation())
-  const actions = useAppStore(
-    useShallow((s) => ({
-      openModal: s.openModal,
-      markFeatureTipsSeen: s.markFeatureTipsSeen,
-      setChatUiLaunchTipVariant: s.setChatUiLaunchTipVariant,
-      setContextualToursAutoEligible: s.setContextualToursAutoEligible,
-      setContextualToursOnboardingVisible: s.setContextualToursOnboardingVisible
-    }))
-  )
+  const needsBotTipCheck =
+    botsEnabled &&
+    !isWebClientLocation() &&
+    persistedUIReady &&
+    onboardingLoaded &&
+    !shouldShowOnboarding(onboarding) &&
+    !featureTipsSeenIds.includes('bots-teammate')
+  const hasBot = useHasBot(needsBotTipCheck)
+  const actions = appStoreActions
 
   const applyStartupOnboardingState = useCallback((state: OnboardingState): void => {
     setOnboarding(state)
@@ -122,6 +122,9 @@ export function useOnboardingAndFeatureTips() {
   }, [actions, persistedUIReady])
 
   useEffect(() => {
+    if (!isMainWindow()) {
+      return
+    }
     const featureTipsDecision = getFeatureTipsAppOpenDecision({
       activeModal,
       cliInstalled: featureTipCliInstalled,

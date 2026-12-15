@@ -4,6 +4,7 @@ import {
   ensureBrowserClientHostsForRestoredPages
 } from './restored-client-hosted-browser-host-attach'
 import { buildRestoredRemoteBrowserPageHandles } from '@/store/slices/browser/hosts/browser-host-state'
+import { toRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 
 function stubPlacementProbe(): ReturnType<typeof vi.fn> {
   const prepare = vi.fn(async () => ({ kind: 'server' as const }))
@@ -71,5 +72,31 @@ describe('browser client host recovery', () => {
       remoteBrowserPageHandlesByPageId: buildRestoredRemoteBrowserPageHandles(saved(true))
     })
     expect(prepare.mock.calls.map(([request]) => request.preference)).toEqual(['auto', 'client'])
+  })
+
+  it("never asks to host on contact with a paired machine's WSL host, whose pages that machine hosts", async () => {
+    const prepare = stubPlacementProbe()
+    const relayed = toRelayedWslHostEnvironmentId({
+      pairedEnvironmentId: 'windows-machine',
+      hostEnvironmentId: 'wsl:Ubuntu'
+    })
+    const handles = (environmentId: string) => ({
+      remoteBrowserPageHandlesByPageId: {
+        page: {
+          environmentId,
+          remotePageId: 'page',
+          placement: {
+            kind: 'client' as const,
+            browserHostClientId: 'windows-machine-host',
+            browserHostGeneration: 1,
+            pageHostGeneration: 1
+          }
+        }
+      }
+    })
+    await ensureBrowserClientHostOnRuntimeContact(handles(relayed), relayed)
+    expect(prepare).not.toHaveBeenCalled()
+    await ensureBrowserClientHostOnRuntimeContact(handles('env-1'), 'env-1')
+    expect(prepare).toHaveBeenCalledTimes(1)
   })
 })

@@ -1,5 +1,5 @@
 import { abortSignalReason } from '../../concurrency/abort-signal-reason'
-import { GIT_NETWORK_RPC_METHODS } from '../../git/remotes/git-remote-rpc-timeout'
+import { GIT_NETWORK_RPC_METHODS } from '../../git/commands/git-write-rpc-timeout'
 import { REMOTE_RUNTIME_MAX_PREPARED_RPC_BYTES } from '../remote-runtime-memory-limits'
 
 const DEFAULT_REMOTE_RUNTIME_CALL_CONCURRENCY = 8

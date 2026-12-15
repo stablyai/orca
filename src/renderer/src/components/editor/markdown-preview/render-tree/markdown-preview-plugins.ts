@@ -18,6 +18,7 @@ import {
   escapeLiteralPercent,
   filesystemPathToFileUri
 } from '../../../../../../shared/file-links/file-uri-path'
+import { isBareFileLinkLocation } from '../../../../../../shared/file-links/file-link-location'
 
 const WINDOWS_DRIVE_PATH_PATTERN = /^[A-Za-z]:[\\/]/
 
@@ -55,8 +56,8 @@ function isMdastNodeLike(value: unknown): value is MdastNodeLike {
   return typeof value === 'object' && value !== null
 }
 
-// Convert Windows drive paths to file:// URIs before rehypeSanitize mistakes the drive letter for a protocol.
-function remarkWindowsDriveFileLinks() {
+// Keep local file destinations from being mistaken for URL protocols by the sanitizer.
+function remarkLocalFileLinks() {
   return (tree: unknown) => {
     const visit = (node: unknown): void => {
       if (!isMdastNodeLike(node)) {
@@ -64,13 +65,17 @@ function remarkWindowsDriveFileLinks() {
       }
       if (
         (node.type === 'link' || node.type === 'image' || node.type === 'definition') &&
-        typeof node.url === 'string' &&
-        WINDOWS_DRIVE_PATH_PATTERN.test(node.url)
+        typeof node.url === 'string'
       ) {
-        try {
-          node.url = windowsDriveHrefToFileUri(node.url)
-        } catch {
-          node.url = ''
+        const url = node.url
+        if (WINDOWS_DRIVE_PATH_PATTERN.test(url)) {
+          try {
+            node.url = windowsDriveHrefToFileUri(url)
+          } catch {
+            node.url = ''
+          }
+        } else if (node.type !== 'image' && isBareFileLinkLocation(url.replace(/[?#].*/s, ''))) {
+          node.url = `./${url}`
         }
       }
       if (Array.isArray(node.children)) {
@@ -140,7 +145,7 @@ export const MARKDOWN_REMARK_PLUGINS: MarkdownPluginList = [
   remarkLineBreaks,
   [remarkFrontmatter, MARKDOWN_FRONT_MATTER_FORMATS],
   remarkMath,
-  remarkWindowsDriveFileLinks,
+  remarkLocalFileLinks,
   remarkMarkdownDocLinks
 ]
 export const MARKDOWN_REHYPE_NORMALIZATION_PLUGINS: MarkdownPluginList = [

@@ -8,10 +8,6 @@ import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { PtySpawnIpcArgs, PtySpawnIpcDeps } from './spawn-types'
 import { attachPaneView } from './attach-pane'
 
-vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: true
-}))
-
 const spawned = vi.hoisted(() => {
   const state: { calls: PtySpawnIpcArgs[]; hiddenTransitions: [string, boolean][] } = {
     calls: [],

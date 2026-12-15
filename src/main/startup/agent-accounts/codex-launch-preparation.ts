@@ -11,8 +11,17 @@ type StructuredLaunchInput = { launchEnv: NodeJS.ProcessEnv; accountId?: string 
 
 /** Launch preparation and side-effect-free catalog reads must resolve one account-home key. */
 export const codexStructuredLaunchHomeResolvers = {
-  prepareCodexStructuredLaunch: ({ launchEnv, accountId }: StructuredLaunchInput) =>
-    prepareCodexRuntimeHomeForLaunch(undefined, launchEnv, undefined, accountId),
+  prepareCodexStructuredLaunch: ({
+    launchEnv,
+    pollWindowsSandboxMarker,
+    accountId
+  }: StructuredLaunchInput & { pollWindowsSandboxMarker?: boolean }) =>
+    prepareCodexRuntimeHomeForLaunch(
+      undefined,
+      launchEnv,
+      pollWindowsSandboxMarker === undefined ? undefined : { pollWindowsSandboxMarker },
+      accountId
+    ),
   // Throw like preparation: null would silently key the catalog to the system home instead of the account.
   resolveCodexStructuredLaunchHome: ({ launchEnv, accountId }: StructuredLaunchInput) => {
     const runtimeHome = state.core.codexRuntimeHome

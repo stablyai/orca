@@ -7,7 +7,6 @@ import { preserveFolderUpgradeWorktreePath } from './folder-upgrade-worktree-pat
 import {
   onWorktreeCatalogHeadsPatched,
   patchMatchingCatalogEntries,
-  type WorktreeCatalogOutcome,
   type WorktreeCatalogObservation,
   type WorktreeCatalogFlightPlan,
   type WorktreeCatalogRequirement,
@@ -18,16 +17,27 @@ export { onWorktreeCatalogHeadsPatched }
 import {
   getLocalWorktreeScanGeneration,
   isLocalWorktreeScanGenerationCurrent,
+  onLocalWorktreeScanGenerationForgotten,
   onWorktreeRouteInputsChanged
 } from './local-worktree-scan-generation'
 import { isLiveWorktreeCatalogRoute } from './repo-worktree-catalog-route'
-import { acceptable, recertify, verify } from './repo-worktree-catalog-verification'
+import {
+  acceptable,
+  createDelayedFlight,
+  isReusableFailure,
+  MAX_TRAILING_FLIGHT_COOLDOWN_MS,
+  publishCatalogObservation,
+  recertify,
+  releaseCatalogWitness,
+  runCatalogScanFlight,
+  trailingFlightCooldownMs,
+  verify
+} from './repo-worktree-catalog-verification'
 import { onWslDiscoveryChanged } from '../../wsl/discovery/wsl-discovery-change'
-import { isUnavailableWorktreeCatalogRoot } from './worktree-catalog-scan-availability'
 
 type Flight = {
-  revision: number
-  promise: Promise<WorktreeCatalogObservation>
+  promise: Promise<WorktreeCatalogObservation | null>
+  cancelDelay?: () => void
 }
 
 type Entry = {
@@ -37,6 +47,7 @@ type Entry = {
   runtimeKey: string
   revision: number
   retired: boolean
+  nextFlightAt: number
   success: WorktreeCatalogObservation | null
   failure: WorktreeCatalogObservation | null
   flight: Flight | null
@@ -48,6 +59,7 @@ onWorktreeScanGenerationBump((repoPath) => invalidateWorktreeCatalogForRepoPath(
 // Route-changing writes and WSL discovery answers retire obsolete owners even when no reader follows.
 onWorktreeRouteInputsChanged(() => retireObsoleteWorktreeCatalogs())
 onWslDiscoveryChanged(() => retireObsoleteWorktreeCatalogs())
+onLocalWorktreeScanGenerationForgotten((repoId) => forgetWorktreeCatalogForRepo(repoId))
 const entryByObservation = new WeakMap<WorktreeCatalogObservation, Entry>()
 
 /** Owner identity: repo, host and the project runtime that runs Git (distro, selected Git, repair state). */
@@ -55,19 +67,20 @@ function entryKey(repoId: string, hostId: string, runtimeKey: string): string {
   return `${repoId}\0${hostId}\0${runtimeKey}`
 }
 
-function releaseWitness(observation: WorktreeCatalogObservation | null): void {
-  const witness = observation?.witness
-  if (witness) {
-    observation.witness = undefined
-    witness.release()
-  }
-}
-
 function retireEntry(key: string, entry: Entry): void {
   entries.delete(key)
   entry.retired = true
   entry.revision += 1
-  releaseWitness(entry.success)
+  entry.flight?.cancelDelay?.()
+  releaseCatalogWitness(entry.success)
+}
+
+export function forgetWorktreeCatalogForRepo(repoId: string): void {
+  for (const [key, entry] of entries) {
+    if (entry.repoId === repoId) {
+      retireEntry(key, entry)
+    }
+  }
 }
 
 function isLive(entry: Entry): boolean {
@@ -103,6 +116,7 @@ function resolveEntry(repo: Repo, runtimeKey: string): Entry {
       runtimeKey,
       revision: 0,
       retired: false,
+      nextFlightAt: 0,
       success: null,
       failure: null,
       flight: null
@@ -127,82 +141,73 @@ function startFlight(
   plan: WorktreeCatalogFlightPlan,
   pendingProbe: Promise<WorktreeAdminProbeResult> | null
 ): Flight {
-  // Capture before Git can yield so a concurrent mutation is never stamped as observed.
-  const revision = entry.revision
-  const generation = getLocalWorktreeScanGeneration(entry.repoId)
-  const startedAt = Date.now()
-  const probe = pendingProbe ?? requirement.verifier?.probe() ?? null
-  const witness = plan.captureWitness?.()
-  const run = (adminFingerprint: string | null): Promise<WorktreeCatalogObservation> =>
-    plan
-      .scan()
-      .catch((error: unknown): WorktreeCatalogOutcome => ({ kind: 'failed', error }))
-      .then((outcome) => {
-        const completedAt = Math.max(startedAt, Date.now())
-        const observation: WorktreeCatalogObservation = {
-          outcome:
-            outcome.kind === 'rows'
-              ? // Owners are per repo id, so this registration's locator cannot leak into another.
-                {
-                  kind: 'rows',
-                  worktrees: preserveFolderUpgradeWorktreePath(repo, outcome.worktrees)
-                }
-              : outcome,
-          startedAt,
-          completedAt,
-          generation,
-          revision,
-          adminFingerprint,
-          startedBy: requirement.kind,
-          witness,
-          // A pre-scan fingerprint can only vouch from scan start; the first verifier read after it probes once.
-          confirmedAt: adminFingerprint ? startedAt : completedAt
-        }
+  let flight!: Flight
+  const clearFlight = (): void => {
+    if (entry.flight === flight) {
+      entry.flight = null
+    }
+  }
+  const launch = (
+    probeOverride: Promise<WorktreeAdminProbeResult> | null
+  ): Promise<WorktreeCatalogObservation | null> => {
+    if (!isLive(entry)) {
+      clearFlight()
+      return Promise.resolve(null)
+    }
+    // Capture before Git can yield so a concurrent mutation is never stamped as observed.
+    const startedAt = Date.now()
+    return runCatalogScanFlight({
+      requirement,
+      plan,
+      probe: probeOverride ?? requirement.verifier?.probe() ?? null,
+      witness: plan.captureWitness?.(),
+      startedAt,
+      generation: getLocalWorktreeScanGeneration(entry.repoId),
+      revision: entry.revision,
+      normalizeRows: (worktrees) => preserveFolderUpgradeWorktreePath(repo, worktrees),
+      onCompleted: (observation) => {
+        const current = isCurrent(entry, observation)
+        entry.nextFlightAt = current
+          ? 0
+          : observation.completedAt + trailingFlightCooldownMs(startedAt, observation.completedAt)
         entryByObservation.set(observation, entry)
-        if (entry.flight === flight) {
-          entry.flight = null
-        }
-        publish(entry, observation, plan)
-        return observation
-      })
-  const flight: Flight = {
-    revision,
-    // The fingerprint must settle before Git reads, or it could vouch for a mutation the scan missed.
-    promise: probe
-      ? probe.then((result) => run(result === 'timeout' ? null : result.fingerprint))
-      : run(null)
+        clearFlight()
+        publishCatalogObservation(entry, observation, plan, isLive(entry), current)
+      }
+    }).catch((error) => {
+      clearFlight()
+      throw error
+    })
+  }
+
+  const delayMs = Math.min(
+    MAX_TRAILING_FLIGHT_COOLDOWN_MS,
+    Math.max(0, entry.nextFlightAt - Date.now())
+  )
+  if (delayMs === 0) {
+    flight = { promise: launch(pendingProbe) }
+  } else {
+    const delayed = createDelayedFlight(
+      delayMs,
+      () => {
+        flight.cancelDelay = undefined
+        return launch(null)
+      },
+      () => {
+        flight.cancelDelay = undefined
+        clearFlight()
+      }
+    )
+    flight = {
+      promise: delayed.promise.catch((error) => {
+        clearFlight()
+        throw error
+      }),
+      cancelDelay: delayed.cancelDelay
+    }
   }
   entry.flight = flight
   return flight
-}
-
-function publish(
-  entry: Entry,
-  observation: WorktreeCatalogObservation,
-  plan: WorktreeCatalogFlightPlan
-): void {
-  const live = isLive(entry)
-  if (observation.outcome.kind === 'failed') {
-    // Like the evidence gate's own claim, a failed pass is not retried on every read (#17775); new evidence re-arms it.
-    observation.witness = undefined
-    if (live && (entry.failure?.startedAt ?? -1) <= observation.startedAt) {
-      entry.failure = observation
-    }
-    return
-  }
-  // An obsolete route or a newer published observation keeps late completions out.
-  if (!live || (entry.success?.startedAt ?? -1) > observation.startedAt) {
-    releaseWitness(observation)
-    return
-  }
-  releaseWitness(entry.success)
-  entry.success = observation
-  if (entry.failure && entry.failure.startedAt <= observation.startedAt) {
-    entry.failure = null
-  }
-  if (isCurrent(entry, observation)) {
-    plan.observed?.(observation)
-  }
 }
 
 /** The sole owner of a repo's raw worktree rows: readers state what they accept and share its one flight. */
@@ -223,14 +228,7 @@ export async function readWorktreeCatalog(
   for (let flights = 0; flights < (requirement.overtakenFlights ?? 1); flights += 1) {
     const now = Date.now()
     const failure = entry.failure
-    if (
-      failure?.outcome.kind === 'failed' &&
-      isCurrent(entry, failure) &&
-      // Time failure reuse from completion so 30 s timeouts don't expire immediately on finish.
-      now - failure.completedAt <= (requirement.failureMaxAgeMs ?? requirement.maxAgeMs) &&
-      ((requirement.reusesFailure && failure.startedBy === requirement.kind) ||
-        isUnavailableWorktreeCatalogRoot(failure.outcome.error))
-    ) {
+    if (failure && isCurrent(entry, failure) && isReusableFailure(failure, requirement, now)) {
       return { observation: failure, superseded: false }
     }
     const success = entry.success
@@ -259,8 +257,14 @@ export async function readWorktreeCatalog(
       break
     }
     // At most one flight per owner: a reader arriving after an invalidation waits for the
-    // overtaken flight, then starts the single trailing one.
-    last = await (entry.flight ?? startFlight(entry, repo, requirement, plan, pendingProbe)).promise
+    // overtaken flight, then shares the single cooldown-spaced trailing flight.
+    const observed = await (
+      entry.flight ?? startFlight(entry, repo, requirement, plan, pendingProbe)
+    ).promise
+    if (!observed) {
+      break
+    }
+    last = observed
     if (isCurrent(entry, last)) {
       return { observation: last, superseded: false }
     }

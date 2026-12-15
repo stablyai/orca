@@ -51,8 +51,6 @@ type HideTerminalVisibilityResult = {
 
 type RecoverVisibleTerminalWindowWakeArgs = {
   manager: PaneManager
-  isActive: boolean
-  isChatViewMode: boolean
   clearGlyphAtlases: boolean
 }
 
@@ -155,11 +153,9 @@ export function hideTerminalVisibility({
 
 export function recoverVisibleTerminalWindowWake({
   manager,
-  isActive,
-  isChatViewMode,
   clearGlyphAtlases
 }: RecoverVisibleTerminalWindowWakeArgs): void {
-  // Display wake can leave visible xterm renderer/input stale without triggering hidden-state resume.
+  // Display wake can leave visible xterm rendering stale without triggering hidden-state resume.
   syncTerminalViewportIntents(manager)
   for (const pane of manager.getPanes()) {
     // Undock/monitor moves can change DPR without box changes the addon detects; repair on wake/refocus too.
@@ -176,9 +172,6 @@ export function recoverVisibleTerminalWindowWake({
   manager.resumeRendering()
   // Why: wake re-attaches WebGL — same transient cell-metric wobble guard as the heavy resume.
   manager.fitAllRevealedPanes()
-  if (isActive && !isChatViewMode) {
-    focusActivePane(manager)
-  }
   enforceTerminalViewportIntents(manager)
   if (clearGlyphAtlases) {
     // Only real wake may clear the shared atlas: concurrent rasterization can lose xterm’s single-consumer clear-model flag and garble siblings (#4480).

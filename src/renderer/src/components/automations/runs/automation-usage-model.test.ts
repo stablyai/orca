@@ -7,5 +7,7 @@ describe('formatAutomationTokens', () => {
     expect(formatAutomationTokens(999_500, 'en')).toBe('1.0M')
     expect(formatAutomationTokens(9_999, 'en')).toBe('10k')
     expect(formatAutomationTokens(9_999_999, 'en')).toBe('10M')
+    expect(formatAutomationTokens(999_499_000, 'en')).toBe('999M')
+    expect(formatAutomationTokens(999_500_000, 'en')).toBe('1.0B')
   })
 })

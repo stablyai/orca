@@ -17,7 +17,9 @@ import {
 } from '@/runtime/provider-accounts/usage/runtime-claude-reset-grant-client'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { formatResetCreditExpiry } from '../usage/provider-usage-panel'
+import { appStoreActions } from '@/store/actions'
 const AUTH_BLOCKED: ReadonlySet<string> = new Set([
   'missing-credentials',
   'missing-scope',
@@ -56,15 +58,19 @@ export function useClaudeResetAction(
   const pendingAttemptRef = useRef<PendingAttempt | null>(null)
   const confirmRevisionRef = useRef(0)
   const confirmedScopeRef = useRef<string | null>(null)
-  const skipResetConfirm = useAppStore((s) => s.settings?.skipClaudeRateLimitResetConfirm === true)
-  const localActiveAccountId = useAppStore(
-    (s) =>
-      s.settings?.activeClaudeManagedAccountIdsByRuntime?.host ??
-      s.settings?.activeClaudeManagedAccountId ??
+  const skipResetConfirm = useAppStoreKey(
+    'settings',
+    (settings) => settings?.skipClaudeRateLimitResetConfirm === true
+  )
+  const localActiveAccountId = useAppStoreKey(
+    'settings',
+    (settings) =>
+      settings?.activeClaudeManagedAccountIdsByRuntime?.host ??
+      settings?.activeClaudeManagedAccountId ??
       null
   )
-  const updateSettings = useAppStore((s) => s.updateSettings)
-  const redeemLocalResetGrant = useAppStore((s) => s.redeemClaudeResetGrant)
+  const updateSettings = appStoreActions.updateSettings
+  const redeemLocalResetGrant = appStoreActions.redeemClaudeResetGrant
   const offers = useMemo(() => (claude ? getClaudeResetOffers(claude) : []), [claude])
   const failureKind = claude?.usageMetadata?.failureKind
   const resetBlocked =

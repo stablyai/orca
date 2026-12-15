@@ -232,7 +232,9 @@ export function resolveCommand(
       options.wslGitReadEnvironment.gitPath
     ]
     // Plain argv when every path is already a guest path; a drive path needs a non-login shell to expand.
-    const guestArgv = guest.prelude
+    // WSL before 2.5.4 rejects an empty --exec argument (E_INVALIDARG), so '' also needs the shell.
+    const viaShell = Boolean(guest.prelude) || guestArgs.includes('')
+    const guestArgv = viaShell
       ? [
           '/bin/sh',
           '-c',

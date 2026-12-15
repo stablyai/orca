@@ -155,4 +155,9 @@ export type WslMoveDriverDeps = {
   now: () => Date
   /** Journaled with the move, for telemetry on its later undo or host failure; absent reads `unknown`. */
   initiator?: WslMoveInitiator
+  /**
+   * Asked once the move is prepared, right before it pauses any terminal: false ends it as
+   * cancelled, nothing slept. Orca's own move asks whether the user is still away.
+   */
+  mayPause?: () => boolean
 }

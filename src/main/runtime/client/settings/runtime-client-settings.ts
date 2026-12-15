@@ -50,6 +50,7 @@ import { hostNativeChatDefaults } from '../../../../shared/native-chat/settings/
 import { projectSourceControlLaunchRecipes } from './runtime-client-source-control-ai-projection'
 import { settingsUpdateHookReconcile } from './runtime-client-settings-hook-reconcile'
 import { projectHostOwnedSettings } from '../../../../shared/settings/host-owned-settings'
+import { trackAutomaticAccountSwitchingSettingUpdate } from '../../../telemetry/automatic-account-switch-limit-telemetry'
 
 /** Which Orca cloud services this host registered; headless hosts register none. */
 export type RuntimeSharingServicePresence = {
@@ -118,6 +119,7 @@ export class RuntimeClientSettingsController {
       worktreeCardStyleInSettings: settings.worktreeCardStyleInSettings === true,
       worktreeCardDetailsRow: settings.worktreeCardDetailsRow !== false,
       compactWorktreeCards: settings.compactWorktreeCards === true,
+      showPinnedWorktreesInGroups: settings.showPinnedWorktreesInGroups === true,
       minimaxGroupId: settings.minimaxGroupId ?? '',
       minimaxUsageModels: settings.minimaxUsageModels ?? 'general',
       minimaxEndpoint: settings.minimaxEndpoint ?? 'overseas',
@@ -192,6 +194,7 @@ export class RuntimeClientSettingsController {
       { notifyListeners: true }
     )
     const settings = this.store.getSettings()
+    trackAutomaticAccountSwitchingSettingUpdate(beforeSettings, settings, updates)
     await getClaudeAgentViewService().reconcile(settings)
     // Nesting moves the worktree roots the base-directory watcher follows.
     if (updates.worktreeVisibilityDefaults !== undefined || updates.nestWorkspaces !== undefined) {
@@ -237,6 +240,7 @@ export class RuntimeClientSettingsController {
             !haveSameDisabledTuiAgents(before.disabledTuiAgents, applied.disabledTuiAgents),
           reconcileHermesHooks: hermesLaunchNeedsPlugin(before, applied)
         },
+        writtenHostIds: [],
         rollback: () => {
           const rollback = agentLaunchSettingsRollbackUpdates(
             before,

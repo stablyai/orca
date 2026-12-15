@@ -234,3 +234,23 @@ describe('Antigravity file reads', () => {
     ])
   })
 })
+
+describe('command rows', () => {
+  const long = `curl -s https://api.example.com/v1/items?page=1 | jq '.items[] | {id, name, owner}' | head -n 40`
+
+  it('opens a shortened command whose input carries fields beside it', () => {
+    for (const [name, input] of [
+      ['Bash', { command: long }],
+      ['Bash', { command: long, description: 'List items', timeout: 60000 }],
+      ['exec_command', { cmd: long, workdir: '/repo', timeout_ms: 1000, yield_time_ms: 500 }]
+    ] as const) {
+      const label = row(name, input)
+      expect(label.target).not.toBe(long)
+      expect(label.commandDetail).toBe(long)
+    }
+  })
+
+  it('does not repeat a command the row already shows whole', () => {
+    expect(row('Bash', { command: 'ls -la', description: 'List files' }).commandDetail).toBeNull()
+  })
+})

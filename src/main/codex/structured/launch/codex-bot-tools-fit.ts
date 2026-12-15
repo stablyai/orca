@@ -50,9 +50,13 @@ export async function withCodexBotToolsAndSkills<
     : { ...launch, threadConfig: { ...threadConfig, ...skills.threadConfig } }
 }
 
+/** Bounds the one `config/read` after a refused open, as the skill setup's read is bounded. */
+const REFUSED_OPEN_READ_BUDGET_MS = 2_000
+
 /**
  * Opens the thread, leaving out a bot server Codex refuses at open because its own config has that
  * name as the other kind; the owner's server keeps the name and a resume keeps its conversation.
+ * After a refusal one `config/read` finds the other such servers, so they are all left out at once.
  */
 export async function openCodexThreadFitted(
   connection: Connection,
@@ -69,7 +73,15 @@ export async function openCodexThreadFitted(
         { ...launch, threadConfig, resumeEvidence },
         options.timeoutMs,
         options.signal
-      )
+      ),
+    {
+      readConfig: () =>
+        connection.request(
+          'config/read',
+          { cwd: launch.cwd },
+          { timeoutMs: REFUSED_OPEN_READ_BUDGET_MS }
+        )
+    }
   )
   warnLeftOut(log, leftOut)
   return opened

@@ -245,6 +245,7 @@ export function AutomationsPageSurface({
     if (pageView === 'run' && selectedAutomationRunPage) {
       return (
         <AutomationRunDetailsPage
+          back={controller.back}
           nav={crumbs(rootCrumb, automationCrumb(false), {
             key: 'run',
             label: formatAutomationRunLabel(selectedAutomationRunPage, t, intlLocale)
@@ -306,6 +307,7 @@ export function AutomationsPageSurface({
           : crumbs(rootCrumb, automationCrumb(true))
       return (
         <AutomationsDetailPane
+          back={controller.back}
           nav={nav}
           selected={selected}
           selectedExternal={selectedExternal}

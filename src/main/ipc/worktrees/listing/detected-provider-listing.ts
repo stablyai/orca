@@ -47,7 +47,7 @@ import {
 } from './worktree-listing-diagnostics'
 import { readAllWorktreeMetaForRepo } from '../../../persistence/host-qualified-worktree-meta'
 import { classifyWorktreeScanFailure } from '../../../../shared/worktree/catalog/worktree-scan-failure'
-import { scanUntilNotOvertaken, SUPERSEDED_SCAN_RESCANS } from './overtaken-scan-rerun'
+import { scanUntilNotOvertaken } from './overtaken-scan-rerun'
 import { withoutInFlightWorktreeCreates } from '../../../workspaces/creation/worktree-create-in-flight'
 import { releaseWslStoppedWorktreeRescan } from '../../../wsl/discovery/wsl-stopped-worktree-rescan-registry'
 import { isUnavailableWorktreeCatalogRoot } from '../../../workspaces/catalog/worktree-catalog-scan-availability'
@@ -68,8 +68,7 @@ export async function listDetectedWorktreesForCapturedRepo(
   store: Store,
   repo: Repo,
   isCurrent: () => boolean,
-  providerAbort?: { signal: AbortSignal; status: () => 'canceled' | 'timed-out' },
-  overtakenRescans = 0
+  providerAbort?: { signal: AbortSignal; status: () => 'canceled' | 'timed-out' }
 ): Promise<DetectedWorktreeListResult | { providerAbortStatus: 'canceled' | 'timed-out' } | null> {
   // Unserved SSH ownership permits metadata listing only, never local Git.
   const repoKind = getRepoKind(repo)
@@ -81,6 +80,19 @@ export async function listDetectedWorktreesForCapturedRepo(
   const readRepoAllMeta = () => readAllWorktreeMetaForRepo(store, repo)
   // Read with the metadata, so clients can tell which published metadata records this listing includes.
   const workspaceMetadata = readWorkspaceMetadataCursor(store)
+  const metaFallback = (
+    worktrees: DetectedWorktreeListResult['worktrees'],
+    extra?: Partial<DetectedWorktreeListResult>
+  ): DetectedWorktreeListResult => ({
+    repoId: repo.id,
+    repoKind,
+    authoritative: false,
+    source: 'metadata-fallback',
+    worktrees,
+    catalogVersion: getLocalWorktreeCatalogVersion(repo.id),
+    ...(workspaceMetadata ? { workspaceMetadata } : {}),
+    ...extra
+  })
 
   try {
     // Folder rows are read synchronously, leaving no mutation window that needs a re-scan.
@@ -92,24 +104,16 @@ export async function listDetectedWorktreesForCapturedRepo(
       const instancePrefix = `${rootId}${FOLDER_WORKSPACE_INSTANCE_SEPARATOR}`
       const folderWorkspaceIds: string[] = []
       const allWorktreeMeta = store.getAllWorktreeMeta()
-      for (const worktreeId in allWorktreeMeta) {
+      for (const id in allWorktreeMeta) {
         if (
-          (worktreeId === rootId || worktreeId.startsWith(instancePrefix)) &&
-          Object.hasOwn(allWorktreeMeta, worktreeId)
+          (id === rootId || id.startsWith(instancePrefix)) &&
+          Object.hasOwn(allWorktreeMeta, id)
         ) {
-          folderWorkspaceIds.push(worktreeId)
+          folderWorkspaceIds.push(id)
         }
       }
       if (hasConflictingStoredWorktreeOwner(store, repo, folderWorkspaceIds)) {
-        return {
-          repoId: repo.id,
-          repoKind,
-          authoritative: false,
-          source: 'metadata-fallback',
-          worktrees: [],
-          catalogVersion: getLocalWorktreeCatalogVersion(repo.id),
-          ...(workspaceMetadata ? { workspaceMetadata } : {})
-        }
+        return metaFallback([])
       }
       return {
         repoId: repo.id,
@@ -127,130 +131,137 @@ export async function listDetectedWorktreesForCapturedRepo(
     }
     if (connectionId) {
       const aborted = abortedResult()
-      if (aborted) {
-        return aborted
-      }
-      if (!isCurrent()) {
-        return null
+      if (aborted || !isCurrent()) {
+        return aborted ?? null
       }
       const worktrees = listDisconnectedSshWorktrees(
         store,
         repo,
         createSshWorktreeMetaIndex(Object.entries(readRepoAllMeta()))
       )
-      return {
-        repoId: repo.id,
-        repoKind,
-        authoritative: false,
-        source: 'metadata-fallback',
-        worktrees: buildDisconnectedDetectedWorktrees(store, repo, worktrees),
-        catalogVersion: getLocalWorktreeCatalogVersion(repo.id),
-        ...(workspaceMetadata ? { workspaceMetadata } : {})
-      }
-    }
-    const pendingAtScan = snapshotPendingWorktreeRemovals()
-    const scan = await scanUntilNotOvertaken(
-      repo.id,
-      () => listDetectedGitWorktrees(store, repo),
-      () => isCurrent() && !providerAbort?.signal.aborted
-    )
-    // Stale rejection preserves client rows; non-authoritative replacement could hide newly created worktrees.
-    if (scan.superseded) {
-      return abortedResult() ?? null
-    }
-    const { gitWorktrees, fresh: freshScan, sideEffectToken, metadataPrune, hygieneDue } = scan
-    const localRows = await withUnregisteredRemovalCheckouts(
-      repo.id,
-      withoutInFlightWorktreeCreates(repo.id, gitWorktrees)
-    )
-    const aborted = abortedResult()
-    if (aborted) {
-      return aborted
-    }
-    if (!isCurrent()) {
-      return null
-    }
-    const listedWorktreeIds = gitWorktrees.map((worktree) => `${repo.id}::${worktree.path}`)
-    if (hasConflictingStoredWorktreeOwner(store, repo, listedWorktreeIds)) {
-      return {
-        repoId: repo.id,
-        repoKind,
-        authoritative: false,
-        source: 'metadata-fallback',
-        worktrees: [],
-        catalogVersion: localWorktreeCatalogVersionAt(scan.generation),
-        ...(workspaceMetadata ? { workspaceMetadata } : {})
-      }
-    }
-    if (freshScan) {
-      await applyFreshDetectedWorktreeScanSideEffects(store, repo, gitWorktrees, metadataPrune, {
-        isCurrent: () => isCurrent() && !providerAbort?.signal.aborted,
-        sideEffectToken,
-        signal: providerAbort?.signal,
-        ...(hygieneDue === undefined ? {} : { hygieneDue })
-      })
-      const aborted = abortedResult()
-      if (aborted) {
-        return aborted
-      }
-      if (!isCurrent()) {
-        return null
-      }
+      return metaFallback(buildDisconnectedDetectedWorktrees(store, repo, worktrees))
     }
     const hostId = getRepoExecutionHostId(repo)
     const resolveLiveRepo = (): Repo | undefined =>
       isCapturedRepoCurrent(store, repo, hostId)
         ? findExactRepoOwner(store, repo.id, hostId)
         : undefined
-    const scanStillCurrent = (): boolean =>
-      isLocalWorktreeScanGenerationCurrent(repo.id, scan.generation) &&
-      (!scan.authorityCurrent || scan.authorityCurrent())
-    const rerunIfOvertaken = () => {
-      const next =
-        !providerAbort?.signal.aborted && isCurrent() && overtakenRescans < SUPERSEDED_SCAN_RESCANS
-          ? resolveLiveRepo()
-          : undefined
-      return next
-        ? listDetectedWorktreesForCapturedRepo(
+    type AttemptOutcome =
+      | { superseded: true }
+      | {
+          superseded: false
+          result:
+            | DetectedWorktreeListResult
+            | { providerAbortStatus: 'canceled' | 'timed-out' }
+            | null
+        }
+    let activeRepo = repo
+    const supersedeOrStop = (): AttemptOutcome => {
+      const aborted = abortedResult()
+      if (aborted || !isCurrent()) {
+        return { superseded: false, result: aborted ?? null }
+      }
+      const next = resolveLiveRepo()
+      if (!next) {
+        return { superseded: false, result: null }
+      }
+      activeRepo = next
+      return { superseded: true }
+    }
+    const attempt = await scanUntilNotOvertaken<AttemptOutcome>(
+      repo.id,
+      async (): Promise<AttemptOutcome> => {
+        const pendingAtScan = snapshotPendingWorktreeRemovals()
+        const scan = await listDetectedGitWorktrees(store, activeRepo)
+        if (scan.superseded) {
+          return supersedeOrStop()
+        }
+        const { gitWorktrees, fresh: freshScan, sideEffectToken, metadataPrune, hygieneDue } = scan
+        const localRows = await withUnregisteredRemovalCheckouts(
+          activeRepo.id,
+          withoutInFlightWorktreeCreates(activeRepo.id, gitWorktrees)
+        )
+        const aborted = abortedResult()
+        if (aborted || !isCurrent()) {
+          return { superseded: false, result: aborted ?? null }
+        }
+        const listedWorktreeIds = gitWorktrees.map(
+          (worktree) => `${activeRepo.id}::${worktree.path}`
+        )
+        if (hasConflictingStoredWorktreeOwner(store, activeRepo, listedWorktreeIds)) {
+          return {
+            superseded: false,
+            result: {
+              repoId: activeRepo.id,
+              repoKind,
+              authoritative: false,
+              source: 'metadata-fallback',
+              worktrees: [],
+              catalogVersion: localWorktreeCatalogVersionAt(scan.generation),
+              ...(workspaceMetadata ? { workspaceMetadata } : {})
+            }
+          }
+        }
+        if (freshScan) {
+          await applyFreshDetectedWorktreeScanSideEffects(
             store,
-            next,
-            isCurrent,
-            providerAbort,
-            overtakenRescans + 1
+            activeRepo,
+            gitWorktrees,
+            metadataPrune,
+            {
+              isCurrent: () => isCurrent() && !providerAbort?.signal.aborted,
+              sideEffectToken,
+              signal: providerAbort?.signal,
+              ...(hygieneDue === undefined ? {} : { hygieneDue })
+            }
           )
-        : (abortedResult() ?? null)
-    }
-    if (!scanStillCurrent()) {
-      return await rerunIfOvertaken()
-    }
-    const liveRepo = resolveLiveRepo()
-    if (!liveRepo) {
-      return abortedResult() ?? null
-    }
-    const detected = await buildDetectedGitWorktreesAsync(store, liveRepo, localRows, {
-      isCurrent: () => !providerAbort?.signal.aborted && isCurrent() && scanStillCurrent(),
-      fallback: () => buildDetectedGitWorktrees(store, liveRepo, localRows)
-    })
-    if (detected === null) {
-      return await rerunIfOvertaken()
-    }
-    loggedWorktreeListFailures.delete(`${repo.id}:${repo.path}`)
-    releaseWslStoppedWorktreeRescan(repo.id)
-    // Rows describe scan-start generation, which clients order against applied create/remove replies.
-    return {
-      repoId: repo.id,
-      repoKind,
-      authoritative: true,
-      source: 'git',
-      catalogVersion: localWorktreeCatalogVersionAt(scan.generation),
-      ...(workspaceMetadata ? { workspaceMetadata } : {}),
-      worktrees: projectPendingWorktreeRemovals(
-        detected,
-        (worktree) => worktree.id,
-        true,
-        pendingAtScan
-      )
-    }
+          const abortedAfter = abortedResult()
+          if (abortedAfter || !isCurrent()) {
+            return { superseded: false, result: abortedAfter ?? null }
+          }
+        }
+        const scanStillCurrent = (): boolean =>
+          isLocalWorktreeScanGenerationCurrent(activeRepo.id, scan.generation) &&
+          (!scan.authorityCurrent || scan.authorityCurrent())
+        if (!scanStillCurrent()) {
+          return supersedeOrStop()
+        }
+        const liveRepo = resolveLiveRepo()
+        if (!liveRepo) {
+          return { superseded: false, result: abortedResult() ?? null }
+        }
+        const detected = await buildDetectedGitWorktreesAsync(store, liveRepo, localRows, {
+          isCurrent: () => !providerAbort?.signal.aborted && isCurrent() && scanStillCurrent(),
+          fallback: () => buildDetectedGitWorktrees(store, liveRepo, localRows)
+        })
+        if (detected === null) {
+          return supersedeOrStop()
+        }
+        loggedWorktreeListFailures.delete(`${activeRepo.id}:${activeRepo.path}`)
+        releaseWslStoppedWorktreeRescan(activeRepo.id)
+        // Rows describe scan-start generation, which clients order against applied create/remove replies.
+        return {
+          superseded: false,
+          result: {
+            repoId: activeRepo.id,
+            repoKind,
+            authoritative: true,
+            source: 'git',
+            catalogVersion: localWorktreeCatalogVersionAt(scan.generation),
+            ...(workspaceMetadata ? { workspaceMetadata } : {}),
+            worktrees: projectPendingWorktreeRemovals(
+              detected,
+              (worktree) => worktree.id,
+              true,
+              pendingAtScan
+            )
+          }
+        }
+      },
+      () => isCurrent() && !providerAbort?.signal.aborted
+    )
+    // Stale rejection preserves client rows; non-authoritative replacement could hide newly created worktrees.
+    return attempt.superseded ? (abortedResult() ?? null) : attempt.result
   } catch (err) {
     const aborted = abortedResult()
     if (aborted) {
@@ -266,18 +277,11 @@ export async function listDetectedWorktreesForCapturedRepo(
     const wslDistroStopped = wslDistroNotRunningForScanFailure(err)
     if (wslDistroStopped) {
       rescanWorktreesWhenWslDistroRuns(repo.id, wslDistroStopped.distro)
-      return {
-        repoId: repo.id,
-        repoKind,
-        authoritative: false,
-        source: 'metadata-fallback',
-        worktrees: listUnavailableLocalWorktrees(store, repo, readRepoAllMeta()),
+      return metaFallback(listUnavailableLocalWorktrees(store, repo, readRepoAllMeta()), {
         unavailableReason,
         failureKind,
-        wslDistroStopped,
-        catalogVersion: getLocalWorktreeCatalogVersion(repo.id),
-        ...(workspaceMetadata ? { workspaceMetadata } : {})
-      }
+        wslDistroStopped
+      })
     }
     warnOnce(
       loggedWorktreeListFailures,
@@ -285,19 +289,12 @@ export async function listDetectedWorktreesForCapturedRepo(
       `[worktrees] failed to list detected worktrees for repo "${repo.displayName}" (${repo.id}) at ${repo.path}`,
       err
     )
-    return {
-      repoId: repo.id,
-      repoKind,
-      authoritative: false,
-      source: 'metadata-fallback',
-      worktrees: isUnavailableWorktreeCatalogRoot(err)
+    return metaFallback(
+      isUnavailableWorktreeCatalogRoot(err)
         ? listUnavailableLocalWorktrees(store, repo, readRepoAllMeta())
         : [],
-      unavailableReason,
-      failureKind,
-      catalogVersion: getLocalWorktreeCatalogVersion(repo.id),
-      ...(workspaceMetadata ? { workspaceMetadata } : {})
-    }
+      { unavailableReason, failureKind }
+    )
   }
 }
 

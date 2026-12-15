@@ -158,6 +158,7 @@ export function RichMarkdownCodeBlock({
       <select
         className="rich-markdown-code-block-lang"
         contentEditable={false}
+        aria-label={t('components.native-chat.composer.codeLanguagePick', 'Code block language')}
         value={language}
         onChange={onChange}
         onMouseDown={mountLanguageList}

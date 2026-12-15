@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { CodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
 import { openCodexStructuredSession } from './codex-structured-session-start'
+import { readCodexMessageSteeringInputs } from '../turns/codex-structured-message-options'
+import { structuredMessageSteeringOptionsDiffer } from '../../../../shared/agent-session/options/codex-message-compiler'
 
 type Context = Parameters<typeof openCodexStructuredSession>[0]
 type Call = {
@@ -11,9 +13,8 @@ type Call = {
 
 const NOTION_URL = 'mcp_servers.notion.url'
 
-const refusal = (method: string) => {
-  const text =
-    'failed to load configuration: url is not supported for stdio\nin `mcp_servers.notion`'
+const refusal = (method: string, name = 'notion') => {
+  const text = `failed to load configuration: url is not supported for stdio\nin \`mcp_servers.${name}\``
   return new CodexAppServerRequestError(
     method,
     -32600,
@@ -211,6 +212,39 @@ describe('a native chat Codex start with a bot’s tools', () => {
     )
   })
 
+  it('after a refused open with no skill setup, leaves out every clash one config read shows', async () => {
+    const DOCS_COMMAND = 'mcp_servers.docs.command'
+    const server = codexAppServer(
+      { notion: { command: 'npx' }, docs: { url: 'https://d/mcp' } },
+      false,
+      (method, params) => {
+        const config = params?.config
+        if (method === 'thread/start' && typeof config === 'object' && config !== null) {
+          if (NOTION_URL in config) {
+            throw refusal(method)
+          }
+          if (DOCS_COMMAND in config) {
+            throw refusal(method, 'docs')
+          }
+        }
+        return undefined
+      }
+    )
+    const { start, openInput } = context(server.connection, null, {
+      visuals: null,
+      threadConfig: { [NOTION_URL]: 'https://n/mcp', [DOCS_COMMAND]: 'node', web_search: 'live' }
+    })
+    await openCodexStructuredSession(start, openInput)
+    expect(server.calls.filter((call) => call.method === 'config/read')).toEqual([
+      expect.objectContaining({ params: { cwd: '/work' } })
+    ])
+    expect(openedWith(server.calls).map(({ params }) => params?.config)).toEqual([
+      { [NOTION_URL]: 'https://n/mcp', [DOCS_COMMAND]: 'node', web_search: 'live' },
+      { web_search: 'live' }
+    ])
+    expect(start.setPrimaryThreadId).toHaveBeenCalledWith('thread-new')
+  })
+
   it('never replaces an archived thread when it resumes again without a refused server', async () => {
     let resumes = 0
     const server = codexAppServer({}, false, (method) => {
@@ -254,5 +288,25 @@ describe('a native chat Codex start with a bot’s tools', () => {
     expect(opens[1].params).toMatchObject({ threadId: 'thread-old' })
     expect(opens[1].params?.config).not.toHaveProperty([NOTION_URL])
     expect(start.setPrimaryThreadId).toHaveBeenCalledWith('thread-old')
+  })
+})
+
+describe('a Codex start that inherits Fast from the thread', () => {
+  it('steers an unchanged Fast answer into the opening turn, and holds a real tier change', async () => {
+    const server = codexAppServer({}, false, (method) =>
+      method === 'thread/start'
+        ? { thread: { id: 'thread-new', turns: [] }, model: 'gpt', serviceTier: 'priority' }
+        : undefined
+    )
+    const { start, openInput } = context(server.connection, null)
+    await openCodexStructuredSession(start, openInput)
+    const steering = readCodexMessageSteeringInputs(start.sessions.get('s1'), {
+      fence: 1,
+      acquisitionGeneration: 'g7'
+    })
+    expect(structuredMessageSteeringOptionsDiffer(steering, { serviceTier: 'priority' })).toBe(
+      false
+    )
+    expect(structuredMessageSteeringOptionsDiffer(steering, { serviceTier: 'default' })).toBe(true)
   })
 })

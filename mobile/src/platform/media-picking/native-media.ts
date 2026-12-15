@@ -11,6 +11,7 @@ import {
 } from '../../mobile-web-shell/bridge/native-capabilities/bridge-media-verbs'
 import type { BridgeNativeVerb } from '../../mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
 import { BridgeNativeVerbRefusedError } from '../../mobile-web-shell/host-bridge/bridge-host-errors'
+import { sliceAtCodeUnitLimit } from '../../../../src/shared/text/surrogate-safe-text-slice'
 import type {
   MediaHandleRegistry,
   StagedMedia
@@ -324,7 +325,7 @@ function pickedName(asset: PickedAsset): string | null {
   // Keep a short extension because agents infer file type from it.
   const dot = name.lastIndexOf('.')
   const extension = dot > 0 && name.length - dot <= 16 ? name.slice(dot) : ''
-  return name.slice(0, BRIDGE_MEDIA_NAME_MAX_CHARS - extension.length) + extension
+  return sliceAtCodeUnitLimit(name, BRIDGE_MEDIA_NAME_MAX_CHARS - extension.length) + extension
 }
 
 function readAssets(result: PickerResult): readonly PickedAsset[] {

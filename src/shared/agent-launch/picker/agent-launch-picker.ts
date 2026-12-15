@@ -66,6 +66,9 @@ export type AgentPickerEntry = {
   worktreeId?: string
   defaultsPending?: boolean
   structuredDefaultsPending?: boolean
+  /** The workspace's chat seed could not be read: the host applies its own default, so no
+   *  listed model is shown as chosen. */
+  structuredDefaultsUnread?: boolean
   /** Chooses a setup to keep (a bot's), not a launch: these permissions in the card with
    *  the inherited one as a choice, or none where the permission is set beside the picker. */
   keptSetup?: {

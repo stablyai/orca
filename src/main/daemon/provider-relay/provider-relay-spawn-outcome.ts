@@ -23,7 +23,7 @@ export function observeProviderRelaySpawn({ child }: ManagedProviderProcess) {
     const started = await (ready && fenced ? withTimeout(ready, 15_000, false) : ready)
     child.off('error', onError)
     if (!acceptsWork() || (fenced && (started === false || child.pid === undefined))) {
-      if (fenced && !(await closeRelayForRemoval(relay, undefined, false))) {
+      if (fenced && !(await closeRelayForRemoval(relay, undefined, false)).closed) {
         throw new Error(PROVIDER_RELAY_SPAWN_UNPROVEN)
       }
       return publish({ refused: 'unavailable' })

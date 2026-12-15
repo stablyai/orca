@@ -3,6 +3,7 @@ import type { OnMount } from '@monaco-editor/react'
 import { useAppStore } from '@/store/index'
 import { registerFileSearchSelectedTextProvider } from '@/lib/files/search/file-search-selection'
 import { syncContentOnMount } from '../model-lifetime/buffer-text/monaco-content-sync'
+import { getModelText } from '../model-lifetime/buffer-text/monaco-model-file-text'
 import { toEditorModelUri } from '../model-lifetime/identity/editor-model-uri'
 import { withProgrammaticContentSync } from '../model-lifetime/buffer-text/monaco-programmatic-sync'
 import { createMarkdownDocLinkDecorationController } from '../markdown-source-tools/monaco/monaco-markdown-doc-link-decorations'
@@ -104,10 +105,12 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
         updateAutoHeight()
         autoHeightSub = editorInstance.onDidContentSizeChange(updateAutoHeight)
       }
-      markdownDocLinkDecorationsRef.current = createMarkdownDocLinkDecorationController(
+      markdownDocLinkDecorationsRef.current?.dispose()
+      const markdownDocLinkDecorations = createMarkdownDocLinkDecorationController(
         editorInstance,
         () => languageRef.current
       )
+      markdownDocLinkDecorationsRef.current = markdownDocLinkDecorations
       ensureMarkdownDocCompletionProvider(monaco)
       updateMarkdownCompletionDocuments()
 
@@ -117,7 +120,8 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
       if (!staleCache) {
         settleStaleCacheReload(fileIdRef.current)
       }
-      const currentContentSnapshot = editorInstance.getModel()?.getValue()
+      const liveModel = editorInstance.getModel()
+      const currentContentSnapshot = liveModel ? getModelText(liveModel) : undefined
       const liveTextDiffers = currentContentSnapshot !== contentRef.current
       if (
         (staleCache && liveTextDiffers) ||
@@ -166,6 +170,7 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
       const { disposeInputBindings } = installMonacoEditorInputBindings({
         editorInstance,
         worktreeId,
+        passiveMirror,
         editorContainerRef,
         propsRef,
         readOnlyRef,
@@ -211,6 +216,10 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
         }
         conflictDecorationsRef.current?.clear()
         conflictDecorationsRef.current = null
+        markdownDocLinkDecorations.dispose()
+        if (markdownDocLinkDecorationsRef.current === markdownDocLinkDecorations) {
+          markdownDocLinkDecorationsRef.current = null
+        }
         uninstallE2EProbe()
         editorRef.current = null
         setMountedEditor(null)

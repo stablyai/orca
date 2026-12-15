@@ -163,6 +163,9 @@ function keepScopedRead(key: string, value: BotItemsRead): void {
   }
 }
 
+const EMPTY_SEEN_EVENT_ID = 'e0'
+const EMPTY_SCOPED_READ: BotItemsRead = { items: [], counts: {}, seenEventId: EMPTY_SEEN_EVENT_ID }
+
 /** These chats' items, or one person's, while the filter shows them, with their own counts and Closed
  *  pages; re-read on change, one read at a time. */
 export function useBotChatItems(
@@ -190,7 +193,7 @@ export function useBotChatItems(
   // The last read of this scope outlives a Retry, so it keeps its loaded Closed depth.
   const kept = useRef<Scoped | null>(null)
   useEffect(() => {
-    if (chats === null && whose === 'default') {
+    if ((chats === null && whose === 'default') || chats?.length === 0) {
       return
     }
     const call = listCall({ hostId, id }, chats, whose)
@@ -283,6 +286,9 @@ export function useBotChatItems(
   }, [hostId, id, chats, whose, attempt])
   const retry = useCallback(() => setAttempt((value) => value + 1), [])
   const readMore = useCallback(() => moreRef.current(), [])
+  if (chats !== null && chats.length === 0) {
+    return { read: EMPTY_SCOPED_READ, failed: false, landed: true, retry, readMore }
+  }
   return {
     read: read && read.chats === chats && read.whose === whose ? read.value : null,
     failed: failedKey === scopedReadKey({ hostId, id }, chats, whose),

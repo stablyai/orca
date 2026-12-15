@@ -34,6 +34,9 @@ export function seedAccountList(
   )
   const discovered = { ...listing, models }
   const previous = deps.store.observation(scope.base)
+  if (previous && deps.store.hasActiveFailure(scope.fingerprint)) {
+    return
+  }
   if (
     !previous ||
     agentModelCatalogListingKey(previous) !==

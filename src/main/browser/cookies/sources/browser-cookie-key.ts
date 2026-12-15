@@ -1,4 +1,4 @@
-import { pbkdf2Sync } from 'node:crypto'
+import { hkdfSync, pbkdf2Sync } from 'node:crypto'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { readChromiumLocalStateDpapiKey } from '../../../windows-dpapi/chromium-local-state-key'
@@ -10,11 +10,14 @@ import {
   type DetectedBrowser
 } from './browser-cookie-source-profiles'
 import type { EncryptionKeyResult } from './chromium-encryption-key-contract'
-import type { LinuxCookieKeyFailure } from '../../../../shared/browser/workspaces/browser-workspace-types'
+import { readLinuxBrowserSecrets } from './linux-browser-secrets'
 
 const PBKDF2_ITERATIONS = 1003
 const PBKDF2_KEY_LENGTH = 16
 const PBKDF2_SALT = 'saltysalt'
+// Chromium's SecretPortalKeyProvider derives the v12 key from the portal secret with these.
+const PORTAL_HKDF_SALT = 'fdo_portal_secret_salt'
+const PORTAL_HKDF_INFO = 'HKDF-SHA-256 AES-256-GCM'
 
 // Why async: macOS can hold `security` open on a keychain prompt; main must stay responsive meanwhile.
 async function runKeychainCommand(
@@ -48,7 +51,8 @@ export async function getEncryptionKey(
       keychainService,
       keychainAccount,
       applications,
-      browserDef?.linuxKwalletEntry
+      browserDef?.linuxKwalletEntry,
+      browserDef?.linuxPortalAppIds
     )
   }
   if (process.platform === 'win32' && browser) {
@@ -78,85 +82,48 @@ export async function getMacEncryptionKey(
   }
 }
 
-function isKdeDesktopSession(): boolean {
-  const desktop = `${process.env.XDG_CURRENT_DESKTOP ?? ''} ${process.env.DESKTOP_SESSION ?? ''}`
-  return process.env.KDE_FULL_SESSION === 'true' || /\bkde\b|\bplasma\b/i.test(desktop)
-}
-
 export async function getLinuxEncryptionKey(
   keychainService: string,
   keychainAccount: string,
-  applications: string | readonly string[] = keychainAccount.toLowerCase().replaceAll(' ', ''),
-  kwalletEntry?: { service: string; folder: string }
-): Promise<EncryptionKeyResult | null> {
-  // Linux v10 uses "peanuts"; v11 requires OS key storage, and CBC cannot authenticate a wrong key.
-  const v10Key = pbkdf2Sync('peanuts', PBKDF2_SALT, 1, PBKDF2_KEY_LENGTH, 'sha1')
-  const appNames = typeof applications === 'string' ? [applications] : applications
-
-  let keyringPassword = ''
-  let keyringFailure: LinuxCookieKeyFailure = 'key-unavailable'
-  const secretToolLookups: string[][] = [
-    ['lookup', 'service', keychainService, 'account', keychainAccount],
-    ...appNames.map((app) => ['lookup', 'application', app])
-  ]
-  // Bound total secret-tool wait across all fallbacks while still trying later application names on a timeout.
-  const deadline = Date.now() + 8_000
-  for (const args of secretToolLookups) {
-    const remainingMs = deadline - Date.now()
-    if (remainingMs <= 0) {
-      break
-    }
-    try {
-      keyringPassword = await runKeychainCommand('secret-tool', args, Math.min(5_000, remainingMs))
-      if (keyringPassword) {
-        break
-      }
-    } catch (error) {
-      if (typeof error === 'object' && error !== null) {
-        if ('code' in error && error.code === 'ENOENT') {
-          keyringFailure = 'secret-tool-missing'
-          break
-        }
-        if (
-          'stderr' in error &&
-          typeof error.stderr === 'string' &&
-          /dismissed|cancel|denied|locked/i.test(error.stderr)
-        ) {
-          keyringFailure = 'keyring-locked'
-          break
-        }
-      }
-    }
+  applications: readonly string[],
+  kwalletEntry?: { service: string; folder: string },
+  portalAppIds: readonly string[] = []
+): Promise<EncryptionKeyResult> {
+  // Linux v10 uses "peanuts"; v11 needs the Safe Storage password; v12 needs the desktop portal secret.
+  const deriveCbcKey = (password: string | Buffer) =>
+    pbkdf2Sync(password, PBKDF2_SALT, 1, PBKDF2_KEY_LENGTH, 'sha1')
+  const emptyPasswordKey = deriveCbcKey('')
+  const secrets = await readLinuxBrowserSecrets({
+    keychainService,
+    keychainAccount,
+    applications,
+    kwalletEntry,
+    portalAppIds
+  })
+  const portalKeys = secrets.portalSecrets.map((secret) =>
+    Buffer.from(hkdfSync('sha256', secret, PORTAL_HKDF_SALT, PORTAL_HKDF_INFO, 32))
+  )
+  if (!secrets.password) {
+    diag('  Linux cookie encryption key unavailable — v11 cookies need the empty-password key')
   }
-
-  // Only probe KWallet inside a KDE session so non-KDE desktops never spawn kwalletd dialogs.
-  if (!keyringPassword && kwalletEntry && isKdeDesktopSession()) {
-    try {
-      const candidate = await runKeychainCommand(
-        'kwallet-query',
-        ['-r', kwalletEntry.service, '-f', kwalletEntry.folder, 'kdewallet'],
-        15_000
-      )
-      if (candidate && !/^Failed to read/i.test(candidate)) {
-        keyringPassword = candidate
-      }
-    } catch {
-      /* KWallet unavailable or locked */
-    }
+  return {
+    mode: 'aes-128-cbc',
+    keysByVersion: {
+      v10: deriveCbcKey('peanuts'),
+      ...(secrets.password ? { v11: deriveCbcKey(secrets.password) } : {})
+    },
+    // Chromium wrote these when its keyring returned an empty password.
+    hostVerifiedKeysByVersion: { v10: emptyPasswordKey, v11: emptyPasswordKey },
+    ...(portalKeys.length > 0
+      ? { portalKeys }
+      : { portalKeyFailure: secrets.portalFailure ?? 'key-unavailable' }),
+    ...(secrets.password
+      ? {}
+      : {
+          keyringUnavailable: true,
+          keyringFailure: secrets.failure ?? 'key-unavailable'
+        })
   }
-
-  if (!keyringPassword) {
-    diag('  Linux cookie encryption key unavailable — v11 cookies cannot be decrypted')
-    return {
-      mode: 'aes-128-cbc',
-      keysByVersion: { v10: v10Key },
-      keyringUnavailable: true,
-      keyringFailure
-    }
-  }
-
-  const v11Key = pbkdf2Sync(keyringPassword, PBKDF2_SALT, 1, PBKDF2_KEY_LENGTH, 'sha1')
-  return { mode: 'aes-128-cbc', keysByVersion: { v10: v10Key, v11: v11Key } }
 }
 
 export async function getWindowsEncryptionKey(
@@ -166,7 +133,7 @@ export async function getWindowsEncryptionKey(
   if (!browserDef) {
     return null
   }
-  const root = browserRootPath(browserDef)
+  const root = await browserRootPath(browserDef)
   if (!root) {
     return null
   }

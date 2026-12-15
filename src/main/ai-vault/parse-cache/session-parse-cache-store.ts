@@ -159,9 +159,13 @@ export function sessionParseCacheTranscriptPath(key: string): string {
   return SHARED_TRANSCRIPT_AGENTS.has(agent) ? key.slice(0, -agent.length - 1) : key
 }
 
+/** Each sees a key just before invalidation removes it, while its last row is still readable. */
+export const sessionParseCacheInvalidationListeners = new Set<(key: string) => void>()
+
 // Invalidate both tiers so later lookups cannot resurrect deleted or forcibly reparsed rows.
 export function invalidateSessionParseCacheEntry(path: string): void {
   for (const key of [path, ...[...SHARED_TRANSCRIPT_AGENTS].map((agent) => `${path}#${agent}`)]) {
+    sessionParseCacheInvalidationListeners.forEach((listener) => listener(key))
     unlistedPaths.delete(key)
     resumePaths.delete(key)
     cache.delete(key)
