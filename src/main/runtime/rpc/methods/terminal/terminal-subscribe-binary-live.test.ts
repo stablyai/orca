@@ -135,4 +135,12 @@ describe('phone resize restream', () => {
   it('sends output that arrived while serializing after a screen the byte budget emptied', async () => {
     expect(await rotateWhileOutputArrives('two\r\n', '', 1)).toEqual(['two', '', ''])
   })
+
+  it('keeps an escape cut out of a screen the byte budget emptied', async () => {
+    expect(await rotateWhileOutputArrives('two\r\n\x1b]0;title', '\x07red', 1)).toEqual([
+      'two',
+      'red',
+      ''
+    ])
+  })
 })

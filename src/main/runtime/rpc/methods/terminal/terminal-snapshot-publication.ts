@@ -289,10 +289,9 @@ export async function sendMobileResizeRestream(
   if (!serialized) {
     return false
   }
-  // A screen the byte budget emptied covers no output, so batched output must still follow it.
-  const coveredSeq =
-    serialized.truncatedByByteBudget && serialized.data === '' ? undefined : serialized.seq
-  if (shouldSend && !shouldSend(coveredSeq)) {
+  // A screen the byte budget emptied covers no output or escape tail; batched output follows it whole.
+  const emptiedByBudget = serialized.truncatedByByteBudget === true && serialized.data === ''
+  if (shouldSend && !shouldSend(emptiedByBudget ? undefined : serialized.seq)) {
     return true
   }
   sendSnapshotFrames(sendFrame, {
@@ -308,7 +307,7 @@ export async function sendMobileResizeRestream(
     truncated: false,
     truncatedByByteBudget: serialized.truncatedByByteBudget,
     // The phone resets its parser on a snapshot; the escape cut at its seq is finished by the next chunk.
-    data: serialized.data + (serialized.pendingEscapeTailAnsi ?? '')
+    data: emptiedByBudget ? '' : serialized.data + (serialized.pendingEscapeTailAnsi ?? '')
   })
   return true
 }
