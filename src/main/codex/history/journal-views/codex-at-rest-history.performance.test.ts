@@ -8,7 +8,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { configureHostReadableTranscriptPathSources } from '../../../native-chat/transcript-discovery/host-readable-transcript-path'
 import { readCodexRolloutBytes } from '../../../native-chat/transcript-history/codex/codex-rollout-history-stream'
 import { createCodexAtRestHistoryReconciler } from './codex-at-rest-history'
-import * as f from './codex-at-rest-history.test-fixture'
+import * as f from './__tests__/codex-at-rest-history-fixture'
 
 const ONE_STAT = { stat: 1, lstat: 0, readdir: 0, open: 0, readFile: 0 }
 const ZERO_FS = { stat: 0, lstat: 0, readdir: 0, open: 0, readFile: 0 }

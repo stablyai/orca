@@ -6,7 +6,7 @@ import { createAtRestHistorySink } from '../../../native-chat/agent-session-wire
 import { catchUpCodexThread } from '../../structured/threads/codex-structured-thread-catch-up'
 import { rolloutTwinPath } from '../rollouts/codex-rollout-compressed-twin'
 import { createCodexAtRestHistoryReconciler } from './codex-at-rest-history'
-import * as f from './codex-at-rest-history.test-fixture'
+import * as f from './__tests__/codex-at-rest-history-fixture'
 
 const PNG = 'iVBORw0KGgo='
 const INIT = ['Initial prompt', 'Initial reply']
