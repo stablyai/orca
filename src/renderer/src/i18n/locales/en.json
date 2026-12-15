@@ -7689,6 +7689,18 @@
             "apiSpendToday": "today {{value}}",
             "showingMachine": "Showing usage from {{machine}}"
           },
+          "UsageDetails": {
+            "runsOut": "Runs out {{when}}",
+            "lastsUntilReset": "Lasts until reset",
+            "tooEarly": "Too early to estimate",
+            "noReading": "No reading",
+            "limitReached": "Limit reached",
+            "resetsAt": "Resets {{when}}",
+            "readAgo": "Read {{time}}",
+            "notCheckedTooltip": "Not checked · updates when the agent runs",
+            "readingUsage": "Reading usage…",
+            "notSignedIn": "Not signed in"
+          },
           "RemoteServerUpdateStatusSegment": {
             "updating": "Updating {{value0}}/{{value1}}",
             "updatingTooltip": "Remote Orca Server updates are in progress",
