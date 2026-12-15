@@ -42,6 +42,7 @@ describe('weixinCdnDownloadUrl', () => {
       )
     ).toBeNull()
     expect(weixinCdnDownloadUrl({})).toBeNull()
+    expect(weixinCdnDownloadUrl({ encrypt_query_param: 123 as unknown as string })).toBeNull()
     expect(weixinCdnDownloadUrl({ encrypt_query_param: '   ' })).toBeNull()
   })
 
@@ -65,6 +66,8 @@ describe('decodeWeixinAesKey', () => {
 
   it('returns null for a value that is not a key at all', () => {
     expect(decodeWeixinAesKey(undefined)).toBeNull()
+    expect(decodeWeixinAesKey(123)).toBeNull()
+    expect(decodeWeixinAesKey({ key: 'x' })).toBeNull()
     expect(decodeWeixinAesKey('')).toBeNull()
     expect(decodeWeixinAesKey('not-a-key')).toBeNull()
     expect(decodeWeixinAesKey(Buffer.alloc(20, 1).toString('base64'))).toBeNull()

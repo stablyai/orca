@@ -33,21 +33,26 @@ function trustedMediaUrl(value: string, allowLoopback: boolean): string | null {
   return `${official}${url.pathname}${url.search}`
 }
 
+/** A wire string, trimmed; anything else the wire sent is treated as absent. */
+function text(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : ''
+}
+
 /** A complete URL, preferring the server's `full_url` over one built from the query param. */
 export function weixinCdnDownloadUrl(
   media: WeixinCdnMediaRef,
   options: { cdnBaseUrl?: string; allowLoopback?: boolean } = {}
 ): string | null {
   const allowLoopback = options.allowLoopback ?? false
-  const full = media.full_url?.trim()
+  const full = text(media.full_url)
   if (full) {
     const trusted = trustedMediaUrl(full, allowLoopback)
     if (trusted) {
       return trusted
     }
   }
-  const param = media.encrypt_query_param?.trim()
-  const base = options.cdnBaseUrl?.trim() || WEIXIN_CDN_BASE
+  const param = text(media.encrypt_query_param)
+  const base = text(options.cdnBaseUrl) || WEIXIN_CDN_BASE
   if (!param || !trustedMediaUrl(base, allowLoopback)) {
     return null
   }
@@ -58,10 +63,11 @@ export function weixinCdnDownloadUrl(
 
 /**
  * The 16 key bytes an `aes_key`/`aeskey` field carries: a bare 32-character hex string (as
- * `image_item.aeskey` is), or base64 of the raw 16 bytes or of those 32 hex characters.
+ * `image_item.aeskey` is), or base64 of the raw 16 bytes or of those 32 hex characters. A field
+ * that is not a string is no key at all, so the caller's own missing-key branch applies.
  */
-export function decodeWeixinAesKey(value: string | undefined): Buffer | null {
-  const trimmed = value?.trim()
+export function decodeWeixinAesKey(value: unknown): Buffer | null {
+  const trimmed = text(value)
   if (!trimmed) {
     return null
   }

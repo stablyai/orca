@@ -488,6 +488,51 @@ describe('prepareWeixinMedia', () => {
     expect(readFileSync(savedPath(prepared.saved.at(-1))).equals(PNG)).toBe(true)
   })
 
+  it('reads a non-string key or query param as absent, and says so when that leaves nothing', async () => {
+    const { server, cdn } = await harness()
+    // A dirty hex key on the image falls through to the good media key, so the image still arrives.
+    server.queueCdnDownload('numeric-aeskey', encrypt(PNG))
+    const fromMediaKey = await prepareWeixinMedia(
+      message(
+        image({
+          aeskey: 123 as unknown as string,
+          media: { encrypt_query_param: 'numeric-aeskey', aes_key: KEY.toString('base64') }
+        })
+      ),
+      cdn
+    )
+    expect(fromMediaKey.notices).toEqual([])
+    expect(readFileSync(savedPath(fromMediaKey.saved.at(-1))).equals(PNG)).toBe(true)
+    // A file whose only key is a number is reported, not thrown over, and never fetched.
+    const numericKey = await prepareWeixinMedia(
+      message({
+        type: 4,
+        file_item: {
+          file_name: 'numbers.bin',
+          media: { encrypt_query_param: 'numeric-key', aes_key: 123 as unknown as string }
+        }
+      }),
+      cdn
+    )
+    expect(numericKey.saved).toEqual([])
+    expect(numericKey.notices).toEqual([WEIXIN_MEDIA_NOTICES.noKey])
+    // A numeric query param with no URL to fall back on is a missing reference, not a crash.
+    const numericParam = await prepareWeixinMedia(
+      message(
+        image({
+          media: {
+            encrypt_query_param: 123 as unknown as string,
+            aes_key: KEY.toString('base64')
+          }
+        })
+      ),
+      cdn
+    )
+    expect(numericParam.saved).toEqual([])
+    expect(numericParam.notices).toEqual([WEIXIN_MEDIA_NOTICES.noRef])
+    expect(server.cdnReads().map((read) => read.param)).toEqual(['numeric-aeskey'])
+  })
+
   it('counts an item whose shape cannot be read and says so, without guessing at it', async () => {
     const { server, cdn } = await harness()
     const prepared = await prepareWeixinMedia(

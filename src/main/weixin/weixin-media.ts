@@ -224,7 +224,14 @@ export async function prepareWeixinMedia(
       notices.add(WEIXIN_MEDIA_NOTICES.total)
       break
     }
-    const plan = planFor(media, `${messageId}-${media.index}`)
+    let plan: Plan | string
+    try {
+      plan = planFor(media, `${messageId}-${media.index}`)
+    } catch {
+      // An item the wire made unreadable must not fail the message: say so and go on.
+      notices.add(WEIXIN_MEDIA_NOTICES.malformed)
+      continue
+    }
     if (typeof plan === 'string') {
       notices.add(plan)
       continue
