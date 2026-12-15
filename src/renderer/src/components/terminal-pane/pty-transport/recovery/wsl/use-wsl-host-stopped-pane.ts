@@ -1,10 +1,12 @@
-import { useAppStore } from '@/store/index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import {
   paneShowsWslHostStoppedCard,
   selectStoppedWslDistro
 } from '@/runtime/hosts/wsl/wsl-host-stopped-status'
-import { selectWorkspaceRuntimeEnvironmentId } from '../../../../../lib/workspace/ownership/workspace-runtime-environment'
-import { selectWslHostUnavailableReason } from '../../../../../runtime/hosts/wsl/wsl-host-availability'
+import { useWorkspaceRuntimeEnvironmentId } from '../../../../../lib/workspace/ownership/workspace-runtime-environment'
+import { useWslHostUnavailableReason } from '../../../../../runtime/hosts/wsl/wsl-host-availability'
+
+const statusKeys = ['wslHostStatuses'] as const
 
 /**
  * Whether the active pane's raw error toast gives way to the stopped distro's Start card: only
@@ -15,15 +17,13 @@ export function useWslHostStartCardReplacesPaneError(
   /** The active pane's server; null when it has none yet, undefined with no active pane. */
   activePaneEnvironmentId: string | null | undefined
 ): boolean {
-  const ownerEnvironmentId = useAppStore((state) =>
-    selectWorkspaceRuntimeEnvironmentId(state, worktreeId)
+  const ownerEnvironmentId = useWorkspaceRuntimeEnvironmentId(worktreeId)
+  const stoppedWslDistro = useAppStoreFields(ownerEnvironmentId ? statusKeys : [], (state) =>
+    selectStoppedWslDistro(state, ownerEnvironmentId)
   )
-  const stoppedWslDistro = useAppStore((state) => selectStoppedWslDistro(state, ownerEnvironmentId))
   // Why behind the stop: every surface subscribes, and most workspaces are not on a stopped host.
-  const wslHostUnavailable = useAppStore(
-    (state) =>
-      stoppedWslDistro !== null && selectWslHostUnavailableReason(state, worktreeId) !== null
-  )
+  const wslHostUnavailable =
+    useWslHostUnavailableReason(stoppedWslDistro !== null ? worktreeId : null) !== null
   return (
     activePaneEnvironmentId !== undefined &&
     paneShowsWslHostStoppedCard({

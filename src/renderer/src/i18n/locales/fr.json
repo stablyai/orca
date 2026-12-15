@@ -10229,7 +10229,6 @@
           "9fec52de4b": "Comment copier le cookie",
           "remoteServerFallback": "le serveur distant",
           "loadAccountsFailed": "Impossible de charger les comptes du fournisseur.",
-          "accountScopePrefix": "Portée des comptes",
           "accountScopeRemoteServerUnnamed": "Serveur distant",
           "remoteEmptyClaudeAccounts": "Aucun compte Claude géré sur {{value0}}. Il utilise sa connexion Claude par défaut du système ; ajoutez des comptes sur ce serveur.",
           "remoteEmptyCodexAccounts": "Aucun compte Codex géré sur {{value0}}. Il utilise sa connexion Codex par défaut du système ; ajoutez des comptes sur ce serveur.",
@@ -10277,7 +10276,6 @@
               "9447604f08": "Clé API OpenCode Go"
             }
           },
-          "remoteScopeLocalAccountsKeptHostPicker": "Les comptes gérés sur ce bureau sont inchangés. Choisissez cet ordinateur dans le menu Hôte en haut des Paramètres pour les afficher.",
           "apiKeyUpdateFailed": "Échec de la mise à jour de la clé API MiniMax.",
           "91a1b78e67": "Emplacement des comptes",
           "699680a328": "Supprimer le compte",
@@ -18925,7 +18923,6 @@
             "eb88125c6f": "✓ Vérifié — Essai gratuit toujours fonctionnel.",
             "051c97d15a": ".pp-card[data-card=\"starter\"] .pp-cta",
             "4fa59ca545": "✓ Mis à jour",
-            "1bec24acc1": "@keyframes browserFlash { 0% { opacity: 0; } 20% { opacity: 0.85; } 100% { opacity: 0; } } @keyframes browserTabIn { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: none; } } @keyframes browserViewIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }",
             "73bbb46073": "/pricing",
             "f39be6ca14": "/signup",
             "capturingPage": "(capture de la page)",
@@ -18954,8 +18951,7 @@
             "22ae7b4d9d": "Note rapide pour l'équipe — le point sur ce qui reste avant la sortie.",
             "5a55c00a81": "Plan de lancement",
             "218503f9f3": "enregistrement auto",
-            "cda56c5915": "notes / launch-plan.md",
-            "e16479c1c5": "[data-slash-menu] [data-slash-row].slash-active { background: rgba(24,24,27,0.07); box-shadow: inset 0 0 0 1px rgba(24,24,27,0.06); } [data-md-active-line][data-role=\"active\"] { color: rgb(113 113 122); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; } [data-md-active-line][data-role=\"h1\"] { color: inherit; font-family: inherit; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; margin-top: 6px; } [data-md-caret] { display: inline-block; width: 1.5px; height: 1em; background: currentColor; vertical-align: -2px; margin-left: 1px; animation: md-caret-blink 1.05s steps(1) infinite; } @keyframes md-caret-blink { 0%, 50% { opacity: 1 } 51%, 100% { opacity: 0 } } @keyframes md-block-in { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: none; } } @keyframes md-cursor-ripple { 0% { transform: scale(0.4); opacity: 0.9; } 100% { transform: scale(1.4); opacity: 0; } } [data-clicking=\"1\"] [data-cursor-ripple] { animation: md-cursor-ripple 460ms ease-out forwards; }"
+            "cda56c5915": "notes / launch-plan.md"
           },
           "FeatureWallBody": {
             "25ec5356d6": "Configuration"
@@ -27499,6 +27495,14 @@
       "title": "Demande de tirage non liée",
       "description": "PR #{{number}} est masqué pour cet espace de travail. Liez-le à nouveau pour restaurer les vérifications et examiner les détails.",
       "relink": "Lien PR #{{number}}"
+    },
+    "diverged": {
+      "title": "La branche a divergé",
+      "body": "{{upstream}} contient une autre version de votre commit. Faites Pull pour fusionner les deux, ou Force Push pour garder la vôtre.",
+      "afterRebase": "Faites Force Push pour mettre à jour {{upstream}} après le rebase."
+    },
+    "pull": {
+      "pending": "Pull en cours…"
     }
   },
   "sourceControl": {
