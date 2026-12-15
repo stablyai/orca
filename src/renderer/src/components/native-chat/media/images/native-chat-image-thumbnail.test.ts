@@ -201,4 +201,38 @@ describe('native chat thumbnail static-format verification, geometry, and real a
     await Promise.all([busy1.promise, busy2.promise])
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
+
+  it('deduplicates concurrent data URL key digests and skips hashing when canceled before encoding', async () => {
+    // Exercise the non-worker digest fallback deterministically so crypto.subtle.digest is directly observable.
+    vi.stubGlobal('Worker', undefined)
+    const digestSpy = vi.spyOn(crypto.subtle, 'digest')
+    const fetchMock = vi.fn(async () => new Response(null, { status: 404 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const geometry = { targetWidth: 256, targetHeight: 256, crop: 'cover-center' as const }
+
+    const canceled = acquireNativeChatImageThumbnail('data:image/png;base64,AAAA_CANCEL', geometry)
+    canceled.cancelWait()
+    expect((await canceled.promise).url).toBeNull()
+    expect(digestSpy).not.toHaveBeenCalled()
+    expect(fetchMock).not.toHaveBeenCalled()
+
+    const sharedSrc = 'data:image/png;base64,BBBB_SHARED_INLINE'
+    const shared = Array.from({ length: 4 }, () =>
+      acquireNativeChatImageThumbnail(sharedSrc, geometry)
+    )
+    await Promise.all(shared.map((r) => r.promise))
+    expect(digestSpy).toHaveBeenCalledTimes(1)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    // Contain geometry is independent of measured box size so auto-sized images never oscillate.
+    const small = resolveNativeChatTileGeometry('max-h-[218px] w-fit', 'object-contain', {
+      width: 80,
+      height: 80
+    })
+    const large = resolveNativeChatTileGeometry('max-h-[218px] w-fit', 'object-contain', {
+      width: 657,
+      height: 220
+    })
+    expect(small).toEqual(large)
+  })
 })

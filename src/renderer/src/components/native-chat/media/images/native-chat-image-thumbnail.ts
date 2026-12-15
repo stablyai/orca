@@ -1,6 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
-  computeCompactThumbnailCacheKey,
   computeThumbnailDrawPlan,
   drawAndEncodeThumbnailPlan,
   formatThumbnailGeometryKey,
@@ -10,6 +9,7 @@ import {
 } from './native-chat-image-thumbnail-codec'
 import {
   acquireThumbnailDecodeSlot,
+  prepareCompactThumbnailCacheKey,
   releaseThumbnailDecodeSlot
 } from './native-chat-image-thumbnail-queue'
 
@@ -205,42 +205,44 @@ export function acquireNativeChatImageThumbnail(
   promise: Promise<{ url: string | null; release: () => void }>
   cancelWait: () => void
 } {
-  let cancelledBeforeKey = false
+  const keyAbortController = new AbortController()
   let cancelJobWait = (): void => {
-    cancelledBeforeKey = true
+    keyAbortController.abort()
   }
-  const promise = computeCompactThumbnailCacheKey(src, geometry).then((key) => {
-    if (cancelledBeforeKey || !key) {
-      return { url: null, release: () => {} }
-    }
-    const existing = thumbnailCache.get(key)
-    if (existing) {
-      return { url: existing.url, release: retainEntry(existing) }
-    }
-    const activeJob = startOrJoinJob(key, src, geometry)
-    let waited = true
-    cancelJobWait = (): void => {
-      if (!waited) {
-        return
+  const promise = prepareCompactThumbnailCacheKey(src, geometry, keyAbortController.signal).then(
+    (key) => {
+      if (keyAbortController.signal.aborted || !key) {
+        return { url: null, release: () => {} }
       }
-      waited = false
-      activeJob.waiters = Math.max(0, activeJob.waiters - 1)
-      if (activeJob.waiters === 0) {
-        if (inFlightJobs.get(activeJob.key) === activeJob) {
-          inFlightJobs.delete(activeJob.key)
+      const existing = thumbnailCache.get(key)
+      if (existing) {
+        return { url: existing.url, release: retainEntry(existing) }
+      }
+      const activeJob = startOrJoinJob(key, src, geometry)
+      let waited = true
+      cancelJobWait = (): void => {
+        if (!waited) {
+          return
         }
-        activeJob.abortController.abort()
-      }
-    }
-    return activeJob.promise.then((result) => {
-      const stillWanted = waited
-      if (waited) {
         waited = false
         activeJob.waiters = Math.max(0, activeJob.waiters - 1)
+        if (activeJob.waiters === 0) {
+          if (inFlightJobs.get(activeJob.key) === activeJob) {
+            inFlightJobs.delete(activeJob.key)
+          }
+          activeJob.abortController.abort()
+        }
       }
-      return handleWaiterSettlement(key, src, activeJob, result, stillWanted)
-    })
-  })
+      return activeJob.promise.then((result) => {
+        const stillWanted = waited
+        if (waited) {
+          waited = false
+          activeJob.waiters = Math.max(0, activeJob.waiters - 1)
+        }
+        return handleWaiterSettlement(key, src, activeJob, result, stillWanted)
+      })
+    }
+  )
   return { promise, cancelWait: () => cancelJobWait() }
 }
 
@@ -252,6 +254,11 @@ export function useNativeChatImageThumbnail(
 ): { src: string | undefined; isThumbnail: boolean } {
   const eligible = active && canGenerateThumbnail(src)
   const geometryKey = formatThumbnailGeometryKey(geometry)
+  const activeHandleRef = useRef<{
+    src: string
+    geometryKey: string
+    release: () => void
+  } | null>(null)
   const [retained, setRetained] = useState<{
     src: string
     geometryKey: string
@@ -259,40 +266,51 @@ export function useNativeChatImageThumbnail(
   } | null>(null)
   const { targetWidth, targetHeight, crop } = geometry
 
-  // Never keep a released handle's blob URL in state across inactive periods or source/geometry changes.
-  if (
-    retained !== null &&
-    (!eligible || retained.src !== src || retained.geometryKey !== geometryKey)
-  ) {
+  // Clear state only when deactivated or source changes; keep prior same-source thumbnail while resizing.
+  if (retained !== null && (!eligible || retained.src !== src)) {
     setRetained(null)
   }
+
+  useEffect(() => {
+    return () => {
+      const current = activeHandleRef.current
+      activeHandleRef.current = null
+      current?.release()
+    }
+  }, [eligible, src])
 
   useEffect(() => {
     if (!eligible) {
       return
     }
+    if (
+      activeHandleRef.current?.src === src &&
+      activeHandleRef.current.geometryKey === geometryKey
+    ) {
+      return
+    }
     let cancelled = false
-    let release: (() => void) | null = null
     const request = acquireNativeChatImageThumbnail(src, { targetWidth, targetHeight, crop })
     void request.promise.then((handle) => {
       if (cancelled) {
         handle.release()
         return
       }
-      release = handle.release
+      const previous = activeHandleRef.current
+      activeHandleRef.current = { src, geometryKey, release: handle.release }
       setRetained({ src, geometryKey, url: handle.url })
+      previous?.release()
     })
     return () => {
       cancelled = true
       request.cancelWait()
-      release?.()
     }
   }, [crop, eligible, geometryKey, src, targetHeight, targetWidth])
 
   if (!eligible) {
     return { src, isThumbnail: false }
   }
-  if (retained?.src === src && retained.geometryKey === geometryKey) {
+  if (retained?.src === src) {
     return { src: retained.url ?? src, isThumbnail: retained.url !== null }
   }
   return { src: undefined, isThumbnail: false }

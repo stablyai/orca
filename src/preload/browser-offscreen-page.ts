@@ -18,14 +18,15 @@ if (process.isMainFrame) {
     },
     webFrame
   )
-} else {
-  window.addEventListener('pagehide', () => {
-    ipcRenderer.send(BROWSER_GUEST_PROTECTION_REPORT, { unloaded: true })
-  })
 }
 // Every offscreen frame reports isolated-world boolean edit/PiP/PDF state so clean iframe pages can be freed.
 installBrowserGuestEditProtection({
   send: (channel, payload) => ipcRenderer.send(channel, payload),
   on: (channel, listener) =>
-    ipcRenderer.on(channel, (_event, payload: unknown) => listener(payload))
+    ipcRenderer.on(channel, (_event, payload: unknown) => listener(payload)),
+  onPageHide: !process.isMainFrame
+    ? () => {
+        ipcRenderer.send(BROWSER_GUEST_PROTECTION_REPORT, { unloaded: true })
+      }
+    : undefined
 })

@@ -1,5 +1,4 @@
 import type { WebContents } from 'electron'
-import { rendererPublicationThrottle } from '../../window/visibility/renderer-publication-throttle'
 
 // Electron's offscreen compositor (Linux, Windows) aborts main when a page capture is pending while the
 // page's viewport changes: the frame it draws at the old size for the capture is never swapped, and the
@@ -77,8 +76,6 @@ export async function changeOffscreenPageViewport<T>(
   while (gate.viewportChange) {
     await gate.viewportChange
   }
-  let expired = false
-  let releaseLease = (): void => {}
   const run = (async () => {
     const pendingCaptures = [...gate.captures]
     await settleWithin(Promise.allSettled(pendingCaptures), CAPTURE_SETTLE_LIMIT_MS)
@@ -86,37 +83,16 @@ export async function changeOffscreenPageViewport<T>(
     for (const capture of pendingCaptures) {
       gate.captures.delete(capture)
     }
-    // Hold a publication lease so 1 fps unwatched offscreen pages ramp to 60 fps during the two-frame fence.
-    if (!expired && !page.isDestroyed() && typeof page.setBackgroundThrottling === 'function') {
-      const release = rendererPublicationThrottle.acquire(page)
-      let released = false
-      const releaseOnce = (): void => {
-        if (released) {
-          return
-        }
-        released = true
-        page.off?.('destroyed', releaseOnce)
-        release()
-      }
-      releaseLease = releaseOnce
-      page.once?.('destroyed', releaseOnce)
+    const result = await change()
+    if (!page.isDestroyed() && page.debugger.isAttached()) {
+      await settleWithin(waitForTwoFrames(page), NEW_SIZE_FRAME_LIMIT_MS)
     }
-    try {
-      const result = await change()
-      if (!page.isDestroyed() && page.debugger.isAttached()) {
-        await settleWithin(waitForTwoFrames(page), NEW_SIZE_FRAME_LIMIT_MS)
-      }
-      return result
-    } finally {
-      releaseLease()
-    }
+    return result
   })()
-  // A change whose reply stalls must not hold this page's captures, lease, or later changes forever.
+  // A change whose reply stalls must not hold this page's captures and later changes forever.
   const held = settleWithin(run, VIEWPORT_CHANGE_HOLD_LIMIT_MS)
   gate.viewportChange = held
   void held.then(() => {
-    expired = true
-    releaseLease()
     if (gate.viewportChange === held) {
       gate.viewportChange = null
     }

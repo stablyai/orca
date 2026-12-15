@@ -29,15 +29,7 @@ export function formatThumbnailGeometryKey(geometry: ThumbnailGeometry): string 
   return `${geometry.targetWidth}x${geometry.targetHeight}:${geometry.crop}`
 }
 
-/** Async SHA-256 key for inline data URLs so megabyte strings are neither pinned nor hashed on render. */
-export async function computeCompactThumbnailCacheKey(
-  src: string,
-  geometry: ThumbnailGeometry
-): Promise<string | null> {
-  const geomKey = formatThumbnailGeometryKey(geometry)
-  if (!/^data:/i.test(src)) {
-    return `${src}\0${geomKey}`
-  }
+export async function hashThumbnailSourceFallback(src: string): Promise<string | null> {
   if (typeof crypto === 'undefined' || !crypto.subtle?.digest) {
     return null
   }
@@ -47,10 +39,23 @@ export async function computeCompactThumbnailCacheKey(
     for (const byte of new Uint8Array(digest)) {
       hex += byte.toString(16).padStart(2, '0')
     }
-    return `data:${src.length}:${hex}\0${geomKey}`
+    return hex
   } catch {
     return null
   }
+}
+
+/** Async SHA-256 key for inline data URLs so megabyte strings are neither pinned nor hashed on render. */
+export async function computeCompactThumbnailCacheKey(
+  src: string,
+  geometry: ThumbnailGeometry
+): Promise<string | null> {
+  const geomKey = formatThumbnailGeometryKey(geometry)
+  if (!/^data:/i.test(src)) {
+    return `${src}\0${geomKey}`
+  }
+  const hex = await hashThumbnailSourceFallback(src)
+  return hex ? `data:${src.length}:${hex}\0${geomKey}` : null
 }
 
 export function isConfirmedStaticJpeg(bytes: Uint8Array): boolean {
@@ -168,13 +173,10 @@ export function resolveNativeChatTileGeometry(
       crop: /\bobject-left-top\b/.test(imageClassName) ? 'cover-top-left' : 'cover-center'
     }
   }
-  const cssWidth =
-    measuredCssSize && measuredCssSize.width > 0 ? Math.max(measuredCssSize.width, 480) : 480
-  const cssHeight =
-    measuredCssSize && measuredCssSize.height > 0 ? Math.max(measuredCssSize.height, 218) : 218
+  // Fixed DPR-scaled bounds for contain tiles so auto-sized images never oscillate on ResizeObserver.
   return {
-    targetWidth: quantizeDimension(Math.ceil(cssWidth * dpr), 128, 768, 1280),
-    targetHeight: quantizeDimension(Math.ceil(cssHeight * dpr), 128, 512, 1024),
+    targetWidth: quantizeDimension(Math.ceil(640 * dpr), 128, 768, 1280),
+    targetHeight: quantizeDimension(Math.ceil(320 * dpr), 128, 512, 1024),
     crop: 'contain'
   }
 }

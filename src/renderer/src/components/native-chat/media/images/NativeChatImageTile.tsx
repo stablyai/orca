@@ -166,12 +166,17 @@ function NativeChatImageTileContent({
       ? `${label} (${uploadProgress}%)`
       : label
 
+  const isCoverTile = /\bobject-cover\b/.test(imageClassName)
   useEffect(() => {
     const element = paneVisible ? ref.current : null
     if (!element) {
       return
     }
     const stopVisibility = observeTranscriptVisibility(element, setNear)
+    // Only cover tiles have CSS-defined boxes to measure; contain tiles use fixed DPR bounds to avoid oscillation.
+    if (!isCoverTile || typeof ResizeObserver === 'undefined') {
+      return stopVisibility
+    }
     const measure = (): void => {
       const rect = element.getBoundingClientRect()
       if (rect.width > 0 && rect.height > 0) {
@@ -182,16 +187,13 @@ function NativeChatImageTileContent({
         )
       }
     }
-    if (typeof ResizeObserver === 'undefined') {
-      return stopVisibility
-    }
     const observer = new ResizeObserver(measure)
     observer.observe(element)
     return () => {
       stopVisibility()
       observer.disconnect()
     }
-  }, [paneVisible])
+  }, [isCoverTile, paneVisible])
 
   const previewable = Boolean(source) && (external || effectiveContext !== null)
   // Keep the interactive zoom/copy button mounted once displaySrc exists, even while a thumbnail encodes.

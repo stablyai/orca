@@ -6,6 +6,7 @@ import {
 } from '../../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
 import {
   installBrowserGuestDiscardProtection,
+  noteBrowserGuestFormData,
   readBrowserGuestDiscardProtection
 } from './browser-guest-discard-protection'
 
@@ -71,17 +72,22 @@ function createFakeGuest(url = 'https://example.com/page') {
   const mainFrame = createFakeFrame(1, 1)
   mainFrame.framesInSubtree = [mainFrame]
   let pageState = makeFormPostPageState(false)
+  let loading = false
+  let historyReads = 0
   const guest = Object.assign(emitter, {
     id: 101,
     mainFrame,
     isDestroyed: () => false,
     isCrashed: () => false,
     isCurrentlyAudible: () => false,
-    isLoading: () => false,
+    isLoading: () => loading,
     getURL: () => url,
     navigationHistory: {
       getActiveIndex: () => 0,
-      getEntryAtIndex: () => ({ pageState })
+      getEntryAtIndex: () => {
+        historyReads += 1
+        return { pageState }
+      }
     },
     session: {}
   })
@@ -119,6 +125,13 @@ function createFakeGuest(url = 'https://example.com/page') {
     verifyClean,
     setPostPageState: (hasPost: boolean) => {
       pageState = makeFormPostPageState(hasPost)
+    },
+    setLoading: (value: boolean) => {
+      loading = value
+    },
+    getHistoryReads: () => historyReads,
+    resetHistoryReads: () => {
+      historyReads = 0
     }
   }
 }
@@ -278,6 +291,105 @@ describe('browser guest discard protection across subframes', () => {
       reply(null, { unloaded: true })
       vi.advanceTimersByTime(60)
       expect(changed).toHaveBeenCalled()
+      expect(readBrowserGuestDiscardProtection(guest)).toMatchObject({
+        protection: 'discardable',
+        reason: 'clean'
+      })
+    } finally {
+      dispose()
+      vi.useRealTimers()
+    }
+  })
+
+  it('preserves child navigating across parent dom-ready, avoids parent POST latch from child POST, re-challenges verified frames after HTTP 204, and caches zero POST scans', () => {
+    vi.useFakeTimers()
+    const {
+      guest,
+      emitter,
+      mainFrame,
+      reply,
+      verifyClean,
+      setPostPageState,
+      setLoading,
+      getHistoryReads,
+      resetHistoryReads
+    } = createFakeGuest()
+    const dispose = installBrowserGuestDiscardProtection(guest, () => {})
+    try {
+      verifyClean(mainFrame)
+      const child = createFakeFrame(6, 30, mainFrame)
+      mainFrame.frames = [child]
+      mainFrame.framesInSubtree = [mainFrame, child]
+      emitter.emit('frame-created', {}, { frame: child })
+      verifyClean(child)
+
+      // Child starts cross-document POST before parent dom-ready -> parent dom-ready must NOT clear navigating.
+      setLoading(true)
+      emitter.emit('did-start-navigation', {
+        isMainFrame: false,
+        isSameDocument: false,
+        frame: child
+      })
+      emitter.emit('dom-ready')
+      verifyClean(mainFrame)
+      expect(readBrowserGuestDiscardProtection(guest)).toMatchObject({
+        protection: 'unknown',
+        reason: 'frames'
+      })
+
+      // Child commits POST -> parent replaceState & noteBrowserGuestFormData must not permanently latch parent.
+      setLoading(false)
+      setPostPageState(true)
+      emitter.emit('did-frame-navigate', {}, 'https://post.example/res', 200, 'OK', false, 6, 30)
+      verifyClean(child)
+      noteBrowserGuestFormData(guest, 'form-data')
+      emitter.emit('did-start-navigation', {
+        isMainFrame: true,
+        isSameDocument: true,
+        frame: mainFrame
+      })
+      emitter.emit('did-navigate-in-page', {}, 'https://example.com/#s', true, 1, 1)
+      setPostPageState(false)
+      emitter.emit('did-frame-navigate', {}, 'https://post.example/get', 200, 'OK', false, 6, 30)
+      verifyClean(child)
+      expect(readBrowserGuestDiscardProtection(guest)).toMatchObject({
+        protection: 'discardable',
+        reason: 'clean'
+      })
+
+      // Cached zero-POST scans pageState once across repeated clean iframe replaceState calls.
+      resetHistoryReads()
+      for (let i = 0; i < 8; i += 1) {
+        emitter.emit('did-start-navigation', {
+          isMainFrame: false,
+          isSameDocument: true,
+          frame: child
+        })
+        emitter.emit('did-navigate-in-page', {}, `https://post.example/get#${i}`, false, 6, 30)
+      }
+      expect(getHistoryReads()).toBe(1)
+
+      // Previously verified frame is re-challenged after a cancelled main navigation (HTTP 204).
+      emitter.emit('did-start-navigation', {
+        isMainFrame: true,
+        isSameDocument: false,
+        frame: mainFrame
+      })
+      const priorChallenges = child.challenges.length
+      emitter.emit('did-stop-loading')
+      expect(child.challenges.length).toBeGreaterThan(priorChallenges)
+      reply(mainFrame, {
+        generation: mainFrame.challenges.at(-1)!,
+        dirty: false,
+        pictureInPicture: false,
+        contentType: 'text/html'
+      })
+      reply(child, {
+        generation: child.challenges.at(-1)!,
+        dirty: false,
+        pictureInPicture: false,
+        contentType: 'text/html'
+      })
       expect(readBrowserGuestDiscardProtection(guest)).toMatchObject({
         protection: 'discardable',
         reason: 'clean'

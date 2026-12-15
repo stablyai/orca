@@ -7,36 +7,22 @@ export {
   registerBrowserSessionNotificationGrant
 } from './browser-guest-idle-protection'
 import { randomUUID } from 'node:crypto'
-import {
-  type BrowserPageStateFormData,
-  readBrowserGuestCurrentFormData
-} from './browser-page-state-form-data'
+import type { BrowserPageStateFormData } from './browser-page-state-form-data'
 import {
   BROWSER_GUEST_PROTECTION_CHALLENGE,
   BROWSER_GUEST_PROTECTION_REPORT,
   type BrowserGuestDiscardProtection
 } from '../../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
 import {
+  createGuestFormDataTracker,
+  evaluateGuestDiscardProtection,
+  type ProtectionOwner
+} from './browser-guest-post-latch'
+import {
   createSubframeProtectionController,
-  readSubframesDiscardProtection,
-  type SubframeProtection
+  readChildFrames
 } from './browser-guest-subframe-discard-protection'
 
-type ProtectionOwner = {
-  generation: string | null
-  dirty: boolean | null
-  navigating: boolean
-  currentEdited: boolean
-  currentPost: boolean
-  currentPostChecked: boolean
-  mediaGranted: boolean
-  unavailable: boolean
-  // Null until the private observer reports them for the current challenge.
-  pictureInPicture: boolean | null
-  pdf: boolean | null
-  subframes: WeakMap<Electron.WebFrameMain, SubframeProtection>
-  changed: () => void
-}
 const owners = new WeakMap<Electron.WebContents, ProtectionOwner>()
 export function invalidateBrowserGuestDiscardProtection(guest: Electron.WebContents): void {
   try {
@@ -49,52 +35,7 @@ export function invalidateBrowserGuestDiscardProtection(guest: Electron.WebConte
 export function readBrowserGuestDiscardProtection(
   guest: Electron.WebContents
 ): BrowserGuestDiscardProtection {
-  const result = (
-    protection: BrowserGuestDiscardProtection['protection'],
-    reason: BrowserGuestDiscardProtection['reason']
-  ): BrowserGuestDiscardProtection => ({ webContentsId: guest.id, protection, reason })
-  if (guest.isDestroyed() || guest.isCrashed()) {
-    return result('gone', 'gone')
-  }
-  const owner = owners.get(guest)
-  if (!owner || owner.unavailable || owner.navigating || owner.dirty === null) {
-    return result('unknown', 'observer')
-  }
-  if (owner.dirty) {
-    return result('protected', 'edits')
-  }
-  // Restore reloads a POST entry as a plain GET, so reopening a POST result would show another page.
-  if (owner.currentPost) {
-    return result('protected', 'post')
-  }
-  if (owner.pictureInPicture === null || owner.pdf === null) {
-    return result('unknown', 'observer')
-  }
-  if (owner.pictureInPicture) {
-    return result('protected', 'picture-in-picture')
-  }
-  if (owner.pdf) {
-    return result('protected', 'pdf')
-  }
-  const subframeResult = readSubframesDiscardProtection(guest, owner.subframes)
-  if (subframeResult) {
-    return result(subframeResult.protection, subframeResult.reason)
-  }
-  if (guest.isCurrentlyAudible()) {
-    return result('protected', 'audio')
-  }
-  if (owner.mediaGranted) {
-    return result('protected', 'capture')
-  }
-  try {
-    // Only web and data pages can be freed; files and workspace documents stay.
-    if (!/^(https?|data):/i.test(guest.getURL())) {
-      return result('protected', 'url')
-    }
-  } catch {
-    return result('unknown', 'observer')
-  }
-  return result('discardable', 'clean')
+  return evaluateGuestDiscardProtection(guest, owners.get(guest))
 }
 
 export function readBrowserGuestDiscardAdmission(
@@ -108,6 +49,7 @@ export function installBrowserGuestDiscardProtection(
   guest: Electron.WebContents,
   changed: () => void
 ): () => void {
+  const formData = createGuestFormDataTracker(guest)
   const owner: ProtectionOwner = {
     changed,
     generation: null,
@@ -116,11 +58,12 @@ export function installBrowserGuestDiscardProtection(
     navigating: false,
     currentEdited: false,
     currentPost: false,
-    currentPostChecked: false,
+    pendingSameDocPostCount: null,
     mediaGranted: false,
     pictureInPicture: null,
     pdf: null,
-    subframes: new WeakMap()
+    subframes: new WeakMap(),
+    resetProvenZeroPost: formData.reset
   }
   owners.set(guest, owner)
   let published: BrowserGuestDiscardProtection | undefined
@@ -140,6 +83,7 @@ export function installBrowserGuestDiscardProtection(
     guest,
     isGuestBlocked: () => owner.navigating || owner.unavailable,
     getSubframes: () => owner.subframes,
+    formData,
     markFallbackPost: () => {
       owner.currentPost = true
     },
@@ -220,21 +164,27 @@ export function installBrowserGuestDiscardProtection(
     if (details.isMainFrame && !details.isSameDocument) {
       owner.navigating = true
       invalidate()
-    } else if (details.isMainFrame && !owner.currentPostChecked && !owner.currentEdited) {
-      // History API updates drop the entry's form body while the POST result stays on screen, so
-      // read it once per document before the first one lands; edits already protect until commit.
-      owner.currentPostChecked = true
-      owner.currentPost ||= readBrowserGuestCurrentFormData(guest) !== 'none'
-      publish()
+    } else if (
+      details.isMainFrame &&
+      !owner.currentPost &&
+      owner.pendingSameDocPostCount === null &&
+      !owner.currentEdited
+    ) {
+      // Compare POST body counts across same-document updates so a parent replaceState does not latch a child POST.
+      const count = formData.readCount()
+      if (count !== 0) {
+        owner.pendingSameDocPostCount = count
+        publish()
+      }
     } else if (!details.isMainFrame) {
       subframes.handleChildNavigation(details.isSameDocument, details.frame)
     }
   }
   const committed = (): void => {
     owner.currentEdited = false
-    // Set when a discard finds Chromium recorded a form body; read only then, not on every load.
     owner.currentPost = false
-    owner.currentPostChecked = false
+    owner.pendingSameDocPostCount = null
+    formData.reset()
     owner.mediaGranted = false
     owner.subframes = new WeakMap()
     subframes.reset()
@@ -244,17 +194,19 @@ export function installBrowserGuestDiscardProtection(
     owner.navigating = false
     owner.unavailable = false
     snapshot()
-    subframes.snapshotSubframes('missing')
+    // Never clear a child frame's navigating flag on parent dom-ready; its own commit/finish/fail does that.
+    subframes.snapshotSubframes('missing', false)
   }
   const loadStopped = (): void => {
     const needsSnapshot = owner.navigating || owner.generation === null
+    const stopped = !guest.isLoading()
     owner.navigating = false
     if (needsSnapshot) {
       snapshot()
-      subframes.snapshotSubframes('rechallenge')
+      subframes.snapshotSubframes('rechallenge', stopped)
     } else {
       publish()
-      subframes.snapshotSubframes('missing')
+      subframes.snapshotSubframes('missing', stopped)
     }
   }
   const unresponsive = (): void => {
@@ -264,12 +216,20 @@ export function installBrowserGuestDiscardProtection(
   const responsive = (): void => {
     owner.unavailable = false
     snapshot()
-    subframes.snapshotSubframes('reset')
+    subframes.snapshotSubframes('reset', !guest.isLoading())
   }
   const inPageNavigation = (_event: Electron.Event, _url: string, isMainFrame: boolean): void => {
-    if (isMainFrame) {
-      publish()
+    if (!isMainFrame) {
+      return
     }
+    if (owner.pendingSameDocPostCount !== null) {
+      const beforeCount = owner.pendingSameDocPostCount
+      owner.pendingSameDocPostCount = null
+      if (formData.didDropPostBody(beforeCount)) {
+        owner.currentPost = true
+      }
+    }
+    publish()
   }
   const stopIdleProtection = installBrowserGuestIdleProtection(guest, publish)
   guest.on('ipc-message', report)
@@ -306,13 +266,17 @@ export function protectBrowserGuestMedia(guest: Electron.WebContents): void {
   }
 }
 
-/** A discard read the current page's form data; a POST result is kept from further attempts. */
+/** A discard read the current page's form data; latch permanently only when no child frames exist. */
 export function noteBrowserGuestFormData(
   guest: Electron.WebContents,
   formData: BrowserPageStateFormData
 ): void {
   const owner = owners.get(guest)
-  if (owner && formData === 'form-data') {
+  if (!owner || formData !== 'form-data') {
+    return
+  }
+  owner.resetProvenZeroPost()
+  if (readChildFrames(guest)?.length === 0) {
     owner.currentPost = true
   }
 }

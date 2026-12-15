@@ -102,7 +102,44 @@ export function attachPdfViewerViewportLifecycle(args: {
     hiddenStage = keepPages === null ? 'all-released' : 'offscreen-released'
   }
 
-  // Gate late async getPage -> renderView draws that complete while the viewer is already hidden.
+  const isDisallowedHiddenPage = (pageIndex: number): boolean =>
+    hiddenStage === 'all-released' ||
+    (hiddenStage === 'offscreen-released' && !lastVisiblePageIndices.has(pageIndex))
+
+  const parseEventPageIndex = (evt: { pageNumber?: number }): number | null => {
+    if (
+      typeof evt.pageNumber !== 'number' ||
+      !Number.isInteger(evt.pageNumber) ||
+      evt.pageNumber < 1
+    ) {
+      return null
+    }
+    return evt.pageNumber - 1
+  }
+
+  // Gate late async getPage -> draw() starts while hidden so paused lower-priority renders cannot retain canvases.
+  const handlePageRender = (evt: { pageNumber?: number }): void => {
+    if (isCancelled() || container.clientWidth > 0 || container.clientHeight > 0) {
+      return
+    }
+    const pageIndex = parseEventPageIndex(evt)
+    if (pageIndex === null || !isDisallowedHiddenPage(pageIndex)) {
+      return
+    }
+    resetPageCanvas(pageIndex)
+    queueMicrotask(() => {
+      if (
+        !isCancelled() &&
+        container.clientWidth === 0 &&
+        container.clientHeight === 0 &&
+        isDisallowedHiddenPage(pageIndex)
+      ) {
+        resetPageCanvas(pageIndex)
+      }
+    })
+  }
+
+  // Completion backstop for late async draws that finish while the viewer is already hidden.
   const handlePageRendered = (evt: { pageNumber?: number }): void => {
     if (isCancelled()) {
       return
@@ -111,21 +148,12 @@ export function attachPdfViewerViewportLifecycle(args: {
       rememberVisibleScroll()
       return
     }
-    if (
-      typeof evt.pageNumber !== 'number' ||
-      !Number.isInteger(evt.pageNumber) ||
-      evt.pageNumber < 1
-    ) {
-      return
-    }
-    const pageIndex = evt.pageNumber - 1
-    if (
-      hiddenStage === 'all-released' ||
-      (hiddenStage === 'offscreen-released' && !lastVisiblePageIndices.has(pageIndex))
-    ) {
+    const pageIndex = parseEventPageIndex(evt)
+    if (pageIndex !== null && isDisallowedHiddenPage(pageIndex)) {
       resetPageCanvas(pageIndex)
     }
   }
+  eventBus.on('pagerender', handlePageRender)
   eventBus.on('pagerendered', handlePageRendered)
 
   const refitPageWidth = (): void => {
@@ -187,6 +215,7 @@ export function attachPdfViewerViewportLifecycle(args: {
   return {
     rememberVisibleScroll,
     dispose: () => {
+      eventBus.off('pagerender', handlePageRender)
       eventBus.off('pagerendered', handlePageRendered)
       fitWidthObserver.disconnect()
       clearReleaseTimers()

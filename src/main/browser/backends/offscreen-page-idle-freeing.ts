@@ -39,6 +39,7 @@ export function mustKeepOffscreenPage(
     deps.bridge?.isRoutedPage(browserPageId) === true ||
     deps.bridge?.holdsPageNetworkState(browserPageId) === true ||
     getBrowserJavaScriptDialog(contents.id) !== null ||
+    contents.isLoading?.() === true ||
     (contents.debugger.isAttached() && !isDebuggerHeldOnlyForViewport(contents)) ||
     readBrowserGuestDiscardAdmission(contents, true).protection !== 'discardable' ||
     deps.browserManager.getPopupPages().some((popup) => popup.openerBrowserPageId === browserPageId)

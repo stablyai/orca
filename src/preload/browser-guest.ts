@@ -68,18 +68,16 @@ if (process.isMainFrame) {
 installBrowserGuestEditProtection({
   send: (channel, payload) => ipcRenderer.send(channel, payload),
   on: (channel, listener) =>
-    ipcRenderer.on(channel, (_event, payload: unknown) => listener(payload))
+    ipcRenderer.on(channel, (_event, payload: unknown) => listener(payload)),
+  onPageHide: !process.isMainFrame
+    ? () => {
+        if (isHeaderRewriteSiteHost(location.hostname.toLowerCase())) {
+          ipcRenderer.send(BROWSER_GUEST_SUBFRAME_UNLOADED_CHANNEL)
+        }
+        ipcRenderer.send(BROWSER_GUEST_PROTECTION_REPORT, { unloaded: true })
+      }
+    : undefined
 })
-// Electron reports no frame removal; a site iframe's demand for header rewrites ends with it.
-// Only those sites' documents report, so ordinary iframes send main nothing.
-if (!process.isMainFrame) {
-  window.addEventListener('pagehide', () => {
-    if (isHeaderRewriteSiteHost(location.hostname.toLowerCase())) {
-      ipcRenderer.send(BROWSER_GUEST_SUBFRAME_UNLOADED_CHANNEL)
-    }
-    ipcRenderer.send(BROWSER_GUEST_PROTECTION_REPORT, { unloaded: true })
-  })
-}
 // Electron's visibilityState override runs in every frame of the guest.
 installBrowserGuestPageVisibilityReport((state) =>
   ipcRenderer.send(BROWSER_GUEST_PAGE_VISIBILITY_CHANNEL, state)

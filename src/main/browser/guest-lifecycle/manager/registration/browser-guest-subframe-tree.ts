@@ -161,6 +161,10 @@ export function applySubframeReportPayload(state: SubframeProtection, payload: o
     'contentType' in payload && typeof payload.contentType === 'string'
       ? payload.contentType === 'application/pdf'
       : null
+  // A valid response proves the frame reachable again, so later invalidations (e.g. HTTP 204) can re-challenge it.
+  if (state.dirty !== null && state.pictureInPicture !== null && state.pdf !== null) {
+    state.retryAttempts = 0
+  }
   return true
 }
 
@@ -246,12 +250,15 @@ export function clearSubframeChallenges(
 export function shouldChallengeSubframe(
   state: SubframeProtection | undefined,
   mode: 'missing' | 'rechallenge' | 'reset',
-  maxAttempts: number
+  maxAttempts: number,
+  allowClearNavigating: boolean
 ): boolean {
+  if (state?.navigating) {
+    return allowClearNavigating
+  }
   return (
     mode === 'reset' ||
     !state ||
-    state.navigating ||
     (mode === 'rechallenge' && state.dirty === null && state.retryAttempts < maxAttempts)
   )
 }
