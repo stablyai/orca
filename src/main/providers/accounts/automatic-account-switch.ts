@@ -1,4 +1,3 @@
-import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import {
   isLegacyAgentSessionAccountHome,
@@ -8,8 +7,7 @@ import { getManagedAccountDisplayName } from '../../../shared/agent-accounts/man
 import {
   automaticAccountSwitchAfter,
   cutCooldownResetAt,
-  readAutomaticAccountSwitchHandledCuts,
-  type AutomaticAccountSwitchSettings
+  readAutomaticAccountSwitchHandledCuts
 } from '../../../shared/settings/host-owned-settings'
 import { readPausedAccountIds } from '../../../shared/settings/paused-accounts'
 import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../claude/structured/lifecycle/claude-structured-acquisition-message'
@@ -22,6 +20,7 @@ import {
 import { sameAccountHome } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import {
   hasClaudeNonSubscriptionSettingsEnv,
+  collectRecoveryHistorySubjects,
   type RecoveryTranscriptReader
 } from './account-recovery-history'
 import { recordManagedSourceCooldowns } from './automatic-switch-source-recording'
@@ -30,6 +29,8 @@ import { hostCooldownAccountKey, resolveNextHostAccountLogged } from './next-acc
 import {
   MANAGED_ACCOUNT_LANES,
   provenManagedSwitchCooldown,
+  type AutomaticAccountSwitchRequest,
+  type AccountSwitchStatePatch,
   type AutomaticAccountSwitchCut,
   type AutomaticAccountSwitchResult
 } from './automatic-switch-adapter'
@@ -54,18 +55,8 @@ import {
 } from './automatic-switch-reason'
 
 export { sameAutomaticSwitchSettings, type AccountSwitchSettings, type ManagedAccountLane }
-export type { AutomaticAccountSwitchCut }
-export type AutomaticAccountSwitchRequest = {
-  provider: OrderedAccountProvider
-  cuts: readonly AutomaticAccountSwitchCut[]
-  isCurrent: (cut: AutomaticAccountSwitchCut) => boolean
-  commitAtCut: <T>(cut: AutomaticAccountSwitchCut, run: () => Promise<T>) => Promise<T | undefined>
-}
-export type AccountSwitchStatePatch = Pick<
-  AutomaticAccountSwitchSettings,
-  'accountCooldowns' | 'automaticAccountSwitchHandledCuts'
->
-export { MANAGED_ACCOUNT_LANES }
+export { MANAGED_ACCOUNT_LANES, type AutomaticAccountSwitchCut }
+export type { AutomaticAccountSwitchRequest, AccountSwitchStatePatch }
 type Deps = {
   lane: ManagedAccountLane
   settings: () => AccountSwitchSettings
@@ -75,6 +66,7 @@ type Deps = {
   launchEnv: () => NodeJS.ProcessEnv
   launchHome: (record: AgentSessionRecord) => Promise<AgentSessionAccountHome | null>
   hostLaunchHome?: () => Promise<AgentSessionAccountHome | null>
+  deferChatHistory?: boolean
   transcript: RecoveryTranscriptReader
   canPrepare: () => boolean
   select: (
@@ -209,6 +201,21 @@ export async function switchAccountAfterLimit(
       active && router && !('managedHomePath' in active)
         ? (await bound(claudeRecoveryLogin(router, launchEnv)(active))).covered
         : false
+    const defer = deps.deferChatHistory && affected.every((c) => c.record)
+    const affectedChats = defer
+      ? affected.map((c) => ({ record: c.record! }))
+      : await bound(
+          collectRecoveryHistorySubjects(
+            affected,
+            deps.transcript,
+            launchEnv,
+            assertCurrent,
+            provider === 'codex' ? settings : undefined
+          )
+        )
+    if (!affectedChats) {
+      return reasonResult('history-cannot-move')
+    }
     const next = await bound(
       resolveNextHostAccountLogged({
         provider,
@@ -217,12 +224,8 @@ export async function switchAccountAfterLimit(
         cooldowns: settings.accountCooldowns?.[provider],
         launchEnv,
         activeAccount: { id, home: launch.path, coveredBySystemDefault: covered },
-        affectedChats: affected.map((c) =>
-          c.record
-            ? { record: c.record }
-            : { accountHome: c.home, ...(c.subject?.model ? { model: c.subject.model } : {}) }
-        ),
-        skipHistoryCheck: true,
+        affectedChats,
+        skipHistoryCheck: defer,
         now,
         assertCurrent
       })

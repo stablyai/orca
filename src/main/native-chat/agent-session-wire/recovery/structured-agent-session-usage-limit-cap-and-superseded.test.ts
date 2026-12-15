@@ -1,3 +1,4 @@
+import type { UsageLimitSweepDeps } from './structured-agent-session-host-background'
 import { describe, expect, it } from 'vitest'
 import {
   sendDueUsageLimitContinues,
@@ -257,4 +258,71 @@ describe('superseded scheduled automation sessions', () => {
       )
     ).resolves.toBe('ended')
   })
+})
+
+it('waits for the retry deadline before checking moved history or requesting usage', async () => {
+  const id = 'retry'
+  const cut = {
+    turnItemId: 'turn',
+    resetsAt: RESET_AT,
+    turnEndedAt: RESET_AT - 1000,
+    chain: 0,
+    fence: 1
+  }
+  const { deps, holds, cold } = makeTestHarness({
+    records: new Map([[id, makeRecord(id)]]),
+    cuts: new Map([[id, cut]]),
+    superseded: new Set()
+  })
+  const attempts = new Map([
+    [id, { identity: JSON.stringify(['turn', RESET_AT]), at: RESET_AT, count: 2 }]
+  ])
+  let elapsed = 0
+  let target = 'b'
+  const events: string[] = []
+  deps.now = () => RESET_AT + elapsed
+  holds.movedForCut = () => true
+  holds.askForRelaunchRoom = () => {
+    events.push('usage')
+  }
+  holds.ready = () => false
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the sweep only needs these controller operations for a moved cut.
+  const accountSwitch = {
+    begin: () => undefined,
+    releaseSwitchedExcept: async () => {},
+    wasSwitched: () => true,
+    isSwitchedPending: () => false,
+    history: {
+      blocked: () => false,
+      admit: () => {
+        events.push(`history-${target}`)
+        return target === 'c'
+      }
+    }
+  } as unknown as UsageLimitSweepDeps['accountSwitch']
+  const tick = () =>
+    runUsageLimitContinueSweep({
+      deps: { ...deps, accountSwitch },
+      holds,
+      cold,
+      attempts,
+      candidates: [id],
+      activeCut: (_id, read) => read,
+      noteLimitedCut: () => {},
+      continuable: () => true,
+      eligible: (_id, _read): _read is typeof cut => true,
+      publishScheduled: async () => {}
+    })
+  for (elapsed = 0; elapsed < 120_000; elapsed += 10_000) {
+    if (elapsed === 60_000) {
+      target = 'c'
+    }
+    await tick()
+  }
+  expect(events).toEqual([])
+  await tick()
+  expect(events).toEqual(['history-c', 'usage'])
+  target = 'd'
+  await tick()
+  expect(events).toEqual(['history-c', 'usage', 'history-d'])
 })

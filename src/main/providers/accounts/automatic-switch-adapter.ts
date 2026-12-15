@@ -213,6 +213,12 @@ export type AutomaticSwitchAdapter = {
   /** Display only: true when another saved account could take a limited chat over. */
   hasOtherAccount?: () => boolean
   holdsAcquire?: boolean
+  historyTarget?: () => string | null
+  canFollow?: (
+    cut: AutomaticAccountSwitchCut,
+    current: () => boolean,
+    timeoutMs: number
+  ) => Promise<boolean>
   /** Returns the currently selected host account id when `cutId` is eligible for an onward hop. */
   onwardAccount?: (
     cutId: string,
@@ -231,3 +237,14 @@ export type AutomaticSwitchAdapter = {
     request: HostAutomaticAccountSwitchRequest
   ): Promise<AutomaticAccountSwitchResult | undefined>
 }
+
+export type AutomaticAccountSwitchRequest = {
+  provider: OrderedAccountProvider
+  cuts: readonly AutomaticAccountSwitchCut[]
+  isCurrent: (cut: AutomaticAccountSwitchCut) => boolean
+  commitAtCut: <T>(cut: AutomaticAccountSwitchCut, run: () => Promise<T>) => Promise<T | undefined>
+}
+export type AccountSwitchStatePatch = Pick<
+  AutomaticAccountSwitchSettings,
+  'accountCooldowns' | 'automaticAccountSwitchHandledCuts'
+>

@@ -35,6 +35,7 @@ it.each([null, RESET])('keeps the provider reset (%s) until an explicit wake', a
             idle: () => true,
             after: () => (currentHome === homeA ? 0 : now),
             stateKey: () => currentHome.path,
+            canFollow: async (_entry, current) => current(),
             switch: async ({ cuts }) => ({
               reasons: cuts.map((cut) => ({ cut, reason: 'all-cooling-down' as const }))
             })
@@ -83,6 +84,7 @@ it.each([null, RESET])('keeps the provider reset (%s) until an explicit wake', a
     expect(await host.usageLimitContinue.wakeMovedSessions([SESSION])).toEqual([])
     expect(await userCount()).toBe(before)
     usable = { label: 'Personal Claude' }
+    now += 20_000
     expect(await host.usageLimitContinue.wakeMovedSessions([SESSION, 'missing'])).toEqual([SESSION])
     expect(await userCount()).toBe(before + 1)
     await eventually(() => expect(rig.dispatch.mock.calls.length).toBe(1))

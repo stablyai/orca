@@ -1,7 +1,9 @@
+import type { UsageLimitSweepDeps } from './structured-agent-session-host-background'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import { AgentSessionPreDispatchError } from '../operations/structured-agent-session-operation-settlement'
 import {
   switchFreeIdentity as attemptIdentity,
+  type SwitchReset,
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
 import { RestartContinuationSupersededError } from './structured-agent-session-restart-continuation'
@@ -18,10 +20,11 @@ const USAGE_LIMIT_CONTINUE_SENDS_PER_PASS = 2
 /** Pause cold auto-continue launches once this many provider children are starting or running a turn on this host. */
 export const USAGE_LIMIT_CONTINUE_MAX_LIVE_AGENTS = 12
 
-export type UsageLimitContinueSendCut = HostUsageLimitCut & {
-  resetsAt: number
-  turnEndedAt: number
-}
+export type UsageLimitContinueSendCut = HostUsageLimitCut &
+  SwitchReset & {
+    resetsAt: number
+    turnEndedAt: number
+  }
 /** `identity` names the journal's cut, not a reset a switch or room derived: a reading that comes
  *  and goes never clears an unconfirmed send. */
 export type UsageLimitTrackedAttempt = UsageLimitContinueAttempt & { at: number }
@@ -46,7 +49,7 @@ async function deferUnchangedCut(
 }
 
 export async function sendUsageLimitContinue(args: {
-  deps: UsageLimitContinueDeps
+  deps: UsageLimitSweepDeps
   holds: UsageLimitAccountHolds
   cold: UsageLimitColdCuts
   attempts: Map<string, UsageLimitTrackedAttempt>
@@ -67,6 +70,13 @@ export async function sendUsageLimitContinue(args: {
     if (!(await deferUnchangedCut(deps, cold, attempts, id, cut, deps.now()))) {
       await onTerminalFailure?.('superseded')
     }
+    return
+  }
+  if (
+    deps.accountSwitch &&
+    holds.movedForCut(id, cut) &&
+    !deps.accountSwitch.history.admit(id, cut)
+  ) {
     return
   }
   // The reading is live: one that arrived during earlier sends holds this one.
@@ -187,4 +197,27 @@ export async function sendDueUsageLimitContinues(args: {
       })
     )
   )
+}
+
+export function sendSwitchedUsageLimitContinue(args: {
+  deps: UsageLimitSweepDeps
+  holds: UsageLimitAccountHolds
+  cold: UsageLimitColdCuts
+  attempts: Map<string, UsageLimitTrackedAttempt>
+  eligible: (id: string, cut: HostUsageLimitCut) => cut is UsageLimitContinueSendCut
+  id: string
+  cut: UsageLimitContinueSendCut
+  onContinued?: (id: string) => void
+}): Promise<void> {
+  const { deps, holds, id, cut, onContinued } = args
+  const switchCut = cut.resetFromSwitch ? { turnItemId: cut.turnItemId } : cut
+  return sendUsageLimitContinue({
+    ...args,
+    onAccepted: () => {
+      deps.accountSwitch?.confirmContinued(id, switchCut)
+      holds.clearManualWake(id)
+      onContinued?.(id)
+    },
+    onTerminalFailure: (r) => deps.accountSwitch?.failSwitched(id, switchCut, r)
+  })
 }

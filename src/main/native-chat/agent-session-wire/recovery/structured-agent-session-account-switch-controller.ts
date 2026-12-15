@@ -26,22 +26,8 @@ import {
 import { trackChatAccountSwitchAttempt } from '../../../telemetry/automatic-account-switch-telemetry'
 import { takeDeferredSwitchCuts } from './structured-agent-session-switch-eligibility'
 
-/** One batch per adapter: agents that share an account pool (OpenCode and OpenCode 2) map to one
- *  adapter, so their cuts are decided together and one limit can't rotate past another's choice. */
-export function switchBatches(
-  adapters: ReadonlyMap<AutomaticSwitchProvider, AutomaticSwitchAdapter>,
-  cuts: ReadonlyMap<AutomaticSwitchProvider, readonly AutomaticAccountSwitchCut[]>
-) {
-  const batches = new Map<AutomaticSwitchAdapter, AutomaticAccountSwitchCut[]>()
-  for (const [key, adapter] of adapters) {
-    batches.set(adapter, [...(batches.get(adapter) ?? []), ...(cuts.get(key) ?? [])])
-  }
-  return [...batches].map(([adapter, list]) => ({
-    provider: adapter.provider,
-    adapter,
-    cuts: list
-  }))
-}
+import { createHistoryCheck, switchBatches } from './structured-agent-session-switch-history'
+export { switchBatches }
 
 export function createAccountSwitchController(
   context: StructuredAgentSessionMutationContext,
@@ -60,6 +46,7 @@ export function createAccountSwitchController(
   const deferredByAdapter = new Map<AutomaticSwitchAdapter, Set<string>>()
   const notes = createAutomaticSwitchNoteWriter(host, (id) => isUsageLimitChatOpen(store, id), warn)
   const verdicts = createAccountSwitchVerdicts(context, reobserveTurnEnd, warn, readLoadedCut)
+  const history = createHistoryCheck(context.deps, notes, verdicts, context.now, warn)
   const begin = (
     isMovedBySwitch: (id: string, cut: HostUsageLimitCut) => boolean,
     scopedSessionIds?: ReadonlySet<string>,
@@ -250,7 +237,9 @@ export function createAccountSwitchController(
               }
               skipped.delete(provider)
               record(moved)
-              if (active() && (moved.skippedReasons?.length || moved.movedFrom)) {
+              if (adapter.canFollow) {
+                history.selected(moved, movedList, adapter, canNote, onDeferredWake)
+              } else if (active() && (moved.skippedReasons?.length || moved.movedFrom)) {
                 await notes.writeResult(moved, adapter.label, canNote)
               }
             } else {
@@ -295,8 +284,15 @@ export function createAccountSwitchController(
   }
   return {
     ...verdicts,
+    history,
+    retain: (shown: ReadonlySet<string>) => {
+      verdicts.retain(shown)
+      history.retain(shown)
+    },
+
     clear: () => {
       deferredByAdapter.clear()
+      history.clear()
       skipped.clear()
       verdicts.clear()
     },
