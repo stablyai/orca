@@ -165,6 +165,17 @@ it('reports a copy failure when snapshot cleanup also fails', async () => {
   expect(importValidatedCookies).not.toHaveBeenCalled()
 })
 
+it('reports databaseNotFound when cookies.sqlite does not exist in a history-only profile', async () => {
+  const result = await importCookiesFromFirefox(
+    firefoxBrowser(join(root, 'cookies.sqlite')),
+    'persist:test',
+    {}
+  )
+
+  expect(result).toMatchObject({ ok: false, reasonCode: 'databaseNotFound' })
+  expect(importValidatedCookies).not.toHaveBeenCalled()
+})
+
 it('reads cookie expiry as milliseconds from a Firefox 142 or later profile', async () => {
   vi.useFakeTimers({ toFake: ['Date'], now: 1_800_000_000_000 })
   const cookiesPath = join(root, 'cookies.sqlite')

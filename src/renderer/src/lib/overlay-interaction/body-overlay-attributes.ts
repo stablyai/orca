@@ -1,3 +1,5 @@
+import { createModalBlurLoopFreeze } from './modal-blur-loop-freeze'
+
 /** Radix mounts a Dialog or Sheet backdrop only while it is modal; menus and popovers have none. */
 export const MODAL_OVERLAY_SELECTOR =
   ":is([data-slot='dialog-overlay'], [data-slot='sheet-overlay'])"
@@ -16,19 +18,20 @@ export function installBodyOverlayAttributes(): () => void {
     return disposeInstalledObserver
   }
   const body = document.body
+  const loopFreeze = createModalBlurLoopFreeze(document)
   const observer = new MutationObserver(() => sync())
   const sync = (): void => {
     for (const overlay of body.querySelectorAll(MOUNTED_MODAL_OVERLAY_CHILD_SELECTOR)) {
       observer.observe(overlay, { attributes: true, attributeFilter: ['data-state'] })
     }
+    const modalOpen = body.querySelector(MODAL_OVERLAY_CHILD_SELECTOR) !== null
+    const onboardingOpen = body.querySelector(ONBOARDING_OVERLAY_CHILD_SELECTOR) !== null
     // toggleAttribute is a no-op when the state is unchanged, so unrelated portals cost no restyle.
-    body.toggleAttribute(
-      'data-modal-overlay-open',
-      body.querySelector(MODAL_OVERLAY_CHILD_SELECTOR) !== null
-    )
-    body.toggleAttribute(
-      'data-onboarding-overlay-open',
-      body.querySelector(ONBOARDING_OVERLAY_CHILD_SELECTOR) !== null
+    body.toggleAttribute('data-modal-overlay-open', modalOpen)
+    body.toggleAttribute('data-onboarding-overlay-open', onboardingOpen)
+    // The same condition as the layout blur in main.css.
+    loopFreeze.sync(
+      (modalOpen || onboardingOpen) && !document.documentElement.hasAttribute('data-reduce-effects')
     )
   }
   sync()
@@ -37,6 +40,7 @@ export function installBodyOverlayAttributes(): () => void {
   observer.observe(body, { childList: true })
   disposeInstalledObserver = () => {
     observer.disconnect()
+    loopFreeze.dispose()
     disposeInstalledObserver = null
   }
   return disposeInstalledObserver

@@ -10,6 +10,8 @@ import { keptRunningProviderRelayPid } from '../../../provider-relay/app-provide
 import type { StructuredAgentSessionConversationOpenDeps } from './structured-agent-session-conversation-open'
 import type { StructuredAgentSessionHostSession } from './structured-agent-session-host-types'
 import { structuredAgentSessionKeptAtOpen } from './structured-agent-session-kept-at-open'
+import { createStructuredAgentSessionAtRestHistoryScheduler } from './structured-agent-session-at-rest-history-scheduler'
+import type { StructuredAgentSessionConversations } from './structured-agent-session-conversations'
 
 export function isOwnerObservationAtRest(owner: AgentSessionOwnerObservation): boolean {
   return (
@@ -58,6 +60,7 @@ export type RefreshOpenAtRestHistoryContext = {
   deps: Pick<StructuredAgentSessionConversationOpenDeps, 'store' | 'logger' | 'agents'>
   sessions: Map<string, StructuredAgentSessionHostSession>
   isStarting: (id: string) => boolean
+  signal?: AbortSignal
 }
 
 export async function refreshOpenStructuredAgentSessionAtRestHistory(
@@ -83,7 +86,7 @@ export async function refreshOpenStructuredAgentSessionAtRestHistory(
     return
   }
   const assertCurrent = buildAtRestAuthorityCheck(context.deps.store, record, () => {
-    if (context.sessions.get(sessionId) !== session) {
+    if (context.signal?.aborted || context.sessions.get(sessionId) !== session) {
       throw new Error('session-closed-or-replaced')
     }
     if (session.child || context.isStarting(sessionId)) {
@@ -96,10 +99,14 @@ export async function refreshOpenStructuredAgentSessionAtRestHistory(
       record,
       journal: session.journal,
       logger: context.deps.logger,
-      assertCurrent
+      assertCurrent,
+      ...(context.signal ? { signal: context.signal } : {})
     })
   } catch (error) {
-    if (error instanceof Error && error.message.startsWith('session-')) {
+    if (
+      context.signal?.aborted ||
+      (error instanceof Error && error.message.startsWith('session-'))
+    ) {
       return
     }
     context.deps.logger.warn('reconciling external provider history on open failed', {
@@ -107,5 +114,53 @@ export async function refreshOpenStructuredAgentSessionAtRestHistory(
       sessionId: record.sessionId,
       error
     })
+  }
+}
+
+/** Refreshes run after open returns; closing the chat or stopping the host cancels them. */
+export function scheduleOpenStructuredAgentSessionAtRestHistory(
+  context: () => Omit<RefreshOpenAtRestHistoryContext, 'isStarting' | 'signal'> & {
+    sessions: Pick<StructuredAgentSessionConversations, 'observeConversationPublications'>
+    runtimeState: { startFlights: { has: (id: string) => boolean } }
+  }
+) {
+  const scheduler = createStructuredAgentSessionAtRestHistoryScheduler({
+    logger: () => context().deps.logger,
+    run: (sessionId, signal) => {
+      const { deps, sessions, runtimeState } = context()
+      return refreshOpenStructuredAgentSessionAtRestHistory(
+        { deps, sessions, isStarting: (sid) => runtimeState.startFlights.has(sid), signal },
+        sessionId
+      )
+    },
+    watchClose: (sessionId, closed) =>
+      context().sessions.observeConversationPublications(sessionId, {
+        next: ({ kind }) => {
+          if (kind !== 'detach' && kind !== 'end') {
+            return
+          }
+          closed()
+          const { deps } = context()
+          const provider = deps.store.getConversation(sessionId)?.provider
+          if (provider) {
+            deps.agents?.registration(provider)?.adapter.forgetAtRestHistory?.(sessionId)
+          }
+        },
+        error: () => {}
+      })
+  })
+  return {
+    /** Only a chat still open whose agent reconciles at rest takes a slot. */
+    request: (sessionId: string) => {
+      const { deps, sessions } = context()
+      const provider = deps.store.getConversation(sessionId)?.provider
+      if (
+        sessions.has(sessionId) &&
+        provider &&
+        deps.agents?.registration(provider)?.adapter.reconcileAtRestHistory
+      ) {
+        scheduler.request(sessionId)
+      }
+    }
   }
 }
