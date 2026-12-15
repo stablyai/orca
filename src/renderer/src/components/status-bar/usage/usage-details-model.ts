@@ -55,6 +55,7 @@ export type UsageDetailsAccountRow = {
   label: string
   sub: string | null
   active: boolean
+  paused?: boolean
   status: 'ok' | 'loading' | 'failed' | 'signedOut' | 'notChecked'
   errorMessage?: string | null
   /** Why the live read failed while saved history fills the row. */
@@ -145,16 +146,7 @@ export function buildAccountRowFromLimits(options: {
       windows: []
     }
   }
-  return {
-    id,
-    label,
-    sub,
-    active,
-    status: 'notChecked',
-    updatedAt,
-    stale: false,
-    windows: []
-  }
+  return { id, label, sub, active, status: 'notChecked', updatedAt, stale: false, windows: [] }
 }
 
 /** Build a single-account section for providers without a multi-account roster. */
