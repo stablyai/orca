@@ -1,4 +1,8 @@
-import { writeHostSwitchState } from '../../../providers/accounts/host-account-mutation-queue'
+import type { RecoveryTranscriptReader } from '../../../providers/accounts/account-recovery-history'
+import {
+  hostSelectionId,
+  writeHostSwitchState
+} from '../../../providers/accounts/host-account-mutation-queue'
 import type { OrderedAccountProvider } from '../../../../shared/agent-accounts/provider-account-order'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
@@ -81,20 +85,6 @@ export type HostAutomaticSwitchAdapterDeps = {
   terminalRuntime: AutomaticTerminalRuntime & CodexAutomaticTerminalRuntime
 }
 
-export function createAutomaticSwitchStateKey(
-  settings: () => AccountSwitchSettings,
-  accountWitness: (provider: AutomaticAccountSwitchProvider) => string
-) {
-  return (provider: AutomaticAccountSwitchProvider, now: number, extra = '') => {
-    const activeCooldowns = Object.entries(settings().accountCooldowns?.[provider] ?? {})
-      .filter(([, until]) => Number.isFinite(until) && until > now)
-      .map(([key]) => key)
-      .sort()
-      .join(',')
-    return `${accountWitness(provider)}:${activeCooldowns}${extra}`
-  }
-}
-
 export function createHostAutomaticSwitchAdapters(
   deps: HostAutomaticSwitchAdapterDeps
 ): ReadonlyMap<AutomaticSwitchProvider, AutomaticSwitchAdapter> {
@@ -119,10 +109,41 @@ export function createHostAutomaticSwitchAdapters(
   ): AutomaticSwitchAdapter => {
     const terminal = provider === 'claude' ? claudeTerminal : codexTerminal
     const otherSavedAccount = createOtherSavedAccountCheck(provider)
+    const transcript: RecoveryTranscriptReader = async (record, env, assertCurrent) => {
+      const { structuredSessionRecoveryOptions } =
+        await import('../lifecycle/structured-session-recovery-options')
+      const cache = transcripts.get(record) ?? {}
+      transcripts.set(record, cache)
+      const recovery = await structuredSessionRecoveryOptions(record, env, {
+        cache,
+        resolveWorkspacePath: deps.resolveWorkspacePath,
+        assertCurrent
+      })
+      return recovery.transcriptPath
+    }
+    const launchEnv = () => ({
+      ...process.env,
+      ...deps.structuredAgentLaunchEnv(provider, deps.settings())
+    })
     let inFlightSwitch: Promise<void> | null = null
     return {
       provider,
       label,
+      historyTarget: () => hostSelectionId(provider, deps.settings()),
+      canFollow: async (cut, current, timeoutMs) => {
+        const target = hostSelectionId(provider, deps.settings())
+        const { canFollowManagedAccount } =
+          await import('../../../providers/accounts/account-recovery-history')
+        return canFollowManagedAccount(
+          provider,
+          cut,
+          () => current() && hostSelectionId(provider, deps.settings()) === target,
+          transcript,
+          launchEnv(),
+          () => deps.hostLaunchHome(provider),
+          timeoutMs
+        )
+      },
       after: () => automaticAccountSwitchAfter(deps.settings(), provider),
       idle: () => deps.hostAccountSelection(provider)?.accountMutationIdle() ?? true,
       stateKey: (now) => deps.stateKey(provider, now),
@@ -145,13 +166,8 @@ export function createHostAutomaticSwitchAdapters(
         inFlightSwitch = flight
         try {
           const store = deps.requireStore()
-          const [
-            { MANAGED_ACCOUNT_LANES, switchAccountAfterLimit },
-            { structuredSessionRecoveryOptions }
-          ] = await Promise.all([
-            import('../../../providers/accounts/automatic-account-switch'),
-            import('../lifecycle/structured-session-recovery-options')
-          ])
+          const { MANAGED_ACCOUNT_LANES, switchAccountAfterLimit } =
+            await import('../../../providers/accounts/automatic-account-switch')
           return await switchAccountAfterLimit(
             { ...input, provider },
             {
@@ -163,22 +179,11 @@ export function createHostAutomaticSwitchAdapters(
               rateLimits: deps.usageRateLimits(),
               markSignedOut: (id, signedOutAt) => selection.markAccountSignedOut(id, signedOutAt),
               now: Date.now,
-              launchEnv: () => ({
-                ...process.env,
-                ...deps.structuredAgentLaunchEnv(provider, deps.settings())
-              }),
+              launchEnv,
               launchHome: deps.launchHome,
               hostLaunchHome: () => deps.hostLaunchHome(provider),
-              transcript: async (record, env, assertCurrent) => {
-                const cache = transcripts.get(record) ?? {}
-                transcripts.set(record, cache)
-                const recovery = await structuredSessionRecoveryOptions(record, env, {
-                  cache,
-                  resolveWorkspacePath: deps.resolveWorkspacePath,
-                  assertCurrent
-                })
-                return recovery.transcriptPath
-              },
+              transcript,
+              deferChatHistory: true,
               canPrepare: selection.accountMutationIdle,
               select: async (id, beforeCommit) => {
                 const moved = await selection.selectHostAccountIfIdle(id, beforeCommit)

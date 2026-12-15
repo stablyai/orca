@@ -73,7 +73,7 @@ export class StructuredAgentSessionUsageLimitContinue {
 
   constructor(private readonly deps: UsageLimitSweepDeps) {
     this.startedAt = deps.now()
-    this.holds = new UsageLimitAccountHolds(deps.agentHasOpenWork, deps.accountSwitch?.isMoved)
+    this.holds = new UsageLimitAccountHolds(deps.agentHasOpenWork, deps.accountSwitch?.wasSwitched)
     const switchReset = (id: string, cut: HostUsageLimitCut) => this.holds.withSwitchReset(id, cut)
     this.cold = new UsageLimitColdCuts({ ...deps, logger: deps.host.logger, switchReset })
     this.limitedProviders = new UsageLimitProviderTracker(

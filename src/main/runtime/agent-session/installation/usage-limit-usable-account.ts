@@ -35,7 +35,8 @@ export function accountCoolingDownOrSpent(
   cooldowns: Readonly<Record<string, number>> | undefined,
   observations: ReturnType<RateLimitService['cachedAccountUsage']> | undefined,
   now: number,
-  freshness?: { staleAt: number }
+  freshness?: { staleAt: number },
+  lastAuthenticatedAt?: number
 ): number | null | undefined {
   const cd = cooldowns?.[cooldownKey]
   let until: number | undefined =
@@ -43,8 +44,12 @@ export function accountCoolingDownOrSpent(
   const reading =
     observations &&
     getObservedAccountUsage(observations, { accountId, runtime: 'host', wslDistro: null })
-  if (reading && now - reading.updatedAt <= STALE_THRESHOLD_MS) {
-    if (freshness) {
+  const fresh = reading && now - reading.updatedAt <= STALE_THRESHOLD_MS
+  if (
+    reading &&
+    (fresh || (lastAuthenticatedAt !== undefined && reading.updatedAt >= lastAuthenticatedAt))
+  ) {
+    if (fresh && freshness) {
       freshness.staleAt = Math.min(freshness.staleAt, reading.updatedAt + STALE_THRESHOLD_MS)
     }
     const spent = subscriptionSpentUntil(reading, undefined, now)
@@ -179,7 +184,8 @@ export function earliestOtherCoolingDownAccountResetAt(
         cooldowns,
         observations,
         now,
-        freshness
+        freshness,
+        account.lastAuthenticatedAt
       )
       return typeof until === 'number' ? until : undefined
     })

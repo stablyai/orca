@@ -16,7 +16,7 @@ import type { UsageLimitColdCuts } from './structured-agent-session-usage-limit-
 export { subscribeUsageLimitSettings } from './structured-agent-session-usage-limit-pass'
 import {
   sendDueUsageLimitContinues,
-  sendUsageLimitContinue,
+  sendSwitchedUsageLimitContinue,
   type UsageLimitContinueSendCut as Cut,
   type UsageLimitTrackedAttempt as Attempt
 } from './structured-agent-session-usage-limit-send'
@@ -34,6 +34,7 @@ export function resolveUsageLimitReadState(args: {
   const now = deps.now()
   if (
     !cut ||
+    deps.accountSwitch?.history.blocked(id, cut) ||
     !holds.schedulable(id, cut, now) ||
     deps.host.usageLimitAutoContinue?.isSupersededRun?.(id, cut.turnEndedAt)
   ) {
@@ -120,29 +121,6 @@ export async function publishScheduledUsageLimits(
   }
 }
 
-export function sendSwitchedUsageLimitContinue(args: {
-  deps: UsageLimitSweepDeps
-  holds: UsageLimitAccountHolds
-  cold: UsageLimitColdCuts
-  attempts: Map<string, Attempt>
-  eligible: (id: string, cut: HostUsageLimitCut) => cut is Cut
-  id: string
-  cut: Cut & { resetFromSwitch?: true }
-  onContinued?: (id: string) => void
-}): Promise<void> {
-  const { deps, holds, id, cut, onContinued } = args
-  const switchCut = cut.resetFromSwitch ? { turnItemId: cut.turnItemId } : cut
-  return sendUsageLimitContinue({
-    ...args,
-    onAccepted: () => {
-      deps.accountSwitch?.confirmContinued(id, switchCut)
-      holds.clearManualWake(id)
-      onContinued?.(id)
-    },
-    onTerminalFailure: (r) => deps.accountSwitch?.failSwitched(id, switchCut, r)
-  })
-}
-
 export type { UsageLimitCutDisposition }
 
 export async function runUsageLimitContinueSweep(args: {
@@ -195,6 +173,7 @@ export async function runUsageLimitContinueSweep(args: {
   )
   const due: { id: string; cut: Cut; at: number }[] = []
   const discardedIds: string[] = []
+  const manualChecks: Promise<void>[] = []
   for (const id of candidates) {
     if ((!deps.sessions.has(id) && !cold.has(id)) || inFlightSends?.has(id)) {
       continue
@@ -207,6 +186,10 @@ export async function runUsageLimitContinueSweep(args: {
     await deps.accountSwitch?.releaseSwitchedExcept(id, read)
     if (read) {
       noteLimitReached?.(id, read)
+      if (deps.accountSwitch?.history.blocked(id, read)) {
+        noteLimitedCut(id, read)
+        continue
+      }
       if (!deps.accountSwitch?.wasSwitched(id, read)) {
         automatic?.collect(id, read)
       }
@@ -216,6 +199,7 @@ export async function runUsageLimitContinueSweep(args: {
         await deps.accountSwitch?.reconcileWaiting(id, read)
       }
     } else {
+      deps.accountSwitch?.history.forget(id)
       holds.clearManualWake(id)
     }
     noteLimitedCut(id, read)
@@ -262,16 +246,31 @@ export async function runUsageLimitContinueSweep(args: {
         : undefined
     const blocked =
       !cut || !continuable(id, cut) || attempt?.unconfirmed || (attempt?.count ?? 0) >= 5
+    const retryAt =
+      attempt && attempt.count > 0 ? attempt.at + 60_000 * 2 ** (attempt.count - 1) : 0
+    const now = deps.now()
+    if (!blocked && now < retryAt) {
+      continue
+    }
+    if (!blocked && read && deps.accountSwitch && holds.movedForCut(id, read)) {
+      if ((read.resetsAt ?? Infinity) > now && !holds.hasAuthorizedSelection(id, read)) {
+        await releaseNotContinued()
+        continue
+      }
+      if (!deps.accountSwitch.history.admit(id, read, args.onDeferredSwitchWake)) {
+        if (args.onContinued) {
+          manualChecks.push(deps.accountSwitch.history.retryManualWhenAllowed(id, discardedIds))
+        }
+        continue
+      }
+    }
     if (blocked || (holds.askForRelaunchRoom(id, cut, deps.now()), !eligible(id, cut))) {
       await releaseNotContinued()
       continue
     }
-    const retryAt =
-      attempt && attempt.count > 0 ? attempt.at + 60_000 * 2 ** (attempt.count - 1) : 0
-    const now = deps.now()
-    if (holds.ready(id, cut, now, retryAt)) {
+    if (holds.ready(id, cut, now)) {
       due.push({ id, cut, at: attempt?.at ?? 0 })
-    } else if (now >= retryAt && read && deps.accountSwitch?.isSwitchedPending(id, read)) {
+    } else if (read && deps.accountSwitch?.isSwitchedPending(id, read)) {
       await deps.accountSwitch.releaseSwitched(id, read)
     }
   }
@@ -288,5 +287,8 @@ export async function runUsageLimitContinueSweep(args: {
     inFlightSends,
     send: (id, cut) => sendSwitchedUsageLimitContinue({ ...args, id, cut })
   })
+  if (manualChecks.length) {
+    await Promise.all(manualChecks)
+  }
   return { ...applied, discardedIds }
 }

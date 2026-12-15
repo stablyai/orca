@@ -1,3 +1,5 @@
+import { withTimeoutResult } from '../../../shared/concurrency/promise-timeout-fallback'
+import { SWITCH_LOCAL_OP_TIMEOUT_MS } from './automatic-switch-onward'
 import { readFile, realpath } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
@@ -121,4 +123,45 @@ export async function hasClaudeNonSubscriptionSettingsEnv(configDir: string): Pr
   } catch {
     return false
   }
+}
+
+export async function canFollowManagedAccount(
+  provider: OrderedAccountProvider,
+  cut: AutomaticAccountSwitchCut,
+  current: () => boolean,
+  transcript: RecoveryTranscriptReader,
+  env: NodeJS.ProcessEnv,
+  targetHome: () => Promise<AgentSessionAccountHome | null>,
+  timeoutMs = SWITCH_LOCAL_OP_TIMEOUT_MS
+): Promise<boolean> {
+  let expired = false
+  const assertCurrent = () => {
+    if (expired || !current()) {
+      throw new Error('Account follow superseded')
+    }
+  }
+  const check = async () => {
+    const subjects = await collectRecoveryHistorySubjects([cut], transcript, env, assertCurrent)
+    if (!subjects || !cut.record) {
+      return false
+    }
+    const history = await readRecoveryHistory(provider, subjects, assertCurrent)
+    if (history === 'blocked') {
+      return false
+    }
+    assertCurrent()
+    const home = await targetHome()
+    const path = home && agentSessionAccountHomePath(home)
+    return (
+      !!path &&
+      (history === 'reachable' ||
+        history.projects === (await canonicalPath(join(path, 'projects'))))
+    )
+  }
+  const result = await withTimeoutResult(
+    check().catch(() => false),
+    timeoutMs
+  )
+  expired = true
+  return result.ok && result.value && current()
 }

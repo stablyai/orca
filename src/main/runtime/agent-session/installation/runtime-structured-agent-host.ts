@@ -1,3 +1,4 @@
+import { activeCooldownStateKey } from './usage-limit-usable-account'
 import type { AgentTransitionDetector } from '../../../agent-hooks/observations/agent-transition-detector'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import type { TeammateHomeBots } from '../records/agent-session-record-home-names'
@@ -54,10 +55,7 @@ import {
 import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
 import type { TerminalUsageLimit } from '../../terminal/recovery/terminal-usage-limit'
 import { subscribeTerminalLimitAvailability } from '../../terminal/recovery/terminal-waiting-queue'
-import {
-  createAutomaticSwitchStateKey,
-  createHostAutomaticSwitchAdapters
-} from './automatic-switch-host-adapters'
+import { createHostAutomaticSwitchAdapters } from './automatic-switch-host-adapters'
 import { isWslGuestProcessAsync } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
 
 type TabGroupLayout = OrcaRuntimeWithPruneMobileSessionTabGroupLayout
@@ -167,7 +165,13 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       claudeLaunchEnv: (value) => this.structuredAgentLaunchEnv('claude', value)
     })
     const accountSources = withSavedAccounts(sources, settings)
-    const stateKey = createAutomaticSwitchStateKey(settings, accountSources.accountWitness)
+    const stateKey = (p: AutomaticSwitchProvider, now: number, extra = '') =>
+      activeCooldownStateKey(
+        accountSources.accountWitness(p),
+        settings().accountCooldowns?.[p],
+        now,
+        extra
+      )
     const paneMover = new AutomaticPaneMover({
       isSwitchingEnabled: () => settings().automaticAccountSwitching === true,
       continuesAfterUsageLimit: () => continuesAfterUsageLimit(settings()),
