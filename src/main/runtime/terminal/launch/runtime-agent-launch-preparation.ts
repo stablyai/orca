@@ -11,6 +11,7 @@ import {
   type FirstSize,
   type FirstSizePane
 } from '../../../ipc/pty/delivery/pty-first-size'
+import { reconcileManagedAgentHooksForLaunch } from '../../../agent-hooks/installation/managed-agent-hook-launch-reconcile'
 
 export abstract class RuntimeAgentLaunchPreparation extends RuntimeTerminalNames {
   async resolveAgentTerminalCreateOptions(
@@ -28,6 +29,13 @@ export abstract class RuntimeAgentLaunchPreparation extends RuntimeTerminalNames
       },
       sessionOptions
     )
+    const store = this.store
+    if (!workspace.connectionId && resolvedLaunch.launchAgent && store) {
+      await reconcileManagedAgentHooksForLaunch(
+        () => store.getSettings(),
+        resolvedLaunch.launchAgent
+      )
+    }
     return prepareHostAgentTerminalLaunch(workspace, opts, resolvedLaunch, this.accounts)
   }
 
