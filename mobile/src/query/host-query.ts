@@ -34,8 +34,7 @@ export type HostQuery<TInput extends HostQueryParams, TData> = {
   gcTime?: number
   // Reads a stale answer on foreground: one with no change signal, or one an event marked while hidden.
   refetchOnWindowFocus?: boolean
-  // For a screen that offers its own Retry, so a lost read is reported instead of sent again.
-  retry?: false
+  retry?: false | ((failureCount: number, error: unknown) => boolean)
   // Kept fresh by a subscription, so the connected edge leaves it alone.
   streamBacked?: boolean
   // Desktop change events that make this family stale (host-event-router), and the least time between reads they cause.

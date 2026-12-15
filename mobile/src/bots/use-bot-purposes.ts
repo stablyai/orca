@@ -26,7 +26,7 @@ export const botPurposesQuery = defineHostQuery({
   family: BOT_PURPOSES_FAMILY,
   fetch: readHostBotPurposes,
   staleTime: 60_000,
-  retry: false,
+  retry: (failureCount, error) => failureCount < 1 && error instanceof ReadCrossedReconnectError,
   signal: {
     events: ['botsChanged', 'relayHostsChanged'],
     floorMs: 3000,

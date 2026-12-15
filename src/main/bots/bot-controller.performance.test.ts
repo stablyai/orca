@@ -80,6 +80,7 @@ describe('unchanged bot edits', () => {
   )
 })
 
+// #70483: unchanged and overlapping rosters must not reread every SOUL.md.
 it.each([1, 100])('reads only changed descriptions among %i bots', async (count) => {
   const records = Array.from({ length: count }, (_, i) =>
     makeTestBot({ id: String(i), folder: String(i) })

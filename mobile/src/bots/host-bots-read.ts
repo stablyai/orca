@@ -97,14 +97,24 @@ export function botListSource(client: RpcClient): number {
   return botClientId(route?.intermediary ?? route?.client ?? client)
 }
 
-type ListRead = { source: number; epoch: string; readers: number; flight?: Promise<RpcResponse> }
+type ListRead = {
+  source: number
+  readers: number
+  flight?: { epoch: string; reply: Promise<RpcResponse> }
+}
 const reading = new Map<string, ListRead>()
 
-function joinBotsList(client: RpcClient, read: ListRead): Promise<RpcResponse> {
-  read.flight ??= botsListRead.request(client).finally(() => {
-    read.flight = undefined
+function joinBotsList(client: RpcClient, read: ListRead, epoch: string): Promise<RpcResponse> {
+  if (read.flight?.epoch === epoch) {
+    return read.flight.reply
+  }
+  const reply = botsListRead.request(client).finally(() => {
+    if (read.flight?.reply === reply) {
+      read.flight = undefined
+    }
   })
-  return read.flight
+  read.flight = { epoch, reply }
+  return reply
 }
 
 /** The phone's one read of a host's bots, behind the connection's capability check; every reader
@@ -116,18 +126,14 @@ export async function readHostBots(
   wanted?: () => boolean
 ): Promise<HostBotsRead> {
   const source = botListSource(client)
-  const epoch = hostConnectionEpoch(client)
   let owner = reading.get(key)
-  if (owner?.source !== source || owner.epoch !== epoch) {
-    owner = { source, epoch, readers: 0 }
+  if (owner?.source !== source) {
+    owner = { source, readers: 0 }
     reading.set(key, owner)
   }
   owner.readers++
   const current = () =>
-    reading.get(key) === owner &&
-    epoch === hostConnectionEpoch(client) &&
-    !options?.signal?.aborted &&
-    (wanted?.() ?? true)
+    reading.get(key) === owner && !options?.signal?.aborted && (wanted?.() ?? true)
   try {
     const capabilities = readProbedHostCapabilities(await readHostStatusReply(client, options))
     if (!current()) {
@@ -140,10 +146,12 @@ export async function readHostBots(
     if (!capabilities.includes(BOTS_MOBILE_RUNTIME_CAPABILITY)) {
       return { kind: 'no-capability' }
     }
+    // The capability probe can wait for the first connection.
+    const epoch = hostConnectionEpoch(client)
     const reply = botsListRead.interpret(
       await (options
         ? botsListRead.request(client, undefined, options)
-        : joinBotsList(client, owner))
+        : joinBotsList(client, owner, epoch))
     )
     if (!reply.accepted) {
       return { kind: 'unreadable' }
@@ -160,7 +168,7 @@ export async function readHostBots(
         : {}),
       takesTemplates: capabilities.includes(BOTS_TEMPLATES_RUNTIME_CAPABILITY)
     }
-    if (!current()) {
+    if (!current() || epoch !== hostConnectionEpoch(client)) {
       return { kind: 'unreadable' }
     }
     options?.beforeSend?.()

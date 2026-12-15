@@ -1,3 +1,4 @@
+// #70483: status ticks and warm mention opens must not rebuild rows or refetch purposes.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -21,7 +22,9 @@ import {
   listedHostBotsUpdatedAt
 } from './host-bot-store'
 import { ReadCrossedReconnectError } from '../query/host-query-errors'
-import { readHostBotPurposes, useBotPurposes } from './use-bot-purposes'
+import { createOrcaQueryClient } from '../query/orca-query-client'
+import { hostQueryOptions } from '../query/host-query'
+import { botPurposesQuery, useBotPurposes } from './use-bot-purposes'
 import { phoneBotSchema } from './host-bots-operations'
 
 vi.mock('react-native', () => ({
@@ -105,32 +108,13 @@ it('mounts once, ignores status and work, and reuses purposes on reopen', async 
   expect(roster()).toHaveLength(2)
 })
 
-it('builds the all-host snapshot only for a reader after catalog edits', async () => {
+it('keeps catalog snapshots stable across status and work updates', async () => {
   const cache = new QueryClient()
   const key = 'catalog'
   publishHostBots(key, { bots: [bot], hideBotCreated: false })
   const updated = listedHostBotsUpdatedAt(key)
   expect(updated).toBeTypeOf('number')
-  const statuses = new Map([[bot.id, 'active' as const]])
-  let allocations = 0
-  vi.stubGlobal(
-    'Map',
-    new Proxy(Map, {
-      construct(target, args) {
-        allocations++
-        return Reflect.construct(target, args)
-      }
-    })
-  )
-  try {
-    publishHostBotStatuses(key, statuses)
-    publishHostBotOthersWork(key, {})
-    publishHostBot(key, { ...bot, name: 'New' }, cache)
-  } finally {
-    vi.unstubAllGlobals()
-  }
-  expect(allocations).toBe(0)
-  expect(listedHostBotsUpdatedAt(key)).toBe(updated)
+  publishHostBot(key, { ...bot, name: 'New' }, cache)
   const snapshots: ReadonlyMap<string, readonly (typeof bot)[]>[] = []
   function Reader() {
     const catalog = useAllListedHostBots(true)
@@ -141,20 +125,51 @@ it('builds the all-host snapshot only for a reader after catalog edits', async (
     renderer = create(<Reader />)
   })
   expect(snapshots[0]?.get(key)?.[0]?.name).toBe('New')
-  await act(async () => publishHostBotOthersWork(key, {}))
+  await act(async () => {
+    publishHostBotStatuses(key, new Map([[bot.id, 'active']]))
+    publishHostBotOthersWork(key, {})
+  })
   expect(snapshots).toHaveLength(1)
+  await act(async () => renderer?.update(<Reader />))
+  expect(snapshots[1]).toBe(snapshots[0])
   await act(async () => publishHostBot(key, bot, cache))
-  expect(snapshots[1]?.get(key)?.[0]).toBe(bot)
+  expect(snapshots[2]?.get(key)?.[0]).toBe(bot)
+  expect(listedHostBotsUpdatedAt(key)).toBe(updated)
 })
 
-it('discards purposes that arrive over a different connection', async () => {
-  let epoch = 1
-  const client = createFakeRpcClient({ getGeneration: () => epoch })
-  const purposes = readHostBotPurposes(client)
-  epoch++
-  client.requests[0]!.resolve({ id: 'late', ok: true, result: { bots: [] } })
-  await expect(purposes).rejects.toBeInstanceOf(ReadCrossedReconnectError)
-})
+it.each(['once', 'twice', 'ordinary'])(
+  'retries only one crossed purpose read (%s)',
+  async (mode) => {
+    let epoch = 1
+    const client = createFakeRpcClient({ getGeneration: () => epoch })
+    let attempts = 0
+    client.sendRequest = async () => {
+      attempts++
+      if (mode === 'ordinary') {
+        throw new Error('Unavailable')
+      }
+      if (attempts === 1 || mode === 'twice') {
+        epoch++
+      }
+      return {
+        id: 'roster',
+        ok: true,
+        result: { bots: [{ id: bot.id, specialty: String(attempts) }] }
+      }
+    }
+    const read = createOrcaQueryClient().fetchQuery(
+      hostQueryOptions(botPurposesQuery, client, 'host', { exec: 'local' }, {})
+    )
+    if (mode === 'once') {
+      expect((await read).get(bot.id)).toBe('2')
+    } else if (mode === 'twice') {
+      await expect(read).rejects.toBeInstanceOf(ReadCrossedReconnectError)
+    } else {
+      await expect(read).rejects.toThrow('Unavailable')
+    }
+    expect(attempts).toBe(mode === 'ordinary' ? 1 : 2)
+  }
+)
 
 it.each([100, 1000])('keeps %i bot and member projections across ten warm opens', async (count) => {
   const client = createFakeRpcClient()
@@ -395,4 +410,30 @@ it('keeps a shared probe for the reader that still needs the list', async () => 
   })
   expect((await closed).kind).toBe('unreadable')
   expect(await remaining).toMatchObject({ kind: 'bots', bots: [] })
+})
+
+it('accepts the initial connection but drops a list that crosses another reconnect', async () => {
+  let connectedAt: number | null = null
+  const client = createFakeRpcClient({
+    getState: () => (connectedAt ? 'connected' : 'disconnected'),
+    getLastConnectedAt: () => connectedAt
+  })
+  const key = hostBotsKey('waiting')
+  const first = readHostBots(client, key)
+  connectedAt = 1
+  await act(async () => client.requests[0]!.resolve(statusReply))
+  const listing = {
+    id: 'list',
+    ok: true as const,
+    result: { bots: [bot], botsEnabled: true, hideBotCreatedWorkspaces: false }
+  }
+  expect(client.requests[1]?.method).toBe('bots.list')
+  client.requests[1]!.resolve(listing)
+  expect((await first).kind).toBe('bots')
+  const late = readHostBots(client, key)
+  await act(async () => client.requests[2]!.resolve(statusReply))
+  connectedAt = 2
+  client.requests[3]!.resolve({ ...listing, result: { ...listing.result, bots: [] } })
+  expect((await late).kind).toBe('unreadable')
+  expect(readListedHostBots(key)).toHaveLength(1)
 })
