@@ -593,7 +593,7 @@
 3 src/renderer/src/runtime/native-chat/model-catalogs/host-model-catalog-snapshots-sync.ts:wildcard
 1 src/renderer/src/runtime/native-chat/model-catalogs/model-menu-invalidation.ts:wildcard
 1 src/renderer/src/runtime/native-chat/naming/legacy-chat-rename-migration.ts:wildcard
-3 src/renderer/src/runtime/native-chat/naming/structured-conversation-name.ts:wildcard
+1 src/renderer/src/runtime/native-chat/naming/structured-conversation-name.ts:wildcard
 1 src/renderer/src/runtime/provider-accounts/ownership/use-active-account-owner.ts:wildcard
 3 src/renderer/src/runtime/rpc/targets/use-worktree-runtime-target.ts:wildcard
 3 src/renderer/src/runtime/sync-runtime-graph/use-runtime-graph-sync.ts:wildcard
