@@ -202,7 +202,7 @@ export function NativeChatQueuedMessageList({
           ref={queueRef}
           className="@container shrink-0 px-[max(calc(var(--spacing)*3),var(--native-chat-scrollbar-track-reserve,0px))] pt-2 sm:px-[max(calc(var(--spacing)*4),var(--native-chat-scrollbar-track-reserve,0px))]"
         >
-          <div className="pointer-events-auto mx-auto w-full max-w-(--chat-content-max-width) rounded-lg border border-border bg-chat-canvas bg-[linear-gradient(color-mix(in_srgb,var(--muted)_50%,transparent),color-mix(in_srgb,var(--muted)_50%,transparent))] text-xs text-muted-foreground shadow-xs">
+          <div className="pointer-events-auto mx-auto w-full max-w-(--chat-content-max-width) rounded-lg border border-border bg-muted/50 text-xs text-muted-foreground shadow-xs">
             <NativeChatQueueHeader
               foldRef={foldRef}
               count={cards.length}

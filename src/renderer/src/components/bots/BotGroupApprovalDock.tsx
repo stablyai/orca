@@ -45,7 +45,7 @@ export function BotGroupApprovalDock({
     >
       {waiting.length > 1 ? (
         <div className="mx-auto w-full max-w-3xl shrink-0 px-[max(calc(var(--spacing)*4),var(--native-chat-scrollbar-track-reserve,0px))]">
-          <div className="pointer-events-auto inline-flex rounded-md bg-chat-canvas">
+          <div className="pointer-events-auto inline-flex">
             <Select value={member.botId} onValueChange={setSelected}>
               <SelectTrigger className="h-8 w-fit">
                 <SelectValue />
@@ -62,7 +62,7 @@ export function BotGroupApprovalDock({
         </div>
       ) : (
         <div className="mx-auto w-full max-w-3xl shrink-0 px-[max(calc(var(--spacing)*4),var(--native-chat-scrollbar-track-reserve,0px))]">
-          <div className="pointer-events-auto inline-block rounded-sm bg-chat-canvas px-1 text-xs text-chat-foreground-faint">
+          <div className="pointer-events-auto inline-block text-xs text-chat-foreground-faint">
             {memberName(member.botId)} {t('bots.groups.needsYou', '· Needs you')}
           </div>
         </div>

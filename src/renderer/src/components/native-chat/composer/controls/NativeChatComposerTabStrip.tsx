@@ -20,7 +20,7 @@ export function NativeChatComposerTabStrip({
       <div className="pointer-events-auto mx-auto w-full max-w-(--chat-content-max-width)">
         <div
           className={cn(
-            'rounded-lg border border-border bg-chat-canvas bg-[linear-gradient(color-mix(in_srgb,var(--muted)_30%,transparent),color-mix(in_srgb,var(--muted)_30%,transparent))] text-xs text-muted-foreground',
+            'rounded-lg border border-border bg-muted/30 text-xs text-muted-foreground',
             layout === 'row' ? 'flex items-start gap-2 py-1 pr-1 pl-3' : 'flex flex-col'
           )}
         >
