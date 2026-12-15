@@ -37,18 +37,22 @@ function sameRemoteSnapshot(
 
 /** The host's chunk reply has no mtime, so each read is kept only while the file is still the first stat. */
 async function assertGrantedPreviewUnchanged(
+  grant: DocPreviewGrant,
   address: GrantedRemoteFilePreviewAddress,
   signal: AbortSignal,
   intent: DocPreviewReadIntent,
   first: RemotePreviewFileSnapshot
 ): Promise<void> {
+  assertGrantLive(grant)
   const now = await statRemotePreviewFile(address, signal, intent)
+  assertGrantLive(grant)
   if (!sameRemoteSnapshot(first, now)) {
     throw new Error(DOC_PREVIEW_FILE_CHANGED_MESSAGE)
   }
 }
 
 async function readPinnedGrantedChunk(
+  grant: DocPreviewGrant,
   address: GrantedRemoteFilePreviewAddress,
   offset: number,
   length: number,
@@ -57,7 +61,7 @@ async function readPinnedGrantedChunk(
   first: RemotePreviewFileSnapshot
 ): Promise<Uint8Array> {
   const bytes = await readRemotePreviewChunk(address, offset, length, signal, intent)
-  await assertGrantedPreviewUnchanged(address, signal, intent, first)
+  await assertGrantedPreviewUnchanged(grant, address, signal, intent, first)
   return bytes
 }
 
@@ -73,13 +77,12 @@ export async function openGrantedDocPreviewMedia(
   // Why: hosts that stat granted files can still lack their range reads; fail here, not mid-body.
   if (first.size > 0) {
     await assertRemoteChunkReadsSupported(address, signal, intent)
-    await assertGrantedPreviewUnchanged(address, signal, intent, first)
   }
   return {
     size: first.size,
     read: async (offset, length) => {
       assertGrantLive(grant)
-      return readPinnedGrantedChunk(address, offset, length, signal, intent, first)
+      return readPinnedGrantedChunk(grant, address, offset, length, signal, intent, first)
     },
     close
   }
@@ -102,6 +105,7 @@ export async function readGrantedDocPreviewFileInChunks(
         const read = async (offset: number, readSignal: AbortSignal): Promise<Uint8Array> => {
           assertGrantLive(grant)
           return readPinnedGrantedChunk(
+            grant,
             grantedFile,
             offset,
             MAX_FILE_RANGE_READ_BYTES,
@@ -126,7 +130,7 @@ export async function readGrantedDocPreviewFileInChunks(
       signal,
       () => assertGrantLive(grant),
       intent,
-      () => assertGrantedPreviewUnchanged(grantedFile, signal, intent, pinned)
+      () => assertGrantedPreviewUnchanged(grant, grantedFile, signal, intent, pinned)
     )
     if (range.byteLength !== pinned.size) {
       throw new Error(DOC_PREVIEW_FILE_CHANGED_MESSAGE)

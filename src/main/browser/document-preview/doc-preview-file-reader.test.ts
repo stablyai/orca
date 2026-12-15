@@ -23,6 +23,7 @@ import {
   revokeAllDocPreviewGrants,
   revokeDocPreviewGrant
 } from './doc-preview-grant-registry'
+import { openGrantedDocPreviewMedia } from './doc-preview-granted-file-read'
 import { readDocPreviewFile } from './doc-preview-file-reader'
 import { streamDocPreviewHtml } from './doc-preview-ranged-read'
 
@@ -141,6 +142,102 @@ describe('readDocPreviewFile granted remote fallback', () => {
       status: 404,
       reason: 'unreadable',
       message: DOC_PREVIEW_FILE_CHANGED_MESSAGE
+    })
+  })
+
+  it('rejects a rewrite that lands after the second granted chunk', async () => {
+    const html = Buffer.from(`<!doctype html><body>${'d'.repeat(900 * 1024)}</body>`, 'utf8')
+    // stat 0 pins the file; the version checks after chunks 0 and 1 still see the original,
+    // so only the post-chunk-2 check can catch this rewrite.
+    mockGrantedAttachmentHost({
+      bytes: html,
+      onStat: (callIndex) => (callIndex < 3 ? undefined : { mtime: 2000 })
+    })
+
+    expect(await readDocPreviewFile(grantedAttachmentGrant(), 'mock.html')).toEqual({
+      ok: false,
+      status: 404,
+      reason: 'unreadable',
+      message: DOC_PREVIEW_FILE_CHANGED_MESSAGE
+    })
+  })
+
+  it('rejects a rewrite during a streamed granted HTML read', async () => {
+    const grant = grantedAttachmentGrant()
+    mockGrantedAttachmentHost({
+      bytes: Buffer.alloc(600 * 1024, 'a'),
+      statSize: 12 * 1024 * 1024,
+      // stat 0 pins; the check after the first streamed chunk (offset 0) still passes,
+      // so only the check after chunk index 1 can catch this rewrite.
+      onStat: (callIndex) => (callIndex < 2 ? undefined : { mtime: 2000 })
+    })
+
+    const file = await readDocPreviewFile(grant, 'mock.html')
+    if (!file.ok || !('html' in file)) {
+      throw new Error('Expected a streaming document')
+    }
+    const reader = streamDocPreviewHtml(
+      grant,
+      file.html,
+      new AbortController().signal,
+      () => {}
+    ).getReader()
+    expect((await reader.read()).done).toBe(false)
+    await expect(reader.read()).rejects.toThrow(DOC_PREVIEW_FILE_CHANGED_MESSAGE)
+  })
+
+  it('rejects a rewrite before a granted media chunk is delivered', async () => {
+    const grant = grantedAttachmentGrant()
+    mockGrantedAttachmentHost({
+      bytes: Buffer.alloc(300 * 1024, 0x61),
+      // stat 0 pins at open; the check after the first media chunk must catch the rewrite.
+      onStat: (callIndex) => (callIndex === 0 ? undefined : { mtime: 2000 })
+    })
+
+    const source = await openGrantedDocPreviewMedia(
+      grant,
+      {
+        environmentId: 'env-remote',
+        worktree: 'id:wt-1',
+        grantId: 'grant-1',
+        absolutePath: `${ATTACHMENT_DIR}/mock.mp4`,
+        expectedEnvironmentPairingRevision: 1
+      },
+      {
+        firstRead: { offset: 0, length: 1 },
+        signal: new AbortController().signal
+      },
+      { wake: true }
+    )
+    await expect(source.read(0, 1024)).rejects.toThrow(DOC_PREVIEW_FILE_CHANGED_MESSAGE)
+  })
+
+  it('stops before delivering a chunk when the grant is revoked during its version check', async () => {
+    // Streamed HTML keeps no bytes until read() resolves, so revoking inside the version
+    // check (stat call 1, right after the first chunk) must still stop delivery of that chunk.
+    const grant = grantedAttachmentGrant()
+    let revokedInsideCheck = false
+    mockGrantedAttachmentHost({
+      bytes: Buffer.alloc(600 * 1024, 'a'),
+      statSize: 12 * 1024 * 1024,
+      onStat: (callIndex) => {
+        if (callIndex === 1) {
+          revokedInsideCheck = true
+          revokeDocPreviewGrant(grant.id)
+        }
+        return undefined
+      }
+    })
+
+    const file = await readDocPreviewFile(grant, 'mock.html')
+    expect(revokedInsideCheck).toBe(true)
+    // Revoking inside the first chunk's version check aborts the read before any bytes
+    // are delivered; without the post-stat grant check this returned a streaming document.
+    expect(file).toEqual({
+      ok: false,
+      status: 404,
+      reason: 'unreadable',
+      message: 'Not found'
     })
   })
 
