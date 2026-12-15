@@ -32,6 +32,21 @@ describe('stripInheritedAgentSessionEnv host credential boundary', () => {
     expect(winEnv).toEqual({ PATH: 'C:\\Windows' })
   })
 
+  it('strips the Gemini CLI shell marker but keeps GEMINI_CLI', () => {
+    const env: NodeJS.ProcessEnv = { PATH: '/usr/bin', GEMINI_CLI: '1', GEMINI_CLI_IN_SHELL: '1' }
+    stripInheritedAgentSessionEnv(env, { platform: 'darwin' })
+    expect(env).toEqual({ PATH: '/usr/bin', GEMINI_CLI: '1' })
+  })
+
+  it('keeps an explicit Gemini CLI shell marker from launchEnv', () => {
+    const env: NodeJS.ProcessEnv = { GEMINI_CLI_IN_SHELL: '1' }
+    stripInheritedAgentSessionEnv(env, {
+      platform: 'darwin',
+      launchEnv: { GEMINI_CLI_IN_SHELL: '1' }
+    })
+    expect(env).toEqual({ GEMINI_CLI_IN_SHELL: '1' })
+  })
+
   it('preserves an explicit launchEnv override if deliberately provided', () => {
     const env: NodeJS.ProcessEnv = { ORCA_AZURE_DEVOPS_TOKEN: 'inherited-secret' }
     stripInheritedAgentSessionEnv(env, {

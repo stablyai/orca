@@ -1,7 +1,7 @@
 import { CLAUDE_ENTRYPOINT_ENV } from './claude-chat-entrypoint'
 import { stripAutoAppliedWindowsCompatLayers } from './windows-compat-layer-env'
 
-// A launching Claude or Codex task's identity, messaging access and runtime selection do not belong to independent processes.
+// A launching Claude, Codex or Gemini task's identity, messaging access and runtime selection do not belong to independent processes.
 export const PARENT_AGENT_SESSION_STAMP_ENV_KEYS = [
   'CLAUDECODE',
   'CLAUDE_CODE_CHILD_SESSION',
@@ -26,7 +26,9 @@ export const PARENT_AGENT_SESSION_STAMP_ENV_KEYS = [
   'CODEX_APPLY_PATCH_PRESERVE_LINE_ENDINGS',
   'CODEX_PLUGIN_METRICS_OUTPUT',
   // Registered Core needs Codex Desktop's package identity, which no Orca-launched process has (#39272).
-  'CODEX_WINDOWS_REGISTERED_CORE'
+  'CODEX_WINDOWS_REGISTERED_CORE',
+  // Gemini CLI stamps its shell children; an interactive `gemini` that inherits it exits 1 (gemini-cli #30185).
+  'GEMINI_CLI_IN_SHELL'
 ] as const
 
 // Host-owned integration tokens read by Orca itself; child agents, chats, and terminals should not inherit them.
