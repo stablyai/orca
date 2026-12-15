@@ -15,6 +15,7 @@ import { recordTerminalOutputQueueDebugPressure } from './pane-terminal-output-s
 import { clearForegroundRelease } from './pane-terminal-foreground-queue-state'
 import {
   BACKGROUND_CHUNK_CHARS,
+  cancelQueuedSyncVerification,
   discardTerminalOutput,
   fireQueuedAckCredits,
   queuedByTerminal,
@@ -160,6 +161,7 @@ export function writeQueuedChunk(entry: QueueEntry): 'foreground' | 'background'
         )
     if (!writeAccepted) {
       // Why: the failure callback credited the submitted chunk; credit and abandon the detached tail so the drain can't retry a certified-dead xterm.
+      cancelQueuedSyncVerification(entry)
       fireQueuedAckCredits(entry)
       entry.chunks.length = 0
       entry.chunkIndex = 0
@@ -175,6 +177,7 @@ export function writeQueuedChunk(entry: QueueEntry): 'foreground' | 'background'
     // Why: beforeWrite or write setup can fail before xterm owns the bytes; cancel the armed watch without claiming parser failure.
     cancelTerminalWriteStallWatch(entry.terminal)
     ackCreditsParsed?.()
+    cancelQueuedSyncVerification(entry)
     fireQueuedAckCredits(entry)
     entry.chunks.length = 0
     entry.chunkIndex = 0

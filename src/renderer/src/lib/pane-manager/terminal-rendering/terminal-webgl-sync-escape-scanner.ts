@@ -12,7 +12,8 @@ export const PARSE_CSI_ENTRY = 2
 export const PARSE_PRIV_CSI_PARAM = 3
 export const ASCII_QUESTION = 63
 const UNICODE_BOM = 0xfeff
-// Bound synchronous fallback scans under retention pressure so pathological CSI backlogs never block a frame.
+const SKIP_BUDGET_EXCEEDED = -2
+// Bound synchronous fallback scans under retention pressure so pathological CSI/ignore/UTF-8 backlogs never block a frame.
 export const DEFAULT_SYNC_SCAN_STEP_BUDGET = 4_096
 export const ENQUEUE_SYNC_SCAN_STEP_BUDGET = 2_048
 export const MAX_SYNC_FALLBACK_UTF8_BYTES = 65_536
@@ -28,6 +29,7 @@ export type SyncScanState = {
 
 export type SyncScanBudget = {
   remainingSteps: number
+  remainingUtf8Bytes?: number
 }
 
 export type SyncScanResult = 'open' | 'none' | 'budget-exceeded'
@@ -44,14 +46,7 @@ export function createSyncScanState(): SyncScanState {
 }
 
 export function cloneSyncScanState(state: SyncScanState): SyncScanState {
-  return {
-    parseState: state.parseState,
-    curParam: state.curParam,
-    paramCount: state.paramCount,
-    inSubparam: state.inSubparam,
-    rejectDigits: state.rejectDigits,
-    saw2026: state.saw2026
-  }
+  return { ...state }
 }
 
 function isVt500InlineIgnore(code: number): boolean {
@@ -65,6 +60,17 @@ function enterPrivateCsi(state: SyncScanState): void {
   state.inSubparam = false
   state.rejectDigits = false
   state.saw2026 = false
+}
+
+function consumeStep(budget: SyncScanBudget | undefined): boolean {
+  if (!budget) {
+    return true
+  }
+  if (budget.remainingSteps <= 0) {
+    return false
+  }
+  budget.remainingSteps -= 1
+  return true
 }
 
 /**
@@ -123,10 +129,18 @@ function stepCode(code: number, state: SyncScanState): boolean {
   return false
 }
 
-function skipTrailingIgnoreAndBom(chunk: string, from: number, minIndex = 0): number {
+function skipTrailingIgnoreAndBom(
+  codeAt: (index: number) => number,
+  from: number,
+  minIndex: number,
+  budget?: SyncScanBudget
+): number {
   let idx = from
   while (idx >= minIndex) {
-    const code = chunk.charCodeAt(idx)
+    if (!consumeStep(budget)) {
+      return SKIP_BUDGET_EXCEEDED
+    }
+    const code = codeAt(idx)
     if (code === UNICODE_BOM || isVt500InlineIgnore(code)) {
       idx -= 1
       continue
@@ -137,94 +151,89 @@ function skipTrailingIgnoreAndBom(chunk: string, from: number, minIndex = 0): nu
 }
 
 function updateGroundTailState(
-  chunk: string,
+  codeAt: (index: number) => number,
   minIndex: number,
   endIndex: number,
-  state: SyncScanState
-): void {
-  const tail = skipTrailingIgnoreAndBom(chunk, endIndex, minIndex)
-  if (tail < minIndex) {
-    return
+  state: SyncScanState,
+  budget?: SyncScanBudget
+): boolean {
+  const tail = skipTrailingIgnoreAndBom(codeAt, endIndex, minIndex, budget)
+  if (tail === SKIP_BUDGET_EXCEEDED) {
+    return false
   }
-  const code = chunk.charCodeAt(tail)
+  if (tail < minIndex) {
+    return true
+  }
+  const code = codeAt(tail)
   if (code === 0x1b) {
     state.parseState = PARSE_ESC
   } else if (code === 0x9b) {
     state.parseState = PARSE_CSI_ENTRY
   } else if (code === 0x5b) {
-    const beforeBracket = skipTrailingIgnoreAndBom(chunk, tail - 1, minIndex)
-    if (beforeBracket >= minIndex && chunk.charCodeAt(beforeBracket) === 0x1b) {
+    const beforeBracket = skipTrailingIgnoreAndBom(codeAt, tail - 1, minIndex, budget)
+    if (beforeBracket === SKIP_BUDGET_EXCEEDED) {
+      return false
+    }
+    if (beforeBracket >= minIndex && codeAt(beforeBracket) === 0x1b) {
       state.parseState = PARSE_CSI_ENTRY
     }
   }
-}
-
-function isQuestionPrecededByCsiEntry(
-  chunk: string,
-  questionIdx: number,
-  minIndex: number
-): boolean {
-  const prev = skipTrailingIgnoreAndBom(chunk, questionIdx - 1, minIndex)
-  if (prev < minIndex) {
-    return false
-  }
-  const prevCode = chunk.charCodeAt(prev)
-  if (prevCode === 0x9b) {
-    return true
-  }
-  if (prevCode === 0x5b) {
-    const beforeBracket = skipTrailingIgnoreAndBom(chunk, prev - 1, minIndex)
-    return beforeBracket >= minIndex && chunk.charCodeAt(beforeBracket) === 0x1b
-  }
-  return false
-}
-
-function consumeStep(budget: SyncScanBudget | undefined): boolean {
-  if (!budget) {
-    return true
-  }
-  if (budget.remainingSteps <= 0) {
-    return false
-  }
-  budget.remainingSteps -= 1
   return true
 }
 
-/**
- * Anchored O(N) scan for any DEC-2026 open (?...2026...h), skipping non-private escapes via indexOf('?').
- * When `budget` is provided, stops and returns 'budget-exceeded' once its step cap is reached.
- */
-export function scanStringForSyncOpen(
-  chunk: string,
-  state: SyncScanState,
-  budget?: SyncScanBudget,
-  startOffset = 0
-): SyncScanResult {
-  const len = chunk.length
-  if (startOffset >= len) {
-    return 'none'
+function isQuestionPrecededByCsiEntry(
+  codeAt: (index: number) => number,
+  questionIdx: number,
+  minIndex: number,
+  budget?: SyncScanBudget
+): 'yes' | 'no' | 'budget-exceeded' {
+  const prev = skipTrailingIgnoreAndBom(codeAt, questionIdx - 1, minIndex, budget)
+  if (prev === SKIP_BUDGET_EXCEEDED) {
+    return 'budget-exceeded'
   }
-  // Fast path: a GROUND-state slice without '?' cannot open DEC-2026; check only for a trailing ESC / ESC[ / C1 CSI.
-  if (state.parseState === PARSE_GROUND && !chunk.includes('?', startOffset)) {
-    if (!consumeStep(budget)) {
+  if (prev < minIndex) {
+    return 'no'
+  }
+  const prevCode = codeAt(prev)
+  if (prevCode === 0x9b) {
+    return 'yes'
+  }
+  if (prevCode === 0x5b) {
+    const beforeBracket = skipTrailingIgnoreAndBom(codeAt, prev - 1, minIndex, budget)
+    if (beforeBracket === SKIP_BUDGET_EXCEEDED) {
       return 'budget-exceeded'
     }
-    updateGroundTailState(chunk, startOffset, len - 1, state)
-    return 'none'
+    return beforeBracket >= minIndex && codeAt(beforeBracket) === 0x1b ? 'yes' : 'no'
   }
+  return 'no'
+}
 
+function scanIndexedForSyncOpen(
+  end: number,
+  startOffset: number,
+  codeAt: (index: number) => number,
+  findQuestion: (from: number) => number,
+  state: SyncScanState,
+  budget?: SyncScanBudget
+): SyncScanResult {
   let i = startOffset
-  while (i < len) {
+  while (i < end) {
     if (state.parseState === PARSE_GROUND) {
-      const q = chunk.indexOf('?', i)
-      if (q === -1) {
-        updateGroundTailState(chunk, i, len - 1, state)
-        return 'none'
+      const q = findQuestion(i)
+      if (q === -1 || q >= end) {
+        if (!consumeStep(budget)) {
+          return 'budget-exceeded'
+        }
+        return updateGroundTailState(codeAt, i, end - 1, state, budget) ? 'none' : 'budget-exceeded'
       }
       if (!consumeStep(budget)) {
         return 'budget-exceeded'
       }
-      if (!isQuestionPrecededByCsiEntry(chunk, q, i)) {
+      const preceded = isQuestionPrecededByCsiEntry(codeAt, q, i, budget)
+      if (preceded === 'budget-exceeded') {
+        return 'budget-exceeded'
+      }
+      if (preceded === 'no') {
         i = q + 1
         continue
       }
@@ -235,21 +244,45 @@ export function scanStringForSyncOpen(
     if (!consumeStep(budget)) {
       return 'budget-exceeded'
     }
-    if (stepCode(chunk.charCodeAt(i++), state)) {
+    if (stepCode(codeAt(i++), state)) {
       return 'open'
     }
   }
   return 'none'
 }
 
+/**
+ * Anchored O(N) scan for any DEC-2026 open (?...2026...h), skipping non-private escapes via indexOf('?').
+ * Meters every forward and backward inspected unit when `budget` is provided.
+ */
+export function scanStringForSyncOpen(
+  chunk: string,
+  state: SyncScanState,
+  budget?: SyncScanBudget,
+  startOffset = 0
+): SyncScanResult {
+  if (startOffset >= chunk.length) {
+    return 'none'
+  }
+  return scanIndexedForSyncOpen(
+    chunk.length,
+    startOffset,
+    (idx) => chunk.charCodeAt(idx),
+    (from) => chunk.indexOf('?', from),
+    state,
+    budget
+  )
+}
+
 /** Advance only until a non-GROUND parser state returns to GROUND (or opens DEC-2026), returning the next unread index. */
 export function advanceUntilGroundState(
   chunk: string,
   state: SyncScanState,
-  budget?: SyncScanBudget
+  budget?: SyncScanBudget,
+  startOffset = 0
 ): { result: SyncScanResult; nextIndex: number } {
   const len = chunk.length
-  let i = 0
+  let i = startOffset
   while (i < len && state.parseState !== PARSE_GROUND) {
     if (!consumeStep(budget)) {
       return { result: 'budget-exceeded', nextIndex: i }
@@ -261,7 +294,6 @@ export function advanceUntilGroundState(
   return { result: 'none', nextIndex: i }
 }
 
-/** Strictly O(N) scan for any DEC-2026 open (?...2026...h) across arbitrary string writes. */
 export function stringContainsSyncOpen(chunk: string, state: SyncScanState): boolean {
   return scanStringForSyncOpen(chunk, state) === 'open'
 }
@@ -273,15 +305,17 @@ export function scanCodepointsForSyncOpen(
   state: SyncScanState,
   budget?: SyncScanBudget
 ): SyncScanResult {
-  for (let i = start; i < end; i++) {
-    if (!consumeStep(budget)) {
-      return 'budget-exceeded'
-    }
-    if (stepCode(buffer[i], state)) {
-      return 'open'
-    }
+  if (start >= end) {
+    return 'none'
   }
-  return 'none'
+  return scanIndexedForSyncOpen(
+    end,
+    start,
+    (idx) => buffer[idx],
+    (from) => buffer.indexOf(ASCII_QUESTION, from),
+    state,
+    budget
+  )
 }
 
 export function codepointsContainSyncOpen(

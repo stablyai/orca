@@ -304,7 +304,8 @@ export function attachWebgl(pane: ManagedPaneInternal): void {
         (devicePixelSize) => restoreReleasedPaneWebglCanvas(pane, devicePixelSize),
         {
           ...createHiddenWebglReleaseHooks(addon),
-          isSynchronizedFrameActive: () => isPaneHoldingSynchronizedFrame(pane)
+          isSynchronizedFrameActive: () => isPaneHoldingSynchronizedFrame(pane),
+          isVisible: () => pane.container.closest('[data-worktree-surface-hidden]') === null
         },
         pane.terminal,
         (onReleasable) => {

@@ -444,6 +444,57 @@ describe('terminal WebGL hidden GPU release and retention invariants', () => {
     for (const c of [prewarm1, prewarm2, prewarm3, visible]) {
       mod.stopReleasingWebglCanvasBacking(c)
     }
+
+    // Finding #12: Measured hidden prewarm (real layout box, isVisible=false) registered before the visible pane
+    // defers after visible paint on unminimize, and promotes immediately on selection without waiting for resize.
+    const measuredOrder: string[] = []
+    let measuredVisible = false
+    const measuredPrewarmTerm = { modes: { synchronizedOutputMode: false } }
+    const measuredPrewarm = createFakeCanvas(800, 600, { rafQueue })
+    const activePaneCanvas = createFakeCanvas(1280, 720, { rafQueue })
+    mod.releaseWebglCanvasBackingWhileHidden(
+      measuredPrewarm,
+      () => false,
+      () => {
+        measuredOrder.push('measured-prewarm')
+        measuredPrewarm.width = 800
+        measuredPrewarm.height = 600
+      },
+      { isVisible: () => measuredVisible },
+      measuredPrewarmTerm,
+      () => () => {}
+    )
+    FakeResizeObserver.instances.at(-1)!.trigger(measuredPrewarm, 800, 600)
+    mod.releaseWebglCanvasBackingWhileHidden(
+      activePaneCanvas,
+      () => true,
+      () => {
+        measuredOrder.push('active-visible')
+        activePaneCanvas.width = 1280
+        activePaneCanvas.height = 720
+      },
+      { isVisible: () => true },
+      {}
+    )
+    FakeResizeObserver.instances.at(-1)!.trigger(activePaneCanvas, 1280, 720)
+
+    parkVisibility.visible = false
+    parkVisibility.listeners.forEach((listener) => listener())
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect([measuredPrewarm.width, activePaneCanvas.width]).toEqual([0, 0])
+
+    parkVisibility.visible = true
+    parkVisibility.listeners.forEach((listener) => listener())
+    expect(measuredOrder).toEqual(['active-visible'])
+    expect(measuredPrewarm.width).toBe(0)
+
+    // Selection flips isVisible=true and calls setWebglPaneSuspended(false) without any ResizeObserver resize.
+    measuredVisible = true
+    mod.setWebglPaneSuspended(measuredPrewarmTerm, false)
+    expect(measuredOrder).toEqual(['active-visible', 'measured-prewarm'])
+    expect(measuredPrewarm.width).toBe(800)
+    mod.stopReleasingWebglCanvasBacking(measuredPrewarm)
+    mod.stopReleasingWebglCanvasBacking(activePaneCanvas)
   })
 
   it('shrinks only uploaded atlas textures (even when version is -1) and suppresses inline-image repaints while released', async () => {
@@ -610,7 +661,40 @@ describe('terminal WebGL hidden GPU release and retention invariants', () => {
     ).toBe(true)
     expect(speculativePrewarm.pane.webglAddon).toBeNull()
     expect(activeTabs.every((tab) => tab.pane.webglAddon !== null)).toBe(true)
-    for (const tab of activeTabs) {
+    // Finding #13: Still-leased keyboard neighbor (retain: 'spare-only') does NOT evict when full,
+    // stays warm when spare capacity exists, and yields first when a real tab needs the slot.
+    const spareNeighborFull = { owner: {}, pane: createFakePane() }
+    expect(
+      control.suspendPaneManagerRendering(
+        spareNeighborFull.owner,
+        () => [spareNeighborFull.pane],
+        true,
+        { mode: 'full', retain: 'spare-only' }
+      )
+    ).toBe(true)
+    expect(spareNeighborFull.pane.webglAddon).toBeNull()
+    expect(activeTabs.every((tab) => tab.pane.webglAddon !== null)).toBe(true)
+
+    // Free one slot: held neighbor now retains in the spare slot and yields first to a new real tab.
+    control.resumeLightTabPaneRendering([activeTabs[0].pane], activeTabs[0].owner)
+    const spareNeighborWarm = { owner: {}, pane: createFakePane() }
+    expect(
+      control.suspendPaneManagerRendering(
+        spareNeighborWarm.owner,
+        () => [spareNeighborWarm.pane],
+        true,
+        { mode: 'full', retain: 'spare-only' }
+      )
+    ).toBe(false)
+    expect(spareNeighborWarm.pane.webglAddon).not.toBeNull()
+    const newRealTab = { owner: {}, pane: createFakePane() }
+    expect(
+      control.suspendPaneManagerRendering(newRealTab.owner, () => [newRealTab.pane], true, 'tab')
+    ).toBe(false)
+    expect(spareNeighborWarm.pane.webglAddon).toBeNull()
+    expect(activeTabs.slice(1).every((tab) => tab.pane.webglAddon !== null)).toBe(true)
+    control.resumeLightTabPaneRendering([newRealTab.pane], newRealTab.owner)
+    for (const tab of activeTabs.slice(1)) {
       control.resumeLightTabPaneRendering([tab.pane], tab.owner)
     }
   })

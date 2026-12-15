@@ -9,7 +9,8 @@ import type { IDisposable } from '@xterm/xterm'
 import { watchDevicePixelRatio } from '@/lib/device-pixel-ratio-watch'
 import {
   isDocumentVisibilityProvenStale,
-  markDocumentVisibilityProvenStale,
+  isWindowNativelyHidden,
+  queryNativeWindowShown,
   registerStaleDocumentVisibilityRecovery
 } from './stale-document-visibility'
 
@@ -148,47 +149,43 @@ export function useTerminalWindowWakeRecovery({
     // Frequent refocus atlas clears race xterm page merging; retry WebGL/refit with pane-scoped repaint instead.
     const onFocus = (): void => recoverVisibleWake(false, 'focus')
     const onVisibilityChange = (): void => {
-      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+      if (
+        !isWindowNativelyHidden() &&
+        typeof document !== 'undefined' &&
+        document.visibilityState === 'visible'
+      ) {
         recoverVisibleWake(false, 'visibilitychange')
       }
     }
     // Why: Linux has no window-occlusion tracking, so visibilitychange never
     // fires around system suspend; the main process broadcasts OS resume.
-    // On macOS, Chromium can also remain stale 'hidden' after wake on an unfocused display; verify native shown state and share stale-visibility recovery.
+    // On macOS, Chromium can also remain stale 'hidden' after wake on an unfocused display; share one native query generation.
     const onSystemResumed = (): void => {
+      if (isWindowNativelyHidden()) {
+        return
+      }
       if (typeof document === 'undefined' || document.visibilityState === 'visible') {
         recoverVisibleWake(true, 'system-resumed')
         return
       }
-      const isWindowShown = window.api?.ui?.isWindowShown
-      if (typeof isWindowShown !== 'function') {
-        if (isDocumentVisibilityProvenStale()) {
-          recoverVisibleWake(true, 'system-resumed')
-        }
+      if (typeof window.api?.ui?.isWindowShown === 'function') {
+        queryNativeWindowShown(true)
         return
       }
-      void isWindowShown()
-        .then((shown) => {
-          if (effectDisposed || !shown || !isVisibleRef.current) {
-            return
-          }
-          if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
-            if (!markDocumentVisibilityProvenStale('native-window-wake')) {
-              recoverVisibleWake(true, 'system-resumed')
-            }
-            return
-          }
-          recoverVisibleWake(true, 'system-resumed')
-        })
-        .catch(() => {})
+      if (isDocumentVisibilityProvenStale()) {
+        recoverVisibleWake(true, 'system-resumed')
+      }
     }
     const unregisterStaleVisibilityRecovery = registerStaleDocumentVisibilityRecovery((event) => {
-      if (effectDisposed || !isVisibleRef.current || !isDocumentVisibilityProvenStale()) {
+      if (effectDisposed || !isVisibleRef.current || isWindowNativelyHidden()) {
+        return
+      }
+      if (event?.visible === false) {
         return
       }
       if (event?.reason === 'native-window-wake') {
         recoverVisibleWake(true, 'system-resumed')
-      } else {
+      } else if (isDocumentVisibilityProvenStale() || event?.reason === 'native-window-shown') {
         recoverVisibleWake(false, 'visibilitychange')
       }
     })

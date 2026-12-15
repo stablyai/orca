@@ -1,6 +1,8 @@
 import {
-  clearDocumentVisibilityProvenStale,
-  markDocumentVisibilityProvenStale
+  isNativeWakeWindowShown,
+  isWindowNativelyHidden,
+  queryNativeWindowShown,
+  registerStaleDocumentVisibilityRecovery
 } from '@/components/terminal-pane/viewport/visibility/stale-document-visibility'
 import {
   getWindowParkVisible,
@@ -12,45 +14,10 @@ type VisibilityTarget = {
   isVisibleForRestore?: () => boolean
 }
 
-type WindowWakeState = {
-  // Authoritative native shown state (!minimized && isVisible) from this window's BrowserWindow; null in web/test shells.
-  nativeWindowShown: boolean | null
-  // Preserved across 0-canvas rebuilds and native hides until a genuine document visibility transition expires it.
-  wakeRecoveryEligible: boolean
-  clearWakeOnIdleVisibilityChange: (() => void) | null
-}
-
 const targets = new Set<VisibilityTarget>()
-const wakeStateByWindow = new WeakMap<object, WindowWakeState>()
-const fallbackWindowKey = {}
 let windowHidden = false
 let windowHiddenDeadline: number | null = null
-let activeWindowKey: object | null = null
 let unsubscribe: (() => void) | null = null
-
-function getWindowKey(): object {
-  return typeof window !== 'undefined' && window ? window : fallbackWindowKey
-}
-
-function getWindowWakeState(winKey: object): WindowWakeState {
-  let state = wakeStateByWindow.get(winKey)
-  if (!state) {
-    state = {
-      nativeWindowShown: null,
-      wakeRecoveryEligible: false,
-      clearWakeOnIdleVisibilityChange: null
-    }
-    wakeStateByWindow.set(winKey, state)
-  }
-  return state
-}
-
-function isDocumentNativelyVisible(): boolean {
-  if (typeof document !== 'undefined') {
-    return document.visibilityState === 'visible'
-  }
-  return getWindowParkVisible()
-}
 
 export function getWindowHiddenDeadline(): number | null {
   return windowHiddenDeadline
@@ -60,31 +27,16 @@ export function isWindowHiddenDeadlineExpired(nowMs: number): boolean {
   return windowHiddenDeadline !== null && windowHiddenDeadline <= nowMs
 }
 
-function isWindowEffectivelyHidden(state: WindowWakeState): boolean {
+function isWindowEffectivelyHidden(): boolean {
   // Authoritative native minimize/hide reclaims GPU memory even on hosts where Chromium keeps visibilityState === 'visible'.
-  if (state.nativeWindowShown === false) {
+  if (isWindowNativelyHidden()) {
     return true
   }
   if (getWindowParkVisible()) {
     return false
   }
   // Native shown proof after system wake recovers visible macOS secondary displays whose Chromium visibilityState stayed stale hidden.
-  if (state.wakeRecoveryEligible && state.nativeWindowShown === true) {
-    return false
-  }
-  return true
-}
-
-function syncStaleVisibilityProof(state: WindowWakeState): void {
-  if (state.nativeWindowShown === false) {
-    clearDocumentVisibilityProvenStale()
-  } else if (
-    state.wakeRecoveryEligible &&
-    state.nativeWindowShown === true &&
-    !isDocumentNativelyVisible()
-  ) {
-    markDocumentVisibilityProvenStale('native-window-wake')
-  }
+  return !isNativeWakeWindowShown()
 }
 
 function notifyTargets(hidden: boolean): void {
@@ -94,7 +46,7 @@ function notifyTargets(hidden: boolean): void {
     }
     return
   }
-  // Restore visible panes synchronously before scheduling deferred restores for invisible prewarmed panes.
+  // Restore actually-visible panes synchronously before scheduling deferred restores for invisible/prewarmed panes.
   const deferred: VisibilityTarget[] = []
   for (const active of targets) {
     if (active.isVisibleForRestore?.() === false) {
@@ -113,87 +65,25 @@ export function trackWindowHiddenDeadline(target: VisibilityTarget, delayMs: num
   if (unsubscribe) {
     return
   }
-  const winKey = getWindowKey()
-  activeWindowKey = winKey
-  const state = getWindowWakeState(winKey)
-  state.clearWakeOnIdleVisibilityChange?.()
-  state.clearWakeOnIdleVisibilityChange = null
-  if (isDocumentNativelyVisible()) {
-    state.wakeRecoveryEligible = false
-  }
-  let disposed = false
-  let querySeq = 0
   const reconcile = (): void => {
-    if (isDocumentNativelyVisible()) {
-      state.wakeRecoveryEligible = false
-    }
-    const nextHidden = isWindowEffectivelyHidden(state)
-    const changed = nextHidden !== windowHidden
-    if (changed) {
-      windowHidden = nextHidden
-      windowHiddenDeadline = nextHidden ? Date.now() + delayMs : null
-    }
-    syncStaleVisibilityProof(state)
-    if (!changed) {
+    const nextHidden = isWindowEffectivelyHidden()
+    if (nextHidden === windowHidden) {
       return
     }
+    windowHidden = nextHidden
+    windowHiddenDeadline = nextHidden ? Date.now() + delayMs : null
     notifyTargets(nextHidden)
   }
-  const onVisibilityChange = (): void => {
-    state.wakeRecoveryEligible = false
-    reconcile()
-  }
-  const ui = typeof window !== 'undefined' ? window.api?.ui : undefined
-  const queryNativeShown = (fromWake: boolean): void => {
-    if (fromWake && !isDocumentNativelyVisible()) {
-      state.wakeRecoveryEligible = true
-    }
-    if (typeof ui?.isWindowShown !== 'function') {
-      return
-    }
-    const seq = ++querySeq
-    void ui
-      .isWindowShown()
-      .then((shown) => {
-        if (disposed || seq !== querySeq) {
-          return
-        }
-        state.nativeWindowShown = shown
-        reconcile()
-      })
-      .catch(() => {})
-  }
-  const onNativeShownChanged = (shown: boolean): void => {
-    querySeq += 1
-    state.nativeWindowShown = shown
-    reconcile()
-  }
-  windowHidden = isWindowEffectivelyHidden(state)
-  windowHiddenDeadline = windowHidden ? Date.now() + delayMs : null
-  syncStaleVisibilityProof(state)
+  // Register stale-visibility/native-shown recovery BEFORE park visibility so visibilitychange expires wake eligibility first.
+  const unsubStale = registerStaleDocumentVisibilityRecovery(reconcile)
   const unsubPark = subscribeWindowParkVisibility(reconcile)
-  const canListenVisibility =
-    typeof document !== 'undefined' && typeof document.addEventListener === 'function'
-  if (canListenVisibility) {
-    document.addEventListener('visibilitychange', onVisibilityChange)
-  }
-  const unsubShown =
-    typeof ui?.onWindowShownChanged === 'function'
-      ? ui.onWindowShownChanged(onNativeShownChanged)
-      : null
-  const unsubResume =
-    typeof ui?.onSystemResumed === 'function'
-      ? ui.onSystemResumed(() => queryNativeShown(true))
-      : null
-  queryNativeShown(false)
+  windowHidden = isWindowEffectivelyHidden()
+  windowHiddenDeadline = windowHidden ? Date.now() + delayMs : null
+  // Requery native shown state on canvas reattachment so 0-canvas gaps never inherit stale state.
+  queryNativeWindowShown(false)
   unsubscribe = () => {
-    disposed = true
     unsubPark()
-    if (canListenVisibility) {
-      document.removeEventListener('visibilitychange', onVisibilityChange)
-    }
-    unsubShown?.()
-    unsubResume?.()
+    unsubStale()
   }
 }
 
@@ -202,31 +92,10 @@ export function untrackWindowHiddenDeadline(target: VisibilityTarget): void {
   if (targets.size > 0 || !unsubscribe) {
     return
   }
-  const winKey = activeWindowKey ?? getWindowKey()
-  const state = getWindowWakeState(winKey)
-  activeWindowKey = null
   unsubscribe()
   unsubscribe = null
   windowHidden = false
   windowHiddenDeadline = null
-  // Keep per-window wake eligibility across temporary 0-canvas gaps (e.g. WebGL context rebuild on a stale-hidden macOS display); clear on next genuine visibilitychange.
-  if (state.wakeRecoveryEligible) {
-    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
-      const clearStale = (): void => {
-        state.wakeRecoveryEligible = false
-        state.nativeWindowShown = null
-        state.clearWakeOnIdleVisibilityChange = null
-      }
-      document.addEventListener('visibilitychange', clearStale, { once: true })
-      state.clearWakeOnIdleVisibilityChange = () => {
-        document.removeEventListener('visibilitychange', clearStale)
-        state.clearWakeOnIdleVisibilityChange = null
-      }
-    }
-  } else {
-    state.nativeWindowShown = null
-    state.wakeRecoveryEligible = false
-  }
 }
 
 export function getEarliestHiddenDeadline(deadlines: {

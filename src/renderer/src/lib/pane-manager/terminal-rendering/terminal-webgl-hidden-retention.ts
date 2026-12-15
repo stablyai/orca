@@ -49,13 +49,20 @@ function findOldestNonSyncEntryIndex(
   skipOwner: HiddenWebglRetentionOwner | undefined,
   isSync: SyncFramePredicate
 ): number {
+  let oldestRegular = -1
   for (let i = 0; i < retainedEntries.length; i++) {
     const entry = retainedEntries[i]
-    if (entry.owner !== skipOwner && !hasAnyProtectedSyncPane(entry, isSync)) {
+    if (entry.owner === skipOwner || hasAnyProtectedSyncPane(entry, isSync)) {
+      continue
+    }
+    if (entry.speculative) {
       return i
     }
+    if (oldestRegular === -1) {
+      oldestRegular = i
+    }
   }
-  return -1
+  return oldestRegular
 }
 
 function removeEntry(owner: HiddenWebglRetentionOwner): void {
@@ -150,6 +157,7 @@ export function tryRetainHiddenPanesWebgl(
     preserveOrderIfRetained?: boolean
     detachDomOnEvict?: boolean
     preferredPaneId?: number | null
+    spareOnly?: boolean
     isSync?: SyncFramePredicate
   }
 ): boolean {
@@ -181,7 +189,8 @@ export function tryRetainHiddenPanesWebgl(
     owner,
     livePanes,
     detachDomOnEvict: options.detachDomOnEvict ?? existingEntry?.detachDomOnEvict ?? false,
-    preferredPaneId: options.preferredPaneId ?? existingEntry?.preferredPaneId
+    preferredPaneId: options.preferredPaneId ?? existingEntry?.preferredPaneId,
+    speculative: options.spareOnly === true
   }
 
   let ownCount = liveContextCount(entry)
@@ -190,6 +199,27 @@ export function tryRetainHiddenPanesWebgl(
   }
 
   let isSync = options.isSync
+  // Spare-only prewarm neighbors fit into remaining slots without ever evicting active workspace tabs.
+  if (options.spareOnly === true) {
+    const spare = maxContexts - otherTotal
+    if (spare <= 0) {
+      return rejectOwner(existingIndex)
+    }
+    if (ownCount > spare) {
+      isSync ??= createSyncFramePredicate()
+      const remaining =
+        ownCount - spare - stripOrdinaryPanesFromEntry(entry, ownCount - spare, isSync)
+      if (remaining > 0) {
+        stripAnyPanesFromEntry(entry, remaining)
+      }
+      ownCount = liveContextCount(entry)
+      if (ownCount === 0) {
+        return rejectOwner(existingIndex)
+      }
+    }
+    upsertEntry(entry, existingIndex, preservePosition)
+    return true
+  }
   // Oversized split layouts retain individual panes up to budget (favoring DEC-2026 and focused pane) and dispose only overflow.
   if (ownCount > maxContexts) {
     isSync ??= createSyncFramePredicate()

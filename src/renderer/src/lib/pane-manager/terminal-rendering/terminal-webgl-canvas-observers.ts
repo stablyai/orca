@@ -5,6 +5,35 @@ export type CanvasGeometryTarget = {
   syncHiddenState: () => void
 }
 
+export type CanvasReleaseRecord = CanvasGeometryTarget & {
+  terminalKey?: object
+  view: Window & typeof globalThis
+  disconnectObservers?: () => void
+  cancelTimer: () => void
+  timer: number | null
+  timerDeadline: number | null
+  unsubscribeReleasable: (() => void) | null
+  occluded: boolean
+  suspended: boolean
+  occludedDeadline: number | null
+  suspendedDeadline: number | null
+  syncDeferStartedAt: number | null
+  released: boolean
+  tracked: boolean
+  canRelease: () => boolean
+  onBeforeRestore?: () => void
+  isVisibleForRestore: () => boolean
+  restoreFromStaggeredQueue: () => void
+}
+
+export function toggleWeakFlag(set: WeakSet<object>, key: object, active: boolean): void {
+  if (active) {
+    set.add(key)
+  } else {
+    set.delete(key)
+  }
+}
+
 /** Observes box visibility and hidden-time backing regrowth so hidden WebGL canvases collapse and restore cleanly. */
 export function observeWebglCanvasGeometry(
   view: Window & typeof globalThis,

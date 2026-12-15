@@ -8,7 +8,16 @@ import {
   untrackWindowHiddenDeadline
 } from './terminal-webgl-window-hidden-deadline'
 import { cancelStaggeredRestore, enqueueStaggeredRestore } from './terminal-webgl-staggered-restore'
-import { observeWebglCanvasGeometry } from './terminal-webgl-canvas-observers'
+import {
+  observeWebglCanvasGeometry,
+  toggleWeakFlag,
+  type CanvasReleaseRecord
+} from './terminal-webgl-canvas-observers'
+import {
+  cancelPendingSyncRestore,
+  captureCoherentViewportSnapshot,
+  clearCoherentViewportSnapshot
+} from './terminal-webgl-coherent-viewport-snapshot'
 export {
   createHiddenWebglReleaseHooks,
   releaseHiddenWebglResources,
@@ -17,40 +26,12 @@ export {
   suppressWebglRendererWhileReleased
 } from './terminal-webgl-atlas-shrink'
 
-// Why: reallocating the backing on reveal costs about one frame, so only terminals left hidden this long pay it.
 export const HIDDEN_WEBGL_CANVAS_RELEASE_DELAY_MS = 30_000
-// Rapid chat <-> terminal toggles within 5s stay zero-allocation; longer chat sessions free the occluded GPU surfaces.
 export const CHAT_COVER_WEBGL_CANVAS_RELEASE_DELAY_MS = 5_000
-// Defer collapse briefly while DEC-2026 synchronized output is active so window restore never paints an erased mid-frame buffer; bounded above xterm's 1s safety flush.
 const SYNC_FRAME_COLLAPSE_RETRY_MS = 250
 const MAX_SYNC_FRAME_COLLAPSE_DEFER_MS = 2_000
 
-type CanvasRelease = {
-  terminalKey?: object
-  view: Window & typeof globalThis
-  disconnectObservers?: () => void
-  cancelTimer: () => void
-  timer: number | null
-  timerDeadline: number | null
-  unsubscribeReleasable: (() => void) | null
-  hasBox: boolean
-  occluded: boolean
-  suspended: boolean
-  boxHiddenDeadline: number | null
-  occludedDeadline: number | null
-  suspendedDeadline: number | null
-  syncDeferStartedAt: number | null
-  released: boolean
-  tracked: boolean
-  lastDevicePixelSize: { width: number; height: number } | null
-  canRelease: () => boolean
-  onBeforeRestore?: () => void
-  syncHiddenState: () => void
-  isVisibleForRestore: () => boolean
-  restoreFromStaggeredQueue: () => void
-}
-
-const releasesByCanvas = new WeakMap<HTMLCanvasElement, CanvasRelease>()
+const releasesByCanvas = new WeakMap<HTMLCanvasElement, CanvasReleaseRecord>()
 const canvasByTerminal = new WeakMap<object, HTMLCanvasElement>()
 const occludedTerminals = new WeakSet<object>()
 const suspendedTerminals = new WeakSet<object>()
@@ -61,6 +42,8 @@ type CanvasReleaseHooks =
       onRelease?: () => void
       onBeforeRestore?: () => void
       isSynchronizedFrameActive?: () => boolean
+      /** False for laid-out hidden prewarms (e.g. opacity:0 worktrees) so unminimize defers them after visible paint. */
+      isVisible?: () => boolean
     }
 
 /**
@@ -81,6 +64,8 @@ export function releaseWebglCanvasBackingWhileHidden(
   const onBeforeRestore = typeof hooks === 'function' ? undefined : hooks?.onBeforeRestore
   const isSynchronizedFrameActive =
     typeof hooks === 'function' ? undefined : hooks?.isSynchronizedFrameActive
+  const isSurfaceVisible =
+    (typeof hooks === 'function' ? undefined : hooks?.isVisible) ?? (() => true)
   const view = canvas.ownerDocument.defaultView
   if (!view?.ResizeObserver || !view.MutationObserver || releasesByCanvas.has(canvas)) {
     return
@@ -147,13 +132,16 @@ export function releaseWebglCanvasBackingWhileHidden(
       }
     }
     release.syncDeferStartedAt = null
+    cancelPendingSyncRestore(release.terminalKey)
     if (canvas.width > 0 && canvas.height > 0 && release.lastDevicePixelSize === null) {
       release.lastDevicePixelSize = { width: canvas.width, height: canvas.height }
     }
     const wasAlreadyReleased = release.released
+    if (!wasAlreadyReleased && !syncActive) {
+      captureCoherentViewportSnapshot(release.terminalKey)
+    }
     release.released = true
-    canvas.width = 0
-    canvas.height = 0
+    canvas.width = canvas.height = 0
     // Shrink atlases and suppress draws once per release cycle; subsequent hidden regrowth only recollapses the backing.
     if (!wasAlreadyReleased) {
       invokeBestEffort(onRelease)
@@ -167,8 +155,7 @@ export function releaseWebglCanvasBackingWhileHidden(
     release.timerDeadline = deadline
     release.timer = view.setTimeout(
       () => {
-        release.timer = null
-        release.timerDeadline = null
+        release.timer = release.timerDeadline = null
         const currentDeadline = getEarliestHiddenDeadline(release)
         if (currentDeadline === null) {
           return
@@ -188,15 +175,19 @@ export function releaseWebglCanvasBackingWhileHidden(
     if (deadline === null) {
       release.syncDeferStartedAt = null
       cancelTimer()
-      cancelStaggeredRestore(release)
-      if (release.released) {
+      if (!release.released) {
+        cancelStaggeredRestore(release)
+      } else if (isSurfaceVisible()) {
         restoreNow()
+      } else if (!canRelease()) {
+        enqueueStaggeredRestore(release)
+      } else {
+        cancelStaggeredRestore(release)
       }
       return
     }
     if (canvas.width === 0 && canvas.height === 0) {
       cancelTimer()
-      // Unminimizing while an invisible prewarmed pane still holds a non-window deadline staggers its restore after visible paint.
       if (release.released && !isWindowHiddenDeadlineExpired(Date.now()) && !canRelease()) {
         if (getWindowHiddenDeadline() === null) {
           enqueueStaggeredRestore(release)
@@ -216,7 +207,7 @@ export function releaseWebglCanvasBackingWhileHidden(
     release.syncDeferStartedAt = null
     armTimer(deadline)
   }
-  const release: CanvasRelease = {
+  const release: CanvasReleaseRecord = {
     terminalKey,
     view,
     cancelTimer,
@@ -236,7 +227,7 @@ export function releaseWebglCanvasBackingWhileHidden(
     canRelease,
     onBeforeRestore,
     syncHiddenState,
-    isVisibleForRestore: () => getEarliestHiddenDeadline(release) === null,
+    isVisibleForRestore: () => getEarliestHiddenDeadline(release) === null && isSurfaceVisible(),
     restoreFromStaggeredQueue: () => {
       restoreNow()
       if (getEarliestHiddenDeadline(release) !== null) {
@@ -252,7 +243,6 @@ export function releaseWebglCanvasBackingWhileHidden(
   )
   releasesByCanvas.set(canvas, release)
   trackWindowHiddenDeadline(release, HIDDEN_WEBGL_CANVAS_RELEASE_DELAY_MS)
-  // Attached while hidden: a boxless canvas gets no initial resize entry; one with a box cancels this.
   syncHiddenState()
 }
 
@@ -268,27 +258,25 @@ export function setWebglCanvasOccluded(canvas: HTMLCanvasElement, occluded: bool
 
 /** Marks a terminal's WebGL canvas occluded by an opaque Native Chat cover so its GPU backing/atlas release without destroying the context. */
 export function setWebglChatCoverOccluded(terminal: object, occluded: boolean): void {
-  if (occluded) {
-    occludedTerminals.add(terminal)
-  } else {
-    occludedTerminals.delete(terminal)
-  }
+  toggleWeakFlag(occludedTerminals, terminal, occluded)
   const canvas = canvasByTerminal.get(terminal)
   if (canvas) {
     setWebglCanvasOccluded(canvas, occluded)
   }
 }
 
-/** Marks a terminal pane suspended so hidden surfaces with non-zero CSS boxes (e.g. screencast-retained worktrees) still release GPU backing after the idle delay. */
+/** Marks a terminal pane suspended so hidden surfaces with non-zero CSS boxes still release GPU backing after the idle delay. */
 export function setWebglPaneSuspended(terminal: object, suspended: boolean): void {
-  if (suspended) {
-    suspendedTerminals.add(terminal)
-  } else {
-    suspendedTerminals.delete(terminal)
-  }
+  toggleWeakFlag(suspendedTerminals, terminal, suspended)
   const canvas = canvasByTerminal.get(terminal)
   const release = canvas ? releasesByCanvas.get(canvas) : undefined
-  if (!release || release.suspended === suspended) {
+  if (!release) {
+    return
+  }
+  if (release.suspended === suspended) {
+    if (!suspended && release.released) {
+      release.syncHiddenState()
+    }
     return
   }
   release.suspended = suspended
@@ -303,6 +291,7 @@ export function stopReleasingWebglCanvasBacking(canvas: HTMLCanvasElement): void
   }
   release.tracked = false
   cancelStaggeredRestore(release)
+  clearCoherentViewportSnapshot(release.terminalKey)
   release.cancelTimer()
   release.disconnectObservers?.()
   if (release.released) {
@@ -315,11 +304,10 @@ export function stopReleasingWebglCanvasBacking(canvas: HTMLCanvasElement): void
   untrackWindowHiddenDeadline(release)
 }
 
-export function isWebglCanvasBackingReleased(canvas: HTMLCanvasElement): boolean {
-  return releasesByCanvas.get(canvas)?.released === true
-}
+export const isWebglCanvasBackingReleased = (canvas: HTMLCanvasElement): boolean =>
+  releasesByCanvas.get(canvas)?.released === true
 
-export function isTerminalWebglBackingReleased(terminal: object): boolean {
+export const isTerminalWebglBackingReleased = (terminal: object): boolean => {
   const canvas = canvasByTerminal.get(terminal)
   return canvas ? isWebglCanvasBackingReleased(canvas) : false
 }

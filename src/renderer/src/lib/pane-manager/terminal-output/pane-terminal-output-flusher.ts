@@ -22,6 +22,7 @@ import { discardDetachedQueueEntry, hasQueuedChunks } from './pane-terminal-outp
 import { clearForegroundRelease, isEntryDrainable } from './pane-terminal-foreground-queue-state'
 import {
   BACKGROUND_CHUNK_CHARS,
+  cancelQueuedSyncVerification,
   discardTerminalOutput,
   fireQueuedAckCredits,
   queuedByTerminal,
@@ -50,6 +51,7 @@ export function flushTerminalOutputImpl(
     return
   }
   if (entry.backgroundBacklogDropped && requestRegisteredTerminalBacklogRecovery(terminal)) {
+    cancelQueuedSyncVerification(entry)
     fireQueuedAckCredits(entry)
     entry.chunks.length = 0
     entry.chunkIndex = 0

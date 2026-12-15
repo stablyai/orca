@@ -80,7 +80,7 @@ export type SuspendRenderingOptions =
   | {
       mode?: 'full' | 'tab'
       preserveOrderIfRetained?: boolean
-      retain?: boolean
+      retain?: boolean | 'spare-only'
       preferredPaneId?: number | null
     }
 
@@ -95,8 +95,9 @@ export function suspendPaneManagerRendering(
     typeof options === 'object' ? options.preserveOrderIfRetained : undefined
   const retainOption = typeof options === 'object' ? options.retain : undefined
   const preferredPaneId = typeof options === 'object' ? options.preferredPaneId : undefined
+  const spareOnly = retainOption === 'spare-only'
   // Floating panel disables surface-minimize retention to rebuild atlases on reopen, but keeps fast tab switching while open.
-  // Expired speculative prewarm and never-shown tabs pass retain=false so they dispose without shrinking active workspace retention.
+  // Expired speculative prewarm passes retain=false; still-leased neighbors pass 'spare-only' to keep warm in spare slots without evicting active tabs.
   const allowRetention =
     retainOption !== false && (mode === 'tab' || retainHiddenWebglOnSurfaceHide !== false)
   if (!allowRetention) {
@@ -105,7 +106,9 @@ export function suspendPaneManagerRendering(
   }
   return suspendPaneRendering(
     livePanes(),
-    allowRetention ? { owner, livePanes, preserveOrderIfRetained, preferredPaneId } : undefined,
+    allowRetention
+      ? { owner, livePanes, preserveOrderIfRetained, preferredPaneId, spareOnly }
+      : undefined,
     mode
   )
 }
@@ -129,6 +132,7 @@ export function suspendPaneRendering(
     livePanes: () => Iterable<ManagedPaneInternal>
     preserveOrderIfRetained?: boolean
     preferredPaneId?: number | null
+    spareOnly?: boolean
   },
   mode: 'full' | 'tab' = 'full'
 ): boolean {
@@ -163,10 +167,11 @@ export function suspendPaneRendering(
   if (
     retention &&
     tryRetainHiddenPanesWebgl(retention.owner, retention.livePanes, {
-      maxContexts: maxRetainedHiddenWebglContexts(mode),
+      maxContexts: maxRetainedHiddenWebglContexts(retention.spareOnly ? 'tab' : mode),
       preserveOrderIfRetained: retention.preserveOrderIfRetained,
       detachDomOnEvict: detachDomRenderer,
       preferredPaneId: retention.preferredPaneId,
+      spareOnly: retention.spareOnly,
       isSync
     })
   ) {

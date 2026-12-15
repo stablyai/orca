@@ -6,35 +6,37 @@ import {
 import { isTerminalWebglBackingReleased } from './terminal-webgl-hidden-canvas-release'
 import {
   DEFAULT_SYNC_SCAN_STEP_BUDGET,
+  MAX_SYNC_FALLBACK_UTF8_BYTES,
   PARSE_GROUND,
-  XTERM_LARGE_WRITE_CHARS,
   advanceUntilGroundState,
   cloneSyncScanState,
   createSyncScanState,
-  scanCodepointsForSyncOpen,
   scanStringForSyncOpen,
   type SyncScanBudget,
   type SyncScanResult,
   type SyncScanState
 } from './terminal-webgl-sync-escape-scanner'
 import {
-  getNumProp,
   getObjectProp,
   readUtf8Interim,
   seedStateFromXtermParser
 } from './terminal-webgl-sync-parser-seed'
 import {
+  ensureWriteParsedInvalidation,
+  getWriteBufferGeneration,
   getWriteBufferScanCache,
   makeSyncSeedKey,
   scanWriteBufferItem,
-  scheduleDeferredQueueVerification,
   scheduleDeferredWriteBufferVerification,
   setWriteBufferScanCache
 } from './terminal-webgl-sync-frame-cache'
+import { scanPausedWriteBuffer } from './terminal-webgl-sync-paused-verify'
+import { scheduleDeferredQueueVerification } from './terminal-webgl-sync-queue-verify'
 
 export type SyncFramePredicate = (pane: ManagedPaneInternal) => boolean
 
 function scanPendingWriteBuffer(
+  terminal: object,
   core: object | null,
   state: SyncScanState,
   budget: SyncScanBudget
@@ -43,6 +45,7 @@ function scanPendingWriteBuffer(
   if (!wb || !('_writeBuffer' in wb) || !Array.isArray(wb._writeBuffer)) {
     return 'none'
   }
+  ensureWriteParsedInvalidation(terminal, wb)
   const writeList = wb._writeBuffer
   const offset =
     '_bufferOffset' in wb && typeof wb._bufferOffset === 'number' && wb._bufferOffset > 0
@@ -53,132 +56,96 @@ function scanPendingWriteBuffer(
   }
 
   const awaitingAsync = '_isAwaitingAsyncHandler' in wb && wb._isAwaitingAsyncHandler === true
-  const seedKey = makeSyncSeedKey(state)
+  const initialUtf8Interim = readUtf8Interim(core)
+  const seedKey = makeSyncSeedKey(state, initialUtf8Interim)
+
+  if (awaitingAsync) {
+    const paused = scanPausedWriteBuffer(
+      core,
+      wb,
+      writeList,
+      offset,
+      state,
+      initialUtf8Interim,
+      seedKey,
+      budget
+    )
+    if (paused.handled) {
+      return paused.result
+    }
+  }
+
+  const generation = getWriteBufferGeneration(wb)
   const initialState = cloneSyncScanState(state)
+  let utf8Interim = [...initialUtf8Interim]
   let startIdx = offset
 
-  if (!awaitingAsync) {
-    const cached = getWriteBufferScanCache(wb)
-    if (
-      cached &&
-      cached.writeList === writeList &&
-      cached.fromOffset === offset &&
-      cached.seedKey === seedKey
-    ) {
-      if (cached.result === 'open' && cached.scannedEnd <= writeList.length) {
-        return 'open'
-      }
-      if (cached.result === 'uncertain') {
-        return 'budget-exceeded'
-      }
-      if (cached.result === 'none' && cached.scannedEnd <= writeList.length) {
-        Object.assign(state, cached.tailState)
-        if (cached.scannedEnd === writeList.length) {
-          return 'none'
-        }
-        startIdx = cached.scannedEnd
-      }
+  const cached = getWriteBufferScanCache(writeList)
+  if (
+    cached &&
+    cached.generation === generation &&
+    cached.fromOffset === offset &&
+    cached.seedKey === seedKey &&
+    cached.scannedEnd <= writeList.length &&
+    cached.firstItem === writeList[offset] &&
+    (cached.scannedEnd === offset || cached.lastItem === writeList[cached.scannedEnd - 1])
+  ) {
+    if (cached.result === 'open') {
+      return 'open'
     }
+    if (cached.result === 'uncertain') {
+      return 'budget-exceeded'
+    }
+    Object.assign(state, cached.tailState)
+    utf8Interim = [...cached.tailUtf8Interim]
+    if (cached.scannedEnd === writeList.length) {
+      return 'none'
+    }
+    startIdx = cached.scannedEnd
   }
 
-  let utf8Interim: number[] | null = null
-  const getUtf8Interim = (): number[] => (utf8Interim ??= readUtf8Interim(core))
-
-  // If paused mid-write in an async handler, scan only the unparsed _parseBuffer suffix + remaining large-write blocks.
-  if (awaitingAsync) {
-    const inputHandler = getObjectProp(core, '_inputHandler')
-    const ihStack = getObjectProp(inputHandler, '_parseStack')
-    const pStack = getObjectProp(getObjectProp(inputHandler, '_parser'), '_parseStack')
-    const parseBuffer =
-      inputHandler &&
-      '_parseBuffer' in inputHandler &&
-      inputHandler._parseBuffer instanceof Uint32Array
-        ? inputHandler._parseBuffer
-        : null
-    const chunkPos = getNumProp(pStack, 'chunkPos')
-    const decodedLength = getNumProp(ihStack, 'decodedLength')
-    if (
-      ihStack &&
-      'paused' in ihStack &&
-      ihStack.paused === true &&
-      chunkPos !== null &&
-      decodedLength !== null &&
-      parseBuffer
-    ) {
-      const bufRes = scanCodepointsForSyncOpen(
-        parseBuffer,
-        Math.max(0, chunkPos + 1),
-        Math.min(decodedLength, parseBuffer.length),
-        state,
-        budget
-      )
-      if (bufRes !== 'none') {
-        return bufRes
-      }
-      // xterm stores the start of the current 131,072-unit block in _parseStack.position; the undecoded tail starts one block later.
-      const currentWrite = writeList[offset]
-      const nextBlockStart = (getNumProp(ihStack, 'position') ?? 0) + XTERM_LARGE_WRITE_CHARS
-      const tail =
-        typeof currentWrite === 'string' && currentWrite.length > XTERM_LARGE_WRITE_CHARS
-          ? nextBlockStart < currentWrite.length
-            ? currentWrite.slice(nextBlockStart)
-            : null
-          : currentWrite instanceof Uint8Array && currentWrite.length > XTERM_LARGE_WRITE_CHARS
-            ? nextBlockStart < currentWrite.length
-              ? currentWrite.subarray(nextBlockStart)
-              : null
-            : null
-      if (tail !== null) {
-        const tailRes = scanWriteBufferItem(tail, state, budget, getUtf8Interim)
-        if (tailRes !== 'none') {
-          return tailRes
-        }
-      }
-      startIdx = offset + 1
-    }
-  }
-
+  const getUtf8Interim = (): number[] => utf8Interim
   for (let i = startIdx; i < writeList.length; i++) {
     const itemRes = scanWriteBufferItem(writeList[i], state, budget, getUtf8Interim)
     if (itemRes === 'open') {
-      if (!awaitingAsync) {
-        setWriteBufferScanCache(wb, {
-          writeList,
-          fromOffset: offset,
-          scannedEnd: i + 1,
-          seedKey,
-          result: 'open',
-          tailState: cloneSyncScanState(state),
-          verifyScheduled: false
-        })
-      }
+      setWriteBufferScanCache(writeList, {
+        generation,
+        fromOffset: offset,
+        scannedEnd: i + 1,
+        firstItem: writeList[offset],
+        lastItem: writeList[i],
+        seedKey,
+        result: 'open',
+        tailState: cloneSyncScanState(state),
+        tailUtf8Interim: [...utf8Interim],
+        verifyScheduled: false
+      })
       return 'open'
     }
     if (itemRes === 'budget-exceeded') {
-      if (!awaitingAsync) {
-        scheduleDeferredWriteBufferVerification(
-          wb,
-          writeList,
-          offset,
-          initialState,
-          seedKey,
-          readUtf8Interim(core)
-        )
-      }
+      scheduleDeferredWriteBufferVerification(
+        wb,
+        writeList,
+        offset,
+        initialState,
+        seedKey,
+        initialUtf8Interim
+      )
       return 'budget-exceeded'
     }
   }
-  if (!awaitingAsync) {
-    setWriteBufferScanCache(wb, {
-      writeList,
-      fromOffset: offset,
-      scannedEnd: writeList.length,
-      seedKey,
-      result: 'none',
-      tailState: cloneSyncScanState(state),
-      verifyScheduled: false
-    })
-  }
+  setWriteBufferScanCache(writeList, {
+    generation,
+    fromOffset: offset,
+    scannedEnd: writeList.length,
+    firstItem: writeList[offset],
+    lastItem: writeList.at(-1),
+    seedKey,
+    result: 'none',
+    tailState: cloneSyncScanState(state),
+    tailUtf8Interim: [...utf8Interim],
+    verifyScheduled: false
+  })
   return 'none'
 }
 
@@ -258,19 +225,16 @@ export function isPaneHoldingSynchronizedFrame(pane: ManagedPaneInternal): boole
 
   const state = createSyncScanState()
   seedStateFromXtermParser(core, state)
-  const budget: SyncScanBudget = { remainingSteps: DEFAULT_SYNC_SCAN_STEP_BUDGET }
-
-  if (hasWriteBuffer) {
-    const wbRes = scanPendingWriteBuffer(core, state, budget)
-    if (wbRes !== 'none') {
-      return true
-    }
+  const budget: SyncScanBudget = {
+    remainingSteps: DEFAULT_SYNC_SCAN_STEP_BUDGET,
+    remainingUtf8Bytes: MAX_SYNC_FALLBACK_UTF8_BYTES
   }
-  if (queued && hasQueued) {
-    const queuedRes = scanQueuedBacklog(queued, state, budget)
-    if (queuedRes !== 'none') {
-      return true
-    }
+
+  if (hasWriteBuffer && scanPendingWriteBuffer(pane.terminal, core, state, budget) !== 'none') {
+    return true
+  }
+  if (queued && hasQueued && scanQueuedBacklog(queued, state, budget) !== 'none') {
+    return true
   }
   return false
 }

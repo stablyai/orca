@@ -12,6 +12,8 @@ export type RetainedHiddenEntry = {
   detachDomOnEvict: boolean
   // Focused pane in split layouts is kept longest when trimming overflow or enforcing caps.
   preferredPaneId?: number | null
+  // Held keyboard prewarm neighbors kept in spare capacity yield first whenever a real tab needs a slot.
+  speculative?: boolean
 }
 
 export function liveContextCount(entry: RetainedHiddenEntry): number {

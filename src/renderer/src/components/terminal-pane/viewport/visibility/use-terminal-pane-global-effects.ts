@@ -27,9 +27,11 @@ import {
   canLightResumePaneRendering,
   preparePanesForVisibleLayout
 } from '@/lib/pane-manager/terminal-rendering/pane-rendering-control'
+import { getHeldTerminalPrewarmWorktrees } from '../../../terminal/worktree-prewarm/terminal-worktree-prewarm'
 
 type UseTerminalPaneGlobalEffectsArgs = {
   tabId: string
+  worktreeId?: string
   cwd?: string
   isActive: boolean
   isVisible: boolean
@@ -51,6 +53,7 @@ type UseTerminalPaneGlobalEffectsArgs = {
 
 export function useTerminalPaneGlobalEffects({
   tabId,
+  worktreeId,
   isActive,
   isVisible,
   isChatViewMode = false,
@@ -109,16 +112,18 @@ export function useTerminalPaneGlobalEffects({
 
   useRendererPtyVisibilityClaims({ terminalManager, paneTransportsRef, rendererVisible })
 
-  // Run before paint and before passive hide effects: clear suspension for a visible destination BEFORE updating
-  // worktree-surface releasability so an activated prewarmed worktree cannot collapse-and-restore on reveal.
+  // Run before paint and before passive hide effects: clear hidden surface attribute first so preparePanesForVisibleLayout
+  // promotes measured hidden prewarms synchronously before paint, then update worktree-surface releasability.
   useLayoutEffect(() => {
+    const container = containerRef.current
+    if (container) {
+      container.toggleAttribute('data-worktree-surface-hidden', !isWorktreeActive)
+    }
     const manager = managerRef.current
     if (rendererVisible && terminalManager && manager === terminalManager) {
       preparePanesForVisibleLayout((visit) => manager.forEachInternalPane(visit), manager)
     }
-    const container = containerRef.current
     if (container) {
-      container.toggleAttribute('data-worktree-surface-hidden', !isWorktreeActive)
       noteWorktreeSurfaceVisibility(
         container,
         isWorktreeActive || warmRendererWhileHidden || isSyncFitEnabled
@@ -194,10 +199,17 @@ export function useTerminalPaneGlobalEffects({
       return
     }
     if (warmedWhileHiddenRef.current) {
-      // Speculative prewarm ended without a reveal; dispose directly so it never shrinks or evicts the active workspace's warm tabs.
+      // Distinguish measurement completion on a still-leased keyboard neighbor (keep in spare capacity without evicting active tabs)
+      // from actual lease expiry (dispose immediately without shrinking the active workspace's warm-tab budget).
       warmedWhileHiddenRef.current = false
-      manager.suspendRendering({ mode: 'full', retain: false })
-      renderingSuspendedByVisibilityRef.current = true
+      const isStillLeasedNeighbor = Boolean(
+        worktreeId && getHeldTerminalPrewarmWorktrees().has(worktreeId)
+      )
+      const disposed = manager.suspendRendering({
+        mode: 'full',
+        retain: isStillLeasedNeighbor ? 'spare-only' : false
+      })
+      renderingSuspendedByVisibilityRef.current = disposed
       hiddenReasonRef.current = 'surface'
       wasVisibleRef.current = false
       wasWorktreeActiveRef.current = isWorktreeActive
@@ -234,7 +246,8 @@ export function useTerminalPaneGlobalEffects({
     isVisibleRef,
     managerRef,
     terminalManager,
-    withSuppressedScrollTracking
+    withSuppressedScrollTracking,
+    worktreeId
   ])
 
   useEffect(() => {

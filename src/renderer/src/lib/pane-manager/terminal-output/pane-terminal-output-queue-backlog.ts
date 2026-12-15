@@ -15,6 +15,7 @@ import {
   FOREGROUND_BACKLOG_WARNING,
   LARGE_BACKLOG_CHARS,
   MAX_BACKGROUND_QUEUE_CHUNKS,
+  cancelQueuedSyncVerification,
   fireQueuedAckCredits,
   getTerminalOutputMaxQueueChars,
   queuedByTerminal,
@@ -23,6 +24,7 @@ import {
 } from './pane-terminal-output-queue-registry'
 
 export function discardDetachedQueueEntry(entry: QueueEntry): void {
+  cancelQueuedSyncVerification(entry)
   fireQueuedAckCredits(entry)
   entry.chunks.length = 0
   entry.chunkIndex = 0
@@ -62,6 +64,7 @@ export function replaceBacklogWithWarning(
     }
   }
   clearForegroundHoldSafety(entry)
+  cancelQueuedSyncVerification(entry)
   fireQueuedAckCredits(entry)
   const discarded = entry.chunks
   const startIndex = entry.chunkIndex

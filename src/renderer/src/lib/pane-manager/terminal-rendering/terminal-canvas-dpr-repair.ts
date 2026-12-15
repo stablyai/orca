@@ -1,9 +1,15 @@
 import type { ManagedPane } from '../pane-manager-types'
 import { recordTerminalWebglDiagnostic } from '../../../../../shared/terminal/diagnostics/terminal-webgl-diagnostics'
 import {
+  forceFullViewportPresent,
+  isSynchronizedOutputHeld,
   presentEmptiedCanvas,
   presentRestoredReleasedCanvas
 } from './terminal-render-pause-release'
+import {
+  clearCoherentViewportSnapshot,
+  holdRestoredCanvasThroughSyncOutput
+} from './terminal-webgl-coherent-viewport-snapshot'
 import { isWebglCanvasBackingReleased } from './terminal-webgl-hidden-canvas-release'
 
 // Hidden-time DPR changes can evade WebGL’s device-pixel observer, leaving stale-scale canvas backing (e.g. 2160px for 1080 CSS pixels at DPR 1). Use xterm’s resize path to recompute device dimensions/backing at current DPR.
@@ -128,11 +134,23 @@ export function restoreReleasedPaneWebglCanvas(
         renderer._gl?.viewport?.(0, 0, width, height)
       }
     }
-    // Hold repaint when a new DEC-2026 frame began after collapse so restore never paints an erased
-    // mid-frame buffer; xterm's sync-output handler presents once the frame closes or its watchdog expires.
-    if (!presentRestoredReleasedCanvas(pane.terminal)) {
-      pane.terminal.refresh(0, pane.terminal.rows - 1)
+    // Hold repaint when a new DEC-2026 frame began after collapse: display the cached coherent viewport
+    // snapshot and present synchronously on frame close or cancellable timeout fallback (independent of rAF).
+    const presentNow = (): void => {
+      if (!presentRestoredReleasedCanvas(pane.terminal)) {
+        pane.terminal.refresh(0, pane.terminal.rows - 1)
+      }
     }
+    if (isSynchronizedOutputHeld(pane.terminal)) {
+      holdRestoredCanvasThroughSyncOutput(pane.terminal, canvas, presentNow, presentNow, () => {
+        if (!forceFullViewportPresent(pane.terminal)) {
+          pane.terminal.refresh(0, pane.terminal.rows - 1)
+        }
+      })
+      return
+    }
+    clearCoherentViewportSnapshot(pane.terminal)
+    presentNow()
   } catch {
     // Pane may be mid-teardown; xterm's own observers still repaint a frame later.
   }

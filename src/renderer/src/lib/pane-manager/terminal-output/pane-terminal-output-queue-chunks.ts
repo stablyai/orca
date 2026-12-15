@@ -2,8 +2,12 @@ import { flattenRetainedSlice } from '@/lib/terminal/output/flatten-retained-sli
 import { resolveSynchronizedOutputSafeSplit } from '../../../../../shared/terminal/protocol/escape/terminal-synchronized-output-scan'
 import {
   ENQUEUE_SYNC_SCAN_STEP_BUDGET,
+  PARSE_GROUND,
+  advanceUntilGroundState,
+  cloneSyncScanState,
   createSyncScanState,
-  scanStringForSyncOpen
+  scanStringForSyncOpen,
+  type SyncScanState
 } from '../terminal-rendering/terminal-webgl-sync-escape-scanner'
 import type {
   QueueChunkSyncStatus,
@@ -26,21 +30,60 @@ function adjustQueuedSyncCounts(
   }
 }
 
-function classifyChunkSyncOpen(entry: QueueEntry, data: string): QueueChunkSyncStatus {
+function classifyChunkSyncOpen(
+  entry: QueueEntry,
+  data: string
+): { syncOpen: QueueChunkSyncStatus; syncEnterState?: SyncScanState } {
   const state = (entry.syncTailState ??= createSyncScanState())
+  const enterState = cloneSyncScanState(state)
   const scan = scanStringForSyncOpen(data, state, {
     remainingSteps: ENQUEUE_SYNC_SCAN_STEP_BUDGET
   })
   if (scan === 'open') {
-    // Early return stops before chunk end; reset tail conservatively and let drained parser state govern subsequent boundaries.
+    // Early return stops before chunk end; reset tail conservatively and let drained parser state or split propagation govern boundaries.
     entry.syncTailState = createSyncScanState()
-    return 'open'
+    return { syncOpen: 'open' }
   }
   if (scan === 'budget-exceeded') {
     entry.syncTailState = createSyncScanState()
-    return 'uncertain'
+    return { syncOpen: 'uncertain', syncEnterState: enterState }
   }
-  return 'none'
+  return { syncOpen: 'none' }
+}
+
+function propagateResidualEndState(
+  entry: QueueEntry,
+  residualState: SyncScanState
+): 'open-downstream' | 'clean' | 'uncertain' {
+  const budget = { remainingSteps: ENQUEUE_SYNC_SCAN_STEP_BUDGET }
+  for (
+    let i = entry.chunkIndex + 1;
+    i < entry.chunks.length && residualState.parseState !== PARSE_GROUND;
+    i++
+  ) {
+    const nextChunk = entry.chunks[i]
+    if (nextChunk.syncOpen === 'uncertain') {
+      nextChunk.syncEnterState = cloneSyncScanState(residualState)
+      return 'clean'
+    }
+    const boundary = advanceUntilGroundState(nextChunk.data, residualState, budget)
+    if (boundary.result === 'open') {
+      if (nextChunk.syncOpen !== 'open') {
+        adjustQueuedSyncCounts(entry, nextChunk.syncOpen, -1)
+        nextChunk.syncOpen = 'open'
+        nextChunk.syncEnterState = undefined
+        adjustQueuedSyncCounts(entry, 'open', 1)
+      }
+      return 'open-downstream'
+    }
+    if (boundary.result === 'budget-exceeded') {
+      return 'uncertain'
+    }
+  }
+  if (residualState.parseState !== PARSE_GROUND) {
+    entry.syncTailState = cloneSyncScanState(residualState)
+  }
+  return 'clean'
 }
 
 type ForegroundRefreshSyncResolver = () => boolean
@@ -145,19 +188,28 @@ export function takeQueuedChunk(entry: QueueEntry, limit: number): QueuedWrite |
     const flatten = residual.length * 2 <= chunk.retainedChars
     const residualData = flatten ? flattenRetainedSlice(residual) : residual
     let residualSyncOpen = chunk.syncOpen
+    let residualEnterState: SyncScanState | undefined
     if (chunk.syncOpen === 'open' || chunk.syncOpen === 'uncertain') {
       adjustQueuedSyncCounts(entry, chunk.syncOpen, -1)
-      const rescan = scanStringForSyncOpen(residualData, createSyncScanState(), {
+      const residualState = createSyncScanState()
+      const rescan = scanStringForSyncOpen(residualData, residualState, {
         remainingSteps: ENQUEUE_SYNC_SCAN_STEP_BUDGET
       })
-      residualSyncOpen = rescan === 'budget-exceeded' ? 'uncertain' : rescan
+      const uncertainBoundary =
+        rescan === 'budget-exceeded' ||
+        (rescan === 'none' &&
+          residualState.parseState !== PARSE_GROUND &&
+          propagateResidualEndState(entry, residualState) === 'uncertain')
+      residualSyncOpen = rescan === 'open' ? 'open' : uncertainBoundary ? 'uncertain' : 'none'
+      residualEnterState = uncertainBoundary ? createSyncScanState() : undefined
       adjustQueuedSyncCounts(entry, residualSyncOpen, 1)
     }
     entry.chunks[entry.chunkIndex] = {
       ...chunk,
       data: residualData,
       retainedChars: flatten ? residual.length : chunk.retainedChars,
-      syncOpen: residualSyncOpen
+      syncOpen: residualSyncOpen,
+      syncEnterState: residualEnterState
     }
     entry.queuedChars -= prefix.length
     remaining = 0
@@ -238,12 +290,13 @@ export function enqueueChunk(
 ): void {
   // Own queued data so producer slices cannot pin larger PTY or restore buffers.
   const owned = flattenRetainedSlice(data)
-  const syncOpen = classifyChunkSyncOpen(entry, owned)
-  adjustQueuedSyncCounts(entry, syncOpen, 1)
+  const classified = classifyChunkSyncOpen(entry, owned)
+  adjustQueuedSyncCounts(entry, classified.syncOpen, 1)
   entry.chunks.push({
     data: owned,
     retainedChars: owned.length,
-    syncOpen,
+    syncOpen: classified.syncOpen,
+    syncEnterState: classified.syncEnterState,
     foreground: options?.foreground === true,
     forceForegroundRefresh: options?.forceForegroundRefresh === true,
     followupForegroundRefresh: options?.followupForegroundRefresh === true,
