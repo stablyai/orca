@@ -1,6 +1,6 @@
 import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
 import { translate } from '../../i18n/mobile-i18n'
-import { triggerError, triggerSuccess } from '../../platform/haptics/haptics'
+import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
 import type { LoadStatusOptions } from '../changes/mobile-source-control-screen-state'
 import type {
   MobileCommitFailureRecovery,
@@ -98,6 +98,7 @@ export function useMobileSourceControlCommitRunners(params: Params) {
       setBusyAction(actionId)
       setActionError(null)
       recordCommitFailure(null)
+      triggerSelection()
       let didCommit = false
       try {
         await sendCommitRequest(message)
@@ -108,7 +109,6 @@ export function useMobileSourceControlCommitRunners(params: Params) {
         if (!mountedRef.current) {
           return false
         }
-        triggerSuccess()
         await loadStatus({ force: true })
         return true
       } catch (err) {

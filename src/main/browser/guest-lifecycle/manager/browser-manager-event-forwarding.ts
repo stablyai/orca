@@ -68,6 +68,10 @@ export abstract class BrowserManagerEventForwarding extends BrowserManagerBindin
   protected forwardOrQueuePopupEvent(guestWebContentsId: number, event: PendingPopupEvent): void {
     const browserTabId = this.resolveBrowserTabIdForGuestWebContentsId(guestWebContentsId)
     if (!browserTabId) {
+      // Drop late async popup events (e.g. openPopupInSystemBrowser) once the guest is retired.
+      if (!this.policyAttachedGuestIds.has(guestWebContentsId)) {
+        return
+      }
       const pending = this.pendingPopupEventsByGuestId.get(guestWebContentsId) ?? []
       pending.push(event)
       if (pending.length > 5) {

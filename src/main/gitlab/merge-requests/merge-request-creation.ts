@@ -154,10 +154,11 @@ export async function createGitLabMergeRequest(
     return {
       ok: false,
       code: 'validation',
-      error: 'Create MR failed: base branch and title are required.'
+      error: 'Create MR failed: base branch and title are required.',
+      reason: 'base_and_title_required'
     }
   }
-  if (head && head.toLowerCase() === base.toLowerCase()) {
+  if (head && head === base) {
     return {
       ok: false,
       code: 'validation',
@@ -195,7 +196,7 @@ export async function createGitLabMergeRequest(
       const { stdout } = await glabExecFileAsync(createArgs, {
         ...glabRepoExecOptions(repoPath, connectionId),
         ...(connectionId ? {} : getHostedReviewLocalGitOptions(options)),
-        ...glabHostEnvOptions(projectRef, connectionId),
+        ...glabHostEnvOptions(projectRef),
         timeout: 60_000,
         idempotent: false
       })

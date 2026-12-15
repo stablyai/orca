@@ -16,6 +16,10 @@ import {
 } from '../../parsing/session-scanner-accumulator'
 import { addSessionText } from '../../parsing/session-scanner-messages'
 import { asRecord } from '../../parsing/session-record-fields'
+import {
+  isCopilotAgentPrompt,
+  isCopilotSubagentRecord
+} from '../../parsing/copilot-subagent-records'
 import { copilotModelMetricsTotal, numberValue } from '../../parsing/session-scanner-token-values'
 import { extractString } from '../../../../shared/text/trimmed-string'
 import { parseJsonObject } from '../../parsing/session-json-object'
@@ -45,7 +49,10 @@ function consumeCopilotRecordLine(accumulator: SessionAccumulator, line: string)
   }
   updateTimeline(accumulator, extractString(record.timestamp))
   const data = asRecord(record.data)
-  if (record.type === 'session.start' && data) {
+  if (!data || isCopilotSubagentRecord(record, data)) {
+    return
+  }
+  if (record.type === 'session.start') {
     const sessionId = extractString(data.sessionId)
     if (sessionId) {
       accumulator.sessionId = sessionId
@@ -59,23 +66,29 @@ function consumeCopilotRecordLine(accumulator: SessionAccumulator, line: string)
     }
     return
   }
-  if (record.type === 'session.model_change' && data) {
+  if (record.type === 'session.model_change') {
     accumulator.model = extractString(data.newModel) ?? accumulator.model
     return
   }
-  if (record.type === 'session.info' && data) {
+  if (record.type === 'session.info') {
     accumulator.cwd ??= extractTrustedFolder(data.message)
     return
   }
-  if (record.type === 'user.message' && data) {
+  if (record.type === 'user.message') {
+    const source = extractString(data.source)
+    const content = extractString(data.content)
+    // Synthetic context turns (memory, autopilot nudges) carry a source tag and no content.
+    if (isCopilotAgentPrompt(source) || (content === null && source !== null)) {
+      return
+    }
     accumulator.messageCount++
     // Why: transformedContent is the prompt plus context Copilot injects (`<current_datetime>`).
-    const text = extractString(data.content) ?? extractString(data.transformedContent)
+    const text = content ?? extractString(data.transformedContent)
     accumulator.title ??= normalizeTitleText(text ?? '')
     addSessionText(accumulator, { role: 'user', text, timestamp: record.timestamp })
     return
   }
-  if (record.type === 'assistant.message' && data) {
+  if (record.type === 'assistant.message') {
     accumulator.messageCount++
     addSessionText(accumulator, {
       role: 'assistant',
@@ -84,10 +97,24 @@ function consumeCopilotRecordLine(accumulator: SessionAccumulator, line: string)
     })
     return
   }
-  if (record.type === 'session.shutdown' && data) {
+  if (record.type === 'session.shutdown') {
     accumulator.model = extractString(data.currentModel) ?? accumulator.model
-    accumulator.totalTokens += numberValue(data.currentTokens)
-    accumulator.totalTokens += copilotModelMetricsTotal(data.modelMetrics)
+    // currentTokens (context size) only stands in when modelMetrics is absent.
+    const metrics = asRecord(data.modelMetrics)
+    const tokens = metrics ? copilotModelMetricsTotal(metrics) : numberValue(data.currentTokens)
+    // Why: CLIs that write accountingSnapshot restore it on resume, so their next shutdown repeats
+    // this one's usage. Older CLIs restart metrics at zero each run, so their shutdowns add up.
+    const cumulative = asRecord(data.accountingSnapshot) !== null
+    if (cumulative && accumulator.copilotCumulativeShutdownTokens !== undefined) {
+      accumulator.totalTokens -= accumulator.copilotCumulativeShutdownTokens
+    }
+    accumulator.totalTokens += tokens
+    if (cumulative) {
+      accumulator.copilotCumulativeShutdownTokens = tokens
+    } else if (tokens > 0) {
+      // A zero-usage older-CLI run leaves the restored snapshot, and so the baseline, unchanged.
+      accumulator.copilotCumulativeShutdownTokens = undefined
+    }
   }
 }
 

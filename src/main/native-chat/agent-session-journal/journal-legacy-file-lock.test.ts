@@ -9,6 +9,7 @@ import {
   createJournalLegacyFileEligibility,
   journalLegacyFileLockPath
 } from './journal-legacy-file-lock'
+import { legacyJournalDeleteFailure } from './journal-legacy-retention-error'
 import { openJournalDatabase } from './database/journal-database'
 
 const cleanups: (() => void | Promise<void>)[] = []
@@ -87,7 +88,7 @@ it.skipIf(process.env.ORCA_JOURNAL_NATIVE_LOCK_TEST !== '1')(
       await lock.close()
     }
     expect(readFileSync(filename)).toEqual(before)
-    // A WAL that holds frames keeps everything; an empty one goes with the file it belongs to.
+    // A WAL that holds frames keeps everything; an empty one stays after retirement.
     writeFileSync(`${filename}-wal`, 'frames')
     const refused = await acquireJournalLegacyFileLock(filename, signal.signal)
     await expect(refused.retire('0')).rejects.toThrow('legacy companions still hold data')
@@ -96,8 +97,22 @@ it.skipIf(process.env.ORCA_JOURNAL_NATIVE_LOCK_TEST !== '1')(
     writeFileSync(`${filename}-shm`, '')
     const retiring = await acquireJournalLegacyFileLock(filename, signal.signal)
     expect(await retiring.retire('0')).toBe(true)
-    expect([filename, `${filename}-wal`, `${filename}-shm`].filter((f) => existsSync(f))).toEqual(
-      []
-    )
+    expect(existsSync(filename)).toBe(false)
+    expect(existsSync(`${filename}-wal`)).toBe(true)
+    expect(existsSync(`${filename}-shm`)).toBe(true)
+  }
+)
+
+it.skipIf(process.env.ORCA_JOURNAL_NATIVE_LOCK_TEST !== '1')(
+  'reports the native open error when the original disappears before lock acquisition',
+  async () => {
+    const root = mkdtempSync(join(tmpdir(), 'orca-journal-file-lock-missing-'))
+    cleanups.push(() => rmSync(root, { recursive: true, force: true }))
+    const failed = await acquireJournalLegacyFileLock(
+      join(root, 'missing.db'),
+      new AbortController().signal
+    ).catch((error: unknown) => legacyJournalDeleteFailure('lock', error))
+
+    expect(failed).toEqual({ delete_step: 'open', delete_errno: 'ENOENT' })
   }
 )

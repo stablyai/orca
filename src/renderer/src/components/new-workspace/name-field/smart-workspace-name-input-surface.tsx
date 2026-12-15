@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { WorkspaceEmojiPickerButton } from '@/components/workspace-emoji/WorkspaceEmojiPickerButton'
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import { isCommandInputCaretKey } from '@/lib/keyboard/command-input-caret-keys'
 import { isBlockingJiraUrlIntent } from '../../../../../shared/new-workspace/smart-workspace-source-results'
 import { isBlockingLinearUrlIntent } from '../../../../../shared/new-workspace/smart-workspace-linear-intent'
 import { isComposerFieldToFieldFocus } from './smart-workspace-source-popover-focus'
@@ -23,9 +24,11 @@ export function renderSmartWorkspaceNameInput(
     selectedSource,
     setSelectedSourceNode,
     onClearSelectedSource,
+    nameInputFocusRing,
     cancelLocalInputFocusFrame,
     localInputFocusFrameRef,
     localInputRef,
+    inputId,
     openSelectedSource,
     onPlainEnter,
     ActiveInputIcon,
@@ -180,10 +183,13 @@ export function renderSmartWorkspaceNameInput(
         )}
       />
       <Input
+        id={inputId}
         ref={setInputNode}
         data-workspace-name-input="true"
         value={value}
+        focusFeedback={nameInputFocusRing.focusFeedback}
         onPointerDown={() => {
+          nameInputFocusRing.onPointerDown()
           if (!disabled && mode !== 'text') {
             markSourcePopoverUserEngaged()
             setOpen(true)
@@ -224,6 +230,7 @@ export function renderSmartWorkspaceNameInput(
           }
         }}
         onFocus={(event) => {
+          nameInputFocusRing.onFocus()
           // Open results only for field-to-field moves; keep dialog autofocus suppressed.
           if (!isComposerFieldToFieldFocus(event)) {
             setEmojiCursor(event.currentTarget.selectionStart)
@@ -233,7 +240,13 @@ export function renderSmartWorkspaceNameInput(
           markSourcePopoverUserEngaged()
           tryOpenSourcePopover()
         }}
+        onBlur={nameInputFocusRing.onBlur}
         onKeyDown={(event) => {
+          nameInputFocusRing.onKeyDown()
+          // Why: the enclosing cmdk root would otherwise take Home/End for list jumps.
+          if (isCommandInputCaretKey(event)) {
+            event.stopPropagation()
+          }
           if (event.key === 'Tab' && event.shiftKey) {
             const activeTrigger = tabsListRef.current?.querySelector<HTMLElement>(
               `[data-smart-name-mode="${mode}"]`

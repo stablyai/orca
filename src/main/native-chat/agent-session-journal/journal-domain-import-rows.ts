@@ -14,6 +14,7 @@ import {
   settleJournalLegacyCopy
 } from './database/journal-legacy-source'
 import { hydrateJournalStoredItem, journalStoredItemRow } from './journal-stored-output-rows'
+import { extractJournalItemOwner } from './journal-item-owner-column'
 
 export type JournalDomainImportState =
   | { state: 'converting'; epoch: null }
@@ -175,19 +176,23 @@ export function finishJournalDomainImport(
   const { head } = header
   db.prepare(`INSERT INTO journal_chat_state(workspace_id,session_id,epoch,last_sequence,retained_sequence,
     highest_fence,context_boundary,last_activity_at,derived_turn_item_id,history_origin_json,queue_latest_stop_json,
-    queue_manual_stop_json,queue_resumed_sequence,queue_reopened_sequence,queue_clear_sequence,
-    queue_clear_operation_id,queue_clear_lifted,queue_failure_boundary,accepted_handover_sequence) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+    queue_manual_stop_json,queue_resumed_sequence,queue_reopened_sequence,queue_held_sequence,queue_clear_sequence,
+    queue_clear_operation_id,queue_clear_lifted,queue_failure_boundary,accepted_handover_sequence) VALUES(
+    COALESCE((SELECT CASE WHEN json_valid(record_json) AND json_type(record_json,'$.location.workspaceId')='text' THEN NULLIF(json_extract(record_json,'$.location.workspaceId'),'') END FROM agent_session_records WHERE session_id=?),?),
+    ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
     ON CONFLICT(session_id) DO UPDATE SET
-      epoch=excluded.epoch,last_sequence=excluded.last_sequence,retained_sequence=excluded.retained_sequence,
+      workspace_id=excluded.workspace_id,epoch=excluded.epoch,last_sequence=excluded.last_sequence,retained_sequence=excluded.retained_sequence,
       highest_fence=excluded.highest_fence,context_boundary=excluded.context_boundary,
       last_activity_at=excluded.last_activity_at,derived_turn_item_id=excluded.derived_turn_item_id,
       history_origin_json=excluded.history_origin_json,
       queue_latest_stop_json=excluded.queue_latest_stop_json,queue_manual_stop_json=excluded.queue_manual_stop_json,
       queue_resumed_sequence=excluded.queue_resumed_sequence,queue_reopened_sequence=excluded.queue_reopened_sequence,
+      queue_held_sequence=excluded.queue_held_sequence,queue_restart_released_sequence=0,
       queue_clear_sequence=excluded.queue_clear_sequence,queue_clear_operation_id=excluded.queue_clear_operation_id,
       queue_clear_lifted=excluded.queue_clear_lifted,queue_failure_boundary=excluded.queue_failure_boundary,
       accepted_handover_sequence=excluded.accepted_handover_sequence,queue_revision=0
     WHERE journal_chat_state.epoch IS NULL`).run(
+    header.sessionId,
     header.workspaceId,
     header.sessionId,
     header.epoch,
@@ -203,6 +208,8 @@ export function finishJournalDomainImport(
       ? null
       : JSON.stringify(head.queuePauseMarks.manualStop),
     head.queuePauseMarks.resumedSequence,
+    head.queuePauseMarks.reopenedSequence,
+    // A legacy mark's cause is unknown, so it waits for the person and is never released.
     head.queuePauseMarks.reopenedSequence,
     head.queuePauseMarks.cleared?.sequence ?? null,
     head.queuePauseMarks.cleared?.operationId ?? null,
@@ -235,54 +242,61 @@ export function insertJournalDomainItemRows(
   const insert = db.prepare(`INSERT INTO journal_items(session_id,epoch,item_id,ordinal,revision,
         sequence,sequence_index,owner_fence,execution_owner,payload_json,hidden,original_stop_note_json,
         queue_command_turn,queue_failed_outcome,queue_failed_at,queue_failure_witnessed_through,queue_failure_report_turn_item_id,
-        placement_json,${JOURNAL_DOMAIN_ITEM_COLUMNS.join(',')},output_blob)
-        VALUES(${Array.from({ length: 19 + JOURNAL_DOMAIN_ITEM_COLUMNS.length }, () => '?').join(',')}) ${replace ? `ON CONFLICT(session_id,epoch,item_id) DO UPDATE SET ${['ordinal', 'revision', 'sequence', 'sequence_index', 'owner_fence', 'execution_owner', 'payload_json', 'hidden', 'original_stop_note_json', 'queue_command_turn', 'queue_failed_outcome', 'queue_failed_at', 'queue_failure_witnessed_through', 'queue_failure_report_turn_item_id', 'placement_json', ...JOURNAL_DOMAIN_ITEM_COLUMNS].map((column) => `${column}=excluded.${column}`).join(',')},output_blob=CASE WHEN ? THEN journal_items.output_blob ELSE excluded.output_blob END` : 'ON CONFLICT DO NOTHING'}`)
-  for (const {
-    ordinal,
-    ownerFence,
-    executionOwner,
-    hidden,
-    item: given,
-    displayed: shown,
-    originalStopNoteJson,
-    queueCommandTurn,
-    queueFailedOutcome,
-    queueFailedAt,
-    queueFailureWitnessedThrough,
-    queueFailureReportTurnItemId
-  } of rows) {
-    const item = hydrateJournalStoredItem(db, prefix, given)
-    const displayed = shown && hydrateJournalStoredItem(db, prefix, shown)
+        placement_json,${JOURNAL_DOMAIN_ITEM_COLUMNS.join(',')},output_blob,item_owner_json)
+        VALUES(${Array.from({ length: 20 + JOURNAL_DOMAIN_ITEM_COLUMNS.length }, () => '?').join(',')}) ${replace ? `ON CONFLICT(session_id,epoch,item_id) DO UPDATE SET ${['ordinal', 'revision', 'sequence', 'sequence_index', 'owner_fence', 'execution_owner', 'payload_json', 'hidden', 'original_stop_note_json', 'queue_command_turn', 'queue_failed_outcome', 'queue_failed_at', 'queue_failure_witnessed_through', 'queue_failure_report_turn_item_id', 'placement_json', ...JOURNAL_DOMAIN_ITEM_COLUMNS].map((column) => `${column}=excluded.${column}`).join(',')},output_blob=CASE WHEN ? THEN journal_items.output_blob ELSE excluded.output_blob END,item_owner_json=excluded.item_owner_json` : 'ON CONFLICT DO NOTHING'}`)
+  for (const entry of rows) {
+    const item = hydrateJournalStoredItem(db, prefix, entry.item)
+    const displayed = entry.displayed && hydrateJournalStoredItem(db, prefix, entry.displayed)
+    const extractedItem = extractJournalItemOwner(item)
+    const extractedDisplayed = displayed
+      ? displayed === item
+        ? extractedItem
+        : extractJournalItemOwner(displayed)
+      : undefined
     const encoded =
-      (item === given && displayed === shown ? prepared : undefined) ??
-      prepareJournalDomainItemRow(item, displayed)
+      (extractedItem.item === entry.item && extractedDisplayed?.item === entry.displayed
+        ? prepared
+        : undefined) ?? prepareJournalDomainItemRow(extractedItem.item, extractedDisplayed?.item)
     const { metadata, placement } = encoded
-    const row = journalStoredItemRow(db, prefix, item, encoded.payload, encoded.values)
+    const row = journalStoredItemRow(
+      db,
+      prefix,
+      extractedItem.item,
+      encoded.payload,
+      encoded.values
+    )
     const result = insert.run(
       ...prefix,
       item.itemId,
-      ordinal,
+      entry.ordinal,
       item.revision,
       item.sequence,
       item.sequenceIndex ?? 0,
-      ownerFence,
-      executionOwner,
+      entry.ownerFence,
+      entry.executionOwner,
       row.payload,
-      Number(hidden),
-      originalStopNoteJson,
-      Number(queueCommandTurn),
-      Number(queueFailedOutcome),
-      queueFailedAt,
-      queueFailureWitnessedThrough,
-      queueFailureReportTurnItemId,
+      Number(entry.hidden),
+      entry.originalStopNoteJson,
+      Number(entry.queueCommandTurn),
+      Number(entry.queueFailedOutcome),
+      entry.queueFailedAt,
+      entry.queueFailureWitnessedThrough,
+      entry.queueFailureReportTurnItemId,
       placement,
       ...row.values,
       row.blob,
+      extractedItem.ownerJson,
       ...(replace ? [Number(row.keep)] : [])
     )
     names = metadata.namedSubagentIds
     if (writeNames && Number(result.changes) > 0) {
-      writeJournalDomainItemNames(db, target, item, { ordinal, hidden }, metadata.namedSubagentIds)
+      writeJournalDomainItemNames(
+        db,
+        target,
+        item,
+        { ordinal: entry.ordinal, hidden: entry.hidden },
+        metadata.namedSubagentIds
+      )
     }
   }
 
@@ -298,7 +312,9 @@ export function prepareJournalDomainItemRow(
   const { metadata, values } = journalDomainItemColumns(item, payload, displayed)
   const placement = journalDomainItemPlacement(item)
   const bytes = [payload, placement, ...values].reduce<number>(
-    (total, value) => total + (typeof value === 'string' ? Buffer.byteLength(value) : 8),
+    (total, v) =>
+      total +
+      (v instanceof Uint8Array ? v.byteLength : typeof v === 'string' ? Buffer.byteLength(v) : 8),
     0
   )
   return { payload, metadata, values, placement, bytes }

@@ -10,10 +10,7 @@ import {
   clearedInto
 } from '../addressing/session-lineage/structured-session-lineage'
 import { structuredSessionMailReach } from '../mailbox/routing/structured-session-mail-address'
-import {
-  structuredAgentSessionPaneKey,
-  structuredAgentSessionTabId
-} from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 
 export async function sessionLinkCandidates(
   runtime: OrcaRuntimeService
@@ -54,10 +51,7 @@ export async function sessionLinkCandidates(
     const workspace = workspaces.worktrees.find(
       (row) => row.worktreeId === record.location.workspaceId
     )
-    const pane = structuredAgentSessionPaneKey(
-      structuredAgentSessionTabId(record.sessionId),
-      record.sessionId
-    )
+    const pane = chatPaneKey(record.sessionId)
     const agent = workspace?.agents.find((row) => row.paneKey === pane)
     const directory = record.launchDirectory ?? workspace?.path
     if (!directory) {

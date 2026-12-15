@@ -12,13 +12,17 @@ import { useTranslate } from '@/i18n/use-translate'
 import { copyArtifactLink, openArtifactInBrowser } from './artifact-link-actions'
 
 type ArtifactActionsProps = {
+  /** This artifact is being deleted: the menu button shows a spinner. */
   deleting: boolean
+  /** A delete is running (this one or a batch), so Delete is disabled until it settles. */
+  deleteDisabled: boolean
   item: ArtifactListItem
   onDelete: (item: ArtifactListItem) => void
 }
 
 export function ArtifactActions({
   deleting,
+  deleteDisabled,
   item,
   onDelete
 }: ArtifactActionsProps): React.JSX.Element {
@@ -55,7 +59,8 @@ export function ArtifactActions({
             variant="ghost"
             size="icon-sm"
             className="text-muted-foreground hover:text-foreground"
-            disabled={deleting}
+            // Not disabled while deleting: disabling the focused button would drop focus to body.
+            aria-busy={deleting || undefined}
             aria-label={t(
               'auto.components.artifacts.ArtifactActions.more',
               'More artifact actions'
@@ -67,7 +72,7 @@ export function ArtifactActions({
         <DropdownMenuContent align="end" className="w-48">
           <DropdownMenuItem
             variant="destructive"
-            disabled={deleting}
+            disabled={deleteDisabled}
             onSelect={() => onDelete(item)}
           >
             <Trash2 className="size-3.5" />

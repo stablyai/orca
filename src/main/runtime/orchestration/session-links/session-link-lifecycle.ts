@@ -17,3 +17,14 @@ export function pauseSessionLinkForSession(
     .then((link) => (link ? links.pause(link.id, 'participant-changed') : undefined))
     .catch((error) => console.warn('[session-link] pause unavailable', error))
 }
+
+export function readAvailableSessionLinkDb(
+  open: () => OrchestrationDb | null
+): OrchestrationDb | null {
+  try {
+    return open()
+  } catch (error) {
+    console.warn('[session-link] orchestration database unavailable', error)
+    return null
+  }
+}

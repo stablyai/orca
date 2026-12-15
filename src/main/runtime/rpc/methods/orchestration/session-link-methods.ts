@@ -1,47 +1,30 @@
 import { linkWrite, snapshot, verifyResumeParticipants } from './session-link-rpc-state'
-import {
-  isSessionLinkOwner,
-  requireSessionLinkOwner,
-  sessionLinkActor,
-  sessionLinkControlTurn
-} from './session-link-authority'
+import * as authority from './session-link-authority'
 import { sessionLinkEventId as eventId } from '../../../orchestration/session-links/session-link-owner-control'
-import { localOrchestrationCliCommand } from '../../../orchestration/workers/launch/orchestration-cli-command'
+import { localOrchestrationCliCommand as cli } from '../../../orchestration/workers/launch/orchestration-cli-command'
 import { defineOrchestrationMethod } from './access/orchestration-method-access'
-import {
-  LinkCreateParams,
-  LinkAddParticipantsParams,
-  LinkSetPolicyParams,
-  LinkControlParams,
-  LinkResolveParams,
-  LinkSendParams,
-  LinkListParams,
-  LinkShowParams
-} from '../../../../../shared/session-link'
+import * as linkParams from '../../../../../shared/session-link'
 import { sessionLinks } from '../../../orchestration/session-links/worker/session-link-worker-client'
 import { sessionLinkCandidates } from '../../../orchestration/session-links/session-link-participants'
 import { redriveSessionLinks } from '../../../orchestration/session-links/session-link-delivery'
 import { stopSessionLinkTurns } from '../../../orchestration/session-links/session-link-stop'
-import { canonicalOrcaSessionId } from '../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
+import { canonicalOrcaSessionId as canonicalId } from '../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
-import {
-  requireSessionLinkGroupSupport,
-  sessionLinkNeedsGroupSupport,
-  sessionLinkRecipients
-} from '../../../orchestration/session-links/session-link-group'
+import * as group from '../../../orchestration/session-links/session-link-group'
 
 export const SESSION_LINK_METHODS = [
   defineOrchestrationMethod({
     name: 'orchestration.linkSetPolicy',
+    share: 'not-shared',
     access: { kind: 'writes', targets: { id: 'sessionLink' } },
     permission: 'workspace',
-    params: LinkSetPolicyParams,
+    params: linkParams.LinkSetPolicyParams,
     handler: async (params, context) => {
-      requireSessionLinkOwner(context)
+      authority.requireSessionLinkOwner(context)
       const db = context.runtime.getOrchestrationDb()
       const links = sessionLinks(db)
       await linkWrite(async () =>
-        requireSessionLinkGroupSupport(await links.get(params.id), params.groupSupport)
+        group.requireSessionLinkGroupSupport(await links.get(params.id), params.groupSupport)
       )
       const replay = await links.event(eventId(params.id, 'owner', params.operationId))
       if (params.resume && !replay) {
@@ -56,11 +39,12 @@ export const SESSION_LINK_METHODS = [
   }),
   defineOrchestrationMethod({
     name: 'orchestration.linkCandidates',
+    share: 'not-shared',
     access: { kind: 'reads', targets: { sessionId: 'session' }, collection: true },
     permission: 'workspace',
-    params: LinkListParams,
+    params: linkParams.LinkListParams,
     handler: async ({ sessionId, groupSupport }, context) => {
-      requireSessionLinkOwner(context)
+      authority.requireSessionLinkOwner(context)
       const participants = (await sessionLinkCandidates(context.runtime)).filter(
         (p) => groupSupport || ['claude', 'codex'].includes(p.agent)
       )
@@ -86,7 +70,7 @@ export const SESSION_LINK_METHODS = [
         history: (await links.list())
           .filter(
             (link) =>
-              (groupSupport || !sessionLinkNeedsGroupSupport(link)) &&
+              (groupSupport || !group.sessionLinkNeedsGroupSupport(link)) &&
               link.participants.some((p) => p.conversationId === source.conversationId)
           )
           .slice(-20)
@@ -96,18 +80,17 @@ export const SESSION_LINK_METHODS = [
   }),
   defineOrchestrationMethod({
     name: 'orchestration.linkAddParticipants',
+    share: 'not-shared',
     access: { kind: 'writes', targets: { id: 'sessionLink', sessionIds: 'session' } },
     permission: 'workspace',
-    params: LinkAddParticipantsParams,
+    params: linkParams.LinkAddParticipantsParams,
     handler: async (params, context) => {
-      requireSessionLinkOwner(context)
+      authority.requireSessionLinkOwner(context)
       const db = context.runtime.getOrchestrationDb()
       const links = sessionLinks(db)
       const replay = await links.event(eventId(params.id, 'owner', params.operationId))
       const candidates = replay ? [] : await sessionLinkCandidates(context.runtime)
-      await linkWrite(() =>
-        links.addParticipants(params, candidates, localOrchestrationCliCommand())
-      )
+      await linkWrite(() => links.addParticipants(params, candidates, cli()))
       void redriveSessionLinks(db).catch((error) =>
         console.warn('[session-link] redrive unavailable', error)
       )
@@ -116,6 +99,7 @@ export const SESSION_LINK_METHODS = [
   }),
   defineOrchestrationMethod({
     name: 'orchestration.linkCreate',
+    share: 'not-shared',
     access: {
       kind: 'writes',
       targets: {
@@ -126,9 +110,9 @@ export const SESSION_LINK_METHODS = [
       }
     },
     permission: 'workspace',
-    params: LinkCreateParams,
+    params: linkParams.LinkCreateParams,
     handler: async (params, context) => {
-      requireSessionLinkOwner(context)
+      authority.requireSessionLinkOwner(context)
       const db = context.runtime.getOrchestrationDb()
       const links = sessionLinks(db)
       const partnerIds =
@@ -175,13 +159,13 @@ export const SESSION_LINK_METHODS = [
           }))
       ]
       await linkWrite(() => {
-        requireSessionLinkGroupSupport({ participants }, params.groupSupport)
+        group.requireSessionLinkGroupSupport({ participants }, params.groupSupport)
         return links.create({
           id: params.id,
           story: params.story,
           participants,
           policy: params.policy,
-          cli: localOrchestrationCliCommand()
+          cli: cli()
         })
       })
       void redriveSessionLinks(db).catch((error) =>
@@ -192,12 +176,16 @@ export const SESSION_LINK_METHODS = [
   }),
   defineOrchestrationMethod({
     name: 'orchestration.linkCurrent',
+    share: 'not-shared',
     access: { kind: 'reads', targets: { sessionId: 'session' } },
     permission: 'workspace',
-    params: LinkListParams,
+    params: linkParams.LinkListParams,
     handler: async ({ sessionId, groupSupport }, context) => {
-      const root = canonicalOrcaSessionId(sessionId)
-      if (!isSessionLinkOwner(context) && context.orchestrationCaller?.orcaSessionId !== root) {
+      const root = canonicalId(sessionId)
+      if (
+        !authority.isSessionLinkOwner(context) &&
+        context.orchestrationCaller?.orcaSessionId !== root
+      ) {
         throw new OrchestrationError('session_link_refused', 'Read only your own session link.', {
           effectsApplied: false
         })
@@ -208,21 +196,23 @@ export const SESSION_LINK_METHODS = [
   }),
   defineOrchestrationMethod({
     name: 'orchestration.linkShow',
+    share: 'not-shared',
     access: { kind: 'reads', targets: { id: 'sessionLink' } },
     permission: 'workspace',
-    params: LinkShowParams,
+    params: linkParams.LinkShowParams,
     handler: ({ id, groupSupport }, context) => snapshot(context, id, groupSupport)
   }),
   defineOrchestrationMethod({
     name: 'orchestration.linkSend',
+    share: 'not-shared',
     access: { kind: 'writes', targets: { id: 'sessionLink', to: 'session' } },
     permission: 'workspace',
-    params: LinkSendParams,
+    params: linkParams.LinkSendParams,
     handler: async (params, context) => {
       const db = context.runtime.getOrchestrationDb()
       const links = sessionLinks(db)
       const link = await links.get(params.id)
-      const from = sessionLinkActor(context, link)
+      const from = authority.sessionLinkActor(context, link)
       if ((from === 'owner') !== (params.kind === 'owner-note')) {
         throw new OrchestrationError(
           'session_link_refused',
@@ -230,8 +220,10 @@ export const SESSION_LINK_METHODS = [
           { effectsApplied: false }
         )
       }
-      await linkWrite(() => requireSessionLinkGroupSupport(link, params.groupSupport))
-      const recipients = await linkWrite(() => sessionLinkRecipients(links, link, from, params))
+      await linkWrite(() => group.requireSessionLinkGroupSupport(link, params.groupSupport))
+      const recipients = await linkWrite(() =>
+        group.sessionLinkRecipients(links, link, from, params)
+      )
       await linkWrite(() =>
         links.send(
           recipients.map((recipient) => ({
@@ -256,14 +248,15 @@ export const SESSION_LINK_METHODS = [
   }),
   defineOrchestrationMethod({
     name: 'orchestration.linkResolve',
+    share: 'not-shared',
     access: { kind: 'writes', targets: { id: 'sessionLink' } },
     permission: 'workspace',
-    params: LinkResolveParams,
+    params: linkParams.LinkResolveParams,
     handler: async (params, context) => {
-      requireSessionLinkOwner(context)
+      authority.requireSessionLinkOwner(context)
       const links = sessionLinks(context.runtime.getOrchestrationDb())
       await linkWrite(async () =>
-        requireSessionLinkGroupSupport(await links.get(params.id), params.groupSupport)
+        group.requireSessionLinkGroupSupport(await links.get(params.id), params.groupSupport)
       )
       await linkWrite(() => links.resolve(params))
       return snapshot(context, params.id, params.groupSupport)
@@ -271,19 +264,25 @@ export const SESSION_LINK_METHODS = [
   }),
   defineOrchestrationMethod({
     name: 'orchestration.linkControl',
+    share: 'not-shared',
     access: { kind: 'writes', targets: { id: 'sessionLink' } },
     permission: 'workspace',
-    params: LinkControlParams,
+    params: linkParams.LinkControlParams,
     handler: async (params, context) => {
       const db = context.runtime.getOrchestrationDb()
       const links = sessionLinks(db)
       const link = await links.get(params.id)
-      const from = sessionLinkActor(context, link)
+      const from = authority.sessionLinkActor(context, link)
       if (from !== 'owner' && params.action !== 'end' && params.action !== 'stop') {
-        requireSessionLinkOwner(context)
+        authority.requireSessionLinkOwner(context)
       }
-      await linkWrite(() => requireSessionLinkGroupSupport(link, params.groupSupport))
-      const callingTurn = await sessionLinkControlTurn(links, link, from, params.callerOperationId)
+      await linkWrite(() => group.requireSessionLinkGroupSupport(link, params.groupSupport))
+      const callingTurn = await authority.sessionLinkControlTurn(
+        links,
+        link,
+        from,
+        params.callerOperationId
+      )
       const replay = await links.event(eventId(link.id, from, params.operationId))
       if (params.action === 'resume' && !replay) {
         await verifyResumeParticipants(links, link.id, context)

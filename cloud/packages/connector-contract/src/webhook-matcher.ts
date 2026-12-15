@@ -27,7 +27,7 @@ export type WebhookWhere = { path: string; op: WebhookWhereOp; values?: string[]
 /** A webhook rule's filters: `webhook.call where="…" contains=… pick=… subject-from=… subject=…`. */
 export type WebhookFilters = {
   where?: WebhookWhere[]
-  /** Case-insensitive, in the body's text; a JSON or form body is read as its JSON. */
+  /** Case-insensitive, in the body's text; a JSON or form body is read as its JSON and as each string value in it. */
   textContains?: string
   /** Fields quoted to the run, in this order. */
   pick?: string[]
@@ -172,19 +172,33 @@ export function webhookBodyFits(body: unknown): boolean {
   return true
 }
 
-// contains= reads a JSON or form body as its JSON; one past the limits is never serialized.
-function bodyText(body: unknown): string | null {
+// contains= reads a JSON or form body as its JSON, and as each string value in it: the JSON escapes
+// quotes, backslashes and control characters, so a phrase holding one is found only in the string.
+// A body past the limits is never serialized.
+function bodyContains(body: unknown, needle: string): boolean {
   if (typeof body === 'string') {
-    return body
+    return containsText(body, needle)
   }
-  return webhookBodyFits(body) ? (JSON.stringify(body) ?? '') : null
+  if (!webhookBodyFits(body)) {
+    return false
+  }
+  const lower = needle.toLowerCase()
+  let inString = false
+  const findInStrings = (_key: string, value: unknown) => {
+    inString ||= typeof value === 'string' && value.toLowerCase().includes(lower)
+    return value
+  }
+  // A phrase the JSON writes unescaped is found in its text, so only one it escapes reads each string.
+  const escapes = JSON.stringify(needle).length !== needle.length + 2
+  const text = JSON.stringify(body, escapes ? findInStrings : undefined) ?? ''
+  return inString || text.toLowerCase().includes(lower)
 }
 
 /** Whether a call starts the rule. Run on the whole scrubbed body, before any of it is cut for storage. */
 export function matchesWebhookCall(filters: WebhookFilters, call: WebhookCallView): boolean {
   return (
     (filters.where ?? []).every((clause) => whereMatches(clause, call)) &&
-    (!filters.textContains || containsText(bodyText(call.body), filters.textContains)) &&
+    (!filters.textContains || bodyContains(call.body, filters.textContains)) &&
     // In any case, as subject= matches for every trigger.
     (!filters.subject ||
       filters.subject.toLowerCase() === webhookCallSubject(filters, call)?.toLowerCase())
