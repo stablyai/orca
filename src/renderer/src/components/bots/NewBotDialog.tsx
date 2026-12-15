@@ -322,7 +322,7 @@ export function NewBotDialog({
         {onImport && hostId === LOCAL_EXECUTION_HOST_ID ? (
           <BotImportNudge open={open} onImport={() => leaveDialog(onImport)} />
         ) : null}
-        <div className="space-y-3 pt-1">
+        <div className="space-y-4 pt-1">
           <NewBotPictureButton {...pictureButton} onLeaveForSettings={leaveDialog}>
             <Label variant="settings" htmlFor={nameId} className="mb-1">
               {t('bots.new.name', 'Name')}
