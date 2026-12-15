@@ -189,8 +189,11 @@ export class DeviceRegistrySightings extends DeviceRegistryStore {
       const dirty = this.dirtyGeneration > this.persistedGeneration
       const hasNewWork = this.dirtyGeneration > batchDirtyGeneration
       if (dirty && (hasNewWork || outcome === 'stale')) {
+        // A foreground save that already wrote this batch leaves only throttled timestamp work.
+        const staleUnwritten =
+          outcome === 'stale' && batchDirtyGeneration > this.persistedGeneration
         const delay =
-          urgent || outcome === 'stale'
+          urgent || staleUnwritten
             ? LAST_SEEN_FLUSH_DELAY_MS
             : this.recomputeQueuedTimestampOnlyDelayMs(Date.now())
         this.queuedTimestampOnlyDeviceIds.clear()
