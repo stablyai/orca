@@ -14,7 +14,7 @@ import type {
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import { readAgentPaneForeground } from './agent-pane-foreground-read'
-import type { AutomaticTerminalRuntime } from './automatic-terminal-adapters'
+import { liveSnapshotGuards, type AutomaticTerminalRuntime } from './automatic-terminal-adapters'
 
 export type ManagedDataTerminalRuntime = Pick<
   AutomaticTerminalRuntime,
@@ -104,28 +104,13 @@ export function createManagedDataAutomaticTerminalAdapter(
       return pty ? paneOf(pty) : null
     },
     ...(rt.ptysById
-      ? {
-          ptyIds: function* (): Iterable<string> {
-            for (const [ptyId, pty] of rt.ptysById!) {
-              if (isLocalLivePty(pty) && !isRemoteRuntimePtyId(ptyId)) {
-                yield ptyId
-              }
-            }
-          }
-        }
-      : {}),
-    ...(rt.getAgentStatusRowsForSessionId
-      ? {
-          sessionRowPaneKeys: (sessionId: string): string[] =>
-            rt.getAgentStatusRowsForSessionId!(sessionId)
-              .filter(
-                (row) =>
-                  agents.some((a) => a === row.agentType) &&
-                  !row.structuredHost &&
-                  row.providerSession?.id === sessionId
-              )
-              .map((row) => row.paneKey)
-        }
+      ? liveSnapshotGuards(
+          {
+            ptysById: rt.ptysById,
+            getAgentStatusRowsForSessionId: rt.getAgentStatusRowsForSessionId
+          },
+          agents
+        )
       : {}),
     panes: async () => rt.snapshotAgyHostPtys().flatMap((pty) => paneOf(pty) ?? []),
     paneAccount: (pane) => {
