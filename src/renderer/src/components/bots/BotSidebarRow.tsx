@@ -41,6 +41,7 @@ export type BotSidebarRowProps = {
   status: WorktreeStatus | null
   /** Its chat, worker or run stopped on a usage limit while the row is quiet: the corner's tooltip. */
   stopTip?: UsageLimitStopBadgeTip | null
+  workingLabel?: string
   isUnread: boolean
   isActive: boolean
   dimmed?: boolean
@@ -116,6 +117,7 @@ export function BotSidebarRow({
   hostId,
   status,
   stopTip = null,
+  workingLabel,
   isUnread,
   isActive,
   expanded,
@@ -144,7 +146,6 @@ export function BotSidebarRow({
   >(null)
   const isMultiSelected = selection?.isMultiSelected === true
   const isWindowMarker = Boolean(windowMarkerKey)
-  // Working shows once, at the row's end, where every working row shows it.
   const badgeStatus = status === 'working' ? null : status
   const badge = {
     status: badgeStatus,
@@ -161,6 +162,7 @@ export function BotSidebarRow({
     >
       <ContextMenuTrigger asChild>
         <div
+          data-bot-working={workingLabel ? true : undefined}
           data-worktree-card-surface="true"
           data-worktree-card-active={isActive ? 'primary' : undefined}
           data-worktree-card-selected={(isMultiSelected && !isActive) || undefined}
@@ -260,7 +262,11 @@ export function BotSidebarRow({
                     />
                     {nameMark}
                     <WorktreeCardNotificationsMutedBadge worktreeId={workspaceId} />
-                    {windowBadge ? (
+                    {workingLabel && !renaming ? (
+                      <span className="ml-auto max-w-[60%] shrink-0 truncate text-xs font-semibold text-worktree-sidebar-foreground @max-[15rem]/bot-row:text-2xs">
+                        {workingLabel}
+                      </span>
+                    ) : windowBadge ? (
                       <span className="ml-auto flex shrink-0 items-center">{windowBadge}</span>
                     ) : age ? (
                       <span className="ml-auto shrink-0 text-3xs leading-none text-muted-foreground tabular-nums">

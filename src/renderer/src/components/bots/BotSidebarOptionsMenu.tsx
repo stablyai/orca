@@ -1,5 +1,5 @@
 import React from 'react'
-import { GitBranch, Moon, Pause, SquareArrowOutUpRight, Users } from 'lucide-react'
+import { GitBranch, Highlighter, Moon, Pause, SquareArrowOutUpRight, Users } from 'lucide-react'
 import { canHidePoppedOut } from '@/lib/workspace/ownership/window-ownership-client'
 import { DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { FilterToggleRow } from '@/components/sidebar/worktree-list/controls/FilterToggleRow'
@@ -135,6 +135,12 @@ export function BotSidebarOptionsMenu({
         choices={choices}
         value={view.sortBy}
         onChange={(sortBy) => setView({ sortBy })}
+      />
+      <FilterToggleRow
+        icon={<Highlighter className="size-3.5" />}
+        label={t('bots.options.highlightWorkingBots', 'Highlight working bots')}
+        checked={view.highlightWorkingBots === true}
+        onChange={(highlightWorkingBots) => setView({ highlightWorkingBots })}
       />
       <DropdownMenuSeparator />
       <SectionHeading section="filters" />
