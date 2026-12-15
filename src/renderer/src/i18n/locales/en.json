@@ -35493,6 +35493,24 @@
     "baseCommit": "base {{sha}}",
     "noReviewers": "No reviewers",
     "copyBranch": "Click to copy branch name",
-    "branchCopied": "Branch copied"
+    "branchCopied": "Branch copied",
+    "eventApproved": "approved",
+    "eventRequestedChanges": "requested changes",
+    "eventFailed": "failed",
+    "eventChecksRunning_one": "CI running {{count}} check",
+    "eventChecksRunning_other": "CI running {{count}} checks",
+    "eventQueued": "Added to merge queue",
+    "eventMergedInto": "merged into",
+    "eventOpenedBy": "Opened by",
+    "eventOpened": "Opened",
+    "noAgentActivity": "No agent activity yet.",
+    "activityFilter": "Activity filter",
+    "sendQueuedToAgent": "Send {{count}} queued to agent",
+    "leaveComment": "Leave a comment…",
+    "attachImage": "Attach image",
+    "submitComment": "Submit comment",
+    "resolvedBy": "Resolved · {{author}}",
+    "botTag": "bot",
+    "writeReply": "Write a reply…"
   }
 }

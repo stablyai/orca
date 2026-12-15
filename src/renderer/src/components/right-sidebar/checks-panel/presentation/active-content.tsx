@@ -19,7 +19,7 @@ import {
   groupPRComments,
   isResolvedPRCommentGroup
 } from '../../../../../../shared/source-control/review-comments/pr-comment-groups'
-import { PRCommentsList } from '../comments/comments-list'
+import { PullRequestActivitySection } from './pull-request-activity-section'
 import { openAnnotationLocation } from '@/components/editor/check-details/actions/check-annotation-open'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ChecksPanelActiveContentModel } from './active-content-props'
@@ -114,7 +114,6 @@ export function ChecksPanelActiveContent({
     claimedCommentResolutionRef,
     commentResolutionLaunchAcceptedRef,
     comments,
-    commentsLoaded,
     commentsDisabledReason,
     commentsLoading,
     commentsSelectionClearRequest,
@@ -160,7 +159,6 @@ export function ChecksPanelActiveContent({
   if (!activeReview) {
     return null
   }
-  const reviewShortLabel = activeReview.provider === 'gitlab' ? 'MR' : 'PR'
   const pipelineFailed = gitLabPipelineCheck !== null && isBrokenCheck(gitLabPipelineCheck)
   const brokenCheckCount = getBrokenChecks(checks).length
   const hasBrokenChecks =
@@ -262,9 +260,15 @@ export function ChecksPanelActiveContent({
         loading={detailsLoading}
         onBodySaved={setBody}
       />
-      <PRCommentsList
+      <PullRequestActivitySection
+        key={`act:${stableReviewKey}`}
+        review={activeReview}
+        pr={githubPr}
+        details={details}
+        checks={checks}
+        gitLabPipelineCheck={gitLabPipelineCheck}
         imageUploadAddress={
-          pr && model.repo
+          githubPr && model.repo
             ? () => ({
                 runtime: forgeCredentialTarget({
                   repoOwnerExecutionHostId: forgeOwnerHostIdForWorkspace(
@@ -276,13 +280,13 @@ export function ChecksPanelActiveContent({
                   kind: 'repo',
                   repo: model.repo!.id,
                   source: 'origin',
-                  ownerRepo: pr.prRepo ?? undefined
+                  ownerRepo: githubPr.prRepo ?? undefined
                 }
               })
             : undefined
         }
         editImageUploadAddress={
-          pr?.prRepo && model.repo
+          githubPr?.prRepo && model.repo
             ? () => ({
                 runtime: forgeCredentialTarget({
                   repoOwnerExecutionHostId: forgeOwnerHostIdForWorkspace(
@@ -290,7 +294,7 @@ export function ChecksPanelActiveContent({
                     activeWorktree
                   )
                 }),
-                target: { kind: 'slug', ...pr.prRepo!, wakeWslDistro: true }
+                target: { kind: 'slug', ...githubPr.prRepo!, wakeWslDistro: true }
               })
             : undefined
         }
@@ -298,22 +302,20 @@ export function ChecksPanelActiveContent({
         commentsError={manualRefreshError ? null : commentsError}
         commentsLoading={commentsLoading}
         loadingSkeleton={coldComments}
-        commentsRead={commentsLoaded}
-        reviewKind={reviewShortLabel}
         commentsDisabled={!canTargetPRComments}
         commentsDisabledReason={commentsDisabledReason}
         selectionContextKey={stateRequestKey}
         selectionClearRequest={commentsSelectionClearRequest}
         resolveCommentsWithAIDisabled={Boolean(resolveCommentsWithAIDisabledReason)}
         resolveCommentsWithAIDisabledReason={resolveCommentsWithAIDisabledReason}
-        onAddComment={pr ? handleAddPRComment : undefined}
+        onAddComment={githubPr ? handleAddPRComment : undefined}
         onResolveSelectedCommentsWithAI={
           sourceControlAiActionsVisible ? handleResolveCommentsWithAI : undefined
         }
-        onReply={pr ? handleReplyToComment : undefined}
-        onResolve={pr || activeGitLabReview ? handleResolve : undefined}
-        onEditComment={pr ? handleEditComment : undefined}
-        onDeleteComment={pr ? handleDeleteComment : undefined}
+        onReply={githubPr ? handleReplyToComment : undefined}
+        onResolve={githubPr || activeGitLabReview ? handleResolve : undefined}
+        onEditComment={githubPr ? handleEditComment : undefined}
+        onDeleteComment={githubPr ? handleDeleteComment : undefined}
         onSetReaction={canTargetPRComments ? handleSetReaction : undefined}
         onOpenLocation={
           activeWorktree

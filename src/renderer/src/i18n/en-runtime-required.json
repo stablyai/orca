@@ -3473,7 +3473,9 @@
   },
   "pullRequestSidebar": {
     "conflictsInFiles_one": "Conflicts in {{count}} file",
-    "conflictsInFiles_other": "Conflicts in {{count}} files"
+    "conflictsInFiles_other": "Conflicts in {{count}} files",
+    "eventChecksRunning_one": "CI running {{count}} check",
+    "eventChecksRunning_other": "CI running {{count}} checks"
   },
   "resourceManager": {
     "cleanup": {
@@ -3770,7 +3772,6 @@
         "unknownPlatform": "Unknown platform \"{{platform}}\" was ignored."
       },
       "groups": {
-        "agents": "Agents",
         "bots": "Bots",
         "browser": "Browser",
         "chat": "Chat",

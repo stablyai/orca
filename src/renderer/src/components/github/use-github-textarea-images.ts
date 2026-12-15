@@ -171,21 +171,23 @@ export function useGitHubTextareaImages(
       }
     })
   }
+  const currentSelection = () => {
+    const node = textarea.current
+    return node && document.activeElement === node
+      ? { start: node.selectionStart, end: node.selectionEnd }
+      : { start: current.current.display.length, end: current.current.display.length }
+  }
   const events = useGitHubImageEvents(
     textarea,
     receive,
-    () => {
-      const node = textarea.current
-      return node && document.activeElement === node
-        ? { start: node.selectionStart, end: node.selectionEnd }
-        : { start: current.current.display.length, end: current.current.display.length }
-    },
+    currentSelection,
     () => options.enabled !== false && !textarea.current?.disabled
   )
   return {
     value: displayed.display,
     change,
     attachDrop: events.attachDrop,
+    attachFiles: (files: File[]) => receive(files, currentSelection()),
     pending: uploads.pending,
     onBeforeInput: (event: React.FormEvent<HTMLTextAreaElement>) => {
       before.current = {
