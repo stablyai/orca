@@ -187,3 +187,23 @@ it('closing a chat or stopping the host cancels its timer, aborts its flight and
   expect(vi.getTimerCount()).toBe(0)
   expect(entries).toHaveLength(0)
 })
+
+it('a closed chat frees its permit even while its provider read still hangs', async () => {
+  const run = vi.fn((_id: string, _signal: AbortSignal) => new Promise<void>(() => {}))
+  const { scheduler, close } = harness(run)
+  for (let i = 0; i < 5; i++) {
+    scheduler.request(`chat-${i}`)
+  }
+  await vi.advanceTimersByTimeAsync(SETTLE_MS)
+  expect(run).toHaveBeenCalledTimes(4)
+
+  close('chat-0')
+  await vi.advanceTimersByTimeAsync(0)
+  expect(run.mock.calls.map(([id]) => id)).toEqual([
+    'chat-0',
+    'chat-1',
+    'chat-2',
+    'chat-3',
+    'chat-4'
+  ])
+})

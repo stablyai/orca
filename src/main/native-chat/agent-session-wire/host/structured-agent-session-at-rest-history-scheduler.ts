@@ -3,6 +3,7 @@
 
 import { BoundedMap } from '../../../../shared/collections/bounded-map'
 import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
+import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import type { StructuredAgentSessionLogger } from './structured-agent-session-logger'
 
 const SETTLE_MS = 350
@@ -53,7 +54,8 @@ export function createStructuredAgentSessionAtRestHistoryScheduler(input: {
       try {
         release = await permits.acquire(0, flight.signal)
         flight.signal.throwIfAborted()
-        await input.run(sessionId, flight.signal)
+        // A close frees the permit at once, even while a provider read is still out.
+        await waitForPromiseWithSignal(input.run(sessionId, flight.signal), flight.signal)
       } catch (error) {
         if (!flight.signal.aborted) {
           input.logger().warn('refreshing external provider history failed', {

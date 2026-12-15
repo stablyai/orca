@@ -112,6 +112,7 @@ it('reconciles an external turn once, then revalidates the unchanged transcript 
   expect(texts).toContain('Continued in the terminal.')
 
   const cursor = opened.journal.cursor()
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   resetCounts()
   await harness.refreshAtRest(opened)
   expect(fsCalls).toEqual({ stat: 1, readdir: 0, open: 0, readFile: 0 })
@@ -122,6 +123,7 @@ it('reconciles an external turn once, then revalidates the unchanged transcript 
   await harness.refreshAtRest(opened)
   expect(fsCalls.open).toBeGreaterThan(0)
   expect(opened.journal.cursor()).toEqual(cursor)
+  vi.useRealTimers()
 })
 
 it('a chat closed while its transcript stat hangs ends the flight and writes nothing', async () => {
