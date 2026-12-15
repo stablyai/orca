@@ -64,17 +64,17 @@ export function prepareStructuredLaunchCreateMessage(
     (state.selection.explicit?.model !== undefined || profile !== undefined)
       ? 'replace-model-selection'
       : undefined
+  // Legacy creates drop the profile, and overlay mode can restore the Settings model over it.
+  if (profile !== undefined && (intent.createMessageSupport !== true || !optionsMode)) {
+    abandonStructuredAgentSessionLaunchIntent(intent)
+    throw new StructuredAgentSessionCreateRefusalError(
+      'structured_agent_session_unsupported',
+      'structured_agent_session_unsupported',
+      undefined,
+      'codex-profile'
+    )
+  }
   if (intent.createMessageSupport !== true) {
-    // The legacy create carries no options, so the chat would start on Codex's default config.
-    if (profile !== undefined) {
-      abandonStructuredAgentSessionLaunchIntent(intent)
-      throw new StructuredAgentSessionCreateRefusalError(
-        'structured_agent_session_unsupported',
-        'structured_agent_session_unsupported',
-        undefined,
-        'codex-profile'
-      )
-    }
     prepareLegacyStructuredLaunchPrompts(intent.sessionId)
     intent.createPrepared = true
     notifyStructuredLaunchListeners(intent.sessionId)

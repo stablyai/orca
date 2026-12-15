@@ -84,3 +84,15 @@ it('sends no Settings model or effort from a Codex profile chat before its optio
   expect(sent).not.toHaveProperty('model')
   expect(sent).not.toHaveProperty('effort')
 })
+
+it('refuses a profile when only options mode is unsupported', async () => {
+  mocks.exactSupport.mockResolvedValue(true)
+  mocks.supportsMode.mockResolvedValue(false)
+  mocks.call.mockImplementation(async () => created())
+  const { launchResult } = startStructuredAgentLaunch('workspace-1', 'codex', {
+    requestId: createNonSecureContextUuid(),
+    executionHostId: 'local',
+    launchOptions: { profile: 'local' }
+  })
+  await expect(launchResult).rejects.toThrow(/unsupported/)
+})
