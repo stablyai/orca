@@ -461,6 +461,7 @@
       "title": "Контекст",
       "left": "Осталось {{percent}}% контекста",
       "used": "Использовано {{percent}}%",
+      "tokens": "{{used}} из {{window}} токенов",
       "compact": "Сократить"
     },
     "composerAttachments": {
