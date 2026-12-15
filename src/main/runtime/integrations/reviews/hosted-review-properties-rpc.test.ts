@@ -70,18 +70,19 @@ it('reads the exact fork base and SSH project through the hosted review RPC', as
     expect.objectContaining({ host: 'github.com', cwd: '/local/fork' })
   )
 
-  vi.mocked(glabExecFileAsync).mockResolvedValueOnce({
+  const glab = vi.mocked(glabExecFileAsync)
+  glab.mockResolvedValueOnce({ stdout: 'gitlab.example:8443:\n', stderr: '' })
+  glab.mockResolvedValueOnce({
     stdout:
       '{"data":{"project":{"mergeRequest":{"iid":"7","allowsMultipleReviewers":false,"userPermissions":{"updateMergeRequest":true,"adminMergeRequest":false}}}}}',
     stderr: ''
   })
-  await expect(
-    read('remote', {
-      provider: 'gitlab',
-      number: 7,
-      projectRef: { host: 'gitlab.example', path: 'upstream/tools/app' }
-    })
-  ).resolves.toMatchObject({
+  const project = {
+    provider: 'gitlab',
+    number: 7,
+    projectRef: { host: ' GitLab.Example:8443 ', path: ' upstream/tools/app ' }
+  }
+  await expect(read('remote', project)).resolves.toMatchObject({
     ok: true,
     result: {
       canClose: true,
@@ -96,11 +97,23 @@ it('reads the exact fork base and SSH project through the hosted review RPC', as
     [
       'api',
       '--hostname',
-      'gitlab.example',
+      'gitlab.example:8443',
       'graphql',
       '-f',
       expect.stringContaining('fullPath: "upstream/tools/app"')
     ],
     { idempotent: true }
   )
+
+  glab.mockResolvedValueOnce({ stdout: '<html>Proxy sign-in</html>', stderr: '' })
+  await expect(read('remote', project)).resolves.toMatchObject({
+    ok: false,
+    error: { message: 'Could not read access for this GitLab merge request.' }
+  })
+  for (const host of ['--header', ' ', 'unconfigured.example', 'gitlab.example']) {
+    await expect(
+      read('remote', { ...project, projectRef: { ...project.projectRef, host } })
+    ).resolves.toMatchObject({ ok: false })
+  }
+  expect(glab).toHaveBeenCalledTimes(3)
 })

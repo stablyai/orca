@@ -12,7 +12,7 @@ it('decodes the draft update and requires confirmation before reporting success'
     repo: 'id:fork',
     iid: 7,
     updates: { draft: true },
-    projectRef: { host: 'gitlab.example', path: 'base/app' }
+    projectRef: { host: ' GitLab.Example:8443 ', path: ' base/app ' }
   })
   const apply = () => updateMR('/repo', iid, updates, undefined, null, projectRef)
   const reply = (iid: string, draft: boolean, errors: string[] = []) => ({
@@ -22,13 +22,14 @@ it('decodes the draft update and requires confirmation before reporting success'
     stderr: ''
   })
   const glab = vi.mocked(glabExecFileAsync)
+  glab.mockResolvedValueOnce({ stdout: 'gitlab.example:8443:\n', stderr: '' })
   glab.mockResolvedValueOnce(reply('7', true))
   await expect(apply()).resolves.toEqual({ ok: true })
   expect(glab).toHaveBeenLastCalledWith(
     [
       'api',
       '--hostname',
-      'gitlab.example',
+      'gitlab.example:8443',
       'graphql',
       '-i',
       '-f',
@@ -57,7 +58,13 @@ it('decodes the draft update and requires confirmation before reporting success'
   await expect(
     updateMR('/repo', iid, { ...updates, body: 'Mixed' }, undefined, null, projectRef)
   ).resolves.toMatchObject({ ok: false, error: expect.stringContaining('separate update') })
-  expect(glab).toHaveBeenCalledTimes(5)
+  await expect(
+    updateMR('/repo', iid, updates, undefined, null, {
+      host: 'unconfigured.example',
+      path: 'base/app'
+    })
+  ).resolves.toMatchObject({ ok: false, errorCode: 'gitlab.projectUnresolved' })
+  expect(glab).toHaveBeenCalledTimes(6)
 
   glab.mockRejectedValueOnce(
     Object.assign(new Error('HTTP 404'), { code: 1, stdout: 'HTTP/2 404\r\n\r\n' })
@@ -65,7 +72,10 @@ it('decodes the draft update and requires confirmation before reporting success'
   glab.mockResolvedValueOnce({ stdout: '{"title":"Draft: Existing title"}', stderr: '' })
   glab.mockResolvedValueOnce({ stdout: '{}', stderr: '' })
   await expect(
-    updateMR('/repo', iid, { readyForReview: true }, undefined, null, projectRef)
+    updateMR('/repo', iid, { readyForReview: true }, undefined, null, {
+      host: 'gitlab.example',
+      path: 'base/app'
+    })
   ).resolves.toEqual({ ok: true })
   expect(glab).toHaveBeenLastCalledWith(
     ['api', '-X', 'PUT', 'projects/base%2Fapp/merge_requests/7', '-f', 'title=Existing title'],

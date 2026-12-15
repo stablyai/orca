@@ -111,18 +111,24 @@ export async function ensureRuntimeEnvironmentCompatible(
 export async function getRuntimeEnvironmentStatus(
   environmentId: string,
   timeoutMs?: number,
-  wake?: boolean
+  options?: boolean | { wake?: boolean; background?: boolean }
 ): Promise<RuntimeStatus> {
+  const wake = typeof options === 'boolean' ? options : options?.wake
+  const background = typeof options === 'object' && options?.background === true
   const trimmed = environmentId.trim()
   const entry = compatibilityEntry()
+  if (background) {
+    entry.background = true
+  }
   // Publish before awaiting so concurrent cold capability reads share this status probe.
   const check = (async () => {
     const response = await window.api.runtimeEnvironments.call({
       selector: trimmed,
       method: 'status.get',
       timeoutMs,
+      ...(background ? { background: true, wake: false } : {}),
       // Only an explicit act passes `wake` here.
-      ...(wake ? { wake, personAsked: true } : {})
+      ...(!background && wake ? { wake, personAsked: true } : {})
     })
     const status = unwrapRuntimeRpcResult<RuntimeStatus>(
       response as RuntimeRpcResponse<RuntimeStatus>

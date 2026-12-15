@@ -8,6 +8,7 @@ import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec
 import { glabRepoExecOptions } from '../projects/gitlab-project-ref-resolution'
 import type { LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
 import { acquire, release } from '../requests/glab-request-admission'
+import { resolveExactGitLabReviewProject } from './merge-request-project-resolution'
 
 const reviewAccessResponse = lazyZodSchema(() =>
   z.object({
@@ -33,8 +34,12 @@ export async function readGitLabReviewAccess(
   connectionId: string | null,
   localGitOptions?: LocalGitExecOptions
 ): Promise<HostedReviewPropertiesResult> {
+  const project = await resolveExactGitLabReviewProject(projectRef, connectionId, localGitOptions)
+  if (!project) {
+    throw new Error('Could not resolve the GitLab merge request project.')
+  }
   const query = `query {
-    project(fullPath: ${JSON.stringify(projectRef.path)}) {
+    project(fullPath: ${JSON.stringify(project.path)}) {
       mergeRequest(iid: ${JSON.stringify(String(number))}) {
         iid allowsMultipleReviewers userPermissions { updateMergeRequest adminMergeRequest }
       }
@@ -43,12 +48,19 @@ export async function readGitLabReviewAccess(
   await acquire()
   try {
     const { stdout } = await glabExecFileAsync(
-      ['api', '--hostname', projectRef.host, 'graphql', '-f', `query=${query}`],
+      ['api', '--hostname', project.host, 'graphql', '-f', `query=${query}`],
       { ...glabRepoExecOptions(repoPath, connectionId, localGitOptions), idempotent: true }
     )
-    const result = reviewAccessResponse.safeParse(JSON.parse(stdout))
+    const invalidReply = new Error('Could not read access for this GitLab merge request.')
+    let payload: unknown
+    try {
+      payload = JSON.parse(stdout)
+    } catch {
+      throw invalidReply
+    }
+    const result = reviewAccessResponse.safeParse(payload)
     if (!result.success || result.data.data.project.mergeRequest.iid !== String(number)) {
-      throw new Error('Could not read access for this GitLab merge request.')
+      throw invalidReply
     }
     const { userPermissions, allowsMultipleReviewers } = result.data.data.project.mergeRequest
     return {

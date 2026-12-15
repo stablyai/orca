@@ -10,6 +10,7 @@ import {
   MOBILE_GITHUB_MARK_PR_DRAFT_RUNTIME_CAPABILITY
 } from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
+import { runtimeEnvironmentCapabilityProof } from '../../rpc/compatibility/runtime-capability-proof'
 import { forgeCredentialTarget } from '../forge/forge-credential-target'
 
 async function callHostedReview<TResult>(
@@ -26,17 +27,24 @@ async function callHostedReview<TResult>(
   const target = forgeCredentialTarget({
     repoOwnerExecutionHostId: repo.executionHostId?.trim() || getRepoExecutionHostId(repo)
   })
+  const timeoutMs = 30_000
+  if (target.kind === 'local') {
+    return callRuntimeRpc<TResult>(target, method, params, { timeoutMs, background })
+  }
+  const proof = await runtimeEnvironmentCapabilityProof(
+    target.environmentId,
+    requiredCapability,
+    timeoutMs,
+    { background }
+  )
+  if (!proof.supported) {
+    throw new Error(updateRequired)
+  }
   return callRuntimeRpc<TResult>(target, method, params, {
-    timeoutMs: 30_000,
+    timeoutMs,
     background,
-    ...(target.kind === 'environment' && {
-      paramsForStatus: (status) => {
-        if (!status?.capabilities?.includes(requiredCapability)) {
-          throw new Error(updateRequired)
-        }
-        return params
-      }
-    })
+    expectedEnvironmentPairingRevision: proof.pairingRevision,
+    expectedEnvironmentRuntimeId: proof.runtimeId
   })
 }
 
