@@ -186,6 +186,7 @@ function chainPosixSteps(
     ? anchorScript.slice(0, anchorScript.length - anchorBody.length).trimEnd()
     : '#!/usr/bin/env bash'
   const blocks = shebang ? [shebang] : []
+  const runnerShell = parseSetupScriptShebang(shebang)?.interpreter ?? 'bash'
   if (anchorScript) {
     // Bash rejects an empty ( ), so a comment-only script needs the no-op.
     blocks.push(['(', '  :', anchorBody, ')'].join('\n'))
@@ -193,7 +194,7 @@ function chainPosixSteps(
   for (const step of companionSteps) {
     const checkoutPath = shellSingleQuote(toShellPath(step.checkoutPath))
     // Inside the subshell the script's own shebang is only a comment, so its options need a set.
-    const options = parseSetupScriptShebang(step.script)?.shellOptions ?? []
+    const options = optionsTheRunnerTakes(parseSetupScriptShebang(step.script), runnerShell)
     blocks.push(
       [
         `printf '\\n==> [%s] Running setup script\\n' ${shellSingleQuote(step.displayName)}`,
@@ -208,4 +209,28 @@ function chainPosixSteps(
     )
   }
   return blocks.join('\n\n')
+}
+
+/** The script's options the runner's shell accepts: all from its own shell, else only POSIX flags. */
+function optionsTheRunnerTakes(
+  shebang: ReturnType<typeof parseSetupScriptShebang>,
+  runnerShell: string
+): string[] {
+  if (!shebang || shebang.interpreter === runnerShell) {
+    return shebang?.shellOptions ?? []
+  }
+  const options: string[] = []
+  // Keep the flags POSIX `set` defines; a named option (`-o ksharrays`) may exist in one shell only.
+  for (let index = 0; index < shebang.shellOptions.length; index += 1) {
+    const option = shebang.shellOptions[index] ?? ''
+    const flags = option.slice(1).replace(/[^abefhmnuvxC]/g, '')
+    if (flags) {
+      options.push(option[0] + flags)
+    }
+    // `-o name` / `-euo name`: the name is the next token.
+    if (option.endsWith('o')) {
+      index += 1
+    }
+  }
+  return options
 }

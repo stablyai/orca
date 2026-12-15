@@ -217,6 +217,13 @@ describe('companion-setup-script', () => {
       ])
     })
 
+    // Bash stops at `set -o ksharrays` (a zsh option), so a zsh companion keeps only flags bash takes.
+    it('replays only the options the runner shell accepts from another shell', () => {
+      const chained = chain('#!/bin/bash -e\nexit 0', '#!/bin/zsh -euo ksharrays\nexit 0', 'posix')
+      expect(chained).toContain('\n  set -eu\n')
+      expect(chained).not.toContain('set -euo ksharrays')
+    })
+
     it.each([
       ['#!/bin/bash\nexit 0', 'npm install', 'posix'],
       ['npm install', '#!/bin/bash\nexit 0', 'posix'],
