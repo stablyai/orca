@@ -6,6 +6,7 @@ import {
   serializeCurrentPenState,
   type SavedCursorRegister
 } from '../../../shared/terminal/replay/terminal-serialize-absolute-cursor'
+import { buildTabStopRestoreSequence } from '../../../shared/terminal/replay/terminal-tab-stop-restore'
 
 import type { TerminalModes } from '../protocol/terminal-modes'
 
@@ -79,6 +80,8 @@ function buildTerminalFrameRestoreSequences(
   if (!terminalModes.showCursor) {
     seqs.push('\x1b[?25l')
   }
+  // Alt keeps its own tab stops, which a repaint that skips the frame never redraws; HTS moves the cursor, so restore it after.
+  seqs.push(buildTabStopRestoreSequence(terminal))
   seqs.push(
     buildAbsoluteCursorRestoreSequence(terminal, savedCursor, {
       restoreModesWithoutCursor: true
