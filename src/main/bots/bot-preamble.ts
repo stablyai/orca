@@ -2,7 +2,12 @@
 import { AGENT_STATUS_RULE } from '../../shared/orchestration/mailbox/agent-status-rule'
 import { join } from 'node:path'
 import { isBotAgent, type Bot, type BotAgent } from '../../shared/bot-types'
-import { BOT_MEMORY_INDEX_LINE_CAP, loadedBotMemoryLines } from '../../shared/bot-memory-lines'
+import {
+  BOT_MEMORY_INDEX_LINE_CAP,
+  BOT_MEMORY_SOURCE_SEPARATOR,
+  loadedBotMemoryLines,
+  parseBotMemoryFacts
+} from '../../shared/bot-memory-lines'
 import { fenceQuotedText } from '../../shared/quoted-text-fence'
 import { BOT_QUIET_MARKER } from '../../shared/bot-quiet-result'
 import { BOT_ITEMS_UI_READY } from '../../shared/bot-items-ui'
@@ -164,6 +169,23 @@ export const BOT_APPEND_FIRST_RUN_RULES = firstRunText(APPEND_SOUL_RULE)
 /** Keeps the first `cap` lines and says how many were left out. */
 export function capBotMemoryIndex(text: string, cap = BOT_MEMORY_INDEX_LINE_CAP): string {
   const { lines, omitted } = loadedBotMemoryLines(text, cap)
+  // Keep the full source on disk and once in this prompt. Line numbers refer to the quoted index.
+  if (lines.some((line) => line.includes('another agent; Automation '))) {
+    const firstLine = new Map<string, number>()
+    for (const { line, source } of parseBotMemoryFacts(lines.join('\n'))) {
+      if (!source?.startsWith('another agent; Automation ')) {
+        continue
+      }
+      const first = firstLine.get(source)
+      if (first === undefined) {
+        firstLine.set(source, line + 1)
+        continue
+      }
+      const raw = lines[line]!
+      const end = raw.lastIndexOf(BOT_MEMORY_SOURCE_SEPARATOR) + BOT_MEMORY_SOURCE_SEPARATOR.length
+      lines[line] = `${raw.slice(0, end)}another agent; see line ${first}`
+    }
+  }
   return omitted === 0
     ? lines.join('\n')
     : [
