@@ -29,6 +29,12 @@ export type WorkspaceChatSplit = {
   dividers?: Partial<Record<'columns' | 'rows', readonly number[]>>
 }
 
+export function chatGridSize(layout: WorkspaceChatSplit['layout'], count: number) {
+  const columns =
+    layout === 'horizontal' ? count : layout === 'vertical' ? 1 : Math.ceil(Math.sqrt(count))
+  return { columns, rows: Math.ceil(count / columns) }
+}
+
 export const useWorkspaceChatSplitStore = create<{ split: WorkspaceChatSplit | null }>()(() => ({
   split: null
 }))

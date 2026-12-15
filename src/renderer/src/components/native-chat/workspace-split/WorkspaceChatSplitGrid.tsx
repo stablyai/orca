@@ -3,7 +3,11 @@ import { acquireWebviewsDragPassthrough } from '@/components/browser-pane/host-g
 import { PanelDragHandleBand } from '@/components/pane-resize/PaneSplitResizeHandle'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { useWorkspaceChatSplitStore, type WorkspaceChatSplit } from './workspace-chat-split'
+import {
+  chatGridSize,
+  useWorkspaceChatSplitStore,
+  type WorkspaceChatSplit
+} from './workspace-chat-split'
 
 const SNAP_PX = 6
 
@@ -46,14 +50,7 @@ export function WorkspaceChatSplitGrid({
     setDrag(null)
   }, [])
   useEffect(() => () => releaseDrag.current?.(), [])
-  const count = split.panes.length
-  const columns =
-    split.layout === 'horizontal'
-      ? count
-      : split.layout === 'vertical'
-        ? 1
-        : Math.ceil(Math.sqrt(count))
-  const rows = Math.ceil(count / columns)
+  const { columns, rows } = chatGridSize(split.layout, split.panes.length)
   const x = tracks(columns, split.dividers?.columns, drag?.axis === 'columns' ? drag : null)
   const y = tracks(rows, split.dividers?.rows, drag?.axis === 'rows' ? drag : null)
 

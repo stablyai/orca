@@ -9,6 +9,9 @@ import {
   Rows2,
   X
 } from 'lucide-react'
+import { useDroppable } from '@dnd-kit/core'
+import { ChatGrip, ChatPaneReorder, moveChat } from './ChatPaneReorder'
+import { ChatLayoutMenu } from './ChatLayoutMenu'
 import { WorkspaceChatSplitGrid } from './WorkspaceChatSplitGrid'
 import { Button } from '@/components/ui/button'
 import {
@@ -87,15 +90,19 @@ function useChatSplitActions(
 }
 
 function WorkspaceChatSplitPane({
+  index,
   entry,
   split,
   focusAfterRemovalRef
 }: {
+  index: number
   entry: ShownNativeChatSurfaceEntry
   split: WorkspaceChatSplit
   focusAfterRemovalRef: RefObject<string | null>
 }) {
   const t = useTranslate()
+  const { setNodeRef, isOver, active } = useDroppable({ id: index + 1, disabled: !!split.expanded })
+  const dropping = isOver && active?.id !== index + 1
   const workspaceName = useAppStore((state) => {
     const workspace = state.getKnownWorktreeById(
       entry.worktreeId,
@@ -140,13 +147,27 @@ function WorkspaceChatSplitPane({
     { id: 'remove', icon: X, label: removeLabel, run: remove }
   ]
   return (
-    <section className="@container/chat-pane flex min-h-0 min-w-0 flex-1 flex-col bg-background text-foreground">
+    <section
+      ref={setNodeRef}
+      className="@container/chat-pane flex min-h-0 min-w-0 flex-1 flex-col bg-background text-foreground"
+    >
       <div
         className={cn(
-          'flex shrink-0 items-center justify-center border-b p-1',
+          'relative flex shrink-0 items-center justify-center border-b p-1',
           entry.isFocusedGroup && 'bg-accent'
         )}
       >
+        {dropping && (
+          <span className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-accent text-xs font-medium text-accent-foreground ring-2 ring-inset ring-ring">
+            <span className="@max-[10rem]/chat-pane:hidden">
+              {t('workspaceChatSplit.drop', 'Move to position {{position}}', {
+                position: index + 1
+              })}
+            </span>
+            <span className="@min-[10rem]/chat-pane:hidden">{index + 1}</span>
+          </span>
+        )}
+        {!split.expanded && <ChatGrip split={split} index={index} name={identity} />}
         <Button
           variant="ghost"
           size="xs"
@@ -193,7 +214,7 @@ function WorkspaceChatSplitPane({
                   ref={menuButton}
                   variant="ghost"
                   size="icon-xs"
-                  className="h-8.5 @max-[5rem]/chat-pane:w-full @min-[10rem]/chat-pane:hidden"
+                  className="h-8.5 @max-[5rem]/chat-pane:min-w-0 @max-[5rem]/chat-pane:flex-1 @min-[10rem]/chat-pane:hidden"
                   aria-label={menuLabel}
                 >
                   <Ellipsis />
@@ -219,6 +240,22 @@ function WorkspaceChatSplitPane({
             <DropdownMenuItem onSelect={() => focusWorkspaceChatSplitPane(entry)}>
               <span className="min-w-0 whitespace-normal break-words">{identity}</span>
             </DropdownMenuItem>
+            {!split.expanded && (
+              <>
+                <DropdownMenuItem
+                  disabled={index === 0}
+                  onSelect={() => moveChat(split, index, index - 1)}
+                >
+                  {t('workspaceChatSplit.earlier', 'Move chat earlier')}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={index === split.panes.length - 1}
+                  onSelect={() => moveChat(split, index, index + 1)}
+                >
+                  {t('workspaceChatSplit.later', 'Move chat later')}
+                </DropdownMenuItem>
+              </>
+            )}
             <DropdownMenuSeparator />
             {actions.map(({ id, icon: Icon, label, run }) => (
               <DropdownMenuItem key={id} onSelect={run}>
@@ -320,6 +357,7 @@ export function WorkspaceChatSplitLayout({
             {resetLabel}
           </TooltipContent>
         </Tooltip>
+        <ChatLayoutMenu split={split} />
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
@@ -337,16 +375,19 @@ export function WorkspaceChatSplitLayout({
         </Tooltip>
       </div>
       <WorkspaceChatSplitGrid key={`${split.layout}:${entries.length}`} split={split}>
-        {entries.map((entry) =>
-          entry.isActive ? (
-            <WorkspaceChatSplitPane
-              key={entry.anchorGroupId}
-              entry={entry}
-              split={split}
-              focusAfterRemovalRef={focusAfterRemovalRef}
-            />
-          ) : null
-        )}
+        <ChatPaneReorder split={split}>
+          {entries.map((entry, index) =>
+            entry.isActive ? (
+              <WorkspaceChatSplitPane
+                key={entry.anchorGroupId}
+                index={index}
+                entry={entry}
+                split={split}
+                focusAfterRemovalRef={focusAfterRemovalRef}
+              />
+            ) : null
+          )}
+        </ChatPaneReorder>
       </WorkspaceChatSplitGrid>
     </div>
   )
