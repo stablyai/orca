@@ -9,6 +9,19 @@ const flags = (...names: string[]) => [...CLI_GLOBAL_FLAGS, 'account', 'ref', ..
 
 export const GOOGLE_SHEETS_EDIT_COMMAND_SPECS: CommandSpec[] = [
   {
+    path: ['sheets', 'tab-create'],
+    summary: 'Add a tab to an existing spreadsheet',
+    usage: 'orca sheets tab-create <sheet> <title> [--account <email>] [--json]',
+    allowedFlags: flags('title'),
+    valueFlags: ['title'],
+    positionalArgs: ['ref', 'title'],
+    notes: [
+      ACCOUNT,
+      'Adds an empty tab in the named workbook. Use sheets create to make a separate workbook.'
+    ],
+    examples: ['orca sheets tab-create <sheet> "December report"']
+  },
+  {
     path: ['sheets', 'clear'],
     destructive: true,
     summary: 'Clear cell values while keeping formatting and validation',

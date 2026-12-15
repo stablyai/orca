@@ -33,6 +33,14 @@ function formatEdit(view: SheetsEditView): string {
 }
 
 export const GOOGLE_SHEETS_EDIT_HANDLERS: Record<string, CommandHandler> = {
+  'sheets tab-create': async ({ flags, client, json }) => {
+    const result = await callGoogle<SheetsEditView>(client, 'google.sheets.tabCreate', {
+      ...googleCallParams(flags),
+      ref: getRequiredStringFlag(flags, 'ref'),
+      title: getRequiredStringFlag(flags, 'title')
+    })
+    printResult(result, json, formatEdit)
+  },
   'sheets clear': async ({ flags, client, json }) => {
     const result = await callGoogle<SheetsEditView>(client, 'google.sheets.clear', {
       ...target(flags),

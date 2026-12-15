@@ -22,3 +22,7 @@ const Range = lazyZodSchema(() =>
 const Target = { ...Call, ref: Ref, tab: Tab.optional() }
 
 export const SheetsClearParams = lazyZodSchema(() => z.object({ ...Target, range: Range }))
+
+export const SheetsTabCreateParams = lazyZodSchema(() =>
+  z.object({ ...Call, ref: Ref, title: Tab })
+)

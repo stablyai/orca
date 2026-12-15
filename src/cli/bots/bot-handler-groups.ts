@@ -139,7 +139,7 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
   },
   {
     name: 'google-sheets-edit',
-    keys: ['sheets clear'],
+    keys: ['sheets clear', 'sheets tab-create'],
     load: async () => (await import('../google/google-sheets-edit.js')).GOOGLE_SHEETS_EDIT_HANDLERS
   },
   {

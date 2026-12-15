@@ -975,6 +975,7 @@
     "google.sheets.clear",
     "google.sheets.create",
     "google.sheets.read",
+    "google.sheets.tabCreate",
     "google.sheets.upsert",
     "google.sheets.write",
     "host.declareClient",
