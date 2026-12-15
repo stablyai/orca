@@ -1,0 +1,7 @@
+import { z } from 'zod'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import { GoogleCallParams as Call, GoogleRef as Ref } from './google-call-params'
+
+const Name = lazyZodSchema(() => z.string().trim().min(1).max(1_024))
+
+export const DriveRenameParams = lazyZodSchema(() => z.object({ ...Call, ref: Ref, name: Name }))

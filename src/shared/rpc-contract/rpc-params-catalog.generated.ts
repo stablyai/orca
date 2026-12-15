@@ -595,6 +595,7 @@ import {
   WorkItemsCount,
   WorkItemsList
 } from './github/github-repo-work-item-params'
+import { DriveRenameParams } from './google-drive-actions-params'
 import {
   DocsAppendParams,
   DocsCommentParams,
@@ -2063,6 +2064,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'google.drive.mkdir': DriveMkdirParams,
   'google.drive.move': DriveMoveParams,
   'google.drive.read': DriveReadParams,
+  'google.drive.rename': DriveRenameParams,
   'google.drive.search': DriveSearchParams,
   'google.drive.share': DriveShareParams,
   'google.drive.upload': DriveUploadParams,
