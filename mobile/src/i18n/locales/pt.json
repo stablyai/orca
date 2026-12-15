@@ -8595,9 +8595,7 @@
     },
     "agentSwitch": {
       "title": "Mudar {{name}} para {{agent}}?",
-      "action": "Mudar para {{agent}}",
-      "continueDescription": "O Home Chat de {{name}} continua no {{agent}}. {{agent}} também se torna o padrão para automações, novas threads do Slack, Dar uma olhada, Manutenção da memória e novos chats paralelos.",
-      "staysSame": "Permanece igual: esta conversa, memória, skills, ferramentas e itens. Outros chats e threads do Slack mantêm seu agente."
+      "action": "Mudar para {{agent}}"
     },
     "tools": {
       "add": "Adicionar uma ferramenta",

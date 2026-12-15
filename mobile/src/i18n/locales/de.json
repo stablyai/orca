@@ -8401,9 +8401,7 @@
     },
     "agentSwitch": {
       "title": "{{name}} zu {{agent}} wechseln?",
-      "action": "Zu {{agent}} wechseln",
-      "continueDescription": "Der Home-Chat von {{name}} wird mit {{agent}} fortgesetzt. {{agent}} wird außerdem zum Standard für Automatisierungen, neue Slack-Threads, Umsehen, Gedächtnispflege und neue Nebenchats.",
-      "staysSame": "Bleibt unverändert: diese Unterhaltung, Gedächtnis, Skills, Tools und Elemente. Andere Chats und Slack-Threads behalten ihren Agenten."
+      "action": "Zu {{agent}} wechseln"
     },
     "tools": {
       "add": "Werkzeug hinzufügen",
