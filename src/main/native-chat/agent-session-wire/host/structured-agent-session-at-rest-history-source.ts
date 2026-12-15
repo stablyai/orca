@@ -15,7 +15,7 @@ export type AtRestHistoryFileProof = {
   transcriptPath: string
   size: number
   mtimeMs: number
-  ino: number
+  ino: bigint
   stamp: string
 }
 
@@ -83,30 +83,7 @@ export type AtRestHistoryWriteInput = {
   assertCurrent?: () => void
 }
 
-export type AtRestHistorySourceCache = {
-  begin: (sessionId: string, identityKey: string) => AtRestHistorySourceToken
-  probe: (input: {
-    sessionId: string
-    identityKey: string
-    boundary?: string
-    signal?: AbortSignal
-    assertCurrent?: () => void
-  }) => Promise<AtRestHistoryProbeResult>
-  statAdmittedFile: (
-    transcriptPath: string,
-    signal?: AbortSignal,
-    assertCurrent?: () => void
-  ) => Promise<AtRestHistoryStatResult>
-  commitClean: (token: AtRestHistorySourceToken, input: AtRestHistoryWriteInput) => boolean
-  recordDeclined: (token: AtRestHistorySourceToken, input: AtRestHistoryWriteInput) => boolean
-  recordMissing: (
-    token: AtRestHistorySourceToken,
-    input?: { signal?: AbortSignal; assertCurrent?: () => void }
-  ) => boolean
-  forget: (sessionId: string) => void
-  clear: () => void
-  readonly size: number
-}
+export type AtRestHistorySourceCache = ReturnType<typeof createAtRestHistorySourceCache>
 
 export const buildAtRestHistoryIdentityKey = (id: AtRestHistorySourceIdentity): string =>
   JSON.stringify([
@@ -134,13 +111,13 @@ export const isAtRestHistoryProofRegressed = (
   current: AtRestHistoryFileProof
 ): boolean =>
   current.size < previous.size ||
-  (previous.ino !== 0 && current.ino !== 0 && current.ino !== previous.ino)
+  (previous.ino !== 0n && current.ino !== 0n && current.ino !== previous.ino)
 
 export function createAtRestHistorySourceCache(options?: {
   maxEntries?: number
   negativeCooldownMs?: number
   now?: () => number
-}): AtRestHistorySourceCache {
+}) {
   const maxEntries = options?.maxEntries ?? AT_REST_HISTORY_SOURCE_CACHE_MAX_ENTRIES
   const negativeCooldownMs = options?.negativeCooldownMs ?? AT_REST_HISTORY_NEGATIVE_COOLDOWN_MS
   const now = options?.now ?? (() => Date.now())
@@ -186,16 +163,16 @@ export function createAtRestHistorySourceCache(options?: {
       offset
     })
 
-  const statAdmittedFile: AtRestHistorySourceCache['statAdmittedFile'] = async (
-    transcriptPath,
-    signal,
-    assertCurrent
-  ) => {
+  const statAdmittedFile = async (
+    transcriptPath: string,
+    signal?: AbortSignal,
+    assertCurrent?: () => void
+  ): Promise<AtRestHistoryStatResult> => {
     signal?.throwIfAborted()
     assertCurrent?.()
     let info
     try {
-      const pending = stat(transcriptPath)
+      const pending = stat(transcriptPath, { bigint: true })
       info = signal ? await waitForPromiseWithSignal(pending, signal) : await pending
     } catch (error) {
       signal?.throwIfAborted()
@@ -208,21 +185,16 @@ export function createAtRestHistorySourceCache(options?: {
     if (!info.isFile()) {
       return { kind: 'unavailable', error: new Error('transcript-not-regular-file') }
     }
-    const ino = Number.isFinite(info.ino) ? info.ino : 0
+    const size = Number(info.size)
+    const mtimeMs = Number(info.mtimeNs) / 1_000_000
     return {
       kind: 'found',
-      proof: {
-        transcriptPath,
-        size: info.size,
-        mtimeMs: info.mtimeMs,
-        ino,
-        stamp: `${info.mtimeMs}:${info.size}`
-      }
+      proof: { transcriptPath, size, mtimeMs, ino: info.ino, stamp: `${mtimeMs}:${size}` }
     }
   }
 
   return {
-    begin(sessionId, identityKey) {
+    begin(sessionId: string, identityKey: string): AtRestHistorySourceToken {
       const state = { alive: true }
       let bucket = activeTokens.get(sessionId)
       if (!bucket) {
@@ -249,7 +221,19 @@ export function createAtRestHistorySourceCache(options?: {
       }
     },
 
-    async probe({ sessionId, identityKey, boundary, signal, assertCurrent }) {
+    async probe({
+      sessionId,
+      identityKey,
+      boundary,
+      signal,
+      assertCurrent
+    }: {
+      sessionId: string
+      identityKey: string
+      boundary?: string
+      signal?: AbortSignal
+      assertCurrent?: () => void
+    }): Promise<AtRestHistoryProbeResult> {
       signal?.throwIfAborted()
       assertCurrent?.()
       const cached = entries.get(sessionId)
@@ -283,30 +267,32 @@ export function createAtRestHistorySourceCache(options?: {
     },
 
     statAdmittedFile,
-    commitClean: (token, input) => recordFound('clean', token, input),
-    recordDeclined: (token, input) => recordFound('declined', token, input),
+    commitClean: (token: AtRestHistorySourceToken, input: AtRestHistoryWriteInput) =>
+      recordFound('clean', token, input),
+    recordDeclined: (token: AtRestHistorySourceToken, input: AtRestHistoryWriteInput) =>
+      recordFound('declined', token, input),
 
-    recordMissing(token, input) {
-      if (!canWrite(token, input?.signal, input?.assertCurrent)) {
-        return false
-      }
-      return entries.set(token.sessionId, {
-        kind: 'missing',
-        identityKey: token.identityKey,
-        negativeUntil: now() + negativeCooldownMs,
-        lastCleanProof: preservedCleanProof(token)
-      })
+    recordMissing(
+      token: AtRestHistorySourceToken,
+      input?: { signal?: AbortSignal; assertCurrent?: () => void }
+    ) {
+      return (
+        canWrite(token, input?.signal, input?.assertCurrent) &&
+        entries.set(token.sessionId, {
+          kind: 'missing',
+          identityKey: token.identityKey,
+          negativeUntil: now() + negativeCooldownMs,
+          lastCleanProof: preservedCleanProof(token)
+        })
+      )
     },
 
-    forget(sessionId) {
+    forget(sessionId: string) {
       entries.delete(sessionId)
-      const tokens = activeTokens.get(sessionId)
-      if (tokens) {
-        for (const state of tokens) {
-          state.alive = false
-        }
-        activeTokens.delete(sessionId)
+      for (const state of activeTokens.get(sessionId) ?? []) {
+        state.alive = false
       }
+      activeTokens.delete(sessionId)
     },
 
     clear() {

@@ -145,12 +145,6 @@ export function createClaudeAtRestHistoryReconciler(options?: {
 
         let proof: AtRestHistoryFileProof
         if (probed.kind === 'changed') {
-          if (
-            probed.previousCleanProof &&
-            isAtRestHistoryProofRegressed(probed.previousCleanProof, probed.proof)
-          ) {
-            return
-          }
           proof = probed.proof
         } else {
           const resolved = await resolveAdmittedClaudeTranscriptPath(
@@ -160,11 +154,10 @@ export function createClaudeAtRestHistoryReconciler(options?: {
             controller.signal,
             assertCurrent
           )
-          if (resolved.kind === 'missing') {
-            cache.recordMissing(token, { signal: controller.signal, assertCurrent })
-            return
-          }
-          if (resolved.kind === 'unavailable') {
+          if (resolved.kind !== 'found') {
+            if (resolved.kind === 'missing') {
+              cache.recordMissing(token, { signal: controller.signal, assertCurrent })
+            }
             return
           }
           const statted = await cache.statAdmittedFile(
@@ -172,18 +165,19 @@ export function createClaudeAtRestHistoryReconciler(options?: {
             controller.signal,
             assertCurrent
           )
-          if (statted.kind === 'missing') {
-            cache.recordMissing(token, { signal: controller.signal, assertCurrent })
-            return
-          }
-          if (
-            statted.kind === 'unavailable' ||
-            (probed.previousCleanProof &&
-              isAtRestHistoryProofRegressed(probed.previousCleanProof, statted.proof))
-          ) {
+          if (statted.kind !== 'found') {
+            if (statted.kind === 'missing') {
+              cache.recordMissing(token, { signal: controller.signal, assertCurrent })
+            }
             return
           }
           proof = statted.proof
+        }
+        if (
+          probed.previousCleanProof &&
+          isAtRestHistoryProofRegressed(probed.previousCleanProof, proof)
+        ) {
+          return
         }
 
         let sourceChangedBeforeCommit = false
