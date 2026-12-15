@@ -73,7 +73,7 @@ function hostKeyring(slot: AntigravityCredentialSlot): {
 }
 
 // agy keeps to its token file this long after a keyring timeout, then removes the marker and retries.
-const KEYRING_FALLBACK_MS = 60 * 60_000
+export const KEYRING_FALLBACK_MS = 60 * 60_000
 
 /** agy writes this after a keyring timeout and reads only its file store until it expires. */
 export function antigravityKeyringFallbackMarker(home: string): string {

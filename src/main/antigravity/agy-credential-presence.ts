@@ -1,9 +1,9 @@
 // Whether agy may hold a login here, read without a prompt, so Orca never starts agy where its
 // keyring lookup could raise an unlock dialog.
 
-import { stat } from 'node:fs/promises'
+import { lstat, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { readAntigravityKeyringFallback } from './native-credential-backend'
+import { KEYRING_FALLBACK_MS, readAntigravityKeyringFallback } from './native-credential-backend'
 import {
   antigravityUsesFileStoreAsync,
   reconcileAbandonedAntigravityCredentialSwitch
@@ -66,6 +66,57 @@ const exists = (path: string): Promise<boolean> =>
     () => false
   )
 
+export const KEYRING_MARKER = join('cache', 'antigravity-keyring-unavailable')
+
+/** A chat's agy records its timeout in its own app-data folder. Keep that deadline only
+ *  while the copied file login can cover the locked keychain. */
+export async function keepAgySessionKeyringFallback(
+  input: {
+    userHome: string
+    canonicalAppDataDir: string
+    platform?: NodeJS.Platform
+    isGoogleLogin: boolean
+    env?: NodeJS.ProcessEnv
+  },
+  slotDir: string
+): Promise<boolean> {
+  const { userHome, canonicalAppDataDir, platform = process.platform, env = process.env } = input
+  if (platform !== 'darwin' || !input.isGoogleLogin) {
+    return false
+  }
+  const marker = await lstat(join(slotDir, KEYRING_MARKER)).catch(() => null)
+  if (!marker?.isFile()) {
+    return false
+  }
+  const age = Date.now() - marker.mtimeMs
+  if (
+    age < 0 ||
+    age >= KEYRING_FALLBACK_MS ||
+    (await antigravityUsesFileStoreAsync(env, platform))
+  ) {
+    return false
+  }
+  const canonical = await stat(join(canonicalAppDataDir, KEYRING_MARKER)).catch(() => null)
+  if (canonical && canonical.mtimeMs >= marker.mtimeMs) {
+    return false
+  }
+  const slot = await resolveActiveAntigravitySlot({ userHome, keyringBypassed: false, env })
+  if (slot === 'unreadable') {
+    return false
+  }
+  const name = antigravityTokenFileForSlot(slot)
+  const [source, copy] = await Promise.all([
+    lstat(join(userHome, '.gemini', 'antigravity-cli', name)).catch(() => null),
+    lstat(join(slotDir, name)).catch(() => null)
+  ])
+  if (!copy?.isFile() || !source?.isFile() || source.mtimeMs > marker.mtimeMs) {
+    return false
+  }
+  return (
+    (await readAntigravityMacOSCredentialPresence(macosCredentialTargetForSlot(slot))) === 'locked'
+  )
+}
+
 export async function agyCredentialPresence(
   homePath: string,
   options: AgyCredentialPresenceOptions = {}
@@ -92,8 +143,12 @@ export async function agyCredentialPresence(
     return 'locked'
   }
   const keyringFallback = await readAntigravityKeyringFallback(homePath)
-  // After a keyring timeout agy may use either store, so the ACP readiness probe decides.
-  if (trustKeyringFallbackMarker && keyringFallback) {
+  // After expiry a macOS session probe can prompt again. Check the lock first.
+  if (
+    trustKeyringFallbackMarker &&
+    keyringFallback &&
+    (process.platform !== 'darwin' || keyringFallback === 'active')
+  ) {
     return 'present'
   }
   const tokenPath = join(homePath, '.gemini', 'antigravity-cli', antigravityTokenFileForSlot(slot))

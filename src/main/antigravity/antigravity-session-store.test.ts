@@ -15,7 +15,8 @@ import {
 } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import * as macOSCredentials from './native-macos-credentials'
 import { ANTIGRAVITY_LAUNCH_SPEC } from './antigravity-acp-launch-spec'
 import { resolveAntigravityBrainDir } from './antigravity-brain-paths'
 import { prepareAntigravityCopySlot } from './antigravity-session-store-hooks'
@@ -55,6 +56,68 @@ const installationIdPlatforms =
   process.platform === 'win32' ? (['win32'] as const) : (['darwin', 'win32'] as const)
 
 describe('antigravity per-chat session store', () => {
+  it.skipIf(process.platform === 'win32')(
+    'keeps a chat timeout across restarts only while its file login can cover a locked keychain',
+    async () => {
+      using _clock = vi.spyOn(Date, 'now').mockReturnValue(Date.UTC(2026, 0, 15, 12))
+      using _platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+      const { dataDir, userHome, geminiDir, canonical } = await makeRoot('orca-agy-keyring-')
+      using presence = vi
+        .spyOn(macOSCredentials, 'readAntigravityMacOSCredentialPresence')
+        .mockResolvedValue('locked')
+      const prepare = () =>
+        prepareAntigravitySessionStore({
+          dataDirectory: dataDir,
+          sessionId: 'chat',
+          geminiDir,
+          canonicalAppDataDir: canonical,
+          isOrcaOwnedHome: false,
+          userHome,
+          isGoogleLogin: true,
+          env: {},
+          clearOverrideAuthState: false
+        })
+      await mkdir(canonical, { recursive: true })
+      const token = join(canonical, 'antigravity-oauth-token')
+      await writeFile(token, '{"account":"example"}')
+      const old = new Date('2026-01-15T10:00:00Z')
+      await utimes(token, old, old)
+      const { slotDir } = await prepare()
+      const marker = join(slotDir, 'cache', 'antigravity-keyring-unavailable')
+      await mkdir(join(slotDir, 'cache'), { recursive: true })
+      const stamp = async (time = new Date('2026-01-15T11:59:00Z')) => {
+        await writeFile(marker, '')
+        await utimes(marker, time, time)
+      }
+      await stamp()
+      await stripAntigravitySessionSlotDir(slotDir, userHome)
+      await prepare()
+      expect((await stat(marker)).mtime.toISOString()).toBe('2026-01-15T11:59:00.000Z')
+      const shared = join(canonical, 'cache', 'antigravity-keyring-unavailable')
+      await expect(stat(shared)).rejects.toMatchObject({ code: 'ENOENT' })
+
+      presence.mockResolvedValue('present')
+      await prepare()
+      await expect(stat(marker)).rejects.toMatchObject({ code: 'ENOENT' })
+
+      presence.mockResolvedValue('locked')
+      await stamp(old)
+      await prepare()
+      await expect(stat(marker)).rejects.toMatchObject({ code: 'ENOENT' })
+
+      await stamp()
+      const changed = new Date('2026-01-15T11:59:30Z')
+      await utimes(token, changed, changed)
+      await prepare()
+      await expect(stat(marker)).rejects.toMatchObject({ code: 'ENOENT' })
+
+      await stamp()
+      await rm(token)
+      await prepare()
+      await expect(stat(marker)).rejects.toMatchObject({ code: 'ENOENT' })
+    }
+  )
+
   it('copies only the login slot agy reads on a file-store host, with its flag, and never leaves the other slot behind', async () => {
     const { dataDir, userHome, geminiDir, canonical } = await makeRoot('orca-agy-unified-slot-')
     await mkdir(canonical, { recursive: true })

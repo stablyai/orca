@@ -5,6 +5,8 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as nativeFileCredentials from './native-file-credentials'
 import * as nativeLinuxCredentials from './native-linux-credentials'
+import * as nativeMacOSCredentials from './native-macos-credentials'
+import { agyCredentialPresence } from './agy-credential-presence'
 import { createAntigravityHostCredentialBackend } from './native-credential-backend'
 import { credential } from './native-account-test-fixtures'
 import { parseAntigravityNativeCredential } from './native-credential-codec'
@@ -36,6 +38,17 @@ afterEach(async () => {
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
   await rm(home, { recursive: true, force: true })
+})
+
+it('checks for a locked macOS keychain before probing sessions once the fallback expires', async () => {
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+  vi.spyOn(nativeMacOSCredentials, 'readAntigravityMacOSCredentialPresence').mockResolvedValue(
+    'locked'
+  )
+  await writeAgyLogin(59 * 60_000)
+  expect(await agyCredentialPresence(home, { env: {} })).toBe('present')
+  vi.setSystemTime(NOW + 60_000)
+  expect(await agyCredentialPresence(home, { env: {} })).toBe('locked')
 })
 
 async function writeAgyLogin(markerAgeMs: number | null): Promise<string> {

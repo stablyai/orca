@@ -9,6 +9,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:pat
 import { ANTIGRAVITY_ACP_HOME } from '../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import { nativeChatScratchFolderName } from '../native-chat/conversation-files/native-chat-scratch-folder'
 import { clearStaleAgyOverrideAuthStateAt } from './agy-acp-auth-state'
+import { KEYRING_MARKER, keepAgySessionKeyringFallback } from './agy-credential-presence'
 import { copyAgyLoginIntoAppDataDir } from './agy-login-copy'
 import { antigravitySessionSlotsRoot } from './agy-stranded-login'
 import { isSafeAntigravityConversationId } from './antigravity-brain-paths'
@@ -27,7 +28,6 @@ import {
   withAntigravitySlotTurns
 } from './antigravity-session-slot-lookup'
 
-const KEYRING_MARKER = join('cache', 'antigravity-keyring-unavailable')
 const FB = ['EXDEV', 'EPERM', 'ENOTSUP', 'ENOSYS', 'EACCES'] as const
 const hasCode = (e: unknown, ...c: readonly string[]) =>
   typeof e === 'object' && e !== null && 'code' in e && c.includes(String(e.code))
@@ -274,9 +274,11 @@ export async function prepareAntigravitySessionStore(input: {
     if (login === 'pending') {
       throw new Error('Antigravity is switching accounts; try again in a moment.')
     }
-    await syncCopy(join(canon, KEYRING_MARKER), join(slotDir, KEYRING_MARKER), plat, true).catch(
-      () => undefined
-    )
+    if (!login || !(await keepAgySessionKeyringFallback(input, slotDir).catch(() => false))) {
+      await syncCopy(join(canon, KEYRING_MARKER), join(slotDir, KEYRING_MARKER), plat, true).catch(
+        () => undefined
+      )
+    }
     if (input.clearOverrideAuthState) {
       await clearStaleAgyOverrideAuthStateAt(join(slotDir, 'cache', 'acp-auth-state.json'))
     }
