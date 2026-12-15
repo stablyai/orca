@@ -47,7 +47,7 @@ export const PROMPT_LIFECYCLE_SCENARIOS: readonly ConformanceScenario[] = [
     group: 'prompts',
     title: 'open prompt card closes when answered in Orca',
     needs: ['buttons', 'edit'],
-    fallback: 'prompts.typed-code-fallback',
+    fallback: 'prompts.answered-in-orca-rejects-chat-reply',
     steps: [
       {
         kind: 'inbound_message',
@@ -79,7 +79,7 @@ export const PROMPT_LIFECYCLE_SCENARIOS: readonly ConformanceScenario[] = [
     group: 'prompts',
     title: 'open prompt card closes when superseded by a newer prompt',
     needs: ['buttons', 'edit'],
-    fallback: 'prompts.typed-code-fallback',
+    fallback: 'prompts.replaced-rejects-old-reply',
     steps: [
       {
         kind: 'inbound_message',
@@ -117,7 +117,7 @@ export const PROMPT_LIFECYCLE_SCENARIOS: readonly ConformanceScenario[] = [
     group: 'prompts',
     title: 'open prompt card closes when its turn ends',
     needs: ['buttons', 'edit'],
-    fallback: 'prompts.typed-code-fallback',
+    fallback: 'prompts.turn-end-rejects-chat-reply',
     steps: [
       {
         kind: 'inbound_message',

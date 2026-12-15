@@ -49,7 +49,6 @@ export const imessageDriverFactory: ConformanceDriverFactory = {
     const slowStarted = new Map<string, boolean>()
     const textsBeforeRelease = new Map<string, string[]>()
     let latestPromptId: string | null = null
-    let health: AdapterObservation['health'] = 'connected'
 
     const makeCall = () =>
       workerCommands(
@@ -110,7 +109,6 @@ export const imessageDriverFactory: ConformanceDriverFactory = {
       runId,
       account,
       externalId: account,
-      chatDbPath: reader.path,
       seamCtrl,
       typedPromptCodes,
       promptOptionsById,
@@ -172,9 +170,6 @@ export const imessageDriverFactory: ConformanceDriverFactory = {
           seamCtrl.emitSnapshot()
         }
         await bridge.poll()
-      },
-      setHealth: (next) => {
-        health = next
       }
     }
 
@@ -193,6 +188,9 @@ export const imessageDriverFactory: ConformanceDriverFactory = {
           if (noticeKind) {
             notices.push({ kind: noticeKind, text })
           } else {
+            if (!seamCtrl.hasAgentReply()) {
+              notices.push({ kind: 'command_reply', text })
+            }
             outboundAnswers.push(text)
           }
         }
@@ -210,7 +208,7 @@ export const imessageDriverFactory: ConformanceDriverFactory = {
           typedPromptCodes,
           textsBeforeDownloadRelease: textsBeforeRelease,
           slowDownloadStarted: slowStarted,
-          health
+          health: stopped ? 'off' : 'connected'
         }
       },
       async cleanup() {

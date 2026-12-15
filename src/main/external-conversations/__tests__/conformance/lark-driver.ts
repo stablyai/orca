@@ -197,9 +197,15 @@ export const larkDriverFactory: ConformanceDriverFactory = {
       capabilities: DESKTOP_CAPABILITIES.lark,
       runStep: (step) => runLarkStep(stepCtx, step),
       async observe() {
-        const wsState = service.wsManager.getConnectionState(LARK_APP_SCOUT)
+        const wsState: string = service.wsManager.getConnectionState(LARK_APP_SCOUT)
         const health =
-          wsState === 'connected' ? 'connected' : wsState === 'failed' ? 'failed' : 'off'
+          wsState === 'conflict'
+            ? 'conflict'
+            : wsState === 'connected'
+              ? 'connected'
+              : wsState === 'failed'
+                ? 'failed'
+                : 'off'
         return buildLarkObservation(server.ops, server.reactions, seamCtrl, {
           uploadedPayloads,
           deletedReactionCount: () => deletedReactions,

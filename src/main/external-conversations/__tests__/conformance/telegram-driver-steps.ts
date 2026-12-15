@@ -127,13 +127,7 @@ export async function runTelegramStep(ctx: TelegramStepContext, step: ScenarioSt
               raisedBy: step.raisedBy ?? 'conversation'
             }
       ctx.pendingPromptMeta.set(step.promptId, { summary: step.summary, options: step.options })
-      if (step.nextPrompt) {
-        ctx.pendingPromptMeta.set(step.nextPrompt.promptId, {
-          summary: step.nextPrompt.summary,
-          options: step.nextPrompt.options
-        })
-      }
-      ctx.seamCtrl.registerPrompt(externalId, prompt, step.nextPrompt)
+      ctx.seamCtrl.registerPrompt(externalId, prompt)
       ctx.seamCtrl.emit({
         kind: 'prompt',
         conversation: { source: 'telegram', externalId },
@@ -171,7 +165,7 @@ export async function runTelegramStep(ctx: TelegramStepContext, step: ScenarioSt
       break
     }
     case 'agent_refuse_prompt_answer':
-      ctx.seamCtrl.refusePromptAnswer(step.promptId)
+      ctx.seamCtrl.refusePromptAnswer(step.promptId, step.once)
       break
     case 'inbound_stop_action':
       await runTelegramStopAction(ctx, step)

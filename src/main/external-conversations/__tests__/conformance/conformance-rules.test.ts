@@ -5,6 +5,7 @@ import type { AdapterObservation, ConformanceDriverFactory, ConformanceScenario 
 import { KNOWN_GAPS } from './known-gaps'
 import { runConformanceScenario, validateConformanceCatalog } from './runner'
 import { CONFORMANCE_SCENARIOS } from './scenarios'
+import { telegramDriverFactory } from './telegram-driver'
 
 function emptyObservation(overrides: Partial<AdapterObservation> = {}): AdapterObservation {
   return {
@@ -145,5 +146,33 @@ describe('Connector conformance catalog and enforcement rules (section 5.2)', ()
         ]
       )
     ).rejects.toThrow(/already capability-skipped/)
+  })
+
+  it('observes real command_reply notices on a connector command so command gaps flip to "remove me"', async () => {
+    const startCommand: ConformanceScenario = {
+      id: 'synthetic.telegram-start',
+      group: 'commands',
+      title: '/start replies without starting a turn',
+      steps: [
+        {
+          kind: 'inbound_message',
+          id: 'm1',
+          actor: 'owner',
+          place: { kind: 'dm', actor: 'owner' },
+          text: '/start'
+        }
+      ],
+      expect: [
+        { kind: 'seam_message_count', count: 0 },
+        { kind: 'outbound_notice', noticeKind: 'command_reply', count: 1 }
+      ]
+    }
+    const result = await runConformanceScenario(
+      telegramDriverFactory,
+      startCommand,
+      [startCommand],
+      []
+    )
+    expect(result.outcome).toBe('passed')
   })
 })

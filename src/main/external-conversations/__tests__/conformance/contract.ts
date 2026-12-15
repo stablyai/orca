@@ -44,12 +44,6 @@ export type ScenarioStep =
       summary: string
       options: readonly PromptOptionSpec[]
       raisedBy?: 'conversation' | 'orca'
-      nextPrompt?: {
-        promptId: string
-        tool: string
-        summary: string
-        options: readonly PromptOptionSpec[]
-      }
     }
   | {
       kind: 'agent_prompt_answered_in_orca'
@@ -61,6 +55,7 @@ export type ScenarioStep =
       kind: 'agent_refuse_prompt_answer'
       promptId: string
       reason: 'prompt_not_pending'
+      once?: boolean
     }
   | {
       kind: 'inbound_prompt_action'

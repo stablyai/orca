@@ -23,13 +23,6 @@ import type {
 import type { RecordedSeamAnswer, RecordedSeamCancel, RecordedSeamMessage } from './contract'
 import { createStubJournal } from './stub-journal'
 
-export type StubPromptNext = {
-  promptId: string
-  tool: string
-  summary: string
-  options: readonly { id: string; label: string }[]
-}
-
 export type StubSeamController = {
   readonly seam: ExternalConversationSeam
   readonly journal: ConnectorReplyJournal
@@ -37,11 +30,12 @@ export type StubSeamController = {
   readonly answers: RecordedSeamAnswer[]
   readonly cancels: RecordedSeamCancel[]
   readonly rows: JournalConnectorReplyRow[]
+  hasAgentReply(): boolean
   emit(event: ConversationEvent): void
   emitSnapshot(): void
-  registerPrompt(externalId: string, prompt: ConnectorPrompt, nextPrompt?: StubPromptNext): void
+  registerPrompt(externalId: string, prompt: ConnectorPrompt): void
   markPromptAnsweredInOrca(externalId: string, promptId: string, answeredWith: string): void
-  refusePromptAnswer(promptId: string): void
+  refusePromptAnswer(promptId: string, once?: boolean): void
   setTurnRunning(externalId: string, turnId: number | null): void
   fillAnswer(input: {
     source: ConnectorSource
@@ -72,14 +66,20 @@ export function createStubSeam(source: ConnectorSource, now: () => number): Stub
   const receipts = new Set<string>()
   const activeTurnByExternalId = new Map<string, number>()
   const pendingPromptByExternalId = new Map<string, ConnectorPrompt>()
-  const nextPromptAfterAnswer = new Map<string, { externalId: string; next: StubPromptNext }>()
   const refusedPrompts = new Set<string>()
+  const refusedOncePrompts = new Set<string>()
   const messages: RecordedSeamMessage[] = []
   const answers: RecordedSeamAnswer[] = []
   const cancels: RecordedSeamCancel[] = []
-  const journalCtrl = createStubJournal(now)
+  let agentReplyOccurred = false
+  const journalCtrl = createStubJournal(now, () => {
+    agentReplyOccurred = true
+  })
 
   const emit = (event: ConversationEvent): void => {
+    if (event.kind === 'turn-ended' && event.lastAssistantMessage?.trim()) {
+      agentReplyOccurred = true
+    }
     for (const listener of listeners) {
       listener(event)
     }
@@ -178,6 +178,10 @@ export function createStubSeam(source: ConnectorSource, now: () => number): Stub
       promptId: string,
       answer: string | ConnectorAnswer
     ): Promise<Delivery> => {
+      if (refusedOncePrompts.has(promptId)) {
+        refusedOncePrompts.delete(promptId)
+        return { outcome: 'refused', reason: 'prompt_not_pending' }
+      }
       if (refusedPrompts.has(promptId)) {
         return { outcome: 'refused', reason: 'prompt_not_pending' }
       }
@@ -185,27 +189,6 @@ export function createStubSeam(source: ConnectorSource, now: () => number): Stub
       answers.push({ externalId: key.externalId, promptId, optionId })
       if (pendingPromptByExternalId.get(key.externalId)?.promptId === promptId) {
         pendingPromptByExternalId.delete(key.externalId)
-      }
-      const follow = nextPromptAfterAnswer.get(promptId)
-      if (follow) {
-        nextPromptAfterAnswer.delete(promptId)
-        const nextPrompt: ConnectorPrompt = {
-          kind: 'approval',
-          promptId: follow.next.promptId,
-          tool: follow.next.tool,
-          summary: follow.next.summary,
-          options: [...follow.next.options],
-          raisedBy: 'conversation'
-        }
-        pendingPromptByExternalId.set(follow.externalId, nextPrompt)
-        const chat = linked.get(follow.externalId)
-        emit({
-          kind: 'prompt',
-          conversation: { source, externalId: follow.externalId },
-          worktreeId: chat?.worktreeId ?? 'ws-conformance',
-          paneKey: `pane:${chat?.sessionId ?? 'sess_1'}`,
-          prompt: nextPrompt
-        })
       }
       return { outcome: 'accepted' }
     },
@@ -231,13 +214,11 @@ export function createStubSeam(source: ConnectorSource, now: () => number): Stub
     answers,
     cancels,
     rows: journalCtrl.rows,
+    hasAgentReply: () => agentReplyOccurred,
     emit,
     emitSnapshot,
-    registerPrompt(externalId, prompt, nextPrompt) {
+    registerPrompt(externalId, prompt) {
       pendingPromptByExternalId.set(externalId, prompt)
-      if (nextPrompt) {
-        nextPromptAfterAnswer.set(prompt.promptId, { externalId, next: nextPrompt })
-      }
     },
     markPromptAnsweredInOrca(externalId, promptId, answeredWith) {
       if (pendingPromptByExternalId.get(externalId)?.promptId === promptId) {
@@ -254,8 +235,12 @@ export function createStubSeam(source: ConnectorSource, now: () => number): Stub
         answeredWith
       })
     },
-    refusePromptAnswer(promptId) {
-      refusedPrompts.add(promptId)
+    refusePromptAnswer(promptId, once = false) {
+      if (once) {
+        refusedOncePrompts.add(promptId)
+      } else {
+        refusedPrompts.add(promptId)
+      }
     },
     setTurnRunning(externalId, turnId) {
       if (turnId === null) {

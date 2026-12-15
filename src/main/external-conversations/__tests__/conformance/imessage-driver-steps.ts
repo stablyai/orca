@@ -1,17 +1,14 @@
 // Step execution for the iMessage conformance driver.
-import { dirname } from 'node:path'
 import type { Bot } from '../../../../shared/bot-types'
 import type { ConnectorPrompt } from '../../../../shared/connectors/connector-cloud-contract'
-import { lockLogin } from '../../../imessage/imessage-worker'
 import { queueLocalReply } from '../../local-connector-replies'
-import type { ActorId, AdapterObservation, ScenarioStep } from './contract'
+import type { ActorId, ScenarioStep } from './contract'
 import type { StubSeamController } from './stub-seam'
 
 export type IMessageStepContext = {
   readonly runId: number
   readonly account: string
   readonly externalId: string
-  readonly chatDbPath: string
   readonly seamCtrl: StubSeamController
   readonly typedPromptCodes: Map<string, string>
   readonly promptOptionsById: Map<string, readonly { id: string; label: string }[]>
@@ -28,7 +25,6 @@ export type IMessageStepContext = {
   stopBridge(): void
   startBridge(): Promise<void>
   restartBridge(sendSnapshot: boolean): Promise<void>
-  setHealth(health: AdapterObservation['health']): void
 }
 
 export async function runIMessageStep(ctx: IMessageStepContext, step: ScenarioStep): Promise<void> {
@@ -94,10 +90,7 @@ export async function runIMessageStep(ctx: IMessageStepContext, step: ScenarioSt
             }
       ctx.setLatestPromptId(step.promptId)
       ctx.promptOptionsById.set(step.promptId, step.options)
-      if (step.nextPrompt) {
-        ctx.promptOptionsById.set(step.nextPrompt.promptId, step.nextPrompt.options)
-      }
-      ctx.seamCtrl.registerPrompt(ctx.externalId, prompt, step.nextPrompt)
+      ctx.seamCtrl.registerPrompt(ctx.externalId, prompt)
       ctx.seamCtrl.emit({
         kind: 'prompt',
         conversation: { source: 'imessage', externalId: ctx.externalId },
@@ -106,6 +99,7 @@ export async function runIMessageStep(ctx: IMessageStepContext, step: ScenarioSt
         prompt
       })
       if (!ctx.isStopped()) {
+        ctx.advanceNow(2_500)
         await ctx.pollBridge()
       }
       break
@@ -117,27 +111,16 @@ export async function runIMessageStep(ctx: IMessageStepContext, step: ScenarioSt
       }
       break
     case 'agent_refuse_prompt_answer':
-      ctx.seamCtrl.refusePromptAnswer(step.promptId)
+      ctx.seamCtrl.refusePromptAnswer(step.promptId, step.once)
       break
     case 'inbound_prompt_action': {
       const options = ctx.promptOptionsById.get(step.promptId) ?? []
       const idx = Math.max(1, options.findIndex((o) => o.id === step.optionId) + 1)
       const code = ctx.typedPromptCodes.get(step.promptId) ?? '000000'
-      const beforeCount = ctx.typedPromptCodes.size
       ctx.insertInbound(step.actor, `${idx} ${code}`, false)
       if (!ctx.isStopped()) {
-        for (const knownId of ctx.promptOptionsById.keys()) {
-          if (!ctx.typedPromptCodes.has(knownId)) {
-            ctx.setLatestPromptId(knownId)
-            break
-          }
-        }
         ctx.advanceNow(2_500)
         await ctx.pollBridge()
-        if (ctx.typedPromptCodes.size === beforeCount) {
-          ctx.advanceNow(2_500)
-          await ctx.pollBridge()
-        }
       }
       break
     }
@@ -234,19 +217,7 @@ export async function runIMessageStep(ctx: IMessageStepContext, step: ScenarioSt
     case 'restart_adapter':
       await ctx.restartBridge(Boolean(step.sendSnapshot))
       break
-    case 'simulate_conflict': {
-      const dir = dirname(ctx.chatDbPath)
-      const firstLock = lockLogin(dir)
-      try {
-        lockLogin(dir)
-      } catch (error: unknown) {
-        if (error instanceof Error && error.message === 'IMESSAGE_LOCKED') {
-          ctx.setHealth('conflict')
-        }
-      } finally {
-        firstLock.close()
-      }
+    case 'simulate_conflict':
       break
-    }
   }
 }

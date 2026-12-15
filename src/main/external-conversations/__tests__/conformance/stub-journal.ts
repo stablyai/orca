@@ -44,7 +44,7 @@ export type StubJournalController = {
   clearOwedDeliveries(account: string): void
 }
 
-export function createStubJournal(now: () => number): StubJournalController {
+export function createStubJournal(now: () => number, onFilled?: () => void): StubJournalController {
   const rows: JournalConnectorReplyRow[] = []
   let failSentOnce = false
   let failEnqueueOnce = false
@@ -82,6 +82,7 @@ export function createStubJournal(now: () => number): StubJournalController {
         failEnqueueOnce = false
         throw new Error('transient_sqlite_busy')
       }
+      onFilled?.()
       const exists = rows.some(
         (row) => row.account === entry.account && row.deliveryId === entry.deliveryId
       )
@@ -138,6 +139,7 @@ export function createStubJournal(now: () => number): StubJournalController {
       })
     },
     fillAnswer(input) {
+      onFilled?.()
       if (input.failJournalSentOnce) {
         failSentOnce = true
       }
@@ -183,6 +185,7 @@ export function createStubJournal(now: () => number): StubJournalController {
       failEnqueueOnce = true
     },
     enqueueOfflineReport(input) {
+      onFilled?.()
       const deliveryId = `${LOCAL_REPORT_DELIVERY_PREFIX}${input.turnId.toString(36).padStart(9, '0')}${input.replyId}`
       rows.push({
         account: input.account,

@@ -137,7 +137,7 @@ export async function runLarkStep(ctx: LarkStepContext, step: ScenarioStep): Pro
               options: [...step.options],
               raisedBy: step.raisedBy ?? 'conversation'
             }
-      ctx.seamCtrl.registerPrompt(externalId, prompt, step.nextPrompt)
+      ctx.seamCtrl.registerPrompt(externalId, prompt)
       ctx.seamCtrl.emit({
         kind: 'prompt',
         conversation: { source: 'lark', externalId },
@@ -177,7 +177,7 @@ export async function runLarkStep(ctx: LarkStepContext, step: ScenarioStep): Pro
       break
     }
     case 'agent_refuse_prompt_answer':
-      ctx.seamCtrl.refusePromptAnswer(step.promptId)
+      ctx.seamCtrl.refusePromptAnswer(step.promptId, step.once)
       break
     case 'inbound_stop_action': {
       const statusOps = ctx.server.ops.filter(

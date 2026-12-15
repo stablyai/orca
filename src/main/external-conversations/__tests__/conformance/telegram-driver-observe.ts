@@ -100,6 +100,9 @@ export function buildTelegramObservation(
     if (noticeKind) {
       notices.push({ kind: noticeKind, text: rec.text })
     } else if (rec.text.trim()) {
+      if (!seam.hasAgentReply()) {
+        notices.push({ kind: 'command_reply', text: rec.text })
+      }
       outboundAnswers.push(rec.text)
     }
   }

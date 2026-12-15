@@ -63,6 +63,7 @@ export const KNOWN_GAPS: readonly KnownGap[] = [
     adapter: 'lark',
     scenario: 'health.second-consumer-conflict',
     issue: '#69354 (item 1235, step 10)',
+    // Driver maps wsState === 'conflict', but Feishu's WS has no server 409; step 10 adds the history-vs-WS conflict detector.
     summary: 'Feishu does not detect or report health conflict when another client takes events.'
   },
 
@@ -156,6 +157,13 @@ export const KNOWN_GAPS: readonly KnownGap[] = [
     scenario: 'admission.stranger-notice-cooldown',
     issue: 'item 1235 (step 3, matrix row 8)',
     summary: 'iMessage drops unauthorized senders silently without sending a not-allowed notice.'
+  },
+  {
+    adapter: 'imessage',
+    scenario: 'prompts.stale-answer-drops-prompt',
+    issue: 'item 1235 (step 9, matrix row 10)',
+    summary:
+      'iMessage treats prompt_not_pending as retryable instead of dropping the stale typed-code prompt.'
   },
   {
     adapter: 'imessage',

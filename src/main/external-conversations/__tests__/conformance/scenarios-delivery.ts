@@ -142,7 +142,7 @@ export const DELIVERY_SCENARIOS: readonly ConformanceScenario[] = [
   {
     id: 'delivery.worker-report-survives-stop',
     group: 'delivery',
-    title: 'worker report whose outbox write transiently fails is not dropped on restart',
+    title: 'worker report still posts when outbox enqueue transiently fails before restart',
     steps: [
       {
         kind: 'inbound_message',

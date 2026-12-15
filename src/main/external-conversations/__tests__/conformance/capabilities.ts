@@ -22,6 +22,8 @@ export type ChatCapabilities = {
   textLimit: number
   commandMenu: boolean
   holdsOffline: 'platform' | 'cloud' | 'none'
+  /** False when the connector reads a single local database with no remote consumer that can steal events. */
+  remoteConsumer: boolean
 }
 
 export type CapabilityNeed =
@@ -36,6 +38,7 @@ export type CapabilityNeed =
   | 'hearsBots'
   | 'fileIn'
   | 'fileOut'
+  | 'remoteConsumer'
 
 const MAX_DESKTOP_FILE_BYTES = 20 * 1024 * 1024
 
@@ -64,7 +67,8 @@ export const DESKTOP_CAPABILITIES: Record<AdapterId, ChatCapabilities> = {
     textLimit: 24_576,
     commandMenu: true,
     // Feishu long-connection pushes require a 3 s ACK; offline retention when closed is not verified.
-    holdsOffline: 'none'
+    holdsOffline: 'none',
+    remoteConsumer: true
   },
   telegram: {
     buttons: true,
@@ -89,7 +93,8 @@ export const DESKTOP_CAPABILITIES: Record<AdapterId, ChatCapabilities> = {
     sendIdempotency: 'none',
     textLimit: 4_096,
     commandMenu: true,
-    holdsOffline: 'platform'
+    holdsOffline: 'platform',
+    remoteConsumer: true
   },
   imessage: {
     // Platform rule: Messages.app scripting dictionary (`sdef /System/Applications/Messages.app`) exposes only `send`.
@@ -122,7 +127,9 @@ export const DESKTOP_CAPABILITIES: Record<AdapterId, ChatCapabilities> = {
     textLimit: 4_096,
     // Platform rule: Messages.app has no bot slash command menu.
     commandMenu: false,
-    holdsOffline: 'platform'
+    holdsOffline: 'platform',
+    // Platform boundary: reads local macOS chat.db on one machine; no second remote consumer can steal events (matrix row 33 n/a).
+    remoteConsumer: false
   }
 }
 
@@ -150,6 +157,8 @@ export function satisfiesNeed(can: ChatCapabilities, need: CapabilityNeed): bool
       return can.fileIn !== null
     case 'fileOut':
       return can.fileOut
+    case 'remoteConsumer':
+      return can.remoteConsumer
   }
 }
 

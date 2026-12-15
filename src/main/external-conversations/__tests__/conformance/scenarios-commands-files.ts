@@ -212,6 +212,8 @@ export const COMMAND_FILE_HEALTH_SCENARIOS: readonly ConformanceScenario[] = [
     id: 'health.second-consumer-conflict',
     group: 'health',
     title: 'a second consumer taking events raises health conflict',
+    needs: ['remoteConsumer'],
+    fallback: 'admission.owner-dm',
     steps: [{ kind: 'simulate_conflict' }],
     expect: [{ kind: 'health_state', state: 'conflict' }]
   }

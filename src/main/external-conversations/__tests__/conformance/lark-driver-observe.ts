@@ -108,6 +108,9 @@ export function buildLarkObservation(
       if (noticeKind) {
         notices.push({ kind: noticeKind, text })
       } else if (text.trim()) {
+        if (!seam.hasAgentReply()) {
+          notices.push({ kind: 'command_reply', text })
+        }
         outboundAnswers.push(text)
       }
       continue
