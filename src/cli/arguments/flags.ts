@@ -21,8 +21,9 @@ export function getOptionalImageFormatFlag(
   flags: Map<string, string | boolean>,
   name: string
 ): 'png' | 'jpeg' | undefined {
-  // Why: browser screenshots used to take any value, so keep `jpg` and uppercase spellings working.
-  const format = getOptionalStringFlag(flags, name)?.toLowerCase()
+  // Why: an empty --format (unset shell var) must fail like --button, not silently become PNG (#53262).
+  // Keep `jpg` and uppercase spellings working for older screenshot callers.
+  const format = getOptionalStringFlagAllowingEmpty(flags, name)?.toLowerCase()
   if (format === undefined || format === 'png' || format === 'jpeg') {
     return format
   }
