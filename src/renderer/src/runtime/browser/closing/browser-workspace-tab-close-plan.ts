@@ -4,6 +4,7 @@ import {
   isLiveEnvironment,
   type RuntimeEnvironmentCatalogState
 } from '../../web-session-tabs-sync/identity/mirror-row-ownership'
+import { isRemovedRuntimeEnvironmentId } from '@/store/host-catalog/removed-runtime-host-rows'
 
 export type BrowserWorkspaceTabCloseState = Pick<
   AppState,
@@ -17,7 +18,7 @@ function isKnownEnvironment(state: BrowserWorkspaceTabCloseState, environmentId:
   return (
     isLiveEnvironment(state, environmentId) ||
     (state.runtimeEnvironmentCatalogHydrated === false &&
-      !state.removedRuntimeEnvironmentIds?.has(environmentId))
+      !isRemovedRuntimeEnvironmentId(environmentId, state.removedRuntimeEnvironmentIds))
   )
 }
 

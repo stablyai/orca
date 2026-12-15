@@ -1,3 +1,4 @@
+import { useOriginalFolderProject } from '../folder-workspaces/use-original-folder-project'
 import { useMemo } from 'react'
 import { useAppStore } from '@/store'
 import { useRepoById } from '@/store/repos/use-repository-catalog'
@@ -76,6 +77,7 @@ export function useRightSidebarActivityItems({
     (activeWorktree?.taskFolderMembers?.some((member) => member.kind === 'git') ?? false)
   const isFolder =
     isFolderWorkspace || (activeRepo ? isFolderRepo(activeRepo) && !hasMultiRepoGitMembers : false)
+  const hasProjectOverview = !!useOriginalFolderProject(activeRepo, activeWorktree)
   const bot = useBotForWorkspace(isFolderWorkspace ? physicalActiveWorktreeId : null)
   const isBot = bot !== null
   const group = useBotGroupForWorkspace(isFolderWorkspace ? physicalActiveWorktreeId : null)
@@ -169,6 +171,7 @@ export function useRightSidebarActivityItems({
     () =>
       withDistinctPluginPanelNames(
         getVisibleRightSidebarActivityItems(activityItems, {
+          hasProjectOverview,
           isFolder,
           isFolderWorkspace,
           hasRemoteHost,
@@ -180,6 +183,7 @@ export function useRightSidebarActivityItems({
       ),
     [
       activityItems,
+      hasProjectOverview,
       isFolder,
       isFolderWorkspace,
       hasRemoteHost,

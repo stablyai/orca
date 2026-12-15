@@ -21,6 +21,7 @@ import type {
   StructuredAgentSessionRequestFailure
 } from '../observations/structured-agent-session-request-failures'
 import type { StructuredAgentSessionCommandHandoverContext } from '../operations/structured-agent-session-command-turn'
+import type { ProviderSwitchedHook } from '../operations/structured-agent-session-provider-switch-commit'
 import type { StructuredAgentSessionAcquireAborts } from '../startup/structured-agent-session-acquire-aborts'
 import type { StructuredAgentSessionDeliveryOrder } from '../delivery/structured-agent-session-delivery-order'
 import type { StructuredAgentSessionRanRecorder } from '../options/structured-agent-session-ran-options'
@@ -170,10 +171,7 @@ export type StructuredAgentSessionEndedChild = StructuredAgentSessionProviderChi
 export type StructuredAgentSessionHostSession = {
   workChanged?: () => void
   activityRead?: Promise<void>
-  switchCommand?: {
-    invocationId: string
-    completion: Promise<AgentSessionSwitchResult>
-  }
+  switchCommand?: { invocationId: string; completion: Promise<AgentSessionSwitchResult> }
   /** Enter only through session-map set, which binds delivery. */
   readonly journal: AgentSessionJournal
   params: AgentSessionAttachParams
@@ -289,6 +287,8 @@ export type StructuredAgentSessionHostDeps = {
   onIdleProviderDeath?: (death: StructuredAgentSessionIdleDeath) => void
   /** A person's close ended a running provider; must not throw. */
   onUserClosedProvider?: (closed: { sessionId: string; fence: number }) => void
+  /** A chat's provider switched on disk; failures are caught and logged so switching never breaks. */
+  onProviderSwitched?: ProviderSwitchedHook
   onChildEnded?: (sessionId: string) => Promise<void>
   /** Every committed journal batch, after request-failure observation; must not throw. */
   observeCommittedRows?: (
@@ -307,6 +307,8 @@ export type StructuredAgentSessionHostDeps = {
   modelCatalog?: AgentModelCatalogService
   /** A tool-free run (`toolFreeSession`) launches asking, whatever its chat chose. */
   toolFreeSession?: (sessionId: string) => boolean
+  /** An ephemeral session saves no provider history on disk, so usage-limit auto-continue skips it. */
+  ephemeralSession?: (sessionId: string) => boolean
   /** True when the session may fall back to Ask after failing only Auto's CLI version gate. */
   autoVersionFallback?: (agent: string, installed: string, min: string, id: string) => boolean
   /** The account home a start of this chat would launch under now, read without side effects;
@@ -345,11 +347,7 @@ export type StructuredAgentSessionHostDeps = {
 
 /** Whether a turn of this session that ended with this outcome is no news. */
 /** `usageLimited`: the turn ended at the agent's usage limit. */
-export type QuietTurnEnd = (
-  sessionId: string,
-  outcome: 'success' | 'failure',
-  usageLimited?: boolean
-) => boolean
+export type QuietTurnEnd = (id: string, out: 'success' | 'failure', ul?: boolean) => boolean
 
 export type SetUserConversationName = StructuredAgentSessionConversationNaming['setUserName']
 
@@ -367,7 +365,8 @@ export type StructuredAgentSessionConversationNaming = {
   /** Saves the user's name for the chat; null when the host has no such chat. `name` is what the
    *  chat is called afterwards, which differs from the request when a legacy alias was refused. */
   setUserName: SetAgentSessionUserName
-  /** Applies an automatic provider title unless auto-naming is off or a user, worker, or bot/Home chat owns the name. */
+  /** Applies an automatic provider title unless auto-naming is off, the chat is user-named or a person's bot
+   *  Home (its /clear successors included), or a worker owns the name; a bot's other chats take it. */
   setProviderName: (sessionId: string, name: string) => Promise<boolean>
 }
 

@@ -40,7 +40,8 @@ const RunSchema = lazyZodSchema(() =>
     asleep: z.literal(true).optional(),
     usageLimited: z
       .object({ resetsAt: z.number().optional(), accountId: z.string().max(200).optional() })
-      .optional()
+      .optional(),
+    ephemeral: z.literal(true).optional()
   })
 )
 

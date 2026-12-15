@@ -84,6 +84,7 @@ export type AutomaticSwitchTerminalAdapter = {
   limit?(row: AgentStatusIpcPayload, now: number): AutomaticSwitchTerminalLimit | null
   paneAccount(pane: AutomaticSwitchTerminalPane): string | null | undefined
   hostAccount(): string | null
+  noteOffHostLimit?(accountId: string | null, resetAt: number, now: number): void
   isAccountSpent?(
     accountId: string | null,
     cooldowns: Readonly<Record<string, number>> | undefined,
@@ -114,7 +115,7 @@ export type AutomaticSwitchAdapter = {
   /** Returns the currently selected host account id when `cutId` is eligible for an onward hop. */
   onwardAccount?: (
     cutId: string,
-    record: AgentSessionRecord,
+    record: AgentSessionRecord | undefined,
     failedAccountId: string | undefined
   ) => string | undefined
   /** True while a signed-out continue's failing account is still selected and not re-authenticated. */

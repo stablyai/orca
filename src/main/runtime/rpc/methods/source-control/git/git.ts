@@ -149,16 +149,6 @@ export const GIT_METHODS = [
       runtime.getRuntimeGitCommitCompare(params.worktree, params.commitId)
   }),
   defineMethod({
-    name: 'git.upstreamStatus',
-    permission: 'workspace',
-    share: 'not-shared',
-    params: GitTargetedRemote,
-    handler: async (params, { runtime }) =>
-      params.pushTarget === undefined
-        ? runtime.getRuntimeGitUpstreamStatus(params.worktree)
-        : runtime.getRuntimeGitUpstreamStatus(params.worktree, params.pushTarget)
-  }),
-  defineMethod({
     name: 'git.fetch',
     permission: 'workspace',
     share: 'not-shared',
