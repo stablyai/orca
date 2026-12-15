@@ -101,7 +101,16 @@ class OrchestrationDbCore {
         `[orchestration] unreadable database moved to ${aside}; starting a new one`,
         error
       )
-      this.open(dbPath)
+      const failed = this.db
+      try {
+        this.open(dbPath)
+      } catch (retryError) {
+        // The replacement may have opened before init failed; the caller never receives it to close.
+        if (this.db !== failed) {
+          this.db?.close()
+        }
+        throw retryError
+      }
     }
   }
 
