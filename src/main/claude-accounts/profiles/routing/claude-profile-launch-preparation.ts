@@ -5,6 +5,7 @@ import { claudeProfileMarkerPath, type ClaudeProfileDescriptor } from '../claude
 import type { ClaudeProfileSetupReport } from '../setup/claude-profile-setup'
 import { claudeProfileSetupFailed } from './claude-profile-launch-errors'
 import { isDirectory } from '../claude-profile-homes'
+import { CLAUDE_PROFILE_SETUP_FAILED_MESSAGE } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 
 /** First construction requires setup; a prepared profile keeps its existing bounded refresh behavior. */
 export async function prepareClaudeProfileForLaunch(
@@ -25,13 +26,58 @@ export async function prepareClaudeProfileForLaunch(
   await Promise.race([refresh, new Promise((resolve) => setTimeout(resolve, waitMs).unref())])
 }
 
-/** Drops the setup marker once any running setup ends, so the next launch takes the strict path. */
+/** Drops the setup marker now and again once any running setup ends, which may write it back, so
+ *  the next launch takes the strict path. */
 export async function invalidateProfileSetup(
   profile: ClaudeProfileDescriptor,
   setups: ReadonlyMap<string, Promise<unknown>>
 ): Promise<void> {
+  await rm(claudeProfileMarkerPath(profile), { force: true })
   await setups.get(profile.accountId)?.catch(() => undefined)
   await rm(claudeProfileMarkerPath(profile), { force: true })
+}
+
+/** Strict prepares run one at a time per account, and other prepares and launches wait for them,
+ *  so none trusts a marker a strict prepare is about to drop. */
+export function createStrictPrepareLock() {
+  const runs = new Map<string, Promise<unknown>>()
+  return {
+    wait: async (accountId: string): Promise<void> => {
+      await runs.get(accountId)?.catch(() => undefined)
+    },
+    /** strict first drops the earlier setup's marker; setup must end prepared either way. */
+    async prepare(
+      profile: ClaudeProfileDescriptor,
+      strict: boolean,
+      setups: ReadonlyMap<string, Promise<unknown>>,
+      setUp: (profile: ClaudeProfileDescriptor) => Promise<ClaudeProfileSetupReport>
+    ): Promise<string> {
+      const { accountId } = profile
+      const previous = runs.get(accountId)
+      const run = (async () => {
+        await previous?.catch(() => undefined)
+        if (strict) {
+          await invalidateProfileSetup(profile, setups)
+        }
+        const report = await setUp(profile).catch(() => null)
+        if (report?.outcome !== 'prepared') {
+          throw new Error(CLAUDE_PROFILE_SETUP_FAILED_MESSAGE)
+        }
+        return profile.home
+      })()
+      if (!strict) {
+        return run
+      }
+      runs.set(accountId, run)
+      try {
+        return await run
+      } finally {
+        if (runs.get(accountId) === run) {
+          runs.delete(accountId)
+        }
+      }
+    }
+  }
 }
 
 /** Serialize account removal against in-flight setup and concurrent removals for the same account. */

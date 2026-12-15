@@ -29,8 +29,11 @@ export async function setClaudeAccountHistoryIsolated(
   } catch (error) {
     if (wasIsolated !== isolated) {
       saveHistoryIsolated(deps, accountId, wasIsolated)
-      // Re-links or re-separates whatever the failed setup already changed.
-      await deps.runtimeAuth.prepareAccountFolder(accountId, { runtime: 'host' }).catch(() => {})
+      // Re-links or re-separates whatever the failed setup already changed. Strict, so a rollback
+      // that fails too leaves no marker and the next launch sets the account up again.
+      await deps.runtimeAuth
+        .prepareAccountFolder(accountId, { runtime: 'host' }, true)
+        .catch(() => {})
     }
     throw error
   }

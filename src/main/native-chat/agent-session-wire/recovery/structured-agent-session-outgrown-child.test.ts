@@ -139,7 +139,7 @@ async function retire(
       ? { launchAccountKey: () => race.launchAccountKey! }
       : {}),
     ...(race.accountRepicked !== undefined
-      ? { takeAccountRepick: () => race.accountRepicked! }
+      ? { accountRepick: { pending: () => race.accountRepicked!, settle: () => {} } }
       : {}),
     ...(race.accountSwitch
       ? {
@@ -382,6 +382,11 @@ describe('retireOutgrownStructuredAgentSessionChild', () => {
     // A pick never cuts work on an agent already on the picked account.
     const onPicked = usageLimitedSession({ usageLimited: false, accountKey: 'acct-b' })
     expect(await retire(onPicked.session, { ...busy, accountRepicked: true })).toBe(false)
+    // A write while retirement reads work must not hand the next prompt to the old agent.
+    const moving = onOldAccount()
+    expect(
+      await retire(moving.session, { ...busy, accountRepicked: true, duringWorkRead: moving.write })
+    ).toBe(true)
   })
 
   it('retires an idle child on mail-notice for a model transition restart while keeping an active child', async () => {

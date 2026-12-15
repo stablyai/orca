@@ -138,9 +138,10 @@ export async function retireOutgrownStructuredAgentSessionChild(
     launchAuthRetired?: () => boolean
     launchToolsChanged?: () => Promise<boolean>
     launchCliOutdated?: () => Promise<boolean>
-    /** Takes the chat's own account pick made since the last send; a picked account replaces the
-     *  agent even while it owes work, so no prompt after the pick runs on the old account. */
-    takeAccountRepick?: () => boolean
+    /** The chat's own account pick made since the last send; a picked account replaces the agent
+     *  even while it owes work, so no prompt after the pick runs on the old account. It stays
+     *  pending until no agent runs on the old account. */
+    accountRepick?: { pending: () => boolean; settle: () => void }
     /** The send about to be handed over; a new model pick may need the requested approval mode. */
     next?: AgentJournalSubmission
     requiresModelTransitionRestart?: (next: AgentJournalSubmission) => boolean
@@ -192,7 +193,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
     )
     return
   }
-  const repicked = deps.takeAccountRepick?.() === true
+  const repicked = deps.accountRepick?.pending() === true
   const facts = await session.journal.reads.outgrownChild({
     fence: child.fence,
     ...(deps.next ? { nextClientMessageId: deps.next.clientMessageId } : {})
@@ -224,6 +225,18 @@ export async function retireOutgrownStructuredAgentSessionChild(
                   : (await launchedWithOutdatedCli(session.child, deps.launchCliOutdated))
                     ? 'cli-upgrade'
                     : null
+  if (
+    repicked &&
+    reason !== 'account' &&
+    !(await launchedUnderOtherAccount(
+      session.child,
+      deps.launchAccountHome,
+      deps.launchAccountKey,
+      deps.launchAuthRetired
+    ))
+  ) {
+    deps.accountRepick?.settle()
+  }
   if (reason === null) {
     return
   }
@@ -258,6 +271,14 @@ export async function retireOutgrownStructuredAgentSessionChild(
   }
   // Says why, so an agent replaced instead of changed live can be traced.
   deps.logger.warn('replacing an outgrown agent', { scope: 'outgrown-child', sessionId, reason })
+  if (repicked && reason === 'account') {
+    // The pick cuts owed work, so writes since the read do not keep the old agent.
+    await stopOutgrown(sessionId, deps, () => session.child === child && !child.close)
+    if (session.child !== child || child.close) {
+      deps.accountRepick?.settle()
+    }
+    return
+  }
   // A wake-up or provider write after the work read is new work the stop must not cut.
   await stopOutgrown(sessionId, deps, () => unchanged() && !owes())
 }

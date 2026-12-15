@@ -54,7 +54,10 @@ export function matchesAiVaultClaudeAccountFilter(
   if (filter === undefined) {
     return true
   }
+  const knownAccountId = aiVaultSessionClaudeAccountId(session)
   const accountId =
-    aiVaultSessionClaudeAccountId(session) ?? isolatedHistoryAccountId(session, isolatedAccountIds)
+    knownAccountId === undefined
+      ? isolatedHistoryAccountId(session, isolatedAccountIds)
+      : knownAccountId
   return accountId === filter
 }
