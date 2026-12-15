@@ -215,6 +215,44 @@ it('selects later accounts in order wrapping around, honors cooldowns and fresh 
   )
 })
 
+it('ends a guessed cooldown once a reading taken after it began shows room, but not a provider reset', async () => {
+  await withClaudeAccounts(
+    ['a', 'b', 'c'],
+    ['a', 'b', 'c'],
+    async ({ homeOf, transcriptPath, settings }) => {
+      // c's guess began an hour ago (default length 5h, 4h left); a is the fallback pick.
+      const until = NOW + 4 * HOUR
+      const pick = (readingAt: number, usedPercent: number, guessed: boolean) => {
+        settings.accountFallbackCooldowns = guessed ? { claude: { c: until } } : undefined
+        return selectNextHostAccount({
+          provider: 'claude',
+          settings,
+          observations: indexAccountUsageObservations(null, [
+            { accountId: 'c', rateLimits: sessionReading('c', usedPercent, 2, readingAt) }
+          ]),
+          cooldowns: { c: until },
+          launchEnv: {},
+          activeAccount: { id: 'b', home: homeOf('b') },
+          affectedChats: [
+            {
+              record: agentSessionRecordFixture({
+                sessionId: 'cut-chat',
+                accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: homeOf('b') }
+              }),
+              transcriptPath
+            }
+          ],
+          now: NOW
+        })
+      }
+      await expect(pick(NOW, 0, true)).resolves.toMatchObject({ id: 'c' })
+      await expect(pick(NOW, 0, false)).resolves.toMatchObject({ id: 'a' })
+      await expect(pick(NOW - 2 * HOUR, 0, true)).resolves.toMatchObject({ id: 'a' })
+      await expect(pick(NOW, 100, true)).resolves.toMatchObject({ id: 'a' })
+    }
+  )
+})
+
 it('skips a candidate sharing System default quota and applies Fable veto only to Fable chats', async () => {
   await withClaudeAccounts(
     ['covered', 'next'],

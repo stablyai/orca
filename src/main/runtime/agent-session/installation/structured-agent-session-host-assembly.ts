@@ -2,6 +2,7 @@
 
 import { writeStructuredAgentSessionOrcaNote } from '../../../native-chat/agent-session-wire/structured-agent-session-orca-note'
 import { subscribeTurnContextFeeds } from './structured-agent-session-turn-context-feeds'
+import { subscribeAccountRecoveryFeed } from './account-recovery-turn-feed'
 import { bindAtRestCommandContexts } from '../../../native-chat/agent-session-wire/options/at-rest-command-context'
 import { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { StructuredAgentSessionAdapterRouter } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-router'
@@ -187,6 +188,7 @@ export async function installOnJournal(
       onState: delivery.reconcile
     })
   }
+  subscribeAccountRecoveryFeed(host, store, deps.usageLimitAutoContinue?.noteTurnSucceeded)
   const turnContextHost = host
   subscribeTurnContextFeeds(turnContextHost, deps.turnContext, (sessionId, clientMessageId, body) =>
     writeStructuredAgentSessionOrcaNote(turnContextHost, sessionId, clientMessageId, body)

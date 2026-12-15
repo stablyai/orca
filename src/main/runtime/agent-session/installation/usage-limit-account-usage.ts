@@ -9,6 +9,8 @@ import { getObservedAccountUsage } from '../../../../shared/agent-usage/rate-lim
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { readPausedAccountIds } from '../../../../shared/settings/paused-accounts'
 import { automaticAccountSwitchAfter } from '../../../../shared/settings/host-owned-settings'
+import { cooldownHolds } from '../../../../shared/settings/account-fallback-cooldowns'
+import { noteTurnSucceededOnAccount } from './account-recovery-turn-feed'
 import {
   continuesAfterUsageLimit,
   lowerSwitchFloorForCut
@@ -221,7 +223,6 @@ export function earliestOtherCoolingDownAccountResetAt(
     const observations = rateLimits?.cachedAccountUsage(provider)
     return minUntil(others, (account) => {
       const cd = cooldowns?.[account.id]
-      let until = cd !== undefined && Number.isFinite(cd) && cd > now ? cd : undefined
       const reading =
         observations &&
         getObservedAccountUsage(observations, {
@@ -229,6 +230,7 @@ export function earliestOtherCoolingDownAccountResetAt(
           runtime: 'host',
           wslDistro: null
         })
+      let until = cooldownHolds(settings, provider, account.id, reading, now) ? cd : undefined
       const fresh = reading && now - reading.updatedAt <= STALE_THRESHOLD_MS
       // Like the picker: an older reading still counts until its spent window's known reset.
       if (reading && (fresh || reading.updatedAt >= account.lastAuthenticatedAt)) {
@@ -282,6 +284,7 @@ export function usageLimitAutoContinueSwitchDeps(
   return {
     isEnabled: () => continuesAfterUsageLimit(settings()),
     isAutomaticAccountSwitchingOn: () => settings().automaticAccountSwitching === true,
+    noteTurnSucceeded: noteTurnSucceededOnAccount(settings, updateSettings),
     allowSwitchForCut: (provider: string | undefined, turnEndedAt?: number) => {
       const floors = provider
         ? lowerSwitchFloorForCut(provider, settings(), turnEndedAt)

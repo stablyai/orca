@@ -62,7 +62,7 @@ export type AutomaticAccountSwitchRequest = {
 }
 export type AccountSwitchStatePatch = Pick<
   AutomaticAccountSwitchSettings,
-  'accountCooldowns' | 'automaticAccountSwitchHandledCuts'
+  'accountCooldowns' | 'automaticAccountSwitchHandledCuts' | 'accountFallbackCooldowns'
 >
 export const MANAGED_ACCOUNT_LANES: Record<OrderedAccountProvider, ManagedAccountLane> = {
   claude: {
@@ -257,7 +257,9 @@ export async function switchAccountAfterLimit(
         onward,
         deps,
         () => current() && deps.now() < deadlineAt,
-        superseded
+        superseded,
+        // No cut named a reset, so the cooldown is a guess that fresher evidence of room may end.
+        !onward && affected.every((e) => e.cut.resetsAt === undefined)
       )
       let [moved, settled] = [false, false]
       const sameHost = () => deps.lane.hostId(deps.settings()) === id

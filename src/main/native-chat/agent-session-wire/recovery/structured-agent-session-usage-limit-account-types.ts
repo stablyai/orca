@@ -1,4 +1,5 @@
 import type { AgentSessionUsageLimitContinue } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue-wire'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type {
   AutomaticSwitchAdapter,
@@ -7,6 +8,8 @@ import type {
 
 export type UsageLimitAccountSwitching = {
   automaticSwitchAdapters?: ReadonlyMap<AutomaticSwitchProvider, AutomaticSwitchAdapter>
+  /** A turn succeeded on the account `record` launched under; must not throw. */
+  noteTurnSucceeded?: (record: AgentSessionRecord, succeededAt: number) => void
 }
 
 export type UsageLimitAccountUsage = {

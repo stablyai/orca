@@ -5,6 +5,10 @@ import {
   isUsageLimitChatOpen
 } from './structured-agent-session-usage-limit-disposition'
 import { usageLimitCutLaunch } from './structured-agent-session-usage-limit-relaunch'
+import {
+  logAccountSwitchBlocked,
+  type AccountSwitchBlock
+} from './structured-agent-session-switch-block-log'
 import { automaticSwitchCutIdentity } from '../../../providers/accounts/automatic-account-switch'
 import { buildOnwardSwitchCut } from '../../../providers/accounts/automatic-switch-onward-cuts'
 import type {
@@ -25,22 +29,28 @@ export function eligibleAccountSwitchCut(
   if (!auto?.automaticSwitchAdapters?.size || !active) {
     return null
   }
+  const blocked = (check: AccountSwitchBlock) => logAccountSwitchBlocked(id, cut, check)
   const { turnEndedAt } = cut
   const record = store.getRecord(id)
-  if (
-    cut.chain !== 0 ||
-    turnEndedAt === undefined ||
-    cut.fence === undefined ||
-    !record ||
-    record.location.executionHostId !== store.hostId ||
-    record.location.wslDistro !== null
-  ) {
-    return null
+  if (cut.chain !== 0) {
+    return blocked('chained-continue')
+  }
+  if (turnEndedAt === undefined || cut.fence === undefined) {
+    return blocked('no-turn-fence')
+  }
+  if (!record) {
+    return blocked('no-record')
+  }
+  if (record.location.executionHostId !== store.hostId || record.location.wslDistro !== null) {
+    return blocked('other-host-or-wsl')
   }
   const adapter = auto.automaticSwitchAdapters.get(record.provider)
   const floor = afterByProvider ? afterByProvider.get(record.provider) : adapter?.after()
-  if (floor === undefined || !Number.isFinite(floor) || turnEndedAt <= floor) {
+  if (floor === undefined || !Number.isFinite(floor)) {
     return null
+  }
+  if (turnEndedAt <= floor) {
+    return blocked('before-switch-floor')
   }
   let entry: AutomaticAccountSwitchCut | undefined
   if (cut.signedOut) {
@@ -63,16 +73,23 @@ export function eligibleAccountSwitchCut(
       }
     }
   }
-  if (
-    !entry ||
-    deps.ephemeralSession?.(id) === true ||
-    cancelling(id, cut) ||
-    !isUsageLimitChatOpen(store, id) ||
-    cancelsCut(record.usageLimitContinueCancel, cut) ||
-    auto.isWorkspaceAsleep(record.location.workspaceId, record.location.executionHostId) ||
-    auto.isSupersededRun?.(id, cut.turnEndedAt) === true
-  ) {
-    return null
+  if (!entry) {
+    return blocked('no-launched-account')
+  }
+  if (deps.ephemeralSession?.(id) === true) {
+    return blocked('ephemeral')
+  }
+  if (cancelling(id, cut) || cancelsCut(record.usageLimitContinueCancel, cut)) {
+    return blocked('cancelled')
+  }
+  if (!isUsageLimitChatOpen(store, id)) {
+    return blocked('chat-closed')
+  }
+  if (auto.isWorkspaceAsleep(record.location.workspaceId, record.location.executionHostId)) {
+    return blocked('workspace-asleep')
+  }
+  if (auto.isSupersededRun?.(id, cut.turnEndedAt) === true) {
+    return blocked('superseded-run')
   }
   return entry
 }

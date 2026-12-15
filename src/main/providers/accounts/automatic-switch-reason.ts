@@ -26,7 +26,10 @@ const MAX_HANDLED_SWITCH_CUTS = 64
 export type AccountSwitchSettings = ReturnType<RuntimeStore['getSettings']> &
   Pick<
     AutomaticAccountSwitchSettings,
-    'automaticAccountSwitching' | 'accountCooldowns' | 'automaticAccountSwitchHandledCuts'
+    | 'automaticAccountSwitching'
+    | 'accountCooldowns'
+    | 'accountFallbackCooldowns'
+    | 'automaticAccountSwitchHandledCuts'
   > &
   Partial<Pick<GlobalSettings, 'httpProxyUrl' | 'httpProxyBypassRules' | 'pausedAccounts'>>
 

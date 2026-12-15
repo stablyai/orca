@@ -6,6 +6,7 @@ import {
   nextAutomaticAccountSwitchState,
   type AutomaticAccountSwitchSettings
 } from '../../../shared/settings/host-owned-settings'
+import { nextFallbackCooldownMarks } from '../../../shared/settings/account-fallback-cooldowns'
 import type { HostUsageLimitCut } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import { usageLimitCutLaunch } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import {
@@ -239,13 +240,14 @@ export function createManagedRollbackRecorder(
     saveState: (
       patch: Pick<
         AutomaticAccountSwitchSettings,
-        'accountCooldowns' | 'automaticAccountSwitchHandledCuts'
+        'accountCooldowns' | 'automaticAccountSwitchHandledCuts' | 'accountFallbackCooldowns'
       >
     ) => void
     now: () => number
   },
   current: () => boolean,
-  superseded: Error
+  superseded: Error,
+  guessed = false
 ): {
   beforeCommit: (stillIdle: () => boolean) => void
   rollback: () => void
@@ -271,7 +273,16 @@ export function createManagedRollbackRecorder(
         handledIds,
         at
       )
-      deps.saveState(rec)
+      deps.saveState({
+        ...rec,
+        accountFallbackCooldowns: nextFallbackCooldownMarks(
+          before,
+          provider,
+          rec.accountCooldowns?.[provider],
+          sourceKey,
+          guessed ? resetAt : undefined
+        )
+      })
       undo = () => {
         const patch = restoreAutomaticSwitchStatePatch(deps.settings(), before, rec, provider)
         if (patch) {
