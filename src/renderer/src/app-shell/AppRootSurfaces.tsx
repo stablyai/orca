@@ -69,7 +69,8 @@ import {
   SetupGuideTelemetryObserver,
   SshPassphraseDialog,
   StatusBar,
-  WorkspaceCleanupDialog
+  WorkspaceCleanupDialog,
+  WorkspaceStatusPicker
 } from './root-surfaces/app-root-lazy-surfaces'
 
 const WorkspaceCleanupSetupDialog = lazyWithRetry(
@@ -236,6 +237,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
             <WorktreeJumpPalette />
           </ModalBoundary>
         ) : null}
+        {mountedLazyModalIds.has('workspace-status-picker') ? <WorkspaceStatusPicker /> : null}
         {mountedLazyModalIds.has('setup-guide') ? (
           <ModalBoundary boundaryId="modal.setup-guide" resetKey={activeModal === 'setup-guide'}>
             <SetupGuideModal />
