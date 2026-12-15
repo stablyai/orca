@@ -401,3 +401,33 @@ describe('parseResumeInvocations for Goose', () => {
     expect(resumesOwned(command, ownedSession('goose', '20261213_12'))).toBe(expected)
   })
 })
+
+// `orca claude-teams [claude args...]` forwards its arguments verbatim to Claude.
+describe('parseResumeInvocations through the orca claude-teams launcher', () => {
+  it.each([
+    ['orca claude-teams --resume sess-1', [{ provider: 'claude', target: 'sess-1' }]],
+    ['orca claude-teams --resume=sess-1', [{ provider: 'claude', target: 'sess-1' }]],
+    ['orca-ide claude-teams --session-id sess-1', [{ provider: 'claude', target: 'sess-1' }]],
+    ['orca-dev claude-teams --continue', [{ provider: 'claude', target: null }]],
+    ['env FOO=1 orca claude-teams -c', [{ provider: 'claude', target: null }]],
+    [
+      'orca claude-teams --teammate-mode auto --resume sess-1',
+      [{ provider: 'claude', target: 'sess-1' }]
+    ],
+    ['orca claude-teams --resume sess-1 -- --continue', [{ provider: 'claude', target: 'sess-1' }]],
+    [
+      'orca claude-teams --fork-session --session-id sess-1',
+      [{ provider: 'claude', target: 'sess-1' }]
+    ],
+    ['orca claude-teams --resume sess-1 --fork-session', []],
+    ['orca status --resume sess-1', []]
+  ])('reads `%s`', (command, expected) => {
+    expect(targets(command)).toEqual(expected)
+  })
+
+  it('guards a chat-owned claude session named by claude-teams', () => {
+    const owned = ownedSession('claude', 'sess-1')
+    expect(resumesOwned('orca claude-teams --resume sess-1', owned)).toBe(true)
+    expect(resumesOwned('orca claude-teams --resume other', owned)).toBe(false)
+  })
+})

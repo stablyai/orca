@@ -15,6 +15,10 @@ import {
 } from '../../../shared/ai-vault/session-display/orca-journal-session-path'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { agentArgTerminatorIndex } from '../../../shared/agent-session/options/launch/agent-session-option-agent-args'
+import {
+  getTuiAgentDetectCommands,
+  TUI_AGENT_CONFIG
+} from '../../../shared/agent-launch/catalog/tui-agent-config'
 import type { AgentSessionConversationKeys } from '../../runtime/agent-session/records/agent-session-conversation-key-index'
 import {
   STRUCTURED_AGENT_RUNTIME_METADATA,
@@ -232,6 +236,13 @@ function sameIdInAnyCase(target: string, rowSessionId: string): boolean {
   return target.toLowerCase() === rowSessionId.toLowerCase()
 }
 
+// `orca claude-teams <args...>` forwards its arguments verbatim to Claude, including resume flags.
+const CLAUDE_TEAMS_LAUNCHERS = new Set(
+  getTuiAgentDetectCommands(TUI_AGENT_CONFIG['claude-agent-teams']).map((name) =>
+    name.toLowerCase()
+  )
+)
+
 export function parseResumeInvocations(command: string): ResumeInvocation[] {
   // One binary can run the chats of several agents; a resume of it is checked against each.
   const binaries = new Map<string, StructuredAgentRuntimeMetadata[]>()
@@ -240,12 +251,22 @@ export function parseResumeInvocations(command: string): ResumeInvocation[] {
       binaries.set(name, [...(binaries.get(name) ?? []), registration])
     }
   }
+  const claudeRegistration = structuredAgentRuntimeMetadata('claude')
   // Match programs only; agent names in arguments and prompts cannot resume sessions.
   const invocations: ResumeInvocation[] = []
   for (const words of shellCommands(command)) {
     const program = commandProgramIndex(words)
-    const args = words.slice(program + 1)
-    for (const registration of binaries.get(commandName(words[program] ?? '')) ?? []) {
+    const programName = commandName(words[program] ?? '')
+    const claudeTeams =
+      CLAUDE_TEAMS_LAUNCHERS.has(programName.replace(/\.exe$/, '')) &&
+      words[program + 1]?.toLowerCase() === 'claude-teams'
+    const args = words.slice(program + (claudeTeams ? 2 : 1))
+    const registrations = claudeTeams
+      ? claudeRegistration
+        ? [claudeRegistration]
+        : []
+      : (binaries.get(programName) ?? [])
+    for (const registration of registrations) {
       const history = registration.sessionHistory
       const resumeArgs = history.parseResumeAfterTerminator
         ? args
