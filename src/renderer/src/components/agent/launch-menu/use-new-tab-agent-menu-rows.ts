@@ -85,7 +85,8 @@ export function useAgentMenuObservation(
     detectionTarget,
     unresolvedTarget,
     open: viewActive && open,
-    terminalOffered: options?.terminalOffered === true
+    terminalOffered: options?.terminalOffered === true,
+    revalidateStaleInventory: options?.revalidateStaleInventory !== false
   })
   useHostStructuredAgentsVersion()
   const localCapabilities = useAppViewExternalStore(

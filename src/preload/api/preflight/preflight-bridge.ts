@@ -47,6 +47,7 @@ export const preflightApi = {
       enabledOnly?: boolean
       wakeWslDistro?: boolean
       userInitiated?: boolean
+      backgroundPreviousAgents?: readonly string[]
     }
   ): Promise<RefreshAgentsResult> => ipcRenderer.invoke('preflight:refreshAgents', args),
   detectRemoteAgents: (args: { connectionId: string }): Promise<string[]> =>

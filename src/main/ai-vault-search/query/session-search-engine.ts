@@ -9,6 +9,7 @@ import {
 } from '../../../shared/ai-vault/search/ai-vault-search-query-operators'
 import { sessionsMatchedByTitle } from './session-search-title-retrieval'
 import { matchesAiVaultQueryOperators } from '../../../shared/ai-vault/session-display/ai-vault-session-filters'
+import { toComposedSearchQuery } from '../../../shared/quick-open/quick-open-path-search'
 import {
   SESSION_SEARCH_QUERY_MAX_LENGTH,
   type SessionSearchHit,
@@ -302,11 +303,10 @@ function operatorPredicate(split: AiVaultSearchQuerySplit): RetrievalScope['matc
   if (!hasAiVaultSearchQueryOperators(split)) {
     return () => true
   }
-  return (session) =>
-    matchesAiVaultQueryOperators(
-      { cwd: session.cwd, filePath: session.file_path },
-      { repoTerms: split.repoTerms, pathTerms: split.pathTerms }
-    )
+  const repoTerms = split.repoTerms.map(toComposedSearchQuery)
+  const pathTerms = split.pathTerms.map(toComposedSearchQuery)
+  return ({ cwd, file_path: filePath }) =>
+    matchesAiVaultQueryOperators({ cwd, filePath }, { repoTerms, pathTerms })
 }
 
 function sessionFields(

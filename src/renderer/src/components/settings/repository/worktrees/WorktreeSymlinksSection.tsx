@@ -115,6 +115,7 @@ export function WorktreeSymlinksSection({
       keywords={sharedPathsSearch.keywords}
     >
       <SettingsGroup
+        wrapAction
         title={t(
           'auto.components.settings.WorktreeSymlinksSection.a995ebf5ab',
           'Worktree shared paths'

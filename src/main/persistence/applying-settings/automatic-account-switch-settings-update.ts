@@ -37,7 +37,7 @@ export function applyAutomaticAccountSwitchSettingsUpdate(
         ids = normalizePausedAccounts({ [provider]: requestedPaused[provider] })[provider]
         touched = true
       }
-      if (provider !== 'antigravity') {
+      if (provider === 'claude' || provider === 'codex') {
         const nextAccounts = updates[MANAGED_ROSTER_KEYS[provider]]
         if (nextAccounts && ids?.length) {
           const liveIds = new Set(nextAccounts.map((account) => account.id))

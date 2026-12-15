@@ -744,6 +744,7 @@
       "noEffortLevels": "利用できる推論レベルがありません",
       "toggleOption": "{{value0}}を切り替える",
       "ultra": "ウルトラ",
+      "persistent": "持続",
       "xhigh": "最高",
       "xhighShort": "最高"
     },
@@ -2181,7 +2182,13 @@
         "permissionFromAgentSettings": "{{mode}}（{{agent}} の設定より）",
         "mcpSkillConnecting": "接続中… 準備ができるとスキルが表示されます。",
         "mcpSkillNeedsSignIn": "サインインが必要です。スキルを使用するには /mcp からサインインしてください。",
-        "mcpSkillSignInNotShared": "このサーバーのスキルを確認できません：サインイン情報は Claude Code が保持しています。"
+        "mcpSkillSignInNotShared": "このサーバーのスキルを確認できません：サインイン情報は Claude Code が保持しています。",
+        "commands": "コマンド",
+        "skills": "スキル",
+        "agents": "Agent",
+        "recent": "最近",
+        "bots": "ボット",
+        "files": "ファイル"
       },
       "goal": {
         "sentAsGoal": "ゴールとして送信されました"
@@ -2249,7 +2256,7 @@
       "steer": {
         "notAnswered": "未回答",
         "notAnsweredStop": "停止前に未回答",
-        "unread": "割り込み送信 · 未読"
+        "unread": "未読"
       },
       "duration": {
         "hoursMinutesSeconds": "{{hours}}時間 {{minutes}}分 {{seconds}}秒",
@@ -2966,7 +2973,8 @@
       "couldNotSave": "ホストの保存に失敗しました。",
       "save": "保存",
       "removeComputer": "ホストを削除",
-      "updateStepsDesktop": "コンピュータで Orca を開き、アップデートを確認してください。"
+      "updateStepsDesktop": "コンピュータで Orca を開き、アップデートを確認してください。",
+      "updateStepsServerOld": "このサーバーは古いバージョンのため、別マシンからの更新に対応していません。サーバー上で一度更新すると、次からはここから更新できるようになります。"
     },
     "updates": {
       "cliFailedTitle": "{{product}} の更新に失敗しました",
@@ -3954,6 +3962,7 @@
       "notSignedIn": "{{agent}} にサインインしていません。",
       "previousExitUnverifiable": "以前の {{agent}} を停止できませんでした。",
       "sessionBackendChanged": "Antigravity のサインイン状態が変わったため、このチャットは以前のメッセージを含む新しい会話で続行されます。",
+      "sessionReplacedForMcpServers": "保存された会話の MCP サーバー設定が古くなっている可能性があるため、このチャットは以前のメッセージを引き継いで新しい会話で続行します。",
       "sessionRestoredWithHistory": "{{agent}} は以前のセッションを再開できなかったため、このチャットは以前のメッセージを含む新しい会話で続行されます。",
       "providerExitedAnswer": "{{agent}} が停止したため、回答は送信されませんでした。続けるにはメッセージを送信してください。",
       "providerExitedRejection": "このメッセージが送信される前に {{agent}} が停止しました。",
@@ -4013,7 +4022,8 @@
       "mcpServerFailed": "MCP サーバー「{{server}}」に接続できませんでした。再接続するか削除してください。",
       "codexSystemHomeMissing": "このチャットを開始しようとしたときに Codex の System Default フォルダーが見つかりませんでした。このチャットを実行しているコンピューターで、同じ HOME を持つターミナルを開き、対応している同じ Codex インストールで `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` を実行してください。Codex が ~/.codex を作成したら、そのコマンドを停止してチャットを再試行してください。",
       "conversationOpenElsewhere": "別の Codex ウィンドウ、ターミナル、またはチャットでこの会話が開かれています。そちらを閉じてから、もう一度お試しください。",
-      "permissionCheckUnavailable": "{{agent}} はツール権限を確認できませんでした。一部の操作は実行されませんでした。このチャットで続行できます。"
+      "permissionCheckUnavailable": "{{agent}} はツール権限を確認できませんでした。一部の操作は実行されませんでした。このチャットで続行できます。",
+      "antigravityAuthUnreachable": "Antigravity が Google に接続できなかったため、サインインを確認できませんでした。"
     },
     "fileReader": {
       "copyReviewNotes": "レビューメモをコピー",
@@ -4515,7 +4525,9 @@
       "waitForTurn": "Agent の応答が終わるまで待つか、Agent を停止してください。",
       "waitMoment": "しばらくお待ちください。",
       "pickDropsApprovals": "その Agent は実行前に承認を求められず、このチャットでは承認が必要なため、現在の Agent を使い続けます。",
-      "pickUnavailable": "このチャットを実行しているコンピューターでは選んだ Agent を利用できないため、現在の Agent を使い続けます。そのコンピューターにインストールするか、別の Agent を選んでください。"
+      "pickUnavailable": "このチャットを実行しているコンピューターでは選んだ Agent を利用できないため、現在の Agent を使い続けます。そのコンピューターにインストールするか、別の Agent を選んでください。",
+      "workerTaskOpen": "このチャットには実行中のワーカータスクが残っています。",
+      "waitForWorkerTask": "そのタスクが終わってからもう一度お試しください。"
     },
     "workerAutoClose": {
       "badge": "ワーカー",
@@ -5830,7 +5842,11 @@
       "backToFilter": "フィルターに戻る",
       "which": "対象",
       "show": "表示",
-      "whichAfterSearch": "対象（変更するには検索をクリア）"
+      "whichAfterSearch": "対象（変更するには検索をクリア）",
+      "gitlabInbox": "受信トレイのソース",
+      "gitlabInboxDefault": "デフォルトのチェックアウト",
+      "gitlabInboxScope": "選択したアカウントのすべての ToDo",
+      "gitlabInboxUnavailable": "利用不可"
     },
     "itemComments": {
       "noComments": "コメントはまだありません",
@@ -6180,7 +6196,8 @@
       "loadLinearContextFailed": "Linear コンテキストの読み込みに失敗しました",
       "loadMoreGitHubTasksFailed": "GitHub タスクの追加読み込みに失敗しました",
       "loadTasksFailed": "タスクの読み込みに失敗しました",
-      "updateIssueSourceFailed": "Issue ソースの更新に失敗しました"
+      "updateIssueSourceFailed": "Issue ソースの更新に失敗しました",
+      "gitlabInboxSourceUnavailable": "選択した受信トレイのソースは利用できません。"
     },
     "projectBoard": {
       "addProjectFailed": "プロジェクトの追加に失敗しました。",
@@ -6575,6 +6592,7 @@
       "copyRunId": "実行 ID をコピー",
       "copyFailed": "コピーできませんでした",
       "searchRuns": "実行履歴を検索",
+      "searchAutomations": "自動化を検索",
       "filter": "フィルター",
       "filterActive": "フィルター、{{count}} 件が有効",
       "reset": "リセット",
@@ -6974,7 +6992,6 @@
   },
   "agents": {
     "list": {
-      "idleCount": "アイドル状態 {{count}} 件",
       "offlineTitle": "{{desktop}} はオフラインです",
       "offlineMessage": "この Agent を開くには、デスクトップを再接続してください。",
       "actions": "「{{title}}」の操作",
@@ -6989,7 +7006,17 @@
       "pairComputer": "コンピュータとペアリングすると、そのコンピュータの Agent がここに表示されます。",
       "noComputerTitle": "接続中のコンピュータはありません",
       "noComputerBody": "コンピュータが接続されると、Agent がここに表示されます。",
-      "loading": "Agent を読み込み中…"
+      "loading": "Agent を読み込み中…",
+      "showMore": "さらに {{shown}} 件を表示",
+      "remaining": "残り {{left}} 件",
+      "showMoreWorkspaces_one": "さらに {{count}} 件のワークスペースを表示",
+      "showMoreWorkspaces_other": "さらに {{count}} 件のワークスペースを表示",
+      "showMoreProjects_one": "さらに {{count}} 件のプロジェクトを表示",
+      "showMoreProjects_other": "さらに {{count}} 件のプロジェクトを表示",
+      "showMoreAgents_one": "さらに {{count}} 件の Agent を表示",
+      "showMoreAgents_other": "さらに {{count}} 件の Agent を表示",
+      "showMoreComputers_one": "さらに {{count}} 台のコンピュータを表示",
+      "showMoreComputers_other": "さらに {{count}} 台のコンピュータを表示"
     },
     "actions": {
       "offlineHint": "デスクトップがオフラインです。",
@@ -7030,7 +7057,11 @@
       "offlineSeenJustNow": "オフライン · 最終確認 たった今",
       "seenAgo": "最終確認 {{ago}}前",
       "seenJustNow": "最終確認 たった今",
-      "clear": "クリア"
+      "clear": "クリア",
+      "idle": "アイドル",
+      "results": "検索結果",
+      "needYouCount_one": "{{count}} 件が確認待ち",
+      "needYouCount_other": "{{count}} 件が確認待ち"
     },
     "swipe": {
       "read": "既読",
@@ -8375,11 +8406,9 @@
     },
     "agentSwitch": {
       "title": "{{name}} を {{agent}} に切り替えますか？",
-      "kept": "保持: ソウル、メモリー、オートメーション、コネクター",
-      "notKept": "保持しない: 現在の会話",
-      "threads": "すでに進行中の Slack スレッドは、終わるまで {{agent}} のままです",
       "action": "{{agent}} に切り替える",
-      "description": "{{name}} のホームチャットは {{agent}} で新しく始まります。現在の会話は履歴に残ります。"
+      "continueDescription": "{{name}} のホームチャットは {{agent}} で続行します。{{agent}} はオートメーション、新しい Slack スレッド、見回り、メモリーのメンテナンス、新しいサイドチャットのデフォルトにもなります。",
+      "staysSame": "変更されないもの: この会話、メモリー、スキル、ツール、項目。他のチャットや Slack スレッドは現在の Agent を維持します。"
     },
     "tools": {
       "add": "ツールを追加",
@@ -9728,6 +9757,7 @@
     "allWorkspaces": "すべてのワークスペース",
     "includingLater": "後から追加したものも含む",
     "appliesToNewNote": "変更は新規セッションに適用されます。",
+    "workspacesBotsHint": "ボットでは、各ボットのツール設定で「{{setting}}」もオンにする必要があります。",
     "allAgents": "すべての Agent",
     "agentsOf": "{{total}} 件中 {{on}} 件",
     "workspacesAll": "全て",

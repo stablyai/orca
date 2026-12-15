@@ -1,4 +1,4 @@
-import { messagesAccounts } from './imessage-permissions'
+import { messagesAccounts, openMessages } from './imessage-permissions'
 import { createIMessageSetup } from './imessage-setup'
 import type {
   IMessageAction,
@@ -16,7 +16,7 @@ import {
 } from '../worker-threads/worker-thread-entry-path'
 import { WorkerThreadRequestQueue } from '../worker-threads/worker-thread-request-queue'
 import { spawnWorkerThread } from '../worker-threads/worker-thread-spawn'
-import { createIMessageSession, openMessages } from './imessage-session'
+import { createIMessageSession } from './imessage-session'
 import { imessageWorkerData, imessageConnectorOn } from './imessage-switch'
 import type { Probe, Command, Result, Setup, Transport } from './imessage-transport'
 
@@ -49,17 +49,16 @@ function worker(userData: string, idleTeardownMs = 2_147_483_647) {
   })
 }
 
-export function installIMessageHost({
-  runtime,
-  store,
-  userDataPath,
-  isFenced
-}: ConnectorHostOptions) {
+export function installIMessageHost(options: ConnectorHostOptions) {
+  const { runtime, store, userDataPath, isFenced } = options
   let queue: ReturnType<typeof worker> | undefined
   let bridge: ReturnType<typeof createIMessageSession> | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
   let stopped = false
-  let opening: { botId?: string; cancel: () => void; done: Promise<void> } | undefined
+  let opening:
+    | { botId?: string; identified: Promise<void>; cancel: () => void; done: Promise<void> }
+    | undefined
+  let disconnected = true
   let connectedId: string | undefined
   const enabled = () => !stopped && !isFenced() && imessageConnectorOn()
   const call: Transport = async (command) => {
@@ -70,6 +69,9 @@ export function installIMessageHost({
     if (result.error) {
       throw new Error(result.error)
     }
+    if (command.kind === 'disconnect') {
+      disconnected = true
+    }
     return result
   }
   function release() {
@@ -77,14 +79,20 @@ export function installIMessageHost({
     bridge?.stop()
     bridge = undefined
     connectedId = undefined
-    queue?.dispose()
+    const retiring = queue
     queue = undefined
+    retiring?.dispose()
+    return retiring
   }
   async function disconnect() {
     const current = bridge
     if (!current) {
       opening?.cancel()
-      return opening?.done
+      await opening?.done
+      if (!disconnected) {
+        throw new Error('IMESSAGE_UNAVAILABLE')
+      }
+      return
     }
     clearTimeout(timer)
     bridge = undefined
@@ -127,7 +135,9 @@ export function installIMessageHost({
       throw new Error('IMESSAGE_UNAVAILABLE')
     }
     const cancellation = Promise.withResolvers<void>()
+    const identified = Promise.withResolvers<void>()
     const finished = Promise.withResolvers<void>()
+    let rollback: string | undefined
     let cancelled = false
     opening = {
       botId: setup?.botId,
@@ -135,39 +145,33 @@ export function installIMessageHost({
         cancelled = true
         cancellation.resolve()
       },
+      identified: identified.promise,
       done: finished.promise
     }
     try {
       if (!setup) {
         await access(join(userDataPath, 'imessage', 'state.sqlite'))
+        disconnected = false
       }
       if (!enabled()) {
         return
       }
       queue = worker(userDataPath)
       const { binding } = await call({ kind: 'open', setup })
+      disconnected = !binding
       if (!binding || !enabled()) {
-        release()
         return
       }
       opening.botId = binding.botId
+      identified.resolve()
+      rollback = binding.generation
       const removed = () => cancelled || !store.getBots().some((bot) => bot.id === binding.botId)
       if (!removed()) {
         await Promise.race([runtime.ensureStructuredAgentSessionHost(), cancellation.promise])
       }
-      if (removed()) {
-        const retiring = queue
-        try {
-          await call({ kind: 'disconnect', generation: binding.generation })
-        } finally {
-          release()
-          await retiring.retired()
-        }
-        return
-      }
-      const seam = runtime.getExternalConversationSeam()
-      if (!seam || !enabled()) {
-        release()
+      cancelled = removed()
+      const seam = !cancelled && enabled() && runtime.getExternalConversationSeam()
+      if (!seam) {
         return
       }
       connectedId = binding.botId
@@ -198,13 +202,24 @@ export function installIMessageHost({
       })
       runtime.notifyBotsChanged({ kinds: ['settings'] })
       void poll()
+      rollback = undefined
       return binding
-    } catch (error) {
-      release()
-      throw error
     } finally {
-      opening = undefined
-      finished.resolve()
+      identified.resolve()
+      try {
+        if (rollback && (setup || cancelled)) {
+          await call({ kind: 'disconnect', generation: rollback })
+        }
+      } finally {
+        try {
+          if (!bridge) {
+            await release()?.retired()
+          }
+        } finally {
+          opening = undefined
+          finished.resolve()
+        }
+      }
     }
   }
   let checks: ReturnType<typeof worker> | undefined
@@ -259,15 +274,16 @@ export function installIMessageHost({
         throw new Error('IMESSAGE_UNAVAILABLE')
       }
       if (opening && !opening.botId) {
-        await restored
+        await (action.action === 'disconnect' ? opening.identified : restored)
       }
       const id = connectedId ?? opening?.botId
       if (id && id !== action.botId) {
         return { step: 'in-use' }
       }
       if (action.action === 'disconnect') {
+        const expired = setup(action)
         await disconnect()
-        return { step: 'expired' }
+        return expired
       }
       if (connectedId) {
         return { step: 'connected' }

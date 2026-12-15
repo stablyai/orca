@@ -32,9 +32,17 @@ type SidebarHeaderProps = {
   activityOptionsTarget?: React.Ref<HTMLDivElement>
   /** Rail on: Activity portals its row count here, after the title. */
   activityCountTarget?: React.Ref<HTMLSpanElement>
-  /** Only with Bots present, so the sidebar never folds down to nothing. */
+  /** Only with Bots present in main, or in popped-out windows where the header stays visible when folded. */
   collapsible?: boolean
+  /** Enables dragging to reorder top-level sections; defaults to `collapsible`. */
+  reorderable?: boolean
+  /** Omit top margin when sitting directly under a popped-out window toolbar. */
+  flushTop?: boolean
   projectsCollapseTarget?: React.Ref<HTMLDivElement>
+  /** True inside a project window: fixes + creation to this project. */
+  projectScoped?: boolean
+  /** True inside a popped-out workspace or project window: hides app-wide controls (Activity bell, Add project). */
+  windowScoped?: boolean
 }
 
 const SidebarHeader = React.memo(function SidebarHeader({
@@ -45,12 +53,19 @@ const SidebarHeader = React.memo(function SidebarHeader({
   activityOptionsTarget,
   activityCountTarget,
   collapsible = false,
-  projectsCollapseTarget
+  reorderable,
+  flushTop = false,
+  projectsCollapseTarget,
+  projectScoped = false,
+  windowScoped = false
 }: SidebarHeaderProps) {
   const t = useTranslate()
   // Subscribe this memoized header to locale changes before using translate().
   useTranslation()
-  const sidebarBody = useAppStore((s) => s.sidebarBody ?? 'workspaces')
+  const scopedWindow = projectScoped || windowScoped
+  const sidebarBody = useAppStore((s) =>
+    scopedWindow ? 'workspaces' : (s.sidebarBody ?? 'workspaces')
+  )
   const groupBy = useAppStore((s) => s.groupBy)
   const setSidebarBody = appStoreActions.setSidebarBody
   const updateSettings = appStoreActions.updateSettings
@@ -63,7 +78,8 @@ const SidebarHeader = React.memo(function SidebarHeader({
   const introTitleId = useId()
   const introDescriptionId = useId()
   // Existing users who opted into the former Experimental Agents view get one explanation.
-  const introOpen = migratedFromExperimental && !agentsSidebarIntroShown && !activityInbox
+  const introOpen =
+    migratedFromExperimental && !agentsSidebarIntroShown && !activityInbox && !scopedWindow
   const hasOpenedIntro = useLatchedOpen(introOpen)
   const acknowledgeIntro = React.useCallback(() => {
     void updateSettings?.({ agentsSidebarIntroShown: true })
@@ -72,7 +88,7 @@ const SidebarHeader = React.memo(function SidebarHeader({
     (s) => collapsible && s.collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY)
   )
   const toggleCollapsedGroup = appStoreActions.toggleCollapsedGroup
-  const inboxShowing = activityInbox && agentsViewActive
+  const inboxShowing = !scopedWindow && activityInbox && agentsViewActive
   const sidebarTitle = inboxShowing
     ? t('appRail.activity', 'Activity')
     : groupBy === 'repo'
@@ -99,7 +115,8 @@ const SidebarHeader = React.memo(function SidebarHeader({
     <SidebarSectionHeader
       title={sidebarTitle}
       sectionId={inboxShowing ? 'activity' : groupBy === 'repo' ? 'projects' : 'workspaces'}
-      reorderable={collapsible}
+      reorderable={reorderable ?? collapsible}
+      flushTop={flushTop}
       fold={fold}
       tourTarget={groupBy === 'repo' && !inboxShowing ? 'projects-collapse-all' : undefined}
       // WorktreeList portals the collapse-all toggle here; it owns the rendered project rows.
@@ -120,8 +137,10 @@ const SidebarHeader = React.memo(function SidebarHeader({
           agentsViewActive={agentsViewActive}
           inboxShowing={inboxShowing}
           activityOptionsTarget={activityOptionsTarget}
+          projectScoped={projectScoped}
+          windowScoped={scopedWindow}
           activityBell={
-            activityInbox ? null : (
+            activityInbox || scopedWindow ? null : (
               <Popover
                 open={introOpen}
                 onOpenChange={(open) => {

@@ -9,6 +9,7 @@ import type {
   RemoteCliBrowserScopeQuery,
   RemoteCliBrowserScopeReply
 } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
+import type { OpenInMainWindowRequest } from '../../../shared/window-ownership/main-window-view-request'
 
 export const uiStateAndMenuCommandsApi = {
   getJiraQuickFilters: () => ipcRenderer.invoke('ui:getJiraQuickFilters'),
@@ -40,6 +41,16 @@ export const uiStateAndMenuCommandsApi = {
     ipcRenderer.invoke('ui:consumePendingOpenMobilePairing'),
   consumePendingOpenSettings: (): Promise<boolean> =>
     ipcRenderer.invoke('ui:consumePendingOpenSettings'),
+  openInMainWindow: (request: OpenInMainWindowRequest): Promise<{ ok: boolean }> =>
+    ipcRenderer.invoke('ui:openInMainWindow', request),
+  onOpenMainView: (callback: (request: OpenInMainWindowRequest) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, request: OpenInMainWindowRequest): void =>
+      callback(request)
+    ipcRenderer.on('ui:openMainView', listener)
+    return () => ipcRenderer.removeListener('ui:openMainView', listener)
+  },
+  consumePendingOpenMainView: (): Promise<OpenInMainWindowRequest | null> =>
+    ipcRenderer.invoke('ui:consumePendingOpenMainView'),
   onQuitAndStopAllSessions: (callback: () => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent) => callback()
     ipcRenderer.on('ui:quitAndStopAllSessions', listener)
