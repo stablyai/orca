@@ -113,9 +113,12 @@ class SmoothCaretView {
     }
     caret.hidden = false
     const origin = (caret.offsetParent ?? host).getBoundingClientRect()
+    // Drawn outside the editor's scroll box, so clip a half-scrolled line to it by hand.
+    const top = Math.max(at.top, box.top)
+    const bottom = Math.min(at.bottom, box.bottom)
     caret.toggleAttribute('data-glide', this.placed && this.glide)
-    caret.style.height = `${at.bottom - at.top}px`
-    caret.style.transform = `translate(${at.left - origin.left}px, ${at.top - origin.top}px)`
+    caret.style.height = `${bottom - top}px`
+    caret.style.transform = `translate(${at.left - origin.left}px, ${top - origin.top}px)`
     // Swapping between two identical keyframes restarts the blink, so a moving caret stays solid.
     this.blinkPhase = !this.blinkPhase
     caret.toggleAttribute('data-blink-alt', this.blinkPhase)
