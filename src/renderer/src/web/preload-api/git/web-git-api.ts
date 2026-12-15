@@ -2,7 +2,12 @@ import { createGitCommitActionsApi } from './web-git-commit-actions-api'
 import { callGitWriteRpc } from './web-git-write-rpc'
 import { createGitHistoryApi } from './web-git-history-api'
 import type { PreloadApi } from '../../../../../preload/api-types'
-import { callAbortableRuntimeEnvironment } from '../../../runtime/rpc/calls/abortable-runtime-environment-call'
+import { sharedPromiseSettlementWaiters } from '../../../../../shared/concurrency/promise-settlement-waiters'
+import {
+  callAbortableRuntimeEnvironment,
+  RuntimeRpcDeadlineError,
+  createRuntimeRpcAbortError
+} from '../../../runtime/rpc/calls/abortable-runtime-environment-call'
 import { unwrapRuntimeRpcResult } from '../../../runtime/rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../../runtime/rpc/targets/runtime-worktree-selector'
 import { createWebGitRebaseApi } from './web-git-rebase-api'
@@ -29,14 +34,25 @@ async function callRuntimeStatus<TResult>(
   requestToken: string | undefined,
   options: object
 ): Promise<TResult> {
-  const timeout = method === 'git.childCheckoutStatus' ? 15_000 : undefined
+  const budget = method === 'git.childCheckoutStatus' ? 15_000 : undefined
   const controller = requestToken ? new AbortController() : undefined
   if (requestToken && controller) {
     webGitStatusAbortControllers.get(requestToken)?.abort()
     webGitStatusAbortControllers.set(requestToken, controller)
   }
   try {
-    const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
+    const deadline = budget === undefined ? undefined : performance.now() + budget
+    const lookup = resolveRuntimeWorktreeByPath(worktreePath)
+    const worktree = await sharedPromiseSettlementWaiters(lookup).wait({
+      signal: controller?.signal,
+      createAbortError: createRuntimeRpcAbortError,
+      timeoutMs: budget,
+      createTimeoutError: () => new RuntimeRpcDeadlineError(method)
+    })
+    const timeout = deadline === undefined ? undefined : Math.ceil(deadline - performance.now())
+    if (timeout !== undefined && timeout <= 0) {
+      throw new RuntimeRpcDeadlineError(method)
+    }
     const params = { worktree: toRuntimeWorktreeSelector(worktree.id), ...options }
     if (!controller) {
       return await callRuntimeResult<TResult>(method, params, timeout)

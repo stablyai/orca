@@ -1,9 +1,15 @@
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rename, rm, symlink, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { expect, it } from 'vitest'
 import { buildFolderStatusMap } from '../../../../shared/git/status/git-path-decoration'
+import {
+  recordHostAutocrlf,
+  withWslWindowsCheckoutGitConfig,
+  wslWindowsCheckoutKey
+} from '../../command-runner/host-routing/wsl-windows-checkout-git-config'
+import { CHILD_CHECKOUT_STATUS_ARGS } from './status-porcelain-stream'
 import { getChildCheckoutStatus, getStatus } from './status-read'
 
 it('keeps status inside the requested checkout and excludes committed gitlink ranges', async ({
@@ -31,6 +37,7 @@ it('keeps status inside the requested checkout and excludes committed gitlink ra
       }
     })
     expect(result.code, result.stderr).toBe(0)
+    return result.stdout
   }
   for (const repo of [source, parent]) {
     await mkdir(repo)
@@ -38,6 +45,22 @@ it('keeps status inside the requested checkout and excludes committed gitlink ra
     await writeFile(join(repo, 'tracked'), 'base\n')
     await git(repo, 'add', '.')
     await git(repo, 'commit', '-qm', 'base')
+  }
+  if (process.platform !== 'win32') {
+    const cwd = 'C:\\fixture\\child'
+    recordHostAutocrlf(wslWindowsCheckoutKey(cwd, 'Fixture'), 'true', Date.now())
+    const route = (args: string[]) => withWslWindowsCheckoutGitConfig(args, cwd, 'Fixture', 'win32')
+    const tracked = join(source, 'tracked')
+    const replacement = join(source, 'tracked.next')
+    const past = new Date('2020-01-01')
+    await git(source, 'config', 'core.trustctime', 'false')
+    await utimes(tracked, past, past)
+    await git(source, 'add', 'tracked')
+    await writeFile(replacement, 'edit\n')
+    await utimes(replacement, past, past)
+    await rename(replacement, tracked)
+    expect(await git(source, ...route(['status', '--porcelain=v2']))).toBe('')
+    expect(await git(source, ...route(CHILD_CHECKOUT_STATUS_ARGS))).toMatch(/^1 \.M .* tracked/m)
   }
   await git(parent, 'submodule', 'add', source, 'sub')
   await git(parent, 'commit', '-qm', 'record')

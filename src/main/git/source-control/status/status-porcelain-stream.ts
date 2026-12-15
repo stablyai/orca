@@ -135,19 +135,20 @@ async function streamStatusPorcelain(
     : result
 }
 
+// Never let Git walk up to the parent of a deinitialized checkout.
+export const CHILD_CHECKOUT_STATUS_ARGS = [
+  '--git-dir=.git',
+  '--work-tree=.',
+  ...PORCELAIN_ARGS,
+  ALL_UNTRACKED_FILES_ARG
+]
+
 export function readChildCheckoutPorcelain(
   cwd: string,
   options: GetStatusOptions,
   limit: number
 ): Promise<StatusPorcelainRead> {
-  // Never let Git walk up to the parent of a deinitialized checkout.
-  return collectStatusPorcelain(
-    ['--git-dir=.git', '--work-tree=.', ...PORCELAIN_ARGS, ALL_UNTRACKED_FILES_ARG],
-    cwd,
-    options,
-    limit,
-    []
-  )
+  return collectStatusPorcelain(CHILD_CHECKOUT_STATUS_ARGS, cwd, options, limit, [])
 }
 
 async function collectStatusPorcelain(
