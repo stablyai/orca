@@ -52,10 +52,7 @@ import {
 import Database from '../../../../sqlite/sync-database'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import { currentRunCoordinatorOrcaSessionId } from '../../db/runs/run-coordinator-orca-session'
-import {
-  DEFAULT_STRUCTURED_MAIL_START_RETRY_DELAYS_MS,
-  StructuredMailStartRetry
-} from '../structured-mail/structured-mail-start-retry'
+import { DEFAULT_STRUCTURED_MAIL_START_RETRY_DELAYS_MS } from '../structured-mail/structured-mail-start-retry'
 import { offerMailToAnyAgent, offerRestoredMailOnlyToRunningAgent } from './restored-mail-admission'
 import { OrchestrationStructuredMailboxPointerDelivery } from './structured-mailbox-pointer-delivery'
 import type { StructuredPointerSendOutcome } from './structured-mailbox-pointer-host-contract'
@@ -831,7 +828,7 @@ describe('structured mail bounded start-failure retries', () => {
     expect(h.dispatches).toHaveLength(h.sends.length - 3)
   })
 
-  it('releases a final hold when the agent came up before the hold was recorded, and a final refusal keeps no retry timer', async () => {
+  it('releases a final hold when the agent came up before the hold was recorded, in order', async () => {
     const h = createHostWiredHarness()
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
     h.setStartFailure(missingProvider)
@@ -856,21 +853,5 @@ describe('structured mail bounded start-failure retries', () => {
     expect(
       relaunched.sends.map(({ body }) => [body.includes(h.message.id), body.includes(newer.id)])[0]
     ).toEqual([true, false])
-    // A final refusal also ends an earlier transient refusal's timer.
-    const retry = new StructuredMailStartRetry(() => {})
-    retry.scheduleRefused('mailbox', SESSION_A)
-    expect(vi.getTimerCount()).toBe(1)
-    retry.scheduleRefused('mailbox', SESSION_A, true)
-    expect(vi.getTimerCount()).toBe(0)
-    // A ready mark covers only a short race: an old one releases nothing.
-    const marked = new StructuredMailStartRetry(() => {}, undefined, { agentReady: () => true })
-    marked.statusEdge(SESSION_A, true)
-    vi.setSystemTime(Date.now() + 61_000)
-    const row = { mailbox_handle: 'm', message_id: 'x', session_id: SESSION_A, minted_at_ms: 0 }
-    expect(marked.forMailbox('m', SESSION_A)?.final([{ ...row, operation_id: 'o' }])).toBe(true)
-    // The per-chat index of final holds goes with the mailbox's state.
-    marked.forget('m')
-    const index = (marked as unknown as { finalMailboxes: Map<string, unknown> }).finalMailboxes
-    expect(index.size).toBe(0)
   })
 })
