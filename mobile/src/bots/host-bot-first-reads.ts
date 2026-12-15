@@ -17,11 +17,21 @@ import {
 export type HostBotFirstReadOutcome = 'retrying' | 'failed' | 'answered'
 export type BotListingReads = {
   read: (hostIds?: readonly ExecutionHostId[], facts?: ListingFacts) => void
-  retry: (hostIds: readonly ExecutionHostId[]) => void
+  retry: (outcomes: ReadonlyMap<string, HostBotFirstReadOutcome>) => void
   readUnreadGroups: () => void
   stop: () => void
 }
 const NO_HOST_IDS: ReadonlySet<ExecutionHostId> = new Set()
+
+export function readyBotServers(
+  stored: readonly MobileRelayHost[],
+  confirmed: readonly MobileRelayHost[] | null | undefined
+): MobileRelayHost[] {
+  // Null means discovery has yet to confirm any persisted server on this connection.
+  return (confirmed === undefined ? stored : (confirmed ?? [])).filter(
+    (host) => host.relay === 'ready'
+  )
+}
 
 export const firstReadOutcomeKey = (
   pairedHostId: string,
@@ -182,16 +192,14 @@ export function startBotListingReads(args: {
       }
     }
   }
-  const retry = (hostIds: readonly ExecutionHostId[]): void => {
+  const retry: BotListingReads['retry'] = (outcomes) => {
     for (const host of hosts) {
-      if (!hostIds.includes(host.hostId)) {
-        continue
+      const key = firstReadOutcomeKey(pairedHostId, host.hostId, host.installationId)
+      const outcome = outcomes.get(key)
+      if ((outcome === 'failed' || outcome === 'retrying') && !answeredKeys.has(key)) {
+        onOutcome(key, 'retrying')
+        void readHost(host, ALL_FACTS)
       }
-      const outcomeKey = firstReadOutcomeKey(pairedHostId, host.hostId, host.installationId)
-      if (!answeredKeys.has(outcomeKey) && !isAnswered(outcomeKey)) {
-        onOutcome(outcomeKey, 'retrying')
-      }
-      void readHost(host, ALL_FACTS)
     }
   }
   return {

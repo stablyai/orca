@@ -14,6 +14,7 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useKeptByKey } from '../hooks/use-kept-by-key'
 import {
   firstReadOutcomeKey,
+  readyBotServers,
   retainFirstReadOutcomes,
   startBotListingReads,
   summarizeFirstReadProgress,
@@ -23,7 +24,6 @@ import {
 } from './host-bot-first-reads'
 
 const NO_LISTINGS: readonly HostBotListing[] = []
-const NO_SERVER_HOSTS: readonly MobileRelayHost[] = []
 const NO_OUTCOMES: ReadonlyMap<string, HostBotFirstReadOutcome> = new Map()
 const NO_KEYS: ReadonlySet<string> = new Set()
 
@@ -93,11 +93,7 @@ export function useHostBots(args: {
   const [groupsRetry, setGroupsRetry] = useState(0)
   const reads = useRef<BotListingReads | null>(null)
   const hydrationServerHosts = confirmedServerHosts ?? serverHosts
-  // Launch live server bot reads only from confirmed relay hosts when discovery is active,
-  // avoiding doomed retries against stale persisted servers when relay discovery fails.
-  const targetServerHosts =
-    confirmedServerHosts === undefined ? serverHosts : (confirmedServerHosts ?? NO_SERVER_HOSTS)
-  const readyServers = targetServerHosts.filter((host) => host.relay === 'ready')
+  const readyServers = readyBotServers(serverHosts, confirmedServerHosts)
   const serversKey = readyServers
     .map((host) => `${host.hostId}\n${host.label}\n${host.installationId ?? ''}`)
     .join('\n')
@@ -212,21 +208,8 @@ export function useHostBots(args: {
       return
     }
     lastRefreshGeneration.current = refreshGeneration
-    if (!pairedHostId || !connected || paused) {
-      return
-    }
-    const retryHostIds = allTargets
-      .filter((target) => {
-        const outcome = firstOutcomesRef.current.get(
-          firstReadOutcomeKey(pairedHostId, target.hostId, target.installationId)
-        )
-        return outcome === 'failed' || outcome === 'retrying'
-      })
-      .map((target) => target.hostId)
-    if (retryHostIds.length > 0) {
-      reads.current?.retry(retryHostIds)
-    }
-  }, [refreshGeneration, pairedHostId, connected, paused, allTargets])
+    reads.current?.retry(firstOutcomesRef.current)
+  }, [refreshGeneration])
 
   const readPairedChange = useRef({
     change: pairedChangeKey,

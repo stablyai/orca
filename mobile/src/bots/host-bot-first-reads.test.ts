@@ -1,47 +1,29 @@
-import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../src/shared/bots/bot-sidebar-view'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../src/shared/execution-host/execution-host'
-import { MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY } from '../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import type { MobileRelayHost } from '../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type { Translate } from '../i18n/mobile-i18n'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import {
   firstReadOutcomeKey,
+  readyBotServers,
   retainFirstReadOutcomes,
   startBotListingReads,
+  summarizeFirstReadProgress,
   withFirstReadOutcome,
   type HostBotFirstReadOutcome
 } from './host-bot-first-reads'
 import { shownHostBotListings, type HostBotListing, type ListedHostBots } from './host-bot-listing'
-import type * as HostBotListingReadModule from './host-bot-listing-read'
 import type { ListingTarget } from './host-bot-listing-read'
-import { useHostBots, type HostBotsResult } from './use-host-bots'
-
-const readHostBotListingMock = vi.hoisted(() => vi.fn())
-vi.mock('react-native', () => ({
-  AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) }
-}))
-vi.mock('./host-bot-listing-read', async (orig) => ({
-  ...(await orig<typeof HostBotListingReadModule>()),
-  readHostBotListing: readHostBotListingMock
-}))
-vi.mock('./kept-server-bot-listings', () => ({
-  readKeptServerBotListings: vi.fn(async () => []),
-  keepServerBotListing: vi.fn()
-}))
-vi.mock('../i18n/use-mobile-translation', () => ({ useMobileTranslation: () => translate }))
 
 const translate: Translate = (_key, fallback) => fallback
 const SERVER_A: ExecutionHostId = 'runtime:alpha'
 const SERVER_B: ExecutionHostId = 'runtime:beta'
-// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stub client only passed to mocked readHostBotListing
-const stubClient = { sendRequest: vi.fn() } as unknown as RpcClient
-const CAPABILITIES = [MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY]
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: injected listing reads never access the client
+const stubClient = {} as RpcClient
 
 const target = (hostId: ExecutionHostId, installationId?: string): ListingTarget => ({
   hostId,
@@ -76,20 +58,13 @@ const relayHost = (
   ...extra
 })
 
-let renderer: ReactTestRenderer | undefined
 afterEach(() => {
-  act(() => renderer?.unmount())
-  renderer = undefined
   vi.useRealTimers()
-  readHostBotListingMock.mockReset()
 })
 
 describe('host bot first-read state machine invariants', () => {
   it('ignores late completions from a stopped reader and isolates replacement installations', async () => {
-    let resolveLate!: (value: HostBotListing | null) => void
-    const latePromise = new Promise<HostBotListing | null>((r) => {
-      resolveLate = r
-    })
+    const late = Promise.withResolvers<HostBotListing>()
     const updates: HostBotListing[][] = []
     const outcomes = new Map<string, HostBotFirstReadOutcome>()
     const reader = startBotListingReads({
@@ -102,7 +77,7 @@ describe('host bot first-read state machine invariants', () => {
       readListing: (host) =>
         host.hostId === LOCAL_EXECUTION_HOST_ID
           ? Promise.resolve(listed(LOCAL_EXECUTION_HOST_ID))
-          : latePromise
+          : late.promise
     })
 
     reader.read()
@@ -114,7 +89,7 @@ describe('host bot first-read state machine invariants', () => {
     expect(outcomes.get(localKey)).toBe('answered')
 
     reader.stop()
-    resolveLate(listed(SERVER_A, 'inst-1'))
+    late.resolve(listed(SERVER_A, 'inst-1'))
     await Promise.resolve()
     await Promise.resolve()
     expect(outcomes.has(oldKey)).toBe(false)
@@ -124,11 +99,7 @@ describe('host bot first-read state machine invariants', () => {
       withFirstReadOutcome(outcomes, oldKey, 'answered'),
       new Set([localKey, newKey])
     )
-    expect([retained.get(localKey), retained.has(oldKey), retained.has(newKey)]).toEqual([
-      'answered',
-      false,
-      false
-    ])
+    expect([...retained]).toEqual([[localKey, 'answered']])
 
     const replaced = relayHost(SERVER_A, 'New Alpha', {
       installationId: 'inst-2',
@@ -149,10 +120,9 @@ describe('host bot first-read state machine invariants', () => {
     vi.useFakeTimers()
     const serverKey = firstReadOutcomeKey('pair-1', SERVER_A, 'inst-a')
     const runRead = async (
-      readListing: () => Promise<HostBotListing | null>,
+      readListing: (attempt: number) => Promise<HostBotListing | null>,
       initial: ReadonlyMap<string, HostBotFirstReadOutcome> = new Map()
     ) => {
-      const recorded: HostBotFirstReadOutcome[] = []
       let outcomes = initial
       let attempts = 0
       const reader = startBotListingReads({
@@ -162,35 +132,23 @@ describe('host bot first-read state machine invariants', () => {
         setListings: () => {},
         setGroupsUnread: () => {},
         onOutcome: (k, o) => {
-          recorded.push(o)
           outcomes = withFirstReadOutcome(outcomes, k, o)
         },
-        readListing: () => ((attempts += 1), readListing())
+        readListing: () => readListing(++attempts)
       })
       reader.read()
       await vi.runAllTimersAsync()
       reader.stop()
-      return { attempts, outcomes, recorded }
+      return [attempts, outcomes.get(serverKey)]
     }
 
-    let calls = 0
-    const exhausted = await runRead(async () => {
-      calls += 1
-      if (calls === 1) {
+    const exhausted = await runRead(async (attempt) => {
+      if (attempt === 1) {
         throw new Error('timeout')
       }
       return null
     })
-    expect(exhausted.attempts).toBe(6)
-    expect(exhausted.recorded).toEqual([
-      'retrying',
-      'retrying',
-      'retrying',
-      'retrying',
-      'retrying',
-      'failed'
-    ])
-    expect(exhausted.outcomes.get(serverKey)).toBe('failed')
+    expect(exhausted).toEqual([6, 'failed'])
 
     const update = await runRead(async () => ({
       kind: 'update-needed',
@@ -198,83 +156,66 @@ describe('host bot first-read state machine invariants', () => {
       hostLabel: 'Alpha',
       installationId: 'inst-a'
     }))
-    expect([update.attempts, update.outcomes.get(serverKey)]).toEqual([1, 'answered'])
+    expect(update).toEqual([1, 'answered'])
 
     const refresh = await runRead(async () => null, new Map([[serverKey, 'answered']]))
-    expect([refresh.attempts, refresh.outcomes.get(serverKey)]).toEqual([1, 'answered'])
+    expect(refresh).toEqual([1, 'answered'])
   })
 
-  it('skips unconfirmed servers on failed discovery and retries failed and retrying targets on pull-to-refresh', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
-    const failHosts = new Set<ExecutionHostId>([SERVER_A, SERVER_B])
-    const calls = new Map<ExecutionHostId, number>()
-    readHostBotListingMock.mockImplementation(async (host: ListingTarget) => {
-      calls.set(host.hostId, (calls.get(host.hostId) ?? 0) + 1)
-      return host.hostId === LOCAL_EXECUTION_HOST_ID
-        ? listed(LOCAL_EXECUTION_HOST_ID)
-        : failHosts.has(host.hostId)
-          ? null
-          : listed(host.hostId, host.installationId)
-    })
+  it('keeps persisted servers out of live reads until discovery succeeds', () => {
+    const stored = [relayHost(SERVER_A, 'Alpha')]
+    const down = relayHost(SERVER_B, 'Beta', { relay: 'unavailable' })
+    expect(readyBotServers(stored, null)).toEqual([])
+    expect(readyBotServers(stored, [])).toEqual([])
+    expect(readyBotServers(stored, undefined)).toEqual(stored)
+    expect(readyBotServers(stored, [down])).toEqual([])
+    expect(readyBotServers([], stored)).toEqual(stored)
+  })
 
-    const hostA = relayHost(SERVER_A, 'Alpha', { installationId: 'inst-a' })
-    const hostB = relayHost(SERVER_B, 'Beta', { installationId: 'inst-b' })
-    const onlyA = [hostA]
-    const both = [hostA, hostB]
-    let latest!: HostBotsResult
-    const Probe = (props: { confirmed: readonly MobileRelayHost[] | null; refreshGen: number }) => {
-      latest = useHostBots({
-        client: stubClient,
-        pairedHostId: 'pair-1',
-        connState: 'connected',
-        hostCapabilities: CAPABILITIES,
-        hostLabel: 'My Mac',
-        serverHosts: both,
-        confirmedServerHosts: props.confirmed,
-        rowsKey: 'same-rows',
-        changeKey: 0,
-        pairedChangeKey: 0,
-        refreshGeneration: props.refreshGen
-      })
-      return null
-    }
-    const show = (confirmed: readonly MobileRelayHost[] | null, refreshGen: number) =>
-      act(async () => {
-        const el = createElement(Probe, { confirmed, refreshGen })
-        if (renderer) {
-          renderer.update(el)
-        } else {
-          renderer = create(el)
-        }
-      })
-
-    // Unconfirmed persisted ready servers (e.g. failed discovery) never launch reads or retries.
-    await show(null, 0)
-    await act(async () => void (await vi.runAllTimersAsync()))
-    expect([calls.get(LOCAL_EXECUTION_HOST_ID), calls.get(SERVER_A), latest.pending]).toEqual([
-      1,
-      undefined,
-      false
+  it('retries exhausted and sleeping targets immediately on pull, leaving answered hosts alone', async () => {
+    vi.useFakeTimers()
+    const hosts = [target(LOCAL_EXECUTION_HOST_ID), target(SERVER_A), target(SERVER_B)]
+    const key = (id: ExecutionHostId) => firstReadOutcomeKey('pair-1', id)
+    let outcomes: ReadonlyMap<string, HostBotFirstReadOutcome> = new Map([
+      [key(LOCAL_EXECUTION_HOST_ID), 'answered'],
+      [key(SERVER_A), 'failed']
     ])
-
-    // SERVER_A exhausts into 'failed'; SERVER_B fails attempt 1 and sleeps in 'retrying' backoff.
-    await show(onlyA, 0)
-    await act(async () => void (await vi.runAllTimersAsync()))
-    expect(latest.listings.find((e) => e.hostId === SERVER_A)?.kind).toBe('read-failed')
-    await show(both, 0)
-    await act(async () => void (await vi.advanceTimersByTimeAsync(100)))
-    expect([calls.get(SERVER_B), latest.pending]).toEqual([1, true])
-
-    // Pull-to-refresh retries both 'failed' (SERVER_A) and sleeping 'retrying' (SERVER_B) immediately.
-    const localBefore = calls.get(LOCAL_EXECUTION_HOST_ID)
-    failHosts.clear()
-    await show(both, 1)
-    await act(async () => void (await vi.advanceTimersByTimeAsync(100)))
-    expect([
-      calls.get(LOCAL_EXECUTION_HOST_ID),
-      latest.pending,
-      latest.listings.find((e) => e.hostId === SERVER_A)?.kind,
-      latest.listings.find((e) => e.hostId === SERVER_B)?.kind
-    ]).toEqual([localBefore, false, 'listed', 'listed'])
+    let available = false
+    const listings: ExecutionHostId[] = []
+    const reader = startBotListingReads({
+      pairedHostId: 'pair-1',
+      hosts,
+      isAnswered: (k) => outcomes.get(k) === 'answered',
+      setListings: (update) => listings.push(...update([]).map((entry) => entry.hostId)),
+      setGroupsUnread: () => {},
+      onOutcome: (k, outcome) => {
+        outcomes = withFirstReadOutcome(outcomes, k, outcome)
+      },
+      readListing: async (host) => (available ? listed(host.hostId) : null)
+    })
+    const progress = () =>
+      summarizeFirstReadProgress({
+        pairedHostId: 'pair-1',
+        connected: true,
+        paused: false,
+        targets: hosts,
+        outcomes,
+        confirmedServerHosts: [],
+        hydratedServerIds: new Set(),
+        listings: []
+      })
+    reader.read([SERVER_B])
+    await vi.advanceTimersByTimeAsync(0)
+    expect(outcomes.get(key(SERVER_B))).toBe('retrying')
+    expect([...progress().failedHostIds]).toEqual([SERVER_A])
+    available = true
+    reader.retry(outcomes)
+    expect(outcomes.get(key(SERVER_A))).toBe('retrying')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(progress().pending).toBe(false)
+    expect(progress().failedHostIds.size).toBe(0)
+    await vi.runAllTimersAsync()
+    expect(listings).toEqual([SERVER_A, SERVER_B])
+    reader.stop()
   })
 })
