@@ -79,9 +79,17 @@ export function MobileNativeChatComposerField({
   }, [input])
   // The text of the open composition, which the key handler cannot read from the field.
   const composingText = useRef('')
+  const finishComposition = useEffectEvent((field: HTMLTextAreaElement) => {
+    composingText.current = ''
+    const currentField: unknown = input.current
+    if (currentField === field && !field.readOnly && field.value !== value) {
+      // Reconcile a DOM-only IME commit through the same change handler as typing.
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+  })
   useEffect(() => {
     const field: unknown = input.current
-    if (!(field instanceof HTMLElement)) {
+    if (!(field instanceof HTMLTextAreaElement)) {
       return
     }
     const update = (event: CompositionEvent) => {
@@ -90,13 +98,14 @@ export function MobileNativeChatComposerField({
     const reset = () => {
       composingText.current = ''
     }
+    const finish = () => finishComposition(field)
     field.addEventListener('compositionstart', reset)
     field.addEventListener('compositionupdate', update)
-    field.addEventListener('compositionend', reset)
+    field.addEventListener('compositionend', finish)
     return () => {
       field.removeEventListener('compositionstart', reset)
       field.removeEventListener('compositionupdate', update)
-      field.removeEventListener('compositionend', reset)
+      field.removeEventListener('compositionend', finish)
     }
   }, [input])
   const hasSuggestion = onAcceptSuggestion !== undefined

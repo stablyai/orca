@@ -8,6 +8,7 @@ import {
   attemptBrowserGuestUnload,
   canAttemptBrowserGuestUnload
 } from '../guest-lifecycle/navigation/browser-guest-unload-policy'
+import { noteBrowserPageGuestEvicted } from '../extensions/tabs-and-windows/browser-extension-unloaded-pages'
 import { redactBrowserHistorySnapshot } from '../../../shared/browser/navigation/browser-history-redaction'
 import { rendererPublicationThrottle } from '../../window/visibility/renderer-publication-throttle'
 import {
@@ -207,6 +208,7 @@ export function probeOffscreenPageIdleFree(input: {
   }
   const controller = new AbortController()
   input.unloadProbes.set(browserPageId, controller)
+  let committed = false
   void attemptBrowserGuestUnload(win.webContents, {
     signal: controller.signal,
     canClose,
@@ -214,6 +216,7 @@ export function probeOffscreenPageIdleFree(input: {
       if (!input.isCurrent()) {
         return
       }
+      committed = true
       // Tabs closed while freed never come back through this backend; drop their history here.
       for (const [pageId, page] of input.freedPages) {
         if (!isSaved({ browserPageId: pageId, worktreeId: page.worktreeId })) {
@@ -227,6 +230,9 @@ export function probeOffscreenPageIdleFree(input: {
   }).then((outcome) => {
     if (input.unloadProbes.get(browserPageId) === controller) {
       input.unloadProbes.delete(browserPageId)
+    }
+    if (outcome === 'destroyed' && committed) {
+      noteBrowserPageGuestEvicted(browserPageId)
     }
     if (
       (outcome === 'failed' || outcome === 'aborted') &&

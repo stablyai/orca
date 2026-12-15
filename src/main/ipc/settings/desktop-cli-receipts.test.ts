@@ -22,8 +22,10 @@ vi.mock('../../agent-cli-update/agent-cli-update-events', () => ({
 }))
 vi.mock('electron', () => ({ ipcMain: { handle: mocks.handle } }))
 vi.mock('../ui', () => ({
-  isTrustedUIRendererMainFrame: () => mocks.trusted,
-  sendToTrustedUIRenderer: vi.fn()
+  isFullTrustUIRendererMainFrame: () => mocks.trusted
+}))
+vi.mock('../../window/app-window-routing', () => ({
+  sendToAllFullWindows: vi.fn()
 }))
 vi.mock('../../runtime/hosts/platform-probe/host-descriptor', () => ({
   getPublishedHostDescriptor: () => null

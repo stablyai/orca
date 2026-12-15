@@ -223,13 +223,11 @@ export function canReuseLivePaneSlot(
       return true
     }
   }
-  if (
-    !(
-      slot.fromTabContext &&
-      (diff.sameTabs ||
-        (diff.knownChangedTabIds !== null && !diff.knownChangedTabIds.has(slot.parsedTabId)))
-    )
-  ) {
+  if (!(
+    slot.fromTabContext &&
+    (diff.sameTabs ||
+      (diff.knownChangedTabIds !== null && !diff.knownChangedTabIds.has(slot.parsedTabId)))
+  )) {
     const contextFromTab = diff.tabContext.get(slot.parsedTabId)
     if (contextFromTab) {
       if (

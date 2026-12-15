@@ -1,5 +1,6 @@
 import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { removeDiffSectionMeasuredHeight } from '@/components/editor/diff/sections/diff-section-height-cache'
 import {
   getPRFileContentsRenderLimit,
@@ -156,9 +157,8 @@ export function usePRFileSectionLoader(args: {
           } as GitDiffResult,
           resultContents: undefined,
           error:
-            error instanceof Error
-              ? error.message
-              : translate('auto.components.PullRequestPage.4b8ae7303f', 'Failed to load diff.')
+            readIpcErrorDetail(error) ??
+            translate('auto.components.PullRequestPage.4b8ae7303f', 'Failed to load diff.')
         }))
         .then(({ result, resultContents, error }) => {
           // Why: a generation bump already cleared the set, so a stale load must not evict the new entry.

@@ -21,6 +21,9 @@ it('switches an already-open rich Markdown tab to source so the match line can b
     language: 'markdown',
     mode: 'edit'
   })
+  if (typeof fileId !== 'string') {
+    throw new Error('Expected synchronous open')
+  }
   store.setMarkdownViewMode(fileId, 'rich')
 
   openMatchResult({

@@ -3,6 +3,7 @@
 import { randomUUID } from 'node:crypto'
 import {
   diffJsonValues,
+  diffStringOrder,
   diffStringSets,
   MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
 } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
@@ -25,7 +26,8 @@ export type CommandClock = {
 
 type SlicedChangeResult<T> = {
   value: T
-  session: WorkspaceSessionState | null
+  session?: WorkspaceSessionState | null
+  sessions?: unknown
   views?: unknown
   effects?: LayoutEffects
   workspaces?: ReadonlySet<string>
@@ -61,9 +63,15 @@ export function oracleNow(): number {
   return activeClock ? activeClock.now() : Date.now()
 }
 
-export function shouldStartSlicedOracle(session: WorkspaceSessionState): boolean {
+export function shouldStartSlicedOracle(
+  session: WorkspaceSessionState,
+  extra?: WorkspaceSessionState
+): boolean {
   return (
-    oraclePhase === 'idle' && isMainLayoutCacheOracleEnabled() && shouldCheckSlicedSession(session)
+    oraclePhase === 'idle' &&
+    isMainLayoutCacheOracleEnabled() &&
+    shouldCheckSlicedSession(session) &&
+    (!extra || shouldCheckSlicedSession(extra))
   )
 }
 
@@ -113,6 +121,7 @@ export function verifySlicedCommandChange<T>(
   const diffs: string[] = [
     ...diffJsonValues('value', actual.value, expected.value),
     ...diffJsonValues('session', actual.session, expected.session),
+    ...diffJsonValues('sessions', actual.sessions, expected.sessions),
     ...diffJsonValues('views', actual.views, expected.views),
     ...diffJsonValues('effects', actual.effects, expected.effects)
   ]
@@ -183,7 +192,8 @@ export function verifySlicedWindowViewMerge(
 export function verifyCachedSessionRefsIndex(
   session: WorkspaceSessionState,
   actual: SessionRefsIndex,
-  fresh: () => SessionRefsIndex | null
+  fresh: () => SessionRefsIndex | null,
+  orderedKeys?: readonly string[]
 ): void {
   if (!isMainLayoutCacheOracleEnabled() || !shouldCheckSlicedSession(session)) {
     return
@@ -199,6 +209,14 @@ export function verifyCachedSessionRefsIndex(
   const keyDiff = diffStringSets('keys', actual.keys(), expected.keys())
   if (keyDiff) {
     diffs.push(keyDiff)
+  }
+  if (orderedKeys && orderedKeys.length > 1) {
+    const wanted = new Set(orderedKeys)
+    const expectedOrder = workspaceKeys(session).filter((key) => wanted.has(key))
+    const orderDiff = diffStringOrder('orderedKeys', orderedKeys, expectedOrder)
+    if (orderDiff) {
+      diffs.push(orderDiff)
+    }
   }
   for (const key of new Set([...actual.keys(), ...expected.keys()])) {
     if (diffs.length >= 8) {

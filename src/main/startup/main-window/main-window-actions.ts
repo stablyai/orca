@@ -3,10 +3,8 @@ import {
   dialog,
   type BrowserWindow,
   type MessageBoxOptions,
-  type MessageBoxReturnValue,
-  type WebContents
+  type MessageBoxReturnValue
 } from 'electron'
-import { isNativeBrowserPopupWindow } from '../../browser/guest-lifecycle/popups/presentation/native-browser-popup-windows'
 import type { UpdateCheckOptions } from '../../../shared/updater/update-status-types'
 import type { AppMenuQuitHandlers } from '../../menu/app-menu-quit-item'
 import type { createWebContentsTimedFlag } from './web-contents-timed-flag'
@@ -29,9 +27,8 @@ import {
 } from '../../window/activation/focus-existing-window'
 import { isWindowShownAndVisible } from '../../window/visibility/main-window-visibility'
 import { mainProcessState as state } from '../main-process-state'
+import { appWindows, mainWindow } from '../../window/app-window-registry'
 import { quitTeardownStartGate } from '../quit/quit-teardown-start-gate'
-import { getDashboardPopoutWindow } from '../../window/dashboard-popout-window'
-import { getWorkspaceSpaceWindow } from '../../window/workspace-space-window'
 import { markUserQuitWindowClose } from '../../window/main-window/user-quit-window-close'
 import { isBlockingInstallDirAclRepairInFlight } from '../windows-install-permissions/windows-install-dir-acl-recovery'
 import {
@@ -42,6 +39,9 @@ import { isHoldingForNewerProtocolDaemon } from '../../daemon/providers/routing/
 import { getDaemonProvider } from '../../daemon/providers/lifecycle/daemon-provider-state'
 import type { MainWindowOpenOptions } from '../../window/main-window/main-window-contracts'
 import type { DesktopActivationRequest } from '../serve-launch/serve-desktop-activation'
+import type { OpenInMainWindowRequest } from '../../../shared/window-ownership/main-window-view-request'
+import { setAppWindowOpenSettingsHandler } from '../../window/app-window-chrome-ipc'
+import { setSelectWorkspaceMainWindowOpener } from '../../window/ownership/workspace-selection'
 
 // Inject the opener to avoid an actions/lifecycle import cycle.
 let openWindow: (options?: MainWindowOpenOptions) => BrowserWindow | Promise<BrowserWindow>
@@ -49,6 +49,14 @@ export function setMainWindowOpener(
   opener: (options?: MainWindowOpenOptions) => BrowserWindow | Promise<BrowserWindow>
 ): void {
   openWindow = opener
+  setAppWindowOpenSettingsHandler(openSettingsFromSystemMenu)
+  setSelectWorkspaceMainWindowOpener({
+    canOpen: () =>
+      !isWindowRevealBlocked() &&
+      !isQuittingForUpdate() &&
+      !isBlockingInstallDirAclRepairInFlight(),
+    open: () => openWindow()
+  })
 }
 
 // Not isQuittingForUpdate: preflight and deferred staging can abort or stall with the app still in use.
@@ -59,7 +67,7 @@ export function focusExistingWindow(request: DesktopActivationRequest = {}): voi
   focusExistingMainWindow({
     app,
     background: request.background === true,
-    getWindow: () => state.mainWindow,
+    getWindow: () => mainWindow(),
     openWindow,
     // Repair rewrites renderer DACLs; second-click activation during a blank launch must wait for the gated opener.
     // A window opened after committed quit teardown binds to dying services and hangs the exit (#37625).
@@ -73,8 +81,9 @@ export function showMainWindowFromTray(): void {
   if (isWindowRevealBlocked()) {
     return
   }
-  if (state.mainWindow && !state.mainWindow.isDestroyed()) {
-    safelyRevealWindow(state.mainWindow)
+  const window = mainWindow()
+  if (window) {
+    safelyRevealWindow(window)
     return
   }
   if (!isQuittingForUpdate()) {
@@ -94,7 +103,7 @@ function sendOneShotToMainWindow(
     return false
   }
   showMainWindowFromTray()
-  const targetWindow = state.mainWindow && !state.mainWindow.isDestroyed() ? state.mainWindow : null
+  const targetWindow = mainWindow()
   if (!targetWindow) {
     return false
   }
@@ -103,25 +112,58 @@ function sendOneShotToMainWindow(
   return true
 }
 
-export function openSettingsFromSystemMenu(): void {
-  if (
-    sendOneShotToMainWindow('ui:openSettings', state.pendingOpenSettings, Number.POSITIVE_INFINITY)
-  ) {
+/** Shows or opens the main window and routes an app-wide view (Settings, Tasks, Automations, etc.) to it. */
+export async function openAppViewInMainWindow(request: OpenInMainWindowRequest): Promise<boolean> {
+  if (isWindowRevealBlocked()) {
+    return false
+  }
+  let target = mainWindow()
+  let created = false
+  if (target) {
+    safelyRevealWindow(target)
+  } else if (!isQuittingForUpdate() && !isBlockingInstallDirAclRepairInFlight()) {
+    try {
+      target = await openWindow()
+      created = true
+    } catch (error: unknown) {
+      console.warn('[window] Failed to open main window', error)
+      return false
+    }
+  }
+  if (!target || target.isDestroyed() || target.webContents.isDestroyed()) {
+    return false
+  }
+  const webContentsId = target.webContents.id
+  if (created || target.webContents.isLoadingMainFrame()) {
+    state.pendingOpenMainView.set(webContentsId, request)
+  } else {
+    state.pendingOpenMainView.clear(webContentsId)
+    target.webContents.send('ui:openMainView', request)
+  }
+  if (request.view === 'settings') {
     recordCrashBreadcrumb('settings_opened')
   }
+  return true
+}
+
+export function consumePendingOpenMainView(webContentsId: number): OpenInMainWindowRequest | null {
+  return state.pendingOpenMainView.consume(webContentsId)
+}
+
+export function openSettingsFromSystemMenu(): void {
+  void openAppViewInMainWindow({ view: 'settings' })
 }
 
 /** On serve, user Quit closes desktop windows while paired clients keep the server (#15537); signals/supervisor/updates still quit the process. */
 export function quitFromUserCommand(): void {
   if (state.isServeMode) {
     // Offscreen automation windows belong to the runtime and must survive desktop-window close.
-    for (const window of [state.mainWindow, getDashboardPopoutWindow()]) {
-      if (window && !window.isDestroyed()) {
-        if (window === state.mainWindow) {
-          markUserQuitWindowClose(window)
-        }
-        window.close()
+    const main = mainWindow()
+    for (const { window } of appWindows()) {
+      if (window === main) {
+        markUserQuitWindowClose(window)
       }
+      window.close()
     }
     return
   }
@@ -130,7 +172,7 @@ export function quitFromUserCommand(): void {
 }
 
 export function quitFromSystemTray(): void {
-  if (state.mainWindow && !state.mainWindow.isDestroyed()) {
+  if (mainWindow()) {
     showMainWindowFromTray()
   }
   quitFromUserCommand()
@@ -145,8 +187,9 @@ let stoppingAllSessionsWebContentsId: number | null = null
 export function showMessageBoxOnMainWindow(
   options: MessageBoxOptions
 ): Promise<MessageBoxReturnValue> {
-  return isWindowShownAndVisible(state.mainWindow)
-    ? dialog.showMessageBox(state.mainWindow, options)
+  const window = mainWindow()
+  return isWindowShownAndVisible(window)
+    ? dialog.showMessageBox(window, options)
     : dialog.showMessageBox(options)
 }
 
@@ -162,7 +205,7 @@ export function quitAndStopAllSessionsFromUserCommand(): void {
   }
   quitAndStopAllSessionsConfirming = true
   // Why reveal first: the dialog is a sheet on this window, invisible while it is minimized or hidden.
-  if (state.mainWindow && !state.mainWindow.isDestroyed()) {
+  if (mainWindow()) {
     showMainWindowFromTray()
   }
   // Why before asking: without a daemon provider (starting or failed) or with a newer version's daemon held,
@@ -291,38 +334,9 @@ export function createSystemTrayDeferred(
   }
 }
 
-function resolveMenuTargetRenderer(targetWindow?: BrowserWindow | null): WebContents | undefined {
-  if (isWindowRevealBlocked()) {
-    return undefined
-  }
-  const invokingWindow = targetWindow && !targetWindow.isDestroyed() ? targetWindow : undefined
-  const isCompanion =
-    invokingWindow &&
-    (invokingWindow === getDashboardPopoutWindow() || invokingWindow === getWorkspaceSpaceWindow())
-  if (invokingWindow && !isCompanion && !isNativeBrowserPopupWindow(invokingWindow)) {
-    return invokingWindow.webContents
-  }
-  const mainWindow = state.mainWindow
-  if (!mainWindow || mainWindow.isDestroyed()) {
-    return undefined
-  }
-  // Why: companion windows, browser popups, and windowless menu clicks need the main window.
-  safelyRevealWindow(mainWindow)
-  return mainWindow.webContents
-}
-
-export function sendOpenFeatureTour(targetWindow?: BrowserWindow | null): void {
-  resolveMenuTargetRenderer(targetWindow)?.send('ui:openFeatureTour')
-}
-
-export function sendOpenSetupGuide(targetWindow?: BrowserWindow | null): void {
-  resolveMenuTargetRenderer(targetWindow)?.send('ui:openSetupGuide')
-}
-
-export function sendOpenCrashReport(targetWindow?: BrowserWindow | null): void {
-  resolveMenuTargetRenderer(targetWindow)?.send('ui:openCrashReport')
-}
-
-export function sendOpenWorktreePalette(targetWindow?: BrowserWindow | null): void {
-  resolveMenuTargetRenderer(targetWindow)?.send('ui:toggleWorktreePalette', { openOnly: true })
-}
+export {
+  sendOpenCrashReport,
+  sendOpenFeatureTour,
+  sendOpenSetupGuide,
+  sendOpenWorktreePalette
+} from './main-window-menu-overlays'

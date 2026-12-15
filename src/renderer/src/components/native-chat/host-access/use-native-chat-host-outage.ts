@@ -26,8 +26,10 @@ export type {
 } from './native-chat-host-outage-latch'
 
 /** Use host connection state; the chat stream cannot establish host availability. */
-export function useNativeChatHostOutage(target: RuntimeClientTarget): NativeChatHostOutage | null {
-  const environmentId = target.kind === 'environment' ? target.environmentId : null
+export function useNativeChatHostOutage(
+  target: RuntimeClientTarget | null
+): NativeChatHostOutage | null {
+  const environmentId = target?.kind === 'environment' ? target.environmentId : null
   const kind = useRuntimeHostStatusSelector(environmentId, (entry) =>
     environmentId === null
       ? null
