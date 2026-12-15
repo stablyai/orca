@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useNowSnapshot } from '@/lib/window-activity/use-now'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
@@ -30,14 +30,21 @@ import {
 import { formatBalanceOnlyLabel } from '../../status-bar/usage/format-compact-extra-usage'
 import { UsageBar } from '../../status-bar/usage/usage-meter'
 import { getUsageHealthTone } from '../../status-bar/usage/usage-health-tone'
-import { formatUsagePercentageLabel } from '../../status-bar/usage/usage-percentage-label'
+import {
+  formatBareUsagePercentage,
+  formatUsagePercentageLabel
+} from '../../status-bar/usage/usage-percentage-label'
 import { getUsageRosterRowState } from '../../status-bar/usage/usage-roster-row-state'
 import { ProviderPanel } from '../../status-bar/usage/provider-usage-panel'
 import { UsageUnitLabel } from '../../status-bar/usage/usage-unit-label'
-import { validResetAt } from '../../status-bar/usage/usage-reset-caption'
+import {
+  formatLocalizedResetDuration,
+  validResetAt
+} from '../../status-bar/usage/usage-reset-caption'
 import { formatBlockedUsageReason } from '../../status-bar/usage/usage-blocked-reason'
 import { useResetCountdownClock } from '../../status-bar/usage/useResetCountdownClock'
 import { AccountRowActionButton } from './provider-account-list'
+import { usageColumnSlots } from './account-usage-slots'
 
 const MAX_TIMEOUT_MS = 2_147_483_647
 const RESET_WAKE_SLACK_MS = 50
@@ -116,7 +123,7 @@ export function canOfferAccountReset({
   )
 }
 
-function useUsageDisplay(): ReturnType<typeof normalizeUsagePercentageDisplay> {
+export function useUsageDisplay(): ReturnType<typeof normalizeUsagePercentageDisplay> {
   return normalizeUsagePercentageDisplay(useAppStore((s) => s.usagePercentageDisplay))
 }
 
@@ -135,12 +142,30 @@ export function AccountUsageDetails({
   )
 }
 
+export function useResetLabel(resetsAt: number | null): string | null {
+  const intlLocale = useIntlLocale()
+  return useNowSnapshot(
+    60_000,
+    (now) => formatLocalizedResetDuration(resetsAt, now, intlLocale),
+    resetsAt !== null
+  )
+}
+
+export const TONE_TEXT = {
+  healthy: 'text-foreground',
+  warning: 'text-status-warning-foreground',
+  urgent: 'text-destructive'
+} as const
+
 export function AccountUsageSummary({
   limits,
-  refreshing = false
+  refreshing = false,
+  labeled = true
 }: {
   limits: ProviderRateLimits | null
   refreshing?: boolean
+  /** False under a list header that already names each window. */
+  labeled?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const display = useUsageDisplay()
@@ -181,24 +206,34 @@ export function AccountUsageSummary({
         ? [headline, scoped]
         : [headline]
   const blocked = getBlockedUsageWindows(limits)
+  const columns = usageColumnSlots(limits, windows, labeled)
   return (
     <span
       className={cn(
-        'inline-grid w-48 max-w-full min-w-0 grid-cols-[minmax(2.75rem,auto)_minmax(1rem,1fr)_minmax(4rem,auto)] gap-x-1.5 gap-y-1 text-xs tabular-nums @max-[340px]/providers:w-full',
+        'flex max-w-full min-w-0 flex-wrap gap-3 text-xs tabular-nums',
         refreshing && 'motion-safe:animate-pulse'
       )}
     >
-      {windows.map((section) => (
-        <AccountLimit
-          key={
-            section === scoped ? 'scoped' : section.window === limits.weekly ? 'weekly' : 'primary'
-          }
-          limits={limits}
-          section={section}
-          display={display}
-          blocker={blocked.get(section.window)}
-        />
-      ))}
+      {columns.slots.map((section) =>
+        section ? (
+          <AccountLimit
+            key={
+              section === scoped
+                ? 'scoped'
+                : section.window === limits.weekly
+                  ? 'weekly'
+                  : 'primary'
+            }
+            limits={limits}
+            section={section}
+            display={display}
+            blocker={blocked.get(section.window)}
+            labeled={columns.labeled}
+          />
+        ) : (
+          <span key="empty" aria-hidden="true" className="w-24 @max-[460px]:hidden" />
+        )
+      )}
     </span>
   )
 }
@@ -207,12 +242,14 @@ function AccountLimit({
   limits,
   section,
   display,
-  blocker
+  blocker,
+  labeled
 }: {
   limits: ProviderRateLimits
   section: UsageSection
   display: ReturnType<typeof useUsageDisplay>
   blocker: UsageSection['window'] | undefined
+  labeled: boolean
 }) {
   const t = useTranslate()
   const now = useResetCountdownClock([blocker?.resetsAt], blocker !== undefined)
@@ -226,7 +263,7 @@ function AccountLimit({
   )
   const stale =
     limits.status === 'error' || !Number.isFinite(usedPercent) || (elapsed && usedPercent > 0)
-  const tone = getUsageHealthTone(usedPercent)
+  const resetLabel = useResetLabel(stale ? null : reset)
   const period =
     section.window === limits.weekly
       ? t('auto.components.status.bar.tooltip.252c096536', 'Weekly')
@@ -234,37 +271,39 @@ function AccountLimit({
   return (
     <span
       className={cn(
-        'col-span-3 grid min-w-0 grid-cols-subgrid items-center text-left',
+        'flex min-w-0 flex-col gap-1',
+        labeled ? 'w-36' : 'w-24 @max-[460px]:w-36',
         blocker && 'opacity-50'
       )}
-      title={blockedReason ?? undefined}
+      title={blockedReason ?? `${period} · ${formatUsagePercentageLabel(usedPercent, display, t)}`}
     >
-      <span className="min-w-0 text-muted-foreground [overflow-wrap:anywhere]">{period}</span>
-      {stale ? (
-        <span className="col-span-2 text-right text-status-warning-foreground">
-          {t('resourceManager.stale', 'Stale')}
+      <span className="flex items-baseline gap-1.5">
+        <span
+          className={cn(
+            'min-w-0 truncate text-muted-foreground',
+            !labeled && 'hidden @max-[460px]:inline'
+          )}
+        >
+          {period}
         </span>
-      ) : (
-        <>
-          <UsageBar
-            usedPercent={usedPercent}
-            display={display}
-            tone={blocker ? 'plain' : 'health'}
-            className="h-1 w-full motion-reduce:[&>span]:transition-none"
-            trackClassName="bg-foreground/10"
-          />
-          <span
-            className={cn(
-              'text-right font-medium [overflow-wrap:anywhere]',
-              tone === 'healthy' && 'text-foreground',
-              tone === 'warning' && 'text-status-warning-foreground',
-              tone === 'urgent' && 'text-destructive'
-            )}
-          >
-            {formatUsagePercentageLabel(usedPercent, display, t)}
-          </span>
-        </>
-      )}
+        <span
+          className={cn(
+            'font-medium',
+            stale ? 'text-status-warning-foreground' : TONE_TEXT[getUsageHealthTone(usedPercent)]
+          )}
+        >
+          {stale
+            ? t('resourceManager.stale', 'Stale')
+            : formatBareUsagePercentage(usedPercent, display, t)}
+        </span>
+        {resetLabel && <span className="ml-auto text-muted-foreground">{resetLabel}</span>}
+      </span>
+      <UsageBar
+        usedPercent={usedPercent}
+        display={display}
+        className={cn('h-0.5 w-full motion-reduce:[&>span]:transition-none', stale && 'invisible')}
+        trackClassName="bg-foreground/10"
+      />
     </span>
   )
 }
@@ -323,6 +362,7 @@ export function AccountCardUsage({
       <AccountUsageSummary
         limits={reading}
         refreshing={isRefreshing || reading.status === 'fetching'}
+        labeled={provider === 'antigravity'}
       />
     ) : readInFlight ? (
       <AccountUsageReading />

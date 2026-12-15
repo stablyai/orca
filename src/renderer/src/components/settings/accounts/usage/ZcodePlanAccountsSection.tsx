@@ -118,7 +118,7 @@ export function ZcodePlanAccountsSection({
   return (
     <AccountProvider
       id={ACCOUNTS_SECTION_IDS.zcode}
-      usageOnly
+      usageOnly="key"
       name="GLM Coding Plan ZCode"
       limits={usage}
       configured={apiKeyConfigured}

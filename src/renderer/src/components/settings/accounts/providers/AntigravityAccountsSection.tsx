@@ -292,7 +292,6 @@ export function AntigravityAccountsSection({
       count={count}
       headerAction={
         <AddAccountDropdown
-          provider={name}
           disabledReason={antigravityAddDisabledReason(t, {
             chats,
             chatsHere,

@@ -7256,12 +7256,10 @@
           "0c64dc2a64": "Gemini CLI (versão legada)",
           "3d245ef7d9": "O Codex informou que este login está desatualizado",
           "589eba1eee": "Precisa reautenticar",
-          "b4c9450319": "Nenhuma conta gerenciada do Codex para {{value0}}. O Orca usará o login padrão do sistema do Codex nesse ambiente até que você adicione uma aqui.",
           "93c47b333a": "Precisa entrar",
           "f2a265f8c7": "Padrão do sistema",
           "94d351af4a": "Contas de IA",
           "ef91cfa06b": "Codex",
-          "3fe7862418": "Nenhuma conta gerenciada do Claude para {{value0}}. O Orca usará o login padrão do sistema do Claude nesse ambiente até que você adicione uma aqui.",
           "fcc4093fc1": "Usar o login do Codex em {{value0}}.",
           "26ef4b55be": "Claude",
           "2743cdc0af": "Falha ao atualizar a conta do Claude.",
@@ -7315,8 +7313,6 @@
           "loadAccountsFailed": "Não foi possível carregar as contas de provedor.",
           "accountScopePrefix": "Escopo da conta",
           "accountScopeRemoteServerUnnamed": "Servidor remoto",
-          "remoteEmptyClaudeAccounts": "Nenhuma conta gerenciada do Claude em {{value0}}. Ele usa o login padrão do sistema para o Claude; adicione contas nesse servidor.",
-          "remoteEmptyCodexAccounts": "Nenhuma conta gerenciada do Codex em {{value0}}. Ele usa o login padrão do sistema para o Codex; adicione contas nesse servidor.",
           "codexSystemDefaultCustomProvider": "Provedor personalizado — nenhum uso rastreado.",
           "codexSystemDefaultNeedsSignIn": "Nenhum login do Codex foi encontrado para {{value0}}.",
           "codexConfigSyncMissingSource": "O Codex ainda está usando as configurações da última sincronização porque {{value0}} está ausente. Restaure esse arquivo para retomar a sincronização.",
@@ -28462,8 +28458,6 @@
       "description": "Os chats e o agy no terminal compartilham as contas Google do agy. Os chats também podem entrar com uma chave de API do Gemini ou com o gcloud.",
       "descriptionWindows": "Os chats e o agy no terminal compartilham as contas Google do agy. A troca vale para a credencial padrão do agy no host. Os chats também podem entrar com uma chave de API do Gemini ou com o gcloud.",
       "signInGoogle": "Entrar com Google",
-      "addAccount": "Adicionar conta",
-      "addAccountInApp": "Entre em outra conta Google. As duas ficam salvas aqui para você alternar entre elas.",
       "chatCancelSignIn": "Cancelar login",
       "chatCopied": "Copiado",
       "chatCopySignInLink": "Copiar o link de login",
@@ -28718,7 +28712,6 @@
     "remoteScopeAccountsAddHere": "Mostrando contas gerenciadas por {{value0}}. Novas contas são conectadas lá; você conclui no navegador deste dispositivo.",
     "directory": {
       "active": "Ativa",
-      "addProvider": "Adicionar conta {{provider}}",
       "auto": "Tentar a próxima conta elegível quando um limite de uso for atingido.",
       "autoShort": "Troca automática",
       "busy": "Aguarde a conclusão da atualização da conta.",
@@ -28746,9 +28739,7 @@
       "selected": "Contas atuais",
       "settings": "Configurações de {{provider}}",
       "signInClaude": "Entrar com Claude",
-      "signInCodex": "Entrar com Codex",
-      "switch": "Trocar",
-      "usageOnly": "Somente uso"
+      "signInCodex": "Entrar com Codex"
     }
   },
   "fileSearch": {

@@ -3,7 +3,7 @@ import { translate } from '../../../../i18n/i18n'
 import type { Translate } from '../../../../i18n/use-translate'
 import { Button } from '../../../ui/button'
 import { Label } from '../../../ui/label'
-import { OpenCodeGoIcon } from '../../../status-bar/accounts/provider-icons'
+import { Zap } from 'lucide-react'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { AccountProvider } from '../account-provider'
 import { DebouncedSettingsTextInput } from '../../form-controls/DebouncedSettingsTextInput'
@@ -19,13 +19,13 @@ export function renderOpenCodeAccountsSection(
     <AccountProvider
       key="opencode-go"
       id="accounts-opencode-go"
-      usageOnly
+      usageOnly="key"
       name="OpenCode Go"
       limits={model.openCodeUsage}
       configured={Boolean(settings.opencodeSessionCookie || model.openCodeConfigured)}
       title={
         <span className="flex items-center gap-2">
-          <OpenCodeGoIcon size={16} />
+          <Zap className="size-4" />
           {t('auto.components.settings.AccountsPane.4ac10b4d08', 'OpenCode Go')}
         </span>
       }

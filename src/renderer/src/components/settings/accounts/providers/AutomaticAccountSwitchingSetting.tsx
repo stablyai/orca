@@ -153,10 +153,7 @@ export function AutomaticAccountSwitchingSetting({
                   'accounts.directory.order',
                   'Drag saved accounts into priority order. Paused accounts stay available for manual switching.'
                 )
-              : t(
-                  'accounts.directory.auto',
-                  'Try the next eligible account when a usage limit is reached.'
-                )
+              : t('accounts.directory.autoLimit', 'Switch when a limit is reached.')
           }
           ariaLabel={label}
           checked={enabled}

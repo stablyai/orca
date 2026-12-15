@@ -10389,12 +10389,10 @@
           "0c64dc2a64": "Gemini CLI（舊版）",
           "3d245ef7d9": "Codex 報告此登入已過時",
           "589eba1eee": "需要重新驗證",
-          "b4c9450319": "{{value0}} 沒有受管理的 Codex 帳戶。Orca 將使用該環境的系統預設 Codex 登入，直到你在此處新增一個。",
           "93c47b333a": "需要登入",
           "f2a265f8c7": "系統預設",
           "94d351af4a": "AI 帳戶",
           "ef91cfa06b": "Codex",
-          "3fe7862418": "{{value0}} 沒有受管理的 Claude 帳戶。Orca 將使用該環境的系統預設 Claude 登入，直到你在此處新增一個。",
           "fcc4093fc1": "使用 {{value0}} 上的 Codex 登入資訊。",
           "26ef4b55be": "Claude",
           "2743cdc0af": "Claude 帳戶更新失敗。",
@@ -10448,8 +10446,6 @@
           "loadAccountsFailed": "無法載入供應商帳戶。",
           "accountScopePrefix": "帳戶範圍",
           "accountScopeRemoteServerUnnamed": "遠端伺服器",
-          "remoteEmptyClaudeAccounts": "{{value0}} 上沒有受管理的 Claude 帳戶。它使用其系統預設的 Claude 登入；請在該伺服器上新增帳戶。",
-          "remoteEmptyCodexAccounts": "{{value0}} 上沒有受管理的 Codex 帳戶。它使用其系統預設的 Codex 登入；請在該伺服器上新增帳戶。",
           "codexSystemDefaultCustomProvider": "自訂供應商 — 不追蹤用量。",
           "codexSystemDefaultNeedsSignIn": "未找到 {{value0}} 的 Codex 登入資訊。",
           "codexConfigSyncMissingSource": "由於缺少 {{value0}}，Codex 仍在使用上次同步的設定。請恢復該檔案以恢復同步。",
@@ -27947,8 +27943,6 @@
       "description": "聊天和終端機中的 agy 共用 agy 的 Google 帳戶。聊天也可以改用 Gemini API 金鑰或 gcloud 登入。",
       "descriptionWindows": "聊天和終端機中的 agy 共用 agy 的 Google 帳戶。切換會套用至主機預設的 agy 憑證。聊天也可以改用 Gemini API 金鑰或 gcloud 登入。",
       "signInGoogle": "使用 Google 登入",
-      "addAccount": "新增帳戶",
-      "addAccountInApp": "登入另一個 Google 帳戶。兩個帳戶都會儲存在這裡，方便切換。",
       "chatCancelSignIn": "取消登入",
       "chatCopied": "已複製",
       "chatCopySignInLink": "複製登入連結",
@@ -28196,7 +28190,6 @@
     "remoteScopeAccountsAddHere": "目前顯示由 {{value0}} 管理的帳戶。新帳戶會在該處登入；請在此裝置的瀏覽器中完成登入。",
     "directory": {
       "active": "使用中",
-      "addProvider": "新增 {{provider}} 帳戶",
       "auto": "達到用量上限時嘗試下一個符合條件的帳戶。",
       "autoShort": "自動切換",
       "busy": "請等待帳戶更新完成。",
@@ -28224,9 +28217,7 @@
       "selected": "目前帳戶",
       "settings": "{{provider}} 設定",
       "signInClaude": "使用 Claude 登入",
-      "signInCodex": "使用 Codex 登入",
-      "switch": "切換",
-      "usageOnly": "僅用量"
+      "signInCodex": "使用 Codex 登入"
     }
   },
   "fileSearch": {

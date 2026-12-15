@@ -55,7 +55,7 @@ export function renderCodexSystemDefaultButton(
       info={reading && <AccountUsageDetails limits={reading} />}
       usage={
         !systemCodexNeedsSignIn && systemCodexIdentity?.authKind !== 'api-key' ? (
-          <AccountUsageSummary limits={reading} />
+          <AccountUsageSummary limits={reading} labeled={false} />
         ) : undefined
       }
       active={systemCodexActive && model.codexAccountsLoaded !== false}

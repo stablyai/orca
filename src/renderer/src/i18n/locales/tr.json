@@ -10392,12 +10392,10 @@
           "0c64dc2a64": "Gemini CLI (eski)",
           "3d245ef7d9": "Codex, bu girişin güncel olmadığını bildirdi",
           "589eba1eee": "Yeniden kimlik doğrulama gerekli",
-          "b4c9450319": "{{value0}} için yönetilen Codex hesabı yok. Siz burada bir hesap ekleyene kadar Orca, o ortamın sistem varsayılan Codex girişini kullanacak.",
           "93c47b333a": "Giriş gerekli",
           "f2a265f8c7": "Sistem varsayılanı",
           "94d351af4a": "Yapay zekâ hesapları",
           "ef91cfa06b": "Codex",
-          "3fe7862418": "{{value0}} için yönetilen Claude hesabı yok. Siz burada bir hesap ekleyene kadar Orca, o ortamın sistem varsayılan Claude girişini kullanacak.",
           "fcc4093fc1": "{{value0}} üzerindeki Codex oturumunu kullanın.",
           "26ef4b55be": "Claude",
           "2743cdc0af": "Claude hesabı güncellemesi başarısız oldu.",
@@ -10451,8 +10449,6 @@
           "loadAccountsFailed": "Sağlayıcı hesapları yüklenemedi.",
           "accountScopePrefix": "Hesap kapsamı",
           "accountScopeRemoteServerUnnamed": "Uzak sunucu",
-          "remoteEmptyClaudeAccounts": "{{value0}} üzerinde yönetilen Claude hesabı yok. Sistem varsayılan Claude girişini kullanır; hesapları o sunucuda ekleyin.",
-          "remoteEmptyCodexAccounts": "{{value0}} üzerinde yönetilen Codex hesabı yok. Sistem varsayılan Codex girişini kullanır; hesapları o sunucuda ekleyin.",
           "codexSystemDefaultCustomProvider": "Özel sağlayıcı, kullanım izlenmiyor.",
           "codexSystemDefaultNeedsSignIn": "{{value0}} için Codex girişi bulunamadı.",
           "codexConfigSyncMissingSource": "{{value0}} eksik olduğu için Codex hâlâ son senkronize ettiği ayarları kullanıyor. Senkronizasyonu sürdürmek için o dosyayı geri yükleyin.",
@@ -27947,8 +27943,6 @@
       "description": "Sohbetler ve terminaldeki agy, agy'nin Google hesaplarını paylaşır. Sohbetler bunun yerine Gemini API anahtarı veya gcloud ile oturum açabilir.",
       "descriptionWindows": "Sohbetler ve terminaldeki agy, agy'nin Google hesaplarını paylaşır. Geçiş, ana makinenin varsayılan agy kimlik bilgisine uygulanır. Sohbetler bunun yerine Gemini API anahtarı veya gcloud ile oturum açabilir.",
       "signInGoogle": "Google ile oturum aç",
-      "addAccount": "Hesap ekle",
-      "addAccountInApp": "Başka bir Google hesabında oturum açın. Aralarında geçiş yapabilmeniz için ikisi de burada kayıtlı kalır.",
       "chatCancelSignIn": "Oturum açmayı iptal et",
       "chatCopied": "Kopyalandı",
       "chatCopySignInLink": "Oturum açma bağlantısını kopyala",
@@ -28196,7 +28190,6 @@
     "remoteScopeAccountsAddHere": "{{value0}} tarafından yönetilen hesaplar gösteriliyor. Yeni hesaplar için oturum orada açılır; işlemi bu cihazın tarayıcısında tamamlarsınız.",
     "directory": {
       "active": "Etkin",
-      "addProvider": "{{provider}} hesabı ekle",
       "auto": "Kullanım sınırına ulaşıldığında sonraki uygun hesabı dene.",
       "autoShort": "Otomatik geçiş",
       "busy": "Hesap güncellemesinin tamamlanmasını bekleyin.",
@@ -28224,9 +28217,7 @@
       "selected": "Geçerli hesaplar",
       "settings": "{{provider}} ayarları",
       "signInClaude": "Claude ile oturum aç",
-      "signInCodex": "Codex ile oturum aç",
-      "switch": "Değiştir",
-      "usageOnly": "Yalnızca kullanım"
+      "signInCodex": "Codex ile oturum aç"
     }
   },
   "fileSearch": {

@@ -3,12 +3,13 @@ import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { OpenAIIcon } from '../../../status-bar/accounts/provider-icons'
 import { renderCodexSystemDefaultButton } from './accounts-pane-codex-system-default'
-import { AccountCardPlaceholder } from '../account-card'
+import { AccountUsageColumns } from '../account-usage-readout'
 import type { AccountsPaneSectionModel } from '../accounts-pane-types'
 import { renderCodexAccountRow } from './accounts-pane-codex-account-row'
 import { AccountProvider, useAccountFilter } from '../account-provider'
 import { AccountRosterStatus } from '../account-roster-status'
 import { managedProviderSummary } from '../managed-provider-summary'
+import { getObservedAccountUsage } from '../../../../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { getProviderAccountRuntime } from '../../../provider-accounts/provider-account-visibility'
 import { getCodexAccountRuntimeLabel } from '../scope/accounts-pane-runtime'
 import { getObservedCodexAccountPlan } from '@/lib/provider-accounts/observed-account-plans'
@@ -61,7 +62,6 @@ function CodexAccounts({
     codexAction,
     codexConfigSync,
     codexConfigSyncWarning,
-    isRemoteAccountScope,
     accountOwner,
     systemCodexMissingSignIn,
     visibleCodexAccounts,
@@ -156,6 +156,17 @@ function CodexAccounts({
           <AccountRosterStatus model={model} />
         ) : (
           <>
+            <AccountUsageColumns
+              readings={[
+                ...visibleCodexAccounts.map((account) =>
+                  getObservedAccountUsage(model.codexAccountUsage, {
+                    accountId: account.id,
+                    ...getProviderAccountRuntime(account)
+                  })
+                ),
+                summary.systemUsage
+              ]}
+            />
             <SavedAccountList
               {...orderedAccountList(
                 model.accountOrder,
@@ -167,21 +178,6 @@ function CodexAccounts({
               resetKey={`${accountOwner.kind}:${accountOwner.kind === 'environment' ? accountOwner.environmentId : 'local'}:${accountRuntime.runtime}:${accountRuntime.wslDistro ?? ''}`}
               t={t}
               getSearchText={searchText}
-              emptyState={
-                <AccountCardPlaceholder>
-                  {isRemoteAccountScope
-                    ? t(
-                        'auto.components.settings.AccountsPane.remoteEmptyCodexAccounts',
-                        'No managed Codex accounts on {{value0}}. It uses its system default Codex login; add accounts on that server.',
-                        { value0: accountRuntimeSentenceLabel }
-                      )
-                    : t(
-                        'auto.components.settings.AccountsPane.b4c9450319',
-                        "No managed Codex accounts for {{value0}}. Orca will use that environment's system default Codex login until you add one here.",
-                        { value0: accountRuntimeSentenceLabel }
-                      )}
-                </AccountCardPlaceholder>
-              }
               renderAccount={(account, handle) =>
                 renderCodexAccountRow(account, model, t, intlLocale, handle)
               }

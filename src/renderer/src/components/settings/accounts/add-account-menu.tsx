@@ -1,7 +1,7 @@
-import { Link, X } from 'lucide-react'
+import { BookOpen, ExternalLink, Link, X } from 'lucide-react'
+import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { useTranslate } from '@/i18n/use-translate'
 import { AccountRowActionButton } from './provider-account-list'
-import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import {
   signInClaudeAccountOnHost,
   signInCodexAccountOnHost
@@ -15,6 +15,8 @@ import {
   trackAccountAddition
 } from './sign-in/account-add-cancel-target'
 import type { AccountsPaneSectionModel } from './accounts-pane-types'
+
+const CODEX_DEVICE_CODE_GUIDE_URL = 'https://orca.dev/docs/cli/reference#account-host-local-runtime'
 
 export function AddAccountMenu({
   model,
@@ -81,11 +83,7 @@ export function AddAccountMenu({
         ? t('accounts.directory.busy', 'Wait for the account update to finish.')
         : undefined
   return (
-    <AddAccountDropdown
-      provider={getAgentLabel(provider)}
-      disabledReason={disabledReason}
-      pending={pending}
-    >
+    <AddAccountDropdown disabledReason={disabledReason} pending={pending}>
       {(accountOwner.kind === 'environment' || provider === 'codex') && (
         <p className="w-64 max-w-full px-2 py-1.5 text-xs text-muted-foreground">
           {accountOwner.kind === 'environment'
@@ -101,9 +99,23 @@ export function AddAccountMenu({
         </p>
       )}
       {provider === 'codex' ? (
-        <DropdownMenuItem onSelect={addCodex}>
-          {t('accounts.directory.signInCodex', 'Sign in with Codex')}
-        </DropdownMenuItem>
+        <>
+          <DropdownMenuItem onSelect={addCodex}>
+            {t('accounts.directory.signInCodex', 'Sign in with Codex')}
+          </DropdownMenuItem>
+          <DropdownMenuItem asChild>
+            <a
+              href={CODEX_DEVICE_CODE_GUIDE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={openAppHttpLinkFromAnchor}
+            >
+              <BookOpen />
+              {t('accounts.codex.deviceCodeGuide', 'Device code guide')}
+              <ExternalLink className="ml-auto" />
+            </a>
+          </DropdownMenuItem>
+        </>
       ) : (
         <DropdownMenuItem onSelect={() => addClaude(false)}>
           {t('accounts.directory.signInClaude', 'Sign in with Claude')}

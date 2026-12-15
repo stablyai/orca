@@ -56,7 +56,7 @@ export function MiniMaxAccountsSection({
   return (
     <AccountProvider
       id={ACCOUNTS_SECTION_IDS.minimax}
-      usageOnly
+      usageOnly="key"
       name="MiniMax"
       limits={miniMaxRateLimits}
       configured={configured}

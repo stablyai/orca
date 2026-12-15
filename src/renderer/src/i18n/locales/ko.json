@@ -9320,12 +9320,10 @@
           "0c64dc2a64": "Gemini CLI (레거시)",
           "3d245ef7d9": "Codex에서 이 로그인이 오래되었다고 보고했습니다.",
           "589eba1eee": "재인증 필요",
-          "b4c9450319": "{{value0}}에 대한 관리되는 Codex 계정이 없습니다. Orca는 여기에 추가할 때까지 해당 환경의 시스템 기본 Codex 로그인을 사용합니다.",
           "93c47b333a": "로그인 필요",
           "f2a265f8c7": "시스템 기본값",
           "94d351af4a": "AI 계정",
           "ef91cfa06b": "Codex",
-          "3fe7862418": "{{value0}}에 대한 관리된 Claude 계정이 없습니다. Orca는 여기에 추가할 때까지 해당 환경의 시스템 기본 Claude 로그인을 사용합니다.",
           "fcc4093fc1": "{{value0}}의 Codex 로그인을 사용합니다.",
           "26ef4b55be": "Claude",
           "2743cdc0af": "Claude 계정 업데이트에 실패했습니다.",
@@ -9379,8 +9377,6 @@
           "loadAccountsFailed": "공급자 계정을 불러오지 못했습니다.",
           "accountScopePrefix": "계정 범위",
           "accountScopeRemoteServerUnnamed": "원격 서버",
-          "remoteEmptyClaudeAccounts": "{{value0}}에 관리되는 Claude 계정이 없습니다. 해당 서버의 시스템 기본 Claude 로그인을 사용하며, 계정 추가는 그 서버에서 진행하세요.",
-          "remoteEmptyCodexAccounts": "{{value0}}에 관리되는 Codex 계정이 없습니다. 해당 서버의 시스템 기본 Codex 로그인을 사용하며, 계정 추가는 그 서버에서 진행하세요.",
           "codexSystemDefaultCustomProvider": "사용자 지정 공급자 — 사용량을 추적하지 않습니다.",
           "codexSystemDefaultNeedsSignIn": "{{value0}}에 대한 Codex 로그인을 찾을 수 없습니다.",
           "codexConfigSyncMissingSource": "{{value0}} 파일이 없어 Codex가 마지막으로 동기화된 설정을 계속 사용합니다. 동기화를 재개하려면 해당 파일을 복원하세요.",
@@ -27737,8 +27733,6 @@
       "description": "채팅과 터미널의 agy는 agy의 Google 계정을 함께 사용합니다. 채팅은 대신 Gemini API 키나 gcloud로 로그인할 수 있습니다.",
       "descriptionWindows": "채팅과 터미널의 agy는 agy의 Google 계정을 함께 사용합니다. 전환은 호스트의 기본 agy 자격 증명에 적용됩니다. 채팅은 대신 Gemini API 키나 gcloud로 로그인할 수 있습니다.",
       "signInGoogle": "Google로 로그인",
-      "addAccount": "계정 추가",
-      "addAccountInApp": "다른 Google 계정으로 로그인합니다. 두 계정 모두 여기에 저장되어 서로 전환할 수 있습니다.",
       "chatCancelSignIn": "로그인 취소",
       "chatCopied": "복사됨",
       "chatCopySignInLink": "로그인 링크 복사",
@@ -27974,7 +27968,6 @@
     "remoteScopeAccountsAddHere": "{{value0}}에서 관리하는 계정을 표시합니다. 거기에 새 계정이 로그인됩니다. 이 기기의 브라우저에서 완료합니다.",
     "directory": {
       "active": "활성",
-      "addProvider": "{{provider}} 계정 추가",
       "auto": "사용량 한도에 도달하면 다음 사용 가능한 계정을 시도합니다.",
       "autoShort": "자동 전환",
       "busy": "계정 업데이트가 완료될 때까지 기다려 주세요.",
@@ -28002,9 +27995,7 @@
       "selected": "현재 계정",
       "settings": "{{provider}} 설정",
       "signInClaude": "Claude로 로그인",
-      "signInCodex": "Codex로 로그인",
-      "switch": "전환",
-      "usageOnly": "사용량만"
+      "signInCodex": "Codex로 로그인"
     }
   },
   "osDocumentOpen": {

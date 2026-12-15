@@ -78,7 +78,7 @@ export function DeepSeekAccountsSection({
   return (
     <AccountProvider
       id={ACCOUNTS_DEEPSEEK_SECTION_ID}
-      usageOnly
+      usageOnly="key"
       name="DeepSeek API"
       limits={deepseekRateLimits}
       configured={apiKeyConfigured || envKeyConfigured}

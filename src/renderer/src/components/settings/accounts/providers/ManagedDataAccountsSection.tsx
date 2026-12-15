@@ -138,7 +138,7 @@ export function ManagedDataAccountsSection({
       name={name}
       count={state ? accounts.length : undefined}
       headerAction={
-        <AddAccountDropdown provider={name} onOpenChange={() => setCopied(false)}>
+        <AddAccountDropdown onOpenChange={() => setCopied(false)}>
           <div className="w-72 max-w-full space-y-2 px-2 py-2 text-xs text-muted-foreground">
             <code className="text-foreground [overflow-wrap:anywhere]">{command}</code>
             <p>
