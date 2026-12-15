@@ -113,6 +113,18 @@ describe('win32 PATH lookup', () => {
     ).resolves.toBe(`${target}.cmd`)
   })
 
+  it('falls back to the literal file for extensionless absolute Windows paths', async () => {
+    const literal = path.join(quotedBin, 'literal-cli')
+    await writeFile(literal, '#!/bin/sh\n')
+    const options = {
+      platform: 'win32' as const,
+      cwd: emptyCwd,
+      env: { PATH: '', PATHEXT: '.EXE;.cmd' }
+    }
+    await expect(resolveCommandOnLocalPath(literal, options)).resolves.toBe(literal)
+    await expect(findCommandsOnLocalPath([literal], options)).resolves.toEqual(new Set([literal]))
+  })
+
   it('keeps the exact-name-first match for dotted basenames', async () => {
     await expect(
       resolveCommandOnLocalPath('format.v1', {

@@ -323,6 +323,10 @@ async function findLocalCommandPaths(
   // Separators bypass PATH; bare commands search PATH only so repo-planted binaries in cwd never shadow PATH on Windows.
   const searchDirs = hasPathSeparator ? [''] : pathDirs
   const extensions = isWin ? getWindowsPathSearchExtensions(env, command) : ['']
+  // Explicit extensionless paths still probe the literal file after PATHEXT variants.
+  if (isWin && hasPathSeparator && path.win32.extname(command) === '') {
+    extensions.push('')
+  }
 
   const found: string[] = []
   const seen = new Set<string>()
