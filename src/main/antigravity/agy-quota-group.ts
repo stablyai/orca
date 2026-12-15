@@ -5,7 +5,7 @@ import type {
   RateLimitRuntimeTarget
 } from '../../shared/agent-usage/rate-limits/rate-limit-types'
 import { getOptionalEmailAccountInlineLabel } from '../../shared/agent-accounts/managed-account-display-names'
-import { accountsAfterInOrder } from '../../shared/agent-accounts/next-account-in-order'
+import { accountsFromTopInOrder } from '../../shared/agent-accounts/next-account-in-order'
 import { normalizeProviderAccountOrder } from '../../shared/agent-accounts/provider-account-order'
 import { switchDestinationBlock } from '../../shared/agent-accounts/switch-destination'
 import { cutCooldownResetAt } from '../../shared/settings/host-owned-settings'
@@ -111,7 +111,7 @@ export function readAgySwitchBackups(
   const backups: { account: StoredAntigravityAccount; parsed: AntigravityNativeCredential }[] = []
   const flags = { paused: false, notSignedIn: false }
   const ordered = normalizeProviderAccountOrder(vault.accounts, vault.accountOrder)
-  for (const account of accountsAfterInOrder(ordered, vault.selectedAccountId)) {
+  for (const account of accountsFromTopInOrder(ordered, vault.selectedAccountId)) {
     if (source.subject && source.subject === account.subject) {
       continue
     }

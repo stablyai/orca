@@ -1,16 +1,12 @@
 import type { ProviderRateLimits } from '../agent-usage/rate-limits/rate-limit-types'
 import { spentLimitWindowsUntil } from '../agent-usage/rate-limits/rate-limit-spent-windows'
 
-/** Candidates after `currentId` in saved order, wrapping around to earlier accounts. */
-export function accountsAfterInOrder<T extends { id: string }>(
+/** Candidates from the top of saved order, excluding `currentId`. */
+export function accountsFromTopInOrder<T extends { id: string }>(
   ordered: readonly T[],
   currentId: string | null | undefined
 ): T[] {
-  const index = currentId ? ordered.findIndex((account) => account.id === currentId) : -1
-  if (index < 0) {
-    return ordered.filter((account) => account.id !== currentId)
-  }
-  return [...ordered.slice(index + 1), ...ordered.slice(0, index)]
+  return ordered.filter((account) => account.id !== currentId)
 }
 
 /** Undefined is unknown or room, null is known spent with no reset. Paid overage adds no room. */

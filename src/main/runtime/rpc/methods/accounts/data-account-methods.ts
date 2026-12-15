@@ -4,6 +4,7 @@ import {
   SelectDataAccountParams
 } from '../../../../../shared/rpc-contract/accounts/accounts-params'
 import { dismissAutomaticAccountSwitchCuts } from '../../../../../shared/settings/host-owned-settings'
+import { clearProviderCooldownKeys } from '../../../../providers/accounts/automatic-account-cooldown-recovery'
 import { defineMethod, notShared } from '../../core'
 
 // OpenCode and Devin saved profiles.
@@ -35,7 +36,14 @@ export const DATA_ACCOUNT_METHODS = [
       const store = runtime.requireStore?.()
       const settings = store?.getSettings()
       if (settings) {
-        store?.updateSettings?.(dismissAutomaticAccountSwitchCuts(settings, [params.provider]))
+        const cleared =
+          params.provider === 'opencode' && params.accountId
+            ? clearProviderCooldownKeys(settings, 'opencode', [params.accountId])
+            : null
+        store?.updateSettings?.({
+          ...dismissAutomaticAccountSwitchCuts(settings, [params.provider]),
+          ...cleared
+        })
       }
       return state
     }

@@ -355,7 +355,7 @@ describe('RateLimitService provider refresh races', () => {
     expect(fetchZcodeRateLimits).toHaveBeenCalledTimes(1)
   })
 
-  it('refreshes the selected Claude account now and the stale saved reading on submenu open', async () => {
+  it('refreshes the selected and inactive Claude accounts on desktop Refresh while honoring the 60s debounce', async () => {
     const service = new RateLimitService()
     service.setInactiveClaudeAccountsResolver(() => [{ id: 'saved' }])
     await service.fetchInactiveClaudeAccountsOnOpen()
@@ -370,13 +370,17 @@ describe('RateLimitService provider refresh races', () => {
     })
     const state = await refreshDesktopUsage(service, ['claude'])
     expect(state.claude?.session?.usedPercent).toBe(11)
-    expect(readSaved).not.toHaveBeenCalled()
-    await service.fetchInactiveClaudeAccountsOnOpen()
+    expect(readSaved).toHaveBeenCalledExactlyOnceWith()
     await vi.waitFor(() => expect(savedUsage).toBe(47))
+
+    // A second Refresh within the 60s debounce makes zero additional inactive Claude requests.
+    vi.mocked(fetchInactiveClaudeAccountUsage).mockClear()
+    await refreshDesktopUsage(service, ['claude'])
+    expect(fetchInactiveClaudeAccountUsage).not.toHaveBeenCalled()
     unsubscribe()
   })
 
-  it('does not resolve saved Codex homes from the Usage header after the cooldown', async () => {
+  it('refreshes inactive Codex accounts on desktop Refresh after the 60s debounce', async () => {
     const service = new RateLimitService()
     const resolveHome = vi.fn(() => ({ kind: 'ready' as const, managedHomePath: 'saved' }))
     service.setInactiveCodexAccountsResolver(() => [{ id: 'saved', resolveHome }])
@@ -384,16 +388,17 @@ describe('RateLimitService provider refresh races', () => {
     vi.setSystemTime(START_MS + 61_000)
     resolveHome.mockClear()
 
+    vi.mocked(fetchCodexRateLimits)
+      .mockResolvedValueOnce(okReading('codex', 22))
+      .mockResolvedValueOnce(okReading('codex', 63))
     const state = await refreshDesktopUsage(service, ['codex'])
     expect(state.codex?.session?.usedPercent).toBe(22)
-    expect(resolveHome).not.toHaveBeenCalled()
-
-    vi.mocked(fetchCodexRateLimits).mockResolvedValueOnce(okReading('codex', 63))
-    await service.fetchInactiveCodexAccountsOnOpen()
-    expect(resolveHome).toHaveBeenCalledTimes(1)
-    expect(
-      (await service.getState()).inactiveCodexAccounts[0]?.rateLimits?.session?.usedPercent
-    ).toBe(63)
+    await vi.waitFor(() => expect(resolveHome).toHaveBeenCalledTimes(1))
+    await vi.waitFor(async () =>
+      expect(
+        (await service.getState()).inactiveCodexAccounts[0]?.rateLimits?.session?.usedPercent
+      ).toBe(63)
+    )
   })
 
   it('refreshes saved Antigravity readings after a successful read clears its status', async () => {

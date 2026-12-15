@@ -103,7 +103,7 @@ async function withClaudeAccounts(
   }
 }
 
-it('selects later accounts in order wrapping around, honors cooldowns and fresh vetoes, and admits unknown destinations', async () => {
+it('selects accounts from the top of order, honors cooldowns and fresh vetoes, and admits unknown destinations', async () => {
   await withClaudeAccounts(
     ['a', 'b', 'c'],
     ['a', 'b', 'c'],
@@ -117,7 +117,7 @@ it('selects later accounts in order wrapping around, honors cooldowns and fresh 
           transcriptPath
         }
       ]
-      // Starting on b picks c before wrapping to a, even with no usage observations (unknown is eligible).
+      // Starting on b picks a from the top of order, even with no usage observations (unknown is eligible).
       await expect(
         selectNextHostAccount({
           provider: 'claude',
@@ -129,47 +129,31 @@ it('selects later accounts in order wrapping around, honors cooldowns and fresh 
           affectedChats: affected,
           now: NOW
         })
-      ).resolves.toMatchObject({ id: 'c' })
+      ).resolves.toMatchObject({ id: 'a' })
 
-      // Cooldown on c wraps to a.
+      // Cooldown on a falls through to c.
       await expect(
         selectNextHostAccount({
           provider: 'claude',
           settings,
           observations: undefined,
-          cooldowns: { c: NOW + HOUR },
+          cooldowns: { a: NOW + HOUR },
           launchEnv: {},
           activeAccount: { id: 'b', home: homeOf('b') },
           affectedChats: affected,
           now: NOW
         })
-      ).resolves.toMatchObject({ id: 'a' })
+      ).resolves.toMatchObject({ id: 'c' })
 
-      // Fresh spent reading vetoes c and falls through to unknown a; stale spent reading does not veto c.
-      const freshSpentC = indexAccountUsageObservations(null, [
-        { accountId: 'c', rateLimits: sessionReading('c', 100, 2, NOW) }
+      // Fresh spent reading vetoes a and falls through to unknown c; stale spent reading does not veto a.
+      const freshSpentA = indexAccountUsageObservations(null, [
+        { accountId: 'a', rateLimits: sessionReading('a', 100, 2, NOW) }
       ])
       await expect(
         selectNextHostAccount({
           provider: 'claude',
           settings,
-          observations: freshSpentC,
-          cooldowns: undefined,
-          launchEnv: {},
-          activeAccount: { id: 'b', home: homeOf('b') },
-          affectedChats: affected,
-          now: NOW
-        })
-      ).resolves.toMatchObject({ id: 'a' })
-
-      const staleSpentC = indexAccountUsageObservations(null, [
-        { accountId: 'c', rateLimits: sessionReading('c', 100, 2, NOW - 10 * HOUR) }
-      ])
-      await expect(
-        selectNextHostAccount({
-          provider: 'claude',
-          settings,
-          observations: staleSpentC,
+          observations: freshSpentA,
           cooldowns: undefined,
           launchEnv: {},
           activeAccount: { id: 'b', home: homeOf('b') },
@@ -177,6 +161,22 @@ it('selects later accounts in order wrapping around, honors cooldowns and fresh 
           now: NOW
         })
       ).resolves.toMatchObject({ id: 'c' })
+
+      const staleSpentA = indexAccountUsageObservations(null, [
+        { accountId: 'a', rateLimits: sessionReading('a', 100, 2, NOW - 10 * HOUR) }
+      ])
+      await expect(
+        selectNextHostAccount({
+          provider: 'claude',
+          settings,
+          observations: staleSpentA,
+          cooldowns: undefined,
+          launchEnv: {},
+          activeAccount: { id: 'b', home: homeOf('b') },
+          affectedChats: affected,
+          now: NOW
+        })
+      ).resolves.toMatchObject({ id: 'a' })
     }
   )
 })
@@ -276,15 +276,15 @@ it('skips paused destinations, still switches away from a paused active account,
           now: NOW
         })
 
-      // Pausing the next destination c skips it and wraps to a.
-      await expect(pick(['c'])).resolves.toMatchObject({ id: 'a' })
-      // Pausing the active account b does not block switching away to c.
-      await expect(pick(['b'])).resolves.toMatchObject({ id: 'c' })
+      // Pausing the top destination a skips it and falls through to c.
+      await expect(pick(['a'])).resolves.toMatchObject({ id: 'c' })
+      // Pausing the active account b does not block switching away to top destination a.
+      await expect(pick(['b'])).resolves.toMatchObject({ id: 'a' })
       // Pausing every other destination leaves no automatic candidate.
       await expect(pick(['a', 'c'])).resolves.toBeUndefined()
       await expect(pick(['a', 'b', 'c'])).resolves.toBeUndefined()
-      // Resuming c restores it as the first destination after b.
-      await expect(pick([])).resolves.toMatchObject({ id: 'c' })
+      // Resuming a restores it as the first destination from the top.
+      await expect(pick([])).resolves.toMatchObject({ id: 'a' })
     }
   )
 
@@ -318,7 +318,7 @@ it('never picks a signed-out account, however old the sign-in verdict, until it 
     ['a', 'b', 'c'],
     ['a', 'b', 'c'],
     async ({ homeOf, transcriptPath, settings }) => {
-      const signedOutC: ProviderRateLimits = {
+      const signedOutA: ProviderRateLimits = {
         provider: 'claude',
         updatedAt: NOW - 10 * HOUR,
         status: 'error',
@@ -327,19 +327,19 @@ it('never picks a signed-out account, however old the sign-in verdict, until it 
         weekly: null,
         usageMetadata: {
           failureKind: 'missing-credentials',
-          attemptedAccount: { accountId: 'c', runtime: 'host', wslDistro: null }
+          attemptedAccount: { accountId: 'a', runtime: 'host', wslDistro: null }
         }
       }
       const signedInAt = (at: number) =>
         settings.claudeManagedAccounts.map((account) =>
-          account.id === 'c' ? { ...account, lastAuthenticatedAt: at } : account
+          account.id === 'a' ? { ...account, lastAuthenticatedAt: at } : account
         )
-      const pick = (accounts = signedInAt(NOW - 20 * HOUR), observed = signedOutC) =>
+      const pick = (accounts = signedInAt(NOW - 20 * HOUR), observed = signedOutA) =>
         selectNextHostAccount({
           provider: 'claude',
           settings: { ...settings, claudeManagedAccounts: accounts },
           observations: indexAccountUsageObservations(null, [
-            { accountId: 'c', rateLimits: observed }
+            { accountId: 'a', rateLimits: observed }
           ]),
           cooldowns: undefined,
           launchEnv: {},
@@ -356,27 +356,27 @@ it('never picks a signed-out account, however old the sign-in verdict, until it 
           now: NOW
         })
 
-      await expect(pick()).resolves.toMatchObject({ id: 'a' })
-      // Signing c in again after that verdict makes it eligible.
-      await expect(pick(signedInAt(NOW - HOUR))).resolves.toMatchObject({ id: 'c' })
+      await expect(pick()).resolves.toMatchObject({ id: 'c' })
+      // Signing a in again after that verdict makes it eligible.
+      await expect(pick(signedInAt(NOW - HOUR))).resolves.toMatchObject({ id: 'a' })
 
-      // A later network error keeps the sign-out until c signs in again.
+      // A later network error keeps the sign-out until a signs in again.
       const networkError: ProviderRateLimits = {
-        ...signedOutC,
+        ...signedOutA,
         updatedAt: NOW - HOUR,
         error: 'Claude usage is unavailable.',
         usageMetadata: {
           failureKind: 'network',
-          attemptedAccount: signedOutC.usageMetadata?.attemptedAccount
+          attemptedAccount: signedOutA.usageMetadata?.attemptedAccount
         }
       }
-      const kept = withSignOutVerdict(networkError, networkError, signedOutC)
-      await expect(pick(undefined, kept)).resolves.toMatchObject({ id: 'a' })
-      await expect(pick(signedInAt(NOW - 5 * HOUR), kept)).resolves.toMatchObject({ id: 'c' })
+      const kept = withSignOutVerdict(networkError, networkError, signedOutA)
+      await expect(pick(undefined, kept)).resolves.toMatchObject({ id: 'c' })
+      await expect(pick(signedInAt(NOW - 5 * HOUR), kept)).resolves.toMatchObject({ id: 'a' })
 
       // A login whose access and refresh tokens are both past their stored expiry can't renew.
       await writeFile(
-        join(homeOf('a'), '.credentials.json'),
+        join(homeOf('c'), '.credentials.json'),
         JSON.stringify({
           claudeAiOauth: {
             accessToken: 'fixture-only',

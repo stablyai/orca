@@ -1,3 +1,4 @@
+import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
 import type {
   AntigravityAccountUsage,
   ProviderRateLimits
@@ -11,8 +12,29 @@ import type { UsageReadingsStore } from '../readings/usage-readings-store'
 import type { InternalRateLimitState } from './service-types'
 import { RateLimitServiceState } from './service-state'
 
+export type UsageReadingEvent =
+  | { kind: 'reading'; limits: ProviderRateLimits; explicitAccountKey?: string | null }
+  | { kind: 'resetCredit'; provider: 'claude' | 'codex'; accountKey: string }
+
 export abstract class RateLimitServiceReadings extends RateLimitServiceState {
   protected readingsStore: UsageReadingsStore | null = null
+  private readonly usageEventListeners = new Set<(event: UsageReadingEvent) => void>()
+  private readonly lastAgyReadingUpdatedAt = new Map<string, number>()
+
+  onUsageEvent(listener: (event: UsageReadingEvent) => void): () => void {
+    this.usageEventListeners.add(listener)
+    return () => void this.usageEventListeners.delete(listener)
+  }
+
+  protected emitClaudeResetCredit(accountId: string | null): void {
+    const sys = HOST_SYSTEM_DEFAULT_USAGE_IDS.claude
+    this.notifyUsageEvent({
+      kind: 'resetCredit',
+      provider: 'claude',
+      accountKey:
+        this.usageReadingAccounts.claude?.provenance === 'system' ? sys : (accountId ?? sys)
+    })
+  }
 
   setReadingsStore(store: UsageReadingsStore | null): void {
     this.readingsStore = store
@@ -31,6 +53,7 @@ export abstract class RateLimitServiceReadings extends RateLimitServiceState {
   ): void {
     if (provider === 'antigravity') {
       this.antigravitySnapshotGeneration += 1
+      this.lastAgyReadingUpdatedAt.delete(accountId)
     }
     this.readingsStore?.deleteAccount(hostId, provider, accountId)
   }
@@ -44,6 +67,23 @@ export abstract class RateLimitServiceReadings extends RateLimitServiceState {
       return
     }
     this.readingsStore?.recordAntigravityAccounts(LOCAL_USAGE_READINGS_HOST_ID, accounts)
+    if (this.antigravityFetchTarget.runtime !== 'host') {
+      return
+    }
+    for (const a of accounts) {
+      const rl = a.rateLimits
+      const prev = this.lastAgyReadingUpdatedAt.get(a.accountId)
+      if (rl?.status !== 'ok' || (prev !== undefined && rl.updatedAt <= prev)) {
+        continue
+      }
+      this.lastAgyReadingUpdatedAt.set(a.accountId, rl.updatedAt)
+      if (
+        this.usageEventListeners.size &&
+        (prev !== undefined || Date.now() - rl.updatedAt <= 60_000)
+      ) {
+        this.notifyUsageEvent({ kind: 'reading', limits: rl, explicitAccountKey: a.accountId })
+      }
+    }
   }
 
   protected recordUsageReading(
@@ -55,12 +95,25 @@ export abstract class RateLimitServiceReadings extends RateLimitServiceState {
       limits,
       explicitAccountKey
     )
+    if (limits?.status === 'ok' && this.usageEventListeners.size) {
+      this.notifyUsageEvent({ kind: 'reading', limits, explicitAccountKey })
+    }
+  }
+
+  private notifyUsageEvent(event: UsageReadingEvent): void {
+    for (const listener of Array.from(this.usageEventListeners)) {
+      try {
+        listener(event)
+      } catch (e) {
+        console.warn('[rate-limits] usage event listener failed', e)
+      }
+    }
   }
 
   protected override updateState(next: InternalRateLimitState): void {
     const previous = this.state
     super.updateState(next)
-    if (!this.readingsStore) {
+    if (!this.readingsStore && !this.usageEventListeners.size) {
       return
     }
     const before = new Map(Object.entries(previous))

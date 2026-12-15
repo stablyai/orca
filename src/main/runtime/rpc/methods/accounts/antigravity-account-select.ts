@@ -19,6 +19,10 @@ import type {
   AntigravitySelectionGuard
 } from '../../../../antigravity/native-account-selection-commit'
 import { dismissAutomaticAccountSwitchCuts } from '../../../../../shared/settings/host-owned-settings'
+import {
+  agyAccountCooldownKeys,
+  clearProviderCooldownKeys
+} from '../../../../providers/accounts/automatic-account-cooldown-recovery'
 import { HostCopyError } from '../../../../../shared/host-copy/host-copy-error'
 type SelectionRuntime = Pick<
   OrcaRuntimeService,
@@ -49,6 +53,19 @@ export async function selectAntigravityAccount(
       store.updateSettings?.(dismissAutomaticAccountSwitchCuts(settings, ['antigravity']))
     }
   })
+  if (target.runtime === 'host') {
+    const store = runtime.requireStore?.()
+    const cleared =
+      store &&
+      clearProviderCooldownKeys(
+        store.getSettings(),
+        'antigravity',
+        agyAccountCooldownKeys(accountId)
+      )
+    if (cleared) {
+      store.updateSettings?.(cleared)
+    }
+  }
   return { ...result, ...(await withAntigravityChatBackend(runtime, target, result)) }
 }
 export async function applyAntigravityAccountSelection(

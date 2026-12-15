@@ -192,6 +192,7 @@ export async function executeClaudeResetGrant(args: {
   getNetworkProxySettings: () => NetworkProxySettings | undefined
   refreshClaude: () => Promise<void>
   invalidateChargedAccountCache: () => void
+  onReset?: () => void
   getState: () => Promise<RateLimitState>
 }): Promise<ClaudeRateLimitResetResult> {
   if (
@@ -240,6 +241,9 @@ export async function executeClaudeResetGrant(args: {
   })
   if (outcome === 'staleOffer' || args.isStopped()) {
     return { outcome }
+  }
+  if (outcome === 'reset') {
+    args.onReset?.()
   }
   if (!args.isChargedAccountActive()) {
     if (outcome !== 'rateLimited') {
