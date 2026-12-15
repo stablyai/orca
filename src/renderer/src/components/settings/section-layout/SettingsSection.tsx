@@ -2,7 +2,7 @@ import { SettingsBackButton } from '../navigation/SettingsBackButton'
 import type React from 'react'
 import { createContext, useContext } from 'react'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { SettingsSectionSearchProvider } from './settings-section-search-context'
@@ -54,7 +54,7 @@ export function SettingsSection({
   hideHeader = false,
   onTitleClick
 }: SettingsSectionProps): React.JSX.Element | null {
-  const query = useAppStore((state) => state.settingsSearchQuery)
+  const query = useAppStoreKey('settingsSearchQuery')
   const activeFromContext = useContext(ActiveSettingsSectionContext)
   const sectionIsActive = isActive ?? activeFromContext === id
   const hasQuery = query.trim() !== ''

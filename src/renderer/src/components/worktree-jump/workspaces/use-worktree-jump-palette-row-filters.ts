@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getStructuredChatWorktreeIds } from '@/components/sidebar/worktree-list/listing/visible-worktree-activity-inputs'
 import { buildDesktopWorkspaceRowFactReader } from '@/components/sidebar/worktree-list/listing/desktop-workspace-row-facts'
 import { getLiveAgentStatusByWorktreeId } from '@/lib/workspace/activity/worktree-activity-state'
@@ -78,9 +78,9 @@ export function useWorktreeJumpPaletteRowFilters(
         : EMPTY_PAIRED_DEVICE_IDS_BY_ENVIRONMENT,
     [hideWorkspacesFromOtherDevices, runtimeEnvironments, runtimeStatusByEnvironmentId]
   )
-  const sidebarRepoIds = useAppStore((s) => s.filterRepoIds)
-  const sidebarHostIds = useAppStore((s) => s.visibleWorkspaceHostIds)
-  const sidebarHostScope = useAppStore((s) => s.workspaceHostScope)
+  const sidebarRepoIds = useAppStoreKey('filterRepoIds')
+  const sidebarHostIds = useAppStoreKey('visibleWorkspaceHostIds')
+  const sidebarHostScope = useAppStoreKey('workspaceHostScope')
   const worktreeIdsWithStructuredChat = getStructuredChatWorktreeIds(
     showSleepingWorkspaces,
     input.unifiedTabsByWorktree,

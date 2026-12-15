@@ -383,6 +383,8 @@ export type LayoutContext = {
   retiresBinding?: (paneKey: string, ptyId: string) => boolean
   /** The pane's start ran its course on this terminal (it ended on its own): only restartPane or a resume record runs it again. */
   isStartConsumed?: (paneKey: string, ptyId: string | undefined) => boolean
+  /** The chat that leads its group in a workspace (a bot's Home); a pin change keeps it first. */
+  leadChatOf?: (workspace: string) => string | null
 }
 
 export type DroppedLeafReason = 'live-edit'
