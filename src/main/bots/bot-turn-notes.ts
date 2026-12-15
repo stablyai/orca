@@ -153,22 +153,30 @@ export function joinedTurnSections(
   if (memo.size > FEEDS_MEMO_MAX) {
     memo.delete(memo.keys().next().value ?? '')
   }
-  return said.length === 0
-    ? null
-    : {
-        text: said.map(({ text }) => text).join('\n\n'),
-        // Use `stored` so a suppressed empty live-work slot does not land in the
-        // delivered key and later look like a pending clear after resume.
-        key: JSON.stringify(
-          stored.map((section, index) =>
-            section !== null
-              ? section.key
-              : typeof delivered?.[index] === 'string'
-                ? delivered[index]
-                : null
-          )
-        )
+  if (said.length === 0) {
+    return null
+  }
+  // Use `stored` so a suppressed empty live-work slot does not land in the
+  // delivered key and later look like a pending clear after resume.
+  const key = JSON.stringify(
+    stored.map((section, index) =>
+      section !== null
+        ? section.key
+        : typeof delivered?.[index] === 'string'
+          ? delivered[index]
+          : null
+    )
+  )
+  return {
+    text: said.map(({ text }) => text).join('\n\n'),
+    key,
+    // given() may run before the next read sees the confirmed key (resume nulls it first).
+    given: () => {
+      if (deliveredSlotKeys(key)?.includes(NOTHING_LIVE_KEY)) {
+        pendingNothingLive.delete(sessionId)
       }
+    }
+  }
 }
 
 export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {

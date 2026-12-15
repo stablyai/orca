@@ -205,13 +205,14 @@ export function createBotTurnContext(
       return withOrcaRules(sessionId, entry, held, {
         text: [...(rules ? [rules] : []), ...updates, ...workNotes].join('\n\n'),
         ...(home.note ? { note: home.note } : {}),
-        given: withNoteGiven(unanswered, () =>
+        given: withNoteGiven(unanswered, () => {
+          recent?.given?.()
           update(sessionId, {
             ...home.given(),
             ...(recent ? { recentChats: recent.key } : {}),
             ...(skillsNow ? { skills: skillsNow.skills } : {})
           })
-        )
+        })
       })
     },
     handedOver: (sessionId) =>

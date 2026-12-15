@@ -30,6 +30,8 @@ const OPEN_PR = new Set(['open', 'draft'])
 export type BotActiveWorkSection = {
   text: string
   key: string
+  /** Called once the section is delivered to the agent. */
+  given?: () => void
   idle?: readonly BotItemInChat[]
   idleLookItems?: readonly BotIdleItem[]
   /** Needs you items, each said apart to the chat that owns it (`botNeedsYouInChatNote`). */

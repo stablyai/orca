@@ -326,11 +326,8 @@ describe('joined turn sections', () => {
     const cleared = [recent, { key: '[]', text: 'NONE' }] as const
     const clearNotice = joinedTurnSections(memo, 'home', cleared, first?.key ?? null, pendingClear)
     expect(clearNotice?.text).toBe('NONE')
-    // given() confirmed the clear.
-    expect(
-      joinedTurnSections(memo, 'home', cleared, clearNotice?.key ?? null, pendingClear)
-    ).toBeNull()
-    // Resume nulls delivery; recent chats may resend, but a confirmed clear must stay quiet.
+    // given() confirms immediately; resume may null delivery before another read sees the key.
+    clearNotice?.given?.()
     expect(joinedTurnSections(memo, 'home', cleared, null, pendingClear)?.text ?? '').not.toContain(
       'NONE'
     )

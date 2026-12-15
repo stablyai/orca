@@ -47,7 +47,7 @@ function ago(at: number, now: number): string {
 }
 
 /** The section, and what it says apart from times, so a turn resends it only when that changed. */
-export type BotRecentChatsSection = { text: string; key: string }
+export type BotRecentChatsSection = { text: string; key: string; given?: () => void }
 
 /** One line per chat; null when there is none. Titles and replies are fenced: they are content. */
 export function botRecentChatsSection(
