@@ -22,6 +22,7 @@ import type { AgentSessionAccountHome } from '../../../shared/agent-session/life
 import type * as discoveryPolicy from '../discovery/acp-model-discovery-policy'
 import type { AcpStructuredLaunch, AcpToolFreeStore } from './acp-structured-launch-resolution'
 import type * as acpProtocol from '../generated/acp-protocol.generated'
+import type { AcpAuthErrorClassifier } from './acp-auth-error-classifier'
 import type { AcpConversationBackend } from './acp-conversation-backend-contract'
 
 export type AcpSessionCompactionRun = {
@@ -199,6 +200,7 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
         authSnapshot?: Promise<string>
       }
   ): void
+  classifyAuthError?: AcpAuthErrorClassifier
   /** Launches read the account type Orca's Chat saves (its key, gcloud project and settings),
    *  like the managed server's; set for a host program run on Orca's own home for it. */
   readsAntigravityChatAuth?: boolean

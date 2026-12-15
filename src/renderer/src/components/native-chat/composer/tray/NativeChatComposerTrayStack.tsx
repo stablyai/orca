@@ -139,7 +139,7 @@ export function NativeChatComposerTrayStack({
         >
           <div
             data-native-chat-composer-tray-frame=""
-            className="pointer-events-auto overflow-hidden rounded-xl border border-chat-composer-border bg-muted text-xs text-muted-foreground"
+            className="overflow-hidden rounded-xl border border-chat-composer-border bg-muted text-xs text-muted-foreground"
           >
             <div
               data-native-chat-tasks-slot=""

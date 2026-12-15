@@ -24102,7 +24102,7 @@
       "steer": {
         "notAnswered": "未回复",
         "notAnsweredStop": "停止前未回复",
-        "unread": "立即发送 · 等待读取"
+        "unread": "等待读取"
       },
       "duration": {
         "hoursMinutesSeconds": "{{hours}} 小时 {{minutes}} 分 {{seconds}} 秒",
@@ -25954,12 +25954,6 @@
     "remote": {
       "findUnavailable": "当页面从远程主机流式传输时，无法使用页内查找",
       "selectionTooLargeToCopy": "所选内容太大，无法从远程主机流式传输的页面中复制"
-    },
-    "userAgentMigration": {
-      "degradedDescription": "无法检查旧的浏览器身份选项，请在浏览器设置中选择“清理模式”或“原生模式”，更改将在重启后生效",
-      "description": "已移除各配置文件的用户代理设置，请在浏览器设置中选择“清理模式”或“原生模式”，更改将在重启后生效",
-      "title": "浏览器身份现已改为应用级设置",
-      "openSettings": "打开设置"
     },
     "request": {
       "pairedServerWorkspace": "此工作区在配对服务器上运行，请使用该服务器的浏览器标签页",
@@ -34248,10 +34242,8 @@
     "lark": {
       "setup": {
         "isIn": "{{name}} 已接入 {{service}}",
-        "pendingTitle": "等待管理员审批",
-        "pendingBody": "{{org}} 需要 {{service}} 管理员批准 {{name}} 的群消息权限，之后才能读取未 @ 提及的讨论串回复。",
-        "pendingDetail": "应用启用后，私信和 <code>@{{name}}</code> 提及即可使用。管理员批准后，无需 <code>@{{name}}</code> 的后续回复也会自动生效。",
-        "pendingStatus": "正在等待 {{org}} 中的审批…",
+        "pendingMentionOnly": "私信和 <code>@{{name}}</code> 提及现在即可使用（在群组中每次跟进需再次 @ 提及）。",
+        "pendingOptionalAdmin": "可选：组织管理员可在此批准讨论串跟进权限。",
         "copyAdminLink": "复制管理员审批链接",
         "checkAgain": "重新检查",
         "useQrInstead": "改用二维码",
@@ -34271,7 +34263,6 @@
         "disconnectTitle": "断开 {{service}} 连接？",
         "disconnectDescription": "这会从此主机移除 {{name}} 的 {{service}} 应用，以便你连接其他账户。",
         "disconnectConfirm": "断开连接",
-        "yourOrg": "你的组织",
         "tryItDmExample": "总结今天的部署情况",
         "tryItGroupExample": "@{{name}} 检查预发环境日志",
         "connectBotTitle": "将 {{name}} 连接到 {{service}}",
@@ -34281,7 +34272,12 @@
         "getNewCode": "获取新二维码",
         "linkExpired": "链接已过期。",
         "waitingCountdown": "正在等待扫码 · {{time}} 后过期",
-        "updateCredentialsTitle": "更新 {{service}} 凭据"
+        "updateCredentialsTitle": "更新 {{service}} 凭据",
+        "pendingTitle": "等待管理员审批",
+        "pendingDetail": "应用启用后，私信和 <code>@{{name}}</code> 提及即可使用。管理员批准后，无需 <code>@{{name}}</code> 的后续回复也会自动生效。",
+        "pendingStatus": "正在等待 {{org}} 中的审批…",
+        "yourOrg": "你的组织",
+        "pendingEnableBody": "{{org}} 需要 {{service}} 管理员先启用 {{name}}，之后大家才能给它发消息。"
       },
       "service": {
         "feishu": "飞书",
@@ -34349,8 +34345,9 @@
         "removeNote": "移除后会停止来自 {{service}} 的新任务，并清除 {{host}} 上的凭据。这不会删除 {{service}} 中的应用。",
         "removeConfirm": "移除",
         "howToAsk": "私信 <code>{{name}}</code>，或在群组中提及 <code>@{{name}}</code> 以开启讨论串。在同一讨论串中回复即可继续对话。",
-        "pendingAdmin": "等待管理员审批",
-        "pendingAdminDetail": "{{org}} 的组织管理员必须先批准群消息权限，{{name}} 才能在没有 <code>@{{name}}</code> 的情况下跟进回复。",
+        "howToAskMentionOnly": "私信 <code>{{name}}</code>，或在群组中提及 <code>@{{name}}</code>（每次跟进需再次 @ 提及）。",
+        "adminLinkCopied": "管理员审批链接已复制到剪贴板",
+        "adminLinkCopyFailed": "无法复制管理员审批链接",
         "appSettings": "{{service}} 应用设置",
         "exportDiagnostics": "导出诊断信息",
         "listensLocal": "在 {{host}} 处于唤醒状态时监听。",
@@ -34366,7 +34363,9 @@
         "failedDetail": "{{service}} 拒绝了已保存的凭据。应用可能已被删除，或其 App Secret 已更改。",
         "disconnectedRetrying": "已断开，正在重试",
         "credentialsUnreadableDetail": "无法读取 {{host}} 上已保存的 {{service}} 凭据。它们可能是由另一个 Orca 副本保存的。重新设置会替换此处所有智能体已保存的 {{service}} 应用。",
-        "hostStartFailedDetail": "无法在 {{host}} 上启动 {{service}}。请检查文件权限或重启 Orca。"
+        "hostStartFailedDetail": "无法在 {{host}} 上启动 {{service}}。请检查文件权限或重启 Orca。",
+        "appNotEnabled": "应用未启用",
+        "appNotEnabledDetail": "{{org}} 的管理员需要先启用 {{name}}，私聊或 <code>@{{name}}</code> 提及才能生效。"
       }
     },
     "toolOauth": {

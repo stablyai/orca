@@ -24209,7 +24209,7 @@
       "steer": {
         "notAnswered": "응답 없음",
         "notAnsweredStop": "중지 전 응답 없음",
-        "unread": "지금 보내기 · 읽기 대기 중"
+        "unread": "읽기 대기 중"
       },
       "mcpApp": {
         "closed": "{{server}} 앱이 닫혔습니다",
@@ -25914,12 +25914,6 @@
     "remote": {
       "findUnavailable": "이 페이지가 원격 호스트에서 스트리밍되는 동안에는 페이지에서 찾기를 사용할 수 없습니다.",
       "selectionTooLargeToCopy": "선택 영역이 너무 커서 원격 호스트에서 스트리밍되는 페이지에서 복사할 수 없습니다."
-    },
-    "userAgentMigration": {
-      "degradedDescription": "이전 브라우저 ID 선택을 검사할 수 없습니다. 브라우저 설정에서 정리됨 또는 네이티브를 선택하세요. 변경 사항은 다시 시작한 후에 적용됩니다.",
-      "description": "프로필별 사용자 에이전트 설정이 제거되었습니다. 브라우저 설정에서 정리됨 또는 네이티브를 선택하세요. 변경 사항은 다시 시작한 후에 적용됩니다.",
-      "title": "브라우저 ID는 이제 앱 전체에 적용됩니다.",
-      "openSettings": "설정 열기"
     },
     "request": {
       "pairedServerWorkspace": "이 워크스페이스는 페어링된 서버에서 실행됩니다. 해당 서버의 브라우저 탭을 사용하세요.",
@@ -34327,10 +34321,6 @@
     "lark": {
       "setup": {
         "isIn": "{{name}}이(가) {{service}}에 연결됨",
-        "pendingTitle": "관리자 승인 대기 중",
-        "pendingBody": "{{name}}이(가) 멘션되지 않은 스레드 답글을 읽으려면 {{org}}의 {{service}} 관리자가 그룹 메시지 권한을 승인해야 합니다.",
-        "pendingDetail": "앱이 활성화되면 다이렉트 메시지와 <code>@{{name}}</code> 멘션이 작동합니다. 관리자가 승인하면 <code>@{{name}}</code> 없는 후속 메시지도 자동으로 작동합니다.",
-        "pendingStatus": "{{org}}에서 승인 대기 중…",
         "copyAdminLink": "관리자 승인 링크 복사",
         "checkAgain": "다시 확인",
         "useQrInstead": "대신 QR 코드 사용",
@@ -34350,7 +34340,6 @@
         "disconnectTitle": "{{service}} 연결을 해제할까요?",
         "disconnectDescription": "다른 계정을 연결할 수 있도록 이 호스트에서 {{name}}의 {{service}} 앱을 제거합니다.",
         "disconnectConfirm": "연결 해제",
-        "yourOrg": "내 조직",
         "tryItDmExample": "오늘 배포 내용 요약해 줘",
         "tryItGroupExample": "@{{name}} 스테이징 로그 확인해 줘",
         "connectBotTitle": "{{name}}을(를) {{service}}에 연결",
@@ -34360,7 +34349,11 @@
         "getNewCode": "새 코드 받기",
         "linkExpired": "링크가 만료되었습니다.",
         "waitingCountdown": "스캔 대기 중 · {{time}} 후 만료",
-        "updateCredentialsTitle": "{{service}} 자격 증명 업데이트"
+        "updateCredentialsTitle": "{{service}} 자격 증명 업데이트",
+        "pendingTitle": "관리자 승인 대기 중",
+        "pendingDetail": "앱이 활성화되면 다이렉트 메시지와 <code>@{{name}}</code> 멘션이 작동합니다. 관리자가 승인하면 <code>@{{name}}</code> 없는 후속 메시지도 자동으로 작동합니다.",
+        "pendingStatus": "{{org}}에서 승인 대기 중…",
+        "yourOrg": "내 조직"
       },
       "service": {
         "feishu": "Feishu",
@@ -34428,8 +34421,6 @@
         "removeNote": "제거하면 {{service}}의 새 작업이 중지되고 {{host}}에서 자격 증명이 삭제됩니다. {{service}}에서 앱 자체가 삭제되지는 않습니다.",
         "removeConfirm": "제거",
         "howToAsk": "<code>{{name}}</code>에 다이렉트 메시지를 보내거나 그룹에서 <code>@{{name}}</code>을(를) 멘션하여 스레드를 시작하세요. 계속하려면 스레드 안에 답장하세요.",
-        "pendingAdmin": "관리자 승인 대기 중",
-        "pendingAdminDetail": "{{name}}이(가) <code>@{{name}}</code> 없이 답글을 이어가려면 {{org}}의 조직 관리자가 그룹 메시지 액세스를 승인해야 합니다.",
         "appSettings": "{{service}} 앱 설정",
         "exportDiagnostics": "진단 내보내기",
         "listensLocal": "{{host}}이(가) 깨어 있는 동안 수신 대기합니다.",

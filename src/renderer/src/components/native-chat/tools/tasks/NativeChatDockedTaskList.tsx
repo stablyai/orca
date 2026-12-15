@@ -29,8 +29,8 @@ export function NativeChatDockedTaskList({
       : null
   }
   return (
-    <div className="pointer-events-none relative z-10 shrink-0 px-[max(calc(var(--spacing)*3),var(--native-chat-scrollbar-track-reserve,0px))] pb-2 sm:px-[max(calc(var(--spacing)*4),var(--native-chat-scrollbar-track-reserve,0px))]">
-      <div className="pointer-events-auto mx-auto w-full max-w-(--chat-content-max-width) overflow-hidden rounded-lg border border-border bg-chat-canvas bg-[linear-gradient(color-mix(in_srgb,var(--muted)_30%,transparent),color-mix(in_srgb,var(--muted)_30%,transparent))]">
+    <div className="shrink-0 px-3 pb-2 sm:px-4">
+      <div className="mx-auto w-full max-w-(--chat-content-max-width) overflow-hidden rounded-lg border border-border bg-muted/30">
         <NativeChatTaskList list={list} presentation="composer" />
       </div>
     </div>
