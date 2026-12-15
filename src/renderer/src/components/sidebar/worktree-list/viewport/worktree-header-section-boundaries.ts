@@ -8,13 +8,14 @@ import { getHeaderDragRepo } from '../../../../../../shared/sidebar-list/row-typ
 
 function getEstimatedRenderRowStarts(
   rows: readonly RenderRow[],
-  firstHeaderIndex: number
+  firstHeaderIndex: number,
+  rowScale = 1
 ): number[] {
   const starts: number[] = []
   let offset = 0
   for (let index = 0; index < rows.length; index++) {
     starts[index] = offset
-    offset += estimateRenderRowSize(rows, index, firstHeaderIndex, null)
+    offset += estimateRenderRowSize(rows, index, firstHeaderIndex, rowScale)
   }
   starts[rows.length] = offset
   return starts
@@ -33,8 +34,9 @@ function findNextHeaderRenderRowIndex(rows: readonly RenderRow[], startIndex: nu
 export function getRepoHeaderSectionEndByRepoId(args: {
   rows: readonly RenderRow[]
   firstHeaderIndex: number
+  rowScale?: number
 }): Map<string, number> {
-  const rowStarts = getEstimatedRenderRowStarts(args.rows, args.firstHeaderIndex)
+  const rowStarts = getEstimatedRenderRowStarts(args.rows, args.firstHeaderIndex, args.rowScale)
   const sectionEndByRepoId = new Map<string, number>()
   for (let index = 0; index < args.rows.length; index++) {
     const row = args.rows[index]
@@ -54,8 +56,9 @@ export function getRepoHeaderSectionEndByRepoId(args: {
 export function getProjectGroupHeaderSectionEndByGroupId(args: {
   rows: readonly RenderRow[]
   firstHeaderIndex: number
+  rowScale?: number
 }): Map<string, number> {
-  const rowStarts = getEstimatedRenderRowStarts(args.rows, args.firstHeaderIndex)
+  const rowStarts = getEstimatedRenderRowStarts(args.rows, args.firstHeaderIndex, args.rowScale)
   const sectionEndByGroupId = new Map<string, number>()
   const pendingGroups: { groupId: string; depth: number }[] = []
   for (let index = 0; index < args.rows.length; index++) {
@@ -86,9 +89,10 @@ export function getProjectGroupHeaderSectionEndByGroupId(args: {
 
 export function getRootProjectHeaderSectionEndByKey(
   rows: readonly RenderRow[],
-  firstHeaderIndex: number
+  firstHeaderIndex: number,
+  rowScale = 1
 ): Map<string, number> {
-  const rowStarts = getEstimatedRenderRowStarts(rows, firstHeaderIndex)
+  const rowStarts = getEstimatedRenderRowStarts(rows, firstHeaderIndex, rowScale)
   const ends = new Map<string, number>()
   let pendingKey: string | undefined
   for (const [index, row] of rows.entries()) {

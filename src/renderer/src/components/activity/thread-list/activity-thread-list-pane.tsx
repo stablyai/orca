@@ -9,6 +9,7 @@ import {
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { ActivityThreadListToolbar } from './activity-thread-list-toolbar'
+import { SidebarRowScaleContext } from '../../sidebar/sidebar-row-scale-context'
 import {
   getActiveStickyHeaderIndex,
   getActiveStickyHeaderIndexForScroll,
@@ -119,6 +120,7 @@ export function ActivityThreadListPane({
   scrollTopRef?: React.MutableRefObject<number>
 }): React.JSX.Element {
   const t = useTranslate()
+  const rowScale = useContext(SidebarRowScaleContext)
   const [internalCollapsedGroupKeys, setInternalCollapsedGroupKeys] = useState<Set<string>>(
     () => new Set()
   )
@@ -200,7 +202,8 @@ export function ActivityThreadListPane({
   const virtualizer = useVirtualizer({
     count: virtualItems.length,
     getScrollElement: () => scrollContainerRef.current,
-    estimateSize: (index) => estimateActivityVirtualItemSize(virtualItems[index], compactMode),
+    estimateSize: (index) =>
+      estimateActivityVirtualItemSize(virtualItems[index], compactMode) * rowScale,
     getItemKey,
     measureElement: (element, entry, instance) => {
       const measured = measureVirtualElementSize(element, entry, instance)
@@ -208,10 +211,7 @@ export function ActivityThreadListPane({
         return measured
       }
       const index = Number.parseInt(element.getAttribute('data-index') ?? '', 10)
-      return estimateActivityVirtualItemSize(
-        Number.isNaN(index) ? undefined : virtualItems[index],
-        compactMode
-      )
+      return estimateActivityVirtualItemSize(virtualItems[index], compactMode) * rowScale
     },
     rangeExtractor: useCallback(
       (range: Range) => {
@@ -242,15 +242,17 @@ export function ActivityThreadListPane({
     useFlushSync: false
   })
 
-  // Row heights differ between densities; drop stale measurements on toggle (not on mount).
-  const measuredCompactModeRef = useRef(compactMode)
+  const measuredLayout = useRef({ compactMode, rowScale })
   useEffect(() => {
-    if (measuredCompactModeRef.current === compactMode) {
+    if (
+      measuredLayout.current.compactMode === compactMode &&
+      measuredLayout.current.rowScale === rowScale
+    ) {
       return
     }
-    measuredCompactModeRef.current = compactMode
+    measuredLayout.current = { compactMode, rowScale }
     virtualizer.measure()
-  }, [virtualizer, compactMode])
+  }, [virtualizer, compactMode, rowScale])
 
   // Wait for content to contain the saved offset; pre-hydration clamping would consume the one restore.
   const totalSize = virtualizer.getTotalSize()

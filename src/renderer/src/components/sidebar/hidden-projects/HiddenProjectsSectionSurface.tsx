@@ -65,7 +65,7 @@ const HiddenProjectsSectionSurface = React.memo(function HiddenProjectsSectionSu
   return (
     <section
       data-testid="hidden-projects"
-      className="max-h-[40%] shrink-0 overflow-y-auto border-t border-worktree-sidebar-border px-2 py-1 scrollbar-sleek"
+      className="sidebar-scaled-row max-h-[40%] shrink-0 overflow-y-auto border-t border-worktree-sidebar-border px-2 py-1 scrollbar-sleek"
     >
       <button
         type="button"

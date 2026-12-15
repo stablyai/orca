@@ -18,6 +18,7 @@ export const LINEAGE_NESTED_ROW_SURFACE_INSET = 0
 export const LINEAGE_CHILDREN_INLINE_OFFSET =
   LINEAGE_IMMEDIATE_PARENT_STEP - FLUSH_CARD_MIN_CONTENT_INSET
 export const LEGACY_STATUS_LANE_CENTER = 8
+
 // Why: header icon+gap (22) vs. card margin+border+legacy lane+gap (23) minus pullback lands the title on the header label.
 const GROUPED_CARD_TITLE_HEADER_LABEL_OFFSET = 3
 export const PROJECT_GROUP_HEADER_BASE_PADDING = 10
@@ -28,6 +29,26 @@ export const WORKTREE_SECTION_HEADER_PADDING_LEFT = PROJECT_GROUP_HEADER_BASE_PA
 export const PINNED_SECTION_HEADER_PADDING_LEFT = 12
 export const PROJECT_GROUP_HEADER_INDENT = 10
 export const MAX_PROJECT_GROUP_HEADER_DEPTH = 6
+
+// Frame insets use viewport pixels; the status lane inside its parent card scales.
+export function getLineageGuideX(
+  parentLeft: number,
+  childLeft: number,
+  wideLane: boolean,
+  rowScale: number
+): number {
+  const laneCenter = wideLane ? 10 : LEGACY_STATUS_LANE_CENTER
+  const laneInset = childLeft - parentLeft - LINEAGE_CHILDREN_INLINE_OFFSET + laneCenter
+  return parentLeft + laneInset * rowScale
+}
+
+export function getLineageTickInset(compactLine: boolean): number {
+  // Compact lines extend to their own status glyph. Other ticks end at the card border.
+  return (
+    WORKTREE_CARD_SURFACE_LEFT_INSET +
+    (compactLine ? FLUSH_CARD_MIN_CONTENT_INSET + LEGACY_STATUS_LANE_CENTER : 0)
+  )
+}
 
 function clampDepth(depth: number): number {
   return Math.max(0, Math.floor(Number.isFinite(depth) ? depth : 0))

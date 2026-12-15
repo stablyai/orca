@@ -39,7 +39,7 @@ function NoticeRowFrame({
       data-worktree-virtual-row-start={vItem.start}
       data-index={vItem.index}
       ref={measureVirtualRowElement}
-      className={className}
+      className={`sidebar-scaled-children ${className}`}
       style={{ transform: getVirtualRowTransform(vItem.start) }}
     >
       {children}

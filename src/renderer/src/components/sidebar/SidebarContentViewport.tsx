@@ -1,19 +1,26 @@
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { useDndContext } from '@dnd-kit/core'
 import { useScrolledUnder } from '@/lib/list-interaction/use-scrolled-under'
+import { useAppStore } from '@/store'
+import { leftSidebarRowScale } from '../../../../shared/sidebar-list/appearance/left-sidebar-appearance'
+import { SidebarRowScaleContext } from './sidebar-row-scale-context'
 
 /** Scroll fixed section minima in short windows while the bottom toolbar stays reachable. */
 export function SidebarContentViewport({ children }: { children: ReactNode }): React.JSX.Element {
   const { active } = useDndContext()
   const [sentinel, scrolledUnder] = useScrolledUnder()
+  const scale = useAppStore((s) => leftSidebarRowScale(s.settings?.leftSidebarFontSize))
+  const style: CSSProperties & { '--left-sidebar-row-scale': number } = {
+    // The nested lists reserve their own scrollbar lanes.
+    scrollbarGutter: 'auto',
+    '--left-sidebar-row-scale': scale
+  }
   return (
     <div
       data-sidebar-content-viewport=""
       className="worktree-sidebar-scrollbar relative isolate flex min-h-0 flex-1 flex-col overflow-y-auto [overflow-anchor:none]"
       data-sidebar-drag-active={active ? '' : undefined}
-      // Why: this wrapper only scrolls in short windows; a reserved lane here would stack on the
-      // nested lists' own lane and push every card further from the right edge than the left.
-      style={{ scrollbarGutter: 'auto' }}
+      style={style}
     >
       <div
         ref={sentinel}
@@ -26,7 +33,7 @@ export function SidebarContentViewport({ children }: { children: ReactNode }): R
         data-scrolled-under={scrolledUnder ? '' : undefined}
         className="pointer-events-none sticky top-0 z-40 -mb-px h-px shrink-0 bg-worktree-sidebar-border opacity-0 data-[scrolled-under]:opacity-100"
       />
-      {children}
+      <SidebarRowScaleContext.Provider value={scale}>{children}</SidebarRowScaleContext.Provider>
     </div>
   )
 }

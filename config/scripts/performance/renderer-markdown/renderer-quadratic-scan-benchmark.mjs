@@ -254,7 +254,7 @@ function getRepoHeaderSectionEndByRepoIdBefore(args) {
   let offset = 0
   for (let index = 0; index < args.rows.length; index += 1) {
     rowStarts[index] = offset
-    offset += estimateRenderRowSize(args.rows, index, args.firstHeaderIndex, null)
+    offset += estimateRenderRowSize(args.rows, index, args.firstHeaderIndex)
   }
   rowStarts[args.rows.length] = offset
   const sectionEndByRepoId = new Map()

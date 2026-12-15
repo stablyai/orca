@@ -17,6 +17,7 @@ import { useGroupToggleWithScrollAnchor } from './use-group-toggle'
 import { usePendingSidebarReveal } from '../navigation/use-pending-reveal'
 import { usePrimaryActiveWorktreeRow } from '../navigation/use-active-row'
 import { useSidebarRevealHighlight } from '../navigation/use-reveal-highlight'
+import { SidebarRowScaleContext } from '../../sidebar-row-scale-context'
 import { useVirtualRowMeasurementSync } from './use-row-measurement'
 import { useVisiblePrRefreshReporting } from './use-visible-review-refresh'
 import { useWorkspaceStatusRowDrag } from '../drag/use-status-row-drag'
@@ -73,6 +74,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
   // Why: callback-ref only mutates scrollRef; state re-runs the scroll-to-top listener attach.
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null)
   const settings = useAppStore((s) => s.settings)
+  const rowScale = React.useContext(SidebarRowScaleContext)
   const ownershipIndex = useWindowOwnershipIndex()
   const lineageParentIdentities = useAppStoreWithHostStatuses(selectSidebarLineageParentIdentities)
   const projectHeaderHostContexts = useProjectHeaderHostContexts({
@@ -106,6 +108,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
   const renderRows = rows
   const { projection, activeFamilyRoots, firstHeaderIndex } = useLineageRowProjection({
     ...rowProps,
+    rowScale,
     newCardStyle,
     newCardStyleV2
   })
@@ -114,6 +117,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     rows,
     renderRows,
     firstHeaderIndex,
+    rowScale,
     allRepoIds: props.allRepoIds,
     repoMap,
     projectGroups,
@@ -129,6 +133,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     renderRows,
     projection,
     firstHeaderIndex,
+    rowScale,
     scrollRef,
     scrollOffsetRef,
     programmaticScrollMarks
@@ -363,6 +368,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
       <div
         ref={setScrollRootRef}
         data-worktree-sidebar
+        data-sidebar-row-scale={rowScale}
         tabIndex={0}
         role="listbox"
         aria-label={t('auto.components.sidebar.WorktreeList.bfbedc547b', 'Worktrees')}

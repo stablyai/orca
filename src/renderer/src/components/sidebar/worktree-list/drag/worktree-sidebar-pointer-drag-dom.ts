@@ -43,6 +43,12 @@ export function cloneSidebarDragSource(
 ): HTMLElement {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: cloneNode preserves the source HTMLElement's type.
   const clone = source.cloneNode(true) as HTMLElement
+  // Portaling the copy to body drops the font scale inherited from the sidebar.
+  clone.style.zoom = String(source.currentCSSZoom / document.body.currentCSSZoom)
+  clone.style.setProperty(
+    '--left-sidebar-row-scale',
+    getComputedStyle(source).getPropertyValue('--left-sidebar-row-scale')
+  )
   const attributes = ['id', 'aria-describedby', 'data-worktree-drag-id', ...additionalAttributes]
   const selector = attributes.map((attribute) => `[${attribute}]`).join(',')
   for (const element of [clone, ...clone.querySelectorAll(selector)]) {

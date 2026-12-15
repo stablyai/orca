@@ -95,7 +95,7 @@ const WslMovedProjectsSectionSurface = React.memo(function WslMovedProjectsSecti
   return (
     <section
       data-testid="wsl-moved-projects"
-      className="max-h-[40%] shrink-0 overflow-y-auto border-t border-worktree-sidebar-border px-2 py-1 scrollbar-sleek"
+      className="sidebar-scaled-row max-h-[40%] shrink-0 overflow-y-auto border-t border-worktree-sidebar-border px-2 py-1 scrollbar-sleek"
     >
       <button
         type="button"

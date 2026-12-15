@@ -1,7 +1,16 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode
+} from 'react'
 import { observeElementOffset, observeElementRect, type Range } from '@tanstack/react-virtual'
 import { revealElementInScrollContainer } from '@/components/sidebar/worktree-list/navigation/worktree-sidebar-reveal'
 import { useSidebarRowsVirtualizer } from '@/components/sidebar/worktree-list/viewport/use-virtualizer'
+import { SidebarRowScaleContext } from '@/components/sidebar/sidebar-row-scale-context'
 import {
   hasLayoutBox,
   measureVirtualRowRetainingHiddenSize
@@ -43,6 +52,8 @@ export function BotSidebarVirtualRows<Entry extends { id: string }>({
   renderEntry: (entry: Entry, index: number) => ReactNode
 }): React.JSX.Element {
   const [focusedId, setFocusedId] = useState<string | null>(null)
+  const rowScale = useContext(SidebarRowScaleContext)
+  const measuredScale = useRef(rowScale)
   // Not the list's ref: when the list and rows mount together (sidebar reopen, or the first lazy
   // mount with bots already loaded), it attaches after these layout effects, so nothing is measured.
   const rowsRef = useRef<HTMLDivElement>(null)
@@ -61,7 +72,7 @@ export function BotSidebarVirtualRows<Entry extends { id: string }>({
     count: entries.length,
     getScrollElement: getList,
     getItemKey,
-    estimateSize: () => ESTIMATED_ENTRY_HEIGHT,
+    estimateSize: () => ESTIMATED_ENTRY_HEIGHT * rowScale,
     initialRect: { width: 0, height: ESTIMATED_ENTRY_HEIGHT },
     overscan: 6,
     rangeExtractor,
@@ -69,6 +80,12 @@ export function BotSidebarVirtualRows<Entry extends { id: string }>({
     observeElementOffset: observeListOffset,
     measureElement: measureVirtualRowRetainingHiddenSize
   })
+  useLayoutEffect(() => {
+    if (rowScale !== measuredScale.current) {
+      measuredScale.current = rowScale
+      virtualizer.measure()
+    }
+  }, [rowScale, virtualizer])
   useLayoutEffect(() => {
     const list = getList()
     if (!list) {
