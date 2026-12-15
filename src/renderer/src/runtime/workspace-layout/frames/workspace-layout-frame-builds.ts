@@ -17,7 +17,11 @@ import {
 import { droppedTerminalTabRecordsPatch } from '@/store/workspace-layout/frames/frame-dropped-terminal-tab-records'
 import { terminalLayoutsWithFrameBindings } from './workspace-layout-frame-bindings'
 import type { FrameTitleChanges } from './frame-title-changes'
-import { frameRowLiveBindingsPatch } from './frame-row-live-bindings'
+import {
+  frameRetiredLocalRowBindingsPatch,
+  frameRowLiveBindingsPatch,
+  type RetiredLocalPtyIdsByTabId
+} from './frame-row-live-bindings'
 import type { HeldDrawnTabs } from '@/store/workspace-layout/frames/workspace-layout-frame-held-tabs'
 import { layoutViewAndFactsOfStore } from '@/store/workspace-layout/frames/workspace-layout-frame-store-view'
 import { buildWorkspaceSessionPayload } from '@/lib/workspace/persistence/workspace-session'
@@ -142,6 +146,7 @@ export type LayoutFrameFlushBuilds = {
   workspaceBuilt: string[]
   rebound: readonly string[]
   titles?: FrameTitleChanges
+  retiredLocalPtyIds?: RetiredLocalPtyIdsByTabId
 }
 
 export function hasPatchKeys(patch: Partial<AppState>): boolean {
@@ -157,7 +162,7 @@ export function hasPatchKeys(patch: Partial<AppState>): boolean {
 export function layoutFrameFlushPatch(
   state: AppState,
   cache: WorkspaceLayoutCache,
-  { fullBuilt, workspaceBuilt, rebound, titles }: LayoutFrameFlushBuilds,
+  { fullBuilt, workspaceBuilt, rebound, titles, retiredLocalPtyIds }: LayoutFrameFlushBuilds,
   holds: LayoutFrameBuildHolds
 ): LayoutFrameBuildPatch {
   let patch: LayoutFrameBuildPatch =
@@ -198,19 +203,15 @@ export function layoutFrameFlushPatch(
       patchHasKeys = true
     }
   }
-  if (holds.bindsRows) {
+  if (holds.bindsRows || (retiredLocalPtyIds && retiredLocalPtyIds.size > 0)) {
     const keys = [...fullBuilt, ...workspaceBuilt, ...fastPatchedKeys]
     if (keys.length > 0) {
       const current = patchHasKeys ? createDraftOverlay(state, patch) : state
       const isHeld = (key: string, tabId: string): boolean =>
         holds.keepsTerminalLayout(tabId) || holds.held.isTabHeld(key, tabId)
-      const boundPatch = frameRowLiveBindingsPatch(
-        current,
-        cache,
-        keys,
-        isHeld,
-        state.terminalLayoutsByTabId
-      )
+      const boundPatch = holds.bindsRows
+        ? frameRowLiveBindingsPatch(current, cache, keys, isHeld, state.terminalLayoutsByTabId)
+        : frameRetiredLocalRowBindingsPatch(current, keys, retiredLocalPtyIds!, isHeld)
       if (hasPatchKeys(boundPatch)) {
         patch = patchHasKeys ? { ...patch, ...boundPatch } : boundPatch
       }

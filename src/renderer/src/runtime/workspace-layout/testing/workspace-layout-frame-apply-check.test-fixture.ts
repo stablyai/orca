@@ -7,6 +7,7 @@ import {
   type LayoutFrameApplyObservation
 } from './workspace-layout-frame-apply-observer'
 import { fullLayoutFrameBuildPatch } from '../frames/workspace-layout-frame-builds'
+import { frameRetiredLocalRowBindingsPatch } from '../frames/frame-row-live-bindings'
 import type { LayoutFrameSlices } from '@/store/workspace-layout/frames/workspace-layout-frame-slices'
 import type { AppState } from '@/store/types'
 import { shownFlushResult, shownFullBuild } from './frame-apply-live-titles'
@@ -76,6 +77,8 @@ export function layoutFrameApplyErrors({
   rowFieldsTaken,
   held,
   hidesHosted,
+  bindsRows,
+  retiredLocalPtyIds,
   selectTakenMovedTabs,
   liveTitles
 }: LayoutFrameApplyObservation): string[] {
@@ -84,7 +87,7 @@ export function layoutFrameApplyErrors({
     return []
   }
   // The moved tabs the flush selected are selected the same way here, so a wrong one still shows.
-  const shownBuild = selectTakenMovedTabs({
+  const builtState = {
     ...before,
     ...fullLayoutFrameBuildPatch(before, cache, keys, {
       keepsTerminalLayout: isTabPaneTreeHeld,
@@ -92,7 +95,17 @@ export function layoutFrameApplyErrors({
       newRowFields: (tabId) => rowFieldsTaken.get(tabId) ?? null,
       held
     })
-  })
+  }
+  const retiredPatch =
+    !bindsRows && retiredLocalPtyIds
+      ? frameRetiredLocalRowBindingsPatch(
+          builtState,
+          keys,
+          retiredLocalPtyIds,
+          (key, tabId) => isTabPaneTreeHeld(tabId) || held.isTabHeld(key, tabId)
+        )
+      : {}
+  const shownBuild = selectTakenMovedTabs(Object.assign({}, builtState, retiredPatch))
   const built = shownFullBuild(shownBuild, before, keys, cache, liveTitles)
   const shownAfter = shownFlushResult(after, before, keys, liveTitles, false)
   const whole = fullBuilt.length === 0
