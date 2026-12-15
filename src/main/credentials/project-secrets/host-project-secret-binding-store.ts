@@ -1,6 +1,13 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import type { Project } from '../../../shared/project/project-types'
+import {
+  bindingsForConnectors,
+  previousScope,
+  scopedBindings,
+  takeScopedBinding
+} from './project-secret-binding-scope'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import type {
   ProjectSecretConnectorsConfig,
@@ -16,7 +23,7 @@ import {
 import { getSecretStore, hasSecretStore } from '../../../shared/secure-storage/secret-store'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { ProjectSecretResolver } from './project-secret-resolver'
-import { foldBitbucketSshBindings, takeBindingWithShadows } from './bitbucket-binding-fold'
+import { foldBitbucketSshBindings } from './bitbucket-binding-fold'
 import {
   sealProjectSecretString,
   unsealProjectSecretString,
@@ -131,16 +138,20 @@ export class HostProjectSecretBindingStore {
     await writePrivateSecretStoreFile(this.getFilePath(), JSON.stringify(data, null, 2))
   }
 
-  async listSummaries(projectId: string): Promise<ProjectSecretBindingSummary[]> {
-    const data = await this.readFile()
-    return data.bindings
-      .filter((entry) => entry.projectId === projectId)
-      .map(summarizeSecretBinding)
+  async listSummaries(
+    projectId: string,
+    project?: Project
+  ): Promise<ProjectSecretBindingSummary[]> {
+    await this.writeQueue
+    return scopedBindings((await this.readFile()).bindings, projectId, project).map(
+      summarizeSecretBinding
+    )
   }
 
   setBinding(
     input: SetProjectSecretBindingInput,
-    connectors?: ProjectSecretConnectorsConfig
+    connectors?: ProjectSecretConnectorsConfig,
+    project?: Project
   ): Promise<ProjectSecretBindingSummary> {
     return this.runSerializedWrite(async () => {
       const name = input.name.trim()
@@ -156,12 +167,6 @@ export class HostProjectSecretBindingStore {
         }
       }
       const data = await this.readFile()
-      const existing = data.bindings.find(
-        (entry) => entry.projectId === input.projectId && entry.name === name
-      )
-      if (existing?.value.kind === 'host-vault') {
-        delete data.sealedBlobs[existing.value.sealedRef]
-      }
 
       let value: HostSecretBindingValue
       if (input.kind === 'host-vault') {
@@ -208,46 +213,57 @@ export class HostProjectSecretBindingStore {
         updatedAt: Date.now()
       }
 
-      data.bindings = [
-        ...data.bindings.filter(
-          (entry) => !(entry.projectId === input.projectId && entry.name === name)
-        ),
-        nextBinding
-      ]
+      this.removeBinding(data, input.projectId, name, project)
+      data.bindings.push(nextBinding)
       await this.writeFile(data)
       this.resolver.invalidate(input.projectId)
       return summarizeSecretBinding(nextBinding)
     })
   }
 
-  deleteBinding(projectId: string, name: string): Promise<boolean> {
+  private removeBinding(
+    data: PersistedSecretBindingsFile,
+    projectId: string,
+    name: string,
+    project?: Project
+  ): boolean {
+    const taken = takeScopedBinding(data.bindings, projectId, name, project)
+    for (const target of taken.removed) {
+      if (target.value.kind === 'host-vault') {
+        delete data.sealedBlobs[target.value.sealedRef]
+      }
+    }
+    data.bindings = taken.kept
+    for (const removed of taken.removed) {
+      this.resolver.invalidate(removed.projectId)
+    }
+    this.resolver.invalidate(taken.foldedProjectId)
+    return taken.removed.length > 0
+  }
+
+  deleteBinding(projectId: string, name: string, project?: Project): Promise<boolean> {
     return this.runSerializedWrite(async () => {
       const data = await this.readFile()
-      const taken = takeBindingWithShadows(data.bindings, projectId, name)
-      if (taken.removed.length === 0) {
+      if (!this.removeBinding(data, projectId, name, project)) {
         return false
       }
-      for (const target of taken.removed) {
-        if (target.value.kind === 'host-vault') {
-          delete data.sealedBlobs[target.value.sealedRef]
-        }
-      }
-      data.bindings = taken.kept
       await this.writeFile(data)
       this.resolver.invalidate(projectId)
-      this.resolver.invalidate(taken.foldedProjectId)
       return true
     })
   }
 
   /** Resolve secret values on the executing host. Never send the returned env across IPC. */
-  async resolveEnv(args: {
-    projectId: string
-    declarations: readonly ProjectSecretDeclaration[]
-    connectors?: ProjectSecretConnectorsConfig
-    stage?: 'build' | 'runtime' | 'all'
-    fresh?: boolean
-  }): Promise<{
+  async resolveEnv(
+    args: {
+      projectId: string
+      declarations: readonly ProjectSecretDeclaration[]
+      connectors?: ProjectSecretConnectorsConfig
+      stage?: 'build' | 'runtime' | 'all'
+      fresh?: boolean
+    },
+    project?: Project
+  ): Promise<{
     ready: boolean
     resolvedEnv: Record<string, string>
     entries: ProjectSecretCheckEntry[]
@@ -255,65 +271,34 @@ export class HostProjectSecretBindingStore {
     if (args.declarations.length === 0) {
       return { ready: true, resolvedEnv: {}, entries: [] }
     }
+    await this.writeQueue
     const data = await this.readFile()
-    const awsConn = args.connectors?.awsSecretsManager
-    const opConn = args.connectors?.onepassword
-    const bindings = data.bindings
-      .filter((entry) => {
-        if (entry.projectId !== args.projectId) {
-          return false
-        }
-        if (entry.value.kind === 'aws-secrets-manager' && !awsConn?.enabled) {
-          return false
-        }
-        if (entry.value.kind === 'onepassword' && !opConn?.enabled) {
-          return false
-        }
-        return true
-      })
-      .map((entry): HostProjectSecretBinding => {
-        if (entry.value.kind === 'aws-secrets-manager' && awsConn?.enabled) {
-          return {
-            ...entry,
-            value: {
-              ...entry.value,
-              region: entry.value.region || awsConn.region,
-              ...(entry.value.profile || awsConn.localProfile
-                ? { profile: entry.value.profile || awsConn.localProfile }
-                : {})
-            }
-          }
-        }
-        if (entry.value.kind === 'onepassword' && opConn?.enabled && !entry.value.account) {
-          return {
-            ...entry,
-            value: {
-              ...entry.value,
-              ...(opConn.account ? { account: opConn.account } : {})
-            }
-          }
-        }
-        return entry
-      })
+    const bindings = bindingsForConnectors(
+      scopedBindings(data.bindings, args.projectId, project),
+      args.connectors
+    )
     const result = await this.resolver.resolve({
       projectId: args.projectId,
       declarations: args.declarations,
       bindings,
       stage: args.stage,
-      cacheSalt: JSON.stringify(args.connectors ?? null),
+      cacheSalt: JSON.stringify([args.connectors, previousScope(args.projectId, project)]),
       fresh: args.fresh
     })
     return { ready: result.ready, resolvedEnv: result.resolvedEnv, entries: result.entries }
   }
 
   /** Check secret readiness fail-closed; strips plaintext resolvedEnv before crossing IPC. */
-  async checkReadiness(args: {
-    projectId: string
-    declarations: readonly ProjectSecretDeclaration[]
-    connectors?: ProjectSecretConnectorsConfig
-    fresh?: boolean
-  }): Promise<ProjectSecretsReadinessSummary> {
-    const result = await this.resolveEnv({ ...args, stage: 'all' })
+  async checkReadiness(
+    args: {
+      projectId: string
+      declarations: readonly ProjectSecretDeclaration[]
+      connectors?: ProjectSecretConnectorsConfig
+      fresh?: boolean
+    },
+    project?: Project
+  ): Promise<ProjectSecretsReadinessSummary> {
+    const result = await this.resolveEnv({ ...args, stage: 'all' }, project)
     const protectionGap = hasSecretStore()
       ? getSecretStore().describeProtectionGap()
       : 'Host secret storage is not initialized'

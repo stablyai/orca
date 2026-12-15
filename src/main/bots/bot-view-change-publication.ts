@@ -2,6 +2,7 @@
 // titles, which the chat records work out from the bots' share rows, and teammates' usage on this
 // computer, which the Resource Manager names from them.
 import type { Bot } from '../../shared/bot-types'
+import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { publishBotSidebarViewChanges } from '../runtime/client/settings/runtime-workspace-view-change-events'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -27,13 +28,25 @@ type BotViewRuntime = Pick<
 
 export function publishBotViewChanges(
   store:
-    | (NonNullable<Parameters<typeof publishBotSidebarViewChanges>[0]> & {
-        getBots?: () => Bot[]
-      })
+    | (NonNullable<Parameters<typeof publishBotSidebarViewChanges>[0]> &
+        Pick<RuntimeStore, 'onStateWritten'> & {
+          getBots?: () => Bot[]
+        })
     | null,
   runtime: BotViewRuntime
 ): void {
   publishBotSidebarViewChanges(store, () => runtime.notifyBotsChanged({ kinds: ['bot'] }))
+  // Project succession rewrites bot records outside the bot controller.
+  store?.onStateWritten?.((domains) => {
+    if (
+      domains?.includes('projects') &&
+      domains.some(
+        (domain) => domain === 'bots' || domain === 'botsNewerAgents' || domain === 'botOfferDrafts'
+      )
+    ) {
+      runtime.notifyBotsChanged({ kinds: ['bot'] })
+    }
+  })
   runtime.bots.shareNames.listen((change) => retitleTeammateHomes(runtime, change))
   installTeammateResourceReader(runtime, () => store?.getBots?.() ?? [])
 }

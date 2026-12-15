@@ -74,7 +74,13 @@ export function getRepoUpdateOperations(
 
 export function syncProjectHostSetupCompatibilityState(owner: RepoLifecycleOwner): void {
   const state = owner[repoLifecycleOperationsContext].runtime.state
-  applyProjectHostSetupCompatibilityState(state, state.repos)
+  const moved = applyProjectHostSetupCompatibilityState(state, state.repos)
+  if (moved.length) {
+    scheduleSave(owner[repoLifecycleOperationsContext].scheduling, [
+      ...REPO_CATALOG_DOMAINS,
+      ...moved
+    ])
+  }
 }
 
 export function getProjectHostSetupOperations(

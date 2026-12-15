@@ -56,7 +56,8 @@ export function registerProjectWorkspaceHandlers(mainWindow: BrowserWindow, stor
   ipcMain.handle(
     'projects:listSecretBindings',
     (_event, args: { projectId: string }): Promise<ProjectSecretBindingSummary[]> => {
-      return secretStore.listSummaries(args.projectId)
+      const project = store.getProjects().find((entry) => entry.id === args.projectId)
+      return secretStore.listSummaries(args.projectId, project)
     }
   )
 
@@ -64,14 +65,15 @@ export function registerProjectWorkspaceHandlers(mainWindow: BrowserWindow, stor
     'projects:setSecretBinding',
     (_event, args: SetProjectSecretBindingInput): Promise<ProjectSecretBindingSummary> => {
       const project = store.getProjects().find((entry) => entry.id === args.projectId)
-      return secretStore.setBinding(args, project?.config?.secretConnectors ?? {})
+      return secretStore.setBinding(args, project?.config?.secretConnectors ?? {}, project)
     }
   )
 
   ipcMain.handle(
     'projects:deleteSecretBinding',
     (_event, args: { projectId: string; name: string }): Promise<boolean> => {
-      return secretStore.deleteBinding(args.projectId, args.name)
+      const project = store.getProjects().find((entry) => entry.id === args.projectId)
+      return secretStore.deleteBinding(args.projectId, args.name, project)
     }
   )
 
@@ -123,10 +125,13 @@ export function registerProjectWorkspaceHandlers(mainWindow: BrowserWindow, stor
       args: { projectId: string; declarations: ProjectSecretDeclaration[]; fresh?: boolean }
     ): Promise<ProjectSecretsReadinessSummary> => {
       const project = store.getProjects().find((entry) => entry.id === args.projectId)
-      return secretStore.checkReadiness({
-        ...args,
-        connectors: project?.config?.secretConnectors
-      })
+      return secretStore.checkReadiness(
+        {
+          ...args,
+          connectors: project?.config?.secretConnectors
+        },
+        project
+      )
     }
   )
 

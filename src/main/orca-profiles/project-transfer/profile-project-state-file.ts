@@ -9,7 +9,10 @@ import {
   normalizeProjectHostSetupRows,
   normalizeProjectRows
 } from '../../../shared/project/catalog/project-catalog-row-normalization'
-import { carryProjectStateThroughIdentityChange } from '../../../shared/project/catalog/project-identity-succession'
+import {
+  carryProjectStateThroughIdentityChange,
+  followProjectIdentitySuccession
+} from '../../../shared/project/catalog/project-identity-succession'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import type { Project, ProjectHostSetup } from '../../../shared/project/project-types'
 import type { Repo } from '../../../shared/repository/repo-types'
@@ -276,15 +279,19 @@ export function rebuildRepoBackedProjectState(state: PersistedState): PersistedS
   const independentProjectIds = new Set(independentSetups.map((setup) => setup.projectId))
   const independentProjects = state.projects
     .filter(
-      (project) => independentProjectIds.has(project.id) && !projectedProjectIds.has(project.id)
+      (project) =>
+        (project.isStandalone || independentProjectIds.has(project.id)) &&
+        !projectedProjectIds.has(project.id)
     )
     .map((project) => ({
       ...project,
       sourceRepoIds: project.sourceRepoIds.filter((repoId) => currentRepoIds.has(repoId))
     }))
+  const projects = [...succession.projects, ...independentProjects]
   return {
     ...state,
-    projects: [...succession.projects, ...independentProjects],
-    projectHostSetups: [...projection.setups, ...independentSetups]
+    projects,
+    projectHostSetups: [...projection.setups, ...independentSetups],
+    ...followProjectIdentitySuccession(state, succession, projects)
   }
 }

@@ -137,7 +137,10 @@ export const PROJECT_RUNTIME_METHODS = [
     handler: async (params, context) => {
       ownerOnly(context, 'Only the host owner can inspect project secret bindings.')
       return {
-        bindings: await getHostProjectSecretBindingStore().listSummaries(params.projectId)
+        bindings: await getHostProjectSecretBindingStore().listSummaries(
+          params.projectId,
+          context.runtime.listProjects().find((entry) => entry.id === params.projectId)
+        )
       }
     }
   }),
@@ -152,7 +155,8 @@ export const PROJECT_RUNTIME_METHODS = [
       return {
         binding: await getHostProjectSecretBindingStore().setBinding(
           params,
-          project?.config?.secretConnectors ?? {}
+          project?.config?.secretConnectors ?? {},
+          project
         )
       }
     }
@@ -167,7 +171,8 @@ export const PROJECT_RUNTIME_METHODS = [
       return {
         deleted: await getHostProjectSecretBindingStore().deleteBinding(
           params.projectId,
-          params.name
+          params.name,
+          context.runtime.listProjects().find((entry) => entry.id === params.projectId)
         )
       }
     }
@@ -180,12 +185,15 @@ export const PROJECT_RUNTIME_METHODS = [
     handler: async (params, context) => {
       ownerOnly(context, 'Only the host owner can check project secret readiness.')
       const project = context.runtime.listProjects().find((entry) => entry.id === params.projectId)
-      return getHostProjectSecretBindingStore().checkReadiness({
-        projectId: params.projectId,
-        declarations: params.declarations,
-        connectors: project?.config?.secretConnectors,
-        fresh: params.fresh
-      })
+      return getHostProjectSecretBindingStore().checkReadiness(
+        {
+          projectId: params.projectId,
+          declarations: params.declarations,
+          connectors: project?.config?.secretConnectors,
+          fresh: params.fresh
+        },
+        project
+      )
     }
   })
 ]
