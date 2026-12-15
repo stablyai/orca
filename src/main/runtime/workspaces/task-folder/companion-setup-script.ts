@@ -15,6 +15,7 @@ import {
   scriptDeclaresPosixShell,
   stripLeadingShebangLine
 } from '../../../../shared/workspace-setup/setup-script-shebang'
+import { WINDOWS_SETUP_CHAIN_LABEL } from '../../../workspace-hooks/setup-runner-script-text'
 import type { SetupScriptRunner } from '../../../workspace-hooks/worktree-runner-script'
 import { parseOrcaYaml } from '../../../../shared/workspace-setup/orca-yaml'
 import { hashOrcaHookTrustContent } from '../../../workspace-hooks/created-worktree-setup-trust'
@@ -159,7 +160,7 @@ function chainWindowsCmdSteps(
   anchorScript: string | undefined,
   companionSteps: readonly CompanionSetupStep[]
 ): string {
-  const calls: string[] = []
+  const calls = [WINDOWS_SETUP_CHAIN_LABEL]
   const subroutines: string[] = []
   const addSubroutine = (...lines: string[]): void => {
     const label = `:orca_setup_repo_${subroutines.length + 1}`

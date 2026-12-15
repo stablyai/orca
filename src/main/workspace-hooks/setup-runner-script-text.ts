@@ -5,6 +5,9 @@ import {
 } from '../../shared/workspace-setup/setup-script-shebang'
 import { WINDOWS_RUNNER_MSYS_PATHCONV_RESTORE } from '../../shared/agent-launch/startup/setup-runner-command'
 
+// Only generated multi-repo batches scope a plain exit to the current repo's subroutine.
+export const WINDOWS_SETUP_CHAIN_LABEL = ':orca_setup_chain'
+
 // Reject POSIX scripts before cmd can leave setup half-applied.
 const WINDOWS_RUNNER_SHEBANG_REFUSAL = [
   'echo Orca setup: this script starts with a "#!" interpreter line, so it needs a POSIX shell. 1>&2',
@@ -32,7 +35,11 @@ export function buildWindowsRunnerScript(script: string, failFast = true): strin
     ? `${header}${UTF8_CODE_PAGE_ENTRY}call :orca_setup_script\r\nchcp %orca_code_page% >nul & exit /b %errorlevel%\r\n:orca_setup_script\r\n`
     : `${header}call :orca_setup_script\r\nexit /b %errorlevel%\r\n:orca_setup_script\r\n`
   let isFirstLine = true
-  let state: CmdParseState = { blockDepth: 0, inForSet: false }
+  let state: CmdParseState = {
+    blockDepth: 0,
+    inForSet: false,
+    scopedExit: script.startsWith(WINDOWS_SETUP_CHAIN_LABEL + '\r\n')
+  }
   let continuedCommand = ''
 
   for (const rawLine of iterateLfScriptLines(script)) {
@@ -72,7 +79,7 @@ export function buildWindowsRunnerScript(script: string, failFast = true): strin
     : runnerScript
 }
 
-type CmdParseState = { blockDepth: number; inForSet: boolean }
+type CmdParseState = { blockDepth: number; inForSet: boolean; scopedExit: boolean }
 
 // if errorlevel N means ERRORLEVEL >= N, so a crash code such as -1073741819 needs its own test.
 const NONZERO_ERRORLEVEL_CHECK = 'if errorlevel 1 (exit /b) else if not errorlevel 0 exit /b'
@@ -192,12 +199,17 @@ function callEachCommand(
     if (char !== ')' && !NOT_CALLED_WORDS.has(word)) {
       text += `${line.slice(copied, index)}call `
       copied = index
+      // Change only the command token, never an argument (e.g. cmd /c exit 3) or an existing /b.
+      if (state.scopedExit && word === 'exit' && !/^\s*[/:]/.test(line.slice(wordEnd))) {
+        text += 'exit /b'
+        copied = wordEnd
+      }
     }
   }
 
   return {
     text: text + line.slice(copied),
-    state: { blockDepth, inForSet },
+    state: { blockDepth, inForSet, scopedExit: state.scopedExit },
     isComment,
     opensBlock
   }

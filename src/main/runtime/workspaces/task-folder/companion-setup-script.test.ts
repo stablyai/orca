@@ -105,7 +105,7 @@ describe('companion-setup-script', () => {
     await fs.mkdir(web)
     const batch = process.platform === 'win32'
     const script = buildChainedTaskFolderSetupScript({
-      anchorScript: batch ? 'exit /b 0' : '#!/bin/bash -u\nexit 0',
+      anchorScript: batch ? 'if 1==1 exit 0' : '#!/bin/bash -u\nexit 0',
       companionSteps: [
         {
           memberId: 'web',
