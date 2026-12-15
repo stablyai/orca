@@ -1,5 +1,10 @@
+import { automaticAccountSwitchReasonText } from '../../../providers/accounts/automatic-switch-reason'
+import type { AutomaticAccountSwitchCut } from '../../../providers/accounts/automatic-switch-adapter'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
-import type { HostUsageLimitCut } from './structured-agent-session-usage-limit-chain'
+import {
+  ordinaryRetriesLeft,
+  type HostUsageLimitCut
+} from './structured-agent-session-usage-limit-chain'
 
 export type AccountSwitchVerdict = 'moved' | 'stays'
 export type AccountSwitchHold = boolean | 'pending' | 'quiet' | 'moved'
@@ -15,6 +20,7 @@ export type SwitchVerdictEntry = {
   sessionId: string
   turnItemId: string
   /** Set once the account switch commits; verdict stays pending until continuation is accepted or abandoned. */
+  exhaustionReason?: string
   switched?: boolean
   /** Set when a committed switch was released without continuation so it is not re-switched in a loop. */
   switchedAbandoned?: boolean
@@ -101,4 +107,20 @@ export function undecidedSwitchHold(
     ? deps.usageLimitAutoContinue?.automaticSwitchAdapters?.get(provider)
     : undefined
   return entry?.switched || adapter?.hasOtherAccount?.() !== true ? 'quiet' : 'pending'
+}
+
+export function rememberExhaustion(
+  entry: SwitchVerdictEntry | undefined,
+  c: AutomaticAccountSwitchCut,
+  label: string
+) {
+  if (
+    entry?.verdict === 'stays' &&
+    !entry.switchedAbandoned &&
+    ordinaryRetriesLeft(c.cut) &&
+    !c.onward &&
+    (c.sourceProof?.kind === 'managed' || c.sourceProof?.kind === 'system')
+  ) {
+    entry.exhaustionReason = automaticAccountSwitchReasonText('all-cooling-down', label)
+  }
 }

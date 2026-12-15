@@ -209,3 +209,14 @@ export function agentSessionAttentionNews(
     outcome
   }
 }
+
+export function agentSessionAttentionFailure(edge: AgentSessionAttentionEdge) {
+  if (edge.type !== 'completion' || !edge.completion.failure) {
+    return {}
+  }
+  const { failure, exhaustionReason } = edge.completion
+  return {
+    agentFailure: failure,
+    ...(exhaustionReason ? { agentFailureReason: exhaustionReason } : {})
+  }
+}

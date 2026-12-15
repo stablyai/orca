@@ -2,6 +2,7 @@
 // Read labels synchronously at the raising commit so alerts cannot outlive prompts; edge ids dedupe delivery and address retirement.
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import {
+  agentSessionAttentionFailure,
   agentSessionAttentionKey,
   agentSessionAttentionNews,
   structuredAttentionOrigin,
@@ -206,9 +207,7 @@ export function createStructuredAttentionMobileDelivery(
         ...readLabels(deps, scope),
         agentState: news.agentState,
         ...(news.outcome ? { agentTurnOutcome: news.outcome } : {}),
-        ...(edge.type === 'completion' && edge.completion.failure
-          ? { agentFailure: edge.completion.failure }
-          : {}),
+        ...agentSessionAttentionFailure(edge),
         ...(summary ? { agentType: summary.agent } : {}),
         ...(summary?.latestPrompt ? { agentPrompt: summary.latestPrompt } : {}),
         ...(news.agentState === 'blocked' ? agentSessionPendingQuestionFields(summary) : {}),

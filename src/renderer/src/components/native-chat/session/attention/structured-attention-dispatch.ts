@@ -11,6 +11,7 @@ import type {
   AgentSessionTurnCompletion
 } from '../../../../../../shared/agent-session/view/agent-session-turn-completion-wire'
 import {
+  agentSessionAttentionFailure,
   agentSessionAttentionKey,
   agentSessionAttentionNews,
   structuredAttentionOrigin,
@@ -239,9 +240,7 @@ function dispatchStructuredAttention(
           ...(row?.agentType ? { agentType: row.agentType } : {}),
           agentState: news.agentState,
           ...(news.outcome ? { agentTurnOutcome: news.outcome } : {}),
-          ...(edge.type === 'completion' && edge.completion.failure
-            ? { agentFailure: edge.completion.failure }
-            : {}),
+          ...agentSessionAttentionFailure(edge),
           ...(row?.prompt ? { agentPrompt: row.prompt } : {}),
           ...(news.agentState === 'blocked' && statusSummary
             ? agentSessionPendingQuestionFields(statusSummary)

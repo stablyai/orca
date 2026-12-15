@@ -101,10 +101,11 @@ export class StructuredAgentSessionClientDelivery {
       readChildWork: (id) => this.statusFeed.readChildWork(id),
       readAsyncQuestionsSkippedThrough: (id) =>
         this.deps().store.getRecord(id)?.asyncQuestionsSkippedThrough,
+      exhaustionReason: usageLimit?.exhaustionReason,
       switchHoldsEnd: usageLimit?.holdsEnd
     })
-    this.sendSettlement = new StructuredAgentSessionSendSettlement((sessionId) =>
-      this.settlementReading(sessionId, this.requireJournal(sessionId))
+    this.sendSettlement = new StructuredAgentSessionSendSettlement((id) =>
+      this.settlementReading(id, this.requireJournal(id))
     )
     this.waitForSendSettlement = this.sendSettlement.wait
     this.subscribers = new AgentSessionSubscribers({
@@ -112,8 +113,7 @@ export class StructuredAgentSessionClientDelivery {
       readForkJournal: (id) => this.sessions.get(id)?.journal,
       readSessionJournal: (id) => this.sessions.get(id)?.journal,
       readForkMarker: (sessionId) => readForkMarker(this.deps().store, sessionId),
-      readCommands: (sessionId, commandsOnRequest) =>
-        this.readCommands(sessionId, commandsOnRequest),
+      readCommands: (id, commandsOnRequest) => this.readCommands(id, commandsOnRequest),
       readQueuePublication: (sessionId, work, inLane) =>
         tryReadQueuePublication(
           sessions.get(sessionId)?.journal,

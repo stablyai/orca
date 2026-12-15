@@ -33,7 +33,7 @@ import {
   activeUsageLimitCut,
   isUsageLimitCutStillBlocked,
   openUsageLimitChats,
-  readCleanupUsageLimitWaitForController,
+  readCleanupUsageLimitWaitForController as cleanupWait,
   readUsageLimitCutDispositionForController,
   usageLimitCutContinuable,
   type UsageLimitCutDisposition
@@ -198,17 +198,13 @@ export class StructuredAgentSessionUsageLimitContinue {
   isSessionCachedOrLoaded = (id: string): boolean => this.deps.sessions.has(id) || this.cold.has(id)
   private core = () => [this.deps, this.cold, this.holds, this.attempts] as const
   readCleanupUsageLimitWait = (id: string, options?: { signal?: AbortSignal }) =>
-    readCleanupUsageLimitWaitForController(
-      id,
-      options,
-      ...this.core(),
-      this.readState,
-      this.eligible
-    )
+    cleanupWait(id, options, ...this.core(), this.readState, this.eligible)
 
   switchHoldsEnd = (id: string, cut: HostUsageLimitCut | null | undefined) =>
     this.deps.accountSwitch?.holdsEnd(id, this.activeCut(id, cut ?? null)) ?? false
 
+  exhaustionReason = (id: string, cut: HostUsageLimitCut) =>
+    this.deps.accountSwitch?.exhaustionReason(id, cut)
   awaitLimitSwitch = (id: string, turnItemId: string): Promise<AccountSwitchVerdict | null> =>
     this.deps.accountSwitch?.awaitSwitch(id, turnItemId) ?? Promise.resolve(null)
 

@@ -1,6 +1,7 @@
 // Derive attention edges on the host so background chats work without a renderer reader.
 // Completion and prompt events are live-only; late subscribers receive no replay.
 
+import { completionOf } from './structured-agent-session-completion-failure'
 import { chatTurnRunning } from './chat-turn-running'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionTurnCompletion } from '../../../../shared/agent-session/view/agent-session-turn-completion-wire'
@@ -13,11 +14,7 @@ import {
 } from './structured-agent-session-turn-completion-subscribers'
 export type { StructuredAgentSessionTurnCompletionSubscriber }
 import { structuredAgentSessionTurnHold } from './structured-agent-session-turn-hold'
-import {
-  onlyQuestions,
-  PromptHoldGate,
-  type SessionPromptHolds
-} from './structured-agent-session-prompt-hold'
+import { PromptHoldGate, type SessionPromptHolds } from './structured-agent-session-prompt-hold'
 import type { HostUsageLimitCut } from '../recovery/structured-agent-session-usage-limit-chain'
 import type {
   StructuredAgentSessionStatusState,
@@ -26,7 +23,7 @@ import type {
 
 type CompletionFeedCursor = { epoch: string; sequence: number }
 
-type CompletionFeedSession = {
+export type CompletionFeedSession = {
   journal: Pick<AgentSessionJournal, 'cursor'>
   params: { location: AgentSessionRecord['location'] }
 }
@@ -43,6 +40,7 @@ export type StructuredAgentSessionTurnCompletionFeedDeps = {
   /** The person's Skip on the chat's async questions, saved on its record. */
   readAsyncQuestionsSkippedThrough?: (sessionId: string) => string | undefined
   /** True while an automatic account switch may take over this usage-limit cut. */
+  exhaustionReason?: (id: string, cut: HostUsageLimitCut) => string | undefined
   switchHoldsEnd?: (
     sessionId: string,
     cut: HostUsageLimitCut | null | undefined
@@ -299,42 +297,26 @@ export class StructuredAgentSessionTurnCompletionFeed {
       }
       baseline.held = { kind: request.kind, id: request.id, heard: new Set() }
       return {
-        completion: this.completionOf(sessionId, session, state, request.id, 'success'),
+        completion: completionOf(this.deps, sessionId, session, state, request.id, 'success'),
         held: baseline.held.heard
       }
     }
     baseline.settled = settledMark(request)
     return request.outcome
       ? {
-          completion: this.completionOf(sessionId, session, state, request.id, request.outcome),
+          completion: completionOf(
+            this.deps,
+            sessionId,
+            session,
+            state,
+            request.id,
+            request.outcome,
+            request.kind === 'turn' ? switchCut : null
+          ),
           ...(baseline.held && sameMark(baseline.held, request)
             ? { heard: baseline.held.heard }
             : {})
         }
       : null
-  }
-
-  private completionOf(
-    sessionId: string,
-    session: CompletionFeedSession,
-    state: StructuredAgentSessionStatusState,
-    turnId: string,
-    outcome: AgentSessionTurnCompletion['outcome']
-  ): AgentSessionTurnCompletion {
-    return {
-      scope: session.params.location,
-      sessionId,
-      turnId,
-      outcome,
-      completedAt: this.deps.now(),
-      ...(state.summary.status === 'attention'
-        ? {
-            awaitingUser: true as const,
-            ...onlyQuestions(state.summary.attentionAsksOnlyQuestions)
-          }
-        : {}),
-      ...(state.turnFailure ? { failure: state.turnFailure } : {}),
-      ...(state.quiet ? { quiet: true as const } : {})
-    }
   }
 }

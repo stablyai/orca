@@ -1,3 +1,4 @@
+import { recoveryModelWindow } from '../../../providers/accounts/recovery-model-window'
 import { isDeepStrictEqual } from 'node:util'
 import {
   sameAccountHome,
@@ -7,6 +8,7 @@ import type { StructuredAgentSessionMutationContext } from '../operations/struct
 import {
   usageLimitContinueIdentity,
   quotaSwitchEligible,
+  ordinaryRetriesLeft,
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
 import {
@@ -178,7 +180,7 @@ export function switchDecision(
   usable?: (id: string, cut: HostUsageLimitCut) => boolean
 ) {
   const target = adapter.historyTarget?.()
-  const follows = (c: AutomaticAccountSwitchCut) =>
+  const canFollow = (c: AutomaticAccountSwitchCut) =>
     target !== undefined &&
     adapter.canFollow &&
     !c.cut.quota?.visited.some((v) => v.id === target) &&
@@ -186,17 +188,22 @@ export function switchDecision(
     (c.sourceProof?.kind === 'managed'
       ? c.sourceProof.accountId !== target
       : c.sourceProof?.kind === 'system' && target !== null) &&
-    c.cut.turnEndedAt <= now &&
-    usable?.(c.id, c.cut)
+    c.cut.turnEndedAt <= now
+  const follows = (c: AutomaticAccountSwitchCut) => canFollow(c) && usable?.(c.id, c.cut)
   const initialFollow = new Set(candidates.filter(follows))
   const stamp = `${currentAfter}|${JSON.stringify(target)}|${adapter.stateKey(now)}|${candidates
     .map((c, i) =>
       c.onward
         ? `${candidateKeys[i]}:onward:${c.onward.accountId}`
-        : `${candidateKeys[i]}:${JSON.stringify([c.sourceProof, c.cut.quota])}:${initialFollow.has(c)}`
+        : `${candidateKeys[i]}:${JSON.stringify([c.sourceProof, c.cut.quota, recoveryModelWindow(c.record?.options?.model)])}:${initialFollow.has(c)}`
     )
     .join(',')}`
-  return { target, follows, initialFollow, stamp }
+  const cuts = candidates.map((c) =>
+    target && usable && canFollow(c) && !initialFollow.has(c) && ordinaryRetriesLeft(c.cut)
+      ? { ...c, blockedFollowTarget: target }
+      : c
+  )
+  return { target, follows, initialFollow, stamp, cuts }
 }
 
 export function createMutationWaiters(warn: (error: unknown) => void, active: () => boolean) {
@@ -251,4 +258,16 @@ export function matchesSwitchCut(
     read.turnEndedAt === trigger.cut.turnEndedAt &&
     usageLimitContinueIdentity(read) === usageLimitContinueIdentity(trigger.cut)
   )
+}
+
+export function exhaustedCuts(result: AutomaticAccountSwitchResult | undefined) {
+  const reasons = result && ('reasons' in result ? result.reasons : result.skippedReasons)
+  const keys = new Set<string>()
+  for (const { cut, reason } of reasons ?? []) {
+    if (reason === 'all-cooling-down') {
+      keys.add(automaticSwitchCutIdentity(cut.id, cut.cut))
+    }
+  }
+  return (entry: AutomaticAccountSwitchCut) =>
+    keys.has(automaticSwitchCutIdentity(entry.id, entry.cut))
 }

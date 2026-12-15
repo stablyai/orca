@@ -7,7 +7,7 @@ import {
 } from '../../../shared/settings/host-owned-settings'
 import { readPausedAccountIds } from '../../../shared/settings/paused-accounts'
 import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../claude/structured/lifecycle/claude-structured-acquisition-message'
-import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { batchRoster } from './automatic-switch-roster'
 import {
   usageLimitContinueIdentity,
   type HostUsageLimitCut
@@ -17,9 +17,8 @@ import {
   hasClaudeNonSubscriptionSettingsEnv,
   collectRecoveryHistorySubjects
 } from './account-recovery-history'
-import { chooseQuotaGroup, recoveredQuotaResets } from './automatic-switch-quota'
-import { recordManagedSourceCooldowns } from './automatic-switch-source-recording'
-import { claudeRecoveryLogin } from './next-account-sign-in'
+import { chooseQuotaGroup, recoveredQuotaResets, exhaustedFollow } from './automatic-switch-quota'
+import { recordManagedSourceCooldowns as recordSources } from './automatic-switch-source-recording'
 import { hostCooldownAccountKey, resolveNextHostAccountLogged } from './next-account-resolution'
 import {
   type ManagedSwitchDeps as Deps,
@@ -64,15 +63,17 @@ export async function switchAccountAfterLimit(
   input: AutomaticAccountSwitchRequest,
   deps: Deps
 ): Promise<AutomaticAccountSwitchResult | undefined> {
+  const roster = batchRoster(input.provider, deps)
   return chooseQuotaGroup(input.cuts, (cuts, sources) =>
-    planSwitch({ ...input, cuts }, deps, sources)
+    planSwitch({ ...input, cuts }, deps, sources, roster)
   )
 }
 
 async function planSwitch(
   { provider, cuts, isCurrent, commitAtCut }: AutomaticAccountSwitchRequest,
   deps: Deps,
-  sources: readonly AutomaticAccountSwitchCut[]
+  sources: readonly AutomaticAccountSwitchCut[],
+  getRoster: ReturnType<typeof batchRoster>
 ): Promise<AutomaticAccountSwitchResult | undefined> {
   let settings = deps.settings()
   const now = deps.now()
@@ -94,25 +95,18 @@ async function planSwitch(
       ? (p: string) => timed(hasClaudeNonSubscriptionSettingsEnv(p)).then((r) => !r.ok || r.value)
       : undefined
   // Record verified source cooldowns independently of current selection, backups, or switch outcome.
-  settings = await recordManagedSourceCooldowns(
-    provider,
-    sources,
-    after,
-    now,
-    accounts,
-    isCurrent,
-    {
-      ...deps,
-      skipHome
-    }
-  )
+  const src = { ...deps, skipHome }
+  settings = await recordSources(provider, sources, after, now, accounts, isCurrent, src)
   after = automaticAccountSwitchAfter(settings, provider)
   if (after >= now || !deps.canPrepare()) {
     return
   }
-  const id = deps.lane.hostId(settings)
+  const blocked = cuts[0]?.blockedFollowTarget
+  if (blocked && deps.lane.hostId(settings) !== blocked) {
+    return
+  }
+  const id = blocked ? (cuts[0]?.launchedAccountId ?? null) : deps.lane.hostId(settings)
   accounts = deps.lane.accounts(settings) ?? []
-  let paused = readPausedAccountIds(settings, provider)
   const handled = readAutomaticAccountSwitchHandledCuts(settings, provider)
   const cutIdOf = (e: AutomaticAccountSwitchCut) => automaticSwitchCutIdentity(e.id, e.cut)
   const { onward, pending } = filterManagedSwitchCuts(
@@ -127,11 +121,14 @@ async function planSwitch(
     isCurrent
   )
   const first = pending[0]
-  const launchP = first?.record
-    ? deps.launchHome(first.record)
-    : first
-      ? deps.hostLaunchHome?.()
-      : null
+  if (!first) {
+    return
+  }
+  const launchP = blocked
+    ? first.home
+    : first.record
+      ? deps.launchHome(first.record)
+      : deps.hostLaunchHome?.()
   const launch = launchP
     ? await timed(Promise.resolve(launchP)).then((r) => (r.ok ? r.value : null))
     : null
@@ -146,7 +143,7 @@ async function planSwitch(
     (c) => (onward || sameAccountHome(c.home, launch)) && isCurrent(c)
   )
   const trigger = affected[0]
-  const active = accounts.find((account) => account.id === id)
+  const active = id === null ? undefined : getRoster(settings, launchEnv, now).byId.get(id)
   if (!trigger || (id !== null && !active) || (skipHome && (await skipHome(launch.path)))) {
     return
   }
@@ -176,13 +173,13 @@ async function planSwitch(
     }
     settings = next
     accounts = deps.lane.accounts(settings) ?? []
-    paused = readPausedAccountIds(settings, provider)
   }
-  const otherReason = otherHostAccountsSkipReason(accounts, id, paused)
+  const otherReason =
+    !blocked && otherHostAccountsSkipReason(accounts, id, readPausedAccountIds(settings, provider))
   if (otherReason) {
     return reasonResult(otherReason)
   }
-  const router = provider === 'claude' ? getClaudeProfileRouter() : undefined
+
   const current = () =>
     sameAutomaticSwitchSettings(provider, settings, deps.settings(), deps.lane) &&
     isCurrent(trigger)
@@ -193,10 +190,9 @@ async function planSwitch(
     }
   }
   try {
+    const roster = getRoster(settings, launchEnv, now)
     const covered =
-      active && router && !('managedHomePath' in active)
-        ? (await bound(claudeRecoveryLogin(router, launchEnv)(active))).covered
-        : false
+      active && roster.router ? (await bound(roster.loginFor(active)))?.covered : false
     const defer = deps.deferChatHistory && affected.every((c) => c.record)
     const affectedChats = defer
       ? affected.map((c) => ({ record: c.record! }))
@@ -216,7 +212,9 @@ async function planSwitch(
       resolveNextHostAccountLogged({
         provider,
         settings: deps.settings(),
-        observations: deps.rateLimits?.cachedAccountUsage(provider, true),
+        roster,
+        blockedFollowTarget: blocked,
+        observations: undefined,
         cooldowns: settings.accountCooldowns?.[provider],
         launchEnv,
         activeAccount: { id, home: launch.path, coveredBySystemDefault: covered },
@@ -229,6 +227,9 @@ async function planSwitch(
     )
     if (!preparing()) {
       return
+    }
+    if (blocked) {
+      return exhaustedFollow(next, blocked) ? reasonResult('all-cooling-down') : undefined
     }
     const handledIds = affected.map((entry) =>
       onward && id !== null ? automaticSwitchOutMarker(cutIdOf(entry), id) : cutIdOf(entry)

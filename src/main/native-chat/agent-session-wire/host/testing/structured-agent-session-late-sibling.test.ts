@@ -34,6 +34,9 @@ const claudeHome = (id: string) => ({
 })
 
 it.each([
+  'mixed-batch',
+  'mixed-late',
+  'mixed-missing-history',
   'good-first',
   'broken-first',
   'during',
@@ -71,6 +74,7 @@ it.each([
   let enabled = false
   const good = mode === 'broken-first' ? 'session-second' : SESSION
   const broken = good === SESSION ? 'session-second' : SESSION
+  const mixed = mode.startsWith('mixed')
   const checks: string[] = []
   const flight = Promise.withResolvers<void>()
   const checking = Promise.withResolvers<void>()
@@ -81,7 +85,19 @@ it.each([
     idle: () => true,
     stateKey: () => '',
     historyTarget: () => target,
-    switch: async ({ cuts, isCurrent }) => {
+    switch: async ({ cuts, isCurrent, commitAtCut }) => {
+      if (mixed) {
+        const sonnet = cuts.find((c) => c.id === good)
+        const fable = cuts.find((c) => c.id === broken)
+        const reasons = fable ? [{ cut: fable, reason: 'all-cooling-down' as const }] : []
+        if (target === source && sonnet) {
+          return commitAtCut(sonnet, async () => {
+            target = 'account-b'
+            return { ...sonnet, handled: [sonnet], movedTo: target, skippedReasons: reasons }
+          })
+        }
+        return fable?.blockedFollowTarget === target ? { reasons } : undefined
+      }
       if (mode === 'during' && target === source) {
         return { reasons: [], deferred: cuts, settled: flight.promise }
       }
@@ -97,7 +113,7 @@ it.each([
         checking.resolve()
         await flight.promise
       }
-      return current() && entry.id === good
+      return current() && (entry.id === good || mode === 'mixed-late')
     }
   }
   const rig = await createQueuedMessageTestRig({
@@ -115,7 +131,8 @@ it.each([
       isWorkspaceAsleep: () => false,
       subscribe: () => () => {},
       accountWitness: () => target + accountWitness('claude'),
-      usableStartAccount: () => ({ label: target }),
+      usableStartAccount: (record) =>
+        mixed && record.sessionId === broken ? null : { label: target },
       automaticSwitchAdapters: new Map<AutomaticSwitchProvider, AutomaticSwitchAdapter>([
         ['claude', adapter]
       ])
@@ -145,7 +162,7 @@ it.each([
       await host.setSessionTabVisibility(id, true)
       await eventually(() => expect(store.getRecord(id)?.launchedAccount?.accountId).toBe(source))
     }
-    if (mode !== 'during') {
+    if (mode !== 'during' && mode !== 'mixed-batch') {
       target = source === 'account-a' ? 'account-b' : 'account-a'
     }
     let userItemId: string | undefined
@@ -186,6 +203,32 @@ it.each([
       await rig.restartHostProcess()
     }
     enabled = true
+    if (mixed) {
+      const turnItemId = agentJournalItemKey({ provider: 'orca', clientMessageId: 'usage-limited' })
+      const verdict = host.usageLimitContinue.awaitLimitSwitch(broken, turnItemId)
+      await host.usageLimitContinue.tick()
+      expect(await verdict).toBe('stays')
+      const reason = host.usageLimitContinue.exhaustionReason(broken, {
+        turnItemId,
+        resetsAt: RESET,
+        chain: 0
+      })
+      if (mode === 'mixed-missing-history') {
+        expect(reason).toBeUndefined()
+        await host.usageLimitContinue.tick()
+        const snapshot = await readTestJournalSnapshot((await host.conversation(broken)).journal)
+        expect(
+          snapshot.items.filter(({ body }) => body.kind === 'status' && body.tone === 'notice')
+        ).toHaveLength(1)
+        expect(rig.dispatch.mock.calls.some(([c]) => c.sessionId === broken)).toBe(false)
+      } else {
+        expect(reason).toBe(
+          'All saved Claude accounts are out of usage. This chat will continue once one resets.'
+        )
+      }
+      expect(target).toBe('account-b')
+      return
+    }
     const verdict =
       mode === 'return'
         ? rig.host.usageLimitContinue.awaitLimitSwitch(
