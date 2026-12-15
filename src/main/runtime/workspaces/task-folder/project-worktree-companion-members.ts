@@ -15,6 +15,9 @@ import {
   copyWorktreeIncludedFiles,
   readWorktreeIncludeFromOrcaYaml
 } from './task-folder-include-copy'
+import { resolveLocalWorktreeBaseRef } from '../../../git/worktrees/creation/worktree-base-ref-probe'
+import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { taskFolderCreationBase } from './task-folder-git'
 import { materializeTaskCompanions } from './materialize-task-companions'
 import { rollbackTaskFolderItems, type TaskFolderRollbackItem } from './task-folder-rollback'
 import {
@@ -144,6 +147,7 @@ export async function materializeCompanionMembersForWorktree(args: {
   plan: ProjectMultiMemberWorktreePlan
   taskRootPath: string
   anchorCheckoutPath: string
+  anchorBaseRef?: string
   branchName: string
   memberBaseBranches?: Record<string, string>
   refreshRemoteBase?: boolean
@@ -156,6 +160,13 @@ export async function materializeCompanionMembersForWorktree(args: {
 }> {
   const { plan, taskRootPath, anchorCheckoutPath, branchName, memberBaseBranches } = args
   const taskFolderId = crypto.randomUUID()
+  const anchorBase = args.anchorBaseRef
+    ? await resolveLocalWorktreeBaseRef(plan.anchor.sourcePath, args.anchorBaseRef, {
+        wslDistro: parseWslUncPath(plan.anchor.sourcePath)?.distro
+      })
+        .then((ref) => taskFolderCreationBase(plan.anchor.sourcePath, ref))
+        .catch(() => undefined)
+    : undefined
   const members: TaskFolderMemberCheckout[] = [
     {
       memberId: plan.anchor.memberId,
@@ -165,7 +176,8 @@ export async function materializeCompanionMembersForWorktree(args: {
       checkoutPath: anchorCheckoutPath,
       relativePath: plan.anchor.segment,
       ...(plan.anchor.repoId ? { repoId: plan.anchor.repoId } : {}),
-      branch: branchName
+      branch: branchName,
+      ...(anchorBase ? { baseRef: anchorBase } : {})
     }
   ]
   const rollbacks: TaskFolderRollbackItem[] = []

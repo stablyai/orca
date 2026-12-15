@@ -1,3 +1,4 @@
+import { readMemberComparison } from '../source-control/task-folder-comparison'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import {
@@ -219,6 +220,7 @@ export async function getCompanionFileDiff(args: {
   memberRootPath: string
   filePath: string
   oldPath?: string
+  committedRange?: string
   untracked?: boolean
 }): Promise<{ diff: string }> {
   const member = findCompanionGitMember(args.store, args.worktreeId, args.memberRootPath)
@@ -227,6 +229,37 @@ export async function getCompanionFileDiff(args: {
   }
   await assertMemberIdentity(member)
   const normalizedRel = checkedDiffPath(args.filePath, member.checkoutPath)
+  if (args.committedRange !== undefined) {
+    const comparison = member.baseRef
+      ? await readMemberComparison(member.checkoutPath, member.baseRef)
+      : null
+    const entry = comparison?.entries.find((change) => change.path === normalizedRel)
+    const { mergeBase, headOid } = comparison?.summary ?? {}
+    // Only diff the host's current commit pair, never client-supplied revisions.
+    if (
+      !entry ||
+      !mergeBase ||
+      !headOid ||
+      args.committedRange !== [mergeBase, headOid].join('..')
+    ) {
+      throw new Error('The branch or base changed. Refresh and review the repository again.')
+    }
+    const paths = (entry.oldPath ? [entry.oldPath, entry.path] : [entry.path]).map((file) =>
+      literalPathspec(checkedDiffPath(file, member.checkoutPath), member.checkoutPath, {})
+    )
+    const diff = await runTaskFolderGit(member.checkoutPath, [
+      'diff',
+      '--no-ext-diff',
+      '--no-textconv',
+      '-M',
+      '-C',
+      mergeBase,
+      headOid,
+      '--',
+      ...paths
+    ])
+    return previewDiff(diff)
+  }
   if (args.untracked) {
     const rootReal = await fs.realpath(member.checkoutPath)
     const candidate = path.join(rootReal, ...normalizedRel.split('/'))
@@ -269,6 +302,10 @@ export async function getCompanionFileDiff(args: {
       : stagedDiff.trim()
         ? stagedDiff
         : unstagedDiff
+  return previewDiff(diff)
+}
+
+function previewDiff(diff: string): { diff: string } {
   const trimmed =
     diff.length > MAX_DIFF_PREVIEW_BYTES
       ? `${sliceAtCodeUnitLimit(diff, MAX_DIFF_PREVIEW_BYTES)}\n... (diff truncated)`

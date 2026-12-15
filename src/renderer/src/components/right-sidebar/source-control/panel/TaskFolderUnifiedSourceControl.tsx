@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useStore } from 'zustand'
 import { AlertTriangle, GitCommitHorizontal, GitPullRequest, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -17,9 +17,19 @@ import { useTaskFolderStatus } from './use-task-folder-status'
 import {
   canPublishMember,
   taskFolderReviewSession,
-  taskFolderReviewPlan
+  taskFolderReviewPlan,
+  useAnchorRetryClearsFailure,
+  useTaskFolderDiffs
 } from './task-folder-review-session'
 import { useSourceControlSectionActive } from './worktree-scope'
+import {
+  recordActionFailure,
+  clearRetriedFailures,
+  repoActionFailure,
+  type TaskFolderRepoActionFailure
+} from './task-folder-action-failure'
+import { TaskFolderSelectionSummary } from './TaskFolderSelectionSummary'
+import { TaskFolderRecoveryNotice, type TaskFolderRecoveryAi } from './TaskFolderRecoveryNotice'
 import {
   commitTaskFolderMember,
   pushTaskFolderMember,
@@ -33,6 +43,9 @@ type TaskFolderUnifiedSourceControlProps = {
   members: readonly TaskFolderMemberCheckout[]
   anchorCheckoutPath: string
   anchorContent: React.ReactNode
+  /** The anchor checkout's own commit or remote action is running. */
+  anchorActionInFlight?: 'commit' | 'push'
+  recoveryAi?: TaskFolderRecoveryAi
 }
 
 export function TaskFolderUnifiedSourceControl({
@@ -41,20 +54,30 @@ export function TaskFolderUnifiedSourceControl({
   taskFolderRoot,
   members,
   anchorCheckoutPath,
-  anchorContent
+  anchorContent,
+  anchorActionInFlight,
+  recoveryAi
 }: TaskFolderUnifiedSourceControlProps): React.JSX.Element {
   const t = useTranslate()
   const session = useMemo(
     () => taskFolderReviewSession(route, taskFolderId ?? taskFolderRoot),
     [route, taskFolderId, taskFolderRoot]
   )
-  const { scope: savedScope, drafts, excluded, omitted, running } = useStore(session)
+  const {
+    scope: savedScope,
+    drafts,
+    excluded,
+    omitted,
+    running,
+    actionFailures
+  } = useStore(session)
   const scope = members.some(
     (member) => member.kind === 'git' && member.checkoutPath === savedScope
   )
     ? savedScope
     : 'all'
   const [diffRefresh, setDiffRefresh] = useState(0)
+  useAnchorRetryClearsFailure(session, anchorCheckoutPath, anchorActionInFlight)
   const active = useSourceControlSectionActive()
   const { snapshot, failure, loadStatus, refreshing } = useTaskFolderStatus(
     route,
@@ -80,18 +103,7 @@ export function TaskFolderUnifiedSourceControl({
   const draft = drafts[scope]
   const message = draft?.message ?? ''
   const needsReview = Boolean(snapshot && message && draft.reviewed !== fingerprint)
-  const [pendingDiffs, setPendingDiffs] = useState<Record<string, string>>({})
-  const onDiffPending = useCallback((root: string, file: string, pending: boolean) => {
-    setPendingDiffs((prev) => {
-      const next = { ...prev }
-      if (pending) {
-        next[root] = file
-      } else {
-        delete next[root]
-      }
-      return next
-    })
-  }, [])
+  const { pendingDiffs, onDiffPending } = useTaskFolderDiffs()
   const previewPending = plan.some(({ repo, paths }) => paths.includes(pendingDiffs[repo.rootPath]))
   const commitDisabled =
     previewPending || blocked || !!warning || needsReview || !message.trim() || !plan.length
@@ -127,9 +139,14 @@ export function TaskFolderUnifiedSourceControl({
     const jobs = committing
       ? plan
       : (single ? [single] : pushTargets).map((repo) => ({ repo, paths: [] }))
-    session.setState({ running: action })
+    const remaining = clearRetriedFailures(
+      actionFailures,
+      action,
+      jobs.map((job) => job.repo.rootPath)
+    )
+    session.setState({ running: action, actionFailures: remaining })
     const succeeded: string[] = []
-    const errors: string[] = []
+    const errors: TaskFolderRepoActionFailure[] = []
     const execute = async (): Promise<void> => {
       for (const { repo, paths } of jobs) {
         try {
@@ -150,7 +167,11 @@ export function TaskFolderUnifiedSourceControl({
             }
           }
         } catch (error) {
-          errors.push(`${repo.displayName}: ${readIpcErrorDetail(error) ?? String(error)}`)
+          const selected = new Set(paths)
+          const changes = committing
+            ? repo.changes.filter((change) => selected.has(change.path))
+            : repo.changes
+          errors.push(repoActionFailure(repo, changes, readIpcErrorDetail(error) ?? String(error)))
         }
       }
       if (succeeded.length) {
@@ -168,14 +189,24 @@ export function TaskFolderUnifiedSourceControl({
         )
       }
       if (errors.length) {
-        toast.error(errors.join('\n'))
+        const next = { action, commitMessage: message.trim(), repositories: errors }
+        session.setState((prev) => recordActionFailure(prev.scope, next, prev.actionFailures))
       }
     }
-    await execute().finally(() => {
-      // Re-enable the mounted observer even if a different panel started the action.
-      session.setState({ running: null })
-    })
+    await execute().finally(() => session.setState({ running: null }))
   }
+
+  const onAnchor = scope === anchorCheckoutPath && targets.length > 0 && !targets[0]?.error
+  const recoveryNotice = actionFailures.map((actionFailure) => (
+    <TaskFolderRecoveryNotice
+      key={actionFailure.action}
+      failure={actionFailure}
+      scope={scope}
+      taskFolderRoot={taskFolderRoot}
+      recoveryAi={recoveryAi}
+      className={onAnchor ? 'px-3 pb-2' : undefined}
+    />
+  ))
 
   if (anchorContent && failure && snapshot === null) {
     return (
@@ -226,8 +257,11 @@ export function TaskFolderUnifiedSourceControl({
         }
       />
       {failure ? <TaskFolderStatusError route={route} failure={failure} /> : null}
-      {scope === anchorCheckoutPath && targets.length > 0 && !targets[0]?.error ? (
-        anchorContent
+      {onAnchor ? (
+        <>
+          {recoveryNotice}
+          {anchorContent}
+        </>
       ) : (
         <>
           <div className="space-y-2 border-b border-border/60 px-3 py-2.5">
@@ -295,6 +329,7 @@ export function TaskFolderUnifiedSourceControl({
                 </span>
               </Button>
             </div>
+            {recoveryNotice}
             {warning ? (
               <div
                 role="status"
@@ -327,38 +362,14 @@ export function TaskFolderUnifiedSourceControl({
               </div>
             )}
             {snapshot && (
-              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-2xs text-muted-foreground tabular-nums">
-                <span>
-                  {stagedOnly
-                    ? t('sourceControl.multiRepo.stagedCount', '{{count}} staged only', {
-                        count: fileCount
-                      })
-                    : t('sourceControl.multiRepo.selectedCount', '{{count}} files selected', {
-                        count: fileCount,
-                        defaultValue_one: '1 file selected'
-                      })}
-                </span>
-                {batch && (
-                  <span className="flex items-center gap-1.5">
-                    {t(
-                      'sourceControl.multiRepo.includedSummary',
-                      '{{included}} of {{total}} repos included',
-                      { included: targets.length, total: repositories.length }
-                    )}
-                    {targets.length < repositories.length && (
-                      <Button
-                        variant="link"
-                        size="xs-tight"
-                        className="h-auto"
-                        disabled={!!running}
-                        onClick={() => session.setState({ excluded: {} })}
-                      >
-                        {t('sourceControl.multiRepo.includeAll', 'Include all')}
-                      </Button>
-                    )}
-                  </span>
-                )}
-              </div>
+              <TaskFolderSelectionSummary
+                stagedOnly={stagedOnly}
+                fileCount={fileCount}
+                included={batch ? targets.length : null}
+                total={repositories.length}
+                disabled={!!running}
+                onIncludeAll={() => session.setState({ excluded: {} })}
+              />
             )}
           </div>
           <div className="divide-y divide-border/60">

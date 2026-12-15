@@ -10,7 +10,12 @@ import type {
 import { planTaskFolderLayout } from '../../../../shared/project/task-folder/task-folder-layout-plan'
 import { copyWorktreeIncludedFiles } from './task-folder-include-copy'
 import { removeSymlinkOrJunction } from './task-folder-symlink'
-import { isTaskFolderGitDirty, runTaskFolderGit, taskFolderBranchExists } from './task-folder-git'
+import {
+  taskFolderCreationBase,
+  isTaskFolderGitDirty,
+  runTaskFolderGit,
+  taskFolderBranchExists
+} from './task-folder-git'
 
 export type CreateTaskFolderOptions = {
   id?: string
@@ -23,12 +28,10 @@ export type CreateTaskFolderOptions = {
   forceMultiRepoLayout?: boolean
 }
 
-type CreatedRollbackItem = {
-  kind: 'git' | 'folder'
-  sourcePath: string
-  checkoutPath: string
-  createdBranch?: string
-}
+type CreatedRollbackItem = Pick<
+  TaskFolderMemberCheckout,
+  'kind' | 'sourcePath' | 'checkoutPath'
+> & { createdBranch?: string }
 
 async function materializeMember(
   member: PlannedTaskFolderMember,
@@ -83,11 +86,13 @@ async function materializeMember(
   }
 
   const existingBranch = await taskFolderBranchExists(member.sourcePath, branchName)
+  const baseRef = existingBranch
+    ? undefined
+    : await taskFolderCreationBase(member.sourcePath, member.baseRef)
+  const { checkoutPath } = member
   const addArgs = existingBranch
-    ? ['worktree', 'add', member.checkoutPath, branchName]
-    : member.baseRef
-      ? ['worktree', 'add', '-b', branchName, member.checkoutPath, member.baseRef]
-      : ['worktree', 'add', '-b', branchName, member.checkoutPath]
+    ? ['worktree', 'add', checkoutPath, branchName]
+    : ['worktree', 'add', '-b', branchName, checkoutPath, baseRef ?? member.baseRef ?? 'HEAD']
   await runTaskFolderGit(member.sourcePath, addArgs)
 
   const rollback: CreatedRollbackItem = {
@@ -108,7 +113,8 @@ async function materializeMember(
       checkoutPath: member.checkoutPath,
       relativePath: member.relativePath,
       ...(member.repoId ? { repoId: member.repoId } : {}),
-      branch: branchName
+      branch: branchName,
+      ...(baseRef ? { baseRef } : {})
     },
     rollback
   }

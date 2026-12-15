@@ -1920,6 +1920,7 @@ async function performLocalWorktreeCreate(
         plan: multiMemberPlan,
         taskRootPath: taskFolderRootPath,
         anchorCheckoutPath: created.path,
+        anchorBaseRef: checkoutExistingBranch ? undefined : (remoteTrackingBase?.ref ?? baseBranch),
         branchName,
         refreshRemoteBase: settings.refreshLocalBaseRefOnWorktreeCreate,
         memberBaseBranches: args.memberBaseBranches

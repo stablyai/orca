@@ -68,7 +68,7 @@ export async function materializeTaskCompanions(args: {
     async ({ companion, member }) => {
       const { sourcePath, checkoutPath } = member
       const messages: string[] = []
-      await addTaskFolderGitMember({
+      member.baseRef = await addTaskFolderGitMember({
         repoPath: sourcePath,
         memberDisplayName: companion.displayName,
         memberOverrideBase: args.memberBaseBranches?.[companion.memberId],

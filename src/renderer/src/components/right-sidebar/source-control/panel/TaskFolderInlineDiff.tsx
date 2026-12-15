@@ -27,12 +27,16 @@ export const TaskFolderInlineDiff = memo(function TaskFolderInlineDiff({
   route,
   root,
   filePath,
+  oldPath,
+  committedRange,
   untracked,
   onDiffPending
 }: {
   route: TaskFolderSourceControlRoute
   root: string
   filePath: string
+  oldPath?: string
+  committedRange?: string
   untracked: boolean
   onDiffPending?: (root: string, file: string, pending: boolean) => void
 }): React.JSX.Element {
@@ -46,7 +50,13 @@ export const TaskFolderInlineDiff = memo(function TaskFolderInlineDiff({
   )
   useEffect(() => {
     let disposed = false
-    void getTaskFolderMemberDiff(route, { memberRootPath: root, filePath, untracked }).then(
+    void getTaskFolderMemberDiff(route, {
+      memberRootPath: root,
+      filePath,
+      oldPath,
+      committedRange,
+      untracked
+    }).then(
       (result) => {
         if (!disposed) {
           setText(inlineDiffText(result.diff, filePath, untracked))
@@ -61,7 +71,7 @@ export const TaskFolderInlineDiff = memo(function TaskFolderInlineDiff({
     return () => {
       disposed = true
     }
-  }, [route, root, filePath, untracked, attempt])
+  }, [route, root, filePath, oldPath, committedRange, untracked, attempt])
   return (
     <div
       ref={text === null ? pendingRef : undefined}

@@ -193,6 +193,8 @@ export type ProjectsApi = {
     worktreeId: string
     memberRootPath: string
     filePath: string
+    oldPath?: string
+    committedRange?: string
     untracked?: boolean
   }) => Promise<{ diff: string }>
   listHostSetups: () => Promise<ProjectHostSetup[]>

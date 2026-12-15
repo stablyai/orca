@@ -35,6 +35,8 @@ export type SourceControlFixSplitButtonProps = {
   connectionId?: string | null
   repoId?: string | null
   launchPlatform?: NodeJS.Platform
+  /** Agent working directory; defaults to the section worktree. */
+  initialCwd?: string
   prompt: string | null
   isLaunching: boolean
   disabledReason?: string
@@ -72,6 +74,7 @@ export function SourceControlFixSplitButton({
   connectionId,
   repoId,
   launchPlatform,
+  initialCwd,
   prompt,
   isLaunching,
   disabledReason,
@@ -153,7 +156,7 @@ export function SourceControlFixSplitButton({
           description={dialogDescription}
           baseCommandInput={prompt}
           placementWorkspaceId={scope?.placementWorkspaceId}
-          initialCwd={scope ? owner?.worktree.path : undefined}
+          initialCwd={initialCwd ?? (scope ? owner?.worktree.path : undefined)}
           worktreeId={worktreeId}
           groupId={groupId}
           connectionId={connectionId}

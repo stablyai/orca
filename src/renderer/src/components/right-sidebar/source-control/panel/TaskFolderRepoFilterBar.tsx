@@ -36,6 +36,13 @@ export function TaskFolderRepoFilterBar({
     selectedRepoRoot === 'all'
       ? null
       : (repositories.find((repo) => repo.rootPath === selectedRepoRoot) ?? null)
+  const committedCount = repositories.reduce(
+    (count, repo) => count + (repo.committed?.entries.length ?? 0),
+    0
+  )
+  const visibleCommitted = selectedRepo
+    ? (selectedRepo.committed?.entries.length ?? 0)
+    : committedCount
   const selectedLabel = selectedRepo ? selectedRepo.displayName : allReposLabel
 
   return (
@@ -64,7 +71,7 @@ export function TaskFolderRepoFilterBar({
               />
               <span className="min-w-0 flex-1 truncate">{allReposLabel}</span>
               <span className="shrink-0 font-mono text-2xs tabular-nums text-muted-foreground">
-                {totalChanges}
+                {totalChanges + committedCount}
               </span>
             </DropdownMenuItem>
             {repositories.map((repo) => {
@@ -79,13 +86,20 @@ export function TaskFolderRepoFilterBar({
                   />
                   <span className="min-w-0 flex-1 truncate">{repo.displayName}</span>
                   <span className="shrink-0 font-mono text-2xs tabular-nums text-muted-foreground">
-                    {repo.changes.length}
+                    {repo.changes.length + (repo.committed?.entries.length ?? 0)}
                   </span>
                 </DropdownMenuItem>
               )
             })}
           </DropdownMenuContent>
         </DropdownMenu>
+        {visibleCommitted > 0 && (
+          <span className="ml-2 hidden truncate text-2xs text-muted-foreground tabular-nums @min-[295px]:block">
+            {t('sourceControl.multiRepo.committedCount', '{{count}} committed', {
+              count: visibleCommitted
+            })}
+          </span>
+        )}
       </div>
       <div className="flex shrink-0 items-center gap-1">
         {rightSlot}

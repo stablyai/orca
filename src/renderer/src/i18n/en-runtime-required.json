@@ -3962,6 +3962,10 @@
       "unstagedFilesIncludingUntrackedDescription_other": "This will revert unstaged changes and permanently delete any untracked files among these {{count}} files. This cannot be undone."
     },
     "multiRepo": {
+      "ahead_one": "{{count}} ahead",
+      "ahead_other": "{{count}} ahead",
+      "committedCount_one": "{{count}} committed",
+      "committedCount_other": "{{count}} committed",
       "selectedCount_one": "1 file selected",
       "selectedCount_other": "{{count}} files selected",
       "stagedCount_one": "{{count}} staged only",

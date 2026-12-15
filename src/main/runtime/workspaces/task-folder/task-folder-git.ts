@@ -93,12 +93,8 @@ export async function taskFolderBranchExists(
     return false
   }
   try {
-    await runTaskFolderGit(repoPath, [
-      'show-ref',
-      '--verify',
-      '--quiet',
-      `refs/heads/${branchName}`
-    ])
+    const ref = `refs/heads/${branchName}`
+    await runTaskFolderGit(repoPath, ['show-ref', '--verify', '--quiet', ref])
     return true
   } catch {
     return false
@@ -116,14 +112,15 @@ type MemberBase = {
   onWarning?: (warning: string) => void
 }
 
+type MemberStart = { ref: string; oid?: string }
+
 const memberFetches = new RuntimeRemoteFetchController()
 
 // Only advance the new checkout. A sibling can switch to a local base during a fetch.
-async function inferRefreshedStart(args: MemberBase): Promise<string | undefined> {
+async function inferRefreshedStart(args: MemberBase): Promise<MemberStart | undefined> {
   const { repoPath } = args
   const head = await runTaskFolderGit(repoPath, ['symbolic-ref', '--quiet', 'HEAD'])
-  const upstream = await runTaskFolderGit(repoPath, ['for-each-ref', '--format=%(upstream)', head])
-  let ref = upstream
+  let ref = await runTaskFolderGit(repoPath, ['for-each-ref', '--format=%(upstream)', head])
   if (!ref) {
     const fallback = head.replace(/^refs\/heads\//, '')
     const originHead = await runTaskFolderGit(repoPath, [
@@ -150,15 +147,12 @@ async function inferRefreshedStart(args: MemberBase): Promise<string | undefined
     )
     return undefined
   }
-  if (await isTaskFolderGitDirty(repoPath)) {
-    return undefined
-  }
   const oid = await runTaskFolderGit(repoPath, ['rev-parse', '--verify', `${base.ref}^{commit}`])
   await runTaskFolderGit(repoPath, ['merge-base', '--is-ancestor', 'HEAD', oid])
-  return oid
+  return (await isTaskFolderGitDirty(repoPath)) ? undefined : { ref: base.ref, oid }
 }
 
-async function resolveTaskFolderMemberBaseRef(args: MemberBase): Promise<string | undefined> {
+async function resolveTaskFolderMemberBaseRef(args: MemberBase): Promise<MemberStart | undefined> {
   const rawRemote = args.memberDefaultRemote?.trim()
   const remote = assertSafeGitArg(rawRemote || 'origin', 'remote')
   const expand = (ref: string | undefined): string[] => {
@@ -222,9 +216,9 @@ async function resolveTaskFolderMemberBaseRef(args: MemberBase): Promise<string 
           `Could not refresh ${base.base} in "${args.memberDisplayName}". Using the cached base, which may be out of date.`
         )
       }
-      return base.ref
+      return { ref: base.ref }
     }
-    return candidate
+    return { ref: candidate }
   }
   const required = override || projectBase
   if (required) {
@@ -235,20 +229,37 @@ async function resolveTaskFolderMemberBaseRef(args: MemberBase): Promise<string 
   return undefined
 }
 
+// A symbolic HEAD can move to another branch after creation. Persist its target instead.
+export async function taskFolderCreationBase(
+  repoPath: string,
+  requested = 'HEAD'
+): Promise<string | undefined> {
+  const resolve = (flags: string[], rev: string) =>
+    runTaskFolderGit(repoPath, ['rev-parse', '--verify', ...flags, '--end-of-options', rev]).catch(
+      () => undefined
+    )
+  const ref = await resolve(['--symbolic-full-name'], requested)
+  return ref?.startsWith('refs/') ? ref : resolve([], `${requested}^{commit}`)
+}
+
 export async function addTaskFolderGitMember(
   args: MemberBase & {
     branchName: string
     checkoutPath: string
     rollbacks: TaskFolderRollbackItem[]
   }
-): Promise<void> {
+): Promise<string | undefined> {
   const branch = assertSafeGitArg(args.branchName, 'branch')
   if (await taskFolderBranchExists(args.repoPath, branch)) {
     throw new Error(
       `Branch "${branch}" already exists in "${args.memberDisplayName}". Choose a different branch name.`
     )
   }
-  const base = await resolveTaskFolderMemberBaseRef(args)
+  const requested = await resolveTaskFolderMemberBaseRef(args)
+  const start = requested?.oid
+    ? requested.ref
+    : await taskFolderCreationBase(args.repoPath, requested?.ref)
+  const base = requested?.oid ?? start ?? requested?.ref
   const distro = parseWslUncPath(args.repoPath)?.distro
   const options = distro ? { wslDistro: distro } : {}
   const { statPath } = getLocalWorktreePathAccess(options, args.checkoutPath)
@@ -286,18 +297,8 @@ export async function addTaskFolderGitMember(
   }
   args.rollbacks.push(rollback)
   // Only a named base can prove another ref retains this commit during cleanup.
-  if (base && !/^[a-f0-9]{40,64}$/i.test(base)) {
-    const namedBase = await runTaskFolderGit(args.repoPath, [
-      'rev-parse',
-      '--symbolic-full-name',
-      '--verify',
-      '--quiet',
-      '--end-of-options',
-      base
-    ]).catch(() => '')
-    if (namedBase.startsWith('refs/')) {
-      await persistWorktreeCreationBase(args.checkoutPath, branch, namedBase, options)
-    }
+  if (start?.startsWith('refs/')) {
+    await persistWorktreeCreationBase(args.checkoutPath, branch, start, options)
   }
   if (base?.startsWith('refs/remotes/')) {
     const remoteTrackingBase = await resolveRemoteTrackingBase(args.repoPath, base, options)
@@ -309,4 +310,5 @@ export async function addTaskFolderGitMember(
       { ...options, remoteTrackingBase: remoteTrackingBase ?? undefined }
     )
   }
+  return start
 }
