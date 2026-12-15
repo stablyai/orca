@@ -842,9 +842,12 @@
       "importing": "Wird importiert…",
       "submit": "Importieren",
       "result": {
-        "passwordsCount": "Hinzugefügte Passwörter: {{count}}",
-        "cookiesCount": "Importierte Cookies: {{count}}",
-        "historyCount": "Importierte Seiten: {{count}}",
+        "passwordsCount_one": "{{count}} Passwort hinzugefügt",
+        "passwordsCount_other": "{{count}} Passwörter hinzugefügt",
+        "cookiesCount_one": "{{count}} Cookie importiert",
+        "cookiesCount_other": "{{count}} Cookies importiert",
+        "historyCount_one": "{{count}} Seite importiert",
+        "historyCount_other": "{{count}} Seiten importiert",
         "extensionsCount": "{{count}} installiert",
         "extensionsAlready": "{{count}} bereits installiert"
       },
