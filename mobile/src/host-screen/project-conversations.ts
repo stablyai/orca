@@ -20,7 +20,7 @@ import {
   getRepoExecutionHostId,
   type ExecutionHostId
 } from '../../../src/shared/execution-host/execution-host'
-import { structuredAgentSessionPaneKey } from '../../../src/shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKey } from '../../../src/shared/agent-session/view/structured-agent-session-projection'
 import { agentDotState, agentRowTimeAt } from '../worktree/agent-lineage/agent-row-display'
 import { getWorktreeRowIdentity } from '../worktree/row-presentation/worktree-host-row-identity'
 import { createConversationHistoryIndex } from './conversation-history-index'
@@ -132,7 +132,7 @@ export function buildProjectConversations(args: {
     for (const tab of args.tabs.get(getWorktreeRowIdentity(workspace)) ?? []) {
       const paneKey =
         tab.type === 'agent-session' && tab.sessionId
-          ? structuredAgentSessionPaneKey(tab.id, tab.sessionId)
+          ? chatPaneKey(tab.sessionId)
           : tab.leafId
             ? `${tab.parentTabId ?? tab.id}:${tab.leafId}`
             : (tab.terminal ?? tab.id)

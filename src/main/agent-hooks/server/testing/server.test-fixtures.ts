@@ -70,12 +70,14 @@ export function recentTs(offsetMs = 0): number {
 export async function postHookEvent(
   server: AgentHookServer,
   body: Body,
-  path: string = '/hook/claude'
+  path: string = '/hook/claude',
+  headers: Record<string, string> = {}
 ): Promise<Response> {
   const env = server.buildPtyEnv()
   return fetch(`http://127.0.0.1:${env.ORCA_AGENT_HOOK_PORT}${path}`, {
     method: 'POST',
     headers: {
+      ...headers,
       'Content-Type': 'application/json',
       // Fake-time advances must not expire a pooled socket before the next hook.
       Connection: 'close',

@@ -2,7 +2,7 @@ import { build } from 'esbuild'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { ProfileStateSqliteAuthority } from '../profile-state-sqlite-authority'
 
 import { openProfileStateDatabase } from '../database/profile-state-database'
@@ -82,7 +82,7 @@ function script(root: string, source: string): string {
 }
 
 describe('persistent profile state write worker', () => {
-  it('commits full, selective, automation and byte payloads, exports and releases the database', async () => {
+  it('commits full, selective, automation and byte payloads and releases the database', async () => {
     const f = fixture()
     const client = clientFor(f.initialization)
     await client.ready
@@ -99,19 +99,11 @@ describe('persistent profile state write worker', () => {
     const write = client.writeSerializedAutomationRuns([], [run])
     run.output = 'changed after capture'
     expect(await write).toBe(3)
-    const exported = join(f.root, 'state.json')
-    expect(await client.writeJsonExport(exported)).toBe(3)
-    expect(JSON.parse(readFileSync(exported, 'utf8'))).toEqual({
+    expect(readState(f.path, f.profileId)).toEqual({
       settings: { theme: 'dark' },
       ui: { note: 'hi \ud800' },
       automationRuns: [{ id: 'run-1', output: 'first' }]
     })
-    const dataFile = join(f.root, 'orca-data.json')
-    expect(await client.writeLatestJsonExport(dataFile)).toBe(3)
-    expect(readFileSync(`${dataFile}.sqlite-export.3.json`, 'utf8')).toBe(
-      readFileSync(exported, 'utf8')
-    )
-    expect(existsSync(dataFile)).toBe(false)
     expect(await client.writeSerializedState(Buffer.from('{"settings":{"theme":"light"}}'))).toBe(4)
     expect(await client.assertCurrentRevision()).toBe(4)
     await client.close()
@@ -119,6 +111,41 @@ describe('persistent profile state write worker', () => {
     expect(readState(f.path, f.profileId)).toEqual({ settings: { theme: 'light' } })
     rmSync(f.root, { recursive: true })
     expect(existsSync(f.root)).toBe(false)
+  })
+
+  it('commits automation run deltas and split-domain patches atomically in one write-automation command', async () => {
+    const f = fixture()
+    const client = clientFor(f.initialization)
+    await client.ready
+    expect(
+      await client.writeSerializedDomains([
+        {
+          domain: 'workspaceSession',
+          payload: JSON.stringify({
+            activeTabId: 'tab-1',
+            tabsByWorktree: { wt1: [{ id: 'tab-1' }] }
+          })
+        }
+      ])
+    ).toBe(2)
+    expect(
+      await client.writeSerializedAutomationRuns(
+        [],
+        [{ id: 'run-atomic', output: 'done' }],
+        [
+          {
+            domain: 'workspaceSession',
+            operations: [{ kind: 'set', path: ['activeTabId'], payload: '"tab-2"' }]
+          }
+        ]
+      )
+    ).toBe(3)
+    await client.close()
+    expect(readState(f.path, f.profileId)).toEqual({
+      settings: { theme: 'dark' },
+      workspaceSession: { activeTabId: 'tab-2', tabsByWorktree: { wt1: [{ id: 'tab-1' }] } },
+      automationRuns: [{ id: 'run-atomic', output: 'done' }]
+    })
   })
 
   it('reports post-commit worker death as indeterminate without replaying the committed write', async () => {
@@ -252,5 +279,32 @@ describe('persistent profile state write worker', () => {
     expect(readState(committed.path, committed.profileId)).toEqual({
       settings: { interrupted: true }
     })
+  })
+
+  it('keeps assertWritable valid and reopens cleanly during an in-flight idle stop', async () => {
+    const f = fixture()
+    const originalClose = ProfileStateWriteWorkerClient.prototype.close
+    const closeStarted = Promise.withResolvers<void>()
+    const closeSpy = vi
+      .spyOn(ProfileStateWriteWorkerClient.prototype, 'close')
+      .mockImplementation(function (this: ProfileStateWriteWorkerClient, options) {
+        const closing = originalClose.call(this, options)
+        closeStarted.resolve()
+        return closing
+      })
+    try {
+      const authority = new ProfileStateWorkerAuthority(f.initialization, {
+        workerPath,
+        writerIdleStopMs: 0
+      })
+      await authority.ready
+      await closeStarted.promise
+      expect(() => authority.assertWritable()).not.toThrow()
+      await authority.writeSerializedDomains([{ domain: 'settings', payload: '{"reopened":true}' }])
+      await authority.close()
+      expect(readState(f.path, f.profileId)).toEqual({ settings: { reopened: true } })
+    } finally {
+      closeSpy.mockRestore()
+    }
   })
 })

@@ -17,6 +17,7 @@ export type PtyTransientFact =
   | { kind: 'pr-link'; link: TerminalGitHubPRLink }
   | { kind: '2031-subscribe' }
   | { kind: '2031-unsubscribe' }
+  | { kind: 'foreground-changed' }
 
 export type PtyBackgroundStreamEvent =
   | {
@@ -28,3 +29,9 @@ export type PtyBackgroundStreamEvent =
     }
   | { id: string; kind: 'dataGap'; droppedChars: number; sequenceChars?: number }
   | { id: string; kind: 'transientFact'; fact: PtyTransientFact }
+
+export type PtyWriteUnavailableEvent = {
+  id: string
+  /** Order of the daemon connection whose drop caused this; absent when a live connection refused input. */
+  lostConnection?: number
+}

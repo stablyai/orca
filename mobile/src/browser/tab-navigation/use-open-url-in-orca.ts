@@ -3,7 +3,7 @@ import type { MobileSessionController } from '../../session/use-mobile-session-c
 
 /**
  * Opens a link as a browser tab in this workspace, or undefined where only the phone's browser fits.
- * A browser tab needs a real worktree and a connected host known to stream it, so the sheet never
+ * A browser tab needs a connected host known to stream it in this workspace, so the sheet never
  * shows a choice that would refuse.
  */
 export function useOpenUrlInOrca(
@@ -13,6 +13,7 @@ export function useOpenUrlInOrca(
     | 'presentedConnState'
     | 'isFloatingWorkspaceRoute'
     | 'browserScreencastSupported'
+    | 'browserHostSupport'
     | 'handleCreateBrowserRef'
   >
 ): ((url: string) => void) | undefined {
@@ -20,7 +21,7 @@ export function useOpenUrlInOrca(
   const canOpen =
     controller.client !== null &&
     controller.presentedConnState === 'connected' &&
-    !controller.isFloatingWorkspaceRoute &&
+    (!controller.isFloatingWorkspaceRoute || controller.browserHostSupport.floatingWorkspace) &&
     controller.browserScreencastSupported === true
   return useMemo(
     () => (canOpen ? (url: string) => void handleCreateBrowserRef.current?.(url) : undefined),

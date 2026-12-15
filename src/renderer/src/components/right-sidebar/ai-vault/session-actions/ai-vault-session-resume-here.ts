@@ -1,13 +1,11 @@
 import { admitStructuredAgentSession } from '@/lib/agent-session/structured-agent-session-busy'
 import { useAppStore } from '@/store/index'
-import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
-import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
-import { botGroupRoomOfRow } from '@/lib/bot-group-room-history'
+import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group'
 import {
   activateAiVaultStructuredSession,
-  structuredSessionOpenFeedback,
   openDesktopStructuredSession
 } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
+import { watchChatOpenIntent, type ChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
 import { insertUnifiedTabAfterAnchor } from '@/lib/workspace/tabs/unified-tab-anchor-insertion'
 
 import { worktreeIdsShareCheckout } from '../../../../../../shared/worktree/id'
@@ -25,7 +23,6 @@ import type {
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import { adoptsCliConversations } from '../../../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
 import type { CliConversationRowAgent } from '../../../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { structuredLaunchConversationOwner } from '@/lib/agent-session/launch/structured-agent-session-launch-failure'
 import { resumeAiVaultSessionInNewChat } from './ai-vault-session-resume-in-chat-launch'
 import type { ConfirmationDialogContextValue } from '@/components/dismiss/confirmation/confirmation-dialog-context'
@@ -45,7 +42,18 @@ export type AiVaultResumeHere = {
   confirm: ConfirmationDialogContextValue
 }
 
-type AiVaultReplacement = AiVaultResumeHere & { current: () => boolean }
+type AiVaultReplacement = AiVaultResumeHere & {
+  current: () => boolean
+  retry: () => Promise<void>
+}
+
+/** Whether the row's conversation can continue in the chat `/resume` was typed in. */
+export function aiVaultSessionContinuesHere<Here extends Pick<AiVaultResumeHere, 'agent'>>(
+  here: Here,
+  session: Pick<AiVaultSession, 'agent'>
+): here is Here & { agent: AiVaultAgent } {
+  return here.agent !== undefined && aiVaultHistoryAgents(here.agent).includes(session.agent)
+}
 
 /** Replace this chat only after the picked chat opens; confirm busy chats first. False means the row cannot replace it. */
 export function resumeAiVaultSessionHere(args: {
@@ -59,10 +67,23 @@ export function resumeAiVaultSessionHere(args: {
 }): false | Promise<void> {
   const { session, actions } = args
   let current = (): boolean => true
-  const here = { ...args.here, current: () => current() }
+  const chat = findChatTab(args.here)
+  const here: AiVaultReplacement = {
+    ...args.here,
+    current: () => current(),
+    retry: async () => {
+      const anchor = findChatTab(args.here)
+      if (
+        anchor?.entityId === chat?.entityId &&
+        anchor?.executionHostId === chat?.executionHostId
+      ) {
+        await resumeAiVaultSessionHere(args)
+      }
+    }
+  }
   const structured = session.structuredSession
   // A group room never replaces this chat; it opens in its own tab.
-  if (structured && botGroupRoomOfRow(readBotGroups(), session)) {
+  if (structured && isBotGroupMemberSession(structured.sessionId)) {
     here.dismiss()
     return activateAiVaultStructuredSession(session).then(() => undefined)
   }
@@ -75,41 +96,33 @@ export function resumeAiVaultSessionHere(args: {
     args.jump(session)
     return Promise.resolve()
   }
-  if (!here.agent || !aiVaultHistoryAgents(here.agent).includes(session.agent)) {
+  if (!aiVaultSessionContinuesHere(here, session)) {
     return false
   }
-  const target = session.executionHostId
-    ? structuredAgentSessionTargetForHost(session.executionHostId)
-    : undefined
-  let replace: () => Promise<void>
+  let replace: (intent: ChatOpenIntent) => Promise<void>
   if (structured) {
     if (structured.workspaceId !== here.workspaceId) {
       return false
     }
-    if (target === null) {
-      structuredSessionOpenFeedback.hostCannotOpen()
-      return Promise.resolve()
+    replace = (intent) => {
+      intent.stop()
+      return revealInPlaceOf(here, structured)
     }
-    replace = () => revealInPlaceOf(here, structured, target)
   } else if (
     actions.resumeInNewChatWorkspaceId &&
     adoptsCliConversations(session.agent) &&
     // Session cwd ties between same-folder workspaces resolve to either.
     worktreeIdsShareCheckout(actions.resumeInNewChatWorkspaceId, here.workspaceId)
   ) {
-    if (target === null) {
-      structuredSessionOpenFeedback.hostCannotOpen()
-      return Promise.resolve()
-    }
     const rowAgent = session.agent
-    replace = () => resumeInPlaceOf(here, session, rowAgent, target)
+    replace = (intent) => resumeInPlaceOf(here, session, rowAgent, intent)
   } else {
     return false
   }
   const agent = here.agent
-  const chat = findChatTab(here)
+  const intent = watchChatOpenIntent()
   if (!chat) {
-    return replace()
+    return replace(intent).finally(intent.stop)
   }
   const confirmReplace = (signal: AbortSignal) =>
     here.confirm({
@@ -131,7 +144,11 @@ export function resumeAiVaultSessionHere(args: {
     `replace:${session.id}`,
     (busy, attempt) => {
       current = attempt.current
-      const perform = (): Promise<void> | void => (current() ? replace() : undefined)
+      const perform = (): Promise<void> | void =>
+        current() && !intent.moved() ? replace(intent) : undefined
+      if (!current() || intent.moved()) {
+        return
+      }
       if (!busy) {
         return perform()
       }
@@ -140,19 +157,19 @@ export function resumeAiVaultSessionHere(args: {
         if (confirmed) {
           return perform()
         }
-        if (current()) {
+        if (current() && !intent.moved()) {
           requestNativeChatComposerFocus(chat.id)
         }
       })
     }
-  )
+  ).finally(intent.stop)
 }
 
 function resumeInPlaceOf(
   here: AiVaultReplacement,
   session: AiVaultSession,
   rowAgent: CliConversationRowAgent,
-  target: RuntimeClientTarget | undefined
+  intent: ChatOpenIntent
 ): Promise<void> {
   const focus = captureNativeChatComposerFocusIntent()
   let openedTabId: string | null = null
@@ -167,6 +184,7 @@ function resumeInPlaceOf(
     createNonSecureContextUuid(),
     {
       afterTabId: here.tabId,
+      current: () => here.current() && !intent.moved(),
       // Why: the focus request is the one call every launch path makes once the new tab exists.
       focusIntent: {
         request: (tabId) => {
@@ -176,22 +194,32 @@ function resumeInPlaceOf(
         cancel: focus.cancel
       },
       onSettled: (settlement) => {
+        const moved = intent.moved()
+        intent.stop()
         // A row listed before its chat took it over lacks the link; the host's refusal names that chat.
         const owner =
           settlement?.kind === 'failed'
             ? structuredLaunchConversationOwner(settlement.error)
             : undefined
         let ownerShown: Promise<unknown> | undefined
-        if (owner && owner.sessionId === findChatTab(here)?.entityId) {
+        if (
+          owner &&
+          !isBotGroupMemberSession(owner.sessionId) &&
+          owner.sessionId === findChatTab(here)?.entityId
+        ) {
           here.dismiss()
-        } else if (owner) {
+        } else if (owner && !moved) {
           // An owner open in another tab is switched to; a closed one reopens in this chat's place.
           const elsewhere =
+            isBotGroupMemberSession(owner.sessionId) ||
             owner.workspaceId !== here.workspaceId ||
             findChatTabWhere(owner.workspaceId, (tab) => tab.entityId === owner.sessionId)
           ownerShown = elsewhere
-            ? activateAiVaultStructuredSession({ structuredSession: owner }, undefined, target)
-            : revealInPlaceOf(here, owner, target)
+            ? activateAiVaultStructuredSession({
+                structuredSession: owner,
+                executionHostId: session.executionHostId
+              })
+            : revealInPlaceOf(here, owner)
         }
         if (
           settlement?.kind === 'structured' &&
@@ -214,12 +242,11 @@ function resumeInPlaceOf(
 /** Reopens a closed chat in place of this one, which closes only once the reopened tab exists. */
 function revealInPlaceOf(
   here: AiVaultReplacement,
-  structured: NonNullable<AiVaultSession['structuredSession']>,
-  target: RuntimeClientTarget | undefined
+  structured: NonNullable<AiVaultSession['structuredSession']>
 ): Promise<void> {
   return openDesktopStructuredSession(
     { kind: 'history', structuredSession: structured },
-    target
+    { retry: here.retry }
   ).then((result) => {
     if (result.kind !== 'opened' || !here.current()) {
       return

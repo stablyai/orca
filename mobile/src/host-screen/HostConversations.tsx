@@ -4,13 +4,12 @@ import { useNow } from '../hooks/use-now'
 import { Pressable, RefreshControl, SectionList, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { ArrowDownAZ, ChevronLeft, Settings } from 'lucide-react-native'
-import { colors } from '../theme/mobile-theme'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { StatusDot } from '../components/feedback/StatusDot'
 import { MobileSearchField } from '../components/controls/MobileSearchField'
 import { ConversationAgentSheet } from './conversation-agent-sheet'
 import { ConversationSidebarOptions } from './conversation-sidebar-options'
 import { ConversationHistoryLoadStatus } from './ConversationHistoryLoadStatus'
-import { AuthFailedBanner } from '../components/host-connection/AuthFailedBanner'
 import type { HostScreenController } from './use-host-screen-controller'
 import { HiddenConversationProjectsSheet } from './hidden-conversation-projects-sheet'
 import { ConversationListRow } from './ConversationListRow'
@@ -19,7 +18,8 @@ import { ConversationProjectActionsSheet } from './conversation-project-actions-
 import { buildProjectConversations, type ConversationProject } from './project-conversations'
 import { useConversationActions } from './use-conversation-actions'
 import { conversationCopy } from './conversation-copy'
-import { conversationStyles as styles } from './conversation-styles'
+import { conversationStylesSheet } from './conversation-styles'
+import { useThemedStyles } from '../theme/themed-styles'
 import { buildProjectSectionCatalog } from '../worktree/project-sections/project-section-catalog'
 import { ConversationProjectOrderSheet } from './conversation-project-order-sheet'
 import { ConversationDetailsSheet } from './conversation-details-sheet'
@@ -35,6 +35,8 @@ export function HostConversations({
   controller: HostScreenController
   onWorkspaces: () => void
 }) {
+  const styles = useThemedStyles(conversationStylesSheet)
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const now = useNow(30_000)
   const copy = conversationCopy()
@@ -75,7 +77,8 @@ export function HostConversations({
         [...controller.sectionsResult.repoById.values()],
         state.hostProjectGroups,
         state.view.filters.visibleHostIds,
-        controller.projectOrderBy
+        controller.projectOrderBy,
+        state.view.personalProjectOrder
       ),
     [
       controller.projectCatalog,
@@ -171,14 +174,6 @@ export function HostConversations({
           </Pressable>
         </View>
       </SafeAreaView>
-      {(connState === 'auth-failed' || controller.relayRecovery.pairingRejected) && (
-        <AuthFailedBanner
-          canRetry={controller.forceReconnectHost !== null}
-          onRetry={() => void controller.forceReconnectHost?.(hostId)}
-          onRepair={() => controller.router.push('/pair-scan')}
-          onRemove={() => state.setConfirmRemoveHost(true)}
-        />
-      )}
       <View style={styles.search}>
         <View style={styles.searchField}>
           <MobileSearchField

@@ -8,25 +8,32 @@ import { getWorkspaceCleanupSettingsSearchParts } from './workspace-cleanup-sett
 export function WorkspaceCleanupProtectionSection({
   keepIgnoredFiles,
   disabled,
+  forceVisible,
+  bodyClassName,
   onToggleKeepIgnoredFiles
 }: {
   keepIgnoredFiles: boolean
   disabled: boolean
+  forceVisible?: boolean
+  bodyClassName?: string
   onToggleKeepIgnoredFiles: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const search = getWorkspaceCleanupSettingsSearchParts()
   return (
-    <SettingsGroup title={t('components.settings.workspaceCleanup.protection.title', 'Protection')}>
+    <SettingsGroup
+      title={t('components.settings.workspaceCleanup.protection.title', 'Protection')}
+      bodyClassName={bodyClassName}
+    >
       <SettingsRow
         label={t('components.settings.workspaceCleanup.protection.alwaysKeptLabel', 'Always kept')}
         description={t(
           'components.settings.workspaceCleanup.protection.alwaysKeptList',
-          'Pinned workspaces, running agents or terminals, unsaved editor changes, uncommitted changes, unpushed commits.'
+          'Pinned workspaces, running agents or terminals, unsaved editor changes, uncommitted changes, and unpushed commits (bot workspaces on a named branch keep their branch).'
         )}
         control={null}
       />
-      <SearchableSetting {...search.keepIgnoredFiles}>
+      <SearchableSetting {...search.keepIgnoredFiles} forceVisible={forceVisible}>
         <SettingsSwitchRow
           label={search.keepIgnoredFiles.title}
           description={search.keepIgnoredFiles.description}

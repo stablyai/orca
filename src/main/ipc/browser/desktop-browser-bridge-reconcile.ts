@@ -2,6 +2,7 @@
 type DesktopBrowserBridgeControl = {
   reconcile(): void
   resetEnvironment(environmentId: string): void
+  dispose?(): void
 }
 
 let control: DesktopBrowserBridgeControl | null = null
@@ -24,6 +25,14 @@ export function resetDesktopBrowserBridgeEnvironment(environmentId: string): voi
     control?.resetEnvironment(environmentId)
   } catch (error) {
     console.warn('[desktop-browser-bridge] reset failed:', error)
+  }
+}
+
+export function disposeDesktopBrowserBridgeControl(): void {
+  try {
+    control?.dispose?.()
+  } catch (error) {
+    console.warn('[desktop-browser-bridge] dispose failed:', error)
   }
 }
 

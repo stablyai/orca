@@ -1,9 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { rpcClientForExecutionHost } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
-import {
-  structuredAgentSessionPaneKey,
-  structuredAgentSessionTabId
-} from '../../../src/shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKey } from '../../../src/shared/agent-session/view/structured-agent-session-projection'
 import {
   loadMobileAgentLaunchContext,
   newTabAgentOptionsFrom,
@@ -220,12 +217,7 @@ export function useConversationActions(
       }
       const outcome = launched.result.outcome
       const paneKey =
-        outcome.kind === 'structured'
-          ? structuredAgentSessionPaneKey(
-              structuredAgentSessionTabId(outcome.sessionId),
-              outcome.sessionId
-            )
-          : outcome.handle
+        outcome.kind === 'structured' ? chatPaneKey(outcome.sessionId) : outcome.handle
       actions.openWorktreeSession({ ...target.workspace, displayName: copy.untitled }, paneKey)
       data.onRefresh()
     })

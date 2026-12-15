@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { structuredAgentSessionPaneKey } from '../../../src/shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKey } from '../../../src/shared/agent-session/view/structured-agent-session-projection'
 import { getWorktreeRowIdentity } from '../worktree/row-presentation/worktree-host-row-identity'
 import { buildProjectConversations, readConversationHistory } from './project-conversations'
 import {
@@ -23,7 +23,7 @@ describe('conversation names and latest human previews', () => {
       const workspace = conversationWorkspace({
         agents: [
           conversationAgent({
-            paneKey: hasTab ? structuredAgentSessionPaneKey('tab', 'session') : 'chat-pane',
+            paneKey: hasTab ? chatPaneKey('session') : 'chat-pane',
             conversationName: 'Mobile navigation',
             taskTitle: 'Current work',
             prompt: 'Why does the list show my latest message?',
@@ -54,7 +54,7 @@ describe('conversation names and latest human previews', () => {
     const workspace = conversationWorkspace({
       agents: [
         conversationAgent({
-          paneKey: structuredAgentSessionPaneKey('tab', 'session'),
+          paneKey: chatPaneKey('session'),
           prompt: 'Another request'
         })
       ]

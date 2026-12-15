@@ -1,6 +1,6 @@
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
 import { revokeCustomPetBlobUrl } from '../../../components/pet/pet-blob-cache'
-import { DEFAULT_PET_ID } from '../../../components/pet/pet-models'
+import { DEFAULT_PET_ID } from '../../../components/pet/pet-model-ids'
 import {
   PET_SIZE_DEFAULT,
   PET_SIZE_MAX,
@@ -9,6 +9,8 @@ import {
 } from '../../../../../shared/pets/pet-types'
 import { clampPetSize } from './ui-slice-hydration-sanitizers'
 import { readPersistedFloatingTerminalPanelViewState } from '../../../components/floating-terminal/state/floating-terminal-panel-view-state'
+import { MAIN_WINDOW_KEY } from '../../../../../shared/window-ownership/window-claims'
+import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-client'
 
 export function createUiSurfaceActions(set: UISliceSet, _get: UISliceGet): Partial<UISlice> {
   return {
@@ -200,11 +202,18 @@ export function createUiSurfaceActions(set: UISliceSet, _get: UISliceGet): Parti
           ? state
           : { floatingWorkspacePath: path || null }
       ),
-    // Restore floating panel size/open state to avoid reopen/remaximize reflow of live TUI buffers (floating-terminal-panel-view-state).
-    floatingWorkspacePanelOpen: readPersistedFloatingTerminalPanelViewState()?.open === true,
+    // Restore floating panel size/open state only in the main window so secondary windows never boot with a duplicate overlay (W11).
+    floatingWorkspacePanelOpen:
+      currentWindowKey() === MAIN_WINDOW_KEY &&
+      readPersistedFloatingTerminalPanelViewState()?.open === true,
     setFloatingWorkspacePanelOpen: (open) =>
       set((state) =>
         state.floatingWorkspacePanelOpen === open ? state : { floatingWorkspacePanelOpen: open }
-      )
+      ),
+    floatingWorkspaceEnabledForWindow: false,
+    openFloatingWorkspaceForWindow: () =>
+      set({ floatingWorkspaceEnabledForWindow: true, floatingWorkspacePanelOpen: true }),
+    hideFloatingWorkspaceForWindow: () =>
+      set({ floatingWorkspaceEnabledForWindow: false, floatingWorkspacePanelOpen: false })
   }
 }

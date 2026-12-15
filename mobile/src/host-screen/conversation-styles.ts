@@ -1,7 +1,7 @@
 import { themedStyleSheet } from '../theme/themed-styles'
-import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import { radii, spacing, typography } from '../theme/mobile-theme'
 
-export const conversationStyles = themedStyleSheet(() => ({
+export const conversationStylesSheet = themedStyleSheet((colors) => ({
   container: { flex: 1, backgroundColor: colors.bgBase },
   header: {
     flexDirection: 'row',

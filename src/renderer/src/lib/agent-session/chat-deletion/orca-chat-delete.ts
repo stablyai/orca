@@ -8,12 +8,10 @@ import { persistConfirmationSkipPreference } from '@/components/dismiss/confirma
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
-import {
-  getRuntimeEnvironmentRevision,
-  resolveContinuedRuntimeEnvironmentRevision
-} from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { resolveContinuedRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
+import { pairingEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStore } from '@/store'
 import {
@@ -22,7 +20,7 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import {
   AGENT_SESSION_DELETE_RUNTIME_CAPABILITY,
-  type OrcaChatDeleteRefusal,
+  orcaChatDeleteRefusalText,
   type OrcaChatDeleteResult
 } from '../../../../../shared/agent-session/chat-deletion/orca-chat-delete'
 
@@ -47,19 +45,7 @@ function hostUpdateReason(hostLabel: string, t: Translate = translate): string {
 
 /** A group room's chats carry the room's messages, so Session History doesn't delete them. */
 export function orcaChatGroupDeleteReason(t: Translate = translate): string {
-  return t('chats.delete.groupRoom', "A group room's chat can't be deleted")
-}
-
-function refusalText(reason: OrcaChatDeleteRefusal): string {
-  if (reason === 'group') {
-    return orcaChatGroupDeleteReason()
-  }
-  if (reason === 'home') {
-    return translate('chats.delete.home', "A managed agent's Home Chat can't be deleted")
-  }
-  return reason === 'workers'
-    ? translate('chats.delete.workerOwed', 'An orchestration still waits on this chat')
-    : translate('chats.delete.failed', "Couldn't delete the chat")
+  return orcaChatDeleteRefusalText(t, 'group')
 }
 
 /** Why the host can't delete chats: an older paired server. Null while unknown, so a click asks. */
@@ -87,9 +73,10 @@ export function useDeleteOrcaChat(): (target: OrcaChatDeleteTarget) => Promise<b
       }
       // Pinned before the prompt: a re-pair while it is open must not receive the delete.
       const pairingRevision = environmentId
-        ? target.pairingRevision !== undefined
-          ? resolveContinuedRuntimeEnvironmentRevision(environmentId, target.pairingRevision)
-          : getRuntimeEnvironmentRevision(environmentId)
+        ? resolveContinuedRuntimeEnvironmentRevision(
+            pairingEnvironmentId(environmentId),
+            target.pairingRevision
+          )
         : undefined
       if (environmentId && pairingRevision === undefined) {
         // No pairing to pin (the row's was replaced by another machine, or none is known yet).
@@ -113,7 +100,7 @@ export function useDeleteOrcaChat(): (target: OrcaChatDeleteTarget) => Promise<b
           description: hostLabel
             ? translate(
                 'chats.delete.descriptionHost',
-                "It's deleted permanently from {{host}}. This can't be undone.",
+                "Removes this chat from {{host}}. This can't be undone.",
                 { host: hostLabel }
               )
             : translate('chats.delete.undone', "This can't be undone."),
@@ -148,7 +135,7 @@ export function useDeleteOrcaChat(): (target: OrcaChatDeleteTarget) => Promise<b
         if (result.outcome === 'deleted' || result.reason === 'not-found') {
           return true
         }
-        toast.error(refusalText(result.reason))
+        toast.error(orcaChatDeleteRefusalText(translate, result.reason))
       } catch {
         toast.error(translate('chats.delete.failed', "Couldn't delete the chat"))
       }

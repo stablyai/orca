@@ -9,10 +9,20 @@ const SEAM_PRESENTATION_FIELDS = [
   'ptyIdsByTabId',
   'terminalLayoutsByTabId',
   'runtimePaneTitlesByTabId',
+  'pendingStartupByTabId',
   'tabsByWorktree',
-  'unifiedTabsByWorktree'
+  'unifiedTabsByWorktree',
+  'groupsByWorktree',
+  'layoutByWorktree',
+  'activeGroupIdByWorktree'
 ] as const
 export type PresentationRecordKey = (typeof SEAM_PRESENTATION_FIELDS)[number]
+export type PresentationWorktreeRecordKey =
+  | 'tabsByWorktree'
+  | 'unifiedTabsByWorktree'
+  | 'groupsByWorktree'
+  | 'layoutByWorktree'
+  | 'activeGroupIdByWorktree'
 type PresentationValue<K extends PresentationRecordKey> = NonNullable<
   WebSessionTabsSyncState[K]
 >[string]
@@ -27,8 +37,12 @@ const draftFactories: {
   ptyIdsByTabId: recordDraft,
   terminalLayoutsByTabId: recordDraft,
   runtimePaneTitlesByTabId: recordDraft,
+  pendingStartupByTabId: recordDraft,
   tabsByWorktree: tabBucketDraft,
-  unifiedTabsByWorktree: tabBucketDraft
+  unifiedTabsByWorktree: tabBucketDraft,
+  groupsByWorktree: recordDraft,
+  layoutByWorktree: recordDraft,
+  activeGroupIdByWorktree: recordDraft
 }
 export type PresentationRecordDrafts = Partial<{
   [K in PresentationRecordKey]: RecordDraft<PresentationValue<K>>
@@ -55,7 +69,7 @@ export function presentationRecordDraft<K extends PresentationRecordKey>(
   return draft
 }
 
-export function withWorktreeTabEntry<K extends 'tabsByWorktree' | 'unifiedTabsByWorktree'>(
+export function withWorktreeTabEntry<K extends PresentationWorktreeRecordKey>(
   state: WebSessionTabsSyncState,
   key: K,
   worktreeId: string,
