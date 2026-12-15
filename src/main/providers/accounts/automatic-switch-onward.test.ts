@@ -580,6 +580,19 @@ describe('automatic-switch-onward invariants', () => {
       stop: false
     })
 
+    expect(
+      isSignedOutContinueBlockedOnHost(
+        { ...settings, automaticAccountSwitching: true },
+        'antigravity',
+        ANTIGRAVITY_AUTH_ACCOUNT_IDS.geminiApiKey,
+        0,
+        NOW,
+        'acct-2',
+        cutId,
+        'quota'
+      )
+    ).toBe(false)
+
     // Null selection stays blocked for non-auth causes; rollback aborts if handledCuts changed concurrently.
     expect(
       isSignedOutContinueBlockedOnHost(
