@@ -42,9 +42,14 @@ export abstract class RuntimeAgentStatusSources extends OrcaRuntimeWithTerminalD
     const status = this.authoritativeWindowId
       ? windowStatusReplicaPool(this).get(paneKey)
       : undefined
-    return status?.row?.modelSwitchCommand &&
-      this.getAgentProviderSessionRowsForPaneFn?.(paneKey).length === 0
-      ? { row: { ...status.row, modelSwitchCommand: undefined } }
+    const row = status?.row
+    if (!row?.modelSwitchCommand) {
+      return status
+    }
+    const rows = this.getAgentProviderSessionRowsForPaneFn?.(paneKey)
+    // A resume-only row outlives the agent, so only a status row proves it can still switch.
+    return rows && !rows.some((hookRow) => hookRow.providerSessionOnly !== true)
+      ? { row: { ...row, modelSwitchCommand: undefined } }
       : status
   }
 
