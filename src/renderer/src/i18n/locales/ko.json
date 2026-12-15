@@ -13443,12 +13443,8 @@
         },
         "providerAccountScope": {
           "remoteServer": "원격 서버: {{value0}}",
-          "remoteServerRateLimit": "{{value0}} API 예산은 이 원격 서버의 CLI에서 가져옵니다. 다른 호스트의 예산을 보려면 설정 상단의 호스트 메뉴에서 선택하세요.",
-          "localRateLimit": "{{value0}} API 예산은 이 데스크톱 클라이언트의 CLI에서 가져옵니다. 서버의 예산을 보려면 설정 상단의 호스트 메뉴에서 선택하세요.",
           "remoteServerCredentialsDefaultHost": "이 공급자의 자격 증명과 계정 확인은 이 원격 서버에서 관리합니다. 다른 호스트를 사용하려면 설정 > 원격 Orca 서버에서 기본 호스트를 변경하세요.",
-          "localCredentialsDefaultHost": "이 공급자의 자격 증명과 계정 확인은 이 데스크톱 클라이언트에서 관리합니다. 서버를 사용하려면 설정 > 원격 Orca 서버에서 기본 호스트를 변경하세요.",
-          "remoteServerIntegration": "이 계정은 이 원격 서버에 저장되어 있으며 여기에서의 변경 사항은 해당 서버에 적용됩니다. 설정 상단의 호스트 메뉴에서 다른 호스트를 선택하세요.",
-          "localIntegration": "이 계정은 이 데스크톱 클라이언트에 저장되어 있습니다. 다른 서버의 계정을 보려면 설정 상단의 호스트 메뉴에서 서버를 선택하세요."
+          "localCredentialsDefaultHost": "이 공급자의 자격 증명과 계정 확인은 이 데스크톱 클라이언트에서 관리합니다. 서버를 사용하려면 설정 > 원격 Orca 서버에서 기본 호스트를 변경하세요."
         },
         "settingOwnership": {
           "clientDefault": "클라이언트 기본값",
@@ -21208,13 +21204,7 @@
         "dismiss": "확인"
       },
       "LinuxPackageInstallRecoveryCard": {
-        "e3de29c86a": "패키지 표시",
-        "55c86654b7": "설치 명령 복사",
-        "53e1559f99": "수동 설치 필요",
-        "a7ac6ec78b": "Orca가 시스템 패키지를 다운로드했습니다. 터미널에서 업데이트를 완료하기 전에 Orca를 종료하세요.",
-        "82c6dbea00": "명령을 복사하고 Orca를 종료한 다음 Orca가 설치된 컴퓨터의 시스템 터미널에서 실행하세요. 명령이 끝나면 Orca를 다시 여세요.",
         "53c4b8e148": "사용 가능한 인증 에이전트가 권한 있는 설치 요청에 응답하지 않았습니다.",
-        "c732bcbf8f": "패키지를 확인하는 중...",
         "aa57fa4f80": "명령이 복사되었습니다. Orca를 종료하고 시스템 터미널에서 실행하여 {{value0}}을 설치한 다음 Orca를 다시 엽니다.",
         "b7e7c5bc95": "Orca는 이 명령을 빌드하는 순간 릴리스 메타데이터와 비교하여 다운로드한 파일을 확인합니다. 시스템 패키지 자체는 서명 확인을 거치지 않으며 Orca는 해당 시점 이후의 파일을 보증할 수 없습니다."
       },
@@ -24153,8 +24143,7 @@
         "notHeld": "다시 보낼 수 없음"
       },
       "needsYou": {
-        "tag": "확인 필요",
-        "open": "열기"
+        "tag": "확인 필요"
       },
       "botFold": {
         "count": "업데이트 {{count}}개",
@@ -25623,7 +25612,6 @@
           "stopAgentInWorkspaceTitle": "“{{name}}”의 에이전트를 중지할까요?",
           "stopRunningCommandTitle": "실행 중인 명령을 중지할까요?",
           "agentWorkStops": "현재 작업이 중지되며 다시 시작되지 않습니다.",
-          "sleepWorkspaceInstead": "워크스페이스 절전",
           "stopAgentSentence": "에이전트 중지",
           "stopAndClose": "중지하고 닫기"
         }
@@ -34448,7 +34436,10 @@
         "invalidCredentials": "{{service}}에서 해당 자격 증명을 수락하지 않았습니다. App ID, App Secret 및 리전을 확인하세요.",
         "denied": "{{service}}에서 로그인이 취소되었습니다. 다시 스캔하거나 수동으로 설정하세요.",
         "qrDenied": "{{service}}에서 로그인이 취소되었습니다.",
-        "qrGeneric": "{{service}}에 연결하지 못했습니다."
+        "qrGeneric": "{{service}}에 연결하지 못했습니다.",
+        "appAlreadyLinkedHost": "이 {{service}} 앱은 이미 {{host}}에 연결되어 있습니다. 그곳에서 연결을 해제하거나 별도의 앱을 사용하세요.",
+        "appAlreadyLinkedLocal": "이 {{service}} 앱은 이미 이 컴퓨터에 연결되어 있습니다. 먼저 연결을 해제하거나 별도의 앱을 사용하세요.",
+        "appAlreadyLinked": "이 {{service}} 앱은 이미 다른 컴퓨터에 연결되어 있습니다. 그곳에서 연결을 해제하거나 별도의 앱을 사용하세요."
       },
       "whoCanAsk": {
         "searchIn": "{{org}}에서 사람 검색",
@@ -34602,20 +34593,26 @@
       "sameOwner": "이 Mac의 계정과 다른 주소를 사용하세요."
     },
     "homeAgentSwitch": {
-      "continuesOn": "이 홈 채팅은 이 컴퓨터의 {{agent}} 계정을 사용하여 {model}에서 계속됩니다",
-      "changes": "변경 사항",
-      "default": "자동화, 새 Slack 스레드, 둘러보기, 메모리 관리 및 새 사이드 채팅에서 봇의 기본 에이전트가 됩니다",
-      "staysSame": "유지되는 항목",
-      "kept": "이 대화, 메모리, 스킬, 도구 및 항목",
-      "others": "다른 채팅과 Slack 스레드는 기존 에이전트를 유지합니다",
-      "continuesOnRemote": "이 홈 채팅은 해당 컴퓨터의 {{agent}} 계정을 사용하여 {model}에서 계속됩니다",
       "title": "{{name}}을(를) {{agent}}(으)로 전환할까요?",
-      "action": "{{agent}}(으)로 전환"
+      "action": "{{agent}}(으)로 전환",
+      "body": "이 채팅, 새 채팅, 자동화는 {{agent}}을(를) 사용합니다. 다른 채팅과 Slack 스레드는 변경되지 않습니다."
     },
     "followUpsChangeNotice": {
-      "title": "변경: 봇이 메시지를 더 빨리 읽습니다",
-      "undo": "실행 취소",
-      "undone": "봇이 작업을 마칠 때까지 기다립니다"
+      "title": "새 기능: 봇이 메시지를 더 빨리 읽습니다",
+      "details": "자세히"
+    },
+    "followUpsChangeDialog": {
+      "title": "작업 중인 봇에게 보내는 메시지",
+      "description": "봇이 작업 중일 때 보낸 메시지가 어떻게 처리되는지 알아보세요.",
+      "steerTitle": "다음 단계에서 처리",
+      "steerTag": "새 기본값",
+      "steerDescription": "수정 사항이 더 빨리 반영됩니다. 봇이 작업 도중 방향을 바꿀 수 있습니다.",
+      "queueTitle": "작업이 끝날 때까지 대기",
+      "queueTag": "이전 방식",
+      "queueDescription": "현재 작업은 중단되지 않으며 메시지는 순서대로 대기합니다.",
+      "footnote": "Slack 메시지에는 영향을 주지 않습니다. 설정 › 봇에서 언제든지 변경할 수 있습니다.",
+      "usePrevious": "이전 방식 사용",
+      "keepNew": "새 기본값 유지"
     },
     "chatAgentSwitch": {
       "thisChatOnly": "이 채팅만",

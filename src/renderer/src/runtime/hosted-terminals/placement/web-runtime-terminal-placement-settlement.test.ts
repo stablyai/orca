@@ -151,3 +151,102 @@ it.each([
     }
   }
 )
+
+it('activates the second tab on rapid double create in a frame-drawn workspace', async () => {
+  setFrameDrawnServerWorkspaces(environmentId, new Set([worktreeId]))
+  const first = webTerminalMirroredTabId('first')
+  const second = webTerminalMirroredTabId('second')
+  const tab = (id: string) =>
+    makeUnifiedTab({ id, groupId: 'left', worktreeId, contentType: 'terminal' })
+  const baseTabs = [tab(old)]
+  useAppStore.setState({
+    activeWorktreeId: worktreeId,
+    groupsByWorktree: {
+      [worktreeId]: [{ id: 'left', worktreeId, activeTabId: old, tabOrder: [old] }]
+    },
+    unifiedTabsByWorktree: { [worktreeId]: baseTabs }
+  })
+  useAppStore.getState().focusGroup(worktreeId, 'left')
+  let count = 0
+  const call = async () => ({
+    ok: true,
+    result: { tab: { id: ++count === 1 ? 'first' : 'second' } }
+  })
+  vi.stubGlobal('window', { api: { runtimeEnvironments: { call } } })
+
+  const p1 = createWebRuntimeSessionTerminalResult({
+    environmentId,
+    worktreeId,
+    selectWorktree: false,
+    activate: true,
+    targetGroupId: 'left'
+  })
+  const p2 = createWebRuntimeSessionTerminalResult({
+    environmentId,
+    worktreeId,
+    selectWorktree: false,
+    activate: true,
+    targetGroupId: 'left'
+  })
+  // Layout frames draw both tabs before settlement resolves.
+  useAppStore.setState((state) => ({
+    unifiedTabsByWorktree: { [worktreeId]: [...baseTabs, tab(first), tab(second)] },
+    groupsByWorktree: {
+      [worktreeId]: state.groupsByWorktree[worktreeId].map((group) => ({
+        ...group,
+        tabOrder: [...group.tabOrder, first, second]
+      }))
+    }
+  }))
+
+  await Promise.all([p1, p2])
+  const state = useAppStore.getState()
+  expect(state.groupsByWorktree[worktreeId][0].activeTabId).toBe(second)
+  expect(state.activeTabId).toBe(second)
+  expect(state.activeTabType).toBe('terminal')
+})
+
+it('updates activeTabType and activeTabId when creating without targetGroupId from a browser tab', async () => {
+  setFrameDrawnServerWorkspaces(environmentId, new Set([worktreeId]))
+  const page = makeUnifiedTab({ id: 'page', groupId: 'left', worktreeId, contentType: 'browser' })
+  const terminal = makeUnifiedTab({
+    id: created,
+    groupId: 'left',
+    worktreeId,
+    contentType: 'terminal'
+  })
+  useAppStore.setState({
+    activeWorktreeId: worktreeId,
+    groupsByWorktree: {
+      [worktreeId]: [{ id: 'left', worktreeId, activeTabId: 'page', tabOrder: ['page'] }]
+    },
+    unifiedTabsByWorktree: { [worktreeId]: [page] }
+  })
+  useAppStore.getState().focusGroup(worktreeId, 'left')
+  expect(useAppStore.getState().activeTabType).toBe('browser')
+  const call = async () => ({ ok: true, result: { tab: { id: 'new' } } })
+  vi.stubGlobal('window', { api: { runtimeEnvironments: { call } } })
+
+  const pending = createWebRuntimeSessionTerminalResult({
+    environmentId,
+    worktreeId,
+    selectWorktree: false,
+    activate: true
+  })
+  useAppStore.setState((state) => ({
+    unifiedTabsByWorktree: { [worktreeId]: [page, terminal] },
+    groupsByWorktree: {
+      [worktreeId]: state.groupsByWorktree[worktreeId].map((group) => ({
+        ...group,
+        tabOrder: [...group.tabOrder, created]
+      }))
+    }
+  }))
+
+  expect((await pending).outcome.status).toBe('created')
+  const state = useAppStore.getState()
+  expect(state.groupsByWorktree[worktreeId][0].activeTabId).toBe(created)
+  expect(state.activeTabType).toBe('terminal')
+  expect(state.activeTabTypeByWorktree[worktreeId]).toBe('terminal')
+  expect(state.activeTabId).toBe(created)
+})

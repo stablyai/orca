@@ -13660,12 +13660,8 @@
         },
         "providerAccountScope": {
           "remoteServer": "Servidor remoto: {{value0}}",
-          "remoteServerRateLimit": "El presupuesto de API de {{value0}} se obtiene de la CLI en este servidor remoto. Elige otro host en el menú Host de la parte superior de Ajustes para ver su presupuesto.",
-          "localRateLimit": "El presupuesto de API de {{value0}} se obtiene de la CLI en este cliente de escritorio. Elige un servidor en el menú Host de la parte superior de Ajustes para ver su presupuesto.",
           "remoteServerCredentialsDefaultHost": "Las credenciales y comprobaciones de cuenta de este proveedor pertenecen a este servidor remoto. Para usar otro host, cambia el host predeterminado en Ajustes > Servidores remotos de Orca.",
-          "localCredentialsDefaultHost": "Las credenciales y comprobaciones de cuenta de este proveedor pertenecen a este cliente de escritorio. Para usar un servidor, cambia el host predeterminado en Ajustes > Servidores remotos de Orca.",
-          "remoteServerIntegration": "Esta cuenta está guardada en este servidor remoto y los cambios de aquí se aplican allí. Elige otro host en el menú Host en la parte superior de Configuración.",
-          "localIntegration": "Esta cuenta está guardada en este cliente de escritorio. Elige un servidor en el menú Host en la parte superior de Configuración para ver su cuenta."
+          "localCredentialsDefaultHost": "Las credenciales y comprobaciones de cuenta de este proveedor pertenecen a este cliente de escritorio. Para usar un servidor, cambia el host predeterminado en Ajustes > Servidores remotos de Orca."
         },
         "settingOwnership": {
           "clientDefault": "Predeterminado del cliente",
@@ -21647,13 +21643,7 @@
         "dismiss": "Entendido"
       },
       "LinuxPackageInstallRecoveryCard": {
-        "e3de29c86a": "Mostrar paquete",
-        "55c86654b7": "Copiar comando de instalación",
-        "53e1559f99": "Se requiere instalación manual",
-        "a7ac6ec78b": "Orca descargó el paquete del sistema. Cierra Orca antes de finalizar la actualización desde un terminal.",
-        "82c6dbea00": "Copia el comando, cierra Orca y ejecútalo en un terminal del sistema en el equipo donde está instalado Orca. Vuelve a abrir Orca cuando termine.",
         "53c4b8e148": "Ningún agente de autenticación utilizable respondió a la solicitud de instalación con privilegios.",
-        "c732bcbf8f": "Comprobando el paquete...",
         "aa57fa4f80": "Comando copiado. Cierra Orca, ejecútalo en un terminal del sistema para instalar {{value0}} y vuelve a abrir Orca.",
         "b7e7c5bc95": "Orca comprueba el archivo descargado con los metadatos de la versión en el momento en que crea este comando. El paquete del sistema en sí no tiene verificación de firma, y Orca no puede responder por el archivo después de ese punto."
       },
@@ -24445,8 +24435,7 @@
         "notHeld": "No se pudo volver a enviar"
       },
       "needsYou": {
-        "tag": "Te necesita",
-        "open": "Abrir"
+        "tag": "Te necesita"
       },
       "botFold": {
         "count": "{{count}} actualizaciones",
@@ -26066,7 +26055,6 @@
           "stopAgentInWorkspaceTitle": "¿Detener el agente de «{{name}}»?",
           "stopRunningCommandTitle": "¿Detener el comando en ejecución?",
           "agentWorkStops": "Su trabajo actual se detiene y no se reanudará.",
-          "sleepWorkspaceInstead": "Sleep Workspace",
           "stopAgentSentence": "Detener agente",
           "stopAndClose": "Detener y cerrar"
         }
@@ -35049,7 +35037,10 @@
         "invalidCredentials": "{{service}} no aceptó esas credenciales. Revisa el App ID, el App Secret y la región.",
         "denied": "Se canceló el inicio de sesión en {{service}}. Escanea de nuevo o configúralo manualmente.",
         "qrDenied": "Se canceló el inicio de sesión en {{service}}.",
-        "qrGeneric": "No se pudo conectar con {{service}}."
+        "qrGeneric": "No se pudo conectar con {{service}}.",
+        "appAlreadyLinkedHost": "Esta aplicación de {{service}} ya está conectada en {{host}}. Desconéctala allí o usa una aplicación diferente.",
+        "appAlreadyLinkedLocal": "Esta aplicación de {{service}} ya está conectada en este equipo. Desconéctala primero o usa una aplicación diferente.",
+        "appAlreadyLinked": "Esta aplicación de {{service}} ya está conectada en otro equipo. Desconéctala allí o usa una aplicación diferente."
       },
       "whoCanAsk": {
         "searchIn": "Buscar personas en {{org}}",
@@ -35209,20 +35200,26 @@
       "sameOwner": "Usa una dirección distinta a la de las cuentas de este Mac."
     },
     "homeAgentSwitch": {
-      "continuesOn": "Este Home Chat continúa en {model}, usando la cuenta de {{agent}} de este equipo",
-      "changes": "Cambios",
-      "default": "Pasa a ser el predeterminado del bot para automatizaciones, nuevos hilos de Slack, Revisión, Mantenimiento de la memoria y nuevos chats laterales",
-      "staysSame": "Se mantiene igual",
-      "kept": "Esta conversación, memoria, habilidades, herramientas y elementos",
-      "others": "Otros chats e hilos de Slack conservan su agente",
-      "continuesOnRemote": "Este Home Chat continúa en {model}, usando la cuenta de {{agent}} de su equipo",
       "title": "¿Cambiar {{name}} a {{agent}}?",
-      "action": "Cambiar a {{agent}}"
+      "action": "Cambiar a {{agent}}",
+      "body": "Este chat, los chats nuevos y las automatizaciones usarán {{agent}}. Los demás chats y los hilos de Slack no cambiarán."
     },
     "followUpsChangeNotice": {
-      "title": "Cambio: los bots te leen antes",
-      "undo": "Deshacer",
-      "undone": "Los bots esperarán hasta terminar"
+      "title": "Nuevo: los bots te leen antes",
+      "details": "Detalles"
+    },
+    "followUpsChangeDialog": {
+      "title": "Mensajes a un bot ocupado",
+      "description": "¿Qué ocurre cuando envías un mensaje mientras el bot trabaja?",
+      "steerTitle": "Leer en el siguiente paso",
+      "steerTag": "Nueva opción predeterminada",
+      "steerDescription": "Las correcciones llegan antes. El bot puede cambiar de rumbo durante la tarea.",
+      "queueTitle": "Esperar a que termine",
+      "queueTag": "Anterior",
+      "queueDescription": "La tarea actual continúa sin interrupciones y tu mensaje espera su turno.",
+      "footnote": "No afecta a los mensajes de Slack. Puedes cambiarlo en cualquier momento en Ajustes › Bots.",
+      "usePrevious": "Usar la opción anterior",
+      "keepNew": "Mantener la nueva opción"
     },
     "chatAgentSwitch": {
       "thisChatOnly": "Solo este chat",

@@ -13443,12 +13443,8 @@
         },
         "providerAccountScope": {
           "remoteServer": "远程服务器：{{value0}}",
-          "remoteServerRateLimit": "{{value0}} API 额度从这台远程服务器上的 CLI 获取，要查看其他主机的额度，请在“设置”顶部的主机菜单中选择",
-          "localRateLimit": "{{value0}} API 额度从这台桌面客户端上的 CLI 获取，要查看服务器的额度，请在“设置”顶部的主机菜单中选择",
           "remoteServerCredentialsDefaultHost": "此提供商的凭据和账户检查由此远程服务器管理。若要使用其他主机，请在“设置 > 远程 Orca 服务器”中更改默认主机。",
-          "localCredentialsDefaultHost": "此提供商的凭据和账户检查由此桌面客户端管理。若要使用服务器，请在“设置 > 远程 Orca 服务器”中更改默认主机。",
-          "remoteServerIntegration": "此账户保存在该远程服务器上，此处的更改会在该服务器上生效。可在设置顶部的主机菜单中选择其他主机。",
-          "localIntegration": "此账户保存在此桌面客户端上。请在设置顶部的主机菜单中选择服务器以查看其账户。"
+          "localCredentialsDefaultHost": "此提供商的凭据和账户检查由此桌面客户端管理。若要使用服务器，请在“设置 > 远程 Orca 服务器”中更改默认主机。"
         },
         "settingOwnership": {
           "clientDefault": "客户端默认",
@@ -21208,13 +21204,7 @@
         "dismiss": "知道了"
       },
       "LinuxPackageInstallRecoveryCard": {
-        "e3de29c86a": "显示软件包",
-        "55c86654b7": "复制安装命令",
-        "53e1559f99": "自动安装失败",
-        "a7ac6ec78b": "Orca 已下载更新，但无法自动安装系统包",
-        "82c6dbea00": "复制命令，在安装 Orca 的电脑上的系统终端中运行，完成后退出并重新打开 Orca 以运行新版本",
         "53c4b8e148": "没有可用的身份验证代理响应特权安装请求",
-        "c732bcbf8f": "正在检查软件包...",
         "aa57fa4f80": "命令已复制，在系统终端中运行以安装 {{value0}}，然后退出并重新打开 Orca",
         "b7e7c5bc95": "Orca 在构建此命令时会对照发布元数据检查下载的文件，系统包本身不做签名校验，此后 Orca 无法为该文件背书"
       },
@@ -24050,8 +24040,7 @@
         "notHeld": "无法重新发送"
       },
       "needsYou": {
-        "tag": "需要你",
-        "open": "打开"
+        "tag": "需要你"
       },
       "botFold": {
         "count": "{{count}} 条更新",
@@ -25600,7 +25589,6 @@
           "stopAgentInWorkspaceTitle": "要停止“{{name}}”中的智能体吗？",
           "stopRunningCommandTitle": "要停止正在运行的命令吗？",
           "agentWorkStops": "当前的工作会停止，且不会继续",
-          "sleepWorkspaceInstead": "休眠工作区",
           "stopAgentSentence": "停止智能体",
           "stopAndClose": "停止并关闭"
         }
@@ -34369,7 +34357,10 @@
         "invalidCredentials": "{{service}} 未接受这些凭据。请检查 App ID、App Secret 和地区。",
         "denied": "已在 {{service}} 中取消登录。请重新扫码或手动设置。",
         "qrDenied": "已在 {{service}} 中取消登录。",
-        "qrGeneric": "无法连接到 {{service}}。"
+        "qrGeneric": "无法连接到 {{service}}。",
+        "appAlreadyLinkedHost": "此 {{service}} 应用已在 {{host}} 上连接。请先在那里断开连接，或使用单独的应用。",
+        "appAlreadyLinkedLocal": "此 {{service}} 应用已在此电脑上连接。请先断开连接，或使用单独的应用。",
+        "appAlreadyLinked": "此 {{service}} 应用已在另一台电脑上连接。请先在那里断开连接，或使用单独的应用。"
       },
       "whoCanAsk": {
         "searchIn": "搜索 {{org}} 中的用户",
@@ -34523,20 +34514,26 @@
       "sameOwner": "请使用与这台 Mac 上账户不同的地址。"
     },
     "homeAgentSwitch": {
-      "continuesOn": "此主聊天将使用本机上的 {{agent}} 账户，在 {model} 上继续",
-      "changes": "变更内容",
-      "default": "成为该 bot 在自动化、新 Slack 话题、巡视、记忆维护和新支线聊天中的默认智能体",
-      "staysSame": "保持不变",
-      "kept": "当前对话、记忆、技能、工具和事项",
-      "others": "其他聊天和 Slack 话题仍保留各自的智能体",
-      "continuesOnRemote": "此主聊天将使用其所在电脑的 {{agent}} 账户，在 {model} 上继续",
       "title": "将 {{name}} 切换到 {{agent}}？",
-      "action": "切换到 {{agent}}"
+      "action": "切换到 {{agent}}",
+      "body": "此聊天、新聊天和自动化将使用 {{agent}}。其他聊天和 Slack 话题不会改变。"
     },
     "followUpsChangeNotice": {
-      "title": "变更：机器人会更早读取消息",
-      "undo": "撤销",
-      "undone": "机器人将等到完成后再读取"
+      "title": "新变化：机器人会更早读取消息",
+      "details": "详情"
+    },
+    "followUpsChangeDialog": {
+      "title": "给正在工作的机器人发消息",
+      "description": "机器人正在工作时，你发的新消息会如何处理？",
+      "steerTitle": "在下一步处理",
+      "steerTag": "新的默认方式",
+      "steerDescription": "机器人能更快收到更正，也可能在任务中途改变方向。",
+      "queueTitle": "等待任务完成",
+      "queueTag": "原来的方式",
+      "queueDescription": "当前任务不会中断，新消息会排队等待。",
+      "footnote": "Slack 消息不受影响。你可以随时在「设置 › 机器人」中更改此选项。",
+      "usePrevious": "恢复原来的方式",
+      "keepNew": "保留新默认方式"
     },
     "chatAgentSwitch": {
       "thisChatOnly": "仅限此聊天",

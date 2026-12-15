@@ -1,46 +1,87 @@
 import { useEffect, useSyncExternalStore } from 'react'
-import { X } from 'lucide-react'
+import { InfoIcon, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { useTranslate } from '@/i18n/use-translate'
-import { useBotsEnabled, subscribeToBotCatalog } from '@/lib/bot-catalog'
-import { isBotHostListingHydrated, readBots, readKnownNoBot } from '@/lib/bot-catalog-snapshot'
+import { useBots, useBotsEnabled, subscribeToBotCatalog } from '@/lib/bot-catalog'
+import { isBotHostListingHydrated, readKnownNoBot } from '@/lib/bot-catalog-snapshot'
+import { selectWorkspaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import { appStoreActions } from '@/store/actions'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { openBotFollowUpsChangeDialog } from './bot-follow-ups-change-dialog-state'
+import { resolveWorkspaceAgent } from '../../../../shared/bots/workspace-agent-resolution'
 
 const idle = () => () => {}
-const existingBots = () =>
-  readBots().length > 0 ? true : isBotHostListingHydrated() && readKnownNoBot() ? false : null
+const knownEmpty = () => isBotHostListingHydrated() && readKnownNoBot()
 
 const NOTICE_TOAST_ID = 'bot-follow-ups-change-notice'
 
-function BotFollowUpsChangeToast({ toastId }: { toastId: string | number }): React.JSX.Element {
-  const t = useTranslate()
-  const undo = (): void => {
-    toast.dismiss(toastId)
-    appStoreActions
-      .updateSettings({ botFollowUps: 'queue' })
-      .then(() =>
-        toast.success(t('bots.followUpsChangeNotice.undone', 'Bots will wait until done'))
+function useBotPageShown(enabled: boolean): boolean {
+  const bots = useBots(enabled)
+  return useAppStoreFieldsWhen(
+    enabled,
+    [
+      'activeView',
+      'activeWorktreeId',
+      'activeWorkspaceExecutionHostId',
+      'activePendingCreationId',
+      'pendingWorktreeCreations'
+    ],
+    (state) => {
+      const { activeWorktreeId, activeWorkspaceExecutionHostId } = state
+      return (
+        activeWorktreeId !== null &&
+        selectWorkspaceShown(state, activeWorktreeId) &&
+        resolveWorkspaceAgent(
+          bots,
+          activeWorktreeId,
+          activeWorkspaceExecutionHostId ?? undefined
+        ) !== null
       )
-      .catch(console.error)
-  }
+    },
+    false
+  )
+}
+
+function BotFollowUpsChangeToast({
+  toastId,
+  scoped
+}: {
+  toastId: string | number
+  scoped: boolean
+}): React.JSX.Element {
+  const t = useTranslate()
+  const botPageShown = useBotPageShown(scoped)
+  useEffect(() => {
+    if (scoped && !botPageShown) {
+      toast.dismiss(toastId)
+    }
+  }, [scoped, botPageShown, toastId])
+
   return (
     <Card size="notice" data-toast-card className="w-(--width)">
       <div className="flex items-center gap-2.5 px-4 py-3.5 text-popover-foreground">
+        <InfoIcon className="size-4 shrink-0" aria-hidden="true" />
         <p className="min-w-0 flex-1 truncate text-sm font-medium">
-          {t('bots.followUpsChangeNotice.title', 'Changed: bots read follow-ups sooner')}
+          {t('bots.followUpsChangeNotice.title', 'New: bots read follow-ups sooner')}
         </p>
-        <Button size="sm" onClick={undo}>
-          {t('bots.followUpsChangeNotice.undo', 'Undo')}
+        <Button
+          size="sm"
+          onClick={() => {
+            toast.dismiss(toastId)
+            openBotFollowUpsChangeDialog()
+          }}
+        >
+          {t('bots.followUpsChangeNotice.details', 'Details')}
         </Button>
         {/* -mr-1.5 puts the glyph, not the hit box, 16px from the edge to match the left padding. */}
         <Button
           variant="ghost-muted"
           size="icon-xs"
           className="-mr-1.5"
+          data-close-button
           aria-label={t('common.close', 'Close')}
           onClick={() => toast.dismiss(toastId)}
         >
@@ -51,13 +92,16 @@ function BotFollowUpsChangeToast({ toastId }: { toastId: string | number }): Rea
   )
 }
 
-export function showBotFollowUpsChangeNotice(): void {
-  toast.custom((toastId) => <BotFollowUpsChangeToast toastId={toastId} />, {
-    id: NOTICE_TOAST_ID,
-    duration: Infinity,
-    closeButton: false,
-    unstyled: true
-  })
+export function showBotFollowUpsChangeNotice(mode: 'bot-page' | 'preview' = 'bot-page'): void {
+  toast.custom(
+    (toastId) => <BotFollowUpsChangeToast toastId={toastId} scoped={mode === 'bot-page'} />,
+    {
+      id: NOTICE_TOAST_ID,
+      duration: Infinity,
+      closeButton: false,
+      unstyled: true
+    }
+  )
 }
 
 /** Tells an owner who already has bots, once, that bots stopped queueing follow-ups. */
@@ -71,16 +115,17 @@ export function useBotFollowUpsChangeNotice(): void {
   )
   const enabled = useBotsEnabled()
   const due = !seen && unchosen && enabled && !isPairedWebClientWindow()
-  const hasBot = useSyncExternalStore(due ? subscribeToBotCatalog : idle, existingBots)
+  const noBots = useSyncExternalStore(due ? subscribeToBotCatalog : idle, knownEmpty)
+  const botPageShown = useBotPageShown(due)
 
   useEffect(() => {
-    if (!due || hasBot === null) {
+    if (!due || (!noBots && !botPageShown)) {
       return
     }
     // A first bot created after the upgrade shouldn't trigger a change notice.
     appStoreActions.markBotFollowUpsChangeNoticeSeen()
-    if (hasBot) {
+    if (botPageShown) {
       showBotFollowUpsChangeNotice()
     }
-  }, [due, hasBot])
+  }, [due, noBots, botPageShown])
 }

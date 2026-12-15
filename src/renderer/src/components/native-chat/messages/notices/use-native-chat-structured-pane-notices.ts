@@ -152,7 +152,7 @@ export function useNativeChatStructuredPaneNotices({
     agent: props.agent,
     wslDistro: continuation.view.wslDistro,
     launchFailure: provisionalLaunch.lifecycle === 'failed' ? provisionalLaunch.failure : null,
-    journalItems: controller.journalItems,
+    journalItems: controller.structureJournalItems,
     submissions: controller.submissions,
     deliveryNotices
   })

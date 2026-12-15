@@ -11694,12 +11694,8 @@
         },
         "providerAccountScope": {
           "remoteServer": "Servidor remoto: {{value0}}",
-          "remoteServerRateLimit": "O orçamento de API do {{value0}} é obtido da CLI neste servidor remoto. Use Configurações > Servidores Orca Remotos > Avançado para ver outro orçamento de runtime padrão.",
-          "localRateLimit": "O orçamento de API do {{value0}} é obtido da CLI neste cliente de desktop. Use Configurações > Servidores Orca Remotos > Avançado para ver orçamentos pertencentes ao servidor.",
           "remoteServerCredentialsDefaultHost": "As credenciais e as verificações de conta deste provedor são gerenciadas por este servidor remoto. Para usar outro host, altere o host padrão em Configurações > Servidores Orca Remotos.",
-          "localCredentialsDefaultHost": "As credenciais e as verificações de conta deste provedor são gerenciadas por este cliente de desktop. Para usar um servidor, altere o host padrão em Configurações > Servidores Orca Remotos.",
-          "remoteServerIntegration": "Esta conta está salva neste servidor remoto, e as alterações feitas aqui acontecem lá. Escolha outro host no menu Host na parte superior de Configurações.",
-          "localIntegration": "Esta conta está salva neste cliente desktop. Escolha um servidor no menu Host na parte superior de Configurações para ver a conta dele."
+          "localCredentialsDefaultHost": "As credenciais e as verificações de conta deste provedor são gerenciadas por este cliente de desktop. Para usar um servidor, altere o host padrão em Configurações > Servidores Orca Remotos."
         },
         "PluginVmRecipeConsentPreview": {
           "create": "Criar",
@@ -23428,13 +23424,7 @@
         "partialCoverageTitle": "Algumas equipes podem ser deixadas de fora deste filtro. Abra Filtros para detalhes."
       },
       "LinuxPackageInstallRecoveryCard": {
-        "e3de29c86a": "Mostrar Pacote",
-        "55c86654b7": "Copiar Comando de Instalação",
-        "53e1559f99": "Instalação Manual Necessária",
-        "a7ac6ec78b": "O Orca baixou o pacote do sistema. Encerre o Orca antes de terminar a atualização a partir de um terminal.",
-        "82c6dbea00": "Copie o comando, encerre o Orca, e execute-o em um terminal do sistema no computador onde o Orca está instalado. Reabra o Orca depois que terminar.",
         "53c4b8e148": "Nenhum agente de autenticação usável respondeu à solicitação de instalação privilegiada.",
-        "c732bcbf8f": "Verificando pacote...",
         "aa57fa4f80": "Comando copiado. Encerre o Orca, execute-o em um terminal do sistema para instalar {{value0}}, e depois reabra o Orca.",
         "b7e7c5bc95": "O Orca verifica o arquivo baixado em relação aos metadados do release no momento em que constrói este comando. O pacote do sistema em si não tem a assinatura verificada, e o Orca não pode garantir o arquivo depois desse ponto."
       },
@@ -26527,8 +26517,7 @@
         "notHeld": "Não foi possível enviar novamente"
       },
       "needsYou": {
-        "tag": "Precisa de você",
-        "open": "Abrir"
+        "tag": "Precisa de você"
       },
       "botFold": {
         "count": "{{count}} atualizações",
@@ -28015,7 +28004,6 @@
           "stopAgentInWorkspaceTitle": "Parar o agente em “{{name}}”?",
           "stopRunningCommandTitle": "Parar o comando em execução?",
           "agentWorkStops": "O trabalho atual para e não será retomado.",
-          "sleepWorkspaceInstead": "Suspender espaço de trabalho",
           "stopAgentSentence": "Parar agente",
           "stopAndClose": "Parar e fechar"
         }
@@ -34975,7 +34963,10 @@
         "invalidCredentials": "Essas credenciais não foram aceitas pelo {{service}}. Verifique o App ID, o App Secret e a região.",
         "denied": "O login foi cancelado no {{service}}. Escaneie novamente ou configure manualmente.",
         "qrDenied": "O login foi cancelado no {{service}}.",
-        "qrGeneric": "Não foi possível conectar ao {{service}}."
+        "qrGeneric": "Não foi possível conectar ao {{service}}.",
+        "appAlreadyLinkedHost": "Este app do {{service}} já está conectado em {{host}}. Desconecte-o lá ou use outro app.",
+        "appAlreadyLinkedLocal": "Este app do {{service}} já está conectado neste computador. Desconecte-o primeiro ou use outro app.",
+        "appAlreadyLinked": "Este app do {{service}} já está conectado em outro computador. Desconecte-o lá ou use outro app."
       },
       "whoCanAsk": {
         "searchIn": "Buscar pessoas em {{org}}",
@@ -35135,20 +35126,26 @@
       "sameOwner": "Use um endereço diferente das contas neste Mac."
     },
     "homeAgentSwitch": {
-      "continuesOn": "Este Home Chat continua no {model}, usando a conta {{agent}} deste computador",
-      "changes": "Alterações",
-      "default": "Torna-se o padrão do bot para automações, novas threads do Slack, Dar uma olhada, Manutenção da memória e novos chats paralelos",
-      "staysSame": "Permanece igual",
-      "kept": "Esta conversa, memória, skills, ferramentas e itens",
-      "others": "Outros chats e threads do Slack mantêm seu agente",
-      "continuesOnRemote": "Este Home Chat continua no {model}, usando a conta {{agent}} do computador dele",
       "title": "Trocar {{name}} para {{agent}}?",
-      "action": "Trocar para {{agent}}"
+      "action": "Trocar para {{agent}}",
+      "body": "Este chat, os novos chats e as automações usarão {{agent}}. Os outros chats e threads do Slack não mudarão."
     },
     "followUpsChangeNotice": {
-      "title": "Mudança: bots leem mais cedo",
-      "undo": "Desfazer",
-      "undone": "Os bots vão esperar até terminar"
+      "title": "Novo: bots leem mais cedo",
+      "details": "Detalhes"
+    },
+    "followUpsChangeDialog": {
+      "title": "Mensagens para um bot ocupado",
+      "description": "O que acontece quando você envia uma mensagem enquanto o bot trabalha?",
+      "steerTitle": "Ler na próxima etapa",
+      "steerTag": "Novo padrão",
+      "steerDescription": "As correções chegam mais cedo. O bot pode mudar de rumo durante a tarefa.",
+      "queueTitle": "Esperar até terminar",
+      "queueTag": "Anterior",
+      "queueDescription": "O trabalho atual continua sem interrupções e sua mensagem aguarda na fila.",
+      "footnote": "As mensagens do Slack não são afetadas. Você pode alterar isso a qualquer momento em Configurações › Bots.",
+      "usePrevious": "Usar opção anterior",
+      "keepNew": "Manter novo padrão"
     },
     "chatAgentSwitch": {
       "thisChatOnly": "Somente este chat",

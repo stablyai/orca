@@ -74,9 +74,16 @@ describe('shared-runtime-construction', () => {
 
     const matcherSpy = vi.spyOn(hookServer, 'setCliWriterExecutionMatcher')
     const holdsSpy = vi.spyOn(hookServer, 'setClaudePermissionHolds')
-    bindSharedRuntimeAgentHooks(runtime, hookServer, observedPaneIdentities)
+    const enrichedSpy = vi.spyOn(hookServer, 'subscribeEnrichedStatus')
+    const clearSpy = vi.spyOn(hookServer, 'subscribePaneStatusClear')
+    const dropSpy = vi.spyOn(hookServer, 'subscribeStatusDrop')
+    const unbindHooks = bindSharedRuntimeAgentHooks(runtime, hookServer, observedPaneIdentities)
     expect(matcherSpy).toHaveBeenCalledWith(observedPaneIdentities, runtime)
     expect(holdsSpy).toHaveBeenCalledWith(runtime.terminalWorkerApprovals)
+    expect(enrichedSpy).toHaveBeenCalledTimes(1)
+    expect(clearSpy).toHaveBeenCalledTimes(1)
+    expect(dropSpy).toHaveBeenCalledTimes(1)
+    unbindHooks()
 
     attachSharedRuntimeHostPorts(runtime, {
       desktopHost
