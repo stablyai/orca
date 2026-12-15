@@ -217,4 +217,19 @@ it('retires Orca binding from minified and BOM-prefixed keybindings without corr
   expect(JSON.parse(sharedRetired.slice(1))).toEqual({
     bindings: [{ context: 'Chat', extra: true, bindings: {} }]
   })
+
+  // Line comment ended by a bare CR before the separator after the first removed block.
+  seedLegacy()
+  writeFileSync(
+    bindings,
+    '{"bindings":[{"context":"Chat","bindings":{"ctrl+alt+g":"command:orca-agent-view"}} // keep\r,{"context":"Chat","bindings":{"ctrl+a":"user"}}]}'
+  )
+  await refreshClaudeAgentView(settings)
+  const bareCrRetired = readFileSync(bindings, 'utf8')
+  expect(bareCrRetired).toBe(
+    '{"bindings":[// keep\r{"context":"Chat","bindings":{"ctrl+a":"user"}}]}'
+  )
+  expect(parse(bareCrRetired)).toEqual({
+    bindings: [{ context: 'Chat', bindings: { 'ctrl+a': 'user' } }]
+  })
 })

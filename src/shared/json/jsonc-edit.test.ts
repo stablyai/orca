@@ -53,5 +53,10 @@ describe('editJsoncPath', () => {
     expect(withoutLast).toContain('// keep header')
     expect(withoutLast).toContain('// keep item')
     expect(parse(withoutLast)).toEqual({ items: [1] })
+
+    const bareCrComment = '[1 // keep\r,2]'
+    const bareCrRemoved = editJsoncPath(bareCrComment, [0], undefined)
+    expect(bareCrRemoved).toBe('[// keep\r2]')
+    expect(parse(bareCrRemoved)).toEqual([2])
   })
 })

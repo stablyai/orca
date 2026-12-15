@@ -44,8 +44,10 @@ export function skipTrivia(text: string, index: number): number {
     if (/\s/.test(text[at]!)) {
       at += 1
     } else if (text.startsWith('//', at)) {
-      const end = text.indexOf('\n', at)
-      at = end === -1 ? text.length : end
+      at += 2
+      while (at < text.length && text[at] !== '\n' && text[at] !== '\r') {
+        at += 1
+      }
     } else if (text.startsWith('/*', at)) {
       const end = text.indexOf('*/', at + 2)
       at = end === -1 ? text.length : end + 2
