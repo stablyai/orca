@@ -87,10 +87,25 @@ function overridePathsOverlap(a: string, b: string): boolean {
   return a === b || a.startsWith(`${b}.`) || b.startsWith(`${a}.`)
 }
 
+/** `table` with `value` at `segments`, copying each level so the profile's tables stay as read. */
+function withValueAt(
+  table: Record<string, unknown>,
+  segments: string[],
+  value: unknown
+): Record<string, unknown> {
+  const [segment = '', ...rest] = segments
+  const child = table[segment]
+  return {
+    ...table,
+    [segment]: rest.length === 0 ? value : withValueAt(isTomlTable(child) ? child : {}, rest, value)
+  }
+}
+
 /**
  * The one config a thread opens with: the profile as dotted leaf keys, then Orca's keys. Codex
- * applies the keys in no fixed order and a table replaces what it lands on, so a profile key at,
- * under or above one of Orca's paths is left out, and each path keeps one value: Orca's.
+ * applies the keys in no fixed order and a table replaces what it lands on, so each path keeps one
+ * value, Orca's: an Orca key under a profile table sent whole is set inside that table, and any
+ * other profile key at, under or above one of Orca's paths is left out.
  */
 export function codexProfileConfigUnderOrca(
   profileConfig: Record<string, unknown> | undefined,
@@ -98,9 +113,28 @@ export function codexProfileConfigUnderOrca(
 ): Record<string, unknown> {
   const profileLeaves: Record<string, unknown> = {}
   flattenProfileTable(profileConfig ?? {}, '', profileLeaves)
-  const orcaPaths = Object.keys(orcaConfig)
+  const orcaKeys = { ...orcaConfig }
+  for (const [orcaPath, value] of Object.entries(orcaConfig)) {
+    // Only an empty table or one with a dotted child name is still a table among the leaves.
+    const holder = Object.keys(profileLeaves).find(
+      (path) =>
+        orcaPath.startsWith(`${path}.`) &&
+        isTomlTable(profileLeaves[path]) &&
+        !Object.keys(orcaConfig).some((other) => path === other || path.startsWith(`${other}.`))
+    )
+    const holderTable = holder === undefined ? undefined : profileLeaves[holder]
+    if (holder !== undefined && isTomlTable(holderTable)) {
+      profileLeaves[holder] = withValueAt(
+        holderTable,
+        orcaPath.slice(holder.length + 1).split('.'),
+        value
+      )
+      delete orcaKeys[orcaPath]
+    }
+  }
+  const orcaPaths = Object.keys(orcaKeys)
   const kept = Object.entries(profileLeaves).filter(
     ([path]) => !orcaPaths.some((orcaPath) => overridePathsOverlap(path, orcaPath))
   )
-  return { ...Object.fromEntries(kept), ...orcaConfig }
+  return { ...Object.fromEntries(kept), ...orcaKeys }
 }

@@ -59,3 +59,39 @@ trust_level = "trusted"
     projects: { '/home/u/.config': { trust_level: 'trusted' } }
   })
 })
+
+// A table with a dotted server name goes whole; an Orca key under it must not drop the profile's servers.
+it('sets an Orca key inside a profile table that is sent whole', async () => {
+  const { servers, pool } = fakeCodex('ends', 'exited', true)
+  const connection = await pool.open(launch(), chat().handlers, {
+    sessionId: 'a',
+    skillRoots: []
+  })
+  const profileConfig = parseToml(`
+[mcp_servers."tools.example"]
+url = "http://example"
+[mcp_servers.docs]
+command = "docs"
+`)
+  await openCodexThread(
+    connection,
+    {
+      cwd: '/work',
+      resumeThreadId: null,
+      profileConfig,
+      threadConfig: { 'mcp_servers.orca.url': 'http://orca' }
+    },
+    null
+  )
+  const start = servers[0]!.requests.find(({ method }) => method === 'thread/start')
+  const sent = Object.entries(start?.params?.config ?? {}).filter(
+    ([key]) => !key.startsWith('shell_environment_policy.set.')
+  )
+  expect(Object.fromEntries(sent)).toEqual({
+    mcp_servers: {
+      'tools.example': { url: 'http://example' },
+      docs: { command: 'docs' },
+      orca: { url: 'http://orca' }
+    }
+  })
+})
