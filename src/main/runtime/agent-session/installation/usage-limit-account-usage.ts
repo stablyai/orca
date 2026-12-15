@@ -229,8 +229,10 @@ export function earliestOtherCoolingDownAccountResetAt(
           runtime: 'host',
           wslDistro: null
         })
-      if (reading && now - reading.updatedAt <= STALE_THRESHOLD_MS) {
-        if (freshness) {
+      const fresh = reading && now - reading.updatedAt <= STALE_THRESHOLD_MS
+      // Like the picker: an older reading still counts until its spent window's known reset.
+      if (reading && (fresh || reading.updatedAt >= account.lastAuthenticatedAt)) {
+        if (fresh && freshness) {
           freshness.staleAt = Math.min(freshness.staleAt, reading.updatedAt + STALE_THRESHOLD_MS)
         }
         const spent = subscriptionSpentUntil(reading, undefined, now)

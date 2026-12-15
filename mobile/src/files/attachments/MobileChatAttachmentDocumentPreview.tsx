@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ScrollView, Text, View } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ChevronLeft, Copy, FileText } from 'lucide-react-native'
@@ -20,7 +20,6 @@ import { useForceReconnect } from '../../transport/connection/host-client-hooks'
 import { connectionRetryAction } from '../../transport/connection/connection-retry-action'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../theme/themed-styles'
-import { recomputeOn } from '../../hooks/recompute-on'
 import { MOBILE_BRIDGE_MAX_FRAME_BYTES } from '../../../../src/shared/mobile-bridge/mobile-bridge-frame-bytes'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { triggerError } from '../../platform/haptics/haptics'
@@ -41,9 +40,11 @@ import { spacing } from '../../theme/mobile-theme'
 import type { MobileFilePreviewRouteParams } from '../preview/mobile-file-preview-route'
 import { AttachmentTextScrollView } from './AttachmentTextScrollView'
 import { formatAttachmentPreviewError } from './MobileChatAttachmentPreview'
+import { useRetryOnReadyResource } from '../preview/use-mobile-file-preview-load'
 import {
-  createMobileChatAttachmentReader,
-  TEXT_ATTACHMENT_HOST_UPDATE_ERROR
+  TEXT_ATTACHMENT_HOST_UPDATE_ERROR,
+  useMobileChatAttachmentReader,
+  useStableMobileChatAttachmentReader
 } from './mobile-chat-attachment-read'
 import {
   readMobileChatAttachmentDocument,
@@ -65,14 +66,18 @@ type State =
 function ChatAttachmentPagedSource({
   path,
   read,
+  ready,
   hostId
 }: {
   path: string
   read: AttachmentTextRead
+  ready: boolean
   hostId: string
 }) {
   const t = useMobileTranslation()
-  const { source, revision, error, demand, retry } = useAttachmentTextPreview(path, read)
+  const stableRead = useStableMobileChatAttachmentReader(read)
+  const { source, revision, error, demand, retry } = useAttachmentTextPreview(path, stableRead)
+  useRetryOnReadyResource(ready ? read : null, revision > 0 && error === '', retry)
   if (error === TEXT_ATTACHMENT_HOST_UPDATE_ERROR) {
     return (
       <HostUpdateNotice
@@ -110,26 +115,28 @@ export function MobileChatAttachmentDocumentPreview({
     path,
     t('chat.textAttachmentPreview.pastedText', 'Pasted text')
   )
-  const connectedAt = client?.getLastConnectedAt()
-  const generation = client?.getGeneration?.()
-  const read = useMemo(
-    () =>
-      recomputeOn([connectedAt, generation, clientState], () =>
-        createMobileChatAttachmentReader(client)
-      ),
-    [client, connectedAt, generation, clientState]
-  )
+  const read = useMobileChatAttachmentReader(client, clientState)
   const insets = useSafeAreaInsets()
   const { message: toast, showToast } = useTransientToast()
   const [mode, setMode] = useState<MobilePreviewMode>('preview')
   const [attempt, setAttempt] = useState(0)
   const [state, setState] = useState<State>({ status: 'loading' })
+  const stateRef = useRef(state)
+  const loadedKeyRef = useRef<string | null>(null)
+  useEffect(() => {
+    stateRef.current = state
+  })
 
   useEffect(() => {
+    const loadKey = `${path}\0${attempt}`
+    if (loadedKeyRef.current === loadKey && stateRef.current.status === 'ready') {
+      return
+    }
     if (!client || clientState !== 'connected') {
       setState({ status: 'waiting' })
       return
     }
+    loadedKeyRef.current = loadKey
     const controller = new AbortController()
     setState({ status: 'loading' })
     void readMobileChatAttachmentDocument(read, path, controller.signal).then(
@@ -229,7 +236,14 @@ export function MobileChatAttachmentDocumentPreview({
       <MobileStateView icon={FileText} title={t('files.filePreviewBody.emptyFile', 'Empty file')} />
     )
   } else if (state.truncated && (kind === 'html' || mode === 'source')) {
-    body = <ChatAttachmentPagedSource path={path} read={read} hostId={params.hostId} />
+    body = (
+      <ChatAttachmentPagedSource
+        path={path}
+        read={read}
+        ready={client !== null && clientState === 'connected'}
+        hostId={params.hostId}
+      />
+    )
   } else if (kind === 'html' || mode === 'source') {
     const renderSource = () => (
       <MobileFilePreviewSourceText
