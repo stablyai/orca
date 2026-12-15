@@ -23,3 +23,18 @@ it('strips one complete subfolder prefix and leaves other paths unchanged', () =
     expect(stripGitLabSubfolder(ref(path), 'gitlab')).toEqual(ref(path))
   }
 })
+
+it('decodes already-percent-encoded HTTPS remote paths once', () => {
+  const ref = parseRemoteProjectRefCandidate('https://gitlab.com/team/my%2Dapp.git')
+  expect(ref?.path).toBe('team/my-app')
+})
+
+it('decodes encoded sub-group segments without touching separators', () => {
+  const ref = parseRemoteProjectRefCandidate('https://gitlab.com/group/sub%20group/app.git')
+  expect(ref?.path).toBe('group/sub group/app')
+})
+
+it('leaves malformed percent sequences untouched instead of throwing', () => {
+  const ref = parseRemoteProjectRefCandidate('https://gitlab.com/team/my%ZZapp.git')
+  expect(ref?.path).toBe('team/my%ZZapp')
+})

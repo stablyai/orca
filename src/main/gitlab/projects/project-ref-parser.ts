@@ -74,10 +74,28 @@ export function parseRemoteProjectRefCandidate(remoteUrl: string): ProjectRef | 
     if (!['http:', 'https:', 'ssh:', 'git:', 'git+ssh:'].includes(url.protocol.toLowerCase())) {
       return null
     }
-    return makeProjectRefForTrustedHost(hostIdentityFromUrl(url), url.pathname)
+    // A remote path is already URL-encoded by the vendor (e.g. `my%2Dapp` for `my-app`);
+    // decode it once here so the RPC layer's single encodeURIComponent doesn't double-encode.
+    const rawPath = url.pathname
+    const decodedPath = decodePathSegmentSafely(rawPath)
+    return makeProjectRefForTrustedHost(hostIdentityFromUrl(url), decodedPath)
   } catch {
     return null
   }
+}
+
+/** Decode one level of percent-encoding per path segment; leaves malformed sequences untouched. */
+function decodePathSegmentSafely(path: string): string {
+  return path
+    .split('/')
+    .map((segment) => {
+      try {
+        return decodeURIComponent(segment)
+      } catch {
+        return segment
+      }
+    })
+    .join('/')
 }
 
 export function parseGitLabProjectRefCandidate(remoteUrl: string): ProjectRef | null {
