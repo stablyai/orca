@@ -234,28 +234,24 @@ function chainPosixSteps(
 }
 
 function posixStepBody(script: string): string[] {
-  const options = bashOptions(script)
-  // Bash rejects an empty subshell, including one containing only comments.
-  return [options.length ? `set ${options.join(' ')}` : ':', stripLeadingShebangLine(script)]
-}
-
-function bashOptions(script: string): string[] {
   const shebang = parseSetupScriptShebang(script)
-  if (!shebang || shebang.interpreter === 'bash') {
-    return shebang?.shellOptions ?? []
-  }
-  const options: string[] = []
-  // Keep the flags POSIX `set` defines; a named option (`-o ksharrays`) may exist in one shell only.
-  for (let index = 0; index < shebang.shellOptions.length; index += 1) {
-    const option = shebang.shellOptions[index] ?? ''
-    const flags = option.slice(1).replace(/[^abefhmnuvxC]/g, '')
-    if (flags) {
-      options.push(option[0] + flags)
+  const options = shebang?.shellOptions ?? []
+  const commands: string[] = []
+  if (shebang?.interpreter === 'bash' && options.length) {
+    commands.push(`set ${options.join(' ')}`)
+  } else {
+    for (let index = 0; index < options.length; index += 1) {
+      const option = options[index] ?? ''
+      const flags = option.slice(1).replace(/[^abefhmnuvxC]/g, '')
+      if (flags) {
+        commands.push(`set ${option[0]}${flags}`)
+      }
+      // The parser pairs -o with a validated name. Bash may not know another shell's option.
+      if (option.endsWith('o')) {
+        commands.push(`set ${option[0]}o ${options[++index]} 2>/dev/null || :`)
+      }
     }
-    // `-o name` / `-euo name`: the name is the next token.
-    if (option.endsWith('o')) {
-      index += 1
-    }
   }
-  return options
+  // Bash rejects an empty subshell, including one containing only comments.
+  return [...(commands.length ? commands : [':']), stripLeadingShebangLine(script)]
 }

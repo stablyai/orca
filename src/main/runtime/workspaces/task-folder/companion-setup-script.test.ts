@@ -99,6 +99,30 @@ describe('companion-setup-script', () => {
     expect(result.unapprovedMembers).toBeUndefined()
   })
 
+  it.skipIf(process.platform === 'win32')(
+    'stops a setup chain at a failed pipeline with a sh named option',
+    async () => {
+      const root = await makeTempDir('orca-pipefail-')
+      const script = buildChainedTaskFolderSetupScript({
+        anchorScript: '#!/bin/sh -o pipefail\nfalse | true\necho continued',
+        companionSteps: [
+          {
+            memberId: 'web',
+            displayName: 'web',
+            sourcePath: root,
+            checkoutPath: root,
+            script: 'echo web'
+          }
+        ],
+        resolveRunner: () => ({ family: 'posix', toShellPath: (value) => value })
+      })
+      const input = buildPosixRunnerScript(script ?? '')
+      expect(() => execFileSync('bash', [], { cwd: root, input })).toThrow(
+        expect.objectContaining({ status: 1 })
+      )
+    }
+  )
+
   it('isolates a successful early exit and runs the next setup in its own checkout', async () => {
     const root = await makeTempDir('orca-chain-')
     const web = path.join(root, 'web')
