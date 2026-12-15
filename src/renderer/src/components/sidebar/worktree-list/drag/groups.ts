@@ -2,7 +2,6 @@ import {
   ALL_GROUP_KEY,
   PINNED_GROUP_KEY
 } from '../../../../../../shared/sidebar-list/sections/group-keys'
-import { getNaturalWorktreeKeys } from '../listing/natural-worktree-keys'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
 import type { WorktreeDragGroup } from './worktree-manual-order'
@@ -40,7 +39,6 @@ export function getWorktreeDragGroups(rows: HostSectionRow[]): WorktreeDragGroup
   let currentKey: string | null = null
   let currentIds: string[] | null = null
   let folderLaneIds: Map<string, string[]> | undefined
-  let naturalWorktreeKeys: Set<string> | undefined
 
   for (let i = 0; i < rows.length; i += 1) {
     const row = rows[i]
@@ -65,12 +63,6 @@ export function getWorktreeDragGroups(rows: HostSectionRow[]): WorktreeDragGroup
       continue
     }
     const worktreeKey = getWorktreeHostIdentity(row.worktree)
-    if (row.sectionKey === PINNED_GROUP_KEY) {
-      naturalWorktreeKeys ??= getNaturalWorktreeKeys(rows)
-      if (naturalWorktreeKeys.has(worktreeKey)) {
-        continue
-      }
-    }
     if (isFolderLaneSectionKey(row.sectionKey)) {
       const laneKey = hostScopedDragGroupKey(row.sectionKey, hostHeaderKey)
       folderLaneIds ??= new Map<string, string[]>()
@@ -141,7 +133,6 @@ export function getWorktreeDragIndexes(rows: readonly HostSectionRow[]): {
   let hostHeaderKey: string | null = null
   let lastSectionKey: string | undefined
   let lastSectionCount = 0
-  let naturalWorktreeKeys: Set<string> | undefined
   for (let i = 0; i < rows.length; i += 1) {
     const row = rows[i]
     if (row.type === 'host-header') {
@@ -160,12 +151,6 @@ export function getWorktreeDragIndexes(rows: readonly HostSectionRow[]): {
     }
     if (row.type !== 'item') {
       continue
-    }
-    if (row.sectionKey === PINNED_GROUP_KEY) {
-      naturalWorktreeKeys ??= getNaturalWorktreeKeys(rows)
-      if (naturalWorktreeKeys.has(getWorktreeHostIdentity(row.worktree))) {
-        continue
-      }
     }
     const sectionKey = hostScopedDragGroupKey(row.sectionKey || ALL_GROUP_KEY, hostHeaderKey)
     if (sectionKey !== lastSectionKey) {
