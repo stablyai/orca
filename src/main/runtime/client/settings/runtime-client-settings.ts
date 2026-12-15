@@ -120,6 +120,7 @@ export class RuntimeClientSettingsController {
       worktreeCardDetailsRow: settings.worktreeCardDetailsRow !== false,
       compactWorktreeCards: settings.compactWorktreeCards === true,
       showPinnedWorktreesInGroups: settings.showPinnedWorktreesInGroups === true,
+      learnFromClosedBotChats: settings.learnFromClosedBotChats === true,
       minimaxGroupId: settings.minimaxGroupId ?? '',
       minimaxUsageModels: settings.minimaxUsageModels ?? 'general',
       minimaxEndpoint: settings.minimaxEndpoint ?? 'overseas',
