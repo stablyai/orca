@@ -86,6 +86,13 @@ export async function createWebRuntimeSessionTerminalResult(
           ? args.launchConfig?.agentArgs
           : undefined
     if (agent) {
+      // Capability, trust and legacy command negotiation can all yield before dispatch.
+      const callAgentCreate: typeof callEnvironment = (request) => {
+        if (args.isCancelled?.()) {
+          throw new DOMException('Agent launch cancelled', 'AbortError')
+        }
+        return callEnvironment(request)
+      }
       // Paired panes retain the default keyboard advertisement, including on Windows clients.
       const keyboardProtocol = buildDefaultTerminalOptions().vtExtensions?.kittyKeyboard
       const terminalOptions = createAgentSessionTerminalOptions(
@@ -136,7 +143,7 @@ export async function createWebRuntimeSessionTerminalResult(
               await createAgentSessionCreateOperation().run(async (clientOperationId) =>
                 readCreatedAgentTerminalIdentity(
                   unwrapRuntimeRpcResult(
-                    await callEnvironment({
+                    await callAgentCreate({
                       method: 'terminal.createAgentSession',
                       params: withAgentSessionCreateOperationId(
                         {
@@ -172,7 +179,7 @@ export async function createWebRuntimeSessionTerminalResult(
           : {}),
         legacy: async () => {
           const legacyAgentLaunch = await args.legacyAgentLaunch?.()
-          const response = await callEnvironment({
+          const response = await callAgentCreate({
             method: 'session.tabs.createTerminal',
             params: buildLegacyAgentCreateTerminalParams(
               args,

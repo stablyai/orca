@@ -79,6 +79,7 @@ function openAgentInNewTab(
     onPromptDeliveryUnconfirmed,
     pendingActivationSpawn,
     beforeSurfaceOpen,
+    canOpenAfterAdmission,
     activate
   } = args
   const store = agentTabLaunchStore(useAppStore.getState(), args)
@@ -121,7 +122,7 @@ function openAgentInNewTab(
       ...(args.focusIntent ? { focusIntent: args.focusIntent } : {}),
       ...(groupId ? { groupId } : {}),
       ...(beforeSurfaceOpen ? { beforeSurfaceOpen } : {}),
-      canOpenAfterAdmission: args.canOpenAfterAdmission,
+      canOpenAfterAdmission,
       ...(args.onStructuredHostDeclined ? { onHostDeclined: args.onStructuredHostDeclined } : {}),
       // The host's "no" opens this same launch as a terminal, with the caller's arguments.
       openTerminal: (terminalPlan, terminalActivate) =>
@@ -184,9 +185,17 @@ function openAgentInNewTab(
     if (beforeSurfaceOpen?.({ kind: 'host-published' }) === false) {
       return null
     }
+    // Host preparation can outlive a chosen workspace. Once invalid, don't retry or notify twice.
+    let cancelled = false
     const webHostDelivery = launchAgentInWebHostTab({
       agent,
       worktreeId,
+      isCancelled: canOpenAfterAdmission
+        ? () => {
+            cancelled ||= !canOpenAfterAdmission()
+            return cancelled
+          }
+        : undefined,
       environmentId: runtimeEnvironmentId,
       workspaceExecutionHostId: args.workspaceExecutionHostId,
       groupId,

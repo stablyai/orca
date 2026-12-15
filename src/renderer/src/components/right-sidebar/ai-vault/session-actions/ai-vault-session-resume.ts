@@ -23,15 +23,28 @@ import {
   type AiVaultSessionWorktreeInfo
 } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
 import {
+  selectDetectedWorktreesByRepo,
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
 
 export type AiVaultSessionResumeTargetState = Pick<
   AppState,
-  'folderWorkspaces' | 'projectGroups' | 'repos' | 'worktreesByRepo'
+  'detectedWorktreesByRepo' | 'folderWorkspaces' | 'projectGroups' | 'repos' | 'worktreesByRepo'
 > &
   Partial<Pick<AppState, 'activeRepoId' | 'activeWorktreeId' | 'projects' | 'settings'>>
+
+export function selectAiVaultResumeTargetState(state: AppState) {
+  return {
+    projects: state.projects,
+    settings: state.settings,
+    folderWorkspaces: selectFolderWorkspaces(state),
+    projectGroups: state.projectGroups,
+    repos: state.repos,
+    detectedWorktreesByRepo: selectDetectedWorktreesByRepo(state),
+    worktreesByRepo: selectWorktreesByRepo(state)
+  }
+}
 
 export type AiVaultSessionResumeState = {
   blocked: boolean
@@ -233,6 +246,7 @@ function resolveAiVaultResumeTargetState(args: {
     worktreesByRepo[worktree.repoId] = [...(worktreesByRepo[worktree.repoId] ?? []), worktree]
   }
   return {
+    detectedWorktreesByRepo: {},
     folderWorkspaces: [],
     projectGroups: [],
     repos: [...args.repos],

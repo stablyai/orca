@@ -109,6 +109,7 @@ function resumeInChat(
   agent: AiVaultSession['agent'] = 'pi'
 ) {
   const targetState: AiVaultSessionResumeTargetState = {
+    detectedWorktreesByRepo: {},
     folderWorkspaces,
     projectGroups: [],
     repos: [],
@@ -211,6 +212,7 @@ it('waits for a live teammate-view host whose status resolves via readRuntimeHos
     executionHostId: TEAMMATE_VIEW_HOST
   })
   const targetState: AiVaultSessionResumeTargetState = {
+    detectedWorktreesByRepo: {},
     folderWorkspaces: [teammateFolder],
     projectGroups: [],
     repos: [],

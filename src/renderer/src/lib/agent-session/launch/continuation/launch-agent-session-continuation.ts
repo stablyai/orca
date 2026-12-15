@@ -2,6 +2,7 @@ import { toast } from 'sonner'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { ensureDetectedAgentsForWorktree } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
+import { settleAgentTabLaunch } from '../new-tab/launch-agent-in-new-tab-host-agents'
 
 import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { useAppStore } from '@/store/index'
@@ -237,8 +238,11 @@ export async function launchAgentSessionContinuation({
   }
   // A launch still waiting on its host has opened nothing yet: the handoff counts once a chat or
   // terminal exists, so a declined or cancelled one leaves the dialog open to retry.
-  if (result.surface.kind === 'host-published' && result.structuredSettlement) {
-    const settled = await result.structuredSettlement
+  if (
+    result.surface.kind === 'host-published' &&
+    (result.structuredSettlement || validateDestination)
+  ) {
+    const settled = await settleAgentTabLaunch(result)
     if (settled.kind === 'cancelled' || settled.kind === 'failed') {
       return false
     }
