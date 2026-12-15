@@ -287,8 +287,8 @@ export class DaemonServer {
       connections: this.connections
     })
 
-  private handleRequest(socket: Socket, clientId: string, request: DaemonRequest): Promise<void> {
-    return answerDaemonControlRequest(
+  private handleRequest = (socket: Socket, clientId: string, request: DaemonRequest) =>
+    answerDaemonControlRequest(
       socket,
       request,
       async () =>
@@ -296,7 +296,8 @@ export class DaemonServer {
           request,
           this.terminalPolicy,
           this.terminalPolicyNonce,
-          this.providerWork.acceptsProviderWork
+          this.providerWork.acceptsProviderWork,
+          this.automaticWork.gate.readHostTerminalOccupancy
         ) ??
         answerProviderRequest(request, this.connections.get(clientId), socket, this.providerWork) ??
         answerProviderRelayRequest(request, this.connections.get(clientId), socket, this.relays) ??
@@ -305,5 +306,4 @@ export class DaemonServer {
         this.requestRouter.route(clientId, request),
       () => this.lifecycle.startPendingShutdownReply(clientId, request.id)
     )
-  }
 }

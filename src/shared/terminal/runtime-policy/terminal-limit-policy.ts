@@ -8,10 +8,20 @@ export type TerminalLimitStatus = {
   savedUnreadable?: boolean
   editable: boolean
   daemonNonce: string
+  usage?: HostTerminalOccupancy
 }
 
 /** Terminals on this machine against the cap, as the spawn gate last counted them. */
 export type HostTerminalUsage = { terminalsInUse: number; maxTerminals: number }
+
+export type HostTerminalOccupancy = {
+  /** Null when another service's occupancy cannot be read completely. */
+  terminalsInUse: number | null
+  currentServiceLive: number
+  currentServiceReserved: number
+  /** Other Orca services' live and starting terminals; null if the ledger is unavailable. */
+  otherServicesInUse: number | null
+}
 
 export type TerminalLimitUpdate = { maxTerminals: number; daemonNonce: string }
 
