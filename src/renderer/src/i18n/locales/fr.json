@@ -32370,7 +32370,6 @@
         "previous": "Élément précédent",
         "place": "{{index}} / {{total}}",
         "next": "Élément suivant",
-        "subWhere": "Élément {{number}} · {{chat}}",
         "showEarlier": "Afficher les précédents",
         "loading": "Chargement de l’élément…"
       },
