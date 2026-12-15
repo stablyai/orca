@@ -230,16 +230,20 @@ export async function getCompanionFileDiff(args: {
   if (args.untracked) {
     const rootReal = await fs.realpath(member.checkoutPath)
     const candidate = path.join(rootReal, ...normalizedRel.split('/'))
-    const fileReal = await fs.realpath(candidate)
+    // Resolve parent links for containment, but preview a final symlink as Git stores it.
+    const parent = await fs.realpath(path.dirname(candidate))
+    const fileReal = path.join(parent, path.basename(candidate))
     const rel = path.relative(rootReal, fileReal)
     if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
       throw new Error('File path outside repository root')
     }
-    const stat = await fs.stat(fileReal)
+    const stat = await fs.lstat(fileReal)
     const truncated = stat.size > MAX_DIFF_PREVIEW_BYTES
-    const text = stat.isDirectory()
-      ? null
-      : await readUntrackedTextPreview(fileReal, MAX_DIFF_PREVIEW_BYTES, truncated)
+    const text = stat.isSymbolicLink()
+      ? await fs.readlink(fileReal)
+      : stat.isFile()
+        ? await readUntrackedTextPreview(fileReal, MAX_DIFF_PREVIEW_BYTES, truncated, stat)
+        : null
     if (text === null) {
       return { diff: '' }
     }
