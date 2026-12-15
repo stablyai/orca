@@ -12,6 +12,8 @@ import { useSourceControlReviewFlows } from '../review/use-review-flows'
 import { useSourceControlUpstreamStatusFetch } from '../sync/use-upstream-status-fetch'
 import { useRebaseAutoStashProbe } from '../sync/use-rebase-auto-stash-probe'
 import { useOrcaRebaseMarker } from '../sync/use-orca-rebase-marker'
+import { orcaRebaseMarkerMatchesCollisionHead } from '../sync/orca-rebase-marker'
+import { hasUpstreamPatchIdCollision } from '../../../../../../shared/git/remotes/git-upstream-status'
 import { resolveSourceControlRebaseModel } from './base-rebase-state'
 import { useSourceControlPanelFoundation } from './use-panel-foundation'
 import { useChangeScopeSync } from './use-change-scope-sync'
@@ -76,12 +78,20 @@ export function useSourceControlPanelModel() {
     unresolvedConflicts,
     worktreePath
   } = foundation
-  const suppressPullAfterRebase = useOrcaRebaseMarker({
+  const orcaRebaseApplies = useOrcaRebaseMarker({
     branchName,
     operationStore: foundation.operationStore,
     orcaRebase: foundation.orcaRebase,
     remoteStatus
   })
+  // Whitespace twins: Pull merges both, unless Orca's own rebase produced this exact local tip.
+  const divergedTwinsNextStep = !hasUpstreamPatchIdCollision(remoteStatusForActions)
+    ? undefined
+    : orcaRebaseMarkerMatchesCollisionHead(foundation.orcaRebase, branchName, remoteStatus)
+      ? ('force_push' as const)
+      : ('pull' as const)
+  // Twins without a proven Orca rewrite (e.g. the tip moved since) fall back to Pull.
+  const suppressPullAfterRebase = orcaRebaseApplies && divergedTwinsNextStep !== 'pull'
   const {
     handleAbortMerge,
     handleAbortRebase,
@@ -139,7 +149,8 @@ export function useSourceControlPanelModel() {
     conflictOperation,
     effectiveBaseRef,
     rebaseMenu: rebaseModel,
-    suppressPullAfterRebase
+    suppressPullAfterRebase,
+    divergedTwinsNextStep
   })
   const handleRelinkSuppressedGitHubPR = useCallback(() => {
     if (!activeWorktree || !activeWorktreeId || suppressedGitHubPRState?.status !== 'matched') {
@@ -165,8 +176,6 @@ export function useSourceControlPanelModel() {
     isCreatingPr,
     primaryAction: actionModel.primaryAction,
     prGenerating,
-    remoteStatus,
-    remoteStatusForActions,
     runCompoundCommitAction,
     runCreatePrIntent: createPrIntentFlows.runCreatePrIntent,
     runRemoteAction
@@ -237,6 +246,7 @@ export function useSourceControlPanelModel() {
     ...createPrIntentFlows,
     ...actionModel,
     baseRebaseState: rebaseModel.baseRebaseState,
+    divergedTwinsNextStep,
     ...actionDispatch,
     ...gitHistoryCommitActions,
     ...noteOpening,

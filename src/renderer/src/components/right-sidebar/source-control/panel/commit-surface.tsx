@@ -2,6 +2,7 @@ import { useStore } from 'zustand'
 import { githubCreationImageUploadAddress } from '@/components/github/github-creation-image-upload-address'
 import { CreateHostedReviewComposer } from '../../hosted-review/creation/CreateHostedReviewComposer'
 import { CommitArea } from '../commit/commit-area'
+import { localizedDivergedTwinsNextStep } from '../review/source-control-primary-action'
 import type { SourceControlPanelReadyProps } from './panel-props'
 
 type SourceControlCommitSurfaceProps = SourceControlPanelReadyProps & {
@@ -23,7 +24,9 @@ export function SourceControlCommitSurface({
     commitError,
     commitFailureRecoveryPrompt,
     createPrIntentNotice,
+    conflictOperation,
     directCreatePrAction,
+    divergedTwinsNextStep,
     dropdownItems,
     generateError,
     getLaunchActionRecipe,
@@ -67,6 +70,7 @@ export function SourceControlCommitSurface({
     primaryAction,
     pushRecovery,
     remoteActionError,
+    remoteStatusForActions,
     resolvedCommitMessageAi,
     saveLaunchActionDefault,
     setPrBase,
@@ -82,6 +86,11 @@ export function SourceControlCommitSurface({
     operationView
   } = model
   const commitMessage = useStore(operationView, (s) => s.draft)
+  // Merge/rebase recovery owns the panel while an operation is paused.
+  const divergedTwinsNotice =
+    divergedTwinsNextStep && conflictOperation === 'unknown'
+      ? localizedDivergedTwinsNextStep(divergedTwinsNextStep, remoteStatusForActions?.upstreamName)
+      : null
 
   if (directCreatePrAction) {
     return (
@@ -144,7 +153,13 @@ export function SourceControlCommitSurface({
       commitError={commitError}
       commitFailureRecoveryPrompt={commitFailureRecoveryPrompt}
       pushRecovery={pushRecovery}
-      remoteActionError={pushRecovery ? null : (remoteActionError?.message ?? null)}
+      remoteActionError={
+        // Sync's twins stop repeats the warning line, so it is not shown twice.
+        pushRecovery || remoteActionError?.message === divergedTwinsNotice
+          ? null
+          : (remoteActionError?.message ?? null)
+      }
+      divergedTwinsNotice={divergedTwinsNotice}
       createPrIntentNotice={createPrIntentNotice}
       isCommitting={isCommitting}
       isFixingCommitFailureWithAI={isLaunchingCommitFailureAgent}
