@@ -102,10 +102,27 @@ const folderCatalogQuery = defineHostQuery({
   }
 })
 
-function folderRuntimeCheck(
-  catalog: Awaited<ReturnType<typeof folderCatalogQuery.fetch>>,
-  folderId: string
-): boolean | string[] {
+type FolderCatalog = Awaited<ReturnType<typeof folderCatalogQuery.fetch>>
+
+// A warm reopen can reuse ownership and candidate repos until the catalog changes.
+const folderChecks = new WeakMap<FolderCatalog, Map<string, boolean | string[]>>()
+
+function folderRuntimeCheck(catalog: FolderCatalog, folderId: string): boolean | string[] {
+  let checks = folderChecks.get(catalog)
+  if (!checks) {
+    checks = new Map()
+    folderChecks.set(catalog, checks)
+  }
+  const cached = checks.get(folderId)
+  if (cached !== undefined) {
+    return cached
+  }
+  const result = resolveFolderRuntime(catalog, folderId)
+  checks.set(folderId, result)
+  return result
+}
+
+function resolveFolderRuntime(catalog: FolderCatalog, folderId: string): boolean | string[] {
   const matching = catalog.folderWorkspaces.filter((workspace) => workspace.id === folderId)
   if (matching.length !== 1 || parseWslUncPath(matching[0].folderPath) !== null) {
     return false
