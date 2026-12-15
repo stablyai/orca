@@ -278,7 +278,7 @@ export class WorkspaceLifecycleQueue {
     if (queue.paused && !entry.command?.delete?.force && !entry.notifiedPaused) {
       entry.notifiedPaused = true
       try {
-        void Promise.resolve(entry.command?.onPausedWait?.()).catch(() => {}) // CHANGED
+        void Promise.resolve(entry.command?.onPausedWait?.()).catch(() => {})
       } catch {}
     }
   }

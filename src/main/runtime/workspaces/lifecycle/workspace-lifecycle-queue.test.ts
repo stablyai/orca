@@ -418,7 +418,6 @@ describe('WorkspaceLifecycleQueue', () => {
     expect(await Promise.all([first, second, third])).toEqual(['first', 'second', 'third'])
   })
 
-  // CHANGED: Cover rejected pause notifications from both queue paths.
   it('contains rejected onPausedWait promises at pause transition and admission', async () => {
     const queue = new WorkspaceLifecycleQueue()
     const hold = deferred()
