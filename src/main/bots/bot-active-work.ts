@@ -324,4 +324,3 @@ function needsYouLine(item: ItemRead, agent: BotAgent | undefined): string {
   const ask = item.question?.decisions?.[0]?.question || item.question?.gist || ''
   return `#${item.number} ${title(item.title, agent)}${ask ? ` asks: ${title(ask, agent)}` : ''}`
 }
-
