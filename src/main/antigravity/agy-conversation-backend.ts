@@ -179,24 +179,26 @@ function resumeModelInventory(response: AgyResponse): ResumeInventory {
 
 function resolveOfferedModel(model: string, inv: ResumeInventory, response: AgyResponse) {
   if (inv.expanded.has(model) && inv.current === model) {
-    inv.startup = inv.startup !== undefined ? inv.startup : (startupCursorModel(response) ?? null)
+    inv.startup = inv.startup !== undefined ? inv.startup : (startupModel(response, true) ?? null)
     return inv.startup && inv.concrete.has(inv.startup) ? inv.startup : undefined
   }
   return inv.concrete.has(model) ? model : undefined
 }
 
-function startupCursorModel(response: AgyResponse): string | undefined {
+function startupModel(response: AgyResponse, splitMatching = false): string | undefined {
   const cfg = response.configOptions ?? []
   const models = response.models ?? null
   const { model, effort } = acpCurrentModelAndEffort(AGY_INVALID_MODEL, cfg, models)
+  let target = model
   if (model?.includes(':') && effort) {
     const listed = acpListedModels(acpSelectByCategory(cfg, 'model'), models)
     const split = ANTIGRAVITY_MODEL_VARIANT_FAMILIES.splitCurrent(model, listed)
     if (split && split.effort !== effort) {
       return model.endsWith(`:${effort}`) ? validCursorModel(model) : undefined
     }
+    target = split && splitMatching ? split.model : model
   }
-  return validCursorModel(acpConcreteModelId(model, effort, models, AGY_MODEL_DIALECT, cfg))
+  return validCursorModel(acpConcreteModelId(target, effort, models, AGY_MODEL_DIALECT, cfg))
 }
 
 type ReplacementDiagnosis = {
@@ -274,14 +276,14 @@ function validCursorModel(value: string | undefined): string | undefined {
 export const AGY_CONVERSATION_BACKEND: AcpConversationBackend = {
   record: (launch, response, cursor, reattach) => {
     const recorded = readAgyConversationBackend(cursor)
-    const startupModel = startupCursorModel(response)
+    const startup = startupModel(response)
     const effectiveModel = validCursorModel(reattach?.effectiveModel)
     const recordedModel = validCursorModel(recorded?.model)
     const model = reattach?.kept
-      ? effectiveModel && effectiveModel !== startupModel
+      ? effectiveModel && effectiveModel !== startup
         ? effectiveModel
-        : (recordedModel ?? effectiveModel ?? startupModel)
-      : (startupModel ?? recordedModel)
+        : (recordedModel ?? effectiveModel ?? startup)
+      : (startup ?? recordedModel)
     const mcp = reattach?.kept ? recorded?.mcp : recordedMcpForLaunch(launch, recorded?.mcp)
     return JSON.stringify({
       v: 1,

@@ -834,4 +834,19 @@ it('preserves active bare family, grouped alias, overlapping prefix, and colon-e
   expect(bareSingleResumed.result.resumeCursor).toBe(
     '{"v":1,"auth":"agy-login","model":"copilot/custom:high","mcp":[]}'
   )
+
+  const matchingOverlapWithConcrete = {
+    ...matchingOverlap,
+    models: makeModels('foo:high', [
+      ['foo:high:high', 'Foo High High'],
+      ['foo:high', 'Foo High']
+    ])
+  }
+  const fooHighCursor = '{"v":1,"auth":"agy-login","model":"foo:high","mcp":[]}'
+  expect(
+    AGY_CONVERSATION_BACKEND.movedAfterResume?.(fooHighCursor, matchingOverlapWithConcrete)
+  ).toBe(false)
+  const overlapConcreteResumed = await resumeHandshake(fooHighCursor, matchingOverlapWithConcrete)
+  expect(overlapConcreteResumed.writes).toEqual([])
+  expect(overlapConcreteResumed.result.resumeCursor).toBe(fooHighCursor)
 })
