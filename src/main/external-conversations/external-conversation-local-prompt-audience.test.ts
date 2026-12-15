@@ -236,7 +236,7 @@ describe('prompts of a worker-woken turn with no Orca Cloud connection', () => {
       () => () => {}
     )
     expect(audiences.any()).toBe(true)
-    audiences.reset()
+    audiences.reset(null)
     expect(audiences.any()).toBe(false)
   })
 

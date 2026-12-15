@@ -57,7 +57,19 @@ export class WatchAudiences {
 
   readonly any = (): boolean => this.local > 0 || this.cloud()
 
+  /** A watch begun through `start`; `watched` runs once it has begun. */
   watch(
+    host: ExternalConversationHost,
+    listener: ConversationWatchListener,
+    start: (listener: ConversationWatchListener) => () => void,
+    watched?: () => void
+  ): () => void {
+    const release = this.begin(host, listener, start)
+    watched?.()
+    return release
+  }
+
+  private begin(
     host: ExternalConversationHost,
     listener: ConversationWatchListener,
     start: (listener: ConversationWatchListener) => () => void
@@ -93,8 +105,9 @@ export class WatchAudiences {
     }
   }
 
-  /** Signed out or another account: the seam's events dropped every watch. */
-  reset(): void {
+  /** Signed out or another account: resets the seam's events, which drops every watch. */
+  reset(events: { reset: () => void } | null): void {
+    events?.reset()
     this.generation += 1
     this.local = 0
   }

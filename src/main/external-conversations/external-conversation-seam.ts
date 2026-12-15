@@ -95,8 +95,7 @@ export class ExternalConversationSeam {
 
   /** Signed out or switched account: drop what the last account's cloud was shown; keep working. */
   resetAccount(): void {
-    this.events?.reset()
-    this.audiences.reset()
+    this.audiences.reset(this.events)
     this.chatDeliveries.clear()
   }
 
@@ -188,9 +187,7 @@ export class ExternalConversationSeam {
       ...HOST_CLOCK
     }))
     this.chatDeliveries.stopFollowing()
-    const release = this.audiences.watch(host, listener, (heard) => events.watch(heard))
-    this.deps.watched?.()
-    return release
+    return this.audiences.watch(host, listener, (heard) => events.watch(heard), this.deps.watched)
   }
 
   /** A turn end held for the owner's Slack posts, told now; false while nothing watches. */
