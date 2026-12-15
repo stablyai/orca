@@ -209,13 +209,12 @@ it('retires Orca binding from minified and BOM-prefixed keybindings without corr
   const bom = String.fromCharCode(0xfeff)
   writeFileSync(
     bindings,
-    `${bom}{"bindings":[{"context":"Chat","bindings":{"ctrl+a":"user:action","ctrl+alt+g":"command:orca-agent-view",}}]}`
+    `${bom}{"bindings":[{"context":"Chat","extra":true,"bindings":{"ctrl+alt+g":"command:orca-agent-view",}}]}`
   )
   await refreshClaudeAgentView(settings)
   const sharedRetired = readFileSync(bindings, 'utf8')
-  expect(sharedRetired.charCodeAt(0)).toBe(0xfeff)
-  expect(parse(sharedRetired.slice(1))).toEqual({
-    bindings: [{ context: 'Chat', bindings: { 'ctrl+a': 'user:action' } }]
+  expect(sharedRetired).toBe(`${bom}{"bindings":[{"context":"Chat","extra":true,"bindings":{}}]}`)
+  expect(JSON.parse(sharedRetired.slice(1))).toEqual({
+    bindings: [{ context: 'Chat', extra: true, bindings: {} }]
   })
-  expect(sharedRetired).not.toContain('command:orca-agent-view')
 })

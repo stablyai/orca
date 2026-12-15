@@ -1,7 +1,9 @@
 import {
   applyEdits,
+  format,
   modify,
   parseTree,
+  type Edit,
   type FormattingOptions,
   type ModificationOptions,
   type Node,
@@ -102,6 +104,140 @@ export function removeJsonNode(text: string, node: Node, previous: Node | undefi
   return text.slice(0, comma) + text.slice(comma + 1, from) + text.slice(to)
 }
 
+function hasShadowedKeyAlongPath(tree: Node | undefined, path: readonly Segment[]): boolean {
+  let node = tree
+  for (const segment of path) {
+    if (!node) {
+      return false
+    }
+    if (typeof segment === 'string') {
+      if (node.type !== 'object') {
+        return false
+      }
+      let matches = 0
+      let active: Node | undefined
+      for (const property of node.children ?? []) {
+        if (property.children?.[0]?.value === segment) {
+          matches += 1
+          active = property.children[1]
+        }
+      }
+      if (matches > 1) {
+        return true
+      }
+      node = active
+    } else {
+      node =
+        node.type === 'array' && Number.isInteger(segment) && segment >= 0
+          ? node.children?.[segment]
+          : undefined
+    }
+  }
+  return false
+}
+
+function applyFormattedEdit(
+  text: string,
+  edit: Edit,
+  formattingOptions: FormattingOptions | undefined
+): string {
+  const newText = applyEdits(text, [edit])
+  if (!formattingOptions) {
+    return newText
+  }
+  let begin = edit.offset
+  let end = edit.offset + edit.content.length
+  if (edit.length === 0 || edit.content.length === 0) {
+    while (begin > 0 && newText[begin - 1] !== '\n' && newText[begin - 1] !== '\r') {
+      begin -= 1
+    }
+    while (end < newText.length && newText[end] !== '\n' && newText[end] !== '\r') {
+      end += 1
+    }
+  }
+  return applyEdits(
+    newText,
+    format(
+      newText,
+      { offset: begin, length: end - begin },
+      { ...formattingOptions, keepLines: false }
+    )
+  )
+}
+
+function editActiveJsoncNode(
+  text: string,
+  tree: Node,
+  originalPath: readonly Segment[],
+  originalValue: unknown,
+  options: ModificationOptions
+): string {
+  const path = [...originalPath]
+  let value = originalValue
+  let parent: Node | undefined
+  let lastSegment: Segment | undefined
+  while (path.length > 0) {
+    lastSegment = path.pop()
+    parent = findActiveJsonNode(tree, path)
+    if (parent === undefined) {
+      value = typeof lastSegment === 'string' ? { [lastSegment]: value } : [value]
+    } else {
+      break
+    }
+  }
+  if (!parent || lastSegment === undefined) {
+    return applyFormattedEdit(
+      text,
+      { offset: tree.offset, length: tree.length, content: JSON.stringify(value) },
+      options.formattingOptions
+    )
+  }
+  let edit: Edit
+  if (parent.type === 'object' && typeof lastSegment === 'string') {
+    const existing = findActiveJsonNode(parent, [lastSegment])
+    if (existing !== undefined) {
+      edit = { offset: existing.offset, length: existing.length, content: JSON.stringify(value) }
+    } else {
+      const children = parent.children ?? []
+      const newProperty = `${JSON.stringify(lastSegment)}: ${JSON.stringify(value)}`
+      if (children.length > 0) {
+        const previous = children.at(-1)!
+        edit = { offset: previous.offset + previous.length, length: 0, content: `,${newProperty}` }
+      } else {
+        edit = { offset: parent.offset + 1, length: 0, content: newProperty }
+      }
+    }
+  } else if (parent.type === 'array' && typeof lastSegment === 'number') {
+    const children = parent.children ?? []
+    const serialized = JSON.stringify(value)
+    if (lastSegment === -1) {
+      if (children.length === 0) {
+        edit = { offset: parent.offset + 1, length: 0, content: serialized }
+      } else {
+        const previous = children.at(-1)!
+        edit = { offset: previous.offset + previous.length, length: 0, content: `,${serialized}` }
+      }
+    } else if (!options.isArrayInsertion && lastSegment >= 0 && lastSegment < children.length) {
+      const target = children[lastSegment]!
+      edit = { offset: target.offset, length: target.length, content: serialized }
+    } else if (children.length === 0 || lastSegment <= 0) {
+      edit = {
+        offset: parent.offset + 1,
+        length: 0,
+        content: children.length === 0 ? serialized : `${serialized},`
+      }
+    } else {
+      const previous = children[Math.min(lastSegment, children.length) - 1]!
+      edit = { offset: previous.offset + previous.length, length: 0, content: `,${serialized}` }
+    }
+  } else {
+    throw new Error(
+      `Can not add ${typeof lastSegment !== 'number' ? 'index' : 'property'} to parent of type ${parent.type}`
+    )
+  }
+  return applyFormattedEdit(text, edit, options.formattingOptions)
+}
+
 /**
  * Edits a JSONC value at `path` while preserving leading UTF-8 BOM, comments, trailing commas, and
  * compact single-line layouts. Passing `value === undefined` removes the target via `removeJsonNode`.
@@ -113,13 +249,10 @@ export function editJsoncPath(
   options?: ModificationOptions
 ): string {
   const { bom, text } = splitByteOrderMark(raw)
+  const errors: ParseError[] = []
+  const tree = parseTree(text, errors, { allowTrailingComma: true })
   if (value === undefined) {
-    if (path.length === 0) {
-      return raw
-    }
-    const errors: ParseError[] = []
-    const tree = parseTree(text, errors, { allowTrailingComma: true })
-    if (errors.length > 0 || !tree) {
+    if (path.length === 0 || errors.length > 0 || !tree) {
       return raw
     }
     const parent = findActiveJsonNode(tree, path.slice(0, -1))
@@ -138,12 +271,15 @@ export function editJsoncPath(
     return raw
   }
 
-  const trimmed = text.trim()
-  const isMinified = trimmed !== '' && trimmed !== '{}' && !/[\r\n]/.test(trimmed)
+  const isMinified =
+    Boolean(tree && (tree.children?.length ?? 0) > 0) && !/[\r\n]/.test(text.trim())
   const effectiveOptions: ModificationOptions = isMinified
     ? { ...options, formattingOptions: undefined }
     : options && 'formattingOptions' in options
       ? options
       : { ...options, formattingOptions: DEFAULT_FORMATTING }
+  if (errors.length === 0 && tree && hasShadowedKeyAlongPath(tree, path)) {
+    return bom + editActiveJsoncNode(text, tree, path, value, effectiveOptions)
+  }
   return bom + applyEdits(text, modify(text, [...path], value, effectiveOptions))
 }

@@ -44,7 +44,9 @@ describe('editJsoncPath', () => {
     expect(editJsoncPath(bomInserted, ['b'], undefined)).toBe(bomMinified)
 
     const dupes = '{"a":{"x":1},"a":{"x":2,"y":3}}'
+    expect(editJsoncPath(dupes, ['a', 'x'], 99)).toBe('{"a":{"x":1},"a":{"x":99,"y":3}}')
     expect(editJsoncPath(dupes, ['a', 'x'], undefined)).toBe('{"a":{"x":1},"a":{"y":3}}')
+    expect(editJsoncPath('{ }', ['a'], 1)).toBe('{\n  "a": 1\n}')
 
     const commented = '{\n  // keep header\n  "items": [\n    // keep item\n    1,\n    2\n  ]\n}\n'
     const withoutLast = editJsoncPath(commented, ['items', 1], undefined)
