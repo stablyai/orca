@@ -45,7 +45,8 @@ import {
 import { isPluginSystemEffectivelyEnabled } from './idle-plugin-inventory'
 import {
   createOfficialMarketplaceSeedRequester,
-  createPluginAutoUpdateStartupController
+  createPluginAutoUpdateStartupController,
+  createPluginEffectiveEnablementSync
 } from './plugin-startup-background-tasks'
 
 const PLUGIN_AUTO_UPDATE_STARTUP_DELAY_MS = 60_000
@@ -200,33 +201,27 @@ export async function initializeMainProcessPlugins(
       core,
       pluginService,
       delayMs: PLUGIN_AUTO_UPDATE_STARTUP_DELAY_MS,
+      isAutoUpdateWanted: () =>
+        isPluginSystemEffectivelyEnabled(store.getSettings()) &&
+        isPluginAutoUpdateOn(store.getSettings()),
       syncPluginAutoUpdate
     })
     rollbacks.push(() => autoUpdateStartup.dispose())
-    let wasEffectivelyEnabled = isPluginSystemEffectivelyEnabled(store.getSettings())
-    const syncEffectiveEnablementChange = (forceAutoUpdate = false): void => {
-      const allowed = isPluginSystemEffectivelyEnabled(store.getSettings())
-      const becameEnabled = !wasEffectivelyEnabled && allowed
-      const changed = allowed !== wasEffectivelyEnabled
-      wasEffectivelyEnabled = allowed
-      if (becameEnabled) {
-        requestBundledPluginBootstrap()
-        requestOfficialMarketplaceSeed()
-        if (app.isPackaged) {
-          void killListService.refresh().catch(warnSafetyListRefresh)
-        }
-      }
-      if (app.isPackaged && changed) {
-        killListService.syncPeriodicRefresh(allowed)
-      }
-      if (changed || forceAutoUpdate) {
-        autoUpdateStartup.syncNow()
-      }
-    }
+    const effectiveEnablementSync = createPluginEffectiveEnablementSync({
+      store,
+      pluginService,
+      isPackaged: app.isPackaged,
+      isAutoUpdateOn: () => isPluginAutoUpdateOn(store.getSettings()),
+      requestBundledPluginBootstrap,
+      requestOfficialMarketplaceSeed,
+      refreshKillList: () => void killListService.refresh().catch(warnSafetyListRefresh),
+      syncKillListPeriodicRefresh: (enabled) => killListService.syncPeriodicRefresh(enabled),
+      autoUpdateStartup
+    })
     rollbacks.push(
       store.onSettingsChanged((updates) => {
         if (updates.pluginSystemEnabled !== undefined || updates.pluginUpdatePolicy !== undefined) {
-          syncEffectiveEnablementChange(updates.pluginUpdatePolicy !== undefined)
+          effectiveEnablementSync.sync(updates.pluginUpdatePolicy !== undefined)
         }
         if ('pluginSystemEnabled' in updates || 'devPluginPaths' in updates) {
           // Main owns lifecycle refresh even when a caller crashes before its follow-up refresh.
@@ -248,7 +243,7 @@ export async function initializeMainProcessPlugins(
       return
     }
     const effectivelyEnabled = isPluginSystemEffectivelyEnabled(store.getSettings())
-    wasEffectivelyEnabled = effectivelyEnabled
+    effectiveEnablementSync.resetBaseline(effectivelyEnabled)
     const activatedAtRuntime = Boolean(
       (options?.consumeRuntimeActivation?.() || options?.activatedAtRuntime) && effectivelyEnabled
     )
@@ -264,11 +259,11 @@ export async function initializeMainProcessPlugins(
           durationMs: Number((performance.now() - pluginSystemStartupStartedAt).toFixed(2)),
           installedPlugins: core.pluginService?.getDiscovered().length ?? 0
         })
-        autoUpdateStartup.start(activatedAtRuntime)
+        autoUpdateStartup.onInitialDiscoverySettled(activatedAtRuntime)
       })
       .catch((error) => {
         console.warn('[plugins] failed to initialize plugin service:', error)
-        autoUpdateStartup.watchRecovery()
+        autoUpdateStartup.onInitialDiscoveryFailed()
       })
     core.stopTeamPluginPolicy?.()
     const stopTeamPluginPolicy = watchTeamPluginPolicy(
@@ -278,7 +273,7 @@ export async function initializeMainProcessPlugins(
       store,
       {
         initialRefresh: { snapshot: initialPolicySnapshot, promise: initialRefresh },
-        onPolicyChanged: () => syncEffectiveEnablementChange()
+        onPolicyChanged: () => effectiveEnablementSync.sync()
       }
     )
     core.stopTeamPluginPolicy = stopTeamPluginPolicy

@@ -5,17 +5,19 @@ import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment
 import { onTeamCapabilitiesInvalidated } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import {
   setIdlePluginListForRpc,
-  setPluginInstallServicesForRpc,
   setPluginRuntimeLoaderForRpc,
-  setPluginServiceForRpc,
-  setPluginSystemToggleForRpc,
-  setPluginViewForRpc
+  setPluginSystemToggleForRpc
 } from '../../runtime/rpc/methods/plugins/plugin-rpc-slots'
 import {
+  disposeAbortedPluginInitialization,
   reconcileDisabledPluginAutomations,
   startDisabledPluginMcpServerReconciliation
 } from './disabled-plugin-reconciliation'
-import { hasActiveTeamPluginPolicy, listIdlePluginsWhileDisabled } from './idle-plugin-inventory'
+import {
+  hasActiveTeamPluginPolicy,
+  isPluginSystemBlockedByTeamPolicy,
+  listIdlePluginsWhileDisabled
+} from './idle-plugin-inventory'
 
 function shouldInitializePluginsAtStartup(store: Store): boolean {
   const settings = store.getSettings()
@@ -24,26 +26,6 @@ function shouldInitializePluginsAtStartup(store: Store): boolean {
     (Array.isArray(settings.devPluginPaths) && settings.devPluginPaths.length > 0) ||
     hasActiveTeamPluginPolicy()
   )
-}
-
-async function disposeAbortedPluginInitialization(core: DesktopCore): Promise<void> {
-  setPluginServiceForRpc(null)
-  setPluginInstallServicesForRpc(null)
-  setPluginViewForRpc(null)
-  core.stopTeamPluginPolicy?.()
-  core.stopTeamPluginPolicy = null
-  core.pluginKillListService?.dispose()
-  core.pluginKillListService = null
-  core.pluginInstallStatsService = null
-  core.pluginMarketplaceService = null
-  core.pluginMarketplaceInstaller = null
-  core.ensurePluginMarketplaceServices = null
-  core.pluginAutoUpdater?.dispose()
-  core.pluginAutoUpdater = null
-  core.pluginUpdateReviewNotices = null
-  const service = core.pluginService
-  core.pluginService = null
-  await service?.dispose()
 }
 
 /**
@@ -67,8 +49,12 @@ export async function setupMainProcessPlugins(core: DesktopCore, store: Store): 
       const nextEnabled = updates.pluginSystemEnabled === true
       const prevEnabled = lastKnownPluginSystemEnabled
       lastKnownPluginSystemEnabled = nextEnabled
+      // Duplicate true->true writes during a pending cold enable join the same attempt instead of invalidating its rollback.
+      if (nextEnabled && prevEnabled && activeColdEnableRollback) {
+        return
+      }
       systemToggleRevision += 1
-      if (!core.pluginService) {
+      if (!core.pluginService || activeColdEnableRollback) {
         activeColdEnableRollback = nextEnabled
           ? {
               priorEnabled: activeColdEnableRollback
@@ -155,10 +141,42 @@ export async function setupMainProcessPlugins(core: DesktopCore, store: Store): 
           return null
         }
         succeeded = true
-        activeColdEnableRollback = null
         stopWatchers()
         core.onPluginsInitialized?.()
-        return core.pluginService
+        const boundService = core.pluginService
+        const rollbackAtBind = activeColdEnableRollback
+        if (rollbackAtBind && !rollbackAtBind.priorEnabled && boundService) {
+          // Retain cold-enable rollback ownership until initial discovery settles without delaying startup.
+          const initPromise =
+            typeof boundService.initialize === 'function'
+              ? boundService.initialize()
+              : Promise.resolve()
+          void initPromise
+            .then(() => {
+              if (isPluginSystemBlockedByTeamPolicy()) {
+                throw new Error('Plugins are disabled by your team policy')
+              }
+            })
+            .catch(() => {
+              if (
+                !disposed &&
+                activeColdEnableRollback === rollbackAtBind &&
+                rollbackAtBind.revision === systemToggleRevision &&
+                store.getSettings().pluginSystemEnabled === true
+              ) {
+                activeColdEnableRollback = null
+                store.updateSettings({ pluginSystemEnabled: false }, { notifyListeners: true })
+              }
+            })
+            .finally(() => {
+              if (activeColdEnableRollback === rollbackAtBind) {
+                activeColdEnableRollback = null
+              }
+            })
+        } else {
+          activeColdEnableRollback = null
+        }
+        return boundService
       } finally {
         if (disposed || !succeeded) {
           try {
@@ -217,6 +235,7 @@ export async function setupMainProcessPlugins(core: DesktopCore, store: Store): 
       activeColdEnableRollback
         ? activeColdEnableRollback.priorEnabled
         : store.getSettings().pluginSystemEnabled === true,
+    isColdEnablePending: () => activeColdEnableRollback !== null,
     setEnabled: (pluginSystemEnabled) => {
       store.updateSettings({ pluginSystemEnabled }, { notifyListeners: true })
     },

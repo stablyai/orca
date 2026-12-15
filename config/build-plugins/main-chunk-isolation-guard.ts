@@ -1,5 +1,6 @@
 import type { Rollup } from 'vite'
 import {
+  DESKTOP_BOOT_ROOT_SUFFIXES,
   FORBIDDEN_BACKEND_READY_DESKTOP_CORE_MODULE_SUFFIXES,
   FORBIDDEN_DEFERRED_PLUGIN_MODULE_SUFFIXES,
   FORBIDDEN_PLUGIN_CATALOG_MODULE_SUFFIXES,
@@ -275,6 +276,9 @@ export function assertDeferredPluginAndBackendReadyIsolation(
     }
     if (PLUGIN_STARTUP_ROOT_SUFFIXES.some((s) => normalizedIds.some((id) => id.endsWith(s)))) {
       assertPluginStartupIsolated(chunk, collectChunkClosure(chunk, byFileName, false))
+    }
+    if (DESKTOP_BOOT_ROOT_SUFFIXES.some((s) => normalizedIds.some((id) => id.endsWith(s)))) {
+      assertNoPluginLeak(chunk, collectChunkClosure(chunk, byFileName, false))
     }
   }
 

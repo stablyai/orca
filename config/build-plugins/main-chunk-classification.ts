@@ -111,13 +111,14 @@ export const FORBIDDEN_BACKEND_READY_DESKTOP_CORE_MODULE_SUFFIXES = [
   '/src/main/persistence/loading-store/store.ts'
 ] as const
 
-// Controller, menu, backend-ready, and desktop-boot modules that pre-ready leaf helpers must never reach.
+// Controller, menu, backend-ready, desktop-core, and desktop-boot modules that pre-ready leaf helpers must never reach.
 export const FORBIDDEN_PRE_READY_MODULE_SUFFIXES = [
   '/src/main/startup/main-process-ready-backend.ts',
   '/src/main/startup/main-window/main-window-controller.ts',
   '/src/main/startup/main-window/main-process-i18n-menu.ts',
   '/src/main/core-desktop/desktop-core-composition.ts',
-  ...DESKTOP_BOOT_ROOT_SUFFIXES
+  ...DESKTOP_BOOT_ROOT_SUFFIXES,
+  ...FORBIDDEN_BACKEND_READY_DESKTOP_CORE_MODULE_SUFFIXES
 ] as const
 
 export type MainChunkGraphSets = {

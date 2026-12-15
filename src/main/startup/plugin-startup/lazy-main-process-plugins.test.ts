@@ -18,6 +18,8 @@ import {
 import type * as IdlePluginInventory from './idle-plugin-inventory'
 import { setupMainProcessPlugins } from './lazy-main-process-plugins'
 import type { InitializeMainProcessPluginsOptions } from './main-process-plugins'
+import { createPluginAutoUpdateStartupController } from './plugin-startup-background-tasks'
+import { PluginDiscoveryTracker } from '../../plugins/activation/plugin-refresh-settlement'
 import {
   ensurePluginRuntimeForRpc,
   getPluginServiceForRpc,
@@ -290,6 +292,109 @@ describe('lazy main-process plugin startup invariants', () => {
     expect(store.getSettings().pluginSystemEnabled).toBe(false)
     expect(mocks.startDisabledPluginMcpServerReconciliation).toHaveBeenCalledTimes(2)
     core.stopLazyPluginWatchers?.()
+  })
+
+  it('rolls back settings-only cold enable when initial discovery rejects', async () => {
+    const core = createTestCore()
+    const store = createTestStore()
+    const initGate = Promise.withResolvers<void>()
+    mocks.initializeMainProcessPlugins.mockImplementationOnce(async (c) => {
+      const service = createStubPluginService({
+        initialize: () => initGate.promise
+      })
+      c.pluginService = service
+    })
+
+    await setupMainProcessPlugins(core, store)
+    store.updateSettings({ pluginSystemEnabled: true }, { notifyListeners: true })
+    await core.pendingPluginInitialization
+    expect(store.getSettings().pluginSystemEnabled).toBe(true)
+
+    initGate.reject(new Error('discovery failed'))
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(store.getSettings().pluginSystemEnabled).toBe(false)
+    core.stopLazyPluginWatchers?.()
+  })
+
+  it('joins a second RPC enable after binding while discovery is pending and rolls back on failure', async () => {
+    const core = createTestCore()
+    const store = createTestStore()
+    const initGate = Promise.withResolvers<void>()
+    const refresh = vi.fn(async () => {})
+    mocks.initializeMainProcessPlugins.mockImplementationOnce(async (c) => {
+      const service = createStubPluginService({
+        options: {
+          isPluginSystemEnabled: () => store.getSettings().pluginSystemEnabled === true,
+          userDataPath: '/tmp/orca-test-userdata',
+          hostVersion: '1.0.0',
+          getDevPluginPaths: () => [],
+          getPluginConsents: () => ({}),
+          getDisabledPlugins: () => []
+        },
+        initialize: () => initGate.promise,
+        whenReady: async () => {},
+        getDiscovered: () => [],
+        getLatestRefresh: () => initGate.promise,
+        refresh
+      })
+      c.pluginService = service
+      setPluginServiceForRpc(service)
+    })
+
+    await setupMainProcessPlugins(core, store)
+    const firstEnable = rpcMethod('plugins.setSystemEnabled').handler({ enabled: true }, rpcContext)
+    await core.pendingPluginInitialization
+    // Service is now bound while initial discovery is still pending; second enable joins without invalidating rollback.
+    const secondEnable = rpcMethod('plugins.setSystemEnabled').handler(
+      { enabled: true },
+      rpcContext
+    )
+    initGate.reject(new Error('discovery failed'))
+
+    await expect(firstEnable).rejects.toThrow('discovery failed')
+    await expect(secondEnable).rejects.toThrow('discovery failed')
+    expect(store.getSettings().pluginSystemEnabled).toBe(false)
+    core.stopLazyPluginWatchers?.()
+  })
+
+  it('waits for matching enabled discovery before starting auto-updater and stops immediately on disable', () => {
+    const core = createTestCore()
+    const tracker = new PluginDiscoveryTracker()
+    const service = createStubPluginService({
+      getDiscoveryGeneration: () => tracker.getGeneration(),
+      getEnabledDiscoveryGeneration: () => tracker.getEnabledGeneration(),
+      onDiscoveryCompleted: (listener: (event: { generation: number; enabled: boolean }) => void) =>
+        tracker.subscribe(listener)
+    })
+    core.pluginService = service
+    let wanted = true
+    const syncPluginAutoUpdate = vi.fn()
+    const controller = createPluginAutoUpdateStartupController({
+      core,
+      pluginService: service,
+      delayMs: 60_000,
+      isAutoUpdateWanted: () => wanted,
+      syncPluginAutoUpdate
+    })
+
+    // Lifting a startup ban before enabled discovery completes must wait instead of running against empty inventory.
+    controller.syncAfterEnabledDiscovery(service.getEnabledDiscoveryGeneration())
+    expect(syncPluginAutoUpdate).not.toHaveBeenCalled()
+
+    // A disabled discovery does not satisfy the enabled-discovery wait.
+    tracker.recordCompleted(false)
+    expect(syncPluginAutoUpdate).not.toHaveBeenCalled()
+
+    // Once enabled discovery succeeds, auto-update runs immediately.
+    tracker.recordCompleted(true)
+    expect(syncPluginAutoUpdate).toHaveBeenCalledTimes(1)
+
+    // Disabling stops updates immediately without waiting for discovery.
+    wanted = false
+    controller.stopNow()
+    expect(syncPluginAutoUpdate).toHaveBeenCalledTimes(2)
+    controller.dispose()
   })
 
   it('rolls back and reconciles bound service when initial refresh fails after cold enable', async () => {

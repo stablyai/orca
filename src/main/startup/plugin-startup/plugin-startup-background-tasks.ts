@@ -46,59 +46,169 @@ export function createPluginAutoUpdateStartupController(input: {
   core: DesktopCore
   pluginService: PluginService
   delayMs: number
+  isAutoUpdateWanted: () => boolean
   syncPluginAutoUpdate: (runNow: boolean) => void
 }): {
-  start: (immediate: boolean) => void
-  syncNow: () => void
-  watchRecovery: () => void
+  onInitialDiscoverySettled: (immediate: boolean) => void
+  onInitialDiscoveryFailed: () => void
+  syncAfterEnabledDiscovery: (minEnabledGeneration: number) => void
+  stopNow: () => void
   dispose: () => void
 } {
   let started = false
   let timer: ReturnType<typeof setTimeout> | null = null
-  let stopRecovery: (() => void) | null = null
-  const clearHandles = (): void => {
+  let pendingMinEnabledGeneration: number | null = null
+  let stopDiscoveryWatch: (() => void) | null = null
+
+  const clearTimer = (): void => {
     if (timer) {
       clearTimeout(timer)
       timer = null
     }
-    stopRecovery?.()
-    stopRecovery = null
   }
-  const syncNow = (): void => {
+
+  const clearDiscoveryWatch = (): void => {
+    pendingMinEnabledGeneration = null
+    stopDiscoveryWatch?.()
+    stopDiscoveryWatch = null
+  }
+
+  const runEnabledSync = (): void => {
+    if (input.core.pluginService !== input.pluginService || !input.isAutoUpdateWanted()) {
+      return
+    }
+    started = true
+    clearTimer()
+    clearDiscoveryWatch()
+    input.syncPluginAutoUpdate(true)
+  }
+
+  const syncAfterEnabledDiscovery = (minEnabledGeneration: number): void => {
+    if (input.core.pluginService !== input.pluginService) {
+      return
+    }
+    if (!input.isAutoUpdateWanted()) {
+      stopNow()
+      return
+    }
+    clearTimer()
+    if (input.pluginService.getEnabledDiscoveryGeneration() > minEnabledGeneration) {
+      runEnabledSync()
+      return
+    }
+    pendingMinEnabledGeneration =
+      pendingMinEnabledGeneration === null
+        ? minEnabledGeneration
+        : Math.max(pendingMinEnabledGeneration, minEnabledGeneration)
+    stopDiscoveryWatch ??= input.pluginService.onDiscoveryCompleted(({ generation, enabled }) => {
+      if (
+        enabled &&
+        pendingMinEnabledGeneration !== null &&
+        generation > pendingMinEnabledGeneration
+      ) {
+        runEnabledSync()
+      }
+    })
+  }
+
+  const stopNow = (): void => {
     if (input.core.pluginService !== input.pluginService) {
       return
     }
     started = true
-    clearHandles()
+    clearTimer()
+    clearDiscoveryWatch()
     input.syncPluginAutoUpdate(true)
   }
-  const start = (immediate: boolean): void => {
-    if (started || input.core.pluginService !== input.pluginService) {
-      return
-    }
-    if (immediate) {
-      syncNow()
-      return
-    }
-    timer ??= setTimeout(() => {
-      timer = null
-      start(true)
-    }, input.delayMs)
-    timer.unref?.()
-  }
+
   return {
-    start,
-    syncNow,
-    watchRecovery: () => {
-      if (started || stopRecovery || input.core.pluginService !== input.pluginService) {
+    onInitialDiscoverySettled: (immediate) => {
+      if (
+        started ||
+        pendingMinEnabledGeneration !== null ||
+        input.core.pluginService !== input.pluginService ||
+        !input.isAutoUpdateWanted()
+      ) {
         return
       }
-      if (input.pluginService.hasCompletedDiscovery()) {
-        start(true)
+      if (input.pluginService.getEnabledDiscoveryGeneration() === 0) {
+        syncAfterEnabledDiscovery(0)
         return
       }
-      stopRecovery = input.pluginService.onDiscoveryCompleted(() => start(true))
+      if (immediate) {
+        runEnabledSync()
+        return
+      }
+      timer ??= setTimeout(() => {
+        timer = null
+        runEnabledSync()
+      }, input.delayMs)
+      timer.unref?.()
     },
-    dispose: clearHandles
+    onInitialDiscoveryFailed: () => {
+      if (!started && input.isAutoUpdateWanted()) {
+        syncAfterEnabledDiscovery(0)
+      }
+    },
+    syncAfterEnabledDiscovery,
+    stopNow,
+    dispose: () => {
+      clearTimer()
+      clearDiscoveryWatch()
+    }
+  }
+}
+
+export function createPluginEffectiveEnablementSync(input: {
+  store: Store
+  pluginService: PluginService
+  isPackaged: boolean
+  isAutoUpdateOn: () => boolean
+  requestBundledPluginBootstrap: () => void
+  requestOfficialMarketplaceSeed: () => void
+  refreshKillList: () => void
+  syncKillListPeriodicRefresh: (enabled: boolean) => void
+  autoUpdateStartup: Pick<
+    ReturnType<typeof createPluginAutoUpdateStartupController>,
+    'syncAfterEnabledDiscovery' | 'stopNow'
+  >
+}): { sync: (policyUpdate?: boolean) => void; resetBaseline: (allowed: boolean) => void } {
+  let wasEffectivelyEnabled = isPluginSystemEffectivelyEnabled(input.store.getSettings())
+  return {
+    resetBaseline: (allowed) => {
+      wasEffectivelyEnabled = allowed
+    },
+    sync: (policyUpdate = false) => {
+      const allowed = isPluginSystemEffectivelyEnabled(input.store.getSettings())
+      const becameEnabled = !wasEffectivelyEnabled && allowed
+      const changed = allowed !== wasEffectivelyEnabled
+      wasEffectivelyEnabled = allowed
+      if (!allowed) {
+        if (input.isPackaged && changed) {
+          input.syncKillListPeriodicRefresh(false)
+        }
+        if (changed || policyUpdate) {
+          input.autoUpdateStartup.stopNow()
+        }
+        return
+      }
+      if (becameEnabled) {
+        input.requestBundledPluginBootstrap()
+        input.requestOfficialMarketplaceSeed()
+        if (input.isPackaged) {
+          input.refreshKillList()
+          input.syncKillListPeriodicRefresh(true)
+        }
+        input.autoUpdateStartup.syncAfterEnabledDiscovery(
+          input.pluginService.getEnabledDiscoveryGeneration()
+        )
+      } else if (policyUpdate) {
+        if (input.isAutoUpdateOn()) {
+          input.autoUpdateStartup.syncAfterEnabledDiscovery(0)
+        } else {
+          input.autoUpdateStartup.stopNow()
+        }
+      }
+    }
   }
 }

@@ -45,8 +45,7 @@ export function watchTeamPluginPolicy(
 ): () => void {
   let lastSnapshot: string | undefined = options?.initialRefresh?.snapshot
   let initialInstallPending = true
-  let needsRecoveryReconcile = false
-  let stopRecoveryWatch: (() => void) | null = null
+  let pendingRecovery: { snapshot: string; minGeneration: number } | null = null
   let disposed = false
   let lastAttemptAt = 0
   let pending = Promise.resolve()
@@ -58,11 +57,6 @@ export function watchTeamPluginPolicy(
     })
   }
   let refreshStaleCatalogs: ((staleAfterMs: number) => Promise<void>) | null = null
-
-  const clearRecoveryWatch = (): void => {
-    stopRecoveryWatch?.()
-    stopRecoveryWatch = null
-  }
 
   const publish = (
     scope: ReturnType<typeof getActiveTeamProfileScope>,
@@ -85,11 +79,16 @@ export function watchTeamPluginPolicy(
     const policy = team?.teamPolicy
     const scope = getActiveTeamProfileScope()
     const snapshot = teamPluginPolicySnapshot()
+    const currentGeneration = plugins.getDiscoveryGeneration?.() ?? 0
     const changed = snapshot !== lastSnapshot
     const firstInstallPass = initialInstallPending && snapshot !== undefined
-    const recoveryPass = needsRecoveryReconcile && snapshot !== undefined
-    const retry = policy?.requiredPlugins?.length && Date.now() - lastAttemptAt >= 15 * 60_000
-    if (!changed && !firstInstallPass && !recoveryPass && !retry) {
+    const recoveryReady =
+      pendingRecovery !== null &&
+      pendingRecovery.snapshot === snapshot &&
+      currentGeneration > pendingRecovery.minGeneration
+    const retry =
+      Boolean(policy?.requiredPlugins?.length) && Date.now() - lastAttemptAt >= 15 * 60_000
+    if (!changed && !firstInstallPass && !recoveryReady && !retry) {
       return
     }
     if (changed) {
@@ -97,8 +96,7 @@ export function watchTeamPluginPolicy(
       options?.onPolicyChanged?.()
     }
     initialInstallPending = false
-    needsRecoveryReconcile = false
-    clearRecoveryWatch()
+    pendingRecovery = null
     lastSnapshot = snapshot
     lastAttemptAt = Date.now()
     // Revoke activation even if the previous installer is still waiting on its catalog.
@@ -113,10 +111,26 @@ export function watchTeamPluginPolicy(
         pendingInitialRefresh.snapshot === snapshot
       ) {
         refreshed = pendingInitialRefresh.promise
-      } else if (!plugins.hasCompletedDiscovery?.()) {
+      } else if (currentGeneration === 0) {
         refreshed = plugins.refresh()
       }
       pendingInitialRefresh = null
+    } else if (!recoveryReady && currentGeneration === 0) {
+      refreshed = plugins.refresh()
+    }
+    // Observe discovery failure independently of the installer queue so recovery never misses a refresh finishing before an older installer.
+    if (refreshed && snapshot !== undefined) {
+      const expectedSnapshot = snapshot
+      void refreshed.catch(() => {
+        if (disposed || lastSnapshot !== expectedSnapshot) {
+          return
+        }
+        if ((plugins.getDiscoveryGeneration?.() ?? 0) > currentGeneration) {
+          reconcile()
+          return
+        }
+        pendingRecovery = { snapshot: expectedSnapshot, minGeneration: currentGeneration }
+      })
     }
     pending = Promise.allSettled([pending, refreshed])
       .then(async ([, refresh]) => {
@@ -124,15 +138,6 @@ export function watchTeamPluginPolicy(
           return
         }
         if (refresh.status === 'rejected') {
-          if (snapshot !== undefined && !disposed) {
-            needsRecoveryReconcile = true
-            stopRecoveryWatch ??=
-              plugins.onDiscoveryCompleted?.(() => {
-                if (!disposed && needsRecoveryReconcile) {
-                  reconcile()
-                }
-              }) ?? null
-          }
           throw refresh.reason
         }
         const [
@@ -178,6 +183,17 @@ export function watchTeamPluginPolicy(
       })
   }
 
+  const stopDiscoveryWatch =
+    plugins.onDiscoveryCompleted?.(({ generation }) => {
+      if (
+        !disposed &&
+        pendingRecovery !== null &&
+        pendingRecovery.snapshot === lastSnapshot &&
+        generation > pendingRecovery.minGeneration
+      ) {
+        reconcile()
+      }
+    }) ?? null
   const unsubscribe = onTeamCapabilitiesInvalidated(reconcile)
   let initial: ReturnType<typeof setTimeout> | null = null
   if (scheduleDelayMs <= 0) {
@@ -188,7 +204,7 @@ export function watchTeamPluginPolicy(
   }
   return () => {
     disposed = true
-    clearRecoveryWatch()
+    stopDiscoveryWatch?.()
     if (initial) {
       clearTimeout(initial)
     }

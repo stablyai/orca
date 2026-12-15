@@ -13,6 +13,8 @@ export type PluginSystemToggleForRpc = {
   getEnabled: () => boolean
   /** Prior enabled state captured before any in-flight cold enable flipped the setting. */
   getColdEnablePriorEnabled?: () => boolean
+  /** True while a cold enable is still initializing or awaiting its first discovery settlement. */
+  isColdEnablePending?: () => boolean
   setEnabled: (enabled: boolean) => void
   getRevision: () => number
 }

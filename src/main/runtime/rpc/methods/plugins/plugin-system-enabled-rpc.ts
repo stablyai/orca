@@ -58,15 +58,46 @@ function createToggleTracker(toggle: PluginSystemToggleForRpc): {
   }
 }
 
+async function awaitColdServiceRefresh(service: PluginService): Promise<void> {
+  const initRefresh = typeof service.initialize === 'function' ? service.initialize() : null
+  const latestRefresh =
+    typeof service.getLatestRefresh === 'function' ? service.getLatestRefresh() : null
+  if (initRefresh && latestRefresh && latestRefresh !== initRefresh) {
+    await Promise.all([initRefresh, latestRefresh])
+  } else if (initRefresh) {
+    await initRefresh
+  } else if (latestRefresh) {
+    await latestRefresh
+  } else {
+    await service.whenReady()
+    await service.refresh()
+  }
+}
+
 async function rollbackColdEnableIfOwner(
   toggle: PluginSystemToggleForRpc,
   tracker: { isCurrent: () => boolean },
-  priorEnabled: boolean
+  priorEnabled: boolean,
+  failedRefresh: Promise<void> | null
 ): Promise<void> {
-  if (priorEnabled || !tracker.isCurrent() || !toggle.getEnabled()) {
+  if (priorEnabled) {
     return
   }
   const bound = getPluginServiceForRpc()
+  if (!toggle.getEnabled()) {
+    // Shared cold-enable settlement may have already flipped settings to false; wait for its disabled refresh.
+    const pendingRefresh =
+      bound && typeof bound.getLatestRefresh === 'function' ? bound.getLatestRefresh() : null
+    if (pendingRefresh && pendingRefresh !== failedRefresh) {
+      await pendingRefresh.catch(() => {})
+    } else if (bound) {
+      await bound.refresh().catch(() => {})
+    }
+    return
+  }
+  if (!tracker.isCurrent()) {
+    return
+  }
   const beforeRollback =
     bound && typeof bound.getLatestRefresh === 'function' ? bound.getLatestRefresh() : null
   fallbackToggleRevision += 1
@@ -96,12 +127,16 @@ export async function handleSetPluginSystemEnabledRpc(input: {
     throw new Error('Turning plugins on or off is not available on this runtime')
   }
   const existingService = getPluginServiceForRpc()
-  if (!existingService) {
+  const joiningPendingColdEnable =
+    input.enabled && toggle.getEnabled() && toggle.isColdEnablePending?.() === true
+  if (!existingService || joiningPendingColdEnable) {
     const priorEnabled = toggle.getColdEnablePriorEnabled
       ? toggle.getColdEnablePriorEnabled()
       : toggle.getEnabled()
-    fallbackToggleRevision += 1
-    toggle.setEnabled(input.enabled)
+    if (!joiningPendingColdEnable) {
+      fallbackToggleRevision += 1
+      toggle.setEnabled(input.enabled)
+    }
     const tracker = createToggleTracker(toggle)
     if (!input.enabled) {
       const idle = await listIdlePluginsForRpc()
@@ -110,29 +145,24 @@ export async function handleSetPluginSystemEnabledRpc(input: {
         return { enabled: false, plugins: idle }
       }
     }
+    let failedRefresh: Promise<void> | null = null
     try {
-      const service = await input.requireServiceReady({ activatedAtRuntime: input.enabled })
-      tracker.assertCurrent(input.enabled)
-      const initRefresh = typeof service.initialize === 'function' ? service.initialize() : null
-      const latestRefresh =
+      const service =
+        existingService ?? (await input.requireServiceReady({ activatedAtRuntime: input.enabled }))
+      failedRefresh =
         typeof service.getLatestRefresh === 'function' ? service.getLatestRefresh() : null
-      if (initRefresh && latestRefresh && latestRefresh !== initRefresh) {
-        await Promise.all([initRefresh, latestRefresh])
-      } else if (initRefresh) {
-        await initRefresh
-      } else if (latestRefresh) {
-        await latestRefresh
-      } else {
-        await service.whenReady()
-        await service.refresh()
+      if (!input.enabled) {
+        tracker.assertCurrent(false)
       }
+      // Await cold discovery before supersession checks so a rejected init surfaces its real error even if background rollback already flipped settings to false.
+      await awaitColdServiceRefresh(service)
       tracker.assertCurrent(input.enabled)
       const plugins = await input.listPlugins()
       tracker.assertCurrent(input.enabled)
       return { enabled: input.enabled, plugins }
     } catch (error) {
       if (input.enabled) {
-        await rollbackColdEnableIfOwner(toggle, tracker, priorEnabled)
+        await rollbackColdEnableIfOwner(toggle, tracker, priorEnabled, failedRefresh)
       } else {
         const idle = await listIdlePluginsForRpc()
         if (idle !== null) {

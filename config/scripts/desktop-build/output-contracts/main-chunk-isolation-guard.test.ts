@@ -165,5 +165,56 @@ describe('main chunk isolation guard', () => {
         () => null
       )
     ).toThrow(/Keep plugin startup isolated|catalog\/management module/)
+
+    const listRpcFoldedInPlugins = chunk(
+      'packed-backend-lazy-plugins',
+      'chunks/packed-backend-lazy-plugins.js',
+      {
+        modules: [
+          '/repo/src/main/runtime/rpc/methods/plugins/plugin-list-rpc.ts',
+          '/repo/src/main/runtime/rpc/methods/plugins/plugins.ts'
+        ]
+      }
+    )
+    expect(() =>
+      assertDeferredPluginAndBackendReadyIsolation(
+        [listRpcFoldedInPlugins],
+        new Map([[listRpcFoldedInPlugins.fileName, listRpcFoldedInPlugins]]),
+        () => null
+      )
+    ).toThrow(/statically reaches plugin chunk|statically contains deferred plugin module/)
+
+    const readyRuntimeWithPluginService = chunk(
+      'main-lazy-browser',
+      'chunks/main-lazy-browser.js',
+      {
+        modules: [
+          '/repo/src/main/startup/main-process-ready-runtime.ts',
+          '/repo/src/main/plugins/plugin-service.ts'
+        ]
+      }
+    )
+    expect(() =>
+      assertDeferredPluginAndBackendReadyIsolation(
+        [readyRuntimeWithPluginService],
+        new Map([[readyRuntimeWithPluginService.fileName, readyRuntimeWithPluginService]]),
+        () => null
+      )
+    ).toThrow(/statically contains deferred plugin module/)
+
+    const preReadyWithStore = chunk('main-lazy-pre-ready', 'chunks/main-lazy-pre-ready.js', {
+      modules: [
+        '/repo/src/main/startup/diagnostics/event-loop-stall-probe.ts',
+        '/repo/src/main/runtime/orca-runtime.ts',
+        '/repo/src/main/persistence/loading-store/store.ts'
+      ]
+    })
+    expect(() =>
+      assertDeferredPluginAndBackendReadyIsolation(
+        [preReadyWithStore],
+        new Map([[preReadyWithStore.fileName, preReadyWithStore]]),
+        () => null
+      )
+    ).toThrow(/statically contains controller\/menu\/boot module/)
   })
 })

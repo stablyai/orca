@@ -3,9 +3,34 @@ import type { DesktopCore } from '../../core-desktop/desktop-core'
 import type { Store } from '../../persistence/loading-store/store'
 import { botToolsPath } from '../../bots/bot-tools-path'
 import { mcpHostListFolder } from '../../mcp-servers/mcp-host-list-folder'
+import {
+  setPluginInstallServicesForRpc,
+  setPluginServiceForRpc,
+  setPluginViewForRpc
+} from '../../runtime/rpc/methods/plugins/plugin-rpc-slots'
 
 const DISABLED_MCP_SYNC_RETRY_BASE_MS = 30_000
 const DISABLED_MCP_SYNC_RETRY_MAX_MS = 15 * 60_000
+
+export async function disposeAbortedPluginInitialization(core: DesktopCore): Promise<void> {
+  setPluginServiceForRpc(null)
+  setPluginInstallServicesForRpc(null)
+  setPluginViewForRpc(null)
+  core.stopTeamPluginPolicy?.()
+  core.stopTeamPluginPolicy = null
+  core.pluginKillListService?.dispose()
+  core.pluginKillListService = null
+  core.pluginInstallStatsService = null
+  core.pluginMarketplaceService = null
+  core.pluginMarketplaceInstaller = null
+  core.ensurePluginMarketplaceServices = null
+  core.pluginAutoUpdater?.dispose()
+  core.pluginAutoUpdater = null
+  core.pluginUpdateReviewNotices = null
+  const service = core.pluginService
+  core.pluginService = null
+  await service?.dispose()
+}
 
 /**
  * Synchronously pauses any plugin-created automations left active after an interrupted disable or

@@ -41,7 +41,11 @@ import {
 import { createPluginContentPacks } from './contributions/plugin-content-pack-registry'
 import type { PluginServiceOptions } from './plugin-service-options'
 import type { PluginChangeEvent } from '../../shared/plugins/events/plugin-change-event'
-import { waitForPluginRefreshSettlement } from './activation/plugin-refresh-settlement'
+import {
+  PluginDiscoveryTracker,
+  waitForPluginRefreshSettlement,
+  type PluginDiscoveryCompletedEvent
+} from './activation/plugin-refresh-settlement'
 import { PluginReconciledRevisions } from './activation/plugin-reconciled-revisions'
 import { invokePluginWorkerCommand } from './commands/plugin-command-invocation'
 import { deliverPluginEvent, pluginWorkersWantEvent } from './events/plugin-event-delivery'
@@ -58,13 +62,12 @@ export class PluginService {
   readonly panelBridge: LazyPluginPanelBridge
   private readonly hostCall: PluginServiceHostCall
   private readonly changeListeners = new Set<(event: PluginChangeEvent) => void>()
-  private readonly discoveryListeners = new Set<() => void>()
+  private readonly discovery = new PluginDiscoveryTracker()
   private readonly housekeeping = new PluginServiceHousekeeping()
   private runtimeDelegate: PluginRuntimeDelegate | null = null
   private initPromise: Promise<void> | null = null
   private refreshChain: Promise<void> = Promise.resolve()
   private latestRefresh: Promise<void> | null = null
-  private discoverySucceeded = false
   private disposed = false
   private readonly reconciled: PluginReconciledRevisions
   private readonly installed = new PluginInstallationState({
@@ -133,12 +136,13 @@ export class PluginService {
 
   readonly notifyAppearanceChanged = () => this.notifyChanged(true)
 
-  readonly hasCompletedDiscovery = (): boolean => this.discoverySucceeded
+  readonly getDiscoveryGeneration = (): number => this.discovery.getGeneration()
 
-  onDiscoveryCompleted(listener: () => void): () => void {
-    this.discoveryListeners.add(listener)
-    return () => this.discoveryListeners.delete(listener)
-  }
+  readonly getEnabledDiscoveryGeneration = (): number => this.discovery.getEnabledGeneration()
+
+  readonly onDiscoveryCompleted = (
+    listener: (info: PluginDiscoveryCompletedEvent) => void
+  ): (() => void) => this.discovery.subscribe(listener)
 
   onChanged(listener: (event: PluginChangeEvent) => void): () => void {
     this.changeListeners.add(listener)
@@ -218,11 +222,8 @@ export class PluginService {
       reapIdle: () => this.workerController.reapIdle(),
       refresh: () => void this.refresh()
     })
-    this.discoverySucceeded = true
     this.notifyChanged(false)
-    for (const listener of this.discoveryListeners) {
-      listener()
-    }
+    this.discovery.recordCompleted(enabled)
   }
 
   readonly getDiscovered = (): readonly DiscoveredPlugin[] => this.installed.discovered
