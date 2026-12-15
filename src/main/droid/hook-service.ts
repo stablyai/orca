@@ -10,8 +10,9 @@ import { buildWindowsAgentHookPostCommand } from '../agent-hooks/installation/co
 import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
 import {
   isPlainObject,
-  readHooksJson
+  readHooksJsonWithRaw
 } from '../agent-hooks/installation/configuration/hooks-json-read'
+import { isCrashBlankedFileContent } from '../../shared/file-content/blank-file-content'
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
@@ -109,15 +110,18 @@ type DroidConfigFiles = {
   hooksFile: DroidHooksFile
   settingsPath: string
   settings: Record<string, unknown>
+  /** settings.json bytes as read; null when absent. A NUL-filled file rebuilt from its .bak must be
+   * written even when the hooks are unchanged. */
+  settingsRaw: string | null
 }
 
 function readDroidConfigFiles(): DroidConfigFiles | AgentHookInstallStatus {
   const settingsPath = join(getFactoryDir(), 'settings.json')
-  const settings = readHooksJson(settingsPath)
+  const { raw: settingsRaw, config: settings } = readHooksJsonWithRaw(settingsPath)
   if (!settings) {
     return droidHookError(settingsPath, 'Could not parse Factory settings.json')
   }
-  return { hooksFile: readDroidHooksFile(getFactoryDir()), settingsPath, settings }
+  return { hooksFile: readDroidHooksFile(getFactoryDir()), settingsPath, settings, settingsRaw }
 }
 
 type DroidConfigUpdate = {
@@ -155,10 +159,11 @@ function writeDroidConfigFiles(files: DroidConfigFiles, command: string | null):
     getManagedScriptFileName(),
     command
   )
-  if (hooks) {
-    writeHooksJson(files.hooksFile.path, hooks)
+  // A crash-blanked file was rebuilt from its .bak, so it differs from the disk even when nothing changed.
+  if (hooks || (files.hooksFile.editable && isCrashBlankedFileContent(files.hooksFile.raw))) {
+    writeHooksJson(files.hooksFile.path, next.hooksFile.events)
   }
-  if (settingsHooks) {
+  if (settingsHooks || isCrashBlankedFileContent(files.settingsRaw)) {
     writeHooksJson(files.settingsPath, next.settings)
   }
   return next
@@ -263,7 +268,12 @@ export class DroidHookService {
         }
 
         const { hooks, settingsHooks, next } = nextDroidConfigFiles(
-          { hooksFile, settingsPath: remoteSettingsPath, settings: settingsSnapshot.config },
+          {
+            hooksFile,
+            settingsPath: remoteSettingsPath,
+            settings: settingsSnapshot.config,
+            settingsRaw: settingsSnapshot.raw
+          },
           'droid-hook.sh',
           command
         )

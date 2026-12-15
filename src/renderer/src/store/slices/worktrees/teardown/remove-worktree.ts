@@ -53,7 +53,7 @@ export function createRemoveWorktree(
 ): WorktreeSlice['removeWorktree'] {
   return async (removalTarget, force, options) => {
     const worktreeId = removalTarget.id
-    const policy = resolveWorktreeRemovalPreference(get().settings, force, options)
+    const policy = resolveWorktreeRemovalPreference(get(), removalTarget, force, options)
     // Enforce confirmed-host routing at this shared delete boundary so sidebar and cleanup cannot diverge onto same-ID twins (STA-4343).
     const requiredExecutionHostId = removalTarget.executionHostId
     const start = beginHostQualifiedRemoval(

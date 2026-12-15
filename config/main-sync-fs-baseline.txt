@@ -3,6 +3,7 @@
 # Startup-only or one-shot uses are fine to keep; per-RPC, per-spawn, per-focus or per-poll uses are the target.
 # This is a RATCHET: counts may only go DOWN.
 # Prune after removing calls: pnpm check:main-sync-fs-ratchet --prune
+1 src/main/agent-hooks/installation/configuration/crash-nul-filled-hook-config-backup.ts # one-shot hook install/status read: lstat of the rolling .bak only when a crash NUL-filled the hook config (#53927)
 2 src/main/agent-hooks/installation/configuration/hook-config-write-path.ts
 5 src/main/agent-hooks/installation/configuration/hooks-json-write.ts
 2 src/main/agent-hooks/installation/scripts/locked-executable-rename.ts
@@ -129,7 +130,6 @@
 7 src/main/codex/configuration/toml/config-toml-atomic-write.ts # compare-before-publish re-read of config.toml so a save made after Topo read it is never overwritten (moved here from the worker-only trust transaction)
 4 src/main/codex/history/backfill/codex-session-backfill-marker.ts
 14 src/main/codex/history/bridges/codex-session-bridge.ts
-1 src/main/codex/history/index/codex-session-index-heal-state.ts
 1 src/main/codex/history/rollouts/codex-session-file-listing.ts
 2 src/main/codex/history/rollouts/codex-session-link.ts
 1 src/main/codex/hooks/installation/codex-hook-local-maintenance.ts
@@ -137,7 +137,7 @@
 1 src/main/codex/hooks/reconciliation/codex-hook-legacy-cleanup.ts
 2 src/main/codex/hooks/reconciliation/codex-hook-status.ts
 1 src/main/codex/hooks/reconciliation/codex-real-home-hooks-json.ts
-3 src/main/codex/trust/grants/codex-trust-grant-ledger.ts
+2 src/main/codex/trust/grants/codex-trust-grant-ledger.ts
 2 src/main/codex/trust/hooks/codex-hook-trust-derivation.ts
 1 src/main/codex/trust/hooks/codex-hook-trust-memo.ts
 1 src/main/codex/trust/hooks/hook-trust-promotion.ts
@@ -160,7 +160,6 @@
 2 src/main/daemon/endpoint/identity/daemon-ready-identity.ts
 3 src/main/daemon/endpoint/publication/daemon-endpoint-lifecycle.ts
 7 src/main/daemon/endpoint/publication/daemon-endpoint-ownership.ts
-1 src/main/daemon/endpoint/publication/daemon-endpoint-probe.ts
 3 src/main/daemon/endpoint/publication/daemon-private-file-modes.ts
 2 src/main/daemon/endpoint/publication/daemon-socket-endpoint-path.ts
 3 src/main/daemon/executable-host/linux/daemon-appimage-generation-launch.ts
@@ -172,7 +171,7 @@
 2 src/main/daemon/history/restoration/history-reader.ts
 1 src/main/daemon/history/restoration/terminal-history-legacy-scrollback-restore.ts
 1 src/main/daemon/history/storage/history-manager.ts
-3 src/main/daemon/history/storage/terminal-history-metadata.ts
+2 src/main/daemon/history/storage/terminal-history-metadata.ts
 8 src/main/daemon/history/storage/terminal-history-recovery-quarantine.ts
 1 src/main/daemon/history/storage/terminal-history-session-files.ts
 1 src/main/daemon/launch/daemon-bundle-staleness.ts
@@ -194,10 +193,10 @@
 1 src/main/daemon/shell-readiness/shell-ready.ts
 1 src/main/daemon/transport/client/daemon-client-token.ts
 2 src/main/daemon/transport/stream/daemon-stream-backlog-probe.ts
-4 src/main/devin/hook-config-json.ts
+2 src/main/devin/hook-config-json.ts
 3 src/main/dsh/hook-service.ts
 1 src/main/emulator/android/android-sdk-host-discovery.ts
-7 src/main/emulator/android/scrcpy-server-download.ts
+6 src/main/emulator/android/scrcpy-server-download.ts
 1 src/main/emulator/emulator-probe.ts
 2 src/main/emulator/serve-sim-detached-session.ts
 7 src/main/emulator/serve-sim-execution.ts
@@ -215,7 +214,6 @@
 1 src/main/google/google-pdf-text-client.ts
 3 src/main/google/google-setup-runs.ts
 2 src/main/google/google-trigger-state.ts
-3 src/main/grok/grok-hook-backup-cleanup.ts
 3 src/main/grok/grok-hook-owners.ts
 4 src/main/grok/grok-hook-symlink-cleanup-marker.ts
 4 src/main/grok/hook-service.ts
@@ -237,9 +235,8 @@
 1 src/main/ipc/filesystem/watcher-process/root-paths/watcher-event-root-path-rewrite.ts
 1 src/main/ipc/filesystem/watcher-process/supervision/parcel-watcher-supervisor-subscribe.ts
 1 src/main/ipc/ssh/ssh-connect-flow.ts
-1 src/main/ipc/worktrees/floating-workspace-directory.ts
 2 src/main/ipc/worktrees/worktree-remote.ts
-7 src/main/jcode/hook-service.ts
+5 src/main/jcode/hook-service.ts
 7 src/main/keybindings/keybinding-file-parser.ts
 1 src/main/keybindings/keybinding-file.ts
 13 src/main/kimi/hook-service.ts
@@ -280,7 +277,7 @@
 9 src/main/persistence/migrating-topod-catalog/cutover-journals/migration-journal-directory.ts
 1 src/main/persistence/migrating-topod-catalog/terminal-history/topod-scrollback-snapshot-transfer.ts
 11 src/main/persistence/migrating-topod-catalog/terminal-history/topod-shell-history-installer.ts
-7 src/main/persistence/migrating-topod-catalog/terminal-history/topod-terminal-history-installer.ts
+1 src/main/persistence/migrating-topod-catalog/terminal-history/topod-terminal-history-installer.ts
 1 src/main/persistence/migrating-topod-catalog/terminal-history/topod-terminal-restore-hint-store.ts
 1 src/main/persistence/moving-wsl-projects/desktop-state/wsl-move-orchestration-history-rewrite.ts
 2 src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-store.ts # one read per load (retried on a wake only while unreadable) and one rename setting an unparseable file aside (#49980)
@@ -316,7 +313,6 @@
 1 src/main/persistence/profile-state/startup/profile-state-startup-recovery-dialog.ts
 1 src/main/persistence/profile-state/writer/profile-state-writer-worker-path.ts
 2 src/main/persistence/restoring-sessions/floating-workspace-normalization.ts
-1 src/main/persistence/tracking-repos/worktree-metadata-normalization.ts
 8 src/main/pi/managed-extensions/legacy-omp-overlay-migration.ts
 5 src/main/pi/managed-extensions/titlebar-extension-service.ts
 3 src/main/plugins/appearance/plugin-appearance-service.ts
@@ -492,7 +488,7 @@
 2 src/main/worker-threads/forked-child-entry-path.ts
 3 src/main/worker-threads/worker-large-send-log.ts
 3 src/main/workspace-hooks/hooks.ts
-10 src/main/workspace-hooks/issue-command-file.ts
+9 src/main/workspace-hooks/issue-command-file.ts
 1 src/main/workspaces/catalog/folder-repo-git-conversion.ts
 2 src/main/workspaces/catalog/folder-upgrade-worktree-path.ts
 3 src/main/workspaces/execution-host/project-runtime-git-router.ts
@@ -504,7 +500,7 @@
 9 src/main/wsl/filesystem/wsl-drive-unc-conversion-stores.ts
 2 src/main/wsl/filesystem/wsl-guest-windows-drive-path.ts
 1 src/main/wsl/filesystem/wsl-share-path-resolution.ts # realpathSync.native of a drive root, only on Windows for a drive-letter config target in a promotion pass that writes back or holds values back, so a drive mapped to a distro share is never written (#45247)
-2 src/main/wsl/host-lifecycle/wsl-host-automation-wake-store.ts
+1 src/main/wsl/host-lifecycle/wsl-host-automation-wake-store.ts
 4 src/main/wsl/host-lifecycle/wsl-host-e2e-fake-connector.ts
 1 src/main/wsl/host-lifecycle/wsl-host-early-wake.ts
 1 src/main/wsl/host-lifecycle/wsl-orphan-holder-release.ts

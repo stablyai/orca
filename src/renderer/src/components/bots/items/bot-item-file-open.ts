@@ -99,13 +99,13 @@ export function handleBotItemFileLinkClick(
   context: BotItemFileContext,
   event: BotItemFileLinkClickEvent,
   linkActionHost: NativeChatLinkActionRequestHost | null
-): void {
+): boolean {
   const resolved = resolveBotItemFileTarget(path, context)
   if (!resolved) {
     event.preventDefault()
     event.stopPropagation()
     refuse(path)
-    return
+    return false
   }
   const state = useAppStore.getState()
   const deps: TerminalFileLinkActionDeps = {
@@ -128,10 +128,10 @@ export function handleBotItemFileLinkClick(
       ...deps,
       openWithSystemDefault: Boolean(event.shiftKey)
     })
-    return
+    return true
   }
   if (!isTerminalLinkActionActivation(event)) {
-    return
+    return false
   }
   event.preventDefault()
   event.stopPropagation()
@@ -154,11 +154,12 @@ export function handleBotItemFileLinkClick(
         resolveNativeChatHttpLinkSourceOwner(state, resolved.worktreeId)
       )
     })
-    return
+    return false
   }
   // Explicit chip/row buttons still open directly when plain link clicks are set to 'open' or 'none'.
   openDetectedFilePath(resolved.filePath, null, null, {
     ...deps,
     openWithSystemDefault: false
   })
+  return true
 }

@@ -17,15 +17,21 @@ import type {
 import type { StructuredAgentSessionGoneRun } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
 import type { AcpSignInWatch } from '../process/acp-agent-connection'
 import type { AcpLaunchGate } from './acp-launch-gate'
-import type {
-  PublishSharedToolProcessSessionEnv,
-  SharedToolProcessSessionEnvGap
-} from '../../runtime/agent-session/environment/shared-tool-process-session-env'
+import type { SharedToolProcessConfig } from '../../runtime/agent-session/environment/shared-tool-process-session-env'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type * as discoveryPolicy from '../discovery/acp-model-discovery-policy'
-import type { AcpStructuredLaunch } from './acp-structured-launch-resolution'
+import type { AcpStructuredLaunch, AcpToolFreeStore } from './acp-structured-launch-resolution'
 import type * as acpProtocol from '../generated/acp-protocol.generated'
+import type { AcpAuthErrorClassifier } from './acp-auth-error-classifier'
 import type { AcpConversationBackend } from './acp-conversation-backend-contract'
+
+export type AcpSessionCompactionRun = {
+  launch: Pick<AcpStructuredLaunch, 'command' | 'prefixArgs' | 'env' | 'envToDelete'>
+  /** The session's folder on the agent's host. */
+  cwd: string
+  sessionId: string
+  signal: AbortSignal
+}
 
 /** Per-chat session store fields carried on an ACP launch across preparation and spawn refresh. */
 export type AcpSessionStoreLaunchFields = {
@@ -54,6 +60,7 @@ export type AcpPreparedAccount = AcpPreparedLogin | { foreign: true }
 export type AcpSharedServerRetireScope =
   | 'direct'
   | 'all'
+  | 'auth'
   | { accountKey: string }
   | { exceptAccountKey: string }
 
@@ -63,6 +70,9 @@ export function matchesSharedServerRetireIdentity(
   hasLoginRevision: boolean,
   scope: AcpSharedServerRetireScope
 ): boolean {
+  if (scope === 'auth') {
+    return true
+  }
   if (scope === 'direct') {
     return hasLoginRevision
   }
@@ -115,7 +125,7 @@ export type AcpLaunchAccount = {
  *  couldn't resolve its program or prepare its login, so only that agent's reattach may go on. */
 export type AcpKeptLaunch = 'running' | 'only'
 
-export type AcpLaunchSpec = {
+export type AcpLaunchSpec = AcpToolFreeStore & {
   agent: TuiAgent
   command: string
   /** The terminal agent's Command setting may name a different program than this chat server. */
@@ -190,6 +200,7 @@ export type AcpLaunchSpec = {
         authSnapshot?: Promise<string>
       }
   ): void
+  classifyAuthError?: AcpAuthErrorClassifier
   /** Launches read the account type Topo's Chat saves (its key, gcloud project and settings),
    *  like the managed server's; set for a host program run on Topo's own home for it. */
   readsAntigravityChatAuth?: boolean
@@ -220,6 +231,8 @@ export type AcpLaunchSpec = {
   }
   /** Enables /compact as a prompt command. */
   compaction?: true
+  /** Compacts the idle chat outside ACP, for an agent whose ACP has no compaction. */
+  compactSession?: (run: AcpSessionCompactionRun) => Promise<void>
   /** The agent's `/compact` honours text after the command; others would silently drop it. */
   compactionInstructions?: true
   /** Rejects copy arguments that route the CLI away from the copy's store. */
@@ -267,11 +280,7 @@ export type AcpLaunchSpec = {
   /** Tools run in a process other chats share, which keeps the environment of the chat that
    *  started it, so no chat's process carries caller identity. Each session's tools get theirs from
    *  `publishSessionEnv`; without it, Topo's CLI there refuses to guess one. */
-  sharedToolProcess?: {
-    publishSessionEnv: PublishSharedToolProcessSessionEnv
-    /** Read before a chat that must run Topo commands as itself starts. */
-    sessionEnvGap: SharedToolProcessSessionEnvGap
-  }
+  sharedToolProcess?: SharedToolProcessConfig
   /** Isolate processes whose agent temp files collide. */
   privateTempDirectory?: true
   /** Prefer session/resume even when loading is supported. */
@@ -279,7 +288,7 @@ export type AcpLaunchSpec = {
   conversationBackend?: AcpConversationBackend
   /** Extra ACP session metadata required by this provider's protocol implementation. */
   sessionMeta?: Readonly<Record<string, unknown>>
-  /** Conversation-only configuration, resolved again when a process reopens its session. */
+  /** Conversation-only configuration, resolved on open (`antigravity.systemPrompt` is sent on new only). */
   resolveSessionMeta?(input: {
     initialized: acpProtocol.InitializeResponse
     cwd: string

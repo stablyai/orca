@@ -20,7 +20,8 @@ function getRepositoryGitWorktreeSearchParts(repo: Repo, t: Translate = translat
         repo.displayName,
         ...translateSearchKeyword(
           'auto.components.settings.repository.search.external',
-          'external'
+          'external',
+          { aliases: ['non-Topo'] }
         ),
         ...translateSearchKeyword(
           'auto.components.settings.repository.search.visibility',

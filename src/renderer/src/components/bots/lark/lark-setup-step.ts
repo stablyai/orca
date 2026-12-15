@@ -18,6 +18,12 @@ export type LarkSetupStep =
     }
   | { kind: 'connected'; region: LarkRegion; app: ConnectorLarkAppStatus; error: string | null }
   | { kind: 'pending-admin'; region: LarkRegion; app: ConnectorLarkAppStatus; error: string | null }
+  | {
+      kind: 'pending-enable'
+      region: LarkRegion
+      app: ConnectorLarkAppStatus
+      error: string | null
+    }
   | { kind: 'manual'; region: LarkRegion; error: string | null }
   | {
       kind: 'manual-finish'
@@ -36,6 +42,7 @@ export type LarkSetupEvent =
   | { type: 'qr_failed'; error: string }
   | { type: 'connected'; app: ConnectorLarkAppStatus }
   | { type: 'pending_admin'; app: ConnectorLarkAppStatus }
+  | { type: 'pending_enable'; app: ConnectorLarkAppStatus }
   | {
       type: 'manual_connected'
       app: ConnectorLarkAppStatus
@@ -93,6 +100,8 @@ export function reduceLarkSetupStep(state: LarkSetupStep, event: LarkSetupEvent)
       return { kind: 'connected', region: event.app.region, app: event.app, error: null }
     case 'pending_admin':
       return { kind: 'pending-admin', region: event.app.region, app: event.app, error: null }
+    case 'pending_enable':
+      return { kind: 'pending-enable', region: event.app.region, app: event.app, error: null }
     case 'manual_connected':
       return {
         kind: 'manual-finish',
@@ -137,3 +146,12 @@ export const larkManualPermissionsJson = (): string =>
   JSON.stringify({ scopes: { tenant: [...LARK_SETUP_TENANT_SCOPES] } })
 
 export const formatLarkPairingCommand = (code: string): string => `pair ${code}`
+
+/** The name people DM or @mention in Feishu/Lark: the Lark app's own name, falling back to the Topo agent name. */
+export function larkAppDisplayName(
+  appBotName: string | undefined,
+  fallbackBotName: string,
+  liveBotName?: string
+): string {
+  return liveBotName?.trim() || appBotName?.trim() || fallbackBotName
+}

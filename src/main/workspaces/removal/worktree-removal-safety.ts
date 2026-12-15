@@ -27,6 +27,7 @@ const TOPO_OWNED_PROVENANCE_META_KEYS = [
   'topoCreationWorkspaceLayout',
   'automationProvenance',
   'cliProvenance',
+  'orchestrationProvenance',
   'creatorProvenance',
   'botOwner'
 ] as const

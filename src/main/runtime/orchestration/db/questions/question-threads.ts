@@ -204,6 +204,17 @@ export function awaitsAnswerToLatestQuestion(this: OrchestrationDb, dispatchId: 
                WHERE m.to_handle = 'dispatch:' || q.dispatch_id AND m.sequence > asked.sequence
             )
        ) OR EXISTS (
+         -- Bot questions settle through bot request outcomes, outside question_threads. CROSS JOIN keeps
+         -- the small open set as the outer loop so the Dispatch's sent history is never scanned.
+         SELECT 1 FROM open_bot_requests o
+           CROSS JOIN message_dispatch_provenance p ON p.message_id = o.message_id
+           CROSS JOIN messages asked ON asked.id = p.message_id
+          WHERE p.dispatch_id = ? AND asked.type = 'question'
+            AND NOT EXISTS (
+              SELECT 1 FROM messages m
+               WHERE m.to_handle = 'dispatch:' || p.dispatch_id AND m.sequence > asked.sequence
+            )
+       ) OR EXISTS (
          -- A paired worker's question lives at its Run home, so only its timestamp orders it here.
          SELECT 1 FROM remote_questions q
           WHERE q.dispatch_id = ? AND q.status = 'pending'
@@ -213,7 +224,7 @@ export function awaitsAnswerToLatestQuestion(this: OrchestrationDb, dispatchId: 
             )
        ) AS pending`
     )
-    .get(dispatchId, dispatchId)
+    .get(dispatchId, dispatchId, dispatchId)
   return row?.pending === 1
 }
 

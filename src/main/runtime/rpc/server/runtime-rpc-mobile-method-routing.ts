@@ -1,4 +1,3 @@
-import { TOPO_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { MOBILE_AGENT_SESSION_RPC_METHODS } from './runtime-rpc-mobile-agent-session-methods'
 import { PAIRED_DESKTOP_METHODS } from './runtime-rpc-mobile-paired-desktop-methods'
 import { MOBILE_BOT_RPC_METHODS } from './runtime-rpc-mobile-bot-methods'
@@ -282,7 +281,7 @@ export const EXECUTION_HOST_METHODS = [
   'session.tabs.terminalShellChoices',
   'session.tabs.listAll',
   'session.tabs.move',
-  ...(TOPO_LAYOUT_OWNER_IS_MAIN ? (['session.tabs.reopenClosed'] as const) : []),
+  ...(['session.tabs.reopenClosed'] as const),
   'session.tabs.subscribe',
   'session.tabs.subscribeAll',
   'session.tabs.unsubscribe',

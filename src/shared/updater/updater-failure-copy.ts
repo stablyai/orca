@@ -5,6 +5,16 @@ export const UPDATER_FAILURE_COPY = {
   macStagingTimeout: 'macOS is still preparing the update. If this persists, quit and reopen Topo.',
   automaticInstallCheckpointFailed:
     'Topo could not save the current window before restarting. Try installing the update again.',
+  restartToInstallFailedMac:
+    'Could not restart to install the update. Quit and reopen Topo, then try again.',
+  installerStartFailed: 'Could not start the update installer. Topo remains open.',
+  runningInstancesCheckFailed:
+    'Could not check for other running Topo instances. Topo remains open. Try again. If the check keeps failing, close the other Topo instances and background topo serve servers, then quit Topo to let the update install on exit. Reopen Topo afterwards.',
+  serveRestartPrepareFailed:
+    'Could not prepare the supervised server restart. Topo remains running.',
+  serveNotSupervised:
+    'This topo serve process was not started by an update-capable supervisor. Keep it running and update Topo through its service manager.',
+  serveUpdateIncomplete: 'The server update did not complete: {{reason}}',
   releaseNotReady: "A newer release isn't available for this device yet. Check again later.",
   updateServerUnreachable: "Couldn't reach the update server. Try again in a few minutes.",
   daemonProtocolDowngrade:

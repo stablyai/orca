@@ -136,20 +136,16 @@ function hookTurnReader(
 }
 
 function screenInputVetoReader(
-  source: TuiIdleEvidenceSource,
   agent: TuiAgent | null,
-  ptyId: string | null | undefined,
-  readRuled?: () => RuledScreen | null
+  readRuled: () => RuledScreen | null,
+  readCaughtUp: () => RuledScreen | null
 ): () => boolean | null {
   // Why memoized: the OMP lane and the veto over the verdict both ask within one evaluation.
   let read = false
   let veto: boolean | null = null
   return () => {
     if (!read) {
-      veto = readScreenInputVeto(
-        agent,
-        readRuled ?? (() => source.readRuledScreen?.(ptyId) ?? null)
-      )
+      veto = readScreenInputVeto(agent, readRuled, readCaughtUp)
       read = true
     }
     return veto
@@ -298,7 +294,7 @@ export function ptyTuiIdleEvidence(
     readQuietReadyBodyEvidence: () =>
       isQuietReadyScreenBody(waitText(), agent, readScreen) && readScreenPainted(),
     readAgentRuleVerdict: () => readAgentRuleVerdict(agent, record, readScreen, waitText),
-    readScreenInputVeto: screenInputVetoReader(source, agent, pty.ptyId, readRuled),
+    readScreenInputVeto: screenInputVetoReader(agent, readRuled, readCaughtUp),
     readComposerHoldsDraft: agent === 'antigravity' ? readAntigravityComposerDraft : undefined,
     readReusableComposer:
       acceptsMidTurnInput && agent === 'claude'

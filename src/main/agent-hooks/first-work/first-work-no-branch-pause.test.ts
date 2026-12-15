@@ -99,6 +99,8 @@ const deps: FirstWorkRetryDeps = {
   getCurrentDisplayName: () => undefined,
   canRenameTopoCreatedBranch: () => true,
   setDisplayName: () => {},
+  getTaskFolder: () => undefined,
+  setTaskFolderMembers: () => {},
   setRenameError: (_id, error) => {
     renameErrors.push(error)
   },

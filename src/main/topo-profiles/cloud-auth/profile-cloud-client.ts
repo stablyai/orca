@@ -1,3 +1,4 @@
+import type { CloudSessionServerReply } from '../cloud-session/profile-cloud-session-owner'
 import { mainSessionFetch } from '../../network/main-session-fetch'
 import { cleanCloudServiceOrigin } from '../../../shared/network/cloud-service-url'
 import { collectAuthorizedDesktopReport } from './desktop-client-report'
@@ -26,17 +27,7 @@ type CreateCloudProfileArgs = {
   name?: string
 }
 
-type SelectOrgResponse = {
-  cloud: TopoProfileCloudSummary
-  organizations?: TopoCloudOrgSummary[]
-  capabilities: TopoCloudCapabilities
-}
-
-type CapabilityRefreshResponse = {
-  cloud?: TopoProfileCloudSummary
-  organizations?: TopoCloudOrgSummary[]
-  capabilities: TopoCloudCapabilities
-}
+type SelectOrgResponse = CloudSessionServerReply & { cloud: TopoProfileCloudSummary }
 
 export class TopoCloudRequestError extends Error {
   // Preserve the server error discriminator so callers can distinguish business 4xx outcomes.
@@ -50,10 +41,7 @@ export class TopoCloudRequestError extends Error {
 }
 
 function assertString(value: unknown, field: string): string {
-  if (typeof value !== 'string') {
-    throw new Error(`invalid_topo_cloud_${field}`)
-  }
-  const trimmed = value.trim()
+  const trimmed = optionalString(value)
   if (!trimmed) {
     throw new Error(`invalid_topo_cloud_${field}`)
   }
@@ -61,11 +49,7 @@ function assertString(value: unknown, field: string): string {
 }
 
 function optionalString(value: unknown): string | undefined {
-  if (typeof value !== 'string') {
-    return undefined
-  }
-  const trimmed = value.trim()
-  return trimmed || undefined
+  return typeof value === 'string' ? value.trim() || undefined : undefined
 }
 
 function assertNumber(value: unknown, field: string): number {
@@ -75,17 +59,28 @@ function assertNumber(value: unknown, field: string): number {
   return value
 }
 
-function normalizeCapabilities(value: unknown): TopoCloudCapabilities {
-  if (!value || typeof value !== 'object') {
-    return { flags: {}, refreshedAt: Date.now() }
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+function normalizeCapabilities(
+  value: unknown,
+  previous?: TopoCloudCapabilities
+): TopoCloudCapabilities {
+  if (previous && value === undefined) {
+    return previous
   }
-  const record = value as Record<string, unknown>
+  const record = isRecord(value) ? value : {}
   const rawFlags = record.flags
   const flags: Record<string, boolean> = {}
-  if (rawFlags && typeof rawFlags === 'object' && !Array.isArray(rawFlags)) {
+  let validFlags = false
+  if (isRecord(rawFlags)) {
+    validFlags = true
     for (const [key, flag] of Object.entries(rawFlags)) {
       if (typeof flag === 'boolean') {
         flags[key] = flag
+      } else if (key === TOPO_CLOUD_TEAM_SETTINGS) {
+        validFlags = false
       }
     }
   }
@@ -97,12 +92,18 @@ function normalizeCapabilities(value: unknown): TopoCloudCapabilities {
     flags[TOPO_CLOUD_TEAM_SETTINGS] === true
       ? topoCloudTeamPolicySchema.safeParse(record.teamPolicy)
       : undefined
+  const receivedAt = Date.now()
+  const timestamp = record.refreshedAt
+  const trusted = typeof timestamp === 'number' && Number.isFinite(timestamp) && timestamp > 0
   return {
     flags,
-    refreshedAt:
-      typeof record.refreshedAt === 'number' && Number.isFinite(record.refreshedAt)
-        ? record.refreshedAt
-        : Date.now(),
+    receivedAt:
+      trusted && previous?.refreshedAtSource === 'server' && previous.refreshedAt === timestamp
+        ? previous.receivedAt
+        : receivedAt,
+    refreshedAt: trusted ? timestamp : receivedAt,
+    refreshedAtSource:
+      trusted && validFlags && teamPolicy?.success !== false ? 'server' : 'fallback',
     ...(consoleOrigin ? { consoleOrigin } : {}),
     ...(teamPolicy?.success ? { teamPolicy: teamPolicy.data } : {})
   }
@@ -113,12 +114,8 @@ function normalizeOrganizations(value: unknown): TopoCloudOrgSummary[] | undefin
     return undefined
   }
   const organizations: TopoCloudOrgSummary[] = []
-  for (const item of value) {
-    if (!item || typeof item !== 'object') {
-      continue
-    }
-    const record = item as Record<string, unknown>
-    if (typeof record.orgId !== 'string' || typeof record.name !== 'string') {
+  for (const record of value) {
+    if (!isRecord(record) || typeof record.orgId !== 'string' || typeof record.name !== 'string') {
       continue
     }
     const orgId = record.orgId.trim()
@@ -154,7 +151,10 @@ function normalizeCloudSummary(value: unknown): TopoProfileCloudSummary {
   }
 }
 
-function normalizeSessionResponse(value: unknown): TopoCloudSessionExchangeResponse {
+function normalizeSessionResponse(
+  value: unknown,
+  previous?: TopoCloudCapabilities
+): TopoCloudSessionExchangeResponse {
   if (!value || typeof value !== 'object') {
     throw new Error('invalid_topo_cloud_session')
   }
@@ -167,7 +167,7 @@ function normalizeSessionResponse(value: unknown): TopoCloudSessionExchangeRespo
     expiresAt: assertNumber(record.expiresAt, 'expires_at'),
     cloud: normalizeCloudSummary(record.cloud),
     organizations: normalizeOrganizations(record.organizations),
-    capabilities: normalizeCapabilities(record.capabilities)
+    capabilities: normalizeCapabilities(record.capabilities, previous)
   }
 }
 
@@ -242,7 +242,7 @@ export async function exchangeTopoCloudAuthCode(
 export async function refreshTopoCloudCapabilities(
   config: TopoCloudAuthConfig,
   session: TopoCloudSession
-): Promise<CapabilityRefreshResponse> {
+): Promise<CloudSessionServerReply> {
   const response = await postJson<{
     cloud?: unknown
     organizations?: unknown
@@ -281,7 +281,8 @@ export async function refreshTopoCloudSession(
       config.refreshEndpoint,
       { refreshToken: session.refreshToken, ...wakeTokenRequest(machineId) },
       { timeoutMs: CLOUD_REFRESH_TIMEOUT_MS }
-    )
+    ),
+    session.capabilities
   )
 }
 

@@ -67,8 +67,17 @@ export function getTaskFolderStatus(
 
 export function commitTaskFolderMember(
   route: TaskFolderSourceControlRoute,
-  args: { memberRootPath: string; message: string; stageAllIfIndexEmpty?: boolean }
+  args: {
+    memberRootPath: string
+    message: string
+    stageAllIfIndexEmpty?: boolean
+    selectedPaths?: string[]
+    expectedStatus: string | undefined
+  }
 ): Promise<{ commitHash: string; committedStagedOnly: boolean }> {
+  if (!args.expectedStatus) {
+    return Promise.reject(new Error('Update the workspace host and refresh before committing.'))
+  }
   if (route.target.kind === 'local') {
     return window.api.projects.commitCompanionMember({ worktreeId: route.worktreeId, ...args })
   }
@@ -82,15 +91,23 @@ export function commitTaskFolderMember(
 
 export function pushTaskFolderMember(
   route: TaskFolderSourceControlRoute,
-  memberRootPath: string
+  memberRootPath: string,
+  expectedStatus: string | undefined
 ): Promise<{ branch: string; remote: string; compareUrl: string | null }> {
+  if (!expectedStatus) {
+    return Promise.reject(new Error('Update the workspace host and refresh before pushing.'))
+  }
   if (route.target.kind === 'local') {
-    return window.api.projects.pushCompanionMember({ worktreeId: route.worktreeId, memberRootPath })
+    return window.api.projects.pushCompanionMember({
+      worktreeId: route.worktreeId,
+      memberRootPath,
+      expectedStatus
+    })
   }
   return callRuntimeRpc(
     route.target,
     'git.taskFolderPushMember',
-    { worktree: toRuntimeWorktreeSelector(route.worktreeId), memberRootPath },
+    { worktree: toRuntimeWorktreeSelector(route.worktreeId), memberRootPath, expectedStatus },
     // Pushes wait on the network and credential helpers.
     { timeoutMs: 120_000 }
   )

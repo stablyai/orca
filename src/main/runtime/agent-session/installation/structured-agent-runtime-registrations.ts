@@ -1,3 +1,4 @@
+import { claudeTopoLaunchDeps, codexTopoLaunchDeps } from './structured-agent-topo-mcp'
 import { registerAcpRelayAgent } from '../../../acp/process/acp-relay-work-markers'
 import { AcpAtRestCommandCatalog } from '../../../acp/discovery/acp-at-rest-commands'
 import { resolveNativeChatVisualsSkillLocation } from '../../../native-chat/conversation-files/native-chat-visuals-skill-location'
@@ -85,13 +86,7 @@ function createCodexAdapter(context: StructuredAgentAdapterContext): StructuredA
             : {}),
           ...(deps.resolveCodexCommand ? { resolveCommand: deps.resolveCodexCommand } : {}),
           ...(deps.sharedCodexServers ? { sharedServers: deps.sharedCodexServers } : {}),
-          ...(deps.resolveCodexTopoMcp ? { resolveTopoMcp: deps.resolveCodexTopoMcp } : {}),
-          ...(deps.resolveChatInstructions
-            ? { resolveDeveloperInstructions: deps.resolveChatInstructions }
-            : {}),
-          ...(deps.resolveBrainInstructions
-            ? { resolveBrainInstructions: deps.resolveBrainInstructions }
-            : {})
+          ...codexTopoLaunchDeps(deps)
         })
       ),
       deps.readCodexInstallation
@@ -154,18 +149,15 @@ function createClaudeAdapter(
           resolveLaunchArgs: () => deps.resolveLaunchArgs('claude'),
           ...(deps.resolveClaudeCommand ? { resolveCommand: deps.resolveClaudeCommand } : {}),
           resolveAuthPolicy: deps.resolveClaudeAuthPolicy,
+          ...(deps.nativeChatClaudeArtifactTool
+            ? { artifactTool: deps.nativeChatClaudeArtifactTool }
+            : {}),
           attachmentDirectory: agentSessionAttachmentStoreRoot(deps.stateDirectory),
           ...(deps.claudeCliFlags ? { cliFlags: deps.claudeCliFlags } : {}),
           ...(deps.nativeChatPromptSuggestions
             ? { promptSuggestions: deps.nativeChatPromptSuggestions }
             : {}),
-          ...(deps.resolveClaudeTopoMcp ? { resolveTopoMcp: deps.resolveClaudeTopoMcp } : {}),
-          ...(deps.resolveChatInstructions
-            ? { resolveSystemAppend: deps.resolveChatInstructions }
-            : {}),
-          ...(deps.resolveBrainInstructions
-            ? { resolveBrainAppend: deps.resolveBrainInstructions }
-            : {})
+          ...claudeTopoLaunchDeps(deps)
         }),
         deps.workspaceTrust
       )

@@ -1,28 +1,26 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import {
-  directPairingInstallationsView,
+  directPairingInstallationIds,
   forgetHostInstallation,
   recordHostInstallation,
-  subscribeDirectPairingInstallations
+  setHostPairingRefused
 } from './direct-pairing-installations'
 
 afterEach(() => {
   forgetHostInstallation('mini')
 })
 
-describe('direct pairing installations view', () => {
-  it('publishes a new view when a direct pairing names its server, and none when nothing changed', () => {
-    const listener = vi.fn()
-    const stop = subscribeDirectPairingInstallations(listener)
-    const before = directPairingInstallationsView()
+describe('direct pairing installations', () => {
+  it('names a directly paired server until the host forgets or refuses the pairing', () => {
+    expect(directPairingInstallationIds(null)).toEqual([])
     recordHostInstallation('mini', 'install-mini')
-    const after = directPairingInstallationsView()
-    expect(after).not.toBe(before)
-    expect(after.idsFor(null)).toEqual(new Set(['install-mini']))
-    expect(listener).toHaveBeenCalledOnce()
     recordHostInstallation('mini', 'install-mini')
-    expect(directPairingInstallationsView()).toBe(after)
-    expect(listener).toHaveBeenCalledOnce()
-    stop()
+    expect(directPairingInstallationIds(null)).toEqual(['install-mini'])
+    setHostPairingRefused('mini', true)
+    expect(directPairingInstallationIds(null)).toEqual([])
+    setHostPairingRefused('mini', false)
+    expect(directPairingInstallationIds(null)).toEqual(['install-mini'])
+    forgetHostInstallation('mini')
+    expect(directPairingInstallationIds(null)).toEqual([])
   })
 })

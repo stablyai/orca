@@ -1,4 +1,5 @@
 import {
+  CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE,
   CLAUDE_CLI_NOT_FOUND_MESSAGE,
   CLAUDE_SIGN_IN_FAILED_MESSAGE
 } from '../../../../shared/agent-accounts/claude/claude-sign-in-link'
@@ -93,4 +94,9 @@ export function isCodexAccountCancellation(error: unknown): boolean {
 
 export function isClaudeAccountCancellation(error: unknown): boolean {
   return getClaudeAccountErrorDescription(error).toLowerCase() === 'claude sign-in was cancelled.'
+}
+
+/** A select refused because the account's folder holds no usable login. */
+export function isClaudeAccountNeedsSignIn(error: unknown): boolean {
+  return getClaudeAccountErrorDescription(error) === CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE
 }

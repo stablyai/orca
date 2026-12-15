@@ -1,4 +1,4 @@
-import { shallow } from 'zustand/shallow'
+import { shallow } from '@/store/shallow'
 import { MessagesSquare } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'

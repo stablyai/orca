@@ -101,6 +101,7 @@ function useWorkerApprovalCard(
     card: (
       <MobileNativeChatPermission
         key={approvalId}
+        preserveTitle
         permission={{
           title,
           toolName: tool,

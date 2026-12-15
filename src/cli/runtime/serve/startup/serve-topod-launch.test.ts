@@ -1,4 +1,9 @@
+import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { topodLaunchCommand } from '../../../../main/managed-server/install/topod-remote-launch'
+import { reexecSupervisorIntoSlot } from '../updates/serve-topod-slot-reexec'
 import { topodServeProcessSpec } from './serve-topod-launch'
 
 const nodeSelection = {
@@ -34,5 +39,183 @@ describe('topodServeProcessSpec', () => {
     expect(spec.args).toContain('--port')
     expect(spec.cwd).toBe('/slots/1.0.0')
     expect(spec.env).not.toHaveProperty('BUN_BE_BUN')
+  })
+
+  it('sets TOPO_OS_CA_POLICY_SET=1 whenever stripped BUN_OPTIONS is non-empty or parent execArgv has a CA policy flag', () => {
+    const withQuotedCa = topodServeProcessSpec(standaloneSelection, {}, '/profile', {
+      BUN_OPTIONS: '--use-bun""dled-ca'
+    })
+    expect(withQuotedCa.env).not.toHaveProperty('BUN_OPTIONS')
+    expect(withQuotedCa.env?.TOPO_OS_CA_POLICY_SET).toBe('1')
+
+    const withUnrelatedFlag = topodServeProcessSpec(standaloneSelection, {}, '/profile', {
+      BUN_OPTIONS: '--smol'
+    })
+    expect(withUnrelatedFlag.env).not.toHaveProperty('BUN_OPTIONS')
+    expect(withUnrelatedFlag.env?.TOPO_OS_CA_POLICY_SET).toBe('1')
+
+    const withEmpty = topodServeProcessSpec(standaloneSelection, {}, '/profile', {
+      BUN_OPTIONS: ''
+    })
+    expect(withEmpty.env).not.toHaveProperty('BUN_OPTIONS')
+    expect(withEmpty.env?.TOPO_OS_CA_POLICY_SET).toBeUndefined()
+
+    const prevExecArgv = [...process.execArgv]
+    process.execArgv.push('--experimental-config-file=node.config.json')
+    try {
+      const fromParentExecArgv = topodServeProcessSpec(nodeSelection, {}, '/profile', {})
+      expect(fromParentExecArgv.env?.TOPO_OS_CA_POLICY_SET).toBe('1')
+    } finally {
+      process.execArgv.splice(0, process.execArgv.length, ...prevExecArgv)
+    }
+  })
+
+  it('carries TOPO_OS_CA_POLICY_SET=1 through slot re-exec when BUN_OPTIONS is non-empty or execArgv sets CA policy', () => {
+    const captured: NodeJS.ProcessEnv[] = []
+    const slot = {
+      kind: 'topod' as const,
+      slotDir: '/slots/2.0.0',
+      runtime: '/slots/2.0.0/topod',
+      entry: '',
+      version: '2.0.0+def',
+      appVersion: '2.0.0',
+      nodeSha256: null
+    }
+    reexecSupervisorIntoSlot({
+      slot,
+      baseAppRoot: '/app',
+      argv: ['node', '/app/cli.js', 'serve'],
+      execArgv: [],
+      env: { BUN_OPTIONS: '--use-bun""dled-ca' },
+      execve: (_file, _args, env) => {
+        captured.push(env)
+      }
+    })
+    reexecSupervisorIntoSlot({
+      slot,
+      baseAppRoot: '/app',
+      argv: ['node', '/app/cli.js', 'serve'],
+      execArgv: [],
+      env: { BUN_OPTIONS: '--smol' },
+      execve: (_file, _args, env) => {
+        captured.push(env)
+      }
+    })
+    reexecSupervisorIntoSlot({
+      slot,
+      baseAppRoot: '/app',
+      argv: ['node', '/app/cli.js', 'serve'],
+      execArgv: ['--experimental-config-file=custom.json'],
+      env: {},
+      execve: (_file, _args, env) => {
+        captured.push(env)
+      }
+    })
+    reexecSupervisorIntoSlot({
+      slot,
+      baseAppRoot: '/app',
+      argv: ['node', '/app/cli.js', 'serve'],
+      execArgv: [],
+      env: {},
+      execve: (_file, _args, env) => {
+        captured.push(env)
+      }
+    })
+
+    expect(captured[0]).not.toHaveProperty('BUN_OPTIONS')
+    expect(captured[0]?.TOPO_OS_CA_POLICY_SET).toBe('1')
+    expect(captured[1]).not.toHaveProperty('BUN_OPTIONS')
+    expect(captured[1]?.TOPO_OS_CA_POLICY_SET).toBe('1')
+    expect(captured[2]?.TOPO_OS_CA_POLICY_SET).toBe('1')
+    expect(captured[3]).not.toHaveProperty('BUN_OPTIONS')
+    expect(captured[3]?.TOPO_OS_CA_POLICY_SET).toBeUndefined()
+  })
+
+  it('sets TOPO_OS_CA_POLICY_SET=1 for any non-empty BUN_OPTIONS in remote SSH nohup and setsid launch commands', () => {
+    const spec = {
+      remoteInstallDir: '/remote/topo',
+      activationRoot: '/remote/topo',
+      fullVersion: '1.0.0+abc',
+      userDataDir: '/remote/profile',
+      nodePath: '/remote/node',
+      bindHost: '127.0.0.1',
+      port: 6768
+    }
+    const linuxHost = {
+      relayPlatform: 'linux-x64' as const,
+      os: 'linux' as const,
+      arch: 'x64' as const,
+      pathFlavor: 'posix' as const,
+      commandDialect: 'posix' as const,
+      pathSeparator: '/' as const,
+      pathDelimiter: ':' as const
+    }
+    const nohupCmd = topodLaunchCommand(linuxHost, spec, 'nohup')
+    const setsidCmd = topodLaunchCommand(linuxHost, spec, 'setsid')
+    expect(nohupCmd).toContain('export TOPO_OS_CA_POLICY_SET=1')
+    expect(setsidCmd).toContain('export TOPO_OS_CA_POLICY_SET=1')
+
+    if (process.platform !== 'win32') {
+      const snippetMatch =
+        /\{ \[ -z "\$\{BUN_OPTIONS:-\}" \] \|\| export TOPO_OS_CA_POLICY_SET=1; \}/.exec(nohupCmd)
+      expect(snippetMatch).not.toBeNull()
+      expect(setsidCmd).toContain(snippetMatch![0])
+      const probeSh = `${snippetMatch![0]} && unset BUN_BE_BUN BUN_OPTIONS && printf '%s|%s' "\${TOPO_OS_CA_POLICY_SET:-}" "\${BUN_OPTIONS:-}"`
+      const withQuotedCa = execFileSync('/bin/sh', ['-c', probeSh], {
+        env: { PATH: process.env.PATH, BUN_OPTIONS: '--use-bun""dled-ca' },
+        encoding: 'utf8'
+      })
+      const withUnrelated = execFileSync('/bin/sh', ['-c', probeSh], {
+        env: { PATH: process.env.PATH, BUN_OPTIONS: '--smol' },
+        encoding: 'utf8'
+      })
+      const withEmpty = execFileSync('/bin/sh', ['-c', probeSh], {
+        env: { PATH: process.env.PATH },
+        encoding: 'utf8'
+      })
+      expect(withQuotedCa).toBe('1|')
+      expect(withUnrelated).toBe('1|')
+      expect(withEmpty).toBe('|')
+    }
+  })
+
+  it('sets TOPO_OS_CA_POLICY_SET=1 for any non-empty NODE_OPTIONS or BUN_OPTIONS in the standalone artifact launcher', () => {
+    if (process.platform === 'win32') {
+      return
+    }
+    const scriptSource = readFileSync(
+      resolve(
+        __dirname,
+        '../../../../../config/scripts/topod-distribution/server-artifact/pack-topod-server-artifact.mjs'
+      ),
+      'utf8'
+    )
+    const blockMatch =
+      /if \[ -n "\\\$\{NODE_OPTIONS:-\}" \] \|\| \[ -n "\\\$\{BUN_OPTIONS:-\}" \]; then[\s\S]*?unset [^\n]+/.exec(
+        scriptSource
+      )
+    expect(blockMatch).not.toBeNull()
+    const snippet = blockMatch![0].replaceAll('\\$', '$')
+    const probeSh = `${snippet}\nprintf '%s|%s|%s' "\${TOPO_OS_CA_POLICY_SET:-}" "\${NODE_OPTIONS:-}" "\${BUN_OPTIONS:-}"`
+    const quotedNode = execFileSync('/bin/sh', ['-c', probeSh], {
+      env: { PATH: process.env.PATH, NODE_OPTIONS: '--use-bun""dled-ca' },
+      encoding: 'utf8'
+    })
+    const unrelatedNode = execFileSync('/bin/sh', ['-c', probeSh], {
+      env: { PATH: process.env.PATH, NODE_OPTIONS: '--max-old-space-size=512' },
+      encoding: 'utf8'
+    })
+    const unrelatedBun = execFileSync('/bin/sh', ['-c', probeSh], {
+      env: { PATH: process.env.PATH, BUN_OPTIONS: '--smol' },
+      encoding: 'utf8'
+    })
+    const emptyBoth = execFileSync('/bin/sh', ['-c', probeSh], {
+      env: { PATH: process.env.PATH },
+      encoding: 'utf8'
+    })
+    expect(quotedNode).toBe('1||')
+    expect(unrelatedNode).toBe('1||')
+    expect(unrelatedBun).toBe('1||')
+    expect(emptyBoth).toBe('||')
   })
 })

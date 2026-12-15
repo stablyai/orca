@@ -7,10 +7,10 @@ import {
 } from '../mac-install/unsigned-mac-self-update'
 import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
 import { releaseSessionsForInstaller } from './updater-installer-session-release'
-import { UpdaterRequiredRestart } from './updater-required-restart'
+import { UpdaterInstallAdmission } from './updater-install-admission'
 
 /** Squirrel.Mac rejects ad-hoc signed updates, so interactive unsigned builds swap the bundle themselves. */
-export abstract class UpdaterUnsignedMacInstall extends UpdaterRequiredRestart {
+export abstract class UpdaterUnsignedMacInstall extends UpdaterInstallAdmission {
   private stagedUnsignedMacUpdate: StagedUnsignedMacUpdate | null = null
 
   protected usesUnsignedMacSelfUpdate(): boolean {

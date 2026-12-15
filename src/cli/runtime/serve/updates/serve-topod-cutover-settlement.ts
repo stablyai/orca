@@ -1,4 +1,5 @@
-/** Ends a cutover on one proven slot. Collection is never run here: the generation that serves next owns it. */
+/** Ends a cutover on one proven slot. */
+import { join } from 'node:path'
 import type { TopodPendingActivationIntent } from '../../../../shared/remote-runtime/serve-supervisor/topod-supervised-update-handoff'
 import type { TopodActivationLockControl } from '../../../../main/managed-server/activation/topod-activation-lock'
 import type {
@@ -13,30 +14,56 @@ import type {
 } from '../../../../main/managed-server/activation/topod-recovery-slot'
 import {
   putTransactionIncumbentBack,
+  readRemoteTopodBuildHash,
+  resolveTopodSlotIdentity,
   withActivatedVersion,
   withTopodActivationCandidateReady,
   writeTopodActivationRecord,
   writeTopodActivationTransaction
 } from '../../../../main/managed-server/topod-serve-update-runtime'
+import { baseOutranksActiveSlot, readBaseTarballManifest } from './serve-topod-slot-selection'
 import { supervisedTopodRecoveryOptions } from './serve-topod-recovery-options'
 import {
   clearTopodUpdateFailureNotice,
   writeTopodUpdateFailureNotice
 } from './serve-topod-pending-intent'
 
-/** Retiring slots and runtimes is queued for the serving generation, which re-reads every pin when it runs. */
-export type TopodSettlementMaintenance = {
-  transactionId: string
-  settled: 'activated' | 'rolled-back'
-  candidateVersion: string
-}
-
-export function topodSettlementMaintenance(
-  transaction: Pick<TopodActivateTransaction, 'transactionId' | 'candidateVersion'>,
-  settled: TopodSettlementMaintenance['settled']
-): TopodSettlementMaintenance {
-  const { transactionId, candidateVersion } = transaction
-  return { transactionId, settled, candidateVersion }
+/** Identifies the build to return to on rollback, matching boot selection when a newer base tarball outranks the record. */
+export async function resolveCutoverIncumbent(options: {
+  appRoot: string
+  fromVersion: string
+  recordBefore: TopodActivationRecord
+  slotOpts: TopodSlotOptions
+}): Promise<{
+  incumbent: TopodSlotIdentity
+  previousBase?: TopodBaseIdentity
+  effectiveRecordBefore: TopodActivationRecord
+}> {
+  const { recordBefore, slotOpts } = options
+  const base = await readBaseTarballManifest(options.appRoot)
+  const incumbentIsBase = !recordBefore.active || baseOutranksActiveSlot(base, recordBefore)
+  const recorded = incumbentIsBase ? base?.appVersion : recordBefore.activeAppVersion
+  if (recorded !== options.fromVersion) {
+    throw new Error(
+      `server ${options.fromVersion} asked for the update, but the profile records ${recorded ?? 'no build'}.`
+    )
+  }
+  if (!incumbentIsBase && recordBefore.active) {
+    return {
+      incumbent: await resolveTopodSlotIdentity(slotOpts, recordBefore.active),
+      effectiveRecordBefore: recordBefore
+    }
+  }
+  if (!base) {
+    throw new Error('the base tarball manifest is missing.')
+  }
+  const remoteDir = join(options.appRoot, 'topod')
+  const buildHash = await readRemoteTopodBuildHash(slotOpts, remoteDir)
+  return {
+    incumbent: { version: base.topodVersion, remoteDir, buildHash },
+    previousBase: { topodVersion: base.topodVersion, buildHash },
+    effectiveRecordBefore: { ...recordBefore, active: null, activeAppVersion: undefined }
+  }
 }
 
 /** Journal first, then the record: a crash between the two is finished by recovery, never undone. */

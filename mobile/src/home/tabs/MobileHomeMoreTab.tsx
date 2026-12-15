@@ -18,11 +18,7 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { homeSectionStylesSheet } from '../more/home-section-styles'
 import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
 import type { HomeMoreSectionId } from './home-tabs'
-import {
-  MobileHomeTabHeader,
-  MobileHomeTabTitle,
-  useMobileHomeTabTitle
-} from './MobileHomeTabHeader'
+import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
 
 /** The desktop App Rail's other sections, as Settings-style rows; each opens in More's place. */
 export function MobileHomeMoreTab(props: {
@@ -61,7 +57,6 @@ export function MobileHomeMoreTab(props: {
           isWideLayout && { maxWidth: contentMaxWidth, width: '100%', alignSelf: 'center' }
         ]}
       >
-        <MobileHomeTabTitle title={title} tabTitle={tabTitle} />
         <View style={styles.content}>
           <MobileHomeSectionHeading title={t('home.more.work', 'Work')} first />
           <ListGroup>

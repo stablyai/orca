@@ -8,6 +8,7 @@ import { runSleepWorktree } from '@/components/sidebar/workspace-actions/sleep/s
 import { revalidateTerminalCloseSleep } from '@/components/terminal/tab-lifecycle/terminal-close-sleep'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 // Why: module scope, since React Compiler cannot compile try/finally without catch in a component.
 async function sleepInsteadOfClose(args: {
@@ -73,7 +74,7 @@ export default function RunningTerminalCloseDialogSurface(): React.JSX.Element {
   const dismissClose = useRunningTerminalCloseConfirmStore(
     (state) => state.dismissRunningTerminalClose
   )
-  const updateSettings = useAppStore((state) => state.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
   // Process probes can overlap the synchronous pinned queue; wait instead of stacking modal focus traps.
   const pinnedRequest = useAppStore((state) => state.pinnedTabCloseConfirm)
   const blockedByPinned = pinnedRequest !== null

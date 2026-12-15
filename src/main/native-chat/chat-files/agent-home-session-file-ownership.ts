@@ -5,6 +5,7 @@ import { lstat, open } from 'node:fs/promises'
 import { isAbsolute, resolve } from 'node:path'
 import {
   SHARED_TOOL_PROCESS_BOT_FIELD,
+  SHARED_TOOL_PROCESS_VISUALS_PROMPT_FIELD,
   TOPO_AGENT_SESSION_TOOL_TOKEN_ENV
 } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 
@@ -58,7 +59,9 @@ function parseTopoSessionObject(text: string): Record<string, string | null> | n
     const out: Record<string, string | null> = {}
     for (const [k, v] of Object.entries(parsed)) {
       if (
-        (k !== SHARED_TOOL_PROCESS_BOT_FIELD && !k.startsWith('TOPO_')) ||
+        (k !== SHARED_TOOL_PROCESS_BOT_FIELD &&
+          k !== SHARED_TOOL_PROCESS_VISUALS_PROMPT_FIELD &&
+          !k.startsWith('TOPO_')) ||
         (typeof v !== 'string' && v !== null)
       ) {
         return null

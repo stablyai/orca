@@ -10,6 +10,7 @@ import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-clie
 import { getFileExplorerOperationExecutionHostId } from '../navigation/file-explorer-operation-owner'
 import { formatFileExplorerPathsForClipboard } from '../selection/file-explorer-selection'
 import type { TreeNode } from '../tree/file-explorer-types'
+import { appStoreActions } from '@/store/actions'
 
 export type NameMatchRowActions = {
   open: (node: TreeNode, permanent: boolean) => void
@@ -68,7 +69,7 @@ export function useNameMatchRowActions({
   duplicate: (node: TreeNode) => void
   requestDelete: (node: TreeNode) => void
 }): NameMatchRowActions {
-  const revealInExplorer = useAppStore((s) => s.revealInExplorer)
+  const revealInExplorer = appStoreActions.revealInExplorer
   const actionOwner = useId()
   const cancelTreeAction = useCallback(() => {
     const state = useAppStore.getState()

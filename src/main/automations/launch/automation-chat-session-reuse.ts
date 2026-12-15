@@ -1,3 +1,9 @@
+import type { AutomationRun } from '../../../shared/automations/history/automation-run'
+import type { Automation } from '../../../shared/automations/automation-definition'
+import type { AutomationRunCompletionObservation } from '../observation/run-completion-watcher'
+import type { ObserveAutomationChatRunOptions } from '../observation/observe-automation-chat-run'
+import { automationRunFailure } from '../../../shared/automations/history/automation-run-failure-copy'
+import { tuiAgentDisplayName } from '../../../shared/agent-launch/catalog/tui-agent-display-names'
 import type { TopoRuntimeService } from '../../runtime/topo-runtime'
 import type {
   AutomationChatLaunchRequest,
@@ -143,4 +149,49 @@ async function openReusedAutomationChat(
   } catch (error) {
     console.error('[automations] reused chat tab was not opened:', error)
   }
+}
+
+/** Observe a chat automation run and release an unviewed one-shot session once it settles. */
+export async function observeRuntimeAutomationChatRun(
+  runtime: TopoRuntimeService,
+  run: AutomationRun,
+  automation: Automation | undefined,
+  signal: AbortSignal,
+  options: Pick<ObserveAutomationChatRunOptions, 'onWaitingForInput' | 'inputWaitTimeoutMs'> = {}
+): Promise<AutomationRunCompletionObservation> {
+  const sentByRun = Boolean(automation?.bot)
+  let observation: AutomationRunCompletionObservation
+  try {
+    const { observeAutomationChatRun } = await import('../observation/observe-automation-chat-run')
+    if (sentByRun) {
+      const recovery = await import('../observation/self-sent-run-restart-recovery')
+      await recovery.sendRunPromptKeptAtRestart(runtime, run, signal)
+    }
+    observation = await observeAutomationChatRun(runtime, run, signal, sentByRun, {
+      ...options,
+      automation
+    })
+  } catch (error) {
+    if (signal.aborted) {
+      throw error
+    }
+    console.error('[automations] chat run observation failed:', error)
+    const agent = tuiAgentDisplayName(automation?.agentId ?? 'Agent') ?? 'Agent'
+    return {
+      status: 'dispatch_failed',
+      ...automationRunFailure('agentStoppedReporting', { agent })
+    }
+  }
+  if (automation && !sentByRun && !automation.reuseSession && run.chatSessionId) {
+    try {
+      void getStructuredAgentSessionHost()
+        ?.releaseIdleSession?.(run.chatSessionId)
+        ?.catch((error: unknown) =>
+          console.warn('[automations] could not release finished chat run:', error)
+        )
+    } catch (error) {
+      console.warn('[automations] could not release finished chat run:', error)
+    }
+  }
+  return observation
 }

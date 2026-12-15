@@ -40,14 +40,15 @@ export function AgentSessionSourceHomeInput({
   const commit = (): void => {
     onSave(draft.trim())
   }
+  const label = t(
+    'auto.components.settings.AgentsPane.codexSessionSource',
+    'Import Codex conversations from'
+  )
 
   return (
     <div className="flex flex-col gap-1">
       <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        {t(
-          'auto.components.settings.AgentsPane.codexSessionSource',
-          'Import Codex conversations from'
-        )}
+        {label}
         <Tooltip>
           <TooltipTrigger asChild>
             <button
@@ -71,6 +72,7 @@ export function AgentSessionSourceHomeInput({
       </span>
       <div className="flex items-center gap-2">
         <Input
+          aria-label={label}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onBlur={commit}

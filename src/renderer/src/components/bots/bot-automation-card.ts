@@ -6,7 +6,7 @@ import type { Bot } from '../../../../shared/bot-types'
 import type { BotActivity } from '../../../../shared/bots/bot-activity-model'
 import type { BotAutomationRow } from '../../../../shared/bots/bot-automation-rows'
 import { shownNextRunAt } from '../../../../shared/automations/scheduling/automation-schedule-spread'
-import { botTidyUp, TIDY_UP_HOURS } from '../../../../shared/bots/bot-tidy-up'
+import { botTidyUp, parseTidyUpTime } from '../../../../shared/bots/bot-tidy-up'
 import { botUpcomingRows, type BotUpcomingRow } from './bot-upcoming-rows'
 
 /** Automations shown before "All N automations"; Look around, Tidy memory and waits always show. */
@@ -40,11 +40,13 @@ function startingOrAhead(nextRunAt: number, now: number): number | null {
   return shown === now ? now : ahead(shown, now)
 }
 
-function nextTidyAt(now: number): number {
+function nextTidyAt(now: number, startAt: string): number {
+  const { hour, minute } = parseTidyUpTime(startAt)
   const at = new Date(now)
-  at.setHours(TIDY_UP_HOURS.from, 0, 0, 0)
+  at.setHours(hour, minute, 0, 0)
   if (at.getTime() <= now) {
     at.setDate(at.getDate() + 1)
+    at.setHours(hour, minute, 0, 0)
   }
   return at.getTime()
 }
@@ -86,16 +88,18 @@ export function botAutomationCardRows(
   )
   return botUpcomingRows(bot, activity).map((row): BotAutomationCardRow => {
     switch (row.kind) {
-      case 'tidy-up':
+      case 'tidy-up': {
+        const setting = botTidyUp(bot)
         return {
           ...row,
           failed: false,
           running: false,
-          nextAt: botTidyUp(bot).every === 'night' ? nextTidyAt(now) : null,
+          nextAt: setting.every === 'night' ? nextTidyAt(now, setting.at) : null,
           exactNext: false,
           mark: null,
           runFacts: ''
         }
+      }
       case 'look-around': {
         const state = activity.upNext?.state
         const running = state?.running === true

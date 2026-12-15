@@ -11,6 +11,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import { TopoSignInButton, TopoSignInWaitNotice } from '../../topo-profiles/TopoSignInProgress'
+import { appStoreActions } from '@/store/actions'
 
 const LONG_WORKSPACE_NAME = 'feature/dev-toast-layout-with-a-long-workspace-name'
 const DEV_TOAST_DESCRIPTION =
@@ -140,14 +141,15 @@ function showDeleteFailureToast(): void {
 function TopoCloudDevSubsection(): React.JSX.Element {
   const t = useTranslate()
   const authStatus = useAppStore((s) => s.topoProfileAuthStatus)
-  const signOut = useAppStore((s) => s.signOutCurrentTopoProfile)
-  const refresh = useAppStore((s) => s.fetchTopoProfileAuthStatus)
+  const signOut = appStoreActions.signOutCurrentTopoProfile
+  const refresh = appStoreActions.fetchTopoProfileAuthStatus
   const configured = authStatus?.configured === true
   const connected = authStatus?.state === 'connected'
   useTopoProfileAuthStatusRefresh()
 
   return (
     <SettingsGroup
+      wrapAction
       title={t('auto.components.settings.DevToolsPane.topoCloud', 'Topo Cloud')}
       description={t(
         'auto.components.settings.DevToolsPane.topoCloudDescription',
@@ -281,8 +283,9 @@ export function DevToolsPane(): React.JSX.Element {
   ]
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-10">
       <SettingsGroup
+        wrapAction
         title={t(
           'auto.components.settings.DevToolsPane.notificationPlayground',
           'Notification playground'

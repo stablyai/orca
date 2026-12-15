@@ -1,6 +1,5 @@
 import { TopoRuntimeWithPickMostRecentActor } from './terminal-layout-queue'
 import type { ApplyLayoutResult, PtyLayoutState, PtyLayoutTarget } from './terminal-layout-state'
-import { TOPO_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WindowLayoutCommand } from './runtime-layout-apply'
 import { PaneGridRecorder } from './pane-grid-recording'
@@ -27,9 +26,6 @@ export abstract class TopoRuntimeWithApplyLayout extends TopoRuntimeWithPickMost
   }
 
   private paneGridRecorder(): PaneGridRecorder | null {
-    if (!TOPO_LAYOUT_OWNER_IS_MAIN) {
-      return null
-    }
     this.paneGrids ??= new PaneGridRecorder({
       sessions: () =>
         (this.store?.getAllWorkspaceSessionPartitionIds?.() ?? []).flatMap((hostId) => {

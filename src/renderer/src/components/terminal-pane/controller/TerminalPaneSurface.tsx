@@ -7,7 +7,7 @@ import { DaemonActionDialog } from '@/components/shared/useDaemonActions'
 import { hasWorkspaceFileDragType } from '@/lib/files/drop/workspace-file-drag'
 import CloseTerminalDialog from '../layout/close/CloseTerminalDialog'
 import TerminalPaneHeaderOverlay from '../titles/TerminalPaneHeaderOverlay'
-import { showsSplitPaneHeaders } from '../titles/split-pane-header-mode'
+import { showsPaneHeaders } from '../titles/split-pane-header-mode'
 import { AgentLaunchPaneNoticePortal } from '../launch-outcome/AgentLaunchPaneNotice'
 import { SessionRestoredBannerPortals } from '../session-restore/SessionRestoredBannerPortals'
 import { handleInternalTerminalFileDrop } from '../input/file-drop/terminal-drop-handler'
@@ -23,7 +23,9 @@ import type { TerminalPaneController } from './use-terminal-pane-controller'
 // oxfmt-ignore
 import { canCloseTerminalPane, terminalPaneCloseLabel } from '../layout/close/terminal-pane-close-affordance'
 import { useAppStore } from '@/store/index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { useWslHostStartCardReplacesPaneError } from '../pty-transport/recovery/wsl/use-wsl-host-stopped-pane'
 import { terminalPaneMenuAddToChat } from '../clipboard/terminal-pane-menu-copy-actions'
@@ -57,7 +59,6 @@ export function TerminalPaneSurface({
     daemonActions,
     expectedLayoutLeafIdsAttr,
     expandedPaneId,
-    isolatedPaneKey,
     effectiveChatViewMode,
     handleCancelClose,
     handleConfirmClose,
@@ -112,14 +113,15 @@ export function TerminalPaneSurface({
     worktreeId
   } = controller
   // Why: an SSH, runtime, or not-yet-known host must not be described with this client's OS/shell.
-  const paneOnClient = useAppStore(
+  const paneOnClient = useAppStoreFields(
+    workspaceOwnerKeys,
     (state) => getKnownExecutionHostIdForWorktree(state, worktreeId) === LOCAL_EXECUTION_HOST_ID
   )
   const errorReplacedByStartCard = useWslHostStartCardReplacesPaneError(
     worktreeId,
     activePaneRuntimeEnvironmentId
   )
-  const isSplit = showsSplitPaneHeaders({ paneCount, expandedPaneId, isolatedPaneKey })
+  const hasPaneHeader = showsPaneHeaders({ showSplitButton })
   const chatMatchesTerminal = useAppStore(
     (state) => state.settings?.nativeChatAppearance?.matchTerminalInterface === true
   )
@@ -152,6 +154,7 @@ export function TerminalPaneSurface({
         data-terminal-chat-view={effectiveChatViewMode && activePaneIsChatLeaf ? 'true' : undefined}
         data-terminal-chat-pane={effectiveChatViewMode && chatPane ? '' : undefined}
         data-terminal-layout-leaf-ids={expectedLayoutLeafIdsAttr}
+        data-pane-headers={hasPaneHeader ? '' : undefined}
         data-pane-title-surface={titleUsesLightSurface ? 'light' : 'dark'}
         inert={!terminalManager}
         style={
@@ -211,8 +214,8 @@ export function TerminalPaneSurface({
         errorReplacedByStartCard={errorReplacedByStartCard}
         hasOpenedSearch={hasOpenedSearch}
       />
-      {/* Split headers carry the restore notice themselves. */}
-      {showsSplitPaneHeaders({ paneCount, expandedPaneId, isolatedPaneKey }) ? null : (
+      {/* Pane headers carry the restore notice themselves. */}
+      {hasPaneHeader ? null : (
         <SessionRestoredBannerPortals panes={managedPanes} paneIds={sessionRestoredBannerPaneIds} />
       )}
       <TerminalPaneNativeChatPortal controller={controller} />
@@ -288,7 +291,7 @@ export function TerminalPaneSurface({
           showSplitButton={showSplitButton}
           isTabPinned={isTabPinned}
           paneCount={paneCount}
-          isSplit={isSplit}
+          hasPaneHeader={hasPaneHeader}
           activePaneId={activePane?.id}
           chatPaneHeader={chatPaneHeader}
           panes={managedPanes}

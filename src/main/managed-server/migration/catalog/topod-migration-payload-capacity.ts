@@ -1,5 +1,6 @@
 import { MAX_TOPOD_MIGRATION_MANIFEST_BYTES } from '../../../../shared/topod-migration/topod-migration-manifest-validation'
 import type { TopodMigrationCatalogPayload } from '../../../../shared/topod-migration/topod-migration-manifest'
+import { formatFileSize } from '../../../../shared/text/format-bytes'
 
 export const TOPOD_MIGRATION_MANIFEST_TOO_LARGE = 'topod_migration_manifest_too_large'
 
@@ -51,13 +52,9 @@ export function describeOversizedTopodMigrationPayload(
   const { trim } = largest[0]
   return (
     `This SSH host's saved state is too large to move to its Topo server (limit ` +
-    `${formatKib(limitBytes)}). Largest parts: ` +
-    `${largest.map(({ words, bytes }) => `${words} (${formatKib(bytes)})`).join(', ')}. ` +
+    `${formatFileSize(limitBytes)}). Largest parts: ` +
+    `${largest.map(({ words, bytes }) => `${words} (${formatFileSize(bytes)})`).join(', ')}. ` +
     `${trim.charAt(0).toUpperCase()}${trim.slice(1)}, then reconnect. ` +
     `(${TOPOD_MIGRATION_MANIFEST_TOO_LARGE})`
   )
-}
-
-export function formatKib(bytes: number): string {
-  return `${Math.ceil(bytes / 1024)} KB`
 }

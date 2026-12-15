@@ -11,7 +11,9 @@ import {
   mkdirSync,
   mkdtempSync,
   openSync,
+  readdirSync,
   readFileSync,
+  realpathSync,
   rmSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -23,7 +25,7 @@ if (!argv.includes('--archive') || !archiveArg) {
   fail('Usage: smoke-topod-server-artifact.mjs --archive <topo-server-*.tar.gz>')
 }
 const archive = resolve(archiveArg)
-const work = mkdtempSync(join(tmpdir(), 'topo-server-smoke-'))
+const work = realpathSync(mkdtempSync(join(tmpdir(), 'topo-server-smoke-')))
 const install = join(work, 'install')
 const projectRoot = join(work, 'project')
 const serverProfile = join(work, 'server-profile')
@@ -42,6 +44,26 @@ try {
   const version = run([topo, '--version'], serverProfile)
   assert(version.status === 0, `topo --version failed:\n${version.stderr}`)
   console.log(`installed ${version.stdout.trim()}`)
+
+  const serverTargetPath = join(install, 'topod', '.server-target')
+  const serverTarget = existsSync(serverTargetPath)
+    ? readFileSync(serverTargetPath, 'utf8').trim()
+    : ''
+  const expectsTerminalHost =
+    /^linux-.*-glibc$/.test(serverTarget) || existsSync(join(install, 'topod', '.build-hash'))
+  const terminalHost = join(install, 'topod', 'bin', 'topo-terminal-host')
+  if (expectsTerminalHost) {
+    const hostVersion = spawnSync(terminalHost, ['--version'], {
+      encoding: 'utf8',
+      timeout: 10_000
+    })
+    assert(
+      hostVersion.status === 0 &&
+        /^topo-terminal-host \d+\.\d+\.\d+/.test((hostVersion.stdout ?? '').trim()),
+      `topo-terminal-host --version failed (status=${hostVersion.status}): ${hostVersion.stdout}${hostVersion.stderr}`
+    )
+    console.log(`PASS ${hostVersion.stdout.trim()}`)
+  }
 
   const started = Date.now()
   const serve = run(
@@ -74,6 +96,46 @@ try {
   console.log(
     `PASS a second profile paired and saw runtime ${result.runtime.runtimeId ?? ''} ready`
   )
+
+  const added = run(
+    [
+      topo,
+      '--pairing-code',
+      pairingCode,
+      'repo',
+      'add',
+      '--path',
+      projectRoot,
+      '--kind',
+      'folder',
+      '--json'
+    ],
+    clientProfile,
+    { timeout: 60_000 }
+  )
+  assert(added.status === 0, `repo add failed:\n${added.stderr}\n${added.stdout}`)
+  const term = run(
+    [
+      topo,
+      '--pairing-code',
+      pairingCode,
+      'terminal',
+      'create',
+      '--worktree',
+      `path:${projectRoot}`,
+      '--json'
+    ],
+    clientProfile,
+    { timeout: 60_000 }
+  )
+  assert(term.status === 0, `terminal create failed:\n${term.stderr}\n${term.stdout}`)
+  const handle = JSON.parse(term.stdout).result?.terminal?.handle
+  assert(typeof handle === 'string' && handle.length > 0, `no terminal handle: ${term.stdout}`)
+  if (expectsTerminalHost && process.platform === 'linux') {
+    const hostPid = findRunningTerminalHostPid(terminalHost)
+    assert(hostPid !== null, `no running topo-terminal-host under ${install}`)
+    console.log(`PASS smoke terminal ${handle} running on topo-terminal-host pid ${hostPid}`)
+  }
 } finally {
   stopServersFrom(install)
   // SIGKILL lands asynchronously, so a dying server can still write into work.
@@ -97,17 +159,35 @@ function run(command, profile, { timeout = 30_000 } = {}) {
   const log = join(work, `${basename(profile)}.stderr.log`)
   const fd = openSync(log, 'a')
   try {
+    const env = { ...process.env, TOPO_USER_DATA_PATH: profile, TOPO_BACKGROUND_LAUNCH: '1' }
+    delete env.TOPO_TERMINAL_HOST_BIN
+    delete env.TOPO_USE_RUST_PTY_HOST
     const result = spawnSync(program, args, {
       cwd: projectRoot,
       encoding: 'utf8',
       timeout,
       stdio: ['ignore', 'pipe', fd],
-      env: { ...process.env, TOPO_USER_DATA_PATH: profile, TOPO_BACKGROUND_LAUNCH: '1' }
+      env
     })
     return { ...result, stderr: readFileSync(log, 'utf8').slice(-4000) }
   } finally {
     closeSync(fd)
   }
+}
+
+function findRunningTerminalHostPid(binaryPath) {
+  for (const entry of readdirSync('/proc')) {
+    if (!/^\d+$/.test(entry)) {
+      continue
+    }
+    try {
+      const args = readFileSync(`/proc/${entry}/cmdline`, 'utf8').split('\0')
+      if (args[0] === binaryPath) {
+        return Number(entry)
+      }
+    } catch {}
+  }
+  return null
 }
 
 // --recipe-json leaves the server running on purpose; this smoke must not.

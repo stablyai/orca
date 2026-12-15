@@ -234,7 +234,7 @@ function verifyTarget(resourcesDir, templateDir, target, value, schemaVersion, s
       requireSha256(files[filename], `${target} ${filename} checksum`),
       `${target} ${filename}`
     )
-    if (standalone && isTopodNativeBinaryArtifact(filename)) {
+    if (isTopodNativeBinaryArtifact(filename)) {
       verifyNativeBinaryFormat(filePath, targetPlatform, targetArch, formatOptions)
     }
   }

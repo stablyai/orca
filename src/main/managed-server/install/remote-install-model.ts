@@ -27,7 +27,7 @@ export type RemoteInstallModel = {
   readonly versionFilename: string
   readonly installCompleteFilename: string
   /** Files whose absence means a torn install, so the probe forces a re-deploy. */
-  requiredArtifacts(host: RemoteHostPlatform): string[]
+  requiredArtifacts(host: RemoteHostPlatform, target?: string): string[]
 }
 
 export const RELAY_INSTALL_MODEL: RemoteInstallModel = {
@@ -45,13 +45,15 @@ export const TOPOD_INSTALL_MODEL: RemoteInstallModel = {
   nativeDepsPackageName: 'topo-topod',
   versionFilename: TOPOD_VERSION_FILENAME,
   installCompleteFilename: TOPOD_INSTALL_COMPLETE_FILENAME,
-  // libc does not change slot filenames; require the manifest for hashed page assets.
-  requiredArtifacts: (host) => topodArtifactFilenames(`${host.os}-${host.arch}`, [])
+  // Pass the full target when known so non-compat Linux glibc slots require bin/topo-terminal-host.
+  requiredArtifacts: (host, target) =>
+    topodArtifactFilenames(target ?? `${host.os}-${host.arch}`, [])
 }
 
 export const TOPOD_STANDALONE_INSTALL_MODEL: RemoteInstallModel = {
   ...TOPOD_INSTALL_MODEL,
-  requiredArtifacts: (host) => topodStandaloneArtifactFilenames(`${host.os}-${host.arch}`, [])
+  requiredArtifacts: (host, target) =>
+    topodStandaloneArtifactFilenames(target ?? `${host.os}-${host.arch}`, [])
 }
 
 export const REMOTE_INSTALL_MODELS: readonly RemoteInstallModel[] = [

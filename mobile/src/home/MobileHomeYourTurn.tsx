@@ -96,7 +96,6 @@ export const MobileHomeYourTurn = memo(function MobileHomeYourTurn(props: {
               footer="workspace"
               nameDesktop={several}
               hosts={props.hosts}
-              now={props.now}
               handlers={props.handlers}
               staleStateEmpty
             />

@@ -11,6 +11,7 @@ import { retryBackgroundWorktreeCreation } from '@/lib/workspace/creation/worktr
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { holdNativeChatStagedInput } from '@/components/native-chat/drafts/native-chat-draft-attachment-staging'
 import {
+  pendingCreationChatAgent,
   pendingCreationChatDraftScopeKey,
   pendingCreationHeldChatMessage,
   type PendingWorktreeCreation
@@ -146,6 +147,7 @@ export default function PendingNativeChatCreation({
       ...(sendBlockedReason ? { sendBlockedReason } : {}),
       optionsSurface: options.surface,
       optionSnapshot: options.snapshot,
+      harnessSwitch: options.harnessSwitch,
       pendingCreationId: creationId,
       worktreeId: sourceWorktreeId,
       attachmentStagingScope: pendingCreationChatDraftScopeKey(creationId),
@@ -157,6 +159,7 @@ export default function PendingNativeChatCreation({
   }, [
     creationId,
     handedOff,
+    options.harnessSwitch,
     options.snapshot,
     options.surface,
     reportComposerError,
@@ -184,10 +187,10 @@ export default function PendingNativeChatCreation({
     return () => cancelAnimationFrame(frame)
   }, [suppressFocus])
 
-  if (!entry || entry.request.agent === null) {
+  const agent = pendingCreationChatAgent(entry)
+  if (!entry || agent === null) {
     return null
   }
-  const agent = entry.request.agent
   const agentLabel = structuredAgentLabel(agent)
   const isError = entry.status === 'error'
   const tabId = `${pendingCreationChatDraftScopeKey(creationId)}:tab`
@@ -230,7 +233,7 @@ export default function PendingNativeChatCreation({
                 : appearanceStyle.colorScheme === 'light'
                   ? 'nc-l'
                   : undefined,
-              'flex min-h-0 w-full flex-1 flex-col'
+              'flex min-h-0 w-full flex-1 flex-col [container-type:size]'
             )}
             style={appearanceStyle}
             data-native-chat-scheme={appearanceStyle.colorScheme}

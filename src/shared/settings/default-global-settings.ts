@@ -1,16 +1,14 @@
 import type { GlobalSettings } from './global-settings-types'
 import { DEFAULT_EXPERIMENTAL_SETTINGS } from './default-experimental-settings'
-import { DEFAULT_NATIVE_CHAT_SETTINGS } from './default-native-chat-settings'
 import { DEFAULT_TOPO_SETTINGS } from './default-topo-settings'
+import { DEFAULT_LINK_OPENING_SETTINGS } from './default-link-opening-settings'
+import { getDefaultNativeChatSettings } from './default-native-chat-settings'
 import type { NotificationSettings } from '../notifications/notification-settings-types'
 import type { VoiceSettings } from '../speech/speech-types'
 import { DEFAULT_TERMINAL_FONT_WEIGHT_BOLD } from '../terminal/appearance/terminal-fonts'
 import { getDefaultTerminalQuickCommands } from '../terminal/quick-commands/terminal-quick-commands'
 import { TASK_PROVIDERS } from '../work-items/task-providers'
-import {
-  getDefaultCommitMessageAiSettings,
-  getDefaultSourceControlAiSettings
-} from '../source-control/ai/settings/source-control-ai-settings'
+import * as sourceControlAiSettings from '../source-control/ai/settings/source-control-ai-settings'
 import { DEFAULT_APP_ICON_ID } from '../app-lifecycle/identity/app-icon'
 import { DEFAULT_OPEN_IN_APPLICATIONS } from '../editor/launch/open-in-applications'
 import { DEFAULT_BROWSER_MEMORY_SAVER_HOURS } from '../browser/guest-lifecycle/browser-memory-saver'
@@ -149,17 +147,10 @@ export function buildDefaultSettings(args: {
     httpProxyBypassRules: '',
     nodeDistMirrorUrl: '',
     electronHttp1CompatibilityMode: false,
-    openLinksInApp: false,
-    localhostWorktreeLabelsEnabled: false,
-    openLinksInAppPreferencePrompted: false,
-    openLinksInAppModifierInverts: false,
-    openLinksInAppInBackground: false,
-    terminalLinkActionPopoverEnabled: true,
-    terminalLinkClickBehavior: 'actions',
-    terminalUrlMiddleClickBehavior: 'open',
+    ...DEFAULT_LINK_OPENING_SETTINGS,
     browserExtensionsEnabled: true,
     agentDefaultSurface: 'terminal',
-    ...DEFAULT_NATIVE_CHAT_SETTINGS,
+    ...getDefaultNativeChatSettings(),
     openInApplications: [...DEFAULT_OPEN_IN_APPLICATIONS],
     rightSidebarOpenByDefault: true,
     showGitIgnoredFiles: true,
@@ -243,6 +234,7 @@ export function buildDefaultSettings(args: {
     skipCloseTerminalWithRunningProcessConfirm: false,
     skipDeleteAutomationConfirm: false,
     skipDeleteArtifactConfirm: false,
+    skipForcePushConfirm: false,
     skipDeleteChatConfirm: false,
     skipCodexRateLimitResetConfirm: false,
     skipClaudeRateLimitResetConfirm: false,
@@ -304,8 +296,8 @@ export function buildDefaultSettings(args: {
     // Why: hydrate a stable empty shape so renderer optional-chained reads never hit undefined.
     githubProjects: { pinned: [], recent: [], lastViewByProject: {}, activeProject: null },
     // Why: keep agent/model maps empty so first use follows the default agent's model, not a frozen stale choice.
-    commitMessageAi: getDefaultCommitMessageAiSettings(),
-    sourceControlAi: getDefaultSourceControlAiSettings(),
+    commitMessageAi: sourceControlAiSettings.getDefaultCommitMessageAiSettings(),
+    sourceControlAi: sourceControlAiSettings.getDefaultSourceControlAiSettings(),
     voice: args.voice,
     voiceDictationModeDefaultedToAuto: true
   }

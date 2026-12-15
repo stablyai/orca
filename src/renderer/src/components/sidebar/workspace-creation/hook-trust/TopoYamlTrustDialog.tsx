@@ -23,6 +23,7 @@ import {
   getDescription,
   getScriptHeading
 } from './topo-yaml-trust-copy'
+import { appStoreActions } from '@/store/actions'
 
 type ScriptKind = TopoHookTrustKind
 
@@ -31,9 +32,9 @@ const TopoYamlTrustDialog = React.memo(function TopoYamlTrustDialog() {
   useUiLanguageRevision()
   const activeModal = useAppStore((s) => s.activeModal)
   const modalData = useAppStore((s) => s.modalData)
-  const closeModal = useAppStore((s) => s.closeModal)
-  const markTopoHookScriptConfirmed = useAppStore((s) => s.markTopoHookScriptConfirmed)
-  const markTopoHookRepoAlwaysTrusted = useAppStore((s) => s.markTopoHookRepoAlwaysTrusted)
+  const closeModal = appStoreActions.closeModal
+  const markTopoHookScriptConfirmed = appStoreActions.markTopoHookScriptConfirmed
+  const markTopoHookRepoAlwaysTrusted = appStoreActions.markTopoHookRepoAlwaysTrusted
 
   const isOpen = activeModal === 'confirm-topo-yaml-hooks'
   const repoId = typeof modalData.repoId === 'string' ? modalData.repoId : ''

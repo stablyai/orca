@@ -3,13 +3,19 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY } from '../../../../../../shared/bot-runtime-capabilities'
 import type { ConnectorLink } from '../../../../../../shared/connectors/connector-links-contract'
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import { LinkedAccountsSettings } from './LinkedAccountsSettings'
 import { installSharedBotHostCatalog } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 
-const mocks = vi.hoisted(() => ({ call: vi.fn() }))
+const mocks = vi.hoisted(() => ({ call: vi.fn(), readStatus: vi.fn() }))
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc: mocks.call }))
+vi.mock('@/runtime/rpc/compatibility/runtime-compatibility-probe', () => ({
+  getRuntimeEnvironmentStatus: mocks.readStatus
+}))
 
 const LINKS: ConnectorLink[] = [
   {
@@ -56,6 +62,11 @@ async function cloudTakesShares(sharing: boolean): Promise<void> {
 }
 
 beforeEach(async () => {
+  replaceRuntimeEnvironmentRevisions([{ id: 'env_lab', createdAt: 1, pairingRevision: 4 }])
+  mocks.readStatus.mockResolvedValue({
+    ...createCompatibleRuntimeStatusResponse('env_lab').result,
+    capabilities: [CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY]
+  })
   await cloudTakesShares(true)
 })
 
@@ -128,7 +139,7 @@ describe('Linked accounts', () => {
   })
 
   it('offers Slack in the Link account menu until a cloud without Sign in with Slack answers', async () => {
-    serve()
+    const asked = serve()
     show()
     await screen.findByText('Slack · Northwind')
     const menuItems = async (): Promise<string[]> => {
@@ -139,6 +150,10 @@ describe('Linked accounts', () => {
     expect(await menuItems()).toEqual(['SlackAnother account', 'GitHubAnother account', 'Linear'])
     fireEvent.click(screen.getByRole('menuitem', { name: /Slack/ }))
     expect(await screen.findByText('Linking Slack isn’t available yet.')).toBeTruthy()
+    expect(asked).toContainEqual({
+      method: 'bots.connect.start',
+      params: { source: 'slack', switchAccount: true, returnTo: 'client' }
+    })
     // GitHub and Linear still offer a link; Slack no longer does.
     expect(await menuItems()).toEqual(['GitHubAnother account', 'Linear'])
   })

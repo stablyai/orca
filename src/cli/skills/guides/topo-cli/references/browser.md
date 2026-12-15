@@ -52,6 +52,7 @@ TOPO dialog accept --page <browserPageId> [--text <answer>] --json
 TOPO dialog dismiss --page <browserPageId> --json
 TOPO set device --page <browserPageId> --name "iPhone 15" --json
 TOPO viewport --page <browserPageId> --width 390 --height 844 --scale 3 --mobile --json
+TOPO viewport --page <browserPageId> --reset --json
 TOPO tab list --json
 TOPO tab create --url <url> --json
 TOPO tab create --url <url> --split right --json
@@ -83,7 +84,7 @@ Browser rules:
 - `tab create` and `tab switch` leave the user's visible tab alone. Add `--focus` only when the user asked to see the page: it becomes the visible tab of its worktree, also from an SSH host, and never switches the user's worktree.
 - `tab create --split <right|left|down|up>` opens the page in a new pane beside the calling terminal instead of as another tab; focus stays in the terminal. When a browser pane is already open beside it, the page opens as that pane's visible tab instead of adding another pane. On a host with no Topo window, such as a server, the page opens as a plain tab instead.
 - Use typed tab commands (`TOPO tab list/create/close/switch`), not `TOPO exec --command "tab ..."`, so Topo keeps UI state synchronized.
-- Use `TOPO set device` or `TOPO viewport --mobile`, not `TOPO exec --command "set device ..."`, so the page also gets touch input and `pointer: coarse`. Each page load (reload, `goto`, link click) resets it, so run it again after navigating.
+- Use `TOPO set device` or `TOPO viewport --mobile`, not `TOPO exec --command "set device ..."`, so the page also gets touch input and `pointer: coarse`. `viewport --mobile` uses Topo's mobile user agent, as the toolbar's sizes do; `set device` keeps the device's own. The size holds across page loads and pane resizes until `TOPO viewport --reset` or the user picks a size in the toolbar. On a page streamed from a remote Topo, the viewer's pane still sets the size while it watches.
 - Prefer `wait --text`, `--url`, `--selector`, or `--load` after async page changes instead of bare timeouts. Avoid `--load networkidle` except on pages known to go quiet: polling, websockets and streaming keep it from ever resolving.
 - Anything not listed above goes through `TOPO exec --page <browserPageId> --command "<agent-browser command>"`, which takes agent-browser's own command syntax (for example `"get text @e3"` or `"is visible @e3"`) and prints JSON. It has no `help` command.
 - `upload` takes the file input itself or the button that opens a file picker, in any frame, including cross-origin iframes; Topo catches the picker and sets the files on its input. Use `TOPO upload`, not `TOPO exec --command "upload ..."`. On server-hosted pages pass the file input's ref.

@@ -188,3 +188,28 @@ it('resolves a cross-machine bot sender from the paired host catalog without sub
   expect(nonBot.result.current).toBeNull()
   expect(subscribeSpy).not.toHaveBeenCalled()
 })
+
+it('maps internal topo:* system sender addresses to plain labels locally and across paired hosts', () => {
+  const cases = [
+    ['topo:automations', 'Automations'],
+    ['topo:items', 'Items'],
+    ['topo:background-tasks', 'Background tasks'],
+    ['topo:side-chat', 'Side chat']
+  ] as const
+  for (const [address, expected] of cases) {
+    const localSender: AgentMessageSender = {
+      party: { address, terminalHandle: null, topoSessionId: null },
+      name: null
+    }
+    const pairedSender: AgentMessageSender = {
+      party: { address: `${address} on Studio Mac`, terminalHandle: null, topoSessionId: null },
+      name: null
+    }
+    expect(renderHook(() => useAgentMessageSenderName(localSender, HOME)).result.current).toBe(
+      expected
+    )
+    expect(renderHook(() => useAgentMessageSenderName(pairedSender, HOME)).result.current).toBe(
+      `${expected} on Studio Mac`
+    )
+  }
+})

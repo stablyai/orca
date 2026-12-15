@@ -16,6 +16,7 @@ import {
   type PreparedArtifactRequest
 } from './artifact-publish-flow'
 import { TopoSignInButton, TopoSignInWaitNotice } from '../topo-profiles/TopoSignInProgress'
+import { appStoreActions } from '@/store/actions'
 
 type PublishedLinkLookup = {
   key: string
@@ -69,8 +70,8 @@ export function ArtifactPublishButton({
   const popoverContentRef = useRef<HTMLDivElement>(null)
   const dismissedByExternalFocusRef = useRef(false)
   const authStatus = useAppStore((state) => state.topoProfileAuthStatus)
-  const openSettingsPage = useAppStore((state) => state.openSettingsPage)
-  const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
+  const openSettingsPage = appStoreActions.openSettingsPage
+  const openSettingsTarget = appStoreActions.openSettingsTarget
   const settings = useAppStore((state) => state.settings)
   const signedIn = authStatus?.state === 'connected'
   const teamBlocked = useTopoTeamFeatureBlocked(TOPO_CLOUD_TEAM_POLICY_FLAGS.artifactSharing)

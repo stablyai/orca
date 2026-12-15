@@ -1,6 +1,7 @@
 import './constants'
 import { TOPO_BROWSER_PARTITION } from '../browser/browser-session-partition'
 import type { ExecutionHostId } from '../execution-host/execution-host'
+import type { HostCopyCode } from '../host-copy/host-copy'
 import type { TopoCloudCapabilities } from './topo-cloud-capabilities'
 import type { TopoManagedAuthGateState } from './topo-managed-policy'
 
@@ -29,6 +30,14 @@ export type TopoProfileCloudSummary = {
   activeOrgId?: string
   activeOrgName?: string
   linkedAt: number
+  lastAgentCliLock?: {
+    profileId: string
+    userId: string
+    cloudProfileId: string
+    mode: 'not_governed' | 'member' | 'off' | 'remind' | 'auto' | 'unknown'
+  }
+  /** Persisted when a revoked/rejected session is cleared; cleared on sign-in or explicit sign-out. */
+  unexpectedSignoutEventId?: string
 }
 
 export type TopoCloudOrgSummary = {
@@ -46,6 +55,8 @@ export type TopoProfileAuthState = 'local' | 'unconfigured' | 'connected' | 'rec
 export type TopoProfileAuthStatus = {
   activeProfileId: string
   configured: boolean
+  /** Configured Topo Cloud sign-in origin (e.g. production or staging), when cloud auth is configured. */
+  signInOrigin?: string
   state: TopoProfileAuthState
   persistence: TopoCloudSessionPersistence
   cloud?: TopoProfileCloudSummary
@@ -180,6 +191,9 @@ export type ConnectCurrentTopoProfileResult =
       status: 'failed'
       auth: TopoProfileAuthStatus
       error: string
+      /** A HOST_COPY code for `error`, so a client can show it in its own language. */
+      errorCode?: HostCopyCode
+      errorParams?: Record<string, string>
     }
 
 export type CreateCloudLinkedTopoProfileResult =

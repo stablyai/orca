@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { useTranslate } from '@/i18n/use-translate'
 import { X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -15,7 +15,7 @@ type HarnessTab = 'flows' | 'runs'
 
 export default function HarnessPage(): React.JSX.Element {
   const t = useTranslate()
-  const closePage = useAppStore((state) => state.closeHarnessPage)
+  const closePage = appStoreActions.closeHarnessPage
   useMobilePageEscape(closePage)
   const workspace = useHarnessWorkspace()
   const runs = useHarnessRuns()

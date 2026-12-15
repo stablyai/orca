@@ -1,6 +1,6 @@
-import { net } from 'electron'
 import { appendFeedbackImagesToFormData } from './feedback-image-attachments'
 import { DEFAULT_TOPO_CLOUD_ORIGIN } from '../../../shared/network/topo-cloud-build-urls'
+import { mainSessionFetch } from '../../network/main-session-fetch'
 import type {
   FeedbackImageAttachment,
   FeedbackRequestFailure
@@ -48,7 +48,8 @@ export async function postFeedback(
       ...feedbackRequestBodyInit(body),
       signal: controller.signal
     }
-    const response = await net.fetch(url, init)
+    // net.fetch cancels proxy login challenges; the shared client answers them from stored proxy credentials.
+    const response = await mainSessionFetch(url, init)
     if (readResponse) {
       await readResponse(response)
     }

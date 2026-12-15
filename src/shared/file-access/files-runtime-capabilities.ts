@@ -30,6 +30,7 @@ export const FILE_MOBILE_EXPLORER_MUTATIONS_RUNTIME_CAPABILITY =
 
 export const FILES_RUNTIME_CAPABILITIES = [
   'files.pathsExist',
+  'files.hostPathsExist',
   'files.resolve-terminal-path.cross-workspace.v1',
   'files.resolve-terminal-path.absolute-files.v1',
   'files.resolve-terminal-path.in-place-files.v1',

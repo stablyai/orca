@@ -33,7 +33,7 @@ function copiedField(value: string, key: string): string | null {
 }
 
 /** The tab id of a pasted reference: its `topoTabId` line, or the value itself when unlabeled. */
-function copiedTabValue(value: string): string {
+export function copiedTabValue(value: string): string {
   return copiedField(value, 'topoTabId') ?? value.trim()
 }
 

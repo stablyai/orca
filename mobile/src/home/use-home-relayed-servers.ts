@@ -1,10 +1,9 @@
-import { useSyncExternalStore } from 'react'
 import { useQueries, type QueryObserverResult } from '@tanstack/react-query'
 import type { MobileRelayHost } from '../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type { HostProfile } from '../host-catalog/host-profile'
 import {
-  directPairingInstallationsView,
-  subscribeDirectPairingInstallations
+  directPairingInstallationIds,
+  useDirectPairingInstallations
 } from '../host-descriptors/direct-pairing-installations'
 import { HOST_LIST_TARGET, NO_HOST_LIST_INPUT } from '../host-screen/catalog/host-list-queries'
 import { defineHostQuery, hostObserverOptions } from '../query/host-query'
@@ -55,11 +54,7 @@ export function useHomeRelayedServers(args: {
     subscribed: args.subscribed
   })
   // Redraws once a direct pairing connects and names its server, which then lists under it alone.
-  const direct = useSyncExternalStore(
-    subscribeDirectPairingInstallations,
-    directPairingInstallationsView,
-    directPairingInstallationsView
-  )
+  useDirectPairingInstallations()
   const names = new Map(hosts.map((host) => [host.id, host.personalName ?? host.name]))
   return homeRelayedServers(
     homeHosts.map(({ hostId }, at) => {
@@ -72,6 +67,6 @@ export function useHomeRelayedServers(args: {
         servers: read?.data
       }
     }),
-    direct.idsFor
+    (viaHostId) => new Set(directPairingInstallationIds(viaHostId))
   )
 }

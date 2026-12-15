@@ -25,6 +25,8 @@ import { useRuntimePairingLinkExpiry } from './use-runtime-pairing-link-expiry'
 import { useRuntimePairingUrlCopy } from './use-runtime-pairing-url-copy'
 import { useRuntimeAccessGrantMode } from './use-runtime-access-grant-mode'
 import type { RuntimeAccessMode } from '../../../../../../shared/remote-runtime/pairing/runtime-access-mode'
+import { appStoreActions } from '@/store/actions'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 type RuntimePairingUrlGeneratorProps = {
   framed?: boolean
@@ -69,7 +71,7 @@ export function RuntimePairingUrlGenerator({
   const networkInterfaceLoadIdRef = useRef(0)
   const mountedRef = useMountedRef()
   const { copiedTarget, copyGeneratedUrl, setContainerNode } = useRuntimePairingUrlCopy(mountedRef)
-  const updateSettings = useAppStore((state) => state.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
   const chosenInterface = useAppStore((state) =>
     readRuntimePairingInterface(state.settings?.runtimePairingInterface)
   )
@@ -210,12 +212,11 @@ export function RuntimePairingUrlGenerator({
     } catch (error) {
       if (mountedRef.current) {
         toast.error(
-          error instanceof Error
-            ? error.message
-            : t(
-                'auto.components.settings.RuntimePairingUrlGenerator.2ed55c841a',
-                'Failed to generate pairing URL.'
-              )
+          readIpcErrorDetail(error) ??
+            t(
+              'auto.components.settings.RuntimePairingUrlGenerator.2ed55c841a',
+              'Failed to generate pairing URL.'
+            )
         )
       }
     } finally {
@@ -256,12 +257,11 @@ export function RuntimePairingUrlGenerator({
     } catch (error) {
       if (mountedRef.current) {
         toast.error(
-          error instanceof Error
-            ? error.message
-            : t(
-                'auto.components.settings.RuntimePairingUrlGenerator.e8d83f2b0f',
-                'Failed to revoke shared access.'
-              )
+          readIpcErrorDetail(error) ??
+            t(
+              'auto.components.settings.RuntimePairingUrlGenerator.e8d83f2b0f',
+              'Failed to revoke shared access.'
+            )
         )
       }
     } finally {

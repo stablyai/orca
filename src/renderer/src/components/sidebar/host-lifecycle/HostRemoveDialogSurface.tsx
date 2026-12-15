@@ -16,6 +16,7 @@ import { useMountedRef } from '@/hooks/useMountedRef'
 import { useAppStore } from '@/store/index'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import {
   toSshExecutionHostId,
   type ExecutionHostId
@@ -203,9 +204,8 @@ function HostRemoveDialogBody({
           )
         } catch (err) {
           toast.error(
-            err instanceof Error
-              ? err.message
-              : t('auto.components.sidebar.HostRemoveDialog.2b3c4d5e6f', 'Failed to remove host')
+            readIpcErrorDetail(err) ??
+              t('auto.components.sidebar.HostRemoveDialog.2b3c4d5e6f', 'Failed to remove host')
           )
         }
       },

@@ -148,6 +148,9 @@ const {
 } = require('./scripts/desktop-distribution/macos/thin-macos-fat-binaries.cjs')
 const { generateNodeCompileCache } = require('./scripts/generate-node-compile-cache.cjs')
 
+// Accept both the current SignPath certificate and Azure Artifact Signing so every release is a valid bridge.
+const WINDOWS_RELEASE_PUBLISHER_NAMES = ['SignPath Foundation', 'Lovecast Inc. d/b/a Stably AI']
+
 // Dev channels need release bundle ID/signature/notarization so Squirrel.Mac accepts updates and macOS retains app identity.
 const isMacHourly = process.env.TOPO_MAC_HOURLY === '1'
 const isMacAdhoc = process.env.TOPO_MAC_ADHOC === '1'
@@ -179,7 +182,9 @@ const rootPackageVersion = JSON.parse(
 const isWindowsBuild = isWindowsElectronBuilderTarget()
 const extraMetadata = buildElectronBuilderExtraMetadata({
   versionOverride: devChannelBuildVersion ?? localBuildVersion,
-  packageVersion: rootPackageVersion
+  packageVersion: rootPackageVersion,
+  isWindowsBuild,
+  windowsSigningProvider: process.env.TOPO_WINDOWS_SIGNING_PROVIDER
 })
 // Separate dev-channel repos: 24 hourly tags/day would evict stable/RC from the ten-entry release feed; isolate adhoc from hourly subscribers too.
 const devChannelRepo = isHourlyChannel ? 'topo-hourly' : isAdhocChannel ? 'topo-adhoc' : null
@@ -477,6 +482,7 @@ module.exports = {
     'out/main/wsl-transcript-fs-process-entry.js',
     'out/main/foreign-sqlite-reader-entry.js',
     'out/main/agent-identity-worker-entry.js',
+    'out/main/imessage-worker-entry.js',
     'out/main/bots-db-worker-entry.js',
     'out/main/orchestration-reader-entry.js',
     'out/main/session-search-worker-entry.js',
@@ -870,7 +876,7 @@ module.exports = {
     // Sign hook signs nothing: it relays transient NSIS uninstaller files to CI SignPath; unset relay env leaves local/dev builds inert.
     signtoolOptions: {
       sign: signWindowsUninstallerViaSignPath,
-      ...(isWinUnsigned ? {} : { publisherName: 'SignPath Foundation' })
+      ...(isWinUnsigned ? {} : { publisherName: WINDOWS_RELEASE_PUBLISHER_NAMES })
     },
     ...(isWinUnsigned ? { verifyUpdateCodeSignature: false } : {}),
     extraResources: [

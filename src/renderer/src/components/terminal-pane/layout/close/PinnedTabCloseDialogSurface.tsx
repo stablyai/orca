@@ -12,14 +12,15 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { useAppStore } from '@/store/index'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 export default function PinnedTabCloseDialogSurface(): React.JSX.Element {
   const t = useTranslate()
   const checkboxId = useId()
   const request = useAppStore((state) => state.pinnedTabCloseConfirm)
-  const confirmPinnedTabClose = useAppStore((state) => state.confirmPinnedTabClose)
-  const dismissPinnedTabClose = useAppStore((state) => state.dismissPinnedTabClose)
-  const updateSettings = useAppStore((state) => state.updateSettings)
+  const confirmPinnedTabClose = appStoreActions.confirmPinnedTabClose
+  const dismissPinnedTabClose = appStoreActions.dismissPinnedTabClose
+  const updateSettings = appStoreActions.updateSettings
   const [dontAskAgain, setDontAskAgain] = useState(false)
   const [previousRequest, setPreviousRequest] = useState(request)
 

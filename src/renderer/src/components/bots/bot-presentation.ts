@@ -68,7 +68,8 @@ export function botFailureMessage(error: unknown): string | null {
 
 /** The host's own words for a refusal, translated when it sent a code. */
 export function botErrorText(error: unknown): string {
-  return botFailureMessage(error) ?? (error instanceof Error ? error.message : String(error))
+  const text = botFailureMessage(error) ?? (error instanceof Error ? error.message : String(error))
+  return text.trim() || translate('bots.errors.generic', 'Something went wrong. Try again.')
 }
 
 // A sentence for people: capital first, end punctuation, and no snake_case code inside.

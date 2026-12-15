@@ -14,7 +14,8 @@
       "versionUnreadable": "Topo 无法读取 OpenCode 版本。请使用 --version 运行已配置的 OpenCode 命令以检查输出，或不指定模型。"
     },
     "terminalPreparationFailed": "无法为 {{value0}} 打开终端。请检查工作区连接和智能体设置，然后重试",
-    "terminalPromptFailed": "Topo 已为 {{value0}} 打开终端，但无法传递你的提示。请在该终端中发送提示"
+    "terminalPromptFailed": "Topo 已为 {{value0}} 打开终端，但无法传递你的提示。请在该终端中发送提示",
+    "wakeHost": "唤醒此 WSL 主机，然后重试。"
   },
   "app": {
     "saving": {
@@ -47,7 +48,7 @@
       "description": "选择聊天的外观和行为方式",
       "names": {
         "title": "聊天名称",
-        "description": "使用各聊天的智能体根据首条消息命名。可在高级设置中选择其他命名智能体。名称生成前，聊天会显示首条消息",
+        "description": "新聊天会使用首条消息作为标题。如需自动生成名称，请为 Antigravity 聊天开启“用 Antigravity 生成聊天标题”，或在“高级”中设置自定义命名方案。",
         "enable": "自动为聊天命名",
         "recipe": "聊天名称",
         "useChatAgent": "使用聊天智能体",
@@ -259,7 +260,8 @@
       },
       "tilingWindowMode": {
         "title": "平铺式窗口管理器模式",
-        "description": "隐藏最小化和最大化按钮，并将工作区标签页移到顶部边缘。使用你的窗口管理器移动窗口和调整窗口大小"
+        "description": "隐藏最小化和最大化按钮，并将工作区标签页移到顶部边缘。使用你的窗口管理器移动窗口和调整窗口大小",
+        "restartDescription": "重启 Topo 以应用窗口边框更改。"
       },
       "reduceVisualEffects": {
         "description": "关闭对话框和菜单背后的模糊效果，并在重启后关闭窗口半透明效果，适用于远程桌面和没有 GPU 的计算机",
@@ -490,7 +492,11 @@
         "neverHeading_one": "{{count}} 个永不保存密码的网站",
         "importInvalid_one": "{{count}} 行无法读取",
         "imported_one": "已导入 {{count}} 个密码",
-        "deleteAllFailed": "无法删除密码数据"
+        "deleteAllFailed": "无法删除密码数据",
+        "csvMalformed": "CSV 文件格式无效。",
+        "csvMissingColumns": "CSV 文件缺少必需列。需要包含 url、username 和 password 列。",
+        "csvTooLarge": "文件过大，无法导入。",
+        "csvTooManyRows": "CSV 文件行数过多。"
       },
       "memorySaver": {
         "unviewedForLabel": "未查看时长",
@@ -508,6 +514,14 @@
       },
       "sessionHost": {
         "sshDetail": "此 SSH 主机的页面会在这台电脑上打开"
+      },
+      "search": {
+        "hosted": "托管",
+        "render": "渲染",
+        "stream": "流式传输",
+        "streaming": "串流",
+        "egress": "出口",
+        "traffic": "流量"
       }
     },
     "agents": {
@@ -614,16 +628,20 @@
       "hideAgentDetails": "隐藏 {{agent}} 详情",
       "showAgentDetails": "显示 {{agent}} 详情",
       "cliUpdateCheck": {
-        "title": "检查智能体 CLI 更新",
-        "description": "定期检查已安装的编程智能体 CLI 是否有新版本",
+        "title": "智能体 CLI 更新",
+        "description": "在会话间隙更新受支持的本地 CLI",
         "keywordCli": "cli",
         "keywordUpdate": "更新",
         "keywordUpdates": "更新",
         "keywordCheck": "检查",
-        "keywordVersion": "版本"
+        "keywordVersion": "版本",
+        "keywordCheckForUpdates": "检查智能体 CLI 更新"
       },
       "defaultAgentTitle": "默认智能体",
-      "defaultAgentAuto": "自动"
+      "defaultAgentAuto": "自动",
+      "search": {
+        "duration": "持续时间"
+      }
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "符号链接",
@@ -635,7 +653,11 @@
     "followSymlinkedDirectoriesDescription": "在快速打开中搜索链接文件夹，并在文件资源管理器中展开本地链接文件夹",
     "accounts": {
       "codexRemoveHome": "Topo 会删除此账户在 {{host}} 上的 Codex 文件夹，包括其中的登录信息和 MCP 登录。此操作无法撤销。如果此账户被选中，你下次启动的 Codex 将使用系统默认",
-      "claudeRemoveProfile": "Topo 会删除此账户在 {{host}} 上自己的 Claude 文件夹及其中保存的登录信息，你的系统默认登录以及与其共享的聊天记录会保留。如果此账户被选中，你下次启动的 Claude 将使用系统默认"
+      "claudeRemoveProfile": "Topo 会删除此账户在 {{host}} 上自己的 Claude 文件夹及其中保存的登录信息，你的系统默认登录以及与其共享的聊天记录会保留。如果此账户被选中，你下次启动的 Claude 将使用系统默认",
+      "search": {
+        "region": "地区",
+        "group": "分组"
+      }
     },
     "sourceControl": {
       "gitOperationInAnotherWorkspace": "其他工作区正在运行 Git 操作",
@@ -696,7 +718,18 @@
       "createConfigFailed": "无法创建 MCP 配置",
       "connectSshToInspect": "请先连接此 SSH 仓库，再检查或添加 MCP 配置",
       "workspacePathUnavailable": "无法从此主机访问该工作区路径",
-      "workspacePathMissing": "磁盘上找不到该工作区路径"
+      "workspacePathMissing": "磁盘上找不到该工作区路径",
+      "errors": {
+        "collectionTooLarge": "MCP 服务器集合超出检查限制。",
+        "commandTooLong": "命令超出 MCP 检查字段长度限制。",
+        "configTooLarge": "MCP 配置超出检查大小限制。",
+        "entryNotObject": "服务器条目必须是一个对象。",
+        "envTooLarge": "环境变量超出 MCP 检查字段限制。",
+        "missingCommand": "缺少命令。",
+        "missingCommandOrUrl": "缺少命令或 URL。",
+        "missingUrl": "缺少 URL。",
+        "urlTooLong": "URL 超出 MCP 检查字段长度限制。"
+      }
     },
     "shortcuts": {
       "parseFailed": "无法解析快捷键",
@@ -781,6 +814,18 @@
       "iconPickErrors": {
         "notPng": "仓库图标必须是 PNG 文件",
         "tooLarge": "仓库图标图片不得超过 256 KB"
+      }
+    },
+    "editor": {
+      "remoteJsonSchemas": "下载 JSON Schema",
+      "remoteJsonSchemasDescription": "从网络获取 Schema 和已知文件名映射，用于 JSON 校验和补全。离线使用时可关闭，工作区中的 Schema 仍可正常使用。",
+      "remoteJsonSchemasKeywordSchema": "架构",
+      "remoteJsonSchemasKeywordValidation": "校验",
+      "remoteJsonSchemasKeywordOffline": "离线",
+      "remoteJsonSchemasKeywordPrivacy": "隐私",
+      "search": {
+        "family": "字体族",
+        "horizontalScroll": "水平滚动"
       }
     },
     "editorFormatOnSave": {
@@ -965,7 +1010,8 @@
         "automation": "删除自动化",
         "title": "操作确认",
         "running": "关闭运行中的聊天或终端",
-        "chat": "删除聊天"
+        "chat": "删除聊天",
+        "forcePush": "强制推送分支"
       },
       "pages": {
         "folder": "工作区文件夹",
@@ -1007,14 +1053,23 @@
           "indentation": "缩进",
           "long_lines": "长行",
           "about": "关于",
-          "aboutTitle": "关于"
+          "aboutTitle": "关于",
+          "nest": "嵌套",
+          "nonTopo": "非 Topo",
+          "force_push": "强制推送"
         }
       },
       "cli": {
         "title": "命令行",
         "otherTerminals": "在其他终端中使用 {{command}}",
         "skillTitle": "供智能体使用的 Topo 技能",
-        "description": "Topo 自带的终端已内置该命令"
+        "description": "Topo 自带的终端已内置该命令",
+        "windowsUserPathRegistry": {
+          "windowsOnly": "Windows 用户 PATH 注册表仅在 Windows 上可用。",
+          "readKeyFailed": "Topo 无法读取 Windows 用户 PATH 注册表项。",
+          "unsupportedFormat": "Windows 用户 PATH 注册表值的格式不受支持。",
+          "readValueFailed": "Topo 无法读取 Windows 用户 PATH 注册表值。"
+        }
       },
       "previewTabs": {
         "title": "预览标签页",
@@ -1051,6 +1106,7 @@
         "description": "工作区“打开方式”菜单中的应用"
       },
       "tabs": {
+        "orderHelp": "按最近使用顺序或位置切换标签页。",
         "title": "标签页"
       },
       "about": {
@@ -1115,9 +1171,12 @@
       "keywordCooldown": "冷却",
       "keywordSecurity": "安全",
       "1b4d825e0e": "更新延迟",
-      "teamManaged": "由你的团队设置"
+      "teamManaged": "由你的团队设置",
+      "keywordDefer": "推迟",
+      "keywordSupplyChain": "供应链"
     },
     "breadcrumb": {
+      "back": "返回{{label}}",
       "settings": "设置",
       "label": "设置导航路径",
       "close": "关闭设置",
@@ -1136,23 +1195,12 @@
     },
     "bots": {
       "tidyUp": {
-        "everyNightLine": "每晚凌晨 3 点之后，或这台电脑唤醒后",
-        "everyWeekLine": "每周一次，凌晨 3 点之后，或这台电脑唤醒后",
-        "everyDescriptionAwake": "如果这台电脑当时处于睡眠状态，会在唤醒后运行。只在有新聊天的夜晚之后运行。每次整理都会像一次简短聊天一样使用你的 {{agent}} 套餐",
         "readChats_other": "读取了 {{count}} 个聊天",
         "took": "用时 {{value}} 分钟",
         "merged_other": "合并了 {{count}} 行重复内容",
         "replaced": "标记为已替换：{{fact}}",
         "filed_other": "已将 {{count}} 行归入 memory/{{topic}}.md",
         "moved_other": "已将 {{count}} 行旧内容移至 memory/archive.md",
-        "reviewTitleNight": "昨晚的整理",
-        "reviewTitle": "上次整理",
-        "learned": "从聊天中学到的",
-        "tidied": "已整理",
-        "undone": "已撤销：MEMORY.md 已恢复到此次整理之前的状态",
-        "undoNote": "撤销会一次性将 MEMORY.md 恢复到此次整理之前的状态。主题文件和归档中的副本会保留",
-        "undoAll": "撤销整理",
-        "openHistory": "打开历史记录",
         "done": "完成",
         "nowRunning": "已在整理中",
         "nowBusy": "仍有聊天在进行中。请在其完成后重试",
@@ -1160,17 +1208,12 @@
         "nowFailed": "无法开始整理。请重试",
         "undoSuperseded": "此次整理之后记忆已有变化，因此保持原样",
         "undoFailed": "无法撤销此次整理",
-        "everyNight": "每晚凌晨 3 点之后",
-        "everyWeek": "每周一次，凌晨 3 点之后",
         "title": "记忆维护",
         "turnedOff": "连续 10 次整理失败，已自动关闭。最近一次错误：{{error}}",
         "onDescription": "合并重复内容，标记已变化的事实，将细节归入主题文件，并把旧内容移至 memory/archive.md。只会更改记忆文件；无法发布内容或改动项目",
-        "every": "频率",
         "lastTidied": "上次整理",
         "changes_other": "{{count}} 项更改",
         "review": "查看",
-        "never": "尚未整理。首次整理会在有新聊天的夜晚之后进行",
-        "whileRunning": "此电脑上的 Topo 必须保持运行",
         "tidying": "正在整理…",
         "now": "立即整理",
         "undoStale": "此后又运行了一次更新的整理。请先查看再撤销",
@@ -1178,7 +1221,30 @@
         "merged_one": "合并了 {{count}} 行重复内容",
         "filed_one": "已将 {{count}} 行归入 memory/{{topic}}.md",
         "moved_one": "已将 {{count}} 行旧内容移至 memory/archive.md",
-        "changes_one": "{{count}} 项更改"
+        "changes_one": "{{count}} 项更改",
+        "learnedCount_one": "学到了 {{count}} 条内容",
+        "learnedCount_other": "学到了 {{count}} 条内容",
+        "nothingLearned": "没有学到新内容",
+        "undoneMeta": "已撤销 · MEMORY.md 已恢复原状",
+        "fromChatsAt_one": "来自 {{count}} 个聊天 · {{at}}",
+        "fromChatsAt_other": "来自 {{count}} 个聊天 · {{at}}",
+        "alsoTidied_one": "另整理了 {{count}} 行",
+        "alsoTidied_other": "另整理了 {{count}} 行",
+        "undoConfirmLead": "MEMORY.md 将恢复原状",
+        "undoTip": "将 MEMORY.md 恢复到此次整理之前的状态。主题文件和归档中的副本会保留",
+        "undoAction": "撤销",
+        "showAll": "显示全部（{{count}} 项）",
+        "everyDayAfterLine": "每天 {{time}} 之后",
+        "everySevenDaysAfterLine": "每 7 天 {{time}} 之后",
+        "everyDay": "每天",
+        "everySevenDays": "每 7 天",
+        "subtitle": "有新聊天时整理记忆。",
+        "schedule": "计划",
+        "usesComputerClock": "使用电脑时钟。",
+        "repeat": "重复",
+        "after": "之后",
+        "runAfter": "运行时间",
+        "neverAnyTime": "尚未运行。首次将在有新聊天后运行。"
       },
       "fileChangedOnDisk": "{{file}} 已在磁盘上更改",
       "pictureCurrent": "当前头像",
@@ -1399,8 +1465,6 @@
         "showMore": "再显示 {{count}} 个",
         "notLoaded": "没有智能体加载它"
       },
-      "askNewHomeChat": "开始新的主聊天前询问",
-      "askNewHomeChatDescription": "在“新的主聊天”替换 bot 当前的对话之前进行确认",
       "notifyCouldNotFinishOnHostDescription": "当自动化运行或工作者失败时。只有与 {{host}} 配对的手机会收到通知",
       "group": {
         "noAccount": "Topo 账户",
@@ -1409,7 +1473,10 @@
         "signedOut": "已从 Topo 退出登录",
         "signInChanged": "Topo 登录已变更",
         "updateNeeded": "请更新 {{host}} 上的 Topo，以便在此管理其 bots",
-        "offline": "无法连接到 {{host}}"
+        "offline": "无法连接到 {{host}}",
+        "relayedWslUpdateNeeded": "请更新 {{machine}} 上此 WSL 主机中的 Topo，以便在此管理其 bots",
+        "relayedWslStopped": "此 WSL 主机已停止。请在 {{machine}} 上的 Topo 中启动它，以便在此管理其 bots",
+        "relayedWslIdle": "此 WSL 主机在 {{machine}} 上处于休眠状态。唤醒它，或打开它的任一工作区，即可在此管理其 bots"
       },
       "connectorsOnHost": "人们可以通过这些渠道联系 {{host}} 上的 bots",
       "enableOnHost": "在 {{host}} 上启用 bots",
@@ -1457,7 +1524,9 @@
       },
       "noDiscordBots": "Discord 上还没有机器人",
       "noTelegramBots": "Telegram 上还没有机器人",
-      "noLarkBots": "飞书 / Lark 上还没有机器人"
+      "noLarkBots": "飞书 / Lark 上还没有机器人",
+      "askAgentSwitch": "切换 bot 的智能体前询问",
+      "askAgentSwitchDescription": "在 bot 的主聊天中切换智能体前先确认，这也会更改该 bot 的默认智能体。"
     },
     "automaticUpdates": {
       "title": "更新方式",
@@ -1666,7 +1735,8 @@
         "all": "所有工作区",
         "none": "无工作区",
         "allBut": "除 {{names}} 外的所有工作区",
-        "only": "仅 {{names}}"
+        "only": "仅 {{names}}",
+        "botsHint": "Bot 还需在各自的工具设置中开启“{{setting}}”。"
       },
       "catalog": {
         "noMatch": "没有与“{{query}}”匹配的服务器",
@@ -1720,11 +1790,20 @@
         "on": "在此文件夹中已开启",
         "add": "为此文件夹添加服务器",
         "files": "来自此文件夹的文件"
+      },
+      "search": {
+        "mcp": "MCP",
+        "protocol": "模型上下文协议",
+        "tools": "工具",
+        "servers": "服务器"
       }
     },
     "navigation": {
+      "preferences": "偏好设置",
+      "browse": "浏览设置",
+      "skip": "跳到设置内容",
       "accounts": {
-        "description": "可以选择为 Claude、Codex、Antigravity、OpenCode Go、MiniMax 和 Grok 配置账户切换和用量"
+        "description": "可以选择为 Claude、Codex、Gemini、Antigravity、OpenCode Go、MiniMax 和 Grok 配置账户切换和用量"
       }
     },
     "pairedServerAccess": {
@@ -1756,9 +1835,10 @@
         "failedCount": "{{value0}} 个失败",
         "failed": "失败",
         "retryAll": "全部重试",
-        "manualHelp": "手动更新 {{name}}",
         "updateAllNarrow": "全部更新",
-        "retryAllNarrow": "全部重试"
+        "retryAllNarrow": "全部重试",
+        "manualHelpIcon": "关于手动更新",
+        "howToUpdate": "如何更新"
       },
       "status": {
         "browserBlockGuidance": "结束浏览器进程（PID {{pids}}）后重试。其服务器会继续运行。",
@@ -2088,6 +2168,15 @@
       "worktrees": {
         "defaultsTitle": "工作树默认值",
         "defaultsDesc": "新工作树的默认分支、目录和可见性。"
+      },
+      "search": {
+        "connector": "连接器",
+        "secretsManager": "密钥管理器",
+        "variables": "变量",
+        "multiRepo": "多仓库",
+        "members": "成员",
+        "repositories": "仓库",
+        "folders": "文件夹"
       }
     },
     "projectGroup": {
@@ -2095,7 +2184,8 @@
       "upgradeUnavailable": "此分组没有可升级的本地仓库。",
       "upgradeBannerTitle": "升级为多仓库项目",
       "upgradeBannerDescription": "将此文件夹分组转换为单个多仓库项目，享受协同工作树和统一的源代码管理。你的自定义钩子和工作区都会保留。",
-      "upgradeButton": "升级为多仓库项目"
+      "upgradeButton": "升级为多仓库项目",
+      "upgradedToMultiRepoSessionRekeyWarning": "已将“{{name}}”升级为多仓库项目，但现有聊天尚未重新关联。请重启 Topo 以完成关联。"
     },
     "experimental": {
       "bunAotRuntime": {
@@ -2137,6 +2227,7 @@
   "menu": {
     "checkForUpdates": "检查更新...",
     "settings": "设置",
+    "exploreTopo": "探索 Topo",
     "gettingStarted": "Topo 入门",
     "reportCrash": "报告崩溃...",
     "file": "文件",
@@ -2177,7 +2268,12 @@
     "undo": "撤销",
     "unhide": "全部显示",
     "zoom": "缩放",
-    "exploreTopo": "探索 Topo"
+    "bringAllToFront": "前置全部窗口",
+    "mainWindow": "主窗口",
+    "moveWorkspaceToNewWindow": "将工作区移至新窗口",
+    "moveTabToNewWindow": "将标签页移至新窗口",
+    "moveBackToMainWindow": "移回主窗口",
+    "windowTitleFormat": "{{title}} — Topo"
   },
   "tray": {
     "quit": "退出",
@@ -2341,6 +2437,11 @@
         "deviceDowngraded": "此 Topo 服务器不再支持此浏览器的登录密钥（可能已被降级），请更新服务器，或重新配对此浏览器",
         "unauthorized": "未授权，请重新配对此 Web 客户端",
         "unauthorizedLinkUsedOrExpired": "未授权。此配对链接可能已过期或已被使用。请在 Topo 中创建新的配对链接并打开"
+      },
+      "preloadApi": {
+        "attachFileAgain": "请重新附加该文件。",
+        "attachmentOverLimit": "“{{fileName}}”超过了 {{maxMb}} MB 的聊天附件上限",
+        "cliManagedOnServer": "CLI 注册由 Topo 服务器管理，而非在网页浏览器中进行。"
       }
     },
     "store": {
@@ -2502,6 +2603,9 @@
           "removeProjectFailed": "移除项目失败",
           "wslFilesystemBoundaryTitle": "此项目存储在 Windows 驱动器上",
           "wslFilesystemBoundaryDescription": "此项目的 Git 在 {{distro}} 中运行，并通过 WSL 文件系统桥访问 Windows 驱动器，其速度预计比存储在 {{distro}} 内部的副本慢约 20 倍",
+          "wslMappedDriveBoundaryTitle": "{{name}} 是通过盘符打开的 {{distro}} 自身文件",
+          "wslMappedDriveBoundaryDescription": "{{drive}} 通过网络共享映射到 {{distro}}。此项目的 Git 在 {{gitDistro}} 中通过 /mnt/{{letter}} 运行，速度较慢，且如果该驱动器未挂载到此处则会失败。",
+          "wslMappedDriveBoundaryNoHost": "请改从 \\\\wsl.localhost\\{{distro}} 添加，以在其自身路径上运行 Git。",
           "moveToGroupOtherHost": "无法将项目移动到分组",
           "moveToGroupOtherHostDesc": "运行此项目的计算机上没有此分组，项目只能加入保存在其所在计算机上的分组",
           "pendingRemovalRefused": "服务器保留了你在其离线期间移除的项目",
@@ -3028,10 +3132,13 @@
         "chatOpenDismiss": "忽略",
         "chatOpenRetry": "重试",
         "chatOpenShowDetails": "显示详情",
-        "chatOpenHideDetails": "隐藏详情"
+        "chatOpenHideDetails": "隐藏详情",
+        "permissionDenied": "权限被拒绝。"
       },
       "ephemeralVmWorktreeCreation": {
-        "sparseCheckoutUnsupported": "Provisioned-root 配方不支持稀疏检出"
+        "sparseCheckoutUnsupported": "Provisioned-root 配方不支持稀疏检出",
+        "hostLocalProjectUnsupported": "临时虚拟机需要带有网络 Git 远程仓库（例如 GitHub）的项目。请为此仓库添加一个远程仓库，等待 Topo 重新检查后再试（可能需要几分钟）。",
+        "remoteIdentityPending": "Topo 仍在检查此仓库的 Git 远程仓库。请稍后再试。"
       },
       "worktreeJumpNavigation": {
         "filteredNotice": "此工作树已被侧边栏筛选条件隐藏，工作区已打开，但不会显示在“空间”中"
@@ -3119,12 +3226,13 @@
         }
       },
       "claudeAgentRowView": {
-        "subagentNavigationSetup": "请在“设置 → 智能体”中启用 Claude 子智能体导航，然后在 Topo 中启动 Claude 2.1.300+。检查 keybindings.json 是否仍将 Ctrl+Alt+G、H 或 V 绑定到 command:topo-agent-view",
+        "subagentNavigationSetup": "请在“设置 → 智能体”中启用 Claude CLI 子智能体导航，然后在 Topo 中启动 Claude 2.1.300+。检查 keybindings.json 是否仍将 Ctrl+Alt+G、H 或 V 绑定到 command:topo-agent-view。",
         "permissionPrompt": "请先回应 Claude 的权限提示，再切换智能体",
         "openParentConversation": "打开父级对话",
         "parentViewFailed": "Claude 无法打开父级对话，请在 Claude 窗格中重试",
         "childViewFailed": "Claude 无法打开此智能体，请在 Claude 窗格中重试",
-        "parentNavigationSetup": "Claude 无法打开父级对话，请在“设置 → 智能体”中启用子智能体导航，然后在此窗格中重启 Claude"
+        "parentNavigationSetup": "Claude 无法打开父级对话，请在“设置 → 智能体”中启用子智能体导航，然后在此窗格中重启 Claude",
+        "subagentNavigationPolicyBlocked": "你所在组织的 Claude 策略阻止了插件，因此 Topo 无法从侧边栏打开子智能体。"
       },
       "wslHostWindowsDriveRefusal": {
         "addOnThisComputer": "在此计算机上添加",
@@ -3141,6 +3249,8 @@
           "differentLauncher": "{{path}} 指向其他启动器",
           "launcherMissing": "此 Topo 构建缺少捆绑的 CLI 启动器",
           "noWslDistro": "没有可用的 WSL 发行版",
+          "notTopoLauncherScript": "{{path}} 已存在，但不是 Topo 启动器脚本",
+          "notTopoSymlink": "{{path}} 已存在，但不是 Topo 符号链接",
           "olderLauncher": "{{path}} 包含旧版 Topo 启动器",
           "platformUnsupported": "此平台尚未实现 CLI 注册",
           "readlinkPermissionDenied": "Topo 没有权限检查 {{path}}，请检查该路径及其父目录的权限，然后重试",
@@ -3157,8 +3267,10 @@
           "wslInteropUnavailable": "WSL 的 Windows 互操作功能不可用，Topo 无法从 WSL 启动 Windows CLI",
           "wslRegistrationUnavailable": "WSL CLI 注册不可用",
           "wslWindowsOnly": "WSL CLI 注册仅适用于 Windows",
-          "notTopoLauncherScript": "{{path}} 已存在，但不是 Topo 启动器脚本",
-          "notTopoSymlink": "{{path}} 已存在，但不是 Topo 符号链接"
+          "appImagePayloadStale": "{{commandPath}} 未指向当前的 Topo AppImage 内容。",
+          "wslDistroRemoved": "{{distro}} 已不再是已安装的 WSL 发行版，因此其中未注册任何内容。",
+          "wslNotResponding": "WSL（{{distro}}）未在时限内响应。它可能仍在启动中；请刷新后重试。",
+          "wslNotRespondingRetry": "WSL（{{distro}}）未在时限内响应。它可能仍在启动中；请重试。"
         }
       },
       "rateLimits": {
@@ -3243,7 +3355,45 @@
           "workspacesFetchFailed": "工作区列表获取失败 ({{status}})",
           "wslClaudeConfigUnavailable": "WSL Claude 配置不可用({{distro}})",
           "wslCodexHomeUnavailable": "WSL Codex 主目录不可用({{distro}})",
-          "wslKimiHomeUnavailable": "WSL Kimi 主目录不可用({{distro}})"
+          "wslKimiHomeUnavailable": "WSL Kimi 主目录不可用({{distro}})",
+          "codexTemporarilyRateLimited": "Codex 用量查询暂时受到速率限制。",
+          "copilotNoLocalSignIn": "此计算机上未找到 GitHub Copilot CLI 登录信息——请在终端中运行 `copilot login`。",
+          "copilotNoWslSignIn": "在 WSL（{{distro}}）中未找到 GitHub Copilot CLI 登录信息——请在其中运行 `copilot login`。",
+          "copilotUnexpectedUsageResponse": "GitHub Copilot 用量 API 返回了意外响应。",
+          "copilotCreditsNotReadYet": "已找到 Copilot CLI 登录信息，但暂时无法读取 AI 额度。请运行任意 Copilot CLI 命令，或使用 `gh auth login` 登录同一账户。",
+          "grokRefreshCancelled": "已取消刷新 Grok 用量。",
+          "grokCapabilityCheckFailed": "Grok CLI 功能检查失败",
+          "grokUsageTimedOut": "Grok 用量请求超时",
+          "grokUsageUnparseable": "无法解析 Grok 用量响应",
+          "museApiKeySignIn": "无法获取 Muse 用量。Muse 当前使用 API 密钥登录，而非订阅。",
+          "museNoAllowance": "无法获取 Muse 用量。此账户没有 Muse 订阅额度。",
+          "museAllowanceNotReported": "无法获取 Muse 用量。Muse 未返回订阅额度。",
+          "opencodeGoFailedStatus": "OpenCode Go 用量请求失败（{{status}}）",
+          "opencodeGoFailedNetwork": "OpenCode Go 用量请求失败（网络错误）",
+          "opencodeGoFailedErrorName": "OpenCode Go 用量请求失败（{{errorName}}）",
+          "opencodeGoUnparseable": "无法解析 OpenCode Go 用量响应",
+          "opencodeGoNoSubscription": "此 OpenCode 账户没有 OpenCode Go 订阅。请在 opencode.ai 订阅以查看 Go 用量。",
+          "opencodeConsoleSignInRejected": "OpenCode Console 拒绝了已保存的登录信息。请打开 OpenCode 并运行 /connect，或在“设置”中添加 OpenCode Go 密钥。",
+          "opencodeGoApiKeyRejected": "OpenCode Go API 密钥被拒绝。请在 OpenCode 中运行 /connect，或在“设置”中更换密钥。",
+          "opencodeGoCancelled": "已取消 OpenCode Go 用量请求",
+          "opencodeGoNoCredentials": "未配置 OpenCode Go API 密钥或会话 Cookie",
+          "opencodeCredentialDatabaseUnreadable": "无法读取 OpenCode 凭据数据库，因此未使用 OPENCODE_API_KEY；它可能是 Zen 密钥。请在“设置”中添加你的 OpenCode Go 密钥，或重试。",
+          "antigravityRateLimited": "目前无法获取 Antigravity 用量。Antigravity API 正在对此账户进行速率限制。",
+          "antigravityNotEntitled": "无法获取 Antigravity 用量。此账户已登录，但没有 Antigravity 配额权限。",
+          "antigravityServerError": "目前无法获取 Antigravity 用量。Antigravity API 返回了服务器错误。",
+          "antigravityUsageCommandUnsupported": "无法获取 Antigravity 用量。此版本的 Antigravity CLI 会将 `/usage` 当作提示词而非命令，因此 Topo 已停止查询以免消耗配额。请更新 `agy` 并重启 Topo。",
+          "antigravityCliStartFailed": "无法获取 Antigravity 用量。无法启动 Antigravity CLI：{{error}}。",
+          "antigravityUnsupportedSystemProxy": "无法获取 Antigravity 用量。操作系统代理使用了 `agy` 不支持的协议（SOCKS4/QUIC）。请在“设置 → 高级 → 网络”中配置 HTTP、HTTPS 或 SOCKS5 代理。",
+          "antigravityConflictingSystemProxy": "无法获取 Antigravity 用量。操作系统的 PAC 代理将 Antigravity 的配额端点和 OAuth 端点路由到了不同的代理，`agy` 无法同时表示。请在“设置 → 高级 → 网络”中配置单个代理。",
+          "antigravityProxyAuthRequired": "无法获取 Antigravity 用量。网络代理需要身份验证（HTTP 407）。请在“设置 → 高级 → 网络”中配置代理凭据。",
+          "antigravityQuotaUnreadable": "无法获取 Antigravity 用量。CLI 无法读取此账户的配额。",
+          "antigravityAgyReported": "无法获取 Antigravity 用量。agy 返回：{{detail}}",
+          "antigravityAgyReportedExit": "无法获取 Antigravity 用量。agy 返回（退出码 {{code}}）：{{detail}}",
+          "antigravityNoQuotaReported": "无法获取 Antigravity 用量。Antigravity CLI 未返回配额。",
+          "antigravityNoQuotaReportedExit": "无法获取 Antigravity 用量。Antigravity CLI 未返回配额（退出码 {{code}}）。",
+          "antigravitySignedOut": "无法获取 Antigravity 用量。请使用 `agy` 登录以获取此账户的配额。",
+          "antigravityRefreshCancelled": "已取消刷新 Antigravity 用量。",
+          "zcodeAccountChanged": "刷新期间 ZCode Coding Plan 账户已更改"
         }
       },
       "ephemeralVm": {
@@ -3258,7 +3408,8 @@
         "relayedWslHostMachineOffline": "未连接到 {{machine}} 上的 Topo。请重新连接该电脑上的 Topo 后重试。",
         "relayedWslHostNeedsUpdate": "要从这里在此 WSL 主机上启动智能体，请更新 {{machine}} 上此 WSL 主机内的 Topo。",
         "relayedWslHostStopped": "此 WSL 主机已停止。请在 {{machine}} 上的 Topo 中启动此主机后重试。",
-        "relayedWslHostUnreachable": "目前无法从 {{machine}} 连接到此 WSL 主机。如果主机已停止，请在 {{machine}} 上的 Topo 中启动此主机后重试。"
+        "relayedWslHostUnreachable": "目前无法从 {{machine}} 连接到此 WSL 主机。如果主机已停止，请在 {{machine}} 上的 Topo 中启动此主机后重试。",
+        "relayedWslHostAsleep": "{{machine}} 上的 {{distro}} 处于休眠状态。唤醒它以继续。"
       },
       "fileOwnerRuntimeTarget": {
         "unresolved": "无法确认此文件所属的主机，请重新打开文件后重试"
@@ -3324,6 +3475,15 @@
           "availability": {
             "desktopOnly": "仅限桌面应用。"
           }
+        }
+      },
+      "editor": {
+        "fileOperations": {
+          "ownerChanged": "无法验证哪个主机拥有此文件。请待连接稳定后重新打开文件。",
+          "retargetOpenEditorsFailed": "无法为本次移动重新关联已打开的编辑器（{{reason}}）。",
+          "retargetOpenEditorsRollbackFailed": "{{base}} 无法撤销磁盘上的移动操作，文件可能仍留在新路径：{{error}}",
+          "retargetReasonCollision": "路径冲突",
+          "retargetReasonStale": "状态已过期"
         }
       },
       "emulator": {
@@ -3431,7 +3591,6 @@
         "b35e92364b": "计算机控制",
         "cd50cec5d7": "通过 Topo 协调多个编码智能体",
         "58a868e8e4": "编排",
-        "7c79d3b7bf": "可选",
         "f70ac54d38": "AI 提供商账户",
         "4121f7a0a2": "管理智能体、默认项与命令",
         "b49abbd2f7": "智能体",
@@ -3507,9 +3666,6 @@
       },
       "CodexRestartChip": {
         "c72a5fb234": "重新启动",
-        "a4c8e1b2f7": "Codex 仍以 {{value0}} 身份登录",
-        "d3e8a1f4b2": "账户已切换",
-        "9375620cc3": "重启此会话以使用 {{value0}}，在重启之前，它将继续使用旧账户",
         "6133594b12": "保留旧账户"
       },
       "FirstLaunchBanner": {
@@ -3720,7 +3876,9 @@
         "refreshTaskFailed": "无法刷新此任务，请重试",
         "refreshTaskUnsupported": "请更新此服务器上的 Topo，以便在此处刷新任务",
         "reactionCount_one": "{{count}} 个 {{reaction}} 回应",
-        "filesViewed_one": "已查看 {{viewed}} / {{count}} 个文件"
+        "filesViewed_one": "已查看 {{viewed}} / {{count}} 个文件",
+        "unableToIdentifyItem": "无法识别此 GitHub 项目。请从“任务”中重新打开。",
+        "unableToLoadDetails": "无法加载此 GitHub 项目的详细信息。"
       },
       "GitLabItemDialog": {
         "65e784c1f1": "重新打开",
@@ -4359,6 +4517,7 @@
         "b15ceb409d": "搜索 GitHub 议题...",
         "eee4df4c66": "搜索 GitHub PR...",
         "e592d99051": "所有 Jira 站点",
+        "jiraSiteLabel": "Jira 站点",
         "d09b7631b7": "切换 Jira 站点失败",
         "8029e2bd4d": "选择一个 Linear 团队以在 Linear 中打开",
         "609532fae7": "无法保存默认任务源",
@@ -4416,7 +4575,7 @@
         "bb63046423": "分配给 {{value0}}",
         "ca63694b4c": "无法更新负责人",
         "b36f4bf9de": "没有标签",
-        "5ebff3a0aa": "没有任何",
+        "5ebff3a0aa": "无",
         "d09bf34db7": "已关闭",
         "1c893195ac": "更新状态失败",
         "afc68824ff": "未找到任何州",
@@ -4554,7 +4713,9 @@
         "labelCount_one": "{{count}} 个标签",
         "memberCount_one": "{{count}} 个成员",
         "changedFileCount_one": "{{count}} 个文件",
-        "shownCount_one": "已显示 {{count}} 项"
+        "shownCount_one": "已显示 {{count}} 项",
+        "gitlabSearchIssues": "搜索 GitLab 议题或 #123",
+        "gitlabSearchMrs": "搜索 GitLab 合并请求"
       },
       "Terminal": {
         "73768427cf": "关闭",
@@ -4572,7 +4733,8 @@
         "b7c1f0a934": "无法连接远程主机，因此 Topo 无法判断工作是否仍在那里运行，仍要关闭窗口吗？",
         "quitSnapshotSaveFailed": "退出已取消：无法保存会话快照（{{value0}}）",
         "reloadSnapshotSaveFailed": "重新加载已取消：无法保存会话快照（{{value0}}）",
-        "93c2e9d845": "聊天或终端中有正在运行的工作，仍要关闭窗口吗？"
+        "93c2e9d845": "聊天或终端中有正在运行的工作，仍要关闭窗口吗？",
+        "heldInputRefusedDuringMove": "移动窗口期间，部分终端输入未能送达。"
       },
       "TerminalSearch": {
         "db234b7519": "关闭",
@@ -4727,7 +4889,8 @@
               "def355ff38": "可以合并",
               "e42c5bae67": "GitHub 显示此 PR 可以合并且检查已通过",
               "cbf0113af6": "GitHub 显示此 PR 可以合并",
-              "autoMergeOn": "自动合并已开启"
+              "autoMergeOn": "自动合并已开启",
+              "viewerMergeDenied": "您的 GitHub 账户无法合并到此仓库"
             }
           }
         },
@@ -4836,10 +4999,11 @@
               "AssigneesEditor": {
                 "529fec247b": "加载中…",
                 "98914e6b36": "负责人：",
-                "94a4e6e4fa": "没有任何"
+                "94a4e6e4fa": "无"
               },
               "Comments": {
                 "fd5cccd138": "评论",
+                "editCommentLabel": "编辑评论",
                 "1c95937c8b": "写评论...",
                 "c0e576e96b": "取消",
                 "c3e829b4d9": "保存",
@@ -4851,7 +5015,7 @@
               "LabelsEditor": {
                 "34dd57d6c8": "加载中…",
                 "a7b182fcda": "标签：",
-                "1a5366b5be": "没有任何"
+                "1a5366b5be": "无"
               },
               "SlugDialogBody": {
                 "598ad6a517": "评论",
@@ -5023,7 +5187,7 @@
         "project": {
           "view": {
             "surfaces": {
-              "8bbecb2510": "没有任何",
+              "8bbecb2510": "无",
               "e1fa97d21d": "选择一个项目以查看其概述",
               "1748d3b9af": "标签",
               "65bda65159": "成员",
@@ -5150,25 +5314,15 @@
         },
         "cleanup": {
           "WorkspaceCleanupDialog": {
-            "3828408538": "删除 {{value0}}",
-            "e97e4580c7": "有改动",
-            "9623a5107d": "未推送的提交",
-            "e8b3741ff7": "被忽略",
-            "a9957007eb": "忽略 {{value0}}",
-            "bef0adef9b": "分支",
             "bbb1ab6a6f": "选择{{value0}}",
             "7eee951968": "检查工作区安全",
             "191f0bc98e": "关闭",
-            "7f451a3e2c": "无法忽略清理建议",
             "662b8ec3f8": "工作区清理扫描失败",
-            "9cc26c019d": "移除",
             "0e2d235c63": "非活动工作区扫描已就绪",
             "4a35c08764": "评审",
             "47123d0108": "正在扫描非活动工作区，你可以关闭此窗口，稍后再回来查看",
-            "archivedStatus": "已归档",
             "74f6c16279": "返回",
-            "mergedStatus": "已合并",
-            "unchangedStatus": "无新提交"
+            "mergedStatus": "已合并"
           },
           "backgroundRemoval": {
             "error": "工作区清理失败",
@@ -5178,24 +5332,9 @@
             "skippedPendingAncestor": "已跳过，因为嵌套的工作区尚未完成移除"
           },
           "candidateRow": {
-            "gitLabel": "Git",
-            "contextLabel": "上下文",
-            "flagsLabel": "标记",
-            "collapseDetails": "收起详情",
-            "expandDetails": "展开详情",
-            "cleanGit": "Git 干净",
-            "dirtyGit": "Git 有更改",
             "unpushedCommits": "未推送提交",
-            "gitUnknown": "Git 未知",
-            "gitStatusUnknown": "Git 状态未知",
-            "noUnpushedCommits": "没有未推送提交",
             "unpushedCommitsCount": "未推送提交：{{value0}}",
             "uncommittedChanges": "未提交的更改",
-            "terminalTabsCount": "终端标签页：{{value0}}",
-            "editorTabsCount": "编辑器标签页：{{value0}}",
-            "browserTabsCount": "浏览器标签页：{{value0}}",
-            "diffNotesCount": "差异备注：{{value0}}",
-            "completedAgentsCount": "已完成智能体：{{value0}}",
             "mainWorkspaceBlocker": "主工作区",
             "folderProjectBlocker": "文件夹项目",
             "pinnedBlocker": "已固定",
@@ -5370,6 +5509,9 @@
             "retry": "重试",
             "retrying": "正在重试…",
             "retryUnavailable": "暂时无法重新连接，请稍后重试",
+            "ownerUnaskedDaemon": "较旧的终端服务可能仍在运行此终端，因此 Topo 没有启动第二个副本。请退出并重新打开 Topo 以尝试重新连接。",
+            "retryStillHeld": "仍被保留。请退出并重新打开 Topo。",
+            "retryRunningElsewhere": "此智能体会话已在另一个标签页中运行。",
             "openNewTerminal": "打开新终端",
             "ownerUnknown": "Topo 无法验证此终端的所属主机",
             "42b283ecfc": "主机无法验证已保存的会话，因此 Topo 无法安全地重新连接此终端，Topo 未更改已保存的会话，点击“重试”立即尝试重新连接，如果仍无法连接，请打开新终端",
@@ -5559,7 +5701,9 @@
             "reattachingBody": "Topo 正在自动将此终端重新连接到 {{server}}",
             "serverReplacedTitle": "此主机运行的是另一个 Topo 服务器",
             "serverReplacedBody": "Topo 正以其他 SSH 用户连接主机，或者其服务器已重新安装，因此重新连接无法恢复此终端。请在设置中遗忘此服务器，然后连接 SSH 主机以配对当前服务器",
-            "serverReplacedButton": "打开服务器设置"
+            "serverReplacedButton": "打开服务器设置",
+            "terminalNotFoundTitle": "在 {{server}} 上未找到终端",
+            "terminalNotFoundBody": "恢复后 Topo 会自动重新附加。重新连接以立即尝试。"
           },
           "TerminalLinkActionPopover": {
             "openLink": "打开链接",
@@ -5627,7 +5771,8 @@
           },
           "legacyRelayBridge": {
             "unreachable": "此终端仍在主机上以旧版本 Topo 运行，正在重新连接…"
-          }
+          },
+          "sshConnectFailedDetail": "SSH 连接失败：{{message}}"
         }
       },
       "tab": {
@@ -5660,9 +5805,9 @@
           "BrowserTab": {
             "6e0bc8f3a8": "在浏览器中打开",
             "1611a1324b": "关闭",
-            "5d6e89891f": "复制选项卡",
-            "911542656f": "固定标签",
-            "c5aaee8c39": "取消固定标签"
+            "5d6e89891f": "复制",
+            "911542656f": "固定",
+            "c5aaee8c39": "取消固定"
           },
           "EditorFileTab": {
             "3da7445c84": "重命名文件 {{value0}}"
@@ -5725,7 +5870,7 @@
             "03cf6dab1a": "粉色",
             "c2d8b0991f": "紫色",
             "cb3eadefd2": "蓝色",
-            "20baa43c05": "没有任何",
+            "20baa43c05": "无",
             "60f958ec75": "固定标签",
             "417722e9c2": "取消固定标签",
             "splitTerminalRight": "向右拆分终端",
@@ -5911,7 +6056,6 @@
           "ResourceUsageStatusSegment": {
             "946d9f94d0": "取消",
             "67c4ecda49": "强制退出该终端，窗格中所有未保存的工作都会丢失，这无法撤销",
-            "92924a14e3": "清理工作区",
             "298f4be7f2": "CPU",
             "2aa2de6cb9": "名称",
             "e7cf14ec78": "终端会话不可用，该列表可能已过时",
@@ -6008,10 +6152,10 @@
             "cd9d7b40ff": "重新启动 {{value0}} 会话",
             "6cd6650b4c": "重新启动会话",
             "25d8bbde69": "正在使用重置…",
-            "e159fc1fd7": "立即重置",
+            "e159fc1fd7": "使用一次重置",
             "972a1ff497": "重置 Codex 限额？",
-            "6d1042aa6f": "这会为当前账户使用一次 Codex 速率限制重置额度，并立即重置所有符合条件的用量窗口",
-            "confirmHostReset": "这会为 {{host}} 上的 {{account}} 使用一次 Codex 速率限制重置额度，并立即重置所有符合条件的用量窗口",
+            "6d1042aa6f": "这会为当前账户使用一次 Codex 速率限制重置额度，并立即重置该账户当前的用量限额。",
+            "confirmHostReset": "这会为 {{host}} 上的 {{account}} 使用一次 Codex 速率限制重置额度，并立即重置该账户当前的用量限额。",
             "f077f586db": "不再询问",
             "c0e972d726": "取消",
             "3bbf140864": "MiniMax 使用情况",
@@ -6021,6 +6165,8 @@
             "4fba7dc1e7": "余额 {{value0}}",
             "codexSignInSuccess": "已登录 Codex",
             "codexSignInError": "Codex 登录失败，请重试",
+            "codexSignInSuccessOnRuntime": "已在 {{runtime}} 上登录 Codex",
+            "codexSignInFailedOnRuntime": "在 {{runtime}} 上登录 Codex 失败。",
             "cursorUsageMenu": "Cursor 用量",
             "hiddenUsageProviders": "另有：{{value0}}",
             "zcodeUsageMenu": "Z代码使用",
@@ -6028,7 +6174,8 @@
             "rateLimitResetsAvailable_other": "可重置速率限制 {{count}} 次",
             "staleCodexSessions_other": "{{count}} 个 Codex 会话仍在使用旧账户",
             "4025a6f62f": "无限制",
-            "a95969101f": "{{value0}} 积分",
+            "a95969101f_one": "{{value0}} 积分",
+            "a95969101f_other": "{{value0}} 积分",
             "windowWeeks": "{{value0}} 周",
             "signedOutAccounts": "已退出登录",
             "addAnotherAccount": "添加其他账户…",
@@ -6266,7 +6413,7 @@
                 "message": "Codex 用量将在下次运行 Codex 时更新"
               }
             },
-            "remoteOwnerNotConfigured": "未在 {{server}} 上配置",
+            "remoteOwnerNotConfigured": "未配置",
             "remoteOwnerSignInSavedHere": "其登录信息仅保存在此电脑上",
             "claudeNoUsageFromHost": "{{server}} 无用量数据",
             "claudeUnknownOnHost": "无法从 {{server}} 获取 Claude 用量，可能未在那里登录，或使用的是 API 密钥计费",
@@ -6291,7 +6438,8 @@
             "473d45cd0f": "余额 {{value0}}",
             "f21b2ba897": "积分",
             "56c0d70577": "无限制",
-            "87b5bda4d3": "可用积分 {{value0}}",
+            "87b5bda4d3_one": "可用积分 {{value0}}",
+            "87b5bda4d3_other": "可用积分 {{value0}}",
             "rateLimitResetsAvailable_one": "可重置 {{count}} 次",
             "remoteOwnerManagedByDesktop": "{{server}} 的账户由其主机桌面端管理。"
           },
@@ -6330,9 +6478,6 @@
             "noUsageData": "无使用数据",
             "detailed": "详细",
             "compact": "精简",
-            "footerDetailAria": "使用情况页脚详情",
-            "detailedTooltip": "完整使用情况，包含条形图、标签和百分比",
-            "compactTooltip": "精简使用情况：每个提供方显示一项汇总",
             "notChecked": "未检查",
             "modelWeeklyLimit": "{{model}} 每周上限：{{usage}}",
             "resetsIn": "{{duration}}后重置",
@@ -6393,15 +6538,15 @@
             "contact_note": "主机可能仍在运行，仅 Topo 连接不可用",
             "last_connected": "上次连接于 {{value0}}",
             "reconnect_attempt": "第 {{value0}} 次尝试",
-            "access_revoked": "Access revoked",
+            "access_revoked": "访问权限已撤销",
             "access_revoked_summary": "该服务器已撤销此计算机的访问权限",
             "access_revoked_explanation": "使用服务器新生成的配对链接重新配对，以恢复连接",
             "managed_access_revoked_explanation": "Topo 无法通过 SSH 重新与其配对，请连接以重试",
             "connect_access_revoked_explanation": "请连接以重试",
-            "update_required": "Update required",
+            "update_required": "需要更新",
             "update_required_summary": "Topo 版本不兼容",
             "update_required_explanation": "更新此计算机或服务器上的 Topo，然后重新连接",
-            "repair": "Re-pair…",
+            "repair": "重新配对…",
             "open_settings": "打开设置…",
             "server_replaced": "不同的服务器",
             "server_replaced_summary": "此主机现在运行的 Topo 服务器与此计算机配对的服务器不同",
@@ -6536,6 +6681,20 @@
             "logsHaveNoPrices": "费用未知：{{provider}} 日志中无定价信息",
             "partlyPriced": "按 API 公开定价估算。部分模型没有定价，因此实际费用会更高。",
             "listPrices": "按 API 公开定价估算"
+          },
+          "UsageOptionsMenu": {
+            "title": "使用量选项",
+            "machine": "计算机",
+            "unreachable": "无法连接",
+            "show": "显示",
+            "view": "视图"
+          },
+          "UsageMachineSwitcher": {
+            "activeBadge": "当前",
+            "filterPlaceholder": "搜索计算机…",
+            "localActive": "本机 · 当前",
+            "localBadge": "本机",
+            "noMachines": "无匹配计算机"
           }
         }
       },
@@ -7391,7 +7550,6 @@
         },
         "AddRepoNestedImportStep": {
           "496f68cf8c": "扫描存储库，单击停止",
-          "a32bef9516": "停止扫描",
           "2f8298f3c3": "停止扫描",
           "8db50afe1a": "从文件夹导入存储库",
           "aa0247680d": "单独导入",
@@ -7443,9 +7601,6 @@
         "AddRepoStartSteps": {
           "acf895cb42": "添加一个项目以开始使用 Topo",
           "d13757911c": "添加项目",
-          "d301db1c9a": "扫描存储库，单击停止",
-          "69ea7f8dc4": "停止扫描",
-          "9906cae183": "停止扫描",
           "87596c1446": "其他添加方式"
         },
         "AddRepoStepIndicator": {
@@ -7607,10 +7762,10 @@
           "homeFolder": "主文件夹"
         },
         "SleepTwinWorkspaceDialog": {
-          "title": "Sleep Workspace",
+          "title": "休眠工作区",
           "alsoSleeps": "同时休眠 {{hosts}} 上的副本",
-          "cancel": "Cancel",
-          "confirm": "Sleep"
+          "cancel": "取消",
+          "confirm": "休眠"
         },
         "RemoveFolderDialog": {
           "4dc5b5065b": "移除",
@@ -7777,7 +7932,8 @@
           "keepDefaultBranch": "默认分支除外",
           "keepDefaultBranchAria": "隐藏休眠工作区时仍显示默认分支",
           "otherClients": "隐藏其他客户端工作区",
-          "otherClientsAria": "隐藏从共享远程服务器上的其他 Topo 客户端创建的工作区"
+          "otherClientsAria": "隐藏从共享远程服务器上的其他 Topo 客户端创建的工作区",
+          "poppedOut": "隐藏已弹出到独立窗口的工作区"
         },
         "SidebarWorkspaceOptionsMenu": {
           "95c9754653": "智能体活动布局",
@@ -7816,7 +7972,7 @@
           "cc17bd443b": "详细",
           "0f9b959b31": "PR",
           "e029a2d775": "状态",
-          "c2c7a45cda": "没有任何",
+          "c2c7a45cda": "无",
           "hosts": "主机",
           "selectionSection": "选择范围",
           "allHostsDetail": "显示所有主机",
@@ -8041,7 +8197,7 @@
           "failedUnnestWorkspace": "展开工作区失败",
           "groupRenameFailed": "重命名组失败",
           "groupRenameFailedDesc": "Topo 无法与该组所属主机确认新名称，请在重新连接后检查该组",
-          "hostRepairRequired": "Re-pair required",
+          "hostRepairRequired": "需要重新配对",
           "showChildWorkspaces_other": "显示 {{count}} 个子工作区",
           "hideChildWorkspaces_other": "隐藏 {{count}} 个子工作区",
           "childCount_other": "{{count}} 个子项",
@@ -8453,7 +8609,7 @@
           "2d3e4f5a6b": "检查连接",
           "3c4d5e6f7a": "管理主机…",
           "6e7f8a9b0c": "删除主机...",
-          "repair": "Re-pair…"
+          "repair": "重新配对…"
         },
         "WorkspaceKanbanDrawer": {
           "1975a4e480": "任务状态同步失败",
@@ -8646,13 +8802,14 @@
           }
         },
         "PreservedBranchBatchReviewDialog": {
-          "f21976c9a8": "选择要强制删除的本地分支，未选择的分支保留在其存储库中",
           "38c947f7c5": "选择全部",
-          "9602129d38": "已选择 {{value1}} 中的 {{value0}}",
-          "ee39e872d5": "可能会取消合并",
           "676db406fd": "头不可用",
           "285e1e4882": "取消",
-          "keptReason": "这些分支可能包含尚未合并的提交，因此 Git 保留了它们。"
+          "deleteUnmergedBranchTitle": "删除未合并分支",
+          "deleteUnmergedBranchesTitle": "删除未合并分支",
+          "unmergedCommitsLost": "未合并的提交将会丢失。",
+          "selectedCount": "已选择 {{value0}} 项",
+          "deleteCount": "删除 {{value0}} 个"
         },
         "WorktreeListScrollToTopButton": {
           "jumpToTop": "跳转到顶部"
@@ -8981,27 +9138,21 @@
           "67e3c33670": "OpenCode Go 会话 cookie",
           "ea631977b5": "配置 OpenCode Go 提供商设置",
           "4ac10b4d08": "OpenCode Go",
-          "c2aee76420": "从本机 Gemini CLI 提取 OAuth 凭据，供 {{value0}} Google 登录，可能随 CLI 更新失效",
+          "c2aee76420": "从本机安装的 Gemini CLI 中提取 OAuth 凭据，用于在 {{value0}} 上通过 Google 身份验证。这些凭据是签发给 Gemini CLI 应用的，而非 Topo。如果 Google 更新 CLI，此功能可能会失效。使用风险由你自行承担。",
           "96f3649526": "使用 Gemini CLI 凭据(实验)",
-          "d676c41fc6": "从本机 Gemini CLI 提取 Google OAuth 凭据，可能随 CLI 更新失效",
+          "d676c41fc6": "从本机安装的 Gemini CLI 中提取 OAuth 凭据，用于通过 Google 身份验证。这些凭据是签发给 Gemini CLI 应用的，而非 Topo。如果 Google 更新 CLI，此功能可能会失效。使用风险由你自行承担。",
           "0c7f915b01": "使用 Gemini CLI 凭据",
-          "973741a871": "配置 Gemini 提供商设置",
+          "973741a871": "保留现有的 Gemini CLI 会话，以便继续使用。无法使用 Gemini 凭据登录 Antigravity。",
           "0c64dc2a64": "Gemini CLI（旧版）",
           "3d245ef7d9": "Codex 报告此登录已过时",
           "589eba1eee": "需要重新授权",
-          "e74831fb6b": "当前",
           "b4c9450319": "{{value0}} 没有受管理的 Codex 账户，Topo 将使用该环境的系统默认 Codex 登录，直到你在此处添加一个",
           "93c47b333a": "需要登录",
           "f2a265f8c7": "系统默认",
-          "c0a52abfc5": "正在显示 {{value0}} 的账户，新账户会添加到此处",
-          "94d351af4a": "账户",
-          "d0d53b7eb0": "管理 Topo 使用哪个 Codex 账户进行实时速率限制提取",
-          "340d6f7a85": "每个账户在 Topo 中都保留自己的本地登录上下文，账户身份验证保留在此设备上",
-          "cedfab35ab": "Topo 可使用系统默认 Codex 登录，仅当你需要在 Topo 中快速切换账户时才添加账户",
+          "94d351af4a": "AI 账户",
           "ef91cfa06b": "Codex",
           "3fe7862418": "{{value0}} 没有受管理的 Claude 账户，Topo 将使用该环境的系统默认 Claude 登录，直到你在此处添加一个",
-          "fcc4093fc1": "使用你当前 {{value0}} Codex 登录名",
-          "72b36ea174": "Topo 可使用系统默认 Claude 登录，仅当你需要快速切换且不想迁移聊天会话时才添加账户",
+          "fcc4093fc1": "使用 {{value0}} 上的 Codex 登录信息。",
           "26ef4b55be": "Claude",
           "2743cdc0af": "Claude 账户更新失败",
           "f921d32606": "Claude 账户已更新",
@@ -9014,10 +9165,10 @@
           "0b4591ff93": "选择要检查的本地环境以及添加新的托管 Claude 和 Codex 账户的位置",
           "0c67a2a1aa": "WSL 在此计算机上不可用",
           "2cd197025c": "选择是否在 {{value0}} 或 WSL 中检查并添加提供商账户",
-          "fd62f37c24": "Codex 报告此 {{value0}} 登录信息已过期",
-          "e4a28e8894": "Codex 报告 {{value0}} 登录需要重新登录，在开始新的 Codex 会话之前再次登录",
+          "fd62f37c24": "{{value0}} 上的 Codex 登录信息已过期。",
+          "e4a28e8894": "请先在 {{value0}} 上重新登录 Codex，再开始新会话。",
           "75ca9b718e": "Codex 报告活动账户需要重新登录，在开始新的 Codex 会话之前重新对其进行身份验证",
-          "e05d0ff737": "使用你当前 {{value0}} Claude 登录名",
+          "e05d0ff737": "使用 {{value0}} 上的 Claude 登录信息。",
           "2f24f244a4": "需要 MiniMax Cookie",
           "8e6f0cb1d8": "MiniMax Cookie 未保存",
           "8d61637a77": "MiniMax Cookie 已保存",
@@ -9054,7 +9205,6 @@
           "loadAccountsFailed": "无法加载提供商账户",
           "accountScopePrefix": "账户范围",
           "accountScopeRemoteServerUnnamed": "远程服务器",
-          "remoteScopeAuthContext": "每个账户在 {{value0}} 上保留自己的登录上下文",
           "remoteEmptyClaudeAccounts": "{{value0}} 上没有受管理的 Claude 账户，它使用其系统默认的 Claude 登录，请在该服务器上添加账户",
           "remoteEmptyCodexAccounts": "{{value0}} 上没有受管理的 Codex 账户，它使用其系统默认的 Codex 登录，请在该服务器上添加账户",
           "codexSystemDefaultCustomProvider": "自定义提供商 — 不跟踪使用情况",
@@ -9109,8 +9259,8 @@
           "bd16d363ed": "Codex 账户",
           "4d274a02f0": "OpenCode Go 会话 Cookie",
           "4d41177f74": "MiniMax 会话 Cookie",
-          "7e9977b560": "添加账户",
-          "109431f707": "OpenCode Go 工作区 ID"
+          "109431f707": "OpenCode Go 工作区 ID",
+          "340d6f7a85": "每个账户在 Topo 中都保留自己的本地登录上下文，账户身份验证保留在此设备上"
         },
         "AdvancedPane": {
           "40b29e0bf3": "重新启动",
@@ -9384,18 +9534,7 @@
           "2339a89104": "添加 AI 按钮，用于使用该操作的提示词模板运行选定的智能体",
           "d5b45a3628": "显示源代码控制 AI 操作",
           "7bcad2b200": "为源代码管理的提交、拉取请求、分支命名和修复操作添加操作方案",
-          "d54c64163d": "已启用",
-          "4ec89c319e": "智能体",
-          "34d0348e34": "产生",
-          "8cd2be0948": "信息",
-          "ca433708cb": "提交",
-          "0b7eafe55f": "AI",
-          "2c5436c018": "打开",
-          "6c84ba6de3": "模板",
-          "ebed4d2a29": "草稿",
-          "02bab6542c": "PR",
           "fdee745b87": "合并请求",
-          "b388463881": "PR",
           "19e10a12bb": "托管评审",
           "b8b6fd55b4": "{prompt}",
           "fc1a525fa5": "占位符",
@@ -9403,7 +9542,7 @@
           "1df7d71313": "二进制",
           "407d28bde6": "命令行",
           "54038660e0": "命令",
-          "25350d670f": "风俗"
+          "25350d670f": "自定义"
         },
         "ComputerUsePane": {
           "1735461723": "使智能体能够检查和操作本地桌面应用程序",
@@ -9416,12 +9555,12 @@
           "5c45349665": "无法打开计算机使用权限",
           "7801ac08ec": "仅在 macOS 上需要计算机使用权限",
           "740766c291": "计算机使用设置已完成",
-          "697005758f": "打开 macOS 隐私和安全",
+          "697005758f": "已打开 macOS 隐私与安全性",
           "2168fa5ab0": "无法加载计算机使用权限",
           "0c9a33f468": "捕获应用程序窗口，以便智能体可以检查视觉状态",
           "07bbe4c4cb": "截图",
           "4d03dec2d0": "读取应用程序界面树并执行请求的操作",
-          "6b5a2cd3a5": "无障碍",
+          "6b5a2cd3a5": "辅助功能",
           "6b17602073": "重置访问权限",
           "506f2acf7a": "正在重置访问...",
           "statusGranted": "已授予",
@@ -9435,7 +9574,7 @@
           "6f011b9bf6": "终端工具继承了 Topo 的 macOS 隐私信封",
           "bfa3402305": "无法请求许可",
           "66e94d6cf3": "已发送权限请求",
-          "fa809e8ada": "打开 macOS 隐私和安全",
+          "fa809e8ada": "已打开 macOS 隐私与安全性",
           "48d87edcd2": "已获得许可",
           "a552887288": "无法加载开发者权限",
           "4cfaa7e98a": "蓝牙设备工具和本地硬件实验",
@@ -9447,7 +9586,7 @@
           "7ca17b62c8": "当 Topo 运行的智能体读取其他应用的数据时，macOS 会显示 Topo，因为 Topo 是执行终端命令的进程，请为 Topo 授予此权限，以减少此类提示，然后退出并重新打开 Topo",
           "c566bca278": "完全磁盘访问权限",
           "9f35980756": "击键注入、窗口控制和 UI 自动化工具",
-          "5b2f22ca2d": "无障碍",
+          "5b2f22ca2d": "辅助功能",
           "0639db5496": "屏幕截图、视觉自动化和 UI 检查工具",
           "550cfa3750": "网络摄像头捕获和摄像头驱动的本地测试应用程序",
           "e5b5f3d6b9": "相机",
@@ -9658,7 +9797,6 @@
           "externalWorktreesDescription": "选择此主机上默认显示哪些在 Topo 外部创建的工作树",
           "ad65d146f6": "在应用程序中打开",
           "2ffd7c4fc8": "删除工件之前询问",
-          "a8ce626e4b": "嵌套工作区",
           "c2d4beaf3a": "删除工作区之前询问",
           "9d0ef6a2a6": "工作区目录",
           "3ae2a59ce9": "删除自动化之前询问"
@@ -9686,28 +9824,18 @@
           "808f9a726e": "不会应用前缀"
         },
         "GitPane": {
-          "895d3f70b8": "gh",
-          "32dca11189": "github",
           "c4f610d057": "当前 GitLab CLI REST 速率限制标头(如果可用)",
-          "cdd793134e": "API预算",
-          "b9c011fbc2": "速率限制",
-          "3072428ac7": "glab",
-          "8a527d48e3": "GitLab",
           "aa204f185f": "当前 GitHub CLI REST、搜索和 GraphQL 速率限制",
-          "2cde9044a8": "graphql",
           "1ec5c91e1d": "选择分支名称是使用你的 Git 用户名、自定义前缀还是不使用前缀",
           "1ffaadf0a0": "创建工作树时添加到分支名称的前缀",
-          "813e15b346": "风俗",
-          "2351aa5a31": "git 用户名",
-          "cc63fce906": "分支命名",
           "b559bf9899": "例如 feature",
           "aefa1ecb59": "没有配置 git 用户名",
-          "3d172725cc": "没有任何",
+          "3d172725cc": "无",
           "1f32ba27a6": "自定义",
           "sourceControlGroupOrderDescription": "选择在源代码管理中优先显示“已暂存更改”还是“更改”",
           "changesFirst": "更改优先",
           "stagedFirst": "已暂存优先",
-          "compareAgainstUpstreamDescription": "选择源代码管理比较已提交更改时的默认基准，没有上游时回退到仓库默认分支，仍可在各工作树的 Git 面板中单独更改",
+          "compareAgainstUpstreamDescription": "选择源代码管理在比较已提交变更时默认使用的基准。分支上游会自动跟随当前分支，没有上游时回退到仓库默认分支。你仍可在各工作树的 Git 面板中单独更改该工作树的对比基准。Pull Request 和变基目标不会改变。",
           "compareBaseRepositoryDefault": "仓库默认",
           "compareBaseBranchUpstream": "分支上游",
           "refreshLocalBaseDescription": "创建工作区时，Topo 会刷新远程基准分支，并安全地快进对应的本地分支，例如 <mainBranch>main</mainBranch> 或 <masterBranch>master</masterBranch>，这样可以避免 <diffCommand>git diff main...HEAD</diffCommand> 等命令与过时的历史记录进行比较，如果该分支有未提交的更改或仅在本地的提交，Topo 会跳过更新",
@@ -9804,7 +9932,7 @@
           "b900cd6282": "未找到 MCP 配置，当你希望此仓库定义其自己的 MCP 服务器时，添加一个空的工作区配置",
           "f34c152dc0": "刷新 MCP 配置",
           "6bac9ddfc6": "SSH 仓库通过远程文件系统读取，初始配置只能在工作区根配置中创建",
-          "96f5609b04": "检查智能体在此仓库中工作时可以使用的 MCP 服务器定义",
+          "96f5609b04": "检查智能体在此项目中工作时可以使用的 MCP 服务器定义",
           "9ee215caf6": ".mcp.json",
           "1f3665e35a": "MCP 配置已创建",
           "82436439eb": "添加 MCP 配置",
@@ -9895,7 +10023,7 @@
         "NotificationsPane": {
           "2772d2f257": "当触发工作树已经可见时跳过通知",
           "2a42dd8d6f": "通知音量",
-          "4aa5085cd7": "风俗：",
+          "4aa5085cd7": "自定义：",
           "c258cb96dc": "选择通知声音",
           "2a2033c388": "选择发送桌面通知时 Topo 播放的警报",
           "b6fc369244": "后台终端发出响铃字符",
@@ -10043,7 +10171,7 @@
           "3eb9897ab0": "所选范围内没有命令",
           "38d61927e6": "没有保存快捷命令",
           "ec1ed99e70": "删除",
-          "d1d0976320": "没有任何",
+          "d1d0976320": "无",
           "8d525e5f15": "已复制",
           "53b17a4b1b": "无法复制",
           "a9a564b7e7": "复制 {{value0}}",
@@ -10059,7 +10187,6 @@
         "RecentTabOrderControl": {
           "3b17c81ede": "标签条顺序",
           "6e6a3fcc61": "最近使用",
-          "a867a0889f": "最近或标签栏",
           "b5cfdc0198": "标签页顺序"
         },
         "RepositoryHooksSection": {
@@ -10171,7 +10298,7 @@
           "lucideDescription": "使用仓库颜色的{{label}}图标",
           "defaultIcon": "默认",
           "cc76342291": "使用 GitHub 头像",
-          "43bf3709dd": "仓库图标",
+          "43bf3709dd": "项目图标",
           "autoColor": "自动颜色（与其他项目区分开）",
           "lettersDescription": "字母“{{text}}”"
         },
@@ -10213,7 +10340,16 @@
           "38df44846b": "默认工作树基础",
           "077dc18a4a": "使用全局",
           "5ff7788414": "工作树位置",
-          "e856e61455": "项目图标"
+          "e856e61455": "项目图标",
+          "hostHealth": {
+            "connecting": "正在连接到主机",
+            "disconnected": "连接此主机以设置项目",
+            "error": "主机连接需要关注",
+            "provisioning": "虚拟机仍在预配中",
+            "suspended": "恢复此虚拟机以设置项目",
+            "waking": "虚拟机正在唤醒",
+            "asleepWsl": "此 WSL 主机处于休眠状态。请先唤醒它以设置项目。"
+          }
         },
         "RepositorySourceControlAiActionRows": {
           "548a6e1281": "提示词模板",
@@ -10308,8 +10444,8 @@
           "accessRevoked": "{{value0}} 不再允许此计算机连接。请使用新的访问链接重新配对",
           "managedAccessRevoked": "{{value0}} 不再接受这台电脑，且 Topo 无法通过 SSH 重新与其配对，请连接以重试",
           "connectAccessRevoked": "{{value0}} 不再接受这台电脑，请连接以重试",
-          "repair": "Re-pair…",
-          "serverAccessRevoked": "Access revoked",
+          "repair": "重新配对…",
+          "serverAccessRevoked": "访问权限已撤销",
           "pairedTwice": "与 {{value0}} 是同一台服务器，被配对了两次，请移除其中一个，以便编辑其项目",
           "serverReplaced": "{{value0}} 不是此计算机配对的 Topo 服务器：Topo 正以其他 SSH 用户连接主机，或者其服务器已重新安装。请在此处打开 ⋯ 菜单并选择“遗忘…”，然后连接 SSH 主机以配对当前服务器",
           "6f303a89a3": "切换服务器",
@@ -10400,7 +10536,6 @@
           "cfa34f4465": "分支命名、基础引用和 Git AI Author",
           "b07041697f": "连接 GitHub、GitLab、Linear 和代码托管服务",
           "c9ca101a3b": "集成",
-          "f9b77539fd": "工作区默认值、应用设置与维护",
           "7807c11c4d": "通用",
           "6855b0f77d": "完成 Topo 并行智能体工作流所需的核心步骤",
           "6d119427ef": "入门清单",
@@ -10417,7 +10552,6 @@
           "17bdee4ff1": "放弃未保存的 AI 设置？",
           "084d8fac5b": "隐私与安全",
           "23931df7e8": "远程主机",
-          "8bd117d669": "界面",
           "e1578cd4bc": "工作流程",
           "9abb9be3bc": "初始设置",
           "23c6874fdf": "AI 能力",
@@ -10524,7 +10658,7 @@
           "eb7e8f3b39": "模型",
           "d74fdc776c": "命令",
           "673369fe0c": "命令行",
-          "db9bd75d10": "论点",
+          "db9bd75d10": "参数",
           "926d58e87f": "智能体"
         },
         "SparsePresetSettingsSection": {
@@ -10685,8 +10819,8 @@
           "db632cb50e": "不透明度应用于当前不活动的窗格",
           "04cdf85dec": "终端光标的不透明度",
           "2de6b5a699": "使用所选光标形状的闪烁变体",
-          "74736cc9b1": "闪烁 Cursor",
-          "2e5aec3cf6": "强调",
+          "74736cc9b1": "闪烁光标",
+          "2e5aec3cf6": "下划线",
           "52854a5608": "块状",
           "e070e8aeba": "竖线",
           "d455f2ef4f": "Topo 终端窗格的默认光标外观",
@@ -10703,9 +10837,9 @@
           "4415beb958": "已禁用",
           "4e7d41a9f0": "已启用",
           "dimUnfocusedPanes": "调暗未聚焦的窗格",
-          "4adb9364f4": "Cursor 形状",
+          "4adb9364f4": "光标形状",
           "4d8b35c479": "非活动窗格不透明度",
-          "55c3f22e7c": "Cursor 不透明度",
+          "55c3f22e7c": "光标不透明度",
           "e4cccb139e": "字体连字",
           "0f6515bf50": "终端面板",
           "d9c0df9673": "行高",
@@ -10730,10 +10864,10 @@
           "e7aec1fd60": "左边",
           "badb1219fc": "两个都",
           "43c2ff7b0e": "自动",
-          "0a10420e1a": "选项作为 Alt",
+          "0a10420e1a": "Option 作为 Alt",
           "ce3aadf0b2": "{{value0}} Option键发送Alt/Esc，另一个组成特殊字符",
           "b62373091a": "两个 Option 键都发送 Alt/Esc 序列",
-          "d8998bb328": "选项为你的键盘布局组成特殊字符",
+          "d8998bb328": "Option 键为你的键盘布局组合特殊字符",
           "d21c493808": "自动 — 已检测：{{value0}}",
           "2561d3fc1b": "控制 macOS Option 键是发送 Alt/Esc 序列还是组合字符",
           "96be03b8eb": "PowerShell 7+",
@@ -10862,7 +10996,7 @@
           "809f37738d": "控制终端背景的透明度，1 是完全不透明，0 是完全透明",
           "03acb60aa0": "控制终端背景的透明度",
           "00eaa6b881": "窗口外观和背景设置",
-          "b96ba13ed1": "窗户",
+          "b96ba13ed1": "窗口",
           "42e01a6055": "ANSI 亮白色",
           "1601140f03": "ANSI 亮青色",
           "fe4d89ef85": "ANSI 明亮的洋红色",
@@ -10889,7 +11023,7 @@
           "b2c0857c49": "所选文本的文本颜色",
           "74d8555f85": "所选文本的背景颜色",
           "7f4063076c": "光标下文本的颜色(块光标)",
-          "cd0700762b": "Cursor 颜色",
+          "cd0700762b": "光标颜色",
           "c9e1fdf42f": "光标",
           "da64e8f4c1": "终端背景颜色",
           "cc1b2ffeb2": "背景",
@@ -10907,7 +11041,7 @@
           "8a4b23b3c4": "亮蓝色",
           "2e5ea3f11b": "亮白",
           "b1dce93161": "选择前景",
-          "e3e70efcec": "Cursor 文本",
+          "e3e70efcec": "光标文本",
           "a649973dd3": "打字时隐藏鼠标",
           "93e2bff3ed": "亮绿色",
           "c863ae6b57": "亮红色",
@@ -10917,7 +11051,7 @@
           "6ec3252c1f": "粗体文字",
           "2b813ceecc": "亮洋红色",
           "0451b1e684": "亮黄色",
-          "cd4ab89dc6": "评选背景",
+          "cd4ab89dc6": "选择背景",
           "e80b782206": "背景不透明度",
           "9881daf4f5": "ANSI 明亮",
           "f5bda64f57": "亮黑色",
@@ -10940,7 +11074,7 @@
           "118b3c2dee": "切换",
           "ad5d036ecc": "无法请求麦克风权限，未启用语音听写",
           "f9a9cf6928": "启用语音听写之前需要麦克风许可",
-          "1eac933202": "打开 macOS 隐私和安全，授予访问权限后再次启用听写",
+          "1eac933202": "已打开 macOS 隐私与安全性，授予访问权限后再次启用听写",
           "cd9fe37556": "已授予麦克风权限",
           "6fa734ed95": "删除 {{value0}}",
           "openAiKeyName": "你的 OpenAI 转录密钥",
@@ -10999,7 +11133,7 @@
             "9c4e40cf6b": "会话",
             "61f7d1fcbe": "cookies",
             "b7c2cee442": "实验性",
-            "7118d2f908": "证书",
+            "7118d2f908": "凭据",
             "933deaf732": "OAuth",
             "8630464352": "CLI",
             "e8e1ff3887": "gemini",
@@ -11008,7 +11142,7 @@
             "35b461d817": "登入",
             "f2d666a886": "可选",
             "8b06729e0f": "活跃",
-            "5b3f18ef4a": "转变",
+            "5b3f18ef4a": "切换",
             "06662af91e": "账户",
             "70d1b8def5": "codex",
             "87a4a8584e": "选择哪个可选的已保存 Codex 账户支持实时配额读取",
@@ -11442,6 +11576,10 @@
               "focus": "焦点",
               "tab": "标签页"
             },
+            "linkPlacement": {
+              "split": "拆分",
+              "group": "组"
+            },
             "72c58f7792": "网页视图",
             "82ba1c80ea": "本地主机",
             "bea27bac4b": "链接",
@@ -11568,7 +11706,7 @@
                 "f4731b22bf": "命令",
                 "57c851a68c": "CLI",
                 "61117e57f3": "参数",
-                "0f29331fed": "论点",
+                "0f29331fed": "参数",
                 "18b6d38835": "每个源代码管理 AI 按钮使用的智能体、CLI 参数和提示词模板",
                 "3c4e5e5938": "操作方案",
                 "ee14a9e9f7": "已启用",
@@ -11590,7 +11728,7 @@
               "798be54d7e": "自动化",
               "e27f8bafbf": "截屏",
               "26c1290d83": "屏幕录制",
-              "82f01c2d2c": "可达性",
+              "82f01c2d2c": "辅助功能",
               "fefb452f5b": "计算机控制",
               "9210db582b": "当你要求时，允许智能体检查屏幕截图并操作本地应用程序",
               "c3c3d70b5e": "计算机控制"
@@ -11615,11 +11753,11 @@
               "4438f81bfa": "文件",
               "c10e36cbd1": "全磁盘访问",
               "05ab708ee5": "打开 macOS 隐私设置，为受保护的项目和工作树文件授予访问权限",
-              "bbf543a3a1": "全磁盘访问",
-              "7f145a3984": "窗户",
+              "bbf543a3a1": "完全磁盘访问权限",
+              "7f145a3984": "窗口",
               "5610022e1e": "自动化",
               "0a467b750e": "截屏",
-              "08f8039ca9": "可达性",
+              "08f8039ca9": "辅助功能",
               "3cd51d18a1": "屏幕录制",
               "2e5d98ab56": "允许屏幕截图、屏幕检查、击键和窗口自动化",
               "00e954319e": "耳语",
@@ -11756,7 +11894,6 @@
             "c9d8c1ce66": "发行说明",
             "9e86ccd05c": "版本",
             "f89a94773c": "更新",
-            "79ff46776e": "检查应用程序更新并安装较新的 Topo 版本",
             "baa263d6d8": "智能体",
             "bda108e66c": "技能",
             "244e3fb4c8": "安装 Topo 技能，以便智能体知道如何使用 Topo CLI",
@@ -11768,7 +11905,7 @@
             "924a660a78": "CLI",
             "ca529079bf": "注册或删除 Topo CLI 命令",
             "327e3fa70d": "Topo CLI",
-            "fb84767421": "转变",
+            "fb84767421": "切换",
             "f8f0ac213a": "顺序",
             "12ecc640a8": "姆鲁",
             "54ba13831a": "最近",
@@ -11885,7 +12022,6 @@
             "e2947b3723": "编辑器自动换行",
             "aa367d753d": "折叠未更改的区域",
             "b180c1041b": "标签页顺序",
-            "0504f69ba0": "检查更新",
             "728a309ce1": "Markdown 评审笔记",
             "66395fb7ff": "编辑器字体",
             "aa1c06eb2c": "默认差异视图",
@@ -11906,7 +12042,7 @@
             "ead733645f": "glab",
             "4808f065b3": "GitLab",
             "2b4a72885d": "当前 GitLab CLI REST 速率限制标头(如果可用)",
-            "65b69d9f80": "Graqh QL",
+            "65b69d9f80": "graphql",
             "1139f61512": "当前 GitHub CLI REST、搜索和 GraphQL 速率限制",
             "035134fcd9": "工作树",
             "0c75583ca9": "安全地",
@@ -11921,7 +12057,7 @@
             "28192e3a63": "master",
             "e3e9adde59": "main",
             "0e993bf00f": "创建工作区时快进匹配的本地基准分支(如 main)，有未提交或仅本地提交时跳过",
-            "769ddd7f81": "风俗",
+            "769ddd7f81": "自定义",
             "1d2fae1fa2": "git 用户名",
             "f83c8937c4": "分支命名",
             "5ecd91c5ef": "创建工作树时添加到分支名称的前缀",
@@ -11932,7 +12068,7 @@
             "untrackedFirst": "未跟踪优先",
             "sourceControl": "源代码管理",
             "gitChanges": "git 更改",
-            "compareAgainstUpstreamDescription": "选择源代码管理在比较已提交变更时默认使用的基准，分支上游会自动跟随当前分支",
+            "compareAgainstUpstreamDescription": "选择源代码管理在比较已提交变更时默认使用的基准。分支上游会自动跟随当前分支，没有上游时回退到仓库默认分支。你仍可在各工作树的 Git 面板中单独更改该工作树的对比基准。Pull Request 和变基目标不会改变。",
             "compareBase": "对比基准",
             "currentBranch": "当前分支",
             "upstream": "upstream",
@@ -12378,7 +12514,7 @@
             "githubAccountKeyword": "GitHub 账户",
             "ghAccount": "gh 账户",
             "login": "登录",
-            "token": "token",
+            "token": "令牌",
             "externalWorktrees": "外部工作树",
             "externalWorktreesDescription": "覆盖此项目是否显示在 Topo 外部创建的工作树",
             "copy": "复制",
@@ -12563,7 +12699,7 @@
             "4f7f8f28ca": "透明度",
             "f6dd9ff606": "背景",
             "71eb45e293": "模糊",
-            "0838b3717b": "窗户",
+            "0838b3717b": "窗口",
             "7db59c4738": "阿尔法",
             "46d99ef4bb": "不透明度",
             "4c643695aa": "控制终端背景的透明度",
@@ -12606,7 +12742,7 @@
             "c4427dc5ff": "替代",
             "b37edfc65a": "选项",
             "1f8b00f5ce": "控制 macOS Option 键发送 Alt/Esc 还是组合字符(同 Ghostty)",
-            "9bd7229927": "选项作为 Alt",
+            "9bd7229927": "Option 作为 Alt",
             "affb14efd4": "选择",
             "d2a366c7f9": "双击",
             "4ed3e239a8": "边界",
@@ -12636,7 +12772,7 @@
             "d4f7d1ce5c": "终端光标的不透明度",
             "25f606d9e5": "眨",
             "a27f6edf52": "使用所选光标形状的闪烁变体",
-            "b03d01fd49": "闪烁 Cursor",
+            "b03d01fd49": "闪烁光标",
             "eefd1d8332": "下划线光标",
             "015c82349f": "块状光标",
             "a6e9dcc829": "竖线光标",
@@ -12734,11 +12870,11 @@
             "10344a316c": "单词分隔符",
             "b1061a2826": "GPU加速",
             "8afdce471f": "字体大小",
-            "990137dab4": "Cursor 形状",
+            "990137dab4": "光标形状",
             "edd38f8bb8": "回滚行数",
             "ee9665265e": "深色主题",
             "9b41f4be64": "背景不透明度",
-            "317af36f37": "Cursor 不透明度",
+            "317af36f37": "光标不透明度",
             "e3dae5017c": "字体连字",
             "c1794a43d7": "行高",
             "7fabc609fa": "字体粗细",
@@ -12789,6 +12925,26 @@
               "713c4a2f92": "为 Windows 上的新终端窗格选择默认 Shell",
               "6efd8b2174": "PowerShell版本",
               "94792c10ac": "默认 Shell"
+            }
+          },
+          "history": {
+            "scopeTitle": "按工作区保存 Shell 历史记录",
+            "scopeDescription": "关闭后使用 Shell 原有的历史记录。更改将应用于 macOS、Linux 和 WSL 上新开的 Bash、zsh 和 fish 会话。",
+            "search": {
+              "shell": "Shell",
+              "history": "历史记录",
+              "workspace": "工作区",
+              "worktree": "工作树",
+              "reverseSearch": "反向搜索",
+              "autosuggestions": "自动建议",
+              "shared": "共享",
+              "isolated": "隔离",
+              "arrowUp": "上箭头键",
+              "ctrlR": "Ctrl+R",
+              "histfile": "HISTFILE",
+              "zsh": "zsh",
+              "bash": "bash",
+              "fish": "fish"
             }
           }
         },
@@ -13476,7 +13632,6 @@
         "LinearAgentSkillPane": {
           "title": "Linear",
           "description": "在 Topo 中浏览 Linear 议题、启动工作区，并用 /topo-linear 更新议题",
-          "skillTitle": "Linear 技能",
           "howToUse": "提示词示例",
           "howToUseDescription": "点击卡片即可复制提示词，安装技能后，请在关联 Linear 的工作区中使用",
           "manageConnectionHint": "可在此查看已连接的 Linear 工作区和 API 密钥：",
@@ -13498,7 +13653,8 @@
           "description": "从此客户端检查和更新已配对的 Topo 服务器",
           "serverCountOne": "1 台已配对服务器",
           "fdd271abf0": "远程 Topo 服务器",
-          "newerCount": "{{value0}} 台服务器的版本比此应用更新"
+          "newerCount": "{{value0}} 台服务器的版本比此应用更新",
+          "olderCount": "{{value0}} 台服务器的版本比此应用更旧"
         },
         "RemoteServerUpdateDialog": {
           "versionUnavailable": "版本不可用",
@@ -13534,16 +13690,18 @@
           "restarting": "正在重启…",
           "updated": "已更新",
           "failed": "更新失败",
-          "nodeServerHelp": "远程更新已关闭：此服务器运行 Topo 时没有内置更新程序，Topo 的 Node 服务器（topod）就是这样。请在服务器上安装较新的 Topo 版本，然后重启 topo serve。",
-          "updaterNotStartedHelp": "远程更新已关闭：此服务器上的 Topo 尚未启动更新程序。请在服务器上重启 Topo 后再检查一次，或直接在服务器上更新。",
-          "headlessServeHelp": "远程更新已关闭：此服务器运行 topo serve 时没有更新监督程序，因此无法自行以新版本重启。请在服务器上更新 Topo，然后重启其服务。",
-          "systemPackageHelp": "远程更新已关闭：此服务器上的 Topo 是通过系统软件包或其他安装程序安装的，必须由它来更新。请按安装时的方式更新，例如 .deb 或 .rpm 使用 apt 或 dnf。",
-          "disabledByHostPolicyHelp": "远程更新已关闭。此服务器的管理员关闭了 Topo 更新。",
-          "devBuildHelp": "远程更新已关闭：此服务器运行的是开发版本。请从其源码目录更新。",
-          "legacyHelp": "此服务器无法远程更新，请在服务器主机上更新 Topo",
+          "nodeServerHelp": "请在服务器上安装较新的 Topo 版本，然后重启 topo serve。",
+          "updaterNotStartedHelp": "此服务器上的 Topo 尚未启动更新程序。请在服务器上重启 Topo 后再检查一次，或直接在服务器上更新。",
+          "headlessServeHelp": "此服务器运行 topo serve 时没有更新监督程序。请在服务器上更新 Topo，然后重启其服务。",
+          "systemPackageHelp": "请使用服务器的包管理器更新 Topo，例如 .deb 或 .rpm 使用 apt 或 dnf。",
+          "disabledByHostPolicyHelp": "此服务器的管理员关闭了 Topo 更新。",
+          "devBuildHelp": "此服务器运行的是开发版本。请从其源码目录更新。",
+          "legacyHelp": "请在服务器主机上更新 Topo。",
           "managedOverSshRowMenuHelp": "此桌面客户端通过 SSH 更新此服务器。请在“远程 Topo 服务器”中打开此服务器的 ⋯ 菜单，并选择“更新此主机上的 Topo”。",
-          "pinnedUpdateUnsupportedHelp": "远程更新已关闭：此服务器版本过旧，无法执行你团队的更新策略。请在服务器上手动更新一次 Topo，以启用自动更新。",
-          "updatesDisabledByPolicyHelp": "远程更新已关闭：你的团队已禁用 Topo 更新。"
+          "olderThanClient": "版本低于此应用",
+          "pinnedUpdateUnsupportedHelp": "此服务器版本过旧，无法执行你团队的更新策略。请在服务器上更新一次 Topo，以启用自动更新。",
+          "updatesDisabledByPolicyHelp": "你的团队已禁用 Topo 更新。",
+          "oldTopodUpdateHelp": "此服务器运行的是较旧版本，不支持跨设备更新。请在服务器本机更新一次，之后即可从此处更新。"
         },
         "BrowserLinkRoutingSetting": {
           "description": "在 Topo 内置浏览器中打开 Topo 各处的 http(s) 链接。登录页面和 {{shortcut}} 始终使用系统浏览器",
@@ -13558,6 +13716,12 @@
         "BrowserLinkRoutingBackgroundSetting": {
           "title": "在后台打开链接",
           "description": "终端、聊天和 Markdown 中的链接会在浏览器中打开，焦点仍停留在你点击的位置"
+        },
+        "BrowserLinkPlacementSetting": {
+          "title": "链接打开方式",
+          "description": "“拆分”会在你点击的窗格旁边打开链接。“标签页”会在该窗格中以标签页打开。",
+          "split": "拆分",
+          "tab": "标签页"
         },
         "PluginConsentDialog": {
           "reconsent": "自你批准后已更改",
@@ -13832,7 +13996,7 @@
           "manageKeys": "管理密钥",
           "addAccess": "添加访问权限",
           "setupSkillTitle": "2. 安装智能体技能",
-          "setupSkillBody": "让智能体使用 /topo-linear 读取、更新、分类议题并附加拉取或合并请求",
+          "setupSkillBody": "智能体使用 /topo-linear 对议题进行分类、发布更新并关联拉取或合并请求。",
           "setupVisibleTitle": "3. 在任务中显示 Linear",
           "setupVisibleBody": "在任务来源选择器和侧边栏快捷键中保留 Linear",
           "setupTitle": "设置清单",
@@ -14008,7 +14172,7 @@
           "keywordPublish": "发布",
           "keywordPublic": "公开",
           "keywordPermission": "权限",
-          "keywordHtml": "超文本标记语言",
+          "keywordHtml": "HTML",
           "keywordMarkdown": "Markdown",
           "keywordUpload": "上传",
           "09f41ce46c": "显示工件按钮",
@@ -14095,7 +14259,7 @@
               "apiToken": "API令牌",
               "apiTokenPlaceholder": "Atlassian API 令牌",
               "baseUrlPlaceholder": "https://api.bitbucket.org/2.0",
-              "scopeUser": "显示你的帐户名称",
+              "scopeUser": "显示你的账户名称",
               "scopeRepository": "读取构建状态",
               "scopeReadPullRequest": "读取拉取请求",
               "scopeWritePullRequest": "创建拉取请求",
@@ -14116,7 +14280,7 @@
               "envManaged": "通过环境变量配置，取消设置 TOPO_BITBUCKET_* 变量以在 Topo 中管理此凭证",
               "storedAuthFailed": "保存的 Bitbucket 凭据无法进行身份验证，编辑它，或检查令牌是否仍然具有拉取请求访问权限",
               "storedCredential": "保存在本机上的 Topo 中，TOPO_BITBUCKET_* 环境变量在设置时优先",
-              "notConfigured": "将 Bitbucket Cloud 帐户与 Atlassian API 令牌或访问令牌连接，TOPO_BITBUCKET_* 环境变量也起作用并且优先",
+              "notConfigured": "将 Bitbucket Cloud 账户与 Atlassian API 令牌或访问令牌连接，TOPO_BITBUCKET_* 环境变量也起作用并且优先",
               "disconnectFailed": "无法删除保存的 Bitbucket 凭据",
               "statusLoadFailed": "无法检查是否保存了 Bitbucket 凭据",
               "replaceCredentials": "管理凭据",
@@ -14235,7 +14399,11 @@
           "keyStoredOnHostHelp": "保存在 {{host}}，刷新用量时仅从那里发送到所选站点，它优先于 ZCode CLI 登录",
           "usingCliOnHostHelp": "Topo 从 {{host}} 上的 ZCode CLI 凭据存储读取所选的 Coding Plan，在下方保存 API 密钥即可在那里关联该套餐",
           "notConfiguredOnHostHelp": "在下方保存套餐 API 密钥，或在 {{host}} 上使用 ZCode CLI 登录",
-          "keyOnHostDescription": "从所选控制台的 API Keys 页面粘贴 API 密钥，保存在 {{host}}，刷新用量时仅从那里发送到该站点"
+          "keyOnHostDescription": "从所选控制台的 API Keys 页面粘贴 API 密钥，保存在 {{host}}，刷新用量时仅从那里发送到该站点",
+          "keyStoredOnHostHelpNoName": "保存在远程服务器上，刷新用量时仅从那里发送到所选站点，它优先于 ZCode CLI 登录",
+          "usingCliOnHostHelpNoName": "Topo 从远程服务器上的 ZCode CLI 凭据存储读取所选的 Coding Plan，在下方保存 API 密钥即可在那里关联该套餐",
+          "notConfiguredOnHostHelpNoName": "在下方保存套餐 API 密钥，或在远程服务器上使用 ZCode CLI 登录",
+          "keyOnHostDescriptionNoName": "从所选控制台的 API Keys 页面粘贴 API 密钥，保存在远程服务器上，刷新用量时仅从那里发送到该站点"
         },
         "NotificationHostToggles": {
           "offCount": "{{count}} 台已关闭",
@@ -14490,10 +14658,10 @@
           "settingDescription": "Topo 会在你添加的每个 WSL 2 发行版内运行服务器，使 Git、文件和终端在 Linux 中原生运行。关闭后将停止添加主机和移动项目；已保存的主机仍会继续为其项目提供服务。"
         },
         "RuntimeRepairDialog": {
-          "title": "Re-pair {{name}}",
-          "submit": "Re-pair",
-          "success": "Re-paired with {{name}}",
-          "failed": "Re-pair failed",
+          "title": "重新配对 {{name}}",
+          "submit": "重新配对",
+          "success": "已与 {{name}} 重新配对",
+          "failed": "重新配对失败",
           "descriptionShareComputer": "{{name}} 不再接受此电脑，请在 {{name}} 上打开 设置 → 远程 Topo 服务器 → 共享此电脑，为另一个 Topo 创建链接，然后粘贴到这里"
         },
         "usageCredentialHost": {
@@ -14505,10 +14673,21 @@
           "checking": "正在检查 {{host}}…",
           "sealedElsewhereForgettable": "由 {{host}} 上的另一个 Topo 应用保存，此应用无法读取，请在该应用中更改，或在此处忘记它",
           "unreadableKey": "{{host}} 上的 Topo 无法读取已保存的密钥，请替换或忘记它",
-          "miniMaxApiKeyDescription": "从 MiniMax 控制台 → API keys 粘贴 API 密钥，保存在 {{host}}，并在刷新用量时从那里发送到所选的 MiniMax 端点，API 密钥优先于 Cookie"
+          "checkingNoName": "正在检查远程服务器…",
+          "outdatedNoName": "请更新远程服务器上的 Topo，才能将此密钥保存在那里",
+          "unreachableNoName": "无法连接远程服务器，因此不确定那里是否已保存密钥",
+          "sealedElsewhereForgettableNoName": "由远程服务器上的另一个 Topo 应用保存，此应用无法读取，请在该应用中更改，或在此处忘记它",
+          "unreadableKeyNoName": "远程服务器上的 Topo 无法读取已保存的密钥，请替换或忘记它",
+          "miniMaxApiKeyDescription": "从 MiniMax 控制台 → API keys 粘贴 API 密钥，保存在 {{host}}，并在刷新用量时从那里发送到所选的 MiniMax 端点，API 密钥优先于 Cookie",
+          "storedOnHostNoName": "已保存在远程服务器上",
+          "miniMaxStorageNoName": "保存在远程服务器上，并在刷新用量时从那里发送到所选的 MiniMax 端点",
+          "cookieNeedsDesktopNoName": "远程服务器上没有可发送会话 Cookie 的 Topo 桌面应用，请改为保存 API 密钥",
+          "cookieNeedsDesktopLocal": "会话 Cookie 只能从 Topo 桌面应用发送，请改为保存 API 密钥",
+          "miniMaxApiKeyDescriptionNoName": "从 MiniMax 控制台 → API keys 粘贴 API 密钥，保存在远程服务器上，并在刷新用量时从那里发送到所选的 MiniMax 端点，API 密钥优先于 Cookie"
         },
         "useUsageHostSettings": {
-          "updateFailed": "无法更新 {{host}} 上的设置"
+          "updateFailed": "无法更新 {{host}} 上的设置",
+          "updateFailedNoName": "无法更新远程服务器上的设置"
         },
         "nodeDistMirrorDialog": {
           "action": "使用 Node.js 镜像…",
@@ -14725,15 +14904,19 @@
           "reclaimedNotStarted": "锁已清除，但 Topo 服务器未启动"
         },
         "claudeSubagentNavigation": {
-          "title": "Claude 子智能体导航",
-          "description": "从侧边栏打开 Claude 子智能体。会在 Claude 的 keybindings.json 中添加快捷键，并在新的 Topo 窗格中加载 Topo mod。需要 Claude 2.1.300+ 和状态钩子。关闭时会移除 Topo 添加的快捷键；你删除过的快捷键保持删除状态",
+          "title": "Claude CLI 子智能体导航",
+          "description": "点击侧边栏中的 Claude CLI 子智能体即可在其终端中打开。仅在 Claude CLI 终端中使用一个轻量 Topo 插件。关闭后不再加载。",
           "search": {
             "subagent": "子智能体",
             "navigation": "导航",
             "plugin": "插件",
             "mod": "mod",
             "shortcut": "快捷键"
-          }
+          },
+          "helpLabel": "关于 Claude 插件",
+          "helpTooltip": "为支持从侧边栏打开子智能体，Topo 会在新的 Claude CLI 终端中加载一个小型本地插件，并在 Claude 的按键绑定中添加快捷键。需要 Claude 2.1.300+ 和智能体状态钩子；你删除的快捷键会保持删除状态。",
+          "policyTitle": "已自动跳过。",
+          "policyBody": "你所在组织的 Claude 策略阻止了插件，因此 Claude CLI 会不带该插件正常启动。"
         },
         "ReleaseBuildPicker": {
           "build": "版本",
@@ -15176,7 +15359,8 @@
         },
         "PluginSettingsSection": {
           "reset": "重置",
-          "title": "设置"
+          "title": "设置",
+          "resetSetting": "将 {{title}} 重置为默认"
         },
         "FontAutocomplete": {
           "installedFontsUnavailable": "无法列出已安装的字体，输入任意已安装字体的名称即可使用"
@@ -15231,6 +15415,7 @@
           "balanceDescription": "已关联 DeepSeek API 账户的实时预付余额",
           "keyDescription": "粘贴来自 platform.deepseek.com 的 API 密钥。密钥保存在本地（系统支持时加密），只会发送到 api.deepseek.com 用于查询余额",
           "keyOnHostDescription": "粘贴来自 platform.deepseek.com 的 API 密钥。密钥保存在 {{host}} 上，只会从该主机发送到 api.deepseek.com 用于查询余额",
+          "keyOnHostDescriptionNoName": "粘贴来自 platform.deepseek.com 的 API 密钥。密钥保存在远程服务器上，只会从那里发送到 api.deepseek.com 用于查询余额",
           "keySaved": "DeepSeek API 密钥已保存",
           "keySaveFailed": "DeepSeek API 密钥更新失败",
           "title": "DeepSeek API"
@@ -15271,6 +15456,16 @@
           "cursorSignedOutHelp": "在 {{server}} 上使用 Cursor IDE 登录或运行 cursor-agent login，然后点击此处的「刷新用量」。",
           "copilotSignedOut": "在 {{server}} 上未找到 GitHub Copilot CLI 登录信息",
           "copilotSignedOutHelp": "在 {{server}} 上运行 copilot login，然后点击此处的「刷新用量」。"
+        },
+        "RepositorySourceControlAiLabels": {
+          "customizedForRepo": "已为此仓库自定义",
+          "globalCustomArgs": "全局自定义参数",
+          "globalCustomPrompt": "全局自定义提示词",
+          "noArgs": "无参数",
+          "topoDefaultPrompt": "Topo 默认提示词",
+          "repoCustomArgs": "仓库自定义参数",
+          "repoCustomPrompt": "仓库自定义提示词",
+          "usingGlobalSettings": "使用全局设置"
         },
         "topoAccount": {
           "connected": "已连接",
@@ -15353,6 +15548,10 @@
             "sync": {
               "pending": "正在同步…",
               "branch": "同步分支"
+            },
+            "force_push": {
+              "pending": "正在强制推送…",
+              "branch": "强制推送"
             },
             "430f1a62d4": "无法在主机上解决选中的话题",
             "updateReactionFailed": "更新回应失败，",
@@ -15618,7 +15817,7 @@
             "cc474e0b8c": "笔记",
             "e131cd7128": "源代码管理仅适用于 Git 存储库",
             "c07b236287": "选择一个工作区以查看更改",
-            "a5e5a11090": "放弃所有失败 - 无法在放弃之前取消暂存文件",
+            "discardStagedFailed": "无法丢弃已暂存的更改",
             "8a5ba6a988": "无法加载提交差异",
             "fe5bd1a610": "创建 {{value0}}...",
             "812cb992ee": "打开于 {{value0}}",
@@ -15650,8 +15849,8 @@
             "5acbcedc1a": "创建 {{value0}}",
             "aaf1451654": "创建草稿 {{value0}}",
             "26511c22b4": "创建中...",
-            "d7ae61269b": "已提交的更改",
-            "48a003c1b1": "已暂存的更改",
+            "d7ae61269b": "已提交",
+            "48a003c1b1": "已暂存",
             "d4ef4bafc5": "更改",
             "9339382454": "全部取消暂存",
             "24d2598eff": "暂存全部",
@@ -15742,6 +15941,8 @@
             "discardFailedSampleMore_other": "{{paths}}，另有 +{{count}} 个",
             "discardFailed_other": "无法丢弃 {{count}} 个文件的更改",
             "discardFailedWithSample": "{{error}}（例如 {{paths}}）",
+            "discardStagedKeptWorktree_one": "已取消暂存 {{count}} 个文件，未更改其工作副本",
+            "discardStagedKeptWorktree_other": "已取消暂存 {{count}} 个文件，未更改其工作副本",
             "compareBaseCommitsAhead_other": "领先 {{ref}} {{count}} 个提交",
             "compareBaseCommitsBehind_other": "落后 {{ref}} {{count}} 个提交",
             "branchFilesChangedVsBase_other": "与 {{ref}} 相比更改了 {{count}} 个文件",
@@ -16091,6 +16292,10 @@
                   "title": "分支需要同步",
                   "body": "请在创建 {{reviewLabel}} 之前将此分支与其上游同步"
                 },
+                "needs_force_push": {
+                  "title": "分支需要强制推送",
+                  "body": "请先检查已分叉的分支，再于创建 {{reviewLabel}} 前执行强制推送。"
+                },
                 "auth_required": {
                   "title": "连接 {{provider}}",
                   "body": "Topo 创建 {{reviewLabel}} 之前，必须在当前环境中连接 {{provider}}"
@@ -16229,7 +16434,6 @@
               "discard": {
                 "confirmation": {
                   "2ae5a785b3": "放弃所有未暂存的更改？",
-                  "ddf36f291c": "这将取消暂存并恢复所有已暂存的更改，暂存的新文件将被删除，此操作无法撤销",
                   "5ddd8cac7f": "放弃所有已暂存的更改？",
                   "d4df3a61df": "放弃对“{{value0}}”的更改？",
                   "5c0bdbc4cb": "恢复“{{value0}}”？",
@@ -16269,6 +16473,7 @@
                   "blockedPushFirst": "请先推送",
                   "blockedForcePushFirst": "请先强制推送",
                   "blockedSyncFirst": "请先同步",
+                  "blockedPullFirst": "请先拉取",
                   "blockedUnsupportedProvider": "不受支持的提供商",
                   "blockedExistingReview": "{{reviewLabel}} 已存在",
                   "blockedForkHeadUnsupported": "不支持 Fork 中的源分支",
@@ -16805,10 +17010,10 @@
             "568c647ccd": "草稿",
             "bea9ade223": "冲突",
             "838aadf512": "检查失败",
-            "316039b5db": "支票待处理",
+            "316039b5db": "检查待处理",
             "4b1e5ee9d3": "要求更改",
-            "9a17b5255c": "需要审查",
-            "d3d97cf3f2": "得到正式认可的",
+            "9a17b5255c": "待评审",
+            "d3d97cf3f2": "已批准",
             "e6cb964305": "打开",
             "7737bd66be": "折叠堆栈 #{{value0}}",
             "0c1645ebd0": "展开堆栈 #{{value0}}",
@@ -17162,10 +17367,11 @@
             "workspaceName": "工作区名称",
             "loadingJira": "正在加载 Jira 议题…",
             "jiraDisconnected": "请在“设置”中连接 Jira 以关联此议题",
+            "jiraDisconnectedRelayedWsl": "请在 {{machine}} 上的 Topo 中为此项目的 WSL 主机连接 Jira 以关联此议题",
             "jiraSiteNotConnected": "此 Jira 站点尚未连接",
             "jiraRuntimeUpdate": "请更新远程运行时以关联 Jira",
             "jiraReadFailed": "无法加载此 Jira 议题",
-            "chooseJiraAccount": "选择 Jira 帐户",
+            "chooseJiraAccount": "选择 Jira 账户",
             "jiraLoaded": "Jira 议题已加载",
             "openSettings": "设置",
             "retryJira": "重试",
@@ -17205,7 +17411,8 @@
             "browseFolderHelp": "使用此主机上已有的仓库副本或文件夹",
             "cloneFromUrl": "从 URL 克隆",
             "cloneFromUrlHelp": "将此仓库克隆到 {{host}}",
-            "saveLocation": "设置位置"
+            "saveLocation": "设置位置",
+            "projectType": "项目类型"
           },
           "projectCombobox": {
             "recentHeading": "最近",
@@ -17441,6 +17648,10 @@
           "tailnetBadge": "Tailnet",
           "pairedTailnetBody": "{{deviceName}} 已通过 Tailnet 连接。",
           "okay": "知道了"
+        },
+        "MobilePairingLocalPathSwitch": {
+          "label": "本地连接",
+          "relayOnly": "仅使用 Relay：配对时不会向你的 Wi‑Fi 或 Tailscale 网络开放此电脑。"
         }
       },
       "gitlab": {
@@ -17553,7 +17764,6 @@
             "eb88125c6f": "✓ 已验证 — 免费试用仍然有效",
             "051c97d15a": ".pp-card[data-card=\"starter\"] .pp-cta",
             "4fa59ca545": "✓ 更新",
-            "1bec24acc1": "@keyframes browserFlash { 0% { opacity: 0; } 20% { opacity: 0.85; } 100% { opacity: 0; } } @keyframes browserTabIn { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: none; } } @keyframes browserViewIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }",
             "73bbb46073": "/定价",
             "f39be6ca14": "/报名"
           },
@@ -17578,8 +17788,7 @@
             "22ae7b4d9d": "给团队的一句简短说明——在发布前汇总剩余工作",
             "5a55c00a81": "推出计划",
             "218503f9f3": "自动保存",
-            "cda56c5915": "笔记/launch-plan.md",
-            "e16479c1c5": "[data-slash-menu] [data-slash-row].slash-active { background: rgba(24,24,27,0.07); box-shadow: inset 0 0 0 1px rgba(24,24,27,0.06); } [data-md-active-line][data-role=\"active\"] { color: rgb(113 113 122); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; } [data-md-active-line][data-role=\"h1\"] { color: inherit; font-family: inherit; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; margin-top: 6px; } [data-md-caret] { display: inline-block; width: 1.5px; height: 1em; background: currentColor; vertical-align: -2px; margin-left: 1px; animation: md-caret-blink 1.05s steps(1) infinite; } @keyframes md-caret-blink { 0%, 50% { opacity: 1 } 51%, 100% { opacity: 0 } } @keyframes md-block-in { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: none; } } @keyframes md-cursor-ripple { 0% { transform: scale(0.4); opacity: 0.9; } 100% { transform: scale(1.4); opacity: 0; } } [data-clicking=\"1\"] [data-cursor-ripple] { animation: md-cursor-ripple 460ms ease-out forwards; }"
+            "cda56c5915": "笔记/launch-plan.md"
           },
           "FeatureWallBody": {
             "25ec5356d6": "设置"
@@ -18037,7 +18246,7 @@
           "21783df79f": "折叠文件树",
           "481e63ca52": "文件",
           "resizeFileTree": "调整文件树大小",
-          "39b6b9e4e4": "已提交到分支"
+          "39b6b9e4e4": "已提交"
         },
         "CombinedDiffViewer": {
           "948a5fd6c8": "清除笔记",
@@ -18171,7 +18380,7 @@
         },
         "EditorViewToggle": {
           "b3410cd5e0": "笔记本",
-          "e408aa9cd5": "桌子",
+          "e408aa9cd5": "表格",
           "167f45888c": "未提交的更改",
           "4837f3f578": "更改",
           "ac3bb87913": "编辑",
@@ -18392,7 +18601,7 @@
           "78eba32de4": "JSON",
           "a209c57063": "JavaScript",
           "36536ad539": "Java",
-          "8c4a3fa02d": "超文本标记语言",
+          "8c4a3fa02d": "HTML",
           "706fd85738": "GraphQL",
           "edfcc64182": "Go",
           "bf6ee5caaa": "差异",
@@ -18545,11 +18754,11 @@
                 "565907cf7a": "插入内联 LaTeX 数学",
                 "2bf5544faf": "内联数学",
                 "0ed9a7b38c": "插入 Mermaid 栅栏块",
-                "e516d3f6e3": "M z图",
+                "e516d3f6e3": "Mermaid 图表",
                 "67faab829b": "插入 3x3 Markdown 表格",
-                "19ea597868": "桌子",
+                "19ea597868": "表格",
                 "fae45ef4d3": "插入水平线",
-                "ae8377cf6b": "分频器",
+                "ae8377cf6b": "分隔线",
                 "89e327e054": "插入受隔离的代码块",
                 "624b50cf25": "代码块",
                 "972ef9aeea": "创建一个可折叠的文本部分",
@@ -19355,7 +19564,7 @@
             "429ef481f9": "取消",
             "64f448fb6e": "个人资料名称",
             "67e9b9fcd6": "新的浏览器配置文件",
-            "58f2c81542": "转变",
+            "58f2c81542": "切换",
             "a38f217b46": "切换配置文件将重新加载此页面，任何未保存的表单数据都将丢失",
             "fe683eb3b4": "开关配置文件",
             "a771c2b6c8": "浏览器设置...",
@@ -19389,7 +19598,7 @@
             "26fd87f4df": "复制",
             "87d97bdd6d": "取消",
             "effd75e330": "附近的环境",
-            "7d1480fbf1": "超文本标记语言",
+            "7d1480fbf1": "HTML",
             "9098b118ab": "页",
             "accessibleNameOpenQuote": "“",
             "eb98a0971a": "”",
@@ -20038,7 +20247,8 @@
           "partialFailureOfHosts_one": "{{count}} 台主机中有 {{failed}} 台无法加载"
         },
         "automationTargetAvailability": {
-          "hostMismatch": "保存的运行主机与此项目配置不再匹配"
+          "hostMismatch": "保存的运行主机与此项目配置不再匹配",
+          "projectSetupNotReady": "所选自动化主机上的项目配置状态为 {{setupState}}。"
         },
         "launchSettings": {
           "needsFreshSession": "智能体启动设置要求每次运行都使用新会话"
@@ -20325,6 +20535,17 @@
           "createWorktree": "创建工作树",
           "created": "已在 {{repo}} 中创建工作树 {{name}}",
           "createFailed": "无法在 {{repo}} 中创建工作树"
+        },
+        "checksPanel": {
+          "commentTime": {
+            "daysAgo": "{{count}} 天前",
+            "hoursAgo": "{{count}} 小时前",
+            "justNow": "刚刚",
+            "minutesAgo": "{{count}} 分钟前",
+            "monthsAgo_one": "{{count}} 个月前",
+            "monthsAgo_other": "{{count}} 个月前",
+            "yearsAgo": "{{count}} 年前"
+          }
         }
       },
       "link": {
@@ -20425,7 +20646,8 @@
         "projectCount_one": "{{count}} 个项目",
         "selectedProjectCount_one": "{{count}} 个已选项目",
         "sourceHostCount_one": "{{count}} 台源主机",
-        "unavailableCount_one": "{{count}} 项不可用"
+        "unavailableCount_one": "{{count}} 项不可用",
+        "statusAsleep": "休眠中"
       },
       "ShortcutKeyCombo": {
         "07eb4985a1": "双击 {{value0}}"
@@ -20568,7 +20790,7 @@
           "title": "产物",
           "refresh": "刷新",
           "shareSignInHeading": "登录以共享产物",
-          "shareSignInCopy": "使用你的 Topo 帐户上传产物并管理其公开链接",
+          "shareSignInCopy": "使用你的 Topo 账户上传产物并管理其公开链接",
           "signIn": "登录 Topo",
           "empty": "没有已分享的产物",
           "emptyCopy": "打开 HTML 或 Markdown 文件并选择分享为产物，或让智能体分享",
@@ -20678,7 +20900,7 @@
         },
         "expiredCompact": "已过期",
         "typeMarkdown": "Markdown",
-        "typeHtml": "超文本标记语言",
+        "typeHtml": "HTML",
         "ArtifactListFilterMenu": {
           "clearFilters": "清除筛选",
           "any": "任意时间",
@@ -21025,10 +21247,10 @@
         }
       },
       "agent-workspace-trust-decision": {
-        "trust-repository": "信任仓库",
+        "trust-repository": "信任项目",
         "let-agents-ask": "让智能体询问",
         "setting-title": "智能体文件夹信任",
-        "setting-description": "Topo 在此仓库的工作树中启动的智能体是否跳过“Do you trust this folder?”提示，并立即加载项目的智能体设置和钩子",
+        "setting-description": "Topo 在此项目的工作区中启动的智能体是否跳过“Do you trust this folder?”提示，并立即加载项目的智能体设置和钩子",
         "setting-global-off": "已在智能体设置中关闭文件夹信任，因此智能体总会询问",
         "keyword-trust": "信任",
         "keyword-hooks": "钩子"
@@ -21178,7 +21400,8 @@
         "reconnectTimeout": "服务器未以更新后的版本重新连接",
         "serverPolicyBlocked": "此服务器的管理员策略不允许此次更新。",
         "policyBlocked": "你当前的更新策略不允许此次服务器更新。",
-        "versionMismatch": "下载的服务器更新在安装前发生了变化。请重新检查后再重试。"
+        "versionMismatch": "下载的服务器更新在安装前发生了变化。请重新检查后再重试。",
+        "runtimeChanged": "此服务器自上次检查以来已重启。请重新检查后再重试。"
       },
       "webRuntimeSession": {
         "remoteHostDisconnected": "工作区未连接到远程 Topo 主机",
@@ -21215,6 +21438,7 @@
         "continueRebaseNeedsNewerHost": "继续变基需要此主机上更新版本的 Topo。请在该主机上更新 Topo"
       },
       "runtimeGitWorkingTreeClient": {
+        "discardStagedNeedsNewerHost": "安全丢弃已暂存的更改需要此主机上安装更新版本的 Topo。请更新 Topo，或使用“取消暂存”并在丢弃前检查更改。",
         "resolveConflictNeedsNewerHost": "解决冲突需要此主机上安装更新版本的 Topo。请更新该主机上的 Topo"
       },
       "bitbucket": {
@@ -21456,12 +21680,14 @@
         "autoPermissionUnavailable": "{{agent}} 在这台电脑或此账户上不提供“替我批准”。请选择其他权限，然后重新发送消息。",
         "conversationOpenElsewhere": "另一个 Codex 窗口、终端或聊天正在打开此对话。请先在那里关闭后再重试。",
         "sessionBackendChanged": "Antigravity 的登录方式已改变，因此此聊天将在一个包含之前消息的新对话中继续。",
+        "sessionReplacedForMcpServers": "此聊天保存的对话可能使用了过时的 MCP 服务器配置，因此聊天会在新对话中继续，并保留之前的消息。",
         "sessionRestoredWithHistory": "{{agent}} 无法重新打开之前的会话，因此此聊天将在一个包含之前消息的新对话中继续。",
         "agentSwitchUnavailable": "运行此聊天的电脑无法使用 {{targetAgent}}，因此聊天将继续使用 {{agent}}。请在该电脑上安装 {{targetAgent}} 或选择其他智能体。",
         "agentSwitchNoAccount": "此处尚未登录 {{targetAgent}}，无法切换。请登录 {{targetAgent}} 后重新发送这条消息。此聊天仍使用 {{agent}}。",
         "agentSwitchDropsApprovals": "{{targetAgent}} 无法在执行前请求批准，因此在 {{agent}} 请求批准期间，此聊天将继续使用当前智能体。",
         "agentSwitchFailed": "无法切换智能体，此聊天将继续使用 {{agent}}。",
-        "permissionCheckUnavailable": "{{agent}} 无法检查工具权限。部分操作未运行。你可以在此聊天中继续。"
+        "permissionCheckUnavailable": "{{agent}} 无法检查工具权限。部分操作未运行。你可以在此聊天中继续。",
+        "antigravityAuthUnreachable": "Antigravity 无法连接到 Google 以验证你的登录状态。"
       },
       "writeNotice": {
         "notDoneReadHistory": "无法加载此聊天的历史记录",
@@ -21489,6 +21715,10 @@
         "diskFull": "运行此聊天的电脑磁盘已满",
         "freeDiskSpace": "请释放该磁盘空间后重试",
         "savedInOtherFolder": "此对话保存在另一个文件夹中",
+        "savedByNewerTopo": "这些聊天由更新版本的 Topo 保存",
+        "updateTopoToKeepUsing": "请更新 Topo 以继续使用这些聊天",
+        "chatSavedByNewerTopo": "此聊天由更新版本的 Topo 保存",
+        "updateTopoToOpenChat": "请更新 Topo 以打开它",
         "unsupported": "运行此聊天的计算机需要更新版本的 Topo，请在该计算机上更新 Topo 后重试",
         "notAvailable": "此聊天中无法使用此功能",
         "cannotRunHere": "Topo 无法在此处以聊天方式运行此智能体",
@@ -21543,10 +21773,8 @@
         "mailOwnerUnconfirmed": "Topo 无法确认此消息是否仍是发给此聊天的",
         "pickDropsApprovals": "该智能体无法在操作前请求批准，而此聊天要求批准，因此将继续使用当前智能体。",
         "pickUnavailable": "运行此聊天的电脑无法使用所选智能体，因此会继续使用当前智能体。请在该电脑上安装所选智能体或选择其他智能体。",
-        "savedByNewerTopo": "这些聊天由更新版本的 Topo 保存",
-        "updateTopoToKeepUsing": "请更新 Topo 以继续使用这些聊天",
-        "chatSavedByNewerTopo": "此聊天由更新版本的 Topo 保存",
-        "updateTopoToOpenChat": "请更新 Topo 以打开它"
+        "workerTaskOpen": "此对话仍有未完成的工作任务。",
+        "waitForWorkerTask": "请在该任务结束后重试。"
       },
       "composer": {
         "planMode": "规划",
@@ -21634,13 +21862,14 @@
           "none": "无",
           "off": "关闭",
           "fast": "快速",
-          "minimal": "Minimal",
-          "low": "Low",
-          "medium": "Medium",
-          "high": "High",
-          "xhigh": "Extra high",
-          "max": "Max",
+          "minimal": "最小",
+          "low": "低",
+          "medium": "中",
+          "high": "高",
+          "xhigh": "极高",
+          "max": "最大",
           "ultra": "极致",
+          "persistent": "持续",
           "standard": "标准",
           "ultracode": "Ultracode"
         },
@@ -21694,9 +21923,9 @@
         "tooManySkills": "消息未发送给 {{agent}}，请将所选技能文件减少到最多 {{limit}} 个，然后重试",
         "commandAttachmentsUnsupported": "使用聊天会话命令前，请先移除附件",
         "optionValueShort": {
-          "minimal": "Min",
-          "medium": "Med",
-          "xhigh": "XHigh"
+          "minimal": "最小",
+          "medium": "中",
+          "xhigh": "极高"
         },
         "sessionAttachmentsFailed": "{{agent}} 聊天无法打开，请在聊天中点击重试，然后重新附加文件",
         "sessionAttachmentsStarting": "{{agent}} 聊天仍在打开中，请等待其打开后再重新附加文件",
@@ -21939,12 +22168,16 @@
         "deny": "拒绝",
         "cancel": "取消",
         "reason": "原因",
+        "reasonSentAsMessage": "原因（已作为消息发送）",
         "needsAccess": "需要访问的路径",
-        "plan": {
-          "file": "计划文件",
-          "reviewTitle": "审阅建议的计划",
-          "refineHint": "优化计划会关闭审阅，以便你发送要更改的内容"
-        },
+        "needsNewerTopo": "此请求需要更新版本的 Topo",
+        "denyAndSend": "拒绝并发送",
+        "sendAndKeepPlanning": "发送并继续规划",
+        "declineWords": "或告诉 {{agent}} 改做什么…",
+        "declineWordsPlan": "或告诉 {{agent}} 要修改什么…",
+        "cancelWords": "取消",
+        "cancelWordsLabel": "取消备注",
+        "escKey": "Esc",
         "folderTrust": {
           "title": "信任此文件夹？",
           "hint": "智能体需要先征得你的同意，才能读取、编辑和运行此文件夹中的文件",
@@ -21954,7 +22187,13 @@
         "startupMenu": {
           "title": "{{value0}} 正在终端中等待你做出选择"
         },
-        "reasonSentAsMessage": "原因（已作为消息发送）",
+        "plan": {
+          "file": "计划文件",
+          "reviewTitle": "审阅建议的计划",
+          "refineHint": "优化计划会关闭审阅，以便你发送要更改的内容",
+          "approve": "批准计划",
+          "keepPlanning": "继续规划"
+        },
         "worker": "工作者 · {{name}}",
         "openWorker": "打开工作者",
         "answerFailed": "{{name}}：{{detail}}",
@@ -21987,14 +22226,17 @@
           "allowedUnnamed": "已允许 <tool>{{tool}}</tool>",
           "deniedUnnamed": "已拒绝 <tool>{{tool}}</tool>"
         },
-        "denyAndSend": "拒绝并发送",
-        "sendAndKeepPlanning": "发送并继续规划",
-        "declineWords": "或告诉 {{agent}} 改做什么…",
-        "declineWordsPlan": "或告诉 {{agent}} 要修改什么…",
-        "cancelWords": "取消",
-        "cancelWordsLabel": "取消备注",
-        "escKey": "Esc",
-        "needsNewerTopo": "此请求需要更新版本的 Topo"
+        "allowForSession": "在本次会话中允许",
+        "stop": "停止",
+        "yes": "是",
+        "no": "否",
+        "applyFileChanges": {
+          "title": "应用文件更改？",
+          "writeAccess": "写入权限：{{value0}}"
+        },
+        "runCommandTitle": "运行命令？",
+        "approveActionTitle": "批准此操作？",
+        "allowToolCallTitle": "允许此工具调用？"
       },
       "imagePreview": {
         "fileActions": "文件操作",
@@ -22216,6 +22458,7 @@
           "stoppedCount_one": "{{count}} 个已停止",
           "unverifiableCount_one": "{{count}} 个状态不可用"
         },
+        "summaryWithAlert": "{{verdict}} +{{alert}}",
         "tokens": "{{value0}} 个 token",
         "unnamed": "子智能体",
         "started_other": "已启动 {{count}} 个子智能体",
@@ -22243,7 +22486,10 @@
         "mainNeedsYou": "主智能体需要你",
         "show": "查看",
         "started_one": "已启动 {{count}} 个子智能体",
-        "ran_one": "已运行 {{count}} 个子智能体"
+        "ran_one": "已运行 {{count}} 个子智能体",
+        "role": {
+          "generalPurpose": "通用"
+        }
       },
       "drop": {
         "messageTitle": "拖放以附加到此消息",
@@ -22260,6 +22506,10 @@
         "unreported": "此会话无法提供上下文用量"
       },
       "agentMessage": {
+        "automationsSender": "自动化",
+        "itemsSender": "事项",
+        "backgroundTasksSender": "后台任务",
+        "sideChatSender": "支线聊天",
         "unnamedSender": "一个智能体",
         "senderReplaced": "{{name}} 已不在其终端中运行；现在有另一个智能体在该终端中运行。如有需要，请从侧边栏打开该终端",
         "senderAmbiguous": "Topo 无法确定 {{name}} 在哪个终端中运行。请从侧边栏打开终端",
@@ -22840,6 +23090,11 @@
         "stopName": "停止 {{name}} · {{title}}",
         "stopping": "正在停止…",
         "clear": "清除",
+        "endedNoDetails": "无失败详情。",
+        "endedSavingNoChat": "正在保存，请稍后再试。",
+        "endedFinishedNoChat": "运行已结束，无聊天记录。",
+        "showMore": "展开更多",
+        "showLess": "收起",
         "stop": "停止",
         "coordinator": "等待协调者",
         "starting": "正在启动",
@@ -22903,7 +23158,8 @@
         "allMixedRegion": "工作智能体、子智能体和后台命令",
         "elsewhereRow_one": "{{chat}}，有 {{count}} 个工作智能体正在运行，点击打开聊天",
         "elsewhereRowStatic_one": "{{chat}}，有 {{count}} 个工作智能体正在运行",
-        "elsewhereSpoken_one": "其他聊天中有 {{count}} 个工作智能体正在运行"
+        "elsewhereSpoken_one": "其他聊天中有 {{count}} 个工作智能体正在运行",
+        "unknownAgent": "智能体"
       },
       "webhookSetup": {
         "heading": "设置 Webhook",
@@ -22963,7 +23219,7 @@
         "account": "此聊天使用的账户",
         "retry": "重试",
         "resetFailed": "无法重置 Codex 限额，请重试",
-        "confirmReset": "这会为 {{account}} 使用一次 Codex 速率限制重置额度，并立即重置所有符合条件的用量窗口",
+        "confirmReset": "这会为 {{account}} 使用一次 Codex 速率限制重置额度，并立即重置该账户当前的用量限额。",
         "sharedAccount": "当前共享账户",
         "outcome": {
           "reset": "Codex 限额已重置",
@@ -23098,7 +23354,17 @@
         "removed": "已移除",
         "noteChanged": "笔记已更改",
         "indexChanged": "MEMORY.md 已更改",
-        "openMemory": "打开记忆"
+        "openMemory": "打开记忆",
+        "summaryAdded_one": "已添加 {{count}} 项",
+        "summaryAdded_other": "已添加 {{count}} 项",
+        "summaryChanges_one": "{{count}} 项变更",
+        "summaryChanges_other": "{{count}} 项变更",
+        "summaryNotesChanged_one": "{{count}} 条笔记已变更",
+        "summaryNotesChanged_other": "{{count}} 条笔记已变更",
+        "summaryRemoved_one": "已移除 {{count}} 项",
+        "summaryRemoved_other": "已移除 {{count}} 项",
+        "summarySeparator": "、",
+        "title": "记忆已更新"
       },
       "automationRun": {
         "waitOver": "等待结束",
@@ -23270,6 +23536,7 @@
         "notSent": "未发送：{{agent}} 尚未登录",
         "notSignedIn": "{{agent}} 尚未登录",
         "notSignedInOnAccount": "{{agent}} 尚未使用“{{account}}”账户登录。",
+        "notSignedInOnHost": "{{agent}} 尚未在 {{host}} 上登录。",
         "switchedAccountNotSignedIn": "Topo 已将此聊天切换至“{{account}}”账户，但该账户尚未登录。",
         "opensAntigravitySettings": "打开设置 → 账户 → Antigravity",
         "signIn": "登录",
@@ -23289,10 +23556,6 @@
         "settings": "登录设置…",
         "switched": "Antigravity 现已改用 {{method}}",
         "switchFailed": "Topo 无法更改 Antigravity 的登录方式，请重试",
-        "confirmTitle": "切换到 {{method}}？",
-        "confirmBody": "此主机上正在运行的 Antigravity 聊天将重新启动。正在生成的回复会停止，你的对话会保留",
-        "cancel": "取消",
-        "confirm": "切换",
         "otherWays": "你也可以改用 API 密钥或 gcloud 登录",
         "moreOptions": "更多选项…",
         "useApiKey": "使用你的 Gemini API 密钥",
@@ -23548,7 +23811,12 @@
       "steer": {
         "notAnswered": "未回复",
         "notAnsweredStop": "停止前未回复",
-        "unread": "立即发送 · 等待读取"
+        "unread": "等待读取"
+      },
+      "duration": {
+        "hoursMinutesSeconds": "{{hours}} 小时 {{minutes}} 分 {{seconds}} 秒",
+        "minutesSeconds": "{{minutes}} 分 {{seconds}} 秒",
+        "seconds": "{{seconds}} 秒"
       },
       "modelDescriptions": {
         "grok_4_7": "xAI 最新的前沿模型",
@@ -23571,8 +23839,9 @@
         },
         "BrowserTab": {
           "closeOthers": "关闭其他",
-          "muteTab": "静音标签",
-          "unmuteTab": "取消静音标签"
+          "muteTab": "静音",
+          "unmuteTab": "取消静音",
+          "moveToSplit": "移至拆分"
         },
         "EditorFileTabContextMenu": {
           "closeOthers": "关闭其他"
@@ -23602,193 +23871,19 @@
     "workspace": {
       "cleanup": {
         "browse": {
-          "gitNotCheckedOffline": "未检查（主机离线）",
-          "sortedByOldestActivity": "活动时间从早到晚",
-          "sortedByRecentActivity": "活动时间从晚到早",
-          "sortedBy": "排序依据：{{field}}",
-          "gitStatusCheckFailed": "Git 状态检查失败",
-          "gitStatusUnverified": "无法验证 Git 状态",
+          "presetAll": "全部",
+          "presetIdle": "闲置 30 天以上",
+          "presetChanged": "有更改",
+          "sortOldest": "最早优先",
+          "sortNewest": "最新优先",
+          "shown": "显示 {{count}} 个",
+          "undeletable": "{{count}} 个无法删除",
           "deleteAnyway": "仍然删除",
-          "appliedFilters": "已应用的筛选",
-          "removeFilter": "移除筛选 {{value0}}",
-          "chip": {
-            "idleDays": "闲置 {{value0}} 天以上",
-            "neverVisited": "从未访问",
-            "minSize": "至少 {{value0}} MB",
-            "maxSize": "最多 {{value0}} MB",
-            "excludesUnsized": "仅已测量",
-            "excludesStatusless": "有状态",
-            "list": "{{value0}}：{{value1}}",
-            "triState": "{{value0}}：{{value1}}",
-            "only": "仅",
-            "exclude": "排除",
-            "minAhead": "领先 {{value0}} 个以上",
-            "minBehind": "落后 {{value0}} 个以上",
-            "branchQuery": "分支：{{value0}}",
-            "pathPrefix": "路径：{{value0}}",
-            "presence": "{{value0}}：{{value1}}",
-            "has": "有",
-            "none": "无",
-            "completelyEmpty": "没有可丢失的内容",
-            "kind": {
-              "status": "状态",
-              "agent": "智能体",
-              "git": "Git",
-              "review": "评审",
-              "reviewState": "评审状态",
-              "reviewProvider": "提供方",
-              "ticket": "工单",
-              "ticketSource": "工单来源",
-              "context": "上下文",
-              "host": "主机",
-              "repo": "仓库",
-              "blocker": "阻塞项",
-              "dismissed": "已忽略",
-              "archived": "已归档",
-              "pinned": "已固定",
-              "unread": "未读",
-              "comment": "评论",
-              "prunable": "可修剪",
-              "locked": "已锁定",
-              "finishedAgents": "已完成的智能体"
-            }
-          },
-          "noSizes": "尚未测量工作区大小",
-          "noSizesDescription": "测量磁盘占用后将显示大小",
-          "measureSizesTitle": "扫描工作区大小",
-          "searchPlaceholder": "搜索名称、仓库、分支、路径或主机",
           "searchLabel": "搜索工作区",
-          "filters": "筛选器",
-          "showingCount": "显示 {{value0}} / {{value1}}",
-          "clearFilters": "清除筛选器",
-          "checkingGit": "正在检查 Git 状态：剩余 {{value0}} 个",
-          "facet": {
-            "git": "Git",
-            "review": "评审",
-            "ticket": "工单",
-            "location": "位置",
-            "safety": "安全性",
-            "activity": "活动",
-            "size": "磁盘占用",
-            "status": "工作区状态",
-            "agent": "智能体",
-            "context": "本地上下文"
-          },
-          "minAhead": "领先提交数 ≥",
-          "minBehind": "落后提交数 ≥",
-          "branchQuery": "分支包含",
-          "prunable": "可修剪",
-          "locked": "已锁定",
-          "reviewPresence": "PR / MR",
-          "reviewProvider": "提供商",
-          "ticketPresence": "已关联工单",
-          "host": "主机",
-          "repo": "仓库",
-          "pathPrefix": "路径开头为",
-          "blockerMode": "阻碍项匹配",
-          "blockerModeAny": "包含任意项",
-          "blockerModeNone": "没有阻碍项",
-          "blockers": "阻碍项",
-          "dismissed": "已忽略",
-          "idleSignal": {
-            "lastVisited": "未打开",
-            "lastActivity": "无活动",
-            "created": "早于指定时间创建"
-          },
-          "idleMinDays": "至少空闲",
-          "days": "天",
-          "neverVisited": "从未打开",
-          "minSize": "至少",
-          "maxSize": "至多",
-          "includeUnsized": "包含未测量的工作区",
-          "matchStatusless": "包含无状态的工作区",
-          "archived": "已归档",
-          "pinned": "已固定",
-          "unread": "未读",
-          "comment": "有评论",
-          "finishedAgents": "已完成的智能体",
-          "contextPresence": "打开的标签页、终端和评论",
-          "completelyEmpty": "没有任何需保留的内容",
           "noWorkspaces": "未找到工作区",
           "noMatches": "没有工作区符合这些筛选条件",
-          "noMatchesDescription": "所有工作区都在同一列表中——请放宽筛选条件或清除筛选器",
           "sortBy": "排序方式",
-          "sort": {
-            "lastActivity": "最近活动",
-            "lastVisited": "最近打开",
-            "created": "创建时间",
-            "size": "大小",
-            "name": "工作区",
-            "repo": "仓库",
-            "path": "路径",
-            "host": "主机",
-            "workspaceStatus": "状态",
-            "agent": "智能体",
-            "git": "Git",
-            "ahead": "领先",
-            "behind": "落后",
-            "branch": "分支",
-            "review": "评审",
-            "ticket": "工单",
-            "localContext": "打开的上下文",
-            "blockerCount": "阻碍项"
-          },
-          "git": {
-            "clean": "干净",
-            "dirty": "有未提交更改",
-            "unpushed": "有未推送提交",
-            "unknown": "未检查"
-          },
-          "agent": {
-            "working": "工作中",
-            "permission": "等待你操作",
-            "idle": "空闲"
-          },
-          "review": {
-            "open": "开放",
-            "draft": "草稿",
-            "merged": "已合并",
-            "closed": "已关闭",
-            "unknown": "未知",
-            "otherProvider": "其他"
-          },
-          "ticket": {
-            "workItem": "工作项",
-            "linear": "Linear",
-            "issue": "议题"
-          },
-          "triState": {
-            "any": "任意",
-            "only": "仅包含",
-            "exclude": "排除"
-          },
-          "presence": {
-            "any": "任意",
-            "some": "至少一个",
-            "none": "没有"
-          },
-          "idleSignalField": "空闲依据",
-          "openWorkspaceNamed": "打开 {{value0}}",
-          "openWorkspace": "打开工作区",
-          "measuringSizesProgress": "正在扫描 {{value0}}/{{value1}}",
-          "measuringSizes": "正在扫描大小",
-          "measureSizesFailed": "扫描工作区大小失败",
-          "selectionVanishedCount_other": "所选的 {{count}} 个工作区已不存在",
-          "selectionWithheldCount_other": "所选的 {{count}} 个工作区被当前筛选条件隐藏，已取消选择",
-          "lastActive": "最后活跃：{{value0}}",
-          "projectNamed": "项目：{{value0}}",
-          "pathLabel": "路径",
-          "copyPath": "复制路径",
-          "gitNotChecked": "未检查",
           "workspaceCount_other": "{{count}} 个工作区",
-          "restoreFailed": "无法取消忽略 {{value0}}",
-          "ignoreTooltip": "忽略：批量删除时跳过",
-          "stopIgnoring": "取消忽略",
-          "stopIgnoringNamed": "取消忽略 {{value0}}",
-          "sortAscending": "升序",
-          "sortDescending": "降序",
-          "selectionVanishedCount_one": "{{count}} 个所选工作区已不存在。",
-          "selectionWithheldCount_one": "{{count}} 个所选工作区被当前筛选条件隐藏，已取消选择。",
           "workspaceCount_one": "{{count}} 个工作区"
         },
         "scan": {
@@ -23805,10 +23900,6 @@
           "multipleErrorsWithMore_one": "无法检查 {{count}} 个仓库（{{names}}，以及另外 {{moreCount}} 个）。部分工作区可能未显示。请刷新重试。",
           "multipleErrorsCount_one": "无法检查 {{count}} 个仓库（{{names}}）。部分工作区可能未显示。请刷新重试。",
           "readyCount_one": "找到 {{count}} 个工作区。"
-        },
-        "presentation": {
-          "gitlabMergeRequestNumber": "MR #{{value0}}",
-          "githubPullRequestNumber": "PR #{{value0}}"
         },
         "relativeTime": {
           "justNow": "刚刚",
@@ -23827,12 +23918,6 @@
           "descriptionMany": "删除将停止这些智能体当前任务"
         },
         "candidateRow": {
-          "gitChip": {
-            "clean": "干净",
-            "dirty": "有更改",
-            "unpushed": "未推送",
-            "unknown": "未知"
-          },
           "ignoredFilesBlocker": "Git 忽略的本地文件",
           "ignoredFilesNamed": "Git 忽略的文件：{{value0}}",
           "ignoredFilesUnchecked": "未完整检查 Git 忽略的文件",
@@ -23858,17 +23943,14 @@
           "scannedWithSelections": "{{freshness}} · 保留已选项",
           "title": "检查工作区",
           "refresh": "刷新",
-          "checking": "正在检查更改",
-          "updatesAvailable": "有更新。刷新"
+          "checking": "正在检查更改"
         },
         "row": {
-          "lastActiveLabel": "最近活动",
-          "activityUnknownShort": "未知",
-          "lastActiveUnknownUnreachable": "未知 · 无法连接远程主机 {{host}}",
-          "lastActiveUnknownGitError": "未知 · 无法获取 Git 状态",
-          "reviewLabel": "评审",
-          "statusLabel": "状态",
-          "signalsLabel": "信号",
+          "unsavedFiles_one": "{{count}} 个未保存的文件",
+          "unsavedFiles_other": "{{count}} 个未保存的文件",
+          "prMerged": "PR 已合并",
+          "idle": "闲置",
+          "noChanges": "无更改",
           "projectOnHost": "{{project}} · {{host}}",
           "notGit": "不是 Git 工作区。请改为从 Topo 中移除该项目",
           "unreachable": "无法连接 {{host}}。重新连接后即可删除，或将其从 Topo 中移除",
@@ -23879,23 +23961,15 @@
           "uncommittedFiles_one": "{{count}} 个未提交的文件"
         },
         "group": {
-          "empty": "这里没有工作区",
-          "nothingLocal": "无本地内容",
-          "localFiles": "有本地文件",
-          "cannotDelete": "无法删除",
-          "label": "工作区分组",
-          "selected": "已选 {{count}} 个"
+          "nothingLocal": "无本地内容"
         },
         "footer": {
-          "clearSelection": "取消选择",
-          "selectedWithSize": "已选 {{count}} 个 · {{size}}",
-          "delete_other": "删除 {{count}} 个工作区",
+          "unsaved": "{{count}} 个有未保存文件",
+          "deleteCount": "删除 {{count}} 个",
           "selected": "已选 {{count}} 个",
-          "waitForDelete": "请等待当前删除完成",
-          "delete_one": "删除 {{count}} 个工作区"
+          "waitForDelete": "请等待当前删除完成"
         },
         "selectAll": {
-          "partial": "已选 {{selected}}/{{total}} 个",
           "all": "全选 {{count}} 个"
         },
         "runCard": {
@@ -24206,7 +24280,15 @@
           "lag": "卡顿",
           "underline": "下划线",
           "dim": "变暗",
-          "style": "样式"
+          "style": "样式",
+          "image": "图像",
+          "images": "图片",
+          "inline": "内联",
+          "picture": "照片",
+          "drop": "拖放",
+          "accessibility": "无障碍",
+          "washedOut": "泛白",
+          "fastScroll": "快速滚动"
         },
         "claudeCodeThemeSync": {
           "description": "此计算机上的 Claude Code 会使用你的终端配色，并实时跟随主题变化（包括在 Topo 之外），关闭后将恢复你之前的 Claude Code 主题，在 Claude Code 中选择主题会停止同步",
@@ -24288,7 +24370,12 @@
         "composerMarkdownTitle": "输入时格式化 Markdown",
         "composerMarkdownCopy": "在消息框中以样式显示粗体、列表、标题和代码块。智能体收到的仍是你输入的原始 Markdown。",
         "composerMarkdownSearchMarkdown": "markdown",
-        "composerMarkdownSearchRichText": "富文本"
+        "composerMarkdownSearchRichText": "富文本",
+        "claudeArtifactToolCopy": "允许 Claude 从聊天中将页面发布到 claude.ai。该工具会为每次请求增加上下文，并计入你的 Claude 用量。将在下次启动聊天代理时生效。",
+        "claudeArtifactToolSearchArtifacts": "制品",
+        "claudeArtifactToolSearchPublish": "发布",
+        "claudeArtifactToolSearchTokens": "令牌",
+        "claudeArtifactToolTitle": "Claude 的 Artifact 工具"
       },
       "voice": {
         "dictationLanguage": {
@@ -24333,6 +24420,7 @@
         "models": {
           "retired": "已不再提供，删除即可释放空间",
           "sendsToOpenAi": "会把你的音频发送给 OpenAI",
+          "openAiCompatibleLabel": "OpenAI 兼容",
           "delete": "删除",
           "inUse": "使用中",
           "use": "使用",
@@ -24950,8 +25038,8 @@
       "agentOptional": "智能体 [可选]",
       "createDescription": "选择项目和工作区名称，如果想启动智能体，请选择一个",
       "directSetup": {
-        "run": "Run setup",
-        "skip": "Skip setup",
+        "run": "运行设置",
+        "skip": "跳过设置",
         "description": "选择是否在创建此工作区前运行设置",
         "cancel": "取消",
         "retry": "重试",
@@ -25207,7 +25295,7 @@
       "useDaemonActions": {
         "restartFailed": "无法重新启动终端服务",
         "killAllSessionsDescription": "结束所有终端会话及其智能体，包括没有打开标签页的会话。未保存的工作将会丢失",
-        "someSessionsUnchecked": "Some sessions couldn’t be checked."
+        "someSessionsUnchecked": "无法检查部分会话。"
       }
     },
     "ui": {
@@ -25223,7 +25311,7 @@
           "stopAgentInWorkspaceTitle": "要停止“{{name}}”中的智能体吗？",
           "stopRunningCommandTitle": "要停止正在运行的命令吗？",
           "agentWorkStops": "当前的工作会停止，且不会继续",
-          "sleepWorkspaceInstead": "Sleep Workspace",
+          "sleepWorkspaceInstead": "休眠工作区",
           "stopAgentSentence": "停止智能体",
           "stopAndClose": "停止并关闭"
         }
@@ -25238,12 +25326,16 @@
       }
     },
     "sidebar": {
+      "agentRowMenu": {
+        "open": "打开",
+        "copyId": "复制 ID"
+      },
       "ForgetSshWorkspaceDialog": {
+        "removeFromTopoTitle": "要从 Topo 中移除 {{name}}？",
         "ghostHostLine": "{{host}} 已不再是已保存的主机。文件会保留在该主机上",
         "disconnectedHostLine": "{{host}} 未连接。文件会保留在主机上",
         "filesStayLine": "文件会保留在 {{host}} 上",
-        "removing": "正在移除…",
-        "removeFromTopoTitle": "要从 Topo 中移除 {{name}}？"
+        "removing": "正在移除…"
       }
     },
     "bots": {
@@ -25554,12 +25646,6 @@
       "findUnavailable": "当页面从远程主机流式传输时，无法使用页内查找",
       "selectionTooLargeToCopy": "所选内容太大，无法从远程主机流式传输的页面中复制"
     },
-    "userAgentMigration": {
-      "degradedDescription": "无法检查旧的浏览器身份选项，请在浏览器设置中选择“清理模式”或“原生模式”，更改将在重启后生效",
-      "description": "已移除各配置文件的用户代理设置，请在浏览器设置中选择“清理模式”或“原生模式”，更改将在重启后生效",
-      "title": "浏览器身份现已改为应用级设置",
-      "openSettings": "打开设置"
-    },
     "request": {
       "pairedServerWorkspace": "此工作区在配对服务器上运行，请使用该服务器的浏览器标签页",
       "floatingWorkspaceDisabled": "此桌面端已停用浮动工作区。"
@@ -25632,7 +25718,7 @@
         "importFailed": "无法从 {{browser}} 导入 Cookie",
         "importFailedTryClosing": "无法从 {{browser}} 导入 Cookie。请先尝试关闭 {{browser}}",
         "importFailedWithLog": "无法从 {{browser}} 导入 Cookie：{{detail}}。详细信息已写入 {{logPath}}",
-        "safariFullDiskAccess": "macOS 拒绝访问 Safari 的 Cookie。请在系统设置 → 隐私与安全 → 完全磁盘访问权限中授予 Topo 完全磁盘访问权限",
+        "safariFullDiskAccess": "macOS 拒绝访问 Safari 的 Cookie。请在系统设置 → 隐私与安全性 → 完全磁盘访问权限中授予 Topo 完全磁盘访问权限",
         "connectionEnded": "导入期间与此服务器的连接已断开。请重新连接后重试",
         "serverRepaired": "此服务器在导入期间已重新配对。请重试",
         "macFullDiskAccess": "macOS 拒绝访问 {{browser}} Cookie。请在“系统设置”→“隐私与安全性”→“完全磁盘访问权限”中授予 Topo 权限，然后重启 Topo",
@@ -25856,9 +25942,12 @@
       "importing": "正在导入…",
       "submit": "导入",
       "result": {
-        "passwordsCount": "已添加 {{count}} 个密码",
-        "cookiesCount": "已导入 {{count}} 个 Cookie",
-        "historyCount": "已导入 {{count}} 个页面",
+        "passwordsCount_one": "已添加 {{count}} 个密码",
+        "passwordsCount_other": "已添加 {{count}} 个密码",
+        "cookiesCount_one": "已导入 {{count}} 个 Cookie",
+        "cookiesCount_other": "已导入 {{count}} 个 Cookie",
+        "historyCount_one": "已导入 {{count}} 个页面",
+        "historyCount_other": "已导入 {{count}} 个页面",
         "extensionsCount": "已安装 {{count}} 个",
         "extensionsAlready": "已安装过 {{count}} 个"
       },
@@ -25911,17 +26000,21 @@
       "elementCount": "{{count}} 个元素"
     },
     "signInImport": {
-      "title": "已在 {{browser}} 中登录 {{site}}?",
-      "detail": "从 {{browser}}({{profile}})导入 {{site}} 的 Cookie,即可在这里使用该登录。其他网站保持不变。",
+      "title": "从 {{browser}} 导入 {{site}} 登录状态？",
       "never": "此网站不再询问",
       "importing": "正在导入…",
       "retry": "重试",
-      "import": "从 {{browser}} 导入",
       "notNow": "以后再说",
       "imported_other": "已从 {{browser}} 导入 {{count}} 个 {{site}} Cookie",
       "importedCount_other": "已从 {{browser}} 导入 {{countLabel}} 个 {{site}} Cookie",
       "settingLabel": "在登录页面上建议导入登录信息",
-      "settingDescription": "打开登录页面时,如果此电脑上的其他浏览器有该网站更新的 Cookie,则建议只导入该网站。"
+      "settingDescription": "打开登录页面时,如果此电脑上的其他浏览器有该网站更新的 Cookie,则建议只导入该网站。",
+      "bannerLabel": "浏览器登录导入",
+      "dontAsk": "不再询问",
+      "importAction": "导入",
+      "importFailed": "无法从 {{browser}} 导入登录状态。",
+      "showDetails": "显示详情",
+      "hideDetails": "隐藏详情"
     },
     "cookieRefresh": {
       "errors": {
@@ -26002,6 +26095,10 @@
     "startupRegistration": {
       "title": "Topo 已准备好向你发送通知",
       "body": "允许通知后，当智能体完成工作或终端需要关注时，Topo 会提醒你"
+    },
+    "agentFallback": "智能体",
+    "agentTaskComplete": {
+      "fallbackBody": "{{agentLabel}} {{statusText}}。"
     }
   },
   "sidebar": {
@@ -26105,6 +26202,7 @@
       "statusDetails": {
         "runningListUnavailable": "Windows 未报告该发行版是否正在运行",
         "guestUnanswered": "发行版正在运行，但未响应 Topo 的检查",
+        "topodUnanswered": "发行版中的 Topo 服务器未响应",
         "restartGaveUp_other": "尝试 {{count}} 次后仍无法重启 {{distro}} 中的 Topo 服务器",
         "serviceUnconfirmed": "WSL 服务未确认该发行版是否正在运行",
         "peerCheckFailed": "Topo 无法向 WSL 主机询问此电脑上的另一个 Topo 是否仍在使用该主机：{{detail}}",
@@ -26116,8 +26214,7 @@
         "installLockWaitHolderGone": "此发行版中的另一个 Topo 安装已停止。Topo 将在几秒内接管",
         "restartGaveUp_one": "尝试 {{count}} 次后仍无法重启 {{distro}} 中的 Topo 服务器",
         "installLockWait_one": "正在等待此发行版中的另一个 Topo 安装完成。如果未完成，Topo 将在约 {{count}} 分钟后接管。",
-        "installLockWaitGivesUp_one": "正在等待此发行版中的另一个 Topo 安装完成。如果未完成，Topo 将在约 {{count}} 分钟后停止等待。",
-        "topodUnanswered": "发行版中的 Topo 服务器未响应"
+        "installLockWaitGivesUp_one": "正在等待此发行版中的另一个 Topo 安装完成。如果未完成，Topo 将在约 {{count}} 分钟后停止等待。"
       }
     },
     "agentSummary": {
@@ -26245,6 +26342,54 @@
     },
     "agentMarkStack": {
       "summary": "{{agents}} · {{status}}"
+    },
+    "windowMarker": {
+      "inAnotherWindow": "在另一窗口中",
+      "inOtherWindows": "在其他窗口中",
+      "aggregateNeedsYou": "{{count}} 项需要你",
+      "aggregateFailed": "{{count}} 项失败",
+      "aggregateWorking": "{{count}} 项工作中",
+      "aggregateDone": "{{count}} 项已完成"
+    },
+    "windowMenu": {
+      "openInNewWindow": "在新窗口中打开",
+      "openCountInNewWindow_one": "在新窗口中打开 {{count}} 个工作区",
+      "openCountInNewWindow_other": "在新窗口中打开 {{count}} 个工作区",
+      "openProjectInNewWindow": "在新窗口中打开项目",
+      "moveToWindow": "移至窗口",
+      "showWindow": "显示窗口",
+      "mainWindow": "主窗口",
+      "moveBackToMainWindow": "移回主窗口",
+      "moveCountBackToMainWindow": "将 {{count}} 项移回主窗口",
+      "showHostWindow": "{{host}}（显示窗口）",
+      "moveHostBackToMain": "{{host}}（移回主窗口）",
+      "floatingTerminal": "浮动终端",
+      "busy": "工作区正在窗口间移动。",
+      "archived": "已归档的工作区无法在新窗口中打开。",
+      "notFound": "工作区已不可用。",
+      "failed": "无法将工作区移至窗口。",
+      "projectOpenFailed": "无法在新窗口中打开项目。",
+      "moveBackFailed": "无法将项目移回主窗口。",
+      "thisComputer": "此电脑"
+    },
+    "projectWindow": {
+      "searchProject": "搜索 {{project}}",
+      "settingsOpensInMain": "设置（在主窗口中打开）",
+      "emptyWorkspaces": "{{project}} 中没有工作区",
+      "markerWindow": "窗口 {{number}}",
+      "markerOtherWindow": "其他窗口"
+    },
+    "botWindow": {
+      "offlineNotice": "主机已离线。重新连接前无法执行操作。",
+      "offlineBot": "离线 bot"
+    },
+    "tabWindow": {
+      "deletedBotFallback": "Bot",
+      "unavailableWorkspaceFallback": "工作区",
+      "workspaceArchived": "已归档",
+      "botRemoved": "Bot 已删除",
+      "botUnavailable": "无法加载 Bot",
+      "workspaceRemoved": "源工作区已移除"
     }
   },
   "editor": {
@@ -26273,6 +26418,8 @@
         "timedOut": "导出超时"
       }
     },
+    "jsonSchemaProblems": "JSON 问题",
+    "jsonSchemaProblemsTruncated": "显示前 {{shown}} 项，共 {{total}} 项",
     "gitBlame": {
       "uncommitted": "未提交的更改",
       "openCommitFailed": "无法加载提交差异",
@@ -26523,7 +26670,7 @@
       "emptyDiff": "无可用文本差异",
       "includeRepo": "在批处理中包含 {{name}}",
       "excluded": "已排除",
-      "pushPr": "推送并创建 PR",
+      "pushPr": "推送与 PR",
       "loadingDiff": "正在加载差异…",
       "allRepos": "所有仓库",
       "refresh": "刷新仓库",
@@ -26531,22 +26678,39 @@
       "prCountSummary": "{{open}}/{{total}} 个 PR",
       "prPopoverTitle": "拉取请求",
       "refreshPrs": "刷新拉取请求",
-      "createPrShort": "创建 PR",
       "noPr": "无 PR",
       "prRefreshFailed": "无法刷新拉取请求状态。",
-      "committed": "已提交 {{name}}（{{hash}}）",
-      "pushed": "已将 {{name}} 推送到 {{remote}}（{{branch}}）",
       "batchCommitted": "已提交 {{summary}}",
       "batchPushed": "已推送 {{repos}}",
-      "batchCommitStaged": "提交已暂存（{{count}}）",
-      "batchStageAllAndCommit": "全部暂存并提交（{{count}}）",
-      "commitStaged": "提交已暂存",
-      "stageAllAndCommit": "全部暂存并提交",
-      "commitPlaceholder": "提交消息…",
-      "batchCommitPlaceholder": "为 {{count}} 个所选仓库输入提交消息…",
-      "batchPushPr": "推送并创建 PR（{{count}}）",
+      "commit": "提交",
+      "batchCommit": "提交（{{count}}）",
+      "commitPlaceholder": "提交消息",
+      "batchPushPr": "推送与 PR ({{count}})",
       "includedSummary": "已包含 {{included}} / {{total}} 个仓库",
-      "includeAll": "全部包含"
+      "includeAll": "全部包含",
+      "unavailable": "不可用",
+      "projectOverview": "原始检出",
+      "projectHint": "只读视图。请创建工作区以在独立分支上工作。",
+      "createWorkspace": "创建工作区",
+      "missingMember": "{{name}} 不可用",
+      "loadingOverview": "正在检查仓库…",
+      "detachedHead": "分离 HEAD",
+      "includeFile": "将 {{path}} 包含在提交中",
+      "changedDraft": "文件或分支已更改。提交前请检查所选内容。",
+      "reviewed": "确认选择",
+      "selectedCount_one": "已选择 1 个文件",
+      "selectedCount_other": "已选择 {{count}} 个文件",
+      "upgradeActions": "请更新主机上的 Topo 以安全地提交和推送。",
+      "unavailableWarning": "请刷新或排除不可用的仓库以继续。",
+      "detached": "请在提交或推送前检出一个分支。",
+      "hasConflicts": "请在提交或推送前解决合并冲突。",
+      "mixedBranches": "分支不一致。请选择单个仓库或对齐分支以继续。",
+      "missingCheckout": "请先在 {{path}} 恢复原始检出，然后刷新。",
+      "stagedCount": "{{count}} 项仅暂存",
+      "stagedCount_one": "{{count}} 项仅暂存",
+      "stagedCount_other": "{{count}} 项仅暂存",
+      "unavailableDiff": "文件或检出不可用。请恢复它们或刷新仓库列表。",
+      "retryDiff": "重试差异"
     },
     "sectionAgentStarted": "已在 {{value0}} 中启动",
     "actionSaveFailed": "无法保存此操作。请在设置中重试保存",
@@ -26556,6 +26720,7 @@
     "discard": {
       "deleteUntrackedFileDescription": "这将永久删除此未跟踪文件。此操作无法撤销",
       "deleteUntrackedFilesDescription_other": "这将永久删除这 {{count}} 个未跟踪文件。此操作无法撤销",
+      "stagedDescription": "这将还原已暂存的更改并删除已暂存的新文件。同时包含未暂存更改的文件只会取消暂存并保留这些更改。此操作无法撤销。",
       "restoreStagedVersionDescription": "这将恢复最后一个暂存版本并放弃删除，此操作无法撤消",
       "unstagedChangesDescription": "这将恢复对此文件的未暂存更改，此操作无法撤消",
       "unstagedSelectionIncludingUntrackedDescription": "这将还原未暂存的更改，并永久删除此选择中的任何未跟踪文件。此操作无法撤销",
@@ -26580,6 +26745,8 @@
       "noUpstream": "请在创建 {{reviewLabel}} 之前发布此分支",
       "needsPush": "请在创建 {{reviewLabel}} 之前推送此分支",
       "needsSync": "请在创建 {{reviewLabel}} 之前同步此分支",
+      "needsForcePush": "请先强制推送已变基的分支，再创建 {{reviewLabel}}",
+      "needsPull": "请先拉取最新的提交，再创建 {{reviewLabel}}",
       "refreshStatus": "请刷新源代码控制状态后重试",
       "namedBaseNotOnRemote": "基础分支“{{base}}”尚未推送到远程。请选择已推送的基础分支，或先推送它",
       "baseNotOnRemote": "基础分支尚未推送到远程。请选择已推送的基础分支，或先推送它",
@@ -26615,6 +26782,7 @@
         "stackRegistrationFailed": "PR 已创建，但 GitHub 无法将其添加到堆栈。请重试以完成堆栈注册"
       },
       "baseHeadTitleRequired": "必须提供基础分支、源分支和标题",
+      "baseAndTitleRequired": "必须提供基础分支和标题。",
       "authRequiredGitea": "Gitea 未通过身份验证。下一步：在此环境中设置 ORCA_GITEA_TOKEN，并在「设置 > 集成」中设置你的 Gitea 服务器 URL（或设置 ORCA_GITEA_API_BASE_URL）。",
       "signInHintGitea": "在「设置 > 集成」中设置 ORCA_GITEA_TOKEN 和你的 Gitea 服务器 URL"
     },
@@ -26624,12 +26792,12 @@
     },
     "thinking": {
       "off": "关闭",
-      "minimal": "Minimal",
-      "low": "Low",
-      "medium": "Medium",
-      "high": "High",
-      "max": "Max",
-      "xhigh": "Extra High"
+      "minimal": "最小",
+      "low": "低",
+      "medium": "中",
+      "high": "高",
+      "max": "最大",
+      "xhigh": "极高"
     },
     "variables": {
       "basePrompt": "Topo 为此操作内置的提示词，包含 Topo 能安全收集的上下文",
@@ -26729,7 +26897,10 @@
         "commandTemplateEmptyDictationCleanup": "听写整理的命令模板为空",
         "claudeCliCannotRunToolFree": "Claude Code 需要更新",
         "dictationCleanupAgentUnsupported": "请在“设置 -> 语音 -> 整理”中为 AI 整理选择受支持的智能体；支持的智能体：{{agents}}，或选择“自定义命令”",
-        "agentCannotGenerateDictationCleanup": "智能体“{{agent}}”不支持听写整理，支持的智能体：{{agents}}，或选择“自定义命令”"
+        "agentCannotGenerateDictationCleanup": "智能体“{{agent}}”不支持听写整理，支持的智能体：{{agents}}，或选择“自定义命令”",
+        "agentAccountPrepareFailed": "无法为提交信息生成准备所选智能体账户。",
+        "branchNameEmptyAfterSanitization": "生成的分支名称在清理后为空。",
+        "dictationReturnedNoText": "{{agent}} 未返回任何文本。"
       },
       "enableSourceControlAi": "请在设置 -> Git 中启用源代码控制 AI",
       "chooseBaseBranch": "请先选择基础分支，再生成",
@@ -26803,6 +26974,7 @@
         "sync": "同步因合并冲突而停止。请在源代码控制中解决冲突，然后提交合并",
         "pull": "拉取因合并冲突而停止。请在源代码控制中解决冲突，然后提交合并"
       },
+      "syncRequiresReview": "同步已停止。推送前请检查已分叉的分支。",
       "syncRemoteMoved": "同步失败 — 同步期间远程发生了更改。请重试",
       "forcePushRejected": "强制推送被拒绝 — 远程在上次获取后发生了更改。请先获取，再重试",
       "pushRejected": "推送被拒绝 — 远程有更改。请先拉取，再重试",
@@ -26850,6 +27022,11 @@
       "failedTitle": "有 {{count}} 个必需密钥解析失败",
       "attentionTitle": "有 {{count}} 个必需密钥需要处理",
       "configure": "配置"
+    },
+    "forcePushConfirm": {
+      "title": "强制推送",
+      "description": "这可能会覆盖 {{upstream}} 上其他人的提交。",
+      "descriptionRemote": "这可能会覆盖远端上其他人的提交。"
     }
   },
   "rendererRecovery": {
@@ -26866,7 +27043,7 @@
     "tryAgain": "重试",
     "launchFailedMessage": "Topo 无法启动绘制其窗口的进程",
     "launchFailedDetail": "Topo 重试了 {{recoveryCount}} 次，但未成功",
-    "processLimitDetail": "由于你的用户帐户已达到进程数上限，系统拒绝创建新进程，这通常由失控的终端、开发服务器或智能体导致，请关闭其中一些，然后点击“重试”",
+    "processLimitDetail": "由于你的用户账户已达到进程数上限，系统拒绝创建新进程，这通常由失控的终端、开发服务器或智能体导致，请关闭其中一些，然后点击“重试”",
     "launchFailedGenericDetail": "系统拒绝启动它，请释放内存或关闭其他应用，然后点击“重试”，如果问题持续出现，请重新安装 Topo",
     "lowCommitMessage": "Windows 内存不足",
     "lowCommitDetail": "Windows 只剩下 {{availableMB}} MB 内存供应用程序使用，因此窗口在重新加载后再次耗尽内存",
@@ -26959,6 +27136,8 @@
       "openInSidebarCopy": "输入你记得的内容，或询问智能体：“查找我们修复登录超时问题的那个会话”",
       "open": "打开",
       "enableOnAll": "在所有电脑上启用",
+      "wslHostNotRunning": "未运行。启动后可更改会话搜索。",
+      "wslHostUnavailable": "目前不可用。",
       "computersConsent": "每台计算机都会保留各自的智能体对话可搜索索引，已通过身份验证的配对客户端可以接收搜索结果"
     },
     "dialog": {
@@ -27099,11 +27278,11 @@
     "repositoryRoot": "仓库根目录",
     "loadingPaths": "正在读取文件夹…",
     "pathsUnavailable": "无法读取此文件夹，请改为输入路径",
-    "pathAdded": "Added",
-    "openFolder": "Open {{name}}",
+    "pathAdded": "已添加",
+    "openFolder": "打开 {{name}}",
     "findOrTypePath": "查找文件夹，或输入任意路径…",
     "noDirectories": "尚未添加文件夹",
-    "removePath": "Remove {{name}}",
+    "removePath": "移除 {{name}}",
     "addTypedPathCode": "添加 <path/>",
     "fullShort": "完整"
   },
@@ -27137,11 +27316,11 @@
       "chatFailed": "登录失败，请重试",
       "chatReadFailed": "无法检查 {{host}} 上的登录",
       "retry": "重试",
-      "changed": "本机帐户已更改，在启动 agy 之前再次选择已保存的帐户",
-      "refresh": "刷新帐户",
-      "saved": "已保存的 Google 帐户",
+      "changed": "本机账户已更改，在启动 agy 之前再次选择已保存的账户",
+      "refresh": "刷新账户",
+      "saved": "已保存的 Google 账户",
       "remove": "移除",
-      "searchDescription": "在执行主机上保存并选择本机 agy Google 帐户",
+      "searchDescription": "在执行主机上保存并选择本机 agy Google 账户",
       "title": "Antigravity",
       "keyword": {
         "antigravity": "反重力",
@@ -27219,6 +27398,8 @@
       "locationGlobal": "global",
       "signInGoogle": "使用 Google 登录",
       "launchesUse": "新启动的 agy 将使用此账号",
+      "chatBillingDetail": "按量付费",
+      "chatBillingShort": "GCP",
       "loginNow": "agy 当前的登录",
       "signedInUnread": "agy 已登录",
       "unreadDetail": "显示账户以查看是哪一个。macOS 可能会要求你允许访问钥匙串。",
@@ -27241,7 +27422,7 @@
         "hostAskOther": "有 {{count}} 个 Antigravity 会话仍在使用 {{previous}}",
         "strandedOne": "有 1 个 Antigravity 会话可能仍在使用 {{previous}}，请手动重启以切换",
         "strandedOther": "有 {{count}} 个 Antigravity 会话可能仍在使用 {{previous}}，请手动重启以切换",
-        "settingTitle": "在终端中运行 agy 时切换账户",
+        "settingTitle": "运行中的 Antigravity 终端",
         "settingDescription": "可恢复的空闲会话会自动切换。忙碌中或没有保存对话记录的会话会保持运行并提供重启选项。",
         "unsavedLogin": "agy 之前的登录",
         "freshRestarts_other": "{{count}} 个会开始新的对话，因为 Topo 不知道原来对应的是哪个对话",
@@ -27257,15 +27438,22 @@
       "selectedAccount": "所选账户",
       "terminalAccountFallbackActual": "Antigravity 已使用 {{account}} 打开",
       "terminalAccountFallbackCurrent": "Antigravity 已打开，账户未切换",
-      "terminalAccountFallbackDescription": "无法使用 {{selected}}：{{reason}}"
+      "terminalAccountFallbackDescription": "无法使用 {{selected}}：{{reason}}",
+      "addAdc": "此主机使用 gcloud。取消设置 AGY_ADC_AUTH 以添加 Google 账户。",
+      "addCheck": "正在检查 Antigravity 登录可用性…",
+      "addExpired": "请先重新登录已过期的账户。",
+      "addInstall": "请在此主机上安装 agy CLI 以添加账户。",
+      "addPlatform": "请在终端中使用 agy 在此主机上登录。",
+      "addWsl": "请在 WSL 终端中使用 agy 登录以添加账户。"
     },
     "claude": {
       "added": "已添加账户，选择它即可将其用于你下次启动的 Claude",
       "nextLaunch": "{{value0}} → {{value1}}。你下次启动的 Claude 终端将使用此账户。正在运行的 Claude 终端会保留其账户",
-      "profileSwitching": "切换会应用于你在任何标签页中下次启动的 Claude，正在运行的会话会保留其账户",
       "systemDefault": "系统默认",
       "unnamedAccount": "Claude 账户",
       "systemDefaultNamed": "系统默认：{{value0}}",
+      "systemDefaultMissingSignIn": "未找到 {{value0}} 的 Claude 登录信息。",
+      "systemDefaultExpiredSignIn": "{{value0}} 的 Claude 登录需要重新登录。",
       "systemDefaultIsSaved": "系统默认已登录为 {{value0}}，它同时也是一个已保存的账户，较早版本的 Topo 可能已将那个登录信息复制到那里，如果它不是你自己的登录信息，请选择系统默认并运行 claude /login",
       "systemDefaultIsSavedDismiss": "关闭",
       "signInRequired": "请重新登录以使用此账户",
@@ -27291,7 +27479,7 @@
         "title": "已切换到 {{account}}",
         "dontAskAgainHint": "可在设置 → AI 服务商账户中关闭此选项",
         "listLabel": "待重启的 Claude 会话",
-        "settingTitle": "Claude 在终端中运行期间切换账户时",
+        "settingTitle": "运行中的 Claude 终端",
         "settingDescription": "空闲会话会自动在新账号上恢复。忙碌中的会话会继续运行并提供重启选项。",
         "settingRestart": "总是重启",
         "session": "Claude 会话",
@@ -27360,7 +27548,7 @@
       "verifying": "正在 {{host}} 上完成登录...",
       "starting": "开始在 {{host}} 上登录...",
       "pasteCodeHelp": "登录后，页面会显示一段代码。请将其粘贴到此处",
-      "waiting": "在此设备上打开此页面并登录。帐户保存在 {{host}} 上",
+      "waiting": "在此设备上打开此页面并登录。账户保存在 {{host}} 上",
       "enterCode": "在该页面输入此代码：",
       "cancelFailed": "暂时无法连接到服务器以取消操作",
       "errors": {
@@ -27370,7 +27558,42 @@
         "failed": "登录失败。请重试"
       }
     },
+    "remoteCodexAddFailed": "无法在 {{value0}} 上添加 Codex 账户。",
     "remoteScopeAccountsAddHere": "当前显示由 {{value0}} 管理的账户。新账户将在那里登录，你需要在此设备的浏览器中完成操作",
+    "directory": {
+      "active": "当前使用",
+      "addProvider": "添加 {{provider}} 账户",
+      "auto": "达到用量上限时尝试下一个可用账户。",
+      "autoShort": "自动切换",
+      "busy": "请等待账户更新完成。",
+      "checkWsl": "正在检查 WSL 可用性…",
+      "codexSessions": "新的 Codex 会话将使用所选账户。正在运行的会话保留其原有登录。",
+      "copyClaude": "复制 Claude 登录链接",
+      "details": "详情",
+      "done": "完成",
+      "include": "纳入自动切换",
+      "keep": "正在运行的会话保留在原账户上。",
+      "loadError": "无法加载账户",
+      "loading": "正在加载账户…",
+      "more": "更多提供商",
+      "multiple": "{{value0}} 个活跃",
+      "noWsl": "此主机上无法使用 WSL。",
+      "order": "拖动已保存的账户调整优先级顺序。已暂停的账户仍可手动切换。",
+      "pending": "请先完成或取消当前登录。",
+      "reapply": "重新应用账户",
+      "refresh": "刷新 Claude 和 Codex 用量",
+      "restart": "符合条件的会话将在新账户上重启，正在进行的工作将被中断。",
+      "restartAgy": "忙碌的会话将停止当前工作并重启。没有已保存聊天的会话将开始新聊天。",
+      "retry": "重试",
+      "search": "搜索所有提供商和账户",
+      "searchShort": "搜索账户",
+      "selected": "当前账户",
+      "settings": "{{provider}} 设置",
+      "signInClaude": "使用 Claude 登录",
+      "signInCodex": "使用 Codex 登录",
+      "switch": "切换",
+      "usageOnly": "仅用量"
+    },
     "rename": {
       "action": "重命名",
       "unsupportedHost": "请更新 {{host}} 上的 Topo 以在那里更改此设置",
@@ -27378,8 +27601,9 @@
     },
     "selection": {
       "claudeRemoteWslDefaultUnavailable": "暂时还不能把这台主机的 WSL 账户切回系统默认",
+      "claudeSwitchesHostOnly": "仅切换主机，WSL 保留当前 Claude 账户",
       "claudeWslLanesNotReset": "暂时还不能从这里重置 WSL 的 Claude 账户",
-      "codexSystemDefaultIncludingWsl": "使用你当前 {{value0}} 的 Codex 登录（包括 WSL）",
+      "codexSystemDefaultIncludingWsl": "使用 {{value0}} 上的 Codex 登录信息（包括 WSL）。",
       "systemDefaultIncludingWsl": "{{value0}} · 包括 WSL"
     },
     "automaticSwitch": {
@@ -27394,7 +27618,8 @@
       "couldNotCheck": "无法检查其他 {{agent}} 账户，因此此对话继续使用当前账户",
       "historyCannotMove": "{{agent}} 用量已用尽，但此对话无法切换到其他账户继续。请新建对话以使用其他账户",
       "onwardMoved": "{{from}} 未登录，已切换至 {{to}}",
-      "onwardStopped": "{{from}} 未登录，且没有其他可用的 {{agent}} 账户。请登录 {{from}} 以继续"
+      "onwardStopped": "{{from}} 未登录，且没有其他可用的 {{agent}} 账户。请登录 {{from}} 以继续",
+      "staysOnProfile": "此对话继续使用 {{from}}。新对话将使用 {{to}}。"
     },
     "order": {
       "handle": "调整 {{account}} 的顺序",
@@ -27408,13 +27633,10 @@
     },
     "lastSignedInTooltip": "上次登录：{{value0}}",
     "search": {
-      "placeholder": "搜索账户…",
-      "ariaLabel": "搜索账户",
       "noMatches": "没有与“{{value0}}”匹配的账户",
-      "resultsStatus": "{{value1}} 个账户中的 {{value0}} 个",
-      "matchCount": "{{value0}}/{{value1}}",
       "clear": "清除搜索",
-      "clearButton": "清除"
+      "clearButton": "清除",
+      "resultsStatus": "{{value1}} 个账户中的 {{value0}} 个"
     },
     "rowMenu": {
       "moreActions": "更多操作",
@@ -27427,7 +27649,27 @@
   },
   "terminal": {
     "codexRestart": {
-      "sharedWindowsHistory": "在 Windows 上共享聊天记录时，Topo 无法安全地重启 Codex。请再次尝试「重启」，或使用所选账号打开新的 Codex 面板。"
+      "sharedWindowsHistory": "在 Windows 上共享聊天记录时，Topo 无法安全地重启 Codex。请再次尝试「重启」，或使用所选账号打开新的 Codex 面板。",
+      "title": "已切换 Codex 账户",
+      "keepOld": "保留旧账户",
+      "cancel": "取消",
+      "restarting": "正在重启…",
+      "restartAllCount": "全部重启 ({{count}})",
+      "confirmTitle_one": "重启 {{count}} 个 Codex 会话？",
+      "confirmTitle_other": "重启 {{count}} 个 Codex 会话？",
+      "confirmWorkspaces_one": "{{count}} 个工作区",
+      "confirmWorkspaces_other": "{{count}} 个工作区",
+      "confirmFreshSessions_one": "{{count}} 个将开始新聊天",
+      "confirmFreshSessions_other": "{{count}} 个将开始新聊天",
+      "confirmBusySessions": "{{count}} 个忙碌中",
+      "confirmActivityUnverified": "活动状态未确认",
+      "confirmRunningTasksMayStop": "正在运行的任务可能会停止",
+      "bulkRestarting_one": "正在使用 {{account}} 重启 {{count}} 个 Codex 会话。",
+      "bulkRestarting_other": "正在使用 {{account}} 重启 {{count}} 个 Codex 会话。",
+      "bulkDeferredRemoteNote_one": "{{count}} 个远程会话将在打开时重启。",
+      "bulkDeferredRemoteNote_other": "{{count}} 个远程会话将在打开时重启。",
+      "bulkQueuedRemote_one": "已将 {{count}} 个远程 Codex 会话加入队列，打开时将使用 {{account}} 重启。",
+      "bulkQueuedRemote_other": "已将 {{count}} 个远程 Codex 会话加入队列，打开时将使用 {{account}} 重启。"
     },
     "recentImages": {
       "pasted": "粘贴的图片",
@@ -27722,7 +27964,11 @@
       },
       "notCheckedCount": "{{count}} 个未检查",
       "notDeletedChildrenChanged": "工作区未删除：打开此对话框期间其子工作区发生了变化。请重试。",
-      "notDeletedChildrenUpdateFailed": "工作区未删除：无法更新其子工作区。请重试。"
+      "notDeletedChildrenUpdateFailed": "工作区未删除：无法更新其子工作区。请重试。",
+      "taskBatchDescription": "从 Topo 中移除这些工作区，并删除其 Git worktree（包括被忽略的文件）。原始仓库和关联文件夹将保留。",
+      "taskDescription": "从磁盘删除此工作区中的所有 worktree（包括被忽略的文件）。原始仓库和关联文件夹将保留。",
+      "taskChanges": "删除前请先提交或储藏（stash）每个仓库中的更改。",
+      "taskUnavailable": "Topo 无法检查每个仓库。请将缺失的检出恢复到原始路径后重试。"
     },
     "archiveTrust": {
       "deletedApproveTitle": "批准 {{repo}} 的归档脚本？",
@@ -28030,7 +28276,8 @@
         "agentNotRun": "Topo 无法运行聊天命名智能体",
         "noAgentAvailable": "此工作区中没有可运行的聊天命名智能体",
         "grokFailed": "Grok 无法为此聊天命名。请尝试重新生成名称",
-        "antigravityFailed": "Antigravity 无法为此聊天命名。请尝试重新生成名称"
+        "antigravityFailed": "Antigravity 无法为此聊天命名。请尝试重新生成名称",
+        "chatNameEmptyAfterSanitization": "生成的聊天名称在清理后为空。"
       }
     }
   },
@@ -28171,6 +28418,9 @@
     "wslMoveInstallHeld": "项目正在移到其 WSL 主机。移动完成后再安装更新",
     "wslMoveUndoInstallHeld": "项目正在从其 WSL 主机移回。完成后再安装更新",
     "failure": {
+      "automaticInstallTerminalBusy": "重启会结束部分终端会话。Topo 会在之后检查更新时重试",
+      "macStagingTimeout": "macOS 仍在准备更新。如果长时间停留在此状态，请退出并重新打开 Topo",
+      "automaticInstallCheckpointFailed": "Topo 无法在重启前保存当前窗口。请重试安装更新",
       "releaseNotReady": "此设备暂时还无法获取更新的版本。请稍后再检查",
       "updateServerUnreachable": "无法连接更新服务器。请几分钟后重试",
       "daemonProtocolDowngrade": "此版本使用的终端服务可能比当前 Topo 更旧，在此安装可能会中断已打开的终端和聊天。如仍要使用，请关闭终端和聊天，退出 Topo，然后从其版本发布页面手动安装",
@@ -28197,14 +28447,17 @@
       "rateLimitedSoonSignedOut": "已达到 GitHub 速率限制。请几分钟后重试，或运行 `gh auth login`，以便 Topo 使用你账户的更高限额",
       "rateLimitedInMinute": "已达到 GitHub 速率限制。请约一分钟后重试",
       "rateLimitedInMinuteSignedOut": "已达到 GitHub 速率限制。请约一分钟后重试，或运行 `gh auth login`，以便 Topo 使用你账户的更高限额",
+      "rateLimitedInMinutes_one": "已达到 GitHub 速率限制。请在约 {{count}} 分钟后重试。",
       "rateLimitedInMinutes_other": "已达到 GitHub 速率限制。请约 {{count}} 分钟后重试",
+      "rateLimitedInMinutesSignedOut_one": "已达到 GitHub 速率限制。请在约 {{count}} 分钟后重试，或运行 `gh auth login` 以使用你账户的更高限额。",
       "rateLimitedInMinutesSignedOut_other": "已达到 GitHub 速率限制。请约 {{count}} 分钟后重试，或运行 `gh auth login`，以便 Topo 使用你账户的更高限额",
       "teamUpdatePolicy": "你的团队管理着 Topo 更新",
-      "automaticInstallCheckpointFailed": "Topo 无法在重启前保存当前窗口。请重试安装更新",
-      "automaticInstallTerminalBusy": "重启会结束部分终端会话。Topo 会在之后检查更新时重试",
-      "macStagingTimeout": "macOS 仍在准备更新。如果长时间停留在此状态，请退出并重新打开 Topo",
-      "rateLimitedInMinutes_one": "已达到 GitHub 速率限制。请在约 {{count}} 分钟后重试。",
-      "rateLimitedInMinutesSignedOut_one": "已达到 GitHub 速率限制。请在约 {{count}} 分钟后重试，或运行 `gh auth login` 以使用你账户的更高限额。"
+      "restartToInstallFailedMac": "无法重启以安装更新。请退出并重新打开 Topo，然后重试。",
+      "installerStartFailed": "无法启动更新安装程序。Topo 将保持打开状态。",
+      "runningInstancesCheckFailed": "无法检查是否有其他正在运行的 Topo 实例。Topo 将保持打开状态，请重试。如果检查持续失败，请关闭其他 Topo 实例和后台 topo serve 服务器，然后退出 Topo，让更新在退出时安装。完成后重新打开 Topo。",
+      "serveRestartPrepareFailed": "无法准备受监管的服务器重启。Topo 将继续运行。",
+      "serveNotSupervised": "此 topo serve 进程并非由支持更新的监管程序启动。请保持其运行，并通过对应的服务管理器更新 Topo。",
+      "serveUpdateIncomplete": "服务器更新未完成：{{reason}}"
     },
     "automatic": {
       "downloading": "正在下载 Topo {{version}}…",
@@ -28272,6 +28525,7 @@
       "observedTime": "上次观察于 {{time}}",
       "retry": "重试",
       "loading": "正在加载终端…",
+      "noLocalTopoPtys": "没有本地 Topo PTY",
       "openNamed": "打开 {{terminal}}",
       "endNamed": "结束 {{terminal}}",
       "endShort": "结束",
@@ -28302,8 +28556,7 @@
       "endCount": "结束 {{count}} 项",
       "notEnded": "未结束",
       "endRefusedCount_one": "无法结束 {{count}} 个终端。",
-      "endRefusedCount_other": "无法结束 {{count}} 个终端。",
-      "noLocalTopoPtys": "没有本地 Topo PTY"
+      "endRefusedCount_other": "无法结束 {{count}} 个终端。"
     },
     "resources": "资源",
     "ptys": "PTY",
@@ -28337,12 +28590,21 @@
     "stale": "已过时",
     "restartLocalMenu": "重启本地守护进程…",
     "noWorkspacesRunning": "没有正在运行的工作区或智能体",
-    "terminalsWithNoTab_other": "{{count}} 个无标签页的终端",
     "endTerminalsWithNoTab_other": "结束 {{count}} 个无标签页的终端",
     "killAllSessionsMenu": "终止所有会话…",
-    "terminalsWithNoTab_one": "{{count}} 个无标签页的终端",
     "endTerminalsWithNoTab_one": "结束 {{count}} 个无标签页的终端",
-    "terminalsNotMeasured_one": "{{count}} 个未测量的终端"
+    "terminalsNotMeasured_one": "{{count}} 个未测量的终端",
+    "cleanup": {
+      "cleanUpAction": "清理",
+      "orphanActiveSub": "正在运行但无打开的标签页",
+      "orphanCount_one": "{{count}} 个孤立终端",
+      "orphanCount_other": "{{count}} 个孤立终端",
+      "orphanEmptySub": "没有孤立终端",
+      "orphanTitle": "孤立终端",
+      "tab": "清理",
+      "workspacesSub": "移除已合并或过时的工作树",
+      "workspacesTitle": "工作区"
+    }
   },
   "browserExtensions": {
     "permission": {
@@ -28481,6 +28743,16 @@
       "removedOne": "已移除 1 个隐藏字符（{{kinds}}）。隐藏字符可能包含你看不到的指令。",
       "removedMany": "已移除 {{count}} 个隐藏字符（{{kinds}}）。隐藏字符可能包含你看不到的指令。",
       "listSeparator": "、"
+    },
+    "attachments": {
+      "upload": {
+        "hostStoppedReceiving": "主机已停止接收该附件。",
+        "connectionChanged": "上传附件期间与主机的连接已更改。",
+        "connectionClosed": "上传附件期间与主机的连接已关闭。",
+        "unexpectedReply": "主机返回了意外的附件上传响应。",
+        "hostRestarted": "上传附件期间主机已重新启动。",
+        "overLimit": "“{{fileName}}”大小为 {{fileSize}}，超过了 {{limit}} 的聊天附件上限"
+      }
     }
   },
   "quitAndStopAllSessions": {
@@ -28748,6 +29020,13 @@
     "useButton": "使用本地构建",
     "cancelButton": "取消"
   },
+  "wslRuntimeRetired": {
+    "hint": "要在 WSL 中运行智能体，请改在对应的 WSL 主机上添加该项目。",
+    "addedTitle": "{{name}} 在 Windows 上运行",
+    "pinnedBody": "Topo 不再在 WSL 中运行存储在 Windows 驱动器上的项目，因此该项目的 Git、终端和智能体都在 Windows 上运行。如果也要在 {{distro}} 中运行智能体，请将该文件夹也添加到 {{distro}}。",
+    "leaveProject": "无法再次选择 WSL；你可以改在对应的 WSL 主机上添加该项目。",
+    "leaveDefault": "无法再次选择 WSL；你可以改在对应的 WSL 主机上添加项目。使用默认设置的项目也会退出 WSL。"
+  },
   "runtime": {
     "health": {
       "local": "本机",
@@ -28763,7 +29042,8 @@
       "setupFailed": "配置失败",
       "provisioning": "预配中",
       "suspended": "已挂起",
-      "waking": "唤醒中"
+      "waking": "唤醒中",
+      "asleep": "已休眠"
     },
     "compat": {
       "compatible": "运行时客户端与服务器兼容",
@@ -29166,7 +29446,9 @@
       "windowsGitWorktrees": "Git for Windows 记录了此项目的部分工作树，WSL 主机上的 Git 无法使用这些记录。选择“Repair”可将工作树改为指向 Linux 路径。无法修复的工作树会按名称列出",
       "windowsGitDir": "Git 文件夹通过 Windows 路径链接，WSL 主机上的 Git 无法解析该路径。这是 Git for Windows 为工作树或独立 Git 文件夹设置的链接。如果是工作树，请在 WSL 中从其主项目运行 git worktree repair，并将工作树文件夹作为参数。如果是独立 Git 文件夹，请将 .git 文件中的路径改为 Linux 路径。然后重新检查",
       "gitUnreadable": "Topo 未能及时读取其 Git 详细信息以进行检查，因此它会保留在此电脑上。请稍后重新检查",
-      "mappedDriveUnverifiable": "Topo 刚才无法确认该项目的驱动器号指向何处。请在 File Explorer 中打开该驱动器，让 Windows 重新连接，然后选择“重新检查”"
+      "mappedDriveUnverifiable": "Topo 刚才无法确认该项目的驱动器号指向何处。请在 File Explorer 中打开该驱动器，让 Windows 重新连接，然后选择“重新检查”",
+      "hostPathConflict": "其文件夹已在 WSL 主机上对应另一个项目，因此保留在此电脑上。请移除其中一个，然后点击“重新检查”。",
+      "movePathDuplicate": "此次移动中的另一个项目使用了相同的文件夹，因此保留在此电脑上。请移除其中一个，然后点击“重新检查”。"
     },
     "reloadToast": {
       "title": "重新加载以完成移动"
@@ -29208,7 +29490,20 @@
         "hostUpdate": "需要先更新主机",
         "attemptsExhausted": "多次尝试后仍未完成"
       },
-      "finishPending": "之前一次到 {{distro}} 主机的移动已在主机上完成。Topo 会在重启时在此处完成它，也可以点击“重新检查”立即完成"
+      "finishPending": "之前一次到 {{distro}} 主机的移动已在主机上完成。Topo 会在重启时在此处完成它，也可以点击“重新检查”立即完成",
+      "pathConflict": "将项目移到 {{distro}} 主机的操作已暂停：{{path}} 已作为另一个项目存在于该主机上。请移除其中一个，然后点击“重新检查”。",
+      "pathConflictUnnamed": "将项目移到 {{distro}} 主机的操作已暂停：有一个项目已作为另一个项目存在于该主机上。请移除其中一个，然后点击“重新检查”。",
+      "autoMovedNotice": "在你离开期间，Topo 已将你的 {{distro}} 项目移至其 WSL 主机。",
+      "autoMovedNoticeDetail": "它们现在会从该主机打开。侧边栏会将它们列在“已移至 WSL 主机”下。",
+      "autoMovedNoticeOk": "确定",
+      "autoStoppedNotice": "Topo 已停止自动移动你的 {{distro}} 项目。",
+      "autoStoppedNoticeDetail": "请在“设置”中检查 {{distro}} 主机，然后选择“重新检查”。",
+      "autoLeftBehindNotice": "部分 {{distro}} 项目留在此电脑上。",
+      "autoMovedNoticeSkipped_one": "{{count}} 个项目留在此电脑上，因为其文件夹已是 WSL 主机上的项目。请移除不需要的副本。如果要保留此电脑上的副本，请先在 {{distro}} 主机上移除该项目，然后在设置中对该主机使用“移动项目”。",
+      "autoMovedNoticeSkipped_other": "{{count}} 个项目留在此电脑上，因为其文件夹已是 WSL 主机上的项目。请移除不需要的副本。如果要保留此电脑上的副本，请先在 {{distro}} 主机上移除该项目，然后在设置中对该主机使用“移动项目”。",
+      "autoMovedNoticeSkippedNamed_one": "{{count}} 个项目留在此电脑上，因为其文件夹已是 WSL 主机上的项目：{{names}}。请移除不需要的副本。如果要保留此电脑上的副本，请先在 {{distro}} 主机上移除该项目，然后在设置中对该主机使用“移动项目”。",
+      "autoMovedNoticeSkippedNamed_other": "{{count}} 个项目留在此电脑上，因为其文件夹已是 WSL 主机上的项目：{{names}}。请移除不需要的副本。如果要保留此电脑上的副本，请先在 {{distro}} 主机上移除该项目，然后在设置中对该主机使用“移动项目”。",
+      "autoMovedNoticeSkippedNamesMore": "{{names}} 及其他 {{others}} 个"
     },
     "bridgePrompt": {
       "label": "将项目移至 {{distro}} 主机",
@@ -29245,7 +29540,12 @@
       "copyCommand": "复制 {{command}}",
       "move": "移到 {{distro}} 主机…",
       "remove": "从 Topo 中移除…",
-      "refusal": "从 Windows 打开的 {{distro}} 项目已离线。请将它们移到 {{distro}} 主机，或从 Topo 中移除。"
+      "refusal": "从 Windows 打开的 {{distro}} 项目已离线。请将它们移到 {{distro}} 主机，或从 Topo 中移除。",
+      "folderTurnOnWhy": "Topo 不再从 Windows 打开 WSL 文件夹。请开启 WSL 主机，然后将这些文件夹工作区移到 {{distro}} 主机以继续使用，或从 Topo 中移除。你的文件会保留在原处。",
+      "turnOnWhy": "Topo 不再从 Windows 打开 WSL 项目。请开启 WSL 主机，然后将此项目移到 {{distro}} 主机以继续使用，或将其从 Topo 中移除。你的文件会保留在原处。",
+      "folderWsl1": "{{distro}} 使用 WSL 1，无法运行 Topo 主机。请先用 {{command}} 转换，然后将这些文件夹工作区移到其主机，或从 Topo 中移除。",
+      "folderPausedWhy": "Topo 不再从 Windows 打开 WSL 文件夹，且移到 WSL 主机目前处于暂停状态。你可以从 Topo 中移除这些文件夹工作区。你的文件会保留在原处。",
+      "pausedWhy": "Topo 不再从 Windows 打开 WSL 项目，且移到 WSL 主机目前处于暂停状态。你可以从 Topo 中移除此项目。你的文件会保留在原处。"
     }
   },
   "automations": {
@@ -29274,6 +29574,7 @@
       "hooksReviewBlocked": "智能体正在等待有人审查新增或更改的钩子（“Hooks need review”）。请打开此次运行，信任这些钩子或将其移除。计划运行会继续进行，待没有待评审的内容后即可成功",
       "agentNeverStarted": "提交提示词后，自动化智能体始终未启动",
       "agentNoCompletion": "自动化智能体未报告完成",
+      "agentInterrupted": "智能体在完成此次运行前被中断",
       "watchTimedOut": "6 小时内未收到完成信号，Topo 已停止监视此次运行",
       "wslDistroStopped": "WSL 发行版 {{distro}} 已停止，因此本次计划运行没有启动它。请启动该发行版或使用“立即运行”；它运行期间，后续运行会照常进行",
       "wslBridgeOffline": "从 Windows 打开的 {{distro}} 项目已离线。请将它们移到 {{distro}} 主机，或从 Topo 中移除。",
@@ -29293,18 +29594,30 @@
         "signIn": "智能体正在等待你登录",
         "prompt": "智能体停在了一个需要你回答的提示处"
       },
-      "agentInterrupted": "智能体在完成此次运行前被中断",
       "botsOff": "设置中已关闭机器人，因此 Topo 跳过了这次运行",
       "botsOffByTeam": "你的团队已关闭 Bots，因此 Topo 跳过了此次运行",
       "botMissing": "运行这个自动化的机器人已不存在",
       "botFolderMissing": "机器人的文件夹已不可用",
       "botPaused": "{{bot}} 已暂停，因此 Topo 跳过了这次运行",
       "earlierRunQueued": "之前的计划运行仍在等待启动，因此 Topo 跳过了这次运行。",
+      "sessionBusy": "会话繁忙",
       "precheckDidNotExit": "预检未在 {{seconds}} 秒内退出。",
       "newWorkspaceDidNotStart": "新工作区及其智能体未在 {{seconds}} 秒内启动。",
       "chatDidNotTakeRun": "智能体的聊天未在 {{seconds}} 秒内接收此运行。",
       "terminalDidNotStart": "智能体的终端未在 {{seconds}} 秒内启动。",
-      "runCancelled": "在 Topo 确认其完成之前已取消。"
+      "runCancelled": "在 Topo 确认其完成之前已取消。",
+      "agentDidNotReceiveQueuedPrompt": "{{agent}} 未收到这条排队中的提示词。请先打开聊天，再重新运行。",
+      "agentCouldNotConfirmPromptOpenChatRunningItAgain": "{{agent}} 无法确认此次运行的提示词。请先打开聊天，再重新运行。",
+      "agentCouldNotConfirmPromptOpenChat": "{{agent}} 无法确认此次运行的提示词。请先打开聊天，再重新运行。",
+      "agentCouldNotConfirmPromptOpenRun": "{{agent}} 无法确认此次运行的提示词。请先打开此次运行，再重试。",
+      "agentInterruptedOpenChat": "{{agent}} 已中断。请打开聊天，或重新运行自动化。",
+      "agentDidNotComplete": "{{agent}} 未完成此次运行。请打开聊天后重试。",
+      "agentDidNotStartSlept": "{{agent}} 未启动（电脑可能进入了睡眠状态或启动超时），因此从未收到此次运行的提示词。请重新运行自动化。",
+      "agentResultNotRecorded": "Topo 在记录此次运行的结果前已重启。请打开 {{agent}} 的聊天查看结束情况。",
+      "agentCommandMissing": "自动化智能体未启动；此主机无法运行其命令（{{missingCommandLine}}）。",
+      "agentNoResultWithin6h": "{{agent}} 在 6 小时内未返回结果。请先打开聊天，再重新运行。",
+      "agentUnconfirmedAfterRestart": "Topo 重启后，{{agent}} 无法确认此次运行。请先打开其工作区，再重新运行。",
+      "agentStoppedReporting": "{{agent}} 已停止上报此次运行的结果。请先打开聊天，再重新运行。"
     },
     "extraAgentArgs": {
       "errors": {
@@ -29802,6 +30115,8 @@
     "allBranches": "所有分支",
     "chosenBranches": "选定分支",
     "searchRefs": "搜索分支和标签",
+    "moreRefs_one": "另外 {{count}} 个分支或标签",
+    "moreRefs_other": "另外 {{count}} 个分支或标签",
     "oldServer": "此服务器的 Topo 版本仅显示当前分支",
     "copyBranch": "复制分支名称",
     "switchWorkspace": "切换到工作区",
@@ -29932,8 +30247,6 @@
       "tab": "文件"
     },
     "upcoming": {
-      "tidyNightAfter": "每晚 {{from}} 之后，或这台电脑唤醒后",
-      "tidyWeekAfter": "每周一次，{{from}} 之后，或这台电脑唤醒后",
       "empty": "在聊天中让 {{name}} 按计划运行任务，或在某件事发生时运行",
       "lookFirst": "首次聊天后开始 · 频率：{{every}}",
       "tidyUp": "整理记忆",
@@ -29950,7 +30263,9 @@
       "every2hWindow": "{{from}}至{{to}}，每 2 小时",
       "twiceDailyAt": "每天两次，{{first}}和{{second}}",
       "morningsAt": "每天早上{{time}}",
-      "weekdays": "工作日，{{schedule}}"
+      "weekdays": "工作日，{{schedule}}",
+      "tidyEveryDayAfter": "每天 {{time}} 之后",
+      "tidyEveryWeekAfter": "每 7 天 {{time}} 之后"
     },
     "palette": {
       "description": "搜索 bots、聊天、终端、工作区、任务、设置和操作",
@@ -30583,7 +30898,7 @@
         "title": "登录以连接",
         "note": "你的浏览器会打开 Google 登录页面。你的 Google 登录信息会保留在此电脑上",
         "warning": "由于这是你刚创建的自有应用，Google 会显示一条警告。请选择“高级”，然后选择“转至 Topo”，并在下一个页面勾选所有复选框",
-        "noteOnHost": "Topo 中对应 {{host}} 的浏览器会打开 Google 登录页面。你的 Google 登录信息会保留在 {{host}} 上"
+        "noteOnHost": "你的浏览器会打开 Google 登录页面。你的 Google 登录信息会保留在 {{host}} 上"
       },
       "connected": {
         "heading": "Google 已连接",
@@ -30811,7 +31126,8 @@
       "searchAdded": "搜索已添加的应用",
       "setUp": "设置",
       "setUpNamed": "设置 {{name}}",
-      "couldNotConnect": "无法连接 {{app}}"
+      "couldNotConnect": "无法连接 {{app}}",
+      "startupFailedTag": "失败"
     },
     "row": {
       "paused": "已暂停",
@@ -31229,7 +31545,9 @@
         "skipQuestion": "跳过此问题",
         "answered": "已回答",
         "answeredCount": "已回答 {{count}}/{{total}}",
-        "change": "更改"
+        "change": "更改",
+        "gotIt": "知道了",
+        "navigateTip": "导航"
       },
       "readMoreClosedFailed": "无法读取更多已关闭的条目",
       "wait": {
@@ -31900,8 +32218,6 @@
       "createBotToConnect": "请在 {{host}} 上创建 bot 以连接此项。",
       "botWorkspaceUnavailable": "此智能体的工作区目前在这里不可用，因此无法在其中打开该页面",
       "signIn": {
-        "waitingFirst": "请在 Topo 中 {{host}} 的浏览器里，登录 {{host}} 应使用的 Topo 账户。请确认页面显示 {{code}}",
-        "waiting": "请在 Topo 中 {{host}} 的浏览器里批准。请确认页面显示 {{code}}",
         "copied": "已复制链接",
         "copyLink": "复制链接",
         "cancel": "取消",
@@ -31946,12 +32262,6 @@
       "toolsMore": "另有 {{count}} 个来自 {{agent}}",
       "onlyYou": "仅你"
     },
-    "newHomeChat": {
-      "action": "新的主聊天",
-      "hint": "重新开始",
-      "title": "开始新的主聊天？",
-      "description": "{{name}} 会保留其灵魂与记忆，但不会保留此对话"
-    },
     "waits": {
       "cancel": "取消",
       "cancelNamed": "取消等待 {{name}}",
@@ -31964,7 +32274,6 @@
         "stop": "停止将 {{name}} 添加到 {{service}}"
       }
     },
-    "sideChatsWith": "与 {{name}} 的支线聊天",
     "groups": {
       "needsYou": "· 需要你",
       "stopCouldNotBeConfirmed": "无法确认是否已停止",
@@ -32046,7 +32355,12 @@
         "emptyBots": "没有来自 {{names}} 的事项",
         "emptyTitle": "此群组还没有事项",
         "filterNamed": "筛选事项，当前筛选：{{filter}}",
-        "filterBot": "Bot"
+        "filterBot": "Bot",
+        "filterShow": "显示来自以下位置的项目",
+        "filterEverywhere": "所有位置",
+        "allClearInGroup": "{{group}} 中暂无事项需要你",
+        "showEverywhere": "显示所有位置",
+        "sourceBotSettings": "Bot 设置"
       },
       "panel": {
         "membersMore": "成员：{{names}} 及另外 {{count}} 个",
@@ -32060,7 +32374,9 @@
       "starting": "正在启动…",
       "notStarted": "尚未启动",
       "renameThreadNeedsHostUpdate": "需要先更新 {{host}} 上的 Topo，才能重命名话题",
-      "pickLocalBot": "选择本机上的机器人"
+      "pickLocalBot": "选择本机上的机器人",
+      "claimWindowFailed": "无法将此分组添加到此窗口。",
+      "attachmentsHostUnreachable": "无法连接到 {{host}}。请检查它是否在线且已连接，然后重试。"
     },
     "settingsView": {
       "project": "项目",
@@ -32112,8 +32428,8 @@
         "mornings": "每天早上"
       },
       "tidyUpShort": {
-        "night": "每晚",
-        "week": "每周"
+        "day": "每天",
+        "sevenDays": "每 7 天"
       },
       "youAndOthers_other": "你和另外 {{count}} 人",
       "shareAction": "分享",
@@ -32144,7 +32460,6 @@
       "webhooksNotReaching": "Topo Cloud 无法连接到 {{name}}，因此暂时无法创建 Webhook",
       "discord": "Discord 通过 Topo Cloud 连接。请登录 Topo 以继续。"
     },
-    "newAgentChat": "新的 {{agent}} 聊天",
     "newChatWithAgent": "与 {{name}} 的新聊天 · {{agent}}",
     "webhooks": {
       "hookCount": "{{count}} 个 Webhook",
@@ -32363,6 +32678,7 @@
       "hideShared": "隐藏共享智能体",
       "hideSleepingBots": "隐藏休眠的机器人",
       "noneMatch": "没有符合这些筛选条件的机器人。",
+      "hidePoppedOut": "隐藏已弹出到独立窗口的 bots",
       "viewAs": "查看方式",
       "layoutList": "列表",
       "layoutGrid": "网格"
@@ -32596,6 +32912,7 @@
       "back": "返回",
       "update": "更新 {{bot}}",
       "copyMessage": "复制消息",
+      "copyFailed": "复制消息失败",
       "dropHint": "拖放到这里，或",
       "chooseFolder": "选择文件夹…",
       "replyPlaceholder": "如果它写了回复，请粘贴在这里",
@@ -32913,7 +33230,13 @@
       "fullWorkspace": "未添加任何人：添加 {{names}} 将超过此工作区最多 {{count}} 人的上限",
       "hostAccount": "{{host}} 的账户",
       "caption": "谁可以提问",
-      "addPeople": "添加人员"
+      "addPeople": "添加人员",
+      "onlyMe": "仅自己",
+      "removeAll": "全部移除",
+      "removeAllPrompt": "确定移除全部 {{count}} 人？",
+      "removeAllPrompt_one": "确定移除全部 {{count}} 人？",
+      "removeAllPrompt_other": "确定移除全部 {{count}} 人？",
+      "showLess": "收起"
     },
     "workspaces": {
       "showMore": "再显示 {{count}} 个",
@@ -32932,7 +33255,10 @@
       "howToAsk": "提问方式",
       "titleSeparator": " · ",
       "removeFrom": "从 {{place}} 移除…",
-      "actions": "{{name}} 操作"
+      "actions": "{{name}} 操作",
+      "reconnecting": "正在重新连接…",
+      "credentialsUnreadable": "无法读取凭据",
+      "failedToStart": "启动失败"
     },
     "errors": {
       "nameTaken": "已有其他 bot 使用此名称",
@@ -33236,7 +33562,8 @@
       "accessAsked": "{{person}} 请求使用 {{bot}}",
       "webhookNeedsLook": "{{bot}} 的 Webhook 需要查看",
       "webhookRefusals": "“{{automation}}”在过去 10 分钟内拒绝了 {{refused}} 次调用。如果这些调用不在预期内，请暂停它",
-      "webhookHourlyCap": "“{{automation}}”已达到每小时 {{limit}} 次运行的上限，其余调用会排队等待。要停止它们，请暂停它"
+      "webhookHourlyCap": "“{{automation}}”已达到每小时 {{limit}} 次运行的上限，其余调用会排队等待。要停止它们，请暂停它",
+      "notDelivered": "“{{automation}}”未能送达结果"
     },
     "tools": {
       "pasteInvalid": "粘贴的内容无效",
@@ -33515,7 +33842,11 @@
         "tokenRejected": "令牌被拒绝",
         "privacyOn": "群组隐私模式已开启",
         "finishSetup": "完成设置",
-        "waitingForPairCode": "正在等待配对码"
+        "waitingForPairCode": "正在等待配对码",
+        "diagnosticsCopyFailed": "无法将诊断信息复制到剪贴板",
+        "setUpAgain": "重新设置",
+        "credentialsUnreadableDetail": "无法读取 {{host}} 上已保存的 Telegram 凭据。它们可能是由另一个 Topo 副本保存的。重新设置会替换此处所有智能体已保存的 Telegram bots。",
+        "hostStartFailedDetail": "无法在 {{host}} 上启动 Telegram。请检查文件权限或重启 Topo。"
       },
       "whoCanAsk": {
         "loadFailed": "无法从 Telegram 加载用户列表。请重试。",
@@ -33530,10 +33861,8 @@
     "lark": {
       "setup": {
         "isIn": "{{name}} 已接入 {{service}}",
-        "pendingTitle": "等待管理员审批",
-        "pendingBody": "{{org}} 需要 {{service}} 管理员批准 {{name}} 的群消息权限，之后才能读取未 @ 提及的讨论串回复。",
-        "pendingDetail": "应用启用后，私信和 <code>@{{name}}</code> 提及即可使用。管理员批准后，无需 <code>@{{name}}</code> 的后续回复也会自动生效。",
-        "pendingStatus": "正在等待 {{org}} 中的审批…",
+        "pendingMentionOnly": "私信和 <code>@{{name}}</code> 提及现在即可使用（在群组中每次跟进需再次 @ 提及）。",
+        "pendingOptionalAdmin": "可选：组织管理员可在此批准讨论串跟进权限。",
         "copyAdminLink": "复制管理员审批链接",
         "checkAgain": "重新检查",
         "useQrInstead": "改用二维码",
@@ -33553,15 +33882,21 @@
         "disconnectTitle": "断开 {{service}} 连接？",
         "disconnectDescription": "这会从此主机移除 {{name}} 的 {{service}} 应用，以便你连接其他账户。",
         "disconnectConfirm": "断开连接",
-        "yourOrg": "你的组织",
         "tryItDmExample": "总结今天的部署情况",
         "tryItGroupExample": "@{{name}} 检查预发环境日志",
         "connectBotTitle": "将 {{name}} 连接到 {{service}}",
         "scanLead": "使用 {{service}} 应用扫码，或在浏览器中打开。",
-        "linkExpiredLead": "链接已过期，",
-        "getNewLink": "获取新链接",
         "waitingShort": "正在等待扫码…",
-        "copyLink": "复制链接"
+        "copyLink": "复制链接",
+        "getNewCode": "获取新二维码",
+        "linkExpired": "链接已过期。",
+        "waitingCountdown": "正在等待扫码 · {{time}} 后过期",
+        "updateCredentialsTitle": "更新 {{service}} 凭据",
+        "pendingTitle": "等待管理员审批",
+        "pendingDetail": "应用启用后，私信和 <code>@{{name}}</code> 提及即可使用。管理员批准后，无需 <code>@{{name}}</code> 的后续回复也会自动生效。",
+        "pendingStatus": "正在等待 {{org}} 中的审批…",
+        "yourOrg": "你的组织",
+        "pendingEnableBody": "{{org}} 需要 {{service}} 管理员先启用 {{name}}，之后大家才能给它发消息。"
       },
       "service": {
         "feishu": "飞书",
@@ -33582,7 +33917,10 @@
         "connect": "连接",
         "copyPairingCode": "复制配对消息",
         "appIdPlaceholder": "cli_…",
-        "pairingPrompt": "在 {{service}} 中私信将此消息发送给 {{name}}，以便 Topo 确认你拥有该应用。"
+        "pairingPrompt": "在 {{service}} 中私信将此消息发送给 {{name}}，以便 Topo 确认你拥有该应用。",
+        "updateStorageNote": "保存在 {{host}} 上，绝不会发送到 Topo Cloud。",
+        "saveAndReconnect": "保存并重新连接",
+        "updateSecretTail": "→ <strong>凭证与基础信息</strong>，然后将新的 <strong>App Secret</strong> 粘贴到下方。如需改用其他应用，请移除此连接器后重新设置。"
       },
       "manualFinish": {
         "title": "在 {{service}} 中完成设置",
@@ -33607,7 +33945,9 @@
       "error": {
         "generic": "无法连接到 {{service}}。请重试或手动设置。",
         "invalidCredentials": "{{service}} 未接受这些凭据。请检查 App ID、App Secret 和地区。",
-        "denied": "已在 {{service}} 中取消登录。请重新扫码或手动设置。"
+        "denied": "已在 {{service}} 中取消登录。请重新扫码或手动设置。",
+        "qrDenied": "已在 {{service}} 中取消登录。",
+        "qrGeneric": "无法连接到 {{service}}。"
       },
       "whoCanAsk": {
         "searchIn": "搜索 {{org}} 中的用户",
@@ -33624,8 +33964,9 @@
         "removeNote": "移除后会停止来自 {{service}} 的新任务，并清除 {{host}} 上的凭据。这不会删除 {{service}} 中的应用。",
         "removeConfirm": "移除",
         "howToAsk": "私信 <code>{{name}}</code>，或在群组中提及 <code>@{{name}}</code> 以开启讨论串。在同一讨论串中回复即可继续对话。",
-        "pendingAdmin": "等待管理员审批",
-        "pendingAdminDetail": "{{org}} 的组织管理员必须先批准群消息权限，{{name}} 才能在没有 <code>@{{name}}</code> 的情况下跟进回复。",
+        "howToAskMentionOnly": "私信 <code>{{name}}</code>，或在群组中提及 <code>@{{name}}</code>（每次跟进需再次 @ 提及）。",
+        "adminLinkCopied": "管理员审批链接已复制到剪贴板",
+        "adminLinkCopyFailed": "无法复制管理员审批链接",
         "appSettings": "{{service}} 应用设置",
         "exportDiagnostics": "导出诊断信息",
         "listensLocal": "在 {{host}} 处于唤醒状态时监听。",
@@ -33636,8 +33977,133 @@
         "checkFailed": "无法检查 {{service}} 审批状态。",
         "diagnosticsFailed": "无法导出 {{service}} 诊断信息。",
         "diagnosticsCopyFailed": "无法将诊断信息复制到剪贴板",
-        "removeFailed": "无法移除 {{service}}。请重试。"
+        "removeFailed": "无法移除 {{service}}。请重试。",
+        "updateCredentials": "更新凭据",
+        "failedDetail": "{{service}} 拒绝了已保存的凭据。应用可能已被删除，或其 App Secret 已更改。",
+        "disconnectedRetrying": "已断开，正在重试",
+        "credentialsUnreadableDetail": "无法读取 {{host}} 上已保存的 {{service}} 凭据。它们可能是由另一个 Topo 副本保存的。重新设置会替换此处所有智能体已保存的 {{service}} 应用。",
+        "hostStartFailedDetail": "无法在 {{host}} 上启动 {{service}}。请检查文件权限或重启 Topo。",
+        "appNotEnabled": "应用未启用",
+        "appNotEnabledDetail": "{{org}} 的管理员需要先启用 {{name}}，私聊或 <code>@{{name}}</code> 提及才能生效。"
       }
+    },
+    "windowMenu": {
+      "busy": "bot 正在窗口间移动。",
+      "notFound": "bot 已不可用。",
+      "failed": "无法在新窗口中打开 bot。",
+      "moveBackFailed": "无法将 bot 移回主窗口。",
+      "moveBackToMainWindow": "移回主窗口",
+      "openCountInNewWindow_one": "在新窗口中打开 {{count}} 个 bot",
+      "openCountInNewWindow_other": "在新窗口中打开 {{count}} 个 bot"
+    },
+    "batchMenu": {
+      "pauseDisabled": "暂停 bots",
+      "pauseCount_one": "暂停 {{count}} 个 bot",
+      "pauseCount_other": "暂停 {{count}} 个 bot",
+      "resumeCount_one": "恢复 {{count}} 个 bot",
+      "resumeCount_other": "恢复 {{count}} 个 bot",
+      "markCountRead": "将 {{count}} 项标为已读",
+      "markCountUnread": "将 {{count}} 项标为未读",
+      "deleteDisabled": "删除 bots…",
+      "deleteCount_one": "删除 {{count}} 个 bot…",
+      "deleteCount_other": "删除 {{count}} 个 bot…",
+      "deleteTitle_one": "删除 {{count}} 个 bot？",
+      "deleteTitle_other": "删除 {{count}} 个 bot？",
+      "deleteDescription": "它们的文件夹会保留在磁盘上，其中包含灵魂与记忆：{{names}}。",
+      "deleteConfirm_one": "删除 {{count}} 个 bot",
+      "deleteConfirm_other": "删除 {{count}} 个 bot",
+      "andMore": "{{names}} 及另外 {{count}} 个"
+    },
+    "sideChats": "支线聊天",
+    "imessage": {
+      "description": "在 Mac 上通过 iMessage 聊天。",
+      "name": "iMessage",
+      "settings": "打开设置",
+      "disk": "完全磁盘访问权限",
+      "diskHint": "这会授予广泛的文件访问权限。Topo 仅以只读方式打开“信息”数据库。",
+      "automation": "“信息”自动化",
+      "send": "允许 Topo 请求“信息”发送回复。",
+      "allow": "允许“信息”",
+      "restartHint": "如果你已经允许 Topo，请重启以应用更改。",
+      "restart": "重启 Topo",
+      "unsure": "打开“信息”并使用已验证的 iMessage 电子邮件地址登录。",
+      "pick": "选择 iMessage 地址",
+      "owner": "你的 iMessage 电话号码或电子邮件",
+      "risk": "自动化可能会使此账户面临风险。允许的消息可能会发送给你的模型提供商。",
+      "details": "权限与限制",
+      "limits": "完全磁盘访问权限也涵盖其他文件。“信息”自动化可以以你的名义发送消息。Topo 会保留聊天记录并将消息 ID 跟踪七天。仅支持单个私聊对话中的文本。",
+      "done": "{{name}} 已接入 iMessage",
+      "title": "连接 iMessage",
+      "access": "允许访问“信息”",
+      "personal": "你的 Apple 账户",
+      "selfHint": "给自己发消息。来自你地址的回复会以 [{{name}}] 开头。",
+      "separate": "独立的 Apple 账户",
+      "separateHint": "{{name}} 使用自己的地址回复。需要另一位 Mac 用户或另一台 Mac。",
+      "host": "用于 {{host}} 上的 {{name}}",
+      "mac": "这台 Mac",
+      "closed": "在这台 Mac 上打开“信息”，然后返回 Topo。",
+      "signIn": "在 {{host}} 上以 {{name}} 身份登录“信息”。",
+      "local": "请在 {{host}} 上完成。",
+      "inUse": "已在这台 Mac 上连接。",
+      "missing": "在“信息”中向 {{login}} 给自己发一条消息，然后重试。",
+      "claim": "请在五分钟内在“信息”中从 {{owner}} 向 {{login}} 发送此验证码。",
+      "copy": "复制验证码",
+      "expired": "此验证码已失效。",
+      "ready": "从 {{owner}} 向 {{login}} 发送消息。",
+      "try": "向 {{login}} 给自己发消息。试试“这次编译怎么样了？”",
+      "awake": "保持 {{host}} 处于唤醒状态并维持此登录。",
+      "error": "无法在这台 Mac 上验证“信息”。请打开“信息”后重试。",
+      "disconnect": "断开连接",
+      "finish": "完成",
+      "close": "关闭",
+      "continue": "继续",
+      "retry": "重试",
+      "connect": "连接",
+      "paused": "已暂停",
+      "problemAccount": "“信息”正在使用其他账户。",
+      "problemChat": "“信息”聊天不再匹配。",
+      "problemDatabase": "“信息”数据库已更改。",
+      "problemNotReady": "“信息”尚未就绪。",
+      "pauseHint": "{{name}} 不会回复暂停期间发送的消息。",
+      "resume": "继续",
+      "needsPermission": "需要权限",
+      "permissionHint": "{{name}} 需要访问 {{host}} 上的“信息”才能读取和回复。",
+      "grant": "允许访问",
+      "uncertain": "某条回复可能未送达。继续前请检查“信息”。",
+      "signedOut": "已退出登录",
+      "open": "打开“信息”",
+      "remove": "移除 iMessage…",
+      "removeTitle": "移除 iMessage？",
+      "removeHint": "{{name}} 将停止在 {{host}} 上读取和回复。你的消息仍保留在“信息”中。",
+      "removeConfirm": "移除",
+      "actionError": "无法更新 iMessage。请重试。",
+      "openIn": "在“信息”中打开",
+      "pause": "暂停",
+      "message": "给 {{name}} 发消息：",
+      "messageSelf": "给自己发消息：",
+      "address": "<code>{{address}}</code>",
+      "copyAddress": "复制地址",
+      "prefix": "回复将以 <code>[{{name}}]</code> 开头。",
+      "loginActive": "保持 {{host}} 处于唤醒状态，并维持 {{name}} 的 Mac 登录状态。",
+      "listens": "在 {{host}} 处于唤醒状态时监听。",
+      "ownerPlaceholder": "+1 415 555 0123 或 maya@example.com",
+      "invalidOwner": "请输入电子邮件地址，或带 + 和国家/地区代码的电话号码。",
+      "sameOwner": "请使用与这台 Mac 上账户不同的地址。"
+    },
+    "homeAgentSwitch": {
+      "continuesOn": "此主聊天将使用本机上的 {{agent}} 账户，在 {model} 上继续",
+      "changes": "变更内容",
+      "default": "成为该 bot 在自动化、新 Slack 话题、巡视、记忆维护和新支线聊天中的默认智能体",
+      "staysSame": "保持不变",
+      "kept": "当前对话、记忆、技能、工具和事项",
+      "others": "其他聊天和 Slack 话题仍保留各自的智能体",
+      "continuesOnRemote": "此主聊天将使用其所在电脑的 {{agent}} 账户，在 {model} 上继续",
+      "title": "将 {{name}} 切换到 {{agent}}？",
+      "action": "切换到 {{agent}}"
+    },
+    "chatAgentSwitch": {
+      "thisChatOnly": "仅限此聊天",
+      "defaultStays": "{{name}} 的默认智能体仍为 {{agent}}。如需更改，请在主聊天中切换。"
     }
   },
   "speechModelUpdate": {
@@ -33784,7 +34250,15 @@
       "newPrompt": "新提示词：“{{prompt}}”",
       "unknownProject": "未知项目",
       "automationNewWorkspaces": "自动化 {{id}}：按 {{schedule}} 运行，每次都在 {{project}} 中新建工作区",
-      "automationInWorkspace": "自动化 {{id}}：在 {{project}} / {{workspace}} 中按 {{schedule}} 运行"
+      "automationInWorkspace": "自动化 {{id}}：在 {{project}} / {{workspace}} 中按 {{schedule}} 运行",
+      "field": {
+        "enabled": "启用状态",
+        "name": "名称",
+        "prompt": "提示词",
+        "schedule": "计划",
+        "timezone": "时区"
+      },
+      "fieldListSeparator": "、"
     },
     "catalog": {
       "managedByTeam": "由你的团队管理",
@@ -33849,6 +34323,9 @@
       "featureOff": "已关闭",
       "turnOn": "已关闭，显示它即可重新开启",
       "moreOptions": "更多选项"
+    },
+    "createEntry": {
+      "outsideGit": "在 Git 外创建"
     }
   },
   "emulatorPane": {
@@ -33915,13 +34392,32 @@
     "pluginsDisabledCount_one": "{{count}} 个社区翻译需要启用插件。"
   },
   "agentCliUpdate": {
+    "managedStatus": "受管理",
+    "outdated": "版本过旧",
+    "allMachines": "所有已连接的计算机",
+    "mixed": "混合",
+    "none": "没有可编辑的计算机",
+    "older": "请更新服务器以更改设置",
+    "offline": "离线",
+    "unconfirmed": "未确认",
+    "loading": "加载中…",
+    "choose": "选择…",
+    "automaticHelp": "在会话之间更新支持的 CLI",
+    "veto": "{{host}} 无法使用自动更新",
+    "saved": "已保存",
+    "unchanged": "未更改",
+    "saving": "正在保存 {{done}} / {{total}}…",
+    "offHelp": "Topo 将不再检查 CLI 更新",
+    "remind": "更新提醒",
+    "remindHelp": "有可用更新时提醒",
+    "auto": "自动更新",
+    "policy": "更新由团队管理",
+    "invite": "自动更新智能体 CLI？",
+    "keep": "保留提醒",
     "updating": "正在更新…",
     "tryAgain": "重试",
     "update": "更新",
     "versions": "{{installed}} → {{latest}}",
-    "modelRequiresClaude": "需要 Claude Code CLI {{version}} 或更高版本",
-    "modelRequiresCodex": "需要 Codex CLI {{version}} 或更高版本",
-    "modelRequires": "需要 {{product}} {{version}} 或更高版本",
     "claudeProduct": "Claude Code",
     "codexProduct": "Codex CLI",
     "grokProduct": "Grok Build",
@@ -33945,13 +34441,10 @@
     "commandCopied": "命令已复制",
     "commandNotCopied": "无法复制命令",
     "copyCommand": "复制",
-    "manualHint": "在终端中运行：",
     "noOutput": "该命令没有任何输出",
-    "updateAll": "全部更新",
     "thisComputer": "此电脑",
     "statusUpdating": "正在更新 CLI",
     "statusCount_other": "{{count}} 个 CLI 更新",
-    "failedButton": "更新失败",
     "failedChip": "更新失败",
     "failedChipLabel": "更新失败：查看错误",
     "failedChipTooltip": "更新失败，点击查看详情",
@@ -33959,7 +34452,6 @@
     "failedDescription": "Topo 在 <strong>{{host}}</strong> 上运行了 <code>{{command}}</code>，以将你的 {{product}} 从 <strong>{{installedVersion}}</strong> 更新到 <strong>{{latestVersion}}</strong>，但运行失败",
     "failedDescriptionNoCommand": "Topo 无法更新你在 <strong>{{host}}</strong> 上的 {{product}}",
     "cardLabel": "智能体 CLI 更新",
-    "cardLater": "稍后",
     "copied": "已复制",
     "hideList": "收起列表",
     "manualSection": "需手动更新",
@@ -33978,12 +34470,38 @@
     "toastUpdating_one": "正在更新第 {{current}} / {{count}} 个 CLI",
     "toastDone_one": "已更新 {{count}} 个 CLI",
     "toastFailedCount_one": "{{count}} 个更新失败",
-    "sectionHeading": "CLI",
     "failedStatus": "失败",
     "cliOnHost": "{{host}} 上的 {{cli}}",
     "openInstructions": "打开更新说明",
     "open": "打开",
-    "updateInstructions": "更新说明："
+    "updateInstructions": "更新说明：",
+    "waiting": "正在等待团队策略",
+    "managed": "由团队管理",
+    "modelSectionRequires": "需要 {{product}} {{version}}+",
+    "modelSectionSwitchTarget": "切换到 {{target}}",
+    "modelSectionChannelLag": "需要 {{product}} {{version}}+（通道 v{{latest}}）",
+    "retry": "重试",
+    "allUpToDate": "所有 CLI 均为最新",
+    "dismiss": "关闭",
+    "dismissShortcut": "关闭 (Esc)",
+    "hideCommand": "隐藏命令",
+    "hideInstructions": "隐藏说明",
+    "machinesCount": "{{count}} 台计算机",
+    "machinesCount_one": "{{count}} 台计算机",
+    "machinesCount_other": "{{count}} 台计算机",
+    "popoverTitle": "CLI 更新",
+    "retryFailedCount": "重试失败项 ({{count}})",
+    "retryFailedCount_one": "重试失败项 ({{count}})",
+    "retryFailedCount_other": "重试失败项 ({{count}})",
+    "runInTerminal": "在终端中运行",
+    "runInTerminalWithVersion": "在终端中运行 ({{versions}})",
+    "showCommand": "显示命令",
+    "showErrorDetails": "显示错误详情",
+    "showInstructions": "显示说明",
+    "updateAllCount": "全部更新 ({{count}})",
+    "updateAllCount_one": "全部更新 ({{count}})",
+    "updateAllCount_other": "全部更新 ({{count}})",
+    "updateFailedFallback": "更新失败。"
   },
   "backgroundWorkerPaused": {
     "title": "部分后台任务因反复崩溃已暂停",
@@ -34146,6 +34664,11 @@
     },
     "plugins": {
       "unavailableOnPage": "在此页面不可用"
+    },
+    "usage": {
+      "blockedUntilReset": "已阻止，{{window}} 限额将在 {{duration}} 后重置",
+      "blockedUntilResetUnknown": "已阻止，直到 {{window}} 限额重置",
+      "cursorModelsPool": "Cursor 模型"
     }
   },
   "workspaceCleanup": {
@@ -34184,7 +34707,12 @@
       "title": "成员基准分支（{{count}}）",
       "overrideCount": "已覆盖 {{count}} 项",
       "usingDefaults": "项目默认",
-      "memberInputAria": "{{name}} 的基准分支"
+      "memberInputAria": "{{name}} 的基准分支",
+      "choose": "仓库",
+      "include": "包含 {{name}}",
+      "selected": "{{count}} / {{total}}",
+      "selected_one": "{{count}} / {{total}}",
+      "selected_other": "{{count}} / {{total}}"
     }
   },
   "orchestration": {
@@ -34196,7 +34724,12 @@
   "hosts": {
     "relayedWsl": {
       "label": "{{machine}} 上的 {{distro}}",
-      "needsUpdate": "更新 {{distro}} 上的 Topo 才能在此打开其项目"
+      "needsUpdate": "更新 {{distro}} 上的 Topo 才能在此打开其项目",
+      "asleep": "在 {{machine}} 上休眠",
+      "asleepShort": "已休眠",
+      "wake": "唤醒",
+      "wakeFailed": "无法唤醒 {{machine}} 上的 {{distro}}。请在 {{machine}} 上的 Topo 中检查。",
+      "stopped": "已停止。请在 {{machine}} 上的 Topo 中启动"
     }
   },
   "shell": {
@@ -34214,6 +34747,178 @@
       "detail": "重新打开 Topo 以完成。",
       "switchedTitle": "已切换配置文件",
       "movedTitle": "已移动项目"
+    },
+    "managedPolicy": {
+      "errors": {
+        "allowedOrgIdsWithoutSignIn": "当 requireSignIn 为 false 时，无法设置 allowedOrgIds。",
+        "invalidAllowedOrgIds": "托管策略中的 allowedOrgIds 值无效。",
+        "invalidDisableTelemetry": "托管策略中的 disableTelemetry 值无效。",
+        "invalidOfflineGraceHours": "offlineGraceHours 必须是 1 到 {{max}} 之间的整数。",
+        "invalidRequireSignIn": "托管策略中的 requireSignIn 值无效。",
+        "invalidSsoDomainHint": "托管策略中的 ssoDomainHint 值无效。",
+        "notObject": "托管策略必须是 JSON 对象或字典。"
+      }
+    }
+  },
+  "pullRequestTab": {
+    "openAction": "打开拉取请求",
+    "title": "拉取请求"
+  },
+  "relayedWsl": {
+    "errors": {
+      "computerDisconnected": "运行此 WSL 主机的电脑已断开连接。",
+      "computerNeedsUpdate": "运行此 WSL 主机的电脑需要更新 Topo 才能从此处打开。",
+      "computerNotConnected": "运行此 WSL 主机的电脑未连接。请重新连接后重试。",
+      "updateFromHostComputer": "请在运行此 WSL 主机的电脑上通过 Topo 更新它。",
+      "machineCantReach": "{{machine}} 目前无法访问此 WSL 主机。如果它已停止，请在 {{machine}} 的 Topo 中启动它，然后重试。",
+      "stillStarting": "{{machine}} 上的 WSL 主机仍在启动。请稍后重试。"
+    }
+  },
+  "installedBundleReplaced": {
+    "title": "磁盘上的 Topo 已更新",
+    "message": "Topo 在运行期间已在此电脑上更新。",
+    "detailWithVersions": "当前已安装版本 {{installedVersion}}，但此窗口仍在运行 {{runningVersion}}。在重启 Topo 之前，部分面板和文件可能无法打开。",
+    "detail": "已安装的文件与此窗口正在运行的构建不再匹配。在重启 Topo 之前，部分面板和文件可能无法打开。",
+    "restart": "重启 Topo",
+    "later": "稍后"
+  },
+  "sidebarPill": {
+    "avail": "Topo 更新",
+    "details": "详情",
+    "dl": "正在下载 {{p}}%",
+    "topoFail": "Topo 更新失败",
+    "prep": "正在准备…",
+    "ready": "Topo 已就绪",
+    "readyTitle": "Topo v{{v}} 已就绪",
+    "restart": "重启"
+  },
+  "window": {
+    "workspaceHeader": {
+      "moveBack": "移回",
+      "moveBackToMain": "移回主窗口",
+      "moveBackToProject": "移回项目窗口",
+      "moveBackToBot": "移回 bot 窗口"
+    },
+    "tabHeader": {
+      "moveBackTo": "移回 {{window}}",
+      "showWindow": "显示 {{window}}"
+    },
+    "split": {
+      "allTabsElsewhere": "所有标签页都在其他窗口中"
+    },
+    "ownership": {
+      "showAction": "显示",
+      "moveFailedTitle": "无法将工作区移至窗口",
+      "reparentedTitle": "{{name}} 已随其父项移至 {{window}}",
+      "moveFailedNoActiveWorkspace": "请先选择一个工作区，再将其移至新窗口",
+      "moveFailedArchived": "已归档的工作区无法在新窗口中打开"
+    }
+  },
+  "ownership": {
+    "createdElsewhere": {
+      "title": "{{name}} 已在 {{window}} 中创建",
+      "projectDescription": "{{project}} 位于其独立窗口中。",
+      "show": "显示",
+      "openWindow": "打开 {{window}}",
+      "agentLaunchFailedTitle": "无法在 {{window}} 中启动智能体",
+      "agentLaunchFailedWithReason": "{{name}} 已创建，但智能体未能启动：{{reason}}",
+      "agentLaunchFailedDescription": "{{name}} 已创建，但智能体未能启动。请打开该窗口手动启动智能体。",
+      "agentLaunchTimedOutTitle": "等待 {{window}} 超时",
+      "agentLaunchTimedOutDescription": "{{name}} 已创建，但 {{window}} 未确认智能体已启动。再次启动前请先打开 {{window}} 确认。",
+      "promptCopied": "提示词已复制到剪贴板",
+      "copyPrompt": "复制提示词",
+      "launchUnavailable": "无法跨窗口启动智能体。",
+      "launchFailedFallback": "无法在所属窗口中启动智能体。"
+    },
+    "launchAgent": {
+      "workspaceMissing": "在所属窗口中未找到该工作区。"
+    }
+  },
+  "floatingTerminal": {
+    "claimFailed": "无法将浮动终端移至此窗口。"
+  },
+  "tabWindow": {
+    "moveToNewWindow": "移至新窗口",
+    "moveToWindow": "移至窗口",
+    "moveGroupToNewWindow": "将分组移至新窗口",
+    "moveGroupToWindow": "将分组移至窗口",
+    "busy": "此工作区正在窗口间移动。",
+    "notFound": "此标签页已关闭。",
+    "failed": "无法移至该窗口。",
+    "showWindow": "显示窗口",
+    "moveBack": "移回",
+    "moveBackFailed": "无法将这些标签页移回。",
+    "chip_one": "{{count}} 个标签页在 {{window}} 中",
+    "chip_other": "{{count}} 个标签页在 {{window}} 中",
+    "hostOutdated": "请更新此工作区所在服务器上的 Topo，以便在窗口间移动其标签页。"
+  },
+  "agentOptions": {
+    "modelDescription": {
+      "claudeFable": "能力最强，适合最困难、耗时最长的任务",
+      "claudeHaiku": "速度最快，适合快速回答",
+      "claudeOpus": "最适合日常复杂任务",
+      "claudeSonnet": "高效处理日常例行任务",
+      "grok45": "较早期的 xAI 前沿模型",
+      "grok46": "xAI 的上一代前沿模型",
+      "grok47": "xAI 最新的前沿模型"
+    }
+  },
+  "executionHost": {
+    "detail": {
+      "wslHost": "WSL 主机"
+    }
+  },
+  "hostCopy": {
+    "transcriptUnavailable": "无法获取对话记录",
+    "mcpServerRemoved": "Topo 已移除此服务器。你的下一条消息将在不含此服务器的情况下重启聊天。",
+    "skillSourceRepo": "仓库 {{name}}",
+    "skillSourceClaudePlugin": "Claude 插件 {{plugin}}",
+    "skillSourceAntigravityPlugin": "Antigravity 插件 {{plugin}}",
+    "skillSourceClaudePlugins": "Claude 插件",
+    "antigravitySigningInSelectLater": "Antigravity 正在登录。完成后再选择账户。",
+    "antigravityIdentifyUnreachable": "无法连接 Google 以识别 Antigravity 账户；未保存任何内容。",
+    "antigravityKeychainUnanswered": "钥匙串未响应。请解锁后重试。",
+    "antigravityKeychainDenied": "Topo 被拒绝访问钥匙串中 agy 的登录信息。系统提示时请允许访问，以便显示或切换账户。",
+    "antigravityMultipleSignInRequests": "Antigravity 发起了多个 Google 登录请求。",
+    "topoAccountOrgPolicyInvalid": "此设备的组织策略无效（{{error}}）。请联系你的 IT 管理员。",
+    "topoAccountOrgNotApproved": "此设备由你的组织管理。请使用属于已批准组织的账户登录。",
+    "gitAmInProgress": "提交前请先完成或中止正在进行的 git am。",
+    "noMergeInProgress": "没有正在进行的合并。",
+    "rebaseStateChanged": "检查期间变基状态已更改。",
+    "googleSignInNetwork": "Topo 无法从此计算机连接到 Google。请检查你的 VPN、代理或 HTTPS 检查设置，然后重试。",
+    "googleSignInInvalidClient": "Google 拒绝了此应用的客户端密钥。请重新下载客户端文件并导入 Topo。",
+    "googleSignInInvalidGrant": "Google 提示此次登录已被使用或已过期。请在 Topo 中重新开始。",
+    "googleSignInRefused": "Google 未完成登录。请在 Topo 中重新开始。",
+    "googleSignInNoAccount": "Google 未告知登录的是哪个账户。请重试。",
+    "googleSignInNoRefreshToken": "Google 未返回持久登录信息。请重试。",
+    "googleSignInSaveFailed": "Topo 无法在此计算机上保存 Google 账户。请重试。",
+    "googleSignInExpired": "Google 登录已过期。请在 Topo 中重新开始。",
+    "googleSignInCancelled": "Google 登录已取消。",
+    "googleSignInPortUnavailable": "Topo 无法打开本地端口供 Google 回调。",
+    "googleSignInFailed": "Google 登录失败。请在 Topo 中重新开始。",
+    "googleSignInNotStarted": "Google 登录未能开始。",
+    "desktopClientSteps": "在 Google Cloud Console 中打开“凭据”（{{page}}），选择“创建凭据”›“OAuth 客户端 ID”›“桌面应用”，然后在“已创建 OAuth 客户端”对话框中点击“下载 JSON”。",
+    "googleClientFileTooLarge": "此文件过大，不是 Google 客户端文件。{{steps}}",
+    "googleClientFileNotJson": "这不是 Google 客户端文件（不是 JSON）。{{steps}}",
+    "googleClientFileNotClient": "这不是 Google 客户端文件。{{steps}}",
+    "googleClientFileServiceAccount": "这是服务账户密钥，无法用于个人登录。请改选桌面应用客户端。{{steps}}",
+    "googleClientFileSavedSignIn": "这是已保存的 Google 登录信息，不是客户端文件。请勿分享；Topo 会自行登录。{{steps}}",
+    "googleClientFileWebClient": "这是 Web 应用客户端。请选择桌面应用客户端。{{steps}}",
+    "googleClientFileNotOAuth": "这不是 Google OAuth 客户端文件。{{steps}}",
+    "googleClientFileNoSecret": "此桌面应用客户端文件不包含客户端密钥。Google 仅会在创建客户端后立即下载的文件中包含密钥。{{steps}}",
+    "googleClientFileDamaged": "此桌面应用客户端文件已损坏。{{steps}}",
+    "googleReadinessUnreachable": "无法连接到 Google。",
+    "claudeUnrenderableContent": "Claude 发送了 Topo 暂时无法显示的内容",
+    "commandNotStarted": "命令尚未开始。",
+    "piDialogTooLarge": "Pi 请求的对话框过大或超出了可同时打开的对话框上限，因此 Topo 已将其取消。"
+  },
+  "ports": {
+    "relayedForwards": {
+      "thisComputer": "运行此 WSL 主机的电脑",
+      "machineOffline": "{{machine}} 已离线。重新连接后，这些转发将恢复正常。",
+      "hostStopped": "{{host}} 已停止。请在 {{machine}} 上启动它以使用这些转发。",
+      "hostAsleep": "{{host}} 已休眠。唤醒后，这些转发将恢复正常：在其上打开终端即可唤醒。",
+      "hostNeedsUpdate": "需要先在 {{machine}} 上更新 {{host}}，这些转发才能正常工作。"
     }
   }
 }

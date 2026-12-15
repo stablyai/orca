@@ -1,3 +1,4 @@
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { paneSessionPartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { persistFreshPaneBinding } from './fresh-pane-binding'
 import { rollbackWorkspaceSessionAfterFailedAsyncWrite } from '../../../persistence/restoring-sessions/workspace-session-write-rollback'
@@ -124,14 +125,14 @@ export async function retirePersistedStablePaneOwner(
   }
   return store.runDurableMutation(() => {
     const paneKey = makePaneKey(owner.tabId, owner.leafId)
-    const hostId = paneSessionPartition(worktreeId, connectionId)
+    const hostId = paneSessionPartition(worktreeId, connectionId) ?? LOCAL_EXECUTION_HOST_ID
     const current = resolvePersistedStablePaneOwner(store, paneKey, worktreeId, connectionId)
     if (!current) {
       // A renderer removal may still be waiting for its debounced write.
-      return { value: true, persist: 'if-dirty' }
+      return { value: true, persist: 'if-dirty', writtenHostIds: [] }
     }
     if (current.ptyId !== owner.ptyId || current.incarnationId !== owner.persistedIncarnationId) {
-      return { value: false, persist: false }
+      return { value: false, persist: false, writtenHostIds: [] }
     }
     const session = store.getWorkspaceSession(hostId)
     const retired = retireTerminalSurfaceFromPersistence(session, {
@@ -142,14 +143,16 @@ export async function retirePersistedStablePaneOwner(
       ...(current.incarnationId ? { incarnationId: current.incarnationId } : {})
     })
     if (retired === session) {
-      return { value: false, persist: false }
+      return { value: false, persist: false, writtenHostIds: [] }
     }
-    store.setWorkspaceSession(retired, hostId)
+    store.setWorkspaceSession(retired, hostId, { workspaces: new Set([worktreeId]) })
     // The setter may normalize, so roll back from what it published.
     const staged = store.getWorkspaceSession(hostId)
     freezePublishedWorkspaceSession(staged)
     return {
       value: true,
+      writtenHostIds: [hostId],
+      writtenWorkspaces: new Map([[hostId, new Set([worktreeId])]]),
       rollback: () => {
         const current = store.getWorkspaceSession(hostId)
         const rolledBack = rollbackWorkspaceSessionAfterFailedAsyncWrite(session, staged, current)

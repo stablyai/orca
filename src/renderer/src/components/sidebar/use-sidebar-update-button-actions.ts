@@ -1,6 +1,6 @@
 import type React from 'react'
 import { useEffect, useState } from 'react'
-import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { getUpdateCheckClickOptions } from '@/app-shell/updates/update-check-click-options'
 import { requestUpdateInstall } from '@/lib/update-install-request'
 import type { SidebarUpdateButtonModel } from './sidebar-update-button-model'
@@ -13,9 +13,9 @@ export type SidebarUpdateButtonActions = {
 export function useSidebarUpdateButtonActions(
   model: SidebarUpdateButtonModel
 ): SidebarUpdateButtonActions {
-  const setUpdateCardCollapsed = useAppStore((s) => s.setUpdateCardCollapsed)
-  const clearDismissedUpdateVersion = useAppStore((s) => s.clearDismissedUpdateVersion)
-  const setUpdateInstallOnDownload = useAppStore((s) => s.setUpdateInstallOnDownload)
+  const setUpdateCardCollapsed = appStoreActions.setUpdateCardCollapsed
+  const clearDismissedUpdateVersion = appStoreActions.clearDismissedUpdateVersion
+  const setUpdateInstallOnDownload = appStoreActions.setUpdateInstallOnDownload
   const [installError, setInstallError] = useState<string | null>(null)
 
   useEffect(() => {

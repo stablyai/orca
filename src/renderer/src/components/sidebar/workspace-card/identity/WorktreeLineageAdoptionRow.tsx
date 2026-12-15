@@ -5,7 +5,8 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { unnestWorktrees } from '../../workspace-actions/parenting/worktree-unnest'
@@ -22,8 +23,8 @@ export function WorktreeLineageAdoptionRow({
   repo: Repo | undefined
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const lineage = useAppStore((s) => s.worktreeLineageById[worktree.id])
-  const updateWorktreeLineage = useAppStore((s) => s.updateWorktreeLineage)
+  const lineage = useAppStoreKey('worktreeLineageById', (lineage) => lineage[worktree.id])
+  const updateWorktreeLineage = appStoreActions.updateWorktreeLineage
   if (worktree.lineageAdoptedAt === undefined || !lineage) {
     return null
   }

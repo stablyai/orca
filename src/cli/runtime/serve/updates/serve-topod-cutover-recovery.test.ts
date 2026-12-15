@@ -1,8 +1,9 @@
 import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { chmodSync, existsSync } from 'node:fs'
 import { chmod, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { TopodCandidateProcess } from '../../../../main/managed-server/activation/topod-foreground-candidate-process'
 import {
   captureTopodActivationSnapshot,
@@ -25,6 +26,7 @@ import {
   supervisedTopodRecoveryOptions,
   supervisedTopodSlotOptions
 } from './serve-topod-recovery-options'
+import { selectSupervisedTopodBoot } from './serve-topod-slot-selection'
 import {
   ACTIVE,
   alive,
@@ -50,10 +52,10 @@ async function strandCutover(
   }
 ) {
   const stranded = spawn(process.execPath, ['-e', STRANDED_SERVER, profile.paths.lock], {
-    stdio: 'ignore'
+    stdio: ['ignore', 'ignore', 'ignore', 'ipc']
   })
   children.push(stranded)
-  await vi.waitFor(() => expect(existsSync(profile.paths.lock)).toBe(true))
+  await once(stranded, 'message')
   const slotOpts = supervisedTopodSlotOptions({ ...profile, host: HOST })
   const real = (await readTopodCandidateProcess(stranded.pid!))!
   await writeFile(
@@ -219,6 +221,38 @@ describe.skipIf(process.platform === 'win32')(
         'before-update'
       )
       expect(existsSync(profile.paths.fence)).toBe(false)
+    })
+
+    it('recovers an interrupted cutover from a newer manual base tarball even when the superseded slot is gone', async () => {
+      const profile = await createCandidateProfile()
+      await writeFile(
+        join(profile.appRoot, 'VERSION'),
+        'topo 1.4.305\ntopod 0.1.0+111111111111\nnode 22.14.0\ntarget linux-x64-glibc\n'
+      )
+      const stranded = await strandCutover(profile, { changesState: true })
+      const exited = new Promise((resolve) => stranded.once('exit', resolve))
+      stranded.kill('SIGTERM')
+      await exited
+      await rm(profile.activeDir, { recursive: true, force: true })
+
+      const logs: string[] = []
+      expect(
+        await selectSupervisedTopodBoot({
+          appRoot: profile.appRoot,
+          userDataPath: profile.userDataPath,
+          conn: profile.conn,
+          host: HOST,
+          log: (line) => logs.push(line)
+        })
+      ).toEqual({ kind: 'base', reason: 'newer-base' })
+      expect(logs).toContainEqual(
+        expect.stringContaining('restored-incumbent, active base tarball')
+      )
+      expect(await readFile(join(profile.userDataPath, PROFILE_MEMBER), 'utf8')).toContain(
+        'before-update'
+      )
+      expect(existsSync(profile.paths.fence)).toBe(false)
+      expect(existsSync(profile.paths.journal)).toBe(false)
     })
 
     // Root ignores directory permissions, which is how this test makes the release fail.

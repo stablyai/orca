@@ -1,4 +1,3 @@
-import { TOPO_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { placeUnshownLiveTerminalsBestEffort } from '../../runtime/terminal/adoption/unshown-live-terminal-placement'
 import type { TopoRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
 import { registerHeadlessPtyRuntime } from '../../ipc/pty/register-headless-runtime'
@@ -72,9 +71,9 @@ export async function launchServeMode(
   runtime.startupWorkerAuthority.finish()
   void runtime.reportWorkerStopsAcrossRestartOnce()
   // Main places unshown live terminals before any client attaches.
-  if (TOPO_LAYOUT_OWNER_IS_MAIN) {
-    await placeUnshownLiveTerminalsBestEffort(runtime)
-  }
+
+  await placeUnshownLiveTerminalsBestEffort(runtime)
+
   // Headless hosts need display-backed offscreen WebContents; advertise browser capability only when usable.
   if (state.headlessBrowserDisplayAvailable && !e2eHeadlessServeWithoutBrowser()) {
     runtime.setOffscreenBrowserBackend(

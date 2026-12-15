@@ -22,11 +22,7 @@ import {
   type PhoneWorkflowStep
 } from '../../workflows/workflow-run-operations'
 import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
-import {
-  MobileHomeTabHeader,
-  MobileHomeTabTitle,
-  useMobileHomeTabTitle
-} from '../tabs/MobileHomeTabHeader'
+import { MobileHomeTabHeader, useMobileHomeTabTitle } from '../tabs/MobileHomeTabHeader'
 import {
   workflowStatusColor,
   workflowStatusLabel,
@@ -118,7 +114,6 @@ export function HomeWorkflowRunDetail(props: {
           isWideLayout && { maxWidth: contentMaxWidth, width: '100%', alignSelf: 'center' }
         ]}
       >
-        <MobileHomeTabTitle title={title} tabTitle={tabTitle} />
         <View style={styles.content}>
           {run ? (
             <RunBody run={run} client={props.client} onSettled={settle} />

@@ -217,10 +217,13 @@ export function installStructuredAgentAvailability(
         withCliCommandLookupPass(() =>
           Promise.all(
             STRUCTURED_AGENT_RUNTIME_METADATA.map(
-              async (agent): Promise<AgentSessionAgentAvailability> => ({
-                ...(await observeHostAgent(agent, runtime)),
-                chatProgram: await observeChatProgram(agent, runtime)
-              })
+              async (agent): Promise<AgentSessionAgentAvailability> => {
+                const [host, chatProgram] = await Promise.all([
+                  observeHostAgent(agent, runtime),
+                  observeChatProgram(agent, runtime)
+                ])
+                return { ...host, chatProgram }
+              }
             )
           )
         )

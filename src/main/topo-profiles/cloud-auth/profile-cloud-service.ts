@@ -120,10 +120,11 @@ export async function connectCurrentTopoProfile(
       return finish({ status: 'cancelled', auth: getCurrentTopoProfileAuthStatus(userDataPath) })
     }
     if (outcome.status === 'refused') {
+      // The refusal's English, and its code when it has one.
       return finish({
+        ...outcome,
         status: 'failed',
-        auth: getCurrentTopoProfileAuthStatus(userDataPath),
-        error: outcome.error
+        auth: getCurrentTopoProfileAuthStatus(userDataPath)
       })
     }
     return finish({
@@ -199,6 +200,7 @@ export async function createCloudLinkedTopoProfile(
   args: CreateCloudLinkedTopoProfileArgs
 ): Promise<CreateCloudLinkedTopoProfileResult> {
   const active = ensureActiveTopoProfile(userDataPath)
+  const currentAuth = () => getCurrentTopoProfileAuthStatus(userDataPath)
   if (isTopoCloudDevAuthEnabled()) {
     const result = createDevCloudLinkedTopoProfile(active, userDataPath, args)
     if (result.status !== 'created') {
@@ -209,7 +211,7 @@ export async function createCloudLinkedTopoProfile(
     }
     return {
       status: 'created',
-      auth: getCurrentTopoProfileAuthStatus(userDataPath),
+      auth: currentAuth(),
       activeProfileId: result.list.activeProfileId,
       profiles: result.list.profiles,
       profile: result.list.profile
@@ -231,21 +233,18 @@ export async function createCloudLinkedTopoProfile(
       (session) => createTopoCloudProfile(configState.config, session, args)
     )
     if (operation.status !== 'ok') {
-      return {
-        status: 'reconnect-required',
-        auth: getTopoProfileAuthStatusFromProfile(active, userDataPath)
-      }
+      return { status: 'reconnect-required', auth: currentAuth() }
     }
     const created = operation.value
     const list = createCloudLinkedTopoProfileRecord(
       created.cloud,
-      { name: args.name },
+      { name: args.name, capabilities: created.capabilities },
       userDataPath
     )
     signInCloudSession(list.profile.id, userDataPath, created)
     return {
       status: 'created',
-      auth: getCurrentTopoProfileAuthStatus(userDataPath),
+      auth: currentAuth(),
       activeProfileId: list.activeProfileId,
       profiles: list.profiles,
       profile: list.profile
@@ -253,7 +252,7 @@ export async function createCloudLinkedTopoProfile(
   } catch (error) {
     return {
       status: 'failed',
-      auth: getCurrentTopoProfileAuthStatus(userDataPath),
+      auth: currentAuth(),
       error: error instanceof Error ? error.message : String(error)
     }
   }
@@ -264,6 +263,7 @@ export async function selectCurrentTopoProfileOrg(
   orgId: string
 ): Promise<SelectTopoProfileOrgResult> {
   const active = ensureActiveTopoProfile(userDataPath)
+  const currentAuth = () => getCurrentTopoProfileAuthStatus(userDataPath)
   if (isTopoCloudDevAuthEnabled()) {
     const result = selectDevTopoCloudOrg(active, userDataPath, orgId)
     if (result.status !== 'updated') {
@@ -274,7 +274,7 @@ export async function selectCurrentTopoProfileOrg(
     }
     return {
       status: 'selected',
-      auth: getCurrentTopoProfileAuthStatus(userDataPath),
+      auth: currentAuth(),
       activeProfileId: result.list.activeProfileId,
       profiles: result.list.profiles
     }
@@ -295,21 +295,18 @@ export async function selectCurrentTopoProfileOrg(
       orgId
     })
     if (!list) {
-      return {
-        status: 'reconnect-required',
-        auth: getTopoProfileAuthStatusFromProfile(active, userDataPath)
-      }
+      return { status: 'reconnect-required', auth: currentAuth() }
     }
     return {
       status: 'selected',
-      auth: getCurrentTopoProfileAuthStatus(userDataPath),
+      auth: currentAuth(),
       activeProfileId: list.activeProfileId,
       profiles: list.profiles
     }
   } catch (error) {
     return {
       status: 'failed',
-      auth: getCurrentTopoProfileAuthStatus(userDataPath),
+      auth: currentAuth(),
       error: error instanceof Error ? error.message : String(error)
     }
   }

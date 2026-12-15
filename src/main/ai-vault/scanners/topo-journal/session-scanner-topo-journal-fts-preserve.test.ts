@@ -1,45 +1,14 @@
-import { createRequire } from 'node:module'
 import { chmod, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { spawnWorkerThread } from '../../../worker-threads/worker-thread-spawn'
-import type * as TopoJournalWorker from './session-scanner-topo-journal-worker'
 
-const workerClientHolder = vi.hoisted(
-  (): { current: TopoJournalWorker.TopoJournalSqliteWorkerClient | null } => ({ current: null })
+vi.mock('./session-scanner-topo-journal-worker', async (importOriginal) =>
+  (await import('./session-scanner-topo-journal-worker.test-fixture')).realTopoJournalWorker(
+    await importOriginal()
+  )
 )
-
-vi.mock('./session-scanner-topo-journal-worker', async (importOriginal) => {
-  const actual = await importOriginal<typeof TopoJournalWorker>()
-  const require = createRequire(import.meta.url)
-  const loader = require.resolve('tsx/cjs')
-  const entry = resolve('src/main/foreign-sqlite-readers/foreign-sqlite-reader-entry.ts')
-  const client = () => {
-    workerClientHolder.current ??= new actual.TopoJournalSqliteWorkerClient({
-      workerFactory: () =>
-        spawnWorkerThread(`require(${JSON.stringify(loader)}); require(${JSON.stringify(entry)})`, {
-          name: 'topo-foreign-sqlite-reader',
-          eval: true,
-          execArgv: ['--conditions=topo-source']
-        })
-    })
-    return workerClientHolder.current
-  }
-  return {
-    ...actual,
-    getTopoJournalSqliteClient: async () => client(),
-    discoverTopoJournalRowsViaWorker: (
-      args: Parameters<typeof actual.discoverTopoJournalRowsViaWorker>[0]
-    ) => client().discover(args),
-    parseTopoJournalSessionViaWorker: (
-      args: Parameters<typeof actual.parseTopoJournalSessionViaWorker>[0]
-    ) => client().parse(args),
-    captureTopoJournalSessionViaWorker: (
-      args: Parameters<typeof actual.captureTopoJournalSessionViaWorker>[0]
-    ) => client().capture(args)
-  }
-})
+import { disposeRealTopoJournalWorker } from './session-scanner-topo-journal-worker.test-fixture'
 
 import { agentSessionRecordFixture } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import type { AiVaultScanIssue } from '../../../../shared/ai-vault/contracts/ai-vault-types'
@@ -133,10 +102,7 @@ describe('Topo journal FTS preservation on skipped or non-ENOENT discovery failu
     await rm(root, { recursive: true, force: true })
   })
 
-  afterAll(() => {
-    workerClientHolder.current?.dispose()
-    workerClientHolder.current = null
-  })
+  afterAll(disposeRealTopoJournalWorker)
 
   it('preserves indexed journal FTS rows when journal discovery is skipped or hits a non-ENOENT probe error', async () => {
     const roots = isolatedScanRoots(root)

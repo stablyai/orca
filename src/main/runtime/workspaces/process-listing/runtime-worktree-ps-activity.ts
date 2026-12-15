@@ -16,6 +16,7 @@ import type {
 } from '../../terminal/records/runtime-terminal-state-records'
 import {
   connectionEvidenceHostId,
+  markActiveWorktreePsSummaries,
   type RuntimeWorktreePsSummaryLookup
 } from './runtime-worktree-summary-paths'
 import {
@@ -196,7 +197,7 @@ export function ptyRecordHostId(
 }
 
 export function applyRuntimeWorktreePsSessionActivity(args: {
-  store: RuntimeStore | null
+  store: Pick<RuntimeStore, 'getWorkspaceSession'> | null
   summaries: Map<string, RuntimeWorktreePsSummary>
   repoById: ReadonlyMap<string, Repo>
   ptysById: ReadonlyMap<string, RuntimePtyWorktreeRecord>
@@ -251,13 +252,12 @@ export function applyRuntimeWorktreePsSessionActivity(args: {
         summary.hasHostSidebarActivity = true
       }
     }
-    if (session.activeWorktreeId) {
-      const summary = getSummary(session.activeWorktreeId)
-      if (summary) {
-        summary.isActive = true
-      }
-    }
   }
+  markActiveWorktreePsSummaries(
+    sessionsByHostId,
+    (hostId) => args.store?.getWorkspaceSession?.(hostId),
+    args.getSummary
+  )
   for (const [tabId, tab] of args.tabs) {
     if (!mirroredWorktreeIdByTabId.has(tabId)) {
       mirroredWorktreeIdByTabId.set(tabId, tab.worktreeId)

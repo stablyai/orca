@@ -3,7 +3,7 @@ import { realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { switchDestinationBlock } from '../../../../shared/agent-accounts/switch-destination'
 import { subscriptionSpentUntil } from '../../../../shared/agent-accounts/next-account-in-order'
 import { getObservedAccountUsage } from '../../../../shared/agent-usage/rate-limits/account-usage-observations'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
@@ -216,13 +216,7 @@ export function earliestOtherCoolingDownAccountResetAt(
     const paused = readPausedAccountIds(settings, provider)
     const others = (
       (provider === 'claude' ? settings.claudeManagedAccounts : settings.codexManagedAccounts) ?? []
-    ).filter(
-      (a) =>
-        a.id !== activeId &&
-        !paused.has(a.id) &&
-        ('managedAuthPath' in a ? a.managedAuthRuntime : a.managedHomeRuntime) !== 'wsl' &&
-        !('managedHomePath' in a && parseWslUncPath(a.managedHomePath))
-    )
+    ).filter((a) => a.id !== activeId && !switchDestinationBlock(a, paused))
     const cooldowns = settings.accountCooldowns?.[provider]
     const observations = rateLimits?.cachedAccountUsage(provider)
     return minUntil(others, (account) => {
@@ -253,7 +247,9 @@ export function earliestOtherCoolingDownAccountResetAt(
       return undefined
     }
     const paused = readPausedAccountIds(settings, 'antigravity')
-    const others = accounts.filter((a) => !(a.selected ?? a.active) && !paused.has(a.accountId))
+    const others = accounts.filter(
+      (a) => !(a.selected ?? a.active) && !switchDestinationBlock({ id: a.accountId }, paused)
+    )
     const group = agyQuotaGroup(model)
     const cooldowns = settings.accountCooldowns?.antigravity
     return minUntil(others, (account) => {

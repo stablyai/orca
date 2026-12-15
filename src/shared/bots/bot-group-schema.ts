@@ -204,17 +204,24 @@ function holdsAnswer(words: string, answer: string): boolean {
   return false
 }
 
-/** A turn's reply as room history: its answer to a member's request added unless the reply
- *  already says it, and a quiet reply's marker dropped. Null when neither has words. */
+/** The room quotes both parts together but renders their Markdown independently. */
+function botGroupTurnReplyParts(
+  reply: string | null | undefined,
+  answer: string | undefined
+): string[] {
+  const said = reply && isQuietBotResult(reply) ? quietBotResultText(reply) : (reply ?? '')
+  if (!answer?.trim() || holdsAnswer(said, answer)) {
+    return said ? [said] : []
+  }
+  return said ? [said, answer] : [answer]
+}
+
+/** A turn's reply as room history, including any distinct answer to a member's request. */
 export function botGroupTurnReplyText(
   reply: string | null | undefined,
   answer: string | undefined
 ): string | null {
-  const said = reply && isQuietBotResult(reply) ? quietBotResultText(reply) : (reply ?? '')
-  if (!answer?.trim() || holdsAnswer(said, answer)) {
-    return said || null
-  }
-  return said ? `${said}\n\n${answer}` : answer
+  return botGroupTurnReplyParts(reply, answer).join('\n\n') || null
 }
 
 /** A turn's rows as the room draws them: closed by its saved reply when the journal holds no prose,
@@ -239,19 +246,17 @@ export function withBotGroupTurnAnswer(
     )
       ? turn.reply
       : undefined
-  const text = botGroupTurnReplyText(reply, turn.answer)
-  return text?.trim() && !holdsAnswer(words, text)
-    ? [
-        ...messages,
-        {
-          id: `${turn.operationId}:answer`,
-          role: 'assistant',
-          blocks: [{ type: 'text', text }],
-          timestamp: null,
-          source: 'transcript'
-        }
-      ]
-    : messages
+  const parts = botGroupTurnReplyParts(reply, turn.answer)
+  const added = parts
+    .filter((text) => text.trim() && !holdsAnswer(words, text))
+    .map((text, index, rows): NativeChatMessage => ({
+      id: `${turn.operationId}:${index === rows.length - 1 ? 'answer' : 'reply'}`,
+      role: 'assistant',
+      blocks: [{ type: 'text', text }],
+      timestamp: null,
+      source: 'transcript'
+    }))
+  return added.length ? [...messages, ...added] : messages
 }
 
 /** An owner post's transcript blocks for desktop and mobile message rows. */

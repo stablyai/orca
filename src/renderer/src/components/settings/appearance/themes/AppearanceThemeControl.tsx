@@ -124,7 +124,7 @@ export function AppearanceThemeControl({
 }): React.JSX.Element {
   const t = useTranslate()
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       {/* Why desktop only: the web client has no plugin catalog to open. */}
       {isWebClientLocation() ? null : (
         <Button variant="outline" size="sm" onClick={() => requestPluginBrowse('themes')}>

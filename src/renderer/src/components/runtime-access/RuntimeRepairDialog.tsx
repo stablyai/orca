@@ -18,6 +18,7 @@ import { retryWhileAwaitingDeviceApproval } from '@/lib/device-approval-wait'
 import { deviceApprovalRefusalMessage } from '../../../../shared/remote-runtime/pairing/device-approval-contract'
 import { useTranslate } from '@/i18n/use-translate'
 import { translateHostAccessLinkError } from '@/lib/remote-pairing/remote-pairing-copy'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { refreshRuntimeEnvironmentCatalog } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
 import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { useAppStore } from '@/store/index'
@@ -123,9 +124,8 @@ function RuntimeRepairForm({
       }
     } catch (error) {
       toast.error(
-        error instanceof Error
-          ? error.message
-          : t('auto.components.settings.RuntimeRepairDialog.failed', 'Re-pair failed')
+        readIpcErrorDetail(error) ??
+          t('auto.components.settings.RuntimeRepairDialog.failed', 'Re-pair failed')
       )
     } finally {
       setBusy(false)

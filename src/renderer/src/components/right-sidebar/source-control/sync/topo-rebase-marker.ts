@@ -14,7 +14,12 @@ export function topoRebaseMarkerFromResult(
   result: RebaseFromBaseResult | ContinueRebaseResult
 ): TopoRebaseMarker | null {
   return branch && result.integratedUpstreamOid
-    ? { branch, upstreamOid: result.integratedUpstreamOid, state: 'done' }
+    ? {
+        branch,
+        upstreamOid: result.integratedUpstreamOid,
+        state: 'done',
+        ...(result.headOid ? { headOid: result.headOid } : {})
+      }
     : null
 }
 
@@ -56,6 +61,20 @@ export function topoRebaseMarkerMatches(
     remoteStatus.ahead > 0 &&
     remoteStatus.behind > 0 &&
     (marker.behind === undefined || remoteStatus.behind === marker.behind)
+  )
+}
+
+/** Collision Force Push promotion requires the exact local tip Topo's own rebase produced. */
+export function topoRebaseMarkerMatchesCollisionHead(
+  marker: TopoRebaseMarker | null,
+  branchName: string,
+  remoteStatus: GitUpstreamStatus | undefined
+): boolean {
+  return (
+    marker !== null &&
+    marker.headOid !== undefined &&
+    topoRebaseMarkerMatches(marker, branchName, remoteStatus) &&
+    remoteStatus?.headOid === marker.headOid
   )
 }
 

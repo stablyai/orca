@@ -27,7 +27,7 @@ export type TopoCloudTeamFeatureFlag =
 export function getGoverningTeamCapabilities(
   capabilities: TopoCloudCapabilities | undefined
 ): TopoCloudCapabilities | undefined {
-  return capabilities?.flags[TOPO_CLOUD_TEAM_SETTINGS] === true &&
+  return capabilities?.flags?.[TOPO_CLOUD_TEAM_SETTINGS] === true &&
     capabilities.teamPolicy?.orgIds?.length
     ? capabilities
     : undefined
@@ -87,4 +87,21 @@ export function teamDisablesUpdatesFor(
     return false
   }
   return !teamRequiresMinimumUpdateFor(policy, currentVersion)
+}
+
+export function managesUpdates(
+  policy:
+    | Pick<
+        TopoCloudTeamPolicy,
+        'updateChannel' | 'updateDelayDays' | 'minimumVersion' | 'disableUpdates' | 'forceUpdates'
+      >
+    | undefined
+): boolean {
+  return (
+    policy?.updateChannel !== undefined ||
+    policy?.updateDelayDays !== undefined ||
+    policy?.minimumVersion !== undefined ||
+    policy?.disableUpdates === true ||
+    policy?.forceUpdates === true
+  )
 }

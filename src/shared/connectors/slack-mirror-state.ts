@@ -8,6 +8,7 @@ import type {
   SlackMirrorBlocked,
   SlackMirrorPost
 } from './external-conversation-link'
+import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 
 /** The posts a link keeps, newest first by when they were made; older ones lose their badge. */
 export const SLACK_MIRROR_KEPT_POSTS = 100
@@ -16,7 +17,7 @@ const MAX_OPENER_NAME = 80
 
 /** Who began a conversation, from the delivery that started it. */
 export function conversationOpener(asker: ConnectorAsker): ExternalConversationOpener {
-  const name = asker.name?.slice(0, MAX_OPENER_NAME)
+  const name = asker.name && sliceAtCodeUnitLimit(asker.name, MAX_OPENER_NAME)
   return {
     role: asker.app ? 'member' : asker.role,
     ...(name ? { name } : {}),

@@ -28,6 +28,7 @@ import type {
   gcStandaloneTopodSlots,
   stageAndPreflightTopodRelease
 } from './topod-remote-updater-staging'
+import { setRemoteServerUpdaterUnavailable } from '../../runtime/hosts/management/remote-server-updater'
 import { TOPOD_ACTIVATION_FILENAME } from '../../managed-server/activation/topod-activation-record'
 import {
   TOPOD_ACTIVATION_TRANSACTION_DIRNAME,
@@ -38,7 +39,8 @@ export function asLinuxServerArch(platform: NodeJS.Platform, arch: string): Linu
   if (platform !== 'linux') {
     return null
   }
-  return arch === 'x64' || arch === 'arm64' ? arch : null
+  // arm64 stays gated off until tested on an arm64 Linux machine.
+  return arch === 'x64' ? arch : null
 }
 
 /** The slot store may not exist yet; its nearest existing ancestor decides. */
@@ -70,7 +72,7 @@ export async function probeTopodRemoteStoreWritable(
   }
 }
 
-/** Base tarballs (`node-tarball`, `standalone-bun`) and `activated-slot` are eligible for supervised updates; `none` is not. */
+/** Node base tarballs (`node-tarball`) and `activated-slot` are eligible for supervised updates; `standalone-bun` and `none` are not. */
 export type StandaloneTopodInstallKind =
   | 'node-tarball'
   | 'activated-slot'
@@ -126,9 +128,7 @@ export type TopodRemoteUpdaterController = {
 export function requireTopodUpdatePin(version: string | undefined): string {
   const pin = version?.trim()
   if (!pin) {
-    throw new Error(
-      'This server update must come from a desktop that holds the team update policy.'
-    )
+    throw new Error('remote_update_manual_required')
   }
   return pin
 }
@@ -160,6 +160,7 @@ export function topodRemoteUpdaterLaunchArch(launch: {
   platform: NodeJS.Platform
   arch: string
   supervisorOwned: boolean
+  supervised?: boolean
   managed: boolean
   appImage: boolean
 }): LinuxServerArch | null {
@@ -176,20 +177,36 @@ export async function configureTopodRemoteUpdaterForLaunch(
     'userDataPath' | 'installRoot' | 'getShutdownTrigger'
   >
 ): Promise<boolean> {
+  const markManualStandalone = (): void => {
+    if (!launch.managed) {
+      if (launch.supervisorOwned || launch.supervised) {
+        setRemoteServerUpdaterUnavailable('updater-unavailable', { manualOnly: true })
+      } else {
+        setRemoteServerUpdaterUnavailable('manual-service-update-required')
+      }
+    }
+  }
   const arch = topodRemoteUpdaterLaunchArch(launch)
   if (!arch) {
+    markManualStandalone()
     return false
   }
-  const kind = await classifyStandaloneTopodInstall(options.installRoot, options.userDataPath)
-  if (
-    (kind !== 'node-tarball' && kind !== 'activated-slot') ||
-    !(await probeTopodRemoteStoreWritable(options.userDataPath))
-  ) {
-    return false
+  try {
+    const kind = await classifyStandaloneTopodInstall(options.installRoot, options.userDataPath)
+    if (
+      (kind !== 'node-tarball' && kind !== 'activated-slot') ||
+      !(await probeTopodRemoteStoreWritable(options.userDataPath))
+    ) {
+      markManualStandalone()
+      return false
+    }
+    const { configureTopodRemoteUpdater } = await import('./topod-remote-updater')
+    await configureTopodRemoteUpdater({ ...options, arch })
+    return true
+  } catch (error) {
+    markManualStandalone()
+    throw error
   }
-  const { configureTopodRemoteUpdater } = await import('./topod-remote-updater')
-  await configureTopodRemoteUpdater({ ...options, arch })
-  return true
 }
 
 export function defaultTopodAppVersion(): string {

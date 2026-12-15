@@ -4,9 +4,6 @@ import type { TopoRuntimeService } from '../../../runtime/topo-runtime'
 import type { PtySpawnIpcArgs, PtySpawnIpcDeps } from './spawn-types'
 import { attachPaneView } from './attach-pane'
 
-vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  TOPO_LAYOUT_OWNER_IS_MAIN: true
-}))
 const spawned = vi.hoisted(() => {
   const state: { calls: PtySpawnIpcArgs[]; next: unknown } = { calls: [], next: null }
   return state

@@ -13,6 +13,7 @@ import {
 } from '../../workspaces/catalog/lazy-repo-git-enrichment'
 import { invalidateAuthorizedRootsCache } from '../worktrees/removal/registered-worktree-roots-cache'
 import { notifyReposChanged } from './repos-changed-notification'
+import { refreshProjectsWhenRetiredNoticeQueued } from './wsl-retired-notice-projects-refresh'
 import { scheduleCurrentWorktreeBaseDirectoryWatcherSync } from '../worktrees/creation/worktree-base-directory-watcher'
 import { ProjectUpdateIpcArgs, parseProjectGroupIpcArgs } from './repo-ipc-arg-schemas'
 import {
@@ -34,6 +35,7 @@ import {
 import { listEnvironments } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { getRuntimeEnvironmentRegistryRoot } from '../runtime-environments/catalog/runtime-environment-registry-root'
 import { isGatedOffWslHost } from '../../wsl/host-lifecycle/wsl-host-gate'
+import { trackProjectMembersUpdate } from '../../telemetry/multi-repo-project-telemetry'
 
 export function registerRepoCatalogHandlers(
   mainWindow: BrowserWindow,
@@ -42,6 +44,8 @@ export function registerRepoCatalogHandlers(
 ): void {
   // Enrichment deduplicates by callback identity; per-call closures accumulate broadcasts during slow sweeps.
   const broadcastReposChanged = (): void => notifyReposChanged(mainWindow)
+  // Paired and mobile clients and watchers too, not only this window.
+  refreshProjectsWhenRetiredNoticeQueued(store, broadcastReposChanged)
 
   ipcMain.handle('repos:list', () => {
     scheduleMissingRepoGitRemoteIdentityEnrichment(store, { onChanged: broadcastReposChanged })
@@ -84,8 +88,10 @@ export function registerRepoCatalogHandlers(
     )
     const project = store.getProjects().find((entry) => entry.id === args.projectId)
     assertWslMoveReposWritable(store, project?.sourceRepoIds ?? [])
+    const finishMembersTelemetry = trackProjectMembersUpdate(project)
     const updated = store.updateProject(args.projectId, args.updates)
     if (updated) {
+      finishMembersTelemetry(updated)
       notifyReposChanged(mainWindow)
     }
     return updated

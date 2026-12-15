@@ -52,7 +52,7 @@ export const AGENT_CONVERSATION_HANDLERS: Record<string, CommandHandler> = {
       'agent.list',
       { ...(worktreeId ? { worktreeId } : {}), ...(state ? { state } : {}) }
     )
-    await annotateOmittedHostScope(result.result)
+    await annotateOmittedHostScope(result.result, client.environmentSelector)
     printResult(result, json, formatAgentList)
   },
   'agent show': async ({ flags, client, json }) => {

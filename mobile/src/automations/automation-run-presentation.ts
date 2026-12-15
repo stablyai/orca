@@ -29,38 +29,6 @@ export function automationRunStatusLabel(status: string, t: Translate): string {
   return runStatusLabels[status] ?? t('automations.mobile.unknownResult', 'Unknown result')
 }
 
-/** What a waiting run is blocked on; null unless the run waits for the user. */
-export function automationRunWaitText(run: MobileAutomationRun, t: Translate): string | null {
-  if (run.status !== 'waiting_for_input') {
-    return null
-  }
-  const detail = run.waitingForInput?.detail
-  const kind = run.waitingForInput?.kind
-  const summary =
-    kind === 'question'
-      ? t(
-          'automations.mobile.waitingQuestion',
-          'The agent asked a question and is waiting for your answer.'
-        )
-      : kind === 'approval'
-        ? t(
-            'automations.mobile.waitingApproval',
-            'The agent is waiting for you to approve an action.'
-          )
-        : kind === 'workflow_approval'
-          ? t(
-              'automations.mobile.waitingWorkflowApproval',
-              'The workflow is waiting for you to choose how to continue.'
-            )
-          : kind === 'hooks_review'
-            ? t(
-                'automations.mobile.waitingHooksReview',
-                'The agent is waiting for you to review new or changed hooks.'
-              )
-            : t('automations.mobile.waitingPrompt', 'The agent is waiting for your input.')
-  return detail ? `${summary}\n${detail}` : summary
-}
-
 export function automationDate(
   timestamp: number | null | undefined,
   t: Translate,
@@ -175,6 +143,74 @@ const COPY: Record<
     t('automations.runFailures.agentNoCompletion', EN.agentNoCompletion),
   agentInterrupted: (_params, t) =>
     t('automations.runFailures.agentInterrupted', EN.agentInterrupted),
+  agentDidNotReceiveQueuedPrompt: (params, t) =>
+    withParam(params, 'agent', (agent) =>
+      t(
+        'automations.runFailures.agentDidNotReceiveQueuedPrompt',
+        EN.agentDidNotReceiveQueuedPrompt,
+        { agent }
+      )
+    ),
+  agentCouldNotConfirmPromptOpenChatRunningItAgain: (params, t) =>
+    withParam(params, 'agent', (agent) =>
+      t(
+        'automations.runFailures.agentCouldNotConfirmPromptOpenChatRunningItAgain',
+        EN.agentCouldNotConfirmPromptOpenChatRunningItAgain,
+        { agent }
+      )
+    ),
+  agentCouldNotConfirmPromptOpenChat: (params, t) =>
+    withParam(params, 'agent', (agent) =>
+      t(
+        'automations.runFailures.agentCouldNotConfirmPromptOpenChat',
+        EN.agentCouldNotConfirmPromptOpenChat,
+        { agent }
+      )
+    ),
+  agentCouldNotConfirmPromptOpenRun: (params, t) =>
+    withParam(params, 'agent', (agent) =>
+      t(
+        'automations.runFailures.agentCouldNotConfirmPromptOpenRun',
+        EN.agentCouldNotConfirmPromptOpenRun,
+        { agent }
+      )
+    ),
+  agentInterruptedOpenChat: (params, t) =>
+    withParam(params, 'agent', (agent) =>
+      t('automations.runFailures.agentInterruptedOpenChat', EN.agentInterruptedOpenChat, { agent })
+    ),
+  agentDidNotComplete: (params, t) =>
+    withParam(params, 'agent', (agent) =>
+      t('automations.runFailures.agentDidNotComplete', EN.agentDidNotComplete, { agent })
+    ),
+  agentDidNotStartSlept: (params, t) =>
+    withParam(params, 'agent', (agent) =>
+      t('automations.runFailures.agentDidNotStartSlept', EN.agentDidNotStartSlept, { agent })
+    ),
+  agentResultNotRecorded: (params, t) =>
+    withParam(params, 'agent', (agent) =>
+      t('automations.runFailures.agentResultNotRecorded', EN.agentResultNotRecorded, { agent })
+    ),
+  agentNoResultWithin6h: (params, t) =>
+    withParam(params, 'agent', (agent) =>
+      t('automations.runFailures.agentNoResultWithin6h', EN.agentNoResultWithin6h, { agent })
+    ),
+  agentUnconfirmedAfterRestart: (params, t) =>
+    withParam(params, 'agent', (agent) =>
+      t('automations.runFailures.agentUnconfirmedAfterRestart', EN.agentUnconfirmedAfterRestart, {
+        agent
+      })
+    ),
+  agentStoppedReporting: (params, t) =>
+    withParam(params, 'agent', (agent) =>
+      t('automations.runFailures.agentStoppedReporting', EN.agentStoppedReporting, { agent })
+    ),
+  agentCommandMissing: (params, t) =>
+    withParam(params, 'missingCommandLine', (missingCommandLine) =>
+      t('automations.runFailures.agentCommandMissing', EN.agentCommandMissing, {
+        missingCommandLine
+      })
+    ),
   watchTimedOut: (_params, t) => t('automations.runFailures.watchTimedOut', EN.watchTimedOut),
   inputWaitTimedOut: (_params, t) =>
     t('automations.runFailures.inputWaitTimedOut', EN.inputWaitTimedOut),
@@ -231,6 +267,16 @@ function withSeconds(
 ): string | null {
   const seconds = params?.seconds
   return typeof seconds === 'string' ? copy(seconds) : null
+}
+
+/** A named param from the run; without it the caller shows the stored English `error`. */
+function withParam(
+  params: MobileAutomationRun['errorParams'],
+  name: 'agent' | 'missingCommandLine',
+  copy: (value: string) => string
+): string | null {
+  const value = params?.[name]
+  return typeof value === 'string' ? copy(value) : null
 }
 
 function isAutomationRunFailureCode(code: unknown): code is AutomationRunFailureCode {

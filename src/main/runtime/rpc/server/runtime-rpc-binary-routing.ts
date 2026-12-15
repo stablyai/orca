@@ -8,6 +8,8 @@ import { botSharedWithAccount } from '../../../bots/team-share/bot-share-access'
 import { loadOrCreateE2EEKeypair, type E2EEKeypair } from './pairing/e2ee-keypair'
 import { ensureHostInstanceIdentity, type HostIdentityOutcome } from '../../host-instance-identity'
 import { RuntimeRpcState } from './runtime-rpc-state'
+import { isIdleExemptBinaryFrame } from '../mobile/mobile-socket-idle-passive'
+import type { AuthenticatedMobileSocket } from '../mobile/mobile-socket-wiring'
 import { RuntimeBinaryChannels } from './runtime-binary-channels'
 import {
   DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE,
@@ -38,12 +40,19 @@ export class RuntimeRpcBinaryRouting extends RuntimeRpcState {
     return this.binaryMessageRouter.registerRawMessage(connectionId, handler)
   }
 
-  /** Binary frames are client data (terminal input, uploads), so they are use on every socket. */
-  protected handleWebSocketBinaryMessage(bytes: Uint8Array<ArrayBufferLike>, ws: WebSocket): void {
+  /** Binary frames are client data (terminal input, uploads), so they are use on every socket;
+   *  a passive socket's channel Close ends a stream and is not. */
+  protected handleWebSocketBinaryMessage(
+    bytes: Uint8Array<ArrayBufferLike>,
+    ws: WebSocket,
+    socket?: Pick<AuthenticatedMobileSocket, 'clientCapabilities'>
+  ): void {
     if (this.idleStopFenced || this.candidateFenced) {
       return
     }
-    this.lastClientRequestAt = Date.now()
+    if (!isIdleExemptBinaryFrame(socket, bytes)) {
+      this.lastClientRequestAt = Date.now()
+    }
     const connectionId = this.mobileSocketWiring?.getConnectionId(ws)
     // A paired client's relayed channel goes to its own host link, never to a stream here.
     if (connectionId && this.mobileDesktopRelay?.binaryLanes.route(connectionId, bytes)) {

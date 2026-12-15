@@ -238,3 +238,20 @@ export async function readEventLoopSources(root, pathspecs = EVENT_LOOP_SOURCE_R
     pathspecs.some((spec) => file === spec || file.startsWith(`${spec}/`))
   return new Map([...sources].filter(([file]) => inPathspecs(file) && !workerOnly.has(file)))
 }
+
+const parsedSourceCache = new WeakMap()
+
+/** Lazily parses each file in a `sources` Map at most once so multi-pass ratchets share ASTs. */
+export function getParsedEventLoopSource(sources, file, contents) {
+  let byFile = parsedSourceCache.get(sources)
+  if (!byFile) {
+    byFile = new Map()
+    parsedSourceCache.set(sources, byFile)
+  }
+  let parsed = byFile.get(file)
+  if (!parsed) {
+    parsed = ts.createSourceFile(file, contents, ts.ScriptTarget.Latest, true)
+    byFile.set(file, parsed)
+  }
+  return parsed
+}

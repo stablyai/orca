@@ -1,3 +1,5 @@
+import { getGoverningTeamCapabilities } from '../../../shared/topo-profiles/topo-cloud-team-policy'
+import type { TopoCloudCapabilities } from '../../../shared/topo-profiles/topo-cloud-capabilities'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import type {
@@ -7,6 +9,7 @@ import type {
 } from '../../../shared/topo-profiles/topo-profiles'
 import { sanitizeProfileName } from '../profile-index-schema'
 import { loadOrCreateProfileIndex, writeProfileIndex } from '../profile-index-store'
+import { retainAgentCliLock, hasPendingAgentCliLock } from './profile-agent-cli-lock'
 import { getTopoProfileDirectory, getTopoProfileIndexPath } from '../profile-storage-paths'
 import {
   artifactCloudCleanupNeedsCommit,
@@ -21,6 +24,26 @@ export type CreateCloudLinkedTopoProfileRecordResult = TopoProfileListState & {
 
 function profileInitial(name: string): string {
   return (name.match(/[A-Za-z0-9]/)?.[0] ?? 'C').toUpperCase()
+}
+
+function withAgentCliLock(
+  profileId: string,
+  cloud: TopoProfileCloudSummary,
+  caps?: TopoCloudCapabilities,
+  previous?: TopoProfileCloudSummary
+): TopoProfileCloudSummary {
+  const { lastAgentCliLock: _ignored, ...summary } = cloud
+  const { userId, cloudProfileId } = summary
+  const prior =
+    previous?.userId === userId && previous.cloudProfileId === cloudProfileId
+      ? previous.lastAgentCliLock
+      : undefined
+  const team = getGoverningTeamCapabilities(caps)
+  if (caps?.refreshedAtSource !== 'server' || (caps.flags.team_settings && !team)) {
+    return prior ? { ...summary, lastAgentCliLock: prior } : summary
+  }
+  const mode = team ? (team.teamPolicy?.agentCliUpdateMode ?? 'unknown') : 'not_governed'
+  return { ...summary, lastAgentCliLock: { profileId, userId, cloudProfileId, mode } }
 }
 
 function toCloudLinkedProfile(
@@ -62,15 +85,16 @@ function reconcileCurrentArtifactCloudCleanup(
 
 export function createCloudLinkedTopoProfileRecord(
   cloud: TopoProfileCloudSummary,
-  args: { name?: string },
+  args: { name?: string; capabilities?: TopoCloudCapabilities },
   userDataPath: string
 ): CreateCloudLinkedTopoProfileRecordResult {
   const index = loadOrCreateProfileIndex(userDataPath)
   const now = Date.now()
   const fallbackName = cloud.activeOrgName ?? cloud.displayName ?? cloud.email
   const name = sanitizeProfileName(args.name, fallbackName)
+  const id = `cloud-${randomUUID()}`
   const profile: TopoProfileSummary = {
-    id: `cloud-${randomUUID()}`,
+    id,
     name,
     avatar: {
       kind: 'initials',
@@ -81,7 +105,7 @@ export function createCloudLinkedTopoProfileRecord(
     createdAt: now,
     updatedAt: now,
     lastOpenedAt: now,
-    cloud
+    cloud: withAgentCliLock(id, cloud, args.capabilities)
   }
   const nextIndex = {
     ...index,
@@ -98,51 +122,73 @@ export function createCloudLinkedTopoProfileRecord(
 
 export function linkTopoProfileToCloud(
   profileId: string,
-  cloud: TopoProfileCloudSummary,
-  userDataPath: string
+  cloud: TopoProfileCloudSummary | undefined,
+  userDataPath: string,
+  caps?: TopoCloudCapabilities,
+  options?: { recordUnexpectedSignout?: boolean }
 ): TopoProfileListState {
   const index = loadOrCreateProfileIndex(userDataPath)
-  const currentProfile = index.profiles.find((profile) => profile.id === profileId)
-  if (!currentProfile) {
+  const current = index.profiles.find((profile) => profile.id === profileId)
+  if (!current) {
     throw new Error('unknown_topo_profile')
   }
-  reconcileCurrentArtifactCloudCleanup(profileId, userDataPath, currentProfile.cloud)
-  const cleanupNeedsCommit = artifactCloudCleanupNeedsCommit(profileId, userDataPath, cloud)
-  const now = Date.now()
-  let found = false
-  let cloudIdentityChanged = false
-  const profiles = index.profiles.map((profile) => {
-    if (profile.id !== profileId) {
-      return profile
+  const existing = current.cloud
+  const target = cloud ?? existing
+  if (!target) {
+    return index
+  }
+  const withLock = withAgentCliLock(profileId, target, caps, existing)
+  const recordUnexpectedSignout = !cloud && options?.recordUnexpectedSignout === true
+  const existingSignoutEventId = existing?.unexpectedSignoutEventId || undefined
+  const linked = recordUnexpectedSignout
+    ? { ...withLock, unexpectedSignoutEventId: existingSignoutEventId ?? randomUUID() }
+    : withLock
+  const indexPath = getTopoProfileIndexPath(userDataPath)
+  if (
+    !cloud &&
+    (!recordUnexpectedSignout || existingSignoutEventId !== undefined) &&
+    linked.lastAgentCliLock?.mode === existing?.lastAgentCliLock?.mode &&
+    !hasPendingAgentCliLock(indexPath, profileId)
+  ) {
+    return index
+  }
+  let cleanup = false
+  if (cloud) {
+    reconcileCurrentArtifactCloudCleanup(profileId, userDataPath, existing)
+    cleanup =
+      artifactCloudCleanupNeedsCommit(profileId, userDataPath, cloud) ||
+      Boolean(
+        existing &&
+        (existing.userId !== cloud.userId ||
+          existing.cloudProfileId !== cloud.cloudProfileId ||
+          (existing.activeOrgId ?? '') !== (cloud.activeOrgId ?? ''))
+      )
+    if (cleanup) {
+      prepareArtifactCloudCleanup(profileId, userDataPath, cloud)
     }
-    found = true
-    cloudIdentityChanged = Boolean(
-      profile.cloud &&
-      (profile.cloud.userId !== cloud.userId ||
-        profile.cloud.cloudProfileId !== cloud.cloudProfileId ||
-        (profile.cloud.activeOrgId ?? '') !== (cloud.activeOrgId ?? ''))
-    )
-    return toCloudLinkedProfile(profile, cloud, now)
-  })
-  if (!found) {
-    throw new Error('unknown_topo_profile')
   }
-  if (cloudIdentityChanged || cleanupNeedsCommit) {
-    prepareArtifactCloudCleanup(profileId, userDataPath, cloud)
+  const updated = cloud
+    ? toCloudLinkedProfile(current, linked, Date.now())
+    : { ...current, cloud: linked }
+  const profiles = index.profiles.map((profile) => (profile === current ? updated : profile))
+  try {
+    writeProfileIndex(indexPath, { ...index, profiles })
+  } catch (error) {
+    if (linked.lastAgentCliLock) {
+      retainAgentCliLock(
+        indexPath,
+        current,
+        linked.lastAgentCliLock,
+        profileId === index.activeProfileId
+      )
+    }
+    throw error
   }
-  const nextIndex = {
-    ...index,
-    profiles
-  }
-  writeProfileIndex(getTopoProfileIndexPath(userDataPath), nextIndex)
-  if (cloudIdentityChanged || cleanupNeedsCommit) {
+  if (cleanup) {
     commitArtifactCloudCleanup(profileId, userDataPath, cloud)
     completeArtifactCloudCleanupIfCommitted(profileId, userDataPath, cloud)
   }
-  return {
-    activeProfileId: nextIndex.activeProfileId,
-    profiles: nextIndex.profiles
-  }
+  return { activeProfileId: index.activeProfileId, profiles }
 }
 
 export function unlinkTopoProfileFromCloud(

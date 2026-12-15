@@ -261,6 +261,47 @@ describe('connect Telegram with a pasted token', () => {
     expect(bots[0].telegramBots ?? []).toEqual([])
     expect(logged.join('\n')).not.toContain(TOKEN.split(':')[1])
   })
+
+  it('keeps live token connect behavior unchanged when records mention a bot absent from the live credential store', async () => {
+    fake.registerBot(TOKEN, WREN_INFO)
+    const staleOther = {
+      ...makeBot(),
+      id: 'bot-other',
+      telegramBots: [
+        { telegramBotId: '800303', botUsername: 'wren_test_bot', ownerTelegramUserId: '9001' }
+      ]
+    }
+    bots = [
+      {
+        ...bots[0],
+        telegramBots: [
+          {
+            telegramBotId: '800303',
+            botUsername: 'wren_test_bot',
+            ownerTelegramUserId: '5001',
+            ownerName: 'Maya Lin'
+          }
+        ]
+      },
+      staleOther
+    ]
+    const res = await connectTelegramWithToken({
+      host,
+      allBots: bots,
+      updateBot,
+      bot: bots[0],
+      token: TOKEN,
+      replaceTelegramBotId: '800303',
+      apiBaseUrl: fake.baseUrl
+    })
+    expect(res).toMatchObject({
+      ok: true,
+      value: { status: 'pending', bot: { telegramBotId: '800303' } }
+    })
+    if (res.ok && res.value.status === 'pending') {
+      expect(res.value.bot.ownerTelegramUserId).toBeUndefined()
+    }
+  })
 })
 
 describe('Telegram pair codes', () => {

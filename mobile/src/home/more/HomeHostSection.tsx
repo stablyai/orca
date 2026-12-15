@@ -15,11 +15,7 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { RpcRefusedError } from '../../transport/rpc/rpc-refused-error'
 import { isMobileMethodUnavailableError } from '../../transport/rpc/mobile-method-unavailable'
 import { useHomeTabComputer, useHomeTabHost } from '../tabs/MobileHomeTabComputer'
-import {
-  MobileHomeTabHeader,
-  MobileHomeTabTitle,
-  useMobileHomeTabTitle
-} from '../tabs/MobileHomeTabHeader'
+import { MobileHomeTabHeader, useMobileHomeTabTitle } from '../tabs/MobileHomeTabHeader'
 import { homeSectionStylesSheet } from './home-section-styles'
 
 export type HomeHostSectionHosts = {
@@ -44,7 +40,7 @@ export function HomeHostSection(
   const styles = useThemedStyles(homeSectionStylesSheet)
   const colors = useMobileColors()
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
-  const tabTitle = useMobileHomeTabTitle({ refreshable: props.onRefresh != null })
+  const tabTitle = useMobileHomeTabTitle()
   const { host, pick } = useHomeTabHost(props.hosts, props.connectedHosts)
   const hostTitle = useHostDisplay(host).title
   const { client } = useHostClient(host?.id)
@@ -110,11 +106,6 @@ export function HomeHostSection(
           ) : undefined
         }
       >
-        <MobileHomeTabTitle
-          title={props.title}
-          tabTitle={tabTitle}
-          computer={host ? computer : null}
-        />
         <View style={styles.content}>{body}</View>
       </ScrollAnimated.ScrollView>
       {picker}

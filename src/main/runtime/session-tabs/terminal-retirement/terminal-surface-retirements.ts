@@ -6,7 +6,6 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
-import { TOPO_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { keepsExitedPane } from '../../terminal/lifecycle/exited-split-pane-layout-close'
 import type { ExitedSplitPaneFacts } from '../../terminal/lifecycle/exited-split-pane-rule'
 import {
@@ -18,6 +17,7 @@ import { retireTerminalSurfacesFromSnapshot } from '../../terminal/surface/mobil
 import { attachRetirementProofsToSnapshot } from '../../terminal/surface/mobile-session-terminal-retirement-proof'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import { fenceExitClosedPane } from '../../../persistence/terminal-topology/pane-ownership/closed-pane-binding-fence'
+import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { rowShareRef } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
 
 export abstract class TopoRuntimeWithPersistTerminalSurfaceRetirements extends TopoRuntimeWithTouchMobileSessionTabsForWorktree {
@@ -48,7 +48,6 @@ export abstract class TopoRuntimeWithPersistTerminalSurfaceRetirements extends T
       }
       // Main retains exited panes matching window retention rules; retire all others normally.
       if (
-        TOPO_LAYOUT_OWNER_IS_MAIN &&
         exit &&
         parseExecutionHostId(hostId)?.kind !== 'runtime' &&
         keepsExitedPane(current, surface, exit)
@@ -56,22 +55,25 @@ export abstract class TopoRuntimeWithPersistTerminalSurfaceRetirements extends T
         kept.push(surface)
         continue
       }
-      const retired = retireTerminalSurfaceFromPersistence(current, surface)
-      const next =
-        retired !== current && closedPane?.paneKey === `${surface.parentTabId}:${surface.leafId}`
+      const retire = (session: WorkspaceSessionState): WorkspaceSessionState => {
+        const retired = retireTerminalSurfaceFromPersistence(session, surface)
+        return retired !== session &&
+          closedPane?.paneKey === `${surface.parentTabId}:${surface.leafId}`
           ? forgetClosedPaneOfExit(retired, closedPane)
           : retired
-      if (next === current) {
-        continue
+      }
+      // The write touches only this workspace and the row's records.
+      const written = {
+        workspaces: new Set([surface.worktreeId]),
+        refs: new Set([rowShareRef(surface.parentTabId)])
       }
       try {
-        // The existing catch handles a missing store setter. The write touches only this workspace and the row's records.
-        this.store!.setWorkspaceSession!(next, hostId, {
-          workspaces: new Set([surface.worktreeId]),
-          refs: new Set([rowShareRef(surface.parentTabId)])
-        })
+        // The existing catch handles a missing store setter.
+        if (!this.store!.retireTerminalSurfaceRows!(retire, written, hostId)) {
+          continue
+        }
         accepted.push(surface)
-        if (TOPO_LAYOUT_OWNER_IS_MAIN && exit) {
+        if (exit) {
           fenceExitClosedPane(`${surface.parentTabId}:${surface.leafId}`)
         }
       } catch (error) {

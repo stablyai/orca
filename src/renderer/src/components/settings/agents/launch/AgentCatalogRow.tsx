@@ -5,6 +5,7 @@ import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
 import { Switch } from '../../../ui/switch'
 import {
   DropdownMenu,
@@ -17,7 +18,6 @@ import {
   type AgentSessionSourceHomeControl,
   AgentSessionSourceHomeInput
 } from '../../../agent/launch-settings/codex-session-source-home-control'
-import { stringifyAgentDefaultEnvDraft } from '../../../agent/launch-settings/agent-default-env-draft'
 import { liftAgentPermissionArgs } from '../../../../../../shared/agent-launch/permissions/tui-agent-permission-lift'
 import {
   AgentPermissionExceptionBadge,
@@ -113,12 +113,13 @@ export function AgentCatalogRow({
   onExpandedChange: setCmdOpen
 }: AgentCatalogRowViewProps): React.JSX.Element {
   const t = useTranslate()
-  const envSummary = environmentNames?.join(' ') ?? stringifyAgentDefaultEnvDraft(envOverride)
+  const envSummary = (environmentNames ?? Object.keys(envOverride)).join(' ')
   const { rowRef, panelRef, permissionRef, openPermission, toggleOpen } =
     useAgentCatalogRowExpansion(cmdOpen, setCmdOpen)
   const panelId = useId()
   const chatCommand =
     opensAs?.value === 'chat' ? acpChatCommandIgnoringTerminal(agentId) : undefined
+  const command = chatCommand ?? [cmdOverride || defaultCmd, launchArgs].filter(Boolean).join(' ')
   const chatCommandNote = chatCommand
     ? t(
         'settings.agents.chatCommandTerminalOnly',
@@ -130,7 +131,10 @@ export function AgentCatalogRow({
     <div
       ref={rowRef}
       data-agent-opens-as={opensAs ? '' : undefined}
-      className={cn('py-3', !isDetected && !opensAs?.cliMissing && 'opacity-70')}
+      className={cn(
+        '@container/agent-row py-3',
+        !isDetected && !opensAs?.cliMissing && 'opacity-70'
+      )}
     >
       {/* Clicking the row's empty space expands it; its controls and the name button handle their own clicks. */}
       <div
@@ -141,7 +145,7 @@ export function AgentCatalogRow({
           if (
             target instanceof Element &&
             event.currentTarget.contains(target) &&
-            !target.closest('button, a, input')
+            !target.closest('button, a, input, [data-agent-command]')
           ) {
             toggleOpen()
           }
@@ -193,29 +197,39 @@ export function AgentCatalogRow({
               />
             )}
           </div>
-          <div
-            className={cn(
-              'mt-1 truncate font-mono text-2xs text-muted-foreground',
-              !isEnabled && 'opacity-45'
-            )}
-          >
-            {chatCommand ? (
-              chatCommand
-            ) : (
-              <>
-                {cmdOverride ? (
-                  <span>
-                    <span className="text-muted-foreground/60 line-through">{defaultCmd}</span>
-                    <span className="ml-1.5 text-foreground/80">{cmdOverride}</span>
-                  </span>
-                ) : (
-                  defaultCmd
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <div
+                data-agent-command=""
+                onCopy={(event) => {
+                  event.preventDefault()
+                  event.clipboardData.setData('text/plain', command)
+                }}
+                className={cn(
+                  'mt-1 cursor-text truncate font-mono text-2xs text-muted-foreground',
+                  !isEnabled && 'opacity-45'
                 )}
-                {launchArgs && <span className="ml-1.5 text-foreground/70">{launchArgs}</span>}
-              </>
-            )}
-            {envSummary && <span className="ml-1.5 text-foreground/60">{envSummary}</span>}
-          </div>
+              >
+                {!chatCommand && cmdOverride ? (
+                  <span className="mr-1.5 text-muted-foreground/60 line-through select-none">
+                    {defaultCmd}
+                  </span>
+                ) : null}
+                <span className="select-all">{command}</span>
+                {envSummary && (
+                  <span className="ml-1.5 text-foreground/60 select-none">{envSummary}</span>
+                )}
+              </div>
+            </TooltipTrigger>
+            <TooltipContent
+              side="top"
+              sideOffset={26}
+              wrap="normal"
+              className="max-w-[min(20rem,calc(100vw-1rem))] whitespace-pre-wrap wrap-anywhere text-left"
+            >
+              {command}
+            </TooltipContent>
+          </Tooltip>
         </div>
 
         <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-3">
@@ -282,7 +296,7 @@ export function AgentCatalogRow({
         </div>
       </div>
       {cmdOpen && (
-        <div id={panelId} ref={panelRef} className="mt-3 space-y-3 pl-10">
+        <div id={panelId} ref={panelRef} className="mt-3 space-y-3 @sm/agent-row:pl-10">
           {chatRuntime}
           {!launchChoiceEditor && permissionChoice && (
             <div ref={permissionRef}>

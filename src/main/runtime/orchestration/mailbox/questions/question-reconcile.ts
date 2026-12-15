@@ -76,6 +76,24 @@ export function hasDeliverableFollowUpMail(
   return hasFollowUp
 }
 
+/** True when any mailbox holds deliverable mail besides `ignoreIds`, a queued bot request included. */
+export function hasPendingFollowUpMail(
+  db: OrchestrationDb,
+  mailboxes: readonly string[],
+  ignoreIds: readonly string[]
+): boolean {
+  return mailboxes.some(
+    (mailboxHandle) =>
+      selectOrchestrationPointerMessageIds({
+        db,
+        mailboxHandle,
+        waiters: undefined,
+        reservedTypes: RESERVED_WAKE_TYPES,
+        excludeIds: ignoreIds
+      }).length > 0
+  )
+}
+
 function wakePending(db: OrchestrationDb, facts: QuestionPartyFacts, party: string): boolean {
   return facts.mailboxes(party).some(
     (mailboxHandle) =>

@@ -3,7 +3,6 @@ import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
-import { TOPO_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { forgetSavedPartitionLayout } from '../../../runtime/terminal/surface/saved-partition-layout-cache'
 
 type SessionHostStore = {
@@ -27,9 +26,8 @@ export function reconcileOrphanedRuntimeSessions(
   })
   for (const hostId of dropped) {
     store.removeWorkspaceSessionHost(hostId)
-    if (TOPO_LAYOUT_OWNER_IS_MAIN) {
-      forgetSavedPartitionLayout(store, hostId)
-    }
+
+    forgetSavedPartitionLayout(store, hostId)
   }
   return dropped
 }

@@ -27,7 +27,7 @@ export function cachedTopodSlotProbeCommand(
     recordedRemoteNodeRuntimeProbeCommand(host, runtimeDir, target),
     `printf '\\n%s\\n' ${SECTION_END}`,
     probeRemoteInstallCompleteCommand(host, remoteDir, [
-      ...TOPOD_INSTALL_MODEL.requiredArtifacts(host),
+      ...TOPOD_INSTALL_MODEL.requiredArtifacts(host, target),
       TOPOD_INSTALL_MODEL.installCompleteFilename
     ])
   ].join('; ')

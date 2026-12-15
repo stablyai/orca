@@ -15,8 +15,11 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { topodPendingActivationPath } from '../../../shared/remote-runtime/serve-supervisor/topod-supervised-update-handoff'
 import {
   classifyStandaloneTopodInstall,
+  configureTopodRemoteUpdaterForLaunch,
+  topodRemoteUpdaterLaunchArch,
   writePendingTopodActivationIntent
 } from './topod-remote-updater-eligibility'
+import { getRemoteServerUpdaterSnapshot } from '../../runtime/hosts/management/remote-server-updater'
 
 const roots: string[] = []
 afterEach(async () => {
@@ -69,6 +72,67 @@ describe('classifyStandaloneTopodInstall', () => {
     await expect(classifyStandaloneTopodInstall(await realpath(slot), alias)).resolves.toBe(
       'activated-slot'
     )
+  })
+})
+
+describe('topodRemoteUpdaterLaunchArch', () => {
+  it('allows supervised Linux x64 launches and gates arm64 off', () => {
+    expect(
+      topodRemoteUpdaterLaunchArch({
+        platform: 'linux',
+        arch: 'x64',
+        supervisorOwned: true,
+        managed: false,
+        appImage: false
+      })
+    ).toBe('x64')
+    expect(
+      topodRemoteUpdaterLaunchArch({
+        platform: 'linux',
+        arch: 'arm64',
+        supervisorOwned: true,
+        managed: false,
+        appImage: false
+      })
+    ).toBeNull()
+  })
+
+  it('marks supervised-but-ineligible standalone launches as manualOnly without system-package copy', async () => {
+    const { installRoot, data } = await basePackage('topo 1.4.300\n')
+    await configureTopodRemoteUpdaterForLaunch(
+      {
+        platform: 'linux',
+        arch: 'arm64',
+        supervisorOwned: false,
+        supervised: true,
+        managed: false,
+        appImage: false
+      },
+      { userDataPath: data, installRoot, getShutdownTrigger: () => null }
+    )
+    expect((await getRemoteServerUpdaterSnapshot('rt-1')).support).toEqual({
+      installMode: 'unsupported-headless-serve',
+      automatic: false,
+      reason: 'updater-unavailable',
+      manualOnly: true
+    })
+
+    await configureTopodRemoteUpdaterForLaunch(
+      {
+        platform: 'linux',
+        arch: 'x64',
+        supervisorOwned: false,
+        supervised: false,
+        managed: false,
+        appImage: false
+      },
+      { userDataPath: data, installRoot, getShutdownTrigger: () => null }
+    )
+    expect((await getRemoteServerUpdaterSnapshot('rt-2')).support).toEqual({
+      installMode: 'unsupported-headless-serve',
+      automatic: false,
+      reason: 'manual-service-update-required'
+    })
   })
 })
 

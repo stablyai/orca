@@ -86,7 +86,6 @@ export async function parseAgentSessionFile(
     return parseTopoJournalSession({
       ...topoJournal,
       platform,
-      messages,
       signal,
       folderWorkspacePathsById: candidate.folderWorkspacePathsById
     })

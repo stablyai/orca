@@ -10,7 +10,6 @@ import { runProcess } from '@topo/process-host'
 import { NODE_RUNTIME_PIN } from '../../../src/shared/node-runtime/node-runtime-pin'
 import { cleanupE2EDaemons } from './electron-process-shutdown'
 import { launchHeadlessPairedRuntimeHost } from './headless-paired-runtime-host'
-import { expectRuntimeTookLayoutOwner } from './layout-owner-build'
 import { cliServeProfile, spawnUntilReady, type ReadyProcess } from './topo-serve-cli-host'
 
 export type HeadlessHostKind = 'topod' | 'electron'
@@ -118,15 +117,6 @@ async function startTopodHost(
     await cleanupE2EDaemons(profile.userDataDir)
     throw new Error(`topod serve is not usable: ${serve.ready.daemon}\n${serve.stderr()}`)
   }
-  const client = new RuntimeClient(profile.userDataDir, 30_000, null, null)
-  try {
-    await expectRuntimeTookLayoutOwner(client, env, 'topod')
-  } catch (error) {
-    // The caller gets no host to dispose, so the started serve and its daemon stop here.
-    await serve.stop()
-    await cleanupE2EDaemons(profile.userDataDir)
-    throw error
-  }
   return {
     kind: 'topod',
     userDataDir: profile.userDataDir,
@@ -141,7 +131,6 @@ async function startTopodHost(
       }
       await whileStopped?.()
       serve = await launch()
-      await expectRuntimeTookLayoutOwner(client, env, 'topod')
     },
     dispose: async () => {
       await serve?.stop()

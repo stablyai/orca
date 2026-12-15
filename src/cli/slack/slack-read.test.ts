@@ -181,6 +181,20 @@ const readRefusal = (result: Record<string, string>, ref = SLACK_REF) =>
     }
   )
 
+describe('Slack refs from other sources', () => {
+  it.each(['STA-335', '4K-12', 'linear:org:ENG-1', 'stablyai/orca#12'])(
+    'refuses %s before calling Topo Cloud',
+    async (ref) => {
+      await expect(runRead({ ref }, {})).rejects.toThrow('`topo slack` works only in Slack')
+    }
+  )
+
+  it.each(['2026-09', 'team-2'])('passes %s through to Topo Cloud', async (ref) => {
+    const { calls } = await runRead({ ref }, { messages: [] })
+    expect(calls).toHaveLength(1)
+  })
+})
+
 describe('Slack read refusals', () => {
   const UPDATE =
     "This needs re-approval: open the bot in Topo and click Update in its Slack settings, then approve the app's new permissions. https://app.test/bots/b1/update"

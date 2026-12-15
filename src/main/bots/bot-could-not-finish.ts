@@ -19,6 +19,7 @@ export type BotOwnerNoticeDeps = {
 export const BOT_COULD_NOT_FINISH_COPY = {
   title: (bot: string) => botOwnerNoticeText('couldNotFinish', { bot }),
   turnEnded: (automation: string) => botOwnerNoticeText('turnEnded', { automation }),
+  notDelivered: (automation: string) => botOwnerNoticeText('notDelivered', { automation }),
   folderMissing: (automation: string) => botOwnerNoticeText('folderMissing', { automation }),
   sessionRefused: (automation: string) => botOwnerNoticeText('sessionRefused', { automation })
 }

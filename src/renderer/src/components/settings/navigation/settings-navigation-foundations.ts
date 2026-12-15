@@ -14,6 +14,7 @@ import { cancelSettingsListReveal } from '../section-layout/settings-list-scroll
 import { parseSettingsTitleTargetId } from '../section-layout/settings-target-highlight'
 
 export const SETTINGS_NAV_GROUPS = [
+  { id: 'interface', titleKey: 'settings.navigation.preferences', titleDefault: 'Preferences' },
   {
     id: 'capabilities',
     titleKey: 'auto.components.settings.Settings.23c6874fdf',
@@ -24,11 +25,6 @@ export const SETTINGS_NAV_GROUPS = [
     id: 'workflows',
     titleKey: 'auto.components.settings.Settings.e1578cd4bc',
     titleDefault: 'Workflows'
-  },
-  {
-    id: 'interface',
-    titleKey: 'auto.components.settings.Settings.8bd117d669',
-    titleDefault: 'Interface'
   },
   {
     id: 'remote',
@@ -175,7 +171,11 @@ function hasNestedScroller(target: HTMLElement, container: HTMLElement): boolean
   return false
 }
 
-export function scrollSubsectionIntoView(targetId: string, container?: HTMLElement | null): void {
+export function scrollSubsectionIntoView(
+  targetId: string,
+  container?: HTMLElement | null,
+  scrollMode: 'always' | 'if-needed' = 'always'
+): void {
   cancelSettingsListReveal()
   // Whole-pane swaps need inner scrolling only when the pane exceeds the viewport.
   const target = getSettingsScrollTarget(targetId, container)
@@ -189,6 +189,15 @@ export function scrollSubsectionIntoView(targetId: string, container?: HTMLEleme
   }
   const containerRect = container.getBoundingClientRect()
   const targetRect = target.getBoundingClientRect()
+  // Keep the group's context when a search result is already in view.
+  if (
+    scrollMode === 'if-needed' &&
+    parseSettingsTitleTargetId(targetId) !== null &&
+    targetRect.top >= containerRect.top &&
+    targetRect.bottom <= containerRect.bottom
+  ) {
+    return
+  }
   const targetTop = targetRect.top - containerRect.top + container.scrollTop
   const maxScrollTop = Math.max(0, container.scrollHeight - container.clientHeight)
   container.scrollTo({ top: Math.min(Math.max(0, targetTop - 16), maxScrollTop) })

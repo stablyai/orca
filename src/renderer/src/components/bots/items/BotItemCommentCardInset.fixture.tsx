@@ -13,7 +13,8 @@ const actions: BotItemQuickReplyActions = {
   send: () => {},
   edit: () => {},
   restore: () => true,
-  type: () => {}
+  type: () => {},
+  otherDraftsScope: (askId) => `bot-item-other:fixture:${item.uid}:${askId}`
 }
 
 function ask(id: string, data: BotItemAsk): BotItemEvent {

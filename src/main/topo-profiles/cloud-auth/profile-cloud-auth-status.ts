@@ -9,9 +9,13 @@ import { getTopoCloudAuthConfig, isTopoCloudDevAuthEnabled } from './profile-clo
 import { readCloudSession } from '../cloud-session/profile-cloud-session-owner'
 import { sessionBelongsToProfile } from '../cloud-session/profile-cloud-session-identity'
 
-function withManagedGate(status: TopoProfileAuthStatus): TopoProfileAuthStatus {
-  const managedGate = evaluateManagedAuthGate(getManagedPolicyState(), status)
-  return managedGate ? { ...status, managedGate } : status
+function withManagedGate(
+  status: TopoProfileAuthStatus,
+  signInOrigin?: string
+): TopoProfileAuthStatus {
+  const withOrigin = signInOrigin ? { ...status, signInOrigin } : status
+  const managedGate = evaluateManagedAuthGate(getManagedPolicyState(), withOrigin)
+  return managedGate ? { ...withOrigin, managedGate } : withOrigin
 }
 
 export function getTopoProfileAuthStatusFromProfile(
@@ -30,17 +34,23 @@ function cloudAuthStatus(
   userDataPath: string,
   configState: ReturnType<typeof getTopoCloudAuthConfig>
 ): TopoProfileAuthStatus {
+  const signInOrigin = configState.configured
+    ? new URL(configState.config.authorizeEndpoint).origin
+    : undefined
   const devAuthEnabled = isTopoCloudDevAuthEnabled()
   const configured = configState.configured || devAuthEnabled
   const cloud = active.profile.cloud
   if (!cloud) {
-    return withManagedGate({
-      activeProfileId: active.profile.id,
-      configured,
-      state: configured ? 'local' : 'unconfigured',
-      persistence: 'none',
-      setupMessage: configured ? undefined : configState.setupMessage
-    })
+    return withManagedGate(
+      {
+        activeProfileId: active.profile.id,
+        configured,
+        state: configured ? 'local' : 'unconfigured',
+        persistence: 'none',
+        setupMessage: configured ? undefined : configState.setupMessage
+      },
+      signInOrigin
+    )
   }
 
   const session = readCloudSession(active.profile.id, userDataPath)
@@ -60,39 +70,51 @@ function cloudAuthStatus(
   }
   if (session.status === 'found' && !sessionBelongsToProfile(session.session, cloud)) {
     const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
-    return withManagedGate({
+    return withManagedGate(
+      {
+        activeProfileId: active.profile.id,
+        configured,
+        state: 'reconnect-required',
+        persistence: 'none',
+        cloud,
+        credentialError: translate(
+          'topoProfiles.auth.errors.differentAccount',
+          'The saved sign-in belongs to a different Topo account. Sign in again.'
+        )
+      },
+      signInOrigin
+    )
+  }
+  if (session.status === 'found') {
+    return withManagedGate(
+      {
+        activeProfileId: active.profile.id,
+        configured,
+        state: 'connected',
+        persistence: session.persistence,
+        cloud,
+        organizations: session.session.organizations,
+        capabilities:
+          session.session.identity?.cloudProfileId === cloud.cloudProfileId
+            ? session.session.capabilities
+            : { ...session.session.capabilities, refreshedAtSource: 'fallback' }
+      },
+      signInOrigin
+    )
+  }
+
+  return withManagedGate(
+    {
       activeProfileId: active.profile.id,
       configured,
       state: 'reconnect-required',
       persistence: 'none',
       cloud,
-      credentialError: translate(
-        'topoProfiles.auth.errors.differentAccount',
-        'The saved sign-in belongs to a different Topo account. Sign in again.'
-      )
-    })
-  }
-  if (session.status === 'found') {
-    return withManagedGate({
-      activeProfileId: active.profile.id,
-      configured,
-      state: 'connected',
-      persistence: session.persistence,
-      cloud,
-      organizations: session.session.organizations,
-      capabilities: session.session.capabilities
-    })
-  }
-
-  return withManagedGate({
-    activeProfileId: active.profile.id,
-    configured,
-    state: 'reconnect-required',
-    persistence: 'none',
-    cloud,
-    credentialError:
-      session.status === 'decrypt-failed' || session.status === 'unreadable'
-        ? session.error
-        : undefined
-  })
+      credentialError:
+        session.status === 'decrypt-failed' || session.status === 'unreadable'
+          ? session.error
+          : undefined
+    },
+    signInOrigin
+  )
 }

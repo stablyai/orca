@@ -30,7 +30,23 @@ export type TopoManagedPolicy = {
 export type TopoManagedPolicyLoadState =
   | { status: 'none' }
   | { status: 'active'; policy: TopoManagedPolicy }
-  | { status: 'invalid'; source: TopoManagedPolicySource; error: string }
+  | {
+      status: 'invalid'
+      source: TopoManagedPolicySource
+      /** English; RPC refusals and logs embed it as is. */
+      error: string
+      /** Set for policy-value errors, so the UI can translate them; absent for read failures. */
+      errorCode?: TopoManagedPolicyErrorCode
+    }
+
+export type TopoManagedPolicyErrorCode =
+  | 'not-object'
+  | 'invalid-require-sign-in'
+  | 'invalid-allowed-org-ids'
+  | 'invalid-sso-domain-hint'
+  | 'invalid-offline-grace-hours'
+  | 'invalid-disable-telemetry'
+  | 'allowed-org-ids-without-sign-in'
 
 export type TopoManagedAuthGateReason =
   | 'sign-in-required'
@@ -49,6 +65,7 @@ export type TopoManagedAuthGateState = {
   offlineGraceHours: number
   source: TopoManagedPolicySource
   error?: string
+  errorCode?: TopoManagedPolicyErrorCode
 }
 
 const ORG_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/
@@ -127,7 +144,8 @@ export function parseRawManagedPolicy(
     return {
       status: 'invalid',
       source,
-      error: 'Managed policy must be a JSON object or dictionary.'
+      error: 'Managed policy must be a JSON object or dictionary.',
+      errorCode: 'not-object'
     }
   }
   const entries = Object.entries(raw)
@@ -137,7 +155,12 @@ export function parseRawManagedPolicy(
   if (requireEntry.found && requireEntry.value !== undefined && requireEntry.value !== null) {
     const parsed = parseBooleanValue(requireEntry.value)
     if (parsed === null) {
-      return { status: 'invalid', source, error: 'Invalid requireSignIn value in managed policy.' }
+      return {
+        status: 'invalid',
+        source,
+        error: 'Invalid requireSignIn value in managed policy.',
+        errorCode: 'invalid-require-sign-in'
+      }
     }
     requireSignIn = parsed
   }
@@ -147,7 +170,12 @@ export function parseRawManagedPolicy(
   if (orgsEntry.found && orgsEntry.value !== undefined && orgsEntry.value !== null) {
     const parsed = parseOrgIdsValue(orgsEntry.value)
     if (parsed === null) {
-      return { status: 'invalid', source, error: 'Invalid allowedOrgIds value in managed policy.' }
+      return {
+        status: 'invalid',
+        source,
+        error: 'Invalid allowedOrgIds value in managed policy.',
+        errorCode: 'invalid-allowed-org-ids'
+      }
     }
     if (parsed.length > 0) {
       allowedOrgIds = parsed
@@ -161,7 +189,8 @@ export function parseRawManagedPolicy(
       return {
         status: 'invalid',
         source,
-        error: 'Invalid ssoDomainHint value in managed policy.'
+        error: 'Invalid ssoDomainHint value in managed policy.',
+        errorCode: 'invalid-sso-domain-hint'
       }
     }
     const trimmed = domainEntry.value.trim().toLowerCase()
@@ -170,7 +199,8 @@ export function parseRawManagedPolicy(
         return {
           status: 'invalid',
           source,
-          error: 'Invalid ssoDomainHint value in managed policy.'
+          error: 'Invalid ssoDomainHint value in managed policy.',
+          errorCode: 'invalid-sso-domain-hint'
         }
       }
       ssoDomainHint = trimmed
@@ -185,7 +215,8 @@ export function parseRawManagedPolicy(
       return {
         status: 'invalid',
         source,
-        error: `offlineGraceHours must be an integer between 1 and ${MAX_MANAGED_OFFLINE_GRACE_HOURS}.`
+        error: `offlineGraceHours must be an integer between 1 and ${MAX_MANAGED_OFFLINE_GRACE_HOURS}.`,
+        errorCode: 'invalid-offline-grace-hours'
       }
     }
     offlineGraceHours = parsed
@@ -199,7 +230,8 @@ export function parseRawManagedPolicy(
       return {
         status: 'invalid',
         source,
-        error: 'Invalid disableTelemetry value in managed policy.'
+        error: 'Invalid disableTelemetry value in managed policy.',
+        errorCode: 'invalid-disable-telemetry'
       }
     }
     if (parsed) {
@@ -212,7 +244,8 @@ export function parseRawManagedPolicy(
     return {
       status: 'invalid',
       source,
-      error: 'allowedOrgIds cannot be set when requireSignIn is false.'
+      error: 'allowedOrgIds cannot be set when requireSignIn is false.',
+      errorCode: 'allowed-org-ids-without-sign-in'
     }
   }
   if (!effectiveRequireSignIn && !disableTelemetry) {

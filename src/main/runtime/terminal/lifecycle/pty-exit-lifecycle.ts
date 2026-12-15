@@ -15,7 +15,6 @@ import type { RetiredTerminalSurface } from '../surface/mobile-session-terminal-
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { advertisedUrlWatcher } from '../../../ports/advertised-url-watcher'
 
-import { TOPO_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { exitedSplitPaneFacts } from './exited-split-pane-rule'
 
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
@@ -279,10 +278,8 @@ export abstract class TopoRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
             ptyId,
             incarnationId,
             exactSurfaces,
-            // Switch point: main decides an exited split pane's close.
-            TOPO_LAYOUT_OWNER_IS_MAIN
-              ? exitedSplitPaneFacts(this.terminalRunFacts, pty, ptyId, exitCode, options)
-              : undefined,
+            // Main decides an exited split pane's close.
+            exitedSplitPaneFacts(this.terminalRunFacts, pty, ptyId, exitCode, options),
             closedPane ?? undefined
           )
         } catch (error) {

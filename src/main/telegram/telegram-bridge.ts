@@ -1,5 +1,7 @@
+import { deliverLocalMessage } from '../external-conversations/local-connector-admission'
 // Bridges TelegramRouter events to ExternalConversationSeam, live status, inline buttons & outbox.
 import type { Bot } from '../../shared/bot-types'
+import type { ConnectorAsker } from '../../shared/connectors/connector-cloud-contract'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type {
   ConversationEvent,
@@ -23,13 +25,15 @@ import {
   type PendingTelegramPrompt
 } from './telegram-bridge-delivery'
 import { TelegramTurnSlots } from './telegram-bridge-slots'
-import { prepareInboundTelegramText, type SaveTelegramFile } from './telegram-media'
-import { drainTelegramOutboxForBot, TelegramAnswerProgress } from './telegram-reply-drain'
+import { prepareInboundTelegramText } from './telegram-media'
+import {
+  drainTelegramOutboxForBot,
+  handleTelegramTurnEndReply,
+  TelegramAnswerProgress
+} from './telegram-reply-drain'
 import type { TelegramStateStore } from './telegram-state-store'
 
 export { telegramReplyAccount }
-
-const noFileStore: SaveTelegramFile = () => Promise.reject(new Error('no attachment store'))
 
 export type TelegramBridgeDeps = {
   seam: () => ExternalConversationSeam | null
@@ -39,8 +43,6 @@ export type TelegramBridgeDeps = {
   listConnectedBotIds: () => string[]
   getBotForTelegramId: (id: string) => Bot | null
   replyJournal?: () => ConnectorReplyJournal | null
-  /** Where a received file is saved for the turn; without one, files are named as not attached. */
-  saveFile?: SaveTelegramFile
   now?: () => number
   statusThrottleMs?: number
 }
@@ -117,13 +119,13 @@ export class TelegramBridge {
     }
     const { chatId, telegramBotId } = routed.target
     const noticeKey = `n:${chatId}:${routed.message.message_id}`
-    const text = await prepareInboundTelegramText(
+    const { text, images } = await prepareInboundTelegramText(
       client,
       routed.message,
       routed.target,
-      [routed.contextBlock, routed.text],
+      [routed.text],
       () => this.deps.stateStore.claimMessage(telegramBotId, noticeKey, this.now()),
-      this.deps.saveFile ?? noFileStore
+      { agent: routed.bot.agent, ensureChat: () => this.deps.host().chat?.ensure() }
     )
     if (!text) {
       return
@@ -142,38 +144,33 @@ export class TelegramBridge {
       kind: routed.isDm ? ('direct_message' as const) : ('group_message' as const),
       id: message.chat.title ?? `@${routed.botRef.botUsername}`
     }
-    const asker = {
+    const asker: ConnectorAsker = {
       userId: routed.senderId,
       name: routed.senderName,
       role: routed.role,
       place,
       text,
-      context: []
+      context: routed.context
     }
     const reply = { account: telegramReplyAccount(target.telegramBotId) }
     const host = this.deps.host()
     try {
-      let sent: Awaited<ReturnType<ExternalConversationSeam['send']>> | null = null
-      if (!routed.isNewThread && seam.linkedChat?.(key)) {
-        try {
-          sent = await seam.send(host, key, deliveryId, { text, asker, reply })
-        } catch (err) {
-          if (!(err instanceof Error && err.message === 'external_conversation_not_found')) {
-            throw err
-          }
-        }
-      }
-      const res =
-        !sent || (sent.outcome === 'refused' && sent.reason === 'chat_gone')
-          ? await seam.start(host, key, deliveryId, {
-              agent: routed.bot.agent,
-              target: { kind: routed.isDm ? 'bot-chat' : 'bot', botId: routed.bot.id },
-              prompt: text,
-              asker,
-              reply
-            })
-          : sent
-      if (('initial' in res ? res.initial.outcome : res.outcome) === 'refused') {
+      const result = await deliverLocalMessage(
+        seam,
+        host,
+        key,
+        deliveryId,
+        {
+          agent: routed.bot.agent,
+          target: { kind: 'bot', botId: routed.bot.id },
+          prompt: text,
+          asker,
+          reply,
+          ...(images.length > 0 ? { images } : {})
+        },
+        routed.isNewThread
+      )
+      if (result.outcome === 'refused') {
         await this.slots.finish(client, externalId, slot)
       }
     } catch (err) {
@@ -264,10 +261,10 @@ export class TelegramBridge {
     const { externalId } = event.conversation
     const target = parseTelegramConversationExternalId(externalId)
     const client = target ? this.deps.getClient(target.telegramBotId) : null
-    if (!target || !client) {
+    if (!target || (!client && event.kind !== 'turn-ended')) {
       return
     }
-    if (event.kind === 'activity') {
+    if (event.kind === 'activity' && client) {
       const head = this.slots.turns.get(externalId)?.[0]
       const now = this.now()
       if (
@@ -284,28 +281,28 @@ export class TelegramBridge {
           })
           .catch(() => undefined)
       }
-    } else if (event.kind === 'prompt' && event.answered) {
+    } else if (event.kind === 'prompt' && client && event.answered) {
       await retireTelegramPrompt(client, this.prompts, {
         externalId,
         promptId: event.prompt.promptId,
         answeredWith: event.answeredWith
       })
-    } else if (event.kind === 'prompt') {
+    } else if (event.kind === 'prompt' && client) {
       const posted = await postTelegramPrompt(client, target, externalId, event.prompt)
       if (posted) {
         this.prompts.set(posted.token, posted.entry)
       }
     } else if (event.kind === 'turn-ended') {
-      const bot = this.deps.getBotForTelegramId(target.telegramBotId)
-      if (event.origin === 'local' && bot?.telegramMirror && event.lastAssistantMessage?.trim()) {
-        await deliverTelegramAnswer({
-          client,
-          stateStore: this.deps.stateStore,
-          externalId,
-          target,
-          markdown: event.lastAssistantMessage,
-          botName: bot.name
-        }).catch(() => undefined)
+      await handleTelegramTurnEndReply({
+        client,
+        stateStore: this.deps.stateStore,
+        replyJournal: this.deps.replyJournal?.(),
+        target,
+        bot: this.deps.getBotForTelegramId(target.telegramBotId),
+        event
+      })
+      if (!client) {
+        return
       }
       const head = this.slots.turns.get(externalId)?.[0]
       await this.drainReplies(target.telegramBotId)

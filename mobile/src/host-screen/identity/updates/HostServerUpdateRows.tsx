@@ -26,6 +26,7 @@ import {
   downloadHostTopoUpdate,
   prepareHostTopoUpdateSheet,
   readHostTopoUpdateState,
+  recheckHostTopoUpdate,
   restartHostTopoUpdate,
   settleHostTopoUpdate,
   type HostTopoUpdate
@@ -372,6 +373,7 @@ export function useHostServerUpdates(props: {
         online={online}
         onClose={close}
         onDownload={() => open && void downloadHostTopoUpdate(connections, open.key, open.name)}
+        onRecheck={() => open && void recheckHostTopoUpdate(connections, open.key, open.name)}
         onRestart={() => open && void restartHostTopoUpdate(connections, open.key)}
       />
     )

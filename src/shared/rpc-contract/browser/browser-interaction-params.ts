@@ -232,7 +232,9 @@ export const Check = lazyZodSchema(() =>
 
 export const Keypress = lazyZodSchema(() =>
   ExpectUrlBrowserTarget.extend({
-    key: requiredString('Missing required --key')
+    key: requiredString('Missing required --key'),
+    captureClipboard: z.literal(true).optional(),
+    clipboardViewerId: z.string().min(1).max(128).optional()
   })
 )
 
@@ -293,6 +295,6 @@ export const Find = lazyZodSchema(() =>
     locator: requiredString('Missing required --locator, --value, and --action'),
     value: requiredString('Missing required --locator, --value, and --action'),
     action: requiredString('Missing required --locator, --value, and --action'),
-    text: OptionalString
+    text: OptionalPlainString
   })
 )

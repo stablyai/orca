@@ -6,7 +6,8 @@ import type { TopoProfileListState } from '../../../shared/topo-profiles/topo-pr
 import {
   beginCloudSessionRelink,
   commitCloudSessionRelink,
-  readCloudSession
+  readCloudSession,
+  takeCloudSessionTicket
 } from '../cloud-session/profile-cloud-session-owner'
 import { getActiveManagedPolicy } from '../managed-policy/managed-policy-state'
 
@@ -43,6 +44,7 @@ export async function selectCloudOrg(input: {
     if (refreshed.status !== 'found') {
       throw error
     }
+    ticket.sequence = takeCloudSessionTicket(profileId, input.userDataPath).sequence
     selected = await selectTopoCloudOrg(input.config, refreshed.session, input.orgId)
   }
   if (

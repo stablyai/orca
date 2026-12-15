@@ -150,11 +150,12 @@ export function getWslGuestEnvironment(
         Date.now() + (outcome.kind === 'transient' ? TRANSIENT_RETRY_MS : REJECTED_RETRY_MS)
       )
       probedWithBudget.set(key, budgetMs)
-      // Discard transient null promises so cooldown and larger-budget escape can permit a new probe.
-      if (outcome.kind === 'transient' && inFlight.get(key) === probe) {
+      return null
+    })
+    .finally(() => {
+      if (inFlight.get(key) === probe) {
         inFlight.delete(key)
       }
-      return null
     })
   inFlight.set(key, probe)
   return probe

@@ -20,10 +20,8 @@ import {
   type TopoJournalSqliteRequest,
   type TopoJournalSqliteResponse
 } from './topo-journal-sqlite-protocol'
-import {
-  captureTopoJournalSqliteSession,
-  parseTopoJournalSqliteSession
-} from './session-scanner-topo-journal-sqlite-read'
+import { captureTopoJournalSqliteSession } from './session-scanner-topo-journal-sqlite-capture'
+import { parseTopoJournalSqliteSession } from './session-scanner-topo-journal-sqlite-read'
 
 const FORGOTTEN_CHAT_PREFIX = 'journal.forgotten-chat:'
 export const TOPO_JOURNAL_DISCOVERY_PAGE_SIZE = 256
@@ -219,6 +217,7 @@ export function handleTopoJournalSqliteRequest(
           topoSessionId: request.topoSessionId,
           platform: request.platform,
           folderWorkspacePathsById: request.folderWorkspacePathsById,
+          resume: request.resume,
           onSnapshot
         })
         return {

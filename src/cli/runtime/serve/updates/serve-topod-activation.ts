@@ -1,13 +1,10 @@
 /** Cuts a supervised server over to a staged build under the activation journal, so any interruption ends on one proven slot. */
 import { randomUUID } from 'node:crypto'
 import type { ChildProcess } from 'node:child_process'
-import { join } from 'node:path'
 import type { ProcessSpec } from '@topo/process-host/process-spec'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { TOPOD_STARTUP_READINESS_TIMEOUT_MS } from '../../../../shared/remote-runtime/topod-distribution/topod-profile-preflight'
 import type { ServeTopoAppArgs } from '../../../../shared/remote-runtime/serve-supervisor/topod-serve-argv'
-import type { TopodBaseIdentity } from '../../../../main/managed-server/activation/topod-activation-record'
-import type { TopodSlotIdentity } from '../../../../main/managed-server/activation/topod-recovery-slot'
 import type { TopodHostTransport } from '../../../../main/managed-server/install/topod-host-transport'
 import {
   captureTopodActivationSnapshot,
@@ -17,9 +14,7 @@ import {
   topodSnapshotDirName,
   readTopodActivationRecordStrict,
   readTopodCandidateProcess,
-  readRemoteTopodBuildHash,
   resolveTopodActivationReadinessTimeout,
-  resolveTopodSlotIdentity,
   withTopodActivationCandidateProcess,
   withTopodActivationIncumbentStopped,
   withTopodActivationLock,
@@ -35,9 +30,8 @@ import {
 } from './serve-topod-candidate-launch'
 import {
   commitActivatedTopodSlot,
-  topodSettlementMaintenance,
-  settleUnactivatedTopodCandidate,
-  type TopodSettlementMaintenance
+  resolveCutoverIncumbent,
+  settleUnactivatedTopodCandidate
 } from './serve-topod-cutover-settlement'
 import {
   claimPendingTopodActivationIntent,
@@ -46,7 +40,6 @@ import {
   type ServeChildExit
 } from './serve-topod-pending-intent'
 import { resolveTopodSlotRuntime } from './serve-topod-pinned-runtime'
-import { readBaseTarballManifest } from './serve-topod-slot-selection'
 import {
   rememberSupervisorFenceTokens,
   reserveSupervisedProfileState,
@@ -63,13 +56,9 @@ export type RunningTopodCandidate = {
 export type SupervisedTopodCutoverResult =
   | { kind: 'none' }
   /** `running` is null when the child ended during the commit: boot the committed slot. */
-  | {
-      kind: 'activated'
-      running: RunningTopodCandidate | null
-      maintenance: TopodSettlementMaintenance
-    }
+  | { kind: 'activated'; running: RunningTopodCandidate | null }
   /** State is proven as the incumbent left it: start the incumbent again. */
-  | { kind: 'rolled-back'; maintenance: TopodSettlementMaintenance | null }
+  | { kind: 'rolled-back' }
   | { kind: 'interrupted' }
   /** Fence, journal and snapshot are retained; nothing may be started against this profile. */
   | { kind: 'fenced'; reason: string }
@@ -108,21 +97,16 @@ export async function executeSupervisedTopodCutover(options: {
   rememberSupervisorFenceTokens(userDataPath)
 
   let running: RunningTopodCandidate | null = null
-  let maintenance: TopodSettlementMaintenance | null = null
   let reservation: ReturnType<typeof reserveSupervisedProfileState> | undefined
   const unreserve = (): void => void reservation?.release()
-  const activated = (): SupervisedTopodCutoverResult => ({
-    kind: 'activated',
-    running,
-    maintenance: maintenance ?? { transactionId: '', settled: 'activated', candidateVersion }
-  })
+  const activated = (): SupervisedTopodCutoverResult => ({ kind: 'activated', running })
   try {
     return await withTopodActivationLock<SupervisedTopodCutoverResult>(
       slotOpts,
       async (lock) => {
         const refuse = async (why: string): Promise<SupervisedTopodCutoverResult> => {
           await refusePendingTopodActivationIntent(userDataPath, intent, why)
-          return { kind: 'rolled-back', maintenance: null }
+          return { kind: 'rolled-back' }
         }
         const recordBefore = await readTopodActivationRecordStrict(slotOpts)
         const candidateDir = computeRemoteInstallDir(
@@ -135,30 +119,21 @@ export async function executeSupervisedTopodCutover(options: {
           return refuse(`candidate slot ${candidateVersion} is missing its runtime executable.`)
         }
         // Without a provable way back the incumbent is restarted rather than replaced.
-        let incumbent: TopodSlotIdentity
-        let previousBase: TopodBaseIdentity | undefined
+        let resolved
         try {
-          const base = recordBefore.active ? null : await readBaseTarballManifest(options.appRoot)
-          // A newer base tarball can serve under an older record; that record's slot is not the build to return to.
-          const recorded = recordBefore.active ? recordBefore.activeAppVersion : base?.appVersion
-          if (recorded !== intent.fromVersion) {
-            throw new Error(
-              `server ${intent.fromVersion} asked for the update, but the profile records ${recorded ?? 'no build'}.`
-            )
-          }
-          if (recordBefore.active) {
-            incumbent = await resolveTopodSlotIdentity(slotOpts, recordBefore.active)
-          } else {
-            if (!base) {
-              throw new Error('the base tarball manifest is missing.')
-            }
-            const remoteDir = join(options.appRoot, 'topod')
-            const buildHash = await readRemoteTopodBuildHash(slotOpts, remoteDir)
-            incumbent = { version: base.topodVersion, remoteDir, buildHash }
-            previousBase = { topodVersion: base.topodVersion, buildHash }
-          }
+          resolved = await resolveCutoverIncumbent({
+            appRoot: options.appRoot,
+            fromVersion: intent.fromVersion,
+            recordBefore,
+            slotOpts
+          })
         } catch (error) {
           return refuse(`the build to return to could not be identified: ${errorMessage(error)}`)
+        }
+        const { incumbent, previousBase, effectiveRecordBefore } = resolved
+        if (isStopped()) {
+          await refuse('the server was stopped before the cutover.')
+          return { kind: 'interrupted' }
         }
 
         const startedAt = new Date()
@@ -173,7 +148,6 @@ export async function executeSupervisedTopodCutover(options: {
           }),
           startedAt
         )
-        maintenance = topodSettlementMaintenance(transaction, 'activated')
         // One write at a time, and settlement waits for the last: a late write must not outlive the fence.
         let journaling = Promise.resolve()
         const journal = (next: typeof transaction): Promise<void> => {
@@ -208,23 +182,34 @@ export async function executeSupervisedTopodCutover(options: {
           log(`[serve] Server update to ${intent.candidateAppVersion} was not applied: ${why}`)
           return settled.restored ? restoredResult : { kind: 'fenced', reason: settled.reason }
         }
-        const rolledBack: SupervisedTopodCutoverResult = {
-          kind: 'rolled-back',
-          maintenance: topodSettlementMaintenance(transaction, 'rolled-back')
-        }
+        const rolledBack: SupervisedTopodCutoverResult = { kind: 'rolled-back' }
 
+        if (isStopped()) {
+          return settle('the server was stopped before the cutover.', false, {
+            kind: 'interrupted'
+          })
+        }
         // No other server is admitted from the snapshot until the candidate holds the profile lock.
         try {
           reservation = reserveSupervisedProfileState(userDataPath)
         } catch (error) {
           return settle(`the profile is in use: ${errorMessage(error)}`, false, rolledBack)
         }
-        const captured = await captureTopodActivationSnapshot(slotOpts, transaction, recordBefore)
+        const captured = await captureTopodActivationSnapshot(
+          slotOpts,
+          transaction,
+          effectiveRecordBefore
+        )
         if (captured.state === 'failed') {
           const detail = captured.reason ? `: ${captured.reason}` : ''
           return settle(`profile state could not be snapshotted${detail}.`, false, rolledBack)
         }
         await journal(withTopodActivationSnapshot(transaction, captured.state, new Date()))
+        if (isStopped()) {
+          return settle('the server was stopped during the cutover.', false, {
+            kind: 'interrupted'
+          })
+        }
 
         const spec = topodServeProcessSpec(
           {
@@ -274,7 +259,7 @@ export async function executeSupervisedTopodCutover(options: {
                 slotOpts,
                 userDataPath,
                 intent,
-                recordBefore,
+                recordBefore: effectiveRecordBefore,
                 snapshot: captured.snapshot,
                 transaction,
                 previousBase

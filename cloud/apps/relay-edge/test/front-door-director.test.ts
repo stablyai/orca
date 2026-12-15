@@ -8,7 +8,7 @@ import { requestRelayAssignment } from '../../../../src/main/runtime/mobile-clou
 import { RelayAssignRateGate } from '../../../../src/main/runtime/mobile-cloud-relay/director/relay-assign-rate-gate'
 import { resolveRelayEndpoint } from '../../../../src/shared/remote-runtime/relay/client/relay-director-resolve'
 import { parseFrontDoorDirector } from '../src/front-door-director'
-import { DIRECTOR_URL, EDGE_URL, FRONT_DOOR_URL, baseEnv, hostNamespace, relaySigner, stubObjectGlobals, type RelaySigner } from './director-fixture'
+import { EDGE_URL, FRONT_DOOR_URL, baseEnv, hostNamespace, relaySigner, stubObjectGlobals, type RelaySigner } from './director-fixture'
 
 vi.mock('cloudflare:workers', () => ({
   DurableObject: class {
@@ -20,6 +20,8 @@ vi.mock('cloudflare:workers', () => ({
 }))
 const { default: worker, HostRelay } = await import('../src/index')
 
+// The desktop keeps authOrigin only under the director's host, so the front door sits beneath it.
+const DIRECTOR_URL = 'https://relay.example'
 const HOST = 'AbCdEfGhIjKlMnOp'
 const USER = 'user-1'
 const RESUME_TOKEN = 'R'.repeat(43)

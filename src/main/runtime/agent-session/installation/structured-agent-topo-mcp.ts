@@ -23,3 +23,33 @@ export function structuredAgentTopoMcpDeps(
       })
   }
 }
+
+type TopoLaunchDeps = Pick<
+  StructuredAgentSessionRuntimeDeps,
+  | 'resolveClaudeTopoMcp'
+  | 'resolveCodexTopoMcp'
+  | 'resolveChatInstructions'
+  | 'resolveBrainInstructions'
+>
+
+/** Topo's MCP servers, chat instructions and brain, as Codex's launch part names them. */
+export function codexTopoLaunchDeps(deps: TopoLaunchDeps) {
+  return {
+    ...(deps.resolveCodexTopoMcp ? { resolveTopoMcp: deps.resolveCodexTopoMcp } : {}),
+    ...(deps.resolveChatInstructions
+      ? { resolveDeveloperInstructions: deps.resolveChatInstructions }
+      : {}),
+    ...(deps.resolveBrainInstructions
+      ? { resolveBrainInstructions: deps.resolveBrainInstructions }
+      : {})
+  }
+}
+
+/** Topo's MCP servers, chat instructions and brain, as Claude's launch part names them. */
+export function claudeTopoLaunchDeps(deps: TopoLaunchDeps) {
+  return {
+    ...(deps.resolveClaudeTopoMcp ? { resolveTopoMcp: deps.resolveClaudeTopoMcp } : {}),
+    ...(deps.resolveChatInstructions ? { resolveSystemAppend: deps.resolveChatInstructions } : {}),
+    ...(deps.resolveBrainInstructions ? { resolveBrainAppend: deps.resolveBrainInstructions } : {})
+  }
+}

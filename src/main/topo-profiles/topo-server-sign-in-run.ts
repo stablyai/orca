@@ -1,10 +1,12 @@
 import { hostname } from 'node:os'
-import type {
-  TopoAccountMachinePlatform,
-  TopoAccountServerStatus,
-  TopoAccountSignInIntent,
-  TopoAccountSignInPrompt
+import {
+  isOnTopoCloudOrigin,
+  type TopoAccountMachinePlatform,
+  type TopoAccountServerStatus,
+  type TopoAccountSignInIntent,
+  type TopoAccountSignInPrompt
 } from '../../shared/topo-account-server-sign-in'
+import { HostCopyError } from '../../shared/host-copy/host-copy-error'
 import type { CallerOwnedSignInChannel } from '../runtime/caller-owned-sign-in-contract'
 import type { TopoAccountService } from './topo-account-service'
 import {
@@ -130,6 +132,10 @@ export async function runServerSignIn(
     },
     { signal: channel.signal, requireSealedStorage: true, expectedLinkEpoch: epoch }
   )
+  if (result.status === 'failed' && result.errorCode) {
+    // A coded refusal keeps its code, so the flow can hand it to the client beside the English.
+    throw new HostCopyError(result.errorCode, result.errorParams)
+  }
   if (result.status !== 'connected') {
     throw new Error(
       result.status === 'failed'
@@ -157,7 +163,7 @@ async function awaitApproval(
     moveContext(deps)
   )
   // Only show a link on the Topo Cloud this host signs in to.
-  if (!isOnOrigin(request.verificationUrl, new URL(config.authorizeEndpoint).origin)) {
+  if (!isOnTopoCloudOrigin(request.verificationUrl, config.authorizeEndpoint)) {
     throw new Error('Topo Cloud sent a sign-in link for another site. Start again.')
   }
   channel.onPrompt({
@@ -219,14 +225,6 @@ export function serverSignInClientId(env: NodeJS.ProcessEnv = process.env): stri
 
 export function intentOf(provider: SignInProvider): TopoAccountSignInIntent {
   return provider.startsWith('switch-account') ? 'switch-account' : 'sign-in'
-}
-
-function isOnOrigin(url: string, origin: string): boolean {
-  try {
-    return new URL(url).origin === origin
-  } catch {
-    return false
-  }
 }
 
 function describeExchangeFailure(error: string): string {

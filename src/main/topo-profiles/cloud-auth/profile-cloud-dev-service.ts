@@ -27,7 +27,12 @@ export function connectDevTopoCloudProfile(
 ): TopoProfileListState {
   const session = createDevTopoCloudSession({ localProfileId: active.profile.id })
   signInCloudSession(active.profile.id, userDataPath, session)
-  return linkTopoProfileToCloud(active.profile.id, session.cloud, userDataPath)
+  return linkTopoProfileToCloud(
+    active.profile.id,
+    session.cloud,
+    userDataPath,
+    session.capabilities
+  )
 }
 
 export function createDevCloudLinkedTopoProfile(
@@ -39,7 +44,11 @@ export function createDevCloudLinkedTopoProfile(
     return { status: 'reconnect-required' }
   }
   const session = createDevTopoCloudSession({ orgId: args.orgId })
-  const list = createCloudLinkedTopoProfileRecord(session.cloud, { name: args.name }, userDataPath)
+  const list = createCloudLinkedTopoProfileRecord(
+    session.cloud,
+    { name: args.name, capabilities: session.capabilities },
+    userDataPath
+  )
   signInCloudSession(list.profile.id, userDataPath, session)
   return { status: 'created', list }
 }
@@ -62,7 +71,12 @@ export function refreshDevTopoCloudProfile(
   signInCloudSession(active.profile.id, userDataPath, session)
   return {
     status: 'updated',
-    list: linkTopoProfileToCloud(active.profile.id, session.cloud, userDataPath)
+    list: linkTopoProfileToCloud(
+      active.profile.id,
+      session.cloud,
+      userDataPath,
+      session.capabilities
+    )
   }
 }
 
@@ -85,6 +99,11 @@ export function selectDevTopoCloudOrg(
   signInCloudSession(active.profile.id, userDataPath, session)
   return {
     status: 'updated',
-    list: linkTopoProfileToCloud(active.profile.id, session.cloud, userDataPath)
+    list: linkTopoProfileToCloud(
+      active.profile.id,
+      session.cloud,
+      userDataPath,
+      session.capabilities
+    )
   }
 }

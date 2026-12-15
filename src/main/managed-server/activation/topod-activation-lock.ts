@@ -31,6 +31,10 @@ import {
   readTopodActivationTransaction,
   writeTopodActivationTransaction
 } from './topod-activation-transaction-store'
+import {
+  clearTopodActivationFailure,
+  noteTopodActivationFailure
+} from './topod-activation-failure-note'
 
 const TOPOD_ACTIVATION_MAX_READINESS_TIMEOUT_MS = 5 * 60_000
 
@@ -109,12 +113,19 @@ export async function withTopodActivationLock<T>(
       })
     )
     await (retain ? orphanRetainedFence(options, fence) : releaseActivationFence(options, fence))
+    // This run settled; an older failure no longer explains a busy fence.
+    clearTopodActivationFailure(options)
     return result
   } catch (error) {
+    // A fence this leaves behind reads as busy until it ages; recovery names this cause then.
+    noteTopodActivationFailure(options, error)
     // Unconfirmed host work may still mutate state, so do not age its fence.
     if (!isUnconfirmedSshCommandTermination(error)) {
       await (
-        retainOnError ? orphanRetainedFence(options, fence) : releaseActivationFence(options, fence)
+        retainOnError
+          ? orphanRetainedFence(options, fence)
+          : // Released: a fence still busy later is another run's, which this failure doesn't explain.
+            releaseActivationFence(options, fence).then(() => clearTopodActivationFailure(options))
       ).catch((releaseError: unknown) => {
         console.warn(
           `[topod] Failed to release activation lock after an error: ${releaseError instanceof Error ? releaseError.message : String(releaseError)}`

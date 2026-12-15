@@ -8,6 +8,8 @@ import { useInstalledPluginRouteReconciliation } from '../plugin-panels/use-inst
 import type { ActivityBarItem } from './activity-bar-buttons'
 import { openBotConnectorPage } from '@/components/bots/bot-connector-page'
 import { endSharedBotPendingOpen } from '@/lib/shared-bot-pending-open'
+import { appStoreActions } from '@/store/actions'
+import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 
 // The last route request the panel saw, kept across unmounts: Settings unmounts it, and a request
 // made there (open a bot's Connectors) is still new when the panel mounts again.
@@ -35,9 +37,9 @@ export function useRightSidebarTabRouting({
 }): RightSidebarTabRouting {
   const rightSidebarTab = useAppStore((s) => s.rightSidebarTab)
   const rightSidebarRouteRequestId = useAppStore((s) => s.rightSidebarRouteRequestId)
-  const setRightSidebarTab = useAppStore((s) => s.setRightSidebarTab)
-  const showRightSidebarFiles = useAppStore((s) => s.showRightSidebarFiles)
-  const setRightSidebarEffectiveTab = useAppStore((s) => s.setRightSidebarEffectiveTab)
+  const setRightSidebarTab = appStoreActions.setRightSidebarTab
+  const showRightSidebarFiles = appStoreActions.showRightSidebarFiles
+  const setRightSidebarEffectiveTab = appStoreActions.setRightSidebarEffectiveTab
 
   const rememberedFolderTabByWorkspaceKeyRef = useRef<Record<string, ActiveRightSidebarTab>>({})
   const lastRightSidebarRouteRequestIdRef = useRef(seenRouteRequestId ?? rightSidebarRouteRequestId)
@@ -72,9 +74,13 @@ export function useRightSidebarTabRouting({
   })
 
   // Watch the displayed panel, including fallbacks for hidden stored tabs.
+  // Creation shows a placeholder under a plain strip; publishing its fallback tab would start that tab's watchers.
+  const creatingWorktree = useAppStore(selectWorktreeCreationSurfaceShown)
   useEffect(() => {
-    setRightSidebarEffectiveTab(effectiveTab)
-  }, [effectiveTab, setRightSidebarEffectiveTab])
+    if (!creatingWorktree) {
+      setRightSidebarEffectiveTab(effectiveTab)
+    }
+  }, [creatingWorktree, effectiveTab, setRightSidebarEffectiveTab])
   useEffect(() => () => setRightSidebarEffectiveTab(null), [setRightSidebarEffectiveTab])
 
   useEffect(() => {

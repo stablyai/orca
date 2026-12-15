@@ -98,6 +98,11 @@ export function scheduleDeferredMaintenance(
       })
     worktreeRemovalLifetime.resume(() => runtime.finishInterruptedWorktreeRemovals())
   })
+  afterFirstWindow(() => {
+    void store.gcStaleWorktreeMeta().catch((error) => {
+      console.warn('[worktrees] Failed to collect stale worktree metadata:', error)
+    })
+  })
   // Defer noncritical plugin-file refresh past first paint.
   afterFirstWindow(() => {
     void import('../opencode/status-hooks/opencode-status-plugin-startup-refresh')
@@ -139,5 +144,40 @@ export function scheduleDeferredMaintenance(
         )
         .catch((error) => console.warn('[wsl-move] Failed to run deferred desktop rewrite:', error))
     })
+  }
+}
+
+export function startDeferredProviderSync(
+  providerMaintenanceReady: Promise<void>,
+  deps: {
+    store: Store
+    paths: { home: string }
+    native: { isQuitting(): boolean }
+    registerCleanup: (cleanup: () => void) => void
+  }
+): void {
+  const { store, paths, native, registerCleanup } = deps
+  void providerMaintenanceReady.then(async () => {
+    const [
+      { startCodexStateDbBackfillRecoveryInBackground },
+      { getTopoManagedCodexHomePath },
+      { startMcpAgentFileSync }
+    ] = await Promise.all([
+      import('../codex/history/index/codex-state-db-backfill-recovery'),
+      import('../codex/configuration/homes/codex-home-paths'),
+      import('../mcp-servers/agent-files/mcp-agent-file-sync')
+    ])
+    startCodexStateDbBackfillRecoveryInBackground(getTopoManagedCodexHomePath())
+    registerCleanup(startMcpAgentFileSync())
+  })
+  if (process.platform === 'linux') {
+    void providerMaintenanceReady
+      .then(() => (native.isQuitting() ? null : import('../theme/external-palette-watcher')))
+      .then((mod) => {
+        if (mod && !native.isQuitting()) {
+          const { dispose } = mod.startLinuxExternalPaletteWatcher(store, { home: paths.home })
+          registerCleanup(dispose)
+        }
+      })
   }
 }

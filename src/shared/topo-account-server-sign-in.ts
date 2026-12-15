@@ -75,11 +75,31 @@ export function topoCloudSignInPagePrefix(
     : DEFAULT_TOPO_CLOUD_SIGN_IN_PAGE_PREFIX
 }
 
-/** Whether `url` is an https page of Topo Cloud's own sign-in site. */
+/** Whether `url` has the same http(s) origin as `expectedUrl` (an origin or endpoint URL) with no userinfo. */
+export function isOnTopoCloudOrigin(url: string, expectedUrl: string): boolean {
+  try {
+    const actual = new URL(url)
+    const expected = new URL(expectedUrl)
+    return (
+      (actual.protocol === 'https:' || actual.protocol === 'http:') &&
+      actual.origin === expected.origin &&
+      !actual.username &&
+      !actual.password
+    )
+  } catch {
+    return false
+  }
+}
+
+/** Whether `url` is a page of Topo Cloud's own sign-in site (configured origin, else the baked or default one). */
 export function isTopoCloudSignInPage(
   url: string,
+  configuredOrigin?: string | null,
   buildApiUrl: string | null = buildTopoCloudApiUrl()
 ): boolean {
+  if (configuredOrigin) {
+    return isOnTopoCloudOrigin(url, configuredOrigin)
+  }
   return url.startsWith(topoCloudSignInPagePrefix(buildApiUrl))
 }
 
@@ -98,6 +118,9 @@ export type TopoAccountSignInStatus = {
   phase: HostAccountSignInPhase
   prompt?: TopoAccountSignInPrompt
   error?: string
+  /** A HOST_COPY code for `error`; a client that knows it shows its own words, else `error`. */
+  errorCode?: string
+  errorParams?: Record<string, string>
   account?: TopoAccountServerStatus
 }
 
@@ -111,7 +134,8 @@ export function isSameTopoCloudOrigin(
   try {
     const client = new URL(clientAuthorizeEndpoint).origin
     return (
-      request.authorizeOrigin === client && new URL(request.authorizeEndpoint).origin === client
+      request.authorizeOrigin === client &&
+      isOnTopoCloudOrigin(request.authorizeEndpoint, clientAuthorizeEndpoint)
     )
   } catch {
     return false

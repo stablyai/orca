@@ -7,7 +7,10 @@ import {
 } from '../mac-install/updater-mac-install'
 import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
 import { isExternallyManagedLinuxInstall } from '../linux-package/linux-update-package-type'
-import type { UpdateStatus } from '../../../shared/updater/update-status-types'
+import type {
+  QuitAndInstallAdmission,
+  UpdateStatus
+} from '../../../shared/updater/update-status-types'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
 import {
   AUTO_UPDATE_RETRY_INTERVAL_MS,
@@ -24,27 +27,29 @@ export abstract class UpdaterDownloadInstall extends UpdaterUnsignedMacInstall {
   protected quitAndInstall(
     trigger: UpdateInstallTrigger,
     isCurrentTeamRestart?: () => boolean
-  ): void {
-    if (
-      this.localBuildSelectionInProgress ||
-      this.pinnedBuildSelectionInProgress ||
-      this.pendingQuitAndInstallTimer ||
-      this.quitAndInstallInProgress ||
-      isMacInstallRequested()
-    ) {
-      return
+  ): QuitAndInstallAdmission {
+    if (this.isBuildSelectionInProgress()) {
+      return { accepted: false, reason: 'busy' }
+    }
+    // The earlier admitted install owns the restart; refusing would abort its renderer preparation.
+    if (this.isInstallAlreadyAdmitted()) {
+      return { accepted: true, deferred: true }
+    }
+    // A background check can turn a downloaded offer back into `available` or clear it entirely.
+    if (trigger === 'manual' && !this.isManualInstallOfferReady()) {
+      return { accepted: false, reason: 'version-mismatch' }
     }
 
     const version = this.getPendingInstallVersion()
     if (this.holdUpdateForTeamPolicy(version)) {
       this.sendToMainWindow('updater:quitAndInstallAborted')
-      return
+      return { accepted: false, reason: 'team-policy' }
     }
     if (this.deferHeadlessServeInstall('install', version)) {
-      return
+      return { accepted: false, reason: 'unsupported-install' }
     }
     if (this.installStagedUnsignedMacUpdate(version)) {
-      return
+      return { accepted: true }
     }
     // A queued check must not repoint the feed while native staging or installation is pending.
     this.finishActiveUpdateCheckAttempt()
@@ -58,7 +63,7 @@ export abstract class UpdaterDownloadInstall extends UpdaterUnsignedMacInstall {
         (status) => this.sendStatus(status)
       )
     ) {
-      return
+      return { accepted: true, deferred: true }
     }
 
     if (process.platform === 'darwin') {
@@ -68,6 +73,7 @@ export abstract class UpdaterDownloadInstall extends UpdaterUnsignedMacInstall {
     this.pendingQuitAndInstallTimer = setTimeout(() => {
       void this.performRecordedInstall(trigger, isCurrentTeamRestart)
     }, QUIT_AND_INSTALL_DELAY_MS)
+    return { accepted: true }
   }
 
   protected publishUpdateOffer(

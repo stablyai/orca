@@ -21,6 +21,7 @@ import { hasFeatureWallUsageTracking } from './feature-wall-usage-tracking'
 import { usePersistedFeatureWallCompletion } from './use-persisted-feature-wall-completion'
 import { useFeatureWallSessionDepth } from './use-feature-wall-session-depth'
 import { useMountedRef } from '@/hooks/useMountedRef'
+import { appStoreActions } from '@/store/actions'
 
 export type FeatureWallCompletionState = {
   workflowDone: Record<FeatureWallWorkflowId, boolean>
@@ -48,7 +49,7 @@ export function useFeatureWallCompletion(
   const mountedRef = useMountedRef()
   const preflightStatus = useAppStore((s) => s.preflightStatus)
   const rateLimits = useAppStore((s) => s.rateLimits)
-  const fetchRateLimits = useAppStore((s) => s.fetchRateLimits)
+  const fetchRateLimits = appStoreActions.fetchRateLimits
   const githubConfigured =
     preflightStatus?.gh.installed === true && preflightStatus.gh.authenticated === true
   const commitMessageAi = settings?.commitMessageAi

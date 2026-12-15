@@ -22,7 +22,7 @@ export type WslHostAgentAwakeDeps = {
 
 /** One working pane. `hostObservedAt` only tells a new observation from a repeat; `receivedAt` is
  *  this machine's first receipt of it, or null for a row already working before this app saw the host. */
-type PaneReceipt = { hostObservedAt: number; receivedAt: number | null }
+type PaneReceipt = { hostObservedAt: number; receivedAt: number | null; monitoring: boolean }
 
 type HostWatch = {
   opening: AbortController | null
@@ -219,17 +219,21 @@ export class WslHostAgentAwake {
     }
     const panes = new Map<string, PaneReceipt>()
     for (const tab of snapshot.tabs) {
-      const hostObservedAt = workingHostObservedAt(tab)
-      if (hostObservedAt === null || !isRecord(tab) || typeof tab.id !== 'string') {
+      const observed = workingHostObservedAt(tab)
+      if (observed === null || !isRecord(tab) || typeof tab.id !== 'string') {
         continue
       }
       const paneKey = `${snapshot.worktree}\0${tab.id}`
       const previous = receipts?.get(paneKey)
       // Why: a repeated observation keeps its first receipt, so resent frames never extend the lease.
-      const receipt =
-        previous?.hostObservedAt === hostObservedAt
-          ? previous
-          : { hostObservedAt, receivedAt: hydrating ? null : this.deps.now() }
+      const receipt: PaneReceipt =
+        previous?.hostObservedAt === observed.observedAt
+          ? { ...previous, monitoring: observed.monitoring }
+          : {
+              hostObservedAt: observed.observedAt,
+              receivedAt: hydrating ? null : this.deps.now(),
+              monitoring: observed.monitoring
+            }
       panes.set(paneKey, receipt)
     }
     watch.worktrees.set(snapshot.worktree, panes)
@@ -240,11 +244,17 @@ export class WslHostAgentAwake {
     for (const panes of watch.worktrees.values()) {
       for (const [paneKey, receipt] of panes) {
         if (receipt.receivedAt !== null) {
-          statuses.push({ paneKey, receivedAt: receipt.receivedAt })
+          statuses.push({
+            paneKey,
+            receivedAt: receipt.receivedAt,
+            ...(receipt.monitoring ? { monitoring: true } : {})
+          })
         }
       }
     }
-    const reported = statuses.map((status) => `${status.paneKey}@${status.receivedAt}`).join('\n')
+    const reported = statuses
+      .map((status) => `${status.paneKey}@${status.receivedAt}:${status.monitoring ? 'm' : 'w'}`)
+      .join('\n')
     if (reported === (this.reported.get(environmentId) ?? '')) {
       return
     }
@@ -262,7 +272,7 @@ function isEndFrame(frame: unknown): boolean {
 }
 
 /** The host's evidence clock for a live working terminal agent, or null when it should not count. */
-function workingHostObservedAt(tab: unknown): number | null {
+function workingHostObservedAt(tab: unknown): { observedAt: number; monitoring: boolean } | null {
   if (!isRecord(tab) || tab.type !== 'terminal' || !isRecord(tab.agentStatus)) {
     return null
   }
@@ -271,6 +281,7 @@ function workingHostObservedAt(tab: unknown): number | null {
   if (status.restoredUnconfirmed === true || status.paneSleep) {
     return null
   }
+  const monitoring = status.state === 'working' && status.workingMode === 'monitoring'
   if (status.state !== 'working') {
     // Parse only what the predicate reads; a question row's prompt can be large.
     const row =
@@ -288,5 +299,7 @@ function workingHostObservedAt(tab: unknown): number | null {
   }
   const observedAt =
     typeof status.evidenceObservedAt === 'number' ? status.evidenceObservedAt : status.updatedAt
-  return typeof observedAt === 'number' && Number.isFinite(observedAt) ? observedAt : null
+  return typeof observedAt === 'number' && Number.isFinite(observedAt)
+    ? { observedAt, monitoring }
+    : null
 }

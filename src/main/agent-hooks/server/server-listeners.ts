@@ -231,18 +231,16 @@ export abstract class AgentHookServerListeners extends AgentHookServerAgentIdent
     const handlePaneKey = terminalHandle
       ? this.paneKeyByTerminalHandle.get(terminalHandle)
       : undefined
-    return Array.from(new Set([paneKey, ...(handlePaneKey ? [handlePaneKey] : [])]))
-      .flatMap((key) => this.combinedStatusEntries(key))
-      .map(toAgentStatusIpcPayload)
+    const entries =
+      !handlePaneKey || handlePaneKey === paneKey
+        ? this.combinedStatusEntries(paneKey)
+        : [paneKey, handlePaneKey].flatMap((key) => this.combinedStatusEntries(key))
+    return entries.length === 0 ? [] : entries.map(toAgentStatusIpcPayload)
   }
 
-  getPublicStatusSnapshotForPane(
-    paneKey: string,
-    terminalHandle?: string | null
-  ): AgentStatusIpcPayload[] {
-    return this.getStatusRowsForPaneOrHandle(paneKey, terminalHandle).filter(
-      (row) => row.providerSessionOnly !== true
-    )
+  getPublicStatusSnapshotForPane(paneKey: string, terminalHandle?: string | null) {
+    const rows = this.getStatusRowsForPaneOrHandle(paneKey, terminalHandle)
+    return rows.length === 0 ? rows : rows.filter((row) => row.providerSessionOnly !== true)
   }
 
   getStatusSnapshotForPane(paneKey: string): AgentStatusIpcPayload[] {

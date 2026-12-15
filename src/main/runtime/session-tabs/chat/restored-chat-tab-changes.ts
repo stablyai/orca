@@ -117,6 +117,10 @@ export abstract class TopoRuntimeWithStructuredSessionTabProjection extends Topo
     return ids
   }
 
+  canSaveMainLayout(): boolean {
+    return typeof this.store?.applyLayoutCommand === 'function'
+  }
+
   private localStructuredSessionSnapshot(
     workspaceId: string
   ): RuntimeMobileSessionTabsSnapshot | undefined {

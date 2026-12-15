@@ -9,7 +9,7 @@ import { createAppMenuReloadAndDevToolsItems } from './app-menu-reload-devtools-
 import { appMenuShortcutHint } from './app-menu-shortcut-hint'
 import { labeledAppMenuRole } from './labeled-app-menu-role'
 import { sendAppMenuPasteRequest } from '../window/editing/app-menu-paste-request'
-import { createAppWindowMenu } from './app-menu-window'
+import { createAppWindowMenu, type AppWindowMenuState } from './app-menu-window'
 
 export type AppearanceMenuState = {
   showTasksButton: boolean
@@ -40,6 +40,7 @@ type RegisterAppMenuOptions = AppMenuQuitHandlers & {
   onToggleRightSidebar: () => void
   onToggleAppearance: (key: AppearanceMenuKey) => void
   getAppearanceState: () => AppearanceMenuState
+  getWindowMenuState?: () => AppWindowMenuState
   getKeybindings?: () => KeybindingOverrides | undefined
   toggleFocusedPageDevTools?: (
     focused: Electron.WebContents,
@@ -276,7 +277,11 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
     ]
   }
 
-  const windowMenu = createAppWindowMenu(translateMain('menu.window', 'Window'), isMac)
+  const windowMenu = createAppWindowMenu(
+    translateMain('menu.window', 'Window'),
+    isMac,
+    options.getWindowMenuState?.()
+  )
 
   const helpMenu: Electron.MenuItemConstructorOptions = {
     label: translateMain('menu.help', 'Help'),

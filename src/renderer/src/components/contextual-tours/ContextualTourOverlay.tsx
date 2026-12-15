@@ -35,6 +35,7 @@ import { openWorkspaceCreationComposerWithTourHandoff } from './workspace-creati
 import { BROWSER_CLIENT_HOSTED_REMOTE_SETTINGS_TARGET_ID } from '@/components/settings/navigation/settings-navigation-types'
 import { useBrowserExtensionsBanner } from './browser-extensions-banner-look'
 import { CHROME_WEB_STORE_HOME_URL } from '../../../../shared/browser/extensions/browser-extension-webstore'
+import { appStoreActions } from '@/store/actions'
 
 export function ContextualTourOverlay(): JSX.Element | null {
   const t = useTranslate()
@@ -62,19 +63,19 @@ export function ContextualTourOverlay(): JSX.Element | null {
   const activeBrowserTabId = useAppStore((s) => s.activeBrowserTabId)
   const activeTabType = useAppStore((s) => s.activeTabType)
   const sidebarOpen = useAppStore((s) => s.sidebarOpen)
-  const markContextualToursSeen = useAppStore((s) => s.markContextualToursSeen)
-  const advanceContextualTour = useAppStore((s) => s.advanceContextualTour)
-  const regressContextualTour = useAppStore((s) => s.regressContextualTour)
-  const dismissContextualTour = useAppStore((s) => s.dismissContextualTour)
-  const completeContextualTour = useAppStore((s) => s.completeContextualTour)
-  const cancelContextualTour = useAppStore((s) => s.cancelContextualTour)
-  const detachContextualTourSource = useAppStore((s) => s.detachContextualTourSource)
-  const setSidebarOpen = useAppStore((s) => s.setSidebarOpen)
-  const openTaskPage = useAppStore((s) => s.openTaskPage)
-  const openModal = useAppStore((s) => s.openModal)
-  const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
-  const openSettingsPage = useAppStore((s) => s.openSettingsPage)
-  const openBrowserProfileTab = useAppStore((s) => s.openBrowserProfileTabInActiveWorkspace)
+  const markContextualToursSeen = appStoreActions.markContextualToursSeen
+  const advanceContextualTour = appStoreActions.advanceContextualTour
+  const regressContextualTour = appStoreActions.regressContextualTour
+  const dismissContextualTour = appStoreActions.dismissContextualTour
+  const completeContextualTour = appStoreActions.completeContextualTour
+  const cancelContextualTour = appStoreActions.cancelContextualTour
+  const detachContextualTourSource = appStoreActions.detachContextualTourSource
+  const setSidebarOpen = appStoreActions.setSidebarOpen
+  const openTaskPage = appStoreActions.openTaskPage
+  const openModal = appStoreActions.openModal
+  const openSettingsTarget = appStoreActions.openSettingsTarget
+  const openSettingsPage = appStoreActions.openSettingsPage
+  const openBrowserProfileTab = appStoreActions.openBrowserProfileTabInActiveWorkspace
   const [renderState, setRenderState] = useState<ActiveTourRenderState | null>(null)
   const extensionsBanner = useBrowserExtensionsBanner(activeTourId, renderState)
   const panelRef = useRef<HTMLElement | null>(null)

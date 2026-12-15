@@ -1,3 +1,5 @@
+import { stripAnsiEscapeSequences } from '../../../../../shared/terminal/protocol/escape/ansi-escape-sequences'
+import { toSafeDisplayLine } from '../../../../../shared/text/display-text-safety'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow, WorkerDispatchRow } from '../../db/orchestration-records'
 import { observeWorker } from './worker-presence-report'
@@ -60,12 +62,16 @@ export function reportFailedWorkerStart(
   db: OrchestrationDb,
   worker: WorkerDispatchRow,
   notify: (handle: string, messageType: string) => void,
-  restartCutReason?: string
+  restartCutReason?: string,
+  options?: { warning?: string }
 ): WorkerDispatchRow {
   const dispatch = db.getDispatchContextById(worker.dispatch_id)
   if (!dispatch || worker.state !== (restartCutReason ? 'starting' : 'failed')) {
     return worker
   }
+  const warning = options?.warning
+    ? toSafeDisplayLine(stripAnsiEscapeSequences(options.warning)) || undefined
+    : undefined
   let result = worker
   observeWorker(
     db,
@@ -80,6 +86,7 @@ export function reportFailedWorkerStart(
         cause: restartCutReason ?? worker.last_error ?? undefined,
         lastOutput: undefined,
         leftover: describeLeftover(worker.residual_resources),
+        ...(warning ? { warning } : {}),
         ...(failedWorkerStartHasOutput(db, worker, dispatch) ? {} : { neverStarted: true })
       },
       settle: () => {

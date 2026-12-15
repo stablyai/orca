@@ -6,7 +6,6 @@ import type { RuntimeDesktopSurface } from '../runtime/construction/runtime-desk
 import { electronRendererWindows } from './electron-renderer-windows'
 import { translateMain } from '../i18n/main-i18n'
 import { encodeRepoIconPng } from './electron-repo-icon-png'
-import { fetchWithElectronManualRedirects } from './electron-manual-redirect-fetch'
 import { deliverNativeNotification } from '../ipc/notifications/native-notification-delivery'
 import { getDefaultNotificationSettings } from '../../shared/notifications/notification-settings-defaults'
 import { electronBrowserTabFaviconFetch } from './electron-browser-tab-favicon-fetch'
@@ -99,6 +98,5 @@ export const electronRuntimeDesktopSurface: RuntimeDesktopSurface = {
   },
   // Phone icons (repo icons, browser tab favicons) are fetched and shrunk to data URLs here.
   encodeRepoIconPng,
-  fetchRepoIcon: (url, init) => fetchWithElectronManualRedirects(url, init),
   browserTabFaviconFetch: electronBrowserTabFaviconFetch
 }

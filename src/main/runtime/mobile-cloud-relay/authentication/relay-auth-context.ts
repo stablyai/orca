@@ -1,7 +1,6 @@
 import type { TopoCloudAuthConfig } from '../../../topo-profiles/cloud-auth/profile-cloud-auth-config'
 import { ensureActiveTopoProfile } from '../../../topo-profiles/profile-index-store'
 import { readFreshTopoCloudSession } from '../../../topo-profiles/cloud-session/profile-cloud-session-refresh'
-import { relayAuthConfigAt } from '../session-lifecycle/relay-renewal-origin'
 import type { RelayAuthContext } from './relay-auth-identity'
 import type { E2EEKeypair } from '../../rpc/server/pairing/e2ee-keypair'
 import { deriveRelayHostId } from '../director/relay-http-client'
@@ -9,19 +8,13 @@ import { soloRelayAuthContext } from '../relay-host-key-authorization'
 
 export async function readRelayAuthContext(
   authConfig: TopoCloudAuthConfig,
-  userDataPath: string,
-  // A director-provided origin for the session refresh (relay token renewal); see RelayRenewalOrigin.
-  authOrigin?: string
+  userDataPath: string
 ): Promise<RelayAuthContext | null> {
   const active = ensureActiveTopoProfile(userDataPath)
   if (!active.profile.cloud) {
     return null
   }
-  const session = await readFreshTopoCloudSession(
-    authOrigin ? relayAuthConfigAt(authConfig, authOrigin) : authConfig,
-    active,
-    userDataPath
-  )
+  const session = await readFreshTopoCloudSession(authConfig, active, userDataPath)
   if (session.status !== 'found') {
     return null
   }
@@ -47,15 +40,15 @@ export async function readRelayAuthContext(
 export function relayAuthContextReader(
   options: { authConfig: TopoCloudAuthConfig; userDataPath: string },
   keypair: E2EEKeypair
-): (authOrigin?: string) => Promise<RelayAuthContext | null> {
+): () => Promise<RelayAuthContext | null> {
   const hostKeyContext = (): RelayAuthContext =>
     soloRelayAuthContext(deriveRelayHostId(keypair.publicKey))
-  return async (authOrigin) => {
+  return async () => {
     const mode = options.authConfig.relayAuthMode
     if (mode === 'host-key') {
       return hostKeyContext()
     }
-    const session = await readRelayAuthContext(options.authConfig, options.userDataPath, authOrigin)
+    const session = await readRelayAuthContext(options.authConfig, options.userDataPath)
     return mode === 'auto' && !session?.relayEntitled ? hostKeyContext() : session
   }
 }

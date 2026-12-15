@@ -137,19 +137,15 @@ describe('the Stage 2 flip', () => {
     expect(h.ports.start).not.toHaveBeenCalled()
   })
 
-  it("gives a new build's retry of an exhausted park a fresh count", async () => {
-    vi.mocked(h.ports.start).mockResolvedValueOnce({
-      outcome: 'refused',
-      code: 'wsl_move_pause_failed'
-    })
+  it('never re-arms an exhausted park on a new build', async () => {
     h.restartWith({
       ...h.saved({ kind: 'parked', reason: 'attempts-exhausted' }, null),
       attempts: WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS,
       appVersion: '1.0.0'
     })
     await h.orchestrator().trigger('Ubuntu', 'connect')
-    expect(h.ports.start).toHaveBeenCalledTimes(1)
-    expect(stateOf(h.orchestrator(), 'Ubuntu')).toMatchObject({ kind: 'backoff' })
+    h.expectNoMove()
+    expect(stateOf(h.orchestrator(), 'Ubuntu')).toMatchObject({ reason: 'attempts-exhausted' })
   })
 
   it('waits on an automation run that started after the preview, then moves once it ends', async () => {

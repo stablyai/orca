@@ -5,16 +5,17 @@ import { launchHeadlessPairedRuntimeHost } from './helpers/headless-paired-runti
 import { launchPairedElectronClient } from './helpers/paired-electron-client'
 import {
   expectLayoutCompatBaseline,
+  expectReconnectedPaneEcho,
   IdLabels,
   publishedLayoutBaseline,
   readPublishedLayout,
   readSessionTabs,
-  readSettled,
   readTerminals,
+  readUntil,
   sessionTabsBaseline
 } from './helpers/layout-compat-baseline'
+import { readTerminalAccessibilityText } from './helpers/terminal-accessibility-tree'
 import type { RuntimeTerminalCreate } from '../../src/shared/terminal/runtime/runtime-terminal-create-contract'
-import { LAYOUT_OWNER_SWITCH_ON } from './helpers/layout-owner-build'
 
 const PANE = '.pane[data-leaf-id]:visible'
 const TAB = '[data-testid="sortable-tab"]'
@@ -24,13 +25,19 @@ const RESTART_ORDERS = [
   ['tab1', 'tab3', 'tab2']
 ]
 
-/** An untitled row is named by its list position ("Terminal 2"); kept, but position-free. */
+/** An untitled row is named by its repo folder (with optional ordinal suffix ` · N`); kept, but position-free. */
 function positionalTitle(title: string, index: number): string {
-  if (!/^Terminal \d+$/.test(title)) {
+  if (/^Terminal \d+$/.test(title)) {
+    expect(title).toBe(`Terminal ${index + 1}`)
+    return 'Terminal <position>'
+  }
+  const repoMatch = /^<repo>(?: · (\d+))?$/.exec(title)
+  if (!repoMatch) {
     return title
   }
-  expect(title).toBe(`Terminal ${index + 1}`)
-  return 'Terminal <position>'
+  const position = repoMatch[1] ? Number(repoMatch[1]) : 1
+  expect(position).toBe(index + 1)
+  return '<repo> <position>'
 }
 
 test('serve-restart-keeps-@@-terminals: desktop, CLI and serve terminals survive a serve restart', async ({
@@ -89,17 +96,59 @@ test('serve-restart-keeps-@@-terminals: desktop, CLI and serve terminals survive
       await expect
         .poll(async () => (await readSessionTabs(host.client, worktree)).tabs.length)
         .toBe(3)
-      const before = await readSettled(read)
+      const before = await readUntil(
+        read,
+        (value) =>
+          value.server.rows.length >= 3 &&
+          value.terminals.length >= 3 &&
+          (value.published?.tabs.length ?? 0) >= 3 &&
+          value.desktopTabs >= 3 &&
+          value.desktopPanes >= 1
+      )
 
       await host.restartServeProcess()
-      await expect(page.locator(TAB)).not.toHaveCount(0, { timeout: 60_000 })
       // The restarted server lists its terminals a moment after it answers; this scenario is that they come back.
       await expect
         .poll(async () => (await readTerminals(host.client, worktree, labels)).length, {
           timeout: 60_000
         })
         .toBe(before.terminals.length)
-      const settled = await readSettled(read)
+      // Wait for the desktop itself to reconnect and echo a post-restart pane before sampling.
+      await expect
+        .poll(
+          () =>
+            page.evaluate(
+              async (selector) =>
+                (await window.api.runtimeEnvironments.getStatus({ selector, timeoutMs: 5_000 })).ok,
+              desktop.environmentId
+            ),
+          { timeout: 60_000 }
+        )
+        .toBe(true)
+      await expect(page.locator(PANE)).not.toHaveCount(0, { timeout: 60_000 })
+      const visibleLeafId = await page.locator(PANE).first().getAttribute('data-leaf-id')
+      expect(visibleLeafId).toBeTruthy()
+      await expectReconnectedPaneEcho({
+        page,
+        environmentId: desktop.environmentId,
+        leafId: visibleLeafId!,
+        host: host.client,
+        worktree,
+        readDrawn: async () =>
+          readTerminalAccessibilityText(
+            page,
+            (await page.evaluate(() => window.__store?.getState().activeTabId)) ?? ''
+          )
+      })
+      const settled = await readUntil(
+        read,
+        (value) =>
+          value.server.rows.length >= before.server.rows.length &&
+          value.terminals.length >= before.terminals.length &&
+          (value.published?.tabs.length ?? 0) >= (before.published?.tabs.length ?? 0) &&
+          value.desktopTabs >= before.desktopTabs &&
+          value.desktopPanes >= before.desktopPanes
+      )
       // Main changes order on restart: accept identical tabs in any list order and either observed published order.
       // Canonicalize only those observed variations; other changes must fail.
       expect(settled.server.groups).toHaveLength(1)
@@ -137,9 +186,7 @@ test('serve-restart-keeps-@@-terminals: desktop, CLI and serve terminals survive
       }
 
       // Main names an untitled terminal by its ordinal ("Terminal 1"), in rows and terminal.list alike.
-      const scenario = LAYOUT_OWNER_SWITCH_ON
-        ? 'serve-restart-keeps-@@-terminals.layout-owner'
-        : 'serve-restart-keeps-@@-terminals'
+      const scenario = 'serve-restart-keeps-@@-terminals.layout-owner'
       await expectLayoutCompatBaseline(testInfo, scenario, {
         created: {
           cli: labels.pty(cli.result.terminal.ptyId),

@@ -1,6 +1,7 @@
 /** Thread names: crash reports and native samples show these instead of "WorkerThread". */
 export type WorkerThreadRole =
   | 'topo-agent-identity'
+  | 'topo-imessage'
   | 'topo-bots-db'
   | 'topo-child-process-spawner'
   | 'topo-claude-profile-setup'
@@ -23,6 +24,7 @@ export type WorkerThreadRole =
   | 'topo-orchestration-checkpoint'
   | 'topo-orchestration-reader'
   | 'topo-plugin-transpile'
+  | 'topo-plugin-worker-parent-watchdog'
   | 'topo-port-scan'
   | 'topo-profile-state-backup'
   | 'topo-profile-state-writer'

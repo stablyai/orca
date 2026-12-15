@@ -1,8 +1,8 @@
 import { ServerCog } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { useAppStore } from '@/store/index'
 import type { ProviderHostScope } from './provider-account-scope'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 type ProviderHostScopeControlProps = {
   labelPrefix: string
@@ -19,8 +19,8 @@ export function ProviderHostScopeControl({
   followsHostPicker
 }: ProviderHostScopeControlProps): React.JSX.Element {
   const t = useTranslate()
-  const openSettingsPage = useAppStore((state) => state.openSettingsPage)
-  const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
+  const openSettingsPage = appStoreActions.openSettingsPage
+  const openSettingsTarget = appStoreActions.openSettingsTarget
 
   const openHostsSettings = (): void => {
     openSettingsPage()

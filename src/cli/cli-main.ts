@@ -148,7 +148,8 @@ export async function runCliMain(
         '--on already names the server; drop --environment. Your own Topo reaches it.'
       )
     }
-    const ignoreRemoteSelection = onCallersTopo || ignoresRemoteSelection(parsed.commandPath)
+    const ignoreRemoteSelection =
+      onCallersTopo || ignoresRemoteSelection(parsed.commandPath, parsed.flags)
     const pairingCode = ignoreRemoteSelection ? null : parsed.flags.get('pairing-code')
     const environmentSelector = ignoreRemoteSelection ? null : parsed.flags.get('environment')
     // An explicit local route suppresses ambient TOPO_ENVIRONMENT and pairing codes.

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import {
   parseExecutionHostId,
   type ExecutionHostId

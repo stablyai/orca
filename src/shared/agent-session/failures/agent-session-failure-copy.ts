@@ -67,6 +67,7 @@ export const AGENT_SESSION_FAILURE_COPY = {
     "Antigravity isn't signed in. Sign in under Settings → Accounts → Antigravity. Then send your message again.",
   antigravitySystemNotSignedIn:
     "Antigravity isn't signed in. Sign in by running `agy` on the computer running this chat, then send your message again.",
+  antigravityAuthUnreachable: "Antigravity couldn't reach Google to verify your sign-in.",
   agentCommandNotSignedIn:
     'Sign in to {{agent}} with `{{loginCommand}}` on the computer running this chat.',
   interactiveAgentNotSignedIn:
@@ -222,6 +223,8 @@ export const AGENT_SESSION_FAILURE_COPY = {
     "{{agent}} couldn't reopen its earlier session, so this chat continues in a new conversation that includes its earlier messages.",
   sessionBackendChanged:
     'Antigravity is signed in differently now, so this chat continues in a new conversation that includes its earlier messages.',
+  sessionReplacedForMcpServers:
+    "This chat's saved conversation may have an outdated MCP server setup, so it continues in a new conversation with its earlier messages.",
   agentSwitchUnavailable:
     "{{targetAgent}} isn't available on the computer running this chat, so this chat stays on {{agent}}. Install {{targetAgent}} there or pick another agent.",
   agentSwitchNoAccount:

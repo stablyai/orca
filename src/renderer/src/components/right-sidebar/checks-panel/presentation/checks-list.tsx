@@ -76,7 +76,7 @@ export function ChecksList(
         >
           {passingCount > 0 && (
             <span className="flex items-center gap-1">
-              <CircleCheck className="size-3 text-emerald-500" />
+              <CircleCheck className={cn('size-3', CHECK_COLOR.success)} />
               {t(
                 'auto.components.right.sidebar.checks.panel.content.passingCount',
                 '{{count}} passing',
@@ -86,7 +86,7 @@ export function ChecksList(
           )}
           {failingCount > 0 && (
             <span className="flex items-center gap-1">
-              <CircleX className="size-3 text-rose-500" />
+              <CircleX className={cn('size-3', CHECK_COLOR.failure)} />
               {t(
                 'auto.components.right.sidebar.checks.panel.content.failingCount',
                 '{{count}} failing',
@@ -103,7 +103,7 @@ export function ChecksList(
           )}
           {pendingCount > 0 && (
             <span className="flex items-center gap-1">
-              <LoaderCircle className="size-3 text-amber-500" />
+              <LoaderCircle className={cn('size-3', CHECK_COLOR.pending)} />
               {t(
                 'auto.components.right.sidebar.checks.panel.content.pendingCount',
                 '{{count}} pending',

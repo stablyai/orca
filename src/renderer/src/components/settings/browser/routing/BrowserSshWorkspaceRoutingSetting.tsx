@@ -9,6 +9,7 @@ import {
   getBrowserSshWorkspaceRoutingDescription,
   getBrowserSshWorkspaceRoutingTitle
 } from './browser-ssh-workspace-routing-copy'
+import { getBrowserPaneSettingKeywords } from '../browser-pane-search'
 
 type BrowserSshWorkspaceRoutingSettingProps = {
   settings: Pick<
@@ -33,18 +34,7 @@ export function BrowserSshWorkspaceRoutingSetting({
       id={BROWSER_SSH_WORKSPACE_ROUTING_SETTINGS_TARGET_ID}
       title={title}
       description={description}
-      keywords={[
-        'browser',
-        'ssh',
-        'remote',
-        'proxy',
-        'tunnel',
-        'routing',
-        'host',
-        'network',
-        'egress',
-        'traffic'
-      ]}
+      keywords={getBrowserPaneSettingKeywords('sshWorkspaceRouting')}
     >
       <SettingsRow
         label={title}

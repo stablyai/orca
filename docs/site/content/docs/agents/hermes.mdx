@@ -49,6 +49,7 @@ Hermes runs conversations and their tools in a per-profile gateway process. The 
 - Tools run with the environment of whichever process started the gateway, so a variable you add to the Hermes row's **Environment** reaches tools only once the gateway restarts. Stop it with `hermes gateway stop`.
 - Closing a chat or pressing Stop cancels its turn in the gateway.
 - One gateway serves every chat on the profile, so Topo's Hermes plugin hands each tool its own chat's Topo identity when the tool starts. The `orca` command inside a Hermes tool then acts as the chat or bot that ran it: orchestration, `topo bot`, `topo slack` and a bot's Google permission all work as they do in other chats. This needs Hermes 0.23.1 or later and Topo's agent status hooks for Hermes turned on. The hooks go into the Hermes home and the profile it runs (`hermes profile use`); after switching profiles, restart Topo or turn the hooks off and on so the new profile gets them. A gateway that was already running when Topo updated its plugin picks it up after `hermes gateway stop`.
+- Inline visuals (`::topo-visual{file=...}`) also travel through Topo's Hermes plugin: each chat gets its own scratch folder (`TOPO_CHAT_SCRATCH_DIR`) and inline-visuals prompt section without writing `.hermes.md` into the workspace. Turn on Topo's agent status hooks for Hermes (and **Settings → Chat UI → Inline visuals**) on Hermes 0.23.1+ with plugin prompt-section support.
 
 ## Remote hosts
 

@@ -10,6 +10,8 @@ export type PosixCommandPathLookupOptions = {
   /** Skip Windows-mounted PATH entries during WSL search, not after the first hit: otherwise a Windows CLI masks a later guest CLI.
    * Use mount metadata, not /mnt spelling, because automount roots vary and ordinary Linux may use /mnt. */
   skipWindowsMountDirs?: boolean
+  /** Test seam: the mount table read for `skipWindowsMountDirs`. */
+  mountTable?: string
 }
 
 export function buildPosixCommandPathLookupScript(
@@ -19,9 +21,10 @@ export function buildPosixCommandPathLookupScript(
   const commandAssignment = buildCommandAssignment(target)
   // Recognize drvfs/9p/virtiofs independent of mount root. Cache the table once per shell with ${x+set}, including empty results:
   // callers loop over every agent, and one awk fork each previously spent 36 probes’ 10s budget.
+  // Builtins only: minimal distros ship no awk (#65477).
   const mountPrelude = options.skipWindowsMountDirs
     ? [
-        '[ "${_topo_win_mounts+set}" = set ] || _topo_win_mounts=$(awk \'$3 == "drvfs" || $3 == "9p" || $3 == "virtiofs" { print $2 }\' /proc/mounts 2>/dev/null)'
+        `[ "\${_topo_win_mounts+set}" = set ] || { _topo_win_mounts=; while read -r _topo_mount_source _topo_mount_dir _topo_mount_type _topo_mount_rest; do case "$_topo_mount_type" in drvfs | 9p | virtiofs) _topo_win_mounts="$_topo_win_mounts $_topo_mount_dir" ;; esac; done < ${quotePosixShell(options.mountTable ?? '/proc/mounts')}; } 2>/dev/null || :`
       ]
     : []
   const skipMountComponent = options.skipWindowsMountDirs

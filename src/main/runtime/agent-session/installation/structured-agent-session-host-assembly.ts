@@ -1,7 +1,7 @@
 // Loaded on first host install: the host, router and every provider adapter stay out of startup.
 
 import { writeStructuredAgentSessionTopoNote } from '../../../native-chat/agent-session-wire/structured-agent-session-topo-note'
-import { readTurnEndedItems } from '../../../native-chat/agent-session-wire/structured-agent-session-turn-context'
+import { subscribeTurnContextFeeds } from './structured-agent-session-turn-context-feeds'
 import { bindAtRestCommandContexts } from '../../../native-chat/agent-session-wire/options/at-rest-command-context'
 import { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { StructuredAgentSessionAdapterRouter } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-router'
@@ -84,10 +84,12 @@ export async function installOnJournal(
     adapter,
     logger: deps.logger
   })
+  const isReadOnly = (sessionId: string): boolean =>
+    (deps.readOnlySession?.(sessionId) ?? null) !== null
   const isToolFree = (sessionId: string): boolean =>
     toolFreeSession(deps.readOnlySession?.(sessionId) ?? null)
   const nameProvider = (record: AgentSessionRecord): void => {
-    if (!isToolFree(record.sessionId)) {
+    if (!isReadOnly(record.sessionId)) {
       void providerNaming.push(record)
     }
   }
@@ -95,7 +97,7 @@ export async function installOnJournal(
     store,
     adapter,
     nameProviderConversation: (record) => {
-      if (!isToolFree(record.sessionId)) {
+      if (!isReadOnly(record.sessionId)) {
         void providerNaming.push(record, true)
       }
     },
@@ -122,12 +124,17 @@ export async function installOnJournal(
     ...(deps.onRequestFailure ? { onRequestFailure: deps.onRequestFailure } : {}),
     ...(deps.onIdleProviderDeath ? { onIdleProviderDeath: deps.onIdleProviderDeath } : {}),
     ...(deps.onUserClosedProvider ? { onUserClosedProvider: deps.onUserClosedProvider } : {}),
+    ...(deps.onProviderSwitched ? { onProviderSwitched: deps.onProviderSwitched } : {}),
+    ...(deps.resolveDefaultTargetSelection
+      ? { resolveDefaultTargetSelection: deps.resolveDefaultTargetSelection }
+      : {}),
     onChildEnded: (sessionId) => {
       const record = store.getRecord(sessionId)
       return record && chatFileCleanup ? chatFileCleanup.chatAgentEnded(record) : Promise.resolve()
     },
     observeCommittedRows: observePRWatchCommittedRows,
     ...(deps.onSessionStatusChanged ? { onSessionStatusChanged: deps.onSessionStatusChanged } : {}),
+    bindWorkerRuntime: deps.bindWorkerRuntime,
     ...(deps.readWorkerDockPresence ? { readWorkerDockPresence: deps.readWorkerDockPresence } : {}),
     ...(deps.sessionMembershipCurrent
       ? { sessionMembershipCurrent: deps.sessionMembershipCurrent }
@@ -138,7 +145,6 @@ export async function installOnJournal(
       : {}),
     ...(deps.turnContext ? { turnContext: deps.turnContext } : {}),
     ...(deps.hasOpenDispatch ? { hasOpenDispatch: deps.hasOpenDispatch } : {}),
-    ...(deps.autoFallsBackToAsk ? { autoFallsBackToAsk: deps.autoFallsBackToAsk } : {}),
     ...(deps.autoVersionFallback ? { autoVersionFallback: deps.autoVersionFallback } : {}),
     ...(deps.quietTurnEnd ? { quietTurnEnd: deps.quietTurnEnd } : {}),
     ...(deps.isBotHome ? { isBotHome: deps.isBotHome } : {}),
@@ -147,9 +153,11 @@ export async function installOnJournal(
     ...(deps.startupLimits ? { startupLimits: deps.startupLimits } : {}),
     ...(deps.onSessionTabHidden ? { onSessionTabHidden: deps.onSessionTabHidden } : {}),
     ...(deps.onMessageAdmitted ? { onMessageAdmitted: deps.onMessageAdmitted } : {}),
+    ...(deps.onPermissionPicked ? { onPermissionPicked: deps.onPermissionPicked } : {}),
     ...(deps.launchAccountHome ? { launchAccountHome: deps.launchAccountHome } : {}),
     ...(deps.launchTools ? { launchTools: deps.launchTools } : {}),
     toolFreeSession: isToolFree,
+    ephemeralSession: isReadOnly,
     ...(deps.assertNoTerminalWriter ? { assertNoTerminalWriter: deps.assertNoTerminalWriter } : {}),
     ...(catalogOwner.modelCatalog ? { modelCatalog: catalogOwner.modelCatalog } : {})
   })
@@ -182,40 +190,10 @@ export async function installOnJournal(
       onState: delivery.reconcile
     })
   }
-  const turnEnded = deps.turnContext?.turnEnded
-  if (turnEnded) {
-    const installed = host
-    installed.subscribeTurnCompletions({
-      id: 'host-turn-context',
-      emit: (event) => {
-        if (event.type === 'completion') {
-          const { sessionId, turnId, outcome } = event.completion
-          turnEnded(
-            sessionId,
-            turnId,
-            async (since) =>
-              readTurnEndedItems(await installed.journalReads(sessionId), turnId, since),
-            (clientMessageId, body) =>
-              writeStructuredAgentSessionTopoNote(installed, sessionId, clientMessageId, body),
-            { outcome }
-          )
-        }
-      }
-    })
-  }
-  const turnReplied = deps.turnContext?.turnReplied
-  if (turnReplied) {
-    // Held ends too: a reply is final when its turn ends, even if a later turn supersedes it before its work finishes.
-    host.subscribeTurnCompletions({
-      id: 'host-turn-replied',
-      includeHeld: true,
-      emit: (event) => {
-        if (event.type === 'completion') {
-          turnReplied(event.completion.sessionId, event.completion.turnId)
-        }
-      }
-    })
-  }
+  const turnContextHost = host
+  subscribeTurnContextFeeds(turnContextHost, deps.turnContext, (sessionId, clientMessageId, body) =>
+    writeStructuredAgentSessionTopoNote(turnContextHost, sessionId, clientMessageId, body)
+  )
   let turnAttention:
     | ReturnType<NonNullable<StructuredAgentSessionRuntimeDeps['createTurnAttention']>>
     | undefined

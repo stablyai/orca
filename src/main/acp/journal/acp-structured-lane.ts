@@ -25,13 +25,12 @@ import {
 import type { AcpTextDrop } from '../timeline/acp-turn-messages'
 import { AcpAgentTurnQuiet } from './acp-agent-turn-quiet'
 import { AcpLaneBackpressure } from './acp-lane-backpressure'
+import {
+  dropPendingAcpRequests,
+  hasPendingAcpDiagnostic,
+  type AcpLaneEntry
+} from './acp-lane-entries'
 import { AcpLaneTurnWatchers } from './acp-lane-turn-watchers'
-
-// Publish child-work evidence only after preceding journal events commit.
-type OwnershipPublication = { type: 'ownership.publish'; publish: () => void }
-type SubagentWork = { type: 'subagent.work'; evidence: AgentChildWorkEvidence[] }
-type TurnAdoption = { type: 'turn.adopt'; turn: string; userItemId: string; at: number }
-type LaneEntry = ProviderTimelineEvent | SubagentWork | OwnershipPublication | TurnAdoption
 
 export type AcpStructuredLaneDeps = {
   sink: ProviderTimelineSink
@@ -54,17 +53,20 @@ export type AcpStructuredLaneDeps = {
   childStops?: () => AcpChildStops
   /** An agent-started turn ended (quiet, Stop or a send): its messages stream no more. */
   onAgentTurnEnded?: () => void
+  /** An unprompted agent turn settled a session-loss notice. */
+  onSessionLost?: (error: Error) => void
 }
 
 export class AcpStructuredLane {
   readonly translator: AcpTimelineTranslator
   private readonly assembler: ProviderTimelineAssembler
-  private readonly backlog: LaneEntry[] = []
+  private readonly backlog: AcpLaneEntry[] = []
   private readonly turnWatchers = new AcpLaneTurnWatchers(() => this.openTurnId)
   private readonly requestIdentity: ReturnType<typeof createLegacyProviderTimelineIdentityScheme>
   readonly backpressure = new AcpLaneBackpressure()
   readonly agentTurn = new AcpAgentTurnQuiet(this, () => this.deps.now?.() ?? Date.now())
   readonly agentTurnEnded = (): void => this.deps.onAgentTurnEnded?.()
+  readonly sessionLost = (error: Error): void => this.deps.onSessionLost?.(error)
   private readonly children = new AcpLiveChildWork(
     () => this.deps.childStops?.(),
     (taskId) => this.translator.backgroundTasks.hidesFromChildWork(taskId)
@@ -98,19 +100,11 @@ export class AcpStructuredLane {
   }
 
   hasPendingDiagnostic(clientMessageId: string): boolean {
-    const turn = acpPromptTurnId(clientMessageId)
     return (
       !this.failed &&
       !this.disposed &&
       !this.ended &&
-      this.backlog.some(
-        (event) =>
-          event.type === 'item.update' &&
-          event.body.kind === 'status' &&
-          !event.producer &&
-          event.join?.thread === this.deps.providerSessionId &&
-          event.join.turn === turn
-      )
+      hasPendingAcpDiagnostic(this.backlog, this.deps.providerSessionId, clientMessageId)
     )
   }
 
@@ -149,6 +143,7 @@ export class AcpStructuredLane {
 
   apply(events: readonly ProviderTimelineEvent[]): void {
     if (this.failed || this.disposed) {
+      dropPendingAcpRequests(events)
       return
     }
     // Before the batch: a turn end published first would read as a wait on a task still in the dock.
@@ -202,9 +197,10 @@ export class AcpStructuredLane {
     this.backpressure.close()
     this.translator.dispose()
     this.agentTurn.dispose()
-    this.backlog.length = 0
+    const dropped = this.backlog.splice(0)
     this.assembler.dispose()
     this.turnWatchers.close()
+    dropPendingAcpRequests(dropped)
     // Observation has ended even if its journal edge was refused; drain admitted snapshots first.
     const end = (): void => this.publishSessionEnd()
     void Promise.resolve(this.deps.sink.written?.()).then(end, end)
@@ -256,6 +252,9 @@ export class AcpStructuredLane {
         break
       }
       this.backlog.shift()
+      if (dropped !== undefined && event.type === 'request.open') {
+        event.onDropped?.()
+      }
       // Ignore live-child evidence after session end.
       this.ended ||= event.type === 'session.ended' && dropped === undefined
       if (event.type === 'input.accepted') {
@@ -292,8 +291,9 @@ export class AcpStructuredLane {
     this.failed = true
     this.backpressure.close()
     this.translator.dispose()
-    this.backlog.length = 0
+    const dropped = this.backlog.splice(0)
     this.turnWatchers.close()
+    dropPendingAcpRequests(dropped)
     this.deps.onFailed(reason)
   }
 

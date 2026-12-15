@@ -7,7 +7,10 @@ import {
   dedupeCodexRolloutFileAliases,
   groupCodexRolloutCopyAliases
 } from '../scanners/codex/codex-session-root-dedup'
-import { antigravityHistoryPathForBrainDir } from '../scanners/antigravity/session-scanner-antigravity-paths'
+import {
+  antigravityHistoryPathForBrainDir,
+  antigravityHistoryPathFromTranscriptPath
+} from '../scanners/antigravity/session-scanner-antigravity-paths'
 import { isTopoJournalSessionPath } from '../../../shared/ai-vault/session-display/topo-journal-session-path'
 import { codexHomeForSessionsDir } from '../scanners/codex/session-scanner-codex-paths'
 import { DEFAULT_CODEX_HOME_DIR } from './session-scanner-agent-sources'
@@ -31,7 +34,7 @@ export function discoveryFileCandidates(
           options.defaultCodexHomeDir ?? DEFAULT_CODEX_HOME_DIR
         )
       : null
-  const antigravityHistoryPath =
+  const fallbackAntigravityHistoryPath =
     discovery.agent === 'antigravity' && !discovery.topoJournal
       ? antigravityHistoryPathForBrainDir(discovery.rootDir)
       : undefined
@@ -39,7 +42,10 @@ export function discoveryFileCandidates(
     agent: discovery.agent,
     file,
     codexHome,
-    antigravityHistoryPath,
+    antigravityHistoryPath:
+      discovery.agent === 'antigravity' && !discovery.topoJournal
+        ? (antigravityHistoryPathFromTranscriptPath(file.path) ?? fallbackAntigravityHistoryPath)
+        : undefined,
     ...(discovery.topoJournal && options.folderWorkspacePathsById
       ? { folderWorkspacePathsById: options.folderWorkspacePathsById }
       : {})

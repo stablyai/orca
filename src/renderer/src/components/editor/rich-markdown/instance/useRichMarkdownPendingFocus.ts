@@ -3,6 +3,7 @@ import type { Editor } from '@tiptap/react'
 import { useAppStore } from '@/store/index'
 import { autoFocusRichEditor } from './rich-markdown-auto-focus'
 import { matchesPendingEditorFocusRequest } from '../../commands/pending-editor-focus-request'
+import { appStoreActions } from '@/store/actions'
 
 type PendingFocusOptions = {
   editor: Editor | null
@@ -28,7 +29,7 @@ export function useRichMarkdownPendingFocus({
       ? request
       : null
   })
-  const consumeEditorFocusRequest = useAppStore((s) => s.consumeEditorFocusRequest)
+  const consumeEditorFocusRequest = appStoreActions.consumeEditorFocusRequest
 
   useEffect(() => {
     if (!pendingEditorFocusRequest) {

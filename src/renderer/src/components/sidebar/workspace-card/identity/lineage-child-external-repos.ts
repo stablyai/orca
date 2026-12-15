@@ -1,5 +1,5 @@
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useMemo } from 'react'
-import { useAppStore } from '@/store'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { splitWorktreeId } from '../../../../../../shared/worktree/id'
 
@@ -31,7 +31,7 @@ export function useLineageChildExternalRepos(
   childWorktreeIds: readonly string[],
   parentRepoId: string
 ): Repo[] {
-  const repos = useAppStore((s) => s.repos)
+  const repos = useAppStoreKey('repos')
   return useMemo(
     () => selectLineageChildExternalRepos(repos, childWorktreeIds, parentRepoId),
     [repos, childWorktreeIds, parentRepoId]

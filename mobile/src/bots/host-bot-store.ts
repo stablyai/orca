@@ -21,6 +21,8 @@ type HostBotsEntry = {
 }
 
 const entries = new Map<string, HostBotsEntry>()
+// The listing key each published bot object came from, so its upload reads only from that host.
+const botHostKeys = new WeakMap<object, string>()
 const listeners = new Set<() => void>()
 
 function notify(): void {
@@ -38,6 +40,9 @@ export function publishHostBots(
     Partial<Pick<HostBotsEntry, 'needsYou' | 'connectorStatus' | 'threadReplies'>>
 ): void {
   const { bots, hideBotCreated, needsYou = {}, connectorStatus, threadReplies = false } = read
+  for (const bot of bots) {
+    botHostKeys.set(bot, key)
+  }
   entries.set(key, {
     bots,
     hideBotCreated,
@@ -56,6 +61,7 @@ export function publishHostBot(key: string, bot: PhoneBot): void {
   if (!entry) {
     return
   }
+  botHostKeys.set(bot, key)
   entries.set(key, {
     ...entry,
     bots: entry.bots.map((current) => (current.id === bot.id ? bot : current))
@@ -96,6 +102,11 @@ export function publishHostBotOthersWork(
 /** A host's bots as last read, for a handler that needs them once rather than on each change. */
 export function readListedHostBots(key: string): readonly PhoneBot[] {
   return entries.get(key)?.bots ?? []
+}
+
+/** The listing key this exact bot object was published under; copies have none. */
+export function hostKeyOfBot(bot: object): string | undefined {
+  return botHostKeys.get(bot)
 }
 
 export function useHostBotsEntry(key: string | null): HostBotsEntry | null {

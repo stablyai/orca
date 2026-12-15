@@ -21,9 +21,17 @@ export type TopoJournalDiscoverValue = {
   issues: AiVaultScanIssue[]
 }
 
+export type TopoJournalCaptureResume = {
+  afterSequence: number
+  prefixHash: string
+}
+
 export type TopoJournalCaptureValue = {
   session: AiVaultSession | null
   messages: TranscriptMessage[]
+  mode: 'append' | 'replace'
+  committedSequence: number
+  prefixHash?: string
 }
 
 export type TopoJournalDiscoverRequest = {
@@ -50,6 +58,7 @@ export type TopoJournalCaptureRequest = {
   topoSessionId: string
   platform: NodeJS.Platform
   folderWorkspacePathsById?: Readonly<Record<string, string>>
+  resume?: TopoJournalCaptureResume
 }
 
 export type TopoJournalSqliteRequest =

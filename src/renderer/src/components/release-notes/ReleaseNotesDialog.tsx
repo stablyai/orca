@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ExternalLink } from 'lucide-react'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import { cn } from '@/lib/class-names'
@@ -134,7 +135,7 @@ export function ReleaseNotesDialog(): React.JSX.Element | null {
   const close = useReleaseNotesDialogStore((s) => s.close)
   const appIcon = useAppStore((s) => s.settings?.appIcon)
   const showOnUpdate = useAppStore((s) => s.settings?.releaseNotesShowOnUpdate !== false)
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
   const [selectedVersion, setSelectedVersion] = useState<string | null>(null)
   const [tab, setTab] = useState<'highlights' | 'all' | null>(null)
 

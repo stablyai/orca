@@ -23,11 +23,8 @@ import { useClipboardWriter } from '../platform/clipboard/clipboard'
 import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
 import type { AutomationHeaderBar } from './AutomationControls'
 import { mobileUsageLimitClock } from '../bots/mobile-usage-limit-copy'
-import {
-  automationRunErrorText,
-  automationRunStatusLabel,
-  automationRunWaitText
-} from './automation-run-presentation'
+import { automationRunErrorText, automationRunStatusLabel } from './automation-run-presentation'
+import { automationRunWaitText } from './automation-run-wait-text'
 import { AutomationRunWorkflowSteps } from './AutomationRunWorkflowSteps'
 import { chatPaneKey } from '../../../src/shared/agent-session/view/structured-agent-session-projection'
 import { canOpenAutomationRunAgent } from './automation-run-agent'

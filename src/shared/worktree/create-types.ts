@@ -105,6 +105,7 @@ export type CreateWorktreeArgs = {
   baseBranch?: string
   /** Optional per-member base branch overrides for multi-repo TaskFolders, keyed by ProjectMember.id. */
   memberBaseBranches?: Record<string, string>
+  selectedGitMemberIds?: string[]
   /** Source Control compare target when it differs from the checkout start point. */
   compareBaseRef?: string
   /** Existing local branches may contain slashes that the filesystem-safe worktree name cannot. */
@@ -179,6 +180,8 @@ export type AdoptProvisionedRootArgs = CreateWorktreeArgs & {
 export type CreateWorktreeResult = {
   /** The catalog this create produced; additive, older hosts omit it. */
   catalogVersion?: WorktreeCatalogVersion
+  /** Window key owning the created workspace; lets non-owner creators skip local activation (§5.5, F8). */
+  ownerWindowKey?: string
   worktree: Worktree & {
     parentWorktreeId?: string | null
     childWorktreeIds?: string[]

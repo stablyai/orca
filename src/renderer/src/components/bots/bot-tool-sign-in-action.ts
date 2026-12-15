@@ -19,6 +19,7 @@ import {
 } from '../../../../shared/bots/bot-tool-sign-in-face'
 import {
   botToolErrorMessage,
+  useBotToolCliLoopbackRelayed,
   useBotToolHostSignIn,
   connectBotTool,
   openBotToolSignInPage,
@@ -105,7 +106,7 @@ export function botToolSignInBrowserChoices(
   }
   return connectorBrowserChoices('loopback', {
     hostId,
-    pairedFallback: owned
+    pairedFallback: !pairedWebClient
   })
 }
 
@@ -119,6 +120,7 @@ export function useBotToolSignInAction(
   // Kept with the chat tab when shown in a chat: a card released mid-connect returns still connecting.
   const [busy, setBusy] = useNativeChatViewGuard(`bot-tool-sign-in:${bot.id}:${tool.name}`, false)
   const host = useBotToolHostSignIn(bot, tool.name)
+  const cliRelayed = useBotToolCliLoopbackRelayed(bot, tool.name)
   const hosted = started ? host : null
   const face = botToolSignInFace(tool, problem, started, failure, hosted?.state === 'finishing')
   const owned = Boolean(tool.signIn)
@@ -178,7 +180,7 @@ export function useBotToolSignInAction(
       started &&
       (hosted
         ? hosted.paste && hosted.state === 'waiting'
-        : !tool.signIn && problem?.kind === 'sign-in'),
+        : !tool.signIn && !cliRelayed && problem?.kind === 'sign-in'),
     started,
     signIn: () => run()
   }

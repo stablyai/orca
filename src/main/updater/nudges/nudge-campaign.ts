@@ -1,4 +1,5 @@
-import { app, net } from 'electron'
+import { app } from 'electron'
+import { mainSessionFetch } from '../../network/main-session-fetch'
 import { compareVersions, isValidVersion } from '../releases/updater-fallback'
 import { recordRolloutPayload } from '../rollout/rollout-flags'
 import { resolveTopoCloudOrigin } from '../../../shared/network/topo-cloud-build-urls'
@@ -12,7 +13,7 @@ export type NudgeConfig = {
 export async function fetchNudge(): Promise<NudgeConfig | null> {
   try {
     // Topo Cloud derives it from the latest GitHub release, so a published release nudges open apps.
-    const res = await net.fetch(
+    const res = await mainSessionFetch(
       `${resolveTopoCloudOrigin(process.env, app.isPackaged)}/whats-new/nudge.json`,
       {
         signal: AbortSignal.timeout(5000)

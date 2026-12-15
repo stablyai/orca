@@ -10,6 +10,10 @@ import type { AutomationRunCompletionObservation } from './run-completion-watche
 import type { AutomationRunInputRequest } from '../../../shared/automations/history/automation-run'
 
 const INPUT_REQUEST_DETAIL_LIMIT = 200
+import {
+  automationRunFailure,
+  type AutomationRunFailure
+} from '../../../shared/automations/history/automation-run-failure-copy'
 
 export function resolveChatAutomationRun(
   snapshot: AgentJournalSnapshot,
@@ -77,7 +81,7 @@ function observationForResolvedRun(
     return queued.queued.state === 'withdrawn' || queued.queued.state === 'returned'
       ? {
           status: 'dispatch_failed',
-          error: `${agent} did not receive this queued prompt. Open the chat before running again.`
+          ...automationRunFailure('agentDidNotReceiveQueuedPrompt', { agent })
         }
       : null
   }
@@ -90,12 +94,12 @@ function observationForResolvedRun(
       submission.dispatchState === 'rejected' &&
       automationAgentDidNotStart(submission.rejection)
     ) {
-      return { status: 'dispatch_failed', error: automationAgentDidNotStartError(agent) }
+      return { status: 'dispatch_failed', ...automationAgentDidNotStartFailure(agent) }
     }
     return submission.dispatchState === 'rejected' || submission.dispatchState === 'unknown'
       ? {
           status: 'dispatch_failed',
-          error: `${agent} could not confirm this run's prompt. Open the chat before running it again.`
+          ...automationRunFailure('agentCouldNotConfirmPromptOpenChatRunningItAgain', { agent })
         }
       : null
   }
@@ -123,12 +127,14 @@ function observationForResolvedRun(
   return {
     status: outcome === 'success' ? 'completed' : 'dispatch_failed',
     outputSnapshot: buffer.snapshot(),
-    error:
-      outcome === 'success'
-        ? null
-        : outcome === 'cancellation' || turn.state === 'interrupted'
-          ? `${agent} was Interrupted. Open the chat or run the automation again.`
-          : `${agent} did not complete this run. Open the chat and try again.`
+    ...(outcome === 'success'
+      ? { error: null }
+      : automationRunFailure(
+          outcome === 'cancellation' || turn.state === 'interrupted'
+            ? 'agentInterruptedOpenChat'
+            : 'agentDidNotComplete',
+          { agent }
+        ))
   }
 }
 
@@ -165,11 +171,11 @@ export function automationAgentDidNotStart(rejection: { kind: string } | undefin
   return rejection !== undefined && DID_NOT_START_KINDS.has(rejection.kind)
 }
 
-export function automationAgentDidNotStartError(agent: string): string {
-  return `${agent} did not start (the machine may have slept or startup timed out), so it never received this run's prompt. Run the automation again.`
+export function automationAgentDidNotStartFailure(agent: string): AutomationRunFailure {
+  return automationRunFailure('agentDidNotStartSlept', { agent })
 }
 
 /** A run sent before Topo could find its turn again: its chat has finished, but which reply was the run's is unknown. */
-export function automationRunResultNotRecorded(agent: string): string {
-  return `Topo restarted before this run's result was recorded. Open ${agent}'s chat to see how it ended.`
+export function automationRunResultNotRecorded(agent: string): AutomationRunFailure {
+  return automationRunFailure('agentResultNotRecorded', { agent })
 }

@@ -17,7 +17,11 @@ import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import process from 'node:process'
 import { NODE_RUNTIME_PIN } from '../../../../src/shared/node-runtime/node-runtime-pin.ts'
-import { TOPOD_PROVIDER_EXEC_SLOT_FILE } from '../../../../src/shared/remote-runtime/topod-distribution/topod-artifacts.ts'
+import {
+  TOPOD_PROVIDER_EXEC_SLOT_FILE,
+  TOPOD_TERMINAL_HOST_SLOT_FILE
+} from '../../../../src/shared/remote-runtime/topod-distribution/topod-artifacts.ts'
+import { buildTopoTerminalHost } from '../../native-build/build-topo-terminal-host.mjs'
 import { buildProviderExec } from '../../native-build/posix/build-provider-exec.mjs'
 import {
   assertCompatSlotHost,
@@ -31,6 +35,7 @@ import {
   sha256Of,
   slotGlibcFloor,
   slotNeedsProviderExec,
+  slotNeedsTerminalHost,
   slotSourceFiles,
   SLOT_NAPI_VERSION
 } from './topod-prebuild-slot-contents.mjs'
@@ -269,6 +274,18 @@ async function build() {
   const providerExec = slotNeedsProviderExec(slot)
     ? [[TOPOD_PROVIDER_EXEC_SLOT_FILE, buildProviderExec({ target: slot })]]
     : []
+  const terminalHost = slotNeedsTerminalHost(slot)
+    ? [
+        [
+          TOPOD_TERMINAL_HOST_SLOT_FILE,
+          buildTopoTerminalHost(
+            join(ROOT, 'native', 'topo-terminal-host', '.build', slot, 'topo-terminal-host'),
+            process.arch,
+            { glibcFloor: 'server' }
+          )
+        ]
+      ]
+    : []
 
   buildJournalFileLock(
     join(buildDir, process.platform === 'win32' ? 'journal-file-lock.exe' : 'journal-file-lock')
@@ -283,7 +300,8 @@ async function build() {
       nodePtyDir: sourceDir
     }),
     ...compatAddons,
-    ...providerExec
+    ...providerExec,
+    ...terminalHost
   ]) {
     if (!existsSync(source)) {
       throw new Error(`[topod-prebuilds] ${slot} needs ${relative}, but ${source} is missing`)

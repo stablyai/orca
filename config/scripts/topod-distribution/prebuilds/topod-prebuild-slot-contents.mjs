@@ -5,7 +5,9 @@ import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import {
   TOPOD_PROVIDER_EXEC_FILENAME,
-  TOPOD_PROVIDER_EXEC_SLOT_FILE
+  TOPOD_PROVIDER_EXEC_SLOT_FILE,
+  TOPOD_TERMINAL_HOST_SLOT_FILE,
+  topodTargetShipsTerminalHost
 } from '../../../../src/shared/remote-runtime/topod-distribution/topod-artifacts.ts'
 
 const require = createRequire(import.meta.url)
@@ -39,6 +41,11 @@ export function findCompatAddonGaps(targetFilenames, compatSources) {
 /** Every POSIX slot carries the provider exec helper its server launches agent CLIs through. */
 export function slotNeedsProviderExec(slot) {
   return !slot.startsWith('win32-')
+}
+
+/** Non-compat Linux glibc slots ship the Rust PTY host alongside node-pty. */
+export function slotNeedsTerminalHost(slot) {
+  return topodTargetShipsTerminalHost(slot) && !isCompatSlot(slot)
 }
 
 export function isCompatSlot(slot) {
@@ -210,7 +217,8 @@ export function findSlotProblems(manifest, prebuildsDir, requiredSlots) {
     }
     const required = [
       ...(isCompatSlot(slot) ? Object.keys(COMPAT_SLOT_ADDONS) : []),
-      ...(slotNeedsProviderExec(slot) ? [TOPOD_PROVIDER_EXEC_SLOT_FILE] : [])
+      ...(slotNeedsProviderExec(slot) ? [TOPOD_PROVIDER_EXEC_SLOT_FILE] : []),
+      ...(slotNeedsTerminalHost(slot) ? [TOPOD_TERMINAL_HOST_SLOT_FILE] : [])
     ]
     for (const file of required) {
       if (!Object.hasOwn(entry.files ?? {}, file)) {

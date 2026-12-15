@@ -45,7 +45,7 @@ export const ROOT_HELP_TEXT_SECONDARY = [
   '  topo account add [--agent claude|codex] [--json]',
   '  topo account list [--json]',
   '  topo account select --agent claude --account <id|email|system> [--json]',
-  '  topo host list [--json]',
+  '  topo host list [--include-wsl] [--json]',
   '  topo host rm --host ssh:<target-id> [--json]',
   '  topo environment add --name <name> --pairing-code <code> [--json]',
   '  topo environment list [--json]',

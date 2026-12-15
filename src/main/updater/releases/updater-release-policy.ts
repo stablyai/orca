@@ -1,3 +1,4 @@
+import { managesUpdates } from '../../../shared/topo-profiles/topo-cloud-team-policy'
 import { isDeepStrictEqual } from 'node:util'
 import type { TopoCloudTeamPolicy } from '../../../shared/topo-profiles/topo-cloud-team-policy'
 import { isPerfPrereleaseAppVersion } from '../../../shared/app-lifecycle/identity/app-version'
@@ -41,15 +42,7 @@ export function isTeamUpdatesDisabled(
   )
 }
 
-export function managesUpdates(policy: TeamUpdatePolicy | undefined): boolean {
-  return (
-    policy?.updateChannel !== undefined ||
-    policy?.updateDelayDays !== undefined ||
-    policy?.minimumVersion !== undefined ||
-    policy?.disableUpdates === true ||
-    policy?.forceUpdates === true
-  )
-}
+export { managesUpdates }
 
 export function sameTeamUpdatePolicy(
   left: TeamUpdatePolicy | undefined,

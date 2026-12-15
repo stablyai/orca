@@ -690,7 +690,7 @@ describe.skipIf(process.platform === 'win32')('local Topo staging', () => {
       const { source, slot, options } = await stagedSources()
       const conn = createLocalTopodHostTransport()
       for (const artifact of [
-        ...TOPOD_INSTALL_MODEL.requiredArtifacts(host),
+        ...TOPOD_INSTALL_MODEL.requiredArtifacts(host, target),
         '.install-complete'
       ]) {
         const path = join(slot, artifact)
@@ -714,6 +714,39 @@ describe.skipIf(process.platform === 'win32')('local Topo staging', () => {
         )
       ).resolves.toBe('uploaded')
       expect(await readFile(join(slot, 'required.js'), 'utf8')).toBe('candidate')
+    }
+  )
+
+  it.skipIf(process.platform !== 'linux')(
+    'requires bin/topo-terminal-host in Linux glibc completeness probes and omits it on musl/compat',
+    async () => {
+      const { slot } = await stagedSources()
+      const conn = createLocalTopodHostTransport()
+      const glibcTarget = 'linux-x64-glibc' as const
+      const glibcArtifacts = TOPOD_INSTALL_MODEL.requiredArtifacts(host, glibcTarget)
+      expect(glibcArtifacts).toContain('bin/topo-terminal-host')
+      expect(TOPOD_INSTALL_MODEL.requiredArtifacts(host, 'linux-x64-musl')).not.toContain(
+        'bin/topo-terminal-host'
+      )
+      expect(TOPOD_INSTALL_MODEL.requiredArtifacts(host, 'linux-x64-glibc217')).not.toContain(
+        'bin/topo-terminal-host'
+      )
+
+      for (const artifact of [...glibcArtifacts, '.install-complete']) {
+        if (artifact === 'bin/topo-terminal-host') {
+          continue
+        }
+        const path = join(slot, artifact)
+        await mkdir(join(path, '..'), { recursive: true })
+        await writeFile(path, '')
+      }
+      await seedRecordedRuntime(remoteNodeRuntimeDir(host, slot, glibcTarget), conn)
+      expect(await cachedTopodSlotInstalled({ conn, host, target: glibcTarget }, slot)).toBe(false)
+
+      const terminalHostPath = join(slot, 'bin/topo-terminal-host')
+      await mkdir(join(terminalHostPath, '..'), { recursive: true })
+      await writeFile(terminalHostPath, '')
+      expect(await cachedTopodSlotInstalled({ conn, host, target: glibcTarget }, slot)).toBe(true)
     }
   )
 

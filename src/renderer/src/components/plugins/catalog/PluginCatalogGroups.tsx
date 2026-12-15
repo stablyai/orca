@@ -19,15 +19,24 @@ import type { usePluginCatalog } from '../state/use-plugin-catalog'
 import type { usePluginHoverPrefetch } from '../state/use-plugin-hover-prefetch'
 import type { usePluginInstallAction } from '../state/use-plugin-install-action'
 
-function sourceDetail(source: PluginMarketplaceHostSourceState, t: Translate = translate): string {
-  if (source.managed) {
-    return `${managedCatalogLabel(source.managedByTeams ?? [], t)} · ${source.source.url}`
+function sourceDetail(
+  source: PluginMarketplaceHostSourceState,
+  t: Translate = translate
+): React.ReactNode {
+  const trust = source.managed
+    ? managedCatalogLabel(source.managedByTeams ?? [], t)
+    : source.official
+      ? t('auto.components.settings.PluginManager.verified', 'verified')
+      : t('auto.components.settings.PluginManager.unverified', 'unverified')
+  if (!source.managed && source.official) {
+    const owner = source.marketplace?.owner
+    return owner ? `${trust} · ${owner}` : trust
   }
-  const trust = source.official
-    ? t('auto.components.settings.PluginManager.verified', 'verified')
-    : t('auto.components.settings.PluginManager.unverified', 'unverified')
-  const origin = source.official ? source.marketplace?.owner : source.source.url
-  return origin ? `${trust} · ${origin}` : trust
+  return (
+    <>
+      {trust} · <span className="break-all">{source.source.url}</span>
+    </>
+  )
 }
 
 export function CatalogNotice({

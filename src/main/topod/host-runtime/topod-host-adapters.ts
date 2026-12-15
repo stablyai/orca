@@ -13,6 +13,7 @@ import { getTopodCliLauncherPath } from '../serve-startup/topod-cli-launcher'
 import { createTopodSecretStore, type TopodSecretStore } from '../credentials/topod-secret-store'
 import { setSpeechServiceFactories } from '../../speech/speech-runtime-service'
 import { topodSpeechServiceFactories } from './topod-speech-services'
+import { enableOsTrustForTopoRequests } from '../../network/node-system-ca'
 
 let quitRegisteredHandlers = (): void => {}
 
@@ -60,6 +61,7 @@ export function stampTopodAppVersion(installRoot: () => string = resolveTopodIns
 }
 
 export function installTopodHostAdapters(): void {
+  enableOsTrustForTopoRequests()
   stampTopodAppVersion()
   setAppEnvironment(createNodeAppEnvironment())
   topodSecretStore = createTopodSecretStore()

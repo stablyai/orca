@@ -4,6 +4,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useAppStore } from '@/store/index'
 import { useTranslate } from '@/i18n/use-translate'
 import { getRuntimeGitCommitCompare } from '@/runtime/source-control/git/runtime-git-diff-client'
+import { readGitCommandFailureMessage } from '../right-sidebar/source-control/commit/git-command-failure-message'
 import { useFocusedLineBlame, type FocusedLineBlame } from '../editor/blame/git-blame-line-store'
 import {
   formatBlameCommitDetails,
@@ -32,7 +33,7 @@ async function openBlamedCommit(blame: FocusedLineBlame, failureMessage: string)
         commit.summary
       )
   } catch (error) {
-    toast.error(error instanceof Error ? error.message : failureMessage)
+    toast.error(readGitCommandFailureMessage(error) ?? failureMessage)
   }
 }
 

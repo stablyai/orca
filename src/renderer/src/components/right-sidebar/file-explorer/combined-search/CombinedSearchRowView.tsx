@@ -9,11 +9,13 @@ import {
   ContextMenuItem,
   ContextMenuTrigger
 } from '@/components/ui/context-menu'
+import { preventSecondaryMenuSelection } from '@/components/ui/prevent-secondary-menu-selection'
 import { useTranslate } from '@/i18n/use-translate'
 import { getScreenSubmitModifierLabel } from '@/lib/keyboard/screen-submit-shortcut'
 import { normalizeSearchFileMatchCount } from '../../../../../../shared/file-search/search-match-count'
 import { getSearchMatchPreviewParts } from '../content-search/search-match-preview'
 import { FileExplorerRowContextMenu } from '../panel/file-explorer-row-context-menu'
+import { isFileExplorerSecondaryClick } from '../selection/file-explorer-selection'
 import type { TreeNode } from '../tree/file-explorer-types'
 import type { NameMatchRowActions } from './use-name-match-row-actions'
 import type { NameMatch } from './name-match-results'
@@ -58,7 +60,7 @@ function CopyPathMenu({
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
-      <ContextMenuContent>
+      <ContextMenuContent onPointerUpCapture={preventSecondaryMenuSelection}>
         <ContextMenuItem onClick={() => window.api.ui.writeClipboardText(copyValue)}>
           <Copy className="size-3.5" />
           {label}
@@ -113,12 +115,20 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const copyPathLabel = t('auto.components.right.sidebar.SearchResultItems.3596b9668d', 'Copy Path')
+  const activateIfPrimary = (event: React.MouseEvent<HTMLElement>, permanent: boolean): void => {
+    if (
+      event.currentTarget.getAttribute('data-state') !== 'open' &&
+      !isFileExplorerSecondaryClick(event)
+    ) {
+      onActivate(index, permanent)
+    }
+  }
   const optionProps = {
     id: getCombinedSearchOptionId(index),
     role: 'option' as const,
     'aria-selected': active,
     onMouseDown: keepFieldFocus,
-    onClick: () => onActivate(index, false)
+    onClick: (event: React.MouseEvent<HTMLElement>) => activateIfPrimary(event, false)
   }
   switch (row.type) {
     case 'section': {
@@ -160,7 +170,7 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
           className={cn(optionClassName(active), 'h-6 gap-1.5')}
           draggable={node !== null}
           onDragStart={node ? (event) => rowActions.dragStart(event, node, workspaceId) : undefined}
-          onDoubleClick={() => onActivate(index, true)}
+          onDoubleClick={(event) => activateIfPrimary(event, true)}
         >
           <FileTypeIcon
             filePath={row.match.relativePath}

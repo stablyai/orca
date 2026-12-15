@@ -205,6 +205,27 @@ export function branchBlockerState(
     }
   }
 
+  if (reason === 'needs_sync' && input.requiresForcePushWithLease === true) {
+    return {
+      renderReview: false,
+      title: t(
+        'auto.components.right.sidebar.checks.panel.review.needs_force_push.title',
+        'Branch needs force push'
+      ),
+      description: t(
+        'auto.components.right.sidebar.checks.panel.review.needs_force_push.body',
+        'Review the diverged branches, then force push before creating a {{reviewLabel}}.',
+        { reviewLabel }
+      ),
+      detail,
+      composerMode: 'hidden',
+      workflowAction: 'force_push_branch',
+      recovery: lookupRecovery,
+      openReviewUrl,
+      ...schedule
+    }
+  }
+
   const copy = BRANCH_BLOCKER_COPY[reason as keyof typeof BRANCH_BLOCKER_COPY]
   return {
     renderReview: false,

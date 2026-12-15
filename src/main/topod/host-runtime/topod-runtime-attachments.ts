@@ -5,7 +5,6 @@ import type { TopodRelay } from '../topod-relay'
 import type { AiVaultSearchSettings } from '../../../shared/ai-vault/search/ai-vault-search-settings'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { TOPO_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { installTopodRelayAndAccount } from '../topod-topo-account'
 import { installHostDaemonProviderRelayRoute } from '../../provider-relay/host-daemon-provider-relay-route'
 import { admitTopodProviderRelaySpawn } from '../host-lifecycle/managed-stop/topod-stop-terminal-admission'
@@ -111,9 +110,6 @@ export async function repairTopodDuplicatePtyPanes(
   store: Store,
   runtime: TopoRuntimeService
 ): Promise<void> {
-  if (!TOPO_LAYOUT_OWNER_IS_MAIN) {
-    return
-  }
   const { repairDuplicatePtyPanesOnStart } =
     await import('../../runtime/terminal/identity/moved-pane-owner-rekey')
   // Wait behind earlier writes and persist repair before reconciliation/RPC admission.

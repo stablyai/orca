@@ -4,6 +4,7 @@ import {
   rememberPrelaunchedSimulatorSession
 } from '@/lib/simulator/launch/simulator-launch-coordination'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { EMULATOR_SESSION_ENDED_EVENT } from '@/components/emulator-pane/session/use-emulator-pane-session-events'
 
 export function registerContentCreationIpcBridge(
   unsubs: (() => void)[],
@@ -52,6 +53,16 @@ export function registerContentCreationIpcBridge(
   })
   if (unsubscribeEmulatorPaneFocus) {
     unsubs.push(unsubscribeEmulatorPaneFocus)
+  }
+
+  const unsubscribeEmulatorSessionEnded = window.api.emulator?.onSessionEnded((detail) => {
+    if (isRuntimeEnvironmentActive()) {
+      return
+    }
+    window.dispatchEvent(new CustomEvent(EMULATOR_SESSION_ENDED_EVENT, { detail }))
+  })
+  if (unsubscribeEmulatorSessionEnded) {
+    unsubs.push(unsubscribeEmulatorSessionEnded)
   }
 
   // Why: reply with the page ID so main can await registerGuest before returning to the CLI.

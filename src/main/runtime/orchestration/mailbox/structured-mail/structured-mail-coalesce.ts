@@ -29,6 +29,12 @@ export function coalescesBeforeIdleStart(
   return !mailboxHandle.startsWith('dispatch:') && batch.every(isFyi)
 }
 
+/** A working chat holds this mailbox's later mail behind its one waiting card and folds it: a
+ *  coordinator's or bot's inbox, never a coordinator's steering of its worker. */
+export function foldsWhileWorking(mailboxHandle: string): boolean {
+  return !mailboxHandle.startsWith('dispatch:')
+}
+
 /** Unread mail of this mailbox after `after` (a sequence): whether any of it needs action, and the
  *  newest sequence seen. The inbox index seeks to `after`, so a wait reads each arrival once. */
 function scanUnread(
@@ -92,14 +98,16 @@ export class StructuredMailBurstWait {
     db: OrchestrationDb,
     mailboxHandle: string,
     sessionId: string,
-    batch: readonly CoalesceFields[]
+    batch: readonly CoalesceFields[],
+    /** The chat's state as the pass just read it, if it did. */
+    idle?: boolean
   ): Promise<boolean> {
     if (this.waiting.has(mailboxHandle) || !coalescesBeforeIdleStart(mailboxHandle, batch)) {
       this.end(mailboxHandle)
       return false
     }
     // The chat first: a working chat never waits, so it never pays for the scan.
-    if ((await this.deps.idle(sessionId).catch(() => false)) !== true) {
+    if ((idle ?? (await this.deps.idle(sessionId).catch(() => false))) !== true) {
       return false
     }
     const scan = scanUnread(db, mailboxHandle, 0)

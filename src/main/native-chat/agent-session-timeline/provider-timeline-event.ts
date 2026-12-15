@@ -109,6 +109,8 @@ export type ProviderTimelineEvent =
       request: string
       body: ProviderTimelineRequestBody
       outlivesTurn?: true
+      /** Notified when admission or journal resolution drops the open (excluding `request-pending`). */
+      onDropped?: () => void
     } & Produced &
       Joined)
   /** Withdraw only unanswered requests. `cause` names a Stop or exit the provider knows ended them. */

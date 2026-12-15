@@ -237,6 +237,7 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
         ...streamRequest,
         frameAck: 1,
         ...(pagePromptsSupported ? { pagePrompts: 1 } : {}),
+        clipboardWrites: 1,
         downloads: 1
       },
       (payload) => {

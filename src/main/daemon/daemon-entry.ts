@@ -144,6 +144,14 @@ async function main(): Promise<void> {
     deathWatch?.stop()
   }
 
+  const finishHostShutdown = (): void => {
+    // Keep the original deadline while the PTY host detaches, even after the server has closed.
+    void shutdownSharedRustPtyHostClient().finally(() => {
+      shutdownDeadline.cancel()
+      process.exit(0)
+    })
+  }
+
   const shutdown = async (reason: string): Promise<void> => {
     if (shuttingDown) {
       return
@@ -276,16 +284,12 @@ async function main(): Promise<void> {
           : {})
       }),
     onIdleShutdown: () => {
-      shutdownDeadline.cancel()
       deathWatch?.stop()
       shuttingDown = true
       daemonLog.log('shutdown', { reason: 'idle' })
-      void shutdownSharedRustPtyHostClient().finally(() => process.exit(0))
+      finishHostShutdown()
     },
-    onRpcShutdown: () => {
-      shutdownDeadline.cancel()
-      void shutdownSharedRustPtyHostClient().finally(() => process.exit(0))
-    },
+    onRpcShutdown: finishHostShutdown,
     onShutdownRequested: beginShutdown,
     onParkWithoutExit: () => shutdownDeadline.cancel()
   })

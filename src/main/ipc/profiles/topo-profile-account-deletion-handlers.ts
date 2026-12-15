@@ -5,7 +5,7 @@ import type {
 } from '../../../shared/topo-profiles/account-deletion'
 import type { TopoAccountService } from '../../topo-profiles/topo-account-service'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
-import { isTrustedUIRendererMainFrame } from '../ui'
+import { isFullTrustUIRendererMainFrame } from '../ui'
 
 function accountDeletionEmailFromUnknown(args: unknown): string {
   if (typeof args !== 'object' || args === null || !('email' in args)) {
@@ -24,7 +24,7 @@ export function registerTopoProfileAccountDeletionHandlers(
   ipc.handle(
     'topoProfiles:accountDeletionPreview',
     async (event): Promise<AccountDeletionPreviewResult> => {
-      if (!isTrustedUIRendererMainFrame(event)) {
+      if (!isFullTrustUIRendererMainFrame(event)) {
         return { status: 'failed', error: 'unauthorized_sender' }
       }
       return topoAccount.accountDeletionPreview()
@@ -34,7 +34,7 @@ export function registerTopoProfileAccountDeletionHandlers(
   ipc.handle(
     'topoProfiles:accountDeletionStart',
     async (event, rawArgs: unknown): Promise<AccountDeletionStartResult> => {
-      if (!isTrustedUIRendererMainFrame(event)) {
+      if (!isFullTrustUIRendererMainFrame(event)) {
         return {
           status: 'failed',
           error: 'unauthorized_sender',

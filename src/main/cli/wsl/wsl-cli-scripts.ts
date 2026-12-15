@@ -13,6 +13,30 @@ else
   exit 1
 fi`
 
+/** Restores a dropped WSL_INTEROP from this process's nearest ancestor session; roots are a test seam. */
+export function wslInteropRecoveryScript(procRoot = '/proc', runRoot = '/run/WSL'): string {
+  return `# Why: an agent that starts its MCP servers with a trimmed environment drops WSL_INTEROP, and
+# interop can't reach Windows without it; use the socket of this process's own WSL session, the
+# first ancestor that has one (another session's would carry its identity and end with it).
+if [ -z "\${WSL_INTEROP:-}" ]; then
+  TOPO_INTEROP_PID=$$
+  while [ -n "$TOPO_INTEROP_PID" ] && [ "$TOPO_INTEROP_PID" -gt 1 ] 2>/dev/null; do
+    if [ -S "${runRoot}/\${TOPO_INTEROP_PID}_interop" ]; then
+      export WSL_INTEROP="${runRoot}/\${TOPO_INTEROP_PID}_interop"
+      break
+    fi
+    # Builtins: minimal distros ship no awk (#65477).
+    TOPO_INTEROP_PARENT=
+    { while read -r TOPO_STATUS_KEY TOPO_STATUS_VALUE; do
+      if [ "$TOPO_STATUS_KEY" = PPid: ]; then TOPO_INTEROP_PARENT=$TOPO_STATUS_VALUE; break; fi
+    done < "${procRoot}/$TOPO_INTEROP_PID/status"; } 2>/dev/null || true
+    TOPO_INTEROP_PID=$TOPO_INTEROP_PARENT
+  done
+fi`
+}
+
+const WSL_INTEROP_RECOVERY = wslInteropRecoveryScript()
+
 export function buildWslLauncher(
   windowsLauncherPath: string,
   bridgePath = '${XDG_DATA_HOME:-$HOME/.local/share}/topo/topo-wsl-bridge.ps1'
@@ -52,19 +76,7 @@ ${MANAGED_MARKER}
 # TOPO_WIN_LAUNCHER_B64=${encodedTarget}
 TOPO_WIN_LAUNCHER=${quotePosixShellDoubleQuotedApostrophe(windowsLauncherPath)}
 TOPO_BRIDGE_PS1=${bridgePathExpression}
-# Why: an agent that starts its MCP servers with a trimmed environment drops WSL_INTEROP, and
-# interop can't reach Windows without it; use the socket of this process's own WSL session, the
-# first ancestor that has one (another session's would carry its identity and end with it).
-if [ -z "\${WSL_INTEROP:-}" ]; then
-  TOPO_INTEROP_PID=$$
-  while [ -n "$TOPO_INTEROP_PID" ] && [ "$TOPO_INTEROP_PID" -gt 1 ] 2>/dev/null; do
-    if [ -S "/run/WSL/\${TOPO_INTEROP_PID}_interop" ]; then
-      export WSL_INTEROP="/run/WSL/\${TOPO_INTEROP_PID}_interop"
-      break
-    fi
-    TOPO_INTEROP_PID=$(awk '/^PPid:/ { print $2 }' "/proc/$TOPO_INTEROP_PID/status" 2>/dev/null || true)
-  done
-fi
+${WSL_INTEROP_RECOVERY}
 ${resolvePowerShell}
 # Why: a shell can outlive a deleted worktree; keep explicit CLI selectors and
 # help usable, and repair cwd before any WSL interop tool tries to resolve it.

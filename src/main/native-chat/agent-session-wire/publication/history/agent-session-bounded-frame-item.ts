@@ -31,6 +31,8 @@ import { jsonBytes } from './json-string-shortening'
 
 /** Reserve room for several rows per page. */
 export const BOUNDED_FRAME_ROW_BYTES = BOUNDED_FRAME_CONTENT_BUDGET_BYTES / 8
+/** Largest edit input sure to reach every client whole; the other half is room for the rest of the row. */
+export const MAX_PRESERVED_EDIT_INPUT_BYTES = BOUNDED_FRAME_ROW_BYTES / 2
 
 /** Mobile settled tool output head; tapping "Show full output" hydrates via agentSession.item. */
 export const MOBILE_SETTLED_TOOL_OUTPUT_HEAD_BYTES = 256

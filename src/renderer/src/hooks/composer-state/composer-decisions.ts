@@ -1,7 +1,4 @@
-import {
-  getLinkedWorkItemSuggestedName,
-  getLinkedWorkItemWorkspaceName
-} from '../../../../shared/workspace/naming/workspace-name'
+import { getLinkedWorkItemWorkspaceName } from '../../../../shared/workspace/naming/workspace-name'
 import {
   normalizeExecutionHostId,
   type ExecutionHostId
@@ -109,10 +106,7 @@ function getLinkedWorkItemSeedName(
   if (!item) {
     return ''
   }
-  return (
-    getLinkedWorkItemWorkspaceName(item, { jiraIssueKeyCasing })?.seedName ??
-    getLinkedWorkItemSuggestedName(item)
-  )
+  return getLinkedWorkItemWorkspaceName(item, { jiraIssueKeyCasing }).seedName
 }
 
 export function getInitialAutoManagedWorkspaceName({

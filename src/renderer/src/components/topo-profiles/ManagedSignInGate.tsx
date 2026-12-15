@@ -9,6 +9,8 @@ import type { TopoManagedAuthGateState } from '../../../../shared/topo-profiles/
 import { isManagedAuthBlocked } from '../../../../shared/topo-profiles/topo-managed-auth-gate'
 import { TopoSignInButton, TopoSignInWaitNotice } from './TopoSignInProgress'
 import { ManagedSignInGateStatusError } from './ManagedSignInGateStatusError'
+import { appStoreActions } from '@/store/actions'
+import { managedPolicyErrorText } from './managed-policy-error-copy'
 
 function gateHeading(
   gate: TopoManagedAuthGateState,
@@ -82,10 +84,10 @@ export function ManagedSignInGate({
   const t = useTranslate()
   const authStatus = useAppStore((state) => state.topoProfileAuthStatus)
   const authStatusError = useAppStore((state) => state.topoProfileAuthStatusError)
-  const fetchAuthStatus = useAppStore((state) => state.fetchTopoProfileAuthStatus)
-  const refreshAuth = useAppStore((state) => state.refreshCurrentTopoProfileAuth)
-  const selectOrg = useAppStore((state) => state.selectTopoProfileOrg)
-  const signOut = useAppStore((state) => state.signOutCurrentTopoProfile)
+  const fetchAuthStatus = appStoreActions.fetchTopoProfileAuthStatus
+  const refreshAuth = appStoreActions.refreshCurrentTopoProfileAuth
+  const selectOrg = appStoreActions.selectTopoProfileOrg
+  const signOut = appStoreActions.signOutCurrentTopoProfile
   const [retryingStatus, setRetryingStatus] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [switchingOrg, setSwitchingOrg] = useState(false)
@@ -138,7 +140,9 @@ export function ManagedSignInGate({
     gate.suggestedOrgId &&
     authStatus.organizations?.find((org) => org.orgId === gate.suggestedOrgId)?.name
   const inlineError =
-    isInvalidPolicy && gate.error ? gate.error : (authStatus.credentialError ?? undefined)
+    isInvalidPolicy && gate.error
+      ? managedPolicyErrorText(gate, t)
+      : (authStatus.credentialError ?? undefined)
 
   const handleRefresh = (): void => {
     setRefreshing(true)

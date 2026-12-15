@@ -170,7 +170,7 @@ export function AutomationRunErrorNotice({
         className
       )}
     >
-      <span className="min-w-0 flex-1">
+      <span className="min-w-0 flex-1 wrap-anywhere">
         <span className="font-medium">{label}</span> {error}
       </span>
       {action}

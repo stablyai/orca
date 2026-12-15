@@ -4,12 +4,13 @@ import { join } from 'node:path'
 import type { AgentStatusOrchestrationContext } from '../../shared/agent-status/contracts/agent-status-types'
 import type { BotAccessRequestWatch } from '../bots/bot-access-request-watch'
 import type { ConnectorGitHubInstallations } from '../connector-cloud/connector-github-installations'
-import type { TelegramHostService } from '../telegram/telegram-host-service'
+import type { InstalledTelegramHost, TelegramHostService } from '../telegram/telegram-host-install'
+import type { IMessageHost } from '../imessage/imessage-host'
+import type { InstalledLarkHost, LarkHostService } from '../lark/lark-host-install'
 import { botItemDispatchHoldsReader } from '../bots/bot-item-dispatch-holds'
-import type { LarkHostService } from '../lark/lark-host-service'
 import { BotChangeNotices } from '../bots/bot-change-notices'
 import { deleteAutomationsOfBot } from '../bots/bot-automations-removal'
-import { syncBotAutomationAgents } from '../bots/bot-automation-agent-sync'
+import { syncBotAutomationAgents, type BotAutomationSync } from '../bots/bot-automation-agent-sync'
 import { BotController } from '../bots/bot-controller'
 import * as botLookAroundStore from '../bots/bot-look-around-store'
 import { botsRootFolder, localBotHomeFilesystem } from '../bots/bot-home'
@@ -42,7 +43,7 @@ import { runtimeBotWorkerNotices } from '../bots/runtime-bot-worker-notices'
 import { botItemOfReport } from '../bots/bot-item-report-fact'
 import { botItemOwnerOfMail } from '../bots/bot-item-owner-admission'
 import { UnsettledBotSessions } from '../bots/bot-unsettled-sessions'
-import * as botProjectSessionContext from '../bots/bot-project-session-context'
+import * as botMcpScopes from '../bots/bot-project-session-context'
 
 export abstract class TopoRuntimeWithBots extends TopoRuntimeWithBotTeamShare {
   /** Set at construction (topod: as its account installs); a profile switch publishes another
@@ -59,15 +60,19 @@ export abstract class TopoRuntimeWithBots extends TopoRuntimeWithBotTeamShare {
   connectorGitHubInstallations: Pick<ConnectorGitHubInstallations, 'track'> | null = null
   /** Local Telegram host lifecycle manager; lazily initialized once configured or setup starts. */
   telegramHost: TelegramHostService | null = null
-  /** Lazily boots telegramHost on demand when setup or a bot action runs. */
-  ensureTelegramHost: (() => Promise<TelegramHostService | null>) | null = null
-  /** Local Feishu/Lark host lifecycle manager; dark until the cloud allowlist flag is on. */
+  telegramHostLifecycle: Omit<InstalledTelegramHost, 'stop'> | null = null
+  /** Local Feishu/Lark host lifecycle manager; lazily initialized once a bot has a Lark app or setup starts. */
   larkHost: LarkHostService | null = null
+  larkHostLifecycle: Omit<InstalledLarkHost, 'stop'> | null = null
+  imessageHost: IMessageHost | null = null
 
   private readonly botWriteListeners = new Set<() => void>()
-  private lastProjectBoundBotMcpScopes: botProjectSessionContext.ProjectBoundBotMcpScopesSnapshot | null =
-    null
+  private lastProjectBoundBotMcpScopes: botMcpScopes.ProjectBoundBotMcpScopesSnapshot | null = null
   readonly unsettledBotSessions = new UnsettledBotSessions()
+
+  private snapshotBotMcpScopes() {
+    return botMcpScopes.snapshotProjectBoundBotMcpScopes(this.bots.list(), this.store ?? undefined)
+  }
 
   override beforeEditorSave(path: string): Promise<((saved: string) => void) | null> {
     return botMemoryEditorSave(path, {
@@ -109,8 +114,8 @@ export abstract class TopoRuntimeWithBots extends TopoRuntimeWithBotTeamShare {
         this.deleteAutomation(id)
       ),
     botAgentChanged: (bot) =>
-      void syncBotAutomationAgents(this.store?.listAutomations?.() ?? [], bot, (id, agentId) =>
-        this.updateAutomation(id, { agentId })
+      void syncBotAutomationAgents(this.store?.listAutomations?.() ?? [], bot, (entries) =>
+        this.updateAutomations(entries)
       ).catch((error: unknown) => {
         console.warn("[bots] could not move the bot's automations to its new agent", error)
       }),
@@ -123,23 +128,21 @@ export abstract class TopoRuntimeWithBots extends TopoRuntimeWithBotTeamShare {
         ? profileAccountUserId(this.servedTopoProfileId, getProfileUserDataPath())
         : null,
     forgetBot: async (botId) => {
-      void this.botSharePicks()
-        .then((picks) => picks.forget(botId))
-        .catch(() => undefined)
+      const pendingPicks = this.botSharePicks()
+      void pendingPicks.then((picks) => picks.forget(botId)).catch(() => undefined)
       this.lookAround.forget(botId)
       this.unsettledBotSessions.forget(botId)
       void this.botWork.forgetBot(botId)
       await this.botItems.forgetBot(botId)
       this.bots.memory.removed(botId)
       void this.botVersions.removed(botId).catch(() => undefined)
-      void hostSalvageStore()
-        .forget(botId)
-        .catch(() => undefined)
+      const salvage = hostSalvageStore()
+      void salvage.forget(botId).catch(() => undefined)
       await this.forgetSharedBot(botId)
       void (
         this.telegramHost
           ? this.telegramHost.forgetBot(botId)
-          : this.ensureTelegramHost?.().then((host) => host?.forgetBot(botId))
+          : this.telegramHostLifecycle?.startIfConfigured().then((h) => h?.forgetBot(botId))
       )?.catch(() => undefined)
       void this.larkHost?.forgetBot(botId).catch(() => undefined)
       void this.bots.slackIcons.forget(botId).catch(() => undefined)
@@ -280,6 +283,7 @@ export abstract class TopoRuntimeWithBots extends TopoRuntimeWithBotTeamShare {
 
   abstract deleteAutomation(id: string): Promise<{ removed: boolean; id: string }>
   abstract updateAutomation(id: string, updates: RuntimeAutomationUpdateInput): Promise<unknown>
+  abstract updateAutomations(entries: BotAutomationSync['entries']): BotAutomationSync['results']
   abstract notifyMcpServersChanged(): void
 
   protected abstract leaveBotGroups(botId: string): Promise<void>
@@ -313,10 +317,7 @@ export abstract class TopoRuntimeWithBots extends TopoRuntimeWithBotTeamShare {
       this.lastProjectBoundBotMcpScopes = null
       return
     }
-    this.lastProjectBoundBotMcpScopes = botProjectSessionContext.snapshotProjectBoundBotMcpScopes(
-      this.bots.list(),
-      this.store ?? undefined
-    )
+    this.lastProjectBoundBotMcpScopes = this.snapshotBotMcpScopes()
   }
 
   /** Project/repo catalog changes can shift a project-bound bot's MCP workspace key and checklist exclusions. */
@@ -325,12 +326,11 @@ export abstract class TopoRuntimeWithBots extends TopoRuntimeWithBotTeamShare {
       this.lastProjectBoundBotMcpScopes = null
       return
     }
-    const next = botProjectSessionContext.snapshotProjectBoundBotMcpScopes(
-      this.bots.list(),
-      this.store ?? undefined
+    const next = this.snapshotBotMcpScopes()
+    const { changedBotIds, homeKeysChanged } = botMcpScopes.diffProjectBoundBotMcpScopes(
+      this.lastProjectBoundBotMcpScopes,
+      next
     )
-    const { changedBotIds, homeKeysChanged } =
-      botProjectSessionContext.diffProjectBoundBotMcpScopes(this.lastProjectBoundBotMcpScopes, next)
     this.lastProjectBoundBotMcpScopes = next
     if (homeKeysChanged) {
       this.notifyMcpServersChanged()

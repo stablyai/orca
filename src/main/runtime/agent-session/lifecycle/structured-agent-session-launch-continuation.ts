@@ -40,6 +40,7 @@ export type StructuredAgentSessionLaunchContinuation = {
   /** No continuation ran (no host, or it failed), or the last run's record or offers could not be
    *  read, so the sets above may not say all the last run cut. */
   cutUnknown?: true
+  noHost?: true
 }
 
 export type StructuredAgentSessionLaunchContinuationDeps = {
@@ -299,7 +300,7 @@ export class StructuredAgentSessionLaunchContinuationOnce {
       this.reserved.resolve([])
       this.settled.resolve(nothing)
       if (!retryable) {
-        this.ran.resolve(nothing)
+        this.ran.resolve({ ...nothing, noHost: true })
       }
       return
     }

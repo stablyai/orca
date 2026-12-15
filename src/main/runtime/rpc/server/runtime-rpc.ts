@@ -6,6 +6,8 @@ import { peerViewEnded } from '../../../bots/team-share/teammate-peer-view-reque
 import { onTeamSharingSwitched } from '../../../bots/team-share/team-sharing-switch'
 import {
   TOPOD_IDLE_STOP_CLOSE_CODE,
+  TOPOD_STOPPING_CLOSE_CODE,
+  TOPOD_STOPPING_CLOSE_REASON,
   TOPOD_IDLE_STOP_CLOSE_REASON
 } from '../../../../shared/remote-runtime/topod-lifecycle/topod-idle-stop-signal'
 
@@ -80,8 +82,8 @@ export class TopoRuntimeRpcServer extends RuntimeRpcMobilePairing {
     this.idleStopFenced = true
     const clean = this.clientRequestsInFlight === 0
     this.mobileSocketWiring?.closeAllConnections(
-      clean ? TOPOD_IDLE_STOP_CLOSE_CODE : 1012,
-      clean ? TOPOD_IDLE_STOP_CLOSE_REASON : 'topod stopping'
+      clean ? TOPOD_IDLE_STOP_CLOSE_CODE : TOPOD_STOPPING_CLOSE_CODE,
+      clean ? TOPOD_IDLE_STOP_CLOSE_REASON : TOPOD_STOPPING_CLOSE_REASON
     )
   }
 

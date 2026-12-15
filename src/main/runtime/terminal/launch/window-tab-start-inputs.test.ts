@@ -6,9 +6,6 @@ import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/
 import type { TopoRuntimeService } from '../../topo-runtime'
 import { startWindowTabWithInputs, type WindowTabCreateOptions } from './window-tab-start-inputs'
 
-vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  TOPO_LAYOUT_OWNER_IS_MAIN: true
-}))
 vi.mock('../../rpc/methods/agent-launch/agent-launch-intent-resolution', () => ({
   resolveUnlaunchedIntent: async () => ({
     intent: { agent: 'claude', target: { kind: 'existing', worktree: 'wt' } }

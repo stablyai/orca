@@ -12,6 +12,7 @@ import {
 } from './skill-package-download-availability'
 import { startSkillPhaseOperation } from '../observability/skill-operation-observability'
 import { cancelUnreadResponseBody } from '../../lib/unread-response-body'
+import { mainSessionFetch } from '../../network/main-session-fetch'
 
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
 const MAX_REDIRECTS = 3
@@ -75,11 +76,7 @@ async function fetchWithoutCredentialRedirect(
 ): Promise<Response> {
   let url = validateUrl(input.url, allowedOrigins, input.requireHttps)
   for (let redirectCount = 0; ; redirectCount += 1) {
-    throwIfSkillDownloadUnavailable({
-      signal: input.signal,
-      now: input.now!,
-      expiresAt
-    })
+    throwIfSkillDownloadUnavailable({ signal: input.signal, now: input.now!, expiresAt })
     let response: Response
     try {
       response = await input.fetcher!(url, {
@@ -178,7 +175,7 @@ async function prepareTemporaryRoot(path: string): Promise<string> {
 async function downloadSkillPackageGrantUnobserved(
   input: SkillPackageDownloadInput
 ): Promise<SkillPackageDownloadResult> {
-  input.fetcher ??= fetch
+  input.fetcher ??= mainSessionFetch
   input.now ??= Date.now
   validateIdentity(input)
   const expiresAt = Date.parse(input.expiresAt)

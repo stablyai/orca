@@ -131,19 +131,19 @@ function cookieImportLocationDescription(execution: BrowserCookieImportExecution
   }
   // An SSH page's jar belongs to its host, not to one workspace.
   if (isSshPageImport(execution)) {
-    return translate('browser.cookieImport.sshPage.stored', 'Stored in the browser for {{host}}.', {
+    return translate('browser.cookieImport.sshPage.stored', 'Saved for {{host}}.', {
       host: execution.executionHostLabel
     })
   }
   return execution.executionMachine === 'client'
     ? translate(
         'auto.lib.browser.cookie.import.toast.locationClientHosted',
-        'Read from this device and stored here for the {{value0}} workspace.',
+        'Saved on this device for {{value0}}.',
         { value0: execution.executionHostLabel }
       )
     : translate(
         'auto.lib.browser.cookie.import.toast.locationRemoteHost',
-        'Read from browsers on {{value0}} and stored there.',
+        'Read and saved on {{value0}}.',
         { value0: execution.executionHostLabel }
       )
 }

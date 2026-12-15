@@ -264,10 +264,8 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceApprovals {
         return
       }
       request = localRequest
-    } else if (
-      device.scope === 'runtime' &&
-      request.executionHost !== undefined &&
-      (await relayRuntimeClientCall(
+    } else if (device.scope === 'runtime' && request.executionHost !== undefined) {
+      const runHere = await relayRuntimeClientCall(
         {
           relay: this.mobileDesktopRelay,
           clients: this.relayedRuntimeClients,
@@ -275,9 +273,11 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceApprovals {
           buildError: (id, code, message) => this.buildError(id, code, message)
         },
         { request, raw, reply, sendBinary, device, callerScope, authenticatedSocket }
-      ))
-    ) {
-      return
+      )
+      if (!runHere) {
+        return
+      }
+      request = runHere
     }
 
     // Why: bind the device to this socket so ws.on('close') knows which client disconnected.

@@ -13,6 +13,7 @@ import {
 } from '../../popups/browser-popup-new-tab-intent'
 import { openPopupInSystemBrowser } from '../../popups/browser-popup-system-browser'
 import { safeOrigin } from '../../browser-event-origin'
+import { isRejectedNativeBrowserPopup } from '../../popups/presentation/browser-popup-native-window'
 import { openPopupWithOriginBar } from '../../popups/presentation/popup-origin-bar-window'
 import type { PopupChildWindowOptions } from '../../popups/presentation/browser-popup-window-contract'
 import { BrowserManagerNavigation } from '../navigation/browser-manager-navigation'
@@ -55,23 +56,28 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
     })
     const handleDidCreateWindow = (window: Electron.BrowserWindow): void => {
       // Popups inherit ownership without replacing the primary guest registration.
-      if (!isBrowserRouteGuestPopup(window.webContents.id)) {
-        this.attachPopupGuestPolicies(window.webContents, this.resolvePopupOwnerContext(guest.id))
-        this.inheritAgentLead(guest.id, window.webContents.id)
+      if (isRejectedNativeBrowserPopup(window) || isBrowserRouteGuestPopup(window.webContents.id)) {
+        return
       }
+      this.attachPopupGuestPolicies(window.webContents, this.resolvePopupOwnerContext(guest.id))
+      this.inheritAgentLead(guest.id, window.webContents.id)
     }
     guest.on('did-create-window', handleDidCreateWindow)
     guest.setWindowOpenHandler(({ url, frameName, disposition, postBody, features, referrer }) => {
       // Spend activation even on popups so it cannot fund a later tab.
       const observed = gesture.consume()
-      const request = { url, frameName, disposition, postBody }
+      const request = { url, frameName, disposition, postBody, features }
       const noOpener = resolveGuestNoOpenerPopup({ source: guest, gesture, ...request, features })
       const externalUrl = normalizeExternalBrowserUrl(url)
-      const shownToViewers = this.isListedAsServerPage(guest.id)
+      const browserTabId = this.resolvePopupOwnerContext(guest.id)?.browserTabId ?? null
+      // A server page's popup, or one opened by a paired viewer's click on a streamed desktop page,
+      // reaches viewers as a streamed tab and stays hidden on the host's screen.
+      const shownToViewers =
+        this.isListedAsServerPage(guest.id) ||
+        Boolean(browserTabId && this.pageInputCredit.peekPopup(browserTabId))
       const openExternal = (targetUrl: string): void => {
-        const guestId = guest.id
         openPopupInSystemBrowser(targetUrl, (origin) =>
-          this.forwardOrQueuePopupEvent(guestId, { origin, action: 'opened-external' })
+          this.forwardOrQueuePopupEvent(guest.id, { origin, action: 'opened-external' })
         )
       }
       if (externalUrl && !shownToViewers && isSystemBrowserChordPopupRequest(request, observed)) {
@@ -79,21 +85,18 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
         return { action: 'deny' }
       }
       const allowTab = !noOpener.preserveSandbox
+      const tabOpener = noOpener.isGuestNoOpener ? null : undefined
       if (
         allowTab &&
-        this.openNewTabPopup(guest, request, observed, noOpener.isGuestNoOpener ? null : undefined)
+        this.openNewTabPopup(guest, request, observed, tabOpener, {
+          allowViewerPopup: shownToViewers
+        })
       ) {
         return { action: 'deny' }
       }
-      // Only the desktop user's own click may bring a popup forward; agents and late opens wait.
-      const showWhenAppActive = observed?.byAgent !== false
-      const browserTabId = this.resolvePopupOwnerContext(guest.id)?.browserTabId ?? null
-
-      // A server page's popup reaches its viewers as a tab, never the server's own screen.
       // Hidden, not offscreen: Electron never sizes or paints an offscreen window.open child (electron/electron#55565).
       // Native popups must not target local files.
-      const canOpenAsChild = normalizeBrowserPopupUrl(url) !== null
-      if (browserTabId && canOpenAsChild) {
+      if (browserTabId && normalizeBrowserPopupUrl(url) !== null) {
         return buildManagedGuestChildPopupResponse({
           guest,
           url,
@@ -103,12 +106,13 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
           referrer,
           noOpener,
           shownToViewers,
-          showWhenAppActive,
+          // Only the desktop user's own click may bring a popup forward; agents and late opens wait.
+          showWhenAppActive: observed?.byAgent !== false,
           hasOwner: () => Boolean(this.resolvePopupOwnerContext(guest.id)),
           tryOpenAsTabWithoutOpener: (childOpener) =>
             this.openNewTabPopup(guest, request, observed, childOpener),
           createChildWindow: (options) =>
-            this.createPopupChildWindowWithOriginBar(guest, url, options)
+            this.createPopupChildWindowWithOriginBar(guest, url, options, shownToViewers)
         })
       } else if (
         allowTab &&
@@ -120,10 +124,7 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
         openExternal(externalUrl)
       } else if (!this.requestExternalAppLaunch(guest, url, () => referrer.url || null)) {
         // Report only the origin: popup URLs can contain one-time tokens.
-        this.forwardOrQueuePopupEvent(guest.id, {
-          origin: safeOrigin(url),
-          action: 'blocked'
-        })
+        this.forwardOrQueuePopupEvent(guest.id, { origin: safeOrigin(url), action: 'blocked' })
       }
       return { action: 'deny' }
     })
@@ -146,7 +147,8 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
     guest: Electron.WebContents,
     request: NewBrowserTabPopupRequest,
     observed: ObservedBrowserGuestGesture | null,
-    childOpener?: Electron.WebFrameMain | null
+    childOpener?: Electron.WebFrameMain | null,
+    options?: { allowViewerPopup?: boolean }
   ): boolean {
     const ownerContext = this.resolvePopupOwnerContext(guest.id)
     const newTabUrl =
@@ -154,7 +156,7 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
       (isLocalFileLinkFromLocalPage(guest, request.url) ? request.url : null)
     const answersAsTab =
       childOpener === undefined
-        ? isNewBrowserTabPopupIntent(request) && !waitsForPopupOpener(request, observed)
+        ? isNewBrowserTabPopupIntent(request) && !waitsForPopupOpener(request, observed, options)
         : childOpener === null && isBrowserTabPopupRequest(request)
     if (!ownerContext || !newTabUrl || !answersAsTab) {
       return false
@@ -227,12 +229,16 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
   // A popup window's iframes run no guest preload, so removed site iframes are checked for here.
   private attachPopupGuestPolicies(
     contents: Electron.WebContents,
-    owner: PopupOwnerContext | null
+    owner: PopupOwnerContext | null,
+    shownToViewers = false
   ): void {
     const fresh = !this.policyAttachedGuestIds.has(contents.id)
     this.attachGuestPolicies(contents, owner)
     if (fresh) {
       watchBrowserPopupSiteFrameRemoval(contents)
+      if (owner && shownToViewers && !this.offscreenGuestIds.has(owner.rootGuestWebContentsId)) {
+        this.viewerStreamedPopupGuestIds.add(contents.id)
+      }
       if (owner && this.isListedAsServerPage(contents.id)) {
         this.publishServerPagePopup(contents, owner)
       }
@@ -251,7 +257,10 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
     const rootGuestId =
       this.popupOwnerContextByGuestId.get(guestWebContentsId)?.rootGuestWebContentsId ??
       guestWebContentsId
-    return this.offscreenGuestIds.has(rootGuestId)
+    return (
+      this.viewerStreamedPopupGuestIds.has(guestWebContentsId) ||
+      this.offscreenGuestIds.has(rootGuestId)
+    )
   }
 
   protected notifyWorktreeBrowserGuestStateChanged(worktreeId: string): void {
@@ -274,7 +283,7 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
     // The opener may already be unregistered when its close takes the popup down.
     contents.once('destroyed', () => this.notifyWorktreeBrowserGuestStateChanged(worktreeId))
     this.notifyWorktreeBrowserGuestStateChanged(worktreeId)
-    const pairedDeviceId = this.pageInputCredit.consume(owner.browserTabId)
+    const pairedDeviceId = this.pageInputCredit.consumePopup(owner.browserTabId)
     if (pairedDeviceId) {
       this.serverPagePopupPresenter?.({
         worktreeId,
@@ -287,17 +296,18 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
   protected createPopupChildWindowWithOriginBar(
     openerGuest: Electron.WebContents,
     targetUrl: string,
-    options: PopupChildWindowOptions
+    options: PopupChildWindowOptions,
+    shownToViewers = false
   ): Electron.WebContents {
     const popup = openPopupWithOriginBar(options, targetUrl, (contents) => {
-      if (openerGuest.isDestroyed() || contents.session !== openerGuest.session) {
-        return false
-      }
-      const owner = this.resolvePopupOwnerContext(openerGuest.id)
+      const owner =
+        openerGuest.isDestroyed() || contents.session !== openerGuest.session
+          ? null
+          : this.resolvePopupOwnerContext(openerGuest.id)
       if (!owner) {
         return false
       }
-      this.attachPopupGuestPolicies(contents, owner)
+      this.attachPopupGuestPolicies(contents, owner, shownToViewers)
       this.inheritAgentLead(openerGuest.id, contents.id)
       return true
     })

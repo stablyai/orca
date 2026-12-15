@@ -137,7 +137,12 @@ export function useMobileBotGroupTranscript(
     let closed = false
     const readRoom: ReadRoom = async (query) =>
       groupRead.interpret(await groupRead.request(client, { groupId, threadId, ...query }))
-    earlier.current = earlierBotGroupPage(readRoom, apply, setError, () => !closed)
+    earlier.current = earlierBotGroupPage(
+      readRoom,
+      apply,
+      (error) => setError(String(error)),
+      () => !closed
+    )
     let reading = false
     let pendingRoster = false
     let pendingRead = false

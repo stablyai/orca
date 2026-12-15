@@ -125,7 +125,7 @@ export function WslLinearAgentSkillInstallCta({
           {t('auto.components.settings.linear.agent.skill.install.cta.recheck', 'Re-check')}
         </Button>
       </div>
-      {skill.error ? <p className="text-xs text-destructive">{skill.error}</p> : null}
+      {skill.error ? <p className="text-xs text-destructive wrap-anywhere">{skill.error}</p> : null}
       {!skill.loading && (
         <>
           <p className="text-xs text-muted-foreground">

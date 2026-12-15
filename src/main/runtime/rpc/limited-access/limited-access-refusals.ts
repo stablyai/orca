@@ -143,6 +143,7 @@ export const LIMITED_ACCESS_REVIEWED_REFUSALS: readonly string[] = [
   'agentSession.queuedMessagesResume',
   'agentSession.sleepWorkspace',
   'agentSession.setOption',
+  'agentSession.setTargetSelection',
   'agentSession.hold',
   'agentSession.release',
   'agentSession.reveal',

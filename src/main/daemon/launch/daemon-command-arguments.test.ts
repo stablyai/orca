@@ -8,6 +8,12 @@ import { TerminalSpawnGate } from '../admission/terminal-spawn-gate'
 import { parseArgs } from './daemon-command-arguments'
 import { buildDaemonScriptArgs } from './daemon-launched-child-spawn'
 import { liveHandoverDeclineReason } from './daemon-live-handover'
+import { takeTopodSupervisorChannel } from '../../topod/host-lifecycle/topod-supervisor-channel'
+import {
+  TOPO_SERVE_CANDIDATE_TXN_ENV,
+  TOPO_SERVE_SUPERVISOR_IPC_ENV,
+  TOPOD_SUPERVISOR_IPC_VERSION
+} from '../../../shared/remote-runtime/serve-supervisor/topod-supervised-update-handoff'
 
 describe('daemon command arguments', () => {
   const baseOptions = {
@@ -224,6 +230,38 @@ describe('daemon command arguments', () => {
       expect(await liveHandoverDeclineReason('cross-protocol', { platform: 'win32' })).toBeNull()
       expect(await liveHandoverDeclineReason('same-protocol', { platform: 'darwin' })).toBeNull()
       expect(await liveHandoverDeclineReason('cross-protocol', { platform: 'darwin' })).toBeNull()
+
+      // An uncommitted topod update candidate must never migrate or retire the incumbent daemon.
+      takeTopodSupervisorChannel({
+        env: {
+          [TOPO_SERVE_SUPERVISOR_IPC_ENV]: TOPOD_SUPERVISOR_IPC_VERSION,
+          [TOPO_SERVE_CANDIDATE_TXN_ENV]: 'txn-uncommitted'
+        },
+        connected: true,
+        send: () => true,
+        on: () => {},
+        off: () => {}
+      })
+      try {
+        expect(
+          await liveHandoverDeclineReason('same-protocol', {
+            platform: 'linux',
+            runtimeDir,
+            daemonPidPath,
+            procRoot
+          })
+        ).toMatch(/not committed/)
+        expect(
+          await liveHandoverDeclineReason('cross-protocol', {
+            platform: 'linux',
+            runtimeDir,
+            daemonPidPath,
+            procRoot
+          })
+        ).toMatch(/not committed/)
+      } finally {
+        takeTopodSupervisorChannel({ env: {}, on: () => {}, off: () => {} })
+      }
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }

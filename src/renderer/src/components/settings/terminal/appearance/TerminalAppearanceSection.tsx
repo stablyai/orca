@@ -197,7 +197,7 @@ export function TerminalAppearanceSection({
           )}
           action={
             showConfigImports ? (
-              <div className="flex flex-wrap items-center justify-end gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Button
                   variant="outline"
                   size="sm"
@@ -238,7 +238,7 @@ export function TerminalAppearanceSection({
               'Font family'
             )}
             description={terminalTypographyEntries[1]?.description}
-            keywords={terminalTypographyEntries[1]?.keywords ?? ['terminal', 'typography', 'font']}
+            keywords={terminalTypographyEntries[1]?.keywords}
             forceVisible={forceVisiblePrimary}
           >
             <SettingsRow

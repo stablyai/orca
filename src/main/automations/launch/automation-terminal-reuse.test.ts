@@ -10,6 +10,14 @@ import { createAutomationLaunchGate } from './automation-launch-gate'
 import { launchAutomationTerminalAgent } from './automation-terminal-launch'
 
 const deliverPromptMock = vi.fn<() => Promise<boolean>>()
+const codexPaneAccounts = new Map<string, string>()
+
+vi.mock('../../codex/configuration/homes/codex-pane-account-registry', () => ({
+  readCodexPaneAccount: async (ptyId: string) => {
+    const accountId = codexPaneAccounts.get(ptyId)
+    return accountId === undefined ? undefined : { selectionKey: 'host', accountId }
+  }
+}))
 
 vi.mock('../../runtime/rpc/methods/agent-launch/agent-launch-terminal-prompt', () => ({
   deliverTerminalAgentLaunchPrompt: () => deliverPromptMock()
@@ -103,7 +111,8 @@ function makeHarness(options: {
     launchedAgentHostProvesAgent: () => options.provesAgent ?? true,
     waitForTerminal,
     launchAgentTerminal,
-    deliverStartupFollowup: vi.fn(async () => true)
+    deliverStartupFollowup: vi.fn(async () => true),
+    requireStore: () => ({ getSettings: () => ({ activeCodexManagedAccountId: 'account-b' }) })
   }
 
   const runLaunch = () =>
@@ -140,6 +149,7 @@ beforeEach(() => {
   vi.setSystemTime(FIXED_NOW)
   deliverPromptMock.mockReset()
   deliverPromptMock.mockResolvedValue(true)
+  codexPaneAccounts.clear()
 })
 
 afterEach(() => {
@@ -147,6 +157,47 @@ afterEach(() => {
 })
 
 describe('reusable terminal automation dispatch', () => {
+  it('opens a fresh tab when the reused Codex pane runs on an account no longer selected', async () => {
+    const { runLaunch, launchAgentTerminal } = makeHarness({
+      agentId: 'codex',
+      rows: [statusRow({ agentType: 'codex' })]
+    })
+
+    codexPaneAccounts.set('pty-1', 'account-a')
+    expect((await runLaunch()).terminalHandle).toBe('term-fresh')
+    expect(launchAgentTerminal).toHaveBeenCalledTimes(1)
+
+    codexPaneAccounts.set('pty-1', 'account-b')
+    expect((await runLaunch()).terminalHandle).toBe('term-1')
+  })
+
+  it('keeps reusing the Codex pane when no launch account is recorded for it', async () => {
+    const { runLaunch, launchAgentTerminal } = makeHarness({
+      agentId: 'codex',
+      rows: [statusRow({ agentType: 'codex' })]
+    })
+
+    expect((await runLaunch()).terminalHandle).toBe('term-1')
+    expect(launchAgentTerminal).not.toHaveBeenCalled()
+    expect(deliverPromptMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuses with sessionBusy instead of a parallel run when the busy Codex pane runs on an account no longer selected', async () => {
+    const { runLaunch, launchAgentTerminal } = makeHarness({
+      agentId: 'codex',
+      rows: [statusRow({ agentType: 'codex', state: 'working' })],
+      foreground: 'agent'
+    })
+
+    codexPaneAccounts.set('pty-1', 'account-a')
+    await expect(runLaunch()).rejects.toSatisfy(
+      (err: unknown) =>
+        err instanceof AutomationDispatchRefusedError && err.failure.errorCode === 'sessionBusy'
+    )
+    expect(launchAgentTerminal).not.toHaveBeenCalled()
+    expect(deliverPromptMock).not.toHaveBeenCalled()
+  })
+
   it.each([
     ['working', [statusRow({ state: 'working' })]],
     ['permission waiting', [statusRow({ state: 'waiting' })]]

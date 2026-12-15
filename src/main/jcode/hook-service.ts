@@ -1,5 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { existsSync, readFileSync } from 'node:fs'
 import type { SFTPWrapper } from 'ssh2'
 import type {
   AgentHookInstallState,
@@ -7,6 +6,7 @@ import type {
 } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { buildWindowsAgentHookPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
 import { createManagedCommandMatcher } from '../agent-hooks/installation/commands/managed-hook-command-matching'
+import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
 import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
 import { buildPosixAgentHookPostCommand } from '../agent-hooks/installation/scripts/hook-post-command'
@@ -272,10 +272,7 @@ function readConfigContent(configPath: string): string {
   }
 }
 
+// Temp file + rename: a failed write (disk full, crash) must not truncate the user's config.toml.
 function writeConfigContent(configPath: string, content: string): void {
-  if (readConfigContent(configPath) === content) {
-    return
-  }
-  mkdirSync(dirname(configPath), { recursive: true })
-  writeFileSync(configPath, content, 'utf-8')
+  writeHooksJson(configPath, {}, { serialized: content })
 }

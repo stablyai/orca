@@ -16,7 +16,10 @@ vi.mock('../../plugins/catalog/required-plugin-failures', () => ({
   getRequiredPluginFailureHeader: () => 'acme.theme'
 }))
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
 
 it('keeps device data off authorization requests and only uploads after fresh opt-in', async () => {
   const configState = getTopoCloudAuthConfig(
@@ -46,7 +49,10 @@ it('keeps device data off authorization requests and only uploads after fresh op
     return Response.json({ ...session, cloud, capabilities })
   })
 
-  await refreshTopoCloudSession(config, session)
+  vi.useFakeTimers({ toFake: ['Date'], now: 10000 })
+  const rotated = await refreshTopoCloudSession(config, session)
+  expect(rotated.capabilities.refreshedAtSource).toBe('server')
+  expect(rotated.capabilities.receivedAt).toBe(10000)
   for (const teamPolicy of [
     undefined,
     { orgIds: ['org_team'] },
@@ -75,4 +81,39 @@ it('keeps device data off authorization requests and only uploads after fresh op
   expect(report?.get('x-topo-client')).toMatch(/^v=4\.2\.0; os=/)
   expect(report?.get('x-topo-required-plugin-failures')).toBe('acme.theme')
   expect(report?.get('authorization')).toBe('Bearer fixture-access')
+  const repeated = await refreshTopoCloudSession(config, {
+    ...session,
+    capabilities: { ...rotated.capabilities, receivedAt: 123 }
+  })
+  expect(repeated.capabilities.receivedAt).toBe(123)
+})
+
+it('ignores forged provenance and isolates unknown CLI values from other policies', async () => {
+  const state = getTopoCloudAuthConfig(
+    { TOPO_CLOUD_API_URL: 'https://auth.example.test', TOPO_CLOUD_CLIENT_ID: 'topo-desktop' },
+    false
+  )
+  if (!state.configured) {
+    throw new Error('Missing fixture config')
+  }
+  const capabilities = {
+    flags: { team_settings: true },
+    refreshedAt: 0,
+    receivedAt: 2,
+    refreshedAtSource: 'server',
+    teamPolicy: { orgIds: ['o'], agentCliUpdateMode: 'future', disableUpdates: true }
+  }
+  vi.stubGlobal('fetch', async () => Response.json({ capabilities }))
+  const { capabilities: fresh } = await refreshTopoCloudCapabilities(state.config, {
+    accessToken: 'a',
+    refreshToken: 'r',
+    expiresAt: 1,
+    capabilities: { flags: {}, refreshedAt: 1 }
+  })
+  expect(fresh).toMatchObject({
+    refreshedAtSource: 'fallback',
+    receivedAt: fresh.refreshedAt,
+    teamPolicy: { disableUpdates: true, agentCliUpdateMode: 'unknown' }
+  })
+  expect(fresh.receivedAt).toBeGreaterThan(2)
 })

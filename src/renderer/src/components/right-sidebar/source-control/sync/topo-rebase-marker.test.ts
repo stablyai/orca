@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { topoRebaseMarkerIsRetired, topoRebaseMarkerMatches } from './topo-rebase-marker'
+import {
+  topoRebaseMarkerFromResult,
+  topoRebaseMarkerIsRetired,
+  topoRebaseMarkerMatches,
+  topoRebaseMarkerMatchesCollisionHead
+} from './topo-rebase-marker'
 
 describe('topoRebaseMarkerIsRetired', () => {
   const marker = { branch: 'feature', upstreamOid: 'u1', state: 'done' as const }
@@ -34,5 +39,48 @@ describe('topoRebaseMarkerMatches', () => {
     const reset = { ...diverged, ahead: 1, behind: 7 }
     expect(topoRebaseMarkerMatches(active, 'feature', reset)).toBe(false)
     expect(topoRebaseMarkerIsRetired(active, 'feature', reset)).toBe(true)
+  })
+})
+
+describe('topoRebaseMarkerMatchesCollisionHead', () => {
+  const marker = topoRebaseMarkerFromResult('feature', {
+    integratedUpstreamOid: 'u1',
+    headOid: 'h1'
+  })
+  const matchingStatus = {
+    hasUpstream: true,
+    ahead: 2,
+    behind: 2,
+    upstreamOid: 'u1',
+    headOid: 'h1',
+    hasPatchIdCollision: true
+  }
+
+  it('matches only when branch, upstream, divergence, and resulting HEAD all match', () => {
+    expect(topoRebaseMarkerMatchesCollisionHead(marker, 'feature', matchingStatus)).toBe(true)
+    expect(topoRebaseMarkerMatchesCollisionHead(null, 'feature', matchingStatus)).toBe(false)
+    expect(
+      topoRebaseMarkerMatchesCollisionHead(
+        topoRebaseMarkerFromResult('feature', { integratedUpstreamOid: 'u1' }),
+        'feature',
+        matchingStatus
+      )
+    ).toBe(false)
+  })
+
+  it('falls back when local or remote tips move, without retiring a done marker on stale readings', () => {
+    const movedLocal = { ...matchingStatus, headOid: 'h2' }
+    const movedRemote = { ...matchingStatus, upstreamOid: 'u2' }
+    expect(topoRebaseMarkerMatchesCollisionHead(marker, 'feature', movedLocal)).toBe(false)
+    expect(topoRebaseMarkerMatchesCollisionHead(marker, 'feature', movedRemote)).toBe(false)
+    expect(
+      topoRebaseMarkerMatchesCollisionHead(marker, 'feature', {
+        ...matchingStatus,
+        headOid: undefined
+      })
+    ).toBe(false)
+    // Stale pre-refresh reading before HEAD updates does not retire a newly armed done marker.
+    expect(marker).not.toBeNull()
+    expect(topoRebaseMarkerIsRetired(marker!, 'feature', movedLocal)).toBe(false)
   })
 })

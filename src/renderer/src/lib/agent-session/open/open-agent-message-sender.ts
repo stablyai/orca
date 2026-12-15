@@ -5,9 +5,9 @@ import { translate } from '@/i18n/i18n'
 import { isRuntimeCompatBlockError } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
 import {
   activateAiVaultStructuredSession,
-  openDesktopStructuredSession,
-  structuredSessionOpenFeedbackText
+  openDesktopStructuredSession
 } from './activate-ai-vault-structured-session'
+import { structuredSessionOpenFeedbackText } from './structured-session-open-feedback-text'
 import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
 import { showChatOpenUnavailable } from './chat-open-failure-toast'
 import { pairedServerTerminalFeedback } from './paired-server-open'
@@ -182,7 +182,8 @@ export async function openOrchestrationDispatch(
   address: string,
   label: string,
   host: RuntimeClientTarget,
-  feedback?: { open?: StructuredSessionOpenFeedback; terminal?: TerminalFocusFeedback }
+  feedback?: { open?: StructuredSessionOpenFeedback; terminal?: TerminalFocusFeedback },
+  pairedServer?: string
 ): Promise<void> {
   const terminal = feedback?.terminal ?? {
     lookupFailure: (failure: LookupFailure) => showLookupFailure(failure, label, feedback?.open)
@@ -197,12 +198,17 @@ export async function openOrchestrationDispatch(
       },
       {
         target: host,
+        pairedServer,
         feedback: feedback?.open,
-        retry: () => openOrchestrationDispatch(address, label, host, feedback)
+        retry: () => openOrchestrationDispatch(address, label, host, feedback, pairedServer)
       }
     )
     if (result.kind === 'terminal') {
-      const onServer = pairedServerTerminalFeedback(terminal, host, result, label)
+      // An agent known to have ended says how it ended, wherever its exited terminal ran.
+      const ended = feedback?.open?.ended
+      const onServer = ended
+        ? { ...terminal, gone: () => ended(label) }
+        : pairedServerTerminalFeedback(terminal, host, result, label)
       await focusTerminal(result.handle, terminalEnvironmentId(host, result), onServer)
     }
   } catch (error) {
@@ -214,10 +220,12 @@ export async function openOrchestrationDispatch(
   }
 }
 
-/** Crew opens share the sender's host-aware navigation; mailbox identity is never a terminal handle. */
+/** Crew opens share the sender's host-aware navigation; mailbox identity is never a terminal handle.
+ *  `ended`: what to say, for an agent the caller knows has ended, when its host has nothing to open. */
 export async function openOrchestrationCrewAgent(
   row: OrchestrationCrewRow,
-  host: RuntimeClientTarget
+  host: RuntimeClientTarget,
+  options?: { ended?: () => void }
 ): Promise<void> {
   const unavailable = (detail: string) =>
     toast.error(
@@ -231,6 +239,7 @@ export async function openOrchestrationCrewAgent(
       translate('components.orchestrationCrew.terminalExited', 'This terminal has exited.')
     )
   const target = row.openTarget
+  const ended = options?.ended ? { ended: options.ended } : {}
   // Lookups give the sender open's remedies, named for the row the user clicked.
   const feedback: StructuredSessionOpenFeedback =
     target?.kind === 'chat'
@@ -238,18 +247,20 @@ export async function openOrchestrationCrewAgent(
           unavailable: (_agent, context) => showChatOpenUnavailable(context, row.label),
           gone: () => unavailable(structuredSessionOpenFeedbackText.gone()),
           hostCannotOpen: () => unavailable(structuredSessionOpenFeedbackText.hostCannotOpen()),
-          notLocated: () => unavailable(structuredSessionOpenFeedbackText.notLocated())
+          notLocated: () => unavailable(structuredSessionOpenFeedbackText.notLocated()),
+          ...ended
         }
       : {
           unavailable: (_agent, context) => showChatOpenUnavailable(context, row.label),
           hostCannotOpen: () => unavailable(structuredSessionOpenFeedbackText.hostCannotOpen()),
           gone: () => unavailable(structuredSessionOpenFeedbackText.gone()),
           notLocated: () => unavailable(structuredSessionOpenFeedbackText.notLocated()),
-          terminalGone: terminalExited
+          terminalGone: terminalExited,
+          ...ended
         }
   const environmentId = host.kind === 'environment' ? host.environmentId : null
   const terminalFeedback = {
-    gone: terminalExited,
+    gone: options?.ended ?? terminalExited,
     lookupFailure: (failure: LookupFailure) => showLookupFailure(failure, row.label, feedback)
   }
   if (target?.kind === 'dispatch') {
@@ -278,7 +289,7 @@ export async function openOrchestrationCrewAgent(
       return
     }
     const session = { workspaceId: target.worktreeId, sessionId: target.sessionId }
-    const retry = () => openOrchestrationCrewAgent(row, host)
+    const retry = () => openOrchestrationCrewAgent(row, host, options)
     if (isBotGroupMemberSession(target.sessionId)) {
       await activateAiVaultStructuredSession(
         { structuredSession: session, agent: row.label },
@@ -300,7 +311,7 @@ export async function openOrchestrationCrewAgent(
     } else if (target?.kind === 'chat') {
       feedback.unavailable(row.label, {
         detail: unreachableOpenFailure(error).detail,
-        retry: () => void openOrchestrationCrewAgent(row, host)
+        retry: () => void openOrchestrationCrewAgent(row, host, options)
       })
     } else {
       showLookupFailure('unreachable', row.label, feedback)

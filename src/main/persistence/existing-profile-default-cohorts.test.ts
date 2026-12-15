@@ -54,6 +54,14 @@ describe('existing-profile default cohorts', () => {
     workspaceSession: {}
   })
 
+  it('keeps a status bar selection saved on a fresh profile when the profile is reopened', async () => {
+    const store = createStore()
+    store.updateUI({ statusBarItems: ['claude', 'ssh'] })
+    await store.flushAsync()
+    await closeTestStores()
+    expect(createStore().getUI().statusBarItems).toEqual(['claude', 'ssh'])
+  })
+
   it('starts App rail and Activity Center on and the sidebar Mobile item off for a new profile, and keeps turning them off across restart', async () => {
     const store = createStore()
     expect(store.getSettings()).toMatchObject({

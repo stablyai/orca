@@ -36,6 +36,7 @@ import { signInCodexAccount } from './codex-sign-in-action'
 import { useCodexResetAction } from './use-codex-reset-action'
 import { canOfferReset } from '../usage/usage-row-actions'
 import type { OwnerUsageRateLimits } from '../usage/use-owner-usage-rate-limits'
+import { appStoreActions } from '@/store/actions'
 
 const EMPTY_CODEX_ACCOUNTS: CodexRateLimitAccountsState = emptyCodexAccountsState()
 
@@ -52,12 +53,12 @@ export function useCodexSwitcherController(
   // Why: pending-action flags outlive an owner change; the list hook's guard is per owner.
   const mountedRef = useRef(true)
   const menuOpenRef = useRef(open)
-  const openSettingsPage = useAppStore((s) => s.openSettingsPage)
-  const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
-  const fetchSettings = useAppStore((s) => s.fetchSettings)
-  const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
-  const refreshCodexRateLimitsForTarget = useAppStore((s) => s.refreshCodexRateLimitsForTarget)
-  const fetchInactiveCodexAccountUsage = useAppStore((s) => s.fetchInactiveCodexAccountUsage)
+  const openSettingsPage = appStoreActions.openSettingsPage
+  const openSettingsTarget = appStoreActions.openSettingsTarget
+  const fetchSettings = appStoreActions.fetchSettings
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
+  const refreshCodexRateLimitsForTarget = appStoreActions.refreshCodexRateLimitsForTarget
+  const fetchInactiveCodexAccountUsage = appStoreActions.fetchInactiveCodexAccountUsage
   const settings = useAppStore((s) => getCodexSwitcherSettings(s.settings))
   const { target: runtimeTarget, wslHostDistro } = owner
   const activeRuntimeEnvironmentId = runtimeTargetEnvironmentId(runtimeTarget)

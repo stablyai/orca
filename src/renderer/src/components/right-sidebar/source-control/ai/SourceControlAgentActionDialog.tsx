@@ -1,6 +1,7 @@
 import type { CurrentActionSelection } from '../../../../../../shared/source-control/ai/recipes/source-control-action-selection'
-import React from 'react'
+import React, { useRef } from 'react'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
+import { currentFocusTarget } from '@/components/languages/focus-return'
 import {
   Dialog,
   DialogContent,
@@ -111,10 +112,25 @@ function SourceControlAgentActionEditor(
     onSaveAgentDefaultChange,
     handleStart
   } = useSourceControlAgentActionDialog(props)
+  const openerRef = useRef<HTMLElement | null>(null)
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="flex max-h-[min(82vh,42rem)] min-w-0 flex-col overflow-hidden sm:max-w-2xl">
+      <DialogContent
+        className="flex max-h-[min(82vh,42rem)] min-w-0 flex-col overflow-hidden sm:max-w-2xl"
+        onOpenAutoFocus={() => {
+          // No DialogTrigger, so Radix would return focus nowhere.
+          openerRef.current = currentFocusTarget()
+        }}
+        onCloseAutoFocus={(event) => {
+          const opener = openerRef.current
+          // A started agent may already own focus.
+          if (opener?.isConnected && document.activeElement === document.body) {
+            event.preventDefault()
+            opener.focus({ preventScroll: true })
+          }
+        }}
+      >
         <DialogHeader className="shrink-0">
           <DialogTitle className="text-sm">{title}</DialogTitle>
           <DialogDescription className="text-xs">{description}</DialogDescription>

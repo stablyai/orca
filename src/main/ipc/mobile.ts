@@ -1,3 +1,4 @@
+import { formatDeviceKeyFingerprint } from '../runtime/rpc/server/pairing/device-key-fingerprint'
 import { usesLegacyE2EE } from '../runtime/rpc/server/pairing/device-sighting'
 import { app, ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
@@ -97,6 +98,8 @@ export function registerMobileHandlers(
       args?: {
         address?: string
         connectionMode?: MobilePairingConnectionMode
+        /** Relay only: false advertises no direct address, so the listener stays on loopback. */
+        localPath?: boolean
         rotate?: boolean
       }
     ) => {
@@ -105,6 +108,7 @@ export function registerMobileHandlers(
         {
           address: args?.address,
           connectionMode: args?.connectionMode,
+          localPath: args?.localPath,
           rotate: args?.rotate,
           offerTtlMs: MOBILE_PAIRING_OFFER_TTL_MS
         },
@@ -189,14 +193,18 @@ export function registerMobileHandlers(
         .filter(
           (d) => isPairedMobileDevice(d) && !isSupersededMobileTokenRow(d, all) && !d.approval
         )
-        .map((d) => ({
-          deviceId: d.deviceId,
-          name: d.name,
-          pairedAt: d.pairedAt,
-          lastSeenAt: d.lastSeenAt,
-          usesLegacyEncryption: usesLegacyE2EE(d),
-          ...(usesOlderPairingMethod(d, all) ? { olderPairingMethod: true as const } : {})
-        }))
+        .map((d) => {
+          const keyFingerprint = formatDeviceKeyFingerprint(d.devicePublicKeyB64)
+          return {
+            deviceId: d.deviceId,
+            name: d.name,
+            pairedAt: d.pairedAt,
+            lastSeenAt: d.lastSeenAt,
+            usesLegacyEncryption: usesLegacyE2EE(d),
+            ...(usesOlderPairingMethod(d, all) ? { olderPairingMethod: true as const } : {}),
+            ...(keyFingerprint ? { keyFingerprint } : {})
+          }
+        })
     }
   })
 

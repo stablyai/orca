@@ -103,7 +103,7 @@ export function OrchestrationPane({
       )}
       keywords={searchEntries[0].keywords}
       forceVisible
-      className="space-y-8"
+      className="space-y-10"
     >
       <SettingsGroup>
         <div className="py-4">

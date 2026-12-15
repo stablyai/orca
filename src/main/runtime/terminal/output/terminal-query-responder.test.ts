@@ -37,6 +37,7 @@ const store = {
   getAllWorktreeMeta: () => ({}),
   getWorktreeMeta: () => undefined,
   setWorktreeMeta: () => undefined as never,
+  setWorktreeMetaBatch: () => [],
   removeWorktreeMeta: () => {},
   getRetiredWorktreeNameRegistry: () => ({ exhaustedTiers: 0, names: [] }),
   addRetiredWorktreeName: () => {},

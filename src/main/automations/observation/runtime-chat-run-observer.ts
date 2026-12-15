@@ -6,6 +6,7 @@ import {
 import type { JournalPublication } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversations'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
+import { automationRunFailure } from '../../../shared/automations/history/automation-run-failure-copy'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   readAgentJournalTurn,
@@ -100,7 +101,7 @@ export async function observeChatPromptReply(
     const abort = (): void => finish(undefined, new Error('request_aborted'))
     clock = new ChatRunWatchClock(target.deadlineAt, inputWait, finish, () => ({
       status: 'dispatch_failed',
-      error: `${agent} did not report a result within 6 hours. Open the chat before running again.`
+      ...automationRunFailure('agentNoResultWithin6h', { agent })
     }))
     // Keys and reads start when called, so a later turn id cannot change an earlier hint's answer.
     const interest = async (): Promise<string> => {
@@ -162,7 +163,7 @@ export async function observeChatPromptReply(
               continue
             }
             if (!work || (!work.working() && !work.hasActionablePrompt())) {
-              finish({ status: 'dispatch_failed', error: automationRunResultNotRecorded(agent) })
+              finish({ status: 'dispatch_failed', ...automationRunResultNotRecorded(agent) })
               return
             }
             continue

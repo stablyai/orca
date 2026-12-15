@@ -174,4 +174,115 @@ describe('LarkReplyDrainer', () => {
     drainer.stop()
     store.close()
   })
+
+  it('delivers no_answer outcomes as grey Card 2.0 subtext notes', async () => {
+    const sentMessages: { msgType: string; content: unknown }[] = []
+    const sent = new Set<string>()
+    const rows: JournalConnectorReplyRow[] = [
+      {
+        account: larkReplyAccount(APP),
+        deliveryId: 'd_empty',
+        conversation: { source: 'lark', externalId: `${APP}:oc_dm_1` },
+        sessionId: 's1',
+        epoch: 'e1',
+        messageId: 'm1',
+        queued: false,
+        fill: { outcome: 'no_answer', answerDeliveryId: 'd_empty', filledAt: 1 }
+      },
+      {
+        account: larkReplyAccount(APP),
+        deliveryId: 'd_empty_tools',
+        conversation: { source: 'lark', externalId: `${APP}:oc_dm_2` },
+        sessionId: 's1',
+        epoch: 'e1',
+        messageId: 'm2',
+        queued: false,
+        fill: {
+          outcome: 'no_answer',
+          answerDeliveryId: 'd_empty_tools',
+          filledAt: 2,
+          toolsRan: true
+        }
+      }
+    ]
+    const journal: ConnectorReplyJournal = {
+      read: async () => rows,
+      readOwed: async (account, after, limit) =>
+        rows
+          .filter((row) => row.account === account && !sent.has(`${account}:${row.deliveryId}`))
+          .filter((row) => after === null || row.deliveryId > after)
+          .slice(0, limit),
+      fillOutcomes: async () => true,
+      sent: async (keys) => {
+        keys.forEach((key) => sent.add(`${key.account}:${key.deliveryId}`))
+      }
+    }
+    const client = new LarkRestClient({ appId: APP, appSecret: 'sec_test_1', region: 'feishu' })
+    vi.spyOn(client, 'sendMessage').mockImplementation(async (input) => {
+      sentMessages.push({ msgType: input.msgType, content: input.content })
+      return { messageId: `om_${sentMessages.length}` }
+    })
+    const store = new LarkStateStore(':memory:')
+    const drainer = new LarkReplyDrainer({
+      stateStore: store,
+      getClient: () => client,
+      listConnectedAppIds: () => [APP],
+      getBotNameForApp: () => 'Scout',
+      replyJournal: () => journal,
+      replyInThreadDisabled: new Set(),
+      recallStatusCard: async () => {}
+    })
+
+    await drainer.drain(APP)
+
+    expect(sentMessages).toEqual([
+      {
+        msgType: 'interactive',
+        content: {
+          schema: '2.0',
+          config: {
+            wide_screen_mode: true,
+            update_multi: true,
+            summary: { content: 'No reply was written. Ask again if you still need one.' }
+          },
+          body: {
+            elements: [
+              {
+                tag: 'markdown',
+                content:
+                  '<font color="grey">No reply was written. Ask again if you still need one.</font>'
+              }
+            ]
+          }
+        }
+      },
+      {
+        msgType: 'interactive',
+        content: {
+          schema: '2.0',
+          config: {
+            wide_screen_mode: true,
+            update_multi: true,
+            summary: {
+              content:
+                'No reply was written. Ask again if you still need one. Some actions may have run; check before asking again.'
+            }
+          },
+          body: {
+            elements: [
+              {
+                tag: 'markdown',
+                content:
+                  '<font color="grey">No reply was written. Ask again if you still need one. Some actions may have run; check before asking again.</font>'
+              }
+            ]
+          }
+        }
+      }
+    ])
+    expect(sent.has(sentKey('d_empty'))).toBe(true)
+    expect(sent.has(sentKey('d_empty_tools'))).toBe(true)
+    drainer.stop()
+    store.close()
+  })
 })

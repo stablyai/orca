@@ -68,6 +68,11 @@ export function remoteServerUpdateErrorMessage(error: unknown): string {
         'auto.runtime.remoteServerUpdateErrors.versionMismatch',
         'The downloaded server update changed before installation. Check again before retrying.'
       )
+    case 'remote_update_runtime_changed':
+      return translate(
+        'auto.runtime.remoteServerUpdateErrors.runtimeChanged',
+        'This server restarted since it was checked. Check again before retrying.'
+      )
     default:
       return message
   }

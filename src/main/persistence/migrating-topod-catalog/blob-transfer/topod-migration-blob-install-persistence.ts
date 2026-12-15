@@ -9,9 +9,16 @@ import {
   findTopodMigrationImportReceipt,
   isTopodMigrationCommitDurable
 } from '../catalog-commit/topod-catalog-receipt-ledger'
-import { installTopodMigrationReceivedBlobs } from './topod-migration-blob-installers'
+import {
+  installTopodMigrationReceivedBlobs,
+  installTopodMigrationReceivedTerminalHistory,
+  type TopodMigrationBlobInstall
+} from './topod-migration-blob-installers'
 import { listTopodMigrationReceivedBlobNames } from './topod-migration-blob-staging'
-import type { TopodMigrationRequestIdentity } from './topod-migration-staged-file'
+import {
+  topodMigrationStagingKey,
+  type TopodMigrationRequestIdentity
+} from './topod-migration-staged-file'
 
 type TopodMigrationBlobInstallRuntime = Pick<
   StoreRuntimeState,
@@ -34,13 +41,26 @@ type InstallOptions = ClockOptions & {
 const topodMigrationBlobInstallContext = Symbol('TopodMigrationBlobInstallPersistence')
 type TopodMigrationBlobInstallContext = {
   runtime: TopodMigrationBlobInstallRuntime
+  /** One terminal-history install at a time, so two never race on a blob; it never rejects. */
+  terminalHistoryInstalls: Promise<void>
+  /** Migrations queued but not started: a repeated trigger (state polls) adds no second install. */
+  queuedTerminalHistory: Set<string>
 }
 
 export class TopodMigrationBlobInstallPersistence {
   readonly [topodMigrationBlobInstallContext]: TopodMigrationBlobInstallContext
 
   constructor(runtime: TopodMigrationBlobInstallRuntime) {
-    this[topodMigrationBlobInstallContext] = { runtime }
+    this[topodMigrationBlobInstallContext] = {
+      runtime,
+      terminalHistoryInstalls: Promise.resolve(),
+      queuedTerminalHistory: new Set()
+    }
+  }
+
+  /** Settles once every terminal-history install queued so far has finished or failed. */
+  whenTopodMigrationTerminalHistoryInstalled(): Promise<void> {
+    return this[topodMigrationBlobInstallContext].terminalHistoryInstalls
   }
 
   /** Wait for durable commit or a restart could lose both the catalog and its consumed blobs. */
@@ -55,18 +75,19 @@ export class TopodMigrationBlobInstallPersistence {
     if (receipt?.manifestSha256 !== manifest.manifestSha256) {
       return
     }
-    installCommitted(this[topodMigrationBlobInstallContext].runtime, manifest, options)
+    installCommitted(this[topodMigrationBlobInstallContext], manifest, options)
   }
 
   /** Recover interrupted installs; disk-loaded receipts already prove durability. */
   installPendingTopodMigrationReceivedBlobs(options: InstallOptions = {}): void {
-    const { runtime } = this[topodMigrationBlobInstallContext]
+    const context = this[topodMigrationBlobInstallContext]
+    const { runtime } = context
     for (const receipt of [
       ...(runtime.state.topodMigrationImportReceipts ?? []),
       ...(runtime.state.topodMigrationEvictedReceipts ?? [])
     ]) {
       try {
-        installCommitted(runtime, receipt, options)
+        installCommitted(context, receipt, options)
       } catch (error) {
         console.error(
           `[topod-migration] installing received blobs for ${receipt.migrationId} failed:`,
@@ -124,14 +145,46 @@ export class TopodMigrationBlobInstallPersistence {
 }
 
 function installCommitted(
-  runtime: TopodMigrationBlobInstallRuntime,
+  context: TopodMigrationBlobInstallContext,
   migration: TopodMigrationRequestIdentity,
   options: InstallOptions
 ): void {
-  if (!isTopodMigrationCommitDurable(runtime, migration)) {
+  if (!isTopodMigrationCommitDurable(context.runtime, migration)) {
     return
   }
-  installTopodMigrationReceivedBlobs({
+  const install = blobInstall(context.runtime, migration, options)
+  queueTerminalHistoryInstall(context, install)
+  installTopodMigrationReceivedBlobs(install)
+}
+
+function queueTerminalHistoryInstall(
+  context: TopodMigrationBlobInstallContext,
+  install: TopodMigrationBlobInstall
+): void {
+  const key = topodMigrationStagingKey(install.migration)
+  if (context.queuedTerminalHistory.has(key)) {
+    return
+  }
+  context.queuedTerminalHistory.add(key)
+  context.terminalHistoryInstalls = context.terminalHistoryInstalls.then(async () => {
+    context.queuedTerminalHistory.delete(key)
+    try {
+      await installTopodMigrationReceivedTerminalHistory(install)
+    } catch (error) {
+      console.error(
+        `[topod-migration] installing terminal history for ${install.migration.migrationId} failed:`,
+        error
+      )
+    }
+  })
+}
+
+function blobInstall(
+  runtime: TopodMigrationBlobInstallRuntime,
+  migration: TopodMigrationRequestIdentity,
+  options: InstallOptions
+): TopodMigrationBlobInstall {
+  return {
     migration,
     root: runtime.topodMigrationBlobRoot,
     terminalRestoreHints: runtime.topodTerminalRestoreHints,
@@ -143,7 +196,7 @@ function installCommitted(
     paneWorktreeId: (paneKey) => findPaneWorktreeId(runtime.state, paneKey),
     workspacePath: (worktreeId) => findWorkspacePath(runtime.state, worktreeId),
     now: clock(options)
-  })
+  }
 }
 
 function clock(options: ClockOptions): number {

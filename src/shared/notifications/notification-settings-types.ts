@@ -78,6 +78,8 @@ export type NotificationEventSource = 'agent-task-complete' | 'terminal-bell' | 
 export type StructuredNotificationRead = StructuredAttentionRead & {
   paneKey: string
   executionHost?: NotificationDispatchRequest['executionHost']
+  /** `explicit`: the user marked the chat read; absent for an on-screen view. */
+  intent?: 'explicit'
 }
 
 export type NotificationAttentionAcknowledgement = {
@@ -147,6 +149,8 @@ export type NotificationDispatchRequest = {
   mobileDeliveredByHost?: boolean
   /** Part of a host's reconnect burst whose one sound and Dock bounce another delivery already carried. */
   reconnectCoalesced?: boolean
+  /** A prompt the user has on screen: with suppressWhenFocused off it still alerts until answered. */
+  viewedPrompt?: true
 }
 
 export type NotificationDispatchResult = {

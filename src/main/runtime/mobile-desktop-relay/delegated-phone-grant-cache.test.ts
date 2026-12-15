@@ -11,7 +11,10 @@ import {
 } from '../../../shared/remote-runtime/pairing/delegated-mobile-device-contract'
 import { PAIRING_OFFER_VERSION } from '../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { DelegatedPhoneGrantCache } from './delegated-phone-grant-cache'
+import {
+  DelegatedPhoneGrantCache,
+  UnreadableRelayedDevicesError
+} from './delegated-phone-grant-cache'
 import type { MobileDesktopRelayHost, MobileDesktopRelayHosts } from './mobile-desktop-relay-hosts'
 import { RelayedPhoneServers } from './relayed-phone-servers'
 
@@ -148,6 +151,17 @@ describe('DelegatedPhoneGrantCache revocation reach', () => {
         ['kept']
       ])
     )
+  })
+
+  it('refuses with the phone’s text when this desktop cannot read its own device list', async () => {
+    const desktop = relayingDesktop()
+    desktop.setPhones(null)
+    const refused = desktop.launch().cache.get(host, 'kept')
+    await expect(refused).rejects.toThrow(
+      /^This computer cannot read its paired phones right now\.$/
+    )
+    // Its type is what lets an open reword it for a desktop client.
+    await expect(refused).rejects.toBeInstanceOf(UnreadableRelayedDevicesError)
   })
 
   it('never sends an unreadable phone list as empty, and checks once it is readable', async () => {

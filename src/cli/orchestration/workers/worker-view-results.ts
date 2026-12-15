@@ -33,6 +33,7 @@ export type WorkerShowResult = {
     progressUpdatedAt?: string | null
   } | null
   worker: {
+    startOptions?: unknown
     dispatchId?: string
     state: string
     stage: string

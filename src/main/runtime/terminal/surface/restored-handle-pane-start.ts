@@ -1,5 +1,4 @@
 // Send/wait/read on an unstarted restored pane shares main's starter, then acts on its terminal; a send wakes a slept agent first.
-import { TOPO_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { TopoRuntimeWithGetTerminalInteractiveWait } from '../wait/terminal-interactive-wait'
 import { startedMainTerminalSurfaces } from './main-terminal-surfaces'
 import { MOBILE_TERMINAL_SURFACE_TIMEOUT_MS } from '../view/terminal-surface-deadlines'
@@ -38,7 +37,7 @@ export abstract class TopoRuntimeWithRestoredHandlePaneStart extends TopoRuntime
   }
 
   private restoredPaneToStart(handle: string): RestoredPane | null {
-    if (!TOPO_LAYOUT_OWNER_IS_MAIN || this.getLivePtyForHandle(handle)) {
+    if (this.getLivePtyForHandle(handle)) {
       return null
     }
     let leaf

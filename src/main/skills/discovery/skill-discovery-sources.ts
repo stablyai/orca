@@ -18,9 +18,11 @@ import {
 import type { SkillProviderRootOverrides } from '../providers/skill-provider-destinations'
 import { isSkillFolderOwnerOthersRead } from '../../../shared/native-chat/input/commands/native-chat-agent-profiles'
 import { stablePathId } from './skill-discovery-classification'
+import { resolveOpenCodeConfigDirectory } from '../../../shared/agent-launch/plugins/opencode/opencode-config-directory'
+import { resolveXdgAppConfigDirectory } from '../../../shared/agent-launch/environment/xdg-app-config-directory'
 import {
   resolveDefaultHermesSkillsRoot,
-  resolveEnvironmentHermesSkillsRoot,
+  resolveEnvironmentHomeSkillsRoot,
   resolveEnvironmentSkillProviderRoots
 } from '../providers/skill-provider-runtime-roots'
 
@@ -109,13 +111,10 @@ function providerRepoSources(
 const HOME_SKILL_FOLDERS: readonly (readonly [AgentType, string, readonly string[]])[] = [
   ['gemini', 'Gemini CLI home', ['.gemini', 'skills']],
   ['droid', 'Droid home', ['.factory', 'skills']],
-  ['opencode', 'OpenCode home', ['.config', 'opencode', 'skills']],
   ['pi', 'Pi home', ['.pi', 'agent', 'skills']],
   ['omp', 'OMP home', ['.omp', 'agent', 'skills']],
   ['qoder', 'Qoder home', ['.qoder', 'skills']],
   ['prime-agent', 'Prime Agent home', ['.prime', 'agent', 'skills']],
-  // Muse also reads XDG config home.
-  ['muse', 'Muse home', ['.config', 'muse', 'skills']],
   ['copilot', 'Copilot home', ['.copilot', 'skills']]
 ]
 
@@ -128,7 +127,8 @@ const PROJECT_SKILL_FOLDERS: readonly (readonly [AgentType, string, SkillProvide
   ['qoder', '.qoder', ['agent-skills']],
   ['opencode', '.opencode', ['agent-skills']],
   ['prime-agent', '.prime/agent', ['agent-skills']],
-  ['omp', '.omp', ['agent-skills']]
+  ['omp', '.omp', ['agent-skills']],
+  ['dsh', '.dsh', ['agent-skills']]
 ]
 
 export function buildSkillDiscoverySources(
@@ -148,10 +148,30 @@ export function buildSkillDiscoverySources(
   const cwd = args.cwd ?? process.cwd()
   const providerRootOverrides =
     args.providerRootOverrides ?? (args.pathApi ? {} : resolveEnvironmentSkillProviderRoots())
-  // Read HERMES_HOME only on this process's host; a custom path adapter describes another host with POSIX Hermes defaults.
+  // Read HERMES_HOME, DSH_HOME and OpenCode's and Muse's XDG_CONFIG_HOME only on this process's host; a custom path adapter describes another host with POSIX defaults.
   const hermesSkillsRoot = args.pathApi
     ? pathApi.join(home, '.hermes', 'skills')
-    : (resolveEnvironmentHermesSkillsRoot() ?? resolveDefaultHermesSkillsRoot({ homeDir: home }))
+    : (resolveEnvironmentHomeSkillsRoot('HERMES_HOME') ??
+      resolveDefaultHermesSkillsRoot({ homeDir: home }))
+  const dshSkillsRoot = args.pathApi
+    ? pathApi.join(home, '.dsh', 'skills')
+    : (resolveEnvironmentHomeSkillsRoot('DSH_HOME') ?? join(home, '.dsh', 'skills'))
+  const openCodeSkillsRoot = args.pathApi
+    ? pathApi.join(home, '.config', 'opencode', 'skills')
+    : join(
+        resolveOpenCodeConfigDirectory({ XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME }, home),
+        'skills'
+      )
+  const museSkillsRoot = args.pathApi
+    ? pathApi.join(home, '.config', 'muse', 'skills')
+    : join(
+        resolveXdgAppConfigDirectory(
+          { XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME },
+          home,
+          'muse'
+        ),
+        'skills'
+      )
   const roots: SkillScanRoot[] = [
     // Why: Codex reads `.agents/skills` today; this legacy home still holds older installs.
     source(
@@ -191,6 +211,16 @@ export function buildSkillDiscoverySources(
         ['agent-skills'],
         owner
       )
+    ),
+    source('home-dsh', 'DSH home', dshSkillsRoot, 'home', ['agent-skills'], 'dsh'),
+    source('home-muse', 'Muse home', museSkillsRoot, 'home', ['agent-skills'], 'muse'),
+    source(
+      'home-opencode',
+      'OpenCode home',
+      openCodeSkillsRoot,
+      'home',
+      ['agent-skills'],
+      'opencode'
     ),
     source('home-hermes', 'Hermes home', hermesSkillsRoot, 'home', ['agent-skills'], 'hermes'),
     // Cursor writes its own built-in skills here; they cannot be deleted like a user's.

@@ -8,7 +8,6 @@ import {
   type MainLayoutClose
 } from '../../session-tabs/layout/main-layout-close-command'
 import type { ExplicitCloseStop } from '../../session-tabs/terminal-retirement/explicit-terminal-close-pty-stops'
-import { TOPO_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { retireHeadlessMobileSessionEditorTab } from '../../session-tabs/restoration/headless-editor-tabs'
 import { retireTerminalSurfacesFromSnapshot } from '../../terminal/surface/mobile-session-terminal-retirement'
 
@@ -79,10 +78,7 @@ export abstract class TopoRuntimeWithCloseMobileRowInMainLayout extends TopoRunt
     tab: { id: string; isDirty?: boolean },
     force: boolean | undefined
   ): Promise<true | null> {
-    if (
-      !TOPO_LAYOUT_OWNER_IS_MAIN ||
-      !startedMainTerminalSurfaces(this)?.ownsWorkspace(worktreeId)
-    ) {
+    if (!startedMainTerminalSurfaces(this)?.ownsWorkspace(worktreeId)) {
       return null
     }
     const reply = await this.applyLayoutCommand({

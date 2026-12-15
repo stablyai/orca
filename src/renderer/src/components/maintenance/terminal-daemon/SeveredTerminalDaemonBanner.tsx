@@ -13,6 +13,7 @@ import {
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type {
   PtyManagementSeveredDaemon,
   PtyManagementSeveredDaemonRestartResult
@@ -119,7 +120,7 @@ export function SeveredTerminalDaemonBanner(): React.JSX.Element | null {
       }
     } catch (error) {
       toast.error(translate('terminal.severedDaemonBanner.failed', 'Restart failed.'), {
-        description: error instanceof Error ? error.message : undefined
+        description: readIpcErrorDetail(error)
       })
     } finally {
       setRestarting(false)

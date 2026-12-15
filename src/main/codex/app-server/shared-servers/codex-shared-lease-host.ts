@@ -16,6 +16,8 @@ export type CodexLeaseRelease = { writerStopped: boolean; workloadGone: boolean 
 /** What a lease needs from the server it rides on. */
 export type CodexSharedLeaseHost = {
   readonly pid: number | undefined
+  readonly initializeResult?: unknown
+  draining?: boolean
   readonly closed: boolean
   readonly connection: CodexAppServerConnection
   claim: (

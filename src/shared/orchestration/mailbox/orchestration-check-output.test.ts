@@ -18,12 +18,22 @@ describe('formatOrchestrationCheckText reply guidance', () => {
     ...topoItemMail,
     from_handle: 'topo_session_id:22222222-2222-4222-8222-222222222222'
   }
+  const backgroundWakeMail = {
+    ...topoItemMail,
+    from_handle: 'topo:background-tasks'
+  }
+  const backgroundWakeHelperMail = {
+    ...topoItemMail,
+    from_handle: 'topo-bg-wake'
+  }
   const replyAction = /^\[Reply:\s+\S+\s+orchestration reply --id msg_item_reply_fixture\b/m
   const check = (message: OrchestrationMessageSummary) =>
     formatOrchestrationCheckText({ messages: [message], count: 1 }, message.to_handle ?? '')
 
-  it('omits the raw check reply action for Topo item mail only', () => {
+  it('omits the raw check reply action for Topo system senders only', () => {
     expect(check(botItemMail)).toMatch(replyAction)
     expect(check(topoItemMail)).not.toMatch(replyAction)
+    expect(check(backgroundWakeMail)).not.toMatch(replyAction)
+    expect(check(backgroundWakeHelperMail)).not.toMatch(replyAction)
   })
 })

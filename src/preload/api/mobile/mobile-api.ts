@@ -18,6 +18,8 @@ export type MobileApi = {
   getPairingQR: (args?: {
     address?: string
     connectionMode?: MobilePairingConnectionMode
+    /** Relay only: false mints a code without a direct address; the listener stays on loopback. */
+    localPath?: boolean
     rotate?: boolean
   }) => Promise<
     | {
@@ -85,6 +87,7 @@ export type MobileApi = {
       lastSeenAt: number
       usesLegacyEncryption?: boolean
       olderPairingMethod?: true
+      keyFingerprint?: string
     }[]
   }>
   revokeDevice: (args: {

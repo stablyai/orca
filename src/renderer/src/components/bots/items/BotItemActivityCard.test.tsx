@@ -62,6 +62,69 @@ it("shows Topo's own status move as a plain row, not an avatar card", () => {
   expect(container.querySelector('[data-item-activity-card]')).toBeNull()
 })
 
+it('hides the sender header on Topo-authored comments while keeping person and agent headers', () => {
+  const at = new Date(2026, 11, 10, 4, 39).getTime()
+  const events: BotItemEvent[] = [
+    {
+      id: 'c1',
+      kind: 'commented',
+      actor: agent,
+      data: { text: 'Waiting on staging credentials.' },
+      at
+    },
+    {
+      id: 'c2',
+      kind: 'commented',
+      actor: { kind: 'topo', why: 'check_back' },
+      data: { text: 'Waited 3 days on "credentials" with nothing set to wake you.' },
+      at: at + 60_000
+    },
+    {
+      id: 'c3',
+      kind: 'commented',
+      actor: { kind: 'topo', why: 'bot-status' },
+      data: { text: 'Status from QA Helper: Smoke suite passed.' },
+      at: at + 120_000
+    },
+    {
+      id: 'c4',
+      kind: 'commented',
+      actor: { kind: 'owner' },
+      data: { text: 'Added the credentials now.' },
+      at: at + 180_000
+    }
+  ]
+  const { container } = render(
+    <TooltipProvider>
+      <BotItemActivityList
+        bot={fixtureCos}
+        item={makeTestBotItem(1, { owner: { botId: fixtureCos.id, name: fixtureCos.name } })}
+        events={events}
+      />
+    </TooltipProvider>
+  )
+  const cards = [...container.querySelectorAll('[data-item-activity-card]')]
+  expect(cards).toHaveLength(4)
+
+  const [agentCard, checkBackCard, statusNoteCard, ownerCard] = cards
+  expect(agentCard?.querySelector('b')?.textContent).toBe(fixtureCos.name)
+  expect(agentCard?.querySelector('[aria-hidden]')).not.toBeNull()
+  expect(ownerCard?.querySelector('b')?.textContent).toBe('You')
+  expect(ownerCard?.querySelector('[aria-hidden]')).not.toBeNull()
+
+  for (const topoCard of [checkBackCard, statusNoteCard]) {
+    expect(topoCard?.querySelector('b')).toBeNull()
+    expect(topoCard?.querySelector('[aria-hidden]')).toBeNull()
+    expect(topoCard?.textContent).not.toContain('Topo')
+    expect(topoCard?.getAttribute('aria-label')).not.toContain('Topo')
+    expect(topoCard?.querySelector('time')).not.toBeNull()
+  }
+  expect(checkBackCard?.textContent).toContain(
+    'Waited 3 days on "credentials" with nothing set to wake you.'
+  )
+  expect(statusNoteCard?.textContent).toContain('Status from QA Helper: Smoke suite passed.')
+})
+
 it('says "No comments yet." only while the timeline has no rows', () => {
   const item = makeTestBotItem(1, {
     owner: { botId: fixtureCos.id, name: fixtureCos.name },

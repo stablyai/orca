@@ -113,7 +113,7 @@ async function connectCodexAppServer(
     withLostProviderOutcome(terminalError, child)
     if (managed.rootVerdict === 'exited' && closesInFlight === 0 && !exitReported) {
       exitReported = true
-      handlers.onExit?.(terminalError, codexAppServerExitFacts(child, closing, endedBy))
+      handlers.onExit?.(terminalError, codexAppServerExitFacts(managed, closing, endedBy))
     }
   }
 
@@ -237,7 +237,7 @@ async function connectCodexAppServer(
       .then((result) => {
         if (result.root === 'exited' && !exitReported) {
           exitReported = true
-          const exit = codexAppServerExitFacts(child, closing, endedBy)
+          const exit = codexAppServerExitFacts(managed, closing, endedBy)
           handlers.onExit?.(terminalError ?? buildExitError(), exit)
         }
         dispatcher.failPending(new Error('codex app-server connection closed'))

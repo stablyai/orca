@@ -7,6 +7,7 @@ import {
 } from '@/runtime/hosts/observations/provider-runtime-context'
 import type { SettingsHostScope } from '@/components/settings/host-scope/settings-host-scope'
 import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
 
 export function useIntegrationProviderStatusRefresh(hostScope?: SettingsHostScope): void {
   const environmentId = useAppStore((s) => s.settings?.activeRuntimeEnvironmentId?.trim() || null)
@@ -16,9 +17,9 @@ export function useIntegrationProviderStatusRefresh(hostScope?: SettingsHostScop
   const linearStatusContextKey = useAppStore((s) => s.linearStatusContextKey)
   const jiraStatusChecked = useAppStore((s) => s.jiraStatusChecked)
   const jiraStatusContextKey = useAppStore((s) => s.jiraStatusContextKey)
-  const checkLinearConnection = useAppStore((s) => s.checkLinearConnection)
-  const checkJiraConnection = useAppStore((s) => s.checkJiraConnection)
-  const refreshPreflightStatus = useAppStore((s) => s.refreshPreflightStatus)
+  const checkLinearConnection = appStoreActions.checkLinearConnection
+  const checkJiraConnection = appStoreActions.checkJiraConnection
+  const refreshPreflightStatus = appStoreActions.refreshPreflightStatus
   const expectedPreflightContextKey = useAppStore((s) =>
     localPreflightContextKey(getLocalPreflightContext(s))
   )

@@ -3,6 +3,13 @@
 /** Alias for `TOPO_PANE_KEY`. */
 export const TOPO_SCRUB_SAFE_PANE_ENV = 'TOPO_AGENT_PANE' as const
 
+/** The caller's pane key. The alias wins: Hermes tool shells carry the session's alias but the gateway's stale `TOPO_PANE_KEY`. */
+export function readCallerPaneKey(
+  env: Readonly<Record<string, string | undefined>>
+): string | undefined {
+  return env[TOPO_SCRUB_SAFE_PANE_ENV] || env.TOPO_PANE_KEY || undefined
+}
+
 /** Alias for `TOPO_AGENT_LAUNCH_TOKEN`. */
 export const TOPO_SCRUB_SAFE_LAUNCH_ENV = 'TOPO_AGENT_LAUNCH' as const
 

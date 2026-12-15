@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { AgentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { z } from 'zod'
+import { committingSpawn } from '../../runtime/terminal/layout/bind-first-pane.test-fixture'
 import type { rig } from './teammate-tabs.test-support'
 
 export type Rig = Awaited<ReturnType<typeof rig>>
@@ -17,12 +18,12 @@ export type Rig = Awaited<ReturnType<typeof rig>>
 export function startTerminalsOnTheHost(r: Rig, onSpawn?: (shellOverride?: string) => void) {
   r.runtime['graphStatus'] = 'ready'
   r.runtime.setPtyController({
-    spawn: async ({ sessionId, worktreeId, shellOverride }) => {
+    spawn: committingSpawn(r.runtime, async ({ sessionId, worktreeId, shellOverride }) => {
       onSpawn?.(shellOverride)
       const id = sessionId ?? `${worktreeId}@@${randomUUID()}`
       r.runtime.vouchSpawnedTerminal(id)
       return { id }
-    },
+    }),
     write: () => true,
     kill: (ptyId) => {
       void r.runtime.onPtyExit(ptyId, 0)

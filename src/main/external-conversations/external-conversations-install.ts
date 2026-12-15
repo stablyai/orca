@@ -155,6 +155,7 @@ export function installExternalConversations(
       readHookRow: (paneKey) => runtime.agentTransitions.latestRow(paneKey),
       onAgentPaneChange: (listener) => runtime.agentTransitions.subscribe(listener),
       onLinked: () => runtime.onConversationLinked?.(),
+      chatHost: getStructuredAgentSessionHost,
       askerImages: connectorTurnImages({
         cloud: () => runtime.getConnectorCloud?.() ?? null
       }),
@@ -239,7 +240,10 @@ function connectorReplyOutbox(
     chat: getStructuredAgentSessionHost,
     hasSession: (id) => getStructuredAgentSessionHost()?.deps.store.getConversation(id) != null,
     isBot: (id) => findLinksForSession(store, id).some(({ link }) => Boolean(link.bot)),
-    agentOf: (sessionId) => findLinkForSession(store, sessionId)?.link.agent ?? '',
+    agentOf: (sessionId) =>
+      getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)?.provider ??
+      findLinkForSession(store, sessionId)?.link.agent ??
+      '',
     fillTurn: fill,
     filled,
     usageLimitDisposition,

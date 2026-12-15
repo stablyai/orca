@@ -1,3 +1,7 @@
+import {
+  TOPO_SCRUB_SAFE_LAUNCH_ENV,
+  TOPO_SCRUB_SAFE_PANE_ENV
+} from '../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { toLinuxPath } from '../../shared/file-access/wsl-paths'
 import { prependTopoCliDirToChildPath } from '../cli/launchers/topo-cli-child-path'
@@ -8,8 +12,10 @@ import { WSL_MANAGED_CLI_PATH_RESTORE } from '../wsl/execution/wsl-managed-cli-p
 const INHERITED_PANE_IDENTITY_KEYS = [
   'TOPO_TERMINAL_HANDLE',
   'TOPO_PANE_KEY',
+  TOPO_SCRUB_SAFE_PANE_ENV,
   'TOPO_TAB_ID',
   'TOPO_AGENT_LAUNCH_TOKEN',
+  TOPO_SCRUB_SAFE_LAUNCH_ENV,
   'TOPO_WORKSPACE_ID',
   'TOPO_WORKTREE_ID'
 ] as const

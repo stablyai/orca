@@ -16,18 +16,15 @@ const LINK_LABEL = String.raw`\[((?:\\.|[^[\]\\])+)\]\(`
 const emphasisPattern = ({
   opener = '',
   closer = '',
-  boldStop = '',
-  italicStarGuard = ''
-}: { opener?: string; closer?: string; boldStop?: string; italicStarGuard?: string } = {}) =>
-  String.raw`\*\*${opener}((?:${boldStop}(?:\\.|[^\\]))+?)${closer}\*\*|(?<![\p{L}\p{M}\p{N}_])__${opener}((?:\\.|(?!__)[^\\])+?)${closer}__(?!_*[\p{L}\p{M}\p{N}])|${italicStarGuard}\*((?:\\.|[^*\\\s])(?:\\.|[^*\\])*?)${closer}\*|(?<![\p{L}\p{M}\p{N}_])_((?:\\.|[^_\\\s])(?:\\.|[^_\\])*?)${closer}_(?!_*[\p{L}\p{M}\p{N}])`
+  boldStop = ''
+}: { opener?: string; closer?: string; boldStop?: string } = {}) =>
+  String.raw`\*\*${opener}((?:${boldStop}(?:\\.|[^\\]))+?)${closer}\*\*|(?<![\p{L}\p{M}\p{N}_])__${opener}((?:\\.|(?!__)[^\\])+?)${closer}__(?!_*[\p{L}\p{M}\p{N}])|(?:(?<!(?<!\\)\*)|(?=\*[\p{L}\p{M}\p{N}]))\*((?:\\.|[^*\\\s])(?:\\.|[^*\\])*?)(?<!\s)\*|(?<![\p{L}\p{M}\p{N}_])_((?:\\.|[^_\\\s])(?:\\.|[^_\\])*?)${closer}_(?!_*[\p{L}\p{M}\p{N}])`
 const INLINE = new RegExp(`${ESCAPE_OR_BACKTICKS.source}|${emphasisPattern()}|${LINK_LABEL}`, 'gu')
-// Why: labels add CommonMark's flanking guards so `[*.ts and *.js](url)` stays literal as before.
 const LABEL_INLINE = new RegExp(
   `${ESCAPE_OR_BACKTICKS.source}|${emphasisPattern({
     opener: String.raw`(?!\s)`,
     closer: String.raw`(?<!\s)`,
-    boldStop: String.raw`(?!\\?\s\*\*\S)`,
-    italicStarGuard: String.raw`(?<!\*)`
+    boldStop: String.raw`(?!\\?\s\*\*\S)`
   })}`,
   'gu'
 )

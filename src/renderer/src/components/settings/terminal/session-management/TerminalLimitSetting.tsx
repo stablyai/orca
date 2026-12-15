@@ -176,6 +176,7 @@ function TerminalLimitField({ scope }: { scope: SettingsHostScope }): React.JSX.
     >
       <SettingsRow
         alignTop
+        className="[&>div:first-child]:basis-48"
         label={label}
         labelId="terminal-running-limit-label"
         description={

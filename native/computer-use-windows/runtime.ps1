@@ -144,6 +144,39 @@ public static class TopoDesktopWin32 {
         return name != "tooltips_class32" && name != "#32768" && name != "SysShadow";
     }
 
+    // True when owner is in hwnd's owner chain; a dialog can be owned through another dialog, and the selected window can itself be owned.
+    private static bool IsOwnedBy(IntPtr hwnd, IntPtr owner) {
+        const uint ownerWindow = 4;
+        for (var depth = 0; depth < 16 && hwnd != IntPtr.Zero; depth++) {
+            hwnd = GetWindow(hwnd, ownerWindow);
+            if (hwnd == owner && owner != IntPtr.Zero) { return true; }
+        }
+        return false;
+    }
+
+    // The process hosting a control that input may go to, or 0. UI Automation lists an owned file dialog in the
+    // target's tree even when another process hosts it (Chromium runs the Windows picker in a utility process).
+    public static uint ControlProcessId(IntPtr hwnd, int processId, IntPtr target, out IntPtr dialog) {
+        dialog = IntPtr.Zero;
+        uint owner;
+        if (!IsWindow(hwnd) || GetWindowThreadProcessId(hwnd, out owner) == 0) { return 0; }
+
+        const uint rootAncestor = 2;
+        var root = GetAncestor(hwnd, rootAncestor);
+        var className = new System.Text.StringBuilder(256);
+        var ownedDialog = root != IntPtr.Zero && root != target &&
+            GetClassName(root, className, className.Capacity) != 0 && className.ToString() == "#32770" &&
+            IsOwnedBy(root, target) && IsTargetWindow(root, (int)owner);
+        // Why: the target's own controls pass on the process alone, as they did before dialogs were known.
+        if (owner == (uint)processId) {
+            if (ownedDialog) { dialog = root; }
+            return owner;
+        }
+        if (!ownedDialog || !IsTargetWindow(target, processId)) { return 0; }
+        dialog = root;
+        return owner;
+    }
+
     // Process.MainWindowHandle's rule (first visible unowned window in z-order) without transient popups.
     public static IntPtr FindMainTargetWindow(int processId) {
         const uint ownerWindow = 4;
@@ -921,9 +954,8 @@ function Restore-TopoWindow([IntPtr]$Handle, $RootElement) {
 function Test-TopoTargetTookForeground([IntPtr]$Before, $Process) {
     $after = [TopoDesktopWin32]::GetForegroundWindow()
     if ($after -eq $Before) { return $false }
-    $owner = [uint32]0
-    [void][TopoDesktopWin32]::GetWindowThreadProcessId($after, [ref]$owner)
-    $owner -eq $Process.Id
+    $dialog = [IntPtr]::Zero
+    [TopoDesktopWin32]::ControlProcessId($after, $Process.Id, $Process.TargetWindow, [ref]$dialog) -ne 0
 }
 
 function Test-TopoWindowFocused([IntPtr]$WindowHandle) {
@@ -1061,29 +1093,55 @@ function Get-TopoNativeEdit($Element, $Process) {
     if ($handle -eq [IntPtr]::Zero) { return $null }
     [pscustomobject]@{
         handle = $handle
-        processId = [int]$Process.Id
+        process = $Process
         rich = $className -match "RichEdit"
         sensitive = Test-TopoSensitiveElement $Element
     }
 }
 
-function Assert-TopoWindowOwner([IntPtr]$Handle, [int]$ProcessId) {
+function Assert-TopoWindowOwner([IntPtr]$Handle, $Process, [switch]$PassThru) {
     # Why: a window handle can be recycled for another process between the tree read and the message.
-    $owner = [uint32]0
-    if ([TopoDesktopWin32]::IsWindow($Handle)) {
-        [void][TopoDesktopWin32]::GetWindowThreadProcessId($Handle, [ref]$owner)
-    }
-    if ($owner -ne $ProcessId) {
+    $dialog = [IntPtr]::Zero
+    $owner = [TopoDesktopWin32]::ControlProcessId($Handle, $Process.Id, $Process.TargetWindow, [ref]$dialog)
+    if ($owner -eq 0) {
         throw "stale element: the control's window no longer belongs to the target app; run get-app-state again and use a fresh element index"
+    }
+    if ($dialog -ne [IntPtr]::Zero) {
+        $dialogProcess = if ($owner -eq $Process.Id) { $Process } else { Get-Process -Id $owner -ErrorAction SilentlyContinue }
+        if ($null -eq $dialogProcess) {
+            throw "stale element: the dialog's process exited; run get-app-state again and use a fresh element index"
+        }
+        Assert-TopoProcessAllowed $dialogProcess ([TopoDesktopWin32]::GetWindowTitle($dialog))
+        Assert-TopoInputAllowed $dialogProcess
+        if ($PassThru) { return $dialog }
     }
 }
 
-# The element's own window when it is a native control of BaseClass owned by the target process.
+# The owned dialog an element sits in, once it passes the blocked-app and elevation checks; $null when the element
+# is in the target window itself or its window can't be told, which UI Automation actions never needed to know.
+function Get-TopoElementDialog($Element, $Process) {
+    # A UIA child without an HWND shares its nearest native ancestor's window.
+    $current = $Element
+    # Why: a walk limit only against a cycle; the tree renderer's depth limit skips unnamed panes, so it can't bound this.
+    for ($step = 0; $null -ne $current -and $step -lt 256; $step++) {
+        $control = try { [IntPtr][int64]$current.Current.NativeWindowHandle } catch { return $null }
+        if ($control -ne [IntPtr]::Zero) {
+            $dialog = [IntPtr]::Zero
+            [void][TopoDesktopWin32]::ControlProcessId($control, $Process.Id, $Process.TargetWindow, [ref]$dialog)
+            if ($dialog -eq [IntPtr]::Zero) { return $null }
+            return Assert-TopoWindowOwner $control $Process -PassThru
+        }
+        $current = try { [Windows.Automation.TreeWalker]::RawViewWalker.GetParent($current) } catch { $null }
+    }
+    $null
+}
+
+# The element's own window when it is a native control of BaseClass in the target app.
 function Get-TopoNativeControl($Element, $Process, [string]$BaseClass) {
     if (-not (Test-TopoNativeClass (Get-TopoProperty $Element "ClassName") $BaseClass)) { return $null }
     $handle = try { [IntPtr][int64]$Element.Current.NativeWindowHandle } catch { [IntPtr]::Zero }
     if ($handle -eq [IntPtr]::Zero) { return $null }
-    Assert-TopoWindowOwner $handle ([int]$Process.Id)
+    Assert-TopoWindowOwner $handle $Process
     $handle
 }
 
@@ -1094,23 +1152,36 @@ function ConvertTo-TopoEditNewlines([string]$Text, [bool]$Collapse) {
 }
 
 function Invoke-TopoEditTextInsertion($Edit, [int]$Index, [string]$Text, [switch]$ReplaceAll) {
-    Assert-TopoWindowOwner $Edit.handle $Edit.processId
+    Assert-TopoWindowOwner $Edit.handle $Edit.process
     $style = [TopoDesktopWin32]::GetWindowLong($Edit.handle, -16)
     if (($style -band 0x0800) -ne 0) { throw "element $Index text is not settable: the field is read-only" }
     $insert = ConvertTo-TopoEditNewlines $Text $false
+    # RichEdit counts a line break as one character, even when readback returns CRLF.
+    $normalized = if ($Edit.rich) { ConvertTo-TopoEditNewlines $Text $true } else { $insert }
     $before = if ($Edit.sensitive) { $null } else { [TopoDesktopWin32]::GetEditText($Edit.handle, $EditReadbackLimit) }
-    $selection = [TopoDesktopWin32]::GetEditSelection($Edit.handle)
+    $selection = if (-not $ReplaceAll) { [TopoDesktopWin32]::GetEditSelection($Edit.handle) }
     # Why: an edit cuts text past its EM_SETLIMITTEXT limit, which would leave a partial write; refuse it untouched instead.
     $limit = [TopoDesktopWin32]::SendControlMessage($Edit.handle, 0x00D5, [IntPtr]::Zero, [IntPtr]::Zero)
     if ($null -ne $limit -and $limit -gt 0) {
-        # Why: RichEdit counts a line break as one character, so its lengths are compared without CRLF.
-        # Why: a readback cut at the read limit holds only a prefix, so the field reports its own length then.
-        $current = if ($null -ne $before -and $before.Length -lt $EditReadbackLimit) { (ConvertTo-TopoEditNewlines $before $Edit.rich).Length } else { [TopoDesktopWin32]::SendControlMessage($Edit.handle, 0x000E, [IntPtr]::Zero, [IntPtr]::Zero) }
-        $replaced = if ($ReplaceAll) { $current } elseif ($null -ne $selection) { [Math]::Abs($selection[1] - $selection[0]) } else { 0 }
-        $length = $current - $replaced + (ConvertTo-TopoEditNewlines $Text $Edit.rich).Length
-        if ($null -ne $current -and $length -gt $limit) { throw "element $Index text is not settable: the result would be $length characters, past the field's $limit-character limit" }
+        $length = $normalized.Length
+        if (-not $ReplaceAll) {
+            # Why: a readback cut at the read limit holds only a prefix, so the field reports its own length then.
+            $current = if ($null -ne $before -and $before.Length -lt $EditReadbackLimit) { (ConvertTo-TopoEditNewlines $before $Edit.rich).Length } else { [TopoDesktopWin32]::SendControlMessage($Edit.handle, 0x000E, [IntPtr]::Zero, [IntPtr]::Zero) }
+            if ($null -ne $current) {
+                $length += $current
+                if ($null -ne $selection) { $length -= [Math]::Abs($selection[1] - $selection[0]) }
+            }
+        }
+        if ($length -gt $limit) { throw "element $Index text is not settable: the result would be $length characters, past the field's $limit-character limit" }
     }
-    Assert-TopoWindowOwner $Edit.handle $Edit.processId
+    Assert-TopoWindowOwner $Edit.handle $Edit.process
+    if ($ReplaceAll) {
+        # EM_REPLACESEL preserves multiline change notifications without focusing the edit.
+        if ($null -eq [TopoDesktopWin32]::SendControlMessage($Edit.handle, 0x00B1, [IntPtr]::Zero, [IntPtr](-1))) {
+            throw "window_not_responding: the text field did not answer in time; nothing was written"
+        }
+        Assert-TopoWindowOwner $Edit.handle $Edit.process
+    }
     if (-not [TopoDesktopWin32]::ReplaceEditSelection($Edit.handle, $insert)) {
         throw "window_not_responding: the text field did not answer the insertion in time; the text may still land, so run get-app-state before retrying"
     }
@@ -1118,14 +1189,15 @@ function Invoke-TopoEditTextInsertion($Edit, [int]$Index, [string]$Text, [switch
     $after = if ($null -eq $before) { $null } else { [TopoDesktopWin32]::GetEditText($Edit.handle, $EditReadbackLimit) }
     # Why: a text past the read limit can't show the whole result, so it neither proves nor disproves the insertion.
     if ($null -eq $after -or $before.Length -ge $EditReadbackLimit -or $after.Length -ge $EditReadbackLimit) { return $action }
-    # Why: RichEdit counts a line break as one character in its selection but may read it back as CRLF.
     $current = if ($Edit.rich) { ConvertTo-TopoEditNewlines $before $true } else { $before }
     $actual = if ($Edit.rich) { ConvertTo-TopoEditNewlines $after $true } else { $after }
     $expected = $null
-    if ($null -ne $selection -and [Math]::Max($selection[0], $selection[1]) -le $current.Length) {
+    if ($ReplaceAll) {
+        $expected = $normalized
+    } elseif ($null -ne $selection -and [Math]::Max($selection[0], $selection[1]) -le $current.Length) {
         $start = [Math]::Min($selection[0], $selection[1])
         $end = [Math]::Max($selection[0], $selection[1])
-        $expected = $current.Substring(0, $start) + (ConvertTo-TopoEditNewlines $Text $Edit.rich) + $current.Substring($end)
+        $expected = $current.Substring(0, $start) + $normalized + $current.Substring($end)
     }
     if ($null -ne $expected -and $actual -ceq $expected) {
         $action.verification = [pscustomobject]@{ state = "verified"; property = "elementText" }
@@ -1273,6 +1345,37 @@ function Get-TopoExpandCollapseActions($Element) {
     @()
 }
 
+# A check box or switch as on, off or mixed; empty when the element has no toggle state.
+function Get-TopoToggleState($Element) {
+    try {
+        $state = $Element.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Current.ToggleState
+    } catch {
+        return ""
+    }
+    switch ($state) {
+        ([Windows.Automation.ToggleState]::On) { return "on" }
+        ([Windows.Automation.ToggleState]::Off) { return "off" }
+        ([Windows.Automation.ToggleState]::Indeterminate) { return "mixed" }
+    }
+    ""
+}
+
+# Why: Invoke and Toggle return without error whether or not the control changed, so its state reading back
+# changed is what verifies the press; the app can apply it a moment after the call returns.
+function Add-TopoToggleVerification($Action, $Element, [string]$Before) {
+    if ([string]::IsNullOrEmpty($Before)) { return }
+    $deadline = [DateTime]::UtcNow.AddMilliseconds(300)
+    while ($true) {
+        $after = Get-TopoToggleState $Element
+        if (-not [string]::IsNullOrEmpty($after) -and $after -ne $Before) {
+            $Action | Add-Member -NotePropertyName verification -NotePropertyValue ([pscustomobject]@{ state = "verified"; property = "value" })
+            return
+        }
+        if ([DateTime]::UtcNow -ge $deadline) { return }
+        Start-Sleep -Milliseconds 25
+    }
+}
+
 function Get-TopoActions($Element, $Patterns = $null) {
     if ($null -eq $Patterns) { $Patterns = @($Element.GetSupportedPatterns()) }
     $actions = New-Object System.Collections.Generic.List[string]
@@ -1378,11 +1481,20 @@ function Test-TopoPlainTextSubtree($Element, [int]$MaxDepth = 4) {
     (Visit-TopoPlainText $Element 0) -and $script:sawTopoText
 }
 
+# The managed UIA proxy can report BS_SPLITBUTTON and BS_DEFSPLITBUTTON as a pane without Invoke.
+function Test-TopoNativeSplitButton([string]$ClassName, [IntPtr]$Handle) {
+    $ClassName -eq "Button" -and $Handle -ne [IntPtr]::Zero -and
+        ([TopoDesktopWin32]::GetWindowLong($Handle, -16) -band 0xF) -in @(0xC, 0xD)
+}
+
 function New-OrcaElementRecord($Element, [int]$Index, $WindowFrame) {
     $controlType = try { [string]$Element.Current.ControlType.ProgrammaticName } catch { "" }
     $nativeWindowHandle = try { [int64]$Element.Current.NativeWindowHandle } catch { 0 }
     $className = Get-TopoProperty $Element "ClassName"
     $patterns = @($Element.GetSupportedPatterns())
+    if (Test-TopoNativeSplitButton $className ([IntPtr]$nativeWindowHandle)) {
+        $controlType = "ControlType.SplitButton"
+    }
     $value = Get-TopoValueText $Element
     if ([string]::IsNullOrEmpty($value) -and $patterns -contains [Windows.Automation.RangeValuePattern]::Pattern) {
         $value = Get-TopoRangeValueText $Element
@@ -1396,9 +1508,10 @@ function New-OrcaElementRecord($Element, [int]$Index, $WindowFrame) {
         automationId = Get-TopoProperty $Element "AutomationId"
         name = Get-TopoProperty $Element "Name"
         controlType = $controlType
-        localizedControlType = Get-TopoProperty $Element "LocalizedControlType"
+        localizedControlType = if ($controlType -eq "ControlType.SplitButton") { "button" } else { Get-TopoProperty $Element "LocalizedControlType" }
         className = $className
         value = $value
+        toggleState = if ($patterns -contains [Windows.Automation.TogglePattern]::Pattern) { Get-TopoToggleState $Element } else { "" }
         isSelected = Test-OrcaElementSelected $Element
         isDisabled = Test-OrcaElementDisabled $Element
         nativeWindowHandle = $nativeWindowHandle
@@ -1477,6 +1590,10 @@ function Render-TopoTree($RootElement, $WindowFrame, [bool]$CompactBrowserTabs =
         $traits = if ($record.isDisabled) { " (disabled)" } else { "" }
         $line = "$($record.index) $role$traits $(Format-TopoSnapshotText $title)".TrimEnd()
         $line += Format-TopoValueSegment $roleKey $title $record.value
+        # Why: a check box or switch publishes its state only through TogglePattern; without it the line read the same on and off (#67862).
+        if (-not [string]::IsNullOrEmpty($record.toggleState) -and [string]::IsNullOrWhiteSpace($record.value)) {
+            $line += ", Value: $($record.toggleState)"
+        }
         if (-not [string]::IsNullOrWhiteSpace($genericSummary) -and $genericSummary -ne $title) {
             $line += ", Text: " + (Format-TopoSnapshotText $genericSummary)
         } elseif ($roleKey -in @("row", "data item", "list item")) {
@@ -1484,6 +1601,9 @@ function Render-TopoTree($RootElement, $WindowFrame, [bool]$CompactBrowserTabs =
             if (-not [string]::IsNullOrWhiteSpace($rowSummary) -and $rowSummary -ne $title) {
                 $line += ", Text: " + (Format-TopoSnapshotText $rowSummary)
             }
+        }
+        if ($record.controlType -eq "ControlType.SplitButton" -and $record.actions -contains "Invoke") {
+            $line += ", Primary Action: Invoke"
         }
         if ($meaningfulActions.Count -gt 0) {
             $line += ", Secondary Actions: " + ($meaningfulActions -join ", ")
@@ -1951,8 +2071,8 @@ function Invoke-TopoNativeButtonClick($Element, $Process) {
 }
 
 # False only when the element offers none of these patterns; a pattern that fails is an error, never a cue for a real click.
-function Invoke-TopoPrimaryAction($Element, $Index, $Process) {
-    if (Invoke-TopoNativeButtonClick $Element $Process) { return $true }
+function Invoke-TopoPrimaryAction($Element, $Index, $Process, $Dialog) {
+    if ($null -eq $Dialog -and (Invoke-TopoNativeButtonClick $Element $Process)) { return $true }
     foreach ($pattern in @(
         [Windows.Automation.InvokePattern]::Pattern,
         [Windows.Automation.SelectionItemPattern]::Pattern,
@@ -1984,7 +2104,10 @@ function Invoke-TopoNamedAction($Element, [string]$Action) {
     if ($null -ne $Action) { $wanted = ($Action -replace "\s+", "").ToLowerInvariant() }
     switch ($wanted) {
         "invoke" {
-            $pattern = $Element.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern)
+            $pattern = $null
+            if (-not $Element.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) {
+                return $false
+            }
             $pattern.Invoke()
             return $true
         }
@@ -2051,13 +2174,13 @@ function Set-TopoNativeComboValue($Element, $Process, [string]$Value) {
     if ($exact.Count -eq 0) { return $null }
     if ($exact.Count -gt 1) { throw "element value is not settable by name: more than one option is named '$Value'" }
     # CB_SETCURSEL changes the selection without opening the list; CBN_SELCHANGE runs the app's own change handler.
-    Assert-TopoWindowOwner $combo ([int]$Process.Id)
+    Assert-TopoWindowOwner $combo $Process
     if ($null -eq [TopoDesktopWin32]::SendControlMessage($combo, 0x014E, [IntPtr]$exact[0], [IntPtr]::Zero)) {
         throw "window_not_responding: the combo box did not answer in time; the selection may still change, so run get-app-state before retrying"
     }
     $parent = [TopoDesktopWin32]::GetParent($combo)
     if ($parent -ne [IntPtr]::Zero) {
-        Assert-TopoWindowOwner $parent ([int]$Process.Id)
+        Assert-TopoWindowOwner $parent $Process
         $command = [IntPtr]((1 -shl 16) -bor ([TopoDesktopWin32]::GetDlgCtrlID($combo) -band 0xFFFF))
         [void][TopoDesktopWin32]::SendControlMessage($parent, 0x0111, $command, $combo)
     }
@@ -2078,12 +2201,6 @@ function Set-TopoNativeComboValue($Element, $Process, [string]$Value) {
 function Set-TopoNativeEditValue($Element, $Process, [int]$Index, [string]$Value) {
     $edit = Get-TopoNativeEdit $Element $Process
     if ($null -eq $edit) { return $null }
-    # Why: UI Automation's ValuePattern focuses the field first, which activates its background window; selecting
-    # everything and replacing it runs the edit's own change notification, which WM_SETTEXT skips for multiline edits.
-    Assert-TopoWindowOwner $edit.handle $edit.processId
-    if ($null -eq [TopoDesktopWin32]::SendControlMessage($edit.handle, 0x00B1, [IntPtr]::Zero, [IntPtr](-1))) {
-        throw "window_not_responding: the text field did not answer in time; nothing was written"
-    }
     $action = Invoke-TopoEditTextInsertion $edit $Index $Value -ReplaceAll
     $verification = if ($action.verification.state -eq "verified") {
         [pscustomobject]@{ state = "verified"; property = "value" }
@@ -2107,6 +2224,7 @@ function Set-OrcaElementValue($Element, $Process, [int]$Index, [string]$Value) {
         $edit = Set-TopoNativeEditValue $Element $Process $Index $Value
         if ($null -ne $edit) { return $edit }
     }
+    $pattern = $null
     try {
         $pattern = $Element.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)
         if (-not $pattern.Current.IsReadOnly) {
@@ -2114,6 +2232,14 @@ function Set-OrcaElementValue($Element, $Process, [int]$Index, [string]$Value) {
             return [pscustomobject]@{ verification = $null }
         }
     } catch {}
+    # A combo can hide its editable child in the compact tree. Never retry a refused or failed value write.
+    if ($null -ne $Process -and $native -and $null -eq $pattern -and $Element.Current.ControlType -eq [Windows.Automation.ControlType]::ComboBox) {
+        $condition = New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::Edit)
+        $child = $Element.FindFirst([Windows.Automation.TreeScope]::Children, $condition)
+        if ($null -ne $child -and -not (Test-OrcaElementDisabled $child)) {
+            return Set-TopoNativeEditValue $child $Process $Index $Value
+        }
+    }
     if (-not (Test-TopoRangeValueWritable $Element)) { return $null }
     $range = $Element.GetCurrentPattern([Windows.Automation.RangeValuePattern]::Pattern)
     $culture = [Globalization.CultureInfo]::InvariantCulture
@@ -2351,7 +2477,8 @@ function Assert-OrcaElementFound($Element, $Record) {
 }
 
 # Screen point for real mouse input: the element's center when the request names one, else window-local x/y.
-function Get-TopoPointerPoint($Element, $Record, $X, $Y, [string]$XName, [string]$YName, $WindowFrame) {
+function Get-TopoPointerPoint($Element, $Record, $X, $Y, [string]$XName, [string]$YName, $WindowFrame, [string]$Boundary = "target window") {
+    if ($null -eq $WindowFrame) { throw "stale element: cannot read the $Boundary bounds; run get-app-state again" }
     if ($null -ne $Record) {
         $point = Get-OrcaElementScreenPoint $Element
         if ($null -eq $point) { throw "stale element frame; run get-app-state again and use a fresh element index" }
@@ -2369,7 +2496,7 @@ function Get-TopoPointerPoint($Element, $Record, $X, $Y, [string]$XName, [string
         $screenX -ge ($WindowFrame.x + $WindowFrame.width) -or
         $screenY -ge ($WindowFrame.y + $WindowFrame.height)
     ) {
-        throw "point is outside the target window"
+        throw "point is outside the $Boundary"
     }
     @{
         x = $screenX
@@ -2643,10 +2770,12 @@ function Invoke-TopoOperation($Operation) {
     $process = Find-TopoProcess $Operation.app
     Assert-TopoInputAllowed $process
     $handle = Resolve-TopoTargetWindow $process $Operation.windowId $Operation.windowIndex
+    $process | Add-Member -NotePropertyName TargetWindow -NotePropertyValue $handle
     $root = Get-TopoRootElement $process $handle
     $restoreWindow = [bool]$Operation.restoreWindow
     $windowFrame = if ($null -ne $Operation.windowBounds) { $Operation.windowBounds } else { Get-TopoWindowFrame $handle $root }
     $element = Find-OrcaElement $root $Operation.element
+    $dialog = if ($null -ne $element) { Get-TopoElementDialog $element $process }
     $fromElement = Find-OrcaElement $root $Operation.fromElement
     $toElement = Find-OrcaElement $root $Operation.toElement
     $typesIntoElement = $Operation.tool -eq "type_text" -and $null -ne $Operation.element
@@ -2658,6 +2787,7 @@ function Invoke-TopoOperation($Operation) {
     # Why: a stale or frameless target must fail before any refusal or raise; a minimized window has no frames until restored.
     $validatePointsBeforeRaise = -not [TopoDesktopWin32]::IsIconic($handle)
     $action = $null
+    $toggleBefore = ""
 
     switch ($Operation.tool) {
         "click" {
@@ -2677,19 +2807,38 @@ function Invoke-TopoOperation($Operation) {
                 else { $null }
             $alternative = if ($null -eq $Operation.element) { "Click an element by --element-index instead when it lists Invoke, Select or Toggle." } else { "" }
             if ($null -eq $pointerNeed) {
-                if (Invoke-TopoPrimaryAction $element $Operation.element.index $process) {
+                $toggleBefore = Get-TopoToggleState $element
+                if (Invoke-TopoPrimaryAction $element $Operation.element.index $process $dialog) {
                     $action = [pscustomobject]@{ path = "accessibility"; actionName = "primaryAction"; fallbackReason = $null }
                     break
                 }
                 $pointerNeed = "element $($Operation.element.index) has no Invoke, Select or Toggle action, so clicking it needs the real mouse"
                 $alternative = "For a text field, use set-value instead."
             }
-            if ($validatePointsBeforeRaise) { [void](Get-TopoPointerPoint $element $Operation.element $Operation.x $Operation.y "x" "y" $windowFrame) }
+            $clickHandle = $handle
+            $clickRoot = $root
+            $boundary = "target window"
+            if ($null -ne $dialog) {
+                $clickHandle = $dialog
+                $clickRoot = Get-TopoRootElement $process $dialog
+                $windowFrame = Get-TopoWindowFrame $dialog $clickRoot
+                $validatePointsBeforeRaise = -not [TopoDesktopWin32]::IsIconic($dialog)
+                $boundary = "target window (owned dialog)"
+            }
+            if ($validatePointsBeforeRaise) { [void](Get-TopoPointerPoint $element $Operation.element $Operation.x $Operation.y "x" "y" $windowFrame $boundary) }
             if (-not $restoreWindow) {
                 throw (New-TopoForegroundRefusal $process $pointerNeed $alternative)
             }
-            $windowFrame = Restore-TopoPointerWindow $process $handle $root
-            $point = Get-TopoPointerPoint $element $Operation.element $Operation.x $Operation.y "x" "y" $windowFrame
+            $windowFrame = Restore-TopoPointerWindow $process $clickHandle $clickRoot
+            $point = Get-TopoPointerPoint $element $Operation.element $Operation.x $Operation.y "x" "y" $windowFrame $boundary
+            if ($null -ne $dialog) {
+                if ($dialog -ne (Get-TopoElementDialog $element $process)) {
+                    throw "stale element: the owned dialog changed; run get-app-state again and use a fresh element index"
+                }
+                if (-not (Test-TopoWindowFocused $dialog)) {
+                    throw "window_not_focused: the owned dialog lost focus; no pointer input was sent"
+                }
+            }
             $cursor = Get-TopoCursorPosition
             try {
                 Send-TopoMouseClick $point.x $point.y $button $clickCount $Operation.modifiers
@@ -2700,6 +2849,10 @@ function Invoke-TopoOperation($Operation) {
         }
         "perform_secondary_action" {
             if ($null -eq $element) { throw "unknown element_index" }
+            # Why: only these two change a toggle, so other actions skip the readback wait.
+            if ((([string]$Operation.action) -replace "\s+", "").ToLowerInvariant() -in @("toggle", "invoke")) {
+                $toggleBefore = Get-TopoToggleState $element
+            }
             if (-not (Invoke-TopoNamedAction $element $Operation.action)) {
                 throw "$($Operation.action) is not a valid secondary action"
             }
@@ -2805,6 +2958,8 @@ function Invoke-TopoOperation($Operation) {
     }
     # Why: an app can activate itself and hand the foreground back during the observe, so sample before it too.
     $patternTookForeground = $action.path -eq "accessibility" -and (Test-TopoTargetTookForeground $foregroundBefore $process)
+    # After the foreground sample, which must not wait on the readback.
+    if ($action.path -eq "accessibility") { Add-TopoToggleVerification $action $element $toggleBefore }
 
     try {
         try {

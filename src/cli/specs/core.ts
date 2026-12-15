@@ -12,13 +12,21 @@ import { TERMINAL_SET_PANE_TITLE_COMMAND_SPEC } from './terminal-set-pane-title'
 export const CORE_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['open'],
-    summary: 'Launch Topo and wait for the runtime to be reachable',
-    usage: 'topo open [--json]',
-    allowedFlags: [...GLOBAL_FLAGS],
+    summary: 'Launch Topo, or open a project, workspace, or bot in a new window',
+    usage: 'topo open [--new-window [<project|workspace> | --bot <bot>]] [--host <host>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'new-window', 'target', 'project', 'worktree', 'bot', 'host'],
+    positionalArgs: ['target'],
     notes: [
-      'Starts Topo without taking the foreground and does nothing when a Topo window is already open. Agents should run it only when the user asks or `topo status --json` reports Topo is not running or still cannot connect after about 30 seconds of retries, never to retry a failed command.'
+      'Without --new-window, starts Topo without taking the foreground and does nothing when a Topo window is already open. Agents should run it only when the user asks or `topo status --json` reports Topo is not running or still cannot connect after about 30 seconds of retries, never to retry a failed command.',
+      'With --new-window <project|workspace> or --new-window --bot <bot>, opens that project, workspace, or bot in its own desktop window (starting Topo first if needed). Pass --project, --worktree, or --bot to disambiguate, and --host when the same target exists on multiple hosts.'
     ],
-    examples: ['topo open', 'topo open --json']
+    examples: [
+      'topo open',
+      'topo open --json',
+      'topo open --new-window acme-api',
+      'topo open --new-window branch:fix-login',
+      'topo open --new-window --bot layout-owner'
+    ]
   },
   ...SERVE_COMMAND_SPECS,
   {

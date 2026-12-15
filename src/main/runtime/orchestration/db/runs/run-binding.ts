@@ -6,6 +6,7 @@ import type { OrchestrationDb } from '../orchestration-db'
 import type { TopoSessionId } from '../../../../../shared/agent-session/identity/topo-session-address'
 import { findCallerWorkerDispatches, workerRunBindingRefusal } from './worker-run-binding'
 import { repointUnreadRunMail } from './run-coordinator-handover'
+import { noteRunQuestionTakers } from '../questions/run-question-takers'
 import {
   mailboxAddressOf,
   runBoundToCoordinator,
@@ -39,6 +40,9 @@ export function bindRun(
   const changed = new Set<string>()
   let movedLegacyMail = false
   let coordinatorBound = false
+  let rebound = false
+  // Chats whose Other chats rows count workers on the Runs this call rebinds or unbinds.
+  const coordinatorSources = new Set<TopoSessionId>()
   const runMailbox = `run:${params.runId}`
   this.db.exec('BEGIN IMMEDIATE')
   try {
@@ -48,6 +52,14 @@ export function bindRun(
       return undefined
     }
     const sameBinding = runBoundToCoordinator(run, coordinator)
+    const previous = runCoordinatorKey(run)
+    if (previous.topoSessionId !== coordinator.topoSessionId) {
+      for (const source of [previous.topoSessionId, coordinator.topoSessionId]) {
+        if (source !== null) {
+          coordinatorSources.add(source)
+        }
+      }
+    }
     const peerRun = this.getPeerRun(params.runId)
     if (peerRun && !sameBinding) {
       // A paired Topo's Run has that Topo as its only consumer; it never binds anything here.
@@ -154,13 +166,14 @@ export function bindRun(
         }
       )
     }
-    for (const address of this.unbindOtherRunsForCoordinator(coordinator, params.runId)) {
+    const unbound = this.unbindOtherRunsForCoordinator(coordinator, params.runId)
+    for (const address of unbound) {
       changed.add(address)
     }
-    for (const address of new Set([
-      mailboxAddressOf(runCoordinatorKey(run)),
-      mailboxAddressOf(coordinator)
-    ])) {
+    if (unbound.length > 0 && coordinator.topoSessionId !== null) {
+      coordinatorSources.add(coordinator.topoSessionId)
+    }
+    for (const address of new Set([mailboxAddressOf(previous), mailboxAddressOf(coordinator)])) {
       if (address === null) {
         continue
       }
@@ -201,12 +214,12 @@ export function bindRun(
           params.runId
         )
       changed.add(runMailbox)
+      rebound = true
       coordinatorBound =
         coordinator.terminalHandle !== null ||
         coordinator.paneKey !== null ||
         coordinator.topoSessionId !== null
       this.fenceUnacknowledgedMailboxDeliveries(`run:${params.runId}`)
-      const previous = runCoordinatorKey(run)
       if (
         previous.topoSessionId !== coordinator.topoSessionId ||
         previous.terminalHandle !== coordinator.terminalHandle
@@ -218,7 +231,7 @@ export function bindRun(
         this.promoteLegacyCoordinatorMailForTakeover(params.runId, retainedCoordinatorHandle)
         movedLegacyMail = true
       }
-    } else if (runCoordinatorKey(run).topoSessionId !== coordinator.topoSessionId) {
+    } else if (previous.topoSessionId !== coordinator.topoSessionId) {
       // Same consumer: backfill the session id omitted by an older writer.
       changed.add(runMailbox)
       coordinatorBound = coordinator.topoSessionId !== null
@@ -235,6 +248,9 @@ export function bindRun(
     this.db.exec('ROLLBACK')
     throw error
   }
+  for (const source of coordinatorSources) {
+    this.workerDockSources.invalidate(source)
+  }
   if (movedLegacyMail) {
     // Legacy takeover moves mail between handles this call does not enumerate.
     this.crewChanges.notify(new Set(['topology']))
@@ -242,6 +258,9 @@ export function bindRun(
     this.crewChanges.notify(
       Object.assign(new Set(['topology'] as const), { trafficAddresses: changed })
     )
+  }
+  if (rebound) {
+    noteRunQuestionTakers(this, params.runId)
   }
   if (coordinatorBound) {
     this.runCoordinatorBoundListener?.(params.runId)

@@ -35,9 +35,6 @@ export function createPtySpawnCommitDependencies(
     rememberRetiredRejectedPty: unexpectedPreflight,
     sendPtyExitToRenderer: unexpectedPreflight,
     finishPtyShutdown: unexpectedPreflight,
-    retiredRejectedPtyIds: new Map(),
-    get mainWindow() {
-      return unexpectedPreflight()
-    }
+    retiredRejectedPtyIds: new Map()
   }
 }

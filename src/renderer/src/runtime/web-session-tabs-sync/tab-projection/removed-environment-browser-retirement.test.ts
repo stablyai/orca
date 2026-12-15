@@ -6,7 +6,8 @@ import type {
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { installSharedBotHostCatalog } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { applyWebSessionTabsSnapshot } from '../snapshots/snapshot-api'
-import type { MirrorRowOwnershipState } from '../identity/mirror-row-ownership'
+import { isLiveEnvironment, type MirrorRowOwnershipState } from '../identity/mirror-row-ownership'
+import { browserWorkspaceOwnedByRemovedEnvironment } from './removed-environment-browser-retirement'
 import {
   NOW,
   makeSnapshot,
@@ -334,5 +335,31 @@ describe('removed-environment browser retirement', () => {
       stopCatalog()
       vi.unstubAllGlobals()
     }
+  })
+
+  describe("a removed machine's relayed WSL host", () => {
+    // The machine's own WSL host reaches this window only through it, so it went with it.
+    const RELAYED = 'relayed-wsl:desk-pc:wsl%3AUbuntu'
+    const removed = new Set(['desk-pc'])
+
+    it('is no live environment, before the catalog settles too', () => {
+      expect(
+        isLiveEnvironment(
+          { removedRuntimeEnvironmentIds: removed, runtimeEnvironmentCatalogSettled: false },
+          RELAYED
+        )
+      ).toBe(false)
+    })
+
+    it('owns its browser pages as a removed environment, catalog unread or not', () => {
+      const tab = makeBrowser('bws-relayed', 'page-relayed', RELAYED)
+      const state = {
+        ...makeState({ browserPagesByWorkspace: { 'bws-relayed': [tab.page] } }),
+        removedRuntimeEnvironmentIds: removed,
+        runtimeEnvironmentCatalogSettled: false,
+        runtimeEnvironmentCatalogHydrated: false
+      }
+      expect(browserWorkspaceOwnedByRemovedEnvironment(state, tab.workspace, SHARED_ENV)).toBe(true)
+    })
   })
 })

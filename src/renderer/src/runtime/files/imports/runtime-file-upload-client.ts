@@ -85,7 +85,8 @@ export async function uploadRuntimeFileWithoutClobber(
         expectedSshConnectionGeneration,
         expectedExecutionHostId
       },
-      15_000
+      15_000,
+      { background: true }
     ).catch(() => {})
   }
 }

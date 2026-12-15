@@ -150,3 +150,24 @@ export async function awaitPairingApproval(args: {
     }
   }
 }
+
+/** Progress re-arms the connect deadline until the desktop holds the phone; then the approval one rules. */
+export function pairingDeadlineHooks(
+  deadline: { arm(ms: number): void },
+  timeoutMs: number,
+  isDisposed: () => boolean
+): { onProgress: () => void; onAwaitingApproval: AwaitingApprovalListener } {
+  let awaitingApproval = false
+  const notifyAwaitingApproval = approvalWaitNotifier({ deadline, isDisposed })
+  return {
+    onProgress: () => {
+      if (!awaitingApproval) {
+        deadline.arm(timeoutMs)
+      }
+    },
+    onAwaitingApproval: (approval) => {
+      awaitingApproval = true
+      notifyAwaitingApproval(approval)
+    }
+  }
+}

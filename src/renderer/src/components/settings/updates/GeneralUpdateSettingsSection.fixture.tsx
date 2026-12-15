@@ -382,18 +382,15 @@ export const automaticUpdatesTooltip = about(
 )
 export const automaticUpdatesTooltipNarrow = narrow(automaticUpdatesTooltip)
 
-/** A manual server's install procedure opens from its status. */
-export const serversManualHelp = about(
-  { state: 'not-available' },
-  {
-    interact: async (frame) => {
-      expand(frame, 'Servers')
-      await nextFrame()
-      clickButton(frame, 'Manual update')
-      await nextFrame()
-    }
-  }
-)
+async function openManualHelp(frame: HTMLElement): Promise<void> {
+  expand(frame, 'Servers')
+  await nextFrame()
+  frame.querySelector<HTMLButtonElement>('button[aria-label="About manual update"]')?.click()
+  await nextFrame()
+}
+
+/** A manual server's install procedure opens from the (?) beside its status. */
+export const serversManualHelp = about({ state: 'not-available' }, { interact: openManualHelp })
 export const serversManualHelpNarrow = narrow(serversManualHelp)
 
 /** A browser helper blocks the install; About names its process inline. */

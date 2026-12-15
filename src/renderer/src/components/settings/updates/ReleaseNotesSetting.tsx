@@ -2,17 +2,18 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
 import { Button } from '../../ui/button'
 import { Switch } from '../../ui/switch'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { openCurrentReleaseNotes } from '../../release-notes/use-release-notes-on-launch'
 import { getReleaseNotesSettingCopy } from './release-notes-setting-copy'
+import { getReleaseNotesSearchEntry } from './updates-search'
 
 export function ReleaseNotesSetting(): React.JSX.Element {
   const t = useTranslate()
   const showOnUpdate = useAppStore((s) => s.settings?.releaseNotesShowOnUpdate !== false)
-  const updateSettings = useAppStore((s) => s.updateSettings)
   const [opening, setOpening] = useState(false)
   const { title, description } = getReleaseNotesSettingCopy(t)
 
@@ -44,7 +45,7 @@ export function ReleaseNotesSetting(): React.JSX.Element {
     <SearchableSetting
       title={title}
       description={description}
-      keywords={['release notes', 'changelog', 'what is new', 'novedades', 'update']}
+      keywords={getReleaseNotesSearchEntry().keywords}
     >
       <SettingsRow
         label={title}
@@ -58,7 +59,9 @@ export function ReleaseNotesSetting(): React.JSX.Element {
               checked={showOnUpdate}
               aria-label={title}
               onCheckedChange={(checked) => {
-                void updateSettings({ releaseNotesShowOnUpdate: checked }).catch(console.error)
+                void appStoreActions
+                  .updateSettings({ releaseNotesShowOnUpdate: checked })
+                  .catch(console.error)
               }}
             />
           </div>

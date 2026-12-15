@@ -1,6 +1,10 @@
 import { startTopod } from '../host-runtime/topod-entry'
 import process from 'node:process'
-import { resolveTopodInstallRoot } from '../host-runtime/topod-app-paths'
+import { TOPOD_MANAGED_ACTIVATION_ROOT_ENV } from '../../../shared/remote-runtime/serve-supervisor/topod-managed-launch-env'
+import { TOPO_SERVE_APPIMAGE_ENV } from '../../../shared/remote-runtime/serve-supervisor/topod-server-launch-env'
+import { TOPO_SERVE_SUPERVISED_ENV } from '../../../shared/remote-runtime/serve-supervisor/serve-supervised-terminal-durability'
+import { resolveTopodInstallRoot, resolveUserDataPath } from '../host-runtime/topod-app-paths'
+import { configureTopodRemoteUpdaterForLaunch } from '../updates/topod-remote-updater-eligibility'
 import { TOPOD_USAGE, parseArgs } from './topod-command-arguments'
 import {
   installTopodShutdownSignals,
@@ -21,12 +25,26 @@ export type TopodLaunch = {
   getShutdownTrigger: () => TopodShutdownTrigger | null
 }
 
-let beforeStart: ((launch: TopodLaunch) => Promise<unknown>) | null = null
+const defaultBeforeStart = (launch: TopodLaunch): Promise<unknown> =>
+  configureTopodRemoteUpdaterForLaunch(
+    {
+      platform: process.platform,
+      arch: process.arch,
+      supervisorOwned: launch.supervisorOwned,
+      supervised: process.env[TOPO_SERVE_SUPERVISED_ENV] === '1',
+      managed: Boolean(process.env[TOPOD_MANAGED_ACTIVATION_ROOT_ENV]),
+      appImage: Boolean(process.env[TOPO_SERVE_APPIMAGE_ENV])
+    },
+    {
+      userDataPath: resolveUserDataPath(),
+      installRoot: launch.installRoot,
+      getShutdownTrigger: launch.getShutdownTrigger
+    }
+  )
 
-/**
- * Runs once before the runtime starts, so RPC never serves without it. Nothing registers one in
- * production: the server entry must not reach the updater's code until it is enabled.
- */
+let beforeStart: ((launch: TopodLaunch) => Promise<unknown>) | null = defaultBeforeStart
+
+/** Runs once before the runtime starts, so RPC never serves without it. */
 export function setTopodBeforeStartHook(hook: typeof beforeStart): void {
   beforeStart = hook
 }

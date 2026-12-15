@@ -18,7 +18,8 @@ export async function refreshCurrentTopoProfileAuth(
   userDataPath: string
 ): Promise<RefreshCurrentTopoProfileAuthResult> {
   const active = ensureActiveTopoProfile(userDataPath)
-  const auth = () => getTopoProfileAuthStatusFromProfile(active, userDataPath)
+  const auth = () =>
+    getTopoProfileAuthStatusFromProfile(ensureActiveTopoProfile(userDataPath), userDataPath)
   if (!active.profile.cloud) {
     return { status: 'local', auth: auth() }
   }
@@ -46,6 +47,13 @@ export async function refreshCurrentTopoProfileAuth(
       active,
       userDataPath,
       async (session) => {
+        if (
+          session.identity &&
+          (session.identity.userId !== cloud.userId ||
+            session.identity.cloudProfileId !== cloud.cloudProfileId)
+        ) {
+          throw new Error('topo_cloud_identity_changed_during_capability_refresh')
+        }
         // Take the ticket after refresh because refreshing may relink the session.
         ticket = takeCloudSessionTicket(active.profile.id, userDataPath)
         return { session, refresh: await refreshTopoCloudCapabilities(configState.config, session) }
@@ -76,10 +84,7 @@ export async function refreshCurrentTopoProfileAuth(
     }
     return {
       status: 'refreshed',
-      auth: getTopoProfileAuthStatusFromProfile(
-        ensureActiveTopoProfile(userDataPath),
-        userDataPath
-      ),
+      auth: auth(),
       activeProfileId: list.activeProfileId,
       profiles: list.profiles
     }

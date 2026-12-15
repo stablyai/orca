@@ -1,5 +1,4 @@
 import { useAppStore } from '../../../store/index'
-import { TOPO_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { isFrameDrawnServerWorkspace } from '../frame-drawn/frame-drawn-server-workspace-set'
 import { isWebRuntimeInitialTerminalBootstrapInFlight } from './web-runtime-initial-terminal-bootstrap'
 import { dispatchWebRuntimeInitialTerminalBootstrap } from './web-runtime-initial-terminal-bootstrap-dispatch'
@@ -44,9 +43,9 @@ export function createInitialTerminalSeeder(
   let disposed = false
 
   const decide = (event: SessionTabsStreamEvent, firstHostAnswer: boolean): boolean => {
-    // Switch point: TOPO_LAYOUT_OWNER_IS_MAIN && — a frame-drawn workspace's tabs are not the mirror's to create.
-    // Interim (ledger L240): seeding stays only for servers without `layout.intents.v1`, until Phase 2.
-    if (TOPO_LAYOUT_OWNER_IS_MAIN && isFrameDrawnServerWorkspace(environmentId, worktreeId)) {
+    // A frame-drawn workspace's tabs are not the mirror's to create.
+    // Interim (ledger L240): seeding stays only for servers without `layout.remoteClient.v1`, until Phase 2.
+    if (isFrameDrawnServerWorkspace(environmentId, worktreeId)) {
       return false
     }
     // Looking at a teammate's workspace is never its first open.

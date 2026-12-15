@@ -28,7 +28,7 @@ import {
   remoteDesktopHostOfRenderer
 } from '../window/remote-desktop-window'
 import { abortWhenRendererGone } from './renderer-requests/renderer-lifetime-abort'
-import { isTrustedUIRenderer } from './ui'
+import { isFullTrustUIRenderer } from './ui'
 import { onSshShutdown, onSshTargetTeardown } from './ssh/ssh-target-teardown-listeners'
 
 const MAX_TITLE_LENGTH = 200
@@ -59,7 +59,7 @@ const sessionOwners = new Map<string, WebContents>()
 
 function requireHostWindow(sender: WebContents, hostId: unknown): RemoteDesktopHostId {
   // The main window embeds any host's desktop; a popped-out window only reaches its own host.
-  const allowed = isTrustedUIRenderer(sender) || remoteDesktopHostOfRenderer(sender) === hostId
+  const allowed = isFullTrustUIRenderer(sender) || remoteDesktopHostOfRenderer(sender) === hostId
   if (!isRemoteDesktopHostId(hostId) || !allowed) {
     throw new Error('Remote desktop request did not come from Topo or this host’s window.')
   }
@@ -91,7 +91,7 @@ export function registerRemoteDesktopHandlers(): void {
   ipcMain.handle(
     'remoteDesktop:openWindow',
     (event, args: { hostId?: unknown; title?: unknown }) => {
-      if (!isTrustedUIRenderer(event.sender) || !isRemoteDesktopHostId(args?.hostId)) {
+      if (!isFullTrustUIRenderer(event.sender) || !isRemoteDesktopHostId(args?.hostId)) {
         return
       }
       const title =

@@ -8,10 +8,8 @@ import { JOURNAL_DOMAIN_SCHEMA_001 } from '../../../native-chat/agent-session-jo
 import { openSessionSearchDatabase } from '../../../ai-vault-search/storage/session-search-schema'
 import { SessionParseCacheDatabase } from '../../parse-cache/session-parse-cache-database'
 import { readTopoJournalDiscoveryRows } from './session-scanner-topo-journal-sqlite-dispatch'
-import {
-  captureTopoJournalSqliteSession,
-  parseTopoJournalSqliteSession
-} from './session-scanner-topo-journal-sqlite-read'
+import { captureTopoJournalSqliteSession } from './session-scanner-topo-journal-sqlite-capture'
+import { parseTopoJournalSqliteSession } from './session-scanner-topo-journal-sqlite-read'
 
 // What /resume lists for a chat cleared with /new: only turns after the divider, none while none followed it.
 

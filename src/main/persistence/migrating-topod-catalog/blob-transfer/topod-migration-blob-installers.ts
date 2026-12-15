@@ -99,7 +99,6 @@ export function installTopodMigrationReceivedBlobs(install: TopodMigrationBlobIn
   for (const installKind of [
     installTerminalRestoreHints,
     installShellHistory,
-    installTerminalHistory,
     removeImportedAutomationRunHistory
   ]) {
     try {
@@ -124,12 +123,15 @@ function removeImportedAutomationRunHistory(install: TopodMigrationBlobInstall):
   )
 }
 
-function installTerminalHistory(install: TopodMigrationBlobInstall): void {
+/** A failure keeps the blob for the next install; callers serialize these so two never race on one blob. */
+export async function installTopodMigrationReceivedTerminalHistory(
+  install: TopodMigrationBlobInstall
+): Promise<void> {
   // Only a WSL host advertises terminal history, so no other destination should hold any.
   if (!servesWslMovedPaneHistory()) {
     return
   }
-  installTopodMigrationTerminalHistory({
+  await installTopodMigrationTerminalHistory({
     migration: install.migration,
     root: install.root,
     historyRoot: install.terminalHistoryRoot,

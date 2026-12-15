@@ -180,7 +180,8 @@ export function retireStateOfEndedSharedHosts(): Promise<void> {
 export async function registerRuntimeEnvironmentHandlers(
   store: Store,
   readDesktopConnectorAccount: () => string | null,
-  hostInitialization?: Promise<void>
+  hostInitialization?: Promise<void>,
+  shouldSkipRemoteLayoutFrame?: (environmentId: string) => boolean
 ): Promise<void> {
   stopPreferenceWatch?.()
   removedServers?.stop()
@@ -251,8 +252,13 @@ export async function registerRuntimeEnvironmentHandlers(
     getUserDataPath,
     remoteRuntimeSubscriptions,
     pendingSubscriptions,
-    recordLayoutFrame: (environmentId, method, response) =>
+    recordLayoutFrame: (environmentId, method, response) => {
+      if (shouldSkipRemoteLayoutFrame?.(environmentId)) {
+        return
+      }
+      // COMPAT(paired-legacy-mirror): older servers without layout.remoteClient.v1 mirror remote frames into profile-state.db.
       recordRemoteLayoutFrame(store, environmentId, method, response)
+    }
   })
   await hostInitialization
   await holdLaunchReconnectOptOuts(store.getSshTargets?.() ?? [])

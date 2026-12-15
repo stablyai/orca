@@ -34,6 +34,7 @@ import { useRuntimeEnvironmentCatalog } from './use-runtime-environment-catalog'
 import { useRuntimeEnvironmentConnectionActions } from './use-runtime-environment-connection-actions'
 import { useRuntimeEnvironmentMutationActions } from './use-runtime-environment-mutation-actions'
 import { LOCAL_RUNTIME_VALUE, NO_RUNTIME_VALUE } from './runtime-environment-selection'
+import { appStoreActions } from '@/store/actions'
 
 type RuntimeEnvironmentsPaneProps = {
   settings: GlobalSettings
@@ -63,7 +64,7 @@ export function RuntimeEnvironmentsPane({
   const [pendingRemove, setPendingRemove] = useState<PublicKnownRuntimeEnvironment | null>(null)
   const remoteServerUpdates = useRemoteServerUpdates()
   const remoteServerUpdatesRunning = useAppStore((state) => state.remoteServerUpdatesRunning)
-  const refreshRemoteServerUpdates = useAppStore((state) => state.refreshRemoteServerUpdates)
+  const refreshRemoteServerUpdates = appStoreActions.refreshRemoteServerUpdates
   const consumedAddServerIntentSignalRef = useRef(0)
   const [viewMode, setViewMode] = useServersViewMode()
   const {
@@ -132,18 +133,9 @@ export function RuntimeEnvironmentsPane({
   useEffect(() => {
     void refreshRemoteServerUpdates()
   }, [environmentIdsKey, refreshRemoteServerUpdates])
-  // A managed update leaves the server's update entry describing the old build. Its re-check waits
-  // out a running check or update, which would otherwise drop it.
-  const [updateCheckOwed, setUpdateCheckOwed] = useState(false)
-  const updatesBusy = useAppStore(
-    (state) => state.remoteServerUpdatesChecking || state.remoteServerUpdatesRunning
-  )
-  useEffect(() => {
-    if (updateCheckOwed && !updatesBusy) {
-      setUpdateCheckOwed(false)
-      void refreshRemoteServerUpdates()
-    }
-  }, [updateCheckOwed, updatesBusy, refreshRemoteServerUpdates])
+  // A managed update leaves the server's update entry describing the old build. The store owes the
+  // re-check until a running check or update settles, even if Settings closes first.
+  const requestRemoteServerUpdatesRecheck = appStoreActions.requestRemoteServerUpdatesRecheck
   useEffect(() => {
     if (
       !addServerIntentSignal ||
@@ -242,7 +234,7 @@ export function RuntimeEnvironmentsPane({
     rechecking: isLoading,
     onChanged: () => {
       reloadAll()
-      setUpdateCheckOwed(true)
+      requestRemoteServerUpdatesRecheck()
     }
   }
 

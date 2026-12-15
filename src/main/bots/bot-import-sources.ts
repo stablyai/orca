@@ -50,7 +50,8 @@ function tilde(path: string, home: string): string {
 /** The name OpenClaw's IDENTITY.md gives the agent ("- **Name:** Molty"), if it has one. */
 async function identityName(workspace: string): Promise<string | null> {
   const text = await readFile(join(workspace, 'IDENTITY.md'), 'utf8').catch(() => null)
-  const match = text?.match(/^[\s*-]*\**name\**\s*:\s*\**\s*(.+?)\s*$/im)
+  // One line only: an unfilled "- **Name:**" must not take the next line as the name.
+  const match = text?.match(/^[ \t*-]*\**name\**[ \t]*:[ \t]*\**[ \t]*(.+?)[ \t]*$/im)
   const name = match?.[1]?.replace(/\*+$/, '').trim()
   return name && name.length <= 120 && !name.startsWith('(') ? name : null
 }

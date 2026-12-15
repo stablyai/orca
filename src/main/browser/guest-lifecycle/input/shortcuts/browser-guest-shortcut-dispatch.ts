@@ -218,8 +218,8 @@ export function forwardGuestShortcutInput(
     renderer.send('ui:toggleRightSidebar')
   } else if (action?.type === 'toggleWorktreePalette') {
     renderer.send('ui:toggleWorktreePalette')
-  } else if (action?.type === 'openQuickOpen') {
-    renderer.send('ui:openQuickOpen')
+  } else if (action?.type === 'toggleQuickOpen') {
+    renderer.send('ui:toggleQuickOpen')
   } else if (action?.type === 'toggleQuickCommandsMenu') {
     renderer.send('ui:toggleQuickCommandsMenu')
   } else if (action?.type === 'openNewWorkspace') {

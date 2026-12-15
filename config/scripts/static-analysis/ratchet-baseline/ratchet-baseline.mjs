@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -19,6 +19,38 @@ export function listTrackedFiles(root, pathspecs) {
 export function readTrackedSources(root, pathspecs, include = () => true) {
   const sources = new Map()
   for (const rel of listTrackedFiles(root, pathspecs).filter(include)) {
+    try {
+      sources.set(rel, fs.readFileSync(path.join(root, rel), 'utf8'))
+    } catch {
+      // Deleted in the working tree but still tracked.
+    }
+  }
+  return sources
+}
+
+/** Tracked files containing any literal string in `needles`; skips reading non-matching files from disk. */
+export function readTrackedSourcesMatching(root, pathspecs, needles, include = () => true) {
+  const uniqueNeedles = [...new Set(needles)].filter(Boolean)
+  if (uniqueNeedles.length === 0) {
+    return new Map()
+  }
+  const args = ['grep', '-l', '-F', '-z', '-a']
+  for (const needle of uniqueNeedles) {
+    args.push('-e', needle)
+  }
+  if (pathspecs.length > 0) {
+    args.push('--', ...pathspecs)
+  }
+  const res = spawnSync('git', args, {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024
+  })
+  if (res.error || (res.status !== 0 && res.status !== 1)) {
+    return readTrackedSources(root, pathspecs, include)
+  }
+  const sources = new Map()
+  for (const rel of (res.stdout ?? '').split('\0').filter(Boolean).filter(include)) {
     try {
       sources.set(rel, fs.readFileSync(path.join(root, rel), 'utf8'))
     } catch {

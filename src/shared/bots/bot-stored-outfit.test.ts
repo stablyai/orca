@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { makeTestBot } from '../../main/bots/bot.test-fixture'
-import { normalizePersistedBots } from '../bot-types'
+import { partitionPersistedBots } from '../bot-types'
 import { BotUpdate } from '../rpc-contract/bots-params'
 import { BotGroupMessageSchema } from './bot-group-schema'
 
 describe('stored outfits', () => {
   it("keeps an outfit a newer version added through this version's load and save", () => {
     const saved = JSON.parse(JSON.stringify([makeTestBot({ avatarOutfit: 'aviator' })]))
-    const [loaded] = normalizePersistedBots(saved)
+    const [loaded] = partitionPersistedBots(saved, []).bots
     expect(loaded?.avatarOutfit).toBe('aviator')
     expect(JSON.parse(JSON.stringify(loaded)).avatarOutfit).toBe('aviator')
   })

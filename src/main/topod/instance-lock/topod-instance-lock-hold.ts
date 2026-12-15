@@ -24,9 +24,15 @@ export type TopodInstanceLock = {
 
 const ownedProfileLocks = new Map<string, TopodLockRecord>()
 
-export function ownsTopodProfileDirectory(directory: string): boolean {
+export function ownsTopodProfileDirectory(
+  directory: string,
+  required?: TopodInstanceLock
+): boolean {
   for (const [path, record] of ownedProfileLocks) {
     const child = relative(dirname(path), directory)
+    if (required && (record !== required.record || path !== required.path || child !== '')) {
+      continue
+    }
     if (child.startsWith('..') || isAbsolute(child)) {
       continue
     }
@@ -126,6 +132,9 @@ export function holdTopodInstanceLock(
       .then((beat) => {
         if (beat === 'lost' && isHeld()) {
           lost = true
+          if (ownedProfileLocks.get(lockPath) === record) {
+            ownedProfileLocks.delete(lockPath)
+          }
           stopHeartbeat()
           onExclusivityLost()
         }

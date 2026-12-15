@@ -81,7 +81,7 @@ export class CdpAuxiliaryCommands {
         params.expires = cookie.expires
       }
       const { success } = (await sender('Network.setCookie', params)) as { success: boolean }
-      return { success }
+      return { set: success }
     })
   }
 

@@ -5,6 +5,7 @@ import { createWslTopodHostTransport } from './wsl-topod-host-transport'
 import { pinnedWslHostLinuxUser } from './wsl-topod-host-user'
 import { topodPublicKeyCommand } from '../host-lifecycle/wsl-host-ssh-topod-conflict'
 import type { WslTopodHostTarget } from './wsl-topod-host-target'
+import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 
 const USER_MARKER = '__TOPO_WSL_USER__ '
 const KEY_MARKER = '__TOPO_WSL_KEY__ '
@@ -12,17 +13,35 @@ const PEER_MARKER = '__TOPO_WSL_PEER__ '
 // Every managed topod's argv names its entry this way; the probe's own argv runs as this account.
 const TOPOD_ARGV = '/topod.js --json --bind '
 
-/** Test seam: where the probe reads the process list. */
-type FactsSources = { processes: string }
+/** Test seams: where the probe reads the process list, and the /proc it falls back to. */
+type FactsSources = { processes: string; procRoot: string }
+
+/**
+ * `uid args` per process. Minimal distros ship no ps (#65477): there, read each process's
+ * effective uid from /proc/<pid>/status and its argv from /proc/<pid>/cmdline.
+ */
+function procProcessesFunction(procRoot: string): string {
+  return (
+    `_topo_proc_processes() { for _topo_p in ${quotePosixShell(procRoot)}/[0-9]*; do _topo_u=; ` +
+    'while read -r _topo_k _topo_r _topo_e _topo_rest; do ' +
+    'if [ "$_topo_k" = Uid: ]; then _topo_u=$_topo_e; break; fi; ' +
+    'done 2>/dev/null < "$_topo_p/status"; [ -n "$_topo_u" ] || continue; ' +
+    'printf \'%s %s\\n\' "$_topo_u" "$(tr \'\\000\' \' \' 2>/dev/null < "$_topo_p/cmdline")"; done; };'
+  )
+}
+
+const PROCESSES = '{ ps -eo uid=,args= 2>/dev/null || _topo_proc_processes; }'
 
 /** Account and key lines, then the first other account running a managed topod here, if any. */
-export function wslAccountFactsCommand(
-  sources: FactsSources = { processes: 'ps -eo uid=,args= 2>/dev/null' }
-): string {
+export function wslAccountFactsCommand(sources: Partial<FactsSources> = {}): string {
   return [
+    procProcessesFunction(sources.procRoot ?? '/proc'),
     `_topo_me=$(id -u); printf '${USER_MARKER}%s %s\\n' "$_topo_me" "$(id -un 2>/dev/null)";`,
     `printf '${KEY_MARKER}%s\\n' "$(${topodPublicKeyCommand('$HOME')})";`,
-    `_topo_peer=$(${sources.processes} | awk -v me="$_topo_me" '$1 != me && index($0, "${TOPOD_ARGV}") { print $1; exit }');`,
+    // Builtins only: minimal distros ship no awk (#65477).
+    `_topo_peer=$(${sources.processes ?? PROCESSES} | while read -r _topo_uid _topo_args; do`,
+    `[ "$_topo_uid" != "$_topo_me" ] || continue;`,
+    `case "$_topo_uid $_topo_args" in (*${quotePosixShell(TOPOD_ARGV)}*) printf %s "$_topo_uid"; break;; esac; done);`,
     `printf '${PEER_MARKER}%s %s\\n' "$_topo_peer" "$([ -n "$_topo_peer" ] && getent passwd "$_topo_peer" | cut -d: -f1)"`
   ].join(' ')
 }

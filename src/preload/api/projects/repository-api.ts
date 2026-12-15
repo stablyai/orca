@@ -181,9 +181,12 @@ export type ProjectsApi = {
     worktreeId: string
     memberRootPath: string
     message: string
+    selectedPaths?: string[]
+    expectedStatus?: string
     stageAllIfIndexEmpty?: boolean
   }) => Promise<{ commitHash: string; committedStagedOnly: boolean }>
   pushCompanionMember: (args: {
+    expectedStatus?: string
     worktreeId: string
     memberRootPath: string
   }) => Promise<{ branch: string; remote: string; compareUrl: string | null }>

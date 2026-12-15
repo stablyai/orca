@@ -3,7 +3,7 @@ import { execTopodStateMutation } from '../host-state/topod-state-mutation-exec'
 import { topodRemoteBaseDir } from '../install/topod-remote-windows-node'
 import type { ServeReadiness } from '../../server/serve-readiness'
 import { RELAY_REMOTE_DIR } from '../install/remote-install-root'
-import { TOPOD_STATE_SNAPSHOT_DIR } from './topod-activation-record'
+import { TOPOD_STATE_SNAPSHOT_DIR, type TopodActivationRecord } from './topod-activation-record'
 import type { TopodSnapshotVerdict } from './topod-activation-transaction'
 import type {
   TopodCandidateProcess,
@@ -33,8 +33,8 @@ export type TopodIncumbentRecoveryOptions = TopodSlotOptions & {
   acceptChangedState?: boolean
   /** A foreground supervisor starts the recovered slot itself. */
   skipIncumbentLaunch?: boolean
-  /** The base tarball a first standalone cutover replaced; resolved only when an undo needs it. */
-  fallbackIncumbent?: () => Promise<TopodSlotIdentity | null>
+  /** The base tarball a standalone cutover started from (including a newer manual base over an older record); resolved only when an undo needs it. */
+  fallbackIncumbent?: (recordBefore: TopodActivationRecord) => Promise<TopodSlotIdentity | null>
   /** Stops the journaled foreground candidate, and only that process, before a transaction is reconciled. */
   stopForegroundCandidate?: (candidate: TopodCandidateProcess) => Promise<TopodCandidateStop>
   /** True only while that journaled foreground candidate is the last owner the state had: nothing but its start can have changed it. */

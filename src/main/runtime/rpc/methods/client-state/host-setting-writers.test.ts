@@ -39,6 +39,7 @@ afterEach(async () => {
 })
 
 const before = {
+  terminalScopeHistoryByWorktree: true,
   artifactSharingEnabled: false,
   agentSkillSharingEnabled: false,
   nestedWorkerMaxDepth: 4,
@@ -49,6 +50,7 @@ const before = {
   cloudWebSessionRepoIds: undefined
 }
 const after = {
+  terminalScopeHistoryByWorktree: false,
   artifactSharingEnabled: true,
   agentSkillSharingEnabled: true,
   nestedWorkerMaxDepth: 9,

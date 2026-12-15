@@ -129,6 +129,24 @@ describe('discardChanges symlink safety', () => {
     await expect(readFile(path.join(repo, globMatchedFile), 'utf8')).resolves.toBe('keep modified')
   })
 
+  it.skipIf(process.platform === 'win32')(
+    'discards a tracked file and an untracked POSIX name that differs only by a backslash',
+    async () => {
+      const { repo } = await createRepoWithOutsideDirectory()
+      await mkdir(path.join(repo, 'docs'))
+      await writeFile(path.join(repo, 'docs/guide.md'), 'committed')
+      execFileSync('git', ['add', 'docs/guide.md'], { cwd: repo })
+      execFileSync('git', ['commit', '-q', '-m', 'track guide'], { cwd: repo })
+      await writeFile(path.join(repo, 'docs/guide.md'), 'edited')
+      await writeFile(path.join(repo, 'docs\\guide.md'), 'untracked')
+
+      await bulkDiscardChanges(repo, ['docs/guide.md', 'docs\\guide.md'])
+
+      await expect(readFile(path.join(repo, 'docs/guide.md'), 'utf8')).resolves.toBe('committed')
+      await expect(access(path.join(repo, 'docs\\guide.md'))).rejects.toThrow()
+    }
+  )
+
   it('removes untracked nested git repos selected for discard', async () => {
     const { repo } = await createRepoWithOutsideDirectory()
     const nestedRepo = path.join(repo, 'nested')

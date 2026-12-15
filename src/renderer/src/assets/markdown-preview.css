@@ -110,13 +110,17 @@
   color: var(--foreground);
 }
 
-/* CSS highlights paint search Ranges without DOM mutation; only color/background are supported (markdown-preview-search.ts). */
-.markdown-preview ::highlight(markdown-preview-search-match) {
+/* Electron inherits find colors from the root. Firefox needs a match on each descendant. */
+:where(html.native-shell) .markdown-preview::highlight(markdown-preview-search-match),
+:where(html:not(.native-shell)) .markdown-preview ::highlight(markdown-preview-search-match) {
   background-color: color-mix(in srgb, var(--markdown-search-match) 50%, transparent);
   color: inherit;
 }
 
-.markdown-preview ::highlight(markdown-preview-search-active-match) {
+:where(html.native-shell) .markdown-preview::highlight(markdown-preview-search-active-match),
+:where(html:not(.native-shell))
+  .markdown-preview
+  ::highlight(markdown-preview-search-active-match) {
   background-color: color-mix(in srgb, var(--markdown-search-match-active) 60%, transparent);
   color: inherit;
 }

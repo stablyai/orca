@@ -6,7 +6,6 @@ import { TOPOD_NODE_RUNTIME_MARKER_FILENAME } from '../../../shared/remote-runti
 import type { TopodTerminalCensus } from '../../../shared/remote-runtime/topod-lifecycle/topod-terminal-census'
 import {
   TOPOD_REMOTE_DIRNAME,
-  TOPOD_STANDALONE_TARBALL_CORE_ARTIFACTS,
   TOPOD_TARBALL_CORE_ARTIFACTS,
   topodCandidateAwaitsCommit,
   topodPendingActivationPath,
@@ -77,26 +76,18 @@ async function readSlotRuntimePins(
 ): Promise<string[]> {
   const pins = new Set<string>()
   for (const version of versions) {
-    // A cancelled collection reads no further slot.
     signal?.throwIfAborted()
     const slotDir = computeRemoteInstallDir(TOPOD_INSTALL_MODEL, userDataPath, version, 'posix')
-    const sha = await readFile(join(slotDir, TOPOD_NODE_RUNTIME_MARKER_FILENAME), 'utf8').catch(
-      () => ''
-    )
-    // A missing slot or marker adds no pin; the store keeps any runtime a slot still references.
+    const sha = await readFile(join(slotDir, TOPOD_NODE_RUNTIME_MARKER_FILENAME), {
+      encoding: 'utf8',
+      signal
+    }).catch(() => '')
+    signal?.throwIfAborted()
     if (/^[a-f0-9]{64}$/.test(sha.trim())) {
       pins.add(sha.trim())
     }
   }
   return [...pins]
-}
-
-/** The install an accepted request is about to cut over to; null when none is pending. */
-async function readPendingCandidateVersion(userDataPath: string): Promise<string | null> {
-  const raw = await readFile(topodPendingActivationPath(userDataPath), 'utf8').catch(
-    (error: NodeJS.ErrnoException) => (error.code === 'ENOENT' ? null : Promise.reject(error))
-  )
-  return raw === null ? null : (parseTopodPendingActivationIntent(raw)?.candidateVersion ?? null)
 }
 
 export type StandaloneTopodGcResult =
@@ -155,7 +146,12 @@ export async function gcStandaloneTopodSlots(options: {
   try {
     record = await readTopodActivationRecordStrict({ conn, host, remoteHome: userDataPath, signal })
     signal?.throwIfAborted()
-    const pending = await readPendingCandidateVersion(userDataPath)
+    const rawPending = await readFile(topodPendingActivationPath(userDataPath), {
+      encoding: 'utf8',
+      signal
+    }).catch((e: NodeJS.ErrnoException) => (e.code === 'ENOENT' ? null : Promise.reject(e)))
+    signal?.throwIfAborted()
+    const pending = rawPending && parseTopodPendingActivationIntent(rawPending)?.candidateVersion
     if (pending) {
       pinnedVersions.add(pending)
     }
@@ -164,7 +160,7 @@ export async function gcStandaloneTopodSlots(options: {
       throw error
     }
     signal?.throwIfAborted()
-    return { state: 'blocked', reason: errorMessage(error) }
+    return blocked(errorMessage(error))
   }
   for (const version of [record.active, record.previous]) {
     if (version) {
@@ -236,6 +232,11 @@ export async function stageAndPreflightTopodRelease(options: {
         `Downloaded archive version (${extracted.appVersion}) does not match requested release (${options.release.version}).`
       )
     }
+    if (extracted.runtime !== 'node') {
+      throw new Error(
+        `Update ${options.release.version} cannot be applied automatically because that release uses an unsupported server runtime. Update this server manually.`
+      )
+    }
     options.onPercent(92)
     const remoteDir = computeRemoteInstallDir(
       TOPOD_INSTALL_MODEL,
@@ -244,7 +245,6 @@ export async function stageAndPreflightTopodRelease(options: {
       'posix'
     )
     installedSlotDir = remoteDir
-    const isStandalone = extracted.runtime === 'standalone-bun'
     await installBundle(
       {
         conn,
@@ -252,14 +252,10 @@ export async function stageAndPreflightTopodRelease(options: {
         localTopodDir: extracted.topodDir,
         target: serverTarget,
         nodeRuntimeArchive: () => Promise.reject(new Error('Bundled Node runtime required.')),
-        ...(isStandalone
-          ? { requiredArtifacts: TOPOD_STANDALONE_TARBALL_CORE_ARTIFACTS }
-          : {
-              bundledNodeExecutablePath: extracted.bundledNodeExecutablePath,
-              expectedNodeSha256: extracted.nodeSha256,
-              expectedNodeVersion: extracted.nodeVersion,
-              requiredArtifacts: TOPOD_TARBALL_CORE_ARTIFACTS
-            }),
+        bundledNodeExecutablePath: extracted.bundledNodeExecutablePath,
+        expectedNodeSha256: extracted.nodeSha256,
+        expectedNodeVersion: extracted.nodeVersion,
+        requiredArtifacts: TOPOD_TARBALL_CORE_ARTIFACTS,
         skipExecutableChmod: true,
         signal
       },
@@ -273,9 +269,7 @@ export async function stageAndPreflightTopodRelease(options: {
       remoteInstallDir: remoteDir,
       probeDaemonsUnder: options.userDataPath,
       fullVersion: extracted.fullVersion,
-      expectedRuntimeIdentity: isStandalone
-        ? { runtime: 'bun', runtimeVersion: '*' }
-        : { runtime: 'node', runtimeVersion: extracted.nodeVersion },
+      expectedRuntimeIdentity: { runtime: 'node', runtimeVersion: extracted.nodeVersion },
       recordStartupQualification: true,
       signal
     })

@@ -38,7 +38,12 @@ export function createDevServeConfig(
         build: {
           ...config.main?.build,
           minify: false,
-          sourcemap: env.TOPO_DEV_MAIN_SOURCEMAPS === '0' ? false : config.main?.build?.sourcemap
+          sourcemap:
+            env.TOPO_DEV_MAIN_SOURCEMAPS === '1'
+              ? 'hidden'
+              : env.TOPO_DEV_MAIN_SOURCEMAPS === '0'
+                ? false
+                : config.main?.build?.sourcemap
         }
       }
     },

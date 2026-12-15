@@ -10,6 +10,8 @@ import {
 import { mobileNativeChatSessionOptionSay } from './native-chat-session-option-copy'
 import { isAgentChatPermissionMode } from '../../../../../../src/shared/agent-launch/permissions/agent-chat-permission-mode'
 import { agentPermissionSettingsSourceName } from '../../../../../../src/shared/agent-launch/permissions/agent-permission-settings-source'
+import { translateClaudeBuiltinModelDescription } from '../../../../../../src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-claude-codex'
+import { translateGrokBuiltinModelDescription } from '../../../../../../src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-grok'
 import {
   mobilePermissionModeCopy,
   mobilePermissionModeLabel
@@ -122,9 +124,17 @@ export function mobileSessionOptionChoiceCopy(
     const agent = descriptor.kind.type === 'select' ? descriptor.kind.settingsAgent : undefined
     return mobilePermissionModeCopy(agent ?? '', choice.value, t)
   }
+  const description =
+    descriptor.category === 'model' || descriptor.id === 'model'
+      ? translateGrokBuiltinModelDescription(
+          choice.value,
+          translateClaudeBuiltinModelDescription(choice.value, choice.description, t),
+          t
+        )
+      : choice.description
   return {
     label: nativeChatSessionChoiceLabel(choice, mobileNativeChatSessionOptionSay(t), descriptor.id),
-    ...(choice.description ? { description: choice.description } : {})
+    ...(description ? { description } : {})
   }
 }
 

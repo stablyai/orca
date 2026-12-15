@@ -15,6 +15,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   SHARED_TOOL_PROCESS_BOT_FIELD,
+  SHARED_TOOL_PROCESS_VISUALS_PROMPT_FIELD,
   TOPO_AGENT_SESSION_TOOL_TOKEN_ENV
 } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { createAgentHomeSessionFileEntry } from './agent-home-session-file-cleanup'
@@ -146,7 +147,13 @@ describe('agent-home session file cleanup ownership boundary', () => {
     const deadCustom = join(customHermesSessions, 'sess-custom-dead.json')
     const deadAgy = join(agySessions, 'conv-agy-dead.json')
     const oldBotStub = join(hermesSessions, 'bot-old-stub.json')
-    writeFileSync(deadHermes, makeTopoSessionJson(stateDir, 'tok-dead-1'))
+    writeFileSync(
+      deadHermes,
+      makeTopoSessionJson(stateDir, 'tok-dead-1', {
+        TOPO_CHAT_SCRATCH_DIR: '/scratch/dead-1',
+        [SHARED_TOOL_PROCESS_VISUALS_PROMPT_FIELD]: '## Inline visuals'
+      })
+    )
     writeFileSync(deadHermesTmp, makeTopoSessionJson(stateDir, 'tok-dead-2'))
     writeFileSync(deadProfile, makeTopoSessionJson(stateDir, 'tok-dead-3'))
     writeFileSync(deadCustom, makeTopoSessionJson(stateDir, 'tok-dead-4'))

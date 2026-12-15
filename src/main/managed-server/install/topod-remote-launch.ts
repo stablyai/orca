@@ -140,7 +140,7 @@ export function topodLaunchCommand(
       ? setsidLaunchTail(spec, readiness, log, pidFile, launchEnv, hostEnv)
       : [
           // Open redirects under 077 before restoring daemon login umask.
-          '{ umask "$topod_login_umask" && unset BUN_BE_BUN BUN_OPTIONS &&',
+          `{ umask "$topod_login_umask" && ${PRESERVE_STRIPPED_BUN_CA_POLICY_SH} && unset BUN_BE_BUN BUN_OPTIONS &&`,
           ...launchEnv,
           // exec keeps $! equal to runtime PID; in-place launcher loading also preserves older clients’ argv checks.
           'exec nohup "$topod_runtime" $topod_runtime_flags $topod_launch_v8_flags ${topod_launch_entry:+"$topod_launch_entry"}',
@@ -154,6 +154,10 @@ export function topodLaunchCommand(
         ])
   ].join(' ')
 }
+
+// Any stripped BUN_OPTIONS sets the boolean skip signal without shell flag matching.
+const PRESERVE_STRIPPED_BUN_CA_POLICY_SH =
+  '{ [ -z "${BUN_OPTIONS:-}" ] || export TOPO_OS_CA_POLICY_SET=1; }'
 
 /** setsid -f exits its parent, so the exec child records $$; BusyBox uses background setsid without -f. */
 function setsidLaunchTail(
@@ -171,7 +175,7 @@ function setsidLaunchTail(
     ...hostEnv.map(launchEnvAssignment),
     'sh -c \'topod_detach() { if setsid -f true >/dev/null 2>&1; then setsid -f "$@"; ' +
       'else setsid "$@" & fi; }; topod_detach "$@"\' topod-detach',
-    `sh -c '${writeTopodPidAtomicallyCommand('$$', '$1')} && umask "$2" && shift 2 && unset BUN_BE_BUN BUN_OPTIONS && exec "$@"' topod-launch ${pidFile}`,
+    `sh -c '${writeTopodPidAtomicallyCommand('$$', '$1')} && umask "$2" && shift 2 && ${PRESERVE_STRIPPED_BUN_CA_POLICY_SH} && unset BUN_BE_BUN BUN_OPTIONS && exec "$@"' topod-launch ${pidFile}`,
     '"$topod_login_umask"',
     '"$topod_runtime" $topod_runtime_flags $topod_launch_v8_flags ${topod_launch_entry:+"$topod_launch_entry"}',
     `--json --bind ${quotePosixShell(spec.bindHost)} --port ${String(spec.port)}`,

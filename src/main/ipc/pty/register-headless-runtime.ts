@@ -7,7 +7,7 @@ import type {
   PrepareClaudeAuth,
   PrepareCodexSessionResume
 } from './host-env/types'
-import { registerPtyHandlers } from './register-handlers'
+import { installPtyIpc } from './register-handlers'
 import { hydrateLocalPtyRegistryAtBoot } from '../../memory/hydrate-local-pty-registry'
 
 export function registerHeadlessPtyRuntime(
@@ -22,14 +22,13 @@ export function registerHeadlessPtyRuntime(
     onPtyExit?: (id: string, exitSequence: number) => void
   }
 ): Promise<void> {
-  registerPtyHandlers(
-    undefined,
+  installPtyIpc({
     runtime,
     getSelectedCodexHomePath,
     getSettings,
     prepareClaudeAuth,
     store,
-    { prepareCodexSessionResume, ...lifecycle }
-  )
+    options: { prepareCodexSessionResume, ...lifecycle }
+  })
   return store ? hydrateLocalPtyRegistryAtBoot(store) : Promise.resolve()
 }

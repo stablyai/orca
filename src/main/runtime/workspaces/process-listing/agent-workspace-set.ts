@@ -96,7 +96,7 @@ export function collectAgentWorkerWorkspaces(
     const home = homeOf(key, row)
     const botId = home && home !== key ? botByHome.get(home) : undefined
     if (botId) {
-      const taskId = lineage[key]?.taskId
+      const taskId = lineage[key]?.taskId ?? row.orchestrationProvenance?.taskId
       byBot.set(botId, [...(byBot.get(botId) ?? []), { key, ...(taskId ? { taskId } : {}) }])
     }
   }

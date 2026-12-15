@@ -1,10 +1,41 @@
 import { isDeepStrictEqual } from 'node:util'
 import { parse } from 'yaml'
 
-import { HERMES_CLIENT_ENV_PASSTHROUGH, HERMES_PLUGIN_NAME } from './hermes-managed-plugin-source'
+import { TOPO_STRUCTURED_SESSION_ENV } from '../../shared/agent-launch/environment/structured-session-marker'
+import {
+  TOPO_SCRUB_SAFE_LAUNCH_ENV,
+  TOPO_SCRUB_SAFE_PANE_ENV
+} from '../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
+import {
+  RUNTIME_SOURCE_ID_ENV,
+  RUNTIME_SOURCE_INCARNATION_ENV,
+  RUNTIME_SOURCE_PROFILE_PATH_ENV
+} from '../../shared/remote-runtime/host-catalog/runtime-source-env'
+import { HERMES_PLUGIN_NAME } from './hermes-managed-plugin-source'
 import { updateHermesPluginDocument } from './hermes-config-document'
 
 export type HermesConfig = Record<string, unknown>
+
+// Hermes' shared gateway binds only these client env names to a session; KEY/TOKEN names never travel.
+// Names missing here fall back to the gateway's copy, which belongs to whichever process started it.
+export const HERMES_CLIENT_ENV_PASSTHROUGH: readonly string[] = [
+  TOPO_SCRUB_SAFE_PANE_ENV,
+  TOPO_SCRUB_SAFE_LAUNCH_ENV,
+  'TOPO_TERMINAL_HANDLE',
+  RUNTIME_SOURCE_ID_ENV,
+  RUNTIME_SOURCE_INCARNATION_ENV,
+  RUNTIME_SOURCE_PROFILE_PATH_ENV,
+  TOPO_STRUCTURED_SESSION_ENV,
+  'TOPO_CLI_COMMAND',
+  'TOPO_CLI_BIN_DIR',
+  'TOPO_USER_DATA_PATH',
+  'TOPO_TAB_ID',
+  'TOPO_WORKSPACE_ID',
+  'TOPO_WORKTREE_ID',
+  'TOPO_AGENT_HOOK_ENDPOINT',
+  'TOPO_AGENT_HOOK_ENV',
+  'TOPO_AGENT_HOOK_VERSION'
+]
 
 export type ConfigParseResult = { ok: true; config: HermesConfig } | { ok: false; detail: string }
 

@@ -33,6 +33,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       'project'
     ],
     repeatableFlags: ['worktree'],
+    booleanFlags: ['offer'],
     notes: [
       'Without --offer the bot is created at once, on the Topo the command reaches: this computer, or the saved Topo server --environment names. It speaks first in its Home Chat. A bot’s own chat or run is refused: it proposes with --offer.',
       "--offer: run it from a bot's chat when your owner asks for a new bot, or work fits no bot `topo bot list` shows. Nothing is created until they press Create bot (or Edit it first).",

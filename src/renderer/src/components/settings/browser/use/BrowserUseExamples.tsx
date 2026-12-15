@@ -1,7 +1,7 @@
 import { Copy, Sparkles } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '../../../ui/button'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../../ui/tooltip'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -50,31 +50,30 @@ export function BrowserUseExamples(): React.JSX.Element {
             key={prompt}
             className="flex items-start gap-2 rounded-lg border border-border/50 bg-background/60 px-3 py-2"
           >
-            <p className="flex-1 text-[11px] leading-relaxed text-foreground/90">
+            <p className="min-w-0 flex-1 wrap-anywhere text-[11px] leading-relaxed text-foreground/90">
               {t('auto.components.settings.BrowserUseExamples.59722f31b4', '"')}
               {prompt}
               {t('auto.components.settings.BrowserUseExamples.b84807f228', '"')}
             </p>
-            <TooltipProvider>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    onClick={() => void handleCopyText(prompt, 'prompt')}
-                    aria-label={t(
-                      'auto.components.settings.BrowserUseExamples.1188e56af4',
-                      'Copy example prompt'
-                    )}
-                  >
-                    <Copy className="size-3.5" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent side="left" sideOffset={6}>
-                  {t('auto.components.settings.BrowserUseExamples.1199258ace', 'Copy')}
-                </TooltipContent>
-              </Tooltip>
-            </TooltipProvider>
+
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  onClick={() => void handleCopyText(prompt, 'prompt')}
+                  aria-label={t(
+                    'auto.components.settings.BrowserUseExamples.1188e56af4',
+                    'Copy example prompt'
+                  )}
+                >
+                  <Copy className="size-3.5" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="left" sideOffset={6}>
+                {t('auto.components.settings.BrowserUseExamples.1199258ace', 'Copy')}
+              </TooltipContent>
+            </Tooltip>
           </li>
         ))}
       </ul>

@@ -1,4 +1,3 @@
-import { TOPO_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import type { TopoRuntimeService } from '../../runtime/topo-runtime'
 import type { TopodFeatureReadiness } from '../../runtime/rpc/startup/topod-readiness'
 import { placeUnshownLiveTerminalsBestEffort } from '../../runtime/terminal/adoption/unshown-live-terminal-placement'
@@ -16,8 +15,8 @@ export async function restoreTopodTerminalAuthority(
   await timed('reconcile-terminals', () => runtime.reconcileLegacyWorkerTerminals())
   // Off the critical path: it waits for chat continuations and reports what they left.
   void runtime.reportWorkerStopsAcrossRestartOnce()
-  if (TOPO_LAYOUT_OWNER_IS_MAIN) {
-    await placeUnshownLiveTerminalsBestEffort(runtime)
-  }
+
+  await placeUnshownLiveTerminalsBestEffort(runtime)
+
   readiness.open('unshownPlacement')
 }

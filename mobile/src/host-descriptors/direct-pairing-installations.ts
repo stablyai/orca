@@ -1,49 +1,42 @@
 // The Topo installations this phone is paired with directly, from each host's own status on every
-// connect. A page hides a desktop's relayed copy of one of these, so the phone uses one route per
-// server. A pairing the host refused stops counting, so its relayed copy shows again.
-const installationByHost = new Map<string, string>()
+// connect. A page hides a desktop's relayed copy of one of these, and Home's agents do while Home reads
+// the pairing live, so the phone uses one route per server. A pairing the host refused stops counting, so
+// its relayed copy shows again.
+import { useSyncExternalStore } from 'react'
+
+/** A directly paired host's store, and the process serving it when the host names one. */
+export type DirectPairing = { installationId: string; runtimeId?: string }
+
+const pairingByHost = new Map<string, DirectPairing>()
 const refusedHosts = new Set<string>()
 const offLanHosts = new Set<string>()
 const listeners = new Set<() => void>()
-
-export type DirectPairingInstallationsView = {
-  idsFor: (viaHostId: string | null) => ReadonlySet<string>
-}
-
-const makeView = (): DirectPairingInstallationsView => ({
-  idsFor: (viaHostId) => new Set(directPairingInstallationIds(viaHostId))
-})
-let view = makeView()
+// Rebuilt only after a change, so Home's lists keep their identity between changes.
+let acceptedByHost: ReadonlyMap<string, DirectPairing> | null = null
 
 function changed(): void {
-  view = makeView()
+  acceptedByHost = null
   for (const listener of listeners) {
     listener()
   }
 }
 
-/** Home's relayed rows hide a server once its direct pairing connects, without waiting for a re-read. */
-export function subscribeDirectPairingInstallations(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
-}
-
-/** A new view on every change, for useSyncExternalStore. */
-export function directPairingInstallationsView(): DirectPairingInstallationsView {
-  return view
-}
-
-export function recordHostInstallation(hostId: string, installationId: string | null): void {
-  if ((installationByHost.get(hostId) ?? null) === installationId) {
+export function recordHostInstallation(
+  hostId: string,
+  installationId: string | null,
+  runtimeId?: string
+): void {
+  if (!installationId) {
+    if (pairingByHost.delete(hostId)) {
+      changed()
+    }
     return
   }
-  if (installationId) {
-    installationByHost.set(hostId, installationId)
-  } else {
-    installationByHost.delete(hostId)
+  const known = pairingByHost.get(hostId)
+  if (known?.installationId === installationId && known.runtimeId === runtimeId) {
+    return
   }
+  pairingByHost.set(hostId, { installationId, runtimeId })
   changed()
 }
 
@@ -66,15 +59,33 @@ export function setHostReachesOffLan(hostId: string, reaches: boolean): void {
     } else {
       offLanHosts.delete(hostId)
     }
-    changed()
   }
 }
 
 export function forgetHostInstallation(hostId: string): void {
-  installationByHost.delete(hostId)
-  refusedHosts.delete(hostId)
+  const known = pairingByHost.delete(hostId)
+  const refused = refusedHosts.delete(hostId)
   offLanHosts.delete(hostId)
-  changed()
+  if (known || refused) {
+    changed()
+  }
+}
+
+function acceptedPairings(): ReadonlyMap<string, DirectPairing> {
+  acceptedByHost ??= new Map([...pairingByHost].filter(([hostId]) => !refusedHosts.has(hostId)))
+  return acceptedByHost
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+  }
+}
+
+/** Each directly paired host's installation, less pairings the host refused; re-read as they change. */
+export function useDirectPairingInstallations(): ReadonlyMap<string, DirectPairing> {
+  return useSyncExternalStore(subscribe, acceptedPairings, acceptedPairings)
 }
 
 /** Direct pairings that reach their server at least as far as `viaHostId` (the relaying desktop)
@@ -83,8 +94,8 @@ export function directPairingInstallationIds(viaHostId: string | null): string[]
   const viaOffLan = viaHostId !== null && offLanHosts.has(viaHostId)
   return [
     ...new Set(
-      [...installationByHost].flatMap(([hostId, id]) =>
-        refusedHosts.has(hostId) || (viaOffLan && !offLanHosts.has(hostId)) ? [] : [id]
+      [...acceptedPairings()].flatMap(([hostId, { installationId }]) =>
+        viaOffLan && !offLanHosts.has(hostId) ? [] : [installationId]
       )
     )
   ]

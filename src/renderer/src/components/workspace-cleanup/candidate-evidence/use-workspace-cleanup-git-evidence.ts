@@ -17,6 +17,7 @@ import {
   cancelWorkspaceCleanupHostScan,
   scanWorkspaceCleanupHosts
 } from '@/store/slices/workspace-cleanup/workspace-cleanup-host-scan'
+import { appStoreActions } from '@/store/actions'
 
 export type WorkspaceCleanupGitEvidenceState = {
   /** Focused re-scan results, keyed by host-qualified identity. */
@@ -67,7 +68,7 @@ export function useWorkspaceCleanupGitEvidence({
   scanRevision?: number
 }): WorkspaceCleanupGitEvidenceState {
   const mountedRef = useMountedRef()
-  const mergeGitEvidence = useAppStore((s) => s.mergeWorkspaceCleanupGitEvidence)
+  const mergeGitEvidence = appStoreActions.mergeWorkspaceCleanupGitEvidence
   const snapshotKey = getSnapshotKey(scanRevision, scannedAt)
   const [state, setState] = useState<WorkspaceCleanupGitEvidenceState>(EMPTY_EVIDENCE)
   const evidenceRef = useRef(new Map<string, WorkspaceCleanupCandidate>())
