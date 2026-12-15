@@ -115,6 +115,7 @@ export type KeybindingActionId =
   | 'fileExplorer.copyRelativePath'
   | 'fileExplorer.delete'
   | 'fileExplorer.toggleDotfiles'
+  | 'fileExplorer.rename'
   | 'settings.search'
   | 'page.search'
   | 'terminal.copySelection'
