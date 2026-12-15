@@ -100,8 +100,8 @@ export default function AgentCombobox({
   const canClear = clearSelection !== undefined && !selectionCleared
   const filteredAgents = useMemo(() => searchAgentPickerEntries(agents, query), [agents, query])
   const blankMatchesQuery = useMemo(
-    () => allowBlankTerminal && agentPickerBlankTerminalMatches(query),
-    [allowBlankTerminal, query]
+    () => allowBlankTerminal && agentPickerBlankTerminalMatches(query, blankText),
+    [allowBlankTerminal, blankText, query]
   )
   const pickerValues = { agents, query, value, blankValue: BLANK_VALUE, blankMatchesQuery }
   const surface = surfaceRows ? surfaceCommandValues(surfaceRows.model, pickerValues, t) : null

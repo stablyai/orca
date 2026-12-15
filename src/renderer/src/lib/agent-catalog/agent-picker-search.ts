@@ -70,7 +70,8 @@ export function searchAgentPickerEntries(
 const BLANK_TERMINAL_TERMS = ['blank', 'terminal', 'shell'] as const
 const BLANK_TERMINAL_ACRONYM = 'bt'
 
-export function agentPickerBlankTerminalMatches(rawQuery: string): boolean {
+/** Word-prefix match on the English terms and on the words of the row's shown (translated) label. */
+export function agentPickerBlankTerminalMatches(rawQuery: string, shownLabel?: string): boolean {
   const query = getAgentPickerSearchQuery(rawQuery)
   if (query === null) {
     return false
@@ -82,9 +83,9 @@ export function agentPickerBlankTerminalMatches(rawQuery: string): boolean {
     return true
   }
 
-  return query
-    .split(' ')
-    .every((word) => BLANK_TERMINAL_TERMS.some((term) => term.startsWith(word)))
+  // Prefix-only, never fuzzy: "anti" must not reach Blank Terminal (#41271).
+  const terms = [...BLANK_TERMINAL_TERMS, ...normalizeSearchText(shownLabel ?? '').split(' ')]
+  return query.split(' ').every((word) => terms.some((term) => term && term.startsWith(word)))
 }
 
 function scoreAgent(agent: AgentCatalogEntry, query: string): number {
