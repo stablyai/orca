@@ -2,6 +2,7 @@ import React, { memo, useMemo, useState } from 'react'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useBotWorkspaceActivityStatus } from './use-bot-home-status'
+import { WORKTREE_CARD_SURFACE_CLASS_NAME } from '@/components/sidebar/workspace-card/surface/worktree-card-surface'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostDown } from '@/lib/bot-host-views'
 import { useBotPairedServerAsk } from '@/lib/bot-catalog'
@@ -34,7 +35,7 @@ import {
   useBotAvatarBadgeSleeping
 } from './bot-avatar-status-badge'
 import { BotAvatar } from './BotAvatar'
-import { BOT_SIDEBAR_ROW_CLASS_NAME, BotSidebarRowPicture } from './BotSidebarRow'
+import { BotSidebarRowPicture } from './BotSidebarRow'
 import { BotGroupFaces } from './BotGroupFaces'
 import { BotGroupContextMenuBody, BotRowContextMenuBody } from './BotRowContextMenu'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
@@ -148,10 +149,10 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
       data-bot-search-result={entry.id}
       data-bot-window-marker={markerWindowKey ?? undefined}
       className={cn(
-        BOT_SIDEBAR_ROW_CLASS_NAME,
+        WORKTREE_CARD_SURFACE_CLASS_NAME,
         // shrink-0: the results scroll rather than squash rows when the split caps their height.
         markerWindowKey ? WINDOW_MARKER_ROW_SURFACE_CLASS_NAME : 'worktree-sidebar-card-hover',
-        'w-[calc(100%-0.25rem)] shrink-0 scroll-my-0.5 text-left',
+        'flex w-[calc(100%-0.25rem)] shrink-0 scroll-my-0.5 items-center pt-1.25 pb-1.5 pl-1.5 text-left',
         // Inset: the card reaches the scroller's edges, which would clip an outer ring.
         'focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-inset'
       )}
@@ -204,7 +205,7 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
         <span className="flex min-w-0 items-center gap-1.5">
           <span
             className={cn(
-              'min-w-0 text-[13px] leading-5 font-medium',
+              'min-w-0 text-[13px] leading-5',
               nameRanges.length > 0 ? 'line-clamp-2 wrap-anywhere' : 'truncate',
               stateLabel ? 'text-muted-foreground' : 'text-foreground'
             )}

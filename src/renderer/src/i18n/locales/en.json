@@ -30818,7 +30818,6 @@
       "settingsFailed": "Couldn’t update bot settings.",
       "turnedOff": "Bots turned off",
       "turnOnAgain": "Turn them back on in Settings → Bots.",
-      "emptyCardDetail": "Assign tasks or schedule work.",
       "skipHint": "Turn off bots on this computer"
     },
     "errors": {
@@ -33442,6 +33441,7 @@
       "onHost": "on {{host}}",
       "title": "Chats",
       "search": "Search chats and workers",
+      "empty": "Side chats, Slack and Linear threads and automation runs show up here, each with the workers it starts.",
       "home": "Home Chat",
       "handedOverInline": "handed over",
       "fromClosedChatInline": "from closed chat",
@@ -33474,8 +33474,7 @@
         "label": "Filter by person",
         "you": "You",
         "everyone": "Everyone"
-      },
-      "emptyHint": "New chats, automation runs, and their workers will appear here."
+      }
     },
     "cloudSignIn": {
       "automationScheduledOnly": "Runs on its schedule only: its events are paused while signed out of Orca",

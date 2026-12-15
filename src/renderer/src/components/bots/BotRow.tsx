@@ -3,6 +3,8 @@ import { ChevronDown, Server } from 'lucide-react'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { openBotWorkspace, updateBot } from '@/lib/bot-catalog'
+import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
+import { cancelPendingChatOpen } from '@/lib/agent-session/open/chat-open-intent'
 import {
   focusWindowByKey,
   routeWorkspaceSelectionToOwner
@@ -112,9 +114,7 @@ export function BotRow({
       return
     }
     if (windowMarkerKey) {
-      void focusWindowByKey(windowMarkerKey).catch((error: unknown) => {
-        console.warn('[ownership] Focus bot window failed:', error)
-      })
+      focusSidebarBotWindow(windowMarkerKey)
       return
     }
     openBotFromSidebar(bot, onOpen)
@@ -201,9 +201,7 @@ export function BotRow({
             showHostOnFocus={keyboardFocus}
             onOpenHome={() => {
               if (windowMarkerKey) {
-                void focusWindowByKey(windowMarkerKey).catch((error: unknown) => {
-                  console.warn('[ownership] Focus bot window failed:', error)
-                })
+                focusSidebarBotWindow(windowMarkerKey)
                 return
               }
               openBotHomePanelFromSidebar(bot, onOpen)
@@ -241,6 +239,21 @@ export function BotRow({
 // Each row open; a fallback Home open still in flight yields to any later sidebar open.
 let rowOpenClick = 0
 
+// Routing to another window leaves this window's active workspace unchanged.
+function beginSidebarBotOpen(): void {
+  endSharedBotPendingOpen()
+  cancelPendingBotThreadOpen()
+  cancelPendingChatOpen()
+  rowOpenClick += 1
+}
+
+function focusSidebarBotWindow(windowKey: string): void {
+  beginSidebarBotOpen()
+  void focusWindowByKey(windowKey).catch((error: unknown) => {
+    console.warn('[ownership] Focus bot window failed:', error)
+  })
+}
+
 function startSidebarBotOpen(bot: Bot, onOpened: () => void, current?: () => boolean): void {
   void openBotWorkspace(bot, current ? { current } : undefined)
     .then((opened) => {
@@ -253,10 +266,9 @@ function startSidebarBotOpen(bot: Bot, onOpened: () => void, current?: () => boo
     })
 }
 
-/** Opens the bot's workspace on its last active tab (falling back to Home if none); `onOpened` runs once opened. */
+/** Returns false when routed to the owning window. Local opens call `onOpened` when ready. */
 export function openBotFromSidebar(bot: Bot, onOpened: () => void): boolean {
-  endSharedBotPendingOpen()
-  rowOpenClick += 1
+  beginSidebarBotOpen()
   const home = folderWorkspaceKey(bot.folderWorkspaceId)
   if (routeWorkspaceSelectionToOwner(home, bot.hostId)) {
     return false

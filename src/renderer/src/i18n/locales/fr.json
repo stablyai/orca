@@ -32713,6 +32713,7 @@
       "onHost": "sur {{host}}",
       "title": "Chats",
       "search": "Rechercher des chats et des workers",
+      "empty": "Les chats annexes, les fils Slack et Linear et les exécutions d’automatisation apparaissent ici, chacun avec les workers qu’il lance.",
       "searchRetry": "Réessayer",
       "showMoreWorkers_one": "Afficher {{count}} worker de plus",
       "showMoreWorkers_other": "Afficher {{count}} workers de plus",
@@ -32742,8 +32743,7 @@
         "label": "Filtrer par personne",
         "you": "Vous",
         "everyone": "Tout le monde"
-      },
-      "emptyHint": "Les nouveaux chats, les exécutions d’automatisations et leurs workers apparaîtront ici."
+      }
     },
     "needs": {
       "access": "{{person}} a demandé l’accès",
@@ -32833,7 +32833,6 @@
       "settingsFailed": "Impossible de mettre à jour les paramètres des bots.",
       "turnedOff": "Bots désactivés",
       "turnOnAgain": "Réactivez-les dans Paramètres → Bots.",
-      "emptyCardDetail": "Confiez des tâches ou planifiez-les.",
       "skipHint": "Désactiver les bots sur cet ordinateur"
     },
     "errors": {

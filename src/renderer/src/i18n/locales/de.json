@@ -32099,6 +32099,7 @@
       "onHost": "auf {{host}}",
       "title": "Chats",
       "search": "Chats und Worker durchsuchen",
+      "empty": "Nebenchats, Slack- und Linear-Threads sowie Automatisierungsläufe erscheinen hier, jeweils mit den Workern, die sie starten.",
       "searchRetry": "Erneut versuchen",
       "showMoreWorkers_one": "{{count}} weiteren Worker anzeigen",
       "showMoreWorkers_other": "{{count}} weitere Worker anzeigen",
@@ -32126,8 +32127,7 @@
         "label": "Nach Person filtern",
         "you": "Du",
         "everyone": "Alle"
-      },
-      "emptyHint": "Neue Chats, Automatisierungsläufe und ihre Worker erscheinen hier."
+      }
     },
     "needs": {
       "access": "{{person}} hat um Zugriff gebeten",
@@ -32214,7 +32214,6 @@
       "settingsFailed": "Die Bot-Einstellungen konnten nicht aktualisiert werden.",
       "turnedOff": "Bots deaktiviert",
       "turnOnAgain": "Unter „Einstellungen → Bots“ kannst du sie wieder aktivieren.",
-      "emptyCardDetail": "Vergib Aufgaben oder plane sie ein.",
       "skipHint": "Bots auf diesem Computer deaktivieren"
     },
     "errors": {

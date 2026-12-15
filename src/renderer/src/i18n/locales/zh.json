@@ -31639,6 +31639,7 @@
       "onHost": "在 {{host}} 上",
       "title": "聊天",
       "search": "搜索聊天和工作者",
+      "empty": "支线聊天、Slack 和 Linear 话题以及自动化运行都会显示在这里，并附带各自启动的工作者",
       "handedOverInline": "已移交",
       "fromClosedChatInline": "来自已关闭的聊天",
       "newTag": "新",
@@ -31670,8 +31671,7 @@
         "label": "按人员筛选",
         "you": "你",
         "everyone": "所有人"
-      },
-      "emptyHint": "新聊天、自动化运行及其工作者会显示在这里。"
+      }
     },
     "items": {
       "view": {
@@ -33401,7 +33401,6 @@
       "settingsFailed": "无法更新 bot 设置。",
       "turnedOff": "已停用 bot",
       "turnOnAgain": "可在“设置 → Bots”中重新启用。",
-      "emptyCardDetail": "分配任务或安排定时工作。",
       "skipHint": "在这台电脑上停用 bot"
     },
     "agentSwitch": {

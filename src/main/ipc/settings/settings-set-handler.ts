@@ -146,10 +146,13 @@ export async function handleSettingsSet(
     notifyListeners: true,
     originWebContentsId: event.sender.id
   }
+  // Skip and Undo report success only after the Bots preference reaches disk.
+  const botsToggle = 'botsEnabled' in sanitizedArgs && Object.keys(sanitizedArgs).length === 1
   const result = saveConsent
     ? await saveConsent(event.sender.id)
     : 'alwaysForceDeleteWorktrees' in sanitizedArgs ||
-        'alwaysForceDeletePreservedBranches' in sanitizedArgs
+        'alwaysForceDeletePreservedBranches' in sanitizedArgs ||
+        botsToggle
       ? await store.updateSettingsAndFlush(sanitizedArgs, updateOptions)
       : store.updateSettings(sanitizedArgs, updateOptions)
   if (args.theme) {

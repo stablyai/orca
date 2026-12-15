@@ -32947,6 +32947,7 @@
       "onHost": "en {{host}}",
       "title": "Chats",
       "search": "Buscar chats y trabajadores",
+      "empty": "Aquí aparecen los chats laterales, los hilos de Slack y Linear y las ejecuciones de automatizaciones, cada uno con los trabajadores que inicia.",
       "searchRetry": "Probar de nuevo",
       "showMoreWorkers_one": "Mostrar {{count}} trabajador más",
       "showMoreWorkers_other": "Mostrar {{count}} trabajadores más",
@@ -32976,8 +32977,7 @@
         "label": "Filtrar por persona",
         "you": "Tú",
         "everyone": "Todos"
-      },
-      "emptyHint": "Aquí verás los chats nuevos, las ejecuciones de automatizaciones y sus trabajadores."
+      }
     },
     "needs": {
       "access": "{{person}} pidió acceso",
@@ -33067,7 +33067,6 @@
       "settingsFailed": "No se pudieron actualizar los ajustes de los bots.",
       "turnedOff": "Bots desactivados",
       "turnOnAgain": "Vuelve a activarlos en Ajustes → Bots.",
-      "emptyCardDetail": "Asigna tareas o programa el trabajo.",
       "skipHint": "Desactivar los bots en este equipo"
     },
     "errors": {

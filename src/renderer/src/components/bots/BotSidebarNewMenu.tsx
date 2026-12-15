@@ -5,10 +5,10 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { MenuItemBlockedReason } from '@/components/ui/menu-item-blocked-reason'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { openBotShareLink } from './sharing/bot-share-receive-open'
@@ -34,6 +34,7 @@ export function BotSidebarNewMenu({
   const t = useTranslate()
   const newBotLabel = t('bots.section.newBot', 'New bot')
   const groupLabel = t('bots.groups.newGroup', 'New group')
+  const groupReasonId = React.useId()
   const newLabel = t('bots.section.new', 'New bot or group')
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
@@ -55,27 +56,34 @@ export function BotSidebarNewMenu({
           {newLabel}
         </TooltipContent>
       </Tooltip>
-      <DropdownMenuContent side="bottom" align="start" sideOffset={6} density="comfortable">
+      <DropdownMenuContent side="bottom" align="start" sideOffset={6}>
         <DropdownMenuItem onSelect={onNewBot}>
           <BotIcon />
           {newBotLabel}
         </DropdownMenuItem>
         {hideNewGroupWhenUnavailable && !canCreateGroup ? null : (
-          <MenuItemBlockedReason
-            label={groupLabel}
-            reason={
-              canCreateGroup
-                ? null
-                : t('bots.groups.needsTwo', 'Create at least two bots to start a group.')
-            }
-            side="right"
-            render={(blocked) => (
-              <DropdownMenuItem {...blocked} onSelect={onNewGroup}>
-                <Users />
-                {groupLabel}
-              </DropdownMenuItem>
-            )}
-          />
+          <>
+            <DropdownMenuItem
+              disabled={!canCreateGroup}
+              aria-describedby={canCreateGroup ? undefined : groupReasonId}
+              onSelect={onNewGroup}
+            >
+              <Users />
+              {groupLabel}
+            </DropdownMenuItem>
+            {!canCreateGroup ? (
+              <DropdownMenuLabel
+                id={groupReasonId}
+                variant="create"
+                inset
+                className="-mt-1.5 max-w-56"
+              >
+                <span className="text-balance">
+                  {t('bots.groups.needsTwo', 'Create at least two bots to start a group.')}
+                </span>
+              </DropdownMenuLabel>
+            ) : null}
+          </>
         )}
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => openBotTemplates()}>

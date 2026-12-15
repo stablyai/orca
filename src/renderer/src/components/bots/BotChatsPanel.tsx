@@ -52,7 +52,7 @@ import {
 
 const useBotChatSearch = createBotChatSearchHook({ useCallback, useEffect, useMemo, useState })
 
-const NOTE = 'px-2 py-1.5 text-xs text-muted-foreground [overflow-wrap:anywhere]'
+const NOTE = 'px-2 pt-1 text-2xs text-muted-foreground [overflow-wrap:anywhere]'
 const HEADING = 'px-2 pt-2.5 pb-1 text-xs font-medium text-muted-foreground'
 
 /** Activity's header, for a bot whose server is down: it says why the tab's actions are off. */
@@ -336,15 +336,12 @@ export function BotChatsTab({
               </>
             ) : null}
             {noMatch ? (
-              <div
-                role="status"
-                className="flex flex-col items-center gap-2 px-3 py-5 text-center text-xs text-muted-foreground"
-              >
-                <p>{t('bots.chats.noMatch', 'No chats or workers match.')}</p>
-                <Button variant="outline" size="xs" onClick={clearSearch}>
+              <p className={NOTE} role="status">
+                {t('bots.chats.noMatch', 'No chats or workers match.')}{' '}
+                <Button variant="link" size="inlineText" onClick={clearSearch}>
                   {clearLabel}
                 </Button>
-              </div>
+              </p>
             ) : null}
             {searchFailed ? (
               <p className={NOTE}>
@@ -361,11 +358,11 @@ export function BotChatsTab({
             !noneFromPick &&
             tree.state === 'ready' &&
             (onlyHome || chats.length === 0) ? (
-              <div className={cn(NOTE, onlyHome && 'pl-8')}>
+              <div className={NOTE}>
                 <p>
                   {t(
-                    'bots.chats.emptyHint',
-                    'New chats, automation runs, and their workers will appear here.'
+                    'bots.chats.empty',
+                    'Side chats, Slack and Linear threads and automation runs show up here, each with the workers it starts.'
                   )}
                 </p>
                 {!onlyHome && home && !offline && !bot.paused ? (
@@ -399,7 +396,7 @@ export function BotChatsTab({
                   : []
               }
               onFewer={!searching && steps > 0 ? () => setSteps(0) : null}
-              className="py-1 pr-2 pl-8 text-xs"
+              className="px-2 py-1 text-xs"
             />
           </fieldset>
         </div>

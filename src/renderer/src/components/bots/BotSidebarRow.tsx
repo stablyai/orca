@@ -240,12 +240,8 @@ export function BotSidebarRow({
                     <WorktreeTitleInlineRename
                       displayName={name}
                       showUnreadEmphasis={!isWindowMarker && isUnread}
-                      className={cn(
-                        'text-[13px] leading-5',
-                        !isWindowMarker &&
-                          !isUnread &&
-                          (dimmed ? 'text-muted-foreground' : 'font-medium')
-                      )}
+                      dimReadTitle={!isWindowMarker}
+                      className="text-[13px] leading-5"
                       editingClassName="flex-1"
                       onEditingChange={(editing) => {
                         setRenaming(editing)
