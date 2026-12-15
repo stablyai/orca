@@ -43,9 +43,11 @@ function auth(
 const open = (label: string) => fireEvent.keyDown(screen.getByLabelText(label), { key: 'Enter' })
 
 function renderRow(chat: AntigravityChatAuth, onSaved = vi.fn()) {
-  const props = { owner: { kind: 'local' } as const, auth: chat, onSaved }
-  render(<AntigravityChatAuthMethodRow {...props} indent />, { wrapper: TooltipProvider })
-  return onSaved
+  const row = (auth: AntigravityChatAuth) => (
+    <AntigravityChatAuthMethodRow owner={{ kind: 'local' }} auth={auth} onSaved={onSaved} indent />
+  )
+  const { rerender } = render(row(chat), { wrapper: TooltipProvider })
+  return Object.assign(onSaved, { show: (next: AntigravityChatAuth) => rerender(row(next)) })
 }
 
 it('lists only the methods the host supports, Google first, and opens the picked one', async () => {
@@ -81,8 +83,7 @@ it('shows a key method as a row with no Switch or Active tag, and switches back 
   open('More actions for Gemini API key')
   await act(async () => fireEvent.click(screen.getByText('Use Google account instead')))
   expect(screen.getByText('Switch failed')).toBeTruthy()
-  open('More actions for Gemini API key')
-  fireEvent.click(screen.getByText('Replace key…'))
+  onSaved.show({ ...chat, config: { method: 'agent-platform' } })
   expect(screen.queryByText('Switch failed')).toBeNull()
 })
 

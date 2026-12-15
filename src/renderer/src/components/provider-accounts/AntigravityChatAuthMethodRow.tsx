@@ -32,8 +32,10 @@ export function AntigravityChatAuthMethodRow({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  // A failed switch belongs to the method it failed on; any later save or read replaces it.
+  const [failed, setError] = useState<{ on: unknown; message: string } | null>(null)
   const config = auth.config
+  const error = failed?.on === config ? failed.message : null
   if (auth.editing) {
     return (
       <AntigravityChatAuthMethodForm
@@ -79,7 +81,8 @@ export function AntigravityChatAuthMethodRow({
     setError(null)
     auth.save({ method: 'oauth-personal' }).then(
       (current) => current && onSaved(),
-      (cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause))
+      (cause: unknown) =>
+        setError({ on: config, message: cause instanceof Error ? cause.message : String(cause) })
     )
   }
   const moreLabel = t('accounts.rowMenu.moreActionsFor', 'More actions for {{label}}', {
@@ -121,12 +124,7 @@ export function AntigravityChatAuthMethodRow({
             )}
           </Tooltip>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem
-              onSelect={() => {
-                setError(null)
-                auth.edit(method)
-              }}
-            >
+            <DropdownMenuItem onSelect={() => auth.edit(method)}>
               {method === 'gemini-api-key'
                 ? t('accounts.antigravity.replaceKeyMenu', 'Replace key…')
                 : t('accounts.antigravity.editSettingsMenu', 'Edit settings…')}
