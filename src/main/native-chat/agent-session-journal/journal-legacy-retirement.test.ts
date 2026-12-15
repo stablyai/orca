@@ -110,7 +110,7 @@ it('keeps the original whenever the store cannot prove it holds all of it', asyn
   await initializeJournalDomainDatabase(unrecorded.root)
   await unrecorded.launch().run()
   expect(companions(unrecorded.filename)).toContain(unrecorded.filename)
-  expect(String(unrecorded.errors.at(-1))).toContain('history this store lacks')
+  expect(unrecorded.errors.at(-1)).toMatchObject({ reason: 'source-history' })
 })
 
 it('after a downgrade to an older Orca, the re-upgrade takes its new chat and then retires that journal too', async () => {
@@ -249,7 +249,7 @@ it('keeps the original version of what both sides changed, then retires, with no
   expect(after.value).not.toBe(kept.value)
   expect(after.identity).toBe(kept.identity)
 
-  // Text an older Orca queued in a converted chat it no longer records is kept the same way.
+  // Text an older Orca queued in a converted chat it no longer records stays in the original.
   const unrecordedQueued = await profile()
   await unrecordedQueued.convert('unopened')
   const legacy = new Database(unrecordedQueued.filename)
@@ -258,10 +258,13 @@ it('keeps the original version of what both sides changed, then retires, with no
   queue(unrecordedQueued.filename, 'unopened', 'queued in an unrecorded chat')
   await initializeJournalDomainDatabase(unrecordedQueued.root)
   await unrecordedQueued.launch().run()
-  expect(existsSync(unrecordedQueued.filename)).toBe(false)
-  expect(JSON.stringify(original(unrecordedQueued.db, 'unopened').queued)).toContain(
-    'queued in an unrecorded chat'
-  )
+  expect(companions(unrecordedQueued.filename)).toContain(unrecordedQueued.filename)
+  expect(
+    unrecordedQueued
+      .source()
+      .prepare("SELECT body_json FROM queued_messages WHERE session_id='unopened'")
+      .get()?.body_json
+  ).toContain('queued in an unrecorded chat')
 
   // A later retirement of a restored original keeps its own version beside the first one.
   olderOrcaChat(queued.filename, 'unopened')
