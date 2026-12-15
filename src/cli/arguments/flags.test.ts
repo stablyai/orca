@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { getOptionalMouseButtonFlag } from './flags'
+import { getOptionalImageFormatFlag, getOptionalMouseButtonFlag } from './flags'
+
+describe('getOptionalImageFormatFlag', () => {
+  it.each(['format', 'screenshot-format'])(
+    'rejects an empty --%s instead of defaulting to png',
+    (name) => {
+      expect(() => getOptionalImageFormatFlag(new Map([[name, '']]), name)).toThrow(
+        `--${name} must be png or jpeg`
+      )
+    }
+  )
+})
 
 describe('getOptionalMouseButtonFlag', () => {
   it('lowercases a known button', () => {
