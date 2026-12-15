@@ -13,6 +13,7 @@ import {
   subscribeToBotChanges
 } from '@/lib/bot-catalog-snapshot'
 import {
+  botPreviewFaceRing,
   botPreviewFacts,
   botPreviewSignal,
   rankBotsForPreview,
@@ -34,7 +35,7 @@ import { openBotHomePanelFromSidebar } from './BotRow'
 import { BotRowContextMenuContent } from './BotRowContextMenu'
 import { botErrorMessage } from './bot-presentation'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
-import { BotPreviewEdge, BotPreviewPip } from './bot-preview-indicators'
+import { BotPreviewEdge, BotPreviewWorkingRing } from './bot-preview-indicators'
 import type { BotHomeWorkersEntry } from './use-bot-sidebar-arrangement'
 import type { WorktreeStatus } from '../../../../shared/worktree/row-display/worktree-status-rollup'
 import {
@@ -94,11 +95,13 @@ export function useBotPreviewFacts(
 }
 
 type Facts = ReturnType<typeof useBotPreviewFacts>[number]
+
 function label(fact: Facts, t: Translate): string {
+  const ring = botPreviewFaceRing(fact)
   const status =
-    botPreviewSignal(fact) === 'attention'
+    ring === 'attention'
       ? t('sidebar.cardSlot.needsYou', 'Needs you')
-      : fact.status === 'working' || fact.status === 'monitoring'
+      : ring === 'working'
         ? t('sidebar.cardSlot.working', 'Working')
         : fact.paused
           ? t('bots.row.paused', 'Paused')
@@ -115,6 +118,9 @@ const FACE_CLASS_NAME =
 // The gap sits inside the face so the ring adds only 1.5px per side: neighbors 4px apart stay 1px clear.
 const ATTENTION_RING_CLASS_NAME =
   'ring-0 after:pointer-events-none after:absolute after:inset-0 after:rounded-full after:shadow-[inset_0_0_0_1px_var(--gap),0_0_0_1.5px_var(--color-status-warning-text)]'
+
+const WORKING_RING_CLASS_NAME =
+  'ring-0 after:pointer-events-none after:absolute after:inset-0 after:rounded-full after:shadow-[inset_0_0_0_1px_var(--gap)]'
 
 export function BotCollapsedPreview({
   facts,
@@ -173,8 +179,6 @@ export function BotCollapsedPreview({
     after,
     firstVisible,
     endVisible,
-    firstFull,
-    endFull,
     syncWindow,
     revealAvatar,
     pageBots
@@ -257,7 +261,8 @@ export function BotCollapsedPreview({
         >
           <span className="relative block h-full" style={{ width: totalWidth }}>
             {renderedIndexes.map((index) => {
-              const { fact, key, signal } = ordered[index]!
+              const { fact, key } = ordered[index]!
+              const ring = botPreviewFaceRing(fact)
               const isCurrent = index === currentIndex
               const cardOpen = key === openCardKey && openMenuKey === null
               return (
@@ -288,9 +293,11 @@ export function BotCollapsedPreview({
                           aria-current={isCurrent || undefined}
                           className={cn(
                             FACE_CLASS_NAME,
-                            signal === 'attention'
+                            ring !== null
                               ? cn(
-                                  ATTENTION_RING_CLASS_NAME,
+                                  ring === 'attention'
+                                    ? ATTENTION_RING_CLASS_NAME
+                                    : WORKING_RING_CLASS_NAME,
                                   isCurrent
                                     ? 'after:[--gap:var(--color-sidebar-foreground)]'
                                     : 'after:[--gap:var(--color-worktree-sidebar)]'
@@ -312,9 +319,7 @@ export function BotCollapsedPreview({
                           onContextMenu={() => setOpenCardKey(null)}
                         >
                           <BotAvatar bot={fact.bot} className="size-5 rounded-full text-2xs" />
-                          {index >= firstFull && index < endFull ? (
-                            <BotPreviewPip signal={signal} />
-                          ) : null}
+                          {ring === 'working' ? <BotPreviewWorkingRing /> : null}
                         </button>
                       </ContextMenuTrigger>
                     }

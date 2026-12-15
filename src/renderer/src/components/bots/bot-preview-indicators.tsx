@@ -1,8 +1,10 @@
+import React from 'react'
 import { ChevronLeft, ChevronRight, CircleDashed } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
+import { handleSpinnerAnimationStart } from '@/components/ui/shared-animation-clock'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
 import type { BotPreviewSignal } from '../../../../shared/bots/bot-collapsed-preview'
 
 export function BotPreviewEdge({
@@ -51,7 +53,14 @@ export function BotPreviewEdge({
           onClick={(event) => onPage(direction, event.detail === 0)}
         >
           <Chevron aria-hidden className="size-2.5" />
-          <BotPreviewPip signal={signal} onEdge />
+          {signal === 'working' ? (
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute right-0 -bottom-1 z-10 flex size-3 items-center justify-center rounded-full bg-worktree-sidebar"
+            >
+              <CircleDashed aria-hidden className="size-2.5 text-agent-working" />
+            </span>
+          ) : null}
         </button>
       </TooltipTrigger>
       <TooltipContent side="bottom">{accessibleLabel}</TooltipContent>
@@ -59,30 +68,60 @@ export function BotPreviewEdge({
   )
 }
 
-export function BotPreviewPip({
-  signal,
-  onEdge = false
-}: {
-  signal: BotPreviewSignal
-  onEdge?: boolean
-}) {
-  // Only working draws a pip; attention uses the face's ring and unread stays in labels/ordering.
-  if (signal !== 'working') {
-    return null
+/** Spinning 1.5px yellow circular border matching the folded face attention ring's radius and palette.
+ *  Rotates an HTML span on the shared compositor clock inside a non-rotating clip frame so diagonal
+ *  rotation corners never expand the horizontal track's scrollable overflow. */
+export const BotPreviewWorkingRing = React.memo(
+  function BotPreviewWorkingRing(): React.JSX.Element {
+    return (
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute -inset-0.5 block overflow-clip text-status-warning-text"
+      >
+        <span
+          ref={observeOffscreenAnimation}
+          onAnimationStart={handleSpinnerAnimationStart}
+          className="agent-working-spinner block size-full"
+        >
+          <svg viewBox="0 0 24 24" className="block size-full -rotate-90" aria-hidden="true">
+            <circle
+              cx="12"
+              cy="12"
+              r="10.75"
+              fill="none"
+              stroke="currentColor"
+              strokeOpacity={0.25}
+              strokeWidth={1.5}
+              className="motion-reduce:hidden"
+            />
+            <circle
+              cx="12"
+              cy="12"
+              r="10.75"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.5}
+              strokeLinecap="round"
+              pathLength={100}
+              strokeDasharray="34 100"
+              className="motion-reduce:hidden"
+            />
+            {/* Dashed static ring under reduced motion so working stays distinct from the solid attention border. */}
+            <circle
+              cx="12"
+              cy="12"
+              r="10.75"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.5}
+              strokeLinecap="round"
+              pathLength={100}
+              strokeDasharray="8 8.6667"
+              className="motion-safe:hidden"
+            />
+          </svg>
+        </span>
+      </span>
+    )
   }
-  return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        'pointer-events-none absolute z-10 flex size-3 items-center justify-center rounded-full',
-        onEdge ? 'right-0 -bottom-1 bg-worktree-sidebar' : '-right-1 -bottom-1 bg-sidebar'
-      )}
-    >
-      {onEdge ? (
-        <CircleDashed aria-hidden className="size-2.5 text-agent-working" />
-      ) : (
-        <AgentWorkingSpinner size={10} />
-      )}
-    </span>
-  )
-}
+)

@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 
 import { renderHook } from '@testing-library/react'
-import { expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { stampBotHostEntries } from '@/lib/bot-catalog-host-entry'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
+import { botPreviewFaceRing } from '../../../../shared/bots/bot-collapsed-preview'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
 import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
@@ -55,4 +56,34 @@ it("ranks a down host's bot as quiet while its folded face keeps the last known 
     { status: 'working', attention: false, unread: true },
     { status: 'working', attention: false, unread: false }
   ])
+})
+
+describe('botPreviewFaceRing precedence', () => {
+  it('resolves attention over working, keeps working when unread, and returns null when idle', () => {
+    expect(botPreviewFaceRing({ status: 'inactive', unread: false, paused: false })).toBeNull()
+    expect(botPreviewFaceRing({ status: 'inactive', unread: true, paused: false })).toBeNull()
+    expect(botPreviewFaceRing({ status: 'inactive', unread: false, paused: true })).toBeNull()
+
+    expect(botPreviewFaceRing({ status: 'working', unread: false, paused: false })).toBe('working')
+    expect(botPreviewFaceRing({ status: 'monitoring', unread: false, paused: false })).toBe(
+      'working'
+    )
+    expect(botPreviewFaceRing({ status: 'working', unread: true, paused: false })).toBe('working')
+
+    expect(
+      botPreviewFaceRing({ status: 'permission', attention: false, unread: false, paused: false })
+    ).toBe('attention')
+    expect(
+      botPreviewFaceRing({ status: 'failed', attention: false, unread: false, paused: false })
+    ).toBe('attention')
+    expect(
+      botPreviewFaceRing({ status: 'unconfirmed', attention: false, unread: false, paused: false })
+    ).toBe('attention')
+    expect(
+      botPreviewFaceRing({ status: 'working', attention: true, unread: false, paused: false })
+    ).toBe('attention')
+    expect(
+      botPreviewFaceRing({ status: 'monitoring', attention: true, unread: true, paused: false })
+    ).toBe('attention')
+  })
 })

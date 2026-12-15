@@ -8,6 +8,7 @@ export type BotPreviewFacts = {
   attention?: boolean
 }
 export type BotPreviewSignal = 'attention' | 'unread' | 'working' | null
+export type BotFaceRing = 'attention' | 'working' | null
 
 export function botPreviewSignal(bot: BotPreviewFacts): BotPreviewSignal {
   if (bot.attention || botStatusNeedsAttention(bot.status)) {
@@ -15,6 +16,14 @@ export function botPreviewSignal(bot: BotPreviewFacts): BotPreviewSignal {
   }
   if (bot.unread) {
     return 'unread'
+  }
+  return bot.status === 'working' || bot.status === 'monitoring' ? 'working' : null
+}
+
+/** Visual ring state on a folded bot face: attention outranks working, and unread never hides working. */
+export function botPreviewFaceRing(bot: BotPreviewFacts): BotFaceRing {
+  if (botPreviewSignal(bot) === 'attention') {
+    return 'attention'
   }
   return bot.status === 'working' || bot.status === 'monitoring' ? 'working' : null
 }
