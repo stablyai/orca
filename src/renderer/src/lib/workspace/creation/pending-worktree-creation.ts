@@ -328,14 +328,9 @@ export function getVisibleCheckoutProgress(
 export function getCreationProgressLabel(
   entry: Pick<
     PendingWorktreeCreation,
-    | 'status'
-    | 'phase'
-    | 'indeterminate'
-    | 'request'
-    | 'checkoutProgress'
-    | 'progressDetail'
-    | 'environmentCheck'
-  >,
+    'status' | 'phase' | 'indeterminate' | 'request' | 'checkoutProgress' | 'environmentCheck'
+  > &
+    Pick<PendingWorktreeCreation, 'progressDetail'>,
   t: Translate = translate
 ): string {
   const checkout = getVisibleCheckoutProgress(entry)

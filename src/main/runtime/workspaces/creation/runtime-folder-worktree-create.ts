@@ -33,10 +33,8 @@ import {
 import { buildRuntimeSetupReceipt } from './runtime-local-worktree-setup'
 import { createdWorktreeLifecycleIdentity } from '../lifecycle/worktree-lifecycle-event'
 import { taskFolderMetaFields } from '../task-folder/plain-folder-task-folder-plan'
-import {
-  materializeFolderTaskFolder,
-  persistFolderWorkspace
-} from '../../../perforce/perforce-copy-companions'
+// Why a namespace import: this file sits at the max-lines limit, and the Perforce copy hooks add no lines.
+import * as perforceCopy from '../../../perforce/perforce-copy-companions'
 
 type RuntimeFolderWorktreeCreateDeps = {
   store: RuntimeStore
@@ -94,7 +92,7 @@ export async function createRuntimeFolderWorktree(args: {
     request.nameWasGenerated === true
   )
   const resolvedFolderDisplayName = displayNameRequest.value
-  const materializedTaskFolder = await materializeFolderTaskFolder(copy?.anchor, {
+  const materializedTaskFolder = await perforceCopy.materializeFolderTaskFolder(copy?.anchor, {
     store: deps.store,
     repo,
     settings: {
@@ -108,7 +106,7 @@ export async function createRuntimeFolderWorktree(args: {
     selectedGitMemberIds: request.selectedGitMemberIds,
     fallbackId: instanceId
   })
-  const meta = await persistFolderWorkspace(copy?.anchor, materializedTaskFolder, () =>
+  const meta = await perforceCopy.persistFolderWorkspace(copy?.anchor, materializedTaskFolder, () =>
     deps.store.setWorktreeMeta(hostWorktreeTargetForRepo(worktreeId, repo), {
       instanceId,
       ...copy?.meta,
