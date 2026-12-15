@@ -1,6 +1,6 @@
 // Cross-host `@` bot discovery on mobile: outbound relayed servers when viewing a paired computer,
 // and paired client hosts when viewing a relayed or directly-paired server. Zero work while `@` is closed.
-import { useEffect, useMemo, useState } from 'react'
+import { useContext, useEffect, useMemo, useState } from 'react'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import { botTemplateText } from '../../../src/shared/bots/bot-template-text'
 import { useOptionalHostProtocolGates } from '../components/host-connection/host-protocol-gates-context'
@@ -11,7 +11,8 @@ import { useOptionalRpcClientContext } from '../transport/connection/client-cont
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { relaysToServers } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import { useRelayHosts } from '../worktree/execution-hosts/relay-hosts-feed'
-import { botRoster } from './bot-group-operations'
+import { WorkspaceServerContext } from '../worktree/execution-hosts/workspace-server-context'
+import { readHostBotPurposes } from './use-bot-purposes'
 import { mobileBotAvatarSource } from './host-bot-row-facts'
 import { hasHostBotsEntry, useHostBotsEntries } from './host-bot-store'
 import { hostBotsKey, readHostBots } from './host-bots-read'
@@ -46,26 +47,15 @@ async function fetchCrossHostPurposes(
 ): Promise<ReadonlyMap<string, ReadonlyMap<string, string>>> {
   const settled = await Promise.all(
     [...targets.entries()].map(async ([targetKey, targetClient]) => {
-      try {
-        const { bots: roster } = botRoster.interpret(
-          await botRoster.request(targetClient, { withoutChats: true })
-        )
-        return [
-          targetKey,
-          new Map(roster.flatMap((b) => (b.specialty ? [[b.id, b.specialty] as const] : [])))
-        ] as const
-      } catch {
-        return [targetKey, null] as const
-      }
+      const purposes = await readHostBotPurposes(targetClient).catch(() => null)
+      return [targetKey, purposes] as const
     })
   )
-  const map = new Map<string, ReadonlyMap<string, string>>()
-  for (const [targetKey, purposes] of settled) {
-    if (purposes && purposes.size > 0) {
-      map.set(targetKey, purposes)
-    }
-  }
-  return map
+  return new Map(
+    settled.filter((entry): entry is [string, ReadonlyMap<string, string>] =>
+      Boolean(entry[1]?.size)
+    )
+  )
 }
 
 export function useMobilePairedServerMentions(input: {
@@ -82,9 +72,12 @@ export function useMobilePairedServerMentions(input: {
     ? executionHost.slice('runtime:'.length)
     : null
   const rpcContext = useOptionalRpcClientContext()
-  const hostCapabilities = useOptionalHostProtocolGates()?.hostCapabilities ?? NO_CAPABILITIES
+  const workspaceServer = useContext(WorkspaceServerContext)
+  const hostGates = useOptionalHostProtocolGates()
+  const desktopCapabilities =
+    workspaceServer?.desktopCapabilities ?? hostGates?.hostCapabilities ?? NO_CAPABILITIES
   const t = useMobileTranslation()
-  const allHostBots = useHostBotsEntries()
+  const allHostBots = useHostBotsEntries(active)
 
   const pairedClient = useMemo(() => {
     if (!pairedHostId) {
@@ -100,8 +93,8 @@ export function useMobilePairedServerMentions(input: {
   }, [pairedHostId, activeEnvId, client, rpcContext])
 
   const wantRelays =
-    active && pairedClient !== null && relaysToServers(pairedClient, hostCapabilities)
-  const relayHosts = useRelayHosts(wantRelays ? pairedClient : null, hostCapabilities, 'all')
+    active && pairedClient !== null && relaysToServers(pairedClient, desktopCapabilities)
+  const relayHosts = useRelayHosts(wantRelays ? pairedClient : null, desktopCapabilities, 'all')
 
   const [discovery, setDiscovery] = useState<DiscoveryState>(EMPTY_DISCOVERY)
 

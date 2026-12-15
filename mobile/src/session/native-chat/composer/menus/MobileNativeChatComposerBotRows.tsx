@@ -28,7 +28,11 @@ export function MobileNativeChatComposerBotRow({
   const { bot } = row
   switch (row.kind) {
     case 'bot': {
-      const pausedLabel = bot.paused ? t('bots.chat.mentionPaused', 'Paused') : null
+      const statusLabel = bot.paused
+        ? t('bots.chat.mentionPaused', 'Paused')
+        : bot.hostOffline
+          ? t('bots.list.offline', 'Offline')
+          : null
       const ownNote =
         !bot.paused && bot.own ? t('bots.chat.mentionOwnChats', 'Your other chats') : null
       const hostA11y = bot.hostLabel
@@ -38,7 +42,7 @@ export function MobileNativeChatComposerBotRow({
             })
           : bot.hostLabel
         : null
-      const accessibilityLabel = [bot.name, hostA11y, pausedLabel ?? ownNote]
+      const accessibilityLabel = [bot.name, hostA11y, bot.paused ? statusLabel : ownNote]
         .filter(Boolean)
         .join(', ')
       const dimmed = bot.paused || Boolean(bot.hostOffline)
@@ -71,9 +75,9 @@ export function MobileNativeChatComposerBotRow({
                 </Text>
               ) : null}
             </View>
-            {pausedLabel ? (
-              <Text style={styles.pausedLabel} numberOfLines={1}>
-                {pausedLabel}
+            {statusLabel ? (
+              <Text style={styles.statusLabel} numberOfLines={1}>
+                {statusLabel}
               </Text>
             ) : null}
           </Pressable>
@@ -242,7 +246,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexShrink: 1,
     minWidth: 0
   },
-  pausedLabel: {
+  statusLabel: {
     ...type.rowSubtitle,
     color: colors.textMuted,
     flexShrink: 0

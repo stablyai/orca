@@ -52,19 +52,15 @@ export function fingerprintPublicKeyB64(publicKeyB64: string): string | null {
   }
   try {
     const binary = atob(publicKeyB64)
-    if (binary.length === 0) {
+    if (!binary.length) {
       return null
     }
-    const bytes = new Uint8Array(binary.length)
-    for (let i = 0; i < binary.length; i += 1) {
-      bytes[i] = binary.charCodeAt(i)
-    }
+    const bytes = Uint8Array.from(binary, (ch) => ch.charCodeAt(0))
     const digest = sha256(bytes)
-    let out = ''
-    for (const byte of digest) {
-      out += String.fromCharCode(byte)
-    }
-    return btoa(out).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+    return btoa(String.fromCharCode(...digest))
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=+$/, '')
   } catch {
     return null
   }
@@ -111,13 +107,7 @@ export async function readHostPairing(
 
   const promise = (async (): Promise<PairingCacheEntry | null> => {
     const [statusHalf, serversHalf] = await Promise.allSettled([
-      readHostStatusReply(client).then((reply) => {
-        const status = decodeHostStatusReply(reply)?.status ?? null
-        return {
-          installationId: status?.hostDescriptor?.installationId ?? null,
-          machineName: status?.machineName ?? null
-        }
-      }),
+      readHostStatusReply(client).then((reply) => decodeHostStatusReply(reply)?.status ?? null),
       pairedServerAsksServersRead.request(client).then((reply) => {
         if (!reply.ok && reply.error?.code === 'method_not_found') {
           return []
@@ -126,24 +116,24 @@ export async function readHostPairing(
         return interpreted.accepted ? interpreted.value.servers : null
       })
     ])
-    const serversOk = serversHalf.status === 'fulfilled' && serversHalf.value !== null
-    if (statusHalf.status === 'rejected' && !serversOk) {
+    const servers = serversHalf.status === 'fulfilled' ? serversHalf.value : null
+    if (statusHalf.status === 'rejected' && servers === null) {
       return cached ?? null
     }
+    const status = statusHalf.status === 'fulfilled' ? statusHalf.value : null
     const read: PairedServerHostRead = {
       installationId:
         statusHalf.status === 'fulfilled'
-          ? statusHalf.value.installationId
+          ? (status?.hostDescriptor?.installationId ?? null)
           : (cached?.read.installationId ?? null),
-      servers: serversOk ? serversHalf.value : (cached?.read.servers ?? [])
+      servers: servers ?? cached?.read.servers ?? []
     }
-    const machineName =
-      statusHalf.status === 'fulfilled'
-        ? statusHalf.value.machineName
-        : (cached?.machineName ?? null)
     const entry: PairingCacheEntry = {
       read,
-      machineName,
+      machineName:
+        statusHalf.status === 'fulfilled'
+          ? (status?.machineName ?? null)
+          : (cached?.machineName ?? null),
       at: Date.now(),
       epoch,
       hasUnknownSupport: read.servers.some((server) => server.supported === null)

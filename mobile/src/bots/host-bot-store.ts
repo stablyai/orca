@@ -32,6 +32,7 @@ function notify(): void {
 
 const readEntriesSnapshot = (): ReadonlyMap<string, HostBotsEntry> => entriesSnapshot
 const readEmptyEntriesSnapshot = (): ReadonlyMap<string, HostBotsEntry> => EMPTY_ENTRIES
+const subscribeNothing = (): (() => void) => () => {}
 
 function subscribe(listener: () => void): () => void {
   listeners.add(listener)
@@ -117,9 +118,13 @@ export function useHostBotsEntry(key: string | null): HostBotsEntry | null {
   )
 }
 
-/** Cached snapshot of every listed host's bots, keeping referential equality between publishes. */
-export function useHostBotsEntries(): ReadonlyMap<string, HostBotsEntry> {
-  return useSyncExternalStore(subscribe, readEntriesSnapshot, readEmptyEntriesSnapshot)
+/** Cached snapshot of every listed host's bots; skips subscription while `enabled` is false. */
+export function useHostBotsEntries(enabled = true): ReadonlyMap<string, HostBotsEntry> {
+  return useSyncExternalStore(
+    enabled ? subscribe : subscribeNothing,
+    enabled ? readEntriesSnapshot : readEmptyEntriesSnapshot,
+    readEmptyEntriesSnapshot
+  )
 }
 
 function botById(botId: string): PhoneBot | null {

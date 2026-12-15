@@ -137,7 +137,9 @@ function mountHook(initial: {
   executionHost?: ExecutionHostId
 }) {
   let latest: readonly MentionBot[] = []
+  let renders = 0
   function Probe(props: typeof initial) {
+    renders += 1
     latest = useMobilePairedServerMentions(props)
     return null
   }
@@ -146,6 +148,7 @@ function mountHook(initial: {
   })
   return {
     value: () => latest,
+    renders: () => renders,
     update: (next: typeof initial) => {
       act(() => {
         renderer?.update(createElement(Probe, next))
@@ -229,6 +232,16 @@ describe('useMobilePairedServerMentions', () => {
     expect(calls).toEqual([])
     expect(mockState.relayHostsHookCalls).toEqual([null])
     expect(mounted.value()).toEqual([])
+
+    // Publishing host-bot updates while `@` is closed must not trigger a re-render.
+    const rendersBeforePublish = mounted.renders()
+    act(() => {
+      publishHostBots(hostBotsKey('other-host', 'local'), {
+        bots: [makePhoneBot('unrelated', 'Unrelated')],
+        hideBotCreated: false
+      })
+    })
+    expect(mounted.renders()).toBe(rendersBeforePublish)
 
     mounted.update({
       open: true,
