@@ -21,6 +21,7 @@ import { useAppStore } from '@/store'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import type { Bot } from '../../../../shared/bot-types'
+import { agentVerdictDisplayMark } from '../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
@@ -36,6 +37,7 @@ import {
   useWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useBotHomeFeedAgentStatusEntries } from './bot-feed-home-status'
+import { foldBotStatus, type BotRowStatus } from '../../../../shared/bots/bot-row-status'
 import { useBotHomeStatus } from './use-bot-home-status'
 import {
   botRowLimit,
@@ -54,7 +56,14 @@ export function useBotRowLine(
   home: FolderWorkspace,
   needsYou?: number,
   options?: { readonly skipHostReads?: boolean }
-): { line: BotRowLine | null; limit: BotRowLimit | null; now: number; needsYou: boolean } {
+): {
+  line: BotRowLine | null
+  limit: BotRowLimit | null
+  now: number
+  needsYou: boolean
+  status: BotRowStatus
+  homeWorking: boolean
+} {
   const skipHostReads = options?.skipHostReads === true
   const t = useTranslate()
   const links = home.externalConversations ?? NO_LINKS
@@ -137,7 +146,20 @@ export function useBotRowLine(
   const now = useNow(60_000)
   const rows = useMemo(() => buildWorktreeAgentRows({ tabs: [], entries, now }), [entries, now])
   // Its home's own status also reads terminal pane titles, which `rows` (built without tabs) misses.
-  const homeStatus = useBotHomeStatus(bot, folderWorkspaceKey(home.id), { skipHostReads })
+  const homeStatus = useBotHomeStatus(bot, homeWorkspaceId, { skipHostReads })
+  const activity = foldBotStatus(homeStatus, bot.paused)
+  const status = pairedServerAsk && !bot.paused ? 'permission' : activity
+  // A Home permission badge can mask live work in a different session.
+  const homeWorking =
+    activity === 'working' ||
+    (activity === 'permission' &&
+      rows.some(
+        (row) =>
+          row.rowSource !== 'subagent' &&
+          row.state === 'working' &&
+          !row.entry.sessionBoundary &&
+          agentVerdictDisplayMark(row.entry) === null
+      ))
   // The panel, tab badge or toggle's count when one is mounted for the bot; else the rows' own asks
   // plus the items its host's list counted. Neither starts a read.
   const published = usePublishedBotNeedsYou(bot)
@@ -186,7 +208,7 @@ export function useBotRowLine(
     t
   )
   const limit = botRowLimit(stop, line, busy, bot.chatSessionId, t)
-  return { line, limit, now, needsYou: hasNeedsYou }
+  return { line, limit, now, needsYou: hasNeedsYou, status, homeWorking }
 }
 
 /** How long ago the line's activity was, shown on the row's first line. */

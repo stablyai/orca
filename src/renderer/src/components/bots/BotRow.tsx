@@ -94,7 +94,7 @@ export function BotRow({
     'botSidebarView',
     (view) => view.highlightWorkingBots === true
   )
-  const working = details.activity === 'working' || (fold?.folded && fold.counts.working > 0)
+  const working = details.homeWorking || (fold?.folded && fold.counts.working > 0)
   const live = fold?.folded ? botFoldLiveStatus(fold.counts) : null
   // A folded workspace's ask keeps the strip even while the bot itself works.
   const mark = live === 'permission' ? live : !offline && status === 'working' ? 'working' : live
