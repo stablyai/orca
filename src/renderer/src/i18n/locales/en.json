@@ -30073,7 +30073,9 @@
     "openAsTerminal": "Open as terminal",
     "openIn": "Open in",
     "surfaceChat": "Chat",
-    "surfaceTerminal": "Terminal"
+    "surfaceTerminal": "Terminal",
+    "codexProfile": "Profile",
+    "codexNoProfile": "No profile"
   },
   "automations": {
     "externalManagers": {

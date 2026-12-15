@@ -2358,6 +2358,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'plugins.update': PluginUpdateParams,
   'preflight.agentModels': PreflightAgentModels,
   'preflight.check': PreflightCheck,
+  'preflight.codexProfiles': PreflightAgentDetection,
   'preflight.detectAgents': PreflightProjectAgentDetection,
   'preflight.detectRemoteAgents': PreflightDetectRemoteAgents,
   'preflight.detectRemoteWindowsTerminalCapabilities':

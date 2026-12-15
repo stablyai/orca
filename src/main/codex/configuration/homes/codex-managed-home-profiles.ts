@@ -1,5 +1,5 @@
 import { readdirSync } from 'node:fs'
-import { stat } from 'node:fs/promises'
+import { readdir, stat } from 'node:fs/promises'
 import {
   codexProfileMissingMessage,
   codexProfileNameFromFileName
@@ -31,6 +31,15 @@ export function syncCodexProfilesAndRules(
 
 export function isCodexProfileFile(fileName: string): boolean {
   return codexProfileNameFromFileName(fileName) !== null
+}
+
+/** The profiles `codex --profile` can start from this Codex home, sorted; none when unreadable. */
+export async function listCodexProfileNames(homePath: string): Promise<string[]> {
+  const fileNames = await readdir(homePath).catch(() => [])
+  return fileNames
+    .map(codexProfileNameFromFileName)
+    .filter((name): name is string => name !== null)
+    .sort()
 }
 
 /** Refuses a profile path that is not a regular file. It checks with stat, so a FIFO is never opened
