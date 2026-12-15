@@ -1,8 +1,8 @@
-import { useTranslation } from 'react-i18next'
 import { ModalBoundary, OverlayBoundary } from './root-surfaces/app-root-surface-boundaries'
 import { OnboardingLanguageLoading } from '../components/onboarding/OnboardingLanguageLoading'
 import { useLanguageReadiness } from '../i18n/language-readiness'
 import { memo, Suspense } from 'react'
+import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { createPortal } from 'react-dom'
 import { useTranslate } from '@/i18n/use-translate'
 import { RecoverableRenderErrorBoundary } from '../components/error-boundaries/RecoverableRenderErrorBoundary'
@@ -10,10 +10,12 @@ import { CrashReportDialog } from '../components/crash-report/CrashReportDialog'
 import { MarkdownTemplatePicker } from '../components/editor/markdown/documents/MarkdownTemplatePicker'
 import RecentTabSwitcher from '../components/tab-bar/recent-switcher/RecentTabSwitcher'
 import { SkillFreshnessUpdateDialogHost } from '../components/skills/freshness/SkillFreshnessUpdateDialogHost'
-import { StarNagAgentValueMomentObserver } from '../components/star-nag/StarNagAgentValueMomentObserver'
+import {
+  SecondaryStarNagRunObserver,
+  StarNagAgentValueMomentObserver
+} from '../components/star-nag/StarNagAgentValueMomentObserver'
 import { NativeChatResumeToasts } from '../components/native-chat-recovery/toast/NativeChatResumeToastHost'
 import { McpStaleTerminalsStartupOffer } from '../components/settings/mcp-servers/McpStaleTerminalsStartupOffer'
-import { StarNagToastHost } from '../components/star-nag/StarNagToastHost'
 import { LanguagePackDiscoveryHost } from '../components/languages/LanguagePackDiscoveryHost'
 import { PluginInstallTrustDialogHost } from '../components/plugins/dialogs/PluginInstallTrustDialogHost'
 import { TelemetryFirstLaunchSurface } from '../components/onboarding/telemetry/TelemetryFirstLaunchSurface'
@@ -24,27 +26,23 @@ import { AgentCliUpdateFailedDialogHost } from '../components/agent-cli-update/A
 import { OrcaYamlTrustDialogHost } from '../components/sidebar/workspace-creation/hook-trust/OrcaYamlTrustDialogHost'
 import { MacosUpdateRequirementHost } from '../components/macos-update-requirement/MacosUpdateRequirementHost'
 import { shouldRenderPetOverlay } from '../components/pet/pet-overlay-visibility'
+import {
+  isSecondaryAppWindow,
+  isSingleWorkspaceWindow
+} from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { shouldMountUpdateCardForStatus } from './root-surfaces/update-notification-visibility'
 import { useLazyModalMounts } from './root-surfaces/use-lazy-modal-mounts'
 import { AppNotificationCards } from './root-surfaces/AppNotificationCards'
-import {
-  usePreloadWorktreeJumpPalette,
-  WorktreeJumpPalette
-} from '../components/worktree-jump/worktree-jump-palette-preload'
-import {
-  NewWorkspaceComposerModal,
-  usePreloadNewWorkspaceComposerModal
-} from '../components/new-workspace/composer/new-workspace-composer-modal-preload'
+import { WorktreeJumpPalette } from '../components/worktree-jump/worktree-jump-palette-preload'
+import { WorktreeJumpPaletteLoadingFallback } from '../components/worktree-jump/WorktreeJumpPaletteLoadingFallback'
+import { NewWorkspaceComposerModal } from '../components/new-workspace/composer/new-workspace-composer-modal-preload'
 import { NewWorkspaceComposerLoadingFallback } from '../components/new-workspace/composer/NewWorkspaceComposerLoadingFallback'
 import { AiVaultSessionHistoryDialog } from '../components/right-sidebar/ai-vault/session-list/agent-session-history-dialog-preload'
 import { usePrefetchAvatarCapability } from '../components/bots/avatar-generation-capability-store'
 import { useLocalAgentCliUpdateCheck } from '../components/agent-cli-update/use-local-agent-cli-update-check'
-import {
-  selectAppRootSurfacePetEnabled,
-  selectAppRootSurfaceTelemetryOptedIn,
-  selectAppRootSurfaceVoiceEnabled
-} from './root-surfaces/app-root-surface-settings'
+import * as surfaceSettings from './root-surfaces/app-root-surface-settings'
 import type { FloatingWorkspacePanelState } from '../components/floating-terminal/workspace/use-floating-workspace-panel'
 import type { OnboardingGate } from './startup/use-onboarding-and-feature-tips'
 
@@ -52,6 +50,7 @@ import {
   AddProjectFromFolderDialog,
   AddRepoDialog,
   ContextualTourOverlay,
+  DeleteOldOrcaChatsDialog,
   DeleteWorktreeDialog,
   DiagramViewerModal,
   DictationController,
@@ -74,35 +73,44 @@ import {
   WorkspaceCleanupDialog
 } from './root-surfaces/app-root-lazy-surfaces'
 
+const WorkspaceCleanupSetupDialog = lazyWithRetry(
+  () => import('../components/settings/workspace-cleanup/WorkspaceCleanupSetupDialog'),
+  { reloadKey: 'workspace-cleanup-setup-dialog' }
+)
+
 /** Keep root overlays in stable sibling order; fetch gated chunks only when their surfaces can appear. Memoized so active-workspace App renders skip every root overlay. */
-export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
+export const AppRootSurfaces = memo(function AppRootSurfaces({
+  floatingWorkspace,
+  onboardingGate
+}: {
   floatingWorkspace: FloatingWorkspacePanelState
   onboardingGate: OnboardingGate
 }): React.JSX.Element {
   const t = useTranslate()
-  const { floatingWorkspace, onboardingGate } = props
-  // Memoized: subscribe so a language change still repaints its labels.
-  useTranslation()
   const languageReady = useLanguageReadiness((state) => state.ready)
   const { mountedLazyModalIds, shouldMountAddRepoDialog } = useLazyModalMounts()
-  usePreloadWorktreeJumpPalette()
-  usePreloadNewWorkspaceComposerModal()
   usePrefetchAvatarCapability()
   useLocalAgentCliUpdateCheck()
-  const activeView = useAppStore((s) => s.activeView)
-  const activeModal = useAppStore((s) => s.activeModal)
+  const activeView = useAppStoreKey('activeView')
+  const activeModal = useAppStoreKey('activeModal')
   // Subscribe only to consumed settings so unrelated preferences cannot rerender every overlay.
-  const voiceEnabled = useAppStore(selectAppRootSurfaceVoiceEnabled)
-  const petEnabled = useAppStore(selectAppRootSurfacePetEnabled)
-  const telemetryOptedIn = useAppStore(selectAppRootSurfaceTelemetryOptedIn)
-  const statusBarVisible = useAppStore((s) => s.statusBarVisible)
-  const persistedUIReady = useAppStore((s) => s.persistedUIReady)
-  const petVisible = useAppStore((s) => s.petVisible)
-  const dictationState = useAppStore((s) => s.dictationState)
-  const updateStatus = useAppStore((s) => s.updateStatus)
-  const activeContextualTourId = useAppStore((s) => s.activeContextualTourId)
-  const hasSshCredentialRequest = useAppStore((s) => s.sshCredentialQueue.length > 0)
-  const remoteServerUpdateDialogOpen = useAppStore((s) => s.remoteServerUpdateDialogOpen)
+  const shouldMountDictation = useAppStore(
+    (s) => surfaceSettings.selectAppRootSurfaceVoiceEnabled(s) || s.dictationState !== 'idle'
+  )
+  const petEnabled = useAppStore(surfaceSettings.selectAppRootSurfacePetEnabled)
+  const telemetryOptedIn = useAppStore(surfaceSettings.selectAppRootSurfaceTelemetryOptedIn)
+  const statusBarVisible = useAppStoreKey('statusBarVisible')
+  const persistedUIReady = useAppStoreKey('persistedUIReady')
+  const petVisible = useAppStoreKey('petVisible')
+  const shouldMountUpdateCard = useAppStoreKey('updateStatus', (updateStatus) =>
+    shouldMountUpdateCardForStatus(updateStatus)
+  )
+  const activeContextualTourId = useAppStoreKey('activeContextualTourId')
+  const hasSshCredentialRequest = useAppStoreKey(
+    'sshCredentialQueue',
+    (sshCredentialQueue) => sshCredentialQueue.length > 0
+  )
+  const remoteServerUpdateDialogOpen = useAppStoreKey('remoteServerUpdateDialogOpen')
 
   return (
     <>
@@ -125,7 +133,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
           </OverlayBoundary>
         </Suspense>
       ) : null}
-      {statusBarVisible ? (
+      {statusBarVisible && !isSingleWorkspaceWindow() ? (
         <Suspense fallback={<div className="h-6 min-h-[24px] shrink-0 bg-shell-frame" />}>
           <OverlayBoundary
             boundaryId="overlay.status-bar"
@@ -203,19 +211,14 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
             <WorkspaceCleanupDialog />
           </ModalBoundary>
         ) : null}
-      </Suspense>
-      <Suspense fallback={null}>
+        {activeModal === 'workspace-cleanup-setup' ? (
+          <ModalBoundary boundaryId="modal.workspace-cleanup-setup" resetKey>
+            <WorkspaceCleanupSetupDialog />
+          </ModalBoundary>
+        ) : null}
         {mountedLazyModalIds.has('quick-open') ? (
           <ModalBoundary boundaryId="modal.quick-open" resetKey={activeModal === 'quick-open'}>
             <QuickOpen />
-          </ModalBoundary>
-        ) : null}
-        {mountedLazyModalIds.has('worktree-palette') ? (
-          <ModalBoundary
-            boundaryId="modal.worktree-palette"
-            resetKey={activeModal === 'worktree-palette'}
-          >
-            <WorktreeJumpPalette />
           </ModalBoundary>
         ) : null}
         {mountedLazyModalIds.has('setup-guide') ? (
@@ -234,7 +237,21 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
           </ModalBoundary>
         ) : null}
       </Suspense>
-      {persistedUIReady && (
+      {mountedLazyModalIds.has('worktree-palette') ? (
+        <Suspense
+          fallback={
+            activeModal === 'worktree-palette' ? <WorktreeJumpPaletteLoadingFallback /> : null
+          }
+        >
+          <ModalBoundary
+            boundaryId="modal.worktree-palette"
+            resetKey={activeModal === 'worktree-palette'}
+          >
+            <WorktreeJumpPalette />
+          </ModalBoundary>
+        </Suspense>
+      ) : null}
+      {persistedUIReady && !isSecondaryAppWindow() && (
         <Suspense fallback={null}>
           <SetupGuideTelemetryObserver />
         </Suspense>
@@ -255,18 +272,20 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
       <MacosUpdateRequirementHost />
       <AppNotificationCards
         activeView={activeView}
-        shouldMountUpdateCard={shouldMountUpdateCardForStatus(updateStatus)}
+        shouldMountUpdateCard={shouldMountUpdateCard}
         chatUiHereCornerCardOpen={onboardingGate.chatUiHereCornerCardOpen}
         onChatUiHereCornerCardClose={() => onboardingGate.setChatUiHereCornerCardOpen(false)}
+        onboardingClosedAt={onboardingGate.onboarding?.closedAt}
       />
       <OverlayBoundary boundaryId="overlay.native-chat-resume-on-restart" resetKey={activeView}>
         <NativeChatResumeToasts />
         <McpStaleTerminalsStartupOffer />
       </OverlayBoundary>
-      <OverlayBoundary boundaryId="overlay.star-nag-toast" resetKey={activeView}>
-        <StarNagToastHost />
-      </OverlayBoundary>
-      <StarNagAgentValueMomentObserver />
+      {isSecondaryAppWindow() ? (
+        <SecondaryStarNagRunObserver />
+      ) : (
+        <StarNagAgentValueMomentObserver />
+      )}
       <LanguagePackDiscoveryHost
         onboardingKnown={onboardingGate.onboarding !== null}
         onboardingVisible={onboardingGate.shouldRender}
@@ -283,6 +302,11 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
         <HistorySwipeIndicator />
       </OverlayBoundary>
       <Suspense fallback={null}>
+        {activeModal === 'delete-old-orca-chats' ? (
+          <ModalBoundary boundaryId="modal.delete-old-orca-chats" resetKey>
+            <DeleteOldOrcaChatsDialog />
+          </ModalBoundary>
+        ) : null}
         {activeModal === 'delete-worktree' ? (
           <ModalBoundary boundaryId="modal.delete-worktree" resetKey>
             <DeleteWorktreeDialog />
@@ -343,7 +367,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
             document.body
           )
         : null}
-      {(voiceEnabled || dictationState !== 'idle') && (
+      {shouldMountDictation && (
         <Suspense fallback={null}>
           <OverlayBoundary boundaryId="overlay.dictation" resetKey={activeView}>
             <DictationController />

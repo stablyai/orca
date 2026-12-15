@@ -8,11 +8,30 @@ import { localImagePathToSrc } from '../../../editor/document-images/local-image
 import type { RuntimeFileOperationArgs } from '../../../../runtime/files/runtime-file-client-types'
 import { chatImageAccess } from '../../../../lib/files/access/local-file-access'
 import { classifyRemoteImageRefBlock } from '../../../../../../shared/native-chat/media/remote-chat-image-url'
+import { isNativeChatStagedFileInScope } from '../../drafts/native-chat-draft-attachment-staging'
 
 export type ImageRef = Extract<NativeChatBlock, { type: 'image-ref' }>
 
 // Roles do not prove who chose an auto-loaded path; main must validate local images by real file type.
 export const TRANSCRIPT_IMAGE_ACCESS = chatImageAccess()
+
+export const LOCAL_STAGED_IMAGE_CONTEXT: RuntimeFileOperationArgs = {
+  target: { kind: 'local' },
+  worktreeId: null,
+  worktreePath: null
+}
+
+export function isStagedTranscriptImage(
+  block: ImageRef | undefined,
+  stagedPaths: ReadonlySet<string> | string | null | undefined
+): boolean {
+  if (!stagedPaths || !block?.path || block.url?.trim()) {
+    return false
+  }
+  return typeof stagedPaths === 'string'
+    ? isNativeChatStagedFileInScope(stagedPaths, block.path)
+    : stagedPaths.has(block.path)
+}
 
 export function renderableImageSource(source: string | undefined): boolean {
   return Boolean(source && /^(?:https?|data|blob):/i.test(source))

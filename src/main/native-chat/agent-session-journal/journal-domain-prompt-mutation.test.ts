@@ -13,6 +13,7 @@ import { applyJournalDomainItem } from './journal-domain-item'
 import { applyJournalDomainPromptMutation } from './journal-domain-prompt-mutation'
 import { migrateJournalDomainSchema } from './journal-domain-schema'
 import { journalDomainTimelineReads } from './journal-domain-timeline-reads'
+import type { JournalPromptMutationInput } from './journal-store-contracts'
 
 const target = { sessionId: 'chat', epoch: 'epoch' }
 const identity = { provider: 'claude', sessionId: 'chat', uuid: 'ask' } as const
@@ -26,8 +27,34 @@ const dismissal: AgentJournalResolution = {
   cancelCause: 'dismissed'
 }
 
+const asked: AgentJournalQuestionItem = {
+  kind: 'question',
+  question: 'Which branch?',
+  options: [{ id: 'main', label: 'main' }],
+  resolution: { state: 'pending', selectedOptionId: null, resolvedBy: null, resolvedAt: null }
+}
+const providerCancel = (cancelCause: 'aborted' | 'dismissed'): AgentJournalResolution => ({
+  state: 'cancelled',
+  selectedOptionId: null,
+  resolvedBy: null,
+  resolvedAt: null,
+  cancelCause
+})
+
 let directory = ''
 let db: Database
+
+function write(body: AgentJournalQuestionItem): void {
+  runJournalTransaction(db, () =>
+    applyJournalDomainItem(db, target, { kind: 'item', identity, body, options }, 1)
+  )
+}
+
+function mutate(input: Omit<JournalPromptMutationInput, 'itemId' | 'options'>): void {
+  runJournalTransaction(db, () =>
+    applyJournalDomainPromptMutation(db, target, { itemId, options, ...input }, 3)
+  )
+}
 
 beforeEach(() => {
   directory = mkdtempSync(join(tmpdir(), 'orca-prompt-mutation-'))
@@ -35,24 +62,8 @@ beforeEach(() => {
   migrateJournalDomainSchema(db)
   db.prepare(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
     VALUES('chat','workspace','epoch',0,1)`).run()
-  const asked: AgentJournalQuestionItem = {
-    kind: 'question',
-    question: 'Which branch?',
-    options: [{ id: 'main', label: 'main' }],
-    resolution: { state: 'pending', selectedOptionId: null, resolvedBy: null, resolvedAt: null }
-  }
-  const aborted: AgentJournalResolution = {
-    state: 'cancelled',
-    selectedOptionId: null,
-    resolvedBy: null,
-    resolvedAt: null,
-    cancelCause: 'aborted'
-  }
-  for (const body of [asked, { ...asked, resolution: aborted }]) {
-    runJournalTransaction(db, () =>
-      applyJournalDomainItem(db, target, { kind: 'item', identity, body, options }, 1)
-    )
-  }
+  write(asked)
+  write({ ...asked, resolution: providerCancel('aborted') })
 })
 
 afterEach(() => {
@@ -84,4 +95,23 @@ it('keeps the first cancellation for any other dismissal', () => {
     )
   )
   expect(resolution()).toMatchObject({ resolution: { resolvedBy: null, cancelCause: 'aborted' } })
+})
+
+it("records who cancelled a card the provider already closed as dismissed (Codex's Cancel)", () => {
+  write({ ...asked, resolution: providerCancel('dismissed') })
+  mutate({ expectedRevision: 1, resolution: dismissal, replacesProviderCancel: true })
+  expect(resolution()).toMatchObject({ resolution: dismissal })
+})
+
+it('never lets the replace flag turn a provider cancellation into an answer', () => {
+  const answer: AgentJournalResolution = {
+    state: 'resolved',
+    selectedOptionId: 'main',
+    resolvedBy: 'client',
+    resolvedAt: 2
+  }
+  expect(() =>
+    mutate({ expectedRevision: 2, resolution: answer, replacesProviderCancel: true })
+  ).toThrow()
+  expect(resolution()).toMatchObject({ resolution: providerCancel('aborted') })
 })

@@ -21,6 +21,7 @@ import type {
   JournalStaleSettlementInput,
   JournalDeadGenerationSettlementInput,
   JournalPromptMutationInput,
+  JournalPromptDeliveredInput,
   JournalUnheldTurnsSettlementInput,
   JournalStartFailureSettlementInput,
   JournalSubmissionConsume,
@@ -154,6 +155,10 @@ export abstract class SqlJournalAppends {
     receipt?: JournalOperationReceipt
   ): Promise<JournalAppendResult> {
     return this.answerOf(this.write({ kind: 'prompt-mutate', input }, receipted(receipt)))
+  }
+
+  markPromptsDelivered(input: JournalPromptDeliveredInput): Promise<unknown> {
+    return this.answerOf(this.write({ kind: 'prompt-mutate', input }))
   }
 
   /** Capture the external handover decision on this chat's lane before writer admission. */

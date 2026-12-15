@@ -6,6 +6,8 @@ import type {
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useAgyLoginChange } from '@/components/settings/accounts/providers/use-agy-login-change'
 import { callAntigravityAccounts } from './runtime-antigravity-accounts-client'
+import { translate } from '@/i18n/i18n'
+import { hostRpcErrorText } from '@/lib/host-copy/host-copy-text'
 
 export type AgyAccountListSnapshot = { state: AntigravityAccountState | null; error: string | null }
 export type AgyAccountIdFallback = {
@@ -147,7 +149,12 @@ export function refreshAgyAccountList(
       (cause: unknown) => {
         if (!quiet && entry.writeSequence === sequence) {
           const message =
-            cause instanceof Error ? cause.message : 'Antigravity accounts could not be loaded.'
+            cause instanceof Error
+              ? hostRpcErrorText(cause)
+              : translate(
+                  'accounts.antigravity.errors.accountsLoadFailed',
+                  'Antigravity accounts could not be loaded.'
+                )
           commit(entry, { state: entry.snapshot.state, error: message })
         }
         return null
@@ -304,12 +311,6 @@ export function useAgyAccountList(
     onLoginChange ?? noop,
     follow
   )
-  return {
-    ...snapshot,
-    ...resolveAccountIds(snapshot.state, fallback),
-    shown,
-    refresh,
-    apply,
-    captureSequence
-  }
+  const ids = resolveAccountIds(snapshot.state, fallback)
+  return { ...snapshot, ...ids, shown, refresh, apply, captureSequence }
 }

@@ -23,7 +23,7 @@ export function useNativeChatMediaHref({
 }: {
   href: string | undefined
   runtimeContext: NativeChatImageRuntimeContext
-  /** Where relative paths resolve when not the workspace: the sub-folder an adopted chat runs in. */
+  /** Where relative paths resolve when not the workspace: a multi-repo Task Folder root or the sub-folder an adopted chat runs in. */
   cwd?: string
   tabId?: string
   sessionId?: string | null

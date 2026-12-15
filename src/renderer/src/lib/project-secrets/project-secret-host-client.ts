@@ -8,8 +8,13 @@ import type {
   ProjectSecretBindingSummary,
   ProjectSecretCheckEntry
 } from '../../../../shared/project/secrets/project-secret-types'
+import { hasRuntimeRpcErrorCode } from '../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { getProjectSetupRuntimeTarget } from '@/store/projects/project-host-routing'
+
+export function isProjectSecretsMethodUnsupportedError(error: unknown): boolean {
+  return hasRuntimeRpcErrorCode(error, 'method_not_found')
+}
 
 export type ProjectSecretBindingWriteArgs = Parameters<
   typeof window.api.projects.setSecretBinding

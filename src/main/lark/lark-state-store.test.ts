@@ -204,4 +204,74 @@ describe('LarkStateStore', () => {
       await rm(dir, { recursive: true, force: true })
     }
   })
+
+  it('loads a pre-existing v1 state file without pendingStatusCards and tracks cards afterward', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'lark-state-old-'))
+    const filePath = join(dir, 'lark-state.json')
+    try {
+      await writeFile(
+        filePath,
+        JSON.stringify({
+          version: 1,
+          threads: [
+            {
+              appId: 'cli_a1b2c3d4e5f60001',
+              threadId: 'omt_old_1',
+              rootMessageId: 'om_root_old_1',
+              chatId: 'oc_group_old',
+              botId: 'bot-scout',
+              createdAt: 100,
+              updatedAt: 200
+            }
+          ],
+          seenPeople: [
+            { appId: 'cli_a1b2c3d4e5f60001', openId: 'ou_old', name: 'Nora', lastSeenAt: 300 }
+          ],
+          seenMessages: [
+            { appId: 'cli_a1b2c3d4e5f60001', messageId: 'om_seen_old', seenAt: 1_700_000_000_000 }
+          ]
+        }),
+        'utf8'
+      )
+
+      const store = new LarkStateStore(filePath)
+      stores.push(store)
+      await store.load()
+
+      expect(store.findThread('cli_a1b2c3d4e5f60001', { threadId: 'omt_old_1' })).toMatchObject({
+        rootMessageId: 'om_root_old_1'
+      })
+      expect(store.listSeenPeople('cli_a1b2c3d4e5f60001')).toHaveLength(1)
+      expect(store.markMessageSeen('cli_a1b2c3d4e5f60001', 'om_seen_old', 1_700_000_001_000)).toBe(
+        false
+      )
+      expect(store.listPendingStatusCards('cli_a1b2c3d4e5f60001')).toEqual([])
+
+      store.upsertPendingStatusCard({
+        appId: 'cli_a1b2c3d4e5f60001',
+        externalId: 'cli_a1b2c3d4e5f60001:oc_dm_old',
+        messageId: 'om_card_1',
+        deliveryIds: ['om_msg_1'],
+        createdAt: 1_700_000_002_000
+      })
+      await store.flush()
+
+      const reopened = new LarkStateStore(filePath)
+      stores.push(reopened)
+      await reopened.load()
+      expect(reopened.listPendingStatusCards('cli_a1b2c3d4e5f60001')).toEqual([
+        {
+          appId: 'cli_a1b2c3d4e5f60001',
+          externalId: 'cli_a1b2c3d4e5f60001:oc_dm_old',
+          messageId: 'om_card_1',
+          deliveryIds: ['om_msg_1'],
+          createdAt: 1_700_000_002_000
+        }
+      ])
+      expect(reopened.removePendingStatusCard('cli_a1b2c3d4e5f60001', 'om_card_1')).toBe(true)
+      expect(reopened.removePendingStatusCard('cli_a1b2c3d4e5f60001', 'om_card_1')).toBe(false)
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
 })

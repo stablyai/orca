@@ -86,6 +86,8 @@ export function larkPermissionsImportJson(): string {
 
 export type ConnectorLarkResult<T> = { ok: true; value: T } | { ok: false; error: string }
 
+export type LarkWsFailureReason = 'auth_error' | 'other'
+
 export type ConnectorLarkAppStatus = {
   appId: string
   region: LarkRegion
@@ -96,7 +98,9 @@ export type ConnectorLarkAppStatus = {
   ownerOpenId?: string
   ownerName?: string
   groupMsgStatus?: LarkGroupMsgStatus
+  appEnabled?: boolean
   wsState: 'connecting' | 'connected' | 'reconnecting' | 'disconnected' | 'failed'
+  wsFailureReason?: LarkWsFailureReason
   pairingCode?: string
   lastInboundMessageAt?: number
 }
@@ -117,19 +121,20 @@ export type ConnectorLarkQrStartResult = {
 export type ConnectorLarkQrPollResult =
   | { status: 'pending'; region: LarkRegion; nextIntervalSec: number }
   | { status: 'domain_switched'; region: LarkRegion; nextIntervalSec: number }
-  | { status: 'connected' | 'pending_admin'; app: ConnectorLarkAppStatus }
+  | { status: 'connected' | 'pending_admin' | 'pending_enable'; app: ConnectorLarkAppStatus }
   | { status: 'expired' }
   | { status: 'denied'; message?: string }
   | { status: 'error'; error: string; message?: string }
 
 export type ConnectorLarkManualConnectResult =
-  | { status: 'connected' | 'pending_admin'; app: ConnectorLarkAppStatus }
+  | { status: 'connected' | 'pending_admin' | 'pending_enable'; app: ConnectorLarkAppStatus }
   | { status: 'pairing_needed'; app: ConnectorLarkAppStatus; pairingCode: string }
   | { status: 'auth_error'; error: string }
 
 export type ConnectorLarkCheckApprovalResult = {
-  status: 'connected' | 'pending_admin' | 'auth_error'
+  status: 'connected' | 'pending_admin' | 'pending_enable' | 'auth_error'
   groupMsgStatus: LarkGroupMsgStatus
+  appEnabled?: boolean
 }
 
 export type ConnectorLarkPerson = { openId: string; name: string }

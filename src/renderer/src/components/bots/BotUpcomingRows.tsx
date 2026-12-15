@@ -21,7 +21,7 @@ import { hasAutomationSchedule } from '../../../../shared/automation-event-trigg
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotAutomationRow } from '../../../../shared/bots/bot-automation-rows'
 import type { UpNextState } from '../../../../shared/bots/bot-look-around'
-import { botTidyUp, TIDY_UP_HOURS } from '../../../../shared/bots/bot-tidy-up'
+import { botTidyUp, formatTidyUpTime } from '../../../../shared/bots/bot-tidy-up'
 import {
   deleteAutomationForTarget,
   runAutomationNowForTarget,
@@ -59,12 +59,6 @@ import {
   updateBotReporting
 } from './bot-automation-row-controls'
 
-const HOUR = { hour: 'numeric' } as const
-
-function tidyHour(hour: number): string {
-  return uiDateTimeFormat(HOUR).format(new Date(2000, 0, 1, hour))
-}
-
 function TidyUpRow({ bot, folded }: { bot: Bot; folded: boolean }): React.JSX.Element | null {
   const t = useTranslate()
   if (folded) {
@@ -72,7 +66,9 @@ function TidyUpRow({ bot, folded }: { bot: Bot; folded: boolean }): React.JSX.El
   }
   const setting = botTidyUp(bot)
   const rowState = setting.on ? null : paused(t)
-  const hours = { from: tidyHour(TIDY_UP_HOURS.from) }
+  const time = formatTidyUpTime(setting.at, (date, options) =>
+    uiDateTimeFormat(options).format(date)
+  )
   const toggle = pauseResume(t, setting.on, (on) => updateBotReporting(bot, { tidyUp: { on } }))
   return (
     <BotPanelRow
@@ -87,16 +83,8 @@ function TidyUpRow({ bot, folded }: { bot: Bot; folded: boolean }): React.JSX.El
           {
             text:
               setting.every === 'night'
-                ? t(
-                    'bots.upcoming.tidyNightAfter',
-                    'Each night after {{from}}, or once this computer is awake',
-                    hours
-                  )
-                : t(
-                    'bots.upcoming.tidyWeekAfter',
-                    'Once a week after {{from}}, or once this computer is awake',
-                    hours
-                  )
+                ? t('bots.upcoming.tidyEveryDayAfter', 'Every day after {{time}}', { time })
+                : t('bots.upcoming.tidyEveryWeekAfter', 'Every 7 days after {{time}}', { time })
           }
         ]
       }}

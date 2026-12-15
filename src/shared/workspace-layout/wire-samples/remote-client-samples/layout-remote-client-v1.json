@@ -1,0 +1,275 @@
+{
+  "workspace": "repo::/ws",
+  "layout-frames": [
+    {
+      "type": "snapshot",
+      "subscriptionId": "layout-remote-1",
+      "seq": 1,
+      "epoch": "epoch-remote-1",
+      "workspaces": [
+        {
+          "key": "repo::/ws",
+          "layout": {
+            "worktreeId": "repo::/ws",
+            "groups": [{ "id": "group-1", "tabIds": ["tab-1"] }],
+            "groupLayout": { "type": "leaf", "groupId": "group-1" },
+            "tabs": [
+              {
+                "id": "tab-1",
+                "kind": "terminal",
+                "entityId": "tab-1",
+                "executionHostId": "local",
+                "createdAt": 1700000000000,
+                "customTitle": null,
+                "color": null,
+                "terminal": {
+                  "root": { "type": "leaf", "leafId": "00000000-0000-4000-8000-0000000000a1" },
+                  "panes": [
+                    {
+                      "leafId": "00000000-0000-4000-8000-0000000000a1",
+                      "ptyId": "pty-1",
+                      "status": "starting"
+                    }
+                  ]
+                }
+              }
+            ],
+            "editorFiles": [],
+            "browserTabs": []
+          }
+        }
+      ]
+    },
+    {
+      "type": "records",
+      "epoch": "epoch-remote-1",
+      "seq": 2,
+      "workspaces": [
+        {
+          "key": "repo::/ws",
+          "change": "records",
+          "bindings": {
+            "set": [
+              {
+                "leafId": "00000000-0000-4000-8000-0000000000a1",
+                "ptyId": "pty-1",
+                "terminalHandle": "term_live_1"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "type": "records",
+      "epoch": "epoch-remote-1",
+      "seq": 3,
+      "workspaces": [
+        {
+          "key": "repo::/ws",
+          "change": "records",
+          "bindings": {
+            "set": [
+              {
+                "leafId": "00000000-0000-4000-8000-0000000000a1",
+                "ptyId": "pty-1",
+                "terminalHandle": "term_live_2"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "type": "records",
+      "epoch": "epoch-remote-1",
+      "seq": 4,
+      "workspaces": [{ "key": "repo::/ws", "change": "removed" }]
+    },
+    {
+      "type": "end"
+    }
+  ],
+  "layout-reads": [
+    {
+      "layout": {
+        "worktreeId": "repo::/ws",
+        "groups": [{ "id": "group-1", "tabIds": ["tab-1"] }],
+        "groupLayout": { "type": "leaf", "groupId": "group-1" },
+        "tabs": [
+          {
+            "id": "tab-1",
+            "kind": "terminal",
+            "entityId": "tab-1",
+            "executionHostId": "local",
+            "createdAt": 1700000000000,
+            "customTitle": null,
+            "color": null,
+            "terminal": {
+              "root": { "type": "leaf", "leafId": "00000000-0000-4000-8000-0000000000a1" },
+              "panes": [
+                {
+                  "leafId": "00000000-0000-4000-8000-0000000000a1",
+                  "ptyId": "pty-1",
+                  "status": "starting"
+                }
+              ]
+            }
+          }
+        ],
+        "editorFiles": [],
+        "browserTabs": []
+      },
+      "workspace": {
+        "worktreeId": "repo::/ws",
+        "tabs": [
+          {
+            "id": "tab-1",
+            "entityId": "tab-1",
+            "createdAt": 1700000000000,
+            "customTitle": null,
+            "color": null,
+            "kind": "terminal",
+            "terminal": {},
+            "panes": {
+              "root": { "type": "leaf", "leafId": "00000000-0000-4000-8000-0000000000a1" }
+            }
+          }
+        ],
+        "groups": [{ "id": "group-1", "tabOrder": ["tab-1"] }],
+        "groupLayout": { "type": "leaf", "groupId": "group-1" },
+        "editorFiles": [],
+        "browserTabs": [],
+        "leaves": {
+          "00000000-0000-4000-8000-0000000000a1": { "ptyId": "pty-1" }
+        }
+      }
+    },
+    {
+      "layout": {
+        "worktreeId": "repo::/ws",
+        "groups": [{ "id": "group-1", "tabIds": ["tab-1"] }],
+        "groupLayout": { "type": "leaf", "groupId": "group-1" },
+        "tabs": [
+          {
+            "id": "tab-1",
+            "kind": "terminal",
+            "entityId": "tab-1",
+            "executionHostId": "local",
+            "createdAt": 1700000000000,
+            "customTitle": null,
+            "color": null,
+            "terminal": {
+              "root": { "type": "leaf", "leafId": "00000000-0000-4000-8000-0000000000a1" },
+              "panes": [
+                {
+                  "leafId": "00000000-0000-4000-8000-0000000000a1",
+                  "ptyId": "pty-1",
+                  "terminalHandle": "term_live_1"
+                }
+              ]
+            }
+          }
+        ],
+        "editorFiles": [],
+        "browserTabs": []
+      },
+      "workspace": {
+        "worktreeId": "repo::/ws",
+        "tabs": [
+          {
+            "id": "tab-1",
+            "entityId": "tab-1",
+            "createdAt": 1700000000000,
+            "customTitle": null,
+            "color": null,
+            "kind": "terminal",
+            "terminal": {},
+            "panes": {
+              "root": { "type": "leaf", "leafId": "00000000-0000-4000-8000-0000000000a1" }
+            }
+          }
+        ],
+        "groups": [{ "id": "group-1", "tabOrder": ["tab-1"] }],
+        "groupLayout": { "type": "leaf", "groupId": "group-1" },
+        "editorFiles": [],
+        "browserTabs": [],
+        "leaves": {
+          "00000000-0000-4000-8000-0000000000a1": { "ptyId": "pty-1" }
+        }
+      }
+    },
+    {
+      "layout": {
+        "worktreeId": "repo::/ws",
+        "groups": [{ "id": "group-1", "tabIds": ["tab-1"] }],
+        "groupLayout": { "type": "leaf", "groupId": "group-1" },
+        "tabs": [
+          {
+            "id": "tab-1",
+            "kind": "terminal",
+            "entityId": "tab-1",
+            "executionHostId": "local",
+            "createdAt": 1700000000000,
+            "customTitle": null,
+            "color": null,
+            "terminal": {
+              "root": { "type": "leaf", "leafId": "00000000-0000-4000-8000-0000000000a1" },
+              "panes": [
+                {
+                  "leafId": "00000000-0000-4000-8000-0000000000a1",
+                  "ptyId": "pty-1",
+                  "terminalHandle": "term_live_2"
+                }
+              ]
+            }
+          }
+        ],
+        "editorFiles": [],
+        "browserTabs": []
+      },
+      "workspace": {
+        "worktreeId": "repo::/ws",
+        "tabs": [
+          {
+            "id": "tab-1",
+            "entityId": "tab-1",
+            "createdAt": 1700000000000,
+            "customTitle": null,
+            "color": null,
+            "kind": "terminal",
+            "terminal": {},
+            "panes": {
+              "root": { "type": "leaf", "leafId": "00000000-0000-4000-8000-0000000000a1" }
+            }
+          }
+        ],
+        "groups": [{ "id": "group-1", "tabOrder": ["tab-1"] }],
+        "groupLayout": { "type": "leaf", "groupId": "group-1" },
+        "editorFiles": [],
+        "browserTabs": [],
+        "leaves": {
+          "00000000-0000-4000-8000-0000000000a1": { "ptyId": "pty-1" }
+        }
+      }
+    },
+    null,
+    null
+  ],
+  "layout-report-view": [
+    {
+      "activeGroupByWorkspace": { "repo::/ws": "group-1" }
+    },
+    {
+      "activeGroupByWorkspace": { "repo::/ws": "group-1" },
+      "viewId": "main",
+      "refresh": true,
+      "liveViewIds": ["main", "win-2"]
+    },
+    {
+      "activeGroupByWorkspace": {},
+      "viewId": "win-2",
+      "closed": true
+    }
+  ]
+}

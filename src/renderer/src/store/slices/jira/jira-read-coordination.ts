@@ -18,7 +18,7 @@ import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-h
 import type { RowLessSource } from '@/runtime/hosts/selection/default-creation-host'
 
 const CACHE_TTL = 60_000
-const MAX_CACHE_ENTRIES = 500
+const MAX_CACHE_ENTRIES = 150
 
 export type InflightJiraReadRequest<T> = {
   promise: Promise<T>

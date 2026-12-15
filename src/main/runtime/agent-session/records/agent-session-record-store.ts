@@ -79,9 +79,10 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
     readonly hostId: string,
     journalDatabase: JournalSqlDatabase,
     deletedChats: readonly DeletedChat[],
-    private readonly teammateHomeBots: TeammateHomeBots
+    private readonly teammateHomeBots: TeammateHomeBots,
+    loadedLocalFolderWorkspaceIds?: ReadonlySet<string>
   ) {
-    super(transactions, journalDatabase, deletedChats)
+    super(transactions, journalDatabase, deletedChats, loadedLocalFolderWorkspaceIds)
     const founding = createAgentSessionFoundingStore(transactions)
     this.founding = {
       ...founding,
@@ -109,7 +110,7 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
     deletedChats?: readonly DeletedChat[]
     teammateHomeBots: TeammateHomeBots
   }): AgentSessionRecordStore {
-    const { clearPredecessors, ...records } = args.records
+    const { clearPredecessors, localFolderWorkspaceIds, ...records } = args.records
     const transactions = new AgentSessionStoreTransactions(
       args.journalDatabase,
       records,
@@ -122,7 +123,8 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
       args.hostId,
       args.journalDatabase,
       args.deletedChats ?? [],
-      args.teammateHomeBots
+      args.teammateHomeBots,
+      localFolderWorkspaceIds
     )
   }
 

@@ -1,6 +1,5 @@
 import type { ActiveWorktreeStateTransition } from '../../worktrees/session/worktree-selection-contract'
 import type { TabGroup } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import type { AppState } from '../../../types'
 import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
@@ -51,9 +50,7 @@ export function buildRestoredEditorOwnerTransition(
     }
     const { source, newFileId, previewIdMigrations, operationProvenance } = destination
     // The pause covered every view of the shared record; views staying behind must save again too.
-    const settled = ORCA_LAYOUT_OWNER_IS_MAIN
-      ? writeEditorBuffer(s, source.id, { pendingOwnerMigration: undefined })
-      : null
+    const settled = writeEditorBuffer(s, source.id, { pendingOwnerMigration: undefined })
     const baseOpenFiles = settled ? settled.openFiles : s.openFiles
     const parsedHost = parseExecutionHostId(args.targetExecutionHostId)
     const externalSshTargetId =

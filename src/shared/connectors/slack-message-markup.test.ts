@@ -124,8 +124,15 @@ describe('slackMarkupShownText', () => {
     )
   })
 
-  it('leaves text with no token alone', () => {
-    expect(slackMarkupShownText('typed &lt;@U1|Ann&gt; &amp; *bold*')).toBeNull()
+  it('leaves text with no token or escape alone', () => {
+    expect(slackMarkupShownText('typed @Ann & *bold* a < b')).toBeNull()
+  })
+
+  it('reads Slack escapes as typed when the message holds no token', () => {
+    expect(slackMarkupShownText('typed &lt;@U1|Ann&gt; &amp; *bold*')).toEqual({
+      text: 'typed <@U1|Ann> & *bold*',
+      markdown: 'typed &lt;@U1|Ann&gt; &amp; *bold*'
+    })
   })
 })
 

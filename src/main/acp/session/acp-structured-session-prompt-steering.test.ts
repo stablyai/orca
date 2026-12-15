@@ -70,11 +70,23 @@ async function openAntigravityChat(options: { stopGraceMs?: number } = {}) {
       agentCapabilities: { sessionCapabilities: { resume: {} } }
     })
   )
+  const listedModels = {
+    currentModelId: 'gemini-4-neon-high',
+    availableModels: [{ modelId: 'gemini-4-neon-high', name: 'Gemini 4 Neon (High)' }]
+  }
   agent.on('session/new', (request) =>
-    agent.reply(request, { sessionId: SESSION, configOptions: modeConfig('default') })
+    agent.reply(request, {
+      sessionId: SESSION,
+      models: listedModels,
+      configOptions: modeConfig('default')
+    })
   )
   agent.on('session/resume', (request) =>
-    agent.reply(request, { sessionId: SESSION, configOptions: modeConfig('default') })
+    agent.reply(request, {
+      sessionId: SESSION,
+      models: listedModels,
+      configOptions: modeConfig('default')
+    })
   )
   agent.on('session/set_config_option', (request) => {
     const value =
@@ -209,23 +221,45 @@ async function openAntigravityChat(options: { stopGraceMs?: number } = {}) {
         { optionId: 'deny', name: 'Deny', kind: 'reject_once' }
       ]
     })
-  const pendingCard = () =>
+  const askQuestion = (id: number | string, extra: Record<string, unknown> = {}) =>
+    agent.request(id, 'elicitation/create', {
+      sessionId: SESSION,
+      mode: 'form',
+      message: 'The agent has a question.',
+      requestedSchema: {
+        type: 'object',
+        properties: {
+          color: {
+            type: 'string',
+            title: 'Color',
+            oneOf: [
+              { const: 'blue', title: 'Blue' },
+              { const: 'green', title: 'Green' }
+            ]
+          }
+        },
+        required: ['color']
+      },
+      ...extra
+    })
+  const pendingCard = (kind: 'approval' | 'question' = 'approval') =>
     vi.waitFor(async () => {
       const history = await rig.host.history({ sessionId: HOST_TEST_SESSION, direction: 'tail' })
       const card = history.ok
         ? history.page.items.find(
-            ({ body }) => body.kind === 'approval' && body.resolution.state === 'pending'
+            ({ body }) => body.kind === kind && body.resolution.state === 'pending'
           )
         : undefined
       expect(card).toBeDefined()
       return card!
     })
-  const answerCard = async () => {
-    const { itemId, revision } = await pendingCard()
-    const fields = { itemId, expectedRevision: revision, optionId: 'allow' }
+  const answerCard = async (kind: 'approval' | 'question' = 'approval') => {
+    const { itemId, revision } = await pendingCard(kind)
+    const optionId = kind === 'question' ? 'o1' : 'allow'
+    const fields = { itemId, expectedRevision: revision, optionId }
     const answer = await rig.host.respondToPrompt(QUEUED_RIG_CALLER, {
-      envelope: rig.envelope(fields, 'agentSession.respondTo:approval', hostTestOperationId()),
-      kind: 'approval',
+      envelope: rig.envelope(fields, `agentSession.respondTo:${kind}`, hostTestOperationId()),
+      kind,
       ...fields
     })
     expect(answer).toMatchObject({ ok: true })
@@ -267,10 +301,32 @@ async function openAntigravityChat(options: { stopGraceMs?: number } = {}) {
     methods,
     drawn,
     ask,
+    askQuestion,
     pendingCard,
     answerCard
   }
 }
+
+describe('ACP Stop with a card open', () => {
+  it('records that the turn ended for a card its Stop withdrew', async () => {
+    const chat = await openAntigravityChat()
+    const asked = chat.ask(1)
+    const { itemId } = await chat.pendingCard()
+    const stop = chat.rig.stop()
+    expect(await asked).toMatchObject({ result: { outcome: { outcome: 'cancelled' } } })
+    await chat.request(CANCEL)
+    chat.agent.reply(chat.first, { stopReason: 'cancelled' })
+    expect(await stop).toMatchObject({ ok: true })
+    const history = await chat.rig.host.history({
+      sessionId: HOST_TEST_SESSION,
+      direction: 'tail'
+    })
+    const card = history.ok ? history.page.items.find((item) => item.itemId === itemId) : null
+    expect(card?.body).toMatchObject({
+      resolution: { state: 'cancelled', resolvedBy: null, cancelCause: 'turnEnded' }
+    })
+  })
+})
 
 describe('ACP concurrent session/prompt steering', () => {
   it('draws messages sent mid-reply where the agent reads them, in the order sent', async () => {
@@ -355,6 +411,28 @@ describe('ACP concurrent session/prompt steering', () => {
     await vi.waitFor(async () => expect(await chat.drawn()).toEqual(read))
   })
 
+  it('reads a waiting message at a question card', async () => {
+    const chat = await openAntigravityChat()
+    await chat.rig.send('Second.').result
+    const second = await chat.request(PROMPT, 1)
+    chat.agent.reply(chat.first, { stopReason: 'end_turn' })
+    chat.say('First reply.')
+    chat.endReply()
+    await vi.waitFor(async () =>
+      expect(await chat.drawn()).toEqual(['Keep working.', 'Second. (unread)', 'First reply.'])
+    )
+
+    const answered = chat.askQuestion(1)
+    await chat.answerCard('question')
+    expect(await answered).toMatchObject({
+      result: { action: 'accept', content: { color: 'blue' } }
+    })
+    const read = ['Keep working.', 'First reply.', 'Second.']
+    await vi.waitFor(async () => expect(await chat.drawn()).toEqual(read))
+    chat.agent.reply(second, { stopReason: 'end_turn' })
+    await vi.waitFor(async () => expect(await chat.drawn()).toEqual(read))
+  })
+
   it('keeps a message unread while a card for a tool call shown before it waits, until stopped', async () => {
     const chat = await openAntigravityChat()
     await chat.toolCall('call-1')
@@ -374,6 +452,40 @@ describe('ACP concurrent session/prompt steering', () => {
     await vi.waitFor(async () =>
       expect(await chat.drawn()).toEqual(['Keep working.', 'Second. (not answered: stop)'])
     )
+  })
+
+  it('keeps the turn open and mid-turn mail unread when elicitation/create names an already-shown ask_question call', async () => {
+    const chat = await openAntigravityChat()
+    await chat.toolCall('call-ask-1')
+    const mailId = await chat.mail()
+    const steer = await chat.request(PROMPT, 1)
+    chat.agent.reply(chat.first, { stopReason: 'end_turn' })
+
+    // agy 1.5.30 attaches the ask_question toolCallId to elicitation/create; the call is already pending in turn 1.
+    const answered = chat.askQuestion('1', { toolCallId: 'call-ask-1' })
+    const card = await chat.pendingCard('question')
+    expect(await chat.drawn()).toEqual(['Keep working.', `${MAIL_TEXT} (unread)`])
+    const history = await chat.rig.host.history({
+      sessionId: HOST_TEST_SESSION,
+      direction: 'tail'
+    })
+    const cardTurnId = card.turnScope?.kind === 'turn' ? card.turnScope.turnItemId : undefined
+    const turn1 = history.ok
+      ? history.page.items.find((item) => item.body.kind === 'turn' && item.itemId === cardTurnId)
+      : undefined
+    expect(turn1?.body).toMatchObject({ kind: 'turn', state: 'running' })
+
+    await chat.answerCard('question')
+    expect(await answered).toMatchObject({
+      result: { action: 'accept', content: { color: 'blue' } }
+    })
+    chat.endReply()
+    chat.say('Follow-up handled.')
+    chat.endReply()
+    chat.agent.reply(steer, { stopReason: 'end_turn' })
+    await eventually(async () => {
+      expect(await chat.submissions(mailId)).toMatchObject([{ dispatchState: 'accepted' }])
+    })
   })
 
   it('injects Antigravity orchestration mail via concurrent session/prompt without cancel, a second mail at once', async () => {

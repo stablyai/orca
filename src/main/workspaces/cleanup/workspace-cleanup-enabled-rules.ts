@@ -80,6 +80,7 @@ export async function evaluateWorkspaceCleanupPass(args: {
   reviewNow?: () => number
   readAutomationIndex?: () => BotAutomationIndex
   gitEvidenceReuse?: WorkspaceCleanupGitEvidencePass
+  onlyWorktreeIds?: ReadonlySet<string>
   maxColdUsageLimitReads?: number
   signal?: AbortSignal
 }): Promise<DecidedCleanupWorkspace[]> {
@@ -89,6 +90,7 @@ export async function evaluateWorkspaceCleanupPass(args: {
       runtime: args.runtime,
       globalRules: args.globalRules,
       repoOverride: args.repoOverride,
+      onlyWorktreeIds: args.onlyWorktreeIds,
       now: args.now,
       reviewNow: args.reviewNow,
       readAutomationIndex: args.readAutomationIndex,

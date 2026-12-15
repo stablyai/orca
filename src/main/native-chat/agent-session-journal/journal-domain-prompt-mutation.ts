@@ -30,11 +30,12 @@ export function applyJournalDomainPromptMutation(
     current.body.resolution.state === 'cancelled'
       ? current.body
       : null
-  // Only a card Cancel's own dismissal replaces a provider cancellation; otherwise the first stands.
+  // Only a card Cancel's own dismissal replaces a provider cancellation, which names no resolver;
+  // otherwise the first cancellation stands.
   const replaces =
     input.replacesProviderCancel === true &&
-    cancelled?.resolution.resolvedBy === null &&
-    cancelled.resolution.cancelCause !== input.resolution.cancelCause
+    input.resolution.state === 'cancelled' &&
+    cancelled?.resolution.resolvedBy === null
   if (current && cancelled && input.resolution.state === 'cancelled' && !replaces) {
     return {
       ...empty,

@@ -73,6 +73,12 @@ export type JournalPromptMutationInput = {
   replacesProviderCancel?: true
 }
 
+/** Marks answered questions as handed to the provider; an item no longer resolved is left alone. */
+export type JournalPromptDeliveredInput = {
+  delivered: readonly string[]
+  options: JournalItemAppendOptions
+}
+
 export type AgentSessionJournalOptions = {
   identity: AgentSessionJournalIdentity
   database: JournalSqlDatabase

@@ -10,6 +10,12 @@ import {
 
 // The reply outbox's reads (design item 125 §3), on the journal's reader workers.
 
+// Every column a row reads but prose, which a page reads bounded.
+const OWED_COLUMNS = `account,delivery_id,source,external_id,session_id,epoch,message_id,queued,
+  outcome,answer_delivery_id,turn_item_id,failure_json,links_json,took_ms,turn_started_at,filled_at,cut_turn_id,
+  cut_kind,claim_message_id,tools_ran,empty_retried`
+const ALL_REPLY_COLUMNS = `${OWED_COLUMNS},prose,quiet_rule,directed_slack_ref,acknowledgements`
+
 /** Rows not yet accepted: unfilled, or filled and unsent; one session's, specific keys, unfilled only, or every one. */
 export function readJournalConnectorReplies(
   db: Database.Database,
@@ -24,10 +30,10 @@ export function readJournalConnectorReplies(
     const read =
       sessionId === undefined
         ? db.prepare(
-            'SELECT * FROM journal_connector_replies WHERE account=? AND delivery_id=? AND sent_at IS NULL'
+            `SELECT ${ALL_REPLY_COLUMNS} FROM journal_connector_replies WHERE account=? AND delivery_id=? AND sent_at IS NULL`
           )
         : db.prepare(
-            'SELECT * FROM journal_connector_replies WHERE account=? AND delivery_id=? AND session_id=? AND sent_at IS NULL'
+            `SELECT ${ALL_REPLY_COLUMNS} FROM journal_connector_replies WHERE account=? AND delivery_id=? AND session_id=? AND sent_at IS NULL`
           )
     const rows: Record<string, unknown>[] = []
     for (const { account, deliveryId } of keys) {
@@ -46,21 +52,27 @@ export function readJournalConnectorReplies(
       sessionId === undefined
         ? db
             .prepare(
-              'SELECT * FROM journal_connector_replies WHERE outcome IS NULL AND sent_at IS NULL'
+              `SELECT ${ALL_REPLY_COLUMNS} FROM journal_connector_replies WHERE outcome IS NULL AND sent_at IS NULL`
             )
             .all()
         : db
             .prepare(
-              'SELECT * FROM journal_connector_replies WHERE session_id=? AND outcome IS NULL AND sent_at IS NULL'
+              `SELECT ${ALL_REPLY_COLUMNS} FROM journal_connector_replies WHERE session_id=? AND outcome IS NULL AND sent_at IS NULL`
             )
             .all(sessionId)
     return rows.map(replyRowOf)
   }
   const rows =
     sessionId === undefined
-      ? db.prepare('SELECT * FROM journal_connector_replies WHERE sent_at IS NULL').all()
+      ? db
+          .prepare(
+            `SELECT ${ALL_REPLY_COLUMNS} FROM journal_connector_replies WHERE sent_at IS NULL`
+          )
+          .all()
       : db
-          .prepare('SELECT * FROM journal_connector_replies WHERE session_id=? AND sent_at IS NULL')
+          .prepare(
+            `SELECT ${ALL_REPLY_COLUMNS} FROM journal_connector_replies WHERE session_id=? AND sent_at IS NULL`
+          )
           .all(sessionId)
   return rows.map(replyRowOf)
 }
@@ -82,11 +94,6 @@ export function hasUnsentJournalConnectorReply(
       .get(sessionId, conversation.source, conversation.externalId, turnStartedAt) !== undefined
   )
 }
-
-// Every column a row reads but prose, which a page reads bounded.
-const OWED_COLUMNS = `account,delivery_id,source,external_id,session_id,epoch,message_id,queued,
-  outcome,answer_delivery_id,turn_item_id,failure_json,links_json,took_ms,turn_started_at,filled_at,cut_turn_id,
-  cut_kind,claim_message_id,tools_ran,empty_retried`
 
 /** One page of an account's filled, unsent rows after a delivery id, in key order: what the outbox
  *  sends. Paged so a backlog never outgrows one reader reply. A prose over the cap (kept whole by

@@ -22,6 +22,7 @@ import {
   botClicks,
   GOOGLE_SETUP_FINISHED_OUTSIDE_NOTE,
   GoogleSetupError,
+  GoogleSetupOwnerCardError,
   isPersonOwnedStep,
   lateDone,
   PERSON_FINISHES,
@@ -32,7 +33,7 @@ import {
 import { revivedGoogleSetupRun } from './google-setup-revive'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 
-export { GoogleSetupError, isPersonOwnedStep, type GoogleSetupActor }
+export { GoogleSetupError, GoogleSetupOwnerCardError, isPersonOwnedStep, type GoogleSetupActor }
 
 const FileSchema = lazyZodSchema(() =>
   z.object({ runs: z.record(z.string(), GoogleSetupRunSchema).default({}) })
@@ -245,7 +246,7 @@ function applyChange(
         (run.steps[change.step]?.status === 'needs-user' ||
           (finishes && isPersonOwnedStep(run, change.step)))
       ) {
-        throw new GoogleSetupError(PERSON_FINISHES)
+        throw new GoogleSetupOwnerCardError(PERSON_FINISHES)
       }
       const by =
         change.status === 'done' ? (botClicks(run, change.step) ? 'bot' : 'user') : undefined
@@ -280,7 +281,7 @@ function applyChange(
       return
     case 'finished-outside':
       if (actor === 'bot') {
-        throw new GoogleSetupError(PERSON_FINISHES)
+        throw new GoogleSetupOwnerCardError(PERSON_FINISHES)
       }
       for (const step of change.steps) {
         const status = run.steps[step]?.status

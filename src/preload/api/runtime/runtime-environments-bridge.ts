@@ -1,5 +1,6 @@
 import type { RelayedWslHostMachine } from '../../../shared/remote-runtime/relay/relayed-wsl-host-view'
 import { ipcRenderer } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import {
   RUNTIME_HOST_STATUS_CHANNEL,
   type RuntimeHostStatusSnapshot
@@ -18,6 +19,7 @@ import {
 } from '../../../shared/browser/client-hosting/browser-client-host-placement'
 import { RUNTIME_ENVIRONMENT_DIAGNOSTICS_CHANNEL } from '../../../shared/remote-runtime/host-catalog/runtime-environment-diagnostics'
 import { RUNTIME_ENVIRONMENT_CATALOG_CHANGED_CHANNEL } from '../../../shared/remote-runtime/host-catalog/runtime-environment-catalog-channel'
+import { RELAYED_WSL_HOST_LIST_STALE_CHANNEL } from '../../../shared/remote-runtime/relay/relayed-wsl-host-list-channel'
 import {
   WSL_ORCAD_ACCOUNT_NOT_APPLIED_CHANNEL,
   type WslOrcadAccountNotAppliedEvent
@@ -37,20 +39,23 @@ export const runtimeEnvironmentsApi = {
     ipcRenderer.invoke('runtimeEnvironments:desktopCreatedChatIds'),
   getStatusSnapshots: (): Promise<RuntimeHostStatusSnapshot[]> =>
     ipcRenderer.invoke('runtimeEnvironments:getStatusSnapshots'),
-  listRelayedWslHosts: (): Promise<RelayedWslHostMachine[]> =>
-    ipcRenderer.invoke('runtimeEnvironments:listRelayedWslHosts'),
+  listRelayedWslHosts: (pairedEnvironmentId?: string): Promise<RelayedWslHostMachine[]> =>
+    ipcRenderer.invoke('runtimeEnvironments:listRelayedWslHosts', pairedEnvironmentId),
   onStatusChanged: (callback: (snapshot: RuntimeHostStatusSnapshot) => void): (() => void) => {
     const listener = (
       _event: Electron.IpcRendererEvent,
       snapshot: RuntimeHostStatusSnapshot
     ): void => callback(snapshot)
-    ipcRenderer.on(RUNTIME_HOST_STATUS_CHANNEL, listener)
-    return () => ipcRenderer.removeListener(RUNTIME_HOST_STATUS_CHANNEL, listener)
+    return subscribeToIpc(RUNTIME_HOST_STATUS_CHANNEL, listener)
+  },
+  onRelayedWslHostListStale: (callback: (pairedEnvironmentId: string) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, pairedEnvironmentId: string): void =>
+      callback(pairedEnvironmentId)
+    return subscribeToIpc(RELAYED_WSL_HOST_LIST_STALE_CHANNEL, listener)
   },
   onCatalogChanged: (callback: () => void): (() => void) => {
     const listener = (): void => callback()
-    ipcRenderer.on(RUNTIME_ENVIRONMENT_CATALOG_CHANGED_CHANNEL, listener)
-    return () => ipcRenderer.removeListener(RUNTIME_ENVIRONMENT_CATALOG_CHANGED_CHANNEL, listener)
+    return subscribeToIpc(RUNTIME_ENVIRONMENT_CATALOG_CHANGED_CHANNEL, listener)
   },
   list: (): Promise<PublicKnownRuntimeEnvironment[]> =>
     ipcRenderer.invoke('runtimeEnvironments:list'),
@@ -107,8 +112,7 @@ export const runtimeEnvironmentsApi = {
         diagnostics: RemoteRuntimeSharedConnectionDiagnostics
       }
     ): void => callback(data)
-    ipcRenderer.on(RUNTIME_ENVIRONMENT_DIAGNOSTICS_CHANNEL, listener)
-    return () => ipcRenderer.removeListener(RUNTIME_ENVIRONMENT_DIAGNOSTICS_CHANNEL, listener)
+    return subscribeToIpc(RUNTIME_ENVIRONMENT_DIAGNOSTICS_CHANNEL, listener)
   },
   onWslAccountNotApplied: (
     callback: (event: WslOrcadAccountNotAppliedEvent) => void
@@ -117,8 +121,7 @@ export const runtimeEnvironmentsApi = {
       _event: Electron.IpcRendererEvent,
       data: WslOrcadAccountNotAppliedEvent
     ): void => callback(data)
-    ipcRenderer.on(WSL_ORCAD_ACCOUNT_NOT_APPLIED_CHANNEL, listener)
-    return () => ipcRenderer.removeListener(WSL_ORCAD_ACCOUNT_NOT_APPLIED_CHANNEL, listener)
+    return subscribeToIpc(WSL_ORCAD_ACCOUNT_NOT_APPLIED_CHANNEL, listener)
   },
   prepareBrowserClientHostPlacement: (args) =>
     ipcRenderer.invoke('runtimeEnvironments:prepareBrowserClientHostPlacement', args),
@@ -129,8 +132,7 @@ export const runtimeEnvironmentsApi = {
       _event: Electron.IpcRendererEvent,
       data: BrowserClientHostViewerChangedEvent
     ): void => callback(data)
-    ipcRenderer.on(BROWSER_CLIENT_HOST_VIEWER_CHANGED_CHANNEL, listener)
-    return () => ipcRenderer.removeListener(BROWSER_CLIENT_HOST_VIEWER_CHANGED_CHANNEL, listener)
+    return subscribeToIpc(BROWSER_CLIENT_HOST_VIEWER_CHANGED_CHANNEL, listener)
   },
   retryConnectionsNow: (): Promise<void> =>
     ipcRenderer.invoke('runtimeEnvironments:retryConnectionsNow'),

@@ -88,6 +88,18 @@ function* recoverableInputs(scope: JournalSqlScope): Generator<StatusInput> {
   }
 }
 
+// Some development journals lack these partial indexes, including on read-only connections.
+function prepareStatusRead(scope: JournalSqlScope, sql: string) {
+  try {
+    return scope.db.prepare(sql)
+  } catch (error) {
+    if (!String(error).includes('no such index: journal_submission_')) {
+      throw error
+    }
+    return scope.db.prepare(sql.replace(/INDEXED BY journal_submission_\w+/, ''))
+  }
+}
+
 /** Only pending status obligations and the two winning settled seeds feed the pure policy. */
 export function journalDomainStatusInputs(scope: JournalSqlScope) {
   const entries = new Map<string, StatusInput>()
@@ -108,11 +120,13 @@ export function journalDomainStatusInputs(scope: JournalSqlScope) {
     entries.set(input.clientMessageId, { input, ordinal: Number(row.ordinal) })
   }
   add(
-    scope.db
-      .prepare(`SELECT payload_json,ordinal FROM journal_submission_attempts
+    prepareStatusRead(
+      scope,
+      `SELECT payload_json,ordinal FROM journal_submission_attempts
+    INDEXED BY journal_submission_status_accepted
     WHERE session_id=? AND epoch=? AND current=1 AND dispatch_state='accepted'
-    ORDER BY submitted_at DESC,ordinal DESC,message_id DESC LIMIT 1`)
-      .get(...scope.prefix)
+    ORDER BY submitted_at DESC,ordinal DESC,message_id DESC LIMIT 1`
+    ).get(...scope.prefix)
   )
   add(
     scope.db
@@ -131,13 +145,15 @@ export function journalDomainStatusInputAfter(scope: JournalSqlScope, sequence: 
   let after: [number, number] | undefined
   let winner: { id: string; sequence: number; ordinal: number } | undefined
   for (;;) {
-    const rows = scope.db
-      .prepare(`SELECT message_id,accepted_sequence,ordinal FROM journal_submission_attempts
+    const rows = prepareStatusRead(
+      scope,
+      `SELECT message_id,accepted_sequence,ordinal FROM journal_submission_attempts
+      INDEXED BY journal_submission_non_refused
       WHERE session_id=? AND epoch=? AND current=1 AND dispatch_state<>'rejected'
       AND accepted_sequence IS NOT NULL AND accepted_sequence>?
       ${after ? 'AND (accepted_sequence,ordinal)>(?,?)' : ''}
-      ORDER BY accepted_sequence,ordinal LIMIT ?`)
-      .all(...scope.prefix, sequence, ...(after ?? []), PAGE)
+      ORDER BY accepted_sequence,ordinal LIMIT ?`
+    ).all(...scope.prefix, sequence, ...(after ?? []), PAGE)
     for (const row of rows) {
       scope.examined(row)
       const position = Number(row.accepted_sequence)

@@ -8,7 +8,10 @@ import type {
   TerminalPasteSource,
   TerminalPasteTextOptions
 } from './terminal-paste-model'
-import { writeTerminalPastePtyInput } from './terminal-pty-paste-writer'
+import {
+  writeTerminalPastePtyInput,
+  writeTerminalPastePtyInputBatch
+} from './terminal-pty-paste-writer'
 
 type PasteTextIntoTerminalPaneArgs = {
   pane: { id: number; leafId: string; terminal: Parameters<typeof pasteTerminalText>[0] }
@@ -16,7 +19,12 @@ type PasteTextIntoTerminalPaneArgs = {
   source: TerminalPasteSource
   ptyId: string | null
   runtime: TerminalPasteRuntime
-  transport: Pick<PtyTransport, 'sendInput' | 'sendInputAccepted' | 'isHoldingInput'> | undefined
+  transport:
+    | Pick<
+        PtyTransport,
+        'sendInput' | 'sendInputAccepted' | 'sendInputBatchAccepted' | 'isHoldingInput'
+      >
+    | undefined
   inputKind: 'driving' | 'launch'
   isTargetCurrent: () => boolean
   canContinue: () => boolean
@@ -55,6 +63,10 @@ export async function pasteTextIntoTerminalPane({
     writePty:
       ptyId !== null && !isHolding()
         ? (data, signal) => writeTerminalPastePtyInput(transport, data, inputKind, signal)
+        : undefined,
+    writePtyBatch:
+      ptyId !== null && !isHolding() && transport?.sendInputBatchAccepted
+        ? (chunks, signal) => writeTerminalPastePtyInputBatch(transport, chunks, inputKind, signal)
         : undefined,
     isTargetCurrent,
     canContinue: () => canContinue() && !isHolding()

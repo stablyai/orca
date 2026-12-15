@@ -2,6 +2,7 @@ import { expect, it } from 'vitest'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalItemBody } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { CODEX_COMMAND_APPROVAL_METHOD } from '../prompts/codex-prompt-registry'
+import { MAX_CODEX_PENDING_PROMPTS } from './codex-structured-journal-limits'
 import { createCodexJournalTranslator } from './codex-structured-journal-translation'
 
 function promptRig() {
@@ -49,4 +50,18 @@ it('records why Codex settled an unanswered card', () => {
   const exited = promptRig()
   exited.translator.handle({ type: 'ended', sessionId: 's', reason: 'exit' })
   expect(exited.resolution()).toMatchObject({ state: 'cancelled', cancelCause: 'agentEnded' })
+
+  const crowded = promptRig()
+  for (let index = 0; index < MAX_CODEX_PENDING_PROMPTS; index += 1) {
+    crowded.translator.handle({
+      type: 'prompt',
+      sessionId: 's',
+      threadId: 't',
+      method: CODEX_COMMAND_APPROVAL_METHOD,
+      params: { threadId: 't', turnId: 'turn-a', itemId: `cmd-${index}`, command: 'ls' },
+      codexItemId: `cmd-${index}`,
+      promptKey: `p-${index}`
+    })
+  }
+  expect(crowded.resolution()).toMatchObject({ state: 'cancelled', cancelCause: 'superseded' })
 })

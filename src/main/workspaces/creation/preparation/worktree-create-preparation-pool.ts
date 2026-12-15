@@ -269,9 +269,10 @@ function startBackgroundPreparation(
     discardUnmaterializedPreparation(preparedPath, cleanupOptions)
   )
   registerPreparationObligation(entry)
+  const cleanupKey = preparationHostKey(repoPathKey, wslDistro)
   entry.ready = operation.run(async () => {
     await waitForPromiseWithSignal(
-      startStalePreparationCleanup(preparationHostKey(repoPathKey, wslDistro), repoPath, options),
+      startStalePreparationCleanup(cleanupKey, repoPath, options, workspaceRoot),
       signal
     )
     signal.throwIfAborted()
