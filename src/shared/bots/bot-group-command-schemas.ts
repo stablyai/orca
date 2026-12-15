@@ -17,6 +17,8 @@ export const BotGroupCreate = lazyZodSchema(() =>
   z.object({
     name: BotNameSchema,
     botIds: z.array(z.string().min(1)).min(1).max(32),
+    /** For team reuse, all members must still belong to this local project at save time. */
+    expectedProjectId: z.string().min(1).max(256).optional(),
     remoteBots: RemoteBots.optional()
   })
 )

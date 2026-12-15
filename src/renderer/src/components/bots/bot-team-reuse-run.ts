@@ -22,22 +22,33 @@ export function createBotTeamReuseRun(
 ) {
   const host = ownBotHost()
   const newIds = new Map<string, string>()
-  let completedGroups = 0
+  const completedGroups = new Set<string>()
   let pendingGroup: BotGroup | undefined
   let uncertainGroup = false
   const total = plan.bots.length + plan.groups.length
 
-  async function createNextGroup(): Promise<void> {
-    const mapped = remapTeamGroup(plan.groups[completedGroups], newIds)
+  async function checkTeam(projectId: string): Promise<void> {
+    const { bots } = await callBotRpc<{ bots: Bot[] }>(host, 'bots.list')
+    const team = new Set(bots.filter((bot) => bot.projectId === projectId).map((bot) => bot.id))
+    for (const id of newIds.values()) {
+      if (!team.has(id)) {
+        throw new BotFailureError('groupChanged')
+      }
+    }
+  }
+
+  async function createNextGroup(expectedProjectId: string): Promise<void> {
+    const mapped = remapTeamGroup(plan.groups[completedGroups.size], newIds)
     if (!mapped) {
       throw new BotFailureError('groupBotGone')
     }
     const { name, botIds, replyMode } = mapped
-    // A lost response may follow a successful write. Only our new IDs can identify this room.
+    // A lost response may follow a successful write. Distinct rooms can share a name and roster.
     if (uncertainGroup) {
       const { groups } = await callBotRpc<{ groups: BotGroup[] }>(host, 'bots.groups.list', {})
       const match = groups.find(
         (group) =>
+          !completedGroups.has(group.id) &&
           (!pendingGroup || group.id === pendingGroup.id) &&
           group.name === name &&
           !group.remoteMembers?.length &&
@@ -61,7 +72,8 @@ export function createBotTeamReuseRun(
       uncertainGroup = true
       const { group } = await callBotGroupRpc<{ group: BotGroup }>(host, 'bots.groups.create', {
         name,
-        botIds
+        botIds,
+        expectedProjectId
       })
       pendingGroup = group
     }
@@ -73,9 +85,9 @@ export function createBotTeamReuseRun(
         replyMode
       })
     }
+    completedGroups.add(pendingGroup.id)
     pendingGroup = undefined
     uncertainGroup = false
-    completedGroups++
   }
 
   // The dialog retains this run across retries. Never use a matching bot name as proof of ownership.
@@ -89,18 +101,16 @@ export function createBotTeamReuseRun(
     ) {
       throw new BotFailureError('groupChanged')
     }
-    const report = (): void => onProgress(newIds.size + completedGroups, total)
+    const report = (): void => {
+      const completed = newIds.size + completedGroups.size
+      if (completed < total) {
+        onProgress(completed, total)
+      }
+    }
     report()
     try {
-      if (newIds.size) {
-        // A paused bot can be moved or deleted from another window before a retry.
-        const { bots } = await callBotRpc<{ bots: Bot[] }>(host, 'bots.list')
-        const team = new Set(bots.filter((bot) => bot.projectId === target.id).map((bot) => bot.id))
-        for (const id of newIds.values()) {
-          if (!team.has(id)) {
-            throw new BotFailureError('groupChanged')
-          }
-        }
+      if (newIds.size && newIds.size < plan.bots.length) {
+        await checkTeam(target.id)
       }
       for (const { sourceId, name, agent, launch, projectId } of plan.bots) {
         if (newIds.has(sourceId)) {
@@ -119,12 +129,17 @@ export function createBotTeamReuseRun(
         newIds.set(sourceId, bot.id)
         report()
       }
-      while (completedGroups < plan.groups.length) {
-        await createNextGroup()
+      if (completedGroups.size < plan.groups.length) {
+        await checkTeam(target.id)
+      }
+      while (completedGroups.size < plan.groups.length) {
+        await createNextGroup(target.id)
         report()
       }
     } finally {
       await Promise.allSettled([refreshBotHost(host.hostId), refreshBotHostGroups(host.hostId)])
     }
+    await checkTeam(target.id)
+    onProgress(total, total)
   }
 }

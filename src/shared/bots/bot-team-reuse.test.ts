@@ -65,3 +65,21 @@ it('rejects a chosen room when a member has since moved to a different project',
   expect(plan.groups).toEqual([])
   expect(plan.problems).toEqual([{ kind: 'unknown-selection' }])
 })
+
+it('keeps distinct groups with the same name and reserves names only for bots', () => {
+  const groups = [
+    { ...room, name: 'Lead' },
+    { ...room, id: 'second', name: 'Lead' },
+    { ...room, id: 'existing', name: 'New · Lead' }
+  ]
+  const plan = planBotTeamReuse({ ...input, groups, groupIds: ['build', 'second'] })
+  expect(plan.problems).toEqual([])
+  expect(plan.groups.map(({ sourceId, name }) => [sourceId, name])).toEqual([
+    ['build', 'New · Lead'],
+    ['second', 'New · Lead']
+  ])
+  const taken = { ...dev, id: 'other', name: 'new · lead', projectId: 'project-b' }
+  expect(planBotTeamReuse({ ...input, groups, bots: [...input.bots, taken] }).problems).toEqual([
+    { kind: 'name-taken', name: 'New · Lead' }
+  ])
+})

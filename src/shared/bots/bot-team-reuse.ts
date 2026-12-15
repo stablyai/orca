@@ -55,25 +55,21 @@ export function planBotTeamReuse(input: BotTeamReuseInput): BotTeamReusePlan {
     problems.push({ kind: 'missing-prefix' })
   }
 
-  const names = new Set<string>()
-  for (const { name } of input.bots) {
-    names.add(name.trim().toLowerCase())
-  }
-  for (const { name } of input.groups) {
-    names.add(name.trim().toLowerCase())
-  }
-  function prefixed(name: string): string {
+  const botNames = new Set(input.bots.map(({ name }) => name.trim().toLowerCase()))
+  function prefixed(name: string, kind: 'bot' | 'group'): string {
     if (!prefix) {
       return name
     }
     const result = `${prefix} · ${name}`
-    const key = result.toLowerCase()
     if (!BotNameSchema.safeParse(result).success) {
       problems.push({ kind: 'invalid-name', name: result })
-    } else if (names.has(key)) {
-      problems.push({ kind: 'name-taken', name: result })
+    } else if (kind === 'bot') {
+      const key = result.toLowerCase()
+      if (botNames.has(key)) {
+        problems.push({ kind: 'name-taken', name: result })
+      }
+      botNames.add(key)
     }
-    names.add(key)
     return result
   }
 
@@ -94,7 +90,7 @@ export function planBotTeamReuse(input: BotTeamReuseInput): BotTeamReusePlan {
     const launch = bot.launch && botLaunchFromChoices(bot.launch)
     bots.push({
       sourceId: bot.id,
-      name: prefixed(bot.name),
+      name: prefixed(bot.name, 'bot'),
       projectId: targetProjectId,
       agent: bot.agent,
       ...(launch && { launch })
@@ -126,7 +122,7 @@ export function planBotTeamReuse(input: BotTeamReuseInput): BotTeamReusePlan {
     }
     groups.push({
       sourceId: group.id,
-      name: prefixed(group.name),
+      name: prefixed(group.name, 'group'),
       botIds,
       replyMode: { ...replyMode }
     })

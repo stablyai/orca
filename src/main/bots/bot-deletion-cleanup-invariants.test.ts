@@ -233,6 +233,23 @@ describe('bot deletion & group cleanup invariants', () => {
       createBotGroup(groupsRuntime, { name: 'Rollback Room', botIds: ['bot-1'] })
     ).rejects.toThrow('disk_full')
     expect(createdDir && existsSync(createdDir)).toBe(false)
+
+    bot.projectId = 'destination'
+    vi.mocked(controller.createGroupHome).mockImplementationOnce(async (name, agent) => {
+      const allocated = await BotController.prototype.createGroupHome.call(controller, name, agent)
+      createdDir = join(botsRoot, allocated.folder)
+      bot.projectId = 'elsewhere'
+      return allocated
+    })
+    await expect(
+      createBotGroup(groupsRuntime, {
+        name: 'Reused Room',
+        botIds: [bot.id],
+        expectedProjectId: 'destination'
+      })
+    ).rejects.toMatchObject({ data: { botFailure: { code: 'groupChanged' } } })
+    expect(groupStore.listing()).toEqual([])
+    expect(existsSync(createdDir)).toBe(false)
   })
 
   it('releases handed-over vs created botOwner stamps safely for local, remote, and legacy callers', () => {

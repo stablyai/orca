@@ -13,34 +13,20 @@ import type { Bot } from '../../shared/bot-types'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { requireStructuredHost, startBotSession } from './bot-chat-session'
 import type { BotGroupRuntime } from './bot-group-runtime'
+import { requireGroupBots } from './bot-group-local-members'
 import * as remote from './bot-group-remote'
 import { closeMemberChat } from './bot-mail-chat'
 import { publishMembershipRevocation } from './bot-group-membership-revocation'
 import { removeBotGroupHome } from './bot-home-workspace'
 
-/** The bots behind these ids, refusing duplicates and bots this host cannot run in a room. */
-export function requireGroupBots(groups: BotGroupRuntime, ids: readonly string[]): Bot[] {
-  groups.runtime.bots.assertEnabled()
-  if (new Set(ids).size !== ids.length) {
-    throw new BotFailureError('groupBotTwice')
-  }
-  return ids.map((id) => {
-    const bot = groups.runtime.bots.list().find((bot) => bot.id === id)
-    if (!bot) {
-      throw new BotFailureError('groupBotGone')
-    }
-    if (bot.hostId !== 'local') {
-      throw new BotFailureError('groupLocalOnly')
-    }
-    return bot
-  })
-}
-
 export async function createBotGroup(
   groups: BotGroupRuntime,
   input: z.infer<typeof BotGroupCreate>
 ): Promise<BotGroup> {
-  const bots = requireGroupBots(groups, input.botIds)
+  const bots = requireGroupBots(groups, input.botIds, input.expectedProjectId)
+  if (input.expectedProjectId && input.remoteBots?.length) {
+    throw new BotFailureError('groupLocalOnly')
+  }
   const remoteMembers = await remote.resolveNewGroupRemoteMembers(groups, bots, input)
   const id = randomUUID()
   const members = await startMembers(groups, bots)
@@ -57,6 +43,10 @@ export async function createBotGroup(
       ...(remoteMembers.length > 0 ? { remoteMembers } : {}),
       replyMode: { kind: 'bot', botId: bots[0].id },
       createdAt: Date.now()
+    }
+    // Another window may have moved a bot while its sessions and group home were starting.
+    if (input.expectedProjectId) {
+      requireGroupBots(groups, input.botIds, input.expectedProjectId)
     }
     groups.store.put(group)
     groups.trackHomeFolderId?.(group.folderWorkspaceId)
