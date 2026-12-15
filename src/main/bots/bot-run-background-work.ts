@@ -153,9 +153,17 @@ export function resolveRunBackgroundWork(
 ) {
   const { items } = journal
   const openerByTurn = new Map<string, string>()
+  const openerByProviderId = new Map<string, string>()
   for (const s of journal.submissions) {
-    if (s.dispatchState !== 'rejected' && s.answeredInTurn?.turnItemId) {
-      openerByTurn.set(s.answeredInTurn.turnItemId, agentJournalSubmissionKey(s.clientMessageId))
+    if (s.dispatchState === 'rejected') {
+      continue
+    }
+    const key = agentJournalSubmissionKey(s.clientMessageId)
+    if (s.answeredInTurn?.turnItemId) {
+      openerByTurn.set(s.answeredInTurn.turnItemId, key)
+    }
+    if (s.providerItemId && !openerByProviderId.has(s.providerItemId)) {
+      openerByProviderId.set(s.providerItemId, key)
     }
   }
   const userItems = new Map<string, AgentJournalRenderItem>()
@@ -167,7 +175,9 @@ export function resolveRunBackgroundWork(
     }
   })
   const openerOf = (id: string, t: AgentJournalTurnLifecycle) =>
-    userItems.get(t.userItemId ?? '') ?? userItems.get(openerByTurn.get(id) ?? '')
+    userItems.get(t.userItemId ?? '') ??
+    userItems.get(openerByProviderId.get(t.userItemId ?? '') ?? '') ??
+    userItems.get(openerByTurn.get(id) ?? '')
   const isRunMailBody = (body: AgentJournalItemBody) =>
     state.matchedMailMessageIds.size > 0 &&
     body.kind === 'message' &&
@@ -200,6 +210,9 @@ export function resolveRunBackgroundWork(
       chainIds.add(item.itemId)
       if (turn.userItemId) {
         openedOpeners.add(turn.userItemId)
+      }
+      if (opener) {
+        openedOpeners.add(opener.itemId)
       }
       cut = isCut(turn)
     } else {

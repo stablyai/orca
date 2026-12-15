@@ -102,8 +102,9 @@ export function runtimeBotRunWorkerReader(
           return NO_WORKERS
         }
         const acts = await readConnectorWorkerActivity(runtime, [sessionId], { since })
+        const raw = workerActivityOf(acts.get(sessionId) ?? []).activity
         return {
-          workerActivity: workerActivityOf(acts.get(sessionId) ?? []).activity,
+          workerActivity: raw === 'idle' && mail.hasUnreportedOpenDispatch ? 'working' : raw,
           matchedMailMessageIds: new Set(mail.matchedMessageIds),
           hasUnreadMail: mail.hasUnreadMail
         }

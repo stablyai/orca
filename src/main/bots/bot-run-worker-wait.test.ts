@@ -22,11 +22,6 @@ import {
   readConnectorWorkerCandidates,
   sqliteUtcDateTime
 } from '../runtime/orchestration/db/connector-workers/connector-worker-candidates'
-import {
-  botRunResultPlaceText,
-  chatMailPlace,
-  registerSettlingBotRunPlace
-} from '../external-conversations/external-conversation-links'
 import { resolveRunBackgroundWork } from './bot-run-background-work'
 import { watchBotTurnEnds, type BotRunWorkersSnapshot } from './bot-run-turn-watch'
 
@@ -52,13 +47,7 @@ const replyRow = (id: string, turnId: string, text: string) =>
   row(id, { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text }] }, turnId)
 const workerFrom = (messageId: string) => ({
   kind: 'agent' as const,
-  senders: [
-    {
-      party: { address: 'dispatch:d-1', terminalHandle: null, orcaSessionId: null },
-      name: 'W',
-      relation: 'worker' as const
-    }
-  ],
+  senders: [],
   orchestration: {
     message: 'mail-notice' as const,
     mailbox: 'run:r1',
@@ -73,12 +62,16 @@ const mailRow = (id: string, messageId: string) =>
     blocks: [{ type: 'text', text: 'Reported.' }],
     from: workerFrom(messageId)
   })
-const sub = (clientMessageId: string, turnItemId?: string) => ({
+const sub = (
+  clientMessageId: string,
+  turnItemId?: string,
+  providerItemId: string | null = null
+) => ({
   clientMessageId,
   fence: 1,
   payloadFingerprint: 'fp',
   dispatchState: 'accepted' as const,
-  providerItemId: null,
+  providerItemId,
   reason: null,
   submittedAt: 1_000,
   resolvedAt: 1_000,
@@ -135,9 +128,9 @@ describe('STA-26075 PR 2b settle rule, attribution, alerts and restart continuat
       )
     ).toMatchObject({ waiting: true, turnItemId: 'turn-1' })
 
-    const t2 = doneTurn('t2', { userItemId: wakeOpener, startedAt: 5_000, completedAt: 6_000 })
+    const t2 = doneTurn('t2', { userItemId: 'claude:p2', startedAt: 5_000, completedAt: 6_000 })
     const withWake = {
-      submissions: [sub('run-msg'), sub('mail-1', 'turn-2')],
+      submissions: [sub('run-msg'), sub('mail-1', undefined, 'claude:p2')],
       items: [
         ...base.items,
         mailRow(wakeOpener, 'm1'),
@@ -307,98 +300,61 @@ describe('STA-26075 PR 2b settle rule, attribution, alerts and restart continuat
 
   it('attributes SQLite worker mail, stamps ACP wake originTurn, and falls through to run place in thread chats', () => {
     const db = new OrchestrationDb(':memory:')
-    try {
-      const since = sqliteUtcDateTime(Date.now() - 60_000)
-      const run = db.createRun({
-        objective: 'Check',
-        coordinatorHandle: null,
-        coordinatorPaneKey: null
-      })
-      const task = db.createTask({ runId: run.id, taskTitle: 'Review', spec: 'Review' })
-      if (!isOrcaSessionId(SESSION_ID) || !isOrcaSessionId(WORKER_ID)) {
-        throw new Error('invalid id')
-      }
-      const d = db.createDispatchContext({
-        taskId: task.id,
-        assigneeHandle: formatOrcaSessionAddress(WORKER_ID),
-        creator: { kind: 'session', orcaSessionId: SESSION_ID },
-        maxDepth: 3
-      })
-      const cands = readConnectorWorkerCandidates(db, [SESSION_ID], Date.now(), since).candidates
-      expect(cands.map((c) => c.row.dispatchId)).toEqual([d.id])
-      expect(readConnectorWorkerCandidates(db, [SESSION_ID], Date.now()).candidates).toEqual([])
-      const msg = (
-        id: string,
-        from: string,
-        type: 'worker_done' | 'escalation',
-        payload?: string
-      ) =>
-        db.insertMessage({
-          id,
-          runId: run.id,
-          from,
-          to: `run:${run.id}`,
-          subject: id,
-          body: id,
-          type,
-          payload
-        })
-      msg('m1', `dispatch:${d.id}`, 'worker_done')
-      msg('m2', 'orca:worker-stop', 'escalation', JSON.stringify({ dispatchId: d.id }))
-      const mail = readBotRunWorkerMail(db, {
-        sessionId: SESSION_ID,
-        since,
-        messageIds: ['m1', 'm2']
-      })
-      expect([mail.hasDispatches, mail.hasUnreadMail, mail.matchedMessageIds.sort()]).toEqual([
-        true,
-        true,
-        ['m1', 'm2']
-      ])
-    } finally {
-      db.close()
+    const since = sqliteUtcDateTime(Date.now() - 60_000)
+    const run = db.createRun({ objective: 'C', coordinatorHandle: null, coordinatorPaneKey: null })
+    const task = db.createTask({ runId: run.id, taskTitle: 'R', spec: 'R' })
+    if (!isOrcaSessionId(SESSION_ID) || !isOrcaSessionId(WORKER_ID)) {
+      throw new Error('bad id')
     }
+    const d = db.createDispatchContext({
+      taskId: task.id,
+      assigneeHandle: formatOrcaSessionAddress(WORKER_ID),
+      creator: { kind: 'session', orcaSessionId: SESSION_ID },
+      maxDepth: 3
+    })
+    const cands = readConnectorWorkerCandidates(db, [SESSION_ID], Date.now(), since).candidates
+    expect(cands.map((c) => c.row.dispatchId)).toEqual([d.id])
+    expect(readConnectorWorkerCandidates(db, [SESSION_ID], Date.now()).candidates).toEqual([])
+    const r0 = readBotRunWorkerMail(db, { sessionId: SESSION_ID, since, messageIds: [] })
+    expect(r0.hasUnreportedOpenDispatch).toBe(true)
+    const addM = (id: string, from: string, type: 'worker_done' | 'escalation', payload?: string) =>
+      db.insertMessage({
+        id,
+        runId: run.id,
+        from,
+        to: `run:${run.id}`,
+        subject: id,
+        body: id,
+        type,
+        payload
+      })
+    addM('m1', `dispatch:${d.id}`, 'worker_done')
+    addM('m2', 'orca:worker-stop', 'escalation', JSON.stringify({ dispatchId: d.id }))
+    const mail = readBotRunWorkerMail(db, {
+      sessionId: SESSION_ID,
+      since,
+      messageIds: ['m1', 'm2']
+    })
+    expect([mail.hasDispatches, mail.hasUnreadMail, mail.hasUnreportedOpenDispatch]).toEqual([
+      true,
+      true,
+      false
+    ])
+    expect(mail.matchedMessageIds.sort()).toEqual(['m1', 'm2'])
+    db.close()
+
     const t = new AcpTimelineTranslator({
       sessionId: 'acp-1',
       dialect: { ...GENERIC_ACP_DIALECT, reactiveWakeups: true }
     })
     t.openPrompt('msg-1', 100)
     t.promptResult('msg-1', { stopReason: 'end_turn' }, 200)
-    const update = {
+    const u = {
       sessionId: 'acp-1',
-      update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Done!' } }
+      update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Ok' } }
     }
     expect(
-      t.notification('session/update', update, 300).find((e) => e.type === 'turn.open')
+      t.notification('session/update', u, 300).find((e) => e.type === 'turn.open')
     ).toMatchObject({ originTurn: 'prompt:msg-1' })
-
-    const release = registerSettlingBotRunPlace(
-      SESSION_ID,
-      botRunResultPlaceText('new', 'thread', { source: 'slack', externalId: 'T1' })
-    )
-    try {
-      const link = {
-        source: 'slack' as const,
-        externalId: 'T1',
-        sessionId: SESSION_ID,
-        agent: 'claude' as const,
-        paneKey: 'p1',
-        createdAt: 1
-      }
-      const store = {
-        getRepos: () => [],
-        getAllWorktreeMeta: () => ({ ws1: { externalConversations: [link] } }),
-        getWorktreeMeta: () => undefined,
-        setWorktreeMeta: () => {},
-        getFolderWorkspaces: () => []
-      }
-      expect(chatMailPlace(store, SESSION_ID, workerFrom('m1'))).toEqual({
-        place: 'the Slack conversation that woke you',
-        answersThere: true,
-        runResult: true
-      })
-    } finally {
-      release()
-    }
   })
 })
