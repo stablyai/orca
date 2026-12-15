@@ -210,6 +210,10 @@ export class AgentSessionRecoveryCapsule {
         if (!failure) {
           return [entry]
         }
+        // A newer teardown supersedes this failure before it can be published.
+        if (entry.replacement) {
+          return [{ state: 'pending' as const, marker: entry.replacement }]
+        }
         const { sessionId, ...record } = failure
         filed.set(sessionId, {
           ...record,
@@ -217,17 +221,11 @@ export class AgentSessionRecoveryCapsule {
           reason: sliceAtCodeUnitLimit(record.reason, MAX_FAILURE_FIELD_LENGTH),
           latestPrompt: sliceAtCodeUnitLimit(record.latestPrompt, MAX_FAILURE_FIELD_LENGTH)
         })
-        // Newer teardown witnesses supersede action-failure verdicts.
-        return entry.replacement ? [{ state: 'pending' as const, marker: entry.replacement }] : []
+        return []
       })
+      const kept = failed.filter(({ marker }) => !filed.has(marker.sessionId))
       await this.publish(
-        {
-          entries: next,
-          failed: [
-            ...failed.filter((failure) => !filed.has(failure.marker.sessionId)),
-            ...filed.values()
-          ]
-        },
+        { entries: next, failed: [...kept, ...filed.values()] },
         now,
         state.dismissedAt
       )

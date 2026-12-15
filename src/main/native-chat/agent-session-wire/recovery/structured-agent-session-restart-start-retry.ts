@@ -155,24 +155,19 @@ export function createRestartStartRetries(
     ) {
       const tickets = new Map(options?.startRetry)
       const cancelled = new Set<string>()
-      const releases = new Set<Promise<void>>()
-      // A manual start inherits the reporting obligation, never the automatic retry budget.
-      if (!options?.automatic && !options?.startRetry) {
-        for (const id of sessionIds ?? pending.keys()) {
-          const ticket = pending.get(id)
-          const record = ticket && recordOf(id)
-          if (!ticket?.withdraw || !record || (audience && !audience(record.provider))) {
-            continue
-          }
-          const release = ticket.withdraw()
-          if (release) {
-            releases.add(release)
-          }
-          const manual = { ...ticket, withdraw: undefined, attempt: delays.length }
-          pending.set(id, manual)
-          tickets.set(id, manual)
-        }
-      }
+      const startedIds = new Set<string>()
+      const manual = !options?.automatic && !options?.startRetry
+      const claim = manual
+        ? waves.takeOver(
+            tickets,
+            sessionIds,
+            (id) => {
+              const record = recordOf(id)
+              return !!record && (!audience || audience(record.provider))
+            },
+            delays.length
+          )
+        : undefined
       const note = (id: string) =>
         restartNoteWriter(continuationHost)(
           id,
@@ -200,7 +195,8 @@ export function createRestartStartRetries(
       return {
         continued,
         cancelled,
-        released: releases.size ? Promise.all(releases) : undefined,
+        released: claim?.released,
+        requested: claim ? claim.requested : sessionIds,
         takenOver: !options?.startRetry && tickets.size ? [...tickets.keys()] : undefined,
         settleWithinDeadline: verdictTracker.settleWithinDeadline,
         start: async (marker: AgentSessionResumeMarker, continuationId: string) => {
@@ -208,6 +204,7 @@ export function createRestartStartRetries(
             tickets.get(marker.sessionId) ??
             (options?.automatic ? await retries.begin(marker) : undefined)
           if (ticket) {
+            startedIds.add(marker.sessionId)
             tickets.set(marker.sessionId, ticket)
           }
           const started = await startStructuredAgentSessionContinuation(
@@ -218,14 +215,18 @@ export function createRestartStartRetries(
                   return false
                 }
                 if (ticket) {
-                  const stale =
-                    options?.startRetry &&
-                    (ticket.teardownId !== marker.teardownId ||
-                      !(await wanted(marker.sessionId, ticket)))
-                  while (waves.dismissal()) {
-                    await waves.dismissal()
-                  }
-                  if (stale || pending.get(marker.sessionId) !== ticket) {
+                  let gate
+                  let stale
+                  do {
+                    gate = waves.dismissal()
+                    await gate
+                    stale =
+                      pending.get(marker.sessionId) !== ticket ||
+                      (options?.startRetry &&
+                        (ticket.teardownId !== marker.teardownId ||
+                          !(await wanted(marker.sessionId, ticket))))
+                  } while (!stale && gate !== waves.dismissal())
+                  if (stale) {
                     cancelled.add(marker.sessionId)
                     return false
                   }
@@ -293,7 +294,8 @@ export function createRestartStartRetries(
             cancel(id)
             if (
               ticket.deferred ||
-              (cancelled.has(id) && ticket.fence === recordOf(id)?.lease.runtimeFence)
+              ((cancelled.has(id) || (!startedIds.has(id) && ticket.note)) &&
+                ticket.fence === recordOf(id)?.lease.runtimeFence)
             ) {
               await note(id)
             }

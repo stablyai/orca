@@ -21,8 +21,19 @@ import {
 import { createStructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import { claudeAndCodexDeclared } from '../providers/testing/structured-agent-session-adapter-router.test-fixture'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
-import { AGENT_SESSION_RESTART_CONTINUATION_REFUSED_NOTE as REFUSED } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
-import { RESTART_CONTINUATION_UNANSWERED } from './structured-agent-session-restart-continuation'
+import {
+  fleet,
+  recoveryAction,
+  outage,
+  exhaustion,
+  outdatedCli
+} from './structured-agent-session-restart-retry.test-fixture'
+import {
+  continuationDeps,
+  RESTART_CONTINUATION_UNANSWERED,
+  startStructuredAgentSessionContinuation,
+  type StructuredAgentSessionContinuationHost
+} from './structured-agent-session-restart-continuation'
 import type { StructuredAgentSessionRestartOfferSession } from './structured-agent-session-restart-offer-withdrawal'
 import { createStructuredAgentSessionRestartResume } from './structured-agent-session-restart-resume-host'
 import { structuredAgentSessionRestartResumeSurfaces } from './structured-agent-session-restart-resume-wiring'
@@ -423,183 +434,31 @@ async function createRestartHarness(input: {
   }
 }
 
+export type RestartHarnessFactory = typeof createRestartHarness
+
 // Fifty real SQL journals open and durably settle two waves on slow CI disks.
-it('reserves the whole fleet once per wave and drops pending reports at quit', async () => {
-  const sessions = Array.from({ length: 50 }, (_, i) => ({
-    sessionId: `chat-worker-${i}`,
-    behavior: 'offline' as const
-  }))
-  const { restartResume, capsule, attempts, byId } = await createRestartHarness({
-    sessions,
-    answerWaitMs: 500
-  })
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  const reservations = vi.spyOn(capsule, 'beginResume')
-  await restartResume.continueAfterRestart(undefined, 'launch', undefined, { automatic: true })
-  const results = sessions.map(({ sessionId }) => restartResume.startRetryResult(sessionId))
-  await vi.advanceTimersByTimeAsync(60_000)
-  await vi.waitFor(
-    () => {
-      expect(attempts).toHaveLength(100)
-      expect([...byId.values()].every((item) => !item.entry.restartResume)).toBe(true)
-    },
-    { timeout: 20_000 }
-  )
-  expect(reservations.mock.calls.map(([ids]) => ids?.length)).toEqual([50, 50])
-  restartResume.dispose()
-  expect((await Promise.all(results)).every((value) => value === true)).toBe(true)
-  await vi.advanceTimersByTimeAsync(180_000)
-  expect(attempts).toHaveLength(100)
-}, 60_000)
-
-it.each(['file', 'dismiss', 'stop', 'takeover', 'named', 'all'])(
-  'settles restart after %s',
-  async (action) => {
-    const id = 'chat-worker'
-    let manual: Promise<unknown> | undefined
-    const h = await createRestartHarness({
-      sessions: [{ sessionId: id, behavior: 'offline', delayMs: 0 }],
-      answerWaitMs: 500,
-      onPublishStatus: (_, phase) => {
-        if (action === 'takeover' && phase === 'queued' && h.attempts.length === 1 && !manual) {
-          manual = host.continueAfterRestart([id], 'manual')
-        }
-      }
-    })
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    const { restartResume: host, capsule, attempts, byId, behaviors } = h
-    if (action === 'file') {
-      vi.spyOn(capsule, 'failResume').mockRejectedValueOnce(new Error('disk'))
-    }
-    await host.continueAfterRestart(undefined, 'launch', undefined, { automatic: true })
-    if (action === 'dismiss') {
-      vi.spyOn(capsule, 'dismiss').mockRejectedValueOnce(new Error('disk'))
-      await expect(host.dismiss([id])).rejects.toThrow('disk')
-    }
-    if (action === 'stop') {
-      host.cancelStartRetry(id)
-    }
-    if (action === 'file' || action === 'stop') {
-      expect(host.startRetryResult(id)).toBeUndefined()
-      await vi.waitFor(async () => {
-        const { result } = await byId.get(id)!.journal.history({ direction: 'tail', limit: 20 })
-        expect(
-          result.ok &&
-            result.page.items.filter((i) => i.body.kind === 'status' && i.body.text === REFUSED)
-        ).toHaveLength(1)
-      })
-      return
-    }
-    const done = host.startRetryResult(id)
-    if (action !== 'takeover') {
-      behaviors.set(id, 'accept')
-    }
-    if (action === 'named' || action === 'all') {
-      await host.continueAfterRestart(action === 'named' ? [id] : undefined, 'person')
-      expect(await done).toBe(true)
-    }
-    await vi.advanceTimersByTimeAsync(60_000)
-    if (action === 'takeover') {
-      await vi.waitFor(() => expect(manual).toBeDefined())
-      expect(await manual).toMatchObject({ continued: [{ sessionId: id, outcome: 'refused' }] })
-    }
-    expect(await done).toBe(action !== 'takeover')
-    await vi.advanceTimersByTimeAsync(180_000)
-    expect(attempts).toHaveLength(2)
-  }
+it(
+  'reserves the whole fleet once per wave and drops pending reports at quit',
+  () => fleet(createRestartHarness),
+  60_000
 )
-
-it('only retries automatic starts before handover and delivers once after a 135 second outage', async () => {
-  const { restartResume, attempts, behaviors, byId, otherAccount } = await createRestartHarness({
-    sessions: [
-      { sessionId: 'chat-worker', behavior: 'offline', delayMs: 0 },
-      { sessionId: 'chat-dismissed', behavior: 'offline' },
-      { sessionId: 'chat-stopped', behavior: 'offline' },
-      { sessionId: 'chat-account', behavior: 'offline' },
-      { sessionId: 'chat-person', behavior: 'offline' },
-      { sessionId: 'chat-manual', behavior: 'offline' },
-      { sessionId: 'chat-handed', behavior: 'reject', delayMs: 0 },
-      { sessionId: 'chat-unknown', behavior: 'unknown' },
-      { sessionId: 'chat-delivered', behavior: 'accept', delayMs: 0 }
-    ],
-    answerWaitMs: 500
-  })
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  await restartResume.continueAfterRestart(undefined, 'launch', undefined, { automatic: true })
-  expect(attempts).toHaveLength(9)
-  otherAccount.add('chat-account')
-  const result = restartResume.startRetryResult('chat-worker')
-  const dismissed = restartResume.startRetryResult('chat-dismissed')
-  const stopped = restartResume.startRetryResult('chat-stopped')
-  const person = byId.get('chat-person')!
-  await person.journal.appendSubmission({
-    clientMessageId: 'personal-message',
-    payloadFingerprint: 'personal',
-    body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'do something else' }] },
-    fence: person.fence,
-    handoverRecorded: true,
-    origin: 'client'
-  })
-  await person.journal.resolveDispatch({
-    clientMessageId: 'personal-message',
-    state: 'rejected',
-    ...agentSessionFailureWords(agentSessionFailureFact('startFailed'), { surface: 'rejection' }),
-    fence: person.fence
-  })
-  await restartResume.dismiss(['chat-dismissed'])
-  restartResume.cancelStartRetry('chat-stopped')
-  await restartResume.continueAfterRestart(['chat-manual'], 'person')
-  expect(await dismissed).toBe(false)
-  expect(await stopped).toBe(false)
-  attempts.length = 0
-  await vi.advanceTimersByTimeAsync(59_999)
-  expect(attempts).toEqual([])
-  await vi.advanceTimersByTimeAsync(1)
-  const worker = byId.get('chat-worker')!
-  await vi.waitFor(() => {
-    expect(attempts).toEqual(['chat-worker'])
-    expect(worker.entry.restartResume).toBeUndefined()
-  })
-  await vi.advanceTimersByTimeAsync(75_000)
-  behaviors.set('chat-worker', 'accept')
-  expect(attempts).toEqual(['chat-worker'])
-  await vi.advanceTimersByTimeAsync(105_000)
-  await vi.waitFor(() => {
-    expect(attempts).toEqual(['chat-worker', 'chat-worker'])
-    expect(worker.entry.restartResume).toBeUndefined()
-  })
-  expect(await result).toBe(true)
-  await vi.advanceTimersByTimeAsync(600_000)
-  expect(attempts).toEqual(['chat-worker', 'chat-worker'])
-  const last = await worker.journal.reads.submission(worker.clientMessageId!)
-  expect(last?.dispatchState).toBe('accepted')
-  const failures = await restartResume.listFailures()
-  expect(failures.some((row) => row.sessionId === 'chat-worker')).toBe(false)
-  const own = await person.journal.reads.submission('personal-message')
-  expect(own?.dispatchState).toBe('rejected')
-})
-
-it('keeps the cut pending across both failed starts until retries run out', async () => {
-  const { restartResume, attempts, byId } = await createRestartHarness({
-    sessions: [{ sessionId: 'chat-worker', behavior: 'offline' }],
-    answerWaitMs: 500
-  })
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  await restartResume.continueAfterRestart(undefined, 'launch', undefined, { automatic: true })
-  const results: boolean[] = []
-  const done = restartResume.startRetryResult('chat-worker')?.then((value) => results.push(value))
-  await vi.advanceTimersByTimeAsync(60_000)
-  await vi.waitFor(() => {
-    expect(attempts).toHaveLength(2)
-    expect(byId.get('chat-worker')!.entry.restartResume).toBeUndefined()
-  })
-  expect(results).toEqual([])
-  await vi.advanceTimersByTimeAsync(180_000)
-  await done
-  expect(results).toEqual([false])
-  await vi.advanceTimersByTimeAsync(600_000)
-  expect(attempts).toHaveLength(3)
-})
+it.each([
+  'file',
+  'dismiss',
+  'stop',
+  'takeover',
+  'named',
+  'all',
+  'reserve',
+  'replacement',
+  'account',
+  'race'
+])('settles restart after %s', (action) => recoveryAction(createRestartHarness, action))
+it('only retries automatic starts before handover and delivers once after a 135 second outage', () =>
+  outage(createRestartHarness))
+it('keeps the cut pending across both failed starts until retries run out', () =>
+  exhaustion(createRestartHarness))
+it('leaves an outdated CLI for the person to update', outdatedCli)
 
 describe('restart resume bounded post-handover deadline invariants', () => {
   it('settles fast, refused, attemptEnded synthetic-unknown, and stuck chats cleanly at the deadline', async () => {
@@ -667,6 +526,133 @@ describe('restart resume bounded post-handover deadline invariants', () => {
     ).toBe('accepted')
     const remainingFailures = await harness.restartResume.listFailures()
     expect(remainingFailures.some((row) => row.sessionId === 'chat-stuck')).toBe(false)
+  })
+
+  it('moves durable dispatchState pending -> unknown only when handedOverAt is set, leaving host-held sends untouched', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-restart-held-'))
+    roots.push(root)
+    let clock = BASE_TIME
+    const now = () => {
+      clock += 10
+      return clock
+    }
+    const journalDatabase = await openTestAgentSessionDatabase(root)
+    const openChat = async (sessionId: string) => {
+      const journal = await SqlAgentSessionJournal.open({
+        database: journalDatabase,
+        identity: {
+          sessionId,
+          workspaceId: WORKSPACE_ID,
+          hostId: 'local',
+          agent: 'claude',
+          providerHandle: claudeProviderHandle(`prov-${sessionId}`, null)
+        },
+        now
+      })
+      openJournals.push(journal)
+      return journal
+    }
+
+    const handedOverJournal = await openChat('chat-handed-over')
+    const hostHeldVerdictJournal = await openChat('chat-host-held-verdict')
+    const hostHeldDeadlineJournal = await openChat('chat-host-held-deadline')
+    const sessions = new Map([
+      ['chat-handed-over', { journal: handedOverJournal }],
+      ['chat-host-held-verdict', { journal: hostHeldVerdictJournal }],
+      ['chat-host-held-deadline', { journal: hostHeldDeadlineJournal }]
+    ])
+
+    const clientMessageIds = new Map<string, string>()
+    const host: Omit<StructuredAgentSessionContinuationHost, 'stillResumable'> = {
+      sessions,
+      conversationFence: () => 1,
+      send: async ({ envelope, body }) => {
+        const journal = sessions.get(envelope.sessionId)!.journal
+        clientMessageIds.set(envelope.sessionId, envelope.clientOperationId)
+        await journal.appendSubmission({
+          clientMessageId: envelope.clientOperationId,
+          payloadFingerprint: envelope.payloadFingerprint,
+          body,
+          fence: 1,
+          handoverRecorded: true,
+          origin: 'host'
+        })
+        if (envelope.sessionId === 'chat-handed-over') {
+          await journal.resolveDispatch({
+            clientMessageId: envelope.clientOperationId,
+            state: 'pending',
+            turnScope: AGENT_JOURNAL_THREAD_SCOPE,
+            fence: 1
+          })
+        }
+        const submission = await journal.reads.submission(envelope.clientOperationId)
+        return {
+          ok: true,
+          replayed: false,
+          fence: 1,
+          cursor: journal.cursor(),
+          value: { clientMessageId: envelope.clientOperationId, submission: submission! }
+        }
+      },
+      awaitSendHandedOver: async (sessionId, clientMessageId) => {
+        const submission = await sessions.get(sessionId)!.journal.reads.submission(clientMessageId)
+        return submission ? { value: { clientMessageId, submission } } : undefined
+      },
+      awaitSendSettlement: async () => undefined,
+      awaitSendDispatched: async () => undefined,
+      logger: createStructuredAgentSessionLogger(),
+      now
+    }
+
+    const handedStarted = await startStructuredAgentSessionContinuation(
+      continuationDeps(host, async () => true),
+      'chat-handed-over',
+      {},
+      'cont-handed-over'
+    )
+    expect('verdict' in handedStarted).toBe(true)
+    if ('verdict' in handedStarted) {
+      await handedStarted.settleUnanswered()
+    }
+
+    const heldVerdictStarted = await startStructuredAgentSessionContinuation(
+      continuationDeps(host, async () => true),
+      'chat-host-held-verdict',
+      {},
+      'cont-host-held-verdict'
+    )
+    expect('verdict' in heldVerdictStarted).toBe(true)
+    if ('verdict' in heldVerdictStarted) {
+      await heldVerdictStarted.verdict()
+    }
+
+    const heldDeadlineStarted = await startStructuredAgentSessionContinuation(
+      continuationDeps(host, async () => true),
+      'chat-host-held-deadline',
+      {},
+      'cont-host-held-deadline'
+    )
+    expect('verdict' in heldDeadlineStarted).toBe(true)
+    if ('verdict' in heldDeadlineStarted) {
+      // Exercise deadline settleUnanswered() directly on an unclaimed host-held continuation.
+      await heldDeadlineStarted.settleUnanswered()
+    }
+
+    const handedSubmission = await handedOverJournal.reads.submission(
+      clientMessageIds.get('chat-handed-over')!
+    )
+    expect(handedSubmission?.handedOverAt).toBeTypeOf('number')
+    expect(handedSubmission?.dispatchState).toBe('unknown')
+    expect(handedSubmission?.reason).toBe(RESTART_CONTINUATION_UNANSWERED)
+
+    for (const [sessionId, journal] of [
+      ['chat-host-held-verdict', hostHeldVerdictJournal],
+      ['chat-host-held-deadline', hostHeldDeadlineJournal]
+    ] as const) {
+      const heldSubmission = await journal.reads.submission(clientMessageIds.get(sessionId)!)
+      expect(heldSubmission?.handedOverAt).toBeUndefined()
+      expect(heldSubmission?.dispatchState).toBe('pending')
+    }
   })
 
   it('lifts the restart queue hold on continued, refused, and deadline-unanswered outcomes', async () => {

@@ -241,7 +241,7 @@ export function createStructuredAgentSessionRestartResume(
       // Hold startup slots through handover/start failure, awaiting provider answers separately.
       await batch.released
       const action = await run(
-        sessionIds,
+        batch.requested,
         owner,
         audience,
         batch.start,

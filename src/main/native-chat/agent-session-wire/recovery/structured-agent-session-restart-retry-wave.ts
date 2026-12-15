@@ -8,7 +8,7 @@ export function createRetryWaves(
   cancel: (id: string) => void,
   logger: StructuredAgentSessionLogger
 ) {
-  let dismissal: Promise<void> | undefined
+  let dismissal = Promise.resolve()
   return {
     dismissal: () => dismissal,
     dismissing(write: Promise<RecoveryDismissal>) {
@@ -20,14 +20,37 @@ export function createRetryWaves(
         }
         return result
       })
-      const clear = () => {
-        if (dismissal === gate) {
-          dismissal = undefined
-        }
-      }
-      const gate = settled.then(clear, clear)
-      dismissal = gate
+      dismissal = settled.then(
+        () => {},
+        () => {}
+      )
       return settled
+    },
+    takeOver(
+      tickets: Map<string, RestartStartRetry>,
+      sessionIds: readonly string[] | undefined,
+      eligible: (id: string) => boolean,
+      exhausted: number
+    ) {
+      const releases = new Set<Promise<void>>()
+      // Claim before any reads so a competing window cannot reserve the same failure.
+      for (const id of sessionIds ?? pending.keys()) {
+        const ticket = pending.get(id)
+        if (!ticket?.withdraw || !eligible(id)) {
+          continue
+        }
+        const release = ticket.withdraw()
+        if (release) {
+          releases.add(release)
+        }
+        const manual = { ...ticket, withdraw: undefined, attempt: exhausted }
+        pending.set(id, manual)
+        tickets.set(id, manual)
+      }
+      return {
+        requested: sessionIds?.filter((id) => !pending.has(id) || tickets.has(id)),
+        released: releases.size ? Promise.all(releases) : undefined
+      }
     },
     started(id: string) {
       const ticket = pending.get(id)
