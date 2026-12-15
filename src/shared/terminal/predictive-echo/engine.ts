@@ -58,6 +58,7 @@ export class PredictiveEchoEngine {
   private lastConfirmedAnchor: IdleAnchor | null = null
   private active: ActiveRowState | null = null
   private pendingOps: PredictionOp[] = []
+  private inputStart: { row: number; col: number } | null = null
   private viewportPinned = true
   private overlay: PredictiveEchoOverlayState
 
@@ -156,8 +157,14 @@ export class PredictiveEchoEngine {
       return this.invalidateConfidence()
     }
 
+    // Why: the shell refuses Backspace and Left past the start of its command line (bash rings the
+    // bell, zsh sends nothing), so the row never changes and a predicted erase of the prompt would
+    // stay until expiry. Predict them only back to where this epoch's input began.
+    const row = this.active.baseY + this.active.baseline.viewportRow
+    this.inputStart ??= { row, col: this.active.baseline.cursorX }
+    const inputStartCol = this.inputStart.row === row ? this.inputStart.col : 0
     const op = buildPredictionOp(classified, event, this.predictionEpoch)
-    if (!op || !applyRowOp(this.active.sim, op, this.active.baseline.cols)) {
+    if (!op || !applyRowOp(this.active.sim, op, this.active.baseline.cols, inputStartCol)) {
       return this.invalidateConfidence()
     }
     this.pendingOps.push(op)
@@ -295,6 +302,7 @@ export class PredictiveEchoEngine {
 
   private invalidateConfidence(): PredictiveEchoOverlayState {
     this.pendingOps = []
+    this.inputStart = null
     this.active = null
     this.confirmedContextRows = null
     this.lastConfirmedAnchor = null

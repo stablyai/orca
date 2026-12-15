@@ -192,9 +192,19 @@ function trimTrailingBlanksTo(state: RowSimState, minCol: number): boolean {
   return true
 }
 
-export function applyRowOp(state: RowSimState, op: PredictionOp, cols: number): boolean {
+/**
+ * Applies `op` to the simulated row, or returns false when it cannot be predicted. Backspace and Left
+ * stop at `inputStartCol`, where this epoch's input began: the text left of it may be the prompt.
+ */
+export function applyRowOp(
+  state: RowSimState,
+  op: PredictionOp,
+  cols: number,
+  inputStartCol = 0
+): boolean {
   const { widths, edits, segStart, segLimit, segRightmostWide } = state
   const col = state.cursorCol
+  const leftStop = Math.max(segStart, inputStartCol)
 
   if (op.kind === 'insert') {
     if (col < segStart || col >= cols - 1 || widths[col] !== 1 || segLimit <= col + 1) {
@@ -239,7 +249,7 @@ export function applyRowOp(state: RowSimState, op: PredictionOp, cols: number): 
 
   if (op.kind === 'backspace') {
     const target = col - 1
-    if (target < segStart || col >= segLimit || widths[target] !== 1) {
+    if (target < leftStop || col >= segLimit || widths[target] !== 1) {
       return false
     }
     if (state.segLastText >= col) {
@@ -278,7 +288,7 @@ export function applyRowOp(state: RowSimState, op: PredictionOp, cols: number): 
 
   if (op.kind === 'cursor-left') {
     if (
-      col <= segStart ||
+      col <= leftStop ||
       col >= segLimit ||
       widths[col - 1] !== 1 ||
       (col < cols && widths[col] !== 1)
