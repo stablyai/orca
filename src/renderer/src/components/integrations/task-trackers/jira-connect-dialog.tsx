@@ -5,7 +5,7 @@ import {
 } from '@/lib/work-items/task-provider-error-copy'
 import { useId, useState } from 'react'
 import { LoaderCircle, Lock } from 'lucide-react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { Button } from '@/components/ui/button'
 import {
@@ -63,9 +63,12 @@ export function JiraConnectDialog({
 }: JiraConnectDialogProps): React.JSX.Element {
   const t = useTranslate()
   const connectJira = appStoreActions.connectJira
-  const settings = useAppStore((s) => s.settings)
-  const hostSupportsScopedTokens = useAppStore((s) => s.jiraStatus?.supportsScopedTokens === true)
-  const jiraStatusContextKey = useAppStore((s) => s.jiraStatusContextKey)
+  const settings = useAppStoreKey('settings')
+  const hostSupportsScopedTokens = useAppStoreKey(
+    'jiraStatus',
+    (jiraStatus) => jiraStatus?.supportsScopedTokens === true
+  )
+  const jiraStatusContextKey = useAppStoreKey('jiraStatusContextKey')
   const providerRuntimeContextKey = getProviderRuntimeContextKey(settings)
   const remoteRuntime = isEnvironmentRuntimeContextKey(providerRuntimeContextKey)
   const supportsScopedTokens = host

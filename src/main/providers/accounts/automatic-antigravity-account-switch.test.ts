@@ -493,7 +493,13 @@ it.skipIf(process.platform === 'win32')(
         storedAccount('a', SOURCE),
         {
           ...storedAccount('b', DESTINATION),
-          usage: [{ target: { runtime: 'host', wslDistro: null }, rateLimits: spentGemini }]
+          usage: [
+            {
+              target: { runtime: 'host', wslDistro: null },
+              rateLimits: spentGemini,
+              source: 'active'
+            }
+          ]
         },
         storedAccount('c', THIRD),
         storedAccount('d', FOURTH)
