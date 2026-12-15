@@ -24,10 +24,12 @@ export function renderResourceUsagePopoverHeaderActions(
     onRefresh,
     stale,
     staleSince,
-    serverShown = false
+    serverShown = false,
+    beforeMenu
   }: {
     daemonActions: DaemonActionsApi
     serverShown?: boolean
+    beforeMenu?: React.ReactNode
     onRefresh?: () => void
     /** The terminal list failed to refresh while memory numbers stayed live; Refresh retries it. */
     stale: boolean
@@ -92,6 +94,7 @@ export function renderResourceUsagePopoverHeaderActions(
           </TooltipContent>
         </Tooltip>
       )}
+      {beforeMenu}
       <DropdownMenu modal={false}>
         <Tooltip>
           <TooltipTrigger asChild>

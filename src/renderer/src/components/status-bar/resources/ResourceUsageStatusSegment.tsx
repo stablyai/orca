@@ -169,13 +169,13 @@ export const ResourceUsageStatusSegment = React.memo(
                     ) : null}
                   </TabsTrigger>
                 </TabsList>
-                <div className="flex shrink-0 items-center gap-0.5">
-                  {controller.machine.hasOtherMachines && (
-                    <UsageMachineSwitcher machine={controller.machine} iconOnly />
-                  )}
+                <div className="flex items-center">
                   {renderResourceUsagePopoverHeaderActions(
                     {
                       daemonActions,
+                      beforeMenu: controller.machine.hasOtherMachines && (
+                        <UsageMachineSwitcher machine={controller.machine} iconOnly />
+                      ),
                       serverShown: serverEnvironmentId !== null,
                       stale:
                         (controller.selectedTab === 'resources' ||

@@ -235,7 +235,6 @@ export function useResourceUsageDerivedModel({
     serverHostId
   ])
 
-  // A shown server counts its sample's sessions, and keeps the last count while closed (unpolled).
   const liveServerCount =
     serverHostId && resourceSnapshot
       ? resourceSnapshot.worktrees.reduce((sum, wt) => sum + wt.sessions.length, 0) +
