@@ -43,8 +43,18 @@ function stripTomlComments(text: string): string {
           continue
         }
         if (text.startsWith(delim, i)) {
-          out += delim
-          i += delim.length
+          if (!triple) {
+            out += delim
+            i += delim.length
+            break
+          }
+          // A multiline string may end with one or two content quotes right before the closing """/''' run.
+          let runEnd = i
+          while (runEnd < text.length && text[runEnd] === ch) {
+            runEnd++
+          }
+          out += text.slice(i, runEnd)
+          i = runEnd
           break
         }
         out += text[i]!
