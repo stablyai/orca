@@ -16,7 +16,8 @@ import type {
   AutomaticAccountSwitchResult,
   AutomaticSwitchAdapter,
   AutomaticSwitchProvider,
-  AutomaticSwitchTerminalLimit
+  AutomaticSwitchTerminalLimit,
+  AutomaticSwitchTerminalPane
 } from '../../../providers/accounts/automatic-switch-adapter'
 import { hostCooldownAccountKey } from '../../../providers/accounts/next-account-resolution'
 import type { AutomaticSwitchLimitReachedDeduper } from '../../../telemetry/automatic-account-switch-limit-telemetry'
@@ -172,13 +173,7 @@ export function buildTerminalSwitchCut(args: {
       ...(row.model && { model: row.model }),
       resumes: terminal.resumes && !pane.cannotFollow
     },
-    cut: {
-      chain: 0,
-      turnItemId: String(turnEndedAt),
-      turnEndedAt,
-      ...(limit.resetsAt !== undefined && { resetsAt: limit.resetsAt }),
-      ...(limit.cause === 'prediction-denied' && { switchOnly: true as const })
-    },
+    cut: terminalCut(turnEndedAt, limit),
     home,
     ...(account !== null && { launchedAccountId: account })
   }
@@ -240,50 +235,6 @@ export function noteDisabledOrRemoteTerminalLimit(
     })
   }
 }
-export async function runSerializedTerminalSwitch<T>(
-  inFlightByProvider: Map<AutomaticSwitchProvider, Promise<T | undefined>>,
-  provider: AutomaticSwitchProvider,
-  hostAccount: () => string | null,
-  account: string | null,
-  canStart: () => boolean,
-  start: () => Promise<T | undefined>
-): Promise<{ result: T | undefined; aborted: boolean }> {
-  // The account service records each waiting Antigravity pane's own switch history.
-  if (provider === 'antigravity' && hostAccount() === account) {
-    return canStart()
-      ? { result: await start(), aborted: false }
-      : { result: undefined, aborted: true }
-  }
-  let result: T | undefined
-  for (
-    let attempt = 0;
-    attempt < 2 && result === undefined && hostAccount() === account;
-    attempt++
-  ) {
-    const inFlight = inFlightByProvider.get(provider)
-    if (inFlight) {
-      result = await inFlight
-      if (attempt === 0) {
-        continue
-      }
-      break
-    }
-    if (!canStart()) {
-      return { result: undefined, aborted: true }
-    }
-    const switchPromise = start()
-    inFlightByProvider.set(provider, switchPromise)
-    try {
-      result = await switchPromise
-    } finally {
-      if (inFlightByProvider.get(provider) === switchPromise) {
-        inFlightByProvider.delete(provider)
-      }
-    }
-    break
-  }
-  return { result, aborted: false }
-}
 export function terminalSwitchReasonOutcome(
   result: AutomaticAccountSwitchResult | undefined,
   label: string,
@@ -295,4 +246,32 @@ export function terminalSwitchReasonOutcome(
   const reason = suppressReasonText ? undefined : result.reasons[0]?.reason
   const reasonText = reason && automaticAccountSwitchReasonText(reason, label)
   return reasonText ? { outcome: 'unmoved', reasonText } : { outcome: 'unmoved' }
+}
+
+export function terminalCut(turnEndedAt: number, limit: AutomaticSwitchTerminalLimit) {
+  return {
+    chain: 0,
+    turnItemId: String(turnEndedAt),
+    turnEndedAt,
+    ...(limit.resetsAt !== undefined && { resetsAt: limit.resetsAt }),
+    ...(limit.cause === 'prediction-denied' && { switchOnly: true as const })
+  }
+}
+
+export function isTerminalPaneCurrent(
+  deps: Pick<TerminalUsageLimitDeps, 'isSwitchingEnabled' | 'phaseOf' | 'readHookRow'>,
+  isIdle: (phase: ReturnType<TerminalUsageLimitDeps['phaseOf']>) => boolean,
+  terminal: NonNullable<AutomaticSwitchAdapter['terminal']>,
+  pane: AutomaticSwitchTerminalPane,
+  startStamp: number
+): boolean {
+  const { paneKey } = pane
+  const cur = terminal.paneForKey?.(paneKey)
+  return (
+    deps.isSwitchingEnabled() &&
+    isIdle(deps.phaseOf(paneKey)) &&
+    deps.readHookRow(paneKey)?.stateStartedAt === startStamp &&
+    (!terminal.paneForKey ||
+      (cur?.pty.ptyId === pane.pty.ptyId && cur?.pty.incarnationId === pane.pty.incarnationId))
+  )
 }

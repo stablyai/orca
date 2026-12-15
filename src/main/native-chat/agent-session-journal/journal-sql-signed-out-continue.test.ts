@@ -78,9 +78,12 @@ function appendItem(
   itemId: string,
   body: AgentJournalItemBody,
   fence: number,
-  turnItemId?: string
+  turnItemId?: string,
+  agy = false
 ): string {
-  const identity = { provider: 'codex' as const, threadId: 't', turnId: itemId, ordinal: 0 }
+  const identity = agy
+    ? { provider: 'legacy' as const, agent: 'antigravity', sessionId: 's', recordId: itemId }
+    : { provider: 'codex' as const, threadId: 't', turnId: itemId, ordinal: 0 }
   inWriter(() =>
     applyJournalDomainItem(
       db,
@@ -105,7 +108,11 @@ function submit(
   origin: 'host' | 'client',
   fence: number,
   state: 'accepted' | 'rejected',
-  at: number
+  at: number,
+  opts: {
+    usageLimitContinuation?: { turnItemId: string; resetsAt: number; resetFromSwitch: true }
+    reject?: ReturnType<typeof agentSessionFailureFact<'providerRejected' | 'notSignedIn'>>
+  } = {}
 ): void {
   const body = {
     kind: 'message' as const,
@@ -126,6 +133,9 @@ function submit(
           fence,
           handoverRecorded: true,
           origin,
+          ...(opts.usageLimitContinuation && {
+            usageLimitContinuation: opts.usageLimitContinuation
+          }),
           source: { kind: 'user' }
         }
       },
@@ -144,7 +154,7 @@ function submit(
                 clientMessageId,
                 fence,
                 state: 'rejected',
-                ...agentSessionFailureWords(agentSessionFailureFact('notSignedIn'), {
+                ...agentSessionFailureWords(opts.reject ?? agentSessionFailureFact('notSignedIn'), {
                   surface: 'rejection'
                 })
               }
@@ -270,87 +280,12 @@ it('does not repeat request-boundary SQLite queries for healthy completed chats'
 })
 
 it('resolves Antigravity prediction denials, O(1) switched quota/denial chains past 5 hops, cold index discovery, and leaves ordinary retries/other providers unchanged', () => {
-  const agyItem = (
-    recordId: string,
-    body: AgentJournalItemBody,
-    fence: number,
-    turnItemId?: string
-  ) => {
-    const identity = { provider: 'legacy' as const, agent: 'antigravity', sessionId: 's', recordId }
-    inWriter(() =>
-      applyJournalDomainItem(
-        db,
-        target,
-        {
-          kind: 'item',
-          identity,
-          body,
-          options: {
-            fence,
-            turnScope: turnItemId ? { kind: 'turn', turnItemId } : { kind: 'thread' }
-          }
-        },
-        NOW
-      )
-    )
-    return agentJournalItemKey(identity)
-  }
   const agySubmit = (
-    clientMessageId: string,
+    id: string,
     fence: number,
     at: number,
-    opts: {
-      origin?: 'host' | 'client'
-      usageLimitContinuation?: { turnItemId: string; resetsAt: number; resetFromSwitch: true }
-      reject?: ReturnType<typeof agentSessionFailureFact<'providerRejected' | 'notSignedIn'>>
-    } = {}
-  ) => {
-    const body = {
-      kind: 'message' as const,
-      role: 'user' as const,
-      blocks: [{ type: 'text' as const, text: 'go' }]
-    }
-    inWriter(() => {
-      applyJournalDomainSubmission(
-        db,
-        dir,
-        target,
-        {
-          kind: 'submission',
-          input: {
-            clientMessageId,
-            body,
-            payloadFingerprint: agentSessionSendBodyFingerprint('chat-1', body),
-            fence,
-            handoverRecorded: true,
-            origin: opts.origin ?? 'host',
-            source: { kind: 'user' },
-            ...(opts.usageLimitContinuation
-              ? { usageLimitContinuation: opts.usageLimitContinuation }
-              : {})
-          }
-        },
-        facts,
-        at
-      )
-      applyJournalDomainDispatch(
-        db,
-        target,
-        {
-          kind: 'dispatch',
-          input: opts.reject
-            ? {
-                clientMessageId,
-                fence,
-                state: 'rejected',
-                ...agentSessionFailureWords(opts.reject, { surface: 'rejection' })
-              }
-            : { clientMessageId, fence, state: 'accepted', providerIdentity: null }
-        },
-        at
-      )
-    })
-  }
+    opts: NonNullable<Parameters<typeof submit>[5]> & { origin?: 'client' | 'host' } = {}
+  ) => submit(id, opts.origin ?? 'host', fence, opts.reject ? 'rejected' : 'accepted', at, opts)
   const agyFailedTurn = (
     id: string,
     clientMessageId: string,
@@ -359,7 +294,7 @@ it('resolves Antigravity prediction denials, O(1) switched quota/denial chains p
     kind: 'denial' | 'quota',
     resetsAt?: number
   ) => {
-    const turnItemId = agyItem(
+    const turnItemId = appendItem(
       id,
       {
         kind: 'turn',
@@ -370,7 +305,9 @@ it('resolves Antigravity prediction denials, O(1) switched quota/denial chains p
         startedAt: completedAt - 100,
         completedAt
       },
-      fence
+      fence,
+      undefined,
+      true
     )
     const statusBody: AgentJournalItemBody =
       kind === 'denial'
@@ -395,12 +332,13 @@ it('resolves Antigravity prediction denials, O(1) switched quota/denial chains p
             ),
             tone: 'error'
           }
-    agyItem(`st-${id}`, statusBody, fence, turnItemId)
+    appendItem(`st-${id}`, statusBody, fence, turnItemId, true)
     return turnItemId
   }
-  const sweepCut = () =>
+  const sweepCut = (requested?: string) =>
     readJournalSqlSweepCut(
-      new JournalSqlStatusContext(new JournalSqlScope(db, target.sessionId, target.epoch))
+      new JournalSqlStatusContext(new JournalSqlScope(db, target.sessionId, target.epoch)),
+      requested
     )
 
   // 1. Direct Antigravity prediction denial -> switchOnly root + partial index cold discovery, usageLimitCut stays null.
@@ -433,6 +371,9 @@ it('resolves Antigravity prediction denials, O(1) switched quota/denial chains p
       hop % 2 === 1 ? 'quota' : 'denial',
       qReset
     )
+    if (hop % 2 === 1) {
+      expect(sweepCut(hopTurnId)).toMatchObject({ turnItemId: hopTurnId, resetsAt: qReset })
+    }
     expect(sweepCut()).toEqual({
       turnItemId: rootId,
       chain: 0,
@@ -476,11 +417,11 @@ it('resolves Antigravity prediction denials, O(1) switched quota/denial chains p
   const qSecond = agyFailedTurn('t-q2', timedRetry, 10, NOW + HOUR + 200, 'quota', NOW + 2 * HOUR)
   expect(sweepCut()).toMatchObject({ turnItemId: qSecond, chain: 1, resetsAt: NOW + 2 * HOUR })
 
-  // 4. Dropped partial index falls back to null for cold candidate discovery on a fresh DB handle.
+  // 4. Dropped partial index uses the indexed provider prefix for cold candidate discovery on a fresh DB handle.
   db.exec('DROP INDEX journal_items_prediction_denied_status')
   const coldDb = new Database(join(dir, 'journal.db'))
   try {
-    expect(readJournalSqlUsageLimitChats(coldDb, ['chat-1'])).toBeNull()
+    expect(readJournalSqlUsageLimitChats(coldDb, ['chat-1'])).toEqual(['chat-1'])
   } finally {
     coldDb.close()
   }

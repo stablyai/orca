@@ -1,5 +1,8 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
+import {
+  withTimeout,
+  withTimeoutResult
+} from '../../../../shared/concurrency/promise-timeout-fallback'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { automaticSwitchCutIdentity } from '../../../providers/accounts/automatic-account-switch'
 import { runTrackedTerminalAccountSwitch } from '../../../telemetry/automatic-account-switch-telemetry'
@@ -130,9 +133,9 @@ export function maybeRememberTerminalOnward(
   paneKey: string,
   provider: AutomaticSwitchProvider,
   terminal: NonNullable<AutomaticSwitchAdapter['terminal']>,
-  previousPty: { ptyId: string; incarnationId?: string | null },
-  sourceAccountId: string | null,
-  originalCut: AutomaticAccountSwitchCut['cut'] | undefined,
+  pty: { ptyId: string; incarnationId?: string | null },
+  source: string | null,
+  cut: AutomaticAccountSwitchCut['cut'],
   outcome: TerminalLimitSwitchOutcome,
   latestStamp: number | undefined,
   startStamp: number
@@ -140,38 +143,11 @@ export function maybeRememberTerminalOnward(
   if (
     outcome.outcome !== 'moved' ||
     !outcome.continued ||
-    !originalCut ||
     (latestStamp !== undefined && latestStamp !== startStamp)
   ) {
     return
   }
-  rememberTerminalOnward(
-    map,
-    paneKey,
-    provider,
-    terminal,
-    previousPty,
-    sourceAccountId,
-    originalCut
-  )
-}
-
-export function isTerminalPaneCurrent(
-  deps: Pick<TerminalUsageLimitDeps, 'isSwitchingEnabled' | 'phaseOf' | 'readHookRow'>,
-  isIdle: (phase: ReturnType<TerminalUsageLimitDeps['phaseOf']>) => boolean,
-  terminal: NonNullable<AutomaticSwitchAdapter['terminal']>,
-  paneKey: string,
-  pane: AutomaticSwitchTerminalPane,
-  startStamp: number
-): boolean {
-  const cur = terminal.paneForKey?.(paneKey)
-  return (
-    deps.isSwitchingEnabled() &&
-    isIdle(deps.phaseOf(paneKey)) &&
-    deps.readHookRow(paneKey)?.stateStartedAt === startStamp &&
-    (!terminal.paneForKey ||
-      (cur?.pty.ptyId === pane.pty.ptyId && cur?.pty.incarnationId === pane.pty.incarnationId))
-  )
+  rememberTerminalOnward(map, paneKey, provider, terminal, pty, source, cut)
 }
 
 export function withTerminalOnwardCut(
@@ -199,18 +175,28 @@ export function withTerminalOnwardCut(
 
 export function resolveTerminalOnwardAccount(
   onward: ActiveTerminalOnward | undefined,
-  adapter: Pick<AutomaticSwitchAdapter, 'onwardAccount'>,
+  adapter: Pick<AutomaticSwitchAdapter, 'onwardAccount' | 'followHostMove'>,
   pane: AutomaticSwitchTerminalPane,
   paneAccount: string | null | undefined
 ): string | undefined {
-  return onward &&
-    pane.pty.ptyId === onward.ptyId &&
-    pane.pty.incarnationId === onward.incarnationId &&
-    pane.session?.id === onward.sessionId &&
-    paneAccount === onward.accountId &&
-    onward.accountId !== onward.sourceAccountId
-    ? adapter.onwardAccount?.(onward.cutId, undefined, onward.accountId)
-    : undefined
+  if (
+    !onward ||
+    pane.pty.ptyId !== onward.ptyId ||
+    pane.pty.incarnationId !== onward.incarnationId ||
+    pane.session?.id !== onward.sessionId ||
+    paneAccount !== onward.accountId ||
+    onward.accountId === onward.sourceAccountId
+  ) {
+    return undefined
+  }
+  const { cutId, accountId, originalCut, cause } = onward
+  const follow = adapter.followHostMove
+  return (
+    adapter.onwardAccount?.(cutId, undefined, accountId) ??
+    (cause && follow?.(cutId, accountId, originalCut.turnEndedAt, true, false)
+      ? accountId
+      : undefined)
+  )
 }
 
 export async function moveTerminalPaneIfSpent(args: {
@@ -239,7 +225,8 @@ export async function moveTerminalPaneIfSpent(args: {
     current &&
     (current.pty.ptyId !== pane.pty.ptyId ||
       current.pty.incarnationId !== pane.pty.incarnationId) &&
-    current.session?.id === pane.session?.id &&
+    (adapter.provider !== 'antigravity' ||
+      (pane.session?.id && current.session?.id === pane.session.id)) &&
     terminal.paneAccount(current) === terminal.hostAccount()
   )
   const target = terminal.hostAccount()
@@ -250,11 +237,19 @@ export async function moveTerminalPaneIfSpent(args: {
     (args.canMove?.() ?? true) &&
     (args.acknowledgedSwitch || isTerminalAccountSpent(adapter, account, cooldowns, now)) &&
     (adapter.provider !== 'claude' || !isTerminalAccountSpent(adapter, target, cooldowns, now))
+  let live = true
+  const currentMove = () => live && (args.canMove?.() ?? true)
+  const move = () =>
+    mover.movePane(adapter.provider, terminal, pane, { continueAfterLimit, current: currentMove })
   const moved =
-    Boolean(limitMove?.followupAccepted) ||
+    !!limitMove?.followupAccepted ||
     alreadyMoved ||
-    (spent && (await mover.movePane(adapter.provider, terminal, pane, { continueAfterLimit })))
-  if (!moved) {
+    (spent && (await withTimeout(move(), FOLLOWUP_MS, false)))
+  live = false
+  const sameSession = () =>
+    adapter.provider !== 'antigravity' ||
+    (pane.session?.id && terminal.paneForKey?.(paneKey)?.session?.id === pane.session.id)
+  if (!moved || !sameSession()) {
     return { outcome: 'unmoved' }
   }
   const ptyId = continueAfterLimit ? terminal.paneForKey?.(paneKey)?.pty.ptyId : undefined
@@ -262,7 +257,7 @@ export async function moveTerminalPaneIfSpent(args: {
     ? (limitMove?.followupAccepted ?? (ptyId ? mover.followupAccepted(ptyId) : null))
     : null
   const accepted = followup ? await withTimeoutResult(followup, FOLLOWUP_MS) : null
-  return { outcome: 'moved', continued: accepted?.ok === true && accepted.value }
+  return { outcome: 'moved', continued: accepted?.ok === true && accepted.value && !!sameSession() }
 }
 
 export async function runTerminalSwitch(args: {
@@ -277,7 +272,6 @@ export async function runTerminalSwitch(args: {
   onwardAccount: string | undefined
   hostLaunchHome: TerminalUsageLimitDeps['hostLaunchHome']
   isCurrent: () => boolean
-  setOriginalCut: (cut: AutomaticAccountSwitchCut['cut']) => void
 }): Promise<AutomaticAccountSwitchResult | undefined> {
   const lookup = await withTimeoutResult(args.hostLaunchHome(args.adapter.provider), FOLLOWUP_MS)
   const home = lookup.ok && lookup.value
@@ -285,21 +279,27 @@ export async function runTerminalSwitch(args: {
     return undefined
   }
   const base = buildTerminalSwitchCut({ ...args, terminal: args.adapter.terminal!, home })
-  args.setOriginalCut(base.cut)
   const cut = withTerminalOnwardCut(
     base,
     args.onward?.originalCut ?? base.cut,
     args.onward,
     args.onwardAccount
   )
-  const answer = await runTrackedTerminalAccountSwitch(args.adapter.provider, () =>
-    args.adapter.switch({
-      provider: args.adapter.provider,
-      hostId: LOCAL_EXECUTION_HOST_ID,
-      cuts: [cut],
-      isCurrent: args.isCurrent,
-      commitAtCut: async (_trigger, run) => (args.isCurrent() ? run() : undefined)
-    })
+  let live = true
+  const current = () => live && args.isCurrent()
+  const result = await withTimeoutResult(
+    runTrackedTerminalAccountSwitch(args.adapter.provider, () =>
+      args.adapter.switch({
+        provider: args.adapter.provider,
+        hostId: LOCAL_EXECUTION_HOST_ID,
+        cuts: [cut],
+        isCurrent: current,
+        commitAtCut: async (_trigger, run) => (current() ? run() : undefined)
+      })
+    ),
+    FOLLOWUP_MS
   )
+  live = false
+  const answer = result.ok ? result.value : undefined
   return answer && 'deferred' in answer && !answer.reasons.length ? undefined : answer
 }

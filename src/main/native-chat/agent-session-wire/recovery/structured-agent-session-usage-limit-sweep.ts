@@ -1,3 +1,4 @@
+import { followMove } from './structured-agent-session-usage-limit-account-cache'
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import {
   cancelsCut,
@@ -6,7 +7,7 @@ import {
 } from './structured-agent-session-usage-limit-disposition'
 import type { UsageLimitSweepDeps } from './structured-agent-session-host-background'
 import {
-  switchFreeIdentity as attemptIdentity,
+  attemptIdentity,
   usageLimitContinueIdentity as identity,
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
@@ -164,7 +165,7 @@ export function sendSwitchedUsageLimitContinue(args: {
     switched:
       deps.host.store.getRecord(id)?.provider === 'antigravity' &&
       holds.isSwitchedMove(id, cut) &&
-      deps.accountSwitch?.isMoved(id, switchCut) === true,
+      (deps.accountSwitch?.isMoved(id, switchCut) === true || followMove(deps, id, cut, true)),
     onAccepted: () => deps.accountSwitch?.confirmContinued(id, switchCut),
     onTerminalFailure: (r) => deps.accountSwitch?.failSwitched(id, switchCut, r)
   })

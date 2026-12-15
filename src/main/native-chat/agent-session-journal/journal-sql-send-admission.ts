@@ -212,8 +212,8 @@ export function applyJournalSqlSendAdmission(
     !failedTurn &&
     operation.continuationOfTurnItemId !== undefined &&
     (queue ||
-      readJournalSqlSweepCut(eligibility.context)?.turnItemId !==
-        operation.continuationOfTurnItemId)
+      readJournalSqlSweepCut(eligibility.context, operation.continuationOfTurnItemId)
+        ?.turnItemId !== operation.continuationOfTurnItemId)
   ) {
     return superseded()
   }

@@ -1,6 +1,12 @@
 import type { NativeChatUsageLimitCut } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { switchFreeIdentity } from './structured-agent-session-usage-limit-chain'
+import type { UsageLimitSweepDeps } from './structured-agent-session-host-background'
+import { cancelsCut } from './structured-agent-session-usage-limit-disposition'
+import { usageLimitCutLaunch } from './structured-agent-session-usage-limit-relaunch'
+import {
+  switchFreeIdentity,
+  type HostUsageLimitCut
+} from './structured-agent-session-usage-limit-chain'
 import type { SwitchReset } from './structured-agent-session-usage-limit-chain'
 import { withMovedCutReset } from './structured-agent-session-usage-limit-account-schedule'
 import type {
@@ -97,4 +103,74 @@ export function unheldAccountVerdict(
     releasedByRoom: false,
     ...outOfQuota
   }
+}
+
+// Once the account walk ends, only the latest real quota can schedule a timed retry.
+export function timedQuota(
+  deps: UsageLimitSweepDeps,
+  id: string,
+  cut: HostUsageLimitCut
+): HostUsageLimitCut {
+  const failure = cut.signedOut
+  if (failure?.cause !== 'quota' || !failure.turnItemId || failure.resetsAt === undefined) {
+    return cut
+  }
+  const record = deps.host.store.getRecord(id)
+  const auto = deps.host.usageLimitAutoContinue
+  if (
+    record?.provider !== 'antigravity' ||
+    !auto ||
+    cancelsCut(record.usageLimitContinueCancel, cut)
+  ) {
+    return cut
+  }
+  const failed = usageLimitCutLaunch(record.launchedAccount, failure.fence).accountId
+  const adapter = auto.automaticSwitchAdapters?.get(record.provider)
+  if (
+    !failed ||
+    (auto.launchAccountId?.(record) !== failed && followMove(deps, id, cut)) ||
+    (deps.accountSwitch?.active() &&
+      adapter?.onwardAccount?.(`${id}:${switchFreeIdentity(cut)}`, record, failed))
+  ) {
+    return cut
+  }
+  return {
+    turnItemId: failure.turnItemId,
+    turnEndedAt: failure.at,
+    fence: failure.fence,
+    resetsAt: failure.resetsAt,
+    chain: 1
+  }
+}
+
+export function followMove(
+  deps: UsageLimitSweepDeps,
+  id: string,
+  cut: HostUsageLimitCut,
+  commit = false
+) {
+  const record = deps.host.store.getRecord(id)
+  if (
+    record?.provider !== 'antigravity' ||
+    record.location.wslDistro !== null ||
+    !deps.accountSwitch?.active() ||
+    !cut.turnEndedAt
+  ) {
+    return false
+  }
+  const source = usageLimitCutLaunch(
+    record.launchedAccount,
+    cut.signedOut?.fence ?? cut.fence
+  ).accountId
+  const adapter = deps.host.usageLimitAutoContinue?.automaticSwitchAdapters?.get(record.provider)
+  return (
+    !!source &&
+    adapter?.followHostMove?.(
+      `${id}:${switchFreeIdentity(cut)}`,
+      source,
+      cut.turnEndedAt,
+      !!cut.signedOut,
+      commit
+    ) === true
+  )
 }

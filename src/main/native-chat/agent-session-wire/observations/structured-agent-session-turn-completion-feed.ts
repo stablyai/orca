@@ -20,8 +20,8 @@ import {
 } from './structured-agent-session-prompt-hold'
 import type { HostUsageLimitCut } from '../recovery/structured-agent-session-usage-limit-chain'
 import type {
-  StructuredAgentSessionStatusState as StatusState,
-  StructuredAgentSessionJournalProjection as JournalProjection
+  StructuredAgentSessionStatusState,
+  StructuredAgentSessionJournalProjection
 } from './structured-agent-session-status-journal-projection'
 
 type CompletionFeedCursor = { epoch: string; sequence: number }
@@ -35,7 +35,10 @@ export type StructuredAgentSessionTurnCompletionFeedDeps = {
   sessions: ReadonlyMap<string, CompletionFeedSession>
   now: () => number
   /** Reuse this commit’s status projection so events identify the request shown in the row. */
-  readStatusState: (sessionId: string, journal?: AgentSessionJournal) => Promise<StatusState | null>
+  readStatusState: (
+    sessionId: string,
+    journal?: AgentSessionJournal
+  ) => Promise<StructuredAgentSessionStatusState | null>
   readChildWork: (sessionId: string) => readonly AgentChildWorkLivenessCandidate[] | undefined
   /** The person's Skip on the chat's async questions, saved on its record. */
   readAsyncQuestionsSkippedThrough?: (sessionId: string) => string | undefined
@@ -57,7 +60,7 @@ type SessionBaseline = CompletionFeedCursor & {
   switchHeld?: (RequestMark & { cut: HostUsageLimitCut }) | null
   prompts: ReadonlySet<string>
   asksOnlyQuestions: boolean
-  latestState: StatusState
+  latestState: StructuredAgentSessionStatusState
   promptHolds: SessionPromptHolds
 }
 
@@ -128,8 +131,9 @@ export class StructuredAgentSessionTurnCompletionFeed {
 
   observeProjection(
     sessionId: string,
-    projection: Pick<JournalProjection, 'epoch' | 'sequence' | 'state' | 'signedOutContinue'> & {
+    projection: Pick<StructuredAgentSessionJournalProjection, 'epoch' | 'sequence' | 'state'> & {
       usageLimitCut?: HostUsageLimitCut | null
+      signedOutContinue?: HostUsageLimitCut | null
     },
     options?: { historical?: boolean }
   ): void {
@@ -137,22 +141,16 @@ export class StructuredAgentSessionTurnCompletionFeed {
     if (!session) {
       return
     }
-    const { epoch, sequence, state, usageLimitCut = null, signedOutContinue = null } = projection
-    this.observeState(
-      sessionId,
-      session,
-      { epoch, sequence },
-      state,
-      options,
-      signedOutContinue ?? usageLimitCut
-    )
+    const { epoch, sequence, state } = projection
+    const cut = projection.signedOutContinue ?? projection.usageLimitCut ?? null
+    this.observeState(sessionId, session, { epoch, sequence }, state, options, cut)
   }
 
   private observeState(
     sessionId: string,
     session: CompletionFeedSession,
     cursor: CompletionFeedCursor,
-    state: StatusState,
+    state: StructuredAgentSessionStatusState,
     options?: { historical?: boolean },
     usageLimitCut: HostUsageLimitCut | null = null
   ): void {
@@ -255,7 +253,7 @@ export class StructuredAgentSessionTurnCompletionFeed {
   private settledCompletion(
     sessionId: string,
     session: CompletionFeedSession,
-    state: StatusState,
+    state: StructuredAgentSessionStatusState,
     baseline: SessionBaseline,
     usageLimitCut: HostUsageLimitCut | null
   ): { completion: AgentSessionTurnCompletion; held?: Set<string>; heard?: Set<string> } | null {
@@ -316,7 +314,7 @@ export class StructuredAgentSessionTurnCompletionFeed {
   private completionOf(
     sessionId: string,
     session: CompletionFeedSession,
-    state: StatusState,
+    state: StructuredAgentSessionStatusState,
     turnId: string,
     outcome: AgentSessionTurnCompletion['outcome']
   ): AgentSessionTurnCompletion {

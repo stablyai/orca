@@ -217,22 +217,23 @@ export class UsageLimitAccountHolds {
     return holds
   }
 
+  private caches(): Map<string, unknown>[] {
+    return [this.holds, this.scopes, this.bindings, this.providers, this.movedSince]
+  }
+
   retain(shown: ReadonlySet<string>): void {
-    ;[this.holds, this.scopes, this.bindings, this.providers, this.movedSince].forEach((c) =>
-      [...c.keys()].forEach((id) => !shown.has(id) && c.delete(id))
-    )
+    this.caches().forEach((c) => [...c.keys()].forEach((id) => !shown.has(id) && c.delete(id)))
     this.savedAccounts.retain(shown)
     this.relaunched.retain(shown)
   }
 
   clear(): void {
-    ;[this.holds, this.scopes, this.bindings, this.providers, this.movedSince].forEach((c) =>
-      c.clear()
-    )
+    this.caches().forEach((c) => c.clear())
     this.savedAccounts.clear()
     this.relaunched.clear()
     this.beginPass()
   }
+
   isSwitchedMove = (
     id: string,
     cut: Pick<HostUsageLimitCut, 'turnItemId' | 'resetsAt'> & SwitchReset
@@ -250,12 +251,11 @@ export class UsageLimitAccountHolds {
   ): UsageLimitAccountVerdict {
     const moved = this.movedSince.get(id)
     const movedCut = moved?.cut === switchFreeIdentity(limited)
-    const key = switchFreeIdentity(limited)
     const cut = movedCut
       ? { ...limited, resetsAt: moved.limitedUntil ?? Math.min(limited.resetsAt, moved.at) }
       : limited
     let [scope, hold] = [this.scopes.get(id), this.holds.get(id)]
-    const relaunchedCut = this.relaunched.at(id, key) !== undefined
+    const relaunchedCut = this.relaunched.at(id, switchFreeIdentity(limited)) !== undefined
     const awaitingRoom = limited.resetFromSwitch === true && relaunchedCut
     const outOfQuota =
       movedCut && moved.label !== undefined && moved.limitedUntil !== undefined
@@ -269,26 +269,22 @@ export class UsageLimitAccountHolds {
       (scope && hold.scope !== scope.scope) ||
       (scope?.account && hold.account !== undefined && hold.account !== scope.account.key)
     ) {
-      this.holds.set(id, (hold = { cut: identity(cut), ...(scope ? { scope: scope.scope } : {}) }))
+      hold = { cut: identity(cut), ...(scope ? { scope: scope.scope } : {}) }
+      this.holds.set(id, hold)
     }
     hold.account = scope?.account?.key ?? hold.account
-    const roomAt = (
-      account: string | undefined,
-      reading: Parameters<UsageLimitRelaunchedCuts['roomAt']>[3]
-    ) => this.relaunched.roomAt(id, key, account, reading, now)
-    return {
-      ...accountHoldVerdict({
-        cut,
-        movedCut,
-        awaitingRoom,
-        relaunched: relaunchedCut,
-        scope,
-        hold,
-        now,
-        roomAt
-      }),
-      ...outOfQuota
-    }
+    const verdict = accountHoldVerdict({
+      cut,
+      movedCut,
+      awaitingRoom,
+      relaunched: relaunchedCut,
+      scope,
+      hold,
+      now,
+      roomAt: (account, reading) =>
+        this.relaunched.roomAt(id, switchFreeIdentity(limited), account, reading, now)
+    })
+    return { ...verdict, ...outOfQuota }
   }
 
   schedulable = (

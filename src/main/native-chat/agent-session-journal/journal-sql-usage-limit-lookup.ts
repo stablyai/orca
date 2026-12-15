@@ -169,22 +169,6 @@ export function readJournalSqlTurnPredictionDenied(
   return false
 }
 
-/** True when a turn has a signed-out status row. */
-export function readJournalSqlTurnSignedOut(
-  state: JournalSqlStatusContext,
-  turnItemId: string,
-  floor = 0
-): boolean {
-  const row = state.scope.db
-    .prepare(
-      `SELECT 1 AS hit FROM journal_items INDEXED BY journal_items_stop_turn
-      WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND kind='status' AND turn_item_id=?
-        AND signed_out=1 ${floor ? 'AND sequence>?' : ''} LIMIT 1`
-    )
-    .get(...state.scope.prefix, turnItemId, ...(floor ? [floor] : []))
-  return row ? (state.scope.examined(row), true) : false
-}
-
 /** O(1) primary-key lookup of a non-hidden root turn's journal position. */
 export function readJournalSqlRootTurnPosition(
   state: JournalSqlStatusContext,
@@ -208,7 +192,7 @@ export function readJournalSqlRootTurnPosition(
 }
 
 /** Unmigrated chats or migrated chats with a usage-limit or prediction-denied status row at their current epoch.
- *  Returns null when either partial index is not yet built so callers fall back to budgeted point reads. */
+ *  Returns null when the usage index is not yet built so callers fall back to budgeted point reads. */
 export function readJournalSqlUsageLimitChats(
   db: Database.Database,
   sessionIds: readonly string[]
@@ -216,12 +200,10 @@ export function readJournalSqlUsageLimitChats(
   if (sessionIds.length === 0) {
     return []
   }
-  if (
-    !hasJournalLookupIndex(db, 'journal_items_usage_limit_status') ||
-    !hasJournalLookupIndex(db, 'journal_items_prediction_denied_status')
-  ) {
+  if (!hasJournalLookupIndex(db, 'journal_items_usage_limit_status')) {
     return null
   }
+  const indexed = hasJournalLookupIndex(db, 'journal_items_prediction_denied_status')
   return db
     .prepare(
       `SELECT wanted.value AS session_id
@@ -239,14 +221,15 @@ export function readJournalSqlUsageLimitChats(
             AND ${JOURNAL_USAGE_LIMIT_STATUS_FAILURE_SQL}
         )
         OR EXISTS (
-          SELECT 1 FROM journal_items INDEXED BY journal_items_prediction_denied_status
+          SELECT 1 FROM journal_items ${indexed ? 'INDEXED BY journal_items_prediction_denied_status' : ''}
           WHERE session_id=c.session_id
             AND epoch=c.epoch
-            AND hidden=0
-            AND root=1
-            AND kind='status'
-            AND turn_item_id IS NOT NULL
-            AND ${JOURNAL_PREDICTION_DENIED_STATUS_SQL}
+            AND ${
+              indexed
+                ? `hidden=0 AND root=1 AND kind='status' AND turn_item_id IS NOT NULL
+              AND ${JOURNAL_PREDICTION_DENIED_STATUS_SQL}`
+                : "item_id GLOB 'legacy:antigravity:*'"
+            }
         )`
     )
     .all(JSON.stringify(sessionIds))

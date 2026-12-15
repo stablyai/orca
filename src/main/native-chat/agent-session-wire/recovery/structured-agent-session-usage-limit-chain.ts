@@ -112,3 +112,8 @@ export async function readMigratedSavedUsageLimitCut(
   )
   return bounded ? { kind: 'bounded' } : { kind: 'read', cut }
 }
+
+export const attemptIdentity = (cut: HostUsageLimitCut & SwitchReset) =>
+  cut.signedOut
+    ? JSON.stringify([switchFreeIdentity(cut), cut.signedOut.at, cut.signedOut.fence])
+    : switchFreeIdentity(cut)
