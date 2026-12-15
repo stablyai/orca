@@ -154,7 +154,6 @@ export function TaskPageGitLabFilters({
             const trimmed = gitlabSearchInput.trim()
             setGitlabSearchInput(trimmed)
             setAppliedGitlabSearch(trimmed)
-            setGitlabRefreshNonce((n) => n + 1)
           }}
           placeholder={t('auto.components.TaskPage.eec0c5c079', 'Search...')}
           aria-label={gitlabSearchLabel}
