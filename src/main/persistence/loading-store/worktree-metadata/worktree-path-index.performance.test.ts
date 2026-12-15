@@ -1,25 +1,21 @@
 import { resolve } from 'node:path'
-import { expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
+import * as worktreeIds from '../../../../shared/worktree/id'
 import { getLocalRepoForRegisteredWorktree } from '../../../ipc/worktrees/local-worktree-runtime-options'
 import { getLocalTaskFolderRoots } from '../../../ipc/filesystem/access/local-task-folder-roots'
 import { isRecordedLocalRoot } from '../../../ipc/worktrees/removal/registered-worktree-root-match'
 import { getRepoForSourceControlAi } from '../../../ipc/filesystem/source-control/filesystem-source-control-ai-targets'
 import { catalogIds, local, pathStore } from './worktree-path-index.test-fixture'
 
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.useRealTimers()
+})
+
+// PR #70266: activity writes between workspace switches must not trigger full metadata scans.
 it('does not enumerate 1,900 metadata rows again between activity writes and path lookups', async () => {
+  vi.useFakeTimers()
   const store = pathStore()
-  let enumerations = 0
-  let reads = 0
-  store['state'].worktreeMeta = new Proxy(store.getAllWorktreeMeta(), {
-    ownKeys(rows) {
-      enumerations++
-      return Reflect.ownKeys(rows)
-    },
-    get(rows, key: string) {
-      reads++
-      return rows[key]
-    }
-  })
   const path = resolve('/work/1899')
   const target = local(`r::${path}`)
   store.setWorktreeMetaBatch([
@@ -48,10 +44,20 @@ it('does not enumerate 1,900 metadata rows again between activity writes and pat
     ).toBe('remote')
     expect(catalogIds(store, target.id)).toEqual([target.id])
   }
+  const metadata = store.getAllWorktreeMeta()
+  const keys = vi.spyOn(Object, 'keys')
+  const values = vi.spyOn(Object, 'values')
+  const entries = vi.spyOn(Object, 'entries')
+  const split = vi.spyOn(worktreeIds, 'splitWorktreeId')
+  const splitForFilesystem = vi.spyOn(worktreeIds, 'splitWorktreeIdForFilesystem')
+  const enumerations = () =>
+    [keys, values, entries].reduce(
+      (count, spy) => count + spy.mock.calls.filter(([record]) => record === metadata).length,
+      0
+    )
   await lookup()
-  expect(enumerations).toBeGreaterThan(0)
-  enumerations = 0
-  reads = 0
+  expect(enumerations()).toBeGreaterThan(0)
+  vi.clearAllMocks()
   for (let i = 1; i <= 10; i++) {
     store.setWorktreeMeta(target, { lastActivityAt: i })
     await lookup()
@@ -61,6 +67,8 @@ it('does not enumerate 1,900 metadata rows again between activity writes and pat
     { target, meta: { lastActivityAt: 11 } }
   ])
   await lookup()
-  expect(enumerations).toBe(0)
-  expect(reads).toBeLessThan(200)
+  expect(store.getAllWorktreeMeta()).toBe(metadata)
+  expect(enumerations()).toBe(0)
+  // The original for-in scans also parsed every ID without calling Object.keys.
+  expect(split.mock.calls.length + splitForFilesystem.mock.calls.length).toBeLessThan(100)
 })
