@@ -99,6 +99,8 @@ export function useCreatePullRequestFieldGeneration({
   const t = useTranslate()
   const effectiveGenerating = generation?.generating ?? generating
   const effectiveGenerateError = generation?.generateError ?? generateError
+  const allowGeneratedDraft =
+    eligibility?.provider !== 'bitbucket' || eligibility.bitbucketDraftCreationSupported === true
 
   let generateDisabledReason: string | undefined
   if (submitting) {
@@ -134,7 +136,7 @@ export function useCreatePullRequestFieldGeneration({
           { base, title, body, draft },
           { ...fieldRevisionsRef.current },
           overrides,
-          options
+          { ...options, allowGeneratedDraft }
         )
       }
       if (!target) {
@@ -227,6 +229,7 @@ export function useCreatePullRequestFieldGeneration({
       effectiveGenerating,
       applyGeneratedFields,
       eligibility?.provider,
+      allowGeneratedDraft,
       fieldRevisionsRef,
       generateInFlightRef,
       generation,

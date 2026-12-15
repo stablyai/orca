@@ -193,7 +193,7 @@ export function useSourceControlPullRequestGeneration({
                   : result.fields.base.trim(),
                 title: result.fields.title,
                 body: result.fields.body,
-                draft: result.fields.draft
+                draft: options?.allowGeneratedDraft === false ? seed.draft : result.fields.draft
               }
             })
           })

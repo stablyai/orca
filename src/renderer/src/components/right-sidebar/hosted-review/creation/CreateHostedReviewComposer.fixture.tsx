@@ -113,3 +113,10 @@ export const bitbucketLegacyHost = defineFixture({
   width: 320,
   render: () => <ComposerState phase="done" bitbucket bitbucketDraftCreationSupported={false} />
 })
+
+export const bitbucketRetainedDraft = defineFixture({
+  width: 320,
+  render: () => (
+    <ComposerState phase="done" bitbucket draft bitbucketDraftCreationSupported={false} />
+  )
+})

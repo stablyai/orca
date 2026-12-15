@@ -5092,6 +5092,7 @@
     }
   },
   "sourceControl": {
+    "bitbucketDraftUnavailable": "This host cannot create a Bitbucket draft. Update the host, or turn off Create as draft to create a regular PR.",
     "hostedReview": {
       "prCopy": {
         "shortLabel": "PR",

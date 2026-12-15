@@ -1,4 +1,5 @@
 import { hostedReviewBaseNeedsExactRefSupport } from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
+import { hostedReviewProviderSupportsDraft } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import { useGitHubImagePending } from '@/components/github/use-github-image-uploads'
 import {
   getWorkspaceJiraIssueKey,
@@ -163,12 +164,26 @@ export function useCreatePullRequestDialogFields({
         setBody(fields.body)
       }
       if (currentRevisions.draft === seedRevisions.draft) {
-        nextFields.draft = fields.draft
-        setDraft(fields.draft)
+        nextFields.draft =
+          draft ||
+          (hostedReviewProviderSupportsDraft(
+            eligibility?.provider ?? '',
+            eligibility?.bitbucketDraftCreationSupported
+          ) &&
+            fields.draft)
+        setDraft(nextFields.draft)
       }
       return nextFields
     },
-    [base, body, draft, jiraIssueKey, title]
+    [
+      base,
+      body,
+      draft,
+      eligibility?.provider,
+      eligibility?.bitbucketDraftCreationSupported,
+      jiraIssueKey,
+      title
+    ]
   )
 
   useCreatePullRequestFieldSeeding({

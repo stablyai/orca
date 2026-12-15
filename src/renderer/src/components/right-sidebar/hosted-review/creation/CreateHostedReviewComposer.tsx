@@ -134,7 +134,6 @@ export function CreateHostedReviewComposer({
   const t = useTranslate()
   const copy = localizedHostedReviewCopy(resolveSupportedHostedReviewCopyProvider(provider), t)
   const supportsDraft = hostedReviewProviderSupportsDraft(provider, bitbucketDraftCreationSupported)
-  const effectiveDraft = supportsDraft && draft
   const ReviewIcon = provider === 'gitlab' ? GitMerge : GitPullRequestArrow
   const stackedModeAvailable = provider === 'github' && stackedCreationSupported
   const normalizedBase = hostedReviewBaseLabel(base)
@@ -153,6 +152,7 @@ export function CreateHostedReviewComposer({
   const strippedBranch = normalizeHostedReviewHeadRef(branch)
   const baseSameAsBranch = hostedReviewBaseMatchesHead(base, branch)
   const createDisabled =
+    (draft && !supportsDraft) ||
     imageUploadPending ||
     primaryAction.disabled ||
     generating ||
@@ -318,7 +318,7 @@ export function CreateHostedReviewComposer({
                 {
                   isCreating: showCreatingProgress,
                   pushBeforeCreate,
-                  draft: effectiveDraft,
+                  draft,
                   stacked: effectiveStacked,
                   shortLabel: copy.shortLabel
                 },

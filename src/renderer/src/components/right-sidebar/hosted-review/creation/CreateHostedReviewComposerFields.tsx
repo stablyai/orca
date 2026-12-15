@@ -227,7 +227,7 @@ export function CreateHostedReviewComposerFields({
           </div>
         ) : null}
 
-        {supportsDraft ? (
+        {supportsDraft || draft ? (
           <div className="flex items-center gap-2">
             <Checkbox
               id={draftFieldId}
@@ -240,6 +240,14 @@ export function CreateHostedReviewComposerFields({
               {t('auto.components.right.sidebar.SourceControl.78ddfd0bb4', 'Create as draft')}
             </Label>
           </div>
+        ) : null}
+        {draft && !supportsDraft ? (
+          <CreateHostedReviewComposerMessage>
+            {t(
+              'sourceControl.bitbucketDraftUnavailable',
+              'This host cannot create a Bitbucket draft. Update the host, or clear Create as draft to create a regular PR.'
+            )}
+          </CreateHostedReviewComposerMessage>
         ) : null}
       </div>
 
