@@ -202,17 +202,26 @@ export function useCreatePullRequestFieldSeeding({
     }
     // Restore external-generation revisions after remount so stale-result guards remain meaningful.
     restoredExternalGenerationSeedRef.current = externalGenerationSeedRestoreKey
-    fieldRevisionsRef.current = { ...externalGenerationSeedFieldRevisions }
+    const preserveBody =
+      eligibility?.provider === 'bitbucket' &&
+      fieldRevisionsRef.current.body > externalGenerationSeedFieldRevisions.body
+    fieldRevisionsRef.current = {
+      ...externalGenerationSeedFieldRevisions,
+      ...(preserveBody ? { body: fieldRevisionsRef.current.body } : {})
+    }
     baseEditedByUserRef.current = true
     setBase(externalGenerationSeed.base.trim())
     setTitle(externalGenerationSeed.title)
-    setBody(externalGenerationSeed.body)
+    if (!preserveBody) {
+      setBody(externalGenerationSeed.body)
+    }
     setDraft(externalGenerationSeed.draft)
     setBaseQuery('')
     setBaseResults([])
     setBaseSearchError(null)
     onExternalGenerationSeedRestored?.(externalGenerationSeedRestoreKey)
   }, [
+    eligibility?.provider,
     baseEditedByUserRef,
     externalGenerationSeed,
     externalGenerationSeedFieldRevisions,

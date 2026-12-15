@@ -19,6 +19,9 @@ export function useBitbucketTemplatePrefill({
   branch,
   body,
   fieldRevisionsRef,
+  generationRequestIdRef,
+  generationEpoch,
+  generating,
   setBody
 }: {
   open: boolean
@@ -32,6 +35,9 @@ export function useBitbucketTemplatePrefill({
   branch: string
   body: string
   fieldRevisionsRef: RefObject<PullRequestFieldRevisions>
+  generationRequestIdRef: RefObject<number>
+  generationEpoch: number
+  generating: boolean
   setBody: Dispatch<SetStateAction<string>>
 }): void {
   useEffect(() => {
@@ -42,12 +48,14 @@ export function useBitbucketTemplatePrefill({
       !repoId ||
       provider !== 'bitbucket' ||
       !useTemplate ||
+      generating ||
       body.trim() ||
       fieldRevisionsRef.current.body !== 0
     ) {
       return
     }
     let cancelled = false
+    const generationRequestId = generationRequestIdRef.current
     const request =
       target.kind === 'environment'
         ? callRuntimeRpc<HostedReviewCreationEligibility>(
@@ -74,7 +82,11 @@ export function useBitbucketTemplatePrefill({
         const templateBody = result.body
         if (!cancelled && result.provider === 'bitbucket' && templateBody) {
           setBody((current) =>
-            !current.trim() && fieldRevisionsRef.current.body === 0 ? templateBody : current
+            !current.trim() &&
+            fieldRevisionsRef.current.body === 0 &&
+            generationRequestIdRef.current === generationRequestId
+              ? templateBody
+              : current
           )
         }
       })
@@ -94,6 +106,9 @@ export function useBitbucketTemplatePrefill({
     branch,
     body,
     fieldRevisionsRef,
+    generationRequestIdRef,
+    generationEpoch,
+    generating,
     setBody
   ])
 }

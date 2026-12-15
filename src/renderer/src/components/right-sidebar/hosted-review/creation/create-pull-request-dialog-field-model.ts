@@ -6,11 +6,8 @@ import type {
   RuntimeGitContext
 } from '@/runtime/source-control/git/runtime-git-client-context'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { RefObject } from 'react'
-import type {
-  HostedReviewCreationEligibility,
-  HostedReviewProvider
-} from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { Dispatch, RefObject, SetStateAction } from 'react'
+import type { HostedReviewCreationEligibility } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { SourceControlAiPrCreationDefaults } from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
 import type {
   PullRequestFieldRevisions,
@@ -83,15 +80,16 @@ export function createInitialPullRequestFieldRevisions(): PullRequestFieldRevisi
   }
 }
 
-export function claimReviewBodyGeneration(
-  provider: HostedReviewProvider | undefined,
-  revisions: RefObject<PullRequestFieldRevisions>
+export function beginGeneration(
+  bitbucket: boolean,
+  revisions: RefObject<PullRequestFieldRevisions>,
+  requestId: RefObject<number>,
+  setGenerationEpoch: Dispatch<SetStateAction<number>>
 ): boolean {
-  if (provider !== 'bitbucket') {
+  if (!bitbucket) {
     return true
   }
-  const untouched = revisions.current.body === 0
-  // Generation owns even an empty description; invalidate pending template prefill now.
-  revisions.current = { ...revisions.current, body: revisions.current.body + 1 }
-  return untouched
+  requestId.current += 1
+  setGenerationEpoch((epoch) => epoch + 1)
+  return revisions.current.body === 0
 }
