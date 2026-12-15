@@ -9,6 +9,7 @@ import {
   showWindowWithoutStealingFocus
 } from './activation/foreground-activation-policy'
 import { installPrivilegedWindowNavigationPolicy } from './security/privileged-window-navigation'
+import { attachWindowActivityRelay } from './main-window/main-window-activity'
 import { installMainWindowWebviewSecurity } from './security/main-window-webview-security'
 import type { KeybindingOverrides } from '../../shared/keybindings/types'
 import { installCompanionWindowZoom } from './companion-window-zoom'
@@ -180,6 +181,7 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
     }
     window.setMaxListeners(ELECTRON_EMITTER_MAX_LISTENERS_PER_EVENT)
     window.webContents.setMaxListeners(ELECTRON_EMITTER_MAX_LISTENERS_PER_EVENT)
+    attachWindowActivityRelay(window)
   }
 
   registerAppWindow(window, {
