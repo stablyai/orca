@@ -6,11 +6,15 @@ const counts = vi.hoisted(
   (): {
     botRowsMounted: number
     useNowCalls: number
+    flatListMounts: number
+    scrollViewMounts: number
     lastDataLength: number
     lastInitialNumToRender: number | undefined
   } => ({
     botRowsMounted: 0,
     useNowCalls: 0,
+    flatListMounts: 0,
+    scrollViewMounts: 0,
     lastDataLength: 0,
     lastInitialNumToRender: undefined
   })
@@ -22,8 +26,10 @@ vi.mock('react-native', () => ({
   View: ({ children }: { children?: ReactNode }) => createElement('view', null, children),
   Text: ({ children }: { children?: ReactNode }) => createElement('text', null, children),
   Pressable: ({ children }: { children?: ReactNode }) => createElement('pressable', null, children),
-  ScrollView: ({ children }: { children?: ReactNode }) =>
-    createElement('scroll-view', null, children),
+  ScrollView: ({ children }: { children?: ReactNode }) => {
+    counts.scrollViewMounts += 1
+    return createElement('scroll-view', null, children)
+  },
   FlatList: <T,>({
     data,
     renderItem,
@@ -35,6 +41,7 @@ vi.mock('react-native', () => ({
     keyExtractor?: (item: T, index: number) => string
     initialNumToRender?: number
   }) => {
+    counts.flatListMounts += 1
     counts.lastDataLength = data.length
     counts.lastInitialNumToRender = initialNumToRender
     const limit = initialNumToRender ?? data.length
@@ -136,35 +143,54 @@ afterEach(() => {
 })
 
 describe('MobileNativeChatComposerMenu virtualization contract', () => {
-  it('keeps initial mounted bot rows O(1) at N=100 and 10N=1000 with zero useNow subscriptions', () => {
-    const measure = (botCount: number) => {
-      counts.botRowsMounted = 0
-      counts.useNowCalls = 0
-      counts.lastDataLength = 0
-      counts.lastInitialNumToRender = undefined
-      act(() => {
-        renderer = create(
-          createElement(MobileNativeChatComposerMenu, {
-            rows: makeBotRows(botCount),
-            onPick: () => {}
-          })
-        )
-      })
-      const snapshot = { ...counts }
-      act(() => renderer?.unmount())
-      renderer = undefined
-      return snapshot
-    }
+  const measure = (botCount: number, nestedScrollEnabled?: boolean) => {
+    counts.botRowsMounted = 0
+    counts.useNowCalls = 0
+    counts.flatListMounts = 0
+    counts.scrollViewMounts = 0
+    counts.lastDataLength = 0
+    counts.lastInitialNumToRender = undefined
+    act(() => {
+      renderer = create(
+        createElement(MobileNativeChatComposerMenu, {
+          rows: makeBotRows(botCount),
+          onPick: () => {},
+          nestedScrollEnabled
+        })
+      )
+    })
+    const snapshot = { ...counts }
+    act(() => renderer?.unmount())
+    renderer = undefined
+    return snapshot
+  }
 
+  it('keeps initial mounted bot rows O(1) at N=100 and 10N=1000 with zero useNow subscriptions', () => {
     const at100 = measure(100)
     const at1000 = measure(1000)
 
+    expect(at100.flatListMounts).toBe(1)
+    expect(at100.scrollViewMounts).toBe(0)
     expect(at100.lastDataLength).toBe(100)
     expect(at1000.lastDataLength).toBe(1000)
     expect(at100.lastInitialNumToRender).toBeGreaterThan(10)
     expect(at100.lastInitialNumToRender).toBeLessThanOrEqual(20)
     expect(at100.botRowsMounted).toBe(at100.lastInitialNumToRender)
     expect(at1000.botRowsMounted).toBe(at100.botRowsMounted)
+    expect(at100.useNowCalls).toBe(0)
+    expect(at1000.useNowCalls).toBe(0)
+  })
+
+  it('uses a bounded plain ScrollView instead of FlatList when nestedScrollEnabled is true', () => {
+    const at100 = measure(100, true)
+    const at1000 = measure(1000, true)
+
+    expect(at100.scrollViewMounts).toBe(1)
+    expect(at100.flatListMounts).toBe(0)
+    expect(at1000.scrollViewMounts).toBe(1)
+    expect(at1000.flatListMounts).toBe(0)
+    expect(at100.botRowsMounted).toBe(20)
+    expect(at1000.botRowsMounted).toBe(20)
     expect(at100.useNowCalls).toBe(0)
     expect(at1000.useNowCalls).toBe(0)
   })

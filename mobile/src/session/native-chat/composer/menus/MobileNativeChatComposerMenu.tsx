@@ -5,6 +5,7 @@ import {
   FlatList,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -113,6 +114,8 @@ export function MobileNativeChatComposerSuggestions({
 
 type MenuListItem = { row: ComposerMenuRow; heading?: string }
 
+const NESTED_MENU_ROW_LIMIT = 20
+
 const keyOfMenuListItem = (item: MenuListItem): string => item.row.id
 
 export function MobileNativeChatComposerMenu({
@@ -140,9 +143,9 @@ export function MobileNativeChatComposerMenu({
       }),
     [rows, t]
   )
-  const renderItem = useCallback(
-    ({ item }: { item: MenuListItem }) => (
-      <View>
+  const renderMenuItem = useCallback(
+    (item: MenuListItem) => (
+      <View key={item.row.id}>
         {item.heading ? <Text style={styles.heading}>{item.heading}</Text> : null}
         {isMentionBotRow(item.row) ? (
           <MobileNativeChatComposerBotRow
@@ -157,20 +160,30 @@ export function MobileNativeChatComposerMenu({
     ),
     [onOpenBotChats, onPick, styles.heading]
   )
+  const renderItem = useCallback(
+    ({ item }: { item: MenuListItem }) => renderMenuItem(item),
+    [renderMenuItem]
+  )
   return (
     <View testID="native-chat-composer-menu-card" style={styles.card}>
-      <FlatList
-        data={items}
-        keyExtractor={keyOfMenuListItem}
-        renderItem={renderItem}
-        keyboardShouldPersistTaps="always"
-        nestedScrollEnabled={nestedScrollEnabled}
-        style={styles.scroll}
-        initialNumToRender={12}
-        maxToRenderPerBatch={12}
-        windowSize={5}
-        removeClippedSubviews={Platform.OS !== 'web'}
-      />
+      {nestedScrollEnabled ? (
+        // Inside a vertical ScrollView (queued-message editor), keep a bounded plain ScrollView so RN never nests a VirtualizedList.
+        <ScrollView keyboardShouldPersistTaps="always" nestedScrollEnabled style={styles.scroll}>
+          {items.slice(0, NESTED_MENU_ROW_LIMIT).map(renderMenuItem)}
+        </ScrollView>
+      ) : (
+        <FlatList
+          data={items}
+          keyExtractor={keyOfMenuListItem}
+          renderItem={renderItem}
+          keyboardShouldPersistTaps="always"
+          style={styles.scroll}
+          initialNumToRender={12}
+          maxToRenderPerBatch={12}
+          windowSize={5}
+          removeClippedSubviews={Platform.OS !== 'web'}
+        />
+      )}
     </View>
   )
 }
