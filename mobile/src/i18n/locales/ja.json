@@ -8390,11 +8390,7 @@
     },
     "agentSwitch": {
       "title": "{{name}} を {{agent}} に切り替えますか？",
-      "kept": "保持: ソウル、メモリー、オートメーション、コネクター",
-      "notKept": "保持しない: 現在の会話",
-      "threads": "すでに進行中の Slack スレッドは、終わるまで {{agent}} のままです",
-      "action": "{{agent}} に切り替える",
-      "description": "{{name}} のホームチャットは {{agent}} で新しく始まります。現在の会話は履歴に残ります。"
+      "action": "{{agent}} に切り替える"
     },
     "tools": {
       "add": "ツールを追加",
