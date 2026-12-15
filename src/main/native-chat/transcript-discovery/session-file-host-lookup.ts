@@ -1,6 +1,7 @@
 import type { Dirent } from 'node:fs'
 import { setImmediate } from 'node:timers/promises'
-import { opendir, readdir } from 'node:fs/promises'
+import { readdir } from 'node:fs/promises'
+import { openDirectory } from '../../../shared/open-directory'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { forEachSessionFile } from '../../ai-vault/discovery/session-scanner-discovery'
 import {
@@ -88,7 +89,7 @@ export async function findHostSessionFile(
                 assertCurrent?.()
                 if (options.streamDirectory) {
                   const entries: Dirent[] = []
-                  for await (const entry of await opendir(path)) {
+                  for await (const entry of await openDirectory(path)) {
                     signal?.throwIfAborted()
                     if (++visited % 4096 === 0) {
                       await setImmediate(undefined, { signal })

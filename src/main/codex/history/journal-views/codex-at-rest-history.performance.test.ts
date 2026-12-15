@@ -3,6 +3,7 @@
 // close/abort mid-stat or mid-open ends immediately with 0 stale cache entries; cold .zst avoids cross-home sync fs (#37263, #39805, #43833).
 
 import { basename, join } from 'node:path'
+import type * as Directory from '../../../../shared/open-directory'
 import type * as FsPromises from 'node:fs/promises'
 import { mkdir, rmdir, unlink, utimes } from 'node:fs/promises'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -23,6 +24,25 @@ const fsCalls = vi.hoisted(() => ({
 }))
 const directory = vi.hoisted(() => ({ size: 0, visited: 0, match: '' }))
 const fsHang = vi.hoisted(() => ({ stat: false, open: false }))
+vi.mock('../../../../shared/open-directory', async (importOriginal) => {
+  const actual = await importOriginal<typeof Directory>()
+  return {
+    ...actual,
+    openDirectory: (...args: Parameters<typeof actual.openDirectory>) => {
+      fsCalls.opendir++
+      if (!directory.size) {
+        return actual.openDirectory(...args)
+      }
+      return (async function* () {
+        for (let i = 0; i < directory.size; i++) {
+          directory.visited++
+          const name = i === 4096 && directory.match ? directory.match : `other-${i}.jsonl`
+          yield { name, isDirectory: () => false, isFile: () => true }
+        }
+      })()
+    }
+  }
+})
 vi.mock('node:fs/promises', async (importOriginal) => {
   const a = await importOriginal<typeof FsPromises>()
   const c =
@@ -34,18 +54,6 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       fsHang.stat ? new Promise(() => {}) : a.stat(...x)
     ),
     lstat: c('lstat', a.lstat),
-    opendir: c('opendir', (...args: Parameters<typeof a.opendir>) => {
-      if (!directory.size) {
-        return a.opendir(...args)
-      }
-      return (async function* () {
-        for (let i = 0; i < directory.size; i++) {
-          directory.visited++
-          const name = i === 4096 && directory.match ? directory.match : `other-${i}.jsonl`
-          yield { name, isDirectory: () => false, isFile: () => true }
-        }
-      })()
-    }),
     readdir: c('readdir', a.readdir),
     open: c('open', (...x: Parameters<typeof a.open>) =>
       fsHang.open ? new Promise(() => {}) : a.open(...x)
