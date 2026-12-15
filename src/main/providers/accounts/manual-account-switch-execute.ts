@@ -68,16 +68,6 @@ export type DeferredManualSwitchChat = {
   target: string | null
 }
 
-export type PendingManualSwitchAsk = {
-  askId: string
-  provider: AutomaticAccountSwitchProvider
-  generation: string
-  initiatorId: string
-  targetAccountId: string | null
-  chats: readonly LiveManualSwitchChat[]
-  panes: Parameters<typeof resolveLivePendingPanes>[0]
-}
-
 export const zeroManualSwitchCounts = (): ManualAccountSwitchCounts => ({
   chats: 0,
   terminals: 0,
@@ -128,12 +118,10 @@ export async function collectManualSwitchPanes(
   provider: AutomaticAccountSwitchProvider,
   targetAccountId: string | null,
   terminal: AutomaticSwitchTerminalAdapter | undefined,
-  deps: {
-    holders?: AutomaticPaneHolderStore
-    paneMoveDeps: SinglePaneAccountMoveDeps
-    isWorkerPane?: (paneKey: string) => boolean
-    isLimitedPane?: (paneKey: string) => boolean
-  }
+  deps: Pick<
+    ManualAccountSwitchHandlerDeps,
+    'holders' | 'paneMoveDeps' | 'isWorkerPane' | 'isLimitedPane'
+  >
 ) {
   const actionablePanes: {
     pane: AutomaticSwitchTerminalPane
@@ -141,9 +129,10 @@ export async function collectManualSwitchPanes(
     isAlreadyLimited: boolean
     isBusy: boolean
   }[] = []
+  const draftPanes: { pane: AutomaticSwitchTerminalPane; isAlreadyLimited: boolean }[] = []
   const blockedReasons: ManualAccountSwitchBlockedReason[] = []
   if (!terminal) {
-    return { actionablePanes, blockedReasons }
+    return { actionablePanes, draftPanes, blockedReasons }
   }
   const scanned = deps.holders
     ? await deps.holders.scan(provider, terminal, targetAccountId)
@@ -166,6 +155,9 @@ export async function collectManualSwitchPanes(
     )
     if (cls.kind === 'blocked') {
       blockedReasons.push(cls.reason)
+    } else if (cls.kind === 'deferred' && cls.reason === 'terminal_draft') {
+      blockedReasons.push('terminal_draft')
+      draftPanes.push({ pane, isAlreadyLimited: deps.isLimitedPane?.(pane.paneKey) === true })
     } else if (cls.kind !== 'skipped') {
       actionablePanes.push({
         pane,
@@ -175,7 +167,34 @@ export async function collectManualSwitchPanes(
       })
     }
   }
-  return { actionablePanes, blockedReasons }
+  return { actionablePanes, draftPanes, blockedReasons }
+}
+
+export function deferDraftManualSwitchPanes(
+  deferredPanes: DeferredPaneAccountMoveTracker,
+  provider: AutomaticAccountSwitchProvider,
+  generation: string,
+  targetAccount: string | null,
+  terminal: AutomaticSwitchTerminalAdapter | undefined,
+  draftPanes: readonly { pane: AutomaticSwitchTerminalPane; isAlreadyLimited: boolean }[]
+): void {
+  if (terminal) {
+    for (const { pane, isAlreadyLimited: continueAfterLimit } of draftPanes) {
+      if (pane.session) {
+        deferredPanes.defer({
+          provider,
+          paneKey: pane.paneKey,
+          ptyId: pane.pty.ptyId,
+          incarnationId: pane.pty.incarnationId ?? null,
+          sessionId: pane.session.id,
+          targetAccount,
+          generation,
+          continueAfterLimit,
+          terminal
+        })
+      }
+    }
+  }
 }
 
 export const resolveLivePendingPanes = (
@@ -198,29 +217,27 @@ export const resolveLivePendingPanes = (
       : []
   })
 
-export async function executeManualSwitchMove(input: {
-  provider: AutomaticAccountSwitchProvider
-  generation: string
-  targetAccountId: string | null
-  chats: readonly LiveManualSwitchChat[]
-  panes: readonly {
-    pane: AutomaticSwitchTerminalPane
-    isWorker: boolean
-    isAlreadyLimited: boolean
-  }[]
-  terminal: AutomaticSwitchTerminalAdapter | undefined
-  isCurrent: () => boolean
-  paneMoveDeps: SinglePaneAccountMoveDeps
-  holders?: AutomaticPaneHolderStore
-  releaseChatOffAccount: (
-    id: string,
-    committed: () => boolean
-  ) => Promise<OutgrownAccountReleaseOutcome>
-  recoverAlreadyLimitedChat?: (id: string) => Promise<boolean>
-  keepGuard: KeptAccountChildGuard
-  deferredPanes: DeferredPaneAccountMoveTracker
-  deferredChats: Map<string, DeferredManualSwitchChat>
-}) {
+export async function executeManualSwitchMove(
+  input: Pick<
+    ManualAccountSwitchHandlerDeps,
+    'paneMoveDeps' | 'holders' | 'releaseChatOffAccount' | 'recoverAlreadyLimitedChat'
+  > & {
+    provider: AutomaticAccountSwitchProvider
+    generation: string
+    targetAccountId: string | null
+    chats: readonly LiveManualSwitchChat[]
+    panes: readonly {
+      pane: AutomaticSwitchTerminalPane
+      isWorker: boolean
+      isAlreadyLimited: boolean
+    }[]
+    terminal: AutomaticSwitchTerminalAdapter | undefined
+    isCurrent: () => boolean
+    keepGuard: KeptAccountChildGuard
+    deferredPanes: DeferredPaneAccountMoveTracker
+    deferredChats: Map<string, DeferredManualSwitchChat>
+  }
+) {
   const { provider, generation, targetAccountId, terminal, isCurrent } = input
   const moved = zeroManualSwitchCounts()
   const deferred = zeroManualSwitchCounts()
@@ -272,18 +289,18 @@ export async function executeManualSwitchMove(input: {
           limitedMoved += 1
         }
       } else if (o.status === 'deferred') {
-        input.deferredPanes.defer({
+        deferDraftManualSwitchPanes(
+          input.deferredPanes,
           provider,
-          paneKey: pane.paneKey,
-          ptyId: pane.pty.ptyId,
-          incarnationId: pane.pty.incarnationId ?? null,
-          sessionId: pane.session!.id,
-          targetAccount: targetAccountId,
           generation,
-          continueAfterLimit: isAlreadyLimited,
-          terminal
-        })
+          targetAccountId,
+          terminal,
+          [{ pane, isAlreadyLimited }]
+        )
         bump(deferred, 'terminals', isWorker)
+        if (o.reason === 'terminal_draft') {
+          lateBlocked.push('terminal_draft')
+        }
       } else if (o.status === 'blocked') {
         lateBlocked.push(o.reason)
       }

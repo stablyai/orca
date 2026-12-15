@@ -359,3 +359,83 @@ it('applies Ask, Move, Keep, and CLI uniformly to both running and limit-stopped
   expect(devinResult.decision).toBe('none')
   expect(devinResult.keptCount).toBe(0)
 })
+
+it('reports draft-bearing terminals as blocked with terminal_draft under Ask and Move while deferring under Move', async () => {
+  let pref: 'ask' | 'move' = 'ask'
+  const draftPane = makePane('pty-draft', 't1:draft', 'sess-draft')
+  const idlePane = makePane('pty-idle', 't1:idle', 'sess-idle')
+  const restarted: string[] = []
+  const terminal: AutomaticSwitchTerminalAdapter = {
+    agents: ['claude'],
+    resumes: true,
+    hostAccount: () => 'acct-b',
+    panes: async () => [draftPane, idlePane],
+    paneForKey: (k) => (k === 't1:draft' ? draftPane : k === 't1:idle' ? idlePane : null),
+    paneAccount: () => 'acct-a'
+  }
+  const handler = new ManualAccountSwitchHandler({
+    readRawSettings: () => ({ accountSwitchRunningSessions: pref }),
+    savePreference: vi.fn(),
+    terminalAdapter: () => terminal,
+    currentHostAccount: () => 'acct-b',
+    keepGuard: new KeptAccountChildGuard(),
+    paneMoveDeps: {
+      phaseOf: () => 'done',
+      restartRefusalBeforeStop: () => null,
+      readStatusRow: () => ({
+        paneKey: 't1:draft',
+        agentType: 'claude',
+        state: 'done',
+        stateStartedAt: 100,
+        receivedAt: 100,
+        prompt: '',
+        connectionId: null
+      }),
+      readLastTypedInputAt: (ptyId) => (ptyId === 'pty-draft' ? 200 : null),
+      restartAgentPaneInPlace: async (ptyId) => {
+        restarted.push(ptyId)
+        return { ok: true, ptyId: `${ptyId}-next` }
+      }
+    },
+    listLiveOffAccountChats: async () => [],
+    releaseChatOffAccount: async () => 'released',
+    isChatFenceLive: () => true
+  })
+
+  const ask = await handler.handleCommittedSelection({
+    provider: 'claude',
+    previousAccountId: 'acct-a',
+    targetAccountId: 'acct-b',
+    targetLabel: 'b@example.test',
+    mode: 'interactive',
+    initiatorId: 'ui-1'
+  })
+  expect(ask.decision).toBe('ask')
+  expect(ask.counts).toMatchObject({ chats: 0, terminals: 1 })
+  expect(ask.blocked).toEqual([
+    {
+      reason: 'terminal_draft',
+      count: 1,
+      message: 'Finish or clear your draft to move this terminal.'
+    }
+  ])
+
+  pref = 'move'
+  const move = await handler.handleCommittedSelection({
+    provider: 'claude',
+    previousAccountId: 'acct-a',
+    targetAccountId: 'acct-b',
+    targetLabel: 'b@example.test',
+    mode: 'interactive',
+    initiatorId: 'ui-1'
+  })
+  expect(move.decision).toBe('move')
+  expect(move.blocked).toEqual([
+    {
+      reason: 'terminal_draft',
+      count: 1,
+      message: 'Finish or clear your draft to move this terminal.'
+    }
+  ])
+  expect(restarted).toEqual(['pty-idle'])
+})

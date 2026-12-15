@@ -24,6 +24,7 @@ import type {
 } from './automatic-switch-adapter'
 import {
   collectManualSwitchPanes,
+  deferDraftManualSwitchPanes,
   emptyManualSwitchResult,
   executeManualSwitchMove,
   resolveLivePendingPanes,
@@ -31,14 +32,23 @@ import {
   type DeferredManualSwitchChat,
   type LiveManualSwitchChat,
   type ManualAccountSwitchHandlerDeps,
-  type ManualAccountSwitchSelectionInput,
-  type PendingManualSwitchAsk
+  type ManualAccountSwitchSelectionInput
 } from './manual-account-switch-execute'
 
 export type {
   LiveManualSwitchChat,
   ManualAccountSwitchHandlerDeps,
   ManualAccountSwitchSelectionInput
+}
+
+type PendingManualSwitchAsk = {
+  askId: string
+  provider: AutomaticAccountSwitchProvider
+  generation: string
+  initiatorId: string
+  targetAccountId: string | null
+  chats: readonly LiveManualSwitchChat[]
+  panes: Parameters<typeof resolveLivePendingPanes>[0]
 }
 
 export class ManualAccountSwitchHandler {
@@ -116,7 +126,7 @@ export class ManualAccountSwitchHandler {
     if (!ok()) {
       return noop()
     }
-    const { actionablePanes, blockedReasons } = await collectManualSwitchPanes(
+    const { actionablePanes, draftPanes, blockedReasons } = await collectManualSwitchPanes(
       provider,
       targetAccountId,
       terminal,
@@ -140,9 +150,28 @@ export class ManualAccountSwitchHandler {
     }
     const total = counts.chats + counts.terminals
     const blocked = groupManualAccountSwitchBlocked(blockedReasons)
-    const base = { provider, generation, targetAccountId, targetLabel, counts }
+    const base = {
+      provider,
+      generation,
+      targetAccountId,
+      targetLabel,
+      counts,
+      blocked,
+      limitedMoved: 0
+    }
     const keepChats = () =>
       chats.forEach((c) => this.keepGuard.keep(c.sessionId, c.fence, provider))
+    const pref = resolveAccountSwitchRunningSessions(this.deps.readRawSettings())
+    if (mode !== 'cli' && pref === 'move') {
+      deferDraftManualSwitchPanes(
+        this.deferredPanes,
+        provider,
+        generation,
+        targetAccountId,
+        terminal,
+        draftPanes
+      )
+    }
     if (mode === 'cli' || total === 0) {
       if (mode === 'cli') {
         keepChats()
@@ -150,21 +179,12 @@ export class ManualAccountSwitchHandler {
       return {
         ...base,
         decision: mode === 'cli' && total > 0 ? 'keep' : 'none',
-        blocked,
-        limitedMoved: 0,
         keptCount: (mode === 'cli' ? total : 0) + blockedReasons.length
       }
     }
-    const pref = resolveAccountSwitchRunningSessions(this.deps.readRawSettings())
     if (pref === 'keep' || (pref === 'ask' && mode !== 'interactive')) {
       keepChats()
-      return {
-        ...base,
-        decision: 'keep',
-        blocked,
-        limitedMoved: 0,
-        keptCount: total + blockedReasons.length
-      }
+      return { ...base, decision: 'keep', keptCount: total + blockedReasons.length }
     }
     if (pref === 'move') {
       const exec = await this.runMove(
@@ -203,8 +223,6 @@ export class ManualAccountSwitchHandler {
     return {
       ...base,
       decision: 'ask',
-      blocked,
-      limitedMoved: 0,
       keptCount: total + blockedReasons.length,
       askId: generation
     }
