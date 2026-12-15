@@ -26,8 +26,7 @@ it('ends a refused retry timer on a final refusal and lets a ready mark release 
   marked.forMailbox('m', SESSION)?.final([{ ...row, operation_id: 'old' }])
   // The per-chat index of final holds goes with the mailbox's state.
   marked.forget('m')
-  const indexed = (marked as unknown as { finalMailboxes: Map<string, unknown> }).finalMailboxes
-    .size
+  const indexed = Reflect.get(marked, 'finalMailboxes')?.size
   marked.statusEdge(SESSION, true)
   marked.forMailbox('m', SESSION)?.final([{ ...row, operation_id: 'new' }])
   expect([indexed, rechecks]).toEqual([0, ['m']])
