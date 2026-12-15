@@ -9,6 +9,8 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { toast } from 'sonner'
+import { describeClipboardWriteFailure } from '@/lib/clipboard/clipboard-write-failure'
 import { cn } from '@/lib/class-names'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 
@@ -122,10 +124,12 @@ export function AgentCommandFailedDialog({
         copiedResetTimerRef.current = null
         setCopied(false)
       }, 1500)
-    } catch {
-      /* best-effort */
+    } catch (error) {
+      toast.error(t('auto.components.settings.serverList.copyFailed', 'Couldn’t copy the error.'), {
+        description: describeClipboardWriteFailure(error)
+      })
     }
-  }, [detailText])
+  }, [detailText, t])
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
