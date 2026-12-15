@@ -19,6 +19,7 @@ const WATCHED = new Set([
 ])
 
 type HostSelect = {
+  whenAccountMutationIdle: () => Promise<void>
   accountMutationIdle: () => boolean
   selectHostAccountIfIdle: (
     id: string,
@@ -57,7 +58,8 @@ export class AutomaticAccountRecoveryCoordinator {
   private readonly setTimer: (run: () => void, delayMs: number) => { cancel: () => void }
   private readonly disposers: (() => void)[]
   private readonly inFlight = new Set<RecoveryProvider>()
-  private readonly pendingRecheck = new Set<RecoveryProvider>()
+  private readonly pendingRecheck = new Map<RecoveryProvider, () => boolean>()
+  private generation = 0
   private timer: { cancel: () => void; dueAt: number } | null = null
   private disposed = false
   private rescheduling = false
@@ -98,6 +100,7 @@ export class AutomaticAccountRecoveryCoordinator {
     if (patch) {
       this.deps.saveState(patch)
     }
+    this.reschedule()
     if (keys.length && this.deps.settings().automaticAccountSwitching === true) {
       this.triggerRecovery(p)
     }
@@ -114,6 +117,10 @@ export class AutomaticAccountRecoveryCoordinator {
         this.needsReschedule = false
         const now = this.now()
         const enabled = !this.disposed && this.deps.settings().automaticAccountSwitching === true
+        if (!enabled) {
+          this.generation++
+          this.pendingRecheck.clear()
+        }
         for (const p of enabled ? PROVIDERS : []) {
           const expired = Object.entries(this.deps.settings().accountCooldowns?.[p] ?? {})
             .filter(([, u]) => !Number.isFinite(u) || u <= now)
@@ -153,16 +160,23 @@ export class AutomaticAccountRecoveryCoordinator {
   }
 
   private triggerRecovery(p: RecoveryProvider): void {
-    if (this.disposed || this.inFlight.has(p)) {
-      if (!this.disposed) {
-        this.pendingRecheck.add(p)
+    const generation = this.generation
+    const floor = this.deps.settings().automaticAccountSwitchFloors?.[p]
+    const current = () =>
+      !this.disposed &&
+      this.generation === generation &&
+      this.deps.settings().automaticAccountSwitching === true &&
+      this.deps.settings().automaticAccountSwitchFloors?.[p] === floor
+    if (!current() || this.inFlight.has(p)) {
+      if (current()) {
+        this.pendingRecheck.set(p, current)
       }
       return
     }
     this.inFlight.add(p)
     const run =
       p === 'claude' || p === 'codex'
-        ? recovery.recoverManagedHostAccount(p, this.deps, this.now)
+        ? recovery.recoverManagedHostAccount(p, this.deps, this.now, current)
         : p === 'antigravity'
           ? recovery.recoverAntigravityHostAccount(this.deps, this.now)
           : recovery.recoverOpenCodeHostAccount(this.deps, this.now)
@@ -172,7 +186,9 @@ export class AutomaticAccountRecoveryCoordinator {
       )
       .finally(() => {
         this.inFlight.delete(p)
-        if (!this.disposed && this.pendingRecheck.delete(p)) {
+        const pending = this.pendingRecheck.get(p)
+        this.pendingRecheck.delete(p)
+        if (pending?.()) {
           this.triggerRecovery(p)
         }
       })

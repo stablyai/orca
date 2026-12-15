@@ -2,6 +2,7 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { useRef, type ReactNode } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import { useAppStore } from '@/store'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -229,3 +230,37 @@ it('suppresses stale signedOut/failed sign-in banners while a session is active,
   // An in-progress in-app sign-in flow still renders its code entry even if a session is active.
   expect(antigravityChatSignInPrompt(signingInView, { sessionActive: true })).toBe('signingIn')
 })
+
+it.each(['claude', 'codex'] as const)(
+  'a cooldown-only publication does not list %s models again',
+  async (agent) => {
+    const settings = getDefaultSettings('/home/test')
+    const target: RuntimeClientTarget = { kind: 'local' }
+    const catalog = structuredAgentSessionSeedCatalog(agent)!
+    const updateOptionState = () => {}
+    useAppStore.setState({ settings })
+    const { unmount } = renderHook(() =>
+      useHostModelCatalogUpgrade({
+        agent,
+        sessionId: 'cooldown',
+        target,
+        optionCatalog: catalog,
+        enabled: true,
+        newLaunch: false,
+        fence: 1,
+        receiveCatalog: () => {},
+        activeOptionRecordRef: useRef(createStructuredAgentSessionOptionRecord(agent)),
+        updateOptionState
+      })
+    )
+    await waitFor(() => expect(state.catalogCalls).toEqual(['cooldown']))
+    await act(async () => {
+      useAppStore.setState({
+        settings: { ...settings, accountCooldowns: { [agent]: { a: Date.now() + 60000 } } }
+      })
+    })
+    expect(state.catalogCalls).toEqual(['cooldown'])
+    unmount()
+    useAppStore.setState({ settings: null })
+  }
+)

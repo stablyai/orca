@@ -18,7 +18,9 @@ import {
 } from './automatic-account-cooldown-recovery'
 import { AutomaticAccountRecoveryCoordinator } from './automatic-account-recovery'
 import type { AccountSwitchSettings } from './automatic-account-switch'
-import { HostAccountMutationQueue } from './host-account-mutation-queue'
+import { Store } from '../../persistence/loading-store/store'
+import { nextAutomaticAccountSwitchState } from '../../../shared/settings/host-owned-settings'
+import { HostAccountMutationQueue, writeHostSwitchState } from './host-account-mutation-queue'
 import { selectNextHostAccount } from './next-account-resolution'
 
 const NOW = 1_800_000_000_000
@@ -53,6 +55,9 @@ async function withSeededClaudeHarness(
   ids: readonly string[],
   initialCooldowns: Record<string, number>,
   run: (ctx: {
+    queue: HostAccountMutationQueue
+    store: Store
+    advance: (at: number) => void
     router: ClaudeProfileRouter
     getSettings: () => AccountSwitchSettings
     saveState: (patch: Partial<ReturnType<typeof getDefaultSettings>>) => void
@@ -66,7 +71,7 @@ async function withSeededClaudeHarness(
   const root = await mkdtemp(join(tmpdir(), 'orca-recovery-'))
   try {
     let currentTime = NOW
-    let settings: ReturnType<typeof getDefaultSettings> = {
+    const initial: ReturnType<typeof getDefaultSettings> = {
       ...getDefaultSettings(root),
       automaticAccountSwitching: true,
       activeClaudeManagedAccountId: 'b',
@@ -75,8 +80,13 @@ async function withSeededClaudeHarness(
       providerAccountOrder: { claude: [...ids] },
       accountCooldowns: { claude: initialCooldowns }
     }
+    const store = new Store({
+      serializedState: JSON.stringify({ settings: initial }),
+      dataFile: join(root, 'profile.json')
+    })
+    const queue = new HostAccountMutationQueue('claude', store)
     const router = new ClaudeProfileRouter({
-      getSettings: () => settings,
+      getSettings: () => store.getSettings(),
       dataRoot: root,
       userHome: root,
       env: {}
@@ -94,24 +104,20 @@ async function withSeededClaudeHarness(
         JSON.stringify({ claudeAiOauth: { accessToken: `tok-${id}`, expiresAt: NOW + DAY } })
       )
     }
-    const listeners = new Set<(u: Readonly<Record<string, unknown>>) => void>()
     const saveState = (patch: Partial<ReturnType<typeof getDefaultSettings>>) => {
-      settings = { ...settings, ...patch }
-      listeners.forEach((l) => l(patch))
+      store.updateSettings(patch, { notifyListeners: true })
     }
     const networkRequests = vi.fn()
     const selectedHistory: string[] = []
     let timer: { run: () => void; delayMs: number } | null = null
     const coordinator = new AutomaticAccountRecoveryCoordinator({
-      settings: () => settings,
-      saveState,
-      onSettingsChanged: (l) => {
-        listeners.add(l)
-        return () => listeners.delete(l)
-      },
+      settings: () => store.getSettings(),
+      saveState: (patch) => writeHostSwitchState(store, patch),
+      onSettingsChanged: (l) => store.onSettingsChanged(l),
       rateLimits: () => ({ cachedAccountUsage: () => new Map() }),
       hostAccountSelection: () => ({
-        accountMutationIdle: () => true,
+        accountMutationIdle: queue.idle,
+        whenAccountMutationIdle: () => queue.whenIdle(),
         selectHostAccountIfIdle: async (id, beforeCommit) => {
           beforeCommit(() => true)
           selectedHistory.push(id)
@@ -125,7 +131,7 @@ async function withSeededClaudeHarness(
       launchEnv: () => ({}),
       hostLaunchHome: async () => ({
         variable: 'CLAUDE_CONFIG_DIR',
-        path: router.accountHome(settings.activeClaudeManagedAccountId ?? 'b')
+        path: router.accountHome(store.getSettings().activeClaudeManagedAccountId ?? 'b')
       }),
       managedDataService: () => ({
         list: () => ({ accounts: [], activeAccountId: null }),
@@ -146,7 +152,12 @@ async function withSeededClaudeHarness(
     try {
       await run({
         router,
-        getSettings: () => settings,
+        store,
+        queue,
+        advance: (at) => {
+          currentTime = at
+        },
+        getSettings: () => store.getSettings(),
         saveState,
         coordinator,
         fireTimer: (at) => {
@@ -257,6 +268,92 @@ describe('readingProvesWindowReset anti-flapping guard', () => {
 describe('AutomaticAccountRecoveryCoordinator end-to-end host switch-back', () => {
   afterEach(() => installClaudeProfileRouter(undefined))
 
+  it('arms on a published charge and recovers overdue marks on Refresh even after a concurrent charge', async () => {
+    await withSeededClaudeHarness(
+      ['a', 'b', 'c'],
+      {},
+      async ({ store, advance, timerDelay, coordinator, selectedHistory }) => {
+        const changes: string[][] = []
+        store.onSettingsChanged((patch) => changes.push(Object.keys(patch)))
+        writeHostSwitchState(store, { automaticAccountSwitchHandledCuts: { claude: ['cut'] } })
+        expect(changes).toEqual([])
+        writeHostSwitchState(store, {
+          accountCooldowns: { claude: { a: NOW + HOUR, c: NOW + HOUR } }
+        })
+        expect(changes).toEqual([['accountCooldowns']])
+        expect(timerDelay()).toBe(HOUR)
+        advance(NOW + HOUR)
+        const next = nextAutomaticAccountSwitchState(
+          store.getSettings(),
+          'claude',
+          'd',
+          NOW + DAY,
+          [],
+          NOW + HOUR
+        )
+        expect(next.accountCooldowns?.claude).toEqual({
+          a: NOW + HOUR,
+          c: NOW + HOUR,
+          d: NOW + DAY
+        })
+        coordinator.handleUsageEvent({
+          kind: 'reading',
+          limits: claudeReading('c', null),
+          explicitAccountKey: 'c'
+        })
+        expect(store.getSettings().accountCooldowns?.claude).toEqual({})
+        await vi.waitFor(() => expect(selectedHistory).toEqual(['a']))
+      }
+    )
+  })
+
+  it('recovers an expired startup mark', async () => {
+    await withSeededClaudeHarness(['a', 'b'], { a: NOW }, async ({ selectedHistory }) => {
+      await vi.waitFor(() => expect(selectedHistory).toEqual(['a']))
+    })
+  })
+
+  it.each(['idle', 'manual', 'disabled', 'disposed'])(
+    'hands expiry to the queue tail only while still current (%s)',
+    async (mode) => {
+      await withSeededClaudeHarness(
+        ['a', 'b', 'c'],
+        { a: NOW + HOUR },
+        async ({ queue, fireTimer, coordinator, saveState, selectedHistory, store }) => {
+          const gate = Promise.withResolvers<void>()
+          const work = queue.person(async () => {
+            await gate.promise
+            if (mode === 'manual') {
+              saveState({
+                activeClaudeManagedAccountId: 'c',
+                activeClaudeManagedAccountIdsByRuntime: { host: 'c', wsl: {} }
+              })
+            }
+          })
+          fireTimer(NOW + HOUR)
+          if (mode === 'disabled') {
+            saveState({ automaticAccountSwitching: false })
+            saveState({ automaticAccountSwitching: true })
+          }
+          if (mode === 'disposed') {
+            coordinator.dispose()
+          }
+          gate.resolve()
+          await work
+          await queue.whenIdle()
+          if (mode === 'idle') {
+            await vi.waitFor(() => expect(selectedHistory).toEqual(['a']))
+          } else {
+            expect(store.getSettings().activeClaudeManagedAccountId).toBe(
+              mode === 'manual' ? 'c' : 'b'
+            )
+            expect(selectedHistory).toEqual([])
+          }
+        }
+      )
+    }
+  )
+
   it('returns to A at reset with zero requests, keeps B untouched, and picks A top-down on B limit', async () => {
     const resetAt = NOW + 3 * HOUR
     await withSeededClaudeHarness(
@@ -298,7 +395,7 @@ describe('AutomaticAccountRecoveryCoordinator end-to-end host switch-back', () =
         coordinator.handleUsageEvent({
           kind: 'reading',
           limits: claudeReading('a', {
-            usedPercent: 80,
+            usedPercent: 23,
             windowMinutes: 300,
             resetsAt: resetAt,
             resetDescription: null

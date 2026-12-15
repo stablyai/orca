@@ -117,12 +117,7 @@ export function nextAutomaticAccountSwitchState(
   extraCooldowns?: Readonly<Record<string, number>>
 ): Pick<AutomaticAccountSwitchSettings, 'accountCooldowns' | 'automaticAccountSwitchHandledCuts'> {
   const existing = settings.accountCooldowns?.[provider]
-  const nextCooldowns: Record<string, number> = {}
-  for (const [key, until] of Object.entries(existing ?? {})) {
-    if (Number.isFinite(until) && until > now) {
-      nextCooldowns[key] = until
-    }
-  }
+  const nextCooldowns: Record<string, number> = { ...existing }
   if (cooldownKey && Number.isFinite(resetAt) && resetAt > now) {
     nextCooldowns[cooldownKey] = Math.max(nextCooldowns[cooldownKey] ?? 0, resetAt)
   }

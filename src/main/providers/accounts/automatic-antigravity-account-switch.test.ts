@@ -448,7 +448,10 @@ it('rechecks a waiting terminal cut after an expired chat selection rolls back',
   await expect(h.runSwitch([chatCut])).resolves.toBeUndefined()
   await expect(waiting).resolves.toMatchObject({ id: paneCut.id, movedTo: 'b@example.invalid' })
   expect(h.vault().selectedAccountId).toBe('b')
-  expect(h.settings().accountCooldowns?.antigravity).toEqual({ 'a:3p': RESET + 60_000 })
+  expect(h.settings().accountCooldowns?.antigravity).toEqual({
+    'a:gemini': RESET,
+    'a:3p': RESET + 60_000
+  })
 })
 
 it.skipIf(process.platform === 'win32')(
