@@ -15,7 +15,6 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MobileSourceCopyButton } from '../../../../components/code-presentation/MobileSourceCopyButton'
 import { pressedStyle } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
-import { useMobileNativeChatOpenedDetail } from '../../visual/mobile-native-chat-opened-detail'
 import { useMobileNativeChatDisclosure } from '../viewport/mobile-native-chat-disclosure-store'
 import {
   diffGutterWidth,
@@ -141,13 +140,12 @@ function DiffCardRows({
   rootIdentity?: string
 }) {
   const styles = useThemedStyles(toolStylesSheet)
-  const onLayout = useMobileNativeChatOpenedDetail()
   const type = toolType(fontScale).code
   const gutterChars = nativeChatEditGutterChars(file)
   const rowSegments = useMemo(() => diffRowSegments(file), [file])
   const seen = new Map<string, number>()
   return (
-    <View style={[styles.codeBox, styles.diffBody]} onLayout={onLayout}>
+    <View style={[styles.codeBox, styles.diffBody]}>
       {file.lines.map((line, index) => {
         const signature = `${line.kind}:${line.oldLineNumber}:${line.newLineNumber}:${line.text}`
         const occurrence = seen.get(signature) ?? 0
