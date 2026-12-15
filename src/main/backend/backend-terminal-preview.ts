@@ -20,7 +20,7 @@ type PreviewSender = {
 }
 
 export class BackendTerminalPreview {
-  private readonly senders = new Map<number, PreviewSender>()
+  private readonly senders = new Map<number, { sender: PreviewSender }>()
   private readonly handlers = new Map<string, PreviewHandler<PreviewSender>>()
 
   constructor(runtime: OrcaRuntimeService) {
@@ -30,7 +30,7 @@ export class BackendTerminalPreview {
         handle: (channel, handler) => this.handlers.set(channel, handler)
       },
       {
-        isAllowedRenderer: (sender) => this.senders.get(sender.id) === sender,
+        isAllowedRenderer: (sender) => this.senders.get(sender.id)?.sender === sender,
         watchRendererGone: ({ lifetime }) => ({
           signal: lifetime.signal,
           dispose: () => lifetime.abort()
@@ -52,8 +52,10 @@ export class BackendTerminalPreview {
       closeRetired: (id) => pty.closeRetired(id),
       onStream: (binding, frame) => {
         if (frame.t === 'tp') {
-          if (this.senders.get(binding.webContentsId)?.binding === binding) {
-            this.dispatch(binding, frame.c, frame.p)
+          // ACK and teardown only touch this document's existing subscriptions.
+          const event = this.senders.get(binding.webContentsId)
+          if (event?.sender.binding === binding && hasPtyId(frame.p)) {
+            this.handlers.get(frame.c)?.(event, frame.p)
           }
         } else {
           pty.onStream(binding, frame)
@@ -76,23 +78,25 @@ export class BackendTerminalPreview {
       return
     }
     const id = binding.webContentsId
-    this.senders.get(id)?.lifetime.abort()
+    this.senders.get(id)?.sender.lifetime.abort()
     const lifetime = new AbortController()
     this.senders.set(id, {
-      id,
-      binding,
-      lifetime,
-      isDestroyed: () => lifetime.signal.aborted,
-      send(channel, payload) {
-        if (!isVisiblePreview(payload) || !send({ t: 'tp', c: channel, p: payload })) {
-          throw new Error('Preview document is unavailable.')
+      sender: {
+        id,
+        binding,
+        lifetime,
+        isDestroyed: () => lifetime.signal.aborted,
+        send(channel, payload) {
+          if (!isVisiblePreview(payload) || !send({ t: 'tp', c: channel, p: payload })) {
+            throw new Error('Preview document is unavailable.')
+          }
         }
       }
     })
   }
 
   private retire(binding: BackendDocumentBinding): void {
-    const sender = this.senders.get(binding.webContentsId)
+    const sender = this.senders.get(binding.webContentsId)?.sender
     if (sender?.binding === binding) {
       this.senders.delete(sender.id)
       sender.lifetime.abort()
@@ -100,27 +104,25 @@ export class BackendTerminalPreview {
   }
 
   private dispatch(binding: BackendDocumentBinding, channel: string, params: unknown): unknown {
-    const sender = this.senders.get(binding.webContentsId)
+    const event = this.senders.get(binding.webContentsId)
     const handler = this.handlers.get(channel)
-    if (sender?.binding !== binding || !handler) {
+    if (event?.sender.binding !== binding || !handler) {
       throw new Error('Terminal preview is unavailable.')
     }
-    return handler({ sender }, isVisiblePreview(params) ? params : {})
+    return handler(event, isVisiblePreview(params) ? params : {})
   }
 
   dispose(): void {
-    for (const sender of this.senders.values()) {
+    for (const { sender } of this.senders.values()) {
       this.retire(sender.binding)
     }
   }
 }
 
 function isVisiblePreview(value: unknown): value is { ptyId: string } {
-  return (
-    !!value &&
-    typeof value === 'object' &&
-    'ptyId' in value &&
-    typeof value.ptyId === 'string' &&
-    windowHearsPty(value.ptyId)
-  )
+  return hasPtyId(value) && windowHearsPty(value.ptyId)
+}
+
+function hasPtyId(value: unknown): value is { ptyId: string } {
+  return !!value && typeof value === 'object' && 'ptyId' in value && typeof value.ptyId === 'string'
 }

@@ -202,7 +202,7 @@ it('isolates preview output, credit and presence by admitted document lifetime',
     await connect(next)
     direct.onRetire(popout, 'closed')
     expect(runtime.hasRawTerminalViewSubscriber(ptyId)).toBe(true)
-    await direct.invoke(next, 'terminalPreview:unsubscribe', { ptyId }, signal)
+    direct.onStream(next, { t: 'tp', c: 'terminalPreview:unsubscribe', p: { ptyId } })
     expect(runtime.hasRawTerminalViewSubscriber(ptyId)).toBe(false)
     await connect(next)
     previews.dispose()

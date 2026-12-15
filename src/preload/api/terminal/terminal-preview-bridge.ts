@@ -1,11 +1,19 @@
 import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND as direct } from '../../../shared/backend/desktop-core-owner-switch'
-import { backendUsageTransport, onPortOpen, sendStream } from '../../usage/backend-port-client'
+import {
+  backendUsageTransport,
+  onPortOpen,
+  sendStream,
+  unsubscribePreview
+} from '../../usage/backend-port-client'
 import { invokePty, subscribeToPty } from './pty-direct-port-bridge'
 import type {
   TerminalPreviewConnectResult,
   TerminalPreviewDataPayload
 } from '../../../shared/terminal/replay/terminal-preview'
 import type { PreloadApi } from '../../api-types'
+
+// MessagePort clones synchronously, so successive ACKs can reuse both objects.
+const ackFrame = { t: 'tp' as const, c: 'terminalPreview:ack', p: { ptyId: '', bytes: 0 } }
 
 export const terminalPreviewApi = {
   connect: (
@@ -20,17 +28,16 @@ export const terminalPreviewApi = {
     rows: number
   ): Promise<{ cols: number; rows: number } | null> =>
     invokePty('terminalPreview:fit', { ptyId, cols, rows }),
-  ack: (ptyId: string, bytes: number): Promise<void> => {
+  ack: (ptyId: string, bytes: number): void | Promise<void> => {
     if (!direct) {
-      return invokePty('terminalPreview:ack', { ptyId, bytes })
+      return invokePty<void>('terminalPreview:ack', { ptyId, bytes })
     }
-    sendStream({ t: 'tp', c: 'terminalPreview:ack', p: { ptyId, bytes } })
-    return Promise.resolve()
+    ackFrame.p.ptyId = ptyId
+    ackFrame.p.bytes = bytes
+    sendStream(ackFrame)
   },
-  unsubscribe: (ptyId: string): Promise<void> => {
-    const result = invokePty<void>('terminalPreview:unsubscribe', { ptyId })
-    return direct ? result.catch(() => {}) : result
-  },
+  unsubscribe: (ptyId: string): Promise<void> =>
+    direct ? unsubscribePreview(ptyId) : invokePty('terminalPreview:unsubscribe', { ptyId }),
   onData: (callback: (payload: TerminalPreviewDataPayload) => void): (() => void) =>
     subscribeToPty('terminalPreview:data', callback),
   ...(direct ? { onDeliveryChanged } : {})

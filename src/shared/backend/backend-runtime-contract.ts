@@ -4,7 +4,7 @@ import {
   RuntimeRpcEnvelopeSchema,
   type RuntimeRpcFailure
 } from '../remote-runtime/rpc/runtime-rpc-envelope'
-import type { BackendChannelLimits } from './backend-port-rpc-limits'
+import { defaultBackendRpcChannel, type BackendChannelLimits } from './backend-port-rpc-limits'
 import { BACKEND_INTEGRATION_IPC_INVOKE_CHANNELS } from './backend-integration-ipc-channels'
 import {
   BACKEND_TERMINAL_INVOKE_CHANNELS,
@@ -133,8 +133,11 @@ export const BACKEND_CORE_IPC_HOST_SEND_CHANNELS = [
 export type BackendCoreIpcHostSendChannel = (typeof BACKEND_CORE_IPC_HOST_SEND_CHANNELS)[number]
 
 export const BACKEND_DOCUMENT_RPC_LIMITS: BackendChannelLimits = {
-  channels: { pty: 64, terminalPreview: 32 },
-  requestsPerSecond: { pty: 1024, terminalPreview: 512 }
+  // A burst of input must leave room to open a replacement preview.
+  resolveChannel: (method) =>
+    method === 'terminalPreview:input' ? method : defaultBackendRpcChannel(method),
+  channels: { pty: 64, terminalPreview: 32, 'terminalPreview:input': 32 },
+  requestsPerSecond: { pty: 1024, terminalPreview: 512, 'terminalPreview:input': 512 }
 }
 
 /** Isolated per-channel concurrency budgets for the runtime control port so streams never starve unary calls or secrets. */
