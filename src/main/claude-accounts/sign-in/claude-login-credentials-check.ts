@@ -2,11 +2,12 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join, sep } from 'node:path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 import {
   resolveClaudeGlobalConfigFile,
   resolveClaudeGlobalConfigFileAsync
 } from '../../claude/configuration/claude-folder-trust-file-async'
-import { readClaudeFolderLoginAsync } from './claude-account-folder'
+import { claudeStateLogin, type ClaudeFolderLogin } from './claude-account-folder'
 
 type FileSnapshot =
   | { kind: 'present'; contents: string }
@@ -16,6 +17,7 @@ type FileSnapshot =
 export type ClaudeLoginBaseline = {
   stateFile: string
   state: FileSnapshot
+  login: ClaudeFolderLogin | null
   credentials: FileSnapshot
 }
 
@@ -48,6 +50,27 @@ async function readFileSnapshotAsync(filePath: string): Promise<FileSnapshot> {
   }
 }
 
+function parseLoginFromStateContents(contents: string): ClaudeFolderLogin | null {
+  try {
+    const parsed: unknown = parseJsonWithoutByteOrderMark(contents)
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return claudeStateLogin(Object.fromEntries(Object.entries(parsed)))
+    }
+  } catch {
+    // Malformed or partial JSON has no valid oauthAccount.
+  }
+  return null
+}
+
+function loginChanged(before: ClaudeFolderLogin | null, after: ClaudeFolderLogin): boolean {
+  return (
+    before === null ||
+    before.email !== after.email ||
+    before.organizationUuid !== after.organizationUuid ||
+    before.organizationName !== after.organizationName
+  )
+}
+
 export function captureClaudeLoginBaseline(configDirPath: string): ClaudeLoginBaseline {
   const stateFile = resolveClaudeGlobalConfigFile({
     env: { CLAUDE_CONFIG_DIR: configDirPath },
@@ -68,9 +91,11 @@ export function captureClaudeLoginBaseline(configDirPath: string): ClaudeLoginBa
       }
     }
   })
+  const state = readFileSnapshotSync(stateFile)
   return {
     stateFile,
-    state: readFileSnapshotSync(stateFile),
+    state,
+    login: state.kind === 'present' ? parseLoginFromStateContents(state.contents) : null,
     credentials: readFileSnapshotSync(join(configDirPath, '.credentials.json'))
   }
 }
@@ -85,33 +110,33 @@ export async function checkClaudeInteractiveLoginCredentials(
     homeDir: configDirPath,
     style: hostPathStyle()
   })
-  const login = await readClaudeFolderLoginAsync(stateFile)
-  if (!login) {
-    const currentState = await readFileSnapshotAsync(stateFile)
-    if (currentState.kind === 'unreadable') {
-      return { kind: 'unreadable' }
-    }
-    return currentState.kind === 'absent'
-      ? { kind: 'missing', reason: 'absent', error: currentState.error }
-      : { kind: 'missing', reason: 'no-oauth-account' }
+  // Read state once directly so transient Windows locks never poison readClaudeFolderLoginAsync's cooldown cache.
+  const currentState = await readFileSnapshotAsync(stateFile)
+  if (currentState.kind === 'unreadable') {
+    return { kind: 'unreadable' }
   }
-  if (!baseline || baseline.state.kind !== 'present') {
+  if (currentState.kind === 'absent') {
+    return { kind: 'missing', reason: 'absent', error: currentState.error }
+  }
+  const currentLogin = parseLoginFromStateContents(currentState.contents)
+  if (!currentLogin) {
+    return { kind: 'missing', reason: 'no-oauth-account' }
+  }
+  if (
+    !baseline ||
+    baseline.state.kind !== 'present' ||
+    loginChanged(baseline.login, currentLogin)
+  ) {
     return { kind: 'valid' }
   }
-  const [currentState, currentCredentials] = await Promise.all([
-    readFileSnapshotAsync(stateFile),
-    readFileSnapshotAsync(join(configDirPath, '.credentials.json'))
-  ])
-  const stateChanged =
-    stateFile !== baseline.stateFile ||
-    currentState.kind === 'unreadable' ||
-    (currentState.kind === 'present' && currentState.contents !== baseline.state.contents)
+  const currentCredentials = await readFileSnapshotAsync(join(configDirPath, '.credentials.json'))
   const credentialsChanged =
+    stateFile !== baseline.stateFile ||
     currentCredentials.kind === 'unreadable' ||
     (currentCredentials.kind === 'present' &&
       (baseline.credentials.kind !== 'present' ||
         currentCredentials.contents !== baseline.credentials.contents))
-  return stateChanged || credentialsChanged
+  return credentialsChanged
     ? { kind: 'valid' }
     : { kind: 'missing', reason: 'unchanged-credentials' }
 }

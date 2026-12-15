@@ -1,10 +1,11 @@
 import { EventEmitter } from 'node:events'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE } from '../../../shared/agent-accounts/claude/claude-sign-in-link'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
+import { readClaudeFolderLoginAsync } from './claude-account-folder'
 import { ClaudeAccountRegistration } from './claude-account-registration'
 
 const { spawnProcess, resolveClaudeCommand, readExitCode } = vi.hoisted(() => ({
@@ -114,16 +115,27 @@ describe('runClaudeCommandProcess Windows interactive login', () => {
     ).resolves.toBe('')
   })
 
-  it('rejects reauthentication when the console closes without changing existing credentials', async () => {
+  it('rejects reauthentication when the console closes without changing auth state or credentials', async () => {
     const configDir = createTempDir()
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     writeFileSync(
       join(configDir, '.claude.json'),
-      JSON.stringify({ oauthAccount: { emailAddress: 'alice@example.test' } })
+      JSON.stringify({ oauthAccount: { emailAddress: 'alice@example.test' }, numStartups: 1 })
     )
 
     await expect(
-      runWindowsLogin('C:\\Tools\\claude.exe', { configPath: configDir, relayExitCode: null })
+      runWindowsLogin('C:\\Tools\\claude.exe', {
+        configPath: configDir,
+        relayExitCode: null,
+        onSpawn: (child) => {
+          // Non-auth metadata churn alone does not prove sign-in completed.
+          writeFileSync(
+            join(configDir, '.claude.json'),
+            JSON.stringify({ oauthAccount: { emailAddress: 'alice@example.test' }, numStartups: 2 })
+          )
+          child.emit('exit', 0)
+        }
+      })
     ).rejects.toThrow(CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE)
 
     expect(warn).toHaveBeenCalledWith(
@@ -131,6 +143,60 @@ describe('runClaudeCommandProcess Windows interactive login', () => {
       'unchanged-credentials'
     )
   })
+
+  it('succeeds on reauthentication when updated credentials are written before close', async () => {
+    const configDir = createTempDir()
+    writeFileSync(
+      join(configDir, '.claude.json'),
+      JSON.stringify({ oauthAccount: { emailAddress: 'alice@example.test' } })
+    )
+    writeFileSync(join(configDir, '.credentials.json'), '{"claudeAiOauth":{"accessToken":"old"}}')
+
+    await expect(
+      runWindowsLogin('C:\\Tools\\claude.exe', {
+        configPath: configDir,
+        relayExitCode: null,
+        onSpawn: (child) => {
+          writeFileSync(
+            join(configDir, '.credentials.json'),
+            '{"claudeAiOauth":{"accessToken":"fresh"}}'
+          )
+          child.emit('exit', 0)
+        }
+      })
+    ).resolves.toBe('')
+  })
+
+  it.skipIf(process.platform === 'win32')(
+    'does not reject or poison the login cache when .claude.json is transiently unreadable',
+    async () => {
+      const configDir = createTempDir()
+      const stateFile = join(configDir, '.claude.json')
+      try {
+        await expect(
+          runWindowsLogin('C:\\Tools\\claude.exe', {
+            configPath: configDir,
+            relayExitCode: null,
+            onSpawn: (child) => {
+              writeFileSync(
+                stateFile,
+                JSON.stringify({ oauthAccount: { emailAddress: 'locked@example.test' } })
+              )
+              chmodSync(stateFile, 0o000)
+              child.emit('exit', 0)
+            }
+          })
+        ).resolves.toBe('')
+        chmodSync(stateFile, 0o600)
+        // A transient read failure during exit verification must not poison finish()'s cache read.
+        expect((await readClaudeFolderLoginAsync(stateFile))?.email).toBe('locked@example.test')
+      } finally {
+        if (existsSync(stateFile)) {
+          chmodSync(stateFile, 0o600)
+        }
+      }
+    }
+  )
 
   it('saves no account when closed early and succeeds when retried', async () => {
     const root = createTempDir()
