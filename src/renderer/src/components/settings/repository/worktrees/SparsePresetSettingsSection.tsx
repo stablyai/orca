@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Plus, RefreshCcw } from 'lucide-react'
 import type { SparsePreset } from '../../../../../../shared/worktree/create-types'
-import { useAppStore } from '../../../../store/index'
+import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   parseSparsePresetDirectories,
   validateSparsePresetName
@@ -24,10 +24,14 @@ export function SparsePresetSettingsSection({
   repoId
 }: SparsePresetSettingsSectionProps): React.JSX.Element {
   const t = useTranslate()
-  const repo = useAppStore((s) => s.repos.find((entry) => entry.id === repoId))
-  const presets = useAppStore((s) => s.sparsePresetsByRepo[repoId])
-  const loadStatus = useAppStore((s) => s.sparsePresetsLoadStatusByRepo[repoId] ?? 'idle')
-  const loadError = useAppStore((s) => s.sparsePresetsErrorByRepo[repoId])
+  const repo = useAppStoreKey('repos', (repos) => repos.find((entry) => entry.id === repoId))
+  const presets = useAppStoreEntry('sparsePresetsByRepo', repoId)
+  const loadStatus = useAppStoreEntry(
+    'sparsePresetsLoadStatusByRepo',
+    repoId,
+    (entry) => entry ?? 'idle'
+  )
+  const loadError = useAppStoreEntry('sparsePresetsErrorByRepo', repoId)
   const fetchSparsePresets = appStoreActions.fetchSparsePresets
   const saveSparsePreset = appStoreActions.saveSparsePreset
   const removeSparsePreset = appStoreActions.removeSparsePreset

@@ -230,6 +230,10 @@ export type AcpDialect = {
   effortChangesModel?: true
   /** The reported model can differ from execution until a native setter confirms it. */
   requiresModelWrite?: true
+  /** An open that lists no models cannot run a prompt. */
+  needsModelList?: true
+  /** User-facing detail when `needsModelList` rejects an open with no models. */
+  emptyModelListMessage?: string
   /** Model listing switches models to learn each one's effort menu: every model, or only demanded ones. */
   probesModelEfforts?: 'eager' | 'on-demand'
   /** Reversible mapping between DSH-like empty wire effort values and Orca's nonempty option ids. */
@@ -257,7 +261,7 @@ export type AcpDialect = {
    *  requires the agent to reply to the active prompt before emitting the steered prompt's updates. */
   promptSteers?: true
   /** An advertised /steer command answers independently of the running prompt. */
-  steerCommand?: true
+  steerCommand?: { receipt: (text: string) => string }
   /** Calls still running at a prompt's end were backgrounded, and the agent later resumes work
    *  unprompted to report them; that work arrives with no open turn. */
   reactiveWakeups?: true

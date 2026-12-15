@@ -31,6 +31,7 @@ type RuntimeRepairDialogProps = {
   environmentId: string
   name: string
   onCloseAutoFocus?: (event: Event) => void
+  onRepaired?: () => void
 }
 
 export function RuntimeRepairDialog({
@@ -38,7 +39,8 @@ export function RuntimeRepairDialog({
   onOpenChange,
   environmentId,
   name,
-  onCloseAutoFocus
+  onCloseAutoFocus,
+  onRepaired
 }: RuntimeRepairDialogProps): React.JSX.Element {
   const [busy, setBusy] = useState(false)
   return (
@@ -50,6 +52,7 @@ export function RuntimeRepairDialog({
           name={name}
           busy={busy}
           setBusy={setBusy}
+          onRepaired={onRepaired}
           onClose={() => onOpenChange(false)}
         />
       </DialogContent>
@@ -62,12 +65,14 @@ function RuntimeRepairForm({
   name,
   busy,
   setBusy,
+  onRepaired,
   onClose
 }: {
   environmentId: string
   name: string
   busy: boolean
   setBusy: (busy: boolean) => void
+  onRepaired?: () => void
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -97,6 +102,7 @@ function RuntimeRepairForm({
       clearRuntimeCompatibilityCache(environmentId)
       await refreshRuntimeEnvironmentCatalog()
       await useAppStore.getState().readRuntimeHostStatusSnapshots()
+      onRepaired?.()
       toast.success(
         t('auto.components.settings.RuntimeRepairDialog.success', 'Re-paired with {{name}}', {
           name
@@ -152,7 +158,7 @@ function RuntimeRepairForm({
               ? 'runtime-repair-error'
               : inputError
                 ? 'runtime-repair-access-link-error'
-                : undefined
+                : 'runtime-repair-access-link-help'
           }
           onChange={(event) => {
             setFailure(null)
@@ -169,6 +175,12 @@ function RuntimeRepairForm({
             {translateHostAccessLinkError(parsed.kind, t)}
           </p>
         ) : null}
+        <p id="runtime-repair-access-link-help" className="text-xs text-muted-foreground">
+          {t(
+            'auto.components.settings.RuntimeRepairDialog.accessLinkHelp',
+            'On a server with no screen, run `orca pair` there to get a link.'
+          )}
+        </p>
       </div>
       {failure ? (
         <RuntimeHostAccessFailureAlert

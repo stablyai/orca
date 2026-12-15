@@ -21,6 +21,7 @@ import {
   useWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRepoMap } from '@/store/repos/use-repository-catalog'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
@@ -172,12 +173,15 @@ export function TabWindowSidebarHost({
   )
 
   const folderWorkspaces = useAppStore(selectFolderWorkspaces)
-  const projectGroups = useAppStore((s) => s.projectGroups ?? EMPTY_PROJECT_GROUPS)
+  const projectGroups = useAppStoreKey(
+    'projectGroups',
+    (projectGroups) => projectGroups ?? EMPTY_PROJECT_GROUPS
+  )
   const allWorktrees = useAllWorktrees()
-  const repos = useAppStore((s) => s.repos)
+  const repos = useAppStoreKey('repos')
   const repoMap = useRepoMap()
   const repoOf = useMemo(() => createHostScopedRepoOf(repos, repoMap), [repos, repoMap])
-  const discoveryCompleted = useAppStore((s) => s.startupWorktreeRefreshCompleted)
+  const discoveryCompleted = useAppStoreKey('startupWorktreeRefreshCompleted')
 
   const tabIdentity = tabRef ? `${tabRef.hostId}|${tabRef.workspaceKey}` : null
   const [rememberedEntry, setRememberedEntry] = useState<{
