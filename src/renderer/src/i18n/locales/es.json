@@ -1405,6 +1405,8 @@
       "noDiscordBots": "Aún no hay bots en Discord",
       "noTelegramBots": "Aún no hay bots en Telegram",
       "noLarkBots": "Aún no hay bots en Feishu / Lark",
+      "queueFollowUps": "Poner los mensajes en cola mientras el bot trabaja",
+      "queueFollowUpsDescription": "Si activas esta opción, el mensaje espera a que el bot termine. Si la desactivas, el bot lo lee en el siguiente paso. No afecta a los mensajes de Slack.",
       "askAgentSwitch": "Preguntar antes de cambiar el agente de un bot",
       "askAgentSwitchDescription": "Confirmar antes de cambiar el agente en el Home Chat de un bot, lo que también cambia el agente predeterminado del bot."
     },
@@ -33841,6 +33843,7 @@
       "deliveryUnconfirmed": "Entrega sin confirmar",
       "starting": "Iniciando…",
       "notStarted": "Sin iniciar",
+      "continuedInNextMessage": "Continuó con tu siguiente mensaje",
       "renameThreadNeedsHostUpdate": "Actualiza Orca en {{host}} para renombrar hilos.",
       "claimWindowFailed": "No se pudo añadir este grupo a esta ventana.",
       "attachmentsHostUnreachable": "No se puede conectar con {{host}}. Comprueba que esté en línea y conectado e inténtalo de nuevo."
@@ -35229,6 +35232,23 @@
       "continuesOnRemote": "Este Home Chat continúa en {model}, usando la cuenta de {{agent}} de su equipo",
       "title": "¿Cambiar {{name}} a {{agent}}?",
       "action": "Cambiar a {{agent}}"
+    },
+    "followUpsChangeNotice": {
+      "title": "Los bots ahora procesan más rápido los mensajes de seguimiento",
+      "howItWorks": "Cómo funciona"
+    },
+    "followUpsChangeDialog": {
+      "title": "Mensajes a un bot ocupado",
+      "description": "¿Qué ocurre cuando envías un mensaje mientras el bot trabaja?",
+      "steerTitle": "Leer en el siguiente paso",
+      "steerTag": "Nueva opción predeterminada",
+      "steerDescription": "Las correcciones llegan antes. El bot puede cambiar de rumbo durante la tarea.",
+      "queueTitle": "Esperar a que termine",
+      "queueTag": "Anterior",
+      "queueDescription": "La tarea actual continúa sin interrupciones y tu mensaje espera su turno.",
+      "footnote": "No afecta a los mensajes de Slack. Puedes cambiarlo en cualquier momento en Ajustes › Bots.",
+      "usePrevious": "Usar la opción anterior",
+      "keepNew": "Mantener la nueva opción"
     },
     "chatAgentSwitch": {
       "thisChatOnly": "Solo este chat",

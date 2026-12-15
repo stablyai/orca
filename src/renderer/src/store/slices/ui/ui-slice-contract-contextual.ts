@@ -141,6 +141,8 @@ export type UISliceContextual = {
   dismissUsageEmptyState: () => void
   codexTerminalServerIsolationNoticeSeen: boolean
   markCodexTerminalServerIsolationNoticeSeen: () => void
+  botFollowUpsChangeNoticeSeen: boolean
+  markBotFollowUpsChangeNoticeSeen: () => void
   codexSharedSettingsNoticeSeen: boolean
   markCodexSharedSettingsNoticeSeen: () => void
   localBaseRefSuggestionFirstSkipped: boolean

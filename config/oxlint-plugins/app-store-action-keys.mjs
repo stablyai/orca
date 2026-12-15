@@ -94,6 +94,7 @@ const ACTION_KEY_LIST = [
   'listLinearCustomViews listLinearIssues listLinearProjectIssues listLinearProjects',
   'listLinearTeams loadRuntimeTerminalQuickCommands loadWorktreeVisibilityDefaults',
   'lookupJiraIssueSummary makePreviewFilePermanent markAgentAttentionUnread',
+  'markBotFollowUpsChangeNoticeSeen',
   'markClaudeDiffPanelNoticeSeen markCodexRestartNotices markCodexSharedSettingsNoticeSeen',
   'markCodexTerminalServerIsolationNoticeSeen markContextualToursSeen',
   'markDefaultTerminalTabsApplied markDiffCommentsSent markEnvironmentSshStateStale',

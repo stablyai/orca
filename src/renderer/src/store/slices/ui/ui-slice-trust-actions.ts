@@ -151,6 +151,15 @@ export function createUiTrustActions(set: UISliceSet, _get: UISliceGet): Partial
         window.api.ui.set({ codexTerminalServerIsolationNoticeSeen: true }).catch(console.error)
         return { codexTerminalServerIsolationNoticeSeen: true }
       }),
+    botFollowUpsChangeNoticeSeen: true,
+    markBotFollowUpsChangeNoticeSeen: () =>
+      set((s) => {
+        if (s.botFollowUpsChangeNoticeSeen) {
+          return s
+        }
+        window.api.ui.set({ botFollowUpsChangeNoticeSeen: true }).catch(console.error)
+        return { botFollowUpsChangeNoticeSeen: true }
+      }),
     // Why default true: only a hydrated new profile's explicit false holds back the first prompt.
     localBaseRefSuggestionFirstSkipped: true,
     markLocalBaseRefSuggestionFirstSkipped: () =>
