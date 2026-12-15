@@ -366,7 +366,9 @@
         "fastForward": "Fast-forward bloqueado — mova, remova ou adicione os arquivos não rastreados primeiro.",
         "pull": "Pull bloqueado — mova, remova ou adicione os arquivos não rastreados primeiro."
       },
-      "authenticationFailed": "Falha na autenticação. Verifique suas credenciais de acesso ao remoto."
+      "authenticationFailed": "Falha na autenticação. Verifique suas credenciais de acesso ao remoto.",
+      "divergedTwinsPull": "{{upstream}} tem outra versão do seu commit. Faça Pull para mesclar as duas ou Force Push para manter a sua.",
+      "divergedTwinsForcePush": "Faça Force Push para atualizar {{upstream}} após o rebase."
     },
     "submodule": {
       "worktreeOnlyLabel": "Adicionar ao stage dentro do submódulo",
@@ -9478,15 +9480,11 @@
               "authModeToken": "Token de acesso",
               "authModeBasic": "E-mail e token de API",
               "disconnect": "Desconectar Bitbucket",
-              "envManaged": "Configurado via variáveis de ambiente. Remova as variáveis ORCA_BITBUCKET_* para gerenciar esta credencial no Orca.",
               "storedAuthFailed": "A credencial salva do Bitbucket não conseguiu autenticar. Edite-a, ou verifique se o token ainda tem acesso a pull requests.",
-              "storedCredential": "Salvo no Orca nesta máquina. As variáveis de ambiente ORCA_BITBUCKET_* têm prioridade quando definidas.",
-              "notConfigured": "Conecte uma conta do Bitbucket Cloud com um token de API da Atlassian ou um token de acesso. As variáveis de ambiente ORCA_BITBUCKET_* também funcionam e têm prioridade.",
               "disconnectFailed": "Não foi possível remover a credencial salva do Bitbucket.",
               "statusLoadFailed": "Não foi possível verificar se há uma credencial salva do Bitbucket.",
               "replaceCredentials": "Gerenciar credenciais",
               "credentialName": "Sua credencial do Bitbucket",
-              "storedCredentialRemote": "Salvo no Orca no servidor selecionado. As variáveis de ambiente ORCA_BITBUCKET_* desse servidor têm prioridade quando definidas.",
               "account_scope_prefix": "Escopo da conta",
               "scopeFollowsWorkspace": "Verificado no host que executa o espaço de trabalho aberto. As credenciais salvas aqui ficam armazenadas nesse host."
             }
@@ -10321,17 +10319,13 @@
                   "d5b3be8ecd": "Verificar novamente",
                   "8cbc39f862": "Saiba mais",
                   "707180d09c": "glab auth login",
-                  "4be0616873": "A CLI do GitLab está instalada, mas não autenticada. Execute este comando em um terminal:",
                   "54a640af7a": "Instalar CLI do GitLab",
-                  "b56fd5676a": "Instale a CLI do GitLab para habilitar merge requests, issues e pipelines.",
                   "faddeb763d": "O status da CLI do GitLab ainda não está disponível neste runtime.",
                   "a47f71e357": "CLI.",
                   "2a6b359e75": "glab",
                   "1f2b347bd3": "Merge requests, issues, todos e pipelines via a",
                   "8d90249d22": "gh auth login",
-                  "2e44dda68a": "A CLI do GitHub está instalada, mas não autenticada. Execute este comando em um terminal:",
                   "7755c28af5": "Instalar CLI do GitHub",
-                  "23cb5a0dee": "Instale a CLI do GitHub para habilitar pull requests, issues e verificações.",
                   "6f30fc4216": "O status da CLI do GitHub ainda não está disponível neste runtime.",
                   "6b2cfb52b4": "gh",
                   "b4d900e7f1": "Pull requests, issues e verificações via a",
@@ -13992,7 +13986,8 @@
                   "statusForcePushFirst": "Faça force push antes",
                   "statusSyncFirst": "Sincronize antes",
                   "statusUnsupported": "Não suportado",
-                  "statusStashFirst": "Faça stash antes"
+                  "statusStashFirst": "Faça stash antes",
+                  "statusPullFirst": "Faça Pull primeiro"
                 }
               },
               "primary": {

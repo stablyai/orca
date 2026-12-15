@@ -1,6 +1,7 @@
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRemoteServerUpdates } from '@/runtime/hosts/updates/use-remote-server-updates'
 import { useShallow } from '@/store/shallow'
 import { wslHostsAvailable } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
@@ -126,9 +127,9 @@ export function useStatusBarAttention(): StatusBarAttention {
   const runtimes = useNativeChatRestartRuntimes()
   const remote = useRestartStoreSnapshots(useStableStores(runtimes.map((runtime) => runtime.store)))
 
-  const updateStatus = useAppStore((state) => state.updateStatus)
+  const updateStatus = useAppStoreKey('updateStatus')
   const serverUpdates = useRemoteServerUpdates()
-  const serversRunning = useAppStore((state) => state.remoteServerUpdatesRunning)
+  const serversRunning = useAppStoreKey('remoteServerUpdatesRunning')
   const wslPendingHostIds = useAppStore(
     useShallow((state) => pendingWslRuntimeUpdateHostIds(state, wslHostsAvailable()))
   )

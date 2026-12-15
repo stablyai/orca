@@ -13,6 +13,7 @@ export const NEW_PROFILE_COHORT_SEEDS = {
   nativeChatMarkNewMessages: false,
   nativeChatQueueFollowUps: false,
   nativeChatComposerDetails: true,
+  nativeChatContinueInTerminalButton: false,
   floatingWorkspaceInSettings: false,
   workspaceBoardAvailable: false,
   claudeCodeThemeSync: false,
@@ -36,6 +37,7 @@ export const EXISTING_PROFILE_ON_COHORT_KEYS = [
   'nativeChatMarkNewMessages',
   'nativeChatQueueFollowUps',
   'nativeChatComposerDetails',
+  'nativeChatContinueInTerminalButton',
   'orcaChatHistoryNoticeEligible'
 ] as const satisfies readonly (keyof typeof NEW_PROFILE_COHORT_SEEDS)[]
 

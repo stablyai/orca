@@ -18,9 +18,9 @@ type HostSettingsRead = { result: Promise<HostSettings>; release: () => void }
 
 /** Joins the host's pending settings.get or starts one. `release` (call once) stops a read that
  *  no row waits for any more from reaching the host, unless it was already sent. */
-function joinHostSettingsRead(environmentId: string): HostSettingsRead {
+function joinHostSettingsRead(environmentId: string, connectionEpoch?: string): HostSettingsRead {
   const pairingRevision = getRuntimeEnvironmentRevision(environmentId)
-  const key = `${environmentId}@${pairingRevision ?? ''}`
+  const key = `${environmentId}@${pairingRevision ?? ''}${connectionEpoch ? `/${connectionEpoch}` : ''}`
   let read = inFlightReads.get(key)
   if (!read) {
     const started: SharedHostSettingsRead = {
@@ -67,18 +67,22 @@ function joinHostSettingsRead(environmentId: string): HostSettingsRead {
 }
 
 /** `afterPending`: a retry wants an answer newer than the read already under way. */
-export function readHostSettings(environmentId: string, afterPending = false): HostSettingsRead {
-  const key = `${environmentId}@${getRuntimeEnvironmentRevision(environmentId) ?? ''}`
+export function readHostSettings(
+  environmentId: string,
+  afterPending = false,
+  connectionEpoch?: string
+): HostSettingsRead {
+  const key = `${environmentId}@${getRuntimeEnvironmentRevision(environmentId) ?? ''}${connectionEpoch ? `/${connectionEpoch}` : ''}`
   if (!afterPending || !inFlightReads.has(key)) {
-    return joinHostSettingsRead(environmentId)
+    return joinHostSettingsRead(environmentId, connectionEpoch)
   }
-  let held = joinHostSettingsRead(environmentId)
+  let held = joinHostSettingsRead(environmentId, connectionEpoch)
   let released = false
   const reread = (): Promise<HostSettings> => {
     if (released) {
       return Promise.reject(new Error('Host settings read released'))
     }
-    held = joinHostSettingsRead(environmentId)
+    held = joinHostSettingsRead(environmentId, connectionEpoch)
     return held.result
   }
   return {
