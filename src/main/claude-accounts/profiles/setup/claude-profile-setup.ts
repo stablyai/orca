@@ -11,6 +11,7 @@ import {
 import { CLAUDE_PROFILE_MEMORY_IMPORT, provisionClaudeProfile } from './claude-profile-provisioning'
 import {
   hasUnreadableClaudeSettings,
+  mergeSurvivingCopiedFiles,
   readClaudeProfileSourceRecord,
   releaseClaudeProfileSource,
   sameClaudeProfilePath,
@@ -26,6 +27,8 @@ import {
 
 /** `refused` means ownership validation failed before any writes. */
 export type ClaudeProfileSetupReport = ClaudeProfileReport & { outcome: 'refused' | 'prepared' }
+
+const ORCA_COPIES = { 'CLAUDE.md': Buffer.from(CLAUDE_PROFILE_MEMORY_IMPORT) }
 
 /** Run on the execution host; WSL profiles must be set up inside the guest. */
 export async function provisionClaudeAccountProfile(args: {
@@ -65,11 +68,11 @@ export async function provisionClaudeAccountProfile(args: {
   }
   const firstSetup = !existsSync(claudeProfileMarkerPath(args.profile))
   const home = args.profile.home
-  const shared = { profileHome: home, userHome: args.userHome, userConfigDir: configDir }
   const source = resolveClaudeDefaultHome(args.userHome, configDir)
   const previousRecord = await readClaudeProfileSourceRecord(home)
   const previous =
     previousRecord?.configDir ?? resolveClaudeDefaultHome(args.userHome, args.userConfigDir)
+  const previousCopiedFiles = previousRecord?.copiedFiles ?? {}
   const switching = !sameClaudeProfilePath(previous, source, platform)
   // Refuse a folder switch before tearing down old links if the new folder's settings.json cannot parse.
   if (switching && (await hasUnreadableClaudeSettings(source))) {
@@ -81,57 +84,158 @@ export async function provisionClaudeAccountProfile(args: {
     )
     return { outcome: 'refused', ...report }
   }
+  // Persist pendingSource before mutating links so an interrupted switch always reconciles on retry.
+  if (switching) {
+    await writeClaudeProfileSource(home, previous, platform, previousCopiedFiles, { source }).catch(
+      () => {}
+    )
+  }
   let released = true
   try {
+    if (
+      previousRecord?.pendingSource &&
+      !sameClaudeProfilePath(previousRecord.pendingSource, source, platform)
+    ) {
+      released =
+        (await releaseClaudeProfileSource(
+          home,
+          previousRecord.pendingSource,
+          source,
+          ORCA_COPIES,
+          platform,
+          previousRecord.pendingCopiedFiles
+        )) && released
+    }
     if (switching) {
-      released = await releaseClaudeProfileSource(
-        home,
-        previous,
-        source,
-        {
-          'CLAUDE.md': Buffer.from(CLAUDE_PROFILE_MEMORY_IMPORT)
-        },
-        platform,
-        previousRecord?.copiedFiles
-      )
+      released =
+        (await releaseClaudeProfileSource(
+          home,
+          previous,
+          source,
+          ORCA_COPIES,
+          platform,
+          previousCopiedFiles
+        )) && released
     }
   } catch (error) {
     released = false
     warnClaudeProfile(report, 'profile', error)
   }
-  // Re-verify an explicit chosen folder after async work so history setup never recreates a deleted one.
-  if (args.accountConfigDir) {
+  const checkChosenStillPresent = async (): Promise<boolean> => {
+    if (!args.accountConfigDir) {
+      return true
+    }
     const problem = await checkClaudeConfigFolder(args.accountConfigDir)
-    if (problem) {
-      report.surfaces.profile = 'failed'
-      warnClaudeProfile(
-        report,
-        'profile',
-        new ClaudeProfileSurfaceError(
-          'unreadable',
-          claudeConfigFolderProblemMessage(args.accountConfigDir, problem)
-        )
+    if (!problem) {
+      return true
+    }
+    report.surfaces.profile = 'failed'
+    warnClaudeProfile(
+      report,
+      'profile',
+      new ClaudeProfileSurfaceError(
+        'unreadable',
+        claudeConfigFolderProblemMessage(args.accountConfigDir, problem)
       )
+    )
+    return false
+  }
+  const previousConfigDir = sameClaudeProfilePath(
+    previous,
+    resolveClaudeDefaultHome(args.userHome),
+    platform
+  )
+    ? undefined
+    : previous
+  const copiedFiles: Record<string, string> = {}
+  let rollingBack = false
+  // Re-verify an explicit chosen folder after async work so history setup never recreates a deleted one.
+  if (!(await checkChosenStillPresent())) {
+    if (!switching) {
       return { outcome: 'refused', ...report }
     }
-  }
-  const copiedFiles: Record<string, string> = {}
-  for (const step of [
-    () =>
-      shareClaudeProfileHistory({
-        ...shared,
-        createDefaultHome: !args.accountConfigDir,
-        platform
-      }),
-    () => provisionClaudeProfile({ ...shared, platform, firstSetup, copiedFiles })
-  ]) {
-    try {
-      const part = await step()
-      Object.assign(report.surfaces, part.surfaces)
-      report.warnings.push(...part.warnings)
-    } catch (error) {
-      warnClaudeProfile(report, 'profile', error)
+    if (await checkClaudeConfigFolder(previous)) {
+      await writeClaudeProfileSource(home, previous, platform, previousCopiedFiles, {
+        source
+      }).catch(() => {})
+      return { outcome: 'refused', ...report }
     }
+    rollingBack = true
+  }
+  // Pass 0 provisions `source`; on a post-teardown switch failure, pass 1 restores `previous`.
+  for (let pass = 0; pass < 2; pass++) {
+    const passCopies = rollingBack ? {} : copiedFiles
+    const passShared = {
+      profileHome: home,
+      userHome: args.userHome,
+      userConfigDir: rollingBack ? previousConfigDir : configDir
+    }
+    const createRoot = rollingBack ? false : !args.accountConfigDir
+    let passOk = true
+    for (const step of [
+      () =>
+        shareClaudeProfileHistory({
+          ...passShared,
+          createDefaultHome: createRoot,
+          platform
+        }),
+      () =>
+        provisionClaudeProfile({
+          ...passShared,
+          platform,
+          firstSetup: rollingBack ? false : firstSetup,
+          createDefaultHome: createRoot,
+          copiedFiles: passCopies
+        })
+    ]) {
+      try {
+        const part = await step()
+        if (!rollingBack) {
+          Object.assign(report.surfaces, part.surfaces)
+          report.warnings.push(...part.warnings)
+        }
+      } catch (error) {
+        passOk = false
+        if (!rollingBack) {
+          warnClaudeProfile(report, 'profile', error)
+        }
+      }
+    }
+    if (rollingBack) {
+      const keptCopies = await mergeSurvivingCopiedFiles(home, previousCopiedFiles, passCopies)
+      await writeClaudeProfileSource(
+        home,
+        previous,
+        platform,
+        keptCopies,
+        passOk ? undefined : { source, copiedFiles }
+      ).catch(() => {})
+      return { outcome: 'refused', ...report }
+    }
+    const chosenDisappeared = !(await checkChosenStillPresent())
+    const settingsSynced = report.surfaces['settings.json'] !== 'failed'
+    if (!chosenDisappeared && (!switching || settingsSynced)) {
+      break
+    }
+    if (!switching) {
+      return { outcome: 'refused', ...report }
+    }
+    const releasedFailed = await releaseClaudeProfileSource(
+      home,
+      source,
+      previous,
+      ORCA_COPIES,
+      platform,
+      copiedFiles
+    ).catch(() => false)
+    if (!releasedFailed || (await checkClaudeConfigFolder(previous))) {
+      await writeClaudeProfileSource(home, previous, platform, previousCopiedFiles, {
+        source,
+        copiedFiles
+      }).catch(() => {})
+      return { outcome: 'refused', ...report }
+    }
+    rollingBack = true
   }
   const installHooks = args.installHooks
   await runClaudeProfileSurface(report, 'hooks', () => {
@@ -144,14 +248,13 @@ export async function provisionClaudeAccountProfile(args: {
     }
     return 'merged'
   })
-  const settingsSynced = report.surfaces['settings.json'] !== 'failed'
-  if (switching && !settingsSynced) {
-    return { outcome: 'refused', ...report }
-  }
   try {
     // Leave the old folder recorded until all its links and settings are switched, so the next launch retries.
-    if (released && settingsSynced) {
-      await writeClaudeProfileSource(home, source, platform, copiedFiles)
+    if (released && report.surfaces['settings.json'] !== 'failed') {
+      const finalCopiedFiles = switching
+        ? copiedFiles
+        : await mergeSurvivingCopiedFiles(home, previousCopiedFiles, copiedFiles)
+      await writeClaudeProfileSource(home, source, platform, finalCopiedFiles)
     } else {
       warnClaudeProfile(report, 'profile', new Error(`Some links into ${previous} remain`))
     }

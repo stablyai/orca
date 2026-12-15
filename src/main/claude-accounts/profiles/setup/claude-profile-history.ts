@@ -33,12 +33,14 @@ export function mergeClaudeProfileDirectory(
   home: string,
   name: string,
   platform: NodeJS.Platform,
-  report: ClaudeProfileReport
+  report: ClaudeProfileReport,
+  createDestinationParents = true
 ): Promise<ClaudeProfileSurfaceOutcome> {
   return mergeDirectoryIntoLink({
     source: join(profile, name),
     destination: join(home, name),
     platform,
+    createDestinationParents,
     onWarning: (error) => warnClaudeProfile(report, name, error)
   })
 }
@@ -56,7 +58,8 @@ export async function shareClaudeProfileHistory(args: {
   const report = createClaudeProfileReport()
   const platform = args.platform ?? process.platform
   const defaultHome = resolveClaudeDefaultHome(args.userHome, args.userConfigDir)
-  if (args.createDefaultHome ?? true) {
+  const createDefaultHome = args.createDefaultHome ?? true
+  if (createDefaultHome) {
     mkdirSync(defaultHome, { recursive: true, mode: 0o700 })
   } else {
     const problem = await checkClaudeConfigFolder(defaultHome)
@@ -69,7 +72,14 @@ export async function shareClaudeProfileHistory(args: {
   }
   for (const name of CLAUDE_PROFILE_HISTORY_DIRS) {
     await runClaudeProfileSurface(report, name, () =>
-      mergeClaudeProfileDirectory(args.profileHome, defaultHome, name, platform, report)
+      mergeClaudeProfileDirectory(
+        args.profileHome,
+        defaultHome,
+        name,
+        platform,
+        report,
+        createDefaultHome
+      )
     )
   }
   await runClaudeProfileSurface(report, 'history.jsonl', () =>

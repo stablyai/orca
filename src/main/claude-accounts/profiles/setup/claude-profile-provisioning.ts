@@ -184,6 +184,8 @@ export async function provisionClaudeProfile(args: {
   platform?: NodeJS.Platform
   /** Before the setup marker, a folder in the profile is one Claude made, not one the user owns. */
   firstSetup?: boolean
+  /** False for user-chosen folders so directory merges never recreate a disappeared root. */
+  createDefaultHome?: boolean
   /** Filled with SHA-256 digests of regular files Orca copied, so folder switches drop stale copies. */
   copiedFiles?: Record<string, string>
 }): Promise<ClaudeProfileReport> {
@@ -210,7 +212,14 @@ export async function provisionClaudeProfile(args: {
         const outcome = linkClaudeProfileDirectory(source, target, platform)
         // Why: a pane's `claude` can run before setup and create e.g. plugins/installed_plugins.json.
         return outcome === 'user-owned' && args.firstSetup && lstatIfPresent(target)?.isDirectory()
-          ? mergeClaudeProfileDirectory(args.profileHome, defaultHome, name, platform, report)
+          ? mergeClaudeProfileDirectory(
+              args.profileHome,
+              defaultHome,
+              name,
+              platform,
+              report,
+              args.createDefaultHome ?? true
+            )
           : outcome
       }
       // Directories, even linked ones, stay shared whatever their name.

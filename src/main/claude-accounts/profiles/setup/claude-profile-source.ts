@@ -40,6 +40,21 @@ export type ClaudeProfileSourceRecord = {
   configDir: string
   /** SHA-256 digests of regular files copied by Orca from `configDir`. */
   copiedFiles: Record<string, string>
+  /** Non-empty while an interrupted or failed switch left links/copies into another folder. */
+  pendingSource?: string
+  pendingCopiedFiles?: Record<string, string>
+}
+
+function readDigestMap(value: unknown): Record<string, string> {
+  const result: Record<string, string> = {}
+  if (typeof value === 'object' && value !== null) {
+    for (const [name, digest] of Object.entries(value)) {
+      if (typeof digest === 'string' && digest) {
+        result[name] = digest
+      }
+    }
+  }
+  return result
 }
 
 export async function readClaudeProfileSourceRecord(
@@ -55,19 +70,23 @@ export async function readClaudeProfileSourceRecord(
     if (typeof dir !== 'string' || !dir) {
       return null
     }
-    const copiedFiles: Record<string, string> = {}
-    if (
-      'copiedFiles' in record &&
-      typeof record.copiedFiles === 'object' &&
-      record.copiedFiles !== null
-    ) {
-      for (const [name, digest] of Object.entries(record.copiedFiles)) {
-        if (typeof digest === 'string' && digest) {
-          copiedFiles[name] = digest
-        }
-      }
+    const copiedFiles = 'copiedFiles' in record ? readDigestMap(record.copiedFiles) : {}
+    const pendingSource =
+      'pendingSource' in record && typeof record.pendingSource === 'string' && record.pendingSource
+        ? record.pendingSource
+        : undefined
+    const pendingCopiedFiles =
+      pendingSource && 'pendingCopiedFiles' in record
+        ? readDigestMap(record.pendingCopiedFiles)
+        : undefined
+    return {
+      configDir: dir,
+      copiedFiles,
+      ...(pendingSource ? { pendingSource } : {}),
+      ...(pendingCopiedFiles && Object.keys(pendingCopiedFiles).length > 0
+        ? { pendingCopiedFiles }
+        : {})
     }
-    return { configDir: dir, copiedFiles }
   } catch {
     // An unparsable record is rewritten by the next setup.
     return null
@@ -76,6 +95,25 @@ export async function readClaudeProfileSourceRecord(
 
 export async function readClaudeProfileSource(profileHome: string): Promise<string | null> {
   return (await readClaudeProfileSourceRecord(profileHome))?.configDir ?? null
+}
+
+/** Preserve recorded digests for managed copies that still exist in `profileHome` on refresh. */
+export async function mergeSurvivingCopiedFiles(
+  profileHome: string,
+  previous: Readonly<Record<string, string>>,
+  current: Readonly<Record<string, string>>
+): Promise<Record<string, string>> {
+  const merged: Record<string, string> = { ...current }
+  for (const [name, digest] of Object.entries(previous)) {
+    if (name in merged) {
+      continue
+    }
+    const entry = await lstatIfPresent(join(profileHome, name)).catch(() => undefined)
+    if (entry?.isFile()) {
+      merged[name] = digest
+    }
+  }
+  return merged
 }
 
 function sameCopiedFiles(left: Record<string, string>, right: Record<string, string>): boolean {
@@ -87,22 +125,31 @@ export async function writeClaudeProfileSource(
   profileHome: string,
   source: string,
   platform: NodeJS.Platform = process.platform,
-  copiedFiles: Record<string, string> = {}
+  copiedFiles: Record<string, string> = {},
+  pending?: { source: string; copiedFiles?: Record<string, string> }
 ): Promise<void> {
   const recorded = await readClaudeProfileSourceRecord(profileHome)
+  const pendingSource = pending ? resolve(pending.source) : undefined
+  const pendingCopiedFiles = pending?.copiedFiles ?? {}
   if (
     recorded !== null &&
     sameClaudeProfilePath(recorded.configDir, source, platform) &&
-    sameCopiedFiles(recorded.copiedFiles, copiedFiles)
+    sameCopiedFiles(recorded.copiedFiles, copiedFiles) &&
+    (recorded.pendingSource === undefined) === (pendingSource === undefined) &&
+    (!pendingSource ||
+      (sameClaudeProfilePath(recorded.pendingSource!, pendingSource, platform) &&
+        sameCopiedFiles(recorded.pendingCopiedFiles ?? {}, pendingCopiedFiles)))
   ) {
     return
   }
   const target = sourceRecordPath(profileHome)
   const staged = `${target}.${process.pid}.${randomUUID()}.tmp`
-  const payload =
-    Object.keys(copiedFiles).length > 0
-      ? { configDir: resolve(source), copiedFiles }
-      : { configDir: resolve(source) }
+  const payload = {
+    configDir: resolve(source),
+    ...(Object.keys(copiedFiles).length > 0 ? { copiedFiles } : {}),
+    ...(pendingSource ? { pendingSource } : {}),
+    ...(pendingSource && Object.keys(pendingCopiedFiles).length > 0 ? { pendingCopiedFiles } : {})
+  }
   try {
     await writeFile(staged, `${JSON.stringify(payload)}\n`, { mode: 0o600 })
     await renameFileWithWindowsRetryAsync(staged, target)
@@ -129,11 +176,11 @@ export async function claudeProfileSourceChanged(
   legacySource: string,
   platform: NodeJS.Platform = process.platform
 ): Promise<boolean> {
-  return !sameClaudeProfilePath(
-    (await readClaudeProfileSource(profileHome)) ?? legacySource,
-    source,
-    platform
-  )
+  const record = await readClaudeProfileSourceRecord(profileHome)
+  if (record?.pendingSource) {
+    return true
+  }
+  return !sameClaudeProfilePath(record?.configDir ?? legacySource, source, platform)
 }
 
 function stripWindowsDevicePrefix(path: string): string {
@@ -246,8 +293,13 @@ async function releaseEntry(
   }
   const copy = orcaCopies[name]
   const expectedDigest = copiedFileDigests[name]
+  // Match provisioning's statSync: a dangling symlink in `next` is absent, so drop the old copy.
+  const nextIsFile = await stat(join(next, name)).then(
+    (stats) => stats.isFile(),
+    (error: unknown) => !isDefinitiveAbsence(error)
+  )
   if (
-    !(await lstatIfPresent(join(next, name)).catch(() => undefined)) &&
+    !nextIsFile &&
     ((expectedDigest !== undefined && (await matchesDigest(target, expectedDigest))) ||
       (await sameBytes(target, old)) ||
       (copy !== undefined && (await sameBytes(target, copy))))

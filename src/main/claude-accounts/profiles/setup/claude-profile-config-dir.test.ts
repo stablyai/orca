@@ -8,18 +8,22 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { createClaudeProfileReport } from '../claude-profile-report'
 import { describeClaudeProfile } from '../claude-profile-paths'
-import { shareClaudeProfileHistory } from './claude-profile-history'
+import { mergeClaudeProfileDirectory, shareClaudeProfileHistory } from './claude-profile-history'
 import { provisionClaudeAccountProfile } from './claude-profile-setup'
 import {
+  claudeProfileSourceChanged,
   readClaudeProfileSource,
   releaseClaudeProfileSource,
-  sameClaudeProfilePath
+  sameClaudeProfilePath,
+  writeClaudeProfileSource
 } from './claude-profile-source'
 
 let root: string | undefined
@@ -158,6 +162,40 @@ describe('Claude account config folder', () => {
     expect(readFileSync(join(home, 'custom-note.txt'), 'utf8')).toBe('account-specific\n')
   })
 
+  it('keeps copied-file digests across same-source refreshes so a later switch still drops them', async () => {
+    const { userHome, personal, home, setUp } = fixture()
+    const customA = join(userHome, '.claude-a')
+    mkdirSync(customA, { recursive: true })
+    writeFileSync(join(customA, 'CLAUDE.md'), 'memory v1\n')
+    writeFileSync(join(customA, 'keybindings.json'), '{"v":1}\n')
+    expect((await setUp(customA)).outcome).toBe('prepared')
+
+    // Source deletes both files and a same-source refresh runs before switching away.
+    rmSync(join(customA, 'CLAUDE.md'))
+    rmSync(join(customA, 'keybindings.json'))
+    expect((await setUp(customA)).outcome).toBe('prepared')
+    expect(existsSync(join(home, 'CLAUDE.md'))).toBe(true)
+
+    expect((await setUp(personal)).outcome).toBe('prepared')
+    expect(existsSync(join(home, 'CLAUDE.md'))).toBe(false)
+    expect(existsSync(join(home, 'keybindings.json'))).toBe(false)
+  })
+
+  it.skipIf(process.platform === 'win32')(
+    'drops an old copied file when the new folder has only a dangling symlink of that name',
+    async () => {
+      const { userHome, personal, home, setUp } = fixture()
+      const customA = join(userHome, '.claude-a')
+      mkdirSync(customA, { recursive: true })
+      writeFileSync(join(customA, 'CLAUDE.md'), 'memory from A\n')
+      expect((await setUp(customA)).outcome).toBe('prepared')
+
+      symlinkSync(join(personal, 'missing-target.md'), join(personal, 'CLAUDE.md'))
+      expect((await setUp(personal)).outcome).toBe('prepared')
+      expect(existsSync(join(home, 'CLAUDE.md'))).toBe(false)
+    }
+  )
+
   it('refuses a folder switch when the new folder has malformed settings.json and keeps the old source', async () => {
     const { work, personal, home, setUp } = fixture()
     expect((await setUp(work)).outcome).toBe('prepared')
@@ -174,7 +212,38 @@ describe('Claude account config folder', () => {
     })
   })
 
-  it('does not recreate a disappeared chosen folder during history setup', async () => {
+  it('restores old links when target-side settings sync fails after teardown and reconciles pending switches', async () => {
+    const { work, personal, home, setUp } = fixture()
+    expect((await setUp(work)).outcome).toBe('prepared')
+
+    // Force target-side settings sync failure after links have switched to `personal`.
+    const syncRecord = join(dirname(home), 'settings-sync.json')
+    rmSync(syncRecord, { force: true })
+    mkdirSync(syncRecord)
+
+    const report = await setUp(personal)
+    expect(report.outcome).toBe('refused')
+    expect(report.surfaces['settings.json']).toBe('failed')
+    expect(await readClaudeProfileSource(home)).toBe(work)
+    expect(realpathSync(join(home, 'skills'))).toBe(join(work, 'skills'))
+    expect(realpathSync(join(home, 'projects'))).toBe(join(work, 'projects'))
+
+    // Even if a crash left pendingSource pointing to `personal` with B links in place, retry reconciles.
+    rmSync(syncRecord, { recursive: true, force: true })
+    rmSync(join(home, 'skills'), { recursive: true, force: true })
+    symlinkSync(
+      join(personal, 'skills'),
+      join(home, 'skills'),
+      process.platform === 'win32' ? 'junction' : 'dir'
+    )
+    await writeClaudeProfileSource(home, work, process.platform, {}, { source: personal })
+    expect(await claudeProfileSourceChanged(home, work, work)).toBe(true)
+    expect((await setUp(work)).outcome).toBe('prepared')
+    expect(realpathSync(join(home, 'skills'))).toBe(join(work, 'skills'))
+    expect(await claudeProfileSourceChanged(home, work, work)).toBe(false)
+  })
+
+  it('does not recreate a disappeared chosen folder during history setup or directory merge', async () => {
     const { userHome, home } = fixture()
     const missing = join(userHome, '.claude-gone')
     mkdirSync(home, { recursive: true })
@@ -186,6 +255,13 @@ describe('Claude account config folder', () => {
         createDefaultHome: false
       })
     ).rejects.toThrow(`Folder not found: ${missing}`)
+    expect(existsSync(missing)).toBe(false)
+
+    // Even if the chosen root disappears after the root check, directory merge must not recreate it.
+    const report = createClaudeProfileReport()
+    await expect(
+      mergeClaudeProfileDirectory(home, missing, 'projects', process.platform, report, false)
+    ).rejects.toThrow()
     expect(existsSync(missing)).toBe(false)
   })
 
