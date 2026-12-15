@@ -552,13 +552,28 @@ it('walks GCP prediction denials and quota failures across saved order past 3 ho
     authMethod: 'gcp'
   })
   // 1-account switchOnly denial stops immediately and never replays on repeat sweep.
-  const solo = await createAgyHarness({ accounts: [gcpAccount('a')] })
+  let flushes = 0
+  const solo = await createAgyHarness({
+    accounts: [gcpAccount('a')],
+    onFlushState: () => {
+      flushes++
+    }
+  })
   const soloCut = await solo.makeCut('chat-solo', 'a', 'gemini-4-neon-high', null)
   const soloSwitchCut = { ...soloCut, cut: { ...soloCut.cut, switchOnly: true as const } }
   expect(await solo.runSwitch([soloSwitchCut])).toMatchObject({
     reasons: [{ reason: 'no-other-account' }]
   })
   expect(await solo.runSwitch([soloSwitchCut])).toBeUndefined()
+  const burst = Array.from({ length: 100 }, (_, index) => ({
+    ...soloSwitchCut,
+    id: `burst-${index}`
+  }))
+  const before = flushes
+  await solo.runSwitch(burst)
+  expect(flushes - before).toBe(1)
+  expect(await solo.runSwitch(burst)).toBeUndefined()
+  expect(flushes - before).toBe(1)
 
   // 8-account roster (mixed GCP + OAuth): denial -> quota -> denial -> ... -> exhaustion after 7 moves (N-1).
   let now = NOW

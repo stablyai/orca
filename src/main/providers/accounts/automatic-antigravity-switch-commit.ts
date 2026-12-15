@@ -1,6 +1,5 @@
 import {
   cutCooldownResetAt,
-  formatHandledSwitchWalkEntry,
   nextAutomaticAccountSwitchState,
   readAutomaticAccountSwitchHandledCuts,
   readHandledSwitchRoot
@@ -95,27 +94,34 @@ export function collectAgyGroupResets(
       groupResets[key] = Math.max(groupResets[key] ?? 0, otherReset)
     }
   }
-  const walkIds = [...departed].map((id) => formatHandledSwitchWalkEntry(id, [source]))
+  const walkIds = [...departed]
   return { resetAt, handledIds: [...seenCuts], walkIds, groupResets }
 }
 
-export async function recordAgySwitchOnlyStop(
-  cutId: string,
+// Keep a live service's overflow stops from rotating the durable FIFO on every sweep.
+const stoppedByService = new WeakMap<AntigravityAccountService, Set<string>>()
+export function agyStopped(service: AntigravityAccountService, id: string) {
+  return stoppedByService.get(service)?.has(id) === true
+}
+
+export async function recordAgySwitchOnlyStops(
+  ids: string[],
   source: string,
   deadlineAt: number,
-  deps: {
-    saveState: (patch: AccountSwitchStatePatch) => void
-    settings: () => AccountSwitchSettings
-    flushState: () => Promise<void>
-    now: () => number
-  }
-): Promise<AccountSwitchSettings> {
-  deps.saveState(
-    recordHandledSwitchCuts(deps.settings(), 'antigravity', [
-      formatHandledSwitchWalkEntry(cutId, [source], true)
-    ])
-  )
+  service: AntigravityAccountService,
+  deps: Parameters<typeof commitAgySwitchSelection>[0]['deps']
+) {
+  const updates = quotaCuts.agyWalkBatch(ids, source, true)
+  deps.saveState(recordHandledSwitchCuts(deps.settings(), 'antigravity', updates))
   const saved = deps.settings()
+  const stopped = stoppedByService.get(service) ?? new Set<string>()
+  stoppedByService.set(service, stopped)
+  for (const id of ids) {
+    stopped.add(id)
+    if (stopped.size > 1024) {
+      stopped.delete(stopped.values().next().value!)
+    }
+  }
   await boundedSwitchAwait(deps.flushState(), deadlineAt, deps.now).catch(() => {})
   return saved
 }
@@ -134,6 +140,7 @@ export function commitAgySwitchSelection(args: {
   eligibleCuts: readonly { trigger: AutomaticAccountSwitchCut }[]
   reasons: readonly AutomaticAccountSwitchSkip[]
   onwardMeta: { label?: string; hop?: number } | undefined
+  scanned: Set<quotaCuts.QueuedCuts>
   waiting: Parameters<typeof quotaCuts.queuedAgyChanges>[0]
   homePath: string
   entryDeadlineAt: number
@@ -201,6 +208,7 @@ export function commitAgySwitchSelection(args: {
               home,
               beforeState,
               at,
+              args.scanned,
               groupResets
             )
             recorded = nextAutomaticAccountSwitchState(
@@ -208,7 +216,7 @@ export function commitAgySwitchSelection(args: {
               'antigravity',
               resetAt > at ? agyCooldownKey(source, group) : undefined,
               resetAt,
-              [...queued.walkUpdates, ...args.walkIds],
+              quotaCuts.agyWalkBatch([...queued.walkUpdates, ...args.walkIds], source),
               at,
               queued.resets
             )

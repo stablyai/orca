@@ -32,7 +32,8 @@ import { openAgyAttempt } from './automatic-antigravity-switch-deferral'
 import {
   collectAgyGroupResets,
   commitAgySwitchSelection,
-  recordAgySwitchOnlyStop
+  agyStopped,
+  recordAgySwitchOnlyStops
 } from './automatic-antigravity-switch-commit'
 import type {
   AutomaticAccountSwitchResult,
@@ -65,7 +66,12 @@ export async function switchAntigravityAfterLimit(
     // A preceding selection may have rolled back its tentative cooldowns while this cut waited.
     let settings = deps.settings()
     const now = deps.now()
-    const { cuts: eligibleCuts } = quotaCuts.readAgySwitchCuts(input, settings, now)
+    const eligibleCuts = quotaCuts
+      .readAgySwitchCuts(input, settings, now)
+      .cuts.filter((e) => !e.trigger.cut.switchOnly || !agyStopped(service, e.cutId))
+    if (!eligibleCuts.length) {
+      return undefined
+    }
     const sameSettings = (latest = deps.settings()) =>
       !antigravitySignInHoldsNativeLogin() &&
       sameAutomaticSwitchSettings('antigravity', settings, latest) &&
@@ -114,8 +120,14 @@ export async function switchAntigravityAfterLimit(
       stillValid
     )
     const reasons: AutomaticAccountSwitchSkip[] = []
+    const stops: string[] = []
+    const selected = snapshot.selectedAccountId
+    const saveStops = async () => {
+      if (stops.length && stillValid()) {
+        settings = await recordAgySwitchOnlyStops(stops, selected, deadlineAt, service, deps)
+      }
+    }
     for (const entry of run.due) {
-      const entryDeadlineAt = deps.now() + SWITCH_LOCAL_OP_TIMEOUT_MS
       const { trigger, cutId, source, handle, group } = entry
       const { cut, home, onward } = trigger
       if (
@@ -131,7 +143,7 @@ export async function switchAntigravityAfterLimit(
         {
           ...deps,
           flushState: () =>
-            boundedSwitchAwait(deps.flushState(), entryDeadlineAt, deps.now).catch(() => {})
+            boundedSwitchAwait(deps.flushState(), deadlineAt, deps.now).catch(() => {})
         },
         () => (settings = deps.settings()),
         reasons
@@ -153,10 +165,7 @@ export async function switchAntigravityAfterLimit(
       }
       if ('reason' in resolution) {
         if (!onward && cut.switchOnly) {
-          settings = await recordAgySwitchOnlyStop(cutId, source, entryDeadlineAt, deps)
-          if (!stillValid()) {
-            return run.settle()
-          }
+          stops.push(cutId)
         }
         await onwardState.pushReason(resolution.reason)
         continue
@@ -180,14 +189,15 @@ export async function switchAntigravityAfterLimit(
         }
         if (!transcript) {
           if (!onward && cut.switchOnly) {
-            settings = await recordAgySwitchOnlyStop(cutId, source, entryDeadlineAt, deps)
-            if (!stillValid()) {
-              return run.settle()
-            }
+            stops.push(cutId)
           }
           await onwardState.pushReason('history-cannot-move')
           continue
         }
+      }
+      await saveStops()
+      if (!current()) {
+        return run.settle()
       }
       const triggerResetAt = onward
         ? onward.cause === 'quota'
@@ -205,13 +215,15 @@ export async function switchAntigravityAfterLimit(
         now,
         {
           isCurrent: input.isCurrent,
-          handled,
+          handled: readAutomaticAccountSwitchHandledCuts(settings, 'antigravity'),
           reasons,
           accountCount: snapshot.accountCount,
           candidateAccountId: candidate.accountId
         }
       )
+      const scanned = new Set<quotaCuts.QueuedCuts>()
       const outcome = await commitAgySwitchSelection({
+        scanned,
         trigger,
         cutId,
         source,
@@ -227,7 +239,7 @@ export async function switchAntigravityAfterLimit(
         onwardMeta: onward ? onwardState : undefined,
         waiting,
         homePath,
-        entryDeadlineAt,
+        entryDeadlineAt: deadlineAt,
         current,
         swallows: run.swallows,
         service,
@@ -237,12 +249,13 @@ export async function switchAntigravityAfterLimit(
       })
       if (outcome) {
         // Selection already committed, so its normal pane move must still run on a save failure.
-        await saveLateAgyCooldowns(waiting, source, home, deps).catch((err: unknown) =>
+        await saveLateAgyCooldowns(waiting, source, home, deps, scanned).catch((err: unknown) =>
           console.warn('[runtime] could not persist concurrent Antigravity quota resets', err)
         )
       }
       return run.end(outcome, entry, reasons)
     }
+    await saveStops()
     return run.settle(reasons.length && stillValid() ? { reasons } : undefined)
   })
 }
@@ -251,20 +264,21 @@ async function saveLateAgyCooldowns(
   waiting: Parameters<typeof quotaCuts.queuedAgyChanges>[0],
   source: string,
   home: HostAutomaticAccountSwitchRequest['cuts'][number]['home'],
-  deps: {
-    settings: () => AccountSwitchSettings
-    saveState: (patch: AccountSwitchStatePatch) => void
-    flushState: () => Promise<void>
-    now: () => number
-  }
+  deps: Parameters<typeof switchAntigravityAfterLimit>[1],
+  scanned: Set<quotaCuts.QueuedCuts>
 ): Promise<void> {
-  let seen = 0
-  while (seen < waiting.size) {
-    seen = waiting.size
+  const deadline = deps.now() + SWITCH_LOCAL_OP_TIMEOUT_MS
+  while (scanned.size < waiting.size && deps.now() < deadline) {
     const settings = deps.settings()
     const now = deps.now()
-    const { resets, walkUpdates } = quotaCuts.queuedAgyChanges(waiting, source, home, settings, now)
-    const handled = readAutomaticAccountSwitchHandledCuts(settings, 'antigravity')
+    const { resets, walkUpdates } = quotaCuts.queuedAgyChanges(
+      waiting,
+      source,
+      home,
+      settings,
+      now,
+      scanned
+    )
     if (!Object.keys(resets).length && !walkUpdates.length) {
       return
     }
@@ -278,10 +292,13 @@ async function saveLateAgyCooldowns(
       ...(walkUpdates.length && {
         automaticAccountSwitchHandledCuts: {
           ...settings.automaticAccountSwitchHandledCuts,
-          antigravity: mergeAutomaticAccountSwitchHandledCuts(handled, walkUpdates)
+          antigravity: mergeAutomaticAccountSwitchHandledCuts(
+            readAutomaticAccountSwitchHandledCuts(settings, 'antigravity'),
+            quotaCuts.agyWalkBatch(walkUpdates, source)
+          )
         }
       })
     })
-    await boundedSwitchAwait(deps.flushState(), now + SWITCH_LOCAL_OP_TIMEOUT_MS, deps.now)
+    await boundedSwitchAwait(deps.flushState(), deadline, deps.now)
   }
 }
