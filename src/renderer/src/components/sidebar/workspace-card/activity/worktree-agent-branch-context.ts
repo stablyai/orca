@@ -8,6 +8,7 @@ export type BranchContext = {
   worktreeId: string
   agentActivityDisplayMode: ReturnType<typeof useWorktreeAgentDisplay>['agentActivityDisplayMode']
   showAgentModels: boolean
+  showAgentLastResponse: boolean
   expansion: ReturnType<typeof useWorktreeAgentExpansionState>
   focusedPaneKey: string | null
   onActivate: (tabId: string, paneKey: string) => void

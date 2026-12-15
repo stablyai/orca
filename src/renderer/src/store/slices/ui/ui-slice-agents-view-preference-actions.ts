@@ -6,9 +6,14 @@ import {
 } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
 import { normalizeVisibleExecutionHostIds } from '../../../../../shared/execution-host/execution-host'
 
-/** Agents-view preferences; each setter persists immediately and stays separate from workspace-nav state. */
+/** Agents-view and agent-row preferences; each setter persists immediately and stays separate from workspace-nav state. */
 export function createAgentsViewPreferenceActions(set: UISliceSet): Partial<UISlice> {
   return {
+    showAgentLastResponse: true,
+    setShowAgentLastResponse: (show) => {
+      set({ showAgentLastResponse: show })
+      window.api.ui.set({ showAgentLastResponse: show }).catch(console.error)
+    },
     agentsVisibleHostIds: null,
     setAgentsVisibleHostIds: (ids) => {
       const agentsVisibleHostIds = normalizeVisibleExecutionHostIds(ids)

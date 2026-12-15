@@ -4,6 +4,7 @@ import * as z from 'zod'
 import { hostQueryKey } from '../../query/host-query-key'
 import type { PersistedHostFamily } from '../../query/host-query-persistence'
 import {
+  INITIAL_MOBILE_VIEW,
   withSupportedGroupBy,
   type MobileViewState
 } from '../../worktree/workspace-list/workspace-view-settings'
@@ -38,7 +39,8 @@ export function cachedHostView(
   hostId: string | undefined
 ): MobileViewState | null {
   const view = hostId ? queryClient.getQueryData<MobileViewState>(hostViewKey(hostId)) : undefined
-  return view ? withSupportedGroupBy(view) : null
+  // Views stored before a field existed lack it, so fill in today's defaults.
+  return view ? withSupportedGroupBy({ ...INITIAL_MOBILE_VIEW, ...view }) : null
 }
 
 /** Holds the host's remembered view while the list is mounted; `remember` records each view it draws. */
