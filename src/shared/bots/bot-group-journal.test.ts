@@ -8,12 +8,14 @@ import { botGroupCompletedText } from './bot-group'
 import { botGroupTurnChain } from './bot-group-turn-chain.test-fixture'
 import {
   botGroupLatestOperation,
+  botGroupTurnContinued,
   botGroupTurnOperation,
   createBotGroupJournalIndexer,
   indexBotGroupJournal
 } from './bot-group-journal'
 
-it('keeps the reply under the operation that opened the turn when another wake steers into it', () => {
+/** One turn `open` started, with `steer` joining it before a tool call and the room reply. */
+function steeredTurn() {
   const turnItemId = 'turn-1'
   const scope = { kind: 'turn', turnItemId } as const
   const row = (
@@ -65,7 +67,11 @@ it('keeps the reply under the operation that opened the turn when another wake s
     items: [opener, turn, steer, tool, reply],
     submissions: [accepted('steer', 'steer'), accepted('open', 'start')]
   }
+  return { turnItemId, opener, turn, steer, tool, reply, snapshot }
+}
 
+it('keeps the reply under the operation that opened the turn when another wake steers into it', () => {
+  const { turnItemId, opener, turn, steer, tool, reply, snapshot } = steeredTurn()
   const liveItems = createBotGroupJournalIndexer()(snapshot, ['open', 'steer'])
   const savedItems = indexBotGroupJournal(snapshot)
   expect(liveItems('open')).toEqual([opener, turn, steer, tool, reply])
@@ -74,6 +80,45 @@ it('keeps the reply under the operation that opened the turn when another wake s
   expect(botGroupCompletedText(savedItems('open'))).toBe('One room reply')
   expect(botGroupCompletedText(savedItems('steer'))).toBeNull()
   expect(botGroupTurnOperation(snapshot, turnItemId)).toBe('open')
+})
+
+it("gives a person's steered post the turn's reply from its own row on", () => {
+  const { turnItemId, opener, turn, steer, tool, reply, snapshot } = steeredTurn()
+  const people = (operationId: string) => operationId === 'open' || operationId === 'steer'
+  const items = indexBotGroupJournal(snapshot, undefined, people)
+  expect(items('open')).toEqual([opener, turn])
+  expect(items('steer')).toEqual([turn, steer, tool, reply])
+  expect(botGroupCompletedText(items('steer'))).toBe('One room reply')
+  expect(botGroupTurnOperation(snapshot, turnItemId, undefined, people)).toBe('steer')
+  expect(botGroupTurnContinued(snapshot, turnItemId, people)).toEqual(['open'])
+  expect(botGroupLatestOperation(snapshot, turnItemId, people)).toBe('steer')
+  // A turn no person's post opened (a mail wake's) keeps its reply with its opener.
+  const onlySteer = (operationId: string) => operationId === 'steer'
+  expect(indexBotGroupJournal(snapshot, undefined, onlySteer)('steer')).toEqual([turn])
+  expect(botGroupTurnOperation(snapshot, turnItemId, undefined, onlySteer)).toBe('open')
+  expect(botGroupTurnContinued(snapshot, turnItemId, onlySteer)).toEqual([])
+})
+
+it('keeps the same follow-up boundary when the room pages its opener back in', () => {
+  const { snapshot, turn, steer, tool, reply } = steeredTurn()
+  const index = createBotGroupJournalIndexer()
+  const page = index(snapshot, ['steer'], undefined, (id) => id === 'steer')
+  expect(page('steer')).toEqual([turn, steer, tool, reply])
+  const whole = index(snapshot, ['open', 'steer'], undefined, () => true)
+  expect(whole.stretch('open').continuedBy).toBe('steer')
+  expect(whole('steer')).toBe(page('steer'))
+  expect(whole.stretch('steer').continuedBy).toBeUndefined()
+})
+
+it('does not move earlier work to a missing steer row through a reused provider id', () => {
+  const { turnItemId, opener, steer, snapshot } = steeredTurn()
+  const partial = {
+    items: snapshot.items.filter((row) => row !== steer),
+    submissions: snapshot.submissions.map((send) => ({ ...send, providerItemId: opener.itemId }))
+  }
+  const read = indexBotGroupJournal(partial, undefined, () => true)
+  expect(read('open')).toEqual(partial.items)
+  expect(botGroupTurnOperation(partial, turnItemId, undefined, () => true)).toBe('open')
 })
 
 it('reads a turn the agent woke itself in back to the newest turn a message opened', () => {
