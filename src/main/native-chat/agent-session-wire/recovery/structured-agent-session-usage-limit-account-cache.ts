@@ -1,8 +1,15 @@
-import type { NativeChatUsageLimitCut } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import {
+  NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS,
+  type NativeChatUsageLimitCut
+} from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { switchFreeIdentity } from './structured-agent-session-usage-limit-chain'
 import type { SwitchReset } from './structured-agent-session-usage-limit-chain'
-import { withMovedCutReset } from './structured-agent-session-usage-limit-account-schedule'
+import type { AutomaticSwitchAdapter } from '../../../providers/accounts/automatic-switch-adapter'
+import {
+  isAccountHoldSchedulable,
+  withMovedCutReset
+} from './structured-agent-session-usage-limit-account-schedule'
 import type {
   UsageLimitAccountLabel,
   UsageLimitAccountVerdict,
@@ -19,6 +26,7 @@ export type UsageLimitAccountMove = {
   to: AgentSessionAccountHome
   targetHold?: (now: number) => number | null | undefined
   at: number
+  blockedUntil?: number
 } & Partial<UsageLimitSavedAccountMove> &
   /** The account moved to, when it is out of quota too; its label is '' when it has none. */
   Partial<UsageLimitAccountLabel>
@@ -27,12 +35,29 @@ export type UsageLimitAccountMove = {
 export function noteAccountMove(
   moves: Map<string, UsageLimitAccountMove>,
   id: string,
-  move: UsageLimitAccountMove | null,
-  label: () => UsageLimitAccountLabel | undefined
+  args: {
+    cut: string
+    to: AgentSessionAccountHome | null
+    now: number
+    savedMove: UsageLimitSavedAccountMove | null
+    selected?: string
+    group: string
+    targetHold?: AutomaticSwitchAdapter['targetHold']
+    label: (account: string) => UsageLimitAccountLabel | undefined
+  }
 ): void {
-  if (!move) {
+  const { cut, to, now, savedMove, selected, group, targetHold, label } = args
+  if (!to) {
     moves.delete(id)
     return
+  }
+  const move: UsageLimitAccountMove = {
+    cut,
+    to,
+    at: savedMove?.limitedUntil ?? now,
+    ...savedMove,
+    account: selected,
+    targetHold: targetHold ? (time) => targetHold(selected, group, time) : undefined
   }
   const prior = moves.get(id)
   if (
@@ -41,7 +66,11 @@ export function noteAccountMove(
     prior.account !== move.account ||
     prior.limitedUntil !== move.limitedUntil
   ) {
-    moves.set(id, { ...move, ...label() })
+    const info =
+      savedMove?.limitedUntil !== undefined
+        ? (label(savedMove.account) ?? { label: '' })
+        : undefined
+    moves.set(id, { ...move, ...info })
   } else {
     prior.targetHold = move.targetHold
   }
@@ -84,10 +113,21 @@ export function accountMoveSchedule(
 ) {
   const movedCut = moved?.cut === switchFreeIdentity(limited)
   const blocked = movedCut ? moved.targetHold?.(now) : undefined
+  // Retain an elapsed deadline for the post-reset reading wait and overdue window.
+  if (movedCut) {
+    if (typeof blocked === 'number') {
+      moved.blockedUntil = blocked
+    } else if (moved.blockedUntil !== undefined && moved.blockedUntil > now) {
+      moved.blockedUntil = undefined
+    }
+  }
   const cut = movedCut
     ? {
         ...limited,
-        resetsAt: Math.max(blocked ?? 0, moved.limitedUntil ?? Math.min(limited.resetsAt, moved.at))
+        resetsAt: Math.max(
+          moved.blockedUntil ?? 0,
+          moved.limitedUntil ?? Math.min(limited.resetsAt, moved.at)
+        )
       }
     : limited
   const outOfQuota =
@@ -112,4 +152,30 @@ export function untrackedAccountVerdict(
     releasedByRoom: false,
     ...label
   }
+}
+
+// A move can be observed in the same millisecond as the stop. Only provider resets
+// have to be strictly later. Keep the journal and published times unchanged.
+export function isMoveSchedulable(
+  cut: NativeChatUsageLimitCut & SwitchReset,
+  now: number,
+  moved: UsageLimitAccountMove | undefined,
+  verdict: Parameters<typeof isAccountHoldSchedulable>[2]
+): cut is NativeChatUsageLimitCut & { resetsAt: number; turnEndedAt: number } {
+  if (
+    moved?.cut !== switchFreeIdentity(cut) ||
+    cut.turnEndedAt !== moved.at ||
+    (!cut.resetFromSwitch && (cut.resetsAt ?? 0) <= moved.at)
+  ) {
+    return isAccountHoldSchedulable(cut, now, verdict)
+  }
+  if (cut.resetsAt === undefined || !Number.isFinite(cut.resetsAt)) {
+    return false
+  }
+  const { resetsAt } = verdict({ ...cut, resetsAt: cut.resetsAt })
+  return (
+    Number.isFinite(resetsAt) &&
+    resetsAt >= moved.at &&
+    now - resetsAt <= NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS
+  )
 }

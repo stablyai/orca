@@ -399,6 +399,7 @@ it('only holds a selected account for the affected quota group or all groups', (
     })
   )
   expect(hold('b', 'gemini', NOW)).toBe(until)
+  expect(hold('auth:oauth-business:b', 'gemini', NOW)).toBe(until)
   expect(hold('b', 'gemini', NOW + 31 * 60_000)).toBeUndefined()
   expect(hold('b', 'all', NOW + 31 * 60_000)).toBe(until)
   cooldowns['b:all'] = until + 1

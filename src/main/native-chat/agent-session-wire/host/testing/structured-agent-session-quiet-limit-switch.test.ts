@@ -543,7 +543,7 @@ it.each([true, false])(
           return undefined
         })
       }
-      const turn = await ctx.failWithUsageLimit('late', NOW + 10, reset)
+      const turn = await ctx.failWithUsageLimit('late', NOW + 1000, reset)
       const verdicts: unknown[] = []
       const observe = () =>
         host.usageLimitContinue.awaitLimitSwitch(SESSION, turn).then((v) => verdicts.push(v))

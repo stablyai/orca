@@ -2,6 +2,7 @@ import type {
   ProviderRateLimits,
   AntigravityAccountUsage
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { overageCarriesTurns } from '../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import { subscriptionSpentUntil } from '../../../../shared/agent-accounts/next-account-in-order'
 import { getObservedAccountUsage } from '../../../../shared/agent-usage/rate-limits/account-usage-observations'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
@@ -41,6 +42,7 @@ export function switchTargetHold(
       if (!account) {
         return null
       }
+      account = account.replace(/^auth:oauth-business:(?!boot:)/, '')
       const quota = group === 'gemini' || group === '3p' ? group : 'all'
       const accounts = service?.cachedAntigravityAccounts()
       if (agy?.accounts !== accounts || agy?.id !== account) {
@@ -70,7 +72,11 @@ export function switchTargetHold(
         runtime: 'host',
         wslDistro: null
       })
-      if (reading && now - reading.updatedAt <= STALE_THRESHOLD_MS) {
+      if (
+        reading &&
+        !overageCarriesTurns(reading.extraUsage) &&
+        now - reading.updatedAt <= STALE_THRESHOLD_MS
+      ) {
         const spent = subscriptionSpentUntil(reading, undefined, now)
         if (spent !== undefined) {
           return spent === null ? null : Math.max(spent, until ?? 0)

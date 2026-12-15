@@ -81,14 +81,10 @@ export class AutomaticPaneMover {
     return move
   }
 
-  unnoteLimitedPane(
-    provider: AutomaticSwitchProvider,
-    paneKey: string,
-    move: LimitedPaneMove
-  ): void {
+  unnoteLimitedPane(provider: AutomaticSwitchProvider, key: string, move: LimitedPaneMove): void {
     const noted = this.notedLimitedByProvider.get(provider)
-    if (noted?.get(paneKey) === move) {
-      noted.delete(paneKey)
+    if (noted?.get(key) === move) {
+      noted.delete(key)
     }
     if (noted?.size === 0) {
       this.notedLimitedByProvider.delete(provider)
@@ -129,6 +125,7 @@ export class AutomaticPaneMover {
     pane: AutomaticSwitchTerminalPane,
     options?: { continueAfterLimit?: boolean }
   ): Promise<boolean> {
+    const owner = this.notedLimitedByProvider.get(provider)?.get(pane.paneKey)
     const next = (this.chains.get(provider) ?? Promise.resolve())
       .then(async () => {
         const target = terminal.hostAccount()
@@ -149,6 +146,7 @@ export class AutomaticPaneMover {
         if (
           account === undefined ||
           account === target ||
+          owner?.canMove?.() === false ||
           !terminal.resumes ||
           pane.cannotFollow ||
           !isAgentPaneIdlePhase(this.deps.phaseOf(pane.paneKey)) ||
@@ -158,7 +156,9 @@ export class AutomaticPaneMover {
           return false
         }
         const follow = options?.continueAfterLimit === true
-        return this.restartPane(provider, terminal, pane, target, follow)
+        return owner && this.notedLimitedByProvider.get(provider)?.get(pane.paneKey) !== owner
+          ? false
+          : this.restartPane(provider, terminal, pane, target, follow)
       })
       .catch((error: unknown) => {
         console.warn('[runtime] could not move a terminal at turn end', { provider, error })
@@ -278,14 +278,14 @@ export class AutomaticPaneMover {
         }
         return false
       }
-      if (result.followupAccepted) {
-        const { ptyId, followupAccepted } = result
-        const accepted = withTimeout(followupAccepted, TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS, false)
+      const { ptyId, followupAccepted } = result
+      const accepted =
+        followupAccepted && withTimeout(followupAccepted, TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS, false)
+      if (limitMove) {
+        limitMove.followupAccepted = accepted ?? Promise.resolve(false)
+      }
+      if (accepted) {
         this.followupAcceptedByPtyId.set(ptyId, accepted)
-        // The stop still owns its result if a later pane delays the queued pass.
-        if (limitMove) {
-          limitMove.followupAccepted = accepted
-        }
         void accepted.then(() => {
           if (this.followupAcceptedByPtyId.get(ptyId) === accepted) {
             this.followupAcceptedByPtyId.delete(ptyId)

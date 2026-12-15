@@ -111,7 +111,7 @@ export function usageLimitCutDisposition(facts: {
   /** Every standing condition a continue needs: setting on, this host's, chat open, schedulable. */
   continuable: boolean
   cancel: Cancel
-  attempt: { count: number; unconfirmed?: boolean } | undefined
+  attempt: Omit<UsageLimitContinueAttempt, 'identity'> | undefined
 }): UsageLimitCutDisposition {
   const { cut, attempt } = facts
   if (
@@ -120,6 +120,7 @@ export function usageLimitCutDisposition(facts: {
     !facts.continuable ||
     cut.chain >= USAGE_LIMIT_CONTINUE_CHAIN_LIMIT ||
     cancelsCut(facts.cancel, cut) ||
+    attempt?.superseded ||
     (attempt?.count ?? 0) >= 5
   ) {
     return 'ended'
@@ -131,16 +132,17 @@ export type UsageLimitContinueAttempt = {
   identity: string
   count: number
   unconfirmed?: boolean
+  superseded?: boolean
 }
 
-function isUsageLimitAttemptExhausted(
+export function isUsageLimitAttemptExhausted(
   cut: HostUsageLimitCut,
   attempt: UsageLimitContinueAttempt | undefined
 ): boolean {
   return (
     cut.chain >= USAGE_LIMIT_CONTINUE_CHAIN_LIMIT ||
     (attempt?.identity === switchFreeIdentity(cut) &&
-      (attempt.count >= 5 || attempt.unconfirmed === true))
+      (attempt.count >= 5 || attempt.unconfirmed === true || attempt.superseded === true))
   )
 }
 

@@ -48,7 +48,7 @@ export class StructuredAgentSessionUsageLimitContinue {
   private running = false
   private rerun = false
   private disposed = false
-  private readonly pendingHoldIds = new Set<string>()
+  private pendingHoldIds = new Set<string>()
   private holdWakeScheduled = false
   private readonly attempts = new Map<string, Attempt>()
   /** Chats a sweep restarted that still hold a restart slot. */
@@ -81,7 +81,9 @@ export class StructuredAgentSessionUsageLimitContinue {
       running: () => !this.disposed,
       cancelling: (id, cut) => this.cancelling.has(JSON.stringify([id, identity(cut)])),
       readCut: (id) =>
-        this.cold.readForSweep(id).then((c) => (c === 'unreadable' ? null : this.activeCut(id, c))),
+        this.cold
+          .readForSweep(id, true)
+          .then((c) => (c === 'unreadable' ? null : this.activeCut(id, c))),
       onHold: (sessionId) => this.wakeForHold(sessionId)
     })
   }
@@ -145,9 +147,7 @@ export class StructuredAgentSessionUsageLimitContinue {
       queueMicrotask(() => {
         this.holdWakeScheduled = false
         if (!this.disposed && !this.running && this.pendingHoldIds.size > 0) {
-          const next = new Set(this.pendingHoldIds)
-          this.pendingHoldIds.clear()
-          void this.runPass(next)
+          this.runPending()
         }
       })
     }
@@ -280,25 +280,31 @@ export class StructuredAgentSessionUsageLimitContinue {
 
   tick = (): Promise<void> => this.runPass()
 
+  private runPending(retry = true): void {
+    const next = this.pendingHoldIds
+    this.pendingHoldIds = new Set()
+    void this.runPass(next, retry)
+  }
+
   private async runPass(scopedIds?: ReadonlySet<string>, retryAttribution = true): Promise<void> {
     if (this.disposed || this.running) {
       this.rerun ||= !this.disposed && !scopedIds
       return
     }
     this.running = true
+    let retry = false
     try {
       const visible = scopedIds ? null : openUsageLimitChats(this.deps.host.store)
       if (visible) {
         this.retainShown(visible)
         await this.cold.readUnread(visible)
       }
-      const movedAny = await runUsageLimitContinueSweep({
+      const outcome = await runUsageLimitContinueSweep({
         deps: this.deps,
         holds: this.holds,
         cold: this.cold,
         attempts: this.attempts,
         restarts: this.restarts,
-        retryAttribution,
         candidates: scopedIds ?? visible ?? [],
         scopedIds,
         activeCut: this.activeCut,
@@ -308,25 +314,22 @@ export class StructuredAgentSessionUsageLimitContinue {
         eligible: this.eligible,
         publishScheduled: this.publishScheduled
       })
-      if (movedAny && scopedIds) {
+      retry = outcome === 'stale' && !this.rerun && (!scopedIds || !this.pendingHoldIds.size)
+      const repeat = outcome === 'moved' || (outcome === 'stale' && retryAttribution)
+      if (repeat && scopedIds) {
         scopedIds.forEach((id) => this.pendingHoldIds.add(id))
-      } else if (movedAny) {
+      } else if (repeat) {
         this.rerun = true
       }
     } catch (error) {
-      this.warn(
-        scopedIds ? 'usage-limit held-chat sweep failed' : 'usage-limit continue sweep failed',
-        error
-      )
+      this.warn('usage-limit continue sweep failed', error)
     } finally {
       this.running = false
       if (!this.disposed && this.rerun) {
         this.rerun = false
-        void this.runPass(undefined, false)
+        void this.runPass(undefined, !retry)
       } else if (!this.disposed && this.pendingHoldIds.size > 0) {
-        const next = new Set(this.pendingHoldIds)
-        this.pendingHoldIds.clear()
-        void this.runPass(next, false)
+        this.runPending(!retry)
       }
     }
   }

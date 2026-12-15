@@ -211,11 +211,15 @@ export async function moveTerminalPaneIfSpent(args: {
     (args.freshLimit || isTerminalAccountSpent(adapter, account, cooldowns, now)) &&
     ((!continueAfterLimit && adapter.provider !== 'claude') ||
       !isTerminalAccountSpent(adapter, target, cooldowns, now, args.group))
-  const moved =
-    alreadyMoved ||
-    (spent && (await mover.movePane(adapter.provider, terminal, pane, { continueAfterLimit })))
-  if (!moved) {
-    return { outcome: 'unmoved' }
+  if (!limitMove?.followupAccepted && !alreadyMoved) {
+    if (!spent) {
+      return { outcome: 'unmoved' }
+    }
+    const move = mover.movePane(adapter.provider, terminal, pane, { continueAfterLimit })
+    const result = await withTimeoutResult(move, TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS)
+    if (!result.ok || !result.value) {
+      return { outcome: 'unmoved' }
+    }
   }
   const ptyId = continueAfterLimit ? terminal.paneForKey?.(paneKey)?.pty.ptyId : undefined
   const followup = continueAfterLimit
@@ -253,8 +257,18 @@ export async function runTerminalSwitch(args: {
   isCurrent: () => boolean
   setOriginalCut: (cut: AutomaticAccountSwitchCut['cut']) => void
 }): Promise<AutomaticAccountSwitchResult | undefined> {
+  let active = true
+  const result = await withTimeoutResult(
+    switchWhileCurrent({ ...args, isCurrent: () => active && args.isCurrent() }),
+    TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS
+  )
+  active = false
+  return result.ok ? result.value : { reasons: [] }
+}
+
+async function switchWhileCurrent(args: Parameters<typeof runTerminalSwitch>[0]) {
   const home = await args.hostLaunchHome(args.adapter.provider)
-  if (!home) {
+  if (!home || !args.isCurrent()) {
     return undefined
   }
   const base = buildTerminalSwitchCut({

@@ -1,4 +1,7 @@
-import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
+import {
+  withTimeout,
+  withTimeoutResult
+} from '../../../../shared/concurrency/promise-timeout-fallback'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { cutCooldownResetAt } from '../../../../shared/settings/host-owned-settings'
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
@@ -36,7 +39,7 @@ export type { TerminalLimitSwitchOutcome, TerminalUsageLimitDeps }
 
 import {
   isAgentPaneIdlePhase,
-  TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS,
+  TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS as TIMEOUT_MS,
   type AutomaticPaneMover
 } from '../../session-lifecycle/projection/automatic-pane-move'
 
@@ -186,7 +189,7 @@ export class TerminalUsageLimit {
     const terminal = adapter.terminal!
     const pane = terminal.paneForKey
       ? terminal.paneForKey(paneKey)
-      : (await terminal.panes()).find((c) => c.paneKey === paneKey)
+      : (await withTimeout(terminal.panes(), TIMEOUT_MS, [])).find((c) => c.paneKey === paneKey)
     const account = pane ? terminal.paneAccount(pane) : undefined
     const onwardAccount = pane && resolveTerminalOnwardAccount(onward, adapter, pane, account)
     if (!pane || account === undefined || (onward && !onwardAccount)) {
@@ -234,11 +237,7 @@ export class TerminalUsageLimit {
       ) {
         const inFlight = this.inFlightSwitchByProvider.get(adapter.provider)
         if (inFlight) {
-          const joined = await withTimeoutResult(inFlight, TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS)
-          if (!joined.ok) {
-            return UNMOVED
-          }
-          result = joined.value
+          result = await inFlight
           continue
         }
         if ((!onward && !fresh) || !isCurrent()) {
@@ -271,18 +270,20 @@ export class TerminalUsageLimit {
         break
       }
       const reasonOutcome = terminalSwitchReasonOutcome(result, adapter.label)
-      if (reasonOutcome && terminal.hostAccount() === account) {
+      if (reasonOutcome && !limitMove.followupAccepted && terminal.hostAccount() === account) {
         return reasonOutcome
       }
-      const waiting = mover.whenIdle(adapter.provider)
-      const idle = await withTimeoutResult(waiting, TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS)
+      const idle = await withTimeoutResult(mover.whenIdle(adapter.provider), TIMEOUT_MS)
       if (!idle.ok && !limitMove.followupAccepted) {
         return UNMOVED
       }
       const at = this.deps.now()
       const currentLimit =
         !onward && fresh && isFreshTerminalLimit(adapter, turnEndedAt, resetAt, at)
-      const freshLimit = currentLimit && terminal.hostAccount() !== account && isCurrent()
+      const freshLimit =
+        currentLimit &&
+        terminal.hostAccount() !== account &&
+        (isCurrent() || !!limitMove.followupAccepted)
       if (freshLimit) {
         terminal.noteOffHostLimit?.(account, resetAt, at, limit.group)
       }

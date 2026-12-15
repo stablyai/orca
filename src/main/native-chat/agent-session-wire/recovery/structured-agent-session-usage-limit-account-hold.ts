@@ -23,12 +23,12 @@ import {
   usageLimitAttributionBindingHolds,
   type UsageLimitAttributionBinding
 } from './structured-agent-session-usage-limit-relaunch'
-import { isAccountHoldSchedulable } from './structured-agent-session-usage-limit-account-schedule'
 import {
   UsageLimitSavedAccountResets,
   type UsageLimitSavedAccountMove
 } from './structured-agent-session-usage-limit-saved-accounts'
 import {
+  isMoveSchedulable,
   accountMoveSchedule,
   untrackedAccountVerdict,
   accountSwitchReset,
@@ -85,11 +85,10 @@ export class UsageLimitAccountHolds {
     now = Date.now()
   ): Promise<void> {
     const record = host.store.getRecord(id)
-    const cutLaunch = usageLimitCutLaunch(
+    const hit = usageLimitCutLaunch(
       record?.launchedAccount,
       signedOutCutFence(record?.launchedAccount?.fence, limited)
     )
-    const hit = { cut: switchFreeIdentity(limited), ...cutLaunch }
     const auto = host.usageLimitAutoContinue
     const binding = {
       witness: record ? auto?.accountWitness?.(record.provider) : undefined,
@@ -97,6 +96,7 @@ export class UsageLimitAccountHolds {
       runtimeFence: record?.lease?.runtimeFence
     }
     let scope: UsageLimitAccountScope | undefined
+    let selected: string | undefined
     let movedTo: AgentSessionAccountHome | null = null
     let savedMove: UsageLimitSavedAccountMove | null = null
     let relaunchedOn: AgentSessionAccountHome | null = null
@@ -131,15 +131,10 @@ export class UsageLimitAccountHolds {
           (hit.relaunched
             ? undefined
             : auto?.legacyHitAccountId?.(record, hit.home ?? record.accountHome))
+        selected = auto?.launchAccountId?.(record)
         savedMove =
           !movedTo && (hit.home || hitAccount !== undefined)
-            ? this.savedAccounts.move(
-                record.provider,
-                hitAccount,
-                auto?.launchAccountId?.(record),
-                now,
-                savedGroup
-              )
+            ? this.savedAccounts.move(record.provider, hitAccount, selected, now, savedGroup)
             : null
         movedTo =
           savedMove ||
@@ -172,21 +167,21 @@ export class UsageLimitAccountHolds {
     if (record) {
       this.providers.set(id, record.provider)
     }
-    const targetHold = record && auto?.automaticSwitchAdapters?.get(record.provider)?.targetHold
-    const at = savedMove?.limitedUntil ?? now
-    const hold = targetHold
-      ? (time: number) => targetHold(savedMove?.account, savedGroup, time)
-      : undefined
-    noteAccountMove(
-      this.movedSince,
-      id,
-      movedTo ? { cut: hit.cut, to: movedTo, at, ...savedMove, targetHold: hold } : null,
-      () =>
-        record && savedMove?.limitedUntil !== undefined
-          ? (auto?.accountLabel?.(record.provider, savedMove.account) ?? { label: '' })
-          : undefined
-    )
-    this.relaunched.note(id, hit.cut, relaunchedOn, hit.launchFence, now, limited.turnEndedAt)
+    const cut = switchFreeIdentity(limited)
+    noteAccountMove(this.movedSince, id, {
+      cut,
+      to: movedTo,
+      now: Math.max(now, limited.turnEndedAt ?? now),
+      savedMove,
+      selected,
+      group: savedGroup,
+      targetHold:
+        record && !scope?.nonSubscription
+          ? auto?.automaticSwitchAdapters?.get(record.provider)?.targetHold
+          : undefined,
+      label: (account) => (record ? auto?.accountLabel?.(record.provider, account) : undefined)
+    })
+    this.relaunched.note(id, cut, relaunchedOn, hit.launchFence, now, limited.turnEndedAt)
   }
 
   /** What the chat's attribution was computed under; a send binds to this. */
@@ -290,7 +285,9 @@ export class UsageLimitAccountHolds {
     cut: NativeChatUsageLimitCut & SwitchReset,
     now: number
   ): cut is NativeChatUsageLimitCut & { resetsAt: number; turnEndedAt: number } =>
-    isAccountHoldSchedulable(cut, now, (limited) => this.verdict(id, limited, now))
+    isMoveSchedulable(cut, now, this.movedSince.get(id), (limited) =>
+      this.verdict(id, limited, now)
+    )
 
   private movedFree(
     id: string,
