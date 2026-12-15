@@ -43,6 +43,22 @@ const BACKGROUND_SIGN_IN_DEDUPE_MS = 5_000
 let inFlightSignInRead: Promise<void> | null = null
 let lastSettledKey = ''
 let lastSettledAt = 0
+// Environments answered from the cache since the last background refresh compared them.
+const servedEnvIdentities = new Set<string>()
+
+const readCachedHostEnv = (settings: LaunchEnvironmentSettings) =>
+  resolveHostStructuredAgentLaunchEnvironment('antigravity', settings, true)
+
+/** The host launch environment as last captured, without waiting on a login shell; a background
+ *  refresh tells open surfaces to read again when a newer capture differs from what was served. */
+export async function cachedHostLaunchEnv(
+  runtime: OrcaRuntimeService
+): Promise<Record<string, string>> {
+  const env = await readCachedHostEnv(runtime.requireStore().getSettings())
+  servedEnvIdentities.add(structuredAgentEnvironmentIdentity(env))
+  readAgySignInInBackground(runtime)
+  return env
+}
 
 function bumpChatSignInInvalidation(): void {
   const current = antigravityChatSignIn.get().value
@@ -54,14 +70,11 @@ async function hostChatRoute(runtime: OrcaRuntimeService): Promise<void> {
   const settings = runtime.requireStore().getSettings()
   const revisionBefore = antigravityChatSignIn.get().revision
   const hadSignIn = lastAntigravityAgySignIn() !== null
-  const cachedBefore = await resolveHostStructuredAgentLaunchEnvironment(
-    'antigravity',
-    settings,
-    true
-  ).catch(() => null)
-  const beforeIdentity = cachedBefore ? structuredAgentEnvironmentIdentity(cachedBefore) : ''
   const freshEnv = await resolveHostStructuredAgentLaunchEnvironment('antigravity', settings)
-  const envChanged = structuredAgentEnvironmentIdentity(freshEnv) !== beforeIdentity
+  // Compared through the same cached read callers use, so an unchanged capture never re-reads.
+  const current = structuredAgentEnvironmentIdentity(await readCachedHostEnv(settings))
+  const envChanged = [...servedEnvIdentities].some((served) => served !== current)
+  servedEnvIdentities.clear()
   if (savedChatAuthUsesAgyLogin(settings.antigravityChatAuth)) {
     const input = await acpHostBackendInput(
       ANTIGRAVITY_LAUNCH_SPEC,
@@ -83,42 +96,38 @@ async function hostChatRoute(runtime: OrcaRuntimeService): Promise<void> {
   }
 }
 
+function backgroundReadKey(runtime: OrcaRuntimeService): string | null {
+  try {
+    const settings = runtime.requireStore().getSettings()
+    const usesAgyLogin = savedChatAuthUsesAgyLogin(settings.antigravityChatAuth)
+    return `${antigravityAgyLoginGeneration()}:${usesAgyLogin ? 1 : 0}`
+  } catch {
+    return null
+  }
+}
+
 /** Single-flight background refresh of host launch env and agy sign-in so concurrent account reads
  *  never fan out into parallel keyring or `agy acp` probes. */
 export function readAgySignInInBackground(runtime: OrcaRuntimeService): void {
-  if (inFlightSignInRead !== null) {
+  const key = backgroundReadKey(runtime)
+  if (inFlightSignInRead !== null || key === null) {
     return
   }
-  let usesAgyLogin = true
-  try {
-    usesAgyLogin = savedChatAuthUsesAgyLogin(
-      runtime.requireStore().getSettings().antigravityChatAuth
-    )
-  } catch {
-    return
-  }
-  const generation = antigravityAgyLoginGeneration()
-  const key = `${generation}:${usesAgyLogin ? 1 : 0}`
   if (lastSettledKey === key && Date.now() - lastSettledAt < BACKGROUND_SIGN_IN_DEDUPE_MS) {
     return
   }
-  let succeeded = false
   const run = hostChatRoute(runtime)
     .then(() => {
-      succeeded = true
+      lastSettledKey = key
+      lastSettledAt = Date.now()
     })
     .catch((error: unknown) => {
       console.warn("[antigravity] agy's sign-in couldn't be read:", error)
     })
     .finally(() => {
-      if (inFlightSignInRead === run) {
-        inFlightSignInRead = null
-      }
-      if (succeeded) {
-        lastSettledKey = key
-        lastSettledAt = Date.now()
-      }
-      if (antigravityAgyLoginGeneration() !== generation) {
+      inFlightSignInRead = null
+      // A login or chat auth change during the read asks again under the new one.
+      if (backgroundReadKey(runtime) !== key) {
         readAgySignInInBackground(runtime)
       }
     })
@@ -173,11 +182,7 @@ export async function withAntigravityChatBackend(
   } catch {
     return state
   }
-  const env = await resolveHostStructuredAgentLaunchEnvironment(
-    'antigravity',
-    settings,
-    true
-  ).catch(() => null)
+  const env = await cachedHostLaunchEnv(runtime).catch(() => null)
   const input = env
     ? await acpHostBackendInput(
         ANTIGRAVITY_LAUNCH_SPEC,

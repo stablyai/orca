@@ -53,7 +53,7 @@ export function evictUnusedEntries<T extends RetainableEntry>(
     if (unused <= MAX_CACHED_ENTRIES) {
       break
     }
-    if (isEntryUnused(entry)) {
+    if (isEntryUnused(entry) && !isStaleUnusedEntry(entry, now)) {
       if (entry.listeners.size === 0) {
         entries.delete(key)
       } else {

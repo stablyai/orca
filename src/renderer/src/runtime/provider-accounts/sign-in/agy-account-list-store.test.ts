@@ -139,4 +139,27 @@ describe('agy-account-list-store', () => {
     expect(expired.result.current.state).toBeNull()
     expired.unmount()
   })
+  it('a passive reader shows a list only while a follower holds it, and never an expired one', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-14T12:00:00Z'))
+    const owner: RuntimeClientTarget = { kind: 'environment', environmentId: 'env-passive' }
+    const passive = renderHook(() => useAgyAccountList(owner, HOST_TARGET, { follow: false }))
+    const pending = Promise.withResolvers<AntigravityAccountState>()
+    mockCallAntigravityAccounts.mockReturnValueOnce(pending.promise)
+    const follower = renderHook(() => useAgyAccountList(owner, HOST_TARGET, { follow: true }))
+    // The follower leaves before its read answers; the passive reader then falls back.
+    follower.unmount()
+    await act(async () => {
+      pending.resolve(makeState('old@example.invalid'))
+      await pending.promise
+    })
+    expect(passive.result.current.state).toBeNull()
+
+    // Past the reopen window, a new follower starts empty instead of showing the kept list.
+    vi.advanceTimersByTime(5 * 60_000 + 1)
+    mockCallAntigravityAccounts.mockReturnValue(new Promise(() => {}))
+    const reopened = renderHook(() => useAgyAccountList(owner, HOST_TARGET, { follow: true }))
+    expect(reopened.result.current.state).toBeNull()
+    expect(passive.result.current.state).toBeNull()
+  })
 })

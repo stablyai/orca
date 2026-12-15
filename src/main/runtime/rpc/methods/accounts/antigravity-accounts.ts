@@ -35,20 +35,12 @@ const restartIdleKeyChats = (runtime: OrcaRuntimeService): Promise<void> =>
   chatRoute.savedChatAuthUsesGeminiApiKey(runtime.requireStore().getSettings().antigravityChatAuth)
     ? chatBackend.releaseIdleAntigravityChats('key')
     : Promise.resolve()
-const chatLaunchEnv =
-  (runtime: OrcaRuntimeService, cachedOnly = false) =>
-  () =>
-    resolveHostStructuredAgentLaunchEnvironment(
-      'antigravity',
-      runtime.requireStore().getSettings(),
-      cachedOnly
-    )
 const apiKeyStatus = (runtime: OrcaRuntimeService) =>
-  chatApiKey.readAntigravityChatApiKeyStatus(chatLaunchEnv(runtime, true))
+  chatApiKey.readAntigravityChatApiKeyStatus(() => chatBackend.cachedHostLaunchEnv(runtime))
 
 function detectChatAuth(runtime: OrcaRuntimeService) {
   // One cached environment read serves the key check and the ADC lookup without spawning a login shell.
-  const env = chatLaunchEnv(runtime, true)()
+  const env = chatBackend.cachedHostLaunchEnv(runtime)
   const launchEnv = () => env
   return detectAntigravityChatAuth({
     config: () => chatAuth.readAntigravityChatAuthConfig(runtime.requireStore()),
@@ -297,19 +289,13 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     name: 'accounts.antigravityChatApiKeyStatus',
     ...notShared('accounts-admin'),
     params: null,
-    handler: (_, ctx) => {
-      chatBackend.readAgySignInInBackground(ctx.runtime)
-      return apiKeyStatus(ctx.runtime)
-    }
+    handler: (_, ctx) => apiKeyStatus(ctx.runtime)
   }),
   defineMethod({
     name: 'accounts.antigravityChatAuthDetect',
     ...notShared('accounts-admin'),
     params: null,
-    handler: (_, ctx) => {
-      chatBackend.readAgySignInInBackground(ctx.runtime)
-      return detectChatAuth(ctx.runtime)
-    }
+    handler: (_, ctx) => detectChatAuth(ctx.runtime)
   }),
   defineMethod({
     name: 'accounts.antigravityChatApiKeySave',

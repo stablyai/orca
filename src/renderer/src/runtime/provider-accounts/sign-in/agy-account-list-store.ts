@@ -44,9 +44,8 @@ const entries = new Map<string, Entry>()
 const noop = (): void => {}
 
 onRuntimeEnvironmentsRetired((environmentIds) => {
-  // A retired environment id may be re-paired to another machine, so its lists are dropped.
+  // A retired id may be re-paired to another machine; mounted readers keep the entry, so reset it.
   for (const [key, entry] of retiredEnvironmentEntries(entries, environmentIds)) {
-    // Mounted readers keep this entry object, so it is reset rather than replaced.
     if (entry.listeners.size === 0) {
       entries.delete(key)
     }
@@ -54,7 +53,6 @@ onRuntimeEnvironmentsRetired((environmentIds) => {
     entry.inFlight = null
     entry.rereadQueued = false
     entry.snapshot = EMPTY_SNAPSHOT
-    entry.cachedAt = 0
     entry.listeners.forEach((listener) => listener())
   }
 })
@@ -88,11 +86,11 @@ const pruneIfUnused = (key: string, entry: Entry): void => {
   if (!isEntryUnused(entry)) {
     return
   }
+  // Passive readers fall back to the usage stream once no follower or read holds the list.
+  entry.listeners.forEach((listener) => listener())
   if (entry.snapshot.state === null || entry.snapshot.error !== null) {
     if (entry.listeners.size === 0) {
       entries.delete(key)
-    } else {
-      entry.cachedAt = 0
     }
     return
   }
@@ -180,9 +178,9 @@ export function refreshAgyAccountList(
       entry.rereadQuiet = true
       if (rerun) {
         void refreshAgyAccountList(owner, target, { quiet: nextQuiet })
-      } else {
-        pruneIfUnused(key, entry)
+        return
       }
+      pruneIfUnused(key, entry)
     })
   entry.inFlight = request
   return request
@@ -261,15 +259,19 @@ export function useAgyAccountList(
     (listener: () => void) => {
       const entry = getOrCreateEntry(key)
       entry.listeners.add(listener)
-      // Passive readers see an entry only while a follower keeps it live.
-      const followChanged = () => entry.listeners.forEach((other) => other())
+      // Passive readers see an entry only while a follower keeps it live, and a new follower never
+      // sees an expired or failed list a passive reader kept.
+      const expired = isStaleUnusedEntry(entry, Date.now())
       if (follow && ++entry.followers === 1) {
-        followChanged()
+        if (expired) {
+          entry.snapshot = EMPTY_SNAPSHOT
+        }
+        entry.listeners.forEach((other) => other())
       }
       return () => {
         entry.listeners.delete(listener)
-        if (follow && --entry.followers === 0) {
-          followChanged()
+        if (follow) {
+          entry.followers -= 1
         }
         pruneIfUnused(key, entry)
       }
