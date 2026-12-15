@@ -149,6 +149,7 @@ function OrcaCloudDevSubsection(): React.JSX.Element {
 
   return (
     <SettingsGroup
+      wrapAction
       title={t('auto.components.settings.DevToolsPane.orcaCloud', 'Orca Cloud')}
       description={t(
         'auto.components.settings.DevToolsPane.orcaCloudDescription',
@@ -284,6 +285,7 @@ export function DevToolsPane(): React.JSX.Element {
   return (
     <div className="space-y-10">
       <SettingsGroup
+        wrapAction
         title={t(
           'auto.components.settings.DevToolsPane.notificationPlayground',
           'Notification playground'

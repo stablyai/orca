@@ -23,7 +23,7 @@ import { useWorktreeAgentRows } from '../activity/useWorktreeAgentRows'
 import type { WorktreeCardSecondaryDetailsInputs } from './worktree-card-secondary-details-inputs'
 import { useWorktreeBot } from '@/components/bots/use-worktree-bot'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
-import { useAppStoreKeys2 } from '@/store/use-app-store-keys'
+import { useAppStoreKeys3 } from '@/store/use-app-store-keys'
 
 export function useWorktreeCardSecondaryDetails({
   worktree,
@@ -72,15 +72,17 @@ export function useWorktreeCardSecondaryDetails({
   const metaReview = showPR ? hoverReview : null
   const metaAutomationProvenance = showAutomation ? worktree.automationProvenance : null
   const metaCliProvenance = showCli ? worktree.cliProvenance : null
-  const botsEnabled = useAppStoreKeys2(
+  const showBotOwner = useAppStoreKeys3(
     'settings',
     'orcaProfileAuthStatus',
-    (currentSettings, orcaProfileAuthStatus) =>
+    'hideBotCreatedWorkspaces',
+    (currentSettings, orcaProfileAuthStatus, hideBotCreatedWorkspaces) =>
+      hideBotCreatedWorkspaces === false &&
       selectBotsEnabled({ settings: currentSettings, orcaProfileAuthStatus })
   )
   const metaBot = useWorktreeBot(
     worktree,
-    showBot && botsEnabled && settings?.botsEnabled !== false
+    showBot && showBotOwner && settings?.botsEnabled !== false
   )
   const metaComment = showComment ? hoverComment : null
   const showInlineAgentList = cardDetails.inlineAgents

@@ -6,6 +6,7 @@ import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktre
 import { useWorktreeHostConnection } from '@/lib/workspace/ownership/worktree-host-connection-phase'
 import { resolveSshWorkspaceBrowserRouteEligibility } from '@/lib/browser/workspace/ssh-workspace-browser-route-eligibility'
 import type { BrowserLoadFailureRoute } from '../../../../../../shared/browser/navigation/browser-load-failure'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import {
   sshWorkspaceBrowserRouteKey,
   verifiedPartitionByRoute
@@ -33,6 +34,13 @@ export function classifySshWorkspaceBrowserRouteError(
     return 'ssh-unavailable'
   }
   return 'unknown'
+}
+
+export function sshWorkspaceBrowserRouteErrorState(
+  error: unknown
+): Extract<SshWorkspaceBrowserRouteState, { kind: 'error' }> {
+  const message = readIpcErrorDetail(error) ?? String(error)
+  return { kind: 'error', errorKind: classifySshWorkspaceBrowserRouteError(message), message }
 }
 
 function readyRouteState(
@@ -157,12 +165,7 @@ export function useSshWorkspaceBrowserRoute(
       .catch((error: unknown) => {
         verifiedPartitionByRoute.delete(routeKey)
         if (!cancelled) {
-          const message = error instanceof Error ? error.message : String(error)
-          setState({
-            kind: 'error',
-            errorKind: classifySshWorkspaceBrowserRouteError(message),
-            message
-          })
+          setState(sshWorkspaceBrowserRouteErrorState(error))
         }
       })
     return () => {

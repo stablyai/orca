@@ -1,6 +1,6 @@
 // Project main-owned panes from layout, including older builds' spilled local tabs; paired-server workspaces remain window-mirrored (#18202).
 
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type {
   RuntimeSyncedLeaf,
@@ -17,16 +17,14 @@ import { resolveSessionTabRow } from '../../../../shared/workspace-layout/old-cl
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { loadChatTabLayout } from '../../session-tabs/chat/agent-session-tab-layout'
 import {
-  projectedPartitionsByWorktree,
   projectedWorkspacesByWorktree,
-  type ProjectedWorkspace
+  type ProjectedWorkspace,
+  type ProjectedWorkspaceEntry
 } from './projected-workspaces-by-worktree'
 import {
   assembleWorkspaceSurfaces,
-  pairedRuntimeHostOfBinding,
   sameItems,
   sessionRowInputs,
-  sameRoutes,
   terminalHoldsPane,
   WorkspaceSurfaceCache,
   type BoundTerminal,
@@ -42,15 +40,18 @@ import {
 } from './terminal-surface-whole-projection'
 import { verifyTerminalSurfaceIndexResult } from './terminal-surface-oracle'
 import {
+  invalidateScopedSurfaceRoutes,
+  resolveStaleSurfaceRoutes
+} from './terminal-surface-route-invalidation'
+import {
   buildPartitionRoutes,
   resolveHomeHost,
   serializeWholeSurfaces,
   startSurfaceWatchers,
-  worktreeRoutingChanged,
   type TerminalSurfaceIndexDeps
 } from './terminal-surface-routing'
 
-export { pairedRuntimeHostOfBinding, terminalHoldsPane, type BoundTerminal }
+export { terminalHoldsPane, type BoundTerminal }
 
 /** Main's terminal surfaces, in the window graph's shape so the graph's readers take them as is. */
 export type MainTerminalSurfaces = {
@@ -72,28 +73,24 @@ export class TerminalSurfaceIndex {
   /** The loaded partitions `current` was projected from: the projection's own cached objects. */
   private projectedFrom: (LoadedWorkspaceLayoutRead | null)[] = []
   private projectedHostIds: WorkspaceSessionPartitionId[] = []
-  private projectedHomes: ReadonlyMap<string, WorkspaceSessionPartitionId | null> = new Map()
   private projectedTitles: boolean | null = null
   private projectedListingToken: unknown = undefined
   /** Workspace key → its home partition, as of the last projection. */
   private routes = new Map<string, WorkspaceSessionPartitionId | null>()
-  /** Worktree id → the first workspace its home partition holds for it in the last projection. */
-  private projectedWorkspaces = new Map<string, ProjectedWorkspace>()
-  /** Worktree id → partition index in `projectedFrom`, so untouched entries read current desktopView/facts. */
-  private projectedPartitionByWorktree = new Map<string, number>()
-  private routesStale = true
-  private readonly workspaceSurfaces = ORCA_LAYOUT_OWNER_IS_MAIN
-    ? new WorkspaceSurfaceCache()
-    : null
+  /** Worktree id → the first workspace its home partition holds in the last projection; view/facts come from `projectedFrom`. */
+  private projectedWorkspaces = new Map<string, ProjectedWorkspaceEntry>()
+  /** Workspace keys whose route must be re-checked on the next read, or `'all'` for a full route rebuild. */
+  private staleRouteKeys: Set<string> | 'all' = 'all'
+  private readonly workspaceSurfaces = new WorkspaceSurfaceCache()
   /** The per-workspace shares and key/tab ownership indexes `current` was assembled from. */
   private incremental: IncrementalSurfaceState | null = null
-  private readonly revisions = ORCA_LAYOUT_OWNER_IS_MAIN ? new SurfaceRevisionLog() : null
+  private readonly revisions = new SurfaceRevisionLog()
 
   constructor(private readonly deps: TerminalSurfaceIndexDeps) {}
 
   /** Follows each layout operation's end, which also keeps the projection's partitions cached. */
   start(): void {
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN || this.stopWatching) {
+    if (this.stopWatching) {
       return
     }
     const { stop, hasStateWatcher } = startSurfaceWatchers(this.deps, () =>
@@ -112,15 +109,11 @@ export class TerminalSurfaceIndex {
 
   /** Invalidate routing only if host list, listing token, or any affected workspace's home changed. */
   invalidateRouting(worktreeIds?: Iterable<string>): boolean {
-    if (!this.current || !this.hasStateWatcher || !worktreeIds || this.routes.size === 0) {
-      this.routesStale = true
-      return true
-    }
-    if (this.routesStale) {
-      return true
-    }
-    const changed = worktreeRoutingChanged({
+    const next = invalidateScopedSurfaceRoutes({
       worktreeIds,
+      hasCurrent: this.current !== null,
+      hasStateWatcher: this.hasStateWatcher,
+      staleRouteKeys: this.staleRouteKeys,
       hostIds: this.deps.hostIds(),
       projectedHostIds: this.projectedHostIds,
       listingToken: this.deps.routeListingToken?.(),
@@ -128,17 +121,12 @@ export class TerminalSurfaceIndex {
       routes: this.routes,
       homeOf: (key) => this.homeOf(key)
     })
-    if (changed) {
-      this.routesStale = true
-    }
-    return changed
+    this.staleRouteKeys = next.staleRouteKeys
+    return next.changed
   }
 
   /** Main's surfaces now: re-projected only when a partition the projection holds was rewritten. */
   surfaces(): MainTerminalSurfaces {
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-      return { tabs: [], leaves: [], worktreeIds: new Set(), paneFacts: new Map() }
-    }
     const hostIds = this.deps.hostIds()
     const loaded = hostIds.map((hostId) => this.deps.reads()?.readPartition(hostId) ?? null)
     const result = this.computeSurfaces(hostIds, loaded)
@@ -146,6 +134,7 @@ export class TerminalSurfaceIndex {
       verifyTerminalSurfaceIndexResult(
         result,
         this.projectedWorkspaces,
+        this.routes,
         hostIds,
         loaded,
         (key) => this.homeOf(key),
@@ -158,12 +147,12 @@ export class TerminalSurfaceIndex {
 
   /** Current projection revision for incremental row refreshes. */
   revisionNow(): number {
-    return this.revisions?.now() ?? 0
+    return this.revisions.now()
   }
 
   /** Worktree ids touched by incremental reloads since `sinceRevision`; null when a full refresh is required. */
   changedWorktreesSince(sinceRevision: number): ReadonlySet<string> | null {
-    return this.revisions?.changedSince(sinceRevision) ?? null
+    return this.revisions.changedSince(sinceRevision)
   }
 
   private computeSurfaces(
@@ -171,23 +160,34 @@ export class TerminalSurfaceIndex {
     loaded: readonly (LoadedWorkspaceLayoutRead | null)[]
   ): MainTerminalSurfaces {
     const listingToken = this.deps.routeListingToken?.()
-    if (listingToken !== this.projectedListingToken) {
-      this.routesStale = true
-    }
     const samePartitions =
       loaded.length === this.projectedFrom.length &&
       loaded.every((partition, index) => partition === this.projectedFrom[index])
     // The titles setting changes tab titles with no write, so it keys the cache too.
     const titles = this.deps.generatedTitlesEnabled()
-    if (this.current && samePartitions && !this.routesStale && titles === this.projectedTitles) {
+    const resolved = resolveStaleSurfaceRoutes({
+      staleRouteKeys: this.staleRouteKeys,
+      listingToken,
+      projectedListingToken: this.projectedListingToken,
+      loaded,
+      samePartitions,
+      canIncrementalDiff: Boolean(this.current && this.incremental),
+      routes: this.routes,
+      homeOf: (key) => this.homeOf(key)
+    })
+    this.staleRouteKeys = resolved.staleRouteKeys
+    this.projectedListingToken = resolved.projectedListingToken
+    const { rebuiltRoutes, routeChangedKeys, routesUnchanged } = resolved
+    if (rebuiltRoutes && routesUnchanged) {
+      this.routes = rebuiltRoutes
+    }
+    if (this.current && samePartitions && routesUnchanged && titles === this.projectedTitles) {
       return this.current
     }
     if (
-      ORCA_LAYOUT_OWNER_IS_MAIN &&
-      this.workspaceSurfaces &&
       this.current &&
       this.incremental &&
-      !this.routesStale &&
+      (routesUnchanged || routeChangedKeys !== null) &&
       titles === this.projectedTitles
     ) {
       const updated = applyIncrementalSurfaceUpdate({
@@ -197,8 +197,8 @@ export class TerminalSurfaceIndex {
         projectedFrom: this.projectedFrom,
         projectedHostIds: this.projectedHostIds,
         routes: this.routes,
+        routeChangedKeys: routeChangedKeys ?? undefined,
         projectedWorkspaces: this.projectedWorkspaces,
-        projectedPartitionByWorktree: this.projectedPartitionByWorktree,
         workspaceSurfaces: this.workspaceSurfaces,
         state: this.incremental,
         current: this.current,
@@ -206,47 +206,53 @@ export class TerminalSurfaceIndex {
       })
       if (updated) {
         this.projectedFrom = [...loaded]
+        if (rebuiltRoutes) {
+          this.routes = rebuiltRoutes
+        } else if (updated.routes) {
+          this.routes = updated.routes
+        }
+        this.incremental.shareIndexByKey = updated.shareIndexByKey
+        this.incremental.spillIndexByKey = updated.spillIndexByKey
         if (updated.current !== this.current) {
           this.current = updated.current
           this.incremental.assembledFrom = updated.assembledFrom
           this.currentJson = ''
         }
-        this.revisions?.recordIncremental(updated.changedWorktreeIds)
+        this.revisions.recordIncremental(updated.changedWorktreeIds)
         return this.current
       }
     }
-    // Routing is read per workspace only here, as the layout stream reads it per write.
-    this.routes = buildPartitionRoutes(loaded, (key) => this.homeOf(key))
-    this.routesStale = false
-    this.projectedListingToken = listingToken
-    if (
-      this.current &&
-      samePartitions &&
-      sameRoutes(this.routes, this.projectedHomes) &&
-      titles === this.projectedTitles
-    ) {
-      return this.current
+    if (rebuiltRoutes) {
+      this.routes = rebuiltRoutes
+    } else {
+      recordLayoutFallback('surface_index.routes_rebuild')
+      this.routes = buildPartitionRoutes(loaded, (key) => this.homeOf(key))
+      this.staleRouteKeys = new Set()
+      this.projectedListingToken = listingToken
     }
+    recordLayoutFallback('surface_index.full_shares_rebuild')
     this.projectedTitles = titles
     this.projectedFrom = [...loaded]
     this.projectedHostIds = [...hostIds]
-    this.projectedHomes = this.routes
     this.projectedWorkspaces = projectedWorkspacesByWorktree(loaded, hostIds, this.routes)
-    this.projectedPartitionByWorktree = projectedPartitionsByWorktree(loaded, hostIds, this.routes)
-    this.revisions?.recordFull()
-    const sharesResult =
-      this.workspaceSurfaces?.sharesWithIndex(hostIds, loaded, this.routes, titles) ?? null
+    this.revisions.recordFull()
+    const sharesResult = this.workspaceSurfaces.sharesWithIndex(
+      hostIds,
+      loaded,
+      this.routes,
+      titles
+    )
     if (sharesResult) {
-      const { shares, shareIndexByKey, tabOwnerByTabId } = sharesResult
       const previousShares = this.incremental?.assembledFrom ?? null
-      this.incremental = { assembledFrom: shares, shareIndexByKey, tabOwnerByTabId }
-      if (!this.current || !sameItems(previousShares, shares)) {
-        this.current = assembleWorkspaceSurfaces(shares)
+      this.incremental = sharesResult
+      if (!this.current || !sameItems(previousShares, sharesResult.assembledFrom)) {
+        this.current = assembleWorkspaceSurfaces(sharesResult.assembledFrom)
         this.currentJson = ''
       }
       return this.current
     }
     this.incremental = null
+    recordLayoutFallback('surface_index.whole_projection_fallback')
     const next = projectWholePartitionSurfaces(hostIds, loaded, this.routes, titles)
     // The workspaces count too: one that holds no terminal is still main's.
     const json = serializeWholeSurfaces(next)
@@ -260,12 +266,8 @@ export class TerminalSurfaceIndex {
 
   /** Saved rows from their owning partition, with or without a window or main surface graph. */
   sessionTabsOf(worktreeId: string): ProjectedSessionTabs | null {
-    return savedSessionTabsOf(
-      worktreeId,
-      (key) => this.homeOf(key),
-      this.deps.savedSession,
-      this.deps.cacheOwner?.()
-    )
+    const { savedSession, cacheOwner } = this.deps
+    return savedSessionTabsOf(worktreeId, (key) => this.homeOf(key), savedSession, cacheOwner?.())
   }
 
   /** A workspace main owned at the last projection. */
@@ -273,22 +275,21 @@ export class TerminalSurfaceIndex {
     const found = this.current?.worktreeIds.has(worktreeId)
       ? this.projectedWorkspaces.get(worktreeId)
       : undefined
-    const partition = found
-      ? this.projectedFrom[this.projectedPartitionByWorktree.get(worktreeId) ?? -1]
+    const partition = found ? this.projectedFrom[found.partitionIndex] : undefined
+    return found && partition
+      ? {
+          key: found.key,
+          workspace: found.workspace,
+          desktopView: partition.desktopView,
+          facts: partition.facts
+        }
       : undefined
-    return found &&
-      partition &&
-      (found.desktopView !== partition.desktopView || found.facts !== partition.facts)
-      ? { ...found, desktopView: partition.desktopView, facts: partition.facts }
-      : found
   }
 
   /** Any tab main's last owned projection holds, named by tab id or published session row id. */
   ownedTabOf(worktreeId: string, tabId: string): LayoutTab | null {
-    const workspace = ORCA_LAYOUT_OWNER_IS_MAIN
-      ? this.lastOwnedProjectionOf(worktreeId)?.workspace
-      : undefined
-    return workspace ? (resolveSessionTabRow(workspace, tabId)?.tab ?? null) : null
+    const ws = this.lastOwnedProjectionOf(worktreeId)?.workspace
+    return ws ? (resolveSessionTabRow(ws, tabId)?.tab ?? null) : null
   }
 
   /** Main-owned rows from the partitions last projected: reads no session. */
@@ -297,7 +298,7 @@ export class TerminalSurfaceIndex {
     reported?: ReportedWorkspaceView,
     shown?: Pick<ProjectedSessionTabs, 'tabGroups'>
   ): ProjectedSessionTabs | null {
-    const found = ORCA_LAYOUT_OWNER_IS_MAIN ? this.lastOwnedProjectionOf(worktreeId) : undefined
+    const found = this.lastOwnedProjectionOf(worktreeId)
     return found
       ? projectSessionTabs(
           found.key,
@@ -313,7 +314,7 @@ export class TerminalSurfaceIndex {
 
   /** What main's rows for the workspace are projected from (lastSessionTabsOf), as identities: equal inputs project equal rows. */
   rowInputsOf(worktreeId: string): unknown[] | null {
-    const found = ORCA_LAYOUT_OWNER_IS_MAIN ? this.lastOwnedProjectionOf(worktreeId) : undefined
+    const found = this.lastOwnedProjectionOf(worktreeId)
     return found ? sessionRowInputs(found, this.deps.generatedTitlesEnabled()) : null
   }
 

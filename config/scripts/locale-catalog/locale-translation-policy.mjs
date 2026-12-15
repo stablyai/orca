@@ -147,6 +147,7 @@ export const NEVER_TRANSLATE_VALUES = new Set([
   'XML',
   'SQL',
   'CSS',
+  'HTML',
   'Token',
   'token',
   'HTTP/1.1',

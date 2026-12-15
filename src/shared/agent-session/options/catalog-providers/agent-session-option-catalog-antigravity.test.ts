@@ -163,7 +163,12 @@ describe('Antigravity Go flags accept one dash like two', () => {
 function terminalLaunch(
   agent: TuiAgent,
   settings: AgentStartupSettings,
-  sessionOptions?: Record<string, string>
+  sessionOptions?: Record<string, string>,
+  launch: {
+    agentArgs?: string
+    extraAgentArgs?: string
+    sessionOptionsYieldToAgentArgs?: boolean
+  } = {}
 ): string {
   const resolved = resolveAgentLaunchCommand({
     ...resolveAgentStartupPlanInputs({
@@ -172,7 +177,8 @@ function terminalLaunch(
       platform: 'linux',
       isRemote: false,
       shell: 'posix',
-      sessionOptions
+      sessionOptions,
+      ...launch
     }),
     shell: 'posix'
   })
@@ -208,6 +214,40 @@ describe('a requested leveled Antigravity model id keeps its own level (#66043)'
     const launched = "agy '--model' 'gemini-4-neon' '--effort' 'low'"
     expect(terminalLaunch('antigravity', {}, { ...leveled, effort: 'low' })).toBe(launched)
     expect(terminalLaunch('antigravity', saved, { ...leveled, effort: 'low' })).toBe(launched)
+  })
+
+  it('drops a saved default --effort argument for the requested level', () => {
+    expect(
+      terminalLaunch('antigravity', { agentDefaultArgs: { antigravity: '--effort high' } }, leveled)
+    ).toBe("agy '--model' 'gemini-4-neon-xhigh'")
+  })
+
+  it('still runs a saved default --effort argument when the launch requests no model', () => {
+    const saved = {
+      agentLaunchChoices: { antigravity: leveled },
+      agentDefaultArgs: { antigravity: '--effort high' }
+    }
+    expect(terminalLaunch('antigravity', saved)).toBe(
+      "agy '--effort' 'high' '--model' 'gemini-4-neon'"
+    )
+  })
+
+  it('keeps saved default args that a yielding launch lets win', () => {
+    const yielding = (defaults: string) =>
+      terminalLaunch('antigravity', { agentDefaultArgs: { antigravity: defaults } }, leveled, {
+        sessionOptionsYieldToAgentArgs: true
+      })
+    expect(yielding('--model foo --effort high')).toBe("agy '--model' 'foo' '--effort' 'high'")
+    expect(yielding('--effort high')).toBe("agy '--effort' 'high' '--model' 'gemini-4-neon'")
+  })
+
+  it('lets a raw --effort pin on this launch relevel the requested model id', () => {
+    expect(terminalLaunch('antigravity', {}, leveled, { agentArgs: '-effort=low' })).toBe(
+      "agy '-effort=low' '--model' 'gemini-4-neon'"
+    )
+    expect(terminalLaunch('antigravity', {}, leveled, { extraAgentArgs: '--effort low' })).toBe(
+      "agy '--effort' 'low' '--model' 'gemini-4-neon'"
+    )
   })
 
   it("keeps a gateway's :<level> id beside a saved effort, which never relevels it", () => {

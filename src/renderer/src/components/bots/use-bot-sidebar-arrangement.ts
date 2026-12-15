@@ -12,6 +12,11 @@ import {
 import { selectSidebarChildrenByParentIdentity } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import { useWorktreeActivityStatuses } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-statuses'
 import {
+  canHidePoppedOut,
+  useWindowOwnershipSnapshot
+} from '@/lib/workspace/ownership/window-ownership-client'
+import { useUnownedBotHomeFeedActivityFlags } from './bot-feed-home-status'
+import {
   selectBotStoreInstallationId,
   selectStampedBotWorktrees,
   useBotWorkerWorkspaceStatuses
@@ -24,7 +29,10 @@ import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-worksp
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { Worktree } from '../../../../shared/worktree/types'
-import type { WorktreeStatus } from '../../../../shared/worktree/row-display/worktree-status-rollup'
+import {
+  rankWorktreeStatus,
+  type WorktreeStatus
+} from '../../../../shared/worktree/row-display/worktree-status-rollup'
 import {
   botPreviewFacts,
   botPreviewSignal,
@@ -33,6 +41,7 @@ import {
 import { botGroupStatus } from '../../../../shared/bots/bot-group-status'
 import {
   arrangeBotSidebarEntries,
+  withoutPoppedOutBots,
   withoutSharedBots
 } from '../../../../shared/bots/bot-sidebar-view'
 import { filterBotSidebarEntriesByHost } from '../../../../shared/bots/bot-sidebar-host-filter'
@@ -96,17 +105,24 @@ export function useBotHomeWorkers(
     [statusWorkersByHome]
   )
   const own = useWorktreeActivityStatuses(homeIds)
+  const ownershipSnapshot = useWindowOwnershipSnapshot()
+  const feedFlags = useUnownedBotHomeFeedActivityFlags(homes, ownershipSnapshot)
   const workerStatuses = useBotWorkerWorkspaceStatuses(workerIds)
   return useMemo(
     () =>
-      homes.map(({ home }, index) => ({
-        own: own.get(folderWorkspaceKey(home.id)) ?? 'inactive',
-        workers: statusWorkersByHome[index]!,
-        workerStatuses: statusWorkersByHome[index]!.map(
-          (worker) => workerStatuses.get(worker.id) ?? 'inactive'
-        )
-      })),
-    [homes, statusWorkersByHome, own, workerStatuses]
+      homes.map(({ home }, index) => {
+        const homeKey = folderWorkspaceKey(home.id)
+        const localStatus = own.get(homeKey) ?? 'inactive'
+        const flags = feedFlags.get(homeKey)
+        return {
+          own: flags ? rankWorktreeStatus(localStatus, flags) : localStatus,
+          workers: statusWorkersByHome[index]!,
+          workerStatuses: statusWorkersByHome[index]!.map(
+            (worker) => workerStatuses.get(worker.id) ?? 'inactive'
+          )
+        }
+      }),
+    [homes, statusWorkersByHome, own, feedFlags, workerStatuses]
   )
 }
 
@@ -134,18 +150,33 @@ export function useBotSidebarArrangement(
   entries: readonly Entry[],
   homeWorkers: readonly BotHomeWorkersEntry[],
   asleepIds: ReadonlySet<string>,
-  sortSignals: ReadonlyMap<string, BotPreviewSignal>
+  sortSignals: ReadonlyMap<string, BotPreviewSignal>,
+  poppedOutIds?: ReadonlySet<string>,
+  options?: { readonly ignoreFilters?: boolean }
 ): Entry[] {
+  const ignoreFilters = options?.ignoreFilters === true
   const view = useAppStore((s) => s.botSidebarView)
   // Read so a share coming or going re-arranges the list.
   const anyShared = useSharedBotHosts().length > 0
   const visibleHostIds = useAppStore((s) => s.botsVisibleHostIds)
+  const canHide = !ignoreFilters && canHidePoppedOut()
   // The Hosts filter picks among this account's own computers; a shared agent is never filtered by it.
   const isShared = (hostId: ExecutionHostId): boolean => anyShared && isSharedBotHost(hostId)
-  // Why gated: Manual and Name order read no activity, so stamps must not rerank them.
-  const readsActivity = view.sortBy !== 'manual' && view.sortBy !== 'name'
+  const effectiveView = ignoreFilters
+    ? {
+        ...view,
+        hideSleepingBots: false,
+        hideSharedBots: false,
+        hidePoppedOutBots: false
+      }
+    : view
+  const effectiveVisibleHostIds = ignoreFilters ? null : visibleHostIds
+  // Why gated: empty lists and Manual/Name order read no activity, so stamps must not rerank them.
+  const readsActivity = entries.length > 0 && view.sortBy !== 'manual' && view.sortBy !== 'name'
+  const readsWorktreeActivity =
+    readsActivity && homeWorkers.some((entry) => entry.workers.length > 0)
   const worktreeActivityStamps = useAppStore((s) =>
-    readsActivity ? s.worktreeActivityStamps : NO_ACTIVITY_STAMPS
+    readsWorktreeActivity ? s.worktreeActivityStamps : NO_ACTIVITY_STAMPS
   )
   const folderActivityStamps = useAppStore((s) =>
     readsActivity ? s.folderActivityStamps : NO_ACTIVITY_STAMPS
@@ -166,16 +197,20 @@ export function useBotSidebarArrangement(
   )
   const activityStamps = { worktreeActivityStamps, folderActivityStamps }
   const ranked = arrangeBotSidebarEntries(
-    withoutSharedBots(
-      filterBotSidebarEntriesByHost(
-        entries.map((entry, index) => ({ ...entry, index })),
-        visibleHostIds,
-        isShared
+    withoutPoppedOutBots(
+      withoutSharedBots(
+        filterBotSidebarEntriesByHost(
+          entries.map((entry, index) => ({ ...entry, index })),
+          effectiveVisibleHostIds,
+          isShared
+        ),
+        effectiveView,
+        (entry) => entry.kind === 'bot' && isShared(entry.bot.hostId)
       ),
-      view,
-      (entry) => entry.kind === 'bot' && isShared(entry.bot.hostId)
+      canHide ? effectiveView : { ...effectiveView, hidePoppedOutBots: false },
+      (entry) => poppedOutIds?.has(entry.id) === true
     ),
-    view,
+    effectiveView,
     ({ index, ...entry }) => {
       const { own, workers, workerStatuses } = homeWorkers[index]!
       const room = roomStatuses.get(entry.id)

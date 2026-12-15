@@ -260,7 +260,7 @@ export function AppearanceWindowSidebarSection({
               <SearchableSetting
                 title={t('auto.components.settings.AppearancePane.e0f9902e18', 'Show tasks button')}
                 description={sidebarEntries[0]?.description}
-                keywords={sidebarEntries[0]?.keywords ?? ['tasks', 'sidebar', 'button']}
+                keywords={sidebarEntries[0]?.keywords}
               >
                 <SettingsSwitchRow
                   label={t(
@@ -280,7 +280,7 @@ export function AppearanceWindowSidebarSection({
                   'Show automations button'
                 )}
                 description={sidebarEntries[1]?.description}
-                keywords={sidebarEntries[1]?.keywords ?? ['automations', 'automation', 'schedule']}
+                keywords={sidebarEntries[1]?.keywords}
               >
                 <SettingsSwitchRow
                   label={t(
@@ -302,7 +302,7 @@ export function AppearanceWindowSidebarSection({
                   'Show Orca Mobile button'
                 )}
                 description={sidebarEntries[2]?.description}
-                keywords={sidebarEntries[2]?.keywords ?? ['mobile', 'phone', 'sidebar']}
+                keywords={sidebarEntries[2]?.keywords}
               >
                 <SettingsSwitchRow
                   label={t(
@@ -357,7 +357,7 @@ export function AppearanceWindowSidebarSection({
                   t('auto.components.settings.AppearancePane.7e958ee950', 'Show Git-ignored files')
                 }
                 description={layoutEntries[0]?.description}
-                keywords={layoutEntries[0]?.keywords ?? ['git', 'gitignore', 'ignored']}
+                keywords={layoutEntries[0]?.keywords}
               >
                 <SettingsSwitchRow
                   label={t(

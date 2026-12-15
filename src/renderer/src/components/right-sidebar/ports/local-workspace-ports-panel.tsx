@@ -29,6 +29,7 @@ import { LocalPortSection } from './local-port-section'
 import { LocalPortDetailsDialog } from './local-port-details-dialog'
 import { PortScanUnavailableNote } from './port-scan-unavailable-note'
 import { SshForwardedPortsSection } from './ssh-forwarded-ports-section'
+import { RelayedForwardsHostNote } from './relayed-forwards-host-note'
 import { SshPortForwardDialog, type PortForwardDialogState } from './ssh-port-forward-dialog'
 import { portForwardKey, portForwardRemoteHost } from './port-forward-remote-host'
 import { portForwardOwnerKey, type PortForwardOwner } from './port-forward-owner'
@@ -312,6 +313,9 @@ export function LocalWorkspacePortsPanel({
         </Tooltip>
       </div>
 
+      {forwardEnvironmentId && showForwarded && (
+        <RelayedForwardsHostNote environmentId={forwardEnvironmentId} />
+      )}
       {forwardOwner && showForwarded && (
         <SshForwardedPortsSection
           owner={forwardOwner}

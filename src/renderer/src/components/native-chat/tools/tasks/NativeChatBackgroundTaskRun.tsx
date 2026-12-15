@@ -69,12 +69,12 @@ export function NativeChatBackgroundTaskRun({
   const failedLastLine = failed && !open ? row.commandOutputLastLine : null
   // Detail lines sit 4px under the title, 2px apart.
   const detailGap = (above: boolean) => (above ? 'mt-0.5' : 'mt-1')
-  const isWorkingCommand = row.kind === 'command' && row.dotState === 'working'
+  const isWorking = row.dotState === 'working'
   const header = (
     <>
       {/* The status dot holds the transcript's 14px icon column, so the title meets the text column. */}
       <span className="flex w-3.5 shrink-0 justify-center">
-        {isWorkingCommand ? (
+        {isWorking ? (
           <span
             aria-hidden="true"
             className="inline-flex h-2.5 w-2.5 shrink-0 items-center justify-center"

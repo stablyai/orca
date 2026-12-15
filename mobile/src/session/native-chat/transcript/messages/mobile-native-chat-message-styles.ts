@@ -2,14 +2,14 @@ import { StyleSheet } from 'react-native'
 import { feedback, radii, spacing, type, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../../theme/themed-styles'
 
-export const TEXT_SIZE = 16
+export const TEXT_SIZE = 17
 export const CHAT_PROSE_SCALE = 1.25
 
 /** Pinch-zoomed type keeps its leading, so zoomed lines never overlap. */
 export function scaledType(size: number, fontScale: number, leading = 6) {
   return { fontSize: size * fontScale, lineHeight: (size + leading) * fontScale }
 }
-export const MONO_SIZE = 12
+export const MONO_SIZE = 13
 
 function scaledRole({ fontSize, lineHeight }: { fontSize: number; lineHeight: number }) {
   return (fontScale: number) => scaledType(fontSize, fontScale, lineHeight - fontSize)
@@ -122,6 +122,13 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6
+  },
+  // Read by screen readers, takes no room on screen: 1 pt, since a zero-size element may be skipped.
+  screenReaderOnly: {
+    position: 'absolute',
+    width: 1,
+    height: 1,
+    overflow: 'hidden'
   },
   metaActions: {
     flexDirection: 'row',

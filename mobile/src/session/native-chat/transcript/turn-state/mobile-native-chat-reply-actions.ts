@@ -22,8 +22,16 @@ export function mobileNativeChatReplyHasActions(
     return false
   }
   for (let next = index + 1; next < rows.length; next++) {
-    if (rows[next]!.role === 'user' || turnKeys[next] !== turnKeys[index]) {
+    if (turnKeys[next] !== turnKeys[index]) {
       return true
+    }
+    if (rows[next]!.role === 'user') {
+      // A message you sent into the running turn (a steer) stays in its turn; the agent keeps going, so
+      // the actions wait for the turn's real last words. Without turn keys every message ends a turn.
+      if (turnKeys[index] === undefined) {
+        return true
+      }
+      continue
     }
     if (speaks(rows[next]!)) {
       return false

@@ -40,11 +40,3 @@ export function decodeBody(plain: unknown, rich: unknown): string | null {
     return null
   }
 }
-
-export function canonicalEmail(raw: unknown): string | null {
-  if (typeof raw !== 'string') {
-    return null
-  }
-  const value = raw.replace(/^(?:iMessage;-;)?(?:mailto:|E:)?/i, '')
-  return /^[^\s:;@]+@[^\s:;@]+$/.test(value) ? value.toLowerCase() : null
-}

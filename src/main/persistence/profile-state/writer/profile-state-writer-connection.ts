@@ -3,6 +3,7 @@ import {
   createProfileStateWriterRequest,
   isExpectedProfileStateWriterSuccess,
   type PendingProfileStateWriterRequest,
+  type ProfileStateWriterConnectionOptions,
   type SuccessfulProfileStateWriterResponse
 } from './profile-state-writer-request'
 import {
@@ -22,16 +23,7 @@ import {
 } from './profile-state-writer-slow-warning'
 import { ProfileStateWriterThread } from './profile-state-writer-thread'
 
-export type ProfileStateWriterConnectionOptions = {
-  workerPath?: string
-  /** One diagnostic warning; delay alone never fails the request. */
-  slowWarningMs?: number
-  onFailure?: (error: Error) => void
-  onSaveDelayChanged?: (delayed: boolean) => void
-  reportInitializationFailure?: boolean
-  /** Monotonic clock; replace in tests to model stalled main loops. */
-  clock?: () => number
-}
+export type { ProfileStateWriterConnectionOptions } from './profile-state-writer-request'
 
 /** Store coalesces snapshots; this connection admits one materialized command. */
 export class ProfileStateWriterConnection {

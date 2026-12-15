@@ -84,15 +84,21 @@ export function renderGeneralSettingsSection(
   context: SettingsRenderContext,
   t: Translate = translate
 ): React.JSX.Element {
-  const { model, interactions, navigation, terminal, view } = context
+  const { model, interactions, navigation, terminal, view, actions } = context
+  const subPage = model.settingsSearchQuery.trim() ? null : model.generalSubPage
+  const general = t('auto.components.settings.Settings.7807c11c4d', 'General')
   return (
     <SettingsSection
       id="general"
-      title={
-        model.generalSubPage
-          ? getGeneralSubPageTitle(model.generalSubPage, t)
-          : t('auto.components.settings.Settings.7807c11c4d', 'General')
+      back={
+        subPage
+          ? {
+              label: t('settings.breadcrumb.back', 'Back to {{label}}', { label: general }),
+              onBack: () => void actions.scrollToSection('general')
+            }
+          : undefined
       }
+      title={subPage ? getGeneralSubPageTitle(subPage, t) : general}
       searchEntries={navigation.getSectionSearchEntries('general')}
     >
       {view.isSectionMounted('general') ? (

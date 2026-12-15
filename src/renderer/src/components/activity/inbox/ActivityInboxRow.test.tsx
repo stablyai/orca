@@ -107,3 +107,28 @@ describe('ActivityInboxRow hover pill placement', () => {
     expect(row.className).not.toMatch(/\bfocus-within:z-/)
   })
 })
+
+describe('ActivityInboxRow picked state', () => {
+  it('marks a picked row with its checkbox only, not the card multi-select rim', () => {
+    const { getByRole } = render(
+      <div role="list" className="group/inbox isolate" data-picking="true">
+        <ActivityInboxRow
+          rowKey="row-1"
+          avatar={<span />}
+          title="Triage bot"
+          line={null}
+          contextIcon={<span />}
+          context="#35"
+          pick={{ picked: true, label: 'Select Triage bot', onToggle: () => {} }}
+          selected={false}
+          onOpen={() => {}}
+        />
+      </div>
+    )
+    expect(getByRole('checkbox', { name: 'Select Triage bot' }).getAttribute('data-state')).toBe(
+      'checked'
+    )
+    const rowButton = getByRole('listitem').querySelector('[data-activity-inbox-row-button]')!
+    expect(rowButton.hasAttribute('data-worktree-card-selected')).toBe(false)
+  })
+})

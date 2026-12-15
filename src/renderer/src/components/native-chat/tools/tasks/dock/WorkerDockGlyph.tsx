@@ -7,10 +7,9 @@ import { cn } from '@/lib/class-names'
 import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
 import type { WorkerDockGlyph as Glyph } from './worker-dock-card-order'
 
-// A 3×3 wave lit along diagonals, top-left first: each diagonal (row + column, 0..4) starts 2s/7.5
-// later. Built once, so a re-render allocates nothing.
+// Offset each diagonal by three 12 Hz spinner steps so the cells never need intervening frames.
 const DOT_GRID_CELLS: readonly CSSProperties[] = Array.from({ length: 9 }, (_, index) => ({
-  animationDelay: `${((2000 * (Math.floor(index / 3) + (index % 3))) / 7.5).toFixed(1)}ms`
+  animationDelay: `${250 * (Math.floor(index / 3) + (index % 3))}ms`
 }))
 
 /** The chip's running mark: a small dot grid whose opacity wave runs on the compositor (main.css),

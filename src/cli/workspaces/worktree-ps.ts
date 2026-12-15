@@ -33,7 +33,7 @@ export const runWorktreePs: CommandHandler = async ({ flags, client, json }) => 
     since === undefined
       ? await client.call<WithAnnotatedHostScope<RuntimeWorktreePsResult>>('worktree.ps', params)
       : await readWorktreePsAcrossServers(client, params)
-  await annotateOmittedHostScope(result.result)
+  await annotateOmittedHostScope(result.result, client.environmentSelector)
   const listed =
     since === undefined ? result.result : recentWorktreePs(result.result, Date.now() - since, limit)
   // Addresses name the client's own environment, so rows read across paired servers go without.

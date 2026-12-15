@@ -34,10 +34,11 @@ describe('NativeChatBackgroundTaskRun', () => {
     expect(screen.getByText('working')).toBeInTheDocument()
     expect(container.querySelector('[data-agent-spinner]')).toBeNull()
     expect(container.querySelector('.agent-working-spinner')).toBeNull()
+    expect(container.querySelector('.animate-spin')).toBeNull()
     expect(container.querySelector('.bg-agent-working')).not.toBeNull()
   })
 
-  it('keeps the working spinner for non-command background tasks', () => {
+  it('renders a static status dot without a spinner for a working subagent row', () => {
     const { container } = renderTaskRow({
       type: 'background-task',
       taskId: 'agent-1',
@@ -49,6 +50,10 @@ describe('NativeChatBackgroundTaskRun', () => {
     })
 
     expect(screen.getByText('Inspect build graph')).toBeInTheDocument()
-    expect(container.querySelector('[data-agent-spinner]')).not.toBeNull()
+    expect(screen.getByText('working')).toBeInTheDocument()
+    expect(container.querySelector('[data-agent-spinner]')).toBeNull()
+    expect(container.querySelector('.agent-working-spinner')).toBeNull()
+    expect(container.querySelector('.animate-spin')).toBeNull()
+    expect(container.querySelector('.bg-agent-working')).not.toBeNull()
   })
 })

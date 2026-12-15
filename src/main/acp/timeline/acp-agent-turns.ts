@@ -94,14 +94,17 @@ export class AcpAgentTurns {
         ...(wakeTurn ? this.settleWakePinned(turn, ending.at, join) : []),
         ...this.backgroundTasks.translate(
           this.tools.backgrounded.settleInTurn(turn, 'idle', ending.at),
-          join
+          join,
+          ending.at
         )
       ]
     }
     if (ending.stopReason !== 'end_turn') {
+      this.backgroundTasks.touchWakePinned(ending.at)
       const settled = this.backgroundTasks.translate(
         this.tools.backgrounded.settleInTurn(turn, 'unverifiable', ending.at),
-        join
+        join,
+        ending.at
       )
       const filter = this.dialect.canOutliveFailedTurn
       if (!this.dialect.reactiveWakeups || !filter) {
@@ -112,7 +115,7 @@ export class AcpAgentTurns {
         unverifiable: true,
         include: filter
       })
-      return [...settled, ...events, ...this.backgroundTasks.translate(tasks, join)]
+      return [...settled, ...events, ...this.backgroundTasks.translate(tasks, join, ending.at)]
     }
     const { nextTurn } = ending
     if (nextTurn !== undefined) {
@@ -124,15 +127,16 @@ export class AcpAgentTurns {
       return []
     }
     const wakeSettled = wakeTurn ? this.settleWakePinned(turn, ending.at, join) : []
+    this.backgroundTasks.touchWakePinned(ending.at)
     const liveInTurn = nextTurn !== undefined && this.dialect.inTurnBackgroundExecute === true
     const { events, tasks } = this.tools.background(
       turn,
       join,
       liveInTurn
         ? { liveInTurn: true, liveExecuteOnly: true, ownerTurn: nextTurn, at: ending.at }
-        : undefined
+        : { at: ending.at }
     )
-    return [...wakeSettled, ...events, ...this.backgroundTasks.translate(tasks, join)]
+    return [...wakeSettled, ...events, ...this.backgroundTasks.translate(tasks, join, ending.at)]
   }
 
   private settleWakePinned(
@@ -147,7 +151,7 @@ export class AcpAgentTurns {
     for (const settled of updates) {
       this.tools.backgrounded.settleExternal(settled)
     }
-    return this.backgroundTasks.translate(updates, join)
+    return this.backgroundTasks.translate(updates, join, at)
   }
 
   /** Hand off still-running calls when a new turn preempts an active turn. */

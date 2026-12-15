@@ -1,260 +1,27 @@
 import { expect, it, vi } from 'vitest'
-import {
-  BotIMessageSetup,
-  type IMessageManagement
-} from '../../shared/rpc-contract/bots-connector-setup-params'
-import type { IMessageAccess } from '../../shared/connector-imessage-contract'
-import {
-  admit,
-  installReplyMatrix,
-  start as openJournal
-} from '../external-conversations/connector-reply-matrix.test-fixture'
-import { sendSelfChat } from './messages-sender'
-import { createIMessageSetup } from './imessage-setup'
-import { probeMessages } from './imessage-probe'
+import { harness, launches, scripts } from './imessage-session.test-fixture'
+import { start } from './self-chat.test-fixture'
 import { messagesAccounts } from './imessage-permissions'
-import { fixture, start } from './self-chat.test-fixture'
-import { disconnect } from './imessage-state'
-import { workerCommands } from './imessage-worker'
-import { createIMessageSession, openMessages } from './imessage-session'
 
-vi.mock('./imessage-switch', () => ({ requireIMessageHost: () => {} }))
-const checks = vi.hoisted((): string[] => [])
-const scripts = vi.hoisted((): string[] => [])
-const launches = vi.hoisted((): string[][] => [])
-vi.mock('@orca/process-host', () => ({
-  runProcess: async ({
-    program,
-    args,
-    input
-  }: {
-    program: string
-    args: string[]
-    input?: string
-  }) => {
-    if (program === '/usr/bin/osascript') {
-      if (checks.length) {
-        return { code: 0, timedOut: false, stdout: checks.shift(), stderr: '' }
-      }
-      if (input && !scripts.length) {
-        return { code: 0, timedOut: false, stdout: '', stderr: '' }
-      }
-      const stderr = scripts.shift() ?? ''
-      return {
-        code: stderr ? 1 : null,
-        timedOut: !stderr || stderr === 'ORCA_SEND_STARTED',
-        stdout: '',
-        stderr
-      }
-    }
-    launches.push([program, ...args])
-    return { code: 0, timedOut: false }
+it.each(['phone', 'email'] as const)(
+  'admits only the stored %s owner after reopening with a prefixed handle',
+  async (kind) => {
+    const h = await harness(kind)
+    await h.reboot()
+    h.writer
+      .prepare('UPDATE handle SET id=? WHERE ROWID=1')
+      .run(kind === 'phone' ? 'tel:+14155550123' : 'E:Owner@Example.test')
+    const other = h.add('outsider', 0)
+    h.writer.prepare('UPDATE message SET handle_id=2 WHERE ROWID=?').run(other)
+    h.add('question', 0)
+    await h.poll()
+    expect(h.turns).toEqual(['question'])
+    await h.complete()
+    await h.poll()
+    await h.poll()
+    expect(h.replies).toEqual(['Done'])
   }
-}))
-
-installReplyMatrix()
-async function harness(dedicated = false, beforeCheck?: () => Promise<void>) {
-  const { reader, writer, add, restart } = fixture()
-  disconnect(reader.state, reader.connection, reader.target)
-  const botId = 'scout'
-  const target = { ...reader.target, botId }
-  if (dedicated) {
-    writer.exec(
-      "UPDATE chat SET chat_identifier='owner@example.test',guid='dedicated'; UPDATE handle SET id='owner@example.test' WHERE ROWID=1"
-    )
-  }
-  const expected = dedicated
-    ? {
-        ...target,
-        address: 'owner@example.test',
-        dedicatedAccount: target.address,
-        chatGuid: 'dedicated'
-      }
-    : target
-  const access: { automation: IMessageAccess['automation']; signedIn: boolean; readable: boolean } =
-    { automation: 'allowed', signedIn: true, readable: true }
-  const turns: string[] = []
-  const rig = openJournal({ bot: true })
-  const replies: string[] = []
-  const conversations: string[] = []
-  let now = start
-  const commands = () =>
-    workerCommands(
-      reader.state,
-      reader.path,
-      async (recipient, text) => {
-        const refusal = await sendSelfChat(recipient, text)
-        if (!refusal) {
-          replies.push(text)
-        }
-        return refusal
-      },
-      () => now
-    )
-  let call = commands()
-  let opened: Awaited<ReturnType<typeof call>> | undefined
-  const setupFlow = createIMessageSetup({
-    now: () => now,
-    probe: async (command) => probeMessages(reader.path, command, now),
-    accounts: async () => ({
-      automation: 'allowed',
-      accounts: [{ id: target.accountId, address: target.address }]
-    }),
-    open: async (setup) => {
-      expect(setup).toEqual(expected)
-      opened = await call({ kind: 'open', setup })
-    }
-  })
-  const connect = { action: 'connect' as const, botId, login: target.address }
-  async function connectThroughSetup() {
-    expect(await setupFlow({ ...connect, login: 'other@example.test' })).toMatchObject({
-      step: 'access'
-    })
-    if (!dedicated) {
-      expect(await setupFlow(connect)).toEqual({ step: 'connected' })
-      return
-    }
-    const result = await setupFlow({ ...connect, owner: expected.address })
-    if (result.step !== 'claim') {
-      throw new Error('missing claim')
-    }
-    const poll = { action: 'poll' as const, botId, token: result.token }
-    const stranger = add(result.code, 0)
-    writer.prepare('UPDATE message SET handle_id=2 WHERE ROWID=?').run(stranger)
-    expect(await setupFlow(poll)).toEqual({ step: 'waiting' })
-    expect((await call({ kind: 'open' })).binding).toBeUndefined()
-    add(result.code, 0)
-    expect(await setupFlow(poll)).toEqual({ step: 'connected' })
-    expect(await setupFlow(poll)).toEqual({ step: 'expired' })
-  }
-  let useScriptedCheck = false
-
-  async function load(first = false) {
-    if (first) {
-      await connectThroughSetup()
-    }
-    const { binding } = first && opened ? opened : await call({ kind: 'open' })
-    if (!binding) {
-      throw new Error('not connected')
-    }
-    return createIMessageSession(binding, {
-      accounts: async (allow) => {
-        await beforeCheck?.()
-        if (useScriptedCheck) {
-          useScriptedCheck = false
-          return messagesAccounts(allow)
-        }
-        return {
-          automation: allow && access.automation === 'ask' ? 'allowed' : access.automation,
-          accounts: access.signedIn ? [{ id: target.accountId, address: target.address }] : []
-        }
-      },
-      bot: () => ({ id: botId, name: 'Scout', agent: 'claude', paused: false, members: [] }),
-      readable: async () => access.readable,
-      changed: () => {},
-      openMessages,
-      seam: {
-        signal: new AbortController().signal,
-        watch: () => () => {},
-        linkedChat: (key) =>
-          conversations.includes(key.externalId)
-            ? { worktreeId: 'workspace', sessionId: 'chat-1' }
-            : null,
-        start: async (_, conversation, deliveryId, input) => {
-          conversations.push(conversation.externalId)
-          admit(rig.db, 'm1', {
-            kind: 'message',
-            role: 'user',
-            blocks: [{ type: 'text', text: input.prompt }],
-            connectorDelivery: { conversation, deliveryId, account: input.reply!.account }
-          })
-          turns.push(input.prompt)
-          return { conversation, initial: { outcome: 'accepted' } }
-        },
-        answer: async () => {
-          throw new Error('unexpected answer')
-        },
-        send: async (_, key, deliveryId, msg) => {
-          admit(rig.db, `m${turns.length + 1}`, {
-            kind: 'message',
-            role: 'user',
-            blocks: [{ type: 'text', text: msg.text }],
-            connectorDelivery: { conversation: key, deliveryId, account: msg.reply!.account }
-          })
-          expect(key.externalId).toBe(conversations[0])
-          turns.push(msg.text)
-          return { outcome: 'accepted' }
-        },
-        cancel: async () => {
-          throw new Error('unexpected cancellation')
-        }
-      },
-      host: () => ({}),
-      journal: () => rig.journal,
-      call,
-      now: () => now
-    })
-  }
-  let session = await load(true)
-  const state = () => session.state("Maya's MacBook")
-  const manage = (operation: IMessageManagement['operation'], generation = state().generation) => {
-    const action = BotIMessageSetup.parse({ action: 'manage', operation, generation, botId })
-    if (action.action !== 'manage') {
-      throw new Error('not a management operation')
-    }
-    return session.manage(action)
-  }
-  const reboot = async () => {
-    session.stop()
-    restart()
-    call = commands()
-    session = await load()
-  }
-  return {
-    manage,
-    async diagnostics() {
-      const result = await manage('diagnostics')
-      if (!result || !('json' in result)) {
-        throw new Error('missing export')
-      }
-      return result.json
-    },
-    scriptAccounts(records: string[][]) {
-      checks.push('0', JSON.stringify(records))
-      useScriptedCheck = true
-    },
-    state,
-    add,
-    access,
-    turns,
-    replies,
-    conversations,
-    writer,
-    advance(ms: number) {
-      now += ms
-    },
-    async complete(count = 1) {
-      rig.show(
-        Array.from({ length: count }, (_, index) => {
-          const id = `m${index + 1}`
-          return [
-            rig.message(id),
-            ...rig.turn(
-              `item:t${index + 1}`,
-              id,
-              'completed',
-              count === 1 ? 'Done' : `Answer ${index + 1}`
-            )
-          ]
-        }).flat()
-      )
-      await rig.recovery.boot()
-    },
-    reboot,
-    poll: () => session.poll(),
-    restore: () => call({ kind: 'open' })
-  }
-}
+)
 
 it.each([false, true])(
   'fences paused and removed conversations across restart, separate=%s',
@@ -617,17 +384,14 @@ it.each([
     await h.complete()
     h.access.automation = 'closed'
     for (const interval of [60000, 120000, 240000, 300000, 300000]) {
-      scripts.push(error, error, error)
-      await h.poll()
-      if (interval !== 60000) {
-        expect(h.state().status).toBe(status)
+      if (interval === 60000) {
+        scripts.push(error, error)
+        await h.poll()
+        h.advance(2000)
+        await h.poll()
+        h.advance(4000)
       }
-      h.advance(2000)
-      await h.poll()
-      if (interval !== 60000) {
-        expect(h.state().status).toBe(status)
-      }
-      h.advance(4000)
+      scripts.push(error)
       await h.poll()
       expect(h.state().status).toBe(status)
       expect(JSON.parse(await h.diagnostics()).retry).toMatchObject({
@@ -707,3 +471,179 @@ it('does not treat closing Messages as proof that Automation was granted', async
   await h.poll()
   expect(h.state().status).toBe('connected')
 })
+
+it('delivers reply prose without transport controls before settling the journal', async () => {
+  const h = await harness(true)
+  h.add('question', 0)
+  await h.poll()
+  await h.complete(1, 'A\0B\u0007C\nD\tE')
+  await h.poll()
+  expect(h.replies).toEqual(['ABC\nD\tE'])
+  expect(await h.owed()).toHaveLength(0)
+})
+
+it('keeps an unsendable reply owed and reports repeated failures', async () => {
+  const h = await harness()
+  h.add('question', 0)
+  await h.poll()
+  await h.complete(1, '\u0007\u001b')
+  await h.poll()
+  h.advance(2000)
+  await h.poll()
+  h.advance(4000)
+  await h.poll()
+  expect(h.replies).toEqual([])
+  expect(await h.owed()).toHaveLength(1)
+  expect(h.state()).toMatchObject({ status: 'paused', problem: 'not-ready' })
+})
+
+async function owedReply() {
+  const h = await harness()
+  h.add('question', 0)
+  await h.poll()
+  await h.complete()
+  return h
+}
+
+it('never retries a timeout before the marker pipe drains', async () => {
+  const h = await owedReply()
+  scripts.push('')
+  await h.poll()
+  h.advance(60000)
+  await h.poll()
+  expect(h.replies).toEqual([])
+  expect(h.state().deliveryUnknown).toBe(true)
+})
+
+it.each(['pause', 'export'])('preserves an uncertain send across concurrent %s', async (action) => {
+  const h = await owedReply()
+  const started = Promise.withResolvers<void>()
+  const done = Promise.withResolvers<void>()
+  h.hooks.after = async (kind) => {
+    if (kind === (action === 'pause' ? 'reply' : 'positions')) {
+      started.resolve()
+      await done.promise
+    }
+  }
+  scripts.push('ORCA_SEND_STARTED')
+  if (action === 'pause') {
+    const sending = h.poll()
+    await started.promise
+    await h.manage('pause')
+    done.resolve()
+    await sending
+    await h.reboot()
+    expect(h.state().deliveryUnknown).toBe(true)
+  } else {
+    const exporting = h.diagnostics()
+    await started.promise
+    await h.poll()
+    done.resolve()
+    expect(JSON.parse(await exporting)).toMatchObject({
+      state: 'paused',
+      reason: 'delivery-unknown',
+      retry: { nextCheckInMs: null }
+    })
+  }
+})
+
+it('does not admit paused messages after a failed access check', async () => {
+  const h = await harness()
+  await h.manage('pause')
+  h.add('private', 0)
+  h.access.readable = false
+  await h.manage('resume')
+  h.access.readable = true
+  await h.manage('allow')
+  h.add('public', 0)
+  await h.poll()
+  expect(h.turns).toEqual(['public'])
+})
+
+it('allows access after permission is lost during worker resume', async () => {
+  const h = await harness()
+  await h.manage('pause')
+  h.hooks.denyResume = true
+  await h.manage('resume')
+  expect(h.state().status).toBe('permission')
+  h.hooks.denyResume = false
+  await h.manage('allow')
+  expect(h.state().status).toBe('connected')
+})
+
+it('keeps refusal backoff until an actual submission', async () => {
+  const h = await owedReply()
+  scripts.push(...Array<string>(4).fill('(1001)'))
+  for (const delay of [0, 2000, 4000, 60000, 2000]) {
+    h.advance(delay)
+    await h.poll()
+  }
+  expect(h.replies).toEqual([])
+  expect(JSON.parse(await h.diagnostics()).retry.consecutiveSendFailures).toBe(4)
+})
+
+it('recovers a late link beyond the overlap after an outage', async () => {
+  const h = await harness(true)
+  const id = h.add('late', 0, start, false)
+  for (let i = 0; i < 70; i++) {
+    h.add('outgoing', 1)
+  }
+  await h.poll()
+  h.advance(180000)
+  h.writer.prepare('INSERT INTO chat_message_join VALUES(1,?)').run(id)
+  await h.poll()
+  expect(h.turns).toEqual(['late'])
+})
+
+it('reads low row numbers in a replacement file from a legacy access checkpoint', async () => {
+  const h = await harness(true)
+  h.advance(1000)
+  h.add('new', 0, start + 1000)
+  for (let i = 0; i < 98; i++) {
+    h.add('outgoing', 1)
+  }
+  h.reader.state.exec("UPDATE checkpoint SET file='old',paused=4,baseline=100,cursor=100")
+  await h.reboot()
+  await h.poll()
+  expect(h.turns).toEqual(['new'])
+})
+
+it('does not report a database change for a transient resume lock', async () => {
+  const h = await harness()
+  await h.manage('pause')
+  const locked = vi.spyOn(h.reader.state, 'exec').mockImplementation(() => {
+    throw Object.assign(new Error('locked'), { errcode: 5 })
+  })
+  try {
+    await h.manage('resume').catch((error) => {
+      if (error.message !== 'IMESSAGE_BUSY') {
+        throw error
+      }
+    })
+    expect(h.state().problem).toBeUndefined()
+  } finally {
+    locked.mockRestore()
+  }
+})
+
+it.each(['signed-out', 'permission'])(
+  'automatically answers new messages after Resume fails with %s',
+  async (reason) => {
+    const h = await harness()
+    await h.manage('pause')
+    h.add('private', 0)
+    h.access.signedIn = reason !== 'signed-out'
+    h.access.readable = reason !== 'permission'
+    await h.manage('resume')
+    expect(h.state().status).toBe(reason)
+    h.access.signedIn = h.access.readable = true
+    h.advance(60000)
+    await h.poll()
+    h.add('new question', 0, start + 60000)
+    await h.poll()
+    expect(h.turns).toEqual(['new question'])
+    await h.complete()
+    await h.poll()
+    expect(h.replies).toEqual(['[Scout] Done'])
+  }
+)
