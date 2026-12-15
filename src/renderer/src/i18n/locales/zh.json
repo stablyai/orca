@@ -9381,7 +9381,6 @@
           "9fec52de4b": "如何复制 Cookie",
           "remoteServerFallback": "远程服务器",
           "loadAccountsFailed": "无法加载提供商账户",
-          "accountScopePrefix": "账户范围",
           "accountScopeRemoteServerUnnamed": "远程服务器",
           "remoteEmptyClaudeAccounts": "{{value0}} 上没有受管理的 Claude 账户，它使用其系统默认的 Claude 登录，请在该服务器上添加账户",
           "remoteEmptyCodexAccounts": "{{value0}} 上没有受管理的 Codex 账户，它使用其系统默认的 Codex 登录，请在该服务器上添加账户",
@@ -9429,7 +9428,6 @@
               "9447604f08": "OpenCode Go API 密钥"
             }
           },
-          "remoteScopeLocalAccountsKeptHostPicker": "在此桌面上管理的账户保持不变，请在设置顶部的“主机”菜单中选择此计算机以查看它们",
           "apiKeyUpdateFailed": "MiniMax API 密钥更新失败",
           "91a1b78e67": "账户位置",
           "699680a328": "删除账户",

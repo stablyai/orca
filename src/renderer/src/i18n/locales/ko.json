@@ -9381,7 +9381,6 @@
           "9fec52de4b": "쿠키 복사 방법",
           "remoteServerFallback": "원격 서버",
           "loadAccountsFailed": "공급자 계정을 불러오지 못했습니다.",
-          "accountScopePrefix": "계정 범위",
           "accountScopeRemoteServerUnnamed": "원격 서버",
           "remoteEmptyClaudeAccounts": "{{value0}}에 관리되는 Claude 계정이 없습니다. 해당 서버의 시스템 기본 Claude 로그인을 사용하며, 계정 추가는 그 서버에서 진행하세요.",
           "remoteEmptyCodexAccounts": "{{value0}}에 관리되는 Codex 계정이 없습니다. 해당 서버의 시스템 기본 Codex 로그인을 사용하며, 계정 추가는 그 서버에서 진행하세요.",
@@ -9429,7 +9428,6 @@
               "9447604f08": "OpenCode Go API 키"
             }
           },
-          "remoteScopeLocalAccountsKeptHostPicker": "이 데스크톱에서 관리하는 계정은 그대로 유지됩니다. 확인하려면 설정 상단의 호스트 메뉴에서 이 컴퓨터를 선택하세요.",
           "apiKeyUpdateFailed": "MiniMax API 키를 업데이트하지 못했습니다.",
           "91a1b78e67": "계정 위치",
           "699680a328": "계정 삭제",

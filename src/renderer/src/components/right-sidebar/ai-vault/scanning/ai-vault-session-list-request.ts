@@ -24,9 +24,12 @@ export type AiVaultSessionListRequest = {
   sessionLimit: AiVaultSessionLimit
 }
 
+/** `poll`: a list nobody asked for (focus, a new session, navigation); it never wakes a host. */
+type AiVaultSessionListOptions = { force?: boolean; poll?: boolean; requestToken: string }
+
 export function aiVaultSessionListArgs(
   request: AiVaultSessionListRequest,
-  options: { force?: boolean; requestToken: string }
+  options: AiVaultSessionListOptions
 ): AiVaultListArgs {
   return {
     includeAntigravityIdeSessions: true,
@@ -36,6 +39,7 @@ export function aiVaultSessionListArgs(
     ...(request.scopeOnly === true ? { scopeOnly: true } : {}),
     executionHostScope: request.executionHostScope,
     force: options.force,
+    ...(options.poll === true ? { background: true } : {}),
     requestToken: options.requestToken
   }
 }
@@ -91,7 +95,7 @@ export type AiVaultConditionalSnapshot = { fingerprint: string; result: AiVaultL
 
 export async function refreshAiVaultSessionList(
   request: AiVaultSessionListRequest,
-  options: { force?: boolean; requestToken: string },
+  options: AiVaultSessionListOptions,
   previous?: AiVaultConditionalSnapshot
 ): Promise<AiVaultListResult> {
   const args = aiVaultSessionListArgs(request, options)
