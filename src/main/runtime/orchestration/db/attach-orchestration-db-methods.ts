@@ -4,6 +4,7 @@ import { attachBotGroupStoreDb } from './bot-groups/bot-group-store-db'
 import { attachBotRequestStore } from './bot-requests/bot-request-store'
 import { attachBotConversationActsForStore } from './bot-requests/bot-conversation-acts-for-store'
 import { attachBotRunResendStore } from './bot-requests/bot-run-resend-store'
+import { attachOwnerInboxEntryStore } from './owner-inbox/owner-inbox-entry-store'
 import { attachBotRequestOutcomes } from './bot-requests/bot-request-outcomes'
 import { attachCoordinatorRunStore } from './coordinator-runs/coordinator-run-store'
 import { attachDecisionGateStore } from './decision-gates/decision-gate-store'
@@ -77,6 +78,7 @@ export function attachOrchestrationDbMethods(ctor: { prototype: object }): void 
   attachBotRequestStore(ctor)
   attachBotConversationActsForStore(ctor)
   attachBotRunResendStore(ctor)
+  attachOwnerInboxEntryStore(ctor)
   attachMailWakeAttemptStore(ctor)
   attachBotRequestOutcomes(ctor)
   attachCreateTables(ctor)

@@ -82,6 +82,10 @@ const NOTICES: Record<string, Census> = {
   emulatorSessionEnded: {
     fields: ['worktree'],
     args: (n) => [n.worktree, 'SIM-1', true]
+  },
+  ownerInboxChanged: {
+    fields: ['worktree'],
+    args: (n) => [{ worktreeId: n.worktree }]
   }
 }
 const ACTS: Record<string, Census> = {

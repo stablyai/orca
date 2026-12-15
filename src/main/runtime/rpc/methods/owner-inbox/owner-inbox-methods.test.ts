@@ -1,0 +1,275 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
+import { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
+import type { OrchestrationCompatibilityEvidence } from '../../../../../shared/orchestration/orchestration-compatibility-evidence'
+import type { RpcContext } from '../../core'
+import { isDismissedQuestion } from '../../../../../shared/owner-inbox/owner-inbox-entry'
+import { questionAnswerMailId } from './owner-inbox-answer-delivery'
+import { OWNER_INBOX_METHODS } from './owner-inbox-methods'
+
+const PANE_A = 'tab_a:11111111-1111-4111-8111-111111111111'
+const PANE_B = 'tab_b:22222222-2222-4222-8222-222222222222'
+
+describe('owner inbox methods', () => {
+  let db: OrchestrationDb
+  // The terminal each pane holds now, which is not the one a question recorded.
+  let liveHandles: Record<string, string>
+  // The process behind each pane now; a question records the one that asked.
+  let liveProcesses: Record<string, string>
+  // The agent launch running in each pane's process now; a question records the one that asked.
+  let liveLaunches: Record<string, string>
+  let notifyMessageArrived: ReturnType<typeof vi.fn>
+
+  beforeEach(() => {
+    db = new OrchestrationDb(':memory:')
+    liveHandles = { [PANE_A]: 'term_live_a', [PANE_B]: 'term_live_b' }
+    liveProcesses = { [PANE_A]: 'pty_a:inc_1', [PANE_B]: 'pty_b:inc_1' }
+    liveLaunches = { [PANE_A]: 'launch_a1', [PANE_B]: 'launch_b1' }
+    notifyMessageArrived = vi.fn()
+  })
+  afterEach(() => db.close())
+
+  function context(caller: 'owner' | 'agent', evidence?: OrchestrationCompatibilityEvidence) {
+    const runtime = {
+      getOrchestrationDb: () => db,
+      getExistingOrchestrationDb: () => db,
+      // A pane's launch secret is the terminal's own proof; here the evidence names the pane.
+      verifyOrchestrationCompatibilityCaller: (proof?: OrchestrationCompatibilityEvidence) =>
+        proof?.paneKey
+          ? {
+              paneKey: proof.paneKey,
+              terminalHandle: proof.terminalHandle ?? 'term_old',
+              processIncarnation: liveProcesses[proof.paneKey],
+              launchTokenHash: liveLaunches[proof.paneKey]
+            }
+          : null,
+      getTerminalWorktreeIdForPaneKey: () => 'wt_1',
+      getAgentStatusRowsForPane: () => [],
+      getTerminalHandleForPaneKey: (paneKey: string) => liveHandles[paneKey] ?? null,
+      // Orca's own check is tested in asking-agent-confirmation.test.ts; here it answers from the maps above.
+      confirmOrchestrationCompatibilityAgent: (
+        paneKey: string,
+        identity: { processIncarnation: string; launchTokenHash: string | null }
+      ) =>
+        liveProcesses[paneKey] === identity.processIncarnation &&
+        liveLaunches[paneKey] === identity.launchTokenHash
+          ? (liveHandles[paneKey] ?? null)
+          : null,
+      notifyMessageArrived,
+      notifyOwnerInboxChanged: vi.fn()
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test double carrying only the fields the code under test reads.
+    return {
+      caller: caller === 'owner' ? { kind: 'desktop' } : { kind: 'local-cli' },
+      orchestrationCompatibilityEvidence: evidence,
+      runtime
+    } as unknown as RpcContext
+  }
+
+  async function call(name: string, params: Record<string, unknown>, ctx: RpcContext) {
+    const method = OWNER_INBOX_METHODS.find((entry) => entry.name === name)!
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the test names each method's own params.
+    return await (method.handler as (params: Record<string, unknown>, ctx: RpcContext) => unknown)(
+      params,
+      ctx
+    )
+  }
+
+  const asAgentIn = (paneKey: string) =>
+    context('agent', { paneKey, terminalHandle: 'term_old', launchToken: 'secret' })
+
+  const QuestionResult = z.object({
+    question: z.object({
+      id: z.string(),
+      revision: z.number(),
+      state: z.string(),
+      answerText: z.string().nullable()
+    })
+  })
+  const answer = async (id: string, text: string, ctx: RpcContext, revision = 1) =>
+    QuestionResult.parse(await call('inbox.owner.answer', { id, text, revision }, ctx)).question
+
+  async function ask(paneKey: string, title: string) {
+    return QuestionResult.parse(await call('questions.add', { title }, asAgentIn(paneKey))).question
+  }
+
+  const answerMails = () =>
+    db.db
+      .prepare(
+        "SELECT to_handle, subject, body, payload FROM messages WHERE from_handle = 'orca:questions'"
+      )
+      .all()
+
+  describe('who may do what', () => {
+    it('keeps the owner methods from an agent, and a question from any session but its asker', async () => {
+      const question = await ask(PANE_A, 'Merge now?')
+
+      for (const [name, params] of [
+        ['inbox.owner.list', {}],
+        ['inbox.owner.counts', {}],
+        ['inbox.owner.answer', { id: question.id, text: 'yes', revision: 1 }],
+        ['inbox.owner.dismiss', { id: question.id, revision: 1 }]
+      ] as const) {
+        await expect(
+          Promise.resolve().then(() => call(name, params, asAgentIn(PANE_A)))
+        ).rejects.toThrow('Only your owner answers questions, in Orca.')
+      }
+
+      expect(db.getOwnerInboxEntry(question.id)).toMatchObject({
+        state: 'open',
+        answerText: null
+      })
+      expect(answerMails()).toEqual([])
+    })
+
+    it('keeps a question from a newer agent in the pane, which could never get its answer', async () => {
+      const question = await ask(PANE_A, 'Merge now?')
+      liveLaunches = { ...liveLaunches, [PANE_A]: 'launch_a2' }
+      const newer = asAgentIn(PANE_A)
+
+      for (const [name, params] of [
+        ['questions.update', { id: question.id, title: 'Reworded' }],
+        ['questions.remove', { id: question.id }]
+      ] as const) {
+        await expect(Promise.resolve().then(() => call(name, params, newer))).rejects.toMatchObject(
+          { code: 'question_not_found' }
+        )
+      }
+      expect(db.getOwnerInboxEntry(question.id)).toMatchObject({
+        title: 'Merge now?',
+        state: 'open',
+        revision: 1
+      })
+    })
+
+    it('refuses a caller that is no verified agent session, and mail posing as the questions sender', async () => {
+      await expect(
+        Promise.resolve().then(() =>
+          call('questions.add', { title: 'Who am I?' }, context('agent'))
+        )
+      ).rejects.toThrow('Questions come only from an agent')
+
+      expect(() =>
+        db.insertMessage({ from: 'orca:questions', to: 'term_live_a', subject: 'Answer: x' })
+      ).toThrowError(expect.objectContaining({ code: 'invalid_argument' }))
+    })
+  })
+
+  describe('delivering the owner answer', () => {
+    it('mails the terminal now in the pane once, however often the same answer is sent', async () => {
+      const question = await ask(PANE_A, 'Merge now?')
+      const owner = context('owner')
+
+      const first = await answer(question.id, 'Wait', owner)
+      const again = await answer(question.id, 'Wait', owner)
+
+      expect(first).toMatchObject({ state: 'answered', answerText: 'Wait' })
+      expect(again).toEqual(first)
+      expect(answerMails()).toEqual([
+        {
+          to_handle: 'term_live_a',
+          subject: 'Answer: Merge now?',
+          body: `Wait\n\nOnce you have recorded this answer, run \`orca question remove ${question.id}\`.`,
+          payload: JSON.stringify({ questionId: question.id })
+        }
+      ])
+      expect(notifyMessageArrived).toHaveBeenCalledTimes(1)
+      expect(notifyMessageArrived).toHaveBeenCalledWith('term_live_a', 'status')
+      // Answered, it leaves the owner's feed but stays on the asker's until it removes it.
+      expect(await call('inbox.owner.list', {}, owner)).toEqual({ feed: [] })
+      expect(await call('questions.list', {}, asAgentIn(PANE_A))).toMatchObject({
+        questions: [{ id: question.id, state: 'answered' }]
+      })
+      await expect(
+        Promise.resolve().then(() =>
+          call('inbox.owner.answer', { id: question.id, text: 'Now', revision: 1 }, owner)
+        )
+      ).rejects.toMatchObject({ code: 'answer_conflict' })
+      await expect(
+        Promise.resolve().then(() =>
+          call('inbox.owner.dismiss', { id: question.id, revision: 1 }, owner)
+        )
+      ).rejects.toMatchObject({ code: 'question_not_open' })
+      expect(db.getOwnerInboxEntry(question.id)).toMatchObject({ state: 'answered' })
+      expect(answerMails()).toHaveLength(1)
+    })
+
+    it('refuses an answer to a question its agent reworded, then takes the one that names the new wording once', async () => {
+      const question = await ask(PANE_A, 'Merge now?')
+      const owner = context('owner')
+      await call(
+        'questions.update',
+        { id: question.id, title: 'Merge after lunch?' },
+        asAgentIn(PANE_A)
+      )
+
+      for (const [name, params] of [
+        ['inbox.owner.answer', { id: question.id, text: 'Now', revision: 1 }],
+        ['inbox.owner.dismiss', { id: question.id, revision: 1 }]
+      ] as const) {
+        await expect(Promise.resolve().then(() => call(name, params, owner))).rejects.toMatchObject(
+          { code: 'question_changed' }
+        )
+      }
+      expect(db.getOwnerInboxEntry(question.id)).toMatchObject({
+        state: 'open',
+        revision: 2,
+        title: 'Merge after lunch?'
+      })
+      expect(answerMails()).toEqual([])
+
+      const first = await answer(question.id, 'After lunch', owner, 2)
+      const again = await answer(question.id, 'After lunch', owner, 2)
+      expect(again).toEqual(first)
+      expect(answerMails()).toHaveLength(1)
+      // The answered wording is not the one an older read names.
+      await expect(
+        Promise.resolve().then(() => answer(question.id, 'After lunch', owner, 1))
+      ).rejects.toMatchObject({ code: 'answer_conflict' })
+    })
+
+    it('archives a question without answering it, once, with no mail', async () => {
+      const question = await ask(PANE_A, 'Merge now?')
+      const owner = context('owner')
+
+      await call('inbox.owner.dismiss', { id: question.id, revision: 1 }, owner)
+      await call('inbox.owner.dismiss', { id: question.id, revision: 1 }, owner)
+
+      const dismissed = db.getOwnerInboxEntry(question.id)!
+      expect(dismissed).toMatchObject({
+        state: 'removed',
+        closedBy: 'owner',
+        closedAt: expect.any(Number)
+      })
+      expect(isDismissedQuestion(dismissed)).toBe(true)
+      expect(answerMails()).toEqual([])
+      expect(notifyMessageArrived).not.toHaveBeenCalled()
+    })
+
+    it('leaves the question open when its answer mail cannot be stored', async () => {
+      const question = await ask(PANE_A, 'Merge now?')
+      db.insertMessage({
+        id: questionAnswerMailId(question.id),
+        from: 'term_x',
+        to: 'term_y',
+        subject: 'taken'
+      })
+
+      await expect(
+        Promise.resolve().then(() =>
+          call(
+            'inbox.owner.answer',
+            { id: question.id, text: 'yes', revision: 1 },
+            context('owner')
+          )
+        )
+      ).rejects.toThrow()
+
+      expect(db.getOwnerInboxEntry(question.id)).toMatchObject({
+        state: 'open',
+        answerText: null
+      })
+      expect(notifyMessageArrived).not.toHaveBeenCalled()
+    })
+  })
+})

@@ -9,13 +9,20 @@ import type {
   OrchestrationCompatibilityTerminalAuthority
 } from './orchestration-compatibility-authority'
 import { createHash } from 'node:crypto'
+import type { TerminalIdentityReadContext } from '../../terminal/query/terminal-identity-read-context'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { confirmAskingAgent, type AskingAgentIdentity } from './asking-agent-confirmation'
+import { proveTerminalLaunch, type TerminalLaunchProofReaders } from './terminal-launch-proof'
 
 export abstract class OrcaRuntimeWithVerifyOrchestrationCompatibilityCaller extends OrcaRuntimeWithSerializeHeadlessTerminalBuffer {
   abstract getOrchestrationDispatchAuthority(
     handle: string
   ): OrchestrationCompatibilityTerminalAuthority | null
+  abstract getTerminalHandleForPaneKey(
+    paneKey: string,
+    context?: TerminalIdentityReadContext
+  ): string | null
 
   verifyOrchestrationCompatibilityCaller(
     evidence: OrchestrationCompatibilityEvidence | null | undefined,
@@ -55,56 +62,46 @@ export abstract class OrcaRuntimeWithVerifyOrchestrationCompatibilityCaller exte
       return null
     }
     const launchTokenHash = createHash('sha256').update(launchToken).digest('hex')
-    let terminalProvenance: 'current_runtime' | 'restored'
-    if (terminal.launchTokenHash) {
-      if (launchTokenHash !== terminal.launchTokenHash) {
-        return null
-      }
-      terminalProvenance = 'current_runtime'
-    } else {
-      const receipt = this.restoredOrchestrationAuthorityByPtyId.get(terminal.ptyId)
-      if (
-        !receipt ||
-        receipt.ptyId !== terminal.ptyId ||
-        receipt.worktreeId !== terminal.worktreeId ||
-        receipt.terminalHandle !== terminal.terminalHandle ||
-        receipt.paneKey !== terminal.paneKey ||
-        receipt.processIncarnation !== terminal.processIncarnation ||
-        !this.orchestrationCompatibilityHostScopesEqual(receipt.hostScope, terminal.hostScope)
-      ) {
-        return null
-      }
-      terminalProvenance = 'restored'
-    }
-    if (
-      options?.currentRuntimeLaunchSufficient &&
-      terminalProvenance === 'current_runtime' &&
-      claimedPaneKey === terminal.paneKey
-    ) {
-      // Only an exact live-pane match may skip hook attestation after PTY, host and launch-secret checks.
-      return this.freezeOrchestrationCompatibilityCallerAuthority(
-        terminal,
-        terminal.processIncarnation,
-        claimedPaneKey,
-        terminalHandle,
-        launchTokenHash
-      )
-    }
-    const attestation = this.attestAgentHookCompatibilityAuthorityFn?.({
-      paneKey: claimedPaneKey,
-      launchTokenHash,
-      connectionId: terminal.hostScope.kind === 'ssh' ? terminal.hostScope.targetId : null,
-      terminalProvenance
-    })
-    if (!attestation || attestation.paneKey !== terminal.paneKey) {
-      return null
-    }
-    return this.freezeOrchestrationCompatibilityCallerAuthority(
+    const provedPaneKey = proveTerminalLaunch(
+      this.terminalLaunchProofReaders(),
       terminal,
-      terminal.processIncarnation,
-      attestation.paneKey,
-      terminalHandle,
-      launchTokenHash
+      launchTokenHash,
+      claimedPaneKey,
+      options
+    )
+    return provedPaneKey
+      ? this.freezeOrchestrationCompatibilityCallerAuthority(
+          terminal,
+          terminal.processIncarnation,
+          provedPaneKey,
+          terminalHandle,
+          launchTokenHash
+        )
+      : null
+  }
+
+  private terminalLaunchProofReaders(): TerminalLaunchProofReaders {
+    return {
+      restoredReceipt: (ptyId) => this.restoredOrchestrationAuthorityByPtyId.get(ptyId),
+      hostScopesEqual: (left, right) => this.orchestrationCompatibilityHostScopesEqual(left, right),
+      attest: (candidate) => this.attestAgentHookCompatibilityAuthorityFn?.(candidate) ?? null
+    }
+  }
+
+  /** The terminal of the agent that `identity` proved, if that agent still runs in `paneKey`; see
+   *  `confirmAskingAgent`. */
+  confirmOrchestrationCompatibilityAgent(
+    paneKey: string,
+    identity: AskingAgentIdentity
+  ): string | null {
+    return confirmAskingAgent(
+      {
+        ...this.terminalLaunchProofReaders(),
+        handleForPane: (pane) => this.getTerminalHandleForPaneKey(pane),
+        terminalOf: (handle) => this.getOrchestrationDispatchAuthority(handle)
+      },
+      paneKey,
+      identity
     )
   }
 

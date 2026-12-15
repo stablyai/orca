@@ -12,6 +12,7 @@ import {
   type RuntimeTrackedWindowSet
 } from '../runtime-tracked-windows'
 import { agentLaunchWindowNotices } from '../renderer-relays/agent-launch-tab-publish-relay'
+import { readAgainWindowNotices } from '../renderer-relays/read-again-window-notices'
 import { requestAgentPaneActivityFromRenderer } from '../renderer-relays/agent-pane-activity-relay'
 import { requestSessionTabCloseFromRenderer } from '../renderer-relays/session-tab-close-request-relay'
 import { resumeSleepingAgentsInWindow } from '../renderer-relays/sleeping-mail-window-relay'
@@ -59,8 +60,7 @@ export function ensureProcessRuntimeNotifier(
     botsChanged: (scope) => targets.sendToAllFull('bots:changed', scope),
     orchestrationSessionWorkersChanged: (sessionId) =>
       targets.sendToAllFull('runtime:orchestrationSessionWorkersChanged', { sessionId }),
-    peerMailReturned: () => targets.sendToAllFull('runtime:peerMailReturned'),
-    mcpServersChanged: () => targets.sendToAllFull('runtime:mcpServersChanged'),
+    ...readAgainWindowNotices(targets),
     workspaceCleanupRunFinished: (run) =>
       targets.sendToAllFull('workspaceCleanup:runFinished', run),
     restartOffersChanged: () => targets.sendToAllFull('agentStatus:restartOffersChanged', {}),

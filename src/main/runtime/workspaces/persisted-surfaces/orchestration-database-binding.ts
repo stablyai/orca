@@ -3,6 +3,7 @@ import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environm
 import { OrcaRuntimeWithPtyForegroundProcessReads } from '../../client/runtime-client-state'
 import { getWorkerTerminalAutoReleaseScheduler } from '../../orchestration/terminal-authority/release/worker-terminal-auto-release-scheduler'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
+import type { OwnerInboxChange } from '../../../../shared/owner-inbox/owner-inbox-entry'
 import type { AgentActivityOrchestrationResult } from '../../../../shared/rpc-contract/agent-activity/agent-activity-params'
 import { createAgentOrchestrationChangeNotice } from './agent-orchestration-change-notice'
 import { AgentOrchestrationSnapshotRevision } from './agent-orchestration-snapshot-revision'
@@ -20,6 +21,11 @@ export abstract class OrcaRuntimeWithOrchestrationDatabaseBinding extends OrcaRu
   notifyPeerMailReturned(): void {
     this.notifier?.peerMailReturned?.()
     this.emitClientEvent({ type: 'peerMailReturned' })
+  }
+
+  /** A question an agent session keeps for its owner changed: this host's windows re-read. */
+  notifyOwnerInboxChanged(change: OwnerInboxChange): void {
+    this.notifier?.ownerInboxChanged?.(change)
   }
 
   private readonly agentOrchestrationSnapshot = new AgentOrchestrationSnapshotRevision(() =>

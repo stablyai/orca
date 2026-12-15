@@ -22,7 +22,7 @@ function distinct(values: readonly string[]): boolean {
   return new Set(values).size === values.length
 }
 
-const OptionSchema = lazyZodSchema(() =>
+export const OptionSchema = lazyZodSchema(() =>
   z.object({
     label: z.string().trim().min(1, 'An option needs its label.').max(L.label),
     detail: z.string().trim().max(L.detail).optional()

@@ -1,0 +1,32 @@
+// The senders only Orca writes as. A caller naming one is refused, so each kind of Orca's own mail is
+// one row here: its `orcaAuthored` mark, its sender, and whether a reply to that sender reaches anyone.
+import { BOT_ITEM_MAIL_SENDER } from '../../bots/bot-item-mail-sender'
+import { QUESTION_MAIL_SENDER } from '../../owner-inbox/owner-inbox-entry'
+
+export const BOT_SIDE_CHAT_NOTICE_SENDER = 'orca:side-chat'
+
+const ORCA_SENDERS = {
+  'item-mail': { from: BOT_ITEM_MAIL_SENDER, takesReplies: false },
+  'side-chat-notice': { from: BOT_SIDE_CHAT_NOTICE_SENDER, takesReplies: true },
+  'question-answer': { from: QUESTION_MAIL_SENDER, takesReplies: false }
+} as const
+
+/** Mail Orca writes as one of its own senders. */
+export type OrcaSenderMail = keyof typeof ORCA_SENDERS
+
+const senders = Object.values(ORCA_SENDERS)
+// Not the `orca:` prefix: `from` is caller-chosen, and only these named senders are refused.
+const RESERVED: ReadonlySet<string> = new Set(senders.map(({ from }) => from))
+const NO_REPLY: ReadonlySet<string> = new Set(
+  senders.filter(({ takesReplies }) => !takesReplies).map(({ from }) => from)
+)
+
+/** A sender no caller may write as. */
+export function isReservedOrcaSender(from: string): boolean {
+  return RESERVED.has(from)
+}
+
+/** Orca's own item and question mail have no mailbox: a reply to one reaches nobody. */
+export function isOrcaSender(from: string): boolean {
+  return NO_REPLY.has(from)
+}

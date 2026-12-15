@@ -154,6 +154,9 @@ const STRUCTURED_RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
   'dispatch_preamble_undelivered',
   'question_not_found',
   'answer_conflict',
+  // The Inbox card reads these two to read the question again or keep itself open.
+  'question_changed',
+  'asker_unavailable',
   // A worker's permission prompt: only a person allows; Orca answers chat prompts only, while open.
   'approval_requires_person',
   'approval_not_open',
