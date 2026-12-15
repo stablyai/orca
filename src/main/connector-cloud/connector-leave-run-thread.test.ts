@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
-const journal = vi.hoisted(() => ({ items: [] as unknown[] }))
+const journal = vi.hoisted((): { items: unknown[] } => ({ items: [] }))
 vi.mock('../bots/bot-session-tabs', () => ({
   botOfSession: (_bots: unknown, sessionId: string) =>
     sessionId === 'session-bot1' ? { id: 'bot1', name: 'Reviewer' } : null
@@ -26,6 +26,8 @@ import {
 import { writeLink } from '../external-conversations/external-conversation-links'
 import { closeTestStores, createStore, testState } from '../persistence/persistence-test-harness'
 import { CONNECTOR_LEAVE_THREAD_METHOD } from '../runtime/rpc/methods/connector-leave-thread'
+import { botMessageBody } from '../bots/bot-run-message-body'
+import { automationRunMemoryLabel } from '../bots/bot-turn-source'
 import { handleThreadMute, type RecordHandled } from './connector-thread-mute'
 import { threadMuteSaves, threadMuteSaving } from './connector-thread-mute-saves'
 
@@ -113,7 +115,7 @@ async function runChat(keepsThread: boolean) {
   return { store, leave, reply }
 }
 
-function runningTurn(body: Record<string, unknown>) {
+function runningTurn(body: object) {
   journal.items = [
     { itemId: 'u1', revision: 1, sequence: 1, observedAt: 1, body },
     {
@@ -128,18 +130,27 @@ function runningTurn(body: Record<string, unknown>) {
 
 it('leaves the thread an automation run answers, from its own turn or a person’s later', async () => {
   const { store, leave, reply } = await runChat(true)
-  runningTurn({
-    kind: 'message',
-    role: 'user',
-    text: 'Answer in the thread, then leave it.',
-    origin: 'automation-run',
-    automationRun: {
-      runId: 'r1',
-      automation: { id: 'a1', name: 'Route reports' },
-      trigger: 'event',
-      instructionsLength: 36
-    }
-  })
+  // The run's prompt as the launcher sends it.
+  runningTurn(
+    botMessageBody('Answer in the thread, then leave it.', {
+      memorySource: automationRunMemoryLabel('Route reports', { source: 'slack', place: '#bugs' }),
+      automationRun: {
+        runId: 'r1',
+        automation: {
+          id: 'a1',
+          name: 'Route reports',
+          enabled: true,
+          nextRunAt: 0,
+          updatedAt: 0,
+          dtstart: 0,
+          rrule: '',
+          workspaceId: null
+        },
+        trigger: 'event',
+        instructionsLength: 36
+      }
+    })
+  )
   expect(await leave()).toEqual({ ok: true })
   // The confirmation the cloud records the leave by goes to the run's own conversation.
   const posted: unknown[] = []

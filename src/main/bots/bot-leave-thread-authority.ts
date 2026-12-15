@@ -39,7 +39,7 @@ function eligible(
   }
   // Orca marks a run's prompt itself; the event's quoted words never make one.
   if (body.origin === 'automation-run') {
-    return readAutomationRunMessage(body.automationRun) !== undefined && !body.memorySource
+    return readAutomationRunMessage(body.automationRun) !== undefined
   }
   if (body.origin !== 'connector' || body.memorySource || !body.asker) {
     return false

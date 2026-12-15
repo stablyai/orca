@@ -6,6 +6,8 @@ import type {
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { leaveEligibleBatch } from '../external-conversations/external-conversation-leave-eligibility'
 import { leaveThreadRefusal } from './bot-leave-thread-authority'
+import { botMessageBody } from './bot-run-message-body'
+import { automationRunMemoryLabel } from './bot-turn-source'
 
 const THREAD = { source: 'slack', externalId: 'T1:C1:1800000000.000100:U0BOT' }
 const SLACK_THREAD = 'T1:C1:1800000000.000100'
@@ -40,19 +42,25 @@ const fromThread = (asker: unknown, extra: Record<string, unknown> = {}) => ({
   ...extra
 })
 const typedInOrca = { kind: 'message', role: 'user', text: 'leave this thread' }
-// Orca's own mark on an automation run's prompt, beside the event's quoted words.
-const automationRun = {
-  kind: 'message',
-  role: 'user',
-  text: 'Answer, then leave the thread. Someone wrote: hi',
-  origin: 'automation-run',
+// An automation run's prompt as the launcher sends it: Orca's run record, and its event's label.
+const automationRun = botMessageBody('Answer, then leave the thread. Someone wrote: hi', {
+  memorySource: automationRunMemoryLabel('Route reports', { source: 'slack', place: '#bugs' }),
   automationRun: {
     runId: 'r1',
-    automation: { id: 'a1', name: 'Route reports' },
+    automation: {
+      id: 'a1',
+      name: 'Route reports',
+      enabled: true,
+      nextRunAt: 0,
+      updatedAt: 0,
+      dtstart: 0,
+      rrule: '',
+      workspaceId: null
+    },
     trigger: 'event',
     instructionsLength: 33
   }
-}
+})
 
 type Sent = Pick<AgentJournalSubmission, 'origin' | 'source' | 'queuedMessageId'>
 // The owner's send from Orca, and Orca's own continue after a restart or a usage limit.
@@ -141,6 +149,14 @@ const cases: [string, ReturnType<typeof running>, ReturnType<typeof leaveThreadR
     'leave_refused_mixed'
   ],
   ['the bot’s own automation run', running(automationRun), null],
+  [
+    'the run of a wait it set',
+    running({
+      ...automationRun,
+      automationRun: { ...automationRun.automationRun!, wait: { kind: 'deadline', at: 1 } }
+    }),
+    null
+  ],
   [
     'its automation run, then a person in this thread',
     running(automationRun, [fromThread(person())]),
