@@ -21878,7 +21878,6 @@
       "agentStep": {
         "worksInChat": "チャット UI で使用可能",
         "terminalAgents": "ターミナル Agent として利用可能",
-        "chatAvailable": "チャット対応",
         "agentsOpenIn": "Agent を開く場所",
         "terminalUi": "ターミナル UI",
         "noAgentsForChat": "<em>PATH 上に Agent が見つかりません。</em>チャット UI は {{agents}} で使えます。いずれかをインストールするか、このまま続行して後で Agent を追加してください。",

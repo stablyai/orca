@@ -22907,7 +22907,6 @@
       "agentStep": {
         "worksInChat": "Sohbet arayüzünde çalışır",
         "terminalAgents": "Terminalde kullanılabilen ajanlar",
-        "chatAvailable": "Sohbet kullanılabilir",
         "agentsOpenIn": "Ajanların açılacağı yer",
         "terminalUi": "Terminal arayüzü",
         "noAgentsForChat": "<em>PATH üzerinde hiçbir ajan bulunamadı.</em> Sohbet arayüzü şu ajanlarla çalışır: {{agents}}. Birini kurun veya şimdi devam edip daha sonra bir ajan ekleyin.",
