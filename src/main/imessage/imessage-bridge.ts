@@ -256,7 +256,10 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       const id = row.fill.answerDeliveryId
       const request = id.startsWith(LOCAL_REPORT_DELIVERY_PREFIX) ? undefined : id
       const result = await post(request, `answer:${id}`, text)
-      return result === 'submitted' || result === 'already-attempted'
+      // 'unknown-request' is permanent (pruned request); 'not-ready' is transient (Messages signed out / -600).
+      return (
+        result === 'submitted' || result === 'already-attempted' || result === 'unknown-request'
+      )
     })
   }
   function stop() {

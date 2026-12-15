@@ -210,7 +210,7 @@ it.each([
   }
 )
 
-it('skips an unknown-request row and still posts a later worker report row', async () => {
+it('acks an unknown-request row once across drains and still posts a later worker report row', async () => {
   const account = 'imessage:gen-skip-1'
   const conversation = { source: 'imessage' as const, externalId: account }
   const rows = [
@@ -247,12 +247,14 @@ it('skips an unknown-request row and still posts a later worker report row', asy
   ]
   const posted: string[] = []
   const sentIds: string[] = []
+  const helperCalls = new Map<string, number>()
   const deps: BridgeDeps = {
     bot: () => ({ id: 'scout', name: 'Scout', agent: 'claude', members: [], paused: false }),
     call: async (command) => {
       if (command.kind !== 'reply') {
         return { rows: [] }
       }
+      helperCalls.set(command.reply.id, (helperCalls.get(command.reply.id) ?? 0) + 1)
       if (command.reply.request === 'aaa-old-request') {
         return { outcome: 'unknown-request' }
       }
@@ -296,8 +298,12 @@ it('skips an unknown-request row and still posts a later worker report row', asy
   )
   try {
     await bridge.poll()
+    await bridge.poll()
+    await bridge.poll()
     expect(posted).toEqual(['answer:report:0001'])
-    expect(sentIds).toEqual(['report:0001'])
+    expect(sentIds).toEqual(['aaa-old-request', 'report:0001'])
+    expect(helperCalls.get('answer:aaa-old-request')).toBe(1)
+    expect(helperCalls.get('answer:report:0001')).toBe(1)
   } finally {
     bridge.stop()
   }
