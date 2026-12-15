@@ -5,8 +5,8 @@ import type {
 import type { TaskFolderMemberCheckout } from '../../../../../../shared/project/task-folder/task-folder-types'
 import type { Translate } from '@/i18n/use-translate'
 import { createStore, type StoreApi } from 'zustand/vanilla'
-import { useEffect } from 'react'
-import { dropRepoActionFailure, type TaskFolderActionFailure } from './task-folder-action-failure'
+import { useState, useCallback, useEffect } from 'react'
+import { clearRetriedFailures, type TaskFolderActionFailure } from './task-folder-action-failure'
 import { BoundedMap } from '../../../../../../shared/collections/bounded-map'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { subscribeWorktreeCommitDraftRetirement } from '@/lib/source-control/drafts/source-control-commit-draft-session'
@@ -18,7 +18,7 @@ type ReviewSession = {
   excluded: Record<string, boolean>
   omitted: Record<string, Set<string>>
   running: 'commit' | 'push' | null
-  actionFailure: TaskFolderActionFailure | null
+  actionFailures: TaskFolderActionFailure[]
 }
 
 // Sidebar changes unmount the panel. Keep selections and in-flight locks with the task.
@@ -62,7 +62,7 @@ export function taskFolderReviewSession(
     excluded: {},
     omitted: {},
     running: null,
-    actionFailure: null
+    actionFailures: []
   }))
   store.subscribe(({ running }, previous) => {
     if (running && !previous.running) {
@@ -80,12 +80,14 @@ export function taskFolderReviewSession(
 export function useAnchorRetryClearsFailure(
   session: StoreApi<ReviewSession>,
   anchorCheckoutPath: string,
-  anchorActionInFlight: boolean
+  anchorActionInFlight: 'commit' | 'push' | undefined
 ): void {
   useEffect(() => {
     if (anchorActionInFlight) {
       session.setState((prev) => ({
-        actionFailure: dropRepoActionFailure(prev.actionFailure, anchorCheckoutPath)
+        actionFailures: clearRetriedFailures(prev.actionFailures, anchorActionInFlight, [
+          anchorCheckoutPath
+        ])
       }))
     }
   }, [anchorActionInFlight, anchorCheckoutPath, session])
@@ -191,4 +193,20 @@ function repositoriesWithMissingMembers(
 
 export function canPublishMember(repo: MultiRepoRepositoryStatus): boolean {
   return !repo.error && !!repo.branch && !repo.changes.some((change) => change.unmerged)
+}
+
+export function useTaskFolderDiffs() {
+  const [pendingDiffs, setPendingDiffs] = useState<Record<string, string>>({})
+  const onDiffPending = useCallback((root: string, file: string, pending: boolean) => {
+    setPendingDiffs((prev) => {
+      const next = { ...prev }
+      if (pending) {
+        next[root] = file
+      } else {
+        delete next[root]
+      }
+      return next
+    })
+  }, [])
+  return { pendingDiffs, onDiffPending }
 }

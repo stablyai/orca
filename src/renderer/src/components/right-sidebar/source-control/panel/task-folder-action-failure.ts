@@ -188,28 +188,38 @@ export function projectTaskFolderActionFailure(
 export function recordActionFailure(
   scope: string,
   next: TaskFolderActionFailure,
-  previous: TaskFolderActionFailure | null
-): { actionFailure: TaskFolderActionFailure; scope?: string } {
+  unresolved: TaskFolderActionFailure[]
+): { actionFailures: TaskFolderActionFailure[]; scope?: string } {
+  const previous = unresolved.find((item) => item.action === next.action)
   const { repositories } = next
-  const actionFailure =
-    previous?.action === next.action
-      ? {
-          ...next,
-          commitMessage: previous.commitMessage === next.commitMessage ? next.commitMessage : '',
-          repositories: [...repositories, ...previous.repositories]
-        }
-      : next
+  const actionFailure = previous
+    ? {
+        ...next,
+        commitMessage: previous.commitMessage === next.commitMessage ? next.commitMessage : '',
+        repositories: [...repositories, ...previous.repositories]
+      }
+    : next
+  const actionFailures = [
+    actionFailure,
+    ...unresolved.filter((item) => item.action !== next.action)
+  ]
   if (scope === 'all' || repositories.some((repo) => repo.rootPath === scope)) {
-    return { actionFailure }
+    return { actionFailures }
   }
-  return { actionFailure, scope: repositories.length === 1 ? repositories[0].rootPath : 'all' }
+  return { actionFailures, scope: repositories.length === 1 ? repositories[0].rootPath : 'all' }
 }
 
-/** Removes a repository retried outside the batch, e.g. from the anchor checkout's own commit area. */
-export function dropRepoActionFailure(
-  actionFailure: TaskFolderActionFailure | null,
-  rootPath: string
-): TaskFolderActionFailure | null {
-  const repositories = actionFailure?.repositories.filter((repo) => repo.rootPath !== rootPath)
-  return actionFailure && repositories?.length ? { ...actionFailure, repositories } : null
+export function clearRetriedFailures(
+  failures: TaskFolderActionFailure[],
+  action: SourceControlRecoveryKind,
+  roots: string[]
+): TaskFolderActionFailure[] {
+  const retried = new Set(roots)
+  return failures.flatMap((failure) => {
+    if (failure.action !== action) {
+      return [failure]
+    }
+    const repositories = failure.repositories.filter((repo) => !retried.has(repo.rootPath))
+    return repositories.length ? [{ ...failure, repositories }] : []
+  })
 }

@@ -122,9 +122,9 @@ function buildFixture(options: {
         ...originalProjects,
         getMultiRepoStatus: async () => snapshot
       })
-      session.setState({ scope: 'all', actionFailure })
+      session.setState({ scope: 'all', actionFailures: actionFailure ? [actionFailure] : [] })
       return () => {
-        session.setState({ actionFailure: null })
+        session.setState({ actionFailures: [] })
         Reflect.set(window.api, 'projects', originalProjects)
         useAppStore.setState((state) => ({
           settings:

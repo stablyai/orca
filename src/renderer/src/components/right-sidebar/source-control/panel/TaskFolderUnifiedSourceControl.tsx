@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useStore } from 'zustand'
 import { AlertTriangle, GitCommitHorizontal, GitPullRequest, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -18,12 +18,13 @@ import {
   canPublishMember,
   taskFolderReviewSession,
   taskFolderReviewPlan,
-  useAnchorRetryClearsFailure
+  useAnchorRetryClearsFailure,
+  useTaskFolderDiffs
 } from './task-folder-review-session'
 import { useSourceControlSectionActive } from './worktree-scope'
 import {
   recordActionFailure,
-  dropRepoActionFailure,
+  clearRetriedFailures,
   repoActionFailure,
   type TaskFolderRepoActionFailure
 } from './task-folder-action-failure'
@@ -43,7 +44,7 @@ type TaskFolderUnifiedSourceControlProps = {
   anchorCheckoutPath: string
   anchorContent: React.ReactNode
   /** The anchor checkout's own commit or remote action is running. */
-  anchorActionInFlight?: boolean
+  anchorActionInFlight?: 'commit' | 'push'
   recoveryAi?: TaskFolderRecoveryAi
 }
 
@@ -54,7 +55,7 @@ export function TaskFolderUnifiedSourceControl({
   members,
   anchorCheckoutPath,
   anchorContent,
-  anchorActionInFlight = false,
+  anchorActionInFlight,
   recoveryAi
 }: TaskFolderUnifiedSourceControlProps): React.JSX.Element {
   const t = useTranslate()
@@ -62,7 +63,14 @@ export function TaskFolderUnifiedSourceControl({
     () => taskFolderReviewSession(route, taskFolderId ?? taskFolderRoot),
     [route, taskFolderId, taskFolderRoot]
   )
-  const { scope: savedScope, drafts, excluded, omitted, running, actionFailure } = useStore(session)
+  const {
+    scope: savedScope,
+    drafts,
+    excluded,
+    omitted,
+    running,
+    actionFailures
+  } = useStore(session)
   const scope = members.some(
     (member) => member.kind === 'git' && member.checkoutPath === savedScope
   )
@@ -95,18 +103,7 @@ export function TaskFolderUnifiedSourceControl({
   const draft = drafts[scope]
   const message = draft?.message ?? ''
   const needsReview = Boolean(snapshot && message && draft.reviewed !== fingerprint)
-  const [pendingDiffs, setPendingDiffs] = useState<Record<string, string>>({})
-  const onDiffPending = useCallback((root: string, file: string, pending: boolean) => {
-    setPendingDiffs((prev) => {
-      const next = { ...prev }
-      if (pending) {
-        next[root] = file
-      } else {
-        delete next[root]
-      }
-      return next
-    })
-  }, [])
+  const { pendingDiffs, onDiffPending } = useTaskFolderDiffs()
   const previewPending = plan.some(({ repo, paths }) => paths.includes(pendingDiffs[repo.rootPath]))
   const commitDisabled =
     previewPending || blocked || !!warning || needsReview || !message.trim() || !plan.length
@@ -142,14 +139,15 @@ export function TaskFolderUnifiedSourceControl({
     const jobs = committing
       ? plan
       : (single ? [single] : pushTargets).map((repo) => ({ repo, paths: [] }))
-    const remaining = jobs.reduce(
-      (failure, { repo }) => dropRepoActionFailure(failure, repo.rootPath),
-      actionFailure
+    const remaining = clearRetriedFailures(
+      actionFailures,
+      action,
+      jobs.map((job) => job.repo.rootPath)
     )
-    session.setState({ running: action, actionFailure: remaining })
+    session.setState({ running: action, actionFailures: remaining })
     const succeeded: string[] = []
     const errors: TaskFolderRepoActionFailure[] = []
-    try {
+    const execute = async (): Promise<void> => {
       for (const { repo, paths } of jobs) {
         try {
           if (committing) {
@@ -192,23 +190,23 @@ export function TaskFolderUnifiedSourceControl({
       }
       if (errors.length) {
         const next = { action, commitMessage: message.trim(), repositories: errors }
-        session.setState((prev) => recordActionFailure(prev.scope, next, prev.actionFailure))
+        session.setState((prev) => recordActionFailure(prev.scope, next, prev.actionFailures))
       }
-    } finally {
-      session.setState({ running: null })
     }
+    await execute().finally(() => session.setState({ running: null }))
   }
 
   const onAnchor = scope === anchorCheckoutPath && targets.length > 0 && !targets[0]?.error
-  const recoveryNotice = (
+  const recoveryNotice = actionFailures.map((actionFailure) => (
     <TaskFolderRecoveryNotice
+      key={actionFailure.action}
       failure={actionFailure}
       scope={scope}
       taskFolderRoot={taskFolderRoot}
       recoveryAi={recoveryAi}
       className={onAnchor ? 'px-3 pb-2' : undefined}
     />
-  )
+  ))
 
   if (anchorContent && failure && snapshot === null) {
     return (

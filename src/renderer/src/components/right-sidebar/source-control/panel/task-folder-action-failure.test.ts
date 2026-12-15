@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { expect, it } from 'vitest'
 import type { MultiRepoFileChange } from '../../../../../../shared/project/source-control/multi-repo-source-control-types'
 import {
-  dropRepoActionFailure,
+  clearRetriedFailures,
+  recordActionFailure,
   projectTaskFolderActionFailure,
   repoActionFailure,
   type TaskFolderActionFailure
@@ -48,12 +49,17 @@ it('scrubs embedded URL credentials before retaining hook output or preparing re
   )
 })
 
-describe('dropRepoActionFailure', () => {
-  it('clears only the retried repository', () => {
-    expect(
-      dropRepoActionFailure(twoCommitFailures, APP)?.repositories.map((r) => r.rootPath)
-    ).toEqual([API])
-    expect(dropRepoActionFailure(failure('commit', [repo('app', 'x')]), APP)).toBeNull()
-    expect(dropRepoActionFailure(null, APP)).toBeNull()
-  })
+it('retains other repositories and other operations when retrying one failure', () => {
+  const push = failure('push', [repo('app', 'rejected')])
+  const { actionFailures } = recordActionFailure('all', push, [twoCommitFailures])
+  const remaining = clearRetriedFailures(actionFailures, 'commit', [APP])
+  expect(
+    remaining.map((item) => [item.action, item.repositories.map((entry) => entry.rootPath)])
+  ).toEqual([
+    ['push', [APP]],
+    ['commit', [API]]
+  ])
+  expect(clearRetriedFailures(remaining, 'push', [APP]).map((item) => item.action)).toEqual([
+    'commit'
+  ])
 })

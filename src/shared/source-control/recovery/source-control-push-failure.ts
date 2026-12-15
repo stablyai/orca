@@ -67,7 +67,10 @@ export function isPushHookFailure(raw: string): boolean {
     return false
   }
 
-  if (REMOTE_PUSH_EXCLUSION_PATTERN.test(normalized)) {
+  if (
+    /^\s*!\s+\[(?:remote )?rejected\]/im.test(normalized) ||
+    REMOTE_PUSH_EXCLUSION_PATTERN.test(normalized)
+  ) {
     return false
   }
 

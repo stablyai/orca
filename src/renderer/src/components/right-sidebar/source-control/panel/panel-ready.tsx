@@ -220,7 +220,15 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
               anchorContent={
                 <SourceControlPanelContent {...props} fileListHeader={fileListHeader} />
               }
-              anchorActionInFlight={props.model.isCommitting || props.model.isRemoteOperationActive}
+              anchorActionInFlight={
+                props.model.isCommitting
+                  ? 'commit'
+                  : props.model.inFlightRemoteOpKind === 'push' ||
+                      props.model.inFlightRemoteOpKind === 'publish' ||
+                      props.model.inFlightRemoteOpKind === 'force_push'
+                    ? 'push'
+                    : undefined
+              }
               recoveryAi={props.model}
             />
           ) : (

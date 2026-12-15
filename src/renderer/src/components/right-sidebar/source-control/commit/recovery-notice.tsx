@@ -305,12 +305,14 @@ export function SourceControlRecoveryNotice({
       </div>
       {hasDetails ? (
         <Dialog key={worktreeKey} open={dialogOpen} onOpenChange={setDialogOpen}>
-          <DialogContent className="flex max-h-[85vh] flex-col overflow-y-auto scrollbar-sleek sm:max-w-2xl">
+          <DialogContent className="flex max-h-[85vh] flex-col overflow-y-auto sm:max-w-2xl">
             <DialogHeader>
               <DialogTitle>{detailsTitle}</DialogTitle>
-              <DialogDescription className="max-h-24 overflow-auto scrollbar-sleek whitespace-pre-line wrap-anywhere">
-                {summary}
-              </DialogDescription>
+              <div className="max-h-24 overflow-auto scrollbar-sleek">
+                <DialogDescription className="whitespace-pre-line wrap-anywhere">
+                  {summary}
+                </DialogDescription>
+              </div>
             </DialogHeader>
             <pre className="min-h-16 max-h-[60vh] flex-auto overflow-auto rounded-md border border-border bg-muted/40 p-3 font-mono text-xs whitespace-pre-wrap text-foreground scrollbar-sleek">
               {detailText}
