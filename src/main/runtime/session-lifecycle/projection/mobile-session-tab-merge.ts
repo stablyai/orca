@@ -196,7 +196,9 @@ export function mergeMobileSessionTabGroups(
             ? null
             : (keptActive ??
               (activeParentId && tabOrder.includes(activeParentId) ? activeParentId : null) ??
-              (group.activeTabId ? tabOrder[0] : null) ??
+              (group.activeTabId
+                ? (tabOrder.find((id) => selectableTabIds.has(id)) ?? tabOrder[0])
+                : null) ??
               null)
       }
     })
