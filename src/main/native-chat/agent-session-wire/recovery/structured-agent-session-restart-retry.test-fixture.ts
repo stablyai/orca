@@ -28,7 +28,9 @@ export async function fleet(createRestartHarness: RestartHarnessFactory) {
   )
   expect(reservations.mock.calls.map(([ids]) => ids?.length)).toEqual([50, 50])
   restartResume.dispose()
-  expect((await Promise.all(results)).every((value) => value === true)).toBe(true)
+  for (const result of results) {
+    expect(await result).toBe(true)
+  }
   await vi.advanceTimersByTimeAsync(180_000)
   expect(attempts).toHaveLength(100)
 }
