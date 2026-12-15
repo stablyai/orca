@@ -3,6 +3,7 @@ import type { RefObject } from 'react'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { getFrontOpenDialog } from '@/lib/overlay-interaction/visible-overlay'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useAppStore } from '@/store'
 import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
 
@@ -11,7 +12,8 @@ import { keybindingMatchesAction } from '../../../../../shared/keybindings/match
 export function useImagePreviewCloseShortcut(
   close: () => void,
   open = true,
-  busy = false
+  busy = false,
+  { closeOnEscape = false }: { closeOnEscape?: boolean } = {}
 ): RefObject<HTMLDivElement | null> {
   const ref = useRef<HTMLDivElement>(null)
   const onClose = useEffectEvent(close)
@@ -21,16 +23,18 @@ export function useImagePreviewCloseShortcut(
     }
     const shortcutPlatform = getShortcutPlatform()
     const handleKeyDown = (event: KeyboardEvent): void => {
+      const isEscape = closeOnEscape && event.key === 'Escape'
       if (
         event.defaultPrevented ||
-        event.isComposing ||
-        !keybindingMatchesAction(
-          'tab.close',
-          event,
-          shortcutPlatform,
-          useAppStore.getState().keybindings,
-          { context: 'app' }
-        )
+        (!isEscape &&
+          (event.isComposing ||
+            !keybindingMatchesAction(
+              'tab.close',
+              event,
+              shortcutPlatform,
+              useAppStore.getState().keybindings,
+              { context: 'app' }
+            )))
       ) {
         return
       }
@@ -42,12 +46,12 @@ export function useImagePreviewCloseShortcut(
       }
       event.preventDefault()
       event.stopImmediatePropagation()
-      if (!busy && !event.repeat) {
+      if (!busy && !event.repeat && !(isEscape && isImeOwnedKeyboardEvent(event))) {
         onClose()
       }
     }
     addAppKeyListener('keydown', handleKeyDown, { first: true })
     return () => removeAppKeyListener('keydown', handleKeyDown)
-  }, [busy, open])
+  }, [busy, closeOnEscape, open])
   return ref
 }
