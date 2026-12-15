@@ -9,11 +9,10 @@ import {
   resolveWorkerStartReadinessTimeoutMs
 } from '../../../shared/orchestration/orchestration-timing-budgets'
 import { MAX_TIMER_DELAY_MS } from '../../../shared/concurrency/timer-delay'
+import { WORKSPACE_SLEEP_REQUEST_TIMEOUT_MS } from '../../../shared/workspace/lifecycle/workspace-sleep'
 import { RuntimeClientError } from './types'
 
 const LONG_POLL_CLIENT_GRACE_MS = 10_000
-// The host also stops the workspace's chats, which can take up to two minutes.
-const WORKTREE_SLEEP_TIMEOUT_MS = 150_000
 
 /** Give server-side waits time to finish before the client transport times out. */
 export function resolveRuntimeMethodTimeoutMs(
@@ -85,7 +84,7 @@ export function workspaceMutationTimeoutMs(method: string, params: unknown): num
     return WORKTREE_SET_TIMEOUT_MS
   }
   if (method === 'worktree.sleep') {
-    return WORKTREE_SLEEP_TIMEOUT_MS
+    return WORKSPACE_SLEEP_REQUEST_TIMEOUT_MS
   }
   return 0
 }

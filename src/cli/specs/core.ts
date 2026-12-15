@@ -82,7 +82,7 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     usage: 'orca worktree sleep --worktree <selector> [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'worktree'],
     notes: [
-      'Runs on the host that owns the workspace and needs no open Orca window, so it also works on a paired server whose screen is locked.',
+      'Needs no open Orca window, so it also works on a paired server whose screen is locked; use --environment to reach that server.',
       'Sleeping agents resume when the workspace is opened again.'
     ],
     examples: [
