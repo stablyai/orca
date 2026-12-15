@@ -16,11 +16,11 @@ const OPEN_NOFOLLOW = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0)
 export const normalizeHomePath = (p: string, platform: NodeJS.Platform): string =>
   platform === 'win32' ? resolve(p).toLowerCase() : resolve(p)
 
-export type SessionFileIdentity = { dev: number; ino: number }
+export type SessionFileIdentity = { dev: bigint; ino: bigint }
 
 function sameSessionFileIdentity(left: SessionFileIdentity, right: SessionFileIdentity): boolean {
   // Without inode numbers (Windows) the identity cannot be confirmed; refuse rather than guess.
-  return left.ino !== 0 && right.ino !== 0 && left.dev === right.dev && left.ino === right.ino
+  return left.ino !== 0n && right.ino !== 0n && left.dev === right.dev && left.ino === right.ino
 }
 
 async function readRegularFileBounded(
@@ -28,7 +28,7 @@ async function readRegularFileBounded(
 ): Promise<{ text: string; mtimeMs: number; identity: SessionFileIdentity } | null> {
   let handle: Awaited<ReturnType<typeof open>> | null = null
   try {
-    const pre = await lstat(filePath)
+    const pre = await lstat(filePath, { bigint: true })
     if (
       pre.isSymbolicLink() ||
       !pre.isFile() ||
@@ -38,7 +38,7 @@ async function readRegularFileBounded(
       return null
     }
     handle = await open(filePath, OPEN_NOFOLLOW)
-    const st = await handle.stat()
+    const st = await handle.stat({ bigint: true })
     if (!st.isFile() || st.size <= 0 || st.size >= MAX_SESSION_FILE_BYTES) {
       return null
     }
@@ -70,7 +70,7 @@ export async function sessionFileStillMatchesIdentity(
   expected: SessionFileIdentity
 ): Promise<boolean> {
   try {
-    const now = await lstat(filePath)
+    const now = await lstat(filePath, { bigint: true })
     return (
       !now.isSymbolicLink() &&
       now.isFile() &&
