@@ -215,7 +215,7 @@ export function PetOverlay(): React.JSX.Element {
   const baseAnimation = usePetBaseAnimation()
   const dropped = usePetOverlayPosition(size)
   const { preferredPosition } = dropped
-  const { perchRect, walkAnimation, pointer } = usePetPerchedPointer({
+  const { walkAnimation, pointer, spriteRef } = usePetPerchedPointer({
     size,
     baseAnimation,
     dropped,
@@ -250,10 +250,9 @@ export function PetOverlay(): React.JSX.Element {
         height: size
       }}
     >
-      <div
-        className={`pointer-events-none flex size-full ${perchRect ? 'items-end justify-center' : 'items-center justify-end'}`}
-      >
+      <div className="pointer-events-none flex size-full items-center justify-end">
         <div
+          ref={spriteRef}
           {...handlers}
           className="pointer-events-auto flex h-fit w-fit select-none"
           style={{

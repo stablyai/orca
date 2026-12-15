@@ -34,21 +34,28 @@ export function composerStackPerchEdge(
   }
 }
 
-/** Horizontal room the pet can walk: the edge minus its own width, never negative. */
-export function petPerchTrackWidth(rect: PetPerchRect, size: number): number {
-  return Math.max(0, rect.width - size)
+/** The pet's drawn box inside its `size` square overlay, which keeps it right-aligned and vertically centred. */
+export type PetSpriteBox = { width: number; height: number }
+
+/** Horizontal room the sprite can walk: the edge minus the sprite's width, never negative. */
+export function petPerchTrackWidth(rect: PetPerchRect, sprite: PetSpriteBox): number {
+  return Math.max(0, rect.width - sprite.width)
 }
 
-/** Top-left of the `size` square standing on `rect`'s top edge at fraction `t`, kept inside the edge and the viewport top. */
+/** Top-left of the `size` overlay that stands `sprite` on `rect`'s top edge at fraction `t`, inside the edge's width
+ *  and with the sprite below the viewport top. The overlay keeps its usual alignment, so leaving the perch moves no pixel. */
 export function petPerchPosition(
   rect: PetPerchRect,
   size: number,
+  sprite: PetSpriteBox,
   t: number
 ): { x: number; y: number } {
   const clampedT = Math.min(1, Math.max(0, t))
+  const spriteLeft = rect.left + clampedT * petPerchTrackWidth(rect, sprite)
+  const spriteTop = Math.max(0, rect.top - sprite.height)
   return {
-    x: rect.left + clampedT * petPerchTrackWidth(rect, size),
-    y: Math.max(0, rect.top - size)
+    x: spriteLeft - (size - sprite.width),
+    y: spriteTop - (size - sprite.height) / 2
   }
 }
 

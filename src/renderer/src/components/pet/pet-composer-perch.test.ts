@@ -13,15 +13,32 @@ import {
 const rect = { left: 100, top: 500, width: 400 }
 
 describe('petPerchPosition', () => {
-  it('stands the pet on the top edge and keeps it inside the composer width', () => {
-    expect(petPerchPosition(rect, 80, 0)).toEqual({ x: 100, y: 420 })
-    expect(petPerchPosition(rect, 80, 1)).toEqual({ x: 420, y: 420 })
-    expect(petPerchPosition(rect, 80, 2)).toEqual({ x: 420, y: 420 })
-    expect(petPerchPosition(rect, 80, -1)).toEqual({ x: 100, y: 420 })
+  const size = 80
+  const sprite = { width: 40, height: 60 }
+  // The overlay always right-aligns and vertically centres the sprite, perched or not.
+  const spriteBoxAt = (t: number) => {
+    const overlay = petPerchPosition(rect, size, sprite, t)
+    return {
+      left: overlay.x + size - sprite.width,
+      top: overlay.y + (size - sprite.height) / 2
+    }
+  }
+
+  it('stands the sprite on the top edge and keeps it inside the composer width', () => {
+    for (const t of [0, 0.5, 1]) {
+      expect(spriteBoxAt(t).top + sprite.height).toBe(rect.top)
+    }
+    expect(spriteBoxAt(0).left).toBe(rect.left)
+    expect(spriteBoxAt(1).left + sprite.width).toBe(rect.left + rect.width)
+    expect(spriteBoxAt(2)).toEqual(spriteBoxAt(1))
+    expect(spriteBoxAt(-1)).toEqual(spriteBoxAt(0))
   })
 
-  it('pins a pet wider than the composer to its left edge and below the viewport top', () => {
-    expect(petPerchPosition({ left: 10, top: 30, width: 50 }, 80, 1)).toEqual({ x: 10, y: 0 })
+  it('pins a sprite wider than the composer to its left edge and below the viewport top', () => {
+    const narrow = { left: 10, top: 30, width: 30 }
+    const overlay = petPerchPosition(narrow, size, sprite, 1)
+    expect(overlay.x + size - sprite.width).toBe(10)
+    expect(overlay.y + (size - sprite.height) / 2).toBe(0)
   })
 })
 
