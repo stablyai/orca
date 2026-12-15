@@ -1,4 +1,4 @@
-import { useAppStoreKeys2When } from '@/store/use-app-store-keys'
+import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import {
   getRepoExecutionHostId,
   parseExecutionHostId
@@ -12,11 +12,10 @@ export function useWslHostOffForRepo(
 ): boolean {
   const host = repo ? parseExecutionHostId(getRepoExecutionHostId(repo)) : null
   const environmentId = host?.kind === 'runtime' ? host.environmentId : ''
-  return useAppStoreKeys2When(
+  return useAppStoreFieldsWhen(
     environmentId !== '',
-    'runtimeEnvironments',
-    'wslHostStatuses',
-    (runtimeEnvironments, wslHostStatuses) =>
+    ['runtimeEnvironments', 'wslHostStatuses'],
+    ({ runtimeEnvironments, wslHostStatuses }) =>
       isWslHostOffForForge({ runtimeEnvironments, wslHostStatuses }, environmentId),
     false
   )

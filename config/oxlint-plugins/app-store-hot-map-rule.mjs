@@ -242,7 +242,7 @@ export function inspectWholeHotMapSelector(
     return declaration?.id.type === 'Identifier' ? declaration.init : null
   }
   const reports = new Map()
-  if (keyHookSpec) {
+  if (keyHookSpec && !keyHookSpec.fields) {
     const hotFieldByParamVar = new Map()
     for (let i = 0; i < keyHookSpec.keyIndices.length; i += 1) {
       const field = resolveStaticStringValue(

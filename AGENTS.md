@@ -12,6 +12,12 @@
 
 - **Tests are the exception.** Prove a change by running it (app via CDP screenshot, CLI, script), not by committing a test. Commit one only for logic where a silent regression is costly: parsers/codecs/round-trips, security boundaries (escaping, path traversal, auth, crypto), persistence/migrations/data loss, concurrency or state-machine invariants, cross-platform paths. It must call real code with minimal mocks, hardcode its expectations, and fail if the fix is reverted; prefer one invariant over many examples. Never test UI behavior ("button does X"), wiring/IPC glue, mock calls, copy, constants, or timing. Critical user flows belong in the golden E2E journeys (`tests/e2e/golden-journeys`), not unit tests. Delete low-value tests you touch instead of updating them. Perf contracts: `*.performance.test.*` only ([rules](./docs/agents-md-refs/test-antipatterns.md#perf-contracts)); more in [anti-patterns](./docs/agents-md-refs/test-antipatterns.md).
 
+# Renderer store
+
+- Subscribe through `@/store/use-app-store-keys`. Use `useAppStoreKey('activeTabId')` for one field and `useAppStoreEntry('notificationsMutedByWorktree', id)` for one record entry. A null ID pauses updates.
+- For joins, use `useAppStoreFields(['activeTabId', 'activeRepoId'], s => …)`. Keep selectors pure. Return stable values or wrap the selector in `useShallow` from `@/store/shallow`. Use the `When` variants for conditional subscriptions.
+- Use `appStoreActions` for commands. Keep `getState()` out of render and selectors. New wildcard subscriptions and whole hot-map selections are ratcheted in CI.
+
 # Design System
 
 All UI work — layout, color, typography, spacing, component selection, UX behavior — must follow [`docs/STYLEGUIDE.md`](./docs/STYLEGUIDE.md). Use the tokens defined in `src/renderer/src/assets/main.css` (the canonical source) and the shadcn primitives in `src/renderer/src/components/ui/`. Don't invent new color values, font sizes, or shadow tiers when a documented one already covers the role.

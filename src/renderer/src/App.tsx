@@ -53,7 +53,7 @@ import { AddToChatPointMenuHost } from './components/native-chat/selection-quote
 import { installActiveWorktreeRemovalSuccessor } from './lib/workspace/activation/active-worktree-removal-successor'
 import { isManagedAuthBlocked } from '../../shared/orca-profiles/orca-managed-auth-gate'
 import { ManagedSignInGate } from './components/orca-profiles/ManagedSignInGate'
-import { useAppStore } from './store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 
 // Local browser pages and the Space window have no event source on paired web clients.
 const desktop = !isWebClientLocation()
@@ -77,13 +77,15 @@ function PersistedUIWriter(): null {
 
 function App(): React.JSX.Element {
   const layout = useAppChromeLayout()
-  const tilingWindowMode = useAppStore(
-    (s) => supportsLinuxTilingWindowMode && s.settings?.linuxTilingWindowMode === true
+  const tilingWindowMode = useAppStoreKey(
+    'settings',
+    (settings) => supportsLinuxTilingWindowMode && settings?.linuxTilingWindowMode === true
   )
-  const managedAuthBlocked = useAppStore(
-    (s) =>
-      isManagedAuthBlocked(s.orcaProfileAuthStatus) ||
-      (window.api.orcaProfiles?.initialManagedDevice === true && s.orcaProfileAuthStatus === null)
+  const managedAuthBlocked = useAppStoreKey(
+    'orcaProfileAuthStatus',
+    (orcaProfileAuthStatus) =>
+      isManagedAuthBlocked(orcaProfileAuthStatus) ||
+      (window.api.orcaProfiles?.initialManagedDevice === true && orcaProfileAuthStatus === null)
   )
   const nativeControls = useWindowControlsOverlay()
   // A native overlay was fixed at window creation; tiling's close-only chrome applies to frameless windows only.

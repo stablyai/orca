@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useLiveRuntimePaneTitlesRecord } from '@/store/keyed-subscriptions/use-keyed-store-hooks'
 import { useDaemonActions } from '../../shared/useDaemonActions'
 import type { UnifiedSessionRow } from './workspace-attribution/resource-usage-merge-types'
@@ -37,19 +38,20 @@ const POLL_MS = 2_000
 
 export function useResourceUsageStatusController() {
   const t = useTranslate()
-  const snapshot = useAppStore((s) => s.memorySnapshot)
-  const memorySnapshotError = useAppStore((s) => s.memorySnapshotError)
-  const workspaceSessionReady = useAppStore((s) => s.workspaceSessionReady)
-  const setActiveView = appStoreActions.setActiveView
-  const openModal = appStoreActions.openModal
-  const openSpacePage = appStoreActions.openSpacePage
-  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
-  const activeView = useAppStore((s) => s.activeView)
-  const workspaceSpaceScannedAt = useAppStore((s) => s.workspaceSpaceAnalysis?.scannedAt ?? null)
-  const workspaceSpaceScanning = useAppStore((s) => s.workspaceSpaceScanning)
+  const snapshot = useAppStoreKey('memorySnapshot')
+  const memorySnapshotError = useAppStoreKey('memorySnapshotError')
+  const workspaceSessionReady = useAppStoreKey('workspaceSessionReady')
+  const { setActiveView, openModal } = appStoreActions
+  const { openSpacePage, recordFeatureInteraction } = appStoreActions
+  const activeView = useAppStoreKey('activeView')
+  const workspaceSpaceScannedAt = useAppStoreKey(
+    'workspaceSpaceAnalysis',
+    (s) => s?.scannedAt ?? null
+  )
+  const workspaceSpaceScanning = useAppStoreKey('workspaceSpaceScanning')
 
   const [open, setOpen] = useState(false)
-  const activeWorktreeId = useAppStore((s) => (open ? s.activeWorktreeId : null))
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId', (s) => (open ? s : null))
   const [selectedTab, setSelectedTabState] = useState(lastSelectedResourceTab)
   useEffect(() => (open ? trackResourceManagerOpen() : undefined), [open])
   const setSelectedTab = (tab: string): void => {
@@ -130,7 +132,7 @@ export function useResourceUsageStatusController() {
   const deferredSshSessionIdsByTabId = useAppStore((s) =>
     openSlices.getResourceUsageDeferredSshSessionIdsByTabId(s, tabActive)
   )
-  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const runtimeEnvironmentIds = useMemo(
     () =>
       collectRuntimeResourceEnvironmentIds([

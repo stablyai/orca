@@ -9,7 +9,10 @@ import {
 import { liveEntryWorktreeId } from '../activity/worktree-agent-live-index-patch'
 import { createFreshnessDeadlines, forEachPaneDisplayer } from './worktree-card-slot-pane-index'
 import { selectWorktreeAgentOrchestrationIndex } from '../activity/worktree-agent-orchestration-index'
-import { worktreeAgentProjectionInputs } from '../activity/worktree-agent-rows-projection'
+import {
+  worktreeAgentProjectionInputs,
+  type LineageState
+} from '../activity/worktree-agent-rows-projection'
 import { structuredAgentSessionOwnerInputs } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import {
@@ -80,7 +83,7 @@ function takeLiveChanges(live: AppState['agentStatusByPaneKey']): Set<string> | 
   return taken
 }
 
-export function slotSnapshot(state: AppState): SlotSnapshot {
+export function slotSnapshot(state: LineageState): SlotSnapshot {
   const inputs = worktreeAgentProjectionInputs(state)
   if (!current || !sameInputs(inputs, current.inputs)) {
     const previous = current
@@ -185,7 +188,7 @@ function addChangedCatalogWorkspaces(
  * Chats without a stamped host resolve their owner from the workspace catalog and selection
  * (to disambiguate same-ID twins); only their workspaces can change when those inputs do.
  */
-function addUnstampedChatWorkspaces(result: Set<string>, state: AppState): void {
+function addUnstampedChatWorkspaces(result: Set<string>, state: LineageState): void {
   for (const tab of getStructuredAgentSessionTabsByPaneKey(state.unifiedTabsByWorktree).values()) {
     if (!tab.executionHostId) {
       result.add(tab.worktreeId)
@@ -220,7 +223,7 @@ function addChangedOrchestrationWorkspaces(
  * owner the live bucket assigns it, so ownership is never re-derived with separate rules.
  */
 function changedBetween(
-  state: AppState,
+  state: LineageState,
   before: SlotSnapshot,
   after: SlotSnapshot
 ): Set<string> | null {

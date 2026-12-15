@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
 import { resolveWorktreeGitCopyNow } from '@/lib/workspace/ownership/worktree-git-copy'
 import { getRuntimeGitStatus } from '@/runtime/source-control/git/runtime-git-status-client'
@@ -40,17 +41,21 @@ export function useWorkspaceCopyStatus({
   refreshOnOpen: boolean
 }): WorkspaceCopyStatus {
   const owner = useAppStore((state) => copyOwnsStatusSlot(state, worktreeId, hostId))
-  const head = useAppStore((state) =>
-    owner ? state.gitStatusHeadByWorktree?.[worktreeId] : undefined
+  const head = useAppStoreKey('gitStatusHeadByWorktree', (gitStatusHeadByWorktree) =>
+    owner ? gitStatusHeadByWorktree?.[worktreeId] : undefined
   )
-  const slotReadError = useAppStore((state) =>
-    owner ? state.gitStatusReadErrorByWorktree?.[worktreeId] : undefined
+  const slotReadError = useAppStoreKey(
+    'gitStatusReadErrorByWorktree',
+    (gitStatusReadErrorByWorktree) =>
+      owner ? gitStatusReadErrorByWorktree?.[worktreeId] : undefined
   )
-  const slotConflict = useAppStore((state) =>
-    owner ? state.gitConflictOperationByWorktree[worktreeId] : undefined
+  const slotConflict = useAppStoreKey(
+    'gitConflictOperationByWorktree',
+    (gitConflictOperationByWorktree) =>
+      owner ? gitConflictOperationByWorktree[worktreeId] : undefined
   )
-  const slotEntries = useAppStore((state) =>
-    owner ? state.gitStatusByWorktree[worktreeId] : undefined
+  const slotEntries = useAppStoreKey('gitStatusByWorktree', (gitStatusByWorktree) =>
+    owner ? gitStatusByWorktree[worktreeId] : undefined
   )
   const [read, setRead] = useState<PrivateRead | null>(null)
   // Selecting a copy doesn't clear the slots, so on becoming owner they may still hold the twin's

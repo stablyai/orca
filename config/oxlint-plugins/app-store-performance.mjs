@@ -10,6 +10,7 @@ import { createNoFullStateSpreadInSetRule } from './app-store-full-spread-rule.m
 import { inspectWholeHotMapSelector } from './app-store-hot-map-rule.mjs'
 import {
   createPreferKeyScopedSelectorRule,
+  noWildcardSubscriptionRule,
   isExplicitObjectIs,
   isNullishExpression,
   isStoreKeyHooksSource,
@@ -440,6 +441,43 @@ function noIdentitySelectorRule(sourceCode, filename) {
   )
 }
 
+// A store read outside the selected values can change without waking the selector.
+function noHiddenSelectorReadRule(sourceCode, filename) {
+  const reads = []
+  const rule = deferredSelectorRule(sourceCode, filename, ({ keyHookSpec, selector }) => {
+    if (!keyHookSpec || !selector) {
+      return null
+    }
+    return reads
+      .filter((read) => read.range[0] >= selector.range[0] && read.range[1] <= selector.range[1])
+      .map((node) => ({
+        node,
+        message:
+          'Read store data through the declared selector inputs. Move imperative reads and actions to event handlers.'
+      }))
+  })
+  return {
+    ...rule,
+    CallExpression(node) {
+      rule.CallExpression(node)
+      const callee = unwrapExpression(node.callee)
+      if (
+        callee?.type === 'Identifier' &&
+        /^(?:getAppStoreState|readAppStoreState)$/.test(callee.name)
+      ) {
+        reads.push(node)
+      }
+      if (callee?.type !== 'MemberExpression') {
+        return
+      }
+      const name = callee.computed ? callee.property.value : callee.property.name
+      if (name === 'getState' || name === 'setState' || callee.object.name === 'appStoreActions') {
+        reads.push(node)
+      }
+    }
+  }
+}
+
 function noFreshSelectorResultRule(sourceCode, filename) {
   return deferredSelectorRule(
     sourceCode,
@@ -555,6 +593,8 @@ function bindContext(createVisitors) {
 export default {
   meta: { name: 'app-store-performance' },
   rules: {
+    'no-hidden-selector-read': { create: bindContext(noHiddenSelectorReadRule) },
+    'no-wildcard-subscription': { create: noWildcardSubscriptionRule },
     'require-selector': { create: bindContext(requireSelectorRule) },
     'no-identity-selector': { create: bindContext(noIdentitySelectorRule) },
     'no-fresh-selector-result': { create: bindContext(noFreshSelectorResultRule) },

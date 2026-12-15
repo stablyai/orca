@@ -1,7 +1,7 @@
 import { ExternalLink, Github, Gitlab, Terminal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   IntegrationCardDetails,
   IntegrationCardShell
@@ -56,7 +56,7 @@ function ProviderAccountScopeDetails({
   children?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   // Why the preflight host: the status badge comes from it, which may be the open workspace's server.
   const accountScope = usePreflightHostScope(
     host,

@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import TabBar from '../../tab-bar/TabBar'
 import { TabGroupStripActions } from './TabGroupStripActions'
 import { TabWindowStripChips } from './TabWindowStripChips'
@@ -55,8 +55,8 @@ export function TabGroupHeaderStrip({
   trailing,
   hoveredTabInsertion
 }: TabGroupHeaderStripProps): React.JSX.Element {
-  const rightSidebarOpen = useAppStore((state) => state.rightSidebarOpen)
-  const sidebarOpen = useAppStore((state) => state.sidebarOpen)
+  const rightSidebarOpen = useAppStoreKey('rightSidebarOpen')
+  const sidebarOpen = useAppStoreKey('sidebarOpen')
   const reserveRightTitlebarSpace = reserveClosedExplorerToggleSpace && !rightSidebarOpen
   const model = useTabGroupWorkspaceModel({ groupId, worktreeId })
   const {
@@ -69,11 +69,11 @@ export function TabGroupHeaderStrip({
     terminalTabs
   } = model
   // Why: one strip owns the worktree's client-hosted rows, or every split repeats them.
-  const ownsClientHostedRows = useAppStore(
-    (state) =>
-      resolveClientHostedBrowserRowStripGroupId(
-        state.groupsByWorktree[worktreeId] ?? EMPTY_GROUPS
-      ) === groupId
+  const ownsClientHostedRows = useAppStoreKey(
+    'groupsByWorktree',
+    (groupsByWorktree) =>
+      resolveClientHostedBrowserRowStripGroupId(groupsByWorktree[worktreeId] ?? EMPTY_GROUPS) ===
+      groupId
   )
   const worktreeClientHostedRows = useClientHostedBrowserRows(worktreeId)
   const clientHostedRows = ownsClientHostedRows

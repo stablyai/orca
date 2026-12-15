@@ -3,6 +3,7 @@ import { useMountedRef } from '@/hooks/useMountedRef'
 import { getLocalPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import { localPreflightContextKey } from '@/runtime/hosts/preflight/local-preflight-context-key'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getPreflightIntegrationStatuses } from './integrations-pane-status'
 import type { PreflightStatusHost } from '@/store/slices/preflight/preflight'
 import type {
@@ -58,13 +59,13 @@ export type PreflightCardStatuses = {
 export function usePreflightCardStatuses(
   provider: PreflightRefreshProvider
 ): PreflightCardStatuses {
-  const preflightStatus = useAppStore((s) => s.preflightStatus)
-  const preflightStatusChecked = useAppStore((s) => s.preflightStatusChecked)
-  const preflightStatusContextKey = useAppStore((s) => s.preflightStatusContextKey)
-  const preflightStatusError = useAppStore((s) => s.preflightStatusError)
-  const preflightStatusLoading = useAppStore((s) => s.preflightStatusLoading)
+  const preflightStatus = useAppStoreKey('preflightStatus')
+  const preflightStatusChecked = useAppStoreKey('preflightStatusChecked')
+  const preflightStatusContextKey = useAppStoreKey('preflightStatusContextKey')
+  const preflightStatusError = useAppStoreKey('preflightStatusError')
+  const preflightStatusLoading = useAppStoreKey('preflightStatusLoading')
   const refreshPreflightStatus = appStoreActions.refreshPreflightStatus
-  const preflightStatusHost = useAppStore((s) => s.preflightStatusHost)
+  const preflightStatusHost = useAppStoreKey('preflightStatusHost')
   const expectedPreflightContextKey = useAppStore((s) =>
     localPreflightContextKey(getLocalPreflightContext(s))
   )

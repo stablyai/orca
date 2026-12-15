@@ -1,6 +1,7 @@
 // @protected-copy scope=file
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
 import type {
   BrowserAnnotationIntent,
@@ -72,10 +73,9 @@ export function useBrowserPageAnnotationSend({
   canSendBrowserAnnotations: () => boolean
   activeGroupId: string | undefined
 } {
-  const browserAnnotations = useAppStore(
-    (s) => s.browserAnnotationsByPageId[browserTabId] ?? EMPTY_BROWSER_ANNOTATIONS
-  )
-  const activeGroupId = useAppStore((s) => s.activeGroupIdByWorktree[worktreeId])
+  const browserAnnotations =
+    useAppStoreEntry('browserAnnotationsByPageId', browserTabId) ?? EMPTY_BROWSER_ANNOTATIONS
+  const activeGroupId = useAppStoreEntry('activeGroupIdByWorktree', worktreeId)
   const browserAnnotationsRef = useRef(browserAnnotations)
   const [browserAnnotationsCopied, setBrowserAnnotationsCopied] = useState(false)
   const annotationCopyTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -103,15 +103,16 @@ export function useBrowserPageAnnotationSend({
       }),
     [sendableAnnotations, includePageDetails]
   )
-  const openAgentSendPopoverTargetMode = appStoreActions.openAgentSendPopoverTargetMode
-  const closeAgentSendPopoverTargetMode = appStoreActions.closeAgentSendPopoverTargetMode
-  const activeAgentSendTargetModeId = useAppStore((s) => s.agentSendPopoverTargetMode?.id ?? null)
+  const { openAgentSendPopoverTargetMode, closeAgentSendPopoverTargetMode } = appStoreActions
+  const activeAgentSendTargetModeId = useAppStoreKey(
+    'agentSendPopoverTargetMode',
+    (s) => s?.id ?? null
+  )
   const annotationBannerSendModeId = `browser-annotations:${browserTabId}:banner`
   const annotationTraySendModeId = `browser-annotations:${browserTabId}:tray`
   const annotationBannerSendOpen = activeAgentSendTargetModeId === annotationBannerSendModeId
   const annotationTraySendOpen = activeAgentSendTargetModeId === annotationTraySendModeId
-  const deleteBrowserPageAnnotation = appStoreActions.deleteBrowserPageAnnotation
-  const updateBrowserPageAnnotation = appStoreActions.updateBrowserPageAnnotation
+  const { deleteBrowserPageAnnotation, updateBrowserPageAnnotation } = appStoreActions
   const clearBrowserPageAnnotations = appStoreActions.clearBrowserPageAnnotations
   const removeDeliveredBrowserPageAnnotations =
     appStoreActions.removeDeliveredBrowserPageAnnotations

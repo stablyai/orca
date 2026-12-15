@@ -12,6 +12,7 @@ import {
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-host-status-entry'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   LOCAL_EXECUTION_HOST_ID,
   isUnresolvedOwnerHostId,
@@ -99,7 +100,7 @@ export function selectUsageMachineLabel(
 }
 
 export function useUsageMachine(): UsageMachineView {
-  const pickedHostId = useAppStore((s) => {
+  const pickedHostId = useAppStoreFields(['usageMachine', 'runtimeEnvironments'], (s) => {
     const saved = s.usageMachine
     if (!saved || saved === LOCAL_EXECUTION_HOST_ID) {
       return saved
@@ -120,12 +121,16 @@ export function useUsageMachine(): UsageMachineView {
     return hostId && !isUnresolvedOwnerHostId(hostId) ? hostId : null
   })
   const shownHostId = pickedHostId ?? followHostId
-  const hasOtherMachines = useAppStore((s) => s.runtimeEnvironments.length > 0)
-  const needsHostname = useAppStore(
-    (s) =>
+  const hasOtherMachines = useAppStoreKey(
+    'runtimeEnvironments',
+    (runtimeEnvironments) => runtimeEnvironments.length > 0
+  )
+  const needsHostname = useAppStoreKey(
+    'settings',
+    (settings) =>
       (hasOtherMachines || pickedHostId !== null) &&
-      !s.settings?.machineName?.trim() &&
-      !getHostSettingOverride(s.settings, LOCAL_EXECUTION_HOST_ID, 'displayLabel')
+      !settings?.machineName?.trim() &&
+      !getHostSettingOverride(settings, LOCAL_EXECUTION_HOST_ID, 'displayLabel')
   )
   const localHostname = useLocalHostname(needsHostname)
   const followLabel = useAppStore((s) =>
@@ -145,13 +150,15 @@ export function useUsageMachineOptions(
   pickedHostId: ExecutionHostId | null,
   followHostId: ExecutionHostId | null = null
 ): UsageMachineOption[] {
-  const environmentIds = useAppStore(
+  const environmentIds = useAppStoreFields(
+    ['runtimeEnvironments'],
     useShallow((s) => s.runtimeEnvironments.map((environment) => environment.id))
   )
-  const needsHostname = useAppStore(
-    (s) =>
-      !s.settings?.machineName?.trim() &&
-      !getHostSettingOverride(s.settings, LOCAL_EXECUTION_HOST_ID, 'displayLabel')
+  const needsHostname = useAppStoreKey(
+    'settings',
+    (settings) =>
+      !settings?.machineName?.trim() &&
+      !getHostSettingOverride(settings, LOCAL_EXECUTION_HOST_ID, 'displayLabel')
   )
   const localHostname = useLocalHostname(needsHostname)
   const hostIds = useMemo<ExecutionHostId[]>(

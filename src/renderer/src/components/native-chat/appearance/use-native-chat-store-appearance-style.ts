@@ -1,7 +1,7 @@
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { useState } from 'react'
 import { useShallow, shallow } from '@/store/shallow'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import {
   selectNativeChatAppearanceSettings,
   useNativeChatAppearanceStyle
@@ -37,7 +37,8 @@ export function useNativeChatStoreAppearanceStyle(
   measuredColumnWidthPx?: number | null,
   enabled = true
 ) {
-  const live = useAppStore(
+  const live = useAppStoreFields(
+    ['settings', 'nativeChatFontSize'],
     useShallow((state) =>
       enabled ? readStoreAppearance(state.settings, state.nativeChatFontSize) : null
     )

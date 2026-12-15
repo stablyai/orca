@@ -125,7 +125,7 @@ export function useLocal() {
     expect(storeGood).toEqual([])
   })
 
-  it('flags trivial 1-to-3-key useAppStore selectors via prefer-key-scoped-selector without flagging helper/layout/multi-key selectors', () => {
+  it('scopes static useAppStore selectors of any arity while preserving opaque helper reads', () => {
     const diagnostics = lintSnippet(
       'src/renderer/src/components/sidebar/workspace-card/sample-card.tsx',
       `
@@ -144,13 +144,15 @@ export function Card({ id }: { id: string }) {
 
   const okHelper = useAppStore(selectMany)
   const okEscaped = useAppStore((s) => selectMany(s))
-  const okFourKeys = useAppStore((s) => s.a + s.b + s.c + s.d)
-  const okLayoutField = useAppStore((s) => s.tabsByWorktree[id]?.length ?? 0)
-  return [flagged1, flagged2, flagged3, flagged4, okHelper, okEscaped, okFourKeys, okLayoutField]
+  const flaggedFourKeys = useAppStore((s) => s.a + s.b + s.c + s.d)
+  const flaggedLayoutField = useAppStore((s) => s.tabsByWorktree[id]?.length ?? 0)
+  return [flagged1, flagged2, flagged3, flagged4, okHelper, okEscaped, flaggedFourKeys, flaggedLayoutField]
 }
 `
     )
     expect(diagnostics.map((d) => d.code)).toEqual([
+      'app-store-performance(prefer-key-scoped-selector)',
+      'app-store-performance(prefer-key-scoped-selector)',
       'app-store-performance(prefer-key-scoped-selector)',
       'app-store-performance(prefer-key-scoped-selector)',
       'app-store-performance(prefer-key-scoped-selector)',
