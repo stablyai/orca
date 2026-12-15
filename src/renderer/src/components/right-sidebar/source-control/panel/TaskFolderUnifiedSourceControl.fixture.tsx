@@ -5,6 +5,15 @@ import type { TaskFolderSourceControlRoute } from '@/runtime/source-control/git/
 import { i18n, loadRendererUiLanguage } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { TaskFolderUnifiedSourceControl } from './TaskFolderUnifiedSourceControl'
+import type { TaskFolderActionFailure } from './task-folder-action-failure'
+import {
+  actionFailure,
+  commitFailure,
+  RECOVERY_AI,
+  REJECTED_PUSH_OUTPUT,
+  TASK_ROOT
+} from './task-folder-failure-fixture-data'
+import { taskFolderReviewSession } from './task-folder-review-session'
 
 const FRAME_PADDING_PX = 32
 const NARROW_PANEL_WIDTH = 200
@@ -77,6 +86,8 @@ function buildFixture(options: {
   openDropdown?: boolean
   selectRepoName?: string
   excludeFirstRepo?: boolean
+  actionFailure?: TaskFolderActionFailure
+  openDetails?: boolean
 }) {
   const {
     panelWidth,
@@ -84,8 +95,11 @@ function buildFixture(options: {
     snapshot = makeSnapshot(),
     openDropdown = false,
     selectRepoName,
-    excludeFirstRepo = false
+    excludeFirstRepo = false,
+    actionFailure = null,
+    openDetails = false
   } = options
+  const session = taskFolderReviewSession(ROUTE, TASK_ROOT)
   const visibleMembers: readonly TaskFolderMemberCheckout[] = snapshot.repositories.map((repo) => ({
     memberId: repo.displayName,
     displayName: repo.displayName,
@@ -108,7 +122,9 @@ function buildFixture(options: {
         ...originalProjects,
         getMultiRepoStatus: async () => snapshot
       })
+      session.setState({ scope: 'all', actionFailure })
       return () => {
+        session.setState({ actionFailure: null })
         Reflect.set(window.api, 'projects', originalProjects)
         useAppStore.setState((state) => ({
           settings:
@@ -127,10 +143,11 @@ function buildFixture(options: {
       >
         <TaskFolderUnifiedSourceControl
           route={ROUTE}
-          taskFolderRoot="/home/dev/workspaces/demo-task"
+          taskFolderRoot={TASK_ROOT}
           members={visibleMembers}
           anchorCheckoutPath=""
           anchorContent={null}
+          recoveryAi={RECOVERY_AI}
         />
       </div>
     ),
@@ -231,6 +248,29 @@ function buildFixture(options: {
           )
         if (clipped.length > 0) {
           throw new Error(`Locale ${locale} clipped at ${panelWidth}px: ${clipped.join(', ')}`)
+        }
+      }
+
+      if (actionFailure) {
+        const notice = frame.querySelector<HTMLElement>(
+          `#task-folder-${actionFailure.action}-error`
+        )
+        if (!notice) {
+          throw new Error(`Expected the inline ${actionFailure.action} recovery notice`)
+        }
+        if (notice.getBoundingClientRect().height > 140) {
+          throw new Error('Recovery notice must stay compact')
+        }
+      }
+
+      if (openDetails) {
+        const details = Array.from(frame.querySelectorAll<HTMLButtonElement>('button')).find(
+          (button) => button.textContent === 'Details'
+        )
+        details?.click()
+        await new Promise((resolve) => setTimeout(resolve, 120))
+        if (!document.querySelector('[role="dialog"] pre')) {
+          throw new Error('Expected the failure details dialog')
         }
       }
 
@@ -337,4 +377,29 @@ export const narrowBatchZhHant = buildFixture({
   panelWidth: NARROW_PANEL_WIDTH,
   locale: 'zh-Hant',
   snapshot: makeSnapshot({ dirtyCount: 2 })
+})
+
+export const commitFailedOneRepoEn = buildFixture({
+  panelWidth: WIDE_PANEL_WIDTH,
+  snapshot: makeSnapshot({ dirtyCount: 2 }),
+  actionFailure: commitFailure(['acme-app'])
+})
+
+export const commitFailedTwoReposEn = buildFixture({
+  panelWidth: WIDE_PANEL_WIDTH,
+  snapshot: makeSnapshot({ dirtyCount: 2 }),
+  actionFailure: commitFailure(['acme-app', 'acme-api'])
+})
+
+export const commitFailedDetailsOpenEn = buildFixture({
+  panelWidth: WIDE_PANEL_WIDTH,
+  snapshot: makeSnapshot({ dirtyCount: 2 }),
+  actionFailure: commitFailure(['acme-app', 'acme-api']),
+  openDetails: true
+})
+
+export const pushFailedOneRepoEn = buildFixture({
+  panelWidth: WIDE_PANEL_WIDTH,
+  snapshot: makeSnapshot({ dirtyCount: 0 }),
+  actionFailure: actionFailure('push', ['acme-app'], [REJECTED_PUSH_OUTPUT])
 })
