@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import * as path from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { discardStagedChanges } from './discard-staged-changes'
 
 describe('discardStagedChanges', () => {
@@ -31,7 +31,24 @@ describe('discardStagedChanges', () => {
   })
 
   afterEach(async () => {
+    vi.unstubAllEnvs()
     await rm(repo, { recursive: true, force: true })
+  })
+
+  it('discards a staged edit in a subdirectory workspace with status.relativePaths=false', async () => {
+    vi.stubEnv('GIT_CONFIG_GLOBAL', path.join(repo, 'no-global-config'))
+    vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1')
+    await write('pkg/a.ts', 'one\n')
+    await write('pkg/b.ts', 'one\n')
+    commitAll()
+    git('config', 'status.relativePaths', 'false')
+    await write('pkg/b.ts', 'two\n')
+    git('add', 'pkg/b.ts')
+
+    await discardStagedChanges(path.join(repo, 'pkg'), ['b.ts'])
+
+    expect(status()).toBe('')
+    expect(await read('pkg/b.ts')).toBe('one\n')
   })
 
   it('only unstages a file that also has unstaged edits, keeping the working copy', async () => {

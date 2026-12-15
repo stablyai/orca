@@ -278,6 +278,20 @@ it('matches cwd-relative rows when the workspace is a repo subdirectory', async 
   ])
 })
 
+it('lists subdirectory rows relative to the workspace with status.relativePaths=false', async () => {
+  mkdirSync(join(repo, 'pkg'))
+  write('pkg/a.ts', 'one\n')
+  write('pkg/b.ts', 'one\n')
+  git('add', '-A')
+  git('commit', '--quiet', '-m', 'base')
+  git('config', 'status.relativePaths', 'false')
+  write('pkg/a.ts', 'two\n')
+
+  const status = await getStatus(join(repo, 'pkg'), { includeLineStats: false })
+
+  expect(status.entries.map((entry) => entry.path)).toEqual(['a.ts'])
+})
+
 it('keeps staged rows past the cap when the conflict-kind read fails', async () => {
   commitThenConflictOn(['a1', 'a2', 'z-conflict', 'z-edit'], 'z-conflict')
   write('z-edit', 'staged\n')

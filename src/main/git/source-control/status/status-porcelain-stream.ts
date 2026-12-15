@@ -13,8 +13,16 @@ export type StatusPorcelainRead = {
   error?: unknown
 }
 
-// Keep non-ASCII paths readable instead of Git's octal escapes.
-const STATUS_ARGS = ['-c', 'core.quotePath=false', 'status', '--porcelain=v2', '--branch']
+// Keep non-ASCII paths readable instead of Git's octal escapes, and cwd-relative for subdirectory workspaces.
+const STATUS_ARGS = [
+  '-c',
+  'core.quotePath=false',
+  '-c',
+  'status.relativePaths=true',
+  'status',
+  '--porcelain=v2',
+  '--branch'
+]
 const ALL_UNTRACKED_FILES_ARG = '--untracked-files=all'
 
 /** When each worktree's expansion last fell back to -uall, so polls skip a configured scan they would discard. */

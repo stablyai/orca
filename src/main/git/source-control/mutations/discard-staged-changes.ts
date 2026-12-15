@@ -13,7 +13,7 @@ import type { DiscardStagedResult } from '../../../../shared/source-control/list
 // Full stat checks for the selected paths: WSL drive checkouts inject core.checkStat=minimal,
 // which can miss a same-size edit, and a missed edit here would be overwritten.
 // Porcelain v2 without -z prints paths relative to cwd, matching workspace-relative selections in
-// subdirectory workspaces; v1 and -z print repository-root paths.
+// subdirectory workspaces (unless status.relativePaths=false, so force it); v1 and -z print repository-root paths.
 const STATUS_ARGS = [
   '-c',
   'core.checkStat=default',
@@ -21,6 +21,8 @@ const STATUS_ARGS = [
   'core.trustctime=true',
   '-c',
   'core.quotePath=false',
+  '-c',
+  'status.relativePaths=true',
   'status',
   '--porcelain=v2',
   '--no-renames',
