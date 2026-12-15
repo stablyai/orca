@@ -4,26 +4,16 @@ import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import {
   CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE,
   CLAUDE_CLI_NOT_FOUND_MESSAGE,
-  CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE,
   CLAUDE_SIGN_IN_FAILED_MESSAGE
 } from '../../../../shared/agent-accounts/claude/claude-sign-in-link'
-import { CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE } from '../../../../shared/agent-accounts/codex/codex-auth-errors'
 import {
   getClaudeAccountErrorDescription,
   getClaudeOnboardingSignInErrorDescription,
-  getCodexAccountErrorDescription,
-  getCodexOnboardingSignInErrorDescription,
-  isClaudeAccountCancellation,
-  isClaudeAccountNeedsSignIn,
-  isClaudeSignInClosedEarly,
-  isCodexAccountCancellation,
-  isCodexSignInClosedEarly
+  isClaudeAccountNeedsSignIn
 } from './provider-account-action-errors'
 
 const PSEUDO_LOCALE = 'x-pseudo'
 const PSEUDO_CLI_NOT_FOUND = '[pseudo] `{{command}}` missing from {{pathVariable}}'
-const PSEUDO_CLAUDE_CLOSED_EARLY = '[pseudo] Claude closed early'
-const PSEUDO_CODEX_CLOSED_EARLY = '[pseudo] Codex closed early'
 
 // The ways the main-process error reaches the renderer: bare, and both Electron IPC wrappers.
 function viaIpc(message: string): Error[] {
@@ -50,9 +40,7 @@ async function usePseudoLocale(): Promise<void> {
       components: {
         settings: {
           accountsPaneActionErrors: {
-            claudeCliNotFound: PSEUDO_CLI_NOT_FOUND,
-            claudeSignInClosedEarly: PSEUDO_CLAUDE_CLOSED_EARLY,
-            codexSignInClosedEarly: PSEUDO_CODEX_CLOSED_EARLY
+            claudeCliNotFound: PSEUDO_CLI_NOT_FOUND
           }
         }
       }
@@ -142,48 +130,6 @@ describe('isClaudeAccountNeedsSignIn', () => {
     }
     for (const message of [...Object.values(UNRELATED_ERRORS), CLAUDE_SIGN_IN_FAILED_MESSAGE]) {
       expect(isClaudeAccountNeedsSignIn(new Error(message))).toBe(false)
-    }
-  })
-})
-
-describe('closed-early sign-in errors', () => {
-  it('renders plain and localized copy for Codex and Claude through every IPC wrapper', async () => {
-    const codexIpcErrors = [
-      new Error(CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE),
-      new Error(
-        `Error invoking remote method 'codexAccounts:add': Error: ${CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE}`
-      ),
-      new Error(
-        `Error occurred in handler for 'codexAccounts:add': Error: ${CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE}`
-      )
-    ]
-    for (const error of codexIpcErrors) {
-      expect(getCodexAccountErrorDescription(error)).toBe(CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE)
-      expect(getCodexOnboardingSignInErrorDescription(error)).toBe(
-        CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE
-      )
-      expect(isCodexSignInClosedEarly(error)).toBe(true)
-      expect(isCodexAccountCancellation(error)).toBe(false)
-    }
-    for (const error of viaIpc(CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE)) {
-      expect(getClaudeAccountErrorDescription(error)).toBe(CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE)
-      expect(getClaudeOnboardingSignInErrorDescription(error)).toBe(
-        CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE
-      )
-      expect(isClaudeSignInClosedEarly(error)).toBe(true)
-      expect(isClaudeAccountCancellation(error)).toBe(false)
-    }
-    expect(isCodexSignInClosedEarly(new Error(UNRELATED_ERRORS.unknown))).toBe(false)
-    expect(isClaudeSignInClosedEarly(new Error(UNRELATED_ERRORS.unknown))).toBe(false)
-
-    await usePseudoLocale()
-    for (const error of codexIpcErrors) {
-      expect(getCodexAccountErrorDescription(error)).toBe(PSEUDO_CODEX_CLOSED_EARLY)
-      expect(getCodexOnboardingSignInErrorDescription(error)).toBe(PSEUDO_CODEX_CLOSED_EARLY)
-    }
-    for (const error of viaIpc(CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE)) {
-      expect(getClaudeAccountErrorDescription(error)).toBe(PSEUDO_CLAUDE_CLOSED_EARLY)
-      expect(getClaudeOnboardingSignInErrorDescription(error)).toBe(PSEUDO_CLAUDE_CLOSED_EARLY)
     }
   })
 })

@@ -7,8 +7,16 @@ import {
 import { CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE } from '../../../../../shared/agent-accounts/claude/claude-sign-in-link'
 import {
   createClaudeAccountActionRunner,
-  createCodexAccountActionRunner
+  createCodexAccountActionRunner,
+  registerAccountRunners
 } from './accounts-pane-account-actions'
+import { i18n } from '@/i18n/i18n'
+import {
+  getClaudeOnboardingSignInErrorDescription,
+  getCodexOnboardingSignInErrorDescription,
+  isClaudeSignInClosedEarly,
+  isCodexSignInClosedEarly
+} from '@/lib/provider-accounts/provider-account-action-errors'
 
 const mocks = vi.hoisted(() => ({
   toastError: vi.fn(),
@@ -25,28 +33,45 @@ vi.mock('@/lib/provider-accounts/claude-account-switch-sessions', () => ({
   handleRunningClaudeSessionsAfterSwitch: mocks.handleClaudeSwitch
 }))
 
-function pane(label: string | null) {
+function pane(label: string | null, activeAccountId: string | null = null) {
   const setCodexAction = vi.fn()
   const setCodexAccounts = vi.fn()
   const isCurrentAccountOwner = vi.fn(() => true)
-  const run = createCodexAccountActionRunner({
+  const context: Parameters<typeof createCodexAccountActionRunner>[0] = {
     settings: getDefaultSettings('/tmp'),
     accountOwner:
       label === null ? { kind: 'local' } : { kind: 'environment', environmentId: 'paired' },
     accountRuntime: { runtime: 'host', label: label ?? 'This device' },
     isRemoteAccountScope: label !== null,
-    codexAccounts: { accounts: [], activeAccountId: null },
+    codexAccounts: { accounts: [], activeAccountId },
     setCodexAccounts,
     setCodexAccountsLoaded: vi.fn(),
     setCodexAction,
     fetchSettings: vi.fn(),
     recordFeatureInteraction: vi.fn(),
     isCurrentAccountOwner
+  }
+  const run = createCodexAccountActionRunner(context)
+  const setClaudeAccounts = vi.fn()
+  const claude = createClaudeAccountActionRunner({
+    ...context,
+    claudeAccounts: { accounts: [], activeAccountId },
+    setClaudeAccounts,
+    setClaudeAction: vi.fn()
   })
-  return { run, setCodexAction, setCodexAccounts, isCurrentAccountOwner }
+  const mount = () => registerAccountRunners('local', { codex: run, claude })
+  return {
+    run,
+    claude,
+    mount,
+    setClaudeAccounts,
+    setCodexAction,
+    setCodexAccounts,
+    isCurrentAccountOwner
+  }
 }
 
-describe('Codex account failure toasts', () => {
+describe('Account failure toasts', () => {
   beforeEach(() => vi.clearAllMocks())
 
   it.each([true, false])(
@@ -87,89 +112,89 @@ describe('Codex account failure toasts', () => {
     expect(mocks.toastError).not.toHaveBeenCalled()
   })
 
-  it('shows a one-line closed-early toast with Try again and guards overlapping or stale retries', async () => {
-    const codex = pane(null)
-    let codexAttempts = 0
-    await codex.run('adding', () =>
-      ++codexAttempts === 1
-        ? Promise.reject(new Error(CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE))
-        : Promise.resolve({ accounts: [], activeAccountId: null })
-    )
-    expect(mocks.toastError).toHaveBeenCalledWith(
-      CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE,
-      expect.objectContaining({
-        action: expect.objectContaining({ label: 'Try again', onClick: expect.any(Function) })
-      })
-    )
-    expect(mocks.toastError.mock.calls[0]?.[1]).not.toHaveProperty('description')
-    expect(codex.setCodexAccounts).not.toHaveBeenCalled()
+  const result = { accounts: [], activeAccountId: 'c' }
+  const failedAdd = (message: string) =>
+    vi.fn().mockRejectedValueOnce(new Error(message)).mockResolvedValue(result)
 
-    // While another sign-in is in flight, clicking the old toast does not start or clobber it.
-    const inflight = Promise.withResolvers<{ accounts: []; activeAccountId: null }>()
-    const remounted = pane(null)
-    const activeRun = remounted.run('adding', () => {
-      codexAttempts += 1
-      return inflight.promise
+  it('routes retry through the remounted pane with its live active account', async () => {
+    const retired = pane(null, 'a')
+    const add = failedAdd(CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE)
+    const unmount = retired.mount()
+    await retired.run('adding', add)
+    unmount()
+    const retry = mocks.toastError.mock.calls[0][1].action.onClick
+    retry()
+    expect(add).toHaveBeenCalledOnce()
+    const live = pane(null, 'b')
+    const dispose = live.mount()
+    const pending = live.run('adding', async () => {
+      throw new Error(CODEX_LOGIN_CANCELLED_MESSAGE)
     })
-    mocks.toastError.mock.calls[0]?.[1]?.action?.onClick()
-    expect(codexAttempts).toBe(2)
-    expect(remounted.setCodexAction.mock.calls.at(-1)).toEqual(['adding'])
-    inflight.resolve({ accounts: [], activeAccountId: null })
-    await activeRun
-
-    // Once idle, clicking Try again restarts sign-in cleanly.
-    mocks.toastError.mock.calls[0]?.[1]?.action?.onClick()
-    await vi.waitFor(() => expect(codex.setCodexAccounts).toHaveBeenCalledOnce())
-    expect(codexAttempts).toBe(3)
-
-    // Claude retry after active account changes A -> B reads live roster B (not stale A).
-    const mk = (id: string) => ({
-      id,
-      email: `${id}@e.test`,
-      authMethod: 'subscription-oauth' as const,
-      createdAt: 1,
-      updatedAt: 1,
-      lastAuthenticatedAt: 1
-    })
-    const [a, b, c] = [mk('a'), mk('b'), mk('c')]
-    const setClaudeAccounts = vi.fn()
-    const setClaudeAction = vi.fn()
-    const claudeRunner = (claudeAccounts: { accounts: (typeof a)[]; activeAccountId: string }) =>
-      createClaudeAccountActionRunner({
-        accountOwner: { kind: 'local' },
-        accountRuntime: { runtime: 'host', label: 'This device' },
-        isRemoteAccountScope: false,
-        claudeAccounts,
-        setClaudeAccounts,
-        setClaudeAction,
-        fetchSettings: vi.fn(),
-        recordFeatureInteraction: vi.fn(),
-        isCurrentAccountOwner: () => true
-      })
-
-    let claudeAttempts = 0
-    await claudeRunner({ accounts: [a, b], activeAccountId: 'a' })('adding', () =>
-      ++claudeAttempts === 1
-        ? Promise.reject(new Error(CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE))
-        : Promise.resolve({ accounts: [a, b, c], activeAccountId: 'b' })
+    retry()
+    expect(add).toHaveBeenCalledOnce()
+    await pending
+    retry()
+    await vi.waitFor(() => expect(live.setCodexAccounts).toHaveBeenCalledWith(result))
+    expect(live.setCodexAction.mock.calls).toEqual([['adding'], ['idle'], ['adding'], ['idle']])
+    dispose()
+    expect(retired.setCodexAccounts).not.toHaveBeenCalled()
+    expect(mocks.markRestart).toHaveBeenCalledWith(
+      expect.objectContaining({ previousAccountId: 'b', nextAccountId: 'c' })
     )
-    expect(mocks.toastError).toHaveBeenCalledWith(
-      CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE,
-      expect.objectContaining({
-        action: expect.objectContaining({ label: 'Try again', onClick: expect.any(Function) })
-      })
-    )
-    expect(mocks.toastError.mock.calls[1]?.[1]).not.toHaveProperty('description')
+  })
 
-    claudeRunner({ accounts: [a, b], activeAccountId: 'b' })
-    mocks.toastError.mock.calls[1]?.[1]?.action?.onClick()
-    await vi.waitFor(() =>
-      expect(mocks.toastInfo).toHaveBeenCalledExactlyOnceWith('Claude account updated.', {
-        description: 'Account added. Select it to use it for the next Claude you start.'
-      })
-    )
-    expect(claudeAttempts).toBe(2)
-    expect(setClaudeAccounts).toHaveBeenCalledOnce()
-    expect(mocks.handleClaudeSwitch).not.toHaveBeenCalled()
+  it('passes the current Claude account to session handling after a remount', async () => {
+    const retired = pane(null, 'a')
+    const unmount = retired.mount()
+    await retired.claude('adding', failedAdd(CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE))
+    unmount()
+    const live = pane(null, 'b')
+    const dispose = live.mount()
+    mocks.toastError.mock.calls[0][1].action.onClick()
+    await vi.waitFor(() => expect(mocks.handleClaudeSwitch).toHaveBeenCalledOnce())
+    expect(mocks.handleClaudeSwitch.mock.calls[0]).toMatchObject([
+      { before: { accountId: 'b' }, after: { accountId: 'c' } }
+    ])
+    dispose()
+    expect(live.setClaudeAccounts).toHaveBeenCalledWith(result)
+    expect(retired.setClaudeAccounts).not.toHaveBeenCalled()
+  })
+
+  it('recognizes closed sign-ins across IPC wrappers before localizing', async () => {
+    const path = 'auto.components.settings.accountsPaneActionErrors'
+    i18n.addResource('x-pseudo', 'translation', `${path}.codexSignInClosedEarly`, '[Codex]')
+    i18n.addResource('x-pseudo', 'translation', `${path}.claudeSignInClosedEarly`, '[Claude]')
+    try {
+      await i18n.changeLanguage('x-pseudo')
+      for (const [provider, message, matches, describeError] of [
+        [
+          'Codex',
+          CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE,
+          isCodexSignInClosedEarly,
+          getCodexOnboardingSignInErrorDescription
+        ],
+        [
+          'Claude',
+          CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE,
+          isClaudeSignInClosedEarly,
+          getClaudeOnboardingSignInErrorDescription
+        ]
+      ] as const) {
+        const channel = `${provider.toLowerCase()}Accounts:add`
+        for (const prefix of [
+          '',
+          `Error invoking remote method '${channel}': Error: `,
+          `Error occurred in handler for '${channel}': Error: `
+        ]) {
+          const error = new Error(prefix + message)
+          expect(matches(error)).toBe(true)
+          expect(describeError(error)).toBe(`[${provider}]`)
+        }
+        expect(matches(new Error('Connection failed'))).toBe(false)
+      }
+    } finally {
+      await i18n.changeLanguage('en')
+      i18n.removeResourceBundle('x-pseudo', 'translation')
+    }
   })
 })

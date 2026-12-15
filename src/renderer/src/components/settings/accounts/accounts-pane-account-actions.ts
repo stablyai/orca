@@ -6,6 +6,7 @@ import type {
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState
 } from '../../../../../shared/agent-accounts/managed-account-types'
+import { getProviderAccountsOwnerKey } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { INLINE_ACTION_CLASS_NAMES } from '@/components/ui/sonner'
@@ -38,38 +39,44 @@ import { createAccountRenameRunner, type AccountRenameContext } from './account-
 import { PartialAccountUpdateError, toRuntimeList } from './accounts-pane-partial-update'
 
 type ActionSetter = Dispatch<SetStateAction<ProviderAccountAction>>
-type TrackerState<T> = { inFlight: boolean; rosters: Map<string, T> }
-
-function createProviderActionTracker<T>() {
-  const pendingOwners = new Set<string>()
-  const map = new WeakMap<ActionSetter, TrackerState<T>>()
-  return (setAction: ActionSetter, owner: RuntimeClientTarget, current: T) => {
-    const key = owner.kind === 'local' ? 'local' : `environment:${owner.environmentId}`
-    const state = map.get(setAction) ?? { inFlight: false, rosters: new Map<string, T>() }
-    map.set(setAction, state)
-    state.rosters.set(key, current)
-    return {
-      write: (next: T) => state.rosters.set(key, next),
-      begin: (action: ProviderAccountAction): T | null => {
-        if (state.inFlight || pendingOwners.has(key)) {
-          return null
-        }
-        pendingOwners.add(key)
-        state.inFlight = true
-        setAction(action)
-        return state.rosters.get(key) ?? current
-      },
-      end: () => {
-        pendingOwners.delete(key)
-        state.inFlight = false
-        setAction('idle')
-      }
+type PaneRunners = { codex: CodexAccountActionRunner; claude: ClaudeAccountActionRunner }
+const mounted: (PaneRunners & { key: string })[] = []
+export function registerAccountRunners(key: string, runners: PaneRunners): () => void {
+  const pane = { key, ...runners }
+  mounted.push(pane)
+  return () => {
+    const index = mounted.indexOf(pane)
+    if (index !== -1) {
+      mounted.splice(index, 1)
     }
   }
 }
 
-const trackCodex = createProviderActionTracker<CodexRateLimitAccountsState>()
-const trackClaude = createProviderActionTracker<ClaudeRateLimitAccountsState>()
+const pending = new Set<string>()
+function trackAction(
+  provider: keyof PaneRunners,
+  owner: RuntimeClientTarget,
+  setAction: ActionSetter
+) {
+  const key = getProviderAccountsOwnerKey(owner)
+  const id = `${provider}:${key}`
+  return {
+    current: () => mounted.findLast((pane) => pane.key === key),
+    begin: (action: ProviderAccountAction) => {
+      if (pending.has(id)) {
+        return false
+      }
+      pending.add(id)
+      setAction(action)
+      return true
+    },
+    end: () => {
+      pending.delete(id)
+      setAction('idle')
+    }
+  }
+}
+
 const toastSignInClosedEarly = (title: string, onRetry: () => void): void => {
   const label = translate('auto.store.slices.runtime.status.tryAgain', 'Try again')
   toast.error(title, {
@@ -102,9 +109,10 @@ export function createCodexAccountActionRunner(
   context: CodexActionContext
 ): CodexAccountActionRunner {
   const { accountOwner, accountRuntime, isRemoteAccountScope } = context
-  const tracker = trackCodex(context.setCodexAction, accountOwner, context.codexAccounts)
+  const tracker = trackAction('codex', accountOwner, context.setCodexAction)
+  let current = context.codexAccounts
   const syncCodexAccounts = async (next: CodexRateLimitAccountsState): Promise<void> => {
-    tracker.write(next)
+    current = next
     // Scope roster updates to the shown owner; action toasts/follow-ups still belong to the original operation.
     if (context.isCurrentAccountOwner()) {
       context.setCodexAccounts(next)
@@ -171,15 +179,11 @@ export function createCodexAccountActionRunner(
   }
 
   // Remote Windows combines host/WSL rows; compare the selected row’s runtime slot, not the forced host view.
-  const run: CodexAccountActionRunner = async (
-    action,
-    operation,
-    actionRuntime = accountRuntime
-  ): Promise<void> => {
-    const before = tracker.begin(action)
-    if (!before) {
+  return async (action, operation, actionRuntime = accountRuntime): Promise<void> => {
+    if (!tracker.begin(action)) {
       return
     }
+    const before = current
     try {
       await applyCodexResult(action, before, await operation(), toRuntimeList(actionRuntime))
     } catch (failure) {
@@ -197,7 +201,7 @@ export function createCodexAccountActionRunner(
       }
       if (isCodexSignInClosedEarly(error)) {
         return toastSignInClosedEarly(getCodexAccountErrorDescription(error), () => {
-          void run(action, operation, actionRuntime)
+          void tracker.current()?.codex(action, operation, actionRuntime)
         })
       }
       toast.error(
@@ -217,7 +221,6 @@ export function createCodexAccountActionRunner(
       tracker.end()
     }
   }
-  return run
 }
 
 type ClaudeActionContext = SharedActionContext & {
@@ -230,9 +233,10 @@ export function createClaudeAccountActionRunner(
   context: ClaudeActionContext
 ): ClaudeAccountActionRunner {
   const { accountOwner, accountRuntime, isRemoteAccountScope } = context
-  const tracker = trackClaude(context.setClaudeAction, accountOwner, context.claudeAccounts)
+  const tracker = trackAction('claude', accountOwner, context.setClaudeAction)
+  let current = context.claudeAccounts
   const syncClaudeAccounts = async (next: ClaudeRateLimitAccountsState): Promise<void> => {
-    tracker.write(next)
+    current = next
     if (context.isCurrentAccountOwner()) {
       context.setClaudeAccounts(next)
     }
@@ -241,15 +245,11 @@ export function createClaudeAccountActionRunner(
     }
   }
 
-  const run: ClaudeAccountActionRunner = async (
-    action,
-    operation,
-    actionRuntime = accountRuntime
-  ): Promise<void> => {
-    const before = tracker.begin(action)
-    if (!before) {
+  return async (action, operation, actionRuntime = accountRuntime): Promise<void> => {
+    if (!tracker.begin(action)) {
       return
     }
+    const before = current
     const previousActiveAccountId = getProviderAccountActiveIdForView(before, actionRuntime)
     try {
       const { runningSessions, ...next } = await operation()
@@ -299,7 +299,7 @@ export function createClaudeAccountActionRunner(
       }
       if (isClaudeSignInClosedEarly(error)) {
         return toastSignInClosedEarly(getClaudeAccountErrorDescription(error), () => {
-          void run(action, operation, actionRuntime)
+          void tracker.current()?.claude(action, operation, actionRuntime)
         })
       }
       toast.error(
@@ -313,7 +313,6 @@ export function createClaudeAccountActionRunner(
       tracker.end()
     }
   }
-  return run
 }
 
 export function createAccountsPaneRunners(
