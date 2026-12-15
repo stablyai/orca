@@ -131,8 +131,8 @@ export function SidebarBotsSection({
     enabled: showSearch
   })
   const { open: searchOpen, endForReveal } = search
-  // Only the saved order can be dragged, as for workspaces.
-  const draggable =
+  const windowDrag = !searchOpen && Boolean(window.api?.ownership?.dropTarget)
+  const canReorder =
     useAppStore((s) => s.botSidebarView.sortBy === 'manual') &&
     !searchOpen &&
     !windowScoped &&
@@ -154,7 +154,14 @@ export function SidebarBotsSection({
   }
   const collapseAll = useBotCollapseAll(entries, savedEntries)
   const preview = summarizeBotPreview(facts)
-  const drag = useBotSidebarReorder(rows, listRef, draggable, poppedOutEntryKeys)
+  const drag = useBotSidebarReorder({
+    rows,
+    visibleEntries,
+    listRef,
+    canReorder,
+    windowDrag,
+    poppedOutEntryKeys
+  })
   const listShown = !collapsed && entries.length > 0
   const singleBotExpanded =
     windowScoped && savedEntries.length === 1 && unresolvedClaims.length === 0

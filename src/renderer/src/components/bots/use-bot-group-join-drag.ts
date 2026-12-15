@@ -80,12 +80,14 @@ export type BotGroupJoinDrag = {
 export function useBotGroupJoinDrag({
   listRef,
   targets,
-  poppedOutEntryKeys
+  poppedOutEntryKeys,
+  onMemberWindowDrop
 }: {
   listRef: React.RefObject<HTMLElement | null>
   /** Each listed group by row key. */
   targets: ReadonlyMap<string, BotGroupJoinTarget>
   poppedOutEntryKeys: ReadonlySet<string>
+  onMemberWindowDrop?: (event: PointerEvent, id: string) => boolean
 }): BotGroupJoinDrag {
   const [drop, setDrop] = useState<BotGroupDrop>(BETWEEN)
   const [draggingId, setDraggingId] = useState<string | null>(null)
@@ -124,11 +126,21 @@ export function useBotGroupJoinDrag({
             ]
           : []
       })
-      const view = list?.getBoundingClientRect() ?? { left: 0, right: 0, top: 0, bottom: 0 }
-      const next = botGroupDropAt({ x: session.pointerX, y: session.pointerY }, view, rows, {
-        id: session.bot.key,
-        hostId: session.bot.hostId
-      })
+      // The list may extend past the window. A window drop must never also join a clipped row.
+      const bounds = list?.getBoundingClientRect()
+      const next = bounds
+        ? botGroupDropAt(
+            { x: session.pointerX, y: session.pointerY },
+            {
+              left: Math.max(0, bounds.left),
+              right: Math.min(window.innerWidth, bounds.right),
+              top: Math.max(0, bounds.top),
+              bottom: Math.min(window.innerHeight, bounds.bottom)
+            },
+            rows,
+            { id: session.bot.key, hostId: session.bot.hostId }
+          )
+        : BETWEEN
       session.drop = next
       heldRef.current = next.kind !== 'between'
       setDrop((current) => (sameDrop(current, next) ? current : next))
@@ -243,6 +255,11 @@ export function useBotGroupJoinDrag({
       if (!session || up.pointerId !== session.pointerId) {
         return
       }
+      // The header drag already handles window drops for top-level bots.
+      if (session.promoted && session.floating && onMemberWindowDrop?.(up, session.bot.key)) {
+        end(false)
+        return
+      }
       if (session.promoted) {
         session.pointerX = up.clientX
         session.pointerY = up.clientY
@@ -271,20 +288,21 @@ export function useBotGroupJoinDrag({
       }
     }
     window.addEventListener('pointermove', onMove)
-    window.addEventListener('pointerup', onUp)
+    // Resolve the join before the reorder listener, even after a window change rebinds this effect.
+    window.addEventListener('pointerup', onUp, true)
     window.addEventListener('pointercancel', onPointerCancel)
     window.addEventListener('keydown', onKeyDown)
     window.addEventListener('blur', onBlur)
     list?.addEventListener('scroll', onScroll, { passive: true })
     return () => {
       window.removeEventListener('pointermove', onMove)
-      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointerup', onUp, true)
       window.removeEventListener('pointercancel', onPointerCancel)
       window.removeEventListener('keydown', onKeyDown)
       window.removeEventListener('blur', onBlur)
       list?.removeEventListener('scroll', onScroll)
     }
-  }, [armed, end, track, listRef, poppedOutEntryKeys])
+  }, [armed, end, track, listRef, poppedOutEntryKeys, onMemberWindowDrop])
 
   // A drag torn down mid-flight takes its floating copy with it.
   useEffect(() => () => sessionRef.current?.preview?.preview.remove(), [])

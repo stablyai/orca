@@ -2253,7 +2253,7 @@
       "steer": {
         "notAnswered": "Nicht beantwortet",
         "notAnsweredStop": "Vor dem Stoppen nicht beantwortet",
-        "unread": "Steuern · noch ungelesen"
+        "unread": "Noch ungelesen"
       },
       "duration": {
         "hoursMinutesSeconds": "{{hours}} Std. {{minutes}} Min. {{seconds}} Sek.",
@@ -6994,7 +6994,17 @@
       "pairComputer": "Einen Computer koppeln, um seine Agenten hier zu sehen.",
       "noComputerTitle": "Kein Computer verbunden",
       "noComputerBody": "Agenten erscheinen hier, sobald ein Computer verbunden ist.",
-      "loading": "Agenten werden geladen…"
+      "loading": "Agenten werden geladen…",
+      "showMore": "{{shown}} weitere anzeigen",
+      "remaining": "{{left}} verbleibend",
+      "showMoreWorkspaces_one": "{{count}} weiteren Arbeitsbereich anzeigen",
+      "showMoreWorkspaces_other": "{{count}} weitere Arbeitsbereiche anzeigen",
+      "showMoreProjects_one": "{{count}} weiteres Projekt anzeigen",
+      "showMoreProjects_other": "{{count}} weitere Projekte anzeigen",
+      "showMoreAgents_one": "{{count}} weiteren Agenten anzeigen",
+      "showMoreAgents_other": "{{count}} weitere Agenten anzeigen",
+      "showMoreComputers_one": "{{count}} weiteren Computer anzeigen",
+      "showMoreComputers_other": "{{count}} weitere Computer anzeigen"
     },
     "actions": {
       "offlineHint": "Der zugehörige Desktop ist offline.",
@@ -7036,7 +7046,10 @@
       "seenAgo": "Zuletzt vor {{ago}} gesehen",
       "seenJustNow": "Gerade eben gesehen",
       "clear": "Leeren",
-      "results": "Ergebnisse"
+      "idle": "Inaktiv",
+      "results": "Ergebnisse",
+      "needYouCount_one": "{{count}} benötigt dich",
+      "needYouCount_other": "{{count}} benötigen dich"
     },
     "swipe": {
       "read": "Gelesen",
@@ -8381,11 +8394,7 @@
     },
     "agentSwitch": {
       "title": "{{name}} zu {{agent}} wechseln?",
-      "kept": "Bleibt erhalten: Seele, Gedächtnis, Automatisierungen, Konnektoren",
-      "notKept": "Bleibt nicht erhalten: die aktuelle Unterhaltung",
-      "threads": "Bereits laufende Slack-Threads bleiben bis zu ihrem Ende bei {{agent}}",
-      "action": "Zu {{agent}} wechseln",
-      "description": "Der Home-Chat von {{name}} beginnt neu mit {{agent}}. Die aktuelle Unterhaltung bleibt im Verlauf."
+      "action": "Zu {{agent}} wechseln"
     },
     "tools": {
       "add": "Werkzeug hinzufügen",
