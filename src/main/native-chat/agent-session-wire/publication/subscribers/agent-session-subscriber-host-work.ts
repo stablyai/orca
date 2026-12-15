@@ -3,15 +3,18 @@ import type { Subscriber } from './agent-session-subscribe-input'
 
 type BatchEvent = Extract<AgentSessionSubscribeEvent, { type: 'batch' }>
 /** Host facts a row-carrying batch must restate, or the client clears them. */
-export type SubscriberHostWork = Pick<BatchEvent, 'latestTurn' | 'working' | 'actionablePromptIds'>
+export type SubscriberHostWork = Pick<
+  BatchEvent,
+  'latestTurn' | 'working' | 'goalContinues' | 'actionablePromptIds'
+>
 /** What the client holds for the host facts after this frame, by the reducer's restatement rule. */
 export function rememberSubscriberHostWork(
   subscriber: Subscriber,
   event: AgentSessionSubscribeEvent
 ): void {
   if (event.type === 'snapshot' || event.type === 'reset') {
-    const { latestTurn, working, actionablePromptIds } = event.page
-    subscriber.hostWork = { latestTurn, working, actionablePromptIds }
+    const { latestTurn, working, goalContinues, actionablePromptIds } = event.page
+    subscriber.hostWork = { latestTurn, working, goalContinues, actionablePromptIds }
     return
   }
   if (event.type !== 'batch') {
@@ -25,6 +28,7 @@ export function rememberSubscriberHostWork(
   subscriber.hostWork = {
     latestTurn: field('latestTurn'),
     working: field('working'),
+    goalContinues: field('goalContinues'),
     actionablePromptIds: field('actionablePromptIds')
   }
 }

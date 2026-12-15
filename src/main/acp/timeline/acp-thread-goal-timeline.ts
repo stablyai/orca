@@ -9,7 +9,7 @@ import type {
   ProviderTimelineEvent,
   ProviderTimelineJoin
 } from '../../native-chat/agent-session-timeline/provider-timeline-event'
-import type { AcpThreadGoalReport } from '../acp-dialects/acp-dialect'
+import type { AcpDialect, AcpThreadGoalReport } from '../acp-dialects/acp-dialect'
 
 type Shown = { id: string; goal: AgentJournalThreadGoal } | 'cleared'
 
@@ -20,7 +20,8 @@ export class AcpThreadGoalTimeline {
   update(
     report: AcpThreadGoalReport | undefined,
     join: ProviderTimelineJoin,
-    at: number
+    at: number,
+    dialect?: Pick<AcpDialect, 'goalContinues'>
   ): ProviderTimelineEvent[] {
     if (!report) {
       return []
@@ -71,7 +72,16 @@ export class AcpThreadGoalTimeline {
           kind: 'status',
           text: `Goal: ${goal.objective}`,
           presentation: AGENT_SESSION_THREAD_GOAL_PRESENTATION,
-          threadGoal: { state: 'set', goal }
+          threadGoal: {
+            state: 'set',
+            goal,
+            ...(dialect?.goalContinues === true && reported.status === 'active'
+              ? {
+                  continues: true as const,
+                  ...(at > 0 ? { continuedAt: at } : {})
+                }
+              : {})
+          }
         },
         join
       }

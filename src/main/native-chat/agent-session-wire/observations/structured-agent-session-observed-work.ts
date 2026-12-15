@@ -24,6 +24,7 @@ export class StructuredAgentSessionObservedWork {
   get liveFence() {
     return this.work.liveFence
   }
+  goalContinues = () => this.work.goalContinues === true
   allowsObservation = () => this.work.allowsObservation
   queueState = () => this.work
   working = () => this.work.working

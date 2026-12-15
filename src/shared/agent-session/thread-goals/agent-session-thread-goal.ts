@@ -17,6 +17,11 @@ const GOAL_FRAME_KINDS = new Set([
 
 type GoalCandidate = Pick<AgentJournalRenderItem, 'sequence' | 'body' | 'agentId'>
 
+export type AgentSessionThreadGoalContinuation = {
+  continues: true
+  continuedAt?: number
+}
+
 /** A goal row the transcript leaves to the goal banner. */
 export const AGENT_SESSION_THREAD_GOAL_PRESENTATION = 'thread-goal'
 
@@ -50,6 +55,27 @@ function goalFromRow(body: AgentJournalItemBody): AgentJournalThreadGoal | null 
     return null
   }
   return isAgentJournalThreadGoalStatus(body.threadGoal.goal.status) ? body.threadGoal.goal : null
+}
+
+/** How a persisted goal row says its provider continues the active goal without another prompt. */
+export function agentSessionThreadGoalContinuation(
+  body: AgentJournalItemBody
+): AgentSessionThreadGoalContinuation | undefined {
+  if (
+    body.kind !== 'status' ||
+    body.threadGoal?.state !== 'set' ||
+    body.threadGoal.continues !== true ||
+    body.threadGoal.goal.status !== 'active'
+  ) {
+    return undefined
+  }
+  const continuedAt = body.threadGoal.continuedAt
+  return {
+    continues: true,
+    ...(typeof continuedAt === 'number' && Number.isFinite(continuedAt) && continuedAt > 0
+      ? { continuedAt }
+      : {})
+  }
 }
 
 function isGoalTransition(item: GoalCandidate): boolean {
@@ -86,12 +112,13 @@ export function currentAgentSessionThreadGoalSourceBySequence<T extends GoalCand
   return latest === null ? undefined : { item: latest, goal: goalFromRow(latest.body) }
 }
 
-/** Codex starts the next turn itself while its goal is active; Claude pursues a goal within one turn. */
+/** Codex and OpenCode start the next turn themselves while their goal is active; Claude pursues a goal within one turn. */
 export function agentSessionThreadGoalStartsTurns(item: GoalCandidate | undefined): boolean {
   return (
     item?.body.kind === 'status' &&
-    isAgentSessionThreadGoalFrame(item.body.providerFrame) &&
-    currentAgentSessionThreadGoal([item])?.status === 'active'
+    currentAgentSessionThreadGoal([item])?.status === 'active' &&
+    (isAgentSessionThreadGoalFrame(item.body.providerFrame) ||
+      agentSessionThreadGoalContinuation(item.body) !== undefined)
   )
 }
 
@@ -126,15 +153,29 @@ export function agentSessionThreadGoalOfferedStatusChange(
   return control.hostChanges || (control.agentResumes && change === 'active') ? change : null
 }
 
-/** Accrue beyond exact provider time only during an active running turn, starting at the later of updatedAt and turn start. */
+export type AgentSessionThreadGoalRunningTurn = {
+  startedAt: number | null
+  /** The anchor corresponds to a host-continued goal, not a client turn. */
+  continues?: true
+}
+
+/** Accrue beyond exact provider time while an active turn or provider-continued goal runs. */
 export function agentSessionThreadGoalElapsedSeconds(
   goal: AgentJournalThreadGoal,
   now: number,
-  runningTurn: { startedAt: number | null } | null
+  runningTurn: AgentSessionThreadGoalRunningTurn | null
 ): number {
   const reported = Math.max(0, goal.timeUsedSeconds)
   if (goal.status !== 'active' || runningTurn === null) {
     return reported
+  }
+  if (runningTurn.continues) {
+    return (
+      reported +
+      (runningTurn.startedAt === null
+        ? 0
+        : Math.max(0, Math.floor((now - runningTurn.startedAt) / 1000)))
+    )
   }
   const since = Math.max(goal.updatedAt, runningTurn.startedAt ?? goal.updatedAt)
   return reported + Math.max(0, Math.floor((now - since) / 1000))

@@ -9,6 +9,7 @@ import { sameJournalCursor } from '../../../agent-session-journal/replay/journal
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/journal-sql-store'
 import { emptyAgentSessionBatch } from './agent-session-empty-batch'
 import {
+  agentSessionPublishedPageWorkFields,
   withPublishedWork,
   withPublishedWorkResult,
   type AgentSessionPublishedWork
@@ -35,7 +36,6 @@ import type { QueuePublication } from '../../delivery/structured-agent-session-q
 import type { Subscriber } from './agent-session-subscribe-input'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import * as liveText from './agent-session-subscriber-live-text'
-
 export type SubscriberDeliveryPort = {
   hooks: SubscriberFieldHooks & {
     readCommands?: (sessionId: string) => AgentSessionSlashCommand[] | undefined
@@ -184,11 +184,7 @@ async function deliver(
           submissions: page.submissions
         },
         fence: subscriber.fence,
-        ...(page.latestTurn !== undefined ? { latestTurn: page.latestTurn } : {}),
-        ...(page.actionablePromptIds !== undefined
-          ? { actionablePromptIds: page.actionablePromptIds }
-          : {}),
-        ...(page.working !== undefined ? { working: page.working } : {}),
+        ...agentSessionPublishedPageWorkFields(page),
         ...(page.hasNewer ? { hasNewer: true as const } : {}),
         ...shared
       },

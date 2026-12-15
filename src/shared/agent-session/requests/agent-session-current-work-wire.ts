@@ -5,4 +5,6 @@ export type AgentSessionCurrentWorkFields = {
   actionablePromptIds?: string[]
   /** Host-projected work: a running turn or eligible/handed-over unanswered send. Ended agents do not count; older hosts omit this and clients derive it from loaded rows. */
   working?: boolean
+  /** The live provider continues an active goal without another prompt in this provider context. */
+  goalContinues?: boolean
 }

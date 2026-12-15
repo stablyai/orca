@@ -13,11 +13,11 @@ import { getStructuredAgentSessionPendingSends } from '@/components/native-chat/
 import { getStructuredAgentSessionReadOwner } from '@/components/native-chat/session/structured/read/structured-agent-session-read-owner'
 import type { StructuredAgentSessionAdmission } from '@/components/native-chat/session/structured/read/structured-agent-session-read-owner-contract'
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
-import { structuredSessionBackgroundTasksHoldWork } from '../../../../shared/agent-session/view/structured-session-background-tasks-view'
 import type {
   AgentSessionStatusSummary,
   AgentSessionHistoryResult
 } from '../../../../shared/agent-session/agent-session-wire'
+import { structuredAgentSessionHistoryPageBusy } from '../../../../shared/agent-session/view/structured-agent-session-busy-page'
 
 function summaryBusy(summary: AgentSessionStatusSummary | null | undefined): boolean {
   return (
@@ -92,26 +92,10 @@ export function admitStructuredAgentSession(
         expectedEnvironmentRuntimeId: runtime()
       }
     )
-    const page = result.page
-    if (
-      !result.ok ||
-      signal.aborted ||
-      Date.now() >= deadline ||
-      page.hasNewer ||
-      structuredSessionBackgroundTasksHoldWork(page.backgroundTasks) ||
-      page.nextQueuedMessageId != null ||
-      page.latestTurn?.turn.state === 'running' ||
-      page.latestTurn?.turn.state === 'unverifiable'
-    ) {
+    if (!result.ok || signal.aborted || Date.now() >= deadline) {
       return true
     }
-    return (
-      page.working !== false ||
-      page.actionablePromptIds?.length !== 0 ||
-      page.latestTurn === undefined ||
-      page.nextQueuedMessageId === undefined ||
-      page.backgroundTasks === undefined
-    )
+    return structuredAgentSessionHistoryPageBusy(result.page)
   }
   return owner.admit(`${tab.id}:${intent}`, valid, (attempt) => {
     const deadline = Date.now() + 2_000

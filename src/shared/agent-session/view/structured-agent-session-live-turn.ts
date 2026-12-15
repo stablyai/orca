@@ -168,16 +168,27 @@ export function hostWorkingAfterStructuredAgentSessionBatch(
   return carriesRows || event.working !== undefined ? event.working : previous
 }
 
+/** Apply the same row-carrying/older-host reset rule as working. */
+export function goalContinuesAfterStructuredAgentSessionBatch(
+  previous: boolean | undefined,
+  event: Extract<AgentSessionSubscribeEvent, { type: 'batch' }>
+): boolean | undefined {
+  const { items, removedItemIds, submissions } = event.batch
+  const carriesRows = items.length > 0 || removedItemIds.length > 0 || submissions.length > 0
+  return carriesRows || event.goalContinues !== undefined ? event.goalContinues : previous
+}
+
 /** Host work can change at generation end without any row; changed turn/prompt/working facts must prevent no-op reduction. */
 export function restatesStructuredAgentSessionHostWork(
   event: Pick<
     Extract<AgentSessionSubscribeEvent, { type: 'batch' }>,
-    'latestTurn' | 'actionablePromptIds' | 'working'
+    'latestTurn' | 'actionablePromptIds' | 'working' | 'goalContinues'
   >,
   state: {
     latestTurn?: AgentSessionLatestTurn | null
     actionablePromptIds?: string[]
     working?: boolean
+    goalContinues?: boolean
   }
 ): boolean {
   return (
@@ -185,7 +196,8 @@ export function restatesStructuredAgentSessionHostWork(
       JSON.stringify(event.latestTurn) === JSON.stringify(state.latestTurn)) &&
     (event.actionablePromptIds === undefined ||
       event.actionablePromptIds.join('\n') === state.actionablePromptIds?.join('\n')) &&
-    (event.working === undefined || event.working === state.working)
+    (event.working === undefined || event.working === state.working) &&
+    (event.goalContinues === undefined || event.goalContinues === state.goalContinues)
   )
 }
 

@@ -8,6 +8,11 @@ export type StructuredAgentSessionWorkEvidence = {
       AgentSessionConversationView['ownerObservation'],
       'claimStatus' | 'unreconciled' | 'handoffStage'
     >
+    providerContextBoundary?: Pick<
+      NonNullable<AgentSessionConversationView['providerContextBoundary']>,
+      'operationId' | 'afterFence'
+    >
+    providerSwitchedAtFence?: AgentSessionConversationView['providerSwitchedAtFence']
   } | null
   ended?: StructuredAgentSessionSeenEnd
   revision?: number

@@ -10,7 +10,8 @@ import { NativeChatComposerTabStrip } from '../../composer/controls/NativeChatCo
 import type { AgentSessionGoalDisplay } from '../../../../../../shared/agent-session/thread-goals/agent-session-goal-check-display'
 import {
   agentSessionThreadGoalElapsedSeconds,
-  agentSessionThreadGoalOfferedStatusChange
+  agentSessionThreadGoalOfferedStatusChange,
+  type AgentSessionThreadGoalRunningTurn
 } from '../../../../../../shared/agent-session/thread-goals/agent-session-thread-goal'
 import type { AgentSessionThreadGoalChange } from '../../../../../../shared/agent-session/thread-goals/agent-session-thread-goal-wire'
 import { formatAgentSessionThreadGoalElapsed } from '../../../../../../shared/agent-session/view/agent-session-thread-goal-presentation'
@@ -58,8 +59,8 @@ export function NativeChatThreadGoalBanner(props: {
   /** The host may take no turn now: Resume, and a clear that enters a turn, are held. */
   startsHeld?: boolean
   isVisible: boolean
-  /** The session's running turn, or null when idle; goal time accrues only while one runs. */
-  runningTurn: { startedAt: number | null } | null
+  /** The session's running turn or provider-continued goal, or null when idle. */
+  runningTurn: AgentSessionThreadGoalRunningTurn | null
   onChange: (change: AgentSessionThreadGoalChange) => void
 }): React.JSX.Element | null {
   const t = useTranslate()

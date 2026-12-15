@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { agentSessionGoalCheckDisplay } from '../../../shared/agent-session/thread-goals/agent-session-goal-check-display'
+import { agentSessionThreadGoalStartsTurns } from '../../../shared/agent-session/thread-goals/agent-session-thread-goal'
+import { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
 import { OPENCODE_ACP_DIALECT } from './opencode-dialect'
 
 const notify = (params: unknown) => OPENCODE_ACP_DIALECT.notification?.('session/update', params, 0)
@@ -55,5 +58,94 @@ describe('opencode goal notifications', () => {
         update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'hi' } }
       })
     ).toBeUndefined()
+  })
+
+  it('keeps an active goal working without another ACP prompt', () => {
+    const lane = new AcpTimelineTranslator({
+      sessionId: 'ses_1',
+      dialect: OPENCODE_ACP_DIALECT
+    })
+    const goalBody = (status: string) => {
+      const events = lane.notification('session/update', info(goal(status)), 1)
+      return events.flatMap((event) =>
+        event.type === 'item.update' && event.body.kind === 'status' ? [event.body] : []
+      )
+    }
+
+    const active = goalBody('active')[0]
+    expect(active?.threadGoal).toMatchObject({
+      state: 'set',
+      goal: { status: 'active' },
+      continues: true,
+      continuedAt: 1
+    })
+    expect(
+      active && agentSessionGoalCheckDisplay(null, [{ sequence: 1, body: active }])
+    ).toMatchObject({ status: 'active', continues: true, continuedAt: 1 })
+    expect(active && agentSessionThreadGoalStartsTurns({ sequence: 1, body: active })).toBe(true)
+
+    const complete = goalBody('complete')[0]
+    expect(complete?.threadGoal).toMatchObject({
+      state: 'set',
+      goal: { status: 'complete' }
+    })
+    expect(complete?.threadGoal).not.toHaveProperty('continues')
+    expect(complete?.threadGoal).not.toHaveProperty('continuedAt')
+    expect(
+      complete && agentSessionGoalCheckDisplay(null, [{ sequence: 2, body: complete }])
+    ).not.toHaveProperty('continues')
+    expect(complete && agentSessionThreadGoalStartsTurns({ sequence: 2, body: complete })).toBe(
+      false
+    )
+  })
+
+  it('only marks goals as provider-continued on dialects that declare it', () => {
+    const lane = new AcpTimelineTranslator({
+      sessionId: 'ses_1',
+      dialect: { ...OPENCODE_ACP_DIALECT, goalContinues: undefined }
+    })
+    const events = lane.notification('session/update', info(goal('active')), 1)
+    const row = events.find((event) => event.type === 'item.update')
+    const body = row?.type === 'item.update' && row.body.kind === 'status' ? row.body : undefined
+    expect(body).toMatchObject({
+      threadGoal: { state: 'set', goal: { status: 'active' } }
+    })
+    expect(body?.threadGoal).not.toHaveProperty('continues')
+    expect(body?.threadGoal).not.toHaveProperty('continuedAt')
+  })
+
+  it('omits the continuation anchor when the report time is unknown', () => {
+    const lane = new AcpTimelineTranslator({
+      sessionId: 'ses_1',
+      dialect: OPENCODE_ACP_DIALECT
+    })
+    const events = lane.notification('session/update', info(goal('active')), 0)
+    const row = events.find((event) => event.type === 'item.update')
+    const body = row?.type === 'item.update' && row.body.kind === 'status' ? row.body : undefined
+    expect(body?.threadGoal).toMatchObject({
+      state: 'set',
+      goal: { status: 'active' },
+      continues: true
+    })
+    expect(body?.threadGoal).not.toHaveProperty('continuedAt')
+  })
+
+  it('starts a fresh host anchor when an active goal resumes', () => {
+    const lane = new AcpTimelineTranslator({
+      sessionId: 'ses_1',
+      dialect: OPENCODE_ACP_DIALECT
+    })
+    const goalBody = (status: 'active' | 'paused', at: number) =>
+      lane
+        .notification('session/update', info(goal(status)), at)
+        .flatMap((event) =>
+          event.type === 'item.update' && event.body.kind === 'status'
+            ? [event.body.threadGoal]
+            : []
+        )[0]
+
+    expect(goalBody('active', 10)).toMatchObject({ continues: true, continuedAt: 10 })
+    expect(goalBody('paused', 20)).not.toHaveProperty('continues')
+    expect(goalBody('active', 30)).toMatchObject({ continues: true, continuedAt: 30 })
   })
 })

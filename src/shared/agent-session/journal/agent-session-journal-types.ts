@@ -284,7 +284,13 @@ export type AgentJournalThreadGoal = {
 
 /** A goal transition in typed form, so readers never parse a bounded frame head. */
 export type AgentJournalThreadGoalState =
-  | { state: 'set'; goal: AgentJournalThreadGoal }
+  | {
+      state: 'set'
+      goal: AgentJournalThreadGoal
+      continues?: true
+      /** Execution-host clock when the retained active goal counter was reported. */
+      continuedAt?: number
+    }
   | { state: 'cleared' }
 
 /** A status row that reports no failure; its text is its writer's own. */

@@ -25,6 +25,7 @@ import type {
 } from './journal-work-read'
 import { journalInputAttemptEndedFromFacts } from './input-order/journal-input-attempt-ended'
 import { readJournalSqlInput } from './journal-sql-input-reads'
+import { readJournalSqlGoalContinues } from './journal-sql-goal-continues'
 
 /** The same finished work state serves observers and action readers. */
 export function readJournalSqlWorkState(
@@ -64,6 +65,14 @@ export function readJournalSqlWorkState(
       ])
     )
   }
+  const goalContinues =
+    readJournalSqlGoalContinues(
+      context.scope.db,
+      context.scope.prefix,
+      work.liveFence,
+      authority.record?.providerContextBoundary?.afterFence,
+      authority.record?.providerSwitchedAtFence
+    ) !== null
   return {
     promptStandings,
     commandAdmission: {
@@ -72,6 +81,7 @@ export function readJournalSqlWorkState(
       handoverOwesSend: owed.some((send) => !isQueuedAgentJournalSubmission(send))
     },
     liveFence: work.liveFence,
+    ...(goalContinues ? { goalContinues: true as const } : {}),
     allowsObservation: work.allowsObservation(),
     working: work.working(),
     owesAnySend: work.owesAnySend(),
@@ -85,7 +95,7 @@ export function readJournalSqlWorkState(
     actionablePrompts,
     restatedSubmissions: work.restatedSubmissions(),
     viewKey: work.viewKey(),
-    workViewKey: work.workViewKey()
+    workViewKey: goalContinues ? `${work.workViewKey()}|goal` : work.workViewKey()
   }
 }
 

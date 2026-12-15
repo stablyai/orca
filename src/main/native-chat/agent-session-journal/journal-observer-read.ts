@@ -56,6 +56,8 @@ export type JournalObserverResult = {
   work: {
     promptStandings?: PromptStandingRead
     liveFence: number | null
+    /** The live provider starts the next turn itself, so a settled success is not the end. */
+    goalContinues?: true
     allowsObservation: boolean
     working: boolean
     commandAdmission: { promptPending: boolean; owesSend: boolean; handoverOwesSend: boolean }
@@ -102,7 +104,18 @@ export function copyJournalCurrentWorkAuthority(
               claimStatus: record.ownerObservation.claimStatus,
               unreconciled: record.ownerObservation.unreconciled,
               handoffStage: record.ownerObservation.handoffStage
-            }
+            },
+            ...(record.providerContextBoundary
+              ? {
+                  providerContextBoundary: {
+                    operationId: record.providerContextBoundary.operationId,
+                    afterFence: record.providerContextBoundary.afterFence
+                  }
+                }
+              : {}),
+            ...(record.providerSwitchedAtFence !== undefined
+              ? { providerSwitchedAtFence: record.providerSwitchedAtFence }
+              : {})
           },
     ended: ended && { fence: ended.fence, rootGone: ended.rootGone, cause: ended.cause },
     replaced: replaced && { fence: replaced.fence, ...(replaced.kept ? { kept: true } : {}) },
@@ -161,7 +174,12 @@ export function sameJournalCurrentWorkAuthority(
       a.record.currentFence !== b.record.currentFence ||
       a.record.ownerObservation.claimStatus !== b.record.ownerObservation.claimStatus ||
       a.record.ownerObservation.unreconciled !== b.record.ownerObservation.unreconciled ||
-      a.record.ownerObservation.handoffStage !== b.record.ownerObservation.handoffStage
+      a.record.ownerObservation.handoffStage !== b.record.ownerObservation.handoffStage ||
+      a.record.providerContextBoundary?.operationId !==
+        b.record.providerContextBoundary?.operationId ||
+      a.record.providerContextBoundary?.afterFence !==
+        b.record.providerContextBoundary?.afterFence ||
+      a.record.providerSwitchedAtFence !== b.record.providerSwitchedAtFence
     ) {
       return false
     }
