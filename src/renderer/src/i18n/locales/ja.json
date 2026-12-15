@@ -33296,6 +33296,7 @@
       "updateDraft": "{{app}} の {{name}} から、新たに追加されたものをすべて取り込んでください。",
       "title": "別のアプリからインポート",
       "description": "新規ボットが移行元のボットのデータを読み込み、自分で設定します。",
+      "exportDescription": "移行元のボットに、設定やメモリーなどをまとめたコピーを作ってもらい、新規ボットに渡します。",
       "copyMessage": "メッセージをコピーする",
       "copyFailed": "メッセージのコピーに失敗しました",
       "dropHint": "ここにドロップ、または",
@@ -33310,6 +33311,7 @@
       "removePath": "{{name}} の選択を解除",
       "sendStep": "古いボットにこのメッセージを送ってください",
       "copied": "コピーしました",
+      "seeMessage": "メッセージを見る",
       "addStep": "作成したフォルダーを追加",
       "replyLabel": "その返信",
       "rowDetail": "{{app}} {{kind}}",
@@ -33322,10 +33324,8 @@
       "updateInChat": "{{bot}} のチャットで更新依頼を下書きするか、新しい名前を入力して別のボットを作成してください。",
       "sourcesFailed": "ボットを確認できませんでした。この画面を開き直すか、エクスポートしたデータを使ってください。",
       "noneFoundExport": "OpenClaw、Hermes、OpenBot にボットが見つかりませんでした。エクスポートしたデータを使ってください。",
-      "exportSetup": "以前のボットのフォルダーを使って、新しいボットを設定します。",
       "checking": "ボットを検索中…",
-      "openChat": "チャットを開く",
-      "preview": "プレビュー"
+      "openChat": "チャットを開く"
     },
     "composio": {
       "connectedAs": "{{label}} として接続済み",

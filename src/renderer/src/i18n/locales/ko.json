@@ -33238,6 +33238,7 @@
       "updateDraft": "{{app}}의 {{name}}에서 새로 생긴 것을 모두 가져와 주세요.",
       "title": "다른 앱에서 가져오기",
       "description": "새 봇이 이전 봇을 읽고 스스로 설정합니다.",
+      "exportDescription": "이전 봇에게 자신의 사본을 요청한 다음, 그 사본을 새 봇에게 주세요.",
       "back": "뒤로",
       "copyMessage": "메시지 복사",
       "copyFailed": "메시지를 복사하지 못했습니다",
@@ -33253,6 +33254,7 @@
       "removePath": "{{name}} 제거",
       "sendStep": "이전 봇에게 이 메시지를 보내세요",
       "copied": "복사됨",
+      "seeMessage": "메시지 보기",
       "addStep": "만든 폴더 추가",
       "replyLabel": "답장",
       "rowDetail": "{{app}} {{kind}}",
@@ -33264,10 +33266,8 @@
       "updateInChat": "{{bot}} 채팅에서 업데이트 요청을 작성하거나 새 이름을 입력해 별도의 봇을 만드세요.",
       "sourcesFailed": "봇을 확인할 수 없습니다. 창을 다시 열어 재시도하거나 내보낸 데이터를 사용하세요.",
       "noneFoundExport": "OpenClaw, Hermes, OpenBot에서 봇을 찾지 못했습니다. 내보낸 데이터를 사용하세요.",
-      "exportSetup": "기존 봇의 폴더를 사용해 새 봇을 설정하세요.",
       "checking": "봇 검색 중…",
-      "openChat": "채팅 열기",
-      "preview": "미리 보기"
+      "openChat": "채팅 열기"
     },
     "composio": {
       "connectedAs": "{{label}}(으)로 연결됨",

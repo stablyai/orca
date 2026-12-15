@@ -251,11 +251,10 @@ export function BotPicturePicker({
       {withGenerate ? (
         <Button
           type="button"
-          variant="ghost-muted-disclosure"
+          variant="disclosure"
           size="xs"
           ref={generateRef}
           aria-pressed={generating}
-          aria-expanded={generating}
           onClick={() => {
             setGenerating(!generating)
             if (!generating) {

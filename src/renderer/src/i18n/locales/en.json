@@ -32253,6 +32253,7 @@
       "updateDraft": "Bring over anything new from {{name}} in {{app}}.",
       "title": "Import from another app",
       "description": "Your new bot reads the old one and sets itself up.",
+      "exportDescription": "Ask your old bot for a copy of itself, then give the copy to your new bot.",
       "copyMessage": "Copy message",
       "copyFailed": "Failed to copy message",
       "dropHint": "Drop it here, or",
@@ -32267,6 +32268,7 @@
       "removePath": "Remove {{name}}",
       "sendStep": "Send your old bot this message",
       "copied": "Copied",
+      "seeMessage": "See the message",
       "addStep": "Add the folder it made",
       "replyLabel": "Its reply",
       "rowDetail": "{{app}} {{kind}}",
@@ -32279,10 +32281,8 @@
       "updateInChat": "Draft an update request in {{bot}}’s chat, or enter a new name to create a separate bot.",
       "sourcesFailed": "Couldn’t check for bots. Reopen to retry or use an export.",
       "noneFoundExport": "No bots found in OpenClaw, Hermes or OpenBot. Use an export instead.",
-      "exportSetup": "Use a folder from your old bot to set up a new one.",
       "checking": "Checking for bots…",
-      "openChat": "Open chat",
-      "preview": "Preview"
+      "openChat": "Open chat"
     },
     "composio": {
       "connectedAs": "Connected as {{label}}",

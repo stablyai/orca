@@ -1,7 +1,6 @@
 // Import from another app: pick a bot OpenClaw, Hermes or OpenBot keeps on this computer, or an export the
 // old bot made, and create the Orca bot whose first turn brings it over. One row: picture and name.
 import React, { useId, useRef, useState } from 'react'
-import { ArrowLeft, FolderInput } from 'lucide-react'
 import { toast } from 'sonner'
 import { useConfirmDiscardDraftAction } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
 import { useBotDialogLeaveGuards } from './use-bot-dialog-leave-guards'
@@ -261,7 +260,10 @@ export function ImportBotDialog({
       )
     }
     if (exporting) {
-      return t('bots.import.exportSetup', 'Use a folder from your old bot to set up a new one.')
+      return t(
+        'bots.import.exportDescription',
+        'Ask your old bot for a copy of itself, then give the copy to your new bot.'
+      )
     }
     return read.status === 'loading'
       ? t('bots.import.checking', 'Checking for bots…')
@@ -274,7 +276,7 @@ export function ImportBotDialog({
         size="form"
         showCloseButton
         busy={creating}
-        className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] grid-rows-[auto_minmax(0,1fr)] overflow-hidden [&>[data-slot=dialog-close]]:top-5.5"
+        className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] grid-rows-[auto_minmax(0,1fr)] overflow-hidden"
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           nameRef.current?.focus()
@@ -325,7 +327,7 @@ export function ImportBotDialog({
                   <BotAvatar
                     bot={existing}
                     size="large"
-                    className="size-16 shrink-0 rounded-[18px] text-2xl"
+                    className="size-16 shrink-0 rounded-[18px]"
                   />
                 ) : undefined
               }
@@ -395,7 +397,6 @@ export function ImportBotDialog({
                     })
                   }
                 >
-                  {fromExport ? <ArrowLeft /> : <FolderInput />}
                   {fromExport
                     ? t('bots.import.back', 'Back')
                     : t('bots.import.fromExport', 'From export')}

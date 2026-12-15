@@ -31928,7 +31928,7 @@
       "hostReconnect": "Reconectar",
       "hostReconnecting": "Reconectando…",
       "hostUpdateAction": "Atualizar",
-      "namePlaceholder": "Dê um nome ao seu bot",
+      "namePlaceholder": "Dê um nome ao bot",
       "picture": "Imagem",
       "previousPicture": "Imagem anterior",
       "nextPicture": "Próxima imagem",
@@ -33245,6 +33245,7 @@
       "updateDraft": "Traga tudo o que houver de novo em {{name}} no {{app}}.",
       "title": "Importar de outro app",
       "description": "Seu novo bot lê o antigo e se configura sozinho.",
+      "exportDescription": "Peça ao seu bot antigo uma cópia de si mesmo, depois entregue a cópia ao seu novo bot.",
       "back": "Voltar",
       "copyMessage": "Copiar mensagem",
       "copyFailed": "Falha ao copiar a mensagem",
@@ -33259,6 +33260,7 @@
       "removePath": "Remover {{name}}",
       "sendStep": "Envie esta mensagem ao seu bot antigo",
       "copied": "Copiado",
+      "seeMessage": "Ver a mensagem",
       "addStep": "Adicionar a pasta que ele criou",
       "replyLabel": "Resposta dele",
       "rowDetail": "{{app}} {{kind}}",
@@ -33270,10 +33272,8 @@
       "updateInChat": "Escreva um pedido de atualização no chat de {{bot}} ou digite outro nome para criar um bot separado.",
       "sourcesFailed": "Não foi possível buscar bots. Reabra a janela para tentar de novo ou use uma exportação.",
       "noneFoundExport": "Nenhum bot encontrado no OpenClaw, no Hermes ou no OpenBot. Use uma exportação.",
-      "exportSetup": "Use uma pasta do bot anterior para configurar um novo bot.",
       "checking": "Buscando bots…",
-      "openChat": "Abrir chat",
-      "preview": "Prévia"
+      "openChat": "Abrir chat"
     },
     "composio": {
       "key": {

@@ -1,6 +1,6 @@
 // The run's progress on the carousel's current face, and the description field that takes the
 // swatch row's place under it.
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowUp, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { openAgentSettingsAction } from '@/components/settings/navigation/open-agent-settings'
@@ -130,7 +130,7 @@ export function GenerateFaceTile({ face }: { face: GenerateFace }): React.JSX.El
             // Closing the picker doesn't stop the run; the picture lands on its own.
             <span
               className={cn(
-                '-mt-1 max-w-full px-2 text-center text-2xs leading-4 text-balance text-muted-foreground',
+                '-mt-1 max-w-full px-2 text-center text-[11px] leading-4 text-balance text-muted-foreground',
                 AT_REST
               )}
             >
@@ -145,9 +145,11 @@ export function GenerateFaceTile({ face }: { face: GenerateFace }): React.JSX.El
 }
 
 function DescriptionField({
+  promptRef,
   face,
   onSignIn
 }: {
+  promptRef: React.Ref<HTMLTextAreaElement>
   face: GenerateFace
   onSignIn: (agent: AvatarImageAgent) => void
 }): React.JSX.Element {
@@ -191,6 +193,7 @@ function DescriptionField({
   return (
     <div className="rounded-md border border-input bg-background focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 dark:bg-input/30">
       <ImeTextarea
+        ref={promptRef}
         rows={1}
         value={face.description}
         // Read-only, not disabled, so focus stays and Esc can cancel.
@@ -275,11 +278,31 @@ export function GenerateField({
     window.addEventListener('keydown', onKeyDown, true)
     return () => window.removeEventListener('keydown', onKeyDown, true)
   }, [])
-  useEffect(() => {
+  const promptHadFocus = useRef(false)
+  const promptRef = useCallback((node: HTMLTextAreaElement | null) => {
+    if (!node) {
+      return
+    }
+    // A late capability check can replace the focused prompt with Settings or Sign in.
+    return () => {
+      promptHadFocus.current = document.activeElement === node
+    }
+  }, [])
+  const lastFocusRequest = useRef(0)
+  useLayoutEffect(() => {
+    const requested = count !== lastFocusRequest.current
+    lastFocusRequest.current = count
+    const transfer =
+      promptHadFocus.current &&
+      (!document.activeElement || document.activeElement === document.body)
+    promptHadFocus.current = false
+    if (!requested && !transfer) {
+      return
+    }
     const box = root.current?.querySelector<HTMLTextAreaElement | HTMLButtonElement>(
       'textarea, button'
     )
-    if (count === 0 || !box || box.disabled) {
+    if (!box || box.disabled) {
       return
     }
     // The field may still be folding open; it takes focus without scrolling the dialog.
@@ -287,7 +310,7 @@ export function GenerateField({
     if (box instanceof HTMLTextAreaElement) {
       box.setSelectionRange(box.value.length, box.value.length)
     }
-  }, [count])
+  })
   const goToSettings = (open: () => void): void => {
     if (onOpenSignIn) {
       onOpenSignIn(open)
@@ -330,7 +353,7 @@ export function GenerateField({
           </Button>
         </div>
       ) : (
-        <DescriptionField face={face} onSignIn={signIn} />
+        <DescriptionField promptRef={promptRef} face={face} onSignIn={signIn} />
       )}
       <BotPictureRowFold open={note !== null}>
         {shownNote ? <FieldNoteLine note={shownNote} /> : null}

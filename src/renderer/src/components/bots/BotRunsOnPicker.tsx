@@ -141,7 +141,7 @@ export function BotRunsOnPicker({
             id={computerError ? computerErrorId : undefined}
             role={computerError ? 'alert' : undefined}
             className={cn(
-              'text-xs [overflow-wrap:anywhere]',
+              'text-2xs [overflow-wrap:anywhere]',
               computerError ? 'text-destructive' : 'text-muted-foreground'
             )}
           >
@@ -207,19 +207,19 @@ export function BotRunsOnPicker({
           )}
         </div>
         {agentInvalid ? (
-          <p id={agentErrorId} role="alert" className="text-xs text-destructive">
+          <p id={agentErrorId} role="alert" className="text-2xs text-destructive">
             {t('bots.new.validation.noAgentsAvailable', 'No agents available')}
           </p>
         ) : null}
         {findingAgents ? (
-          <p role="status" className="text-xs text-muted-foreground">
+          <p role="status" className="text-2xs text-muted-foreground">
             {t('bots.new.validation.findingAgents', 'Finding agents…')}
           </p>
         ) : null}
         {agentAsked && !agentInvalid && !findingAgents ? (
           <p
             className={cn(
-              'text-xs [overflow-wrap:anywhere]',
+              'text-2xs [overflow-wrap:anywhere]',
               agentAsked.on === 'swapped' ? 'text-status-warning-text' : 'text-muted-foreground'
             )}
           >
@@ -240,7 +240,7 @@ export function BotRunsOnPicker({
   )
   return (
     <div className={cn('@container/bot-host', (settingUp || wslNoAgent) && 'space-y-2')}>
-      <div className="grid grid-cols-1 gap-4 @min-[24rem]/bot-host:grid-cols-2">{controls}</div>
+      <div className="grid grid-cols-1 gap-2 @min-[24rem]/bot-host:grid-cols-2">{controls}</div>
       <BotWslSetupCard
         state={setupState}
         onCancel={wslSetup.cancel}
