@@ -3,6 +3,7 @@ import { botOnSetup } from '../../shared/bots/bot-agent-setup'
 import type { BotLaunch } from '../../shared/bots/bot-launch'
 import {
   botHome,
+  botHomeAgent,
   botHomes,
   withBotHome,
   withUnrecordedBotHomeAgents,
@@ -85,13 +86,21 @@ export async function saveBotHomeChange(
   store: BotStore,
   botId: string,
   of: BotHomeOf,
-  { followedMode, ...pointer }: BotHomeSave,
+  { followedMode, onlyIfSameHomeRoot, ...pointer }: BotHomeSave,
   agentUpdate?: BotHomeAgentUpdate
 ): Promise<{ previous: Bot; next: Bot }> {
   const agent = typeof agentUpdate === 'string' ? agentUpdate : agentUpdate?.agent
   const launch = typeof agentUpdate === 'object' ? agentUpdate.launch : undefined
   const bot = requireStoredBot(store, botId)
   const previousHome = botHome(bot, of)
+  const previousHomeAgent = botHomeAgent(bot, of)
+  const homeAgentChanged = previousHomeAgent !== undefined && previousHomeAgent !== pointer.agent
+  if (
+    onlyIfSameHomeRoot &&
+    (!previousHome || onlyIfSameHomeRoot(previousHome) !== onlyIfSameHomeRoot(pointer.sessionId))
+  ) {
+    return { previous: bot, next: bot }
+  }
   const agentChanged = of === 'owner' && agent !== undefined && agent !== bot.agent
   const launchChanged = of === 'owner' && launch !== undefined
   const home = agentChanged || launchChanged ? await readBotHomePicture(deps, bot) : null
@@ -126,6 +135,7 @@ export async function saveBotHomeChange(
   if (
     (bot.remoteOfferKickoff && bot.firstRun) ||
     previousHome !== pointer.sessionId ||
+    homeAgentChanged ||
     agentChanged ||
     launchChanged
   ) {
@@ -146,7 +156,10 @@ export async function saveBotHomeChange(
 type BotHomeFollowEntry = NonNullable<Bot['homePermissionFollowed']>[string]
 
 /** A Home pointer to save, with the entry a Default bot's new Home starts with. */
-export type BotHomeSave = BotHomePointer & { followedMode?: BotHomeFollowEntry }
+export type BotHomeSave = BotHomePointer & {
+  followedMode?: BotHomeFollowEntry
+  onlyIfSameHomeRoot?: (sessionId: string) => string
+}
 
 /** Per-Home entry changes (null removes one); `replace` starts from none. */
 export type BotHomeFollowChanges = {

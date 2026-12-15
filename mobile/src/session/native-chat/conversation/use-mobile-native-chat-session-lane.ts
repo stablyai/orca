@@ -2,6 +2,7 @@ import { useCallback, useMemo } from 'react'
 import type { MobileSessionItemLink } from '../../mobile-session-item-target'
 import { useMobileNativeChatDraftInputs } from '../composer/drafts/mobile-native-chat-draft-inputs'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
+import { readRuntimeStatusProbe } from '../../../transport/connection/runtime-status-probe'
 import { useMobileWorkerApprovals } from '../input/prompts/use-mobile-worker-approvals'
 import { useMobilePairedServerAsks } from '../input/prompts/use-mobile-paired-server-asks'
 import { useMobileWorkerDock } from '../input/tasks/use-mobile-worker-dock'
@@ -26,6 +27,8 @@ export function useMobileNativeChatSessionLane({
   resolution,
   sourceIdentity,
   hostSupport,
+  hostAppVersion,
+  clientAppVersion,
   appendComposerTextRef,
   enabled,
   connState,
@@ -43,6 +46,8 @@ export function useMobileNativeChatSessionLane({
   resolution: MobileNativeChatResolution | null
   sourceIdentity: Parameters<typeof useMobileNativeChatSession>[0]['sourceIdentity']
   hostSupport: StructuredAgentSessionHostSupport | null
+  hostAppVersion?: string | null
+  clientAppVersion?: string | null
   // Defer Edit through the composer ref because drafts mount after this lane.
   appendComposerTextRef: { readonly current: (text: string) => boolean }
   enabled: boolean
@@ -107,6 +112,8 @@ export function useMobileNativeChatSessionLane({
     sessionId: structured ? null : sessionId,
     transcriptPath: structured ? null : (resolution?.transcriptPath ?? null)
   })
+  const resolvedHostAppVersion =
+    hostAppVersion ?? (client ? (readRuntimeStatusProbe(client)?.appVersion ?? null) : null)
   const structuredSession = useMobileStructuredAgentSession({
     itemLink,
     client,
@@ -115,6 +122,8 @@ export function useMobileNativeChatSessionLane({
     sessionId: structured ? sessionId : null,
     sourceIdentity,
     hostSupport,
+    hostAppVersion: resolvedHostAppVersion,
+    clientAppVersion: clientAppVersion ?? null,
     appendComposerText,
     composerScopeKey,
     enabled,

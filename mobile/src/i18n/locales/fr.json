@@ -8588,11 +8588,7 @@
     },
     "agentSwitch": {
       "title": "Passer {{name}} à {{agent}} ?",
-      "kept": "Conservés : âme, mémoire, automatisations, connecteurs",
-      "notKept": "Non conservée : la conversation actuelle",
-      "threads": "Les fils Slack déjà en cours restent sur {{agent}} jusqu’à leur fin",
-      "action": "Passer à {{agent}}",
-      "description": "Le chat principal de {{name}} repart de zéro avec {{agent}}. La conversation actuelle reste dans l’historique."
+      "action": "Passer à {{agent}}"
     },
     "tools": {
       "add": "Ajouter un outil",

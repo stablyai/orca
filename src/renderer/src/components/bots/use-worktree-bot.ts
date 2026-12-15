@@ -1,4 +1,7 @@
-import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import {
+  useAppStoreWithHostStatuses,
+  useAppStoreWithHostStatusesWhen
+} from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useMemo } from 'react'
 import { useBots } from '@/lib/bot-catalog'
 import { createBotOwnerMatcher, isBotHome } from '../../../../shared/bots/bot-homes'
@@ -18,10 +21,11 @@ export function useBotOwnerMatcher(
   enabled: boolean
 ): ((row: Pick<Worktree, 'botOwner' | 'hostId'>) => unknown) | undefined {
   const bots = useBots(enabled)
-  const installationKey = useAppStoreWithHostStatuses((s, statuses) =>
-    bots.length === 0
-      ? ''
-      : bots.map((bot) => selectBotStoreInstallationId(s, statuses, bot.hostId) ?? '').join('\n')
+  const installationKey = useAppStoreWithHostStatusesWhen(
+    bots.length > 0,
+    (s, statuses) =>
+      bots.map((bot) => selectBotStoreInstallationId(s, statuses, bot.hostId) ?? '').join('\n'),
+    ''
   )
   return useMemo(() => {
     if (bots.length === 0) {
