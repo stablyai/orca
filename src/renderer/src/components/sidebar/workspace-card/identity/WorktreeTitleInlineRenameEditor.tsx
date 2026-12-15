@@ -45,6 +45,7 @@ export function WorktreeTitleInlineRenameEditor({
   const emojiInput = useWorkspaceEmojiShortcodeInput({
     disabled: saving,
     inputRef: inputElementRef,
+    maxLength,
     onValueChange: setValue,
     value
   })

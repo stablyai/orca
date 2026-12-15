@@ -8,10 +8,13 @@ import {
   type WorkspaceEmojiReplacement
 } from '@/lib/workspace/display/workspace-emoji-shortcodes'
 import type { StandardEmojiShortcodeEntry } from '../../../../shared/text/emoji-shortcode-catalog'
+import { sliceAtGraphemeCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 
 type WorkspaceEmojiShortcodeInputOptions = {
   disabled?: boolean
   inputRef: RefObject<HTMLInputElement | null>
+  /** The field's maxLength; it stops typing only, so replacements are cut to it here. */
+  maxLength?: number
   onValueChange: (value: string) => void
   value: string
 }
@@ -19,6 +22,7 @@ type WorkspaceEmojiShortcodeInputOptions = {
 export function useWorkspaceEmojiShortcodeInput({
   disabled = false,
   inputRef,
+  maxLength,
   onValueChange,
   value
 }: WorkspaceEmojiShortcodeInputOptions) {
@@ -55,7 +59,12 @@ export function useWorkspaceEmojiShortcodeInput({
   useEffect(() => cancelFocusFrame, [cancelFocusFrame])
 
   const applyReplacement = useCallback(
-    (replacement: WorkspaceEmojiReplacement) => {
+    (fullReplacement: WorkspaceEmojiReplacement) => {
+      // Whole graphemes only: a cut flag or ZWJ emoji would leave a stray half.
+      const replacement =
+        maxLength === undefined || fullReplacement.value.length <= maxLength
+          ? fullReplacement
+          : capReplacement(fullReplacement, maxLength)
       onValueChange(replacement.value)
       setCursor(null)
       cancelFocusFrame()
@@ -65,7 +74,7 @@ export function useWorkspaceEmojiShortcodeInput({
         inputRef.current?.setSelectionRange(replacement.cursor, replacement.cursor)
       })
     },
-    [cancelFocusFrame, inputRef, onValueChange]
+    [cancelFocusFrame, inputRef, maxLength, onValueChange]
   )
 
   const handleValueChange = useCallback(
@@ -155,4 +164,12 @@ export function useWorkspaceEmojiShortcodeInput({
     suggestions,
     syncCursor
   }
+}
+
+function capReplacement(
+  replacement: WorkspaceEmojiReplacement,
+  maxLength: number
+): WorkspaceEmojiReplacement {
+  const value = sliceAtGraphemeCodeUnitLimit(replacement.value, maxLength)
+  return { value, cursor: Math.min(replacement.cursor, value.length) }
 }
