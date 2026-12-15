@@ -19,7 +19,8 @@ export type AgentGenerationFailureOutput = {
 // Keep both ends because CLIs print errors at either end; exclude runaway multi-MB captures from memory/IPC.
 const STREAM_HEAD_LIMIT = 16 * 1024
 const STREAM_TAIL_LIMIT = 48 * 1024
-const formatOmissionMarker = (omitted: number): string => `\n\u2026 (${omitted} characters omitted) \u2026\n`
+const formatOmissionMarker = (omitted: number): string =>
+  `\n\u2026 (${omitted} characters omitted) \u2026\n`
 const OMISSION_MARKER_PATTERN = /^\n\u2026 \(\d+ characters omitted\) \u2026\n/
 // Covers the sk-, gh*, github_pat_, AKIA and xox key shapes, so one clipped at a cut cannot show;
 // longer JWTs and label-anchored values can still leave a fragment. Never more, so a
