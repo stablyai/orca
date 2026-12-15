@@ -17,15 +17,48 @@ function sshErrorLevel(err: Error): unknown {
   return 'level' in err ? err.level : undefined
 }
 
+const PERMISSION_DENIED_PREFIX = 'permission denied ('
+
+const PERMISSION_DENIED_AUTH_METHODS = [
+  'publickey',
+  'password',
+  'keyboard-interactive',
+  'gssapi',
+  'hostbased'
+] as const
+
+// Scans linearly: err.message can carry server-controlled probe stderr, which a backtracking regex stalls on.
+function hasPermissionDeniedAuthMethod(msg: string): boolean {
+  if (msg.includes('permission denied, please try again')) {
+    return true
+  }
+  let searchFrom = 0
+  while (searchFrom < msg.length) {
+    const prefixStart = msg.indexOf(PERMISSION_DENIED_PREFIX, searchFrom)
+    if (prefixStart === -1) {
+      return false
+    }
+    const methodsStart = prefixStart + PERMISSION_DENIED_PREFIX.length
+    const closeParen = msg.indexOf(')', methodsStart)
+    if (closeParen === -1) {
+      return false
+    }
+    const methods = msg.slice(methodsStart, closeParen)
+    if (PERMISSION_DENIED_AUTH_METHODS.some((method) => methods.includes(method))) {
+      return true
+    }
+    searchFrom = closeParen + 1
+  }
+  return false
+}
+
 export function isAuthError(err: Error): boolean {
   const msg = err.message.toLowerCase()
   return (
     msg.includes('all configured authentication methods failed') ||
     msg.includes('authentication failed') ||
     msg.includes('too many authentication failures') ||
-    /permission denied(?:, please try again\.?| \([^)]*(?:publickey|password|keyboard-interactive|gssapi|hostbased)[^)]*\))/.test(
-      msg
-    ) ||
+    hasPermissionDeniedAuthMethod(msg) ||
     sshErrorLevel(err) === 'client-authentication'
   )
 }
@@ -72,8 +105,6 @@ export function isSsh2AlgorithmNegotiationError(err: Error): boolean {
 export function isGssapiOnlyMethodList(methods: readonly string[]): boolean {
   return methods.length > 0 && methods.every((method) => method.startsWith('gssapi'))
 }
-
-const PERMISSION_DENIED_PREFIX = 'permission denied ('
 
 // Scans linearly: the message carries server-controlled stderr, which a backtracking regex could stall on.
 function terminalPermissionDeniedMethods(message: string): string[] | null {

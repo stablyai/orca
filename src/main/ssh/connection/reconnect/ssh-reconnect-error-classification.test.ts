@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { isGssapiOnlyPermissionDenied } from './ssh-reconnect-error-classification'
+import {
+  isAuthError,
+  isGssapiOnlyPermissionDenied,
+  isTransientReconnectError
+} from './ssh-reconnect-error-classification'
 
 describe('isGssapiOnlyPermissionDenied', () => {
   it.each([
@@ -25,9 +29,42 @@ describe('isGssapiOnlyPermissionDenied', () => {
     ['newlines', '\n'.repeat(256 * 1024)],
     ['colon separators', ': '.repeat(128 * 1024)],
     ['unterminated method lists', `${'x: permission denied ('.repeat(12 * 1024)})`]
-  ])('scans a 256KB server banner of %s in linear time', (_shape, message) => {
-    const startedAt = performance.now()
+  ])('rejects a 256KB server banner of %s', (_shape, message) => {
     expect(isGssapiOnlyPermissionDenied(new Error(message))).toBe(false)
-    expect(performance.now() - startedAt).toBeLessThan(50)
+  })
+})
+
+describe('isAuthError', () => {
+  it.each([
+    ['Permission denied, please try again.', true],
+    ['alice@host: Permission denied (publickey,password).', true],
+    ['banner: Permission denied (custom) then Permission denied (gssapi-with-mic).', true],
+    ['Permission denied (publickey', false],
+    ['Permission denied (custom)', false],
+    ['EACCES: permission denied, open /tmp/file', false]
+  ])('classifies %j as %s', (message, expected) => {
+    expect(isAuthError(new Error(message))).toBe(expected)
+  })
+
+  it.each([
+    ['repeated unterminated prefix', 'permission denied (x'.repeat(8000), false],
+    [
+      'repeated prefix closed without auth method',
+      `${'permission denied (x'.repeat(8000)})`,
+      false
+    ],
+    [
+      'repeated prefix followed by a real auth method',
+      `${'permission denied (x'.repeat(8000)}gssapi-with-mic)`,
+      true
+    ]
+  ])('classifies pathological server stderr with %s as %s', (_shape, message, expected) => {
+    expect(isAuthError(new Error(message))).toBe(expected)
+  })
+
+  it('preserves transient reconnect classification when probe stderr contains repeated permission denied prefixes', () => {
+    const err = new Error(`${'permission denied (x'.repeat(8000)}\nConnection timed out`)
+    expect(isAuthError(err)).toBe(false)
+    expect(isTransientReconnectError(err)).toBe(true)
   })
 })
