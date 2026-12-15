@@ -85,13 +85,13 @@ export type LegacySourceRefusal = {
   inventory?: number
 }
 
-/** The proof's page layout; progress saved under another is walked again from the start. */
-export const LEGACY_PROOF_LAYOUT = 1
+/** Layouts 1 and 2 could pass nonempty chats without records. Recheck their progress and holds. */
+export const LEGACY_PROOF_LAYOUT = 3
 /**
  * Progress and retiring records for an original carrying a shape only this build accepts. Builds
  * before it check inventory on the first page alone, so they must never resume such a proof.
  */
-export const LEGACY_PROOF_HISTORICAL_LAYOUT = 2
+export const LEGACY_PROOF_HISTORICAL_LAYOUT = 4
 export type LegacyProofLayout = typeof LEGACY_PROOF_LAYOUT | typeof LEGACY_PROOF_HISTORICAL_LAYOUT
 
 export function isLegacyProofLayout(value: unknown): value is LegacyProofLayout {
@@ -108,7 +108,6 @@ export const LEGACY_PROOF_COPIES_TABLE = 7
 export type LegacySourceRetiring = {
   version: 2
   phase: 'retiring'
-  requireRecords: true
   layout: LegacyProofLayout
   proof: string
   store: string
@@ -121,7 +120,6 @@ export type LegacySourceRetiring = {
 export type LegacySourceProving = {
   version: 2
   phase: 'proving'
-  requireRecords: true
   layout: LegacyProofLayout
   proof: string
   store: string
@@ -142,9 +140,6 @@ export function decodeLegacySourceProving(value: string | null): LegacySourcePro
     typeof data !== 'object' ||
     !('phase' in data) ||
     data.phase !== 'proving' ||
-    // Earlier walks could skip nonempty chats without records.
-    !('requireRecords' in data) ||
-    data.requireRecords !== true ||
     !('version' in data) ||
     data.version !== 2 ||
     !('proof' in data) ||
@@ -175,7 +170,6 @@ export function decodeLegacySourceProving(value: string | null): LegacySourcePro
   return {
     version: 2,
     phase: 'proving',
-    requireRecords: true,
     layout: data.layout,
     proof: data.proof,
     store: data.store,

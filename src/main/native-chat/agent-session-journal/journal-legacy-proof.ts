@@ -177,7 +177,6 @@ export class JournalLegacyProof {
     const proving: LegacySourceProving = {
       version: 2,
       phase: 'proving',
-      requireRecords: true,
       layout: this.layout,
       proof: observation.proof,
       store: observation.store,
@@ -244,8 +243,6 @@ function savedCursor(
     'phase' in retiring &&
     // Only a deletion cut short: a held proof is no standing permission, so a deleting build walks again.
     retiring.phase === 'retiring' &&
-    'requireRecords' in retiring &&
-    retiring.requireRecords === true &&
     'layout' in retiring &&
     isLegacyProofLayout(retiring.layout) &&
     'proof' in retiring &&

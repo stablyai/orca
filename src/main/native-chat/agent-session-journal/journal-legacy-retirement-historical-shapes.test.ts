@@ -69,7 +69,7 @@ it.each(['matching', 'missing'])(
   }
 )
 
-it.each(['proving', 'retiring'])(
+it.each(['proving', 'retiring', 'held'])(
   'rechecks recordless history skipped by earlier %s progress',
   async (phase) => {
     for (const layout of [1, 2]) {
@@ -94,7 +94,7 @@ it.each(['proving', 'retiring'])(
             ...(phase === 'proving' ? { cursor: { table: 1, after: null } } : {})
           })
         )
-      await older.launch().run()
+      await older.launch('1.0.1', true, undefined, undefined, phase !== 'held').run()
       expect(companions(older.filename)).toContain(older.filename)
       expect(savedRetirement(older.db)).toMatchObject({
         phase: 'refused',
@@ -250,7 +250,7 @@ it('saves progress and deletion of a journal with a historical shape under a lay
     return read(cursor)
   }
   await many.launch().run()
-  expect(savedRetirement(many.db)).toMatchObject({ phase: 'proving', layout: 2 })
+  expect(savedRetirement(many.db)).toMatchObject({ phase: 'proving', layout: 4 })
 
   // This build resumes it, and a deletion that doesn't go through is saved the same way.
   cursors.length = 0
@@ -261,16 +261,16 @@ it('saves progress and deletion of a journal with a historical shape under a lay
   })
   await many.launch('1.0.1', true, failing).run()
   expect(cursors[0]!.after).not.toBeNull()
-  expect(savedRetirement(many.db)).toMatchObject({ phase: 'retiring', layout: 2 })
+  expect(savedRetirement(many.db)).toMatchObject({ phase: 'retiring', layout: 4 })
   cursors.length = 0
   await many.launch().run()
   expect(cursors[0]).toMatchObject({ table: 7, after: null, check: true })
   expect(companions(many.filename)).toEqual([])
 
-  // A journal earlier builds accept keeps the layout they resume.
+  // A plain journal uses the current standard layout.
   const plain = await profile()
   await plain.launch('1.0.1', true, failing).run()
-  expect(savedRetirement(plain.db)).toMatchObject({ phase: 'retiring', layout: 1 })
+  expect(savedRetirement(plain.db)).toMatchObject({ phase: 'retiring', layout: 3 })
 })
 
 it("checks inventory again when it resumes an earlier build's progress", async () => {
@@ -295,7 +295,7 @@ it("checks inventory again when it resumes an earlier build's progress", async (
   expect(savedRetirement(looser.db)).toMatchObject({ phase: 'refused', reason: 'source-inventory' })
 })
 
-it('holds a proven journal with a historical shape under layout 2 and reads that hold on the next launch', async () => {
+it('holds a proven journal with a historical shape under layout 4 and reads that hold on the next launch', async () => {
   const kept = await profile({
     original: upgradedJournal
   })
@@ -303,7 +303,7 @@ it('holds a proven journal with a historical shape under layout 2 and reads that
   await keeps().run()
   expect(kept.errors).toEqual([])
   expect(companions(kept.filename)).toContain(kept.filename)
-  expect(savedRetirement(kept.db)).toMatchObject({ phase: 'held', layout: 2 })
+  expect(savedRetirement(kept.db)).toMatchObject({ phase: 'held', layout: 4 })
   const legacyProof = vi.spyOn(kept.readers, 'legacyProof')
   await keeps().run()
   expect(legacyProof).not.toHaveBeenCalled()
