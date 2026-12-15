@@ -8,6 +8,7 @@ import type {
 } from '../host/structured-agent-session-host-types'
 import {
   launchedUnderOtherAccount,
+  manualAccountSwitchKeepGuard,
   retireOutgrownStructuredAgentSessionChild,
   structuredAgentSessionChildOwesWork,
   type OutgrownAccountReleaseOutcome
@@ -78,16 +79,19 @@ export function structuredAgentSessionChildOnOtherAccount(
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>,
   sessionId: string
 ): Promise<boolean> {
+  const child = sessions.get(sessionId)?.child ?? null
   const { launchAccountHome, launchAccountKey, launchAuthRetired } = childAccountReads(
     deps,
     sessionId
   )
-  return launchedUnderOtherAccount(
-    sessions.get(sessionId)?.child ?? null,
-    launchAccountHome,
-    launchAccountKey,
-    launchAuthRetired
-  )
+  if (
+    child &&
+    !launchAuthRetired() &&
+    manualAccountSwitchKeepGuard.isKept(sessionId, child.fence)
+  ) {
+    return Promise.resolve(false)
+  }
+  return launchedUnderOtherAccount(child, launchAccountHome, launchAccountKey, launchAuthRetired)
 }
 
 export function createStructuredAgentSessionOutgrownRetirement(input: {
@@ -133,6 +137,7 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
         return input.stopOutgrownAgent(sessionId, onlyIf)
       },
       ...childAccountReads(deps, sessionId),
+      isAccountSwitchKept: (id, fence) => manualAccountSwitchKeepGuard.isKept(id, fence),
       launchToolsChanged: async () => {
         const kept = await deps.adapter.keptLaunchOutgrown?.(
           sessionId,

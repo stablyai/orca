@@ -207,24 +207,26 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
     if (pty.connectionId !== null || isRemoteRuntimePtyId(pty.ptyId) || pty.isWsl || !recorded) {
       return null
     }
-    const row = this.getAgentStatusRowsForPane(recorded).find(
-      (candidate) => candidate.agentType === 'claude'
-    )
+    const row = this.getAgentStatusRowsForPane(recorded).find((c) => c.agentType === 'claude')
     if (row?.structuredHost) {
       return null
     }
     const record = this.getWorkspaceSessionForWorktree(pty.worktreeId)
       ?.sleepingAgentSessionsByPaneKey?.[recorded]
-    const savedSession = record?.agent === 'claude' ? record.providerSession : undefined
     const rowSession = normalizeAgentProviderSession(row?.providerSession)
-    // A launch-seeded row repeats the resumed session's old transcript; only a hook names the new folder.
-    if (rowSession && !row?.providerSessionOnly) {
+    // A launch-seeded row repeats the resumed session's old transcript; only a hook from this PTY names the new folder.
+    if (
+      rowSession &&
+      !row?.providerSessionOnly &&
+      (!row?.launchToken || !pty.launchToken || row.launchToken === pty.launchToken) &&
+      (!row?.paneSleep?.ptyId || row.paneSleep.ptyId === pty.ptyId)
+    ) {
       this.restartedClaudePanes.delete(pty.ptyId)
     }
     const session =
       this.restartedClaudePanes.get(pty.ptyId)?.session ??
       rowSession ??
-      normalizeAgentProviderSession(savedSession)
+      normalizeAgentProviderSession(record?.agent === 'claude' ? record.providerSession : undefined)
     if (!row && !session && pty.launchAgent !== 'claude' && pty.foregroundAgent !== 'claude') {
       return null
     }

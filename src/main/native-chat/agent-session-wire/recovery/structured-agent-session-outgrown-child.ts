@@ -116,6 +116,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
     launchAccountHome?: () => Promise<AgentSessionAccountHome | null>
     launchAccountKey?: () => string | null
     launchAuthRetired?: () => boolean
+    isAccountSwitchKept?: (sessionId: string, fence: number) => boolean
     launchToolsChanged?: () => Promise<boolean>
     /** The send about to be handed over; a new model pick may need the requested approval mode. */
     next?: AgentJournalSubmission
@@ -139,6 +140,12 @@ export async function retireOutgrownStructuredAgentSessionChild(
   const { child } = session
   const { accountSwitch } = deps
   if (accountSwitch) {
+    if (
+      deps.launchAuthRetired?.() !== true &&
+      deps.isAccountSwitchKept?.(sessionId, child.fence) === true
+    ) {
+      return 'skipped'
+    }
     // The account first: its lookup can wait on files while the provider opens work.
     if (
       !(await launchedUnderOtherAccount(
@@ -194,7 +201,11 @@ export async function retireOutgrownStructuredAgentSessionChild(
                   deps.permissionRequiresAcquisition
                 ))
               ? 'permission-mode'
-              : (await launchedUnderOtherAccount(
+              : !(
+                    deps.launchAuthRetired?.() !== true &&
+                    deps.isAccountSwitchKept?.(sessionId, child.fence) === true
+                  ) &&
+                  (await launchedUnderOtherAccount(
                     session.child,
                     deps.launchAccountHome,
                     deps.launchAccountKey,
@@ -263,3 +274,50 @@ export async function structuredAgentSessionChildOwesWork(
     structuredAgentSessionChildOwesWakeUp(current?.newestTurnCompletedAt, work.childWork())
   )
 }
+
+export class KeptAccountChildGuard {
+  private readonly kept = new Map<string, { provider: string; fence: number }>()
+  get size(): number {
+    return this.kept.size
+  }
+  keep = (sessionId: string, fence: number, provider = 'claude'): void =>
+    void this.kept.set(sessionId, { provider, fence })
+  release = (sessionId: string): void => void this.kept.delete(sessionId)
+  releaseProvider = (provider: string): void =>
+    this.kept.forEach((e, id) => e.provider === provider && this.kept.delete(id))
+  clear = (): void => this.kept.clear()
+  isKept(sessionId: string, fence: number): boolean {
+    const entry = this.kept.get(sessionId)
+    if (!entry) {
+      return false
+    }
+    if (entry.fence !== fence) {
+      this.kept.delete(sessionId)
+      return false
+    }
+    return true
+  }
+}
+
+export const manualAccountSwitchKeepGuard = new KeptAccountChildGuard()
+const stagedSwitches = new Map<string, number>()
+
+export async function withStagedManualAccountSwitch<T>(
+  provider: string,
+  task: () => Promise<T>
+): Promise<T> {
+  stagedSwitches.set(provider, (stagedSwitches.get(provider) ?? 0) + 1)
+  try {
+    return await task()
+  } finally {
+    const n = (stagedSwitches.get(provider) ?? 1) - 1
+    if (n <= 0) {
+      stagedSwitches.delete(provider)
+    } else {
+      stagedSwitches.set(provider, n)
+    }
+  }
+}
+
+export const isStagedManualAccountSwitchActive = (provider: string): boolean =>
+  (stagedSwitches.get(provider) ?? 0) > 0

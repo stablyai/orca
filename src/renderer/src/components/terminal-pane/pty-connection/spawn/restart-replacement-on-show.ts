@@ -1,5 +1,6 @@
 import { useAppStore } from '@/store/index'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import { startDeferredSessionReattach } from '../reattach/deferred-session-reattach-connect'
 
 /** After confirmed service-restart death, replace on reveal with saved output and optional agent resume; never resume every hidden agent at once. */
 export function armRestartReplacement(session: ConnectPanePtySession, ptyId: string): void {
@@ -25,9 +26,14 @@ export function consumeRestartReplacement(session: ConnectPanePtySession): void 
   if (
     session.disposed ||
     session.deps.paneTransportsRef.current.get(session.pane.id) !== session.transport ||
-    (currentPtyId !== null && currentPtyId !== ptyId) ||
-    (storedPtyId !== undefined && storedPtyId !== ptyId)
+    (currentPtyId !== null && currentPtyId !== ptyId)
   ) {
+    return
+  }
+  // Host-side restartAgentPaneInPlace may have already persisted the replacement PTY to the leaf.
+  if (storedPtyId !== undefined && storedPtyId !== ptyId) {
+    session.resetFreshSpawnFollowOutput()
+    startDeferredSessionReattach(session, storedPtyId, { afterMainStart: true })
     return
   }
   void session.spawnColdRestoreAgentResume()
