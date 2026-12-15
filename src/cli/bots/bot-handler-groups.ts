@@ -143,6 +143,7 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
       'sheets clear',
       'sheets insert',
       'sheets delete',
+      'sheets sort',
       'sheets tab-create',
       'sheets tab-rename',
       'sheets tab-duplicate',

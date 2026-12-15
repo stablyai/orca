@@ -1,4 +1,5 @@
 import { clearSheet } from '../../../google/google-sheets-clear'
+import { sortSheet } from '../../../google/google-sheets-sort'
 import {
   deleteSheetDimensions,
   insertSheetDimensions
@@ -11,6 +12,7 @@ import {
 } from '../../../google/google-sheets-tab-mutations'
 import {
   SheetsClearParams,
+  SheetsSortParams,
   SheetsInsertParams,
   SheetsDeleteParams,
   SheetsTabCreateParams,
@@ -22,6 +24,13 @@ import { defineMethod } from '../core'
 import { googleApiForCaller } from '../google-caller-api'
 
 export const GOOGLE_SHEETS_EDIT_METHODS = [
+  defineMethod({
+    name: 'google.sheets.sort',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: SheetsSortParams,
+    handler: async (params, context) => sortSheet(await googleApiForCaller(params, context), params)
+  }),
   defineMethod({
     name: 'google.sheets.delete',
     permission: 'workspace',

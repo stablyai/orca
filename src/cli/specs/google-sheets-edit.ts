@@ -9,6 +9,22 @@ const flags = (...names: string[]) => [...CLI_GLOBAL_FLAGS, 'account', 'ref', ..
 
 export const GOOGLE_SHEETS_EDIT_COMMAND_SPECS: CommandSpec[] = [
   {
+    path: ['sheets', 'sort'],
+    destructive: true,
+    summary: 'Sort a bounded cell range by an absolute column letter',
+    usage:
+      'orca sheets sort <sheet> --range <A2:F50> --column <B> [--order <asc|desc>] [--tab <name>] [--account <email>] [--json]',
+    allowedFlags: flags('tab', 'range', 'column', 'order'),
+    valueFlags: ['tab'],
+    positionalArgs: ['ref'],
+    notes: [
+      ACCOUNT,
+      TAB,
+      'Sorts ascending by default. The column must be inside the range and the range must fit the tab. Include every column belonging to each record; leave the header row outside the range. Cells outside the range stay in place.'
+    ],
+    examples: ['orca sheets sort <sheet> --tab Sales --range A2:F50 --column D --order desc']
+  },
+  {
     path: ['sheets', 'delete'],
     destructive: true,
     summary: 'Delete whole rows or columns and shift the remaining cells',

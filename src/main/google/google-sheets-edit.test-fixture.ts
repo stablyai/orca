@@ -25,7 +25,9 @@ export function sheetEditFixture(
         clearedRange: "'Q4''s 数据'!B2:AA10",
         replies: [{}]
       })
-      if (result === null) throw new Error('Invalid fixture response')
+      if (result === null) {
+        throw new Error('Invalid fixture response')
+      }
       return result
     }
   }

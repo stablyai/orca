@@ -43,3 +43,15 @@ const Dimensions = {
 export const SheetsInsertParams = lazyZodSchema(() => z.object(Dimensions))
 
 export const SheetsDeleteParams = lazyZodSchema(() => z.object(Dimensions))
+
+export const SheetsSortParams = lazyZodSchema(() =>
+  z.object({
+    ...Target,
+    range: Range,
+    column: z
+      .string()
+      .trim()
+      .regex(/^[A-Za-z]{1,3}$/, 'Give a column letter such as B or AA.'),
+    order: z.enum(['asc', 'desc']).optional()
+  })
+)

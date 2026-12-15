@@ -977,6 +977,7 @@
     "google.sheets.delete",
     "google.sheets.insert",
     "google.sheets.read",
+    "google.sheets.sort",
     "google.sheets.tabCreate",
     "google.sheets.tabDelete",
     "google.sheets.tabDuplicate",

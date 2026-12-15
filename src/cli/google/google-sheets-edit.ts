@@ -37,6 +37,16 @@ function formatEdit(view: SheetsEditView): string {
 }
 
 export const GOOGLE_SHEETS_EDIT_HANDLERS: Record<string, CommandHandler> = {
+  'sheets sort': async ({ flags, client, json }) => {
+    const order = getPresentStringFlag(flags, 'order')
+    const result = await callGoogle<SheetsEditView>(client, 'google.sheets.sort', {
+      ...target(flags),
+      range: getRequiredStringFlag(flags, 'range'),
+      column: getRequiredStringFlag(flags, 'column'),
+      ...(order === undefined ? {} : { order })
+    })
+    printResult(result, json, formatEdit)
+  },
   'sheets delete': async ({ flags, client, json }) => {
     const result = await callGoogle<SheetsEditView>(client, 'google.sheets.delete', {
       ...target(flags),
