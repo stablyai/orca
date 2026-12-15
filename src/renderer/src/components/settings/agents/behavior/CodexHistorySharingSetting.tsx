@@ -25,6 +25,7 @@ export function CodexHistorySharingSetting({
   // The host that launches Codex owns its history links, so the switch reads and writes that host.
   const { setting, update } = useHostSetting({
     owner: hostScope.target,
+    available: hostScope.available,
     settingKey: 'codexShareHistoryAcrossAccounts',
     localSettings: settings,
     updateLocalSettings: updateSettings,

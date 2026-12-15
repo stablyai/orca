@@ -22,6 +22,7 @@ import { Button } from '../../../ui/button'
 import { saveAgentDefaultSurface } from '../../../../lib/agent-session/launch/native-chat-provider-choice'
 import type { SettingsHostScope } from '../../host-scope/settings-host-scope'
 import { LOCAL_SETTINGS_HOST_SCOPE } from '../../host-scope/settings-host-scope'
+import { SettingsHostScopeUnavailableNotice } from '../../host-scope/SettingsHostScopePicker'
 import {
   getHostSettingUnsupportedNote,
   getHostSettingUpdateFailedMessage,
@@ -137,6 +138,7 @@ export function AgentDefaultSurfaceSection({
   const hostLabel = useSettingsHostLabel(hostScope.target)
   const hostSurface = useHostSetting({
     owner: hostScope.target,
+    available: hostScope.available,
     settingKey: 'agentDefaultSurface',
     localSettings: settings,
     updateLocalSettings: updateSettings,
@@ -144,7 +146,8 @@ export function AgentDefaultSurfaceSection({
   })
   const onServer = hostScope.target.kind === 'environment'
   const serverReady = hostScope.available && hostSurface.setting.state === 'ready'
-  const pending = mutation.isPending('default-surface') || (onServer && !serverReady)
+  const pending =
+    mutation.isPending('default-surface') || (onServer && (!serverReady || hostSurface.readOnly))
   const surface = onServer
     ? hostSurface.setting.state === 'ready'
       ? hostSurface.setting.value
@@ -171,18 +174,40 @@ export function AgentDefaultSurfaceSection({
     })
   }
   if (presentation === 'switch') {
-    return (
-      <SettingsGroup>
-        <SettingsRow
-          label={
-            <span className="text-lg font-semibold">
-              {surface === 'chat'
-                ? t('settings.chat.launch.on', 'Chat UI is on')
-                : t('settings.chat.launch.off', 'Chat UI is off')}
-            </span>
-          }
-          description={
-            surface === 'chat'
+    if (onServer && !hostScope.available) {
+      return (
+        <SettingsGroup bodyClassName="py-4">
+          <SettingsHostScopeUnavailableNotice />
+        </SettingsGroup>
+      )
+    }
+    const switchState = onServer ? hostSurface.setting.state : 'ready'
+    const switchLabel =
+      switchState === 'loading'
+        ? t('settings.chat.launch.checking', 'Checking Chat UI…')
+        : switchState === 'unsupported'
+          ? t('settings.chat.launch.title', 'Chat UI')
+          : switchState === 'error'
+            ? t('settings.chat.launch.unavailable', 'Chat UI status unavailable')
+            : surface === 'chat'
+              ? t('settings.chat.launch.on', 'Chat UI is on')
+              : t('settings.chat.launch.off', 'Chat UI is off')
+    const switchDescription =
+      switchState === 'loading'
+        ? t(
+            'settings.chat.launch.checkingHost',
+            'Checking the default agent surface on {{host}}…',
+            { host: hostLabel }
+          )
+        : switchState === 'unsupported'
+          ? getHostSettingUnsupportedNote(hostLabel, t)
+          : switchState === 'error'
+            ? t(
+                'settings.chat.launch.unavailableHost',
+                "Couldn't read the default agent surface on {{host}}.",
+                { host: hostLabel }
+              )
+            : surface === 'chat'
               ? t(
                   'settings.chat.launch.chatDescription',
                   'New agents will launch in chat mode by default.'
@@ -191,20 +216,37 @@ export function AgentDefaultSurfaceSection({
                   'settings.chat.launch.cliDescription',
                   'New agents will launch as CLI by default.'
                 )
-          }
+    return (
+      <SettingsGroup>
+        <SettingsRow
+          label={<span className="text-lg font-semibold">{switchLabel}</span>}
+          description={switchDescription}
           control={
             <Button
               variant={surface === 'chat' ? 'outline' : 'default'}
-              disabled={pending}
+              disabled={pending || switchState !== 'ready'}
               onClick={() => choose(surface === 'chat' ? 'terminal' : 'chat')}
             >
-              {surface === 'chat'
-                ? t('settings.chat.launch.turnOff', 'Turn off')
-                : t('settings.chat.launch.turnOn', 'Turn on')}
+              {switchState === 'loading' ? (
+                <LoadingSpinner className="size-3.5" />
+              ) : surface === 'chat' ? (
+                t('settings.chat.launch.turnOff', 'Turn off')
+              ) : (
+                t('settings.chat.launch.turnOn', 'Turn on')
+              )}
             </Button>
           }
         />
       </SettingsGroup>
+    )
+  }
+  if (onServer && !hostScope.available) {
+    return (
+      <div id={AGENT_DEFAULT_SURFACE_SECTION_ID} className="@container scroll-mt-8">
+        <SettingsGroup title={title} bodyClassName="py-4">
+          <SettingsHostScopeUnavailableNotice />
+        </SettingsGroup>
+      </div>
     )
   }
   return (

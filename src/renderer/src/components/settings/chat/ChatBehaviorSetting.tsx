@@ -50,7 +50,7 @@ export function ChatBehaviorSetting({
   const hostQueuesMessages = useStructuredAgentSessionHostQueuesMessages(STRUCTURED_CHAT_HOST)
   const hostContinuesUsageLimits =
     useStructuredAgentSessionHostCapabilityState(
-      hostScope.target,
+      hostScope.available ? hostScope.target : null,
       AGENT_SESSION_USAGE_LIMIT_AUTO_CONTINUE_RUNTIME_CAPABILITY
     ) === 'supported'
   // Only force-on locally; older remote hosts may still treat switching and auto-continue separately.
@@ -95,6 +95,7 @@ export function ChatBehaviorSetting({
       <ChatPermissionSetting
         settings={settings}
         updateSettings={updateSettings}
+        hostScope={hostScope}
         forceVisible={forceVisible}
       />
       <SearchableSetting

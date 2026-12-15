@@ -10,11 +10,7 @@ import {
 } from '@/components/integrations/task-trackers/linear-api-key-dialog'
 import { Button } from '@/components/ui/button'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import {
-  getProviderRuntimeContextKey,
-  useProviderRuntimeSessionGeneration
-} from '@/runtime/hosts/observations/provider-runtime-context'
-import { recomputeOn } from '@/lib/recompute-on'
+import { useEnvironmentRuntimeContextKey } from '@/runtime/hosts/observations/provider-runtime-context'
 import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
@@ -51,12 +47,8 @@ type LinearCardConnection = IntegrationCardConnection<
   LinearApiKeyDialogHost
 >
 
-/** `hostScope`: the host the Settings Host menu names owns the card; without it, the default host does. */
-export function LinearIntegrationCard({
-  hostScope
-}: {
-  hostScope?: SettingsHostScope
-}): React.JSX.Element {
+/** Linear access on the host the Settings Host menu names, or the default host when omitted. */
+export function useScopedLinearConnection(hostScope?: SettingsHostScope): LinearCardConnection {
   const settings = useAppStoreKey('settings')
   const defaultHost = defaultScopeHost(settings)
   const picked = hostScope?.target
@@ -65,8 +57,18 @@ export function LinearIntegrationCard({
   const pickedIsDefault = !picked || (hostScope.available && isSameHost(picked, defaultHost))
   const ofDefault = useDefaultHostLinearConnection(defaultHost, hostScope !== undefined)
   const ofPicked = usePickedHostLinearConnection(pickedIsDefault ? NO_PICKED_HOST : hostScope)
+  return pickedIsDefault ? ofDefault : ofPicked
+}
+
+/** `hostScope`: the host the Settings Host menu names owns the card; without it, the default host does. */
+export function LinearIntegrationCard({
+  hostScope
+}: {
+  hostScope?: SettingsHostScope
+}): React.JSX.Element {
+  const connection = useScopedLinearConnection(hostScope)
   // One view for both owners: crossing between them must not remount the card's other rows.
-  return <LinearIntegrationCardView connection={pickedIsDefault ? ofDefault : ofPicked} />
+  return <LinearIntegrationCardView connection={connection} hostScope={hostScope} />
 }
 
 function useDefaultHostLinearConnection(
@@ -79,10 +81,8 @@ function useDefaultHostLinearConnection(
   const disconnectLinearWorkspace = appStoreActions.disconnectLinearWorkspace
   const checkLinearConnection = appStoreActions.checkLinearConnection
   const testLinearConnection = appStoreActions.testLinearConnection
-  const settings = useAppStoreKey('settings')
-  const providerRuntimeSessionGeneration = useProviderRuntimeSessionGeneration()
-  const providerRuntimeContextKey = recomputeOn([providerRuntimeSessionGeneration], () =>
-    getProviderRuntimeContextKey(settings)
+  const providerRuntimeContextKey = useEnvironmentRuntimeContextKey(
+    defaultHost.kind === 'environment' ? defaultHost.environmentId : null
   )
   const contextMatches = linearStatusContextKey === providerRuntimeContextKey
   const t = useTranslate()
@@ -107,9 +107,11 @@ function useDefaultHostLinearConnection(
 }
 
 function LinearIntegrationCardView({
-  connection
+  connection,
+  hostScope
 }: {
   connection: LinearCardConnection
+  hostScope?: SettingsHostScope
 }): React.JSX.Element {
   const t = useTranslate()
   const settings = useAppStoreKey('settings')
@@ -364,7 +366,7 @@ function LinearIntegrationCardView({
             </Button>
           </>
         ) : null}
-        <LinearAgentSkillInstallCta settings={settings} />
+        <LinearAgentSkillInstallCta settings={settings} hostScope={hostScope} />
       </IntegrationCardDetails>
 
       <LinearApiKeyDialog

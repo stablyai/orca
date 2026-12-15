@@ -21,6 +21,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { emulatorErrorText, emulatorMessageText } from '@/lib/simulator/launch/emulator-error-copy'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { appStoreActions } from '@/store/actions'
+import type { SettingsHostScope } from '../../host-scope/settings-host-scope'
 
 type SimulatorDeviceRow = {
   name: string
@@ -44,6 +45,7 @@ type EmulatorAvailability = CodedMessage & {
 type MobileEmulatorSettingsPaneProps = {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => Promise<void>
+  hostScope?: SettingsHostScope
 }
 
 function statusText(
@@ -106,7 +108,8 @@ function availabilityDetail(
 
 export function MobileEmulatorSettingsPane({
   settings,
-  updateSettings
+  updateSettings,
+  hostScope
 }: MobileEmulatorSettingsPaneProps): React.JSX.Element {
   const t = useTranslate()
   useUiLanguageRevision()
@@ -256,7 +259,7 @@ export function MobileEmulatorSettingsPane({
           )}
           keywords={getMobileEmulatorSearchEntries()[3]?.keywords}
         >
-          <MobileEmulatorAgentControlRow />
+          <MobileEmulatorAgentControlRow hostScope={hostScope} />
         </SearchableSetting>
       ) : null}
     </div>

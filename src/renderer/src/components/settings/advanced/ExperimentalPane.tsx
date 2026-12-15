@@ -23,12 +23,14 @@ import {
   MIN_AGENT_HIBERNATION_IDLE_MS,
   getEffectiveAgentHibernationIdleMs
 } from '@/lib/agent-session/hibernation/agent-hibernation-planner'
+import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 
 const MS_PER_MINUTE = 60 * 1000
 
 type ExperimentalPaneProps = {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
+  hostScope?: SettingsHostScope
   /** Unlocked by Option-clicking the Experimental title. */
   hiddenExperimentalUnlocked?: boolean
   /** From useOptInOnlyExperimentRows, held by the Settings page for the whole visit. */
@@ -38,6 +40,7 @@ type ExperimentalPaneProps = {
 export function ExperimentalPane({
   settings,
   updateSettings,
+  hostScope,
   hiddenExperimentalUnlocked = false,
   optInOnlyExperimentRows
 }: ExperimentalPaneProps): React.JSX.Element {
@@ -230,7 +233,11 @@ export function ExperimentalPane({
           <ActivityCenterExperimentalSetting settings={settings} updateSettings={updateSettings} />
         ) : null}
 
-        <EphemeralVmsExperimentalSetting settings={settings} updateSettings={updateSettings} />
+        <EphemeralVmsExperimentalSetting
+          settings={settings}
+          updateSettings={updateSettings}
+          hostScope={hostScope}
+        />
 
         <BunAotRuntimeExperimentalSetting settings={settings} updateSettings={updateSettings} />
       </SettingsGroup>

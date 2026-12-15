@@ -49,7 +49,10 @@ export function renderOrcaAccountSettingsSection(
       ) : (
         <SettingsGroup bodyClassName="py-4">
           {model.settingsHostScope.target.kind === 'environment' ? (
-            <ServerOrcaAccountPane environmentId={model.settingsHostScope.target.environmentId} />
+            <ServerOrcaAccountPane
+              key={model.settingsHostScope.target.environmentId}
+              environmentId={model.settingsHostScope.target.environmentId}
+            />
           ) : (
             <OrcaAccountSettingsPane />
           )}

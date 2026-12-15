@@ -16,26 +16,41 @@ import { SettingsGroupScrollRows } from '../section-layout/SettingsGroup'
 import { getChatPermissionSearchEntry } from './chat-permission-search'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
+import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import { getHostSettingUnsupportedNote, useSettingsHostLabel } from '../host-scope/use-host-setting'
 
 /** The host seeds every chat from its agent's one stored permission. */
 export function ChatPermissionSetting({
   settings,
   updateSettings,
+  hostScope,
   forceVisible
 }: {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void
+  hostScope?: SettingsHostScope
   forceVisible: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const { capability, settings: permissionSettings } = useChatPermissionSettings(settings)
-  const supported = capability === 'supported'
-  const modern = capability !== 'unsupported'
+  const hostLabel = useSettingsHostLabel(hostScope?.target ?? { kind: 'local' })
+  const {
+    capability,
+    available,
+    scopedToServer,
+    settings: permissionSettings
+  } = useChatPermissionSettings(settings, hostScope)
+  const supported = available && capability === 'supported'
+  // On a remote server, never fall back to the legacy local desktop picker.
+  const modern = scopedToServer || capability !== 'unsupported'
   const openSettingsTarget = appStoreActions.openSettingsTarget
   if (settings.nativeChatPermissionMode === undefined) {
     return null
   }
   const entry = getChatPermissionSearchEntry(supported)
+  const description =
+    scopedToServer && available && capability === 'unsupported'
+      ? getHostSettingUnsupportedNote(hostLabel, t)
+      : entry.description
   const agents = PERMISSION_CHOICE_AGENTS.filter((agent) => agentChatPermissionModes(agent))
   return (
     <SearchableSetting
@@ -46,7 +61,7 @@ export function ChatPermissionSetting({
     >
       <SettingsRow
         label={entry.title}
-        description={entry.description}
+        description={description}
         control={
           modern ? (
             <Button

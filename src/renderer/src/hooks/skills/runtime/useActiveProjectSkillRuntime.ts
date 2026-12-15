@@ -9,6 +9,7 @@ import {
 } from '@/lib/skills/runtime/project-skill-runtime-resolution'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getPairedWebClientEnvironmentId } from '@/app-shell/platform/paired-web-client-host'
 import {
   selectFolderWorkspaces,
@@ -35,6 +36,9 @@ export function useActiveProjectSkillRuntime(hostId?: ExecutionHostId): ProjectS
       worktreesByRepo: selectWorktreesByRepo(state)
     }))
   )
+  const resolvedHostId = useAppStoreKey('runtimeEnvironments', (runtimeEnvironments) =>
+    hostId ? (servingExecutionHostId(hostId, runtimeEnvironments) ?? undefined) : undefined
+  )
   const activeWorkspaceHostId = useAppStore((state) =>
     servingExecutionHostId(
       getResolvedExecutionHostIdForWorktree(state, state.activeWorktreeId),
@@ -56,14 +60,14 @@ export function useActiveProjectSkillRuntime(hostId?: ExecutionHostId): ProjectS
         wslAvailable: windowsCapabilities.isLoading ? undefined : windowsCapabilities.wslAvailable,
         availableWslDistros: windowsCapabilities.isLoading ? null : windowsCapabilities.wslDistros
       },
-      hostId,
+      hostId: resolvedHostId,
       webClientEnvironmentId
     }
     return resolveProjectSkillRuntime(input)
   }, [
     activeWorkspaceHostId,
     currentPlatform,
-    hostId,
+    resolvedHostId,
     runtimeState,
     runtimeTarget,
     webClientEnvironmentId,

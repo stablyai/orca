@@ -1,4 +1,5 @@
-import { useActiveProjectSkillRuntime } from '@/hooks/skills/runtime/useActiveProjectSkillRuntime'
+import type { SettingsHostScope } from '@/components/settings/host-scope/settings-host-scope'
+import { useSettingsHostSkillRuntime } from '@/hooks/skills/runtime/use-settings-host-skill-runtime'
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { ORCA_CLI_SKILL_NAME } from '@/lib/skills/installation/agent-feature-skill-names'
@@ -11,8 +12,11 @@ import { translate } from '@/i18n/i18n'
 import { formatCliUserFacingDetail } from '@/lib/cli/cli-user-facing-detail'
 
 // Why: Orca terminals already provide the `orca` command, so agent control only needs the skill.
-export function useMobileEmulatorAgentSetupState(enabled = true): {
-  skillRuntime: ReturnType<typeof useActiveProjectSkillRuntime>
+export function useMobileEmulatorAgentSetupState(
+  enabled = true,
+  hostScope?: SettingsHostScope
+): {
+  skillRuntime: ReturnType<typeof useSettingsHostSkillRuntime>
   cliSkillError: string | null
   cliSkillInstalled: boolean
   cliSkillLoading: boolean
@@ -22,7 +26,8 @@ export function useMobileEmulatorAgentSetupState(enabled = true): {
   setupRechecking: boolean
   statusReady: boolean
 } {
-  const skillRuntime = useActiveProjectSkillRuntime()
+  const skillRuntime = useSettingsHostSkillRuntime(hostScope)
+  const effectiveEnabled = enabled && skillRuntime.available
   const [setupRechecking, setSetupRechecking] = useState(false)
   const mountedRef = useMountedRef()
   const {
@@ -31,14 +36,14 @@ export function useMobileEmulatorAgentSetupState(enabled = true): {
     error: cliSkillError,
     refresh: refreshCliSkill
   } = useInstalledAgentSkill(ORCA_CLI_SKILL_NAME, {
-    enabled,
+    enabled: effectiveEnabled,
     runtimeTarget: skillRuntime.discoveryRuntimeTarget,
     discoveryTarget: skillRuntime.discoveryTarget,
     sourceKinds: GLOBAL_AGENT_SKILL_SOURCE_KINDS
   })
 
   useEffect(() => {
-    if (!enabled) {
+    if (!effectiveEnabled) {
       return
     }
     // Why: users often install the skill from Settings or a terminal; refresh on focus.
@@ -47,7 +52,7 @@ export function useMobileEmulatorAgentSetupState(enabled = true): {
     }
     window.addEventListener('focus', handleFocus)
     return () => window.removeEventListener('focus', handleFocus)
-  }, [enabled, refreshCliSkill])
+  }, [effectiveEnabled, refreshCliSkill])
 
   const recheckSetup = useCallback(async (): Promise<void> => {
     if (setupRechecking) {

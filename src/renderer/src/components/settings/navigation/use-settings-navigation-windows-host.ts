@@ -9,17 +9,19 @@ export function useSettingsNavigationWindowsHost({
   isWindows,
   isWebClient,
   runtimeTarget,
+  runtimeTargetAvailable = true,
   windowsTerminalCapabilityOwnerKey
 }: {
   isWindows: boolean
   isWebClient: boolean
   runtimeTarget: RuntimeClientTarget
+  runtimeTargetAvailable?: boolean
   /** From useWindowsTerminalCapabilityOwnerKey, which the caller keys by its own host selection. */
   windowsTerminalCapabilityOwnerKey: string
 }): { isLocalWindowsHost: boolean; isWindowsTerminalHost: boolean } {
   const capabilityLoadTarget = isWebClient ? { kind: 'local' as const } : runtimeTarget
   const windowsTerminalCapabilities = useWindowsTerminalCapabilities(
-    isWindows || isWebClient || runtimeTarget.kind === 'environment',
+    isWebClient || (runtimeTarget.kind === 'local' ? isWindows : runtimeTargetAvailable),
     false,
     windowsTerminalCapabilityOwnerKey,
     capabilityLoadTarget

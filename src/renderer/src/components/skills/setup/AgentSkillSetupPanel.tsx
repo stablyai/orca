@@ -63,8 +63,8 @@ function BundledAgentSkillSetupPanel({
     installedInstallLabel ??
     t('auto.components.settings.AgentSkillSetupPanel.updateLabel', 'Update')
   const recheckAfterInstall = useCallback(
-    () => recheckSurfacesAfterAgentSkillInstall(onRecheck, freshnessSkillName),
-    [freshnessSkillName, onRecheck]
+    () => recheckSurfacesAfterAgentSkillInstall(onRecheck, freshnessSkillName, target),
+    [freshnessSkillName, onRecheck, target]
   )
   const skillInstall = useBundledSkillInstall({
     onFinished: recheckAfterInstall,
@@ -74,21 +74,22 @@ function BundledAgentSkillSetupPanel({
   const installing = state.kind === 'installing'
   const activeSkillNames = installed ? (installedSkillNames ?? skillNames) : skillNames
   const action = useBundledSkillInstallAction(activeSkillNames, {
-    enabled: true,
+    enabled: target !== null || !installDisabled,
     refreshKey: state.kind,
     target
   })
-  const effectivelyInstalled = installed || action.kind === 'none'
+  const effectivelyInstalled = installed || (!error && action.kind === 'none')
   const unsupported = action.kind === 'unsupported' ? action.reason : undefined
   const failed =
     !unsupported && (bundledSkillInstallNeedsAttention(state) || action.kind === 'attention')
   const installedButton: 'update' | 'replace' | null =
     action.kind === 'run' ? 'update' : action.kind === 'replace' ? 'replace' : null
+  const hideUnreadyLoadingPill = target === null && !ready && (installDisabled || Boolean(error))
 
   const plan = 'plan' in action ? action.plan : undefined
   const freshnessPill = unsupported ? (
     <SkillUnsupportedStatusPill reason={unsupported} />
-  ) : action.kind === 'loading' || action.kind === 'unknown' ? (
+  ) : hideUnreadyLoadingPill ? null : action.kind === 'loading' || action.kind === 'unknown' ? (
     <IntegrationStatusPill tone={action.kind === 'loading' ? 'neutral' : 'attention'}>
       {action.kind === 'loading'
         ? t('auto.components.skills.SkillFreshnessStatusPill.checking', 'Checking...')
@@ -163,7 +164,7 @@ function BundledAgentSkillSetupPanel({
           className="gap-1.5"
           onClick={() => {
             void Promise.resolve(onRecheck()).then(() => {
-              syncSurfacesAfterAgentSkillRecheck(freshnessSkillName)
+              syncSurfacesAfterAgentSkillRecheck(freshnessSkillName, target)
             })
           }}
           disabled={loading}
@@ -197,10 +198,11 @@ function BundledAgentSkillSetupPanel({
         error={error}
         className={className}
       >
-        {unsupported ||
-        action.kind === 'unknown' ||
-        action.kind === 'loading' ||
-        skillPlanHasDetails(plan ?? null, freshnessSkillName ?? activeSkillNames[0]) ? (
+        {freshnessPill &&
+        (unsupported ||
+          action.kind === 'unknown' ||
+          action.kind === 'loading' ||
+          skillPlanHasDetails(plan ?? null, freshnessSkillName ?? activeSkillNames[0])) ? (
           <div className="mt-1">{freshnessPill}</div>
         ) : null}
         <BundledSkillInstallStatus
@@ -282,7 +284,7 @@ function BundledAgentSkillSetupPanel({
             <p className="text-[13px] leading-snug text-muted-foreground">{description}</p>
           ) : null}
           {actionRow}
-          {hideHeader && action.kind === 'none' && state.kind === 'idle' ? (
+          {hideHeader && effectivelyInstalled && action.kind === 'none' && state.kind === 'idle' ? (
             <p className="mt-2 text-xs text-muted-foreground">
               {t('auto.components.skills.skillPlanOpCopy.installed', 'Installed')}
             </p>

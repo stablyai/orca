@@ -49,6 +49,7 @@ export function KeepLocalMainUpToDateSetting({
   const hostLabel = useSettingsHostLabel(hostScope.target)
   const { setting, update } = useHostSetting({
     owner: hostScope.target,
+    available: hostScope.available,
     settingKey: 'refreshLocalBaseRefOnWorktreeCreate',
     localSettings: settings,
     updateLocalSettings: updateSettings,

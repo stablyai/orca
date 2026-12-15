@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
@@ -49,23 +49,25 @@ import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useTranslate } from '@/i18n/use-translate'
 import { translateBrowserSessionProfileLabel } from '@/lib/browser/profiles/browser-session-profile-label'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import {
-  browserSessionHostOption,
-  resolveAvailableBrowserSessionHostId
-} from './profiles/browser-session-host-selection'
+import { browserSessionHostOption } from './profiles/browser-session-host-selection'
+import { useSyncedBrowserSessionHostId } from './profiles/use-synced-browser-session-host-id'
 import { getDefaultBrowserProfileForHost } from '@/store/slices/browser/hosts/browser-host-state'
 import { motionSafeScrollBehavior } from '@/hooks/theme/usePrefersReducedMotion'
 import { appStoreActions } from '@/store/actions'
+import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import { SettingsHostScopeUnavailableNotice } from '../host-scope/SettingsHostScopePicker'
 
 type BrowserPaneProps = {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void
+  hostScope?: SettingsHostScope
   onOpenComputerUse?: () => void
 }
 
 export function BrowserPane({
   settings,
   updateSettings,
+  hostScope,
   onOpenComputerUse
 }: BrowserPaneProps): React.JSX.Element {
   const t = useTranslate()
@@ -79,6 +81,7 @@ export function BrowserPane({
   const sshTargetLabels = useAppStoreKey('sshTargetLabels')
   const sshConnectionStates = useAppStoreKey('sshConnectionStates')
   const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
+  const runtimeEnvironmentCatalogHydrated = useAppStoreKey('runtimeEnvironmentCatalogHydrated')
   const runtimeStatusByEnvironmentId = useRuntimeStatusByEnvironmentId()
   const browserSessionHostIdOverride = useAppStoreKey('browserSessionHostIdOverride')
   const setBrowserSessionHostId = appStoreActions.setBrowserSessionHostId
@@ -171,12 +174,15 @@ export function BrowserPane({
       t
     ]
   )
-  const settingsFocusedHostId = getSettingsFocusedExecutionHostId(settings)
-  const selectedBrowserSessionHostId = resolveAvailableBrowserSessionHostId(
-    browserSessionHostOptions,
+  const hostUnavailable = Boolean(hostScope && !hostScope.available)
+  const selectedBrowserSessionHostId = useSyncedBrowserSessionHostId({
+    hostScope,
+    catalogHydrated: runtimeEnvironmentCatalogHydrated,
+    fallbackHostId: getSettingsFocusedExecutionHostId(settings),
     browserSessionHostIdOverride,
-    settingsFocusedHostId
-  )
+    browserSessionHostOptions,
+    setBrowserSessionHostId
+  })
   const activeBrowserSessionProfileId =
     useAppStore((s) => getDefaultBrowserProfileForHost(s, selectedBrowserSessionHostId)) ??
     'default'
@@ -185,17 +191,6 @@ export function BrowserPane({
     activeBrowserSessionProfileId,
     t
   )
-  useEffect(() => {
-    const requestedHostId = browserSessionHostIdOverride ?? settingsFocusedHostId
-    if (selectedBrowserSessionHostId !== requestedHostId) {
-      void setBrowserSessionHostId(selectedBrowserSessionHostId)
-    }
-  }, [
-    browserSessionHostIdOverride,
-    selectedBrowserSessionHostId,
-    setBrowserSessionHostId,
-    settingsFocusedHostId
-  ])
   const selectBrowserSessionHost = useCallback(
     (hostId: ExecutionHostId) => {
       void setBrowserSessionHostId(hostId)
@@ -245,12 +240,16 @@ export function BrowserPane({
   return (
     <div ref={setBrowserPaneRootNode} className="space-y-10">
       {showBrowserUse ? (
-        <SettingsGroup>
-          <BrowserUseSetup
-            hostId={selectedBrowserSessionHostId}
-            onConfigureMoreBrowsers={scrollToSessionCookies}
-            onOpenComputerUse={onOpenComputerUse}
-          />
+        <SettingsGroup bodyClassName={hostUnavailable ? 'py-4' : undefined}>
+          {hostUnavailable ? (
+            <SettingsHostScopeUnavailableNotice />
+          ) : (
+            <BrowserUseSetup
+              hostId={selectedBrowserSessionHostId}
+              onConfigureMoreBrowsers={scrollToSessionCookies}
+              onOpenComputerUse={onOpenComputerUse}
+            />
+          )}
         </SettingsGroup>
       ) : null}
 
@@ -375,48 +374,54 @@ export function BrowserPane({
       ) : null}
 
       {showCookies || showPasswordsSection || showExtensions ? (
-        <SettingsGroup>
-          {showCookies ? (
-            <BrowserSessionCookiesSection
-              defaultProfile={defaultProfile}
-              nonDefaultProfiles={nonDefaultProfiles}
-              detectedBrowsers={detectedBrowsers}
-              importState={browserSessionImportState}
-              hostOptions={browserSessionHostOptions}
-              selectedHostId={selectedBrowserSessionHostId}
-              activeProfileId={activeBrowserSessionProfileId}
-              onAddProfile={() => setNewProfileDialogOpen(true)}
-              onSelectHost={selectBrowserSessionHost}
-              onSelectDefaultProfile={() => setDefaultBrowserSessionProfileId(null)}
-              onSelectProfile={setDefaultBrowserSessionProfileId}
-              suggestSignInImport={settings.browserSuggestSignInImport !== false}
-              onToggleSuggestSignInImport={() =>
-                updateSettings({
-                  browserSuggestSignInImport: settings.browserSuggestSignInImport === false
-                })
-              }
-            />
-          ) : null}
+        <SettingsGroup bodyClassName={hostUnavailable ? 'py-4' : undefined}>
+          {hostUnavailable ? (
+            <SettingsHostScopeUnavailableNotice />
+          ) : (
+            <>
+              {showCookies ? (
+                <BrowserSessionCookiesSection
+                  defaultProfile={defaultProfile}
+                  nonDefaultProfiles={nonDefaultProfiles}
+                  detectedBrowsers={detectedBrowsers}
+                  importState={browserSessionImportState}
+                  hostOptions={browserSessionHostOptions}
+                  selectedHostId={selectedBrowserSessionHostId}
+                  activeProfileId={activeBrowserSessionProfileId}
+                  onAddProfile={() => setNewProfileDialogOpen(true)}
+                  onSelectHost={selectBrowserSessionHost}
+                  onSelectDefaultProfile={() => setDefaultBrowserSessionProfileId(null)}
+                  onSelectProfile={setDefaultBrowserSessionProfileId}
+                  suggestSignInImport={settings.browserSuggestSignInImport !== false}
+                  onToggleSuggestSignInImport={() =>
+                    updateSettings({
+                      browserSuggestSignInImport: settings.browserSuggestSignInImport === false
+                    })
+                  }
+                />
+              ) : null}
 
-          {/* The vault lives on this computer only, so it follows the local host's profiles. */}
-          {showPasswordsSection ? (
-            <BrowserPasswordsSection
-              browserProfileId={activeBrowserSessionProfileId}
-              profileLabel={activeBrowserSessionProfileLabel}
-              settings={settings}
-              updateSettings={updateSettings}
-            />
-          ) : null}
+              {/* The vault lives on this computer only, so it follows the local host's profiles. */}
+              {showPasswordsSection ? (
+                <BrowserPasswordsSection
+                  browserProfileId={activeBrowserSessionProfileId}
+                  profileLabel={activeBrowserSessionProfileLabel}
+                  settings={settings}
+                  updateSettings={updateSettings}
+                />
+              ) : null}
 
-          {/* Why local only: release 1 runs extensions in this computer's browser profiles. */}
-          {showExtensions ? (
-            <BrowserExtensionsSection
-              profileId={activeBrowserSessionProfileId}
-              profileLabel={activeBrowserSessionProfileLabel}
-              settings={settings}
-              updateSettings={updateSettings}
-            />
-          ) : null}
+              {/* Why local only: release 1 runs extensions in this computer's browser profiles. */}
+              {showExtensions ? (
+                <BrowserExtensionsSection
+                  profileId={activeBrowserSessionProfileId}
+                  profileLabel={activeBrowserSessionProfileLabel}
+                  settings={settings}
+                  updateSettings={updateSettings}
+                />
+              ) : null}
+            </>
+          )}
         </SettingsGroup>
       ) : null}
 

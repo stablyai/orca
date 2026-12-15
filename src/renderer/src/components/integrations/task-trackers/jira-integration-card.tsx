@@ -10,11 +10,7 @@ import {
 import { JiraIcon } from '@/components/icons/JiraIcon'
 import { Button } from '@/components/ui/button'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import {
-  getProviderRuntimeContextKey,
-  useProviderRuntimeSessionGeneration
-} from '@/runtime/hosts/observations/provider-runtime-context'
-import { recomputeOn } from '@/lib/recompute-on'
+import { useEnvironmentRuntimeContextKey } from '@/runtime/hosts/observations/provider-runtime-context'
 import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
@@ -50,12 +46,8 @@ type JiraCardConnection = IntegrationCardConnection<
   JiraConnectDialogHost
 >
 
-/** `hostScope`: the host the Settings Host menu names owns the card; without it, the default host does. */
-export function JiraIntegrationCard({
-  hostScope
-}: {
-  hostScope?: SettingsHostScope
-}): React.JSX.Element {
+/** Jira access on the host the Settings Host menu names, or the default host when omitted. */
+export function useScopedJiraConnection(hostScope?: SettingsHostScope): JiraCardConnection {
   const settings = useAppStoreKey('settings')
   const defaultHost = defaultScopeHost(settings)
   const picked = hostScope?.target
@@ -64,7 +56,16 @@ export function JiraIntegrationCard({
   const pickedIsDefault = !picked || (hostScope.available && isSameHost(picked, defaultHost))
   const ofDefault = useDefaultHostJiraConnection(defaultHost, hostScope !== undefined)
   const ofPicked = usePickedHostJiraConnection(pickedIsDefault ? NO_PICKED_HOST : hostScope)
-  return <JiraIntegrationCardView connection={pickedIsDefault ? ofDefault : ofPicked} />
+  return pickedIsDefault ? ofDefault : ofPicked
+}
+
+/** `hostScope`: the host the Settings Host menu names owns the card; without it, the default host does. */
+export function JiraIntegrationCard({
+  hostScope
+}: {
+  hostScope?: SettingsHostScope
+}): React.JSX.Element {
+  return <JiraIntegrationCardView connection={useScopedJiraConnection(hostScope)} />
 }
 
 function useDefaultHostJiraConnection(
@@ -77,10 +78,8 @@ function useDefaultHostJiraConnection(
   const checkJiraConnection = appStoreActions.checkJiraConnection
   const disconnectJira = appStoreActions.disconnectJira
   const testJiraConnection = appStoreActions.testJiraConnection
-  const settings = useAppStoreKey('settings')
-  const providerRuntimeSessionGeneration = useProviderRuntimeSessionGeneration()
-  const providerRuntimeContextKey = recomputeOn([providerRuntimeSessionGeneration], () =>
-    getProviderRuntimeContextKey(settings)
+  const providerRuntimeContextKey = useEnvironmentRuntimeContextKey(
+    defaultHost.kind === 'environment' ? defaultHost.environmentId : null
   )
   const contextMatches = jiraStatusContextKey === providerRuntimeContextKey
   const t = useTranslate()

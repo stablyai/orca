@@ -28,6 +28,7 @@ import { PRAutoRefreshControl } from './PRAutoRefreshControl'
  *  an option is compared against. */
 function usePRAutoRefreshHostCadence(
   target: RuntimeClientTarget,
+  available: boolean,
   localSettings: GlobalSettings,
   updateLocalSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>,
   t: Translate
@@ -38,17 +39,17 @@ function usePRAutoRefreshHostCadence(
   update: (cadence: PRAutoRefreshCadence) => Promise<void>
 } {
   const environmentId = runtimeTargetEnvironmentId(target)
-  const remote = useHostPRAutoRefreshCadence(environmentId)
-  const unsupported = useHostLacksPRAutoRefresh(environmentId)
+  const remote = useHostPRAutoRefreshCadence(available ? environmentId : null)
+  const unsupported = useHostLacksPRAutoRefresh(available ? environmentId : null)
 
   useEffect(() => {
-    if (!environmentId) {
+    if (!environmentId || !available) {
       return
     }
     // Re-read on mount even when known: the host may have changed while this client had no contact.
     // The sync's own fences drop the answer if a write or an unpairing lands first.
     void readHostPRAutoRefreshCadence(environmentId)
-  }, [environmentId])
+  }, [available, environmentId])
 
   if (!environmentId) {
     return {
@@ -105,6 +106,7 @@ export function PRAutoRefreshSetting({
   )
   const { cadence, unsupported, update } = usePRAutoRefreshHostCadence(
     hostScope.target,
+    hostScope.available,
     settings,
     updateSettings,
     t

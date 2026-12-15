@@ -51,6 +51,7 @@ export function WslLinearAgentSkillInstallCta({
     [agentRuntime]
   )
   const skill = useInstalledAgentSkillNames(LINEAR_AGENT_SKILL_NAMES, {
+    runtimeTarget: { kind: 'local' },
     discoveryTarget: skillDiscoveryTarget,
     sourceKinds: GLOBAL_AGENT_SKILL_SOURCE_KINDS
   })

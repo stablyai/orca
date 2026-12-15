@@ -26,19 +26,34 @@ import {
   type HostSettingScope
 } from '../workspaces/directory/host-scoped-setting-scope'
 import { useTranslate } from '@/i18n/use-translate'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
+import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import { SettingsHostScopeUnavailableNotice } from '../host-scope/SettingsHostScopePicker'
 
 type WorkspaceDirectorySettingProps = {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void
+  hostScope?: SettingsHostScope
 }
 
 export function WorkspaceDirectorySetting({
   settings,
-  updateSettings
+  updateSettings,
+  hostScope
 }: WorkspaceDirectorySettingProps): React.JSX.Element {
   const t = useTranslate()
   const { hostOptions } = useSidebarHostScopeOptions()
-  const [scope, setScope] = useState<HostSettingScope>(CLIENT_DEFAULT_SCOPE)
+  const hostUnavailable = Boolean(hostScope && !hostScope.available)
+  const scopedHostChoice: HostSettingScope =
+    hostScope && hostScope.available && hostScope.target.kind === 'environment'
+      ? getRuntimeTargetHostId(hostScope.target)
+      : CLIENT_DEFAULT_SCOPE
+  const [scope, setScope] = useState<HostSettingScope>(scopedHostChoice)
+  const [syncedHostChoice, setSyncedHostChoice] = useState<HostSettingScope>(scopedHostChoice)
+  if (scopedHostChoice !== syncedHostChoice) {
+    setSyncedHostChoice(scopedHostChoice)
+    setScope(scopedHostChoice)
+  }
   const inputId = useId()
   const scopeId = useId()
 
@@ -145,6 +160,27 @@ export function WorkspaceDirectorySetting({
 
   // Match sidebar multi-host gating; local-only users need no scope picker.
   const showScopePicker = hostOptions.some((host) => host.id !== LOCAL_EXECUTION_HOST_ID)
+  const canBrowseLocal = !editingHost || activeScope === LOCAL_EXECUTION_HOST_ID
+
+  if (hostUnavailable) {
+    return (
+      <SearchableSetting
+        id={GENERAL_SETTING_ANCHORS.folder}
+        title={t(
+          'auto.components.settings.GeneralWorkspaceSettingsSection.9d0ef6a2a6',
+          'Workspace directory'
+        )}
+        description={t(
+          'auto.components.settings.GeneralWorkspaceSettingsSection.a246f5ce6f',
+          'Root directory where workspace folders are created.'
+        )}
+        keywords={getGeneralWorkspaceSettingKeywords(GENERAL_SETTING_ANCHORS.folder)}
+        className="space-y-2 py-3"
+      >
+        <SettingsHostScopeUnavailableNotice />
+      </SearchableSetting>
+    )
+  }
 
   return (
     <SearchableSetting
@@ -215,18 +251,20 @@ export function WorkspaceDirectorySetting({
           }}
           className="flex-1 text-xs"
         />
-        <Button
-          variant="outline"
-          size="sm"
-          onPointerDown={() => {
-            skipNextBlurCommitRef.current = true
-          }}
-          onClick={() => void handleBrowse()}
-          className="shrink-0 gap-1.5"
-        >
-          <FolderOpen className="size-3.5" />
-          {t('auto.components.settings.GeneralWorkspaceSettingsSection.5567191a6e', 'Browse')}
-        </Button>
+        {canBrowseLocal ? (
+          <Button
+            variant="outline"
+            size="sm"
+            onPointerDown={() => {
+              skipNextBlurCommitRef.current = true
+            }}
+            onClick={() => void handleBrowse()}
+            className="shrink-0 gap-1.5"
+          >
+            <FolderOpen className="size-3.5" />
+            {t('auto.components.settings.GeneralWorkspaceSettingsSection.5567191a6e', 'Browse')}
+          </Button>
+        ) : null}
       </div>
       {editingHost && (
         <div className="flex flex-wrap items-center justify-between gap-2">

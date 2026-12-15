@@ -1,11 +1,16 @@
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { shallow } from '@/store/shallow'
 import type { BundledSkillPlan } from '../../../../../shared/skills/bundled/bundled-skill-plan'
 import { bundledSkillSetupAttentionMessage } from '@/components/skills/setup/bundled-skill-setup-result-copy'
 import {
   bundledSkillSetupChanges,
   type BundledSkillSetupChanges
 } from '@/components/skills/setup/bundled-skill-setup-copy'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
+import {
+  getRuntimeEnvironmentRevision,
+  onRuntimeEnvironmentRevisionsPublished
+} from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import {
   bundledSkillInstallAction,
   type BundledSkillInstallAction
@@ -53,19 +58,47 @@ export function useBundledSkillInstallAction(
   const activeTarget = useActiveProjectSkillRuntime().bundledSkillTarget
   const target = options.target === undefined ? activeTarget : options.target
   const targetKey = target ? bundledSkillTargetKey(target) : null
-  const unavailable = useAppStoreWithHostStatuses((state, statuses) => {
+  // Latch target by key so structurally equal target literals never abort and re-fire planning.
+  const [latchedTarget, setLatchedTarget] = useState<{
+    key: string | null
+    target: BundledSkillTarget | null
+  }>({ key: targetKey, target })
+  if (latchedTarget.key !== targetKey) {
+    setLatchedTarget({ key: targetKey, target })
+  }
+  const stableTarget = latchedTarget.key === targetKey ? latchedTarget.target : target
+  const environmentId = target?.kind === 'environment' ? target.environmentId : null
+  const pairingRevision = useSyncExternalStore(
+    onRuntimeEnvironmentRevisionsPublished,
+    () => (environmentId ? getRuntimeEnvironmentRevision(environmentId) : undefined),
+    () => (environmentId ? getRuntimeEnvironmentRevision(environmentId) : undefined)
+  )
+  const { unavailable, connectionEpoch } = useAppStoreWithHostStatuses((state, statuses) => {
     if (target?.kind !== 'environment') {
-      return null
+      return { unavailable: null, connectionEpoch: '' }
     }
-    const snapshot = statuses.get(target.environmentId)?.snapshot
-    if (!snapshot?.retired && snapshot?.transport !== 'disconnected') {
-      return null
+    const entry = statuses.get(target.environmentId)
+    const snapshot = entry?.snapshot
+    const epoch = `${entry?.connectionGeneration ?? 0}:${entry?.hostContactEpoch ?? 0}`
+    if (
+      !snapshot?.retired &&
+      snapshot?.transport !== 'disconnected' &&
+      snapshot?.verification !== 'blocked'
+    ) {
+      return { unavailable: null, connectionEpoch: epoch }
     }
-    const environment = state.runtimeEnvironments.find((entry) => entry.id === target.environmentId)
-    return environment && getManagedOrcadSshTargetId(environment) ? 'connect-host' : 'unknown'
-  })
+    const environment = state.runtimeEnvironments.find((item) => item.id === target.environmentId)
+    return {
+      unavailable:
+        environment && getManagedOrcadSshTargetId(environment) ? 'connect-host' : 'unknown',
+      connectionEpoch: epoch
+    }
+  }, shallow)
   const namesKey = skillNames.join(',')
-  const planKey = options.enabled && targetKey && !unavailable ? `${targetKey}|${namesKey}` : null
+  const planKey =
+    options.enabled && targetKey && !unavailable
+      ? `${targetKey}@${pairingRevision ?? ''}/${connectionEpoch}|${namesKey}`
+      : null
   const [answer, setAnswer] = useState<{ key: string; action: BundledSkillInstallActionState }>()
   const [revision, setRevision] = useState(0)
 
@@ -80,7 +113,7 @@ export function useBundledSkillInstallAction(
   }, [])
 
   useEffect(() => {
-    if (!planKey || !target) {
+    if (!planKey || !stableTarget) {
       setAnswer(undefined)
       return
     }
@@ -88,13 +121,16 @@ export function useBundledSkillInstallAction(
     void (async () => {
       try {
         const request = { names: namesKey.split(',') }
-        const planned = await planBundledSkillsOnTarget(target, request)
+        const planned = await planBundledSkillsOnTarget(stableTarget, request)
         const action: BundledSkillInstallActionState =
           planned.kind === 'plan'
             ? {
                 ...bundledSkillInstallAction(planned.plan),
                 plan: planned.plan,
-                backup: skillBackupLocation(planned.plan.homeDirectory, skillBackupHost(target)),
+                backup: skillBackupLocation(
+                  planned.plan.homeDirectory,
+                  skillBackupHost(stableTarget)
+                ),
                 changes: bundledSkillSetupChanges(planned.plan),
                 attentionMessage: bundledSkillSetupAttentionMessage(planned.plan)
               }
@@ -111,7 +147,7 @@ export function useBundledSkillInstallAction(
     return () => {
       ignore = true
     }
-  }, [planKey, namesKey, options.refreshKey, revision, target])
+  }, [planKey, namesKey, options.refreshKey, revision, stableTarget])
 
   if (unavailable) {
     return unavailable === 'connect-host'

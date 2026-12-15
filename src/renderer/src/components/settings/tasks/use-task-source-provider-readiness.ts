@@ -1,27 +1,33 @@
 import { useMemo } from 'react'
+import { useScopedJiraConnection } from '@/components/integrations/task-trackers/jira-integration-card'
+import { useScopedLinearConnection } from '@/components/integrations/task-trackers/linear-integration-card'
+import { usePickedPreflightCardStatuses } from '@/components/integrations/source-control/source-control-preflight-card-status'
 import {
-  GLOBAL_AGENT_SKILL_SOURCE_KINDS,
-  useInstalledAgentSkillNames
-} from '@/hooks/skills/discovery/useInstalledAgentSkills'
-import { useActiveProjectSkillRuntime } from '@/hooks/skills/runtime/useActiveProjectSkillRuntime'
-import { useLinearProviderConnected } from '@/lib/work-items/linear/useLinearProviderConnected'
-import { LINEAR_AGENT_SKILL_NAMES } from '@/lib/skills/installation/agent-feature-skill-names'
+  useLinearAgentSkillSetup,
+  type LinearAgentSkillSetupState
+} from '@/hooks/skills/installation/use-linear-agent-skill-setup'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { useIntegrationProviderStatusRefresh } from '@/runtime/hosts/observations/use-integration-provider-status-refresh'
 import { getLocalPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import { localPreflightContextKey } from '@/runtime/hosts/preflight/local-preflight-context-key'
-import {
-  getProviderRuntimeContextKey,
-  useProviderRuntimeSessionGeneration
-} from '@/runtime/hosts/observations/provider-runtime-context'
-import { recomputeOn } from '@/lib/recompute-on'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { appStoreActions } from '@/store/actions'
 import type { TaskProvider } from '../../../../../shared/work-items/task-providers'
+import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import type { TaskProviderReadiness } from './task-source-setup-state'
 
-export function useTaskSourceProviderReadiness(
-  visibleProviders: readonly TaskProvider[]
-): Record<TaskProvider, TaskProviderReadiness> {
-  const settings = useAppStoreKey('settings')
+export function useTaskSourceProviderSetup(
+  visibleProviders: readonly TaskProvider[],
+  hostScope?: SettingsHostScope
+): {
+  readinessByProvider: Record<TaskProvider, TaskProviderReadiness>
+  linearConnection: ReturnType<typeof useScopedLinearConnection>
+  jiraConnection: ReturnType<typeof useScopedJiraConnection>
+  linearSkillSetup: LinearAgentSkillSetupState
+  reviewUnreachableNote: string | null
+  retryReviewConnection: () => void
+} {
   const preflightStatus = useAppStoreKey('preflightStatus')
   const preflightStatusChecked = useAppStoreKey('preflightStatusChecked')
   const preflightStatusContextKey = useAppStoreKey('preflightStatusContextKey')
@@ -30,49 +36,42 @@ export function useTaskSourceProviderReadiness(
   const expectedPreflightContextKey = useAppStore((s) =>
     localPreflightContextKey(getLocalPreflightContext(s))
   )
-  const jiraStatus = useAppStoreKey('jiraStatus')
-  const jiraStatusChecked = useAppStoreKey('jiraStatusChecked')
-  const jiraStatusContextKey = useAppStoreKey('jiraStatusContextKey')
-  const linearConnected = useLinearProviderConnected()
-  const linearStatusChecked = useAppStoreKey('linearStatusChecked')
-  const linearStatusContextKey = useAppStoreKey('linearStatusContextKey')
-  const providerRuntimeSessionGeneration = useProviderRuntimeSessionGeneration()
-  const providerRuntimeContextKey = recomputeOn([providerRuntimeSessionGeneration], () =>
-    getProviderRuntimeContextKey(settings)
-  )
-  const activeSkillRuntime = useActiveProjectSkillRuntime()
+  const refreshPreflightStatus = appStoreActions.refreshPreflightStatus
 
-  const {
-    installed: linearSkillInstalled,
-    loading: linearSkillLoading,
-    settled: linearSkillSettled,
-    installedUnverifiable: linearSkillUnverifiable
-  } = useInstalledAgentSkillNames(LINEAR_AGENT_SKILL_NAMES, {
-    discoveryTarget: activeSkillRuntime.discoveryTarget,
-    sourceKinds: GLOBAL_AGENT_SKILL_SOURCE_KINDS
-  })
+  const reviewHostScope = isWebClientLocation() ? undefined : hostScope
+  const usesStorePreflight = useIntegrationProviderStatusRefresh(hostScope, reviewHostScope)
+  const pickedPreflight = usePickedPreflightCardStatuses(
+    usesStorePreflight ? undefined : reviewHostScope
+  )
+  const linearConnection = useScopedLinearConnection(hostScope)
+  const jiraConnection = useScopedJiraConnection(hostScope)
+  const linearSkillSetup = useLinearAgentSkillSetup(hostScope)
 
   const preflightCurrent = preflightStatusContextKey === expectedPreflightContextKey
-  const reviewChecking = preflightStatusLoading || !preflightStatusChecked || !preflightCurrent
+  const reviewChecking = pickedPreflight
+    ? !pickedPreflight.unavailable && pickedPreflight.statuses.ghStatus === 'checking'
+    : preflightStatusLoading || !preflightStatusChecked || !preflightCurrent
   // Failed preflight retains stale status; reject it so Task Sources agrees with Integrations.
-  const reviewReadyForConnection = !reviewChecking && preflightStatusError === null
-  const reviewUnavailable = !reviewChecking && preflightStatusError !== null
-  const githubConnected =
-    reviewReadyForConnection &&
-    preflightStatus?.gh?.installed === true &&
-    preflightStatus.gh.authenticated === true
-  const gitlabConnected =
-    reviewReadyForConnection &&
-    preflightStatus?.glab?.installed === true &&
-    preflightStatus.glab.authenticated === true
-  const jiraChecking = jiraStatusContextKey !== providerRuntimeContextKey || !jiraStatusChecked
-  const jiraConnected = !jiraChecking && jiraStatus.connected === true
-  const linearChecking =
-    linearStatusContextKey !== providerRuntimeContextKey || !linearStatusChecked
+  const reviewUnavailable = pickedPreflight
+    ? pickedPreflight.unavailable
+    : !reviewChecking && preflightStatusError !== null
+  const reviewReadyForConnection = !reviewChecking && !reviewUnavailable
+  const githubConnected = pickedPreflight
+    ? reviewReadyForConnection && pickedPreflight.statuses.ghStatus === 'connected'
+    : reviewReadyForConnection &&
+      preflightStatus?.gh?.installed === true &&
+      preflightStatus.gh.authenticated === true
+  const gitlabConnected = pickedPreflight
+    ? reviewReadyForConnection && pickedPreflight.statuses.glabStatus === 'connected'
+    : reviewReadyForConnection &&
+      preflightStatus?.glab?.installed === true &&
+      preflightStatus.glab.authenticated === true
+  const linearUnavailable = linearConnection.unreachableNote !== null
+  const jiraUnavailable = jiraConnection.unreachableNote !== null
   // Normalization returns a new array, so memoize by provider contents.
   const visibleProvidersKey = visibleProviders.join(',')
 
-  return useMemo(() => {
+  const readinessByProvider = useMemo(() => {
     const visible = new Set(visibleProvidersKey.split(',') as TaskProvider[])
     return {
       github: {
@@ -88,32 +87,50 @@ export function useTaskSourceProviderReadiness(
         visible: visible.has('gitlab')
       },
       linear: {
-        connected: linearConnected,
-        checking: linearChecking,
-        skillInstalled: linearSkillInstalled,
-        skillChecking: linearSkillLoading && !linearSkillSettled,
-        skillUnverifiable: linearSkillUnverifiable,
+        connected: linearConnection.connected,
+        checking: linearConnection.checking,
+        unavailable: linearUnavailable,
+        skillInstalled: linearSkillSetup.skillInstalled,
+        skillChecking: linearSkillSetup.skillChecking,
+        skillUnverifiable: linearSkillSetup.skillUnverifiable,
         visible: visible.has('linear')
       },
       jira: {
-        connected: jiraConnected,
-        checking: jiraChecking,
+        connected: jiraConnection.connected,
+        checking: jiraConnection.checking,
+        unavailable: jiraUnavailable,
         visible: visible.has('jira')
       }
     }
   }, [
     githubConnected,
     gitlabConnected,
-    jiraChecking,
-    jiraConnected,
-    linearChecking,
-    linearConnected,
-    linearSkillInstalled,
-    linearSkillLoading,
-    linearSkillSettled,
-    linearSkillUnverifiable,
+    jiraConnection.checking,
+    jiraConnection.connected,
+    jiraUnavailable,
+    linearConnection.checking,
+    linearConnection.connected,
+    linearSkillSetup.skillChecking,
+    linearSkillSetup.skillInstalled,
+    linearSkillSetup.skillUnverifiable,
+    linearUnavailable,
     reviewChecking,
     reviewUnavailable,
     visibleProvidersKey
   ])
+
+  const retryReviewConnection = pickedPreflight
+    ? pickedPreflight.refresh
+    : () => {
+        void refreshPreflightStatus({ force: true, wakeWslDistro: true })
+      }
+
+  return {
+    readinessByProvider,
+    linearConnection,
+    jiraConnection,
+    linearSkillSetup,
+    reviewUnreachableNote: pickedPreflight?.unreachableNote ?? null,
+    retryReviewConnection
+  }
 }

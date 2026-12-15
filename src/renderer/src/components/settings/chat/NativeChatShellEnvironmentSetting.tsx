@@ -144,6 +144,7 @@ export function NativeChatShellEnvironmentSetting({
   const hostLabel = useSettingsHostLabel(hostScope.target)
   const hostArgs = {
     owner: hostScope.target,
+    available: hostScope.available,
     localSettings: settings,
     updateLocalSettings: updateSettings,
     updateFailedMessage: getHostSettingUpdateFailedMessage(hostLabel, t)
@@ -173,6 +174,7 @@ export function NativeChatShellEnvironmentSetting({
       />
       {inheritAll || !ready ? null : (
         <ShellEnvironmentNamesField
+          key={hostScope.target.kind === 'environment' ? hostScope.target.environmentId : 'local'}
           savedNames={savedNames}
           onChange={(next) => void names.update(next)}
         />

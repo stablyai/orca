@@ -4,23 +4,35 @@ import {
   GLOBAL_AGENT_SKILL_SOURCE_KINDS,
   useInstalledAgentSkill
 } from '@/hooks/skills/discovery/useInstalledAgentSkills'
-import { useActiveProjectSkillRuntime } from '@/hooks/skills/runtime/useActiveProjectSkillRuntime'
+import { useSettingsHostSkillRuntime } from '@/hooks/skills/runtime/use-settings-host-skill-runtime'
 import { useAppStore } from '@/store/index'
 import { AgentSkillSetupPanel } from '../../skills/setup/AgentSkillSetupPanel'
 import { useTranslate } from '@/i18n/use-translate'
+import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import { SettingsHostScopeUnavailableNotice } from '../host-scope/SettingsHostScopePicker'
 
-export function ComputerUseSkillSetupPanel(): React.JSX.Element {
+export function ComputerUseSkillSetupPanel({
+  hostScope
+}: {
+  hostScope?: SettingsHostScope
+}): React.JSX.Element {
   const t = useTranslate()
-  const activeSkillRuntime = useActiveProjectSkillRuntime()
+  const activeSkillRuntime = useSettingsHostSkillRuntime(hostScope)
   const {
     installed: computerUseSkillDetected,
     loading: computerUseSkillLoading,
     error: computerUseSkillError,
     refresh: refreshComputerUseSkill
   } = useInstalledAgentSkill(COMPUTER_USE_SKILL_NAME, {
+    enabled: activeSkillRuntime.available,
+    runtimeTarget: activeSkillRuntime.discoveryRuntimeTarget,
     discoveryTarget: activeSkillRuntime.discoveryTarget,
     sourceKinds: GLOBAL_AGENT_SKILL_SOURCE_KINDS
   })
+
+  if (!activeSkillRuntime.available) {
+    return <SettingsHostScopeUnavailableNotice />
+  }
 
   return (
     <AgentSkillSetupPanel
@@ -31,6 +43,8 @@ export function ComputerUseSkillSetupPanel(): React.JSX.Element {
         'Enables agents to inspect and operate local desktop apps.'
       )}
       skillNames={[COMPUTER_USE_SKILL_NAME]}
+      target={activeSkillRuntime.bundledSkillTarget}
+      terminalRuntime={activeSkillRuntime.agentRuntime}
       installed={computerUseSkillDetected}
       loading={computerUseSkillLoading}
       error={activeSkillRuntime.installDisabledReason ?? computerUseSkillError}

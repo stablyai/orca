@@ -1,5 +1,6 @@
 import { bundledSkillSetupActionLabel } from './bundled-skill-setup-copy'
-import { useActiveProjectSkillRuntime } from '@/hooks/skills/runtime/useActiveProjectSkillRuntime'
+import type { SettingsHostScope } from '@/components/settings/host-scope/settings-host-scope'
+import { useSettingsHostSkillRuntime } from '@/hooks/skills/runtime/use-settings-host-skill-runtime'
 import { WslLinearAgentSkillInstallCta } from './WslLinearAgentSkillInstallCta'
 import { useCallback, useMemo } from 'react'
 import { Download, Loader2, RefreshCw } from 'lucide-react'
@@ -31,21 +32,27 @@ import { useTranslate } from '@/i18n/use-translate'
 
 type LinearAgentSkillInstallCtaProps = {
   settings: LinearAgentSkillPromptSettings | null | undefined
+  hostScope?: SettingsHostScope
 }
 
 // Bridge provider setup to its separately installed skill so connected agents can read/edit Linear tasks.
 function BundledLinearAgentSkillInstallCta({
-  settings
-}: LinearAgentSkillInstallCtaProps): React.JSX.Element {
+  settings,
+  hostScope
+}: LinearAgentSkillInstallCtaProps): React.JSX.Element | null {
   const t = useTranslate()
-  // Match sidebar runtime resolution so both surfaces scan/install on the same host or WSL distro.
-  const remote = Boolean(settings?.activeRuntimeEnvironmentId?.trim())
-  const activeRuntime = useActiveProjectSkillRuntime()
+  // Match sidebar runtime resolution unless Settings Host menu explicitly picks a host.
+  const activeRuntime = useSettingsHostSkillRuntime(hostScope)
+  const remote = hostScope
+    ? hostScope.target.kind === 'environment'
+    : Boolean(settings?.activeRuntimeEnvironmentId?.trim())
   const agentRuntime = activeRuntime.agentRuntime ?? {
     runtime: 'host',
     label: ''
   }
   const skill = useInstalledAgentSkillNames(LINEAR_AGENT_SKILL_NAMES, {
+    enabled: activeRuntime.available,
+    runtimeTarget: activeRuntime.discoveryRuntimeTarget,
     discoveryTarget: activeRuntime.discoveryTarget,
     sourceKinds: GLOBAL_AGENT_SKILL_SOURCE_KINDS
   })
@@ -55,8 +62,9 @@ function BundledLinearAgentSkillInstallCta({
   )
   const { refresh } = skill
   const recheckAfterInstall = useCallback(
-    () => recheckSurfacesAfterAgentSkillInstall(refresh),
-    [refresh]
+    () =>
+      recheckSurfacesAfterAgentSkillInstall(refresh, undefined, activeRuntime.bundledSkillTarget),
+    [activeRuntime.bundledSkillTarget, refresh]
   )
   const skillInstall = useBundledSkillInstall({
     onFinished: recheckAfterInstall,
@@ -65,19 +73,25 @@ function BundledLinearAgentSkillInstallCta({
   const { state, ready, install } = skillInstall
   const installing = state.kind === 'installing'
   const action = useBundledSkillInstallAction([skillName], {
-    enabled: true,
+    enabled: activeRuntime.available,
     refreshKey: state.kind,
     target: activeRuntime.bundledSkillTarget
   })
+  const subordinateRowClass = useIntegrationSubordinateRowClass('space-y-1.5')
+  if (!activeRuntime.available) {
+    return null
+  }
   const replacePaths = action.kind === 'replace' ? action.paths : undefined
   const unsupported = action.kind === 'unsupported' ? action.reason : undefined
   const needsAttention = action.kind === 'attention'
+  const planPending = activeRuntime.bundledSkillTarget !== null && action.kind === 'loading'
+  const cannotVerify = skill.installedUnverifiable || action.kind === 'unknown'
   const showInstall =
     action.kind !== 'none' &&
     !unsupported &&
     !needsAttention &&
-    (!skill.installed || action.kind === 'run' || action.kind === 'unknown' || replacePaths)
-  const subordinateRowClass = useIntegrationSubordinateRowClass('space-y-1.5')
+    !cannotVerify &&
+    (!skill.installed || action.kind === 'run' || Boolean(replacePaths))
 
   return (
     <div className={subordinateRowClass}>
@@ -92,9 +106,13 @@ function BundledLinearAgentSkillInstallCta({
           <IntegrationStatusPill tone="attention">
             {t('auto.components.skills.skillPlanOpCopy.needsAttention', 'Needs attention')}
           </IntegrationStatusPill>
-        ) : skill.loading ? (
+        ) : skill.loading || planPending ? (
           <IntegrationStatusPill tone="neutral">
             {t('auto.components.settings.linear.agent.skill.install.cta.checking', 'Checking...')}
+          </IntegrationStatusPill>
+        ) : cannotVerify ? (
+          <IntegrationStatusPill tone="attention">
+            {t('auto.components.skills.SkillFreshnessStatusPill.checkFailed', 'Check failed')}
           </IntegrationStatusPill>
         ) : skill.installed || action.kind === 'none' ? (
           <IntegrationStatusPill tone="connected">
@@ -113,8 +131,8 @@ function BundledLinearAgentSkillInstallCta({
           variant="ghost"
           size="xs"
           className="ml-auto gap-1.5"
-          onClick={() => void skill.refresh()}
-          disabled={skill.loading}
+          onClick={recheckAfterInstall}
+          disabled={skill.loading || planPending}
         >
           <RefreshCw className={cn('size-3', skill.loading && 'animate-spin')} />
           {t('auto.components.settings.linear.agent.skill.install.cta.recheck', 'Re-check')}
@@ -195,8 +213,11 @@ function BundledLinearAgentSkillInstallCta({
 
 export function LinearAgentSkillInstallCta(
   props: LinearAgentSkillInstallCtaProps
-): React.JSX.Element {
-  const activeRuntime = useActiveProjectSkillRuntime()
+): React.JSX.Element | null {
+  const activeRuntime = useSettingsHostSkillRuntime(props.hostScope)
+  if (!activeRuntime.available) {
+    return null
+  }
   // COMPAT(wsl-bridge): removed when WSL runs as an orcad host.
   if (activeRuntime.agentRuntime?.runtime === 'wsl') {
     return <WslLinearAgentSkillInstallCta {...props} runtime={activeRuntime.agentRuntime} />

@@ -40,7 +40,7 @@ export function bundledSkillTargetKey(target: BundledSkillTarget): string {
 export function servingExecutionHostId(
   hostId: ExecutionHostId | null,
   runtimeEnvironments: readonly ManagedOrcadEnvironmentSummary[] | undefined
-): string | null {
+): ExecutionHostId | null {
   const owner = parseExecutionHostId(hostId)
   if (owner?.kind !== 'ssh') {
     return hostId

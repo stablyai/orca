@@ -119,7 +119,11 @@ export function AgentsPane({
           hostScope={hostScope}
         />
         {showDeleteAgentHistory && !isPairedWebClientWindow() ? (
-          <DeleteAgentHistoryWithWorkspaceSetting settings={settings} hostScope={hostScope} />
+          <DeleteAgentHistoryWithWorkspaceSetting
+            key={hostScope.target.kind === 'environment' ? hostScope.target.environmentId : 'local'}
+            settings={settings}
+            hostScope={hostScope}
+          />
         ) : null}
       </SettingsGroup>
       <SettingsGroup title={translateLocalExecutionHostLabel()}>

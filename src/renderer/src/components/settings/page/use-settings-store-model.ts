@@ -16,19 +16,8 @@ import { useSystemPrefersDark } from '@/hooks/theme/use-system-prefers-dark'
 import { isMacUserAgent, isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import {
-  COMPUTER_USE_SKILL_NAME,
-  LINEAR_AGENT_SKILL_NAMES,
-  ORCHESTRATION_SKILL_NAME
-} from '@/lib/skills/installation/agent-feature-skill-names'
-import {
-  GLOBAL_AGENT_SKILL_SOURCE_KINDS,
-  useInstalledAgentSkill,
-  useInstalledAgentSkillNames
-} from '@/hooks/skills/discovery/useInstalledAgentSkills'
-import { useActiveProjectSkillRuntime } from '@/hooks/skills/runtime/useActiveProjectSkillRuntime'
-import { useLinearProviderConnected } from '@/lib/work-items/linear/useLinearProviderConnected'
-import { useSkillFreshness } from '@/hooks/skills/freshness/useSkillFreshness'
+import { useScopedLinearConnection } from '@/components/integrations/task-trackers/linear-integration-card'
+import { useSettingsCapabilitySkills } from './use-settings-capability-skills'
 import {
   getFallbackTerminalFonts,
   mergeFontSuggestions,
@@ -127,25 +116,43 @@ export function useSettingsStoreModel() {
   const isMac = isMacUserAgent()
   const isWebClient = isWebClientLocation()
   const showDesktopOnlySettings = !isWebClient
-  // Match navigation’s gate so the Linear entry and pane appear together.
-  const linearConnected = useLinearProviderConnected()
-  const activeSkillRuntime = useActiveProjectSkillRuntime()
-  const orchestrationSkill = useInstalledAgentSkill(ORCHESTRATION_SKILL_NAME, {
-    discoveryTarget: activeSkillRuntime.discoveryTarget,
-    sourceKinds: GLOBAL_AGENT_SKILL_SOURCE_KINDS
-  })
-  const linearSkill = useInstalledAgentSkillNames(LINEAR_AGENT_SKILL_NAMES, {
-    enabled: linearConnected,
-    discoveryTarget: activeSkillRuntime.discoveryTarget,
-    sourceKinds: GLOBAL_AGENT_SKILL_SOURCE_KINDS
-  })
-  const computerUseSkill = useInstalledAgentSkill(COMPUTER_USE_SKILL_NAME, {
-    enabled: showDesktopOnlySettings,
-    discoveryTarget: activeSkillRuntime.discoveryTarget,
-    sourceKinds: GLOBAL_AGENT_SKILL_SOURCE_KINDS
-  })
-  const skillFreshnessApplies = activeSkillRuntime.bundledSkillTarget !== null
-  const { plan: skillPlan } = useSkillFreshness(activeSkillRuntime.bundledSkillTarget)
+  const {
+    settingsHostChoice,
+    setSettingsHostChoice,
+    nativeAccounts,
+    releaseNativeAccounts,
+    consumeSettingsNavigation
+  } = useSettingsHostNavigation(settingsNavigationTarget)
+  const defaultScope = defaultScopeHost(settings)
+  const defaultRuntimeEnvironmentId =
+    defaultScope.kind === 'environment' ? defaultScope.environmentId : null
+  // Key by IDs so status-only catalog changes cannot restart host-scoped loads.
+  const savedEnvironmentIdsKey = runtimeEnvironments.map((environment) => environment.id).join('\n')
+  // Web clients use their serving host and cannot offer host selection.
+  const settingsHostScope = useMemo(
+    () =>
+      resolveSettingsHostScope({
+        choice: isWebClient ? null : settingsHostChoice,
+        defaultEnvironmentId: defaultRuntimeEnvironmentId,
+        savedEnvironmentIds: savedEnvironmentIdsKey ? savedEnvironmentIdsKey.split('\n') : [],
+        catalogHydrated: runtimeEnvironmentCatalogHydrated
+      }),
+    [
+      defaultRuntimeEnvironmentId,
+      isWebClient,
+      runtimeEnvironmentCatalogHydrated,
+      savedEnvironmentIdsKey,
+      settingsHostChoice
+    ]
+  )
+  // Match navigation’s gate so the Linear entry and pane appear together for the picked host.
+  const linearConnected = useScopedLinearConnection(settingsHostScope).connected
+  const { orchestrationSkill, linearSkill, computerUseSkill, skillFreshnessApplies, skillPlan } =
+    useSettingsCapabilitySkills({
+      hostScope: settingsHostScope,
+      linearConnected,
+      showDesktopOnlySettings
+    })
   const [voiceModelStatesLoading, setVoiceModelStatesLoading] = useState(showDesktopOnlySettings)
   const [scrollbackMode, setScrollbackMode] = useState<'preset' | 'custom'>('preset')
   const [prevScrollbackRows, setPrevScrollbackRows] = useState(settings?.terminalScrollbackRows)
@@ -187,35 +194,6 @@ export function useSettingsStoreModel() {
   // Option-click unlocks hidden experiments for this session only.
   const [hiddenExperimentalUnlocked, setHiddenExperimentalUnlocked] = useState(false)
   const optInOnlyExperimentRows = useOptInOnlyExperimentRows(settings, hiddenExperimentalUnlocked)
-  const {
-    settingsHostChoice,
-    setSettingsHostChoice,
-    nativeAccounts,
-    releaseNativeAccounts,
-    consumeSettingsNavigation
-  } = useSettingsHostNavigation(settingsNavigationTarget)
-  const defaultScope = defaultScopeHost(settings)
-  const defaultRuntimeEnvironmentId =
-    defaultScope.kind === 'environment' ? defaultScope.environmentId : null
-  // Key by IDs so status-only catalog changes cannot restart host-scoped loads.
-  const savedEnvironmentIdsKey = runtimeEnvironments.map((environment) => environment.id).join('\n')
-  // Web clients use their serving host and cannot offer host selection.
-  const settingsHostScope = useMemo(
-    () =>
-      resolveSettingsHostScope({
-        choice: isWebClient ? null : settingsHostChoice,
-        defaultEnvironmentId: defaultRuntimeEnvironmentId,
-        savedEnvironmentIds: savedEnvironmentIdsKey ? savedEnvironmentIdsKey.split('\n') : [],
-        catalogHydrated: runtimeEnvironmentCatalogHydrated
-      }),
-    [
-      defaultRuntimeEnvironmentId,
-      isWebClient,
-      runtimeEnvironmentCatalogHydrated,
-      savedEnvironmentIdsKey,
-      settingsHostChoice
-    ]
-  )
 
   return {
     hookSettingsGroups,

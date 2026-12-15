@@ -79,8 +79,11 @@ function wslOnly(
 function runtimeTargetForHost(
   hostId: ExecutionHostId,
   webClientEnvironmentId: string | null | undefined
-): RuntimeClientTarget {
+): RuntimeClientTarget | null {
   const host = parseExecutionHostId(hostId)
+  if (host?.kind === 'ssh') {
+    return null
+  }
   return runtimeTargetForOwnerEnvironment(
     host?.kind === 'runtime' ? host.environmentId : (webClientEnvironmentId ?? null)
   )
@@ -93,7 +96,7 @@ function activeProjectIsElsewhere(
   hostId: ExecutionHostId
 ): boolean {
   if (state.activeWorktreeId) {
-    return activeWorkspaceHostId !== null && activeWorkspaceHostId !== hostId
+    return activeWorkspaceHostId !== hostId
   }
   const repo = state.activeRepoId
     ? state.repos.find((candidate) => candidate.id === state.activeRepoId)
@@ -125,10 +128,11 @@ export function resolveProjectSkillRuntime(input: ProjectSkillRuntimeInput): Pro
         getGlobalWindowsExecutionRuntimeContext(state, undefined, currentPlatform, wslContext)
       ))
     : undefined
+  const explicitSshHost = hostId !== undefined && parseExecutionHostId(hostId)?.kind === 'ssh'
   const bundledSkillTarget = resolveBundledSkillTarget(
     ownerRuntimeTarget,
     projectRuntime,
-    state.activeWorktreeId ? activeWorkspaceHostId : undefined
+    state.activeWorktreeId ? activeWorkspaceHostId : explicitSshHost ? hostId : undefined
   )
   const discoveryRuntimeTarget =
     bundledSkillTarget?.kind === 'ssh'

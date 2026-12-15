@@ -184,11 +184,13 @@ function GitHubRateLimitRows({
 
 export function GitHubRateLimitPanel({
   className,
-  target
+  target,
+  followsHostPicker
 }: {
   className?: string
   /** The host chosen at the top of Settings. */
   target: RuntimeClientTarget
+  followsHostPicker?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const { snapshot, hasError, isFetching, refresh } = useGitHubRateLimitSnapshot(target)
@@ -214,6 +216,7 @@ export function GitHubRateLimitPanel({
               'Budget scope'
             )}
             scope={budgetScope}
+            followsHostPicker={followsHostPicker}
             className="text-xs"
           />
         </div>

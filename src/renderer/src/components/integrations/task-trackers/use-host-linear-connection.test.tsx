@@ -328,3 +328,80 @@ it('offers no change or test on a host that does not say it checks who asks', as
     expect(sent('host-old', method)).toBe(0)
   }
 })
+
+it('synchronizes connect and disconnect mutations across sibling hook instances on the same host', async () => {
+  let remoteConnected = false
+  hostCall.mockImplementation(async ({ method }: HostCall) => {
+    if (method === 'settings.get') {
+      return { ok: true, result: { settings: { hostSettingWrites: ['linear'] } } }
+    }
+    if (method === 'linear.status') {
+      return { ok: true, result: remoteConnected ? connected : { connected: false, viewer: null } }
+    }
+    if (method === 'linear.connect') {
+      remoteConnected = true
+      return { ok: true, result: { ok: true, viewer: workspace, workspace } }
+    }
+    if (method === 'linear.disconnect') {
+      remoteConnected = false
+      return { ok: true, result: { ok: true } }
+    }
+    return { ok: true, result: {} }
+  })
+  const sidebar = await renderCard('host-a')
+  const pane = await renderCard('host-a')
+  expect(sidebar.result.current.status.connected).toBe(false)
+  expect(pane.result.current.status.connected).toBe(false)
+
+  await act(async () => {
+    await pane.result.current.connect('lin_api_test')
+  })
+  expect(pane.result.current.status.connected).toBe(true)
+  expect(sidebar.result.current.status.connected).toBe(true)
+
+  await act(async () => {
+    await pane.result.current.disconnect('ws-1')
+  })
+  expect(pane.result.current.status.connected).toBe(false)
+  expect(sidebar.result.current.status.connected).toBe(false)
+})
+
+it('does not let a slow pre-connect sibling read overwrite a newer connect across siblings', async () => {
+  let resolveSlowSidebarRead!: (value: unknown) => void
+  let statusCalls = 0
+  hostCall.mockImplementation(({ method }: HostCall) => {
+    if (method === 'settings.get') {
+      return Promise.resolve({ ok: true, result: { settings: { hostSettingWrites: ['linear'] } } })
+    }
+    if (method === 'linear.status') {
+      statusCalls += 1
+      if (statusCalls === 1) {
+        return new Promise((resolve) => {
+          resolveSlowSidebarRead = resolve
+        })
+      }
+      return Promise.resolve({ ok: true, result: { connected: false, viewer: null } })
+    }
+    if (method === 'linear.connect') {
+      return Promise.resolve({ ok: true, result: { ok: true, viewer: workspace, workspace } })
+    }
+    return Promise.resolve({ ok: true, result: {} })
+  })
+  const sidebar = await renderCard('host-a')
+  const pane = await renderCard('host-a')
+  expect(pane.result.current.checking).toBe(false)
+
+  await act(async () => {
+    await pane.result.current.connect('lin_api_test')
+  })
+  expect(pane.result.current.status.connected).toBe(true)
+  expect(sidebar.result.current.status.connected).toBe(true)
+
+  // Stale pre-connect read resolving later must not overwrite either sibling.
+  await act(async () => {
+    resolveSlowSidebarRead({ ok: true, result: { connected: false, viewer: null } })
+    await flush()
+  })
+  expect(sidebar.result.current.status.connected).toBe(true)
+  expect(pane.result.current.status.connected).toBe(true)
+})

@@ -59,7 +59,8 @@ function renderSettingsHeaderHostPicker(context: SettingsRenderContext): React.R
   const { model, view } = context
   if (
     isBotsSettingsSection(model.activeSectionId) ||
-    model.activeSectionId === PROJECT_SETTINGS_SECTION_ID
+    model.activeSectionId === PROJECT_SETTINGS_SECTION_ID ||
+    model.activeSectionId === 'setup-guide'
   ) {
     return null
   }
