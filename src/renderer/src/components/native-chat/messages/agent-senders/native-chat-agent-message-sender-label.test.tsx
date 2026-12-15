@@ -2,12 +2,14 @@
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
+import { readAgentSender } from '@/runtime/native-chat/agent-senders/agent-sender-index'
 import * as botCatalogSnapshot from '@/lib/bot-catalog-snapshot'
 import * as crossHostResolver from './resolve-cross-host-sender-bot'
 import { makeUnifiedTab } from '@/store/slices/tabs/tab-group.test-fixture'
 import {
   clearBotHostListing,
   listTwinBots,
+  localBackupBot,
   movedBot,
   PAIRED_HOST
 } from '@/components/bots/bot-host-twins.test-fixture'
@@ -52,6 +54,7 @@ afterEach(() => {
   cleanup()
   clearBotHostListing()
   useAppStore.setState({
+    agentSenderPublicationsByHost: {},
     ownLineageInstallationId: undefined,
     runtimeEnvironments: [],
     runtimeStatusByEnvironmentId: new Map(),
@@ -212,4 +215,114 @@ it('maps internal orca:* system sender addresses to plain labels locally and acr
       `${expected} on Studio Mac`
     )
   }
+})
+
+it('resolves a same-host bot from closed side chats via shared fallback and fails closed on duplicates', () => {
+  const closedSession = createOrcaSessionId(() => '22222222-2222-4222-8222-222222222222')
+  const twin = { ...movedBot, id: 'moved-2', folderWorkspaceId: 'home-2' }
+  listTwinBots([movedBot])
+  const closedSender: AgentMessageSender = {
+    party: {
+      address: formatOrcaSessionAddress(closedSession),
+      terminalHandle: null,
+      orcaSessionId: closedSession
+    },
+    name: movedBot.name,
+    bot: true
+  }
+  const unique = renderHook(() => useAgentMessageSenderBot(closedSender, null, TARGET))
+  expect(unique.result.current).toBe(movedBot)
+
+  act(() => {
+    listTwinBots([movedBot, twin])
+  })
+  expect(unique.result.current).toBeNull()
+})
+
+it('requires local session evidence before taking a live bot name or avatar', () => {
+  listTwinBots([movedBot])
+  const chat = {
+    identity: sender.party.address,
+    paneKey: 'chat',
+    worktreeId: HOME,
+    sessionId: WORKER
+  }
+  useAppStore.setState({
+    agentSenderPublicationsByHost: {
+      [PAIRED_HOST]: {
+        '*': {
+          associations: [
+            chat,
+            {
+              identity: 'dispatch:terminal',
+              paneKey: 'term:leaf',
+              worktreeId: HOME,
+              dispatchActor: true
+            }
+          ],
+          principals: [],
+          attachments: [],
+          revision: { epoch: 'test', revision: 1 }
+        }
+      }
+    }
+  })
+  const resolve = (value: AgentMessageSender, dispatchId?: string) =>
+    renderHook(() => ({
+      bot: useAgentMessageSenderBot(value, HOME, TARGET, dispatchId),
+      name: useAgentMessageSenderName(value, HOME, TARGET, dispatchId)
+    })).result.current
+  const peer = { ...sender, party: { ...sender.party, orcaSessionId: null } }
+  for (const value of [
+    peer,
+    { ...peer, teammate: true } as const,
+    { ...sender, teammate: true } as const
+  ]) {
+    expect(resolve(value)).toEqual({ bot: null, name: sender.name })
+  }
+  expect(resolve({ ...sender, bot: undefined }).bot).toBe(movedBot)
+  expect(resolve({ ...peer, bot: undefined }, 'missing').bot).toBeNull()
+  const start = (id: string, orcaSessionId: typeof WORKER | null) =>
+    resolve(
+      { name: 'Worker', party: { address: `dispatch:${id}`, terminalHandle: null, orcaSessionId } },
+      id
+    )
+  expect(start('terminal', null).bot).toBeNull()
+  expect(start('chat', WORKER)).toEqual({ bot: movedBot, name: movedBot.name })
+})
+
+it('excludes the receiving host even when a peer label names an attached chat', () => {
+  listTwinBots([])
+  const principal = { peerFingerprint: 'exec', homePeerFingerprint: 'home' }
+  const publication = { revision: { epoch: 'test', revision: 1 }, associations: [] }
+  const attachment = {
+    identity: sender.party.address,
+    paneKey: 'chat',
+    worktreeId: HOME,
+    sessionId: WORKER,
+    homePeerFingerprint: principal.homePeerFingerprint
+  }
+  useAppStore.setState({
+    agentSenderPublicationsByHost: {
+      local: { '*': { ...publication, principals: [principal], attachments: [] } },
+      [PAIRED_HOST]: {
+        '*': {
+          ...publication,
+          peerFingerprint: principal.peerFingerprint,
+          principals: [],
+          attachments: [attachment]
+        }
+      }
+    }
+  })
+  expect(readAgentSender(useAppStore.getState(), 'local', attachment.identity)?.host).toBe(
+    PAIRED_HOST
+  )
+  const peer = {
+    ...sender,
+    party: { ...sender.party, orcaSessionId: null },
+    botId: localBackupBot.id
+  }
+  const { result } = renderHook(() => useAgentMessageSenderBot(peer, HOME, { kind: 'local' }))
+  expect(result.current).toBeNull()
 })
