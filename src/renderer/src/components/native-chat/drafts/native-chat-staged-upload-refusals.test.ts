@@ -41,7 +41,7 @@ import { takeStructuredAgentSessionSendSlot } from '../session/structured/delive
 import {
   buildComposerUploadNotices,
   nativeChatUploadCardMeta,
-  nativeChatUploadDeliveryNoticeText,
+  nativeChatUploadDeliveryNoticeView,
   scopedUploadState
 } from '../attachments/uploads/native-chat-upload-refusal-copy'
 
@@ -214,15 +214,15 @@ describe('staged upload refusals and retry guards', () => {
     expect(shared?.onDismiss).toBe(onDismiss)
 
     // Stall & disconnect delivery copy.
-    expect(nativeChatUploadDeliveryNoticeText('stalled')).toBe(
+    expect(nativeChatUploadDeliveryNoticeView('stalled').text).toBe(
       'Upload stalled — check your connection and retry'
     )
     expect(
-      nativeChatUploadDeliveryNoticeText(
+      nativeChatUploadDeliveryNoticeView(
         { reason: 'down', retryable: true, unreachable: true, environmentId: 'env-1' },
         undefined,
         () => 'demo-server'
-      )
+      ).text
     ).toBe("Not sent: can't reach demo-server.")
 
     // Card meta facts without "Upload failed".
@@ -260,6 +260,22 @@ describe('staged upload refusals and retry guards', () => {
       hostLabel: () => 'demo-server'
     })
     expect(suppressed).toHaveLength(0)
+
+    // Disconnect delivery notice offers Retry and Dismiss (no Edit).
+    const disconnectNotice = nativeChatUploadDeliveryNotice({
+      uploadState: 'failed',
+      uploadFailureReason: {
+        reason: "Can't reach demo-server.",
+        retryable: true,
+        unreachable: true,
+        environmentId: 'env-1'
+      },
+      onRetry,
+      onDismiss
+    })
+    expect(disconnectNotice?.onRetry).toBe(onRetry)
+    expect(disconnectNotice?.onDismiss).toBe(onDismiss)
+    expect(disconnectNotice?.onEdit).toBeUndefined()
 
     // Unreachable error preserves environmentId, and scopedUploadState isolates cross-chat failures.
     const unreachErr = unreachableUploadError("Can't reach demo-server", 'env-1')

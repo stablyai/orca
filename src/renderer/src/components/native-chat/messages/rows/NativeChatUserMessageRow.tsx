@@ -288,7 +288,7 @@ function NativeChatDeliveryLine({
           refusalLine && 'pt-1 text-right leading-4'
         )}
       >
-        {notice.text}
+        {notice.content ?? notice.text}
       </span>
       <NativeChatSetupButton failureKind={notice.failureKind} rowId={rowId} />
       {notice.onRetry ? (

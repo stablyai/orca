@@ -14,7 +14,7 @@ import type { AgentType } from '../../../../../../../shared/agent-status/contrac
 import { translate } from '@/i18n/i18n'
 import { agentSessionWriteNoticeText } from '../../../messages/notices/agent-session-write-notice-text'
 import type { NativeChatDeliveryNotice } from '../../../messages/rows/NativeChatMessageRow'
-import { nativeChatUploadDeliveryNoticeText } from '../../../attachments/uploads/native-chat-upload-refusal-copy'
+import { nativeChatUploadDeliveryNoticeView } from '../../../attachments/uploads/native-chat-upload-refusal-copy'
 import {
   dismissStructuredAgentSessionPendingSend,
   retryStructuredAgentSessionPendingSend
@@ -52,14 +52,14 @@ export function nativeChatUploadDeliveryNotice(args: {
   if (args.uploadState === 'failed') {
     const reason = args.uploadFailureReason ?? (args.stalled ? 'stalled' : undefined)
     const isRefusal = typeof reason === 'object' && reason.retryable === false
-    const text =
+    const view =
       reason !== undefined
-        ? nativeChatUploadDeliveryNoticeText(reason)
-        : translate('components.native-chat.composer.uploadFailed', 'Upload failed')
+        ? nativeChatUploadDeliveryNoticeView(reason)
+        : { text: translate('components.native-chat.composer.uploadFailed', 'Upload failed') }
     return {
       sending: true,
       ...(args.targetAgent ? { targetAgent: args.targetAgent } : {}),
-      text,
+      ...view,
       ...(isRefusal
         ? { onEdit: args.onDismiss }
         : { onRetry: args.onRetry, onDismiss: args.onDismiss })

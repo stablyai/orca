@@ -17,12 +17,7 @@ export type StructuredAgentSessionUploadFailureReason =
       environmentId?: string
       fileCount?: number
     }
-  | {
-      reason: string
-      retryable: true
-      unreachable?: true
-      environmentId?: string
-    }
+  | { reason: string; retryable: true; unreachable?: true; environmentId?: string }
 
 export type StructuredAgentSessionPendingSend = {
   clientMessageId: string

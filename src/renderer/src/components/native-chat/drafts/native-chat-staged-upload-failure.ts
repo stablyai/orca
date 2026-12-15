@@ -45,12 +45,10 @@ export async function loadNativeChatStagedUploadHostWait(): Promise<void> {
   hostWait ??= await import('./native-chat-staged-upload-host-wait').catch(() => null)
 }
 /** A refusal the host itself gave (a skipped file, an old server), which no reconnect fixes. */
-export const hostAnsweredUploadError = (
-  message: string,
-  refusal?: Omit<StagedUploadRefusal, 'retryable'>
-): Error => tag(refusals, message, { retryable: false, ...refusal })
-export const unreachableUploadError = (message: string, envId: string): Error =>
-  tag(unreachableHosts, message, envId)
+export const hostAnsweredUploadError = (msg: string, r?: Omit<StagedUploadRefusal, 'retryable'>) =>
+  tag(refusals, msg, { retryable: false, ...r })
+export const unreachableUploadError = (msg: string, envId: string) =>
+  tag(unreachableHosts, msg, envId)
 export const readStagedUploadRefusal = (c: unknown) => read(refusals, c)
 export const readStagedUploadUnreachableHost = (c: unknown) => read(unreachableHosts, c)
 export const sanitizeUploadIpcError = (err: unknown) =>
@@ -58,30 +56,25 @@ export const sanitizeUploadIpcError = (err: unknown) =>
 export function uploadFailureReasonFromError(err: unknown): FailureReason | undefined {
   const reason = err instanceof Error ? err.message : String(err ?? '')
   const r = read(refusals, err)
-  if (r) {
-    return { ...r, reason }
-  }
-  const env = read(unreachableHosts, err)
-  return env ? { reason, retryable: true, unreachable: true, environmentId: env } : undefined
+  const env = r ? undefined : read(unreachableHosts, err)
+  return r
+    ? { ...r, reason }
+    : env
+      ? { reason, retryable: true, unreachable: true, environmentId: env }
+      : undefined
 }
 /** `cause`: the error behind it; only a host that never answered retries on reconnect. */
 export function failedState(
   reason: string,
   scope: string,
-  owner: NativeChatRuntimeSessionAttachmentOwner,
+  owner: Owner,
   cause?: unknown
 ): NativeChatStagedUploadState {
   const r = read(refusals, cause)
-  if (r) {
-    const extra = {
-      ...(r.kind && { refusalKind: r.kind }),
-      ...(r.byteLength !== undefined && { byteLength: r.byteLength })
-    }
-    return { status: 'failed', reason, scope, owner, retryable: false, ...extra }
-  }
-  return hostWait
-    ? hostWait.failedNativeChatStagedUpload(reason, scope, owner)
-    : { status: 'failed', reason, scope, owner }
+  const base = { status: 'failed' as const, reason, scope, owner }
+  return r
+    ? { ...base, retryable: false, refusalKind: r.kind, byteLength: r.byteLength }
+    : (hostWait?.failedNativeChatStagedUpload(reason, scope, owner) ?? base)
 }
 /** Re-syncs the regain watches when a path enters or leaves waiting on its host. */
 export function syncHostWatches(
@@ -112,11 +105,12 @@ export function findPermanentBlocker(
   for (const p of paths) {
     const st = states.get(p)
     if (sameTarget(st, scope, owner) && st.retryable === false) {
-      const r = { kind: st.refusalKind, byteLength: st.byteLength, sourcePath: p }
       return hostAnsweredUploadError(st.reason, {
-        ...r,
-        environmentId: owner.environmentId,
-        fileCount: paths.length
+        kind: st.refusalKind,
+        byteLength: st.byteLength,
+        sourcePath: p,
+        fileCount: paths.length,
+        environmentId: owner.environmentId
       })
     }
   }
@@ -168,17 +162,12 @@ export function enrichPrepareFailure(
   owner: Owner,
   paths: readonly string[]
 ): unknown {
-  if (read(refusals, err)) {
-    return err
-  }
-  const permanent = findPermanentBlocker(states, scope, owner, paths)
+  const permanent = read(refusals, err) ? err : findPermanentBlocker(states, scope, owner, paths)
   if (permanent || read(unreachableHosts, err)) {
     return permanent ?? err
   }
   const st = paths
     .map((p) => states.get(p))
-    .find(
-      (s): s is FailedStagedUploadState => sameTarget(s, scope, owner) && Boolean(s.unreachable)
-    )
-  return st ? unreachableUploadError(st.reason, owner.environmentId) : err
+    .find((s) => sameTarget(s, scope, owner) && Boolean(s.unreachable))
+  return st?.status === 'failed' ? unreachableUploadError(st.reason, owner.environmentId) : err
 }

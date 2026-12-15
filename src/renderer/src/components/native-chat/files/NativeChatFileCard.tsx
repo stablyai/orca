@@ -1,4 +1,4 @@
-import type { MouseEvent, ReactNode } from 'react'
+import { useContext, type MouseEvent, type ReactNode } from 'react'
 import { AlertCircle } from 'lucide-react'
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
 import { cn } from '@/lib/class-names'
@@ -6,6 +6,7 @@ import {
   uploadProgressPercent,
   type NativeChatStagedUploadState
 } from '../drafts/native-chat-staged-uploads'
+import { NativeChatComposerHostOfflineContext } from '../attachments/uploads/native-chat-upload-refusal-copy'
 import { NativeChatUploadProgressRing } from './NativeChatUploadProgressRing'
 
 /** The card's single open target; its label starts the card's accessible name and its tooltip says where it goes. */
@@ -38,7 +39,9 @@ export function NativeChatFileCard({
   action: NativeChatFileCardAction | null
 }): React.JSX.Element {
   const row = variant === 'row'
-  const uploadFailed = uploadState?.status === 'failed'
+  const uploadCtx = useContext(NativeChatComposerHostOfflineContext)
+  const uploadFailed =
+    uploadState?.status === 'failed' && !(uploadState.unreachable && uploadCtx?.hostOffline)
   const uploadActive = uploadState?.status === 'uploading'
   const content = (
     <>

@@ -20,13 +20,7 @@ export function formatByteCeiling(bytes: number): string {
   return `${Number.isInteger(rounded) ? rounded : rounded.toFixed(1)} ${units[unit]}`
 }
 
-export type AgentSessionAttachmentRefusalKind =
-  | 'over-limit'
-  | 'missing'
-  | 'permission-denied'
-  | 'old-host'
-  | 'symlink'
-  | 'unsupported'
+export type AgentSessionAttachmentRefusalKind = 'over-limit' | 'old-host' | ImportSkipReason
 
 // Agents shrink images before their APIs see them, so these bound host memory, not API limits.
 export const AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT = 20

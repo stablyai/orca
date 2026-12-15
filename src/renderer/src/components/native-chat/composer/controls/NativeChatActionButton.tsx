@@ -19,12 +19,16 @@ export function NativeChatActionButton({
   disabled?: boolean
   onClick: () => void
 }): React.JSX.Element {
-  const content = children ?? (
-    <>
-      {icon}
-      {label}
-    </>
-  )
+  const content =
+    children ??
+    (icon ? (
+      <>
+        {icon}
+        {label}
+      </>
+    ) : (
+      label
+    ))
   return (
     <Button
       type={href ? undefined : 'button'}

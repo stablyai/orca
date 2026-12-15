@@ -224,22 +224,22 @@ export async function uploadExternalPathsToAgentSessionAttachments(
     AGENT_SESSION_ATTACHMENT_UPLOAD_FILE_CONCURRENCY,
     async (sourcePath, sourceIndex): Promise<() => void> => {
       context.signal?.throwIfAborted()
+      const overLimit = (byteLength: number) => () =>
+        result.failed.push({
+          sourcePath,
+          reason: uploadOverLimitMessage(sourcePath, byteLength, context.translate),
+          sourceIndex,
+          retryable: false,
+          refusalKind: 'over-limit',
+          byteLength
+        })
       // Reject folders and oversize regular files before generic staging walks or caps them at 2 GiB.
       const sourceStat = await statSource(sourcePath)
       if (sourceStat?.isDirectory()) {
         return () => result.skipped.push({ sourcePath, reason: 'unsupported', sourceIndex })
       }
       if (sourceStat?.isFile() && sourceStat.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
-        const reason = uploadOverLimitMessage(sourcePath, sourceStat.size, context.translate)
-        return () =>
-          result.failed.push({
-            sourcePath,
-            reason,
-            sourceIndex,
-            retryable: false,
-            refusalKind: 'over-limit',
-            byteLength: sourceStat.size
-          })
+        return overLimit(sourceStat.size)
       }
       const staged = await stageOneSourceForRuntimeUpload(sourcePath, 0, {
         nameExtensionlessImages: true
@@ -254,16 +254,7 @@ export async function uploadExternalPathsToAgentSessionAttachments(
         return () => result.skipped.push({ sourcePath, reason: 'unsupported', sourceIndex })
       }
       if (entry.byteLength > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
-        const reason = uploadOverLimitMessage(sourcePath, entry.byteLength, context.translate)
-        return () =>
-          result.failed.push({
-            sourcePath,
-            reason,
-            sourceIndex,
-            retryable: false,
-            refusalKind: 'over-limit',
-            byteLength: entry.byteLength
-          })
+        return overLimit(entry.byteLength)
       }
       try {
         const stored = await uploadAttachment(
