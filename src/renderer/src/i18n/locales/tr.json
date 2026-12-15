@@ -642,7 +642,7 @@
         "reload": "Yeniden yükle"
       },
       "sshPage": {
-        "stored": "{{host}} tarayıcısında saklandı.",
+        "stored": "{{host}} için kaydedildi.",
         "googleCookiesSkipped": "Google çerezleri içe aktarılmadı. {{host}} üzerinden gezinen bir sayfa açın, ardından Google'da oturum açın."
       },
       "agentPrompt": {
@@ -4212,8 +4212,8 @@
               "cookiesSkipped": "{{value0}} çerez atlandı.",
               "partitionSkippedCounts": "Site bölümlendirme bilgileri okunamayan çerezler: {{value0}}. Ayrıca atlanan ilişkili çerezler: {{value1}}. Yeniden oturum açmadan önce bu profildeki ilgili siteleri kontrol edin.",
               "partitionSkipped": "{{value0}} çerez, site bölümlemesi okunamadığı için içe aktarılmadı. Orca'da bu sitelerde tekrar oturum açın.",
-              "locationClientHosted": "Bu cihazdan okundu ve {{value0}} çalışma alanı için burada saklandı.",
-              "locationRemoteHost": "{{value0}} üzerindeki tarayıcılardan okundu ve orada saklandı.",
+              "locationClientHosted": "{{value0}} için bu cihaza kaydedildi.",
+              "locationRemoteHost": "{{value0}} üzerinde okundu ve kaydedildi.",
               "googleCookiesSkippedLocal": "Google çerezleri içe aktarılmadı. Bu profille Orca'da bir tarayıcı açıp Google'da oturum açın.",
               "googleCookiesSkippedClientHosted": "Google çerezleri içe aktarılmadı. Bu profille {{value0}} çalışma alanında bir tarayıcı sekmesi açın (bu cihazda açılır), ardından Google'da oturum açın.",
               "googleCookiesSkippedRemoteWorkspace": "Google çerezleri içe aktarılmadı. Bu profille {{value0}} çalışma alanında bir tarayıcı sekmesi açıp Google'da oturum açın."
@@ -15932,7 +15932,8 @@
           "submit": "Yeniden eşleştir",
           "success": "{{name}} ile yeniden eşleştirildi",
           "failed": "Yeniden eşleştirilemedi",
-          "descriptionShareComputer": "{{name}} artık bu bilgisayarı kabul etmiyor. {{name}} üzerinde Ayarlar → Uzak Orca Sunucuları → Bu bilgisayarı paylaş bölümünü açın, başka bir Orca için bağlantı oluşturun ve buraya yapıştırın."
+          "descriptionShareComputer": "{{name}} artık bu bilgisayarı kabul etmiyor. {{name}} üzerinde Ayarlar → Uzak Orca Sunucuları → Bu bilgisayarı paylaş bölümünü açın, başka bir Orca için bağlantı oluşturun ve buraya yapıştırın.",
+          "accessLinkHelp": "Ekranı olmayan bir sunucuda bağlantı almak için orada `orca pair` komutunu çalıştırın."
         },
         "usageCredentialHost": {
           "outdated": "Bu anahtarı oraya kaydetmek için {{host}} üzerindeki Orca'yı güncelleyin.",
@@ -22621,7 +22622,9 @@
         "groupResuming_one": "Devam ettiriliyor · {{count}}",
         "groupResuming_other": "Devam ettiriliyor · {{count}}",
         "groupStopped_one": "Durdu · {{count}}",
-        "groupStopped_other": "Durdu · {{count}}"
+        "groupStopped_other": "Durdu · {{count}}",
+        "didntResumeOn_one": "{{machine}} üzerinde {{count}} ajan devam etmedi.",
+        "didntResumeOn_other": "{{machine}} üzerinde {{count}} ajan devam etmedi."
       },
       "RunTargetCombobox": {
         "noWslDistros": "WSL dağıtımı bulunamadı",
@@ -22680,6 +22683,12 @@
         "statusErrorTitle": "Kuruluş erişimi doğrulanamıyor",
         "statusErrorDescription": "Orca, kuruluşunuzun oturum açma durumunu kontrol edemedi. Devam etmek için yeniden deneyin.",
         "retryStatusCheck": "Yeniden dene"
+      },
+      "runtimeAccess": {
+        "rejectedHost": {
+          "message": "{{name}} artık bu bilgisayarı kabul etmiyor. Devam etmek için yeniden eşleştirin.",
+          "repaired": "{{name}} ile yeniden eşleştirildi."
+        }
       }
     },
     "i18n": {
@@ -24419,7 +24428,10 @@
         "hostUpdate": "Bu ana bilgisayar henüz metin eklerini açamıyor. O ana bilgisayarda Orca'yı güncelleyin ve tekrar deneyin.",
         "hostUnavailable": "Ekin ana bilgisayarı kullanılamıyor. Yeniden bağlanıp tekrar deneyin.",
         "connectionChanged": "Bağlantı değişti. Bu eki kapatıp yeniden açın.",
-        "readFailed": "Bu ek ana bilgisayarında okunamıyor. Yeniden bağlanıp tekrar deneyin. Dosya silinmiş veya değiştirilmiş olabilir."
+        "readFailed": "Bu ek ana bilgisayarında okunamıyor. Yeniden bağlanıp tekrar deneyin. Dosya silinmiş veya değiştirilmiş olabilir.",
+        "stagedExpired": "Bu dosya artık burada kullanılamıyor. Tekrar ekleyin.",
+        "stagedChanged": "Bu dosya yüklenirken değişti. Tekrar açın.",
+        "stagedReadFailed": "Orca bu dosyayı okuyamıyor. Taşınmış veya değiştirilmiş olabilir. Tekrar ekleyin."
       },
       "composerWorkspace": {
         "copyFailed": "Kopyalanamadı",
@@ -26254,7 +26266,8 @@
         "loadFailed": "Bu ana makinenin ayarları yüklenemedi.",
         "updateHostToChange": "Bu ayarı orada değiştirmek için {{host}} üzerindeki Orca'yı güncelleyin.",
         "updateFailed": "{{host}} üzerindeki ayar güncellenemedi.",
-        "thisComputer": "Bu bilgisayar"
+        "thisComputer": "Bu bilgisayar",
+        "aRemoteServer": "uzak bir sunucu"
       },
       "git": {
         "branchPrefixHostGitUsername": "{{host}} üzerindeki Git kullanıcı adı"
@@ -26324,6 +26337,14 @@
         "styleUnderline": "Altı çizili",
         "styleDim": "Soluk",
         "styleNone": "Yok"
+      },
+      "accounts": {
+        "hostBadgeShowing": "{{value0}} üzerindeki hesaplar gösteriliyor.",
+        "hostBadgeLocalUnchanged": "Bu bilgisayardaki hesaplar değişmeden kalır."
+      },
+      "integrations": {
+        "hostBadgeShowing": "{{value0}} üzerindeki entegrasyonlar gösteriliyor.",
+        "hostBadgeLocalUnchanged": "Bu bilgisayardaki oturumlar değişmeden kalır."
       }
     },
     "agentChildRow": {
@@ -26703,7 +26724,12 @@
         "updateHostToChange": "Jira erişimini buradan değiştirmek için {{host}} üzerindeki Orca'yı güncelleyin.",
         "hostUnreachable": "{{host}} üzerinden Jira erişimi okunamadı. Yerine bu bilgisayardan hiçbir şey gösterilmiyor."
       },
-      "statusUnavailable": "Kullanılamıyor"
+      "statusUnavailable": "Kullanılamıyor",
+      "bitbucket": {
+        "updateHostToChange": "Bitbucket kimlik bilgilerini buradan değiştirmek için {{host}} üzerindeki Orca'yı güncelleyin.",
+        "envSource": "Ortam değişkenleri"
+      },
+      "hostUnreachable": "{{host}} sunucusuna ulaşılamadı."
     },
     "mobile": {
       "web": {
@@ -29039,7 +29065,14 @@
       "tab": "Temizlik",
       "workspacesSub": "Birleştirilmiş veya eski worktree'leri kaldır",
       "workspacesTitle": "Çalışma alanları"
-    }
+    },
+    "serverNeedsUpdateTitle": "{{host}} güncelleme gerektiriyor",
+    "serverNeedsUpdateBody": "Kaynaklarını görmek için {{host}} üzerindeki Orca'yı güncelleyin.",
+    "ptysLocalOnly": "PTY'ler yalnızca {{host}} için gösterilir",
+    "cleanupLocalOnly": "Temizlik yalnızca {{host}} için gösterilir",
+    "showMachine": "Göster: {{host}}",
+    "killAllLocalSessionsMenu": "Tüm yerel oturumları sonlandır…",
+    "unknownValue": "Bilinmiyor"
   },
   "browserExtensions": {
     "permission": {
@@ -31519,7 +31552,8 @@
         "serverPr": "Sunucuda yürütülen işler için PR henüz gösterilmiyor",
         "automation": "Otomasyon",
         "automationOn": "Bu öğe için ajanı uyandıracak",
-        "watchingPr": "PR #{{number}} izleniyor"
+        "watchingPr": "PR #{{number}} izleniyor",
+        "fileOpenFailed": "{{file}} açılamadı"
       },
       "menu": {
         "waiting": "Bekleniyor…"
