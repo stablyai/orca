@@ -31,14 +31,17 @@ export function buildKnownOrcaWorkspaceLayouts(
 ): OrcaWorkspaceLayout[] {
   const layouts: OrcaWorkspaceLayout[] = []
   for (const basePath of resolveConfiguredWorktreeBasePaths(repo)) {
-    layouts.push({ path: basePath, nestWorkspaces: settings.nestWorkspaces })
+    layouts.push({
+      path: basePath,
+      nestWorkspaces: nestsUnderBase(settings, repo, repo?.worktreeBasePath?.trim() ?? '')
+    })
   }
   if (settings.workspaceDir && shouldIncludeWorkspaceLayout(repo, settings.workspaceDir)) {
     layouts.push({
       path: repo
         ? resolveWorkspaceLayoutPath(repo.path, settings.workspaceDir)
         : settings.workspaceDir,
-      nestWorkspaces: settings.nestWorkspaces
+      nestWorkspaces: nestsUnderBase(settings, repo, settings.workspaceDir)
     })
     appendWorkspaceLayouts(
       layouts,
@@ -73,6 +76,15 @@ function appendWorkspaceLayouts(
   for (const layout of source) {
     target.push(layout)
   }
+}
+
+// Mirrors creation: a repo-relative base is never nested under a repo-name folder.
+function nestsUnderBase(
+  settings: Pick<GlobalSettings, 'nestWorkspaces'>,
+  repo: Pick<Repo, 'path'> | undefined,
+  basePath: string
+): boolean {
+  return settings.nestWorkspaces && (!repo || isRuntimePathAbsoluteForRepo(repo.path, basePath))
 }
 
 function shouldIncludeWorkspaceLayout(
