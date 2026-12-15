@@ -232,6 +232,30 @@ export const createHostedReviewSlice: StateCreator<AppState, [], [], HostedRevie
         } catch (error) {
           // Transient timeout/rate-limit/git failures are not definitive misses: preserve last review and retry next visible poll instead of hiding for TTL.
           // A stopped WSL distro's refusal (E9) also lands here; it is logged too, and the review kept.
+          if (options?.userRefresh) {
+            set((state) => {
+              const entry = state.hostedReviewCache[cacheKey]
+              if (
+                entry?.data?.provider !== 'bitbucket' ||
+                entry.data !== requestStartedEntry?.data ||
+                entry.fetchedAt !== requestStartedEntry?.fetchedAt ||
+                entry.providerReadGeneration !== requestStartedEntry?.providerReadGeneration
+              ) {
+                return state
+              }
+              return {
+                hostedReviewCache: withHostedReviewCacheEntry(state.hostedReviewCache, cacheKey, {
+                  ...entry,
+                  stale: true,
+                  data: {
+                    ...entry.data,
+                    mergeable: 'UNKNOWN',
+                    bitbucketMergeability: { state: 'unknown', complete: false, checks: [] }
+                  }
+                })
+              }
+            })
+          }
           console.error('Failed to fetch hosted review:', error)
           throw error
         } finally {

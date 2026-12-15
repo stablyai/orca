@@ -30,7 +30,6 @@ export function WorktreeCardBitbucketMergeability({
     repos.find((repo) => repo.id === workspace.repoId)
   )
   const [refreshing, setRefreshing] = useState(false)
-  const [failed, setFailed] = useState(false)
   const canRefresh = canUseWorkspaceReviewForChecks(item, repo, review?.provider)
   const refresh = async () => {
     if (!repo || !canRefresh || refreshing) {
@@ -41,7 +40,6 @@ export function WorktreeCardBitbucketMergeability({
       return
     }
     setRefreshing(true)
-    setFailed(false)
     try {
       const identity = getWorktreeGitIdentityDisplay(workspace)
       const branch = identity?.kind === 'branch' ? identity.branchName : ''
@@ -56,7 +54,7 @@ export function WorktreeCardBitbucketMergeability({
         wakeWslDistro: true
       })
     } catch {
-      setFailed(true)
+      // The store invalidates only the failed readiness generation.
     }
     setRefreshing(false)
   }
@@ -64,7 +62,7 @@ export function WorktreeCardBitbucketMergeability({
     <div className="space-y-1">
       <BitbucketMergeabilitySummary
         summary={
-          !stale && !failed && review && 'bitbucketMergeability' in review
+          !stale && review && 'bitbucketMergeability' in review
             ? review.bitbucketMergeability
             : undefined
         }
