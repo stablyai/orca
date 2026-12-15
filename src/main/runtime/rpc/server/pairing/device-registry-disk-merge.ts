@@ -12,8 +12,13 @@ import { readDeviceRegistryFile, type DeviceRegistryFileRead } from './device-re
 
 // Phones recheck auth on every frame and request; one stat a second bounds a disk revoke's lag.
 const EXTERNAL_EDIT_CHECK_INTERVAL_MS = 1000
-// Another writer landed between our read and rename: re-read and re-merge, a few times at most.
-const MAX_WRITE_ATTEMPTS = 5
+// Another writer landed between our read and rename: re-read and re-merge, with backoff
+// between conflicts so a merely transient external writer cannot exhaust the attempts.
+const MAX_WRITE_ATTEMPTS = 12
+const WRITE_CONFLICT_BACKOFF_BASE_MS = 25
+const WRITE_CONFLICT_BACKOFF_MAX_MS = 250
+const conflictBackoffMs = (attempt: number): number =>
+  Math.min(WRITE_CONFLICT_BACKOFF_BASE_MS * 2 ** (attempt - 1), WRITE_CONFLICT_BACKOFF_MAX_MS)
 // Non-atomic external writers (an admin's script) can be caught mid-write; give them a moment.
 const TORN_READ_RETRY_MS = 25
 
@@ -157,6 +162,7 @@ export class DeviceRegistryWriter {
           `Device registry at ${this.registryPath} changed concurrently across ${MAX_WRITE_ATTEMPTS} save attempts.`
         )
       }
+      sleepSync(conflictBackoffMs(attempt))
     }
   }
 
@@ -211,6 +217,7 @@ export class DeviceRegistryWriter {
           `Device registry at ${this.registryPath} changed concurrently across ${MAX_WRITE_ATTEMPTS} save attempts.`
         )
       }
+      await delay(conflictBackoffMs(attempt))
     }
   }
 

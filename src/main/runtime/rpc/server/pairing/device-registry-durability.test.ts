@@ -138,6 +138,45 @@ describe('pairing durability and async sighting flush invariants', () => {
     expect(() => writeNewE2EEKeypair(dir, writeDurableSecureJsonFile)).toThrow('EINVAL')
   })
 
+  it('retries a transient concurrent registry write and merges instead of throwing', () => {
+    // An external writer lands between our snapshot and the CAS rename on the first six
+    // attempts. Five unspaced attempts throw today; backoff plus a wider window must merge.
+    const registry = new DeviceRegistry(dir)
+    const first = registry.addDevice('First', 'mobile')
+    const externalRow = {
+      deviceId: 'external-row',
+      name: 'External',
+      scope: 'runtime',
+      pairedAt: 1,
+      lastSeenAt: 1
+    }
+    // The CAS publish check runs after staging, so rewriting the destination during
+    // staging (fsync of the tmp file) lands an external write between snapshot and
+    // publish. Each staged write fsyncs more than once (tmp + directory), so inject on
+    // every staging fsync until well past the old five-attempt ceiling; the merge must
+    // still land the external row once injection stops.
+    // Inject a DISTINCT external row on the first eight staging fsyncs. Each staged write
+    // fsyncs its tmp file once, so eight injections conflict the first eight publish
+    // attempts - past the old five-attempt ceiling, inside the widened window.
+    let stagedWrites = 0
+    fsMocks.fsyncSync = () => {
+      stagedWrites += 1
+      if (stagedWrites <= 8) {
+        const rows: unknown[] = JSON.parse(readFileSync(registryPath(), 'utf8'))
+        const row = { ...externalRow, deviceId: `external-row-${stagedWrites}` }
+        writeFileSync(registryPath(), JSON.stringify([...rows, row]))
+      }
+    }
+
+    const added = registry.addDevice('Phone2', 'mobile')
+
+    const diskIds = readDiskIds()
+    expect(diskIds).toContain(first.deviceId)
+    expect(diskIds).toContain(added.deviceId)
+    expect(diskIds.filter((id) => id.startsWith('external-row'))).toHaveLength(8)
+    expect(stagedWrites).toBeGreaterThan(8)
+  })
+
   it('propagates real pre-rename I/O errors without corrupting disk or leaving temp files', () => {
     const registry = new DeviceRegistry(dir)
     const first = registry.addDevice('First', 'mobile')
