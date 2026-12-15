@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../shared/bot-types'
 import type { Worktree } from '../../../../shared/worktree/types'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
@@ -90,7 +91,9 @@ export function BotSidebarEntry({
   const windowMarkerKey = getSidebarWorkspaceMarkerWindowKey(homeKey, bot.hostId, ownershipIndex)
   const frameDrag = drag && offline ? { ...drag, onPointerDown: ignorePointerDown } : drag
   const groupKey = getLineageGroupKey(homeKey)
-  const foldedInStore = useAppStore((s) => s.collapsedGroups.has(groupKey))
+  const foldedInStore = useAppStoreKey('collapsedGroups', (collapsedGroups) =>
+    collapsedGroups.has(groupKey)
+  )
   const folded = alwaysExpanded ? false : foldedInStore
   const toggleCollapsedGroup = appStoreActions.toggleCollapsedGroup
   const { ordered, workspaces, lineageChildrenByParentIdentity, activeLine } =
@@ -114,7 +117,10 @@ export function BotSidebarEntry({
   const lineLive = useBotLineLive(statuses)
   const activeLineId = activeLine?.id ?? null
   // Its project lists the line too while Hide bot workspaces is off, so only unfold when the bot is its sole listing.
-  const listedOnlyHere = useAppStore((s) => s.hideBotCreatedWorkspaces !== false)
+  const listedOnlyHere = useAppStoreKey(
+    'hideBotCreatedWorkspaces',
+    (hideBotCreatedWorkspaces) => hideBotCreatedWorkspaces !== false
+  )
   useEffect(() => {
     if (windowMarkerKey) {
       return

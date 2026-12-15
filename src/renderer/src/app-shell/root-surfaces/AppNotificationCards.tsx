@@ -14,6 +14,7 @@ import { WorkspaceCleanupRunCard } from '../../components/workspace-cleanup/remo
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { OverlayBoundary } from './app-root-surface-boundaries'
 import { useAppStore } from '../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 
 const AgentCliUpdateCard = lazy(() =>
   import('../../components/agent-cli-update/AgentCliUpdateCard').then((module) => ({
@@ -78,7 +79,7 @@ export function AppNotificationCards({
   const mainWindow = isMainWindow()
   // Keep the lazy card chunk unloaded until the main window has CLI update state.
   const cliCard = useAppStore((s) => (mainWindow ? agentCliCardGate(s) : null))
-  const suppressStandardCliToast = useAppStore((s) => s.statusBarVisible)
+  const suppressStandardCliToast = useAppStoreKey('statusBarVisible')
   const mountCliCard = cliCard !== null && (!suppressStandardCliToast || cliCard !== 'standard')
 
   return (

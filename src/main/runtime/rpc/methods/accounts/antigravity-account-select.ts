@@ -87,7 +87,8 @@ export async function applyAntigravityAccountSelection(
       }
       void rateLimits
         ?.refreshForAntigravityAccountChange(target, {
-          outgoingAccountId: switched.outgoingAccountId
+          outgoingAccountId: switched.outgoingAccountId,
+          ...(guard ? { skipFetch: true } : {})
         })
         .catch(() => {})
     }
@@ -117,7 +118,8 @@ export async function applyAntigravityAccountSelection(
           outgoingAccountId:
             switched.previous !== undefined
               ? switched.outgoingAccountId
-              : (verified.pendingFrom ?? null)
+              : (verified.pendingFrom ?? null),
+          ...(guard ? { skipFetch: true } : {})
         })
       : rateLimits?.syncAntigravityAccountsSnapshot(target)
   )?.catch(() => {})

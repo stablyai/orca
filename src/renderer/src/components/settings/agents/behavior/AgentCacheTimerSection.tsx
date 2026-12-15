@@ -1,4 +1,5 @@
 import type React from 'react'
+import { useId } from 'react'
 import { Timer } from 'lucide-react'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { useAppStore } from '../../../../store/index'
@@ -23,6 +24,7 @@ export function AgentCacheTimerSection({
   updateSettings
 }: AgentCacheTimerSectionProps): React.JSX.Element {
   const t = useTranslate()
+  const durationId = useId()
   return (
     <SettingsGroup
       title={t('auto.components.settings.AgentCacheTimerSection.915265188a', 'Prompt cache timer')}
@@ -82,10 +84,10 @@ export function AgentCacheTimerSection({
             "Match this to your provider's cache TTL."
           )}
           keywords={getAgentCacheTimerDurationSearchEntry().keywords}
-          className="flex items-center justify-between gap-4 py-3 pl-7"
+          className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 sm:pl-7"
         >
-          <div className="min-w-0 flex-1 space-y-0.5">
-            <Label>
+          <div className="min-w-0 grow basis-44 space-y-0.5">
+            <Label htmlFor={durationId}>
               {t('auto.components.settings.AgentCacheTimerSection.eec81ddfee', 'Timer duration')}
             </Label>
             <p className="text-xs text-muted-foreground">
@@ -99,7 +101,7 @@ export function AgentCacheTimerSection({
             value={String(settings.promptCacheTtlMs)}
             onValueChange={(v) => updateSettings({ promptCacheTtlMs: Number(v) })}
           >
-            <SelectTrigger size="sm" className="h-7 text-xs w-[120px]">
+            <SelectTrigger id={durationId} size="sm" className="max-w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

@@ -19,11 +19,12 @@ function oneBasedColumnDigits(zeroBasedDigits: string | undefined): string | und
 }
 
 // Apache httpd prints `Syntax error on line 12 of path` and gfortran runtime prints `At line 12 of file path`,
-// naming the line before the path. Octave warns `<message> near line 12 of file path` and from 10 prints parse
-// errors as `<message> near line 12, column 5 in file path`; BibTeX warns `--line 12 of file path` (errors `---line`).
+// naming the line before the path. Octave prints `near line 12 of file path` or
+// `near line 12, column 5 in file path`, single-quoting the path in some warnings (`in file 'path'`).
+// BibTeX warns `--line 12 of file path` (errors `---line`).
 // Why sticky lookbehind: it reads only the text just before the link, not the whole line prefix per link.
 const LINE_BEFORE_PATH_PREFIX_REGEX =
-  /(?<=Syntax error on line (\d+) of |(?:At |near |--)line (\d+) of file |near line (\d+), column (\d+) in file )/y
+  /(?<=Syntax error on line (\d+) of |(?:At |near |--)line (\d+) of file '?|near line (\d+), column (\d+) in file '?)/y
 
 function withLineBeforePath(
   link: ParsedTerminalFileLink,
@@ -156,12 +157,13 @@ function withoutPathSuffix(link: ParsedTerminalFileLink, length: number): Parsed
 }
 
 // MSBuild/MSVC/dotnet print `path(l):`, `path(l,c):`, and MSBuild ranges `(l-L)`, `(l,c-C)`, `(l-L,c)` or
-// `(l,c,L,C)`, opened at their start; VB/Bicep `) :`, Nim/FreePascal `) Error:`, GHC `:(l,c)-(l,c)`. The path
-// scanner may keep `(line` or `(line-line`, so read from the paren and require the anchor these tools print.
+// `(l,c,L,C)`, opened at their start; VB/Bicep `) :`, Nim/FreePascal `) Error:`, GHC `:(l,c)-(l,c)`, pdb
+// `path(l)func()`. The path scanner may keep `(line`, `(line-line` or pdb's `(line)func(` or `(line)func()-`, so
+// read from the paren and require the anchor these tools print.
 // Cadence Xcelium prints `(path,l|c):`.
-const PAREN_LINE_SWALLOWED_REGEX = /\(\d+(?:-\d+)?$/
+const PAREN_LINE_SWALLOWED_REGEX = /\(\d+(?:-\d+)?(?:\)[A-Za-z_]\w*\((?:\)-?)?)?$/
 const PAREN_LINE_SUFFIX_REGEX =
-  /:?\((\d+)(?:-\d+)?(?:, ?(\d+)(?:-\d+|,\d+,\d+)?)?\)(?: ?:| (?=[A-Z][a-z]+:)|-\(\d+,\d+\))|,(\d+)\|(\d+)\):/y
+  /:?\((\d+)(?:-\d+)?(?:, ?(\d+)(?:-\d+|,\d+,\d+)?)?\)(?: ?:| (?=[A-Z][a-z]+:)|-\(\d+,\d+\)|(?=(?:[A-Za-z_]\w*|<\w+>)\(\)))|,(\d+)\|(\d+)\):/y
 
 function withEnclosedLineSuffix(
   link: ParsedTerminalFileLink,

@@ -3,6 +3,7 @@ import type { AgentStatusChange } from '@/store/slices/agent-status/contracts/ag
 import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
 import { agentTurnEndedUncleanly } from '../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 
 // Leave a quiet window after completion so prompts cannot interrupt follow-up typing or status churn.
@@ -44,7 +45,10 @@ function isTypingKeyEvent(event: KeyboardEvent): boolean {
 }
 
 export function StarNagAgentValueMomentObserver(): null {
-  const projection = useAppStore((state) => state.agentStatusByPaneKey.projection)
+  const projection = useAppStoreKey(
+    'agentStatusByPaneKey',
+    (agentStatusByPaneKey) => agentStatusByPaneKey.projection
+  )
   const pendingRef = useRef(false)
   const requestedRef = useRef(false)
   const preparationRef = useRef<AgentValueMomentPreparation | null>(null)
