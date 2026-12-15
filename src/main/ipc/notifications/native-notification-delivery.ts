@@ -83,7 +83,7 @@ export function deliverNativeNotification(
   }
 
   failedHandler = (_event, error) => {
-    // Release immediately on macOS delivery/signing failure instead of waiting for retention expiry.
+    // Release immediately on macOS delivery/signing failure instead of holding a history slot.
     logNativeNotificationFailure(args.source, error)
     // Feed permission-card fallback evidence.
     recordNotificationDeliveryOutcome('failed')
