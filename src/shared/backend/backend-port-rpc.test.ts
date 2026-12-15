@@ -230,7 +230,9 @@ it('lightweight preload RPC validator matches Zod request and response envelope 
       extra: true
     },
     { id: '4', ok: false, error: { code: 'err', message: 'boom' } },
+    { id: '4b', ok: false, error: { code: 'err', message: 'boom' }, _meta: undefined },
     { _keepalive: true, extra: 1 },
+    { id: '3b', ok: true, _keepalive: true },
     { id: '5', ok: true, _meta: { runtimeId: null } },
     { id: '6', ok: false, error: { code: 123, message: 'bad' } },
     null,

@@ -94,7 +94,9 @@ export function parseRendererOutcome(value: unknown): RendererOutcome | null {
   if (type === 'retired') {
     const rawGuest = own(value, 'guest')
     if (rawGuest === undefined) {
-      return { type: 'retired' }
+      return Object.hasOwn(value, 'guest')
+        ? { type: 'retired', guest: undefined }
+        : { type: 'retired' }
     }
     const guest = parseRetiredGuest(rawGuest)
     return guest ? { type: 'retired', guest } : null
@@ -126,7 +128,9 @@ export function parseRendererReply(value: unknown): RendererReply | null {
   if (type === 'retired') {
     const rawGuest = own(value, 'guest')
     if (rawGuest === undefined) {
-      return { type: 'retired', requestId, page }
+      return Object.hasOwn(value, 'guest')
+        ? { type: 'retired', requestId, page, guest: undefined }
+        : { type: 'retired', requestId, page }
     }
     const guest = parseRetiredGuest(rawGuest)
     return guest ? { type: 'retired', requestId, page, guest } : null

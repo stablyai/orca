@@ -40,15 +40,22 @@ function isUnknownSessionSearchMethod(error: unknown): boolean {
   return error.code === -32601 || error.code === 'method_not_found'
 }
 
-// Main validates AiVaultSearchRequestSchema and negotiates/redacts every remote leg on this same-build IPC boundary.
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+function isValidSearchHit(value: unknown): boolean {
+  return isRecord(value) && isRecord(value.source) && typeof value.source.presence === 'string'
+}
+
+// Main validates AiVaultSearchRequestSchema/ResponseSchema/StatusSchema on this same-build IPC boundary.
 async function searchSessionsViaIpc(
   request: AiVaultSearchRequest,
   executionHostScope?: ExecutionHostScope
 ): Promise<AiVaultSearchResponse> {
-  let result: AiVaultSearchResponse
+  let raw: unknown
   try {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Same-build main IPC validates the request and returns a typed AiVaultSearchResponse.
-    result = (await ipcRenderer.invoke(
+    raw = await ipcRenderer.invoke(
       'aiVault:searchSessions',
       {
         ...request,
@@ -57,16 +64,25 @@ async function searchSessionsViaIpc(
         supportsJcodeHistory: true
       },
       executionHostScope
-    )) as AiVaultSearchResponse
+    )
   } catch (error) {
     if (isUnknownSessionSearchMethod(error)) {
       return { kind: 'unavailable', reason: 'no-service' }
     }
     throw error
   }
-  if (result.kind !== 'results') {
-    return result
+  if (!isRecord(raw) || typeof raw.kind !== 'string') {
+    throw new Error('Invalid session search response.')
   }
+  if (raw.kind === 'unavailable') {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Main validated AiVaultSearchResponseSchema and preload verified kind === 'unavailable'.
+    return raw as AiVaultSearchResponse
+  }
+  if (raw.kind !== 'results' || !Array.isArray(raw.hits) || !raw.hits.every(isValidSearchHit)) {
+    throw new Error('Invalid session search response.')
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Main validated AiVaultSearchResponseSchema and preload verified kind === 'results' and hits shape.
+  const result = raw as Extract<AiVaultSearchResponse, { kind: 'results' }>
   const { debug, ...fields } = result
   return {
     ...fields,
@@ -79,11 +95,12 @@ async function searchStatusViaIpc(
   executionHostScope?: ExecutionHostId
 ): Promise<AiVaultSearchStatus> {
   try {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Same-build main IPC returns a typed AiVaultSearchStatus.
-    return (await ipcRenderer.invoke(
-      'aiVault:searchStatus',
-      executionHostScope
-    )) as AiVaultSearchStatus
+    const raw: unknown = await ipcRenderer.invoke('aiVault:searchStatus', executionHostScope)
+    if (!isRecord(raw) || typeof raw.enabled !== 'boolean' || !Array.isArray(raw.degradedRoots)) {
+      throw new Error('Invalid session search status.')
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Main validated AiVaultSearchStatusSchema and preload verified required status fields.
+    return raw as AiVaultSearchStatus
   } catch (error) {
     if (isUnknownSessionSearchMethod(error)) {
       return unavailableSessionSearchStatus()

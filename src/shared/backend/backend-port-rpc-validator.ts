@@ -33,66 +33,72 @@ function own(record: Record<string, unknown>, key: string): unknown {
   return Object.getOwnPropertyDescriptor(record, key)?.value
 }
 
-function parseLightweightResponse(message: unknown): BackendParsedResponse | null {
-  if (!isRecord(message)) {
+function parseSuccessResponse(
+  message: Record<string, unknown>
+): Extract<RuntimeRpcResponse<unknown>, { ok: true }> | null {
+  const id = own(message, 'id')
+  if (typeof id !== 'string' || own(message, 'ok') !== true || !Object.hasOwn(message, 'result')) {
     return null
   }
+  const meta = own(message, '_meta')
+  if (!isRecord(meta)) {
+    return null
+  }
+  const runtimeId = own(meta, 'runtimeId')
+  if (typeof runtimeId !== 'string') {
+    return null
+  }
+  return { id, ok: true, result: own(message, 'result'), _meta: { runtimeId } }
+}
+
+function parseFailureResponse(
+  message: Record<string, unknown>
+): Extract<RuntimeRpcResponse<unknown>, { ok: false }> | null {
   const id = own(message, 'id')
-  const ok = own(message, 'ok')
-  if (typeof id === 'string' && ok === true) {
-    if (!Object.hasOwn(message, 'result')) {
-      return null
-    }
-    const meta = own(message, '_meta')
+  if (typeof id !== 'string' || own(message, 'ok') !== false) {
+    return null
+  }
+  const error = own(message, 'error')
+  if (!isRecord(error)) {
+    return null
+  }
+  const code = own(error, 'code')
+  const errorMessage = own(error, 'message')
+  if (typeof code !== 'string' || typeof errorMessage !== 'string') {
+    return null
+  }
+  const hasMeta = Object.hasOwn(message, '_meta')
+  const meta = own(message, '_meta')
+  let parsedMeta: { runtimeId: string | null } | undefined
+  if (meta !== undefined) {
     if (!isRecord(meta)) {
       return null
     }
     const runtimeId = own(meta, 'runtimeId')
-    if (typeof runtimeId !== 'string') {
+    if (typeof runtimeId !== 'string' && runtimeId !== null) {
       return null
     }
-    return {
-      id,
-      ok: true,
-      result: own(message, 'result'),
-      _meta: { runtimeId }
-    }
+    parsedMeta = { runtimeId }
   }
-  if (typeof id === 'string' && ok === false) {
-    const error = own(message, 'error')
-    if (!isRecord(error)) {
-      return null
-    }
-    const code = own(error, 'code')
-    const errorMessage = own(error, 'message')
-    if (typeof code !== 'string' || typeof errorMessage !== 'string') {
-      return null
-    }
-    const meta = own(message, '_meta')
-    let parsedMeta: { runtimeId: string | null } | undefined
-    if (meta !== undefined) {
-      if (!isRecord(meta)) {
-        return null
-      }
-      const runtimeId = own(meta, 'runtimeId')
-      if (typeof runtimeId !== 'string' && runtimeId !== null) {
-        return null
-      }
-      parsedMeta = { runtimeId }
-    }
-    return {
-      id,
-      ok: false,
-      error: Object.hasOwn(error, 'data')
-        ? { code, message: errorMessage, data: own(error, 'data') }
-        : { code, message: errorMessage },
-      ...(parsedMeta !== undefined ? { _meta: parsedMeta } : {})
-    }
+  return {
+    id,
+    ok: false,
+    error: Object.hasOwn(error, 'data')
+      ? { code, message: errorMessage, data: own(error, 'data') }
+      : { code, message: errorMessage },
+    ...(hasMeta ? { _meta: parsedMeta } : {})
   }
-  if (own(message, '_keepalive') === true) {
-    return { _keepalive: true }
+}
+
+function parseLightweightResponse(message: unknown): BackendParsedResponse | null {
+  if (!isRecord(message)) {
+    return null
   }
-  return null
+  return (
+    parseSuccessResponse(message) ??
+    parseFailureResponse(message) ??
+    (own(message, '_keepalive') === true ? { _keepalive: true } : null)
+  )
 }
 
 function parseLightweightRequest(message: unknown): BackendParsedRequest | null {

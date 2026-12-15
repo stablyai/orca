@@ -164,7 +164,7 @@ export function admitBackendPortRequest(
   }
 }
 
-export const BACKEND_IDLE_STOP_MS = 30_000
+export const BACKEND_IDLE_STOP_MS = 2 * 60_000
 
 /** Schedules one-shot idle teardown when no renderer documents or control calls remain. */
 export class BackendIdleStopTimer {

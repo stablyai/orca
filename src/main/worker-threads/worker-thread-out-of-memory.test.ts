@@ -64,6 +64,16 @@ describe('spawnWorkerThread heap limit', () => {
       execArgv: [],
       name: 'orca-journal-sql-reader'
     })
+    const usageScanUtility = spawnWorkerThread(ECHO_OR_EXHAUST, {
+      eval: true,
+      execArgv: [],
+      name: 'orca-usage-scan'
+    })
+    const rewindUtility = spawnWorkerThread(ECHO_OR_EXHAUST, {
+      eval: true,
+      execArgv: [],
+      name: 'orca-claude-rewind-transcript'
+    })
     const utilityWriter = spawnWorkerThread(ECHO_OR_EXHAUST, {
       eval: true,
       execArgv: [],
@@ -80,6 +90,18 @@ describe('spawnWorkerThread heap limit', () => {
       expect(writer.resourceLimits?.maxOldGenerationSizeMb).not.toBe(MAIN_WORKER_HEAP_LIMIT_MB)
       expect(utility.resourceLimits?.maxOldGenerationSizeMb).toBe(UTILITY_WORKER_HEAP_LIMIT_MB)
       expect(heavyUtility.resourceLimits?.maxOldGenerationSizeMb).toBe(MAIN_WORKER_HEAP_LIMIT_MB)
+      expect(usageScanUtility.resourceLimits?.maxOldGenerationSizeMb).not.toBe(
+        UTILITY_WORKER_HEAP_LIMIT_MB
+      )
+      expect(usageScanUtility.resourceLimits?.maxOldGenerationSizeMb).not.toBe(
+        MAIN_WORKER_HEAP_LIMIT_MB
+      )
+      expect(rewindUtility.resourceLimits?.maxOldGenerationSizeMb).not.toBe(
+        UTILITY_WORKER_HEAP_LIMIT_MB
+      )
+      expect(rewindUtility.resourceLimits?.maxOldGenerationSizeMb).not.toBe(
+        MAIN_WORKER_HEAP_LIMIT_MB
+      )
       expect(utilityWriter.resourceLimits?.maxOldGenerationSizeMb).not.toBe(
         UTILITY_WORKER_HEAP_LIMIT_MB
       )
@@ -91,6 +113,8 @@ describe('spawnWorkerThread heap limit', () => {
         writer.terminate(),
         utility.terminate(),
         heavyUtility.terminate(),
+        usageScanUtility.terminate(),
+        rewindUtility.terminate(),
         utilityWriter.terminate(),
         plain.terminate()
       ])

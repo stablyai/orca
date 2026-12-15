@@ -17,7 +17,7 @@ type WorkerInput = Omit<BuildDetectedGitWorktreesRequest, 'type' | 'reqId' | 'im
   importedExternalWorktreePaths?: readonly string[]
 }
 
-const LIMIT_MS = { timeout: 15_000, idle: 5_000, exitWindow: 60_000, cooldown: 5 * 60_000 }
+const LIMIT_MS = { timeout: 15_000, idle: 15_000, exitWindow: 60_000, cooldown: 5 * 60_000 }
 const MAX_UNEXPECTED_EXITS = 5
 type PendingRequest = {
   resolve: (response: BuildDetectedGitWorktreesResult) => void
