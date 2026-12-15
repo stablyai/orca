@@ -1,6 +1,7 @@
 import { NativeChatQueuedMessageRows } from './NativeChatQueuedMessageRows'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
+import { Collapse } from '@/components/ui/collapse'
 import { cn } from '@/lib/class-names'
 import {
   NativeChatQueuedMessageCard,
@@ -26,6 +27,7 @@ export function NativeChatQueuedMessageList({
   agentName,
   statedFailures,
   steerHeld = false,
+  hideSwitchBadge = false,
   focusComposer,
   editAttachTo
 }: {
@@ -36,6 +38,8 @@ export function NativeChatQueuedMessageList({
   statedFailures?: readonly AgentSessionFailureFact[]
   /** The chat reads Stopping: no card steers into the turn a Stop is ending. */
   steerHeld?: boolean
+  /** Hide the "Switches to <agent>" badge before any turn has started. */
+  hideSwitchBadge?: boolean
   /** Where focus goes once Steer, Delete or a closing edit takes the focused card away. */
   focusComposer?: () => void
   /** The chat files added in a card's editor attach to, as its chat box attaches them. */
@@ -179,7 +183,11 @@ export function NativeChatQueuedMessageList({
       return
     }
     // Folding hides the focused row; keep focus on the control that folded it.
-    if (expanded && listRef.current?.contains(document.activeElement)) {
+    if (
+      expanded &&
+      (listRef.current?.contains(document.activeElement) ||
+        moreRef.current === document.activeElement)
+    ) {
       foldRef.current?.focus()
     }
     setExpanded(!expanded)
@@ -189,6 +197,7 @@ export function NativeChatQueuedMessageList({
       ref={regionRef}
       aria-live="polite"
       data-native-chat-queue=""
+      data-composer-tray-item=""
       data-user-open={userOpen || undefined}
       data-editing={editing || undefined}
       data-list-focus={listFocused || undefined}
@@ -198,25 +207,34 @@ export function NativeChatQueuedMessageList({
       <span ref={unitRef} aria-hidden className="pointer-events-none absolute h-1 w-0" />
       {/* A paused queue holding only agent mail, which the transcript draws, still offers Resume. */}
       {cards.length > 0 || pause ? (
-        <div ref={queueRef} className="@container shrink-0 bg-chat-pane px-3 pt-2 sm:px-4">
-          <div className="mx-auto w-full max-w-(--chat-content-max-width) rounded-lg border border-border bg-muted/50 text-xs text-muted-foreground shadow-xs">
-            <NativeChatQueueHeader
-              foldRef={foldRef}
-              count={cards.length}
-              attentionCaption={attentionCaption}
-              pause={pause}
-              queuePending={controller.queuePending}
-              clearCapable={controller.clearCapable}
-              expanded={listShown}
-              listId={listId}
-              onToggle={toggle}
-              onClearAll={() => refocusAfter(controller.clear())}
-              onResume={() => refocusAfter(controller.resume())}
-              sendAll={
-                sendAll && { block: sendAll.block, onPress: () => refocusAfter(sendAll.send()) }
-              }
-            />
-            {cards.length > 0 ? (
+        <div
+          ref={queueRef}
+          data-composer-tray-row=""
+          className="@container text-xs text-muted-foreground transition-opacity duration-150 starting:opacity-0 motion-reduce:transition-none"
+        >
+          <NativeChatQueueHeader
+            foldRef={foldRef}
+            count={cards.length}
+            attentionCaption={attentionCaption}
+            pause={pause}
+            queuePending={controller.queuePending}
+            clearCapable={controller.clearCapable}
+            expanded={listShown}
+            listId={listId}
+            onToggle={toggle}
+            onClearAll={() => refocusAfter(controller.clear())}
+            onResume={() => refocusAfter(controller.resume())}
+            sendAll={
+              sendAll && { block: sendAll.block, onPress: () => refocusAfter(sendAll.send()) }
+            }
+          />
+          {cards.length > 0 ? (
+            <Collapse
+              open={expanded}
+              keepMounted
+              // Folded for room unless the person opened it, is editing, or has focus in it.
+              className="[[data-native-chat-dock-fit~=queue]_[data-native-chat-queue]:not([data-user-open],[data-editing],[data-list-focus])_&]:hidden!"
+            >
               <ul
                 ref={listRef}
                 id={listId}
@@ -228,14 +246,10 @@ export function NativeChatQueuedMessageList({
                   }
                 }}
                 onBlur={leaveList}
-                // Hidden, not unmounted: an open edit keeps its typing while the list is collapsed.
-                hidden={!expanded}
                 aria-label={t('components.native-chat.queuedMessages.listLabel', 'Queued messages')}
                 className={cn(
                   'scrollbar-sleek overflow-y-auto px-1.5 pb-1.5',
-                  editing ? 'max-h-72' : 'max-h-40',
-                  // Folded for room unless the person opened it, is editing, or has focus in it.
-                  '[[data-native-chat-dock-fit~=queue]_[data-native-chat-queue]:not([data-user-open],[data-editing],[data-list-focus])_&]:hidden'
+                  editing ? 'max-h-72' : 'max-h-40'
                 )}
               >
                 <NativeChatQueuedMessageRows
@@ -258,6 +272,7 @@ export function NativeChatQueuedMessageList({
                       agentWorking={controller.isWorking}
                       steerInterrupts={controller.steerInterrupts}
                       steerHeld={steerHeld}
+                      hideSwitchBadge={hideSwitchBadge}
                       pending={controller.pending(card.messageId)}
                       onSteer={() => refocusAfter(controller.steer(card.messageId))}
                       onDelete={() => refocusAfter(controller.remove(card.messageId))}
@@ -279,49 +294,49 @@ export function NativeChatQueuedMessageList({
                   )}
                 />
               </ul>
-            ) : null}
-            {offersMore && expanded ? (
-              <button
-                type="button"
-                ref={moreRef}
-                aria-controls={listId}
-                aria-expanded={showAll}
-                // Part of the list for focus: expanding must not let the dock fold it away under the toggle.
-                onFocus={() => {
-                  moreHadFocus.current = true
-                  setListFocused(true)
-                }}
-                onBlur={(event) => {
-                  const button = event.currentTarget
-                  if (event.relatedTarget) {
-                    moreHadFocus.current = false
-                  } else {
-                    // Focus left the window or went nowhere while the button stays: the claim ends
-                    // (a return refocuses and claims again). Only the button's removal keeps it.
-                    queueMicrotask(() => {
-                      if (button.isConnected) {
-                        moreHadFocus.current = false
-                      }
-                    })
-                  }
-                  leaveList(event)
-                }}
-                onClick={() => {
-                  if (showAll) {
-                    focusBeforeCapping(rowCap)
-                  }
-                  setShowAll(!showAll)
-                }}
-                className="mx-1 shrink-0 rounded-md px-1.5 py-1 text-left text-xs font-medium text-muted-foreground hover:bg-foreground/5 hover:text-foreground focus-visible:outline-[1.5px] focus-visible:outline-foreground/45 [[data-native-chat-dock-fit~=queue]_[data-native-chat-queue]:not([data-user-open],[data-editing],[data-list-focus])_&]:hidden"
-              >
-                {showAll
-                  ? t('components.native-chat.queuedMessages.showLessRows', 'Show less')
-                  : t('components.native-chat.queuedMessages.moreRows', '+{{value0}} more', {
-                      value0: hiddenCount
-                    })}
-              </button>
-            ) : null}
-          </div>
+              {offersMore ? (
+                <button
+                  type="button"
+                  ref={moreRef}
+                  aria-controls={listId}
+                  aria-expanded={showAll}
+                  // Part of the list for focus: expanding must not let the dock fold it away under the toggle.
+                  onFocus={() => {
+                    moreHadFocus.current = true
+                    setListFocused(true)
+                  }}
+                  onBlur={(event) => {
+                    const button = event.currentTarget
+                    if (event.relatedTarget) {
+                      moreHadFocus.current = false
+                    } else {
+                      // Focus left the window or went nowhere while the button stays: the claim ends
+                      // (a return refocuses and claims again). Only the button's removal keeps it.
+                      queueMicrotask(() => {
+                        if (button.isConnected) {
+                          moreHadFocus.current = false
+                        }
+                      })
+                    }
+                    leaveList(event)
+                  }}
+                  onClick={() => {
+                    if (showAll) {
+                      focusBeforeCapping(rowCap)
+                    }
+                    setShowAll(!showAll)
+                  }}
+                  className="mx-1 mb-1 shrink-0 rounded-md px-1.5 py-1 text-left text-xs font-medium text-muted-foreground hover:bg-foreground/5 hover:text-foreground focus-visible:outline-[1.5px] focus-visible:outline-foreground/45"
+                >
+                  {showAll
+                    ? t('components.native-chat.queuedMessages.showLessRows', 'Show less')
+                    : t('components.native-chat.queuedMessages.moreRows', '+{{value0}} more', {
+                        value0: hiddenCount
+                      })}
+                </button>
+              ) : null}
+            </Collapse>
+          ) : null}
         </div>
       ) : null}
     </div>
