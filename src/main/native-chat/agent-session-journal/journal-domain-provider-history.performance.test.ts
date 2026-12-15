@@ -143,7 +143,7 @@ it('keeps each history page below the real reader limit without dropping identit
   const aborted = { id: cursor, result: Promise.resolve(pending) }
   await expect(
     collectProviderHistory(reader, operation, aborted, AbortSignal.abort())
-  ).rejects.toThrow()
+  ).rejects.toMatchObject({ name: 'AbortError' })
   expect(() => pages.next(++id, { kind: 'history-page', cursor, index: 1 })).toThrow(
     'invalid history page cursor'
   )
