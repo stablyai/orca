@@ -68,6 +68,17 @@ export async function runCreatePrIntentBranchPrep({
       })
       return false
     }
+    // The edits are in the stash with unmerged paths left; continuing would commit or publish without them.
+    if (earlyFfResult.autostashConflict === true) {
+      setCreatePrIntentNotice({
+        tone: 'destructive',
+        message: translate(
+          'auto.components.right.sidebar.SourceControl.createPrIntentAutostashConflict',
+          'Your uncommitted changes conflict with the updated branch. Resolve the conflicts, then retry Create PR.'
+        )
+      })
+      return false
+    }
     if (!(await refreshIntentSnapshot())) {
       return false
     }

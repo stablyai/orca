@@ -19,6 +19,7 @@ import {
 } from '../mutations/fileExplorerUndoRedo'
 import {
   applyFileExplorerNavigation,
+  createFileExplorerRowFocusController,
   type SelectionMode
 } from './file-explorer-keyboard-navigation'
 import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
@@ -137,13 +138,10 @@ export function useFileExplorerKeys(opts: {
       )
     }
 
-    const focusRowAtIndex = (index: number): void => {
-      const wrapper = opts.containerRef.current?.querySelector<HTMLElement>(
-        `[data-index="${index}"]`
-      )
-      const button = wrapper?.querySelector<HTMLButtonElement>('button')
-      button?.focus()
-    }
+    const rowFocus = createFileExplorerRowFocusController(
+      () => opts.containerRef.current,
+      focusInExplorer
+    )
 
     const isDirExpanded = (path: string): boolean => expandedPathsRef.current.has(path)
 
@@ -216,7 +214,7 @@ export function useFileExplorerKeys(opts: {
               moveSelection: moveSelectionRef.current,
               toggleDir: toggleDirRef.current,
               scrollToIndex: scrollToIndexRef.current,
-              focusRowAtIndex
+              focusRowAtIndex: rowFocus.focusRowAtIndex
             }
           },
           e
@@ -305,6 +303,9 @@ export function useFileExplorerKeys(opts: {
     }
 
     addAppKeyListener('keydown', onKeyDown)
-    return () => removeAppKeyListener('keydown', onKeyDown)
+    return () => {
+      rowFocus.cancel()
+      removeAppKeyListener('keydown', onKeyDown)
+    }
   }, [keybindings, rightSidebarExplorerView, rightSidebarOpen, rightSidebarTab, opts.containerRef])
 }

@@ -291,6 +291,8 @@ export class TelegramBridge {
       const posted = await postTelegramPrompt(client, target, externalId, event.prompt)
       if (posted) {
         this.prompts.set(posted.token, posted.entry)
+        const { messageId } = posted.entry
+        await this.deps.stateStore.addMessageToThread(target.telegramBotId, externalId, messageId)
       }
     } else if (event.kind === 'turn-ended') {
       await handleTelegramTurnEndReply({
