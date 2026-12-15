@@ -89,27 +89,25 @@ export function MobileNativeChatUsageLimitCard({
   if (failure?.kind !== 'usageLimitReached') {
     return null
   }
-  // Draw the card's actions once, with the host's answer for this cut, rather than adding them late.
-  if (actions && actions.canSwitchAccount === undefined) {
-    return null
-  }
   const title = nativeChatUsageLimitTitle(limit, t)
   const meta = nativeChatUsageLimitMeta(
     { at: shownAt, passed: shownPassed, limitedAccount: actions?.limitedAccount },
     t,
     locale
   )
-  const switchAccount = actions?.antigravityAccounts
+  // The limit shows at once; its actions wait for the host's answer for this cut, then draw together.
+  const answered = actions?.canSwitchAccount !== undefined ? actions : null
+  const switchAccount = answered?.antigravityAccounts
     ? (openAntigravityAccounts ?? null)
-    : actions?.canSwitchAccount
+    : answered?.canSwitchAccount
       ? (openAccounts ?? null)
       : null
   // The card waits until the reset it names; Continue may apply sooner, at the cut's own reset.
   const waiting = !shownPassed
-  const continueNow = actions !== null && resetPassed ? actions.continueNow : null
+  const continueNow = answered !== null && resetPassed ? answered.continueNow : null
   // Past the reset the host may still queue the send for minutes; it can be stopped until it goes.
   const auto =
-    actions?.autoContinue && (waiting || actions.autoContinue === 'scheduled') ? actions : null
+    answered?.autoContinue && (waiting || answered.autoContinue === 'scheduled') ? answered : null
   const autoOn = auto ? (auto.autoContinuePending ?? auto.autoContinue === 'scheduled') : false
   const setAuto = auto?.setAutoContinue ?? null
   const failedText = t(
