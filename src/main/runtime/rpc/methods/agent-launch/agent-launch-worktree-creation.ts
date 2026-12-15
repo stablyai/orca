@@ -107,7 +107,11 @@ export function agentLaunchWorkspaceFactory(
                 }
               }
             : {}),
-          ...(cwd ? { startupCwd: cwd } : {}),
+          ...(cwd && automationProvenance && params.automationProvenanceRequest
+            ? { startupWorkspaceSubdirectory: cwd }
+            : cwd
+              ? { startupCwd: cwd }
+              : {}),
           ...(launchSource
             ? { startupLaunchSource: callerLaunchSource(context, launchSource) }
             : {}),

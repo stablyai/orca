@@ -1,6 +1,11 @@
 // A run's prompt the launch line cannot carry (MiniMax Code's multiline prompt in Windows cmd) is pasted
 // after start; the run must record that paste's real result, not claim the line carried it.
 import { describe, expect, it, vi } from 'vitest'
+import { execFile } from 'node:child_process'
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { promisify } from 'node:util'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { AgentLaunchRuntime } from '../../../shared/agent-launch/startup/agent-launch-runtime'
@@ -45,7 +50,15 @@ const deduplication = OrcaRuntimeWithTerminalCreateDeduplication.prototype as un
 
 type Mode = 'existing' | 'new_per_run'
 
-function harness(mode: Mode, delivered: boolean) {
+function harness(
+  mode: Mode,
+  delivered: boolean,
+  start?: {
+    workspace: string
+    relative: string
+    onTerminalCwd: (cwd: string | undefined) => Promise<void>
+  }
+) {
   const deliverStartupFollowup = vi.fn(async () => delivered)
   const launchCommands: (string | undefined)[] = []
   const settings = getDefaultSettings('/home/u')
@@ -67,7 +80,7 @@ function harness(mode: Mode, delivered: boolean) {
       managedWorktree: {
         id: 'r1::wt1',
         repoId: 'r1',
-        path: repo.path,
+        path: start?.workspace ?? repo.path,
         hostId: 'local',
         displayName: 'wt1'
       }
@@ -77,6 +90,7 @@ function harness(mode: Mode, delivered: boolean) {
     },
     // The real host plan for a cmd terminal, then the host's own post-start delivery.
     async createTerminal(_selector: string, opts: TerminalCreateOptions) {
+      await start?.onTerminalCwd(opts.cwd)
       const launch = await resolveAgentTerminalCreateOptions(
         { id: 'r1::wt1', path: repo.path, connectionId: null, repo, folderWorkspace: null },
         { ...opts, launchRuntime: CMD },
@@ -117,6 +131,7 @@ function harness(mode: Mode, delivered: boolean) {
         prompt,
         workspaceMode: mode,
         workspaceId: mode === 'existing' ? 'r1::wt1' : null,
+        startDir: start?.relative,
         reuseSession: false
       } as unknown as Automation,
       run: { id: 'run-1', title: 'Nightly', scheduledFor: 0, trigger: 'scheduled' },
@@ -126,6 +141,32 @@ function harness(mode: Mode, delivered: boolean) {
     })
   return { launch, deliverStartupFollowup, launchCommands }
 }
+
+it('starts the agent process inside the selected existing workspace directory', async () => {
+  const workspace = await mkdtemp(join(tmpdir(), 'orca-automation-terminal-cwd-'))
+  try {
+    const cwd = join(workspace, 'packages', 'app')
+    await mkdir(cwd, { recursive: true })
+    const observedCwds: string[] = []
+    const { launch } = harness('existing', true, {
+      workspace,
+      relative: 'packages/app',
+      onTerminalCwd: async (terminalCwd) => {
+        const result = await promisify(execFile)(process.execPath, ['-p', 'process.cwd()'], {
+          cwd: terminalCwd,
+          windowsHide: true
+        })
+        observedCwds.push(result.stdout.trim())
+      }
+    })
+
+    await launch('Inspect the project')
+
+    expect(observedCwds).toEqual([cwd])
+  } finally {
+    await rm(workspace, { recursive: true, force: true })
+  }
+})
 
 describe.each<Mode>(['existing', 'new_per_run'])(
   'MiniMax Code automation in Windows cmd (%s workspace)',

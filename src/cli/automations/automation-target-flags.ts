@@ -3,10 +3,14 @@ import {
   type WorkspaceRunContext
 } from '../../shared/work-items/task-source-context'
 import type { ProjectHostSetup } from '../../shared/project/project-types'
+import { normalizeAutomationStartDir } from '../../shared/automations/launch/automation-start-directory'
 import type { CommandHandler } from '../dispatch/dispatch'
-import { getPresentStringFlag } from '../arguments/flags'
+import { getOptionalStringFlagAllowingEmpty, getPresentStringFlag } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { getOptionalWorktreeSelector } from '../workspace-selection/workspace-selector'
+import {
+  getOptionalWorktreeSelector,
+  resolveCurrentWorktreeSelector
+} from '../workspace-selection/workspace-selector'
 import {
   assertWorkspaceTargetFlagsCompatible,
   hasWorkspaceProjectTarget,
@@ -41,6 +45,40 @@ export async function getExplicitTarget(
   }
   const workspace = await getOptionalWorktreeSelector(flags, 'workspace', cwd, client)
   return { repo, workspace }
+}
+
+export async function resolveDefaultTarget(
+  flags: Map<string, string | boolean>,
+  cwd: string,
+  client: Parameters<CommandHandler>[0]['client']
+): Promise<{ repo?: string; workspace?: string; runContext?: WorkspaceRunContext }> {
+  const target = await getExplicitTarget(flags, cwd, client)
+  if (target.repo || target.workspace || client.isRemote) {
+    return target
+  }
+  try {
+    return { workspace: await resolveCurrentWorktreeSelector(cwd, client, 'workspace') }
+  } catch (error) {
+    if (error instanceof RuntimeClientError && error.code === 'selector_ambiguous') {
+      throw error
+    }
+    return {}
+  }
+}
+
+export function getStartDirFlag(flags: Map<string, string | boolean>): string | null | undefined {
+  const value = getOptionalStringFlagAllowingEmpty(flags, 'start-dir')
+  if (value === undefined) {
+    return undefined
+  }
+  try {
+    return normalizeAutomationStartDir(value)
+  } catch (error) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      error instanceof Error ? error.message : String(error)
+    )
+  }
 }
 
 function buildAutomationRunContextFromSetup(setup: ProjectHostSetup): WorkspaceRunContext {

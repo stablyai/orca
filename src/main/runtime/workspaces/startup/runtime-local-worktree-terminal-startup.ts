@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { resolveAutomationStartDirectory } from '../../../filesystem/automation-start-directory'
 import { formatTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import { readableWslDistroHoldText } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { paneIdentity } from '../../terminal/identity/runtime-terminal-pane-identity'
@@ -113,11 +114,14 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
 
   // Main owns failed agent startup too, keeping its reason visible without a terminal service.
   if (sequencedStartup) {
+    const cwd = request.startupWorkspaceSubdirectory
+      ? await resolveAutomationStartDirectory(worktree.path, request.startupWorkspaceSubdirectory)
+      : request.startupCwd
     try {
       const launchRuntime = args.startupLaunchRuntime
       const terminal = await ports.createTerminal(`id:${worktree.id}`, {
         command: sequencedStartup.command,
-        ...(request.startupCwd ? { cwd: request.startupCwd } : {}),
+        ...(cwd ? { cwd } : {}),
         ...paneIdentity(request.startupPaneKey),
         ...(request.startupTitle ? { title: request.startupTitle } : {}),
         ...(setup && startup ? { claudeAgentTeamsSourceCommand: startup.command } : {}),
@@ -152,7 +156,7 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
       startupTerminalPaneKey = terminal.paneKey ?? null
       startupTerminalPtyId = terminal.ptyId ?? null
     } catch (error) {
-      warning = appendFailure(warning, worktree.path, 'startup', error)
+      warning = appendWorktreeTerminalStartFailure(warning, worktree.path, 'startup', error)
     }
   }
 
@@ -214,7 +218,7 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
     try {
       await ports.createTerminal(`id:${worktree.id}`, { surfaceOwner: false })
     } catch (error) {
-      warning = appendFailure(warning, worktree.path, 'initial', error)
+      warning = appendWorktreeTerminalStartFailure(warning, worktree.path, 'initial', error)
     }
   }
   const returnedSetup = didSpawnSetup
@@ -280,7 +284,7 @@ function setupPlatform(
   return getSetupRunnerCommandPlatformForPath(setup?.runnerScriptPath ?? '', fallback)
 }
 
-function appendFailure(
+export function appendWorktreeTerminalStartFailure(
   warning: string | undefined,
   path: string,
   kind: 'startup' | 'initial',

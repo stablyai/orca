@@ -50,6 +50,7 @@ export function buildAutomationWorktreeCreateArgs({
     startupPrompt: automation.prompt,
     startupSuppressUpdatePrompt: true,
     startupTitle: run.title,
+    ...(automation.startDir ? { startupWorkspaceSubdirectory: automation.startDir } : {}),
     ...(setup.extraAgentArgs ? { startupExtraAgentArgs: setup.extraAgentArgs } : {}),
     ...(setup.agentArgs !== undefined ? { startupAgentArgs: setup.agentArgs } : {}),
     ...(setup.sessionOptions ? { startupSessionOptions: setup.sessionOptions } : {}),

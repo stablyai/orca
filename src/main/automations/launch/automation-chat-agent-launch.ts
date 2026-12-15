@@ -17,6 +17,11 @@ import {
 import { automationRunOperationId, AUTOMATION_AGENT_CALLER } from './automation-run-operation'
 import { createAutomationDispatchToken } from '../ownership/dispatch-tokens'
 import { tuiAgentDisplayName } from '../../../shared/agent-launch/catalog/tui-agent-display-names'
+import {
+  AutomationStartDirectoryError,
+  resolveAutomationStartDirectory
+} from '../../filesystem/automation-start-directory'
+import { resolveLocalExistingWorkspace } from './automation-existing-workspace'
 
 export type AutomationChatAgentLaunch = AutomationLaunch & {
   terminalHandle: string | null
@@ -44,6 +49,7 @@ export async function launchAutomationChatAgent(
     if (
       error instanceof AutomationLaunchWithdrawnError ||
       error instanceof AutomationRunLaunchError ||
+      error instanceof AutomationStartDirectoryError ||
       (error instanceof Error && 'code' in error && error.code === 'agent_unconfigured')
     ) {
       throw error
@@ -72,13 +78,20 @@ async function launchChat(
     automationCanonicalLaunchSetup(automation)
   )
   const operationId = automationRunOperationId(run, 'fresh-launch')
+  let cwd = automation.startDir ?? undefined
+  if (cwd && automation.workspaceMode === 'existing') {
+    const { scope } = await resolveLocalExistingWorkspace(runtime, automation, target)
+    cwd = await resolveAutomationStartDirectory(scope.path, cwd, scope.connectionId)
+  }
   gate.check()
   try {
     const result = await launchAgentOnHost(
       {
         agent: automation.agentId,
         operationId,
-        surface: 'chat',
+        // Structured sessions start at the workspace root.
+        surface: cwd ? 'terminal' : 'chat',
+        ...(cwd ? { cwd } : {}),
         ...(views.chatSessionOptions !== undefined
           ? { sessionOptions: {}, chatOptions: views.chatSessionOptions }
           : {}),

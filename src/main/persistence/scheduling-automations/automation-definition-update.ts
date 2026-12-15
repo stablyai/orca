@@ -12,6 +12,10 @@ import type {
   AutomationUpdateInput
 } from '../../../shared/automations/automation-definition'
 import { normalizeAutomationPrecheck } from '../../../shared/automations/launch/automation-precheck'
+import {
+  assertAutomationStartDirTarget,
+  normalizeAutomationStartDir
+} from '../../../shared/automations/launch/automation-start-directory'
 import { assertAutomationExtraAgentArgs } from '../../../shared/automations/launch/automation-extra-agent-args-record'
 import { settleAutomationTriggers } from '../../webhooks/webhook-rule-check'
 import {
@@ -191,6 +195,9 @@ export function mergeAutomationUpdate(
           ? (definedUpdates.baseBranch ?? null)
           : (current.baseBranch ?? null)
         : null,
+    ...(definedUpdates.startDir !== undefined
+      ? { startDir: normalizeAutomationStartDir(definedUpdates.startDir) }
+      : {}),
     setupDecision: normalizeAutomationSetupDecisionForWorkspaceMode(
       workspaceMode,
       Object.hasOwn(definedUpdates, 'setupDecision')
@@ -214,6 +221,7 @@ export function mergeAutomationUpdate(
   }
   Object.assign(merged, automationCanonicalLaunchSetup(launchSetupUpdate))
   assertAutomationExtraAgentArgs(merged)
+  assertAutomationStartDirTarget(merged)
   settleAutomationTriggers(merged)
   const previousPin = automationWorkspaceSshPin(operations.state, current.workspaceId)
   const workspaceSshPin = automationWorkspaceSshPin(operations.state, merged.workspaceId)

@@ -121,6 +121,7 @@ export const AutomationCreate = lazyZodSchema(() =>
       workspace: OptionalString,
       workspaceMode: AutomationWorkspaceMode,
       baseBranch: OptionalPlainString,
+      startDir: z.string().max(4096).nullable().optional(),
       setupDecision: SetupDecision,
       setupTrustHash: z.string().max(128).optional(),
       reuseSession: OptionalBoolean,
@@ -160,6 +161,7 @@ export const AutomationUpdateFields = lazyZodSchema(() =>
       workspaceMode: AutomationWorkspaceMode,
       // Why: update patches distinguish omitted from null so callers can clear a saved base branch.
       baseBranch: OptionalNullablePlainString,
+      startDir: z.string().max(4096).nullable().optional(),
       setupDecision: SetupDecision,
       setupTrustHash: z.string().max(128).optional(),
       reuseSession: OptionalBoolean,

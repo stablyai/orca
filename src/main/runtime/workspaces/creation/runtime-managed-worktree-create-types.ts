@@ -101,6 +101,7 @@ export type RuntimeManagedWorktreeCreateArgs = {
   /** Main-internal: the startup terminal's tab title, such as an automation run's. */
   startupTitle?: string
   startupCwd?: string
+  startupWorkspaceSubdirectory?: string
   /** The surface behind a host-built startup agent (`startupAgent` or `startupDraft`). */
   startupLaunchSource?: string
   /** A caller-minted `tabId:leafId` for the startup terminal's pane. */

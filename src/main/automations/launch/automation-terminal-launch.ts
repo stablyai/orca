@@ -15,6 +15,7 @@ import { sendToReusableSession } from './automation-terminal-reuse'
 import { buildAutomationWorktreeCreateArgs } from './automation-workspace-create'
 import type { AutomationLaunchGate } from './automation-launch-gate'
 import type { AutomationRepoRunTarget } from '../ownership/run-target-resolution'
+import { resolveAutomationStartDirectory } from '../../filesystem/automation-start-directory'
 
 const TERMINAL_ONLY_MESSAGE = 'An automation starts a terminal agent only.'
 
@@ -138,6 +139,13 @@ export async function launchAutomationTerminalAgent(
         if (!resolved) {
           throw new Error('The target workspace is no longer available.')
         }
+        const cwd = automation.startDir
+          ? await resolveAutomationStartDirectory(
+              resolved.path,
+              automation.startDir,
+              selectedTarget?.scope.connectionId
+            )
+          : undefined
         let promptRodeLaunchCommand = false
         const launched = await runtime.launchAgentTerminal(
           `id:${worktreeId}`,
@@ -145,6 +153,7 @@ export async function launchAutomationTerminalAgent(
             agent,
             prompt: startupPrompt ?? '',
             title: run.title,
+            ...(cwd ? { cwd } : {}),
             suppressStartupUpdatePrompt: true,
             ...automationTerminalLaunchInputs(automation),
             // Run now is the user's act and may start a stopped WSL distro; a scheduled run never does.
