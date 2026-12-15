@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { HOST_ACCOUNT_SIGN_IN_FAILURE_COPY } from '../../shared/agent-accounts/host-account-sign-in-types'
 import { HostCopyError } from '../../shared/host-copy/host-copy-error'
+import { PendingAccountSignInError } from '../../shared/agent-accounts/pending-managed-account'
 import {
   settled,
   view,
@@ -28,6 +29,9 @@ function describeFailure(
   message: string
 ): Pick<SignInProgress<string, unknown>, 'error' | 'errorCode' | 'errorParams'> {
   const described = policy.describeFailure(message)
+  if (!described.errorCode && error instanceof PendingAccountSignInError) {
+    return { ...described, errorCode: error.errorCode }
+  }
   if (!(error instanceof HostCopyError) || described.error !== message || described.errorCode) {
     return described
   }
@@ -146,9 +150,8 @@ export class CallerOwnedSignInFlows<
   }
 
   /** The running flow's id, for host-side actions (sign-out) that must end it. */
-  activeFlow(): { owner: string; flowId: string } | null {
-    return this.active ? { owner: this.active.owner, flowId: this.active.status.flowId } : null
-  }
+  activeFlow = (): { owner: string; flowId: string } | null =>
+    this.active ? { owner: this.active.owner, flowId: this.active.status.flowId } : null
 
   private async runFlow(
     flow: Flow<TProvider, TPrompt, TCode, TResult>,

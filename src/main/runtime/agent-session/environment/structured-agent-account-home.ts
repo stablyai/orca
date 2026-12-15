@@ -8,6 +8,8 @@ import {
   resolveOrcaManagedCodexHomePath,
   getSystemCodexHomePath
 } from '../../../codex/configuration/homes/codex-home-paths'
+import { CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE } from '../../../../shared/agent-accounts/claude/claude-sign-in-link'
+import { isPendingClaudeAccountHome } from '../../../../shared/agent-accounts/pending-managed-account'
 import { resolveAbsoluteDirOverride } from '../../../../shared/file-access/absolute-dir-override'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -35,8 +37,21 @@ export async function resolveStructuredClaudeAccountHomePath(
   if (accountHome) {
     return accountHome
   }
+  const explicitConfigDir = deps.launchEnv.CLAUDE_CONFIG_DIR?.trim()
+  if (
+    explicitConfigDir &&
+    router &&
+    isPendingClaudeAccountHome(
+      router.savedAccounts(),
+      explicitConfigDir,
+      (id) => router.accountHome(id),
+      normalizeRuntimePathForComparison
+    )
+  ) {
+    throw new Error(CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE)
+  }
   return (
-    deps.launchEnv.CLAUDE_CONFIG_DIR?.trim() ||
+    explicitConfigDir ||
     deps
       .getClaudeConfigDirectory(
         deps.wslDistro ? { runtime: 'wsl', wslDistro: deps.wslDistro } : { runtime: 'host' }

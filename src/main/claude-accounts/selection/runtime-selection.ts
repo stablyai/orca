@@ -5,6 +5,7 @@ import type {
   ClaudeManagedAccountRuntimeSelection,
   ClaudeRateLimitAccountsState
 } from '../../../shared/agent-accounts/managed-account-types'
+import { isPendingManagedAccount } from '../../../shared/agent-accounts/pending-managed-account'
 
 export type ClaudeAccountSelectionTarget = {
   runtime?: 'host' | 'wsl'
@@ -118,7 +119,12 @@ export function pruneInvalidClaudeRuntimeSelection(
         : null
   }
   return {
-    host: hostAccount && hostAccount.managedAuthRuntime !== 'wsl' ? selection.host : null,
+    host:
+      hostAccount &&
+      hostAccount.managedAuthRuntime !== 'wsl' &&
+      !isPendingManagedAccount(hostAccount)
+        ? selection.host
+        : null,
     wsl: nextWsl
   }
 }

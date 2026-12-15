@@ -19,6 +19,7 @@ import {
 import { claudeProfileMissing } from './claude-profile-launch-errors'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { ClaudeManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
+import { isPendingManagedAccount } from '../../../../shared/agent-accounts/pending-managed-account'
 import { probeRecentClaudeCliVersion } from '../../../claude/cli-capabilities/claude-hook-event-versions'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import { resolveClaudeCommand } from '../../../codex-cli/command'
@@ -107,7 +108,8 @@ export class ClaudeProfileRouter {
 
   selectedProfile(): ClaudeProfileDescriptor | null {
     const id = getSelectedClaudeAccountIdForTarget(this.args.getSettings(), { runtime: 'host' })
-    return id ? this.describe(id) : null
+    const saved = id ? this.savedAccount(id) : undefined
+    return id && !(saved && isPendingManagedAccount(saved)) ? this.describe(id) : null
   }
 
   private routedProfile(): ClaudeProfileDescriptor | null {
@@ -116,7 +118,10 @@ export class ClaudeProfileRouter {
   }
 
   accountLogin(accountId: string): ClaudeFolderLogin | null {
-    return readClaudeFolderLogin(claudeStateFile(this.accountHome(accountId), this.userHome))
+    const saved = this.savedAccount(accountId)
+    return saved && isPendingManagedAccount(saved)
+      ? null
+      : readClaudeFolderLogin(claudeStateFile(this.accountHome(accountId), this.userHome))
   }
 
   systemDefaultLogin(maxAgeMs = 0): ClaudeFolderLogin | null {
@@ -130,21 +135,19 @@ export class ClaudeProfileRouter {
 
   /** Reuse a matching System default login until a legacy account signs in separately. */
   coveredBySystemDefault(accountId: string): boolean {
-    if (this.accountLogin(accountId)) {
-      return false
-    }
     const saved = this.savedAccount(accountId)
-    const systemDefault = this.systemDefaultLogin()
+    const systemDefault =
+      saved && !isPendingManagedAccount(saved) && !this.accountLogin(accountId)
+        ? this.systemDefaultLogin()
+        : null
     return Boolean(saved && systemDefault && isSameClaudeLogin(saved, systemDefault))
   }
 
-  savedAccount(accountId: string): ClaudeManagedAccount | undefined {
-    return findClaudeAccount(this.args.getSettings(), accountId)
-  }
-
-  systemDefaultHome(): string {
-    return resolveClaudeDefaultHome(this.userHome, this.userConfigDir())
-  }
+  savedAccounts = (): readonly ClaudeManagedAccount[] =>
+    this.args.getSettings().claudeManagedAccounts
+  savedAccount = (accountId: string): ClaudeManagedAccount | undefined =>
+    findClaudeAccount(this.args.getSettings(), accountId)
+  systemDefaultHome = (): string => resolveClaudeDefaultHome(this.userHome, this.userConfigDir())
 
   /** Never fall back from a missing folder: that would run the wrong account. `identity` names
    *  the selected route before its folder exists; launches and reads still check availability. */
