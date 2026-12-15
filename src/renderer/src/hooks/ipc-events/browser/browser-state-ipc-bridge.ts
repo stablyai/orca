@@ -84,6 +84,10 @@ export function registerBrowserStateIpcBridge(
       useAppStore.getState().setIsFullScreen(isFullScreen)
     })
   )
+  // A restored fullscreen or a reload can enter fullscreen before this listener exists.
+  void window.api.ui.isFullScreen().then((isFullScreen) => {
+    useAppStore.getState().setIsFullScreen(isFullScreen)
+  })
   unsubs.push(
     window.api.browser.onGuestLoadFailed(({ browserPageId, loadError }) => {
       if (isRuntimeEnvironmentActive() && !isLocalFloatingBrowserPage(browserPageId)) {

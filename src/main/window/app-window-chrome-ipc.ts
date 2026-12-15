@@ -104,4 +104,10 @@ export function ensureAppWindowChromeIpcInstalled(): void {
     const entry = fullSenderWindow(event)
     return entry !== null && entry.window.isMaximized()
   })
+
+  ipcMain.removeHandler?.('window:isFullScreen')
+  ipcMain.handle('window:isFullScreen', (event): boolean => {
+    const entry = fullSenderWindow(event)
+    return entry !== null && entry.window.isFullScreen()
+  })
 }

@@ -25,7 +25,7 @@ export function resolveWindowControlsOverlayState(
   previous: WindowControlsOverlayState
 ): WindowControlsOverlayState {
   if (!overlay?.visible) {
-    // Fullscreen hides the overlay; keep it active so frameless fallback controls do not appear.
+    // Linux fullscreen hides the overlay; keep it active so frameless fallback controls do not appear.
     return previous.active ? ACTIVE_HIDDEN : INACTIVE
   }
   const rect = overlay.getTitlebarAreaRect()
@@ -41,7 +41,7 @@ export function resolveInitialWindowControlsOverlayState(
   viewportWidth: number,
   hasNativeTitleBarOverlay: boolean
 ): WindowControlsOverlayState {
-  // Fullscreen hides a native overlay on first mount/reload before geometrychange fires.
+  // Linux fullscreen hides a native overlay on first mount/reload before geometrychange fires.
   const seed = overlay && hasNativeTitleBarOverlay ? ACTIVE_HIDDEN : INACTIVE
   return resolveWindowControlsOverlayState(overlay, viewportWidth, seed)
 }
