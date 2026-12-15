@@ -103,7 +103,9 @@ function statusEntryIdentity(entry: MobileGitStatusEntry, scope: DiffReviewScope
     entry.path,
     String(entry.added ?? ''),
     String(entry.removed ?? ''),
-    entry.conflictStatus ?? ''
+    entry.conflictStatus ?? '',
+    // Why: restaging or index rewrites can keep line counts; omit when absent so older hosts keep the count-only identity.
+    ...(entry.indexOid ? [entry.indexOid] : [])
   ])
 }
 

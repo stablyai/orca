@@ -18,6 +18,7 @@ export const BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD = 'runtime-cleanup.connec
 export const BACKEND_RUNTIME_TERMINAL_INVOKE_METHOD = 'runtime-terminal.invoke'
 export const BACKEND_RUNTIME_TERMINAL_NOTIFY_METHOD = 'runtime-terminal.notify'
 export const BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD = 'runtime-ipc.invoke'
+export const BACKEND_RUNTIME_CORE_IPC_NOTIFY_METHOD = 'runtime-ipc.notify'
 export const BACKEND_RUNTIME_CORE_IPC_HOST_METHOD = 'runtime-ipc.host'
 export const BACKEND_RUNTIME_JIRA_IMAGE_METHOD = 'runtime-ipc.jiraImage'
 
@@ -85,17 +86,43 @@ export const BACKEND_CORE_IPC_INVOKE_CHANNELS = [
   'aiVault:setSearchEnabled',
   'aiVault:clearSearchIndex',
   'aiVault:getScanProgress',
+  'agentStatus:getSnapshot',
+  'agentStatus:inferInterrupt',
+  'agentStatus:inferQuestionAnswered',
+  'agentStatus:hasVerifiableAgentProcess',
+  'agentStatus:getMigrationUnsupportedSnapshot',
+  'agentStatus:hasRestartOffers',
   ...BACKEND_INTEGRATION_IPC_INVOKE_CHANNELS
 ] as const
 
 export type BackendCoreIpcInvokeChannel = (typeof BACKEND_CORE_IPC_INVOKE_CHANNELS)[number]
+
+/** One-way notify channels forwarded from Electron main to the desktop backend. */
+export const BACKEND_CORE_IPC_NOTIFY_CHANNELS = [
+  'agentStatus:drop',
+  'agentStatus:reconcileEndedProcess',
+  'agentStatus:dropByTabPrefix',
+  'agentStatus:retirePaneAuthority',
+  'agentStatus:restorePaneAuthority',
+  'agentStatus:transferPaneAuthority',
+  'agentStatus:listVerdicts'
+] as const
+
+export type BackendCoreIpcNotifyChannel = (typeof BACKEND_CORE_IPC_NOTIFY_CHANNELS)[number]
 
 /** Allow-listed renderer push channels the backend may ask main to deliver via `runtime-ipc.host`. */
 export const BACKEND_CORE_IPC_HOST_SEND_CHANNELS = [
   'aiVault:scanProgress',
   'aiVault:scanPartialSessions',
   'gh:prRefreshEvent',
-  'gh:workItemMutated'
+  'gh:workItemMutated',
+  'agentStatus:set',
+  'agentStatus:clear',
+  'agentStatus:migrationUnsupported',
+  'agentStatus:migrationUnsupportedClear',
+  'agentStatus:legacyWorkerTerminalRecovery',
+  'agentStatus:restartOffersChanged',
+  'agentStatus:awakeLease'
 ] as const
 
 export type BackendCoreIpcHostSendChannel = (typeof BACKEND_CORE_IPC_HOST_SEND_CHANNELS)[number]
@@ -206,6 +233,19 @@ export const BackendRuntimeCoreIpcInvokeParamsSchema = lazyZodSchema(() =>
 )
 export type BackendRuntimeCoreIpcInvokeParams = z.infer<
   typeof BackendRuntimeCoreIpcInvokeParamsSchema
+>
+
+export const BackendRuntimeCoreIpcNotifyParamsSchema = lazyZodSchema(() =>
+  z
+    .object({
+      channel: z.enum(BACKEND_CORE_IPC_NOTIFY_CHANNELS),
+      args: z.array(z.unknown()).max(4),
+      senderId: z.number().int().nonnegative()
+    })
+    .strip()
+)
+export type BackendRuntimeCoreIpcNotifyParams = z.infer<
+  typeof BackendRuntimeCoreIpcNotifyParamsSchema
 >
 
 export const JiraImageGrantSnapshotSchema = lazyZodSchema(() =>

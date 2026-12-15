@@ -75,10 +75,23 @@ export class BrowserSessionUaCdpCollector {
     if (!webSocketDebuggerUrl) {
       throw new Error('cdp_version_missing_websocket_debugger_url')
     }
-    const socket = new WebSocket(webSocketDebuggerUrl)
+    const socket = new WebSocket(webSocketDebuggerUrl, {
+      perMessageDeflate: false,
+      handshakeTimeout: 10_000
+    })
     await new Promise<void>((resolve, reject) => {
-      socket.once('open', resolve)
-      socket.once('error', reject)
+      let settled = false
+      socket.once('open', () => {
+        settled = true
+        resolve()
+      })
+      // Keep a persistent error listener so post-open transport errors never become uncaught exceptions.
+      socket.on('error', (error) => {
+        if (!settled) {
+          settled = true
+          reject(error)
+        }
+      })
     })
     return new BrowserSessionUaCdpCollector(socket)
   }

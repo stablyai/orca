@@ -10,6 +10,7 @@ import {
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
+import { useAppStoreEntry, useAppStoreFields } from '@/store/use-app-store-keys'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import {
   currentWindowKey,
@@ -34,7 +35,7 @@ import { getEffectiveLayoutForWorktree } from '../../terminal/workspace-mounting
 type ChipStatus = 'permission' | 'working' | null
 
 function useSplitTabsStatus(tabIds: readonly string[]): ChipStatus {
-  return useAppStore((state) => {
+  return useAppStoreFields(['agentStatusByPaneKey', 'agentStatusEpoch'], (state) => {
     const flagsByTabId = getTerminalTabActivityFlags(
       state.agentStatusByPaneKey,
       state.agentStatusEpoch
@@ -116,9 +117,9 @@ function ChippedSplitWindows({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const snapshot = useWindowOwnershipSnapshot()
-  const layout = useAppStore((state) => state.layoutByWorktree[worktreeId])
-  const groups = useAppStore((state) => state.groupsByWorktree[worktreeId])
-  const activeGroupId = useAppStore((state) => state.activeGroupIdByWorktree[worktreeId])
+  const layout = useAppStoreEntry('layoutByWorktree', worktreeId)
+  const groups = useAppStoreEntry('groupsByWorktree', worktreeId)
+  const activeGroupId = useAppStoreEntry('activeGroupIdByWorktree', worktreeId)
   const hostId = useAppStore((state) => getResolvedExecutionHostIdForWorktree(state, worktreeId))
   // Same fallback the strips are drawn from, so a workspace without a stored layout still gets its chip.
   const visibleGroupIds = useMemo(

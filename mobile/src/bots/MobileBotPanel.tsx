@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Animated as ScrollAnimated, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import {
   BOT_ITEM_NO_FILTER,
   botItemStaleDays,
@@ -76,6 +77,7 @@ export function MobileBotPanel(props: {
   /** The computer the bot runs on, for "Studio Mac is offline." */
   hostName: string
   hostId: string
+  executionHost?: ExecutionHostId
   worktreeId: string
   /** The phone's key for the bot's host (`hostBotsKey`). */
   hostKey: string
@@ -366,6 +368,7 @@ export function MobileBotPanel(props: {
         client={props.client}
         hostKey={props.hostKey}
         hostId={props.hostId}
+        executionHost={props.executionHost}
         bot={bot}
         showToast={showToast}
         reads={props.routeBot.itemReads}

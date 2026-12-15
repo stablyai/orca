@@ -148,8 +148,7 @@ export function installDesktopWindowOwnershipAdapter(
         try {
           const claims = request.claims ?? [request.primaryClaim]
           const resolvedBounds = seedAndResolveNewSecondaryWindowBounds({
-            kind: request.kind,
-            windowKey: request.windowKey,
+            ...request,
             requestedBounds: request.bounds,
             nativeSettings,
             claims,
