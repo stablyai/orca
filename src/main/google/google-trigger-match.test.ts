@@ -4,6 +4,7 @@ import type { NewMail } from './google-gmail-changes'
 import {
   accountlessRulesPausedBy,
   gmailRuleMatches,
+  gmailRunEvent,
   googleRuleTargets
 } from './google-trigger-match'
 
@@ -144,5 +145,22 @@ describe('a rule without an account listens on the default', () => {
     }
     expect(run(['a@x.com', 'b@x.com'])).toEqual({ listens: false, paused: 'Keychain denied.' })
     expect(run(['a@x.com'])).toEqual({ listens: true, paused: null })
+  })
+})
+
+describe('gmailRunEvent', () => {
+  it('gives the automation the triggered message ref while the link opens its thread', () => {
+    const event = gmailRunEvent(
+      {
+        automationId: 'auto-1',
+        botId: 'b1',
+        rule: rule(['boss@gmail.com']),
+        account: 'owner@example.test'
+      },
+      mail('boss@gmail.com', { id: 'msg-42', threadId: 'thread-7' })
+    )
+    expect(event.google).toEqual({ account: 'owner@example.test', ref: 'gmail:msg:msg-42' })
+    expect(event.url).toContain('#all/thread-7')
+    expect(event.subject).toBe('gmail:owner@example.test:thread:thread-7')
   })
 })

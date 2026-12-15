@@ -185,7 +185,7 @@ export function gmailRunEvent(
     place: `Gmail (${target.account})`,
     url: `https://mail.google.com/mail/?authuser=${encodeURIComponent(target.account)}#all/${mail.threadId}`,
     text: [`Subject: ${mail.subject || '(no subject)'}`, mail.snippet].filter(Boolean).join('\n'),
-    google: { account: target.account, ref: `gmail:thread:${mail.threadId}` }
+    google: { account: target.account, ref: `gmail:msg:${mail.id}` }
   }
 }
 
