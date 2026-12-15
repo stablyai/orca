@@ -245,7 +245,9 @@ export async function resolveNextHostAccount(input: {
       skip(account, 'coolingDown')
       continue
     }
-    if (!fresh || fresh.status !== 'ok' || !rateLimitShowsRoom(fresh)) {
+    // A model chat's own window with room counts too; a spent one was vetoed above.
+    const modelRoom = modelWindow !== undefined && (fresh?.[modelWindow]?.usedPercent ?? 100) < 100
+    if (!fresh || fresh.status !== 'ok' || !(rateLimitShowsRoom(fresh) || modelRoom)) {
       unknown.push({ account, login, latest })
       continue
     }
