@@ -95,15 +95,13 @@ export async function postTelegramPrompt(
         ? `${prompt.header}\n\n${prompt.question}`
         : prompt.question
   const options = prompt.options.map((o) => ({ id: o.id, label: o.label }))
-  const msg = await client
-    .sendMessage({
-      chatId: target.chatId,
-      text: sliceAtCodeUnitLimit(text, TELEGRAM_MAX_MESSAGE_CHARS),
-      messageThreadId: target.kind === 'topic' ? target.threadId : undefined,
-      replyMarkup: masked ? undefined : buildPromptKeyboard(token, options, isApproval)
-    })
-    .catch(() => null)
-  if (!msg || masked) {
+  const msg = await client.sendMessage({
+    chatId: target.chatId,
+    text: sliceAtCodeUnitLimit(text, TELEGRAM_MAX_MESSAGE_CHARS),
+    messageThreadId: target.kind === 'topic' ? target.threadId : undefined,
+    replyMarkup: masked ? undefined : buildPromptKeyboard(token, options, isApproval)
+  })
+  if (masked) {
     return null
   }
   return {

@@ -491,7 +491,6 @@ describe('Lark prompt lifecycle', () => {
       answered: true,
       answeredWith: 'Allow'
     })
-    await new Promise((resolve) => setTimeout(resolve, 20))
     release()
     await vi.waitFor(() => expect(cardOp('Race')).toBeDefined())
     await vi.waitFor(() => expect(patches(cardOp('Race')!.messageId)).toHaveLength(1))

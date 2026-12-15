@@ -237,10 +237,29 @@ it('closes a Telegram card whose prompt was answered while the card was still po
     answered: true,
     answeredWith: 'Allow'
   })
-  await new Promise((resolve) => setTimeout(resolve, 20))
   release()
 
   await vi.waitFor(() =>
     expect(h.edits('race summary')).toEqual(['race\n\nrace summary\n\n✓ Allow in Orca'])
   )
+})
+
+it('posts a Telegram card again when its first post failed', async () => {
+  const h = await createHarness()
+  h.fake.injectNextError(TOKEN, 'sendMessage', {
+    status: 429,
+    errorCode: 429,
+    description: 'Too Many Requests'
+  })
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  h.emit(DM, { kind: 'prompt', prompt: approval('p-retry', 'retry') })
+  await vi.waitFor(() => expect(h.sent('retry summary')).toHaveLength(1))
+  await vi.waitFor(() => expect(warn).toHaveBeenCalled())
+  h.emit(DM, { kind: 'prompt', prompt: approval('p-retry', 'retry') })
+  await vi.waitFor(() => expect(h.sent('retry summary')).toHaveLength(2))
+  h.emit(DM, { kind: 'prompt', prompt: approval('p-retry', 'retry') })
+  h.emit(DM, { kind: 'turn-ended', turnId: null, stopReason: 'success', at: 300 })
+  await vi.waitFor(() => expect(h.edits('retry summary')).toHaveLength(1))
+  expect(h.sent('retry summary')).toHaveLength(2)
+  warn.mockRestore()
 })

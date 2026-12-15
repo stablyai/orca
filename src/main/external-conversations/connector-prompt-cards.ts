@@ -7,6 +7,7 @@ import type { ConversationEvent } from './external-conversation-events'
 export type PromptCardRetirement = { kind: 'answered'; answeredWith?: string } | { kind: 'closed' }
 
 export type PromptCardOps<C> = {
+  /** Null when shown without buttons; rejects when nothing was shown. */
   post: (prompt: ConnectorPrompt) => Promise<C | null>
   retire: (cards: readonly C[], why: PromptCardRetirement) => Promise<void>
 }
@@ -14,7 +15,7 @@ export type PromptCardOps<C> = {
 type Slot<C> = {
   externalId: string
   promptId: string
-  /** Null while posting, or when the post left nothing with buttons (a note, a failed send). */
+  /** Null while posting, or when the post showed no buttons (a note, a text fallback). */
   card: C | null
   retired: PromptCardRetirement | null
 }
@@ -59,7 +60,16 @@ export class ConnectorPromptCards<C> {
     const slot: Slot<C> = { externalId, promptId, card: null, retired: null }
     this.slots.set(key, slot)
     await this.retire(externalId, (id) => id !== promptId, { kind: 'closed' }, ops)
-    const card = slot.retired ? null : await ops.post(event.prompt)
+    let card: C | null
+    try {
+      card = slot.retired ? null : await ops.post(event.prompt)
+    } catch (error) {
+      // Nothing was shown, so a repeat of the event posts again.
+      if (this.slots.get(key) === slot) {
+        this.slots.delete(key)
+      }
+      throw error
+    }
     if (card && slot.retired) {
       await ops.retire([card], slot.retired)
     } else {
