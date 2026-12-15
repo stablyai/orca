@@ -272,7 +272,10 @@ export function UsageDetailsWindowCell({
       )}
     >
       <span className="whitespace-nowrap font-medium text-foreground">
-        {wp.label}
+        {/* Why: every trend spans the same last 7 days, so a lone trend is titled by its range. */}
+        {view === 'trend' && isSingleWindow
+          ? t('auto.components.status.bar.UsageDetails.lastSevenDays', 'Last 7 days')
+          : wp.label}
         {partial && wp.pool ? (
           <span className="font-normal text-muted-foreground">
             {' · '}
