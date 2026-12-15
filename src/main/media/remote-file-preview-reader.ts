@@ -167,7 +167,8 @@ export async function readRemotePreviewRange(
   size: number,
   signal: AbortSignal,
   beforeChunk?: () => void,
-  intent?: RemotePreviewCallIntent
+  intent?: RemotePreviewCallIntent,
+  afterChunk?: () => void | Promise<void>
 ): Promise<Uint8Array> {
   const end = Math.min(offset + length, size)
   const range = new Uint8Array(Math.max(0, end - offset))
@@ -181,6 +182,8 @@ export async function readRemotePreviewRange(
       signal,
       intent
     )
+    // Why: chunk bytes carry no version, so a same-size rewrite is only visible by re-statting.
+    await afterChunk?.()
     if (chunk.byteLength === 0) {
       break
     }

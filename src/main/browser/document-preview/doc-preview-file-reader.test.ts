@@ -50,8 +50,10 @@ function mockGrantedAttachmentHost(options: {
   bytes: Buffer
   statSize?: number
   onChunk?: (callIndex: number, offset: number, length: number) => unknown
+  onStat?: (callIndex: number) => { size?: number; mtime?: number; ctime?: number } | undefined
 }) {
   let chunkCalls = 0
+  let statCalls = 0
   mocks.callRuntimeEnvironment.mockImplementation(
     async (_root, _env, method: string, params: Record<string, unknown>) => {
       if (method === 'files.resolveTerminalPath') {
@@ -71,13 +73,16 @@ function mockGrantedAttachmentHost(options: {
         return { ok: false, error: { code: 'runtime_error', message: 'file_too_large' } }
       }
       if (method === 'files.statTerminalArtifact') {
+        const callIndex = statCalls
+        statCalls += 1
+        const override = options.onStat?.(callIndex)
         return {
           ok: true,
           result: {
-            size: options.statSize ?? options.bytes.byteLength,
+            size: override?.size ?? options.statSize ?? options.bytes.byteLength,
             isDirectory: false,
-            mtime: 1000,
-            ctime: 1000
+            mtime: override?.mtime ?? 1000,
+            ctime: override?.ctime ?? 1000
           }
         }
       }
@@ -121,6 +126,21 @@ describe('readDocPreviewFile granted remote fallback', () => {
       ok: true,
       bytes: html,
       contentType: 'text/html; charset=utf-8'
+    })
+  })
+
+  it('rejects a same-size rewrite between granted preview chunks', async () => {
+    const html = Buffer.from(`<!doctype html><body>${'c'.repeat(900 * 1024)}</body>`, 'utf8')
+    mockGrantedAttachmentHost({
+      bytes: html,
+      onStat: (callIndex) => (callIndex === 0 ? undefined : { mtime: 2000 })
+    })
+
+    expect(await readDocPreviewFile(grantedAttachmentGrant(), 'mock.html')).toEqual({
+      ok: false,
+      status: 404,
+      reason: 'unreadable',
+      message: DOC_PREVIEW_FILE_CHANGED_MESSAGE
     })
   })
 
