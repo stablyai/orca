@@ -81,6 +81,9 @@ export function mergeFolderWorkspace(repo: Repo, worktreeId: string, meta: Workt
       ? { automationProvenance: meta.automationProvenance }
       : {}),
     ...(meta.cliProvenance !== undefined ? { cliProvenance: meta.cliProvenance } : {}),
+    ...(meta.orchestrationProvenance !== undefined
+      ? { orchestrationProvenance: meta.orchestrationProvenance }
+      : {}),
     ...(meta.botOwner !== undefined ? { botOwner: meta.botOwner } : {}),
     ...(meta.priorWorktreeIds !== undefined ? { priorWorktreeIds: meta.priorWorktreeIds } : {}),
     workspaceStatus: meta.workspaceStatus ?? DEFAULT_WORKSPACE_STATUS_ID,

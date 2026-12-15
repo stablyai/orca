@@ -23,6 +23,7 @@ import { assertFinitePointerValues, cdpPointerStateFor } from '../../cdp/input/c
 import { activeRpcBrowserPagePicker } from '../session-routing/person-pick-hold'
 import { assertUploadFilesExist } from '../../cdp/input/browser-upload-files'
 import { noteInjectedRightPress } from '../../guest-lifecycle/input/browser-guest-context-menu-target'
+import { setBrowserGuestHttpAuthCredentials } from '../../guest-lifecycle/prompts/browser-http-auth-credentials'
 import {
   armViewerClipboardCapture,
   beginActiveViewerClipboardCapture,
@@ -305,8 +306,8 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
     worktreeId?: string,
     browserPageId?: string
   ): Promise<unknown> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, (sessionName) =>
-      this.execAgentBrowser(sessionName, ['set', 'credentials', user, pass])
+    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (_session, target) =>
+      setBrowserGuestHttpAuthCredentials(this.requireTargetWebContents(target), user, pass)
     )
   }
 

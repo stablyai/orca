@@ -30,6 +30,7 @@ type JournalDomainQueueSelection = {
   /** Wall-clock milliseconds that decide which persisted edit holds are live. */
   now: number
   steer: boolean
+  activeTurnItemId?: string
   /** Manual sends pass edit holds; automatic delivery waits behind them. */
   automatic: boolean
   mail?: JournalMailCustody
@@ -146,6 +147,14 @@ export function nextJournalDomainQueueCard(
           pastWaitingPick = true
           continue
         }
+      }
+      // A delayed follow-up may only join the turn its sender checked.
+      if (
+        steer &&
+        card.steerIntoTurnItemId &&
+        card.steerIntoTurnItemId !== selection.activeTurnItemId
+      ) {
+        continue
       }
       const joins = card.deliveryMode === 'steer' || (mail && selection.mailJoinsTurn !== false)
       if (steer && (card.body.command || !joins)) {
