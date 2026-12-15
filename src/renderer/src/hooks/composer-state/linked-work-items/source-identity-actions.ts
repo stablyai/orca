@@ -35,11 +35,7 @@ type SourceIdentityActionsInput = Pick<
 
 import { useCallback } from 'react'
 import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
-import '@/lib/workspace/creation/new-workspace'
-import {
-  getLinkedWorkItemSuggestedName,
-  getLinkedWorkItemWorkspaceName
-} from '../../../../../shared/workspace/naming/workspace-name'
+import { getLinkedWorkItemWorkspaceName } from '../../../../../shared/workspace/naming/workspace-name'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import { shouldApplyWorkspaceSourceAutoName } from '../../../../../shared/new-workspace/workspace-source'
 import { isLinearLinkedWorkItem } from '@/lib/work-items/linear/linear-linked-work-item'
@@ -99,20 +95,12 @@ export function useSourceIdentityActions(input: SourceIdentityActionsInput) {
         title: item.title,
         url: item.url
       })
-      // Why: GitLabWorkItem.branchName lines up structurally with GitHubWorkItem's; cast to reuse the naming heuristic without forking it.
-      const suggestedName = getLinkedWorkItemSuggestedName({
-        type: item.type === 'mr' ? 'pr' : 'issue',
-        number: item.number,
-        title: item.title,
-        branchName: item.branchName
-      } as unknown as GitHubWorkItem)
-      const titleName = getLinkedWorkItemWorkspaceName({
+      const nextName = getLinkedWorkItemWorkspaceName({
         type: item.type,
         provider: 'gitlab',
         number: item.number,
         title: item.title
-      })
-      const nextName = titleName?.seedName ?? suggestedName
+      }).seedName
       if (
         nextName &&
         shouldApplyWorkspaceSourceAutoName({

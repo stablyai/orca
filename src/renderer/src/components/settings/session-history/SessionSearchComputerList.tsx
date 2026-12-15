@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { ChevronDown, ChevronUp } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import { visibleWithOverflow } from '../../../../../shared/list-overflow'
 
 const VISIBLE_COMPUTER_LIMIT = 6
 
@@ -16,9 +17,8 @@ export function SessionSearchComputerList({
 }): React.JSX.Element {
   const t = useTranslate()
   const [expanded, setExpanded] = useState(false)
-  const visibleServerCount = VISIBLE_COMPUTER_LIMIT - 1
-  const hiddenCount = Math.max(0, servers.length - visibleServerCount)
-  const shownServers = expanded ? servers : servers.slice(0, visibleServerCount)
+  const { visible, hiddenCount } = visibleWithOverflow(servers, VISIBLE_COMPUTER_LIMIT - 1)
+  const shownServers = expanded ? servers : visible
   // Show paired subheads only when servers exist; one local row needs no heading.
   const showSubheads = servers.length > 0
   return (

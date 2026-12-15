@@ -8,6 +8,7 @@ import type {
   PluginDeclarativeNode,
   PluginDeclarativeProps
 } from '../../../../../shared/plugins/declarative/plugin-declarative-catalog'
+import type { PluginLinkClick } from '../../../../../shared/plugins/view/plugin-view-protocol'
 import {
   PluginDeclarativeInput,
   PluginDeclarativeSelect,
@@ -67,7 +68,7 @@ export type PluginDeclarativeViewProps = {
   /** Fires a guest callback; the caller adds the revision the tree came from. */
   onEvent: PluginDeclarativeEmit
   /** Opens a validated `http(s):`/`mailto:` href outside Orca, once `gestureId`'s control settled. */
-  onOpenLink?: (href: string, gestureId: string) => void
+  onOpenLink?: (href: string, gestureId: string, click: PluginLinkClick) => void
   /** Object URL for a plugin-relative image file, or null when it cannot be shown. */
   onLoadImage?: (path: string) => Promise<string | null>
   /** Tracks where granting controls sit, so a press can be judged settled. */
@@ -76,7 +77,7 @@ export type PluginDeclarativeViewProps = {
 
 type RenderContext = {
   emit: PluginDeclarativeEmit
-  openLink?: (href: string, gestureId: string) => void
+  openLink?: (href: string, gestureId: string, click: PluginLinkClick) => void
   /** Inside Text or Heading, where Text flows inline instead of as a block. */
   inline: boolean
 }
@@ -305,7 +306,7 @@ function PluginDeclarativeNodeView({
           trackRef={gestureId && gestures ? gestures.refFor(gestureId) : undefined}
           onOpen={
             href
-              ? (url) => context.openLink?.(url, pluginDeclarativeGestureId.href(url))
+              ? (url, click) => context.openLink?.(url, pluginDeclarativeGestureId.href(url), click)
               : undefined
           }
           onPress={

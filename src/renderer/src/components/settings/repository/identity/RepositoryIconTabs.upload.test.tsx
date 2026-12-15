@@ -94,13 +94,15 @@ async function renderPicker({
             addedAt: 1,
             badgeColor: DEFAULT_REPO_BADGE_COLOR,
             kind: 'git',
-            upstream: null
+            upstream: null,
+            repoIcon: githubIcon
           }}
           updateRepo={(_id, update) => icons.push(update.repoIcon ?? null)}
         />
       ) : (
         <RepositoryIconTabs
           initialTab="avatar"
+          lettersPanel={null}
           selectedLucideName={null}
           selectedEmoji=""
           loadingGitHub={false}
@@ -110,6 +112,15 @@ async function renderPicker({
       )
     )
   })
+  if (inParent) {
+    const avatarTab = [...container.querySelectorAll('button[role="tab"]')].find(
+      (tab) => tab.textContent === 'Avatar'
+    )
+    if (!avatarTab) {
+      throw new Error('Missing Avatar tab')
+    }
+    await act(async () => avatarTab.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })))
+  }
   const upload = [...container.querySelectorAll('button')].find((button) =>
     button.textContent?.includes('Upload')
   )

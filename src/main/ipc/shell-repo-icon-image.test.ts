@@ -1,3 +1,5 @@
+import { partialRuntimeStore } from '../runtime/construction/test-context/runtime-store-partial-fixture'
+import { getDefaultSettings } from '../../shared/orca-profiles/constants'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -26,7 +28,14 @@ beforeEach(async () => {
   directory = await mkdtemp(join(tmpdir(), 'orca-repo-icon-'))
   handlers.clear()
   showOpenDialog.mockReset()
-  registerShellHandlers({ getSshTarget: () => undefined, getSettings: () => ({}) }, async () => [])
+  registerShellHandlers(
+    {
+      ...partialRuntimeStore(),
+      getSshTarget: () => undefined,
+      getSettings: () => getDefaultSettings(directory)
+    },
+    async () => []
+  )
 })
 
 afterEach(async () => {

@@ -1,5 +1,5 @@
 import {
-  readPtyForegroundGroup,
+  readPtyForegroundGroupLive,
   resolvePtyForegroundMembers
 } from '../../pty/process-retirement/pty-master-foreground-observation'
 import { readPtsName } from '../../pty/process-retirement/node-pty-pts-name'
@@ -34,7 +34,7 @@ import {
   type AgentForegroundProcessResolution
 } from '../../providers/foreground/agent-process'
 import type { AgentForegroundResolutionOptions } from '../../providers/foreground/windows/agent-process'
-import { readWindowsPtyJobProcessIds } from '../../providers/foreground/windows/pty-job-membership'
+import { readWindowsPtyJobProcessIdsAsync } from '../../providers/foreground/windows/pty-job-membership'
 import { ptyShellProcessId } from '../../windows/windows-pty-job'
 import {
   readWindowsProcessIdentityTable,
@@ -55,9 +55,9 @@ export function createPtyForegroundResolver(
   if (process.platform === 'win32') {
     return resolveFromRoot
   }
-  return (pid, fallback, options = {}) => {
+  return async (pid, fallback, options = {}) => {
     // Undefined: the native image cannot report the group, so the root-pid reader decides as before.
-    const group = readPtyForegroundGroup(proc)
+    const group = await readPtyForegroundGroupLive(proc)
     return group === undefined
       ? resolveFromRoot(pid, fallback, options)
       : resolveMasterGroupForegroundProcess(proc, group, fallback, options)
@@ -161,7 +161,7 @@ export async function resolveSpawnFileForegroundProcess(
     if (!resolution.available || recognizeAgentProcess(resolution.processName)) {
       return resolution
     }
-    const members = readWindowsPtyJobProcessIds(proc)
+    const members = await readWindowsPtyJobProcessIdsAsync(proc)
     const shellPid = ptyShellProcessId(proc)
     if (!members || shellPid === undefined) {
       return { available: false, processName: null }
@@ -180,7 +180,14 @@ export async function resolveSpawnFileForegroundProcess(
       return resolution
     }
     return candidate
-      ? { available: true, processName: candidate.name, processId: candidate.pid }
+      ? {
+          available: true,
+          processName: candidate.name,
+          processId: candidate.pid,
+          ...(candidate.creationTimeMs !== undefined
+            ? { processCreationTimeMs: candidate.creationTimeMs }
+            : {})
+        }
       : { available: false, processName: null }
   } catch {
     return { available: false, processName: null }

@@ -2,6 +2,8 @@ import {
   replaceTabBuckets,
   replaceRecordEntries
 } from '@/store/record-transitions/keyed-record-transitions'
+import { liveTabTitleStoreFor } from '@/store/keyed-subscriptions/live-tab-title-store'
+import { terminalInputActivityStoreFor } from '@/store/keyed-subscriptions/terminal-input-activity-store'
 import type {
   TerminalLayoutSnapshot,
   TerminalTab
@@ -94,18 +96,21 @@ export function commitTerminalShutdownState({
       )
       const layoutReplacements: [string, TerminalLayoutSnapshot][] = []
       const relayDeletions: [string, null][] = []
-      const lastTerminalInputAtByPaneKey = copyOnWriteRecord(state.lastTerminalInputAtByPaneKey)
+      const inputActivityDeletions: [string, null][] = []
 
       for (const tab of tabs) {
         pendingIssueCommandSplitByTabId.delete(tab.id)
         const panePrefix = `${tab.id}:`
         for (const paneKey of Object.keys(state.lastTerminalInputAtByPaneKey)) {
           if (paneKey.startsWith(panePrefix)) {
-            lastTerminalInputAtByPaneKey.delete(paneKey)
+            inputActivityDeletions.push([paneKey, null])
           }
         }
         if (!keepIdentifiers) {
-          if (tab.id in state.runtimePaneTitlesByTabId) {
+          if (
+            tab.id in state.runtimePaneTitlesByTabId ||
+            tab.id in state.runtimePaneTitleAuthoritativeRevisionByTabId
+          ) {
             titleDeletions.push([tab.id, null])
           }
           if (tab.id in state.lastKnownRelayPtyIdByTabId) {
@@ -137,6 +142,13 @@ export function commitTerminalShutdownState({
                 titleDeletions
               )
             : state.runtimePaneTitlesByTabId,
+        runtimePaneTitleAuthoritativeRevisionByTabId:
+          titleDeletions.length > 0
+            ? replaceRecordEntries<Record<number, number>>(
+                state.runtimePaneTitleAuthoritativeRevisionByTabId,
+                titleDeletions
+              )
+            : state.runtimePaneTitleAuthoritativeRevisionByTabId,
         suppressedPtyExitIds: suppressedPtyExitIds.read(),
         pendingPtyShutdownIds: pendingPtyShutdownIds.read(),
         pendingPaneAccountRestarts: pendingPaneAccountRestarts.read(),
@@ -152,7 +164,13 @@ export function commitTerminalShutdownState({
               state,
               tabs.map((tab) => tab.id)
             )),
-        lastTerminalInputAtByPaneKey: lastTerminalInputAtByPaneKey.read()
+        lastTerminalInputAtByPaneKey:
+          inputActivityDeletions.length > 0
+            ? replaceRecordEntries<number>(
+                state.lastTerminalInputAtByPaneKey,
+                inputActivityDeletions
+              )
+            : state.lastTerminalInputAtByPaneKey
       }
     })
   )
@@ -180,6 +198,31 @@ export function commitTerminalShutdownState({
   }
 
   get().dropAgentStatusByWorktree(worktreeId, { shutdownReason })
+  const inputStore = terminalInputActivityStoreFor({ getState: get })
+  if (inputStore.size > 0 && tabs.length > 0) {
+    const prefixes = tabs.map((tab) => `${tab.id}:`)
+    const staleKeys: string[] = []
+    for (const paneKey of inputStore.keys()) {
+      if (prefixes.some((prefix) => paneKey.startsWith(prefix))) {
+        staleKeys.push(paneKey)
+      }
+    }
+    if (staleKeys.length > 0) {
+      inputStore.deleteKeys(staleKeys)
+    }
+  }
+  if (!keepIdentifiers && tabs.length > 0) {
+    const titleStore = liveTabTitleStoreFor({ getState: get })
+    const tabIdSet = new Set(tabs.map((tab) => tab.id))
+    const unifiedTabIds = (get().unifiedTabsByWorktree[worktreeId] ?? [])
+      .filter((tab) => tab.contentType === 'terminal' && tabIdSet.has(tab.entityId))
+      .map((tab) => tab.id)
+    titleStore.applyUpdates({
+      paneTitles: tabs.map((tab) => [tab.id, undefined] as const),
+      terminalTitles: tabs.map((tab) => [tab.id, undefined] as const),
+      tabLabels: unifiedTabIds.map((id) => [id, undefined] as const)
+    })
+  }
   get().clearPaneForegroundAgentByWorktree(worktreeId)
   const settledPtyIds = exitGuardPtyIds.filter((ptyId) => !get().isPtyShutdownPending(ptyId))
   markCommittedPtyShutdowns(settledPtyIds)

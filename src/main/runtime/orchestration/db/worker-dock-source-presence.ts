@@ -17,7 +17,12 @@ export class WorkerDockSourcePresence {
   private readonly versions = new Map<string, number>()
   private readonly values = new Map<string, WorkerDockPresence>()
   private readonly seeded = new Set<string>()
-  private readonly providerSources = new Set<string>()
+  /** Sources a current read has seeded; a seed request for one answers without reading. */
+  private readonly currentSeeded = new Set<string>()
+  /** Whether the last current read showed Other chats rows or kept watching for them. Only current
+   *  reads set it, so an older client's full read never closes an island it does not draw. */
+  private readonly elsewhereOpen = new Map<string, boolean>()
+  private readonly sourcesWithoutProviderFailures = new Set<string>()
   private listener: (() => void) | undefined
   private readonly dispatchSources = new Map<string, string>()
   private readonly fallbackByRun = new Map<string, Set<string>>()
@@ -37,6 +42,11 @@ export class WorkerDockSourcePresence {
   }
 
   needsSeed(source: string): boolean {
+    return !this.currentSeeded.has(source)
+  }
+
+  /** Whether any read has mapped this source's workers yet. */
+  needsDispatchSeed(source: string): boolean {
     return !this.seeded.has(source)
   }
 
@@ -95,10 +105,39 @@ export class WorkerDockSourcePresence {
     }
   }
 
+  changedDispatchProgress(id: string): void {
+    const source = this.dispatchSources.get(id)
+    if (source) {
+      this.invalidate(source, false)
+    }
+  }
+
+  /** Drops deleted Dispatches, which nothing can change or read again. */
+  forgetDispatches(runId: string, dispatchIds: Iterable<string>): void {
+    const fallback = this.fallbackByRun.get(runId)
+    for (const id of dispatchIds) {
+      this.dispatchSources.delete(id)
+      fallback?.delete(id)
+    }
+    if (fallback?.size === 0) {
+      this.fallbackByRun.delete(runId)
+    }
+  }
+
+  /** Drops a deleted Run and any remaining Dispatches, which nothing can change or read again. */
+  forgetRun(runId: string, dispatchIds: Iterable<string> = []): void {
+    this.runs.delete(runId)
+    this.fallbackByRun.delete(runId)
+    for (const id of dispatchIds) {
+      this.dispatchSources.delete(id)
+    }
+  }
+
   forgetWorkers(): void {
     this.changedHistory()
     this.dispatchSources.clear()
     this.fallbackByRun.clear()
+    this.elsewhereOpen.clear()
   }
 
   changedHistory(): void {
@@ -120,14 +159,29 @@ export class WorkerDockSourcePresence {
     }
   }
 
-  rememberSnapshot(source: string, snapshot: WorkerDockSnapshot, providerFailures: boolean): void {
+  rememberSnapshot(
+    source: string,
+    snapshot: WorkerDockSnapshot,
+    omitted: readonly string[] = [],
+    current?: { elsewhereOpen: boolean; seeded: boolean }
+  ): void {
     const first = !this.seeded.has(source)
     if (first) {
       this.seeded.add(source)
     }
-    const open = snapshot.identities.length > 0
+    if (current) {
+      this.elsewhereOpen.set(source, current.elsewhereOpen)
+      // Not while the backfill of earlier handoffs is pending, so a later seed reads again.
+      if (current.seeded) {
+        this.currentSeeded.add(source)
+      }
+    }
+    const open =
+      snapshot.identities.length > 0 ||
+      snapshot.hasUnverifiedWorkers === true ||
+      this.elsewhereOpen.get(source) === true
     const previous = this.values.get(source)
-    if (open || snapshot.results.length || previous) {
+    if (open || previous) {
       const next =
         previous?.open === open
           ? previous
@@ -142,12 +196,17 @@ export class WorkerDockSourcePresence {
       for (const row of snapshot.identities) {
         this.dispatchSources.set(row.dispatchId, source)
       }
-      for (const row of snapshot.results) {
-        this.dispatchSources.set(row.dispatchId, source)
+      for (const id of omitted) {
+        this.dispatchSources.set(id, source)
       }
     }
-    if (providerFailures) {
-      this.providerSources.add(source)
+  }
+
+  /** Maps other chats' counted workers to their own sources, so a settle path that never re-reads
+   *  the Dispatch row still invalidates that source (and the stream watching it re-reads). */
+  rememberElsewhereDispatches(rows: Iterable<{ source: string; dispatchId: string }>): void {
+    for (const row of rows) {
+      this.dispatchSources.set(row.dispatchId, row.source)
     }
   }
 
@@ -156,23 +215,23 @@ export class WorkerDockSourcePresence {
   }
 
   hasProviderFailures(source: string): boolean {
-    return !this.seeded.has(source) || this.providerSources.has(source)
+    return !this.sourcesWithoutProviderFailures.has(source)
   }
 
   providerFailed(source: string): void {
-    this.providerSources.add(source)
+    this.sourcesWithoutProviderFailures.delete(source)
     this.invalidate(source)
   }
 
   acknowledgmentChanged(source: string, restoring: boolean): void {
     if (restoring) {
-      this.providerSources.add(source)
+      this.sourcesWithoutProviderFailures.delete(source)
     }
     this.invalidate(source)
   }
 
   rememberNoProviderFailures(source: string): void {
-    this.providerSources.delete(source)
+    this.sourcesWithoutProviderFailures.add(source)
   }
 
   get hasChanges(): boolean {

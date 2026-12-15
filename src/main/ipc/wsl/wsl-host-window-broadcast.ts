@@ -8,6 +8,7 @@ import {
   type WslHostStatus
 } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { onWslHostsNewWorkChanged } from '../../wsl/host-lifecycle/wsl-host-gate'
+import { onWslMoveAutoMoveChanged } from '../../wsl/host-lifecycle/wsl-move-auto-move-policy'
 import type { WslOrcadConnectionStatus } from '../../wsl/orcad/wsl-orcad-connection-status'
 import { wslHostAddProgress } from '../../wsl/host-lifecycle/wsl-host-connection-record'
 
@@ -42,10 +43,13 @@ export const wslHostWindowPublishers = {
 
 let stopCapabilityPush: (() => void) | null = null
 
-/** A block learned mid-run hides the offer and the add/move entry points without a relaunch. */
+/**
+ * A block learned mid-run hides the offer and the add/move entry points without a relaunch; a
+ * Stage 2 switch-off fixes the Add dialog's copy the same way.
+ */
 export function pushWslHostCapabilityOnNewWorkChange(capability: () => WslHostCapability): void {
   stopCapabilityPush?.()
-  stopCapabilityPush = onWslHostsNewWorkChanged(() =>
-    broadcast(WSL_HOST_CAPABILITY_CHANNEL, capability())
-  )
+  const push = (): void => broadcast(WSL_HOST_CAPABILITY_CHANNEL, capability())
+  const stops = [onWslHostsNewWorkChanged(push), onWslMoveAutoMoveChanged(push)]
+  stopCapabilityPush = () => stops.forEach((stop) => stop())
 }

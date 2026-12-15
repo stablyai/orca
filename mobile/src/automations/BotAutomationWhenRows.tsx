@@ -5,8 +5,8 @@ import { buildAutomationCronSchedule } from '../../../src/shared/automations/sch
 import { ListGroup } from '../components/list/ListGroup'
 import type { PickerOption } from '../components/sheets/PickerModal'
 import { DrillRow } from '../host-screen/workspace-options/workspace-option-rows'
-import { getUiIntlLocale } from '../i18n/ui-intl-locale'
-import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { intlLocaleFor } from '../i18n/ui-intl-locale'
+import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import type { BotAutomationDraft } from './bot-automation-edit-draft'
 import type { PresentAutomationSheet } from './AutomationSheets'
 
@@ -18,6 +18,7 @@ export function PickerRow<Value extends string>(props: {
   onSelect: (value: Value) => void
   present: PresentAutomationSheet
   disabled?: boolean
+  searchable?: boolean
 }) {
   return (
     <DrillRow
@@ -29,6 +30,7 @@ export function PickerRow<Value extends string>(props: {
           title: props.label,
           options: props.options,
           selected: props.value,
+          searchable: props.searchable,
           onSelect: (value) => {
             const option = props.options.find((entry) => entry.value === value)
             if (option) {
@@ -38,6 +40,7 @@ export function PickerRow<Value extends string>(props: {
         })
       }
       disabled={props.disabled}
+      picker
     />
   )
 }
@@ -52,6 +55,8 @@ export function BotAutomationWhenRows(props: {
   draft: Pick<BotAutomationDraft, 'eventsOnly' | 'rrule'>
   /** Its saved events; without them "Only on events" reads "Never". */
   hasEvents: boolean
+  /** A wait: it runs once, and the host refuses it a schedule but takes events. */
+  once?: boolean
   change: (patch: Partial<Pick<BotAutomationDraft, 'eventsOnly' | 'rrule'>>) => void
   /** Null where the agent's chat can't take the draft. */
   onSetUpEvents: (() => void) | null
@@ -59,6 +64,7 @@ export function BotAutomationWhenRows(props: {
   disabled: boolean
 }) {
   const t = useMobileTranslation()
+  const intlLocale = intlLocaleFor(useMobileUiLocale())
   const { draft } = props
   const descriptor = describeAutomationSchedule(draft.rrule)
   const preset: Preset | null =
@@ -82,11 +88,16 @@ export function BotAutomationWhenRows(props: {
       })
     })
 
+  const presets: PickerOption<Cadence>[] = props.once
+    ? []
+    : [
+        { value: 'hourly', label: t('automations.mobile.hourly', 'Hourly') },
+        { value: 'daily', label: t('automations.mobile.daily', 'Daily') },
+        { value: 'weekdays', label: t('automations.mobile.weekdays', 'Weekdays') },
+        { value: 'weekly', label: t('automations.mobile.weekly', 'Weekly') }
+      ]
   const cadences: PickerOption<Cadence>[] = [
-    { value: 'hourly', label: t('automations.mobile.hourly', 'Hourly') },
-    { value: 'daily', label: t('automations.mobile.daily', 'Daily') },
-    { value: 'weekdays', label: t('automations.mobile.weekdays', 'Weekdays') },
-    { value: 'weekly', label: t('automations.mobile.weekly', 'Weekly') },
+    ...presets,
     // A saved rule the presets can't draw is kept as it is; the phone has no rule editor.
     ...(preset === null
       ? [
@@ -101,9 +112,11 @@ export function BotAutomationWhenRows(props: {
       ? [
           {
             value: 'none' as const,
-            label: props.hasEvents
-              ? t('automations.botTarget.noSchedule', 'Only on events')
-              : t('automations.botTarget.never', 'Never')
+            label: props.once
+              ? t('automations.mobile.once', 'Once')
+              : props.hasEvents
+                ? t('automations.botTarget.noSchedule', 'Only on events')
+                : t('automations.botTarget.never', 'Never')
           }
         ]
       : []),
@@ -117,10 +130,10 @@ export function BotAutomationWhenRows(props: {
       : [])
   ]
   const cadence: Cadence = draft.eventsOnly ? 'none' : (preset ?? 'custom')
-  const clock = new Intl.DateTimeFormat(getUiIntlLocale(), { hour: 'numeric', minute: '2-digit' })
+  const clock = new Intl.DateTimeFormat(intlLocale, { hour: 'numeric', minute: '2-digit' })
   const timeLabel = (minutes: number) =>
     clock.format(new Date(2000, 0, 1, Math.floor(minutes / 60), minutes % 60))
-  const weekday = new Intl.DateTimeFormat(getUiIntlLocale(), { weekday: 'long', timeZone: 'UTC' })
+  const weekday = new Intl.DateTimeFormat(intlLocale, { weekday: 'long', timeZone: 'UTC' })
   const at = hour * 60 + minute
   const times = HALF_HOURS.includes(at) ? HALF_HOURS : [...HALF_HOURS, at].sort((a, b) => a - b)
   const minutes = QUARTERS.includes(minute) ? QUARTERS : [...QUARTERS, minute].sort((a, b) => a - b)

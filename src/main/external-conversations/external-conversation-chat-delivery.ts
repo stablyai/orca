@@ -4,18 +4,24 @@ import type {
   ConnectorTurnOrigin
 } from '../../shared/connectors/connector-cloud-contract'
 import type { NativeChatAgent } from '../../shared/agent-launch/permissions/agent-chat-permission-support'
+import type { StructuredAgentSessionTargetSelection } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type {
   ExternalConversationBot,
   ExternalConversationLink
 } from '../../shared/connectors/external-conversation-link'
 import {
   chatPaneKey,
-  deliverToChat,
   watchChatNews,
-  type ConversationChatHost
+  type ConversationChatHost,
+  type ConversationSwitchRecord
 } from './external-conversation-chat'
+import { deliverToChat } from './external-conversation-chat-send'
 import { HOST_CLOCK } from './external-conversation-host'
 import type { ConnectorMessage, ConversationKey, Delivery } from './external-conversation-types'
+
+export type BotThreadSwitch = {
+  resolve: (record: ConversationSwitchRecord) => StructuredAgentSessionTargetSelection | null
+}
 
 /** A native chat a conversation links to; chats run only on this host. */
 export type LinkableChat = {
@@ -23,6 +29,7 @@ export type LinkableChat = {
   sessionId: string
   agent: NativeChatAgent
   bot?: ExternalConversationBot
+  botSwitch?: BotThreadSwitch
 }
 
 export function chatLink(key: ConversationKey, chat: LinkableChat): ExternalConversationLink {
@@ -32,6 +39,7 @@ export function chatLink(key: ConversationKey, chat: LinkableChat): ExternalConv
     paneKey: chatPaneKey(sessionId),
     sessionId,
     agent,
+    ...(bot?.kind === 'bot' ? { agentSwitchFence: 0 } : {}),
     ...(bot ? { bot } : {}),
     createdAt: Date.now()
   }
@@ -86,7 +94,9 @@ export class ChatDeliveries {
           this.origin(news.sessionId, null)
         }
       },
-      'external-conversations-unwatched'
+      'external-conversations-unwatched',
+      // Unwatched, a held end isn't taken: the watch that comes back hears that turn's end.
+      false
     )
   }
 
@@ -101,6 +111,16 @@ export class ChatDeliveries {
     const sent = { deliveryId, sentAt: HOST_CLOCK.now() }
     this.unstarted.set(sessionId, [...(this.unstarted.get(sessionId) ?? []), sent])
     return sent
+  }
+
+  /** A delivery the chat didn't take after all: no turn is its. */
+  private unadmit(sessionId: string, sent: { deliveryId: string; sentAt: number }): void {
+    const left = this.unstarted.get(sessionId)?.filter((entry) => entry !== sent)
+    if (left?.length) {
+      this.unstarted.set(sessionId, left)
+    } else {
+      this.unstarted.delete(sessionId)
+    }
   }
 
   /** Whether a delivery the chat took waits for a turn to name it. */
@@ -193,9 +213,16 @@ export class ChatDeliveries {
       if (current()) {
         sent = this.admit(chat.sessionId, delivery.deliveryId)
       }
+      return () => {
+        if (sent && current()) {
+          this.unadmit(chat.sessionId, sent)
+        }
+        sent = undefined
+      }
     }
     const outcome = await deliverToChat((await chats?.ensure()) ?? null, chatLink(key, chat), {
       ...delivery,
+      ...(chat.botSwitch ? { resolveSwitch: chat.botSwitch.resolve } : {}),
       admitted
     }).finally(() => {
       sending.delete(attempt)
@@ -208,11 +235,8 @@ export class ChatDeliveries {
     }
     // Only a committed send's turn is the delivery's. A bot's title reads what its asker wrote.
     if (outcome.outcome === 'refused') {
-      const left = this.unstarted.get(chat.sessionId)?.filter((entry) => entry !== sent)
-      if (left?.length) {
-        this.unstarted.set(chat.sessionId, left)
-      } else {
-        this.unstarted.delete(chat.sessionId)
+      if (sent) {
+        this.unadmit(chat.sessionId, sent)
       }
     } else {
       // Marked first, so a turn the link joins is the delivery's.

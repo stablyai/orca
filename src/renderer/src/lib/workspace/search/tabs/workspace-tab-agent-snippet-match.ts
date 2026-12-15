@@ -2,17 +2,22 @@ import {
   mapNormalizedRange,
   mergeMatchRanges,
   normalizePaletteText,
-  type MatchRange
+  type MatchRange,
+  type NormalizedText
 } from '../../../../../../shared/palette-match/normalized-text'
 import {
   createPaletteFallbackRank,
   type PaletteDocumentRank
 } from '../../../../../../shared/palette-match/palette-document'
 import type { PaletteQueryToken } from '../../../../../../shared/palette-match/palette-query'
+import { NON_ASCII } from '../../../../../../shared/quick-open/quick-open-path-search'
 import type { AgentMetadata } from './workspace-tab-agent-metadata'
 
 /** Keep agent-text fallback last and outside token coverage; it preserves snippet search until structured evidence/performance contracts exist. */
 const AGENT_SNIPPET_RANK: PaletteDocumentRank = createPaletteFallbackRank()
+// Text below U+0300 (the first combining mark) is NFC-stable; V8 rejects this class on one-byte
+// strings without a scan.
+const MAY_CHANGE_UNDER_NFC = /[\u0300-\uffff]/
 
 export type WorkspaceTabAgentSnippetMatch = {
   text: string
@@ -20,11 +25,11 @@ export type WorkspaceTabAgentSnippetMatch = {
   rank: PaletteDocumentRank
 }
 
-function coverAllTokens(text: string, tokens: readonly PaletteQueryToken[]): MatchRange[] | null {
-  // Use cheap matching before full folding on long agent text rejected by structured matching.
-  const lowered = text.toLowerCase()
-  const folded = lowered.length === text.length ? null : normalizePaletteText(text)
-  const haystack = folded ? folded.normalized : lowered
+function coverTokens(
+  haystack: string,
+  tokens: readonly PaletteQueryToken[],
+  folded: NormalizedText | null
+): MatchRange[] | null {
   const ranges: MatchRange[] = []
   for (const token of tokens) {
     if (token.isPunctuationOnly) {
@@ -40,13 +45,52 @@ function coverAllTokens(text: string, tokens: readonly PaletteQueryToken[]): Mat
   return mergeMatchRanges(ranges)
 }
 
+function coverFoldedTokens(
+  text: string,
+  tokens: readonly PaletteQueryToken[]
+): MatchRange[] | null {
+  const folded = normalizePaletteText(text)
+  return coverTokens(folded.normalized, tokens, folded)
+}
+
+function coverAllTokens(text: string, tokens: readonly PaletteQueryToken[]): MatchRange[] | null {
+  // Use cheap matching before full folding on long agent text rejected by structured matching.
+  const lowered = text.toLowerCase()
+  if (lowered.length !== text.length) {
+    return coverFoldedTokens(text, tokens)
+  }
+  const plain = coverTokens(lowered, tokens, null)
+  if (
+    plain ||
+    !tokens.some((token) => NON_ASCII.test(token.text)) ||
+    !MAY_CHANGE_UNDER_NFC.test(text)
+  ) {
+    return plain
+  }
+  // Non-ASCII query tokens are composed, so decomposed (NFD) text may still match once composed.
+  // Why: a whole-string NFC + includes prefilter is cheap; per-character folding only runs on a hit.
+  const composed = text.normalize('NFC')
+  if (composed === text) {
+    return null
+  }
+  const composedLower = composed.toLowerCase()
+  return tokens.every((token) => composedLower.includes(token.text))
+    ? coverFoldedTokens(text, tokens)
+    : null
+}
+
 export function matchWorkspaceTabAgentSnippet(
   agentMetadata: readonly AgentMetadata[],
   query: { tokens: readonly PaletteQueryToken[] }
 ): WorkspaceTabAgentSnippetMatch | null {
+  const seen = new Set<string>()
   for (const source of ['snippetCandidates', 'textParts'] as const) {
     for (const metadata of agentMetadata) {
       for (const text of metadata[source]) {
+        if (seen.has(text)) {
+          continue
+        }
+        seen.add(text)
         const ranges = coverAllTokens(text, query.tokens)
         if (ranges) {
           return { text, ranges, rank: AGENT_SNIPPET_RANK }
