@@ -16,7 +16,7 @@ import type { StructuredAgentSessionLogger } from '../../native-chat/agent-sessi
 import { resolveSessionFilePath } from '../../native-chat/session-file-resolver'
 import { createClaudeTranscriptImportPlan } from './claude-transcript-import-plan'
 import { claudeRootTurnsUpToTwo, newestClaudeRow } from './claude-transcript-journal-rows'
-import { readClaudeTranscriptTail } from './claude-transcript-tail'
+import { readClaudeTranscriptTail, type ClaudeTranscriptTail } from './claude-transcript-tail'
 import { isClaudeTranscriptRootPrompt } from './claude-transcript-root-prompt'
 import type { ClaudeTranscriptTurnEnd } from './claude-transcript-turn-end'
 import {
@@ -49,6 +49,7 @@ type ClaudeHistoryView = {
   origin: JournalHistoryOrigin | null
   covered?: ReadonlySet<string>
   hasRows: boolean
+  hasRunningTurn?: boolean
   /** Root turns the chat holds, bounded to 2 when only first-turn eligibility is needed. */
   turns: number
 }
@@ -80,6 +81,14 @@ export async function catchUpClaudeTranscript(input: {
     userItemId?: string
     ended: (end: ClaudeTranscriptTurnEnd) => void
   }
+  /** Optional bounds and validation for at-rest reconciliation. */
+  maxBytes?: number
+  maxRecords?: number
+  strictSuffix?: boolean
+  allowFullRecovery?: boolean
+  skipEmptyCommit?: boolean
+  skipIfRunningTurn?: boolean
+  validateTail?: (tail: ClaudeTranscriptTail) => boolean
 }): Promise<boolean> {
   if (input.leafUuid === '' && input.fromFirstPrompt && (await firstTurnSettled(input.sessionId))) {
     return false
@@ -102,6 +111,10 @@ export async function catchUpClaudeTranscript(input: {
         async () => {
           const hasRows = await history.reads.hasItems(signal)
           signal.throwIfAborted()
+          const hasRunningTurn = input.skipIfRunningTurn
+            ? (await history.reads.runningTurn({ signal })) !== null
+            : false
+          signal.throwIfAborted()
           const origin = await history.reads.historyOrigin(signal)
           const copy = usableJournalHistoryOrigin(origin)
           const covered =
@@ -117,7 +130,7 @@ export async function catchUpClaudeTranscript(input: {
             input.leafUuid === '' && !covered && input.fromFirstPrompt
               ? await claudeRootTurnsUpToTwo(history.reads, signal)
               : 0
-          return { hasRows, origin, covered, turns }
+          return { hasRows, hasRunningTurn, origin, covered, turns }
         },
         signal
       ),
@@ -151,6 +164,9 @@ export async function catchUpClaudeTranscript(input: {
     // Decided from the journal first, so a chat with nothing to import touches no files.
     const planned = await view()
     check()
+    if (planned.hasRunningTurn) {
+      return null
+    }
     // Only a chat on its first turn: an older one without a saved leaf is left as it is.
     const afterFirstPrompt =
       input.leafUuid === '' && !planned.covered && !!input.fromFirstPrompt && planned.turns === 1
@@ -193,6 +209,9 @@ export async function catchUpClaudeTranscript(input: {
       : await readClaudeTranscriptTail({
           filePath,
           leafUuid: leaf,
+          ...(input.maxBytes === undefined ? {} : { maxBytes: input.maxBytes }),
+          ...(input.maxRecords === undefined ? {} : { maxRecords: input.maxRecords }),
+          ...(input.strictSuffix ? { strictSuffix: true } : {}),
           ...claudeTranscriptLeaf(leaf),
           check,
           onLeafAbsent: () => {
@@ -200,10 +219,16 @@ export async function catchUpClaudeTranscript(input: {
           }
         })
     check()
-    if (!tail && !(leafAbsent && (planned.covered || afterFirstPrompt))) {
+    if (
+      !tail &&
+      !(input.allowFullRecovery !== false && leafAbsent && (planned.covered || afterFirstPrompt))
+    ) {
       // Past the tail's read budget: as over the caps as a too-large import.
       settleHere()
       warn('leaf-not-in-tail')
+      return null
+    }
+    if (tail && input.validateTail && !input.validateTail(tail)) {
       return null
     }
     const items = await createClaudeTranscriptItemReader(
@@ -273,6 +298,12 @@ export async function catchUpClaudeTranscript(input: {
       complete = true
       const plans = await staging.finish()
       runningTurnEnd = staging.runningTurnEnd()
+      if (
+        input.skipEmptyCommit &&
+        (!plans || plans.every((p) => p.serializedMutations.length === 0))
+      ) {
+        return []
+      }
       return plans
     } finally {
       staging.dispose()
