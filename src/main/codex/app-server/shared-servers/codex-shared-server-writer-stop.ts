@@ -299,7 +299,7 @@ async function runUnopenedKeptDelete(
   const result = await server
     .release(lease)
     .catch((): CodexLeaseRelease => ({ writerStopped: false, workloadGone: false }))
-  if (!result.writerStopped || !result.workloadGone) {
+  if (!result.writerStopped || !result.workloadGone || server.keep.exitUnobserved) {
     // Never leave a temporary delete lease pinned on a shared server; release it cleanly so a
     // retry can re-discover and interrupt the chat's subtree again.
     lease.endQuietly()

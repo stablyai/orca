@@ -10,6 +10,7 @@ import { normalizeSearchFileMatchCount } from '../../../../../../shared/file-sea
 import { getSearchMatchPreviewParts } from '../content-search/search-match-preview'
 import type { SearchResultsReplaceProps } from './useFileSearchReplace'
 import { FileExplorerRowContextMenu } from '../panel/file-explorer-row-context-menu'
+import { isFileExplorerSecondaryClick } from '../selection/file-explorer-selection'
 import type { TreeNode } from '../tree/file-explorer-types'
 import type { NameMatchRowActions } from './use-name-match-row-actions'
 import type { NameMatch } from './name-match-results'
@@ -60,12 +61,20 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const copyPathLabel = t('auto.components.right.sidebar.SearchResultItems.3596b9668d', 'Copy Path')
+  const activateIfPrimary = (event: React.MouseEvent<HTMLElement>, permanent: boolean): void => {
+    if (
+      event.currentTarget.getAttribute('data-state') !== 'open' &&
+      !isFileExplorerSecondaryClick(event)
+    ) {
+      onActivate(index, permanent)
+    }
+  }
   const optionProps = {
     id: getCombinedSearchOptionId(index),
     role: 'option' as const,
     'aria-selected': active,
     onMouseDown: keepSearchFieldFocus,
-    onClick: () => onActivate(index, false)
+    onClick: (event: React.MouseEvent<HTMLElement>) => activateIfPrimary(event, false)
   }
   switch (row.type) {
     case 'section': {
@@ -107,7 +116,7 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
           className={cn(searchOptionClassName(active), 'h-6 gap-1.5')}
           draggable={node !== null}
           onDragStart={node ? (event) => rowActions.dragStart(event, node, workspaceId) : undefined}
-          onDoubleClick={() => onActivate(index, true)}
+          onDoubleClick={(event) => activateIfPrimary(event, true)}
         >
           <FileTypeIcon
             filePath={row.match.relativePath}

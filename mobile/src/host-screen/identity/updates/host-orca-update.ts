@@ -18,6 +18,7 @@ import {
   startImpactRead
 } from './host-orca-restart-impact'
 import { claimSnapshotRead, sameSnapshot, startSnapshotRead } from './host-orca-update-snapshot'
+import { runHostOrcaUpdateRecheck } from './host-orca-update-recheck'
 import {
   connectedClient,
   hostOrcaUpdateKeyOwnedBy,
@@ -139,49 +140,60 @@ const onProgress =
   (hostId: string, owner: HostOrcaUpdateOwner) => (entry: RemoteServerUpdateEntry) =>
     write(hostId, (update) => ({ ...update, entry }), owner)
 
-/** Downloads the offered update, or follows one already downloading; then reads what a restart stops. */
+/** Downloads the offered update, or follows one already downloading; with `recheck`, checks the current runtime fresh. */
 export async function downloadHostOrcaUpdate(
   connections: RpcClientContextValue,
   hostId: string,
-  name: string
+  name: string,
+  options?: { recheck?: true }
 ): Promise<void> {
   const owner = ownerOf(hostId)
-  const { entry, snapshot: known } = read(hostId)
-  if (!known) {
+  const state = read(hostId)
+  if (!state.snapshot && !(options?.recheck && state.entry)) {
     return
   }
   const downloaded = await runStage(connections, hostId, async (transport) => {
-    // Another client may have started or finished the download since the screen read it.
-    let snapshot = known
     const readNumber = startSnapshotRead(owner)
+    const onSnapshot = (s: RemoteServerUpdaterSnapshot) =>
+      showSnapshot(hostId, owner, readNumber, s)
+    if (options?.recheck) {
+      return runHostOrcaUpdateRecheck(hostId, name, state, transport, {
+        onProgress: onProgress(hostId, owner),
+        onSnapshot,
+        onAvailable: () => write(hostId, (u) => ({ ...u, entry: null, impact: null }), owner)
+      })
+    }
+    let fresh: RemoteServerUpdaterSnapshot | undefined
     try {
-      snapshot = await transport.getUpdaterStatus(hostId, STATUS_READ_TIMEOUT_MS)
-      showSnapshot(hostId, owner, readNumber, snapshot)
+      onSnapshot((fresh = await transport.getUpdaterStatus(hostId, STATUS_READ_TIMEOUT_MS)))
     } catch {
       // The stage itself reports a computer it can't reach.
     }
     const start =
-      entry?.phase === 'failed'
-        ? { ...withoutInstall(entry), name }
-        : startEntry(hostId, name, snapshot)
-    const isRelayedServer = hostOrcaUpdateTarget(hostId).server !== null
-    // Re-check unvetted `available` offers through desktop policy; `downloading`/`downloaded` resume and still enforce policy on `updater.install`.
-    const skipRelayedAvailableFrom = isRelayedServer && snapshot.status.state === 'available'
+      state.entry?.phase === 'failed'
+        ? { ...withoutInstall(state.entry), name }
+        : startEntry(hostId, name, state.snapshot!)
+    const skipRelayed =
+      hostOrcaUpdateTarget(hostId).server !== null && fresh?.status.state === 'available'
     return downloadRemoteServerUpdate(start, transport, onProgress(hostId, owner), {
-      ...(skipRelayedAvailableFrom ? {} : { from: snapshot }),
+      ...(fresh ? (skipRelayed ? { checkedStatus: fresh } : { from: fresh }) : {}),
       timing: PHONE_UPDATE_TIMING
     })
   })
-  if (downloaded?.phase === 'current') {
-    // Another client got there first; its version is shown now, not when the sheet closes.
+  if (!options?.recheck && downloaded?.phase === 'current') {
     showVerifiedVersion(connections, hostId, owner, downloaded)
   }
-  if (downloaded?.phase !== 'downloaded') {
-    return
+  if (downloaded?.phase === 'downloaded') {
+    write(hostId, (update) => ({ ...update, entry: downloaded }), owner)
+    await refreshHostOrcaRestartImpact(connections, hostId, owner)
   }
-  write(hostId, (update) => ({ ...update, entry: downloaded }), owner)
-  await refreshHostOrcaRestartImpact(connections, hostId, owner)
 }
+
+export const recheckHostOrcaUpdate = (
+  connections: RpcClientContextValue,
+  hostId: string,
+  name: string
+): Promise<void> => downloadHostOrcaUpdate(connections, hostId, name, { recheck: true })
 
 /** Reads again what a restart would stop, right before the confirm is shown. */
 export async function refreshHostOrcaRestartImpact(
@@ -243,6 +255,16 @@ export async function restartHostOrcaUpdate(
   })
   if (updated?.phase === 'updated') {
     showVerifiedVersion(connections, hostId, owner, updated)
+  } else if (updated?.error === 'remote_update_runtime_changed') {
+    refreshSnapshotQuietly(connections, hostId)
+  }
+}
+
+function refreshSnapshotQuietly(connections: RpcClientContextValue, hostId: string): void {
+  try {
+    void readHostOrcaUpdate(connectedClient(connections, hostId), hostId)
+  } catch {
+    // Not connected: the next visit reads it.
   }
 }
 
@@ -266,11 +288,7 @@ function showVerifiedVersion(
       status: { state: 'idle' }
     })
   }
-  try {
-    void readHostOrcaUpdate(connectedClient(connections, hostId), hostId)
-  } catch {
-    // Not connected: the next visit reads it.
-  }
+  refreshSnapshotQuietly(connections, hostId)
 }
 
 /** Forgets a removed computer, with every server update followed through it; one under way ends. */

@@ -18,6 +18,7 @@ import { isRuntimeWslBackgroundStart, type RuntimePtySpawnState } from './spawn-
 import { localPtySpawnCwd } from '../host-env/spawn-cwd'
 import { resolvePtySpawnStartupTarget } from '../host-env/spawn-startup-target'
 import { resolvePtySpawnHostEnv } from '../host-env/spawn-host-env'
+import { droppedCodexResumeAgentCommand } from '../host-env/codex-resume'
 import {
   markRuntimeWindowsFallbackSpawn,
   takeRuntimeCodexAccountRestart
@@ -164,6 +165,9 @@ export async function prepareRuntimePtySpawn(
     expectedWslDistro: ctx.expectedWslDistro,
     codexSelectionTarget: ctx.codexSelectionTarget,
     preAdopted: Boolean(ctx.preAdoptedStablePane),
+    reattachCandidate: Boolean(
+      ctx.callerRequestedSessionId !== undefined && args.isNewSession !== true
+    ),
     isDaemonHostSpawn: ctx.isDaemonHostSpawn,
     sessionId: ctx.sessionId,
     callerNamedSession: ctx.callerRequestedSessionId !== undefined,
@@ -186,7 +190,8 @@ export async function prepareRuntimePtySpawn(
   if (hostEnv.codexResumeLaunch.droppedResumeArgv && args.launchConfig) {
     args.launchConfig = {
       ...args.launchConfig,
-      agentCommand: hostEnv.launchCommand ?? args.launchConfig.agentCommand
+      agentCommand:
+        droppedCodexResumeAgentCommand(hostEnv.codexResumeLaunch) ?? args.launchConfig.agentCommand
     }
   }
   ctx.launchCommand = hostEnv.launchCommand
@@ -197,6 +202,7 @@ export async function prepareRuntimePtySpawn(
   ctx.codexResumeHomeSelected = hostEnv.codexResumeHomeSelected
   ctx.skipCodexHomeEnv = hostEnv.skipCodexHomeEnv
   ctx.stripInheritedOrcaCodexHome = hostEnv.stripInheritedOrcaCodexHome
+  ctx.validateCodexResumeDispatch = hostEnv.validateCodexResumeDispatch
 
   return null
 }

@@ -2,6 +2,7 @@ import type { GitReviewBranchSource } from '../../../shared/git/remotes/git-revi
 import { parseRemoteProjectRefCandidate, normalizeGitLabHost } from '../projects/project-ref-parser'
 import { isUnresolvedSshHostAlias } from '../../../shared/git/remotes/git-remote-host-alias'
 import { readReviewProjectIdentity } from './review-project-identity'
+import { resolveGitLabRemoteProjectPath } from '../projects/gitlab-project-ref-resolution'
 import type { LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
 import type { ProjectRef } from '../projects/project-ref-parser'
 
@@ -31,7 +32,14 @@ export async function resolveReviewSourceProject(args: {
       }
       continue
     }
-    projects.push({ host: args.target.host, path: candidate.path })
+    projects.push(
+      resolveGitLabRemoteProjectPath(
+        { host: args.target.host, path: candidate.path },
+        url,
+        args.connectionId,
+        args.localGitOptions
+      )
+    )
   }
   for (const project of projects) {
     const key = `${project.host}\0${project.path}`

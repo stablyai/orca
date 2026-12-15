@@ -9,6 +9,8 @@ export type PairedMobileDevice = {
   usesLegacyEncryption?: boolean
   // Paired by an app from before single-use pairing codes.
   olderPairingMethod?: true
+  // Short 4x4 uppercase hex SHA-256 fingerprint of the device's Ed25519 public key.
+  keyFingerprint?: string
 }
 
 type PairedMobileDevicesSnapshot = {

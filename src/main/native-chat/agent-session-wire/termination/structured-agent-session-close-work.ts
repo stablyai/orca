@@ -1,5 +1,9 @@
 import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
-import type { JournalSqlReads } from '../../agent-session-journal/journal-sql-reads'
+import {
+  journalSqlReads,
+  personSentAfter,
+  type JournalSqlReads
+} from '../../agent-session-journal/journal-sql-reads'
 import { copyJournalCurrentWorkAuthority } from '../../agent-session-journal/journal-observer-read'
 import { journalSqlWorkAnswerIsCurrent } from '../../agent-session-journal/journal-sql-work-answer'
 import { captureHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
@@ -20,7 +24,8 @@ export type StructuredAgentSessionCloseWork = {
 export async function admitClosingStructuredAgentSession(
   host: StructuredAgentSessionConversationLifetimeHost,
   sessionId: string,
-  admit: (work: StructuredAgentSessionCloseWork) => boolean
+  admit: (work: StructuredAgentSessionCloseWork) => boolean,
+  keepPersonInputAfter?: number
 ): Promise<void> {
   const session = host.sessions.get(sessionId)
   const child = session?.child
@@ -38,15 +43,39 @@ export async function admitClosingStructuredAgentSession(
       () => admit({ sessionId: current() ? sessionId : null, state }) && current()
     )
   if (!session) {
-    const record = deps.store.getConversation(sessionId)
-    finish(
-      !ownedWork() &&
+    const stillUnloadedAndIdle = () => {
+      const record = deps.store.getConversation(sessionId)
+      return (
+        current() &&
+        !ownedWork() &&
         !runtimeState.hasPendingIngress(sessionId) &&
         record?.ownerObservation.claimStatus === 'released' &&
         !structuredAgentSessionOwnerUnverifiable({ record, child: null })
-        ? 'idle'
-        : 'unknown'
-    )
+      )
+    }
+    let state: StructuredAgentSessionCloseWork['state'] = 'unknown'
+    if (stillUnloadedAndIdle()) {
+      try {
+        // Checked inside the close admission: an earlier check can miss a whole person turn that
+        // arrived and ended while this close waited for its lane.
+        const newer =
+          keepPersonInputAfter !== undefined &&
+          (await personSentAfter(
+            journalSqlReads(deps.journalDatabase.readers, sessionId),
+            keepPersonInputAfter
+          ))
+        if (stillUnloadedAndIdle()) {
+          state = newer ? 'busy' : 'idle'
+        }
+      } catch (error) {
+        deps.logger.warn('reading person sends before automatic chat close failed', {
+          scope: 'automatic-chat-close',
+          sessionId,
+          error
+        })
+      }
+    }
+    finish(state)
     return
   }
   const journal = session.journal
@@ -77,6 +106,8 @@ export async function admitClosingStructuredAgentSession(
         if (busy) {
           state = 'busy'
         } else if (
+          (keepPersonInputAfter !== undefined &&
+            (await personSentAfter(reads, keepPersonInputAfter))) ||
           (await reads.input({ kind: 'recoverable-submissions' })).submissions.some(
             isQueuedAgentJournalSubmission
           )

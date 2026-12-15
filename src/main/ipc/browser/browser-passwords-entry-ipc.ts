@@ -182,7 +182,7 @@ export function registerBrowserPasswordsEntryHandlers(ipc: IpcHandleRegistrar = 
     'browserPasswords:removeNever',
     (event, raw): boolean => {
       const request = readBrowserPasswordsVaultRequest(event, raw)
-      const origin = request ? toBrowserPasswordOrigin(text(request.args.origin)) : null
+      const origin = request ? text(request.args.origin) : ''
       return Boolean(request && origin && request.vault.removeNever(origin).ok)
     },
     ipc

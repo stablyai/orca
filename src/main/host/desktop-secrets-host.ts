@@ -61,12 +61,14 @@ export function createDesktopSecretsHost(
     async status(): Promise<DesktopSecretsStatus> {
       const encryptionAvailable = await deps.isAsyncEncryptionAvailable()
       const assessment = deps.assessSecretProtection()
+      const electronSyncAvailable = assessment.level !== 'unavailable'
       const mockKeychain = deps.isMockKeychain()
       if (!encryptionAvailable) {
         const gap =
           assessment.gap ?? 'The OS keychain is unavailable, so secrets are stored unencrypted.'
         return {
           encryptionAvailable: false,
+          electronSyncAvailable,
           protectionGap: gap,
           sealing: { kind: 'none', reason: gap },
           mockKeychain
@@ -75,6 +77,7 @@ export function createDesktopSecretsHost(
       const gap = assessment.gap
       return {
         encryptionAvailable: true,
+        electronSyncAvailable,
         protectionGap: gap,
         sealing: gap === null ? { kind: 'os-keychain' } : { kind: 'none', reason: gap },
         mockKeychain
@@ -82,12 +85,19 @@ export function createDesktopSecretsHost(
     },
 
     async seal(params: unknown): Promise<DesktopSecretsSealResult> {
-      const { plaintext } = DesktopSecretsSealParamsSchema.parse(params)
-      if (!(await deps.isAsyncEncryptionAvailable())) {
+      const { plaintext, format } = DesktopSecretsSealParamsSchema.parse(params)
+      const electronSync = format === 'electron-sync'
+      if (
+        !(electronSync
+          ? guardedSafeStorage.isEncryptionAvailable()
+          : await deps.isAsyncEncryptionAvailable())
+      ) {
         throw new Error('secrets_unavailable: encryption is unavailable')
       }
       try {
-        const sealed = await deps.encryptStringAsync(plaintext)
+        const sealed = electronSync
+          ? guardedSafeStorage.encryptString(plaintext)
+          : await deps.encryptStringAsync(plaintext)
         if (sealed.length === 0) {
           throw new Error('secrets_seal_failed')
         }
@@ -101,12 +111,20 @@ export function createDesktopSecretsHost(
     },
 
     async unseal(params: unknown): Promise<DesktopSecretsUnsealResult> {
-      const { ciphertext } = DesktopSecretsUnsealParamsSchema.parse(params)
-      if (!(await deps.isAsyncEncryptionAvailable())) {
+      const { ciphertext, format } = DesktopSecretsUnsealParamsSchema.parse(params)
+      const electronSync = format === 'electron-sync'
+      if (
+        !(electronSync
+          ? guardedSafeStorage.isEncryptionAvailable()
+          : await deps.isAsyncEncryptionAvailable())
+      ) {
         throw new Error('secrets_unavailable: encryption is unavailable')
       }
       const cipher = decodeBase64Ciphertext(ciphertext)
       try {
+        if (electronSync) {
+          return { plaintext: guardedSafeStorage.decryptString(cipher), shouldReEncrypt: false }
+        }
         const opened = await deps.decryptStringAsync(cipher)
         return {
           plaintext: opened.result,

@@ -5,15 +5,13 @@ import {
 import { bundledSkillSetupActionLabel } from '../../../skills/setup/bundled-skill-setup-copy'
 import { useOnboardingSkillRuntime } from '@/hooks/skills/runtime/use-onboarding-skill-runtime'
 import { FeatureSetupInlineTerminal } from '../../../onboarding/FeatureSetupInlineTerminal'
-import { buildAgentFeatureSkillInstallCommand } from '@/lib/skills/installation/agent-feature-install-commands'
-import { buildSkillCommandForRuntime } from '../../../../lib/skills/runtime/skill-runtime-command'
+import { copyWslCapabilitySkillCommand } from './copy-wsl-capability-skill-command'
 import type { OnboardingFeatureSetupRuntimeContext } from '../../../onboarding/onboarding-feature-setup-runtime'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Download, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '@/store/index'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../../shared/orca-profiles/orca-cloud-team-policy'
 import { AgentCapabilityStatusNote, AgentCapabilityStatusPill } from './AgentCapabilityStatusBadges'
@@ -46,6 +44,7 @@ import { capabilitiesSetupBusyLabel, capabilityToggleLabel } from './agent-capab
 import { AGENT_CAPABILITY_SETUP_ROWS } from './agent-capability-setup-rows'
 import { track } from '@/diagnostics/telemetry/telemetry'
 import { useSettledInstallButtonAction } from './use-settled-install-button-action'
+import { appStoreActions } from '@/store/actions'
 
 type AgentCapabilitiesSetupActionProps = {
   onOrchestrationSkillInstalledChange: (installed: boolean) => void
@@ -85,7 +84,7 @@ function AgentCapabilitiesSetupForRuntime(
     [browserUseBlocked, computerUseBlocked, requestedSetup]
   )
   const [setupBusyLabel, setSetupBusyLabel] = useState<string | null>(null)
-  const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const activeRuntime = props.runtime
   const [wslSetup, setWslSetup] = useState<{
     command: string
@@ -160,10 +159,13 @@ function AgentCapabilitiesSetupForRuntime(
       }
       // COMPAT(wsl-bridge): removed when WSL runs as an orcad host.
       if (legacyWsl) {
-        const command = buildAgentFeatureSkillInstallCommand(result.skillNames)
-        await window.api.ui.writeClipboardText(
-          buildSkillCommandForRuntime(command, activeRuntime.agentRuntime)
+        const command = await copyWslCapabilitySkillCommand(
+          result.skillNames,
+          activeRuntime.agentRuntime
         )
+        if (command === null) {
+          return
+        }
         setWslSetup({ command, runtime: activeRuntime, selection: featureSetup })
         return
       }

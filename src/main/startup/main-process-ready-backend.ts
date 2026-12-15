@@ -1,4 +1,6 @@
 import { app, session, type BrowserWindow } from 'electron'
+import { AGENT_STATUS_BACKEND_READY } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { PR_REFRESH_BACKEND_READY } from '../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 import { BackendSupervisor } from '../backend-desktop/backend-supervisor'
 import { initializeBrowserClientHostId } from '../browser/client-hosts/lifecycle/browser-client-host-id'
 import {
@@ -15,18 +17,23 @@ import { registerLazyDocPreviewGrantHandlers } from '../ipc/register-lazy-doc-pr
 import { createBackendCoreIpcForwarder } from '../ipc/runtime-client/backend-core-ipc-forwarding'
 import { createBackendRuntimeForwarder } from '../ipc/runtime-client/backend-runtime-forwarding'
 import { createBackendTerminalForwarder } from '../ipc/runtime-client/backend-terminal-forwarding'
+import { sendToAllFullWindows } from '../window/app-window-routing'
 import { configureMacMenuDeadKeyGuard } from '../menu/macos-menu-dead-key'
+import { createBackendJiraImageReader } from '../jira/attachments/backend-image-reader'
 import { handleElectronProxyLogin } from '../network/electron-proxy-credentials'
 import { installElectronProxyRequestGuard } from '../network/electron-proxy-request-guard'
 import { applyElectronProxySettings } from '../network/proxy-settings'
 import { ensureActiveOrcaProfile } from '../orca-profiles/profile-index-store'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import * as activation from '../window/activation/foreground-activation-policy'
+import { mainWindow } from '../window/app-window-registry'
 import { logStartupMilestone } from './diagnostics/startup-diagnostics'
 import { updateGpuAccelerationAboutPanel } from './gpu-recovery/gpu-lifecycle'
 import { mainProcessState as state } from './main-process-state'
+import { clearClosedMainEffectDelegateState } from './main-window/closed-main-effect-delegate'
 import { initializeMainProcessI18nAndMenu } from './main-window/main-process-i18n-menu'
 import { installPreviewProtocolHandlers } from './preview-protocol-handlers'
+import { shouldLoadRealtimeSchedulingGuard } from './linux-runtime/linux-rttime-limit'
 import type { MainProcessRuntimeLaunchOptions } from './runtime-startup/main-process-runtime-launch'
 
 /**
@@ -94,7 +101,6 @@ export async function initializeBackendOwnedMainProcessReady(
     () => console.warn('[proxy] Failed to apply network proxy settings')
   )
   setBrowserNetworkProxySettingsResolver(() => nativeSettings.getSettings())
-  installPreviewProtocolHandlers()
   registerLazyDocPreviewGrantHandlers()
   browserSiteDisplayController.followZoomSettings(nativeSettings)
   browserManager.setSiteDisplayController(browserSiteDisplayController)
@@ -108,13 +114,19 @@ export async function initializeBackendOwnedMainProcessReady(
         : Promise.reject(new Error('Runtime control handler is not registered.'))
   })
   state.backend = backend
-  const forwarder = createBackendRuntimeForwarder(backend)
+  const jiraImages = createBackendJiraImageReader({
+    callRuntimeControl: backend.callRuntimeControl,
+    getIncarnation: () => backend.getConnectionState().incarnation
+  })
+  installPreviewProtocolHandlers(jiraImages.read)
+  const forwarder = createBackendRuntimeForwarder(backend, jiraImages.recordGrants)
   const coreIpcForwarder = createBackendCoreIpcForwarder(backend, {
     trackSender: (sender) => forwarder.trackSender(sender),
+    getBackendIncarnation: () => backend.getConnectionState().incarnation,
     noteAiVaultScanProgress: (scanKey, active) => forwarder.noteAiVaultScanProgress(scanKey, active)
   })
   const terminalForwarder = createBackendTerminalForwarder(backend, {
-    getMainWindow: () => state.mainWindow ?? undefined,
+    getMainWindow: () => mainWindow() ?? undefined,
     trackSender: (sender) => forwarder.trackSender(sender)
   })
   handleRuntimeControl = forwarder.handleRuntimeControl
@@ -130,10 +142,18 @@ export async function initializeBackendOwnedMainProcessReady(
   const unsubscribeBackendState = backend.onConnectionStateChanged((next) => {
     if (!next.connected) {
       forwarder.clearActiveAiVaultScanProgress()
+      forwarder.advancePRRefreshSequenceEpoch()
+      clearClosedMainEffectDelegateState()
+      state.agentAwakeService?.setStatuses([])
+    } else if (next.incarnation) {
+      clearClosedMainEffectDelegateState()
+      sendToAllFullWindows(PR_REFRESH_BACKEND_READY, next.incarnation)
+      sendToAllFullWindows(AGENT_STATUS_BACKEND_READY, next.incarnation)
     }
   })
   app.on('browser-window-focus', onAiVaultWindowFocus)
   app.once('will-quit', () => {
+    jiraImages.clear()
     unsubscribeBackendState()
     app.off('browser-window-focus', onAiVaultWindowFocus)
     terminalForwarder.dispose()
@@ -141,7 +161,7 @@ export async function initializeBackendOwnedMainProcessReady(
     forwarder.dispose()
   })
   app.on('activate', options.handleMacAppActivation)
-  if (process.platform === 'linux') {
+  if (process.platform === 'linux' && (await shouldLoadRealtimeSchedulingGuard())) {
     const { refuseRealtimeSchedulingUnderZeroRtTime } =
       await import('./linux-runtime/linux-realtime-scheduling-guard')
     await refuseRealtimeSchedulingUnderZeroRtTime()

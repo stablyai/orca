@@ -1,6 +1,15 @@
 import type { Bot, BotAgent } from '../../shared/bot-types'
 import { botOnSetup } from '../../shared/bots/bot-agent-setup'
-import { botHome, withBotHome, type BotHomeOf } from '../../shared/bots/bot-home-of'
+import type { BotLaunch } from '../../shared/bots/bot-launch'
+import {
+  botHome,
+  botHomeAgent,
+  botHomes,
+  withBotHome,
+  withUnrecordedBotHomeAgents,
+  type BotHomeOf,
+  type BotHomePointer
+} from '../../shared/bots/bot-home-of'
 import type { BotHostUpdates } from '../../shared/rpc-contract/bots-params'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { readBotHomePicture } from './bot-avatar-revision'
@@ -51,24 +60,6 @@ export async function persistBotStore(store: BotStore): Promise<void> {
   await store.flushPendingOrThrowAsync?.({ drainToStableGeneration: false })
 }
 
-export async function saveBotChatSession(
-  store: BotStore,
-  botId: string,
-  chatSessionId: string
-): Promise<Bot> {
-  const bot = requireStoredBot(store, botId)
-  const next = { ...bot, chatSessionId, updatedAt: Date.now() }
-  store.saveBot(next)
-  // Recovery must find the same Home when its kickoff outlived a lost reply or restart.
-  if (bot.remoteOfferKickoff && bot.firstRun) {
-    await persistBotStore(store).catch((error: unknown) => {
-      store.saveBot(bot)
-      throw error
-    })
-  }
-  return next
-}
-
 function isBotStore(store: RuntimeStore | null): store is RuntimeStore & BotStore {
   return Boolean(
     store?.getBots &&
@@ -88,31 +79,66 @@ export function requireBotStore(store: RuntimeStore | null): BotStore {
   return store
 }
 
+export type BotHomeAgentUpdate = BotAgent | { agent: BotAgent; launch?: BotLaunch | null }
+
 export async function saveBotHomeChange(
   deps: { filesystem: BotHomeFilesystem; botsRoot: () => string },
   store: BotStore,
   botId: string,
   of: BotHomeOf,
-  sessionId: string,
-  agent?: BotAgent
+  { followedMode, onlyIfSameHomeRoot, ...pointer }: BotHomeSave,
+  agentUpdate?: BotHomeAgentUpdate
 ): Promise<{ previous: Bot; next: Bot }> {
+  const agent = typeof agentUpdate === 'string' ? agentUpdate : agentUpdate?.agent
+  const launch = typeof agentUpdate === 'object' ? agentUpdate.launch : undefined
   const bot = requireStoredBot(store, botId)
   const previousHome = botHome(bot, of)
+  const previousHomeAgent = botHomeAgent(bot, of)
+  const homeAgentChanged = previousHomeAgent !== undefined && previousHomeAgent !== pointer.agent
+  if (
+    onlyIfSameHomeRoot &&
+    (!previousHome || onlyIfSameHomeRoot(previousHome) !== onlyIfSameHomeRoot(pointer.sessionId))
+  ) {
+    return { previous: bot, next: bot }
+  }
   const agentChanged = of === 'owner' && agent !== undefined && agent !== bot.agent
-  const home = agentChanged ? await readBotHomePicture(deps, bot) : null
+  const launchChanged = of === 'owner' && launch !== undefined
+  const home = agentChanged || launchChanged ? await readBotHomePicture(deps, bot) : null
   const base = home ? home.bot : bot
-  const updatedBot = agentChanged ? botOnSetup(base, { agent }) : base
+  let updatedBot = agentChanged
+    ? botOnSetup(withUnrecordedBotHomeAgents(base, base.agent), {
+        agent,
+        ...(launch ? { launch } : {})
+      })
+    : base
+  if (!agentChanged && launchChanged) {
+    const { launch: _old, ...rest } = updatedBot
+    updatedBot = launch ? { ...rest, launch } : rest
+  }
+  const now = Date.now()
+  const placed = { ...updatedBot, ...withBotHome(updatedBot, of, pointer, now) }
   const next: Bot = {
-    ...updatedBot,
-    ...withBotHome(updatedBot, of, sessionId),
-    updatedAt: Date.now()
+    ...placed,
+    homePermissionFollowed: homesFollowed(
+      placed,
+      placed.permissionMode || previousHome === pointer.sessionId
+        ? undefined
+        : { entries: { [pointer.sessionId]: followedMode ?? null } }
+    ),
+    updatedAt: now
   }
   if (home?.known) {
     await writeBotHome(deps.filesystem, botHomeFolder(next, deps.botsRoot()), next)
   }
   store.saveBot(next)
   // Recovery and Run handover require any new or replacement Home pointer to be durable on disk first.
-  if ((bot.remoteOfferKickoff && bot.firstRun) || previousHome !== sessionId || agentChanged) {
+  if (
+    (bot.remoteOfferKickoff && bot.firstRun) ||
+    previousHome !== pointer.sessionId ||
+    homeAgentChanged ||
+    agentChanged ||
+    launchChanged
+  ) {
     await persistBotStore(store).catch(async (error: unknown) => {
       store.saveBot(bot)
       if (home?.known) {
@@ -127,6 +153,71 @@ export async function saveBotHomeChange(
   return { previous: bot, next }
 }
 
+type BotHomeFollowEntry = NonNullable<Bot['homePermissionFollowed']>[string]
+
+/** A Home pointer to save, with the entry a Default bot's new Home starts with. */
+export type BotHomeSave = BotHomePointer & {
+  followedMode?: BotHomeFollowEntry
+  onlyIfSameHomeRoot?: (sessionId: string) => string
+}
+
+/** Per-Home entry changes (null removes one); `replace` starts from none. */
+export type BotHomeFollowChanges = {
+  replace?: true
+  entries: Record<string, BotHomeFollowEntry | null>
+}
+
+/** The bot's per-Home follow entries after `changes`, kept to its current Homes. */
+export function homesFollowed(
+  bot: Bot,
+  changes?: BotHomeFollowChanges
+): Bot['homePermissionFollowed'] {
+  const entries = changes?.replace ? {} : { ...bot.homePermissionFollowed }
+  for (const [sessionId, entry] of Object.entries(changes?.entries ?? {})) {
+    // Only a reset to Default undoes a pick; a pass's change comes from an older read.
+    if (!changes?.replace && entries[sessionId] === 'picked') {
+      continue
+    }
+    if (entry) {
+      entries[sessionId] = entry
+    } else {
+      delete entries[sessionId]
+    }
+  }
+  const homes = new Set(botHomes(bot).map((home) => home.sessionId))
+  const kept = Object.entries(entries).filter(([sessionId]) => homes.has(sessionId))
+  return kept.length > 0 ? Object.fromEntries(kept) : undefined
+}
+
+/** Applies each bot's follow-entry changes in one save, under the controller's write order. */
+export function saveHomePermissionFollowed(
+  deps: {
+    getStore: () => RuntimeStore | null
+    notifyBotsWritten: (catalogChanged: boolean) => void
+  },
+  changesByBot: ReadonlyMap<string, BotHomeFollowChanges>
+): void {
+  const store = requireBotStore(deps.getStore())
+  const pending = new Map(changesByBot)
+  const changed: Bot[] = []
+  const now = Date.now()
+  for (const bot of store.getBots()) {
+    const changes = pending.get(bot.id)
+    if (!changes) {
+      continue
+    }
+    pending.delete(bot.id)
+    const next = homesFollowed(bot, changes)
+    if (JSON.stringify(next) !== JSON.stringify(bot.homePermissionFollowed)) {
+      changed.push({ ...bot, homePermissionFollowed: next, updatedAt: now })
+    }
+  }
+  if (changed.length > 0) {
+    store.saveBot(...changed)
+    deps.notifyBotsWritten(false)
+  }
+}
+
 export function requireStoredBot(store: BotStore, botId: string, includePending = false): Bot {
   const bots = (includePending && store.getBotsIncludingPending?.()) || store.getBots()
   const bot = bots.find((entry) => entry.id === botId)
@@ -134,4 +225,19 @@ export function requireStoredBot(store: BotStore, botId: string, includePending 
     throw new Error('bot_not_found')
   }
   return bot
+}
+
+export function findBotDeleteWorkspace(
+  store: BotStore,
+  bot: Bot,
+  folderPath: string,
+  includePending: boolean
+) {
+  const workspaces = store.getFolderWorkspaces()
+  return (
+    workspaces.find((entry) => entry.id === bot.folderWorkspaceId) ??
+    (includePending && bot.folderWorkspaceId === bot.id
+      ? workspaces.find((entry) => !entry.connectionId && entry.folderPath === folderPath)
+      : undefined)
+  )
 }

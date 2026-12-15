@@ -19,6 +19,7 @@ import { subscribeModelMenuInvalidation } from '@/runtime/native-chat/model-cata
 import { parseStructuredLaunchSeedOptions } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { isAgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
+import type { StructuredAgentCreateSupportReply } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-create-support-reply'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
 export function agentPickerModelCatalogReads(
@@ -70,6 +71,13 @@ export function agentPickerModelCatalogReads(
                   selectedModel &&
                   usesModelSpecificAcpEfforts(entry.agent)
                     ? { selectedModel }
+                    : {}),
+                  ...(relist &&
+                  (await structuredAgentSessionHostSupports(
+                    target,
+                    AGENT_SESSION_MODEL_CATALOG_RELIST_RUNTIME_CAPABILITY
+                  ))
+                    ? { relist: true }
                     : {})
                 },
                 waitForListing,
@@ -94,16 +102,14 @@ export async function readAgentPickerLaunchSupport(
   if (!selector || !target) {
     return undefined
   }
-  const support = await callStructuredAgentSession<{ seedOptions?: Record<string, string> }>(
-    target,
-    'agentSession.createSupport',
-    { worktree: selector, agent }
-  )
-  const parsed = parseStructuredLaunchSeedOptions(support?.seedOptions)
-  if (!parsed) {
+  const support = await callStructuredAgentSession<
+    StructuredAgentCreateSupportReply & { seedOptions?: unknown }
+  >(target, 'agentSession.createSupport', { worktree: selector, agent })
+  if (!support.supported) {
     return undefined
   }
-  const { model, permissionMode, ...options } = parsed
+  const { model, permissionMode, ...options } =
+    parseStructuredLaunchSeedOptions(support.seedOptions) ?? {}
   return {
     ...(model ? { model } : {}),
     options,

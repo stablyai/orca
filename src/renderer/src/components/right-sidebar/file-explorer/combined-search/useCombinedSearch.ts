@@ -1,6 +1,6 @@
 import type React from 'react'
 import { useCallback, useMemo, useRef } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ConfirmationDialogContextValue } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import {
   COMBINED_SEARCH_LISTBOX_ID,
@@ -22,6 +22,7 @@ import { getCombinedSearchAnnouncement } from './combined-search-announcement'
 import { useOpenSearchMatch } from './use-open-search-match'
 import { useFileSearchReplace } from './useFileSearchReplace'
 import type { NameMatch, NameMatchResults } from './name-match-results'
+import { appStoreActions } from '@/store/actions'
 
 const EMPTY_COLLAPSED_FILES = new Set<string>()
 // Results computed under the previous options must not stay clickable while the rerun debounces.
@@ -74,8 +75,8 @@ export function useCombinedSearch({
   replace: CombinedSearchReplaceState
   results: CombinedSearchResultsState
 } {
-  const searchState = useAppStore((s) =>
-    activeWorktreeId ? s.fileSearchStateByWorktree[activeWorktreeId] : null
+  const searchState = useAppStoreKey('fileSearchStateByWorktree', (fileSearchStateByWorktree) =>
+    activeWorktreeId ? fileSearchStateByWorktree[activeWorktreeId] : null
   )
   const caseSensitive = searchState?.caseSensitive ?? false
   const wholeWord = searchState?.wholeWord ?? false
@@ -87,8 +88,8 @@ export function useCombinedSearch({
   const focusRequestId = searchState?.focusRequestId
   const searchRevision = searchState?.searchRevision
 
-  const updateFileSearchState = useAppStore((s) => s.updateFileSearchState)
-  const toggleFileSearchCollapsedFile = useAppStore((s) => s.toggleFileSearchCollapsedFile)
+  const updateFileSearchState = appStoreActions.updateFileSearchState
+  const toggleFileSearchCollapsedFile = appStoreActions.toggleFileSearchCollapsedFile
 
   const inputRef = useRef<HTMLInputElement>(null)
   const includeInputRef = useRef<HTMLInputElement>(null)

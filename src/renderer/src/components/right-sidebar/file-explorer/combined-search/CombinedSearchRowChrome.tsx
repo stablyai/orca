@@ -9,6 +9,7 @@ import {
   ContextMenuItem,
   ContextMenuTrigger
 } from '@/components/ui/context-menu'
+import { preventSecondaryMenuSelection } from '@/components/ui/prevent-secondary-menu-selection'
 import { previewLineReplacement } from '../content-search/search-replace-text'
 import type { SearchMatch } from '../../../../../../shared/file-search/code-search-types'
 import type { SearchResultsReplaceProps } from './useFileSearchReplace'
@@ -81,7 +82,7 @@ export function CopyPathMenu({
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
-      <ContextMenuContent>
+      <ContextMenuContent onPointerUpCapture={preventSecondaryMenuSelection}>
         <ContextMenuItem onClick={() => window.api.ui.writeClipboardText(copyValue)}>
           <Copy className="size-3.5" />
           {label}

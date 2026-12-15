@@ -28,6 +28,7 @@ const WorktreeCard = React.memo(function WorktreeCard({
   hideRepoBadge,
   hostContextLabel,
   showProjectName,
+  showProjectNameBadge,
   compactLine = false,
   lineOwnerHostId,
   lineNote,
@@ -37,7 +38,7 @@ const WorktreeCard = React.memo(function WorktreeCard({
   contentIndent = 0,
   flushSurface = false,
   lineageChildCount = 0,
-  lineageChildWorktreeIds,
+  lineageChildRefs,
   lineageCollapsed = false,
   lineageDescendantIdentities,
   lineageChildren,
@@ -45,7 +46,9 @@ const WorktreeCard = React.memo(function WorktreeCard({
   onLineageToggle,
   isLineageDropTarget = false,
   affiliateListMode = false,
-  statusPrDisplay = null
+  statusPrDisplay = null,
+  windowMarkerLabel = null,
+  windowMarkerOwnerKey = null
 }: WorktreeCardProps): React.JSX.Element {
   const card = useWorktreeCardController({
     worktree,
@@ -69,6 +72,7 @@ const WorktreeCard = React.memo(function WorktreeCard({
     hideRepoBadge,
     hostContextLabel,
     showProjectName,
+    showProjectNameBadge,
     compactLine,
     lineOwnerHostId,
     lineNote,
@@ -78,7 +82,7 @@ const WorktreeCard = React.memo(function WorktreeCard({
     contentIndent,
     flushSurface,
     lineageChildCount,
-    lineageChildWorktreeIds,
+    lineageChildRefs,
     lineageCollapsed,
     lineageDescendantIdentities,
     lineageChildren,
@@ -86,7 +90,9 @@ const WorktreeCard = React.memo(function WorktreeCard({
     onLineageToggle,
     isLineageDropTarget,
     affiliateListMode,
-    statusPrDisplay
+    statusPrDisplay,
+    windowMarkerLabel,
+    windowMarkerOwnerKey
   })
 
   return <WorktreeCardSurface card={card} />

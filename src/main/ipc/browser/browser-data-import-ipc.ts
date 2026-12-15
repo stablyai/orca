@@ -4,6 +4,7 @@ import type {
   BrowserDataImportRequest,
   BrowserDataImportResult
 } from '../../../shared/browser/import/browser-data-import-types'
+import { parseCookieImportSites } from '../../../shared/browser/cookies/cookie-import-sites'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 
 async function isRegisteredSshTarget(targetId: string): Promise<boolean> {
@@ -68,6 +69,11 @@ export function registerBrowserDataImportHandlers(ipc: IpcHandleRegistrar = ipcM
         return { ok: false, reason: 'Select at least one data category to import.' }
       }
 
+      const sites = parseCookieImportSites(args.sites)
+      if (!sites.ok) {
+        return { ok: false, reason: sites.reason }
+      }
+
       const controller = new AbortController()
       const abort = (): void => controller.abort()
       event.sender.once('destroyed', abort)
@@ -81,7 +87,8 @@ export function registerBrowserDataImportHandlers(ipc: IpcHandleRegistrar = ipcM
             browserFamily: args.browserFamily,
             browserProfile: args.browserProfile,
             sshTargetId: args.sshTargetId,
-            categories
+            categories,
+            ...(sites.sites ? { sites: sites.sites } : {})
           },
           {
             renderer: event.sender,

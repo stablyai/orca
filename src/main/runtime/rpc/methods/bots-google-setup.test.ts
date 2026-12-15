@@ -26,6 +26,7 @@ const state = vi.hoisted(
     homes: unknown[]
     accounts: GoogleAccountView[]
     cards: string[]
+    rewritten: string[]
     duringCheck: (() => void) | null
   } => ({
     runs: null,
@@ -35,6 +36,7 @@ const state = vi.hoisted(
     homes: [],
     accounts: [],
     cards: [],
+    rewritten: [],
     duringCheck: null
   })
 )
@@ -82,7 +84,12 @@ vi.mock('../../../google/google-setup-chat-cards', async (importOriginal) => {
       state.cards.push(...due.map((ref) => ref.card))
       return due
     },
-    rewriteGoogleSetupWaitingCard: () => {}
+    rewriteGoogleSetupWaitingCard: (
+      ...[, run]: Parameters<typeof real.rewriteGoogleSetupWaitingCard>
+    ) => {
+      const card = real.googleSetupWaitingCard(run)
+      state.rewritten.push(card?.card ?? 'none')
+    }
   }
 })
 vi.mock('../../../bots/bot-chat-session', () => ({
@@ -136,6 +143,7 @@ beforeEach(() => {
   state.duringCheck = null
   state.accounts = []
   state.cards = []
+  state.rewritten = []
 })
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
@@ -254,6 +262,44 @@ describe('bots.googleSetup.start from Orca with newApp', () => {
     const again = await start.handler({ botId: BOT.id, from: 'settings', newApp: true }, context)
     expect(again.run).toEqual(first.run)
     expect(state.lines).toHaveLength(1)
+  })
+})
+
+describe('a path the owner has not picked yet', () => {
+  it("refuses the bot's Do it for me and puts the path card back at the bottom", async () => {
+    await start.handler({ botId: BOT.id, from: 'add-connector' }, context)
+    await expect(
+      write.handler(
+        { botToken: 't', change: { action: 'answer', card: 'path', values: ['do-it-for-me'] } },
+        context
+      )
+    ).rejects.toThrow(
+      "pick it on the Google setup card in the Home Chat where the setup's cards are"
+    )
+    expect(runs.get(BOT.id)).toMatchObject({ mode: 'unchosen', answers: {} })
+    expect(state.rewritten).toEqual(['path'])
+  })
+
+  it("refuses the bot's typed import and puts the path card back at the bottom", async () => {
+    await start.handler({ botId: BOT.id, from: 'add-connector' }, context)
+    await expect(
+      write.handler(
+        { botToken: 't', change: { action: 'answer', card: 'path', values: ['import'] } },
+        context
+      )
+    ).rejects.toThrow('Only your owner imports a setup file or stops the setup.')
+    expect(state.rewritten).toEqual(['path'])
+  })
+
+  it("posts no card for the bot's own mistake", async () => {
+    await start.handler({ botId: BOT.id, from: 'add-connector' }, context)
+    await expect(
+      write.handler(
+        { botToken: 't', change: { action: 'answer', card: 'path', values: ['typo'] } },
+        context
+      )
+    ).rejects.toThrow('Choose do-it-for-me, guide-here or guide-browser.')
+    expect(state.rewritten).toEqual([])
   })
 })
 
@@ -460,6 +506,26 @@ describe('a step handed to the owner that they finished outside its card', () =>
       state: 'running',
       steps: { publish: { status: 'needs-user' } }
     })
+  })
+
+  it("puts the missed key's recovery at the bottom when the bot marks the owner's key step done", async () => {
+    // Guide me in my browser: the key step is the owner's, and this new app's key never reached Orca.
+    saveStuckRun(
+      {
+        publish: { status: 'done', by: 'user', at: 3 },
+        client: { status: 'active', at: 4 },
+        connect: undefined
+      },
+      { newApp: true, startedAt: 2 }
+    )
+    await expect(
+      write.handler(
+        { botToken: 't', change: { action: 'step', step: 'client', status: 'done' } },
+        context
+      )
+    ).rejects.toThrow('Import a key file')
+    expect(runs.get(BOT.id)?.keyMissed).toBeDefined()
+    expect(state.rewritten).toEqual(['progress'])
   })
 
   it('never lets the bot record it', () => {

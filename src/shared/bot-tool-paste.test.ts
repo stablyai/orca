@@ -25,6 +25,27 @@ describe('parseMcpServersPaste', () => {
     ])
   })
 
+  it("reads Cline's and Python clients' streamable HTTP entries as Cline's docs write them", () => {
+    expect(
+      paste(`{
+        "mcpServers": {
+          "linear": {
+            "type": "streamableHttp",
+            "url": "https://mcp.linear.app/mcp",
+            "headers": { "X-Team": "a" },
+            "disabled": false,
+            "autoApprove": ["list_issues"],
+            "timeout": 60
+          },
+          "docs": { "transport": "streamable_http", "url": "https://docs.example.com/mcp" }
+        }
+      }`)
+    ).toEqual([
+      { name: 'linear', url: 'https://mcp.linear.app/mcp', headers: { 'X-Team': 'a' } },
+      { name: 'docs', url: 'https://docs.example.com/mcp' }
+    ])
+  })
+
   it('reads a copied entry fragment and a bare entry', () => {
     expect(paste('"my.server": { "httpUrl": "https://mcp.example.com/mcp" }')).toEqual([
       { name: 'my-server', url: 'https://mcp.example.com/mcp' }
@@ -215,5 +236,28 @@ describe('parseBotToolPaste', () => {
       command: 'uvx',
       args: ['docs-mcp']
     })
+  })
+
+  it('joins backslash-continued start commands while still rejecting multi-line pastes', () => {
+    expect(parseBotToolPaste('FOO=1 npx -y \\\n  @scope/server-postgres', 'darwin')).toEqual({
+      name: 'postgres',
+      command: 'npx',
+      args: ['-y', '@scope/server-postgres'],
+      env: { FOO: '1' }
+    })
+    expect(parseBotToolPaste('npx -y \\\r\n  @scope/server-postgres', 'win32')).toEqual({
+      name: 'postgres',
+      command: 'npx',
+      args: ['-y', '@scope/server-postgres']
+    })
+    expect(() =>
+      parseBotToolPaste('npx -y @scope/server-postgres\nnpx -y @scope/server-github', 'darwin')
+    ).toThrow('balanced quotes')
+    expect(() =>
+      parseBotToolPaste('npx -y @scope/server-postgres\rnpx -y @scope/server-github', 'darwin')
+    ).toThrow('balanced quotes')
+    expect(() =>
+      parseBotToolPaste('claude mcp add a node x\rclaude mcp add b node y', 'darwin')
+    ).toThrow('balanced quotes')
   })
 })

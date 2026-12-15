@@ -38,7 +38,7 @@ export type StructuredAgentSessionReadOwner = {
   dispose: () => void
   getSnapshot: () => StructuredAgentSessionReadSnapshot
   loadOlder: StructuredAgentSessionLoadOlder
-  retainHistory: () => () => void
+  retainHistory: () => (keepLoaded?: boolean) => void
   trimHistory: () => void
   subscribe: (listener: () => void) => () => void
   subscribeCommandsChanged: (listener: () => void) => () => void
@@ -63,4 +63,6 @@ export type StructuredAgentSessionReadEffects = {
 export type StructuredAgentSessionReplyTextInterest = {
   shown: () => boolean
   subscribe: (changed: () => void) => () => void
+  /** Calls `refresh` when a shown transcript view returns while the read is already active. */
+  subscribeRefresh?: (refresh: () => void) => () => void
 }
