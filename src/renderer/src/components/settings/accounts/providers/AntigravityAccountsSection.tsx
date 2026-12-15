@@ -252,6 +252,7 @@ export function AntigravityAccountsSection({
       : 'idle'
   // A sign-in signs in the host's agy, not a WSL distro's; a hidden window reads once shown again.
   useOnLaterChange(chats && shown ? endedFlow : null, reread)
+  useOnLaterChange(chats && shown ? signIn.auth : null, reread)
   useOnLaterChange(accountSwitchingEnabled ? 'on' : 'off', reread)
   const description = windowsHost
     ? t(
@@ -319,7 +320,6 @@ export function AntigravityAccountsSection({
         </AddAccountDropdown>
       }
       current={current}
-      configured={Boolean(count || login || listError || state?.agyAdcAuth || signIn.signingIn)}
       limits={launch && !expired && !state?.agyAdcAuth ? view.readings.get(launch.id) : undefined}
       matches={showCurrent}
       matchedCount={

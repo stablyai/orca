@@ -35,14 +35,20 @@ const restartIdleKeyChats = (runtime: OrcaRuntimeService): Promise<void> =>
   chatRoute.savedChatAuthUsesGeminiApiKey(runtime.requireStore().getSettings().antigravityChatAuth)
     ? chatBackend.releaseIdleAntigravityChats('key')
     : Promise.resolve()
-const chatLaunchEnv = (runtime: OrcaRuntimeService) => () =>
-  resolveHostStructuredAgentLaunchEnvironment('antigravity', runtime.requireStore().getSettings())
+const chatLaunchEnv =
+  (runtime: OrcaRuntimeService, cachedOnly = false) =>
+  () =>
+    resolveHostStructuredAgentLaunchEnvironment(
+      'antigravity',
+      runtime.requireStore().getSettings(),
+      cachedOnly
+    )
 const apiKeyStatus = (runtime: OrcaRuntimeService) =>
   chatApiKey.readAntigravityChatApiKeyStatus(chatLaunchEnv(runtime))
 
 function detectChatAuth(runtime: OrcaRuntimeService) {
-  // One environment read serves the key check and the ADC lookup.
-  const env = chatLaunchEnv(runtime)()
+  // One cached environment read serves the key check and the ADC lookup without spawning a login shell.
+  const env = chatLaunchEnv(runtime, true)()
   const launchEnv = () => env
   return detectAntigravityChatAuth({
     config: () => chatAuth.readAntigravityChatAuthConfig(runtime.requireStore()),

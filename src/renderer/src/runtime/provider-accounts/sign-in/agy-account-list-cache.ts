@@ -1,0 +1,112 @@
+import type { AntigravityAccountState } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
+
+export type AgyAccountListSnapshot = { state: AntigravityAccountState | null; error: string | null }
+export type AgyAccountIdFallback = {
+  liveAccountId?: string | null
+  activeAccountId?: string | null
+  selectedAccountId?: string | null
+}
+export type CommittedRename = { afterSequence: number; displayName: string | null }
+
+export const STALE_REOPEN_MS = 5 * 60_000
+export const MAX_CACHED_ENTRIES = 16
+
+export type RetainableEntry = {
+  snapshot: AgyAccountListSnapshot
+  cachedAt: number
+  listeners: ReadonlySet<() => void>
+  inFlight: Promise<AntigravityAccountState | null> | null
+}
+
+export const isEntryUnused = (entry: RetainableEntry): boolean =>
+  entry.listeners.size === 0 && entry.inFlight === null
+
+export const isStaleUnusedEntry = (entry: RetainableEntry, now: number): boolean =>
+  isEntryUnused(entry) &&
+  (entry.snapshot.state === null ||
+    entry.snapshot.error !== null ||
+    entry.cachedAt === 0 ||
+    now - entry.cachedAt > STALE_REOPEN_MS)
+
+export function evictUnusedEntries<T extends RetainableEntry>(
+  entries: Map<string, T>,
+  now = Date.now()
+): void {
+  let unused = 0
+  for (const [key, entry] of entries) {
+    if (!isEntryUnused(entry)) {
+      continue
+    }
+    if (isStaleUnusedEntry(entry, now)) {
+      entries.delete(key)
+    } else {
+      unused += 1
+    }
+  }
+  if (unused <= MAX_CACHED_ENTRIES) {
+    return
+  }
+  for (const [key, entry] of entries) {
+    if (unused <= MAX_CACHED_ENTRIES) {
+      break
+    }
+    if (isEntryUnused(entry)) {
+      entries.delete(key)
+      unused -= 1
+    }
+  }
+}
+
+export const withDisplayName = (
+  current: AntigravityAccountState,
+  accountId: string,
+  displayName: string | null
+): AntigravityAccountState =>
+  current.accounts.some((a) => a.id === accountId)
+    ? {
+        ...current,
+        accounts: current.accounts.map((a) =>
+          a.id !== accountId
+            ? a
+            : displayName
+              ? { ...a, displayName }
+              : (({ displayName: _prev, ...rest }) => rest)(a)
+        )
+      }
+    : current
+
+export function reconcileRenames(
+  state: AntigravityAccountState,
+  startedAt: number | undefined,
+  committedRenames: Map<string, CommittedRename>
+): AntigravityAccountState {
+  if (committedRenames.size === 0 || startedAt === undefined) {
+    return state
+  }
+  return [...committedRenames].reduce(
+    (acc, [id, rename]) =>
+      startedAt <= rename.afterSequence ? withDisplayName(acc, id, rename.displayName) : acc,
+    state
+  )
+}
+
+export const resolveAccountIds = (
+  state: AntigravityAccountState | null,
+  fallback?: AgyAccountIdFallback
+) =>
+  !state
+    ? {
+        activeAccountId: fallback?.activeAccountId ?? fallback?.liveAccountId ?? null,
+        selectedAccountId: fallback?.selectedAccountId ?? fallback?.liveAccountId ?? null
+      }
+    : state.currentAccount?.unread === true
+      ? {
+          activeAccountId:
+            state.activeAccountId ?? fallback?.liveAccountId ?? fallback?.activeAccountId ?? null,
+          selectedAccountId:
+            state.selectedAccountId ??
+            fallback?.liveAccountId ??
+            fallback?.selectedAccountId ??
+            null
+        }
+      : { activeAccountId: state.activeAccountId, selectedAccountId: state.selectedAccountId }

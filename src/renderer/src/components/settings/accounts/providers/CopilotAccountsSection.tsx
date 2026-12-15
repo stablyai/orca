@@ -76,6 +76,10 @@ export function CopilotAccountsSection(): React.JSX.Element {
   const intlLocale = useIntlLocale()
   const refreshCopilotRateLimits = appStoreActions.refreshCopilotRateLimits
   const copilotUsage = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.copilot)
+  const copilotAuthConfigured = useAppStoreKey(
+    'rateLimits',
+    (rateLimits) => rateLimits.copilotAuthConfigured
+  )
   const [status, setStatus] = useState<CopilotAccountStatus | null>(null)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -122,6 +126,7 @@ export function CopilotAccountsSection(): React.JSX.Element {
   }
 
   const signedIn = status?.signedIn === true
+  const configured = status === null ? copilotAuthConfigured : signedIn
   const buckets = copilotUsage?.buckets ?? []
   const aicBucket = buckets.find((bucket) => bucket.name === COPILOT_AIC_BUCKET_NAME) ?? null
   const secondaryBuckets = buckets.filter((bucket) => bucket.name !== COPILOT_AIC_BUCKET_NAME)
@@ -151,7 +156,7 @@ export function CopilotAccountsSection(): React.JSX.Element {
       usageOnly
       name="GitHub Copilot"
       limits={copilotUsage}
-      configured={signedIn}
+      configured={configured}
       title={
         <span className="flex items-center gap-2">
           <AgentIcon agent="copilot" size={16} />

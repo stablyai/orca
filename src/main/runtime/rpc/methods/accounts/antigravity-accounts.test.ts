@@ -13,7 +13,8 @@ import { antigravitySignInHoldsNativeLogin } from '../../../../antigravity/antig
 import {
   antigravityAgySignIn,
   lastAntigravityAgySignedOut,
-  noteAgyLoginChanged
+  noteAgyLoginChanged,
+  noteAntigravityAgySignedIn
 } from '../../../../antigravity/antigravity-chat-route'
 import { forgetAgyLogin } from './agy-login-change'
 import { AgentModelCatalogUnavailableError } from '../../../../native-chat/agent-model-catalog/agent-model-catalog-unavailable'
@@ -49,13 +50,18 @@ const login = vi.hoisted(() => {
   const state: {
     shared: boolean
     env: Promise<NodeJS.ProcessEnv>
+    cachedEnv?: Promise<NodeJS.ProcessEnv>
     launchStore?: Promise<boolean>
   } = { shared: true, env: Promise.resolve({ HOME: '/Users/shell-home' }) }
   return state
 })
 vi.mock('../../../agent-session/launch/structured-agent-launch-support', async (original) => ({
   ...(await original<object>()),
-  resolveHostStructuredAgentLaunchEnvironment: () => login.env
+  resolveHostStructuredAgentLaunchEnvironment: (
+    _agent: string,
+    _settings: unknown,
+    cachedOnly = false
+  ) => (cachedOnly && login.cachedEnv ? login.cachedEnv : login.env)
 }))
 vi.mock('../../../../antigravity/native-file-credentials', async (original) => ({
   ...(await original<object>()),
@@ -86,12 +92,12 @@ const signInLaunch = vi.hoisted(() => {
   const spawn = vi.fn(() => {
     throw new Error('agy must not start')
   })
-  return { env, spawn }
+  return { command: '/usr/local/bin/agy', env, spawn }
 })
 vi.mock('../../../../acp/launch/acp-launch-command', async (original) => ({
   ...(await original<object>()),
   acpHostBackendInput: async () => ({
-    command: '/usr/local/bin/agy',
+    command: signInLaunch.command,
     env: signInLaunch.env,
     envToDelete: []
   })
@@ -704,6 +710,76 @@ it('refuses to add an account whose agy login would land in another slot than th
     expect(signInLaunch.spawn).toHaveBeenCalledOnce()
   } finally {
     vi.unstubAllEnvs()
+    antigravityChatSignIn.set({ auth: 'unknown', flow: null })
+  }
+})
+
+it('list and chat auth detect return immediately from cached host state without awaiting a slow shell or ACP probe', async () => {
+  const host = await accounts()
+  agy.set('host', host.service)
+  const list = eraseRpcMethods(ANTIGRAVITY_ACCOUNT_METHODS).find(
+    (method) => method.name === 'accounts.antigravityList'
+  )!
+  const detect = eraseRpcMethods(ANTIGRAVITY_ACCOUNT_METHODS).find(
+    (method) => method.name === 'accounts.antigravityChatAuthDetect'
+  )!
+  if ('stream' in list || 'stream' in detect) {
+    throw new Error('list/detect streams')
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: list and detect read only settings from the runtime store.
+  const runtime = {
+    requireStore: () => ({
+      getSettings: () => ({ antigravityChatAuth: { method: 'oauth-personal' } })
+    })
+  } as unknown as RpcContext['runtime']
+  const prevEnv = login.env
+  const hangingShell = Promise.withResolvers<NodeJS.ProcessEnv>()
+  vi.useFakeTimers()
+  try {
+    noteAgyLoginChanged()
+    login.env = hangingShell.promise
+    login.cachedEnv = Promise.resolve({ HOME: '/Users/shell-home' })
+
+    // Neither list nor auth-detect awaits the uncached login shell or a cold ACP timeout.
+    const cold = (await list.handler({ runtime: 'host' }, { ...context, runtime })) as {
+      agyInstalled?: boolean
+      chatUsesAgy?: boolean
+      chatAgySignedOut?: boolean
+    }
+    expect(cold.agyInstalled).toBe(true)
+    expect(cold.chatUsesAgy).toBeUndefined()
+    expect(cold.chatAgySignedOut).toBeUndefined()
+
+    const detected = await detect.handler(undefined, { ...context, runtime })
+    expect(detected).toMatchObject({ method: 'oauth-personal' })
+
+    // Before the first login-shell capture finishes, a bare binary omits agyInstalled instead of reporting false.
+    signInLaunch.command = 'agy'
+    const uncaptured = (await list.handler({ runtime: 'host' }, { ...context, runtime })) as {
+      agyInstalled?: boolean
+    }
+    expect(uncaptured.agyInstalled).toBeUndefined()
+
+    // Once sign-in state is cached, list surfaces it immediately without blocking on a probe.
+    signInLaunch.command = '/usr/local/bin/agy'
+    noteAntigravityAgySignedIn(
+      { antigravityChatAuth: { method: 'oauth-personal' } },
+      { publish: false }
+    )
+    const warm = (await list.handler({ runtime: 'host' }, { ...context, runtime })) as {
+      agyInstalled?: boolean
+      chatUsesAgy?: boolean
+      chatAgySignedOut?: boolean
+    }
+    expect(warm.agyInstalled).toBe(true)
+    expect(warm.chatUsesAgy).toBe(true)
+    expect(warm.chatAgySignedOut).toBe(false)
+  } finally {
+    vi.useRealTimers()
+    signInLaunch.command = '/usr/local/bin/agy'
+    login.env = prevEnv
+    login.cachedEnv = undefined
+    noteAgyLoginChanged()
     antigravityChatSignIn.set({ auth: 'unknown', flow: null })
   }
 })

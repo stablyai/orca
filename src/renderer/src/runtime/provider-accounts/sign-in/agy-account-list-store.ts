@@ -8,18 +8,24 @@ import { useAgyLoginChange } from '@/components/settings/accounts/providers/use-
 import { callAntigravityAccounts } from './runtime-antigravity-accounts-client'
 import { translate } from '@/i18n/i18n'
 import { hostRpcErrorText } from '@/lib/host-copy/host-copy-text'
+import {
+  evictUnusedEntries,
+  isEntryUnused,
+  isStaleUnusedEntry,
+  reconcileRenames,
+  resolveAccountIds,
+  withDisplayName,
+  type AgyAccountIdFallback,
+  type AgyAccountListSnapshot,
+  type CommittedRename
+} from './agy-account-list-cache'
 
-export type AgyAccountListSnapshot = { state: AntigravityAccountState | null; error: string | null }
-export type AgyAccountIdFallback = {
-  liveAccountId?: string | null
-  activeAccountId?: string | null
-  selectedAccountId?: string | null
-}
+export type { AgyAccountIdFallback, AgyAccountListSnapshot }
 export type RefreshAgyAccountListOptions = { fresh?: boolean; quiet?: boolean }
 
-type CommittedRename = { afterSequence: number; displayName: string | null }
 type Entry = {
   snapshot: AgyAccountListSnapshot
+  cachedAt: number
   listeners: Set<() => void>
   writeSequence: number
   renameSequence: number
@@ -38,10 +44,12 @@ const agyAccountListKey = (owner: RuntimeClientTarget, target: AntigravityAccoun
   `${owner.kind === 'local' ? 'local' : `env:${owner.environmentId}`}|${target.runtime === 'wsl' ? `wsl:${target.wslDistro ?? ''}` : 'host'}`
 
 function getOrCreateEntry(key: string): Entry {
+  evictUnusedEntries(entries)
   let entry = entries.get(key)
   if (!entry) {
     entry = {
       snapshot: EMPTY_SNAPSHOT,
+      cachedAt: 0,
       listeners: new Set(),
       writeSequence: 0,
       renameSequence: 0,
@@ -57,45 +65,22 @@ function getOrCreateEntry(key: string): Entry {
 }
 
 const pruneIfUnused = (key: string, entry: Entry): void => {
-  if (entry.listeners.size === 0 && entry.inFlight === null) {
+  if (!isEntryUnused(entry)) {
+    return
+  }
+  if (entry.snapshot.state === null || entry.snapshot.error !== null) {
     entries.delete(key)
+    return
   }
-}
-
-const withDisplayName = (
-  current: AntigravityAccountState,
-  accountId: string,
-  displayName: string | null
-): AntigravityAccountState =>
-  current.accounts.some((a) => a.id === accountId)
-    ? {
-        ...current,
-        accounts: current.accounts.map((a) =>
-          a.id !== accountId
-            ? a
-            : displayName
-              ? { ...a, displayName }
-              : (({ displayName: _prev, ...rest }) => rest)(a)
-        )
-      }
-    : current
-
-function reconcileRenames(
-  state: AntigravityAccountState,
-  startedAt: number | undefined,
-  committedRenames: Map<string, CommittedRename>
-): AntigravityAccountState {
-  if (committedRenames.size === 0 || startedAt === undefined) {
-    return state
-  }
-  return [...committedRenames].reduce(
-    (acc, [id, rename]) =>
-      startedAt <= rename.afterSequence ? withDisplayName(acc, id, rename.displayName) : acc,
-    state
-  )
+  entries.delete(key)
+  entries.set(key, entry)
+  evictUnusedEntries(entries)
 }
 
 function commit(entry: Entry, next: AgyAccountListSnapshot): void {
+  if (next.state !== null && next.error === null) {
+    entry.cachedAt = Date.now()
+  }
   if (entry.snapshot.state === next.state && entry.snapshot.error === next.error) {
     return
   }
@@ -223,27 +208,6 @@ export function applyAgyAccountRename(
   pruneIfUnused(key, entry)
 }
 
-const resolveAccountIds = (
-  state: AntigravityAccountState | null,
-  fallback?: AgyAccountIdFallback
-) =>
-  !state
-    ? {
-        activeAccountId: fallback?.activeAccountId ?? fallback?.liveAccountId ?? null,
-        selectedAccountId: fallback?.selectedAccountId ?? fallback?.liveAccountId ?? null
-      }
-    : state.currentAccount?.unread === true
-      ? {
-          activeAccountId:
-            state.activeAccountId ?? fallback?.liveAccountId ?? fallback?.activeAccountId ?? null,
-          selectedAccountId:
-            state.selectedAccountId ??
-            fallback?.liveAccountId ??
-            fallback?.selectedAccountId ??
-            null
-        }
-      : { activeAccountId: state.activeAccountId, selectedAccountId: state.selectedAccountId }
-
 export function useAgyAccountList(
   owner: RuntimeClientTarget,
   target: AntigravityAccountTarget,
@@ -280,10 +244,10 @@ export function useAgyAccountList(
     },
     [key]
   )
-  const getSnapshot = useCallback(
-    (): AgyAccountListSnapshot => entries.get(key)?.snapshot ?? EMPTY_SNAPSHOT,
-    [key]
-  )
+  const getSnapshot = useCallback((): AgyAccountListSnapshot => {
+    const entry = entries.get(key)
+    return !entry || isStaleUnusedEntry(entry, Date.now()) ? EMPTY_SNAPSHOT : entry.snapshot
+  }, [key])
   const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
   const refresh = useCallback(
     (opts?: RefreshAgyAccountListOptions) => refreshAgyAccountList(stableOwner, stableTarget, opts),

@@ -241,6 +241,10 @@ export function lastAntigravityAgySignedOut(): boolean | null {
   return lastAgySignIn === null ? null : lastAgySignIn === 'signedOut'
 }
 
+export function lastAntigravityAgySignIn(): AntigravityAgySignIn | null {
+  return lastAgySignIn
+}
+
 /** agy's own sign-in for Google-account chats. Without a login to find, only whether agy can serve
  *  chats is asked, once per binary: on a locked-keyring host a session request raises the keyring
  *  prompt, which agy itself asks for when a chat starts. A gateway serves agy's own home without a

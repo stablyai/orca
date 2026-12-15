@@ -19,6 +19,10 @@ export function GrokAccountsSection(): React.JSX.Element {
   const t = useTranslate()
   const refreshGrokRateLimits = appStoreActions.refreshGrokRateLimits
   const grokUsage = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.grok)
+  const grokAuthConfigured = useAppStoreKey(
+    'rateLimits',
+    (rateLimits) => rateLimits.grokAuthConfigured
+  )
   const [status, setStatus] = useState<GrokAccountStatus | null>(null)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -57,6 +61,7 @@ export function GrokAccountsSection(): React.JSX.Element {
   }
 
   const signedIn = status?.signedIn === true
+  const configured = status === null ? grokAuthConfigured : signedIn
   const tokenFresh = status?.tokenFresh === true
   const usageUnsupported =
     status?.usageSupported === false || grokUsage?.usageMetadata?.unsupportedUsage === true
@@ -75,7 +80,7 @@ export function GrokAccountsSection(): React.JSX.Element {
       usageOnly
       name="Grok (xAI)"
       limits={grokUsage}
-      configured={signedIn}
+      configured={configured}
       title={
         <span className="flex items-center gap-2">
           <AgentIcon agent="grok" size={16} />
