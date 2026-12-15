@@ -15,6 +15,7 @@ import { SectionHeader } from '../components/list/ListGroup'
 import { DisclosureChevron } from '../components/list/DisclosureChevron'
 import { AgentSpinner } from '../agents/presentation/AgentSpinner'
 import { useSharedNow } from '../hooks/use-now'
+import { useReduceMotion } from '../platform/accessibility/use-reduced-motion'
 import { MobileBotNeedsYouCount } from './MobileBotRowBadges'
 import { MobileBotAvatar } from './MobileBotAvatar'
 import { mobileBotRowNeedsYou } from './mobile-bot-row-line'
@@ -38,9 +39,12 @@ export function MobileBotsSectionHeader({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const now = useSharedNow(30_000)
+  const reducedMotion = useReduceMotion()
   const addRef = useRef<HostInstance | null>(null)
   const facts = section.botPreview ?? []
   const count = section.count ?? facts.length
+  const loading = section.loading === true
+  const busy = pending || loading
   const canCollapse = count > 0
   const collapsed = canCollapse && savedCollapsed
   const preview = summarizeBotPreview(facts)
@@ -54,10 +58,17 @@ export function MobileBotsSectionHeader({
   ) : preview.working > 0 ? (
     <AgentSpinner status="working" />
   ) : null
+  const indicator = busy ? (
+    reducedMotion ? (
+      <Text style={styles.loadingLabel}>{t('bots.section.loadingShort', 'Loading…')}</Text>
+    ) : (
+      <ActivityIndicator size="small" color={colors.textMuted} />
+    )
+  ) : null
   const trailing =
-    pending || mark ? (
+    indicator || mark ? (
       <>
-        {pending ? <ActivityIndicator size="small" color={colors.textMuted} /> : null}
+        {indicator}
         {mark}
       </>
     ) : undefined
@@ -73,23 +84,30 @@ export function MobileBotsSectionHeader({
       <Plus size={16} color={colors.textSecondary} />
     </Pressable>
   ) : undefined
+  const summaryLabel = t(
+    'bots.section.summary',
+    '{{title}}, {{total}} bots, {{attention}} need you, {{unread}} unread, {{working}} working',
+    {
+      title: section.title,
+      total: preview.total,
+      attention: needsYou,
+      unread: preview.unread,
+      working: preview.working
+    }
+  )
+  const loadingStatus = t('bots.section.loadingStatus', 'Loading bots…')
+  const accessibilityLabel = loading
+    ? count > 0
+      ? `${summaryLabel}, ${loadingStatus}`
+      : loadingStatus
+    : summaryLabel
   return (
     <SectionHeader
       title={t('bots.section.title', 'Bots')}
       count={count > 0 ? count : undefined}
       trailing={trailing}
       action={action}
-      accessibilityLabel={t(
-        'bots.section.summary',
-        '{{title}}, {{total}} bots, {{attention}} need you, {{unread}} unread, {{working}} working',
-        {
-          title: section.title,
-          total: preview.total,
-          attention: needsYou,
-          unread: preview.unread,
-          working: preview.working
-        }
-      )}
+      accessibilityLabel={accessibilityLabel}
       // A list with no bot has nothing to fold.
       expanded={canCollapse ? !collapsed : undefined}
       onToggle={canCollapse ? onToggle : undefined}
@@ -224,6 +242,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   endUnderRows: { paddingLeft: BOT_ROW_TEXT_INSET },
   endLine: { ...type.footnote, color: colors.textSecondary },
+  loadingLabel: { ...type.footnote, color: colors.textMuted },
   // A quiet row under the bots: its words start where their names do, and it presses like a row.
   showMore: {
     minHeight: 44,
