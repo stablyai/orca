@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { linkSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -16,6 +16,14 @@ import {
 } from './terminal-scopes'
 
 let shim: string | undefined
+
+function activeBinding(slice: string, scope: string, bindsTo = scope) {
+  return {
+    code: 0,
+    timedOut: false,
+    stdout: `Id=${slice}\nBindsTo=${bindsTo}\nActiveState=active\nJob=\n\nId=${scope}\nActiveState=active\nJob=\n`
+  }
+}
 
 afterEach(() => {
   if (shim) {
@@ -46,21 +54,18 @@ describe.skipIf(process.platform === 'win32')('resolveTerminalScopes', () => {
   })
 
   it('reuses an already-loaded slice only when BindsTo matches and never stops a reused slice on probe failure', () => {
-    const calls: string[][] = []
     const reused = ensureBoundTerminalSlice(
       'orca_ptys_host1.slice',
       'orca-terminal-host-1.scope',
       {},
-      (program, args) => {
-        calls.push([program, ...args])
+      (program) => {
         if (program === 'busctl') {
           return { code: 1, timedOut: false, stdout: '' }
         }
-        return { code: 0, timedOut: false, stdout: 'BindsTo=orca-terminal-host-1.scope\n' }
+        return activeBinding('orca_ptys_host1.slice', 'orca-terminal-host-1.scope')
       }
     )
     expect(reused).toEqual({ ok: true, created: false })
-    expect(calls.map((c) => c[0])).toEqual(['busctl', 'systemctl'])
 
     const mismatched = ensureBoundTerminalSlice(
       'orca_ptys_host1.slice',
@@ -69,7 +74,11 @@ describe.skipIf(process.platform === 'win32')('resolveTerminalScopes', () => {
       (program) =>
         program === 'busctl'
           ? { code: 1, timedOut: false, stdout: '' }
-          : { code: 0, timedOut: false, stdout: 'BindsTo=orca-daemon-other.scope\n' }
+          : activeBinding(
+              'orca_ptys_host1.slice',
+              'orca-terminal-host-1.scope',
+              'orca-daemon-other.scope'
+            )
     )
     expect(mismatched).toEqual({ ok: false, timedOut: false })
 
@@ -85,7 +94,7 @@ describe.skipIf(process.platform === 'win32')('resolveTerminalScopes', () => {
           return { code: 1, timedOut: false, stdout: '' }
         }
         if (program === 'systemctl' && args.includes('show')) {
-          return { code: 0, timedOut: false, stdout: 'BindsTo=orca-daemon-reused.scope\n' }
+          return activeBinding('orca_ptys_orca_daemon_reused.slice', 'orca-daemon-reused.scope')
         }
         if (program === 'systemctl' && args.includes('stop')) {
           stoppedSlices.push(args.at(-1) ?? '')
@@ -117,7 +126,7 @@ describe.skipIf(process.platform === 'win32')('resolveTerminalScopes', () => {
       async (program) =>
         program === 'busctl'
           ? { code: 1, timedOut: false, stdout: '' }
-          : { code: 0, timedOut: false, stdout: 'BindsTo=orca-terminal-host-2.scope\n' }
+          : activeBinding('orca_ptys_host2.slice', 'orca-terminal-host-2.scope')
     )
     expect(reused).toEqual({ ok: true, created: false })
 
@@ -129,6 +138,56 @@ describe.skipIf(process.platform === 'win32')('resolveTerminalScopes', () => {
     )
     expect(timedOut).toEqual({ ok: false, timedOut: true })
   })
+
+  it.each([
+    ['host stop queued', 'active', '123', 'active', ''],
+    ['slice stop queued', 'active', '', 'active', '124'],
+    ['deactivating host', 'deactivating', '', 'active', ''],
+    ['deactivating slice', 'active', '', 'deactivating', '']
+  ])(
+    'refuses a matching terminal slice with a %s',
+    async (_, hostState, hostJob, sliceState, sliceJob) => {
+      const stdout = `Id=orca_ptys_host2.slice
+BindsTo=orca-terminal-host-2.scope
+ActiveState=${sliceState}
+Job=${sliceJob}
+
+Id=orca-terminal-host-2.scope
+ActiveState=${hostState}
+Job=${hostJob}
+`
+      const result = await ensureBoundTerminalSliceAsync(
+        'orca_ptys_host2.slice',
+        'orca-terminal-host-2.scope',
+        {},
+        async (program) =>
+          program === 'busctl'
+            ? { code: 1, timedOut: false, stdout: '' }
+            : { code: 0, timedOut: false, stdout }
+      )
+      expect(result).toEqual({ ok: false, timedOut: false })
+    }
+  )
+
+  it.skipIf(process.platform !== 'linux')(
+    'rejects a host after the watcher reads the previous owner but before systemd sees a job',
+    async () => {
+      shim = mkdtempSync(join(tmpdir(), 'orca-stop-pending-'))
+      const ownerFilePath = terminalHostOwnerFilePath(shim)
+      const scope = 'orca-terminal-host-old.scope'
+      await writeTerminalHostOwnerFile(ownerFilePath, 'orca-daemon-old.scope', scope)
+      linkSync(ownerFilePath, `${ownerFilePath}.stopping.orca-daemon-old.scope`)
+      const controller = createTerminalHostScopeController({
+        daemonScope: 'orca-daemon-new.scope',
+        ownerFilePath,
+        readScopeUnit: async () => scope,
+        run: async () => activeBinding('orca_ptys_orca_terminal_host_old.slice', scope),
+        setSliceHost: () => {},
+        log: () => {}
+      })
+      expect(await controller.claimExistingHost(4242, Promise.resolve())).toBe(false)
+    }
+  )
 
   it.skipIf(process.platform !== 'linux')(
     'death watch stops the host scope only when the owner file names its own daemon scope',

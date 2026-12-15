@@ -2,15 +2,20 @@ import { spawnProcess } from '@orca/process-host'
 import { randomBytes } from 'node:crypto'
 import { readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { withTimeoutResult } from '../../../shared/concurrency/promise-timeout-fallback'
 import { removeChromiumDisabledSessionBus } from '../../pty/shell-startup/chromium-session-bus-env'
 import {
   DAEMON_SCOPE_UNIT_PREFIX,
   cgroupPathFromProc,
   scopeUnitFromCgroupPath
 } from './daemon-cgroup-scope'
+import { isTerminalHostStopPending, scopeSystemctlEnv } from './daemon-scope-death-watch'
+import { terminalLaunchId, terminalSliceName } from './terminal-scopes'
+import { canReuseTerminalHost, type TerminalScopeAsyncRunner } from './terminal-slice-binding'
 
 export const TERMINAL_HOST_SCOPE_UNIT_PREFIX = 'orca-terminal-host-'
 export const TERMINAL_HOST_OWNER_FILE_NAME = 'pty-host-v1.owner'
+const HOST_RETIREMENT_TIMEOUT_MS = 6_500 // TimeoutStopSec plus manager and transport teardown.
 
 export const terminalHostScopeUnitName = (id: string): string =>
   `${TERMINAL_HOST_SCOPE_UNIT_PREFIX}${id.replace(/[^A-Za-z0-9:_.-]/g, '-')}.scope`
@@ -153,13 +158,11 @@ function stopScopeNonBlocking(
   hostScope: string,
   log: (event: string, details?: Record<string, unknown>) => void
 ): void {
-  const env = { ...process.env }
-  delete env.DBUS_SESSION_BUS_ADDRESS
   try {
     const child = spawnProcess({
       program: 'systemctl',
       args: ['--user', '--no-block', 'stop', hostScope],
-      env,
+      env: scopeSystemctlEnv(),
       detached: true,
       stdio: 'ignore'
     })
@@ -193,6 +196,7 @@ export function createTerminalHostScopeController(deps: {
   setSliceHost: (scope: string | null) => void | Promise<void>
   log: (event: string, details?: Record<string, unknown>) => void
   readScopeUnit?: (pid: number) => Promise<string | null>
+  run?: TerminalScopeAsyncRunner
 }) {
   const ownerKey =
     deps.daemonScope ??
@@ -250,11 +254,29 @@ export function createTerminalHostScopeController(deps: {
   }
 
   return {
-    onControllerChange: (change: {
-      hostPid: number | null
-      commitOwner?: boolean
-      cleanRelease?: boolean
-    }) => {
+    claimExistingHost: async (pid: number, closed: Promise<void>): Promise<boolean> => {
+      if (!deps.daemonScope || !deps.ownerFilePath) {
+        return true
+      }
+      const scope = await (deps.readScopeUnit ?? readProcessScopeUnit)(pid)
+      if (!scope || !isTerminalHostScopeUnit(scope)) {
+        return true
+      }
+      await writeTerminalHostOwnerFile(deps.ownerFilePath, deps.daemonScope, scope)
+      const slice = terminalSliceName(terminalLaunchId(scope))
+      if (
+        !(await isTerminalHostStopPending(deps.ownerFilePath, scope)) &&
+        (await canReuseTerminalHost(slice, scope, scopeSystemctlEnv(), deps.run))
+      ) {
+        return true
+      }
+      if (!(await withTimeoutResult(closed, HOST_RETIREMENT_TIMEOUT_MS)).ok) {
+        deps.log('terminal-host-retirement-timeout', { hostScope: scope })
+        throw new Error(`Timed out waiting for terminal host scope ${scope} to retire`)
+      }
+      return false
+    },
+    onControllerChange: (change: Parameters<typeof applyControllerChange>[0]) => {
       chain = chain.catch(() => {}).then(() => applyControllerChange(change))
       return chain
     },

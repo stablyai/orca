@@ -1,5 +1,9 @@
 import { chmod, stat } from 'node:fs/promises'
 import type * as pty from 'node-pty'
+import {
+  endpointIsProvenDead,
+  probeSocketConnect
+} from '../../daemon/endpoint/publication/daemon-endpoint-probe'
 import { usesNodePtySpawnHelper } from '../../orcad/native-runtime/node-pty-spawn-helper'
 import { getNodePtySpawnHelperCandidates } from '../../providers/local-pty/local-pty-executable-spawn'
 import { spawnWithSystemConptyFallback } from '../../windows/bundled-conpty-fallback'
@@ -62,6 +66,7 @@ export async function connectCandidateRustPtyHost(params: {
   binaryPath: string
   detachedRuntimeDir: string | null
   wrapLaunch?: DetachedRustPtyHostOptions['wrapLaunch']
+  claimExistingHost?: DetachedRustPtyHostOptions['claimExistingHost']
   skipPrivateFallback: boolean
   onClosed: (client: RustPtyHostClient) => void
 }): Promise<RustPtyHostClient | null> {
@@ -76,30 +81,67 @@ export async function connectCandidateRustPtyHost(params: {
     return client
   }
   const endpoint = resolveDetachedRustPtyHostEndpoint(params.detachedRuntimeDir)
+  const scoped = process.platform === 'linux' && params.wrapLaunch !== undefined
   try {
-    await ensureDetachedRustPtyHostServer(endpoint, params.binaryPath, {
-      wrapLaunch: params.wrapLaunch
-    })
-    client = await RustPtyHostClient.connectDetached({
-      endpoint,
-      binaryPath: params.binaryPath,
-      claimController: false,
-      onClosed: handleClosed
-    })
-    return client
-  } catch (error) {
-    if (params.skipPrivateFallback) {
-      return null
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const launchedPid = await ensureDetachedRustPtyHostServer(endpoint, params.binaryPath, {
+        wrapLaunch: params.wrapLaunch
+      })
+      const existing = scoped && launchedPid === null
+      const closed = existing ? Promise.withResolvers<void>() : null
+      try {
+        client = await RustPtyHostClient.connectDetached({
+          endpoint,
+          binaryPath: params.binaryPath,
+          claimController: false,
+          onClosed: () => {
+            closed?.resolve()
+            handleClosed()
+          }
+        })
+      } catch (error) {
+        if (
+          existing &&
+          attempt === 0 &&
+          endpointIsProvenDead(await probeSocketConnect(endpoint.socketPath))
+        ) {
+          continue
+        }
+        throw error
+      }
+      // systemd-run --scope execs in place, but a concurrent host may have won the socket.
+      if (scoped && launchedPid !== null && client.hostPid !== launchedPid) {
+        await client.detach()
+        break
+      }
+      if (closed && params.claimExistingHost) {
+        if (client.hostPid === null) {
+          throw new Error('Missing PID for existing detached terminal host')
+        }
+        const claimed = await params.claimExistingHost(client.hostPid, closed.promise)
+        if (!claimed || client.isClosed) {
+          continue
+        }
+      }
+      return client
     }
-    if (!(error instanceof Error) || !error.message.includes('controller_already_connected')) {
+  } catch (error) {
+    await client?.detach().catch(() => {})
+    if (
+      !params.skipPrivateFallback &&
+      (!(error instanceof Error) || !error.message.includes('controller_already_connected'))
+    ) {
       console.warn(
         '[rust-pty-host] Detached host unavailable; falling back to private Rust host:',
         error instanceof Error ? error.message : String(error)
       )
     }
-    client = new RustPtyHostClient(params.binaryPath, handleClosed)
-    return client
   }
+  if (params.skipPrivateFallback) {
+    return null
+  }
+  client = new RustPtyHostClient(params.binaryPath, handleClosed)
+  return client
 }
 
 export function shouldRetryClaimHelloError(error: unknown): boolean {

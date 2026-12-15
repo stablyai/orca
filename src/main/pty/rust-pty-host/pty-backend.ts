@@ -140,6 +140,7 @@ export async function getSharedRustPtyHostClient(options?: {
           binaryPath,
           detachedRuntimeDir,
           wrapLaunch: detachedHostOptions.wrapLaunch,
+          claimExistingHost: detachedHostOptions.claimExistingHost,
           skipPrivateFallback: options?.skipPrivateFallback === true,
           onClosed: clearSharedClient
         })

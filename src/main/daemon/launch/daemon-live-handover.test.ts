@@ -1,7 +1,8 @@
 import { access, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, assert, describe, expect, it, type TestContext, vi } from 'vitest'
+import type { RustPtyHandle } from '../../pty/rust-pty-host/rust-pty-handle'
 import { resolveRustPtyHostBinary } from '../../pty/rust-pty-host/rust-pty-binary-path'
 import {
   adoptSharedRustPtyHostClient,
@@ -14,6 +15,12 @@ import {
   resolveDetachedRustPtyHostEndpoint
 } from '../../pty/rust-pty-host/rust-pty-host-endpoint'
 import { RustPtyHostClient } from '../../pty/rust-pty-host/rust-pty-host-client'
+import {
+  createTerminalHostScopeController,
+  readTerminalHostOwnerFile,
+  terminalHostOwnerFilePath,
+  writeTerminalHostOwnerFile
+} from '../process-scopes/terminal-host-scope'
 import { createPtySubprocess } from '../pty-subprocess/pty-subprocess'
 import { DaemonServer } from '../server/daemon-server'
 import { DaemonProtocolError } from '../protocol/daemon-errors'
@@ -401,6 +408,118 @@ describe.skipIf(process.platform === 'win32')(
       await daemonC.shutdown()
       await staged.server?.shutdown().catch(() => {})
       await daemonA.shutdown().catch(() => {})
+    })
+
+    describe.skipIf(process.platform !== 'linux')('scoped host recovery', () => {
+      const shellArgs = ['-c', 'read value && test "$value" = reattached']
+
+      async function checkReattachment(client: RustPtyHostClient, shell: RustPtyHandle) {
+        const session = client.initialSessions.find((s) => s.ptyId === shell.handleId)
+        assert(session)
+        expect(session.pid).toBe(shell.pid)
+        const adopted = client.adoptPty({ ...session, shellPath: '/bin/sh' })
+        const exit = new Promise<number>((resolve) =>
+          adopted.onExit(({ exitCode }) => resolve(exitCode))
+        )
+        adopted.write('reattached\n')
+        expect(await exit).toBe(0)
+      }
+
+      async function existingHost(ctx: TestContext, state: (pid: number) => string) {
+        const bin = await resolveRustPtyHostBinary()
+        if (!bin) {
+          return ctx.skip('requires orca-terminal-host')
+        }
+        const dir = await mkdtemp(join(tmpdir(), 'orca-rpty-stop-'))
+        tempDirs.push(dir)
+        const endpoint = resolveDetachedRustPtyHostEndpoint(dir)
+        const pid = await ensureDetachedRustPtyHostServer(endpoint, bin, { idleTimeoutMs: 5_000 })
+        assert(pid)
+        const ownerFilePath = terminalHostOwnerFilePath(dir)
+        const oldScope = 'orca-terminal-host-old.scope'
+        await writeTerminalHostOwnerFile(ownerFilePath, 'orca-daemon-old.scope', oldScope)
+        const logs: string[] = []
+        const controller = createTerminalHostScopeController({
+          daemonScope: 'orca-daemon-new.scope',
+          ownerFilePath,
+          readScopeUnit: async (host) => (host === pid ? oldScope : 'orca-terminal-host-new.scope'),
+          setSliceHost: () => {},
+          log: (event) => logs.push(event),
+          run: async () => ({
+            code: 0,
+            timedOut: false,
+            stdout: `Id=${oldScope}\n${state(pid)}\n\nId=orca_ptys_orca_terminal_host_old.slice\nActiveState=active\nJob=\n`
+          })
+        })
+        configureDetachedRustPtyHost(dir, {
+          ...controller,
+          wrapLaunch: (program, args) => ({ program, args })
+        })
+        return { endpoint, pid, ownerFilePath, logs }
+      }
+
+      it('relaunches a detached host after a queued stop and can hand it over again', async (ctx) => {
+        const { endpoint, pid, ownerFilePath } = await existingHost(ctx, (oldPid) => {
+          // Finish draining the test host only once the replacement has connected.
+          process.kill(oldPid, 'SIGTERM')
+          return 'ActiveState=active\nJob=123'
+        })
+        const replacement = await getSharedRustPtyHostClient()
+        assert(replacement?.isDetachedHost)
+        expect(replacement.hostPid).not.toBe(pid)
+        expect(await readTerminalHostOwnerFile(ownerFilePath)).toEqual({
+          ownerScope: 'orca-daemon-new.scope',
+          hostScope: 'orca-terminal-host-new.scope'
+        })
+        const shell = await replacement.spawnPty('/bin/sh', shellArgs)
+        await replacement.prepareHandover()
+        const imported = await adoptSharedRustPtyHostClient(endpoint, { claimController: true })
+        expect(imported.hostPid).toBe(replacement.hostPid)
+        await imported.resumeStream()
+        await checkReattachment(imported, shell)
+      })
+
+      it('reattaches a surviving shell when neither unit has a job', async (ctx) => {
+        const { endpoint, pid } = await existingHost(ctx, () => 'ActiveState=active\nJob=')
+        const old = await RustPtyHostClient.connectDetached({ endpoint, onClosed: () => {} })
+        const shell = await old.spawnPty('/bin/sh', shellArgs)
+        await old.detach()
+        const replacement = await getSharedRustPtyHostClient()
+        try {
+          assert(replacement)
+          expect(replacement.hostPid).toBe(pid)
+          await checkReattachment(replacement, shell)
+        } finally {
+          if (replacement?.hostPid !== pid) {
+            const orphan = await RustPtyHostClient.connectDetached({ endpoint, onClosed: () => {} })
+            await orphan.shutdown()
+          }
+        }
+      })
+
+      it('logs and falls back to a private host if deactivation never finishes', async (ctx) => {
+        const observed = Promise.withResolvers<void>()
+        const { endpoint, logs } = await existingHost(ctx, () => {
+          vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+          observed.resolve()
+          return 'ActiveState=deactivating\nJob='
+        })
+        const candidate = getSharedRustPtyHostClient()
+        try {
+          await Promise.race([observed.promise, candidate])
+          if (vi.isFakeTimers()) {
+            await vi.advanceTimersByTimeAsync(6_500)
+          }
+        } finally {
+          vi.useRealTimers()
+        }
+        const replacement = await candidate
+        const old = await RustPtyHostClient.connectDetached({ endpoint, onClosed: () => {} })
+        await old.shutdown()
+        expect(logs).toContain('terminal-host-retirement-timeout')
+        expect(replacement?.isDetachedHost).toBe(false)
+        expect(await replacement?.ping()).toBe(true)
+      })
     })
 
     it('falls back to a private Rust PTY host when the detached controller is already owned', async () => {

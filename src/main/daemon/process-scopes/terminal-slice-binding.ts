@@ -53,15 +53,62 @@ function startTransientSliceArgs(slice: string, boundScope: string): string[] {
   ]
 }
 
-function hasExpectedBinding(stdout: string, boundScope: string): boolean {
-  const line = stdout.split('\n').find((entry) => entry.startsWith('BindsTo='))
-  const boundUnits = line ? line.slice('BindsTo='.length).trim().split(/\s+/) : []
-  return boundUnits.includes(boundScope)
-}
-
 export type EnsureBoundTerminalSliceResult =
   | { ok: true; created: boolean }
   | { ok: false; timedOut: boolean }
+
+function showBindingArgs(slice: string, boundScope: string): string[] {
+  return ['--user', 'show', '--all', '-p', 'Id,BindsTo,ActiveState,Job', slice, boundScope]
+}
+
+function unitProperties(stdout: string, id: string): string[] | undefined {
+  return stdout
+    .trim()
+    .split('\n\n')
+    .map((block) => block.split('\n'))
+    .find((lines) => lines.includes(`Id=${id}`))
+}
+
+// A unit can still be active while a queued stop waits for the old PTYs to drain.
+function hasStateWithoutJob(unit: string[] | undefined, state: 'active' | 'inactive'): boolean {
+  return !!unit && unit.includes(`ActiveState=${state}`) && unit.includes('Job=')
+}
+
+export async function canReuseTerminalHost(
+  slice: string,
+  hostScope: string,
+  managerEnv: NodeJS.ProcessEnv,
+  run: TerminalScopeAsyncRunner = defaultTerminalScopeAsyncRunner
+): Promise<boolean> {
+  const shown = await run('systemctl', showBindingArgs(slice, hostScope), managerEnv)
+  if (shown.code !== 0 || shown.timedOut) {
+    throw new Error(`Unable to check terminal host scope ${hostScope}`)
+  }
+  const host = unitProperties(shown.stdout, hostScope)
+  const bound = unitProperties(shown.stdout, slice)
+  // An unused host may have no slice yet. The controller will create it when binding.
+  return (
+    hasStateWithoutJob(host, 'active') &&
+    (hasStateWithoutJob(bound, 'active') || hasStateWithoutJob(bound, 'inactive'))
+  )
+}
+
+function checkExistingBinding(
+  shown: TerminalScopeCommandResult,
+  slice: string,
+  boundScope: string
+): EnsureBoundTerminalSliceResult {
+  if (shown.code !== 0 || shown.timedOut) {
+    return { ok: false, timedOut: shown.timedOut }
+  }
+  const bound = unitProperties(shown.stdout, slice)
+  const binding = bound?.find((line) => line.startsWith('BindsTo='))
+  return hasStateWithoutJob(bound, 'active') &&
+    binding?.slice('BindsTo='.length).split(/\s+/).includes(boundScope) &&
+    hasStateWithoutJob(unitProperties(shown.stdout, boundScope), 'active')
+    ? { ok: true, created: false }
+    : { ok: false, timedOut: false }
+}
 
 /** Sync variant for pre-readiness daemon startup only. */
 export function ensureBoundTerminalSlice(
@@ -78,12 +125,8 @@ export function ensureBoundTerminalSlice(
     if (created.timedOut) {
       return { ok: false, timedOut: true }
     }
-    // Re-creating an existing slice fails as already loaded; confirm its binding before reusing.
-    const shown = run('systemctl', ['--user', 'show', '-p', 'BindsTo', slice], managerEnv)
-    if (shown.code === 0 && !shown.timedOut && hasExpectedBinding(shown.stdout, boundScope)) {
-      return { ok: true, created: false }
-    }
-    return { ok: false, timedOut: shown.timedOut }
+    const shown = run('systemctl', showBindingArgs(slice, boundScope), managerEnv)
+    return checkExistingBinding(shown, slice, boundScope)
   } catch {
     return { ok: false, timedOut: false }
   }
@@ -104,12 +147,8 @@ export async function ensureBoundTerminalSliceAsync(
     if (created.timedOut) {
       return { ok: false, timedOut: true }
     }
-    // Re-creating an existing slice fails as already loaded; confirm its binding before reusing.
-    const shown = await run('systemctl', ['--user', 'show', '-p', 'BindsTo', slice], managerEnv)
-    if (shown.code === 0 && !shown.timedOut && hasExpectedBinding(shown.stdout, boundScope)) {
-      return { ok: true, created: false }
-    }
-    return { ok: false, timedOut: shown.timedOut }
+    const shown = await run('systemctl', showBindingArgs(slice, boundScope), managerEnv)
+    return checkExistingBinding(shown, slice, boundScope)
   } catch {
     return { ok: false, timedOut: false }
   }

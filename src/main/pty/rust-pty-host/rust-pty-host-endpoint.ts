@@ -34,6 +34,8 @@ export type RustPtyHostLaunchWrapper = (program: string, args: string[]) => Rust
 
 export type DetachedRustPtyHostOptions = {
   wrapLaunch?: RustPtyHostLaunchWrapper
+  /** False after a retiring listener closes means the caller can launch a fresh host. */
+  claimExistingHost?: (pid: number, closed: Promise<void>) => Promise<boolean>
   onControllerChange?: (c: {
     hostPid: number | null
     commitOwner?: boolean
@@ -159,7 +161,7 @@ async function probeEndpointReachable(socketPath: string): Promise<boolean> {
 async function spawnAndAwaitDetachedRustPtyHost(
   endpoint: RustPtyHostEndpoint,
   spec: RustPtyHostLaunchSpec
-): Promise<void> {
+): Promise<number | null> {
   const child = spawnProcess({
     program: spec.program,
     args: spec.args,
@@ -183,7 +185,7 @@ async function spawnAndAwaitDetachedRustPtyHost(
       throw spawnError
     }
     if (await probeEndpointReachable(endpoint.socketPath)) {
-      return
+      return child.pid ?? null
     }
     // Exit code 2 means another host won the race and already bound the endpoint.
     if (exitedCode !== null && exitedCode !== 2) {
@@ -194,17 +196,18 @@ async function spawnAndAwaitDetachedRustPtyHost(
   throw new Error(`Timed out waiting for detached orca-terminal-host at ${endpoint.socketPath}`)
 }
 
+/** The PID we launched, or null for an existing listener. A concurrent launch can still win the socket. */
 export async function ensureDetachedRustPtyHostServer(
   endpoint: RustPtyHostEndpoint,
   binaryPath: string,
   options?: { idleTimeoutMs?: number; wrapLaunch?: RustPtyHostLaunchWrapper }
-): Promise<string> {
+): Promise<number | null> {
   if (process.platform !== 'win32') {
     await mkdir(dirname(endpoint.socketPath), { recursive: true, mode: 0o700 })
   }
-  const token = await ensureTokenFile(endpoint.tokenPath)
+  await ensureTokenFile(endpoint.tokenPath)
   if (await probeEndpointReachable(endpoint.socketPath)) {
-    return token
+    return null
   }
 
   const args = [
@@ -220,11 +223,10 @@ export async function ensureDetachedRustPtyHostServer(
   ]
   if (options?.wrapLaunch) {
     try {
-      await spawnAndAwaitDetachedRustPtyHost(endpoint, options.wrapLaunch(binaryPath, args))
-      return token
+      return await spawnAndAwaitDetachedRustPtyHost(endpoint, options.wrapLaunch(binaryPath, args))
     } catch (error) {
       if (await probeEndpointReachable(endpoint.socketPath)) {
-        return token
+        return null
       }
       console.warn(
         '[rust-pty-host] Scoped detached host launch failed; retrying plain:',
@@ -232,8 +234,7 @@ export async function ensureDetachedRustPtyHostServer(
       )
     }
   }
-  await spawnAndAwaitDetachedRustPtyHost(endpoint, { program: binaryPath, args })
-  return token
+  return spawnAndAwaitDetachedRustPtyHost(endpoint, { program: binaryPath, args })
 }
 
 function isTransientConnectError(error: unknown): boolean {
