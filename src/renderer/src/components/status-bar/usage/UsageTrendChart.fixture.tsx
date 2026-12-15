@@ -46,7 +46,7 @@ function chart(accounts: SeededAccount[]): React.JSX.Element {
     })),
     readings: { version: 1, series }
   })
-  return <UsageTrendChart trend={trend} display="used" wide ariaLabel="Weekly" />
+  return <UsageTrendChart trend={trend} display="used" ariaLabel="Weekly" />
 }
 
 // One account through a whole week that reset 3 days ago.

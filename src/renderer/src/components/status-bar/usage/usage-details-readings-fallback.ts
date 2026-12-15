@@ -1,5 +1,8 @@
 import type { Translate } from '@/i18n/use-translate'
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type {
+  AntigravityAccountUsage,
+  ProviderRateLimits
+} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { isCodexUsageSignInRequired } from '../../../../../shared/agent-accounts/codex/codex-auth-errors'
 import { hostSystemDefaultUsageId } from '../../../../../shared/agent-accounts/host-system-default-usage'
@@ -25,6 +28,10 @@ import {
   type UsageDetailsAgentSection
 } from './usage-details-model'
 
+export function hasUsageDetailsChart(section: UsageDetailsAgentSection): boolean {
+  return section.provider !== 'deepseek' && !section.balanceLabel
+}
+
 type CodexGroupTarget = {
   id: string | null
   name: string
@@ -44,6 +51,7 @@ type InactiveAccountState = {
 export function buildUsageDetailsSubmenuData(params: {
   providers: readonly ProviderRateLimits[]
   ownerUsage: OwnerUsageRateLimits
+  antigravityRoster?: readonly AntigravityAccountUsage[]
   codexInfo: {
     rosterKnown: boolean
     group?: { targets: readonly CodexGroupTarget[] }
@@ -165,12 +173,14 @@ export function buildUsageDetailsSubmenuData(params: {
       continue
     }
     if (provider.provider === 'antigravity' && !provider.usageMetadata?.unverifiableOwner) {
-      const stream = ownerUsage.rateLimits.antigravityAccounts ?? []
-      if (stream.length > 0) {
+      const stream = ownerUsage.rateLimits.antigravityAccounts
+      const accounts = stream?.length ? stream : params.antigravityRoster
+      if (accounts?.length) {
         const liveId = provider.usageMetadata?.account?.id ?? null
-        const liveBuckets = liveBucketsById([provider, ...stream.map((a) => a.rateLimits)])
-        const rows = stream.map((account) => {
-          const showsLive = account.active && (liveId === null || liveId === account.accountId)
+        const liveBuckets = liveBucketsById([provider, ...accounts.map((a) => a.rateLimits)])
+        const rows = accounts.map((account) => {
+          const active = stream?.length ? account.active : liveId === account.accountId
+          const showsLive = active && (liveId === null || liveId === account.accountId)
           const liveLimits = showsLive ? provider : account.rateLimits
           noteLive(liveLimits)
           const limits = hasReadableWindows(liveLimits)
@@ -189,7 +199,7 @@ export function buildUsageDetailsSubmenuData(params: {
             id: account.accountId,
             label,
             sub: account.email && label !== account.email ? account.email : null,
-            active: account.active,
+            active,
             limits,
             isFetching,
             notChecked: !isFetching && !limits,

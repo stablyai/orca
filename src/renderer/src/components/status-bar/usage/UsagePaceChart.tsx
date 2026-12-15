@@ -8,7 +8,7 @@ import {
   usageAccountColorIndex
 } from './usage-trend-series'
 
-const VB_H = 120
+const VB_H = 150
 const PAD_L = 28
 const PAD_R = 8
 const PAD_T = 10
@@ -17,13 +17,11 @@ const PLOT_H = VB_H - PAD_T - PAD_B
 
 export function UsagePaceChart({
   trend,
-  wide = false,
   accountRowIds,
   highlightedAccountId = null,
   ariaLabel
 }: {
   trend: UsageWindowTrend
-  wide?: boolean
   accountRowIds?: readonly string[]
   highlightedAccountId?: string | null
   ariaLabel: string
@@ -31,7 +29,7 @@ export function UsagePaceChart({
   const t = useTranslate()
   const [hoverIdx, setHoverIdx] = useState<number | null>(null)
   const resolvedRowIds = accountRowIds ?? trend.accountOrder.map((a) => a.id)
-  const vbW = wide ? 430 : 220
+  const vbW = 400
   const plotW = vbW - PAD_L - PAD_R
   const buckets = trend.paceBuckets
   const yMax =
@@ -50,7 +48,7 @@ export function UsagePaceChart({
         viewBox={`0 0 ${vbW} ${VB_H}`}
         role="img"
         aria-label={ariaLabel}
-        className="block h-[120px] w-full select-none overflow-visible"
+        className="block h-[150px] w-full select-none overflow-visible"
         onMouseLeave={() => setHoverIdx(null)}
       >
         <UsageChartGrid ticks={[0, Math.round(yMax / 2), yMax]} yOf={yOf} vbW={vbW} />

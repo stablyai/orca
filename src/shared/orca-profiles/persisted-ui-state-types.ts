@@ -10,10 +10,7 @@ import type { FeatureTipSeenId } from '../feature-education/feature-tips'
 import type { ContextualTourId } from '../feature-education/contextual-tours/contextual-tours'
 import type { FeatureInteractionState } from '../feature-education/interactions/feature-interactions'
 import type { UsagePercentageDisplay } from '../agent-usage/display/usage-percentage-display'
-import type {
-  UsageDetailsView,
-  UsageDetailsViewByAgent
-} from '../agent-usage/display/usage-details-view'
+import type { UsageDetailsView } from '../agent-usage/display/usage-details-view'
 import type { StatusBarUsageMode } from '../status-bar/status-bar-usage-mode'
 import type { UsageMachine } from '../agent-usage/display/usage-machine'
 import type { StatusBarUsageFormat } from '../status-bar/status-bar-usage-format'
@@ -201,8 +198,6 @@ export type PersistedUIState = {
   statusBarUsageMode?: StatusBarUsageMode
   /** Legacy global chart mode inside Usage details; seeds per-agent views on upgrade. */
   usageDetailsView?: UsageDetailsView
-  /** Per-agent chart mode inside the Usage details popover. */
-  usageDetailsViewByAgent?: UsageDetailsViewByAgent
   /** Machine the usage popover shows; null or absent follows the focused workspace. */
   usageMachine?: UsageMachine
   /** User template for footer usage text; empty template keeps the built-in rendering. */

@@ -2,8 +2,6 @@ import { clampUsedPercent } from './usage-percentage-display'
 
 export type UsageDetailsView = 'ring' | 'trend' | 'pace'
 
-export type UsageDetailsViewByAgent = Record<string, UsageDetailsView>
-
 export const DEFAULT_USAGE_DETAILS_VIEW: UsageDetailsView = 'ring'
 
 export function normalizeUsageDetailsView(value: unknown): UsageDetailsView {
@@ -11,32 +9,6 @@ export function normalizeUsageDetailsView(value: unknown): UsageDetailsView {
     return value
   }
   return DEFAULT_USAGE_DETAILS_VIEW
-}
-
-export function normalizeUsageDetailsViewByAgent(value: unknown): UsageDetailsViewByAgent {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    return {}
-  }
-  const out: UsageDetailsViewByAgent = {}
-  for (const [key, raw] of Object.entries(value)) {
-    if (key && (raw === 'ring' || raw === 'trend' || raw === 'pace')) {
-      out[key] = raw
-    }
-  }
-  return out
-}
-
-/** Resolve one agent's chart view, falling back to the legacy global view so upgrades change nothing. */
-export function resolveAgentUsageDetailsView(
-  provider: string,
-  byAgent: UsageDetailsViewByAgent | undefined,
-  legacyGlobalView: UsageDetailsView = DEFAULT_USAGE_DETAILS_VIEW
-): UsageDetailsView {
-  const saved = byAgent?.[provider]
-  if (saved === 'ring' || saved === 'trend' || saved === 'pace') {
-    return saved
-  }
-  return normalizeUsageDetailsView(legacyGlobalView)
 }
 
 export type UsageTrendAccountInput = {

@@ -20,7 +20,7 @@ import {
   type UsageTrendResetHover
 } from './UsageTrendResetMarkers'
 
-const VB_H = 120
+const VB_H = 150
 const PAD_L = 28
 const PAD_R = 8
 const PAD_T = 10
@@ -86,15 +86,13 @@ export function UsageChartGrid({
 
 /** Chart frame with axes and no data, so an agent without a reading keeps the selected chart view. */
 export function UsageEmptyChart({
-  wide = false,
   pulse = false,
   ariaLabel
 }: {
-  wide?: boolean
   pulse?: boolean
   ariaLabel: string
 }): React.JSX.Element {
-  const vbW = wide ? 430 : 220
+  const vbW = 400
   const yOf = (pct: number): number => PAD_T + (1 - pct / 100) * PLOT_H
   return (
     <svg
@@ -102,7 +100,7 @@ export function UsageEmptyChart({
       role="img"
       aria-label={ariaLabel}
       className={cn(
-        'block h-[120px] w-full select-none overflow-visible',
+        'block h-[150px] w-full select-none overflow-visible',
         pulse && 'animate-pulse motion-reduce:animate-none'
       )}
     >
@@ -114,7 +112,6 @@ export function UsageEmptyChart({
 export function UsageTrendChart({
   trend,
   display,
-  wide = false,
   accountRowIds,
   pausedAccountIds,
   highlightedAccountId = null,
@@ -122,7 +119,6 @@ export function UsageTrendChart({
 }: {
   trend: UsageWindowTrend
   display: UsagePercentageDisplay
-  wide?: boolean
   accountRowIds?: readonly string[]
   pausedAccountIds?: ReadonlySet<string>
   highlightedAccountId?: string | null
@@ -132,7 +128,7 @@ export function UsageTrendChart({
   const gradId = useId()
   const [hoverIdx, setHoverIdx] = useState<number | null>(null)
   const [hoverReset, setHoverReset] = useState<UsageTrendResetHover | null>(null)
-  const vbW = wide ? 430 : 220
+  const vbW = 400
   const plotW = vbW - PAD_L - PAD_R
   const spanMs = Math.max(1, trend.endMs - trend.startMs)
   const xOf = (tMs: number): number =>
@@ -182,7 +178,7 @@ export function UsageTrendChart({
         viewBox={`0 0 ${vbW} ${VB_H}`}
         role="img"
         aria-label={ariaLabel}
-        className="block h-[120px] w-full select-none overflow-visible"
+        className="block h-[150px] w-full select-none overflow-visible"
         onMouseMove={(e) => {
           if (allPoints.length === 0) {
             return

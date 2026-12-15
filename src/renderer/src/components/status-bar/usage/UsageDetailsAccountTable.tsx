@@ -130,6 +130,7 @@ function AccountWindowBar({
 
 export function UsageDetailsAccountTable({
   section,
+  reserveSpace,
   selectedWindowKey,
   display,
   now,
@@ -144,6 +145,7 @@ export function UsageDetailsAccountTable({
   onSuppressedResetKeyChange
 }: {
   section: UsageDetailsAgentSection
+  reserveSpace: boolean
   selectedWindowKey?: string
   display: UsagePercentageDisplay
   now: number
@@ -171,7 +173,10 @@ export function UsageDetailsAccountTable({
   return (
     <div
       data-usage-account-table={section.provider}
-      className="-mx-3 mt-1 border-t border-border/80"
+      className={cn(
+        'min-w-0 border-t border-border/80 @min-[760px]:-ml-4 @min-[760px]:border-t-0 @min-[760px]:border-l',
+        reserveSpace && 'h-32 overflow-y-auto scrollbar-sleek @min-[760px]:h-64'
+      )}
     >
       {visiblePools.length === 2 ? (
         <div
@@ -215,7 +220,7 @@ export function UsageDetailsAccountTable({
                 <span
                   className={cn('flex min-w-0 items-center gap-1', account.paused && 'opacity-60')}
                 >
-                  <span className="truncate">{account.label}</span>
+                  <span className="truncate">{account.label || section.name}</span>
                   {account.active ? (
                     <Check aria-hidden className="size-3 shrink-0 text-muted-foreground" />
                   ) : null}
@@ -229,7 +234,7 @@ export function UsageDetailsAccountTable({
               {account.sub ? (
                 <span
                   className={cn(
-                    'break-words text-[10px] leading-tight text-muted-foreground',
+                    'truncate text-3xs leading-tight text-muted-foreground',
                     account.paused && 'opacity-60'
                   )}
                 >

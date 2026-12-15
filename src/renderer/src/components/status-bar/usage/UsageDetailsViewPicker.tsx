@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import { cn } from '@/lib/class-names'
 import { useAppStore } from '../../../store/index'
 import { appStoreActions } from '@/store/actions'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
@@ -44,9 +43,8 @@ export function useUsageDetailsChartState(
   pausedEnabled = true
 ) {
   const [readings, setReadings] = useState<UsageReadingsSnapshot | null>(null)
-  const legacyGlobalView = useAppStore((s) => s.usageDetailsView)
-  const viewByAgent = useAppStore((s) => s.usageDetailsViewByAgent)
-  const setViewForAgent = appStoreActions.setUsageDetailsViewForAgent
+  const view = useAppStore((s) => s.usageDetailsView)
+  const setView = appStoreActions.setUsageDetailsView
   const pausedAccounts = useUsageDetailsPausedAccounts(
     readingsHostId === LOCAL_USAGE_READINGS_HOST_ID ? null : readingsHostId,
     open && pausedEnabled
@@ -70,7 +68,7 @@ export function useUsageDetailsChartState(
     }
   }, [open, readingsHostId])
 
-  return { readings, legacyGlobalView, viewByAgent, setViewForAgent, pausedAccounts }
+  return { readings, view, setView, pausedAccounts }
 }
 
 export function UsageDetailsWindowCell({
@@ -82,9 +80,7 @@ export function UsageDetailsWindowCell({
   readingsHostId,
   now,
   highlightedAccountId,
-  onHoverAccount,
-  singleChart = true,
-  hideWindowLabel = false
+  onHoverAccount
 }: {
   section: UsageDetailsAgentSection
   wp: UsageDetailsWindowPool
@@ -95,8 +91,6 @@ export function UsageDetailsWindowCell({
   now: number
   highlightedAccountId: string | null
   onHoverAccount?: (accountId: string | null) => void
-  singleChart?: boolean
-  hideWindowLabel?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const [ringHoveredId, setRingHoveredId] = useState<string | null>(null)
@@ -111,7 +105,9 @@ export function UsageDetailsWindowCell({
       : null
   const ringTip =
     wp.pool === null
-      ? t('auto.components.status.bar.UsageDetails.noReading', 'No reading')
+      ? section.anyLoading
+        ? t('auto.components.status.bar.UsageDetails.readingUsage', 'Reading usage…')
+        : t('auto.components.status.bar.UsageRosterPanel.usageUnavailable', 'Usage unavailable')
       : pacePct === null
         ? null
         : display === 'remaining'
@@ -126,7 +122,6 @@ export function UsageDetailsWindowCell({
               { percent: pacePct }
             )
 
-  const isSingleWindow = singleChart
   const trendAccounts = useMemo(
     () =>
       section.accounts.map((a) => {
@@ -198,7 +193,7 @@ export function UsageDetailsWindowCell({
     <PooledUsageRing
       pool={wp.pool}
       display={display}
-      size={120}
+      size={140}
       pulse={section.anyLoading && !wp.pool}
       accountRowIds={accountRowIds}
       accountLabelsById={accountLabelsById}
@@ -209,40 +204,18 @@ export function UsageDetailsWindowCell({
   )
 
   return (
-    <div
-      data-usage-window-cell={wp.key}
-      className={cn(
-        'flex flex-col items-center gap-1.5 text-xs',
-        isSingleWindow ? 'w-full' : 'min-w-[196px] flex-1 basis-[196px]'
-      )}
-    >
-      {!hideWindowLabel ? (
-        <span className="whitespace-nowrap font-medium text-foreground">
-          {view === 'trend' && isSingleWindow
-            ? t('auto.components.status.bar.UsageDetails.lastSevenDays', 'Last 7 days')
-            : wp.label}
-          {partial && wp.pool ? (
-            <span className="font-normal text-muted-foreground">
-              {' · '}
-              {t(
-                'auto.components.status.bar.UsageDetails.partialAccounts',
-                '{{count}} of {{total}}',
-                { count: wp.pool.count, total: wp.totalAccounts }
-              )}
-            </span>
-          ) : null}
-        </span>
-      ) : partial && wp.pool ? (
-        <span className="whitespace-nowrap text-[11px] font-normal text-muted-foreground">
-          {t('auto.components.status.bar.UsageDetails.partialAccounts', '{{count}} of {{total}}', {
-            count: wp.pool.count,
-            total: wp.totalAccounts
-          })}
-        </span>
-      ) : null}
+    <div data-usage-window-cell={wp.key} className="w-full text-xs">
+      <div className="h-4 text-center text-2xs text-muted-foreground">
+        {partial && wp.pool
+          ? t('auto.components.status.bar.UsageDetails.partialAccounts', '{{count}} of {{total}}', {
+              count: wp.pool.count,
+              total: wp.totalAccounts
+            })
+          : null}
+      </div>
       <div
         data-usage-chart-slot={wp.key}
-        className="flex h-[120px] w-full items-center justify-center"
+        className="flex h-[150px] w-full items-center justify-center"
       >
         {view === 'ring' ? (
           <Tooltip>
@@ -259,7 +232,6 @@ export function UsageDetailsWindowCell({
           <UsageTrendChart
             trend={trend}
             display={display}
-            wide={isSingleWindow}
             accountRowIds={accountRowIds}
             pausedAccountIds={pausedAccountIds}
             highlightedAccountId={highlightedAccountId}
@@ -268,17 +240,16 @@ export function UsageDetailsWindowCell({
         ) : (
           <UsagePaceChart
             trend={trend}
-            wide={isSingleWindow}
             accountRowIds={accountRowIds}
             highlightedAccountId={highlightedAccountId}
             ariaLabel={`${section.name} ${wp.label}`}
           />
         )}
       </div>
-      <div className="flex flex-col items-center gap-0.5 text-center">
-        <RunOutCaption wp={wp} anyLoading={section.anyLoading} now={now} />
-        {nextRefill ? (
-          <span className="text-[11px] tabular-nums text-muted-foreground">
+      <UsageDetailsCaption loading={section.anyLoading && wp.pool !== null}>
+        <RunOutCaption wp={wp} reading={section.anyLoading} now={now} />
+        {nextRefill && wp.estimate.kind !== 'limit' ? (
+          <span className="text-2xs tabular-nums text-muted-foreground">
             {t(
               'auto.components.status.bar.UsageDetails.nextRefill',
               'Next reset in {{time}} · +{{percent}}% back',
@@ -289,7 +260,31 @@ export function UsageDetailsWindowCell({
             )}
           </span>
         ) : null}
-      </div>
+      </UsageDetailsCaption>
+    </div>
+  )
+}
+
+export function UsageDetailsCaption({
+  loading,
+  children
+}: {
+  loading: boolean
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <div className="mt-1.5 flex h-9 flex-col items-center justify-center gap-0.5 text-center text-xs text-muted-foreground">
+      {loading ? (
+        <div
+          aria-hidden
+          className="flex animate-pulse flex-col items-center gap-1.5 motion-reduce:animate-none"
+        >
+          <span className="h-2.5 w-28 rounded bg-foreground/10" />
+          <span className="h-2 w-36 rounded bg-foreground/10" />
+        </div>
+      ) : (
+        children
+      )}
     </div>
   )
 }
