@@ -130,7 +130,12 @@ export function botHomeFolder(
   return join(botsRoot, bot.folder)
 }
 
-export type BotSpecialty = BotFileStamp & { path: string; specialty: string | null }
+export type BotSpecialty = {
+  path: string
+  requested: number
+  observed: number
+  current?: BotFileStamp & { specialty: Promise<string | null> }
+}
 
 export async function readBotRoster(
   bots: readonly Bot[],
@@ -140,11 +145,19 @@ export async function readBotRoster(
 ): Promise<BotRosterEntry[]> {
   async function rosterSpecialty(bot: Bot): Promise<string | null> {
     const path = join(botHomeFolder(bot, root), 'SOUL.md')
+    let slot = specialties.get(bot.id)
+    if (slot?.path !== path) {
+      slot = { path, requested: 0, observed: 0 }
+      specialties.set(bot.id, slot)
+    }
+    // A removed or replaced slot stays detached even if its stat or read finishes later.
+    const revision = ++slot.requested
     const stamp = await filesystem.statFile(path)
-    const cached = specialties.get(bot.id)
+    slot.observed = Math.max(revision, slot.observed)
+    const cached = slot.current
     if (
       stamp &&
-      cached?.path === path &&
+      cached &&
       cached.size === stamp.size &&
       cached.mtimeMs === stamp.mtimeMs &&
       cached.ctimeMs === stamp.ctimeMs &&
@@ -152,12 +165,27 @@ export async function readBotRoster(
     ) {
       return cached.specialty
     }
-    specialties.delete(bot.id)
-    const text = await filesystem.readText(path)
-    const specialty = soulSpecialty(text)
-    if (stamp && text !== null) {
-      specialties.set(bot.id, { path, ...stamp, specialty })
+    if (!stamp || revision < slot.observed) {
+      if (revision === slot.observed) {
+        slot.current = undefined
+      }
+      return soulSpecialty(await filesystem.readText(path))
     }
+    const specialty: Promise<string | null> = filesystem.readText(path).then(
+      (text) => {
+        if (text === null && slot.current?.specialty === specialty) {
+          slot.current = undefined
+        }
+        return soulSpecialty(text)
+      },
+      (error) => {
+        if (slot.current?.specialty === specialty) {
+          slot.current = undefined
+        }
+        throw error
+      }
+    )
+    slot.current = { ...stamp, specialty }
     return specialty
   }
 

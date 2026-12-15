@@ -6,6 +6,8 @@ import { defineHostQuery, useHostQuery } from '../query/host-query'
 import { ReadCrossedReconnectError } from '../query/host-query-errors'
 import { hostConnectionEpoch } from '../query/host-status-query'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { botClientId, hostBotsKey } from './host-bots-read'
+import { useHostBotEdits } from './host-bot-store'
 import { botRoster } from './bot-group-operations'
 
 const NO_PURPOSES: ReadonlyMap<string, string> = new Map()
@@ -28,23 +30,36 @@ export const botPurposesQuery = defineHostQuery({
   signal: {
     events: ['botsChanged', 'relayHostsChanged'],
     floorMs: 3000,
-    matches: (event) =>
-      event.type !== 'botsChanged' || !event.kinds || event.kinds.some((kind) => kind !== 'status')
+    matches: (event, target, key, source) => {
+      if (event.type === 'relayHostsChanged') {
+        return target.exec !== LOCAL_EXECUTION_HOST_ID
+      }
+      if (source && key && key[4].clientId !== botClientId(source)) {
+        return false
+      }
+      return (
+        event.type === 'botsChanged' &&
+        (!event.kinds ||
+          event.kinds.some((kind) => kind === 'bot' || kind === 'settings' || kind === 'access'))
+      )
+    }
   }
 })
 
 export function useBotPurposes(
   client: RpcClient | null,
   pairedHostId: string | undefined,
-  exec: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
+  exec: ExecutionHostId = LOCAL_EXECUTION_HOST_ID,
+  active = true
 ): ReadonlyMap<string, string> {
-  const enabled = client !== null && !!pairedHostId
+  const enabled = active && client !== null && !!pairedHostId
+  const edits = useHostBotEdits(hostBotsKey(pairedHostId ?? '', exec), enabled)
   const query = useHostQuery(
     botPurposesQuery,
-    { hostId: enabled ? pairedHostId : '', client },
+    { hostId: pairedHostId ?? '', client },
     { exec },
-    {},
+    { clientId: client ? botClientId(client) : null, edits },
     { enabled, subscribed: enabled }
   )
-  return enabled ? (query.data ?? NO_PURPOSES) : NO_PURPOSES
+  return query.data ?? NO_PURPOSES
 }

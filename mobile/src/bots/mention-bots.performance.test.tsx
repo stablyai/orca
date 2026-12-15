@@ -1,6 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
+import { BOTS_MOBILE_RUNTIME_CAPABILITY } from '../../../src/shared/bot-runtime-capabilities'
+import { useMobileNativeChatMentionBotMenu } from '../session/native-chat/composer/menus/use-mobile-native-chat-mention-bot-menu'
+import { retainHostEventRouter } from '../query/host-event-router'
+import { hostBotsKey, readHostBots } from './host-bots-read'
 import { makeTestBot } from '../../../src/shared/bots/bot.test-fixture'
 import { createFakeRpcClient } from '../mobile-web-shell/test-support/bridge-host-test-fakes'
 import {
@@ -8,6 +12,7 @@ import {
   type MentionBots
 } from '../session/native-chat/composer/menus/use-mobile-native-chat-mention-bots'
 import {
+  readListedHostBots,
   publishHostBots,
   publishHostBotStatuses,
   publishHostBotOthersWork,
@@ -16,7 +21,7 @@ import {
   listedHostBotsUpdatedAt
 } from './host-bot-store'
 import { ReadCrossedReconnectError } from '../query/host-query-errors'
-import { readHostBotPurposes } from './use-bot-purposes'
+import { readHostBotPurposes, useBotPurposes } from './use-bot-purposes'
 import { phoneBotSchema } from './host-bots-operations'
 
 vi.mock('react-native', () => ({
@@ -26,8 +31,12 @@ vi.mock('react-native', () => ({
 vi.mock('../worktree/execution-hosts/use-route-capability', () => ({
   useRouteCapability: () => true
 }))
-vi.mock('../i18n/use-mobile-translation', () => ({
-  useMobileTranslation: () => (_key: string, fallback: string) => fallback
+vi.mock('../i18n/use-mobile-translation', () => {
+  const translate = (_key: string, fallback: string) => fallback
+  return { useMobileTranslation: () => translate }
+})
+vi.mock('../session/native-chat/composer/menus/mobile-native-chat-recent-mentions', () => ({
+  useMobileNativeChatRecentMentions: () => []
 }))
 
 const bot = phoneBotSchema.parse(makeTestBot())
@@ -35,6 +44,7 @@ let renderer: ReactTestRenderer | undefined
 afterEach(async () => {
   await act(async () => renderer?.unmount())
   renderer = undefined
+  vi.restoreAllMocks()
 })
 
 it('mounts once, ignores status and work, and reuses purposes on reopen', async () => {
@@ -143,4 +153,220 @@ it('discards purposes that arrive over a different connection', async () => {
   epoch++
   client.requests[0]!.resolve({ id: 'late', ok: true, result: { bots: [] } })
   await expect(purposes).rejects.toBeInstanceOf(ReadCrossedReconnectError)
+})
+
+it.each([100, 1000])('keeps %i bot and member projections across ten warm opens', async (count) => {
+  const client = createFakeRpcClient()
+  const cache = new QueryClient()
+  const pairedHostId = `warm-${count}`
+  const hostKey = hostBotsKey(pairedHostId)
+  const target = { client, pairedHostId, hostKey }
+  const bots = Array.from({ length: count }, (_, i) => ({ ...bot, id: String(i) }))
+  publishHostBots(hostKey, { bots, hideBotCreated: false })
+  const router = retainHostEventRouter(cache, pairedHostId, client)
+  const stream = client.streams[0]!
+  stream.emit({ type: 'ready' })
+  let menu: MentionBots | undefined
+  const catalogs = new Set<MentionBots['bots'] | undefined>()
+  type Matcher = ReturnType<typeof useMobileNativeChatMentionBotMenu>['nameMatches']
+  const matchers = new Set<Matcher>()
+  let matcher: Matcher
+  function Composer() {
+    menu = useMobileNativeChatMentionBots(true, target)
+    const { nameMatches } = useMobileNativeChatMentionBotMenu(menu)
+    catalogs.add(menu?.bots)
+    matcher = nameMatches
+    matchers.add(nameMatches)
+    return null
+  }
+  const roster = () => client.requests.filter((r) => r.method === 'bots.roster')
+  try {
+    await act(async () => {
+      renderer = create(
+        <QueryClientProvider client={cache}>
+          <Composer />
+        </QueryClientProvider>
+      )
+    })
+    await act(async () => menu?.opened(true))
+    await act(async () =>
+      roster()[0]!.resolve({
+        id: 'one',
+        ok: true,
+        result: { bots: bots.map(({ id }) => ({ id, specialty: 'Original' })) }
+      })
+    )
+    await act(async () => menu?.opened(false))
+    await act(async () => menu?.opened(true))
+    expect(menu?.bots[0]?.purpose).toBe('Original')
+    catalogs.clear()
+    matchers.clear()
+    catalogs.add(menu?.bots)
+    matchers.add(matcher)
+    const start = Date.now()
+    const now = vi.spyOn(Date, 'now')
+    for (let i = 0; i < 15; i++) {
+      now.mockReturnValue(start + i * 4000)
+      stream.emit({ type: 'botsChanged', kinds: ['groups'] })
+    }
+    stream.emit({
+      type: 'botsChanged',
+      kinds: ['status', 'workers', 'chats', 'threads', 'items', 'counts', 'othersWork']
+    })
+    stream.emit({ type: 'relayHostsChanged' })
+    for (let i = 0; i < 10; i++) {
+      await act(async () => menu?.opened(false))
+      await act(async () => menu?.opened(true))
+    }
+    expect(roster()).toHaveLength(1)
+    expect(catalogs.size).toBe(1)
+    expect(matchers.size).toBe(1)
+    await act(async () => publishHostBot(hostKey, { ...bots[0]!, name: 'Edited' }))
+    expect(roster()).toHaveLength(2)
+    await act(async () =>
+      roster()[1]!.resolve({
+        id: 'two',
+        ok: true,
+        result: { bots: [{ id: '0', specialty: 'New' }] }
+      })
+    )
+    await act(async () => menu?.opened(false))
+    expect(menu?.bots[0]).toMatchObject({ name: 'Edited', purpose: 'New' })
+  } finally {
+    router.release()
+  }
+})
+
+it('does not start a list after close or read purposes for an empty catalog', async () => {
+  const client = createFakeRpcClient()
+  const target = { client, pairedHostId: 'cold', hostKey: hostBotsKey('cold') }
+  let menu: MentionBots | undefined
+  function Composer() {
+    menu = useMobileNativeChatMentionBots(true, target)
+    return null
+  }
+  await act(async () => {
+    renderer = create(
+      <QueryClientProvider client={new QueryClient()}>
+        <Composer />
+      </QueryClientProvider>
+    )
+  })
+  await act(async () => menu?.opened(true))
+  expect(client.requests.map((r) => r.method)).toEqual(['status.get'])
+  await act(async () => menu?.opened(false))
+  await act(async () => client.requests[0]!.resolve(statusReply))
+  await act(async () => publishHostBots(target.hostKey, { bots: [], hideBotCreated: false }))
+  await act(async () => menu?.opened(true))
+  expect(client.requests.map((r) => r.method)).toEqual(['status.get'])
+})
+
+const statusReply = {
+  id: 'status',
+  ok: true as const,
+  result: { capabilities: [BOTS_MOBILE_RUNTIME_CAPABILITY] }
+}
+
+it('isolates list and purpose replies when the connected client changes under one key', async () => {
+  const first = createFakeRpcClient()
+  const second = createFakeRpcClient()
+  const cache = new QueryClient()
+  const key = hostBotsKey('switch')
+  let purpose: string | undefined
+  function Reader({ client }: { client: typeof first }) {
+    purpose = useBotPurposes(client, 'switch').get(bot.id)
+    return null
+  }
+  const tree = (client: typeof first) => (
+    <QueryClientProvider client={cache}>
+      <Reader client={client} />
+    </QueryClientProvider>
+  )
+  await act(async () => {
+    renderer = create(tree(first))
+  })
+  const old = readHostBots(first, key)
+  await act(async () => first.requests[1]!.resolve(statusReply))
+  await act(async () => renderer?.update(tree(second)))
+  const current = readHostBots(second, key)
+  await act(async () => second.requests[1]!.resolve(statusReply))
+  for (const client of [second, first]) {
+    expect(client.requests.map((r) => r.method)).toEqual(['bots.roster', 'status.get', 'bots.list'])
+    const name = client === second ? 'Current' : 'Old'
+    await act(async () => {
+      client.requests[0]!.resolve({
+        id: 'roster',
+        ok: true,
+        result: { bots: [{ id: bot.id, specialty: name }] }
+      })
+      client.requests[2]!.resolve({
+        id: 'list',
+        ok: true,
+        result: { bots: [{ ...bot, name }], botsEnabled: true, hideBotCreatedWorkspaces: false }
+      })
+    })
+  }
+  expect((await current).kind).toBe('bots')
+  expect((await old).kind).toBe('unreadable')
+  await act(async () => renderer?.update(tree(second)))
+  expect(purpose).toBe('Current')
+  expect(readListedHostBots(key)[0]?.name).toBe('Current')
+})
+
+it('limits catalog edits to their source and relay changes to server purposes', async () => {
+  const desktop = createFakeRpcClient()
+  const relay = createFakeRpcClient()
+  const cache = new QueryClient()
+  function Readers() {
+    useBotPurposes(desktop, 'paired')
+    useBotPurposes(relay, 'paired', 'runtime:server')
+    return null
+  }
+  await act(async () => {
+    renderer = create(
+      <QueryClientProvider client={cache}>
+        <Readers />
+      </QueryClientProvider>
+    )
+  })
+  const reply = { id: 'read', ok: true as const, result: { bots: [] } }
+  await act(async () => {
+    for (const client of [desktop, relay]) {
+      client.streams[0]!.emit({ type: 'ready' })
+      client.requests[0]!.resolve(reply)
+    }
+  })
+  const stream = desktop.streams[0]!
+  vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 4000)
+  await act(async () => {
+    stream.emit({ type: 'botsChanged', kinds: ['access', 'settings'] })
+    stream.emit({ type: 'botsChanged', kinds: ['bot'] })
+  })
+  expect(desktop.requests).toHaveLength(2)
+  expect(relay.requests).toHaveLength(1)
+  await act(async () => stream.emit({ type: 'relayHostsChanged' }))
+  expect(desktop.requests).toHaveLength(2)
+  expect(relay.requests).toHaveLength(2)
+  await act(async () => {
+    desktop.requests[1]!.resolve(reply)
+    relay.requests[1]!.resolve(reply)
+  })
+})
+
+it('keeps a shared probe for the reader that still needs the list', async () => {
+  const client = createFakeRpcClient({ getLastConnectedAt: () => 1 })
+  const key = hostBotsKey('shared')
+  let open = true
+  const closed = readHostBots(client, key, undefined, () => open)
+  const remaining = readHostBots(client, key)
+  open = false
+  await act(async () => client.requests[0]!.resolve(statusReply))
+  expect(client.requests.map((r) => r.method)).toEqual(['status.get', 'bots.list'])
+  client.requests[1]!.resolve({
+    id: 'list',
+    ok: true,
+    result: { bots: [bot], botsEnabled: false, hideBotCreatedWorkspaces: false }
+  })
+  expect((await closed).kind).toBe('unreadable')
+  expect(await remaining).toMatchObject({ kind: 'bots', bots: [] })
 })

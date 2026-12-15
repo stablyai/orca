@@ -4,7 +4,12 @@ import type { Bot } from '../../shared/bot-types'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { BotController } from './bot-controller'
 import { makeTestBot } from './bot.test-fixture'
-import { localBotHomeFilesystem, type BotHomeFilesystem } from './bot-home'
+import {
+  localBotHomeFilesystem,
+  readBotRoster,
+  type BotHomeFilesystem,
+  type BotSpecialty
+} from './bot-home'
 
 describe('unchanged bot edits', () => {
   it.each([100, 1000])(
@@ -106,4 +111,36 @@ it.each([1, 100])('reads only changed descriptions among %i bots', async (count)
   revision++
   expect((await controller.roster())[0]?.specialty).toBe('Edited purpose')
   expect(readText).toHaveBeenCalledTimes(1)
+})
+
+it('joins cold reads and never restores evicted or superseded descriptions', async () => {
+  const bot = makeTestBot()
+  const cache = new Map<string, BotSpecialty>()
+  let ino = 1
+  const removed = Promise.withResolvers<string>()
+  const replaced = Promise.withResolvers<string>()
+  const readText = vi
+    .fn(async () => 'Current')
+    .mockReturnValueOnce(removed.promise)
+    .mockReturnValueOnce(replaced.promise)
+  const filesystem = {
+    ...localBotHomeFilesystem,
+    statFile: async () => ({ size: 7, mtimeMs: 1, ino }),
+    readText
+  }
+  const roster = (bots = [bot]) => readBotRoster(bots, filesystem, 'bots', cache)
+  const joined = Promise.all([roster(), roster()])
+  await roster([])
+  expect(readText).toHaveBeenCalledTimes(1)
+  removed.resolve('Removed')
+  await joined
+  expect(cache.size).toBe(0)
+
+  const older = roster()
+  ino++
+  expect((await roster())[0]?.specialty).toBe('Current')
+  replaced.resolve('Earlier')
+  await older
+  expect((await roster())[0]?.specialty).toBe('Current')
+  expect(readText).toHaveBeenCalledTimes(3)
 })

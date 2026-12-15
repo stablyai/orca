@@ -22,7 +22,6 @@ import type { Bot } from '../../shared/bot-types'
 import { botFolderName } from '../../shared/bots/bot-folder-name'
 import { assertBotNameFree, freeBotName } from './bot-free-name'
 import { areHostBotsEnabled, assertHostBotsEnabled } from './bot-team-policy'
-import type { BotRosterEntry } from '../../shared/bot-roster'
 import {
   applyBotUpdates,
   type BotCreateParams,
@@ -151,7 +150,7 @@ export class BotController {
 
   private readonly specialties = new Map<string, BotSpecialty>()
 
-  async roster(): Promise<BotRosterEntry[]> {
+  async roster() {
     return readBotRoster(this.list(), this.deps.filesystem, this.deps.botsRoot(), this.specialties)
   }
 
@@ -240,6 +239,7 @@ export class BotController {
       const next = stampBotLinkOwners(bot, updated, () => this.deps.accountUserId?.() ?? null)
       if (home.known || pictureChoice) {
         await writeBotHome(this.deps.filesystem, botHomeFolder(next, this.deps.botsRoot()), next)
+        this.specialties.delete(bot.id)
       }
       if (next.name !== bot.name) {
         store.updateFolderWorkspace(bot.folderWorkspaceId, { name: next.name })
@@ -348,6 +348,7 @@ export class BotController {
         await this.deps.filesystem.removeTree(folderPath)
       }
       store.removeBot(bot)
+      this.specialties.delete(bot.id)
       await persistBotStore(store)
       notifyLocalBotOwnershipGone(bot.folderWorkspaceId)
       await this.deps.forgetBot?.(bot.id)

@@ -11,6 +11,8 @@ import type { BotOthersWork } from '../../../src/shared/bots/bot-others-work'
 // Every screen reads a host's bots from here, so the list, a link and a bot's sheet show one answer.
 type HostBotsEntry = {
   listedUpdatedAt: number
+  source?: number
+  edits: number
   bots: readonly PhoneBot[]
   hideBotCreated: boolean
   /** The status the host list rolled up for each bot, which its header shows too. */
@@ -74,11 +76,27 @@ function allListedHostBots(): ReadonlyMap<string, readonly PhoneBot[]> {
   return snapshot
 }
 
-export function useListedHostBots(key: string | null): readonly PhoneBot[] | undefined {
+export function useListedHostBots(
+  key: string | null,
+  source?: number
+): readonly PhoneBot[] | undefined {
   return useSyncExternalStore(
     key === null ? subscribeToNothing : subscribeHostBots,
-    () => (key === null ? undefined : entries.get(key)?.bots),
+    () => {
+      const entry = key === null ? undefined : entries.get(key)
+      return source !== undefined && entry?.source !== undefined && source !== entry.source
+        ? undefined
+        : entry?.bots
+    },
     () => undefined
+  )
+}
+
+export function useHostBotEdits(key: string, enabled: boolean): number {
+  return useSyncExternalStore(
+    enabled ? subscribeHostBots : subscribeToNothing,
+    () => entries.get(key)?.edits ?? 0,
+    () => 0
   )
 }
 
@@ -97,7 +115,8 @@ export function listedHostBotsUpdatedAt(key: string): number | null {
 export function publishHostBots(
   key: string,
   read: Pick<HostBotsEntry, 'bots' | 'hideBotCreated'> &
-    Partial<Pick<HostBotsEntry, 'needsYou' | 'connectorStatus' | 'threadReplies'>>
+    Partial<Pick<HostBotsEntry, 'needsYou' | 'connectorStatus' | 'threadReplies'>>,
+  source?: number
 ): void {
   const { bots, hideBotCreated, needsYou = {}, connectorStatus, threadReplies = false } = read
   for (const bot of bots) {
@@ -105,6 +124,8 @@ export function publishHostBots(
   }
   entries.set(key, {
     listedUpdatedAt: Date.now(),
+    source,
+    edits: entries.get(key)?.edits ?? 0,
     bots,
     hideBotCreated,
     needsYou,
@@ -125,6 +146,7 @@ export function publishHostBot(key: string, bot: PhoneBot): void {
   botHostKeys.set(bot, key)
   entries.set(key, {
     ...entry,
+    edits: entry.edits + 1,
     bots: entry.bots.map((current) => (current.id === bot.id ? bot : current))
   })
   notifyBots()

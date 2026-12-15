@@ -163,16 +163,20 @@ describe('bots.chats at fleet scale', () => {
         pumpTimer = setTimeout(pump, 0)
         const dispatcher = new RpcDispatcher({ runtime, methods: BOT_METHODS })
         list.mockClear()
-        const purposes = await dispatcher.dispatch(
-          {
-            id: 'purposes',
-            authToken: 'local',
-            method: 'bots.roster',
-            params: { withoutChats: true }
-          },
-          { caller: { kind: 'desktop' } }
-        )
-        expect(purposes.ok ? purposes.result : null).toEqual({ bots: await runtime.bots.roster() })
+        const descriptions = (requestId: string) =>
+          dispatcher.dispatch(
+            {
+              id: requestId,
+              authToken: 'local',
+              method: 'bots.roster',
+              params: { withoutChats: true }
+            },
+            { caller: { kind: 'desktop' } }
+          )
+        const replies = await Promise.all([descriptions('first'), descriptions('second')])
+        for (const reply of replies) {
+          expect(reply.ok ? reply.result : null).toEqual({ bots: await runtime.bots.roster() })
+        }
         expect(list).not.toHaveBeenCalled()
         expect(ensureHost).not.toHaveBeenCalled()
 

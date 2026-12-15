@@ -11,7 +11,7 @@ import { botTemplateText } from '../../../../../../src/shared/bots/bot-template-
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useListedHostBots } from '../../../../bots/host-bot-store'
 import { botChatsRead } from '../../../../bots/host-bots-operations'
-import { readHostBots } from '../../../../bots/host-bots-read'
+import { botListSource, readHostBots } from '../../../../bots/host-bots-read'
 import {
   mobileBotAvatarSource,
   type MobileBotAvatarSource
@@ -90,16 +90,21 @@ export function useMobileNativeChatMentionBots(
   const hostKey = target?.hostKey ?? null
   const selfId = target?.selfBotId ?? null
   const callerSessionId = target?.callerSessionId
-  const listing = useListedHostBots(listsBots ? hostKey : null)
+  const source = useMemo(
+    () => (client && listsBots ? botListSource(client) : undefined),
+    [client, listsBots]
+  )
+  const listing = useListedHostBots(listsBots ? hostKey : null, source)
   const [reads, setReads] = useState(EMPTY_READS)
   const latest = useRef<Map<string, number> | null>(null)
   const requestSeq = useRef(0)
   const t = useMobileTranslation()
   const [open, setOpen] = useState(false)
   const purposes = useBotPurposes(
-    open && listsBots ? client : null,
+    client,
     target?.pairedHostId,
-    target?.executionHost
+    target?.executionHost,
+    open && listsBots && !!listing?.length
   )
 
   // Drop stale chat reads when switching hosts or clients.
@@ -141,7 +146,11 @@ export function useMobileNativeChatMentionBots(
   const listed = listing !== undefined
   useEffect(() => {
     if (open && listsBots && !listed && client && hostKey) {
-      void readHostBots(client, hostKey)
+      let wanted = true
+      void readHostBots(client, hostKey, undefined, () => wanted)
+      return () => {
+        wanted = false
+      }
     }
   }, [open, listsBots, listed, client, hostKey])
 
