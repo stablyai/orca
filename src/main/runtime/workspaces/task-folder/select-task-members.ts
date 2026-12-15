@@ -7,7 +7,7 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 
 /** A submitted selection names exact Git members. A changed project must never silently expand it. */
-function selectProjectMembers(
+export function selectTaskMembers(
   repo: Repo,
   members: readonly ProjectMember[] | undefined,
   selectedIds?: readonly string[]
@@ -45,13 +45,13 @@ export type TaskMemberSelection = {
   additionalRepoIds?: readonly string[]
 }
 
-export function selectTaskMembers(
+export function resolveWorkspaceMembers(
   repo: Repo,
   project: { members?: readonly ProjectMember[] } | undefined,
   { selectedGitMemberIds, additionalRepoIds }: TaskMemberSelection,
   getRepos?: () => readonly Repo[]
 ): readonly ProjectMember[] | undefined {
-  const members = selectProjectMembers(repo, project?.members, selectedGitMemberIds)
+  const members = selectTaskMembers(repo, project?.members, selectedGitMemberIds)
   if (additionalRepoIds === undefined) {
     return members
   }

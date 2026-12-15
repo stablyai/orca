@@ -1,4 +1,4 @@
-import { selectTaskMembers, type TaskMemberSelection } from './select-task-members'
+import { resolveWorkspaceMembers, type TaskMemberSelection } from './select-task-members'
 import crypto from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -56,7 +56,7 @@ export function resolveProjectPrimaryMembersForWorktree(
     .getProjectHostSetups?.()
     .find((entry) => entry.repoId === repo.id && (!entry.hostId || entry.hostId === anchorHostId))
   const project = setup && store.getProjects?.().find((entry) => entry.id === setup.projectId)
-  const members = selectTaskMembers(repo, project, selection, store.getRepos?.bind(store))
+  const members = resolveWorkspaceMembers(repo, project, selection, store.getRepos?.bind(store))
   const folderAnchor = isFolderRepo(repo)
   if (
     !project ||
