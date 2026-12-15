@@ -13,6 +13,8 @@ export type LookAroundRun = {
   /** The agent's usage limit ended it: never a failure toward turning it off, and no scheduled
    *  run starts before `resetsAt`, when known. */
   usageLimited?: LookUsageLimit
+  /** Started without a saved provider thread, so continuing its chat starts empty instead of resuming. */
+  ephemeral?: true
 }
 
 /** `accountId`: the saved account the limit hit, where one home holds several (agy's). */
@@ -30,9 +32,15 @@ export function withBackgroundRun<S extends BackgroundRuns>(
   state: S,
   sessionId: string,
   now: number,
-  max: number
+  max: number,
+  ephemeral = false
 ): S {
-  const all: LookAroundRun[] = [...state.runs, { sessionId, startedAt: now }]
+  const entry: LookAroundRun = {
+    sessionId,
+    startedAt: now,
+    ...(ephemeral ? { ephemeral: true as const } : {})
+  }
+  const all: LookAroundRun[] = [...state.runs, entry]
   // Runs a sleeping host cut short go first, so retries never push out what really happened.
   const over = all.length - max
   const cut = all.filter((run) => run.asleep === true).slice(0, Math.max(0, over))

@@ -1,6 +1,6 @@
 import React from 'react'
-import { useTranslation } from 'react-i18next'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import { getScreenSubmitModifierLabel } from '@/lib/keyboard/screen-submit-shortcut'
 import { resolveProjectCloneUrlPrefill } from '@/lib/workspace/creation/project-clone-url-prefill'
@@ -56,7 +56,6 @@ export default function NewWorkspaceComposerCard(
   props: NewWorkspaceComposerCardProps
 ): React.JSX.Element {
   const t = useTranslate()
-  useTranslation()
   const {
     contextualTourSource,
     containerClassName,
@@ -92,11 +91,14 @@ export default function NewWorkspaceComposerCard(
     applyDrop: props.onNativeFileDrop
   })
   const openModal = appStoreActions.openModal
-  const activeModal = useAppStore((state) => state.activeModal)
-  const defaultTuiAgent = useAppStore((state) => state.settings?.defaultTuiAgent ?? null)
+  const activeModal = useAppStoreKey('activeModal')
+  const defaultTuiAgent = useAppStoreKey(
+    'settings',
+    (settings) => settings?.defaultTuiAgent ?? null
+  )
   const updateSettings = appStoreActions.updateSettings
-  const projects = useAppStore((state) => state.projects)
-  const repos = useAppStore((state) => state.repos)
+  const projects = useAppStoreKey('projects')
+  const repos = useAppStoreKey('repos')
   const nameInputFocusFrameRef = React.useRef<number | null>(null)
   const branchNameInputId = React.useId()
   const projectDescriptionId = React.useId()
@@ -123,9 +125,8 @@ export default function NewWorkspaceComposerCard(
 
   const selectedRepo = eligibleRepos.find((candidate) => candidate.id === repoId)
   const selectedRepoName = selectedRepo?.displayName ?? selectedRepo?.path ?? 'This project'
-  const selectedProjectName =
-    projectOptions.find((candidate) => candidate.id === selectedProjectId)?.displayName ??
-    selectedRepoName
+  const selectedProject = projectOptions.find((candidate) => candidate.id === selectedProjectId)
+  const selectedProjectName = selectedProject?.displayName ?? selectedRepoName
   const defaultCloneUrl = resolveProjectCloneUrlPrefill(projects, repos, selectedProjectId)
   const readyProjectHostSetupOptions = projectHostSetupOptions.filter(
     (option) => option.kind === 'ready'
@@ -272,10 +273,14 @@ export default function NewWorkspaceComposerCard(
         : 'workspace_creation_visible')
   )
 
+  const isFolderWorkspaceTarget = selectedProject?.kind === 'project-group'
+  const workspaceComposerKind = !isFolderWorkspaceTarget && selectedRepoIsGit ? 'git' : 'folder'
+
   return (
     <div
       ref={setComposerNode}
       data-workspace-composer-root="true"
+      data-workspace-composer-kind={workspaceComposerKind}
       data-sparse-preset-editing={sparseHasUnsavedChanges ? 'true' : undefined}
       onDragEnter={dragHandlers.onDragEnter}
       onDragLeave={dragHandlers.onDragLeave}
