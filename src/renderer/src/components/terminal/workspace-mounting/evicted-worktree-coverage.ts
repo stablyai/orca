@@ -121,15 +121,12 @@ function reconcileOneEvictedWorktree(
     return
   }
   const uncoveredTabIds: string[] = []
-  let hasExcludedLiveSibling = false
   for (const tab of worktreeTabs) {
     if (restriction?.has(tab.id) || isUnboundRestoredTerminalTab(tab, storeState)) {
       continue
     }
     if (isUncovered(tab)) {
       uncoveredTabIds.push(tab.id)
-    } else {
-      hasExcludedLiveSibling = true
     }
   }
   if (uncoveredTabIds.length > 0) {
@@ -158,7 +155,7 @@ function reconcileOneEvictedWorktree(
       clearPreservedParkedWatcherEviction(id)
     }
   }
-  if (mounted.has(id) && !hasExcludedLiveSibling) {
+  if (mounted.has(id) && !restrictions.has(id)) {
     forgetEvictedWorktreeForCoverage(tracker, id)
   }
 }

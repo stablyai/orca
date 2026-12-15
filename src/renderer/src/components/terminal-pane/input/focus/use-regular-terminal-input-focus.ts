@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useLayoutEffect } from 'react'
 import {
   consumePageFocusLossForTerminalIme,
   getPaneOwnedActiveHelperTextarea,
@@ -72,7 +72,7 @@ export function useRegularTerminalInputFocus({
   containerRef: React.RefObject<HTMLDivElement | null>
   isVisible?: boolean
 }): void {
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!isVisible) {
       return
     }
