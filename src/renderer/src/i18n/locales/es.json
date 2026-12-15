@@ -35155,21 +35155,9 @@
       "sameOwner": "Usa una dirección distinta a la de las cuentas de este Mac."
     },
     "followUpsChangeNotice": {
-      "title": "Los bots ahora procesan más rápido los mensajes de seguimiento",
-      "howItWorks": "Cómo funciona"
-    },
-    "followUpsChangeDialog": {
-      "title": "Mensajes a un bot ocupado",
-      "description": "¿Qué ocurre cuando envías un mensaje mientras el bot trabaja?",
-      "steerTitle": "Leer en el siguiente paso",
-      "steerTag": "Nueva opción predeterminada",
-      "steerDescription": "Las correcciones llegan antes. El bot puede cambiar de rumbo durante la tarea.",
-      "queueTitle": "Esperar a que termine",
-      "queueTag": "Anterior",
-      "queueDescription": "La tarea actual continúa sin interrupciones y tu mensaje espera su turno.",
-      "footnote": "No afecta a los mensajes de Slack. Puedes cambiarlo en cualquier momento en Ajustes › Bots.",
-      "usePrevious": "Usar la opción anterior",
-      "keepNew": "Mantener la nueva opción"
+      "title": "Cambio: los bots te leen antes",
+      "undo": "Deshacer",
+      "undone": "Los bots esperarán hasta terminar"
     }
   },
   "plugins": {
