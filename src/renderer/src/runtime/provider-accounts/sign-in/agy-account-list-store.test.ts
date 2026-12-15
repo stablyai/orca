@@ -162,4 +162,29 @@ describe('agy-account-list-store', () => {
     expect(reopened.result.current.state).toBeNull()
     expect(passive.result.current.state).toBeNull()
   })
+  it('reopening past the window shows no expired list while a revalidation is still pending', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-14T12:00:00Z'))
+    const owner: RuntimeClientTarget = { kind: 'environment', environmentId: 'env-pending' }
+    const loaded = Promise.withResolvers<AntigravityAccountState>()
+    mockCallAntigravityAccounts.mockReturnValueOnce(loaded.promise)
+    const first = renderHook(() => useAgyAccountList(owner, HOST_TARGET, { follow: true }))
+    await act(async () => {
+      loaded.resolve(makeState('old@example.invalid'))
+      await loaded.promise
+    })
+    // A second open starts a revalidation that never answers, then closes.
+    first.unmount()
+    mockCallAntigravityAccounts.mockReturnValue(new Promise(() => {}))
+    renderHook(() => useAgyAccountList(owner, HOST_TARGET, { follow: true })).unmount()
+
+    vi.advanceTimersByTime(5 * 60_000 + 1)
+    const states: (AntigravityAccountState | null)[] = []
+    renderHook(() => {
+      const list = useAgyAccountList(owner, HOST_TARGET, { follow: true })
+      states.push(list.state)
+      return list
+    })
+    expect(states.every((state) => state === null)).toBe(true)
+  })
 })

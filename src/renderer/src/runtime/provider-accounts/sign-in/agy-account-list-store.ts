@@ -13,7 +13,6 @@ import {
   evictUnusedEntries,
   isEntryUnused,
   isExpiredSnapshot,
-  isStaleUnusedEntry,
   reconcileRenames,
   retiredEnvironmentEntries,
   resolveAccountIds,
@@ -281,8 +280,10 @@ export function useAgyAccountList(
   )
   const getSnapshot = useCallback((): AgyAccountListSnapshot => {
     const entry = entries.get(key)
-    // Unfollowed, passive readers fall back to the live usage stream.
-    return !entry || (!follow && isEntryUnused(entry)) || isStaleUnusedEntry(entry, Date.now())
+    // Unfollowed, passive readers fall back to the live usage stream; nobody sees an expired list.
+    return !entry ||
+      (!follow && isEntryUnused(entry)) ||
+      (entry.followers === 0 && isExpiredSnapshot(entry, Date.now()))
       ? EMPTY_SNAPSHOT
       : entry.snapshot
   }, [key, follow])
