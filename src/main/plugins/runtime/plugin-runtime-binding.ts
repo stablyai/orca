@@ -1,3 +1,4 @@
+import type { PluginEditorSnapshot } from '../../../shared/plugins/view/plugin-view-protocol'
 import type { PluginEventName } from '../../../shared/plugins/contributions/plugin-event-contribution'
 import { toWireWorkspaceId } from '../../runtime/session-tabs/person/person-workspace-target'
 import type { AgentStatusOrchestrationContext } from '../../../shared/agent-status/contracts/agent-status-types'
@@ -80,11 +81,24 @@ const WORKSPACE_CHANGE_DEBOUNCE_MS = 150
 export function pluginRuntimeDelegate(
   runtime: RuntimeDelegateSource,
   agentStatuses: () => readonly PluginAgentStatusRow[],
-  callRuntime?: PluginRuntimeRpc
+  callRuntime?: PluginRuntimeRpc,
+  readEditor?: () => PluginEditorSnapshot | null
 ): PluginRuntimeDelegate {
   return {
     ...(callRuntime ? { callRuntime } : {}),
-    resolveActiveWorktreeContext: () => runtime.resolveActiveWorktreeContext(),
+    resolveActiveWorktreeContext: async () => {
+      const context = await runtime.resolveActiveWorktreeContext()
+      const snapshot = readEditor?.()
+      if (
+        !context ||
+        snapshot?.worktreeId !== context.worktreeId ||
+        snapshot.executionHostId !== context.executionHostId ||
+        snapshot.root !== context.path
+      ) {
+        return context
+      }
+      return { ...context, activeEditor: snapshot.editor, editorTabId: snapshot.tabId }
+    },
     listTerminals: (...args) => runtime.listTerminals(...args),
     sendTerminal: (...args) => runtime.sendTerminal(...args),
     dispatchPluginNotification: (input) => runtime.dispatchPluginNotification(input),
@@ -111,6 +125,7 @@ export function bindPluginRuntime(
   service: PluginService,
   runtime: OrcaRuntimeService,
   hookServer: { getStatusSnapshot(): readonly PluginAgentStatusRow[] },
+  readEditor?: () => PluginEditorSnapshot | null,
   methodsOrConfig:
     | DispatcherOptions['methods']
     | Pick<DispatcherOptions, 'methods' | 'lazyGroups'> = DEFAULT_RPC_DISPATCH_CONFIG,
@@ -122,7 +137,8 @@ export function bindPluginRuntime(
   const delegate = pluginRuntimeDelegate(
     runtime,
     statuses,
-    pluginRuntimeRpc(runtime, resolved.methods, resolved.lazyGroups)
+    pluginRuntimeRpc(runtime, resolved.methods, resolved.lazyGroups),
+    readEditor
   )
   service.setRuntimeDelegate(delegate)
   installPluginHookRunner(service, runtime)
@@ -218,17 +234,23 @@ export function createPluginAgentStatusForwarder(
  * The `workspace.changed` payload for the context as it is now, plus the focused worktree id the
  * watcher dedupes on (kept out of the payload because it can embed a provider path).
  */
-export async function readPluginWorkspaceChange(delegate: PluginRuntimeDelegate): Promise<{
+export async function readPluginWorkspaceChange(
+  delegate: PluginRuntimeDelegate,
+  includeTerminals = true
+): Promise<{
   change: { context: PluginWorkspaceContext }
   worktreeId: string | null
+  editorTabId?: string
 }> {
   const context = await delegate.resolveActiveWorktreeContext().catch(() => null)
-  const terminals = context
-    ? await listWorkspaceTerminals(delegate, context.worktreeId).catch(() => [])
-    : []
+  const terminals =
+    context && includeTerminals
+      ? await listWorkspaceTerminals(delegate, context.worktreeId).catch(() => [])
+      : []
   return {
     change: { context: projectPluginWorkspaceContext(context, terminals) },
-    worktreeId: context?.worktreeId ?? null
+    worktreeId: context?.worktreeId ?? null,
+    editorTabId: context?.editorTabId
   }
 }
 
@@ -241,27 +263,58 @@ export function watchPluginWorkspaceContext(input: {
   delegate: PluginRuntimeDelegate
   events: PluginEvents
   onSessionWritten: (listener: () => void) => () => void
+  onEditorChanged?: (listener: () => void) => () => void
   onStateWritten: (listener: (domains: readonly string[] | undefined) => void) => () => void
   delayMs?: number
 }): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null
   let last: string | null = null
+  let lastEditor: string | null = null
+  let generation = 0
   const check = async (): Promise<void> => {
     timer = null
-    if (!input.events.wantsEvent('workspace.changed')) {
+    const start = ++generation
+    const workspace = input.events.wantsEvent('workspace.changed')
+    const editor = input.events.wantsEvent('editor.active.changed')
+    if (!workspace) {
       last = null
+    }
+    if (!editor) {
+      lastEditor = null
+    }
+    if (!workspace && !editor) {
       return
     }
-    const { change, worktreeId } = await readPluginWorkspaceChange(input.delegate)
-    const signature = JSON.stringify({ worktreeId, change })
-    if (signature !== last) {
-      last = signature
-      input.events.emitEvent('workspace.changed', change)
+    const { change, worktreeId, editorTabId } = await readPluginWorkspaceChange(
+      input.delegate,
+      workspace
+    )
+    if (start !== generation) {
+      return
+    }
+    const activeEditor = change.context?.activeEditor ?? null
+    const signature = activeEditor && JSON.stringify({ worktreeId, editorTabId, activeEditor })
+    if (editor && signature !== lastEditor) {
+      lastEditor = signature
+      input.events.emitEvent('editor.active.changed', { activeEditor })
+    }
+    if (workspace) {
+      const next = JSON.stringify({ worktreeId, change })
+      if (next !== last) {
+        last = next
+        input.events.emitEvent('workspace.changed', change)
+      }
     }
   }
   const schedule = (): void => {
     timer ??= setTimeout(() => void check(), input.delayMs ?? WORKSPACE_CHANGE_DEBOUNCE_MS)
   }
+  const stopEditor = input.onEditorChanged?.(() => {
+    generation++
+    clearTimeout(timer ?? undefined)
+    timer = null
+    schedule()
+  })
   const stopSession = input.onSessionWritten(schedule)
   // A folder workspace rename reaches the context through the catalog, not the session.
   const stopCatalog = input.onStateWritten((domains) => {
@@ -270,6 +323,8 @@ export function watchPluginWorkspaceContext(input: {
     }
   })
   return () => {
+    generation++
+    stopEditor?.()
     stopSession()
     stopCatalog()
     if (timer) {

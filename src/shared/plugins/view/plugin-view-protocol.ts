@@ -4,10 +4,31 @@
  * renderer state changes: nothing here shows, raises or focuses a window.
  */
 
+import type { PluginActiveEditor } from '../workers/plugin-host-api-workspace-context'
+import type { ExecutionHostId } from '../../execution-host/execution-host'
 import type { PluginDeclarativeNode } from '../declarative/plugin-declarative-catalog'
 import type { PluginShotAct, PluginShotActResult } from './plugin-shot-acts'
 import type { PluginCommandAliasActionId } from '../contributions/plugin-command-actions'
 import type { PluginPanelActionCall } from '../frames/plugin-frame-bridge'
+
+export const PLUGIN_ACTIVE_EDITOR_CHANNEL = 'plugins:activeEditor'
+export const PLUGIN_EDITOR_SAVE_ACTIVE_CHANNEL = 'plugins:editorSaveActive'
+
+/** Only the editor field crosses the plugin boundary. */
+export type PluginEditorSnapshot = {
+  worktreeId: string
+  executionHostId: ExecutionHostId
+  root: string
+  tabId: string
+  editor: PluginActiveEditor
+}
+
+export type PluginEditorSaveTarget = Pick<
+  PluginEditorSnapshot,
+  'worktreeId' | 'executionHostId' | 'root'
+> & {
+  relativePath: string
+}
 
 export const PLUGIN_VIEW_REQUEST_CHANNEL = 'plugins:viewRequest'
 export const PLUGIN_VIEW_REPLY_CHANNEL = 'plugins:viewReply'
@@ -82,6 +103,7 @@ export type PluginViewRequestBody =
   | { kind: 'end-capture'; captureId?: string }
   /** A plugin worker's `editor.open`: a workspace file, by path inside the workspace. */
   | { kind: 'open-file'; worktreeId: string; relativePath: string }
+  | ({ kind: 'save-file' } & PluginEditorSaveTarget)
   /** A plugin worker's `commands.run`: always the built-in action, never a plugin's override. */
   | { kind: 'run-action'; action: PluginCommandAliasActionId }
   /** A plugin worker's `workspace.open` of a folder workspace, which the runtime cannot activate. */

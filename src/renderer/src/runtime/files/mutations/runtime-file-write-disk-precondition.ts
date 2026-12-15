@@ -116,7 +116,8 @@ export async function writeRemoteFileIfUnchanged(
         },
         15_000,
         pairingRevision,
-        beforeSend
+        beforeSend,
+        context.authorizeRemoteWrite
       )
     )
   try {

@@ -102,7 +102,7 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
       }
 
       const trigger = detail.overwrite ? 'overwrite' : detail.convertToUtf8 ? 'convert' : 'user'
-      const result = await queueSave(file, content ?? '', trigger)
+      const result = await queueSave(file, content ?? '', trigger, detail.beforeWrite)
       if (result !== 'written') {
         detail.reject(
           result === 'blocked-stale'

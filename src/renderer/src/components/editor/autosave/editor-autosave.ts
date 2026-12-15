@@ -10,6 +10,7 @@ import {
 import { clampNumber } from '@/lib/terminal/appearance/terminal-theme'
 import { isAutosavePausedForNonUtf8File } from './editor-non-utf8-autosave-pause'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import type { RuntimeWriteGuard } from '@/runtime/rpc/calls/runtime-rpc-call'
 
 export const ORCA_EDITOR_QUIESCE_FILE_SAVES_EVENT = 'orca:editor-quiesce-file-saves'
 export const ORCA_EDITOR_EXTERNAL_FILE_CHANGE_EVENT = 'orca:editor-external-file-change'
@@ -57,6 +58,7 @@ export type EditorSaveQuiesceDetail = EditorSaveQuiesceTarget & {
 
 export type EditorSaveFileTarget = {
   fileId: string
+  beforeWrite?: RuntimeWriteGuard
   fallbackContent?: string
   /** Only the conflict banner's Overwrite sets this. */
   overwrite?: true

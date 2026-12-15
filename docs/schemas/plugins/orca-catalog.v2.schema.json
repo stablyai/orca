@@ -575,6 +575,7 @@
             "newFiles",
             "settings",
             "statusBarItems",
+            "editorActions",
             "mcpServers"
           ],
           "description": "Contribution point.",

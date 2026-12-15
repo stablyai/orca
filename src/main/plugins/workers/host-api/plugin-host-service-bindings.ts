@@ -1,5 +1,9 @@
 import { PLUGIN_WORKSPACE_TERMINAL_LIMIT } from '../../../../shared/plugins/workers/plugin-host-api'
-import type { PluginHostServices, PluginDesktopFrameServices } from './plugin-host-method-bindings'
+import type {
+  PluginHostServices,
+  PluginDesktopFrameServices,
+  PluginWorktreeContext
+} from './plugin-host-method-bindings'
 import type { PluginPanelBridgeServices } from './plugin-host-panel-method-bindings'
 import type { PluginStatusBarState } from '../../status-bar/plugin-status-bar-state'
 import type { PluginRuntimeRpc } from './plugin-host-runtime-call'
@@ -21,13 +25,7 @@ import type { PluginAppearanceService } from '../../appearance/plugin-appearance
 import type { PluginEditorTypographySource } from '../../appearance/plugin-editor-typography'
 
 export type PluginRuntimeDelegate = {
-  resolveActiveWorktreeContext(): Promise<{
-    worktreeId: string
-    identityKey?: string
-    path: string
-    branch: string
-    displayName: string
-  } | null>
+  resolveActiveWorktreeContext(): Promise<PluginWorktreeContext | null>
   listTerminals(
     worktreeSelector?: string,
     limit?: number,
@@ -79,20 +77,7 @@ export function bindPluginHostServices(input: {
       : null,
     runtimeRpc: delegate.callRuntime ?? null,
     renderer: input.renderer ?? null,
-    resolveActiveWorktreeContext: async () => {
-      const context = await delegate.resolveActiveWorktreeContext()
-      if (!context) {
-        return null
-      }
-      // Retain path-bearing worktree IDs for host membership checks; public projections expose
-      // the identity form instead when there is one.
-      return {
-        worktreeId: context.worktreeId,
-        ...(context.identityKey ? { identityKey: context.identityKey } : {}),
-        branch: context.branch,
-        displayName: context.displayName
-      }
-    },
+    resolveActiveWorktreeContext: () => delegate.resolveActiveWorktreeContext(),
     listWorktreeTerminals: async (worktreeId) => {
       const result = await delegate.listTerminals(
         `id:${worktreeId}`,

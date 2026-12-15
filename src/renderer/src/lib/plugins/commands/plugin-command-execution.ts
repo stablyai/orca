@@ -4,7 +4,8 @@ import { dispatchAppCommand, type AppCommandSource } from '../../app-commands/ap
 /** Resolves with whatever a worker handler returned; built-in actions return nothing. */
 export async function executePluginCommand(
   command: ActivePluginCommand,
-  source: AppCommandSource
+  source: AppCommandSource,
+  editor?: { path: string; languageId?: string }
 ): Promise<unknown> {
   if (command.handler.type === 'built-in') {
     if (!dispatchAppCommand(command.handler.action, source)) {
@@ -14,6 +15,7 @@ export async function executePluginCommand(
   }
   return window.api.plugins.invokeCommand({
     pluginKey: command.pluginKey,
-    commandId: command.id
+    commandId: command.id,
+    ...(editor ? { editorAction: true as const, args: editor } : {})
   })
 }

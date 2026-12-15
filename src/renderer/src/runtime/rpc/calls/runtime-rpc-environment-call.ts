@@ -14,6 +14,7 @@ async function callRuntimeEnvironmentOnce(args: {
   timeoutMs?: number
   responseTimeoutMs?: number
   signal?: AbortSignal
+  pluginSaveRequestIds?: readonly string[]
   expectedEnvironmentPairingRevision?: number
   expectedEnvironmentRuntimeId?: string
   /** A poll, not the user: no use of an idle WSL host, never a wake of one Orca stopped idle. */
@@ -24,6 +25,9 @@ async function callRuntimeEnvironmentOnce(args: {
   orchestrationRequestId?: string
 }): Promise<unknown> {
   if (args.signal) {
+    if (args.pluginSaveRequestIds) {
+      throw new Error('Plugin saves require a guarded runtime call.')
+    }
     return callAbortableRuntimeEnvironment(
       args.environmentId,
       args.method,
@@ -41,6 +45,7 @@ async function callRuntimeEnvironmentOnce(args: {
     selector: args.environmentId,
     method: args.method,
     params: args.params,
+    ...(args.pluginSaveRequestIds ? { pluginSaveRequestIds: args.pluginSaveRequestIds } : {}),
     timeoutMs: args.timeoutMs,
     ...(args.responseTimeoutMs !== undefined ? { responseTimeoutMs: args.responseTimeoutMs } : {}),
     expectedEnvironmentPairingRevision: args.expectedEnvironmentPairingRevision,

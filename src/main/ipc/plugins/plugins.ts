@@ -48,6 +48,7 @@ const invokeCommandArgsSchema = lazyZodSchema(() =>
     pluginKey: z.string().min(1),
     commandId: z.string().min(1),
     args: z.unknown().optional(),
+    editorAction: z.literal(true).optional(),
     /** Run only if the worker can start it within this many ms (a replacement's fallback). */
     timeoutMs: z.number().int().positive().max(60_000).optional()
   })
@@ -212,6 +213,18 @@ export function registerPluginHandlers(
     const askedAt = Date.now()
     await pluginService.whenReady()
     const parsed = invokeCommandArgsSchema.parse(args)
+    if (parsed.editorAction) {
+      // The plugin may have been replaced since the toolbar rendered.
+      const plugin = pluginService.findApprovedPlugin(parsed.pluginKey)
+      if (
+        !plugin?.manifest.capabilities.some(({ kind }) => kind === 'workspace:read') ||
+        !plugin.manifest.contributes.editorActions.some(
+          ({ command }) => command === parsed.commandId
+        )
+      ) {
+        throw new Error('This editor action is no longer available.')
+      }
+    }
     const startBy = parsed.timeoutMs === undefined ? undefined : askedAt + parsed.timeoutMs
     return pluginService.invokeCommand(parsed.pluginKey, parsed.commandId, parsed.args, startBy)
   })

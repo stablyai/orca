@@ -1,6 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { PluginContribution } from './plugin-contributions'
+import type { PluginContribution, PluginContributionSource } from './plugin-contributions'
 
 export function withMode(
   kindLabel: string,
@@ -23,18 +23,28 @@ export function statusBarItemTitles(
   return (items ?? []).map((item) => item.text || item.id)
 }
 
-export function statusBarContributionRows(
-  titles: readonly string[],
+export function commandContributionRows(
+  source: PluginContributionSource,
   t: Translate = translate
 ): PluginContribution[] {
-  const detail = t('auto.components.settings.pluginContributions.statusBar', 'Status bar')
-  return titles.map((title, index) => ({
-    key: `statusBarItems:${index}`,
-    kind: 'statusBarItems',
-    title,
-    detail,
-    tone: 'default'
-  }))
+  const rows = (kind: 'statusBarItems' | 'editorActions', detail: string) =>
+    source[kind].map((title, index) => ({
+      key: `${kind}:${index}`,
+      kind,
+      title,
+      detail,
+      tone: 'default' as const
+    }))
+  return [
+    ...rows(
+      'statusBarItems',
+      t('auto.components.settings.pluginContributions.statusBar', 'Status bar')
+    ),
+    ...rows(
+      'editorActions',
+      t('auto.components.settings.pluginContributions.editorAction', 'Editor toolbar action')
+    )
+  ]
 }
 
 export function fontContributionRows(

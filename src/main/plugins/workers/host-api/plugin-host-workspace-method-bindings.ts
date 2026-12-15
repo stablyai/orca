@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { PLUGIN_HOST_API } from '../../../../shared/plugins/workers/plugin-host-api'
+import { isPluginEditorPath } from '../../../../shared/plugins/workers/plugin-editor-path'
 import { PLUGIN_TERMINAL_READ_MAX_LINES } from '../../../../shared/plugins/workers/plugin-host-api-workspace-methods'
 import { bind, type BoundPluginHostMethod } from './plugin-host-method-bind'
 import { PluginHostCallError } from './plugin-host-call-scope'
@@ -185,6 +186,26 @@ export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
     scope.assertActive()
     await renderer(services).openFile(workspaceId, path)
     return { opened: true as const }
+  }),
+  'editor.save': bind(api['editor.save'], async ({ path }, { services, scope }) => {
+    const context = await services.resolveActiveWorktreeContext().catch(() => null)
+    if (!context) {
+      throw new PluginHostCallError('unavailable', 'no workspace is focused')
+    }
+    if (!isPluginEditorPath(path, context.path)) {
+      throw new PluginHostCallError('invalid_params', 'invalid file path for this workspace')
+    }
+    scope.assertActive()
+    await renderer(services).saveFile(
+      {
+        worktreeId: context.worktreeId,
+        executionHostId: context.executionHostId,
+        root: context.path,
+        relativePath: path
+      },
+      scope
+    )
+    return { saved: true as const }
   }),
   'commands.run': bind(api['commands.run'], async ({ action }, { pluginId, services, scope }) => {
     scope.assertActive()

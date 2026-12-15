@@ -5,6 +5,7 @@ import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { cn } from '@/lib/class-names'
 import { TabBarQuickCommandsButton } from '../../tab-bar/quick-commands/TabBarQuickCommandsButton'
+import { PluginEditorActions } from '../../plugins/view/PluginEditorActions'
 import { TabGroupPaneActionsMenu } from './TabGroupPaneActionsMenu'
 
 const QUICK_COMMANDS_SLOT_CLASS =
@@ -45,12 +46,15 @@ export function TabGroupStripActions({
     <div
       className={cn(
         'group/strip-actions my-auto flex min-w-0 items-center gap-0.5 overflow-hidden pl-1.5 pr-0.5 transition-opacity duration-150 motion-reduce:transition-none',
+        '@min-[243px]/tab-strip:has-[[data-pane-actions-menu-trigger]]:min-w-8 @min-[243px]/tab-strip:justify-end',
+        '@max-[243px]/tab-strip:[&>[data-plugin-editor-actions]]:hidden',
         hasSplitGroups &&
           !isFocused &&
           'opacity-(--strip-unfocused-actions-opacity) hover:opacity-100 focus-within:opacity-100'
       )}
       style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
     >
+      {isFocused ? <PluginEditorActions worktreeId={worktreeId} /> : null}
       {/* Why: drop an action whole once it cannot fit beside the tab floor. */}
       {repoCandidate !== null ? (
         <div ref={quickCommandsSlotRef} className={QUICK_COMMANDS_SLOT_CLASS}>

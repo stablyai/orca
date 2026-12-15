@@ -23,6 +23,9 @@ import {
   relistRelayedWslHostAfterWake
 } from '../../hosts/relayed-wsl-hosts/relayed-wsl-host-catalog'
 
+/** A plugin guard returns the pending save IDs main must recheck at socket dispatch. */
+export type RuntimeWriteGuard = () => Promise<readonly string[] | void>
+
 type RuntimeRpcCallOptions = {
   timeoutMs?: number
   /** Reply budget once the host is reachable; timeoutMs still bounds compatibility and connect. */
@@ -37,6 +40,7 @@ type RuntimeRpcCallOptions = {
   admissionSignal?: AbortSignal
   expectedEnvironmentPairingRevision?: number
   expectedEnvironmentRuntimeId?: string
+  authorizeBeforeSend?: RuntimeWriteGuard
   beforeSend?: () => void
   paramsForStatus?: (status: RuntimeStatus | null) => unknown
   /** A poll or refresh the user didn't ask for: no use of an idle WSL host (#46567). */
@@ -224,6 +228,9 @@ async function callRuntimeRpcResponseOnce<TResult>(
           options.admissionSignal ?? options.signal
         )
       : null
+  const pluginSaveRequestIds = options.authorizeBeforeSend
+    ? await options.authorizeBeforeSend()
+    : undefined
   if (options.signal?.aborted || options.admissionSignal?.aborted) {
     throw createRuntimeRpcAbortError()
   }
@@ -250,6 +257,7 @@ async function callRuntimeRpcResponseOnce<TResult>(
             ? { responseTimeoutMs: options.responseTimeoutMs }
             : {}),
           signal: options.signal,
+          ...(pluginSaveRequestIds && pluginSaveRequestIds.length ? { pluginSaveRequestIds } : {}),
           expectedEnvironmentPairingRevision,
           expectedEnvironmentRuntimeId:
             options.expectedEnvironmentRuntimeId ??

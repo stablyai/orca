@@ -29,6 +29,7 @@ import type { PluginConsentRequest } from '../../../shared/plugins/approval/plug
 import type { PluginLanguagePackRegistration } from '../../../shared/plugins/artifacts/plugin-language-pack-artifact'
 import type { PluginChangeEvent } from '../../../shared/plugins/events/plugin-change-event'
 import type {
+  PluginEditorSnapshot,
   PluginLinkClick,
   PluginOpenHttpLinkRequest,
   PluginViewReply,
@@ -184,6 +185,7 @@ export type PluginsApi = {
   invokeCommand: (args: {
     pluginKey: string
     commandId: string
+    editorAction?: true
     args?: unknown
     /** Refused unless the worker can start it within this many ms; older hosts ignore it. */
     timeoutMs?: number
@@ -263,6 +265,8 @@ export type PluginsApi = {
   refresh: () => Promise<PluginHostListEntry[]>
   onChanged: (callback: (event: PluginChangeEvent) => void) => () => void
   takeRequiredPluginFailures?: () => Promise<{ pluginKeys: readonly string[]; notify: boolean }>
+  reportActiveEditor?: (snapshot: PluginEditorSnapshot | null) => void
+  isEditorSaveActive?: (requestId: string) => Promise<boolean>
   /** `orca plugin open` / `shot`: main asks this window to show a plugin view. Desktop only. */
   onViewRequest?: (callback: (request: PluginViewRequest) => void) => () => void
   answerViewRequest?: (reply: PluginViewReply) => void

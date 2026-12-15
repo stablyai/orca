@@ -1,4 +1,5 @@
 import type { z } from 'zod'
+import type { PluginWorktreeContext } from './plugin-host-method-bindings'
 import {
   shortPluginBranchName,
   workspaceChangedPayloadSchema
@@ -70,8 +71,6 @@ export type PluginAgentStatusRow = {
 
 export type PluginWorkspaceContext = z.output<typeof pluginWorkspaceContextSchema>
 
-type Context = { worktreeId: string; identityKey?: string; branch: string; displayName: string }
-
 /** The session id a plugin may see: what `agent.resume` accepts, else none. */
 export function pluginAgentSessionId(
   session: { id: string } | null | undefined
@@ -123,7 +122,7 @@ export function pluginFrameEventPayload(event: PluginEventName, payload: unknown
 
 /** Only these public fields reach plugins; the id is the one `workspace.list` gives. */
 export function projectPluginWorkspaceContext(
-  context: Context | null,
+  context: PluginWorktreeContext | null,
   terminals: readonly PluginWorkspaceTerminal[]
 ): PluginWorkspaceContext {
   if (!context) {
@@ -135,6 +134,7 @@ export function projectPluginWorkspaceContext(
   })
   return {
     ...(workspaceId ? { workspaceId } : {}),
+    activeEditor: context.activeEditor ?? null,
     branch: sliceAtCodeUnitLimit(
       shortPluginBranchName(context.branch),
       PLUGIN_WORKSPACE_LABEL_MAX_LENGTH

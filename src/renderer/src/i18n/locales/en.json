@@ -14987,7 +14987,7 @@
           "declarativeWarning": "Content only. No code runs.",
           "enable": "Enable plugin",
           "capability": {
-            "workspaceRead": "Read workspace names, branches, and terminals",
+            "workspaceRead": "Read workspace names, branches, terminals and the active file path and unsaved state",
             "notificationsShow": "Show desktop notifications",
             "storage": "Store its own data",
             "secrets": "Store its own encrypted secrets",
@@ -14995,7 +14995,7 @@
             "agentsRead": "Get notified when agent status changes",
             "terminalRun": "Run commands in your terminals, including SSH",
             "terminalRead": "Read the output of your terminals, including SSH",
-            "workspaceWrite": "Open your workspaces and files, and run built-in commands",
+            "workspaceWrite": "Open workspaces, open and save files, and run built-in commands",
             "agentLaunch": "Start agents in your workspaces, including SSH",
             "appearanceWrite": "Publish and select desktop application, editor and terminal colors",
             "workspaceCreate": "Create workspaces (new Git branches and worktrees) in your projects, local and SSH; a project's setup script runs as its settings say",
@@ -16393,6 +16393,7 @@
           "languageIncomplete": "{{value0}}% translated, too incomplete to use as Orca’s language",
           "languageCoverage": "Interface language · {{value0}}% translated",
           "newFileMenu": "Adds to the + menu",
+          "editorAction": "Editor toolbar action",
           "editorReplacesViewer": "Opens {{value0}} instead of Orca’s viewer",
           "editorMayReplaceViewer": "May open {{value0}} instead of Orca’s viewer",
           "statusBar": "Status bar",
@@ -16496,7 +16497,8 @@
           "worktreeRemoved": "When a workspace is removed",
           "agentStatusChanged": "When an agent’s status changes",
           "detail": "Background code runs",
-          "workspaceChanged": "When you switch workspace or its terminals change",
+          "workspaceChanged": "When the workspace, its terminals or its active editor change",
+          "activeEditorChanged": "When the active editor or its unsaved state changes",
           "editorTypographyChanged": "When the editor font or zoom changes"
         },
         "pluginInstallAction": {

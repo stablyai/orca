@@ -116,7 +116,8 @@ export function TabGroupHeaderStrip({
       >
         {/* Why: the tab-strip container excludes reserved spacers, so width rules see only shared room. */}
         <div className="@container/tab-strip group/tab-strip-row flex h-pill min-w-0 flex-1 items-stretch self-center overflow-hidden">
-          <div className="min-w-0 flex-1 h-full overflow-hidden">
+          {/* Keep room for a tab, a pinned Home and the new-tab control before fitting plugin actions. */}
+          <div className="min-w-0 flex-1 h-full overflow-hidden group-has-[[data-plugin-editor-actions]]/tab-strip-row:@min-[243px]/tab-strip:min-w-[var(--plugin-tab-min,116px)]">
             <TabBar
               tabs={terminalTabs}
               activeTabId={

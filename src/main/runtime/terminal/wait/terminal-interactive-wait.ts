@@ -1,6 +1,9 @@
 import { heldLaunchConfig } from '../launch/launch-evidence'
 import type { TerminalIdentityReadContext } from '../query/terminal-identity-read-context'
-import { getRepoRoutingConnectionId } from '../../../../shared/execution-host/execution-host'
+import {
+  getRepoRoutingConnectionId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../../shared/execution-host/execution-host'
 import { OrcaRuntimeWithAdoptTerminalOrphansFromInventory } from '../adoption/adopt-terminal-orphans-from-inventory'
 import type {
   RuntimeTerminalAgentStatus,
@@ -164,6 +167,7 @@ export abstract class OrcaRuntimeWithGetTerminalInteractiveWait extends OrcaRunt
         const resolved = await this.resolveWorkspaceSelector(`id:${worktreeId}`, scope)
         return {
           worktreeId: resolved.id,
+          executionHostId: scope?.requiredHostId ?? resolved.hostId ?? LOCAL_EXECUTION_HOST_ID,
           ...(resolved.identity ? { identityKey: resolved.identity.key } : {}),
           path: resolved.git.path,
           branch: resolved.git.branch,
@@ -173,12 +177,8 @@ export abstract class OrcaRuntimeWithGetTerminalInteractiveWait extends OrcaRunt
         // A remote worktree is not in the local catalog; project what the stored row knows.
       }
     }
-    return resolveRemoteWorkspaceContext(
-      this.store,
-      this.pairedWorkspaceContexts,
-      worktreeId,
-      hostId
-    )
+    const paired = this.pairedWorkspaceContexts
+    return resolveRemoteWorkspaceContext(this.store, paired, worktreeId, hostId)
   }
 
   getExactWorkerProviderSession(

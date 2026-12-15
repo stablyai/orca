@@ -87,7 +87,8 @@ export async function writeRuntimeFile(
       content,
       diskPrecondition,
       () => tooLarge,
-      beforeSend
+      beforeSend,
+      context.authorizeRemoteWrite
     )
   }
   const params = withSshMutationExpectation(context, {
@@ -102,7 +103,8 @@ export async function writeRuntimeFile(
       params,
       15_000,
       undefined,
-      beforeSend
+      beforeSend,
+      context.authorizeRemoteWrite
     )
     return FILE_WRITE_OK
   }

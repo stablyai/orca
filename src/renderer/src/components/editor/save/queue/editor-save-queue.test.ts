@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { createEditorSaveQueue } from './editor-save-queue'
+import { discardEditorGenerations, EditorSaveDiscardedError } from '../flush/editor-discard-epoch'
+import { editorBufferIdOfView } from '@/store/slices/editor/buffers/editor-buffer-views'
 import type { EditorSaveQueue } from './editor-save-queue-contract'
 import { __clearSelfWriteRegistryForTests } from '../../external-changes/editor-self-write-registry'
 import {
@@ -96,6 +98,50 @@ describe('editor save queue: one running and one queued save per record', () => 
     expect(writtenContents()).toEqual(['a', 'abc'])
     expect(disk.files.get(PATH)).toBe('abc')
     expect(file('a').isDirty).toBe(false)
+  })
+
+  it('keeps every guard when a stronger save, another plugin and a plain save join', async () => {
+    edit('a', 'first')
+    const release = holdNextWrite(disk)
+    const first = queue.queueSave(file('a'), 'first')
+    await flush()
+    edit('a', 'guarded')
+    const guards: string[] = []
+    const guarded = queue.queueSave(file('a'), 'guarded', 'user', async () => {
+      guards.push('first')
+    })
+    const overwrite = queue.queueSave(file('a'), 'guarded', 'overwrite')
+    const denied = queue.queueSave(file('a'), 'guarded', 'user', async () => {
+      guards.push('second')
+      throw new Error('link replaced the file')
+    })
+    const plain = queue.queueSave(file('a'), 'guarded', 'overwrite')
+    const auto = queue.queueSave(file('a'), 'guarded', 'autosave')
+    release()
+    await first
+    const results = await Promise.allSettled([guarded, overwrite, denied, plain, auto])
+    expect(results.every((result) => result.status === 'rejected')).toBe(true)
+    expect(guards).toEqual(['first', 'second'])
+    expect(disk.files.get(PATH)).toBe('first')
+  })
+
+  it('rejects a discarded guarded request without lending it the next generation’s write', async () => {
+    edit('a', 'first')
+    const release = holdNextWrite(disk)
+    const first = queue.queueSave(file('a'), 'first')
+    await flush()
+    edit('a', 'discarded')
+    const discarded = queue.queueSave(file('a'), 'discarded', 'user', async () => {
+      throw new Error('discarded guard reached the next write')
+    })
+    discardEditorGenerations(editorBufferIdOfView(store.getState(), 'a'), ['a'])
+    edit('a', 'fresh')
+    const fresh = queue.queueSave(file('a'), 'fresh')
+    release()
+    await first
+    await expect(discarded).rejects.toBeInstanceOf(EditorSaveDiscardedError)
+    await expect(fresh).resolves.toBe('written')
+    expect(writtenContents()).toEqual(['first', 'fresh'])
   })
 
   it('serializes two tabs writing one file (edit + unstaged diff)', async () => {

@@ -14148,7 +14148,7 @@
           "declarativeWarning": "Solo contenido. No ejecuta código.",
           "enable": "Activar plugin",
           "capability": {
-            "workspaceRead": "Leer nombres, ramas y terminales de los espacios de trabajo",
+            "workspaceRead": "Leer los nombres, las ramas y los terminales de los espacios de trabajo, la ruta del archivo activo y si tiene cambios sin guardar",
             "notificationsShow": "Mostrar notificaciones de escritorio",
             "storage": "Guardar sus propios datos",
             "secrets": "Guardar sus propios secretos cifrados",
@@ -14156,7 +14156,7 @@
             "agentsRead": "Recibir avisos cuando cambie el estado de un agente",
             "terminalRun": "Ejecutar comandos en tus terminales, incluso SSH",
             "terminalRead": "Leer la salida de tus terminales, incluidos los SSH",
-            "workspaceWrite": "Abrir tus espacios de trabajo y archivos, y ejecutar comandos integrados",
+            "workspaceWrite": "Abrir espacios de trabajo, abrir y guardar archivos y ejecutar comandos integrados",
             "agentLaunch": "Iniciar agentes en tus espacios de trabajo, incluidos los SSH",
             "appearanceWrite": "Publicar y seleccionar los colores de la aplicación de escritorio, el editor y la terminal",
             "workspaceCreate": "Crear espacios de trabajo (nuevas ramas y worktrees de Git) en tus proyectos, tanto locales como por SSH. El script de configuración de cada proyecto se ejecuta según sus ajustes",
@@ -14367,7 +14367,7 @@
           "worktreeRemoved": "Cuando se elimina un espacio de trabajo",
           "agentStatusChanged": "Cuando cambia el estado de un Agent",
           "detail": "Se ejecuta código en segundo plano",
-          "workspaceChanged": "Cuando cambias de espacio de trabajo o cambian sus terminales",
+          "workspaceChanged": "Cuando cambia el espacio de trabajo, alguno de sus terminales o su editor activo",
           "editorTypographyChanged": "Cuando cambia la fuente o el zoom del editor"
         },
         "pluginInstallAction": {

@@ -14,6 +14,7 @@ import { worktreeMetaIdentityKey } from '../../../../shared/worktree/identity'
 type WorktreeMetaLabel = { displayName?: string; instanceId?: string; hostId?: ExecutionHostId }
 export type ActiveWorkspaceContext = {
   worktreeId: string
+  executionHostId: ExecutionHostId
   /** Host-qualified identity key; absent for folders and rows known only from storage. */
   identityKey?: string
   path: string
@@ -55,7 +56,7 @@ export type PairedWorkspaceContextSource = {
   workspaceContext(
     hostId: ExecutionHostId,
     worktreeId: string
-  ): Promise<ActiveWorkspaceContext | null>
+  ): Promise<Omit<ActiveWorkspaceContext, 'executionHostId'> | null>
 }
 
 /**
@@ -72,7 +73,7 @@ export async function resolveRemoteWorkspaceContext(
   if (paired && hostId && parseExecutionHostId(hostId)?.kind === 'runtime') {
     const context = await paired.workspaceContext(hostId, worktreeId).catch(() => null)
     if (context) {
-      return context
+      return { ...context, executionHostId: hostId }
     }
   }
   return resolveStoredWorkspaceContext(store, worktreeId, hostId)
@@ -126,6 +127,7 @@ export function resolveStoredWorkspaceContext(
     return folder && (folder.executionHostId ?? LOCAL_EXECUTION_HOST_ID) !== LOCAL_EXECUTION_HOST_ID
       ? {
           worktreeId,
+          executionHostId: folder.executionHostId ?? LOCAL_EXECUTION_HOST_ID,
           path: folder.folderPath,
           branch: '',
           displayName: nonEmpty(folder.name, folder.folderPath)
@@ -153,6 +155,7 @@ export function resolveStoredWorkspaceContext(
   const identityKey = worktreeMetaIdentityKey(id, store?.getWorktreeMetaForHost?.(id, rowHostId))
   return {
     worktreeId: id,
+    executionHostId: rowHostId,
     ...(identityKey ? { identityKey } : {}),
     path: parsed.worktreePath,
     branch: '',

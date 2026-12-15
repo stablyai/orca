@@ -13931,7 +13931,7 @@
           "declarativeWarning": "콘텐츠 전용입니다. 코드는 실행되지 않습니다.",
           "enable": "플러그인 활성화",
           "capability": {
-            "workspaceRead": "워크스페이스 이름, 브랜치, 터미널 읽기",
+            "workspaceRead": "워크스페이스 이름, 브랜치, 터미널과 활성 파일의 경로 및 저장하지 않은 변경 사항 유무 읽기",
             "notificationsShow": "데스크톱 알림 표시",
             "storage": "자체 데이터 저장",
             "secrets": "자체 암호화된 비밀 저장",
@@ -13939,7 +13939,7 @@
             "agentsRead": "에이전트 상태가 변경될 때 알림 받기",
             "terminalRun": "터미널에서 명령 실행 (SSH 포함)",
             "terminalRead": "SSH를 포함한 터미널의 출력 읽기",
-            "workspaceWrite": "워크스페이스와 파일을 열고 기본 제공 명령 실행",
+            "workspaceWrite": "워크스페이스 열기, 파일 열기 및 저장, 기본 제공 명령 실행",
             "agentLaunch": "SSH를 포함한 워크스페이스에서 에이전트 시작",
             "appearanceWrite": "데스크톱 앱, 편집기, 터미널 색상 게시 및 선택",
             "workspaceCreate": "로컬 및 SSH 프로젝트에 워크스페이스(새 Git 브랜치 및 워크트리) 만들기; 프로젝트의 설정 스크립트는 해당 프로젝트 설정대로 실행됨",
@@ -14150,7 +14150,7 @@
           "worktreeRemoved": "워크스페이스가 제거될 때",
           "agentStatusChanged": "에이전트 상태가 바뀔 때",
           "detail": "백그라운드 코드가 실행됩니다",
-          "workspaceChanged": "워크스페이스를 전환하거나 해당 터미널이 변경될 때",
+          "workspaceChanged": "워크스페이스, 해당 터미널 또는 활성 편집기가 변경될 때",
           "editorTypographyChanged": "편집기 글꼴 또는 확대/축소가 변경될 때"
         },
         "pluginInstallAction": {

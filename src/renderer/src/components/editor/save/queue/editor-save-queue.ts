@@ -5,6 +5,7 @@ import {
 } from '../../autosave/editor-autosave-scan'
 
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import {
   isAutosaveSuspendedForFile,
   ORCA_EDITOR_FILE_SAVED_EVENT,
@@ -127,8 +128,8 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
       return 'failed'
     }
     operation.assertAuthorityCurrent()
-    const fileContext = operation.mutationContext()
-    const connectionId = fileContext.connectionId
+    const fileContext: RuntimeFileOperationArgs = operation.mutationContext()
+    const remote = Boolean(fileContext.connectionId || liveFile.runtimeEnvironmentId?.trim())
     const assertWriterCurrent = (): OpenFile => {
       operation.assertAuthorityCurrent()
       const current = liveEditorSaveWriter(
@@ -142,6 +143,13 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
         throw new Error('This file is no longer open for saving.')
       }
       return current
+    }
+    // Paired saves can wait for a host probe or staged upload before committing.
+    if (fileContext.target.kind === 'environment') {
+      fileContext.authorizeRemoteWrite = request.beforeWrite
+    } else if (request.beforeWrite) {
+      await request.beforeWrite()
+      assertWriterCurrent()
     }
     if (hasEditorBytesDraft(fileId)) {
       return saveEditorBytesDraft(
@@ -170,13 +178,6 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
         buffered
       )
     }
-    // Stamp before writing so watcher echoes cannot reload the editor’s own save.
-    recordSelfWrite(
-      liveFile.filePath,
-      contentToSave,
-      liveFile.runtimeEnvironmentId,
-      connectionId || liveFile.runtimeEnvironmentId?.trim() ? SELF_WRITE_REMOTE_TTL_MS : undefined
-    )
     let writeResult: FileWriteResult
     try {
       writeResult = await writeEditorSave(
@@ -191,6 +192,13 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
           if (discarded()) {
             throw new EditorSaveDiscardedError()
           }
+          // Remote approval can take longer than the watcher echo window.
+          recordSelfWrite(
+            liveFile.filePath,
+            contentToSave,
+            liveFile.runtimeEnvironmentId,
+            remote ? SELF_WRITE_REMOTE_TTL_MS : undefined
+          )
         },
         editorSaveGrant(liveFile, fileContext, () => store.getState())
       )
@@ -285,8 +293,8 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
     clearScheduledAutoSave(request.recordId)
     return slots.enqueue(request.recordId, request)
   }
-  const queueSave: EditorSaveQueue['queueSave'] = (file, content, trigger = 'user') =>
-    enqueueSave(captureRequest(file, content, trigger))
+  const queueSave: EditorSaveQueue['queueSave'] = (file, content, trigger = 'user', beforeWrite) =>
+    enqueueSave({ ...captureRequest(file, content, trigger), beforeWrite })
 
   const settleFileSaves = async (fileId: string, flush = true): Promise<void> => {
     // Flush debounced rich-text serialization before dropping its timer.

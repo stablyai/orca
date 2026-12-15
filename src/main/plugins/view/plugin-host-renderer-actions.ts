@@ -1,21 +1,27 @@
 import {
   PLUGIN_VIEW_NO_WORKSPACE_CODE,
+  type PluginEditorSaveTarget,
   type PluginViewReply,
   type PluginViewRequestBody
 } from '../../../shared/plugins/view/plugin-view-protocol'
 import type { PluginCommandAliasActionId } from '../../../shared/plugins/contributions/plugin-command-actions'
-import { PluginHostCallError } from '../workers/host-api/plugin-host-call-scope'
+import {
+  PluginHostCallError,
+  type PluginHostCallScope
+} from '../workers/host-api/plugin-host-call-scope'
 
 /** What a worker's `editor.open` and `commands.run` ask of Orca's window. */
 export type PluginHostRendererActions = {
   openFile(worktreeId: string, relativePath: string): Promise<void>
+  saveFile(target: PluginEditorSaveTarget, scope: PluginHostCallScope): Promise<void>
   runAction(action: PluginCommandAliasActionId): Promise<void>
   openFolderWorkspace(folderWorkspaceId: string): Promise<void>
 }
 
 /** Sends one request to the main window's renderer; null when there is no window to ask. */
 export type PluginHostRendererRequest = (
-  body: PluginViewRequestBody
+  body: PluginViewRequestBody,
+  scope?: PluginHostCallScope
 ) => Promise<PluginViewReply> | null
 
 // Set by the desktop app's view binding (Electron stays out of this module); null in headless serve.
@@ -25,8 +31,8 @@ export function setPluginHostRendererRequest(next: PluginHostRendererRequest | n
   request = next
 }
 
-async function ask(body: PluginViewRequestBody): Promise<void> {
-  const pending = request?.(body) ?? null
+async function ask(body: PluginViewRequestBody, scope?: PluginHostCallScope): Promise<void> {
+  const pending = request?.(body, scope) ?? null
   if (!pending) {
     throw new PluginHostCallError('unavailable', 'Orca has no window open to do this in')
   }
@@ -48,6 +54,7 @@ export function getPluginHostRendererActions(): PluginHostRendererActions | null
     ? {
         openFile: (worktreeId, relativePath) =>
           ask({ kind: 'open-file', worktreeId, relativePath }),
+        saveFile: (target, scope) => ask({ kind: 'save-file', ...target }, scope),
         runAction: (action) => ask({ kind: 'run-action', action }),
         openFolderWorkspace: (folderWorkspaceId) =>
           ask({ kind: 'open-folder-workspace', folderWorkspaceId })

@@ -35,6 +35,7 @@ import { showWorkspaceForFile } from './plugin-view-editor-workspace'
 import { captureOpenEditor } from './plugin-view-editor-capture'
 import { planEditorShotCleanup, runEditorShotCleanup } from './plugin-view-editor-shot-cleanup'
 import { captureChrome } from './plugin-view-chrome-capture'
+import { savePluginEditorFile } from './plugin-editor-save'
 import { pickWorkspaceToShow } from './plugin-view-workspace-pick'
 import {
   openFolderWorkspace,
@@ -239,6 +240,8 @@ export async function handlePluginViewRequest(
         return await captureChrome(request)
       case 'open-file':
         return openWorkspaceFile(request)
+      case 'save-file':
+        return await savePluginEditorFile(request, useAppStore)
       case 'run-action':
         return runBuiltInAction(request)
       case 'open-folder-workspace':

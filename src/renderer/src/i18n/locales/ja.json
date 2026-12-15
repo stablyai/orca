@@ -13931,7 +13931,7 @@
           "declarativeWarning": "コンテンツのみ。コードは実行されません。",
           "enable": "プラグインを有効にする",
           "capability": {
-            "workspaceRead": "ワークスペースの名前・ブランチ・ターミナルを読み取り",
+            "workspaceRead": "ワークスペースの名前、ブランチ、ターミナル、アクティブなファイルのパスと未保存の変更の有無を読み取る",
             "notificationsShow": "デスクトップ通知を表示",
             "storage": "独自のデータを保存",
             "secrets": "独自の暗号化されたシークレットを保存",
@@ -13939,7 +13939,7 @@
             "agentsRead": "Agent ステータスが変更されたときに通知を受ける",
             "terminalRun": "ターミナルでコマンドを実行 (SSH を含む)",
             "terminalRead": "SSH を含む、ターミナルの出力を読み取り",
-            "workspaceWrite": "ワークスペースとファイルを開き、組み込みコマンドを実行",
+            "workspaceWrite": "ワークスペースを開き、ファイルを開いて保存し、組み込みコマンドを実行する",
             "agentLaunch": "SSH を含む、ワークスペースで Agent を起動",
             "appearanceWrite": "デスクトップアプリケーション、エディター、ターミナルの配色を公開および選択する",
             "workspaceCreate": "プロジェクト（ローカルおよび SSH）にワークスペース（新規 Git ブランチとワークツリー）を作成する。プロジェクトのセットアップスクリプトは、その設定どおりに実行されます",
@@ -14150,7 +14150,7 @@
           "worktreeRemoved": "ワークスペースが削除されたとき",
           "agentStatusChanged": "Agent のステータスが変わったとき",
           "detail": "バックグラウンドでコードが実行されます",
-          "workspaceChanged": "ワークスペースを切り替えたとき、またはそのターミナルが変わったとき",
+          "workspaceChanged": "ワークスペース、そのターミナル、またはアクティブなエディターが変わったとき",
           "editorTypographyChanged": "エディターのフォントまたはズームが変わったとき"
         },
         "pluginInstallAction": {

@@ -14756,7 +14756,7 @@
           "declarativeWarning": "Contenu uniquement. Aucun code ne s'exécute.",
           "enable": "Activer le plugin",
           "capability": {
-            "workspaceRead": "Lire les noms, branches et terminaux des espaces de travail",
+            "workspaceRead": "Lire les noms, les branches et les terminaux des espaces de travail ainsi que le chemin du fichier actif, et vérifier si ce fichier contient des modifications non enregistrées",
             "notificationsShow": "Afficher des notifications sur le bureau",
             "storage": "Stocker ses propres données",
             "secrets": "Stocker ses propres secrets chiffrés",
@@ -14764,7 +14764,7 @@
             "agentsRead": "Être notifié quand le statut d'un agent change",
             "terminalRun": "Exécuter des commandes dans vos terminaux, y compris SSH",
             "terminalRead": "Lire la sortie de vos terminaux, y compris SSH",
-            "workspaceWrite": "Ouvrir vos espaces de travail et vos fichiers, et exécuter des commandes intégrées",
+            "workspaceWrite": "Ouvrir des espaces de travail, ouvrir et enregistrer des fichiers et exécuter des commandes intégrées",
             "agentLaunch": "Démarrer des agents dans vos espaces de travail, y compris SSH",
             "appearanceWrite": "Publier et sélectionner les couleurs de l’application de bureau, de l’éditeur et du terminal",
             "workspaceCreate": "Créer des espaces de travail (nouvelles branches Git et worktrees) dans vos projets, en local et via SSH ; le script de configuration d’un projet s’exécute selon ses paramètres",
@@ -14975,7 +14975,7 @@
           "worktreeRemoved": "Quand un espace de travail est supprimé",
           "agentStatusChanged": "Quand l’état d’un Agent change",
           "detail": "Du code s’exécute en arrière-plan",
-          "workspaceChanged": "Lorsque vous changez d'espace de travail ou que ses terminaux changent",
+          "workspaceChanged": "Lorsque l’espace de travail, ses terminaux ou son éditeur actif changent",
           "editorTypographyChanged": "Lorsque la police ou le zoom de l'éditeur change"
         },
         "pluginInstallAction": {

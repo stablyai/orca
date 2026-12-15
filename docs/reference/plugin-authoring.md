@@ -327,9 +327,8 @@ To show the workspace's agents, list them once with `agents.list` (`agent:read`)
 `agent.status.changed`. Both name each agent's terminal with `terminalId`, the id
 `workspace.readContext` lists (with each terminal's `title`) and `terminal.sendText` takes; an
 event's `paneKey` is Orca's own pane id. `workspace.changed` (`workspace:read`) carries the new
-`workspace.readContext` answer whenever focus moves to another workspace or its terminals open,
-close or are renamed, and once right when a panel or worker subscribes, so a panel never polls
-and never starts out stale.
+`workspace.readContext` answer when the focused workspace, its active editor or its terminals
+change. A panel or worker also receives it on subscription.
 
 ```ts
 import { atom, host, on, read, set, update } from 'orca'
@@ -346,13 +345,47 @@ export async function setup() {
 }
 ```
 
+### Active editor and toolbar actions
+
+With `workspace:read`, `workspace.readContext` and `workspace.changed` include `activeEditor`.
+It holds a workspace-relative `path` with `/` separators, optional `languageId` and a `dirty`
+flag. It is `null` outside a workspace file editor and absent on older hosts. Subscribe to
+`editor.active.changed` for debounced `{ activeEditor }` updates when the tab, language or
+unsaved state changes.
+
+A `trusted-worker` plugin with `workspace:read` and `engines.orca` set to `>=1.4.301` can add
+a button to the right of the editor tabs. Put both entries under `contributes`.
+
+```json
+{
+  "commands": [{ "id": "run-file.run", "title": "Run file" }],
+  "editorActions": [
+    {
+      "command": "run-file.run",
+      "title": "Run file",
+      "icon": "play",
+      "languages": ["python"],
+      "group": "navigation"
+    }
+  ]
+}
+```
+
+The registered command receives `{ path, languageId }` on a toolbar click. A palette or shortcut
+invocation can read the context instead. Either `languages` or `extensions` can match, ignoring
+case (`py` and `.py` both work). Omit both to match every workspace file. The `navigation`
+group appears first. With `workspace:write`, a worker can await
+`orca.host.call('editor.save', { path })` before running. It returns `{ saved: true }` for a
+saved or already clean open file in the focused workspace and rejects links, conflicts and
+unwritable targets. Treat paths as data and quote them for the target shell.
+
 ### Custom editors
 
 A custom editor opens files that end in one of its `extensions` (with the dot, such as
 `.excalidraw`) or carry one of its exact `filenames` in the editor tab, beside Source. Syntaxes
 match files the same way. It runs in the same sandboxed frame as a panel (no Node, no file system), and Orca keeps
 the buffer, dirty state, saving, the external-change banner, read-only tabs and remote (SSH or
-paired host) files; the frame only gets the document, never a path. Editor and panel plugins are
+paired host) files; the document API provides the buffer without a path. Editor and panel plugins are
 trusted code, and an editor can read every file it opens, so install ones you trust.
 
 Set `"frame": "isolated"` (needs `engines.orca` `>=1.4.248`) for an editor that needs the

@@ -13930,7 +13930,7 @@
           "declarativeWarning": "仅内容。不运行代码",
           "enable": "启用插件",
           "capability": {
-            "workspaceRead": "读取工作区名称、分支和终端",
+            "workspaceRead": "读取工作区名称、分支、终端列表和当前文件路径，并查看该文件是否有未保存的更改",
             "notificationsShow": "显示桌面通知",
             "storage": "存储自己的数据",
             "secrets": "存储自己的加密密钥",
@@ -13938,7 +13938,7 @@
             "agentsRead": "在智能体状态更改时获得通知",
             "terminalRun": "在终端中运行命令（包括 SSH）",
             "terminalRead": "读取终端的输出（包括 SSH）",
-            "workspaceWrite": "打开你的工作区和文件，并运行内置命令",
+            "workspaceWrite": "打开工作区，打开和保存文件，并运行内置命令",
             "agentLaunch": "在你的工作区中启动智能体（包括 SSH）",
             "appearanceWrite": "发布并选择桌面应用、编辑器和终端的颜色",
             "workspaceCreate": "在你的本地和 SSH 项目中创建工作区（新的 Git 分支和工作树）；项目的设置脚本会按该项目的设置运行",
@@ -14150,7 +14150,7 @@
           "worktreeRemoved": "移除工作区时",
           "agentStatusChanged": "智能体状态变化时",
           "detail": "后台代码会运行",
-          "workspaceChanged": "切换工作区或其终端发生变化时",
+          "workspaceChanged": "工作区、其终端或当前编辑器发生变化时",
           "editorTypographyChanged": "编辑器字体或缩放比例变化时"
         },
         "pluginInstallAction": {

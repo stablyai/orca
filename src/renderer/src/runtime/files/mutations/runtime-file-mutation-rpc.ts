@@ -1,7 +1,7 @@
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { RUNTIME_CONNECTION_CHANGED_MESSAGE } from '../../../web/runtime/client/web-runtime-request-registry'
 import { assertFileMutationOwnershipCapability } from '../../../../../shared/file-write/file-mutation-ownership'
-import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
+import { callRuntimeRpc, type RuntimeWriteGuard } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import {
   captureRuntimeEnvironmentRequestRevision,
@@ -80,7 +80,8 @@ export async function callRuntimeFileMutationWithCapabilities<TResult>(
   plan: (capabilities: readonly string[]) => Promise<RuntimeFileMutationPlan<TResult>>,
   timeoutMs: number,
   expectedEnvironmentPairingRevision?: number,
-  beforeSend?: () => void
+  beforeSend?: () => void,
+  authorizeBeforeSend?: RuntimeWriteGuard
 ): Promise<TResult> {
   const requestRevision = captureRuntimeEnvironmentRequestRevision(
     target.environmentId,
@@ -96,6 +97,7 @@ export async function callRuntimeFileMutationWithCapabilities<TResult>(
     timeoutMs,
     expectedEnvironmentPairingRevision: requestRevision,
     expectedEnvironmentRuntimeId: status.runtimeId,
+    authorizeBeforeSend,
     beforeSend: () => {
       if (
         getRuntimeEnvironmentConnectionGeneration(target.environmentId) !== connectionGeneration
@@ -113,7 +115,8 @@ export async function callRuntimeFileMutation<TResult>(
   params: unknown,
   timeoutMs: number,
   expectedEnvironmentPairingRevision?: number,
-  beforeSend?: () => void
+  beforeSend?: () => void,
+  authorizeBeforeSend?: RuntimeWriteGuard
 ): Promise<TResult> {
   const requestRevision = captureRuntimeEnvironmentRequestRevision(
     target.environmentId,
@@ -123,6 +126,7 @@ export async function callRuntimeFileMutation<TResult>(
   return callRuntimeRpc<TResult>(target, method, params, {
     timeoutMs,
     expectedEnvironmentPairingRevision: requestRevision,
+    authorizeBeforeSend,
     beforeSend
   })
 }

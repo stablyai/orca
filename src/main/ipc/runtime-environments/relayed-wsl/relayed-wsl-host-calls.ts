@@ -8,7 +8,10 @@ import {
 } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { getPreferredPairedRuntimeConnection } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
-import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type {
+  RuntimeRequestGuard,
+  RuntimeRpcResponse
+} from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { getRuntimeEnvironmentStatusSnapshot } from '../connections/runtime-environment-request-connections'
 import { relayedWslHostConnection } from './relayed-wsl-host-connection'
 import {
@@ -117,6 +120,7 @@ type RelayedCall = {
   /** False for a person's follow-up to a call that already waited through the host's wake. */
   wakeBudget?: false
   orchestrationRequestId?: string
+  prepareGuard?: RuntimeRequestGuard
   signal?: AbortSignal
   /** Called once the request is on the machine's socket. */
   onDispatched?: () => void
@@ -198,7 +202,12 @@ export async function callRelayedWslHost<TResult = unknown>(
         ...(orchestrationRequestId ? { orchestrationRequestId } : {})
       },
       call.signal,
-      { idlePassive, responseTimeoutMs: budgets.responseTimeoutMs, onDispatched: call.onDispatched }
+      {
+        idlePassive,
+        responseTimeoutMs: budgets.responseTimeoutMs,
+        onDispatched: call.onDispatched,
+        prepareGuard: call.prepareGuard
+      }
     )
   } catch (error) {
     const stillStarting =

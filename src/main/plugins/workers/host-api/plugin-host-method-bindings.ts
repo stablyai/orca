@@ -13,6 +13,8 @@ import {
   type PluginAgentStatusRow,
   type PluginWorkspaceTerminal
 } from './plugin-workspace-projection'
+import type { PluginActiveEditor } from '../../../../shared/plugins/workers/plugin-host-api-workspace-context'
+import type { ActiveWorkspaceContext } from '../../../runtime/terminal/wait/active-worktree-context-fallback'
 import type { PluginHostCallScope } from './plugin-host-call-scope'
 import type { PluginDataArea } from '../../../../shared/plugins/workers/plugin-panel-bridge-protocol'
 import {
@@ -44,12 +46,9 @@ import type {
   PluginConfirmationSubject
 } from '../../consent/plugin-confirmation-subject'
 
-export type PluginWorktreeContext = {
-  worktreeId: string
-  /** Host-qualified identity key, which `workspace.list` ids carry; absent without one. */
-  identityKey?: string
-  branch: string
-  displayName: string
+export type PluginWorktreeContext = ActiveWorkspaceContext & {
+  activeEditor?: PluginActiveEditor | null
+  editorTabId?: string
 }
 
 /** Desktop-only sinks for frame methods and host confirmations; absent in headless serve. */

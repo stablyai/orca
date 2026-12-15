@@ -9700,7 +9700,7 @@
           "declarativeWarning": "Somente conteúdo. Nenhum código é executado.",
           "enable": "Ativar plugin",
           "capability": {
-            "workspaceRead": "Ler nomes, branches e terminais dos espaços de trabalho",
+            "workspaceRead": "Ler nomes, branches e terminais dos espaços de trabalho e o caminho do arquivo ativo, além de verificar se ele tem alterações não salvas",
             "notificationsShow": "Mostrar notificações na área de trabalho",
             "storage": "Guardar os próprios dados",
             "secrets": "Guardar os próprios segredos criptografados",
@@ -9708,7 +9708,7 @@
             "terminalRun": "Executar comandos nos seus terminais, incluindo SSH",
             "agentsRead": "Receber notificações quando o status do agente mudar",
             "terminalRead": "Leia a saída dos seus terminais, incluindo SSH",
-            "workspaceWrite": "Abra seus espaços de trabalho e arquivos e execute comandos integrados",
+            "workspaceWrite": "Abrir espaços de trabalho, abrir e salvar arquivos e executar comandos integrados",
             "agentLaunch": "Inicie agentes em seus espaços de trabalho, incluindo SSH",
             "appearanceWrite": "Publicar e selecionar as cores do aplicativo desktop, do editor e do terminal",
             "workspaceCreate": "Criar espaços de trabalho (novas branches e worktrees do Git) nos seus projetos locais e nos acessados via SSH. O Orca só executa o script de configuração se as configurações do projeto permitirem",
@@ -13017,7 +13017,7 @@
           "worktreeRemoved": "Quando um espaço de trabalho é removido",
           "agentStatusChanged": "Quando o status de um agente muda",
           "detail": "Código em segundo plano é executado",
-          "workspaceChanged": "Quando você muda de espaço de trabalho ou seus terminais mudam",
+          "workspaceChanged": "Quando o espaço de trabalho, seus terminais ou seu editor ativo mudam",
           "editorTypographyChanged": "Quando a fonte ou o zoom do editor muda"
         },
         "PluginChips": {

@@ -1,5 +1,9 @@
-import type { EditorDiscardGeneration } from '../flush/editor-discard-epoch'
+import {
+  EditorSaveDiscardedError,
+  type EditorDiscardGeneration
+} from '../flush/editor-discard-epoch'
 import type { acquireEditorFileOperation } from '@/lib/editor/file-operations/editor-file-operation-owner'
+import type { RuntimeWriteGuard } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { LocalFileAccess } from '../../../../../../shared/file-access/local-file-access'
 import type { EditorSaveResult, EditorSaveTrigger } from './editor-save-disk-precondition'
 
@@ -16,6 +20,7 @@ export type EditorSaveRequest = {
   fileId: string
   fallbackContent: string
   trigger: EditorSaveTrigger
+  beforeWrite?: RuntimeWriteGuard
   /** Dirty when asked: finding the tab clean later means its edits were saved or dropped. */
   requestedDirty: boolean
   /** Preserve the saving view's kind if a different view takes over. */
@@ -28,7 +33,11 @@ export type EditorSaveRequest = {
 
 type SaveSlot = {
   running: Promise<void>
-  queued?: { request: EditorSaveRequest; promise: Promise<EditorSaveResult> }
+  queued?: {
+    request: EditorSaveRequest
+    promise: Promise<EditorSaveResult>
+    guards: RuntimeWriteGuard[]
+  }
 }
 
 const TRIGGER_RANK: Record<EditorSaveTrigger, number> = {
@@ -52,35 +61,43 @@ export function createEditorSaveSlots(
 } {
   const slots = new Map<string, SaveSlot>()
 
-  const enqueue = (key: string, incoming: EditorSaveRequest): Promise<EditorSaveResult> => {
+  const schedule = (key: string, incoming: EditorSaveRequest): Promise<EditorSaveResult> => {
     const slot = slots.get(key)
-    if (slot?.queued) {
+    if (slot?.queued && slot.queued.request.discardGeneration === incoming.discardGeneration) {
       // Queued saves read live text, so subsequent requests can join the same write.
-      const { request } = slot.queued
-      if (request.discardGeneration !== incoming.discardGeneration) {
-        // A discard invalidates the old request; retain the new request’s generation and intent.
-        Object.assign(request, incoming)
-        return slot.queued.promise
+      const { request, guards } = slot.queued
+      const { beforeWrite, ...intent } = incoming
+      if (beforeWrite) {
+        guards.push(beforeWrite)
       }
       request.fallbackContent = incoming.fallbackContent
       request.requestedDirty ||= incoming.requestedDirty
       if (TRIGGER_RANK[incoming.trigger] >= TRIGGER_RANK[request.trigger]) {
-        Object.assign(request, incoming, { requestedDirty: request.requestedDirty })
+        Object.assign(request, intent, { requestedDirty: request.requestedDirty })
       }
       return slot.queued.promise
     }
     const request = { ...incoming }
-    const promise = (slot?.running ?? Promise.resolve()).then(() => {
+    const guards = incoming.beforeWrite ? [incoming.beforeWrite] : []
+    // A new generation must not inherit a discarded request's guards or settle its callers.
+    const previous = slot?.queued?.promise.then(ignore, ignore) ?? slot?.running
+    const promise = (previous ?? Promise.resolve()).then(() => {
       const current = slots.get(key)
       if (current?.queued?.request === request) {
         current.running = running
         current.queued = undefined
       }
+      if (guards.length) {
+        request.beforeWrite = async () => {
+          const approvals = await Promise.all(guards.map((guard) => guard()))
+          return approvals.flatMap((ids) => ids ?? [])
+        }
+      }
       return run(request)
     })
     const running = promise.then(ignore, ignore)
     if (slot) {
-      slot.queued = { request, promise }
+      slot.queued = { request, promise, guards }
     } else {
       slots.set(key, { running })
     }
@@ -91,6 +108,20 @@ export function createEditorSaveSlots(
       }
     })
     return promise
+  }
+
+  const enqueue = (key: string, request: EditorSaveRequest): Promise<EditorSaveResult> => {
+    const pending = schedule(key, request)
+    if (!request.beforeWrite) {
+      return pending
+    }
+    // Don't Save stays silent for ordinary callers sharing the slot.
+    return pending.then((result) => {
+      if (request.discardGeneration.discarded) {
+        throw new EditorSaveDiscardedError()
+      }
+      return result
+    })
   }
 
   const settle = async (key: string): Promise<void> => {

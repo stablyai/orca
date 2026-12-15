@@ -28,6 +28,9 @@ export const PLUGIN_PANEL_PATH_ICON_SINCE = '1.4.274'
 /** First release that reads panel `whenHidden`, so an html panel can keep its page while hidden. */
 export const PLUGIN_PANEL_WHEN_HIDDEN_SINCE = '1.4.291'
 
+/** Provisional release floor for editor actions and host API 1.11. */
+export const PLUGIN_ACTIVE_EDITOR_SINCE = '1.4.301'
+
 type PluginFieldDoc = {
   description: string
   'x-orca-since': string

@@ -233,13 +233,6 @@ export async function saveEditorBytesDraft(
     return recordEditingView(file.id) ? 'failed' : 'written'
   }
   const remote = Boolean(context.connectionId || file.runtimeEnvironmentId?.trim())
-  // Stamp before writing so the watcher's echo of this save is not taken as an outside change.
-  recordSelfWrite(
-    file.filePath,
-    undefined,
-    file.runtimeEnvironmentId,
-    remote ? SELF_WRITE_REMOTE_TTL_MS : undefined
-  )
   let result
   try {
     result = await writeRuntimeFileBytes(
@@ -255,6 +248,12 @@ export async function saveEditorBytesDraft(
         if (discarded()) {
           throw new EditorSaveDiscardedError()
         }
+        recordSelfWrite(
+          file.filePath,
+          undefined,
+          file.runtimeEnvironmentId,
+          remote ? SELF_WRITE_REMOTE_TTL_MS : undefined
+        )
       }
     )
   } catch (error) {

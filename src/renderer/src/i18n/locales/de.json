@@ -14968,7 +14968,7 @@
           "declarativeWarning": "Dieses Plugin stellt ausschließlich validierte Inhalte bereit. Es führt keinen Hintergrundprozess aus und erhält keinen Zugriff auf die Orca-API.",
           "enable": "Plugin aktivieren",
           "capability": {
-            "workspaceRead": "Namen, Branch und Terminal-Liste des fokussierten Worktrees lesen",
+            "workspaceRead": "Namen, Branches und Terminals der Arbeitsbereiche sowie den Pfad der aktiven Datei lesen und prüfen, ob sie ungespeicherte Änderungen enthält",
             "notificationsShow": "Desktop-Benachrichtigungen mit dem Plugin-Namen anzeigen",
             "storage": "Daten im eigenen Speicherordner des Plugins speichern",
             "secrets": "Geheimnisse im eigenen verschlüsselten Tresor des Plugins speichern und lesen",
@@ -14976,7 +14976,7 @@
             "agentsRead": "Benachrichtigung bei Änderungen des Agent-Status",
             "terminalRun": "Befehle in deinen Terminals ausführen, auch über SSH",
             "terminalRead": "Die Ausgabe deiner Terminals lesen, auch über SSH",
-            "workspaceWrite": "Deine Arbeitsbereiche und Dateien öffnen und integrierte Befehle ausführen",
+            "workspaceWrite": "Arbeitsbereiche öffnen, Dateien öffnen und speichern sowie integrierte Befehle ausführen",
             "agentLaunch": "Agenten in deinen Arbeitsbereichen starten, auch über SSH",
             "appearanceWrite": "Farben für Desktop-Anwendung, Editor und Terminal veröffentlichen und auswählen",
             "workspaceCreate": "Arbeitsbereiche (neue Git-Branches und Worktrees) in deinen lokalen und per SSH verbundenen Projekten erstellen. Die Projekteinstellungen bestimmen, ob und wie das Einrichtungsskript ausgeführt wird",
@@ -16606,7 +16606,7 @@
           "worktreeRemoved": "Wenn ein Arbeitsbereich entfernt wird",
           "agentStatusChanged": "Wenn sich der Status eines Agenten ändert",
           "detail": "Hintergrundcode wird ausgeführt",
-          "workspaceChanged": "Wenn du den Arbeitsbereich wechselst oder sich seine Terminals ändern",
+          "workspaceChanged": "Wenn du den Arbeitsbereich wechselst oder sich seine Terminals oder sein aktiver Editor ändern",
           "editorTypographyChanged": "Wenn sich die Schriftart oder der Zoom des Editors ändert"
         },
         "PluginChips": {

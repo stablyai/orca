@@ -12,6 +12,8 @@ import {
   type PluginStatusBarOverrides
 } from '../../../shared/plugins/contributions/plugin-status-bar-state'
 import {
+  PLUGIN_ACTIVE_EDITOR_CHANNEL,
+  PLUGIN_EDITOR_SAVE_ACTIVE_CHANNEL,
   PLUGIN_OPEN_HTTP_LINK_CHANNEL,
   PLUGIN_VIEW_REPLY_CHANNEL,
   PLUGIN_VIEW_REQUEST_CHANNEL,
@@ -56,6 +58,7 @@ export const pluginsApi = {
   invokeCommand: (args: {
     pluginKey: string
     commandId: string
+    editorAction?: true
     args?: unknown
     timeoutMs?: number
   }) => ipcRenderer.invoke('plugins:invokeCommand', args),
@@ -109,6 +112,9 @@ export const pluginsApi = {
       ipcRenderer.removeListener(PLUGIN_VIEW_REQUEST_CHANNEL, listener)
     }
   },
+  reportActiveEditor: (snapshot) => ipcRenderer.send(PLUGIN_ACTIVE_EDITOR_CHANNEL, snapshot),
+  isEditorSaveActive: (requestId) =>
+    ipcRenderer.invoke(PLUGIN_EDITOR_SAVE_ACTIVE_CHANNEL, requestId),
   answerViewRequest: (reply) => ipcRenderer.send(PLUGIN_VIEW_REPLY_CHANNEL, reply),
   onOpenHttpLink: (callback): (() => void) => {
     const listener = (

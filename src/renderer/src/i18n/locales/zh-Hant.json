@@ -14971,7 +14971,7 @@
           "declarativeWarning": "僅含內容，不會執行任何程式碼。",
           "enable": "啟用外掛",
           "capability": {
-            "workspaceRead": "讀取工作區名稱、分支和終端機清單",
+            "workspaceRead": "讀取工作區名稱、分支、終端機清單和目前檔案的路徑，並查看該檔案是否有未儲存的變更",
             "notificationsShow": "顯示桌面通知",
             "storage": "儲存自己的資料",
             "secrets": "儲存自己的加密機密資料",
@@ -14979,7 +14979,7 @@
             "agentsRead": "代理程式狀態變更時收到通知",
             "terminalRun": "在你的終端機中執行命令，包括 SSH 終端機",
             "terminalRead": "讀取你的終端機輸出，包括 SSH 終端機",
-            "workspaceWrite": "開啟你的工作區和檔案，並執行內建指令",
+            "workspaceWrite": "開啟工作區、開啟和儲存檔案，並執行內建指令",
             "agentLaunch": "在你的工作區中啟動代理程式，包括 SSH 工作區",
             "appearanceWrite": "發布並選取桌面應用程式、編輯器和終端機的色彩",
             "workspaceCreate": "在你的本機專案及透過 SSH 連線的專案中建立工作區（新的 Git 分支和工作樹）；專案的設定指令碼會依專案設定執行",
@@ -16609,7 +16609,7 @@
           "worktreeRemoved": "移除工作區時",
           "agentStatusChanged": "代理狀態變更時",
           "detail": "會在背景執行程式碼",
-          "workspaceChanged": "切換工作區或其終端機變更時",
+          "workspaceChanged": "工作區、其終端機或目前的編輯器變更時",
           "editorTypographyChanged": "編輯器字型或縮放比例變更時"
         },
         "PluginChips": {

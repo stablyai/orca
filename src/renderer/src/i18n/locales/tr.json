@@ -14974,7 +14974,7 @@
           "declarativeWarning": "Bu eklenti yalnızca doğrulanmış içerik sağlar. Arka plan işçisi çalıştırmaz veya Orca'nın API'sine erişim almaz.",
           "enable": "Eklentiyi etkinleştir",
           "capability": {
-            "workspaceRead": "Odaklanılan worktree'nizin adını, branch'ini ve terminal listesini okur",
+            "workspaceRead": "Çalışma alanlarının adlarını, branch'lerini, terminallerini ve etkin dosyanın yolunu okur, dosyada kaydedilmemiş değişiklik olup olmadığını kontrol eder",
             "notificationsShow": "Eklenti adıyla etiketlenmiş masaüstü bildirimleri gösterir",
             "storage": "Eklentinin kendi depolama klasöründe veri saklar",
             "secrets": "Eklentinin kendi şifreli kasasında gizli bilgileri saklar ve okur",
@@ -14982,7 +14982,7 @@
             "agentsRead": "Ajan durumu değiştiğinde bildirim al",
             "terminalRun": "SSH dahil terminalinizde komut çalıştır",
             "terminalRead": "SSH terminalleri dahil terminal çıktılarını oku",
-            "workspaceWrite": "Çalışma alanlarını ve dosyaları aç, yerleşik komutları çalıştır",
+            "workspaceWrite": "Çalışma alanlarını açar, dosyaları açıp kaydeder ve yerleşik komutları çalıştırır",
             "agentLaunch": "SSH dahil çalışma alanlarında ajan başlat",
             "appearanceWrite": "Masaüstü uygulaması, düzenleyici ve terminal renklerini yayımla ve seç",
             "workspaceCreate": "Projelerinizde yerel olarak ve SSH üzerinden çalışma alanları (yeni Git branch'leri ve worktree'leri) oluşturur; projenin kurulum betiği ayarlarında belirtildiği şekilde çalışır",
@@ -16566,7 +16566,7 @@
           "worktreeRemoved": "Bir çalışma alanı kaldırıldığında",
           "agentStatusChanged": "Bir ajanın durumu değiştiğinde",
           "detail": "Arka plan kodu çalışır",
-          "workspaceChanged": "Çalışma alanını değiştirdiğinizde veya bu alandaki terminaller değiştiğinde",
+          "workspaceChanged": "Çalışma alanı, terminalleri veya etkin düzenleyicisi değiştiğinde",
           "editorTypographyChanged": "Düzenleyicide yazı tipi veya yakınlaştırma düzeyi değiştiğinde"
         },
         "PluginChips": {
