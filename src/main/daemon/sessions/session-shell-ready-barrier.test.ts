@@ -190,7 +190,7 @@ describe('Session startup-command foreground gate on shell-ready timeout', () =>
     }
   })
 
-  it('holds during an rc-file read and sends once the shell takes the foreground', async () => {
+  it('holds during an rc-file read and sends once the shell takes the foreground, clearing typed-ahead text', async () => {
     vi.useFakeTimers()
     let ownership: ShellForegroundOwnership = {
       owned: false,
@@ -208,10 +208,12 @@ describe('Session startup-command foreground gate on shell-ready timeout', () =>
       // Human input still passes through to the rc-file read prompt.
       harness.session.write('y\r')
       expect(harness.writes).toEqual(['y\r'])
+      harness.session.write('echo ')
 
-      ownership = { owned: true }
+      // A proven shell prompt clears the unsubmitted typed text before the command.
+      ownership = { owned: true, atShellPrompt: true }
       await vi.advanceTimersByTimeAsync(2_000)
-      expect(harness.writes).toEqual(['y\r', 'claude\r'])
+      expect(harness.writes).toEqual(['y\r', 'echo ', ' \x15', 'claude\r'])
       expect(harness.session.shellState).toBe('timed_out')
     } finally {
       harness.session.dispose()

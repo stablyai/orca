@@ -252,7 +252,7 @@ export class SessionShellReadyBarrier {
       rootPid: this.deps.subprocess.pid,
       slavePath: this.deps.subprocess.slavePath,
       probe: this.deps.probeShellForeground,
-      onReady: () => this.releaseOnTimeout('shell-ready-timeout'),
+      onReady: (atShellPrompt) => this.releaseOnTimeout('shell-ready-timeout', atShellPrompt),
       onHeld: (details) => this.reportReadiness('startup-command-held', details),
       onExpired: () => {
         this.clearPendingWrites()
@@ -261,7 +261,7 @@ export class SessionShellReadyBarrier {
     })
   }
 
-  private releaseOnTimeout(event: string): void {
+  private releaseOnTimeout(event: string, atShellPrompt = false): void {
     this.clearReadyTimer()
     this.reportReadiness(event, {
       timeoutMs: this.deps.shellReadyTimeoutMs ?? SHELL_READY_TIMEOUT_MS
@@ -269,14 +269,14 @@ export class SessionShellReadyBarrier {
     this._state = 'timed_out'
     this.releaseDeviceAttributes()
     this.releaseHeldBytes()
-    this.flushPreReadyQueue()
+    this.flushPreReadyQueue(atShellPrompt)
   }
 
-  private flushPreReadyQueue(): void {
+  private flushPreReadyQueue(atShellPrompt = this._state === 'ready'): void {
     const queued = this.preReadyStdinQueue
     this.preReadyStdinQueue = []
-    // Only clear a partial prompt line when the shell reached its line editor; on timeout an rc-file reader may still own stdin.
-    if (this._state === 'ready' && this.typedAhead) {
+    // Only clear a partial prompt line when the shell's line editor is proven; otherwise an rc-file reader may own stdin.
+    if (atShellPrompt && this.typedAhead) {
       this.deps.subprocess.write(KILL_TYPED_LINE)
     }
     this.typedAhead = false

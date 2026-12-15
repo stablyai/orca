@@ -89,14 +89,22 @@ describe('classifyShellForeground + parseLineEditorState', () => {
         ],
         parseLineEditorState(STTY_ZLE_PROMPT)
       )
-    ).toEqual({ owned: true })
+    ).toEqual({ owned: true, atShellPrompt: true })
 
     expect(
       classifyShellForeground(
         [row({ stat: 'Ss+', command: '/opt/homebrew/bin/fish -l' })],
         parseLineEditorState(STTY_FISH_PROMPT)
       )
-    ).toEqual({ owned: true })
+    ).toEqual({ owned: true, atShellPrompt: true })
+
+    // A PTY relay exec'd over the shell, or a full-screen program, holds the PTY raw and quiet: send as on main.
+    expect(
+      classifyShellForeground(
+        [row({ stat: 'Ss+', command: 'python3 relay.py' })],
+        parseLineEditorState(STTY_FISH_PROMPT)
+      )
+    ).toEqual({ owned: true, atShellPrompt: false })
 
     // ps or stty unusable: unknown, so the caller sends as it did before the gate.
     expect(classifyShellForeground(null, parseLineEditorState(STTY_ZLE_PROMPT))).toBeNull()
@@ -131,6 +139,21 @@ describe('gateStartupCommandOnTimeout', () => {
     await Promise.resolve()
     expect(unknown.calls).toEqual(['ready'])
     expect(failed.calls).toEqual(['ready'])
+  })
+
+  it('keeps holding when a probe fails after the first', async () => {
+    vi.useFakeTimers()
+    let probes = 0
+    const held = gate(async () => {
+      probes += 1
+      if (probes > 1) {
+        throw new Error('ps: resource busy')
+      }
+      return { owned: false, foreground: 'login', reason: 'non_shell_foreground' }
+    })
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(held.calls).toEqual(['held'])
+    held.handle?.cancel()
   })
 
   it('expires once after the hold window and stops probing', async () => {

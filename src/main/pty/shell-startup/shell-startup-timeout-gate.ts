@@ -14,9 +14,9 @@ import { readPtyTerminalRows } from '../process-retirement/terminal-process-rows
 const HOLD_POLL_MS = 2_000
 export const STARTUP_COMMAND_HOLD_MAX_MS = 120_000
 
-/** null: the probe cannot tell (no ps/stty, or it failed), so the caller sends as before the gate existed. */
+/** null: the probe cannot tell (no ps/stty, or it failed); a first-probe null sends as before the gate existed. */
 export type ShellForegroundOwnership =
-  | { owned: true }
+  | { owned: true; atShellPrompt?: boolean }
   | { owned: false; foreground: string; reason: string }
   | null
 
@@ -46,18 +46,24 @@ export function classifyShellForeground(
       !isShellProcess(processName(row.command)) ||
       recognizeAgentProcessFromCommandLine(row.command) !== null
   )
-  if (foreground.length === 0 || nonShell) {
-    return nonShell
-      ? { owned: false, foreground: processName(nonShell.command), reason: 'non_shell_foreground' }
-      : { owned: false, foreground: 'none', reason: 'no_foreground' }
+  // Login, read and password prompts are canonical or echoing; relays and full-screen programs are raw and quiet.
+  if (state === 'line-editor' || state === 'raw-quiet') {
+    return { owned: true, atShellPrompt: foreground.length > 0 && !nonShell }
   }
-  return state === 'line-editor' || state === 'raw-quiet'
-    ? { owned: true }
-    : {
+  if (nonShell) {
+    return {
+      owned: false,
+      foreground: processName(nonShell.command),
+      reason: 'non_shell_foreground'
+    }
+  }
+  return foreground[0]
+    ? {
         owned: false,
-        foreground: processName(foreground[0]!.command),
+        foreground: processName(foreground[0].command),
         reason: 'shell_reading_input'
       }
+    : { owned: false, foreground: 'none', reason: 'no_foreground' }
 }
 
 function createPosixProbe(
@@ -79,7 +85,8 @@ export function gateStartupCommandOnTimeout(options: {
   rootPid: number
   slavePath: string | undefined
   probe?: ShellForegroundProbe | null
-  onReady: () => void
+  /** atShellPrompt: a probe saw the shell itself own the raw PTY, so typed-ahead text can be cleared. */
+  onReady: (atShellPrompt: boolean) => void
   onHeld: (details: { foreground: string; reason: string }) => void
   onExpired: () => void
 }): StartupTimeoutGate | null {
@@ -88,7 +95,7 @@ export function gateStartupCommandOnTimeout(options: {
       ? options.probe
       : createPosixProbe(options.rootPid, options.slavePath)
   if (!probe) {
-    options.onReady()
+    options.onReady(false)
     return null
   }
   let cancelled = false
@@ -105,12 +112,13 @@ export function gateStartupCommandOnTimeout(options: {
     if (cancelled) {
       return
     }
-    if (!result || result.owned) {
+    // Fail open only on the first probe; a transient failure mid-hold must not type into a login prompt.
+    if (result?.owned || (!result && polls === 0)) {
       cancel()
-      options.onReady()
+      options.onReady(result?.atShellPrompt === true)
       return
     }
-    if (polls === 0) {
+    if (result && polls === 0) {
       options.onHeld({ foreground: result.foreground, reason: result.reason })
     }
     if (++polls > STARTUP_COMMAND_HOLD_MAX_MS / HOLD_POLL_MS) {
