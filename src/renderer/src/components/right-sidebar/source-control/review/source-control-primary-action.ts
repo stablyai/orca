@@ -2,7 +2,10 @@ import {
   resolveSourceControlDesktopCommitAreaPrimaryActionDecision,
   resolveSourceControlPrimaryActionDecision
 } from '../../../../../../shared/source-control/decisions/source-control-primary-action-decision'
-import type { SourceControlPrimaryActionDecision } from '../../../../../../shared/source-control/decisions/source-control-primary-action-decision-types'
+import type {
+  DivergedTwinsNextStep,
+  SourceControlPrimaryActionDecision
+} from '../../../../../../shared/source-control/decisions/source-control-primary-action-decision-types'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import {
@@ -17,7 +20,6 @@ import {
   localizedPushCount,
   localizedSyncCounts
 } from '../panel/source-control-count-localized-copy'
-import type { DivergedTwinsNextStep } from '../../../../../../shared/source-control/decisions/source-control-primary-action-decision-types'
 
 // Shared code owns the state machine; this adapter preserves localized copy and renderer exports.
 
