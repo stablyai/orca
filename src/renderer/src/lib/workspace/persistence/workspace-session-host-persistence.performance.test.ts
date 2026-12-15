@@ -56,7 +56,7 @@ function normalizingMainSessionApi() {
       throw new Error('entries path only')
     },
     // Main-owned layouts send a layout change as the changed workspaces' view record.
-    patchEntries: async (patch: WorkspaceSessionEntriesPatch, _hostId, _relays, view) => {
+    patchEntries: async (patch: WorkspaceSessionEntriesPatch, _hostId, view) => {
       sent.writes += 1
       sent.bytes += JSON.stringify(patch).length + (view ? JSON.stringify(view).length : 0)
       sent.entries += fieldEntries(patch.fields) + (view?.workspaces.length ?? 0)

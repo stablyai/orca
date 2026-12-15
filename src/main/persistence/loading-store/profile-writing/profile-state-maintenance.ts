@@ -27,6 +27,7 @@ export function freezeProfileStateWrites(runtime: StoreRuntimeState): void {
     clearTimeout(runtime.writeTimer)
     runtime.writeTimer = null
   }
+  runtime.writeTimerKind = null
   suspendGithubCachePersistence(runtime)
   runtime.profileStateAuthority?.close?.()
 }
@@ -37,6 +38,7 @@ export async function freezeProfileStateWritesAsync(runtime: StoreRuntimeState):
     clearTimeout(runtime.writeTimer)
     runtime.writeTimer = null
   }
+  runtime.writeTimerKind = null
   suspendGithubCachePersistence(runtime)
   try {
     await drainProfileStateOperations([
@@ -64,6 +66,7 @@ export function beginProfileStateMaintenance(
     clearTimeout(runtime.writeTimer)
     runtime.writeTimer = null
   }
+  runtime.writeTimerKind = null
   suspendGithubCachePersistence(runtime)
   const resumePreference = runtime.activeViewPreference.pauseForMaintenance()
   const resumeScheduling = () => {

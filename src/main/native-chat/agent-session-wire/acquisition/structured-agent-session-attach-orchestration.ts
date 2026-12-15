@@ -149,7 +149,6 @@ async function runAttachUnderAbort(
   lock: StructuredAgentSessionAttachLock
 ): Promise<AgentSessionMutationResult<AgentSessionAttachResult>> {
   const sessionId = params.envelope.sessionId
-  const recordPhase = options.recordPhase
   const telemetryCaller = await readAttachTelemetryCaller(context, sessionId, options, lock)
   const prepared = await prepareStructuredAgentSessionAttach(context, params, options, lock)
   if (!prepared.ok) {
@@ -176,6 +175,7 @@ async function runAttachUnderAbort(
       adapter: context.deps.adapter,
       agents: context.deps.agents,
       logger: context.deps.logger,
+      stateDirectory: context.deps.journalDatabase.stateDirectory,
       eventSink: attemptSink.sink,
       // Drain superseded writes before starting a new child.
       onAcquiring: async () => {
@@ -213,7 +213,7 @@ async function runAttachUnderAbort(
       telemetryCaller: () => telemetryCaller,
       params,
       now: () => context.now(),
-      recordPhase,
+      recordPhase: options.recordPhase,
       acquireSignal: lock.signal,
       lock,
       ...attachStartupAttemptFields(options),
@@ -260,24 +260,24 @@ async function runAttachUnderAbort(
             failureTextContext: structuredAgentSessionFailureWordsContext(priorRecord)
           })
         }
+        const { journal } = attached
         eventSink.bind({
-          journal: attached.journal,
+          journal,
           fence,
-          publish: (activity) => context.subscribers.publish(sessionId, attached.journal, activity),
+          publish: (a, r) => context.subscribers.publish(sessionId, journal, a, r),
           publishPromptSuggestion: (suggestion) =>
             context.subscribers.promptSuggestions.publish(sessionId, suggestion),
           publishContextUsage: (usage) =>
             context.subscribers.contextUsage.publish(sessionId, usage),
           liveTextReaders: () => context.subscribers.liveTextReaders(sessionId),
           publishLiveText: (read) => {
-            if (context.sessions.get(sessionId)?.journal === attached.journal) {
-              context.subscribers.publishLiveText(sessionId, attached.journal, fence, read)
+            if (context.sessions.get(sessionId)?.journal === journal) {
+              context.subscribers.publishLiveText(sessionId, journal, fence, read)
             }
           },
           observeSettledTurns: (listener) =>
-            context.sessions.observeSettledTurns(sessionId, attached.journal, listener)
+            context.sessions.observeSettledTurns(sessionId, journal, listener)
         })
-        const { journal } = attached
         const bound = { acquisitionGeneration, owner, fence, journal, current, eventSink }
         attempt.bound = { ...bound, ...launched }
       },

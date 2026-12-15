@@ -18,7 +18,7 @@ vi.mock('electron', () => ({
   Notification: class {}
 }))
 vi.mock('../main-process-state', () => ({ mainProcessState: { isQuitting: false, core: {} } }))
-vi.mock('../cloud-startup/main-process-connector-startup', () => ({
+vi.mock('../cloud-startup/cloud-lifecycle', () => ({
   fenceMainProcessCloudOnQuit: vi.fn()
 }))
 vi.mock('../../orca-profiles/cloud-session/profile-cloud-session-owner', () => ({
@@ -30,7 +30,10 @@ vi.mock('../../ipc/browser/desktop-browser-bridge-reconcile', () => ({
 }))
 vi.mock('../../tray/system-tray', () => ({ destroySystemTray: vi.fn() }))
 vi.mock('../../tray/mac-menu-bar-tray', () => ({ waitForMacMenuBarRetirement: vi.fn() }))
-vi.mock('../../dock/unread-badge', () => ({ setUnreadDockBadgeCount: vi.fn() }))
+vi.mock('../../dock/unread-badge', () => ({
+  setUnreadDockBadgeCount: vi.fn(),
+  disposeUnreadDockBadge: vi.fn()
+}))
 vi.mock('../../macos-permissions/macos-tcc-prompt-notice', () => ({ stopTccPromptNotice: vi.fn() }))
 vi.mock('../configure-process', () => ({ isDevParentShutdownRequested: () => false }))
 vi.mock('../../minimax/minimax-cookie-store', () => ({

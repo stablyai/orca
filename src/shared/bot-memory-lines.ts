@@ -120,7 +120,7 @@ export function tagBotMemoryChanges(before: string, after: string, label: string
       earlier.set(raw, seen - 1)
       const fact = seen > 0 ? null : facts[index]
       // A separator lookalike left in the text would read as a source.
-      const text = fact ? oneLine(defusedSeparators(fact.text)) : ''
+      const text = fact ? singleLine(defusedSeparators(fact.text)) : ''
       if (!fact || !text) {
         return raw
       }
@@ -241,7 +241,7 @@ export function applyBotMemoryChange(text: string, change: BotMemoryChange): str
   let changed = kept.length !== lines.length
   // Nothing to add reads no more of the file.
   const present = new Set(change.added.length > 0 ? lineKeys(kept) : [])
-  const putBack = change.added.length > 0 ? botMemoryPutBack(kept) : () => {}
+  const putBack = change.added.length > 0 ? botMemoryPutBack(kept, rawFactKey) : () => {}
   for (const added of change.added) {
     const key = rawFactKey(added.line)
     if (key === null || present.has(key)) {
@@ -262,7 +262,7 @@ export function botMemorySourceLink(source: string): { text: string; url: string
 
 /** A fact's identity: its text without Orca's mark, spacing aside. */
 function factKey(text: string): string {
-  return oneLine(text)
+  return text.replace(/\s+/g, ' ').trim()
 }
 
 function defusedSeparators(text: string): string {
@@ -287,9 +287,11 @@ export function findBotMemoryFact(text: string, fact: BotMemoryFact): BotMemoryF
   return facts.find((entry) => same(entry) && entry.line === fact.line) ?? facts.find(same)
 }
 
-/** One fact is one line. */
-function oneLine(fact: string): string {
-  return fact.replace(/\s+/g, ' ').trim()
+const LINE_BREAK = /[\r\n\v\f\u2028\u2029]/
+
+/** One fact is one line, keeping interior spaces and tabs as written. */
+function singleLine(fact: string): string {
+  return fact.trim().replace(/\s+/g, (run) => (LINE_BREAK.test(run) ? ' ' : run))
 }
 
 function factLine(
@@ -304,7 +306,7 @@ function factLine(
 /** Rewrites one fact, keeping its bullet, date and source; an empty fact removes the line. */
 export function editBotMemoryFact(text: string, fact: BotMemoryFact, nextText: string): string {
   const { lines, eol } = splitLines(text)
-  const next = oneLine(defusedSeparators(nextText))
+  const next = singleLine(defusedSeparators(nextText))
   if (next === '') {
     lines.splice(fact.line, 1)
   } else {
@@ -329,7 +331,7 @@ export function forgetBotMemoryFact(text: string, fact: BotMemoryFact): string {
 /** Newest first: above the first fact, else at the end, or above a code fence the end is in. The
  *  text as it was when it already states the fact. */
 export function addBotMemoryFact(text: string, fact: string, date: string): string {
-  const next = oneLine(defusedSeparators(fact))
+  const next = singleLine(defusedSeparators(fact))
   if (next === '') {
     return text
   }

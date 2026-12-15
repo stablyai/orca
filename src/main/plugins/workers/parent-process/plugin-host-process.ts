@@ -1,4 +1,4 @@
-import { fork, type ChildProcess } from 'node:child_process'
+import { fork, spawn, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import {
@@ -24,7 +24,7 @@ import {
   type PendingCall,
   type PluginWorkerRequestChannel
 } from './plugin-worker-requests'
-import { pluginWorkerEnv } from './plugin-worker-env'
+import * as workerEnv from './plugin-worker-env'
 import { pipePluginWorkerOutput } from './plugin-worker-output-buffer'
 import { PluginWorkerHostCalls } from './plugin-worker-host-calls'
 import { createPluginWorkerEventWindow } from './plugin-worker-event-window'
@@ -50,18 +50,24 @@ export async function startPluginWorker(
   const eventTimeoutMs = options.eventTimeoutMs ?? PLUGIN_WORKER_EVENT_TIMEOUT_MS
   const tag = `[plugin:${pluginId}]`
 
-  const child: ChildProcess = fork(entryPath, [], {
-    cwd: dirname(process.execPath),
-    // Scrub shell-exported secrets; ELECTRON_RUN_AS_NODE runs the Electron binary as Node.
-    env: pluginWorkerEnv(),
-    // Parent inspector/loader flags must not execute inside third-party workers; cap V8 nursery per plugin.
-    execArgv: ['--max-semi-space-size=4'],
-    // Default JSON serialization rejects supported structured-clone payloads (BigInt, cycles, maps).
-    serialization: 'advanced',
-    stdio: ['ignore', 'pipe', 'pipe', 'ipc']
-  })
+  const aotLaunch = workerEnv.resolvePluginHostAotLaunch()
+  const child: ChildProcess = aotLaunch
+    ? spawn(aotLaunch.program, aotLaunch.args, {
+        cwd: dirname(process.execPath),
+        stdio: workerEnv.pluginWorkerStdio,
+        env: aotLaunch.env,
+        serialization: aotLaunch.serialization,
+        ...(process.platform === 'win32' ? { windowsHide: true } : {})
+      })
+    : fork(entryPath, [], {
+        cwd: dirname(process.execPath),
+        ...workerEnv.pluginWorkerForkOptions(workerEnv.pluginWorkerEnv()),
+        serialization: 'advanced',
+        execArgv: ['--max-semi-space-size=4']
+      })
   pipePluginWorkerOutput(child.stdout, 'info', log)
   pipePluginWorkerOutput(child.stderr, 'error', log)
+  workerEnv.attachPluginWorkerWatchdogPipe(child)
 
   const pendingCommands = new Map<number, PendingCall>()
   const exitCallbacks: ((code: number | null) => void)[] = []

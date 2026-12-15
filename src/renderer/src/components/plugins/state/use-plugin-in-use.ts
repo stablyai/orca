@@ -4,7 +4,7 @@ import type { PluginLanguagePackRegistration } from '../../../../../shared/plugi
 import type { PluginTerminalThemeRegistration } from '../../../../../shared/plugins/artifacts/plugin-terminal-theme-artifact'
 import type { PluginThemeRegistration } from '../../../../../shared/plugins/artifacts/plugin-theme-artifact'
 import { isUsablePluginLanguagePack } from '../../../../../shared/plugins/languages/plugin-language-pack-coverage'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isPluginAppThemeSelected } from './plugin-theme-apply'
 import { usePluginIconThemes } from '@/store/plugins/appearance/plugin-icon-themes'
 import { usePluginLanguagePacks } from '@/store/plugins/localization/plugin-language-packs'
@@ -80,7 +80,7 @@ export function usePluginInUse(pluginKey: string | null): PluginInUse {
   const terminalThemes = usePluginTerminalThemes()
   const iconThemes = usePluginIconThemes()
   const languagePacks = usePluginLanguagePacks()
-  const settings = useAppStore((state) => state.settings)
+  const settings = useAppStoreKey('settings')
   if (!pluginKey || !settings) {
     return null
   }

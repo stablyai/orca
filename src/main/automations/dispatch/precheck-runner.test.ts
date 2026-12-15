@@ -1,4 +1,6 @@
-import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process'
+import { spawn, spawnSync, type ChildProcess, type SpawnOptions } from 'node:child_process'
+import { realpathSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import type * as ChildProcessModule from 'node:child_process'
 import { EventEmitter, once } from 'node:events'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -6,6 +8,7 @@ import {
   childProcessHasExited,
   processGroupExists
 } from '@orca/process-host/process-tree-termination'
+import { wrapRemoteCommandForPosixShell } from '../../ssh/remote-exec/ssh-posix-command-wrapper'
 import { getSshConnectionManager } from '../../ssh/targets/ssh-target-registry'
 import { runAutomationPrecheck } from './precheck-runner'
 
@@ -56,17 +59,22 @@ async function startPrecheckWithOrphan(orphan: keyof typeof ROOTS = 'holds-pipes
   root: ChildProcess
 }> {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stub only serves runLocalPrecheck's (command, options) overload.
-  vi.mocked(spawn).mockImplementationOnce(((_command: string, options: SpawnOptions) =>
-    realSpawn(process.execPath, ['-e', ROOTS[orphan]], {
-      ...options,
-      shell: false
-    })) as typeof spawn)
+  const spawned = new Promise<ChildProcess>((resolveSpawned) => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stub only serves runLocalPrecheck's (command, options) overload.
+    vi.mocked(spawn).mockImplementationOnce(((_command: string, options: SpawnOptions) => {
+      const child = realSpawn(process.execPath, ['-e', ROOTS[orphan]], {
+        ...options,
+        shell: false
+      })
+      resolveSpawned(child)
+      return child
+    }) as typeof spawn)
+  })
   const result = runAutomationPrecheck({
     precheck: { command: 'start /b npm run dev', timeoutSeconds: 5 },
     target: { type: 'local', cwd: process.cwd() }
   })
-  const root = vi.mocked(spawn).mock.results[0].value
+  const root = await spawned
   if (!root.stdout) {
     throw new Error('precheck spawned without an output pipe')
   }
@@ -121,6 +129,27 @@ it('settles a timed-out Windows precheck while a reparented orphan holds its out
   })
 })
 
+it.runIf(process.platform === 'win32')(
+  'runs every line of a multi-line Windows precheck, not only the first',
+  async () => {
+    const result = await runAutomationPrecheck({
+      precheck: { command: 'echo first\r\necho second\nexit 7', timeoutSeconds: 30 },
+      target: { type: 'local', cwd: process.cwd() }
+    })
+
+    expect(result).toMatchObject({ exitCode: 7, timedOut: false, error: null })
+    expect(result.stdout.replace(/\r/g, '')).toBe('first\nsecond\n')
+
+    const lastLineDecides = await runAutomationPrecheck({
+      precheck: { command: 'cmd /c exit 3\necho after\nexit 0', timeoutSeconds: 30 },
+      target: { type: 'local', cwd: process.cwd() }
+    })
+
+    expect(lastLineDecides).toMatchObject({ exitCode: 0, timedOut: false, error: null })
+    expect(lastLineDecides.stdout.replace(/\r/g, '')).toBe('after\n')
+  }
+)
+
 it.skipIf(process.platform === 'win32')(
   'keeps waiting for the POSIX group kill when an orphan ignores SIGTERM',
   async () => {
@@ -174,21 +203,55 @@ it.skipIf(process.platform === 'win32')(
   }
 )
 
-it('keeps UTF-8 characters that SSH packets split', async () => {
+function mockSshConnection() {
   const channel = Object.assign(new EventEmitter(), { stderr: new EventEmitter(), close: vi.fn() })
-  const connection = {
-    getState: () => ({ status: 'connected' }),
-    execWithClosedStdin: vi.fn(async () => channel)
-  }
+  const execWithClosedStdin = vi.fn(async (_command: string) => channel)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the precheck only reads getConnection from the manager.
   vi.mocked(getSshConnectionManager).mockReturnValue({
-    getConnection: () => connection
+    getConnection: () => ({ getState: () => ({ status: 'connected' }), execWithClosedStdin })
   } as unknown as ReturnType<typeof getSshConnectionManager>)
+  return { channel, execWithClosedStdin }
+}
+
+async function sshPrecheckCommand(cwd: string, command: string): Promise<string> {
+  const { channel, execWithClosedStdin } = mockSshConnection()
+  const result = runAutomationPrecheck({
+    precheck: { command, timeoutSeconds: 5 },
+    target: { type: 'ssh', cwd, connectionId: 'host' }
+  })
+  await vi.waitFor(() => expect(execWithClosedStdin).toHaveBeenCalled())
+  channel.emit('close', 0)
+  await result
+  return execWithClosedStdin.mock.calls[0][0]
+}
+
+it.skipIf(process.platform === 'win32')(
+  'runs an SSH precheck in its cwd, and no part of it when the cwd is missing',
+  async () => {
+    const command = 'false || pwd; pwd\npwd'
+    const missing = await sshPrecheckCommand("/nonexistent/orca it's gone", command)
+    const cwd = realpathSync(tmpdir())
+    const present = await sshPrecheckCommand(cwd, command)
+
+    // Both SSH transports send the command through this wrapper to the remote login shell.
+    const outcome = (remoteCommand: string) => {
+      const run = spawnSync('/bin/sh', ['-c', wrapRemoteCommandForPosixShell(remoteCommand)], {
+        encoding: 'utf8'
+      })
+      return { stdout: run.stdout, succeeded: run.status === 0 }
+    }
+    expect(outcome(missing)).toEqual({ stdout: '', succeeded: false })
+    expect(outcome(present)).toEqual({ stdout: `${cwd}\n`.repeat(3), succeeded: true })
+  }
+)
+
+it('keeps UTF-8 characters that SSH packets split', async () => {
+  const { channel, execWithClosedStdin } = mockSshConnection()
   const result = runAutomationPrecheck({
     precheck: { command: 'check', timeoutSeconds: 5 },
     target: { type: 'ssh', cwd: '/repo', connectionId: 'host' }
   })
-  await vi.waitFor(() => expect(connection.execWithClosedStdin).toHaveBeenCalled())
+  await vi.waitFor(() => expect(execWithClosedStdin).toHaveBeenCalled())
   for (const byte of Buffer.from('校验成功 🌊\n')) {
     channel.emit('data', Buffer.from([byte]))
   }

@@ -102,7 +102,8 @@ async function writeManagedScriptAtomically(
     return false
   }
   if (existing.exists && existing.content?.equals(Buffer.from(content))) {
-    if (process.platform !== 'win32') {
+    // chmod bumps ctime, so only repair the mode when it is actually wrong.
+    if (process.platform !== 'win32' && ((await stat(scriptPath)).mode & 0o7777) !== 0o755) {
       await chmod(scriptPath, 0o755)
     }
     return true

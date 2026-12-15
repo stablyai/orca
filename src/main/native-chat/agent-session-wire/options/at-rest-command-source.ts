@@ -20,7 +20,9 @@ export type AtRestCommandSource = {
     generation: number,
     signal: AbortSignal,
     admitted: () => void,
-    demand: AtRestCommandDemand
+    demand: AtRestCommandDemand,
+    /** The agent reports this answer outdated; the folder rescans without waiting for the TTL. */
+    stale: () => void
   ) => Promise<AtRestCommandScan>
   /** A menu open rescans before the TTL once this changes. */
   stamp?: AtRestCommandStamp

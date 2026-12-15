@@ -28,7 +28,8 @@ export type PiRpcTurnDeps = {
   settled: (id: string, outcome: AgentSessionDispatchOutcome) => void
   accepting?: (id: string, opener: boolean) => void
   idle: () => void
-  turnEnded?: () => void
+  claimHistory?: () => void
+  showsIdleRow: () => boolean
   failed: (error: Error) => void
   diagnostic?: (error: unknown) => void
   prepareStateObservation?: () => (state: PiRpcState) => void

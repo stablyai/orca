@@ -1,4 +1,4 @@
-import type { AppState } from '@/store/types'
+import type { LineageState } from '../activity/worktree-agent-rows-projection'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { HostScopedWorktreeKey } from '../../../../../../shared/worktree/host-qualified-identity'
 import { getWorktreeIdFromHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
@@ -31,7 +31,11 @@ export type WorkspaceSlot = {
  * it asks for, so a parent with one child costs one projection even in a thousand-row section.
  */
 export function createLineageSlotReader(
-  ownSlot: (state: AppState, identity: HostScopedWorktreeKey, fallback?: Worktree) => WorkspaceSlot
+  ownSlot: (
+    state: LineageState,
+    identity: HostScopedWorktreeKey,
+    fallback?: Worktree
+  ) => WorkspaceSlot
 ) {
   type SlotAggregate = { record: LineageSlotRecord; latestAt: number | null }
   type TreeSlots = {
@@ -53,7 +57,7 @@ export function createLineageSlotReader(
   }
 
   /** Brings the tree's bookkeeping up to the current snapshot without projecting any slot. */
-  function syncTree(state: AppState, tree: WorktreeLineageTree): TreeSlots {
+  function syncTree(state: LineageState, tree: WorktreeLineageTree): TreeSlots {
     const snapshot = slotSnapshot(state)
     const cached = treeSlots.get(tree)
     const replacements = tree.replacedRows
@@ -114,7 +118,7 @@ export function createLineageSlotReader(
    * aggregate update. Finding them costs O(k log N) for k stale slots, independent of range size.
    */
   function refreshRange(
-    state: AppState,
+    state: LineageState,
     tree: WorktreeLineageTree,
     start: number,
     end: number
@@ -148,7 +152,7 @@ export function createLineageSlotReader(
 
   /** The descendants' own slots, fresh for the current snapshot. */
   function descendantSlots(
-    state: AppState,
+    state: LineageState,
     tree: WorktreeLineageTree,
     index: number
   ): WorkspaceSlot[] {
@@ -162,7 +166,7 @@ export function createLineageSlotReader(
 
   /** Range queries and localized updates merge O(log N) records, without reprojecting siblings. */
   function descendantSlot(
-    state: AppState,
+    state: LineageState,
     tree: WorktreeLineageTree,
     index: number
   ): SlotAggregate {

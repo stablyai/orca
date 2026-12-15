@@ -33,11 +33,13 @@ import {
   aiVaultScanWorkload,
   noteAiVaultScanWorkChanged
 } from '../scan-lifecycle/ai-vault-scan-progress'
-import type {
-  AiVaultScanOptions,
-  FileWithMtime,
-  SessionFileCandidate,
-  SessionFileDiscovery
+import {
+  physicalSessionCandidates,
+  type AiVaultScanOptions,
+  type FileWithMtime,
+  type SessionFileCandidate,
+  type SessionFileChoice,
+  type SessionFileDiscovery
 } from '../session-scanner-types'
 import {
   AI_VAULT_SCOPE_CWD_SOURCES,
@@ -51,7 +53,7 @@ import {
 } from './session-scanner-scope-cwd-check'
 import {
   candidateFileTime,
-  prioritizeAntigravityTranscriptCandidates
+  pairAntigravityTranscriptCandidates
 } from '../scanners/antigravity/antigravity-transcript-candidates'
 
 export type PreparedScopeScan = {
@@ -119,7 +121,8 @@ export async function scanInScopeSessions(args: ScopeScanArgs): Promise<AiVaultS
       ? []
       : await parseSessionCandidates({
           candidates,
-          limit: args.limit,
+          // Each bucket agent was already bounded in selectCwdBucketFiles; don't let one bucket agent starve another.
+          limit: candidates.length,
           platform: args.platform,
           executionHostId: args.executionHostId,
           issues: args.issues,
@@ -130,29 +133,21 @@ export async function scanInScopeSessions(args: ScopeScanArgs): Promise<AiVaultS
           admitSession: inScope ? (session) => aiVaultSessionInScope(inScope, session) : undefined,
           onSessionFound: args.onSessionFound
         })
-  const walked = await walkInScopeSessions(
-    { ...args, alreadyParsedFilePaths },
-    scopePaths,
-    scopeOnly ? bucketed : undefined
-  ).finally(() => clearSessionScopeCwdKnowledge({ clearReadCache: true }))
-  return scopeOnly || bucketed.length === 0 ? walked : [...bucketed, ...walked]
+  const walked = await walkInScopeSessions({ ...args, alreadyParsedFilePaths }, scopePaths).finally(
+    () => clearSessionScopeCwdKnowledge({ clearReadCache: true })
+  )
+  return bucketed.length === 0 ? walked : [...bucketed, ...walked]
 }
 
 /** Walk non-bucket agents newest first in bounded batches, skipping known out-of-scope versions before parsing. */
 async function walkInScopeSessions(
   args: ScopeScanArgs,
-  scopePaths: readonly string[],
-  seededSessions?: readonly AiVaultSession[]
+  scopePaths: readonly string[]
 ): Promise<AiVaultSession[]> {
   const signal = args.options.signal
   const inScope = createAiVaultScopeCwdMatcher(scopePaths)
   const candidates = await walkCandidates(args)
   const sessions = new ScannedSessionCollection()
-  if (seededSessions) {
-    for (const session of seededSessions) {
-      sessions.add(session)
-    }
-  }
   const workload = aiVaultScanWorkload(signal)
   let stoppedAt = candidates.length
   for (let start = 0; start < candidates.length; start += SCOPE_LOOKUP_BATCH) {
@@ -174,7 +169,7 @@ async function walkInScopeSessions(
       antigravityWorkspaceResolver: args.antigravityWorkspaceResolver,
       signal,
       listed: false,
-      settled: (candidate, parsed) => workload?.settle(candidate, 'walk', parsed),
+      settled: (choice, parsed) => settleWalkChoice(workload, choice, parsed),
       selectCandidate: (candidate) => mayBeInScope(candidate, inScope, args.platform, signal),
       admitSession: (session) => inScope(session.cwd, session.filePath),
       onSessionFound: args.onSessionFound
@@ -184,7 +179,7 @@ async function walkInScopeSessions(
   if (stoppedAt < candidates.length) {
     for (let index = stoppedAt; index < candidates.length; index++) {
       await yieldScanInventory(index - stoppedAt, signal)
-      workload?.settle(candidates[index], 'walk', false)
+      settleWalkChoice(workload, candidates[index], false)
     }
     noteAiVaultScanWorkChanged(signal)
   }
@@ -222,25 +217,34 @@ async function walkInventory(
   return { candidates: dropCodexHardlinkAliases(all), seenPaths }
 }
 
-async function walkCandidates(args: ScopeScanArgs): Promise<SessionFileCandidate[]> {
+async function walkCandidates(args: ScopeScanArgs): Promise<SessionFileChoice[]> {
   const { walkCandidates: candidates, walkSeenPaths: seenPaths } = args.prepared
   pruneSessionScopeCwds(seenPaths)
   args.prepared.walkCandidates = []
   args.prepared.walkSeenPaths = new Set()
   const workload = aiVaultScanWorkload(args.options.signal)
-  const remaining: SessionFileCandidate[] = []
-  for (const [index, candidate] of candidates.entries()) {
+  const remaining: SessionFileChoice[] = []
+  // Pair like the global pass so a compact Antigravity transcript is read only as its full sibling's fallback.
+  for (const [index, choice] of pairAntigravityTranscriptCandidates(candidates).entries()) {
     await yieldScanInventory(index, args.options.signal)
-    if (args.alreadyParsedFilePaths.has(candidate.file.path)) {
-      workload?.settle(candidate, 'walk', false)
+    const aliases = physicalSessionCandidates(choice)
+    if (aliases.some((alias) => args.alreadyParsedFilePaths.has(alias.file.path))) {
+      settleWalkChoice(workload, choice, false)
     } else {
-      remaining.push(candidate)
+      remaining.push(choice)
     }
   }
-  return prioritizeAntigravityTranscriptCandidates(
-    remaining,
-    (candidate) => candidate.agent === 'antigravity'
-  )
+  return remaining
+}
+
+function settleWalkChoice(
+  workload: ReturnType<typeof aiVaultScanWorkload>,
+  choice: SessionFileChoice,
+  parsed: boolean
+): void {
+  for (const alias of physicalSessionCandidates(choice)) {
+    workload?.settle(alias, 'walk', parsed)
+  }
 }
 
 export async function prepareScopeScan(

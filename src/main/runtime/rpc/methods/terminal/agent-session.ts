@@ -41,7 +41,7 @@ function withExecutionHostAgentPresentation<T extends { presentation?: 'backgrou
 function assertOperationTimestampWithinFutureSkew(clientOperationId: string): void {
   const timestamp = parseAgentSessionOperationTimestamp(clientOperationId)
   if (timestamp === null || timestamp > Date.now() + AGENT_SESSION_OPERATION_FUTURE_SKEW_MS) {
-    // Reject future ids that could appear new after tombstone collection.
+    // The replay fence lives until the id's timestamp passes; bound how long a wrong clock holds it.
     throw new Error('agent_session_operation_invalid')
   }
 }

@@ -3,7 +3,6 @@ import type {
   ClaudeUsageDailyAggregate,
   ClaudeUsagePersistedFile,
   ClaudeUsageSession,
-  ClaudeUsageTokenMaxima,
   ClaudeUsageTokenTotals
 } from './types'
 import type { ClaudeUsageParsedSourceTurn, ClaudeUsageScanFile } from './transcript-record-parser'
@@ -15,71 +14,15 @@ import {
 } from './usage-aggregation'
 import { attributeClaudeUsageTurns, type ClaudeUsageWorktreeRef } from './worktree-attribution'
 import {
+  applyTokenCorrection,
   createClaudeUsageTokenCheckpoint,
-  type ClaudeUsageTokenCorrection
+  restoreEncounterOrder
 } from './transcript-token-checkpoint'
 import { buildClaudeUsageProjectionIntegrity } from './transcript-projection-integrity'
-import { addLongContext } from './claude-billable-tokens'
-import { longContextTurnTokens } from './claude-model-pricing'
+import { isValidDeferredTokenMax, serializeDeferredTokenMaxima } from './deferred-token-maxima'
 
-/** Bump when a change to projected rows needs saved files reparsed (v2: long-context subsets). */
-export const CLAUDE_USAGE_PROJECTION_VERSION = 2
-
-function maximaTotals(row: Readonly<ClaudeUsageTokenMaxima>): ClaudeUsageTokenTotals {
-  return {
-    inputTokens: row[0],
-    outputTokens: row[1],
-    cacheReadTokens: row[2],
-    cacheWriteTokens: row[3],
-    cacheWrite1hTokens: row[4]
-  }
-}
-
-function dailyKey(day: string, model: string | null, projectKey: string): string {
-  return [day, model ?? 'unknown', projectKey].join('::')
-}
-
-function applyTokenCorrection(
-  correction: ClaudeUsageTokenCorrection,
-  sessions: Map<string, ClaudeUsageSession>,
-  daily: Map<string, ClaudeUsageDailyAggregate>
-): void {
-  const { previous, updated, projection } = correction
-  if (!projection) {
-    return
-  }
-  const session = sessions.get(projection.sessionId)
-  const location = session?.locationBreakdown.find(
-    (entry) => entry.locationKey === projection.projectKey
-  )
-  const aggregate = daily.get(dailyKey(projection.day, projection.model, projection.projectKey))
-  if (!session || !location || !aggregate) {
-    throw new Error('Claude usage checkpoint does not match its cached projection.')
-  }
-  const input = updated[0] - previous[0]
-  const output = updated[1] - previous[1]
-  const read = updated[2] - previous[2]
-  const write = updated[3] - previous[3]
-  const write1h = updated[4] - previous[4]
-  session.totalInputTokens += input
-  session.totalOutputTokens += output
-  session.totalCacheReadTokens += read
-  session.totalCacheWriteTokens += write
-  session.totalCacheWrite1hTokens += write1h
-  // A growing turn can cross the long-context threshold, moving its whole share at once.
-  const previousLong = longContextTurnTokens(projection.model, maximaTotals(previous))
-  const updatedLong = longContextTurnTokens(projection.model, maximaTotals(updated))
-  for (const target of [location, aggregate]) {
-    target.inputTokens += input
-    target.outputTokens += output
-    target.cacheReadTokens += read
-    target.cacheWriteTokens += write
-    target.cacheWrite1hTokens += write1h
-    addLongContext(target, previousLong, -1)
-    addLongContext(target, updatedLong)
-  }
-  aggregate.zeroCacheReadTurnCount += Number(updated[2] === 0) - Number(previous[2] === 0)
-}
+/** Bump when a change to projected rows needs saved files reparsed (v3: cross-file duplicate maxima). */
+export const CLAUDE_USAGE_PROJECTION_VERSION = 3
 
 function retainEncounterOrder(
   order: Map<string, string[]>,
@@ -95,30 +38,61 @@ function retainEncounterOrder(
   }
 }
 
-function restoreEncounterOrder(
-  sessions: Map<string, ClaudeUsageSession>,
-  order: Map<string, string[]>
-): Map<string, ClaudeUsageSession> {
-  const ordered = new Map<string, ClaudeUsageSession>()
-  for (const [sessionId, locations] of order) {
-    const session = sessions.get(sessionId)
-    if (!session) {
-      continue
-    }
-    const locationIndex = new Map(locations.map((key, index) => [key, index]))
-    session.locationBreakdown.sort(
-      (a, b) => (locationIndex.get(a.locationKey) ?? 0) - (locationIndex.get(b.locationKey) ?? 0)
-    )
-    ordered.set(sessionId, session)
+function mergeTokenTotals(
+  existing: ClaudeUsageTokenTotals | undefined,
+  turn: ClaudeUsageTokenTotals
+): ClaudeUsageTokenTotals {
+  return existing
+    ? {
+        inputTokens: Math.max(existing.inputTokens, turn.inputTokens),
+        outputTokens: Math.max(existing.outputTokens, turn.outputTokens),
+        cacheReadTokens: Math.max(existing.cacheReadTokens, turn.cacheReadTokens),
+        cacheWriteTokens: Math.max(existing.cacheWriteTokens, turn.cacheWriteTokens),
+        cacheWrite1hTokens: Math.max(existing.cacheWrite1hTokens, turn.cacheWrite1hTokens)
+      }
+    : {
+        inputTokens: turn.inputTokens,
+        outputTokens: turn.outputTokens,
+        cacheReadTokens: turn.cacheReadTokens,
+        cacheWriteTokens: turn.cacheWriteTokens,
+        cacheWrite1hTokens: turn.cacheWrite1hTokens
+      }
+}
+
+function maxTurnTokens(
+  turn: ClaudeUsageParsedSourceTurn,
+  other: ClaudeUsageTokenTotals
+): ClaudeUsageParsedSourceTurn {
+  const inputTokens = Math.max(turn.inputTokens, other.inputTokens)
+  const outputTokens = Math.max(turn.outputTokens, other.outputTokens)
+  const cacheReadTokens = Math.max(turn.cacheReadTokens, other.cacheReadTokens)
+  const cacheWriteTokens = Math.max(turn.cacheWriteTokens, other.cacheWriteTokens)
+  const cacheWrite1hTokens = Math.max(turn.cacheWrite1hTokens, other.cacheWrite1hTokens)
+  if (
+    inputTokens === turn.inputTokens &&
+    outputTokens === turn.outputTokens &&
+    cacheReadTokens === turn.cacheReadTokens &&
+    cacheWriteTokens === turn.cacheWriteTokens &&
+    cacheWrite1hTokens === turn.cacheWrite1hTokens
+  ) {
+    return turn
   }
-  return ordered
+  return {
+    ...turn,
+    inputTokens,
+    outputTokens,
+    cacheReadTokens,
+    cacheWriteTokens,
+    cacheWrite1hTokens
+  }
 }
 
 export async function projectClaudeUsageScanFile(
   read: ClaudeUsageScanFile,
   worktreeLookup: Map<string, ClaudeUsageWorktreeRef>,
   claimKey: (key: string) => boolean,
-  previous?: ClaudeUsagePersistedFile
+  previous?: ClaudeUsagePersistedFile,
+  deferredMaxima?: ReadonlyMap<string, ClaudeUsageTokenTotals>
 ): Promise<ClaudeUsagePersistedFile> {
   const retained = read.resumed ? previous : undefined
   const sessions = new Map<string, ClaudeUsageSession>()
@@ -133,19 +107,40 @@ export async function projectClaudeUsageScanFile(
     ]) ?? []
   )
   let hasDeferredClaims = retained?.hasDeferredClaims ?? false
-  const newTurns: ClaudeUsageParsedSourceTurn[] = []
-  for (const turn of read.turns) {
-    if (turn.dedupeKey && !claimKey(turn.dedupeKey)) {
-      hasDeferredClaims = true
+  const deferredMap = new Map<string, ClaudeUsageTokenTotals>()
+  for (const row of retained?.deferredTokenMaxima ?? []) {
+    if (!isValidDeferredTokenMax(row)) {
       continue
     }
-    if (turn.dedupeKey && owned.find(turn.dedupeKey)) {
-      const correction = owned.increase(turn.dedupeKey, turn)
+    deferredMap.set(row[0], {
+      inputTokens: row[1],
+      outputTokens: row[2],
+      cacheReadTokens: row[3],
+      cacheWriteTokens: row[4],
+      cacheWrite1hTokens: row[5]
+    })
+  }
+  const newTurns: ClaudeUsageParsedSourceTurn[] = []
+  for (const rawTurn of read.turns) {
+    if (rawTurn.dedupeKey && !claimKey(rawTurn.dedupeKey)) {
+      hasDeferredClaims = true
+      deferredMap.set(
+        rawTurn.dedupeKey,
+        mergeTokenTotals(deferredMap.get(rawTurn.dedupeKey), rawTurn)
+      )
+      continue
+    }
+    const promoted =
+      rawTurn.dedupeKey && deferredMaxima?.has(rawTurn.dedupeKey)
+        ? maxTurnTokens(rawTurn, deferredMaxima.get(rawTurn.dedupeKey)!)
+        : rawTurn
+    if (promoted.dedupeKey && owned.find(promoted.dedupeKey)) {
+      const correction = owned.increase(promoted.dedupeKey, promoted)
       if (correction) {
         applyTokenCorrection(correction, sessions, daily)
       }
     } else {
-      newTurns.push(turn)
+      newTurns.push(promoted)
     }
   }
   const attributed = await attributeClaudeUsageTurns(newTurns, worktreeLookup)
@@ -173,6 +168,7 @@ export async function projectClaudeUsageScanFile(
   mergeClaudeSessions(sessions, appended.sessions)
   mergeClaudeDailyAggregates(daily, appended.dailyAggregates)
   retainEncounterOrder(order, attributed)
+  const deferredTokenMaxima = serializeDeferredTokenMaxima(deferredMap)
   const projected: ClaudeUsagePersistedFile = {
     ...read.processedFile,
     sessions: finalizeClaudeSessions(restoreEncounterOrder(sessions, order)),
@@ -181,6 +177,10 @@ export async function projectClaudeUsageScanFile(
     ),
     ownedDedupeKeys: owned.ownedDedupeKeys,
     hasDeferredClaims,
+    ...(deferredTokenMaxima.length > 0 ? { deferredTokenMaxima } : {}),
+    ...(!read.checkpoint && deferredMaxima?.size
+      ? { appliedDeferredMaxima: serializeDeferredTokenMaxima(deferredMaxima) }
+      : {}),
     projectionVersion: CLAUDE_USAGE_PROJECTION_VERSION,
     parseResumeState: read.checkpoint
       ? {

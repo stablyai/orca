@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { appStarSourceSchema } from '../../../shared/github/repositories/gh-star-source'
 import { resolveGhAccountRequiredHost } from '../../github/accounts/account-binding-required-host'
@@ -15,10 +14,7 @@ import { getCohortAtEmit } from '../../telemetry/cohort-classifier'
 import { track } from '../../telemetry/client'
 import { assertRegisteredGitHubRepo, getGitHubLocalGitOptionArgs } from './github-repo-routing'
 
-export function registerGitHubAccountHandlers(
-  store: Store,
-  ipc: IpcHandleRegistrar = ipcMain
-): void {
+export function registerGitHubAccountHandlers(store: Store, ipc: IpcHandleRegistrar): void {
   ipc.handle('gh:viewer', () => getAuthenticatedViewer())
   ipc.handle('gh:checkOrcaStarred', () => checkOrcaStarred())
   ipc.handle('gh:starOrca', async (_event, source: unknown) => {

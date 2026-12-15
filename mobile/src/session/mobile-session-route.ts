@@ -21,6 +21,11 @@ export type MobileSessionRouteParams = {
   standalone?: boolean
 }
 
+/** The session screen's shell route pathname, which the page's screen at that route also names. */
+export function mobileSessionPathname(hostId: string, worktreeId: string): string {
+  return `/h/${encodeURIComponent(hostId)}/session/${encodeURIComponent(worktreeId)}`
+}
+
 // Leave identities raw because the navigator owns parameter encoding.
 export function mobileSessionRouteTarget({
   hostId,

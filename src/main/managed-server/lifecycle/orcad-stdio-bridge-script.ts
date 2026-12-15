@@ -73,11 +73,14 @@ export function orcadPosixStdioBridgeCommand(port: number): string {
     `if [ -x "$runtime" ] && "$runtime" -e 0 >/dev/null 2>&1; then`,
     `exec "$runtime" -e ${quotePosixShell(script)} ${String(port)}; fi;`,
     `done;`,
-    `unset BUN_OPTIONS;`,
+    `unset BUN_OPTIONS BUN_BE_BUN;`,
     `for runtime in ${standaloneSlots}`,
     `${machineStandaloneSlots}; do`,
-    `if [ -x "$runtime" ] && BUN_BE_BUN=1 "$runtime" --config=/dev/null --no-env-file -e 0 >/dev/null 2>&1; then`,
-    `exec env BUN_BE_BUN=1 "$runtime" --config=/dev/null --no-env-file -e ${quotePosixShell(script)} ${String(port)}; fi;`,
+    `if [ -x "$runtime" ] && "$runtime" --version >/dev/null 2>&1; then`,
+    `if [ -f "$(dirname "$runtime")/.aot" ] && [ "$(cat "$(dirname "$runtime")/.aot" 2>/dev/null)" = "1" ]; then`,
+    `exec "$runtime" --orca-internal-child stdio-bridge ${String(port)};`,
+    `elif BUN_BE_BUN=1 "$runtime" --config=/dev/null --no-env-file -e 0 >/dev/null 2>&1; then`,
+    `exec env BUN_BE_BUN=1 "$runtime" --config=/dev/null --no-env-file -e ${quotePosixShell(script)} ${String(port)}; fi; fi;`,
     `done; echo ${quotePosixShell(ORCAD_STDIO_BRIDGE_NO_NODE)}; exit 127`
   ].join(' ')
 }

@@ -63,6 +63,10 @@ export function applyWorkerGitEnvRecipe(
     next.LANGUAGE = 'en'
     next.LC_ALL = 'en_US.UTF-8'
     next.LANG = 'en_US.UTF-8'
+    next.GIT_LITERAL_PATHSPECS = '0'
+    next.GIT_GLOB_PATHSPECS = '0'
+    next.GIT_NOGLOB_PATHSPECS = '0'
+    next.GIT_ICASE_PATHSPECS = '0'
   }
   if (recipe.nonInteractive) {
     next.GIT_TERMINAL_PROMPT = '0'

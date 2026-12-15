@@ -14,6 +14,7 @@ import {
 import { getDefaultWorkspaceCleanupRules } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
 import { composeWorktreeHostIdentity } from '../../../shared/worktree/host-qualified-identity'
+import { composeWorktreeId } from '../../../shared/worktree/id'
 import { canonicalWorktreeIdentity } from '../../../shared/worktree/identity'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import type { WorkspaceBotOwner } from '../../../shared/worktree/types'
@@ -48,33 +49,38 @@ const [HOLD, PIN] = [keep('bot-work-active'), { action: 'keep', cause: 'pinned' 
 const fx = (id: string, extra?: Record<string, unknown>) =>
   JSON.stringify([{ kind: 'worktree', action: 'created_child', id, ...extra }])
 const R: Repo = { id: 'repo-1', path: '/tmp/r', displayName: 'a', badgeColor: '#0', addedAt: 0 }
-const ENV = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')))
 const closers: (() => void)[] = []
 const openDb = () => {
   const db = new OrchestrationDb(':memory:')
   closers.push(() => db.close())
   return db
 }
-const git = (cwd: string, ...args: string[]) => {
-  const opts = { cwd, encoding: 'utf8' as const, env: ENV }
-  return execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@e', ...args], opts).trim()
-}
+// Why: the scan's Git inherits this process's Git env (vitest setup already drops hook repo vars), so
+// the fixture must too, or a GIT_CONFIG_GLOBAL autocrlf split leaves fresh checkouts dirty to the scan.
+const git = (cwd: string, ...args: string[]) =>
+  execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@e', ...args], {
+    cwd,
+    encoding: 'utf8'
+  }).trim()
 function createWt(branch: string, commit = false) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-bot-prov-')))
   closers.push(() => rmSync(root, { recursive: true, force: true }))
-  const [repoPath, wtPath] = [join(root, 'repo'), join(root, 'wt')]
-  execFileSync('git', ['init', '-b', 'main', repoPath], { env: ENV })
+  const [repoPath, checkoutPath] = [join(root, 'repo'), join(root, 'wt')]
+  execFileSync('git', ['init', '-b', 'main', repoPath])
   writeFileSync(join(repoPath, 'README.md'), 'init\n')
   git(repoPath, 'add', '.')
   git(repoPath, 'commit', '-m', 'init')
-  git(repoPath, 'worktree', 'add', '-b', branch, wtPath, 'main')
+  git(repoPath, 'worktree', 'add', '-b', branch, checkoutPath, 'main')
+  // Why: the scan ids worktrees by Git's checkout spelling (C:/… under Git for Windows), not node:path's.
+  const wtPath = git(checkoutPath, 'rev-parse', '--show-toplevel')
   if (commit) {
     writeFileSync(join(wtPath, 'f.txt'), 'bot\n')
     git(wtPath, 'add', 'f.txt')
     git(wtPath, 'commit', '-m', 'bot')
   }
   const repo: Repo = { ...R, path: repoPath }
-  return { repo, wtPath, id: `${repo.id}::${wtPath}`, headOid: git(wtPath, 'rev-parse', 'HEAD') }
+  const id = composeWorktreeId(repo.id, wtPath)
+  return { repo, wtPath, id, headOid: git(wtPath, 'rev-parse', 'HEAD') }
 }
 type Sum = RuntimeWorktreePsSummary
 type Store = ReturnType<typeof partialRuntimeStore>

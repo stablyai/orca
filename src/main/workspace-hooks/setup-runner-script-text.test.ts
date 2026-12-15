@@ -1,10 +1,18 @@
+import { spawnSync } from 'node:child_process'
 import { describe, expect, it } from 'vitest'
-import { buildWindowsRunnerScript } from './setup-runner-script-text'
+import { buildPosixRunnerScript, buildWindowsRunnerScript } from './setup-runner-script-text'
 
 const HEADER =
   '@echo off\r\nsetlocal EnableExtensions DisableDelayedExpansion\r\n' +
+  'if not defined ORCA_MSYS_RESTORE goto :orca_msys_restored\r\n' +
+  'set "MSYS_NO_PATHCONV=%ORCA_ORIG_MSYS_NO_PATHCONV%"\r\n' +
+  'set "MSYS2_ARG_CONV_EXCL=%ORCA_ORIG_MSYS2_ARG_CONV_EXCL%"\r\n' +
+  'set "ORCA_MSYS_RESTORE="\r\n' +
+  'set "ORCA_ORIG_MSYS_NO_PATHCONV="\r\n' +
+  'set "ORCA_ORIG_MSYS2_ARG_CONV_EXCL="\r\n' +
+  ':orca_msys_restored\r\n' +
   'call :orca_setup_script\r\nexit /b %errorlevel%\r\n:orca_setup_script\r\n'
-const CHECK = 'if errorlevel 1 exit /b'
+const CHECK = 'if errorlevel 1 (exit /b) else if not errorlevel 0 exit /b'
 
 function runnerBody(script: string): string[] {
   const runner = buildWindowsRunnerScript(script)
@@ -352,9 +360,59 @@ describe('buildWindowsRunnerScript', () => {
     expect(runnerBody(script)).toEqual(expected)
   })
 
+  it('stops on a negative exit code such as an NTSTATUS crash', () => {
+    expect(runnerBody('node crash.js\necho after')).toEqual([
+      'call node crash.js',
+      'if errorlevel 1 (exit /b) else if not errorlevel 0 exit /b',
+      'call echo after',
+      'if errorlevel 1 (exit /b) else if not errorlevel 0 exit /b'
+    ])
+  })
+
+  it('omits the per-line errorlevel check for a precheck so the last line decides', () => {
+    expect(buildWindowsRunnerScript('cmd /c exit 3\nexit 0', false)).toBe(
+      `${HEADER}call cmd /c exit 3\r\ncall exit 0\r\n`
+    )
+  })
+
+  it('reads a non-ASCII script as UTF-8 and restores the caller code page', () => {
+    expect(buildWindowsRunnerScript('cd "C:\\Users\\J\u00f6rg"')).toBe(
+      '@echo off\r\nsetlocal EnableExtensions DisableDelayedExpansion\r\n' +
+        'if not defined ORCA_MSYS_RESTORE goto :orca_msys_restored\r\n' +
+        'set "MSYS_NO_PATHCONV=%ORCA_ORIG_MSYS_NO_PATHCONV%"\r\n' +
+        'set "MSYS2_ARG_CONV_EXCL=%ORCA_ORIG_MSYS2_ARG_CONV_EXCL%"\r\n' +
+        'set "ORCA_MSYS_RESTORE="\r\n' +
+        'set "ORCA_ORIG_MSYS_NO_PATHCONV="\r\n' +
+        'set "ORCA_ORIG_MSYS2_ARG_CONV_EXCL="\r\n' +
+        ':orca_msys_restored\r\n' +
+        'for /f "tokens=2 delims=:." %%c in (\'chcp\') do set /a orca_code_page=%%c\r\n' +
+        'if defined orca_code_page chcp 65001 >nul\r\n' +
+        'call :orca_setup_script\r\nchcp %orca_code_page% >nul & exit /b %errorlevel%\r\n' +
+        ':orca_setup_script\r\ncall cd "C:\\Users\\J\u00f6rg"\r\n' +
+        'if errorlevel 1 (exit /b) else if not errorlevel 0 exit /b\r\n'
+    )
+  })
+
   it('refuses a POSIX script before running any line', () => {
     expect(buildWindowsRunnerScript('#!/bin/bash\nif true')).toMatch(
       /^@echo off\r\n.*\r\nexit \/b 1\r\n$/s
     )
+  })
+})
+
+describe.skipIf(process.platform === 'win32')('buildPosixRunnerScript', () => {
+  it.each([
+    ['#!/bin/bash -n', 'echo first\nexit 7 | cat\nexit 8', 8],
+    ['#!/bin/bash -o noexec', 'echo first\nexit 7 | cat\nexit 8', 8],
+    ['#!/bin/bash -t', 'echo first\nexit 7 | cat\nexit 8', 8],
+    ['#!/bin/bash -o onecmd', 'echo first\nexit 7 | cat\nexit 8', 8],
+    ['#!/bin/bash -eno pipefail', 'exit 7 | cat\nexit 8', 7],
+    ['#!/bin/bash -nu', 'echo "$ORCA_UNSET_SHEBANG_TEST_VAR"\nexit 0', 1],
+    ['#!/bin/bash -euo noexec', 'echo "$ORCA_UNSET_SHEBANG_TEST_VAR"\nexit 0', 1],
+    ['#!/bin/bash -uto onecmd', 'echo "$ORCA_UNSET_SHEBANG_TEST_VAR"\nexit 0', 1],
+    ['#!/usr/bin/env python3 -u', 'echo "$ORCA_UNSET_SHEBANG_TEST_VAR"\nexit 0', 0]
+  ])('replays safe shebang options for %s', (shebang, body, expectedStatus) => {
+    const runner = buildPosixRunnerScript(`${shebang}\n${body}`)
+    expect(spawnSync('bash', ['-s'], { input: runner }).status).toBe(expectedStatus)
   })
 })

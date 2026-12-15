@@ -1,6 +1,7 @@
 import { hashKey, type QueryClient, type QueryKey } from '@tanstack/react-query'
 import type { PRComment } from '../../../../../../src/shared/github/comments/comment-types'
 import type { GitHubWorkItemDetails } from '../../../../../../src/shared/github/work-items/work-item-types'
+import type { GitLabProjectRef } from '../../../../../../src/shared/gitlab/gitlab-types'
 import { defineHostMutation } from '../../../../query/host-mutation'
 import { translate } from '../../../../i18n/mobile-i18n'
 import { isLogicalClientCutoverError } from '../../../../transport/connection/logical-client-cutover-error'
@@ -23,9 +24,12 @@ import type { GitHubPrRepoSlug } from '../../github-operations/github-pr-repo-sl
 import {
   patchPrDetails,
   prQueryKeys,
+  type GitLabMrDetailsInput,
   type PrDetailsInput,
   type PrQueryScope
 } from '../mobile-pr-queries'
+import { readGitLabMrComments, sendGitLabCommentWrite } from './gitlab-pr-comment-writes'
+import type { PrSidebarProvider } from '../mobile-pr-sidebar-state'
 import { acceptPrComments, readPrComments } from './pr-comment-read'
 import type {
   AddRootCommentParams,
@@ -54,19 +58,31 @@ export type PrCommentWrite =
     }
 
 /** The cached details a comment write lands in, or null when none are loaded for this PR. */
-export type PrCommentTarget = { key: QueryKey; input: PrDetailsInput } | null
+export type PrCommentTarget =
+  | { provider: 'github'; key: QueryKey; input: PrDetailsInput }
+  | { provider: 'gitlab'; key: QueryKey; input: GitLabMrDetailsInput }
+  | null
 
 export type PrCommentWriteVars = {
+  provider?: PrSidebarProvider
   worktreeId: string
+  prNumber?: number
   prRepo: GitHubPrRepoSlug | null
+  gitlabProject?: GitLabProjectRef | null
   target: PrCommentTarget
   write: PrCommentWrite
 }
 
 export function prCommentTarget(queries: PrQueryScope | null): PrCommentTarget {
   const { detailsKey } = prQueryKeys(queries)
-  return detailsKey && queries?.detailsInput
-    ? { key: detailsKey, input: queries.detailsInput }
+  if (!detailsKey || !queries) {
+    return null
+  }
+  if (queries.provider === 'gitlab' && queries.gitlabDetailsInput) {
+    return { provider: 'gitlab', key: detailsKey, input: queries.gitlabDetailsInput }
+  }
+  return queries.detailsInput
+    ? { provider: 'github', key: detailsKey, input: queries.detailsInput }
     : null
 }
 
@@ -74,7 +90,11 @@ function sendWrite(
   client: UnvalidatedRpcRequestPort,
   vars: PrCommentWriteVars
 ): Promise<GitHubPrMutationOutcome> {
-  const { worktreeId, prRepo, write } = vars
+  const { provider = 'github', worktreeId, prRepo, gitlabProject = null, write } = vars
+  if (provider === 'gitlab') {
+    const iid = vars.prNumber || (vars.target?.provider === 'gitlab' ? vars.target.input.iid : 0)
+    return sendGitLabCommentWrite(client, { worktreeId, iid, projectRef: gitlabProject, write })
+  }
   switch (write.kind) {
     case 'reply':
       return fetchAddPRReviewCommentReply(client, worktreeId, { ...write.params, prRepo })
@@ -205,6 +225,12 @@ async function readComments(client: RpcClient, vars: PrCommentWriteVars): Promis
   commentReads.set(slot, reads)
   reads.issued += 1
   const order = reads.issued
+  if (vars.target.provider === 'gitlab') {
+    return {
+      comments: await readGitLabMrComments(client, vars.worktreeId, vars.target.input),
+      order
+    }
+  }
   return { comments: await readPrComments(client, vars.worktreeId, vars.target.input), order }
 }
 
@@ -272,10 +298,11 @@ export const prCommentWrite = defineHostMutation({
     },
     revert: (queryClient, vars, snapshot) => {
       for (const [queryKey, before] of snapshot) {
-        if (before) {
+        if (before && typeof before === 'object') {
+          const snapshotEntry: unknown = 'details' in before ? before.details : before
           patchPrDetails(queryClient, queryKey, (current) =>
-            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the snapshot holds this details entry, taken before `apply`.
-            revertWrite(current, before as GitHubWorkItemDetails, vars.write)
+            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the snapshot holds this details entry (or its GitLab wrapper), taken before `apply`.
+            revertWrite(current, snapshotEntry as GitHubWorkItemDetails, vars.write)
           )
         }
       }

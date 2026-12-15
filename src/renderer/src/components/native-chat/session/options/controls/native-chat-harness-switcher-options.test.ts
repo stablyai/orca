@@ -131,4 +131,73 @@ describe('buildHarnessSwitcherChatEntries', () => {
     const active = result[0]
     expect(active?.catalog).toBe(launcherEntry.catalog)
   })
+
+  it('gives the running agent the chat surface when the host roster has no ready row for it', () => {
+    const unavailableCursor: AgentPickerEntry = {
+      agent: 'cursor',
+      label: 'Cursor',
+      rows: [{ kind: 'chat-unavailable', agent: 'cursor', reason: 'check-failed' }],
+      surfaces: [],
+      defaultSurface: 'chat',
+      terminal: {},
+      structured: {},
+      catalog: { origin: 'unknown' }
+    }
+    const [running] = buildHarnessSwitcherChatEntries([unavailableCursor], 'cursor', 'cursor')
+    expect(running?.surfaces).toContain('chat')
+  })
+
+  it('merges live-reported models missing from a stale host catalog for non-independent agents like pi', () => {
+    const stalePiEntry: AgentPickerEntry = {
+      agent: 'pi',
+      label: 'Pi',
+      rows: [],
+      surfaces: ['chat'],
+      defaultSurface: 'chat',
+      terminal: {},
+      structured: {},
+      catalog: {
+        origin: 'probe',
+        fetchedAt: 100,
+        models: [
+          {
+            id: 'openai/gpt-6.2-astra',
+            label: 'GPT-6.2 Astra',
+            isDefault: false,
+            efforts: [{ value: 'high', label: 'high' }]
+          }
+        ]
+      },
+      catalogRead: 'settled'
+    }
+    const livePiModel: SessionOptionDescriptor = {
+      id: 'model',
+      category: 'model',
+      label: 'Model',
+      transport: 'agent-session',
+      settable: true,
+      valueSource: 'reported',
+      kind: {
+        type: 'select',
+        currentValue: 'openai/gpt-6.2-astra',
+        choices: [
+          { value: '', label: 'Model not reported' },
+          { value: 'openai/gpt-6.2-astra', label: 'GPT-6.2 Astra' },
+          { value: 'openai/gpt-6.3-astra', label: 'GPT-6.3 Astra' }
+        ]
+      }
+    }
+
+    const [active] = buildHarnessSwitcherChatEntries(
+      [stalePiEntry],
+      'pi',
+      'pi',
+      'high',
+      livePiModel
+    )
+    const models = active ? agentPickerModels(active, 'chat') : []
+    expect(models.map((item) => item.id)).toEqual(['openai/gpt-6.2-astra', 'openai/gpt-6.3-astra'])
+    expect(models[0]?.efforts).toEqual([{ value: 'high', label: 'high' }])
+    expect(models[1]?.label).toBe('GPT-6.3 Astra')
+  })
 })

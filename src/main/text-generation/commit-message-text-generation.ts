@@ -20,6 +20,7 @@ import {
   type CommitMessageModelDiscoveryLocalOptions
 } from './models/commit-message-model-discovery'
 import { discoverModelsWithHostCache } from './models/model-discovery-host-cache'
+import { assertWslDistroRunningForExec } from '../wsl/discovery/wsl-background-exec-gate'
 import { spawnSourceControlAgent } from './execution/source-control-agent-launch'
 import { generateConversationName } from './requests/conversation-name-generation-request'
 import { cancelLocalGeneration } from './execution/source-control-generation-lanes'
@@ -66,8 +67,13 @@ export function discoverCommitMessageModelsLocal(
   agentCommandOverride?: string,
   options: CommitMessageModelDiscoveryLocalOptions = {}
 ): Promise<DiscoverCommitMessageModelsResult> {
-  return discoverModelsWithHostCache({ agentId, agentCommandOverride, env, options }, () =>
-    discoverModelsLocal({
+  return discoverModelsWithHostCache({ agentId, agentCommandOverride, env, options }, async () => {
+    // Pickers list models on open, which is not a start: a stopped distro keeps its seed list (E9).
+    const refused = options.wslDistro ? await wslDiscoveryRefusal(options.wslDistro) : null
+    if (refused) {
+      return refused
+    }
+    return discoverModelsLocal({
       agentId,
       env,
       agentCommandOverride,
@@ -79,7 +85,18 @@ export function discoverCommitMessageModelsLocal(
       }),
       spawnAgent: spawnSourceControlAgent
     })
-  )
+  })
+}
+
+async function wslDiscoveryRefusal(
+  wslDistro: string
+): Promise<DiscoverCommitMessageModelsResult | null> {
+  try {
+    await assertWslDistroRunningForExec(wslDistro)
+    return null
+  } catch (error) {
+    return { success: false, error: error instanceof Error ? error.message : String(error) }
+  }
 }
 
 export function cancelGenerateCommitMessageLocal(cwd: string): void {

@@ -72,10 +72,8 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
   }
 
   protected clearDeferredStartupRefresh(): void {
-    if (this.deferredStartupRefreshTimer) {
-      clearTimeout(this.deferredStartupRefreshTimer)
-      this.deferredStartupRefreshTimer = null
-    }
+    clearTimeout(this.deferredStartupRefreshTimer ?? undefined)
+    this.deferredStartupRefreshTimer = null
   }
 
   protected canBootstrapVisibleWindow(): boolean {
@@ -139,13 +137,10 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
     }
     if (plan.kind === 'full') {
       const now = Date.now()
-      for (const { provider, limits } of this.getActiveProviderState()) {
-        if (
-          limits?.status === 'error' &&
-          !this.shouldSkipAutomatedFetch(provider, limits) &&
-          (provider === 'antigravity' ? !this.isAntigravityLaneBusy() : !this.isFetching)
-        ) {
-          this.lastActiveFailureRetryAtByProvider[provider] = now
+      for (const { provider: p, limits } of this.getActiveProviderState()) {
+        const ready = p === 'antigravity' ? !this.isAntigravityLaneBusy() : !this.isFetching
+        if (ready && limits?.status === 'error' && !this.shouldSkipAutomatedFetch(p, limits)) {
+          this.lastActiveFailureRetryAtByProvider[p] = now
         }
       }
       await this.fetchAll({ startedAt: now })
@@ -157,89 +152,96 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
       void this.fetchAntigravityOnly().catch(() => {})
     }
     if (sharedProviders.length === 0 || this.isFetching) {
+      if (this.isFetching && sharedProviders.includes('kimi') && this.state.kimi === null) {
+        void this.fetchMissingKimiUsage().catch(() => {})
+      }
       return
     }
     const now = Date.now()
-    for (const provider of sharedProviders) {
+    sharedProviders.forEach((provider) => {
       this.lastActiveFailureRetryAtByProvider[provider] = now
+    })
+    const singleFetchers: Partial<Record<ActiveRateLimitProvider, () => Promise<void>>> = {
+      claude: () => this.fetchClaudeOnly(),
+      codex: () => this.fetchCodexOnly(),
+      kimi: () => this.fetchKimiOnly(),
+      grok: () => this.fetchGrokOnly()
     }
-    if (sharedProviders.includes('claude')) {
-      await this.fetchClaudeOnly()
-    }
-    if (sharedProviders.includes('codex')) {
-      await this.fetchCodexOnly()
-    }
-    if (sharedProviders.includes('grok')) {
-      await this.fetchGrokOnly()
+    for (const provider of sharedProviders) {
+      await singleFetchers[provider]?.()
     }
   }
 
   reconcileProviderUsage(options: { triggerRefresh?: boolean } = {}): boolean {
-    return this.reconcileProviderUsageInternal(options).reEnabled
+    return this.reconcileProviderUsageInternal({ ...options, queueKimiWhileFetching: false })
+      .reEnabled
   }
 
-  protected reconcileProviderUsageInternal(options: { triggerRefresh?: boolean } = {}): {
-    reEnabled: boolean
-    sharedReEnabled: boolean
-    antigravityReEnabled: boolean
-  } {
-    const {
-      nextState,
-      stateChanged,
-      reEnabled,
-      sharedReEnabled,
-      antigravityReEnabled,
-      configuredOnlyChanged
-    } = this.providerUsageGate.reconcileState(this.state, this.usageViewers > 0, (provider) => {
-      this.activeFailureStreakByProvider[provider] = 0
-      if (provider === 'antigravity') {
+  protected reconcileProviderUsageInternal(
+    options: { triggerRefresh?: boolean; queueKimiWhileFetching?: boolean } = {}
+  ): { reEnabled: boolean; sharedReEnabled: boolean; antigravityReEnabled: boolean } {
+    const res = this.providerUsageGate.reconcileState(this.state, this.usageViewers > 0, (p) => {
+      this.activeFailureStreakByProvider[p] = 0
+      if (p === 'kimi') {
+        this.clearQueuedKimiFetch()
+      } else if (p === 'antigravity') {
         this.antigravityFetchQueued = null
         this.antigravityFetchStartedAt = 0
         this.antigravityTargetUsageReads.abortAll()
-        if (this.isAntigravityFetching) {
-          this.antigravityInFlightAborted = true
-        }
+        this.antigravityInFlightAborted ||= this.isAntigravityFetching
       }
     })
-
-    if (stateChanged) {
-      this.updateState(nextState)
+    if (res.stateChanged) {
+      this.updateState(res.nextState)
     }
     this.syncPollTimer()
-    if (
-      options.triggerRefresh !== false &&
-      (reEnabled || configuredOnlyChanged) &&
-      this.shouldBackgroundPoll()
-    ) {
+    if (this.shouldBackgroundPoll()) {
       const now = Date.now()
-      if (antigravityReEnabled) {
+      const trigger = options.triggerRefresh !== false
+      if (trigger && res.antigravityReEnabled) {
         this.triggerAntigravityLaneRefresh(now)
       }
-      if (sharedReEnabled || configuredOnlyChanged) {
+      if (trigger && (res.sharedReEnabled || res.configuredOnlyChanged)) {
         if (this.isFetching) {
-          if (configuredOnlyChanged || this.getActiveWindowRefreshPlan(now).kind !== 'none') {
+          if (res.configuredOnlyChanged || this.getActiveWindowRefreshPlan(now).kind !== 'none') {
             this.fullFetchQueued ??= { force: false }
           }
-        } else if (configuredOnlyChanged) {
-          void this.fetchAll().catch(() => {})
         } else {
-          void this.refreshIfWatched()
+          void (res.configuredOnlyChanged ? this.fetchAll() : this.refreshIfWatched()).catch(
+            () => {}
+          )
         }
+      } else if (
+        !res.sharedReEnabled &&
+        !res.configuredOnlyChanged &&
+        res.kimiReEnabled &&
+        (trigger || (options.queueKimiWhileFetching !== false && this.isFetching)) &&
+        this.shouldRefreshProviderNow('kimi', now)
+      ) {
+        void this.fetchMissingKimiUsage().catch(() => {})
       }
     }
-    return { reEnabled, sharedReEnabled, antigravityReEnabled }
+    return res
+  }
+
+  protected override canRunQueuedKimiFetch(): boolean {
+    return this.shouldBackgroundPoll() && this.shouldRefreshProviderNow('kimi', Date.now())
   }
 
   protected shouldRefreshAntigravityNow(now: number): boolean {
-    const limits = this.state.antigravity
+    return this.shouldRefreshProviderNow('antigravity', now)
+  }
+
+  private shouldRefreshProviderNow(provider: 'antigravity' | 'kimi', now: number): boolean {
+    const limits = this.state[provider]
     return shouldRefreshAntigravityReading({
-      active: this.isProviderActiveForPolling('antigravity'),
+      active: this.isProviderActiveForPolling(provider),
       limits,
       now,
-      shouldSkipAutomatedFetch: this.shouldSkipAutomatedFetch('antigravity', limits),
-      checkedAt: limits ? this.providerCheckedAt('antigravity', limits) : null,
+      shouldSkipAutomatedFetch: this.shouldSkipAutomatedFetch(provider, limits),
+      checkedAt: limits ? this.providerCheckedAt(provider, limits) : null,
       isRetryAfterActive: this.isRetryAfterActive(limits),
-      failureRetryDue: this.failureRetryDue('antigravity', now)
+      failureRetryDue: this.failureRetryDue(provider, now)
     })
   }
 
@@ -269,16 +271,44 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
     }
   }
 
-  protected async refreshIfWatched(
-    options: { allowVisibleBootstrap?: boolean } = {}
-  ): Promise<void> {
-    const allowed =
+  protected refreshChangedCredentialProviders(isAllowed = (): boolean => true): Promise<void> {
+    const canContinue = (): boolean => !this.publicationStopped && isAllowed()
+    return this.credentialChangeWatcher.refreshAndDispatch({
+      getLimits: (p) => this.state[p],
+      canContinue,
+      isEligible: (p) =>
+        canContinue() &&
+        this.isProviderActiveForPolling(p) &&
+        (p !== 'claude' || this.isClaudeOAuthUsageEnabled()) &&
+        !this.isRetryAfterActive(this.state[p]) &&
+        !this.shouldSkipAutomatedFetch(p, this.state[p]),
+      resetBackoff: (p, now) => {
+        this.activeFailureStreakByProvider[p] = 0
+        this.lastActiveFailureRetryAtByProvider[p] = now
+      },
+      canDeferToFullPlan: (now) =>
+        !this.isFetching &&
+        !this.isWithinRefetchLimit(this.fetchThrewAt) &&
+        this.getActiveWindowRefreshPlan(now).kind === 'full',
+      fetchProvider: (p) =>
+        p === 'claude'
+          ? this.fetchClaudeOnly({ force: true })
+          : p === 'codex'
+            ? this.fetchCodexOnly({ force: true })
+            : this.fetchKimiOnly({ force: true })
+    })
+  }
+
+  protected async refreshIfWatched(options?: { allowVisibleBootstrap?: boolean }): Promise<void> {
+    const isAllowed = (): boolean =>
       this.shouldBackgroundPoll() ||
-      (options.allowVisibleBootstrap === true && this.canBootstrapVisibleWindow())
-    if (!allowed || this.publicationStopped) {
-      return
+      (options?.allowVisibleBootstrap === true && this.canBootstrapVisibleWindow())
+    if (isAllowed()) {
+      await this.refreshChangedCredentialProviders(isAllowed)
+      if (!this.publicationStopped && isAllowed()) {
+        await this.runActiveWindowRefreshPlan(this.getActiveWindowRefreshPlan(Date.now()))
+      }
     }
-    await this.runActiveWindowRefreshPlan(this.getActiveWindowRefreshPlan(Date.now()))
   }
 
   invalidateDeepSeekCredentialState(): void {

@@ -18,6 +18,7 @@ import type {
 } from './opencode-prompt-failure-result'
 import type { CodexStateThreadInfo } from './foreign-sqlite-reader-protocol'
 import type { CodexStateDbBackfillRead } from './codex-state-db-backfill-result'
+import type { SiteCookieSourceRead } from './browser-site-cookie-source-result'
 import type { CodexStateDbIndexedThreadsResult } from '../codex/history/index/codex-state-db'
 
 function defaultWorkerFactory(): Worker {
@@ -137,6 +138,14 @@ export function readCodexStateThreadInfoFromWorker(
   return sharedClient.readCodexStateThreadInfo(dbPath, threadId)
 }
 
+export function readCodexThreadGoalStatusFromWorker(
+  codexHomePath: string,
+  sqliteHomeEnv: string | null,
+  threadId: string
+): Promise<string | null> {
+  return sharedClient.readCodexThreadGoalStatus(codexHomePath, sqliteHomeEnv, threadId)
+}
+
 /** Never falls back to a main-thread read: a worker that does not answer resolves null. */
 export function readCodexStateDbBackfillFromWorker(
   request: { codexHomePath: string; sqliteHomeEnv: string | null; countSessions: boolean },
@@ -158,6 +167,14 @@ export function readForeignBrowserHistory(
   format: BrowserHistorySqliteFormat
 ): Promise<BrowserHistorySqliteReadResult> {
   return sharedClient.readBrowserHistory(dbPath, format)
+}
+
+/** Reads cookie hosts and times only, never values; Safari is never read. */
+export function readForeignBrowserSiteCookieSource(
+  site: string,
+  nowMs: number
+): Promise<SiteCookieSourceRead | null> {
+  return sharedClient.readBrowserSiteCookieSource(site, nowMs)
 }
 
 /** Return oldest-first rows after cursor; unreadable or unavailable readers answer []. */

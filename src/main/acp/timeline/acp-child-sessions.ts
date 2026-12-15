@@ -12,6 +12,8 @@ import type {
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { AGENT_CHILD_WORK_LAST_MESSAGE_MAX_LENGTH } from '../../../shared/agent-status/child-work/agent-status-child-work'
+import type { NativeChatSubagentState } from '../../../shared/native-chat/native-chat-types'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import type {
   AcpChildSessionReport,
   AcpDialect,
@@ -19,6 +21,7 @@ import type {
 } from '../acp-dialects/acp-dialect'
 import type { SessionNotification } from '../generated/acp-protocol.generated'
 import { acpNotificationEnvelopeSchema } from '../protocol/acp-session-events'
+import { AcpChildActiveCalls } from './acp-child-active-calls'
 import { acpSubagentOutcome, type AcpSubagents } from './acp-subagents'
 import type { AcpToolTimeline } from './acp-tool-timeline'
 import { acpNamedTextKey } from './acp-turn-messages'
@@ -36,13 +39,16 @@ export class AcpChildSessions {
   private readonly running = new Set<string>()
   /** Live children whose execution has started, so closing their session interrupts it. */
   private readonly executing = new Set<string>()
+  private readonly activeCalls: AcpChildActiveCalls
 
   constructor(
     private readonly rootSessionId: string,
     private readonly dialect: AcpDialect,
     private readonly subagents: AcpSubagents,
     private readonly tools: AcpToolTimeline
-  ) {}
+  ) {
+    this.activeCalls = new AcpChildActiveCalls(dialect, subagents, tools)
+  }
 
   live(): readonly string[] {
     return [...this.running]
@@ -60,6 +66,24 @@ export class AcpChildSessions {
         this.executing.add(id)
       }
     }
+  }
+
+  hasActiveCalls = (): boolean => this.activeCalls.hasActive()
+
+  reconcile(id: string, state: NativeChatSubagentState, at: number): ProviderTimelineEvent[] {
+    const events = this.subagents.reconcile(id, state, this.rootSessionId, at)
+    if (this.subagents.isEnded(id)) {
+      this.activeCalls.clearChild(id)
+    }
+    return events
+  }
+
+  dispose(): void {
+    this.openText.clear()
+    this.replies.clear()
+    this.running.clear()
+    this.executing.clear()
+    this.activeCalls.clear()
   }
 
   /** A child session's events, or undefined when the notification is the root's own. */
@@ -81,6 +105,9 @@ export class AcpChildSessions {
         return []
       }
       const state = this.dialect.subagentSessionEnd?.(method, params)
+      if (state) {
+        this.activeCalls.clearChild(id)
+      }
       return state ? this.subagents.reconcile(id, state, this.rootSessionId, at) : []
     }
     if (extension?.disposition !== 'map' || !extension.child) {
@@ -103,7 +130,10 @@ export class AcpChildSessions {
       this.replies.delete(child.agentId)
     }
     const latest = this.replies.get(child.agentId)
-    const reply = child.state === 'completed' && latest?.final ? latest.text : undefined
+    const reply =
+      child.state === 'completed' && latest?.final
+        ? sliceAtCodeUnitLimit(latest.text, AGENT_CHILD_WORK_LAST_MESSAGE_MAX_LENGTH)
+        : undefined
     // Plain frames for a known child carry no lifecycle, so they publish no evidence.
     const events =
       child.updateOnly || (known && child.state === undefined && child.tokens === undefined)
@@ -141,6 +171,7 @@ export class AcpChildSessions {
       return events
     }
     if (child.state === undefined || acpSubagentOutcome(child.state) === undefined) {
+      this.activeCalls.promote(child.agentId)
       if (child.state !== undefined || !known) {
         this.running.add(child.agentId)
       }
@@ -152,6 +183,7 @@ export class AcpChildSessions {
       this.running.delete(child.agentId)
       this.executing.delete(child.agentId)
       this.replies.delete(child.agentId)
+      this.activeCalls.clearChild(child.agentId)
       events.push(
         ...this.closeText(`${child.agentId}:assistant`),
         ...this.closeText(`${child.agentId}:reasoning`)
@@ -203,6 +235,16 @@ export class AcpChildSessions {
       }
       // An unscoped join keeps partial tool context between updates.
       events = this.tools.translate(update, this.dialect, join)
+      const first = events[0]
+      const toolBody =
+        first &&
+        (first.type === 'item.open' ||
+          first.type === 'item.update' ||
+          first.type === 'item.close') &&
+        first.body.kind === 'tool-call'
+          ? first.body
+          : undefined
+      this.activeCalls.observe(producer.agentId, update, toolBody)
     } else {
       return []
     }
@@ -220,10 +262,10 @@ export class AcpChildSessions {
   private recordReply(agentId: string, item: string, text: string): void {
     const reply = this.replies.get(agentId)
     const prior = reply?.item === item ? reply.text : ''
-    // The record keeps a bounded preview, so only its prefix is worth holding.
+    // One unit past the cap lets the read see a pair split at the cap and drop it whole.
     this.replies.set(agentId, {
       item,
-      text: prior + text.slice(0, AGENT_CHILD_WORK_LAST_MESSAGE_MAX_LENGTH - prior.length),
+      text: prior + text.slice(0, AGENT_CHILD_WORK_LAST_MESSAGE_MAX_LENGTH + 1 - prior.length),
       final: true
     })
   }
