@@ -245,4 +245,18 @@ describe('useMobileNativeChatOfflineQueue', () => {
       { text: 'follow-up', target: undefined }
     ])
   })
+
+  it('keeps an open edit when leaving the chat, so the original never sends', async () => {
+    const received: string[] = []
+    const send: Send = async (text) => (received.push(text), true)
+    await mount('disconnected', send)
+    await act(async () => void (await queue?.send('saved prompt')))
+    const [row] = readMobileNativeChatOfflineSends(SCOPE)
+    await act(async () => void (await queue?.edit(row.id)))
+    await act(async () => queue?.editor?.change('edited prompt'))
+    await act(async () => renderer?.unmount())
+    await mount(null, send)
+
+    expect(received).toEqual(['edited prompt'])
+  })
 })

@@ -17,6 +17,24 @@ type Edit = { scope: string; key: string; messageId: string; text: string; origi
 
 const leadingToken = (text: string): string => text.split(/\s/, 1)[0]
 
+type EditInputs = ReturnType<typeof readMobileNativeChatDraftInputs>
+
+const canSave = (text: string, draft: EditInputs): boolean =>
+  (draft.pending ?? 0) === 0 &&
+  draft.files.every(({ path }) => path !== null) &&
+  Boolean(text.trim() || draft.images.length || draft.files.length)
+
+/** The card's new body, or undefined while it can't be saved yet. */
+function editBody(edit: Edit): Parameters<typeof finishMobileNativeChatOfflineEdit>[2] {
+  const draft = readMobileNativeChatDraftInputs(edit.key)
+  if (!canSave(edit.text, draft)) {
+    return undefined
+  }
+  const { images, files, skills } = draft
+  const skillOrigin = leadingToken(edit.text) === edit.origin ? edit.origin : null
+  return { text: edit.text, images, files, skills, skillOrigin }
+}
+
 function closeOfflineEdit(
   edit: Edit,
   body?: Parameters<typeof finishMobileNativeChatOfflineEdit>[2]
@@ -46,8 +64,9 @@ export function useMobileOfflineQueuedEdit(
       liveScope.current = null
       const current = active.current
       active.current = null
+      // Leaving keeps the edit, so the unedited original can't send in its place.
       if (current) {
-        closeOfflineEdit(current)
+        closeOfflineEdit(current, editBody(current))
       }
     }
   }, [scope])
@@ -99,10 +118,6 @@ export function useMobileOfflineQueuedEdit(
       setEdit(null)
     }
   }
-  const canSave = (text: string, draft: typeof inputs) =>
-    (draft.pending ?? 0) === 0 &&
-    draft.files.every(({ path }) => path !== null) &&
-    Boolean(text.trim() || draft.images.length || draft.files.length)
 
   return {
     begin,
@@ -128,19 +143,13 @@ export function useMobileOfflineQueuedEdit(
       },
       save: async () => {
         const current = active.current
-        const draft = readMobileNativeChatDraftInputs(edit.key)
-        if (current?.key !== edit.key || !canSave(current.text, draft)) {
+        const body = current?.key === edit.key ? editBody(current) : undefined
+        if (!current || !body) {
           return false
         }
         active.current = null
         setEdit(null)
-        return closeOfflineEdit(current, {
-          text: current.text,
-          images: draft.images,
-          files: draft.files,
-          skills: draft.skills,
-          skillOrigin: leadingToken(current.text) === current.origin ? current.origin : null
-        })
+        return closeOfflineEdit(current, body)
       },
       pickSkill: (token) => {
         if (active.current?.key === edit.key) {
