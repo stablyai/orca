@@ -30,18 +30,16 @@ export async function proveAntigravityExternalHistoryAdvance(
   const { record, journal, committedAt } = input
   const { head, handleChain } = activeProviderContext(record)
   const h = head?.handle
-  const okLoc =
+  const valid =
+    Number.isFinite(committedAt) &&
+    committedAt > 0 &&
     record.provider === 'antigravity' &&
     record.location.executionHostId === LOCAL_EXECUTION_HOST_ID &&
-    record.location.wslDistro === null
-  if (
-    !Number.isFinite(committedAt) ||
-    committedAt <= 0 ||
-    !okLoc ||
-    h?.agent !== 'antigravity' ||
-    h.transport !== 'acp' ||
-    !isSafeAntigravityConversationId(h.nativeId)
-  ) {
+    record.location.wslDistro === null &&
+    h?.agent === 'antigravity' &&
+    h.transport === 'acp' &&
+    isSafeAntigravityConversationId(h.nativeId)
+  if (!valid || !h) {
     return false
   }
   const pid = h.nativeId
@@ -110,13 +108,12 @@ export async function proveAntigravityExternalHistoryAdvance(
     ) {
       return false
     }
-    const hasPriorConversation =
-      handleChain.some((l) => l.handle.nativeId !== pid) ||
-      Boolean(record.forkedFrom || record.providerContextBoundary || record.providerHandoff)
     const base = await readAntigravityJournalView({
       sessionId: record.sessionId,
       providerSessionId: pid,
-      hasPriorConversation,
+      hasPriorConversation:
+        handleChain.some((l) => l.handle.nativeId !== pid) ||
+        Boolean(record.forkedFrom || record.providerContextBoundary || record.providerHandoff),
       history: journal,
       signal
     }).catch((e: unknown) =>
@@ -154,8 +151,7 @@ export async function proveAntigravityExternalHistoryAdvance(
     ) {
       return (saveSrc(source, false, prev), false)
     }
-    const current = await isSourceStillCurrent(record, pid, found, signal)
-    check()
-    return current
+    const cur = await isSourceStillCurrent(record, pid, found, signal)
+    return (check(), cur)
   })
 }

@@ -55,6 +55,7 @@ export async function retireIdleStructuredAgentSessionChild(
     }
     return false
   }
+  const reads = workReads()
   return deps.serialize(sessionId, async () => {
     const s = deps.sessions.get(sessionId)
     const unchanged =
@@ -64,7 +65,6 @@ export async function retireIdleStructuredAgentSessionChild(
     if (!s || !unchanged || !ok() || !unchanged() || (await busy(s)) || !ok() || !unchanged()) {
       return false
     }
-    const reads = workReads()
     await deps.stopAgent(
       sessionId,
       () =>

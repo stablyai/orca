@@ -144,7 +144,6 @@ export class StructuredAgentSessionIdleSweep {
     }
   }
 
-  /** Stop only a confirmed-idle child via stopAgent, preserving the open journal and subscribers. */
   retireIdleChild = (id: string, canRetire: () => boolean, signal?: AbortSignal) =>
     retireIdleStructuredAgentSessionChild(
       this.deps,

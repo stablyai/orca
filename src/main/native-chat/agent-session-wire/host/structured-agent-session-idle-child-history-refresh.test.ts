@@ -9,6 +9,7 @@ import {
 import type * as relays from '../../../provider-relay/app-provider-relays'
 import { claudeAndCodexAgents } from '../providers/testing/structured-agent-session-adapter-router.test-fixture'
 import { refreshOpenStructuredAgentSessionAtRestHistory } from './structured-agent-session-at-rest-history-refresh'
+import type { StructuredAgentSessionGoneRun } from './structured-agent-session-conversation-open'
 import {
   collectSubscriber,
   createRestTestRig,
@@ -24,7 +25,7 @@ import {
   hostTestAttachParams
 } from './testing/structured-agent-session-host-test-data.test-fixture'
 
-const keptRelayPid = vi.hoisted(() => ({ pid: null as number | null }))
+const keptRelayPid = vi.hoisted((): { pid: number | null } => ({ pid: null }))
 vi.mock('../../../provider-relay/app-provider-relays', async (importOriginal) => {
   const actual = await importOriginal<typeof relays>()
   return { ...actual, keptRunningProviderRelayPid: () => keptRelayPid.pid }
@@ -67,25 +68,17 @@ async function setupIdleWarmChat(options?: {
   idleMs?: () => number | null
 }) {
   const prove = vi.fn(options?.prove ?? (async () => true))
-  const reconcile = vi.fn(
-    async ({
-      journal,
-      record
-    }: {
-      journal: { appendItem: (...a: never[]) => Promise<unknown> }
-      record: { currentFence: number }
-    }) => {
-      await journal.appendItem(
-        { provider: 'claude', sessionId: THREAD, uuid: 'ext-reply-1' } as never,
-        {
-          kind: 'message',
-          role: 'assistant',
-          blocks: [{ type: 'text', text: 'External terminal reply' }]
-        } as never,
-        { fence: record.currentFence, turnScope: AGENT_JOURNAL_THREAD_SCOPE } as never
-      )
-    }
-  )
+  const reconcile = vi.fn(async ({ journal, record }: StructuredAgentSessionGoneRun) => {
+    await journal.appendItem(
+      { provider: 'claude', sessionId: THREAD, uuid: 'ext-reply-1' },
+      {
+        kind: 'message',
+        role: 'assistant',
+        blocks: [{ type: 'text', text: 'External terminal reply' }]
+      },
+      { fence: record.currentFence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+  })
   const agents = claudeAndCodexAgents({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double only exposes at-rest hooks on registry adapter.
     claude: { proveExternalHistoryAdvance: prove, reconcileAtRestHistory: reconcile } as never,
@@ -279,7 +272,7 @@ it('never evicts when busy, guarded by relay/rewind/childWork/dispatch/prompt, o
 
 it('cancels retirement when a concurrent send races proof or confirmIdle, and keeps chat open when stop fails', async () => {
   const proofGate = deferred<boolean>()
-  const { rig, session, reconcile, runRefresh, appendTurn } = await setupIdleWarmChat({
+  const { rig, session, prove, reconcile, runRefresh, appendTurn } = await setupIdleWarmChat({
     prove: () => proofGate.promise
   })
 
@@ -299,11 +292,7 @@ it('cancels retirement when a concurrent send races proof or confirmIdle, and ke
 
   const confirmGate = deferred<'idle'>()
   rig.adapter.confirmIdle.mockImplementationOnce(() => confirmGate.promise)
-  const reg = rig.host.collaboratorsForTests().deps.agents.registration('claude')!
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test mutates mock adapter hook.
-  ;(
-    reg.adapter as { proveExternalHistoryAdvance?: () => Promise<boolean> }
-  ).proveExternalHistoryAdvance = vi.fn(async () => true)
+  prove.mockResolvedValue(true)
   const secondRefresh = runRefresh()
   await vi.waitFor(() => expect(rig.adapter.confirmIdle).toHaveBeenCalledTimes(1))
   expect((await rig.host.send(REST_TEST_CALLER, restTestSend('race confirm', 1))).ok).toBe(true)

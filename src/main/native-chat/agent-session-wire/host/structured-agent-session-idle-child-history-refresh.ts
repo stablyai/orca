@@ -23,15 +23,16 @@ const stateKey = (r: View, c: NonNullable<HostSession['child']>) => {
 }
 
 async function hasQueuedSend(s: HostSession, signal?: AbortSignal) {
-  if (structuredAgentSessionHandingOver(s.journal).size > 0) {
-    return true
-  }
   const [rec, pending] = await Promise.all([
     s.journal.reads.input({ kind: 'recoverable-submissions' }),
     s.journal.reads.pendingSubmissions()
   ])
   signal?.throwIfAborted()
-  return pending.length > 0 || rec.submissions.some(isQueuedAgentJournalSubmission)
+  return (
+    structuredAgentSessionHandingOver(s.journal).size > 0 ||
+    pending.length > 0 ||
+    rec.submissions.some(isQueuedAgentJournalSubmission)
+  )
 }
 
 export async function refreshIdleChildStructuredAgentSessionAtRestHistory(
@@ -151,8 +152,7 @@ export async function refreshIdleChildStructuredAgentSessionAtRestHistory(
     }
     const fresh = deps.store.getConversation(id)
     const okFresh =
-      fresh &&
-      fresh.provider === record.provider &&
+      fresh?.provider === record.provider &&
       fresh.currentFence > record.currentFence &&
       fresh.providerSwitchedAtFence === record.providerSwitchedAtFence &&
       (activeProviderContext(fresh).head?.handle.nativeId ?? null) === initNativeId &&
