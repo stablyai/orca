@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import {
   chmodSync,
   existsSync,
@@ -21,6 +22,7 @@ import { provisionClaudeAccountProfile } from './claude-profile-setup'
 import {
   claudeProfileSourceChanged,
   readClaudeProfileSource,
+  readClaudeProfileSourceRecord,
   releaseClaudeProfileSource,
   sameClaudeProfilePath,
   writeClaudeProfileSource
@@ -212,11 +214,15 @@ describe('Claude account config folder', () => {
     })
   })
 
-  it('restores old links when target-side settings sync fails after teardown and reconciles pending switches', async () => {
+  it('restores old links and settings overrides when target-side settings sync fails after teardown', async () => {
     const { work, personal, home, setUp } = fixture()
     expect((await setUp(work)).outcome).toBe('prepared')
+    writeFileSync(
+      join(home, 'settings.json'),
+      JSON.stringify({ model: 'work', theme: 'dark', localOverride: 'keep-me' })
+    )
 
-    // Force target-side settings sync failure after links have switched to `personal`.
+    // Force target-side settings sync failure after settings.json was rewritten to `personal`.
     const syncRecord = join(dirname(home), 'settings-sync.json')
     rmSync(syncRecord, { force: true })
     mkdirSync(syncRecord)
@@ -227,6 +233,11 @@ describe('Claude account config folder', () => {
     expect(await readClaudeProfileSource(home)).toBe(work)
     expect(realpathSync(join(home, 'skills'))).toBe(join(work, 'skills'))
     expect(realpathSync(join(home, 'projects'))).toBe(join(work, 'projects'))
+    expect(JSON.parse(readFileSync(join(home, 'settings.json'), 'utf8'))).toEqual({
+      model: 'work',
+      theme: 'dark',
+      localOverride: 'keep-me'
+    })
 
     // Even if a crash left pendingSource pointing to `personal` with B links in place, retry reconciles.
     rmSync(syncRecord, { recursive: true, force: true })
@@ -242,6 +253,95 @@ describe('Claude account config folder', () => {
     expect(realpathSync(join(home, 'skills'))).toBe(join(work, 'skills'))
     expect(await claudeProfileSourceChanged(home, work, work)).toBe(false)
   })
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'keeps existing pendingSource and digests until its release succeeds before switching to a third folder',
+    async () => {
+      const { userHome, work, personal, home, setUp } = fixture()
+      const third = join(userHome, '.claude-third')
+      mkdirSync(third, { recursive: true })
+      expect((await setUp(work)).outcome).toBe('prepared')
+
+      const personalMemory = 'personal memory\n'
+      const digest = createHash('sha256').update(personalMemory).digest('hex')
+      writeFileSync(join(home, 'CLAUDE.md'), personalMemory)
+      await writeClaudeProfileSource(
+        home,
+        work,
+        process.platform,
+        {},
+        { source: personal, copiedFiles: { 'CLAUDE.md': digest } }
+      )
+      rmSync(personal, { recursive: true, force: true })
+
+      // Make home non-writable so releasing `personal`'s copy fails once.
+      chmodSync(home, 0o500)
+      try {
+        expect((await setUp(third)).outcome).toBe('refused')
+        const record = await readClaudeProfileSourceRecord(home)
+        expect(record?.pendingSource).toBe(personal)
+        expect(record?.pendingCopiedFiles).toEqual({ 'CLAUDE.md': digest })
+      } finally {
+        chmodSync(home, 0o700)
+      }
+
+      // Once writable again, retry drops `personal`'s copy using the preserved digest and switches to `third`.
+      expect((await setUp(third)).outcome).toBe('prepared')
+      expect(existsSync(join(home, 'CLAUDE.md'))).toBe(false)
+      expect((await readClaudeProfileSourceRecord(home))?.pendingSource).toBeUndefined()
+    }
+  )
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'refuses a switch before mutating links when writing pendingSource fails',
+    async () => {
+      const { work, personal, home, setUp } = fixture()
+      expect((await setUp(work)).outcome).toBe('prepared')
+
+      const accountDir = dirname(home)
+      chmodSync(accountDir, 0o500)
+      try {
+        expect((await setUp(personal)).outcome).toBe('refused')
+        expect(realpathSync(join(home, 'skills'))).toBe(join(work, 'skills'))
+        expect(await readClaudeProfileSource(home)).toBe(work)
+      } finally {
+        chmodSync(accountDir, 0o700)
+      }
+    }
+  )
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'retains pendingSource when rollback reports a failed surface',
+    async () => {
+      const { userHome, personal, home, setUp } = fixture()
+      const customA = join(userHome, '.claude-a')
+      mkdirSync(customA, { recursive: true })
+      writeFileSync(join(customA, 'CLAUDE.md'), 'memory A\n')
+      writeFileSync(join(customA, 'settings.json'), JSON.stringify({ model: 'a' }))
+      writeFileSync(join(personal, 'CLAUDE.md'), 'memory B\n')
+      expect((await setUp(customA)).outcome).toBe('prepared')
+
+      // Block settings sync to force rollback, and make A's CLAUDE.md unreadable so rollback returns failed.
+      const syncRecord = join(dirname(home), 'settings-sync.json')
+      rmSync(syncRecord, { force: true })
+      mkdirSync(syncRecord)
+      chmodSync(join(customA, 'CLAUDE.md'), 0o000)
+      try {
+        expect((await setUp(personal)).outcome).toBe('refused')
+        const record = await readClaudeProfileSourceRecord(home)
+        expect(record?.pendingSource).toBe(personal)
+        expect(await claudeProfileSourceChanged(home, customA, customA)).toBe(true)
+      } finally {
+        chmodSync(join(customA, 'CLAUDE.md'), 0o600)
+        rmSync(syncRecord, { recursive: true, force: true })
+      }
+
+      // Once readable, retry reconciles A's memory and clears pendingSource.
+      expect((await setUp(customA)).outcome).toBe('prepared')
+      expect(readFileSync(join(home, 'CLAUDE.md'), 'utf8')).toBe('memory A\n')
+      expect(await claudeProfileSourceChanged(home, customA, customA)).toBe(false)
+    }
+  )
 
   it('does not recreate a disappeared chosen folder during history setup or directory merge', async () => {
     const { userHome, home } = fixture()

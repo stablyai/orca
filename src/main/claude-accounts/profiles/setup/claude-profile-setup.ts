@@ -10,6 +10,10 @@ import {
 } from '../claude-profile-paths'
 import { CLAUDE_PROFILE_MEMORY_IMPORT, provisionClaudeProfile } from './claude-profile-provisioning'
 import {
+  restoreClaudeProfileSettings,
+  snapshotClaudeProfileSettings
+} from './claude-profile-settings-snapshot'
+import {
   hasUnreadableClaudeSettings,
   mergeSurvivingCopiedFiles,
   readClaudeProfileSourceRecord,
@@ -84,28 +88,41 @@ export async function provisionClaudeAccountProfile(args: {
     )
     return { outcome: 'refused', ...report }
   }
-  // Persist pendingSource before mutating links so an interrupted switch always reconciles on retry.
-  if (switching) {
-    await writeClaudeProfileSource(home, previous, platform, previousCopiedFiles, { source }).catch(
-      () => {}
-    )
-  }
   let released = true
-  try {
-    if (
-      previousRecord?.pendingSource &&
-      !sameClaudeProfilePath(previousRecord.pendingSource, source, platform)
-    ) {
-      released =
-        (await releaseClaudeProfileSource(
-          home,
-          previousRecord.pendingSource,
-          source,
-          ORCA_COPIES,
-          platform,
-          previousRecord.pendingCopiedFiles
-        )) && released
+  // Release any prior pendingSource first so its path and digests are kept if cleanup fails.
+  if (
+    previousRecord?.pendingSource &&
+    !sameClaudeProfilePath(previousRecord.pendingSource, source, platform)
+  ) {
+    try {
+      released = await releaseClaudeProfileSource(
+        home,
+        previousRecord.pendingSource,
+        source,
+        ORCA_COPIES,
+        platform,
+        previousRecord.pendingCopiedFiles
+      )
+    } catch (error) {
+      released = false
+      warnClaudeProfile(report, 'profile', error)
     }
+    if (!released && switching) {
+      return { outcome: 'refused', ...report }
+    }
+  }
+  // Require durable pendingSource before mutating links so failed or interrupted switches reconcile.
+  if (switching) {
+    try {
+      await writeClaudeProfileSource(home, previous, platform, previousCopiedFiles, { source })
+    } catch (error) {
+      report.surfaces.profile = 'failed'
+      warnClaudeProfile(report, 'profile', error)
+      return { outcome: 'refused', ...report }
+    }
+  }
+  const settingsSnapshot = switching ? await snapshotClaudeProfileSettings(home) : null
+  try {
     if (switching) {
       released =
         (await releaseClaudeProfileSource(
@@ -149,6 +166,7 @@ export async function provisionClaudeAccountProfile(args: {
     : previous
   const copiedFiles: Record<string, string> = {}
   let rollingBack = false
+  let settingsRestored = true
   // Re-verify an explicit chosen folder after async work so history setup never recreates a deleted one.
   if (!(await checkChosenStillPresent())) {
     if (!switching) {
@@ -171,7 +189,7 @@ export async function provisionClaudeAccountProfile(args: {
       userConfigDir: rollingBack ? previousConfigDir : configDir
     }
     const createRoot = rollingBack ? false : !args.accountConfigDir
-    let passOk = true
+    let passOk = rollingBack ? settingsRestored : true
     for (const step of [
       () =>
         shareClaudeProfileHistory({
@@ -185,6 +203,7 @@ export async function provisionClaudeAccountProfile(args: {
           platform,
           firstSetup: rollingBack ? false : firstSetup,
           createDefaultHome: createRoot,
+          skipSettingsSync: rollingBack && settingsRestored,
           copiedFiles: passCopies
         })
     ]) {
@@ -193,6 +212,8 @@ export async function provisionClaudeAccountProfile(args: {
         if (!rollingBack) {
           Object.assign(report.surfaces, part.surfaces)
           report.warnings.push(...part.warnings)
+        } else if (Object.values(part.surfaces).includes('failed')) {
+          passOk = false
         }
       } catch (error) {
         passOk = false
@@ -220,6 +241,7 @@ export async function provisionClaudeAccountProfile(args: {
     if (!switching) {
       return { outcome: 'refused', ...report }
     }
+    settingsRestored = await restoreClaudeProfileSettings(settingsSnapshot)
     const releasedFailed = await releaseClaudeProfileSource(
       home,
       source,

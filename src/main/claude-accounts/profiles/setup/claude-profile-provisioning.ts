@@ -186,6 +186,8 @@ export async function provisionClaudeProfile(args: {
   firstSetup?: boolean
   /** False for user-chosen folders so directory merges never recreate a disappeared root. */
   createDefaultHome?: boolean
+  /** True when rollback already restored settings.json directly from its pre-switch snapshot. */
+  skipSettingsSync?: boolean
   /** Filled with SHA-256 digests of regular files Orca copied, so folder switches drop stale copies. */
   copiedFiles?: Record<string, string>
 }): Promise<ClaudeProfileReport> {
@@ -241,14 +243,16 @@ export async function provisionClaudeProfile(args: {
         : copyClaudeProfileFile(source, target, undefined, recordCopy)
     })
   }
-  await runClaudeProfileSurface(report, 'settings.json', () =>
-    syncClaudeProfileSettings(
-      join(defaultHome, 'settings.json'),
-      join(args.profileHome, 'settings.json'),
-      // Beside the setup marker, outside the folder Claude reads.
-      join(dirname(args.profileHome), 'settings-sync.json')
+  if (!args.skipSettingsSync) {
+    await runClaudeProfileSurface(report, 'settings.json', () =>
+      syncClaudeProfileSettings(
+        join(defaultHome, 'settings.json'),
+        join(args.profileHome, 'settings.json'),
+        // Beside the setup marker, outside the folder Claude reads.
+        join(dirname(args.profileHome), 'settings-sync.json')
+      )
     )
-  )
+  }
   const statePath = (configDir: string | undefined): Promise<string> =>
     resolveClaudeGlobalConfigFileAsync({
       env: { CLAUDE_CONFIG_DIR: configDir },
