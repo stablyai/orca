@@ -46,7 +46,7 @@ export function useNewWorkspaceAgentSelection(args: {
   )
   const blankAgent = {
     ...NEW_WORKTREE_BLANK_AGENT,
-    label: t('components.newWorktreeAgentSelection.blankTerminal', 'Blank Terminal')
+    label: t('components.newWorktreeAgentSelection.blankTerminal', 'Blank terminal')
   }
   return {
     selectedAgent:

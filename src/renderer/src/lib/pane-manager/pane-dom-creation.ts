@@ -9,13 +9,18 @@ import {
   type ITerminalOptions
 } from '@xterm/xterm'
 
+import { translate } from '@/i18n/i18n'
 import { createWrappedTerminalHttpLinkProvider } from '../../components/terminal-pane/links/http/wrapped-terminal-http-link-provider'
 import { TERMINAL_HTTP_URL_REGEX } from '../../../../shared/terminal/links/terminal-http-url-extraction'
 import type { TerminalLeafId } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { DragReorderCallbacks, DragReorderState } from './pane-layout/pane-drag-reorder'
 import { attachPaneDrag } from './pane-layout/pane-drag-pointer'
 import type { ManagedPaneInternal, PaneManagerOptions } from './pane-manager-types'
-import { PANE_TERMINAL_VT_EXTENSIONS, buildDefaultTerminalOptions } from './pane-terminal-options'
+import {
+  PANE_TERMINAL_VT_EXTENSIONS,
+  PANE_TERMINAL_WINDOW_OPTIONS,
+  buildDefaultTerminalOptions
+} from './pane-terminal-options'
 import { shouldFocusTerminalFromPanePointerDown } from './pane-focus/pane-pointer-focus'
 import { ENABLE_WEBGL_RENDERER } from './terminal-rendering/pane-webgl-renderer'
 import { installGuardedLinkProviderRegistration } from './terminal-input/terminal-link-provider-guard'
@@ -55,9 +60,13 @@ export function createPaneDOM(
       ...defaultOpts.vtExtensions,
       ...userOpts.vtExtensions,
       ...PANE_TERMINAL_VT_EXTENSIONS
-    }
+    },
+    windowOptions: { ...userOpts.windowOptions, ...PANE_TERMINAL_WINDOW_OPTIONS }
   }
 
+  if (Terminal.strings) {
+    Terminal.strings.promptLabel = translate('terminal.inputAriaLabel', 'Terminal input')
+  }
   const terminal = new Terminal(terminalOpts)
   // Contain every provider’s synchronous provideLinks errors, including pathological web-links RangeError, before they reach window.onerror and terminate the renderer.
   installGuardedLinkProviderRegistration(terminal)
@@ -65,8 +74,10 @@ export function createPaneDOM(
   // Why here: the tracker must see every byte, including the first snapshot replay.
   const mouseEncodingTrackerDisposable = installTerminalMouseEncodingTracker(terminal)
   const fitAddon = new StableCellFitAddon()
-  const searchAddon = new SearchAddon()
   const unicode11Addon = new Unicode11Addon()
+  // Lazily instantiate SearchAddon and SerializeAddon on first access so idle panes skip addon setup.
+  let loadedSearchAddon: SearchAddon | null = null
+  let loadedSerializeAddon: SerializeAddon | null = null
   // Reject late tooltip results after hover changes so they cannot overwrite the current link.
   let linkTooltipHoverToken = 0
 
@@ -144,8 +155,34 @@ export function createPaneDOM(
     pendingInitialFitRafId: null,
     pendingWebglRefreshRafId: null,
     pendingObservedFitRafId: null,
-    searchAddon,
-    serializeAddon: new SerializeAddon(),
+    get searchAddon(): SearchAddon {
+      if (!loadedSearchAddon) {
+        loadedSearchAddon = new SearchAddon()
+        terminal.loadAddon(loadedSearchAddon)
+      }
+      return loadedSearchAddon
+    },
+    get serializeAddon(): SerializeAddon {
+      if (!loadedSerializeAddon) {
+        loadedSerializeAddon = new SerializeAddon()
+        terminal.loadAddon(loadedSerializeAddon)
+      }
+      return loadedSerializeAddon
+    },
+    disposeLazyAddons: () => {
+      if (loadedSearchAddon) {
+        try {
+          loadedSearchAddon.dispose()
+        } catch {}
+        loadedSearchAddon = null
+      }
+      if (loadedSerializeAddon) {
+        try {
+          loadedSerializeAddon.dispose()
+        } catch {}
+        loadedSerializeAddon = null
+      }
+    },
     unicode11Addon,
     webLinksAddon,
     webglAddon: null,

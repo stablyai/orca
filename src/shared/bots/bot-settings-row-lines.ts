@@ -53,18 +53,18 @@ export function botLookAroundLine(
     : every
 }
 
-/** "Each night after 3 AM · last tidied today"; `tidyEvery` is the platform's: only the desktop says it waits for its computer. */
+/** "Every day after 3:00 AM · last tidied today". */
 export function botTidyUpLine(
   setting: BotTidyUp,
   lastTidiedAt: number | undefined,
-  words: BotSettingsLineWords & { tidyEvery: (every: BotTidyUp['every']) => string },
+  words: BotSettingsLineWords & { tidyEvery: (setting: BotTidyUp) => string },
   now = Date.now()
 ): string {
   const { t } = words
   if (!setting.on) {
     return t('bots.settingsPage.off', 'Off')
   }
-  const every = words.tidyEvery(setting.every)
+  const every = words.tidyEvery(setting)
   return lastTidiedAt
     ? `${every} · ${t('bots.settingsPage.lastTidied', 'last tidied {{when}}', {
         when: tidiedWhen(lastTidiedAt, now, words)

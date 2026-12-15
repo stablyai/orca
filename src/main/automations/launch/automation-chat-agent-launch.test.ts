@@ -5,6 +5,7 @@ import {
   launchAutomationChatAgent,
   type AutomationChatLaunchRequest
 } from './automation-chat-agent-launch'
+import { createAutomationLaunchGate } from './automation-launch-gate'
 
 const launchAgentOnHost = vi.hoisted(() => vi.fn())
 vi.mock('../../runtime/rpc/methods/agent-launch/agent-launch', () => ({ launchAgentOnHost }))
@@ -27,7 +28,8 @@ function launch() {
     },
     run: { id: 'run-1', title: 'Run', scheduledFor: 0, createdAt: 0 },
     target: { repo: { id: 'repo-1' } },
-    runs: []
+    runs: [],
+    gate: createAutomationLaunchGate(() => true)
   } as unknown as AutomationChatLaunchRequest
   return launchAutomationChatAgent(runtime, request)
 }

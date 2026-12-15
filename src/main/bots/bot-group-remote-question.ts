@@ -9,6 +9,7 @@ import {
 import { replaceImageReferences } from '../../shared/native-chat/attachments/native-chat-image-reference'
 import { generateId } from '../runtime/orchestration/db/generated-id'
 import { maskStorePaths } from './bot-group-store-path-mask'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 
 // What a remote group member is asked, fixed when the post is stored.
 
@@ -99,5 +100,5 @@ function maskLocalReferences(words: string): string {
 
 export function remoteQuestionSummary(message: Pick<BotGroupMessage, 'text'>): string {
   const line = maskLocalReferences(message.text).replace(/\s+/g, ' ').trim()
-  return (line || 'Images').slice(0, 60)
+  return sliceAtCodeUnitLimit(line || 'Images', 60)
 }

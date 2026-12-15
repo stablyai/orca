@@ -6,7 +6,7 @@ import { interpretOrThrowRefusalMessage } from '../../../transport/rpc/rpc-refus
 import type { SendRequestOptions } from '../../../transport/rpc/unvalidated-rpc-request-port'
 import { sessionWorktreeRecordRead } from '../../../worktree/catalog/session-worktree-record-operations'
 import { sessionWorktreeNotesWrite } from './mobile-review-notes-operations'
-import { triggerSelection, triggerSuccess, triggerError } from '../../../platform/haptics/haptics'
+import { triggerSelection, triggerError } from '../../../platform/haptics/haptics'
 import {
   addMobileDiffComment,
   normalizeMobileDiffComments,
@@ -164,9 +164,9 @@ export function useMobileSessionDiffComments(scope: MobileSessionDocumentReaders
         return false
       }
       setDiffCommentBusy(true)
+      triggerSelection()
       try {
         await saveDiffComments(result.comments)
-        triggerSuccess()
         showToast(translate('session.useDiffComments.noteAdded', 'Note added'))
         return true
       } catch (err) {
@@ -196,9 +196,9 @@ export function useMobileSessionDiffComments(scope: MobileSessionDocumentReaders
         return
       }
       setDiffCommentBusy(true)
+      triggerSelection()
       try {
         await saveDiffComments(next)
-        triggerSelection()
       } catch (err) {
         triggerError()
         showToast(
@@ -221,7 +221,6 @@ export function useMobileSessionDiffComments(scope: MobileSessionDocumentReaders
     }
     try {
       await clipboard.writeText(formatDiffComments(comments))
-      triggerSuccess()
       showToast(translate('session.useDiffComments.notesCopied', 'Notes copied'))
     } catch {
       triggerError()

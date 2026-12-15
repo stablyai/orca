@@ -1,0 +1,320 @@
+import type { IDisposable } from '@xterm/xterm'
+import type {
+  PredictiveEchoMode,
+  PredictiveEchoOverlayState,
+  PredictiveEchoStyle,
+  TerminalGridSnapshot
+} from '../../../../../../shared/terminal/predictive-echo/contracts'
+import { PredictiveEchoEngine } from '../../../../../../shared/terminal/predictive-echo/engine'
+import {
+  XTERM_COMPOSITION_SESSION_START_EVENT,
+  hasPendingTerminalImeComposition
+} from '../../input/ime/terminal-ime-composition-route'
+import { isPaneReplaying } from '../../snapshots/replay-guard'
+import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import { isRemotePredictiveEchoHost, wrapRemoteDrivingWrites } from './remote-echo-host'
+import {
+  readPanePredictiveEchoConfig,
+  subscribePredictiveEchoSettings
+} from './remote-echo-settings-sync'
+import {
+  createTerminalPredictiveEchoOverlay,
+  type TerminalPredictiveEchoOverlay
+} from './terminal-predictive-echo-overlay'
+import { createXtermGridSnapshot } from './xterm-grid-snapshot'
+
+export type PanePredictiveEchoController = {
+  isRemote: () => boolean
+  needsReconcile: () => boolean
+  runForwardedInput: <T>(fn: () => T) => T
+  onUserInput: (data: string, wasUserInput: boolean) => void
+  onBoundaryInput: () => void
+  reconcileAfterParse: () => void
+  setForegroundProgram: (processName: string | null | undefined) => void
+  setMode: (mode: PredictiveEchoMode) => void
+  setStyle: (style: PredictiveEchoStyle) => void
+  onResize: () => void
+  onVisibilityChange: (visible: boolean) => void
+  reset: () => void
+  dispose: () => void
+}
+
+export function installPanePredictiveEcho(
+  session: ConnectPanePtySession
+): PanePredictiveEchoController {
+  let disposed = false
+  let mode: PredictiveEchoMode = 'off'
+  let style: PredictiveEchoStyle = 'underline'
+  let foregroundProgram: string | null | undefined
+  let engine: PredictiveEchoEngine | null = null
+  let snapshot: TerminalGridSnapshot | null = null
+  let overlay: TerminalPredictiveEchoOverlay | null = null
+  let scrollDisposable: IDisposable | null = null
+  let imeTarget: HTMLElement | null = null
+  let expiryTimer: ReturnType<typeof setTimeout> | null = null
+  let armedDeadlineAt: number | null = null
+  let forwardedInputDepth = 0
+  let unsubscribeSettings: (() => void) | null = null
+
+  const readHostParams = () => ({
+    executionHostId: session.transport.getExecutionHostId?.() ?? session.executionHostId,
+    connectionId: session.transport.getConnectionId?.() ?? session.ownerContext?.connectionId,
+    runtimeEnvironmentId:
+      session.transport.getRuntimeEnvironmentId?.() ?? session.runtimeEnvironmentId
+  })
+
+  const computeIsRemote = (): boolean => isRemotePredictiveEchoHost(readHostParams())
+
+  let remote = computeIsRemote()
+
+  const clearExpiryTimer = (): void => {
+    if (expiryTimer !== null) {
+      clearTimeout(expiryTimer)
+      expiryTimer = null
+    }
+    armedDeadlineAt = null
+  }
+
+  const syncExpiryTimer = (): void => {
+    if (disposed || !engine) {
+      clearExpiryTimer()
+      return
+    }
+    const nextDeadlineAt = engine.getNextDeadlineAt()
+    if (nextDeadlineAt === null) {
+      clearExpiryTimer()
+      return
+    }
+    if (armedDeadlineAt === nextDeadlineAt && expiryTimer !== null) {
+      return
+    }
+    clearExpiryTimer()
+    armedDeadlineAt = nextDeadlineAt
+    const delayMs = Math.max(1, Math.ceil(nextDeadlineAt - performance.now()))
+    expiryTimer = setTimeout(() => {
+      expiryTimer = null
+      armedDeadlineAt = null
+      if (disposed || !engine) {
+        return
+      }
+      applyOverlay(engine.expireStale(performance.now(), snapshot ?? undefined))
+    }, delayMs)
+  }
+
+  const applyOverlay = (state: PredictiveEchoOverlayState): void => {
+    if (state.visible && !overlay) {
+      overlay = createTerminalPredictiveEchoOverlay(session.pane.terminal)
+    }
+    overlay?.render(state)
+    syncExpiryTimer()
+  }
+
+  const reset = (): void => {
+    clearExpiryTimer()
+    if (engine) {
+      const next = engine.reset()
+      overlay?.render(next)
+    }
+    overlay?.hide()
+    overlay?.invalidateMetrics()
+  }
+
+  const onImeStart = (): void => {
+    if (!disposed && engine) {
+      reset()
+    }
+  }
+
+  const ensureEngine = (): PredictiveEchoEngine => {
+    if (engine) {
+      return engine
+    }
+    engine = new PredictiveEchoEngine({ mode, style })
+    if (foregroundProgram !== undefined) {
+      engine.setForegroundProgram(foregroundProgram)
+    }
+    snapshot = createXtermGridSnapshot(session.pane.terminal)
+    scrollDisposable = session.pane.terminal.onScroll(() => {
+      if (disposed || !engine || !engine.hasPendingPredictions() || !snapshot) {
+        return
+      }
+      applyOverlay(engine.expireStale(performance.now(), snapshot))
+    })
+    const el = session.pane.terminal.element ?? null
+    if (el && typeof el.addEventListener === 'function') {
+      imeTarget = el
+      el.addEventListener(XTERM_COMPOSITION_SESSION_START_EVENT, onImeStart)
+      el.addEventListener('compositionstart', onImeStart, true)
+    }
+    return engine
+  }
+
+  const teardownRuntime = (): void => {
+    clearExpiryTimer()
+    scrollDisposable?.dispose()
+    scrollDisposable = null
+    if (imeTarget) {
+      imeTarget.removeEventListener(XTERM_COMPOSITION_SESSION_START_EVENT, onImeStart)
+      imeTarget.removeEventListener('compositionstart', onImeStart, true)
+      imeTarget = null
+    }
+    overlay?.dispose()
+    overlay = null
+    engine = null
+    snapshot = null
+  }
+
+  const onBoundaryInput = (): void => {
+    if (!disposed && engine) {
+      reset()
+    }
+  }
+
+  // Intercept direct transport writes (shortcuts, paste, file drop, quick commands) on remote transports only.
+  if (remote || typeof session.transport.onExecutionHostChange === 'function') {
+    session.transport = wrapRemoteDrivingWrites(
+      session.transport,
+      () => forwardedInputDepth > 0,
+      onBoundaryInput
+    )
+  }
+
+  const applySettings = (): void => {
+    if (disposed || !remote) {
+      return
+    }
+    const next = readPanePredictiveEchoConfig(readHostParams())
+    if (next.mode !== mode) {
+      mode = next.mode
+      if (engine) {
+        applyOverlay(engine.setMode(mode))
+      }
+    }
+    if (next.style !== style) {
+      style = next.style
+      if (engine) {
+        applyOverlay(engine.setStyle(style))
+      }
+    }
+  }
+
+  const syncSettingsSubscription = (): void => {
+    if (remote && !disposed) {
+      applySettings()
+      if (!unsubscribeSettings) {
+        unsubscribeSettings = subscribePredictiveEchoSettings(applySettings)
+      }
+      return
+    }
+    if (unsubscribeSettings) {
+      unsubscribeSettings()
+      unsubscribeSettings = null
+    }
+  }
+
+  syncSettingsSubscription()
+
+  const unsubscribeExecutionHost =
+    session.transport.onExecutionHostChange?.(() => {
+      if (disposed) {
+        return
+      }
+      const nextRemote = computeIsRemote()
+      const changed = nextRemote !== remote
+      remote = nextRemote
+      syncSettingsSubscription()
+      if (!remote) {
+        teardownRuntime()
+      } else if (changed) {
+        reset()
+      }
+    }) ?? null
+
+  const controller: PanePredictiveEchoController = {
+    isRemote: () => remote,
+    needsReconcile: () => !disposed && remote && engine !== null && engine.hasPendingPredictions(),
+    runForwardedInput<T>(fn: () => T): T {
+      forwardedInputDepth += 1
+      try {
+        return fn()
+      } finally {
+        forwardedInputDepth -= 1
+      }
+    },
+    onUserInput(data, wasUserInput) {
+      if (disposed || !remote || !wasUserInput || mode === 'off') {
+        return
+      }
+      if (
+        !session.deps.isVisibleRef.current ||
+        isPaneReplaying(session.deps.replayingPanesRef, session.pane.id) ||
+        hasPendingTerminalImeComposition(session.pane.terminal.element) ||
+        !session.transport.isConnected() ||
+        session.transport.isHoldingInput?.() === true ||
+        session.transport.isViewportClaimInFlight?.() === true
+      ) {
+        reset()
+        return
+      }
+      const activeEngine = ensureEngine()
+      if (!snapshot) {
+        return
+      }
+      applyOverlay(activeEngine.onUserInput({ data, now: performance.now() }, snapshot))
+    },
+    onBoundaryInput,
+    reconcileAfterParse() {
+      if (disposed || !remote || !engine || !snapshot || !engine.hasPendingPredictions()) {
+        return
+      }
+      if (hasPendingTerminalImeComposition(session.pane.terminal.element)) {
+        reset()
+        return
+      }
+      // Defer reconciliation until DEC 2026 synchronized redraws complete so split TUI frames stay intact.
+      if (session.pane.terminal.modes.synchronizedOutputMode) {
+        return
+      }
+      applyOverlay(engine.reconcile(snapshot, performance.now()))
+    },
+    setForegroundProgram(processName) {
+      foregroundProgram = processName
+      if (!disposed && engine) {
+        applyOverlay(engine.setForegroundProgram(processName))
+      }
+    },
+    setMode(nextMode) {
+      mode = nextMode
+      if (!disposed && engine) {
+        applyOverlay(engine.setMode(nextMode))
+      }
+    },
+    setStyle(nextStyle) {
+      style = nextStyle
+      if (!disposed && engine) {
+        applyOverlay(engine.setStyle(nextStyle))
+      }
+    },
+    onResize: () => {
+      if (!disposed) {
+        reset()
+      }
+    },
+    onVisibilityChange: (visible) => {
+      if (!disposed && !visible) {
+        reset()
+      }
+    },
+    reset,
+    dispose() {
+      disposed = true
+      unsubscribeSettings?.()
+      unsubscribeSettings = null
+      unsubscribeExecutionHost?.()
+      teardownRuntime()
+    }
+  }
+
+  session.predictiveEcho = controller
+  return controller
+}

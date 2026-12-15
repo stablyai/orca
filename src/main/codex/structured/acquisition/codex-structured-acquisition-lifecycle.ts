@@ -93,6 +93,15 @@ export async function cancelCodexAcquisitionAttempt(
   return closed
 }
 
+export function codexAcquisitionOutcomeLost(
+  error: Error,
+  connection?: { readonly relay?: { outcomeLost?: () => boolean } } | null
+): { outcomeLost?: true } {
+  return providerOutcomeLost(error) || connection?.relay?.outcomeLost?.()
+    ? { outcomeLost: true as const }
+    : {}
+}
+
 /** Lost transport outcomes cannot be attributed to the agent. */
 export function codexAcquisitionExitFailure(error: Error, cancelled: boolean) {
   if (cancelled || providerOutcomeLost(error)) {

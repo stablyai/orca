@@ -1,6 +1,15 @@
 import type { z } from 'zod'
+import { parseBotAddress } from '../../../../../../shared/bot-roster'
+import {
+  BOT_REQUEST_UNREAD_NOTE_PAIRED,
+  sentRequestAwaitsWord
+} from '../../../../../bots/bot-request-pending-view'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
-import type { OrchestrationEntryCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
+import { prepareGroupPeerMailBinding } from '../../../../../bots/bot-group-peer-mail-binding'
+import {
+  sessionCallerOf,
+  type OrchestrationEntryCaller
+} from '../../../../orchestration/addressing/orchestration-caller-identity'
 import type { OrchestrationCompatibilityCallerAuthority } from '../../../../orchestration/terminal-authority/orchestration-compatibility-authority'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import {
@@ -19,7 +28,10 @@ import {
   requireListeningClient
 } from '../../../../orchestration/federation/client-asks/client-ask-listeners'
 import { queueClientItem } from '../../../../orchestration/federation/client-asks/client-ask-queue'
-import { clientAskRootSession } from '../../../../orchestration/federation/client-asks/client-ask-root-session'
+import {
+  clientAskCallerBotId,
+  clientAskRootSession
+} from '../../../../orchestration/federation/client-asks/client-ask-root-session'
 import {
   type ClientAskPayload,
   PeerMailMessageType
@@ -75,18 +87,31 @@ export async function sendClientAsk(args: {
     )
   }
   const caller = peerMailLocalCaller({ ...args, from: params.from })
+  const bindGroupPeerMail = prepareGroupPeerMailBinding(
+    runtime,
+    sessionCallerOf(args.orchestrationCaller)?.sessionId
+  )
   const askers = await peerMailSendingAskers(runtime, args.orchestrationCaller, caller, { to })
-  const cardFor = (computer: { installationId: string; computer: string }) =>
+  const cardFor = (
+    computer: { installationId: string; computer: string },
+    bots?: readonly { id: string; name: string }[]
+  ) =>
     clientAskCard({
       asker: caller.address,
       to,
       type: params.type,
       subject: params.subject,
-      client: computer
+      client: computer,
+      bots
     })
   let client: ReturnType<typeof requireListeningClient>
   try {
-    client = requireListeningClient(runtime, params.onClient, 'Nothing was sent.')
+    client = requireListeningClient(
+      runtime,
+      params.onClient,
+      'Nothing was sent.',
+      clientAskCallerBotId(runtime, caller.address)
+    )
   } catch (error) {
     // Offline: the asking chat's card says it wasn't sent, naming the computer if it pulled here before.
     cardFor({
@@ -95,7 +120,10 @@ export async function sendClientAsk(args: {
     }).refused(error)
     throw error
   }
-  const card = cardFor({ installationId: client.installationId, computer: client.name })
+  const card = cardFor(
+    { installationId: client.installationId, computer: client.name },
+    client.bots
+  )
   const db = runtime.getOrchestrationDb()
   const environmentId = clientEnvironmentId(client.deviceId, client.installationId)
   const conversation = db.openHomePeerMailConversation({
@@ -117,6 +145,7 @@ export async function sendClientAsk(args: {
     ...(askers ? { askers } : {}),
     rootSession: clientAskRootSession(db, caller.address)
   }
+  await bindGroupPeerMail(id)
   if (type.data === 'question') {
     // Kept until its answer or notice comes back, so an ended pairing can tell the asker none will;
     // recorded first, as `send --on` does, and forgotten if the queue refuses it.
@@ -154,7 +183,14 @@ export async function sendClientAsk(args: {
     : []
   return recordReceiptBeforeNudge(
     args.recordMutationReceipt,
-    { message: { id, to }, client: client.name, ...(warnings.length > 0 ? { warnings } : {}) },
+    {
+      message: { id, to },
+      client: client.name,
+      ...(parseBotAddress(to) !== null && sentRequestAwaitsWord(type.data)
+        ? { next: BOT_REQUEST_UNREAD_NOTE_PAIRED }
+        : {}),
+      ...(warnings.length > 0 ? { warnings } : {})
+    },
     () => notifyPeerMailQueued(db.db),
     { kind: 'messages', targets: [] }
   )

@@ -57,6 +57,14 @@ export function readWorkspaceReviewPR<T extends CachedPR>(
   if (!pr || (typeof pr.number === 'number' && isGitHubPRSuppressed(worktree, pr.number))) {
     return null
   }
+  // A branch cache entry for an earlier PR must not speak for a different explicitly linked PR.
+  if (
+    typeof worktree.linkedPR === 'number' &&
+    typeof pr.number === 'number' &&
+    pr.number !== worktree.linkedPR
+  ) {
+    return null
+  }
   return pr
 }
 

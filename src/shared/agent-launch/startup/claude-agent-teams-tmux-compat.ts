@@ -1,3 +1,7 @@
+import { claudeResumeFolderLaunch, isClaudeLaunchWord } from './claude-resume-folder'
+import { isPlainShellWord } from '../../shell/launch/shell-argument-quoting'
+import { quoteStartupArg } from './tui-agent-startup-shell'
+
 export type ClaudeAgentTeamsMode = 'off' | 'in-process' | 'native-panes-shim'
 
 /** Where Orca's agent-teams launch points its synthetic TMUX; no tmux server listens there. */
@@ -127,6 +131,16 @@ export function tmuxSendKeysText(tokens: string[], literal: boolean): string {
   return result
 }
 
+/** One argument is a shell command; several are tmux's direct (argv) form, so keep their boundaries. */
+export function tmuxPaneCommand(positional: readonly string[], platform: NodeJS.Platform): string {
+  if (platform === 'win32' || positional.length < 2) {
+    return positional.join(' ')
+  }
+  return positional
+    .map((arg) => (isPlainShellWord(arg) ? arg : quoteStartupArg(arg, 'posix')))
+    .join(' ')
+}
+
 function tmuxSpecialKeyText(token: string): string | null {
   switch (token.toLowerCase()) {
     case 'enter':
@@ -158,28 +172,38 @@ function tmuxSpecialKeyText(token: string): string | null {
   }
 }
 
+/** Where the launch starts behind the folder assignments a resume in its conversation's own Claude
+ *  folder carries; 0 otherwise, so any other leading word still keeps a command indirect. */
+function claudeLaunchStart(command: string): number {
+  const launch = claudeResumeFolderLaunch(command, 'posix')
+  return launch?.firstWordIndex === 0 ? launch.claudeStart : 0
+}
+
 export function isDirectClaudeCommand(command: string | undefined): boolean {
   const trimmed = command?.trim() ?? ''
-  if (!trimmed) {
+  const launch = trimmed.slice(claudeLaunchStart(trimmed))
+  if (!launch) {
     return false
   }
-  if (/[;&|<>`]/.test(trimmed)) {
+  if (/[;&|<>`]/.test(launch)) {
     return false
   }
-  const first = trimmed.match(/^\S+/)?.[0] ?? ''
-  return first === 'claude' || first.endsWith('/claude')
+  const first = launch.match(/^\S+/)?.[0] ?? ''
+  return isClaudeLaunchWord(first)
+}
+
+function addClaudeTeammateMode(command: string, mode: 'auto' | 'in-process'): string {
+  if (/(^|\s)--teammate-mode(?:\s|=|$)/.test(command)) {
+    return command
+  }
+  const start = claudeLaunchStart(command)
+  return `${command.slice(0, start)}${command.slice(start).replace(/^(\S+)/, `$1 --teammate-mode ${mode}`)}`
 }
 
 export function addClaudeTeammateModeAuto(command: string): string {
-  if (/(^|\s)--teammate-mode(?:\s|=|$)/.test(command)) {
-    return command
-  }
-  return command.replace(/^(\S+)/, '$1 --teammate-mode auto')
+  return addClaudeTeammateMode(command, 'auto')
 }
 
 export function addClaudeTeammateModeInProcess(command: string): string {
-  if (/(^|\s)--teammate-mode(?:\s|=|$)/.test(command)) {
-    return command
-  }
-  return command.replace(/^(\S+)/, '$1 --teammate-mode in-process')
+  return addClaudeTeammateMode(command, 'in-process')
 }

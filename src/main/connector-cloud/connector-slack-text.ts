@@ -1,6 +1,11 @@
 // What a bot's host sends toward Slack, with local paths reduced to file names (slack-local-paths.ts).
 // Files, ids and every other field stay as they are; other sources get the text untouched.
 import type { ConnectorActionArgs } from '../../shared/connector-action-contract'
+import {
+  SLACK_CARD_LIMITS,
+  type SlackCard,
+  type SlackCardBlock
+} from '../../shared/connector-slack-card'
 import type { ConnectorReview } from '../../shared/connector-review-contract'
 import { isRefOf, slackChannelIdOf } from '../../shared/connector-place-names'
 import { redactLocalPaths } from '../../shared/connectors/slack-local-paths'
@@ -20,7 +25,107 @@ export function slackReview(review: ConnectorReview): ConnectorReview {
   }
 }
 
-/** A Slack action's words: its text, title and list items. */
+/** Redacts chart keys while preserving uniqueness and the 20-code-point limit if two paths collide. */
+function redactUniqueChartLabels(labels: readonly string[]): string[] {
+  const used = new Set<string>()
+  return labels.map((raw) => {
+    const base = redactLocalPaths(raw)
+    if (!used.has(base)) {
+      used.add(base)
+      return base
+    }
+    const chars = Array.from(base)
+    for (let suffix = 2; ; suffix++) {
+      const tag = ` (${suffix})`
+      const candidate =
+        chars.slice(0, Math.max(1, SLACK_CARD_LIMITS.maxChartLabelChars - tag.length)).join('') +
+        tag
+      if (!used.has(candidate)) {
+        used.add(candidate)
+        return candidate
+      }
+    }
+  })
+}
+
+function slackCardBlock(block: SlackCardBlock): SlackCardBlock {
+  switch (block.type) {
+    case 'text':
+      return { ...block, text: redactLocalPaths(block.text) }
+    case 'fields':
+      return {
+        ...block,
+        fields: block.fields.map((field) => ({
+          label: redactLocalPaths(field.label),
+          value: redactLocalPaths(field.value)
+        }))
+      }
+    case 'table':
+      return {
+        ...block,
+        caption: redactLocalPaths(block.caption),
+        columns: block.columns.map((column) => redactLocalPaths(column)),
+        rows: block.rows.map((row) =>
+          row.map((cell) => (typeof cell === 'string' ? redactLocalPaths(cell) : cell))
+        )
+      }
+    case 'chart': {
+      if (block.chart.kind === 'pie') {
+        const labels = redactUniqueChartLabels(block.chart.segments.map((segment) => segment.label))
+        return {
+          ...block,
+          title: redactLocalPaths(block.title),
+          chart: {
+            ...block.chart,
+            segments: block.chart.segments.map((segment, index) => ({
+              ...segment,
+              label: labels[index]!
+            }))
+          }
+        }
+      }
+      const categories = redactUniqueChartLabels(block.chart.categories)
+      const names = redactUniqueChartLabels(block.chart.series.map((series) => series.name))
+      return {
+        ...block,
+        title: redactLocalPaths(block.title),
+        chart: {
+          ...block.chart,
+          categories,
+          series: block.chart.series.map((series, index) => ({
+            ...series,
+            name: names[index]!
+          })),
+          ...(block.chart.xLabel === undefined
+            ? {}
+            : { xLabel: redactLocalPaths(block.chart.xLabel) }),
+          ...(block.chart.yLabel === undefined
+            ? {}
+            : { yLabel: redactLocalPaths(block.chart.yLabel) })
+        }
+      }
+    }
+    case 'image':
+      return { ...block, alt: redactLocalPaths(block.alt) }
+    case 'divider':
+      return block
+    case 'links':
+      return {
+        ...block,
+        links: block.links.map((link) => ({ ...link, label: redactLocalPaths(link.label) }))
+      }
+  }
+}
+
+function slackCard(card: SlackCard): SlackCard {
+  return {
+    title: redactLocalPaths(card.title),
+    ...(card.subtitle === undefined ? {} : { subtitle: redactLocalPaths(card.subtitle) }),
+    blocks: card.blocks.map(slackCardBlock)
+  }
+}
+
+/** A Slack action's words: its text, title, list items, choices and card display strings. */
 export function slackActionArgs(args: ConnectorActionArgs): ConnectorActionArgs {
   return {
     ...args,
@@ -31,7 +136,8 @@ export function slackActionArgs(args: ConnectorActionArgs): ConnectorActionArgs 
       : { items: args.items.map((item) => redactLocalPaths(item)) }),
     ...(args.choices === undefined
       ? {}
-      : { choices: args.choices.map((choice) => redactLocalPaths(choice)) })
+      : { choices: args.choices.map((choice) => redactLocalPaths(choice)) }),
+    ...(args.card === undefined ? {} : { card: slackCard(args.card) })
   }
 }
 

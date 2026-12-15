@@ -20,6 +20,9 @@ import { useMediaPicker } from '../../platform/media-picking/media-picker'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import { decodeBase64Bytes } from '../../transport/encryption/base64-byte-codec'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { RpcRefusedError } from '../../transport/rpc/rpc-refused-error'
+import { hostCopyDataCode } from '../../../../src/shared/host-copy/host-copy-error'
+import { hostCopyCodeText } from '../../session/native-chat/host-copy-text'
 import type { PhoneBot } from '../host-bots-operations'
 import {
   googleBotSet,
@@ -141,9 +144,11 @@ export function MobileBotGoogleConnect(props: {
         await props.google.refresh()
         return
       }
-    })().catch(() =>
+    })().catch((error: unknown) =>
       props.showToast(
-        t('bots.google.file.notAFile', 'That file isn’t a Google app file. Try another.'),
+        // The host's coded refusal says what the file is instead; anything else keeps the short line.
+        (error instanceof RpcRefusedError && hostCopyCodeText(hostCopyDataCode(error.data), t)) ||
+          t('bots.google.file.notAFile', 'That file isn’t a Google app file. Try another.'),
         2400
       )
     )
@@ -262,7 +267,6 @@ export function MobileBotGoogleConnect(props: {
         <ListRow
           leading={<FileUp size={18} color={colors.textPrimary} />}
           title={t('bots.google.importFromTeam', 'Import a setup file from your team')}
-          navigates
           disabled={!props.online}
           onPress={importFile}
         />

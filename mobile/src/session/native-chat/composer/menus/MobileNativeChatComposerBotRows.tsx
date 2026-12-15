@@ -5,7 +5,7 @@ import { MobileBotAvatar } from '../../../../bots/MobileBotAvatar'
 import { ChatBadgedIcon } from '../../../../bots/MobileBotChatLeading'
 import { useNow } from '../../../../hooks/use-now'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { spacing } from '../../../../theme/mobile-theme'
+import { spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { formatTimeAgo } from '../../../../worktree/agent-lineage/agent-row-display'
@@ -168,7 +168,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingVertical: spacing.sm
   },
   pressed: {
-    backgroundColor: colors.bgRaised
+    backgroundColor: colors.translucentFill
   },
   dimmed: {
     opacity: 0.5
@@ -179,12 +179,12 @@ const stylesSheet = themedStyleSheet((colors) => ({
     gap: 2
   },
   name: {
-    color: colors.textPrimary,
-    fontSize: 14
+    ...type.rowTitle,
+    color: colors.textPrimary
   },
   muted: {
-    color: colors.textMuted,
-    fontSize: 12.5
+    ...type.rowSubtitle,
+    color: colors.textMuted
   },
   chats: {
     flexDirection: 'row',
@@ -194,7 +194,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingHorizontal: spacing.xs
   },
   retry: {
-    color: colors.textSecondary,
-    fontSize: 12.5
+    ...type.rowSubtitle,
+    color: colors.textSecondary
   }
 }))

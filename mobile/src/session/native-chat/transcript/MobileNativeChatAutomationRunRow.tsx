@@ -37,17 +37,14 @@ import { MobileNativeChatBotIdentityContext } from '../mobile-native-chat-bot-id
 import { useMobileBotCardHost } from './bot-cards/mobile-bot-card-host'
 import { MobileNativeChatNoticePill } from './notices/MobileNativeChatNoticePill'
 import { botRunSendAgain } from '../../../bots/bot-sheet-operations'
-import { mobileBotRefusalText } from '../../../bots/mobile-bot-refusal-text'
+import { mobileAgentSessionRefusalText } from '../agent-session/mobile-agent-session-refusal-text'
 import { useBotPanelOpener } from '../../../bots/bot-item-open'
 import { triggerError } from '../../../platform/haptics/haptics'
 import { intlLocaleFor } from '../../../i18n/ui-intl-locale'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { useMobileTranslation, useMobileUiLocale } from '../../../i18n/use-mobile-translation'
-import {
-  MobileAutomationRowFrame,
-  mobileAutomationRowTime as time,
-  mobileAutomationWordingTime
-} from './MobileAutomationRowFrame'
+import { MobileAutomationRowFrame, mobileAutomationWordingTime } from './MobileAutomationRowFrame'
+import { useMobileMessageTime } from './messages/use-mobile-message-time'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { useThemedStyles } from '../../../theme/themed-styles'
 
@@ -75,7 +72,7 @@ function startErrorText(
   failure: Pick<MergedRunFailure, 'error' | 'refusal'>,
   t: Translate
 ): string {
-  return failure.refusal ? mobileBotRefusalText(failure.refusal, t) : failure.error
+  return failure.refusal ? mobileAgentSessionRefusalText(failure.refusal, t) : failure.error
 }
 
 /** A transcript message that is an automation's run, or one no chat took, as its row. */
@@ -150,6 +147,8 @@ export function MobileNativeChatAutomationRunRow({
   const wording = useMobileAutomationRowWording(run.automation)
   const { say } = wording
   const notStarted = state === 'not-started'
+  // The subtitle stands in for the row's time, so an earlier day's failure keeps its date.
+  const time = useMobileMessageTime(notStarted || Boolean(earlierFailures?.length)).label
   const instructions = automationRunInstructions(text, run)
   const facts = automationRunFacts(run, timestamp, wording)
   const meta = scaledType(typography.metaSize, fontScale, 4)

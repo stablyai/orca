@@ -5,10 +5,13 @@ import { createUntitledMarkdownFileWithTemplateSelection } from '@/lib/editor/fi
 import { createUntitledFileInActiveWorkspace } from '../opening/untitled-file-creation'
 import type { OpenFile } from '../types/open-file'
 import { resolveEditorFileIdForOwner } from '../file-ids/editor-file-ids'
-import { buildEditorActiveResult } from '../tabs/editor-open-target-group'
+import {
+  buildEditorActiveResult,
+  resolveEditorLinkOpenPlacement
+} from '../tabs/editor-open-target-group'
+import { isLiveLinkOpenGroup } from '@/lib/links/placement/link-open-intent'
 import { openWorkspaceEditorItem } from '../tabs/workspace-editor-item'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { withPreviewEnded } from '../../tabs/tab-preview-flag'
 import { previewEditorTabsOf } from '../tabs/editor-tab-layout-owner'
 import {
@@ -92,6 +95,34 @@ export function createMarkdownPreviewActions(
           ['edit']
         )
       const id = `markdown-preview::${sourceFileId}`
+      // A link open lands where an editor open of the same link would: beside its source, never over it.
+      const linkIntent = options?.linkIntent
+      const placement = linkIntent
+        ? resolveEditorLinkOpenPlacement(
+            initialState,
+            placementWorkspaceId,
+            linkIntent,
+            id,
+            'markdown-preview'
+          )
+        : null
+      if (placement?.kind === 'refused') {
+        return false
+      }
+      const targetGroupId =
+        placement?.kind === 'group'
+          ? placement.groupId
+          : placement?.kind === 'split'
+            ? (initialState.createEmptySplitGroup?.(
+                placementWorkspaceId,
+                placement.split.sourceGroupId,
+                placement.split.splitDirection,
+                { activate: false }
+              ) ?? undefined)
+            : options?.targetGroupId
+      if (placement?.kind === 'split' && !targetGroupId) {
+        return false
+      }
       intent.register(id)
       const anchor = options?.anchor || undefined
       set((s) => {
@@ -179,6 +210,15 @@ export function createMarkdownPreviewActions(
           ...activeResult
         }
       })
+      // Why: a reentrant update may remove the chosen group after selection; never recreate it.
+      if (
+        linkIntent &&
+        targetGroupId &&
+        !isLiveLinkOpenGroup(get(), placementWorkspaceId, targetGroupId)
+      ) {
+        intent.finish(null)
+        return false
+      }
       intent.finish(() =>
         openWorkspaceEditorItem(
           get(),
@@ -187,17 +227,21 @@ export function createMarkdownPreviewActions(
           `${file.relativePath} (preview)`,
           'editor',
           false,
-          options?.targetGroupId
+          targetGroupId
         )
       )
+      if (linkIntent && targetGroupId) {
+        // Like an editor link open: created and reused views land identically, with focus on them.
+        get().focusGroup?.(placementWorkspaceId, targetGroupId)
+      }
+      return true
     },
 
     makePreviewFilePermanent: (fileId, tabId) => {
       const promoted: Tab[] = []
       set((s) => {
-        if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-          promoted.push(...previewEditorTabsOf(s.unifiedTabsByWorktree, fileId, tabId))
-        }
+        promoted.push(...previewEditorTabsOf(s.unifiedTabsByWorktree, fileId, tabId))
+
         let changed = false
         const openFiles = s.openFiles.map((file) => {
           if (file.id !== fileId || !file.isPreview) {
@@ -213,7 +257,7 @@ export function createMarkdownPreviewActions(
             if (tab.entityId !== fileId || (tabId && tab.id !== tabId) || !tab.isPreview) {
               return tab
             }
-            // Switch point: main's frame ends a preview main owns.
+            // Main's frame ends a preview main owns.
             if (!endsPreviewHere(s, worktreeId)) {
               return tab
             }
@@ -231,13 +275,13 @@ export function createMarkdownPreviewActions(
             : s.unifiedTabsByWorktree
         return changed ? { openFiles, unifiedTabsByWorktree } : s
       })
-      // Switch point: main makes the preview tabs the user kept permanent.
-      if (ORCA_LAYOUT_OWNER_IS_MAIN && promoted.length > 0) {
+      // Main makes the preview tabs the user kept permanent.
+      if (promoted.length > 0) {
         promotePreviewTabsThroughLayoutOwner(get(), set, promoted)
       }
-      // Switch point: a double click keeps a preview main has yet to draw, once its frame does.
+      // A double click keeps a preview main has yet to draw, once its frame does.
       const worktreeId = get().openFiles.find((file) => file.id === fileId)?.worktreeId
-      if (ORCA_LAYOUT_OWNER_IS_MAIN && worktreeId && hasPendingEntityTab(worktreeId, fileId)) {
+      if (worktreeId && hasPendingEntityTab(worktreeId, fileId)) {
         // Tabs asked for above are not asked again, even after main answered (or refused) them.
         const asked = new Set(promoted.map((tab) => tab.id))
         afterPendingEntityTabs(worktreeId, fileId, () =>

@@ -8,9 +8,10 @@ import {
   botLaunchWithPicks,
   type BotLaunch
 } from '../../../src/shared/bots/bot-launch'
+import { modelPickerSections } from '../../../src/shared/agent-session/options/model-catalog/legacy-agent-models'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { ConfirmContent } from '../components/sheets/ConfirmModal'
-import { ListRow } from '../components/list/ListGroup'
+import { ListGroup, ListRow } from '../components/list/ListGroup'
 import {
   CheckRow,
   ChoiceRows,
@@ -25,6 +26,7 @@ import type { SheetBot } from './bot-sheet-operations'
 import { botAgentLabel } from './mobile-bot-sheet-copy'
 import { useNewBotAgentChoices } from './MobileNewBotPickers'
 import { useBotModelChoices } from './use-bot-model-choices'
+import { PushLevels } from '../components/bottom-drawer/BottomDrawer'
 
 export function MobileBotAgentPage(props: {
   bot: SheetBot
@@ -44,162 +46,210 @@ export function MobileBotAgentPage(props: {
   const choices = useNewBotAgentChoices(props.client)?.agents ?? null
   const [switching, setSwitching] = useState<BotAgent | null>(null)
   const [picking, setPicking] = useState<'model' | 'effort' | null>(null)
+  const [legacyToggled, setLegacyToggled] = useState<boolean | null>(null)
   const modelChoices = useBotModelChoices(props.client, props.online, bot)
+  const closePicking = () => {
+    setPicking(null)
+    setLegacyToggled(null)
+  }
   useBackClaim(
     picking || switching
       ? () => {
-          setPicking(null)
+          closePicking()
           setSwitching(null)
           return true
         }
       : null
   )
   const { model, modelId, effort } = modelChoices ?? {}
+  const selectedModelId = model?.id ?? modelId ?? ''
+  const currentModelIsLegacy = Boolean(
+    modelChoices?.models.some((choice) => choice.id === selectedModelId && choice.isLegacy)
+  )
+  const legacyExpanded = legacyToggled ?? currentModelIsLegacy
   const pick = (optionId: 'model' | 'effort', value: string) => {
-    setPicking(null)
+    closePicking()
     const pickedModel = optionId === 'model' ? value : modelId
     // With no model known, an effort is kept on its own rather than adopting a model.
     const launch = pickedModel
-      ? botLaunchWithPicks(bot.launch, [{ modelId: pickedModel, optionId, value }])
+      ? botLaunchWithPicks(bot.agent, bot.launch, [{ modelId: pickedModel, optionId, value }])
       : botLaunchFromChoices({ options: { ...bot.launch?.options, [optionId]: value } })
     if (launch && JSON.stringify(launch) !== JSON.stringify(bot.launch)) {
       props.onLaunch(launch)
     }
   }
-  if (picking && modelChoices) {
+  // A model or effort list slides in over the agent's page.
+  const levelNode = (): ReactNode => {
+    if (picking && modelChoices) {
+      return (
+        <>
+          <SheetHeader
+            title={
+              picking === 'model'
+                ? t('bots.settings.model', 'Model')
+                : t('bots.settings.effort', 'Effort')
+            }
+            onBack={{
+              label: t('bots.settings.backToAgent', 'Back to Agent and model'),
+              onPress: closePicking
+            }}
+          />
+          {props.banner}
+          {picking === 'model' ? (
+            (() => {
+              const sections = modelPickerSections({
+                models: modelChoices.models,
+                current: selectedModelId || undefined,
+                expanded: legacyExpanded
+              })
+              const renderModel = (choice: (typeof sections.rows)[number]) => (
+                <CheckRow
+                  key={choice.id}
+                  label={choice.label}
+                  detail={choice.description}
+                  radio
+                  checked={choice.id === selectedModelId}
+                  disabled={props.disabled}
+                  onPress={() => pick('model', choice.id)}
+                />
+              )
+              return (
+                <ListGroup>
+                  {sections.rows.map(renderModel)}
+                  {(sections.legacy?.rows ?? []).map(renderModel)}
+                  {sections.legacy ? (
+                    <ListRow
+                      key="more-models"
+                      title={
+                        legacyExpanded
+                          ? t('chat.sessionOptionRows.fewerModels', 'Fewer models')
+                          : t('chat.sessionOptionRows.moreModels', 'More models')
+                      }
+                      onPress={() => setLegacyToggled(!legacyExpanded)}
+                    />
+                  ) : null}
+                </ListGroup>
+              )
+            })()
+          ) : effort ? (
+            <ChoiceRows
+              choices={effort.option.kind.choices.map((choice) => ({
+                id: choice.value,
+                label: choice.label
+              }))}
+              selected={effort.value}
+              disabled={props.disabled}
+              onSelect={(value) => pick('effort', value)}
+            />
+          ) : null}
+        </>
+      )
+    }
+    if (switching) {
+      const agent = botAgentLabel(switching)
+      return (
+        <ConfirmContent
+          title={t('bots.agentSwitch.title', 'Switch {{name}} to {{agent}}?', {
+            name: bot.name,
+            agent
+          })}
+          message={[
+            t(
+              'bots.agentSwitch.description',
+              '{{name}}’s Home Chat starts fresh on {{agent}}. The current conversation stays in history.',
+              { name: bot.name, agent }
+            ),
+            '',
+            t('bots.agentSwitch.kept', 'Kept: soul, memory, automations, connectors'),
+            t('bots.agentSwitch.notKept', 'Not kept: the current conversation'),
+            t(
+              'bots.agentSwitch.threads',
+              'Slack threads already running stay on {{agent}} until they finish',
+              { agent: botAgentLabel(bot.agent) }
+            )
+          ].join('\n')}
+          confirmLabel={t('bots.agentSwitch.action', 'Switch to {{agent}}', { agent })}
+          onCancel={() => setSwitching(null)}
+          onConfirm={() => void props.onSwitch(switching)}
+        />
+      )
+    }
+    // The current agent stays listed while the computer answers, and if it no longer offers it.
+    const current = isBotAgent(bot.agent) ? [bot.agent] : []
+    const agents: readonly BotAgent[] =
+      choices && current.every((agent) => choices.includes(agent))
+        ? choices
+        : [...current, ...(choices ?? []).filter((agent) => agent !== bot.agent)]
     return (
       <>
         <SheetHeader
-          title={
-            picking === 'model'
-              ? t('bots.settings.model', 'Model')
-              : t('bots.settings.effort', 'Effort')
-          }
-          onBack={{
-            label: t('bots.settings.backToAgent', 'Back to Agent and model'),
-            onPress: () => setPicking(null)
-          }}
+          title={t('bots.settings.agentAndModel', 'Agent and model')}
+          onBack={props.onBack}
         />
         {props.banner}
-        {picking === 'model' ? (
-          <ChoiceRows
-            choices={modelChoices.models.map((choice) => ({
-              id: choice.id,
-              label: choice.label,
-              ...(choice.description ? { description: choice.description } : {})
-            }))}
-            selected={model?.id ?? modelId ?? ''}
-            disabled={props.disabled}
-            onSelect={(id) => pick('model', id)}
-          />
-        ) : effort ? (
-          <ChoiceRows
-            choices={effort.option.kind.choices.map((choice) => ({
-              id: choice.value,
-              label: choice.label
-            }))}
-            selected={effort.value}
-            disabled={props.disabled}
-            onSelect={(value) => pick('effort', value)}
-          />
+        <SettingsSection title={t('bots.settings.agent', 'Agent')} first radioGroup>
+          {agents.map((agent) => (
+            <CheckRow
+              key={agent}
+              label={botAgentLabel(agent)}
+              radio
+              checked={agent === bot.agent}
+              disabled={props.disabled}
+              onPress={() => {
+                if (agent !== bot.agent) {
+                  setSwitching(agent)
+                }
+              }}
+            />
+          ))}
+        </SettingsSection>
+        {modelChoices && modelChoices.models.length > 0 ? (
+          <SettingsSection
+            title={botAgentLabel(bot.agent)}
+            footer={
+              bot.launch
+                ? undefined
+                : t('bots.settings.usingChatDefault', 'Using your chat default.')
+            }
+          >
+            <DrillRow
+              label={t('bots.settings.model', 'Model')}
+              value={model?.label ?? modelId ?? t('bots.settings.modelDefault', 'Default')}
+              disabled={props.disabled}
+              onPress={() => setPicking('model')}
+            />
+            {effort ? (
+              <DrillRow
+                label={t('bots.settings.effort', 'Effort')}
+                value={
+                  effort.option.kind.choices.find((choice) => choice.value === effort.value)
+                    ?.label ?? effort.value
+                }
+                disabled={props.disabled}
+                onPress={() => setPicking('effort')}
+              />
+            ) : null}
+          </SettingsSection>
+        ) : null}
+        {bot.launch ? (
+          <SettingsSection>
+            <ListRow
+              leading={<RotateCcw size={18} color={colors.textPrimary} />}
+              title={t('bots.settings.useChatDefaults', 'Use chat defaults')}
+              disabled={props.disabled}
+              onPress={() => props.onLaunch(null)}
+            />
+          </SettingsSection>
         ) : null}
       </>
     )
   }
-  if (switching) {
-    const agent = botAgentLabel(switching)
-    return (
-      <ConfirmContent
-        title={t('bots.agentSwitch.title', 'Switch {{name}} to {{agent}}?', {
-          name: bot.name,
-          agent
-        })}
-        message={[
-          t(
-            'bots.agentSwitch.description',
-            '{{name}}’s Home Chat starts fresh on {{agent}}. The current conversation stays in history.',
-            { name: bot.name, agent }
-          ),
-          '',
-          t('bots.agentSwitch.kept', 'Kept: soul, memory, automations, connectors'),
-          t('bots.agentSwitch.notKept', 'Not kept: the current conversation'),
-          t(
-            'bots.agentSwitch.threads',
-            'Slack threads already running stay on {{agent}} until they finish',
-            { agent: botAgentLabel(bot.agent) }
-          )
-        ].join('\n')}
-        confirmLabel={t('bots.agentSwitch.action', 'Switch to {{agent}}', { agent })}
-        onCancel={() => setSwitching(null)}
-        onConfirm={() => void props.onSwitch(switching)}
-      />
-    )
-  }
-  // The current agent stays listed while the computer answers, and if it no longer offers it.
-  const current = isBotAgent(bot.agent) ? [bot.agent] : []
-  const agents: readonly BotAgent[] =
-    choices && current.every((agent) => choices.includes(agent))
-      ? choices
-      : [...current, ...(choices ?? []).filter((agent) => agent !== bot.agent)]
   return (
-    <>
-      <SheetHeader
-        title={t('bots.settings.agentAndModel', 'Agent and model')}
-        onBack={props.onBack}
-      />
-      {props.banner}
-      <SettingsSection title={t('bots.settings.agent', 'Agent')} first radioGroup>
-        {agents.map((agent) => (
-          <CheckRow
-            key={agent}
-            label={botAgentLabel(agent)}
-            radio
-            checked={agent === bot.agent}
-            disabled={props.disabled}
-            onPress={() => {
-              if (agent !== bot.agent) {
-                setSwitching(agent)
-              }
-            }}
-          />
-        ))}
-      </SettingsSection>
-      {modelChoices && modelChoices.models.length > 0 ? (
-        <SettingsSection
-          title={botAgentLabel(bot.agent)}
-          footer={
-            bot.launch ? undefined : t('bots.settings.usingChatDefault', 'Using your chat default.')
-          }
-        >
-          <DrillRow
-            label={t('bots.settings.model', 'Model')}
-            value={model?.label ?? modelId ?? t('bots.settings.modelDefault', 'Default')}
-            disabled={props.disabled}
-            onPress={() => setPicking('model')}
-          />
-          {effort ? (
-            <DrillRow
-              label={t('bots.settings.effort', 'Effort')}
-              value={
-                effort.option.kind.choices.find((choice) => choice.value === effort.value)?.label ??
-                effort.value
-              }
-              disabled={props.disabled}
-              onPress={() => setPicking('effort')}
-            />
-          ) : null}
-        </SettingsSection>
-      ) : null}
-      {bot.launch ? (
-        <SettingsSection>
-          <ListRow
-            leading={<RotateCcw size={18} color={colors.textPrimary} />}
-            title={t('bots.settings.useChatDefaults', 'Use chat defaults')}
-            disabled={props.disabled}
-            onPress={() => props.onLaunch(null)}
-          />
-        </SettingsSection>
-      ) : null}
-    </>
+    <PushLevels
+      level={picking && modelChoices ? picking : 'agent'}
+      depth={picking && modelChoices ? 1 : 0}
+    >
+      {levelNode()}
+    </PushLevels>
   )
 }

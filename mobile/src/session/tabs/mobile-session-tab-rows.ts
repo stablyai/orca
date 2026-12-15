@@ -9,6 +9,7 @@ import { parseAskFromStatus } from '../../../../src/shared/native-chat/input/nat
 import { parseNativeChatApprovalEnvelope } from '../../../../src/shared/native-chat/input/approvals/native-chat-approval-envelope'
 import { isAskUserQuestionTool } from '../../../../src/shared/agent-status/lifecycle/agent-question-answered-intent'
 import { CODEX_ASYNC_QUESTION_TOOL } from '../../../../src/shared/native-chat/input/questions/codex-async-question-input'
+import { OMP_ASK_TOOL } from '../../../../src/shared/native-chat/input/questions/omp-ask-form-input'
 import type { Translate } from '../../i18n/mobile-i18n'
 import {
   getMobileSessionTabTitle,
@@ -21,6 +22,7 @@ import {
   agentStateLabel,
   type AgentDotState
 } from '../../worktree/agent-lineage/agent-row-display'
+import type { MobileBotAvatarSource } from '../../bots/host-bot-row-facts'
 import type { MobileSessionTab } from './mobile-session-tabs'
 
 export type MobileSessionTabGroup = 'needs-you' | 'working' | 'other'
@@ -31,6 +33,8 @@ export type MobileSessionTabSummary = {
   title: string
   /** The agent whose icon marks the tab; null draws the tab kind's icon. */
   agentId: string | null
+  /** The bot's avatar when this tab is its Home chat; replaces `agentId` in the tab mark. */
+  botAvatar?: MobileBotAvatarSource
   dotState: AgentDotState | undefined
   group: MobileSessionTabGroup
   /** The desktop Agents list holds this tab's agent unread; hosts with no verdict never set it. */
@@ -109,21 +113,6 @@ function tabContent(
   }
 }
 
-export function mobileSessionTabKindLabel(tab: MobileSessionTab, t: Translate): string {
-  switch (tab.type) {
-    case 'browser':
-      return t('session.tabRows.browser', 'Browser')
-    case 'markdown':
-      return t('session.tabRows.markdown', 'Markdown note')
-    case 'file':
-      return t('session.tabRows.file', 'File')
-    case 'agent-session':
-      return t('session.tabRows.chat', 'Chat')
-    case 'terminal':
-      return t('session.tabRows.terminal', 'Terminal')
-  }
-}
-
 type HostTerminals = readonly { handle: string; agentIdentity?: string }[]
 
 function tabAgentId(tab: MobileSessionTab, hostAgentIdentity: string | undefined): string | null {
@@ -135,13 +124,6 @@ function tabAgentId(tab: MobileSessionTab, hostAgentIdentity: string | undefined
 }
 
 /** The agent whose icon marks the tab; null draws the tab kind's icon. */
-export function mobileSessionTabAgentId(
-  tab: MobileSessionTab,
-  terminals: HostTerminals
-): string | null {
-  return tabAgentId(tab, getMobileTerminalTabHostAgentIdentity(tab, terminals))
-}
-
 export function buildMobileSessionTabSummary(
   tab: MobileSessionTab,
   terminals: HostTerminals,
@@ -161,7 +143,10 @@ export function buildMobileSessionTabSummary(
 }
 
 // A path keeps its end in view, as the sidebar's rows do.
-export const isPathTitle = (title: string) => /[\\/]/.test(title)
+// A path starts like one or is one unbroken token; a page title such as
+// "Pull Request #1 · owner/repo" only contains a slash and must keep its head.
+export const isPathTitle = (title: string) =>
+  /[\\/]/.test(title) && (/^(~|\.{0,2}[\\/]|[A-Za-z]:\\)/.test(title) || !/\s/.test(title))
 
 const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
 
@@ -169,6 +154,7 @@ const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
 const isQuestionTool = (toolName: string | undefined) =>
   isAskUserQuestionTool(toolName) ||
   toolName === CODEX_ASYNC_QUESTION_TOOL ||
+  toolName === OMP_ASK_TOOL ||
   toolName?.replaceAll(/[^a-z]/gi, '').toLowerCase() === 'askuser'
 
 /**
@@ -252,17 +238,29 @@ function mostUrgent(states: readonly (AgentDotState | undefined)[]): AgentDotSta
   )
 }
 
+/** Each desktop tab's panes, in tab order: a split's panes share its key, a lone tab has one. */
+function panesByDesktopTab<T extends MobileSessionTabSummary>(
+  tabs: readonly T[]
+): Map<string, T[]> {
+  const panesByKey = new Map<string, T[]>()
+  for (const row of tabs) {
+    const key = desktopTabKey(row.tab)
+    const panes = panesByKey.get(key)
+    if (panes) {
+      panes.push(row)
+    } else {
+      panesByKey.set(key, [row])
+    }
+  }
+  return panesByKey
+}
+
 /** Folds each split's panes into one entry at its first pane's place, in tab order. */
 export function groupMobileSessionSplitTabs<T extends MobileSessionTabSummary>(
   tabs: readonly T[]
 ): MobileSessionTabEntry<T>[] {
-  const panesByKey = new Map<string, T[]>()
-  for (const row of tabs) {
-    const key = desktopTabKey(row.tab)
-    panesByKey.set(key, [...(panesByKey.get(key) ?? []), row])
-  }
   const entries: MobileSessionTabEntry<T>[] = []
-  for (const [key, panes] of panesByKey) {
+  for (const [key, panes] of panesByDesktopTab(tabs)) {
     if (panes.length === 1) {
       entries.push({ kind: 'tab', key: panes[0].tab.id, tab: panes[0] })
       continue
@@ -278,4 +276,42 @@ export function groupMobileSessionSplitTabs<T extends MobileSessionTabSummary>(
     })
   }
   return entries
+}
+
+/**
+ * The tabs a swipe steps to, in the desktop's tab order and wrapping at both ends. A split is one
+ * stop that lands on the pane last open in it, else the desktop's active pane, else its first; a
+ * lone desktop tab has no stops. `lastPane` (by split key) is updated here and keeps only live splits.
+ */
+export function mobileSessionSwipeStops<T extends MobileSessionTabSummary>(
+  rows: readonly T[],
+  activeTabId: string | null,
+  lastPane: Map<string, string>
+): { previous: T | undefined; next: T | undefined } {
+  const groups = [...panesByDesktopTab(rows)]
+  const liveSplits = new Set(groups.flatMap(([key, panes]) => (panes.length > 1 ? [key] : [])))
+  for (const key of lastPane.keys()) {
+    if (!liveSplits.has(key)) {
+      lastPane.delete(key)
+    }
+  }
+  const index = groups.findIndex(([, panes]) => panes.some((pane) => pane.tab.id === activeTabId))
+  if (index === -1) {
+    return { previous: undefined, next: undefined }
+  }
+  const [activeKey, activePanes] = groups[index]
+  if (activeTabId !== null && activePanes.length > 1) {
+    lastPane.set(activeKey, activeTabId)
+  }
+  if (groups.length < 2) {
+    return { previous: undefined, next: undefined }
+  }
+  const stop = ([key, panes]: [string, T[]]): T =>
+    panes.find((pane) => pane.tab.id === lastPane.get(key)) ??
+    panes.find((pane) => pane.tab.isActive) ??
+    panes[0]
+  return {
+    previous: stop(groups[(index - 1 + groups.length) % groups.length]),
+    next: stop(groups[(index + 1) % groups.length])
+  }
 }

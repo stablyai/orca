@@ -3,11 +3,11 @@ import type { EditorSlice } from '../types/editor-slice'
 import type { EditorOpenTargetOptions, OpenFile } from '../types/open-file'
 import type { DiffSource } from '../../../../../../shared/editor/views/editor-tab-view-types'
 import { toSshExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { areLocalWindowsWslPathAliases } from '../../../../../../shared/file-access/cross-platform-path'
+import { areLocalWindowsWslPathAliases } from '../../../../../../shared/file-access/wsl-path-aliases'
 import { getConnectionIdForFileFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
 import { isLocalWindowsDesktopClient } from '@/app-shell/chrome/desktop-window-chrome'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
+import { diffEditorFileId } from '../../../../../../shared/workspace-session/workspace-session-pane-ownership'
 
 export function runtimeOwnerKey(runtimeEnvironmentId: string | null | undefined): string | null {
   return runtimeEnvironmentId?.trim() || null
@@ -75,11 +75,7 @@ export function buildDiffEditorFileId(
   relativePath: string,
   runtimeEnvironmentId: string | null | undefined
 ): string {
-  const legacyId = `${worktreeId}::diff::${diffSource}::${relativePath}`
-  const runtimeKey = runtimeOwnerKey(runtimeEnvironmentId)
-  return runtimeKey
-    ? `editor-diff:${encodeURIComponent(worktreeId)}:${encodeURIComponent(runtimeKey)}:${encodeURIComponent(diffSource)}:${encodeURIComponent(relativePath)}`
-    : legacyId
+  return diffEditorFileId(worktreeId, diffSource, relativePath, runtimeEnvironmentId)
 }
 
 export function withDiffContentReloadRequest(file: OpenFile): OpenFile {
@@ -150,7 +146,7 @@ export function resolveEditorFileIdForOwner(
     return buildOwnedEditorFileId(filePath, worktreeId, runtimeEnvironmentId)
   }
   // Why: every frame restores floating files under their owned id; minting it here keeps main's tab on the same id.
-  if (ORCA_LAYOUT_OWNER_IS_MAIN && worktreeId === FLOATING_TERMINAL_WORKTREE_ID) {
+  if (worktreeId === FLOATING_TERMINAL_WORKTREE_ID) {
     return buildOwnedEditorFileId(filePath, worktreeId, runtimeEnvironmentId)
   }
   // Why: preview-only markdown tabs reserve their source id too; treat it like an open editor id so same-path owners don't collapse.
@@ -159,27 +155,4 @@ export function resolveEditorFileIdForOwner(
   )
     ? buildOwnedEditorFileId(filePath, worktreeId, runtimeEnvironmentId)
     : filePath
-}
-
-export function getOpenedEditFileIdAfterOpen(
-  state: Pick<EditorSlice, 'openFiles' | 'activeFileIdByWorktree'>,
-  filePath: string,
-  worktreeId: string
-): string {
-  const activeFileId = state.activeFileIdByWorktree[worktreeId]
-  const activeFile = state.openFiles.find(
-    (file) =>
-      file.id === activeFileId &&
-      file.filePath === filePath &&
-      file.worktreeId === worktreeId &&
-      file.mode === 'edit'
-  )
-  if (activeFile) {
-    return activeFile.id
-  }
-  return (
-    state.openFiles.find(
-      (file) => file.filePath === filePath && file.worktreeId === worktreeId && file.mode === 'edit'
-    )?.id ?? filePath
-  )
 }

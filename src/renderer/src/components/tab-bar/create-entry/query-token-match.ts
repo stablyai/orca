@@ -1,12 +1,16 @@
 // Share query ranking between create-menu actions and agent launch options.
 
+import { composeQuickOpenText } from '../../../../../shared/quick-open/quick-open-path-search'
+
 export type QueryTokenMatch = {
   allTokensMatched: boolean
   score: number
 }
 
 export function normalizeMatchQuery(value: string): string {
-  return foldMatchQueryWhitespace(value).toLowerCase()
+  const lower = composeQuickOpenText(foldMatchQueryWhitespace(value).toLowerCase())
+  // Turkish İ lowercases to i + U+0307; drop the dot so it matches plain i in labels.
+  return lower.includes('\u0307') ? lower.replace(/i\u0307/g, 'i') : lower
 }
 
 // Keep whitespace folding linear for large pasted queries.
@@ -46,7 +50,7 @@ function isMatchQueryWhitespace(code: number): boolean {
 
 export function tokenizeMatchValue(value: string): string[] {
   return normalizeMatchQuery(value)
-    .split(/[^a-z0-9]+/)
+    .split(/[^\p{L}\p{M}\p{N}]+/u)
     .filter(Boolean)
 }
 

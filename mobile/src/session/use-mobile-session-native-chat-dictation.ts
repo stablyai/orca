@@ -1,5 +1,7 @@
-import { useEffect } from 'react'
+import { useCallback, useEffect } from 'react'
 import type { MobileSessionItemLink } from './mobile-session-item-target'
+import { noteExplicitTerminalOpen } from '../terminal/session/streaming/mobile-terminal-stream-subscribe'
+import { botItemsPageKey, useBotItemsPageInFront } from '../bots/bot-items-page-host'
 import { useMobileScreenDictation } from './use-mobile-screen-dictation'
 import { HOST_SESSION_ROUTE } from '../navigation/host-stack-navigation'
 import {
@@ -38,6 +40,14 @@ export function useMobileSessionNativeChatDictation(
     showToast,
     resetLiveInputFocus
   } = scope
+  const handleSelectTerminalView = useCallback((tabId: string) => {
+    const t = scope.sessionTabsRef.current.find((entry) => entry.id === tabId)
+    const fb = tabId === scope.activeSessionTabIdRef.current ? activeHandleRef.current : null
+    const h = t?.type === 'terminal' && typeof t.terminal === 'string' ? t.terminal : fb
+    if (h) {
+      noteExplicitTerminalOpen(scope, h, { intent: 'user' })
+    }
+  }, [])
   const nativeChatScopeKey = mobileNativeChatScopeKey(hostId, worktreeId, activeSessionTabId)
   const nativeChatSendError = useMobileNativeChatSendError({
     scopeKey: nativeChatScopeKey,
@@ -68,6 +78,7 @@ export function useMobileSessionNativeChatDictation(
     nativeChatInputLeaseReady,
     connState,
     agentSessionHostSupport,
+    onSelectTerminalView: handleSelectTerminalView,
     onSendError: nativeChatSendError.show,
     onQueuedEditNotice: showToast,
     onSendResolved: nativeChatSendError.clear
@@ -88,6 +99,10 @@ export function useMobileSessionNativeChatDictation(
 
   const executionHost = useWorkspaceExecutionHost()
   const paneKey = sessionTabPaneKey(activeSessionTab)
+  // Its agent's Items page shows over it; an item's comment there dictates with this screen's mic.
+  const itemsInFront = useBotItemsPageInFront(
+    botItemsPageKey(hostId, worktreeId, executionHost, scope.botItemsPageSlot)
+  )
   const sessionDictation = useMobileScreenDictation(
     scope,
     nativeChatController,
@@ -101,7 +116,8 @@ export function useMobileSessionNativeChatDictation(
         `/h/${encodeURIComponent(hostId)}/session/${encodeURIComponent(worktreeId)}${paneKey ? `?paneKey=${encodeURIComponent(paneKey)}` : ''}`,
         executionHost
       )
-    }
+    },
+    itemsInFront
   )
 
   useEffect(() => {

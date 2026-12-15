@@ -60,6 +60,8 @@ export function claudeApprovalItem(prompt: ClaudePendingPrompt): AgentJournalApp
     ...(prompt.matchedAskRule ? { matchedAskRule: prompt.matchedAskRule } : {}),
     ...(prompt.subject ? { subject: prompt.subject } : {}),
     ...(prompt.personOnly ? { personOnly: true } : {}),
+    // Claude's deny carries a message, so the person's words reach the asking agent as its reason.
+    declineFeedback: true,
     detail: detail || null,
     options: (planSubject ? PLAN_APPROVAL_OPTIONS : APPROVAL_OPTIONS).map((option) => ({
       ...option
@@ -138,9 +140,7 @@ export function claudeQuestionItems(input: {
       }),
       body: boundJournalPromptBody({
         kind: 'question',
-        question: legacyCompatible
-          ? first.question
-          : `${questions.length} grouped question${questions.length === 1 ? '' : 's'} from Claude`,
+        question: first.question,
         options: legacyCompatible ? first.options : [],
         ...(legacyCompatible ? { freeTextQuestionId: first.freeTextQuestionId } : {}),
         questions,

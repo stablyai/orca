@@ -427,4 +427,22 @@ describe('TerminalWorkerRestartResume', () => {
     await vi.waitFor(() => expect(sendPrompt).toHaveBeenCalledTimes(1), { timeout: 5_000 })
     expect(waitForAgentReady).toHaveBeenCalledTimes(2)
   })
+
+  it('rebinds a replaced worker without sending a second continue prompt when skipContinueForHeldPane is set', async () => {
+    const dispatchId = lostWorker('working')
+    const { resume, sendPrompt } = owner()
+    expect(
+      resume.holdInPlace(dispatchId, 'tab_lost:leaf_lost', 'pty-lost:old', vi.fn(), {
+        replaced: true
+      })
+    ).toBe(true)
+    resume.skipContinueForHeldPane('tab_lost:leaf_lost')
+    resume.observePaneAgents([{ paneKey: 'tab_lost:leaf_lost', sessionId: 'thread-1' }])
+    await vi.waitFor(() =>
+      expect(db!.getDispatchContextById(dispatchId)?.assignee_handle).toBe('term_resumed')
+    )
+    expect(db!.getDispatchContextById(dispatchId)?.consumer_generation).toBe(2)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(sendPrompt).not.toHaveBeenCalled()
+  })
 })

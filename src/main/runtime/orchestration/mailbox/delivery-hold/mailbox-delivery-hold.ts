@@ -1,6 +1,7 @@
 import { orchestrationCheckRunFlag } from '../formatting/message-formatting'
 import type { OrchestrationCliCommand } from '../../workers/launch/orchestration-cli-command'
 import type { AgentSessionUsageLimitContinue } from '../../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue-wire'
+import { TERMINAL_TURN_STOP_HOLD_MS } from '../../../terminal/stop/terminal-turn-stops'
 import { formatUsageLimitResetClock } from '../../../../../shared/agent-session/failures/agent-session-usage-limit'
 
 /** Why mail to a worker is not delivered right now, read from the same gates that hold it, so a send
@@ -17,8 +18,12 @@ export type MailboxDeliveryHold =
       resuming?: boolean
       workspaceName?: string
     }
+  /** Orca pressed the worker's Stop key for `send --interrupt` and holds its typing until that turn ends. */
+  | { kind: 'stopping' }
   /** A terminal dialog only a person can answer. */
   | { kind: 'prompt' }
+  /** agy's feedback survey replaced its composer and would take typed mail as its answer. */
+  | { kind: 'feedback-survey' }
   /** Typed text in the worker's terminal that delivery would submit with the mail. */
   | { kind: 'draft' }
   /** The worker's terminal is still restoring after a restart, so a draft cannot be ruled out yet. */
@@ -65,6 +70,8 @@ export type ChatMailAdmitFacts =
       fenced: boolean
       refusal: string | null
       behindPrompt: boolean
+      /** A turn is running, read in the same snapshot; absent where the reader doesn't say. */
+      turnRunning?: boolean
       /** Agent mail is held behind the chat's failed last turn (see `failed-turn`). */
       failedTurn?: { usageLimit?: UsageLimitHold }
     }
@@ -121,8 +128,12 @@ export function describeMailboxDeliveryHold(
       return hold.failed
         ? `Queued. Orca couldn't resume ${hold.agentName} in ${hold.workspaceName ?? 'its workspace'} because the agent didn't reconnect; open its tab to try again. The message is waiting.`
         : `Queued. Open ${hold.openTab ? 'its tab' : (hold.workspaceName ?? 'its workspace')} to resume ${hold.agentName}; the message is waiting.`
+    case 'stopping':
+      return `Queued. The message waits for ${recipient}'s current turn to end (${TERMINAL_TURN_STOP_HOLD_MS / 1000} seconds at most), then is delivered as normal mail.`
     case 'prompt':
       return `Queued. ${recipient} is at a prompt that needs a person; delivery is held while it stays open.`
+    case 'feedback-survey':
+      return `Queued. ${recipient} is showing agy's feedback survey, which would take typed input as its answer; delivery is held until a person answers or skips it.`
     case 'draft':
       return `Queued. ${recipient}'s terminal has typed text that is not sent yet; delivery is held until it is sent or cleared.`
     case 'restoring':
@@ -152,6 +163,111 @@ export function describeMailboxDeliveryHold(
     case 'failed-turn':
       return describeFailedTurnHold(recipient, hold.usageLimit)
   }
+}
+
+export type PermanentlyUnreadableMailboxHold = Extract<
+  MailboxDeliveryHold,
+  { kind: 'unreachable' | 'not-read' }
+>
+export type ImmediateDeliveryHold =
+  | MailboxDeliveryHold
+  | { kind: 'busy' }
+  | { kind: 'unreadable-chat' }
+
+export function isPermanentlyUnreadableHold(
+  hold: ImmediateDeliveryHold | null | undefined
+): hold is PermanentlyUnreadableMailboxHold {
+  return hold?.kind === 'unreachable' || hold?.kind === 'not-read'
+}
+
+export function describeUnreadableMailboxRefusal(
+  recipient: string,
+  hold: PermanentlyUnreadableMailboxHold
+): string {
+  if (hold.kind === 'unreachable') {
+    return `${hold.terminal} can't read mail sent to this mailbox: it only reads its Task's mail. Message its coordinator instead. No message was sent.`
+  }
+  return hold.reads
+    ? `${recipient} can't be read by ${hold.terminal}: it reads ${mailboxOwnerRole(hold.reads)}, so Orca won't notify it and its own check won't read it. Message ${hold.terminal} directly instead. No message was sent.`
+    : `${recipient} can't be read in ${hold.terminal}, so Orca won't notify it. Tell the user instead. No message was sent.`
+}
+
+const STATIC_IMMEDIATE_HOLD_REASONS = {
+  busy: 'it is busy with an active turn',
+  stopping: 'it is stopping its current turn',
+  'unreadable-chat': 'its chat session state could not be verified as idle',
+  prompt: 'it is waiting at a prompt that needs a person',
+  'feedback-survey': 'its terminal is showing a feedback survey',
+  draft: 'its terminal has unsent typed text',
+  restoring: 'its terminal is still restoring',
+  'busy-program': 'its terminal is running another program',
+  overlay: 'its screen shows a dialog or menu refusing input',
+  unsettled: 'it has not settled at its prompt',
+  unverified: 'Orca cannot verify that its agent is idle and taking input',
+  'behind-prompt': 'it is waiting behind an open prompt',
+  detached: 'it is not attached to a live session or terminal',
+  'failed-turn': 'its last turn failed or hit a usage limit'
+} as const
+
+export function describeImmediateDeliveryRefusal(
+  recipient: string,
+  hold: ImmediateDeliveryHold
+): string {
+  if (isPermanentlyUnreadableHold(hold)) {
+    return describeUnreadableMailboxRefusal(recipient, hold)
+  }
+  const why =
+    hold.kind === 'asleep'
+      ? `${hold.agentName} is asleep`
+      : hold.kind === 'blocked'
+        ? `it is blocked (${hold.reason})`
+        : hold.kind === 'refused'
+          ? `its chat refuses new messages (${hold.reason})`
+          : STATIC_IMMEDIATE_HOLD_REASONS[hold.kind]
+  return `Immediate delivery to ${recipient} was refused because ${why}. Use default queued delivery, --interrupt for a supported chat worker, or wait until it is idle. No message was sent.`
+}
+
+const CORROBORATED_TERMINAL_HOLDS = new Set<MailboxDeliveryHold['kind']>([
+  'prompt',
+  'feedback-survey',
+  'draft',
+  'blocked',
+  'overlay'
+])
+
+/** Shared terminal delivery-hold classifier for both queued receipts and immediate-mode admission. */
+export function classifyTerminalMailboxHold(
+  terminal: {
+    handle: string
+    lastAgentStatus: string | null
+    lastAgentStatusObservedLive: boolean
+  } | null,
+  notRead: PermanentlyUnreadableMailboxHold | null,
+  refusal: MailboxDeliveryHold | 'no-terminal' | null,
+  immediate: boolean,
+  takingInput: boolean
+): ImmediateDeliveryHold | null {
+  if (!terminal) {
+    return immediate ? { kind: 'detached' } : null
+  }
+  if (notRead) {
+    return notRead
+  }
+  if (refusal === 'no-terminal') {
+    return immediate ? { kind: 'detached' } : null
+  }
+  if (immediate && refusal) {
+    return refusal
+  }
+  if (immediate && terminal.lastAgentStatusObservedLive && terminal.lastAgentStatus === 'working') {
+    return { kind: 'busy' }
+  }
+  if (takingInput) {
+    return refusal
+  }
+  return refusal && CORROBORATED_TERMINAL_HOLDS.has(refusal.kind)
+    ? refusal
+    : { kind: 'unverified', terminal: terminal.handle }
 }
 
 function mailboxOwnerRole(mailbox: string): string {

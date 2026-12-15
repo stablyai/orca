@@ -5,7 +5,12 @@ import {
   runOutsideRemoteCliBrowserScope
 } from '../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 
-export type HeldInputRelease = { method: string; params: Record<string, unknown> }
+export type HeldInputRelease = {
+  method: string
+  params: Record<string, unknown>
+  /** Original mouse button when `params.button` is neutralized to `'none'` for non-click cancel. */
+  releaseButton?: string
+}
 
 export type PageHoldHooks = {
   /** Abort immediately retires the helper while admission is still held. */
@@ -125,6 +130,14 @@ export function trackRemoteCliInput<T>(
   })
 }
 
+/** Retires a tracked mouse press after a non-click cancel release (e.g. button:'none'). */
+export function forgetRemoteCliHeldMousePress(webContentsId: number, button: string): void {
+  const id = `mouse:${button}`
+  const admission = messageAdmission.getStore() ?? admissions.get(webContentsId)
+  admission?.held.delete(id)
+  forgetHostPress(webContentsId, id)
+}
+
 function notePress(
   webContentsId: number,
   id: string,
@@ -212,20 +225,23 @@ function heldInput(
     method === 'Input.dispatchMouseEvent' &&
     (type === 'mousePressed' || type === 'mouseReleased')
   ) {
-    const id = `mouse:${String(params.button ?? 'left')}`
-    // Release off-page to avoid completing the revoked click or drop.
+    const originalButton = String(params.button ?? 'left')
+    const id = `mouse:${originalButton}`
+    // Cancel off-page with button:'none' so revocation never completes a click on a pointer-capturing control.
     return type === 'mouseReleased'
       ? { id }
       : {
           id,
           release: {
             method,
+            releaseButton: originalButton,
             params: {
               type: 'mouseReleased',
               x: -1,
               y: -1,
-              button: params.button ?? 'left',
-              buttons: 0
+              button: 'none',
+              buttons: 0,
+              clickCount: 0
             }
           }
         }

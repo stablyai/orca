@@ -120,6 +120,7 @@ export function BrowserPageViewportOverlays({
             : undefined
         }
         showPaletteKeyHints
+        isActive={isActive}
       />
       <BrowserPageFeedbackBadge ref={feedbackBadgeRef} />
       <BrowserPasswordFillDropdown

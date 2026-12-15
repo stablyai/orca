@@ -29,8 +29,8 @@ import { listedModelDescribing } from '../model-catalog/structured-agent-session
 import { structuredAgentSessionPermissionDescriptor } from '../permissions/structured-agent-session-permission-option'
 import { structuredAgentSessionInteractionDescriptor } from '../permissions/agent-session-interaction-mode'
 import type { StructuredAgentSessionOptionState } from '../structured-agent-session-options'
-import { optionHeldByChat, withServingAgentLock } from './structured-agent-session-option-locks'
 import { modelPlaceholder } from './structured-agent-session-model-placeholder'
+import { optionHeldByChat, withServingAgentLock } from './structured-agent-session-option-locks'
 
 /** A session that lists no models picks one itself; display-only, so Send never captures it. */
 const AGENT_CHOSEN_MODEL: SessionOptionDescriptor = {

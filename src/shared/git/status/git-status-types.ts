@@ -49,6 +49,8 @@ export type ContinueRebaseResult = {
   outcome: ContinueRebaseOutcome
   // Git's own output, kept for diagnostics.
   message?: string
+  /** Set only when `message` is Orca's own sentence; readers translate by it. */
+  messageCode?: string
   // The stop the rebase is at after this call, when it is still paused.
   stop?: RebaseStopToken
   indexObservation?: string
@@ -73,6 +75,8 @@ export type GitUncommittedEntry = {
   status: GitFileStatus
   area: GitStagingArea
   oldPath?: string
+  // Porcelain v2 hI: an index rewrite can keep the status letters, so open diffs compare this to reload. Older hosts omit it.
+  indexOid?: string
   conflictKind?: GitConflictKind
   conflictStatus?: GitConflictResolutionStatus
   conflictStatusSource?: GitConflictStatusSource
@@ -103,12 +107,15 @@ export type GitStatusResult = {
   entries: GitStatusEntry[]
   conflictOperation: GitConflictOperation
   rebaseIndexObservation?: string
+  // Which paused run this is (see readOperationRunIdentity). Current hosts set it whenever an
+  // operation is paused: a string, or null when it can't be read reliably. Absent from older hosts.
+  operationRunIdentity?: string | null
   head?: string
   branch?: string
   // Reuse porcelain v2 upstream/ahead/behind metadata to avoid two extra refresh subprocesses.
   upstreamStatus?: GitUpstreamStatus
   ignoredPaths?: string[]
-  // Stop oversized Git output before buffering can crash. entries keeps the first limit rows; statusLength counts rows seen before stopping.
+  // Stop oversized Git output before buffering can crash. entries keeps the first limit rows plus staged and conflicted index rows past them; statusLength counts rows seen before stopping.
   // Optional for older consumers; didHitLimit drives the SCM too-many-changes state.
   didHitLimit?: boolean
   statusLength?: number
@@ -133,8 +140,17 @@ export type GitUpstreamStatus = {
   hasConfiguredPushTarget?: boolean
   // Rebases can leave older patch-equivalent upstream commits; pulling restores stale history, requiring lease-protected force push instead.
   behindCommitsArePatchEquivalent?: boolean
-  // Upstream tip, read only for diverged branches by the same probe as patch equivalence.
+  // True when a local commit shares a whitespace-insensitive patch-id with upstream without matching its exact diff; pull --rebase could drop it.
+  hasPatchIdCollision?: boolean
+  // Tip OIDs read for diverged branches so rebase markers and fast polls notice any tip movement.
+  headOid?: string
   upstreamOid?: string
 }
 
 export type GitBranchChangeStatus = 'modified' | 'added' | 'deleted' | 'renamed' | 'copied'
+
+/** An abort refuses unless the paused run is still the one the user armed Abort against. */
+export type GitAbortOperationRequest = { expectedRunIdentity?: string }
+
+/** Prefix of the error an abort throws when the paused run changed after it was confirmed. */
+export const OPERATION_RUN_CHANGED_ERROR = 'ORCA_OPERATION_RUN_CHANGED'

@@ -7,14 +7,16 @@ import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { pasteTerminalClipboard } from '../../clipboard/terminal-clipboard-paste'
 import { createTerminalClipboardCopiedFiles } from '../../clipboard/terminal-clipboard-copied-files'
 import type { TerminalPasteSource, TerminalPasteTextOptions } from './terminal-paste-model'
-import { formatTerminalPasteExecutionError } from './terminal-paste-errors'
+import {
+  formatClipboardImagePasteError,
+  formatTerminalPasteExecutionError
+} from './terminal-paste-errors'
 import {
   resolveTerminalPasteRuntime,
   resolveTerminalPasteRuntimeEnvironmentId
 } from './terminal-paste-runtime'
 import { isTerminalPanePasteTargetCurrent } from './terminal-paste-target-state'
 import { pasteTextIntoTerminalPane } from './terminal-pane-paste-dispatch'
-import { scheduleImagePasteWebglAtlasRecovery } from '../../render-health/terminal-webgl-atlas-recovery'
 import { useAppStore } from '@/store/index'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { resolveProtectedMultilinePasteOptionsForPane } from './terminal-agent-paste-bracketing'
@@ -83,9 +85,6 @@ export const executeTerminalPaneMenuPasteText = async (
   if (text) {
     recordTerminalUserInputForLeaf(context.tabId, pane.leafId)
   }
-  if (options?.recoverImagePasteWebglAtlas) {
-    scheduleImagePasteWebglAtlasRecovery()
-  }
   return true
 }
 
@@ -110,7 +109,7 @@ export const pasteTerminalPaneMenuClipboard = async (
     transport
   )
   const result = await pasteTerminalClipboard({
-    readClipboardText: window.api.ui.readClipboardText,
+    readClipboardContent: window.api.ui.readClipboardPasteContent,
     saveClipboardImageAsTempFile: window.api.ui.saveClipboardImageAsTempFile,
     copiedFiles: createTerminalClipboardCopiedFiles({
       managerRef: context.managerRef,
@@ -139,12 +138,8 @@ export const pasteTerminalPaneMenuClipboard = async (
     }),
     pasteText: (text, options) =>
       executeTerminalPaneMenuPasteText(context, pane, source, text, options),
-    onTextPasteError: () =>
-      onPasteError('Paste failed: clipboard text is too large for a safe terminal paste.'),
-    onImagePasteError: (error) => {
-      const detail = error instanceof Error ? error.message : String(error)
-      onPasteError(`Image paste failed: ${detail}`)
-    }
+    onTextPasteError: () => onPasteError(formatTerminalPasteExecutionError('payload-too-large')),
+    onImagePasteError: (error) => onPasteError(formatClipboardImagePasteError(error))
   })
   if (result.status !== 'pasted') {
     requestNativePasteForUnreadWindowsClipboard(result, pane)

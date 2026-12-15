@@ -44,10 +44,31 @@ function retainedStart(
     }
     own += 1
     if (own > ownLimit) {
-      return index + 1
+      return wholeSequenceStart(items, index + 1)
     }
   }
-  return start
+  return wholeSequenceStart(items, start)
+}
+
+// Why: older pages are read before the oldest kept sequence, so a sequence cut in half could never be read back.
+function wholeSequenceStart(items: readonly AgentJournalRenderItem[], start: number): number {
+  if (start === 0 || start >= items.length) {
+    return start
+  }
+  const cut = items[start - 1]!.sequence
+  let next = start
+  while (next < items.length && items[next]!.sequence === cut) {
+    next += 1
+  }
+  if (next < items.length) {
+    return next
+  }
+  // One sequence fills the whole window: keep it whole rather than empty the transcript.
+  let back = start
+  while (back > 0 && items[back - 1]!.sequence === cut) {
+    back -= 1
+  }
+  return back
 }
 
 const MAX_RETAINED_SUBMISSIONS = 256

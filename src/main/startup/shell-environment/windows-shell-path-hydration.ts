@@ -1,5 +1,8 @@
 import { win32 as pathWin32 } from 'node:path'
-import { resolveWindowsGitBashShellPath } from '../../pty/shell-startup/git-bash'
+import {
+  resolveWindowsGitBashShellPath,
+  warmGitBashAvailabilityCache
+} from '../../pty/shell-startup/git-bash'
 import {
   resolveEffectiveWindowsPowerShell,
   type WindowsPowerShellImplementation,
@@ -40,6 +43,9 @@ export function createWindowsShellPathHydration(options: WindowsShellPathHydrati
     })
   let generation = 0
   let ready = Promise.resolve()
+  if (!options.resolveGitBashPath) {
+    void warmGitBashAvailabilityCache()
+  }
 
   const setConfiguredShell = (
     shell: string | null | undefined,

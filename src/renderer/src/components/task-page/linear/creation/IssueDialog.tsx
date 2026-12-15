@@ -95,6 +95,8 @@ export function TaskPageLinearIssueDialog({
             )}
           </div>
           <button
+            type="button"
+            aria-label={t('auto.components.TaskPage.b6795e65fd', 'Close')}
             onClick={() => setNewLinearIssueOpen(false)}
             className="text-muted-foreground hover:text-foreground p-1 rounded-md transition-colors"
             disabled={newLinearIssueSubmitting}

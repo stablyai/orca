@@ -1,9 +1,11 @@
 // Whether a bot may use Google and where this host's Google sign-in stands, as separate facts; each
 // caller (offer, a bot's setup start, `bot connectors`, Add connector) picks its own step from them.
 import type { Bot } from '../bot-types'
+import { quotePosixDoubleQuotedUnlessPlain } from '../shell/launch/shell-argument-quoting'
 import type { GoogleAccountView } from './google-connect-types'
 import { botGoogleAccess, botMayUseGoogleAccount } from './google-bot-accounts'
 import { googleSetupRunActive, type GoogleSetupRun } from './google-setup-run'
+import { CONNECTOR_OFFER_NO_DIRECTIONS } from '../bots/connector-offer-directions'
 
 export type GoogleHostConnect = 'no-app' | 'signed-out' | 'reconnect' | 'connected'
 
@@ -86,14 +88,14 @@ export function googleBotAsk(
     message:
       from === 'start'
         ? "Google's app is already on this computer, so there is no app to make: your owner now sees a Connect card for Google in this chat instead. End your turn; their answer reaches you."
-        : "Your owner now sees a Connect card for Google in this chat; it turns to Connected once they connect it. Don't tell them where to click."
+        : `Your owner now sees a Connect card for Google in this chat; it turns to Connected once they connect it.${CONNECTOR_OFFER_NO_DIRECTIONS}`
   }
 }
 
 function serverLine(state: GoogleBotConnectState, botName: string): string {
   switch (state.host) {
     case 'connected':
-      return `No card was shown. Your owner turns Google on for you with \`orca google bot ${botName} --on\` in a terminal on this server.`
+      return `No card was shown. Your owner turns Google on for you with \`orca google bot ${quotePosixDoubleQuotedUnlessPlain(botName)} --on\` in a terminal on this server.`
     case 'signed-out':
     case 'reconnect':
       return "No card was shown. A Google app is configured on this server, but its account needs signing in (or reconnecting) here; turning Google on for you alone won't fix it."

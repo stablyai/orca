@@ -4,10 +4,10 @@ import type { BotRowStatus } from '../../../src/shared/bots/bot-row-status'
 import type { WorktreeStatus } from '../../../src/shared/worktree/row-display/worktree-status-rollup'
 import { AgentSpinner } from '../agents/presentation/AgentSpinner'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { radii, spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { MobileBotAvatarSource } from './host-bot-row-facts'
-import { MobileBotItemStatusIcon } from './items/MobileBotItemStatusIcon'
 import { MobileBotAvatar } from './MobileBotAvatar'
 
 /** A bot's 32 pt picture with its status at the corner, or the amber gauge on a usage limit. */
@@ -55,13 +55,13 @@ export function MobileBotRowStatus({
   ) : null
 }
 
-/** A bot's items that need you: an orange dot and the count, in the Up next count's muted style. */
+/** What needs you, as one badge wherever it's counted: rows, the folded Bots header, the Items tab. */
 export function MobileBotNeedsYouCount({ count }: { count: number }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   return (
     <View
-      style={styles.upNext}
+      style={styles.badge}
       accessible
       accessibilityRole="image"
       accessibilityLabel={t('bots.items.needYouCount', '{{count}} items need you', {
@@ -69,8 +69,7 @@ export function MobileBotNeedsYouCount({ count }: { count: number }) {
         defaultValue_one: '{{count}} item needs you'
       })}
     >
-      <MobileBotItemStatusIcon status="needs_you" size={6} />
-      <Text style={styles.count}>{count}</Text>
+      <Text style={styles.badgeText}>{count}</Text>
     </View>
   )
 }
@@ -93,6 +92,9 @@ export function MobileBotUpNextCount({ count }: { count: number }) {
   )
 }
 
+// One digit sits in a circle; more digits widen the pill and large text makes it taller.
+const BADGE_SIZE = 18
+
 const stylesSheet = themedStyleSheet((colors) => ({
   status: {
     position: 'absolute',
@@ -102,6 +104,17 @@ const stylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.bgBase,
     padding: 1
   },
-  count: { fontSize: 13, color: colors.textMuted },
-  upNext: { flexDirection: 'row', alignItems: 'center', gap: 2 }
+  count: { ...type.meta, color: colors.textMuted },
+  upNext: { flexDirection: 'row', alignItems: 'center', gap: spacing.xxs },
+  badge: {
+    minWidth: BADGE_SIZE,
+    minHeight: BADGE_SIZE,
+    paddingHorizontal: spacing.xs,
+    paddingVertical: spacing.xxs,
+    borderRadius: radii.pill,
+    backgroundColor: colors.agentQuestion,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  badgeText: { ...type.badge, color: colors.onAgentQuestion, fontVariant: ['tabular-nums'] }
 }))

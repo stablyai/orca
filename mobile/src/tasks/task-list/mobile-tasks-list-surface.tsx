@@ -19,6 +19,9 @@ export function renderMobileTasksListSurface(
     linearConnected,
     jiraConnection,
     refreshJiraConnection,
+    jiraConnectSupported,
+    bindJiraAccountHost,
+    setShowJiraConnect,
     setError,
     provider,
     setLinearApiKeyDraft,
@@ -41,6 +44,15 @@ export function renderMobileTasksListSurface(
       unavailableReason={jiraConnection.unavailableReason}
       disabled={!taskUiReady}
       bottomInset={bottomBarHeight}
+      onConnect={
+        jiraConnectSupported
+          ? () => {
+              setError('')
+              bindJiraAccountHost()
+              setShowJiraConnect(true)
+            }
+          : null
+      }
       onCheckAgain={() => {
         void refreshJiraConnection().catch((err: unknown) => {
           setError(
@@ -64,6 +76,7 @@ export function renderMobileTasksListSurface(
           ? {
               label: t('tasks.listSurface.connectLinearButton', 'Connect Linear'),
               onPress: () => {
+                setError('')
                 setLinearApiKeyDraft('')
                 setLinearConnectState('idle')
                 setLinearConnectError('')

@@ -2,6 +2,7 @@ import React from 'react'
 import { LoaderCircle } from 'lucide-react'
 
 import { cn } from '@/lib/class-names'
+import { WINDOW_MARKER_ROW_SURFACE_CLASS_NAME } from '@/components/window-ownership/WindowMarkerBadge'
 import WorktreeContextMenu from '../../workspace-actions/context-menu/WorktreeContextMenu'
 import { useIsSleepingWorktree } from '../../workspace-actions/sleep/use-worktree-sleep-state'
 import { getWorktreeCardFrameGeometry } from './worktree-card-frame-geometry'
@@ -9,10 +10,12 @@ import type { WorktreeCardController } from '../controller/use-worktree-card-con
 import { DEFAULT_WORKSPACE_CARD_TEMPLATE } from '../template/default-workspace-card'
 import { renderWorkspaceCardTemplate } from '../template/render-workspace-card-template'
 import { WorktreeCardTitleStatusProvider } from './worktree-card-title-status'
+import { WORKTREE_CARD_SURFACE_LEFT_INSET } from '../../worktree-list/rows/indentation'
 
-/** Shape, inset and transitions every sidebar card row shares; inactive rows add `worktree-sidebar-card-hover`. */
+/** Shape, inset and transitions every sidebar card row shares; inactive rows add `worktree-sidebar-card-hover`.
+ *  Only opacity fades: hover and active paint snap with the agent row and host pill, so two cards never look selected (#49241). */
 export const WORKTREE_CARD_SURFACE_CLASS_NAME =
-  'relative ml-1 cursor-pointer overflow-hidden rounded-lg border border-transparent pr-1.5 outline-none select-none transition-[background-color,border-color,opacity,box-shadow] duration-200'
+  'relative ml-1 cursor-pointer overflow-hidden rounded-lg border border-transparent pr-1.5 outline-none select-none transition-opacity duration-200'
 
 export function WorktreeCardSurface({ card }: { card: WorktreeCardController }): React.JSX.Element {
   const {
@@ -44,11 +47,20 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
     handleDragStart,
     handleDragEnd,
     handleContextMenuSelect,
-    contentIndent
+    contentIndent,
+    windowMarkerLabel,
+    windowMarkerOwnerKey
   } = card
-  const isSleeping = useIsSleepingWorktree(worktree.id)
+  const isWindowMarker = Boolean(windowMarkerOwnerKey || windowMarkerLabel)
+  const isSleeping = useIsSleepingWorktree(worktree.id) && !isWindowMarker
+  const { newCardStyleV2 } = card
   const geometryFor = (statusLane: boolean) =>
-    getWorktreeCardFrameGeometry({ flushSurface, contentIndent, statusLane })
+    getWorktreeCardFrameGeometry({
+      flushSurface,
+      contentIndent,
+      statusLane,
+      newCardStyle: newCardStyleV2
+    })
   const { content: templateContent, frame } = renderWorkspaceCardTemplate(
     card,
     DEFAULT_WORKSPACE_CARD_TEMPLATE,
@@ -61,7 +73,9 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
   )
   const parentCardContent = newCardStyle ? (
     // One roll-up per card feeds the status lane, the title and the title's right-hand slot.
-    <WorktreeCardTitleStatusProvider card={card}>{templateContent}</WorktreeCardTitleStatusProvider>
+    <WorktreeCardTitleStatusProvider card={card} sleeping={isSleeping}>
+      {templateContent}
+    </WorktreeCardTitleStatusProvider>
   ) : (
     templateContent
   )
@@ -74,12 +88,21 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
         WORKTREE_CARD_SURFACE_CLASS_NAME,
         'flex flex-col',
         // A bot's line is as tall as its chat's row.
-        titleOnlyCard ? (card.compactLine ? 'py-px' : 'py-2') : 'pt-1.25 pb-1.5',
+        titleOnlyCard
+          ? card.compactLine
+            ? 'py-px'
+            : 'py-2'
+          : newCardStyleV2
+            ? 'py-1.5'
+            : 'pt-1.25 pb-1.5',
+        newCardStyleV2 && !frame.statusLane && 'pr-2',
         flushSurface && 'w-[calc(100%-0.25rem)]',
         // Navigation updates the live attribute before React; it must own the complete active style.
         isLineageDropTarget
           ? 'border-worktree-sidebar-foreground/40 bg-worktree-sidebar-accent text-worktree-sidebar-accent-foreground ring-1 ring-inset ring-worktree-sidebar-ring/60'
-          : !isActiveSurface && 'worktree-sidebar-card-hover',
+          : isWindowMarker
+            ? WINDOW_MARKER_ROW_SURFACE_CLASS_NAME
+            : !isActiveSurface && 'worktree-sidebar-card-hover',
         isActiveSurface && isMultiSelected && 'ring-1 ring-worktree-sidebar-ring/35',
         revealHighlight && [
           'scroll-to-current-workspace-reveal-highlight',
@@ -88,12 +111,17 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
         titleRenaming && '!border-transparent !bg-transparent !shadow-none !ring-0',
         isDeleting && 'opacity-50 grayscale cursor-not-allowed',
         // Dim disconnected runtimes only; ancestor opacity would make the SSH control’s error tint/spinner illegible.
-        isRuntimeDisconnected && !isDeleting && 'opacity-60'
+        isRuntimeDisconnected && !isDeleting && !isWindowMarker && 'opacity-60'
       )}
       data-worktree-card-surface="true"
+      data-worktree-card-marker={isWindowMarker ? 'true' : undefined}
+      data-worktree-owner-window={windowMarkerOwnerKey ?? undefined}
+      data-worktree-card-v2={newCardStyleV2 ? '' : undefined}
       data-worktree-card-single-line={titleOnlyCard || undefined}
       data-worktree-card-active={
-        isActiveSurface && !isLineageDropTarget ? activeSurfaceVariant : undefined
+        !isWindowMarker && isActiveSurface && !isLineageDropTarget
+          ? activeSurfaceVariant
+          : undefined
       }
       data-worktree-card-selected={
         (isMultiSelected && !isActiveSurface && !isLineageDropTarget) || undefined
@@ -130,30 +158,44 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
       ) : (
         parentCardContent
       )}
+    </div>
+  )
 
+  const cardTrigger =
+    affiliateListMode || isWindowMarker ? (
+      cardBody
+    ) : (
+      <WorktreeContextMenu
+        worktree={worktree}
+        selectedWorktrees={selectedWorktrees}
+        onContextMenuSelect={handleContextMenuSelect}
+        onAssignWorkspaceStatus={onAssignWorkspaceStatus}
+        onOpenChange={card.detailsHoverControl.setContextMenuOpen}
+      >
+        {cardBody}
+      </WorktreeContextMenu>
+    )
+
+  const parentPaddingLeft = cardStyle?.paddingLeft ?? 0
+  const childMarginLeft = lineageChildrenStyle?.marginLeft ?? 0
+  // A descendant starts where it did inside the parent surface, but its box now spans the row.
+  const fullWidthChildMarginLeft = `calc(${WORKTREE_CARD_SURFACE_LEFT_INSET}px + ${parentPaddingLeft} + ${childMarginLeft})`
+
+  return (
+    <>
+      {cardTrigger}
       {lineageChildren ? (
         <div
-          className={cn('space-y-1', newCardStyle ? 'mt-1.5' : 'mt-3')}
+          className={cn('relative space-y-1', newCardStyle ? 'mt-1.5' : 'mt-3')}
           data-worktree-lineage-children=""
-          style={lineageChildrenStyle}
+          style={{
+            marginLeft: fullWidthChildMarginLeft,
+            width: `calc(100% - ${fullWidthChildMarginLeft})`
+          }}
         >
           {lineageChildren}
         </div>
       ) : null}
-    </div>
-  )
-
-  return affiliateListMode ? (
-    cardBody
-  ) : (
-    <WorktreeContextMenu
-      worktree={worktree}
-      selectedWorktrees={selectedWorktrees}
-      onContextMenuSelect={handleContextMenuSelect}
-      onAssignWorkspaceStatus={onAssignWorkspaceStatus}
-      onOpenChange={card.detailsHoverControl.setContextMenuOpen}
-    >
-      {cardBody}
-    </WorktreeContextMenu>
+    </>
   )
 }

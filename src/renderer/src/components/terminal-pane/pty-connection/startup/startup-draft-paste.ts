@@ -1,13 +1,19 @@
 import { inspectRuntimeTerminalProcess } from '@/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection'
 import { isAgentForegroundProcess } from '../../../../../../shared/agent-status/process/agent-process-recognition'
 import { resolveDraftPasteReadyTimeoutMs } from '../../../../../../shared/agent-launch/startup/readiness/draft-paste-ready-timeout'
-import { createDraftPasteReadyScanner } from '../../../../../../shared/agent-launch/startup/readiness/draft-paste-ready-scanner'
+import {
+  createDraftPasteReadyScanner,
+  isStructuralSignal
+} from '../../../../../../shared/agent-launch/startup/readiness/draft-paste-ready-scanner'
 import {
   createSetupWaitGate,
   SETUP_WAIT_GATE_MAX_MS
 } from '../../../../../../shared/agent-launch/startup/setup-wait-output-gate'
 import { sendAgentDraftPasteContent } from '@/lib/agent-session/messaging/paste/agent-draft-paste-content'
-import { writeTerminalPastePtyInput } from '../../input/paste/terminal-pty-paste-writer'
+import {
+  writeTerminalPastePtyInput,
+  writeTerminalPastePtyInputBatch
+} from '../../input/paste/terminal-pty-paste-writer'
 import { createPasteReadinessTimeoutNotice } from '@/lib/agent-session/launch/prompt/launch-agent-paste-timeout-notice'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
@@ -76,19 +82,38 @@ export function bindStartupDraftPaste(session: ConnectPanePtySession): void {
     startupDraftPasteSettled = true
     session.startupDraftPasteAttempted = true
     session.cleanupStartupDraftPasteTimers()
-    // Share the transport queue with focus replies so ConPTY cannot race CSI I into the draft as a literal prefix.
-    void sendAgentDraftPasteContent(ptyId, session.startupDraftPrompt, 'launch', async (data) => {
-      if (getStartupDraftPtyId() !== ptyId) {
-        return false
-      }
-      const accepted = await writeTerminalPastePtyInput(session.transport, data, 'launch')
+    const recordStartupDraftInput = (accepted: boolean): boolean => {
       if (accepted && !startupDraftInputRecorded) {
         // Transport paste bypasses xterm’s input signal; record it so hibernation cannot discard the composed draft.
         startupDraftInputRecorded = true
         session.recordTerminalInputForHibernation()
       }
       return accepted
-    })
+    }
+    // Share the transport queue with focus replies so ConPTY cannot race CSI I into the draft as a literal prefix.
+    void sendAgentDraftPasteContent(
+      ptyId,
+      session.startupDraftPrompt,
+      'launch',
+      async (data) => {
+        if (getStartupDraftPtyId() !== ptyId) {
+          return false
+        }
+        return recordStartupDraftInput(
+          await writeTerminalPastePtyInput(session.transport, data, 'launch')
+        )
+      },
+      session.transport.sendInputBatchAccepted
+        ? async (chunks) => {
+            if (getStartupDraftPtyId() !== ptyId) {
+              return false
+            }
+            return recordStartupDraftInput(
+              await writeTerminalPastePtyInputBatch(session.transport, chunks, 'launch')
+            )
+          }
+        : undefined
+    )
       .catch(() => false)
       .finally(() => {
         startupDraftPasteInFlight = false
@@ -132,7 +157,9 @@ export function bindStartupDraftPaste(session: ConnectPanePtySession): void {
     }).onTimeout()
   }
   const onStartupDraftDeadline = (): void => {
-    if (session.startupDraftAgent === 'codex') {
+    // The agent owns the PTY before its composer is up (Ouro's agent picker), so only its report counts.
+    const signal = session.startupDraftAgentConfig?.draftPasteReadySignal
+    if (signal && isStructuralSignal(signal)) {
       return abandonStartupDraft()
     }
     startupDraftHardTimer = null

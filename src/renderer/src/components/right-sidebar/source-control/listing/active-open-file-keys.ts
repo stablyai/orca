@@ -4,10 +4,14 @@ import type {
 } from '../../../../../../shared/editor/views/editor-tab-view-types'
 import type { GitBranchCompareSummary } from '../../../../../../shared/git/diff/git-diff-compare-types'
 import { getCompareVersion } from '@/store/slices/editor/git/git-status-reconciliation'
+import { listedPathSpelling } from '../../../../../../shared/git/status/git-path-decoration'
+import { SOURCE_CONTROL_AREAS } from '../../../../../../shared/source-control/listing/source-control-section-order'
 
 const EMPTY_OPEN_ROW_KEYS: ReadonlySet<string> = new Set()
 
 const SIGNATURE_SEPARATOR = '::'
+
+const ROW_AREAS = [...SOURCE_CONTROL_AREAS, 'branch'] as const
 
 /** Use a primitive diffSource::relativePath signature so selectors stay stable across unrelated store updates. */
 export function buildActiveOpenFileSignature(
@@ -31,7 +35,8 @@ export function buildActiveOpenFileSignature(
 /** Match diffs to their staging side; plain editors prefer working-tree rows with staged-only fallback. */
 export function buildActiveOpenRowKeys(
   signature: string | null,
-  availableRowKeys?: ReadonlySet<string>
+  availableRowKeys: ReadonlySet<string> | undefined,
+  foldsUnicodeSpellings: () => boolean
 ): ReadonlySet<string> {
   if (!signature) {
     return EMPTY_OPEN_ROW_KEYS
@@ -43,10 +48,17 @@ export function buildActiveOpenRowKeys(
   }
 
   const diffSource = signature.slice(0, separatorIndex)
-  const path = signature.slice(separatorIndex + SIGNATURE_SEPARATOR.length)
-  if (path.length === 0) {
+  const openPath = signature.slice(separatorIndex + SIGNATURE_SEPARATOR.length)
+  if (openPath.length === 0) {
     return EMPTY_OPEN_ROW_KEYS
   }
+  const path = listedPathSpelling(
+    openPath,
+    (spelling) =>
+      !availableRowKeys ||
+      ROW_AREAS.some((area) => availableRowKeys.has(`${area}${SIGNATURE_SEPARATOR}${spelling}`)),
+    foldsUnicodeSpellings
+  )
 
   if (diffSource === 'staged' || diffSource === 'branch') {
     return filterAvailableRowKeys([`${diffSource}::${path}`], availableRowKeys)

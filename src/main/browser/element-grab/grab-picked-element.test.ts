@@ -1,7 +1,8 @@
 import { EventEmitter } from 'node:events'
 import { runInNewContext } from 'node:vm'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { BROWSER_GRAB_SELECTED_ATTRIBUTE } from '../../../shared/browser/annotations/browser-annotation-viewport-bridge'
+import { BROWSER_PICKER_FRAME_DOM_SCRIPT } from '../../../shared/browser/element-grab/browser-picker-frame-dom'
 import { isPickedElementPresent, retainPickedElement } from './grab-picked-element'
 import { attachGrabExecutionTransport } from './testing/grab-execution-transport-fixture'
 import { GRAB_PICK_CONTROL_SCRIPT } from './grab-guest-pick-control-script'
@@ -18,7 +19,7 @@ it('keeps the original picked node across marker removal and rejects replacement
     original.setAttribute(BROWSER_GRAB_SELECTED_ATTRIBUTE, 'pick-1')
     document.body.append(original)
     const pick = runInNewContext(
-      `${GRAB_PICK_CONTROL_SCRIPT};pickControl(original, payload, false)`,
+      `${BROWSER_PICKER_FRAME_DOM_SCRIPT}${GRAB_PICK_CONTROL_SCRIPT};pickControl(original, payload, false)`,
       {
         document,
         window,
@@ -58,6 +59,35 @@ it('keeps the original picked node across marker removal and rejects replacement
     original.replaceWith(replacement)
     await expect(isPickedElementPresent(guest, id)).resolves.toBe(false)
     await expect(isPickedElementPresent(guest, 'another-pick')).resolves.toBe(false)
+    const frame = document.createElement('iframe')
+    frame.setAttribute('srcdoc', '<!doctype html><body></body>')
+    document.body.append(frame)
+    await vi.waitFor(() => expect(frame.contentDocument?.body).toBeTruthy())
+    const frameDoc = frame.contentDocument
+    if (!frameDoc || !frame.contentWindow) {
+      throw new Error('Expected happy-dom iframe document')
+    }
+    Object.defineProperty(frame.contentWindow, 'frameElement', {
+      configurable: true,
+      value: frame
+    })
+    const adoptedTarget = document.createElement('button')
+    document.body.append(adoptedTarget)
+    const adoptedPick = runInNewContext(
+      `${BROWSER_PICKER_FRAME_DOM_SCRIPT}${GRAB_PICK_CONTROL_SCRIPT};pickControl(original, payload, false)`,
+      {
+        document,
+        window,
+        original: adoptedTarget,
+        host: document.createElement('div'),
+        payload: { page: { capturedAt: 'synthetic-2' }, target: { tagName: 'button' } }
+      }
+    )
+    expect(adoptedPick('present')).toBe(true)
+    // Adopt into a connected same-origin iframe: framesTo(frameDoc, document) succeeds, but ownerDocument changed.
+    frameDoc.body.append(frameDoc.adoptNode(adoptedTarget))
+    expect(adoptedPick('present')).toBe(false)
+    expect(adoptedPick('snapshot')).toBe(false)
     const otherDocument = document.implementation.createHTMLDocument()
     otherDocument.body.append(otherDocument.adoptNode(original))
     await expect(isPickedElementPresent(guest, id)).resolves.toBe(false)

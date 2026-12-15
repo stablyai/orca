@@ -25,6 +25,9 @@ import type { ActionSheetAction } from '../components/sheets/ActionSheetModal'
 import { MobileRepoIcon } from '../components/icons/MobileRepoIcon'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useRepoLookById } from './catalog/host-repo-looks'
+import { HostUpdateToast } from '../host-update-notice/HostUpdateNotice'
+import { isRemoteExecutionHostId } from '../../../src/shared/execution-host/execution-host'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 // The sheet's one muted line: the project, then the branch when the name doesn't already say it.
 function workspaceSubjectLine(row: Worktree): string {
@@ -36,6 +39,13 @@ function workspaceSubjectLine(row: Worktree): string {
 export function HostScreenOverlays({ controller }: { controller: HostScreenController }) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
+  const insets = useSafeAreaInsets()
+  // A workspace on a server the computer reaches: its refusal names that server.
+  const deleteHostId = controller.actions.deleteFailure?.item.hostId
+  const deleteServerName =
+    deleteHostId && isRemoteExecutionHostId(deleteHostId)
+      ? controller.state.hostLabelById.get(deleteHostId)
+      : undefined
   const {
     actions,
     catalog,
@@ -54,6 +64,17 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
   const [statusTarget, setStatusTarget] = useState<Worktree | null>(null)
   // Hand off's two choices, swapped into the drawer when both are offered.
   const [handOffChoices, setHandOffChoices] = useState<ActionSheetAction[] | null>(null)
+  if (actionTarget === null) {
+    if (renameTarget !== null) {
+      setRenameTarget(null)
+    }
+    if (statusTarget !== null) {
+      setStatusTarget(null)
+    }
+    if (handOffChoices !== null) {
+      setHandOffChoices(null)
+    }
+  }
   const handToBot = useWorkspaceHandToBot({
     controller,
     closeMenuThen: (then) => menuFollowUp.closeThen(then)
@@ -95,7 +116,9 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
       <BottomDrawerModalHost>
         <BottomDrawer
           visible={actionTarget != null}
-          dismissible={!handToBot.busy}
+          dismissible={
+            !(handToBot.busy && actionTarget != null && handToBot.target === actionTarget)
+          }
           {...menuFollowUp.drawerProps}
         >
           {state.confirmDelete ? (
@@ -175,7 +198,7 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
         </BottomDrawer>
 
         <OrcaHookTrustDrawer
-          visible={actions.archiveTrustRequest != null}
+          visible={!controller.hidden && actions.archiveTrustRequest != null}
           prompt={actions.archiveTrustRequest?.prompt ?? null}
           onRunOnce={() => void actions.approveArchiveTrust(false)}
           onAlwaysTrust={() => void actions.approveArchiveTrust(true)}
@@ -184,7 +207,7 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
         />
 
         <ConfirmModal
-          visible={actions.archiveHookFailure != null}
+          visible={!controller.hidden && actions.archiveHookFailure != null}
           title={t('hostScreen.hostScreenOverlays.deleteFailed', 'Failed to delete "{{name}}"', {
             name:
               actions.archiveHookFailure?.item.displayName || actions.archiveHookFailure?.item.repo
@@ -197,7 +220,9 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
         />
 
         <ConfirmModal
-          visible={actions.deleteFailure != null}
+          visible={
+            !controller.hidden && actions.deleteFailure != null && !actions.deleteFailure.hostUpdate
+          }
           title={t('hostScreen.hostScreenOverlays.deleteFailed', 'Failed to delete "{{name}}"', {
             name: actions.deleteFailure?.item.displayName || actions.deleteFailure?.item.repo
           })}
@@ -208,6 +233,14 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
           onCancel={actions.dismissDeleteFailure}
         />
       </BottomDrawerModalHost>
+
+      <HostUpdateToast
+        visible={!controller.hidden && actions.deleteFailure?.hostUpdate === true}
+        {...(deleteServerName ? { serverName: deleteServerName } : {})}
+        onDismiss={actions.dismissDeleteFailure}
+        bottomInset={insets.bottom}
+        {...(hostId ? { hostId } : {})}
+      />
 
       <ConfirmModal
         visible={state.confirmRemoveHost}

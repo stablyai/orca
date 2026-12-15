@@ -30,6 +30,13 @@ it("names a thread by its own title and the original room by its group's name", 
   ])
 })
 
+it('cuts a long room name without splitting an emoji', async () => {
+  await renameBotGroupRoom('group', `${'x'.repeat(63)}\u{1F600}`, 'Release crew')
+  expect(rpc.mock.calls).toEqual([
+    [group, 'bots.groups.update', { groupId: 'group', revision: 3, name: 'x'.repeat(63) }]
+  ])
+})
+
 it('sends no rename for an empty or unchanged name', async () => {
   // Committing on blur would otherwise title an untitled thread "New thread".
   await renameBotGroupRoom('thread', 'New thread', 'New thread')

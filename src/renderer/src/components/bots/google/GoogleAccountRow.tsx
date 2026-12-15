@@ -16,10 +16,7 @@ import type {
   GoogleAccountView,
   GoogleStatusView
 } from '../../../../../shared/google/google-connect-types'
-import {
-  GOOGLE_SERVICE_INFO,
-  type GoogleServiceChoice
-} from '../../../../../shared/google/google-scopes'
+import type { GoogleServiceChoice } from '../../../../../shared/google/google-scopes'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { joinSentences } from '../../../../../shared/text/sentence-joining'
 import { STATUS_DOT_CLASSES } from '../bot-connector-row-parts'
@@ -37,7 +34,8 @@ import {
   googleFixLabel,
   googleProblems,
   googleReadinessFace,
-  googleRowProblem
+  googleRowProblem,
+  googleServiceLabel
 } from './google-copy'
 
 function errorText(error: unknown): string {
@@ -65,24 +63,37 @@ export function GoogleAccountRow({
   nextDefault: string | null
   /** False on a host too old to keep a default. */
   canSetDefault: boolean
-  signIn: (services: readonly GoogleServiceChoice[], account: string) => void
+  /** Null when no sign-in can finish from here, so nothing that needs one is offered. */
+  signIn: ((services: readonly GoogleServiceChoice[], account: string) => void) | null
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const confirm = useConfirmationDialog()
   const [adding, setAdding] = useState(false)
+  // Sign-in gone (the host's last bot removed) closes Add a service, whose only action is a sign-in.
+  if (adding && !signIn) {
+    setAdding(false)
+  }
   const app = googleAccountApp(account, google.client)
   const choices = googleAccountChoices(account)
   const connected = account.status === 'connected'
-  const problem = connected ? (googleProblems(account)[0] ?? null) : null
+  const problems = connected ? googleProblems(account) : []
+  // Without a sign-in, lead with a problem whose fix needs none, so that fix stays reachable.
+  const problem =
+    (signIn
+      ? undefined
+      : problems.find((entry) => googleReadinessFace(entry.readiness).fix !== 'allow-again')) ??
+    problems[0] ??
+    null
   useRecheckWhileBroken(target, connected && problem?.readiness.state === 'api-disabled')
   const fix = googleReadinessFixer({
     target,
     account,
     ...app,
-    onAllowAgain: (services) => signIn(services, account.email)
+    onAllowAgain: (services) => signIn?.(services, account.email)
   })
   const face = problem ? googleReadinessFace(problem.readiness) : null
+  const fixLabel = face?.fix && (signIn || face.fix !== 'allow-again') ? face.fix : null
   // Drive stands for Docs and Sheets too, as the service picker groups them.
   const ready = new Set(
     account.services.filter((entry) => entry.state === 'ready').map((entry) => entry.service)
@@ -90,7 +101,7 @@ export function GoogleAccountRow({
   const servicesLine = new Intl.ListFormat(intlLocale, { type: 'conjunction' }).format(
     (['gmail', 'calendar', 'drive'] as const)
       .filter((service) => ready.has(service))
-      .map((service) => GOOGLE_SERVICE_INFO[service].label)
+      .map((service) => googleServiceLabel(service))
   )
 
   const disconnect = async (revoke: boolean): Promise<void> => {
@@ -160,12 +171,14 @@ export function GoogleAccountRow({
         ) : null}
       </div>
       {!connected ? (
-        <Button size="sm" onClick={() => signIn(googleSignInChoices(account), account.email)}>
-          {t('bots.google.reconnect', 'Reconnect')}
-        </Button>
-      ) : problem && face?.fix ? (
+        signIn ? (
+          <Button size="sm" onClick={() => signIn(googleSignInChoices(account), account.email)}>
+            {t('bots.google.reconnect', 'Reconnect')}
+          </Button>
+        ) : null
+      ) : problem && fixLabel ? (
         <Button size="sm" variant="outline" onClick={() => fix(problem.readiness)}>
-          {googleFixLabel(face.fix)}
+          {googleFixLabel(fixLabel)}
         </Button>
       ) : null}
       {canSetDefault && !isDefault ? (
@@ -186,7 +199,7 @@ export function GoogleAccountRow({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          {connected ? (
+          {connected && signIn ? (
             <>
               <DropdownMenuItem onSelect={() => setAdding(true)}>
                 <Plus />
@@ -205,17 +218,19 @@ export function GoogleAccountRow({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <GoogleAddServiceDialog
-        open={adding}
-        onOpenChange={setAdding}
-        have={choices}
-        projectId={app.projectId ?? undefined}
-        account={account.email}
-        onSignIn={(picked) => {
-          setAdding(false)
-          signIn(picked, account.email)
-        }}
-      />
+      {signIn ? (
+        <GoogleAddServiceDialog
+          open={adding}
+          onOpenChange={setAdding}
+          have={choices}
+          projectId={app.projectId ?? undefined}
+          account={account.email}
+          onSignIn={(picked) => {
+            setAdding(false)
+            signIn(picked, account.email)
+          }}
+        />
+      ) : null}
     </div>
   )
 }

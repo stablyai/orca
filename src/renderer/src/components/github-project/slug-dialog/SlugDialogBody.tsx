@@ -17,6 +17,8 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { projectViewErrorMessage } from '../auth-errors/project-view-error-copy'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { errorMessage } from '../../../../../shared/errors/error-message'
+import { appStoreActions } from '@/store/actions'
 
 export function SlugDialogBody({
   projectOrigin,
@@ -29,7 +31,7 @@ export function SlugDialogBody({
 }): React.JSX.Element {
   const t = useTranslate()
   const { owner, repo, host, number, type, cacheKey } = projectOrigin
-  const patchProjectIssueOrPr = useAppStore((s) => s.patchProjectIssueOrPr)
+  const patchProjectIssueOrPr = appStoreActions.patchProjectIssueOrPr
   const table = useGitHubTaskProjectTable(
     useAppStore((s) => s.projectViewCache[cacheKey]?.data ?? null),
     sourceTarget
@@ -104,39 +106,61 @@ export function SlugDialogBody({
 
   const [editingTitle, setEditingTitle] = useState(false)
   const [titleDraft, setTitleDraft] = useState('')
+  const [titleSaving, setTitleSaving] = useState(false)
+  const titleSaveInFlightRef = useRef(false)
 
   const commitTitle = useCallback(async () => {
+    // Why: a click-away blur during an in-flight Enter save must not send a second patch.
+    if (titleSaveInFlightRef.current) {
+      return
+    }
     const next = titleDraft.trim()
-    setEditingTitle(false)
-    if (!next || next === title) {
-      return
-    }
     // Missing rows cannot be addressed; avoid mutation helpers that would only toast Row not found.
-    if (!row) {
+    if (!next || next === title || !row) {
+      setEditingTitle(false)
       return
     }
-    const res = await patchProjectIssueOrPr(cacheKey, row.id, { title: next })
-    if (!res.ok) {
-      toast.error(projectViewErrorMessage(res.error))
+    titleSaveInFlightRef.current = true
+    setTitleSaving(true)
+    try {
+      const res = await patchProjectIssueOrPr(cacheKey, row.id, { title: next })
+      if (res.ok) {
+        setEditingTitle(false)
+      } else {
+        toast.error(projectViewErrorMessage(res.error))
+      }
+    } catch (err) {
+      toast.error(errorMessage(err))
     }
+    titleSaveInFlightRef.current = false
+    setTitleSaving(false)
   }, [titleDraft, title, patchProjectIssueOrPr, cacheKey, row])
 
   const [editingBody, setEditingBody] = useState(false)
   const [bodyDraft, setBodyDraft] = useState('')
+  const [bodySaving, setBodySaving] = useState(false)
   const body = details?.body ?? ''
   const commitBody = useCallback(async () => {
-    setEditingBody(false)
-    if (bodyDraft === body) {
+    if (bodyDraft === body || !row) {
+      setEditingBody(false)
       return
     }
-    if (!row) {
+    setBodySaving(true)
+    const res = await patchProjectIssueOrPr(cacheKey, row.id, { body: bodyDraft }).catch(
+      (err: unknown) => {
+        toast.error(errorMessage(err))
+        return null
+      }
+    )
+    setBodySaving(false)
+    if (!res) {
       return
     }
-    const res = await patchProjectIssueOrPr(cacheKey, row.id, { body: bodyDraft })
     if (!res.ok) {
       toast.error(projectViewErrorMessage(res.error))
       return
     }
+    setEditingBody(false)
     setDetails((prev) =>
       prev ? { ...prev, body: bodyDraft, bodyImageUrls: res.bodyImageUrls } : prev
     )
@@ -159,6 +183,9 @@ export function SlugDialogBody({
             {editingTitle ? (
               <Input
                 autoFocus
+                data-project-item-title-editor
+                aria-label={t('auto.components.TaskPage.16cba35bee', 'Title')}
+                readOnly={titleSaving}
                 value={titleDraft}
                 onChange={(e) => setTitleDraft(e.target.value)}
                 onBlur={() => void commitTitle()}
@@ -168,7 +195,9 @@ export function SlugDialogBody({
                     void commitTitle()
                   } else if (e.key === 'Escape') {
                     e.preventDefault()
-                    setEditingTitle(false)
+                    if (!titleSaving) {
+                      setEditingTitle(false)
+                    }
                   }
                 }}
                 className="mt-1 h-8"
@@ -271,7 +300,7 @@ export function SlugDialogBody({
             {t('auto.components.github.project.slug.dialog.SlugDialogBody.e4ef8281e9', 'Loading…')}
           </div>
         ) : error ? (
-          <div className="text-sm text-destructive">{error}</div>
+          <div className="text-sm text-destructive wrap-anywhere">{error}</div>
         ) : details ? (
           <div className="flex flex-col gap-4">
             <section>
@@ -279,18 +308,25 @@ export function SlugDialogBody({
                 <div className="flex flex-col gap-2">
                   <textarea
                     autoFocus
+                    aria-label={t('auto.components.GitHubItemDialog.52b20b56f7', 'Description')}
+                    disabled={bodySaving}
                     value={bodyDraft}
                     onChange={(e) => setBodyDraft(e.target.value)}
                     className="min-h-[140px] w-full rounded border border-border/50 bg-background p-2 text-sm"
                   />
                   <div className="flex gap-2">
-                    <Button size="sm" onClick={() => void commitBody()}>
+                    <Button size="sm" disabled={bodySaving} onClick={() => void commitBody()}>
                       {t(
                         'auto.components.github.project.slug.dialog.SlugDialogBody.e64f6c3eff',
                         'Save'
                       )}
                     </Button>
-                    <Button size="sm" variant="ghost" onClick={() => setEditingBody(false)}>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={bodySaving}
+                      onClick={() => setEditingBody(false)}
+                    >
                       {t(
                         'auto.components.github.project.slug.dialog.SlugDialogBody.a91735d19f',
                         'Cancel'
@@ -344,7 +380,9 @@ export function SlugDialogBody({
                 host={host}
                 comments={details.comments}
                 sourceTarget={sourceTarget}
-                onChange={(next) => setDetails((d) => (d ? { ...d, comments: next } : d))}
+                onChange={(update) =>
+                  setDetails((d) => (d ? { ...d, comments: update(d.comments) } : d))
+                }
               />
               <NewCommentForm
                 owner={owner}

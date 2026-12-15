@@ -32,8 +32,12 @@ export function PluginChips({ entry }: { entry: PluginListEntry }): React.JSX.El
   return (
     <>
       {source ? (
-        <Badge variant="hostContext" data-plugin-verified-source={entry.verifiedSource.kind}>
-          {source}
+        <Badge
+          variant="hostContext"
+          className="h-auto max-w-full"
+          data-plugin-verified-source={entry.verifiedSource.kind}
+        >
+          <span className="whitespace-normal wrap-anywhere">{source}</span>
         </Badge>
       ) : null}
       {installed?.bundled ? (

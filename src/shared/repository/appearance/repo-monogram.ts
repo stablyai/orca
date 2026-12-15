@@ -24,6 +24,7 @@ const FILLER_WORDS = new Set([
 
 function nameWords(displayName: string): string[] {
   const words = displayName
+    .normalize('NFC')
     // Split camelCase and letter/digit boundaries so `myApp2` reads as my / App / 2.
     .replace(/([\p{Ll}\p{N}])(\p{Lu})/gu, '$1 $2')
     .replace(/(\p{L})(\p{N})|(\p{N})(\p{L})/gu, '$1$3 $2$4')

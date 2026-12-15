@@ -1,3 +1,10 @@
+import { selectFloatingWorkspaceShortcutsActive } from '@/store/slices/keybindings/floating-workspace-shortcuts-selector'
+import { isPluginCommandInactiveFloatingWorkspaceAlias } from '@/lib/plugins/commands/plugin-command-floating-workspace'
+import {
+  boardAwareInactiveActionIds,
+  isPluginCommandUnavailableBoardAlias,
+  useWorkspaceBoardAvailable
+} from '@/lib/plugins/commands/plugin-command-board-alias'
 import { Fragment } from 'react'
 import { isWorkspaceScopedPluginContext } from '../../../../../shared/plugins/contributions/plugin-command-contribution'
 import {
@@ -121,9 +128,26 @@ function CommandRow({
   const t = useTranslate()
   const overrides = useAppStore((state) => state.keybindings)
   const activeWorktreeId = useAppStore((state) => state.activeWorktreeId)
+  const floatingWorkspaceShortcutsActive = useAppStore(selectFloatingWorkspaceShortcutsActive)
+  const workspaceBoardAvailable = useWorkspaceBoardAvailable()
   const platform = getShortcutPlatform()
   const binding = command.keybindings[0]
-  const shadowed = binding ? shadowedKeybindingTitles(binding.key, platform, overrides) : []
+  const shadowed = binding
+    ? shadowedKeybindingTitles(
+        binding.key,
+        platform,
+        overrides,
+        boardAwareInactiveActionIds(floatingWorkspaceShortcutsActive, workspaceBoardAvailable)
+      )
+    : []
+  // An alias of an inactive floating action, or of a board this profile lacks, cannot run: no Run control.
+  const runnable =
+    command.live !== undefined &&
+    !isPluginCommandInactiveFloatingWorkspaceAlias(
+      command.live,
+      floatingWorkspaceShortcutsActive
+    ) &&
+    !isPluginCommandUnavailableBoardAlias(command.live, workspaceBoardAvailable)
   const unavailableReason = command.live
     ? pluginCommandUnavailableReason(command.live, activeWorktreeId, t)
     : null
@@ -163,10 +187,10 @@ function CommandRow({
         )
       }
       trailing={
-        binding || command.live ? (
+        binding || runnable ? (
           <span className="flex items-center gap-2">
             {binding ? <ShortcutKeyCombo keys={formatKeybinding(binding.key, platform)} /> : null}
-            {command.live ? (
+            {runnable && command.live ? (
               <PluginContributionActionCommand
                 command={command.live}
                 unavailableReason={unavailableReason}

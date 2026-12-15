@@ -9,17 +9,22 @@ import { flushSync } from 'react-dom'
 import { findActiveNativeChatRailItem } from './native-chat-active-rail-item'
 import { ALIGN_ARRIVED_PX } from '../virtualization/use-native-chat-viewport-align'
 import {
+  nativeChatReadableViewport,
+  nativeChatReadableViewportHeight
+} from '../scroll/use-native-chat-viewport-inset'
+import {
   buildNativeChatRailItems,
   mergeNativeChatRailOutline,
   NATIVE_CHAT_RAIL_MAX_TICKS,
   nativeChatRailPreviewTurn,
+  nativeChatRailTickCapacity,
   nativeChatRailTurnReply,
   type NativeChatRailItem,
   type NativeChatRailOutlineEntry,
   type NativeChatRailTurnRows
 } from './native-chat-message-rail-items'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
-import type { NativeChatTranscriptWindow } from '../virtualization/use-native-chat-transcript-window'
+import type { NativeChatTranscriptWindow } from '../virtualization/native-chat-transcript-window-types'
 
 export const NATIVE_CHAT_RAIL_IDLE_MS = 120
 
@@ -27,12 +32,12 @@ export const NATIVE_CHAT_RAIL_IDLE_MS = 120
 export const NATIVE_CHAT_RAIL_MIN_WIDTH_PX = 512
 
 export type NativeChatMessageRailState = {
-  /** Every prompt the rail knows, loaded or outline-only; ticks sample these. */
+  /** Every prompt the rail knows, loaded or outline-only; ticks sample these and the list shows them. */
   items: readonly NativeChatRailItem[]
-  /** Prompts with a transcript slot, which the list shows. */
-  loadedItems: readonly NativeChatRailItem[]
-  /** More loaded prompts than ticks: hovering the rail lists them instead of previewing one. */
+  /** More prompts than the pane has ticks for: hovering the rail lists them instead of previewing one. */
   listMode: boolean
+  /** Ticks the list pane's height allows; longer threads are sampled down to this. */
+  maxTicks: number
   activeId: string | null
   /** Light a tick now, ahead of the scroll that is taking the reader to it. */
   onActivate: (id: string) => void
@@ -63,6 +68,7 @@ export function useNativeChatMessageRail({
 }): NativeChatMessageRailState {
   const [activeId, setActiveId] = useState<string | null>(null)
   const [wideEnough, setWideEnough] = useState(true)
+  const [maxTicks, setMaxTicks] = useState(NATIVE_CHAT_RAIL_MAX_TICKS)
 
   const previousItemsRef = useRef<readonly NativeChatRailItem[]>([])
   // Rail rows are the user's prompts, which streamed reply text never changes.
@@ -99,7 +105,7 @@ export function useNativeChatMessageRail({
       const top = element.scrollTop
       const slotIndex = previousItemsRef.current.find((item) => item.id === clicked.id)?.slotIndex
       const row = virtualItemsRef.current.find((item) => item.index === slotIndex)
-      if (row && row.end > top && row.start < top + element.clientHeight) {
+      if (row && row.end > top && row.start < top + nativeChatReadableViewportHeight(element)) {
         if (clicked.offset == null) {
           clicked.offset = row.start - top
         }
@@ -157,18 +163,26 @@ export function useNativeChatMessageRail({
     }
   }, [items, readActiveId])
 
-  // Measure before paint because rail-dependent padding would otherwise shift transcript text.
+  // CSS @container owns transcript horizontal padding; measure only sizes the rail overlay.
   useLayoutEffect(() => {
     const element = scrollRef.current
     if (!element || typeof ResizeObserver === 'undefined') {
       return
     }
+    const readable = nativeChatReadableViewport(element) ?? element
     const measure = (): void => {
+      if (element.clientWidth <= 0 || readable.clientHeight <= 0) {
+        return
+      }
       setWideEnough(element.clientWidth >= NATIVE_CHAT_RAIL_MIN_WIDTH_PX)
+      setMaxTicks(nativeChatRailTickCapacity(readable.clientHeight))
     }
     measure()
     const observer = new ResizeObserver(() => flushSync(measure))
     observer.observe(element)
+    if (readable !== element) {
+      observer.observe(readable)
+    }
     return () => observer.disconnect()
   }, [scrollRef])
 
@@ -201,8 +215,8 @@ export function useNativeChatMessageRail({
   return useMemo(
     () => ({
       items,
-      loadedItems,
-      listMode: loadedItems.length > NATIVE_CHAT_RAIL_MAX_TICKS,
+      listMode: items.length > maxTicks,
+      maxTicks,
       activeId,
       onActivate,
       visible: wideEnough && items.length > 0,
@@ -212,6 +226,6 @@ export function useNativeChatMessageRail({
       focusId,
       onFocusItem: setFocusId
     }),
-    [items, loadedItems, activeId, onActivate, wideEnough, previewId, previewReply, focusId]
+    [items, activeId, onActivate, wideEnough, maxTicks, previewId, previewReply, focusId]
   )
 }

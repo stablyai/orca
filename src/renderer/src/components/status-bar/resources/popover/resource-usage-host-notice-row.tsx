@@ -6,7 +6,8 @@ import {
   CPU_COLUMN_CLS,
   MEM_COLUMN_CLS,
   METRIC_COLUMNS_CLS,
-  ROW_TRAILING_GUTTER_CLS
+  RESOURCE_ROW_CLS,
+  ResourceRowLead
 } from './resource-usage-metrics'
 
 // Stripes read as "unknown"; an empty or zero cell would read as idle.
@@ -24,9 +25,11 @@ export function HostNoticeRow({
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <div className="flex items-center gap-2 border-b border-border/50 px-3 py-2" tabIndex={0}>
-          <span className="min-w-0 flex-1 truncate text-xs font-medium">{notice.hostLabel}</span>
-          <div className={cn(METRIC_COLUMNS_CLS, 'text-xs text-muted-foreground/50')}>
+        <div className={RESOURCE_ROW_CLS} tabIndex={0}>
+          <ResourceRowLead level={0}>
+            <span className="min-w-0 flex-1 truncate font-medium">{notice.hostLabel}</span>
+          </ResourceRowLead>
+          <div className={cn(METRIC_COLUMNS_CLS, 'text-muted-foreground')}>
             <span className={CPU_COLUMN_CLS}>—</span>
             <span className={cn(MEM_COLUMN_CLS, 'flex justify-end')}>
               <span
@@ -36,7 +39,6 @@ export function HostNoticeRow({
               />
             </span>
           </div>
-          <span className={ROW_TRAILING_GUTTER_CLS} aria-hidden />
           <span className="sr-only">{notice.reason}</span>
         </div>
       </TooltipTrigger>

@@ -11,6 +11,9 @@ vi.mock('../../routing/input-ownership/remote-cli-page-admission', () => ({
 
 // Real agent-browser 0.39.4 `snapshot --delta` replies.
 const UNCHANGED = { snapshot: { kind: 'unchanged', baseRevision: 1, revision: 2 } }
+const FULL = {
+  snapshot: { kind: 'full', revision: 1, tree: '- StaticText "client secret GOCSPX-x"' }
+}
 
 function fakeGuest(url = 'http://127.0.0.1/login.html', title = 'Login') {
   const guest = Object.assign(new EventEmitter(), {
@@ -70,5 +73,31 @@ describe('runWithActionEffects', () => {
       url: 'https://kagi.com/search?q=one',
       title: 'https://kagi.com/search?q=one'
     })
+  })
+
+  it('keeps a clipped page title from splitting a surrogate pair', async () => {
+    const guest = fakeGuest()
+    const { host } = fakeHost(guest, [UNCHANGED, UNCHANGED])
+    // A page title at the 300-unit clip: the emoji's high surrogate would be the last unit kept.
+    const result = await runWithActionEffects(host, async () => {
+      guest.title = `${'a'.repeat(299)}\u{1F600}tail`
+      return { clicked: 'link' }
+    })
+    expect(readBrowserActionEffects(result)).toMatchObject({ title: `${'a'.repeat(299)}…` })
+  })
+
+  it('returns no page text when the page became withheld while its read was under way', async () => {
+    const guest = fakeGuest()
+    const { host } = fakeHost(guest, [FULL], true)
+    let withheld = false
+    host.withholdsPageText = () => withheld
+    host.snapshotDelta = async () => {
+      withheld = true
+      return FULL
+    }
+    const result = await runWithActionEffects(host, async () => ({ clicked: 'create' }))
+    expect(readBrowserActionEffects(result)?.page).toBeUndefined()
+    expect(JSON.stringify(result)).not.toContain('client secret')
+    expect(host.forgetDeltaBaseline).toHaveBeenCalled()
   })
 })

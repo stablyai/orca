@@ -1,7 +1,7 @@
-// #49868: the journal looks up each close it writes by its item and close time. Guards that lookup:
-// it seeks the close by index, so the events SQLite tests stay the same however many came after it.
-// The tally is a SQL function SQLite calls for each event it tests as the close, on a database the
-// test opens itself over a file the store set up.
+// #49868: the journal looks up each close it writes by its item and close time; a close reads whom
+// its item was added for from the item's first event. Guards both lookups: each seeks by index, so
+// the events SQLite tests stay the same however many came after. Each tally is a SQL function SQLite
+// calls for each event it tests, on a database the test opens itself over a file the store set up.
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -18,7 +18,7 @@ afterEach(() => {
   }
 })
 
-it('tests the same events to find a close however many events came after it', () => {
+it('tests the same events to find a close, and whom its item was for, however many came after', () => {
   const lookup = (after: number) => {
     const directory = mkdtempSync(join(tmpdir(), 'bot-items-closes-'))
     directories.push(directory)
@@ -28,10 +28,18 @@ it('tests the same events to find a close however many events came after it', ()
     // Thousands of one-event writes: no disk sync each, or slow disks time the test out.
     db.pragma('synchronous = OFF')
     let tested = 0
+    let madeTested = 0
     db.function('tested', () => ((tested += 1), 1))
+    db.function('made_tested', () => ((madeTested += 1), 1))
     const prepare = db.prepare.bind(db)
     const status = "kind = 'status'"
-    db.prepare = (sql: string) => prepare(sql.replaceAll(status, `tested() AND ${status}`))
+    const made = "kind = 'made'"
+    db.prepare = (sql: string) =>
+      prepare(
+        sql
+          .replaceAll(status, `tested() AND ${status}`)
+          .replaceAll(made, `made_tested() AND ${made}`)
+      )
     const store = new BotItemsStore(db, false)
     try {
       let at = 1_000
@@ -42,7 +50,8 @@ it('tests the same events to find a close however many events came after it', ()
           source: { kind: 'home', title: null },
           title: 'Ship it',
           status: 'working',
-          links: []
+          links: [],
+          actsFor: [{ kind: 'owner' }]
         },
         HOME,
         at++
@@ -53,13 +62,18 @@ it('tests the same events to find a close however many events came after it', ()
         store.comment(uid, 'More', HOME, [], at++)
       }
       tested = 0
-      return { found: store.closes([{ uid, closedAt }])[uid]?.actsFor, tested }
+      madeTested = 0
+      const found = store.closes([{ uid, closedAt }])[uid]?.actsFor
+      return { found, tested, madeFor: store.madeActsFor(uid), madeTested }
     } finally {
       store.dispose()
     }
   }
-  expect([lookup(300), lookup(3_000)]).toEqual([
-    { found: [{ kind: 'owner' }], tested: 1 },
-    { found: [{ kind: 'owner' }], tested: 1 }
-  ])
+  const flat = {
+    found: [{ kind: 'owner' }],
+    tested: 1,
+    madeFor: [{ kind: 'owner' }],
+    madeTested: 1
+  }
+  expect([lookup(300), lookup(3_000)]).toEqual([flat, flat])
 })

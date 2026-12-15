@@ -9,6 +9,7 @@ import { hostStackHostRoute } from '../../navigation/host-stack-navigation'
 import { useRouteHandoff } from '../../navigation/route-handoff'
 import { openExternalLink } from '../../platform/external-links/external-link'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 // Catch-all routes have no renderer on either side; show an escape screen instead of Expo’s unusable sitemap.
 // Replace this dead end via route handoff so page navigation reaches the shell. Encode host ids with hostStackHostRoute; missing ids return to app root because /h/ has no child screen.
 export function PageRouteUnavailableScreen({
@@ -48,7 +49,20 @@ export function PageRouteUnavailableScreen({
           }
           action={back}
         />
+      ) : Platform.OS === 'web' ? (
+        // The page is the computer's own build, so the computer is the side without this screen.
+        <HostUpdateNotice
+          variant="screen"
+          hostId={hostId}
+          {...(host ? { hostName: host } : {})}
+          feature={t(
+            'webShell.pageRouteUnavailable.updateFeature',
+            'This screen needs a newer version.'
+          )}
+          recheck={back}
+        />
       ) : (
+        // The app's route with no screen on either side: the phone or the computer may be behind.
         <MobileStateView
           icon={CircleAlert}
           title={t('webShell.pageRouteUnavailable.updateTitle', 'Update Orca')}
@@ -64,14 +78,8 @@ export function PageRouteUnavailableScreen({
                   'This screen needs a newer Orca.'
                 )
           }
-          // A page can't tell which store installed the app (Play forbids the others), so only the
-          // shell offers its link.
-          {...(Platform.OS === 'web'
-            ? { action: back }
-            : {
-                action: { label: update.label, onPress: () => openExternalLink(update.url) },
-                secondaryAction: back
-              })}
+          action={{ label: update.label, onPress: () => openExternalLink(update.url) }}
+          secondaryAction={back}
         />
       )}
     </View>

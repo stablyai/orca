@@ -39,12 +39,13 @@ export const BOT_SHARE_METHODS = [
   defineMethod({
     name: 'bots.share.prepare',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotSharePrepare,
     handler: async (
       { botId, setupNote, last, localOnly, skillsSession, reuseSkills, ...selection },
       context
     ) =>
-      context.runtime.botShares().prepare(authorizedBot(context, botId), selection, {
+      (await context.runtime.botShares()).prepare(authorizedBot(context, botId), selection, {
         setupNote,
         last,
         localOnly,
@@ -55,10 +56,11 @@ export const BOT_SHARE_METHODS = [
   defineMethod({
     name: 'bots.share.publish',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotSharePublish,
     handler: async ({ botId, candidateId, setupNote = '', link }, context) => {
       const bot = authorizedBot(context, botId)
-      const shares = context.runtime.botShares()
+      const shares = await context.runtime.botShares()
       return link
         ? shares.update(bot, candidateId, setupNote, link)
         : shares.publish(bot, candidateId, setupNote)
@@ -67,30 +69,33 @@ export const BOT_SHARE_METHODS = [
   defineMethod({
     name: 'bots.share.view',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotSharePartView,
     handler: async ({ botId, candidateId, part }, context) => ({
-      files: await context.runtime
-        .botShares()
-        .view(authorizedBot(context, botId), candidateId, part)
+      files: await (
+        await context.runtime.botShares()
+      ).view(authorizedBot(context, botId), candidateId, part)
     })
   }),
   defineMethod({
     name: 'bots.share.stop',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotShareStop,
     handler: async ({ shareId, botId }, context) => {
       assertTrustedCaller(context)
-      return context.runtime.botShares().stop(shareId, botId)
+      return (await context.runtime.botShares()).stop(shareId, botId)
     }
   }),
   defineMethod({
     name: 'bots.share.status',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotShareStatusParams,
     // Every live bot link the owner has; botShareStatusOf reads one bot's from it.
     handler: async ({ botId }, context) => {
       assertTrustedCaller(context)
-      return context.runtime.botShares().list(context.runtime.bots.list(), botId)
+      return (await context.runtime.botShares()).list(context.runtime.bots.list(), botId)
     }
   })
 ]

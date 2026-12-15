@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import { translate } from '@/i18n/i18n'
 import { OSC52_CLIPBOARD_SETTING_ID } from './osc52-clipboard-setting-anchor'
+import { appStoreActions } from '@/store/actions'
 
 /** Whether the migrating launch should tell the user their OSC 52 opt-out was overridden. */
 export function shouldShowOsc52ClipboardDefaultOnNotice(input: {
@@ -15,7 +16,7 @@ export function shouldShowOsc52ClipboardDefaultOnNotice(input: {
 
 export function useOsc52ClipboardDefaultOnNotice(persistedUIReady: boolean): void {
   const noticePending = useAppStore((s) => s.osc52ClipboardDefaultOnNoticePending)
-  const clearNotice = useAppStore((s) => s.clearOsc52ClipboardDefaultOnNotice)
+  const clearNotice = appStoreActions.clearOsc52ClipboardDefaultOnNotice
 
   useEffect(() => {
     if (!shouldShowOsc52ClipboardDefaultOnNotice({ persistedUIReady, noticePending })) {

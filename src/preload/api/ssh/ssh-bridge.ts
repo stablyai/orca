@@ -35,6 +35,9 @@ export const sshApi = {
   removeTarget: (args: { id: string }): Promise<void> =>
     ipcRenderer.invoke('ssh:removeTarget', args),
 
+  checkRemoveTarget: (args: { id: string }): Promise<void> =>
+    ipcRenderer.invoke('ssh:checkRemoveTarget', args),
+
   importConfig: (args?: { reAdopt?: boolean }): Promise<SshConfigImportResult> =>
     ipcRenderer.invoke('ssh:importConfig', args),
 
@@ -110,6 +113,7 @@ export const sshApi = {
   ensurePortForward: (args: {
     targetId: string
     remotePort: number
+    remoteHost?: string
   }): Promise<{ entry: PortForwardEntry; created: boolean }> =>
     ipcRenderer.invoke('ssh:ensurePortForward', args),
 
