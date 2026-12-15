@@ -17,6 +17,8 @@ export const SETUP_RUNNER_PATH_ENV_KEYS = [
   'ORCA_WORKTREE_PATH',
   'CONDUCTOR_ROOT_PATH',
   'CONDUCTOR_WORKSPACE_PATH',
+  'SUPERSET_ROOT_PATH',
+  'SUPERSET_WORKSPACE_PATH',
   'GHOSTX_ROOT_PATH'
 ] as const
 
@@ -38,10 +40,13 @@ export function getSetupEnvVars(
     ...(identity
       ? { ORCA_WORKSPACE_ID: identity.worktreeId, ORCA_WORKTREE_ID: identity.worktreeId }
       : {}),
-    // Imported Conductor scripts read these names.
+    // Imported Conductor and Superset scripts read these names.
     CONDUCTOR_ROOT_PATH: repo.path,
     CONDUCTOR_WORKSPACE_PATH: worktreePath,
     CONDUCTOR_WORKSPACE_NAME: workspaceName,
+    SUPERSET_ROOT_PATH: repo.path,
+    SUPERSET_WORKSPACE_PATH: worktreePath,
+    SUPERSET_WORKSPACE_NAME: workspaceName,
     GHOSTX_ROOT_PATH: repo.path
   }
 }
