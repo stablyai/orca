@@ -1,9 +1,9 @@
 // Display projection for Antigravity assistant rows that echoed orchestration mail or task notices.
 import type { AgentJournalRenderItem } from '../../journal/agent-session-journal-types'
+import { unwrapAntigravityAssistantEchoText } from './antigravity-assistant-echo-unwrap'
 import { antigravityMailEchoDisplayText } from './antigravity-mail-echo-display-text'
 import { antigravityAssistantMessageText } from './antigravity-orca-context-prefix'
 import { SYSTEM_MESSAGE_OPEN } from './antigravity-task-notice-parser'
-import { unwrapAntigravityTaskNoticeEcho } from './antigravity-task-notice-unwrap'
 export function antigravityAssistantEchoDisplayText(
   item: AgentJournalRenderItem
 ): string | null | undefined {
@@ -20,18 +20,19 @@ export function antigravityAssistantEchoDisplayText(
   }
   const hasMail = first.text.includes('<USER_REQUEST>')
   const hasTaskNotice = first.text.includes(SYSTEM_MESSAGE_OPEN)
+  const hasWakeup = hasMail && first.text.includes('<quoted_room_history>')
   if (!hasMail && !hasTaskNotice) {
     return undefined
   }
   if (hasMail) {
     const mail = antigravityMailEchoDisplayText(
       item,
-      hasTaskNotice ? unwrapAntigravityTaskNoticeEcho : undefined
+      hasTaskNotice || hasWakeup ? unwrapAntigravityAssistantEchoText : undefined
     )
     if (mail !== undefined) {
       return mail
     }
   }
-  const text = hasTaskNotice ? antigravityAssistantMessageText(item) : null
-  return text === null ? undefined : unwrapAntigravityTaskNoticeEcho(text)
+  const text = hasTaskNotice || hasWakeup ? antigravityAssistantMessageText(item) : null
+  return text === null ? undefined : unwrapAntigravityAssistantEchoText(text)
 }

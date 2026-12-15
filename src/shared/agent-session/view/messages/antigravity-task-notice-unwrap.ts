@@ -248,5 +248,8 @@ export function unwrapAntigravityTaskNoticeEcho(text: string): string | null | u
   }
   return pushProseChunk(lines, pos, lines.length, kept) || hasRealProse
     ? kept.join('\n\n')
-    : spans.map((s) => s.summary).join('\n') || null
+    : spans
+        .map((s) => s.summary)
+        .filter(Boolean)
+        .join('\n') || null
 }

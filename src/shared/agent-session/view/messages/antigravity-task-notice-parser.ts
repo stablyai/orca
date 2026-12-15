@@ -19,6 +19,8 @@ const DURATION_LINE = /^Duration:[ \t]*((?:\d+(?:\.\d+)?(?:ms|us|\u00b5s|ns|[hms
 const EXIT_CODE_LINE = /^Command exited with code (-?\d+)\.?[ \t]*$/
 const TIMED_OUT_LINE = /^Command timed out\b/
 const CANCELED_LINE = /^Tool execution was canceled\.?[ \t]*$/
+const SUBAGENT_IDLE_HEAD = /^Subagent\s+[A-Za-z0-9-]+\s+has gone idle\./i
+const SUBAGENT_SENDER = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export const LOG_LINE = /^Log:[ \t]*file:\/\//
 const COMMAND_OUTPUT_LINE = /^Command output:[ \t]*$/
 const OUTPUT_PREVIEW_PREFIX = "The tool's output was truncated due to being too long."
@@ -30,6 +32,7 @@ export type TaskNoticeHeader =
   | { kind: 'task-result'; verb: TaskVerb; inlineDetail: string }
   | { kind: 'still-running'; after: string }
   | { kind: 'tasks-stopped' }
+  | { kind: 'subagent-callback' }
 export function findNonBlank(lines: string[], from: number, bound: number, step: 1 | -1): number {
   for (let i = from; step > 0 ? i < bound : i >= bound; i += step) {
     if (lines[i]!.trim()) {
@@ -111,7 +114,15 @@ export function parseTaskNoticeHeader(line: string): TaskNoticeHeader | null {
   if (stillRunning) {
     return { kind: 'still-running', after: stillRunning[1]! }
   }
-  return sender === 'system' && TASKS_STOPPED_HEAD.test(content!) ? { kind: 'tasks-stopped' } : null
+  if (sender === 'system') {
+    if (TASKS_STOPPED_HEAD.test(content!)) {
+      return { kind: 'tasks-stopped' }
+    }
+    return SUBAGENT_IDLE_HEAD.test(content!) ? { kind: 'subagent-callback' } : null
+  }
+  const header = line.slice(0, line.indexOf(' content='))
+  const subagentSender = SUBAGENT_SENDER.test(sender!) || /\bpriority=\S+/.test(header)
+  return subagentSender && !TASK_SENDER.test(sender!) ? { kind: 'subagent-callback' } : null
 }
 const makeClose = (line: number, endedWithModel = false, truncated = false, bodyEnd = line) => ({
   line,
@@ -206,6 +217,9 @@ export function summarizeTaskNotice(
   bodyEnd: number
 ): string {
   if (header.kind !== 'task-result') {
+    if (header.kind === 'subagent-callback') {
+      return ''
+    }
     return header.kind === 'still-running'
       ? `Background command is still running after ${header.after}.`
       : 'All background tasks were stopped.'
