@@ -70,7 +70,7 @@ export const readClaudeAccountUsage: SessionAccountUsageReader = async ({
   let account: AgentSessionUsageAccount
   if (id && !custom) {
     const email =
-      settings.claudeManagedAccounts.find((a) => a.id === id)?.email ||
+      settings.claudeManagedAccounts?.find((a) => a.id === id)?.email ||
       router.accountLogin(id)?.email ||
       (preparation.provenance === 'system'
         ? (await router.systemDefaultLoginAsync())?.email
@@ -102,7 +102,11 @@ export const readClaudeAccountUsage: SessionAccountUsageReader = async ({
     signal
   })
   const failure = limits.usageMetadata?.failureKind
-  if (account.kind !== 'managed' && !account.email && failure === 'missing-credentials') {
+  if (
+    (account.kind === 'system' || account.kind === 'shared') &&
+    !account.email &&
+    failure === 'missing-credentials'
+  ) {
     account = { kind: 'unknown', reason: 'signedOut' }
   }
   const fallback =
