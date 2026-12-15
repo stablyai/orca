@@ -36,6 +36,7 @@ import {
   isRuntimeEnvironmentManuallyDisconnected,
   runtimeEnvironmentManualDisconnectReason
 } from '../connectivity/runtime-environment-manual-disconnect'
+import { traceTrackedRpcCall } from '../../../observability/slow-rpc-trace'
 
 const DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS = 15_000
 
@@ -68,6 +69,32 @@ export async function callRuntimeEnvironment(
 
 /** callRuntimeEnvironment past the share's own answers; for a caller that asked them already. */
 export async function callPairedRuntimeEnvironment(
+  userDataPath: string,
+  selector: string,
+  method: string,
+  params: unknown,
+  timeoutMs?: number,
+  expectedEnvironmentPairingRevision?: number,
+  envelope?: Rpc.RuntimeOrchestrationEnvelope,
+  options?: CallOptions
+): Promise<Rpc.RuntimeRpcResponse<unknown>> {
+  return traceTrackedRpcCall(
+    { scope: 'remote', method, environmentId: selector, signals: [options?.signal] },
+    () =>
+      callPairedRuntimeEnvironmentInner(
+        userDataPath,
+        selector,
+        method,
+        params,
+        timeoutMs,
+        expectedEnvironmentPairingRevision,
+        envelope,
+        options
+      )
+  )
+}
+
+async function callPairedRuntimeEnvironmentInner(
   userDataPath: string,
   selector: string,
   method: string,

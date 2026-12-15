@@ -16,6 +16,7 @@ import {
   BROWSER_GUEST_PROTECTION_REPORT,
   type BrowserGuestDiscardProtection
 } from '../../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
+import { createBrowserGuestUnresponsiveRecorder } from '../../../../window/renderer-recovery/renderer-liveness-at-death'
 
 type ProtectionOwner = {
   generation: string | null
@@ -241,12 +242,20 @@ export function installBrowserGuestDiscardProtection(
       publish()
     }
   }
+  const guestUnresponsive = createBrowserGuestUnresponsiveRecorder(guest.id)
   const unresponsive = (): void => {
+    owner.unavailable = true
+    guestUnresponsive.onUnresponsive()
+    invalidate()
+  }
+  const gone = (): void => {
+    guestUnresponsive.reset()
     owner.unavailable = true
     invalidate()
   }
   const responsive = (): void => {
     owner.unavailable = false
+    guestUnresponsive.onResponsive()
     snapshot()
   }
   const frameCreated = (): void => publish()
@@ -261,12 +270,13 @@ export function installBrowserGuestDiscardProtection(
   guest.on('did-stop-loading', loadStopped)
   guest.on('responsive', responsive)
   guest.on('unresponsive', unresponsive)
-  guest.on('render-process-gone', unresponsive)
+  guest.on('render-process-gone', gone)
   guest.on('frame-created', frameCreated)
   guest.on('did-start-navigation', navigation)
   guest.on('did-navigate', committed)
   guest.on('did-navigate-in-page', inPageNavigation)
   return () => {
+    guestUnresponsive.reset()
     stopIdleProtection()
     if (owners.get(guest) === owner) {
       owners.delete(guest)
@@ -276,7 +286,7 @@ export function installBrowserGuestDiscardProtection(
     guest.off('did-stop-loading', loadStopped)
     guest.off('responsive', responsive)
     guest.off('unresponsive', unresponsive)
-    guest.off('render-process-gone', unresponsive)
+    guest.off('render-process-gone', gone)
     guest.off('frame-created', frameCreated)
     guest.off('did-start-navigation', navigation)
     guest.off('did-navigate', committed)

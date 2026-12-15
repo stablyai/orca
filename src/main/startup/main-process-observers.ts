@@ -42,6 +42,7 @@ import type { NativeHangTelemetry } from '../hang-watchdog/previous-native-hang-
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import { mainProcessState as state } from './main-process-state'
 import { runAfterFirstWindowShown } from './main-window/first-window-deferral'
+import { installFocusedTargetObserver } from '../diagnostics/focused-target-snapshot'
 
 const TELEMETRY_CLIENT_START_FALLBACK_MS = 15_000
 
@@ -62,6 +63,7 @@ function feedWakeSignalClock(): () => void {
 /** Main's power, presence, awake, telemetry and hang observers; core observers start in composition. */
 export function initializeMainProcessObservers(store: Store): void {
   state.unsubscribeSystemResumeBroadcast = registerSystemResumeBroadcast()
+  state.unsubscribeFocusedTargetObserver = installFocusedTargetObserver()
   if (process.platform === 'darwin') {
     state.unsubscribeWakeSignalClock = feedWakeSignalClock()
   }

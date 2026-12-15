@@ -17,6 +17,8 @@ import {
   isExpectedAgentFinishDropCause
 } from '../../../shared/agent-status/contracts/agent-finish-drop-breadcrumb'
 import { TERMINAL_WEBGL_DIAGNOSTIC_BREADCRUMB } from '../../../shared/terminal/diagnostics/terminal-webgl-diagnostics'
+import { describeFocusedTarget } from '../../diagnostics/focused-target-snapshot'
+import { describeStalledInFlightRpcCalls } from '../../observability/slow-rpc-trace'
 
 function sanitizeRendererBreadcrumbData(value: unknown): CrashReportBreadcrumbData | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -41,6 +43,28 @@ export type RendererBreadcrumbSenderMeta = {
   readonly windowKind?: WindowWriteAttribution['windowKind']
 }
 
+function enrichTraceBreadcrumbData(
+  name: string,
+  data: CrashReportBreadcrumbData | undefined
+): CrashReportBreadcrumbData | undefined {
+  if (name === RENDERER_INPUT_STALL_BREADCRUMB) {
+    const enriched = {
+      ...describeFocusedTarget(),
+      ...describeStalledInFlightRpcCalls(),
+      ...data
+    }
+    return Object.keys(enriched).length > 0 ? enriched : undefined
+  }
+  if (name === 'renderer_memory') {
+    const enriched = {
+      ...describeFocusedTarget(),
+      ...data
+    }
+    return Object.keys(enriched).length > 0 ? enriched : undefined
+  }
+  return data
+}
+
 function recordRendererBreadcrumbTrace(
   name: string,
   data: CrashReportBreadcrumbData | undefined,
@@ -55,13 +79,14 @@ function recordRendererBreadcrumbTrace(
     : sender?.webContentsId !== undefined
       ? { 'renderer.webContentsId': sender.webContentsId }
       : {}
+  const traceData = enrichTraceBreadcrumbData(name, data)
   const span = startSpan('renderer.breadcrumb', {
     attributes: {
       kind: 'crash-breadcrumb',
       'breadcrumb.name': sanitizeCrashReportString(name),
       ...(sender?.origin ? { 'breadcrumb.origin': sender.origin } : {}),
       ...windowAttributes,
-      ...(data ? { 'breadcrumb.data': data } : {})
+      ...(traceData ? { 'breadcrumb.data': traceData } : {})
     }
   })
   // Persist pre-crash context because native crashes cannot retain memory-only breadcrumbs.
@@ -73,6 +98,7 @@ const DUPLICATE_TAB_OWNER_BREADCRUMB = 'terminal_tab_id_owned_by_multiple_worktr
 const PARK_VERDICT_CHURN_BREADCRUMB = 'terminal_park_verdict_churn'
 const REACT_COMMIT_CASCADE_BREADCRUMB = 'react_commit_cascade'
 const REPLAY_GUARD_WEDGED_BREADCRUMB = 'terminal_replay_guard_wedged_release'
+const RENDERER_INPUT_STALL_BREADCRUMB = 'renderer_input_stall'
 const COALESCED_RENDERER_BREADCRUMB_NAMES = new Set([
   'renderer_error',
   'renderer_unhandled_rejection',
@@ -81,12 +107,16 @@ const COALESCED_RENDERER_BREADCRUMB_NAMES = new Set([
   PARK_VERDICT_CHURN_BREADCRUMB,
   REACT_COMMIT_CASCADE_BREADCRUMB,
   REPLAY_GUARD_WEDGED_BREADCRUMB,
+  RENDERER_INPUT_STALL_BREADCRUMB,
   AGENT_FINISH_DROPPED_BREADCRUMB,
   TERMINAL_WEBGL_DIAGNOSTIC_BREADCRUMB
 ])
 const RENDERER_BREADCRUMB_COALESCE_MS = 30_000
 // Hidden panes exhaust retries together; retain multiplicity in one slot via suppressedSinceLast.
-const NAME_ONLY_COALESCED_BREADCRUMB_NAMES = new Set(['terminal_safe_fit_retry_exhausted'])
+const NAME_ONLY_COALESCED_BREADCRUMB_NAMES = new Set([
+  'terminal_safe_fit_retry_exhausted',
+  RENDERER_INPUT_STALL_BREADCRUMB
+])
 // Coalesce the scarce ring while preserving every bounded-rate event in durable spans.
 const PER_EVENT_TRACED_COALESCED_BREADCRUMB_NAMES = new Set([REPLAY_GUARD_WEDGED_BREADCRUMB])
 

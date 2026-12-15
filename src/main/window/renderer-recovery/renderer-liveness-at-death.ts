@@ -5,6 +5,8 @@ import {
   capturePtyTreeMemoryAtIncident,
   renamePtyTreeMemoryDetails
 } from '../../crash-reporting/memory/pre-gone-pty-tree-memory'
+import { describeFocusedTarget } from '../../diagnostics/focused-target-snapshot'
+import { describeStalledInFlightRpcCalls } from '../../observability/slow-rpc-trace'
 
 /** Windows killed/exit1 cannot identify Task Manager, EDR or Orca as the cause. Retain prior hang/load state to distinguish users terminating a frozen app from unexplained external kills. */
 export type RendererLivenessAtDeath = {
@@ -104,6 +106,10 @@ export function trackRendererLivenessAtDeath(
     }
     recordCoalescedDurableCrashBreadcrumb({
       name: 'renderer_unresponsive',
+      data: {
+        ...describeFocusedTarget(),
+        ...describeStalledInFlightRpcCalls()
+      },
       coalesceKey: 'main-window-renderer-unresponsive',
       minIntervalMs: UNRESPONSIVE_CRUMB_MIN_INTERVAL_MS
     })
@@ -118,7 +124,10 @@ export function trackRendererLivenessAtDeath(
     unresponsiveSince = null
     recordCoalescedDurableCrashBreadcrumb({
       name: 'renderer_responsive',
-      data: { hungForMs },
+      data: {
+        hungForMs,
+        ...describeFocusedTarget()
+      },
       coalesceKey: 'main-window-renderer-responsive',
       minIntervalMs: UNRESPONSIVE_CRUMB_MIN_INTERVAL_MS
     })
@@ -202,5 +211,100 @@ function readWindowState(
     }
   } catch {
     return {}
+  }
+}
+
+/** Trace coalesced unresponsive/responsive transitions on secondary windows with focus and in-flight RPC context. */
+export function trackSecondaryWindowUnresponsive(
+  window: BrowserWindow,
+  windowKind: string,
+  now: () => number = Date.now
+): void {
+  const windowId = window.id
+  let unresponsiveSince: number | null = null
+
+  window.on('unresponsive', () => {
+    if (unresponsiveSince === null) {
+      unresponsiveSince = now()
+    }
+    recordCoalescedDurableCrashBreadcrumb({
+      name: 'renderer_unresponsive',
+      data: {
+        windowKind,
+        windowId,
+        ...describeFocusedTarget(),
+        ...describeStalledInFlightRpcCalls()
+      },
+      coalesceKey: `secondary-window-renderer-unresponsive:${windowId}`,
+      minIntervalMs: UNRESPONSIVE_CRUMB_MIN_INTERVAL_MS
+    })
+  })
+
+  window.on('responsive', () => {
+    if (unresponsiveSince === null) {
+      return
+    }
+    const hungForMs = now() - unresponsiveSince
+    unresponsiveSince = null
+    recordCoalescedDurableCrashBreadcrumb({
+      name: 'renderer_responsive',
+      data: {
+        windowKind,
+        windowId,
+        hungForMs,
+        ...describeFocusedTarget()
+      },
+      coalesceKey: `secondary-window-renderer-responsive:${windowId}`,
+      minIntervalMs: UNRESPONSIVE_CRUMB_MIN_INTERVAL_MS
+    })
+  })
+
+  window.webContents.on('destroyed', () => {
+    unresponsiveSince = null
+  })
+}
+
+/** Create coalesced unresponsive/responsive breadcrumb recorders for a browser guest webview. */
+export function createBrowserGuestUnresponsiveRecorder(
+  guestWebContentsId: number,
+  now: () => number = Date.now
+): { onUnresponsive: () => void; onResponsive: () => void; reset: () => void } {
+  let unresponsiveSince: number | null = null
+  return {
+    onUnresponsive: () => {
+      if (unresponsiveSince === null) {
+        unresponsiveSince = now()
+      }
+      recordCoalescedDurableCrashBreadcrumb({
+        name: 'guest_unresponsive',
+        data: {
+          guestWebContentsId,
+          ...describeFocusedTarget(),
+          ...describeStalledInFlightRpcCalls()
+        },
+        coalesceKey: `browser-guest-unresponsive:${guestWebContentsId}`,
+        minIntervalMs: UNRESPONSIVE_CRUMB_MIN_INTERVAL_MS
+      })
+    },
+    onResponsive: () => {
+      if (unresponsiveSince === null) {
+        return
+      }
+      const hungForMs = now() - unresponsiveSince
+      unresponsiveSince = null
+      recordCoalescedDurableCrashBreadcrumb({
+        name: 'guest_responsive',
+        data: {
+          guestWebContentsId,
+          hungForMs,
+          ...describeFocusedTarget()
+        },
+        coalesceKey: `browser-guest-responsive:${guestWebContentsId}`,
+        minIntervalMs: UNRESPONSIVE_CRUMB_MIN_INTERVAL_MS
+      })
+    },
+    reset: () => {
+      unresponsiveSince = null
+    }
   }
 }
