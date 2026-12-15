@@ -24,7 +24,7 @@ export function NativeChatForkAction({
       <TooltipTrigger asChild>
         <button
           type="button"
-          className="flex size-6 shrink-0 items-center justify-center rounded-md text-chat-foreground-faint transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-disabled:opacity-50"
+          className="flex size-6 shrink-0 items-center justify-center rounded-md text-chat-hint transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-disabled:opacity-50"
           aria-label={label}
           aria-description={disabledReason ?? undefined}
           aria-disabled={disabledReason !== null}

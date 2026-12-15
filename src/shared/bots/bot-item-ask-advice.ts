@@ -28,7 +28,8 @@ const TIPS: Record<BotItemAskAdviceCode, string> = {
   prose_choices: 'Give the choices as --option values after --ask, so they show as quick replies.',
   no_question: 'Lead with the question itself, ending in a question mark.',
   long_question: 'Keep the question to one line under 140 characters; put the why in --comment.',
-  long_context: 'Keep --comment to 5 short lines or a link.',
+  long_context:
+    'Keep --comment short or link to details; longer context fits in the same call with --comment-file instead.',
   jargon: 'Say in plain words what each hash or ID is, or link it instead.'
 }
 
@@ -61,6 +62,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const FUSED = /[a-z]{12}[A-Z0-9]|[a-z]{22}/
 const PIECE_SPLIT = /[/+,;:()[\]{}<>"'\u201c\u201d\u2018\u2019|=*`]+/
 const END_MARKS = /^[.!?\u2026-]+|[.!?\u2026-]+$/g
+// ASCII, full-width (Chinese, Japanese) and Arabic.
+const QUESTION_MARK = /[?\uff1f\u061f]/
 
 // "Reply A or B" in any case; the letter must be a capital or a digit, so "reply with a summary" is
 // not option A.
@@ -79,7 +82,7 @@ function hasProseChoices(words: string): boolean {
   return PROSE_CHOICES.some((pattern) => pattern.test(words)) || repliesWithOption(words)
 }
 
-const URL_END = new Set(['.', ',', ';', ':', '!', '?', ')'])
+const URL_END = new Set(['.', ',', ';', ':', '!', '?', '\uff1f', '\u061f', ')'])
 const SCHEME = /[A-Za-z0-9+.-]/
 const TARGET_STOP = /[\s()[\]]/
 
@@ -181,16 +184,13 @@ function prose(text: string): string {
   return withoutLinkTargets(withoutCode(text.slice(0, SCAN_LIMIT))).replace(/\S+/g, withoutUrl)
 }
 
+// Root, home, relative and drive paths with either separator, and UNC shares; not a lone `\`, which
+// escapes markdown.
+const PATH_START = /^(?:\/|\\\\|~[/\\]|\.{1,2}[/\\]|[A-Za-z]:[/\\])/
+
 /** A path, even wrapped in brackets or quotes: the bot pointed at it, so its ids are fine. */
 function isPath(token: string): boolean {
-  const bare = token.replace(/^[([{<"'\u201c\u2018`]+/, '')
-  return (
-    bare.startsWith('/') ||
-    bare.startsWith('~/') ||
-    bare.startsWith('./') ||
-    bare.startsWith('../') ||
-    /^[A-Za-z]:[\\/]/.test(bare)
-  )
+  return PATH_START.test(token.replace(/^[([{<"'\u201c\u2018`]+/, ''))
 }
 
 function hasHash(piece: string): boolean {
@@ -250,7 +250,7 @@ export function botItemAskAdvice({
     const context = ask.context?.trim() ?? ''
     const prompts = ask.questions.map((question) => question.prompt)
     // A question mark inside a URL or code is not the question's own.
-    if (prompts.some((prompt) => !prose(prompt).includes('?'))) {
+    if (prompts.some((prompt) => !QUESTION_MARK.test(prose(prompt)))) {
       found.add('no_question')
     }
     if (prompts.some((prompt) => prompt.length > QUESTION_LIMIT)) {
@@ -265,8 +265,13 @@ export function botItemAskAdvice({
     )
     // Each field is masked on its own, so code never pairs across two of them.
     const written = [context, ...prompts].map(prose)
-    // Choices the bot wrote into its question or context rather than as buttons.
-    if (hasProseChoices(written.join('\n'))) {
+    // Choices spelled in prose instead of buttons; once every question has options, choices named in
+    // the context are those buttons.
+    const bare = ask.questions.filter((question) => question.options.length === 0)
+    if (
+      bare.length > 0 &&
+      hasProseChoices([context, ...bare.map((q) => q.prompt)].map(prose).join('\n'))
+    ) {
       found.add('prose_choices')
     }
     words = [...written, ...options.map(prose)].join('\n')
@@ -276,7 +281,7 @@ export function botItemAskAdvice({
     if (hasProseChoices(words)) {
       found.add('prose_choices')
     }
-    if (!words.includes('?')) {
+    if (!QUESTION_MARK.test(words)) {
       found.add('no_question')
     }
     if (leadLength(text.slice(0, SCAN_LIMIT)) > LEAD_LIMIT) {
@@ -286,7 +291,10 @@ export function botItemAskAdvice({
   if (hasJargon(words)) {
     found.add('jargon')
   }
-  const codes = ORDER.filter((code) => found.has(code))
+  return adviceOf(ORDER.filter((code) => found.has(code)))
+}
+
+function adviceOf(codes: BotItemAskAdviceCode[]): BotItemAskAdvice | null {
   if (codes.length === 0) {
     return null
   }
@@ -294,4 +302,18 @@ export function botItemAskAdvice({
     codes,
     tip: `Posted. Tip: ${TIPS[codes[0]!]} Set Needs you again if you rewrite it.`
   }
+}
+
+/** A host's advice without one code, the next code's tip showing if it led; e.g. `long_context` when
+ *  the CLI read the context from --comment-file, which the host cannot tell from --comment. */
+export function botItemAskAdviceWithout<T extends { codes: string[]; tip: string }>(
+  advice: T,
+  code: BotItemAskAdviceCode
+): T | BotItemAskAdvice | null {
+  if (advice.codes[0] !== code) {
+    return advice.codes.includes(code)
+      ? { ...advice, codes: advice.codes.filter((entry) => entry !== code) }
+      : advice
+  }
+  return adviceOf(ORDER.filter((entry) => entry !== code && advice.codes.includes(entry)))
 }

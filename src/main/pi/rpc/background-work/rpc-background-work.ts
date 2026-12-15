@@ -35,13 +35,14 @@ export class PiRpcBackgroundWork {
     } else if (
       kind === 'answer' &&
       parts.length === 4 &&
-      this.probe &&
-      instance === this.instance &&
-      nonce === this.probe.nonce &&
+      instance &&
       (state === 'idle' || state === 'active')
     ) {
-      // Anything malformed or unasked-for is ignored, so it can only time out as unknown.
-      this.probe.settle(state === 'idle' ? 'idle' : 'busy')
+      this.instance ??= instance
+      if (this.probe && instance === this.instance && nonce === this.probe.nonce) {
+        // Only a matching answer for the active probe settles it; a kept answer only restores readiness.
+        this.probe.settle(state === 'idle' ? 'idle' : 'busy')
+      }
     }
     return true
   }

@@ -244,7 +244,7 @@ async function readMachineBoot(slot: ManagedOrcadSlot): Promise<MachineBoot | nu
     return null
   }
   try {
-    const lines = (await execOrcadRemote(slot, MACHINE_BOOT_COMMAND)).trim().split('\n')
+    const lines = (await execOrcadRemote(slot, ORCAD_MACHINE_BOOT_COMMAND)).trim().split('\n')
     const [bootId, hostname, machineId, bootedAt, readAt] = lines.map((line) => line.trim())
     const seconds = (value: string | undefined): number | null =>
       value && /^\d+$/.test(value) ? Number(value) : null
@@ -258,9 +258,12 @@ async function readMachineBoot(slot: ManagedOrcadSlot): Promise<MachineBoot | nu
   }
 }
 
-const MACHINE_BOOT_COMMAND =
+/** Exported for its shell test. */
+export const ORCAD_MACHINE_BOOT_COMMAND =
   '{ cat /proc/sys/kernel/random/boot_id && uname -n && cat /etc/machine-id && ' +
-  "awk '/^btime /{print $2}' /proc/stat && date +%s; } 2>/dev/null || :"
+  // Builtins: minimal distros ship no awk (#65477).
+  'while read -r orcad_key orcad_value; do if [ "$orcad_key" = btime ]; then ' +
+  'printf "%s\\n" "$orcad_value"; break; fi; done < /proc/stat && date +%s; } 2>/dev/null || :'
 
 /**
  * A served run releases orcad.lock on a clean exit. A reboot ends every run, but only a new boot of

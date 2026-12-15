@@ -10,7 +10,41 @@ import { useSourceControlActionModel } from '../review/use-action-model'
 import { useSourceControlCreatePrIntentFlows } from '../review/use-create-pr-intent-flows'
 import { useSourceControlReviewFlows } from '../review/use-review-flows'
 import { useSourceControlUpstreamStatusFetch } from '../sync/use-upstream-status-fetch'
+import { useRebaseAutoStashProbe } from '../sync/use-rebase-auto-stash-probe'
+import { useOrcaRebaseMarker } from '../sync/use-orca-rebase-marker'
+import { checksPanelDivergedTwins } from '../../checks-panel/presentation/checks-panel-empty-state'
+import { hasUpstreamPatchIdCollision } from '../../../../../../shared/git/remotes/git-upstream-status'
+import type {
+  GitConflictOperation,
+  GitUpstreamStatus
+} from '../../../../../../shared/git/status/git-status-types'
+import type { GitPushTarget } from '../../../../../../shared/worktree/types'
+import type { DivergedTwinsNextStep } from '../../../../../../shared/source-control/decisions/source-control-primary-action-decision-types'
+import type { OrcaRebaseMarker } from './worktree-operation-store'
+import { resolveSourceControlRebaseModel } from './base-rebase-state'
 import { useSourceControlPanelFoundation } from './use-panel-foundation'
+import { useChangeScopeSync } from './use-change-scope-sync'
+
+/** Whitespace twins: Pull merges both; a paused merge or rebase owns the panel instead. */
+export function resolveDivergedTwinsNextStep(args: {
+  conflictOperation: GitConflictOperation
+  remoteStatus: GitUpstreamStatus | undefined
+  orcaRebase: OrcaRebaseMarker | null
+  branchName: string
+  pushTarget: GitPushTarget | undefined
+  statusHead: string | null | undefined
+}): DivergedTwinsNextStep | undefined {
+  if (args.conflictOperation !== 'unknown' || !hasUpstreamPatchIdCollision(args.remoteStatus)) {
+    return undefined
+  }
+  // Same rule as Checks: Force Push alone only after Orca's own rebase, when it lands on the upstream.
+  const forcePushResolves =
+    checksPanelDivergedTwins(args.remoteStatus, args.orcaRebase, args.branchName, args.pushTarget)
+      ?.action === 'force_push' &&
+    // Status can observe a reset before the upstream probe catches up.
+    (!args.statusHead || args.statusHead === args.orcaRebase?.headOid)
+  return forcePushResolves ? 'force_push' : 'pull'
+}
 
 export function useSourceControlPanelModel() {
   const foundation = useSourceControlPanelFoundation()
@@ -30,7 +64,8 @@ export function useSourceControlPanelModel() {
     branchSummary,
     canUseHostedReviewPushTarget,
     clearSelection,
-    commitMessage,
+    hasCommitMessage,
+    compareBaseRef,
     conflictOperation,
     effectiveBaseRef,
     entries,
@@ -59,6 +94,10 @@ export function useSourceControlPanelModel() {
     openCommittedDiff,
     refreshActiveGitStatusAfterMutation,
     remoteStatus,
+    rebaseStop,
+    rebaseStopInspectFailure,
+    activeGitStatusHead,
+    rebaseAutoStash,
     remoteStatusForActions,
     resolveSplitTargetGroupId,
     setIsExecutingBulk,
@@ -67,18 +106,54 @@ export function useSourceControlPanelModel() {
     unresolvedConflicts,
     worktreePath
   } = foundation
+  const orcaRebaseApplies = useOrcaRebaseMarker({
+    branchName,
+    operationStore: foundation.operationStore,
+    orcaRebase: foundation.orcaRebase,
+    remoteStatus
+  })
+  const divergedTwinsNextStep = resolveDivergedTwinsNextStep({
+    conflictOperation,
+    remoteStatus: remoteStatusForActions,
+    orcaRebase: foundation.orcaRebase,
+    branchName,
+    pushTarget: activeWorktree?.pushTarget,
+    statusHead: activeGitStatusHead
+  })
+  // Twins without a proven Orca rewrite (e.g. the tip moved since) fall back to Pull.
+  const suppressPullAfterRebase = orcaRebaseApplies && divergedTwinsNextStep !== 'pull'
   const {
     handleAbortMerge,
     handleAbortRebase,
     handleCommit,
+    handleContinueRebase,
     runCompoundCommitAction,
     runRemoteAction
   } = commitFlows
   const { handleCreatePullRequest, prGenerating } = reviewFlows
 
+  const rebaseModel = resolveSourceControlRebaseModel({
+    summary: branchSummary,
+    compareBaseRef,
+    effectiveBaseRef,
+    conflictOperation,
+    unresolvedConflictCount: unresolvedConflicts.length,
+    hasTrackedChanges: grouped.staged.length > 0 || grouped.unstaged.length > 0,
+    rebaseAutoStash,
+    rebaseStop,
+    rebaseStopInspectFailure,
+    statusHead: activeGitStatusHead,
+    isBusy:
+      isCommitting ||
+      isRemoteOperationActive ||
+      isAbortingOperation ||
+      prGenerating ||
+      isCreatingPr ||
+      isCreatePrIntentInFlight
+  })
   const actionModel = useSourceControlActionModel({
     grouped,
-    commitMessage,
+    hasCommitMessage,
     unresolvedConflictCount: unresolvedConflicts.length,
     isCommitting,
     isRemoteOperationActive,
@@ -102,7 +177,10 @@ export function useSourceControlPanelModel() {
     hostedReviewReviewLabel: hostedReviewCreateCopy.reviewLabel,
     hasSuppressedGitHubPRState: suppressedGitHubPRState !== null,
     conflictOperation,
-    effectiveBaseRef
+    effectiveBaseRef,
+    rebaseMenu: rebaseModel,
+    suppressPullAfterRebase,
+    divergedTwinsNextStep
   })
   const handleRelinkSuppressedGitHubPR = useCallback(() => {
     if (!activeWorktree || !activeWorktreeId || suppressedGitHubPRState?.status !== 'matched') {
@@ -120,17 +198,24 @@ export function useSourceControlPanelModel() {
     handleAbortMerge,
     handleAbortRebase,
     handleCommit,
+    handleContinueRebase,
     handleCreatePullRequest,
     handleStageAllPrimary,
+    hostedReviewCreation: actionModel.createReviewEligibility,
     isCreatePrIntentInFlight,
     isCreatingPr,
     primaryAction: actionModel.primaryAction,
     prGenerating,
-    remoteStatus,
-    remoteStatusForActions,
     runCompoundCommitAction,
     runCreatePrIntent: createPrIntentFlows.runCreatePrIntent,
     runRemoteAction
+  })
+  useRebaseAutoStashProbe({
+    activeRepoTarget,
+    activeWorktreeId,
+    operationStore: foundation.operationStore,
+    shouldProbe: rebaseModel.shouldProbeRebaseAutoStash,
+    worktreePath
   })
   useSourceControlUpstreamStatusFetch({
     activeRepoTarget,
@@ -146,6 +231,14 @@ export function useSourceControlPanelModel() {
     worktreePath,
     activeRepoTarget,
     resolveSplitTargetGroupId
+  })
+  const retryCommitScopeFiles = useChangeScopeSync({
+    changeScope: foundation.changeScope,
+    setChangeScope: foundation.setChangeScope,
+    setCommitScopeFiles: foundation.setCommitScopeFiles,
+    gitHistoryState: foundation.gitHistoryState,
+    statusHead: foundation.activeGitStatusHead ?? null,
+    loadCommitFiles: gitHistoryCommitActions.loadCommitFiles
   })
   const noteOpening = useSourceControlNoteOpening({
     activeWorktreeId,
@@ -182,11 +275,14 @@ export function useSourceControlPanelModel() {
     ...reviewFlows,
     ...createPrIntentFlows,
     ...actionModel,
+    baseRebaseState: rebaseModel.baseRebaseState,
+    divergedTwinsNextStep,
     ...actionDispatch,
     ...gitHistoryCommitActions,
     ...noteOpening,
     ...entryMutations,
     ...discardConfirmation,
+    retryCommitScopeFiles,
     handleRelinkSuppressedGitHubPR
   }
 }

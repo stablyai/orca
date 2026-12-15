@@ -1,5 +1,4 @@
 import type { TerminalExitCause } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
-import { shutdownRoutedDegradedSession } from './daemon-routed-session-shutdown'
 import { terminateResolvedDaemonSession } from '../../server/daemon-fenced-termination'
 import type { PtyFencedTerminationRequest } from '../../../../shared/terminal/pty/lifecycle/pty-fenced-termination'
 import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
@@ -44,16 +43,12 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
     legacy: DaemonPtyAdapter[]
     fallback: IPtyProvider
     probeCurrentDaemonSpawn?: () => Promise<boolean>
+    historyPath?: string
   }) {
     this.current = opts.current
     this.legacy = opts.legacy
     this.fallback = opts.fallback
-    this.freshSpawns = new DegradedDaemonFreshSpawnRouter(
-      opts.current,
-      opts.fallback,
-      this.sessionProviders,
-      opts.probeCurrentDaemonSpawn ?? null
-    )
+    this.freshSpawns = new DegradedDaemonFreshSpawnRouter(opts, this.sessionProviders)
     this.ownerRecovery = new DegradedDaemonOwnerRecovery(
       this.allProviders(),
       this.allDaemonAdapters(),
@@ -65,6 +60,7 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
       this.unsubscribers.push(
         provider.onData((payload) => this.listeners.emitData(payload)),
         provider.onExit((payload) => {
+          this.freshSpawns.clearFallbackColdRestore(payload.id)
           this.ownerRecovery.forgetRoute(payload.id)
           this.listeners.emitExit(payload)
         })
@@ -89,7 +85,8 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
   canProvideAuthoritativeBufferSnapshot = (id: string): boolean =>
     this.freshSpawns.canProvideSnapshot(id)
 
-  spawn = (opts: PtySpawnOptions): Promise<PtySpawnResult> => this.ownerRecovery.spawn(opts)
+  spawn = async (opts: PtySpawnOptions): Promise<PtySpawnResult> =>
+    this.freshSpawns.decorateFallbackSpawn(opts, await this.ownerRecovery.spawn(opts))
 
   attach = (id: string): ReturnType<IPtyProvider['attach']> =>
     attachDaemonOwnedSession(this.providerFor(id), this.fallback, id)
@@ -114,8 +111,8 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
   providesAgentSessionOwnerListings = (ptyId: string): boolean =>
     this.ownerRecovery.getVerifiedRoute(ptyId)?.providesAgentSessionOwnerListings?.(ptyId) === true
 
-  supportsFencedTermination = (id: string): boolean =>
-    this.ownerRecovery.getVerifiedRoute(id)?.supportsFencedTermination?.(id) === true
+  supportsFencedTermination = (id: string, requireIdle?: true): boolean =>
+    this.ownerRecovery.getVerifiedRoute(id)?.supportsFencedTermination?.(id, requireIdle) === true
 
   killFenced = (request: PtyFencedTerminationRequest) =>
     terminateResolvedDaemonSession(request, () =>
@@ -147,7 +144,7 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
   }
 
   shutdown = (id: string, opts: Parameters<IPtyProvider['shutdown']>[1]) =>
-    shutdownRoutedDegradedSession(id, opts, this.providerFor(id), this.sessionProviders)
+    this.freshSpawns.shutdown(id, opts, this.providerFor(id))
 
   async sendSignal(id: string, signal: string): Promise<void> {
     await this.providerFor(id).sendSignal(id, signal)
@@ -208,8 +205,11 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
   // Foreground proof follows only an established route; other inspections keep their shipped unfenced shape.
   supportsForegroundObservation = (id: string) => this.ownerRecovery.observesForeground(id)
   inspectProcess(id: string, options?: Parameters<typeof inspectPtyProviderProcess>[2]) {
-    const forwarded = options?.foregroundOnly === true ? options : undefined
-    return this.hasPty(id)
+    const forwarded =
+      options?.foregroundOnly === true || options?.runningWorkSinceMs !== undefined
+        ? options
+        : undefined
+    return this.hasPty(id) || options?.includeUnattached === true
       ? inspectPtyProviderProcess(this.providerFor(id), id, forwarded)
       : Promise.reject(new Error('terminal_gone'))
   }
@@ -232,6 +232,10 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
     opts?: Parameters<IPtyProvider['listProcesses']>[0]
   ): Promise<PtyProcessInfo[]> {
     return this.ownerRecovery.listProcesses(opts)
+  }
+
+  hasProvenWslPty(id: string, expectedIncarnationId?: string): boolean {
+    return this.ownerRecovery.hasProvenWslPty(id, expectedIncarnationId)
   }
 
   async getDefaultShell(): Promise<string> {
@@ -280,6 +284,7 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
     this.listeners.onExit(callback)
 
   ackColdRestore(sessionId: string): void {
+    this.freshSpawns.clearFallbackColdRestore(sessionId)
     findDaemonAdapter(this.sessionProviders, this.allDaemonAdapters(), sessionId)?.ackColdRestore(
       sessionId
     )
@@ -299,6 +304,7 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
   }
 
   dispose(): void {
+    this.freshSpawns.clearAllFallbackColdRestores()
     this.disposeProviderOnly()
     for (const adapter of this.allDaemonAdapters()) {
       adapter.dispose()
@@ -347,11 +353,8 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
   }
 
   private providerFor(sessionId: string): IPtyProvider {
-    return (
-      this.sessionProviders.get(sessionId) ??
-      this.findProviderForExistingSession(sessionId) ??
-      this.fallback
-    )
+    const routed = this.sessionProviders.get(sessionId)
+    return routed ?? this.findProviderForExistingSession(sessionId) ?? this.fallback
   }
 
   private findProviderForExistingSession(sessionId: string): IPtyProvider | null {

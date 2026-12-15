@@ -13,11 +13,13 @@ import type { SshTarget } from '../../../../../shared/remote-runtime/ssh/ssh-typ
 import type { Store } from '../../../loading-store/store'
 import {
   orcadSourceFolderWorkspaceIds,
-  projectGroupBelongsToOrcadSource,
-  repoBelongsToOrcadSource
+  orcadSourceTargetIdsForFolder,
+  projectGroupBelongsToAnyOrcadSource,
+  repoBelongsToAnyOrcadSource
 } from './orcad-source-ownership'
 
-import { findOrcadMigrationSourceCutoverForTarget } from '../../cutover-journals/orcad-migration-cutover-journal'
+import { listOrcadMigrationSourceCutovers } from '../../cutover-journals/orcad-migration-cutover-journal'
+import { orderMigrationJournalChain } from '../../cutover-journals/migration-journal-directory'
 import {
   withoutWslMovedFolderWorkspaces,
   withoutWslMovedRepos
@@ -27,38 +29,54 @@ export const appUserDataPath = (): string => getAppEnvironment().getPath('userDa
 
 export type CatalogStore = Pick<Store, 'getFolderWorkspaces' | 'getProjectGroups' | 'getRepos'>
 
-/** Hide only retained committed source without later additions; in-flight or unjournaled fences leave source rows visible. */
-function isHiddenRetainedSourceTarget(
-  userDataPath: string,
-  target: Pick<SshTarget, 'id' | 'orcadFence'>
-): boolean {
-  if (!target.orcadFence || target.orcadFence.sourceChangedAt) {
-    return false
-  }
-  let head: OrcadMigrationSourceCutover | null
-  try {
-    head = findOrcadMigrationSourceCutoverForTarget(userDataPath, target.id)
-  } catch {
-    return true // An unreadable journal keeps the host fenced, and so hidden.
-  }
-  return (
-    head !== null &&
-    (head.phase === 'destination-committed' ||
-      head.phase === 'source-retired' ||
-      head.destinationEnvironmentId !== target.orcadFence.environmentId)
-  )
-}
-
-/** Delay journal reads until a host is fenced. */
+/** Delay journal reads until a host is fenced; scan the journal directory once across all fenced targets. */
 export function hiddenRetainedSourceTargetIds(
   getUserDataPath: () => string,
   targets: readonly SshTarget[]
 ): string[] {
-  return targets
-    .filter(
-      (target) => target.orcadFence && isHiddenRetainedSourceTarget(getUserDataPath(), target)
-    )
-    .map((target) => target.id)
+  const fenced = targets.filter((target) => target.orcadFence && !target.orcadFence.sourceChangedAt)
+  if (fenced.length === 0) {
+    return []
+  }
+  let cutovers: OrcadMigrationSourceCutover[]
+  try {
+    cutovers = listOrcadMigrationSourceCutovers(getUserDataPath())
+  } catch {
+    return fenced.map((target) => target.id) // An unreadable journal keeps every fenced host hidden.
+  }
+  const cutoversByTargetId = new Map<string, OrcadMigrationSourceCutover[]>()
+  for (const cutover of cutovers) {
+    const list = cutoversByTargetId.get(cutover.sshTargetId)
+    if (list) {
+      list.push(cutover)
+    } else {
+      cutoversByTargetId.set(cutover.sshTargetId, [cutover])
+    }
+  }
+  const hidden: string[] = []
+  for (const target of fenced) {
+    let head: OrcadMigrationSourceCutover | null
+    try {
+      const chain = orderMigrationJournalChain(
+        cutoversByTargetId.get(target.id) ?? [],
+        (detail) => new Error(detail),
+        `SSH target ${target.id}`
+      )
+      head = chain.at(-1) ?? null
+    } catch {
+      hidden.push(target.id)
+      continue
+    }
+    if (
+      head !== null &&
+      (head.phase === 'destination-committed' ||
+        head.phase === 'source-retired' ||
+        head.destinationEnvironmentId !== target.orcadFence!.environmentId)
+    ) {
+      hidden.push(target.id)
+    }
+  }
+  return hidden
 }
 
 /** Freeze fenced ssh: partitions: renderer saves could mutate in-flight source or strip retained rows after commit. */
@@ -77,18 +95,26 @@ export function visibleRepos(
 ): Repo[] {
   return reposShownWith(
     store.getRepos(),
-    hiddenRetainedSourceTargetIds(getUserDataPath, store.getSshTargets())
+    new Set(hiddenRetainedSourceTargetIds(getUserDataPath, store.getSshTargets()))
   )
 }
 
-function reposShownWith(allRepos: Repo[], hiddenTargets: readonly string[]): Repo[] {
+function reposShownWith(allRepos: Repo[], hiddenTargets: ReadonlySet<string>): Repo[] {
   const repos = withoutWslMovedRepos(allRepos)
-  if (hiddenTargets.length === 0) {
+  if (hiddenTargets.size === 0) {
     return repos
   }
-  return repos.filter(
-    (repo) => !hiddenTargets.some((targetId) => repoBelongsToOrcadSource(repo, targetId))
-  )
+  return repos.filter((repo) => !repoBelongsToAnyOrcadSource(repo, hiddenTargets))
+}
+
+function projectGroupsShownWith(
+  groups: ProjectGroup[],
+  hiddenTargets: ReadonlySet<string>
+): ProjectGroup[] {
+  if (hiddenTargets.size === 0) {
+    return groups
+  }
+  return groups.filter((group) => !projectGroupBelongsToAnyOrcadSource(group, hiddenTargets))
 }
 
 /** Keep local groups that merely contain host-owned projects. */
@@ -96,14 +122,8 @@ export function visibleProjectGroups(
   store: Pick<Store, 'getProjectGroups' | 'getSshTargets'>,
   getUserDataPath = appUserDataPath
 ): ProjectGroup[] {
-  const hidden = hiddenRetainedSourceTargetIds(getUserDataPath, store.getSshTargets())
-  const groups = store.getProjectGroups()
-  if (hidden.length === 0) {
-    return groups
-  }
-  return groups.filter(
-    (group) => !hidden.some((targetId) => projectGroupBelongsToOrcadSource(group, targetId))
-  )
+  const hidden = new Set(hiddenRetainedSourceTargetIds(getUserDataPath, store.getSshTargets()))
+  return projectGroupsShownWith(store.getProjectGroups(), hidden)
 }
 
 export function visibleFolderWorkspaces(
@@ -126,19 +146,44 @@ export function visibleFolderWorkspaces(
   return folderWorkspaces.filter((workspace) => !hiddenIds.has(workspace.id))
 }
 
-/** Hide setups with their source repo rows so managed server listings do not duplicate same-id setups (#30859). */
-export function visibleProjectHostSetups(
-  store: CatalogStore & Pick<Store, 'getProjectHostSetups' | 'getSshTargets'>,
+/** One listed folder by id: a keyed read that resolves only this row's host, never the whole catalog's. */
+export function visibleFolderWorkspace(
+  store: CatalogStore & Pick<Store, 'getFolderWorkspace' | 'getProjectGroup' | 'getSshTargets'>,
+  folderWorkspaceId: string,
   getUserDataPath = appUserDataPath
-): ProjectHostSetup[] {
-  const setups = store.getProjectHostSetups()
-  if (setups.length === 0) {
-    return setups
+): FolderWorkspace | null {
+  const row = store.getFolderWorkspace(folderWorkspaceId)
+  if (!row || withoutWslMovedFolderWorkspaces([row]).length === 0) {
+    return null
   }
-  const hiddenTargets = hiddenRetainedSourceTargetIds(getUserDataPath, store.getSshTargets())
-  const allRepos = store.getRepos()
-  const shownRepos = reposShownWith(allRepos, hiddenTargets)
-  if (hiddenTargets.length === 0 && shownRepos.length === allRepos.length) {
+  const fenced = store.getSshTargets().filter((target) => target.orcadFence)
+  if (fenced.length === 0) {
+    return row
+  }
+  const group = store.getProjectGroup(row.projectGroupId)
+  // Why: only legacy rows without a stamped host infer it from the whole group tree and repos.
+  const legacy = !parseExecutionHostId(row.executionHostId)
+  const owners = orcadSourceTargetIdsForFolder(
+    {
+      repos: legacy ? store.getRepos() : [],
+      projectGroups: legacy ? store.getProjectGroups() : group ? [group] : [],
+      folderWorkspaces: [row]
+    },
+    row,
+    group?.connectionId
+  )
+  // Why only owners: other fenced targets' journals can't hide this row.
+  const candidates = fenced.filter((target) => owners.includes(target.id))
+  return hiddenRetainedSourceTargetIds(getUserDataPath, candidates).length > 0 ? null : row
+}
+
+function projectHostSetupsShownWith(
+  setups: ProjectHostSetup[],
+  allRepos: Repo[],
+  shownRepos: Repo[],
+  hiddenTargets: ReadonlySet<string>
+): ProjectHostSetup[] {
+  if (setups.length === 0 || (hiddenTargets.size === 0 && shownRepos.length === allRepos.length)) {
     return setups
   }
   const rowKey = (hostId: string, repoId: string): string => `${hostId}\0${repoId}`
@@ -154,6 +199,45 @@ export function visibleProjectHostSetups(
     }
     // Repo-less placeholders have no row to follow, so the hidden host decides for them.
     const host = parseExecutionHostId(setup.hostId)
-    return !(host?.kind === 'ssh' && hiddenTargets.includes(host.targetId))
+    return !(host?.kind === 'ssh' && hiddenTargets.has(host.targetId))
   })
+}
+
+/** Hide setups with their source repo rows so managed server listings do not duplicate same-id setups (#30859). */
+export function visibleProjectHostSetups(
+  store: CatalogStore & Pick<Store, 'getProjectHostSetups' | 'getSshTargets'>,
+  getUserDataPath = appUserDataPath
+): ProjectHostSetup[] {
+  const setups = store.getProjectHostSetups()
+  if (setups.length === 0) {
+    return setups
+  }
+  const hiddenTargets = new Set(
+    hiddenRetainedSourceTargetIds(getUserDataPath, store.getSshTargets())
+  )
+  const allRepos = store.getRepos()
+  const shownRepos = reposShownWith(allRepos, hiddenTargets)
+  return projectHostSetupsShownWith(setups, allRepos, shownRepos, hiddenTargets)
+}
+
+/** Compute visible repos, groups and setups with one retained-source visibility pass. */
+export function visibleProjectCatalog(
+  store: CatalogStore & Pick<Store, 'getProjectHostSetups' | 'getSshTargets'>,
+  getUserDataPath = appUserDataPath,
+  precomputedHiddenTargets?: readonly string[]
+): { repos: Repo[]; projectGroups: ProjectGroup[]; setups: ProjectHostSetup[] } {
+  const hiddenTargets = new Set(
+    precomputedHiddenTargets ??
+      hiddenRetainedSourceTargetIds(getUserDataPath, store.getSshTargets())
+  )
+  const allRepos = store.getRepos()
+  const repos = reposShownWith(allRepos, hiddenTargets)
+  const projectGroups = projectGroupsShownWith(store.getProjectGroups(), hiddenTargets)
+  const setups = projectHostSetupsShownWith(
+    store.getProjectHostSetups(),
+    allRepos,
+    repos,
+    hiddenTargets
+  )
+  return { repos, projectGroups, setups }
 }

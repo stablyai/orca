@@ -10,6 +10,8 @@ export type SendRequestOptions = {
   /** Local assertion, after the connect wait and immediately before frame admission. */
   beforeSend?: () => void
   timeoutMs?: number
+  /** Reply timeout once connected; timeoutMs still bounds the connect wait. */
+  responseTimeoutMs?: number
   /** Include the connect wait in the caller's timeout budget. */
   budgetSpansConnect?: boolean
   /** Reject instead of replaying the request after reconnect. */

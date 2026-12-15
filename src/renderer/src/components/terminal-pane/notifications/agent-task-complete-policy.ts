@@ -10,7 +10,7 @@ export {
 export const AGENT_TASK_COMPLETE_NOTIFICATION_DETAIL_MAX_AGE_MS = 10_000
 
 type NotificationSettingsState = {
-  settings: Pick<GlobalSettings, 'notifications' | 'experimentalTerminalAttention'> | null
+  settings: Pick<GlobalSettings, 'notifications'> | null
 }
 
 export function isAgentTaskCompleteOsNotificationEnabledFromState(

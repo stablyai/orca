@@ -22,6 +22,7 @@ export async function updatePullRequestBySlug(
       error: { type: 'validation_error', message: 'Updates required.', reason: 'updates_required' }
     }
   }
+  const payload: { title?: string; body?: string; state?: string } = {}
   const patchArgs: string[] = [
     '-X',
     'PATCH',
@@ -29,36 +30,40 @@ export async function updatePullRequestBySlug(
   ]
   let fieldCount = 0
   if (args.updates.title !== undefined) {
-    patchArgs.push('--raw-field', `title=${args.updates.title}`)
+    payload.title = args.updates.title
     fieldCount++
   }
   if (args.updates.body !== undefined) {
-    patchArgs.push(
-      ...githubBodyMediaHeaders(args.updates.body),
-      '--raw-field',
-      `body=${args.updates.body}`
-    )
+    patchArgs.push(...githubBodyMediaHeaders(args.updates.body))
+    payload.body = args.updates.body
     fieldCount++
   }
   if (args.updates.state !== undefined) {
-    patchArgs.push('--raw-field', `state=${args.updates.state}`)
+    payload.state = args.updates.state
     fieldCount++
   }
   if (fieldCount === 0) {
     return { ok: true }
   }
+  patchArgs.push('-H', 'Content-Type: application/json; charset=utf-8', '--input', '-')
   const result = await runRest<{ body?: string; body_html?: string }>(
     patchArgs,
     undefined,
     'core',
-    projectGhExecOptions(args.host)
+    {
+      ...projectGhExecOptions(args.host),
+      stdin: JSON.stringify(payload)
+    }
   )
   return result.ok
     ? {
         ok: true,
         bodyImageUrls:
           args.updates.body !== undefined
-            ? githubBodyImageUrls(result.data?.body ?? args.updates.body, result.data?.body_html)
+            ? await githubBodyImageUrls(
+                result.data?.body ?? args.updates.body,
+                result.data?.body_html
+              )
             : undefined
       }
     : { ok: false, error: result.error }
