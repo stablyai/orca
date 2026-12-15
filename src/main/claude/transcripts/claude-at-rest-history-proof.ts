@@ -15,7 +15,7 @@ import { claudeTranscriptItemKeys } from './claude-transcript-item-reader'
 import { readClaudeTranscriptTail } from './claude-transcript-tail'
 import { isClaudeTranscriptFinalReply } from './claude-transcript-turn-end'
 
-type ProofConfig = {
+type Cfg = {
   cache: src.AtRestHistorySourceCache
   timeoutMs: number
   maxBytes: number
@@ -26,22 +26,21 @@ const safeId = (id: string) => id.length > 0 && id !== '.' && id !== '..' && !/[
 
 export async function proveClaudeExternalHistoryAdvance(
   { record, journal, assertCurrent, committedAt, signal: outer }: AdvanceInput,
-  { cache, timeoutMs, maxBytes, maxRecords }: ProofConfig
+  { cache, timeoutMs, maxBytes, maxRecords }: Cfg
 ): Promise<boolean> {
   const head = activeProviderContext(record).head?.handle
   const leafUuid = head ? enc.claudeProviderHandleLeafUuid(head) : undefined
-  if (
-    !Number.isFinite(committedAt) ||
-    committedAt <= 0 ||
-    record.provider !== 'claude' ||
-    !supportsClaudeStructuredLocation(record.location) ||
-    !isLegacyAgentSessionAccountHome(record.accountHome) ||
-    !head ||
-    !enc.isAgentSessionProviderHandleInNamespace(head, enc.CLAUDE_STRUCTURED_HANDLE_NAMESPACE) ||
-    !safeId(head.nativeId) ||
-    !leafUuid ||
-    pendingAgentSessionRewindFork(record.rewind, head.nativeId)?.replacesSessionId === head.nativeId
-  ) {
+  const okLoc =
+    record.provider === 'claude' &&
+    supportsClaudeStructuredLocation(record.location) &&
+    isLegacyAgentSessionAccountHome(record.accountHome)
+  const okHead =
+    head &&
+    leafUuid &&
+    safeId(head.nativeId) &&
+    enc.isAgentSessionProviderHandleInNamespace(head, enc.CLAUDE_STRUCTURED_HANDLE_NAMESPACE) &&
+    pendingAgentSessionRewindFork(record.rewind, head.nativeId)?.replacesSessionId !== head.nativeId
+  if (!Number.isFinite(committedAt) || committedAt <= 0 || !okLoc || !okHead) {
     return false
   }
   const pid = head.nativeId
@@ -51,8 +50,8 @@ export async function proveClaudeExternalHistoryAdvance(
   const cwd =
     record.launchDirectory?.trim() ||
     splitWorktreeIdForFilesystem(record.location.workspaceId)?.worktreePath
-  const cursor = journal.cursor()
-  const boundary = `${cursor.epoch}:${cursor.sequence}`
+  const cur = journal.cursor()
+  const boundary = `${cur.epoch}:${cur.sequence}`
   const identityKey = src.buildAtRestHistoryIdentityKey({
     sessionId: record.sessionId,
     runtime: `${record.location.executionHostId}:${record.location.wslDistro ?? ''}:${cwd ?? ''}`,
@@ -60,7 +59,7 @@ export async function proveClaudeExternalHistoryAdvance(
     home,
     head: `${pid}:${leafUuid}`,
     incarnation: record.currentFence,
-    epoch: cursor.epoch
+    epoch: cur.epoch
   })
   const token = cache.begin(record.sessionId, identityKey)
   try {
@@ -77,20 +76,19 @@ export async function proveClaudeExternalHistoryAdvance(
       if (probed.kind !== 'changed' && probed.kind !== 'miss') {
         return false
       }
-      let proof: src.AtRestHistoryFileProof
-      if (probed.kind === 'changed') {
-        proof = probed.proof
-      } else {
+      let proof = probed.kind === 'changed' ? probed.proof : null
+      if (!proof) {
         const res = await resolveAdmittedClaudeTranscriptPath(home, pid, cwd, signal, assertCurrent)
         const st =
           res.kind === 'found'
             ? await cache.statAdmittedFile(res.transcriptPath, signal, assertCurrent)
             : null
         if (st?.kind !== 'found') {
-          if (res.kind === 'missing' || st?.kind === 'missing') {
-            cache.recordMissing(token, { signal, assertCurrent })
-          }
-          return false
+          return (
+            (res.kind === 'missing' || st?.kind === 'missing') &&
+              cache.recordMissing(token, { signal, assertCurrent }),
+            false
+          )
         }
         proof = st.proof
       }
@@ -103,10 +101,9 @@ export async function proveClaudeExternalHistoryAdvance(
           assertCurrent
         })
       const prev = probed.previousCleanProof
-      const regressed = Boolean(prev && src.isAtRestHistoryProofRegressed(prev, proof))
-      if (regressed || (prev && proof.size <= prev.size) || proof.mtimeMs <= committedAt) {
-        save(!regressed && proof.mtimeMs <= committedAt)
-        return false
+      const reg = Boolean(prev && src.isAtRestHistoryProofRegressed(prev, proof))
+      if (reg || (prev && proof.size <= prev.size) || proof.mtimeMs <= committedAt) {
+        return (save(!reg && proof.mtimeMs <= committedAt), false)
       }
       let invalid = false
       const tail = await readClaudeTranscriptTail({
@@ -120,39 +117,25 @@ export async function proveClaudeExternalHistoryAdvance(
       })
       check()
       if (!tail || tail.rewound || !isCompleteClaudeAtRestTail(tail)) {
-        if (!invalid && !signal.aborted) {
-          save(false)
-        }
-        return false
+        return (!invalid && !signal.aborted && save(false), false)
       }
       const replies = tail.rows.filter(isClaudeTranscriptFinalReply)
       const newer = replies.filter(
         (r) => typeof r.timestamp === 'string' && Date.parse(r.timestamp) > committedAt
       )
       if (replies.length === 0 || newer.length === 0) {
-        save(replies.length === 0)
-        return false
+        return (save(replies.length === 0), false)
       }
-      const replyKeys = newer
-        .map((reply) => claudeTranscriptItemKeys(reply, pid))
-        .filter((k) => k.length > 0)
-      const allKeys = [...new Set(replyKeys.flat())]
-      if (allKeys.length === 0) {
-        save(true)
-        return false
-      }
-      const existing = new Set(
-        (await journal.reads.historyItems(allKeys, { signal }))
-          .filter((entry) => entry.item !== null || entry.removed)
-          .map((entry) => entry.key)
-      )
+      const groups = newer.map((r) => claudeTranscriptItemKeys(r, pid)).filter((k) => k.length > 0)
+      const keys = [...new Set(groups.flat())]
+      const rows = keys.length > 0 ? await journal.reads.historyItems(keys, { signal }) : []
       check()
-      if (replyKeys.some((keys) => keys.every((key) => !existing.has(key)))) {
+      const seen = new Set(rows.filter((e) => e.item !== null || e.removed).map((e) => e.key))
+      if (groups.some((g) => g.every((k) => !seen.has(k)))) {
         const re = await cache.statAdmittedFile(proof.transcriptPath, signal, assertCurrent)
         return re.kind === 'found' && src.isAtRestHistoryProofEqual(re.proof, proof)
       }
-      save(true)
-      return false
+      return (save(true), false)
     })
   } finally {
     token.finish()

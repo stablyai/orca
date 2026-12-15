@@ -97,22 +97,21 @@ export class StructuredAgentSessionConversations extends Map<
         return
       }
       if (!isDisplayOnlySentRequest(commit)) {
-        const currentSession = this.get(sessionId)
-        if (currentSession?.child) {
-          let terminalTurnAt: number | undefined
+        const live = this.get(sessionId)
+        if (live?.child) {
+          let turnAt: number | undefined
           for (const item of commit.publication?.items ?? []) {
             const turn = readAgentJournalTurn(item.body)
             if (turn && turn.state !== 'running') {
-              const at = turn.completedAt ?? 0
-              terminalTurnAt = terminalTurnAt === undefined ? at : Math.max(terminalTurnAt, at)
+              turnAt = Math.max(turnAt ?? 0, turn.completedAt ?? 0)
             }
           }
-          if (terminalTurnAt !== undefined) {
-            currentSession.lastProviderTurnCommit = {
+          if (turnAt !== undefined) {
+            live.lastProviderTurnCommit = {
               physicalCursor: journal.physicalCursor(),
-              committedAt: Math.max(this.delivery.now(), terminalTurnAt),
-              fence: currentSession.child.fence,
-              generation: currentSession.child.generation
+              committedAt: Math.max(this.delivery.now(), turnAt),
+              fence: live.child.fence,
+              generation: live.child.generation
             }
           }
         }

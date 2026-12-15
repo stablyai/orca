@@ -184,17 +184,9 @@ export function scheduleOpenStructuredAgentSessionAtRestHistory(
   const scheduler = createStructuredAgentSessionAtRestHistoryScheduler({
     logger: () => context().deps.logger,
     run: (sessionId, signal) => {
-      const { deps, sessions, runtimeState, clientDelivery, retireIdleChild } = context()
+      const c = context()
       return refreshOpenStructuredAgentSessionAtRestHistory(
-        {
-          deps,
-          sessions,
-          runtimeState,
-          clientDelivery,
-          retireIdleChild,
-          isStarting: (sid) => runtimeState.startFlights.has(sid),
-          signal
-        },
+        { ...c, isStarting: (sid) => c.runtimeState.startFlights.has(sid), signal },
         sessionId
       )
     },

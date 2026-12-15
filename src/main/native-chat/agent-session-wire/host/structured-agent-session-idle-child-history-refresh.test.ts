@@ -155,21 +155,15 @@ it('retires only the idle child under idle-stop=Never, streams external turns to
     idleMs: () => null
   })
   const sub = collectSubscriber()
-  const unsub = await rig.host.subscribe({
-    id: 'sub-live',
-    sessionId: SESSION,
-    emit: sub.emit
-  })
+  const unsub = await rig.host.subscribe({ id: 'sub-live', sessionId: SESSION, emit: sub.emit })
   try {
-    // Unchanged transcript keeps the warm child untouched.
     await runRefresh()
     expect(prove).toHaveBeenCalledTimes(1)
     expect(rig.adapter.closeSession).not.toHaveBeenCalled()
     expect(session.child).not.toBeNull()
 
-    // External advance retires ONLY the child via stopAgent, keeps journal + subscriber, and syncs.
     advance = true
-    const originalChild = session.child
+    expect(session.child).not.toBeNull()
     await runRefresh()
     expect(rig.adapter.closeSession).toHaveBeenCalledTimes(1)
     expect(session.child).toBeNull()
@@ -177,13 +171,12 @@ it('retires only the idle child under idle-stop=Never, streams external turns to
     expect(rig.store.getConversation(SESSION)?.ownerObservation.claimStatus).toBe('released')
     expect(reconcile).toHaveBeenCalledTimes(1)
     await vi.waitFor(() => expect(readerSaw(sub.events).texts).toContain('External terminal reply'))
-    expect(originalChild).not.toBeNull()
 
-    // Next send uses ordinary provider resume without automatic restart before send.
     expect(rig.adapter.acquire).toHaveBeenCalledTimes(1)
     const freshFence = rig.store.getConversation(SESSION)!.currentFence
-    const next = await rig.host.send(REST_TEST_CALLER, restTestSend('follow up', freshFence))
-    expect(next.ok).toBe(true)
+    expect((await rig.host.send(REST_TEST_CALLER, restTestSend('follow up', freshFence))).ok).toBe(
+      true
+    )
     await vi.waitFor(() => expect(rig.adapter.acquire).toHaveBeenCalledTimes(2))
     expect(rig.adapter.dispatch).toHaveBeenCalledTimes(2)
   } finally {
@@ -304,15 +297,13 @@ it('cancels retirement when a concurrent send races proof or confirmIdle, and ke
   await vi.waitFor(() => expect(rig.adapter.dispatch).toHaveBeenCalledTimes(2))
   await appendTurn('turn-2', 'completed', rig.clock.now + 900)
 
-  // Race 2: send arrives while confirmIdle is awaiting -> retirement cancelled, child stays warm.
   const confirmGate = deferred<'idle'>()
   rig.adapter.confirmIdle.mockImplementationOnce(() => confirmGate.promise)
-  const prove = vi.fn(async () => true)
   const reg = rig.host.collaboratorsForTests().deps.agents.registration('claude')!
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test mutates mock adapter hook.
   ;(
     reg.adapter as { proveExternalHistoryAdvance?: () => Promise<boolean> }
-  ).proveExternalHistoryAdvance = prove
+  ).proveExternalHistoryAdvance = vi.fn(async () => true)
   const secondRefresh = runRefresh()
   await vi.waitFor(() => expect(rig.adapter.confirmIdle).toHaveBeenCalledTimes(1))
   expect((await rig.host.send(REST_TEST_CALLER, restTestSend('race confirm', 1))).ok).toBe(true)
@@ -326,8 +317,6 @@ it('cancels retirement when a concurrent send races proof or confirmIdle, and ke
     expect(rig.host.collaboratorsForTests().runtimeState.hasDeliveryWork(SESSION)).toBe(false)
   })
   await appendTurn('turn-3', 'completed', rig.clock.now + 1_100)
-
-  // Race 3: failure proof — unproven child close leaves journal open and skips reconcile.
   rig.adapter.closeSession.mockResolvedValueOnce(false)
   await runRefresh()
   expect(rig.adapter.closeSession).toHaveBeenCalledTimes(1)

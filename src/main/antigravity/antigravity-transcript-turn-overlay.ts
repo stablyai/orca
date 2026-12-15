@@ -27,6 +27,8 @@ type TranscriptCounters = {
 export type TranscriptReadState = TranscriptCounters & {
   rawTurns: RawTurn[]
   seenRecordIds: Map<string, SeenLoc>
+  pendingSteps: Set<string>
+  tailSettled: boolean
 }
 
 /** Delta over `base` so failed or unterminated reads leave a cached checkpoint untouched. */
@@ -35,12 +37,16 @@ export type TranscriptReadOverlay = TranscriptCounters & {
   patchedTurns: Map<number, RawTurn>
   appendedTurns: RawTurn[]
   addedRecordIds: Map<string, SeenLoc>
+  pendingSteps: Set<string>
+  tailSettled: boolean
 }
 
 export function createTranscriptOverlay(base?: TranscriptReadState): TranscriptReadOverlay {
   const state: TranscriptReadState = base ?? {
     rawTurns: [],
     seenRecordIds: new Map(),
+    pendingSteps: new Set(),
+    tailSettled: false,
     retainedBytes: 0,
     heapBytes: 0,
     rawBytes: 0,
@@ -51,6 +57,8 @@ export function createTranscriptOverlay(base?: TranscriptReadState): TranscriptR
     patchedTurns: new Map(),
     appendedTurns: [],
     addedRecordIds: new Map(),
+    pendingSteps: new Set(state.pendingSteps),
+    tailSettled: state.tailSettled,
     retainedBytes: state.retainedBytes,
     heapBytes: state.heapBytes,
     rawBytes: state.rawBytes,
@@ -75,6 +83,33 @@ function mutableOverlayTurn(overlay: TranscriptReadOverlay, index: number): RawT
     patchedTurns.set(index, patched)
   }
   return patched
+}
+
+export function observeTail(
+  o: TranscriptReadOverlay,
+  r: Record<string, unknown>,
+  role?: string
+): void {
+  const k =
+    typeof r.step_index === 'number' || typeof r.step_index === 'string'
+      ? String(r.step_index)
+      : '__anon'
+  const inc = typeof r.status === 'string' && r.status !== 'DONE'
+  const tools = Array.isArray(r.tool_calls) && r.tool_calls.length > 0
+  if (role === 'user') {
+    o.pendingSteps.clear()
+  }
+  if (inc) {
+    o.pendingSteps.add(k)
+  } else {
+    o.pendingSteps.delete(k)
+  }
+  o.tailSettled =
+    role === 'user' || inc || tools
+      ? false
+      : role === 'assistant'
+        ? o.pendingSteps.size === 0
+        : o.tailSettled
 }
 
 export function recordTranscriptSystemMessage(overlay: TranscriptReadOverlay): void {
@@ -154,6 +189,8 @@ export function commitTranscriptOverlay(overlay: TranscriptReadOverlay): Transcr
       base.seenRecordIds.set(id, loc)
     }
   }
+  base.pendingSteps = overlay.pendingSteps
+  base.tailSettled = overlay.tailSettled
   base.retainedBytes = overlay.retainedBytes
   base.heapBytes = overlay.heapBytes
   base.rawBytes = overlay.rawBytes
@@ -192,3 +229,9 @@ export function materializeTranscriptTurns(
   }
   return turns
 }
+
+export const materializeResult = (o: TranscriptReadOverlay) => ({
+  ok: true as const,
+  turns: materializeTranscriptTurns(o),
+  tailSettled: o.tailSettled && o.pendingSteps.size === 0
+})

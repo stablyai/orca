@@ -36,11 +36,7 @@ export type AntigravityTranscriptSource = {
   maxMtimeMs?: number
 }
 
-export type AntigravitySourceStats = {
-  stamp: string
-  totalSize: number
-  maxMtimeMs: number
-}
+export type AntigravitySourceStats = { stamp: string; totalSize: number; maxMtimeMs: number }
 
 export type FindAntigravityTranscriptResult =
   | { kind: 'found'; source: AntigravityTranscriptSource }
@@ -126,13 +122,10 @@ export async function statAntigravitySource(
   return computeFilesStats(source.files, signal)
 }
 
-/** Recomputes a source's stamp, including verifying chunk directory membership has not changed. */
-export async function revalidateAntigravitySourceStamp(
+export const revalidateAntigravitySourceStamp = async (
   source: AntigravityTranscriptSource,
   signal: AbortSignal
-): Promise<string | null> {
-  return (await statAntigravitySource(source, signal))?.stamp ?? null
-}
+): Promise<string | null> => (await statAntigravitySource(source, signal))?.stamp ?? null
 
 async function probeLogsDir(
   logs: string,

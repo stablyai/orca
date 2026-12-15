@@ -1,6 +1,7 @@
 // Read-only positive-advance proof for idle Antigravity chats before retiring a warm child.
 
 import { setImmediate } from 'node:timers/promises'
+import { BoundedMap } from '../../shared/collections/bounded-map'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { activeProviderContext } from '../../shared/agent-session/conversation-context/agent-session-provider-context'
 import type { StructuredAgentSessionExternalHistoryAdvanceInput as AdvanceInput } from '../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
@@ -8,26 +9,35 @@ import { withAtRestProofSignal } from '../native-chat/agent-session-wire/host/st
 import { isSafeAntigravityConversationId } from './antigravity-brain-paths'
 import { readAntigravityJournalView } from './antigravity-transcript-journal-view'
 import { isSourceStillCurrent } from './antigravity-transcript-reconcile'
-import * as cache from './antigravity-transcript-reconcile-cache'
 import * as disc from './antigravity-transcript-source-discovery'
 import * as match from './antigravity-transcript-turn-matching'
 import { readAntigravityTranscriptTurns } from './antigravity-transcript-turns'
 
-const PROOF_DEADLINE_MS = 10_000
+type Src = disc.AntigravityTranscriptSource
+type Entry = { key: string; source?: Src; stamp?: string; cleanSize?: number; expiresAt?: number }
 
-/** Read-only proof that agy's transcript gained a completed external turn strictly newer than `committedAt`. */
+const proofCache = new BoundedMap<string, Entry>({ maxEntries: 256 })
+let cacheEpoch = 0
+
+export const forgetAntigravityAdvanceProof = (id: string): void => {
+  proofCache.delete(id)
+  cacheEpoch++
+}
+
 export async function proveAntigravityExternalHistoryAdvance(
   input: AdvanceInput
 ): Promise<boolean> {
   const { record, journal, committedAt } = input
   const { head, handleChain } = activeProviderContext(record)
   const h = head?.handle
+  const okLoc =
+    record.provider === 'antigravity' &&
+    record.location.executionHostId === LOCAL_EXECUTION_HOST_ID &&
+    record.location.wslDistro === null
   if (
     !Number.isFinite(committedAt) ||
     committedAt <= 0 ||
-    record.provider !== 'antigravity' ||
-    record.location.executionHostId !== LOCAL_EXECUTION_HOST_ID ||
-    record.location.wslDistro !== null ||
+    !okLoc ||
     h?.agent !== 'antigravity' ||
     h.transport !== 'acp' ||
     !isSafeAntigravityConversationId(h.nativeId)
@@ -35,126 +45,117 @@ export async function proveAntigravityExternalHistoryAdvance(
     return false
   }
   const pid = h.nativeId
-  return withAtRestProofSignal(input.signal, PROOF_DEADLINE_MS, async (signal) => {
+  const cur = journal.cursor()
+  const key = `${pid}\0${record.currentFence}\0${cur.epoch}:${cur.sequence}`
+  const epoch = cacheEpoch
+  return withAtRestProofSignal(input.signal, 10_000, async (signal) => {
     const check = () => (signal.throwIfAborted(), input.assertCurrent?.())
-    check()
     const now = Date.now()
-    const cursor = cache.reconcileCursorKey(journal.cursor())
-    const cached = cache.getReconcileCacheEntry(record.sessionId)
-    const same = cached?.providerSessionId === pid
-    const noGrow = (sz?: number, base?: number) =>
-      cached?.outcome === 'ok' && base !== undefined && sz !== undefined && sz <= base
-    const clean = (s?: disc.AntigravityTranscriptSource) =>
-      cached
-        ? cache.matchesCleanReconcileCache(
-            record.sessionId,
-            cached,
-            journal,
-            cursor,
-            now,
-            s,
-            input.signal
-          )
-        : Promise.resolve(false)
-    if (same && cached) {
-      if (cached.outcome === 'cooldown' && !cached.source && (cached.expiresAt ?? 0) > now) {
+    const put = (e: Entry) => {
+      if (epoch !== cacheEpoch || signal.aborted || input.signal?.aborted) {
+        return
+      }
+      try {
+        input.assertCurrent?.()
+        proofCache.set(record.sessionId, e)
+      } catch {}
+    }
+    const saveSrc = (s: Src, clean: boolean, prev?: number, cd = false) =>
+      put({
+        key,
+        source: s,
+        stamp: s.stamp,
+        cleanSize: clean ? s.totalSize : prev,
+        ...(cd || !s.isTopPriority ? { expiresAt: now + 30_000 } : {})
+      })
+    const skipByStat = (s: Src, prev?: number) => {
+      const reg = prev !== undefined && (s.totalSize === undefined || s.totalSize < prev)
+      if (s.maxMtimeMs === undefined || s.maxMtimeMs <= committedAt) {
+        return (saveSrc(s, !reg, prev), true)
+      }
+      if (prev !== undefined && (s.totalSize === undefined || s.totalSize <= prev)) {
+        return (saveSrc(s, false, prev), true)
+      }
+      return false
+    }
+    check()
+    const c = proofCache.get(record.sessionId)
+    const same = c?.key === key
+    if (same && c) {
+      if (!c.source && now < (c.expiresAt ?? 0)) {
         return false
       }
-      const st =
-        cached.source && (cached.outcome === 'cooldown' || cached.source.isTopPriority)
-          ? await disc.statAntigravitySource(cached.source, signal)
-          : null
-      check()
-      if (
-        st &&
-        ((st.stamp === cached.stamp && (await clean())) ||
-          st.maxMtimeMs <= committedAt ||
-          noGrow(st.totalSize, cached.source?.totalSize))
-      ) {
-        return false
+      if (c.source && (c.source.isTopPriority || now < (c.expiresAt ?? 0))) {
+        const st = await disc.statAntigravitySource(c.source, signal)
+        check()
+        if (
+          st?.stamp === c.stamp ||
+          (st && c.source.isTopPriority && skipByStat({ ...c.source, ...st }, c.cleanSize))
+        ) {
+          return false
+        }
       }
     }
     const found = await disc.findAntigravityTranscriptSource(record, pid, signal)
     check()
     if (found.kind !== 'found') {
-      if (!input.signal?.aborted) {
-        cache.storeReconcileCooldown(
-          record.sessionId,
-          pid,
-          found.kind === 'missing' ? 'missing' : found.cacheKey,
-          cursor
-        )
-      }
-      return false
+      return (put({ key, expiresAt: now + 30_000 }), false)
     }
     const { source } = found
+    const sameSrc = same && c?.source?.cacheKey === source.cacheKey
+    const prev = sameSrc ? c.cleanSize : undefined
     if (
-      same &&
-      cached?.cacheKey === source.cacheKey &&
-      ((cached.stamp === source.stamp && (await clean(source))) ||
-        noGrow(source.totalSize, cached.source?.totalSize))
+      (sameSrc && c.stamp === source.stamp && (source.isTopPriority || now < (c.expiresAt ?? 0))) ||
+      skipByStat(source, prev)
     ) {
-      return false
-    }
-    const storeClean = async () => {
-      const b = await cache.readReconcileBoundaryKey(journal).catch(() => '')
-      if (!input.signal?.aborted && cache.reconcileCursorKey(journal.cursor()) === cursor) {
-        cache.storeReconcileSuccess(record.sessionId, pid, source, cursor, b)
-      }
-    }
-    if (source.maxMtimeMs === undefined || source.maxMtimeMs <= committedAt) {
-      await storeClean()
       return false
     }
     const hasPriorConversation =
       handleChain.some((l) => l.handle.nativeId !== pid) ||
       Boolean(record.forkedFrom || record.providerContextBoundary || record.providerHandoff)
-    const baseline = await readAntigravityJournalView({
+    const base = await readAntigravityJournalView({
       sessionId: record.sessionId,
       providerSessionId: pid,
       hasPriorConversation,
       history: journal,
       signal
-    }).catch((err: unknown) =>
-      err instanceof Error && err.message === 'stale-history' ? null : Promise.reject(err)
+    }).catch((e: unknown) =>
+      e instanceof Error && e.message === 'stale-history' ? null : Promise.reject(e)
     )
     check()
-    const read =
-      baseline && !baseline.hasActiveWork && !baseline.tooLarge
-        ? await readAntigravityTranscriptTurns({
-            source,
-            signal,
-            check,
-            yieldTurn: () => setImmediate()
-          })
-        : null
-    check()
-    if (!baseline || !read?.ok || read.turns.length === 0) {
-      return false
+    if (!base || base.hasActiveWork || base.tooLarge) {
+      return (base?.tooLarge && saveSrc(source, false, prev, true), false)
     }
-    const jTurns = match.withoutUnrecordedAntigravitySteers(baseline.journalTurns, read.turns)
+    const read = await readAntigravityTranscriptTurns({
+      source,
+      signal,
+      check,
+      yieldTurn: () => setImmediate()
+    })
+    check()
+    if (!read.ok || read.turns.length === 0) {
+      return (
+        (read.ok || read.reason !== 'file-changed') && saveSrc(source, false, prev, !read.ok), false
+      )
+    }
+    const jTurns = match.withoutUnrecordedAntigravitySteers(base.journalTurns, read.turns)
     const matched = match.findAntigravityReconcileMatchedPrefix(jTurns, read.turns)
     if (matched === jTurns.length && matched === read.turns.length) {
-      await storeClean()
-      return false
+      return (saveSrc(source, true, prev), false)
     }
     const last = read.turns.at(-1)
-    const assist = last?.assistants.at(-1)
+    const at = last?.assistants.at(-1)?.observedAt
     if (
+      !read.tailSettled ||
       matched !== jTurns.length ||
       read.turns.length <= matched ||
       !last?.hasAssistText ||
-      !assist ||
-      last.user?.incomplete ||
-      last.assistants.some((a) => a.incomplete) ||
-      typeof assist.observedAt !== 'number' ||
-      !Number.isFinite(assist.observedAt) ||
-      assist.observedAt <= committedAt
+      !(typeof at === 'number' && Number.isFinite(at) && at > committedAt)
     ) {
-      return false
+      return (saveSrc(source, false, prev), false)
     }
-    const stillCurrent = await isSourceStillCurrent(record, pid, found, signal)
+    const current = await isSourceStillCurrent(record, pid, found, signal)
     check()
-    return stillCurrent
+    return current
   })
 }

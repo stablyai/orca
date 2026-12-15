@@ -8,7 +8,6 @@ import {
   type StructuredAgentSessionIdleSweepDeps
 } from './structured-agent-session-idle-sweep'
 
-/** Stop only a confirmed-idle child via stopAgent, preserving the open journal and subscribers. */
 export async function retireIdleStructuredAgentSessionChild(
   deps: StructuredAgentSessionIdleSweepDeps,
   owesWork: (s: Session) => Promise<boolean>,
@@ -24,16 +23,8 @@ export async function retireIdleStructuredAgentSessionChild(
     ? await deps.serialize(sessionId, async () => {
         const s = deps.sessions.get(sessionId)
         const c = s?.child
-        return ok() &&
-          s &&
-          c?.phase === 'ready' &&
-          !c.close &&
-          !(await busy(s)) &&
-          ok() &&
-          s.child === c &&
-          !c.close
-          ? c
-          : null
+        const live = () => ok() && Boolean(s && c?.phase === 'ready' && !c.close && s.child === c)
+        return live() && !(await busy(s!)) && live() ? c! : null
       })
     : null
   if (!unconfirmed || !ok()) {
@@ -66,11 +57,11 @@ export async function retireIdleStructuredAgentSessionChild(
   }
   return deps.serialize(sessionId, async () => {
     const s = deps.sessions.get(sessionId)
-    if (!ok() || !s || s.child !== unconfirmed || unconfirmed.close) {
-      return false
-    }
-    const unchanged = await snapshotAfterDrain(s, unconfirmed)
-    if (!ok() || !unchanged() || (await busy(s)) || !ok() || !unchanged()) {
+    const unchanged =
+      ok() && s?.child === unconfirmed && !unconfirmed.close
+        ? await snapshotAfterDrain(s, unconfirmed)
+        : null
+    if (!s || !unchanged || !ok() || !unchanged() || (await busy(s)) || !ok() || !unchanged()) {
       return false
     }
     const reads = workReads()

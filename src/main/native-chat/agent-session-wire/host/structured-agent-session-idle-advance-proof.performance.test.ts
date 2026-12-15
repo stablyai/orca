@@ -7,7 +7,11 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createClaudeAtRestHistoryReconciler } from '../../../claude/transcripts/claude-at-rest-history'
 import * as claudeFx from '../../../claude/transcripts/claude-at-rest-history.test-fixture'
-import { proveAntigravityExternalHistoryAdvance } from '../../../antigravity/antigravity-transcript-advance-proof'
+import {
+  forgetAntigravityAdvanceProof,
+  proveAntigravityExternalHistoryAdvance
+} from '../../../antigravity/antigravity-transcript-advance-proof'
+import { reconcileAntigravityTranscriptHistory } from '../../../antigravity/antigravity-transcript-reconcile'
 import { forgetReconcileCacheEntry } from '../../../antigravity/antigravity-transcript-reconcile-cache'
 import * as agyFx from '../../../antigravity/antigravity-transcript-reconcile.test-fixture'
 import { antigravitySessionSlotDir } from '../../../antigravity/antigravity-session-store'
@@ -62,9 +66,14 @@ it('Claude proveAdvance: unchanged warm reopen = 1 stat & 0 parses; rejects dela
   expect(fsCalls).toEqual({ stat: 1, lstat: 0, readdir: 0, open: 0, readFile: 0 })
   expect(appendSpy).not.toHaveBeenCalled()
 
-  // Metadata touch (mtime > committedAt, same size): 0 opens/parses, kept warm.
+  // Metadata touch & same-size rewrite (mtime > committedAt, same size): 1 stat, 0 opens/parses.
   const future = new Date(committedAt + 10_000)
   await utimes(transcriptPath, future, future)
+  resetCounts()
+  expect(await reconciler.proveAdvance({ record: view, journal, logger, committedAt })).toBe(false)
+  expect(fsCalls).toEqual({ stat: 1, lstat: 0, readdir: 0, open: 0, readFile: 0 })
+  await claudeFx.writeClaudeRows(transcriptPath, claudeFx.BASE_CLAUDE_ROWS)
+  await utimes(transcriptPath, new Date(committedAt + 12_000), new Date(committedAt + 12_000))
   resetCounts()
   expect(await reconciler.proveAdvance({ record: view, journal, logger, committedAt })).toBe(false)
   expect(fsCalls).toEqual({ stat: 1, lstat: 0, readdir: 0, open: 0, readFile: 0 })
@@ -147,9 +156,10 @@ it('Antigravity proveAdvance: unchanged warm reopen = 1 stat & 0 parses; rejects
     step: number,
     source: string,
     type: string,
-    content: string,
+    content: string | undefined,
     sec: number,
-    status = 'DONE'
+    status = 'DONE',
+    extra: Record<string, unknown> = {}
   ) =>
     JSON.stringify({
       step_index: step,
@@ -157,15 +167,21 @@ it('Antigravity proveAdvance: unchanged warm reopen = 1 stat & 0 parses; rejects
       type,
       status,
       created_at: new Date(agyFx.TEST_NOW + sec * 1000).toISOString(),
-      content
+      ...(content !== undefined ? { content } : {}),
+      ...extra
     })
   const baseRows = [
     row(0, 'USER_EXPLICIT', 'USER_INPUT', '<USER_REQUEST>Inspect layout</USER_REQUEST>', 1),
     row(1, 'MODEL', 'PLANNER_RESPONSE', 'Looks clean.', 2)
   ]
-  await writeFile(transcript, `${baseRows.join('\n')}\n`)
-  await utimes(transcript, new Date(committedAt - 1_000), new Date(committedAt - 1_000))
+  const writeTranscript = async (rows: string[], mtimeOffsetMs: number) => {
+    await writeFile(transcript, `${rows.join('\n')}\n`)
+    const t = new Date(committedAt + mtimeOffsetMs)
+    await utimes(transcript, t, t)
+  }
+  await writeTranscript(baseRows, -1_000)
   forgetReconcileCacheEntry(sessionId)
+  forgetAntigravityAdvanceProof(sessionId)
 
   const opened = await harness.openForWrite()
   try {
@@ -178,62 +194,78 @@ it('Antigravity proveAdvance: unchanged warm reopen = 1 stat & 0 parses; rejects
         logger: harness.logger,
         committedAt: at
       })
+    const expectOneStatFalse = async () => {
+      resetCounts()
+      expect(await prove()).toBe(false)
+      expect(fsCalls).toEqual({ stat: 1, lstat: 0, readdir: 0, open: 0, readFile: 0 })
+    }
 
-    // 1st check with mtime <= committedAt: 0 opens/parses, caches clean baseline.
+    // 1st check with mtime <= committedAt: 0 opens/parses, caches clean warm proof (never poisons reconcile cache).
     resetCounts()
     expect(await prove()).toBe(false)
     expect(fsCalls.open).toBe(0)
-
-    // 2nd unchanged warm reopen: strictly 1 async stat, 0 opens/parses/writes.
-    resetCounts()
-    expect(await prove()).toBe(false)
-    expect(fsCalls).toEqual({ stat: 1, lstat: 0, readdir: 0, open: 0, readFile: 0 })
+    await expectOneStatFalse()
     expect(appendSpy).not.toHaveBeenCalled()
 
     // Metadata touch (mtime bumped, same size): 1 stat, 0 opens/parses.
     await utimes(transcript, new Date(committedAt + 10_000), new Date(committedAt + 10_000))
-    resetCounts()
-    expect(await prove()).toBe(false)
-    expect(fsCalls).toEqual({ stat: 1, lstat: 0, readdir: 0, open: 0, readFile: 0 })
+    await expectOneStatFalse()
 
-    // In-progress external turn (status RUNNING): rejected.
-    await writeFile(
-      transcript,
-      `${[
+    // In-progress external tool loop (DONE preamble with tool_calls + RUNNING tool step): rejected, repeat = 1 stat.
+    await writeTranscript(
+      [
         ...baseRows,
         row(2, 'USER_EXPLICIT', 'USER_INPUT', '<USER_REQUEST>Outside</USER_REQUEST>', 10),
-        row(3, 'MODEL', 'PLANNER_RESPONSE', 'Working...', 11, 'RUNNING')
-      ].join('\n')}\n`
+        row(3, 'MODEL', 'PLANNER_RESPONSE', 'Checking files...', 11, 'DONE', {
+          tool_calls: [{ name: 'view_file' }]
+        }),
+        row(4, 'TOOL', 'RUN_COMMAND', undefined, 12, 'RUNNING')
+      ],
+      15_000
     )
-    await utimes(transcript, new Date(committedAt + 15_000), new Date(committedAt + 15_000))
     expect(await prove()).toBe(false)
+    await expectOneStatFalse()
 
-    // Foreign/diverged prompt: rejected.
-    await writeFile(
-      transcript,
-      `${[
+    // Foreign/diverged prompt & malformed line: rejected, repeat = 1 stat.
+    await writeTranscript(
+      [
         row(0, 'USER_EXPLICIT', 'USER_INPUT', '<USER_REQUEST>Different prompt</USER_REQUEST>', 1),
         row(1, 'MODEL', 'PLANNER_RESPONSE', 'Different reply.', 2),
         row(2, 'USER_EXPLICIT', 'USER_INPUT', '<USER_REQUEST>Outside</USER_REQUEST>', 10),
         row(3, 'MODEL', 'PLANNER_RESPONSE', 'Done outside.', 11)
-      ].join('\n')}\n`
+      ],
+      20_000
     )
-    await utimes(transcript, new Date(committedAt + 20_000), new Date(committedAt + 20_000))
     expect(await prove()).toBe(false)
+    await expectOneStatFalse()
 
-    // Completed external turn strictly newer than committedAt: proven true (0 writes).
-    await writeFile(
-      transcript,
-      `${[
+    await writeTranscript([...baseRows, '{bad-json'], 22_000)
+    expect(await prove()).toBe(false)
+    await expectOneStatFalse()
+
+    // Completed external turn after tool step resolves DONE + final text reply > committedAt: proven true (0 writes),
+    // and warm proof never poisoned at-rest reconcile.
+    await writeTranscript(
+      [
         ...baseRows,
         row(2, 'USER_EXPLICIT', 'USER_INPUT', '<USER_REQUEST>Outside</USER_REQUEST>', 10),
-        row(3, 'MODEL', 'PLANNER_RESPONSE', 'Done outside.', 11)
-      ].join('\n')}\n`
+        row(3, 'MODEL', 'PLANNER_RESPONSE', 'Checking files...', 11, 'DONE', {
+          tool_calls: [{ name: 'view_file' }]
+        }),
+        row(4, 'TOOL', 'RUN_COMMAND', undefined, 12, 'DONE'),
+        row(5, 'MODEL', 'PLANNER_RESPONSE', 'Done outside.', 13, 'DONE')
+      ],
+      25_000
     )
-    await utimes(transcript, new Date(committedAt + 25_000), new Date(committedAt + 25_000))
     expect(await prove(0)).toBe(false)
     expect(await prove()).toBe(true)
     expect(appendSpy).not.toHaveBeenCalled()
+    await reconcileAntigravityTranscriptHistory({
+      record: view,
+      journal: opened,
+      logger: harness.logger
+    })
+    expect(appendSpy).toHaveBeenCalled()
   } finally {
     await opened.close()
   }
