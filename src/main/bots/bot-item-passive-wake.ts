@@ -5,28 +5,9 @@ import {
   type BotItemLinkView,
   type BotItemStatus
 } from '../../shared/bots/bot-items'
-import type SyncDatabase from '../sqlite/sync-database'
-import { BotItemError } from './bot-item-error'
 import { linkWords } from './bot-items-input'
-import {
-  integer,
-  itemColumns,
-  linkRecordOf,
-  optionalInteger,
-  statusOf,
-  text
-} from './bot-items-rows'
 import type { BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
-
-export type BotItemOwnerStatusTarget = {
-  uid: string
-  number: number
-  ownerBotId: string
-  chatId: string
-  title: string
-  status: BotItemStatus
-  questionEvent: number | null
-}
+import type { BotItemOwnerStatusTarget } from './bot-items-view-rows'
 
 export type BotItemOwnerStatusInput = {
   uids: readonly string[]
@@ -75,61 +56,6 @@ export function ownerStatusShouldWake(
     return false
   }
   return !(isWait && item.status === 'waiting')
-}
-
-/** Resolves owner-status targets in one worker call without reading descriptions or events, plus
- *  only `dispatch`/`automation` links when closing without comment. */
-export function readOwnerStatusTargets(
-  db: SyncDatabase,
-  currentSchema: boolean,
-  refs: readonly string[],
-  includeWorkLinks = false
-): { items: BotItemOwnerStatusTarget[]; workLinks: BotItemLinkRecord[] } {
-  if (refs.length === 0) {
-    return { items: [], workLinks: [] }
-  }
-  const cols = currentSchema
-    ? 'uid, number, owner_bot_id, chat_id, title, status, question_event'
-    : '*'
-  const byUid = db.prepare(`SELECT ${cols} FROM items WHERE uid = ?`)
-  const byNumber = db.prepare(`SELECT ${cols} FROM items WHERE number = ?`)
-  const items: BotItemOwnerStatusTarget[] = []
-  for (const ref of refs) {
-    const trimmed = ref.trim()
-    const numeric = /^\d+$/.test(trimmed)
-    const row = numeric ? byNumber.get(Number(trimmed)) : byUid.get(trimmed)
-    if (!row) {
-      throw new BotItemError(
-        'not_found',
-        numeric
-          ? `No item ${trimmed} on this computer. \`orca bot item list --all\` lists them.`
-          : `Item ${trimmed} was never made: a request named it, but making it failed. If it is still wanted, add it with \`orca bot item add\`.`
-      )
-    }
-    items.push({
-      uid: text(row, 'uid'),
-      number: integer(row, 'number'),
-      ownerBotId: text(row, 'owner_bot_id'),
-      chatId: text(row, 'chat_id'),
-      title: text(row, 'title'),
-      status: statusOf(row.status),
-      questionEvent: optionalInteger(row, 'question_event')
-    })
-  }
-  if (!includeWorkLinks) {
-    return { items, workLinks: [] }
-  }
-  const uids = [...new Set(items.map((item) => item.uid))]
-  const workLinks = db
-    .prepare(
-      `SELECT ${itemColumns(currentSchema).link} FROM item_links
-        WHERE item_uid IN (SELECT value FROM json_each(?))
-          AND kind IN ('dispatch', 'automation')
-        ORDER BY added_event, ref`
-    )
-    .all(JSON.stringify(uids))
-    .flatMap((row) => linkRecordOf(row) ?? [])
-  return { items, workLinks }
 }
 
 /** Whether an owner status move is a commentless close that must check linked work before staying quiet. */
