@@ -47,18 +47,25 @@ export async function detectAgentCommandsOnHost(
     const hitsByCommand = new Map<string, { dirIndex: number; candidate: string }[]>()
     const bareTokens = commands.filter((c) => !isExplicitPath(c))
     await Promise.all([
-      findCommandsOnLocalPath(bareTokens, {
-        env: localEnv,
-        cwd,
-        onCandidateHit: (dirIndex, cmd, candidate) => {
-          const list = hitsByCommand.get(cmd)
-          if (list) {
-            list.push({ dirIndex, candidate })
-          } else {
-            hitsByCommand.set(cmd, [{ dirIndex, candidate }])
-          }
-        }
-      }),
+      // Without a shim dir, bare names keep the early-exit scan; only literal paths need validation.
+      hasShimDir
+        ? findCommandsOnLocalPath(bareTokens, {
+            env: localEnv,
+            cwd,
+            onCandidateHit: (dirIndex, cmd, candidate) => {
+              const list = hitsByCommand.get(cmd)
+              if (list) {
+                list.push({ dirIndex, candidate })
+              } else {
+                hitsByCommand.set(cmd, [{ dirIndex, candidate }])
+              }
+            }
+          })
+        : findCommandsOnLocalPath(bareTokens, { env: localEnv, cwd }).then((found) => {
+            for (const cmd of found) {
+              onPathCommands.add(cmd)
+            }
+          }),
       ...commands.filter(isExplicitPath).map(async (cmd) => {
         const resolved = await resolveCommandOnLocalPath(cmd, { env: localEnv, cwd })
         if (resolved) {
