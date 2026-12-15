@@ -1,4 +1,4 @@
-import { isAbsolute, join } from 'node:path'
+import { isAbsolute, join, resolve } from 'node:path'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import {
@@ -10,7 +10,6 @@ import {
 } from '../../../../shared/agent-launch/startup/codex-profile'
 import {
   resolveStartupShell,
-  tokenizeStartupCommand,
   type AgentStartupShell
 } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { resolveLocalWindowsAgentStartupShell } from '../../../../shared/shell/launch/windows-terminal-shell'
@@ -33,25 +32,26 @@ export async function assertCodexProfileFileForLaunch(args: {
   env: Record<string, string> | undefined
   /** The shell the launch line was quoted for; Git Bash on Windows splits words as POSIX. */
   shell: AgentStartupShell
+  /** The launch's working directory, which a relative inline CODEX_HOME resolves against. */
+  cwd: string | undefined
 }): Promise<Record<string, string> | undefined> {
   // A setup sequence wraps the agent line; the line it runs afterwards names the profile.
   const command = resolveSetupAgentSequenceLaunchCommand(args.env ?? {}, args.launchCommand)
-  const tokens = command ? tokenizeStartupCommand(command, args.shell) : null
   const launchHome = args.selectedCodexHomePath ?? args.env?.CODEX_HOME ?? getSystemCodexHomePath()
-  // shortcut: a line Orca cannot tokenize names no profile it built; check it once such lines carry one.
   const checks = new Map<string, string>()
-  for (const codex of tokens?.ok ? codexCommandArgs(tokens) : []) {
-    // shortcut: an inline CODEX_HOME the shell expands, a relative one, or a Git Bash `/c/...`
-    // one is not checked; check it once Orca resolves the spawn's shell paths.
-    if (codex.codexHome === null || (codex.codexHome && !isCheckableHome(codex.codexHome))) {
+  for (const codex of command ? codexCommandArgs(command, args.shell) : []) {
+    const profiles = codexProfilesInArgs(codex.args)
+    const invalid = profiles.find((profile) => !isCodexProfileName(profile))
+    if (invalid !== undefined) {
+      throw new Error(codexProfileInvalidMessage(invalid))
+    }
+    const home =
+      codex.codexHome === undefined ? launchHome : inlineCodexHome(codex.codexHome, args.cwd)
+    if (home === null) {
       continue
     }
-    for (const profile of codexProfilesInArgs(codex.args)) {
-      if (!isCodexProfileName(profile)) {
-        throw new Error(codexProfileInvalidMessage(profile))
-      }
-      const file = join(codex.codexHome ?? launchHome, codexProfileFileName(profile))
-      checks.set(file, profile)
+    for (const profile of profiles) {
+      checks.set(join(home, codexProfileFileName(profile)), profile)
     }
   }
   const files: string[] = []
@@ -67,8 +67,21 @@ export async function assertCodexProfileFileForLaunch(args: {
     : undefined
 }
 
-function isCheckableHome(path: string): boolean {
-  return process.platform === 'win32' ? /^[A-Za-z]:[\\/]/.test(path) : isAbsolute(path)
+/** The home an inline `CODEX_HOME=` gives Codex, or null when this host cannot know it. */
+function inlineCodexHome(value: string | null, cwd: string | undefined): string | null {
+  // Codex ignores an empty CODEX_HOME and reads ~/.codex.
+  if (value === '') {
+    return getSystemCodexHomePath()
+  }
+  // shortcut: a home the shell expands, or a Git Bash `/c/...` one, is not checked; check it once
+  // Orca resolves the spawn's shell paths.
+  if (value === null || (process.platform === 'win32' && /^[\\/]/.test(value))) {
+    return null
+  }
+  if (isAbsolute(value)) {
+    return value
+  }
+  return cwd ? resolve(cwd, value) : null
 }
 
 export type CodexProfileLaunchHost = {
@@ -86,6 +99,7 @@ export async function codexProfileLaunchEnv(
     attachOnlyView?: boolean
     codexSelectionTarget: CodexAccountSelectionTarget
     shellOverride: string | undefined
+    cwd: string | undefined
     deps: { getSettings?: () => GlobalSettings | undefined }
   },
   launchCommand: string | undefined,
@@ -121,7 +135,8 @@ export async function codexProfileLaunchEnv(
     launchCommand,
     selectedCodexHomePath,
     env,
-    shell
+    shell,
+    cwd: args.cwd
   })
   return recheck ? { ...env, ...recheck } : env
 }

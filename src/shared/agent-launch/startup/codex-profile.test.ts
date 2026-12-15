@@ -3,7 +3,7 @@ import { buildAgentStartupPlan } from './tui-agent-startup'
 import { buildAgentResumeStartupPlan } from './tui-agent-resume-startup'
 import { buildSleepingAgentLaunchConfig } from '../../agent-session/lifecycle/resume/sleeping-agent-launch-config'
 import { codexCommandArgs, codexProfileNameFromFileName } from './codex-profile'
-import { tokenizeStartupCommand } from './tui-agent-startup-shell'
+import type { AgentStartupShell } from './tui-agent-startup-shell'
 
 const launch = (profile: string) =>
   buildAgentStartupPlan({
@@ -94,12 +94,28 @@ it('refuses a command override or arguments that name another profile or end Cod
   expect(plan('codex -plocal')!.launchCommand).not.toMatch(/'--profile'/)
 })
 
+const codexArgs = (line: string, shell: AgentStartupShell) =>
+  codexCommandArgs(line, shell).map((codex) => codex.args)
+
 it('keeps a profile name that a command separator is joined to', () => {
-  const profiles = (line: string) => {
-    const tokens = tokenizeStartupCommand(line, 'posix')
-    return tokens.ok ? codexCommandArgs(tokens).map((codex) => codex.args) : null
-  }
+  const profiles = (line: string) => codexArgs(line, 'posix')
   expect(profiles('codex --profile work; echo done')).toEqual([['--profile', 'work']])
   expect(profiles('codex --profile=work; echo done')).toEqual([['--profile=work']])
   expect(profiles('codex --profile work ; echo done')).toEqual([['--profile', 'work']])
+})
+
+// The shell drops a comment, so its words name no profile and its separators start no command.
+it('ends the Codex arguments at an unquoted shell comment', () => {
+  expect(codexArgs('codex # --profile missing', 'posix')).toEqual([[]])
+  expect(codexArgs('codex --profile local # ; codex --profile missing', 'posix')).toEqual([
+    ['--profile', 'local']
+  ])
+  expect(codexArgs('codex # --profile missing', 'powershell')).toEqual([[]])
+  expect(codexArgs('codex \'#\' "#x" -c x=a#b', 'posix')).toEqual([['#', '#x', '-c', 'x=a#b']])
+  // cmd has no `#` comment.
+  expect(codexArgs('codex # x', 'cmd')).toEqual([['#', 'x']])
+})
+
+it('keeps a quoted empty argument', () => {
+  expect(codexArgs("codex --profile '' work", 'posix')).toEqual([['--profile', '', 'work']])
 })
