@@ -1,3 +1,4 @@
+import type { OnboardingProgress } from '../../../../shared/orca-profiles/persisted-ui-state-types'
 import { normalizeFeatureTipIds } from '../../../../shared/feature-education/feature-tips'
 import { DEFAULT_STATUS_BAR_ITEMS } from '../../../../shared/status-bar/status-bar-defaults'
 import type { StatusBarItem } from '../../../../shared/ui-chrome/ui-chrome-types'
@@ -184,13 +185,15 @@ export class ProfilePreferences {
     return this[profilePreferencesContext].runtime.state.ui?.releaseChannelOverride
   }
 
-  getOnboardingProgress(): Pick<
-    PersistedState['ui'],
-    'onboardingSettled' | 'launchesSinceOnboardingClosed' | 'onboardingLastLaunchId'
-  > {
-    const { onboardingSettled, launchesSinceOnboardingClosed, onboardingLastLaunchId } =
-      this[profilePreferencesContext].runtime.state.ui ?? {}
-    return { onboardingSettled, launchesSinceOnboardingClosed, onboardingLastLaunchId }
+  getOnboardingProgress(): OnboardingProgress {
+    return this[profilePreferencesContext].runtime.state.ui ?? {}
+  }
+
+  saveStarNagCleanAgentRuns(runs: number): void {
+    // Main-only accounting must not broadcast the whole UI snapshot to every window.
+    const { runtime, scheduling } = this[profilePreferencesContext]
+    runtime.state.ui = { ...runtime.state.ui, starNagCleanAgentRuns: runs }
+    scheduleSave(scheduling, ['ui'])
   }
 
   getUI(): PersistedState['ui'] {

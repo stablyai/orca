@@ -84,8 +84,11 @@ export function useWorktreeCardsIntroNotice(): WorktreeCardsIntroNoticeState | n
       if (count >= 2) {
         return true
       }
-      for (const worktrees of Object.values(worktreesByRepo)) {
-        for (const wt of worktrees) {
+      for (const repoId in worktreesByRepo) {
+        if (!Object.hasOwn(worktreesByRepo, repoId)) {
+          continue
+        }
+        for (const wt of worktreesByRepo[repoId]) {
           if (!wt.isBare) {
             count += 1
             if (count >= 2) {

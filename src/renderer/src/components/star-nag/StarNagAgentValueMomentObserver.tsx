@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import type { AgentStatusChange } from '@/store/slices/agent-status/contracts/agent-status-contract'
 import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
 import { agentTurnEndedUncleanly } from '../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
+import { STAR_NAG_VALUE_MOMENT_MIN_CLEAN_RUNS } from '../../../../shared/feature-education/star-nag/star-nag-threshold'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
@@ -37,6 +38,9 @@ function countSuccessfulDoneTransitions(changes: readonly AgentStatusChange[]): 
       hasMeaningfulPrompt(entry)
     ) {
       count += 1
+      if (count >= STAR_NAG_VALUE_MOMENT_MIN_CLEAN_RUNS) {
+        break
+      }
     }
   }
   return count
@@ -77,7 +81,8 @@ async function runValueMomentCheck(
   let shouldReschedule = false
   try {
     if (!state.preparation) {
-      const preparation = await window.api.starNag.agentValueMoment()
+      const batchSize = state.unrecordedRuns
+      const preparation = await window.api.starNag.agentValueMoment(batchSize)
       if (!state.mounted) {
         return
       }
@@ -86,12 +91,9 @@ async function runValueMomentCheck(
         return
       }
       if (preparation.status === 'waiting') {
-        state.unrecordedRuns = Math.max(0, state.unrecordedRuns - 1)
-        if (state.unrecordedRuns === 0) {
-          state.pending = false
-        } else {
-          shouldReschedule = true
-        }
+        state.unrecordedRuns -= batchSize
+        state.pending = state.unrecordedRuns > 0
+        shouldReschedule = state.pending
         return
       }
       state.preparation = preparation
@@ -154,19 +156,27 @@ function scheduleValueMomentCheck(state: ValueMomentObserverState): void {
   )
 }
 
-// Secondary windows only report completions. Main elects the recorder at the time of the transition.
 export function SecondaryStarNagRunObserver(): null {
   const projection = useAppStoreKey('agentStatusByPaneKey', (status) => status.projection)
-  useEffect(
-    () =>
-      projection.subscribeTransitions((changes) => {
-        const count = countSuccessfulDoneTransitions(changes)
-        for (let i = 0; i < count; i++) {
-          void window.api.starNag.agentValueMoment().catch(console.error)
-        }
-      }),
-    [projection]
-  )
+  useEffect(() => {
+    let unsubscribe: (() => void) | undefined
+    const stopWatching = window.api.starNag.onRecorderChanged((enabled) => {
+      unsubscribe?.()
+      unsubscribe = undefined
+      if (enabled) {
+        unsubscribe = projection.subscribeTransitions((changes) => {
+          const count = countSuccessfulDoneTransitions(changes)
+          if (count > 0) {
+            void window.api.starNag.agentValueMoment(count).catch(console.error)
+          }
+        })
+      }
+    })
+    return () => {
+      stopWatching()
+      unsubscribe?.()
+    }
+  }, [projection])
   return null
 }
 

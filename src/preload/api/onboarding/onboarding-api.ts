@@ -30,6 +30,7 @@ export type StarNagApi = {
   openWeb: () => Promise<void>
   starOrca: () => Promise<boolean>
   forceShow: () => Promise<void>
-  agentValueMoment: () => Promise<StarNagAgentValueMomentResult>
+  onRecorderChanged: (callback: (enabled: boolean) => void) => () => void
+  agentValueMoment: (count: number) => Promise<StarNagAgentValueMomentResult>
   showAgentValueMoment: () => Promise<void>
 }

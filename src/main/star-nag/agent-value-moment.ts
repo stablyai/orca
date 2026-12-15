@@ -2,9 +2,7 @@ import { app } from 'electron'
 import { checkOrcaStarred } from '../github/client/fetch/orca-star'
 import type { Store } from '../persistence/loading-store/store'
 import type { StarNagPromptMode } from '../../shared/telemetry/star-nag-telemetry'
-
-// Ask only after a few clean runs, so new users have seen value before a star request.
-export const STAR_NAG_VALUE_MOMENT_MIN_CLEAN_RUNS = 3
+import { STAR_NAG_VALUE_MOMENT_MIN_CLEAN_RUNS } from '../../shared/feature-education/star-nag/star-nag-threshold'
 
 export type AgentValueMomentPreparation =
   | { status: 'ready'; mode: StarNagPromptMode }
@@ -16,6 +14,7 @@ export type AgentValueMomentPreparation =
 
 type StarNagAgentValueMomentDeps = {
   store: Store
+  onRunLimitReached: () => void
   isEvaluating: () => boolean
   setEvaluating: (value: boolean) => void
   isPromptVisible: () => boolean
@@ -33,15 +32,24 @@ export class StarNagAgentValueMoment {
     this.deps = deps
   }
 
-  recordWithoutPrompt(): void {
-    const ui = this.deps.store.getUI()
+  needsMoreRuns(): boolean {
+    const ui = this.deps.store.getOnboardingProgress()
+    return (
+      !ui.starNagCompleted &&
+      !ui.starNagAgentValueMomentAppVersion &&
+      (ui.starNagCleanAgentRuns ?? 0) < STAR_NAG_VALUE_MOMENT_MIN_CLEAN_RUNS
+    )
+  }
+
+  recordWithoutPrompt(count: number): void {
+    const ui = this.deps.store.getOnboardingProgress()
     if (!ui.starNagCompleted && !ui.starNagAgentValueMomentAppVersion) {
-      this.recordCleanRunAndCheckEligible(ui.starNagCleanAgentRuns ?? 0)
+      this.recordCleanRunAndCheckEligible(ui.starNagCleanAgentRuns ?? 0, count)
     }
   }
 
-  async prepare(): Promise<AgentValueMomentPreparation> {
-    const ui = this.deps.store.getUI()
+  async prepare(count: number): Promise<AgentValueMomentPreparation> {
+    const ui = this.deps.store.getOnboardingProgress()
     if (ui.starNagAgentValueMomentAppVersion) {
       return { status: 'skipped' }
     }
@@ -52,7 +60,7 @@ export class StarNagAgentValueMoment {
       this.consumeMoment()
       return { status: 'skipped' }
     }
-    if (!this.recordCleanRunAndCheckEligible(ui.starNagCleanAgentRuns ?? 0)) {
+    if (!this.recordCleanRunAndCheckEligible(ui.starNagCleanAgentRuns ?? 0, count)) {
       return { status: 'waiting' }
     }
     // Settlement only changes at launch. Stop observing this session without spending the ask.
@@ -67,7 +75,7 @@ export class StarNagAgentValueMoment {
     this.deps.setEvaluating(true)
     try {
       const starred = await checkOrcaStarred()
-      if (this.deps.store.getUI().starNagCompleted) {
+      if (this.deps.store.getOnboardingProgress().starNagCompleted) {
         this.consumeMoment()
         return { status: 'skipped' }
       }
@@ -93,7 +101,7 @@ export class StarNagAgentValueMoment {
     if (!mode || this.wasConsumed()) {
       return
     }
-    const ui = this.deps.store.getUI()
+    const ui = this.deps.store.getOnboardingProgress()
     if (
       ui.starNagCompleted ||
       this.deps.isCooldownActive(ui.starNagDeferredUntil) ||
@@ -106,7 +114,7 @@ export class StarNagAgentValueMoment {
       return
     }
     const delivered = this.deps.broadcastShow(mode)
-    if (delivered || this.deps.store.getUI().starNagCompleted) {
+    if (delivered || this.deps.store.getOnboardingProgress().starNagCompleted) {
       this.consumeMoment()
     }
     if (delivered) {
@@ -118,12 +126,16 @@ export class StarNagAgentValueMoment {
     this.pendingMode = null
   }
 
-  private recordCleanRunAndCheckEligible(runs: number): boolean {
+  private recordCleanRunAndCheckEligible(runs: number, count: number): boolean {
+    const next = Math.min(runs + count, STAR_NAG_VALUE_MOMENT_MIN_CLEAN_RUNS)
     if (runs < STAR_NAG_VALUE_MOMENT_MIN_CLEAN_RUNS) {
-      this.deps.store.updateUI({ starNagCleanAgentRuns: runs + 1 })
+      this.deps.store.saveStarNagCleanAgentRuns(next)
+      if (next >= STAR_NAG_VALUE_MOMENT_MIN_CLEAN_RUNS) {
+        this.deps.onRunLimitReached()
+      }
     }
     // Runs before onboarding settles still count; only the ask waits.
-    return runs + 1 >= STAR_NAG_VALUE_MOMENT_MIN_CLEAN_RUNS
+    return next >= STAR_NAG_VALUE_MOMENT_MIN_CLEAN_RUNS
   }
 
   private consumeMoment(): void {
@@ -131,6 +143,6 @@ export class StarNagAgentValueMoment {
   }
 
   private wasConsumed(): boolean {
-    return Boolean(this.deps.store.getUI().starNagAgentValueMomentAppVersion)
+    return Boolean(this.deps.store.getOnboardingProgress().starNagAgentValueMomentAppVersion)
   }
 }

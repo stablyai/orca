@@ -20,7 +20,14 @@ export const starNagApi = {
   openWeb: (): Promise<void> => ipcRenderer.invoke('star-nag:openWeb'),
   starOrca: (): Promise<boolean> => ipcRenderer.invoke('star-nag:starOrca'),
   forceShow: (): Promise<void> => ipcRenderer.invoke('star-nag:forceShow'),
-  agentValueMoment: (): Promise<StarNagAgentValueMomentResult> =>
-    ipcRenderer.invoke('star-nag:agentValueMoment'),
+  onRecorderChanged: (callback: (enabled: boolean) => void): (() => void) => {
+    const unsubscribe = subscribeToIpc('star-nag:recorderChanged', (_event, enabled: boolean) =>
+      callback(enabled)
+    )
+    void ipcRenderer.invoke('star-nag:watchRecorder').catch(console.error)
+    return unsubscribe
+  },
+  agentValueMoment: (count: number): Promise<StarNagAgentValueMomentResult> =>
+    ipcRenderer.invoke('star-nag:agentValueMoment', count),
   showAgentValueMoment: (): Promise<void> => ipcRenderer.invoke('star-nag:showAgentValueMoment')
 } satisfies PreloadApi['starNag']

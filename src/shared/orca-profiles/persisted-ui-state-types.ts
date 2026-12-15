@@ -355,3 +355,16 @@ export type PersistedUIState = {
   /** Whether this profile may receive automatic contextual tours; missing = renderer hasn't classified the profile yet. */
   contextualToursAutoEligible?: boolean
 }
+
+export type OnboardingProgress = Readonly<
+  Pick<
+    PersistedUIState,
+    | 'onboardingSettled'
+    | 'launchesSinceOnboardingClosed'
+    | 'onboardingLastLaunchId'
+    | 'starNagCleanAgentRuns'
+    | 'starNagCompleted'
+    | 'starNagAgentValueMomentAppVersion'
+    | 'starNagDeferredUntil'
+  >
+>

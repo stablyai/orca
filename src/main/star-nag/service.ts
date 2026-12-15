@@ -1,9 +1,6 @@
 import { BrowserWindow, ipcMain } from 'electron'
-import {
-  fullAppWindows,
-  isAppWindowRendererCrashed,
-  mainWindow
-} from '../window/app-window-registry'
+import { mainWindow } from '../window/app-window-registry'
+import { secondaryRunRecorder, watchSecondaryRunRecorder } from './secondary-run-recorder'
 import type { IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
 import { STAR_NAG_INITIAL_THRESHOLD } from '../../shared/feature-education/star-nag/star-nag-threshold'
 import { checkOrcaStarred } from '../github/client/fetch/orca-star'
@@ -28,6 +25,7 @@ const STAR_NAG_COOLDOWN_MS = STAR_NAG_COOLDOWN_DAYS * 24 * 60 * 60 * 1000
 
 export class StarNagService {
   private disposeStatsListener: (() => void) | null = null
+  private stopWatchingRecorder: (() => void) | null = null
   private promptVisible = false
   private evaluating = false
   private pendingForceShow = false
@@ -40,6 +38,7 @@ export class StarNagService {
   ) {
     this.agentValueMoment = new StarNagAgentValueMoment({
       store,
+      onRunLimitReached: () => this.stopRecorder(),
       isEvaluating: () => this.evaluating,
       setEvaluating: (value) => {
         this.evaluating = value
@@ -62,7 +61,13 @@ export class StarNagService {
     })
   }
 
+  private stopRecorder(): void {
+    this.stopWatchingRecorder?.()
+    this.stopWatchingRecorder = null
+  }
+
   stop(): void {
+    this.stopRecorder()
     this.disposeStatsListener?.()
     this.disposeStatsListener = null
   }
@@ -75,8 +80,17 @@ export class StarNagService {
     ipc.handle('star-nag:openWeb', () => this.openWeb())
     ipc.handle('star-nag:starOrca', () => this.starOrcaFromNag())
     ipc.handle('star-nag:forceShow', () => this.forceShow())
-    ipc.handle('star-nag:agentValueMoment', (event) =>
-      this.prepareAgentValueMoment(event.sender.id)
+    ipc.handle('star-nag:watchRecorder', (event) => {
+      if (!this.agentValueMoment.needsMoreRuns()) {
+        return
+      }
+      this.stopWatchingRecorder ??= watchSecondaryRunRecorder(() => this.stopRecorder())
+      if (secondaryRunRecorder()?.webContentsId === event.sender.id) {
+        event.sender.send('star-nag:recorderChanged', true)
+      }
+    })
+    ipc.handle('star-nag:agentValueMoment', (event, count: number = 1) =>
+      this.prepareAgentValueMoment(event.sender.id, count)
     )
     ipc.handle('star-nag:showAgentValueMoment', (event) => {
       if (event.sender.id === mainWindow()?.webContents.id) {
@@ -181,17 +195,19 @@ export class StarNagService {
     })
   }
 
-  private async prepareAgentValueMoment(senderId: number): Promise<AgentValueMomentPreparation> {
+  private async prepareAgentValueMoment(
+    senderId: number,
+    count: number
+  ): Promise<AgentValueMomentPreparation> {
+    if (!Number.isSafeInteger(count) || count < 1) {
+      return { status: 'skipped' }
+    }
     const primary = mainWindow()
     if (primary?.webContents.id === senderId) {
-      return this.agentValueMoment.prepare()
+      return this.agentValueMoment.prepare(count)
     }
-    // All full windows see the same transitions. Elect one recorder while the primary is closed.
-    if (!primary) {
-      const recorder = fullAppWindows().find((entry) => !isAppWindowRendererCrashed(entry))
-      if (recorder?.webContentsId === senderId) {
-        this.agentValueMoment.recordWithoutPrompt()
-      }
+    if (secondaryRunRecorder()?.webContentsId === senderId) {
+      this.agentValueMoment.recordWithoutPrompt(count)
     }
     return { status: 'skipped' }
   }
@@ -284,6 +300,7 @@ export class StarNagService {
   private markCompleted(): void {
     this.store.updateUI({ starNagCompleted: true, starNagDeferredUntil: null })
     this.pendingForceShow = false
+    this.stopRecorder()
     this.agentValueMoment.clear()
     this.clearPrompt()
   }
