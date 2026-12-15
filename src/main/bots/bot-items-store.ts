@@ -4,6 +4,7 @@ import SyncDatabase from '../sqlite/sync-database'
 import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '../../shared/agent-session/agent-session-attachments'
 import { hardenSqliteDatabaseFiles } from '../sqlite/harden-database-files'
 import { BotItemError } from './bot-item-error'
+import { deleteClosedBotItemsInTx, ensureItemNumberSeq } from './bot-items-delete'
 import { ensureKeptWaitingAsks, hasKeptWaitingAsks } from './bot-item-waiting-ask-keep'
 import { migrateBotItems } from './bot-items-schema'
 import { BotItemsOwner } from './bot-items-owner'
@@ -41,6 +42,7 @@ export class BotItemsStore extends BotItemsOwner {
     const access = migrateBotItems(db)
     if (access === 'current') {
       ensureKeptWaitingAsks(db)
+      ensureItemNumberSeq(db)
       db.exec(`CREATE INDEX IF NOT EXISTS idx_item_events_comment_request
         ON item_events(item_uid, json_extract(data, '$.requestId'))
         WHERE kind = 'commented' AND json_extract(data, '$.requestId') IS NOT NULL;
@@ -101,6 +103,20 @@ export class BotItemsStore extends BotItemsOwner {
   ) => this.prWatches.markTerminal(prSubject, reason, eventKey, now)
   prWatchSync = (scope: BotPrWatchSyncScope, now = Date.now()) => this.prWatches.sync(scope, now)
   prWatchForgetBot = (botId: string) => this.prWatches.forgetBot(botId)
+
+  /** Permanently deletes closed items and all associated rows in one transaction. */
+  ownerDelete(uids: readonly string[]): { deleted: { uid: string; ownerBotId: string }[] } {
+    const unique = [...new Set(uids)]
+    if (unique.length === 0) {
+      return { deleted: [] }
+    }
+    return this.transaction(() =>
+      deleteClosedBotItemsInTx(
+        this.db,
+        unique.map((uid) => this.requireItem(uid))
+      )
+    )
+  }
 
   /** Atomically releases a deleted bot's holds, owed mail, open items, and PR watches. */
   forgetBot(

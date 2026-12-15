@@ -32,6 +32,7 @@ import {
 } from '../../native-chat/links/actions/native-chat-link-click-context'
 import { NativeChatLinkPeekProvider } from '../../native-chat/links/previews/native-chat-link-peek-context'
 import { BotItemActivityList } from './BotItemActivityList'
+import { useBotItemsDeleteAction } from './BotItemDeleteDialog'
 import { useBotItemStatusNotes } from './BotItemStatusNoteDialog'
 import { BotItemClampedText } from './BotItemClampedText'
 import { BotItemCommentBox, type BotItemCommentBoxHandle } from './BotItemCommentBox'
@@ -40,7 +41,7 @@ import { revealBotItemComment, useScrollToInitialBotItemQuestion } from './bot-i
 import { BotItemHeader } from './BotItemHeader'
 import { setBotItemsStatus } from './use-bot-items'
 import { useBotItemSnoozing } from './BotItemSnooze'
-import { useBotItemView, type BotItemViewRead } from './use-bot-item-view'
+import { rereadBotItemView, useBotItemView, type BotItemViewRead } from './use-bot-item-view'
 import { useBotItemCommentAttachments } from './use-bot-item-comment-attachments'
 import { useBotItemPendingComments } from './use-bot-item-pending-comments'
 import { BotItemsReadFailed } from './BotItemsReadFailed'
@@ -205,6 +206,7 @@ export function BotItemBody({
         toast.error(botErrorMessage(error))
       )
   )
+  const deleting = useBotItemsDeleteAction(bot, () => rereadBotItemView(viewBot, item.uid))
   const fileContext = useBotItemViewFileContext(bot)
   const resolveWebLinkSource = useBotItemWebLinkSource(bot.hostId)
   const runtimeContext = fileContext?.runtimeContext
@@ -322,6 +324,7 @@ export function BotItemBody({
                           chatTitle={chatTitle}
                           deleted={deleted}
                           onStatus={(to) => notes.move([item], to)}
+                          onDelete={() => deleting.ask([item])}
                           snoozing={snoozing}
                           headerRef={headerRef}
                         />
@@ -419,6 +422,7 @@ export function BotItemBody({
       </NativeChatMarkdownImageOwnerContext>
       {notes.dialog}
       {snoozing.dialog}
+      {deleting.dialog}
     </div>
   )
 }

@@ -8,6 +8,7 @@ import {
 } from '../../shared/bots/bot-items'
 import { botFailure, botFailureEnglish } from '../../shared/bots/bot-failure-copy'
 import { BotItemError } from './bot-item-error'
+import { readNewestItemNumber } from './bot-items-delete'
 import { BOT_ITEM_OWNER_VIEWER, botItemAuthorViewer } from './bot-item-author'
 import { assertBotItemLinkRoom, linkWords, type BotItemLinkInput } from './bot-items-input'
 import {
@@ -84,9 +85,9 @@ export class BotItemsTables {
     return row ? itemRecordOf(row) : null
   }
 
-  /** The newest item's number, 0 with none. Items are never deleted, so every number up to it is one. */
+  /** The highest item number issued, 0 with none; stays monotonic after closed-item deletion. */
   newestNumber(): number {
-    return Number(this.db.prepare('SELECT MAX(number) AS newest FROM items').get()?.newest ?? 0)
+    return readNewestItemNumber(this.db)
   }
 
   links(uid: string): BotItemLinkRecord[] {

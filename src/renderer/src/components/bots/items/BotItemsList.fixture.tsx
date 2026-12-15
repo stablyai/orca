@@ -224,3 +224,47 @@ export const everyone = defineFixture({
     </div>
   )
 })
+
+// Closed section unfolded, right-clicking a closed item and picking Delete permanently opens the confirm dialog.
+export const closedDeleteConfirm = defineFixture({
+  width: 480,
+  render: () => (
+    <div className="@container min-h-[320px] bg-sidebar p-2">
+      <BotItemsList
+        bot={bot}
+        groups={groupBotItems(items, null, now, 'e10')}
+        seenEventId="e10"
+        closedTotal={12}
+        onMoreClosed={null}
+        staleDays={null}
+        now={now}
+        onOpen={() => {}}
+      />
+    </div>
+  ),
+  interact: async (frame) => {
+    const closedHeader = [
+      ...frame.querySelectorAll<HTMLButtonElement>('button[aria-expanded]')
+    ].find((button) => button.parentElement?.querySelector('h3')?.textContent?.trim() === 'Closed')
+    if (closedHeader?.getAttribute('aria-expanded') === 'false') {
+      closedHeader.click()
+    }
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    const row = frame.querySelector<HTMLElement>('[data-bot-item="30"]')
+    if (row) {
+      const rect = row.getBoundingClientRect()
+      row.dispatchEvent(
+        new MouseEvent('contextmenu', {
+          bubbles: true,
+          cancelable: true,
+          clientX: rect.left + 120,
+          clientY: rect.top + rect.height / 2
+        })
+      )
+    }
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    const menuItem = document.querySelector<HTMLElement>('[role="menuitem"]')
+    menuItem?.click()
+    await new Promise((resolve) => setTimeout(resolve, 200))
+  }
+})

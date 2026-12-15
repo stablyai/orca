@@ -27,7 +27,15 @@ function inProgress(number: number, title: string, live: boolean, age: number): 
   })
 }
 
-function Row({ item, at = now }: { item: BotItem; at?: number }): React.JSX.Element {
+function Row({
+  item,
+  at = now,
+  canDelete = false
+}: {
+  item: BotItem
+  at?: number
+  canDelete?: boolean
+}): React.JSX.Element {
   return (
     <BotItemRow
       item={item}
@@ -39,6 +47,7 @@ function Row({ item, at = now }: { item: BotItem; at?: number }): React.JSX.Elem
       now={at}
       onSelect={() => {}}
       onAction={() => {}}
+      canDelete={canDelete}
     />
   )
 }
@@ -198,5 +207,45 @@ export const waitingHoverCard = defineFixture({
       )
     }
     await new Promise((resolve) => setTimeout(resolve, 550))
+  }
+})
+
+// Right-clicking a closed item opens its destructive permanent-delete context menu.
+export const closedContextMenu = defineFixture({
+  width: 340,
+  render: () => (
+    <div role="list" className="@container bg-sidebar p-1 pb-16">
+      <Row
+        canDelete
+        item={makeTestBotItem(7, {
+          title: 'Hold mail while paused',
+          status: 'done',
+          lastActivityAt: now - 300 * min
+        })}
+      />
+      <Row
+        canDelete
+        item={makeTestBotItem(8, {
+          title: 'Old idea',
+          status: 'canceled',
+          lastActivityAt: now - 600 * min
+        })}
+      />
+    </div>
+  ),
+  interact: async (frame) => {
+    const row = frame.querySelector<HTMLElement>('[data-bot-item="7"]')
+    if (row) {
+      const rect = row.getBoundingClientRect()
+      row.dispatchEvent(
+        new MouseEvent('contextmenu', {
+          bubbles: true,
+          cancelable: true,
+          clientX: rect.left + 120,
+          clientY: rect.top + rect.height / 2
+        })
+      )
+    }
+    await new Promise((resolve) => setTimeout(resolve, 150))
   }
 })

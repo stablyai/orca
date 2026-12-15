@@ -31878,6 +31878,7 @@
       },
       "row": {
         "cancel": "取消事项",
+        "deletePermanently": "永久删除…",
         "done": "完成",
         "more": "更多",
         "select": "选择“{{title}}”",
@@ -31980,6 +31981,15 @@
         "placeholder": "在等待…",
         "titleMany": "{{count}} 个事项在等待什么？",
         "titleOne": "{{title}} 在等待什么？"
+      },
+      "delete": {
+        "cancel": "取消",
+        "confirm": "永久删除",
+        "descriptionMany": "这将永久删除 {{count}} 个已关闭事项及其所有动态记录，此操作无法撤销。",
+        "descriptionOne": "这将永久删除 {{number}} 及其所有动态记录，此操作无法撤销。",
+        "openRefused": "只能永久删除已关闭的事项。",
+        "titleMany": "要永久删除这 {{count}} 个已关闭事项吗？",
+        "titleOne": "要永久删除“{{title}}”吗？"
       },
       "chatDeletedFallback": "原聊天已删除。将打开主聊天。",
       "assignee": {

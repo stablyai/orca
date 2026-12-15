@@ -1,6 +1,6 @@
 // The pill that floats at the list's foot while rows are checked: "N selected · Move to · ×". A move
 // is one write: one mail, one turn for the bot. Move to also snoozes the open ones, which mails nobody.
-import { ChevronUp, X } from 'lucide-react'
+import { ChevronUp, Trash2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -23,12 +23,14 @@ import { botItemPickName } from './bot-item-status-name'
 import type { BotRef } from '@/lib/bot-hosts'
 import { botHostTakes } from '../bot-host-capability'
 import { BOTS_ITEM_WAITING_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
+import { canDeleteClosedBotItems } from './bot-item-bulk-writes'
 
 export function BotItemSelectionPill({
   items,
   snoozing,
   botOf,
   onMove,
+  onDelete,
   onClear
 }: {
   items: readonly BotItem[]
@@ -37,12 +39,18 @@ export function BotItemSelectionPill({
   botOf: (item: BotItem) => BotRef
   /** Waiting asks what it waits on first; every other move is at once. */
   onMove: (to: BotItemStatus) => void
+  /** Permanently deletes selected items when all are closed and their hosts support it. */
+  onDelete?: () => void
   onClear: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const count = items.length
   const open = items.filter((item) => isOpenBotItemStatus(item.status))
   const waiting = items.every((item) => botHostTakes(botOf(item), BOTS_ITEM_WAITING_CAPABILITY))
+  const canDelete =
+    Boolean(onDelete) &&
+    open.length === 0 &&
+    items.every((item) => canDeleteClosedBotItems(botOf(item)))
   return (
     <div className="sticky bottom-2 z-10 mx-auto flex items-center gap-0.5 rounded-full border border-border bg-popover py-0.5 pl-3 pr-1 text-xs shadow-lg">
       <span className="whitespace-nowrap font-medium tabular-nums">
@@ -74,6 +82,14 @@ export function BotItemSelectionPill({
             <>
               <DropdownMenuSeparator />
               <BotItemSnoozeMenuItems items={open} snoozing={snoozing} />
+            </>
+          ) : canDelete ? (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem variant="destructive" onSelect={onDelete}>
+                <Trash2 className="size-3.5" />
+                {t('bots.items.row.deletePermanently', 'Delete permanently…')}
+              </DropdownMenuItem>
             </>
           ) : null}
         </DropdownMenuContent>

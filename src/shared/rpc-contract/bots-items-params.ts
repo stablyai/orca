@@ -252,6 +252,14 @@ export const BotItemsOwnerSnooze = lazyZodSchema(() =>
   })
 )
 
+/** Permanently deletes closed items (`done` or `canceled`) for the owner; open items are refused. */
+export const BotItemsOwnerDelete = lazyZodSchema(() =>
+  z.object({
+    ...Owner,
+    items: z.array(z.string().min(1)).min(1, 'Name the items').max(200)
+  })
+)
+
 export const BotItemsOwnerReassign = lazyZodSchema(() =>
   z.object({
     ...Owner,

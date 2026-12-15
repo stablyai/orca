@@ -32,6 +32,7 @@ import type { OrcaRuntimeService } from '../../orca-runtime'
 import { defineMethod, type RpcContext } from '../core'
 import { itemsAccess, itemsReader, itemsWriter } from './bots-items-caller'
 import { assertItemsOfBot, ownerActor } from './bots-items-owner-person'
+import { BOT_ITEM_OWNER_DELETE_METHOD } from './bots-items-owner-delete'
 import { BOT_ITEMS_OWNER_METHODS } from './bots-items-owner-methods'
 import { BOT_ITEMS_WRITE_METHODS } from './bots-items-write-methods'
 import {
@@ -288,6 +289,7 @@ export const BOT_ITEMS_METHODS = [
   ...BOT_ITEMS_WRITE_METHODS,
   REASSIGN,
   ...BOT_ITEMS_OWNER_METHODS,
+  BOT_ITEM_OWNER_DELETE_METHOD,
   OWNER_REASSIGN,
   LIST,
   SHOW

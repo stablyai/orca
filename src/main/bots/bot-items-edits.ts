@@ -3,6 +3,7 @@
 import { randomUUID } from 'node:crypto'
 import { BOT_ITEM_LIMITS, isOpenBotItemStatus } from '../../shared/bots/bot-items'
 import { BotItemError } from './bot-item-error'
+import { itemNumberHighWater } from './bot-items-delete'
 import {
   assertBotItemAddable,
   assertBotItemCloseForceArgs,
@@ -43,6 +44,7 @@ export class BotItemsEdits extends BotItemsReads {
   ): BotItemWriteOutcome {
     const uid = input.uid ?? randomUUID()
     const next = this.db.prepare('SELECT COALESCE(MAX(number), 0) + 1 AS next FROM items').get()
+    const nextNumber = Math.max(Number(next?.next ?? 1), itemNumberHighWater(this.db) + 1)
     this.db
       .prepare(
         `INSERT INTO items (uid, number, owner_bot_id, chat_id, source, made_by, acts_for_accounts,
@@ -52,7 +54,7 @@ export class BotItemsEdits extends BotItemsReads {
       )
       .run(
         uid,
-        Number(next?.next ?? 1),
+        nextNumber,
         input.ownerBotId,
         input.chatId,
         JSON.stringify(input.source),

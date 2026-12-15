@@ -1,7 +1,7 @@
 // The open item's top: number and title, when and where it was made, its status (and snooze) and its links. It
 // stays at the top of the item's scroll the whole time (CSS sticky, nothing read on scroll), so the
 // links are in view while the owner reads the activity or answers a question below.
-import { AlarmClock, Check, ChevronDown } from 'lucide-react'
+import { AlarmClock, Check, ChevronDown, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -28,6 +28,7 @@ import { formatBotItemSnoozeTime } from './bot-item-snooze-time'
 import { botItemPickName, botItemStatusName } from './bot-item-status-name'
 import { botHostTakes } from '../bot-host-capability'
 import { BOTS_ITEM_WAITING_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
+import { canDeleteClosedBotItems } from './bot-item-bulk-writes'
 import { NativeChatMessageTimestamp } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
 import { cn } from '@/lib/class-names'
 import { BOT_ITEM_GUTTER } from './bot-item-gutter'
@@ -38,6 +39,7 @@ export function BotItemHeader({
   chatTitle,
   deleted,
   onStatus,
+  onDelete,
   snoozing,
   headerRef
 }: {
@@ -47,6 +49,8 @@ export function BotItemHeader({
   /** Gone from the host: its status can no longer change. */
   deleted: boolean
   onStatus: (to: BotItemStatus) => void
+  /** Permanently deletes this item when closed and supported by its host. */
+  onDelete?: () => void
   snoozing: BotItemSnoozing
   /** The header's element: its scroller keeps what Tab reaches clear of it (useScrollPaddingBelow). */
   headerRef: React.RefObject<HTMLDivElement | null>
@@ -76,8 +80,10 @@ export function BotItemHeader({
           <StatusMenu
             item={item}
             waiting={botHostTakes(bot, BOTS_ITEM_WAITING_CAPABILITY)}
+            canDelete={Boolean(onDelete) && canDeleteClosedBotItems(bot)}
             disabled={deleted}
             onStatus={onStatus}
+            onDelete={onDelete}
             snoozing={snoozing}
           />
           {/* The date stays whole; the chat title truncates, and a narrow pane drops it (the title's
@@ -124,15 +130,20 @@ export function BotItemHeader({
 function StatusMenu({
   item,
   waiting,
+  canDelete,
   disabled,
   onStatus,
+  onDelete,
   snoozing
 }: {
   item: BotItem
   /** The item's host has Waiting. */
   waiting: boolean
+  /** The item's host allows permanent deletion of closed items. */
+  canDelete: boolean
   disabled: boolean
   onStatus: (to: BotItemStatus) => void
+  onDelete?: () => void
   snoozing: BotItemSnoozing
 }): React.JSX.Element {
   const t = useTranslate()
@@ -164,6 +175,14 @@ function StatusMenu({
           <>
             <DropdownMenuSeparator />
             <BotItemSnoozeMenuItems items={[item]} snoozing={snoozing} />
+          </>
+        ) : canDelete ? (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem variant="destructive" onSelect={onDelete}>
+              <Trash2 className="size-3.5" />
+              {t('bots.items.row.deletePermanently', 'Delete permanently…')}
+            </DropdownMenuItem>
           </>
         ) : null}
       </DropdownMenuContent>

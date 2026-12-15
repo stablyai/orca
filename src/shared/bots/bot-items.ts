@@ -30,11 +30,13 @@ export function botItemPickerStatuses(waiting: boolean): readonly BotItemStatus[
 export const isOpenBotItemStatus = (status: BotItemStatus): boolean =>
   BOT_ITEM_OPEN_STATUSES.includes(status)
 
-/** Refused writes, by code: an item that isn't there, a closed item's fields, a field write from a bot
- *  that doesn't own it, a file a newer Orca changed, and a snooze from a view the bot has since changed. */
+/** Refused writes, by code: an item that isn't there, a closed item's fields, an open item's delete,
+ *  a field write from a bot that doesn't own it, a file a newer Orca changed, and a snooze from a view
+ *  the bot has since changed. */
 export const BOT_ITEM_ERROR_CODES = [
   'not_found',
   'item_closed',
+  'item_open',
   'not_owner',
   'items_read_only',
   'items_unavailable',
@@ -317,13 +319,9 @@ export type BotItem = {
 }
 
 /** How the Items list and item view show an item's number: `#35`. */
-export function formatBotItemNumber(number: number): string {
-  return `#${number}`
-}
+export const formatBotItemNumber = (number: number): string => `#${number}`
 
-export function botItemEventId(id: number): string {
-  return `e${id}`
-}
+export const botItemEventId = (id: number): string => `e${id}`
 
 /** `e41` or `41`; null for anything else. */
 export function parseBotItemEventId(value: string): number | null {

@@ -166,6 +166,12 @@ export function botErrorMessage(error: unknown): string {
       host && structuredAgentSessionTargetPlace(useAppStore.getState(), host, translate)
     )
   }
+  if (error instanceof RuntimeRpcCallError && error.code === 'item_open') {
+    return translate(
+      'bots.items.delete.openRefused',
+      'Only closed items can be permanently deleted.'
+    )
+  }
   const reason = hostSentenceOf(error)
   if (reason) {
     return reason

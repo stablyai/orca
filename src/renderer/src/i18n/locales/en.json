@@ -33714,6 +33714,7 @@
       },
       "row": {
         "cancel": "Cancel",
+        "deletePermanently": "Delete permanently…",
         "done": "Done",
         "more": "More",
         "select": "Select {{title}}",
@@ -33838,6 +33839,15 @@
         "placeholder": "Waiting on",
         "keep": "Cancel",
         "confirm": "Set Waiting"
+      },
+      "delete": {
+        "titleOne": "Delete “{{title}}”?",
+        "titleMany": "Delete {{count}} closed items?",
+        "descriptionOne": "This permanently deletes {{number}} and its activity. This can't be undone.",
+        "descriptionMany": "This permanently deletes {{count}} closed items and their activity. This can't be undone.",
+        "cancel": "Cancel",
+        "confirm": "Delete permanently",
+        "openRefused": "Only closed items can be permanently deleted."
       },
       "chatDeletedFallback": "Original chat was deleted. Opens Home Chat.",
       "assignee": {
