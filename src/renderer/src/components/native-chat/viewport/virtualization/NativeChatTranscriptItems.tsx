@@ -5,7 +5,10 @@ import {
   NativeChatTranscriptRow,
   type NativeChatTranscriptRowContext
 } from '../../messages/rows/NativeChatTranscriptRow'
-import { nativeChatSlotKey } from '../../conversation/slots/native-chat-transcript-slot-selection'
+import {
+  nativeChatSlotKey,
+  nativeChatSlotPublishesHeadId
+} from '../../conversation/slots/native-chat-transcript-slot-selection'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import { nativeChatSlotLeavesWhole } from '../../conversation/slots/native-chat-quiet-turn-rows'
 import { nativeChatSlotJoinsActivityAbove } from '../../conversation/slots/native-chat-activity-row-joins'
@@ -105,7 +108,9 @@ export function NativeChatTranscriptItems({
                         data-index={item.index}
                         data-native-chat-row-key={rowKeys[item.index]}
                         data-native-chat-message-id={
-                          slot.kind === 'message' ? slot.message.id : undefined
+                          nativeChatSlotPublishesHeadId(slot) && slot.kind === 'message'
+                            ? slot.message.id
+                            : undefined
                         }
                         ref={measureRow}
                         className={leavesWhole ? 'w-full' : 'flow-root w-full'}

@@ -21,6 +21,13 @@ export function nativeChatSlotKey(slot: NativeChatTranscriptSlot): string {
   }
 }
 
+/** Whether the transcript's outer row wrapper may publish the slot's head message id: a fold
+ *  doesn't, since its collapsed header stands for the whole run and expanded members carry
+ *  their own ids. */
+export function nativeChatSlotPublishesHeadId(slot: NativeChatTranscriptSlot): boolean {
+  return !(slot.kind === 'message' && slot.updates !== undefined)
+}
+
 // Per slot list (a streamed text revision shares its base's), each looked-up row's slot index.
 const slotIndexes = new WeakMap<readonly NativeChatTranscriptSlot[], Map<string, number>>()
 
