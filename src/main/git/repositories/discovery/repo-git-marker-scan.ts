@@ -158,67 +158,128 @@ function hasValidBareRepoMarkerSync(path: string): boolean {
 
 function gitConfigDeclaresNonBare(gitDir: string): boolean {
   try {
-    const config = readFileSync(join(gitDir, 'config'), 'utf8')
-    let inCoreSection = false
-    for (const line of config.split(/\r?\n/)) {
-      const section = line.match(/^\s*\[([^\]]+)\]/)
-      if (section) {
-        inCoreSection = section[1].trim().toLowerCase() === 'core'
-        continue
-      }
-      const bare = line.match(/^\s*bare\s*=\s*(.*?)\s*$/i)
-      if (inCoreSection && bare) {
-        return isGitBooleanFalse(normalizeGitConfigValue(bare[1]))
-      }
-    }
-    return false
+    return gitConfigTextDeclaresNonBare(readFileSync(join(gitDir, 'config'), 'utf8'))
   } catch {
     return false
   }
 }
 
-function normalizeGitConfigValue(value: string): string {
-  const unescaped = stripGitConfigInlineComment(value).trim().replace(/\\"/g, '"')
-  if (
-    unescaped.length >= 2 &&
-    ((unescaped.startsWith('"') && unescaped.endsWith('"')) ||
-      (unescaped.startsWith("'") && unescaped.endsWith("'")))
-  ) {
-    return unescaped.slice(1, -1)
+function gitConfigTextDeclaresNonBare(config: string): boolean {
+  const sectionHeader = /^[ \t\r]*\[([a-z\d.-]*(?:[ \t\r]+"(?:[^"\\\n]|\\[^\n])*")?)\]/i
+  let inCoreSection = false
+  let declaresNonBare = false
+  for (const line of splitGitConfigLogicalLines(config.replace(/^\uFEFF/, ''))) {
+    let rest = line
+    for (let section = rest.match(sectionHeader); section; section = rest.match(sectionHeader)) {
+      inCoreSection = section[1].toLowerCase() === 'core'
+      rest = rest.slice(section[0].length)
+    }
+    if (!inCoreSection) {
+      continue
+    }
+    const bare = rest.match(/^[ \t\r]*bare[ \t]*=(.*)$/is)
+    if (bare) {
+      declaresNonBare = isGitBooleanFalse(normalizeGitConfigValue(bare[1]))
+    } else if (/^[ \t\r]*bare[ \t]*$/i.test(rest)) {
+      // Valueless `bare` in Git config means `true`.
+      declaresNonBare = false
+    }
   }
-  return unescaped
+  return declaresNonBare
 }
 
-function stripGitConfigInlineComment(value: string): string {
-  let quote: '"' | "'" | null = null
-  let escaped = false
-  for (let i = 0; i < value.length; i++) {
-    const char = value[i]
+function splitGitConfigLogicalLines(config: string): string[] {
+  const logicalLines: string[] = []
+  let current = ''
+  let quoted = false
+  for (const rawLine of config.split(/\r?\n/)) {
+    let escaped = false
+    for (let i = 0; i < rawLine.length; i++) {
+      const char = rawLine[i]
+      if (escaped) {
+        escaped = false
+        continue
+      }
+      if (char === '\\') {
+        escaped = true
+        continue
+      }
+      if (char === '"') {
+        quoted = !quoted
+      } else if (!quoted && (char === '#' || char === ';')) {
+        break
+      }
+    }
     if (escaped) {
-      escaped = false
-      continue
+      // Value parsing needs the escape to distinguish internal and trailing whitespace.
+      current += `${rawLine}\n`
+    } else {
+      logicalLines.push(current + rawLine)
+      current = ''
+      quoted = false
     }
-    if (char === '\\') {
-      escaped = true
-      continue
+  }
+  if (current.length > 0) {
+    logicalLines.push(current)
+  }
+  return logicalLines
+}
+
+const gitConfigValueEscapes: Partial<Record<string, string>> = {
+  '\\': '\\',
+  '"': '"',
+  '\n': '',
+  n: '\n',
+  t: '\t',
+  b: '\b'
+}
+
+function normalizeGitConfigValue(rawValue: string): string | null {
+  let value = ''
+  let quoted = false
+  let trailingWhitespaceStart = 0
+  for (let i = 0; i < rawValue.length; i++) {
+    const char = rawValue[i]
+    if (!quoted && (char === '#' || char === ';')) {
+      break
     }
-    if (quote) {
-      if (char === quote) {
-        quote = null
+    if (!quoted && /[ \t\r]/.test(char)) {
+      if (value.length > 0) {
+        trailingWhitespaceStart ||= value.length
+        value += char
       }
       continue
     }
-    if (char === '"' || char === "'") {
-      quote = char
-      continue
+    trailingWhitespaceStart = 0
+    if (char === '\\') {
+      const escaped = gitConfigValueEscapes[rawValue[++i]]
+      if (escaped === undefined) {
+        return null
+      }
+      value += escaped
+    } else if (char === '"') {
+      quoted = !quoted
+    } else {
+      value += char
     }
-    if (char === '#' || char === ';') {
-      return value.slice(0, i)
-    }
+  }
+  if (quoted) {
+    return null
+  }
+  if (trailingWhitespaceStart > 0) {
+    return value.slice(0, trailingWhitespaceStart)
   }
   return value
 }
 
-function isGitBooleanFalse(value: string): boolean {
-  return ['', 'false', 'no', 'off', '0'].includes(value.toLowerCase())
+function isGitBooleanFalse(value: string | null): boolean {
+  if (value === null) {
+    return false
+  }
+  // Git converts the parsed value as a NUL-terminated string.
+  const booleanValue = value.split('\0', 1)[0]
+  return (
+    ['', 'false', 'no', 'off'].includes(booleanValue.toLowerCase()) ||
+    /^[ \t\r\n\v\f]*[+-]?(?:0x)?0+[kmg]?$/i.test(booleanValue)
+  )
 }
