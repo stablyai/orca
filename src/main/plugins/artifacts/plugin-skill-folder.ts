@@ -1,14 +1,18 @@
 import { lstat, readdir, realpath } from 'node:fs/promises'
-import { basename, join, resolve } from 'node:path'
+import { basename, join, relative, resolve, sep } from 'node:path'
 import type { PluginManifest } from '../../../shared/plugins/manifest/plugin-manifest'
 import {
   PLUGIN_SKILL_TOTAL_LIMIT,
   type PluginSkillContribution
 } from '../../../shared/plugins/contributions/plugin-skill-contribution'
 import { declaredSkillMetadata } from '../../../shared/skills/discovery/skill-metadata'
-import { validateSkillPackageName } from '../../../shared/skills/packages/skill-package-manifest'
+import {
+  validateSkillPackageName,
+  validateSkillPackagePath
+} from '../../../shared/skills/packages/skill-package-manifest'
 import {
   checkSkillPackageShape,
+  isOsMetadataSkillEntryName,
   SKILL_PACKAGE_OBSERVATION_LIMITS as LIMITS
 } from '../../skills/package-archive/skill-package-identity'
 import {
@@ -60,6 +64,31 @@ async function assertPackageableSkill(directory: string): Promise<void> {
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     throw new Error(SHAPE_ERRORS[message] ?? message)
+  }
+  await assertPackagePaths(directory, directory)
+}
+
+/** Each file the package would hold must pass the package path rules: the shape check counts
+ *  folder depth, not path segments, names or length. Runs after it, so the walk is bounded. */
+async function assertPackagePaths(root: string, directory: string): Promise<void> {
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    const full = join(directory, entry.name)
+    if (entry.isDirectory()) {
+      await assertPackagePaths(root, full)
+      continue
+    }
+    // Why skip: packaging leaves OS metadata files out.
+    if (isOsMetadataSkillEntryName(entry.name)) {
+      continue
+    }
+    const packagePath = relative(root, full).split(sep).join('/')
+    try {
+      validateSkillPackagePath(packagePath)
+    } catch {
+      throw new Error(
+        `holds "${packagePath}", which a skill can't hold: at most 16 path parts, none ending in a dot or space, without : * ? " < > |`
+      )
+    }
   }
 }
 

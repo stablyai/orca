@@ -75,6 +75,15 @@ describe('resolvePluginSkills', () => {
     await mkdir(join(plugin, 'skills', 'review', '.orca'))
     await expect(planned()).rejects.toThrow(/holds a \.orca folder/)
   })
+
+  it('refuses a file path a skill package could not hold', async () => {
+    const deep = join(plugin, 'skills', 'review', ...Array.from({ length: 16 }, (_, i) => `d${i}`))
+    await mkdir(deep, { recursive: true })
+    await writeFile(join(deep, 'notes.md'), 'deep')
+    await expect(planned()).rejects.toThrow(/holds "d0\/.*\/d15\/notes\.md", which a skill can't/)
+    await rm(join(deep, 'notes.md'))
+    expect((await planned()).map((skill) => skill.name)).toEqual(['handoff', 'review'])
+  })
 })
 
 describe('placePluginSkills', () => {
