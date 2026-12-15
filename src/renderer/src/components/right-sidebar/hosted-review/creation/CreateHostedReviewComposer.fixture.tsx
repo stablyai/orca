@@ -1,6 +1,10 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { CreateHostedReviewComposer } from './CreateHostedReviewComposer'
 import { hostedReviewCreateFailureMessage } from '../provider-actions/hosted-review-create-failure-copy'
+import {
+  rejectUnconfirmedBitbucketDraftResult,
+  relayedBitbucketDraftCreationError
+} from '../../../../../../shared/source-control/hosted-review/bitbucket-draft-creation-safety'
 
 // The right sidebar's minimum width, so the narrowest layout is the one reviewed.
 const NARROWEST_SIDEBAR_WIDTH = 220
@@ -118,5 +122,38 @@ export const bitbucketRetainedDraft = defineFixture({
   width: 320,
   render: () => (
     <ComposerState phase="done" bitbucket draft bitbucketDraftCreationSupported={false} />
+  )
+})
+
+export const bitbucketRelayDraftRefusal = defineFixture({
+  width: 320,
+  render: () => (
+    <ComposerState
+      phase="done"
+      bitbucket
+      draft
+      createError={relayedBitbucketDraftCreationError()}
+    />
+  )
+})
+
+export const bitbucketUnconfirmedExistingDraft = defineFixture({
+  width: 320,
+  render: () => (
+    <ComposerState
+      phase="done"
+      bitbucket
+      draft
+      createError={
+        rejectUnconfirmedBitbucketDraftResult(
+          { provider: 'bitbucket', draft: true },
+          {
+            ok: false,
+            error: 'A pull request already exists.',
+            existingReview: { url: 'https://bitbucket.org/seeded/sample/pull-requests/17' }
+          }
+        ).error
+      }
+    />
   )
 })

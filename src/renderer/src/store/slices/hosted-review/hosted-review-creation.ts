@@ -1,5 +1,7 @@
 import type { AppState } from '../../types'
 import type { HostedReviewSlice } from './hosted-review'
+import { translate } from '@/i18n/i18n'
+import { rejectUnconfirmedBitbucketDraftResult } from '../../../../../shared/source-control/hosted-review/bitbucket-draft-creation-safety'
 import type {
   CreateHostedReviewInput,
   CreateHostedReviewResult,
@@ -92,7 +94,7 @@ export function createHostedReviewCreation(
       } = input
       if (target.kind === 'environment') {
         const { worktreePath, ...runtimeInput } = hostedReviewInput
-        return callHostedReviewCreation<CreateHostedReviewResult>(
+        const result = await callHostedReviewCreation<CreateHostedReviewResult>(
           target,
           'hostedReview.create',
           {
@@ -102,13 +104,15 @@ export function createHostedReviewCreation(
           },
           60_000
         )
+        return rejectUnconfirmedBitbucketDraftResult(input, result, translate)
       }
-      return window.api.hostedReview.create({
+      const result = await window.api.hostedReview.create({
         repoPath,
         repoId: repo?.id ?? inputRepoId ?? undefined,
         connectionId: repo?.connectionId ?? null,
         ...hostedReviewInput
       })
+      return rejectUnconfirmedBitbucketDraftResult(input, result, translate)
     },
 
     createStackedHostedReview: async (repoPath, input) => {

@@ -1,4 +1,5 @@
 import { translate } from '../../../i18n/mobile-i18n'
+import { rejectUnconfirmedBitbucketDraftResult } from '../../../../../src/shared/source-control/hosted-review/bitbucket-draft-creation-safety'
 import type { MobileHostedReviewEligibilityReply } from './hosted-review-reply-schema'
 import { getRepoIdFromWorktreeId } from '../../../../../src/shared/worktree/id'
 import type { RpcSendParams } from '../../../../../src/shared/rpc-contract/rpc-send-params'
@@ -245,7 +246,16 @@ export async function createMobileHostedReview(
     )
     let result: MobileHostedReviewCreateReply
     try {
-      result = hostedReviewCreateRun.interpret(reply)
+      result = rejectUnconfirmedBitbucketDraftResult(
+        input,
+        hostedReviewCreateRun.interpret(reply),
+        (_key, _fallback, values) =>
+          translate(
+            'sourceControl.bitbucketDraftExistingUnconfirmed',
+            'A pull request already exists, but its draft state was not confirmed. Check {{url}} before trying again.',
+            values
+          )
+      )
     } catch (error) {
       return {
         ok: false,

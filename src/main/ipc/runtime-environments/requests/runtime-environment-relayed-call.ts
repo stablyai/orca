@@ -4,6 +4,10 @@
 import { relayedWslHostCall } from '../relayed-wsl/relayed-wsl-host-calls'
 import type * as Rpc from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { CallOptions } from './runtime-environment-transport-routing'
+import {
+  isBitbucketDraftCreation,
+  relayedBitbucketDraftCreationError
+} from '../../../../shared/source-control/hosted-review/bitbucket-draft-creation-safety'
 
 export const RELAYED_WSL_UNSUPPORTED_CALL = 'relayed_wsl_unsupported_call'
 
@@ -41,6 +45,14 @@ export function callRelayedRuntimeEnvironment(
   }
 ): Promise<Rpc.RuntimeRpcResponse<unknown>> {
   const { options, envelope } = call
+  // Draft creation must not use this relay's cached-only runtime pin.
+  if (method === 'hostedReview.create' && isBitbucketDraftCreation(params)) {
+    return Promise.resolve({
+      id: method,
+      ok: false,
+      error: { code: RELAYED_WSL_UNSUPPORTED_CALL, message: relayedBitbucketDraftCreationError() }
+    })
+  }
   const unsupported = unsupportedRelayedOption(envelope, options)
   if (unsupported) {
     return Promise.resolve({

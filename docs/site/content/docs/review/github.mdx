@@ -18,6 +18,8 @@ Connect the provider your repository uses from [Settings → Integrations](/docs
 
 Bitbucket Cloud connects in-app from the same pane — **Connect** with **Email & API token** or an **Access token**. Orca verifies the credential before saving and can create pull requests from Source Control. Desktop and mobile offer draft creation when the executing Orca host supports it; older hosts hide Draft until updated. If a selected or restored draft is retained after changing hosts, update that host or clear **Create as draft** to create a regular PR. Orca sends the requested draft state to Bitbucket and reports an error if a draft cannot be confirmed. `ORCA_BITBUCKET_*` environment variables still win over a saved credential. Azure DevOps and Gitea pull requests appear in the worktree sidebar and the Checks panel alongside GitHub, GitLab, and Bitbucket — the worktree creation flow checks them for remote conflicts before pushing.
 
+Bitbucket draft creation is unavailable from desktop when a WSL host is reached through another paired computer: that relay cannot preserve the required runtime identity check. Open Orca on the computer that runs WSL, or pair directly with the WSL host, to create a draft. Regular PR creation and mobile routes that carry the runtime identity proof remain available. An existing-review hint without confirmed draft state leaves the draft form open and shows the review URL to check before retrying.
+
 ## Reviews
 
 - Open a hosted review from the Source Control panel once a worktree has been pushed — confirm the base branch, title, description, and draft state before creating it.
