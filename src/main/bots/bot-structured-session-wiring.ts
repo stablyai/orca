@@ -79,6 +79,7 @@ export function botStructuredSessionWiring(
     /** The bots the host holds when this is installed; none when it has no store yet. */
     botsAtInstall?: readonly Bot[]
     /** What the bot's other chats did lately, as a turn of this chat may hear of it. */
+    // oxfmt-ignore
     recentChats?: (botId: string, sessionId: string, deliveredKey?: string | null) => Promise<BotRecentChatsSection | null>
     /** The every-fifth-turn note on questions an owner chat left unanswered; null on other turns. */
     unansweredQuestionNote?: BotTurnNoteRead

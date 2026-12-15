@@ -240,4 +240,3 @@ it("keeps a recent chat's and an item's `$name` from naming a Codex skill", asyn
   expect(claude).toContain('"Notes on $sample-orchard"')
   expect(claude).toContain('"Planning $sample-harvest"')
 })
-
