@@ -9,6 +9,7 @@
     "typecheck": "node ../../scripts/typecheck.mjs -p tsconfig.json",
     "spike": "tsx spike/run-all.ts",
     "test": "vitest run",
+    "verify:object-store-schema": "tsx test/generate-object-store-schema.ts --check",
     "test:schema": "tsx test/apply-schema.ts",
     "test:mvp": "tsx test/mvp.ts",
     "ingress-cidrs": "tsx scripts/ingress-source-cidrs.ts",
