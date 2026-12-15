@@ -12,7 +12,7 @@ import { GiteaPrTabBody } from '@/components/gitea-item-dialog/gitea-pr-tab-body
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type {
   GiteaMergeMethod,
   GiteaPullRequestDetail,
@@ -45,10 +45,10 @@ function GiteaPullRequestWorkspaceContent({
   onClose
 }: GiteaPullRequestWorkspaceProps): React.JSX.Element {
   const t = useTranslate()
-  const settings = useAppStore((s) => s.settings)
+  const theme = useAppStoreKey('settings', (settings) => settings?.theme)
   const isDark =
-    settings?.theme === 'dark' ||
-    (settings?.theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
+    theme === 'dark' ||
+    (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
 
   const [tab, setTab] = useState<Tab>('conversation')
   const [sideBySide, setSideBySide] = useState(true)

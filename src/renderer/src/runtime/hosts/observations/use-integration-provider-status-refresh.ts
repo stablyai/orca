@@ -27,7 +27,7 @@ export function useIntegrationProviderStatusRefresh(
   const jiraStatusContextKey = useAppStoreKey('jiraStatusContextKey')
   const checkLinearConnection = appStoreActions.checkLinearConnection
   const checkJiraConnection = appStoreActions.checkJiraConnection
-  const giteaStatusLoaded = useAppStore((s) => s.giteaStatusLoaded)
+  const giteaStatusLoaded = useAppStoreKey('giteaStatusLoaded')
   const refreshGiteaStatus = appStoreActions.refreshGiteaStatus
   const refreshPreflightStatus = appStoreActions.refreshPreflightStatus
   const { expectedPreflightContextKey, storePreflightRuntimeKey } = useAppStore(
