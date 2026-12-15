@@ -118,20 +118,20 @@ export function PullRequestSidebarHeader(props: {
     .filter(Boolean)
     .join(' · ')
   return (
-    <TooltipProvider>
-      <div className="@container flex flex-col px-4 pt-[13px] pb-[14px]">
-        <div className="flex min-h-7 items-center gap-1.5">
-          {props.onBack && (
-            <Button
-              {...iconBtn}
-              variant="ghost-muted"
-              className="-ml-1 shrink-0"
-              aria-label={t('pullRequestSidebar.backToList', 'Back to pull requests')}
-              onClick={props.onBack}
-            >
-              <ArrowLeft className="size-3.5" />
-            </Button>
-          )}
+    <div className="@container flex flex-col px-4 pt-[13px] pb-[14px]">
+      <div className="flex min-h-7 items-center gap-1.5">
+        {props.onBack && (
+          <Button
+            {...iconBtn}
+            variant="ghost-muted"
+            className="-ml-1 shrink-0"
+            aria-label={t('pullRequestSidebar.backToList', 'Back to pull requests')}
+            onClick={props.onBack}
+          >
+            <ArrowLeft className="size-3.5" />
+          </Button>
+        )}
+        <TooltipProvider>
           <Tooltip>
             <TooltipTrigger asChild>
               <button
@@ -151,143 +151,142 @@ export function PullRequestSidebarHeader(props: {
               {headerLinkTooltip}
             </TooltipContent>
           </Tooltip>
-          {props.inlineActions && (
-            <div className="flex shrink-0 items-center gap-1.5">{props.inlineActions}</div>
-          )}
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                type="button"
-                size="icon-toolbar"
-                variant="ghost-muted"
-                className="shrink-0"
-                aria-label={moreLabel}
-                title={moreLabel}
-              >
-                <Ellipsis className="size-3.5" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-52 [&_svg]:size-3.5">
-              {props.overflowAction && (
-                <>
-                  <DropdownMenuItem
-                    disabled={props.overflowAction.disabled}
-                    onSelect={props.overflowAction.onSelect}
-                  >
-                    {props.overflowAction.icon}
-                    {props.overflowAction.label}
-                  </DropdownMenuItem>
-                  {props.overflowAction.extraItems}
-                  <DropdownMenuSeparator />
-                </>
-              )}
-              <DropdownMenuItem
-                disabled={model.isRefreshing}
-                onSelect={() => void model.handleRefresh()}
-              >
-                <RefreshCw className={cn(model.isRefreshing && SPIN)} />
-                {t('auto.components.right.sidebar.ChecksPanel.7f4489f370', 'Refresh')}
-              </DropdownMenuItem>
-              {review.url && (
-                <>
-                  <DropdownMenuItem onSelect={() => model.handleOpenPR()}>
-                    <ExternalLink /> {openLabel}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={copyLink}>
-                    <Copy /> {t('pullRequestSidebar.copyLink', 'Copy link')}
-                  </DropdownMenuItem>
-                </>
-              )}
-              {!props.hideLinkActions && (
-                <>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem onSelect={model.handleLinkAnotherReview}>
-                    <Link />
-                    {isGitLab
-                      ? t(
-                          'auto.components.right.sidebar.ChecksPanel.gitlabLinkAnother',
-                          'Link another MR'
-                        )
-                      : t(
-                          'auto.components.right.sidebar.ChecksPanel.07871c0589',
-                          'Link another PR'
-                        )}
-                  </DropdownMenuItem>
-                  <HostedReviewUnlinkMenuItem
-                    reviewLabel={shortLabel}
-                    reviewIdentifier={numberLabel}
-                    providerLabel={hostLabel}
-                    disabled={review.provider !== 'github' && model.linkedGitLabMR === null}
-                    onSelect={model.handleUnlinkReview}
-                  />
-                </>
-              )}
-              {onCloseReview && (review.state === 'open' || review.state === 'draft') && (
-                <>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    variant="destructive"
-                    disabled={Boolean(props.isClosingReview)}
-                    onSelect={onCloseReview}
-                  >
-                    <GitPullRequestClosed />
-                    {t(
-                      'auto.components.right.sidebar.HostedReviewActions.closeReview',
-                      'Close {{review}}',
-                      { review: shortLabel }
-                    )}
-                  </DropdownMenuItem>
-                </>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-        {model.editingTitle ? (
-          <div className="mt-1.5 flex items-center gap-1">
-            <ImeInput
-              ref={titleInputRef}
-              aria-label={editTitleLabel}
-              className="h-7 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-[13px] font-medium text-foreground outline-none focus:ring-1 focus:ring-ring"
-              value={model.titleDraft}
-              onChange={(e) => model.setTitleDraft(e.target.value)}
-              onKeyDown={model.handleTitleKeyDown}
-              disabled={model.titleSaving}
-            />
-            <Button
-              {...iconBtn}
-              variant="ghost"
-              aria-label={t('auto.components.right.sidebar.ChecksPanel.2ab7fd4b6d', 'Save')}
-              onClick={() => void model.handleSaveTitle()}
-              disabled={model.titleSaving}
-            >
-              <SaveIcon
-                className={cn('size-3.5', model.titleSaving ? SPIN : 'text-status-success')}
-              />
-            </Button>
-            <Button
-              {...iconBtn}
-              variant="ghost-muted"
-              aria-label={t('auto.components.right.sidebar.ChecksPanel.058039787c', 'Cancel')}
-              onClick={model.handleCancelEdit}
-              disabled={model.titleSaving}
-            >
-              <X className="size-3.5" />
-            </Button>
-          </div>
-        ) : (
-          <button
-            type="button"
-            className="group/title -mx-1 mt-1.5 flex cursor-pointer items-start gap-1.5 rounded-[5px] px-1 py-0.5 text-left transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-            title={editTitleLabel}
-            onClick={model.handleStartEdit}
-          >
-            <span className="min-w-0 flex-1 break-words text-[15.5px] font-semibold leading-[1.32] tracking-[-0.015em] text-foreground">
-              {review.title}
-            </span>
-            <Pencil className="mt-[3px] size-3 shrink-0 text-muted-foreground/70 transition-opacity can-hover:opacity-0 group-hover/title:opacity-100" />
-          </button>
+        </TooltipProvider>
+        {props.inlineActions && (
+          <div className="flex shrink-0 items-center gap-1.5">{props.inlineActions}</div>
         )}
-        {ageText && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              size="icon-toolbar"
+              variant="ghost-muted"
+              className="shrink-0"
+              aria-label={moreLabel}
+              title={moreLabel}
+            >
+              <Ellipsis className="size-3.5" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-52 [&_svg]:size-3.5">
+            {props.overflowAction && (
+              <>
+                <DropdownMenuItem
+                  disabled={props.overflowAction.disabled}
+                  onSelect={props.overflowAction.onSelect}
+                >
+                  {props.overflowAction.icon}
+                  {props.overflowAction.label}
+                </DropdownMenuItem>
+                {props.overflowAction.extraItems}
+                <DropdownMenuSeparator />
+              </>
+            )}
+            <DropdownMenuItem
+              disabled={model.isRefreshing}
+              onSelect={() => void model.handleRefresh()}
+            >
+              <RefreshCw className={cn(model.isRefreshing && SPIN)} />
+              {t('auto.components.right.sidebar.ChecksPanel.7f4489f370', 'Refresh')}
+            </DropdownMenuItem>
+            {review.url && (
+              <>
+                <DropdownMenuItem onSelect={() => model.handleOpenPR()}>
+                  <ExternalLink /> {openLabel}
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={copyLink}>
+                  <Copy /> {t('pullRequestSidebar.copyLink', 'Copy link')}
+                </DropdownMenuItem>
+              </>
+            )}
+            {!props.hideLinkActions && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={model.handleLinkAnotherReview}>
+                  <Link />
+                  {isGitLab
+                    ? t(
+                        'auto.components.right.sidebar.ChecksPanel.gitlabLinkAnother',
+                        'Link another MR'
+                      )
+                    : t('auto.components.right.sidebar.ChecksPanel.07871c0589', 'Link another PR')}
+                </DropdownMenuItem>
+                <HostedReviewUnlinkMenuItem
+                  reviewLabel={shortLabel}
+                  reviewIdentifier={numberLabel}
+                  providerLabel={hostLabel}
+                  disabled={review.provider !== 'github' && model.linkedGitLabMR === null}
+                  onSelect={model.handleUnlinkReview}
+                />
+              </>
+            )}
+            {onCloseReview && (review.state === 'open' || review.state === 'draft') && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  variant="destructive"
+                  disabled={Boolean(props.isClosingReview)}
+                  onSelect={onCloseReview}
+                >
+                  <GitPullRequestClosed />
+                  {t(
+                    'auto.components.right.sidebar.HostedReviewActions.closeReview',
+                    'Close {{review}}',
+                    { review: shortLabel }
+                  )}
+                </DropdownMenuItem>
+              </>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+      {model.editingTitle ? (
+        <div className="mt-1.5 flex items-center gap-1">
+          <ImeInput
+            ref={titleInputRef}
+            aria-label={editTitleLabel}
+            className="h-7 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-[13px] font-medium text-foreground outline-none focus:ring-1 focus:ring-ring"
+            value={model.titleDraft}
+            onChange={(e) => model.setTitleDraft(e.target.value)}
+            onKeyDown={model.handleTitleKeyDown}
+            disabled={model.titleSaving}
+          />
+          <Button
+            {...iconBtn}
+            variant="ghost"
+            aria-label={t('auto.components.right.sidebar.ChecksPanel.2ab7fd4b6d', 'Save')}
+            onClick={() => void model.handleSaveTitle()}
+            disabled={model.titleSaving}
+          >
+            <SaveIcon
+              className={cn('size-3.5', model.titleSaving ? SPIN : 'text-status-success')}
+            />
+          </Button>
+          <Button
+            {...iconBtn}
+            variant="ghost-muted"
+            aria-label={t('auto.components.right.sidebar.ChecksPanel.058039787c', 'Cancel')}
+            onClick={model.handleCancelEdit}
+            disabled={model.titleSaving}
+          >
+            <X className="size-3.5" />
+          </Button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          className="group/title -mx-1 mt-1.5 flex cursor-pointer items-start gap-1.5 rounded-[5px] px-1 py-0.5 text-left transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          title={editTitleLabel}
+          onClick={model.handleStartEdit}
+        >
+          <span className="min-w-0 flex-1 break-words text-[15.5px] font-semibold leading-[1.32] tracking-[-0.015em] text-foreground">
+            {review.title}
+          </span>
+          <Pencil className="mt-[3px] size-3 shrink-0 text-muted-foreground/70 transition-opacity can-hover:opacity-0 group-hover/title:opacity-100" />
+        </button>
+      )}
+      {ageText && (
+        <TooltipProvider>
           <Tooltip>
             <TooltipTrigger asChild>
               <time
@@ -303,13 +302,13 @@ export function PullRequestSidebarHeader(props: {
               </TooltipContent>
             )}
           </Tooltip>
-        )}
-        {props.actionError && (
-          <div className="mt-1.5">
-            <HostedReviewActionError message={props.actionError} />
-          </div>
-        )}
-      </div>
-    </TooltipProvider>
+        </TooltipProvider>
+      )}
+      {props.actionError && (
+        <div className="mt-1.5">
+          <HostedReviewActionError message={props.actionError} />
+        </div>
+      )}
+    </div>
   )
 }
