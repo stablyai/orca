@@ -289,15 +289,15 @@ describe('readDocPreviewFile granted remote fallback', () => {
   })
 
   it('does not stat again after the grant is revoked during a chunk read', async () => {
-    // The version check must refuse before statting once revoked; counting stats after the
-    // revoke point catches a check that only runs after the RPC.
+    // The version check must refuse before statting once revoked; revoking on the last chunk
+    // (900 KiB pages in 4 chunks) means no later chunk's pre-check can mask a missing check.
     const grant = grantedAttachmentGrant()
     let revoked = false
     let statsAfterRevoke = 0
     mockGrantedAttachmentHost({
       bytes: Buffer.from(`<!doctype html><body>${'i'.repeat(900 * 1024)}</body>`, 'utf8'),
       onChunk: (callIndex) => {
-        if (callIndex === 1) {
+        if (callIndex === 3) {
           revoked = true
           revokeDocPreviewGrant(grant.id)
         }
@@ -322,6 +322,8 @@ describe('readDocPreviewFile granted remote fallback', () => {
   })
 
   it('does not open granted media after the grant is revoked during its first stat', async () => {
+    // Revision 2 keeps this test's capability probe out of the shared cache key used by the
+    // earlier media test (revision 1), so a missing post-stat grant check cannot hide behind it.
     const grant = grantedAttachmentGrant()
     let revoked = false
     let chunkReadsAfterRevoke = 0
@@ -350,7 +352,7 @@ describe('readDocPreviewFile granted remote fallback', () => {
           worktree: 'id:wt-1',
           grantId: 'grant-1',
           absolutePath: `${ATTACHMENT_DIR}/mock.mp4`,
-          expectedEnvironmentPairingRevision: 1
+          expectedEnvironmentPairingRevision: 2
         },
         {
           firstRead: { offset: 0, length: 1 },
@@ -363,11 +365,12 @@ describe('readDocPreviewFile granted remote fallback', () => {
   })
 
   it('reports a revoked grant instead of file-changed when revoked during the first stat', async () => {
-    // The first stat pins the size used for the too-large branch; revoking inside it must
-    // surface as Not found, not as a changed file or a 413.
+    // The first stat pins the size used for the empty/too-large branches; revoking inside it
+    // must surface as Not found, not as a changed file. A zero-length file has no later
+    // chunk check to mask a missing post-stat grant check.
     const grant = grantedAttachmentGrant()
     mockGrantedAttachmentHost({
-      bytes: Buffer.alloc(11 * 1024 * 1024, 0x61),
+      bytes: Buffer.alloc(0),
       onStat: (callIndex) => {
         if (callIndex === 0) {
           revokeDocPreviewGrant(grant.id)
