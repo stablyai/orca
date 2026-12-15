@@ -25,10 +25,13 @@ import {
 } from './tabs/use-mobile-session-tab-summaries'
 import { SESSION_PANE_INTENT_PARAM } from './session-pane-intent'
 import { useSessionRouteRequest } from './use-session-route-request'
+import { MobileMarkdownDraftRecovery } from '../files/session-documents/MobileMarkdownDraftRecovery'
+import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
 
 export function MobileSessionSurface({ controller }: { controller: MobileSessionController }) {
   const styles = useThemedStyles(stylesSheet)
-  const { setMobileSessionRootRef } = controller
+  const { setMobileSessionRootRef, hostId, terminalsLoaded } = controller
+  const executionHost = useWorkspaceExecutionHost()
   const layout = useResponsiveLayout()
   const { itemsOnPhone, openBotPanel, openNativeSession, worktreeId, sessionTabs } = controller
   const { switchSessionTab, activeSessionTabId, routeBot, openItemNumber } = controller
@@ -106,6 +109,21 @@ export function MobileSessionSurface({ controller }: { controller: MobileSession
             connectionIssue={connectionIssue}
           />
           <MobileWorkerAutoCloseStrip controller={controller} />
+          {terminalsLoaded ? (
+            <MobileMarkdownDraftRecovery
+              key={JSON.stringify([hostId, executionHost, worktreeId])}
+              hostId={hostId}
+              executionHost={executionHost}
+              worktreeId={worktreeId}
+              openMarkdownTabs={sessionTabs
+                .filter((tab) => tab.type === 'markdown')
+                .map((tab) => tab.id)
+                .sort()
+                .join('\0')}
+              copyMarkdownText={controller.copyMarkdownText}
+              showToast={controller.showToast}
+            />
+          ) : null}
           {/* A chat's item chips and `item:<n>` links open the item's page in the bot panel. */}
           <BotItemOpenContext.Provider value={openItem}>
             <BotItemNumberOpenContext.Provider value={openItemNumber}>

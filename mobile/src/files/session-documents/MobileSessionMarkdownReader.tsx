@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { MobileRichMarkdownEditor } from '../../components/rich-markdown/MobileRichMarkdownEditor'
@@ -65,7 +65,11 @@ export function MarkdownReader({
   const { client, hostId, executionHost, worktreeId } = session
   const documentId = tab.id
   const documentPath = tab.relativePath
-  const draftKey = markdownTabDraftKey({ hostId, executionHost, worktreeId }, documentId)
+  const draftLocation = useMemo(
+    () => ({ scope: { hostId, executionHost, worktreeId }, tabId: documentId, path: documentPath }),
+    [documentId, documentPath, executionHost, hostId, worktreeId]
+  )
+  const draftKey = markdownTabDraftKey(draftLocation.scope, documentId)
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -95,6 +99,7 @@ export function MarkdownReader({
   const ready = doc?.status === 'ready' ? doc : null
   const editDraft = useDocumentEditDraft({
     draftKey,
+    markdown: draftLocation,
     base: ready?.content ?? null,
     editable: ready?.editable === true,
     live: ready?.localContent ?? '',
