@@ -2,12 +2,15 @@ import {
   DEFAULT_NATIVE_CHAT_CODE_FONT_SIZE,
   DEFAULT_NATIVE_CHAT_FONT_SIZE,
   DEFAULT_NATIVE_CHAT_LINE_HEIGHT,
+  DEFAULT_NATIVE_CHAT_PARAGRAPH_SPACING,
   MAX_NATIVE_CHAT_CODE_FONT_SIZE,
   MAX_NATIVE_CHAT_FONT_SIZE,
   MAX_NATIVE_CHAT_LINE_HEIGHT,
+  MAX_NATIVE_CHAT_PARAGRAPH_SPACING,
   MIN_NATIVE_CHAT_CODE_FONT_SIZE,
   MIN_NATIVE_CHAT_FONT_SIZE,
   MIN_NATIVE_CHAT_LINE_HEIGHT,
+  MIN_NATIVE_CHAT_PARAGRAPH_SPACING,
   normalizeNativeChatAppearanceSettings,
   resetNativeChatAppearanceSettings,
   resolveNativeChatAppearanceSettings,
@@ -129,6 +132,24 @@ export function AppearanceChatSection({
           step={0.1}
           placeholder={`${MIN_NATIVE_CHAT_LINE_HEIGHT}-${MAX_NATIVE_CHAT_LINE_HEIGHT}`}
           onChange={(lineHeight) => update({ lineHeight })}
+        />
+      </SearchableSetting>
+      <SearchableSetting
+        id={entries.paragraphSpacing.targetSectionId}
+        {...entries.paragraphSpacing}
+        forceVisible={forceVisiblePrimary}
+      >
+        <NumberField
+          label={entries.paragraphSpacing.title}
+          description={entries.paragraphSpacing.description}
+          value={appearance.paragraphSpacing}
+          defaultValue={DEFAULT_NATIVE_CHAT_PARAGRAPH_SPACING}
+          min={MIN_NATIVE_CHAT_PARAGRAPH_SPACING}
+          max={MAX_NATIVE_CHAT_PARAGRAPH_SPACING}
+          step={10}
+          integer
+          suffix="%"
+          onChange={(paragraphSpacing) => update({ paragraphSpacing })}
         />
       </SearchableSetting>
       <SearchableSetting

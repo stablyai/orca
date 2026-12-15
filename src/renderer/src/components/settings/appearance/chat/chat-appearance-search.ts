@@ -113,6 +113,21 @@ const getChatAppearanceCatalog = createLocalizedCatalog(
           ...translateSearchKeyword('settings.appearance.chat.lineHeightKeywordLeading', 'leading')
         ]
       },
+      paragraphSpacing: {
+        targetSectionId: 'chat-paragraph-spacing',
+        title: translate('settings.appearance.chat.paragraphSpacing', 'Paragraph spacing'),
+        description: translate(
+          'settings.appearance.chat.paragraphSpacingDescription',
+          'Space between paragraphs and lists within a reply. 100% keeps the default spacing.'
+        ),
+        keywords: [
+          translate('settings.appearance.chat.title', 'Chat UI'),
+          ...translateSearchKeyword(
+            'settings.appearance.chat.paragraphSpacing',
+            'Paragraph spacing'
+          )
+        ]
+      },
       width: {
         targetSectionId: 'chat-width',
         title: translate('settings.appearance.chat.width', 'Width'),

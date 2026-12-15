@@ -170,7 +170,7 @@ function nativeChatHeading(
 }
 
 // The chat's own text blocks: list items take the paragraphs' line height (the shared comment
-// renderer gives them leading-relaxed), 10px between blocks and 3px between items at 13px.
+// renderer gives them leading-relaxed), adjustable block gaps and 3px between items at 13px.
 const NATIVE_CHAT_TEXT_BLOCK_COMPONENTS: CommentMarkdownExtension['components'] = {
   h1: nativeChatHeading('h1', `${HEADING_SPACING} leading-tight`),
   h2: nativeChatHeading('h2', `${HEADING_SPACING} leading-tight`),
@@ -179,12 +179,19 @@ const NATIVE_CHAT_TEXT_BLOCK_COMPONENTS: CommentMarkdownExtension['components'] 
   h5: nativeChatHeading('h5'),
   h6: nativeChatHeading('h6'),
   p: ({ node, children }) => (
-    <p dir={markdownNodeDirection(node)} className="my-2.5 first:mt-0 last:mb-0">
+    <p
+      dir={markdownNodeDirection(node)}
+      className="my-(--chat-paragraph-spacing) first:mt-0 last:mb-0"
+    >
       {children}
     </p>
   ),
   ul: ({ node, children }) => (
-    <MarkdownList tag="ul" node={node} className="my-2.5 ms-5 list-disc space-y-0.75">
+    <MarkdownList
+      tag="ul"
+      node={node}
+      className="my-(--chat-paragraph-spacing) ms-5 list-disc space-y-0.75"
+    >
       {children}
     </MarkdownList>
   ),
@@ -193,7 +200,7 @@ const NATIVE_CHAT_TEXT_BLOCK_COMPONENTS: CommentMarkdownExtension['components'] 
       tag="ol"
       node={node}
       start={start}
-      className="my-2.5 ms-5 list-decimal space-y-0.75"
+      className="my-(--chat-paragraph-spacing) ms-5 list-decimal space-y-0.75"
     >
       {children}
     </MarkdownList>
