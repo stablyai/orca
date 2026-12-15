@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   copyNativeChatSelection,
   isSelectionChangeFromCopyClamp,
-  nativeChatSelectionText
+  nativeChatSelectionText,
+  readNativeChatQuotableSelection
 } from './native-chat-quote-selection'
 
 afterEach(() => {
@@ -426,5 +427,32 @@ describe('nativeChatSelectionText and copyNativeChatSelection', () => {
     copyNativeChatSelection(copy.event, root)
     expect(copy.prevented).toBe(false)
     expect(outSel.getRangeAt(0).endContainer).toBe(outside)
+  })
+})
+
+describe('readNativeChatQuotableSelection', () => {
+  it('writes back the markers of list items a quote crosses, and none inside one item', () => {
+    document.body.innerHTML =
+      '<div id="root"><div data-native-chat-quote-source="">' +
+      '<ul><li>Open</li><li>Merged<ul><li>Nested</li></ul></li></ul>' +
+      '<ol start="3"><li>Third</li><li>Fourth</li></ol></div></div>'
+    const root = document.getElementById('root')
+    if (!(root instanceof HTMLElement)) {
+      throw new Error('Expected the quote root')
+    }
+    const items = root.querySelectorAll('li')
+    const quote = (start: Text, startOffset: number, end: Text, endOffset: number) => {
+      const range = document.createRange()
+      range.setStart(start, startOffset)
+      range.setEnd(end, endOffset)
+      document.getSelection()?.removeAllRanges()
+      document.getSelection()?.addRange(range)
+      return readNativeChatQuotableSelection(root)?.text
+    }
+
+    expect(quote(firstText(items[0]), 0, firstText(items[4]), 6)).toBe(
+      '- Open\n- Merged\n  - Nested\n3. Third\n4. Fourth'
+    )
+    expect(quote(firstText(items[1]), 0, firstText(items[1]), 6)).toBe('Merged')
   })
 })
