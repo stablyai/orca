@@ -66,6 +66,13 @@ describe('a run whose localized bash refused the agent command', () => {
     })
   })
 
+  it('judges a long colonless output line without rescanning it', () => {
+    // An agent's last output line (e.g. a base64 blob) reaches the matcher whole; unanchored, this took seconds.
+    const started = performance.now()
+    expect(judge('x'.repeat(80_000))).toEqual({ kind: 'completed' })
+    expect(performance.now() - started).toBeLessThan(300)
+  })
+
   it('fails when an rc file refuses the agent command itself', () => {
     expect(
       judge('bash: /home/me/.bashrc: Zeile 1: claude: Kommando nicht gefunden.')
