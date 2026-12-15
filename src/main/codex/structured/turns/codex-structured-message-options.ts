@@ -27,6 +27,75 @@ export function resolvedCodexGoalSettings(
   }
 }
 
+/** Apply the picked model/effort before a request that, unlike turn/start, carries none itself. */
+export async function installCodexSelectedSettings(
+  session: CodexSession,
+  input: { fence: number; executionOptions?: AgentSessionExecutionOptions; signal?: AbortSignal },
+  timeoutMs: number | undefined,
+  current: () => boolean
+): Promise<{ ok: true } | { ok: false; rejected: string }> {
+  const generation = session.acquisitionGeneration
+  const requested = resolvedCodexGoalSettings(session, input.executionOptions)
+  let previousApplied = session.appliedTurnOptions
+  let previousInput = session.appliedTurnInputOptions
+  let invalidatedApplied: CodexSession['appliedTurnOptions']
+  let invalidatedInput: CodexSession['appliedTurnInputOptions']
+  const ownsAcquisition = () =>
+    current() &&
+    !session.ended &&
+    !session.connection.closed &&
+    session.fence === input.fence &&
+    session.acquisitionGeneration === generation
+  const installed = await session.appliedSettings?.install(
+    session.connection,
+    session.threadId,
+    requested,
+    timeoutMs,
+    input.signal,
+    () => {
+      if (!ownsAcquisition()) {
+        return
+      }
+      if (session.appliedTurnOptions === invalidatedApplied) {
+        session.appliedTurnOptions = { ...invalidatedApplied, ...requested }
+      }
+      if (session.appliedTurnInputOptions === invalidatedInput) {
+        session.appliedTurnInputOptions = { ...invalidatedInput, ...requested }
+      }
+    },
+    () => {
+      if (!ownsAcquisition()) {
+        return
+      }
+      if (session.appliedTurnOptions === invalidatedApplied) {
+        session.appliedTurnOptions = previousApplied
+      }
+      if (session.appliedTurnInputOptions === invalidatedInput) {
+        session.appliedTurnInputOptions = previousInput
+      }
+    },
+    () => {
+      previousApplied = session.appliedTurnOptions
+      previousInput = session.appliedTurnInputOptions
+      const known = { ...previousApplied }
+      const knownInput = { ...previousInput }
+      for (const key of ['model', 'effort'] as const) {
+        if (requested[key] !== undefined && requested[key] !== known[key]) {
+          delete known[key]
+        }
+        if (requested[key] !== undefined && requested[key] !== knownInput[key]) {
+          delete knownInput[key]
+        }
+      }
+      invalidatedApplied = known
+      invalidatedInput = knownInput
+      session.appliedTurnOptions = invalidatedApplied
+      session.appliedTurnInputOptions = invalidatedInput
+    }
+  )
+  return installed ?? { ok: true }
+}
+
 /** Captured fields are overrides; omitted fields inherit the native thread's state. */
 export async function resolvedCodexMessageOptions(
   session: CodexSession,

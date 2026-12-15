@@ -1,8 +1,10 @@
 import { isCodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
 import {
   agentSessionFailureFact,
+  providerDiagnostic,
   providerDiagnosticOf
 } from '../../../../shared/agent-session/failures/agent-session-failure'
+import { installCodexSelectedSettings } from '../turns/codex-structured-message-options'
 import * as turnEnd from '../turns/codex-structured-turn-end-settlement'
 import type { StructuredAgentSessionAdapter } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import {
@@ -28,6 +30,9 @@ import {
 } from '../turns/codex-structured-turn-open-wait'
 import { stopCodexGoal } from '../turns/codex-structured-goal-stop'
 import { CODEX_STOP_GRACE_MS } from '../turns/codex-request-end-wait'
+
+const COMPACT_SETTINGS_REJECTED =
+  'Codex did not apply the selected model and effort, so the chat was not compacted. Check the selection and try again.'
 
 type CancelInput = Parameters<StructuredAgentSessionAdapter['cancelTurn']>[0]
 type InterruptTurnInput = Parameters<NonNullable<StructuredAgentSessionAdapter['interruptTurn']>>[0]
@@ -254,6 +259,18 @@ export async function compactCodexStructuredSession(
   input: Parameters<NonNullable<StructuredAgentSessionAdapter['compact']>>[0],
   requestTimeoutMs: number | undefined
 ): ReturnType<NonNullable<StructuredAgentSessionAdapter['compact']>> {
+  // thread/compact/start takes no model, so Codex compacts with the thread's last applied one.
+  const installed = await installCodexSelectedSettings(session, input, requestTimeoutMs, () => true)
+  if (!installed.ok) {
+    return {
+      state: 'rejected',
+      ...turnEnd.codexDispatchRejection(
+        agentSessionFailureFact('providerRejected', {
+          detail: providerDiagnostic(COMPACT_SETTINGS_REJECTED, 'person')
+        })
+      )
+    }
+  }
   session.translator?.beginCommand(input.command)
   try {
     await session.connection.request(
