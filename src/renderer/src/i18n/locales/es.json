@@ -4376,7 +4376,6 @@
         "setupFailedShort": "Con error",
         "setupExitCode": "Código de salida {{code}}",
         "localOnly": "Solo local",
-        "needsGitRepo": "Necesita un repositorio Git",
         "editingPreset": "Editando ajuste preestablecido",
         "unsavedChanges": "Cambios sin guardar",
         "unsavedPresetCreateHint": "Hay cambios sin guardar en el ajuste preestablecido. Guárdalos o cancélalos en Avanzado para crear."

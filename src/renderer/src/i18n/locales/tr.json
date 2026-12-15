@@ -5328,7 +5328,6 @@
         "setupFailedShort": "Başarısız",
         "setupExitCode": "Çıkış kodu {{code}}",
         "localOnly": "Yalnızca yerel",
-        "needsGitRepo": "Bir Git reposu gerekiyor",
         "editingPreset": "Ön ayar düzenleniyor",
         "unsavedChanges": "Kaydedilmemiş değişiklikler",
         "unsavedPresetCreateHint": "Ön ayar değişiklikleri kaydedilmedi. Oluşturmak için Gelişmiş bölümünden kaydedin veya iptal edin."
