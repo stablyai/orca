@@ -18,13 +18,13 @@ export function useFileSharer(): FileSharer | null {
       return null
     }
     return {
-      canShareGrantedFiles: verbs.canShareArtifacts,
-      share: async (file) => {
-        const host = executionHost ? { executionHost } : {}
+      share: async ({ worktreeId, relativePath }) => {
         try {
-          await ('grantId' in file
-            ? verbs.shareArtifact({ ...file, ...host })
-            : verbs.shareFile({ ...file, ...host }))
+          await verbs.shareFile({
+            worktreeId,
+            relativePath,
+            ...(executionHost ? { executionHost } : {})
+          })
         } catch (error) {
           if (error instanceof NativeVerbError && error.reason === 'native_media_too_large') {
             throw new FileShareRefusedError(
@@ -45,7 +45,6 @@ export function useFileSharer(): FileSharer | null {
           throw error
         }
       },
-      // Both share verbs run on one download in the shell, so this cancel covers a granted file too.
       cancel: () => {
         void verbs.cancelFileShare().catch(() => {})
       }

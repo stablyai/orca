@@ -2,10 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useFocusEffect } from 'expo-router'
 import { onPageAppInactive } from '../../mobile-web-shell/bridge/page-lifecycle/bridge-app-inactive'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import {
-  FileShareRefusedError,
-  type SharedHostFile
-} from '../../platform/file-sharing/file-sharer-contract'
+import { FileShareRefusedError } from '../../platform/file-sharing/file-sharer-contract'
 import { useFileSharer } from '../../platform/file-sharing/file-sharer'
 import { triggerError } from '../../platform/haptics/haptics'
 import type { TreeNode } from './file-tree'
@@ -32,30 +29,21 @@ export function useMobileFileExplorerShare(
   const pending = useRef<{ scope: typeof scopeToken } | null>(null)
   const active = useRef(true)
 
-  const share = (
-    node: Pick<TreeNode, 'name' | 'relativePath'>,
-    onShown: () => void,
-    /** A host file outside the workspace: shared through its grant instead of its relative path. */
-    grant?: { absolutePath: string; grantId: string }
-  ) => {
+  const share = (node: Pick<TreeNode, 'name' | 'relativePath'>, onShown: () => void) => {
     if (
       !sharer ||
       pending.current ||
-      (grant && !sharer.canShareGrantedFiles) ||
       !active.current ||
       scopeToken.generation !== renderedGeneration ||
       scopeRef.current !== scopeToken
     ) {
       return
     }
-    const file: SharedHostFile = grant
-      ? { worktreeId, ...grant }
-      : { worktreeId, relativePath: node.relativePath }
     const attempt = { scope: scopeToken }
     pending.current = attempt
     setError(null)
     setSharing(node.relativePath)
-    void sharer.share(file).then(
+    void sharer.share({ worktreeId, relativePath: node.relativePath }).then(
       () => {
         if (pending.current === attempt) {
           pending.current = null
@@ -128,7 +116,5 @@ export function useMobileFileExplorerShare(
   )
   useEffect(() => onPageAppInactive(() => cancelRef.current()), [])
 
-  return sharer
-    ? { sharing, error, share, cancel, canShareGrantedFiles: sharer.canShareGrantedFiles }
-    : null
+  return sharer ? { sharing, error, share, cancel } : null
 }

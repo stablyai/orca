@@ -73,17 +73,11 @@ export function MobileFilePreviewBody({
   })
   const source = options.source
   const shareFile =
-    options.sharing &&
-    source &&
-    (source.source === 'worktree' || options.sharing.canShareGrantedFiles) &&
-    !options.shareDisabled
+    options.sharing && source && source.source === 'worktree' && !options.shareDisabled
       ? () =>
           options.sharing?.share(
             { name: options.title, relativePath: options.relativePath },
-            () => {},
-            source.source === 'terminalArtifact'
-              ? { absolutePath: source.absolutePath, grantId: source.grantId }
-              : undefined
+            () => {}
           )
       : null
   if (options.sharing?.sharing) {
