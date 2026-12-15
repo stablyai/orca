@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { encodeBase64Bytes } from '@/lib/base64-bytes'
 import { createWebDownloadMethods } from './web-browser-file-download'
 
-function stubSavePicker(): {
+function stubSavePicker(pickedName: string): {
   written: Uint8Array[]
   closed: () => boolean
   aborted: () => boolean
@@ -11,6 +11,7 @@ function stubSavePicker(): {
   let closed = false
   let aborted = false
   vi.stubGlobal('showSaveFilePicker', async () => ({
+    name: pickedName,
     createWritable: async () => ({
       write: async (data: Uint8Array) => {
         written.push(data)
@@ -31,8 +32,8 @@ describe('web download methods', () => {
     vi.unstubAllGlobals()
   })
 
-  it('writes decoded chunks in order and closes the picked file', async () => {
-    const sink = stubSavePicker()
+  it('writes decoded chunks in order to the file named in the picker', async () => {
+    const sink = stubSavePicker('renamed.pdf')
     const methods = createWebDownloadMethods()
     const first = Uint8Array.from([0, 255, 10, 13])
     const second = Uint8Array.from([128, 1])
@@ -51,13 +52,13 @@ describe('web download methods', () => {
     })
     const finished = await methods.finishDownloadedFile({ transferId: started.transferId })
 
-    expect(finished).toEqual({ canceled: false, destinationPath: 'report.pdf' })
+    expect(finished).toEqual({ canceled: false, destinationPath: 'renamed.pdf' })
     expect(sink.written).toEqual([first, second])
     expect(sink.closed()).toBe(true)
   })
 
   it('aborts the picked file when the transfer is cancelled', async () => {
-    const sink = stubSavePicker()
+    const sink = stubSavePicker('big.zip')
     const methods = createWebDownloadMethods()
 
     const started = await methods.startDownloadedFile({ suggestedName: 'big.zip' })

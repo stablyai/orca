@@ -16919,7 +16919,8 @@
             "clipboardStagingUnavailable": "Could not copy the file because Orca's temporary storage is unavailable",
             "revealInFinder": "Reveal in Finder",
             "openContainingFolder": "Open Containing Folder",
-            "revealInFileExplorer": "Reveal in File Explorer"
+            "revealInFileExplorer": "Reveal in File Explorer",
+            "uploadFiles": "Upload Files…"
           },
           "FileExplorerToolbar": {
             "d238264654": "Show Git Ignored Files",

@@ -23,6 +23,15 @@ export function createOsFileDropSequence(): OsFileDropSequence {
   return { deliveryTail: Promise.resolve() }
 }
 
+/** Runs `task` after every delivery already queued on `sequence`. */
+export function enqueueOsFileDropTask(
+  sequence: OsFileDropSequence,
+  task: () => Promise<void>
+): Promise<void> {
+  sequence.deliveryTail = sequence.deliveryTail.then(task)
+  return sequence.deliveryTail
+}
+
 type OsFileDropContext<Destination> = {
   target: EventTarget | null
   destination?: Destination

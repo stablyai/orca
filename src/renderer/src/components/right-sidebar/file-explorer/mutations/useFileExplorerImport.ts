@@ -7,6 +7,7 @@ import { importExternalPathsToRuntime } from '@/runtime/files/imports/runtime-fi
 import { useTranslate } from '@/i18n/use-translate'
 import {
   createOsFileDropSequence,
+  enqueueOsFileDropTask,
   useOsFileDropOwner
 } from '@/lib/files/drop/use-os-file-drop-owner'
 import { getNativeFileDropRejectionMessage } from '@/lib/files/drop/native-file-drop-rejection-message'
@@ -227,9 +228,11 @@ export function useFileExplorerImport({
     const destination = captureDestination(acceptDir(destinationDir))
     const prepared = { paths: holdBrowserAttachmentFiles(files), failures: [] }
     // Share the drop queue so a picked upload never interleaves with a dropped one.
-    sequence.deliveryTail = sequence.deliveryTail
-      .then(() => importPrepared(prepared, destination))
-      .catch((error: unknown) => console.error('[file-explorer] upload failed', error))
+    void enqueueOsFileDropTask(sequence, () =>
+      importPrepared(prepared, destination).catch((error: unknown) =>
+        console.error('[file-explorer] upload failed', error)
+      )
+    )
   }
 
   return { dropOwnerRef, uploadBrowserFiles }
