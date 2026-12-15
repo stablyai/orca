@@ -23904,11 +23904,8 @@
         "waitingOn": "正在等待 {{computer}} 上的批准"
       },
       "automationSaved": {
-        "resultsInRuns": "结果留在每次运行中",
-        "paused": "已暂停",
         "webhookHint": "将你的服务指向此 URL",
         "gettingUrl": "正在获取 URL…",
-        "editDraft": "修改“{{name}}”，让它 ",
         "resultsInEachRun": "在每次运行中",
         "resultsChat": "聊天",
         "noRuns": "尚无运行",
@@ -23921,7 +23918,13 @@
         "deleted": "此自动化已被删除",
         "loadFailed": "无法读取此自动化",
         "openFullPage": "打开页面",
-        "onAgent": "由 {{name}} 运行"
+        "groupCreated_one": "已创建自动化",
+        "groupCreated_other": "已创建 {{count}} 个自动化",
+        "groupUpdated_one": "已更新自动化",
+        "groupUpdated_other": "已更新 {{count}} 个自动化",
+        "groupSaved_one": "已保存自动化",
+        "groupSaved_other": "已保存 {{count}} 个自动化",
+        "pausedWhen": "已暂停 · {{when}}"
       },
       "botContext": {
         "soul": "已应用更新后的灵魂",

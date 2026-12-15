@@ -24937,11 +24937,8 @@
         "send": "傳送"
       },
       "automationSaved": {
-        "resultsInRuns": "結果顯示於每次執行中",
-        "paused": "已暫停",
         "webhookHint": "請將你的服務指向此 URL",
         "gettingUrl": "正在取得 URL…",
-        "editDraft": "請修改「{{name}}」，讓它",
         "resultsInEachRun": "每次執行中",
         "resultsChat": "聊天",
         "noRuns": "尚無執行記錄",
@@ -24954,7 +24951,13 @@
         "deleted": "此自動化已刪除",
         "loadFailed": "無法讀取此自動化",
         "openFullPage": "開啟頁面",
-        "onAgent": "由 {{name}} 執行"
+        "groupCreated_one": "已建立自動化",
+        "groupCreated_other": "已建立 {{count}} 個自動化",
+        "groupUpdated_one": "已更新自動化",
+        "groupUpdated_other": "已更新 {{count}} 個自動化",
+        "groupSaved_one": "已儲存自動化",
+        "groupSaved_other": "已儲存 {{count}} 個自動化",
+        "pausedWhen": "已暫停 · {{when}}"
       },
       "botContext": {
         "soul": "已套用更新後的靈魂",

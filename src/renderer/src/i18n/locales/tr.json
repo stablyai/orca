@@ -24964,11 +24964,8 @@
         "label": "Mesaj kutusu ve istemler"
       },
       "automationSaved": {
-        "resultsInRuns": "her çalıştırmada sonuçlar",
-        "paused": "duraklatıldı",
         "webhookHint": "Hizmetinizi bu URL'ye yönlendirin",
         "gettingUrl": "URL alınıyor…",
-        "editDraft": "“{{name}}” otomasyonunu şu şekilde değiştir: ",
         "resultsInEachRun": "Her çalıştırmada",
         "resultsChat": "Sohbet",
         "noRuns": "Henüz çalıştırma yok",
@@ -24981,7 +24978,13 @@
         "deleted": "Bu otomasyon silindi",
         "loadFailed": "Bu otomasyon okunamadı",
         "openFullPage": "Sayfayı aç",
-        "onAgent": "{{name}} üzerinde"
+        "groupCreated_one": "Otomasyon oluşturuldu",
+        "groupCreated_other": "{{count}} otomasyon oluşturuldu",
+        "groupUpdated_one": "Otomasyon güncellendi",
+        "groupUpdated_other": "{{count}} otomasyon güncellendi",
+        "groupSaved_one": "Otomasyon kaydedildi",
+        "groupSaved_other": "{{count}} otomasyon kaydedildi",
+        "pausedWhen": "Duraklatıldı · {{when}}"
       },
       "usageLimitActions": {
         "handOff": "Ajana devret",

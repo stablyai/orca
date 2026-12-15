@@ -89,7 +89,6 @@ function renderSaved(hookId: string): void {
               on: [{ id: webhookRuleId(hookId), source: 'webhook', event: 'call' }]
             }
           }}
-          timestamp={0}
         />
       </NativeChatVisualOwnerContext.Provider>
     )
@@ -104,7 +103,6 @@ it('draws a created webhook automation with Copy URL in view, and copies the key
       <NativeChatVisualOwnerContext.Provider value={OWNER}>
         <NativeChatAutomationSavedRow
           saved={{ change: 'created', resultsTo: 'chat', automation }}
-          timestamp={0}
         />
       </NativeChatVisualOwnerContext.Provider>
     )

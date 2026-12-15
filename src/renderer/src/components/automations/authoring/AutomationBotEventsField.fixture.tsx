@@ -53,7 +53,6 @@ function Panel({ triggers }: { triggers: AutomationEventTrigger[] }): React.JSX.
     <div className="flex flex-col gap-4 p-4">
       <AutomationBotEventsField triggers={triggers} onEditInChat={() => {}} />
       <NativeChatAutomationSavedRow
-        timestamp={null}
         saved={{
           change: 'created',
           resultsTo: 'thread',

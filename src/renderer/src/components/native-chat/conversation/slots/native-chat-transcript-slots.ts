@@ -108,7 +108,8 @@ export type NativeChatMessageSlot = {
   estimatedHeight: number
   /** Members of an unbroken work run, with message as its head. */
   workRun?: readonly NativeChatMessage[]
-  /** Consecutive quiet item notes drawn close together, with message as the first. */
+  /** Rows joined into one slot, with message as the first: consecutive quiet item notes drawn close
+   *  together, or saved automations drawn as one receipt. */
   itemNotes?: readonly NativeChatMessage[]
   /** Opens on an activity row right below the slot before's: drawn 4 px below it, not a row gap below. */
   followsActivity?: boolean
@@ -275,7 +276,7 @@ export function buildNativeChatTranscript(
     }
   }
   pushHeadsBefore(undefined)
-  // Item notes cluster; a bot's chat folds its background updates instead.
+  // Saved automations join one receipt; a bot's chat folds its background updates.
   const drawn = nativeChatGroupedSlots(nativeChatTranscriptWorkRuns(slots, typography), input)
   // One action holder per turn: its last drawn response with words, else (when folding hid them)
   // its last drawn image response. Tools and thoughts never hold them.

@@ -24404,11 +24404,8 @@
         "you": "You"
       },
       "automationSaved": {
-        "resultsInRuns": "results in each run",
-        "paused": "paused",
         "webhookHint": "Point your service at this URL",
         "gettingUrl": "Getting the URL…",
-        "editDraft": "Change “{{name}}” so that ",
         "resultsInEachRun": "In each run",
         "resultsChat": "Chat",
         "noRuns": "No runs yet",
@@ -24421,7 +24418,13 @@
         "deleted": "This automation was deleted",
         "loadFailed": "Couldn’t read this automation",
         "openFullPage": "Open page",
-        "onAgent": "on {{name}}"
+        "groupCreated_one": "Created automation",
+        "groupCreated_other": "Created {{count}} automations",
+        "groupUpdated_one": "Updated automation",
+        "groupUpdated_other": "Updated {{count}} automations",
+        "groupSaved_one": "Saved automation",
+        "groupSaved_other": "Saved {{count}} automations",
+        "pausedWhen": "Paused · {{when}}"
       },
       "botContext": {
         "soul": "Updated soul applied",

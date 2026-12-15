@@ -86,19 +86,13 @@ function Chat({ state }: { state: State }): React.JSX.Element {
       <NativeChatVisualOwnerContext.Provider value={OWNER}>
         <NativeChatDisclosureContext.Provider value={disclosures}>
           <div className="flex flex-col gap-3 p-4">
-            <NativeChatAutomationSavedRow
-              saved={saved(HOOKS[state])}
-              timestamp={SAVED_AT}
-              disclosureId={HOOKS[state]}
-            />
+            <NativeChatAutomationSavedRow saved={saved(HOOKS[state])} />
           </div>
         </NativeChatDisclosureContext.Provider>
       </NativeChatVisualOwnerContext.Provider>
     </ConfirmationDialogProvider>
   )
 }
-
-const SAVED_AT = Date.now() - 3 * 60_000
 
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 300))
 

@@ -233,11 +233,7 @@ function MessageRowContent(props: MessageRowProps): React.JSX.Element | null {
   if (message.automationSaved) {
     return (
       <div ref={rowRef} data-native-chat-message-id={message.id}>
-        <NativeChatAutomationSavedRow
-          saved={message.automationSaved}
-          timestamp={message.timestamp}
-          disclosureId={message.id}
-        />
+        <NativeChatAutomationSavedRow saved={message.automationSaved} />
       </div>
     )
   }

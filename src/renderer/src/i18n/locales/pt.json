@@ -26287,11 +26287,8 @@
         "send": "Enviar"
       },
       "automationSaved": {
-        "resultsInRuns": "resultados em cada execução",
-        "paused": "pausada",
         "webhookHint": "Aponte seu serviço para esta URL",
         "gettingUrl": "Obtendo a URL…",
-        "editDraft": "Altere “{{name}}” para que ",
         "resultsInEachRun": "Em cada execução",
         "resultsChat": "Chat",
         "noRuns": "Nenhuma execução ainda",
@@ -26304,7 +26301,13 @@
         "deleted": "Esta automação foi excluída",
         "loadFailed": "Não foi possível ler esta automação",
         "openFullPage": "Abrir página",
-        "onAgent": "em {{name}}"
+        "groupCreated_one": "Automação criada",
+        "groupCreated_other": "{{count}} automações criadas",
+        "groupUpdated_one": "Automação atualizada",
+        "groupUpdated_other": "{{count}} automações atualizadas",
+        "groupSaved_one": "Automação salva",
+        "groupSaved_other": "{{count}} automações salvas",
+        "pausedWhen": "Pausada · {{when}}"
       },
       "connectorOffer": {
         "heading": "Conectar um serviço",

@@ -127,10 +127,7 @@ const family = (
       ended={{ automation: REMINDER, ending: { kind: 'expired', at: min(300) } }}
       timestamp={min(300)}
     />
-    <NativeChatAutomationSavedRow
-      saved={{ change: 'created', automation: TRIAGE }}
-      timestamp={AT}
-    />
+    <NativeChatAutomationSavedRow saved={{ change: 'created', automation: TRIAGE }} />
     <NativeChatAutomationRunRow
       messageId="r2"
       run={scheduledRun}

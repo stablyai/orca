@@ -24239,11 +24239,8 @@
         "send": "Enviar"
       },
       "automationSaved": {
-        "resultsInRuns": "resultados en cada ejecución",
-        "paused": "en pausa",
         "webhookHint": "Dirige tu servicio a esta URL",
         "gettingUrl": "Obteniendo la URL…",
-        "editDraft": "Cambia «{{name}}» para que ",
         "resultsInEachRun": "En cada ejecución",
         "resultsChat": "Chat",
         "noRuns": "Aún no hay ejecuciones",
@@ -24256,7 +24253,13 @@
         "deleted": "Esta automatización se eliminó",
         "loadFailed": "No se pudo leer esta automatización",
         "openFullPage": "Abrir página",
-        "onAgent": "con {{name}}"
+        "groupCreated_one": "Automatización creada",
+        "groupCreated_other": "{{count}} automatizaciones creadas",
+        "groupUpdated_one": "Automatización actualizada",
+        "groupUpdated_other": "{{count}} automatizaciones actualizadas",
+        "groupSaved_one": "Automatización guardada",
+        "groupSaved_other": "{{count}} automatizaciones guardadas",
+        "pausedWhen": "En pausa · {{when}}"
       },
       "botContext": {
         "soul": "Se aplicó el alma actualizada",

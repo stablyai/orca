@@ -25812,11 +25812,8 @@
         "send": "Отправить"
       },
       "automationSaved": {
-        "resultsInRuns": "результаты в каждом запуске",
-        "paused": "приостановлена",
         "webhookHint": "Укажите этот URL в вашем сервисе",
         "gettingUrl": "Получение URL…",
-        "editDraft": "Измените «{{name}}» так, чтобы ",
         "resultsInEachRun": "В каждом запуске",
         "resultsChat": "Чат",
         "noRuns": "Запусков пока нет",
@@ -25829,7 +25826,19 @@
         "deleted": "Эта автоматизация удалена",
         "loadFailed": "Не удалось прочитать эту автоматизацию",
         "openFullPage": "Открыть страницу",
-        "onAgent": "на {{name}}"
+        "groupCreated_one": "Автоматизация создана",
+        "groupCreated_few": "Создано {{count}} автоматизации",
+        "groupCreated_many": "Создано {{count}} автоматизаций",
+        "groupCreated_other": "Создано {{count}} автоматизации",
+        "groupUpdated_one": "Автоматизация обновлена",
+        "groupUpdated_few": "Обновлено {{count}} автоматизации",
+        "groupUpdated_many": "Обновлено {{count}} автоматизаций",
+        "groupUpdated_other": "Обновлено {{count}} автоматизации",
+        "groupSaved_one": "Автоматизация сохранена",
+        "groupSaved_few": "Сохранено {{count}} автоматизации",
+        "groupSaved_many": "Сохранено {{count}} автоматизаций",
+        "groupSaved_other": "Сохранено {{count}} автоматизации",
+        "pausedWhen": "Приостановлена · {{when}}"
       },
       "botContext": {
         "soul": "Применена обновлённая личность",

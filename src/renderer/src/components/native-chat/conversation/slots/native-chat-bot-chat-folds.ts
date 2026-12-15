@@ -16,6 +16,7 @@ import {
 } from '../../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import { NATIVE_CHAT_ONE_LINE_ROW_PX } from '../../viewport/virtualization/native-chat-row-height-estimate'
 import { nativeChatMessageSlotHeight } from './native-chat-message-slot-height'
+import { nativeChatSavedAutomationClusters } from '../../automation-run/native-chat-automation-saved-clusters'
 import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
 import type {
   NativeChatMessageSlot,
@@ -103,8 +104,8 @@ function foldSlot(
   }
 }
 
-/** How drawn slots group: item asks draw as Needs you cards everywhere, and a bot's chat folds its
- *  background updates. */
+/** How drawn slots group: saved automations join one receipt and item asks draw as Needs you cards
+ *  everywhere, and a bot's chat folds its other background updates. */
 export function nativeChatGroupedSlots(
   slots: readonly NativeChatTranscriptSlot[],
   input: Pick<
@@ -112,7 +113,7 @@ export function nativeChatGroupedSlots(
     'botChat' | 'workers' | 'typography' | 'foldedRequestMail' | 'timedRows' | 'unfoldBotUpdates'
   >
 ): NativeChatTranscriptSlot[] {
-  const withQuestions = slots.map((slot) => {
+  const withQuestions = nativeChatSavedAutomationClusters(slots, input.typography).map((slot) => {
     if (slot.kind !== 'message' || !slot.drawsMessage || !slot.message.botItemNote) {
       return slot
     }

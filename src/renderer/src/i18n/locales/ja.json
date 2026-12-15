@@ -23957,11 +23957,8 @@
         "waitingOn": "{{computer}} での承認を待っています"
       },
       "automationSaved": {
-        "resultsInRuns": "結果は各実行内",
-        "paused": "一時停止中",
         "webhookHint": "サービスの送信先をこの URL に設定してください",
         "gettingUrl": "URL を取得中…",
-        "editDraft": "「{{name}}」を次のように変更してください: ",
         "resultsInEachRun": "各実行内",
         "resultsChat": "チャット",
         "noRuns": "実行はまだありません",
@@ -23974,7 +23971,13 @@
         "deleted": "このオートメーションは削除されました",
         "loadFailed": "このオートメーションを読み込めませんでした",
         "openFullPage": "ページを開く",
-        "onAgent": "{{name}} で実行"
+        "groupCreated_one": "作成したオートメーション",
+        "groupCreated_other": "{{count}} 件のオートメーションを作成",
+        "groupUpdated_one": "更新したオートメーション",
+        "groupUpdated_other": "{{count}} 件のオートメーションを更新",
+        "groupSaved_one": "保存したオートメーション",
+        "groupSaved_other": "{{count}} 件のオートメーションを保存",
+        "pausedWhen": "一時停止中 · {{when}}"
       },
       "botContext": {
         "soul": "更新したソウルを適用しました",
