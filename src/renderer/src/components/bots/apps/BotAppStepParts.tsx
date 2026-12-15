@@ -1,10 +1,15 @@
 // The pieces every Add to <bot> step is drawn from: its header, a form's heading, and the centred
 // outcome screens (finish in your browser, couldn't sign in, added).
 import React from 'react'
-import { Check, ChevronLeft, ExternalLink, LoaderCircle, X } from 'lucide-react'
+import { Check, ChevronLeft, ExternalLink, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { useDialogLayout } from '@/components/ui/dialog-layout-context'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
+
+export const APP_FORM_BODY =
+  'scrollbar-sleek min-h-0 overflow-y-auto px-6 pt-1 pb-6 [overflow-wrap:anywhere]'
 
 /** Back to the list (or the step before), and Close. */
 export function BotAppStepHeader({
@@ -18,10 +23,11 @@ export function BotAppStepHeader({
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const { busy } = useDialogLayout()
   return (
-    <div className="flex items-center gap-2 px-3 pt-3">
+    <div className="flex shrink-0 items-center gap-2 px-3 pt-3">
       {onBack ? (
-        <Button variant="ghost" size="xs" onClick={onBack}>
+        <Button variant="ghost" size="xs" disabled={busy} onClick={onBack}>
           <ChevronLeft className="size-3.5" />
           {backLabel ?? t('bots.apps.back', 'Back')}
         </Button>
@@ -30,6 +36,7 @@ export function BotAppStepHeader({
       <Button
         variant="ghost"
         size="icon-xs"
+        disabled={busy}
         aria-label={t('bots.apps.close', 'Close')}
         onClick={onClose}
       >
@@ -50,12 +57,10 @@ export function BotAppStepHeading({
   line: React.ReactNode
 }): React.JSX.Element {
   return (
-    <div className="mt-1 mb-4.5 flex items-center gap-3">
+    <div className="mt-1 mb-4.5 flex shrink-0 items-center gap-3">
       {logo}
       <div className="min-w-0">
-        <p className="truncate text-[15px] font-semibold" title={title}>
-          {title}
-        </p>
+        <p className="text-settings-heading font-semibold [overflow-wrap:anywhere]">{title}</p>
         <p className="mt-0.5 text-sm leading-[18px] break-words text-muted-foreground">{line}</p>
       </div>
     </div>
@@ -82,7 +87,7 @@ export function BotAppLogoBadge({
       )}
     >
       {kind === 'waiting' ? (
-        <LoaderCircle className={cn('animate-spin text-foreground', sm ? 'size-3' : 'size-3.5')} />
+        <LoadingSpinner className={sm ? 'size-3' : 'size-3.5'} />
       ) : (
         <span
           className={cn(
@@ -112,23 +117,23 @@ export function BotAppOutcome({
   footer
 }: {
   logo: React.ReactNode
-  badge?: 'done' | 'failed'
+  badge?: 'done' | 'failed' | 'waiting'
   title: string
   line: React.ReactNode
   actions: React.ReactNode
   footer?: React.ReactNode
 }): React.JSX.Element {
   return (
-    <div className="flex flex-col items-center px-6 pt-3 pb-6 text-center">
+    <div className="scrollbar-sleek flex min-h-0 flex-col items-center overflow-y-auto px-6 pt-3 pb-6 text-center [overflow-wrap:anywhere]">
       <span className="relative">
         {logo}
         {badge ? <BotAppLogoBadge kind={badge} /> : null}
       </span>
-      <p className="mt-3.5 max-w-full truncate text-[15px] font-semibold" title={title}>
-        {title}
-      </p>
+      <p className="mt-3.5 max-w-full text-settings-heading font-semibold text-balance">{title}</p>
       <div className="mt-1.5 max-w-85 text-sm break-words text-muted-foreground">{line}</div>
-      <div className="mt-4.5 flex items-center justify-center gap-2">{actions}</div>
+      <div className="mt-4.5 flex max-w-full flex-wrap items-center justify-center gap-2 empty:hidden">
+        {actions}
+      </div>
       {footer ? <div className="mt-3.5 text-xs text-muted-foreground">{footer}</div> : null}
     </div>
   )
@@ -158,7 +163,7 @@ export function BotAppBrowserWait({
       title={t('bots.connectors.finishInBrowser', 'Finish in your browser')}
       line={
         <span className="inline-flex items-center gap-1.5">
-          <LoaderCircle className="size-3.5 animate-spin" />
+          <LoadingSpinner className="size-3.5" />
           {line}
         </span>
       }

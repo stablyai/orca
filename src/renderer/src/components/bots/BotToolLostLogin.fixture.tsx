@@ -132,9 +132,12 @@ function headerFix(frame: HTMLElement): HTMLButtonElement {
   return fix
 }
 
+// The fixture canvas adds a 16px gutter on each side of the minimum-width sidebar.
+const PANEL_FRAME = RIGHT_SIDEBAR_MIN_WIDTH + 32
+
 function connectors(language: 'de' | 'en', step: 'list' | 'page' | 'checking') {
   return defineFixture({
-    width: RIGHT_SIDEBAR_MIN_WIDTH,
+    width: PANEL_FRAME,
     setup: host(lost),
     render: () => (
       <Spoken>
@@ -172,7 +175,7 @@ export const connectorsPageEn = connectors('en', 'page')
 
 /** Host text keeps its mono body, so the reason path didn't swallow it. */
 export const connectorsPageHostText = defineFixture({
-  width: RIGHT_SIDEBAR_MIN_WIDTH,
+  width: PANEL_FRAME,
   setup: host(hostText),
   render: () => (
     <Spoken>

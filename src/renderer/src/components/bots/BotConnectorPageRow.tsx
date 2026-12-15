@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react'
-import { ChevronLeft, ChevronRight, LoaderCircle } from 'lucide-react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { AttentionDot } from './AttentionDot'
@@ -13,7 +14,6 @@ import {
 import {
   BotConnectorMenu,
   RowFixOrStatus,
-  RowName,
   STATUS_DOT_CLASSES,
   type BotConnectorRowFrameProps
 } from './bot-connector-row-parts'
@@ -88,7 +88,7 @@ export function BotConnectorPageRow({
             <ChevronLeft />
             {t('settings.bots.connectors', 'Connectors')}
           </Button>
-          <div className="flex items-start gap-3 pt-3 pb-1">
+          <div className="flex items-start gap-2 pt-3 pb-1">
             <span className="shrink-0 *:size-10!">
               {props.logo ?? (
                 <span className="flex items-center justify-center rounded-lg bg-muted">
@@ -96,39 +96,38 @@ export function BotConnectorPageRow({
                 </span>
               )}
             </span>
-            <div className="min-w-0 flex-1">
-              <h2 className="line-clamp-2 text-base leading-5 font-semibold break-words">
-                {nameText}
-              </h2>
-              {props.wrapDescription ? null : (
-                <p className="mt-0.5 truncate text-xs text-muted-foreground">{props.description}</p>
-              )}
-            </div>
-            <div className="flex shrink-0 items-center gap-1.5 pt-0.5">
-              {props.notice}
-              <RowFixOrStatus
-                props={props.status?.listOnly ? { ...props, status: null } : props}
-                onOpen={open}
-                fallbackFocusRef={backButton}
-              />
-              {props.trailing}
-              {actions ? (
-                <BotConnectorMenu
-                  name={nameText}
-                  actions={actions}
-                  alwaysShown
-                  popover={props.menuPopover}
+            <div className="flex min-w-0 flex-1 flex-wrap items-start gap-x-3 gap-y-2 pl-1">
+              <div className="min-w-0 flex-[1_1_11rem]">
+                <h2 className="text-base leading-5 font-semibold [overflow-wrap:anywhere]">
+                  {nameText}
+                </h2>
+                <p className="mt-0.5 text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                  {props.description}
+                </p>
+              </div>
+              <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 empty:hidden">
+                {props.notice}
+                <RowFixOrStatus
+                  props={props.status?.listOnly ? { ...props, status: null } : props}
+                  onOpen={open}
+                  fallbackFocusRef={backButton}
                 />
-              ) : null}
+                {props.trailing}
+              </div>
             </div>
+            {actions ? (
+              <BotConnectorMenu
+                name={nameText}
+                actions={actions}
+                alwaysShown
+                popover={props.menuPopover}
+              />
+            ) : null}
           </div>
-          {/* Full width, so a narrow panel's fix doesn't squeeze it into a column. */}
-          {props.wrapDescription ? (
-            <p className="pb-1 text-xs break-words text-muted-foreground">{props.description}</p>
-          ) : null}
         </>
       ) : (
         <div
+          data-current={selected || undefined}
           className={cn(
             'group/header relative flex min-h-[52px] items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-accent/40',
             selected && 'bg-accent hover:bg-accent'
@@ -148,20 +147,22 @@ export function BotConnectorPageRow({
                 type="button"
                 onClick={openRow}
                 className={cn(
-                  'flex max-w-full min-w-0 text-left text-sm outline-none after:absolute after:inset-0 after:rounded-[inherit] focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50',
+                  'block max-w-full min-w-0 text-left text-sm outline-none after:absolute after:inset-0 after:rounded-[inherit] focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50',
                   emphasized ? 'font-semibold' : 'font-medium'
                 )}
               >
-                <RowName name={name} />
+                <span className="line-clamp-2 [overflow-wrap:anywhere]" title={nameText}>
+                  {nameText}
+                </span>
               </button>
             ) : (
               <span
                 className={cn(
-                  'flex max-w-full min-w-0 text-sm font-medium',
+                  'block max-w-full min-w-0 truncate text-sm font-medium',
                   muted && 'text-muted-foreground'
                 )}
               >
-                <RowName name={name} />
+                {nameText}
               </span>
             )}
             {/* What needs the owner takes the line; its fix waits on the page. */}
@@ -182,9 +183,7 @@ export function BotConnectorPageRow({
             ) : null}
           </div>
           {props.notice}
-          {props.checking ? (
-            <LoaderCircle className="size-4 shrink-0 animate-spin text-muted-foreground" />
-          ) : null}
+          {props.checking ? <LoadingSpinner className="size-4" /> : null}
           {props.trailing}
           <ChevronRight
             aria-hidden

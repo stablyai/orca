@@ -4,7 +4,6 @@ import {
   CircleStop,
   Ellipsis,
   ExternalLink,
-  LoaderCircle,
   Plus,
   RefreshCw,
   Unplug,
@@ -12,6 +11,7 @@ import {
 } from 'lucide-react'
 import type { IntegrationCardStatusTone } from '@/components/integrations/presentation/integration-card-shell'
 import { Button } from '@/components/ui/button'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Popover, PopoverAnchor } from '@/components/ui/popover'
 import {
   DropdownMenu,
@@ -53,10 +53,10 @@ export function ConnectorStatus(props: {
   checking: boolean
 }): React.JSX.Element {
   if (props.checking) {
-    return <LoaderCircle className="size-4 shrink-0 animate-spin text-muted-foreground" />
+    return <LoadingSpinner className="size-4" />
   }
   return (
-    <span className="flex shrink-0 items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground">
+    <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground [overflow-wrap:anywhere]">
       <span className={STATUS_DOT_CLASSES[props.tone]} aria-hidden />
       {props.label}
     </span>
@@ -266,8 +266,6 @@ export type BotConnectorRowFrameProps = {
   widePanel?: boolean
   /** In a narrow connectors panel, the body spans the row as `widePanel` does. */
   narrowSpans?: boolean
-  /** On its page, the description shows in full under the header; in the list, one line. */
-  wrapDescription?: boolean
   children: React.ReactNode
 }
 
@@ -319,9 +317,10 @@ export function RowFixOrStatus({
   }, [hasFix, fallbackFocusRef])
   if (fix && !fix.listOnly) {
     return (
-      <span className="relative shrink-0">
+      <span className="relative max-w-full shrink-0">
         <Button
           ref={fixButtonRef}
+          className="h-auto min-h-6 max-w-full whitespace-normal [overflow-wrap:anywhere]"
           variant={actions ? 'outline' : 'link'}
           size="xs"
           disabled={fix.disabled}

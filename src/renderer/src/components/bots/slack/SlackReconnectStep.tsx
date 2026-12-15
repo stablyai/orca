@@ -8,7 +8,6 @@ import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { BotHowToAsk } from '../BotHowToAsk'
 import { SlackConfigTokenForm } from './SlackConfigTokenForm'
 import { useDeviceSignInLabel } from './slack-hand-off-parts'
 import type { SlackHandOffOffer } from './use-slack-hand-off-offer'
@@ -24,21 +23,6 @@ export function slackReconnectOffer(
   return offer && hostName && offer.teamIds.length === 1
     ? { email: offer.email, teamId: offer.teamIds[0] }
     : null
-}
-
-/** The header's "for <bot> on <computer>" on one line, as the body: long names end in an ellipsis. */
-export function SlackOneLineIntro({ text }: { text: string }): React.JSX.Element {
-  return (
-    <span
-      className="block truncate"
-      // The full line on hover once it is cut short; read from what shows, since `text` is escaped.
-      onPointerEnter={(event) => {
-        event.currentTarget.title = event.currentTarget.textContent ?? ''
-      }}
-    >
-      <BotHowToAsk text={text} />
-    </span>
-  )
 }
 
 /**
@@ -183,7 +167,7 @@ export function SlackReconnectStep({
   // One form at one place in the tree for both versions: an offer that arrives or goes while the
   // step is open only changes its props, so a token typed into it is kept.
   return (
-    <div ref={stepRef} className="space-y-4">
+    <div ref={stepRef} className="@container/offer space-y-4 [overflow-wrap:anywhere]">
       {offered && !pasting ? (
         <p className="text-sm">{device.question}</p>
       ) : (
@@ -255,7 +239,7 @@ export function SlackReconnectStep({
         </div>
       </div>
       {offered && !pasting ? (
-        <DialogFooter>
+        <DialogFooter className="sm:flex-wrap @max-[23rem]/offer:sm:flex-col-reverse">
           <Button
             ref={signInAgainRef}
             type="button"
@@ -272,11 +256,10 @@ export function SlackReconnectStep({
           {/* Not focused first: a stray Enter would spend this computer's sign-in. */}
           <Button
             type="button"
-            className="min-w-0 shrink"
-            title={device.use}
+            className="h-auto min-h-9 max-w-full whitespace-normal [overflow-wrap:anywhere]"
             onClick={() => onUse(offer.teamId)}
           >
-            <span className="truncate">{device.use}</span>
+            {device.use}
           </Button>
         </DialogFooter>
       ) : null}
@@ -284,7 +267,7 @@ export function SlackReconnectStep({
   )
 }
 
-/** One line, never wrapping, with an ⓘ whose tooltip says why (on hover and keyboard focus). */
+/** The token instruction and its explanation on hover or keyboard focus. */
 function LineWithWhy({
   label,
   why,
@@ -296,7 +279,7 @@ function LineWithWhy({
 }): React.JSX.Element {
   return (
     <div className="flex min-w-0 items-center gap-0.5">
-      <p className="flex min-w-0 overflow-hidden text-sm whitespace-pre">{children}</p>
+      <p className="min-w-0 text-sm text-pretty">{children}</p>
       <Tooltip>
         <TooltipTrigger asChild>
           <Button

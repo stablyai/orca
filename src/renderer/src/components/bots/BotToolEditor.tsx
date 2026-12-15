@@ -1,10 +1,9 @@
 import { useTranslate } from '@/i18n/use-translate'
 import React, { useEffect, useRef, useState } from 'react'
-import { ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { DialogError, DialogWarning } from '@/components/ui/dialog-parts'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { cn } from '@/lib/class-names'
 import {
   freeBotToolName,
   type BotToolContext,
@@ -24,6 +23,7 @@ import {
 } from '../../../../shared/bots/bot-tool-draft'
 import { BotToolDetailsFields } from './BotToolDetailsFields'
 import { BotToolPastedServers } from './BotToolPastedServers'
+import { BotFoldChevron } from './BotFoldChevron'
 
 /** The editor outside a bot (Settings › MCP servers): its own words, and no bot facts. */
 export type BotToolEditorWords = {
@@ -36,8 +36,25 @@ export type BotToolEditorWords = {
 const SOURCE_BOX =
   'block max-h-60 min-h-9 w-full resize-none rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none [field-sizing:content] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive dark:bg-input/30 data-[code=true]:font-mono data-[code=true]:text-xs'
 
+function ToolFields({
+  busy,
+  children
+}: {
+  busy: boolean
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <div className="scrollbar-sleek -mx-3 min-h-0 overflow-y-auto px-3 pb-4 [overflow-wrap:anywhere]">
+      <fieldset disabled={busy} className="min-w-0 space-y-4">
+        {children}
+      </fieldset>
+    </div>
+  )
+}
+
 export function BotToolEditor({
   context,
+  heading,
   host,
   saved,
   taken,
@@ -50,6 +67,7 @@ export function BotToolEditor({
   initial
 }: {
   context: BotToolContext | Pick<BotToolContext, 'platform'>
+  heading?: React.ReactNode
   /** The bot's computer when it is a paired server; null for this one. */
   host: string | null
   saved?: BotToolDetails
@@ -151,7 +169,7 @@ export function BotToolEditor({
   const canSubmitUntouchedInitial = Boolean(initial) && !touched && !many
   return (
     <form
-      className="space-y-4"
+      className="flex min-h-0 min-w-0 flex-col"
       onSubmit={(event) => {
         event.preventDefault()
         if (busy || pending || pasteError || collision) {
@@ -176,7 +194,8 @@ export function BotToolEditor({
           })
       }}
     >
-      <fieldset disabled={busy} className="space-y-4">
+      <ToolFields busy={busy}>
+        {heading}
         {'folder' in context && !words ? (
           <p className="text-xs text-muted-foreground">
             {host
@@ -192,7 +211,7 @@ export function BotToolEditor({
             <span className="break-all font-mono">{context.folder}</span>
           </p>
         ) : null}
-        {!saved ? (
+        {!saved && (words || !expanded || pending || pasteError) ? (
           <div className="space-y-2">
             <Label htmlFor="bot-tool-source">
               {words?.sourceLabel ??
@@ -276,19 +295,24 @@ export function BotToolEditor({
             </div>
           </div>
         ) : null}
-        <div className="!mb-2" hidden={many}>
+        <div className="flex items-center gap-2 last:mb-0" hidden={many || Boolean(saved)}>
           <Button
             type="button"
             variant="disclosure"
             size="sm"
             aria-expanded={expanded}
-            aria-controls="bot-tool-details"
+            aria-controls={expanded ? 'bot-tool-details' : undefined}
             onClick={() => setExpanded(!expanded)}
-            className="-ml-2"
+            className="-ml-2.5"
           >
+            <BotFoldChevron open={expanded} className="size-3.5" />
             {t('settings.bots.tools.details.disclosure', 'Edit details')}
-            <ChevronDown className={cn('size-4 transition-transform', expanded && 'rotate-180')} />
           </Button>
+          {manual && !expanded ? (
+            <span className="truncate font-mono text-xs text-muted-foreground" title={draft.name}>
+              {draft.name}
+            </span>
+          ) : null}
         </div>
         {expanded && !many ? (
           <div id="bot-tool-details" ref={detailsRef}>
@@ -337,52 +361,54 @@ export function BotToolEditor({
             </Button>
           </div>
         ) : null}
-        {pasteError || error || showInvalid ? (
-          <p className="text-xs text-destructive" role="alert">
-            {pasteError ?? error ?? invalid}
-          </p>
-        ) : null}
-        {draft.mode === 'command' && !words ? (
-          <p className="text-xs text-muted-foreground">
-            {host
-              ? t(
-                  'settings.bots.tools.details.commandWarningOnHost',
-                  'The command runs in this bot’s home folder on {{host}}. Adding or saving can start it during the native check. Only add software you trust.',
-                  { host }
-                )
-              : t(
-                  'settings.bots.tools.details.commandWarning',
-                  'The command runs in this bot’s home folder on this computer. Adding or saving can start it during the native check. Only add software you trust.'
-                )}
-          </p>
-        ) : null}
-      </fieldset>
-      <div className="flex justify-end gap-2 border-t border-border pt-3">
-        <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={onCancel}>
-          {t('settings.bots.tools.details.cancel', 'Cancel')}
-        </Button>
-        <Button
-          type="submit"
-          size="sm"
-          disabled={
-            busy ||
-            pending ||
-            Boolean(pasteError) ||
-            collision ||
-            (Boolean(invalid) && !canSubmitUntouchedInitial)
-          }
-        >
-          {busy
-            ? t('settings.bots.tools.details.saving', 'Saving…')
-            : saved
-              ? t('settings.bots.tools.details.save', 'Save changes')
-              : many
-                ? t('settings.mcpServers.custom.addMany', 'Add {{count}} servers', {
-                    count: picked.length,
-                    defaultValue_one: 'Add {{count}} server'
-                  })
-                : t('settings.bots.tools.addButton', 'Add')}
-        </Button>
+      </ToolFields>
+      <div className="shrink-0 space-y-3 border-t border-border pt-3">
+        <div className="scrollbar-sleek max-h-[30dvh] space-y-2 overflow-y-auto [overflow-wrap:anywhere] empty:hidden">
+          {pasteError || error || showInvalid ? (
+            <DialogError>{pasteError ?? error ?? invalid}</DialogError>
+          ) : null}
+          {draft.mode === 'command' && !words ? (
+            <DialogWarning>
+              {host
+                ? t(
+                    'settings.bots.tools.details.commandWarningOnHost',
+                    'The command runs in this bot’s home folder on {{host}}. Adding or saving can start it during the native check. Only add software you trust.',
+                    { host }
+                  )
+                : t(
+                    'settings.bots.tools.details.commandWarning',
+                    'The command runs in this bot’s home folder on this computer. Adding or saving can start it during the native check. Only add software you trust.'
+                  )}
+            </DialogWarning>
+          ) : null}
+        </div>
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={onCancel}>
+            {t('settings.bots.tools.details.cancel', 'Cancel')}
+          </Button>
+          <Button
+            type="submit"
+            size="sm"
+            disabled={
+              busy ||
+              pending ||
+              Boolean(pasteError) ||
+              collision ||
+              (Boolean(invalid) && !canSubmitUntouchedInitial)
+            }
+          >
+            {busy
+              ? t('settings.bots.tools.details.saving', 'Saving…')
+              : saved
+                ? t('settings.bots.tools.details.save', 'Save changes')
+                : many
+                  ? t('settings.mcpServers.custom.addMany', 'Add {{count}} servers', {
+                      count: picked.length,
+                      defaultValue_one: 'Add {{count}} server'
+                    })
+                  : t('settings.bots.tools.addButton', 'Add')}
+          </Button>
+        </div>
       </div>
     </form>
   )

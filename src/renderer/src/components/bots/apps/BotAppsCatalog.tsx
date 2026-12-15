@@ -28,7 +28,6 @@ import {
   BOT_APP_CATEGORIES,
   botAppCategoryName,
   DIRECT_APPS,
-  type BotAppCategory,
   type BotDirectApp
 } from './bot-app-catalog'
 import { BotAppBrandLogo } from './BotAppBrandLogo'
@@ -64,6 +63,7 @@ export function BotAppsCatalog({
   bot,
   title,
   onOpenChange,
+  onSavingChange,
   onManage,
   onAdd,
   step,
@@ -72,6 +72,7 @@ export function BotAppsCatalog({
   bot: Bot
   title: string
   onOpenChange: (open: boolean) => void
+  onSavingChange: (saving: boolean) => void
   /** Closes the dialog for the bot's Connectors tab, where every app it has is a row. */
   onManage: () => void
   onAdd: (connector: BotConnector['id']) => void
@@ -200,6 +201,7 @@ export function BotAppsCatalog({
     return (
       <CustomAppStep
         bot={bot}
+        onSavingChange={onSavingChange}
         preset={{
           name: app.id,
           title: app.name,
@@ -215,13 +217,22 @@ export function BotAppsCatalog({
     )
   }
   if (step?.kind === 'custom') {
-    return <CustomAppStep bot={bot} onBack={back} onClose={close} onManage={manage} />
+    return (
+      <CustomAppStep
+        bot={bot}
+        onBack={back}
+        onClose={close}
+        onManage={manage}
+        onSavingChange={onSavingChange}
+      />
+    )
   }
   if (step?.kind === 'composio-account') {
     const { app } = step
     return (
       <ComposioAccountStep
         bot={bot}
+        onSavingChange={onSavingChange}
         appName={app?.name}
         replacing={step.replacing}
         onBack={back}
@@ -288,9 +299,9 @@ export function BotAppsCatalog({
     }))
   }
   const addByUrl = (): void => setStep({ kind: 'custom' })
-  const noMatch = (where: 'all' | 'mine' | BotAppCategory): React.JSX.Element => (
+  const noMatch = (
     <BotAppsNoMatch
-      where={where}
+      where={view}
       query={query}
       botName={bot.name}
       onClear={() => {
@@ -330,7 +341,11 @@ export function BotAppsCatalog({
       searchLabel={searchLabel}
       searchRef={searchRef}
       custom={
-        <Button variant="outline" className="h-9.5 max-w-1/2" onClick={addByUrl}>
+        <Button
+          variant="outline"
+          className="h-9.5 max-w-1/2 max-[360px]:w-full max-[360px]:max-w-full"
+          onClick={addByUrl}
+        >
           <Plus />
           <span className="truncate">{t('bots.apps.addByUrl', 'Add by URL')}</span>
         </Button>

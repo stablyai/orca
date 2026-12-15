@@ -17,14 +17,13 @@ import {
   useBotToolSignIn
 } from '../bot-tools-client'
 import {
+  APP_FORM_BODY,
   BotAppBrowserWait,
   BotAppOutcome,
   BotAppStepHeader,
   BotAppStepHeading
 } from './BotAppStepParts'
 import type { CustomPhase } from './BotAppUrlStep'
-
-const FORM_BODY = 'px-6 pt-1 pb-6'
 
 /** A sign-in that didn't finish: why, as this window last heard it, with Try again or Remove. */
 export function ToolSignInFailed({
@@ -158,7 +157,7 @@ export function ToolSignIn({
           onBack={() => onPaste(false)}
           onClose={onClose}
         />
-        <div className={FORM_BODY}>
+        <div className={APP_FORM_BODY}>
           <BotAppStepHeading
             logo={logo}
             title={t('bots.apps.paste.title', 'Signing in on another computer?')}

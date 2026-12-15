@@ -60,24 +60,24 @@ export function WebhookHookRow({
       data-state={open ? 'open' : 'closed'}
       className="group/hook border-t border-border first:border-t-0"
     >
-      <div className="relative flex items-center gap-3 py-2.5">
-        <div className="min-w-0 flex-1">
-          <button
-            type="button"
-            aria-expanded={open}
-            aria-controls={panelId}
-            onClick={() => setOpen((value) => !value)}
-            className="block text-left text-sm font-medium outline-none after:absolute after:inset-0 focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50"
-          >
-            {summary.automationName}
-          </button>
-          <p className="truncate text-xs text-muted-foreground">{hookCaption(summary, now)}</p>
-        </div>
+      <div className="relative grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-2 gap-y-0.5 py-2.5">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={open ? panelId : undefined}
+          onClick={() => setOpen((value) => !value)}
+          className="block text-left text-sm font-medium [overflow-wrap:anywhere] outline-none after:absolute after:inset-0 focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50"
+        >
+          {summary.automationName}
+        </button>
         <ConnectorStatus label={status.label} tone={status.tone} checking={false} />
         <ChevronDown
-          className="size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]/hook:rotate-180"
+          className="size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]/hook:rotate-180 motion-reduce:transition-none"
           aria-hidden
         />
+        <p className="col-span-full text-xs text-pretty text-muted-foreground [overflow-wrap:anywhere]">
+          {hookCaption(summary, now)}
+        </p>
       </div>
       {open ? (
         <div id={panelId} className="pb-3">

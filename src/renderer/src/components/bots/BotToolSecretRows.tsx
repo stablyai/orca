@@ -11,26 +11,28 @@ import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/class-names'
 import { hasSavedValue, type SecretDraft } from '../../../../shared/bots/bot-tool-draft'
 
-// A saved value in a dense row: hidden, but plainly there.
-const SAVED_DOTS = '\u2022'.repeat(16)
+const SAVED_DOTS = '\u2022'.repeat(8)
 
 export function BotToolSecretRows({
   rows,
   kind,
   onChange,
+  autoFocus = false,
   locked = false,
   dense = false
 }: {
   rows: SecretDraft[]
   kind: 'header' | 'variable'
   onChange: (rows: SecretDraft[]) => void
-  /** Settings' form: a lock on saved values. */
+  autoFocus?: boolean
+  /** Mask the placeholder with a lock on saved values. */
   locked?: boolean
   /** 28 px fields, as a settings card's launch fields. */
   dense?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const [revealed, setRevealed] = useState<ReadonlySet<string>>(new Set())
+  const [addedId, setAddedId] = useState<string>()
   const update = (index: number, changes: Partial<SecretDraft>) =>
     onChange(rows.map((row, i) => (i === index ? { ...row, ...changes } : row)))
   const toggleReveal = (id: string) =>
@@ -46,7 +48,7 @@ export function BotToolSecretRows({
   const showHint = rows.some(hasSavedValue)
 
   return (
-    <div className="space-y-2">
+    <div className="@container/secrets space-y-2">
       {rows.map((row, index) => {
         const isRevealed = revealed.has(row.id)
         const saved = hasSavedValue(row)
@@ -54,11 +56,13 @@ export function BotToolSecretRows({
         return (
           <div
             key={row.id}
-            className="grid grid-cols-1 items-center gap-2 sm:grid-cols-[1fr_1fr_auto]"
+            className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 @min-[24rem]/secrets:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
           >
             <Input
               variant="code"
-              className={cn('min-w-0 flex-1', dense && 'h-7')}
+              className={cn('col-span-2 @min-[24rem]/secrets:col-span-1', dense && 'h-7')}
+              autoFocus={addedId === row.id || (autoFocus && index === 0)}
+              spellCheck={false}
               aria-label={
                 kind === 'header'
                   ? t('settings.bots.tools.details.headerName', 'header name {{index}}', {
@@ -79,11 +83,13 @@ export function BotToolSecretRows({
               onChange={(event) => update(index, { key: event.target.value })}
               placeholder={t('settings.bots.tools.details.keyPlaceholder', 'Name')}
             />
-            <div className="flex min-w-0 flex-1 items-center gap-1">
+            <div className="relative min-w-0">
               <Input
                 variant="code"
                 data-secret-value=""
-                className={cn('min-w-0 flex-1', dense && 'h-7')}
+                className={cn(dense && 'h-7')}
+                adornment="trailing"
+                spellCheck={false}
                 type={isRevealed ? 'text' : 'password'}
                 autoComplete="new-password"
                 aria-label={
@@ -98,9 +104,14 @@ export function BotToolSecretRows({
                 value={row.value}
                 maxLength={4096}
                 aria-invalid={row.key !== '' && !saved && row.value === ''}
-                onChange={(event) => update(index, { value: event.target.value })}
+                onChange={(event) => {
+                  if (isRevealed && !event.target.value) {
+                    toggleReveal(row.id)
+                  }
+                  update(index, { value: event.target.value })
+                }}
                 placeholder={
-                  saved && dense
+                  saved && (dense || locked)
                     ? SAVED_DOTS
                     : saved
                       ? t(
@@ -113,27 +124,29 @@ export function BotToolSecretRows({
               {showLock ? (
                 <Lock
                   aria-hidden
-                  className="pointer-events-none size-3.5 shrink-0 text-muted-foreground"
+                  className="pointer-events-none absolute top-1/2 right-2 size-3.5 -translate-y-1/2 text-muted-foreground"
                 />
-              ) : null}
-              <Button
-                type="button"
-                variant="muted-field-icon"
-                size="icon-xs"
-                aria-label={
-                  isRevealed
-                    ? t('settings.bots.tools.details.hideValue', 'Hide value')
-                    : t('settings.bots.tools.details.showValue', 'Show value')
-                }
-                aria-pressed={isRevealed}
-                onClick={() => toggleReveal(row.id)}
-              >
-                {isRevealed ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-              </Button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="muted-field-icon"
+                  size="icon-xs"
+                  className="absolute top-1/2 right-1 -translate-y-1/2"
+                  aria-label={
+                    isRevealed
+                      ? t('settings.bots.tools.details.hideValue', 'Hide value')
+                      : t('settings.bots.tools.details.showValue', 'Show value')
+                  }
+                  aria-pressed={isRevealed}
+                  onClick={() => toggleReveal(row.id)}
+                >
+                  {isRevealed ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
+                </Button>
+              )}
             </div>
             <Button
               type="button"
-              variant="ghost"
+              variant="ghost-muted-destructive"
               className="justify-self-end"
               size={dense ? 'xs' : 'sm'}
               aria-label={
@@ -166,7 +179,11 @@ export function BotToolSecretRows({
         type="button"
         variant="link"
         size="inlineText"
-        onClick={() => onChange([...rows, { id: createBrowserUuid(), key: '', value: '' }])}
+        onClick={() => {
+          const id = createBrowserUuid()
+          setAddedId(id)
+          onChange([...rows, { id, key: '', value: '' }])
+        }}
       >
         {kind === 'header'
           ? t('settings.bots.tools.details.addHeader', '+ Add header')

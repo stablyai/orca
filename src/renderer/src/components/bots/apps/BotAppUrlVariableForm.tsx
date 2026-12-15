@@ -1,7 +1,6 @@
 // An app whose URL has a blank: its site picked from a list, or its host typed behind Advanced,
 // before the app is added.
 import React, { useId, useState } from 'react'
-import { ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -21,6 +20,7 @@ import {
   type BotMcpAppUrlVariable
 } from '../../../../../shared/bots/bot-mcp-apps'
 import { BotAppStepHeading } from './BotAppStepParts'
+import { BotFoldChevron } from '../BotFoldChevron'
 import { sitePlace, urlVariableHint, urlVariableLabel } from './bot-app-url-variable-copy'
 import type { BotMcpAppPreset } from './BotAppUrlStep'
 
@@ -38,6 +38,7 @@ export function BotAppUrlVariableForm({
   const t = useTranslate()
   const fieldId = useId()
   const hintId = useId()
+  const advancedId = useId()
   const choices = 'choices' in variable ? variable.choices : null
   const [value, setValue] = useState(choices ? variable.default : '')
   const [expanded, setExpanded] = useState(false)
@@ -76,21 +77,20 @@ export function BotAppUrlVariableForm({
             variant="disclosure"
             size="sm"
             aria-expanded={expanded}
-            aria-controls={hintId}
+            aria-controls={expanded ? advancedId : undefined}
             onClick={() => setExpanded(!expanded)}
-            className="-ml-2"
+            className="-ml-2.5"
           >
+            <BotFoldChevron open={expanded} className="size-3.5" />
             {t('bots.apps.mcp.advanced', 'Advanced')}
-            <ChevronDown className={cn('size-4 transition-transform', expanded && 'rotate-180')} />
           </Button>
           {expanded ? (
-            <div className="mt-3">
+            <div id={advancedId} className="mt-3">
               <Label htmlFor={fieldId} className="mb-1.5">
                 {urlVariableLabel(t, app.name, variable)}
               </Label>
               <Input
                 id={fieldId}
-                className="w-64"
                 autoFocus
                 autoComplete="off"
                 spellCheck={false}
@@ -151,7 +151,7 @@ function SitePicker({
         {label}
       </Label>
       <Select value={value} onValueChange={onValue}>
-        <SelectTrigger id={id} className="w-48">
+        <SelectTrigger id={id} className="w-full">
           <SelectValue />
         </SelectTrigger>
         <SelectContent position="popper">

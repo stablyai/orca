@@ -156,7 +156,6 @@ export function BotToolAppRow({
       checking={!owned && !keyFix && problem?.kind === 'unconfirmed' && !problem.detail}
       fix={face.fix}
       trailing={signInPicker}
-      wrapDescription={face.line === reasonLine}
       defaultOpen={defaultOpen === true || started}
       actions={{
         link:
@@ -211,7 +210,7 @@ export function BotToolAppRow({
       {!owned && !keyFix && problemText && !botToolProblemOwnWords(problem) ? (
         <p
           className={cn(
-            'mt-2 text-xs leading-5 text-muted-foreground',
+            'mt-2 text-xs leading-5 text-muted-foreground [overflow-wrap:anywhere]',
             problem?.kind !== 'unconfirmed' && 'font-mono'
           )}
         >

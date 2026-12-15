@@ -19,11 +19,14 @@ import {
   readBotOwnTools
 } from '../bot-tools-client'
 import { BotAppLogo } from './BotAppRow'
-import { BotAppOutcome, BotAppStepHeader, BotAppStepHeading } from './BotAppStepParts'
+import {
+  APP_FORM_BODY,
+  BotAppOutcome,
+  BotAppStepHeader,
+  BotAppStepHeading
+} from './BotAppStepParts'
 import { BotAppUrlVariableForm } from './BotAppUrlVariableForm'
 import { ToolSignIn, ToolSignInFailed } from './BotAppToolSignIn'
-
-const FORM_BODY = 'px-6 pt-1 pb-6'
 
 export type CustomPhase =
   | { kind: 'edit' }
@@ -77,12 +80,14 @@ export function CustomAppStep({
   preset,
   onBack,
   onClose,
+  onSavingChange,
   onManage
 }: {
   bot: Bot
   preset?: BotMcpAppPreset
   onBack: () => void
   onClose: () => void
+  onSavingChange: (saving: boolean) => void
   /** The bot's apps, where one on the bot already is managed. */
   onManage: () => void
 }): React.JSX.Element {
@@ -128,11 +133,19 @@ export function CustomAppStep({
     (app: BotMcpAppPreset, url: string) => {
       addedUrl.current = url
       setPhase({ kind: 'adding' })
-      void addBotTool({ hostId, id: botId }, url, app.name).then(added, (error: unknown) =>
-        setPhase({ kind: 'failed', name: app.name, owned: true, error: botToolErrorMessage(error) })
-      )
+      onSavingChange(true)
+      void addBotTool({ hostId, id: botId }, url, app.name)
+        .then(added, (error: unknown) =>
+          setPhase({
+            kind: 'failed',
+            name: app.name,
+            owned: true,
+            error: botToolErrorMessage(error)
+          })
+        )
+        .finally(() => onSavingChange(false))
     },
-    [hostId, botId, added]
+    [hostId, botId, added, onSavingChange]
   )
   // Once per step: the parent redraws with a fresh preset object.
   const addStarted = useRef(false)
@@ -175,6 +188,7 @@ export function CustomAppStep({
         <BotAppStepHeader onBack={onBack} onClose={onClose} />
         <BotAppOutcome
           logo={appLogo}
+          badge="waiting"
           title={t('bots.apps.mcp.adding', 'Adding {{app}}…', { app: preset?.title ?? '' })}
           line={null}
           actions={null}
@@ -222,7 +236,7 @@ export function CustomAppStep({
       <>
         <BotAppStepHeader onBack={onBack} onClose={onClose} />
         <BotAppUrlVariableForm
-          className={FORM_BODY}
+          className={APP_FORM_BODY}
           app={app}
           variable={variable}
           onAdd={(url) => add(app, url)}
@@ -234,15 +248,22 @@ export function CustomAppStep({
     return (
       <>
         <BotAppStepHeader onBack={onBack} onClose={onClose} />
-        <div className={FORM_BODY}>
-          <BotAppStepHeading
-            logo={urlLogo('lg')}
-            title={t('bots.apps.custom.title', 'Add an app by URL')}
-            line={t('bots.apps.custom.line', 'Any MCP server {{bot}} should use', {
-              bot: bot.name
-            })}
+        <div className="flex min-h-0 flex-col px-6 pt-1 pb-4">
+          <LoadedEditor
+            bot={bot}
+            close={onBack}
+            onSavingChange={onSavingChange}
+            onSaved={added}
+            heading={
+              <BotAppStepHeading
+                logo={urlLogo('lg')}
+                title={t('bots.apps.custom.title', 'Add an app by URL')}
+                line={t('bots.apps.custom.line', 'Any MCP server {{bot}} should use', {
+                  bot: bot.name
+                })}
+              />
+            }
           />
-          <LoadedEditor bot={bot} close={onBack} onSavingChange={() => undefined} onSaved={added} />
         </div>
       </>
     )

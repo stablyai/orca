@@ -7,8 +7,7 @@ import {
   BOT_APP_CATEGORIES,
   botAppCategoryName,
   directAppLine,
-  matchesAppQuery,
-  type BotAppCategory
+  matchesAppQuery
 } from './bot-app-catalog'
 import { BotAppCaption, BotAppGrid } from './BotAppRow'
 import {
@@ -49,7 +48,7 @@ export function BotAppsList({
   composio: ComposioBotView
   composioActions: ComposioActions
   onBrowseAll: () => void
-  noMatch: (where: 'all' | 'mine' | BotAppCategory) => React.JSX.Element
+  noMatch: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   const customRow = (app: CustomApp): React.JSX.Element => (
@@ -65,7 +64,7 @@ export function BotAppsList({
         query={query}
         view={composio}
         actions={composioActions}
-        empty={noMatch('all')}
+        empty={noMatch}
       />
     )
   }
@@ -76,7 +75,7 @@ export function BotAppsList({
         query={query}
         renderDirect={renderDirect}
         onManage={onManage}
-        empty={noMatch('mine')}
+        empty={noMatch}
       />
     )
   }
@@ -93,7 +92,6 @@ export function BotAppsList({
       view === 'all' || view === 'custom'
         ? custom.filter((app) => matchesAppQuery(query, app.name, app.line))
         : []
-    const where = view === 'all' || view === 'composio' || view === 'custom' ? 'all' : view
     const found = hits.length + customHits.length
     const composioGroup =
       view !== 'custom' ? (
@@ -103,11 +101,11 @@ export function BotAppsList({
           view={composio}
           actions={composioActions}
           divided={found > 0}
-          empty={noMatch(where)}
+          empty={noMatch}
         />
       ) : null
     if (found === 0 && !composioGroup) {
-      return noMatch(where)
+      return <>{noMatch}</>
     }
     return (
       <>

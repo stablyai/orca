@@ -88,7 +88,9 @@ export function BotLinearCard({
     <BotConnectorRow
       connector={{ id: 'linear', Icon: LinearIcon }}
       name={title ?? 'Linear'}
-      description={face.description}
+      description={
+        !face.linked && face.status?.tone === 'attention' ? face.status.label : face.description
+      }
       status={face.status}
       checking={view.status === 'loading'}
       fix={
