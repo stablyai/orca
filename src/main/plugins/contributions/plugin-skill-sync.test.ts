@@ -1,12 +1,32 @@
 import { describe, expect, it, vi } from 'vitest'
 import { pluginManifestSchema } from '../../../shared/plugins/manifest/plugin-manifest'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
-import { isTransientReadError, pluginSkillPlan } from './plugin-skill-sync'
+import type { PluginChangeEvent } from '../../../shared/plugins/events/plugin-change-event'
+import type * as PlacementModule from './plugin-skill-placement'
+import type { PluginSkillPlacementResult } from './plugin-skill-placement'
+import { installPluginSkillSync, isTransientReadError, pluginSkillPlan } from './plugin-skill-sync'
 
 const verify = vi.hoisted(() => vi.fn<() => Promise<void>>())
+const place = vi.hoisted(() =>
+  vi.fn<(...args: [unknown, { signal?: AbortSignal }]) => Promise<PluginSkillPlacementResult>>()
+)
+const clearCaches = vi.hoisted(() => vi.fn())
 
 vi.mock('../artifacts/plugin-declarative-content-integrity', () => ({
   verifyDeclarativePluginContent: verify
+}))
+vi.mock('./plugin-skill-placement', async (importOriginal) => ({
+  ...(await importOriginal<typeof PlacementModule>()),
+  placePluginSkills: place
+}))
+vi.mock('../../skills/discovery/skill-discovery-target', () => ({
+  clearSkillDiscoveryCaches: clearCaches
+}))
+vi.mock('../../skills/bundled-skill-install/bundled-skill-local-host', () => ({
+  localBundledSkillInput: async () => ({ agents: [] })
+}))
+vi.mock('../../../shared/app-lifecycle/app-environment', () => ({
+  getAppEnvironment: () => ({ getPath: () => '/orca-state' })
 }))
 
 const plugin: ValidDiscoveredPlugin = {
@@ -81,5 +101,43 @@ describe('isTransientReadError', () => {
         Object.assign(new Error("ENOENT: open 'skills/EIO'"), { code: 'ENOENT' })
       )
     ).toBe(false)
+  })
+})
+
+describe('installPluginSkillSync', () => {
+  it('clears the discovery caches when a pass that may have removed a skill is aborted', async () => {
+    let changed: (event: PluginChangeEvent) => void = () => {}
+    const syncing = {
+      ...service,
+      getDiscovered: () => [],
+      onChanged: (listener: (event: PluginChangeEvent) => void) => {
+        changed = listener
+        return () => {}
+      }
+    }
+    let rerun: () => void = () => {}
+    const rerunDone = new Promise<void>((resolve) => (rerun = resolve))
+    // The first pass removes a skill, then a new change aborts it before it returns.
+    place.mockImplementationOnce(
+      (_skills, context) =>
+        new Promise((_resolve, reject) => {
+          context.signal?.addEventListener('abort', () => reject(context.signal?.reason))
+          changed({ contentPacksChanged: true })
+        })
+    )
+    // The rerun finds nothing left to change.
+    place.mockImplementationOnce(async () => {
+      rerun()
+      return { placed: [], removed: [], conflicts: [], errors: [] }
+    })
+    const dispose = installPluginSkillSync(
+      syncing,
+      () => 'host',
+      () => {}
+    )
+    changed({ contentPacksChanged: true })
+    await rerunDone
+    await vi.waitFor(() => expect(clearCaches).toHaveBeenCalledTimes(1))
+    dispose()
   })
 })
