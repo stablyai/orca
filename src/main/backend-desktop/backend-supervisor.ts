@@ -1,3 +1,4 @@
+import { createBackendAutomationUsageClient } from './backend-automation-usage-client'
 import { app, ipcMain, type IpcMainEvent, type UtilityProcess, type WebContents } from 'electron'
 import type { BackendPortRpc } from '../../shared/backend/backend-port-rpc'
 import {
@@ -5,6 +6,7 @@ import {
   BACKEND_STALL_REPORT,
   type AutomationUsageClient,
   type BackendConnectionState,
+  type BackendConnectionPurpose,
   type BackendSupervisorRole
 } from '../../shared/backend/backend-service-contract'
 import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '../../shared/backend/desktop-core-owner-switch'
@@ -112,13 +114,7 @@ export class BackendSupervisor {
   restart = (): Promise<void> => this.ensureReady(true)
 
   automationClient(provider: 'claudeUsage' | 'codexUsage'): AutomationUsageClient {
-    return {
-      getAutomationRunUsage: async (input) =>
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The private usage service returns its typed automation result for this provider method.
-        (await this.callControl(`${provider}:getAutomationRunUsage`, input)) as Awaited<
-          ReturnType<AutomationUsageClient['getAutomationRunUsage']>
-        >
-    }
+    return createBackendAutomationUsageClient(provider, this.callControl)
   }
 
   /** Forwards a runtime call without resetting crash backoff or bypassing the give-up cap. */
@@ -130,6 +126,11 @@ export class BackendSupervisor {
   ): Promise<unknown> => this.invokeControl(method, params, signal, false, options)
   callControl = (method: string, params: unknown, signal?: AbortSignal): Promise<unknown> =>
     this.invokeControl(method, params, signal, true)
+  invokeUsage = (
+    method: string,
+    params: unknown,
+    purpose?: BackendConnectionPurpose
+  ): Promise<unknown> => this.invokeControl(method, params, undefined, purpose !== 'recovery')
   private async invokeControl(
     method: string,
     params: unknown,

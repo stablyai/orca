@@ -21,8 +21,8 @@ import {
 import { buildClaudeUsageProjectionIntegrity } from './transcript-projection-integrity'
 import { isValidDeferredTokenMax, serializeDeferredTokenMaxima } from './deferred-token-maxima'
 
-/** Bump when a change to projected rows needs saved files reparsed (v3: cross-file duplicate maxima). */
-export const CLAUDE_USAGE_PROJECTION_VERSION = 3
+/** Bump when a change to projected rows needs saved files reparsed (v4: cross-file maxima and session/account attribution). */
+export const CLAUDE_USAGE_PROJECTION_VERSION = 4
 
 function retainEncounterOrder(
   order: Map<string, string[]>,
@@ -92,9 +92,13 @@ export async function projectClaudeUsageScanFile(
   worktreeLookup: Map<string, ClaudeUsageWorktreeRef>,
   claimKey: (key: string) => boolean,
   previous?: ClaudeUsagePersistedFile,
-  deferredMaxima?: ReadonlyMap<string, ClaudeUsageTokenTotals>
+  deferredMaxima?: ReadonlyMap<string, ClaudeUsageTokenTotals>,
+  accountIdForTurn?: (key: string | null) => string | null
 ): Promise<ClaudeUsagePersistedFile> {
   const retained = read.resumed ? previous : undefined
+  const retainedAccounts = new Map(
+    retained?.ownedDedupeKeys.map((key, index) => [key, retained.ownedAccountIds?.[index] ?? null])
+  )
   const sessions = new Map<string, ClaudeUsageSession>()
   const daily = new Map<string, ClaudeUsageDailyAggregate>()
   mergeClaudeSessions(sessions, retained?.sessions ?? [])
@@ -121,7 +125,13 @@ export async function projectClaudeUsageScanFile(
     })
   }
   const newTurns: ClaudeUsageParsedSourceTurn[] = []
+  const accountIds = new Map<string, string | null>()
+  const turnAccounts = new Map<ClaudeUsageParsedSourceTurn, string | null>()
   for (const rawTurn of read.turns) {
+    const accountId = accountIdForTurn?.(rawTurn.dedupeKey)
+    if (rawTurn.dedupeKey && accountId !== undefined) {
+      accountIds.set(rawTurn.dedupeKey, accountId)
+    }
     if (rawTurn.dedupeKey && !claimKey(rawTurn.dedupeKey)) {
       hasDeferredClaims = true
       deferredMap.set(
@@ -140,6 +150,9 @@ export async function projectClaudeUsageScanFile(
         applyTokenCorrection(correction, sessions, daily)
       }
     } else {
+      if (accountId !== undefined) {
+        turnAccounts.set(promoted, accountId)
+      }
       newTurns.push(promoted)
     }
   }
@@ -149,6 +162,10 @@ export async function projectClaudeUsageScanFile(
     const attribution = Number.isNaN(new Date(turn.timestamp).getTime())
       ? undefined
       : attributed[attributedIndex++]
+    const accountId = turnAccounts.get(turn)
+    if (attribution && accountId) {
+      attribution.accountId = accountId
+    }
     if (turn.dedupeKey) {
       owned.append(
         turn.dedupeKey,
@@ -158,7 +175,8 @@ export async function projectClaudeUsageScanFile(
               sessionId: attribution.sessionId,
               day: attribution.day,
               model: attribution.model,
-              projectKey: attribution.projectKey
+              projectKey: attribution.projectKey,
+              ...(attribution.accountId ? { accountId: attribution.accountId } : {})
             }
           : null
       )
@@ -169,6 +187,9 @@ export async function projectClaudeUsageScanFile(
   mergeClaudeDailyAggregates(daily, appended.dailyAggregates)
   retainEncounterOrder(order, attributed)
   const deferredTokenMaxima = serializeDeferredTokenMaxima(deferredMap)
+  const ownedAccountIds = owned.ownedDedupeKeys.map((key) =>
+    accountIds.has(key) ? (accountIds.get(key) ?? null) : (retainedAccounts.get(key) ?? null)
+  )
   const projected: ClaudeUsagePersistedFile = {
     ...read.processedFile,
     sessions: finalizeClaudeSessions(restoreEncounterOrder(sessions, order)),
@@ -176,6 +197,7 @@ export async function projectClaudeUsageScanFile(
       a.day === b.day ? a.projectLabel.localeCompare(b.projectLabel) : a.day.localeCompare(b.day)
     ),
     ownedDedupeKeys: owned.ownedDedupeKeys,
+    ...(ownedAccountIds.some((id) => id !== null) ? { ownedAccountIds } : {}),
     hasDeferredClaims,
     ...(deferredTokenMaxima.length > 0 ? { deferredTokenMaxima } : {}),
     ...(!read.checkpoint && deferredMaxima?.size

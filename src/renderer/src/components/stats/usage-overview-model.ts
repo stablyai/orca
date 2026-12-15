@@ -10,6 +10,10 @@ import {
   createMuseProvider,
   createOpenCodeProvider
 } from './usage-provider-normalization'
+export {
+  formatCost as formatUsageCost,
+  formatTokens as formatUsageTokens
+} from './usage-formatters'
 import type { Translate } from '@/i18n/use-translate'
 
 export function buildUsageOverview(input: UsageOverviewInput, t?: Translate): UsageOverviewModel {
@@ -76,11 +80,4 @@ export function buildUsageOverview(input: UsageOverviewInput, t?: Translate): Us
     bestDay,
     lastUpdatedAt
   }
-}
-
-export function formatUsageCost(value: number | null): string {
-  if (value === null) {
-    return 'n/a'
-  }
-  return value < 0.01 ? `$${value.toFixed(4)}` : `$${value.toFixed(2)}`
 }

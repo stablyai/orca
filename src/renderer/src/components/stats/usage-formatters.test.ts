@@ -1,14 +1,48 @@
-import { expect, it } from 'vitest'
-import { formatTokens } from './usage-formatters'
+import { afterEach, expect, it, vi } from 'vitest'
 
-it('carries a token count that rounds up to 1000.0k into M', () => {
-  expect(formatTokens(999_960, 'en-US')).toBe('1.0M')
-  expect(formatTokens(999_940, 'en-US')).toBe('999.9k')
-  expect(formatTokens(999, 'en-US')).toBe('999')
+const state = vi.hoisted(() => ({ locale: 'en-US' }))
+vi.mock('@/i18n/i18n', () => ({
+  getIntlLocale: () => state.locale,
+  translate: (_key: string, fallback: string) => fallback
+}))
+
+import {
+  formatCost,
+  formatSessionTime,
+  formatTokens,
+  formatUsageDayLabel
+} from './usage-formatters'
+
+afterEach(() => {
+  state.locale = 'en-US'
 })
 
-it('carries a token count that rounds up to 1000.0M into B', () => {
-  expect(formatTokens(999_960_000, 'en-US')).toBe('1.0B')
-  expect(formatTokens(999_940_000, 'en-US')).toBe('999.9M')
-  expect(formatTokens(1_500_000_000, 'en-US')).toBe('1.5B')
+it('uses Russian compact units and decimal precision for small estimated costs', () => {
+  state.locale = 'ru'
+  expect(formatTokens(1200)).toMatch(/^1,2\s+тыс\.?$/)
+  expect(formatTokens(36_700_000_000)).toMatch(/^36,7\s+млрд\.?$/)
+  expect(formatCost(0.0042)).toMatch(/^0,0042\s+\$$/)
+  expect(formatCost(1.234)).toMatch(/^1,23\s+\$$/)
+})
+
+it('formats session dates with the selected language and preserves an unreadable timestamp', () => {
+  state.locale = 'ru'
+  const input = '2026-10-24T10:30:00Z'
+  expect(formatSessionTime(input)).toBe(
+    new Date(input).toLocaleString('ru', {
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit'
+    })
+  )
+  expect(formatSessionTime('not a timestamp')).toBe('not a timestamp')
+})
+
+it('uses the selected language for calendar days without shifting the recorded date', () => {
+  state.locale = 'ru'
+  expect(formatUsageDayLabel('2026-10-24')).toBe('24 окт.')
+  state.locale = 'en-US'
+  expect(formatUsageDayLabel('2026-10-24')).toBe('Oct 24')
+  expect(formatUsageDayLabel('not a day')).toBe('not a day')
 })

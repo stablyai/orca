@@ -132,6 +132,7 @@ export const BACKEND_USAGE_CAPABILITIES = [
   'usage.catalog',
   'usage.claudeProfileDirs',
   'usage.openCodeAccountDataDirs',
+  'usage.accountRoots',
   'usage.telemetry'
 ] as const
 export const BACKEND_CAPABILITIES = [...BACKEND_USAGE_CAPABILITIES, 'runtime'] as const

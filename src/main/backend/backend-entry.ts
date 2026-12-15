@@ -25,6 +25,7 @@ import { ignoreInheritedWslHostsGateState } from '../../shared/remote-runtime/ws
 import type { createUsageService } from './usage-service'
 import type { DesktopBackendRuntimeHost } from './backend-runtime-host'
 import type { UsageWorktreeCatalog } from '../usage/usage-store-host'
+import { parseUsageAccountRoots } from '../usage/usage-account-attribution'
 import { installFatalSignalListenerGuard } from '../crash-reporting/fatal-signal-listener-guard'
 import { stripElectronJsFlagsFromExecArgv } from '../worker-threads/strip-electron-js-flags'
 import { stripInternalCompileCacheEnv } from '../worker-threads/worker-compile-cache-env'
@@ -218,6 +219,8 @@ async function bootstrap(raw: unknown, port: BackendNativePort): Promise<void> {
           const dirs = await call('usage.openCodeAccountDataDirs')
           return Array.isArray(dirs) ? dirs.filter((dir) => typeof dir === 'string') : []
         },
+        accountRoots: async (provider) =>
+          parseUsageAccountRoots(await call('usage.accountRoots', provider)),
         telemetry: {
           isEnabled: async () => (await call('usage.telemetry.enabled')) === true,
           capture: async (totals) =>

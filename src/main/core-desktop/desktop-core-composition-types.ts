@@ -1,3 +1,4 @@
+import type { UsageHistoryInvoker } from '../usage/usage-provider-facade'
 import type { AgentBrowserBridge } from '../browser/agent-browser/agent-browser-bridge'
 import type { BrowserClientPageAutomationRpc } from '../browser/client-pages/execution/browser-client-page-automation-runtime'
 import type { RuntimeDesktopHostPorts } from '../backend/runtime-desktop-host-ports'
@@ -25,6 +26,7 @@ export type DesktopCoreNative = {
   startUsageBackend(history: UsageWorktreeHistory): {
     claudeUsage: AutomationUsageClient
     codexUsage: AutomationUsageClient
+    invokeUsage: UsageHistoryInvoker
   }
   desktopHost: RuntimeDesktopHostPorts
   createAgentBrowserBridge(

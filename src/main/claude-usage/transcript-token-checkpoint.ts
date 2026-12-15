@@ -33,7 +33,8 @@ function projectionKey(projection: ClaudeUsageTurnProjection): string {
     projection.sessionId,
     projection.day,
     projection.model,
-    projection.projectKey
+    projection.projectKey,
+    projection.accountId ?? null
   ])
 }
 
@@ -137,8 +138,14 @@ function maximaTotals(row: Readonly<ClaudeUsageTokenMaxima>): ClaudeUsageTokenTo
   }
 }
 
-function dailyKey(day: string, model: string | null, projectKey: string): string {
-  return [day, model ?? 'unknown', projectKey].join('::')
+function dailyKey(projection: ClaudeUsageTurnProjection): string {
+  return [
+    projection.day,
+    projection.model ?? 'unknown',
+    projection.projectKey,
+    projection.sessionId,
+    projection.accountId ?? ''
+  ].join('::')
 }
 
 export function applyTokenCorrection(
@@ -154,7 +161,7 @@ export function applyTokenCorrection(
   const location = session?.locationBreakdown.find(
     (entry) => entry.locationKey === projection.projectKey
   )
-  const aggregate = daily.get(dailyKey(projection.day, projection.model, projection.projectKey))
+  const aggregate = daily.get(dailyKey(projection))
   if (!session || !location || !aggregate) {
     throw new Error('Claude usage checkpoint does not match its cached projection.')
   }

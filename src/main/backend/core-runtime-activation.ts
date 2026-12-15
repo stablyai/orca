@@ -35,15 +35,7 @@ import {
   orcadCandidateUncommitted
 } from '../orcad/host-lifecycle/orcad-supervisor-channel'
 import { installOrcadConnectorHost } from '../orcad/orcad-orca-account'
-import {
-  attachOrcadRuntimeServices,
-  installOrcadDaemonProviderRelayRoute,
-  publishOrcadRuntimeGraph,
-  registerOrcadRuntimeShutdownSteps,
-  repairOrcadDuplicatePtyPanes,
-  startOrcadHostSearchAndModels,
-  startOrcadManagedRuntimeReleases
-} from '../orcad/host-runtime/orcad-runtime-attachments'
+import * as runtimeAttachments from '../orcad/host-runtime/orcad-runtime-attachments'
 
 export async function activateBackendRuntime(
   host: BackendCoreHost,
@@ -123,7 +115,7 @@ export async function activateBackendRuntime(
   )
   profileShutdown.store = profileStore
   await host.prepareFirstRunEducation?.(profileStore)
-  installOrcadDaemonProviderRelayRoute(daemonStartup, profileStore)
+  runtimeAttachments.installOrcadDaemonProviderRelayRoute(daemonStartup, profileStore)
   const { installOrcadUsageService } = await import('../orcad/host-runtime/orcad-usage-service')
   const usageClients = installOrcadUsageService(profileStore, runtimeUserDataPath, registerCleanup)
   registerCleanup(() => worktreeRemovalLifetime.close())
@@ -213,7 +205,7 @@ export async function activateBackendRuntime(
   bindOrcadStopTerminalAdmission(runtime.terminalUpdateAdmission)
   profileShutdown.paneGrids = profileShutdown.paintLedger = runtime
   runtime.beginStructuredAgentSessionStartupOpen(chatJournal.maintenanceAfter, chatJournal.open)
-  const relay = await attachOrcadRuntimeServices({
+  const relay = await runtimeAttachments.attachOrcadRuntimeServices({
     runtime,
     store: profileStore,
     registerCleanup,
@@ -223,14 +215,19 @@ export async function activateBackendRuntime(
   const { watchRemovedRuntimeEnvironmentTransports } =
     await import('../ipc/runtime-environments/catalog/runtime-environment-removed-transports')
   registerCleanup(watchRemovedRuntimeEnvironmentTransports(runtimeUserDataPath))
+  const { startOrcadUsageHistory } = await import('../orcad/orcad-usage-history')
+  startOrcadUsageHistory(runtimeUserDataPath, profileStore, runtime.usageHistory, registerCleanup)
   // Restore prior desktop-pushed account selection before automations or CLI launches.
   const { restoreOrcadHostAccountLaunchEnv } =
     await import('../orcad/account-launch/orcad-host-account-launch-env-store')
   restoreOrcadHostAccountLaunchEnv(runtime, runtimeUserDataPath)
   featureReadiness.open('accounts')
-  sessionSearch = await startOrcadHostSearchAndModels(profileStore, runtimeUserDataPath)
+  sessionSearch = await runtimeAttachments.startOrcadHostSearchAndModels(
+    profileStore,
+    runtimeUserDataPath
+  )
   featureReadiness.open('sessionSearch')
-  await repairOrcadDuplicatePtyPanes(profileStore, runtime)
+  await runtimeAttachments.repairOrcadDuplicatePtyPanes(profileStore, runtime)
 
   // Status changes must republish session.tabs to paired clients.
   const getRuntime = () => runtime
@@ -258,7 +255,7 @@ export async function activateBackendRuntime(
   runtime.agentTransitions.seedRestoredRows()
   void runtime.sidebarFacts?.reconcileSortStampTiers(getLocalPtyProvider())
 
-  registerOrcadRuntimeShutdownSteps(runtime, registerCleanup)
+  runtimeAttachments.registerOrcadRuntimeShutdownSteps(runtime, registerCleanup)
   returnFreePagesAtStop = async () => {
     const { maintainOrchestrationDbAtQuit } =
       await import('../runtime/orchestration/db/maintenance/orchestration-db-incremental-conversion')
@@ -268,7 +265,7 @@ export async function activateBackendRuntime(
   // Recovery establishes terminal/dispatch identities before fencing observations.
   observedStatusCapture.attach(runtime)
   bindSharedRuntimeAgentHooks(runtime, agentHookServer, observedPaneIdentities)
-  await publishOrcadRuntimeGraph(runtime)
+  await runtimeAttachments.publishOrcadRuntimeGraph(runtime)
 
   const connector = await installOrcadConnectorHost(runtime, profileStore, registerCleanup)
 
@@ -324,7 +321,7 @@ export async function activateBackendRuntime(
   await new ServeReadinessPublisher().publish(readiness, servePublishMode(host.options))
   // Background chat-journal maintenance, CI-line watches and runtime release reclaim start once this host is serving.
   chatJournal.serving(runtime)
-  await startOrcadManagedRuntimeReleases(runtime)
+  await runtimeAttachments.startOrcadManagedRuntimeReleases(runtime)
   report()
   managedAgentHooks.readinessPublished()
 
