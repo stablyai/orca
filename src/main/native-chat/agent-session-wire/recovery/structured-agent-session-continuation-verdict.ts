@@ -1,6 +1,6 @@
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { RESTART_CONTINUATION_ROW_PREFIX } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stop-row-identity'
-import { retryableStart } from './structured-agent-session-restart-rejection'
+import { retryableStart } from './structured-agent-session-restart-retry-wave'
 // Preserve dispatch outcomes; transport success alone cannot prove continuation.
 
 import {

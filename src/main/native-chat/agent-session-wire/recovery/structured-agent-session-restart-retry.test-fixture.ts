@@ -1,6 +1,5 @@
 import { expect, vi } from 'vitest'
 import type { RestartHarnessFactory } from './structured-agent-session-restart-resume-deadline.test'
-import { refusedBy } from './structured-agent-session-continuation-verdict'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import { AGENT_SESSION_RESTART_CONTINUATION_REFUSED_NOTE as REFUSED } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
@@ -38,7 +37,8 @@ export async function fleet(createRestartHarness: RestartHarnessFactory) {
 export async function recoveryAction(createRestartHarness: RestartHarnessFactory, action: string) {
   const id = 'chat-worker'
   let manual: Promise<unknown> | undefined
-  if (action === 'sibling') {
+  const late = action === 'late-sibling'
+  if (late || action === 'sibling') {
     const pair = await createRestartHarness({
       sessions: [id, 'chat-other'].map((sessionId) => ({
         sessionId,
@@ -47,7 +47,7 @@ export async function recoveryAction(createRestartHarness: RestartHarnessFactory
       })),
       answerWaitMs: 120_000,
       onPublishStatus: (key, phase) => {
-        if (key === id && phase === 'queued' && pair.attempts.length >= 2 && !manual) {
+        if (!late && key === id && phase === 'queued' && pair.attempts.length >= 2 && !manual) {
           manual = pair.restartResume.continueAfterRestart([id], 'manual')
         }
       }
@@ -58,13 +58,21 @@ export async function recoveryAction(createRestartHarness: RestartHarnessFactory
     })
     pair.behaviors.set('chat-other', 'hang')
     pair.behaviors.set(id, 'accept')
+    if (late) {
+      pair.otherAccount.add(id)
+    }
     const done = pair.restartResume.startRetryResult(id)
     await vi.advanceTimersByTimeAsync(60_000)
     try {
+      if (late) {
+        await vi.waitFor(() => expect(pair.activeSettlementWaits()).toBeGreaterThan(0))
+        manual = pair.restartResume.continueAfterRestart([id], 'manual')
+      }
       await vi.waitFor(() => expect(pair.attempts).toHaveLength(4), { timeout: 3000 })
       expect(pair.activeSettlementWaits()).toBeGreaterThan(0)
       expect(await done).toBe(true)
       await manual
+      expect(pair.byId.get(id)!.entry.restartResume).toBeUndefined()
     } finally {
       await vi.advanceTimersByTimeAsync(120_001)
       await vi.waitFor(() =>
@@ -285,20 +293,4 @@ export async function exhaustion(createRestartHarness: RestartHarnessFactory) {
   expect(results).toEqual([false])
   await vi.advanceTimersByTimeAsync(600_000)
   expect(attempts).toHaveLength(3)
-}
-
-export function outdatedCli() {
-  const rejection = agentSessionFailureFact('startFailed', {
-    refusal: {
-      code: 'agent_session_operation_invalid',
-      details: {
-        reason: 'attachFailed',
-        agentInstallation: { agent: 'claude', installedVersion: '1.0.0', minimumVersion: '2.0.0' }
-      }
-    }
-  })
-  expect(
-    refusedBy('chat', { dispatchState: 'rejected', handoverRecorded: true, rejection })
-      .transientStart
-  ).toBeUndefined()
 }

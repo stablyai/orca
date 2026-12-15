@@ -1,3 +1,9 @@
+import type { AgentSessionRefusalReference } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import {
+  classifyDispatchRejection,
+  dispatchRejectedByTransientStartFailure
+} from '../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
+import type { ContinuationSubmission } from './structured-agent-session-continuation-verdict'
 import type { RecoveryDismissal } from '../../../runtime/agent-session/records/agent-session-recovery-capsule-entries'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import type { RestartStartRetry } from './structured-agent-session-restart-start-retry'
@@ -86,4 +92,36 @@ export function createRetryWaves(
       }
     }
   }
+}
+
+const actionRequired = new Set([
+  'conversationOpenElsewhere',
+  'accountSwitchInProgress',
+  'agentSwitchFailed',
+  'queueFull'
+])
+
+export function retryableStart(
+  submission: ContinuationSubmission,
+  refusal?: AgentSessionRefusalReference
+): boolean {
+  if (
+    refusal?.code === 'agent_session_operation_invalid' &&
+    refusal.details?.reason === 'attachFailed' &&
+    refusal.details.agentInstallation
+  ) {
+    return false
+  }
+  const rejected = {
+    ...submission,
+    dispatchState: 'rejected' as const,
+    reason: submission.reason ?? null
+  }
+  return (
+    submission.dispatchState === 'rejected' &&
+    submission.handoverRecorded === true &&
+    submission.handedOverAt === undefined &&
+    dispatchRejectedByTransientStartFailure(rejected) &&
+    !actionRequired.has(classifyDispatchRejection(rejected).kind ?? '')
+  )
 }

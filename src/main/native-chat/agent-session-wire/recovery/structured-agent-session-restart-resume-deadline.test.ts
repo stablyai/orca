@@ -1,3 +1,4 @@
+import { refusedBy } from './structured-agent-session-continuation-verdict'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -25,8 +26,7 @@ import {
   fleet,
   recoveryAction,
   outage,
-  exhaustion,
-  outdatedCli
+  exhaustion
 } from './structured-agent-session-restart-retry.test-fixture'
 import {
   continuationDeps,
@@ -455,13 +455,28 @@ it.each([
   'account',
   'race',
   'late-stop',
-  'sibling'
+  'sibling',
+  'late-sibling'
 ])('settles restart after %s', (action) => recoveryAction(createRestartHarness, action))
 it('only retries automatic starts before handover and delivers once after a 135 second outage', () =>
   outage(createRestartHarness))
 it('keeps the cut pending across both failed starts until retries run out', () =>
   exhaustion(createRestartHarness))
-it('leaves an outdated CLI for the person to update', outdatedCli)
+it('leaves an outdated CLI for the person to update', () => {
+  const rejection = agentSessionFailureFact('startFailed', {
+    refusal: {
+      code: 'agent_session_operation_invalid',
+      details: {
+        reason: 'attachFailed',
+        agentInstallation: { agent: 'claude', installedVersion: '1.0.0', minimumVersion: '2.0.0' }
+      }
+    }
+  })
+  expect(
+    refusedBy('chat', { dispatchState: 'rejected', handoverRecorded: true, rejection })
+      .transientStart
+  ).toBeUndefined()
+})
 
 describe('restart resume bounded post-handover deadline invariants', () => {
   it('settles fast, refused, attemptEnded synthetic-unknown, and stuck chats cleanly at the deadline', async () => {

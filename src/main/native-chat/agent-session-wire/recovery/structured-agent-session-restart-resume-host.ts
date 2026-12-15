@@ -236,7 +236,7 @@ export function createStructuredAgentSessionRestartResume(
       audience,
       surfaces.answerWaitMs
     )
-    const { continued } = batch
+    const { continued, cancelled } = batch
     try {
       // Hold startup slots through handover/start failure, awaiting provider answers separately.
       await batch.released
@@ -251,7 +251,7 @@ export function createStructuredAgentSessionRestartResume(
         batch.takenOver
       )
       if (action && options?.startRetry) {
-        await failures.releaseWithdrawn(action.operationId, options.startRetry, batch.cancelled)
+        await failures.release(action.operationId, options.startRetry, cancelled, progress.clear)
       }
       await batch.settleWithinDeadline()
       const resumed = action?.outcomes ?? []
@@ -259,7 +259,7 @@ export function createStructuredAgentSessionRestartResume(
         // A withdrawn retry releases its reservation without spending the original failure.
         const filed = await failures.settle(
           action.operationId,
-          resumed.filter(({ sessionId }) => !batch.cancelled.has(sessionId)),
+          resumed.filter(({ sessionId }) => !cancelled.has(sessionId)),
           {
             candidates: action.candidates,
             markers: action.markers,
