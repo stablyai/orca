@@ -34,6 +34,7 @@ const STATIC_TITLE_COPY = {
   'dashboard.toggle': () => translate('keybindings.title.82c1bf448c', 'Toggle agent dashboard'),
   'workspace.selectByIndex': () =>
     translate('keybindings.title.0feb1f0496', 'Select workspace 1–9'),
+  'bot.selectByIndex': () => translate('keybindings.title.botSelectByIndex', 'Select bot 1–9'),
   'voice.dictation': () => translate('keybindings.title.voiceDictation', 'Dictation'),
   'view.tasks': () => translate('keybindings.title.81bcb6ec24', 'Open tasks'),
   'view.plugins': () => translate('keybindings.title.5c1a9f83e0', 'Open plugins'),

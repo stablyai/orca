@@ -5,6 +5,14 @@ const WINDOWS_LINUX_TOGGLE_BINDINGS = ['Mod+Shift+F11', 'Mod+Shift+J']
 
 export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
   {
+    id: 'bot.selectByIndex',
+    title: 'Select bot 1–9',
+    group: 'Bots',
+    scope: 'global',
+    searchKeywords: ['shortcut', 'bot', 'select', 'switch', 'number', 'digit', '1-9'],
+    defaultBindings: platformBindings([])
+  },
+  {
     id: 'terminal.focusPreviousPane',
     title: 'Focus previous pane',
     group: 'Terminal Panes',
