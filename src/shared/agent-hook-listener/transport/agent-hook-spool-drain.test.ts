@@ -117,7 +117,7 @@ it('leaves the spool untouched until deferConsume runs and preserves appends mad
 it('computes prefixHash only when requested', () => {
   const data = fixture()
   expect(readSpoolFile(data.path).prefixHash).toBeUndefined()
-  expect(readSpoolFile(data.path, Date.now(), { includePrefixHash: true }).prefixHash).toMatch(
+  expect(readSpoolFile(data.path, undefined, { includePrefixHash: true }).prefixHash).toMatch(
     /^[0-9a-f]{64}$/
   )
 })
