@@ -29,6 +29,18 @@ export function isPositiveHostedReviewNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value > 0
 }
 
+export type BitbucketMergeability = {
+  state: 'clear' | 'blocked' | 'unknown'
+  complete: boolean
+  checks: {
+    label: string
+    detail?: string
+    blocking: boolean
+    status: string
+    conflicts: boolean
+  }[]
+}
+
 export type HostedReviewInfo = {
   provider: HostedReviewProvider
   number: number
@@ -39,6 +51,7 @@ export type HostedReviewInfo = {
   checksSummary?: ProviderCheckSummary
   updatedAt: string
   mergeable: PRMergeableState
+  bitbucketMergeability?: BitbucketMergeability
   reviewDecision?: PRReviewDecision | null
   autoMergeEnabled?: boolean
   autoMergeAllowed?: boolean | null

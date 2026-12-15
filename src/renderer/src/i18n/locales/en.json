@@ -35515,5 +35515,19 @@
       "hostAsleep": "{{host}} is asleep. These forwards work again once it's woken: open a terminal on it to wake it.",
       "hostNeedsUpdate": "{{host}} needs an update on {{machine}} before these forwards work."
     }
+  },
+  "bitbucket": {
+    "mergeability": {
+      "blocked": "Bitbucket reports merge blockers",
+      "clear": "No merge blockers reported by Bitbucket",
+      "unknown": "Merge readiness unknown",
+      "conflicts": "Merge conflicts",
+      "conflictBlocker": "Blocking · conflicts",
+      "policyBlocker": "Blocking · permissions or repository policy",
+      "advisory": "Advisory · failed, does not block merging",
+      "unevaluated": "Not blocking · not yet evaluated",
+      "incomplete": "Mergeability checks could not be fully read. Refresh the PR to try again.",
+      "caveat": "Bitbucket may evaluate additional conditions when merging."
+    }
   }
 }

@@ -1,3 +1,4 @@
+import { BitbucketMergeabilitySummary } from './BitbucketMergeabilitySummary'
 import React, { useCallback, useMemo } from 'react'
 import { LoaderCircle, GitMerge, ChevronDown, GitPullRequestClosed } from 'lucide-react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -44,7 +45,18 @@ import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { localizedHostedReviewCopy } from '@/i18n/hosted-review-localized-copy'
 import { getGitHubPRStackMergeBlocker, getGitHubPRStackMergeScope } from './github-pr-stack-merge'
 
-export default function HostedReviewActions({
+export default function HostedReviewActions(
+  props: Parameters<typeof SupportedHostedReviewActions>[0]
+): React.JSX.Element | null {
+  if (props.review.provider === 'bitbucket') {
+    return props.review.state === 'open' || props.review.state === 'draft' ? (
+      <BitbucketMergeabilitySummary summary={props.review.bitbucketMergeability} />
+    ) : null
+  }
+  return <SupportedHostedReviewActions {...props} />
+}
+
+function SupportedHostedReviewActions({
   review,
   githubPR,
   repo,

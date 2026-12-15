@@ -266,7 +266,18 @@ export async function readHostedReviewBranchCache(
   const active = isActiveBranch(key)
 
   const cached = entries.get(key)
-  if (!options.userRefresh && !options.force && cached && isFresh(cached, headOid, active)) {
+  if (
+    !options.userRefresh &&
+    !options.force &&
+    cached &&
+    !(
+      options.active &&
+      cached.review?.provider === 'bitbucket' &&
+      (cached.review.state === 'open' || cached.review.state === 'draft') &&
+      !cached.review.bitbucketMergeability
+    ) &&
+    isFresh(cached, headOid, active)
+  ) {
     return cachedHostedReviewOutcome(cached.review)
   }
 

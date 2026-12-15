@@ -1,3 +1,4 @@
+import { withBitbucketMergeability } from './mergeability'
 import type {
   CheckStatus,
   ProviderCheckSummary
@@ -162,11 +163,16 @@ async function getBuildStatus(
 
 async function normalizePullRequest(
   repo: BitbucketRepoRef,
-  raw: RawBitbucketPullRequest
+  raw: RawBitbucketPullRequest,
+  readMergeability = false
 ): Promise<BitbucketPullRequestInfo | null> {
-  const headSha = raw.source?.commit?.hash?.trim()
-  const { status, checksSummary } = await getBuildStatus(repo, headSha)
-  return mapBitbucketPullRequest(raw, status, checksSummary)
+  const { status, checksSummary } = await getBuildStatus(repo, raw.source?.commit?.hash?.trim())
+  const pr = mapBitbucketPullRequest(raw, status, checksSummary)
+  if (!pr || !readMergeability || (pr.state !== 'open' && pr.state !== 'draft')) {
+    return pr
+  }
+  const path = `/repositories/${encodedRepoPath(repo)}/pullrequests/${encodeURIComponent(String(pr.number))}/mergeability/checks`
+  return withBitbucketMergeability(pr, await requestJson(path))
 }
 
 // Avoid keychain prompts: validate stored credentials only when the secret is already cached.
@@ -203,7 +209,7 @@ export async function getBitbucketPullRequest(
   repoPath: string,
   prNumber: number,
   connectionId?: string | null,
-  options: HostedReviewExecutionOptions = {}
+  options: HostedReviewExecutionOptions & { readMergeability?: boolean } = {}
 ): Promise<BitbucketPullRequestInfo | null> {
   const repo = await getBitbucketRepoRef(
     repoPath,
@@ -216,7 +222,7 @@ export async function getBitbucketPullRequest(
   const raw = await requestJson<RawBitbucketPullRequest>(
     `/repositories/${encodedRepoPath(repo)}/pullrequests/${encodeURIComponent(String(prNumber))}`
   )
-  return raw ? normalizePullRequest(repo, raw) : null
+  return raw ? normalizePullRequest(repo, raw, options.readMergeability !== false) : null
 }
 
 export async function getBitbucketPullRequestForBranch(
@@ -224,7 +230,7 @@ export async function getBitbucketPullRequestForBranch(
   branch: string,
   linkedPRNumber?: number | null,
   connectionId?: string | null,
-  options: HostedReviewExecutionOptions = {},
+  options: HostedReviewExecutionOptions & { readMergeability?: boolean } = {},
   throwOnFailure = false
 ): Promise<BitbucketPullRequestInfo | null> {
   const branchName = branch.replace(/^refs\/heads\//, '')
@@ -246,7 +252,7 @@ export async function getBitbucketPullRequestForBranch(
       true
     )
     if (raw) {
-      return normalizePullRequest(repo, raw)
+      return normalizePullRequest(repo, raw, options.readMergeability === true)
     }
   }
 
@@ -287,7 +293,7 @@ export async function getBitbucketPullRequestForBranch(
         localGitOptions
       })
       if (!isMergedImplicitMatch && !hideOnDefaultBranch) {
-        return normalizePullRequest(repo, raw)
+        return normalizePullRequest(repo, raw, options.readMergeability === true)
       }
     }
   }
@@ -301,7 +307,7 @@ export function getBitbucketPullRequestForBranchOrThrow(
   branch: string,
   linkedPRNumber?: number | null,
   connectionId?: string | null,
-  options: HostedReviewExecutionOptions = {}
+  options: HostedReviewExecutionOptions & { readMergeability?: boolean } = {}
 ): Promise<BitbucketPullRequestInfo | null> {
   return getBitbucketPullRequestForBranch(
     repoPath,

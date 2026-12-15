@@ -1,3 +1,4 @@
+import type { BitbucketMergeability } from '../../shared/source-control/hosted-review/hosted-review-contracts'
 import { summarizeProviderChecks } from '../../shared/source-control/checks/provider-check-summary'
 import type {
   CheckStatus,
@@ -42,6 +43,7 @@ export type BitbucketPullRequestInfo = {
   checksSummary?: ProviderCheckSummary
   updatedAt: string
   mergeable: PRMergeableState
+  bitbucketMergeability?: BitbucketMergeability
   headSha?: string
 }
 

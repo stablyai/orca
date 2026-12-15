@@ -29,6 +29,7 @@ export type HostedReviewActionInfo = Pick<
   Partial<
     Pick<
       HostedReviewInfo,
+      | 'bitbucketMergeability'
       | 'checksSummary'
       | 'reviewDecision'
       | 'autoMergeEnabled'
