@@ -50,7 +50,7 @@ export function useBotRowDetails(
     skipHostReads ? null : { bot, folderPath: home.folderPath }
   )
   const { line, limit, now } = useBotRowLine(bot, home, undefined, { skipHostReads })
-  return { workspaceId, status, hostLabel, down, offline, description, line, limit, now }
+  return { workspaceId, activity, status, hostLabel, down, offline, description, line, limit, now }
 }
 
 export function BotHoverDetails({

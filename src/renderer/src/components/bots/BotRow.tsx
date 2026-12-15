@@ -94,10 +94,10 @@ export function BotRow({
     'botSidebarView',
     (view) => view.highlightWorkingBots === true
   )
-  const working = !offline && status === 'working'
+  const working = details.activity === 'working' || (fold?.folded && fold.counts.working > 0)
   const live = fold?.folded ? botFoldLiveStatus(fold.counts) : null
   // A folded workspace's ask keeps the strip even while the bot itself works.
-  const mark = live === 'permission' ? live : working ? 'working' : live
+  const mark = live === 'permission' ? live : !offline && status === 'working' ? 'working' : live
   const isUnread = home.isUnread && !offline
   const upNextNew = useBotUpNextUnseen(isMarker ? null : bot)
   const age = isMarker || offline ? null : botRowLineAge(line, now, intlLocale)
@@ -145,7 +145,7 @@ export function BotRow({
         workspaceId={workspaceId}
         hostId={bot.hostId}
         workingLabel={
-          highlightWorking && !isMarker && !offline && (working || live === 'working')
+          highlightWorking && !isMarker && !offline && working
             ? t('bots.options.workingLabel', 'Working')
             : undefined
         }

@@ -3311,6 +3311,7 @@ html.native-shell .app-layout {
 
 [data-worktree-card-surface][data-bot-working],
 [data-worktree-card-surface][data-bot-working]:is(
+    :hover,
     [data-worktree-card-active],
     [data-worktree-card-selected]
   ) {
