@@ -101,7 +101,7 @@ async function findExistingPullRequest(
   head: string,
   connectionId?: string | null,
   options: HostedReviewExecutionOptions = {}
-): Promise<{ number: number; url: string } | null> {
+) {
   const existing = await getBitbucketPullRequestForBranch(
     repoPath,
     head,
@@ -109,7 +109,21 @@ async function findExistingPullRequest(
     connectionId,
     options
   )
-  return existing ? { number: existing.number, url: existing.url } : null
+  return existing
+}
+
+function confirmedCreationResult(
+  review: { number: number; url: string; state: string },
+  draft: boolean
+): CreateHostedReviewResult {
+  if (draft && review.state !== 'draft') {
+    return {
+      ok: false,
+      code: 'unknown_completion',
+      error: `Bitbucket did not confirm a draft pull request. Check ${review.url} before trying again.`
+    }
+  }
+  return { ok: true, number: review.number, url: review.url }
 }
 
 export async function createBitbucketPullRequest(
@@ -174,7 +188,6 @@ export async function createBitbucketPullRequest(
       reason: 'same_base_branch'
     }
   }
-  // Ignore saved draft defaults because Bitbucket's composer has no control to clear them.
   const description =
     input.useTemplate && !input.body?.trim()
       ? await readHostedPullRequestTemplate(repoPath, connectionId)
@@ -182,6 +195,7 @@ export async function createBitbucketPullRequest(
   const requestBody = {
     title,
     description,
+    draft: input.draft === true,
     source: { branch: { name: head } },
     destination: { branch: { name: base } }
   }
@@ -204,13 +218,13 @@ export async function createBitbucketPullRequest(
     )
     const created = mapBitbucketPullRequest(raw, 'neutral')
     if (created) {
-      return { ok: true, number: created.number, url: created.url }
+      return confirmedCreationResult(created, input.draft === true)
     }
     const found = await findExistingPullRequest(repoPath, head, connectionId, options).catch(
       () => null
     )
     return found
-      ? { ok: true, ...found }
+      ? confirmedCreationResult(found, input.draft === true)
       : {
           ok: false,
           code: 'unknown_completion',
@@ -227,12 +241,15 @@ export async function createBitbucketPullRequest(
         () => null
       )
       if (existing) {
+        if (input.draft && existing.state !== 'draft') {
+          return confirmedCreationResult(existing, true)
+        }
         return {
           ok: false,
           code: 'already_exists',
           error: 'A pull request already exists for this branch.',
           reason: 'existing_review',
-          existingReview: existing
+          existingReview: { number: existing.number, url: existing.url }
         }
       }
     }

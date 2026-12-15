@@ -19,9 +19,11 @@ export type HostedReviewProvider =
 
 export type HostedReviewState = 'open' | 'closed' | 'merged' | 'draft'
 
-// Bitbucket Cloud has no draft API; offering the toggle would publish live or fail.
-export function hostedReviewProviderSupportsDraft(provider: string): boolean {
-  return provider !== 'bitbucket'
+export function hostedReviewProviderSupportsDraft(
+  provider: string,
+  bitbucketDraftCreationSupported = false
+): boolean {
+  return provider !== 'bitbucket' || bitbucketDraftCreationSupported
 }
 
 /** A linked review is identified by a positive integer PR/MR number. */
@@ -244,6 +246,8 @@ export type HostedReviewCreationEligibility = {
   body?: string | null
   /** Present only when the executing host supports GitHub stack creation. */
   stackedCreationSupported?: boolean
+  /** Absent on older hosts that ignore Bitbucket draft requests. */
+  bitbucketDraftCreationSupported?: boolean
 }
 
 export type HostedReviewCreationEligibilityArgs = {

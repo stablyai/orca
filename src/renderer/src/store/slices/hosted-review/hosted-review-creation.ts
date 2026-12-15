@@ -10,6 +10,8 @@ import { runtimeEnvironmentCapabilityProof } from '@/runtime/rpc/compatibility/r
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { hostedReviewBaseNeedsExactRefSupport } from '../../../../../shared/source-control/hosted-review/hosted-review-refs'
 import {
+  BITBUCKET_DRAFT_CREATION_RUNTIME_CAPABILITY,
+  BITBUCKET_DRAFT_CREATION_UPDATE_REQUIRED_MESSAGE,
   HOSTED_REVIEW_EXACT_BASE_RUNTIME_CAPABILITY,
   HOSTED_REVIEW_EXACT_BASE_UPDATE_REQUIRED_MESSAGE
 } from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
@@ -24,19 +26,46 @@ async function callHostedReviewCreation<T>(
   params: CreateHostedReviewInput & { repo: string; worktree?: string },
   timeoutMs: number
 ): Promise<T | Extract<CreateHostedReviewResult, { ok: false }>> {
-  const proof = hostedReviewBaseNeedsExactRefSupport(params.base)
+  const needsDraftSupport = params.provider === 'bitbucket' && params.draft === true
+  const draftProof = needsDraftSupport
+    ? await runtimeEnvironmentCapabilityProof(
+        target.environmentId,
+        BITBUCKET_DRAFT_CREATION_RUNTIME_CAPABILITY
+      )
+    : undefined
+  if (draftProof && !draftProof.supported) {
+    return {
+      ok: false,
+      code: 'validation',
+      error: BITBUCKET_DRAFT_CREATION_UPDATE_REQUIRED_MESSAGE
+    }
+  }
+  const baseProof = hostedReviewBaseNeedsExactRefSupport(params.base)
     ? await runtimeEnvironmentCapabilityProof(
         target.environmentId,
         HOSTED_REVIEW_EXACT_BASE_RUNTIME_CAPABILITY
       )
     : undefined
-  if (proof && !proof.supported) {
+  if (baseProof && !baseProof.supported) {
     return {
       ok: false,
       code: 'validation',
       error: HOSTED_REVIEW_EXACT_BASE_UPDATE_REQUIRED_MESSAGE
     }
   }
+  if (
+    draftProof &&
+    baseProof &&
+    (draftProof.runtimeId !== baseProof.runtimeId ||
+      draftProof.pairingRevision !== baseProof.pairingRevision)
+  ) {
+    return {
+      ok: false,
+      code: 'validation',
+      error: BITBUCKET_DRAFT_CREATION_UPDATE_REQUIRED_MESSAGE
+    }
+  }
+  const proof = draftProof ?? baseProof
   return callRuntimeRpc<T>(target, method, params, {
     timeoutMs,
     expectedEnvironmentPairingRevision: proof?.pairingRevision,

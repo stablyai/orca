@@ -50,6 +50,8 @@ import {
   useDurableDraftField
 } from '../../../../drafts/durable-draft-fields'
 import { useWorkspaceExecutionHost } from '../../../../navigation/workspace-execution-host'
+import { useRouteCapability } from '../../../../worktree/execution-hosts/use-workspace-client'
+import { BITBUCKET_DRAFT_CREATION_RUNTIME_CAPABILITY } from '../../../../../../src/shared/source-control/runtime/source-control-runtime-capabilities'
 
 // The provider rides along so a kept draft reopens without asking the host again.
 type Fields = { title: string; body: string; base: string; draft: boolean; provider: string }
@@ -86,6 +88,9 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
   const t = useMobileTranslation()
   const { client, hostId, worktreeId, gitBranch } = tab
   const executionHost = useWorkspaceExecutionHost()
+  const bitbucketDraftCreationSupported = useRouteCapability(
+    BITBUCKET_DRAFT_CREATION_RUNTIME_CAPABILITY
+  )
   const creating = tab.creatingPr
   const setCreating = tab.setCreatingPr
   // What was typed waits, per workspace branch, through Cancel and the app being killed.
@@ -383,7 +388,7 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
               // Generated text describes the base it was asked about, so the base waits for it.
               disabled={creating || generating}
             />
-            {hostedReviewProviderSupportsDraft(fields.provider) ? (
+            {hostedReviewProviderSupportsDraft(fields.provider, bitbucketDraftCreationSupported) ? (
               <ListRow
                 key="draft"
                 title={t('pullRequest.createSheet.draft', 'Create as draft')}

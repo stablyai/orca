@@ -2,7 +2,6 @@ import { translate } from '../../../i18n/mobile-i18n'
 import type { MobileHostedReviewEligibilityReply } from './hosted-review-reply-schema'
 import { getRepoIdFromWorktreeId } from '../../../../../src/shared/worktree/id'
 import type { RpcSendParams } from '../../../../../src/shared/rpc-contract/rpc-send-params'
-import { hostedReviewProviderSupportsDraft } from '../../../../../src/shared/source-control/hosted-review/hosted-review-contracts'
 import { refusedRpcMessageOrFallback } from '../../../transport/rpc/rpc-refusal-message'
 import { hostedReviewCopy } from './hosted-review-copy'
 import {
@@ -161,7 +160,7 @@ export function buildMobileHostedReviewCreateParams(
     ...(input.head && input.head.trim().length > 0 ? { head: input.head.trim() } : {}),
     title: input.title.trim(),
     ...(input.body.trim().length > 0 ? { body: input.body.trim() } : {}),
-    draft: input.draft && hostedReviewProviderSupportsDraft(input.provider),
+    draft: input.draft,
     ...(input.useTemplate !== undefined ? { useTemplate: input.useTemplate } : {})
   }
 }

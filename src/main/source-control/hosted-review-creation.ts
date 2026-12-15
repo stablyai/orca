@@ -189,6 +189,7 @@ export async function getHostedReviewCreationEligibility(
     reviewLookupOutcome,
     defaultBaseRef,
     head: branch || null,
+    ...(provider === 'bitbucket' ? { bitbucketDraftCreationSupported: true } : {}),
     ...(githubRepository && isDefaultGitHubHost(githubRepository.host)
       ? { stackedCreationSupported: true }
       : {})

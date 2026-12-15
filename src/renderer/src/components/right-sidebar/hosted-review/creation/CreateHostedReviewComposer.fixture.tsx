@@ -9,16 +9,22 @@ type Phase = 'generating' | 'generating-before-create' | 'creating' | 'done'
 
 function ComposerState({
   phase,
-  createError = null
+  createError = null,
+  bitbucket = false,
+  bitbucketDraftCreationSupported = bitbucket,
+  draft = false
 }: {
   phase: Phase
   createError?: string | null
+  bitbucket?: boolean
+  bitbucketDraftCreationSupported?: boolean
+  draft?: boolean
 }): React.JSX.Element {
   const generating = phase === 'generating' || phase === 'generating-before-create'
   const filled = phase === 'creating' || phase === 'done'
   return (
     <CreateHostedReviewComposer
-      provider="github"
+      provider={bitbucket ? 'bitbucket' : 'github'}
       branch="feature/sample-cards"
       base="main"
       setBase={() => {}}
@@ -31,9 +37,10 @@ function ComposerState({
           : ''
       }
       setBody={() => {}}
-      draft={false}
+      draft={draft}
       setDraft={() => {}}
       stackedCreationSupported={false}
+      bitbucketDraftCreationSupported={bitbucketDraftCreationSupported}
       stackParentReview={null}
       baseQuery=""
       setBaseQuery={() => {}}
@@ -90,4 +97,19 @@ export const longBaseBranchError = defineFixture({
       createError={hostedReviewCreateFailureMessage('base_not_on_remote', 'github', LONG_BASE)}
     />
   )
+})
+
+export const bitbucketDraft = defineFixture({
+  width: 320,
+  render: () => <ComposerState phase="done" bitbucket />
+})
+
+export const bitbucketDraftSelected = defineFixture({
+  width: NARROWEST_SIDEBAR_WIDTH,
+  render: () => <ComposerState phase="done" bitbucket draft />
+})
+
+export const bitbucketLegacyHost = defineFixture({
+  width: 320,
+  render: () => <ComposerState phase="done" bitbucket bitbucketDraftCreationSupported={false} />
 })
