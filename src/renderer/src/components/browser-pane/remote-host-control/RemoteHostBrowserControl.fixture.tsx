@@ -125,3 +125,32 @@ export const firstUseNoticeOrcaOwnedHost = defineFixture({
   render: () => <Notice canDisallow={false} />,
   interact: toastMounted
 })
+
+/** Dismissing the notice leaves browser control and its permission unchanged. */
+export const dismissNotice = defineFixture({
+  width: 520,
+  render: () => <Notice canDisallow />,
+  interact: async () => {
+    await toastMounted()
+    const dismiss = Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find(
+      (button) => button.textContent === 'Got it'
+    )
+    if (!dismiss) {
+      throw new Error('Expected a Got it action')
+    }
+    dismiss.click()
+    const deadline = performance.now() + 3000
+    while (document.body.textContent?.includes('build-box is controlling a browser tab')) {
+      if (performance.now() > deadline) {
+        throw new Error('Got it did not dismiss the notice')
+      }
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    }
+    if (
+      document.body.textContent?.includes('stopped controlling') ||
+      document.body.textContent?.includes('can no longer control')
+    ) {
+      throw new Error('Got it changed browser control')
+    }
+  }
+})
