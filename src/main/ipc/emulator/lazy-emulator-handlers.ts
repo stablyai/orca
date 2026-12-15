@@ -1,4 +1,5 @@
-import { ipcMain } from 'electron'
+import { app, ipcMain, session } from 'electron'
+import { installServeSimControlOriginPolicy } from '../../emulator/serve-sim-control-origin'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 
 export const EMULATOR_IPC_CHANNELS = [
@@ -12,6 +13,10 @@ export const EMULATOR_IPC_CHANNELS = [
 export function registerLazyEmulatorHandlers(
   resolveIosVideoStreamUrl: (deviceId: string) => string | null | undefined
 ): void {
+  installServeSimControlOriginPolicy(
+    session.defaultSession,
+    app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL
+  )
   registerLazyIpcHandleGroup(EMULATOR_IPC_CHANNELS, async (ipc) => {
     const [
       { registerEmulatorFrameStreamHandlers },
