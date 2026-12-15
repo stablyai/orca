@@ -1,5 +1,7 @@
 // Share recorded-session ownership checks and in-flight claims between pane reopen and targeted resume.
 
+import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS } from './automatic-pane-move'
 import { findPaneSleepingRecord } from './pane-sleeping-record'
 import { refusesPaneResume } from '../../../agent-hooks/server/pane-agent-identity'
 import { hookRowPaneResumeRecord, isPaneLocalHookRow } from './hook-row-pane-resume-record'
@@ -48,6 +50,39 @@ export abstract class OrcaRuntimeWithAgentSessionResumeOwnership extends OrcaRun
     watchReports: (onChange) =>
       this.subscribeAgentProviderSessionChangesFn?.(onChange) ?? (() => {})
   })
+
+  /** A written Enter can leave the prompt in the composer. Only a matching turn acknowledges it. */
+  protected confirmOpenCodeTurn(
+    paneKey: string,
+    ptyId: string,
+    sessionId: string,
+    prompt: string,
+    launchedAt: number
+  ): Promise<boolean> {
+    const { promise, resolve } = Promise.withResolvers<boolean>()
+    const read = (key: string) => {
+      if (key !== paneKey) {
+        return
+      }
+      const accepted = this.getAgentStatusRowsForPane(paneKey).some(
+        (row) =>
+          row.agentType === 'opencode2' &&
+          row.providerSession?.id === sessionId &&
+          row.prompt === prompt &&
+          (row.turnStartedAt ?? (row.state === 'working' ? row.stateStartedAt : 0)) >= launchedAt
+      )
+      if (accepted) {
+        resolve(this.getPtyRecordForPaneKey(paneKey)?.ptyId === ptyId)
+      }
+    }
+    const unsub = this.subscribeAgentStatusRowChanges(read)
+    const unwatch = this.subscribeToPtyExit(ptyId, () => resolve(false))
+    read(paneKey)
+    return withTimeout(promise, TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS, false).finally(() => {
+      unsub()
+      unwatch()
+    })
+  }
 
   /** Automatic activation must not respawn deliberately slept/hibernated panes. pending-handle alone cannot prove parking; explicit tab open remains a wake gesture. */
   protected isDeliberatelyParkedPane(

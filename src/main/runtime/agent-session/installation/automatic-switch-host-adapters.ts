@@ -17,7 +17,10 @@ import type {
   AutomaticSwitchProvider,
   AutomaticSwitchTerminalAdapter
 } from '../../../providers/accounts/automatic-switch-adapter'
-import { createManagedDataAutomaticTerminalAdapter } from '../../session-lifecycle/projection/managed-data-automatic-terminal-adapter'
+import {
+  createManagedDataAutomaticTerminalAdapter,
+  subscribeOpenCodeTerminalAvailability
+} from '../../session-lifecycle/projection/managed-data-automatic-terminal-adapter'
 import { detectOpenCodeTerminalUsageLimit } from '../../terminal/recovery/terminal-usage-limit-detect'
 import { onwardAdapterMethods } from '../../../providers/accounts/automatic-switch-onward'
 import { createOtherSavedAccountCheck } from '../../../providers/accounts/other-saved-account'
@@ -49,6 +52,8 @@ export type HostAutomaticSwitchAdapterDeps = {
   settings: () => AccountSwitchSettings
   isAgyHost: () => boolean
   isAgyHostReady?: () => Promise<boolean>
+  /** Thin hook for #69137: wire to `terminalUsageLimit.notifyAvailabilityChanged`. */
+  onOpenCodeAvailabilityChanged?: (providers: readonly ['opencode']) => void
   stateKey: (provider: AutomaticAccountSwitchProvider, now: number, extra?: string) => string
   launchAccountId?: (record: AgentSessionRecord) => string | undefined
   hostAccountSelection: (
@@ -259,6 +264,10 @@ export function createHostAutomaticSwitchAdapters(
       deps.terminalRuntime,
       getManagedDataAccountService
     )
+  )
+  subscribeOpenCodeTerminalAvailability(
+    (providers) => deps.onOpenCodeAvailabilityChanged?.(providers),
+    getManagedDataAccountService
   )
   const devin = dataAdapter('devin', 'Devin')
   onProfileSignIn((provider, id, signedIn) => {

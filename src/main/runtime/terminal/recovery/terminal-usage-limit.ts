@@ -225,12 +225,12 @@ export class TerminalUsageLimit {
       const turnEndedAt = row.mainAgent?.stateStartedAt ?? row.stateStartedAt
       const after = adapter.after()
       // A pane that never moves still learns why it stays after another limit moved the host.
-      const stillOnAccount = () =>
-        terminal.staysOnLaunchProfile === true || terminal.hostAccount() === account
+      const staysOnLaunch = terminal.staysOnLaunchProfile === true || pane.cannotFollow === true
+      const stillOnAccount = () => staysOnLaunch || terminal.hostAccount() === account
       let result: AutomaticAccountSwitchResult | undefined
       for (let attempt = 0; attempt < 2 && result === undefined && stillOnAccount(); attempt++) {
         // A pane that never moves submits its own cut, so its facts are never another pane's.
-        const ownCut = terminal.staysOnLaunchProfile === true
+        const ownCut = staysOnLaunch
         for (let other = this.flights.other(adapter.provider, account, ownCut); other;) {
           await other
           other = this.flights.other(adapter.provider, account, ownCut)

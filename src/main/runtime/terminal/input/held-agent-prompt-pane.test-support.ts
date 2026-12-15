@@ -3,7 +3,7 @@ import { AGENT_PROMPT_BRACKETED_PASTE_END } from '../../../../shared/agent-launc
 import type { RuntimeAgentPromptWriteOptions } from './agent-prompt-write-options'
 
 type HeldPromptPaneOptions = {
-  agent: 'pi' | 'omp'
+  agent: 'pi' | 'omp' | 'opencode2'
   /** The screen the agent shows before the send. */
   idleScreen: string
   /** The screen the agent paints once a paste lands, whether or not Enter came with it. */

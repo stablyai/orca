@@ -41,7 +41,11 @@ export function commitManagedDataPaneProfile(ptyId: string, isReattach: boolean)
   const prepared = preparedByPtyId.get(ptyId)
   preparedByPtyId.delete(ptyId)
   if (prepared && !isReattach) {
-    launchedByPtyId.set(ptyId, { provider: prepared.provider, accountId: prepared.accountId })
+    launchedByPtyId.set(ptyId, {
+      provider: prepared.provider,
+      accountId: prepared.accountId,
+      ...(prepared.shared ? { shared: true } : {})
+    })
   } else if (!isReattach) {
     launchedByPtyId.delete(ptyId)
   }

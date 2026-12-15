@@ -1,3 +1,5 @@
+import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import {
@@ -71,23 +73,35 @@ const isLocalLivePty = (
 ): pty is RuntimePtyWorktreeRecord =>
   Boolean(pty?.connected && pty.connectionId === null && !pty.isWsl && !pty.wslDistro)
 
-const liveSnapshotGuards = (rt: AutomaticTerminalRuntime, agent: 'claude' | 'antigravity') => ({
-  ptyIds: function* (): Iterable<string> {
-    for (const [ptyId, pty] of rt.ptysById) {
-      if (isLocalLivePty(pty)) {
-        yield ptyId
+export const liveSnapshotGuards = (
+  rt: Pick<AutomaticTerminalRuntime, 'ptysById' | 'getAgentStatusRowsForSessionId'>,
+  agent: TuiAgent | readonly TuiAgent[]
+) => {
+  const matches = (agentType: string | undefined) =>
+    Array.isArray(agent) ? agent.some((a) => a === agentType) : agentType === agent
+  return {
+    ptyIds: function* (): Iterable<string> {
+      for (const [ptyId, pty] of rt.ptysById) {
+        if (isLocalLivePty(pty) && !isRemoteRuntimePtyId(ptyId)) {
+          yield ptyId
+        }
       }
-    }
-  },
-  ...(rt.getAgentStatusRowsForSessionId
-    ? {
-        sessionRowPaneKeys: (sessionId: string): string[] =>
-          rt.getAgentStatusRowsForSessionId!(sessionId)
-            .filter((row) => row.agentType === agent && row.providerSession?.id === sessionId)
-            .map((row) => row.paneKey)
-      }
-    : {})
-})
+    },
+    ...(rt.getAgentStatusRowsForSessionId
+      ? {
+          sessionRowPaneKeys: (sessionId: string): string[] =>
+            rt.getAgentStatusRowsForSessionId!(sessionId)
+              .filter(
+                (row) =>
+                  matches(row.agentType) &&
+                  !row.structuredHost &&
+                  row.providerSession?.id === sessionId
+              )
+              .map((row) => row.paneKey)
+        }
+      : {})
+  }
+}
 
 export function createClaudeAutomaticTerminalAdapter(
   rt: AutomaticTerminalRuntime

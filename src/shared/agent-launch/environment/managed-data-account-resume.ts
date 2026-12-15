@@ -34,3 +34,14 @@ export function managedDataAccountResumeEnv(session: {
   const accountId = session.filePath.match(store)?.[1] ?? SYSTEM_DATA_ACCOUNT_RESUME_ID
   return { [MANAGED_DATA_ACCOUNT_RESUME_ENV]: accountId }
 }
+
+/** Overrides any old per-profile resume pin with the shared store when moving an OpenCode pane. */
+export function managedDataPaneRestartEnv(
+  agent: string,
+  useSelectedAccount: boolean | undefined,
+  env: Record<string, string> | undefined
+): Record<string, string> | undefined {
+  return useSelectedAccount && (agent === 'opencode' || agent === 'opencode2')
+    ? { ...env, [MANAGED_DATA_ACCOUNT_RESUME_ENV]: SHARED_OPENCODE_DATA_ACCOUNT_RESUME_ID }
+    : env
+}
