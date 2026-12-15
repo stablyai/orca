@@ -10,7 +10,6 @@ import { useWindowActive } from '@/lib/window-activity/use-window-active'
 import { compareAgentJournalPositions } from '../../../../../../shared/agent-session/journal/agent-session-journal-position'
 import type { AgentJournalPosition } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { NativeChatExpandedTurnKeys } from '../../../../../../shared/native-chat/transcript/folding/native-chat-turn-fold'
-import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { nativeChatMarksNewMessages } from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import {

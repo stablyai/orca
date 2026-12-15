@@ -2,11 +2,11 @@
 
 import { createContext, useCallback, useContext, useMemo, useState } from 'react'
 import type { VirtualItem } from '@tanstack/react-virtual'
-import { useAppStore } from '@/store'
 import {
   KEPT_TRANSCRIPTS_PER_TAB,
   useNativeChatViewState
 } from '../../pane/ownership/native-chat-view-memory'
+import { useNativeChatTurnDetailsOpen } from './use-native-chat-turn-details-open'
 
 export type NativeChatDisclosureStore = {
   read: (key: string) => boolean | undefined
@@ -53,9 +53,7 @@ export function useNativeChatDisclosures(memoryKey?: string): NativeChatDisclosu
     KEPT_TRANSCRIPTS_PER_TAB
   )
   const [toolRunMeasurements] = useState(() => new Map<string, VirtualItem[]>())
-  const detailsOpenByDefault = useAppStore(
-    (state) => state.settings?.nativeChatExpandTurnDetails === true
-  )
+  const detailsOpenByDefault = useNativeChatTurnDetailsOpen()
   const write = useCallback(
     (key: string, next: boolean, group?: string) => {
       setOpen((current) => {

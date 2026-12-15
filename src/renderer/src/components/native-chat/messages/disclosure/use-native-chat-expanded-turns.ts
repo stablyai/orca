@@ -1,11 +1,11 @@
 import { useCallback, useMemo } from 'react'
-import { useAppStore } from '@/store'
 import type { NativeChatExpandedTurnKeys } from '../../../../../../shared/native-chat/transcript/folding/native-chat-turn-fold'
 import {
   KEPT_TRANSCRIPTS_PER_TAB,
   useNativeChatViewState
 } from '../../pane/ownership/native-chat-view-memory'
 import { toggleNativeChatExpandedKey } from './native-chat-expanded-keys'
+import { useNativeChatTurnDetailsOpen } from './use-native-chat-turn-details-open'
 
 const NO_TOGGLED_TURNS: ReadonlySet<string> = new Set()
 
@@ -13,7 +13,7 @@ const NO_TOGGLED_TURNS: ReadonlySet<string> = new Set()
 export function useNativeChatExpandedTurns(
   transcriptKey: string
 ): [NativeChatExpandedTurnKeys, (turnKey: string) => void] {
-  const openByDefault = useAppStore((state) => state.settings?.nativeChatExpandTurnDetails === true)
+  const openByDefault = useNativeChatTurnDetailsOpen()
   // Why: the reader's toggles, which open folded turns by default and fold open ones when turns start expanded.
   const [toggled, setToggled] = useNativeChatViewState(
     `expanded-turns:${transcriptKey}`,
