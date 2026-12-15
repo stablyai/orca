@@ -113,7 +113,8 @@ export function createCombinedSearchRows({
   textNotice?: string | null
 }): CombinedSearchRowModel {
   const head: CombinedSearchHeadRow[] = []
-  const hasFolders = !nameQuerySkipped && !namesError && folders !== null && folders.total > 0
+  // Folder results come from their own walk, so a file-list error does not hide them.
+  const hasFolders = !nameQuerySkipped && folders != null && folders.total > 0
   const foldersPending = folders?.pending === true
   const namesSettledEmpty =
     names !== null && !nameQuerySkipped && !namesError && names.total === 0 && !names.truncated

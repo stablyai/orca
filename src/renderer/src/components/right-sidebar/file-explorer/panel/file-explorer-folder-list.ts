@@ -89,7 +89,11 @@ export async function listFileExplorerFolders({
 
   while (frontier.length > 0 && paths.length < MAX_FOLDERS) {
     const next: string[] = []
-    for (let offset = 0; offset < frontier.length; offset += READ_BATCH_SIZE) {
+    for (
+      let offset = 0;
+      offset < frontier.length && paths.length < MAX_FOLDERS;
+      offset += READ_BATCH_SIZE
+    ) {
       signal.throwIfAborted()
       const batch = frontier.slice(offset, offset + READ_BATCH_SIZE)
       const results = await Promise.all(

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { readRuntimeDirectoryPage } from '@/runtime/files/reads/runtime-directory-page-client'
 import { getRuntimeGitIgnoredPaths } from '@/runtime/source-control/git/runtime-git-status-client'
 import {
@@ -53,8 +53,8 @@ export function useFileExplorerFolderList({
   const operationOwner = useFileListOperationOwner(worktreeId)
   const ownerKey = JSON.stringify(operationOwner)
   const connectionId = getFileExplorerOperationRoute(operationOwner)?.connectionId
-  const connectionStatus = useAppStore((state) =>
-    connectionId ? state.sshConnectionStates.get(connectionId)?.status : undefined
+  const connectionStatus = useAppStoreKey('sshConnectionStates', (states) =>
+    connectionId ? states.get(connectionId)?.status : undefined
   )
   const key = [
     worktreeId,
@@ -70,11 +70,15 @@ export function useFileExplorerFolderList({
 
   useEffect(() => {
     if (!enabled || !worktreeId || !worktreePath || !rootPath) {
+      // Why: a new search session walks again, so deleted or new folders show up.
+      settledKeyRef.current = null
       return
     }
     if (settledKeyRef.current === key) {
       return
     }
+    // Why: the stored result is replaced below, so an older settled key no longer matches it.
+    settledKeyRef.current = null
     if (!getFileExplorerOperationRoute(JSON.parse(ownerKey))) {
       settledKeyRef.current = key
       setResult({ ...EMPTY_LISTING, key })
