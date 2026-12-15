@@ -564,6 +564,55 @@ describe('a Home Chat for each person', () => {
     expect(activeTab()).toBe('side-chat')
   })
 
+  it('starts a new Home from its handoff, ahead of mail sent while it resets', async () => {
+    const { chats, host } = await setup()
+    const replaced = await chats.ensure('bot-1', 'owner')
+    const reached: { sessionId: string; body: string }[] = []
+    let release = (): void => {}
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    let gated = false
+    const send = host.send.bind(host)
+    host.send = async (caller, params) => {
+      if (!gated) {
+        gated = true
+        await gate
+      }
+      reached.push({ sessionId: params.envelope.sessionId, body: JSON.stringify(params.body) })
+      return send(caller, params)
+    }
+    let done = false
+    const resetting = chats.reset('bot-1', 'owner', 'Open: the PR 12 review.').finally(() => {
+      done = true
+    })
+    // Mail for the Home arrives while the reset still holds it.
+    void chats.sendToChat('bot-1', 'owner', 'A worker report').catch(() => {})
+    await vi.waitFor(() => expect(gated).toBe(true))
+    // Event-loop turns, not time: were the Home let go before admission, the mail would get through.
+    for (let turn = 0; turn < 50; turn += 1) {
+      await new Promise((resolve) => setImmediate(resolve))
+    }
+    expect(done).toBe(false)
+    expect(reached).toEqual([])
+    release()
+    const next = await resetting
+    await vi.waitFor(() => expect(reached).toHaveLength(2))
+    expect(reached.map((entry) => entry.sessionId)).toEqual([next, next])
+    expect(reached[0].body).toContain('Open: the PR 12 review.')
+    expect(reached[0].body).toContain(`orca bot chats open ${replaced}`)
+    expect(reached[1].body).toContain('A worker report')
+  })
+
+  it('reports a handoff the new Home refused, keeping the new Home', async () => {
+    const { chats, host, bot } = await setup()
+    const replaced = await chats.ensure('bot-1', 'owner')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reset reads only ok and refusal.message.
+    host.send = async () => ({ ok: false, refusal: { message: 'journal write failed' } }) as never
+    await expect(chats.reset('bot-1', 'owner', 'Open: the PR 12 review.')).rejects.toThrow(
+      'did not take its handoff: journal write failed'
+    )
+    expect(bot().chatSessionId).not.toBe(replaced)
+  })
+
   it('makes the old Home active again when its replacement cannot be made', async () => {
     const { chats, makeActive, activeTab, failCreates } = await setup()
     makeActive(HOST_TEST_SESSION)

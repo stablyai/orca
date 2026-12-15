@@ -10,6 +10,8 @@ import {
 import type { BotConnectors } from '../../shared/bot-event-sources'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { getOptionalStringFlag, getPresentStringFlag } from '../arguments/flags'
+import { readTextOrFileFlag } from '../arguments/command-body-input'
+import { BOT_NEW_CHAT_SEED_MAX_CHARS } from '../../shared/bots/bot-new-chat-seed'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callerChat } from '../automations/automation-caller-chat'
@@ -85,14 +87,29 @@ export async function findBot(
 }
 
 export const BOT_HANDLERS: Record<string, CommandHandler> = {
-  'bot new-chat': async ({ flags, client, json }) => {
+  'bot new-chat': async ({ flags, client, json, cwd }) => {
+    const seed = await readTextOrFileFlag(flags, cwd, 'seed', false)
+    if (seed !== undefined && !seed.trim()) {
+      throw new RuntimeClientError('invalid_argument', 'The handoff is empty')
+    }
+    if (seed !== undefined && seed.length > BOT_NEW_CHAT_SEED_MAX_CHARS) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        `The handoff must be at most ${BOT_NEW_CHAT_SEED_MAX_CHARS} characters`
+      )
+    }
     const selector = getPresentStringFlag(flags, 'bot')
     const botId = selector ? (await findBot(client, selector)).id : undefined
     const result = await callBots<{ sessionId: string | null }>(client, 'bots.chat.reset', {
       ...callerChat(),
-      ...(botId ? { botId } : {})
+      ...(botId ? { botId } : {}),
+      ...(seed !== undefined ? { seed } : {})
     })
-    printResult(result, json, () => 'Started a new Home Chat. The old one stays in history.')
+    printResult(result, json, () =>
+      seed
+        ? 'Started a new Home Chat from your handoff. The old one stays in history.'
+        : 'Started a new Home Chat. The old one stays in history.'
+    )
   },
   'bot memory forget': async ({ flags, client, json }) => {
     const fact = getOptionalStringFlag(flags, 'fact')
