@@ -23,6 +23,7 @@ export async function readClaudeTranscriptTail(input: {
   maxRecords?: number
   /** Reject unterminated trailing lines or corrupt JSON in the suffix instead of skipping them. */
   strictSuffix?: boolean
+  onInvalidSuffix?: () => void
   check: () => void
   onLeafAbsent?: () => void
   /** Instead of `leafUuid`: a message whose saved text may be partial (a streamed block's), so the
@@ -97,6 +98,7 @@ export async function readClaudeTranscriptTail(input: {
         end = index
         const row = endLine()
         if (suffixInvalid) {
+          input.onInvalidSuffix?.()
           return null
         }
         const tail = row && ends(row)
@@ -114,6 +116,7 @@ export async function readClaudeTranscriptTail(input: {
     }
     const first = endLine()
     if (suffixInvalid) {
+      input.onInvalidSuffix?.()
       return null
     }
     const tail = (first && ends(first)) ?? null

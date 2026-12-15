@@ -169,3 +169,32 @@ it('aborts mid-stat and mid-read on close without writing a stale cache stamp', 
   expect(reconciler.cacheSize).toBe(0)
   expect(fsCalls).toEqual({ stat: 1, lstat: 0, readdir: 0, open: 0, readFile: 0 })
 })
+
+it('caches deterministic declines against unchanged proof so reopens cost 1 stat until file changes', async () => {
+  const { view, journal, logger, transcriptPath } = await setupClaudeAtRestHarness({
+    sessionId: 'perf-declined-cache',
+    rows: [
+      ...BASE_CLAUDE_ROWS,
+      claudePrompt('u1', 'd0', 10, 'In progress'),
+      claudeReply('a1', 'u1', 11, 'Partial reply', null)
+    ]
+  })
+  const reconciler = createClaudeAtRestHistoryReconciler()
+
+  resetCounts()
+  await reconciler.reconcile({ record: view, journal, logger })
+  expect(fsCalls.open).toBe(1)
+
+  // Unchanged declined file: 1 async stat, 0 opens/reads/parses.
+  resetCounts()
+  await reconciler.reconcile({ record: view, journal, logger })
+  expect(fsCalls).toEqual({ stat: 1, lstat: 0, readdir: 0, open: 0, readFile: 0 })
+
+  // Once the terminal finishes the turn, the stat changes and reconcile catches up.
+  await writeFile(
+    transcriptPath,
+    `${[...BASE_CLAUDE_ROWS, claudePrompt('u1', 'd0', 10, 'In progress'), claudeReply('a1', 'u1', 11, 'Finished reply'), claudeTurnEnded('d1', 'a1', 12)].map((e) => JSON.stringify(e)).join('\n')}\n`
+  )
+  await reconciler.reconcile({ record: view, journal, logger })
+  expect(messageTexts(await readJournalItems(journal))).toContain('Finished reply')
+})

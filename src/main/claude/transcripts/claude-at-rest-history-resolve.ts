@@ -20,15 +20,16 @@ async function lstatEntry(
 ): Promise<'match' | 'missing' | 'unavailable'> {
   signal.throwIfAborted()
   assertCurrent?.()
+  let info
   try {
-    const info = await waitForPromiseWithSignal(lstat(path), signal)
-    signal.throwIfAborted()
-    assertCurrent?.()
-    return (kind === 'file' ? info.isFile() : info.isDirectory()) ? 'match' : 'unavailable'
+    info = await waitForPromiseWithSignal(lstat(path), signal)
   } catch (error) {
     signal.throwIfAborted()
     return isMissingTranscriptPathError(error) ? 'missing' : 'unavailable'
   }
+  signal.throwIfAborted()
+  assertCurrent?.()
+  return (kind === 'file' ? info.isFile() : info.isDirectory()) ? 'match' : 'unavailable'
 }
 
 export async function resolveAdmittedClaudeTranscriptPath(
@@ -81,30 +82,30 @@ export async function resolveAdmittedClaudeTranscriptPath(
     return true
   }
 
-  if (trimmedCwd) {
-    const encoded = encodeClaudeProjectPaths(trimmedCwd)
-    for (const bucket of encoded) {
-      checkedBuckets.add(bucket)
-      const bucketDir = join(projectsDir, bucket)
-      const dirStatus = await lstatEntry(bucketDir, 'directory', signal, assertCurrent)
-      if (dirStatus === 'unavailable') {
-        return { kind: 'unavailable' }
-      }
-      if (dirStatus === 'match' && !(await checkFile(join(bucketDir, fileName)))) {
-        return { kind: 'unavailable' }
-      }
-    }
-    if (
-      encoded.some((value) => value.length > CLAUDE_HASHED_BUCKET_MIN_LENGTH) &&
-      !(await scanBuckets(
-        (name) =>
-          !checkedBuckets.has(name) &&
-          encoded.some((value) => isClaudeProjectOwnBucketName(name, value))
-      ))
-    ) {
+  if (!trimmedCwd) {
+    // Never enumerate all project buckets when launchDirectory is unknown.
+    return { kind: 'unavailable' }
+  }
+  const encoded = encodeClaudeProjectPaths(trimmedCwd)
+  for (const bucket of encoded) {
+    checkedBuckets.add(bucket)
+    const bucketDir = join(projectsDir, bucket)
+    const dirStatus = await lstatEntry(bucketDir, 'directory', signal, assertCurrent)
+    if (dirStatus === 'unavailable') {
       return { kind: 'unavailable' }
     }
-  } else if (!(await scanBuckets(() => true))) {
+    if (dirStatus === 'match' && !(await checkFile(join(bucketDir, fileName)))) {
+      return { kind: 'unavailable' }
+    }
+  }
+  if (
+    encoded.some((value) => value.length > CLAUDE_HASHED_BUCKET_MIN_LENGTH) &&
+    !(await scanBuckets(
+      (name) =>
+        !checkedBuckets.has(name) &&
+        encoded.some((value) => isClaudeProjectOwnBucketName(name, value))
+    ))
+  ) {
     return { kind: 'unavailable' }
   }
 

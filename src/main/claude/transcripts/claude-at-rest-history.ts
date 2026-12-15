@@ -18,8 +18,11 @@ import {
   type AtRestHistoryFileProof,
   type AtRestHistorySourceCache
 } from '../../native-chat/agent-session-wire/host/structured-agent-session-at-rest-history-source'
+import { isLocalCommandOutputText } from '../../../shared/native-chat/tools/native-chat-command-output'
+import { claudeRecord } from '../structured/journal/claude-structured-item-translation'
 import { supportsClaudeStructuredLocation } from '../structured/launch/claude-structured-location-support'
 import { resolveAdmittedClaudeTranscriptPath } from './claude-at-rest-history-resolve'
+import { isLocalCommandCaveatRow } from './claude-rewind-fork'
 import { catchUpClaudeTranscript } from './claude-transcript-catch-up'
 import { isRecoverableClaudeBoundary } from './claude-transcript-compaction-recovery'
 import type { ClaudeTranscriptTail } from './claude-transcript-tail'
@@ -47,10 +50,19 @@ export function isCompleteClaudeAtRestTail(tail: ClaudeTranscriptTail): boolean 
   let complete = true
   for (const row of tail.rows) {
     if (row.type === 'system') {
-      if (row.subtype === 'turn_duration' || isRecoverableClaudeBoundary(row)) {
+      if (
+        row.subtype === 'turn_duration' ||
+        row.subtype === 'local_command' ||
+        isRecoverableClaudeBoundary(row)
+      ) {
         complete = true
       }
-    } else if (row.type === 'user' || row.type === 'attachment') {
+    } else if (row.type === 'user') {
+      const content = claudeRecord(row.message)?.content
+      complete =
+        isLocalCommandCaveatRow(row) ||
+        (typeof content === 'string' && isLocalCommandOutputText(content))
+    } else if (row.type === 'attachment') {
       complete = false
     } else if (row.type === 'assistant') {
       complete = isClaudeTranscriptFinalReply(row)
@@ -133,7 +145,10 @@ export function createClaudeAtRestHistoryReconciler(options?: {
 
         let proof: AtRestHistoryFileProof
         if (probed.kind === 'changed') {
-          if (isAtRestHistoryProofRegressed(probed.previousProof, probed.proof)) {
+          if (
+            probed.previousStatus === 'clean' &&
+            isAtRestHistoryProofRegressed(probed.previousProof, probed.proof)
+          ) {
             return
           }
           proof = probed.proof
@@ -164,6 +179,7 @@ export function createClaudeAtRestHistoryReconciler(options?: {
           if (
             statted.kind === 'unavailable' ||
             (probed.previousProof &&
+              probed.previousStatus === 'clean' &&
               isAtRestHistoryProofRegressed(probed.previousProof, statted.proof))
           ) {
             return
@@ -171,6 +187,7 @@ export function createClaudeAtRestHistoryReconciler(options?: {
           proof = statted.proof
         }
 
+        let sourceChangedBeforeCommit = false
         const caughtUp = await catchUpClaudeTranscript({
           sessionId: record.sessionId,
           providerSessionId,
@@ -184,7 +201,12 @@ export function createClaudeAtRestHistoryReconciler(options?: {
               controller.signal,
               assertCurrent
             )
-            return rechecked.kind === 'found' && isAtRestHistoryProofEqual(rechecked.proof, proof)
+            const unchanged =
+              rechecked.kind === 'found' && isAtRestHistoryProofEqual(rechecked.proof, proof)
+            if (!unchanged) {
+              sourceChangedBeforeCommit = true
+            }
+            return unchanged
           }),
           signal: controller.signal,
           ...(assertCurrent ? { assertCurrent } : {}),
@@ -203,6 +225,14 @@ export function createClaudeAtRestHistoryReconciler(options?: {
             proof,
             boundary: cursorBoundaryKey(journal.cursor()),
             offset: proof.size,
+            signal: controller.signal,
+            assertCurrent
+          })
+        } else if (!sourceChangedBeforeCommit && !controller.signal.aborted) {
+          // Cache deterministic declines against the unchanged proof+boundary so reopens cost 1 stat.
+          cache.recordDeclined(token, {
+            proof,
+            boundary: cursorBoundaryKey(journal.cursor()),
             signal: controller.signal,
             assertCurrent
           })

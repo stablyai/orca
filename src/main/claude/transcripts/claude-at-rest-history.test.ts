@@ -159,13 +159,11 @@ it('declines incomplete turns and partial JSONL, leaving dirty so next demand re
   const reconciler = createClaudeAtRestHistoryReconciler()
 
   await reconciler.reconcile({ record: view, journal, logger })
-  expect(reconciler.cacheSize).toBe(0)
   expect(messageTexts(await readJournalItems(journal))).toEqual(['Initial prompt', 'Initial reply'])
 
   const partial = `${BASE_CLAUDE_ROWS.map((e) => JSON.stringify(e)).join('\n')}\n${JSON.stringify(claudePrompt('u1', 'd0', 10, 'Partial'))}\n{"uuid":"a1"`
   await writeFile(transcriptPath, partial)
   await reconciler.reconcile({ record: view, journal, logger })
-  expect(reconciler.cacheSize).toBe(0)
   expect(messageTexts(await readJournalItems(journal))).toEqual(['Initial prompt', 'Initial reply'])
 
   const complete = [
@@ -178,6 +176,23 @@ it('declines incomplete turns and partial JSONL, leaving dirty so next demand re
   await reconciler.reconcile({ record: view, journal, logger })
   expect(reconciler.cacheSize).toBe(1)
   expect(messageTexts(await readJournalItems(journal))).toContain('Now complete')
+})
+
+it('syncs completed terminal turns that end with a local slash command (/exit)', async () => {
+  const { view, journal, logger } = await setupClaudeAtRestHarness({
+    rows: [
+      ...BASE_CLAUDE_ROWS,
+      claudePrompt('u1', 'd0', 10, 'Work in terminal'),
+      claudeReply('a1', 'u1', 11, 'Done before exit'),
+      claudeTurnEnded('d1', 'a1', 12),
+      claudePrompt('u-exit', 'd1', 13, '<command-name>/exit</command-name>'),
+      claudePrompt('u-exit-out', 'u-exit', 14, '<local-command-stdout>Bye!</local-command-stdout>')
+    ]
+  })
+  const reconciler = createClaudeAtRestHistoryReconciler()
+  await reconciler.reconcile({ record: view, journal, logger })
+  expect(reconciler.cacheSize).toBe(1)
+  expect(messageTexts(await readJournalItems(journal))).toContain('Done before exit')
 })
 
 it('declines truncated, inode-replaced, and missing-anchor files without marking clean', async () => {
@@ -214,7 +229,6 @@ it('declines truncated, inode-replaced, and missing-anchor files without marking
   ]
   await writeFile(transcriptPath, `${noAnchor.map((e) => JSON.stringify(e)).join('\n')}\n`)
   await reconciler.reconcile({ record: view, journal, logger })
-  expect(reconciler.cacheSize).toBe(0)
   expect(messageTexts(await readJournalItems(journal))).toEqual(['Initial prompt', 'Initial reply'])
 })
 
@@ -234,5 +248,4 @@ it('never repairs a running turn during at-rest reconciliation', async () => {
   const running = await journal.reads.runningTurn()
   expect(running).not.toBeNull()
   expect(readAgentJournalTurn(running?.item.body)?.state).toBe('running')
-  expect(reconciler.cacheSize).toBe(0)
 })

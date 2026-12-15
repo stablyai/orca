@@ -204,6 +204,7 @@ export async function catchUpClaudeTranscript(input: {
       : input.leafUuid
     check()
     let leafAbsent = leaf === '' && (!!planned.covered || afterFirstPrompt)
+    let invalidSuffix = false
     const tail = leafAbsent
       ? null
       : await readClaudeTranscriptTail({
@@ -216,6 +217,9 @@ export async function catchUpClaudeTranscript(input: {
           check,
           onLeafAbsent: () => {
             leafAbsent = true
+          },
+          onInvalidSuffix: () => {
+            invalidSuffix = true
           }
         })
     check()
@@ -223,6 +227,9 @@ export async function catchUpClaudeTranscript(input: {
       !tail &&
       !(input.allowFullRecovery !== false && leafAbsent && (planned.covered || afterFirstPrompt))
     ) {
+      if (invalidSuffix) {
+        return null
+      }
       // Past the tail's read budget: as over the caps as a too-large import.
       settleHere()
       warn('leaf-not-in-tail')

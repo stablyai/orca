@@ -9,6 +9,8 @@ import { isMissingTranscriptPathError } from '../../../ai-vault/discovery/sessio
 export const AT_REST_HISTORY_SOURCE_CACHE_MAX_ENTRIES = 256
 export const AT_REST_HISTORY_NEGATIVE_COOLDOWN_MS = 30_000
 
+export type AtRestHistoryProofStatus = 'clean' | 'declined'
+
 export type AtRestHistoryFileProof = {
   transcriptPath: string
   size: number
@@ -37,6 +39,7 @@ export type AtRestHistorySourceToken = {
 type CachedEntry =
   | {
       kind: 'found'
+      status: AtRestHistoryProofStatus
       identityKey: string
       proof: AtRestHistoryFileProof
       boundary?: string
@@ -45,16 +48,27 @@ type CachedEntry =
   | { kind: 'missing'; identityKey: string; negativeUntil: number }
 
 export type AtRestHistoryProbeResult =
-  | { kind: 'unchanged'; proof: AtRestHistoryFileProof; boundary?: string; offset?: number }
+  | {
+      kind: 'unchanged'
+      status: AtRestHistoryProofStatus
+      proof: AtRestHistoryFileProof
+      boundary?: string
+      offset?: number
+    }
   | {
       kind: 'changed'
+      previousStatus: AtRestHistoryProofStatus
       proof: AtRestHistoryFileProof
       previousProof: AtRestHistoryFileProof
       previousBoundary?: string
       previousOffset?: number
     }
   | { kind: 'cooldown' }
-  | { kind: 'miss'; previousProof?: AtRestHistoryFileProof }
+  | {
+      kind: 'miss'
+      previousProof?: AtRestHistoryFileProof
+      previousStatus?: AtRestHistoryProofStatus
+    }
   | { kind: 'unavailable'; error: unknown }
 
 export type AtRestHistoryStatResult =
@@ -66,6 +80,14 @@ export type AtRestHistoryResolveResult =
   | { kind: 'found'; transcriptPath: string }
   | { kind: 'missing' }
   | { kind: 'unavailable'; error?: unknown }
+
+export type AtRestHistoryWriteInput = {
+  proof: AtRestHistoryFileProof
+  boundary?: string
+  offset?: number
+  signal?: AbortSignal
+  assertCurrent?: () => void
+}
 
 export type AtRestHistorySourceCache = {
   begin: (sessionId: string, identityKey: string) => AtRestHistorySourceToken
@@ -81,16 +103,8 @@ export type AtRestHistorySourceCache = {
     signal?: AbortSignal,
     assertCurrent?: () => void
   ) => Promise<AtRestHistoryStatResult>
-  commitClean: (
-    token: AtRestHistorySourceToken,
-    input: {
-      proof: AtRestHistoryFileProof
-      boundary?: string
-      offset?: number
-      signal?: AbortSignal
-      assertCurrent?: () => void
-    }
-  ) => boolean
+  commitClean: (token: AtRestHistorySourceToken, input: AtRestHistoryWriteInput) => boolean
+  recordDeclined: (token: AtRestHistorySourceToken, input: AtRestHistoryWriteInput) => boolean
   recordMissing: (
     token: AtRestHistorySourceToken,
     input?: { signal?: AbortSignal; assertCurrent?: () => void }
@@ -155,6 +169,21 @@ export function createAtRestHistorySourceCache(options?: {
     }
   }
 
+  const recordFound = (
+    status: AtRestHistoryProofStatus,
+    token: AtRestHistorySourceToken,
+    { proof, boundary, offset, signal, assertCurrent }: AtRestHistoryWriteInput
+  ) =>
+    canWrite(token, signal, assertCurrent) &&
+    entries.set(token.sessionId, {
+      kind: 'found',
+      status,
+      identityKey: token.identityKey,
+      proof,
+      boundary,
+      offset
+    })
+
   const statAdmittedFile: AtRestHistorySourceCache['statAdmittedFile'] = async (
     transcriptPath,
     signal,
@@ -162,30 +191,31 @@ export function createAtRestHistorySourceCache(options?: {
   ) => {
     signal?.throwIfAborted()
     assertCurrent?.()
+    let info
     try {
       const pending = stat(transcriptPath)
-      const info = signal ? await waitForPromiseWithSignal(pending, signal) : await pending
-      signal?.throwIfAborted()
-      assertCurrent?.()
-      if (!info.isFile()) {
-        return { kind: 'unavailable', error: new Error('transcript-not-regular-file') }
-      }
-      const ino = Number.isFinite(info.ino) ? info.ino : 0
-      return {
-        kind: 'found',
-        proof: {
-          transcriptPath,
-          size: info.size,
-          mtimeMs: info.mtimeMs,
-          ino,
-          stamp: `${info.mtimeMs}:${info.size}`
-        }
-      }
+      info = signal ? await waitForPromiseWithSignal(pending, signal) : await pending
     } catch (error) {
       signal?.throwIfAborted()
       return isMissingTranscriptPathError(error)
         ? { kind: 'missing' }
         : { kind: 'unavailable', error }
+    }
+    signal?.throwIfAborted()
+    assertCurrent?.()
+    if (!info.isFile()) {
+      return { kind: 'unavailable', error: new Error('transcript-not-regular-file') }
+    }
+    const ino = Number.isFinite(info.ino) ? info.ino : 0
+    return {
+      kind: 'found',
+      proof: {
+        transcriptPath,
+        size: info.size,
+        mtimeMs: info.mtimeMs,
+        ino,
+        stamp: `${info.mtimeMs}:${info.size}`
+      }
     }
   }
 
@@ -229,7 +259,7 @@ export function createAtRestHistorySourceCache(options?: {
       }
       const checked = await statAdmittedFile(cached.proof.transcriptPath, signal, assertCurrent)
       if (checked.kind === 'missing') {
-        return { kind: 'miss', previousProof: cached.proof }
+        return { kind: 'miss', previousProof: cached.proof, previousStatus: cached.status }
       }
       if (checked.kind === 'unavailable') {
         return checked
@@ -240,6 +270,7 @@ export function createAtRestHistorySourceCache(options?: {
       ) {
         return {
           kind: 'unchanged',
+          status: cached.status,
           proof: cached.proof,
           boundary: cached.boundary,
           offset: cached.offset
@@ -247,6 +278,7 @@ export function createAtRestHistorySourceCache(options?: {
       }
       return {
         kind: 'changed',
+        previousStatus: cached.status,
         proof: checked.proof,
         previousProof: cached.proof,
         previousBoundary: cached.boundary,
@@ -255,19 +287,8 @@ export function createAtRestHistorySourceCache(options?: {
     },
 
     statAdmittedFile,
-
-    commitClean(token, { proof, boundary, offset, signal, assertCurrent }) {
-      if (!canWrite(token, signal, assertCurrent)) {
-        return false
-      }
-      return entries.set(token.sessionId, {
-        kind: 'found',
-        identityKey: token.identityKey,
-        proof,
-        boundary,
-        offset
-      })
-    },
+    commitClean: (token, input) => recordFound('clean', token, input),
+    recordDeclined: (token, input) => recordFound('declined', token, input),
 
     recordMissing(token, input) {
       if (!canWrite(token, input?.signal, input?.assertCurrent)) {
