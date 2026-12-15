@@ -17,6 +17,6 @@ declare class OrcaWatchConnectivityModule extends NativeModule<WatchConnectivity
   updateContext(context: Record<string, unknown>): void
 }
 
-/** Null on web and in a binary built before this module existed. Android links a no-op. */
+/** Null on web and in a binary built before this module existed. Android bridges the Wear Data Layer. */
 export const OrcaWatchConnectivity =
   requireOptionalNativeModule<OrcaWatchConnectivityModule>('OrcaWatchConnectivity')

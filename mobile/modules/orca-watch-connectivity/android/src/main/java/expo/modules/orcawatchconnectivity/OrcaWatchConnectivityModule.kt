@@ -9,10 +9,18 @@ class OrcaWatchConnectivityModule : Module() {
 
     Events("onCommand")
 
-    Function("start") { }
+    Function("start") {
+      WatchLink.attach { payload -> sendEvent("onCommand", payload) }
+    }
 
-    Function("sendReply") { _: String, _: Map<String, Any> -> }
+    Function("sendReply") { replyToken: String, reply: Map<String, Any?> ->
+      WatchLink.sendReply(replyToken, reply)
+    }
 
-    Function("updateContext") { _: Map<String, Any> -> }
+    Function("updateContext") { context: Map<String, Any?> ->
+      appContext.reactContext?.applicationContext?.let { WatchLink.pushSnapshot(it, context) }
+    }
+
+    OnDestroy { WatchLink.detach() }
   }
 }

@@ -1,0 +1,5 @@
+<resources>
+  <string-array name="android_wear_capabilities">
+    <item>orca_phone</item>
+  </string-array>
+</resources>
