@@ -2,10 +2,11 @@ import React from 'react'
 import { Card } from '@/components/ui/card'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { getProviderDisplayName } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { formatTimeAgo, ProviderIcon, ProviderPanel } from '../usage/provider-usage-panel'
 import { UsageRefreshButton } from '../usage/UsageRefreshButton'
+import { formatApiSpendChipTitle } from '../usage/usage-chip-title'
 import { UsageDisplayToggle } from '../usage/usage-meter'
 
 export function ProviderIdentityCard({
@@ -31,9 +32,27 @@ export function ProviderIdentityCard({
   inMenu?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const locale = useIntlLocale()
   const providerName = getProviderDisplayName(p.provider)
   // A billing source has no meters to flip between used and left, and no reading time.
   const billingSource = Boolean(p.usageMetadata?.chatBilledMethod)
+  const spend =
+    !usageSignInHint && p.usageMetadata?.apiKeyBilling && !p.usageMetadata.unverifiableOwner
+      ? p.apiSpend
+      : null
+  const tokenReading = spend ? (
+    <div className="space-y-1" title={formatApiSpendChipTitle(p, spend, t, locale)}>
+      <div className="flex items-baseline justify-between gap-2">
+        <span>{t('accounts.apiSpend.tokensToday', 'Tokens today')}</span>
+        <span className="font-medium tabular-nums">{spend.tokens.toLocaleString(locale)}</span>
+      </div>
+      <div className="text-2xs text-muted-foreground">
+        {t('accounts.apiSpend.scope', 'All {{provider}} accounts on this host', {
+          provider: providerName
+        })}
+      </div>
+    </div>
+  ) : null
   return (
     <div className="w-full space-y-2 text-xs">
       <div className="flex items-center justify-between gap-2">
@@ -67,9 +86,11 @@ export function ProviderIdentityCard({
             <div className="min-h-5 min-w-0 truncate text-sm font-medium" title={accountLabel}>
               {accountLabel}
             </div>
-            {usageSignInHint || billingSource ? null : <UsageDisplayToggle asMenuItem={inMenu} />}
+            {usageSignInHint || billingSource || spend ? null : (
+              <UsageDisplayToggle asMenuItem={inMenu} />
+            )}
           </div>
-          {statusContent ?? (
+          {statusContent ?? tokenReading ?? (
             <ProviderPanel
               p={p}
               embedded

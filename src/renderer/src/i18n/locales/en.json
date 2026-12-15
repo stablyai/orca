@@ -28302,7 +28302,11 @@
       "oldAgy": "Update agy to read this account's usage",
       "notReadInactive": "Updates when this account is active"
     },
-    "remoteScopeAccountsAddHere": "Showing accounts managed by {{value0}}. New accounts sign in there; you finish in this device’s browser."
+    "remoteScopeAccountsAddHere": "Showing accounts managed by {{value0}}. New accounts sign in there; you finish in this device’s browser.",
+    "apiSpend": {
+      "tokensToday": "Tokens today",
+      "scope": "All {{provider}} accounts on this host"
+    }
   },
   "fileSearch": {
     "failed": "Search failed. Try again.",
