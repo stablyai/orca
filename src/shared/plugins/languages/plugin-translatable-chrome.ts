@@ -22,14 +22,15 @@
 //     "changed while you were here" string stays protected, so the boundary is
 //     a rule rather than a judgement call per message;
 //   - controls that install, enable, update, review, remove, roll back, run,
-//     create files or change settings, even when the change is reversible;
+//     create files, copy to the clipboard or change settings, even when the
+//     change is reversible;
 //   - provenance and identity — source labels such as Bundled with Orca, Local
 //     folder and Git URL, the repository, plugin ID and content hash;
 //   - version requirements, the language switch and its Switch back escape
 //     hatch, and a language pack's own coverage;
 //   - category names, which a pack could swap to disguise what a plugin is;
-//   - any string whose placeholder names what an action targets, since a pack
-//     may drop the placeholder.
+//   - any string whose placeholder names a file or what an action targets,
+//     since a pack may drop the placeholder.
 const TRANSLATABLE_PLUGIN_CHROME = new Set([
   // Plugins pane frame: headings and list states, no claims about behavior.
   'auto.components.settings.PluginsSettingsSection.title',
@@ -115,11 +116,8 @@ const TRANSLATABLE_PLUGIN_CHROME = new Set([
   'auto.components.settings.pluginContributions.dark',
   'auto.components.settings.pluginContributions.light',
   'auto.components.settings.pluginContributions.font',
-  'auto.components.settings.PluginContributionActionSyntax.openExtension',
-  'auto.components.settings.PluginContributionActionSyntax.openFilename',
   // Logs viewer.
   'auto.components.settings.PluginDetailSections.logs',
-  'auto.components.settings.PluginDetailSections.copyLogs',
   'auto.components.settings.PluginSettingsRow.viewLogs',
   'auto.components.settings.PluginSettingsRow.loadingLogs',
   'auto.components.settings.PluginSettingsRow.noLogs',

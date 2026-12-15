@@ -84,11 +84,9 @@ const EXPECTED_CHROME: Record<string, string[]> = {
     'typeSyntax',
     'typeTerminalTheme',
     'changeShortcuts',
-    'logs',
-    'copyLogs'
+    'logs'
   ],
   pluginContributions: ['dark', 'light', 'font'],
-  PluginContributionActionSyntax: ['openExtension', 'openFilename'],
   PluginSettingsRow: ['viewLogs', 'loadingLogs', 'noLogs', 'logCount'],
   PluginContributionActionCommand: ['seeLogs'],
   'plugins.search': [
@@ -146,6 +144,9 @@ const BLOCKED = [
   'PluginThemeUseNow.assignedLight',
   'PluginThemeUseNow.assignedDark',
   'pluginContributions.newFileMenu',
+  'PluginDetailSections.copyLogs',
+  'PluginContributionActionSyntax.openExtension',
+  'PluginContributionActionSyntax.openFilename',
   'PluginManager.verified',
   'PluginManager.unverified',
   'PluginManagerRows.bundledWithOrca',
@@ -234,9 +235,9 @@ function firstBlockedPath(path: string): string {
 }
 
 describe('translatable plugin chrome', () => {
-  it('is exactly the reviewed set of 93 paths', () => {
+  it('is exactly the reviewed set of 90 paths', () => {
     expect(translatablePluginChromePaths().sort()).toEqual([...EXPECTED_PATHS].sort())
-    expect(EXPECTED_PATHS).toHaveLength(93)
+    expect(EXPECTED_PATHS).toHaveLength(90)
   })
 
   it.each(EXPECTED_PATHS)('%s is live English plugin chrome outside protected copy', (path) => {
