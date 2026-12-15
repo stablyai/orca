@@ -4,6 +4,7 @@ import { homedir } from 'node:os'
 import path from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { parseJsonWithoutByteOrderMark } from '../../../../shared/text/byte-order-mark'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { readActiveClaudeKeychainCredentialsStrict } from '../../../claude-accounts/runtime-auth/keychain'
 import type { ClaudeRuntimeAuthPreparation } from '../../../claude-accounts/runtime-auth/runtime-auth-types'
@@ -59,7 +60,7 @@ export function parseClaudeOAuthCredentialsJson(
   source: ClaudeOAuthCredentialSource
 ): ClaudeOAuthCredentialReadResult {
   try {
-    const oauth = schema.parse(JSON.parse(raw)).claudeAiOauth
+    const oauth = schema.parse(parseJsonWithoutByteOrderMark(raw)).claudeAiOauth
     const planType = readClaudePlanType(oauth?.subscriptionType, oauth?.rateLimitTier)
     const hasSubscriptionRecord = Boolean(
       planType || (typeof oauth?.rateLimitTier === 'string' && oauth.rateLimitTier.trim())

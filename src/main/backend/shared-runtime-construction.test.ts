@@ -79,8 +79,7 @@ describe('shared-runtime-construction', () => {
     expect(holdsSpy).toHaveBeenCalledWith(runtime.terminalWorkerApprovals)
 
     attachSharedRuntimeHostPorts(runtime, {
-      desktopHost,
-      followSystemAppearance: true
+      desktopHost
     })
     expect(attachBrowserHost).toHaveBeenCalledWith(runtime)
     expect(themeListeners).toHaveLength(1)

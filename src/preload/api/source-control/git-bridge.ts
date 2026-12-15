@@ -1,4 +1,6 @@
 import type { GitBlameResult } from '../../../shared/git/blame/git-blame-types'
+import type { GitCommitOutcome } from '../../../shared/host-copy/host-copy'
+import type { DiscardStagedReceipt } from '../../../shared/source-control/listing/source-control-discard-all-sequence'
 import type { GitInspectionApi } from './git-inspection-api'
 import type {
   GitCommitAction,
@@ -20,6 +22,7 @@ import type {
 } from '../../../shared/git/status/git-status-types'
 import type { ConflictResolution } from '../../../shared/source-control/listing/source-control-entry-actions'
 import type { GitPushTarget } from '../../../shared/worktree/types'
+import type { GitUpstreamDivergedProbeMode } from '../../../shared/git/remotes/git-upstream-status'
 import type { WorktreeAtRiskLocalFiles } from '../../../shared/worktree/removal/at-risk-local-files'
 import type { GitStageWorktreeScope } from '../../../shared/git/paths/git-stage-worktree-scope'
 import type {
@@ -110,6 +113,7 @@ export const gitApi = {
     worktreePath: string
     connectionId?: string
     pushTarget?: GitPushTarget
+    divergedProbeMode?: GitUpstreamDivergedProbeMode
   }): Promise<GitUpstreamStatus> => ipcRenderer.invoke('git:upstreamStatus', args),
   fetch: (args: {
     worktreePath: string
@@ -155,7 +159,7 @@ export const gitApi = {
     worktreePath: string
     message: string
     connectionId?: string
-  }): Promise<{ success: boolean; error?: string }> => ipcRenderer.invoke('git:commit', args),
+  }): Promise<GitCommitOutcome> => ipcRenderer.invoke('git:commit', args),
   createBranch: (args: {
     worktreePath: string
     name: string
@@ -187,8 +191,7 @@ export const gitApi = {
   completeMerge: (args: {
     worktreePath: string
     connectionId?: string
-  }): Promise<{ success: boolean; error?: string }> =>
-    ipcRenderer.invoke('git:completeMerge', args),
+  }): Promise<GitCommitOutcome> => ipcRenderer.invoke('git:completeMerge', args),
   generateCommitMessage: (args: {
     worktreePath: string
     worktreeId?: string
@@ -259,7 +262,8 @@ export const gitApi = {
     worktreePath: string
     filePaths: string[]
     connectionId?: string
-  }): Promise<void> => ipcRenderer.invoke('git:bulkDiscard', args),
+    stagedPaths?: string[]
+  }): Promise<void | DiscardStagedReceipt> => ipcRenderer.invoke('git:bulkDiscard', args),
   remoteFileUrl: (args: {
     worktreePath: string
     relativePath: string

@@ -11,6 +11,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { searchKeywords } from '../../search/settings-search-keywords'
 import { ProjectAwsProviderDialog } from './ProjectAwsProviderDialog'
 import { ProjectKeyValueRow } from './ProjectKeyValueRow'
 import { ProjectOnePasswordProviderDialog } from './ProjectOnePasswordProviderDialog'
@@ -116,16 +117,19 @@ export function ProjectSecretConnectorsSection({
     <SearchableSetting
       title={sectionTitle}
       description={sectionDescription}
-      keywords={[
-        'oidc',
-        'connector',
-        'provider',
-        'aws',
-        'secrets manager',
-        '1password',
-        'iam',
-        'vault'
-      ]}
+      keywords={searchKeywords(
+        [
+          {
+            key: 'settings.project.search.connector',
+            fallback: 'connector',
+            aliases: ['oidc', 'aws', '1password', 'iam']
+          },
+          { key: 'auto.components.settings.accounts.search.9f70aa706c', fallback: 'provider' },
+          { key: 'settings.project.search.secretsManager', fallback: 'secrets manager' },
+          { key: 'settings.browser.passwords.searchKeywords.vault', fallback: 'vault' }
+        ],
+        t
+      )}
       forceVisible={forceVisible}
     >
       <SettingsGroup
@@ -143,7 +147,7 @@ export function ProjectSecretConnectorsSection({
               <span className="flex w-6 shrink-0 items-center justify-center">
                 <AwsBrandIcon className="h-4 w-6 text-foreground/85" />
               </span>
-              <span className="truncate">
+              <span className="wrap-anywhere">
                 {t('settings.project.connectors.awsTitle', 'AWS Secrets Manager')}
               </span>
             </span>
@@ -199,7 +203,7 @@ export function ProjectSecretConnectorsSection({
               <span className="flex w-6 shrink-0 items-center justify-center">
                 <OnePasswordBrandIcon className="size-4.5 text-foreground/85" />
               </span>
-              <span className="truncate">
+              <span className="wrap-anywhere">
                 {t('settings.project.connectors.opTitle', '1Password')}
               </span>
             </span>

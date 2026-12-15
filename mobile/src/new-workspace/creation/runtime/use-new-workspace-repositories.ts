@@ -15,7 +15,8 @@ import { useServerRepos } from '../../../worktree/repositories/use-server-repos'
 import { useLastVisitedWorktreeRepoId } from '../../../worktree/navigation/use-last-visited-worktree-repo'
 import {
   isSameMobileWorkspaceRepo,
-  refreshMobileNewWorkspaceDialogSelectedRepo
+  refreshMobileNewWorkspaceDialogSelectedRepo,
+  resolveNewWorkspaceRepoSelectionGate
 } from '../../../worktree/repositories/new-workspace-dialog-repo-selection'
 import {
   getNewWorkspaceDialogEligibleRepos,
@@ -25,6 +26,7 @@ import { pickerRepos } from '../../../../../src/shared/project/catalog/hidden-pr
 import type { MobileWorkspaceRepo } from '../forms/new-worktree-modal-types'
 
 const NO_SERVER_CLIENTS: ReadonlyMap<ExecutionHostId, RpcClient> = new Map()
+const RELAY_SELECTION_WAIT_MS = 1200
 
 function resolvePreferredNewWorkspaceRepo(
   repos: readonly MobileWorkspaceRepo[],
@@ -73,6 +75,8 @@ export function useNewWorkspaceRepositories(args: {
   repos: MobileWorkspaceRepo[]
   allRepos: MobileWorkspaceRepo[]
   selectedRepo: MobileWorkspaceRepo | null
+  /** True once a repo is picked, or repo discovery settled with nothing left to auto-select. */
+  selectionSettled: boolean
   setSelectedRepo: (repo: MobileWorkspaceRepo | null) => void
   /** Prevents a late desktop default-host reply from replacing the current selection. */
   lockAutoSelection: () => void
@@ -100,6 +104,8 @@ export function useNewWorkspaceRepositories(args: {
   // The host list's repos, so the form opens with them while repo.list answers.
   const [initialRepos] = useState(() => cachedHostRepos<MobileWorkspaceRepo>(queryClient, hostId))
   const [desktopRepos, setDesktopRepos] = useState<MobileWorkspaceRepo[]>(initialRepos ?? [])
+  const [desktopFetchSettled, setDesktopFetchSettled] = useState(false)
+  const [relayWaitTimedOut, setRelayWaitTimedOut] = useState(false)
   const [serverGeneration, setServerGeneration] = useState(0)
   const serverRepos = useServerRepos<MobileWorkspaceRepo>(serverClients, visible, serverGeneration)
   // Added from this form; shown until its host's list has it, so the pick doesn't wait on the reread.
@@ -173,19 +179,35 @@ export function useNewWorkspaceRepositories(args: {
     () => refreshMobileNewWorkspaceDialogSelectedRepo(repos, pickedRepo),
     [pickedRepo, repos]
   )
+  const loadedServerHostIds = useMemo(() => new Set(serverRepos.keys()), [serverRepos])
+  const { initialMatch, waitingForRelayServers, selectionSettled } =
+    resolveNewWorkspaceRepoSelectionGate({
+      visible,
+      hasClient: client != null,
+      repos,
+      selectedRepo,
+      initialRepoId,
+      initialRepoHost,
+      desktopFetchSettled,
+      serverHostIds: [...serverClients.keys()],
+      loadedServerHostIds,
+      relayWaitTimedOut
+    })
 
   useEffect(() => {
-    if (!visible || selectedRepo || !initialRepoId) {
+    if (!waitingForRelayServers || relayWaitTimedOut) {
       return
     }
-    // Waits for its host's listing: a same-id repo on another host is a different repo.
-    const initial = repos.find(
-      (repo) => repo.id === initialRepoId && getRepoExecutionHostId(repo) === initialRepoHost
-    )
-    if (initial) {
-      setPickedRepo(initial)
+    const timer = setTimeout(() => setRelayWaitTimedOut(true), RELAY_SELECTION_WAIT_MS)
+    return () => clearTimeout(timer)
+  }, [relayWaitTimedOut, waitingForRelayServers])
+
+  useEffect(() => {
+    if (!visible || selectedRepo || !initialMatch) {
+      return
     }
-  }, [initialRepoHost, initialRepoId, repos, selectedRepo, visible])
+    setPickedRepo(initialMatch)
+  }, [initialMatch, selectedRepo, visible])
 
   useEffect(() => {
     if (!visible || initialRepoId || !lastVisitedRepo.loaded || repos.length === 0) {
@@ -253,6 +275,7 @@ export function useNewWorkspaceRepositories(args: {
       })
       .finally(() => {
         if (!stale) {
+          setDesktopFetchSettled(true)
           setLoading(false)
         }
       })
@@ -273,6 +296,7 @@ export function useNewWorkspaceRepositories(args: {
     repos,
     allRepos,
     selectedRepo,
+    selectionSettled,
     setSelectedRepo,
     lockAutoSelection,
     lockWith,

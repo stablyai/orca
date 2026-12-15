@@ -1,7 +1,9 @@
 import { createLinearClient, type LinearClient } from '../requests/linear-sdk'
+import { ResponseUnreadableLinearError } from '../requests/linear-graphql-errors'
 import { acquire, release } from '../requests/linear-request-concurrency'
 import { clearToken } from '../accounts/linear-token-store'
 import { isAuthError, type LinearClientForWorkspace } from '../accounts/linear-account-client'
+import { chromiumNetError } from '../../network/chromium-net-error'
 import type {
   LinearAttachmentByUuidResponse,
   LinearCommentByUuidResponse,
@@ -85,21 +87,28 @@ export function classifyLinearWriteFailure(error: unknown): LinearWriteFailure {
   if (error instanceof LinearWriteFailure) {
     return error
   }
+  if (error instanceof ResponseUnreadableLinearError) {
+    return new LinearWriteFailure('unconfirmed', linearWriteMessage(error), error)
+  }
   if (isDuplicateIdError(error)) {
     return new LinearWriteFailure('duplicate_id', linearWriteMessage(error), error)
   }
   const message = linearWriteMessage(error)
   const lower = message.toLowerCase()
   const code = errorCauseCode(error)
+  const netError = chromiumNetError(error)
   if (
     lower.includes('enotfound') ||
     lower.includes('econnrefused') ||
     code === 'enotfound' ||
-    code === 'econnrefused'
+    code === 'econnrefused' ||
+    netError === 'net::ERR_NAME_NOT_RESOLVED' ||
+    netError === 'net::ERR_CONNECTION_REFUSED'
   ) {
     return new LinearWriteFailure('network', message, error)
   }
   if (
+    netError !== null ||
     lower.includes('abort') ||
     lower.includes('timeout') ||
     lower.includes('timed out') ||

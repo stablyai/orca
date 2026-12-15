@@ -143,3 +143,16 @@ it('does not re-run a refused compare while the window is hidden', async () => {
 
   expect(getRuntimeGitBranchCompare).not.toHaveBeenCalled()
 })
+
+it("shows a stopped distro's refusal without Electron's IPC wrapper", async () => {
+  // QA saw "Error invoking remote method 'git:branchCompare': WslDistroStoppedError: …".
+  const refusal = wslDistroStoppedMessage('orca-qa-f4', false)
+  getRuntimeGitBranchCompare.mockRejectedValue(
+    new Error(`Error invoking remote method 'git:branchCompare': WslDistroStoppedError: ${refusal}`)
+  )
+  const { result } = mount('wt-unwrapped', PATH)
+  await act(() => result.current.refreshBranchCompare())
+  expect(
+    useAppStore.getState().gitBranchCompareSummaryByWorktree['wt-unwrapped']?.errorMessage
+  ).toBe(refusal)
+})

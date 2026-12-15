@@ -106,7 +106,69 @@ describe('useNativeChatViewportAlign', () => {
   afterEach(() => {
     cleanup()
     vi.restoreAllMocks()
+    vi.unstubAllGlobals()
   })
+
+  it.each([
+    [750, 900, 140, 100],
+    [900, 750, 100, 140],
+    [288.015625, 288.03125, 44, 22]
+  ])(
+    'anchors a backward reader only for a cached row reflowing from %s to %s px',
+    (from, to, oldSize, newSize) => {
+      let measure: (width: number, height: number) => void
+      vi.stubGlobal(
+        'ResizeObserver',
+        class implements ResizeObserver {
+          constructor(private readonly callback: ResizeObserverCallback) {}
+          observe(target: Element): void {
+            if (target.hasAttribute('data-index')) {
+              measure = (width, height) => {
+                const box = [{ inlineSize: width, blockSize: height }]
+                this.callback(
+                  [
+                    {
+                      target,
+                      borderBoxSize: box,
+                      contentBoxSize: box,
+                      devicePixelContentBoxSize: box,
+                      contentRect: new DOMRect(0, 0, width, height)
+                    }
+                  ],
+                  this
+                )
+              }
+            }
+          }
+          unobserve(): void {}
+          disconnect(): void {}
+        }
+      )
+      const { scroller, view } = mountTranscript(range('row-', 80))
+      const row = render(<div key="first" data-index="14" ref={view.current?.measureRow} />)
+      act(() => measure(from, oldSize))
+      const scrollBack = (): number => {
+        act(() => scroller.scrollTo({ top: scroller.scrollTop - 10 }))
+        return scroller.scrollTop
+      }
+      act(() => scroller.scrollTo({ top: 2000 }))
+
+      let top = scrollBack()
+      act(() => measure(from, oldSize + 5))
+      expect(scroller.scrollTop).toBe(top)
+      top = scrollBack()
+      row.rerender(<div key="remounted" data-index="14" ref={view.current?.measureRow} />)
+      act(() => measure(to, newSize))
+      expect(scroller.scrollTop).toBe(top + newSize - (oldSize + 5))
+      top = scrollBack()
+      act(() => measure(to, newSize + 5))
+      expect(scroller.scrollTop).toBe(top)
+      // A width-only observation never enters resizeItem's adjustment callback.
+      act(() => measure(from, newSize + 5))
+      act(() => measure(from, newSize + 10))
+      expect(scroller.scrollTop).toBe(top)
+    }
+  )
 
   it('keeps a jump on its row when older history is prepended while the jump settles', () => {
     const tail = range('new-', 200)

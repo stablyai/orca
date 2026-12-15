@@ -3,11 +3,13 @@ import { userNamedFileAccess } from '@/lib/files/access/local-file-access'
 
 /** A playable URL for a local video the user opened from a chat: the media scheme streams it by
  *  range. `failed` once it can't be read (moved, deleted, not reachable from here); `folder` when
- *  that is because the path is a folder (named like a video), which opens as a folder does. */
+ *  that is because the path is a folder (named like a video), which opens as a folder does.
+ *  `checked` once the path is known to be a folder or not; the read may still be running. */
 export function useNativeChatVideoSrc(path: string | null): {
   src: string | null
   failed: boolean
   folder: boolean
+  checked: boolean
 } {
   const [state, setState] = useState<{
     path: string
@@ -25,21 +27,39 @@ export function useNativeChatVideoSrc(path: string | null): {
         setState({ path, src, failed: !src, folder })
       }
     }
-    // Checked only once the read failed: a video that plays costs nothing more.
-    const failed = (): Promise<void> =>
-      window.api.fs
-        .stat({ filePath: path, access: userNamedFileAccess() })
-        .then((stat) => settle(null, stat.isDirectory))
-        .catch(() => settle(null))
-    window.api.fs
-      .readFile({ filePath: path, access: userNamedFileAccess(), rangePreview: true })
-      .then((result) => (result.mediaUrl ? settle(result.mediaUrl) : failed()))
-      .catch(failed)
+    // Checked first: a range preview is minted from the name alone, so a folder would get a URL.
+    // A stat that fails leaves the read to say whether the file can be played.
+    const access = userNamedFileAccess()
+    void window.api.fs
+      .stat({ filePath: path, access })
+      .then(
+        (stat) => stat.isDirectory,
+        () => false
+      )
+      .then((folder) => {
+        if (folder) {
+          settle(null, true)
+          return
+        }
+        // Not a folder: the viewer can show, loading, while the read runs. A reopen keeps the URL
+        // it had until the read answers.
+        if (live) {
+          setState((prev) =>
+            prev?.path === path && !prev.folder
+              ? prev
+              : { path, src: null, failed: false, folder: false }
+          )
+        }
+        return window.api.fs
+          .readFile({ filePath: path, access, rangePreview: true })
+          .then((result) => settle(result.mediaUrl ?? null))
+      })
+      .catch(() => settle(null))
     return () => {
       live = false
     }
   }, [path])
   return state && state.path === path
-    ? { src: state.src, failed: state.failed, folder: state.folder }
-    : { src: null, failed: false, folder: false }
+    ? { src: state.src, failed: state.failed, folder: state.folder, checked: true }
+    : { src: null, failed: false, folder: false, checked: false }
 }

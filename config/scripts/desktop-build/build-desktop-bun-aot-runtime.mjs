@@ -36,8 +36,12 @@ const outDir = resolve(
 const shouldSmoke = argv.includes('--smoke')
 const disableTrim = argv.includes('--no-trim')
 const keepFunctionSource = argv.includes('--keep-function-source')
+const isReleaseAsset = argv.includes('--release-asset')
 const exeSuffix = process.platform === 'win32' ? '.exe' : ''
-const runtimeBinPath = join(outDir, `orca-runtime${exeSuffix}`)
+const binaryFileName = isReleaseAsset
+  ? `orca-runtime-${process.platform}-${process.arch}${exeSuffix}`
+  : `orca-runtime${exeSuffix}`
+const runtimeBinPath = join(outDir, binaryFileName)
 const entryPoint = join(ROOT, 'config/scripts/desktop-build/orca-runtime-bun-entry.ts')
 
 const { version: cliVersion } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
@@ -84,8 +88,12 @@ if (process.platform !== 'win32') {
 verifyNativeBinaryFormat(runtimeBinPath, process.platform, process.arch)
 
 const binaryBytes = readFileSync(runtimeBinPath)
-const buildHash = createHash('sha256').update(binaryBytes).digest('hex').slice(0, 16)
+const fullSha256 = createHash('sha256').update(binaryBytes).digest('hex')
+const buildHash = fullSha256.slice(0, 16)
 writeFileSync(join(outDir, '.build-hash'), `${buildHash}\n`)
+if (isReleaseAsset) {
+  writeFileSync(`${runtimeBinPath}.sha256`, `${fullSha256}  ${binaryFileName}\n`)
+}
 
 const rawMb = (statSync(runtimeBinPath).size / (1024 * 1024)).toFixed(1)
 const gzipMb = (gzipSync(binaryBytes, { level: 6 }).length / (1024 * 1024)).toFixed(1)

@@ -13,6 +13,8 @@ export const WSL_STOP_CONFIRM_MS = 5_000
 export const WSL_STOP_CONFIRM_MAX_WAIT_MS = 15_000
 
 const mayHaveStoppedAt = new Map<string, number>()
+// The latest possible stop that may be a real one; a guest shell that said it was exiting is not.
+const suspectedStopAt = new Map<string, number>()
 const wokenAt = new Map<string, number>()
 // When the last user act that woke the distro started; only one begun after a stop proves a start.
 const wakeActStartedAt = new Map<string, number>()
@@ -22,13 +24,28 @@ export function wslStopWindowKey(distro: string): string {
   return distro.trim().toLowerCase()
 }
 
-/** `seen`: a running list already omits the distro, so its stop is over, not in progress. */
-export function recordWslDistroMayHaveStopped(distro: string, seen = false): void {
+/**
+ * `seen`: a running list already omits the distro, so its stop is over, not in progress.
+ * `shellExit`: the guest shell reported its own exit just before it, so only the settle applies.
+ */
+export function recordWslDistroMayHaveStopped(
+  distro: string,
+  { seen = false, shellExit = false }: { seen?: boolean; shellExit?: boolean } = {}
+): void {
+  const key = wslStopWindowKey(distro)
   const now = performance.now()
-  mayHaveStoppedAt.set(wslStopWindowKey(distro), now)
-  if (seen) {
-    stopSeenAt.set(wslStopWindowKey(distro), now)
+  mayHaveStoppedAt.set(key, now)
+  if (!shellExit) {
+    suspectedStopAt.set(key, now)
   }
+  if (seen) {
+    stopSeenAt.set(key, now)
+  }
+}
+
+/** When a link into the distro last died (or a read saw it stop); -Infinity if never. */
+export function wslDistroMayHaveStoppedAt(distro: string): number {
+  return mayHaveStoppedAt.get(wslStopWindowKey(distro)) ?? -Infinity
 }
 
 /** A confirmed list probed after a possible stop that omits the distro: that stop is over. */
@@ -65,31 +82,49 @@ export function wslDistroWokenAt(distro: string): number {
   return wokenAt.get(wslStopWindowKey(distro)) ?? -Infinity
 }
 
+/** The earliest start a read may have past the latest stop's settle; -Infinity without a stop. */
+export function wslStopSettleFloor(distro: string): number {
+  const stoppedAt = mayHaveStoppedAt.get(wslStopWindowKey(distro))
+  return stoppedAt === undefined ? -Infinity : stoppedAt + WSL_STOP_SETTLE_MS
+}
+
 /** The earliest start a read may have to count at all: after any stop's settle, or a wake. */
 export function settledWslRunningFloor(distro: string): number {
-  const stoppedAt = mayHaveStoppedAt.get(wslStopWindowKey(distro))
-  return Math.max(
-    stoppedAt === undefined ? -Infinity : stoppedAt + WSL_STOP_SETTLE_MS,
-    wslDistroWokenAt(distro)
-  )
+  return Math.max(wslStopSettleFloor(distro), wslDistroWokenAt(distro))
 }
 
 /**
- * The earliest start a read naming the distro may have to prove it runs: past the stop's confirm
- * window, unless a user act begun after the stop woke it (then the act started it) or a list
- * already saw the stop finish (then a list naming it again saw a new start).
+ * The earliest start a read naming the distro must have to prove it runs after a possible stop
+ * that may be real (not a guest shell's own exit): past that stop's confirm window, unless a user
+ * act begun after the stop woke it (then the act started it) or a list already saw the stop finish
+ * (then a list naming it again saw a new start). -Infinity without such a stop: a wake alone voids
+ * no running read.
  */
-export function confirmedWslRunningFloor(distro: string): number {
+export function wslStopConfirmFloor(distro: string): number {
   const key = wslStopWindowKey(distro)
-  const stoppedAt = mayHaveStoppedAt.get(key)
+  const stoppedAt = suspectedStopAt.get(key)
   if (
     stoppedAt === undefined ||
     wslDistroWakeActStartedAt(distro) >= stoppedAt ||
     (stopSeenAt.get(key) ?? -1) >= stoppedAt
   ) {
-    return settledWslRunningFloor(distro)
+    return -Infinity
   }
   return Math.max(stoppedAt + WSL_STOP_CONFIRM_MS, wslDistroWokenAt(distro))
+}
+
+/**
+ * The earliest start a list naming the distro must have to prove it runs now: past any stop's
+ * settle and confirm windows, even a stop a list saw end. A wake voids only "stopped" answers: a
+ * user act never stops a distro.
+ */
+export function wslRunningProofFloor(distro: string): number {
+  return Math.max(wslStopSettleFloor(distro), wslStopConfirmFloor(distro))
+}
+
+/** The earliest start a read naming the distro may have to prove it runs: settled and confirmed. */
+export function confirmedWslRunningFloor(distro: string): number {
+  return Math.max(settledWslRunningFloor(distro), wslStopConfirmFloor(distro))
 }
 
 /** Timers truncate to whole ms on a ms clock and can wake ~2ms short; sleep until `at` has passed. */

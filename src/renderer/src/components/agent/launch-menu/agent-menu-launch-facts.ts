@@ -4,7 +4,7 @@ import {
   type RuntimeStatuses
 } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStateValueWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { shallow } from 'zustand/shallow'
+import { shallow } from '@/store/shallow'
 import type { AgentSessionLaunchRequest } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 import {
   hostCapabilitiesFrom,

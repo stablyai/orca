@@ -6,6 +6,11 @@ import type {
   ReportedHostOwnedSettings
 } from '../../../../shared/settings/host-owned-settings'
 import type { VoiceSettings } from '../../../../shared/speech/speech-types'
+import {
+  normalizeGlobalWindowsRuntimeDefault,
+  type GlobalWindowsRuntimeDefault
+} from '../../../../shared/execution-host/project-runtime-preference'
+import { hostNativeChatDefaults } from '../../../../shared/native-chat/settings/native-chat-providers'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   mergeWorkspaceCleanupRulesInput,
@@ -33,6 +38,7 @@ export type RuntimeClientSettings = Pick<
   | 'agentStatusHooksEnabled'
   | 'claudeSubagentNavigationEnabled'
   | 'terminalCopyTrimsGutter'
+  | 'terminalScrollOnUserInput'
   | 'terminalScrollbackRows'
   | 'terminalWordSeparator'
   | 'defaultTaskSource'
@@ -46,6 +52,7 @@ export type RuntimeClientSettings = Pick<
   | 'worktreeCardStyleInSettings'
   | 'worktreeCardDetailsRow'
   | 'compactWorktreeCards'
+  | 'showPinnedWorktreesInGroups'
   | 'minimaxGroupId'
   | 'minimaxUsageModels'
   | 'minimaxEndpoint'
@@ -54,6 +61,7 @@ export type RuntimeClientSettings = Pick<
   | 'worktreeVisibilityDefaults'
   | 'machineName'
   | 'nativeChatPermissionMode'
+  | 'botFollowUps'
   | 'nativeChatQueueFollowUps'
   | 'nativeChatCiResultLines'
   | 'sourceControlGroupOrder'
@@ -71,6 +79,8 @@ export type RuntimeClientSettings = Pick<
   sourceControlAi: RuntimeClientSourceControlAi
   /** This host's Chat or CLI choice for new agents; null on a headless host nobody set one on. Absent on older hosts. */
   nativeChatDefaults: NativeChatDefaultSettings | null
+  /** Windows host default for local projects without a saved runtime preference. Absent on older hosts. */
+  localWindowsRuntimeDefault: GlobalWindowsRuntimeDefault
   /** Models directory and microphone stay host-private. */
   voice: Pick<VoiceSettings, 'enabled' | 'sttModel'>
   /** Not `notifications`: older paired browsers merge that key over their own switches. */
@@ -79,6 +89,19 @@ export type RuntimeClientSettings = Pick<
    *  when setup starts so a later change cannot move the key. Absent on older hosts. */
   trackerAccountHost: ExecutionHostId
 } & ReportedHostOwnedSettings
+
+export function projectRuntimeClientSettingsDefaults(
+  settings: Parameters<typeof hostNativeChatDefaults>[0] &
+    Partial<Pick<GlobalSettings, 'localWindowsRuntimeDefault'>>,
+  isHeadless: boolean
+): Pick<RuntimeClientSettings, 'nativeChatDefaults' | 'localWindowsRuntimeDefault'> {
+  return {
+    nativeChatDefaults: hostNativeChatDefaults(settings, isHeadless),
+    localWindowsRuntimeDefault: normalizeGlobalWindowsRuntimeDefault(
+      settings.localWindowsRuntimeDefault
+    )
+  }
+}
 
 export type HostTerminalThemeSettingKey =
   | 'terminalThemeDark'
@@ -91,10 +114,14 @@ const HOST_TERMINAL_THEME_SETTING_KEYS: readonly HostTerminalThemeSettingKey[] =
   'terminalUseSeparateLightTheme'
 ]
 
-/** Generic settings.update replies omit host terminal themes unless updated, so v1.4.284 paired web tabs keep browser-local themes. */
+/** Generic settings.update replies omit host terminal themes unless updated, so v1.4.284 paired web tabs keep browser-local themes.
+ *  Scroll to Bottom on Input and pinned placement are read-only for paired clients, so update replies never carry them and web tabs keep their own. */
 export type RuntimeClientSettingsUpdateReply = Omit<
   RuntimeClientSettings,
-  HostTerminalThemeSettingKey
+  | HostTerminalThemeSettingKey
+  | 'terminalScrollOnUserInput'
+  | 'showPinnedWorktreesInGroups'
+  | 'localWindowsRuntimeDefault'
 > &
   Partial<Pick<RuntimeClientSettings, HostTerminalThemeSettingKey>>
 
@@ -102,15 +129,21 @@ export function projectRuntimeClientSettingsUpdateReply(
   reply: RuntimeClientSettings,
   updates: RuntimeClientSettingsUpdate
 ): RuntimeClientSettingsUpdateReply {
+  const {
+    terminalScrollOnUserInput: _terminalScrollOnUserInput,
+    showPinnedWorktreesInGroups: _showPinnedWorktreesInGroups,
+    localWindowsRuntimeDefault: _localWindowsRuntimeDefault,
+    ...replyWithoutBrowserLocal
+  } = reply
   if (HOST_TERMINAL_THEME_SETTING_KEYS.some((key) => updates[key] !== undefined)) {
-    return reply
+    return replyWithoutBrowserLocal
   }
   const {
     terminalThemeDark: _terminalThemeDark,
     terminalThemeLight: _terminalThemeLight,
     terminalUseSeparateLightTheme: _terminalUseSeparateLightTheme,
     ...replyWithoutTerminalThemes
-  } = reply
+  } = replyWithoutBrowserLocal
   return replyWithoutTerminalThemes
 }
 
@@ -154,6 +187,7 @@ export type RuntimeClientSettingsUpdate = Pick<
   | 'machineName'
   | 'nativeChatPermissionMode'
   | 'nativeChatResumeWorkOnRestart'
+  | 'botFollowUps'
   | 'nativeChatQueueFollowUps'
   | 'nativeChatCiResultLines'
   | 'antigravityChatNaming'

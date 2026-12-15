@@ -5,7 +5,7 @@ import {
 } from './claude-account-usage-preparation'
 import { claudeSystemDefaultRunsAnotherAccount } from './claude-profile-routed-home'
 import { claudeProfileSelectionHomes } from './claude-profile-selection-homes'
-import { prepareClaudeProfileForLaunch } from './claude-profile-launch-preparation'
+import * as profileLifecycle from './claude-profile-launch-preparation'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -49,7 +49,6 @@ import {
   claudeStateFileAsync,
   readClaudeFolderLogin,
   readClaudeFolderLoginAsync,
-  removeClaudeAccountFolder,
   isSameClaudeLogin,
   type ClaudeFolderLogin
 } from '../../sign-in/claude-account-folder'
@@ -68,6 +67,7 @@ export type ClaudeProfileRouterSettings = Pick<
 export class ClaudeProfileRouter {
   readonly pointerPath: string
   private readonly setups = new Map<string, Promise<ClaudeProfileSetupReport>>()
+  private readonly removalLock = profileLifecycle.createAccountRemovalLock()
   private readonly homesCache: ClaudeProfileHomesCache
   private env: NodeJS.ProcessEnv
   private readonly envReady: Promise<unknown>
@@ -201,7 +201,7 @@ export class ClaudeProfileRouter {
     if (!profile) {
       return this.preparation()
     }
-    await prepareClaudeProfileForLaunch(
+    await profileLifecycle.prepareClaudeProfileForLaunch(
       profile,
       (value) => this.setUp(value),
       this.args.refreshWaitMs
@@ -222,14 +222,9 @@ export class ClaudeProfileRouter {
     return profile.home
   }
 
-  /** Wait for setup before deleting so it cannot recreate the folder. */
-  async removeAccount(accountId: string): Promise<void> {
-    await this.setups.get(accountId)?.catch(() => {})
-    try {
-      await removeClaudeAccountFolder(this.args.dataRoot, accountId)
-    } finally {
-      this.homesCache.invalidateAccountHomes()
-    }
+  /** Wait for setup before deleting so it cannot recreate the folder or race junction unlinking. */
+  removeAccount(accountId: string): Promise<void> {
+    return this.removalLock.remove(this.args.dataRoot, accountId, this.setups, this.homesCache)
   }
 
   /** A legacy snapshot records copy-based account switching. */
@@ -268,6 +263,7 @@ export class ClaudeProfileRouter {
   }
 
   private async runSetup(profile: ClaudeProfileDescriptor): Promise<ClaudeProfileSetupReport> {
+    await this.removalLock.wait(profile.accountId)?.catch(() => {})
     await this.envReady
     const hooks = isAgentStatusHooksEnabledForAgent(this.args.getSettings(), 'claude')
     const claudeVersion = hooks ? await probeRecentClaudeCliVersion(resolveClaudeCommand()) : null

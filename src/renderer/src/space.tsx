@@ -1,4 +1,4 @@
-import './assets/main.css'
+import './assets/renderer.css'
 import { StrictMode, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Toaster } from '@/components/ui/sonner'
@@ -19,6 +19,7 @@ import { buildAppFontFamily } from './app-shell/appearance/app-font-family'
 import { getOrCreateRendererRoot } from './app-shell/startup/react-renderer-root'
 import { I18nProvider } from './i18n/I18nProvider'
 import { useAppStore } from './store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { installBodyOverlayAttributes } from './lib/overlay-interaction/body-overlay-attributes'
 import { useReduceVisualEffects } from './hooks/theme/use-reduce-visual-effects'
 import { registerBackgroundWorkerPausedIpcBridge } from './hooks/ipc-events/native-app/background-worker-paused-ipc-bridge'
@@ -30,8 +31,8 @@ applyDocumentTheme('system', { disableTransitions: false })
 
 function SpaceWindowRoot(): React.JSX.Element {
   const { t } = useTranslation()
-  const settings = useAppStore((state) => state.settings)
-  const activeModal = useAppStore((state) => state.activeModal)
+  const settings = useAppStoreKey('settings')
+  const activeModal = useAppStoreKey('activeModal')
   useReduceVisualEffects(settings?.reduceVisualEffects)
   useAppThemePaint()
 

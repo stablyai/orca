@@ -1,11 +1,17 @@
 import { resolveWindowsPathExecutable } from '@orca/process-host/windows-path-executable'
 import { withWindowsLongPathGitArgs } from '../../../../shared/git/compatibility/windows-long-path-git-args'
 import { wslDistroForCommand } from '../../../../shared/file-access/wsl-paths'
+import { assertWslBridgePathOnline } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
-import { isWslDirectGitReadCommand } from '../../../../shared/git/commands/git-command-classification'
+import {
+  findGitSubcommandIndex,
+  hasLeadingGitConfig,
+  isWslDirectGitReadCommand
+} from '../../../../shared/git/commands/git-command-classification'
 import { withFetchSkipAutoMaintenanceArgs } from '../../../../shared/git/fetch/git-fetch-auto-maintenance'
+import { withBackgroundNoFsmonitorArgs } from '../../../../shared/git/compatibility/git-background-fsmonitor-args'
 import {
   disableWslGitReadEnvironment,
   getWslGitReadEnvironment,
@@ -23,10 +29,26 @@ import {
 } from './wsl-command-resolution'
 import type { GitExecOptions } from '../git-exec-options'
 
+function withDiffNoAutoRefreshIndexArgs(args: string[]): string[] {
+  const subcommandIndex = findGitSubcommandIndex(args)
+  if (
+    subcommandIndex === -1 ||
+    args[subcommandIndex] !== 'diff' ||
+    hasLeadingGitConfig(args, subcommandIndex, /^diff\.autorefreshindex(?:=|$)/i)
+  ) {
+    return args
+  }
+  return ['-c', 'diff.autoRefreshIndex=false', ...args]
+}
+
 function spawnGitArgs(args: string[], options: GitExecOptions): string[] {
-  return options.timeout !== undefined || options.signal !== undefined
-    ? withFetchSkipAutoMaintenanceArgs(args)
-    : args
+  const withMaintenance =
+    options.timeout !== undefined || options.signal !== undefined
+      ? withFetchSkipAutoMaintenanceArgs(args)
+      : args
+  return withDiffNoAutoRefreshIndexArgs(
+    withBackgroundNoFsmonitorArgs(withMaintenance, options.admissionTier)
+  )
 }
 
 // Linux Git needs Windows-checkout settings; classify original args and inject only at spawn.
@@ -44,6 +66,8 @@ export function resolveGitCommand(
   forceLoginShell = false,
   captureLoginShellOutput = false
 ): ResolvedCommand {
+  // Windows Git in a bridge worktree reads it over 9P without reaching resolveCommand (slice 10).
+  assertWslBridgePathOnline(options.cwd)
   if (usesHostGitForWslLinkedWorktree(options.cwd, options.wslDistro)) {
     // Why: WSL Git resolves a Windows-authored linked-worktree pointer relative to cwd.
     return {

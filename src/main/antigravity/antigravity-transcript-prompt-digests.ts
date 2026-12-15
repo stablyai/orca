@@ -6,7 +6,11 @@ import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalItemBody
 } from '../../shared/agent-session/journal/agent-session-journal-types'
-import { isAntigravityOrcaContextPrefix } from '../../shared/agent-session/view/messages/antigravity-orca-context-prefix'
+import { isAntigravityReconcileContextPrefix } from '../../shared/agent-session/view/messages/antigravity-orca-context-prefix'
+import {
+  boundInlineText,
+  type JournalPayloadLimits
+} from '../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import type { HistoryCatchUpPlan } from '../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
 import { createHistoryCatchUpBatches } from '../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up-batches'
 import type {
@@ -24,6 +28,14 @@ export function normalizeAntigravityText(text: string): string {
 
 export function digestAntigravityText(text: string): string {
   return createHash('sha256').update(text, 'utf8').digest('hex')
+}
+
+const LEADING_SLASH_COMMANDS = /^(?:\/\S+\s+)+(?=\S)/
+
+/** agy records a prompt's leading slash commands as `/a /b rest`, dropping the composer's extra whitespace. */
+export function agyRecordedSlashCommandPrompt(text: string): string | null {
+  const rewritten = text.replace(LEADING_SLASH_COMMANDS, (lead) => lead.replace(/\s+/g, ' '))
+  return rewritten === text ? null : rewritten
 }
 
 /**
@@ -51,7 +63,7 @@ export function matchesAntigravityPromptText(
   const hasBoundary = allowSingleNewline
     ? offset >= 1 && transcriptText[offset - 1] === '\n'
     : offset >= 2 && transcriptText.startsWith('\n\n', offset - 2)
-  if (!hasBoundary && !isAntigravityOrcaContextPrefix(transcriptText, offset)) {
+  if (!hasBoundary && !isAntigravityReconcileContextPrefix(transcriptText, offset)) {
     return false
   }
   return digestAntigravityText(transcriptText.slice(offset)) === journalDigest
@@ -93,7 +105,10 @@ export function matchesAntigravityAttachmentPromptText(
   return false
 }
 
-export function extractAntigravityMessageText(body: AgentJournalItemBody): {
+export function extractAntigravityMessageText(
+  body: AgentJournalItemBody,
+  transformText?: (text: string) => string
+): {
   text: string
   hasNonText: boolean
 } {
@@ -104,14 +119,27 @@ export function extractAntigravityMessageText(body: AgentJournalItemBody): {
   let hasNonText = false
   for (const block of body.blocks) {
     if (block.type === 'text') {
-      if (block.text.length > 0) {
-        texts.push(block.text)
+      const text = transformText ? transformText(block.text) : block.text
+      if (text.length > 0) {
+        texts.push(text)
       }
     } else {
       hasNonText = true
     }
   }
   return { text: normalizeAntigravityText(texts.join('\n')), hasNonText }
+}
+
+export function extractAntigravityBoundedMessageText(
+  body: AgentJournalItemBody,
+  limits: JournalPayloadLimits
+): string {
+  return extractAntigravityMessageText(
+    body,
+    body.kind === 'message' && body.role === 'assistant'
+      ? (text) => boundInlineText(text, limits).text
+      : undefined
+  ).text
 }
 
 /** Revises pre-fix imported user steps in-place without tombstoning or rewinding later native turns. */

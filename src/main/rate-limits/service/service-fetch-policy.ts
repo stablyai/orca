@@ -17,7 +17,10 @@ import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
 import type { NormalizedClaudeAccountSelectionTarget } from '../../claude-accounts/selection/runtime-selection'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { claudeOAuthUsageDisabledResult } from '../providers/claude/claude-usage-result'
+import {
+  claudeOAuthUsageDisabledResult,
+  isClaudeNonSubscriptionUsage
+} from '../providers/claude/claude-usage-result'
 import { readUserClaudeConfigDir } from '../../claude-accounts/profiles/claude-profile-paths'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 
@@ -175,6 +178,7 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
       fresh.status !== 'ok' &&
       fresh.status !== 'unavailable' &&
       fresh.usageMetadata?.failureKind !== 'missing-credentials' &&
+      !isClaudeNonSubscriptionUsage(fresh) &&
       current &&
       !hasKnownProvenanceChange(current, fresh) &&
       this.isLiveClaudeUsageFresh(current)

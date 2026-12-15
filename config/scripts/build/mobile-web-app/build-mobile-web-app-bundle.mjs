@@ -1,4 +1,4 @@
-import { readFile, readdir } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { readRouteSnapshot } from '../../mobile-web-app/mobile-web-app-route-snapshot.mjs'
 import { MOBILE_WEB_APP_DEPENDENCY_PATH } from '../../mobile-web-app/mobile-web-app-bundle-dependencies.mjs'
 import { existsSync, realpathSync } from 'node:fs'
@@ -28,6 +28,12 @@ import { MOBILE_WEB_PAGE_ROUTES } from './mobile-web-page-routes.mjs'
 import { readMobileIosMinimum } from './mobile-web-ios-minimum.mjs'
 import { reactNativeSvgWebPlugin } from './react-native-svg-web-plugin.mjs'
 import { packageBuildPlugin } from './one-package-build-plugin.mjs'
+import {
+  catalogKeyFilter,
+  localeCatalogScopePlugin,
+  pageCatalogKeyEvidence,
+  readLocaleCatalogs
+} from './mobile-web-locale-catalog-scope.mjs'
 import {
   reactCompilerShim,
   mobileReactCompilerPlugin
@@ -271,7 +277,8 @@ const hairlineDevicePixelPlugin = {
 export function mobileWebAppBuildOptions(
   routes,
   sharedModules = [],
-  anchoredLazyModules = new Map()
+  anchoredLazyModules = new Map(),
+  catalogKeep = null
 ) {
   return {
     // Fixed so no absolute path of this checkout can reach the output.
@@ -309,6 +316,7 @@ export function mobileWebAppBuildOptions(
       zod: MOBILE_ZOD_PACKAGE
     },
     plugins: [
+      ...(catalogKeep ? [localeCatalogScopePlugin(localeCatalogDir, catalogKeep)] : []),
       routeManifestPlugin(
         renderMobileWebAppRouteManifest(routes),
         routes,
@@ -470,31 +478,6 @@ export async function mobileWebAppModuleClosure(entryModules, { absWorkingDir } 
 const LOCALE_CATALOG_INPUT = /(^|\/)src\/i18n\/locales\/[^/]+\.json$/
 const localeCatalogDir = join(mobileDir, 'src', 'i18n', 'locales')
 
-// The same catalogs as JSON for the host to serve one at a time, to shells that skip the chunks;
-// English is the page's inline fallback, so it has none.
-export async function readLocaleCatalogs(directory = localeCatalogDir) {
-  const names = (await readdir(directory))
-    .filter((name) => name.endsWith('.json') && name !== 'en.json')
-    .sort()
-  return Promise.all(
-    names.map(async (name) => {
-      // Minify: the host sends and the phone keeps the parsed object, not the source layout.
-      const bytes = Buffer.from(
-        JSON.stringify(JSON.parse(await readFile(join(directory, name), 'utf8'))),
-        'utf8'
-      )
-      const sha256 = sha256Hex(bytes)
-      return {
-        locale: name.slice(0, -'.json'.length),
-        bytes,
-        path: `catalogs/${sha256}.json`,
-        sha256,
-        byteLength: bytes.byteLength
-      }
-    })
-  )
-}
-
 function localeCatalogOutputs(metafile) {
   return new Set(
     Object.entries(metafile.outputs)
@@ -543,15 +526,19 @@ function entryOutput(metafile) {
   return path
 }
 
-// The page's scripts as shipped: a first build finds the small shared chunks, a second merges them.
+// The page's scripts as shipped: a first build finds the small shared chunks and the catalog keys the
+// page's modules can name (catalog contents never steer the module graph); a second merges those
+// chunks and scopes each locale catalog to those keys. `catalogKeep` is that scope.
 export async function buildMobileWebAppScripts(routes) {
   const split = await esbuild.build(mobileWebAppBuildOptions(routes))
   const entryOutputPath = entryOutput(split.metafile)
   const sharedModules = sharedModulesToMerge(split.metafile, entryOutputPath)
   const anchoredLazyModules = lazyModulesToAnchor(split.metafile, entryOutputPath)
-  return sharedModules.length === 0 && anchoredLazyModules.size === 0
-    ? split
-    : esbuild.build(mobileWebAppBuildOptions(routes, sharedModules, anchoredLazyModules))
+  const catalogKeep = catalogKeyFilter(await pageCatalogKeyEvidence(split.metafile, mobileDir))
+  const result = await esbuild.build(
+    mobileWebAppBuildOptions(routes, sharedModules, anchoredLazyModules, catalogKeep)
+  )
+  return { ...result, catalogKeep }
 }
 
 export async function bundleMobileWebApp({ appDir = defaultAppDir } = {}) {
@@ -587,7 +574,8 @@ export async function bundleMobileWebApp({ appDir = defaultAppDir } = {}) {
     entryStaticAssets: [...closure].map((path) => `assets/${renamed.get(basename(path)).name}`),
     chunkCount: pageScriptCount(result.metafile),
     routeKeys: routes.map((route) => route.key),
-    routeChunks: routeChunkNames(result.metafile, routes, renamed)
+    routeChunks: routeChunkNames(result.metafile, routes, renamed),
+    catalogKeep: result.catalogKeep
   }
 }
 
@@ -626,16 +614,15 @@ export async function buildMobileWebAppBundle({
     desktopVersion,
     protocolWindow,
     // scriptFacts: entryStaticBytes, entryStaticAssets, chunkCount and routeChunks, returned as they are.
-    { script, chunks, images, catalogChunks, routeKeys, ...scriptFacts },
-    catalogs,
+    { script, chunks, images, catalogChunks, routeKeys, catalogKeep, ...scriptFacts },
     scrollbarStyle
   ] = await Promise.all([
     readDesktopVersion(),
     readProtocolWindow(),
     bundleMobileWebApp({ appDir }),
-    readLocaleCatalogs(),
     readMobileWebScrollbarStyle(projectDir)
   ])
+  const catalogs = await readLocaleCatalogs(localeCatalogDir, catalogKeep)
   // Names already hash final bytes, so hashedAsset must reproduce them.
   const scriptAsset = hashedAsset(script, 'js')
   const catalogChunkSet = new Set(catalogChunks)

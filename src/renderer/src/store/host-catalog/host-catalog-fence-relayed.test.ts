@@ -59,3 +59,29 @@ it('lists a stopped relayed host once its machine answers, after every other hos
   ])
   expect(loaded).toEqual(['win', 'relayed-wsl:win:Ubuntu'])
 })
+
+it('keeps a host its machine stopped idle listed with its last workspaces, and never reads it on its own', async () => {
+  vi.stubGlobal('window', {
+    api: {
+      runtimeEnvironments: {
+        list: async () => [{ id: 'win' }],
+        listRelayedWslHosts: async () => [
+          { pairedEnvironmentId: 'win', hosts: [host('Ubuntu'), { ...host('Arch'), idle: true }] }
+        ]
+      }
+    }
+  })
+  const loaded: string[] = []
+  let listed: readonly string[] = []
+  await loadRuntimeHostCatalogs(
+    useAppStore.getState,
+    'repos',
+    async (target) => void loaded.push(target.environmentId),
+    () => true,
+    (ids) => (listed = ids)
+  )
+  // Reading its catalog would wake it: only a person's opening, Refresh or Wake does.
+  expect(loaded.toSorted()).toEqual(['relayed-wsl:win:Ubuntu', 'win'])
+  // Still listed, so its last workspaces stay rather than clear.
+  expect(listed).toContain('relayed-wsl:win:Arch')
+})
