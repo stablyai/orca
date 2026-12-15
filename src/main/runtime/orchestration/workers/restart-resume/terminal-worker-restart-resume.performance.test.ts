@@ -54,6 +54,36 @@ function seedWorkers(count: number): { dispatchId: string; paneKey: string; sess
   return rows
 }
 
+function restartResume(
+  paneSessions: () => readonly string[],
+  handleForPane: (paneKey: string) => string | null,
+  timers: (() => void)[]
+): TerminalWorkerRestartResume {
+  return new TerminalWorkerRestartResume({
+    getDb: () => db ?? null,
+    resumeWorkOnRestart: () => true,
+    reopen: async () => null,
+    closeTerminal: async () => undefined,
+    reportResting: async () => undefined,
+    reportContinueWithheld: async () => undefined,
+    decideHeldRest: () => {},
+    offersChanged: () => {},
+    terminalAuthority: (handle) => ({
+      paneKey: handle.replace('term_new_', ''),
+      processIncarnation: `${handle}:new`
+    }),
+    handleForPane,
+    paneConversation: () => 'own',
+    paneSessions,
+    waitForAgentReady: async () => true,
+    sendPrompt: async () => true,
+    setTimer: (run) => {
+      timers.push(run)
+      return { cancel: () => {} }
+    }
+  })
+}
+
 describe('TerminalWorkerRestartResume in-place hold scaling contract', () => {
   for (const count of [100, 1000]) {
     it(`admits ${count} replacement holds linearly and avoids scanning unrelated holders on session notifications`, async () => {
@@ -61,29 +91,7 @@ describe('TerminalWorkerRestartResume in-place hold scaling contract', () => {
       const paneSessions = vi.fn((): readonly string[] => [])
       const handleForPane = vi.fn((paneKey: string) => `term_new_${paneKey}`)
       const timers: (() => void)[] = []
-      const resume = new TerminalWorkerRestartResume({
-        getDb: () => db ?? null,
-        resumeWorkOnRestart: () => true,
-        reopen: async () => null,
-        closeTerminal: async () => undefined,
-        reportResting: async () => undefined,
-        reportContinueWithheld: async () => undefined,
-        decideHeldRest: () => {},
-        offersChanged: () => {},
-        terminalAuthority: (handle) => ({
-          paneKey: handle.replace('term_new_', ''),
-          processIncarnation: `${handle}:new`
-        }),
-        handleForPane,
-        paneConversation: () => 'own',
-        paneSessions,
-        waitForAgentReady: async () => true,
-        sendPrompt: async () => true,
-        setTimer: (run) => {
-          timers.push(run)
-          return { cancel: () => {} }
-        }
-      })
+      const resume = restartResume(paneSessions, handleForPane, timers)
 
       for (const w of workers) {
         expect(
@@ -114,6 +122,44 @@ describe('TerminalWorkerRestartResume in-place hold scaling contract', () => {
         expire()
       }
       expect(workers.some((w) => resume.isHeld(w.dispatchId))).toBe(false)
+    })
+  }
+
+  for (const count of [100, 1000]) {
+    it(`takes a process exit from its own ${count}-hold set without visiting unrelated holders`, () => {
+      const workers = seedWorkers(count)
+      const resume = restartResume(
+        () => [],
+        () => null,
+        []
+      )
+      for (const [index, w] of workers.entries()) {
+        resume.holdAcrossPaneRestart(w.dispatchId, w.paneKey, `pty-${index}:old`, vi.fn())
+      }
+      expect(workers.every((w) => resume.isHeld(w.dispatchId))).toBe(true)
+      // A second restart of one pane before its agent came back also owns its stopped process.
+      resume.releaseReplacedPane(workers[0]!.paneKey, workers[0]!.sessionId)
+      resume.holdAcrossPaneRestart(
+        workers[0]!.dispatchId,
+        workers[0]!.paneKey,
+        'pty-0:second',
+        vi.fn()
+      )
+      const heldGet = vi.spyOn(resume['held'], 'get')
+
+      expect(resume.takeLostProcessExit('pty-unrelated:old', vi.fn())).toBe(false)
+      expect(heldGet).not.toHaveBeenCalled()
+      expect(resume.takeLostProcessExit(`pty-${count - 1}:old`, vi.fn())).toBe(true)
+      expect(resume.takeLostProcessExit('pty-0:second', vi.fn())).toBe(true)
+      expect(resume.takeLostProcessExit('pty-0:old', vi.fn())).toBe(true)
+      expect(heldGet).toHaveBeenCalledTimes(3)
+
+      // A released hold leaves no process behind for a later exit to find.
+      resume.forget(workers[0]!.dispatchId)
+      heldGet.mockClear()
+      expect(resume.takeLostProcessExit('pty-0:second', vi.fn())).toBe(false)
+      expect(resume.takeLostProcessExit('pty-0:old', vi.fn())).toBe(false)
+      expect(heldGet).not.toHaveBeenCalled()
     })
   }
 })

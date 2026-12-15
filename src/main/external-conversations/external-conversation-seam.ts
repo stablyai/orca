@@ -26,6 +26,7 @@ import { resumeRefusal } from './external-conversation-resume'
 import { ConversationChain, type QueuedWork } from './external-conversation-chain'
 import { GoneChats } from './external-conversation-gone-chats'
 import { ConversationEvents, type ConversationWatchListener } from './external-conversation-events'
+import { WatchAudiences } from './external-conversation-watch-audiences'
 import { conversationOwnsTurn } from './external-conversation-chat-turns'
 import { conversationWorkerActivities } from './external-conversation-workers'
 import { chatPromptReads } from './external-conversation-prompt-standing'
@@ -72,6 +73,7 @@ export class ExternalConversationSeam {
   private readonly chatDeliveries = new ChatDeliveries((...link) => this.linkChat(...link))
   /** Built by the first watcher, so an unwatched seam subscribes to nothing. */
   private events: ConversationEvents | null = null
+  private readonly audiences = new WatchAudiences(() => this.deps.promptsAudience?.() === true)
   private readonly releaseRemovals: () => void
   /** Links whose chat was deleted: dropped, and the cloud told the thread is free. */
   readonly goneChats: GoneChats
@@ -98,7 +100,7 @@ export class ExternalConversationSeam {
 
   /** Signed out or switched account: drop what the last account's cloud was shown; keep working. */
   resetAccount(): void {
-    this.events?.reset()
+    this.audiences.reset(this.events)
     this.chatDeliveries.clear()
   }
 
@@ -164,7 +166,7 @@ export class ExternalConversationSeam {
     if (this.abort.signal.aborted) {
       throw new Error('connectors_disabled')
     }
-    this.events ??= new ConversationEvents({
+    const events = (this.events ??= new ConversationEvents({
       store: this.deps.store,
       readHookRow: this.deps.readHookRow,
       onAgentPaneChange: this.deps.onAgentPaneChange,
@@ -180,16 +182,14 @@ export class ExternalConversationSeam {
       chatTurnWaiting: (sessionId) => this.chatDeliveries.waiting(sessionId),
       workLinks: async (link) => (await host.bots?.workLinks(link)) ?? [],
       workerActivities: (links, options) => conversationWorkerActivities(host, links, options),
-      promptsAudience: () => this.deps.promptsAudience?.() === true,
+      promptsAudience: this.audiences.any,
       mirrorTurn: (sessionId) => this.deps.slackMirror?.()?.turnEnded(sessionId) ?? null,
       replyFill: () => this.deps.replyFill?.() ?? null,
       ...chatPromptFacts(host.chat),
       ...HOST_CLOCK
-    })
+    }))
     this.chatDeliveries.stopFollowing()
-    const release = this.events.watch(listener)
-    this.deps.watched?.()
-    return release
+    return this.audiences.watch(host, listener, (heard) => events.watch(heard), this.deps.watched)
   }
 
   /** A turn end held for the owner's Slack posts, told now; false while nothing watches. */

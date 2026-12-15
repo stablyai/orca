@@ -62,8 +62,33 @@ export const BACKEND_TERMINAL_NOTIFY_CHANNELS = [
 
 export type BackendTerminalNotifyChannel = (typeof BACKEND_TERMINAL_NOTIFY_CHANNELS)[number]
 
-/** Row 7a invoke channels: stats, automations, worktree hooks, and AI session history/search. */
+export const BACKEND_CATALOG_IPC_INVOKE_CHANNELS = (
+  [
+    ['repos:list', 'repos:listWslMoved', 'repos:listHostCatalogSnapshots'],
+    ['repos:add', 'repos:create', 'repos:update', 'repos:removeForHost'],
+    ['repos:reorder', 'repos:reorderForHost', 'repos:isGitAvailable'],
+    ['repos:clone', 'repos:checkCloneTarget', 'repos:cloneAbort'],
+    ['repos:getDefaultCreateProjectParent', 'repos:getBaseRefDefault'],
+    ['repos:searchBaseRefs', 'repos:searchBaseRefDetails'],
+    ['projects:list', 'projects:create', 'projects:deleteStandalone', 'projects:update'],
+    ['projects:getMultiRepoStatus', 'projects:getCompanionFileDiff', 'projects:probeMemberPath'],
+    ['projects:listSecretBindings', 'projects:checkSecretsReadiness'],
+    ['projects:setSecretBinding', 'projects:deleteSecretBinding'],
+    ['projects:commitCompanionMember', 'projects:pushCompanionMember'],
+    ['projectHostSetups:list', 'projectHostSetups:create', 'projectHostSetups:setupExistingFolder'],
+    ['projectHostSetups:update', 'projectHostSetups:delete'],
+    ['projectGroups:list', 'projectGroups:create', 'projectGroups:delete'],
+    ['projectGroups:update', 'projectGroups:updateMany', 'projectGroups:moveProject'],
+    ['projectGroups:scanNested', 'projectGroups:cancelNestedScan', 'projectGroups:importNested'],
+    ['projectGroups:checkHooks', 'projectGroups:upgradeToMultiRepoProject'],
+    ['folderWorkspaces:list', 'folderWorkspaces:get', 'folderWorkspaces:getPathStatus'],
+    ['folderWorkspaces:create', 'folderWorkspaces:update', 'folderWorkspaces:delete'],
+    ['sparsePresets:list', 'sparsePresets:save', 'sparsePresets:remove']
+  ] as const
+).flat()
+
 export const BACKEND_CORE_IPC_INVOKE_CHANNELS = [
+  ...BACKEND_CATALOG_IPC_INVOKE_CHANNELS,
   'stats:summary',
   'automations:listExternalManagerForOwner',
   'automations:runExternalActionForOwner',
@@ -110,8 +135,18 @@ export const BACKEND_CORE_IPC_NOTIFY_CHANNELS = [
 
 export type BackendCoreIpcNotifyChannel = (typeof BACKEND_CORE_IPC_NOTIFY_CHANNELS)[number]
 
+const CATALOG_BROADCASTS = ['repos:changed', 'sparsePresets:changed', 'worktrees:changed'] as const
+export function isCatalogBroadcast(
+  channel: string
+): channel is (typeof CATALOG_BROADCASTS)[number] {
+  return CATALOG_BROADCASTS.some((name) => name === channel)
+}
+
 /** Allow-listed renderer push channels the backend may ask main to deliver via `runtime-ipc.host`. */
 export const BACKEND_CORE_IPC_HOST_SEND_CHANNELS = [
+  ...CATALOG_BROADCASTS,
+  'repos:clone-progress',
+  'projectGroups:scanNestedProgress',
   'aiVault:scanProgress',
   'aiVault:scanPartialSessions',
   'gh:prRefreshEvent',
@@ -195,55 +230,36 @@ export const BackendRuntimeCleanupConnectionParamsSchema = lazyZodSchema(() =>
 )
 
 export const BackendRuntimeTerminalInvokeParamsSchema = lazyZodSchema(() =>
-  z
-    .object({
-      channel: z.enum(BACKEND_TERMINAL_INVOKE_CHANNELS),
-      args: z.array(z.unknown()).max(4),
-      senderId: z.number().int().nonnegative(),
-      resourceViewVisible: z.boolean().optional(),
-      isMainWindow: z.boolean().optional()
-    })
-    .strip()
+  z.object({
+    channel: z.enum(BACKEND_TERMINAL_INVOKE_CHANNELS),
+    args: z.array(z.unknown()).max(4),
+    senderId: z.number().int().nonnegative(),
+    resourceViewVisible: z.boolean().optional(),
+    isMainWindow: z.boolean().optional()
+  })
 )
 export type BackendRuntimeTerminalInvokeParams = z.infer<
   typeof BackendRuntimeTerminalInvokeParamsSchema
 >
 
-export const BackendRuntimeTerminalNotifyParamsSchema = lazyZodSchema(() =>
-  z
-    .object({
-      channel: z.enum(BACKEND_TERMINAL_NOTIFY_CHANNELS),
+function ipcParams<const T extends readonly string[]>(channels: T) {
+  return lazyZodSchema(() =>
+    z.object({
+      channel: z.enum(channels),
       args: z.array(z.unknown()).max(4),
       senderId: z.number().int().nonnegative()
     })
-    .strip()
-)
+  )
+}
+export const BackendRuntimeTerminalNotifyParamsSchema = ipcParams(BACKEND_TERMINAL_NOTIFY_CHANNELS)
 export type BackendRuntimeTerminalNotifyParams = z.infer<
   typeof BackendRuntimeTerminalNotifyParamsSchema
 >
-
-export const BackendRuntimeCoreIpcInvokeParamsSchema = lazyZodSchema(() =>
-  z
-    .object({
-      channel: z.enum(BACKEND_CORE_IPC_INVOKE_CHANNELS),
-      args: z.array(z.unknown()).max(4),
-      senderId: z.number().int().nonnegative()
-    })
-    .strip()
-)
+export const BackendRuntimeCoreIpcInvokeParamsSchema = ipcParams(BACKEND_CORE_IPC_INVOKE_CHANNELS)
 export type BackendRuntimeCoreIpcInvokeParams = z.infer<
   typeof BackendRuntimeCoreIpcInvokeParamsSchema
 >
-
-export const BackendRuntimeCoreIpcNotifyParamsSchema = lazyZodSchema(() =>
-  z
-    .object({
-      channel: z.enum(BACKEND_CORE_IPC_NOTIFY_CHANNELS),
-      args: z.array(z.unknown()).max(4),
-      senderId: z.number().int().nonnegative()
-    })
-    .strip()
-)
+export const BackendRuntimeCoreIpcNotifyParamsSchema = ipcParams(BACKEND_CORE_IPC_NOTIFY_CHANNELS)
 export type BackendRuntimeCoreIpcNotifyParams = z.infer<
   typeof BackendRuntimeCoreIpcNotifyParamsSchema
 >
@@ -284,33 +300,22 @@ export type BackendRuntimeJiraImageResult = z.infer<typeof BackendRuntimeJiraIma
 
 export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
   z.discriminatedUnion('op', [
-    z
-      .object({
-        op: z.literal('send'),
-        senderId: z.number().int().nonnegative().nullable(),
-        channel: z.enum(BACKEND_CORE_IPC_HOST_SEND_CHANNELS),
-        args: z.array(z.unknown()).max(4)
-      })
-      .strip(),
-    z
-      .object({
-        op: z.literal('trash'),
-        path: z.string().min(1)
-      })
-      .strip(),
-    z
-      .object({
-        op: z.literal('jiraGrant'),
-        grants: z.array(JiraImageGrantSnapshotSchema).max(2048)
-      })
-      .strip(),
-    z
-      .object({
-        op: z.literal('proxySettings'),
-        httpProxyUrl: z.string().max(2048).nullable().optional(),
-        httpProxyBypassRules: z.string().max(16_384).nullable().optional()
-      })
-      .strip()
+    z.object({
+      op: z.literal('send'),
+      senderId: z.number().int().nonnegative().nullable(),
+      channel: z.enum(BACKEND_CORE_IPC_HOST_SEND_CHANNELS),
+      args: z.array(z.unknown()).max(4)
+    }),
+    z.object({ op: z.literal('trash'), path: z.string().min(1) }),
+    z.object({
+      op: z.literal('jiraGrant'),
+      grants: z.array(JiraImageGrantSnapshotSchema).max(2048)
+    }),
+    z.object({
+      op: z.literal('proxySettings'),
+      httpProxyUrl: z.string().max(2048).nullable().optional(),
+      httpProxyBypassRules: z.string().max(16_384).nullable().optional()
+    })
   ])
 )
 export type BackendRuntimeCoreIpcHostParams = z.infer<typeof BackendRuntimeCoreIpcHostParamsSchema>

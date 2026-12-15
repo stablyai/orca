@@ -44,11 +44,7 @@ export const PREFLIGHT_ADAPTER: HostIntegrationAdapter<
   failedResult,
   updateHostToChange: () => '',
   hostUnreachable: (t, host) =>
-    t(
-      'components.integrations.reviewProviders.hostUnreachable',
-      "Couldn't read review provider status from {{host}}.",
-      { host }
-    )
+    t('components.integrations.hostUnreachable', "Couldn't reach {{host}}.", { host })
 }
 
 export const BITBUCKET_ADAPTER: HostIntegrationAdapter<
@@ -87,9 +83,5 @@ export const BITBUCKET_ADAPTER: HostIntegrationAdapter<
       { host }
     ),
   hostUnreachable: (t, host) =>
-    t(
-      'components.integrations.bitbucket.hostUnreachable',
-      "Couldn't read Bitbucket credentials from {{host}}.",
-      { host }
-    )
+    t('components.integrations.hostUnreachable', "Couldn't reach {{host}}.", { host })
 }
