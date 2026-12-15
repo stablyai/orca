@@ -32,6 +32,7 @@ import {
   evictIdleSessionsOverCap,
   openAgentSession,
   serveAgentSession,
+  type AgentCaller,
   type AgentSession
 } from './shared-mcp-session'
 
@@ -108,15 +109,16 @@ export class SharedMcpProcess {
   }
 
   /**
-   * One agent request; `body` is the parsed POST body. An unknown session id gets 404, so its agent
-   * starts over. False when it stopped while an initialize waited, unanswered, for a new one.
+   * One agent request; `body` is the parsed POST body. An unknown session id, or one another relay
+   * owner opened, gets the same 404, so its agent starts over and learns nothing. False when it
+   * stopped while an initialize waited, unanswered, for a new one.
    */
-  async handle(req: IncomingMessage, res: ServerResponse, body: unknown, normalize?: boolean) {
+  async handle(req: IncomingMessage, res: ServerResponse, body: unknown, caller: AgentCaller) {
     const sessionId = req.headers['mcp-session-id']
     if (typeof sessionId === 'string') {
       const session = this.sessions.get(sessionId)
-      if (session) {
-        await serveAgentSession(session, req, res, body, () => this.stopped, normalize)
+      if (session && session.owner === caller.owner) {
+        await serveAgentSession(session, req, res, body, () => this.stopped, caller.normalize)
       } else {
         answerSessionGone(res)
       }
@@ -148,8 +150,8 @@ export class SharedMcpProcess {
       }
       // An agent that gave up while the child started opens no session.
       if (!cut(res)) {
-        const session = await this.open(this.child)
-        await serveAgentSession(session, req, res, body, () => this.stopped, normalize)
+        const session = await this.open(this.child, caller.owner)
+        await serveAgentSession(session, req, res, body, () => this.stopped, caller.normalize)
         if (session.transport.sessionId === undefined) {
           // The initialize was refused, so no session started.
           void session.server.close()
@@ -232,8 +234,8 @@ export class SharedMcpProcess {
     }
   }
 
-  private open(child: InitializeResult): Promise<AgentSession> {
-    return openAgentSession(child, {
+  private open(child: InitializeResult, owner: string): Promise<AgentSession> {
+    return openAgentSession(child, owner, {
       onInitialized: (id, session) => {
         this.sessions.set(id, session)
         evictIdleSessionsOverCap(this.sessions)

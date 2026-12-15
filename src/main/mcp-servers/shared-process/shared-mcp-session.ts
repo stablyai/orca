@@ -24,7 +24,16 @@ const SESSION_IDLE_MS = 15 * 60_000
 const STREAM_GONE_MS = 30_000
 const MAX_SESSIONS = 256
 
+/** Who sent an agent request through the relay, and how its tools/list is shaped. */
+export type AgentCaller = {
+  /** The relay grant's owner; a session answers only the owner that opened it. */
+  owner: string
+  normalize?: boolean
+}
+
 export type AgentSession = {
+  /** The relay owner that opened it. */
+  readonly owner: string
   server: McpPeer
   wants: (level: LoggingLevel) => boolean
   logLevel: () => LoggingLevel | null
@@ -38,6 +47,7 @@ export type AgentSession = {
 
 export async function openAgentSession(
   child: InitializeResult,
+  owner: string,
   callbacks: {
     onInitialized: (id: string, session: AgentSession) => void
     onSetLevel: () => Promise<void>
@@ -51,6 +61,7 @@ export async function openAgentSession(
 ): Promise<AgentSession> {
   const { peer: server, wants, level } = agentSessionPeer(child, callbacks.onSetLevel)
   const session: AgentSession = {
+    owner,
     server,
     wants,
     logLevel: level,

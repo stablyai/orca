@@ -86,12 +86,22 @@ describe('SharedMcpProcesses', () => {
       req.on('data', (chunk: Buffer) => chunks.push(chunk))
       req.on('end', () => {
         const body = req.method === 'POST' ? Buffer.concat(chunks) : undefined
-        const normalizeForAntigravity =
-          new URL(req.url ?? '/', 'http://127.0.0.1').searchParams.get('normalize') ===
-          'array-items'
+        const query = new URL(req.url ?? '/', 'http://127.0.0.1').searchParams
+        const normalizeForAntigravity = query.get('normalize') === 'array-items'
+        // The relay grant's owner; tests that don't care all act as one agent.
+        const owner = query.get('owner') ?? 'agent-a'
         const signal = relay.cut.signal
         relay.handling = processes
-          .handle({ folder: dir, serverId: ID, req, res, body, signal, normalizeForAntigravity })
+          .handle({
+            folder: dir,
+            serverId: ID,
+            owner,
+            req,
+            res,
+            body,
+            signal,
+            normalizeForAntigravity
+          })
           .catch((error) => {
             res.writeHead(typeof error?.status === 'number' ? error.status : 500)
             res.end()
@@ -175,6 +185,40 @@ describe('SharedMcpProcesses', () => {
   }
 
   const stopped = (pid: number) => expect.poll(() => alive(pid), POLL).toBe(false)
+
+  it('answers a session only to the relay owner that opened it', async () => {
+    const { client, transport } = await connect()
+    expect((await whoami(client)).mark).toBe('one')
+    const sessionId = transport.sessionId
+    expect(sessionId).toBeTruthy()
+    const call = (owner: string): Promise<Response> =>
+      fetch(`${url}?owner=${owner}`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          accept: 'application/json, text/event-stream',
+          'mcp-session-id': sessionId ?? '',
+          'mcp-protocol-version': '2025-06-18'
+        },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 9,
+          method: 'tools/call',
+          params: { name: 'whoami', arguments: {} }
+        })
+      })
+
+    // Another relay owner holding the id gets the same answer as an unknown id.
+    const other = await call('agent-b')
+    expect(other.status).toBe(404)
+    await other.body?.cancel()
+    // The owner that opened it keeps its session.
+    const own = await call('agent-a')
+    expect(own.status).toBe(200)
+    await own.body?.cancel()
+    expect((await whoami(client)).mark).toBe('one')
+    await client.close()
+  })
 
   it('runs one child for every session and stops it once the last session ends', async () => {
     const [a, b] = await Promise.all([connect(), connect()])

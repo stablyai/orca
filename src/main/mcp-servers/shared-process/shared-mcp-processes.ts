@@ -62,6 +62,8 @@ export type RelayProcesses = Pick<SharedMcpProcesses, 'handle' | 'close'>
 export type SharedMcpProcessRequest = {
   folder: string
   serverId: string
+  /** The relay grant's owner; a session answers only the owner that opened it. */
+  owner: string
   req: IncomingMessage
   res: ServerResponse
   /** The POST body, already read. */
@@ -155,7 +157,7 @@ export class SharedMcpProcesses {
 
   /** False when the child stopped before it could answer an initialize. */
   private async handleOnce(
-    { folder, serverId, req, res, body, normalizeForAntigravity }: SharedMcpProcessRequest,
+    { folder, serverId, owner, req, res, body, normalizeForAntigravity }: SharedMcpProcessRequest,
     parsed: unknown
   ): Promise<boolean> {
     const key = `${folder}\0${serverId}`
@@ -195,7 +197,7 @@ export class SharedMcpProcesses {
       process = this.start(key, server, fingerprint, SharedMcpProcess)
     }
     try {
-      return await process.handle(req, res, parsed, normalizeForAntigravity)
+      return await process.handle(req, res, parsed, { owner, normalize: normalizeForAntigravity })
     } catch (error) {
       if (error instanceof SharedMcpStartFailed) {
         // Every agent waiting on that start lands here; the first records it. One a newer start

@@ -226,7 +226,8 @@ export class BotToolRelay {
       const body = method === 'POST' ? await readBody(req) : undefined
       const { process: serverId, normalizeForAntigravity } = match
       const { signal } = abort
-      const opts = { folder, serverId, req, res, body, signal, normalizeForAntigravity }
+      const { owner } = grant
+      const opts = { folder, serverId, owner, req, res, body, signal, normalizeForAntigravity }
       await processes.handle(opts)
     } catch (error) {
       this.fail(res, call?.abort.signal, error, label)
