@@ -7,7 +7,10 @@ import {
   type NativeChatUsageLimitCut
 } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
-import { usageLimitAccountSources } from '../../../runtime/agent-session/installation/usage-limit-account-usage'
+import {
+  usageLimitAccountSources,
+  withSavedAccounts
+} from '../../../runtime/agent-session/installation/usage-limit-account-usage'
 import { indexAccountUsageObservations } from '../../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { cancelsCut } from './structured-agent-session-usage-limit-disposition'
 import { isOptionalUsageLimitContinueCancel } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
@@ -551,4 +554,68 @@ it('immediate wake runs only for automatic switches or approved manual wakes, an
   currentHome = HIT
   state = await run('manual')
   expect(state.ready('chat', limited, SWITCHED + 60_000)).toBe(false)
+})
+
+it('treats switching between two same-home Codex accounts as a usable move via launchAccountId', async () => {
+  const resetsAt = SWITCHED + 3_600_000
+  const limited = { ...CUT, resetsAt }
+  let settings: Record<string, unknown> = {
+    activeCodexManagedAccountId: 'codex-b',
+    codexManagedAccounts: [
+      { id: 'codex-a', email: 'work@example.test', lastAuthenticatedAt: ENDED - 10_000 },
+      { id: 'codex-b', email: 'personal@example.test', lastAuthenticatedAt: ENDED - 10_000 }
+    ]
+  }
+  const sources = withSavedAccounts(
+    usageLimitAccountSources({
+      rateLimits: () => ({
+        usageReadingAccount: () => null,
+        usageReading: () => null,
+        requestUsageReading: () => false,
+        cachedAccountUsage: () => new Map()
+      }),
+      settings: () => settings,
+      shellEnvironment: async () => ({}),
+      shellEnvironmentRevision: () => 1,
+      claudeLaunchEnv: () => ({})
+    }),
+    () => settings
+  )
+  const holds = new UsageLimitAccountHolds()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: attribution reads only these fields
+  const host = {
+    store: {
+      getRecord: () => ({
+        provider: 'codex',
+        location: { wslDistro: null },
+        accountHome: HIT,
+        launchedAccount: { fence: 3, accountHome: HIT, accountId: 'codex-a' },
+        lease: { runtimeFence: 3 }
+      })
+    },
+    launchAccountHome: async () => HIT,
+    usageLimitAutoContinue: {
+      accountWitness: sources.accountWitness,
+      launchAccountId: sources.launchAccountId,
+      usableStartAccount: sources.usableStartAccount
+    }
+  } as unknown as Parameters<UsageLimitAccountHolds['attribute']>[1]
+
+  await holds.attribute('chat', host, limited, SWITCHED)
+  let cut = holds.withSwitchReset('chat', limited)
+  expect(holds.ready('chat', cut, SWITCHED)).toBe(false)
+  expect(holds.verdict('chat', cut, SWITCHED).resetsAt).toBe(resetsAt)
+
+  holds.approveManualWake('chat')
+  await holds.attribute('chat', host, limited, SWITCHED)
+  cut = holds.withSwitchReset('chat', limited)
+  expect(holds.ready('chat', cut, SWITCHED)).toBe(true)
+  expect(holds.verdict('chat', cut, SWITCHED).resetsAt).toBe(SWITCHED)
+
+  // Switching back to codex-a on the same home drops the move.
+  settings = { ...settings, activeCodexManagedAccountId: 'codex-a' }
+  await holds.attribute('chat', host, limited, SWITCHED + 1_000)
+  cut = holds.withSwitchReset('chat', limited)
+  expect(holds.verdict('chat', cut, SWITCHED + 1_000).resetsAt).toBe(resetsAt)
+  expect(holds.ready('chat', cut, SWITCHED + 60_000)).toBe(false)
 })

@@ -10,6 +10,7 @@ import { subscriptionSpentUntil } from '../../../../shared/agent-accounts/next-a
 import { getObservedAccountUsage } from '../../../../shared/agent-usage/rate-limits/account-usage-observations'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
+import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
 
@@ -57,19 +58,36 @@ export function accountCoolingDownOrSpent(
   return until
 }
 
-/** Label of the Claude/Codex account currently selected for a host chat, even if cooling down/spent. */
-export function claudeCodexSelectedAccountLabel(
+/** Selected host account id for Claude/Codex, so same-home account switches compare by id. */
+export function claudeCodexLaunchAccountId(
   record: Pick<AgentSessionRecord, 'provider' | 'location'>,
+  settings: UsableAccountSettings,
+  claudeFollowsSelection = getClaudeProfileRouter() !== undefined
+): string | undefined {
+  const { provider } = record
+  if (
+    (provider !== 'claude' && provider !== 'codex') ||
+    record.location.wslDistro !== null ||
+    (provider === 'claude' && !claudeFollowsSelection)
+  ) {
+    return undefined
+  }
+  return hostSelectionId(provider, settings) ?? HOST_SYSTEM_DEFAULT_USAGE_IDS[provider]
+}
+
+/** Prefer the recorded launch over a later selection, even for a spent account. */
+export function claudeCodexLaunchedAccountLabel(
+  record: Pick<AgentSessionRecord, 'provider' | 'location' | 'launchedAccount'>,
   settings: UsableAccountSettings
 ): { label: string } | null {
   const { provider } = record
   if ((provider !== 'claude' && provider !== 'codex') || record.location.wslDistro !== null) {
     return null
   }
-  const activeId = hostSelectionId(provider, settings)
+  const launchedId = record.launchedAccount?.accountId ?? hostSelectionId(provider, settings)
   const accounts =
     (provider === 'claude' ? settings.claudeManagedAccounts : settings.codexManagedAccounts) ?? []
-  const account = activeId !== null ? accounts.find((a) => a.id === activeId) : undefined
+  const account = accounts.find((a) => a.id === launchedId)
   if (!account) {
     return null
   }

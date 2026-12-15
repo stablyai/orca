@@ -23,7 +23,6 @@ import * as messageOptions from '../turns/codex-structured-message-options'
 import {
   CodexAcquisitionRegistry,
   requireLiveCodexSession,
-  type CodexAcquisitionAttempt,
   type CodexSession,
   type CodexStructuredSessionAdapterDeps,
   type CodexStructuredSessionEvent
@@ -82,6 +81,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
 
   copyConversation: NonNullable<SessionAdapter['copyConversation']> = (input) =>
     copyCodexConversation(input, this.deps.providerInvocation)
+  launchAccountKey = (): string | null => this.deps.resolveLaunchAccountKey?.() ?? null
   readAccountUsage = readCodexSessionAccountUsage(this.sessions, () => this.deps.providerInvocation)
   manageMcp = manageCodexSessionMcp(
     this.sessions,
@@ -119,7 +119,13 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
       acquisitions: this.acquisitions,
       notificationRetries: this.notificationRetries,
       deliver: (acquisition, sessionId, event, retainedBytes) =>
-        this.deliver(acquisition, sessionId, event, retainedBytes),
+        ev.deliverCodexAcquisitionEvent(
+          this.sessions,
+          acquisition,
+          sessionId,
+          event,
+          retainedBytes
+        ),
       handleServerRequest: (id, req) =>
         ev.deliverCodexServerRequest(id, this.sessions.get(id), req, (s, e) => this.emit(s, e)),
       handleUnhandledFrame: (id, kind, payload) =>
@@ -135,26 +141,6 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
   open: SessionAdapter['open'] = (input) => openCodexStart(this.acquisitions, input)
 
   promptSuggestionInterestChanged = this.predictions.interestChanged
-
-  /** Buffers pre-publication events and drops events from superseded children. */
-  private deliver(
-    acquisition: CodexAcquisitionAttempt['window'],
-    sessionId: string,
-    event: () => unknown,
-    retainedBytes?: number
-  ): void {
-    if (acquisition.buffer(event, retainedBytes)) {
-      return
-    }
-    if (this.sessions.get(sessionId)?.connection === acquisition.connection) {
-      event()
-    } else if (acquisition.isOverflowed) {
-      // Overflow fails acquisition; close the child so callers can retry. A kept run rebuilt from
-      // Codex goes on as it was instead, for the next open: closing it would stop its work.
-      const relay = acquisition.connection?.relay
-      void (relay?.rebuilt === true && relay.keep ? relay.keep() : acquisition.connection?.close())
-    }
-  }
 
   /** Journal first so observers never see an event ahead of its durable row. */
   private emit(
