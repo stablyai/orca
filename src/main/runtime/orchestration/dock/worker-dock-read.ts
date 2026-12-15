@@ -20,6 +20,7 @@ import {
   WORKER_DOCK_UNVERIFIED_READY_MS,
   type WorkerDockSnapshot
 } from '../../../../shared/orchestration/dock/worker-dock'
+import { mergeServerOwnedDock } from './worker-dock-server-owned'
 import {
   readProviderFailureIdentities,
   readProviderFailureRows
@@ -184,6 +185,8 @@ function readWorkerDockOnce(
         }
         return [live ? { ...identity, state: live.state, changedAt: live.changedAt } : identity]
       })
+    const serverOwned = mergeServerOwnedDock(db, source, current, now, identities, nextExpiry)
+    nextExpiry = serverOwned.nextExpiry
     const providerFailures = current ? null : readProviderFailureIdentities(db, source)
     if (providerFailures?.length) {
       identities.push(...providerFailures)
@@ -213,6 +216,10 @@ function readWorkerDockOnce(
         : []
     )
     const rows = workers.map((identity) => {
+      const remote = serverOwned.entries.get(identity.id)
+      if (remote) {
+        return remote
+      }
       const row = details.get(identity.dispatchId)
       if (!row) {
         throw new Error('Worker dock snapshot changed inside its read transaction.')

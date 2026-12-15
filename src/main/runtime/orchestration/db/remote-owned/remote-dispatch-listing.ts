@@ -1,0 +1,98 @@
+import { buildOrchestrationTaskDisplayMetadata } from '../../../../../shared/orchestration/orchestration-task-display'
+import { workerResultSummary } from '../../../../../shared/orchestration-session-workers'
+import { dispatchWorkerResult } from '../dispatch-context/dispatch-worker-result'
+import type { OrchestrationDbConnection } from '../orchestration-db'
+
+/** A paired server's own Dispatch, with the Task fields session workers project without loading raw payloads. */
+export type RemoteDispatchListingRow = {
+  dispatchId: string
+  taskId: string
+  runId: string
+  environmentId: string
+  status: string
+  workerState: string | null
+  lastFailure: string | null
+  agent: string | null
+  progressNote: string | null
+  progressUpdatedAt: string | null
+  taskSettledHere: number
+  createdAt: string
+  updatedAt: string
+  worktreeId: string | null
+  linkState: string | null
+  title: string
+  summary: string | null
+}
+
+const REMOTE_DISPATCH_LISTING_BY_IDS_SQL = `SELECT rd.dispatch_id, rd.task_id, rd.run_id, rd.environment_id,
+  rd.status, rd.worker_state, rd.last_failure, rd.agent, rd.progress_note, rd.progress_updated_at,
+  rd.task_settled_here, rd.created_at, rd.updated_at, rd.worktree_id,
+  link.state AS link_state,
+  t.spec AS task_spec, t.task_title, t.display_name AS task_display_name, t.result AS task_result
+  FROM remote_dispatches rd
+  LEFT JOIN tasks t ON t.id = rd.task_id
+  LEFT JOIN remote_run_links link ON link.conversation_id = rd.conversation_id
+  WHERE rd.dispatch_id IN (SELECT value FROM json_each(?))
+  ORDER BY rd.rowid DESC`
+
+type RawRemoteDispatchListingRow = {
+  dispatch_id: string
+  task_id: string
+  run_id: string
+  environment_id: string
+  status: string
+  worker_state: string | null
+  last_failure: string | null
+  agent: string | null
+  progress_note: string | null
+  progress_updated_at: string | null
+  task_settled_here: number
+  created_at: string
+  updated_at: string
+  worktree_id: string | null
+  link_state: string | null
+  task_spec: string | null
+  task_title: string | null
+  task_display_name: string | null
+  task_result: string | null
+}
+
+export function listRemoteDispatchListingByIds(
+  connection: OrchestrationDbConnection,
+  dispatchIds: readonly string[]
+): RemoteDispatchListingRow[] {
+  if (dispatchIds.length === 0) {
+    return []
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the SELECT aliases every column of RawRemoteDispatchListingRow.
+  const rows = connection.db
+    .prepare(REMOTE_DISPATCH_LISTING_BY_IDS_SQL)
+    .all(JSON.stringify(dispatchIds)) as RawRemoteDispatchListingRow[]
+  return rows.map((row) => {
+    const display = buildOrchestrationTaskDisplayMetadata({
+      spec: row.task_spec ?? '',
+      taskTitle: row.task_title,
+      displayName: row.task_display_name
+    })
+    const result = dispatchWorkerResult(row.task_result, row.last_failure)
+    return {
+      dispatchId: row.dispatch_id,
+      taskId: row.task_id,
+      runId: row.run_id,
+      environmentId: row.environment_id,
+      status: row.status,
+      workerState: row.worker_state,
+      lastFailure: row.last_failure,
+      agent: row.agent,
+      progressNote: row.progress_note,
+      progressUpdatedAt: row.progress_updated_at,
+      taskSettledHere: row.task_settled_here,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+      worktreeId: row.worktree_id,
+      linkState: row.link_state,
+      title: display.taskTitle || display.displayName || row.task_id,
+      summary: result ? workerResultSummary(result) : null
+    }
+  })
+}

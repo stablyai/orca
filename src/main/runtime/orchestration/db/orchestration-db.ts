@@ -38,6 +38,7 @@ import { installOrchestrationCacheRevisions } from './cache-revisions/orchestrat
 import { installUnreadWorkerReportDispatchesSchema } from './messages/unread-worker-report-dispatches-schema'
 import { installOpenBotRequestsSchema } from './bot-requests/bot-request-open-index'
 import { WorkerDockSourcePresence } from './worker-dock-source-presence'
+import { getRemoteDispatch } from './remote-owned/remote-dispatch-records'
 
 class OrchestrationDbCore {
   readonly crewChanges = new CrewChanges()
@@ -226,8 +227,14 @@ class OrchestrationDbCore {
       const db = this as unknown as OrchestrationDb
       const sessions = new Set<string>()
       for (const id of changed) {
-        const sessionId = db.getDispatchContextById(id)?.creator_orca_session_id
+        const local = db.getDispatchContextById(id)
+        const remote = local ? undefined : getRemoteDispatch(db, id)
+        const sessionId = local?.creator_orca_session_id ?? remote?.creator_orca_session_id
         if (sessionId) {
+          if (remote) {
+            db.workerDockSources?.rememberDispatchSource(id, sessionId)
+            db.workerDockSources?.changedDispatch(id)
+          }
           sessions.add(sessionId)
         }
       }

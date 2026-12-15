@@ -12,6 +12,10 @@ import {
 } from '../worker-terminal/worker-terminal-attention-query'
 import { listWorkerTerminalResources } from '../worker-terminal/worker-terminal-listing'
 import {
+  listRemoteDispatchListingByIds,
+  type RemoteDispatchListingRow
+} from '../remote-owned/remote-dispatch-listing'
+import {
   batchReadDispatchWorkerRows,
   batchResolveWorkerLineages,
   type BatchedDispatchWorkerRows
@@ -23,6 +27,8 @@ export type DispatchWorkerListing = {
   /** Pre-projected attention facts so raw observation payloads stay off MessagePort. */
   attentionFacts: Map<string, WorkerAttentionFacts>
   federatedDispatches: FederatedDispatchRow[]
+  /** These ids that a paired server runs as its own, absent from this Orca's worker tables. */
+  remoteDispatches: RemoteDispatchListingRow[]
   chatParties: SessionPartyRows[]
 }
 
@@ -32,15 +38,22 @@ export function readDispatchWorkerListing(
   dispatchIds: readonly string[],
   now: number
 ): DispatchWorkerListing {
+  const requested = [...new Set(dispatchIds)]
   const rows =
-    dispatchIds.length > 0
-      ? listWorkerTerminalResources.call(connection, { dispatchIds: [...dispatchIds] })
+    requested.length > 0
+      ? listWorkerTerminalResources.call(connection, { dispatchIds: requested })
       : []
+  const localIds = new Set(rows.map((row) => row.dispatchId))
+  const remoteDispatches = listRemoteDispatchListingByIds(
+    connection,
+    requested.filter((id) => !localIds.has(id))
+  )
   if (rows.length === 0) {
     return {
       rows: [],
       attentionFacts: new Map(),
       federatedDispatches: [],
+      remoteDispatches,
       chatParties: []
     }
   }
@@ -56,6 +69,7 @@ export function readDispatchWorkerListing(
       now
     ),
     federatedDispatches: listFederatedDispatchesByIds.call(connection, rowIds),
+    remoteDispatches,
     chatParties:
       chatSessionIds.length > 0 ? readSessionPartyRows.call(connection, chatSessionIds) : []
   }
