@@ -54,7 +54,14 @@ export class ProvisioningRuntime extends OrcaRuntimeService {
   }
 }
 
-export function setupLayoutOwnerRuntime(deps?: RuntimeConstructionDependencies) {
+export function setupLayoutOwnerRuntime() {
+  return createLayoutOwnerRuntime(ProvisioningRuntime)
+}
+
+function createLayoutOwnerRuntime<T extends OrcaRuntimeService>(
+  Runtime: new (...args: ConstructorParameters<typeof OrcaRuntimeService>) => T,
+  deps?: RuntimeConstructionDependencies
+) {
   let session: WorkspaceSessionState = getDefaultWorkspaceSession()
   // As the Store does: every write tells main, which merges it into the rows it holds.
   const written = new Set<(hostId: string | null) => void>()
@@ -102,7 +109,7 @@ export function setupLayoutOwnerRuntime(deps?: RuntimeConstructionDependencies) 
     })
   )
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake carries every store method a default-tab create reaches.
-  const runtime = new ProvisioningRuntime(store as never, undefined, deps)
+  const runtime = new Runtime(store as never, undefined, deps)
   Object.assign(runtime, {
     resolveTerminalWorkspaceLaunchScope: vi.fn(async () => ({
       id: WORKTREE_ID,
@@ -146,7 +153,7 @@ export function setupLayoutOwnerRuntime(deps?: RuntimeConstructionDependencies) 
 
 // A worktree with `count` terminal tabs, as `orca terminal` sees it from that worktree's directory.
 export async function setupTerminals(count: number, deps?: RuntimeConstructionDependencies) {
-  const { runtime, store } = setupLayoutOwnerRuntime(deps)
+  const { runtime, store } = createLayoutOwnerRuntime(OrcaRuntimeService, deps)
   const worktree = `id:${WORKTREE_ID}`
   const resolved = { id: WORKTREE_ID, repoId: 'repo-1', path: '/workspace', connectionId: null }
   Object.assign(store, {

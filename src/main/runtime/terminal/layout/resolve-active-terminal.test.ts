@@ -1,6 +1,10 @@
 import { expect, it } from 'vitest'
 import { shownTerminalHandle } from '../../session-lifecycle/projection/mobile-terminal-ready-pty'
-import { setupTerminals, WORKTREE_ID } from './orca-runtime-layout-owner-start-fixture'
+import {
+  setupLayoutOwnerRuntime,
+  setupTerminals,
+  WORKTREE_ID
+} from './orca-runtime-layout-owner-start-fixture'
 
 const worktree = `id:${WORKTREE_ID}`
 
@@ -25,10 +29,11 @@ it('still refuses to guess an identity among several terminals', async () => {
 })
 
 it('keeps the shown split when its focused pane duplicates an earlier live PTY', async () => {
-  const { runtime, terminals } = await setupTerminals(2)
-  const shown = terminals[1]!
+  const { runtime } = setupLayoutOwnerRuntime()
+  const first = await runtime.createTerminal(worktree)
+  const shown = await runtime.createTerminal(worktree)
   const host = runtime.projectionHost()
-  const group = { id: 'group', activeTabId: shown.tabId!, tabOrder: terminals.map((t) => t.tabId!) }
+  const group = { id: 'group', activeTabId: shown.tabId!, tabOrder: [first.tabId!, shown.tabId!] }
   const handle = shownTerminalHandle(
     {
       worktree: WORKTREE_ID,
@@ -41,7 +46,7 @@ it('keeps the shown split when its focused pane duplicates an earlier live PTY',
       tabs: ['other', 'first', 'focused'].map((id) => ({
         type: 'terminal',
         title: 'Split',
-        parentTabId: id === 'other' ? terminals[0]!.tabId! : shown.tabId!,
+        parentTabId: id === 'other' ? first.tabId! : shown.tabId!,
         id,
         leafId: id,
         isActive: id === 'focused'
