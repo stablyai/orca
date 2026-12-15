@@ -32,6 +32,7 @@ import {
   type PluginHistoryWorkspace
 } from './plugin-agent-history'
 import type { PluginAgentStatusRow } from './plugin-workspace-projection'
+import { resolveLocalAiVaultScanRoots } from '../../../ai-vault/discovery/ai-vault-scan-roots'
 
 const worktreeShowAnswer = lazyZodSchema(() =>
   z.object({
@@ -133,6 +134,36 @@ export const PLUGIN_AGENT_HISTORY_HANDLERS = {
         .map(({ session, workspaceId }) => publicSession(session, workspaceId, running)),
       truncated: matching.length > limit || history.depthReached
     }
+  }),
+  'history.listScanRoots': bind(PLUGIN_HOST_API['history.listScanRoots'], async () => {
+    const { roots, wslConfirmed } = await resolveLocalAiVaultScanRoots()
+    type AgentRoot = { agent: string; kind: 'sessions' | 'database'; paths: string[] }
+    const byAgent = new Map<string, AgentRoot>()
+    const add = (agent: string, kind: 'sessions' | 'database', paths: readonly string[]) => {
+      if (paths.length === 0) {
+        return
+      }
+      const entry = byAgent.get(agent) ?? { agent, kind, paths: [] }
+      for (const path of paths) {
+        if (!entry.paths.includes(path)) {
+          entry.paths.push(path)
+        }
+      }
+      byAgent.set(agent, entry)
+    }
+    add('claude', 'sessions', roots.claudeProfileProjectsDirs ?? [])
+    add('codex', 'sessions', roots.additionalCodexSessionsDirs ?? [])
+    add('opencode', 'sessions', roots.opencodeAccountDataDirs ?? [])
+    add('devin', 'sessions', roots.devinAccountCliDirs ?? [])
+    add('antigravity', 'database', [
+      ...(roots.antigravityChatBrainDir ? [roots.antigravityChatBrainDir] : []),
+      ...(roots.antigravitySessionSlotsDirs ?? [])
+    ])
+    add('antigravity', 'sessions', roots.wslHomeDirs ?? [])
+    if (roots.orcaJournalDbPath) {
+      add('antigravity', 'database', [roots.orcaJournalDbPath])
+    }
+    return { roots: [...byAgent.values()], wslConfirmed }
   })
 } satisfies Record<string, BoundPluginHostMethod>
 

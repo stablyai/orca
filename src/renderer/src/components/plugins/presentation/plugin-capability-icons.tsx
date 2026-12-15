@@ -38,7 +38,8 @@ const CAPABILITY_ICONS: Record<string, LucideIcon> = {
   'appearance:write': Palette,
   'automation:read': Workflow,
   'automation:write': Workflow,
-  'history:read': History
+  'history:read': History,
+  'history:paths': FolderOpen
 }
 
 export const PLUGIN_EDITOR_ICON = FilePen
@@ -61,6 +62,7 @@ const AREA_OF: Record<string, PluginAccessArea | 'appearance' | 'notifications' 
   'automation:read': 'automations',
   'automation:write': 'automations',
   'history:read': 'history',
+  'history:paths': 'history',
   'appearance:write': 'appearance',
   'notifications:show': 'notifications',
   'storage:own': 'data',
