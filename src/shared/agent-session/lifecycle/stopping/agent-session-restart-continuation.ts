@@ -25,6 +25,15 @@ export function isRestartContinuationInstruction(text: string): boolean {
   )
 }
 
+/** Also a stored outline row's copy, which keeps only its first 320 characters. */
+export function isClippedRestartContinuationInstruction(text: string): boolean {
+  return (
+    isRestartContinuationInstruction(text) ||
+    (text.length >= 300 &&
+      RESTART_CONTINUATION_INSTRUCTIONS.some((instruction) => instruction.startsWith(text)))
+  )
+}
+
 /** Claude Code records an aborted permission callback as the user rejecting the tool. */
 const CLAUDE_RESTART_QUESTION_GUIDANCE =
   "Your question to the user was still waiting for an answer when Orca stopped. A tool result saying the user doesn't want to proceed came from that shutdown, not from the user. Treat the question as unanswered and ask it again if you still need the answer."
