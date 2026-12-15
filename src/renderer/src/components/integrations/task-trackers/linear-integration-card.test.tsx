@@ -268,8 +268,37 @@ it('reads and writes the picked server instead of the local default host across 
   expect(localJiraDisconnect).not.toHaveBeenCalled()
 })
 
-it('shows the Host menu in Getting started only when a server is saved and omits it when Settings owns the scope', () => {
+it('shows the Host menu in Getting started only when a server is saved, reflects picked-host tasks in Step 2, and omits the menu when Settings owns the scope', async () => {
   seedRemoteEnvironment()
+  hostCall.mockImplementation(async ({ method }: HostCall) => {
+    if (method === 'settings.get') {
+      return { ok: true, result: { settings: { hostSettingWrites: ['linear', 'jira'] } } }
+    }
+    if (method === 'preflight.check') {
+      return {
+        ok: true,
+        result: {
+          git: { installed: true },
+          gh: { installed: true, authenticated: true },
+          glab: { installed: false, authenticated: false },
+          bitbucket: { configured: false, authenticated: false },
+          azureDevOps: { configured: false, authenticated: false },
+          gitea: { configured: false, authenticated: false }
+        }
+      }
+    }
+    if (method === 'linear.status') {
+      return {
+        ok: true,
+        result: { connected: true, viewer: pickedLinear, workspaces: [pickedLinear] }
+      }
+    }
+    if (method === 'jira.status') {
+      return { ok: true, result: { connected: false, viewer: null } }
+    }
+    return { ok: true, result: { configured: false, source: 'none', account: null } }
+  })
+
   const { rerender } = render(
     <TooltipProvider>
       <ConnectIntegrationsList />
@@ -285,6 +314,8 @@ it('shows the Host menu in Getting started only when a server is saved and omits
     </TooltipProvider>
   )
   expect(screen.queryByRole('combobox', { name: 'Host' })).toBeNull()
+  await screen.findByText((_, el) => el?.textContent === 'Linear and GitHub connected for tasks')
+  expect(hostCall.mock.calls.filter(([c]) => c.method === 'linear.status')).toHaveLength(1)
 
   act(() => useAppStore.setState({ runtimeEnvironments: [] }))
   rerender(

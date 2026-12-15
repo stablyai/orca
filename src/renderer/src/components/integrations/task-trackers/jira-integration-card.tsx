@@ -46,9 +46,12 @@ type JiraCardConnection = IntegrationCardConnection<
 
 /** `hostScope`: the host the Settings Host menu names owns the card; without it, the default host does. */
 export function JiraIntegrationCard({
-  hostScope
+  hostScope,
+  pickedConnection
 }: {
   hostScope?: SettingsHostScope
+  /** Shared picked-host connection from a parent list so status reads are not duplicated. */
+  pickedConnection?: JiraCardConnection
 }): React.JSX.Element {
   const settings = useAppStoreKey('settings')
   const defaultHost = defaultScopeHost(settings)
@@ -57,8 +60,14 @@ export function JiraIntegrationCard({
   // changes it exactly as before; only another host needs its own reads and writes.
   const pickedIsDefault = !picked || (hostScope.available && isSameHost(picked, defaultHost))
   const ofDefault = useDefaultHostJiraConnection()
-  const ofPicked = usePickedHostJiraConnection(pickedIsDefault ? NO_PICKED_HOST : hostScope)
-  return <JiraIntegrationCardView connection={pickedIsDefault ? ofDefault : ofPicked} />
+  const ofPicked = usePickedHostJiraConnection(
+    pickedIsDefault || pickedConnection ? NO_PICKED_HOST : hostScope
+  )
+  return (
+    <JiraIntegrationCardView
+      connection={pickedIsDefault ? ofDefault : (pickedConnection ?? ofPicked)}
+    />
+  )
 }
 
 function useDefaultHostJiraConnection(): JiraCardConnection {

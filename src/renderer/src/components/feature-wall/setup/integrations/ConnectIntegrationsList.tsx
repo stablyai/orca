@@ -16,7 +16,14 @@ import {
 } from '@/components/integrations/source-control/source-control-preflight-card-status'
 import { JiraIntegrationCard } from '@/components/integrations/task-trackers/jira-integration-card'
 import { LinearIntegrationCard } from '@/components/integrations/task-trackers/linear-integration-card'
-import { isSameHost } from '@/components/integrations/task-trackers/integration-card-connection'
+import {
+  isSameHost,
+  NO_PICKED_HOST
+} from '@/components/integrations/task-trackers/integration-card-connection'
+import {
+  usePickedHostJiraConnection,
+  usePickedHostLinearConnection
+} from '@/components/integrations/task-trackers/task-tracker-host-adapters'
 import {
   IntegrationCardGroup,
   IntegrationCardPresentationProvider
@@ -41,10 +48,14 @@ import {
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 
+type TrackerConnectionState = { connected: boolean; checking: boolean }
+
 function statusForHostScope(
   defaultStatus: IntegrationConnectionStatus,
   pickedPreflight: PreflightCardStatuses | undefined,
-  pickedIsDefault: boolean
+  pickedIsDefault: boolean,
+  pickedLinear: TrackerConnectionState,
+  pickedJira: TrackerConnectionState
 ): Pick<
   IntegrationConnectionStatus,
   | 'reviewConnected'
@@ -81,22 +92,28 @@ function statusForHostScope(
                 ? 'Gitea'
                 : null
     : defaultStatus.reviewProviderName
+  const linearConnected = pickedIsDefault
+    ? defaultStatus.taskSourceNames.includes('Linear')
+    : !pickedLinear.checking && pickedLinear.connected
+  const jiraConnected = pickedIsDefault
+    ? defaultStatus.taskSourceNames.includes('Jira')
+    : !pickedJira.checking && pickedJira.connected
+  const trackerProviderName = linearConnected ? 'Linear' : jiraConnected ? 'Jira' : null
+  const trackerChecking = pickedIsDefault
+    ? defaultStatus.trackerChecking
+    : trackerProviderName === null && (pickedLinear.checking || pickedJira.checking)
   return {
     reviewConnected: pickedPreflight ? reviewProviderName !== null : defaultStatus.reviewConnected,
     reviewProviderName,
     codeHostTaskProviderName: gh ? 'GitHub' : glab ? 'GitLab' : null,
-    trackerProviderName: pickedIsDefault ? defaultStatus.trackerProviderName : null,
+    trackerProviderName,
     taskSourceNames: [
-      ...(pickedIsDefault && defaultStatus.taskSourceNames.includes('Linear')
-        ? (['Linear'] as const)
-        : []),
-      ...(pickedIsDefault && defaultStatus.taskSourceNames.includes('Jira')
-        ? (['Jira'] as const)
-        : []),
+      ...(linearConnected ? (['Linear'] as const) : []),
+      ...(jiraConnected ? (['Jira'] as const) : []),
       ...(gh ? (['GitHub'] as const) : []),
       ...(glab ? (['GitLab'] as const) : [])
     ],
-    trackerChecking: pickedIsDefault ? defaultStatus.trackerChecking : false
+    trackerChecking
   }
 }
 
@@ -170,7 +187,17 @@ export function ConnectIntegrationsList({
   const defaultStatus = useIntegrationConnectionStatus()
   const pickedIsDefault =
     isWebClient || (activeHostScope.available && isSameHost(activeHostScope.target, defaultHost))
-  const status = statusForHostScope(defaultStatus, pickedPreflight, pickedIsDefault)
+  const pickedLinear = usePickedHostLinearConnection(
+    pickedIsDefault ? NO_PICKED_HOST : activeHostScope
+  )
+  const pickedJira = usePickedHostJiraConnection(pickedIsDefault ? NO_PICKED_HOST : activeHostScope)
+  const status = statusForHostScope(
+    defaultStatus,
+    pickedPreflight,
+    pickedIsDefault,
+    pickedLinear,
+    pickedJira
+  )
   const [reviewReopened, setReviewReopened] = useState(false)
 
   const flow = deriveIntegrationFlowState({
@@ -286,8 +313,14 @@ export function ConnectIntegrationsList({
           }
         >
           <IntegrationCardGroup>
-            <LinearIntegrationCard hostScope={activeHostScope} />
-            <JiraIntegrationCard hostScope={activeHostScope} />
+            <LinearIntegrationCard
+              hostScope={activeHostScope}
+              pickedConnection={pickedIsDefault ? undefined : pickedLinear}
+            />
+            <JiraIntegrationCard
+              hostScope={activeHostScope}
+              pickedConnection={pickedIsDefault ? undefined : pickedJira}
+            />
           </IntegrationCardGroup>
           <p className="px-1 pt-0.5 text-[12px] leading-snug text-muted-foreground">
             {t(

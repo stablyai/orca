@@ -47,9 +47,12 @@ type LinearCardConnection = IntegrationCardConnection<
 
 /** `hostScope`: the host the Settings Host menu names owns the card; without it, the default host does. */
 export function LinearIntegrationCard({
-  hostScope
+  hostScope,
+  pickedConnection
 }: {
   hostScope?: SettingsHostScope
+  /** Shared picked-host connection from a parent list so status reads are not duplicated. */
+  pickedConnection?: LinearCardConnection
 }): React.JSX.Element {
   const settings = useAppStoreKey('settings')
   const defaultHost = defaultScopeHost(settings)
@@ -58,9 +61,15 @@ export function LinearIntegrationCard({
   // changes it exactly as before; only another host needs its own reads and writes.
   const pickedIsDefault = !picked || (hostScope.available && isSameHost(picked, defaultHost))
   const ofDefault = useDefaultHostLinearConnection()
-  const ofPicked = usePickedHostLinearConnection(pickedIsDefault ? NO_PICKED_HOST : hostScope)
+  const ofPicked = usePickedHostLinearConnection(
+    pickedIsDefault || pickedConnection ? NO_PICKED_HOST : hostScope
+  )
   // One view for both owners: crossing between them must not remount the card's other rows.
-  return <LinearIntegrationCardView connection={pickedIsDefault ? ofDefault : ofPicked} />
+  return (
+    <LinearIntegrationCardView
+      connection={pickedIsDefault ? ofDefault : (pickedConnection ?? ofPicked)}
+    />
+  )
 }
 
 function useDefaultHostLinearConnection(): LinearCardConnection {
