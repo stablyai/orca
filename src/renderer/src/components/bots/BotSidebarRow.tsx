@@ -20,6 +20,7 @@ import { BotBatchContextMenuContent } from './BotBatchContextMenu'
 import { BotSidebarRowMenuContent } from './BotRowContextMenu'
 import type { BotSidebarRowSelection, BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
 import type { UsageLimitStopBadgeTip } from './BotUsageLimitMark'
+import { BOT_NAME_MAX_LENGTH } from '../../../../shared/bot-types'
 
 export type { BotSidebarRowSelection }
 
@@ -242,6 +243,7 @@ export function BotSidebarRow({
                       dimReadTitle={!isWindowMarker}
                       className="text-[13px] leading-5"
                       editingClassName="flex-1"
+                      maxLength={BOT_NAME_MAX_LENGTH}
                       onEditingChange={(editing) => {
                         setRenaming(editing)
                         if (editing) {
