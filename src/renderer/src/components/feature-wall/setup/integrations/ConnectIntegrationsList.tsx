@@ -178,12 +178,12 @@ export function ConnectIntegrationsList({
     providedHostScope === undefined &&
     !isWebClient &&
     shouldShowSettingsHostScopePicker(activeHostScope, runtimeEnvironments)
-  const reviewHostScope = isWebClient ? undefined : activeHostScope
-  const usesStorePreflight = useIntegrationProviderStatusRefresh(activeHostScope, reviewHostScope)
+  const cardHostScope = isWebClient ? undefined : activeHostScope
+  const usesStorePreflight = useIntegrationProviderStatusRefresh(activeHostScope, cardHostScope)
   const pickedPreflight = usePickedPreflightCardStatuses(
-    usesStorePreflight ? undefined : reviewHostScope
+    usesStorePreflight ? undefined : cardHostScope
   )
-  const reviewCardProps = { hostScope: reviewHostScope, pickedPreflight }
+  const reviewCardProps = { hostScope: cardHostScope, pickedPreflight }
   const defaultStatus = useIntegrationConnectionStatus()
   const pickedIsDefault =
     isWebClient || (activeHostScope.available && isSameHost(activeHostScope.target, defaultHost))
@@ -314,11 +314,11 @@ export function ConnectIntegrationsList({
         >
           <IntegrationCardGroup>
             <LinearIntegrationCard
-              hostScope={activeHostScope}
+              hostScope={cardHostScope}
               pickedConnection={pickedIsDefault ? undefined : pickedLinear}
             />
             <JiraIntegrationCard
-              hostScope={activeHostScope}
+              hostScope={cardHostScope}
               pickedConnection={pickedIsDefault ? undefined : pickedJira}
             />
           </IntegrationCardGroup>
