@@ -66,14 +66,26 @@ function measureResumeReads(modelCount: number) {
   const afterMovedEfforts = effortProxy.reads()
 
   expect(AGY_CONVERSATION_BACKEND.offeredResumeModel?.(cursor, response)).toBe('family-0-high')
+  const concreteReused =
+    optionsProxy.reads() === afterMovedOptions &&
+    availableProxy.reads() === afterMovedAvailable &&
+    effortProxy.reads() === afterMovedEfforts
+
+  // Active bare selector caches its startup concrete lookup across both resume guards too.
+  const bareCursor = '{"v":1,"auth":"agy-login","model":"family-0","mcp":[]}'
+  expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(bareCursor, response)).toBe(false)
+  const afterBareMovedOptions = optionsProxy.reads()
+  const afterBareMovedAvailable = availableProxy.reads()
+  expect(AGY_CONVERSATION_BACKEND.offeredResumeModel?.(bareCursor, response)).toBe('family-0-high')
+  const bareReused =
+    optionsProxy.reads() === afterBareMovedOptions &&
+    availableProxy.reads() === afterBareMovedAvailable
+
   return {
-    optionReads: optionsProxy.reads(),
-    availableReads: availableProxy.reads(),
-    effortReads: effortProxy.reads(),
-    reusedOnSecondCall:
-      optionsProxy.reads() === afterMovedOptions &&
-      availableProxy.reads() === afterMovedAvailable &&
-      effortProxy.reads() === afterMovedEfforts
+    optionReads: afterMovedOptions,
+    availableReads: afterMovedAvailable,
+    effortReads: afterMovedEfforts,
+    reusedOnSecondCall: concreteReused && bareReused
   }
 }
 

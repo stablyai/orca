@@ -815,7 +815,38 @@ it('preserves active bare family, grouped alias, overlapping prefix, and colon-e
   const colonCursor = AGY_CONVERSATION_BACKEND.record({}, colonEffortDual)
   expect(colonCursor).toBe('{"v":1,"auth":"agy-login","model":"foo:custom:high","mcp":[]}')
   expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(colonCursor, colonEffortDual)).toBe(false)
-  expect(AGY_CONVERSATION_BACKEND.offeredResumeModel?.(colonCursor, colonEffortDual)).toBe(
-    'foo:custom:high'
+  const colonResumed = await resumeHandshake(colonCursor, colonEffortDual)
+  expect(colonResumed.writes).toEqual([])
+  expect(colonResumed.result.resumeCursor).toBe(colonCursor)
+
+  const leadingDelimDual = {
+    models: {
+      currentModelId: ':foo:high',
+      availableModels: [{ modelId: ':foo:high', name: 'Leading Colon' }]
+    },
+    configOptions: [
+      {
+        id: 'model',
+        category: 'model' as const,
+        name: 'Model',
+        type: 'select' as const,
+        currentValue: ':foo',
+        options: [{ value: ':foo', name: 'Leading Colon' }]
+      },
+      {
+        id: 'thought_level',
+        category: 'thought_level' as const,
+        name: 'Thought Level',
+        type: 'select' as const,
+        currentValue: 'high',
+        options: [{ value: 'high', name: 'High' }]
+      }
+    ]
+  }
+  const leadingCursor = AGY_CONVERSATION_BACKEND.record({}, leadingDelimDual)
+  expect(leadingCursor).toBe('{"v":1,"auth":"agy-login","model":":foo:high","mcp":[]}')
+  expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(leadingCursor, leadingDelimDual)).toBe(false)
+  expect(AGY_CONVERSATION_BACKEND.offeredResumeModel?.(leadingCursor, leadingDelimDual)).toBe(
+    ':foo:high'
   )
 })

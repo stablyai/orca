@@ -124,14 +124,14 @@ function collectAnchoredVariants(
   concrete: Set<string>,
   expanded: Set<string>
 ): void {
-  for (let i = id.indexOf(':'); i > 0; i = id.indexOf(':', i + 1)) {
+  for (let i = id.indexOf(':', 1); i > 0; i = id.indexOf(':', i + 1)) {
     const fam = id.slice(0, i)
     if (cfg.has(fam) && efforts.has(id.slice(i + 1))) {
       concrete.add(id)
       expanded.add(fam)
     }
   }
-  for (let i = id.indexOf('-'); i > 0; i = id.indexOf('-', i + 1)) {
+  for (let i = id.indexOf('-', 1); i > 0; i = id.indexOf('-', i + 1)) {
     const fam = id.slice(0, i)
     const suf = id.slice(i + 1)
     if (cfg.has(fam) && !avail.has(fam) && efforts.has(suf) && !avail.has(`${fam}:${suf}`)) {
@@ -192,7 +192,7 @@ function resolveOfferedModel(model: string, inv: ResumeInventory, response: AgyR
   if (!inv.expanded.has(model) || inv.current !== model) {
     return undefined
   }
-  inv.startup ??= startupCursorModel(response) ?? null
+  inv.startup = inv.startup !== undefined ? inv.startup : (startupCursorModel(response) ?? null)
   return inv.startup ?? undefined
 }
 
