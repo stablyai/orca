@@ -1,0 +1,225 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import type { AgentPaneChange } from '../agent-hooks/observations/agent-transition-detector'
+import type { AgentStatusIpcPayload } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import type { AgentSessionExecutionLocation } from '../../shared/agent-session/lifecycle/agent-session-record'
+import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import { chatPaneKey, type ConversationChat } from './external-conversation-chat'
+import { DeliveryReceipts } from './external-conversation-delivery-receipts'
+import type { ConversationEvent } from './external-conversation-events'
+import type { ExternalConversationHost } from './external-conversation-host'
+import type { ExternalConversationLinkStore } from './external-conversation-link-index'
+import { ExternalConversationSeam } from './external-conversation-seam'
+
+const SESSION_ID = 'next-prompt-chat-1'
+const PANE_KEY = chatPaneKey(SESSION_ID)
+const FOLDER_ID = 'next-prompt-home-1'
+const THREAD = { source: 'telegram' as const, externalId: '900001:dm' }
+const SCOPE: AgentSessionExecutionLocation = {
+  executionHostId: LOCAL_EXECUTION_HOST_ID,
+  wslDistro: null,
+  workspaceId: folderWorkspaceKey(FOLDER_ID),
+  workspaceKind: 'folder'
+}
+
+type PromptRaised = {
+  type: 'prompt'
+  prompt: {
+    scope: AgentSessionExecutionLocation
+    sessionId: string
+    promptId: string
+    raisedAt: number
+  }
+}
+
+function approval(itemId: string): AgentJournalRenderItem {
+  return {
+    itemId,
+    revision: 1,
+    sequence: 2,
+    observedAt: 2,
+    body: {
+      kind: 'approval',
+      toolName: 'Bash',
+      displayName: 'Bash',
+      title: 'Run command',
+      detail: null,
+      options: [
+        { id: 'allow', label: 'Allow' },
+        { id: 'deny', label: 'Deny' }
+      ],
+      resolution: { state: 'pending', selectedOptionId: null, resolvedBy: null, resolvedAt: null }
+    }
+  }
+}
+
+const OPENER: AgentJournalRenderItem = {
+  itemId: 'opener-1',
+  revision: 1,
+  sequence: 1,
+  observedAt: 1,
+  body: {
+    kind: 'message',
+    role: 'user',
+    origin: 'connector',
+    connectorConversation: THREAD,
+    blocks: [{ type: 'text', text: 'tidy both folders' }]
+  }
+}
+
+function rig() {
+  const db = new OrchestrationDb(':memory:')
+  const link: ExternalConversationLink = {
+    ...THREAD,
+    sessionId: SESSION_ID,
+    agent: 'claude',
+    paneKey: PANE_KEY,
+    bot: { kind: 'bot', botId: 'bot-1' },
+    place: 'Telegram DM',
+    createdAt: 100
+  }
+  const folder = { id: FOLDER_ID, externalConversations: [link] }
+  const store: ExternalConversationLinkStore = {
+    getWorktreeMeta: () => undefined,
+    setWorktreeMeta: () => {},
+    getRepos: () => [],
+    getAllWorktreeMeta: () => ({}),
+    getFolderWorkspaces: () => [folder],
+    getFolderWorkspace: (id) => (id === FOLDER_ID ? folder : undefined),
+    updateFolderWorkspace: () => {}
+  }
+  let row: AgentStatusIpcPayload | null = null
+  let prompts: AgentJournalRenderItem[] = []
+  const paneListeners = new Set<(change: AgentPaneChange) => void>()
+  const raised = new Set<(event: PromptRaised) => void>()
+  const setRow = (state: 'working' | 'blocked') => {
+    row = {
+      paneKey: PANE_KEY,
+      state,
+      prompt: '',
+      connectionId: null,
+      receivedAt: 1_000,
+      stateStartedAt: 1_000,
+      structuredHost: 'owned'
+    }
+    for (const listener of paneListeners) {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ConversationEvents reads only paneKey.
+      listener({ paneKey: PANE_KEY } as AgentPaneChange)
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test chat host implements only what the seam calls.
+  const chat = {
+    deps: { store: { getConversation: () => ({ currentFence: 1 }) } },
+    publishedWork: () => ({
+      working: row?.state === 'working',
+      activeTurnOpener: OPENER,
+      actionablePrompts: prompts
+    }),
+    currentWork: async () => ({ actionablePrompts: () => prompts }),
+    respondToPrompt: async (_caller: unknown, input: { itemId: string }) => {
+      prompts = prompts.filter(({ itemId }) => itemId !== input.itemId)
+      return { ok: true as const, value: {} }
+    },
+    subscribeTurnCompletions: (subscriber: { emit: (event: PromptRaised) => void }) => {
+      raised.add(subscriber.emit)
+      return () => raised.delete(subscriber.emit)
+    },
+    journalReads: async () => ({ item: async () => null })
+  } as unknown as ConversationChat
+  const host: ExternalConversationHost = {
+    chat: { current: () => chat, ensure: async () => chat, onChanged: () => () => {} },
+    bots: {
+      refusal: () => null,
+      open: async () => ({ worktreeId: SCOPE.workspaceId, sessionId: SESSION_ID, agent: 'claude' }),
+      workLinks: async () => []
+    }
+  }
+  const seam = new ExternalConversationSeam({
+    store,
+    receipts: new DeliveryReceipts(() => db),
+    onWorkspaceRemoved: () => () => {},
+    readHookRow: (paneKey) => (paneKey === PANE_KEY ? row : null),
+    onAgentPaneChange: (listener) => {
+      paneListeners.add(listener)
+      return () => paneListeners.delete(listener)
+    },
+    promptsAudience: () => true
+  })
+  const events: ConversationEvent[] = []
+  seam.watch(host, (event) => {
+    if (event.kind !== 'snapshot') {
+      events.push(event)
+    }
+  })
+  return {
+    seam,
+    host,
+    setRow,
+    setPrompts: (next: AgentJournalRenderItem[]) => {
+      prompts = next
+    },
+    // The chat's feed tells of each prompt it raised (after its attention hold).
+    raise: (promptId: string) => {
+      for (const emit of raised) {
+        emit({
+          type: 'prompt',
+          prompt: { scope: SCOPE, sessionId: SESSION_ID, promptId, raisedAt: 1_000 }
+        })
+      }
+    },
+    shown: () =>
+      events.flatMap((event) =>
+        event.kind === 'prompt'
+          ? [`${event.prompt.promptId}${event.answered ? ' answered' : ''}`]
+          : []
+      ),
+    cleanup: () => {
+      seam.dispose('connectors_disabled')
+      db.close()
+    }
+  }
+}
+
+let active: ReturnType<typeof rig> | null = null
+afterEach(() => {
+  active?.cleanup()
+  active = null
+})
+
+describe('two prompts raised at once', () => {
+  it('shows the first once, then the second after the first is answered', async () => {
+    const r = (active = rig())
+    await r.seam.send(r.host, THREAD, 'delivery-1', { text: 'tidy both folders' })
+    r.setRow('working')
+    r.setPrompts([approval('approval-1'), approval('approval-2')])
+    r.setRow('blocked')
+    r.raise('approval-1')
+    r.raise('approval-2')
+    expect(r.shown()).toEqual(['approval-1'])
+
+    expect((await r.seam.answer(r.host, THREAD, 'approval-1', 'allow')).outcome).toBe('accepted')
+    r.setRow('blocked')
+    expect(r.shown()).toEqual(['approval-1', 'approval-2'])
+
+    expect((await r.seam.answer(r.host, THREAD, 'approval-2', 'allow')).outcome).toBe('accepted')
+    r.setRow('working')
+    expect(r.shown()).toEqual(['approval-1', 'approval-2'])
+  })
+
+  it('tells the first answered in Orca before showing the second', async () => {
+    const r = (active = rig())
+    await r.seam.send(r.host, THREAD, 'delivery-1', { text: 'tidy both folders' })
+    r.setRow('working')
+    r.setPrompts([approval('approval-1'), approval('approval-2')])
+    r.setRow('blocked')
+    r.raise('approval-1')
+    r.raise('approval-2')
+
+    r.setPrompts([approval('approval-2')])
+    r.setRow('blocked')
+    await expect.poll(() => r.shown()).toEqual(['approval-1', 'approval-1 answered', 'approval-2'])
+  })
+})

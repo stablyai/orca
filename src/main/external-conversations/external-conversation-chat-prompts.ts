@@ -219,6 +219,10 @@ export async function answerChatPrompt(
 export function chatPromptFacts(chats: ConversationChatHost | undefined) {
   return {
     pendingPrompt: (link: ExternalConversationLink) => pendingChatPrompt(currentChat(chats), link),
+    pendingPromptIds: (sessionId: string) =>
+      currentChat(chats)
+        ?.publishedWork(sessionId)
+        ?.actionablePrompts.map(({ itemId }) => itemId) ?? [],
     turnOpener: (sessionId: string) =>
       currentChat(chats)?.publishedWork(sessionId)?.activeTurnOpener ?? null,
     turnStartedAt: (sessionId: string) => {

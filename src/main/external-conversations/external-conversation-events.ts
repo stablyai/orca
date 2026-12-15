@@ -17,7 +17,7 @@ import type {
 import type { ConnectorWorkLink } from '../../shared/connector-work-link-contract'
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { liveLinkAgent, type ChatNews } from './external-conversation-chat'
-import { ChatTurns, conversationWorking } from './external-conversation-chat-turns'
+import { ChatTurns } from './external-conversation-chat-turns'
 import {
   allLinks,
   findLinkForPane,
@@ -107,6 +107,8 @@ export type ConversationEventsDeps = {
   readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
   onAgentPaneChange: (listener: (change: AgentPaneChange) => void) => () => void
   pendingPrompt: (link: ExternalConversationLink) => PendingPrompt | null
+  /** The chat's pending prompts' ids, `pendingPrompt`'s first. */
+  pendingPromptIds?: (sessionId: string) => readonly string[]
   /** A shown prompt's standing in the chat's journal; `unknown` when the chat can't tell now. */
   promptStanding: (
     link: ExternalConversationLink,
@@ -153,12 +155,7 @@ export type ConversationEventsDeps = {
 export class ConversationEvents {
   private readonly listeners = new Set<ConversationWatchListener>()
   private readonly chats: ChatTurns
-  private readonly answered = new AnsweredPrompts({
-    working: (paneKey) =>
-      this.linkedFor(paneKey) !== null && conversationWorking(this.deps.readHookRow(paneKey)),
-    emit: (event) => this.emit(event),
-    resolvedPrompt: (sessionId, itemId) => this.deps.resolvedPrompt?.(sessionId, itemId) ?? null
-  })
+  private readonly answered: AnsweredPrompts
   // What each told turn is doing, from its status row's tool.
   private readonly activity: ConversationTurnActivity
   // Outlives a watch, so a reconnect never withdraws a prompt the chat still holds.
@@ -166,6 +163,11 @@ export class ConversationEvents {
   private release: (() => void) | null = null
 
   constructor(private readonly deps: ConversationEventsDeps) {
+    this.answered = new AnsweredPrompts({
+      ...deps,
+      news: (news) => this.chats.news(news),
+      emit: (event) => this.emit(event)
+    })
     this.activity = new ConversationTurnActivity({
       ...deps,
       emit: (event) => this.emit(event),
@@ -175,7 +177,8 @@ export class ConversationEvents {
     this.chats = new ChatTurns({
       ...deps,
       linkedFor: (paneKey) => this.linkedFor(paneKey),
-      emit: (event) => this.emit(event),
+      // Each raised prompt brings prompt news; its conversation is shown the first until it is answered.
+      emit: (event) => this.answered.repeats(event) || this.emit(event),
       keepAdoptedTurn: ({ link, workspace }, adoptedTurn) => {
         try {
           writeLinkFact(deps.store, link, { adoptedTurn }, workspace)
