@@ -7,28 +7,35 @@ import {
   rankNativeChatRoomMembers
 } from '../../../../../../src/shared/native-chat/input/native-chat-room-mentions'
 import {
+  botClientMentionToken,
   botMentionChatsMatching,
   botMentionToken
 } from '../../../../../../src/shared/bots/bot-mention-context'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MENU_ROWS_PER_GROUP } from './mobile-native-chat-composer-menu'
+import {
+  recordMobileNativeChatRecentMention,
+  useMobileNativeChatRecentMentions
+} from './mobile-native-chat-recent-mentions'
 import type { ComposerMenuRow, MentionBotRow } from './MobileNativeChatComposerMenu'
 import type { MentionBot, MentionBots } from './use-mobile-native-chat-mention-bots'
 
 /** A bot's chats open under the `@` typed at `triggerKey`, found by `query`. */
-type Drill = { botId: string; triggerKey: string; query: string }
+type Drill = { botKey: string; triggerKey: string; query: string }
 type BotRow = Extract<ComposerMenuRow, { kind: 'bot' }>
 type Mention = Extract<ComposerAutocomplete, { mode: 'mention' }>
 
 export function useMobileNativeChatMentionBotMenu(bots: MentionBots | undefined) {
   const t = useMobileTranslation()
+  const recent = useMobileNativeChatRecentMentions()
   const [drill, setDrill] = useState<Drill | null>(null)
   const members = useMemo(
     () =>
       bots?.bots.map((bot) => ({
         name: bot.name,
-        key: bot.id,
+        key: bot.key,
+        recentKey: bot.key,
         ...(bot.purpose ? { detail: bot.purpose } : {}),
         ...(bot.paused ? { unavailable: 'paused' } : {})
       })) ?? [],
@@ -61,56 +68,71 @@ export function useMobileNativeChatMentionBotMenu(bots: MentionBots | undefined)
           ...chatRows(bots, open, mention.query.slice(drill.query.length), t)
         ]
       }
-      const byId = new Map(bots.bots.map((bot) => [bot.id, bot]))
-      const botRows = rankNativeChatRoomMembers(members, mention.query)
-        .matches.slice(0, MENU_ROWS_PER_GROUP)
-        .flatMap((match): MentionBotRow[] => {
-          const bot = byId.get(match.value)
-          return bot
-            ? [{ kind: 'bot', id: `bot:${bot.id}`, bot, chats: bots.chatPicks && !bot.paused }]
-            : []
-        })
+      const byKey = new Map(bots.bots.map((bot) => [bot.key, bot]))
+      const ranked = rankNativeChatRoomMembers(members, mention.query, recent)
+      const botRows = ranked.matches.flatMap((match, index): MentionBotRow[] => {
+        const bot = byKey.get(match.value)
+        return bot
+          ? [
+              {
+                kind: 'bot',
+                id: `bot:${bot.key}`,
+                bot,
+                chats: bots.chatPicks && !bot.paused && !bot.server && !bot.client,
+                section: ranked.recentCount > 0 && index < ranked.recentCount ? 'recent' : 'bots'
+              }
+            ]
+          : []
+      })
       return [...botRows, ...files]
     },
-    [bots, drill, members, t]
+    [bots, drill, members, recent, t]
   )
 
   const openChats = (row: BotRow, mention: Mention | null): void => {
-    if (mention) {
-      setDrill({ botId: row.bot.id, triggerKey: mention.triggerKey, query: mention.query })
-      bots?.readChats(row.bot.id)
+    if (mention && !row.bot.paused && !row.bot.server && !row.bot.client) {
+      setDrill({ botKey: row.bot.key, triggerKey: mention.triggerKey, query: mention.query })
+      bots?.readChats(row.bot.key)
     }
   }
 
   /** What picking `row` writes in place of the `@` query; null when it writes nothing. */
   const pick = (row: MentionBotRow, mention: Mention | null): string | null => {
     switch (row.kind) {
-      case 'bot':
-        if (row.bot.paused) {
+      case 'bot': {
+        const current = bots?.bots.find((candidate) => candidate.key === row.bot.key)
+        if (!current || current.paused) {
           return null
         }
         // The chat's own bot alone is this chat: its row opens its other chats instead.
-        if (row.bot.own) {
+        if (current.own) {
           openChats(row, mention)
           return null
         }
         setDrill(null)
-        return botMentionToken(row.bot)
+        recordMobileNativeChatRecentMention(current.key)
+        if (current.client) {
+          return botClientMentionToken(current, current.client)
+        }
+        return botMentionToken(current, undefined, current.server)
+      }
       case 'bot-back':
         setDrill(null)
         return null
-      case 'bot-chat':
+      case 'bot-chat': {
         setDrill(null)
-        if (row.bot.paused) {
+        const current = bots?.bots.find((candidate) => candidate.key === row.bot.key)
+        if (!current || current.paused || current.server || current.client) {
           return null
         }
         // Another bot's Home Chat is the bot alone; the chat's own bot's is picked by id.
-        return row.chat.home && !row.bot.own
-          ? botMentionToken(row.bot)
-          : botMentionToken(row.bot, row.chat.id)
+        return row.chat.home && !current.own
+          ? botMentionToken(current)
+          : botMentionToken(current, row.chat.id)
+      }
       case 'bot-chats-state':
         if (row.state === 'error') {
-          bots?.readChats(row.bot.id)
+          bots?.readChats(row.bot.key)
         }
         return null
     }
@@ -146,7 +168,7 @@ function searchedFiles(
 
 function openBot(bots: MentionBots, drill: Drill | null, mention: Mention): MentionBot | undefined {
   return drill?.triggerKey === mention.triggerKey && mention.query.startsWith(drill.query)
-    ? bots.bots.find((bot) => bot.id === drill.botId)
+    ? bots.bots.find((bot) => bot.key === drill.botKey)
     : undefined
 }
 
@@ -156,7 +178,7 @@ function chatRows(
   filter: string,
   t: Translate
 ): MentionBotRow[] {
-  const read = bots.chats(bot.id)
+  const read = bots.chats(bot.key)
   const state = (value: 'loading' | 'error' | 'none' | 'no-match'): MentionBotRow[] => [
     { kind: 'bot-chats-state', id: 'bot-chats-state', bot, state: value }
   ]

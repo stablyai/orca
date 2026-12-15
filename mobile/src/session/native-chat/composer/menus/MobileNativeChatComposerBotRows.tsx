@@ -1,6 +1,6 @@
 // The `@` list's bot rows, as the desktop's: a bot with "Chats ›", and one level down "‹ Bot" over its chats.
 import { Pressable, Text, View } from 'react-native'
-import { ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react-native'
+import { ChevronLeft, ChevronRight, RotateCcw, Server } from 'lucide-react-native'
 import { MobileBotAvatar } from '../../../../bots/MobileBotAvatar'
 import { ChatBadgedIcon } from '../../../../bots/MobileBotChatLeading'
 import { useNow } from '../../../../hooks/use-now'
@@ -25,36 +25,61 @@ export function MobileNativeChatComposerBotRow({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const now = useNow(30_000, row.kind === 'bot-chat')
   const { bot } = row
   switch (row.kind) {
     case 'bot': {
-      const note = bot.paused
+      const statusLabel = bot.paused
         ? t('bots.chat.mentionPaused', 'Paused')
-        : bot.own
-          ? t('bots.chat.mentionOwnChats', 'Your other chats')
+        : bot.hostOffline
+          ? t('bots.list.offline', 'Offline')
           : null
+      const ownNote =
+        !bot.paused && bot.own ? t('bots.chat.mentionOwnChats', 'Your other chats') : null
+      const hostA11y = bot.hostLabel
+        ? bot.hostOffline
+          ? t('chat.hostOutage.offline', '{{hostName}} is offline', {
+              hostName: bot.hostLabel
+            })
+          : bot.hostLabel
+        : null
+      const accessibilityLabel = [bot.name, hostA11y, bot.paused ? statusLabel : ownNote]
+        .filter(Boolean)
+        .join(', ')
+      const dimmed = bot.paused || Boolean(bot.hostOffline)
       return (
-        <View style={[styles.row, bot.paused && styles.dimmed]}>
+        <View style={styles.row}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={note ? `${bot.name}, ${note}` : bot.name}
+            accessibilityLabel={accessibilityLabel}
             accessibilityState={{ disabled: bot.paused }}
             disabled={bot.paused}
             style={({ pressed }) => [styles.main, pressed && styles.pressed]}
             onPress={() => onPick(row)}
           >
             <MobileBotAvatar avatar={bot.avatar} size={20} />
-            <View style={styles.body}>
+            <View style={[styles.titleRow, dimmed && styles.dimmed]}>
               <Text style={styles.name} numberOfLines={1}>
                 {bot.name}
               </Text>
-              {note ? (
-                <Text style={styles.muted} numberOfLines={1}>
-                  {note}
+              {bot.hostLabel ? (
+                <View style={styles.hostBadge}>
+                  <Server size={12} color={colors.textMuted} strokeWidth={2} />
+                  <Text style={styles.hostLabel} numberOfLines={1}>
+                    {bot.hostLabel}
+                  </Text>
+                </View>
+              ) : null}
+              {ownNote ? (
+                <Text style={[styles.muted, styles.ownNote]} numberOfLines={1}>
+                  {ownNote}
                 </Text>
               ) : null}
             </View>
+            {statusLabel ? (
+              <Text style={styles.statusLabel} numberOfLines={1}>
+                {statusLabel}
+              </Text>
+            ) : null}
           </Pressable>
           {row.chats && onOpenChats ? (
             <Pressable
@@ -88,36 +113,8 @@ export function MobileNativeChatComposerBotRow({
           </Text>
         </Pressable>
       )
-    case 'bot-chat': {
-      const { chat } = row
-      const title = chat.home
-        ? t('bots.chats.home', 'Home Chat')
-        : chat.title || t('bots.chats.untitled', 'New chat')
-      const line = chat.lastSaid ?? chat.lastAsked
-      return (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={title}
-          style={({ pressed }) => [styles.row, styles.main, pressed && styles.pressed]}
-          onPress={() => onPick(row)}
-        >
-          <ChatBadgedIcon chat={{ origin: chat.home ? 'home' : 'side', live: 'idle' }} />
-          <View style={styles.body}>
-            <Text style={styles.name} numberOfLines={1}>
-              {title}
-            </Text>
-            {line ? (
-              <Text style={styles.muted} numberOfLines={1}>
-                {line}
-              </Text>
-            ) : null}
-          </View>
-          {chat.lastActivityAt > 0 ? (
-            <Text style={styles.muted}>{formatTimeAgo(chat.lastActivityAt, now, t)}</Text>
-          ) : null}
-        </Pressable>
-      )
-    }
+    case 'bot-chat':
+      return <BotChatMenuRow row={row} onPick={onPick} />
     case 'bot-chats-state': {
       const text =
         row.state === 'loading'
@@ -151,6 +148,46 @@ export function MobileNativeChatComposerBotRow({
   }
 }
 
+function BotChatMenuRow({
+  row,
+  onPick
+}: {
+  row: Extract<MentionBotRow, { kind: 'bot-chat' }>
+  onPick: (row: ComposerMenuRow) => void
+}): React.JSX.Element {
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
+  const now = useNow(30_000, true)
+  const { chat } = row
+  const title = chat.home
+    ? t('bots.chats.home', 'Home Chat')
+    : chat.title || t('bots.chats.untitled', 'New chat')
+  const line = chat.lastSaid ?? chat.lastAsked
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      style={({ pressed }) => [styles.row, styles.main, pressed && styles.pressed]}
+      onPress={() => onPick(row)}
+    >
+      <ChatBadgedIcon chat={{ origin: chat.home ? 'home' : 'side', live: 'idle' }} />
+      <View style={styles.body}>
+        <Text style={styles.name} numberOfLines={1}>
+          {title}
+        </Text>
+        {line ? (
+          <Text style={styles.muted} numberOfLines={1}>
+            {line}
+          </Text>
+        ) : null}
+      </View>
+      {chat.lastActivityAt > 0 ? (
+        <Text style={styles.muted}>{formatTimeAgo(chat.lastActivityAt, now, t)}</Text>
+      ) : null}
+    </Pressable>
+  )
+}
+
 const stylesSheet = themedStyleSheet((colors) => ({
   row: {
     flexDirection: 'row',
@@ -178,9 +215,41 @@ const stylesSheet = themedStyleSheet((colors) => ({
     minWidth: 0,
     gap: 2
   },
+  titleRow: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6
+  },
   name: {
     ...type.rowTitle,
-    color: colors.textPrimary
+    color: colors.textPrimary,
+    flexShrink: 1,
+    minWidth: 0
+  },
+  hostBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    maxWidth: '40%',
+    minWidth: 0,
+    flexShrink: 0
+  },
+  hostLabel: {
+    ...type.rowSubtitle,
+    color: colors.textMuted,
+    flexShrink: 1,
+    minWidth: 0
+  },
+  ownNote: {
+    flexShrink: 1,
+    minWidth: 0
+  },
+  statusLabel: {
+    ...type.rowSubtitle,
+    color: colors.textMuted,
+    flexShrink: 0
   },
   muted: {
     ...type.rowSubtitle,

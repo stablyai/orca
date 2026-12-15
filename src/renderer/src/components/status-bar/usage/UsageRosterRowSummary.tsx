@@ -1,5 +1,5 @@
 import React from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
@@ -62,7 +62,7 @@ export function UsageRosterRowSummary({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const quota = useAppStore((state) => state.usageQuotaWindow)
+  const quota = useAppStoreKey('usageQuotaWindow')
   const headline = getUsageHeadlineSection(p, t, 'primary', quota)
   if (!headline && p.prepaidBalance) {
     return (

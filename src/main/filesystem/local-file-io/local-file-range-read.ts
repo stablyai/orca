@@ -10,7 +10,8 @@ export async function readLocalFileRange(
   assertFileReadRange(offset, length)
   const { handle, stats } = await openLocalRegularFile(filePath)
   try {
-    return await readFileHandleRange(handle, stats.size, offset, length)
+    const page = await readFileHandleRange(handle, stats.size, offset, length)
+    return { ...page, size: stats.size, mtime: stats.mtimeMs, ctime: stats.ctimeMs }
   } finally {
     await handle.close()
   }

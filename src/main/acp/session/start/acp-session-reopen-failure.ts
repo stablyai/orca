@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { AgentSessionStartFailure } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
+import { AgentSessionAcquisitionRefusal } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -120,10 +121,12 @@ export async function acpReopenTakeover(
     // Restore already spent its retry budget; an explicit retry gets a fresh flight.
     throw new AgentSessionStartFailure(error, 'never')
   }
-  // A replacement session cannot resolve sign-in failure, a missed deadline or an abandoned start;
-  // its own answer would replace the failure the user must see.
+  // A replacement session cannot resolve sign-in failure, a typed refusal, a missed deadline or an
+  // abandoned start; its own answer would replace the failure the user must see.
   if (
     error instanceof AcpAuthRequiredError ||
+    (error instanceof AgentSessionAcquisitionRefusal &&
+      error.reason === 'antigravityAuthUnreachable') ||
     isAcpAuthenticateFailure(error) ||
     providerRequestTimeoutOf(error) ||
     start.over

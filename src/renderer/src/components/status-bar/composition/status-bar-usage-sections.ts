@@ -13,7 +13,10 @@ import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { validResetAt } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
 import { formatWindowLabel } from '../../../../../shared/agent-usage/rate-limits/rate-limit-window-label'
-import { formatCompactResetDuration } from '../usage/rate-limit-window-localized-label'
+import {
+  formatCompactResetDuration,
+  formatWindowLabel as formatLocalizedWindowLabel
+} from '../usage/rate-limit-window-localized-label'
 import { getUsageHeadlineSection, isScopedUsageWindow } from '../usage/usage-headline-sections'
 import { isGroupedUsagePool } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
 import { clampUsedPercent } from '../../../../../shared/agent-usage/display/usage-percentage-display'
@@ -39,23 +42,23 @@ function getHeadlineSections(
   if (!headline) {
     return []
   }
-  // Why: named pools read "Cursor Models 64%" in Detailed, so Compact keeps that order.
   const isNamedBucket = p.buckets?.some((bucket) => bucket === headline.window) ?? false
-  // Why: Compact shows the percent only; names (Fable, pools) stay, reset countdowns live in the tooltip.
   const isTimeWindow =
     !isNamedBucket &&
     !isScopedUsageWindow(p, headline.window) &&
     [p.session, p.weekly, p.monthly].includes(headline.window)
+  const showDuration =
+    quota !== 'auto' && (isTimeWindow || isNamedBucket) && headline.window.windowMinutes > 0
   return [
     {
       key: 'headline',
       ...headline,
-      label: isTimeWindow
-        ? quota === 'auto' || headline.window.windowMinutes <= 0
+      label: showDuration
+        ? formatLocalizedWindowLabel(headline.window.windowMinutes)
+        : isTimeWindow
           ? ''
-          : formatWindowLabel(headline.window.windowMinutes)
-        : headline.label,
-      labelFirst: isNamedBucket
+          : headline.label,
+      labelFirst: isNamedBucket && !showDuration
     }
   ]
 }

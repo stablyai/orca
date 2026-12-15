@@ -307,12 +307,7 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
       set({ usageMachine })
     },
     usageQuotaWindow: 'auto',
-    setUsageQuotaWindow: (usageQuotaWindow) => {
-      if (get().usageQuotaWindow !== usageQuotaWindow) {
-        window.api.ui.set({ usageQuotaWindow }).catch(console.error)
-        set({ usageQuotaWindow })
-      }
-    },
+    setUsageQuotaWindow: (usageQuotaWindow) => set({ usageQuotaWindow }),
     statusBarUsageMode: DEFAULT_STATUS_BAR_USAGE_MODE,
     setStatusBarUsageMode: (mode) => {
       // Why: choosing either mode discovers the selector; old hosts never arm the new notice.

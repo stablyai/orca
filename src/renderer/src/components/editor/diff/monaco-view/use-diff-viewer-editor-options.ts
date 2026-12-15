@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import type { editor } from 'monaco-editor'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { monacoTypographyOptions } from '@/lib/editor/appearance/editor-typography'
 import { useEditorTypography } from '@/lib/editor/appearance/use-editor-typography'
 import { PLUGIN_SYNTAX_EDITOR_OPTIONS } from '@/lib/monaco-languages/plugin-syntax-editor-options'
@@ -19,8 +19,11 @@ export function useDiffViewerEditorOptions(
   sideBySide: boolean,
   diffWordWrap: boolean | undefined
 ): editor.IDiffEditorConstructionOptions {
-  const diffShowWhitespace = useAppStore((s) => s.settings?.diffShowWhitespace)
-  const diffCollapseUnchangedRegions = useAppStore((s) => s.settings?.diffCollapseUnchangedRegions)
+  const diffShowWhitespace = useAppStoreKey('settings', (settings) => settings?.diffShowWhitespace)
+  const diffCollapseUnchangedRegions = useAppStoreKey(
+    'settings',
+    (settings) => settings?.diffCollapseUnchangedRegions
+  )
   const diffTypography = useEditorTypography('diff')
   // Why: @monaco-editor/react calls updateOptions whenever this object's identity changes.
   return useMemo<editor.IDiffEditorConstructionOptions>(

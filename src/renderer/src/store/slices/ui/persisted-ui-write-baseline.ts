@@ -1,9 +1,11 @@
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
 import type { ActivityBarPosition } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import { persistedUIValuesEqual } from '../../../../../shared/collections/persisted-ui-equality'
+import type { UsageQuotaWindow } from '../../../../../shared/status-bar/status-bar-usage-mode'
 
 /** Capture hydrated baseline and persist only locally changed fields: shared desktop/web/mobile UI snapshots otherwise overwrite peers’ disjoint updates (STA-5781). */
 export type PersistedUIWriteBaseline = {
+  usageQuotaWindow: UsageQuotaWindow
   gitGraphFiltersByWorktree?: PersistedUIState['gitGraphFiltersByWorktree']
   sidebarWidth: number
   sidebarOpen: boolean
@@ -41,6 +43,7 @@ export type PersistedUIWriteBaseline = {
 
 // Require exhaustive Record coverage; keyof arrays validate members but silently omit new fields, losing persistence (ui-state-schema-parity.ts).
 const PERSISTED_UI_WRITE_BASELINE_FIELD_SET = {
+  usageQuotaWindow: true,
   gitGraphFiltersByWorktree: true,
   sidebarWidth: true,
   sidebarOpen: true,
