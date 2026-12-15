@@ -20,7 +20,8 @@ const ZH_REPOS: Repo[] = [
     addedAt: 1
   },
   { id: 'repo-zh-2', path: '/p/zh2', displayName: '数据中台', badgeColor: '#737373', addedAt: 2 },
-  { id: 'repo-zh-3', path: '/p/zh3', displayName: '数据看板', badgeColor: '#737373', addedAt: 3 }
+  { id: 'repo-zh-3', path: '/p/zh3', displayName: '数据看板', badgeColor: '#737373', addedAt: 3 },
+  { id: 'repo-zh-4', path: '/p/zh4', displayName: '龍', badgeColor: '#737373', addedAt: 4 }
 ]
 const EN_REPOS: Repo[] = [
   {
