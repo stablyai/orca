@@ -23,31 +23,17 @@ export function createParenCloseLookup(text: string): ParenCloseLookup {
   let noParenFrom = text.length
   let lastFrom = -1
   let lastFound = -1
-  const closingQuote = (from: number): number => {
-    if (from >= noQuoteFrom) {
-      return -1
-    }
-    for (let i = from; i < text.length; i++) {
-      const code = text.charCodeAt(i)
-      if (code === 92 /* \ */) {
-        i += 1
-      } else if (code === 34 /* " */) {
-        return i
-      }
-    }
-    noQuoteFrom = from
-    return -1
-  }
+  // Titles read as linkTarget splits them: `"` to the next `"`, then `)` right after.
   const titleEnd = (quote: number): number => {
-    const close = closingQuote(quote + 1)
-    if (close === -1) {
+    if (quote + 1 >= noQuoteFrom) {
       return -1
     }
-    let i = close + 1
-    while (text.charCodeAt(i) === 32 || text.charCodeAt(i) === 9) {
-      i++
+    const close = text.indexOf('"', quote + 1)
+    if (close === -1) {
+      noQuoteFrom = quote + 1
+      return -1
     }
-    return text.charCodeAt(i) === 41 /* ) */ ? i : -1
+    return text.charCodeAt(close + 1) === 41 /* ) */ ? close + 1 : -1
   }
   // No backslash escapes: the reader never unescapes an href, and the writer never escapes one.
   const balancedClose = (openParen: number): { at: number; title: boolean } | null => {
@@ -96,8 +82,10 @@ export function createParenCloseLookup(text: string): ParenCloseLookup {
     if (!balanced || first === null) {
       return balanced?.at ?? first
     }
-    // Balanced parens are part of an address, but not when words follow the first `)`: that `(` stood alone.
-    return /\s/.test(text.slice(first, balanced.at)) ? first : balanced.at
+    // A lone `(` in an unspaced address ends at the first `)` when words follow it; a spaced path keeps its group.
+    const loneParen =
+      !/\s/.test(text.slice(openParen + 1, first)) && /\s/.test(text.slice(first, balanced.at))
+    return loneParen ? first : balanced.at
   }
 }
 
