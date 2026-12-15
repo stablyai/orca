@@ -46,6 +46,7 @@ import { recordAgentSessionRuntimeEnd } from '../runtime/agent-session/records/a
 import { installNativeUnloadCoordinator } from './renderer-relays/native-unload-coordinator'
 import { ELECTRON_EMITTER_MAX_LISTENERS_PER_EVENT } from './electron-emitter-listener-budget'
 import { setUnreadDockBadgeCount } from '../dock/unread-badge'
+import { setWindowContentProtection } from './window-content-protection'
 
 export function loadMainWindow(mainWindow: BrowserWindow, observer?: MainWindowLoadObserver): void {
   installRendererHangStackPolicy(
@@ -156,6 +157,7 @@ export function createMainWindow(
       )
     }
   })
+  setWindowContentProtection(mainWindow, settings?.excludeWindowFromScreenCapture === true)
   rememberWindowMaterial(mainWindow, windowMaterial)
   if (hasNativeTitleBarOverlay) {
     installTitleBarOverlaySync(mainWindow)

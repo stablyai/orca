@@ -56,6 +56,7 @@ import {
 } from './presentation/remembered-window-bounds'
 import type { WindowRect } from './presentation/window-bounds-validation'
 import { trackSecondaryWindowUnresponsive } from './renderer-recovery/unresponsive-transition-trace'
+import { setWindowContentProtection } from './window-content-protection'
 
 export type OpenAppWindowOptions = {
   kind: AppWindowKind
@@ -172,6 +173,7 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
           )
     }
   })
+  setWindowContentProtection(window, settings?.excludeWindowFromScreenCapture === true)
 
   if (!companion) {
     ensureAppWindowChromeIpcInstalled()

@@ -15,6 +15,7 @@ import { PRIVACY_SETTING_ANCHORS } from './privacy-search'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { appStoreActions } from '@/store/actions'
 
 export type EnvBlockedReason = 'do_not_track' | 'orca_disabled' | 'ci'
@@ -22,6 +23,7 @@ export type BlockedReason = { kind: 'env'; reason: EnvBlockedReason }
 
 type PrivacyPaneProps = {
   settings: GlobalSettings
+  updateSettings: (updates: Partial<GlobalSettings>) => void
 }
 
 const PRIVACY_PANE_BLOCKED_HELPER_ID = 'privacy-pane-blocked-helper'
@@ -55,7 +57,7 @@ export function computeBlockedReason(consent: TelemetryConsentState | null): Blo
   return null
 }
 
-export function PrivacyPane({ settings }: PrivacyPaneProps): React.JSX.Element {
+export function PrivacyPane({ settings, updateSettings }: PrivacyPaneProps): React.JSX.Element {
   const t = useTranslate()
   const [consent, setConsent] = useState<TelemetryConsentState | null>(null)
   const [inFlight, setInFlight] = useState(false)
@@ -133,6 +135,21 @@ export function PrivacyPane({ settings }: PrivacyPaneProps): React.JSX.Element {
       </div>
 
       {blocked ? <BlockedHelper blocked={blocked} id={PRIVACY_PANE_BLOCKED_HELPER_ID} /> : null}
+      <div id={PRIVACY_SETTING_ANCHORS.screenCapture}>
+        <SettingsSwitchRow
+          label={t(
+            'settings.privacy.excludeWindowFromScreenCapture.title',
+            'Exclude window from screen capture'
+          )}
+          description={t(
+            'settings.privacy.excludeWindowFromScreenCapture.description',
+            'Prevent Orca windows from appearing in screenshots and screen sharing.'
+          )}
+          checked={settings.excludeWindowFromScreenCapture === true}
+          onChange={(checked) => updateSettings({ excludeWindowFromScreenCapture: checked })}
+          setting="excludeWindowFromScreenCapture"
+        />
+      </div>
       <PrivacyDiagnosticsSection />
     </SettingsGroup>
   )

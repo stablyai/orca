@@ -5,7 +5,8 @@ import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 export const PRIVACY_SETTING_ANCHORS = {
   overview: 'privacy-overview',
   usageData: 'privacy-usage-data',
-  diagnostics: 'privacy-diagnostics'
+  diagnostics: 'privacy-diagnostics',
+  screenCapture: 'privacy-screen-capture'
 } as const
 
 export const getPrivacyPaneSearchEntries = createLocalizedCatalog(() => [
@@ -59,6 +60,35 @@ export const getPrivacyPaneSearchEntries = createLocalizedCatalog(() => [
         'diagnostics'
       ),
       ...translateSearchKeyword('auto.components.settings.privacy.search.1686c07fee', 'support')
+    ]
+  },
+  {
+    targetSectionId: PRIVACY_SETTING_ANCHORS.screenCapture,
+    title: translate(
+      'settings.privacy.excludeWindowFromScreenCapture.title',
+      'Exclude window from screen capture'
+    ),
+    description: translate(
+      'settings.privacy.excludeWindowFromScreenCapture.description',
+      'Prevent Orca windows from appearing in screenshots and screen sharing.'
+    ),
+    keywords: [
+      ...translateSearchKeyword(
+        'settings.privacy.excludeWindowFromScreenCapture.keywords.capture',
+        'screen capture'
+      ),
+      ...translateSearchKeyword(
+        'settings.privacy.excludeWindowFromScreenCapture.keywords.screenshot',
+        'screenshot'
+      ),
+      ...translateSearchKeyword(
+        'settings.privacy.excludeWindowFromScreenCapture.keywords.sharing',
+        'screen sharing'
+      ),
+      ...translateSearchKeyword(
+        'settings.privacy.excludeWindowFromScreenCapture.keywords.recording',
+        'recording'
+      )
     ]
   },
   {
