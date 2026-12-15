@@ -1,8 +1,18 @@
+import { z } from 'zod'
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import type { BrowserViewportOverride } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import { BrowserError } from '../../browser-error'
 import { sendGuestCdpCommand } from '../../cdp/debugger/guest-cdp-command'
 import { touchEmulationParams } from '../../cdp/input/guest-touch-emulation'
 import type { BrowserManager } from '../../guest-lifecycle/manager/browser-manager'
+
+export const AgentBrowserDevice = lazyZodSchema(() =>
+  z.object({
+    width: z.number().positive(),
+    height: z.number().positive(),
+    deviceScaleFactor: z.number().positive()
+  })
+)
 
 /** Sets (null resets) an agent's viewport; only `hold` callers keep it, as old viewers resend sizes on resize. */
 export async function applyAgentViewport(

@@ -236,31 +236,81 @@ export function editReplacesTriggerToken(
 // Room member names are short; a longer run after `@` is prose.
 const MAX_SPACED_MENTION = 64
 
+// CJK prose often has no spaces. Keep word-internal @ in emails, package versions and paths literal.
+const MENTION_TRIGGER =
+  /(?<![^\s\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}ー，。！？、：；（）【】《》「」『』“”‘’…—])@/gu
+const MENTION_TRIGGER_AT = new RegExp(MENTION_TRIGGER.source, 'uy')
+
+export function isMentionTriggerAt(value: string, at: number): boolean {
+  MENTION_TRIGGER_AT.lastIndex = at
+  // A sticky regex reads a negative or NaN lastIndex as 0.
+  return value[at] === '@' && MENTION_TRIGGER_AT.test(value)
+}
+
+const LAST_WHITESPACE = /\s\S*$/
+const RUN_SCAN_CHUNK = 256
+
+// Scans back in chunks so a keystroke reads only the trailing whitespace-free run, not the draft.
+function runStartBefore(text: string, end: number): number {
+  for (let to = end; to > 0; to -= RUN_SCAN_CHUNK) {
+    const from = Math.max(0, to - RUN_SCAN_CHUNK)
+    const space = LAST_WHITESPACE.exec(text.slice(from, to))
+    if (space) {
+      return from + space.index + 1
+    }
+  }
+  return 0
+}
+
+// Later `@`s in the same unspaced run belong to the first one's query, e.g. @assets/图标@2x.
+function firstMentionTriggerInRun(text: string, end: number): number {
+  MENTION_TRIGGER.lastIndex = runStartBefore(text, end)
+  const trigger = MENTION_TRIGGER.exec(text)
+  return trigger && trigger.index < end ? trigger.index : -1
+}
+
 /** The `@` token before the caret: one word, or several while `nameMatches` says a pickable room
  *  member's name still matches them (`@eng n`). A space after a completed name ends the suggestion. */
 export function matchMentionTrigger(
   before: string,
   nameMatches?: (query: string) => boolean
 ): { query: string; start: number } | null {
-  const single = before.match(/(?:^|\s)@(\S*)$/)
-  if (single) {
-    return { query: single[1], start: before.length - single[1].length - 1 }
+  const single = firstMentionTriggerInRun(before, before.length)
+  if (single !== -1) {
+    return { query: before.slice(single + 1), start: single }
   }
   if (!nameMatches) {
     return null
   }
-  const start = before.lastIndexOf('@')
+  const lastAt = before.lastIndexOf('@')
+  const start = lastAt === -1 ? -1 : firstMentionTriggerInRun(before, lastAt + 1)
   const query = before.slice(start + 1)
   if (
     start === -1 ||
     query.length > MAX_SPACED_MENTION ||
-    (start > 0 && !/\s/.test(before[start - 1])) ||
     !/^[^\s][^\n]*$/.test(query) ||
     !nameMatches(query)
   ) {
     return null
   }
   return { query, start }
+}
+
+/** Agents only read `@path` after whitespace, so a reference picked right after a word (unspaced
+ *  CJK prose) gets a space before it. */
+export function mentionLead(draft: string, from: number): string {
+  return from > 0 && !/\s/.test(draft[from - 1]) ? ' ' : ''
+}
+
+/** Puts a picked reference over `draft[from, to)`, after its `mentionLead`. */
+export function replaceMentionRange(
+  draft: string,
+  from: number,
+  to: number,
+  token: string
+): { draft: string; caret: number } {
+  const before = `${draft.slice(0, from)}${mentionLead(draft, from)}${token} `
+  return { draft: before + draft.slice(to).replace(/^ /, ''), caret: before.length }
 }
 
 export function applyMentionSuggestion(
@@ -270,13 +320,6 @@ export function applyMentionSuggestion(
   token = formatNativeChatFileReference(path),
   mentionNameMatches?: (query: string) => boolean
 ): { draft: string; caret: number } {
-  const before = draft.slice(0, caret)
-  const after = draft.slice(caret)
-  const match = matchMentionTrigger(before, mentionNameMatches)
-  if (!match) {
-    return { draft, caret }
-  }
-  const tokenStart = match.start
-  const nextBefore = `${before.slice(0, tokenStart)}${token} `
-  return { draft: nextBefore + after.replace(/^ /, ''), caret: nextBefore.length }
+  const match = matchMentionTrigger(draft.slice(0, caret), mentionNameMatches)
+  return match ? replaceMentionRange(draft, match.start, caret, token) : { draft, caret }
 }

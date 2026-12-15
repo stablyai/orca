@@ -36,13 +36,13 @@ import { refuseOpenInGroupRequest } from './terminal-file-open-in-group-toast'
 import { isExplicitEditorScopeKept, openLinkedFileInEditor } from './terminal-file-link-editor-open'
 import { resolveLinkedFileEditorTarget } from '../../host-files/terminal-file-editor-target'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
-import { httpLinkDirectClickDestination } from '@/lib/browser/navigation/http-link-destinations'
-import { isHtmlFilePath, localHtmlFileDestinations } from './local-html-file-destinations'
+import { htmlPageDestination, isHtmlFilePath } from './local-html-file-destinations'
 import { openDetectedFolder } from './terminal-folder-open'
 import { refuseStoppedWslHostFile } from '@/runtime/files/reads/runtime-file-wsl-host-open'
 import {
   refuseUnresolvedTerminalHost,
   reportTerminalFileOpenError,
+  routeFileOpenToOwnerWindow,
   statConfinedFile,
   type TerminalFileOpenDeps
 } from './terminal-file-open-deps'
@@ -149,7 +149,7 @@ export function openDetectedFilePath(
             connectionId: undefined
           }
           statResult = { isDirectory: linkOwner.isDirectory, escapesWorktree: false }
-        } else if (linkOwner) {
+        } else if (linkOwner?.kind === 'host') {
           hostWorkspaceFile = linkOwner
           // Why: the host already stat'ed the path inside the workspace that holds it; open it there.
           ;({ worktreeId, worktreePath, absolutePath: mappedFilePath } = hostWorkspaceFile)
@@ -181,18 +181,11 @@ export function openDetectedFilePath(
       return
     }
     // Remote hints promise Orca before resolution; explicit group requests must reach HTML branch to be refused.
-    const pageDestination =
-      canOpenWithSystemDefault &&
-      !clientLocal &&
-      hostGrant === null &&
-      !explicitGroupRequest &&
-      !explicitEditor &&
-      isHtmlFilePath(mappedFilePath)
-        ? explicitBrowser
-          ? 'orca'
-          : (deps.browserDestination ??
-            httpLinkDirectClickDestination(localHtmlFileDestinations(), openWithSystemDefault))
-        : null
+    const pageDestination = htmlPageDestination(mappedFilePath, deps, {
+      systemDefault: canOpenWithSystemDefault && !clientLocal && hostGrant === null,
+      explicitGroupRequest,
+      openWithSystemDefault
+    })
     const opensWithSystemDefault = pageDestination
       ? pageDestination === 'system'
       : openWithSystemDefault
@@ -234,6 +227,12 @@ export function openDetectedFilePath(
       }
     }
 
+    // A bot's file opens in the window that shows its workspace; that window re-resolves it.
+    const ownerOpen = { worktreeId, filePath, line, column, pageDestination, isCurrentRequest }
+    if (routeFileOpenToOwnerWindow(deps, ownerOpen)) {
+      return
+    }
+
     // Route local HTML to Orca browser, including system-browser opens OS could not launch.
     // Why: a read-only grant comes from a host that re-grants only to the printing terminal, so preview reads would fail.
     // An explicit editor open skips the page route, so an HTML file really opens as source.
@@ -247,6 +246,7 @@ export function openDetectedFilePath(
         openTerminalHtmlFileInBrowser({
           filePath: mappedFilePath,
           worktreeId,
+          placementWorkspaceId: deps.worktreeId,
           clientLocal,
           canOpenWithSystemDefault,
           ...(linkContext && !clientLocal ? { fileExecutionHostId } : {}),
@@ -304,7 +304,7 @@ export function openDetectedFilePath(
       })
     }
 
-    const opened = openLinkedFileInEditor(
+    const opened = await openLinkedFileInEditor(
       {
         filePath: mappedFilePath,
         relativePath,

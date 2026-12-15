@@ -73,6 +73,8 @@ const deps: FirstWorkRetryDeps = {
   getCurrentDisplayName: () => undefined,
   canRenameOrcaCreatedBranch: () => true,
   setDisplayName: () => {},
+  getTaskFolder: () => undefined,
+  setTaskFolderMembers: () => {},
   setRenameError: (_id, error) => {
     renameErrors.push(error)
   },

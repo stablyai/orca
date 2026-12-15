@@ -7,11 +7,13 @@ import { describeDropSkipReason } from '@/lib/files/drop/drop-skip-reason-copy'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import type { NativeChatRuntimeSessionAttachmentOwner } from '../attachments/uploads/native-chat-attachment-owner'
 import { abortStagedUploadRequests, runWithUploadSlot } from './native-chat-staged-upload-queue'
+import * as failure from './native-chat-staged-upload-failure'
 
 type Owner = NativeChatRuntimeSessionAttachmentOwner
 export type NativeChatStagedUploadState =
   | { status: 'uploading'; sentBytes: number; totalBytes: number; requestId: string }
-  | { status: 'failed'; reason: string; scope: string; owner: Owner }
+  // `unreachable`: failed while its host was down, so it retries when contact returns.
+  | { status: 'failed'; reason: string; scope: string; owner: Owner; unreachable?: true }
 
 export type StagedUploadStore = {
   scope: string
@@ -35,7 +37,9 @@ export const retryNativeChatStagedUpload = (p: string): void => {
   }
 }
 export function setNativeChatStagedUploadState(p: string, next?: NativeChatStagedUploadState) {
+  const prev = uploadStates.get(p)
   void (next ? uploadStates.set(p, next) : uploadStates.delete(p))
+  failure.syncHostWatches(prev, next, uploadStates, retryNativeChatStagedUpload)
   listenersByPath.get(p)?.forEach((l) => l(p))
 }
 
@@ -108,6 +112,7 @@ async function startUploadsForOwner(
   paths: readonly string[]
 ) {
   const uploader = await import('../attachments/uploads/native-chat-session-attachment-upload')
+  await failure.loadNativeChatStagedUploadHostWait()
   const prepared = await uploader.prepareNativeChatSessionAttachmentUpload(owner)
   if (!prepared.ok) {
     return prepared
@@ -144,11 +149,10 @@ async function startUploadsForOwner(
         return up.path
       }
       const sk = res.skipped.find((f) => f.sourcePath === source)
-      throw new Error(
-        sk
-          ? (describeDropSkipReason(sk.reason) ?? sk.reason)
-          : res.failed.find((f) => f.sourcePath === source)?.reason || 'Upload failed.'
-      )
+      // A skip is the host's own answer; a failed entry may be the dropped link itself.
+      throw sk
+        ? failure.hostAnsweredUploadError(describeDropSkipReason(sk.reason) ?? sk.reason)
+        : new Error(res.failed.find((f) => f.sourcePath === source)?.reason || 'Upload failed.')
     })
     uploads.set(source, saved)
     void saved.catch((err) => {
@@ -161,12 +165,12 @@ async function startUploadsForOwner(
         source,
         requestId,
         store.paths.has(source)
-          ? {
-              status: 'failed',
-              reason: extractIpcErrorMessage(err, 'Upload failed.'),
-              scope: store.scope,
-              owner
-            }
+          ? failure.failedState(
+              extractIpcErrorMessage(err, 'Upload failed.'),
+              store.scope,
+              owner,
+              err
+            )
           : undefined
       )
     })
@@ -179,20 +183,20 @@ export async function runStagedUploadsForOwner(
   owner: Owner,
   paths: readonly string[]
 ): Promise<void> {
-  const fail = (reason: string) =>
+  const fail = (reason: string, cause?: unknown) =>
     paths.forEach((p) => {
       const store = current()
       if (store.paths.has(p) && uploadStates.get(p)?.status !== 'uploading') {
-        setNativeChatStagedUploadState(p, { status: 'failed', reason, scope: store.scope, owner })
+        setNativeChatStagedUploadState(p, failure.failedState(reason, store.scope, owner, cause))
       }
     })
   try {
     const started = await startUploadsForOwner(current, owner, paths)
     if (!started.ok) {
-      fail(started.notice)
+      fail(started.notice, failure.hostAnsweredUploadError(started.notice))
     }
   } catch (err) {
-    fail(extractIpcErrorMessage(err, 'Upload failed.'))
+    fail(extractIpcErrorMessage(err, 'Upload failed.'), err)
   }
 }
 
@@ -239,7 +243,7 @@ export async function prepareStagedInputUploads<
       setNativeChatStagedUploadState(
         p,
         isStalled && store.paths.has(p)
-          ? { status: 'failed', reason: 'Upload stalled', scope: store.scope, owner }
+          ? failure.failedState('Upload stalled', store.scope, owner)
           : undefined
       )
     })

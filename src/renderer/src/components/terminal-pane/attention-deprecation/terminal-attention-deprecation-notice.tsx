@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { TerminalAttentionDeprecatedToast } from './TerminalAttentionDeprecatedToast'
 
 const TOAST_ID = 'terminal-attention-deprecated'
@@ -23,10 +24,10 @@ function markNoticeSeen(): void {
 
 /** Shows the Terminal attention deprecation notice once, to profiles that had the experiment on. */
 export function useTerminalAttentionDeprecationNotice(persistedUIReady: boolean): void {
-  const noticePending = useAppStore((s) =>
+  const noticePending = useAppStoreKey('settings', (settings) =>
     shouldShowTerminalAttentionDeprecationNotice({
       persistedUIReady,
-      notice: s.settings?.terminalAttentionDeprecationNotice
+      notice: settings?.terminalAttentionDeprecationNotice
     })
   )
 

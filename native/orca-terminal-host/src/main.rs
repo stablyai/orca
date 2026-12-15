@@ -903,10 +903,15 @@ fn run_server(cfg: ServerCliConfig) {
 
     let shutdown_flag = Arc::new(AtomicBool::new(false));
     let shutdown_cvar = Arc::new((Mutex::new(false), Condvar::new()));
+    let shutdown_wake = listener.wake_handle();
     let state = Arc::new(HostState {
         sessions: Arc::new(Mutex::new(HashMap::new())),
         spawn_pool: Arc::new((Mutex::new(SpawnPoolState::default()), Condvar::new())),
-        hub: OutboundHub::new_server(Arc::clone(&shutdown_flag), Arc::clone(&shutdown_cvar)),
+        hub: OutboundHub::new_server(
+            Arc::clone(&shutdown_flag),
+            Arc::clone(&shutdown_cvar),
+            shutdown_wake,
+        ),
         next_pty_id: AtomicU32::new(1),
     });
 

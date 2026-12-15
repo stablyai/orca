@@ -116,7 +116,7 @@ export function JiraIssueTransitionControl({
         <div className="scrollbar-sleek max-h-96 space-y-3 overflow-y-auto p-3">
           {error ? (
             <>
-              <p className="text-xs text-destructive" role="alert">
+              <p className="text-xs text-destructive wrap-anywhere" role="alert">
                 {t('jira.transitions.loadError', 'Could not load status changes.')} {error}
               </p>
               <Button variant="secondary" size="sm" onClick={onRetry} disabled={loading}>
@@ -171,7 +171,7 @@ export function JiraIssueTransitionControl({
             </div>
           )}
           {submitError ? (
-            <p role="alert" className="text-xs text-destructive">
+            <p role="alert" className="text-xs text-destructive wrap-anywhere">
               {submitError}
             </p>
           ) : null}

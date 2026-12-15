@@ -89,6 +89,12 @@ it("reads agy's quota notices as usage limits, resetting when they say, and noth
   })
   expect(
     limitOf(
+      '\n⚠ 5-hour usage limit reached. Try again in a few minutes. Resets in 2h.\n',
+      'step-11'
+    )
+  ).toEqual({ resetsAt: AT + 2 * HOUR })
+  expect(
+    limitOf(
       "\n⚠ Your organization's prepaid balance is insufficient. Contact your administrator to add funds.\n",
       'step-11'
     )

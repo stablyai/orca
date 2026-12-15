@@ -1,3 +1,4 @@
+import { CST } from 'yaml'
 import {
   createMarkdownFenceTracker,
   findMarkdownLineEnd,
@@ -14,14 +15,31 @@ const NESTED_MAPPING_KEY = /^[A-Za-z0-9_-]+:(?:\s|$)/
 const DOUBLE_QUOTED_SCALAR = /^"((?:[^"\\]|\\[\s\S])*)"(?:\s+#[\s\S]*)?$/
 const SINGLE_QUOTED_SCALAR = /^'((?:[^']|'')*)'(?:\s+#[\s\S]*)?$/
 
-const unescapeDoubleQuoted = (inner: string): string => inner.replace(/\\(["\\])/g, '$1')
+const unescapeMalformedDoubleQuoted = (inner: string): string =>
+  inner.replace(/\n/g, ' ').replace(/\\(["\\])/g, '$1')
+
+// yaml decodes YAML 1.2 escapes (PyYAML writes \xE9 / \u2014) and folds escaped line breaks;
+// the first escape yaml rejects throws and falls back to the lenient path.
+function decodeDoubleQuoted(inner: string): string {
+  try {
+    return CST.resolveAsScalar({
+      type: 'double-quoted-scalar',
+      offset: 0,
+      indent: 0,
+      source: `"${inner}"`
+    }).value
+  } catch {
+    return unescapeMalformedDoubleQuoted(inner)
+  }
+}
+
 const unescapeSingleQuoted = (inner: string): string => inner.replace(/''/g, "'")
 
 function stripQuotePair(value: string): string {
   const trimmed = value.trim()
   const doubleQuoted = DOUBLE_QUOTED_SCALAR.exec(trimmed)
   if (doubleQuoted) {
-    return unescapeDoubleQuoted(doubleQuoted[1])
+    return decodeDoubleQuoted(doubleQuoted[1])
   }
   const singleQuoted = SINGLE_QUOTED_SCALAR.exec(trimmed)
   if (singleQuoted) {
@@ -29,12 +47,12 @@ function stripQuotePair(value: string): string {
   }
   // Malformed quoting (e.g. 'Don't do this') keeps the lenient outer-quote strip.
   if (trimmed.startsWith('"') && trimmed.endsWith('"')) {
-    return unescapeDoubleQuoted(trimmed.slice(1, -1))
+    return unescapeMalformedDoubleQuoted(trimmed.slice(1, -1))
   }
   if (trimmed.startsWith("'") && trimmed.endsWith("'")) {
     return unescapeSingleQuoted(trimmed.slice(1, -1))
   }
-  return trimmed
+  return trimmed.replace(/\n/g, ' ')
 }
 
 function parseYamlFrontmatter(raw: string): Record<string, FrontmatterValue> {
@@ -108,8 +126,9 @@ function parseYamlFrontmatter(raw: string): Record<string, FrontmatterValue> {
     const isPlainScalar = !/^["']/.test(value)
     const folded: string[] = []
     let segment: string | null = value
-    // YAML folds a scalar's more-indented continuation lines into one space-joined value;
-    // a plain scalar ends at an inline ' #' comment.
+    // YAML folds a scalar's more-indented continuation lines into one space-joined value; a plain
+    // scalar ends at an inline ' #' comment. A double-quoted value keeps its line breaks so yaml
+    // can tell a plain break from an escaped one.
     while (segment !== null) {
       const commentStart = isPlainScalar ? segment.search(/\s#/) : -1
       folded.push(commentStart === -1 ? segment : segment.slice(0, commentStart))
@@ -119,7 +138,7 @@ function parseYamlFrontmatter(raw: string): Record<string, FrontmatterValue> {
           ? lines[index].trim()
           : null
     }
-    data[key] = stripQuotePair(folded.join(' '))
+    data[key] = stripQuotePair(folded.join(value.startsWith('"') ? '\n' : ' '))
   }
   return data
 }

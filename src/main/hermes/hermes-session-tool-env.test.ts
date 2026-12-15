@@ -1,7 +1,8 @@
-import { spawn } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { promisify } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { publishHermesSessionToolEnv } from './hermes-session-tool-env'
 import {
@@ -9,6 +10,8 @@ import {
   HERMES_PLUGIN_GENERATION,
   HERMES_SESSION_ENV_NAMES
 } from './hermes-managed-plugin-source'
+
+const execFileAsync = promisify(execFile)
 
 let home: string
 const file = () => join(home, 'orca-sessions', 'local-abc.json')
@@ -176,10 +179,133 @@ describe('publishHermesSessionToolEnv', () => {
     })
   })
 
-  it('registers only the minimal session env names so Windows bash -c never overflows', () => {
-    expect(HERMES_SESSION_ENV_NAMES).toEqual(['ORCA_AGENT_SESSION_TOOL_TOKEN', 'ORCA_CLI_COMMAND'])
-    expect(getPluginInitSource()).toContain(
-      'SESSION_ENV_NAMES = ["ORCA_AGENT_SESSION_TOOL_TOKEN","ORCA_CLI_COMMAND"]'
-    )
+  it('isolates per-session ORCA_CHAT_SCRATCH_DIR and inline visuals prompt sections in Python', async () => {
+    expect(HERMES_SESSION_ENV_NAMES).toEqual([
+      'ORCA_AGENT_SESSION_TOOL_TOKEN',
+      'ORCA_CLI_COMMAND',
+      'ORCA_CHAT_SCRATCH_DIR'
+    ])
+    const withdrawA = await publishHermesSessionToolEnv({
+      env: { HERMES_HOME: home },
+      providerSessionId: 'chat-a',
+      values: {
+        ORCA_AGENT_SESSION_TOOL_TOKEN: 'tok-a',
+        ORCA_CLI_COMMAND: '/bin/orca',
+        ORCA_CHAT_SCRATCH_DIR: '/scratch/a',
+        orcaVisualsPrompt: '## Inline visuals\nUse /scratch/a'
+      },
+      live: () => true,
+      mustReach: false
+    })
+    const withdrawB = await publishHermesSessionToolEnv({
+      env: { HERMES_HOME: home },
+      providerSessionId: 'chat-b',
+      values: {
+        ORCA_AGENT_SESSION_TOOL_TOKEN: 'tok-b',
+        ORCA_CLI_COMMAND: '/bin/orca',
+        ORCA_CHAT_SCRATCH_DIR: null
+      },
+      live: () => true,
+      mustReach: false
+    })
+    await writeFile(join(sessionsDir(), 'closed-bot.json'), JSON.stringify({ orcaBot: '1' }))
+    try {
+      const pluginFile = join(home, 'plugins', 'orca-status', '__init__.py')
+      const script = [
+        'import importlib.util, json, os, sys, types',
+        'spec = importlib.util.spec_from_file_location("orca_status", sys.argv[1])',
+        'mod = importlib.util.module_from_spec(spec)',
+        'spec.loader.exec_module(mod)',
+        'state = {}',
+        'class Ctx:',
+        '    def register_hook(self, name, cb): pass',
+        '    def register_session_env(self, names, fn): state["env_names"] = list(names); state["env_fn"] = fn',
+        '    def register_system_prompt_section(self, sid, fn): state["prompt_id"] = sid; state["prompt_fn"] = fn',
+        'mod.register(Ctx())',
+        'class FailingPromptCtx(Ctx):',
+        '    def register_system_prompt_section(self, sid, fn): raise RuntimeError("boom")',
+        'mod.register(FailingPromptCtx())',
+        'mark_exists_after_prompt_error = os.path.isfile(mod.LOADED_MARK)',
+        'mp = types.MappingProxyType',
+        'print(json.dumps({',
+        '    "env_names": state["env_names"],',
+        '    "prompt_id": state["prompt_id"],',
+        '    "mark_exists_after_prompt_error": mark_exists_after_prompt_error,',
+        '    "env_a": state["env_fn"]("chat-a"),',
+        '    "env_b": state["env_fn"]("chat-b"),',
+        '    "env_non_orca": state["env_fn"]("plain-cli"),',
+        '    "env_closed_bot": state["env_fn"]("closed-bot"),',
+        '    "prompt_a_proxy": state["prompt_fn"](mp({"session_id": "chat-a"})),',
+        '    "prompt_a_dict": state["prompt_fn"]({"session_id": "chat-a"}),',
+        '    "prompt_non_mapping": state["prompt_fn"](None),',
+        '    "prompt_compacted": state["prompt_fn"](mp({"session_id": "compacted-1", "conversation_id": "chat-a"})),',
+        '    "prompt_b": state["prompt_fn"](mp({"session_id": "chat-b", "conversation_id": "chat-a"})),',
+        '    "prompt_non_orca": state["prompt_fn"](mp({"session_id": "plain-cli"})),',
+        '    "prompt_closed_bot": state["prompt_fn"](mp({"session_id": "closed-bot", "conversation_id": "chat-a"}))',
+        '}))'
+      ].join('\n')
+
+      const candidates =
+        process.platform === 'win32'
+          ? [['py', '-3'], ['python3'], ['python']]
+          : [['python3'], ['python']]
+      let interpreter: readonly string[] | null = null
+      for (const [bin, ...args] of candidates) {
+        try {
+          const probe = await execFileAsync(bin, [
+            ...args,
+            '-c',
+            'import sys; print(sys.version_info[0])'
+          ])
+          if (probe.stdout.trim() === '3') {
+            interpreter = [bin, ...args]
+            break
+          }
+        } catch {
+          continue
+        }
+      }
+      if (interpreter === null) {
+        if (process.platform === 'win32') {
+          return
+        }
+        throw new Error('python3 is required to verify the Hermes plugin source')
+      }
+      const [pythonBin, ...pythonArgs] = interpreter
+      const { stdout } = await execFileAsync(pythonBin, [...pythonArgs, '-c', script, pluginFile])
+      expect(JSON.parse(stdout)).toEqual({
+        env_names: ['ORCA_AGENT_SESSION_TOOL_TOKEN', 'ORCA_CLI_COMMAND', 'ORCA_CHAT_SCRATCH_DIR'],
+        prompt_id: 'orca.inline-visuals',
+        mark_exists_after_prompt_error: true,
+        env_a: {
+          ORCA_AGENT_SESSION_TOOL_TOKEN: 'tok-a',
+          ORCA_CLI_COMMAND: '/bin/orca',
+          ORCA_CHAT_SCRATCH_DIR: '/scratch/a'
+        },
+        env_b: {
+          ORCA_AGENT_SESSION_TOOL_TOKEN: 'tok-b',
+          ORCA_CLI_COMMAND: '/bin/orca',
+          ORCA_CHAT_SCRATCH_DIR: null
+        },
+        env_non_orca: {
+          ORCA_AGENT_SESSION_TOOL_TOKEN: null,
+          ORCA_CHAT_SCRATCH_DIR: null
+        },
+        env_closed_bot: {
+          ORCA_AGENT_SESSION_TOOL_TOKEN: null,
+          ORCA_CHAT_SCRATCH_DIR: null
+        },
+        prompt_a_proxy: '## Inline visuals\nUse /scratch/a',
+        prompt_a_dict: '## Inline visuals\nUse /scratch/a',
+        prompt_non_mapping: '',
+        prompt_compacted: '## Inline visuals\nUse /scratch/a',
+        prompt_b: '',
+        prompt_non_orca: '',
+        prompt_closed_bot: ''
+      })
+    } finally {
+      await withdrawA()
+      await withdrawB()
+    }
   })
 })

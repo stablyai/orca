@@ -41,19 +41,16 @@ export function parseClaudeResumeArgs(
 ): StructuredAgentResumeInvocation | null {
   // Flags and session IDs compare without case, including -C.
   const folded = args.map((token) => token.toLowerCase())
+  if (folded.includes('--fork-session')) {
+    // Forks avoid a second writer unless --session-id explicitly chooses the output conversation.
+    return resumeInvocationFromOptions(folded, {
+      targetless: [],
+      markers: ['--session-id']
+    })
+  }
   // --continue/-c take no ID; a following token is a prompt.
-  return isClaudeForkInvocation(folded)
-    ? null
-    : resumeInvocationFromOptions(folded, {
-        targetless: ['--continue', '-c'],
-        markers: ['--resume', '-r']
-      })
-}
-
-/** Forks avoid a second writer unless --session-id explicitly chooses the output conversation. */
-function isClaudeForkInvocation(args: readonly string[]): boolean {
-  return (
-    args.includes('--fork-session') &&
-    !args.some((token) => token === '--session-id' || token.startsWith('--session-id='))
-  )
+  return resumeInvocationFromOptions(folded, {
+    targetless: ['--continue', '-c'],
+    markers: ['--resume', '-r', '--session-id']
+  })
 }

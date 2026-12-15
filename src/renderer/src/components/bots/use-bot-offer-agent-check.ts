@@ -2,7 +2,7 @@
 // that computer's own New bot answer (bots.agentChoices), one read shared by every card there.
 import { useEffect, useState } from 'react'
 import { botHostTarget } from '@/lib/bot-hosts'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -98,7 +98,9 @@ export function useBotOfferAgentCheck(
   hostId: ExecutionHostId,
   agent: BotAgent | null
 ): { check: BotOfferAgentAvailability; recheck: () => void } {
-  const key = useAppStore((state) => (agent ? readKey(state.runtimeEnvironments, hostId) : ''))
+  const key = useAppStoreKey('runtimeEnvironments', (runtimeEnvironments) =>
+    agent ? readKey(runtimeEnvironments, hostId) : ''
+  )
   const [asked, setAsked] = useState(0)
   const [answer, setAnswer] = useState<{ key: string; value: HostAnswer } | null>(null)
   useEffect(() => {

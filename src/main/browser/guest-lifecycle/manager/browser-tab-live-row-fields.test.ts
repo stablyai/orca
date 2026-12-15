@@ -1,14 +1,10 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { BrowserLoadError } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import {
   readBrowserTabLiveRowFields,
   type BrowserTabLiveRowReads,
   type LiveGuest
 } from './browser-tab-live-row-fields'
-
-vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: true
-}))
 
 function guest(fields: { url: string; title?: string; crashed?: boolean; loading?: boolean }) {
   const live: LiveGuest = {
