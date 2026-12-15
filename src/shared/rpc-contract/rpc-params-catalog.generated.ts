@@ -1374,6 +1374,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.cancelUsageLimitContinue': CancelUsageLimitContinueParams,
   'agentSession.close': OptionsParams,
   'agentSession.commands': CommandsParams,
+  'agentSession.contextReport': OptionsParams,
   'agentSession.continuationContext': ContinuationContextParams,
   'agentSession.continueInterrupted': ContinueInterruptedParams,
   'agentSession.conversationCommand': ConversationCommandParams,

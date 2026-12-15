@@ -432,6 +432,7 @@ const NOT_LAYOUT_WRITES = new Set([
   'agentSession.cancelUsageLimitContinue',
   'agentSession.ensure',
   'agentSession.commands',
+  'agentSession.contextReport',
   'agentSession.continuationContext',
   'agentSession.continueInterrupted',
   'agentSession.conversationCommand',

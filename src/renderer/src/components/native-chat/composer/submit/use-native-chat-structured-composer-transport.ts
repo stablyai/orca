@@ -1,3 +1,4 @@
+import { openNativeChatContextReport } from '@/components/native-chat/usage/native-chat-context-report-modal'
 import { openNativeChatAccountUsageModal } from '@/components/native-chat/usage/native-chat-account-usage-modal'
 import { useNativeChatMcpTray } from '@/components/native-chat/mcp/use-native-chat-mcp-tray'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
@@ -143,6 +144,7 @@ export function useNativeChatStructuredComposerTransport(args: {
   )
   return useMemo((): NativeChatStructuredComposerTransport => {
     const threadGoal = controller.threadGoal
+    const usage = controller.contextUsage
     const mcpPanel = managesMcp
       ? { ...mcpTray, agent: props.agent, agentLabel: structuredAgentLabel(props.agent) }
       : undefined
@@ -247,7 +249,20 @@ export function useNativeChatStructuredComposerTransport(args: {
       setCommandsMenuOpen: controller.setCommandsMenuOpen,
       commandsChecking: controller.commandsChecking,
       acceptsImages,
-      contextUsage: controller.contextUsage,
+      contextUsage: usage,
+      ...(usage && controller.contextDetails
+        ? {
+            contextReport: {
+              open: () =>
+                openNativeChatContextReport({
+                  sessionId: props.sessionId,
+                  target: props.target,
+                  agentLabel: structuredAgentLabel(props.agent),
+                  usage
+                })
+            }
+          }
+        : {}),
       promptSuggestion: showsPromptSuggestions ? controller.promptSuggestion : null,
       worktreeId,
       onError,
