@@ -47,7 +47,7 @@ async function typeCommand(page: Page, command: string): Promise<void> {
 }
 
 async function probeReplies(page: Page, probePath: string, label: string): Promise<string> {
-  await typeCommand(page, `node ${probePath} ${label}`)
+  await typeCommand(page, `node ${JSON.stringify(probePath)} ${label}`)
   const pattern = new RegExp(`${label}_REPLIES=[\\d,]+`)
   await expect.poll(() => getTerminalContent(page), { timeout: 30_000 }).toMatch(pattern)
   return pattern.exec(await getTerminalContent(page))![0]
