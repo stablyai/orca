@@ -1,4 +1,3 @@
-import { readHelperReadyRssMb } from '../../runtime/helper-ready-rss'
 import type {
   AiVaultListResult,
   AiVaultSession,
@@ -161,12 +160,12 @@ export type AiVaultServiceChildMessage =
   // Reports whether background search indexing has settled so the parent can retire an idle child.
   | { type: 'searchState'; idle: boolean; status: AiVaultSearchStatus; epoch: number }
 
-export function aiVaultServiceReady(): AiVaultServiceChildMessage {
+export function aiVaultServiceReady(readyRssMb: number | undefined): AiVaultServiceChildMessage {
   return {
     type: 'ready',
     protocol: AI_VAULT_SERVICE_PROTOCOL_VERSION,
     pid: process.pid,
-    readyRssMb: readHelperReadyRssMb()
+    readyRssMb
   }
 }
 

@@ -2,6 +2,7 @@ import type { Dirent } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import { openDirectory } from '../../../../shared/open-directory'
 import { isCanonicalPathContained, LOOSE_FILE_CONCURRENCY } from './task-folder-symlink'
 
 /** Links a loose anchor entry into a TaskFolder root; unprivileged Windows falls back to an NTFS hardlink for files (#60833). */
@@ -45,7 +46,7 @@ async function looseFiles(
       return []
     }
     const entries: Dirent[] = []
-    for await (const entry of await fs.opendir(dir, { bufferSize: 128 })) {
+    for await (const entry of await openDirectory(dir, { bufferSize: 128 })) {
       budget.remaining -= 1
       if (budget.remaining < floor) {
         return []
