@@ -156,7 +156,7 @@ export function useNativeChatTranscriptWindow({
   }, [])
   useEffect(() => finishReaderTakeover, [finishReaderTakeover])
 
-  useNativeChatRetiredMeasurements({ itemKeys, scrollRef, virtualizer, transcriptKey })
+  useNativeChatRetiredMeasurements({ itemKeys, virtualizer, transcriptKey })
 
   const {
     alignToViewportTop,
