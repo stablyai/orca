@@ -2,9 +2,10 @@ import React, { memo, useMemo, useState } from 'react'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useBotWorkspaceActivityStatus } from './use-bot-home-status'
-import { WORKTREE_CARD_SURFACE_CLASS_NAME } from '@/components/sidebar/workspace-card/surface/worktree-card-surface'
 import { useTranslate } from '@/i18n/use-translate'
-import { useBotHostOffline } from '@/lib/bot-host-views'
+import { useBotHostDown } from '@/lib/bot-host-views'
+import { useBotPairedServerAsk } from '@/lib/bot-catalog'
+import { botHostDownText } from './BotRowActivityLine'
 import {
   WINDOW_MARKER_ROW_SURFACE_CLASS_NAME,
   WindowMarkerBadge
@@ -33,6 +34,7 @@ import {
   useBotAvatarBadgeSleeping
 } from './bot-avatar-status-badge'
 import { BotAvatar } from './BotAvatar'
+import { BOT_SIDEBAR_ROW_CLASS_NAME, BotSidebarRowPicture } from './BotSidebarRow'
 import { BotGroupFaces } from './BotGroupFaces'
 import { BotGroupContextMenuBody, BotRowContextMenuBody } from './BotRowContextMenu'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
@@ -123,14 +125,21 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
   const t = useTranslate()
   const ownershipIndex = useWindowOwnershipIndex()
   const { entry, nameRanges, purpose } = match
+  const hostId = entry.kind === 'bot' ? entry.bot.hostId : entry.group.hostId
+  const down = useBotHostDown(hostId)
   const menuWindowKey = getSidebarWorkspaceMarkerWindowKey(
     folderWorkspaceKey(entry.home.id),
-    entry.kind === 'bot' ? entry.bot.hostId : entry.group.hostId,
+    hostId,
     ownershipIndex
   )
   const markerWindowKey = entry.kind === 'bot' ? menuWindowKey : null
   const name = entry.kind === 'bot' ? entry.bot.name : entry.group.name
   const paused = entry.kind === 'bot' && entry.bot.paused
+  const stateLabel = down
+    ? botHostDownText(t, down)
+    : paused
+      ? t('bots.row.paused', 'Paused')
+      : null
   const snippet = purpose ? botPurposeSnippet(purpose.text, purpose.ranges) : null
   const detail = snippet ? <Marked text={snippet.text} ranges={snippet.ranges} /> : purposeLine
   const trigger = (
@@ -139,10 +148,10 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
       data-bot-search-result={entry.id}
       data-bot-window-marker={markerWindowKey ?? undefined}
       className={cn(
-        WORKTREE_CARD_SURFACE_CLASS_NAME,
+        BOT_SIDEBAR_ROW_CLASS_NAME,
         // shrink-0: the results scroll rather than squash rows when the split caps their height.
         markerWindowKey ? WINDOW_MARKER_ROW_SURFACE_CLASS_NAME : 'worktree-sidebar-card-hover',
-        'flex w-[calc(100%-0.25rem)] shrink-0 scroll-my-0.5 items-center pt-1.25 pb-1.5 pl-1.5 text-left',
+        'w-[calc(100%-0.25rem)] shrink-0 scroll-my-0.5 text-left',
         // Inset: the card reaches the scroller's edges, which would clip an outer ring.
         'focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-inset'
       )}
@@ -179,7 +188,8 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
         <BotResultPicture
           bot={entry.bot}
           home={entry.home}
-          windowMarker={Boolean(markerWindowKey)}
+          windowMarkerKey={markerWindowKey}
+          offline={down !== null}
         />
       ) : (
         <span className="mr-2 shrink-0">
@@ -191,12 +201,12 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
         </span>
       )}
       <span className="flex min-w-0 flex-1 flex-col">
-        {/* Paused reads in words and a muted color, not opacity, so its marks keep full contrast. */}
         <span className="flex min-w-0 items-center gap-1.5">
           <span
             className={cn(
-              'min-w-0 truncate text-[13px] leading-5',
-              paused ? 'text-muted-foreground' : 'text-foreground'
+              'min-w-0 text-[13px] leading-5 font-medium',
+              nameRanges.length > 0 ? 'line-clamp-2 wrap-anywhere' : 'truncate',
+              stateLabel ? 'text-muted-foreground' : 'text-foreground'
             )}
           >
             <Marked text={name} ranges={nameRanges} />
@@ -207,10 +217,15 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
             </span>
           ) : null}
         </span>
-        {paused || detail ? (
-          <span className="truncate text-xs leading-4 text-muted-foreground">
-            {paused ? t('bots.row.paused', 'Paused') : null}
-            {paused && detail ? ' · ' : null}
+        {stateLabel || detail ? (
+          <span
+            className={cn(
+              'text-xs leading-4 text-muted-foreground',
+              snippet ? 'line-clamp-2 wrap-anywhere' : 'truncate'
+            )}
+          >
+            {stateLabel}
+            {stateLabel && detail ? ' · ' : null}
             {detail}
           </span>
         ) : null}
@@ -250,35 +265,26 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
 function BotResultPicture({
   bot,
   home,
-  windowMarker = false
+  windowMarkerKey,
+  offline
 }: {
   bot: Bot
   home: FolderWorkspace
-  windowMarker?: boolean
+  windowMarkerKey: string | null
+  offline: boolean
 }): React.JSX.Element {
-  const offline = useBotHostOffline(bot.hostId)
-  const status = foldBotStatus(
-    useBotWorkspaceActivityStatus(folderWorkspaceKey(home.id)),
-    bot.paused
-  )
-  const badge = {
-    status: offline || status === 'inactive' ? null : status,
-    sleeping: useBotAvatarBadgeSleeping(folderWorkspaceKey(home.id), status, bot.hostId)
-  }
+  const workspaceId = folderWorkspaceKey(home.id)
+  const activity = foldBotStatus(useBotWorkspaceActivityStatus(workspaceId), bot.paused)
+  const status = useBotPairedServerAsk(bot) && !bot.paused ? 'permission' : activity
+  const sleeping = useBotAvatarBadgeSleeping(workspaceId, status, bot.hostId, windowMarkerKey)
+  const badge = { status: offline || status === 'inactive' ? null : status, sleeping }
   return (
-    <span
-      data-window-marker-avatar={windowMarker ? '' : undefined}
-      className={cn(
-        'relative mr-2 shrink-0',
-        !windowMarker && (bot.paused || offline) && 'opacity-60'
-      )}
-    >
-      <BotAvatar
-        bot={bot}
-        className="size-8 rounded-md text-sm"
-        style={botAvatarBadgeCutout(badge)}
-      />
-      <BotAvatarStatusBadge {...badge} />
-    </span>
+    <BotSidebarRowPicture
+      picture={<BotAvatar bot={bot} className="size-8 rounded-md text-sm" />}
+      pictureClassName={!windowMarkerKey && (bot.paused || offline) ? 'opacity-60' : undefined}
+      pictureStyle={botAvatarBadgeCutout(badge)}
+      mark={<BotAvatarStatusBadge {...badge} />}
+      windowMarker={Boolean(windowMarkerKey)}
+    />
   )
 }

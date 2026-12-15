@@ -30807,7 +30807,6 @@
       "scrollRight": "Scroll right · {{amount}} hidden",
       "title": "Bots",
       "newBot": "New bot",
-      "startFromScratch": "Start from scratch",
       "emptyCardTitle": "Your AI teammate",
       "emptySkip": "Skip",
       "expand": "Expand Bots",
@@ -30815,7 +30814,12 @@
       "summary": "{{action}}, {{total}} bots, {{attention}} need you, {{unread}} unread, {{working}} working",
       "new": "New bot or group",
       "expandAll": "Expand all bots",
-      "collapseAll": "Collapse all bots"
+      "collapseAll": "Collapse all bots",
+      "settingsFailed": "Couldn’t update bot settings.",
+      "turnedOff": "Bots turned off",
+      "turnOnAgain": "Turn them back on in Settings → Bots.",
+      "emptyCardDetail": "Assign tasks or schedule work.",
+      "skipHint": "Turn off bots on this computer"
     },
     "errors": {
       "nameTaken": "Another bot already has that name.",
@@ -31926,7 +31930,8 @@
       "notStarted": "Not started",
       "continuedInNextMessage": "Continued with your next message",
       "renameThreadNeedsHostUpdate": "Update Orca on {{host}} to rename threads.",
-      "claimWindowFailed": "Could not add this group to this window."
+      "claimWindowFailed": "Could not add this group to this window.",
+      "needsTwo": "Create at least two bots to start a group."
     },
     "google": {
       "turnOn": {
@@ -33437,7 +33442,6 @@
       "onHost": "on {{host}}",
       "title": "Chats",
       "search": "Search chats and workers",
-      "empty": "Side chats, Slack and Linear threads and automation runs show up here, each with the workers it starts.",
       "home": "Home Chat",
       "handedOverInline": "handed over",
       "fromClosedChatInline": "from closed chat",
@@ -33470,7 +33474,8 @@
         "label": "Filter by person",
         "you": "You",
         "everyone": "Everyone"
-      }
+      },
+      "emptyHint": "New chats, automation runs, and their workers will appear here."
     },
     "cloudSignIn": {
       "automationScheduledOnly": "Runs on its schedule only: its events are paused while signed out of Orca",
@@ -33671,7 +33676,8 @@
         "needsYou": "Nothing needs you.",
         "title": "No items yet",
         "short": "No items yet. When {{bot}} takes something on, it shows up here.",
-        "person": "No items from {{name}}."
+        "person": "No items from {{name}}.",
+        "openHome": "Open Home Chat"
       },
       "field": {
         "chat": "Chat",
@@ -33860,7 +33866,6 @@
       "pausedMatches_one": "{{count}} paused match",
       "pausedMatches_other": "{{count}} paused matches",
       "showPaused": "Show paused bots",
-      "show": "Show",
       "matchCount_one": "{{count}} match",
       "matchCount_other": "{{count}} matches",
       "announcement": "{{matches}}. {{paused}}"

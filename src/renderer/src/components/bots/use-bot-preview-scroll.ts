@@ -5,7 +5,8 @@ const FACE_SIZE = 20
 const FACE_GAP = 4
 const FACE_STEP = FACE_SIZE + FACE_GAP
 const TRACK_INSET = 4
-const EDGE_WIDTH = 12
+// Each paging control covers one full face so it never straddles a ring.
+const EDGE_WIDTH = FACE_STEP
 export const PREVIEW_TRACK_HEIGHT = FACE_SIZE + TRACK_INSET * 2
 
 export function botPreviewFaceStart(index: number): number {
@@ -21,7 +22,7 @@ function readTrackBounds(track: HTMLElement) {
     left,
     right,
     max,
-    clearLeft: left + (left > 0 ? EDGE_WIDTH : TRACK_INSET),
+    clearLeft: left + TRACK_INSET + (left > 0 ? EDGE_WIDTH : 0),
     clearRight: right - (left < max ? EDGE_WIDTH : 0)
   }
 }
@@ -37,12 +38,7 @@ export function useBotPreviewScroll(
   const totalWidth = count > 0 ? count * FACE_STEP + TRACK_INSET : 0
   const overflow = width > 0 && totalWidth > width
   const trackWidth = overflow
-    ? Math.min(
-        width,
-        Math.max(0, Math.floor((width - TRACK_INSET - EDGE_WIDTH) / FACE_STEP)) * FACE_STEP +
-          TRACK_INSET +
-          EDGE_WIDTH
-      )
+    ? Math.max(0, Math.floor((width - TRACK_INSET) / FACE_STEP)) * FACE_STEP + TRACK_INSET
     : Math.min(width, totalWidth)
 
   const syncWindow = useCallback((): void => {
@@ -70,7 +66,7 @@ export function useBotPreviewScroll(
     if (!preview) {
       return
     }
-    const observer = new ResizeObserver(([entry]) => setWidth(entry!.contentRect.width))
+    const observer = new ResizeObserver(([entry]) => setWidth(Math.round(entry!.contentRect.width)))
     observer.observe(preview)
     return () => observer.disconnect()
   }, [])
@@ -85,7 +81,7 @@ export function useBotPreviewScroll(
       const start = botPreviewFaceStart(index)
       const end = start + FACE_SIZE + TRACK_INSET
       if (start < clearLeft) {
-        track.scrollLeft = start - EDGE_WIDTH
+        track.scrollLeft = start - TRACK_INSET - EDGE_WIDTH
       } else if (end > clearRight) {
         track.scrollLeft = end + EDGE_WIDTH - track.clientWidth
       }
@@ -118,6 +114,7 @@ export function useBotPreviewScroll(
     let destination: number | null = null
     const onScrollEnd = (): void => {
       destination = null
+      track.scrollLeft = Math.round(track.scrollLeft / FACE_STEP) * FACE_STEP
     }
     const onWheel = (event: WheelEvent): void => {
       if (!event.cancelable || event.ctrlKey || event.metaKey) {
@@ -160,7 +157,7 @@ export function useBotPreviewScroll(
       return false
     }
     const { left, max } = readTrackBounds(track)
-    const step = Math.max(1, Math.floor(track.clientWidth / FACE_STEP) - 1) * FACE_STEP
+    const step = Math.max(1, Math.floor(track.clientWidth / FACE_STEP) - 2) * FACE_STEP
     const target = Math.max(0, Math.min(max, left + step * direction))
     track.scrollTo({
       left: target,
@@ -177,7 +174,7 @@ export function useBotPreviewScroll(
     trackRef,
     trackWidth,
     totalWidth,
-    overflow,
+    minimumWidth: Math.min(totalWidth, 2 * EDGE_WIDTH + FACE_STEP + TRACK_INSET),
     before: overflow ? Math.min(count, range.firstFull) : 0,
     after: overflow ? Math.max(0, count - range.endFull) : 0,
     firstVisible: overflow ? Math.min(count, range.first) : 0,

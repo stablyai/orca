@@ -1,4 +1,5 @@
 import { ChevronLeft, ChevronRight, CircleDashed } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
@@ -39,23 +40,29 @@ export function BotPreviewEdge({
   const accessibleLabel = hint ? `${action} · ${hint}` : action
   const Chevron = direction === -1 ? ChevronLeft : ChevronRight
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <button
-          type="button"
-          aria-label={accessibleLabel}
-          className={cn(
-            'pointer-events-auto absolute inset-y-0 z-30 grid w-3 cursor-pointer place-items-center from-worktree-sidebar to-transparent text-worktree-sidebar-foreground/85 outline-none hover:text-worktree-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring',
-            direction === -1 ? 'left-0 bg-linear-to-r' : 'right-0 bg-linear-to-l'
-          )}
-          onClick={(event) => onPage(direction, event.detail === 0)}
-        >
-          <Chevron aria-hidden className="size-2.5" />
-          <BotPreviewPip signal={signal} onEdge />
-        </button>
-      </TooltipTrigger>
-      <TooltipContent side="bottom">{accessibleLabel}</TooltipContent>
-    </Tooltip>
+    <span
+      className={cn(
+        'pointer-events-auto absolute inset-y-0 z-30 grid w-6.5 place-items-center bg-worktree-sidebar',
+        direction === -1 ? 'left-0' : 'right-0'
+      )}
+    >
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost-muted-inset"
+            size="icon-xs"
+            aria-label={accessibleLabel}
+            className="relative"
+            onClick={(event) => onPage(direction, event.detail === 0)}
+          >
+            <Chevron aria-hidden className="size-3.5" />
+            <BotPreviewPip signal={signal} onEdge />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="bottom">{accessibleLabel}</TooltipContent>
+      </Tooltip>
+    </span>
   )
 }
 

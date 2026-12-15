@@ -1,4 +1,3 @@
-// Receiving a shared bot: a link (opened, or pasted in New bot → From a link), its review, then New bot.
 // A link this computer already made a bot from offers that bot first.
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'

@@ -31639,7 +31639,6 @@
       "onHost": "在 {{host}} 上",
       "title": "聊天",
       "search": "搜索聊天和工作者",
-      "empty": "支线聊天、Slack 和 Linear 话题以及自动化运行都会显示在这里，并附带各自启动的工作者",
       "handedOverInline": "已移交",
       "fromClosedChatInline": "来自已关闭的聊天",
       "newTag": "新",
@@ -31671,7 +31670,8 @@
         "label": "按人员筛选",
         "you": "你",
         "everyone": "所有人"
-      }
+      },
+      "emptyHint": "新聊天、自动化运行及其工作者会显示在这里。"
     },
     "items": {
       "view": {
@@ -31804,7 +31804,8 @@
         "needsYou": "暂无事项需要你",
         "title": "还没有事项",
         "short": "还没有事项。当 {{bot}} 接手任务时，会显示在这里",
-        "person": "没有来自 {{name}} 的事项。"
+        "person": "没有来自 {{name}} 的事项。",
+        "openHome": "打开主聊天"
       },
       "field": {
         "chat": "聊天",
@@ -32391,7 +32392,6 @@
       "pausedMatches_one": "{{count}} 个已暂停的匹配项",
       "pausedMatches_other": "{{count}} 个已暂停的匹配项",
       "showPaused": "显示已暂停的 bots",
-      "show": "显示",
       "matchCount_one": "{{count}} 个匹配项",
       "matchCount_other": "{{count}} 个匹配项",
       "announcement": "{{matches}}。{{paused}}"
@@ -32794,7 +32794,8 @@
       "renameThreadNeedsHostUpdate": "需要先更新 {{host}} 上的 Orca，才能重命名话题",
       "pickLocalBot": "选择本机上的 bot",
       "claimWindowFailed": "无法将此分组添加到此窗口。",
-      "attachmentsHostUnreachable": "无法连接到 {{host}}。请检查它是否在线且已连接，然后重试。"
+      "attachmentsHostUnreachable": "无法连接到 {{host}}。请检查它是否在线且已连接，然后重试。",
+      "needsTwo": "请先创建至少两个 bot，再创建群组。"
     },
     "settingsView": {
       "project": "项目",
@@ -33389,7 +33390,6 @@
       "scrollRight": "向右滚动 · 隐藏 {{amount}} 个",
       "title": "Bots",
       "newBot": "新建 bot",
-      "startFromScratch": "从空白开始",
       "emptyCardTitle": "你的 AI 队友",
       "emptySkip": "跳过",
       "expand": "展开 Bots",
@@ -33397,7 +33397,12 @@
       "summary": "{{action}}，{{total}} 个 bot，{{attention}} 个需要你，{{unread}} 个未读，{{working}} 个工作中",
       "new": "新建 bot 或群组",
       "expandAll": "展开所有 bots",
-      "collapseAll": "折叠所有 bots"
+      "collapseAll": "折叠所有 bots",
+      "settingsFailed": "无法更新 bot 设置。",
+      "turnedOff": "已停用 bot",
+      "turnOnAgain": "可在“设置 → Bots”中重新启用。",
+      "emptyCardDetail": "分配任务或安排定时工作。",
+      "skipHint": "在这台电脑上停用 bot"
     },
     "agentSwitch": {
       "title": "将 {{name}} 切换到 {{agent}}？",

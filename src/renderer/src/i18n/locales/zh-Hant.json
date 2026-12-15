@@ -31936,7 +31936,8 @@
         "needsYou": "暫無需要你的項目。",
         "title": "還沒有項目",
         "short": "還沒有項目。{{bot}} 接手的項目會顯示在這裡。",
-        "person": "沒有來自 {{name}} 的項目。"
+        "person": "沒有來自 {{name}} 的項目。",
+        "openHome": "開啟 Home Chat"
       },
       "field": {
         "chat": "聊天",
@@ -32102,7 +32103,6 @@
       "noMatches": "沒有符合項目",
       "pausedMatches_other": "{{count}} 個已暫停的機器人符合搜尋條件",
       "showPaused": "顯示已暫停的機器人",
-      "show": "顯示",
       "matchCount_other": "{{count}} 個符合項目",
       "announcement": "{{matches}}。{{paused}}",
       "pausedMatches_one": "{{count}} 個已暫停的機器人符合搜尋條件",
@@ -32160,7 +32160,6 @@
       "onHost": "在 {{host}} 上",
       "title": "聊天",
       "search": "搜尋聊天和工作者",
-      "empty": "旁支聊天、Slack 和 Linear 討論串以及自動化執行都會顯示在這裡，並附上各自啟動的工作者。",
       "searchRetry": "重試",
       "showMoreWorkers_other": "再顯示 {{count}} 個工作者",
       "runningCount": "{{count}} 個執行中",
@@ -32188,7 +32187,8 @@
         "everyone": "所有人"
       },
       "moreMatches_one": "還有 {{count}} 個符合項目。請輸入更多名稱內容來縮小搜尋範圍。",
-      "showMoreWorkers_one": "再顯示 {{count}} 個工作者"
+      "showMoreWorkers_one": "再顯示 {{count}} 個工作者",
+      "emptyHint": "新的聊天、自動化執行及其工作者會顯示在這裡。"
     },
     "needs": {
       "access": "{{person}} 申請了存取權限",
@@ -32264,7 +32264,6 @@
       "scrollRight": "向右捲動 · 隱藏 {{amount}} 個",
       "title": "Bots",
       "newBot": "新機器人",
-      "startFromScratch": "從頭開始",
       "emptyCardTitle": "你的 AI 隊友",
       "emptySkip": "跳過",
       "expand": "展開 Bots",
@@ -32272,7 +32271,12 @@
       "summary": "{{action}}，共 {{total}} 個機器人，{{attention}} 個需要你，{{unread}} 個未讀，{{working}} 個工作中",
       "new": "新機器人或群組",
       "expandAll": "展開所有機器人",
-      "collapseAll": "收合所有機器人"
+      "collapseAll": "收合所有機器人",
+      "settingsFailed": "無法更新機器人設定。",
+      "turnedOff": "已停用機器人",
+      "turnOnAgain": "可在「設定 → Bots」重新啟用。",
+      "emptyCardDetail": "指派任務或排定工作時間。",
+      "skipHint": "在這台電腦上停用機器人"
     },
     "errors": {
       "nameTaken": "已有其他機器人使用該名稱。",
@@ -32991,7 +32995,8 @@
       "continuedInNextMessage": "已在你的下一則訊息中繼續",
       "renameThreadNeedsHostUpdate": "請更新 {{host}} 上的 Orca，才能重新命名討論串。",
       "claimWindowFailed": "無法將此群組加入此視窗。",
-      "attachmentsHostUnreachable": "無法連線至 {{host}}。請確認其處於線上且已連線，然後再試一次。"
+      "attachmentsHostUnreachable": "無法連線至 {{host}}。請確認其處於線上且已連線，然後再試一次。",
+      "needsTwo": "請先建立至少兩個機器人，才能建立群組。"
     },
     "googleSetup": {
       "receipt": {

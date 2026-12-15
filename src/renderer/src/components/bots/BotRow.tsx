@@ -33,7 +33,6 @@ import {
   type BotWorkspaceLiveCounts
 } from '../../../../shared/bots/bot-sidebar-workspaces'
 import { BotAvatar } from './BotAvatar'
-import { FOLD_TOGGLE_CLASS } from './BotChatRowControls'
 import { botRowLineAge, BotRowLineView } from './BotRowActivityLine'
 import { BotRowMenuFooter, BotRowMenuItems, BotRowWindowMenuItems } from './BotRowContextMenu'
 import { BotSidebarRow, type BotSidebarRowSelection } from './BotSidebarRow'
@@ -330,10 +329,10 @@ function BotRowFoldToggle({
     <button
       type="button"
       className={cn(
-        FOLD_TOGGLE_CLASS,
+        'flex shrink-0 cursor-pointer items-center justify-center text-muted-foreground outline-none hover:text-foreground focus-visible:ring-ring/50',
         // Negative margins cancel the row's padding so the strip spans its full height and right
         // edge; the row's rounded overflow clips its corners.
-        '-mt-1.25 -mr-1.5 -mb-1.25 min-w-10 gap-0.5 self-stretch rounded-none px-1.5 text-xs tabular-nums',
+        '-mt-1.25 -mr-1.5 -mb-1.25 min-w-7 gap-0.5 self-stretch rounded-none px-1.5 text-xs tabular-nums',
         'focus-visible:ring-2 focus-visible:ring-inset',
         // A narrow row keeps more width for the name and time where a pointer can hover: a compact
         // strip, still a 24px target, whose size never changes, so hover and focus never move the
@@ -364,10 +363,8 @@ function BotRowFoldToggle({
       <span className="flex size-4 items-center justify-center">
         <ChevronDown
           className={cn(
-            'size-3.5 transition-transform',
-            folded
-              ? '-rotate-90'
-              : "can-hover:opacity-0 group-hover/bot-row:opacity-100 [[class~='group/bot-row']:has(:focus-visible)_&]:opacity-100"
+            'size-3.5 transition-transform motion-reduce:transition-none',
+            folded && '-rotate-90'
           )}
         />
       </span>

@@ -2,7 +2,7 @@ import { setRendererUiLanguage } from '@/i18n/i18n'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { stubUsageLimitFeed } from '../../component-fixtures/fixture-usage-limit-feed'
-import { publishBots } from '@/lib/bot-catalog-snapshot'
+import { stubBots } from '../../component-fixtures/fixture-bots'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
@@ -70,7 +70,7 @@ export const usageLimitRows = defineFixture({
     agentStatusByPaneKey: acceptedAgentStatuses(chats.map((entry) => [entry.paneKey, entry]))
   },
   setup: () => {
-    publishBots(owners, { threadReplies: false, webhooks: undefined, waits: {} })
+    stubBots(owners)
     stubUsageLimitFeed(
       owners.map((owner) => ({
         sessionId: `look-${owner.id}`,
@@ -122,7 +122,7 @@ function tipFixture(topPad: string, language?: 'de') {
     width: 220,
     store: usageLimitRows.store,
     setup: () => {
-      publishBots([resumesBot], { threadReplies: false, webhooks: undefined, waits: {} })
+      stubBots([resumesBot])
       stubUsageLimitFeed([
         {
           sessionId: 'look-resumes',

@@ -52,3 +52,7 @@ function subscribe(listener: () => void): () => void {
 export function useBotSidebarChildren(): typeof botSidebarHasChildren {
   return useSyncExternalStore(subscribe, () => snapshot)
 }
+
+export function useBotSidebarHasChildren(key: string): boolean {
+  return useSyncExternalStore(subscribe, () => botSidebarHasChildren(key))
+}

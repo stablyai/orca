@@ -42,6 +42,7 @@ import {
   summarizeBotPreview
 } from '../../../../shared/bots/bot-collapsed-preview'
 import { BotSidebarSearchHost } from './BotSidebarSearch'
+import { BotSidebarFilterHint } from './BotSidebarFilterHint'
 import { useBotCollapseAll } from './use-bot-collapse-all'
 import { useBotSidebarSearch } from './use-bot-sidebar-search'
 import { useBotsSidebarReveal } from './bots-sidebar-reveal'
@@ -260,7 +261,7 @@ export function SidebarBotsSection({
       data-bot-window-bot-id={primaryBotId}
       data-bot-window-host-id={windowScoped ? primaryHostId : undefined}
       className={cn(
-        'flex min-h-0 flex-col',
+        '@container/bots-sidebar flex min-h-0 flex-col',
         windowScoped && 'flex-1',
         !showSectionBar && 'pt-1',
         searchOpen && 'grow'
@@ -321,9 +322,7 @@ export function SidebarBotsSection({
             {collapsed || windowScoped ? null : <SharedBotRequestRows />}
             {/* A room kept after its last bot went still lists, so it can be opened or deleted. */}
             {collapsed ? null : savedEntries.length > 0 && entries.length === 0 ? (
-              <div className="px-4 text-xs text-muted-foreground">
-                {t('bots.options.noneMatch', 'No bots match these filters.')}
-              </div>
+              <BotSidebarFilterHint focusRef={search.buttonRef} />
             ) : entries.length === 0 && unresolvedClaims.length === 0 ? (
               hasRequests || windowScoped || !knownNoBot ? null : (
                 <SidebarBotsEmptyState onNewBot={openNewBot} />

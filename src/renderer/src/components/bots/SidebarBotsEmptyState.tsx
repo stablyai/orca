@@ -1,7 +1,9 @@
 import type { JSX } from 'react'
 import { Plus } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { HideSidebarMenu } from '@/components/sidebar/chrome/sidebar-nav-controls'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useTranslate } from '@/i18n/use-translate'
@@ -20,53 +22,92 @@ const FACES = [BOT_MASCOT_URLS.A1, BOT_MASCOT_URLS.E1, BOT_MASCOT_URLS.M1]
  */
 export function SidebarBotsEmptyState({ onNewBot }: { onNewBot: () => void }): JSX.Element {
   const t = useTranslate()
-  const updateSettings = appStoreActions.updateSettings
   const canSkip = !isWebClientLocation()
-  const skipBots = (): void => {
-    void updateSettings({ botsEnabled: false })
+  const setBotsEnabled = async (botsEnabled: boolean): Promise<void> => {
+    try {
+      await appStoreActions.updateSettingsOrThrow({ botsEnabled })
+    } catch {
+      toast.error(t('bots.section.settingsFailed', 'Couldn’t update bot settings.'))
+      return
+    }
+    if (!botsEnabled) {
+      toast(t('bots.section.turnedOff', 'Bots turned off'), {
+        description: t('bots.section.turnOnAgain', 'Turn them back on in Settings → Bots.'),
+        action: {
+          label: t('common.undo', 'Undo'),
+          onClick: () => void setBotsEnabled(true)
+        }
+      })
+    }
   }
+  const skipBots = (): void => void setBotsEnabled(false)
 
   const pitch = useSidebarBotsCardPitch()
 
   const quiet = (
     <div className="px-2">
-      <Button type="button" size="xs" variant="ghost-muted" onClick={onNewBot}>
+      <Button
+        type="button"
+        size="xs"
+        variant="ghost-muted-inset"
+        className="w-full justify-start"
+        onClick={onNewBot}
+      >
         <Plus />
         {t('bots.section.newBot', 'New bot')}
       </Button>
     </div>
   )
 
-  // Opaque fill (not alpha) so the faces' ring can match the card and leave no halo.
   const card = !pitch ? (
     quiet
   ) : (
-    <div className="mx-2 rounded-[10px] bg-(--bots-onboarding-card) p-3 shadow-xs ring-1 ring-foreground/[0.08] ring-inset [--bots-onboarding-card:var(--background)] dark:shadow-none dark:ring-foreground/10 dark:[--bots-onboarding-card:color-mix(in_srgb,var(--foreground)_7%,var(--sidebar))]">
-      {/* The title wraps beside the faces, and drops below them before it would split a word. */}
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-        <span className="flex shrink-0 -space-x-1" aria-hidden="true">
+    <div className="@container mx-2 rounded-xl border border-worktree-sidebar-border bg-card p-2.5 text-card-foreground shadow-xs dark:bg-worktree-sidebar-accent dark:shadow-none">
+      <div className="flex items-center justify-between gap-2">
+        <span className="min-w-0 text-[13px] leading-5 font-semibold text-balance break-words">
+          {t('bots.section.emptyCardTitle', 'Your AI teammate')}
+        </span>
+        <span className="flex shrink-0 -space-x-1 @max-[11rem]:hidden" aria-hidden="true">
           {FACES.map((src) => (
             <BotAvatarTile
               key={src}
               src={src}
               fallback=""
-              className="size-5 rounded-[5px] ring-2 ring-(--bots-onboarding-card)"
+              className="size-5 rounded-md ring-2 ring-card dark:ring-worktree-sidebar-accent"
             />
           ))}
         </span>
-        <div className="max-w-full grow basis-16 text-[13px] leading-tight font-semibold break-words text-foreground">
-          {t('bots.section.emptyCardTitle', 'Your AI teammate')}
-        </div>
       </div>
-      <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-        <Button type="button" size="xs" onClick={onNewBot}>
+      <p className="mt-1 text-xs leading-4 text-pretty text-muted-foreground">
+        {t('bots.section.emptyCardDetail', 'Assign tasks or schedule work.')}
+      </p>
+      <div className="mt-2 flex flex-wrap items-center gap-1">
+        <Button
+          type="button"
+          size="xs"
+          className="h-auto min-h-6 max-w-full grow whitespace-normal @min-[18rem]:grow-0"
+          onClick={onNewBot}
+        >
           <Plus />
           {t('bots.section.newBot', 'New bot')}
         </Button>
         {canSkip ? (
-          <Button type="button" size="xs" variant="ghost-muted" onClick={skipBots}>
-            {t('bots.section.emptySkip', 'Skip')}
-          </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                size="xs-compact"
+                variant="ghost-muted"
+                className="h-auto min-h-6 max-w-full whitespace-normal @max-[10rem]:grow"
+                onClick={skipBots}
+              >
+                {t('bots.section.emptySkip', 'Skip')}
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">
+              {t('bots.section.skipHint', 'Turn off bots on this computer')}
+            </TooltipContent>
+          </Tooltip>
         ) : null}
       </div>
     </div>

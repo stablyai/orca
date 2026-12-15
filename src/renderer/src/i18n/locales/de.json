@@ -31875,7 +31875,8 @@
         "needsYou": "Du musst gerade nichts tun.",
         "title": "Noch keine Elemente",
         "short": "Noch keine Elemente. Wenn {{bot}} etwas übernimmt, erscheint es hier.",
-        "person": "Keine Einträge von {{name}}."
+        "person": "Keine Einträge von {{name}}.",
+        "openHome": "Home-Chat öffnen"
       },
       "field": {
         "chat": "Chat",
@@ -32042,7 +32043,6 @@
       "pausedMatches_one": "{{count}} pausierter Treffer",
       "pausedMatches_other": "{{count}} pausierte Treffer",
       "showPaused": "Pausierte Bots anzeigen",
-      "show": "Anzeigen",
       "matchCount_one": "{{count}} Treffer",
       "matchCount_other": "{{count}} Treffer",
       "announcement": "{{matches}}. {{paused}}"
@@ -32099,7 +32099,6 @@
       "onHost": "auf {{host}}",
       "title": "Chats",
       "search": "Chats und Worker durchsuchen",
-      "empty": "Nebenchats, Slack- und Linear-Threads sowie Automatisierungsläufe erscheinen hier, jeweils mit den Workern, die sie starten.",
       "searchRetry": "Erneut versuchen",
       "showMoreWorkers_one": "{{count}} weiteren Worker anzeigen",
       "showMoreWorkers_other": "{{count}} weitere Worker anzeigen",
@@ -32127,7 +32126,8 @@
         "label": "Nach Person filtern",
         "you": "Du",
         "everyone": "Alle"
-      }
+      },
+      "emptyHint": "Neue Chats, Automatisierungsläufe und ihre Worker erscheinen hier."
     },
     "needs": {
       "access": "{{person}} hat um Zugriff gebeten",
@@ -32203,7 +32203,6 @@
       "scrollRight": "Nach rechts scrollen · {{amount}} ausgeblendet",
       "title": "Bots",
       "newBot": "Neuer Bot",
-      "startFromScratch": "Ohne Vorlage starten",
       "emptyCardTitle": "Dein KI-Teammitglied",
       "emptySkip": "Überspringen",
       "expand": "Bots ausklappen",
@@ -32211,7 +32210,12 @@
       "summary": "{{action}}, Bots insgesamt: {{total}}, Hilfe nötig: {{attention}}, ungelesen: {{unread}}, in Arbeit: {{working}}",
       "new": "Neuer Bot oder neue Gruppe",
       "expandAll": "Alle Bots ausklappen",
-      "collapseAll": "Alle Bots einklappen"
+      "collapseAll": "Alle Bots einklappen",
+      "settingsFailed": "Die Bot-Einstellungen konnten nicht aktualisiert werden.",
+      "turnedOff": "Bots deaktiviert",
+      "turnOnAgain": "Unter „Einstellungen → Bots“ kannst du sie wieder aktivieren.",
+      "emptyCardDetail": "Vergib Aufgaben oder plane sie ein.",
+      "skipHint": "Bots auf diesem Computer deaktivieren"
     },
     "errors": {
       "nameTaken": "Ein anderer Bot hat bereits diesen Namen.",
@@ -32979,7 +32983,8 @@
       "continuedInNextMessage": "Mit deiner nächsten Nachricht fortgesetzt",
       "renameThreadNeedsHostUpdate": "Aktualisiere Orca auf {{host}}, um Threads umzubenennen.",
       "claimWindowFailed": "Diese Gruppe konnte diesem Fenster nicht hinzugefügt werden.",
-      "attachmentsHostUnreachable": "{{host}} ist nicht erreichbar. Prüfe, ob der Host online und verbunden ist, und versuche es erneut."
+      "attachmentsHostUnreachable": "{{host}} ist nicht erreichbar. Prüfe, ob der Host online und verbunden ist, und versuche es erneut.",
+      "needsTwo": "Erstelle mindestens zwei Bots für eine Gruppe."
     },
     "googleSetup": {
       "receipt": {

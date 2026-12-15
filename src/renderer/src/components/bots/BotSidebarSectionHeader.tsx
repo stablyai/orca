@@ -97,6 +97,7 @@ export function BotSidebarSectionHeader({
             {hasEntries || windowScoped ? (
               <BotSidebarHeaderTools
                 entries={savedEntries}
+                collapseAll={searchOpen ? null : collapseAll}
                 searchOpen={searchOpen}
                 searchButtonRef={searchButtonRef}
                 onToggleSearch={onToggleSearch}

@@ -161,24 +161,22 @@ function searching(query: string, options: { hidePaused?: boolean; bots?: Bot[] 
   }
 }
 
-/** Header with keyboard focus inside it: Collapse all bots shows after the count. */
-export const headerCollapseAll = defineFixture({
-  width: 300,
-  store: storeWithChildren(),
-  setup: () => stubBots(BOTS),
-  render: () => <Sidebar />,
-  interact: async (frame) => {
-    frame.querySelector<HTMLButtonElement>('[data-bots-collapse-toggle] button')?.focus()
-    await settle()
-  }
-})
-
 /** The frame includes 32px padding; the sidebar itself is the app minimum of 220px. */
 export const minimumWidthHeader = defineFixture({
   width: 252,
   store: storeWithChildren(),
   setup: () => stubBots(BOTS),
   render: () => <Sidebar />
+})
+
+/** Header with keyboard focus inside it: Collapse all bots shows after the count. */
+export const headerCollapseAll = defineFixture({
+  ...minimumWidthHeader,
+  width: 300,
+  interact: async (frame) => {
+    frame.querySelector<HTMLButtonElement>('[data-bots-collapse-toggle] button')?.focus()
+    await settle()
+  }
 })
 
 export const noChildren = defineFixture({
@@ -225,6 +223,7 @@ export const turkishNormalSearch = localizedSearch('tr', 352)
 
 /** Name matches, then a purpose match with its snippet. */
 export const results = defineFixture({ width: 300, ...searching('review') })
+export const minimumWidthResults = defineFixture({ width: 252, ...searching('review') })
 
 /** A paused bot hidden by Hide paused bots matches. */
 export const pausedHidden = defineFixture({ width: 300, ...searching('old', { hidePaused: true }) })
@@ -238,7 +237,6 @@ const MANY_BOTS: Bot[] = Array.from({ length: 18 }, (_, index) =>
   bot(`bot-${index}`, index === 0 ? "Carol's CoS" : `Bot ${index + 1}`, 'D1', index)
 )
 
-/** Eighteen bots in the height-capped split under a Projects list: the field takes its own row above them. */
 /** The first bot's chats, so its row unfolds into Home Chat and Codex Chat as in the sidebar. */
 function stubFirstBotChats(): void {
   const chat = (chatId: string, title: string, origin: 'home' | 'side') => ({
