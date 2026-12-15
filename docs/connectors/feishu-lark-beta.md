@@ -43,6 +43,7 @@ Open **Connectors → Add → Feishu / Lark** and choose your region. Feishu set
 4. **Who can ask:** Have an uninvited teammate `@mention` the app (expect one plain-text decline per hour, no thread). Add them under **Who can ask** in Orca and confirm their next mention succeeds.
 5. **Long replies:** Trigger a response larger than 24 KB and confirm Orca posts a summary card plus a `reply.md` file attachment.
 6. **Sleep / reconnect:** Sleep your computer for a few minutes and wake it; verify WebSocket reconnects automatically with no duplicate replies.
+7. **Quoted attachments:** In a DM, reply to a file you sent earlier with a question; in a group, reply to a file from the owner or an invited member and `@mention` the app. Confirm the agent gets the file labelled as quoted. Orca reads only the direct parent in the same chat, never inside an existing bot thread, and skips files from bots, uninvited people, or (in a DM) anyone but you.
 
 ### Exporting Redacted Diagnostics
 
@@ -74,6 +75,11 @@ Secrets (`App Secret`, tokens), message contents, usernames, and chat/org names 
 4. 如需手动配置，可点击 **Set up manually**：在开发者后台创建自建应用、导入权限 JSON，将 `App ID` 与 `App Secret` 粘贴到 Orca 并点击 **Connect**；随后按弹窗中的 **Finish in Feishu** 步骤，以「长连接」方式订阅 `im.message.receive_v1` 与 `card.action.trigger`，发布版本，并在私聊中发送弹窗显示的 `pair <code>` 消息完成绑定。
 
 > Lark（国际版）目前仅支持上述手动配置，不提供扫码创建。
+
+### 引用附件
+
+- 私聊中直接回复自己之前发过的文件并提问；群聊中回复主人或受邀成员发的文件并 @ 机器人。智能体会收到标为“quoted”的文件。
+- Orca 只回查同一聊天中直接回复的那条消息，不在已有的机器人话题内回查；机器人、未受邀成员发的文件，以及私聊中别人发的文件都会跳过并提示。
 
 ### 反馈问题与导出脱敏诊断信息
 

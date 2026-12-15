@@ -7,7 +7,7 @@ import type {
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { deliverLocalMessage } from '../external-conversations/local-connector-admission'
-import { hasLarkMessageAttachments, prepareLarkInboundMessage } from './lark-attachments'
+import { prepareLarkRoutedMessage } from './lark-attachments'
 import {
   buildConnectorAsker,
   notifyLarkDispatchFailed,
@@ -41,6 +41,8 @@ export type LarkBridgeDeps = {
   listConnectedAppIds: () => string[]
   getBotNameForApp: (appId: string) => string
   resolveActorName?: (appId: string, openId: string) => string
+  /** Whether this person may still ask the app's bot; gates quoted attachments. */
+  canAsk?: (appId: string, openId: string) => boolean
   getRouter: () => LarkRouter
   replyJournal?: () => ConnectorReplyJournal | null
   now?: () => number
@@ -129,20 +131,12 @@ export class LarkBridge {
     if (!seam || !client) {
       return
     }
-    let text = routed.text
-    let images: string[] = []
-    if (hasLarkMessageAttachments(routed.event.msgType, routed.event.content)) {
-      const prepared = await prepareLarkInboundMessage({
-        client,
-        event: routed.event,
-        text,
-        agent: routed.bot.agent,
-        ensureChat: () => this.deps.host().chat?.ensure()
-      })
-      if (!prepared.text) {
-        return
-      }
-      ;({ text, images } = prepared)
+    const prepared = await prepareLarkRoutedMessage(client, routed, {
+      ensureChat: () => this.deps.host().chat?.ensure(),
+      canAsk: this.deps.canAsk
+    })
+    if (!prepared) {
+      return
     }
     this.startWatching()
     void client.addReaction(routed.event.messageId, ACK_REACTION_EMOJI).catch(() => undefined)
@@ -188,6 +182,13 @@ export class LarkBridge {
       client,
       replyInThreadDisabled: this.replyInThreadDisabled
     })
+    // A quoted author can lose access while the thread and status card are posted.
+    const message = prepared.recheckQuote ? prepared.recheckQuote() : prepared
+    if (!message) {
+      await releaseTurnSlot(this.turns, client, externalId, turn, false, this.deps.stateStore)
+      return
+    }
+    const { text, images } = message
 
     const sendPromise = deliverLocalMessage(
       seam,

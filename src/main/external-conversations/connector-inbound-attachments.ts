@@ -22,6 +22,8 @@ export type InboundAttachmentItem = {
   mimeType?: string
   sizeBytes?: number
   kind: InboundAttachmentKind
+  /** Came from the message being replied to; labelled so the agent can tell it apart. */
+  quoted?: boolean
 }
 export type InboundAttachmentErrorKind = 'too_large' | 'permission' | 'failed'
 
@@ -184,11 +186,12 @@ export async function resolveInboundAttachments<TMessage>(
   for (let i = 0; i < downloadable.length; i += 1) {
     const { item, name } = downloadable[i]!
     const out = outcomes[i]!
+    const label = item.quoted ? 'quoted ' : ''
     if (out.kind === 'failed') {
       const copy = FAILURE_COPY[out.reason]
       notices.add(copy.notice(name))
       promptLines.push(
-        `[file: ${formatAbout(name, item.mimeType, out.size)}, not attached: ${copy.reason}]`
+        `[${label}file: ${formatAbout(name, item.mimeType, out.size)}, not attached: ${copy.reason}]`
       )
       continue
     }
@@ -204,7 +207,7 @@ export async function resolveInboundAttachments<TMessage>(
         ? 'application/octet-stream'
         : (item.mimeType ?? 'application/octet-stream'))
     promptLines.push(
-      `[${inline ? 'image' : 'file'}: ${formatAbout(out.fileName, mime, out.size)}, saved at ${out.path}]`
+      `[${label}${inline ? 'image' : 'file'}: ${formatAbout(out.fileName, mime, out.size)}, saved at ${out.path}]`
     )
   }
   return {

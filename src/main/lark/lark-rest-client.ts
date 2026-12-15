@@ -105,8 +105,8 @@ export class LarkRestClient {
   getTenantAccessToken(forceRefresh = false): Promise<string> {
     return this.transport.getTenantAccessToken(forceRefresh)
   }
-  authedGet(path: string): Promise<LarkRawRecord> {
-    return this.transport.authedJson('GET', path)
+  authedGet(path: string, signal?: AbortSignal): Promise<LarkRawRecord> {
+    return this.transport.authedJson('GET', path, undefined, signal)
   }
 
   async getBotInfo(): Promise<LarkBotInfo> {

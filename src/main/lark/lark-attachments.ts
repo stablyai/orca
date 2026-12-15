@@ -14,7 +14,9 @@ import {
   LarkApiError
 } from './lark-http-transport'
 import { ATTACHMENT_ONLY_MSG_TYPES } from './lark-message-text'
+import { lookupLarkQuote, QUOTED_AUTHOR_DENIED } from './lark-quoted-attachments'
 import type { LarkRestClient } from './lark-rest-client'
+import type { LarkRoutedMessage } from './lark-router-types'
 import type { LarkInboundMessageEvent } from './lark-ws-events'
 
 const LARK_FILE_TOO_LARGE_CODE = 234037
@@ -78,20 +80,37 @@ function mapLarkDownloadError(error: unknown): InboundAttachmentError {
   return new InboundAttachmentError('failed')
 }
 
+export type LarkPreparedMessage = {
+  text: string
+  images: string[]
+  /** Drops quoted files whose author lost access since download; null when nothing is left. */
+  recheckQuote?: () => { text: string; images: string[] } | null
+}
+
 export async function prepareLarkInboundMessage(input: {
   client: LarkRestClient
   event: LarkInboundMessageEvent
   text: string
   agent?: string
   ensureChat?: () => Promise<unknown> | undefined
-}): Promise<{ text: string; images: string[] }> {
+  /** Set to also read the attachments of the message this one replies to. */
+  canAsk?: (openId: string) => boolean
+}): Promise<LarkPreparedMessage> {
+  const { client, event, canAsk } = input
+  const quote = canAsk
+    ? await lookupLarkQuote({ client, event, canAsk, list: listLarkMessageAttachments })
+    : { items: [] }
+  const own = listLarkMessageAttachments(event.msgType, event.content)
+  const sources = new Map<InboundAttachmentItem, string>(
+    quote.items.map((item) => [item, event.parentId ?? ''])
+  )
   const resolved = await resolveInboundAttachments(
     {
-      listAttachments: (ev) => listLarkMessageAttachments(ev.msgType, ev.content),
+      listAttachments: () => [...own, ...quote.items],
       downloadAttachment: async (item, { maxBytes, signal }) => {
         try {
-          const { bytes } = await input.client.downloadMessageResource({
-            messageId: input.event.messageId,
+          const { bytes } = await client.downloadMessageResource({
+            messageId: sources.get(item) ?? event.messageId,
             fileKey: item.key,
             type: item.kind === 'image' ? 'image' : 'file',
             maxBytes,
@@ -103,14 +122,62 @@ export async function prepareLarkInboundMessage(input: {
         }
       }
     },
-    input.event,
+    event,
     { agent: input.agent, ensureChat: input.ensureChat }
   )
-  if (resolved.notice) {
-    await replyLarkNote(input.client, input.event.messageId, resolved.notice)
+  const notice = [quote.notice, resolved.notice].filter(Boolean).join('\n')
+  if (notice) {
+    await replyLarkNote(client, event.messageId, notice)
   }
-  return {
-    text: formatInboundPromptWithAttachments([input.text], resolved.promptLines),
-    images: resolved.inlineImagePaths
+  const compose = (lines: string[], images: string[]) => ({
+    text: formatInboundPromptWithAttachments([input.text], lines),
+    images
+  })
+  const prepared = compose(resolved.promptLines, resolved.inlineImagePaths)
+  const { author } = quote
+  const quotedLines = resolved.promptLines.filter((line) => line.startsWith('[quoted '))
+  if (!author || !canAsk || !quotedLines.length) {
+    return prepared
   }
+  const recheckQuote = () => {
+    if (canAsk(author)) {
+      return prepared
+    }
+    void replyLarkNote(client, event.messageId, QUOTED_AUTHOR_DENIED).catch(() => undefined)
+    const kept = compose(
+      resolved.promptLines.filter((line) => !quotedLines.includes(line)),
+      resolved.inlineImagePaths.filter(
+        (path) => !quotedLines.some((line) => line.endsWith(`saved at ${path}]`))
+      )
+    )
+    return kept.text ? kept : null
+  }
+  return { ...prepared, recheckQuote }
+}
+
+/** Null when the message carried only attachments and none could be read. */
+export async function prepareLarkRoutedMessage(
+  client: LarkRestClient,
+  routed: LarkRoutedMessage,
+  deps: {
+    ensureChat: () => Promise<unknown> | undefined
+    canAsk?: (appId: string, openId: string) => boolean
+  }
+): Promise<LarkPreparedMessage | null> {
+  const { event, text } = routed
+  const hasAttachments = hasLarkMessageAttachments(event.msgType, event.content)
+  // Inside a bot thread every follow-up names the thread root as its parent, so only top-level replies quote.
+  const canAsk = event.parentId && !routed.existingThreadId ? deps.canAsk : undefined
+  if (!hasAttachments && !canAsk) {
+    return { text, images: [] }
+  }
+  const prepared = await prepareLarkInboundMessage({
+    client,
+    event,
+    text,
+    agent: routed.bot.agent,
+    ensureChat: deps.ensureChat,
+    ...(canAsk ? { canAsk: (openId: string) => canAsk(routed.app.appId, openId) } : {})
+  })
+  return prepared.text || !hasAttachments ? prepared : null
 }

@@ -238,10 +238,13 @@ export function handleFakeLarkHttp(
     sendJson(res, 200, { code: 0, data: { reaction_id: `rx_${state.reactions.length}` } })
     return
   }
-  const resourceMatch = /^\/open-apis\/im\/v1\/messages\/([^/]+)\/resources\/([^/]+)$/.exec(path)
+  // Without /resources/:key this serves GET /messages/:id from the resource added under fileKey ''.
+  const resourceMatch = /^\/open-apis\/im\/v1\/messages\/([^/]+)(?:\/resources\/([^/]+))?$/.exec(
+    path
+  )
   if (resourceMatch && req.method === 'GET') {
     const messageId = decodeURIComponent(resourceMatch[1]!)
-    const fileKey = decodeURIComponent(resourceMatch[2]!)
+    const fileKey = decodeURIComponent(resourceMatch[2] ?? '')
     const type = new URL(req.url ?? '/', state.baseUrl).searchParams.get('type') ?? undefined
     state.resourceRequests.push({ messageId, fileKey, type })
     const resource = state.resources.get(`${messageId}:${fileKey}`)
