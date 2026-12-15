@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Loader2, Share2 } from 'lucide-react'
-import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog'
 import { translate } from '@/i18n/i18n'
@@ -12,6 +11,7 @@ import {
 } from '../../../../../shared/skills/sharing/skill-sharing-contract'
 import type { ManagedSkillInstall } from '../../../../../shared/skills/installation/skill-install-contract'
 import type { DiscoveredSkill } from '../../../../../shared/skills/discovery/skills'
+import { copySkillClipboardText } from '../skill-clipboard'
 import {
   SkillShareDialogHeader,
   SkillSharePreparationReview,
@@ -260,8 +260,14 @@ export function SkillShareDialog({
     if (!shareUrl) {
       return
     }
-    await window.api.ui.writeClipboardText(shareUrl)
-    toast.success(t('auto.components.skills.SkillShareDialog.copied', 'Share link copied'))
+    await copySkillClipboardText({
+      text: shareUrl,
+      successMessage: t('auto.components.skills.SkillShareDialog.copied', 'Share link copied'),
+      failureMessage: t(
+        'auto.components.terminal.pane.TerminalLinkActionPopover.copyLinkFailed',
+        'Failed to copy link'
+      )
+    })
   }
 
   return (
