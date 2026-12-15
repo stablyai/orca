@@ -293,6 +293,10 @@ final class Provider {
     private var manualAccessibilityRequests: [pid_t: (launched: Date?, at: Date)] = [:]
     /// Per window and axis, whether AXScroll*ByPage moves the scroll bar opposite its name (#56322).
     private var invertedScrollAxes: [ScrollDirectionCacheKey: Bool] = [:]
+    /// Set when a secondary action's AX call answered with an error, for the observation after it to judge (#67042).
+    private var unconfirmedActionError: (action: String, error: AXError)?
+    /// Set once a Screen Recording check waited out its settle, so a helper without the grant waits once, not per snapshot.
+    private var screenCaptureDenied = false
 
     init() {
         // Why: the system-wide element sets the wait for every AX call in this process, so a hung app costs one bounded timeout whatever the macOS default.
@@ -347,6 +351,7 @@ final class Provider {
         let params = isForegroundRequest(requestParams) ? try recoverRequestedWindow(params: requestParams) : requestParams
         unfocusedTargetClick = nil
         pressedToggle = nil
+        unconfirmedActionError = nil
         // Why: after the delivery read, so a click that brought the app forward still reports foreground.
         defer {
             if let click = unfocusedTargetClick, let userFrontApp {
@@ -365,11 +370,15 @@ final class Provider {
             if let before, after.showsSameState(as: before) {
                 if let changed = try observeLateChange(before: before, params: params) {
                     snapshot = changed
+                } else if let failure = unconfirmedActionError {
+                    throw ProviderError.coded("accessibility_error", "AXUIElementPerformAction(\(failure.action)) answered with AXError \(failure.error.rawValue) and the window shows no change about a second later, so it most likely did not run. Run get-app-state to check before retrying.")
                 } else {
                     // Why: an AX call can succeed and do nothing, as AXPress does on many web controls (#31758).
                     action["verification"] = unverifiedAction(reason: "suspected_noop")
                     snapshot = after
                 }
+            } else if before == nil, let failure = unconfirmedActionError {
+                throw ProviderError.coded("accessibility_error", "AXUIElementPerformAction(\(failure.action)) answered with AXError \(failure.error.rawValue); it may still have taken effect. Run get-app-state to check before retrying.")
             } else {
                 snapshot = after
             }
@@ -469,6 +478,7 @@ final class Provider {
         var unreadable = Set<CGWindowID>()
         let stageManager = StageManagerWindows.isEnabled
         var status = AXError.success
+        var stalled = false
         func mayBeOffStage(_ candidate: WindowCandidate) -> Bool {
             stageManager && candidate.layer == 0 && StageManagerWindows.mayBeThumbnail(candidate.bounds)
         }
@@ -476,7 +486,14 @@ final class Provider {
             var listed: CFTypeRef?
             status = AXUIElementCopyAttributeValue(appElement, kAXWindowsAttribute as CFString, &listed)
             for window in (listed as? [AXUIElement]) ?? [] {
-                if let id = windowNumber(window) { elements[id] = window }
+                let readStart = CFAbsoluteTimeGetCurrent()
+                if let id = windowNumber(window) {
+                    elements[id] = window
+                } else if CFAbsoluteTimeGetCurrent() - readStart >= Double(AccessibilityMessaging.timeoutSeconds) * 0.9 {
+                    // Why: an app that stalls after listing its windows costs each read the messaging timeout while the request lock is held.
+                    stalled = true
+                    break
+                }
             }
         }
         if !offScreen.isEmpty {
@@ -484,7 +501,7 @@ final class Provider {
             // Why: closed windows the app keeps belong to no Space; without SkyLight, try them all.
             let inSpaces = WindowSpaces.windowsInAnySpace(unlisted) ?? Set(unlisted)
             // Why: kAXWindowsAttribute leaves out windows on other Spaces; skip the lookup when the app stopped answering.
-            if status != .cannotComplete {
+            if status != .cannotComplete, !stalled {
                 // Why: the app still returns its main and focused window from another Space, which the remote-token
                 // scan misses until something has read that window once.
                 for attribute in [kAXMainWindowAttribute, kAXFocusedWindowAttribute] where !inSpaces.isSubset(of: elements.keys) {
@@ -960,11 +977,34 @@ final class Provider {
 
     private func listWindows(params: [String: JSONValue]) throws -> [String: Any] {
         let app = try resolveApp(try requiredString(params, "app"))
-        let windows = windowInventory(app: app, appElement: AXUIElementCreateApplication(app.pid)).windows
-            .filter { $0.candidate.layer == 0 }
+        let appElement = AXUIElementCreateApplication(app.pid)
+        let listed = windowInventory(app: app, appElement: appElement).windows.filter { $0.candidate.layer == 0 }
+        // Why: without Screen Recording, CoreGraphics leaves out other apps' window titles; accessibility still reads them.
+        var accessibilityTitles: [CGWindowID: String] = [:]
+        let untitled = listed.filter { $0.candidate.title == nil }
+        if !untitled.isEmpty {
+            // Why: a hung app costs each read the messaging timeout while the request lock is held, so one such read ends the scan.
+            let deadline = CFAbsoluteTimeGetCurrent() + Double(AccessibilityMessaging.timeoutSeconds) * 0.9
+            // Why: an other-Space window's element comes from the inventory; the app's window list leaves it out.
+            for window in untitled where CFAbsoluteTimeGetCurrent() < deadline {
+                if let element = window.element, let title = stringAttribute(element, kAXTitleAttribute as String) {
+                    accessibilityTitles[window.candidate.windowId] = title
+                }
+            }
+            let missing = Set(untitled.map(\.candidate.windowId)).subtracting(accessibilityTitles.keys)
+            if !missing.isEmpty, CFAbsoluteTimeGetCurrent() < deadline {
+                for window in copyArray(appElement, kAXWindowsAttribute as String) ?? [] where CFAbsoluteTimeGetCurrent() < deadline {
+                    if let id = windowNumber(window), missing.contains(id), let title = stringAttribute(window, kAXTitleAttribute as String) {
+                        accessibilityTitles[id] = title
+                    }
+                }
+            }
+        }
+        let windows = listed
             .enumerated()
             .map { index, window -> [String: Any] in
                 let candidate = window.candidate
+                let title: String = candidate.title ?? accessibilityTitles[candidate.windowId] ?? ""
                 return [
                     "index": index,
                     "app": [
@@ -973,7 +1013,7 @@ final class Provider {
                         "pid": Int(app.pid),
                     ],
                     "id": Int(candidate.windowId),
-                    "title": candidate.title ?? "",
+                    "title": title,
                     "x": Int(candidate.bounds.origin.x.rounded()),
                     "y": Int(candidate.bounds.origin.y.rounded()),
                     "width": Int(candidate.bounds.width.rounded()),
@@ -1038,7 +1078,7 @@ final class Provider {
         let observable = inventory.windows
         let focused = try focusedWindow(appElement: appElement, app: app, inventory: inventory)
         let focusedTitle = stringAttribute(focused, kAXTitleAttribute as String) ?? app.name
-        let canCaptureScreenshot = includeScreenshot && screenCaptureTrustedSettled()
+        let canCaptureScreenshot = includeScreenshot && canCaptureScreen()
         guard let capture = WindowCapture.resolve(
             candidates: observable.map(\.candidate),
             titleHint: focusedTitle,
@@ -1128,6 +1168,13 @@ final class Provider {
             scope: subtree.map { SnapshotScope(rootIndex: $0.root.index, walkedIndexes: Set(indexes.order)) },
             appWindowIds: observable.filter { $0.visibility == .onScreen }.map(\.candidate.windowId).sorted()
         )
+    }
+
+    private func canCaptureScreen() -> Bool {
+        // Why: the settle covers a fresh helper's transient denials, so a helper without the grant waits it out once.
+        let granted = screenCaptureDenied ? screenCaptureTrusted() : screenCaptureTrustedSettled()
+        screenCaptureDenied = !granted
+        return granted
     }
 
     private func renderSnapshot(_ snapshot: Snapshot) -> [String: Any] {
@@ -1337,8 +1384,19 @@ final class Provider {
         if !isForegroundRequest(params) {
             try requireNoForegroundEffect(ForegroundEffect.ofAction(action, target: BackgroundInputTransport.pressTarget(record.element)))
         }
-        guard try performAction(record.element, action) else {
-            throw ProviderError.coded("accessibility_error", "AXUIElementPerformAction(\(action)) failed")
+        switch try sendAction(record.element, action) {
+        case .performed:
+            break
+        case .notOffered:
+            throw ProviderError.coded("accessibility_error", "element \(record.index) no longer offers \(action), so nothing was sent; run get-app-state again")
+        case let .failed(error):
+            // Why: these two say the element is gone or accessibility is off, so nothing ran.
+            if error == .invalidUIElement || error == .apiDisabled {
+                throw ProviderError.coded("accessibility_error", "AXUIElementPerformAction(\(action)) failed with AXError \(error.rawValue), so nothing ran; run get-app-state again")
+            }
+            // Why: an app can run an action and still answer with an error (Chrome's AXZoomWindow); a failure made callers run it twice.
+            unconfirmedActionError = (action, error)
+            return actionMetadata(path: "accessibility", actionName: action, fallbackReason: "actionReportedError")
         }
         return actionMetadata(path: "accessibility", actionName: action)
     }
@@ -1402,11 +1460,13 @@ final class Provider {
             return actionMetadata(path: "accessibility", actionName: "AXReplaceSelection", verification: verification)
         }
         let insertion = TextInput.Insertion(into: focused, text: text)
+        // Why: read before the keys, which can move focus; a focused list or tab acts on them instead of storing them (#67077).
+        let focusIsControl = focused.map { !BackgroundInputTransport.isChromiumNode($0) && TypedTextFocus.actsOnTypedKeys(role: stringAttribute($0, kAXRoleAttribute as String)) } ?? false
         try deliverKeys(try withTransportErrors { try BackgroundInputTransport.textEvents(text) }, snapshot: snapshot, params: params)
         return actionMetadata(
             path: "synthetic",
             actionName: "typeText",
-            verification: insertion?.verification() ?? unverifiedAction(reason: "synthetic_input")
+            verification: insertion?.verification() ?? unverifiedAction(reason: focusIsControl ? "focus_not_text_field" : "synthetic_input")
         )
     }
 
@@ -2754,6 +2814,19 @@ private enum AccessibilityMessaging {
 }
 
 private func performAction(_ element: AXUIElement, _ action: String) throws -> Bool {
+    if case .performed = try sendAction(element, action) { return true }
+    return false
+}
+
+private enum ActionAnswer {
+    case performed
+    /// The element does not list the action, so nothing was sent.
+    case notOffered
+    /// The action was sent and the app answered with an error; it may have run anyway.
+    case failed(AXError)
+}
+
+private func sendAction(_ element: AXUIElement, _ action: String) throws -> ActionAnswer {
     var names: CFArray?
     let start = CFAbsoluteTimeGetCurrent()
     let namesResult = AXUIElementCopyActionNames(element, &names)
@@ -2764,7 +2837,7 @@ private func performAction(_ element: AXUIElement, _ action: String) throws -> B
           let names = names as? [String],
           names.contains(where: { $0.caseInsensitiveCompare(action) == .orderedSame })
     else {
-        return false
+        return .notOffered
     }
     let pressStart = CFAbsoluteTimeGetCurrent()
     let result = AXUIElementPerformAction(element, action as CFString)
@@ -2772,7 +2845,7 @@ private func performAction(_ element: AXUIElement, _ action: String) throws -> B
     if AccessibilityMessaging.timedOut(result, since: pressStart) {
         throw AccessibilityMessaging.unanswered(action)
     }
-    return result == .success
+    return result == .success ? .performed : .failed(result)
 }
 
 /// A file-name field (a Finder name cell) shows and reads back an AX write, but the file keeps its old name.
@@ -3762,10 +3835,11 @@ private struct WindowCapture {
 
     /// Off-screen windows include minimized, hidden and other-Space ones, but also closed windows apps keep; see `windowInventory`.
     static func candidates(pid: pid_t, includeOffScreen: Bool = false) -> [WindowCandidate] {
-        windowInfos(includeOffScreen: includeOffScreen)
+        var sharingStateReadable: Bool?
+        return windowInfos(includeOffScreen: includeOffScreen)
             .compactMap { info in
                 guard info[kCGWindowOwnerPID as String] as? pid_t == pid else { return nil }
-                return candidate(info, includeOffScreen: includeOffScreen)
+                return candidate(info, includeOffScreen: includeOffScreen, sharingStateReadable: &sharingStateReadable)
             }
             .sorted { lhs, rhs in
                 lhs.score > rhs.score
@@ -3774,9 +3848,10 @@ private struct WindowCapture {
 
     /// Processes with an on-screen window at the normal level, the windows `list-windows` lists; leaves out the Dock, banners and overlays.
     static func ownersOfStandardWindows() -> Set<pid_t> {
-        Set(windowInfos(includeOffScreen: false).compactMap { info in
+        var sharingStateReadable: Bool?
+        return Set(windowInfos(includeOffScreen: false).compactMap { info in
             guard let owner = info[kCGWindowOwnerPID as String] as? pid_t,
-                  candidate(info, includeOffScreen: false)?.layer == 0
+                  candidate(info, includeOffScreen: false, sharingStateReadable: &sharingStateReadable)?.layer == 0
             else { return nil }
             return owner
         })
@@ -3797,7 +3872,8 @@ private struct WindowCapture {
         return CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] ?? []
     }
 
-    private static func candidate(_ info: [String: Any], includeOffScreen: Bool) -> WindowCandidate? {
+    /// `sharingStateReadable` caches, for one window list, whether this process holds Screen Recording.
+    private static func candidate(_ info: [String: Any], includeOffScreen: Bool, sharingStateReadable: inout Bool?) -> WindowCandidate? {
         guard let number = info[kCGWindowNumber as String] as? NSNumber,
               let layer = info[kCGWindowLayer as String] as? Int,
               let boundsDictionary = info[kCGWindowBounds as String] as? NSDictionary,
@@ -3810,7 +3886,13 @@ private struct WindowCapture {
         let alpha = info[kCGWindowAlpha as String] as? CGFloat ?? 1
         guard alpha > 0.01 else { return nil }
         let sharing = (info[kCGWindowSharingState as String] as? NSNumber).map { $0.intValue }
-        if sharing == 0 { return nil }
+        if sharing == 0 {
+            // Why: without Screen Recording, CoreGraphics reports 0 for every other app's window, so 0 means
+            // "opted out of capture" only with the grant; dropping it otherwise hid every window (#67463).
+            let readable = sharingStateReadable ?? screenCaptureTrusted()
+            sharingStateReadable = readable
+            if readable { return nil }
+        }
         // Why: CoreGraphics omits the key for off-screen windows, and every window of an on-screen-only list is on screen.
         let isOnScreen = (info[kCGWindowIsOnscreen as String] as? Bool) ?? !includeOffScreen
         return WindowCandidate(

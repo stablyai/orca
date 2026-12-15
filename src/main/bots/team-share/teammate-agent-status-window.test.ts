@@ -19,6 +19,7 @@ import {
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import type { EnrichedAgentHookEventPayload } from '../../agent-hooks/server/server-types'
 import { paneKeyPtyId } from '../../ipc/pty/pane/key-state'
+import { ipcMain } from 'electron'
 import { registerAgentHookHandlers } from '../../ipc/agent-hooks/agent-hooks'
 import { ownerWindowProbe } from './owner-window-probe.test-support'
 import { rig, settleTeammateRig, TEAMMATE } from './teammate-tabs.test-support'
@@ -201,7 +202,7 @@ it('leaves a teammate’s agent out of the statuses the owner’s window pulls o
   const ownersTerminal = await openTerminal(r, 'owner-desk')
   const matesTerminal = await openTerminal(r, 'mate-desk')
   await chatTabCommandsSettled()
-  registerAgentHookHandlers(r.runtime)
+  registerAgentHookHandlers(ipcMain, r.runtime)
   const rows = [ownersTerminal, matesTerminal].map((terminal) => ({
     paneKey: terminal.paneKey,
     worktreeId: r.workspace,
@@ -262,7 +263,7 @@ it('keeps every owner’s status, and drops a teammate’s by its workspace, its
   paneKeyPtyId.clear()
   // A pane the provider still binds to a teammate's terminal the runtime no longer knows.
   paneKeyPtyId.set(`mate-gone:${LEAF}`, `${K}@@serve-${LEAF}`)
-  registerAgentHookHandlers(r.runtime)
+  registerAgentHookHandlers(ipcMain, r.runtime)
   const row = (paneKey: string, worktreeId?: string) => ({
     paneKey,
     ...(worktreeId ? { worktreeId } : {}),
@@ -299,7 +300,7 @@ it('keeps a teammate’s terminal migration notice off the owner’s window, pus
   const ownersTerminal = await openTerminal(r, 'owner-desk')
   const matesTerminal = await openTerminal(r, 'mate-desk')
   await chatTabCommandsSettled()
-  registerAgentHookHandlers(r.runtime)
+  registerAgentHookHandlers(ipcMain, r.runtime)
   const owner = await besideOwnersWindow(r)
   const notice = (terminal: { ptyId: string; tabId: string }) => ({
     ptyId: terminal.ptyId,
