@@ -1,4 +1,17 @@
 import { shallow } from '@/store/shallow'
+import type { BotChatTreeChat, BotChatTreeWorker } from '../../../../../shared/bots/bot-chat-tree'
+import {
+  canonicalExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
+import {
+  composeWorktreeHostIdentity,
+  getExecutionHostIdFromWorktreeHostIdentity,
+  getWorktreeIdFromHostIdentity,
+  isWorktreeHostIdentity,
+  type HostScopedWorktreeKey
+} from '../../../../../shared/worktree/host-qualified-identity'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import {
   selectLiveAgentStatusEntriesForWorktree,
@@ -23,18 +36,75 @@ export type SiblingTargetRow = {
   dotState: 'working' | 'waiting' | 'permission' | 'idle'
 }
 
-export function createExtraWorktreesSelector(idsKey: string): (state: AppState) => Worktree[] {
-  const ids = idsKey ? idsKey.split('\n') : []
+export type ExtraWorktreeLookupState = Parameters<typeof selectKnownWorktreeById>[0]
+
+export function resolveChatTreeWorkerHostId(
+  worker: Pick<BotChatTreeWorker, 'hostId' | 'host'>,
+  defaultHostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
+): ExecutionHostId | null {
+  if (worker.hostId?.trim()) {
+    return canonicalExecutionHostId(worker.hostId)
+  }
+  if (worker.host === 'remote') {
+    return null
+  }
+  return defaultHostId
+}
+
+/** Stable host-qualified key of running worker workspaces outside the source workspace. */
+export function collectChatTreeRunningWorktreeIdentitiesKey(input: {
+  chats: readonly Pick<BotChatTreeChat, 'running'>[]
+  sourceWorktreeId: string
+  sourceHostId?: ExecutionHostId
+  botHostId?: ExecutionHostId
+}): string {
+  const defaultBotHostId = input.botHostId ?? LOCAL_EXECUTION_HOST_ID
+  const sourceIdentity = composeWorktreeHostIdentity(
+    canonicalExecutionHostId(input.sourceHostId) ?? LOCAL_EXECUTION_HOST_ID,
+    input.sourceWorktreeId
+  )
+  const identities = new Set<HostScopedWorktreeKey>()
+  for (const chat of input.chats) {
+    for (const worker of chat.running) {
+      if (!worker.worktreeId) {
+        continue
+      }
+      const hostId = resolveChatTreeWorkerHostId(worker, defaultBotHostId)
+      if (!hostId) {
+        continue
+      }
+      const identity = composeWorktreeHostIdentity(hostId, worker.worktreeId)
+      if (identity !== sourceIdentity) {
+        identities.add(identity)
+      }
+    }
+  }
+  return [...identities].sort().join('\0')
+}
+
+export function createExtraWorktreesSelector(
+  identitiesKey: string
+): (state: ExtraWorktreeLookupState) => Worktree[] {
+  const targets: { worktreeId: string; hostId: ExecutionHostId }[] = identitiesKey
+    ? identitiesKey.split('\0').map((entry) =>
+        isWorktreeHostIdentity(entry)
+          ? {
+              worktreeId: getWorktreeIdFromHostIdentity(entry),
+              hostId: getExecutionHostIdFromWorktreeHostIdentity(entry) ?? LOCAL_EXECUTION_HOST_ID
+            }
+          : { worktreeId: entry, hostId: LOCAL_EXECUTION_HOST_ID }
+      )
+    : []
   let previous: Worktree[] = []
-  return (state: AppState) => {
-    if (ids.length === 0) {
+  return (state: ExtraWorktreeLookupState) => {
+    if (targets.length === 0) {
       if (previous.length !== 0) {
         previous = []
       }
       return previous
     }
-    const next = ids.flatMap((id) => {
-      const wt = selectKnownWorktreeById(state, id)
+    const next = targets.flatMap(({ worktreeId, hostId }) => {
+      const wt = selectKnownWorktreeById(state, worktreeId, hostId)
       return wt ? [wt] : []
     })
     if (next.length === previous.length && next.every((wt, idx) => wt === previous[idx])) {

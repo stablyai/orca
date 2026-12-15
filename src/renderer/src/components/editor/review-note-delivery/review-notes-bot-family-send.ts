@@ -52,7 +52,7 @@ function buildCrossWorkspacePrompt(
   linkedItem: CrossWorkspaceNotesItemMetadata | null
 ): string {
   const state = useAppStore.getState()
-  const sourceRow = selectKnownWorktreeById(state, ctx.worktreeId)
+  const sourceRow = selectKnownWorktreeById(state, ctx.worktreeId, ctx.sourceHostId)
   const sourceHostId = sourceRow?.hostId ?? ctx.sourceHostId
   const isFolderWorkspace = parseWorkspaceKey(ctx.worktreeId)?.type === 'folder'
   const repoName =

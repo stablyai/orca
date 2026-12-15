@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react'
 import type { Bot } from '../../../../../shared/bot-types'
 import { formatBotItemNumber } from '../../../../../shared/bots/bot-items'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
@@ -32,6 +33,7 @@ import { useStructuredChatTabNames } from '@/runtime/native-chat/naming/structur
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { useAppStateValueWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import {
+  collectChatTreeRunningWorktreeIdentitiesKey,
   createExtraWorktreesSelector,
   createSiblingTargetsSelector,
   type SiblingTargetRow
@@ -83,21 +85,20 @@ export function ReviewNotesBotFamilyMenuItems({
   const { childWorktrees, lineageChildrenByParentIdentity } = useBotWorkerWorkspaces(bot, home)
 
   // Include running workers dispatched to workspaces outside the bot's home folder.
-  const chatTreeRunningWorktreeIdsKey = useMemo(() => {
-    const ids = new Set<string>()
-    for (const chat of chatTree.chats) {
-      for (const worker of chat.running) {
-        if (worker.worktreeId && worker.worktreeId !== sourceWorktreeId) {
-          ids.add(worker.worktreeId)
-        }
-      }
-    }
-    return [...ids].sort().join('\n')
-  }, [chatTree.chats, sourceWorktreeId])
+  const chatTreeRunningWorktreeIdentitiesKey = useMemo(
+    () =>
+      collectChatTreeRunningWorktreeIdentitiesKey({
+        chats: chatTree.chats,
+        sourceWorktreeId,
+        sourceHostId: sourceWorktreeHostId,
+        botHostId: bot.hostId
+      }),
+    [chatTree.chats, sourceWorktreeId, sourceWorktreeHostId, bot.hostId]
+  )
 
   const selectExtraWorktrees = useMemo(
-    () => createExtraWorktreesSelector(chatTreeRunningWorktreeIdsKey),
-    [chatTreeRunningWorktreeIdsKey]
+    () => createExtraWorktreesSelector(chatTreeRunningWorktreeIdentitiesKey),
+    [chatTreeRunningWorktreeIdentitiesKey]
   )
   const extraWorktrees = useAppStateValue(selectExtraWorktrees)
 
@@ -180,7 +181,7 @@ export function ReviewNotesBotFamilyMenuSections({
           </DropdownMenuLabel>
           {inlineSiblings.map(({ target, dotState }) => (
             <SiblingAgentTargetMenuItem
-              key={`${target.targetWorktreeId}:${target.paneKey}`}
+              key={`${target.targetHostId ?? LOCAL_EXECUTION_HOST_ID}:${target.targetWorktreeId}:${target.paneKey}`}
               target={target}
               dotState={dotState}
               disabled={!hasPrompt || target.status !== 'eligible'}
@@ -201,7 +202,7 @@ export function ReviewNotesBotFamilyMenuSections({
               <DropdownMenuSubContent scrollable className="min-w-[240px]">
                 {overflowSiblings.map(({ target, dotState }) => (
                   <SiblingAgentTargetMenuItem
-                    key={`${target.targetWorktreeId}:${target.paneKey}`}
+                    key={`${target.targetHostId ?? LOCAL_EXECUTION_HOST_ID}:${target.targetWorktreeId}:${target.paneKey}`}
                     target={target}
                     dotState={dotState}
                     disabled={!hasPrompt || target.status !== 'eligible'}
@@ -304,7 +305,7 @@ function SiblingAgentTargetMenuItem({
   const secondaryParts = [
     ...(tabTitle && tabTitle !== typeLabel ? [typeLabel] : []),
     target.workspaceLabel,
-    disabledReason ?? agentStateLabel(dotState)
+    disabledReason ?? agentStateLabel(dotState, t)
   ]
   return (
     <DropdownMenuItem

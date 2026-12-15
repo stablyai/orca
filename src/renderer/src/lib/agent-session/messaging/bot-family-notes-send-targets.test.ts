@@ -2,13 +2,20 @@ import { describe, expect, it } from 'vitest'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotChatTreeChat, BotChatTreeRead } from '../../../../../shared/bots/bot-chat-tree'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
+import { toRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { stampBotHost } from '@/lib/bot-catalog-snapshot'
+import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import {
   collectSiblingWorkspaces,
   deriveParentBotSendTarget,
+  deriveSiblingWorktreeSendTargets,
   findParentBotAndHome,
   resolveBotItemForWorktree
 } from './bot-family-notes-send-targets'
@@ -373,5 +380,169 @@ describe('bot-family-notes-send-targets', () => {
     })
 
     expect(siblings.map((w) => w.id)).toEqual(['repo::/tmp/wt-a', 'repo::/tmp/wt-b'])
+  })
+
+  it('keeps same-id sibling workspaces on other hosts distinct and binds tabs only to their matching host', () => {
+    const sharedId = 'repo::/tmp/wt-shared'
+    const remoteHostId = toRuntimeExecutionHostId('server-a')
+    const localCopy = makeWorktree({
+      id: sharedId,
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      displayName: 'Local Twin'
+    })
+    const localUnqualifiedCopy = makeWorktree({
+      id: sharedId,
+      displayName: 'Local Unqualified'
+    })
+    const remoteCopy = makeWorktree({
+      id: sharedId,
+      hostId: remoteHostId,
+      displayName: 'Remote Twin'
+    })
+
+    // Remote twin with the same worktreeId is not excluded by a local source, while local copies are excluded/deduped.
+    const siblingsFromLocalSource = collectSiblingWorkspaces({
+      sourceWorktreeId: sharedId,
+      sourceHostId: LOCAL_EXECUTION_HOST_ID,
+      childWorktrees: [localCopy, localUnqualifiedCopy],
+      lineageChildrenByParentIdentity: new Map(),
+      extraWorktrees: [remoteCopy]
+    })
+    expect(siblingsFromLocalSource).toEqual([remoteCopy])
+
+    // When both twins are siblings of another source, tabs only attach to their matching host sibling.
+    const bothSiblings = collectSiblingWorkspaces({
+      sourceWorktreeId: 'repo::/tmp/wt-other',
+      sourceHostId: LOCAL_EXECUTION_HOST_ID,
+      childWorktrees: [localCopy, localUnqualifiedCopy],
+      lineageChildrenByParentIdentity: new Map(),
+      extraWorktrees: [remoteCopy]
+    })
+    expect(bothSiblings).toEqual([localCopy, remoteCopy])
+
+    const localLeafId = '00000000-0000-4000-8000-000000000001'
+    const remoteLeafId = '00000000-0000-4000-8000-000000000002'
+    const localPaneKey = makePaneKey('tab-local', localLeafId)
+    const remotePaneKey = makePaneKey('tab-remote', remoteLeafId)
+    const targets = deriveSiblingWorktreeSendTargets({
+      siblingWorktrees: bothSiblings,
+      chatNames: new Map(),
+      state: {
+        agentStatusByPaneKey: acceptedAgentStatuses([
+          [
+            localPaneKey,
+            {
+              paneKey: localPaneKey,
+              state: 'done',
+              agentType: 'claude',
+              prompt: '',
+              stateStartedAt: 100,
+              updatedAt: 100,
+              stateHistory: []
+            }
+          ],
+          [
+            remotePaneKey,
+            {
+              paneKey: remotePaneKey,
+              state: 'done',
+              agentType: 'codex',
+              prompt: '',
+              stateStartedAt: 100,
+              updatedAt: 100,
+              stateHistory: []
+            }
+          ]
+        ]),
+        tabsByWorktree: {
+          [sharedId]: [
+            {
+              id: 'tab-local',
+              ptyId: 'pty-local-1',
+              worktreeId: sharedId,
+              title: 'Local Terminal',
+              customTitle: null,
+              color: null,
+              sortOrder: 0,
+              createdAt: 1
+            },
+            {
+              id: 'tab-remote',
+              ptyId: toRemoteRuntimePtyId('pty-remote-1', 'server-a'),
+              worktreeId: sharedId,
+              title: 'Remote Terminal',
+              customTitle: null,
+              color: null,
+              sortOrder: 1,
+              createdAt: 2
+            }
+          ]
+        },
+        unifiedTabsByWorktree: {
+          [sharedId]: [
+            {
+              id: 'chat-tab-local',
+              entityId: 'sess-local',
+              groupId: 'g1',
+              worktreeId: sharedId,
+              contentType: 'agent-session',
+              label: 'Local Chat',
+              customLabel: null,
+              color: null,
+              sortOrder: 0,
+              createdAt: 1,
+              agentSessionAgent: 'claude',
+              executionHostId: LOCAL_EXECUTION_HOST_ID
+            },
+            {
+              id: 'chat-tab-remote',
+              entityId: 'sess-remote',
+              groupId: 'g1',
+              worktreeId: sharedId,
+              contentType: 'agent-session',
+              label: 'Remote Chat',
+              customLabel: null,
+              color: null,
+              sortOrder: 1,
+              createdAt: 2,
+              agentSessionAgent: 'codex',
+              executionHostId: remoteHostId
+            }
+          ]
+        },
+        terminalLayoutsByTabId: {
+          'tab-local': {
+            root: { type: 'leaf', leafId: localLeafId },
+            activeLeafId: localLeafId,
+            expandedLeafId: null,
+            ptyIdsByLeafId: { [localLeafId]: 'pty-local-1' }
+          },
+          'tab-remote': {
+            root: { type: 'leaf', leafId: remoteLeafId },
+            activeLeafId: remoteLeafId,
+            expandedLeafId: null,
+            ptyIdsByLeafId: { [remoteLeafId]: toRemoteRuntimePtyId('pty-remote-1', 'server-a') }
+          }
+        },
+        ptyIdsByTabId: {
+          'tab-local': ['pty-local-1'],
+          'tab-remote': [toRemoteRuntimePtyId('pty-remote-1', 'server-a')]
+        },
+        runtimePaneTitlesByTabId: {}
+      }
+    })
+
+    expect(
+      targets.map((target) => ({
+        host: target.targetHostId,
+        workspace: target.workspaceLabel,
+        tabId: target.tabId
+      }))
+    ).toEqual([
+      { host: LOCAL_EXECUTION_HOST_ID, workspace: 'Local Twin', tabId: 'tab-local' },
+      { host: LOCAL_EXECUTION_HOST_ID, workspace: 'Local Twin', tabId: 'chat-tab-local' },
+      { host: remoteHostId, workspace: 'Remote Twin', tabId: 'tab-remote' },
+      { host: remoteHostId, workspace: 'Remote Twin', tabId: 'chat-tab-remote' }
+    ])
   })
 })
