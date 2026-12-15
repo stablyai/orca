@@ -90,3 +90,55 @@ it('resets credit on every new port and recovers mounted panes only on restart',
     vi.unstubAllGlobals()
   }
 })
+
+it('reacquires a lost document port on the attached pane’s watchdog tick without replaying credit', async () => {
+  vi.resetModules()
+  vi.useFakeTimers()
+  const ports: EventTarget[] = []
+  const frames: unknown[][] = []
+  vi.doMock('electron', () => ({ ipcRenderer: { on() {} } }))
+  vi.doMock('../../../../../../shared/backend/desktop-core-owner-switch', () => ({
+    ORCA_DESKTOP_CORE_OWNER_IS_BACKEND: true
+  }))
+  vi.doMock('../../../../../../preload/backend/acquire-backend-port', () => ({
+    acquireBackendPort: async () => {
+      const sent: unknown[] = []
+      const port = Object.assign(new EventTarget(), {
+        start() {},
+        close() {},
+        postMessage: (frame: unknown) => sent.push(frame)
+      })
+      ports.push(port)
+      frames.push(sent)
+      return { port, incarnation: 'same' }
+    }
+  }))
+  const { ptyApi } = await import('../../../../../../preload/api/terminal/pty-bridge')
+  const dispatcher = await import('./pty-dispatcher')
+  const handlers = await import('../shutdown/pty-shutdown-data-suspension')
+  const watchdog = await import('./terminal-delivery-watchdog')
+  const credit = await import('./terminal-pty-ack-gate')
+  vi.stubGlobal('window', { api: { pty: ptyApi } })
+  try {
+    dispatcher.ensurePtyDispatcher()
+    await vi.advanceTimersByTimeAsync(0)
+    handlers.ptyDataHandlers.set('a', () => {})
+    watchdog.recordPtyDataReceived('a', 100_000)
+    credit.ackPtyData('a', 100_000)
+    ports[0].dispatchEvent(new Event('close'))
+    expect(ports).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(ports).toHaveLength(2)
+    expect(frames[1]).toEqual([{ t: 'pty', c: 'pty:rendererDispatcherReady' }])
+    expect(credit.getProcessedPtyCharTotals()).toEqual({})
+    expect(watchdog.getTerminalDeliveryWatchdogDiagnostics().receivedCharsByPty).toEqual({})
+    handlers.ptyDataHandlers.delete('a')
+    await vi.advanceTimersByTimeAsync(90_000)
+    expect(frames[1]).toHaveLength(1)
+  } finally {
+    watchdog.stopTerminalDeliveryWatchdog()
+    handlers.ptyDataHandlers.delete('a')
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  }
+})

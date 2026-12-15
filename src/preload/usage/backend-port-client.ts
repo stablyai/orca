@@ -200,8 +200,9 @@ export function invokeDirect(method: string, params?: unknown): Promise<unknown>
   if (!ORCA_DESKTOP_CORE_OWNER_IS_BACKEND || !isDirectMethod(method)) {
     return Promise.reject(new Error('This operation is not available to Orca windows.'))
   }
-  // Delivery totals belong to the current port. Never carry them through an acquisition.
+  // A watchdog tick may be the only demand after port loss. Reconnect without carrying old totals.
   if (!connection && method === 'pty:reportRendererDeliveryState') {
+    void connect().catch(() => {})
     return Promise.reject(new Error('Terminal delivery is disconnected.'))
   }
   return connection
