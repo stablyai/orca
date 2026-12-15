@@ -208,13 +208,11 @@ function parseUsageReadingPoint(raw: unknown): UsageReadingPoint | null {
 const RESET_DROP_POINTS = 25
 
 /**
- * Bounds a series to `max` points without shortening its history: the newest quarter stays as is,
+ * Bounds a series to MAX_POINTS_PER_SERIES points without shortening its history: the newest quarter stays as is,
  * older points thin to the last one per equal time bucket, and both sides of every reset are kept.
  */
-export function thinUsageReadingPoints(
-  points: readonly UsageReadingPoint[],
-  max: number = MAX_POINTS_PER_SERIES
-): UsageReadingPoint[] {
+export function thinUsageReadingPoints(points: readonly UsageReadingPoint[]): UsageReadingPoint[] {
+  const max = MAX_POINTS_PER_SERIES
   if (points.length <= max) {
     return [...points]
   }
