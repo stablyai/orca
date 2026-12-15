@@ -171,12 +171,10 @@ export class StructuredMailStartRetry {
     }
     const held = this.stateFor(mailboxHandle, live[0]!.session_id)
     // A running agent seen before this hold was recorded (a race, or a relaunch) releases it once.
+    // This pass still holds, so newer mail waits; the fresh settle probes the oldest released card first.
     if (owner && this.readySessions.delete(owner)) {
-      held.mode = null
       held.released = new Set([...(held.released ?? []), ...live.map((row) => row.operation_id)])
-      // This settle already read them as final: a fresh one probes them.
       this.recheck(mailboxHandle)
-      return false
     }
     held.mode = 'final'
     held.finals = live.map((row) => row.operation_id)

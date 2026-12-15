@@ -318,7 +318,7 @@ describe('structured mail bounded start-failure retries', () => {
     let startFailure: (() => StructuredAgentSessionStartFailureCause) | null = null
     let startAttempts = 0
     const dispatches: string[] = []
-    const sends: { operationId: string; at: number }[] = []
+    const sends: { operationId: string; at: number; body: string }[] = []
 
     const { mailbox, message } = reused ?? enqueue(db, SESSION_A, 'worker finished report')
     const admitToJournal = (operationId: string, body: AgentJournalMessageItem) =>
@@ -401,7 +401,7 @@ describe('structured mail bounded start-failure retries', () => {
           if (!stillOwed()) {
             return { kind: 'obsolete' }
           }
-          sends.push({ operationId, at: Date.now() })
+          sends.push({ operationId, at: Date.now(), body: JSON.stringify(body) })
           admitToJournal(operationId, body)
           admitted?.()
           startAttempts += 1
@@ -847,9 +847,16 @@ describe('structured mail bounded start-failure retries', () => {
     })
     relaunched.setWriterBusy(false)
     relaunched.delivery.statusChanged(SESSION_A, 'idle')
+    const newer = relaunched.post('newer mail')
     relaunched.delivery.withdrawStale()
     await relaunched.waitSettled()
+    relaunched.delivery.onJournalActivity(SESSION_A)
+    await relaunched.waitSettled()
     expect(relaunched.unread()).toBe(0)
+    // The released older card goes before the newer mail.
+    expect(
+      relaunched.sends.map(({ body }) => [body.includes(h.message.id), body.includes(newer.id)])[0]
+    ).toEqual([true, false])
     // A final refusal also ends an earlier transient refusal's timer.
     const retry = new StructuredMailStartRetry(() => {})
     retry.scheduleRefused('mailbox', SESSION_A)
