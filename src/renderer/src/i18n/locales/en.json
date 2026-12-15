@@ -27964,7 +27964,8 @@
       "busy": "Wait for the account update to finish.",
       "signInCodex": "Sign in with Codex",
       "reapply": "Reapply account",
-      "loadError": "Could not load accounts"
+      "loadError": "Could not load accounts",
+      "codexTerminals": "New Codex terminals use the selected account. Running terminals keep their original login."
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} is out of usage. You only have one {{agent}} account saved, so there's nothing to switch to.",
@@ -28303,7 +28304,12 @@
       "oldAgy": "Update agy to read this account's usage",
       "notReadInactive": "Updates when this account is active"
     },
-    "remoteScopeAccountsAddHere": "Showing accounts managed by {{value0}}. New accounts sign in there; you finish in this device’s browser."
+    "remoteScopeAccountsAddHere": "Showing accounts managed by {{value0}}. New accounts sign in there; you finish in this device’s browser.",
+    "roundRobin": {
+      "title": "Round Robin for new chats",
+      "description": "New local chats take turns using the accounts you include below, in saved order. Paused, signed-out and limited accounts are skipped. If automatic switching is on, a chat can move to another eligible account when it hits a limit.",
+      "empty": "If no included account is available, new chats cannot start. Turn off Round Robin to use the selected account."
+    }
   },
   "fileSearch": {
     "failed": "Search failed. Try again.",

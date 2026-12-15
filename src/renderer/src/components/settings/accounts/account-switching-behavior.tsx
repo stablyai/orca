@@ -1,4 +1,9 @@
-import { useState } from 'react'
+import { useState, useSyncExternalStore } from 'react'
+import {
+  subscribeRoundRobinWrite,
+  roundRobinWritePending,
+  writeRoundRobinSettings
+} from './round-robin-writes'
 import { useSettingsTargetReveal } from '../section-layout/settings-target-highlight'
 import { getCodexAccountDisplayDetail } from '../../../../../shared/agent-accounts/codex-account-display-label'
 import { getClaudeAccountOrganizationLabel } from '@/lib/provider-accounts/claude-account-label'
@@ -71,26 +76,47 @@ export function ProviderSettings({
     pausedAccounts
   } = model
   const claude = provider === 'claude' && !isRemoteAccountScope
+  const localHost = !isRemoteAccountScope && accountRuntime.runtime === 'host'
   const agy =
     provider === 'antigravity' && !isRemoteAccountScope && accountRuntime.runtime === 'host'
   const [target, setTarget] = useState<'dialog' | 'terminals' | 'polling' | null>(null)
   const terminals = useSettingsTargetReveal<HTMLSpanElement>(() => setTarget('terminals'))
   const polling = useSettingsTargetReveal<HTMLSpanElement>(() => setTarget('polling'))
-  const rows =
-    !target || !pausedAccounts
-      ? []
-      : (provider === 'codex'
-          ? model.visibleCodexAccounts.map((account) => ({
+  const rows = !target
+    ? []
+    : (provider === 'codex'
+        ? model.visibleCodexAccounts.map((account) => ({
+            account,
+            detail: getCodexAccountDisplayDetail(account, model.visibleCodexAccounts)
+          }))
+        : provider === 'claude'
+          ? model.visibleClaudeAccounts.map((account) => ({
               account,
-              detail: getCodexAccountDisplayDetail(account, model.visibleCodexAccounts)
+              detail: getClaudeAccountOrganizationLabel(account, t)
             }))
-          : provider === 'claude'
-            ? model.visibleClaudeAccounts.map((account) => ({
-                account,
-                detail: getClaudeAccountOrganizationLabel(account, t)
-              }))
-            : []
-        ).filter(({ account }) => getProviderAccountRuntime(account).runtime === 'host')
+          : []
+      )
+        .filter(({ account }) => getProviderAccountRuntime(account).runtime === 'host')
+        .map(({ account, detail }) => {
+          const primary = getManagedAccountPrimaryLabel(account)
+          const secondary = joinAccountDetails([
+            account.email !== primary ? account.email : null,
+            detail
+          ])
+          return {
+            id: account.id,
+            label: (
+              <span className="min-w-0 [overflow-wrap:anywhere]">
+                {primary}
+                {secondary && (
+                  <span className="block text-settings-detail text-muted-foreground">
+                    {secondary}
+                  </span>
+                )}
+              </span>
+            )
+          }
+        })
   const label = t('accounts.directory.settings', '{{provider}} settings', {
     provider: getAgentLabel(provider)
   })
@@ -142,12 +168,20 @@ export function ProviderSettings({
           <DialogDescription>{accountRuntime.label}</DialogDescription>
         </DialogHeader>
         <div className="divide-y border-y">
+          {provider !== 'antigravity' && localHost && (
+            <RoundRobinSettings provider={provider} model={model} rows={rows} />
+          )}
           {provider === 'codex' && (
             <p className="py-3 text-sm">
-              {t(
-                'accounts.directory.codexSessions',
-                'New Codex sessions use the selected account. Running sessions keep their original login.'
-              )}
+              {localHost && settings.roundRobinAccounts?.codex?.enabled === true
+                ? t(
+                    'accounts.directory.codexTerminals',
+                    'New Codex terminals use the selected account. Running terminals keep their original login.'
+                  )
+                : t(
+                    'accounts.directory.codexSessions',
+                    'New Codex sessions use the selected account. Running sessions keep their original login.'
+                  )}
             </p>
           )}
           {claude && (
@@ -178,32 +212,15 @@ export function ProviderSettings({
               <h3 className="text-sm font-medium">
                 {t('accounts.directory.include', 'Include in automatic switching')}
               </h3>
-              {rows.map(({ account, detail }) => {
-                const primary = getManagedAccountPrimaryLabel(account)
-                const secondary = joinAccountDetails([
-                  account.email !== primary ? account.email : null,
-                  detail
-                ])
-                return (
-                  <label
-                    className="flex items-center justify-between gap-3 text-sm"
-                    key={account.id}
-                  >
-                    <span className="min-w-0 [overflow-wrap:anywhere]">
-                      {primary}
-                      {secondary && (
-                        <span className="block text-settings-detail text-muted-foreground">
-                          {secondary}
-                        </span>
-                      )}
-                    </span>
-                    <Switch
-                      checked={!pausedAccounts.isPaused(provider, account.id)}
-                      onCheckedChange={() => pausedAccounts.toggle(provider, account.id)}
-                    />
-                  </label>
-                )
-              })}
+              {rows.map(({ id: accountId, label }) => (
+                <label key={accountId} className="flex items-center justify-between gap-3 text-sm">
+                  {label}
+                  <Switch
+                    checked={!pausedAccounts.isPaused(provider, accountId)}
+                    onCheckedChange={() => pausedAccounts.toggle(provider, accountId)}
+                  />
+                </label>
+              ))}
             </div>
           )}
         </div>
@@ -214,5 +231,73 @@ export function ProviderSettings({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+function RoundRobinSettings({
+  provider,
+  model,
+  rows
+}: {
+  provider: 'codex' | 'claude'
+  model: AccountsPaneSectionModel
+  rows: { id: string; label: React.ReactNode }[]
+}) {
+  const t = useTranslate()
+  const policies = model.settings.roundRobinAccounts
+  const policy = policies?.[provider]
+  const ids = Array.isArray(policy?.ids) ? policy.ids : []
+  const enabled = policy?.enabled === true
+  const saving = useSyncExternalStore(
+    subscribeRoundRobinWrite,
+    roundRobinWritePending,
+    roundRobinWritePending
+  )
+  const save = async (next: boolean, participants: string[]) => {
+    try {
+      await writeRoundRobinSettings(() =>
+        model.updateSettings({
+          roundRobinAccounts: { ...policies, [provider]: { enabled: next, ids: participants } }
+        })
+      )
+    } catch (error) {
+      console.error('Failed to save Round Robin settings', error)
+    }
+  }
+  return (
+    <div className="space-y-3 py-3">
+      <label className="flex items-center justify-between gap-3 text-sm font-medium">
+        {t('accounts.roundRobin.title', 'Round Robin for new chats')}
+        <Switch disabled={saving} checked={enabled} onCheckedChange={(value) => save(value, ids)} />
+      </label>
+      <p className="text-settings-detail text-muted-foreground">
+        {t(
+          'accounts.roundRobin.description',
+          'New local chats take turns using the accounts you include below, in saved order. Paused, signed-out and limited accounts are skipped. If automatic switching is on, a chat can move to another eligible account when it hits a limit.'
+        )}
+      </p>
+      {enabled && (
+        <>
+          {rows.map(({ id: accountId, label }) => (
+            <label key={accountId} className="flex items-center justify-between gap-3 text-sm">
+              {label}
+              <Switch
+                disabled={saving}
+                checked={ids.includes(accountId)}
+                onCheckedChange={(value) =>
+                  save(true, value ? [...ids, accountId] : ids.filter((id) => id !== accountId))
+                }
+              />
+            </label>
+          ))}
+          <p className="text-settings-detail text-muted-foreground">
+            {t(
+              'accounts.roundRobin.empty',
+              'If no included account is available, new chats cannot start. Turn off Round Robin to use the selected account.'
+            )}
+          </p>
+        </>
+      )}
+    </div>
   )
 }

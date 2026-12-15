@@ -24,6 +24,7 @@ import { readPausedAccountIds } from '../../../shared/settings/paused-accounts'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import {
   canonicalPath,
+  hasClaudeNonSubscriptionSettingsEnv,
   readRecoveryHistory,
   type RecoveryHistorySubject
 } from './account-recovery-history'
@@ -104,7 +105,7 @@ function spentUntilKnownReset(
 }
 
 export type NextHostAccountResolution =
-  | { candidate: AccountCandidate }
+  | { candidate: AccountCandidate; home?: string }
   | {
       reason: AutomaticAccountSwitchSkipReason
       /** Why each later account was passed over, for the log. */
@@ -112,47 +113,63 @@ export type NextHostAccountResolution =
     }
 
 /** First later saved signed-in account in order that can open history and is not cooling down.
- *  Accounts whose fresh reading shows room go first; unknown ones only when none has room. A spent
+ *  Recovery prefers fresh readings with room. New chats rotate in saved order. A spent
  *  window vetoes while fresh, or at any age until its known reset. A signed-out one vetoes until
  *  the account signs in again. */
-export async function resolveNextHostAccount(input: {
-  provider: OrderedAccountProvider
-  settings: AccountCandidateSettings
-  observations: ReturnType<RateLimitService['cachedAccountUsage']> | undefined
-  cooldowns: Readonly<Record<string, number>> | undefined
-  launchEnv: NodeJS.ProcessEnv
-  activeAccount: { id: string | null; home: string; coveredBySystemDefault?: boolean }
-  affectedChats: readonly RecoveryHistorySubject[]
-  now: number
-  assertCurrent?: () => void
-}): Promise<NextHostAccountResolution> {
+export async function resolveNextHostAccount(
+  input: {
+    provider: OrderedAccountProvider
+    settings: AccountCandidateSettings
+    observations: ReturnType<RateLimitService['cachedAccountUsage']> | undefined
+    cooldowns: Readonly<Record<string, number>> | undefined
+    launchEnv: NodeJS.ProcessEnv
+    affectedChats: readonly RecoveryHistorySubject[]
+    now: number
+    assertCurrent?: () => void
+  } & (
+    | {
+        activeAccount: {
+          id: string | null
+          home: string
+          coveredBySystemDefault?: boolean
+          pinned?: boolean
+        }
+        roundRobin?: never
+      }
+    | {
+        roundRobin: { ids: readonly string[]; after?: string; model?: string }
+        activeAccount?: never
+      }
+  )
+): Promise<NextHostAccountResolution> {
   const { provider, settings, observations, cooldowns, launchEnv, activeAccount, now } = input
   const roster: readonly (ClaudeManagedAccount | CodexManagedAccount)[] =
     (provider === 'claude' ? settings.claudeManagedAccounts : settings.codexManagedAccounts) ?? []
   const ordered = normalizeProviderAccountOrder(roster, settings.providerAccountOrder?.[provider])
-  const candidates = accountsAfterInOrder(ordered, activeAccount.id)
+  const rotation = input.roundRobin
+  const candidates = accountsAfterInOrder(ordered, rotation ? rotation.after : activeAccount?.id)
+  const previous = rotation && ordered.find((account) => account.id === rotation.after)
+  if (previous) {
+    candidates.push(previous)
+  }
   if (!candidates.length) {
     return { reason: 'no-other-account' }
   }
   const paused = readPausedAccountIds(settings, provider)
   let history: Awaited<ReturnType<typeof readRecoveryHistory>> | undefined
   let currentHome: string | undefined
-  const sourceKey = hostCooldownAccountKey(
-    provider,
-    activeAccount.id,
-    activeAccount.coveredBySystemDefault
-  )
+  const sourceKey =
+    activeAccount &&
+    hostCooldownAccountKey(provider, activeAccount.id, activeAccount.coveredBySystemDefault)
   const router = provider === 'claude' ? getClaudeProfileRouter() : undefined
   const readClaudeLogin = router && claudeRecoveryLogin(router, launchEnv)
   const resolveHome = memoizeStringResult(canonicalPath, 2 * roster.length)
-  const modelWindow = recoveryModelWindow(input.affectedChats)
+  const modelWindow =
+    rotation && /^(?:claude-)?fable(?:-|$)/i.test(rotation.model ?? '')
+      ? 'fableWeekly'
+      : recoveryModelWindow(input.affectedChats)
   const names = settings.managedAccountDisplayNames
-  const flags = {
-    historyBlocked: false,
-    coolingDown: false,
-    notSignedIn: false,
-    paused: false
-  }
+  const flags = { historyBlocked: false, coolingDown: false, notSignedIn: false, paused: false }
   const skipped: SkippedAccountCandidate[] = []
   const skip = (account: { id: string }, reason: SkippedAccountCandidate['reason']) => {
     skipped.push({ id: account.id, reason })
@@ -160,12 +177,6 @@ export async function resolveNextHostAccount(input: {
   }
 
   type Login = { home: string; covered: boolean; checkLogin?: () => Promise<boolean> }
-  // Unknown usage waits until every account known to have room has been tried.
-  const unknown: {
-    account: (typeof candidates)[number]
-    login: Login
-    latest: ReturnType<typeof latestAccountReading>
-  }[] = []
   const admit = async (
     account: (typeof candidates)[number],
     login: Login,
@@ -177,6 +188,14 @@ export async function resolveNextHostAccount(input: {
     if (authRejected || (await login.checkLogin?.()) !== true) {
       skip(account, 'notSignedIn')
       return undefined
+    }
+    const pinnedClaude = provider === 'claude' && (rotation || activeAccount?.pinned)
+    if (pinnedClaude && (await hasClaudeNonSubscriptionSettingsEnv(login.home))) {
+      skip(account, 'couldNotCheck')
+      return undefined
+    }
+    if (rotation) {
+      return { candidate: { id: account.id, label: account.email }, home: login.home }
     }
     history ??= await readRecoveryHistory(provider, input.affectedChats, input.assertCurrent)
     if (history === 'blocked') {
@@ -191,6 +210,7 @@ export async function resolveNextHostAccount(input: {
       return undefined
     }
     return {
+      ...(activeAccount?.pinned ? { home: login.home } : {}),
       candidate: {
         id: account.id,
         label: getManagedAccountDisplayName(names, provider, account.id) ?? account.email
@@ -198,8 +218,12 @@ export async function resolveNextHostAccount(input: {
     }
   }
 
+  const unknown: Parameters<typeof admit>[] = []
   for (const account of candidates) {
     input.assertCurrent?.()
+    if (rotation && !rotation.ids.includes(account.id)) {
+      continue
+    }
     const block = switchDestinationBlock(account, paused)
     if (block === 'other-runtime' || (provider === 'claude' && router === undefined)) {
       continue
@@ -225,17 +249,23 @@ export async function resolveNextHostAccount(input: {
       continue
     }
     const candidateKey = hostCooldownAccountKey(provider, account.id, login.covered)
-    if (candidateKey === sourceKey) {
+    if (login.covered && (!activeAccount || activeAccount.pinned)) {
+      skip(account, 'notSignedIn')
       continue
     }
-    currentHome ??=
-      (await canonicalPath(activeAccount.home)) ??
-      normalizeRuntimePathForComparison(activeAccount.home)
-    if (
-      currentHome === normalizeRuntimePathForComparison(login.home) ||
-      currentHome === (await resolveHome(login.home))
-    ) {
-      continue
+    if (activeAccount) {
+      if (candidateKey === sourceKey) {
+        continue
+      }
+      currentHome ??=
+        (await canonicalPath(activeAccount.home)) ??
+        normalizeRuntimePathForComparison(activeAccount.home)
+      if (
+        currentHome === normalizeRuntimePathForComparison(login.home) ||
+        currentHome === (await resolveHome(login.home))
+      ) {
+        continue
+      }
     }
     if ((cooldowns?.[candidateKey] ?? 0) > now) {
       skip(account, 'coolingDown')
@@ -253,8 +283,11 @@ export async function resolveNextHostAccount(input: {
     }
     // A model chat's own window with room counts too; a spent one was vetoed above.
     const modelRoom = modelWindow !== undefined && (fresh?.[modelWindow]?.usedPercent ?? 100) < 100
-    if (!fresh || fresh.status !== 'ok' || !(rateLimitShowsRoom(fresh) || modelRoom)) {
-      unknown.push({ account, login, latest })
+    if (
+      !rotation &&
+      (!fresh || fresh.status !== 'ok' || !(rateLimitShowsRoom(fresh) || modelRoom))
+    ) {
+      unknown.push([account, login, latest])
       continue
     }
     const picked = await admit(account, login, latest)
@@ -262,9 +295,9 @@ export async function resolveNextHostAccount(input: {
       return picked
     }
   }
-  for (const { account, login, latest } of unknown) {
+  for (const args of unknown) {
     input.assertCurrent?.()
-    const picked = await admit(account, login, latest)
+    const picked = await admit(...args)
     if (picked) {
       return picked
     }

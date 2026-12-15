@@ -102,6 +102,7 @@ export type AgentSessionRecordCommand =
       kind: 'release-surface'
       args: WithoutRecord<typeof releaseAgentSessionOwnerAfterSurfaceClose>
     }
+  | { kind: 'move-round-robin'; accountId: string; path: string }
   | { kind: 'cancel-continue'; cut: UsageLimitContinueIdentity }
   | { kind: 'clear-cancel-continue'; cut: UsageLimitContinueIdentity }
   | { kind: 'skip-async-questions'; itemId: string }
@@ -207,6 +208,19 @@ export function applyAgentSessionRecordCommand(
       break
     case 'release-surface':
       next = releaseAgentSessionOwnerAfterSurfaceClose({ ...command.args, record })
+      break
+    case 'move-round-robin':
+      if (!('roundRobinAccountId' in record.accountHome)) {
+        throw new Error('Chat is no longer assigned to Round Robin')
+      }
+      next = {
+        ...record,
+        accountHome: {
+          variable: record.accountHome.variable,
+          path: command.path,
+          roundRobinAccountId: command.accountId
+        }
+      }
       break
     case 'cancel-continue':
       next = cancelAgentSessionUsageLimitContinue(record, command.cut)

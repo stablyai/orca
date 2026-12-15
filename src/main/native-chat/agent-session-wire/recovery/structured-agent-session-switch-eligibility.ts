@@ -32,6 +32,7 @@ export function eligibleAccountSwitchCut(
     turnEndedAt === undefined ||
     cut.fence === undefined ||
     !record ||
+    (cut.signedOut && 'roundRobinAccountId' in record.accountHome) ||
     record.location.executionHostId !== store.hostId ||
     record.location.wslDistro !== null
   ) {

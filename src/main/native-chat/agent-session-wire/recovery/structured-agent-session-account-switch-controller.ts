@@ -36,11 +36,19 @@ export function switchBatches(
   for (const [key, adapter] of adapters) {
     batches.set(adapter, [...(batches.get(adapter) ?? []), ...(cuts.get(key) ?? [])])
   }
-  return [...batches].map(([adapter, list]) => ({
-    provider: adapter.provider,
-    adapter,
-    cuts: list
-  }))
+  return [...batches].flatMap(([adapter, list]) => {
+    const shared: AutomaticAccountSwitchCut[] = []
+    const groups = [shared]
+    for (const cut of list) {
+      // Only chats following the desktop selection share one switch decision.
+      if (cut.record?.accountHome && 'roundRobinAccountId' in cut.record.accountHome) {
+        groups.push([cut])
+      } else {
+        shared.push(cut)
+      }
+    }
+    return groups.map((cuts) => ({ provider: adapter.provider, adapter, cuts }))
+  })
 }
 
 export function createAccountSwitchController(
@@ -55,7 +63,7 @@ export function createAccountSwitchController(
   // Skip re-probing unchanged cuts across 10s sweeps until state changes or backoff elapses.
   const UNCHANGED_SKIP_MS = 300_000
   const FAILURE_SKIP_MS = 60_000
-  const skipped = new Map<AutomaticSwitchProvider, { stamp: string; until: number }>()
+  const skipped = new WeakMap<object, { stamp: string; until: number }>()
   const verdicts = createAccountSwitchVerdicts(context, reobserveTurnEnd, warn, readLoadedCut)
   const notes = createAutomaticSwitchNoteWriter(host, (id) => isUsageLimitChatOpen(store, id), warn)
   const begin = (
@@ -145,12 +153,15 @@ export function createAccountSwitchController(
         const processedKeys = new Set<string>()
         let movedAny = false
         for (const { provider, adapter, cuts: batch } of switchBatches(adapters, cuts)) {
+          const home = batch[0]?.record?.accountHome
+          const pin = home && 'roundRobinAccountId' in home ? home : undefined
+          const scope = pin ?? adapter
           const currentAfter = adapter.after()
           const candidates = batch.filter(
             (candidate) => candidate.cut.turnEndedAt > currentAfter && isCurrent(candidate)
           )
           if (!candidates.length || !active()) {
-            skipped.delete(provider)
+            skipped.delete(scope)
             continue
           }
           const candidateKeys = candidates.map((c) => automaticSwitchCutIdentity(c.id, c.cut))
@@ -162,7 +173,7 @@ export function createAccountSwitchController(
             .join(',')}`
           const record = (m?: Extract<typeof result, AutomaticAccountSwitchCut>) =>
             verdicts.recordCandidates(candidates, m, isMovedBySwitch, processedKeys, released)
-          const prior = skipped.get(provider)
+          const prior = skipped.get(scope)
           if (prior && prior.stamp === stamp && now < prior.until) {
             record()
             continue
@@ -200,7 +211,21 @@ export function createAccountSwitchController(
           }
           let failed = false
           const result = await adapter
-            .switch({ provider, hostId: store.hostId, cuts: candidates, isCurrent, commitAtCut })
+            .switch({
+              provider,
+              hostId: store.hostId,
+              cuts: candidates,
+              isCurrent,
+              commitAtCut,
+              movePin: pin
+                ? (accountId, path, check) =>
+                    store.updateRecord(
+                      candidates[0].id,
+                      { kind: 'move-round-robin', accountId, path },
+                      check
+                    )
+                : undefined
+            })
             .catch((error) => {
               failed = true
               warn(error)
@@ -218,14 +243,14 @@ export function createAccountSwitchController(
           if (moved) {
             const movedList = moved.handled?.length ? moved.handled : [moved]
             movedAny ||= movedList.some((c) => !verdicts.wasSwitched(c.id, c.cut))
-            skipped.delete(provider)
+            skipped.delete(scope)
             record(moved)
             if (active()) {
               await notes.writeResult(moved, adapter.label, canNote)
             }
           } else {
             if (wroteReasons && adapter.idle() && (failed || adapter.after() === currentAfter)) {
-              skipped.set(provider, {
+              skipped.set(scope, {
                 stamp,
                 until: now + (failed ? FAILURE_SKIP_MS : UNCHANGED_SKIP_MS)
               })

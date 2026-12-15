@@ -12,6 +12,7 @@ import type {
   StructuredAgentId
 } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import {
+  type AgentSessionRecord,
   type AgentSessionExecutionLocation,
   agentSessionExecutionLocationsEqual
 } from '../../../../shared/agent-session/lifecycle/agent-session-record'
@@ -31,6 +32,8 @@ import {
 } from './structured-agent-session-adoption-transcript'
 
 export type StructuredAgentSessionCreateIntentInput = {
+  loadRecord?: () => Promise<AgentSessionRecord | null | undefined>
+  requestedModel?: string
   envelope: { sessionId: string; clientOperationId: string }
   worktree: string
   agent: StructuredAgentId

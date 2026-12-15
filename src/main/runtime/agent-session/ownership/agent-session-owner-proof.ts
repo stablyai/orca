@@ -19,6 +19,9 @@ export function withMovedAccountHome<T extends AgentSessionRecord>(
   record: AgentSessionRecord,
   moved: AgentSessionAccountHome | undefined
 ): T {
+  if ('roundRobinAccountId' in record.accountHome) {
+    return proved
+  }
   return moved && record.providerHandleChain.length === 0
     ? { ...proved, accountHome: moved }
     : proved

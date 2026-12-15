@@ -1,7 +1,10 @@
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { prepareClaudeLaunchAccount } from '../../claude/structured/launch/claude-launch-account'
+import { RoundRobinLane } from './round-robin'
+import { withMovedAccountHome } from '../../runtime/agent-session/ownership/agent-session-owner-proof'
+import { expect, it, onTestFinished, vi } from 'vitest'
 import { indexAccountUsageObservations } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
@@ -47,6 +50,7 @@ async function withClaudeAccounts(
   run: (input: {
     homeOf: (id: string) => string
     systemHome: string
+    router: ClaudeProfileRouter
     transcriptPath: string
     settings: ReturnType<typeof getDefaultSettings>
   }) => Promise<void>
@@ -67,6 +71,7 @@ async function withClaudeAccounts(
     getSettings: () => settings,
     dataRoot: root,
     userHome: root,
+    runSetup: async () => ({ outcome: 'prepared', warnings: [], surfaces: {} }),
     env: {}
   })
   const systemHome = router.systemDefaultHome()
@@ -92,6 +97,7 @@ async function withClaudeAccounts(
     }
     installClaudeProfileRouter(router)
     await run({
+      router,
       homeOf: (id) => (id === 'covered' ? systemHome : router.accountHome(id)),
       systemHome,
       transcriptPath,
@@ -523,3 +529,145 @@ it.each(skipCases)(
     })
   }
 )
+
+it('launches a pinned Claude profile without changing the host or falling back when the login disappears', async () => {
+  await withClaudeAccounts(['a', 'b'], [], async ({ router, settings, homeOf }) => {
+    settings.agentStatusHooksEnabled = false
+    settings.activeClaudeManagedAccountId = 'a'
+    const env = { CLAUDE_CONFIG_DIR: homeOf('a') }
+    const launch = () => prepareClaudeLaunchAccount(router, env, homeOf('b'), false, 'b')
+    expect(await launch()).toEqual({ route: 'managed', accountId: 'b', home: homeOf('b') })
+    expect(env.CLAUDE_CONFIG_DIR).toBe(homeOf('b'))
+    expect(router.selectedProfile()?.accountId).toBe('a')
+    await rm(join(homeOf('b'), '.credentials.json'))
+    await expect(launch()).rejects.toThrow('unavailable')
+  })
+})
+
+it('skips settings-file API keys on assignment and rejects one added before Claude launch', async () => {
+  await withClaudeAccounts(['a', 'b'], ['a', 'b'], async ({ settings, homeOf, router }) => {
+    settings.roundRobinAccounts = { claude: { enabled: true, ids: ['a', 'b'] } }
+    const override = (id: string) =>
+      writeFile(
+        join(homeOf(id), 'settings.json'),
+        JSON.stringify({ env: { ANTHROPIC_API_KEY: 'fixture' } })
+      )
+    await override('a')
+    const pin = await new RoundRobinLane().start({
+      sessionId: 'fresh',
+      provider: 'claude',
+      settings: () => settings,
+      usage: () => undefined,
+      launchEnv: {},
+      location: { executionHostId: 'local', wslDistro: null },
+      existing: () => undefined
+    })
+    expect(pin?.roundRobinAccountId).toBe('b')
+    await override('b')
+    await expect(prepareClaudeLaunchAccount(router, {}, homeOf('b'), false, 'b')).rejects.toThrow(
+      'override'
+    )
+  })
+})
+
+it('serializes independent starts, preserves pins across retries and owner replacement, and keeps opt-out inert', async () => {
+  await withClaudeAccounts(
+    ['a', 'b', 'c', 'other'],
+    ['c', 'other', 'b', 'a'],
+    async ({ settings, homeOf }) => {
+      const lane = new RoundRobinLane()
+      const input = {
+        provider: 'claude' as const,
+        settings: () => settings,
+        usage: () => undefined,
+        launchEnv: {},
+        location: { executionHostId: 'local' as const, wslDistro: null },
+        existing: () => undefined
+      }
+      const start = (sessionId: string) => lane.start({ ...input, sessionId })
+      expect(await start('off')).toBeUndefined()
+      settings.roundRobinAccounts = { claude: { enabled: true, ids: ['a', 'b', 'c'] } }
+      expect(
+        await lane.start({
+          ...input,
+          sessionId: 'explicit',
+          launchEnv: { CLAUDE_CONFIG_DIR: homeOf('a') }
+        })
+      ).toBeUndefined()
+      expect(
+        await lane.start({
+          ...input,
+          sessionId: 'remote',
+          location: { ...input.location, executionHostId: 'ssh:other' }
+        })
+      ).toBeUndefined()
+      expect(
+        await lane.start({
+          ...input,
+          sessionId: 'wsl',
+          location: { ...input.location, wslDistro: 'Ubuntu' }
+        })
+      ).toBeUndefined()
+      const pins = await Promise.all(['one', 'two', 'one', 'three', 'four'].map(start))
+      expect(pins.map((pin) => pin?.roundRobinAccountId)).toEqual(['c', 'b', 'c', 'a', 'c'])
+      const record = agentSessionRecordFixture({
+        sessionId: 'two',
+        provider: 'claude',
+        accountHome: pins[1]!
+      })
+      const proved = withMovedAccountHome(record, record, {
+        variable: 'CLAUDE_CONFIG_DIR',
+        path: homeOf('a')
+      })
+      settings.roundRobinAccounts.claude!.enabled = false
+      expect(await start('five')).toBeUndefined()
+      expect(
+        await new RoundRobinLane().start({ ...input, sessionId: 'two', existing: () => proved })
+      ).toEqual({
+        variable: 'CLAUDE_CONFIG_DIR',
+        path: homeOf('b'),
+        roundRobinAccountId: 'b'
+      })
+    }
+  )
+})
+
+it('refuses shared, paused, signed-out, spent and cooling accounts without falling back or consuming a turn', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: NOW })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  await withClaudeAccounts(
+    ['covered', 'paused', 'signed', 'spent', 'cooling'],
+    [],
+    async ({ settings, homeOf }) => {
+      const lane = new RoundRobinLane()
+      settings.roundRobinAccounts = {
+        claude: { enabled: true, ids: settings.claudeManagedAccounts.map((a) => a.id) }
+      }
+      settings.pausedAccounts = { claude: ['paused'] }
+      settings.claudeManagedAccounts[2]!.signedOutAt = NOW
+      settings.accountCooldowns = { claude: { cooling: NOW + HOUR } }
+      const usage = indexAccountUsageObservations(null, [
+        {
+          accountId: 'spent',
+          rateLimits: sessionReading('spent', 100, 2)
+        }
+      ])
+      const start = (sessionId: string) =>
+        lane.start({
+          sessionId,
+          provider: 'claude',
+          settings: () => settings,
+          usage: () => usage,
+          launchEnv: {},
+          location: { executionHostId: 'local', wslDistro: null },
+          existing: () => undefined
+        })
+      await expect(start('one')).rejects.toThrow('No eligible')
+      settings.accountCooldowns = {}
+      expect((await start('one'))?.path).toBe(homeOf('cooling'))
+      expect((await start('two'))?.path).toBe(homeOf('cooling'))
+    }
+  )
+})

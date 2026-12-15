@@ -5,7 +5,43 @@ import type { AgentSessionAccountHome } from '../../../shared/agent-session/life
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { HostUsageLimitCut } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import type { RuntimePtyWorktreeRecord } from '../../runtime/terminal/records/runtime-terminal-state-records'
-import type { AutomaticAccountSwitchSkipReason } from './automatic-switch-reason'
+import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
+import type { AutomaticAccountSwitchSettings } from '../../../shared/settings/host-owned-settings'
+import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
+import type { RecoveryTranscriptReader } from './account-recovery-history'
+import type {
+  AccountSwitchSettings,
+  AutomaticAccountSwitchSkipReason,
+  ManagedAccountLane
+} from './automatic-switch-reason'
+
+export type AutomaticAccountSwitchRequest = Omit<
+  HostAutomaticAccountSwitchRequest,
+  'hostId' | 'provider'
+> & {
+  provider: OrderedAccountProvider
+}
+export type AccountSwitchStatePatch = Pick<
+  AutomaticAccountSwitchSettings,
+  'accountCooldowns' | 'automaticAccountSwitchHandledCuts'
+>
+export type ManagedSwitchDeps = {
+  lane: ManagedAccountLane
+  settings: () => AccountSwitchSettings
+  saveState: (patch: AccountSwitchStatePatch) => void
+  rateLimits: Pick<RateLimitService, 'cachedAccountUsage'> | null
+  markSignedOut?: (accountId: string, signedOutAt: number) => Promise<void> | void
+  launchEnv: () => NodeJS.ProcessEnv
+  launchHome: (record: AgentSessionRecord) => Promise<AgentSessionAccountHome | null>
+  hostLaunchHome?: () => Promise<AgentSessionAccountHome | null>
+  transcript: RecoveryTranscriptReader
+  canPrepare: () => boolean
+  select: (
+    id: string,
+    beforeCommit: (stillIdle: () => boolean) => void
+  ) => Promise<{ activeAccountId: string | null } | undefined> | undefined
+  now: () => number
+}
 
 export type AutomaticSwitchProvider = AgentSessionRecord['provider']
 
@@ -32,6 +68,7 @@ export type AutomaticAccountSwitchCut = {
 export type HostAutomaticAccountSwitchRequest = {
   provider: AutomaticSwitchProvider
   hostId: string
+  movePin?: (accountId: string, path: string, check: () => void) => Promise<AgentSessionRecord>
   cuts: readonly AutomaticAccountSwitchCut[]
   isCurrent: (cut: AutomaticAccountSwitchCut) => boolean
   commitAtCut: <T>(cut: AutomaticAccountSwitchCut, run: () => Promise<T>) => Promise<T | undefined>
