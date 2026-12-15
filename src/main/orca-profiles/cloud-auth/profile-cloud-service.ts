@@ -120,6 +120,7 @@ export async function connectCurrentOrcaProfile(
       return finish({ status: 'cancelled', auth: getCurrentOrcaProfileAuthStatus(userDataPath) })
     }
     if (outcome.status === 'refused') {
+      console.warn('[orca-account] Sign-in refused:', outcome.error)
       // The refusal's English, and its code when it has one.
       return finish({
         ...outcome,
@@ -148,6 +149,7 @@ export async function connectCurrentOrcaProfile(
     ) {
       return finish({ status: 'cancelled', auth: getCurrentOrcaProfileAuthStatus(userDataPath) })
     }
+    console.warn('[orca-account] Sign-in failed:', message)
     return finish({
       status: 'failed',
       auth: getCurrentOrcaProfileAuthStatus(userDataPath),

@@ -71,8 +71,16 @@ export function OrcaSignInWaitNotice({
     'orcaProfileSignInProgress',
     (orcaProfileSignInProgress) => orcaProfileSignInProgress?.link
   )
+  const signInError = useAppStoreKey('orcaProfileSignInError')
   if (!link) {
-    return null
+    if (!signInError) {
+      return null
+    }
+    return (
+      <p role="alert" className={cn('text-xs text-destructive wrap-anywhere', className)}>
+        {signInError}
+      </p>
+    )
   }
   return (
     <div

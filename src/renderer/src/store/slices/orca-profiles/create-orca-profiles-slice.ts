@@ -22,6 +22,7 @@ export type OrcaProfilesSlice = OrcaProfilesAuthActions & {
   orcaProfileAuthStatus: OrcaProfileAuthStatus | null
   orcaProfileAuthStatusError: string | null
   orcaProfileSignInProgress: OrcaCloudSignInProgress | null
+  orcaProfileSignInError: string | null
   orcaProfilesMultiProfileUi: boolean
   orcaProfilesLoading: boolean
   orcaProfileSwitching: boolean
@@ -54,6 +55,7 @@ export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfile
   orcaProfileAuthStatus: null,
   orcaProfileAuthStatusError: null,
   orcaProfileSignInProgress: null,
+  orcaProfileSignInError: null,
   orcaProfilesMultiProfileUi: false,
   orcaProfilesLoading: false,
   orcaProfileSwitching: false,
@@ -71,6 +73,7 @@ export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfile
         orcaProfilesMultiProfileUi: state.multiProfileUi,
         orcaProfileAuthStatus: authStatus,
         orcaProfileAuthStatusError: null,
+        ...(authStatus.state === 'connected' ? { orcaProfileSignInError: null } : {}),
         orcaProfilesLoading: false
       })
     } catch (err) {
@@ -87,7 +90,11 @@ export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfile
   fetchOrcaProfileAuthStatus: async () => {
     try {
       const authStatus = await window.api.orcaProfiles.authStatus()
-      set({ orcaProfileAuthStatus: authStatus, orcaProfileAuthStatusError: null })
+      set({
+        orcaProfileAuthStatus: authStatus,
+        orcaProfileAuthStatusError: null,
+        ...(authStatus.state === 'connected' ? { orcaProfileSignInError: null } : {})
+      })
       return authStatus
     } catch (err) {
       console.error('Failed to fetch Orca profile auth status:', err)
