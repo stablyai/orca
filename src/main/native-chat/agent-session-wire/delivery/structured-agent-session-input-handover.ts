@@ -52,7 +52,6 @@ export async function beginStructuredAgentSessionInputHandover(
   const isBound = () => deps.sessions.get(sessionId) === session && session.child === binding
   const isCurrent = () => isBound() && !binding.close
   const toolsRefresh = () => launchRefreshDue(deps, sessionId, next.clientMessageId)
-  const toolsDue = async () => (await toolsRefresh()) === 'due'
   const accountDue = (signal?: AbortSignal) =>
     accountSwitchRefreshDue(deps, sessionId, next.clientMessageId, signal)
   const validate = (signal?: AbortSignal) =>
@@ -78,6 +77,7 @@ export async function beginStructuredAgentSessionInputHandover(
     })
     return null
   }
+  binding.pendingAccountMove?.submissions.add(next.clientMessageId)
   const failureTextContext = await deps.failureTextContext(sessionId)
   return beginSubmissionHandover(
     {
@@ -86,7 +86,7 @@ export async function beginStructuredAgentSessionInputHandover(
       fence: awaitedChild.fence,
       adapter: deps.adapter,
       agents: deps.agents,
-      failureTextContext: failureTextContext,
+      failureTextContext,
       record: () => deps.record(sessionId),
       turnContext: deps.turnContext,
       ...(deps.clearProviderHandoff
@@ -183,7 +183,7 @@ export async function beginStructuredAgentSessionInputHandover(
               // Past the hold a replay stays acked, so only 'due' (never 'pending') replaces a child.
               const acquire =
                 reason === 'tools'
-                  ? await toolsDue()
+                  ? (await toolsRefresh()) === 'due'
                   : reason === 'account'
                     ? await accountDue(signal)
                     : reason === 'replaced' || permissionAcquire
@@ -249,6 +249,7 @@ export async function beginStructuredAgentSessionInputHandover(
               recorder = deps.recordRanOptions?.(sessionId, binding.fence, next)
               await rebind(current.fence)
               await validate(signal)
+              binding.pendingAccountMove?.submissions.add(next.clientMessageId)
               return null
             }),
             signal

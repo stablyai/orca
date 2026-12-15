@@ -86,7 +86,7 @@ export type JournalSqlPointRead = {
     | { kind: 'work'; input: JournalSqlWorkRead }
     | { kind: 'status-indicators'; input: JournalStatusIndicatorRead }
     | { kind: 'status-state'; currentFence?: number | null }
-    | { kind: 'usage-limit-cut' }
+    | { kind: 'usage-limit-cut'; excludeSubmission?: string }
     | { kind: 'usage-limit-sweep-cut' }
     | { kind: 'usage-limit-cut-bounded'; maxRows: number }
     | { kind: 'orca-stop-cut' }

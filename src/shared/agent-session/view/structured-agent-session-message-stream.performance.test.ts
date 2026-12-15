@@ -67,3 +67,41 @@ it('projects only the streaming row while a stopped send is held, not the histor
     { type: 'text', text: `The reply${' and more'.repeat(20)}` }
   ])
 })
+
+it.each([false, true])(
+  'places historical moves before projection and reuses streaming rows (move %s)',
+  (moved) => {
+    const history = Array.from({ length: 1000 }, (_, i) =>
+      row(String(i), i + 1, i % 2 ? 'user' : 'assistant', 'history')
+    )
+    const id = agentJournalSubmissionKey('automatic-switch:0')
+    if (moved) {
+      history[2] = {
+        ...history[2]!,
+        itemId: id,
+        body: { kind: 'status', tone: 'notice', text: 'Moved to B.' }
+      }
+    }
+    const visits: number[] = []
+    const project = createStructuredAgentSessionMessageProjection((items) => {
+      visits.push(items.length)
+      if (items.length > 1) {
+        expect(items[1]?.itemId).toBe(moved ? id : '1')
+      }
+      return projectStructuredItemsToNativeChat(items)
+    })
+    const optimistic: never[] = []
+    const submissions: never[] = []
+    const items = [...history, row('reply', 1001, 'assistant', 'a')]
+    project(items, optimistic, [])
+    const snapshot = project(items, optimistic, submissions)
+    expect(snapshot[1]?.id).toBe(moved ? id : '1')
+    const revised = project(
+      [...history, row('reply', 1001, 'assistant', 'ab')],
+      optimistic,
+      submissions
+    )
+    expect(revised[1]).toBe(snapshot[1])
+    expect(visits).toEqual([1001, 1001, 1, 1])
+  }
+)

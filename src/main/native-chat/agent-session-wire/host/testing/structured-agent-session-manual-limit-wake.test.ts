@@ -85,7 +85,10 @@ it.each([null, RESET])('keeps the provider reset (%s) until an explicit wake', a
     usable = { label: 'Personal Claude' }
     expect(await host.usageLimitContinue.wakeMovedSessions([SESSION, 'missing'])).toEqual([SESSION])
     expect(await userCount()).toBe(before + 1)
+    await eventually(() => expect(rig.dispatch.mock.calls.length).toBe(1))
     expect(await notices()).not.toContain('Moved to Personal Claude.')
+    await rig.settleAccepted(rig.dispatch.mock.calls[0]![0].clientMessageId, 'automatic')
+    await eventually(async () => expect(await notices()).toContain('Moved to Personal Claude.'))
   } finally {
     await rig.dispose()
   }

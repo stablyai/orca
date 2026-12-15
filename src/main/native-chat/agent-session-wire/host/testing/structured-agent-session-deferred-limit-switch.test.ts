@@ -99,11 +99,7 @@ it('asks again on the next sweep after a busy wait, with no backoff or note, the
     now += 10_000
     await host.usageLimitContinue.tick()
     expect({ calls, committed }).toEqual({ calls: 3, committed: 1 })
-    expect((await notes()).map((item) => item.body)).toContainEqual(
-      expect.objectContaining({
-        text: 'Switched this host to the next OpenCode account automatically.'
-      })
-    )
+    expect(await notes()).toEqual(limitNotice)
   } finally {
     await rig?.dispose()
   }

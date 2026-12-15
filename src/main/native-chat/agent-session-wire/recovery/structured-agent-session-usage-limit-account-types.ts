@@ -10,6 +10,8 @@ export type UsageLimitAccountSwitching = {
   automaticSwitchAdapters?: ReadonlyMap<AutomaticSwitchProvider, AutomaticSwitchAdapter>
   /** Label of the chat's current start account when usable; null when signed out/spent/unsupported. */
   usableStartAccount?: (record: AgentSessionRecord, now?: number) => { label: string } | null
+  /** Label of the account a chat just launched on (even if cooling down or spent). */
+  launchedAccountLabel?: (record: AgentSessionRecord) => { label: string } | null
 }
 
 export type UsageLimitAccountUsage = {

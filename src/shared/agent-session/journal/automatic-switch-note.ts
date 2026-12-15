@@ -37,21 +37,26 @@ export function readAutomaticSwitchMove(
   return onward ? { from: onward[1], to: onward[2] } : null
 }
 
+export function automaticSwitchMovedTurnItemId(item: AgentJournalRenderItem): string | undefined {
+  if (item.body.kind !== 'status' || !item.body.text.startsWith(MOVED_TO_PREFIX)) {
+    return undefined
+  }
+  const identity = parseAgentJournalItemKey(item.itemId)
+  return identity?.provider === 'orca' &&
+    identity.clientMessageId.startsWith(AUTOMATIC_SWITCH_NOTE_PREFIX)
+    ? identity.clientMessageId.slice(AUTOMATIC_SWITCH_NOTE_PREFIX.length)
+    : undefined
+}
+
 /** Turn item IDs whose usage-limit failure was folded into a "Moved to <account>." note. */
 export function automaticSwitchMovedTurnItemIds(
   items: readonly AgentJournalRenderItem[]
 ): ReadonlySet<string> {
   const moved = new Set<string>()
   for (const item of items) {
-    if (item.body.kind !== 'status' || !item.body.text.startsWith(MOVED_TO_PREFIX)) {
-      continue
-    }
-    const identity = parseAgentJournalItemKey(item.itemId)
-    if (
-      identity?.provider === 'orca' &&
-      identity.clientMessageId.startsWith(AUTOMATIC_SWITCH_NOTE_PREFIX)
-    ) {
-      moved.add(identity.clientMessageId.slice(AUTOMATIC_SWITCH_NOTE_PREFIX.length))
+    const id = automaticSwitchMovedTurnItemId(item)
+    if (id) {
+      moved.add(id)
     }
   }
   return moved

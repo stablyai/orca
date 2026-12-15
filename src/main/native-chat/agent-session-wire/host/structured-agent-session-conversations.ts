@@ -1,3 +1,4 @@
+import { publishAcceptedAccountMove } from '../structured-agent-session-orca-note'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import {
   isDisplayOnlySentRequest,
@@ -100,6 +101,10 @@ export class StructuredAgentSessionConversations extends Map<
         this.publish(sessionId, 'commit', commit)
         session.workChanged?.()
         this.settledTurns.deliver(sessionId, journal, commit)
+        const active = this.get(sessionId)
+        if (active?.child?.pendingAccountMove && commit.publication) {
+          publishAcceptedAccountMove(active, commit.publication)
+        }
         try {
           this.delivery.observe?.(sessionId, journal, commit)
         } catch (error) {
@@ -136,6 +141,10 @@ export class StructuredAgentSessionConversations extends Map<
     })
     const releaseReplacing = journal.epochReplacements.observe((replaced) => {
       if (current()) {
+        const child = this.get(sessionId)?.child
+        if (child) {
+          delete child.pendingAccountMove
+        }
         this.snapshots.replacing(sessionId, journal, replaced)
       }
     })

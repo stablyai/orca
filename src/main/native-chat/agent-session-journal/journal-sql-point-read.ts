@@ -203,7 +203,10 @@ function read(
         return { kind: 'usage-limit-sweep-cut', cut: readJournalSqlSweepCut(state) }
       }
       return operation.kind === 'usage-limit-cut'
-        ? { kind: 'usage-limit-cut', cut: readJournalSqlUsageLimitCut(state) }
+        ? {
+            kind: 'usage-limit-cut',
+            cut: readJournalSqlUsageLimitCut(state, 0, operation.excludeSubmission)
+          }
         : { kind: 'orca-stop-cut', cut: readJournalSqlOrcaStopCut(state) }
     }
     case 'input-read':
