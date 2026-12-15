@@ -28194,7 +28194,9 @@
     },
     "pause": {
       "pause": "Konto vom automatischen Wechsel pausieren",
-      "resume": "Konto für automatischen Wechsel fortsetzen"
+      "resume": "Konto für automatischen Wechsel fortsetzen",
+      "badge": "Pausiert",
+      "badgeTooltip": "Vom automatischen Wechsel pausiert"
     },
     "rowMenu": {
       "moreActions": "Weitere Aktionen",

@@ -28489,7 +28489,9 @@
     },
     "pause": {
       "pause": "Mettre le compte en pause pour le basculement automatique",
-      "resume": "Réactiver le compte pour le basculement automatique"
+      "resume": "Réactiver le compte pour le basculement automatique",
+      "badge": "En pause",
+      "badgeTooltip": "En pause pour le changement automatique"
     },
     "rowMenu": {
       "moreActions": "Plus d’actions",

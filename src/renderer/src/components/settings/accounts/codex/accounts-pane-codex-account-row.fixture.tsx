@@ -149,21 +149,21 @@ export const activeNeedsReauth = defineFixture({ width: 720, render: () => rows(
 const pausedFixtureAccounts: CodexRateLimitAccountsState['accounts'] = [
   {
     id: 'primary',
-    email: 'primary@example.test',
+    email: 'Work account',
     createdAt: day,
     updatedAt: day,
     lastAuthenticatedAt: day
   },
   {
     id: 'backup',
-    email: 'backup@example.test',
+    email: 'Weekend backup',
     createdAt: day,
     updatedAt: day,
     lastAuthenticatedAt: day
   },
   {
     id: 'personal',
-    email: 'personal@example.test',
+    email: 'Side projects',
     displayName: 'Personal',
     createdAt: day,
     updatedAt: day,

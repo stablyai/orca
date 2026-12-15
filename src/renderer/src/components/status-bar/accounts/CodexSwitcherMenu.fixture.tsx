@@ -349,21 +349,21 @@ export const revokedRemoteSignIn = switcherFixture(revokedAccounts, false, false
 const PAUSED_DEMO_ACCOUNTS: SampleAccount[] = [
   {
     id: 'prim0001',
-    email: 'primary@example.test',
+    email: 'Work account',
     workspace: 'Personal (Pro)',
     weekly: 35,
     resetsInDays: 5
   },
   {
     id: 'back0001',
-    email: 'backup@example.test',
+    email: 'Weekend backup account for overflow tasks',
     workspace: 'Personal (Plus)',
     weekly: 62,
     resetsInDays: 3
   },
   {
     id: 'pers0001',
-    email: 'personal@example.test',
+    email: 'Side projects',
     workspace: 'Team',
     weekly: 18,
     resetsInDays: 6

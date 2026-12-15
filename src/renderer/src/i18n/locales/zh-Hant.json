@@ -28197,7 +28197,9 @@
     },
     "pause": {
       "pause": "自動切換時略過此帳戶",
-      "resume": "允許自動切換至此帳戶"
+      "resume": "允許自動切換至此帳戶",
+      "badge": "已暫停",
+      "badgeTooltip": "已暫停自動切換"
     },
     "rowMenu": {
       "moreActions": "更多操作",

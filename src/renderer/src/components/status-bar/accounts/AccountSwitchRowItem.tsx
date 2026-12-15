@@ -3,6 +3,7 @@ import React from 'react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { PausedAccountBadge } from '../../settings/accounts/paused-account-badge'
 
 export function AccountSwitchRowItem({
   label,
@@ -53,11 +54,7 @@ export function AccountSwitchRowItem({
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex min-w-0 items-center gap-1.5">
             <span className={cn('min-w-0 truncate', paused && 'opacity-60')}>{label}</span>
-            {paused ? (
-              <span className="shrink-0 text-xs text-muted-foreground">
-                {t('auto.components.automations.AutomationsPage.paused', 'Paused')}
-              </span>
-            ) : null}
+            {paused ? <PausedAccountBadge /> : null}
           </span>
           {detail ? (
             <span className={cn('truncate text-2xs text-muted-foreground', paused && 'opacity-60')}>
