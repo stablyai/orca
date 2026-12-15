@@ -146,8 +146,10 @@ export function joinedTurnSections(
     ? null
     : {
         text: said.map(({ text }) => text).join('\n\n'),
+        // Use `stored` so a suppressed empty live-work slot does not land in the
+        // delivered key and later look like a pending clear after resume.
         key: JSON.stringify(
-          slots.map((section, index) =>
+          stored.map((section, index) =>
             section !== null
               ? section.key
               : typeof delivered?.[index] === 'string'

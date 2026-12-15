@@ -266,6 +266,18 @@ describe('joined turn sections', () => {
     expect(joinedTurnSections(memo, 'home', empty, null)).toBeNull()
   })
 
+  it('does not invent a clear notice after resume when a suppressed empty slot was never said', () => {
+    const memo: TurnSectionsMemo = new Map()
+    const recent = section('recent-a', 'RECENT_A')
+    const emptyWork = [recent, { key: '[]', text: 'NONE' }] as const
+    const first = joinedTurnSections(memo, 'home', emptyWork, null)
+    expect(first?.text).toBe('RECENT_A')
+    expect(first?.key).toBe(JSON.stringify(['recent-a', null]))
+    expect(joinedTurnSections(memo, 'home', emptyWork, first?.key ?? null)).toBeNull()
+    // Resume clears delivery; the suppressed empty slot must not become a clear notice.
+    expect(joinedTurnSections(memo, 'home', emptyWork, null)?.text).toBe('RECENT_A')
+  })
+
   it('says the nothing-live notice again after resume when delivery is still null', () => {
     const memo: TurnSectionsMemo = new Map()
     const recent = section('recent-a', 'RECENT_A')
