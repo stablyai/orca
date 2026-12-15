@@ -239,12 +239,12 @@ function countReads<T>(values: T[], read: () => void): T[] {
 }
 it.each([20, 200])('bounds held pruning reads at %i rows and attached IDs', (n) => {
   for (const sparse of [false, true]) {
-    const { flush, tabs, state } = seed(n, 1)
+    const { flush, tabs, state, tracker } = seed(n, 1)
     const releases = tabs.map(({ id }) => holdTabPaneTree(id))
     let rowReads = 0
     let listReads = 0
     const rows = tabs.map(({ id }, i) => ({
-      ...terminalRow(id, 'hot', i, sparse ? 'old-0-0' : 'prior-0'),
+      ...terminalRow(id, 'hot', i, 'old-0-0'),
       get id() {
         rowReads++
         return id
@@ -267,6 +267,15 @@ it.each([20, 200])('bounds held pruning reads at %i rows and attached IDs', (n) 
       flush({ bindings: { set } })
       expect.soft(rowReads, 'held row ID reads').toBeLessThanOrEqual(sparse ? 2 : 2 * n)
       expect.soft(listReads, 'held attachment reads').toBeLessThanOrEqual(sparse ? 2 : n)
+      if (!sparse) {
+        listReads = 0
+        state.ptyIdsByTabId['tab-0'] = countReads(['prior-0'], () => listReads++)
+        flush({ bindings: { set: [{ ...replacement, ptyId: 'latest', ptyGeneration: n + 3 }] } })
+        expect(listReads).toBe(1)
+        releases[0]!()
+        tracker.released('hot')
+        expect(flush({}).retired?.get('hot')?.get('tab-0')?.ids).toEqual(['old-0-0', 'prior-0'])
+      }
     } finally {
       releases.forEach((release) => release())
     }

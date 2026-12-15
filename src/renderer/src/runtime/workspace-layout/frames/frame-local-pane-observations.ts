@@ -150,38 +150,30 @@ export function createLocalPaneObservations(observed: Map<string, LocalWorkspace
             }
           }
           const rowPtyId = row?.ptyId
-          if (last) {
-            history.delete(last.ptyId)
-          }
-          if (history.size > 1) {
-            const retained = new Set<string>()
-            if (rowPtyId && history.has(rowPtyId)) {
-              retained.add(rowPtyId)
+          const eligible = history.size - (last && history.has(last.ptyId) ? 1 : 0)
+          const next = new Map<string, number>()
+          if (rowPtyId && rowPtyId !== last?.ptyId) {
+            const rowGen = history.get(rowPtyId)
+            if (rowGen !== undefined) {
+              next.set(rowPtyId, rowGen)
             }
-            for (const id of attached ?? []) {
-              if (history.has(id)) {
-                retained.add(id)
-                if (retained.size === history.size) {
+          }
+          if (next.size < eligible && attached?.length) {
+            for (const id of attached) {
+              if (id === last?.ptyId || next.has(id)) {
+                continue
+              }
+              const gen = history.get(id)
+              if (gen !== undefined) {
+                next.set(id, gen)
+                if (next.size === eligible) {
                   break
                 }
               }
             }
-            if (retained.size < history.size) {
-              for (const id of history.keys()) {
-                if (!retained.has(id)) {
-                  history.delete(id)
-                }
-              }
-            }
-          } else {
-            const id = history.keys().next().value
-            if (id !== undefined && id !== rowPtyId && !attached?.includes(id)) {
-              history.delete(id)
-            }
           }
-          if (!history.size) {
-            pane.superseded = undefined
-          }
+          pane.superseded =
+            next.size === 0 ? undefined : next.size === history.size ? history : next
         }
         ws.deferred.set(pane.leafId, pane)
         return
