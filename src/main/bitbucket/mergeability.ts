@@ -1,5 +1,8 @@
 import type { BitbucketPullRequestInfo } from './pull-request-mappers'
-import type { BitbucketMergeability } from '../../shared/source-control/hosted-review/hosted-review-contracts'
+import type {
+  BitbucketMergeability,
+  BitbucketMergeabilityFacts
+} from '../../shared/source-control/hosted-review/hosted-review-contracts'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -13,29 +16,38 @@ function text(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() ? value.trim() : undefined
 }
 
-function facts(value: unknown): string | undefined {
+function providerText(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() ? value : undefined
+}
+
+function facts(value: unknown): BitbucketMergeabilityFacts | undefined {
   const data = record(value)
   if (!data) {
     return undefined
   }
-  const entries = Object.entries(data).filter(
-    ([, value]) =>
-      typeof value === 'number' || typeof value === 'boolean' || typeof value === 'string'
-  )
-  return entries.length
-    ? entries.map(([key, value]) => `${key.replaceAll('_', ' ')}: ${String(value)}`).join(', ')
-    : undefined
+  const result: BitbucketMergeabilityFacts = {}
+  for (const [key, value] of Object.entries(data)) {
+    if (typeof value === 'number' || typeof value === 'boolean' || typeof value === 'string') {
+      Object.defineProperty(result, key, {
+        value,
+        enumerable: true,
+        configurable: true,
+        writable: true
+      })
+    }
+  }
+  return Object.keys(result).length ? result : undefined
 }
 
-const labels: Record<string, string> = {
-  pullrequest_state_check: 'Pull request state',
-  current_user_permission_check: 'Merge permissions',
-  git_mergeability_check: 'Git mergeability',
-  standard_merge_check: 'Repository rule',
-  custom_pre_merge_check: 'Custom merge check',
-  custom_on_merge_check: 'Custom on-merge check',
-  merge_queue_check: 'Merge queue'
-}
+const checkTypes = new Set([
+  'pullrequest_state_check',
+  'current_user_permission_check',
+  'git_mergeability_check',
+  'standard_merge_check',
+  'custom_pre_merge_check',
+  'custom_on_merge_check',
+  'merge_queue_check'
+])
 
 export function parseBitbucketMergeability(value: unknown): BitbucketMergeability {
   const data = record(value)
@@ -104,10 +116,7 @@ export function parseBitbucketMergeability(value: unknown): BitbucketMergeabilit
     ) {
       complete = false
     }
-    if (
-      !Object.hasOwn(labels, type) ||
-      !['PASSED', 'FAILED', 'PENDING', 'SKIPPED'].includes(status)
-    ) {
+    if (!checkTypes.has(type) || !['PASSED', 'FAILED', 'PENDING', 'SKIPPED'].includes(status)) {
       complete = false
     }
     if (raw.required !== false && (status === 'PENDING' || status === 'SKIPPED')) {
@@ -127,47 +136,41 @@ export function parseBitbucketMergeability(value: unknown): BitbucketMergeabilit
     }
     const definition = record(raw.check)
     const kind = text(definition?.kind)
-    const name = text(definition?.name)
+    const name = providerText(definition?.name)
+    const detail = providerText(raw.message)
     const conflicts = type === 'git_mergeability_check' && raw.reason === 'conflicts'
+    const queue = record(raw.merge_queue)
     const requirement = facts(raw.requirement)
     const observed = facts(raw.observed)
-    const policyDetail = [
-      requirement ? `Required ${requirement}.` : '',
-      observed ? `Current ${observed}.` : ''
-    ]
-      .filter(Boolean)
-      .join(' ')
-    const queue = record(raw.merge_queue)
-    const context =
-      type === 'pullrequest_state_check'
-        ? text(raw.state)
-        : type === 'merge_queue_check'
-          ? [
-              text(queue?.name),
-              text(queue?.state),
-              raw.queued === true ? 'Already queued' : undefined
-            ]
-              .filter(Boolean)
-              .join(' · ')
-          : undefined
-    const detail =
-      text(raw.message) ??
-      (policyDetail || undefined) ??
-      (context || undefined) ??
-      (conflicts
-        ? 'Source and destination branches have merge conflicts.'
-        : type === 'git_mergeability_check' && raw.reason === 'merge_impossible'
-          ? 'Bitbucket cannot merge these branches.'
-          : undefined)
     checks.push({
       type,
-      label:
-        name ??
-        (kind ? kind.replaceAll('_', ' ') : Object.hasOwn(labels, type) ? labels[type] : type),
+      label: name ?? kind ?? type,
       ...(detail ? { detail } : {}),
       blocking: raw.blocking,
       status,
-      conflicts
+      conflicts,
+      presentation: {
+        version: 1,
+        ...(name ? { name } : {}),
+        ...(kind ? { kind } : {}),
+        ...(requirement ? { requirement } : {}),
+        ...(observed ? { observed } : {}),
+        ...(type === 'git_mergeability_check' && text(raw.reason)
+          ? { gitReason: text(raw.reason) }
+          : {}),
+        ...(type === 'pullrequest_state_check' && text(raw.state)
+          ? { pullRequestState: text(raw.state) }
+          : {}),
+        ...(type === 'merge_queue_check' && queue
+          ? {
+              queue: {
+                ...(providerText(queue.name) ? { name: providerText(queue.name) } : {}),
+                ...(text(queue.state) ? { state: text(queue.state) } : {}),
+                ...(typeof raw.queued === 'boolean' ? { queued: raw.queued } : {})
+              }
+            }
+          : {})
+      }
     })
   }
   // A partial response cannot establish readiness, even when its visible checks pass.

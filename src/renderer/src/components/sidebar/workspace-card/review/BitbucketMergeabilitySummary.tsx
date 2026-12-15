@@ -1,3 +1,4 @@
+import { presentBitbucketMergeabilityCheck } from './bitbucket-mergeability-copy'
 import type { BitbucketMergeability } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -8,7 +9,9 @@ export function BitbucketMergeabilitySummary({
 }): React.JSX.Element {
   const t = useTranslate()
   const checks =
-    summary?.checks.filter((check) => check.blocking || check.status !== 'PASSED') ?? []
+    summary?.checks
+      .filter((check) => check.blocking || check.status !== 'PASSED')
+      .map((check) => ({ ...check, ...presentBitbucketMergeabilityCheck(check, t) })) ?? []
   return (
     <div className="space-y-2 text-xs" aria-live="polite">
       <div className="font-medium text-foreground">

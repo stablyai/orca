@@ -33,8 +33,13 @@ test('only explicit blocking checks block; incomplete reads never establish read
   expect(result.state).toBe('clear')
   expect(result.checks[3]).toEqual({
     type: 'standard_merge_check',
-    label: 'minimum approvals',
-    detail: 'Required minimum approvals: 2. Current approval count: 1.',
+    label: 'minimum_approvals',
+    presentation: {
+      version: 1,
+      kind: 'minimum_approvals',
+      requirement: { minimum_approvals: 2 },
+      observed: { approval_count: 1 }
+    },
     blocking: false,
     status: 'FAILED',
     conflicts: false
@@ -99,4 +104,45 @@ test('contradictory or missing check details never establish readiness', () => {
       ]
     }).state
   ).toBe('unknown')
+})
+
+test('preserves provider text and emits structured reasons without authored English', () => {
+  const checks = parseBitbucketMergeability({
+    values: [
+      {
+        type: 'custom_pre_merge_check',
+        status: 'FAILED',
+        blocking: true,
+        required: true,
+        check: { name: '  Sécurité & <policy>  ' },
+        message: '  Review required by Acme.  '
+      },
+      {
+        type: 'git_mergeability_check',
+        status: 'FAILED',
+        blocking: true,
+        required: true,
+        reason: 'merge_impossible'
+      },
+      {
+        type: 'merge_queue_check',
+        status: 'FAILED',
+        blocking: true,
+        required: true,
+        queued: true,
+        merge_queue: { name: 'Acme queue', state: 'DRAINING' }
+      }
+    ]
+  }).checks
+  expect(checks[0].label).toBe('  Sécurité & <policy>  ')
+  expect(checks[0].detail).toBe('  Review required by Acme.  ')
+  expect(checks[1].presentation?.gitReason).toBe('merge_impossible')
+  expect(checks[1].detail).toBeUndefined()
+  expect(checks[2].presentation?.queue).toEqual({
+    name: 'Acme queue',
+    state: 'DRAINING',
+    queued: true
+  })
+  expect(checks[2].label).toBe('merge_queue_check')
+  expect(checks[2].detail).toBeUndefined()
 })

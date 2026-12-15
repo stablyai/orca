@@ -45,7 +45,33 @@ const initial = referenceReview(42, {
 const updated = {
   ...initial,
   mergeable: 'MERGEABLE' as const,
-  bitbucketMergeability: { state: 'clear' as const, complete: true, checks: [] }
+  bitbucketMergeability: {
+    state: 'clear' as const,
+    complete: true,
+    checks: [
+      {
+        type: 'pullrequest_state_check',
+        label: 'pullrequest_state_check',
+        status: 'PASSED',
+        blocking: false,
+        conflicts: false
+      },
+      {
+        type: 'current_user_permission_check',
+        label: 'current_user_permission_check',
+        status: 'PASSED',
+        blocking: false,
+        conflicts: false
+      },
+      {
+        type: 'git_mergeability_check',
+        label: 'git_mergeability_check',
+        status: 'PASSED',
+        blocking: false,
+        conflicts: false
+      }
+    ]
+  }
 }
 const settings = getDefaultSettings('/seeded')
 const { hostedReviewCacheKey } = getWorktreeReviewCacheKeys(workspace, repo, settings)

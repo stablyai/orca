@@ -19,16 +19,21 @@ const review: HostedReviewInfo = {
     checks: [
       {
         type: 'git_mergeability_check',
-        label: 'Git mergeability',
-        detail: 'Source and destination branches have merge conflicts.',
+        label: 'git_mergeability_check',
+        presentation: { version: 1, gitReason: 'conflicts' },
         blocking: true,
         status: 'FAILED',
         conflicts: true
       },
       {
         type: 'standard_merge_check',
-        label: 'minimum approvals',
-        detail: 'Required minimum approvals: 2. Current approval count: 1.',
+        label: 'minimum_approvals',
+        presentation: {
+          version: 1,
+          kind: 'minimum_approvals',
+          requirement: { minimum_approvals: 2 },
+          observed: { approval_count: 1 }
+        },
         blocking: true,
         status: 'FAILED',
         conflicts: false
@@ -36,6 +41,7 @@ const review: HostedReviewInfo = {
       {
         type: 'custom_pre_merge_check',
         label: 'Security scan',
+        presentation: { version: 1, name: 'Security scan' },
         detail: 'Dependency review recommended.',
         blocking: false,
         status: 'FAILED',
@@ -99,16 +105,19 @@ export const stateAndQueue = defineFixture({
         checks: [
           {
             type: 'pullrequest_state_check',
-            label: 'Pull request state',
-            detail: 'OPEN',
+            label: 'pullrequest_state_check',
+            presentation: { version: 1, pullRequestState: 'OPEN' },
             status: 'FAILED',
             blocking: true,
             conflicts: false
           },
           {
             type: 'merge_queue_check',
-            label: 'Merge queue',
-            detail: 'Main queue · DRAINING · Already queued',
+            label: 'merge_queue_check',
+            presentation: {
+              version: 1,
+              queue: { name: 'Main queue', state: 'DRAINING', queued: true }
+            },
             status: 'FAILED',
             blocking: true,
             conflicts: false
