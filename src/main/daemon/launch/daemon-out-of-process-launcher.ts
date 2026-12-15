@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { resolveAotDaemonRustPtyHostBin } from './daemon-launched-child-spawn'
 import { childProcessHasExited } from '@orca/process-host/process-tree-termination'
 import type { DaemonReplaceReason } from '../../../shared/telemetry/daemon-lifecycle-telemetry'
 import { DaemonClient } from '../transport/client/daemon-client'
@@ -25,7 +26,10 @@ import {
 } from '../executable-host/linux/daemon-appimage-launch'
 import { resolveAppImageGenerationDaemonLaunch } from '../executable-host/linux/daemon-appimage-generation-launch'
 import { waitForAppImageCopyPreExtraction } from '../../cli/appimage/appimage-copy-pre-extraction'
-import { macDaemonForkDowngradesLaunchd } from '../executable-host/macos/macos-daemon-fork-reason'
+import {
+  getLastMacDaemonForkReason,
+  macDaemonForkDowngradesLaunchd
+} from '../executable-host/macos/macos-daemon-fork-reason'
 import { launchMacDaemonFromStableBundle } from '../executable-host/macos/macos-daemon-launchd'
 import { DAEMON_RECOVERY_BUDGET_MS, daemonRecoveryProbeTimeoutMs } from './daemon-recovery-budget'
 import {
@@ -149,19 +153,26 @@ export function createOutOfProcessLauncher(
         }
         // Never downgrade a healthy packaged macOS launchd incumbent to an Electron fork during staged handover.
         if (overrides.stagedMacHandover && macDaemonForkDowngradesLaunchd()) {
-          return { kind: 'declined' as const }
+          return { kind: 'declined' as const, reason: getLastMacDaemonForkReason() }
         }
         const relocatedHost = await materializeRelocatedDaemonHost()
         if (overrides.pruneStaging) {
           void pruneDaemonHostStaging()
         }
+        const [fdClosingExec, rustPtyHostBin] = await Promise.all([
+          resolveDaemonFdClosingExec(),
+          policy.entryFileName === 'daemon-relay-entry.js'
+            ? Promise.resolve(undefined)
+            : resolveAotDaemonRustPtyHostBin(relocatedHost?.execPath)
+        ])
         const launched = await launchDaemonChild({
           ...targetParams,
           forkEntryPath: relocatedHost ? relocatedHost.entryPath : entryPath,
           relocatedExecPath: relocatedHost?.execPath,
           appImage: relocatedHost ? undefined : (appImage ?? undefined),
           extractedGeneration: overrides.gen ?? undefined,
-          fdClosingExec: await resolveDaemonFdClosingExec()
+          fdClosingExec,
+          rustPtyHostBin
         })
         return { kind: 'child' as const, launched }
       }
@@ -196,11 +207,14 @@ export function createOutOfProcessLauncher(
                   macDeadlineMs: launchStartedAtMs + MAC_STABLE_LAUNCH_HANDOFF_MS,
                   gen: await refreshAppImageGeneration()
                 })
+                if (staged.kind === 'declined') {
+                  throw new Error(
+                    `macOS launchd staged launch declined: ${staged.reason ?? 'unknown'}`
+                  )
+                }
                 return staged.kind === 'mac'
                   ? staged.handle
-                  : staged.kind === 'declined'
-                    ? null
-                    : { shutdown: () => terminateLaunchedDaemonChild(staged.launched.child) }
+                  : { shutdown: () => terminateLaunchedDaemonChild(staged.launched.child) }
               }
             })
       const preservedHandle = await prepareDaemonReplacement({

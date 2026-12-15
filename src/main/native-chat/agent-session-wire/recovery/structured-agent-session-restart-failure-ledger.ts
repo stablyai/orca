@@ -1,5 +1,6 @@
 // Keep actionable failures after offers are spent; retire on independent startup, a later accepted message, successful retry or dismissal.
 
+import type { RestartContinuationOptions } from './structured-agent-session-restart-resume-contract'
 import type { AgentSessionRecoveryCapsule } from '../../../runtime/agent-session/records/agent-session-recovery-capsule'
 import {
   NO_RECOVERY_DISMISSAL,
@@ -41,6 +42,12 @@ export type StructuredAgentSessionRestartFailureLedger = {
   read: () => Promise<AgentSessionResumeFailureRecord[]>
   /** Saved failure rows a surface can show; retry eligibility is checked separately. */
   list: () => Promise<StructuredAgentSessionResumeFailure[]>
+  release: (
+    op: string,
+    wave: RestartContinuationOptions['startRetry'],
+    cancelled: Set<string>,
+    clear: (ids: ReadonlySet<string>) => void
+  ) => Promise<void>
   /** File failures or complete reservations, then reopen only rows still owned by this action. */
   settle: (
     operationId: string,
@@ -53,7 +60,7 @@ export type StructuredAgentSessionRestartFailureLedger = {
       failureAfterResume: (sessionId: string) => AgentSessionResumeFailureOutcome | null
       failureReason: (sessionId: string) => string
     }
-  ) => Promise<void>
+  ) => Promise<Set<string>>
   /** Dismiss only visible agents/records; unnamed dismissal preserves newer chats and adds no fence. */
   dismiss: (
     sessionIds: readonly string[] | undefined,
@@ -141,8 +148,9 @@ export function createStructuredAgentSessionRestartFailureLedger(deps: {
     action
   ) => {
     const capsule = deps.capsule
+    let filed = new Set<string>()
     if (!capsule) {
-      return
+      return filed
     }
     const completed: string[] = []
     const failures: AgentSessionResumeFailureInput[] = []
@@ -198,13 +206,14 @@ export function createStructuredAgentSessionRestartFailureLedger(deps: {
     }
     // File failure before rollback so it cannot reopen as an automatically rerunnable offer.
     if (failures.length > 0) {
-      await deps
+      filed = await deps
         .enqueue(() => capsule.failResume(operationId, failures, deps.now()))
         .catch(() => {
           deps.logger.warn('recording a restart failure failed', {
             scope: 'restart-failure-record',
             operationId
           })
+          return filed
         })
     }
     // Rollback reopens only still-owned rows, preserving already completed removals.
@@ -216,12 +225,40 @@ export function createStructuredAgentSessionRestartFailureLedger(deps: {
           operationId
         })
       })
+    return filed
   }
 
   return {
     read,
     list,
     settle,
+    async release(op, wave, cancelled, clear) {
+      const capsule = deps.capsule
+      if (!wave || !capsule) {
+        return
+      }
+      for (const [id, ticket] of wave) {
+        if (ticket.withdraw) {
+          cancelled.add(id)
+        }
+      }
+      if (cancelled.size) {
+        try {
+          await deps.enqueue(() => capsule.rollbackResume(op, deps.now(), cancelled))
+          clear(cancelled)
+          for (const id of cancelled) {
+            const ticket = wave.get(id)!
+            ticket.withdraw = () => undefined
+            ticket.release?.()
+          }
+        } catch {
+          // The manual action still waits for normal rollback if early release fails.
+          deps.logger.warn('releasing withdrawn reservations failed', {
+            scope: 'restart-offer-rollback'
+          })
+        }
+      }
+    },
     dismiss: (sessionIds, beforeClearAll, audience) =>
       deps.enqueue(async () => {
         if (audience) {

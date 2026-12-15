@@ -2,6 +2,7 @@ import type {
   GitStatusEntry,
   GitUpstreamStatus
 } from '../../../../../../shared/git/status/git-status-types'
+import { preserveVerifiedDivergenceFields } from '../../../../../../shared/git/remotes/git-upstream-status'
 import type { GitPushTarget } from '../../../../../../shared/worktree/types'
 
 export type ChecksPanelGitStatusContextInput = {
@@ -205,4 +206,25 @@ export function hasChecksPanelGitStatusBranchChanged(input: {
   return (
     canonicalBranchIdentity(input.observedBranch) !== canonicalBranchIdentity(input.currentBranch)
   )
+}
+
+export function buildNextChecksPanelGitStatusSnapshot(
+  prev: ChecksPanelGitStatusSnapshot | null,
+  contextKey: string,
+  status: { entries: GitStatusEntry[]; head?: string; branch?: string | null },
+  storeRemoteStatus: GitUpstreamStatus | undefined,
+  nextRemoteStatus: GitUpstreamStatus
+): ChecksPanelGitStatusSnapshot {
+  // Check the global store first so a Sync stop or rebase verdict reaches Checks even if an earlier fast snapshot had none.
+  const withStore = preserveVerifiedDivergenceFields(storeRemoteStatus, nextRemoteStatus)
+  const remoteStatus = preserveVerifiedDivergenceFields(
+    prev?.contextKey === contextKey ? prev.remoteStatus : undefined,
+    withStore
+  )
+  return {
+    contextKey,
+    hasUncommittedChanges: status.entries.length > 0,
+    remoteStatus,
+    gitIdentity: { head: status.head, branch: status.branch ?? (status.head ? null : undefined) }
+  }
 }

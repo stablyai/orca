@@ -6,7 +6,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { DiffOnMount } from '@monaco-editor/react'
 import type { editor as monacoEditor } from 'monaco-editor'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useEditorTypography } from '@/lib/editor/appearance/use-editor-typography'
 import { useDiffCommentDecorator } from '../../../diff-comments/useDiffCommentDecorator'
 import { applyDiffEditorLineNumberOptions } from '../monaco-view/diff-editor-line-number-options'
@@ -61,8 +61,8 @@ export const DiffSectionItem = memo(function DiffSectionItem({
   handleSectionSaveRef
 }: DiffSectionItemProps): React.JSX.Element {
   const diffTypography = useEditorTypography('diff')
-  const diffWordWrap = useAppStore((s) => s.settings?.diffWordWrap)
-  const diffShowWhitespace = useAppStore((s) => s.settings?.diffShowWhitespace)
+  const diffWordWrap = useAppStoreKey('settings', (settings) => settings?.diffWordWrap)
+  const diffShowWhitespace = useAppStoreKey('settings', (settings) => settings?.diffShowWhitespace)
   // One read: the stable notes array and the copy it belongs to; filter below so unrelated writes don't invalidate.
   const { owner: commentOwner, comments: allDiffComments } = useDiffCommentView(
     worktreeId,
@@ -71,7 +71,7 @@ export const DiffSectionItem = memo(function DiffSectionItem({
   const addDiffComment = appStoreActions.addDiffComment
   const deleteDiffComment = appStoreActions.deleteDiffComment
   const updateDiffComment = appStoreActions.updateDiffComment
-  const scrollToDiffCommentId = useAppStore((s) => s.scrollToDiffCommentId)
+  const scrollToDiffCommentId = useAppStoreKey('scrollToDiffCommentId')
   const setScrollToDiffCommentId = appStoreActions.setScrollToDiffCommentId
   const diffComments = useMemo(() => {
     const matchesPath = pathSpellingMatcher(

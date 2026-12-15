@@ -11,12 +11,15 @@ import {
   PaneLaunchStatuses,
   PaneResumeOutcomes,
   PaneStartStatuses,
+  clearPaneSleeping,
+  clearSleepingPanesForLivePty,
   isPaneStartHeld,
   markPaneSleeping,
   paneStartFailure,
   type PaneFactSources,
   type PaneStartFact
 } from '../surface/pane-start-statuses'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { LayoutCommandRunOptions, WindowLayoutCommand } from '../layout/runtime-layout-apply'
 import {
   runLayoutPaneStarts,
@@ -134,8 +137,11 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
           return killed
         }),
       onEffects: (effects) =>
-        runLayoutPaneStarts({ type: command.type, workspace }, effects, (pane) =>
-          this.ensureRestoredPaneStarted(pane, { byLayoutCommand: true })
+        runLayoutPaneStarts(
+          command,
+          effects,
+          (pane) => this.ensureRestoredPaneStarted(pane, { byLayoutCommand: true }),
+          this.paneStartStatuses
         )
     }
   }
@@ -155,7 +161,14 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
     }
   }
 
-  protected showRestoredPaneStart(paneKey: string, start: 'starting' | { failed: unknown }): void {
+  protected showRestoredPaneStart(
+    paneKey: string,
+    start: 'starting' | 'clear' | { failed: unknown }
+  ): void {
+    if (start === 'clear') {
+      this.paneStartStatuses.clear(paneKey)
+      return
+    }
     this.paneStartStatuses.set(
       paneKey,
       start === 'starting' ? { status: 'starting' } : paneStartFailure(start.failed)
@@ -295,6 +308,14 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
 
   protected notePaneSleeping(paneKey: string): void {
     markPaneSleeping(this.paneStartStatuses, paneKey)
+  }
+
+  protected clearPaneSleepingStatus(paneKey: string): void {
+    clearPaneSleeping(this.paneStartStatuses, paneKey)
+  }
+
+  protected onPtyConnectedLive(ptyId: string): void {
+    clearSleepingPanesForLivePty(this.paneStartStatuses, ptyId, this.store, LOCAL_EXECUTION_HOST_ID)
   }
 
   /** Through main's create rules, so a pane the user closed meanwhile is refused, not restored. */

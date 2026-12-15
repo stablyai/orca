@@ -10,6 +10,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   getIndexedAllWorktrees,
   getIndexedWorktreeById,
@@ -200,8 +201,8 @@ function ParentWorktreeCandidateList({
   const t = useTranslate()
   const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
   const repoMap = useRepoMap()
-  const worktreeLineageById = useAppStore((s) => s.worktreeLineageById)
-  const workspaceLineageByChildKey = useAppStore((s) => s.workspaceLineageByChildKey)
+  const worktreeLineageById = useAppStoreKey('worktreeLineageById')
+  const workspaceLineageByChildKey = useAppStoreKey('workspaceLineageByChildKey')
   const listRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const optionIdPrefix = `${useId()}option`

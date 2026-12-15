@@ -1,7 +1,7 @@
 import { memo, Suspense, useCallback, useRef } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { usePluginViewCaptureStore } from '@/store/plugins/capture/plugin-view-capture'
 import { useBotShareReceiveRequest } from '@/components/bots/sharing/bot-share-receive-open'
 import { useHandToBotRequest } from '@/components/bots/hand-to-bot/hand-to-bot-open'
@@ -107,8 +107,8 @@ function PendingCreationSurface(props: {
   creationId: string
   reserveCollapsedSidebarHeaderSpace: boolean
 }): React.JSX.Element {
-  const opensChat = useAppStore((s) => {
-    const entry = s.pendingWorktreeCreations[props.creationId]
+  const opensChat = useAppStoreKey('pendingWorktreeCreations', (pendingWorktreeCreations) => {
+    const entry = pendingWorktreeCreations[props.creationId]
     return entry ? pendingCreationOpensNativeChat(entry) : false
   })
   return opensChat ? <PendingNativeChatCreation {...props} /> : <WorktreeCreationPanel {...props} />
@@ -124,7 +124,7 @@ function BotShareReceiveMount(): React.JSX.Element | null {
 }
 
 function BotTemplatesMount(): React.JSX.Element | null {
-  const open = useAppStore((s) => s.activeModal === 'bot-templates')
+  const open = useAppStoreKey('activeModal', (activeModal) => activeModal === 'bot-templates')
   return open ? (
     <Suspense fallback={null}>
       <BotTemplatesDialog />

@@ -5,6 +5,8 @@ import type {
   NativeChatToolResultBlock
 } from '../native-chat-types'
 import { buildEditSummaries, normalizedToolEditFiles } from './native-chat-edit-cards'
+import { companionDiffCallId } from './native-chat-companion-diff'
+import type { NativeChatEditFileSummary } from './native-chat-edit-patch-files'
 
 export type NativeChatDiffTarget = {
   messageId: string
@@ -59,6 +61,8 @@ export function nativeChatTurnDiffs(
   fileKey: (path: string) => string = (path) => path
 ): Map<string, NativeChatTurnDiff> {
   const turns = new Map<string, Map<string, NativeChatTurnDiffFile>>()
+  /** The files each call's own row counted, so a Diff row repeating one does not count it again. */
+  const calledFiles = new Map<string, { turnKey: string; files: NativeChatEditFileSummary[] }>()
   let editOrder = 0
   for (const [index, message] of messages.entries()) {
     const turnKey = turnKeys[index]
@@ -72,8 +76,22 @@ export function nativeChatTurnDiffs(
         files = new Map()
         turns.set(turnKey, files)
       }
+      const owner = companionDiffCallId(call)
+      const called = owner === null ? undefined : calledFiles.get(owner)
+      if (owner === null && call.callId !== undefined) {
+        calledFiles.set(call.callId, { turnKey, files: edit.files })
+      }
       for (const [fileIndex, file] of edit.files.entries()) {
         const key = fileKey(file.path)
+        // A call's row without lines (a deleted file's bare section) leaves the Diff to show them.
+        if (
+          called?.turnKey === turnKey &&
+          called.files.some(
+            (counted) => counted.added + counted.removed > 0 && fileKey(counted.path) === key
+          )
+        ) {
+          continue
+        }
         const oldKey = file.oldPath ? fileKey(file.oldPath) : key
         const previous = files.get(key)
         const renamed = oldKey !== key ? files.get(oldKey) : undefined

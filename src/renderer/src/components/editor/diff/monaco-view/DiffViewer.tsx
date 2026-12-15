@@ -5,7 +5,7 @@ import { useDiffCommentView } from '../../../diff-comments/use-diff-comment-owne
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { DiffEditor, type DiffOnMount } from '@monaco-editor/react'
 import type { IDisposable, editor } from 'monaco-editor'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   diffViewStateCache,
   setWithLRU
@@ -75,7 +75,7 @@ export default function DiffViewer({
   largeDiffSaveContentAvailable
 }: DiffViewerProps): React.JSX.Element {
   const t = useTranslate()
-  const diffWordWrap = useAppStore((s) => s.settings?.diffWordWrap)
+  const diffWordWrap = useAppStoreKey('settings', (settings) => settings?.diffWordWrap)
   const monacoTheme = useMonacoTheme()
   // One read: the stable notes array and the copy it belongs to; filter below so unrelated writes don't invalidate.
   const { owner: commentOwner, comments: allDiffComments } = useDiffCommentView(
@@ -86,7 +86,7 @@ export default function DiffViewer({
   const deleteDiffComment = appStoreActions.deleteDiffComment
   const language = usePluginSyntaxLanguage(filePath, coreLanguage)
   const updateDiffComment = appStoreActions.updateDiffComment
-  const scrollToDiffCommentId = useAppStore((s) => s.scrollToDiffCommentId)
+  const scrollToDiffCommentId = useAppStoreKey('scrollToDiffCommentId')
   const setScrollToDiffCommentId = appStoreActions.setScrollToDiffCommentId
   const diffComments = useMemo(() => {
     const matchesPath = pathSpellingMatcher(

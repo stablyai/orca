@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   selectAllOfferedWorkspaceStatuses,
   selectWorkspaceBoardStatuses,
@@ -26,9 +27,9 @@ export function useWorkspaceStatusColumns(): HostStatusColumnInputs {
 
 /** The columns cards group by: local ones plus the paired hosts' columns their own cards use. Edits use the local list. */
 export function useWorkspaceBoardStatuses(): readonly WorkspaceStatusDefinition[] {
-  const workspaceStatuses = useAppStore((s) => s.workspaceStatuses)
-  const hostWorkspaceStatuses = useAppStore((s) => s.hostWorkspaceStatuses)
-  const removedRuntimeEnvironmentIds = useAppStore((s) => s.removedRuntimeEnvironmentIds)
+  const workspaceStatuses = useAppStoreKey('workspaceStatuses')
+  const hostWorkspaceStatuses = useAppStoreKey('hostWorkspaceStatuses')
+  const removedRuntimeEnvironmentIds = useAppStoreKey('removedRuntimeEnvironmentIds')
   const worktreesByRepo = useAppStore(selectWorktreesByRepo)
   const folderWorkspaces = useAppStore(selectFolderWorkspaces)
   return useMemo(
@@ -58,9 +59,9 @@ export function useContextWorkspaceStatuses(worktrees: readonly Worktree[]): {
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
   statusesForWorktree: (worktree: Worktree) => readonly WorkspaceStatusDefinition[]
 } {
-  const workspaceStatuses = useAppStore((s) => s.workspaceStatuses)
-  const hostWorkspaceStatuses = useAppStore((s) => s.hostWorkspaceStatuses)
-  const removedRuntimeEnvironmentIds = useAppStore((s) => s.removedRuntimeEnvironmentIds)
+  const workspaceStatuses = useAppStoreKey('workspaceStatuses')
+  const hostWorkspaceStatuses = useAppStoreKey('hostWorkspaceStatuses')
+  const removedRuntimeEnvironmentIds = useAppStoreKey('removedRuntimeEnvironmentIds')
   const owners = new Set(
     worktrees.map((item) => item.runtimeOwnerEnvironmentId ?? item.hostId ?? 'local')
   )
@@ -82,9 +83,9 @@ export function useContextWorkspaceStatuses(worktrees: readonly Worktree[]): {
 
 /** Every column a menu can offer, so task sync finds a host column no card uses yet. */
 export function useAllOfferedWorkspaceStatuses(): readonly WorkspaceStatusDefinition[] {
-  const workspaceStatuses = useAppStore((s) => s.workspaceStatuses)
-  const hostWorkspaceStatuses = useAppStore((s) => s.hostWorkspaceStatuses)
-  const removedRuntimeEnvironmentIds = useAppStore((s) => s.removedRuntimeEnvironmentIds)
+  const workspaceStatuses = useAppStoreKey('workspaceStatuses')
+  const hostWorkspaceStatuses = useAppStoreKey('hostWorkspaceStatuses')
+  const removedRuntimeEnvironmentIds = useAppStoreKey('removedRuntimeEnvironmentIds')
   return useMemo(
     () =>
       selectAllOfferedWorkspaceStatuses({

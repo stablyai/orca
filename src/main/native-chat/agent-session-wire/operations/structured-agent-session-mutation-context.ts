@@ -43,7 +43,7 @@ export type StructuredAgentSessionMutationContext = {
   sealEventSink: (sessionId: string) => void
   captureChildWorkStops: (sessionId: string, handleIds: readonly string[]) => CapturedChildWorkStops
   /** Includes running child work without records. */
-  childWorkOpen: (sessionId: string) => boolean
+  childWorkOpen: (sessionId: string, filter?: 'non-agent') => boolean
   childWorkIncomplete: (sessionId: string) => boolean
   serialize: <T>(sessionId: string, task: () => Promise<T>) => Promise<T>
   /** Open within the caller’s existing serialization. */
@@ -68,6 +68,7 @@ export type StructuredAgentSessionMutationContext = {
   wakeQueuedDrain?: (sessionId: string) => void
   /** Abort provider waits from outside the serialization they block. */
   acquireAborts: Pick<StructuredAgentSessionAcquireAborts, 'abort' | 'begin' | 'captureOperations'>
+  cancelStartRetry?: (id: string) => void
   /** Advance on accepted child picks so earlier reports cannot persist stale values. */
   now: () => number
   /** Pre-turn snapshots for rewinding workspace files alongside conversation history. */

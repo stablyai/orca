@@ -2,11 +2,10 @@
 // user allows it per agent, Orca keeps one `orca mcp connect` entry per server there (on for that
 // agent), and takes them back out when the server goes, is turned off for the agent, or the consent
 // is withdrawn. Entries another Orca or the user owns are never touched.
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
 import {
   isBlankFileContent,
   isCrashBlankedFileContent
@@ -14,6 +13,7 @@ import {
 import { MCP_FILE_AGENTS, type McpFileAgent } from '../../../shared/mcp-servers/mcp-servers'
 import { thisAppOrcaCliLauncher } from '../../cli/launchers/this-app-orca-cli-launcher'
 import {
+  createAgentConfig,
   readAgentConfigBackupText,
   readAgentConfigText,
   removeAgentConfigIfUnchanged,
@@ -286,15 +286,7 @@ async function publish(
 ): Promise<boolean> {
   if (current === null) {
     await mkdir(dirname(path), { recursive: true })
-    try {
-      await writeFile(path, next ?? '', { flag: 'wx', mode: 0o600, flush: true })
-      return true
-    } catch (error) {
-      if (errnoCodeOrUnknown(error) === 'EEXIST') {
-        return false
-      }
-      throw error
-    }
+    return await createAgentConfig(path, next ?? '')
   }
   return next === null
     ? await removeAgentConfigIfUnchanged(path, current, removal)

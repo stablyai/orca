@@ -30,20 +30,6 @@ function providerHostScopeLabel(
     : translateLocalExecutionHostLabel(getLocalExecutionHostLabel())
 }
 
-/** Accounts-pane scope while a remote server owns the roster (#8186). */
-export function getRemoteAccountsPaneScope(
-  serverName: string | null,
-  t: Translate = translate
-): ProviderHostScope {
-  return {
-    label: remoteServerScopeLabel(serverName, t),
-    description: t(
-      'auto.components.settings.AccountsPane.remoteScopeLocalAccountsKeptHostPicker',
-      'Accounts managed on this desktop are unchanged. Choose this computer in the Host menu at the top of Settings to view them.'
-    )
-  }
-}
-
 export function getProviderAccountScope(
   target: RuntimeClientTarget,
   serverName: string | null,

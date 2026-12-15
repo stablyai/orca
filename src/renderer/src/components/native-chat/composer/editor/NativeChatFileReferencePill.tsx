@@ -5,7 +5,11 @@ import {
   handleChatAttachmentClick,
   isChatAttachmentHtmlPage
 } from '../../media/text/native-chat-attachment-click'
+import { isPairedStagedAttachmentTarget } from '../../media/text/native-chat-text-attachment-read'
 import { NativeChatAttachmentOpener } from '../../media/text/NativeChatTextAttachments'
+import { NativeChatMarkdownImageOwnerContext } from '../../media/images/native-chat-markdown-image-owner'
+import { useNativeChatVisualOwner } from '../../media/visuals/native-chat-visual-owner'
+import { useIsNativeChatStagedFileInScope } from '../../drafts/native-chat-draft-attachment-staging'
 import {
   useNativeChatPastedTextScope,
   useNativeChatPastedTextState
@@ -41,22 +45,32 @@ export function NativeChatFileReferencePill({ node, selected }: NodeViewProps): 
   const pasteId = nativeChatPastedTextId(String(node.attrs.token))
   // A paste's pill with no saving behind it was lost to a restart: its text was only in memory.
   const open = useContext(NativeChatAttachmentOpener)
+  const imageOwner = useContext(NativeChatMarkdownImageOwnerContext)
+  const visualOwner = useNativeChatVisualOwner()
   const onLinkClick = useNativeChatLinkClick()
   const scope = useNativeChatPastedTextScope()
   const live = pasteId ? nativeChatPastedTextOperations.get(pasteId) : undefined
   const liveText = live?.scopeKey === scope ? live.text : undefined
-  const stored = liveText !== undefined || isChatAttachmentStorePath(path)
+  const stagedInScope = useIsNativeChatStagedFileInScope(scope || null, path)
+  const staged = Boolean(
+    stagedInScope &&
+    isPairedStagedAttachmentTarget(
+      imageOwner?.runtimeContext?.target ?? visualOwner?.target ?? null,
+      path
+    )
+  )
+  const stored = liveText !== undefined || staged || isChatAttachmentStorePath(path)
   const openPreview =
     open && stored && (liveText !== undefined || open.canOpen(path))
       ? () => open.open(path, liveText)
       : null
   const openFile = open && !stored && open.canOpen(path) ? () => open.open(path) : null
-  // An unsaved paste opens from memory; stored files open through the link handler.
+  // An unsaved paste or paired staged file opens in preview; stored files open through the link handler.
   const canOpen = Boolean(
     openPreview ||
     openFile ||
-    isChatAttachmentHtmlPage(path, onLinkClick, liveText) ||
-    (liveText === undefined && isChatAttachmentStorePath(path) && onLinkClick)
+    (!staged && isChatAttachmentHtmlPage(path, onLinkClick, liveText)) ||
+    (liveText === undefined && !staged && isChatAttachmentStorePath(path) && onLinkClick)
   )
   const unsaved = state === 'unsaved'
   const pasted = unsaved || Boolean(pasteId) || isNativeChatPastedTextPath(path)
@@ -126,6 +140,7 @@ export function NativeChatFileReferencePill({ node, selected }: NodeViewProps): 
               handleChatAttachmentClick(event, {
                 path,
                 text: liveText,
+                previewOnly: staged,
                 onLinkClick,
                 openPreview,
                 openFile

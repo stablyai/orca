@@ -7,7 +7,7 @@ import {
   type ReactNode,
   type RefObject
 } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { structuredChatTabById } from '@/lib/agent-session/tab-identity/structured-chat-tab-index'
 import { useStructuredChatTabNaming } from '@/runtime/native-chat/naming/structured-conversation-name'
 import { structuredChatDisplayName } from '../../../../../shared/agent-session/view/structured-chat-row-name'
@@ -120,9 +120,9 @@ export function NativeChatUsageLimitActionsProvider({
   }, [intentKey])
   const handOffPreparing = preparing === intentKey
   const disabled = loading || handOffPreparing
-  const chatTab = useAppStore((state) =>
+  const chatTab = useAppStoreKey('unifiedTabsByWorktree', (unifiedTabsByWorktree) =>
     directory
-      ? structuredChatTabById(state.unifiedTabsByWorktree, directory.worktreeId, pane.tabId)
+      ? structuredChatTabById(unifiedTabsByWorktree, directory.worktreeId, pane.tabId)
       : undefined
   )
   const chatNaming = useStructuredChatTabNaming(chatTab)
@@ -285,6 +285,7 @@ export function NativeChatUsageLimitActionsProvider({
     () => ({
       account,
       canAutoSwitch,
+      showAutoSwitchLabel: pane.agent === 'codex',
       disabled,
       preparing: handOffPreparing,
       ...(canHandOff || (loading && isTuiAgent(pane.agent))
