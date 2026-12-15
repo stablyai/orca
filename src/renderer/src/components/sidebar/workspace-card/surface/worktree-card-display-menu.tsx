@@ -101,10 +101,9 @@ function Section({
   children: React.ReactNode
 }): React.JSX.Element {
   return (
-    <div role="group" aria-label={label} className={first ? undefined : 'mt-2'}>
-      <DropdownMenuLabel inset className={first ? undefined : 'pt-0'}>
-        {label}
-      </DropdownMenuLabel>
+    // Why: the label keeps its own 5px top padding, so 3px of margin leaves an 8px gap.
+    <div role="group" aria-label={label} className={first ? undefined : 'mt-0.75'}>
+      <DropdownMenuLabel inset>{label}</DropdownMenuLabel>
       {children}
     </div>
   )
