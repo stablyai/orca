@@ -104,36 +104,63 @@ function checkLines({
   workerHandle: string
 }): string {
   if (chat) {
-    return unreadMail
-      ? `  # Messages for this task arrive next, one at a time.
-
-`
-      : ''
+    return unreadMail ? 'Messages for this task arrive next, one at a time.\n' : ''
   }
   const comment = unreadMail
     ? 'Messages for this task are waiting; read them'
     : 'When Orca says you have messages, read them'
-  return `  # ${comment}:
-  ${cli} orchestration check --terminal ${workerHandle}
+  return `${comment}:
 
+\`\`\`sh
+  ${cli} orchestration check --terminal ${workerHandle}
+\`\`\`
 `
 }
 
-// Place behavior rules beside CLI examples, where agent readers use them.
-export function buildDispatchPreamble(params: PreambleParams): string {
+/** Fixed line between the standing rules and this Dispatch's values. Everything above it is the same
+ *  bytes for every Dispatch of one worker kind, so the agent's provider can serve it from its prompt
+ *  cache; ids, the task and anything else per Dispatch go below it (#50919). */
+export const DISPATCH_PREAMBLE_VALUES_MARKER = '=== THIS DISPATCH ==='
+
+const WORKER = '<worker>'
+const TASK_ID = '<task-id>'
+const DISPATCH_ID = '<dispatch-id>'
+
+type StandingRulesParams = Pick<
+  PreambleParams,
+  | 'devMode'
+  | 'cliCommand'
+  | 'runsOnNativeWindows'
+  | 'runsInAntigravity'
+  | 'workerKind'
+  | 'canDispatchSubWorkers'
+  | 'subWorkersInOwnRun'
+> & { chat: boolean }
+
+function preambleCli(params: Pick<PreambleParams, 'devMode' | 'cliCommand'>): string {
   // Dev agents must reach the dev socket through orca-dev.
-  const cli = params.devMode ? 'orca-dev' : (params.cliCommand ?? 'orca')
-  const chat = isSessionHandle(params.workerHandle)
+  return params.devMode ? 'orca-dev' : (params.cliCommand ?? 'orca')
+}
+
+/** The rules every Dispatch of one worker kind shares, with placeholders where its values go. */
+function buildStandingRules(params: StandingRulesParams): string {
+  const cli = preambleCli(params)
+  const { chat } = params
   const surface = chat ? 'chat' : 'terminal'
   const postDoneInstructions = buildPostWorkerDoneInstructions({
     cli,
     workerKind: params.workerKind ?? 'prompt-returning-agent',
     chat
   })
+  const subDispatch = params.canDispatchSubWorkers
+    ? params.subWorkersInOwnRun
+      ? buildOwnRunSubDispatchSection(cli)
+      : buildSubDispatchSection(cli, WORKER)
+    : ''
 
   // Use one-line recipes across POSIX/PowerShell/cmd; fence comments and use plain reasons to avoid misleading Chat rendering (STA-8200).
-  const header = `You are working inside Orca, a multi-agent IDE. You are a dispatched worker.
-${dispatchIdentityLines(params)}
+  return `You are working inside Orca, a multi-agent IDE. You are a dispatched worker.
+Your task ID, Dispatch ID and coordinator are under ${DISPATCH_PREAMBLE_VALUES_MARKER} below.
 
 The coordinator cannot see this ${surface}. Reach it with the \`${cli} orchestration\` commands
 below: ask, report a blocker, and finish with one worker_done; it needs no progress mail unless
@@ -145,15 +172,17 @@ Terminals you open with \`${cli} terminal create\` or \`split\` close with this 
 
 === CLI COMMANDS ===
 
-${antigravitySandboxLine(cli, params.runsInAntigravity)}\`\`\`sh
-${checkLines({ chat, unreadMail: params.unreadMail, cli, workerHandle: params.workerHandle })}  # ${AGENT_MAIL_QUOTING_RULE}
+${antigravitySandboxLine(cli, params.runsInAntigravity)}Replace ${WORKER}, ${TASK_ID} and ${DISPATCH_ID} with the values under ${DISPATCH_PREAMBLE_VALUES_MARKER}.
+
+\`\`\`sh
+  # ${AGENT_MAIL_QUOTING_RULE}
   # Ask the coordinator, then end your turn; Orca wakes you with the answer.
   # Never use a local question prompt such as AskUserQuestion; the
   # coordinator cannot see or answer it.
-  ${cli} orchestration ask --from ${params.workerHandle} --question '<your question>'
+  ${cli} orchestration ask --from ${WORKER} --question '<your question>'
 
   # Blocked, and the coordinator must act before you can continue:
-  ${cli} orchestration send --from ${params.workerHandle} --type escalation --subject 'Blocked: <reason>' --body '<details>' --task-id ${params.taskId} --dispatch-id ${params.dispatchId}
+  ${cli} orchestration send --from ${WORKER} --type escalation --subject 'Blocked: <reason>' --body '<details>' --task-id ${TASK_ID} --dispatch-id ${DISPATCH_ID}
 
   # Finish: send exactly once. --body is three sentences: what you did, what
   # you found, what is left. --outcome failed means only that you could not
@@ -161,24 +190,48 @@ ${checkLines({ chat, unreadMail: params.unreadMail, cli, workerHandle: params.wo
   # results are bad (e.g. tests found bugs); list the problems in --body.
   # Add --files-modified or --report-path only with real values. You are
   # done when it confirms; if it fails, follow the recovery it prints.
-  ${cli} orchestration send --from ${params.workerHandle} --type worker_done --subject '<short status>' --body '<3-sentence summary: what you did, what you found, what remains>' --task-id ${params.taskId} --dispatch-id ${params.dispatchId} --outcome succeeded
+  ${cli} orchestration send --from ${WORKER} --type worker_done --subject '<short status>' --body '<3-sentence summary: what you did, what you found, what remains>' --task-id ${TASK_ID} --dispatch-id ${DISPATCH_ID} --outcome succeeded
 
-  # Optional passive progress for long runs: ${cli} orchestration task-update --from ${params.workerHandle} --note '<status>'
+  # Optional passive progress for long runs: ${cli} orchestration task-update --from ${WORKER} --note '<status>'
 \`\`\`
 
-${postDoneInstructions}`
+${postDoneInstructions}${subDispatch}`
+}
 
+/** This Dispatch's values: who it reports to, its ids, mail waiting, base drift. */
+function buildDispatchValues(params: PreambleParams, chat: boolean): string {
+  const cli = preambleCli(params)
+  const check = checkLines({
+    chat,
+    unreadMail: params.unreadMail,
+    cli,
+    workerHandle: params.workerHandle
+  })
   // Show real drift even below refusal threshold so workers notice stale artifacts early.
   const drift =
     params.baseDrift && params.baseDrift.behind > 0 ? buildDriftSection(params.baseDrift) : ''
+  return `${DISPATCH_PREAMBLE_VALUES_MARKER}
+${dispatchIdentityLines(params)}
 
-  const subDispatch = params.canDispatchSubWorkers
-    ? params.subWorkersInOwnRun
-      ? buildOwnRunSubDispatchSection(cli)
-      : buildSubDispatchSection(cli, params.workerHandle)
-    : ''
+${WORKER} = ${params.workerHandle}
+${TASK_ID} = ${params.taskId}
+${DISPATCH_ID} = ${params.dispatchId}
 
-  return `${header}${drift}${subDispatch}
+Finish with:
+
+\`\`\`sh
+  ${cli} orchestration send --from ${params.workerHandle} --type worker_done --subject '<short status>' --body '<3-sentence summary>' --task-id ${params.taskId} --dispatch-id ${params.dispatchId} --outcome succeeded
+\`\`\`
+${check ? `\n${check.trimEnd()}` : ''}${drift}`
+}
+
+/** Standing rules first, byte-identical across Dispatches, then this Dispatch's values and task. */
+export function buildDispatchPreamble(params: PreambleParams): string {
+  const chat = isSessionHandle(params.workerHandle)
+  const standing = buildStandingRules({ ...params, chat })
+  return `${standing}
+
+${buildDispatchValues(params, chat)}
 
 === TASK ===
 ${params.taskSpec}`
