@@ -1,3 +1,4 @@
+import { isFrameDrawnServerWorkspace } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { useAppStore } from '@/store/index'
 import { destroyWorkspaceWebviews } from '@/store/slices/browser/cleanup/browser-webview-cleanup'
 import { runtimeEnvironmentIdForWorkspaceOwner } from '../../workspace/ownership/resolve-owner'
@@ -15,20 +16,25 @@ export function closeWorkspaceBrowserTab(worktreeId: string, workspaceId: string
   const state = useAppStore.getState()
   const { closeBrowserTab, closeUnifiedTab } = state
   const owner = runtimeEnvironmentIdForWorkspaceOwner(state, { workspaceId: worktreeId })
-  // Why: only a pageless host mirror is closed by the worktree's owner; pages name their own.
-  if (
-    owner.kind === 'ambiguous' &&
-    (state.browserPagesByWorkspace[workspaceId] ?? []).length === 0
-  ) {
+  const pageless = (state.browserPagesByWorkspace[workspaceId] ?? []).length === 0
+  if (owner.kind === 'ambiguous' && pageless) {
     warnAmbiguousOwnerOnce(worktreeId, 'close a browser tab on its host')
     return REFUSED_CLOSE_PLAN
   }
+  const environmentId = owner.kind === 'resolved' ? owner.environmentId : null
+  const inheritsOwner =
+    pageless ||
+    (environmentId &&
+      isFrameDrawnServerWorkspace(environmentId, worktreeId) &&
+      !state.browserTabsByWorktree[worktreeId]?.some(
+        (tab) => tab.id === workspaceId && tab.clientHost?.desktopOnly
+      ))
   const plan = closeBrowserWorkspaceTabOnHosts({
     state,
     worktreeId,
     workspaceId,
     visibleTabId: tabId ?? workspaceId,
-    focusedEnvironmentId: owner.kind === 'resolved' ? owner.environmentId : null
+    focusedEnvironmentId: inheritsOwner ? environmentId : null
   })
   // Cleanup closes must preserve workspace selection at both teardown sites.
   const cleanupOptions =
