@@ -26689,9 +26689,15 @@
       "importing": "Importando…",
       "submit": "Importar",
       "result": {
-        "passwordsCount": "Contraseñas añadidas: {{count}}",
-        "cookiesCount": "Cookies importadas: {{count}}",
-        "historyCount": "Páginas importadas: {{count}}",
+        "passwordsCount_one": "{{count}} contraseña añadida",
+        "passwordsCount_many": "{{count}} contraseñas añadidas",
+        "passwordsCount_other": "{{count}} contraseñas añadidas",
+        "cookiesCount_one": "{{count}} cookie importada",
+        "cookiesCount_many": "{{count}} cookies importadas",
+        "cookiesCount_other": "{{count}} cookies importadas",
+        "historyCount_one": "{{count}} página importada",
+        "historyCount_many": "{{count}} páginas importadas",
+        "historyCount_other": "{{count}} páginas importadas",
         "extensionsCount": "Instaladas: {{count}}",
         "extensionsAlready": "Ya instaladas: {{count}}"
       },

@@ -842,9 +842,12 @@
       "importing": "İçe aktarılıyor…",
       "submit": "İçe aktar",
       "result": {
-        "passwordsCount": "{{count}} parola eklendi",
-        "cookiesCount": "{{count}} çerez içe aktarıldı",
-        "historyCount": "{{count}} sayfa içe aktarıldı",
+        "passwordsCount_one": "{{count}} parola eklendi",
+        "passwordsCount_other": "{{count}} parola eklendi",
+        "cookiesCount_one": "{{count}} çerez içe aktarıldı",
+        "cookiesCount_other": "{{count}} çerez içe aktarıldı",
+        "historyCount_one": "{{count}} sayfa içe aktarıldı",
+        "historyCount_other": "{{count}} sayfa içe aktarıldı",
         "extensionsCount": "{{count}} uzantı yüklendi",
         "extensionsAlready": "{{count}} uzantı zaten yüklü"
       },

@@ -26248,9 +26248,12 @@
       "importing": "正在导入…",
       "submit": "导入",
       "result": {
-        "passwordsCount": "已添加 {{count}} 个密码",
-        "cookiesCount": "已导入 {{count}} 个 Cookie",
-        "historyCount": "已导入 {{count}} 个页面",
+        "passwordsCount_one": "已添加 {{count}} 个密码",
+        "passwordsCount_other": "已添加 {{count}} 个密码",
+        "cookiesCount_one": "已导入 {{count}} 个 Cookie",
+        "cookiesCount_other": "已导入 {{count}} 个 Cookie",
+        "historyCount_one": "已导入 {{count}} 个页面",
+        "historyCount_other": "已导入 {{count}} 个页面",
         "extensionsCount": "已安装 {{count}} 个",
         "extensionsAlready": "已安装过 {{count}} 个"
       },
