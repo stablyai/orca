@@ -241,6 +241,17 @@ export abstract class AgentHookServerStatusDisposition extends AgentHookServerCo
     return 'suppress'
   }
 
+  protected logAgentStatusSuppressed(paneKey: string, source?: AgentHookSource): void {
+    const ownerPaneKey = this.resolvePaneKeyAlias(paneKey)
+    const tabId =
+      parsePaneKey(ownerPaneKey)?.tabId ?? parseLegacyNumericPaneKey(ownerPaneKey)?.tabId
+    console.debug('[agent-hooks] agent-status-suppressed', {
+      tabId,
+      paneKey: ownerPaneKey,
+      source
+    })
+  }
+
   // Detached fences can span tabs; resolve stable and legacy keys for the closed-tab check.
   protected isClosedAgentStatusTabForPaneKey(paneKey: string): boolean {
     const tabId =

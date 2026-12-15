@@ -192,6 +192,7 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
         retainedLaunchTokenHash
       })
     if (statusDisposition === 'suppress') {
+      this.logAgentStatusSuppressed(paneKey, effectiveSource)
       return
     }
     const restartedAuthority =

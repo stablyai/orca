@@ -211,6 +211,9 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
         )
       : { disposition: 'suppress' as const, liftRestartTokenFence: undefined }
     let toolCallOwner: NormalizedLocalHook['event'] = null
+    if (normalized.event && statusDisposition === 'suppress') {
+      this.logAgentStatusSuppressed(normalized.event.paneKey, source)
+    }
     if (normalized.event && statusDisposition !== 'suppress') {
       const restartedAuthority =
         statusDisposition === 'restart' && source === 'omp'
