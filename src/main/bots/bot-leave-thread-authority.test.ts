@@ -6,8 +6,11 @@ import type {
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { leaveEligibleBatch } from '../external-conversations/external-conversation-leave-eligibility'
 import { leaveThreadRefusal } from './bot-leave-thread-authority'
+import { botMessageBody } from './bot-run-message-body'
+import { automationRunMemoryLabel } from './bot-turn-source'
 
 const THREAD = { source: 'slack', externalId: 'T1:C1:1800000000.000100:U0BOT' }
+const SLACK_THREAD = 'T1:C1:1800000000.000100'
 const REF = 'slack:T1:C1:1800000000.000100:1800000000.000200'
 
 let sequence = 0
@@ -39,6 +42,25 @@ const fromThread = (asker: unknown, extra: Record<string, unknown> = {}) => ({
   ...extra
 })
 const typedInOrca = { kind: 'message', role: 'user', text: 'leave this thread' }
+// An automation run's prompt as the launcher sends it: Orca's run record, and its event's label.
+const automationRun = botMessageBody('Answer, then leave the thread. Someone wrote: hi', {
+  memorySource: automationRunMemoryLabel('Route reports', { source: 'slack', place: '#bugs' }),
+  automationRun: {
+    runId: 'r1',
+    automation: {
+      id: 'a1',
+      name: 'Route reports',
+      enabled: true,
+      nextRunAt: 0,
+      updatedAt: 0,
+      dtstart: 0,
+      rrule: '',
+      workspaceId: null
+    },
+    trigger: 'event',
+    instructionsLength: 33
+  }
+})
 
 type Sent = Pick<AgentJournalSubmission, 'origin' | 'source' | 'queuedMessageId'>
 // The owner's send from Orca, and Orca's own continue after a restart or a usage limit.
@@ -126,9 +148,38 @@ const cases: [string, ReturnType<typeof running>, ReturnType<typeof leaveThreadR
     running({ ...typedInOrca, typedBy: { by: 'agent' } }, [], PERSON),
     'leave_refused_mixed'
   ],
+  ['the bot’s own automation run', running(automationRun), null],
   [
-    'an automation’s run',
-    running({ ...typedInOrca, automationRun: { runId: 'r1' } }, [], PERSON),
+    'the run of a wait it set',
+    running({
+      ...automationRun,
+      automationRun: { ...automationRun.automationRun!, wait: { kind: 'deadline', at: 1 } }
+    }),
+    null
+  ],
+  [
+    'its automation run, then a person in this thread',
+    running(automationRun, [fromThread(person())]),
+    null
+  ],
+  [
+    'an automation run Orca has no record of',
+    running({ ...automationRun, automationRun: { runId: 'r1' } }),
+    'leave_refused_mixed'
+  ],
+  [
+    'an automation run batched with a worker’s report',
+    running(automationRun, [{ ...typedInOrca, from: { sessionId: 'worker-1' } }]),
+    'leave_refused_mixed'
+  ],
+  [
+    'an automation run batched with another app',
+    running(automationRun, [fromThread(person('member', { app: true }))]),
+    'leave_refused_mixed'
+  ],
+  [
+    'a message only claiming a run',
+    running({ ...typedInOrca, automationRun: automationRun.automationRun }, [], PERSON),
     'leave_refused_mixed'
   ],
   [
@@ -150,20 +201,22 @@ const cases: [string, ReturnType<typeof running>, ReturnType<typeof leaveThreadR
 
 describe('who may make a bot leave its Slack thread', () => {
   it.each(cases)('%s', (_name, { items, submissions }, refusal) => {
-    expect(leaveThreadRefusal(items, submissions, THREAD)).toBe(refusal)
+    expect(leaveThreadRefusal(items, submissions, THREAD, SLACK_THREAD)).toBe(refusal)
   })
 
   it('never from a turn that is over, or one that took no message', () => {
     sequence = 0
     const asked = row('u0', fromThread(person()))
     const done = row('t0', { kind: 'turn', turnId: 'p0', state: 'completed', userItemId: 'u0' })
-    expect(leaveThreadRefusal([asked, done], [], THREAD)).toBe('leave_refused_stale')
+    expect(leaveThreadRefusal([asked, done], [], THREAD, SLACK_THREAD)).toBe('leave_refused_stale')
     // A running turn no message opened: the person's earlier request is never borrowed.
     const bare = row('t1', { kind: 'turn', turnId: 'p1', state: 'running' } satisfies Partial<
       Extract<AgentJournalItemBody, { kind: 'turn' }>
     >)
-    expect(leaveThreadRefusal([asked, done, bare], [], THREAD)).toBe('leave_refused_stale')
-    expect(leaveThreadRefusal([], [], THREAD)).toBe('leave_refused_stale')
+    expect(leaveThreadRefusal([asked, done, bare], [], THREAD, SLACK_THREAD)).toBe(
+      'leave_refused_stale'
+    )
+    expect(leaveThreadRefusal([], [], THREAD, SLACK_THREAD)).toBe('leave_refused_stale')
   })
 })
 
@@ -180,5 +233,17 @@ describe('the mark a delivered batch carries', () => {
     expect(leaveEligibleBatch(link, undefined)).toEqual({})
     expect(leaveEligibleBatch({ ...link, bot: undefined }, person())).toEqual({})
     expect(leaveEligibleBatch({ ...link, source: 'github' }, person())).toEqual({})
+    expect(
+      leaveEligibleBatch({ ...link, externalId: 'T1:D1:1800000000.000100:U0BOT' }, person())
+    ).toEqual({})
+  })
+
+  it('reads an automation run’s conversation by the thread recorded with it', () => {
+    const run = { source: 'slack', externalId: 'trigger:abc', bot: { kind: 'bot' } }
+    expect(leaveEligibleBatch({ ...run, slackThread: SLACK_THREAD }, person())).toEqual({
+      leaveEligible: true
+    })
+    // A link written before the thread was recorded names none: never eligible, never a throw.
+    expect(leaveEligibleBatch(run, person())).toEqual({})
   })
 })

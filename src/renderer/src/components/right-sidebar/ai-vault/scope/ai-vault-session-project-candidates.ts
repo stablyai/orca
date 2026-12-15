@@ -1,3 +1,4 @@
+import type { AiVaultProjectCandidateSource } from './ai-vault-project-candidate-order'
 import { isAiVaultProjectKey } from '../../../../../../shared/ai-vault/scanning/ai-vault-project-key'
 import {
   folderGroupKey,
@@ -20,7 +21,7 @@ export {
 
 export type SessionProjectCandidate = {
   workspaceId?: string
-  source: 'worktree' | 'setup'
+  source: AiVaultProjectCandidateSource
   normalizedPath: string
   hostKey: ExecutionHostId
   projectId: string | null
@@ -74,18 +75,4 @@ export function canonicalAiVaultSessionProject(
     return session.cwd ? folderProject(session.cwd) : { kind: 'unknown', key: 'unknown', label: '' }
   }
   return isAiVaultProjectKey(key) ? { kind: 'repo', key, label: labels.get(key) ?? key } : null
-}
-
-export function compareAiVaultProjectCandidates(
-  left: SessionProjectCandidate,
-  right: SessionProjectCandidate
-): number {
-  const lengthDifference = right.normalizedPath.length - left.normalizedPath.length
-  if (lengthDifference !== 0) {
-    return lengthDifference
-  }
-  if (left.source === right.source) {
-    return 0
-  }
-  return left.source === 'worktree' ? -1 : 1
 }

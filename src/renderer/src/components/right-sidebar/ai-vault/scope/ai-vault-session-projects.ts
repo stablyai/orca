@@ -7,7 +7,11 @@ import {
 } from '../../../../../../shared/repository/repo-host-identity'
 
 import { managedWorktreeDirectories } from '../../../../../../shared/worktree/visibility/ownership'
-import { splitWorktreeIdForFilesystem } from '../../../../../../shared/worktree/id'
+import { aiVaultPriorWorktreePaths } from '../../../../../../shared/ai-vault/scanning/ai-vault-prior-worktree-paths'
+import {
+  compareProjectCandidates,
+  compareAliasedProjectCandidates
+} from './ai-vault-project-candidate-order'
 import { resolveActiveProjectKey } from './ai-vault-project-key'
 import { toAiVaultProjectKey } from '../../../../../../shared/ai-vault/scanning/ai-vault-project-key'
 import {
@@ -23,7 +27,6 @@ import type { Worktree } from '../../../../../../shared/worktree/types'
 
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 import {
-  compareAiVaultProjectCandidates,
   folderProject,
   canonicalAiVaultSessionProject,
   aiVaultSessionProjectCwdKey,
@@ -202,17 +205,12 @@ function buildProjectCandidates(
       repoId: worktree.repoId
     })
     candidates.push(candidate)
-    for (const id of worktree.priorWorktreeIds ?? []) {
-      const prior = splitWorktreeIdForFilesystem(id)
-      if (
-        prior?.repoId === worktree.repoId &&
-        !occupied.has(pathKey(candidate.hostKey, prior.worktreePath))
-      ) {
-        candidates.push(makeProjectCandidate({ ...candidate, path: prior.worktreePath }))
+    for (const path of aiVaultPriorWorktreePaths(worktree)) {
+      if (!occupied.has(pathKey(candidate.hostKey, path))) {
+        candidates.push(makeProjectCandidate({ ...candidate, source: 'prior', path }))
       }
     }
   }
-
   for (const setup of projection.setups) {
     if (setup.repoId) {
       if (hasCandidatePath(setup.path)) {
@@ -278,12 +276,10 @@ function resolveSessionProject(
     return { kind: 'unknown', key: 'unknown', label: '' }
   }
 
-  const matches = matchAiVaultProjectCandidates(
-    session,
-    cwd,
-    candidates,
-    compareAiVaultProjectCandidates
-  )
+  const compare = session.cwdAliases?.length
+    ? compareAliasedProjectCandidates
+    : compareProjectCandidates
+  const matches = matchAiVaultProjectCandidates(session, cwd, candidates, compare)
   const sessionHostId = normalizeExecutionHostId(session.executionHostId)
   const hostMatches = sessionHostId
     ? matches.filter((candidate) => candidate.hostKey === sessionHostId)
@@ -304,7 +300,7 @@ function resolveSessionProject(
     !bestCandidate ||
     hostMatches.some(
       (candidate) =>
-        compareAiVaultProjectCandidates(candidate, bestCandidate) === 0 &&
+        compare(candidate, bestCandidate) === 0 &&
         toAiVaultProjectKey(candidate.projectId, candidate.repoId) !==
           toAiVaultProjectKey(bestCandidate.projectId, bestCandidate.repoId)
     )

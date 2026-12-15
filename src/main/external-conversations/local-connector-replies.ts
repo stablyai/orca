@@ -8,6 +8,7 @@ import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-o
 import { outcomeSentence } from '../connector-cloud/connector-reply-outcome-sentence'
 import { capAnswer } from '../connector-cloud/connector-snapshot'
 import type { ConversationEvent } from './external-conversation-events'
+import { connectorFailureSentence } from '../../shared/connectors/connector-failure-copy'
 
 type Filled = JournalConnectorReplyRow & { fill: NonNullable<JournalConnectorReplyRow['fill']> }
 
@@ -62,11 +63,26 @@ export async function enqueueLocalTurnReply(
   return true
 }
 
-export function localReplyText({ outcome, prose, toolsRan }: Filled['fill']): string | null {
+/** Why a row's turn failed, as Slack words it, when the chat could tell; else null. */
+export function localFailureText(
+  { outcome, failure }: Filled['fill'],
+  botName: string | undefined,
+  at = Date.now()
+): string | null {
+  return failure && (outcome === 'failed' || outcome === 'interrupted')
+    ? connectorFailureSentence(failure, { botName, platform: process.platform }, at)
+    : null
+}
+
+export function localReplyText(fill: Filled['fill'], botName?: string): string | null {
+  const { outcome, prose, toolsRan } = fill
   if (outcome === 'quiet' || outcome === 'unattributed' || outcome === 'stop_covered') {
     return null
   }
-  return outcome === 'answered' && prose ? prose : outcomeSentence(outcome, 'Orca', toolsRan)
+  if (outcome === 'answered' && prose) {
+    return prose
+  }
+  return localFailureText(fill, botName) ?? outcomeSentence(outcome, 'Orca', toolsRan)
 }
 
 export async function drainLocalReplies(
