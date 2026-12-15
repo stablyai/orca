@@ -4,6 +4,8 @@ import type {
 } from '../../../shared/agent-accounts/managed-account-types'
 import {
   automaticAccountSwitchAfter,
+  mergeAutomaticAccountSwitchHandledCuts,
+  parseHandledSwitchWalkEntry,
   readAutomaticAccountSwitchHandledCuts,
   restoreAutomaticAccountSwitchProviderMap,
   type AutomaticAccountSwitchProvider,
@@ -20,8 +22,6 @@ import {
   type SwitchDestinationAccount
 } from '../../../shared/agent-accounts/switch-destination'
 import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
-
-const MAX_HANDLED_SWITCH_CUTS = 64
 
 export type AccountSwitchSettings = ReturnType<RuntimeStore['getSettings']> &
   Pick<
@@ -76,13 +76,10 @@ export function recordHandledSwitchCuts(
   handledCutIds: readonly string[]
 ): Pick<AutomaticAccountSwitchSettings, 'automaticAccountSwitchHandledCuts'> {
   const seen = readAutomaticAccountSwitchHandledCuts(settings, provider)
-  for (const id of handledCutIds) {
-    seen.add(id)
-  }
   return {
     automaticAccountSwitchHandledCuts: {
       ...settings.automaticAccountSwitchHandledCuts,
-      [provider]: [...seen].slice(-MAX_HANDLED_SWITCH_CUTS)
+      [provider]: mergeAutomaticAccountSwitchHandledCuts(seen, handledCutIds)
     }
   }
 }
@@ -289,7 +286,10 @@ export function stopOnwardSwitchCuts<T>(
     recordHandledSwitchCuts(
       settings,
       provider,
-      cuts.map((c) => `${cutIdOf(c)}:stop`)
+      cuts.map((c) => {
+        const id = cutIdOf(c)
+        return parseHandledSwitchWalkEntry(id) ? id : `${id}:stop`
+      })
     )
   )
   return {
