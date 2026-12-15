@@ -15,6 +15,7 @@ type Selection = { label: string; detail?: string }
 
 /** The form's "Where" group: which project, and which host it runs on. */
 export function NewWorktreeProjectTargetFields({
+  creating,
   repoSelection,
   project,
   runTarget,
@@ -22,6 +23,7 @@ export function NewWorktreeProjectTargetFields({
   onOpenProject,
   onOpenRunTarget
 }: {
+  creating: boolean
   repoSelection: ReturnType<typeof useWorkspaceRepos>
   project: Selection | null
   runTarget: (Selection & { hostId: string }) | null
@@ -68,7 +70,11 @@ export function NewWorktreeProjectTargetFields({
           accessibilityLabel={`${runOnTitle}, ${runTargetValue}`}
         />
         {repoSelection.pending || repoSelection.error || repoSelection.rows.length > 0 ? (
-          <WorkspaceRepoPicker key={repoSelection.scope} selection={repoSelection} />
+          <WorkspaceRepoPicker
+            disabled={creating}
+            key={repoSelection.scope}
+            selection={repoSelection}
+          />
         ) : null}
       </ListGroup>
     </>

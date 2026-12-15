@@ -21,6 +21,7 @@ const taskFileMethods = [
   'files.readDir',
   'files.readDocPreview',
   'files.readPreview',
+  'files.resolveTerminalPath',
   'files.search',
   'files.searchPaths',
   // Upload into a workspace folder (files.upload.staged.v1): bytes stage outside the worktree, the commit never replaces a file.
@@ -123,7 +124,6 @@ export const EXECUTION_HOST_METHODS = [
   'files.readTerminalArtifact',
   'files.readTerminalArtifactChunk',
   'files.readTerminalArtifactPreview',
-  'files.resolveTerminalPath',
   // Files explorer search inside file contents; the host trims the reply to the phone's content budget.
   'files.statTerminalArtifact',
   // Phone edits of workspace files; the host's disk precondition refuses a save over a newer desktop change.

@@ -75,6 +75,7 @@ export abstract class RuntimeWorkspaceFileTargets extends RuntimeMarkdownTabOper
 
   // Resolve the worktree's filesystem host; getRepo(id) conflates host twins, runtime targets, unresolved owners and local paths (#11163).
   async resolveRuntimeFileTarget(worktreeSelector: string): Promise<{
+    checkoutPath?: string
     worktree: ResolvedWorktree
     executionHostId: ExecutionHostId
   }> {
@@ -115,7 +116,7 @@ export abstract class RuntimeWorkspaceFileTargets extends RuntimeMarkdownTabOper
             normalizeRuntimePathForComparison(worktree.path)
       )
     ) {
-      return { ...target, worktree: { ...worktree, path: root } }
+      return { ...target, checkoutPath: worktree.path, worktree: { ...worktree, path: root } }
     }
     return target
   }

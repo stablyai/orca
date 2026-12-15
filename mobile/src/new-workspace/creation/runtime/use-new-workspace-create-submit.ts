@@ -1,3 +1,4 @@
+import type { RepoChoices } from '../workspace-create-params'
 import { settingsRead } from '../../../settings/mobile-settings-read-operations'
 import { createdWorkspaceWarning } from '../../../host-new-worktree-session-route'
 import { useRef, useState, type Dispatch, type SetStateAction } from 'react'
@@ -52,7 +53,7 @@ import { suggestCreatureNameForPaths as getSuggestedCreatureName } from '../../.
 type Composer = ReturnType<typeof useMobileComposerSource>
 
 export function useNewWorkspaceCreateSubmit(args: {
-  repoChoices?: import('../workspace-create-params').RepoChoices
+  repoChoices?: RepoChoices
   client: RpcClient | null
   hostId?: string
   repos: readonly MobileWorkspaceRepo[]
@@ -221,7 +222,6 @@ export function useNewWorkspaceCreateSubmit(args: {
       }
       const createdWithAgentId =
         args.selectedAgent.id !== '__blank__' ? args.selectedAgent.id : undefined
-      const trimmedNote = args.note.trim() || undefined
       const common = {
         client,
         setupDecision,
@@ -239,7 +239,7 @@ export function useNewWorkspaceCreateSubmit(args: {
             targetRepoId: selectedRepo.id,
             agent: { choice: normalizeWorkspaceAgent(args.selectedAgent.id) ?? 'blank' },
             workspaceName: trimmedName || undefined,
-            note: trimmedNote,
+            note: args.note.trim() || undefined,
             nameIsAutoManaged: args.composer.isNameAutoManaged,
             branchIntentSupported: args.getBranchIntentSupport(
               selection.kind === 'branch' && selection.reuse ? 'open-existing-v2' : 'create-new'
@@ -251,7 +251,7 @@ export function useNewWorkspaceCreateSubmit(args: {
             baseName,
             nameWasGenerated: !trimmedName,
             createdWithAgentId,
-            comment: trimmedNote
+            comment: args.note.trim() || undefined
           })
       if ('error' in result) {
         // Refused on a resend after a lost reply: the first send may have created it.

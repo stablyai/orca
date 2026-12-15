@@ -1,3 +1,4 @@
+import { defineHostQuery, useHostQuery } from '../query/host-query'
 import { normalizeRuntimePathForComparison } from '../../../src/shared/file-access/cross-platform-path'
 import { useState } from 'react'
 import { ActivityIndicator, ScrollView, Text, View } from 'react-native'
@@ -42,6 +43,44 @@ const snapshot = z.object({
 type Repo = z.infer<typeof snapshot>['repositories'][number]
 type Change = Repo['changes'][number]
 
+const taskStatus = defineHostQuery({
+  family: 'git.taskFolderStatus',
+  staleTime: 3000,
+  refetchOnWindowFocus: true,
+  signal: { events: ['gitStatusChanged'], floorMs: 1000 },
+  retry: false,
+  gcTime: 0,
+  fetch: async (client, target) => {
+    const worktree = `id:${target.worktree}`
+    const info = await client.sendRequest('worktree.show', { worktree })
+    if (!info.ok) {
+      return null
+    }
+    const { worktree: row } = z
+      .object({
+        worktree: z.looseObject({ taskFolderRoot: z.string().nullish(), path: z.string() })
+      })
+      .parse(info.result)
+    if (!row.taskFolderRoot) {
+      return null
+    }
+    const reply = await client.sendRequest('git.taskFolderStatus', { worktree })
+    if (!reply.ok) {
+      throw new Error(reply.error.message)
+    }
+    const { repositories } = snapshot.parse(reply.result)
+    const anchor = repositories.find(
+      (r) =>
+        normalizeRuntimePathForComparison(r.rootPath) ===
+        normalizeRuntimePathForComparison(row.path)
+    )?.rootPath
+    if (anchor && repositories.length === 1) {
+      return null
+    }
+    return { repositories, anchor }
+  }
+})
+
 export function MobileTaskFolderReview(props: MobileSourceControlPanelProps) {
   const { hostId, worktreeId, embedded = false } = props
   const { client, state } = useWorkspaceClient(hostId)
@@ -51,45 +90,14 @@ export function MobileTaskFolderReview(props: MobileSourceControlPanelProps) {
   const colors = useMobileColors()
   const [open, setOpen] = useState<{ root: string; path: string } | null>(null)
   const [anchorOpen, setAnchorOpen] = useState(false)
-  const worktree = 'id:' + worktreeId
+  const worktree = `id:${worktreeId}`
   const key = ['task-review', hostId, exec, worktreeId]
-  const query = useQuery({
-    queryKey: key,
-    enabled: !!client && state === 'connected',
-    retry: false,
-    gcTime: 0,
-    queryFn: async () => {
-      if (!client) {
-        throw new Error(t('common.waitingForHost', 'Waiting for host…'))
-      }
-      const info = await client.sendRequest('worktree.show', { worktree })
-      if (!info.ok) {
-        return null
-      }
-      const { worktree: row } = z
-        .object({
-          worktree: z.looseObject({ taskFolderRoot: z.string().nullish(), path: z.string() })
-        })
-        .parse(info.result)
-      if (!row.taskFolderRoot) {
-        return null
-      }
-      const reply = await client.sendRequest('git.taskFolderStatus', { worktree })
-      if (!reply.ok) {
-        throw new Error(reply.error.message)
-      }
-      const { repositories } = snapshot.parse(reply.result)
-      const anchor = repositories.find(
-        (r) =>
-          normalizeRuntimePathForComparison(r.rootPath) ===
-          normalizeRuntimePathForComparison(row.path)
-      )?.rootPath
-      if (anchor && repositories.length === 1) {
-        return null
-      }
-      return { repositories, anchor }
-    }
-  })
+  const query = useHostQuery(
+    taskStatus,
+    { hostId, client: state === 'connected' ? client : null },
+    { exec: exec ?? 'local', worktree: worktreeId },
+    {}
+  )
   const selected = query.data?.repositories.find((r) => r.rootPath === open?.root)
   const change = selected?.changes.find((c) => c.path === open?.path)
   const diff = useQuery({
@@ -105,6 +113,7 @@ export function MobileTaskFolderReview(props: MobileSourceControlPanelProps) {
         worktree,
         memberRootPath: selected.rootPath,
         filePath: change.path,
+        ...(change.oldPath ? { oldPath: change.oldPath } : {}),
         untracked: change.untracked
       })
       if (!reply.ok) {

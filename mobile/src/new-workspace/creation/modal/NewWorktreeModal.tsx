@@ -186,10 +186,10 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
   const selection = useWorkspaceRepos(
     client,
     hostId,
-    visible && repoRuntime.taskFoldersSupported && !group && !selectedRepoConnectionId
-      ? selectedRepo
-      : null,
-    !!composer.createSelection
+    visible && !group && !selectedRepoConnectionId ? selectedRepo : null,
+    repoRuntime.taskFoldersSupported,
+    composer.createSelection,
+    lockAutoSelection
   )
   const createSubmit = useNewWorkspaceCreateSubmit({
     repoChoices: selection.params,

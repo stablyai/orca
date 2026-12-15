@@ -94,7 +94,7 @@ export function useNewWorktreeRuntimeCapabilities(
   client: RpcClient | null,
   enabled: boolean
 ): {
-  taskFoldersSupported: boolean
+  taskFoldersSupported: boolean | undefined
   tasksSupported: boolean
   hostPlatform: NodeJS.Platform | null
   getWorktreeCreateCutoverSupport: () => Promise<WorktreeCreateIdempotencySupport | false>
@@ -232,7 +232,7 @@ export function useNewWorktreeRuntimeCapabilities(
       ? capabilityState?.capabilities
       : null
   return {
-    taskFoldersSupported: capabilities?.taskFoldersSupported ?? false,
+    taskFoldersSupported: capabilities?.taskFoldersSupported,
     tasksSupported: capabilities?.tasksSupported ?? false,
     hostPlatform: capabilities?.hostPlatform ?? null,
     getWorktreeCreateCutoverSupport,

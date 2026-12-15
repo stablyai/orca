@@ -1,3 +1,4 @@
+import type { MobileComposerCreateSelection } from '../../source-selection/mobile-composer-source-types'
 import { useState } from 'react'
 import { ActivityIndicator, View, Text, TextInput } from 'react-native'
 import { useQuery } from '@tanstack/react-query'
@@ -56,14 +57,18 @@ export function useWorkspaceRepos(
   client: RpcClient | null,
   hostId: string | undefined,
   repo: MobileWorkspaceRepo | null,
-  hasSource: boolean
+  supported: boolean | undefined,
+  source: MobileComposerCreateSelection | null | undefined,
+  lockAutoSelection: () => void
 ) {
+  const hasSource =
+    source?.kind === 'branch' || (source?.kind === 'work-item' && !!source.baseBranch)
   const [edits, setEdits] = useState<{ scope: string; choices: Choices }>()
   const exec = repo ? getRepoExecutionHostId(repo) : null
   const queryKey = ['create-repos', hostId, exec, repo?.id]
   const query = useQuery({
     queryKey,
-    enabled: !!client && !!repo,
+    enabled: !!client && !!repo && supported === true,
     retry: false,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
@@ -106,7 +111,8 @@ export function useWorkspaceRepos(
       return repo.kind === 'folder' || sorted[0]?.anchor ? sorted : []
     }
   })
-  const members = repo ? (query.data ?? []) : []
+  // Keep the last confirmed choices while a reconnect rechecks host capabilities.
+  const members = repo && supported !== false ? (query.data ?? []) : []
   const scope = JSON.stringify([queryKey, members.map((m) => [m.id, m.anchor])])
   const choices = scope === edits?.scope ? edits.choices : new Map<string, Choice>()
   const rows = members.map((m) => ({
@@ -125,6 +131,7 @@ export function useWorkspaceRepos(
       }
     : undefined
   function edit(id: string, choice: Choice) {
+    lockAutoSelection()
     setEdits({ scope, choices: new Map(choices).set(id, choice) })
   }
   return {
@@ -140,8 +147,10 @@ export function useWorkspaceRepos(
 }
 
 export function WorkspaceRepoPicker({
-  selection
+  selection,
+  disabled
 }: {
+  disabled: boolean
   selection: ReturnType<typeof useWorkspaceRepos>
 }) {
   const t = useMobileTranslation()
@@ -160,6 +169,7 @@ export function WorkspaceRepoPicker({
         wrapTitle
         title={t('workspaceRepos.load', 'Could not load repos. Creating uses project defaults.')}
         value={t('workspaceRepos.retry', 'Retry')}
+        disabled={disabled}
         onPress={() => void selection.retry()}
       />
     )
@@ -171,6 +181,7 @@ export function WorkspaceRepoPicker({
         title={title}
         leading={leading}
         value={count === rows.length ? String(count) : `${count}/${rows.length}`}
+        disabled={disabled}
         expanded={expanded}
         accessory={
           <DisclosureChevron expanded={expanded} collapsedDeg={-90} expandedDeg={0}>
@@ -190,7 +201,7 @@ export function WorkspaceRepoPicker({
                   accessory={
                     m.anchor ? undefined : (
                       <MobileSwitch
-                        disabled={required}
+                        disabled={disabled || required}
                         accessibilityLabel={m.displayName}
                         value={m.included}
                         onValueChange={(included) => edit(m.id, { included, base: m.base })}
@@ -220,6 +231,7 @@ export function WorkspaceRepoPicker({
                         m.defaultBaseBranch || t('workspaceRepos.default', 'Default branch')
                       }
                       placeholderTextColor={colors.textMuted}
+                      editable={!disabled}
                       maxLength={256}
                       autoCapitalize="none"
                       autoCorrect={false}

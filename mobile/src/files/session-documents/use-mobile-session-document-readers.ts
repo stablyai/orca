@@ -44,7 +44,12 @@ export function useMobileSessionDocumentReaders(scope: MobileSessionTabApplicati
   // Restored desktop tabs may still carry checkout-relative names. Git diffs keep that spelling.
   const tabPath = useCallback(
     async (tab: Extract<MobileSessionTab, { type: 'file' | 'markdown' }>) => {
-      if (!client || !taskFolders || isFloatingWorkspaceWorktreeId(worktreeId) || (tab.type === 'file' && tab.diffSource)) {
+      if (
+        !client ||
+        !taskFolders ||
+        isFloatingWorkspaceWorktreeId(worktreeId) ||
+        (tab.type === 'file' && tab.diffSource)
+      ) {
         return tab.relativePath
       }
       const info = await client.sendRequest('worktree.show', { worktree: `id:${worktreeId}` })

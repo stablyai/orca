@@ -159,6 +159,7 @@ function NewWorktreeFormContent(props: Parameters<typeof NewWorktreeFormSheet>[0
       ) : (
         <>
           <NewWorktreeProjectTargetFields
+            creating={props.creating}
             repoSelection={props.repoSelection}
             project={props.project}
             runTarget={props.runTarget}
