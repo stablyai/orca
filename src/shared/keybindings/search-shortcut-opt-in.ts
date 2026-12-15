@@ -39,7 +39,7 @@ export function parseSearchShortcutChoice(value: unknown): SearchShortcutChoice 
 }
 
 /** Opted-in legacy profiles get the new-profile Search key while keeping the legacy chord; clear falls back to unbound. */
-export function getSearchOptInBindings(platform: NodeJS.Platform): KeybindingOverrides {
+function getSearchOptInBindings(platform: NodeJS.Platform): KeybindingOverrides {
   return {
     [SEARCH_ACTION]: [SEARCH_BINDING, ...(getLegacySearchBindings(platform)[SEARCH_ACTION] ?? [])]
   }
@@ -54,17 +54,6 @@ export function getLegacyProfileSearchDefaults(
     : getLegacySearchBindings(platform)
 }
 
-export function getExplicitKeybindingOverrides(
-  snapshot: Pick<KeybindingFileSnapshot, 'commonOverrides' | 'platformOverrides' | 'platform'>,
-  fallbackOverrides: KeybindingOverrides = {}
-): KeybindingOverrides {
-  return {
-    ...fallbackOverrides,
-    ...snapshot.commonOverrides,
-    ...snapshot.platformOverrides[snapshot.platform]
-  }
-}
-
 /** Snapshot-level plan. An accepted choice is judged by the live effective bindings, which main routing uses too. */
 export function planSearchShortcutOptInForSnapshot(
   snapshot: KeybindingFileSnapshot,
@@ -75,10 +64,9 @@ export function planSearchShortcutOptInForSnapshot(
   }
   if (snapshot.searchShortcut.choice === 'accepted') {
     // Effective overrides already carry explicit, fallback and inherited bindings, readable file or not.
-    const searchOnModK = searchHasModK(snapshot.platform, snapshot.overrides)
     return {
       kind: 'accepted',
-      searchOnModK,
+      searchOnModK: searchHasBinding(snapshot.platform, snapshot.overrides),
       owners: findModKOwners(snapshot.platform, snapshot.overrides, pluginOwners)
     }
   }
@@ -88,21 +76,17 @@ export function planSearchShortcutOptInForSnapshot(
   ) {
     return { kind: 'file-error' }
   }
-  return planSearchShortcutOptIn(
-    snapshot.platform,
-    getExplicitKeybindingOverrides(snapshot),
-    pluginOwners
-  )
-}
-
-function searchHasModK(platform: NodeJS.Platform, overrides: KeybindingOverrides): boolean {
-  return searchHasBinding(platform, overrides, SEARCH_BINDING)
+  const explicitOverrides = {
+    ...snapshot.commonOverrides,
+    ...snapshot.platformOverrides[snapshot.platform]
+  }
+  return planSearchShortcutOptIn(snapshot.platform, explicitOverrides, pluginOwners)
 }
 
 function searchHasBinding(
   platform: NodeJS.Platform,
   overrides: KeybindingOverrides,
-  binding: string
+  binding = SEARCH_BINDING
 ): boolean {
   const identity = getKeybindingConflictIdentity(binding, platform)
   return getEffectiveKeybindingsForAction(SEARCH_ACTION, platform, overrides).some(
@@ -116,7 +100,6 @@ function findModKOwners(
   pluginOwners: readonly SearchShortcutPluginOwner[]
 ): SearchShortcutOwner[] {
   const identity = getKeybindingConflictIdentity(SEARCH_BINDING, platform)
-  const owners: SearchShortcutOwner[] = []
   // Enumerate even when Search already has Mod+K: a hand-edited file can give it to both.
   const coreOwners = new Set<KeybindingActionId>()
   for (const conflict of findKeybindingConflicts(
@@ -132,7 +115,7 @@ function findModKOwners(
       }
     }
   }
-  owners.push(...[...coreOwners].map((actionId) => ({ actionId })))
+  const owners: SearchShortcutOwner[] = [...coreOwners].map((actionId) => ({ actionId }))
   for (const plugin of pluginOwners) {
     // An explicit override replaces a plugin command's manifest keys, as at dispatch.
     const bindings = Object.hasOwn(explicitOverrides, plugin.actionId)
@@ -156,7 +139,7 @@ function planSearchShortcutOptIn(
     explicitOverrides,
     getLegacySearchBindings(platform)
   )
-  if (searchHasModK(platform, legacy)) {
+  if (searchHasBinding(platform, legacy)) {
     return { kind: 'none' }
   }
   if (Object.hasOwn(explicitOverrides, SEARCH_ACTION)) {
@@ -167,9 +150,8 @@ function planSearchShortcutOptIn(
     explicitOverrides,
     getSearchOptInBindings(platform)
   )
-  const searchOnModK = searchHasModK(platform, optedIn)
   const owners = findModKOwners(platform, explicitOverrides, pluginOwners)
-  if (owners.length > 0 || !searchOnModK) {
+  if (owners.length > 0 || !searchHasBinding(platform, optedIn)) {
     return { kind: 'conflict', owners }
   }
   const legacyChords = getLegacySearchBindings(platform)[SEARCH_ACTION] ?? []

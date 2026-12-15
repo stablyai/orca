@@ -70,7 +70,8 @@ function offerCase({
       }
       const dialog = doc.querySelector<HTMLElement>('[role="dialog"]')
       if (dialog && dialogWidth) {
-        dialog.style.width = `${dialogWidth}px`
+        // The dialog's own min and max widths would otherwise win over the narrowed width.
+        Object.assign(dialog.style, { width: `${dialogWidth}px`, minWidth: '0', maxWidth: 'none' })
       }
       for (const name of clicks) {
         await clickCardButton(doc, name)

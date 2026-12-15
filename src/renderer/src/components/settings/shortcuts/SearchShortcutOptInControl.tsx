@@ -3,8 +3,8 @@ import { Button } from '../../ui/button'
 import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
 import { useTranslate } from '@/i18n/use-translate'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import { appStoreActions } from '@/store/actions'
 import {
+  describeSearchShortcutSwitch,
   requestSearchShortcutChoice,
   useSearchShortcutOfferState,
   type SearchShortcutOfferState
@@ -31,7 +31,6 @@ type SearchKeyOption = 'legacy' | 'mod-k'
 
 function SearchShortcutOptInRow({ state }: { state: SearchShortcutOfferState }): React.JSX.Element {
   const t = useTranslate()
-  const setSearchShortcutChoice = appStoreActions.setSearchShortcutChoice
   const mountedRef = useMountedRef()
   const [pending, setPending] = useState(false)
   const [notice, setNotice] = useState<{
@@ -45,7 +44,7 @@ function SearchShortcutOptInRow({ state }: { state: SearchShortcutOfferState }):
   const choose = async (choice: SearchShortcutChoice): Promise<void> => {
     setPending(true)
     setNotice(null)
-    const outcome = await requestSearchShortcutChoice(setSearchShortcutChoice, choice)
+    const outcome = await requestSearchShortcutChoice(choice)
     if (mountedRef.current) {
       // A superseded save is explained by the row's own accepted-but-taken description.
       setNotice(outcome === 'applied' || outcome === 'superseded' ? null : { outcome, choice })
@@ -57,6 +56,8 @@ function SearchShortcutOptInRow({ state }: { state: SearchShortcutOfferState }):
   return (
     <SettingsRow
       id="search-shortcut-opt-in"
+      // The offer is one line: a narrow pane drops the toggle below it instead of wrapping the text.
+      className={state.offer.kind === 'eligible' ? '[&>div:first-child]:basis-auto' : undefined}
       label={title}
       description={
         <>
@@ -156,17 +157,8 @@ function describeOffer(
         "Your keybindings file couldn't be read. Fix it or restart Orca, then try again."
       )
     case 'eligible': {
-      // Same copy as the palette card, so both surfaces describe the switch identically.
-      const cost = mac
-        ? t('searchShortcutOptIn.costMac', '{{key}} will no longer clear the terminal.', keys)
-        : t(
-            'searchShortcutOptIn.costOther',
-            '{{key}} will no longer cut lines in the terminal.',
-            keys
-          )
-      return state.offer.keepsLegacyKey
-        ? `${cost} ${t('searchShortcutOptIn.legacyKeeps', '{{legacyKey}} keeps working.', keys)}`
-        : cost
+      const { cost, legacy } = describeSearchShortcutSwitch(state, t)
+      return legacy ? `${cost} ${legacy}` : cost
     }
   }
 }

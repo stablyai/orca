@@ -1,11 +1,12 @@
 import React, { memo, useState } from 'react'
 import { Check, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { syncCommandPaletteGutterTarget } from '@/components/ui/command-palette-gutter'
 import { cn } from '@/lib/class-names'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import { appStoreActions } from '@/store/actions'
 import {
+  describeSearchShortcutSwitch,
   requestSearchShortcutChoice,
   useLegacySearchShortcutSnapshot,
   useSearchShortcutOfferState,
@@ -14,12 +15,11 @@ import {
 import { formatKeybindingList } from '../../../../shared/keybindings/formatting'
 import type { KeybindingFileSnapshot } from '../../../../shared/keybindings/types'
 
-type Translate = ReturnType<typeof useTranslate>
 type KeyLabels = { key: string; legacyKey: string }
 
 /** What the card shows after a choice; lives only while the palette is open, so it is shown once. */
 type SettledCard =
-  | { kind: 'switched'; keys: KeyLabels; keepsLegacyKey: boolean }
+  | { kind: 'switched'; keys: KeyLabels; legacy: string | null }
   | { kind: 'superseded'; keys: KeyLabels }
   | { kind: 'unconfirmed' }
   // Refused because Mod+K or Search changed since the card rendered; the card itself is gone by then.
@@ -85,13 +85,11 @@ function SearchShortcutOfferCard({
   onSettled: (card: SettledCard) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const setSearchShortcutChoice = appStoreActions.setSearchShortcutChoice
   const mountedRef = useMountedRef()
   const [pending, setPending] = useState(false)
   const [failed, setFailed] = useState(false)
   const keys = { key: state.searchKeyLabel, legacyKey: state.legacyKeyLabel }
-  const keepsLegacyKey = state.offer.kind === 'eligible' && state.offer.keepsLegacyKey
-  const mac = state.platform === 'darwin'
+  const copy = describeSearchShortcutSwitch(state, t)
   const title = t(
     'searchShortcutOptIn.cardTitle',
     'Switch Search from {{legacyKey}} to {{key}}?',
@@ -101,12 +99,12 @@ function SearchShortcutOfferCard({
   const choose = async (choice: 'accepted' | 'dismissed'): Promise<void> => {
     setPending(true)
     setFailed(false)
-    const outcome = await requestSearchShortcutChoice(setSearchShortcutChoice, choice)
+    const outcome = await requestSearchShortcutChoice(choice)
     // A live choice unmounts this card, so the settled card is owned by the parent.
     if (outcome === 'unconfirmed') {
       onSettled({ kind: 'unconfirmed' })
     } else if (choice === 'accepted' && outcome === 'applied') {
-      onSettled({ kind: 'switched', keys, keepsLegacyKey })
+      onSettled({ kind: 'switched', keys, legacy: copy.legacy })
     } else if (choice === 'accepted' && outcome === 'superseded') {
       onSettled({ kind: 'superseded', keys })
     } else if (outcome === 'refused') {
@@ -127,8 +125,7 @@ function SearchShortcutOfferCard({
           size="xs"
           variant="ghost"
           disabled={pending}
-          onMouseDown={keepPaletteInputFocus}
-          onKeyDown={keepButtonKeysFromPalette}
+          {...paletteCardButtonHandlers}
           onClick={() => void choose('dismissed')}
         >
           {t('searchShortcutOptIn.notNow', 'Not now')}
@@ -137,8 +134,7 @@ function SearchShortcutOfferCard({
           ref={modEnterFree ? acceptShortcutRef : undefined}
           size="xs"
           disabled={pending}
-          onMouseDown={keepPaletteInputFocus}
-          onKeyDown={keepButtonKeysFromPalette}
+          {...paletteCardButtonHandlers}
           onClick={() => void choose('accepted')}
         >
           {t('searchShortcutOptIn.switch', 'Switch')}
@@ -158,25 +154,8 @@ function SearchShortcutOfferCard({
           </span>
         ) : (
           <>
-            <span className="@max-[500px]:block">
-              {mac
-                ? t(
-                    'searchShortcutOptIn.costMac',
-                    '{{key}} will no longer clear the terminal.',
-                    keys
-                  )
-                : t(
-                    'searchShortcutOptIn.costOther',
-                    '{{key}} will no longer cut lines in the terminal.',
-                    keys
-                  )}
-            </span>
-            {keepsLegacyKey ? (
-              <span className="@max-[500px]:block">
-                {' '}
-                {t('searchShortcutOptIn.legacyKeeps', '{{legacyKey}} keeps working.', keys)}
-              </span>
-            ) : null}
+            <span className="@max-[500px]:block">{copy.cost}</span>
+            {copy.legacy ? <span className="@max-[500px]:block"> {copy.legacy}</span> : null}
           </>
         )}
       </div>
@@ -192,7 +171,6 @@ function SearchShortcutSettledCard({
   onSettled: (card: SettledCard) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const setSearchShortcutChoice = appStoreActions.setSearchShortcutChoice
   const mountedRef = useMountedRef()
   const [pending, setPending] = useState(false)
   const [undoFailed, setUndoFailed] = useState(false)
@@ -201,7 +179,7 @@ function SearchShortcutSettledCard({
   const undo = async (keys: KeyLabels): Promise<void> => {
     setPending(true)
     setUndoFailed(false)
-    const outcome = await requestSearchShortcutChoice(setSearchShortcutChoice, 'dismissed')
+    const outcome = await requestSearchShortcutChoice('dismissed')
     if (!mountedRef.current) {
       return
     }
@@ -256,8 +234,7 @@ function SearchShortcutSettledCard({
             size="xs"
             variant="ghost"
             disabled={pending}
-            onMouseDown={keepPaletteInputFocus}
-            onKeyDown={keepButtonKeysFromPalette}
+            {...paletteCardButtonHandlers}
             onClick={() => void undo(undoKeys)}
           >
             {t('searchShortcutOptIn.undo', 'Undo')}
@@ -273,9 +250,7 @@ function settledCopy(card: SettledCard, t: Translate): { title: string; detail: 
     case 'switched':
       return {
         title: t('searchShortcutOptIn.movedTitle', 'Search moved to {{key}}', card.keys),
-        detail: card.keepsLegacyKey
-          ? t('searchShortcutOptIn.legacyKeeps', '{{legacyKey}} keeps working.', card.keys)
-          : null
+        detail: card.legacy
       }
     case 'superseded':
       return {
@@ -323,7 +298,14 @@ function SearchShortcutCardFrame({
   children: React.ReactNode
 }): React.JSX.Element {
   return (
-    <div role="group" aria-label={label} className="@container mx-3 mt-2">
+    // Same edges as the search field above, including its scrollbar gutter.
+    <div
+      ref={syncCommandPaletteGutterTarget}
+      data-slot="palette-search-shortcut-card"
+      role="group"
+      aria-label={label}
+      className="@container mt-2 ml-3 mr-[calc(12px+var(--palette-scrollbar-gutter,0px))]"
+    >
       <div
         className={cn(
           'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 rounded-lg border py-2 pr-2 pl-3 text-[13px]',
@@ -337,14 +319,13 @@ function SearchShortcutCardFrame({
   )
 }
 
-// Keep focus in the palette input so typing continues after a click.
-function keepPaletteInputFocus(event: React.MouseEvent): void {
-  event.preventDefault()
-}
-
-// The palette root treats Enter as "open the highlighted result"; a focused card button must activate itself.
-function keepButtonKeysFromPalette(event: React.KeyboardEvent): void {
-  if (event.key === 'Enter') {
-    event.stopPropagation()
+const paletteCardButtonHandlers = {
+  // Keep focus in the palette input so typing continues after a click.
+  onMouseDown: (event: React.MouseEvent) => event.preventDefault(),
+  // The palette root treats Enter as "open the highlighted result"; a focused card button must activate itself.
+  onKeyDown: (event: React.KeyboardEvent) => {
+    if (event.key === 'Enter') {
+      event.stopPropagation()
+    }
   }
 }

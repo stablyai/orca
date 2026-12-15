@@ -1,4 +1,6 @@
+import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import type { Translate } from '@/i18n/use-translate'
 import {
   collectActivePluginCommands,
   usePluginPanelsStore
@@ -21,7 +23,6 @@ import type {
 export type SearchShortcutOfferState = {
   offer: Exclude<SearchShortcutOffer, { kind: 'none' }>
   platform: KeybindingPlatform
-  dismissed: boolean
   searchKeyLabel: string
   legacyKeyLabel: string
 }
@@ -49,7 +50,6 @@ function buildOfferState(
   return {
     offer,
     platform: snapshot.platform,
-    dismissed: snapshot.searchShortcut?.choice === 'dismissed',
     searchKeyLabel: formatKeybindingList(['Mod+K'], snapshot.platform, KEY_LABEL_OPTIONS),
     legacyKeyLabel: formatKeybindingList(
       getLegacySearchBindings(snapshot.platform)['worktree.palette'] ?? [],
@@ -59,7 +59,7 @@ function buildOfferState(
   }
 }
 
-export function getSearchShortcutOfferState(
+function getSearchShortcutOfferState(
   snapshot: KeybindingFileSnapshot,
   plugins: readonly PluginHostListEntry[]
 ): SearchShortcutOfferState | null {
@@ -72,6 +72,32 @@ export function getSearchShortcutOfferState(
     byPlugins.set(plugins, buildOfferState(snapshot, plugins))
   }
   return byPlugins.get(plugins) ?? null
+}
+
+/** The switch's cost and the kept legacy key, worded once for the palette card and Settings. */
+export function describeSearchShortcutSwitch(
+  state: SearchShortcutOfferState,
+  t: Translate
+): { cost: string; legacy: string | null } {
+  const keys = { key: state.searchKeyLabel, legacyKey: state.legacyKeyLabel }
+  const mac = state.platform === 'darwin'
+  const keepsLegacyKey = state.offer.kind === 'eligible' && state.offer.keepsLegacyKey
+  return {
+    cost: mac
+      ? t('searchShortcutOptIn.costMac', '{{key}} will no longer clear the terminal.', keys)
+      : t('searchShortcutOptIn.costOther', '{{key}} stops cutting terminal lines.', keys),
+    legacy: keepsLegacyKey ? describeKeptLegacyKey(state.platform, state.legacyKeyLabel, t) : null
+  }
+}
+
+function describeKeptLegacyKey(
+  platform: KeybindingPlatform,
+  legacyKey: string,
+  t: Translate
+): string {
+  return platform === 'darwin'
+    ? t('searchShortcutOptIn.legacyKeeps', '{{legacyKey}} keeps working.', { legacyKey })
+    : t('searchShortcutOptIn.legacyStillWorks', '{{legacyKey}} still works.', { legacyKey })
 }
 
 /** Cheap gate: only legacy search-cohort profiles carry `searchShortcut`, so others never plan or subscribe further. */
@@ -96,13 +122,10 @@ export type SearchShortcutRequestOutcome = SearchShortcutChoiceResult['outcome']
 
 /** Module-level so components keep their try/catch out of React Compiler's reach. */
 export async function requestSearchShortcutChoice(
-  setSearchShortcutChoice: (
-    choice: SearchShortcutChoice
-  ) => Promise<SearchShortcutChoiceResult['outcome']>,
   choice: SearchShortcutChoice
 ): Promise<SearchShortcutRequestOutcome> {
   try {
-    return await setSearchShortcutChoice(choice)
+    return await appStoreActions.setSearchShortcutChoice(choice)
   } catch (error) {
     console.error('Failed to save Search shortcut choice:', error)
     return 'error'

@@ -30,9 +30,11 @@ export function observeCommandPaletteScrollbarGutter(list: HTMLDivElement): (() 
     gutterByDialog.set(dialog, gutter)
     const value = `${gutter}px`
     inputWrapper?.style.setProperty('--palette-scrollbar-gutter', value)
-    dialog
-      .querySelector<HTMLElement>('[data-slot="palette-filter-chips"]')
-      ?.style.setProperty('--palette-scrollbar-gutter', value)
+    for (const target of dialog.querySelectorAll<HTMLElement>(
+      '[data-slot="palette-filter-chips"], [data-slot="palette-search-shortcut-card"]'
+    )) {
+      target.style.setProperty('--palette-scrollbar-gutter', value)
+    }
     footer?.style.setProperty('--palette-scrollbar-gutter', value)
   }
   syncGutter()
