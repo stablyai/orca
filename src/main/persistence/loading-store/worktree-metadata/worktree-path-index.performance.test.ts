@@ -5,7 +5,8 @@ import { getLocalRepoForRegisteredWorktree } from '../../../ipc/worktrees/local-
 import { getLocalTaskFolderRoots } from '../../../ipc/filesystem/access/local-task-folder-roots'
 import { isRecordedLocalRoot } from '../../../ipc/worktrees/removal/registered-worktree-root-match'
 import { getRepoForSourceControlAi } from '../../../ipc/filesystem/source-control/filesystem-source-control-ai-targets'
-import { catalogIds, local, pathStore } from './worktree-path-index.test-fixture'
+import { getIndexedCatalogWorktreeIds } from './worktree-meta-structure-index'
+import { local, pathStore } from './worktree-path-index.test-fixture'
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -42,7 +43,9 @@ it('does not enumerate 1,900 metadata rows again between activity writes and pat
         })
       )?.id
     ).toBe('remote')
-    expect(catalogIds(store, target.id)).toEqual([target.id])
+    expect(
+      getIndexedCatalogWorktreeIds(store.getAllWorktreeMeta(), { repoId: 'r', worktreePath: path })
+    ).toEqual([target.id])
   }
   const metadata = store.getAllWorktreeMeta()
   const keys = vi.spyOn(Object, 'keys')
