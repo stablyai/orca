@@ -3679,6 +3679,8 @@
       "connectorRequests": "{{count}} requests",
       "connectorRequests_one": "{{count}} request",
       "connectorRequests_other": "{{count}} requests",
+      "learnClosedChats": "Learn from closed bot chats",
+      "learnClosedChatsDescription": "On explicit close, review owner-authored messages and add durable preferences or corrections to the bot’s SOUL.md.",
       "lookAround": {
         "suggestions_one": "{{count}} suggestion",
         "suggestions_other": "{{count}} suggestions"

@@ -74,6 +74,11 @@ const BotLookSchema = lazyZodSchema(() =>
         last: BotTidyUpSummarySchema.optional().catch(undefined),
         offeredAt: z.number().optional()
       })
+      .optional(),
+    closeReviews: z
+      .array(
+        z.object({ sourceSessionId: z.string(), sessionId: z.string(), startedAt: z.number() })
+      )
       .optional()
   })
 )
@@ -104,7 +109,11 @@ export function lookAroundFileIo(path: () => string): LookAroundStoreIo {
 export class BotLookAroundStore {
   private bots: Map<string, BotLookState> | null = null
   /** Each run's session to its bot; every chat read asks per session, so it is built once per change. */
-  private runOwners: { look: Map<string, string>; tidyUp: Map<string, string> } | null = null
+  private runOwners: {
+    look: Map<string, string>
+    tidyUp: Map<string, string>
+    closeReview: Map<string, string>
+  } | null = null
   private writing: Promise<void> = Promise.resolve()
   private saveQueued = false
 
@@ -144,17 +153,53 @@ export class BotLookAroundStore {
     return this.owners().tidyUp.get(sessionId) ?? null
   }
 
-  private owners(): { look: Map<string, string>; tidyUp: Map<string, string> } {
+  botOfCloseReview(sessionId: string): string | null {
+    return this.owners().closeReview.get(sessionId) ?? null
+  }
+
+  hasCloseReview(botId: string, sourceSessionId: string): boolean {
+    return (this.get(botId).closeReviews ?? []).some(
+      (row) => row.sourceSessionId === sourceSessionId
+    )
+  }
+
+  beginCloseReview(
+    botId: string,
+    sourceSessionId: string,
+    sessionId: string,
+    startedAt: number
+  ): boolean {
+    return this.update(botId, (state) => {
+      const reviews = state.closeReviews ?? []
+      if (reviews.some((review) => review.sourceSessionId === sourceSessionId)) {
+        return { state, result: false }
+      }
+      return {
+        state: { ...state, closeReviews: [...reviews, { sourceSessionId, sessionId, startedAt }] },
+        result: true
+      }
+    })
+  }
+
+  private owners(): {
+    look: Map<string, string>
+    tidyUp: Map<string, string>
+    closeReview: Map<string, string>
+  } {
     if (!this.runOwners) {
       const look = new Map<string, string>()
       const tidyUp = new Map<string, string>()
+      const closeReview = new Map<string, string>()
       for (const [botId, state] of this.all()) {
         backgroundRunSessionIds(state).forEach((id) => look.set(id, botId))
         if (state.tidyUp) {
           backgroundRunSessionIds(state.tidyUp).forEach((id) => tidyUp.set(id, botId))
         }
+        for (const review of state.closeReviews ?? []) {
+          closeReview.set(review.sessionId, botId)
+        }
       }
-      this.runOwners = { look, tidyUp }
+      this.runOwners = { look, tidyUp, closeReview }
     }
     return this.runOwners
   }
@@ -170,6 +215,9 @@ export class BotLookAroundStore {
   ): boolean {
     const look = this.botOfLook(sessionId)
     const tidy = look === null ? this.botOfTidyUp(sessionId) : null
+    if (look === null && tidy === null && this.botOfCloseReview(sessionId) !== null) {
+      return true
+    }
     const runs = look !== null ? this.get(look) : tidy !== null ? this.get(tidy).tidyUp : undefined
     return (
       runs !== undefined &&
@@ -201,8 +249,11 @@ export class BotLookAroundStore {
   }
 
   /** Resolves once every change so far is on disk. */
-  flushed(): Promise<void> {
-    return this.writing
+  async flushed(): Promise<void> {
+    await this.writing
+    if (this.writeFailure !== null) {
+      throw this.writeFailure
+    }
   }
 
   private save(): void {
@@ -214,16 +265,24 @@ export class BotLookAroundStore {
     this.writing = this.writing
       .then(() => {
         this.saveQueued = false
+        this.writeFailure = null
         return this.io.write(JSON.stringify({ bots: Object.fromEntries(this.all()) }))
       })
-      .catch((error: unknown) => console.warn('[bots] could not save look-around record', error))
+      .catch((error: unknown) => {
+        this.saveQueued = false
+        this.writeFailure = error
+        console.warn('[bots] could not save look-around record', error)
+      })
   }
+
+  private writeFailure: unknown = null
 }
 
 function runSessionsOf(state: BotLookState): Set<string> {
   return new Set([
     ...backgroundRunSessionIds(state),
-    ...(state.tidyUp ? backgroundRunSessionIds(state.tidyUp) : [])
+    ...(state.tidyUp ? backgroundRunSessionIds(state.tidyUp) : []),
+    ...(state.closeReviews ?? []).map((review) => review.sessionId)
   ])
 }
 

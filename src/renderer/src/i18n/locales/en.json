@@ -2445,7 +2445,9 @@
       "askAgentSwitch": "Ask before switching a bot’s agent",
       "askAgentSwitchDescription": "Switching agents in Home Chat also changes the bot’s default agent.",
       "queueFollowUps": "Queue follow-ups while a bot works",
-      "queueFollowUpsDescription": "Wait until the bot finishes. When off, it reads follow-ups at its next step. Slack is unaffected."
+      "queueFollowUpsDescription": "Wait until the bot finishes. When off, it reads follow-ups at its next step. Slack is unaffected.",
+      "learnClosedChats": "Learn from closed bot chats",
+      "learnClosedChatsDescription": "On explicit close, review owner-authored messages and add durable preferences or corrections to the bot’s SOUL.md."
     },
     "windowMaterial": {
       "description": "What shows behind translucent terminals. Requires restart.",
