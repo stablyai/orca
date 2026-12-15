@@ -44,7 +44,7 @@ import {
 } from './web-runtime-terminal-identity'
 import {
   activateFrameDrawnCreatedTerminal,
-  captureFrameDrawnTerminalSelection,
+  captureTerminalCreateSelection,
   settleWebRuntimeTerminalPlacement
 } from '../placement/web-runtime-terminal-placement-settlement'
 import { buildPlainCreateTerminalParams } from './web-runtime-plain-terminal-create-params'
@@ -77,7 +77,7 @@ export async function createWebRuntimeSessionTerminalResult(
   }
   const selection =
     (args.targetGroupId || args.afterTabId) && args.activate !== false
-      ? captureFrameDrawnTerminalSelection(environmentId, args.worktreeId)
+      ? captureTerminalCreateSelection(args.worktreeId)
       : undefined
   let hostCreated = false
   let createdTabId: string | undefined

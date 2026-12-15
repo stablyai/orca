@@ -5248,7 +5248,6 @@
                 "c377a4f06a": "검색",
                 "c392c749a6": "REST API",
                 "bb227706a6": "REST",
-                "budget_scope_prefix": "예산 범위",
                 "remainingOfLimitResetsIn": "{{limit}}개 중 {{remaining}}개 남음 · 재설정까지 {{reset}}"
               }
             }
@@ -13358,8 +13357,6 @@
               "cards": {
                 "c90f2ef419": "다시 확인",
                 "dd3529015d": "{{value0}} 연결 해제",
-                "8b2408a8e5": "이 런타임에 Jira가 연결되어 있습니다. 연결된 사이트 목록이 오래된 것 같으면 다시 확인하세요.",
-                "8c20e76308": "연결된 각 Jira 사이트에는 활성 런타임이 저장한 토큰이 하나씩 있습니다.",
                 "c24e56c532": "테스트",
                 "3e7c10d286": "테스트 중...",
                 "a2c0015fb8": "확인됨",
@@ -13367,16 +13364,11 @@
                 "60996beda6": "Jira 사이트 추가",
                 "7ca5ffffdb": "Jira Cloud 이슈를 탐색하고 생성하며, 이슈에서 작업을 시작합니다.",
                 "a1093a06c7": "설정 작업을 표시하기 전에 Jira 액세스를 확인하는 중입니다.",
-                "cef18762a2": "Linear 설정의 개인 API 키로 액세스를 추가합니다. 전체 액세스 키는 키 소유자가 접근할 수 있는 모든 팀을 볼 수 있습니다.",
-                "6224fe9d34": "연결된 각 Linear 워크스페이스에는 활성 런타임에 저장되는 키가 하나씩 있습니다. 전체 액세스 키는 키 소유자가 접근할 수 있는 모든 팀에 적용될 수 있으며, 제한된 키는 언제든 교체할 수 있습니다.",
                 "1a12e33fe5": "Linear 액세스 추가",
                 "622c224082": "워크스페이스 액세스 추가",
                 "eae4a9f16b": "이슈를 탐색하고 연결하려면 Linear 액세스를 추가하세요.",
                 "fe9231215b": "설정 작업을 표시하기 전에 Linear 액세스를 확인하는 중입니다.",
                 "disconnect_all": "연결 해제",
-                "account_scope_prefix": "계정 범위",
-                "2d60ec7921": "API 토큰으로 Jira Cloud 사이트를 연결하거나, 개인 액세스 토큰 또는 사용자 이름과 비밀번호로 자체 호스팅 Jira를 연결하세요. 자격 증명은 선택한 원격 런타임으로 전송되어 런타임이 지원하는 암호화로 저장됩니다.",
-                "977e360b71": "API 토큰으로 Jira Cloud 사이트를 연결하거나, 개인 액세스 토큰 또는 사용자 이름과 비밀번호로 자체 호스팅 Jira를 연결하세요. 자격 증명은 로컬에 저장되며 로컬 런타임 저장소가 지원하는 경우 암호화됩니다.",
                 "statusConnected": "연결됨",
                 "statusNotConnected": "연결되지 않음",
                 "linearTokenName": "Linear API 토큰",
@@ -13733,10 +13725,8 @@
                   "installed": "설치됨",
                   "notInstalled": "설치되지 않음",
                   "recheck": "다시 확인",
-                  "description": "에이전트가 Linear 작업을 읽고 편집할 수 있도록 합니다. 전체 가이드 설정(연결 + 스킬 + 표시)은 설정 → 작업 소스에 있습니다.",
                   "copyFailed": "명령 복사 실패.",
                   "copyCommand": "명령 복사",
-                  "installedDescription": "에이전트 스킬이 설치되었습니다. 업데이트하려면 다음을 실행하세요:",
                   "copiedCommand": "명령이 복사되었습니다."
                 }
               },
@@ -17910,7 +17900,6 @@
                 "14e144f7a7": "GitLab API 예산",
                 "0a891e8935": "REST API",
                 "953f7c6062": "이 GitLab 호스트는 속도 제한 헤더를 반환하지 않았습니다.",
-                "budget_scope_prefix": "예산 범위",
                 "resetUnknown": "알 수 없음",
                 "remainingOfLimit": "{{limit}}개 중 {{remaining}}개 남음, {{reset}} 후 초기화"
               }
@@ -25673,13 +25662,11 @@
     "integrations": {
       "linear": {
         "disconnectFailed": "Linear 연결을 해제하지 못했습니다.",
-        "updateHostToChange": "여기에서 Linear 액세스를 변경하려면 {{host}}의 Orca를 업데이트하세요.",
-        "hostUnreachable": "{{host}}에서 Linear 액세스를 읽을 수 없습니다. 이 컴퓨터의 정보로 대신 표시하지 않습니다."
+        "updateHostToChange": "여기에서 Linear 액세스를 변경하려면 {{host}}의 Orca를 업데이트하세요."
       },
       "jira": {
         "disconnectFailed": "Jira 연결을 해제하지 못했습니다.",
-        "updateHostToChange": "여기에서 Jira 액세스를 변경하려면 {{host}}의 Orca를 업데이트하세요.",
-        "hostUnreachable": "{{host}}에서 Jira 액세스를 읽을 수 없습니다. 이 컴퓨터의 정보로 대신 표시하지 않습니다."
+        "updateHostToChange": "여기에서 Jira 액세스를 변경하려면 {{host}}의 Orca를 업데이트하세요."
       },
       "statusUnavailable": "사용할 수 없음",
       "bitbucket": {
@@ -34626,21 +34613,9 @@
       "action": "{{agent}}(으)로 전환"
     },
     "followUpsChangeNotice": {
-      "title": "이제 봇이 후속 메시지를 더 빠르게 처리합니다",
-      "howItWorks": "작동 방식"
-    },
-    "followUpsChangeDialog": {
-      "title": "작업 중인 봇에게 보내는 메시지",
-      "description": "봇이 작업 중일 때 보낸 메시지가 어떻게 처리되는지 알아보세요.",
-      "steerTitle": "다음 단계에서 처리",
-      "steerTag": "새 기본값",
-      "steerDescription": "수정 사항이 더 빨리 반영됩니다. 봇이 작업 도중 방향을 바꿀 수 있습니다.",
-      "queueTitle": "작업이 끝날 때까지 대기",
-      "queueTag": "이전 방식",
-      "queueDescription": "현재 작업은 중단되지 않으며 메시지는 순서대로 대기합니다.",
-      "footnote": "Slack 메시지에는 영향을 주지 않습니다. 설정 › 봇에서 언제든지 변경할 수 있습니다.",
-      "usePrevious": "이전 방식 사용",
-      "keepNew": "새 기본값 유지"
+      "title": "변경: 봇이 메시지를 더 빨리 읽습니다",
+      "undo": "실행 취소",
+      "undone": "봇이 작업을 마칠 때까지 기다립니다"
     },
     "chatAgentSwitch": {
       "thisChatOnly": "이 채팅만",
