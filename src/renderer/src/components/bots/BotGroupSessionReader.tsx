@@ -77,7 +77,11 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
 }: {
   /** The group's host, which runs its members' sessions. */
   target: RuntimeClientTarget
-  turn: Pick<BotGroupTurn, 'sessionId' | 'agent'> & { operationIds: readonly string[] }
+  turn: Pick<BotGroupTurn, 'sessionId' | 'agent'> & {
+    operationIds: readonly string[]
+    /** The room's person posts, whose steer into a turn a person's post opened takes its reply. */
+    personOperationIds?: ReadonlySet<string>
+  }
   visible: boolean
   report: (sessionId: string, session: BotGroupSession | null) => void
 }): null {
@@ -93,14 +97,27 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
     [controller.journalItems, controller.submissions]
   )
   const indexJournal = useMemo(() => createBotGroupJournalIndexer(), [])
+  const persons = turn.personOperationIds
+  const takesOver = useMemo(
+    () => (persons ? (operationId: string) => persons.has(operationId) : undefined),
+    [persons]
+  )
   const journal = useMemo(
     () =>
       indexJournal(
         { items: controller.journalItems, submissions: controller.submissions },
         turn.operationIds,
-        turnAnchors
+        turnAnchors,
+        takesOver
       ),
-    [indexJournal, controller.journalItems, controller.submissions, turn.operationIds, turnAnchors]
+    [
+      indexJournal,
+      controller.journalItems,
+      controller.submissions,
+      turn.operationIds,
+      turnAnchors,
+      takesOver
+    ]
   )
   useBotGroupSessionHistoryPaging({
     target,

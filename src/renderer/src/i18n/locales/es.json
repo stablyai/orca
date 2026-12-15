@@ -33848,6 +33848,7 @@
       "deliveryUnconfirmed": "Entrega sin confirmar",
       "starting": "Iniciando…",
       "notStarted": "Sin iniciar",
+      "continuedInNextMessage": "Continuó con tu siguiente mensaje",
       "renameThreadNeedsHostUpdate": "Actualiza Orca en {{host}} para renombrar hilos.",
       "claimWindowFailed": "No se pudo añadir este grupo a esta ventana.",
       "attachmentsHostUnreachable": "No se puede conectar con {{host}}. Comprueba que esté en línea y conectado e inténtalo de nuevo."

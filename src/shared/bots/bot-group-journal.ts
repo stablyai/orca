@@ -4,6 +4,15 @@ import type {
   AgentJournalSubmission
 } from '../agent-session/journal/agent-session-journal-types'
 import { structuredAgentTurnAnchors } from '../native-chat/transcript/turns/native-chat-turn-membership'
+import {
+  botGroupSendOperation,
+  rowsOfTurn,
+  takeoverStretch,
+  turnTakeovers,
+  type BotGroupTakesOver
+} from './bot-group-turn-takeovers'
+
+export { botGroupSendOperation, type BotGroupTakesOver } from './bot-group-turn-takeovers'
 
 type GroupJournal = {
   items: readonly AgentJournalRenderItem[]
@@ -45,7 +54,8 @@ function buildBotGroupJournalIndex(
     snapshot.items,
     snapshot.submissions
   ),
-  readSubmission = indexedSubmissionOf
+  readSubmission = indexedSubmissionOf,
+  takesOver?: BotGroupTakesOver
 ) {
   const openedBy = new Map([...turnAnchors].map(([turn, anchor]) => [anchor, turn]))
   const items = new Map<string, AgentJournalRenderItem>()
@@ -88,18 +98,43 @@ function buildBotGroupJournalIndex(
       submission?.answeredInTurn?.turnItemId
     return { submission, prompt, turnId }
   }
+  const takeoversOf = (turnId: string, rows: readonly AgentJournalRenderItem[]) =>
+    takesOver
+      ? turnTakeovers(
+          snapshot,
+          turnId,
+          rows,
+          botGroupTurnOpener(snapshot, turnId, turnAnchors),
+          takesOver
+        )
+      : []
   const itemsForOperation = (
     operationId: string,
     workerDispatchIds: readonly string[] = []
   ): AgentJournalRenderItem[] => {
     const { submission, turnId } = readOperation(operationId)
+    const withWorkers = (rows: AgentJournalRenderItem[]) => [
+      ...rows,
+      ...workerDispatchIds.flatMap((id) => workers.get(id) ?? [])
+    ]
     if (submission?.dispatchState === 'accepted' && submission.answeredInTurn?.via === 'steer') {
-      const turn = items.get(submission.answeredInTurn.turnItemId)
+      const steered = submission.answeredInTurn.turnItemId
+      const rows = byTurn.get(steered) ?? []
+      const takeovers = takeoversOf(steered, rows)
+      if (takeovers.some((taken) => taken.operationId === operationId)) {
+        return withWorkers(takeoverStretch(rows, steered, takeovers, operationId))
+      }
+      const turn = items.get(steered)
       return turn ? [turn] : []
     }
-    return turnId
-      ? [...(byTurn.get(turnId) ?? []), ...workerDispatchIds.flatMap((id) => workers.get(id) ?? [])]
-      : []
+    if (!turnId) {
+      return []
+    }
+    const rows = byTurn.get(turnId) ?? []
+    const takeovers = takeoversOf(turnId, rows)
+    return withWorkers(
+      takeovers.length ? takeoverStretch(rows, turnId, takeovers, null) : [...rows]
+    )
   }
   return {
     itemsForOperation,
@@ -125,9 +160,11 @@ export type BotGroupJournalLookup = Omit<
  *  the workers it started. */
 export function indexBotGroupJournal(
   snapshot: GroupJournal,
-  turnAnchors?: ReadonlyMap<string, string>
+  turnAnchors?: ReadonlyMap<string, string>,
+  takesOver?: BotGroupTakesOver
 ) {
-  return buildBotGroupJournalIndex(snapshot, turnAnchors).itemsForOperation
+  return buildBotGroupJournalIndex(snapshot, turnAnchors, indexedSubmissionOf, takesOver)
+    .itemsForOperation
 }
 
 function turnSubmission(
@@ -146,19 +183,52 @@ function turnSubmission(
   )
 }
 
-/** The group operation a send carries: its queued card's id, else its own client id. */
-export const botGroupSendOperation = (
-  submission: Pick<AgentJournalSubmission, 'queuedMessageId' | 'clientMessageId'>
-): string => submission.queuedMessageId ?? submission.clientMessageId
-
-/** The group operation whose message opened this turn, if one did. */
-export function botGroupTurnOperation(
+function botGroupTurnOpener(
   snapshot: GroupJournal,
   turnItemId: string,
-  anchors = structuredAgentTurnAnchors(snapshot.items, snapshot.submissions)
+  anchors: ReadonlyMap<string, string>
 ): string | null {
   const submission = turnSubmission(snapshot, turnItemId, anchors)
   return submission ? botGroupSendOperation(submission) : null
+}
+
+/** The group operation whose message opened this turn, if one did; with `takesOver`, the newest
+ *  person post steered into it, whose reply the turn's end is. */
+export function botGroupTurnOperation(
+  snapshot: GroupJournal,
+  turnItemId: string,
+  anchors = structuredAgentTurnAnchors(snapshot.items, snapshot.submissions),
+  takesOver?: BotGroupTakesOver
+): string | null {
+  const opener = botGroupTurnOpener(snapshot, turnItemId, anchors)
+  const takeovers = turnTakeovers(
+    snapshot,
+    turnItemId,
+    rowsOfTurn(snapshot, turnItemId),
+    opener,
+    takesOver
+  )
+  return takeovers.at(-1)?.operationId ?? opener
+}
+
+/** With `takesOver`: the posts this turn answered before its newest person post took it over. */
+export function botGroupTurnContinued(
+  snapshot: GroupJournal,
+  turnItemId: string,
+  takesOver: BotGroupTakesOver
+): string[] {
+  const anchors = structuredAgentTurnAnchors(snapshot.items, snapshot.submissions)
+  const opener = botGroupTurnOpener(snapshot, turnItemId, anchors)
+  const takeovers = turnTakeovers(
+    snapshot,
+    turnItemId,
+    rowsOfTurn(snapshot, turnItemId),
+    opener,
+    takesOver
+  )
+  return opener !== null && takeovers.length
+    ? [opener, ...takeovers.slice(0, -1).map((taken) => taken.operationId)]
+    : []
 }
 
 /** Any host send naming no sender and not a queued card: in a group seat, Orca's own continue of
@@ -197,7 +267,8 @@ export function createBotGroupJournalIndexer() {
   return (
     snapshot: GroupJournal,
     operationIds: readonly string[],
-    turnAnchors?: ReadonlyMap<string, string>
+    turnAnchors?: ReadonlyMap<string, string>,
+    takesOver?: BotGroupTakesOver
   ) => {
     const allowed = new Set(operationIds)
     for (const id of retained.keys()) {
@@ -205,7 +276,12 @@ export function createBotGroupJournalIndexer() {
         retained.delete(id)
       }
     }
-    const { itemsForOperation: read, ...lookup } = buildBotGroupJournalIndex(snapshot, turnAnchors)
+    const { itemsForOperation: read, ...lookup } = buildBotGroupJournalIndex(
+      snapshot,
+      turnAnchors,
+      indexedSubmissionOf,
+      takesOver
+    )
     const itemsForOperation = (operationId: string, workers: readonly string[] = []) => {
       const next = read(operationId, workers)
       const previous = retained.get(operationId)
@@ -226,10 +302,13 @@ export function createBotGroupJournalIndexer() {
 export function botGroupTurnItems(
   snapshot: GroupJournal,
   operationId: string,
-  workerDispatchIds: readonly string[] = []
+  workerDispatchIds: readonly string[] = [],
+  takesOver?: BotGroupTakesOver
 ): AgentJournalRenderItem[] {
-  return buildBotGroupJournalIndex(snapshot, undefined, latestSubmissionOf).itemsForOperation(
-    operationId,
-    workerDispatchIds
-  )
+  return buildBotGroupJournalIndex(
+    snapshot,
+    undefined,
+    latestSubmissionOf,
+    takesOver
+  ).itemsForOperation(operationId, workerDispatchIds)
 }

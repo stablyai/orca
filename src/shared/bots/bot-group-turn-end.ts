@@ -10,7 +10,7 @@ export type BotGroupSavedTurnStatus =
   | { workedSeconds: number; verdict?: AgentTurnOutcome }
   | { ended: true }
 
-export type BotGroupSavedTurnNoReplyKind = 'stopped' | 'no-reply'
+export type BotGroupSavedTurnNoReplyKind = 'stopped' | 'no-reply' | 'continued'
 
 /** Extract persisted end fields from a settled journal turn row. */
 export function botGroupTurnEndFields(
@@ -64,10 +64,13 @@ export function botGroupSavedTurnStatus(
 
 /** Fallback copy kind when a turn ended with `reply === null` and no loaded rows explain it. */
 export function botGroupSavedTurnNoReplyKind(
-  turn: Pick<BotGroupTurn, 'reply' | 'outcome'>
+  turn: Pick<BotGroupTurn, 'reply' | 'outcome' | 'continuedBy'>
 ): BotGroupSavedTurnNoReplyKind | null {
   if (turn.reply !== null) {
     return null
+  }
+  if (turn.continuedBy !== undefined) {
+    return 'continued'
   }
   return turn.outcome === 'cancellation' ||
     turn.outcome === 'superseded' ||

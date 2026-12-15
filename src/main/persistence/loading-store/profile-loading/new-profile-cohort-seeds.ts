@@ -60,8 +60,14 @@ export const NEW_PROFILE_WORKTREE_CARD_NOTICES = {
   worktreeCardsMinimalDisplayIntroSeen: false
 } as const satisfies Partial<PersistedState['ui']>
 
+/** Change notices a profile created after the change has nothing to be told about. */
+export const NEW_PROFILE_CHANGE_NOTICES = {
+  botFollowUpsChangeNoticeSeen: true
+} as const satisfies Partial<PersistedState['ui']>
+
 export const NEW_OFFLINE_PROFILE_NOTICES = {
   ...NEW_PROFILE_WORKTREE_CARD_NOTICES,
+  ...NEW_PROFILE_CHANGE_NOTICES,
   statusBarCompactChangeNoticeDismissed: true,
   usagePercentageDisplayChangeNoticeDismissed: true
 } as const satisfies Partial<PersistedState['ui']>
@@ -100,6 +106,7 @@ export function newProfileSeededState(): PersistedState {
     ui: {
       ...defaults.ui,
       ...NEW_PROFILE_WORKTREE_CARD_NOTICES,
+      ...NEW_PROFILE_CHANGE_NOTICES,
       ...ONE_SHOT_MIGRATION_MARKERS.ui
     }
   }

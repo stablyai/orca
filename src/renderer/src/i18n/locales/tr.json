@@ -32048,6 +32048,7 @@
       "deliveryUnconfirmed": "Teslim onaylanmadı",
       "starting": "Başlatılıyor…",
       "notStarted": "Başlatılmadı",
+      "continuedInNextMessage": "Sonraki mesajınızla devam etti",
       "needsYou": "· Sizi bekliyor",
       "stopCouldNotBeConfirmed": "Durdurma işlemi doğrulanamadı.",
       "useEachBotSNativeSessionForCommands": "Komutlar için her botun kendi oturumunu kullanın.",

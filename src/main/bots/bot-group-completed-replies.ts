@@ -11,13 +11,16 @@ import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/
 import type { AgentTurnOutcome } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
 import { isQuietBotResult, stripQuietBotMarker } from '../../shared/bot-quiet-result'
 import { botChatReads } from './bot-chat-reads'
+import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'
 import type { BotGroupRuntime } from './bot-group-runtime'
 
 /** Each finished turn's reply text, keyed by operation: saved when the turn ended, or a retired
  *  member's from its frozen rows. Only turns saved before replies were read their member's chat. */
 export async function completedGroupReplies(
   groups: BotGroupRuntime,
-  messages: readonly BotGroupMessage[]
+  messages: readonly BotGroupMessage[],
+  /** Its room, whose person posts take over turns they join; absent, none does. */
+  room?: Pick<BotGroupMessage, 'groupId' | 'threadId'>
 ): Promise<Map<string, string>> {
   const turns = messages.flatMap((message) => message.turns)
   const unsaved = Map.groupBy(
@@ -25,9 +28,15 @@ export async function completedGroupReplies(
     (turn) => turn.sessionId
   )
   const reads = botChatReads(groups.runtime)
+  const takesOver = room ? botGroupRoomTakesOver(groups, room) : undefined
   const read = new Map<string, AgentJournalRenderItem[]>()
   for (const [sessionId, sessionTurns] of unsaved) {
-    for (const [operationId, items] of await reads.turnItems(sessionId, sessionTurns)) {
+    for (const [operationId, items] of await reads.turnItems(
+      sessionId,
+      sessionTurns,
+      undefined,
+      takesOver
+    )) {
       read.set(operationId, items)
     }
   }

@@ -47,6 +47,8 @@ import { nativeChatActingTurnKeys } from '../../../src/shared/native-chat/transc
 import { projectStructuredAgentStartItem } from '../../../src/shared/native-chat/transcript/messages/structured-agent-start-projection'
 import { botCodedText } from '../../../src/shared/bots/bot-failure-copy'
 import { isQuietBotGroupWake } from '../../../src/shared/bots/bot-group-quiet-wake'
+import { botGroupTakesOverOf } from '../../../src/shared/bots/bot-group-turn-takeovers'
+import type { MobileBotGroupReaderTurn } from './use-mobile-bot-group-transcript'
 import { MobileBotGroupPeerRequestLine } from './MobileBotGroupPeerRequestLine'
 import {
   deriveMobileBotGroupTurnHeader,
@@ -91,7 +93,7 @@ export const MobileBotGroupReader = memo(function Reader({
   visible,
   connected
 }: {
-  turn: Pick<BotGroupTurn, 'sessionId' | 'agent'> & { operationIds: readonly string[] }
+  turn: MobileBotGroupReaderTurn
   client: RpcClient
   pairedHostClient?: RpcClient
   sourceIdentity?: string
@@ -113,9 +115,10 @@ export const MobileBotGroupReader = memo(function Reader({
     onSendError: onError
   })
   const indexJournal = useMemo(() => createBotGroupJournalIndexer(), [])
+  const takesOver = useMemo(() => botGroupTakesOverOf(turn.personOperationIds), [turn])
   const groupTurnItems = useMemo(
-    () => indexJournal(session.journal, turn.operationIds),
-    [indexJournal, session.journal.items, session.journal.submissions, turn.operationIds]
+    () => indexJournal(session.journal, turn.operationIds, undefined, takesOver),
+    [indexJournal, session.journal.items, session.journal.submissions, turn.operationIds, takesOver]
   )
   const { hasMore, loadingEarlier, loadEarlier, status } = session.session
   useEffect(() => {

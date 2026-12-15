@@ -7359,7 +7359,8 @@
       "moreCount_one": "另外 {{count}} 個",
       "membersHere_one": "{{names}} 在這裡。",
       "stoppedBeforeReply": "回覆前已停止",
-      "noReply": "已結束，未回覆"
+      "noReply": "已結束，未回覆",
+      "continuedInNextMessage": "已在你的下一則訊息中繼續"
     },
     "templates": {
       "title": "機器人範本",

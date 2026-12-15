@@ -55,6 +55,8 @@ export const BotGroupTurnSchema = lazyZodSchema(() =>
     outcome: z.enum(AGENT_TURN_OUTCOMES).optional().catch(undefined),
     /** How long the turn worked, in milliseconds, saved beside `reply`. */
     durationMs: z.number().finite().nonnegative().optional().catch(undefined),
+    /** The later person post that joined this turn and took its reply from there on. */
+    continuedBy: z.string().optional().catch(undefined),
     /** Its answer to another member's request: sent as mail, so its own chat shows only the call. */
     answer: z.string().optional(),
     /** The members its reply named, saved as their hand-offs were reserved: a replay wakes none. */

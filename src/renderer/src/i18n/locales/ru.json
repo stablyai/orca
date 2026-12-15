@@ -33374,6 +33374,7 @@
       "deliveryUnconfirmed": "Доставка не подтверждена",
       "starting": "Запуск…",
       "notStarted": "Не запущен",
+      "continuedInNextMessage": "Продолжено в вашем следующем сообщении",
       "renameThreadNeedsHostUpdate": "Чтобы переименовывать обсуждения, обновите Orca на {{host}}.",
       "claimWindowFailed": "Не удалось добавить эту группу в это окно.",
       "attachmentsHostUnreachable": "Не удаётся связаться с {{host}}. Проверьте, что хост в сети и подключён, и повторите попытку."

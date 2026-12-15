@@ -216,5 +216,7 @@ export function deriveMobileBotGroupTurnNoReply({
     ? t('bots.groups.stoppedBeforeReply', 'Stopped before replying')
     : noReplyKind === 'no-reply'
       ? t('bots.groups.noReply', 'Ended without a reply')
-      : null
+      : noReplyKind === 'continued'
+        ? t('bots.groups.continuedInNextMessage', 'Continued with your next message')
+        : null
 }

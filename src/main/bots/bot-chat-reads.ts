@@ -4,6 +4,7 @@ import type {
   AgentJournalSnapshot
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { indexBotGroupJournal } from '../../shared/bots/bot-group'
+import type { BotGroupTakesOver } from '../../shared/bots/bot-group-turn-takeovers'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { requireStructuredHost } from './bot-chat-session'
 import type { JournalOperationWindowAnchors } from '../native-chat/agent-session-journal/journal-domain-operation-window'
@@ -22,7 +23,8 @@ export type BotChatReads = {
   turnItems: (
     sessionId: string,
     turns: readonly { operationId: string; workerDispatchIds?: readonly string[] }[],
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    takesOver?: BotGroupTakesOver
   ) => Promise<Map<string, AgentJournalRenderItem[]>>
 }
 
@@ -57,7 +59,7 @@ export function botChatReads(runtime: OrcaRuntimeService): BotChatReads {
   }
   return {
     messagesSince: (sessionId, since) => window(sessionId, { observedSince: since }),
-    turnItems: async (sessionId, turns, signal) => {
+    turnItems: async (sessionId, turns, signal, takesOver) => {
       if (turns.length === 0) {
         return new Map()
       }
@@ -70,7 +72,9 @@ export function botChatReads(runtime: OrcaRuntimeService): BotChatReads {
             anchorsOnly: true
           },
           signal
-        )
+        ),
+        undefined,
+        takesOver
       )
       return new Map(
         turns.map((turn) => [turn.operationId, read(turn.operationId, turn.workerDispatchIds)])

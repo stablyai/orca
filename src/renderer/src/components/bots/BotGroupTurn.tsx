@@ -299,7 +299,9 @@ export const BotGroupTurn = memo(function BotGroupTurn({
       ? t('components.native-chat.subagents.stoppedBeforeReply', 'Stopped before replying')
       : noReplyKind === 'no-reply'
         ? t('components.native-chat.subagents.noReply', 'Ended without a reply')
-        : null
+        : noReplyKind === 'continued'
+          ? t('bots.groups.continuedInNextMessage', 'Continued with your next message')
+          : null
   if (quiet) {
     return null
   }
