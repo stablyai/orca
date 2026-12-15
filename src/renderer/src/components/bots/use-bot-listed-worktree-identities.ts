@@ -2,6 +2,7 @@ import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views
 import { useMemo } from 'react'
 import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { selectSidebarChildrenByParentIdentity } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import { getBotHomes, getBotListedWorktreeIdentities } from '../../../../shared/bots/bot-homes'
@@ -14,7 +15,7 @@ const EMPTY_ROWS: readonly Worktree[] = []
 
 /** The worktrees to leave out of their project list while Hide bot workspaces is on and the Bots section shows them. */
 export function useBotListedWorktreeIdentities(): ReadonlySet<string> {
-  const hideBotCreated = useAppStore((s) => s.hideBotCreatedWorkspaces)
+  const hideBotCreated = useAppStoreKey('hideBotCreatedWorkspaces')
   const botsEnabled = useBotsEnabled()
   const bots = useBots(hideBotCreated && botsEnabled)
   const folderWorkspaces = useAppStore((s) => selectFolderWorkspaces(s))

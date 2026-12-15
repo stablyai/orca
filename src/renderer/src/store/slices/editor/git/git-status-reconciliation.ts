@@ -126,6 +126,9 @@ export function areUpstreamStatusesEqual(
     prev.behind === next.behind &&
     prev.hasConfiguredPushTarget === next.hasConfiguredPushTarget &&
     prev.behindCommitsArePatchEquivalent === next.behindCommitsArePatchEquivalent &&
+    prev.hasPatchIdCollision === next.hasPatchIdCollision &&
+    prev.pushesToUpstream === next.pushesToUpstream &&
+    prev.headOid === next.headOid &&
     prev.upstreamOid === next.upstreamOid
   )
 }
