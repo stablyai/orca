@@ -1694,6 +1694,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # The release command prepares and verifies this host's Electron native modules first.
           ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
+          # Stamp build-time signing provider marker for first-launch telemetry (app_opened.signing_provider).
+          ORCA_WINDOWS_SIGNING_PROVIDER: signpath
           # Capture NSIS uninstaller in sign hook before builder embeds/deletes it, including it in inner-binary signing. Keep capture under runner.temp: all-negation files includes checkout leftovers, and retry would pack unsigned uninstaller into app.asar.
           ORCA_WIN_UNINSTALLER_EXPORT_PATH: ${{ runner.temp }}\uninstaller-signing\unsigned\orca-uninstaller.exe
 
@@ -3738,6 +3740,45 @@ jobs:
     with:
       tag: ${{ needs.cut.outputs.tag }}
     secrets: inherit
+
+  # Non-blocking async dispatch: builds an Azure-signed x64 twin installer to downloads.orca.dev/releases/<tag>/azure/
+  # (+ latest/azure/) behind windows-signing approval so SmartScreen reputation builds without touching GitHub releases,
+  # latest*.yml, stable*.yml, SignPath, or blocking/delaying the release-cut concurrency group.
+  dispatch-windows-azure-twin:
+    needs:
+      - cut
+      - publish-release
+    if: ${{ !cancelled() && needs.publish-release.result == 'success' && needs.cut.outputs.tag != '' && !contains(needs.cut.outputs.tag, '-rc.') && startsWith(needs.cut.outputs.tag, 'v') }}
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      actions: write
+    steps:
+      - name: Dispatch Windows Azure signing twin for stable desktop tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.cut.outputs.tag }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "Skipping Windows Azure twin dispatch for non-stable tag $TAG."
+            exit 0
+          fi
+          for attempt in 1 2 3; do
+            if gh workflow run release-windows-azure-twin.yml \
+              --repo "$GITHUB_REPOSITORY" \
+              --ref "$DEFAULT_BRANCH" \
+              --field "mode=release" \
+              --field "tag=$TAG" \
+              --field "update_latest=true"; then
+              echo "Dispatched Windows Azure twin build for $TAG (x64)."
+              exit 0
+            fi
+            [[ "$attempt" -eq 3 ]] || sleep "$((attempt * 5))"
+          done
+          echo "::warning::Failed to dispatch Windows Azure twin build for $TAG after 3 attempts."
 
   homebrew-bump-published-rc-draft:
     needs:

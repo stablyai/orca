@@ -8,7 +8,7 @@ export abstract class OrcaRuntimeWithOnClientDisconnected extends OrcaRuntimeWit
     inner: Map<string, { clientId: string; lastActedAt: number }>
   ): { clientId: string; lastActedAt: number } | null
   protected abstract setDriver(ptyId: string, next: RuntimeTerminalDriverState): void
-  abstract applyRemoteDesktopLayout(ptyId: string): Promise<boolean>
+  abstract applyRemoteDesktopLayout(ptyId: string, takeBack?: boolean): Promise<boolean>
   protected abstract getAutoRestoreFitMs(): number | null
 
   declare revokeTerminalFileGrantsForClient: RuntimeFileCommandSurface['revokeTerminalFileGrantsForClient']
@@ -16,10 +16,13 @@ export abstract class OrcaRuntimeWithOnClientDisconnected extends OrcaRuntimeWit
   onClientDisconnected(clientId: string): void {
     this.revokeTerminalFileGrantsForClient(clientId)
 
+    // The fallback loop below restores these in place of their cancelled timers.
+    const cancelledRestorePtyIds = new Set<string>()
     for (const [ptyId, entry] of this.pendingRestoreTimers) {
       if (entry.clientId === clientId) {
         clearTimeout(entry.timer)
         this.pendingRestoreTimers.delete(ptyId)
+        cancelledRestorePtyIds.add(ptyId)
       }
     }
 
@@ -41,7 +44,7 @@ export abstract class OrcaRuntimeWithOnClientDisconnected extends OrcaRuntimeWit
       // Indefinite hold retains phone dimensions until explicit Restore (docs/mobile-fit-hold.md).
       if (this.remoteDesktopFloor.hasViewers(ptyId)) {
         this.setDriver(ptyId, { kind: 'idle' })
-        void this.applyRemoteDesktopLayout(ptyId)
+        void this.applyRemoteDesktopLayout(ptyId, this.getAutoRestoreFitMs() != null)
         continue
       } else if (cur?.kind === 'phone' && this.getAutoRestoreFitMs() != null) {
         if (this.remoteDesktopFloor.hasHostReclaimTarget(ptyId)) {
@@ -86,7 +89,7 @@ export abstract class OrcaRuntimeWithOnClientDisconnected extends OrcaRuntimeWit
       // Why: Indefinite hold gate — see soft-leaver branch above.
       if (this.remoteDesktopFloor.hasViewers(ptyId)) {
         this.setDriver(ptyId, { kind: 'idle' })
-        void this.applyRemoteDesktopLayout(ptyId)
+        void this.applyRemoteDesktopLayout(ptyId, this.getAutoRestoreFitMs() != null)
         continue
       } else if (cur?.kind === 'phone' && this.getAutoRestoreFitMs() != null) {
         if (this.remoteDesktopFloor.hasHostReclaimTarget(ptyId)) {
@@ -134,7 +137,7 @@ export abstract class OrcaRuntimeWithOnClientDisconnected extends OrcaRuntimeWit
 
     // Older resizeForClient callers have no subscriber record; their override names the owner and lastRendererSizes holds pre-fit dimensions.
     for (const [ptyId, override] of this.terminalFitOverrides) {
-      if (override.clientId !== clientId) {
+      if (override.clientId !== clientId && !cancelledRestorePtyIds.has(ptyId)) {
         continue
       }
       if (this.mobileSubscribers.has(ptyId)) {
@@ -146,6 +149,10 @@ export abstract class OrcaRuntimeWithOnClientDisconnected extends OrcaRuntimeWit
       }
       // Legacy clients honor the same indefinite-hold preference.
       if (this.getAutoRestoreFitMs() == null) {
+        continue
+      }
+      if (this.remoteDesktopFloor.hasLayoutState(ptyId)) {
+        void this.applyRemoteDesktopLayout(ptyId)
         continue
       }
       const fallback = this.resolveDesktopRestoreTarget(ptyId)

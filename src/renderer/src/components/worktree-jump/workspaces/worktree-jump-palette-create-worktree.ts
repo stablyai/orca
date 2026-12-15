@@ -7,10 +7,7 @@ import {
   parseGitHubIssueOrPRLink,
   parseGitHubIssueOrPRNumber
 } from '../../../../../shared/github/repositories/links'
-import {
-  getLinkedWorkItemSuggestedName,
-  getLinkedWorkItemWorkspaceName
-} from '../../../../../shared/workspace/naming/workspace-name'
+import { getLinkedWorkItemWorkspaceName } from '../../../../../shared/workspace/naming/workspace-name'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
 import type { WorktreeJumpPaletteCreateWorktreeInput } from './worktree-jump-palette-create-worktree-input'
 import { lookupGitHubWorkItemForSource } from '@/lib/work-items/github/github-work-item-source-lookup'
@@ -149,9 +146,7 @@ export function createWorktreeJumpPaletteWorktreeHandler({
             ...(item.repoId ? { repoId: item.repoId } : {})
           }
           openComposer({
-            prefilledName:
-              getLinkedWorkItemWorkspaceName(linkedWorkItem)?.seedName ??
-              getLinkedWorkItemSuggestedName({ title: item.title }),
+            prefilledName: getLinkedWorkItemWorkspaceName(linkedWorkItem).seedName,
             linkedWorkItem,
             initialGitHubWorkItem: item,
             ...(preview.initialRepoId ? { initialRepoId: preview.initialRepoId } : {}),
@@ -252,9 +247,7 @@ export function createWorktreeJumpPaletteWorktreeHandler({
               ...(linkedWorkItem
                 ? {
                     linkedWorkItem,
-                    prefilledName:
-                      getLinkedWorkItemWorkspaceName(linkedWorkItem)?.seedName ??
-                      getLinkedWorkItemSuggestedName({ title: linkedWorkItem.title })
+                    prefilledName: getLinkedWorkItemWorkspaceName(linkedWorkItem).seedName
                   }
                 : { prefilledName: trimmed }),
               telemetrySource: 'command_palette'

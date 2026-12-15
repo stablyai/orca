@@ -1,11 +1,12 @@
 import React, { useCallback, useRef } from 'react'
 import { createPortal } from 'react-dom'
-import { useTranslation } from 'react-i18next'
+import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { SidebarActivityBadge, useSidebarActivitySummary } from './sidebar-activity-badge'
 import { activityThreadStatusId } from '@/components/activity/threads/activity-thread-presentation'
 import { agentListStatusNeedsYou } from '../../../../../shared/agent-status/presentation/agent-list-status'
 import { Input } from '@/components/ui/input'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { hasActivityThreadWorkspace } from '@/components/activity/thread-list/activity-thread-actions'
 import { useActivityThreadActionBindings } from '@/components/activity/thread-list/use-activity-thread-action-bindings'
@@ -46,8 +47,8 @@ export default function SidebarAgentsList({
   badgeTooltipTarget,
   ...listProps
 }: SidebarAgentsListProps): React.JSX.Element | null {
-  useTranslation()
-  const showChildAgents = useAppStore((s) => s.agentsShowChildAgents)
+  useUiLanguageRevision()
+  const showChildAgents = useAppStoreKey('agentsShowChildAgents')
   const selectedPaneKey = useAppStore((s) =>
     active && s.activeWorktreeId ? getFocusedAgentPaneKeyForWorktree(s, s.activeWorktreeId) : null
   )
@@ -108,13 +109,11 @@ function SidebarAgentsListBody({
   threads: ReturnType<typeof useAgentPaneThreads>
 }): React.JSX.Element {
   const t = useTranslate()
-  // Subscribe here because the translated search row mounts conditionally.
-  useTranslation()
-  const compactMode = useAppStore((s) => s.agentsCompactMode)
+  const compactMode = useAppStoreKey('agentsCompactMode')
   const setCompactMode = appStoreActions.setAgentsCompactMode
-  const showSearch = useAppStore((s) => s.agentsShowSearch)
+  const showSearch = useAppStoreKey('agentsShowSearch')
   const setShowSearch = appStoreActions.setAgentsShowSearch
-  const showChildAgents = useAppStore((s) => s.agentsShowChildAgents)
+  const showChildAgents = useAppStoreKey('agentsShowChildAgents')
   const setShowChildAgents = appStoreActions.setAgentsShowChildAgents
   const activityFilterInputRef = useRef<HTMLInputElement | null>(null)
 

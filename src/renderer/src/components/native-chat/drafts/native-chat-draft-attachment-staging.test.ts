@@ -6,7 +6,9 @@ import type {
 import {
   captureNativeChatStagedInput,
   hasNativeChatStagedFiles,
+  isNativeChatStagedFileInScope,
   isNativeChatStagedUploadPath,
+  moveNativeChatStagedFiles,
   noteRestoredNativeChatDraft,
   reconcileNativeChatStagedDraft,
   releaseNativeChatStagedFiles,
@@ -562,5 +564,47 @@ describe('native-chat staged remote uploads', () => {
     pending.reject(new Error('Aborted'))
     await Promise.resolve()
     expect(getNativeChatStagedUploadState(pastePath)).toBeUndefined()
+  })
+
+  it('stages restored files under the moved scope when the draft moves during restore resolution', async () => {
+    const movedScope = 'draft:moved-session'
+    const statGate = deferred<{ isDirectory: boolean; size: number }>()
+    const origStat = window.api.fs.stat
+    window.api.fs.stat = vi.fn().mockReturnValueOnce(statGate.promise)
+    uploadMocks.upload.mockImplementation(async (paths: string[]) => ({
+      uploaded: paths.map((sourcePath) => ({
+        sourcePath,
+        path: `/host/agent-session-attachments/u/${sourcePath.split('/').pop()}`
+      })),
+      skipped: [],
+      failed: []
+    }))
+    try {
+      stageNativeChatDraftFile(scope, '/tmp/live.txt')
+      noteRestoredNativeChatDraft(scope, {
+        text: '',
+        images: [{ id: 'restored-1', path: '/tmp/restored.png' }]
+      })
+      const captured = captureNativeChatStagedInput(scope, {
+        text: '@/tmp/live.txt',
+        attachments: [{ path: '/tmp/restored.png' }]
+      })
+      const preparePromise = captured.prepare(
+        { text: '@/tmp/live.txt', attachments: [{ path: '/tmp/restored.png' }] },
+        { sessionId: 'session-1', runtimeEnvironmentId: 'env-1' }
+      )
+      moveNativeChatStagedFiles(scope, movedScope)
+      statGate.resolve({ isDirectory: false, size: 128 })
+      const result = await preparePromise
+      expect(result.attachments).toEqual([
+        { path: '/host/agent-session-attachments/u/restored.png' }
+      ])
+      expect(isNativeChatStagedFileInScope(movedScope, '/tmp/restored.png')).toBe(true)
+      expect(isNativeChatStagedFileInScope(scope, '/tmp/restored.png')).toBe(false)
+      captured.release()
+      releaseNativeChatStagedFiles(movedScope)
+    } finally {
+      window.api.fs.stat = origStat
+    }
   })
 })

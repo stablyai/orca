@@ -50,7 +50,7 @@ const EVIDENCE_MAX_AGE_MS = 2 * PROCESS_TABLE_SNAPSHOT_MAX_STALENESS_MS
 
 function judgeFreshForeground(
   processName: string | null,
-  agent: TuiAgent
+  agent: TuiAgent | null
 ): LaunchedAgentForeground {
   if (processName && isLaunchedAgent(processName, agent)) {
     return 'agent'
@@ -62,10 +62,11 @@ function isLaunchShell(processName: string): boolean {
   return isShellProcess(processName.replace(/^-/, ''))
 }
 
-function isLaunchedAgent(processName: string, agent: TuiAgent): boolean {
+function isLaunchedAgent(processName: string, agent: TuiAgent | null): boolean {
   return (
-    recognizeAgentProcess(processName)?.agent === agent ||
-    isExpectedAgentProcess(processName, TUI_AGENT_CONFIG[agent].expectedProcess)
+    agent !== null &&
+    (recognizeAgentProcess(processName)?.agent === agent ||
+      isExpectedAgentProcess(processName, TUI_AGENT_CONFIG[agent].expectedProcess))
   )
 }
 
@@ -84,7 +85,7 @@ export async function readLaunchedAgentForeground(
   > | null,
   host: { remote: boolean; windows: boolean },
   ptyId: string,
-  agent: TuiAgent,
+  agent: TuiAgent | null,
   expectedIncarnationId?: string,
   exact?: ExactAgentName
 ): Promise<LaunchedAgentForeground> {
@@ -112,7 +113,8 @@ export async function readLaunchedAgentForeground(
           return 'unknown'
         }
         if (exact) {
-          exact.named = recognizeAgentProcess(observation.processName)?.agent === agent
+          exact.named =
+            agent !== null && recognizeAgentProcess(observation.processName)?.agent === agent
         }
         // Local policy has always admitted any non-shell, including user wrappers.
         if (!host.remote) {
@@ -174,7 +176,7 @@ export async function readLaunchedAgentForeground(
     }
     if (
       isLaunchShell(foreground) &&
-      !isExpectedAgentProcess(foreground, TUI_AGENT_CONFIG[agent].expectedProcess)
+      (!agent || !isExpectedAgentProcess(foreground, TUI_AGENT_CONFIG[agent].expectedProcess))
     ) {
       return 'shell'
     }
@@ -188,6 +190,7 @@ export async function readLaunchedAgentForeground(
     // Relays before same-agent dedupe call npm Codex's two rows ambiguous and name its `node` wrapper.
     return isLaunchedAgent(foreground, agent) ||
       (evidence.reason === 'ambiguous_foreground_group' &&
+        agent !== null &&
         isNodeInterpreterOfAgent(foreground, agent))
       ? 'agent'
       : 'unknown'

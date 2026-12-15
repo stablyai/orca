@@ -12,6 +12,7 @@ import { useSettingsNavigationWindowsHost } from './use-settings-navigation-wind
 import { useWindowsTerminalCapabilityOwnerKey } from '../../../runtime/hosts/capabilities/useWindowsTerminalCapabilityOwnerKey'
 import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
 import { useAppStore } from '@/store/index'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { hasDefaultWorktreeHostChoice } from '@/components/settings/general/default-worktree-host-search'
 import {
   isWorktreeCardStyleInSettings,
@@ -61,7 +62,7 @@ export function useSettingsNavigationMetadata(
   const botsEnabled = useBotsEnabled()
   const bots = useBots(botsEnabled)
   const projectHostSetupProjection = useProjectHostSetupProjection()
-  const settings = useAppStore((state) => state.settings)
+  const settings = useAppStoreKey('settings')
   const optInOnlyExperiments = optInOnlyExperimentRows ?? getOptInOnlyExperimentVisibility(settings)
   const [managedBrowserCreationEnabled, mobileEmulatorCreationEnabled] =
     useAppStoreWithHostStatuses((state, statuses) => {
@@ -84,34 +85,41 @@ export function useSettingsNavigationMetadata(
   const isWindows = isWindowsUserAgent()
   const isWebClient = isWebClientLocation()
   const isLinearConnected = useLinearProviderConnected()
-  const accountSelfDeleteAvailable = useAppStore(
-    (state) => !isWebClient && isOrcaAccountSelfDeleteAvailable(state.orcaProfileAuthStatus)
+  const accountSelfDeleteAvailable = useAppStoreKey(
+    'orcaProfileAuthStatus',
+    (orcaProfileAuthStatus) =>
+      !isWebClient && isOrcaAccountSelfDeleteAvailable(orcaProfileAuthStatus)
   )
-  const defaultWorktreeHostAvailable = useAppStore((state) =>
-    hasDefaultWorktreeHostChoice({
-      runtimeEnvironments: state.runtimeEnvironments,
-      sshTargetLabels: state.sshTargetLabels,
-      defaultWorktreeHostId: state.settings?.defaultWorktreeHostId
-    })
+  const defaultWorktreeHostAvailable = useAppStoreFields(
+    ['runtimeEnvironments', 'sshTargetLabels', 'settings'],
+    (state) =>
+      hasDefaultWorktreeHostChoice({
+        runtimeEnvironments: state.runtimeEnvironments,
+        sshTargetLabels: state.sshTargetLabels,
+        defaultWorktreeHostId: state.settings?.defaultWorktreeHostId
+      })
   )
   // Why: navigation is shared with the palette, which has no host picker.
   const runtimeTarget = defaultScopeHost(settings)
   const promptCacheTimerEnabled = settings?.promptCacheTimerEnabled === true
-  const showZcodeCliSetup = useAppStore((state) =>
+  const showZcodeCliSetup = useAppStoreKey('runtimeEnvironments', (fieldValue) =>
     isZcodeCliSetupVisible({
       isWebClient,
       pickedHost,
       defaultHost: runtimeTarget,
-      runtimeEnvironments: state.runtimeEnvironments
+      runtimeEnvironments: fieldValue
     })
   )
-  const showUpdateDelay = useAppStore((state) =>
+  const showUpdateDelay = useAppStoreFields(['settings', 'orcaProfileAuthStatus'], (state) =>
     isUpdateDelaySettingVisible(
       state.settings,
       getOrcaCloudTeamCapabilities(state.orcaProfileAuthStatus)?.teamPolicy
     )
   )
-  const showRemoteServerUpdates = useAppStore((state) => state.remoteServerUpdates.size > 0)
+  const showRemoteServerUpdates = useAppStoreKey(
+    'remoteServerUpdates',
+    (remoteServerUpdates) => remoteServerUpdates.size > 0
+  )
   const mcpServersAvailable = useMcpServersAvailable(
     isWebClient ? { kind: 'local' } : runtimeTarget,
     isWebClient ? undefined : pickedHost

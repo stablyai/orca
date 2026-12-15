@@ -7,8 +7,7 @@ import type {
 import type { StructuredAgentSessionOptimisticMessage } from '../../../../../shared/agent-session/view/structured-agent-session-message-projection'
 import { handedOffQueuedMessageIds } from '../../../../../shared/agent-session/view/structured-agent-session-draft-hand-off'
 import {
-  queuedMessageCardImages,
-  queuedMessageCardText,
+  queuedMessageCardContent,
   queuedMessageSteersIn,
   type QueuedMessageCard
 } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
@@ -26,14 +25,14 @@ import {
 import type { StructuredAgentSessionMutate } from '../session/structured/writes/use-structured-agent-session-mutate'
 
 export function sendingQueuedMessageCards(
-  entries: readonly StructuredAgentSessionPendingSend[]
+  entries: readonly StructuredAgentSessionPendingSend[],
+  chatAgent?: string
 ): QueuedMessageCard[] {
   return entries.map((entry, index) => ({
     messageId: entry.clientMessageId,
     // After every card the host holds, in send order.
     position: Number.MAX_SAFE_INTEGER - entries.length + index,
-    text: queuedMessageCardText(entry.body),
-    ...queuedMessageCardImages(entry.body),
+    ...queuedMessageCardContent(entry.body, chatAgent),
     state: 'waiting',
     hold: 'sending'
   }))
