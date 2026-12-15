@@ -1,3 +1,4 @@
+import { mainSessionFetch } from '../../../network/main-session-fetch'
 import { exchangeRelayAuthorization, type RelayAuthorization } from '../director/relay-http-client'
 import type { RelayHostCloseReason } from '../../../../shared/remote-runtime/relay/relay-host-close-reason'
 import { StaleRelayBrokerError } from './relay-session-broker-contract'
@@ -59,7 +60,7 @@ export async function renewRelayAuthorization(
   }
   // Judged at the transport, so a malformed 2xx body or a local error never counts as unanswered.
   let unanswered = false
-  const send = options.fetch ?? globalThis.fetch
+  const send = options.fetch ?? mainSessionFetch
   const observedFetch: typeof globalThis.fetch = async (input, init) => {
     try {
       const response = await send(input, init)
