@@ -4,7 +4,6 @@ import { noteUserWorkspaceSwitch } from '@/lib/workspace/activation/workspace-sw
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { cancelPendingChatOpen } from '@/lib/agent-session/open/chat-open-intent'
 import { useAppStore } from '@/store/index'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import type { TabBarItem } from './tab-bar-item-model'
 import type { TabBarProps } from '../tab-bar-props'
 import { withLayoutOwnerTabProps } from './tab-bar-layout-owner-props'
@@ -101,8 +100,9 @@ export function useTabBarItemActions(source: TabBarItemActionSource): TabBarItem
       togglePinned: (item, opts) => latest.current.togglePinned(item, opts),
       toggleViewMode: (tabId) => latest.current.toggleTabViewMode(tabId)
     }
-    return ORCA_LAYOUT_OWNER_IS_MAIN
-      ? { ...actions, ...withLayoutOwnerTabProps(actions, () => latest.current.props.worktreeId) }
-      : actions
+    return {
+      ...actions,
+      ...withLayoutOwnerTabProps(actions, () => latest.current.props.worktreeId)
+    }
   }, [])
 }

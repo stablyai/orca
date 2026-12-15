@@ -58,6 +58,7 @@ async function probe(url: string, options: BotToolDiscoveryOptions) {
     response = await send(url, {
       method: 'POST',
       redirect: 'manual',
+      credentials: 'omit',
       signal,
       headers: {
         'content-type': 'application/json',
@@ -187,7 +188,9 @@ export async function discoverBotToolAuth(
   url: string,
   options: BotToolDiscoveryOptions = {}
 ): Promise<BotToolAuthNeed> {
-  if (!isSecureOAuthEndpoint(new URL(url))) {
+  const parsed = new URL(url)
+  const secure = isSecureOAuthEndpoint(parsed)
+  if (!secure && (parsed.protocol !== 'http:' || options.clientRefusalIsUnsupported === true)) {
     return { kind: 'unsupported' }
   }
   try {
@@ -196,6 +199,13 @@ export async function discoverBotToolAuth(
       return { kind: 'unavailable' }
     }
     const open = answer.status >= 200 && answer.status < 300 && answer.mcp
+    if (!secure) {
+      return open
+        ? { kind: 'none' }
+        : answer.status === 401 || answer.status === 403
+          ? { kind: 'unsupported' }
+          : { kind: 'unavailable' }
+    }
     const clientRefusal =
       options.clientRefusalIsUnsupported === true &&
       (answer.status === 400 || answer.status === 403)

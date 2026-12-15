@@ -14,6 +14,8 @@ import {
   type HistoryCatchUpPlan
 } from '../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
 import { createHistoryCatchUpBatches } from '../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up-batches'
+import { buildAntigravityReconcileInsertMutations } from './antigravity-imported-turn-record'
+import { digestAntigravityText } from './antigravity-transcript-prompt-digests'
 import type { StructuredAgentSessionHistoryJournal } from '../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
 import type { JournalPreviewKind } from '../native-chat/agent-session-journal/journal-preview-item-projection'
 import {
@@ -21,6 +23,7 @@ import {
   type AntigravityJournalView
 } from './antigravity-transcript-journal-view'
 import {
+  antigravityRewindIsConfirmed,
   captureOptimisticJournalSnapshot,
   findRewoundTurnGroup,
   isContinuedOutsideDivider,
@@ -50,7 +53,11 @@ export type PlanAntigravityReconcileResult =
   | { kind: 'plans'; plans: HistoryCatchUpPlan[] }
   | {
       kind: 'cooldown'
-      reason: 'compact-transcript-cannot-delete' | 'journal-too-large' | 'plan-too-large'
+      reason:
+        | 'compact-transcript-cannot-delete'
+        | 'journal-too-large'
+        | 'plan-too-large'
+        | 'unconfirmed-rewind'
     }
 
 export async function planAntigravityReconcileBatches(input: {
@@ -71,6 +78,12 @@ export async function planAntigravityReconcileBatches(input: {
   if (needsDeletion && !input.isFullTranscript) {
     return { kind: 'cooldown', reason: 'compact-transcript-cannot-delete' }
   }
+  if (
+    needsDeletion &&
+    !antigravityRewindIsConfirmed(journalTurns, transcriptTurns, matchedPrefix)
+  ) {
+    return { kind: 'cooldown', reason: 'unconfirmed-rewind' }
+  }
   const plans: HistoryCatchUpPlan[] = []
   const tombstonedKeys = new Set<string>()
 
@@ -83,12 +96,9 @@ export async function planAntigravityReconcileBatches(input: {
         matchedPrefix > 0
           ? journalTurns[matchedPrefix - 1]!.endPosition
           : baseline.conversationFloorPosition
-      const keptTurnItemIds = new Set<string>()
-      for (let index = 0; index < matchedPrefix; index++) {
-        for (const turnItemId of journalTurns[index]!.turnItemIds) {
-          keptTurnItemIds.add(turnItemId)
-        }
-      }
+      const keptTurnItemIds = new Set(
+        journalTurns.slice(0, matchedPrefix).flatMap((turn) => [...turn.turnItemIds])
+      )
       const rewoundTurnIndexByTurnItemId = new Map<string, number>()
       const rewoundUserItemIds = new Set<string>()
       const rewoundTurnStarts: {
@@ -193,12 +203,9 @@ export async function planAntigravityReconcileBatches(input: {
         // Group by turn descending (newest turn first), and reverse chronologically within each turn.
         const byGroup = new Map<number, TombstoneTarget[]>()
         for (const target of toTombstone) {
-          const list = byGroup.get(target.turnGroup)
-          if (list) {
-            list.push(target)
-          } else {
-            byGroup.set(target.turnGroup, [target])
-          }
+          const list = byGroup.get(target.turnGroup) ?? []
+          list.push(target)
+          byGroup.set(target.turnGroup, list)
         }
         const tombstoneBatches = createHistoryCatchUpBatches(() => {})
         for (const group of [...byGroup.keys()].sort((a, b) => b - a)) {
@@ -239,21 +246,22 @@ export async function planAntigravityReconcileBatches(input: {
 
     // Plan group 2: append post-rewind or externally-continued transcript steps in order.
     if (matchedPrefix < transcriptTurns.length) {
-      const stepsToInsert = transcriptTurns
-        .slice(matchedPrefix)
-        .flatMap((turn) => (turn.user ? [turn.user, ...turn.assistants] : turn.assistants))
-      if (stepsToInsert.length > 0) {
+      const entriesToInsert = buildAntigravityReconcileInsertMutations(
+        input.providerSessionId,
+        transcriptTurns.slice(matchedPrefix)
+      )
+      if (entriesToInsert.length > 0) {
         const insertBatches = createHistoryCatchUpBatches(() => {})
         const hasKeptRows =
           baseline.hasRows &&
           (matchedPrefix > 0 || baseline.hasPriorConversation || baseline.contextFloorSequence > 0)
+        const legacyId = (sessionId: string, recordId: string) =>
+          ({ provider: 'legacy', agent: 'antigravity', sessionId, recordId }) as const
         if (hasKeptRows) {
-          const dividerIdentity = {
-            provider: 'legacy',
-            agent: 'antigravity',
-            sessionId: input.sessionId,
-            recordId: continuedOutsideRecordId(stepsToInsert[0]!.recordId)
-          } as const
+          const dividerIdentity = legacyId(
+            input.sessionId,
+            continuedOutsideRecordId(entriesToInsert[0]!.mutation.identity.recordId)
+          )
           const dividerKey = agentJournalItemKey(dividerIdentity)
           if (tombstonedKeys.has(dividerKey) || !(await history.reads.item(dividerKey))) {
             insertBatches.push({
@@ -265,29 +273,17 @@ export async function planAntigravityReconcileBatches(input: {
             })
           }
         }
-        for (const step of stepsToInsert) {
+        for (const { mutation, bodyDigest } of entriesToInsert) {
           check()
-          const identity = {
-            provider: 'legacy',
-            agent: 'antigravity',
-            sessionId: input.providerSessionId,
-            recordId: step.recordId
-          } as const
-          const key = agentJournalItemKey(identity)
+          const key = agentJournalItemKey(mutation.identity)
           const kept = !tombstonedKeys.has(key) ? baseline.keptStepRevisions.get(key) : undefined
-          const mutation = {
-            kind: 'item' as const,
-            identity,
-            body: step.body,
-            turnScope: AGENT_JOURNAL_THREAD_SCOPE,
-            ownerFence: 0,
-            ...(step.observedAt !== undefined ? { observedAt: step.observedAt } : {}),
-            ...(step.role === 'user' ? { echoOf: null } : {})
-          }
           if (!kept) {
             insertBatches.push(mutation)
-          } else if (kept.bodyDigest !== step.bodyDigest) {
-            insertBatches.revise(mutation, { canonicalItemId: key, revision: kept.revision })
+          } else {
+            const nextDigest = bodyDigest ?? digestAntigravityText(JSON.stringify(mutation.body))
+            if (kept.bodyDigest !== nextDigest) {
+              insertBatches.revise(mutation, { canonicalItemId: key, revision: kept.revision })
+            }
           }
           await insertBatches.pause()
         }

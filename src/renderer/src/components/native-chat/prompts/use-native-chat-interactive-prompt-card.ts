@@ -5,7 +5,7 @@ import { useNativeChatAsyncQuestions } from './use-native-chat-async-questions'
 import { useNativeChatPromptCardPresentation } from './use-native-chat-prompt-card-presentation'
 import { useEffect, useMemo, useState } from 'react'
 import { parseTerminalChoicePrompt } from '../../../../../shared/native-chat/input/native-chat-terminal-choice-prompt'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import type { AskPrompt } from '../../../../../shared/native-chat/input/questions/native-chat-ask-types'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
@@ -31,8 +31,8 @@ export function useNativeChatInteractivePromptCard({
 }): InteractivePromptCard {
   const interactivePrompt = useAgentStatus(paneKey)?.interactivePrompt ?? null
   // Read toolName only beside a prompt for parser dispatch; ordinary tool changes would rerender the whole pane.
-  const interactiveToolName = useAppStore((s) => {
-    const entry = s.agentStatusByPaneKey.get(paneKey)
+  const interactiveToolName = useAppStoreKey('agentStatusByPaneKey', (agentStatusByPaneKey) => {
+    const entry = agentStatusByPaneKey.get(paneKey)
     return entry?.interactivePrompt ? (entry.toolName ?? null) : null
   })
   const agent = useAgentStatus(paneKey)?.agentType

@@ -19,3 +19,7 @@ describe('getServeOptions json', () => {
     expect(getServeOptions(['orca', '--serve', ...flags]).json).toBe(json)
   })
 })
+
+it('rejects a whitespace-only Electron serve port', () => {
+  expect(() => getServeOptions(['--serve-port', ' '])).toThrow(/Invalid --serve-port value/)
+})

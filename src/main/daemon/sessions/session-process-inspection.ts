@@ -39,6 +39,11 @@ export abstract class SessionProcessInspection {
     return this.subprocess.rustPtyMeta !== undefined
   }
 
+  /** A Rust PTY whose shell runs in a job, so job membership can show its agent exiting. */
+  get hasRustPtyJob(): boolean {
+    return this.subprocess.rustPtyMeta?.hasJob === true
+  }
+
   /** A PTY job result of unavailable does not prove child exit. */
   terminateOwnedTree(): JobTerminationOutcome | Promise<JobTerminationOutcome> {
     return this.subprocess.terminateOwnedTree()
@@ -82,8 +87,12 @@ export abstract class SessionProcessInspection {
     return this.subprocess.shellPath
   }
 
-  confirmShellForeground(): Promise<boolean> {
-    return this.recoveryBarrier.confirmOwnerSettled()
+  /** The barrier restores 'shell' only after it proves a full-screen or mode-armed exit; a plain command leaves it revoked, so ask the host. */
+  async confirmShellForeground(): Promise<boolean> {
+    return (
+      (await this.recoveryBarrier.confirmOwnerSettled()) ||
+      ((await this.subprocess.confirmShellForeground?.('idle')) ?? false)
+    )
   }
 
   getCommandActivity(

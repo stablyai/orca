@@ -48,6 +48,12 @@ export const CURSOR_CLI_MODEL_SUFFIX = new RegExp(
   `^(-thinking)?(?:-(${CURSOR_CLI_EFFORTS.map(({ value }) => value).join('|')}))?(-fast)?$`
 )
 
+// The CLI's gpt-5.3-codex-xhigh (likewise GPT-5.2 and 5.4) is the chat's gpt-5.3-codex at
+// `extra-high`, the only spelling that model lists.
+export const CURSOR_CHAT_EFFORT_IDS: ReadonlyMap<string, string> = new Map([
+  ['xhigh', 'extra-high']
+])
+
 /** Whether an id already names a `cursor-agent models` variant rather than a chat server model. */
 function isCursorCliVariant(modelId: string): boolean {
   return [...modelId].some(
@@ -141,7 +147,7 @@ export const CURSOR_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
     }
     // The CLI spells the chat server's `extra-high` as `xhigh`.
     const effort =
-      typeof values.effort === 'string'
+      typeof values.effort === 'string' && values.effort
         ? `-${values.effort === 'extra-high' ? 'xhigh' : values.effort}`
         : ''
     const fast = values.fastMode === true ? '-fast' : ''

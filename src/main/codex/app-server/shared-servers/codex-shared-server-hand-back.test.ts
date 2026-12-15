@@ -127,7 +127,9 @@ it.skipIf(process.platform === 'win32')(
 it.skipIf(process.platform === 'win32')(
   "the pool's idle hand-back, with a reconnect failing before it settles, keeps the run",
   async () => {
-    const chat = await leaving(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }))
+    const chat = await leaving(() =>
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    )
     const handing = vi.spyOn(chat.server.keep, 'handToDaemon')
     chat.relay.channel.sink().disconnected(false)
     // Its open-work replies are lines no ack covers yet: the hand-off's flush waits on them.
@@ -151,7 +153,9 @@ it.skipIf(process.platform === 'win32')(
 it.skipIf(process.platform === 'win32')(
   "the pool's idle hand-back, refused by the daemon and then losing its relay, keeps the run",
   async () => {
-    const chat = await leaving(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }))
+    const chat = await leaving(() =>
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    )
     const handing = vi.spyOn(chat.server.keep, 'handToDaemon')
     chat.relay.channel.sink().disconnected(false)
     chat.relay.detachFails = new Error('the daemon no longer knows this relay')

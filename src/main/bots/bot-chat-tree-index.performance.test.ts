@@ -12,8 +12,12 @@ import { formatOrcaSessionAddress } from '../../shared/agent-session/identity/or
 import { chatPaneKey } from '../../shared/agent-session/view/structured-agent-session-projection'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import { settleFailedWorkerTurn } from '../runtime/orchestration/workers/turn-stops/worker-turn-failure-settlement'
 import { BotDispatchPlacement } from './bot-chat-dispatches'
+import { withBackgroundRun, withoutBackgroundRun } from './bot-background-run-history'
 import { createBotChatTreeIndex } from './bot-chat-tree-index'
+import { BotChatTreeWorkerCache } from './bot-chat-tree-worker-cache'
+import { BotLookAroundStore } from './bot-look-around-store'
 import { makeTestBot } from './bot.test-fixture'
 
 it.each([10, 100])(
@@ -83,6 +87,128 @@ it.each([10, 100])(
       expect(index.knownDispatchOwners(dispatch.id)).toBeUndefined()
     } finally {
       checks.mockRestore()
+      index.dispose()
+      db.close()
+    }
+  }
+)
+
+it.each([10, 100, 1_000])(
+  'settles with constant invalidation after %i historical failures',
+  async (count) => {
+    const db = new OrchestrationDb(':memory:')
+    const session = testOrcaSessionId('11111111-1111-4111-8111-111111111111')
+    const bots = Array.from({ length: 10 }, (_, i) => makeTestBot({ id: `bot-${i}` }))
+    const links = [
+      {
+        source: 'slack' as const,
+        externalId: 't',
+        sessionId: session,
+        agent: 'codex' as const,
+        paneKey: chatPaneKey(session),
+        createdAt: 0
+      }
+    ]
+    const index = createBotChatTreeIndex({
+      bots: () => bots,
+      records: () => null,
+      db: () => db,
+      backgroundRuns: { botOfLook: () => null, botOfTidyUp: () => null },
+      inputs: (bot) => ({
+        bot,
+        workspaceId: folderWorkspaceKey(bot.folderWorkspaceId),
+        links: bot === bots[0] ? links : [],
+        automationById: new Map(),
+        runs: []
+      }),
+      changed: () => {}
+    })
+    try {
+      const run = db.createRun({ objective: 'r', coordinatorHandle: 'c', coordinatorPaneKey: null })
+      const task = db.createTask({ runId: run.id, spec: 'diff' })
+      db.db.exec(`
+        WITH RECURSIVE h(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM h WHERE i < ${count})
+        INSERT INTO dispatch_contexts(id, task_id, run_id, creator_orca_session_id, status, last_failure)
+        SELECT 'prior_' || i, '${task.id}', '${run.id}', '${session}', 'failed', 'Prev' FROM h;
+        INSERT INTO remote_dispatches(dispatch_id, conversation_id, run_id, environment_id, task_id, status, task_settled_here)
+        SELECT 'remote_' || id, 'peer_run', run_id, 'peer', task_id, 'dispatched', 2 FROM dispatch_contexts WHERE task_id = '${task.id}';
+      `)
+      const dispatch = db.createDispatchContext({
+        taskId: task.id,
+        assigneeHandle: 'term_worker',
+        creator: { kind: 'session', orcaSessionId: session },
+        maxDepth: 10
+      })
+      const cache = new BotChatTreeWorkerCache()
+      const base = {
+        taskId: task.id,
+        runId: run.id,
+        state: 'failed' as const,
+        liveness: 'exited' as const,
+        title: 'diff',
+        agent: null,
+        host: 'local' as const,
+        worktreeId: null,
+        paneKey: null,
+        chatSessionId: null,
+        startedAt: 1,
+        settledAt: 2
+      }
+      for (const [i, bot] of bots.entries()) {
+        index.base(bot)
+        const id = `prior_${i + 1}`
+        const req = {
+          botId: bot.id,
+          source: db,
+          dispatchIds: [id],
+          settled: new Set([id]),
+          evidenceOf: () => ''
+        }
+        await cache.read(req, async () => [{ ...base, dispatchId: id }])
+      }
+      const notices: (string | null)[] = []
+      db.workerStatusListener = (id, change) => {
+        notices.push(id)
+        cache.rowChanged(id, change)
+        index.dispatchLinkChanged(id, change)
+      }
+      let deletions = 0
+      const del = Map.prototype.delete
+      const spy = vi.spyOn(Map.prototype, 'delete').mockImplementation(function (
+        this: Map<unknown, unknown>,
+        k: unknown
+      ) {
+        if (k === dispatch.id || (typeof k === 'string' && k.startsWith('prior_'))) {
+          deletions += 1
+        }
+        return del.call(this, k)
+      })
+      const apply = vi.spyOn(BotDispatchPlacement.prototype, 'apply')
+      const reqErr = { kind: 'providerResponseFailed', text: 'Disconnected', facts: {} }
+      const settled = settleFailedWorkerTurn(
+        db,
+        { kind: 'local', dispatch },
+        { from: 'term_worker', turnKey: 'turn-1', requestError: reqErr },
+        { notify: () => {} }
+      )
+      spy.mockRestore()
+      await Promise.resolve()
+      expect([settled, notices, deletions, apply.mock.calls.length]).toEqual([
+        'settled',
+        [dispatch.id],
+        1,
+        bots.length
+      ])
+      expect(apply.mock.calls.every(([, l]) => l.id === dispatch.id)).toBe(true)
+      apply.mockRestore()
+      expect(
+        index
+          .base(bots[0]!)
+          .placement.dispatches()
+          .find(({ id }) => id === dispatch.id)?.failed
+      ).toBe(true)
+    } finally {
+      vi.restoreAllMocks()
       index.dispose()
       db.close()
     }
@@ -183,6 +309,78 @@ it('adds new home sessions incrementally without re-walking historical Dispatche
     expect(walkSpy).toHaveBeenCalledTimes(1)
     expect(index.verify(bot.id).drift).toBe(false)
     await Promise.resolve()
+  } finally {
+    walkSpy.mockRestore()
+    index.dispose()
+    db.close()
+  }
+})
+
+// Perf contract (#57576, follow-up to #54727 — main-process bot chat-tree full walks): a look-around write
+// rebuilds only the bot whose home record became or stopped being a run, and any other write no bot.
+it('rebuilds only the bot whose home record became a look-around run', () => {
+  const db = new OrchestrationDb(':memory:')
+  const bots = ['bot-a', 'bot-b'].map((id) => makeTestBot({ id, folderWorkspaceId: `home-${id}` }))
+  const sessions = [
+    testOrcaSessionId('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab'),
+    testOrcaSessionId('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbc')
+  ]
+  const records = new Map<string, AgentSessionConversationView>(
+    bots.map((bot, i) => {
+      const base = agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId: sessions[i]! }))
+      const location = { ...base.location, workspaceId: folderWorkspaceKey(bot.folderWorkspaceId) }
+      return [sessions[i]!, agentSessionConversationView({ ...base, location })] as const
+    })
+  )
+  const reader = {
+    getRecord: (id: string) => records.get(id) ?? null,
+    listRecords: () => [...records.values()],
+    onRecordsChanged: () => () => {}
+  }
+  const looks = new BotLookAroundStore({ read: () => null, write: async () => {} }, (runSessions) =>
+    index.lookAroundChanged(runSessions)
+  )
+  const index = createBotChatTreeIndex({
+    bots: () => bots,
+    records: () => reader,
+    db: () => db,
+    backgroundRuns: looks,
+    inputs: (bot) => ({
+      bot,
+      workspaceId: folderWorkspaceKey(bot.folderWorkspaceId),
+      links: [],
+      automationById: new Map(),
+      runs: []
+    }),
+    changed: () => {}
+  })
+  const walkSpy = vi.spyOn(BotDispatchPlacement.prototype, 'walk')
+  try {
+    bots.forEach((bot) => expect(index.base(bot).chats.size).toBe(1))
+    walkSpy.mockClear()
+
+    // A write that marks or drops no run: here the owner saw Up next.
+    looks.update('bot-a', (state) => ({ state: { ...state, seenAt: 1 }, result: null }))
+    bots.forEach((bot) => index.base(bot))
+    expect(walkSpy).toHaveBeenCalledTimes(0)
+
+    looks.update('bot-a', (state) => ({
+      state: withBackgroundRun(state, sessions[0]!, 2, 50),
+      result: null
+    }))
+    expect(index.base(bots[1]!).chats.size).toBe(1)
+    expect(walkSpy).toHaveBeenCalledTimes(0)
+    expect(index.base(bots[0]!).chats.size).toBe(0)
+    expect(walkSpy).toHaveBeenCalledTimes(1)
+
+    // Taken back, the run's session stays a run, so its bot rebuilds nothing.
+    looks.update('bot-a', (state) => ({
+      state: withoutBackgroundRun(state, sessions[0]!),
+      result: null
+    }))
+    expect(index.base(bots[0]!).chats.size).toBe(0)
+    expect(walkSpy).toHaveBeenCalledTimes(1)
+    bots.forEach((bot) => expect(index.verify(bot.id).drift).toBe(false))
   } finally {
     walkSpy.mockRestore()
     index.dispose()

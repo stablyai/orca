@@ -202,7 +202,7 @@ export async function call(
   params: unknown,
   client?: Pick<
     RpcContext,
-    'clientId' | 'connectionId' | 'clientKind' | 'clientCapabilities' | 'signal'
+    'clientId' | 'connectionId' | 'clientKind' | 'clientCapabilities' | 'callerScope' | 'signal'
   >,
   runtimeOverrides: Record<string, unknown> = {},
   methods?: readonly RpcAnyMethodDeclaration[]

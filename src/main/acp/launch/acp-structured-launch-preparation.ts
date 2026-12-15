@@ -6,6 +6,10 @@ import {
   AgentSessionPreSpawnError,
   launchPreparationFailure
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
+import {
+  KeptProviderRelayEndedError,
+  KeptProviderRelayUnreachableError
+} from '../../provider-relay/provider-relay-kept-rebind'
 import type { StructuredAgentSessionAcquireInput } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { acpPrivateTempConnect } from './acp-private-temp'
 import type { AcpStructuredLaunch } from './acp-structured-launch-resolution'
@@ -148,6 +152,13 @@ async function applyAcpSessionStore<Launch extends StoreLaunchBase>(
 function preparationFailureFor(closedBeforeSpawn: () => void) {
   return (error: unknown): never => {
     closedBeforeSpawn()
+    // Kept-relay settlement refusals match launchRelayedAcpAgent instead of misreporting launch preparation.
+    if (
+      error instanceof KeptProviderRelayUnreachableError ||
+      error instanceof KeptProviderRelayEndedError
+    ) {
+      throw new AgentSessionPreSpawnError(error)
+    }
     // An account that can't sign in says so, as the agent itself would.
     throw error instanceof AgentSessionAcquisitionRefusal && error.reason === 'notSignedIn'
       ? error

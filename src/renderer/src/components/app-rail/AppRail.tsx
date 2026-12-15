@@ -10,6 +10,7 @@ import {
   Smartphone
 } from 'lucide-react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { useHelpMenuController } from '@/components/sidebar/chrome/help-menu-controller'
 import { useSetupGuideProgressSnapshot } from '@/components/setup-guide/setup-guide-progress-snapshot'
@@ -66,8 +67,10 @@ export function AppRail({
   const railListState = useAppStore(selectRailListState)
   const { workspacesActive, activityActive, listShowsWorkspaces, activityInbox } =
     decodeRailListState(railListState)
-  const settingsActive = useAppStore((s) => s.activeView === 'settings')
-  const workspaceBoardAvailable = useAppStore((s) => isWorkspaceBoardAvailable(s.settings))
+  const settingsActive = useAppStoreKey('activeView', (activeView) => activeView === 'settings')
+  const workspaceBoardAvailable = useAppStoreKey('settings', (settings) =>
+    isWorkspaceBoardAvailable(settings)
+  )
   const autoHide = useAppStore(selectAppRailAutoHide)
   const shownDestinationsKey = useAppStore(selectShownRailDestinationsKey)
   const currentDestination = useAppStore(selectCurrentRailDestination)
@@ -330,7 +333,13 @@ export function AppRail({
   }
 
   return (
-    <AppRailFrame autoHide={autoHide} label={navigationLabel} style={style}>
+    // The list and the Settings nav share the rail's color, so only they need its divider.
+    <AppRailFrame
+      autoHide={autoHide}
+      divider={listVisible || settingsActive}
+      label={navigationLabel}
+      style={style}
+    >
       {/* Why pb-1: the account button lines up with the list footer icons and its focus ring stays unclipped. */}
       <div
         ref={attachToolbar}

@@ -16,6 +16,7 @@ import type { BotActivityRead } from '../../../shared/bots/bot-activity-schema'
 import { readBotShareActivity } from './bot-share-activity'
 import type { ConnectorLinearState } from '../../../shared/connector-bot-linear-contract'
 import type { ConnectorGitHubState } from '../../../shared/connector-bot-github-contract'
+import type { ConnectorDiscordState } from '../../../shared/connector-bot-discord-contract'
 import type { GoogleStatusView } from '../../../shared/google/google-connect-types'
 import type { ConnectorBotSlackStateResponse } from '../../../shared/connector-bot-slack-contract'
 import type { ComposioConnections, ComposioStatus } from '../../../shared/composio/composio-apps'
@@ -23,6 +24,7 @@ import {
   botShareComposioConnections,
   botShareComposioStatus,
   botShareSlackState,
+  botShareDiscordState,
   botShareGitHubState,
   botShareGoogleStatus,
   botShareLinearState,
@@ -49,6 +51,7 @@ export type BotShareScopedView = EveryScopedMethod<{
   /** The host account's Linear and GitHub links, without install links or other agents' ids. */
   'bots.linear.state': (state: ConnectorLinearState) => ConnectorLinearState
   'bots.github.state': (state: ConnectorGitHubState) => ConnectorGitHubState
+  'bots.discord.state': (state: ConnectorDiscordState) => ConnectorDiscordState
   /** Read as the shared bot reads it (its own accounts), without the app's key; `view` strips the rest. */
   'google.status': { bot: Bot | null; view: (view: GoogleStatusView) => GoogleStatusView }
   /** By bot: the teammate's own Activity, built from their chats alone. */
@@ -98,6 +101,7 @@ export function botShareScopedView(
     'status.get': botShareStatus,
     'bots.linear.state': (state) => botShareLinearState(state, scope.botId),
     'bots.github.state': (state) => botShareGitHubState(state, scope.botId),
+    'bots.discord.state': (state) => botShareDiscordState(state, scope.botId),
     'google.status': sharedGoogleStatus(runtime.bots.list(), scope.botId),
     'bots.activity': () => readBotShareActivity(runtime, scope),
     'bots.slack.state': botShareSlackState,

@@ -119,7 +119,7 @@ export function TabBarQuickCommandsMenu({
         <TooltipTrigger asChild>
           <button
             type="button"
-            onClick={() => mostRecent && runAndClose(mostRecent)}
+            onClick={() => mostRecent && onRunCommand(mostRecent)}
             disabled={!mostRecent}
             className={cn(innerButtonBase, 'gap-1.5 rounded-l-md rounded-r-none px-1.5')}
             aria-label={

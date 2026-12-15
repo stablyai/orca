@@ -3,11 +3,13 @@ import {
   buildNewTabAgentMenuRows,
   type NewTabAgentMenuRow
 } from '../agent-launch/picker/agent-launch-picker-rows'
+import type { TuiAgent } from '../agent-launch/catalog/tui-agent'
 import {
   botAgentChoices,
   botHomeOffers,
   botAgentsNotRunnable,
   botNewChatAgents,
+  hostNewChatAgents,
   newBotAgent,
   readyBotDefaultAgent,
   type BotAgentMenuModel
@@ -16,10 +18,18 @@ import {
 const settled = (
   rows: NewTabAgentMenuRow[],
   detectedIds: string[] | null = rows.map((row) => row.agent)
-): BotAgentMenuModel => ({ state: 'settled', rows, detection: { detectedIds } })
+): Extract<BotAgentMenuModel, { state: 'settled' }> => ({
+  state: 'settled',
+  rows,
+  detection: { detectedIds }
+})
 
 describe('botNewChatAgents', () => {
-  it('lists only the agents enabled here, the bot’s own first', () => {
+  it('lists nothing while the menu is still learning the host', () => {
+    expect(botNewChatAgents({ agent: 'claude' }, { state: 'loading' })).toEqual([])
+  })
+
+  it('lists the agents that start here as the + menu does, the bot’s own first', () => {
     const model = settled(
       [
         { kind: 'chat', agent: 'claude' },
@@ -31,10 +41,57 @@ describe('botNewChatAgents', () => {
       ],
       ['claude', 'gemini', 'cursor']
     )
+    // Cursor's chat can't start here, so like the + menu it waits for a search.
     expect(botNewChatAgents({ agent: 'gemini' }, model)).toEqual([
+      { agent: 'gemini' },
+      { agent: 'claude' }
+    ])
+    expect(botNewChatAgents({ agent: 'gemini' }, model, true)).toEqual([
       { agent: 'gemini' },
       { agent: 'claude' },
       { agent: 'cursor', unavailable: 'not-on-host' }
+    ])
+  })
+
+  it('lists every agent when none starts a side chat, and never offers one that can’t', () => {
+    const noneStarts = settled([
+      { kind: 'chat-unavailable', agent: 'copilot', reason: 'too-old' },
+      { kind: 'cli', agent: 'copilot' },
+      { kind: 'chat-unavailable', agent: 'claude', reason: 'windows' },
+      { kind: 'cli', agent: 'claude' }
+    ])
+    expect(botNewChatAgents({ agent: 'claude' }, noneStarts)).toEqual([
+      { agent: 'claude', unavailable: 'windows' },
+      { agent: 'copilot', unavailable: 'too-old' }
+    ])
+    // The bot's own agent alone, still never startable: a CLI with no chat, or one to install first.
+    expect(botNewChatAgents({ agent: 'pi' }, settled([{ kind: 'cli', agent: 'pi' }]))).toEqual([
+      { agent: 'pi', unavailable: 'not-on-host' }
+    ])
+    const installFirst = settled([{ kind: 'chat', agent: 'claude', setup: true }], [])
+    expect(botNewChatAgents({ agent: 'claude' }, installFirst, true)).toEqual([
+      { agent: 'claude', unavailable: 'not-installed' }
+    ])
+  })
+
+  it('keeps a CLI too old for chat listed, disabled, and never an agent with no chat', () => {
+    const model = settled([
+      { kind: 'chat', agent: 'claude' },
+      { kind: 'chat-unavailable', agent: 'copilot', reason: 'too-old' },
+      { kind: 'cli', agent: 'copilot' },
+      { kind: 'chat-unavailable', agent: 'cursor', reason: 'not-on-host' },
+      { kind: 'cli', agent: 'cursor' },
+      // An installed CLI with no chat at all: a bot can't run it.
+      { kind: 'cli', agent: 'pi' }
+    ])
+    expect(botNewChatAgents({ agent: 'claude' }, model)).toEqual([
+      { agent: 'claude' },
+      { agent: 'copilot', unavailable: 'too-old' }
+    ])
+    expect(hostNewChatAgents(model)).toEqual([
+      { agent: 'claude' },
+      { agent: 'cursor', unavailable: 'not-on-host' },
+      { agent: 'copilot', unavailable: 'too-old' }
     ])
   })
 
@@ -68,6 +125,7 @@ it('offers its owner every workspace tab, and this computer’s agents', () => {
   const here = settled([{ kind: 'chat', agent: 'claude' }])
   expect(botHomeOffers({ agent: 'claude' }, here, null)).toEqual({
     agents: [{ agent: 'claude' }],
+    searchAgents: [{ agent: 'claude' }],
     workspaceTabs: 'all'
   })
 })
@@ -78,6 +136,7 @@ it('offers a shared agent its owner’s agents, its own first, and a teammate’
   const ownerAgents = [{ agent: 'claude' as const }, { agent: 'codex' as const }]
   expect(botHomeOffers({ agent: 'codex' }, here, { ownerAgents })).toEqual({
     agents: [{ agent: 'codex' }, { agent: 'claude' }],
+    searchAgents: [{ agent: 'codex' }, { agent: 'claude' }],
     workspaceTabs: 'teammate'
   })
   // Until the owner's computer answers, the agent's own.
@@ -121,6 +180,31 @@ describe('readyBotDefaultAgent', () => {
     expect(newBotAgent(botAgentChoices(ready), readyBotDefaultAgent(ready, 'codex'))).toBe('codex')
     // Antigravity is listed before Grok, but a new bot without a ready default still gets Grok.
     expect(newBotAgent(['antigravity', 'grok'], undefined)).toBe('grok')
+  })
+
+  it('picks an installed agent over higher-priority ones New bot only offers to install', () => {
+    const menu = (detectedOnHost: TuiAgent[]): BotAgentMenuModel =>
+      settled(
+        buildNewTabAgentMenuRows({
+          settings: { agentDefaultSurface: 'chat' },
+          detectedOnHost,
+          chatAgents: ['claude', 'codex', 'antigravity'],
+          hostChatAnswer: () => 'yes',
+          chatProgram: (agent) => (detectedOnHost.includes(agent) ? 'available' : 'missing'),
+          offerAgentSetup: true,
+          hostPlatform: 'darwin'
+        }),
+        detectedOnHost
+      )
+    const agyOnly = menu(['antigravity'])
+    const choices = botAgentChoices(agyOnly)
+    expect(choices).toEqual(['claude', 'codex', 'antigravity'])
+    for (const hostDefault of [undefined, 'claude', 'antigravity']) {
+      expect(newBotAgent(choices, readyBotDefaultAgent(agyOnly, hostDefault))).toBe('antigravity')
+    }
+    // With nothing installed, the install-first offers are all there is.
+    const none = menu([])
+    expect(newBotAgent(botAgentChoices(none), readyBotDefaultAgent(none, undefined))).toBe('claude')
   })
 })
 

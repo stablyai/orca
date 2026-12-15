@@ -127,16 +127,19 @@ function cacheEntryMatchesHost(response: CopilotUserResponse, expectedHost: stri
   return apiHost === expectedHost || apiHost.endsWith(`.${expectedHost}`)
 }
 
+/** Reads one candidate file's text; null when it is absent or unreadable. */
+export type CopilotCliTextReader = (path: string) => Promise<string | null>
+
+const readHostText: CopilotCliTextReader = (path) => readFile(path, 'utf8').catch(() => null)
+
 /** Read only the non-secret logged-in user metadata from Copilot CLI's config.json. */
 export async function readCopilotCliLogin(
   configPaths: string | readonly string[] = resolveCopilotConfigPaths()
 ): Promise<CopilotCliLogin | null> {
   const candidates = typeof configPaths === 'string' ? [configPaths] : configPaths
   for (const configPath of candidates) {
-    let raw: string
-    try {
-      raw = await readFile(configPath, 'utf8')
-    } catch {
+    const raw = await readHostText(configPath)
+    if (raw === null) {
       continue
     }
     const parsed = copilotConfigSchema.safeParse(parseJsoncRecord(raw))
@@ -164,6 +167,7 @@ export async function readCopilotCliUserCache(
     expectedHost?: string | null
     cachePaths?: readonly string[]
     nowMs?: number
+    readText?: CopilotCliTextReader
   } = {}
 ): Promise<CopilotCliCacheReading | null> {
   const targetLogin = expectedLogin?.trim().toLowerCase() ?? null
@@ -172,11 +176,10 @@ export async function readCopilotCliUserCache(
   const nowMs = options.nowMs ?? Date.now()
   let newest: CopilotCliCacheReading | null = null
   const seenLogins = new Set<string>()
+  const readText = options.readText ?? readHostText
   for (const cachePath of cachePaths) {
-    let raw: string
-    try {
-      raw = await readFile(cachePath, 'utf8')
-    } catch {
+    const raw = await readText(cachePath)
+    if (raw === null) {
       continue
     }
     const parsed = copilotUserCacheFileSchema.safeParse(parseJsoncRecord(raw))

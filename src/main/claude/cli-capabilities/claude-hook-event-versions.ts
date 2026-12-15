@@ -42,6 +42,10 @@ const CLAUDE_ASYNC_PROMPT_HOOK_FIRST_VERSION = '2.1.280'
 // Earlier CLIs hold interrupts, messages and model switches behind a context usage check.
 const CLAUDE_UNQUEUED_CONTEXT_CHECK_FIRST_VERSION = '2.1.304'
 
+// A `next` message sent during compaction joins the first request after it; 2.1.337 (no 2.1.338
+// shipped) holds it until that step's tools finish.
+const CLAUDE_NEXT_JOINS_COMPACTED_REQUEST_FIRST_VERSION = '2.1.339'
+
 // Unknown versions get the core lifecycle/statusLine floor until a probe resolves their actual version.
 export const UNRESOLVED_CLAUDE_VERSION = CLAUDE_STATUS_LINE_FIRST_VERSION
 
@@ -101,6 +105,11 @@ export function claudeRunsAsyncPromptHook(version: string | null | undefined): b
 // Unknown versions never ask mid-turn, since an older CLI would queue the person's input behind it.
 export function claudeChecksContextWithoutQueueing(version: string | null | undefined): boolean {
   return claudeVersionReaches(version, CLAUDE_UNQUEUED_CONTEXT_CHECK_FIRST_VERSION)
+}
+
+// Unknown versions steer with `now`, which reaches the model before any further tool step.
+export function claudeNextJoinsCompactedRequest(version: string | null | undefined): boolean {
+  return claudeVersionReaches(version, CLAUDE_NEXT_JOINS_COMPACTED_REQUEST_FIRST_VERSION)
 }
 
 /** Probe with the launch cwd and env so version-manager shims select the same CLI. */

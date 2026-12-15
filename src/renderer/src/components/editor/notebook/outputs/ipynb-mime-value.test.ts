@@ -28,3 +28,10 @@ it('shows a string JSON value as its text', () => {
   expect(ipynbOutputItemText('application/vnd.holoviews_load.v0+json', script)).toBe(script)
   expect(ipynbOutputItemText('application/json', '')).toBe('')
 })
+
+it('guards ipynbMimeValueText against deeply nested objects without throwing or quadratic blowup', () => {
+  const deep: unknown = JSON.parse(`${'{"a":'.repeat(2000)}1${'}'.repeat(2000)}`)
+  expect(ipynbMimeValueText(deep)).toBe(JSON.stringify(deep))
+  const tooDeep: unknown = JSON.parse(`${'{"a":'.repeat(100_000)}1${'}'.repeat(100_000)}`)
+  expect(ipynbMimeValueText(tooDeep)).toBe('')
+})

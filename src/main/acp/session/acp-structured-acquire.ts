@@ -30,6 +30,7 @@ import {
   reportAcpReadySessionUpdate,
   routeAcpSessionEvent
 } from '../timeline/acp-session-event-routing'
+import { AcpSessionTitleTracker } from '../timeline/acp-session-title'
 import type { AcpStructuredSessionAdapterDeps } from './acp-structured-session-adapter-deps'
 import type { AcpStructuredTurnsDeps } from '../turns/acp-turn-dispatch-contract'
 import { createStructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
@@ -84,6 +85,7 @@ export async function acquireAcpStructuredSession(input: {
   // Use a slot so closure writes do not conflict with control-flow narrowing.
   const slot = new AcpSessionLaneSlot()
   const options = new AcpStructuredOptions(spec.dialect)
+  const titleTracker = new AcpSessionTitleTracker()
   const prompts = new AcpStructuredPrompts(
     () => slot.lane,
     () => childState.isAcpReadySession(session) && session.turns?.acceptsRequests === true
@@ -120,26 +122,50 @@ export async function acquireAcpStructuredSession(input: {
     whenLane(() => {
       const update = event.kind === 'known' ? event.notification : event.raw
       relayed?.turns.observeSessionUpdate(update)
+      let steeringChanged = false
       if (slot.lane) {
         if (slot.reattaching) {
           slot.history?.keep('session/update', update)
         }
-        routeAcpSessionEvent({ lane: slot.lane, options }, event, now(), slot.reattaching)
+        steeringChanged = routeAcpSessionEvent(
+          { lane: slot.lane, options },
+          event,
+          now(),
+          slot.reattaching
+        )
         if (event.kind === 'known') {
           const isReplay =
             acpNotificationEnvelopeSchema.safeParse(event.notification).data?._meta?.isReplay ===
             true
           slot.observeChildUpdate(event.notification.update, isReplay)
+          const providerSessionId = slot.lane.translator.providerSessionId
+          if (!session?.ended && event.notification.sessionId === providerSessionId) {
+            titleTracker.observeUpdate({
+              sessionId,
+              providerSessionId,
+              update: event.notification.update,
+              live: childState.isAcpReadySession(session) && !slot.reattaching && !isReplay,
+              resumed: session?.resumed === true,
+              requestedRename: session?.turns?.requestedRename(options.readCommands()) ?? null,
+              providerTitle: deps.providerTitle,
+              onTitleChanged: deps.onTitleChanged
+            })
+          }
         }
         if (
           event.kind === 'known' &&
           event.notification.update.sessionUpdate === 'available_commands_update'
         ) {
-          events?.publish()
+          events?.publish({ activity: false })
         }
       }
       if (childState.isAcpReadySession(session) && !session.ended && event.kind === 'known') {
-        reportAcpReadySessionUpdate(session, event.notification.update, deps.onEvent)
+        reportAcpReadySessionUpdate(
+          session,
+          event.notification.update,
+          deps.onEvent,
+          steeringChanged
+        )
       }
     })
   )
@@ -164,6 +190,11 @@ export async function acquireAcpStructuredSession(input: {
         ? { requestGeneration: `relay:${relayed?.child.relayId ?? connection.relayId}` }
         : {}),
       onAgentTurnEnded: relayed?.turns.agentTurnEnded ?? connection.onAgentTurnEnded,
+      onSessionLost: (error) => {
+        if (session && !childState.acpKeepsSessionAfterLoss(session, error)) {
+          input.onConnectionLost(session, error)
+        }
+      },
       providerSessionId,
       dialect: spec.dialect,
       now,
@@ -209,6 +240,9 @@ export async function acquireAcpStructuredSession(input: {
     acquisitionGeneration: generation,
     spec,
     cwd: launch.cwd,
+    ...(spawnedLaunch.visualsScratchFolder
+      ? { visualsScratchFolder: spawnedLaunch.visualsScratchFolder }
+      : {}),
     ...launchPermission,
     connection,
     lane: null,
@@ -221,10 +255,11 @@ export async function acquireAcpStructuredSession(input: {
     ended: false,
     exitObservedAt: null,
     releaseSpawnWindow,
-    open: (signal) =>
+    open: (signal, openOptions) =>
       initializeAcpStructuredSession({
         acquire: run,
         signal,
+        allowAutoFallback: openOptions?.allowAutoFallback,
         deps,
         generation,
         launch: spawnedLaunch,
@@ -265,6 +300,9 @@ export async function acquireAcpStructuredSession(input: {
     acquisition: {
       process,
       acquisitionGeneration: generation,
+      ...(spec.account.recordsLaunchHome && spawnedLaunch.accountHome
+        ? { accountHome: spawnedLaunch.accountHome }
+        : {}),
       // The chat keeps the home this launch moved it to.
       ...(spawnedLaunch.launchedAccountHome
         ? { movedAccountHome: spawnedLaunch.launchedAccountHome }

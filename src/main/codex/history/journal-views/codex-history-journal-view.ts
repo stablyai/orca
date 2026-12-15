@@ -79,6 +79,7 @@ export async function readCodexHistoryJournalView(
     const assistants = new Set<string>()
     /** Running tool rows' turn rows (a command's own key names its item, its scope its turn). */
     const openScopes = new Set<string>()
+    const refreshTurns = new Set<string>()
     const turnOfRow = new Map<string, string>()
     let latest: string | null = null
     let latestPosition: AgentJournalPosition | null = null
@@ -139,11 +140,16 @@ export async function readCodexHistoryJournalView(
           if (helper ? attribution.agentId !== threadId : !isRootAgentJournalItem(attribution)) {
             return
           }
-          if (helper && body.kind === 'tool-call' && body.state === 'running') {
+          const needsRefresh =
+            (body.kind === 'tool-call' && body.state === 'running') ||
+            (body.kind === 'status' &&
+              body.providerFrame?.provider === 'codex' &&
+              body.providerFrame.kind === 'item:dynamicToolCall')
+          if (helper && needsRefresh) {
             helperRunning.push(agentJournalItemPosition(item))
           }
           const scope = attribution.turnScope
-          if (body.kind === 'tool-call' && body.state === 'running' && scope?.kind === 'turn') {
+          if (needsRefresh && scope?.kind === 'turn') {
             openScopes.add(scope.turnItemId)
           }
           if (
@@ -159,6 +165,9 @@ export async function readCodexHistoryJournalView(
           }
           const turnId = codexTurnIdOfRow(itemId, body, threadId)
           if (turnId) {
+            if (needsRefresh) {
+              refreshTurns.add(turnId)
+            }
             if (body.kind === 'message' && body.role === 'assistant') {
               assistants.add(turnId)
             }
@@ -238,7 +247,10 @@ export async function readCodexHistoryJournalView(
       known,
       terminal: lifecycles,
       assistants,
-      openTools: new Set([...openScopes].flatMap((row) => turnOfRow.get(row) ?? [])),
+      openTools: new Set([
+        ...refreshTurns,
+        ...[...openScopes].flatMap((row) => turnOfRow.get(row) ?? [])
+      ]),
       latest,
       latestPosition,
       hasRows,

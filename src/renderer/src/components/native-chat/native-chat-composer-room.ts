@@ -251,6 +251,19 @@ export function useNativeChatComposerMentions(
   )
   const allNotices = useMemo(() => (notice ? [...notices, notice] : notices), [notices, notice])
 
+  const sendHeldReason = useMemo(() => {
+    const held = chosen.held
+    if (!held) {
+      return undefined
+    }
+    if (held.pick.state === 'unavailable') {
+      return typeof held.pick.why === 'string' && held.pick.why.trim() !== ''
+        ? held.pick.why
+        : t('components.native-chat.composer.mentionUnavailable', "Can't send to this chat")
+    }
+    return t('components.native-chat.composer.mentionChecking', "Checking the bot's chat…")
+  }, [chosen.held, t])
+
   return {
     autocomplete,
     notices: allNotices,
@@ -265,6 +278,10 @@ export function useNativeChatComposerMentions(
     handleKey,
     /** A picked chat Send can't carry yet: still being checked, or unavailable. */
     sendHeld: chosen.held !== null,
+    /** Hover reason when a picked bot chat holds Send. */
+    sendHeldReason,
+    sendHold: { mentionHold: chosen.held !== null, mentionHoldReason: sendHeldReason },
+    submitHold: { held: chosen.held !== null, heldReason: sendHeldReason },
     chooser: chosen.chooser
   }
 }

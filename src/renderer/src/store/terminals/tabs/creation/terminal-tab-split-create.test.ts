@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import type {
   PublishedTab,
   PublishedWorkspaceLayout
@@ -144,7 +143,7 @@ function readWindowTabCreateParams(params: Record<string, unknown>): {
   return { tabId, leafId, groupId: windowTabCreate.groupId, split: windowTabCreate.split }
 }
 
-describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('split-with-new-terminal main-first', () => {
+describe('split-with-new-terminal main-first', () => {
   let sync: ReturnType<typeof openWorkspaceLayoutFrameSync> | null = null
 
   beforeEach(() => {

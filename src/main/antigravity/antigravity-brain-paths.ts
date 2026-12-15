@@ -21,20 +21,21 @@ export type FileTail = {
 }
 
 function readGoFlag(args: readonly string[], names: readonly string[]): string | undefined {
+  let value: string | undefined
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index]
     for (const name of names) {
       if (arg === name) {
         const next = args[index + 1]
         if (next !== undefined && !next.startsWith('-')) {
-          return next
+          value = next
         }
       } else if (arg.startsWith(`${name}=`)) {
-        return arg.slice(name.length + 1)
+        value = arg.slice(name.length + 1)
       }
     }
   }
-  return undefined
+  return value
 }
 
 /** Resolve the `brain/` folder that a launched `agy acp` process writes conversations to. */

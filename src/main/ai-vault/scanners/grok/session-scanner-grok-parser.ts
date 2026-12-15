@@ -6,7 +6,7 @@ import {
   openTranscriptReadStream,
   wslGatedReadFile
 } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
-import { WslTranscriptFsError } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-error'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { dirname } from 'node:path'
 import { createInterface } from 'node:readline'
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
@@ -126,11 +126,8 @@ async function consumeGrokChatHistory(
     }
   } catch (error) {
     throwIfAiVaultScanCancelled(signal)
-    // Summary-only sessions can list; WSL refusal must propagate so incomplete history is not cached as current.
-    if (
-      error instanceof WslTranscriptFsError ||
-      (error instanceof Error && error.name === 'AbortError')
-    ) {
+    // Only a missing transcript lists summary-only; other failures propagate so the cache retries.
+    if (!isDefinitiveAbsence(error)) {
       throw error
     }
   } finally {

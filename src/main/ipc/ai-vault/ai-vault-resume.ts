@@ -1,6 +1,5 @@
 import { AiVaultPrepareSessionResumeParams } from '../../../shared/rpc-contract/ai-vault/ai-vault-params'
 import { prepareStructuredChatCliFork } from '../../ai-vault/structured-sessions/structured-chat-cli-fork'
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type {
   AiVaultPrepareSessionResumeRequest,
@@ -12,6 +11,7 @@ import {
   parseExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { prepareAntigravitySlotTerminalResume } from '../../ai-vault/deletion/host-session-delete'
 import { assertLegacyAiVaultResumeAllowed } from '../../ai-vault/structured-sessions/structured-session-ownership'
 import { tryEnsureStructuredAgentSessionHostForResume } from '../../runtime/agent-session/installation/structured-agent-session-host-refusal'
 import { copyStructuredChatConversation } from '../../ai-vault/structured-sessions/structured-chat-conversation-copy'
@@ -21,7 +21,9 @@ import { prepareAiVaultSessionHandoff } from './ai-vault-handoff'
 import type { AiVaultSessionHandoffArgs } from '../../../shared/ai-vault/contracts/ai-vault-session-handoff'
 
 export type AiVaultResumeHandlerOptions = {
+  getUserDataPath?: () => string
   ensureStructuredSessionOwnership?: () => Promise<void>
+  invalidateMultiHostListCache?: () => void
   prepareSessionResume?: AiVaultSessionResumePreparation
   prepareRuntimeSessionResume?: (
     environmentId: string,
@@ -31,13 +33,18 @@ export type AiVaultResumeHandlerOptions = {
 
 export function registerAiVaultResumeHandler(
   options: AiVaultResumeHandlerOptions,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar,
+  invalidateMultiHostListCache?: () => void
 ): void {
+  const wired = {
+    ...options,
+    ...(invalidateMultiHostListCache ? { invalidateMultiHostListCache } : {})
+  }
   ipc.handle('aiVault:prepareSessionResume', (_event, args: AiVaultPrepareSessionResumeRequest) =>
-    prepareAiVaultSessionResume(args, options)
+    prepareAiVaultSessionResume(args, wired)
   )
   ipc.handle('aiVault:prepareSessionHandoff', (_event, args: AiVaultSessionHandoffArgs) =>
-    prepareAiVaultSessionHandoff(args)
+    prepareAiVaultSessionHandoff(args, wired.getUserDataPath)
   )
 }
 
@@ -50,7 +57,11 @@ export async function prepareAiVaultSessionResume(
     if (!options.prepareRuntimeSessionResume || isUnresolvedOwnerHostId(executionHost.id)) {
       throw new Error('The session host is unavailable. Reconnect it and retry resume.')
     }
-    return options.prepareRuntimeSessionResume(executionHost.environmentId, args)
+    const result = await options.prepareRuntimeSessionResume(executionHost.environmentId, args)
+    if (!('sourceChat' in args) && args.agent === 'antigravity' && !args.fork) {
+      options.invalidateMultiHostListCache?.()
+    }
+    return result
   }
   if ('sourceChat' in args) {
     const parsed = AiVaultPrepareSessionResumeParams.parse(args)
@@ -80,8 +91,10 @@ export async function prepareAiVaultSessionResume(
     }
     assertLegacyAiVaultResumeAllowed(args)
   }
-  return (
-    (await copyStructuredChatConversation(args)) ??
-    options.prepareSessionResume?.(args) ?? { useRealCodexHome: false }
-  )
+  const copied = await copyStructuredChatConversation(args)
+  if (copied) {
+    return copied
+  }
+  await prepareAntigravitySlotTerminalResume(args, options.getUserDataPath?.())
+  return options.prepareSessionResume?.(args) ?? { useRealCodexHome: false }
 }

@@ -50,7 +50,9 @@ export type ScriptedRelay = {
   /** Methods the responder was asked, in order. */
   requests: string[]
   /** A promise here delays the reply to that request until it settles. */
-  replyAfter: ((method: string) => Promise<void> | undefined) | null
+  replyAfter:
+    | ((method: string) => Promise<void | { code: number; message: string }> | undefined)
+    | null
   /** Set: the daemon refuses the hand-off request (the stream drop detaches it anyway). */
   detachFails: Error | null
 }
@@ -82,8 +84,10 @@ function answer(relay: ScriptedRelay, line: string): void {
   relay.requests.push(request.method)
   const after = relay.replyAfter?.(request.method)
   const reply = (result: unknown) => {
-    const send = () =>
-      relay.channel.emit(JSON.stringify({ jsonrpc: '2.0', id: request.id, result }))
+    const send = (error?: void | { code: number; message: string }) =>
+      relay.channel.emit(
+        JSON.stringify({ jsonrpc: '2.0', id: request.id, ...(error ? { error } : { result }) })
+      )
     if (after) {
       void after.then(send)
     } else {
@@ -235,6 +239,8 @@ export async function leavingChat(
     bStays?: boolean
     /** The daemon start the run is placed under. */
     runDaemon?: AgentSessionRunDaemon
+    /** Process identity for the shared server (defaults to the rig's synthetic pid). */
+    acquiredProcess?: { pid: number; processStartTimeMs: number | null }
     beforeBLeaves?: () => void
   } = {}
 ) {
@@ -266,7 +272,9 @@ export async function leavingChat(
   // The record is the host's, made outside the route: its attach must not look for kept agents.
   const route = providerRelayRoute()
   installProviderRelayRoute(null)
-  const rig = await createQueuedMessageTestRig()
+  const rig = await createQueuedMessageTestRig(
+    options.acquiredProcess ? { acquiredProcess: options.acquiredProcess } : {}
+  )
   installProviderRelayRoute(route)
   // Chat B has no record here; its own part's end is proven and none of these tests' business.
   const partsEnded: Promise<void>[] = []

@@ -20,6 +20,7 @@ import { committedHandBackTypes, type MailHandBack } from './messages/helper-mai
 import { RunCoordinatorBindRedrive } from '../mailbox/notifications/run-coordinator-bind-redrive'
 import { existsSync } from 'node:fs'
 import { structuredMailboxCustody } from '../mailbox/routing/structured-session-mail-target'
+import { disposeStrandedWorkerMailMonitor } from '../workers/reports/unread-worker-mail-bounce'
 import { closeOrphanedTerminalApprovals } from '../workers/approvals/terminal-approval-orphans'
 import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
 import { createRuntimeRestoredMailRedrive } from '../mailbox/notifications/restored-mail-redrive'
@@ -109,7 +110,8 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
           waitedMailboxes: () => this.messageWaiters.map.keys()
         },
         filename,
-        this.orchestrationCheckpoints
+        this.orchestrationCheckpoints,
+        () => this.botItemDispatchHolds
       )
       this.orchestrationDbMaintenance = maintenance
       try {
@@ -166,8 +168,9 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
   }
 
   /** A database opened before chats could be resolved repointed no chat's mail: redo that once. One not
-   *  open yet repoints when it opens, with chats resolvable, so it is neither opened nor repointed here. */
-  redriveRestoredStructuredMail(): void {
+   *  open yet repoints when it opens, with chats resolvable, so it is neither opened nor repointed here.
+   *  `onlyChat` limits a later pass to the chats it names. */
+  redriveRestoredStructuredMail(onlyChat?: (sessionId: string | undefined) => boolean): void {
     const db = this._orchestrationDb
     if (
       !db ||
@@ -186,10 +189,11 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       this.restoredMailRedrive.start(
         [...handles].filter(
           (handle) =>
-            handle.startsWith('dispatch:') ||
-            handle.startsWith('run:') ||
-            handle.startsWith(ORCA_SESSION_ADDRESS_PREFIX) ||
-            isStructuredWorkerHandle(handle)
+            (handle.startsWith('dispatch:') ||
+              handle.startsWith('run:') ||
+              handle.startsWith(ORCA_SESSION_ADDRESS_PREFIX) ||
+              isStructuredWorkerHandle(handle)) &&
+            (!onlyChat || onlyChat(this.resolveStructuredMailboxTarget(handle)?.sessionId))
         )
       )
     } catch (error) {
@@ -209,6 +213,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
   async maintainOrchestrationDbForQuit(convert: boolean): Promise<IncrementalConversion> {
     this.restoredMailRedrive.stop()
     this.mailPointerRepointScheduler.clear()
+    disposeStrandedWorkerMailMonitor(this)
     const db = this._orchestrationDb
     if (!db || db.db.isTransaction) {
       return { kind: 'none' }
@@ -237,6 +242,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       this.restoredMailRedrive.stop()
       this.disposeChatWorkerModelWaits()
       this.workerTurnStopReportDeps.usageLimitStall?.dispose()
+      disposeStrandedWorkerMailMonitor(this)
       this._orchestrationDb = null
       const stopped = this.orchestrationDbMaintenance?.stop() ?? Promise.resolve()
       const checkpointsStopped = this.orchestrationCheckpoints?.stop() ?? Promise.resolve()
@@ -253,6 +259,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
   /** A reset removed the escalations held workers' reminders keep: none is owed any more. */
   releaseUsageLimitStalls(): void {
     this.workerTurnStopReportDeps.usageLimitStall?.dispose()
+    disposeStrandedWorkerMailMonitor(this)
   }
 
   disposeChatWorkerModelWaits(): void {

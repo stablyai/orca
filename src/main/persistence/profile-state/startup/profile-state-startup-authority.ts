@@ -3,6 +3,7 @@ import {
   parseOnboardingAgentSurfaceCohort,
   type OnboardingAgentSurfaceCohort
 } from '../../../../shared/telemetry/telemetry-settings-types'
+import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '../../../../shared/backend/desktop-core-owner-switch'
 import { getMainE2EConfig } from '../../../startup/testing/e2e-config'
 import type { AutomationStorageAuthority } from '../../scheduling-automations/automation-owner-projection'
 import '../database/profile-state-database'
@@ -12,6 +13,9 @@ import type {
   ProfileStateStoreFactoryResult
 } from './profile-state-store-factory'
 import { createLiveProfileStateStore } from './profile-state-live-store-factory'
+
+/** Reclaims the ~15-20 MB writer isolate inside desktop Main's V8 cage after idle periods (~22 ms reopen). */
+export const DESKTOP_PROFILE_WRITER_IDLE_STOP_MS = 120_000
 
 export type ProfileStateStartupRuntime = 'desktop' | 'orcad'
 
@@ -43,6 +47,15 @@ export class ProfileStateStartupAuthorityError extends Error {
 export async function createProfileStateStoreForStartup(
   options: ProfileStateStartupAuthorityOptions
 ): Promise<ProfileStateStoreFactoryResult> {
+  if (
+    options.runtime === 'desktop' &&
+    options.storageAuthority === 'desktop' &&
+    ORCA_DESKTOP_CORE_OWNER_IS_BACKEND
+  ) {
+    throw new Error(
+      'Desktop main must not open the profile Store when ORCA_DESKTOP_CORE_OWNER=backend'
+    )
+  }
   if (options.runtime === 'orcad' && !isProfileStateSqliteAvailable()) {
     throw new ProfileStateStartupAuthorityError()
   }
@@ -58,7 +71,9 @@ export async function createProfileStateStoreForStartup(
     },
     {
       onSaveDelayChanged: options.onPersistenceSaveDelayChanged,
-      writerIdleStopMs: options.writerIdleStopMs,
+      writerIdleStopMs:
+        options.writerIdleStopMs ??
+        (options.runtime === 'desktop' ? DESKTOP_PROFILE_WRITER_IDLE_STOP_MS : undefined),
       onFailure:
         options.onPersistenceFailure ??
         ((error) =>
