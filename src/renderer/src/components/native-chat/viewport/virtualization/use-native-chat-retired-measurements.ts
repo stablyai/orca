@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 import type { Virtualizer } from '@tanstack/react-virtual'
-import { retainMermaidRowSizes } from './use-native-chat-kept-row-sizes'
+import { retainMeasuredRowSizes } from './use-native-chat-kept-row-sizes'
 
 /** Compact retired measurement keys before capped-transcript churn accumulates material stale state. */
 export const MAX_RETIRED_NATIVE_CHAT_MEASUREMENTS = 512
@@ -46,7 +46,7 @@ export function useNativeChatRetiredMeasurements({
       .filter((item) => typeof item.key === 'string' && currentKeys.has(item.key))
     const scrollTop = scrollRef.current?.scrollTop
     virtualizer.measure()
-    retainMermaidRowSizes(virtualizer, currentKeys)
+    retainMeasuredRowSizes(virtualizer, currentKeys)
     // Materialize the estimate-only layout before restoring retained sizes.
     virtualizer.getTotalSize()
     for (const item of retainedMeasurements) {

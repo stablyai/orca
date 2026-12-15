@@ -1,4 +1,5 @@
 import type { AgentSessionMutationResult } from '../../../../../src/shared/agent-session/agent-session-wire'
+import { SHARED_BOT_HOST_ERRORS } from '../../../../../src/shared/bots/shared-bot-hosts'
 import { RpcRefusedError } from '../../../transport/rpc/rpc-refused-error'
 import type {
   AgentSessionWireRefusalCode,
@@ -18,6 +19,7 @@ import {
 import { mobileAgentSessionWriteNoticeText } from './agent-session-write-notice-copy'
 import { structuredSessionOperationId } from './structured-session-operation-id'
 import { isRpcDeliveryUnknown } from '../../../transport/rpc/rpc-delivery-ambiguity'
+import { trackHostRequest } from '../../../query/host-request-stall'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { isLogicalClientCutoverError } from '../../../transport/connection/logical-client-cutover-error'
 import { MOBILE_NATIVE_CHAT_MIN_WRITE_TIMEOUT_MS } from '../composer/delivery/mobile-native-chat-send'
@@ -35,7 +37,13 @@ export type StructuredAgentSessionMutationCallResult<TValue> =
       message: string
       failure: AgentSessionWriteFailure
     }
-  | { status: 'failed'; message: string; failure: AgentSessionWriteFailure }
+  | {
+      status: 'failed'
+      message: string
+      failure: AgentSessionWriteFailure
+      /** The code a shared agent's away host was answered with here (`SHARED_BOT_HOST_ERRORS`). */
+      sharedHostCode?: string
+    }
   | { status: 'unknown' }
 
 export type StructuredAgentSessionMutationResult<TValue> =
@@ -84,6 +92,14 @@ export function agentSessionReadFailureText(failure: unknown): string {
     : String(failure)
 }
 
+const TRACKED_AGENT_SESSION_READS = new Set([
+  'agentSession.history',
+  'agentSession.options',
+  'agentSession.currentRequests',
+  'agentSession.modelCatalog',
+  'agentSession.accountUsage'
+])
+
 export async function callAgentSession<TResult>(
   client: RpcClient,
   method: string,
@@ -91,11 +107,14 @@ export async function callAgentSession<TResult>(
   timeoutMs = STRUCTURED_SEND_TIMEOUT_MS,
   options?: { failWhenDisconnected?: boolean }
 ): Promise<TResult> {
-  const response = await client.sendRequest(method, params, {
+  const pending = client.sendRequest(method, params, {
     timeoutMs,
     budgetSpansConnect: true,
     ...(options?.failWhenDisconnected ? { failWhenDisconnected: true } : {})
   })
+  const response = await (TRACKED_AGENT_SESSION_READS.has(method)
+    ? trackHostRequest(client, pending)
+    : pending)
   if (!response.ok) {
     throw new RpcRefusedError(response.error.code, response.error.message, response.error.data)
   }
@@ -127,7 +146,8 @@ export async function requestStructuredAgentSessionMutation<TValue>(args: {
   method: string
   fingerprintMethod: string
   sessionId: string
-  expectedRuntimeFence: number
+  /** Null only for a host that takes no fence (`sendsWithoutFence`). */
+  expectedRuntimeFence: number | null
   fields: Record<string, unknown>
   clientOperationId?: string
   timeoutMs?: number
@@ -195,6 +215,10 @@ export async function requestStructuredAgentSessionMutation<TValue>(args: {
       failure
     }
   } catch (error) {
+    const shared = sharedHostSendAnswer(error)
+    if (shared) {
+      return shared
+    }
     const answered =
       error instanceof RpcRefusedError ? agentSessionThrownFailure(error, error.code) : null
     if (answered && answered.kind !== 'unconfirmed') {
@@ -229,4 +253,22 @@ export async function requestStructuredAgentSessionMutation<TValue>(args: {
       failure: { kind: 'failed' }
     }
   }
+}
+
+/** A send to a shared agent's host that is away: held for it, or why it couldn't be. */
+function sharedHostSendAnswer(error: unknown): {
+  status: 'failed'
+  message: string
+  failure: AgentSessionWriteFailure
+  sharedHostCode: string
+} | null {
+  const codes: readonly string[] = Object.values(SHARED_BOT_HOST_ERRORS)
+  return error instanceof RpcRefusedError && codes.includes(error.code)
+    ? {
+        status: 'failed',
+        message: error.message,
+        failure: { kind: 'failed' },
+        sharedHostCode: error.code
+      }
+    : null
 }

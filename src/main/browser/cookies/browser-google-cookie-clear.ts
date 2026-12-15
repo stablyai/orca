@@ -6,7 +6,7 @@ import { withCookieMutationLock } from './mutation/cookie-mutation-lock'
 import { clearCookiesDurably } from './session-restore/browser-session-cookie-clear'
 import { snapshotPath } from './session-restore/browser-session-cookie-snapshot-file'
 import { cookieRemovalUrl } from './storage/cookie-removal-url'
-import { isNonTransplantableCookieDomain } from './policy/cookie-import-exclusions'
+import { isGoogleCookieDomain } from './policy/cookie-import-exclusions'
 import { normalizeCookieDomain } from './policy/cookie-domain-normalization'
 
 export async function clearGoogleCookies(
@@ -17,7 +17,7 @@ export async function clearGoogleCookies(
     validate()
     try {
       const googleCookies = (await target.cookies.get({})).filter((cookie) =>
-        isNonTransplantableCookieDomain(cookie.domain ?? '')
+        isGoogleCookieDomain(cookie.domain ?? '')
       )
       validate()
       if (googleCookies.length === 0) {
@@ -38,7 +38,7 @@ export async function clearGoogleCookies(
         await target.cookies.remove(url, name).catch(() => {})
       }
       const remaining = (await target.cookies.get({})).some((cookie) =>
-        isNonTransplantableCookieDomain(cookie.domain ?? '')
+        isGoogleCookieDomain(cookie.domain ?? '')
       )
       validate()
       return remaining ? 'remaining' : 'cleared'
@@ -68,7 +68,7 @@ export async function clearGoogleCookiesFromPartition(
   // A clear revoked midway (the profile or route changed) reports 'unverified' and persists nothing.
   const { result, persisted } = await clearCookiesDurably(
     target,
-    (cookie) => isNonTransplantableCookieDomain(cookie.domain ?? ''),
+    (cookie) => isGoogleCookieDomain(cookie.domain ?? ''),
     () => clearGoogleCookies(target, validate),
     (live) => live !== 'unverified',
     { isAuthorized, filePath }

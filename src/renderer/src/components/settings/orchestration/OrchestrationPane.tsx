@@ -15,6 +15,7 @@ import { useActiveProjectSkillRuntime } from '@/hooks/skills/runtime/useActivePr
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getOrchestrationPaneSearchEntries } from './orchestration-search'
 import { AgentSkillSetupPanel } from '../../skills/setup/AgentSkillSetupPanel'
 import { OrchestrationSkillAgentCoverage } from './OrchestrationSkillAgentCoverage'
@@ -24,7 +25,6 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { OrchestrationHostWorkerSettings } from './OrchestrationHostWorkerSettings'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
-import { OrchestrationCoordinatorApprovalsSetting } from './OrchestrationCoordinatorApprovalsSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 
 const EXAMPLE_ICONS = {
@@ -52,7 +52,7 @@ export function OrchestrationPane({
 }: OrchestrationPaneProps): React.JSX.Element {
   const t = useTranslate()
   const [skillPromptOpen, setSkillPromptOpen] = useState(false)
-  const searchQuery = useAppStore((s) => s.settingsSearchQuery)
+  const searchQuery = useAppStoreKey('settingsSearchQuery')
   const showLocalRuntimeSettings = !isPairedWebClientWindow()
   const searchEntries = getOrchestrationPaneSearchEntries({
     includeLocalRuntimeSettings: showLocalRuntimeSettings
@@ -104,7 +104,7 @@ export function OrchestrationPane({
       )}
       keywords={searchEntries[0].keywords}
       forceVisible
-      className="space-y-8"
+      className="space-y-10"
     >
       <SettingsGroup>
         <div className="py-4">
@@ -152,12 +152,6 @@ export function OrchestrationPane({
         {showLocalRuntimeSettings ? (
           <OrchestrationHostWorkerSettings
             hostScope={hostScope}
-            settings={settings}
-            updateSettings={updateSettings}
-          />
-        ) : null}
-        {showLocalRuntimeSettings ? (
-          <OrchestrationCoordinatorApprovalsSetting
             settings={settings}
             updateSettings={updateSettings}
           />

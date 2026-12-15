@@ -96,6 +96,12 @@ describe('2KB program limit estimate', () => {
     ['a{1000}', 'memoryLimitExceeded'],
     // Case-closed classes like [a-zA-Z0-9] cost the same as [a-z0-9].
     ['[a-zA-Z0-9]{37}', 'ok'],
+    ['(?i:[^A-Fg-z]){22}', 'ok'],
+    ['(?i:[^A-Fg-z]){23}', 'memoryLimitExceeded'],
+    ['(?i:[^\\xC0-\\xDE]){37}', 'ok'],
+    ['(?i:[^\\xC0-\\xDE]){38}', 'memoryLimitExceeded'],
+    ['(?i:[\\xC0-\\xDE]){112}', 'ok'],
+    ['(?i:[\\xC0-\\xDE]){113}', 'memoryLimitExceeded'],
     // Assertions are never repeated, and a literal after ^ is not compiled.
     ['\\b{50}x{111}', 'ok'],
     [`^${'x'.repeat(200)}`, 'ok']
@@ -151,7 +157,7 @@ describe('translated regex semantics', () => {
     ['(?i:ab)c', true, 'ABC', false],
     ['(?:ab){2,3}$', false, 'xABaBab', true],
     ['^a{0}b', false, 'b', true],
-    ['\\xc0', false, '\u00e0', true]
+    ['\\xc0', false, '\u00e0', false]
   ])('%s (caseSensitive=%s) on %s → %s', (pattern, caseSensitive, url, expected) => {
     expect(compile(pattern, caseSensitive).test(url)).toBe(expected)
   })

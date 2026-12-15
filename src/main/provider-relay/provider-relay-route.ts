@@ -5,7 +5,7 @@ import { awaitProviderChildSpawn } from '../provider-process/provider-child'
 import { listKeptProviderRelays, providerRelayMayKeep } from './provider-relay-launch-inventory'
 export { traceProviderRelayLaunchFallback as traceRelayFallback } from './provider-relay-capability-fallback'
 
-/** Desktop composition installs this; serve mode and remote runtimes launch chats as before. */
+/** Desktop and POSIX headless hosts install this; Windows headless and WSL hosts launch chats directly. */
 export type ProviderRelayRoute = {
   /** The daemon this app launched or adopted for its own bundle; the only one new chats go to. */
   current: () => Promise<DaemonClient | null>

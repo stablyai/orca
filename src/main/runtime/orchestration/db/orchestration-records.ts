@@ -327,12 +327,20 @@ export type DispatchContextRow = DispatchBriefRowFields & {
   follow_up_mail_at: string | null
   /** 'connector' when started in a turn its creator chat's connector conversation woke. */
   creator_turn_source: 'connector' | null
+  creator_answer_delivery_id: string | null
   /** What its creator started it for, opaque here (bot items: `bot-item:<uid>`), and the question it
    *  answers (`worker-start --for`); retries inherit both. */
   origin_ref: string | null
   for_message_id: string | null
   /** 1 when this worker, and every worker it starts, starts as a chat wherever one can run. */
   chat_lineage: 1 | null
+  /** Whom it acts for (JSON, as `bot_conversation_acts_for`), stamped when it was made from its
+   *  creator: the creating Dispatch's stamp, else the creating chat's record. Null: the owner, as
+   *  every Dispatch from before teammates. */
+  acts_for: string | null
+  /** Whose work it is (`DispatchStarter`), stamped when it was made: the creating Dispatch's, else
+   *  the starting caller's. Null on a Dispatch from before it was stamped. */
+  starter_person: string | null
 }
 
 export type DecisionGateRow = {
@@ -345,15 +353,4 @@ export type DecisionGateRow = {
   resolution: string | null
   created_at: string
   resolved_at: string | null
-}
-
-export type CoordinatorRun = {
-  id: string
-  spec: string
-  status: CoordinatorStatus
-  coordinator_handle: string
-  poll_interval_ms: number
-  created_at: string
-  completed_at: string | null
-  scheduler_lost_at: string | null
 }

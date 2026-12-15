@@ -73,7 +73,7 @@ function createRevealedPane(getMainBufferSnapshot: () => Promise<unknown>, ptyId
     canUseHiddenOutputSnapshot: (id: string | null) => id === ptyId,
     resetHiddenOutputRestoreIfPtyChanged: vi.fn(),
     salvageRendererQueriesFromDiscardedRestoreData: vi.fn(),
-    answerSnapshotCoveredPrimaryDeviceAttributes: vi.fn(),
+    answerSnapshotCoveredQueries: vi.fn(),
     setRestoredSnapshotBaseline: vi.fn(),
     ackHiddenOutputRestoreApplied: vi.fn(),
     recordRendererOrderedSeq: vi.fn(),

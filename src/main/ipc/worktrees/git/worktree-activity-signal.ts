@@ -1,4 +1,5 @@
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 
 // An agent turn or shell command just finished in a worktree; that repo's git-common owners re-check it (throttled).
 type RepoActivityListener = () => void
@@ -15,7 +16,7 @@ export function notifyWorktreeActivity(worktreeId: string | undefined): void {
   if (!worktreeId || listenersByRepoId.size === 0) {
     return
   }
-  const listeners = listenersByRepoId.get(getRepoIdFromWorktreeId(worktreeId))
+  const listeners = listenersByRepoId.get(getRepoIdFromWorktreeId(physicalWorkspaceOf(worktreeId)))
   if (!listeners) {
     return
   }

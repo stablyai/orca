@@ -32,6 +32,9 @@ export type RuntimeDesktopSurface = {
     title: string
     body: string
     sound?: DesktopNotificationSound
+    /** The chat a click opens, as on phones; other targets only bring Orca forward. */
+    worktreeId?: string
+    paneKey?: string
   }): boolean
   /** Sends to every open renderer window. Absent where there is no desktop. */
   sendToRenderers?(channel: string, payload: unknown): void
@@ -57,8 +60,6 @@ export type RuntimeDesktopSurface = {
   isResourceViewVisible?(rendererId: number): boolean
   /** Re-encodes as a PNG fitting `maxEdge`; null if undecodable. Absent on Node hosts. */
   encodeRepoIconPng?(bytes: Uint8Array, maxEdge: number): Uint8Array | null
-  /** A GET answering redirects with the 3xx, without proxy login; absent where fetch already does. */
-  fetchRepoIcon?(url: string, init: RequestInit): Promise<Response>
   /** A GET on the page's own browser session, so the icon leaves by the page's route; null without a live guest here. */
   browserTabFaviconFetch?(
     browserPageId: string
@@ -74,11 +75,27 @@ const inertDesktopSurface: RuntimeDesktopSurface = {
 }
 
 let current: RuntimeDesktopSurface = inertDesktopSurface
+let gate: ((surface: RuntimeDesktopSurface) => RuntimeDesktopSurface) | null = null
+let gated: { raw: RuntimeDesktopSurface; surface: RuntimeDesktopSurface } | null = null
 
 export function setRuntimeDesktopSurface(surface: RuntimeDesktopSurface | null): void {
   current = surface ?? inertDesktopSurface
 }
 
+/** The runtime holding the window puts its sends behind its window-relay guard. */
+export function setRuntimeDesktopSurfaceGate(
+  next: ((surface: RuntimeDesktopSurface) => RuntimeDesktopSurface) | null
+): void {
+  gate = next
+  gated = null
+}
+
 export function getRuntimeDesktopSurface(): RuntimeDesktopSurface {
-  return current
+  if (!gate) {
+    return current
+  }
+  if (gated?.raw !== current) {
+    gated = { raw: current, surface: gate(current) }
+  }
+  return gated.surface
 }

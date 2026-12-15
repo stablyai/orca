@@ -60,7 +60,6 @@ export function resolveClaudeReplayTurn(
   const userMessageUuid = readClaudeFrameString(message, 'user_message_uuid')
   // Each folded send settles under its own UUID, never a shared result-frame alias.
   const resultUserMessageUuids = isCompletedCommand ? claudeResultUserMessageUuids(message) : []
-  const abortedResult = isCompletedCommand && message.terminal_reason === 'aborted_streaming'
   for (const member of resultUserMessageUuids) {
     if (member === userMessageUuid) {
       continue
@@ -72,11 +71,8 @@ export function resolveClaudeReplayTurn(
     }
     const late = session.retiredDispatchWaiters.find((candidate) => candidate.sentUuid === member)
     if (late) {
-      if (abortedResult && !late.acceptsResult) {
-        continue
-      }
       forgetRetiredWaiter(session, late)
-      recoverLateIdentity(session, late, member, true, onSettledLate)
+      recoverLateIdentity(session, late, member, false, onSettledLate)
     }
   }
   if (userMessageUuid) {
@@ -85,7 +81,11 @@ export function resolveClaudeReplayTurn(
     )
     if (exact) {
       // A Stop before Claude checked the prompt ends it unechoed; Claude lists it as dropped, never run.
-      if (abortedResult && !exact.acceptsResult) {
+      if (
+        isCompletedCommand &&
+        message.terminal_reason === 'aborted_streaming' &&
+        !exact.acceptsResult
+      ) {
         settleCancelledClaudeDispatchWaiters(session, [exact.sentUuid], onSettledLate)
         return null
       }
@@ -95,13 +95,8 @@ export function resolveClaudeReplayTurn(
       (candidate) => candidate.sentUuid === userMessageUuid
     )
     if (retired) {
-      if (abortedResult && !retired.acceptsResult) {
-        settleCancelledClaudeDispatchWaiters(session, [retired.sentUuid], onSettledLate)
-        return null
-      }
       forgetRetiredWaiter(session, retired)
-      const settledUuid = isUserReplay || retired.acceptsResult ? uuid : userMessageUuid
-      recoverLateIdentity(session, retired, settledUuid, true, onSettledLate)
+      recoverLateIdentity(session, retired, uuid, isUserReplay, onSettledLate)
       return null
     }
     return null
@@ -125,7 +120,10 @@ export function resolveClaudeReplayTurn(
   if (isUserReplay) {
     // Older CLIs may mint replay UUIDs; join by content only with one match and no candidates across the timeout boundary.
     const replayContentKey = claudeDispatchContentKey(envelope.content)
-    if (!session.replayContentFallbackBlocked && session.retiredDispatchWaiters.length === 0) {
+    const hasContentMatchableRetired = session.retiredDispatchWaiters.some(
+      (candidate) => candidate.replayContentKey !== ''
+    )
+    if (!session.replayContentFallbackBlocked && !hasContentMatchableRetired) {
       const compatible = session.dispatchWaiters.filter(
         (candidate) => candidate.replayContentKey === replayContentKey
       )
@@ -150,8 +148,13 @@ export function resolveClaudeReplayTurn(
   if (isCompletedCommand && !current?.acceptsResult) {
     return null
   }
-  // Any retired waiter makes queue-order correlation ambiguous for uncorrelated legacy results.
-  if (isCompletedCommand && session.retiredDispatchWaiters.length > 0) {
+  // Any non-UUID-only retired waiter makes queue-order correlation ambiguous for uncorrelated legacy results.
+  if (
+    isCompletedCommand &&
+    session.retiredDispatchWaiters.some(
+      (candidate) => candidate.acceptsResult || candidate.replayContentKey !== ''
+    )
+  ) {
     return null
   }
   // Eviction makes later queue-order joins unsafe.

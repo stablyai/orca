@@ -9,7 +9,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { readHostBots, subscribeToBotChanges, useHostBots } from '@/lib/bot-catalog'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
@@ -75,6 +75,12 @@ export function useFollowReassignedItem(
     return onBotsChanged(onChange, hostId, { botId: ownerBotId, kinds: VIEW_KINDS })
   }, [hostId, id, ownerBotId, uid])
 }
+export function botItemOwnerAssigneeLabel(bot: Pick<Bot, 'shareViewer'>, t: Translate): string {
+  return bot.shareViewer
+    ? (bot.shareViewer.ownerName ?? t('bots.items.filter.owner', 'Owner'))
+    : t('bots.items.assignee.you', 'You')
+}
+
 const OWNER_GLYPH = (
   <span className="flex size-4 shrink-0 items-center justify-center rounded border border-border bg-muted text-muted-foreground">
     <UserRound className="size-2.5" aria-hidden />
@@ -97,7 +103,7 @@ function AssigneeOptions(p: {
     <>
       <DropdownMenuItem disabled={p.pending || isOwner} onSelect={pickOwner}>
         {OWNER_GLYPH}
-        <span className="min-w-0 flex-1 truncate">{t('bots.items.assignee.you', 'You')}</span>
+        <span className="min-w-0 flex-1 truncate">{botItemOwnerAssigneeLabel(p.bot, t)}</span>
         {isOwner && check}
       </DropdownMenuItem>
       <DropdownMenuSeparator />
@@ -124,7 +130,7 @@ export function BotItemAssigneeRow(p: { bot: Bot; item: BotItem; disabled?: bool
   const assignee = botItemAssignee(item)
   const label =
     assignee.kind === 'owner'
-      ? t('bots.items.assignee.you', 'You')
+      ? botItemOwnerAssigneeLabel(bot, t)
       : ((assignee.botId === bot.id ? bot.name : assignee.name) ??
         t('bots.items.activity.anotherAgent', 'Another agent'))
   const editable =
@@ -133,7 +139,11 @@ export function BotItemAssigneeRow(p: { bot: Bot; item: BotItem; disabled?: bool
     botHostTakes(bot, BOTS_ITEM_REASSIGN_CAPABILITY)
   const pick = (choice: Choice): void => {
     setPending(true)
-    void callBotRpc(bot, 'bots.items.owner.reassign', { item: item.uid, assignee: choice })
+    void callBotRpc(bot, 'bots.items.owner.reassign', {
+      botId: bot.id,
+      item: item.uid,
+      assignee: choice
+    })
       .catch((e: unknown) => toast.error(botErrorMessage(e)))
       .finally(() => setPending(false))
   }

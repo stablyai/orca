@@ -1,8 +1,8 @@
 import React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
-import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { getScreenSubmitModifierLabel } from '@/lib/keyboard/screen-submit-shortcut'
 import { resolveProjectCloneUrlPrefill } from '@/lib/workspace/creation/project-clone-url-prefill'
 import { useContextualTour } from '@/components/contextual-tours/use-contextual-tour'
@@ -16,10 +16,6 @@ import { unwrapRuntimeRpcResult } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { withUiConnectTimeout } from '@/ssh/ssh-connect-ui-timeout'
 import { isSshConnectInFlight, trackSshConnect } from '@/ssh/ssh-connect-in-flight'
 import { useTranslate } from '@/i18n/use-translate'
-import {
-  DEFAULT_DISABLED_TUI_AGENTS,
-  filterEnabledTuiAgents
-} from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { AddRepoDialogEntryRequest } from '@/components/sidebar/project-admission/dialog/add-repo-dialog-types'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
@@ -28,6 +24,7 @@ import { NewWorkspaceComposerAdvancedSection } from './NewWorkspaceComposerAdvan
 import { NewWorkspaceComposerAgentSection } from './NewWorkspaceComposerAgentSection'
 import { NewWorkspaceComposerFooter } from './NewWorkspaceComposerFooter'
 import { NewWorkspaceComposerNameSection } from './NewWorkspaceComposerNameSection'
+import { ComposerMemberBaseBranchesSection } from '../branch-selection/ComposerMemberBaseBranchesSection'
 import { NewWorkspaceComposerProjectSection } from './NewWorkspaceComposerProjectSection'
 import {
   EMPTY_EPHEMERAL_VM_RECIPES,
@@ -41,6 +38,7 @@ import { getSshStatusLabel } from './new-workspace-composer-ssh-status'
 import { useNewWorkspaceComposerFileDrop } from './use-new-workspace-composer-file-drop'
 import { useComposerFileDragOver } from './use-composer-file-drag-over'
 import { buildDefaultAgentSettingsUpdate } from '../../../../../shared/agent-launch/choices/default-agent-settings'
+import { appStoreActions } from '@/store/actions'
 
 // Lazy-load the project-location browser outside boot; warming shares this module entry with the click.
 const loadSetProjectLocationDialog = (): Promise<typeof SetProjectLocationDialogModule> =>
@@ -93,15 +91,15 @@ export default function NewWorkspaceComposerCard(
     connectionId: props.selectedRepoConnectionId,
     applyDrop: props.onNativeFileDrop
   })
-  const openModal = useAppStore((state) => state.openModal)
-  const activeModal = useAppStore((state) => state.activeModal)
-  const defaultTuiAgent = useAppStore((state) => state.settings?.defaultTuiAgent ?? null)
-  const disabledTuiAgents = useAppStore(
-    (state) => state.settings?.disabledTuiAgents ?? DEFAULT_DISABLED_TUI_AGENTS
+  const openModal = appStoreActions.openModal
+  const activeModal = useAppStoreKey('activeModal')
+  const defaultTuiAgent = useAppStoreKey(
+    'settings',
+    (settings) => settings?.defaultTuiAgent ?? null
   )
-  const updateSettings = useAppStore((state) => state.updateSettings)
-  const projects = useAppStore((state) => state.projects)
-  const repos = useAppStore((state) => state.repos)
+  const updateSettings = appStoreActions.updateSettings
+  const projects = useAppStoreKey('projects')
+  const repos = useAppStoreKey('repos')
   const nameInputFocusFrameRef = React.useRef<number | null>(null)
   const branchNameInputId = React.useId()
   const projectDescriptionId = React.useId()
@@ -160,19 +158,6 @@ export default function NewWorkspaceComposerCard(
       : t('auto.components.NewWorkspaceComposerCard.reconnect', 'Reconnect')
   const showSetupAgentStartupPolicy =
     setupControlsEnabled && setupConfig !== null && setupConfig.kind !== 'default-tabs'
-  const agentCatalog = getAgentCatalog()
-  const enabledAgentIds = new Set(
-    filterEnabledTuiAgents(
-      agentCatalog.map((candidate) => candidate.id),
-      disabledTuiAgents
-    )
-  )
-  const visibleQuickAgents = agentCatalog.filter((agent) => {
-    return (
-      enabledAgentIds.has(agent.id) &&
-      (props.detectedAgentIds === null || props.detectedAgentIds.has(agent.id))
-    )
-  })
 
   const cancelNameInputFocusFrame = React.useCallback((): void => {
     if (nameInputFocusFrameRef.current !== null) {
@@ -311,6 +296,7 @@ export default function NewWorkspaceComposerCard(
         <NewWorkspaceComposerProjectSection
           {...props}
           disabled={sparseHasUnsavedChanges}
+          projectLocked={props.projectLocked === true}
           projectOptions={projectOptions}
           projectHostSetupOptions={projectHostSetupOptions}
           ephemeralVmRecipes={ephemeralVmRecipes}
@@ -319,7 +305,7 @@ export default function NewWorkspaceComposerCard(
           onAddProjectEntryRequest={handleAddProjectEntryRequest}
           handleOpenRemoteHostDialog={handleRemoteHostModeChange}
           focusNameInput={focusNameInput}
-          shouldShowRunTargetPicker={shouldShowRunTargetPicker}
+          shouldShowRunTargetPicker={shouldShowRunTargetPicker && props.projectLocked !== true}
           handleProjectHostSetupChange={(setupId) => onProjectHostSetupChange?.(setupId)}
           handleAddSshHost={() => handleRemoteHostModeChange('ssh')}
           handleAddRemoteServer={() => handleRemoteHostModeChange('server')}
@@ -334,13 +320,24 @@ export default function NewWorkspaceComposerCard(
           selectedProjectName={selectedProjectName}
         />
         <NewWorkspaceComposerNameSection {...props} onNamePlainEnter={handleNamePlainEnter} />
+        <ComposerMemberBaseBranchesSection
+          key={JSON.stringify([
+            selectedProjectId ?? selectedRepoProjectId,
+            repoId,
+            selectedRepoExecutionHostId,
+            props.selectedEphemeralVmRecipeId
+          ])}
+          isVm={Boolean(props.selectedEphemeralVmRecipeId)}
+          projectId={selectedProjectId ?? selectedRepoProjectId}
+          repoId={repoId}
+          executionHostId={selectedRepoExecutionHostId}
+        />
         <NewWorkspaceComposerAgentSection
           {...props}
           createDisabled={props.createDisabled || sparseHasUnsavedChanges}
           setupFailed={Boolean(
             import.meta.env.DEV && setupControlsEnabled && setupConfig && props.setupFailure
           )}
-          visibleQuickAgents={visibleQuickAgents}
           defaultTuiAgent={defaultTuiAgent}
           handleSetDefaultAgent={handleSetDefaultAgent}
         />
@@ -357,7 +354,7 @@ export default function NewWorkspaceComposerCard(
           activeFolderWorkspaceId={activeFolderWorkspaceId}
         />
       </div>
-      <div className="shrink-0 space-y-1 border-t border-border pt-2.5">
+      <div className="shrink-0 space-y-1 pt-2.5">
         <NewWorkspaceComposerFooter
           {...props}
           createDisabled={props.createDisabled || sparseHasUnsavedChanges}

@@ -1,17 +1,8 @@
 import { acpEffortOption, acpWithCurrentMode } from './acp-select-choices'
-import {
-  acpChatModel,
-  acpConcreteModelId,
-  acpCurrentModelAndEffort,
-  acpEffortAvailability,
-  acpVariantModelEfforts,
-  buildAcpOptionsMenu,
-  resolveAcpOptionWrite,
-  type AcpOptionWrite
-} from './acp-model-menu'
-export type { AcpOptionWrite }
+import * as menu from './acp-model-menu'
+export type { AcpOptionWrite } from './acp-model-menu'
 import { acpInitializeForkSupport } from '../capabilities/acp-fork-support'
-import { acpSessionSlashCommand } from './acp-session-slash-command'
+import { acpSessionSlashCommand, isAcpWithheldCommand } from './acp-session-slash-command'
 import type { AgentSessionSlashCommand } from '../../../shared/agent-session/agent-session-wire'
 
 import type { AgentSessionOptionsResult } from '../../../shared/agent-session/options/protocol/agent-session-options-result'
@@ -43,13 +34,13 @@ export class AcpStructuredOptions {
   /** As the agent last reported them; replace through `adoptConfigOptions`. */
   configOptions: SessionConfigOption[] = []
   private models: SessionModelState | null = null
+  hasSteerCommand = false
+  steerReceipt?: string
   private commands: AgentSessionSlashCommand[] | undefined
   private reportedCommands: readonly AvailableCommand[] | undefined
   private isBuiltin: ReturnType<NonNullable<AcpDialect['builtinCommands']>> = () => false
   // Only new sessions resolve configured defaults; loaded sessions retain their saved choices.
   private resolvesConfig = false
-  /** Replacement opened after a backend change: unlisted saved choices keep the new backend's default. */
-  replacedBackend = false
   readonly picked = new Set<string>()
   readonly appliedInput = new Map<string, string>()
   readonly applied = new Map<string, string>()
@@ -132,16 +123,30 @@ export class AcpStructuredOptions {
   }
 
   matchesNativeRestoredOption(key: 'model' | 'effort', value: string): boolean {
-    if (this.resolvesConfig || this.picked.has(key) || this.unobservedCurrent.has(key)) {
+    if (
+      !value ||
+      this.resolvesConfig ||
+      this.picked.has(key) ||
+      this.unobservedCurrent.has(key) ||
+      (key === 'model' && this.dialect.requiresModelWrite)
+    ) {
       return false
     }
     const native = (key === 'model' && this.dialect.chatModelIds?.get(value)) || value
-    return value.length > 0 && this.currentValues()[key] === native
+    const current = this.currentValues()
+    if (key !== 'model') {
+      return current.effort === native
+    }
+    const concrete = this.unobservedCurrent.has('effort') ? current.model : this.concreteModelId()
+    return concrete !== undefined && (current.model === native || concrete === native)
   }
 
-  adoptSatisfiedWrite(key: string, value: string, write: AcpOptionWrite): boolean {
+  adoptSatisfiedWrite(key: string, value: string, write: menu.AcpOptionWrite): boolean {
+    const needsModelWrite =
+      key === 'model' && this.dialect.requiresModelWrite && this.appliedInput.get(key) !== value
     if (
       key === 'interactionMode' ||
+      needsModelWrite ||
       write.method !== 'config' ||
       this.writing > 0 ||
       this.unsettled.size > 0 ||
@@ -163,7 +168,7 @@ export class AcpStructuredOptions {
       prev &&
       prev !== value &&
       this.dialect.chatModelSplitsVariant &&
-      acpChatModel(this.dialect, prev, opt) !== prev
+      menu.acpChatModel(this.dialect, prev, opt) !== prev
     ) {
       return false
     }
@@ -187,7 +192,14 @@ export class AcpStructuredOptions {
     if (!configOptions) {
       return
     }
+    const applied = this.dialect.requiresModelWrite ? this.appliedInput.get('model') : undefined
     this.configOptions = configOptions
+    if (
+      applied &&
+      this.currentValues().model !== (this.dialect.chatModelIds?.get(applied) ?? applied)
+    ) {
+      this.invalidateInput('model')
+    }
     const settled = this.writing === 0 && this.unsettled.size === 0
     const obs = (k: string, o: SelectOption | null) => {
       if (o && this.dialect.invalidOptionValue?.(k, o.currentValue)) {
@@ -202,7 +214,7 @@ export class AcpStructuredOptions {
     if (
       settled &&
       !effortOpt &&
-      acpVariantModelEfforts(this.dialect, this.configOptions, this.models)
+      menu.acpVariantModelEfforts(this.dialect, this.configOptions, this.models)
     ) {
       this.unobservedCurrent.delete('effort')
     }
@@ -238,26 +250,26 @@ export class AcpStructuredOptions {
     }
   }
 
-  adoptCommands(commands: readonly AvailableCommand[]): void {
-    const withheld = this.dialect.withheldCommands ?? []
+  adoptCommands(commands: readonly AvailableCommand[]): boolean {
+    const hadSteer = this.hasSteerCommand
+    this.hasSteerCommand = !!this.dialect.steerCommand && commands.some((c) => c.name === 'steer')
     this.reportedCommands = commands
     this.commands = commands
-      .filter((command) => !withheld.includes(command.name))
+      .filter((command) => !isAcpWithheldCommand(this.dialect, command.name))
       .map((row) => acpSessionSlashCommand(row, this.dialect, this.isBuiltin(row, commands)))
+    return this.hasSteerCommand !== hadSteer
   }
 
-  readCommands(): AgentSessionSlashCommand[] | undefined {
-    return this.commands
-  }
+  readCommands = (): AgentSessionSlashCommand[] | undefined => this.commands
 
   offersEffort = (value: string): boolean =>
-    acpEffortAvailability(this.dialect, this.configOptions, this.models, value).offers
+    menu.acpEffortAvailability(this.dialect, this.configOptions, this.models, value).offers
 
   refusesEffort = (value: string): boolean =>
-    acpEffortAvailability(this.dialect, this.configOptions, this.models, value).refuses
+    menu.acpEffortAvailability(this.dialect, this.configOptions, this.models, value).refuses
 
-  write = (key: string, value: string): AcpOptionWrite | null =>
-    resolveAcpOptionWrite(this.dialect, this.configOptions, this.models, key, value)
+  write = (key: string, value: string): menu.AcpOptionWrite | null =>
+    menu.resolveAcpOptionWrite(this.dialect, this.configOptions, this.models, key, value)
 
   /** Unrunnable Plan is refused, unrunnable Build skipped; only Orca's confirmed write proves the mode. */
   needsInteractionMode(value: string): boolean {
@@ -269,7 +281,8 @@ export class AcpStructuredOptions {
   }
 
   /** Native choices never establish an unobserved model's capability or configured default. */
-  read = () => buildAcpOptionsMenu(this.dialect, this.configOptions, this.models, this.forkSupport)
+  read = () =>
+    menu.buildAcpOptionsMenu(this.dialect, this.configOptions, this.models, this.forkSupport)
 
   /** Unpicked new-session default: null if unlisted, undefined if the session cannot establish it. */
   configuredDefault(): AgentModelCatalogConfiguredChoice | null | undefined {
@@ -324,12 +337,14 @@ export class AcpStructuredOptions {
 
   concreteModelId = (): string | undefined => {
     const { model, effort } = this.currentValues()
-    return acpConcreteModelId(model, effort, this.models, this.dialect, this.configOptions)
+    return menu.acpConcreteModelId(model, effort, this.models, this.dialect, this.configOptions)
   }
+
+  currentModel = (): string | undefined => this.currentValues().model
 
   // Only the running values, so config notifications don't project the whole catalog again.
   private currentValues = (): Readonly<Record<string, string | undefined>> =>
-    acpCurrentModelAndEffort(this.dialect, this.configOptions, this.models)
+    menu.acpCurrentModelAndEffort(this.dialect, this.configOptions, this.models)
 
   private effortOption = (): SelectOption | null => acpEffortOption(this.configOptions)
 

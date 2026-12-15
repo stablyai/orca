@@ -16,6 +16,10 @@ import {
   getWorkerAutoReleaseDescription,
   getWorkerAutoReleaseTitle
 } from './worker-auto-release-copy'
+import {
+  getCoordinatorApprovalsDescription,
+  getCoordinatorApprovalsTitle
+} from './coordinator-approvals-copy'
 import { useTranslate } from '../../../i18n/use-translate'
 
 type OrchestrationHostWorkerSettingsProps = {
@@ -44,6 +48,10 @@ export function OrchestrationHostWorkerSettings({
     ...host,
     settingKey: 'orchestrationWorkerAutoReleaseEnabled'
   })
+  const approvals = useHostSetting({
+    ...host,
+    settingKey: 'orchestrationCoordinatorApprovalsEnabled'
+  })
   const updateNote = getHostSettingUnsupportedNote(hostLabel, t)
   const loadFailedNote = t(
     'components.settings.hostScope.loadFailed',
@@ -57,6 +65,7 @@ export function OrchestrationHostWorkerSettings({
         : undefined
   const depthState = depth.readOnly ? 'read-only' : depth.setting.state
   const autoReleaseState = autoRelease.readOnly ? 'read-only' : autoRelease.setting.state
+  const approvalsState = approvals.readOnly ? 'read-only' : approvals.setting.state
   return (
     <>
       <NumberField
@@ -77,6 +86,18 @@ export function OrchestrationHostWorkerSettings({
         onChange={() => {
           if ('value' in autoRelease.setting) {
             void autoRelease.update(!autoRelease.setting.value)
+          }
+        }}
+      />
+      <SettingsSwitchRow
+        label={getCoordinatorApprovalsTitle(t)}
+        description={note(approvalsState) ?? getCoordinatorApprovalsDescription(t, hostLabel)}
+        checked={'value' in approvals.setting && approvals.setting.value}
+        ariaLabel={getCoordinatorApprovalsTitle(t)}
+        disabled={approvalsState !== 'ready' || !hostScope.available}
+        onChange={() => {
+          if ('value' in approvals.setting) {
+            void approvals.update(!approvals.setting.value)
           }
         }}
       />

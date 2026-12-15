@@ -1,6 +1,6 @@
 import { OrcaRuntimeWithStopTerminalsForProject } from '../../terminal/stop/project-terminal-stop'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import { windowOwns } from '../person/person-workspace-target'
 import { MAX_LAYOUT_CACHE_ORACLE_WORKSPACES } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import { isMainLayoutCacheOracleEnabled } from '../../terminal/surface/layout-cache-oracle-gate'
 import { verifyTitleSurfacesCache } from '../../terminal/surface/terminal-surface-oracle'
@@ -82,12 +82,18 @@ export abstract class OrcaRuntimeWithSessionTitleAuthority extends OrcaRuntimeWi
     const publisher = mainWrites
       ? this.mainRowsTitlePublisher(worktreeId)
       : this.acceptedRendererMobileSnapshotByWorktree.get(worktreeId)?.titlePublisher
+    const matchesAuthoritative =
+      publisher &&
+      publisher.windowId === this.authoritativeWindowId &&
+      publisher.rendererGeneration === this.rendererGeneration
+    const matchesSecondary =
+      publisher &&
+      this.windowPublishers.isCurrentPublisher(publisher.windowId, publisher.rendererGeneration)
     return (
       (publisher &&
         this.graphStatus === 'ready' &&
         publisher.windowId !== HEADLESS_RUNTIME_WINDOW_ID &&
-        publisher.windowId === this.authoritativeWindowId &&
-        publisher.rendererGeneration === this.rendererGeneration &&
+        (matchesAuthoritative || matchesSecondary) &&
         publisher) ||
       undefined
     )
@@ -106,10 +112,15 @@ export abstract class OrcaRuntimeWithSessionTitleAuthority extends OrcaRuntimeWi
     }
   }
 
-  protected isSessionTitlePublisher(worktreeId: string, surfaceId: string): boolean {
+  protected isSessionTitlePublisher(
+    worktreeId: string,
+    surfaceId: string,
+    mainWrites?: boolean
+  ): boolean {
     return !!(
+      windowOwns(worktreeId) &&
       this.hasAuthoritativeWindow() &&
-      this.currentSessionTitlePublisher(worktreeId)?.surfaceIds.has(surfaceId)
+      this.currentSessionTitlePublisher(worktreeId, mainWrites)?.surfaceIds.has(surfaceId)
     )
   }
 
@@ -150,7 +161,7 @@ export abstract class OrcaRuntimeWithSessionTitleAuthority extends OrcaRuntimeWi
       this.authoritativeWindowId === HEADLESS_RUNTIME_WINDOW_ID ||
       windowId !== this.authoritativeWindowId ||
       (rendererGeneration !== undefined && rendererGeneration !== this.rendererGeneration) ||
-      (ORCA_LAYOUT_OWNER_IS_MAIN && !startedMainTerminalSurfaces(this))
+      !startedMainTerminalSurfaces(this)
     ) {
       return null
     }
@@ -195,8 +206,9 @@ export abstract class OrcaRuntimeWithSessionTitleAuthority extends OrcaRuntimeWi
               mainWrites(worktreeId)
             )?.surfaceIds
             if (surfaceIdsDiffer(previous, next)) {
-              // Retained rows can stay identical while their publisher stops resolving titles.
-              this.touchMobileSessionTabsForWorktree(worktreeId)
+              // Retained rows can stay identical while their publisher stops resolving titles. Title
+              // publishers are the host's windows, whose snapshots are the host's list.
+              this.touchSessionTabList({ workspaceId: worktreeId, holder: undefined })
               touched?.add(worktreeId)
             }
           }
@@ -232,8 +244,9 @@ export abstract class OrcaRuntimeWithSessionTitleAuthority extends OrcaRuntimeWi
         !alreadyChanged.has(worktreeId) &&
         surfaceIdsDiffer(before.get(worktreeId), after.get(worktreeId))
       ) {
-        // Retained rows can stay identical while their publisher stops resolving titles.
-        this.touchMobileSessionTabsForWorktree(worktreeId)
+        // Retained rows can stay identical while their publisher stops resolving titles. Title
+        // publishers are the host's windows, whose snapshots are the host's list.
+        this.touchSessionTabList({ workspaceId: worktreeId, holder: undefined })
       }
     }
   }

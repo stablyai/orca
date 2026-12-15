@@ -56,6 +56,7 @@ import { observedReceipt } from '../operations/structured-agent-session-operatio
 import { resolveAgentSessionReplayOutcome } from '../operations/structured-agent-session-replay-outcome'
 
 import { openingMessageOptions } from '../options/structured-agent-session-execution-options'
+import { copyForkedChatScratch } from '../../conversation-files/native-chat-scratch-folder-copy'
 
 export async function foundConversation(
   context: StructuredAgentSessionAttachContext,
@@ -264,6 +265,7 @@ export async function foundConversation(
         }
       }
       committed = true
+      await copyForkedChatScratch(deps, params.fork, sessionId)
     }
     try {
       await options.publishTab?.()

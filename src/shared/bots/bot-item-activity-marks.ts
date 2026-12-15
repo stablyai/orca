@@ -99,13 +99,13 @@ export function normalizeBotItemActivityMarks(value: unknown): Record<string, Bo
 export type BotItemMarkFacts = {
   /** Its newest event by anyone but the owner. */
   othersLast: number
-  /** Shown in Needs you: not snoozed and not stale. */
+  /** Shown in Needs you: the item is awake. */
   listed: boolean
 }
 
 /**
  * The mark with what no longer decides anything dropped, from the item as it is now: every mark once the item
- * left Needs you; a manual unread once a newer event passed it, or while the item has no row (snoozed or stale);
+ * left Needs you; a manual unread once a newer event passed it, or while the item is snoozed;
  * and a read-only mark the bot's `cursor` covers (null: an older host keeps none). The same mark when nothing
  * drops; null when nothing is left. Only the item's current state decides, never a device's earlier view.
  */
@@ -137,7 +137,10 @@ export function prunedBotItemActivityMark(
 // A bot keeps marks for its Needs you items only; clients delete the rest as items leave, this bounds the record.
 export const BOT_ITEM_ACTIVITY_MARKS_PER_BOT = 500
 
-/** A bot's per-item marks after a device's changes (null deletes); the last write wins, as on every device. */
+/**
+ * A bot's per-item marks after a device's changes (null deletes). A device sends its whole mark from its own
+ * snapshot, so a field it didn't move must not undo another device's concurrent change to it.
+ */
 export function mergeBotItemActivityMarks(
   current: Readonly<Record<string, BotItemActivityMark>> | undefined,
   changes: Readonly<Record<string, BotItemActivityMark | null>>,
@@ -157,20 +160,39 @@ export function mergeBotItemActivityMarks(
     incomingWrites.add(uid)
     // Read is forward-only, as for agent rows: neither a stale item's lower `seen` nor a write without one (a
     // clear or unread from a device that never adopted it) can lower it. A `seen` the bot's cursor covers is
-    // dropped by a write without one: that is the device pruning it. Clear and unread take the last write.
-    const kept = Math.max(previous?.seen ?? 0, normalized.seen ?? 0)
-    next[uid] =
-      kept > 0 && (normalized.seen !== undefined || kept > cursor)
-        ? { ...normalized, seen: kept }
-        : normalized
+    // dropped by a write without one: that is the device pruning it.
+    const merged: BotItemActivityMark = {}
+    const seen = Math.max(previous?.seen ?? 0, normalized.seen ?? 0)
+    if (seen > 0 && (normalized.seen !== undefined || seen > cursor)) {
+      merged.seen = seen
+    }
+    // Clear is forward-only too: nothing un-clears, so a write without it is a device that hasn't adopted it.
+    const cleared = Math.max(previous?.cleared ?? 0, normalized.cleared ?? 0)
+    if (cleared > 0) {
+      merged.cleared = cleared
+    }
+    // A stored unread on an event newer than any this write saw is another device's, unseen here, so it stays.
+    const observed = Math.max(normalized.seen ?? 0, normalized.cleared ?? 0, normalized.unread ?? 0)
+    const storedUnread =
+      previous?.unread !== undefined && previous.unread > observed ? previous.unread : 0
+    const unread = Math.max(normalized.unread ?? 0, storedUnread)
+    // Clearing drops a manual unread at or before it, as it does locally: a hidden row must not light the bell.
+    if (unread > cleared) {
+      merged.unread = unread
+    }
+    if (Object.keys(merged).length > 0) {
+      next[uid] = merged
+    }
   }
-  // Past the cap, oldest first: saved reads only, then saved clears and unreads, which the owner chose and a
-  // missing mark would undo (the row back, or its dot gone), then this call's own writes. A call carries at most
-  // as many marks as the cap, so the last pass only keeps the record bounded should either constant change.
+  // Evict saved reads, then saved unreads, before bringing a cleared row back. Keep this call's own writes last.
   let over = Object.keys(next).length - BOT_ITEM_ACTIVITY_MARKS_PER_BOT
+  if (over <= 0) {
+    return next
+  }
   const passes: ((uid: string, mark: BotItemActivityMark) => boolean)[] = [
     (uid, mark) =>
       !incomingWrites.has(uid) && mark.cleared === undefined && mark.unread === undefined,
+    (uid, mark) => !incomingWrites.has(uid) && mark.cleared === undefined,
     (uid) => !incomingWrites.has(uid),
     () => true
   ]

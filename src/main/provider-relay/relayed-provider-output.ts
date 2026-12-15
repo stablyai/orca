@@ -1,26 +1,19 @@
 import type { Readable } from 'node:stream'
 import { setImmediate as waitForImmediate } from 'node:timers/promises'
-import {
-  DaemonConnectionLostError,
-  DaemonProtocolError,
-  DaemonRequestTimeoutError
-} from '../daemon/protocol/daemon-errors'
+import * as daemonErrors from '../daemon/protocol/daemon-errors'
 import type * as RelayProtocol from '../daemon/protocol/daemon-provider-relay-protocol'
 import { RelayedProviderHeldOutput } from './relayed-provider-held-output'
 import { RelayedProviderConsumption } from './relayed-provider-consumption'
 import { RelayedProviderAckQueue, scheduleOwnAck } from './relayed-provider-ack-queue'
 import { RelayedProviderDeliveredRequests } from './relayed-provider-delivered-requests'
-import {
-  RelayedProviderAckCursor,
-  type RelayedProviderAckOptions
-} from './relayed-provider-ack-cursor'
+import * as cursor from './relayed-provider-ack-cursor'
 import { RelayedProviderKeptLines, relayHandOffWaitMs } from './relayed-provider-kept-lines'
 import type { RelayedProviderContinuation } from './relayed-provider-continuation'
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 
 export type { ProviderRelayAckFloor } from './relayed-provider-ack-cursor'
 
-type OutputOptions = RelayedProviderAckOptions & {
+type OutputOptions = cursor.RelayedProviderAckOptions & {
   stdout: Readable
   /** Holds output until `release()`, except the lines this lets through (answers to new requests). */
   passWhileHeld?: (line: string) => boolean
@@ -40,7 +33,7 @@ export class RelayedProviderOutput {
   private deliveredSeq = 0
   /** Highest data seq actually handed on; the next attach and every ack start here. */
   private pushedSeq = 0
-  private readonly cursor = new RelayedProviderAckCursor()
+  private readonly cursor = new cursor.RelayedProviderAckCursor()
   /** Requests already handed on; an attach forgets those the daemon no longer holds. */
   readonly deliveredPending = new RelayedProviderDeliveredRequests()
   /** Until the slices of a held replay reach the end, it stays held. */
@@ -132,6 +125,9 @@ export class RelayedProviderOutput {
     this.continuation = continuation
   }
 
+  replayTaken = (seq: number, signal: AbortSignal) =>
+    this.consumption.replayTaken(seq, () => (this.holding ? -1 : this.pushedSeq), signal)
+
   /** Everything through `seq` (all handed on) was released, acked and given up by the daemon. */
   ackedThrough = (seq = this.pushedSeq): boolean =>
     this.held === null && this.cursor.ackedThrough(seq)
@@ -152,6 +148,7 @@ export class RelayedProviderOutput {
       (seq, line) => this.push(seq, line),
       () => {
         this.held = null
+        this.consumption.replayProgress?.()
         this.releasing = null
         this.scheduleAck()
         resolve()
@@ -161,13 +158,13 @@ export class RelayedProviderOutput {
   }
 
   /** Acks everything handed on now, after its durability barrier; `force` saves live text first. */
-  settle(force = false, askedThrough = this.deliveredSeq): Promise<void> {
+  settle(force: boolean | 'exit' = false, askedThrough = this.deliveredSeq): Promise<void> {
     const { signal } = this.ackEpoch
     if (signal.aborted) {
       return Promise.resolve()
     }
     if (force) {
-      this.cursor.ask(askedThrough)
+      this.cursor.ask(askedThrough, force === 'exit')
     }
     this.clearAckTimer()
     return this.acks.ack(false, signal)
@@ -201,6 +198,7 @@ export class RelayedProviderOutput {
   /** No more acks: the relay was handed off. */
   stop(): void {
     this.stopped = true
+    this.consumption.replayProgress?.(false)
     this.kept.cancelPreamble()
     this.pauseAcks()
   }
@@ -348,9 +346,9 @@ export class RelayedProviderOutput {
     } catch (error) {
       if (
         !signal.aborted &&
-        error instanceof DaemonProtocolError &&
-        !(error instanceof DaemonRequestTimeoutError) &&
-        !(error instanceof DaemonConnectionLostError)
+        error instanceof daemonErrors.DaemonProtocolError &&
+        !(error instanceof daemonErrors.DaemonRequestTimeoutError) &&
+        !(error instanceof daemonErrors.DaemonConnectionLostError)
       ) {
         this.pauseAcks()
       }

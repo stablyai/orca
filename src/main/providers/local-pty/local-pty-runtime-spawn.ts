@@ -55,6 +55,7 @@ async function spawnWithRustHost(
     signal?.throwIfAborted()
     assertWslDistroAllowed(file, args)
     const spawned = await rustHost.spawnPty(file, args, {
+      name: params.termName ?? env.TERM ?? 'xterm-256color',
       cols,
       rows,
       cwd: spawnCwd,

@@ -7,6 +7,7 @@ import {
   parseMarkdownImageCarousel
 } from '../../../../../../shared/markdown/markdown-carousel'
 import { resolveImageAbsolutePath } from '../../markdown/link-routing/markdown-preview-links'
+import { MARKDOWN_FRONT_MATTER_FORMATS } from '../../markdown/source-scanning/markdown-frontmatter'
 import {
   getLocalImageCacheKey,
   loadLocalImageAbsolutePath
@@ -30,7 +31,6 @@ export type MarkdownPreviewLocalImageCandidate = {
 type MarkdownImageAstNode = {
   children?: MarkdownImageAstNode[]
   identifier?: string
-  label?: string
   lang?: string | null
   type?: string
   url?: string
@@ -85,11 +85,11 @@ export function extractMarkdownPreviewLocalImageCandidates(
   }
 
   // Extract parser nodes so prewarming matches Markdown images/references/tables without accidentally including HTML img tags.
-  const tree = unified()
+  const tree: MarkdownImageAstNode = unified()
     .use(remarkParse)
     .use(remarkGfm)
-    .use(remarkFrontmatter, ['yaml', 'toml'])
-    .parse(markdown) as MarkdownImageAstNode
+    .use(remarkFrontmatter, MARKDOWN_FRONT_MATTER_FORMATS)
+    .parse(markdown)
   const definitions = new Map<string, string>()
   const candidates: MarkdownPreviewLocalImageCandidate[] = []
   const seenCacheKeys = new Set<string>()

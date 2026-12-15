@@ -1,11 +1,11 @@
 import { useDeferredValue, useMemo, useRef, useState } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import type { WorktreePaletteRequestGuard } from '@/lib/workspace/search/worktrees/worktree-palette-create-action'
 import {
   buildPaletteFilterFromSidebarScope,
   type PaletteFilterState
 } from '@/components/cmd-j/palette-filter'
-import { useAppStore } from '@/store/index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { parseCmdJTaskSourceUrl } from '@/lib/workspace/search/worktrees/worktree-palette-task-url-match'
 import { getWorktreePaletteCreateActionState } from '@/lib/workspace/search/worktrees/worktree-palette-create-action'
 import type { CmdJActiveGroupSnapshot } from '@/components/cmd-j/quick-action-context'
@@ -19,14 +19,20 @@ export function useWorktreeJumpPaletteLocalState({
   createLookupGuard: WorktreePaletteRequestGuard
   visible: boolean
 }) {
-  const sidebarScope = useAppStore(
+  const sidebarScope = useAppStoreFields(
+    ['filterRepoIds', 'visibleWorkspaceHostIds', 'workspaceHostScope'],
     useShallow((state) => ({
       filterRepoIds: state.filterRepoIds,
       visibleWorkspaceHostIds: state.visibleWorkspaceHostIds,
       workspaceHostScope: state.workspaceHostScope
     }))
   )
-  const [query, setQuery] = useState('')
+  // Why: an opener may seed the search, e.g. a plugin's Try it shows its commands.
+  const seededQuery = useAppStoreFields(['activeModal', 'modalData'], (state) => {
+    const seed = state.activeModal === 'worktree-palette' ? state.modalData.query : undefined
+    return typeof seed === 'string' ? seed : ''
+  })
+  const [query, setQuery] = useState(seededQuery)
   // 'bots' while the @ scope is on; the @ itself is never part of the query.
   const [scope, setScope] = useState<'all' | 'bots'>('all')
   // What the other sections last searched, held while scoped so their work stays memoized.
@@ -84,6 +90,9 @@ export function useWorktreeJumpPaletteLocalState({
     setPreviousVisible(visible)
     setExpandedSectionCaps({})
     if (visibilityChanged && visible) {
+      // A reopen during the close linger starts from the top, like a fresh open.
+      setQuery(seededQuery)
+      setSelectedItemId('')
       setFilter(buildPaletteFilterFromSidebarScope(sidebarScope))
       setScope('all')
       setScopeHeldQuery('')

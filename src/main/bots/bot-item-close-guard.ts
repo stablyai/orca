@@ -208,8 +208,8 @@ export function assertBotItemCloseAllowed(
   ]
   const guidance =
     to === 'done'
-      ? 'Wait for this work to finish, or pass `--force --reason "..."` if closing anyway is intentional (for example, a review-only audit on someone else\'s open PR).'
-      : 'Finish or stop this work first, or pass `--force` with `--reason "..."` if dropping it is intentional.'
+      ? "Wait for this work to finish, or pass `--force --reason '...'` if closing anyway is intentional (for example, a review-only audit on someone else's open PR)."
+      : "Finish or stop this work first, or pass `--force` with `--reason '...'` if dropping it is intentional."
   throw new BotItemError(
     'item_has_open_work',
     [`Item ${item.number} still has open work attached:`, ...blockers, guidance].join('\n'),

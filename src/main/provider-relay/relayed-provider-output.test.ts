@@ -44,6 +44,26 @@ function rig(passWhileHeld?: (line: string) => boolean) {
 const settle = () => new Promise((resolve) => setImmediate(resolve))
 
 describe('relayed provider output', () => {
+  it('waits past a bounded flush for the captured reader boundary without waiting for live traffic', async () => {
+    const { output } = rig(() => false)
+    output.recordTaking.claim()
+    output.line('relayData', 1, 'echo')
+    output.line('relayData', 2, 'later live traffic')
+    const signal = new AbortController()
+    let taken = false
+    const replay = output.replayTaken(1, signal.signal).then((ok) => (taken = ok))
+    await output.release()
+    await output.allTaken(0)
+    expect(taken).toBe(false)
+    output.recordTaking.taken()
+    expect(await replay).toBe(true)
+    expect(output.ackedThrough(1)).toBe(false)
+    const next = output.replayTaken(2, signal.signal)
+    signal.abort()
+    expect(await next).toBe(false)
+    output.stop()
+  })
+
   it('keeps one journal barrier across attachment changes and settles canceled callers', async () => {
     const started = Promise.withResolvers<void>()
     const journal = Promise.withResolvers<boolean>()
@@ -281,6 +301,25 @@ describe('relayed provider output', () => {
     await late
     expect(seen).toEqual(['answer-12', 'event-11'])
     expect(acks).toEqual([12])
+  })
+
+  it('a reconnect between release slices asks again only the requests still held', async () => {
+    const { output, seen } = rig(() => false)
+    output.restartAt(0)
+    output.line('relayPending', 100, 'ask-handed-on')
+    output.line('relayData', 1, 'x'.repeat(64 * 1024))
+    output.line('relayPending', 101, 'ask-still-held')
+    void output.release()
+    // The first slice handed on the first request; the connection drops before the next slice.
+    output.restartAt()
+    await settle()
+    output.line('relayPending', 100, 'ask-handed-on')
+    output.line('relayPending', 101, 'ask-still-held')
+    await settle()
+    expect(seen.filter((line) => line.startsWith('ask'))).toEqual([
+      'ask-handed-on',
+      'ask-still-held'
+    ])
   })
 
   it("answers the daemon's ask while a replay is held by keeping it, never letting it go unsaved", async () => {

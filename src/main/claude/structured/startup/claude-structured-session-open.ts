@@ -8,10 +8,10 @@ import type {
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { readClaudeStructuredSessionSettings } from '../launch/claude-structured-session-acquisition-options'
 import { openClaudeSession, readClaudeStartupFacts } from './claude-structured-session-startup'
+import { seedRetiredClaudeDispatchWaiters } from '../dispatch/claude-structured-dispatch-waiters'
 import { catchUpClaudeTranscript } from '../../transcripts/claude-transcript-catch-up'
 import { readyClaudePromptSuggestionPause } from '../claude-prompt-suggestion-pause'
 import { keptClaudeAgentRelay } from '../../relay/claude-kept-agent-connection'
-import { rearmKeptClaudeSubmissions } from '../../relay/claude-kept-submissions'
 import { applyKeptClaudeModeOwed, noteKeptClaudeReattach } from '../../relay/claude-kept-permission'
 import { restateKeptClaudeBackgroundTasks } from '../../relay/claude-kept-background-tasks'
 import {
@@ -60,7 +60,8 @@ async function openStartingClaudeSession(
   input: ClaudeOpenInput
 ): Promise<StructuredAgentSessionProviderOpenResult> {
   const { request, session, sessions, deps, emit } = input
-  const { proof, account, resumesTranscript, onLateRefusal, startup } = session.initialization
+  const { proof, account, launchSendsCustomAuthHeader, resumesTranscript, onLateRefusal, startup } =
+    session.initialization
   const opened = openClaudeSession({
     session,
     facts:
@@ -72,6 +73,7 @@ async function openStartingClaudeSession(
         providerSessionId: session.providerSessionId,
         resumesTranscript,
         account,
+        launchSendsCustomAuthHeader,
         requestTimeoutMs: deps.requestTimeoutMs,
         emit: (event) => emit(session, event)
       }),
@@ -108,6 +110,15 @@ async function openStartingClaudeSession(
   const history = session.initialization.history
   const leafUuid = history.leafUuid
   const events = session.events
+  await events?.snapshotCurrent?.()
+  current()
+  const snapshot = events?.journalSnapshot?.()
+  seedRetiredClaudeDispatchWaiters(
+    session,
+    request.sessionId,
+    snapshot?.unansweredSends,
+    snapshot?.unansweredSendsTruncated
+  )
   const origin = usableJournalHistoryOrigin(
     (await events?.journalHistory?.()?.reads.historyOrigin()) ?? null
   )
@@ -151,16 +162,6 @@ async function openStartingClaudeSession(
       void applyKeptClaudeModeOwed(session, undefined).catch(() => {})
     }
     input.publishChildWork?.(request.sessionId, session)
-    await rearmKeptClaudeSubmissions(
-      request.sessionId,
-      session,
-      events?.journalHistory?.()?.reads,
-      {
-        signal: request.signal,
-        isCurrent: () => sessions.get(request.sessionId) === session && !session.connection.closed
-      }
-    )
-    current()
   }
   // With no turn end saved (the first turn never finished here), what came after its prompt.
   const fromFirstPrompt = !leafUuid && origin?.kind !== 'native_copy'
@@ -179,6 +180,7 @@ async function openStartingClaudeSession(
             claudeConfigDir: session.initialization.claudeConfigDir,
             cwd: session.initialization.cwd,
             sink: events,
+            externalAuth: () => session.usesExternalAuth === true,
             signal,
             assertCurrent: () => {
               current()

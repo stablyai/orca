@@ -18,17 +18,20 @@ import {
 } from '../../../../shared/rpc-contract/bots-items-params'
 import { noteBotItemWrite } from '../../../bots/bot-item-chat-notes'
 import { BotItemError } from '../../../bots/bot-item-error'
+import { botItemListScope } from '../../../bots/bot-item-access'
 import { botHomeFolder } from '../../../bots/bot-home'
 import { assertBotItemVersion } from '../../../bots/bot-items-edits'
 import type { BotItemReassignTarget, BotItemRecord } from '../../../bots/bot-items-schema'
 import { assertBotItemOwnerWrite } from '../../../bots/bot-items-tables'
 import { botHomeMailSession } from '../../../bots/bot-mail-chat'
 import { isBotOwnChat } from '../../../bots/bot-own-chat'
+import { actingTeammateOf } from '../../../bots/team-share/bot-share-chats'
+import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
 import { readAgentSessionRecordStore } from '../../orchestration/addressing/session-lineage/structured-session-lineage'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { defineMethod, type RpcContext } from '../core'
-import { botItemOwnerActor } from './bots-caller-gates'
-import { itemsReader, itemsWriter } from './bots-items-caller'
+import { itemsAccess, itemsReader, itemsWriter } from './bots-items-caller'
+import { assertItemsOfBot, ownerActor } from './bots-items-owner-person'
 import { BOT_ITEMS_OWNER_METHODS } from './bots-items-owner-methods'
 import { BOT_ITEMS_WRITE_METHODS } from './bots-items-write-methods'
 import {
@@ -50,6 +53,7 @@ import {
 const LIST = defineMethod({
   name: 'bots.items.list',
   permission: 'workspace',
+  share: 'not-shared',
   params: BotItemsList,
   handler: async (params, context) => {
     const { runtime } = context
@@ -70,6 +74,7 @@ const LIST = defineMethod({
     const page = await runtime.botItems.store().list({
       botId: bot.id,
       statuses,
+      ...botItemListScope(itemsAccess(context), params.everyone === true),
       ...(chatId !== undefined ? { chatIds: [chatId] } : {}),
       ...(link ? { link } : {}),
       limit: limit + 1,
@@ -91,6 +96,7 @@ const LIST = defineMethod({
 const SHOW = defineMethod({
   name: 'bots.items.show',
   permission: 'workspace',
+  share: 'not-shared',
   params: BotItemsShow,
   handler: async (params, context) => {
     const { runtime } = context
@@ -207,6 +213,7 @@ async function runReassign(
 const REASSIGN = defineMethod({
   name: 'bots.items.reassign',
   permission: 'workspace',
+  share: 'not-shared',
   params: BotItemsReassign,
   handler: async (params, context) => {
     const { runtime } = context
@@ -250,17 +257,23 @@ const REASSIGN = defineMethod({
 const OWNER_REASSIGN = defineMethod({
   name: 'bots.items.owner.reassign',
   permission: 'workspace',
+  share: SHARE_BY_BOT,
   params: BotItemsOwnerReassign,
   handler: async (params, context) => {
-    const actor = botItemOwnerActor(context)
+    const actor = ownerActor(context)
     const { runtime } = context
     const item = await resolveItem(runtime.botItems.store(), params.item)
+    assertItemsOfBot(params.botId, [item])
     if (!isOpenBotItemStatus(item.status)) {
       fail('item_closed', `Item ${item.number} is ${item.status}; reopen it before reassigning.`)
     }
     const { assignee } = params
     let target: BotItemReassignTarget = { kind: 'owner' }
     if (assignee.kind === 'bot') {
+      const share = actingTeammateOf(context)
+      if (share && assignee.botId !== share.botId) {
+        return fail('not_found', 'No such bot on this computer.')
+      }
       const bot = runtime.bots.list().find((e) => e.id === assignee.botId)
       if (!bot) {
         return fail('invalid_argument', 'No such bot on this computer.')

@@ -6,13 +6,19 @@ import { mailNoticeMessageIds } from '../../../../shared/bots/bot-request-card-v
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
 
 const folded = new Set<string>()
+// The same IDs in fold order, so a transcript reads only the folds since its last read. Like
+// `folded`, it holds each distinct folded mail ID once for the window's life.
+const foldOrder: string[] = []
 let publishPending = false
 const listeners = new Set<() => void>()
 
 export function foldBotRequestMail(ids: readonly string[]): void {
   const previousSize = folded.size
   for (const id of ids) {
-    folded.add(id)
+    if (!folded.has(id)) {
+      folded.add(id)
+      foldOrder.push(id)
+    }
   }
   if (folded.size === previousSize || publishPending) {
     return
@@ -33,23 +39,20 @@ function foldedMailSnapshot(
   rows: readonly NativeChatMessage[] | undefined
 ): () => ReadonlySet<string> {
   const ids = new Set(rows?.flatMap((row) => mailNoticeMessageIds(row.from)))
-  let version = -1
+  // The first read checks these rows' IDs; later reads check only the folds since, not every row.
+  let read = -1
   let selected = EMPTY
   return () => {
-    if (ids.size && version !== folded.size) {
-      version = folded.size
-      let next: Set<string> | undefined
-      for (const id of ids) {
-        if (folded.has(id) && !selected.has(id)) {
-          if (next === undefined) {
-            next = new Set(selected)
-          }
-          next.add(id)
-        }
-      }
-      if (next) {
-        selected = next
-      }
+    if (!ids.size || read === foldOrder.length) {
+      return selected
+    }
+    const found =
+      read < 0
+        ? [...ids].filter((id) => folded.has(id))
+        : foldOrder.slice(read).filter((id) => ids.has(id))
+    read = foldOrder.length
+    if (found.length > 0) {
+      selected = new Set([...selected, ...found])
     }
     return selected
   }

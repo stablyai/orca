@@ -10,8 +10,7 @@ import {
 } from '../../../shared/agent-accounts/managed-account-display-names'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import { claudeStateFile, readClaudeFolderLogin } from '../sign-in/claude-account-folder'
-import { readClaudeOAuthCredentials } from '../../rate-limits/providers/claude/claude-oauth-credentials'
-import { resolveLoginShellEnvironment } from '../../startup/shell-environment/login-shell-environment'
+import { invalidateClaudeLoginRenewalChecks } from '../runtime-auth/claude-login-renewal-due'
 import { savedWslClaudeAccountHome } from '../profiles/wsl/claude-profile-wsl-paths'
 import type { ClaudeRuntimeAuthService } from '../runtime-auth-service'
 import {
@@ -26,7 +25,9 @@ import {
   type ClaudeAccountSelectionTarget
 } from './runtime-selection'
 import { hostSystemDefaultUsageId } from '../../../shared/agent-accounts/host-system-default-usage'
+import { CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE } from '../../../shared/agent-accounts/claude/claude-sign-in-link'
 import {
+  accountHoldsNoLogin,
   claudeSelectionApplier,
   type ClaudeSelectionOutcome
 } from './claude-account-selection-sync'
@@ -34,9 +35,6 @@ import {
   observedClaudeManagedLogin,
   savedClaudeManagedAccountSummary
 } from './observed-claude-managed-login'
-
-export const CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE =
-  'Sign in to this Claude account again before selecting it.'
 
 export const CLAUDE_ACCOUNT_FOLDER_IN_USE_MESSAGE =
   "Orca couldn't delete this Claude account's folder. Quit any Claude running in this account, then remove it again."
@@ -47,7 +45,7 @@ export type ClaudeAccountSettings = Pick<
   | 'activeClaudeManagedAccountId'
   | 'activeClaudeManagedAccountIdsByRuntime'
   | 'managedAccountDisplayNames'
-  | 'experimentalAccountSwitching'
+  | 'automaticAccountSwitchFloors'
 >
 
 export type ClaudeAccountStore = {
@@ -75,7 +73,8 @@ export type ClaudeAccountRuntime = Pick<
 export type ClaudeAccountUsage = Pick<
   RateLimitService,
   'evictInactiveClaudeCache' | 'refreshForClaudeAccountChange'
->
+> &
+  Partial<Pick<RateLimitService, 'deleteAccountReadings'>>
 
 export class ClaudeAccountSelection {
   constructor(
@@ -136,10 +135,7 @@ export class ClaudeAccountSelection {
     const login = readClaudeFolderLogin(claudeStateFile(home))
     if (login) {
       const settings = this.store.getSettings()
-      const observed =
-        settings.experimentalAccountSwitching === true
-          ? observedClaudeManagedLogin(settings.claudeManagedAccounts, account, login)
-          : null
+      const observed = observedClaudeManagedLogin(settings.claudeManagedAccounts, account, login)
       if (observed) {
         try {
           this.saveSettings({ claudeManagedAccounts: observed })
@@ -195,6 +191,7 @@ export class ClaudeAccountSelection {
       accountId,
       null
     )
+    this.rateLimits.deleteAccountReadings?.('claude', accountId)
     this.saveSettings({
       claudeManagedAccounts: remaining.claudeManagedAccounts.filter(
         (entry) => entry.id !== accountId
@@ -204,6 +201,7 @@ export class ClaudeAccountSelection {
     await this.runtimeAuth.syncForCurrentSelection(target)
     this.rateLimits.evictInactiveClaudeCache(accountId)
     this.refreshUsage(wasSelected ? accountId : undefined, target)
+    this.rateLimits.deleteAccountReadings?.('claude', accountId)
     return this.list()
   }
 
@@ -263,7 +261,8 @@ export class ClaudeAccountSelection {
     this.selectionApplied('moved')
     this.refreshUsage(
       outgoingAccountId ?? hostSystemDefaultUsageId('claude', effectiveTarget),
-      effectiveTarget
+      effectiveTarget,
+      beforeCommit ? { skipFetch: true } : undefined
     )
     return this.list()
   }
@@ -271,13 +270,12 @@ export class ClaudeAccountSelection {
   /** Usage failures must not undo account changes. */
   refreshUsage(
     outgoingAccountId: string | null | undefined,
-    target: ClaudeAccountSelectionTarget | undefined
+    target: ClaudeAccountSelectionTarget | undefined,
+    options?: { skipFetch?: boolean }
   ): void {
     void this.rateLimits
-      .refreshForClaudeAccountChange(outgoingAccountId ?? undefined, target)
-      .catch((error: unknown) =>
-        console.warn('[claude-accounts] Usage unavailable after account change:', error)
-      )
+      .refreshForClaudeAccountChange(outgoingAccountId ?? undefined, target, options)
+      .catch((error: unknown) => console.warn('[claude-accounts] Usage unavailable:', error))
   }
 
   findAccount(accountId: string): ClaudeManagedAccount | undefined {
@@ -293,6 +291,13 @@ export class ClaudeAccountSelection {
   }
 
   saveSettings(patch: Partial<ClaudeAccountSettings>): void {
+    if (
+      patch.claudeManagedAccounts ||
+      patch.activeClaudeManagedAccountId !== undefined ||
+      patch.activeClaudeManagedAccountIdsByRuntime
+    ) {
+      invalidateClaudeLoginRenewalChecks()
+    }
     this.store.updateSettings(patch, { notifyListeners: true })
   }
 
@@ -304,22 +309,14 @@ export class ClaudeAccountSelection {
       next.host !== settings.activeClaudeManagedAccountId ||
       JSON.stringify(next) !== JSON.stringify(current)
     ) {
-      this.store.updateSettings({
-        activeClaudeManagedAccountId: next.host,
-        activeClaudeManagedAccountIdsByRuntime: next
-      })
+      try {
+        this.saveSettings({
+          activeClaudeManagedAccountId: next.host,
+          activeClaudeManagedAccountIdsByRuntime: next
+        })
+      } catch (error) {
+        console.warn('[claude-accounts] Could not save pruned selection:', error)
+      }
     }
   }
-}
-
-/** The read usage already makes for this account; an unreadable store is no answer. */
-async function accountHoldsNoLogin(home: string): Promise<boolean> {
-  if ((await resolveLoginShellEnvironment()).CLAUDE_SECURESTORAGE_CONFIG_DIR !== undefined) {
-    return false
-  }
-  const login = await readClaudeOAuthCredentials({
-    credentialsFileConfigDir: home,
-    keychainConfigDir: home
-  })
-  return !login.token && !login.hasRefreshableCredentials && !login.unavailable
 }

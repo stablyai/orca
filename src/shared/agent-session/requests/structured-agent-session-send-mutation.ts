@@ -22,6 +22,7 @@ export type StructuredAgentSessionSendControl = {
   /** A cross-agent composer choice belongs to this send, not the chat's live selection. */
   targetSelection?: StructuredAgentSessionTargetSelection
   usageLimitContinuationOfTurnItemId?: string
+  failedTurnContinuationOfTurnItemId?: string
   usageLimitContinuation?: { turnItemId: string; resetsAt: number; resetFromSwitch: true }
 }
 
@@ -48,6 +49,9 @@ export function agentSessionSendControlFields(
     ...(send.usageLimitContinuationOfTurnItemId
       ? { usageLimitContinuationOfTurnItemId: send.usageLimitContinuationOfTurnItemId }
       : {}),
+    ...(send.failedTurnContinuationOfTurnItemId
+      ? { failedTurnContinuationOfTurnItemId: send.failedTurnContinuationOfTurnItemId }
+      : {}),
     ...(send.usageLimitContinuation ? { usageLimitContinuation: send.usageLimitContinuation } : {})
   }
 }
@@ -63,6 +67,7 @@ export function agentSessionMessagePayload(body: AgentJournalMessageItem): Agent
   const {
     from: _sender,
     typedBy: _typedBy,
+    quoted: _quoted,
     origin: _origin,
     asker: _asker,
     connectorConversation: _connectorConversation,
@@ -97,7 +102,8 @@ export function structuredAgentSessionMessageSendMutation(
   message: {
     sessionId: string
     clientOperationId: string
-    expectedRuntimeFence: number
+    /** Null where the host takes no fence: a shared agent's host, which may be away. */
+    expectedRuntimeFence: number | null
     body: AgentJournalMessageItem
   } & StructuredAgentSessionSendControl
 ): StructuredAgentSessionSendMutation {

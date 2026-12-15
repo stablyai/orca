@@ -10,10 +10,7 @@ import type { JournalWriterOperation } from './journal-writer-command'
 import type { ResolveDispatchInput } from './journal-store-contracts'
 import { journalSubmissionSelected } from './journal-submission-selector'
 import { journalPendingSubmissionResolutions } from './submissions/journal-pending-submission-recovery'
-import {
-  isUnansweredHandedOverSubmission,
-  unsentSendKeptAsCard
-} from './queued-messages/journal-unsent-send-hold'
+import * as unsent from './queued-messages/journal-unsent-send-hold'
 import { DISPATCH_DOUBT_HOST_RESTARTED } from './projection/journal-dispatch-doubt-reasons'
 import { applyJournalDomainDispatch } from './journal-domain-dispatch'
 import {
@@ -29,6 +26,10 @@ import {
 } from './journal-domain-input-commit'
 import { appendJournalSqlEvent } from './journal-sql-event-tail'
 import { journalSqlFailure } from './journal-sql-failure'
+import {
+  publishedQueuedBodyBytes as bytes,
+  queuedMessagePublishedBytesRefusal as refuses
+} from './queued-messages/queued-message-published-bytes'
 
 export type JournalDomainInputRecoveryOperation = Extract<
   JournalWriterOperation,
@@ -42,15 +43,12 @@ export type JournalDomainInputRecoveryFacts = {
 
 type Recoverable = { submission: AgentJournalSubmission; attemptSequence: number }
 
-/** Pages only actual current recovery obligations, stopping at the opening boundary when scoped. */
+/** Pages only actual current recovery obligations, never settled attempts or chat history. */
 function recoverableSubmissions(
   db: Database.Database,
-  target: JournalDomainSubmissionTarget,
-  options?: { maxAttemptSequence?: number; excluded?: ReadonlySet<string> | null }
+  target: JournalDomainSubmissionTarget
 ): Recoverable[] {
   const selected: Recoverable[] = []
-  const maxAttemptSequence = options?.maxAttemptSequence
-  const excluded = options?.excluded
   let after: { ordinal: number; messageId: string } | undefined
   for (;;) {
     const page = db
@@ -62,19 +60,11 @@ function recoverableSubmissions(
         ORDER BY ordinal,message_id LIMIT 64`)
       .all(target.sessionId, target.epoch, ...(after ? [after.ordinal, after.messageId] : []))
     for (const row of page) {
-      const attemptSequence = Number(row.attempt_sequence)
-      if (maxAttemptSequence !== undefined && attemptSequence > maxAttemptSequence) {
-        return selected
-      }
-      const messageId = String(row.message_id)
-      after = { ordinal: Number(row.ordinal), messageId }
-      if (excluded?.has(messageId)) {
-        continue
-      }
       selected.push({
         submission: JSON.parse(String(row.payload_json)),
-        attemptSequence
+        attemptSequence: Number(row.attempt_sequence)
       })
+      after = { ordinal: Number(row.ordinal), messageId: String(row.message_id) }
     }
     if (page.length < 64) {
       return selected
@@ -104,26 +94,20 @@ export function applyJournalDomainInputRecovery(
     cursor,
     operation.kind === 'hold-unsent' ? null : []
   )
+  let selected = recoverableSubmissions(db, target)
   if (operation.kind === 'pending-unknown' && operation.beforeOpen) {
-    if (!facts.openedThrough) {
+    const { openedThrough } = facts
+    if (!openedThrough) {
       throw new Error('journal restart recovery requires its captured opening boundary')
     }
-    if (facts.openedThrough.epoch !== target.epoch) {
-      return result
-    }
+    const held = new Set(operation.except)
+    selected = selected.filter(
+      ({ attemptSequence, submission }) =>
+        openedThrough.epoch === target.epoch &&
+        attemptSequence <= openedThrough.sequence &&
+        !held.has(submission.clientMessageId)
+    )
   }
-  const excluded =
-    operation.kind === 'pending-unknown' && operation.except?.length
-      ? new Set(operation.except)
-      : null
-  const scope =
-    operation.kind === 'pending-unknown'
-      ? {
-          maxAttemptSequence: operation.beforeOpen ? facts.openedThrough!.sequence : undefined,
-          excluded
-        }
-      : undefined
-  const selected = recoverableSubmissions(db, target, scope)
   if (operation.kind === 'hold-unsent') {
     return holdUnsent(db, target, operation, facts, savedAt, selected, result)
   }
@@ -191,7 +175,7 @@ function holdUnsent(
   const batch = selected
     .filter(({ submission, attemptSequence }) =>
       unrun
-        ? isUnansweredHandedOverSubmission(submission) &&
+        ? unsent.isUnansweredHandedOverSubmission(submission) &&
           (unrun === true || journalSubmissionSelected(unrun, () => result.cursor)(submission))
         : isQueuedAgentJournalSubmission(submission) &&
           (hold.cause === 'hostRestarted'
@@ -210,9 +194,12 @@ function holdUnsent(
     )
     .get(target.sessionId, target.epoch)
   let position = Math.min(0, Number(first?.position ?? 0)) - batch.length
-  const rejection = agentSessionFailureWords(agentSessionFailureFact(hold.cause), {
-    surface: 'rejection'
-  })
+  const returned = hold.cause === 'chatClosed' ? hold.returned : undefined
+  const rejection =
+    returned ??
+    agentSessionFailureWords(agentSessionFailureFact(hold.cause), {
+      surface: 'rejection'
+    })
   const failures: unknown[] = []
   for (const { submission } of batch) {
     const restoreUnsentEvents = checkpointJournalRequestEvents(db)
@@ -222,60 +209,73 @@ function holdUnsent(
       if (!attempt) {
         throw new Error('journal recovery lost its selected current attempt')
       }
-      const body = unsentSendKeptAsCard(
-        {
-          ...submission,
-          // Admission source and family remain authoritative after presentation normalization.
-          queuedMessageId: attempt.admission.familyId ?? undefined,
-          origin: attempt.admission.origin ?? undefined,
-          source:
-            attempt.admission.sourceKind === null
-              ? undefined
-              : { kind: attempt.admission.sourceKind }
-        },
+      const rawBody =
         attempt.admission.body ??
-          readJournalDomainSubmissionBody(db, target, submission.clientMessageId)
-      )
+        readJournalDomainSubmissionBody(db, target, submission.clientMessageId)
+      const adm = attempt.admission
+      let body = returned
+        ? submission.queuedMessageId === undefined &&
+          rawBody?.kind === 'message' &&
+          !rawBody.command
+          ? rawBody
+          : null
+        : unsent.unsentSendKeptAsCard(
+            {
+              ...submission,
+              queuedMessageId: adm.familyId ?? undefined,
+              origin: adm.origin ?? undefined,
+              source: adm.sourceKind === null ? undefined : { kind: adm.sourceKind }
+            },
+            rawBody
+          )
       const step = journalDomainInputCommit(result.cursor, undefined)
-      if (body && !journalDomainQueueRow(db, target, submission.clientMessageId)) {
+      const existingCard =
+        body !== null && journalDomainQueueRow(db, target, submission.clientMessageId)
+      if (body && returned && !existingCard) {
+        const queuedBytes = Number(
+          db
+            .prepare(`SELECT COALESCE(SUM(length(CAST(json_extract(payload_json,'$.body') AS BLOB))),0) AS bytes
+              FROM journal_queue_cards WHERE session_id=? AND epoch=? AND state IN ('waiting','returned')`)
+            .get(target.sessionId, target.epoch)!.bytes
+        )
+        if (refuses(queuedBytes + bytes(body), true)) {
+          body = null
+        }
+      }
+      if (body && !existingCard) {
+        const hasTargetOpts = Object.keys(submission.targetSelection?.options ?? {}).length > 0
+        const h = attempt.admission.providerHandle
+        const optsAgent = h ? (h.kind === 'opaque' ? h.agent : h.kind) : undefined
         const card = {
           messageId: submission.clientMessageId,
           body,
           position: position++,
           fingerprint: agentSessionSendBodyFingerprint(target.sessionId, body),
-          state: 'waiting' as const,
+          state: returned ? ('returned' as const) : ('waiting' as const),
           holdReason: null,
-          returnedReason: null,
-          returnedRejection: null,
+          returnedReason: returned ? returned.reason : null,
+          returnedRejection: returned ? returned.rejection : null,
           consumedAs: null,
           queuedAt: { epoch: target.epoch, sequence: submission.submittedSequence ?? 0 },
           deliveryMode: 'queue' as const,
           unattended: !attempt.admittedPersonal,
-          ...(attempt.admission.options ? { options: attempt.admission.options } : {})
+          ...(!hasTargetOpts && attempt.admission.options
+            ? {
+                options: attempt.admission.options,
+                ...(optsAgent ? { optionsAgent: optsAgent } : {})
+              }
+            : {}),
+          ...(submission.targetSelection ? { targetSelection: submission.targetSelection } : {})
         }
         insertJournalDomainQueueRow(db, target, card)
         const sequence = step.cursor.sequence + 1
-        appendJournalSqlEvent(
-          db,
-          target,
-          sequence,
-          savedAt,
-          {
-            items: [],
-            submissions: [],
-            cards: [card.messageId]
-          },
-          { fence: operation.fence, observedAt: savedAt }
-        )
+        const change = { items: [], submissions: [], cards: [card.messageId] }
+        const meta = { fence: operation.fence, observedAt: savedAt }
+        appendJournalSqlEvent(db, target, sequence, savedAt, change, meta)
         step.cursor = { epoch: target.epoch, sequence }
         step.cards.push(card)
         step.inputChanged = true
-        step.coordinates.push({
-          kind: 'queue',
-          cursor: step.cursor,
-          fence: operation.fence,
-          observedAt: savedAt
-        })
+        step.coordinates.push({ kind: 'queue', cursor: step.cursor, ...meta })
       }
       const commit = applyJournalDomainDispatch(
         db,

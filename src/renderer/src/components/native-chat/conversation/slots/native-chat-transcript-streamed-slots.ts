@@ -18,10 +18,10 @@ import {
 import { nativeChatMessageSlotHeight } from './native-chat-message-slot-height'
 import { nativeChatWorkRunMember } from '../../../../../../shared/native-chat/transcript/folding/native-chat-work-run'
 import { NATIVE_CHAT_ACTIVITY_ROW_GAP_PX } from './native-chat-activity-row-joins'
-import { NATIVE_CHAT_BAR_OVER_COMPACTION_PULL_PX } from './native-chat-bar-over-compaction'
+import { NATIVE_CHAT_TURN_BAR_JOIN_PULL_PX } from './native-chat-turn-bar-joins'
 import {
   NATIVE_CHAT_ROW_GAP_PX,
-  nativeChatRowHeightWithControlsInFlow
+  nativeChatRowHeightWithControls
 } from '../../viewport/virtualization/native-chat-row-height-estimate'
 import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
 import { retainBotUpdateKeys } from './native-chat-bot-chat-folds'
@@ -120,7 +120,7 @@ function sameBesideText(saved: NativeChatMessage, current: NativeChatMessage): b
 }
 
 /** The slot's estimate for its current text, as a full build gives it: its own estimate, with its
- *  controls in flow (capped) when they were, less an activity join's or compaction's pull. Null when the built
+ *  controls (capped) when it held them, less an activity join's or turn bar's pull. Null when the built
  *  estimate can't be told apart that way. */
 function streamedSlotHeight(
   slot: NativeChatMessageSlot,
@@ -132,16 +132,15 @@ function streamedSlotHeight(
   const pull =
     (slot.followsActivity
       ? (NATIVE_CHAT_ROW_GAP_PX - NATIVE_CHAT_ACTIVITY_ROW_GAP_PX) * scale
-      : 0) + (slot.barMeetsCompaction ? NATIVE_CHAT_BAR_OVER_COMPACTION_PULL_PX * scale : 0)
+      : 0) + (slot.barJoinsBelow ? NATIVE_CHAT_TURN_BAR_JOIN_PULL_PX * scale : 0)
   const own = nativeChatMessageSlotHeight(before, slot, typography)
   const grown = nativeChatMessageSlotHeight(current, slot, typography)
-  // Each reading of the built estimate (controls in flow or not) that matches it.
+  // Each reading of the built estimate (with controls or without) that matches it.
   const readings = [
     { matches: slot.estimatedHeight === own - pull, height: grown - pull },
     {
-      matches:
-        slot.estimatedHeight === nativeChatRowHeightWithControlsInFlow(own, typography) - pull,
-      height: nativeChatRowHeightWithControlsInFlow(grown, typography) - pull
+      matches: slot.estimatedHeight === nativeChatRowHeightWithControls(own, typography) - pull,
+      height: nativeChatRowHeightWithControls(grown, typography) - pull
     }
   ].filter((reading) => reading.matches)
   // At the cap both readings match; only one height for the current text is safe to give.

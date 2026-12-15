@@ -104,6 +104,9 @@ export function isProxySessionPinnedOverride(proxySession: ProxySession): boolea
   return state !== undefined && !state.retired && state.appliedKey !== null
 }
 
+export const proxySessionPolicyGeneration = (proxySession: ProxySession): unknown =>
+  sessionProxyApplications.get(proxySession)?.tail
+
 export async function releaseProxySessionApplication(
   proxySession: ProxySession,
   allowRetired = false
@@ -232,10 +235,9 @@ async function resolveAndApplySessionProxy(
   if (!envProxy.ok) {
     return { source: configured.ok ? 'invalid-env' : 'invalid-settings' }
   }
-  if (!envTarget) {
-    return { source: configured.ok ? 'none' : 'invalid-settings' }
-  }
-  return applySessionProxyResult(proxySession, state, envTarget.result, envTarget.credentials)
+  return envTarget
+    ? applySessionProxyResult(proxySession, state, envTarget.result, envTarget.credentials)
+    : { source: configured.ok ? 'none' : 'invalid-settings' }
 }
 
 async function releaseSessionProxyPin(

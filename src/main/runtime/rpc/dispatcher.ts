@@ -1,4 +1,4 @@
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
+import { MOBILE_TASK_FILE_METHODS } from './server/runtime-rpc-mobile-method-routing'
 import { afterRequestWrites } from '../../persistence/request-write-scope'
 import {
   isStreamingMethod,
@@ -54,9 +54,9 @@ export class RpcDispatcher {
     this.orchestrationRouting = new OrchestrationDispatchRouting(runtime)
   }
 
-  /** Loads the lazy group serving `methodName`, if any, so a caller can recheck state before dispatching. */
-  async ensureMethodLoaded(methodName: string): Promise<void> {
-    await this.lazyLoader.ensureMethodLoaded(methodName)
+  /** Loads the lazy group serving `methodName`, if any; returns its caller policy, null if unregistered. */
+  async ensureMethodLoaded(methodName: string) {
+    return await this.lazyLoader.loadMethod(methodName)
   }
 
   async dispatch(request: RpcRequest, options?: RpcDispatchStreamingOptions): Promise<RpcResponse> {
@@ -265,12 +265,10 @@ export class RpcDispatcher {
       legacyCoordinator,
       (callerFingerprint, mutation) => {
         const legacyCoordinatorRunId = legacyCoordinator?.revalidate()
-        // Switch point: with main owning the layout, no reply goes out before the writes its call queued commit.
+        // With main owning the layout, no reply goes out before the writes its call queued commit.
         // A layout-write method's reply already waits, and names the frame after its writes.
         const answer = (call: () => unknown): unknown =>
-          ORCA_LAYOUT_OWNER_IS_MAIN && method.answersLayoutWrite !== true
-            ? afterRequestWrites(async () => call())
-            : call()
+          method.answersLayoutWrite !== true ? afterRequestWrites(async () => call()) : call()
         return runWithActiveRpcCaller(
           context.caller,
           () =>
@@ -295,7 +293,10 @@ export class RpcDispatcher {
               })
             ),
           request.orchestrationCompatibilityEvidence?.agentSessionId,
-          context.deviceSelf?.clientInstanceId()
+          context.deviceSelf?.clientInstanceId(),
+          context.clientKind === 'mobile' &&
+            context.clientCapabilities?.includes('mobile.task-folders.v1') === true &&
+            MOBILE_TASK_FILE_METHODS.has(request.method)
         )
       }
     )

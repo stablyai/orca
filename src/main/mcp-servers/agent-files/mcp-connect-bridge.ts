@@ -14,7 +14,7 @@ type CommandConnection = Extract<McpServerConnection, { command: string }>
 export type RunMcpCommand = (
   connection: CommandConnection,
   cwd: string,
-  options?: { normalizeArrayItems?: boolean }
+  options?: { normalizeForAntigravity?: boolean }
 ) => Promise<number>
 
 /** Bridges until the agent closes stdin (or the command ends); resolves to the exit code. */
@@ -23,7 +23,7 @@ export async function bridgeMcpServer(
   version: string,
   runCommand: RunMcpCommand,
   cwd = process.cwd(),
-  options: { normalizeArrayItems?: boolean } = {}
+  options: { normalizeForAntigravity?: boolean } = {}
 ): Promise<number> {
   const connection = await connect()
   if (!connection.on) {
@@ -39,13 +39,13 @@ export async function bridgeMcpServer(
     connect,
     undefined,
     undefined,
-    options.normalizeArrayItems === true
+    options.normalizeForAntigravity === true
   )
   await bridge.run()
   return 0
 }
 
-async function serveNoTools(version: string): Promise<void> {
+export async function serveNoTools(version: string): Promise<void> {
   const stdio = new StdioServerTransport()
   answerWithNoTools(stdio, version)
   const ended = waitForShutdown()

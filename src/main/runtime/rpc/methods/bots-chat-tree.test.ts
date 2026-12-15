@@ -40,5 +40,5 @@ it("refuses to list a bot's own chats while bots are off or the session records 
   await expect(callOwn(true)).rejects.toThrow('runtime_unavailable')
   // Once they open, none is an answer.
   records.open = true
-  await expect(callOwn(true)).resolves.toEqual({ chats: {} })
+  await expect(callOwn(true)).resolves.toEqual({ chats: {}, othersWork: {} })
 })

@@ -63,3 +63,18 @@ export function isTableSeparator(line: string): boolean {
   const cells = splitTableRow(line)
   return cells.length > 0 && cells.every((cell) => /^:?-{3,}:?$/.test(cell))
 }
+
+/** The column alignment a separator cell's colons ask for, as the header cell's `align` value. */
+export function separatorAlignment(cell: string): 'left' | 'center' | 'right' | null {
+  if (cell.endsWith(':')) {
+    return cell.startsWith(':') ? 'center' : 'right'
+  }
+  return cell.startsWith(':') ? 'left' : null
+}
+
+/** The separator cell that reads back as a header cell's `align` value. */
+export function alignedSeparator(align: string | null): string {
+  const left = align === 'left' || align === 'center' ? ':' : ''
+  const right = align === 'right' || align === 'center' ? ':' : ''
+  return `${left}---${right}`
+}

@@ -1,6 +1,7 @@
 import type { AntigravityChatAuthConfig } from '../../../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import {
   ANTIGRAVITY_ACCOUNT_ACTION_TIMEOUT_MS,
+  type AntigravityAccountRenameResult,
   type AntigravityAccountSelectResult,
   type AntigravityAccountState,
   type AntigravityChatSignInIntent,
@@ -30,7 +31,11 @@ import {
   runtimeEnvironmentSupportsCapability
 } from '../../rpc/compatibility/runtime-capability-proof'
 import { callRuntimeRpc, callRuntimeRpcResponse } from '../../rpc/calls/runtime-rpc-call'
-import { invalidateWslAntigravityOwnerUsage } from '../observations/wsl-antigravity-owner-usage-store'
+import { renameUnsupportedOnOldHost } from '../observations/runtime-provider-accounts-client'
+import {
+  invalidateWslAntigravityOwnerUsage,
+  updateWslAntigravityAccountDisplayName
+} from '../observations/wsl-antigravity-owner-usage-store'
 import {
   subscribeRuntimeRpc,
   type RuntimeRpcSubscriptionHandlers
@@ -65,6 +70,33 @@ export async function callAntigravityAccounts(
     invalidateWslAntigravityOwnerUsage(target.wslDistro ?? result.resolvedWslDistro ?? null)
   }
   return result
+}
+
+export async function renameAntigravityAccount(
+  owner: RuntimeClientTarget,
+  target: AntigravityAccountTarget,
+  accountId: string,
+  displayName: string | null,
+  hostLabel: string
+): Promise<AntigravityAccountRenameResult> {
+  try {
+    const result = await callRuntimeRpc<AntigravityAccountRenameResult>(
+      owner,
+      'accounts.antigravityRename',
+      { target, accountId, displayName },
+      { timeoutMs: 20_000 }
+    )
+    if (owner.kind === 'local' && target.runtime === 'wsl') {
+      updateWslAntigravityAccountDisplayName(
+        target.wslDistro ?? result.resolvedWslDistro ?? null,
+        result.accountId,
+        result.displayName
+      )
+    }
+    return result
+  } catch (error) {
+    throw owner.kind === 'environment' ? renameUnsupportedOnOldHost(error, hostLabel) : error
+  }
 }
 
 export function reorderAntigravityAccounts(

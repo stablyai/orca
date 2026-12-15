@@ -1,11 +1,20 @@
 import { expect, it } from 'vitest'
-import { botRulesSections } from './bot-preamble'
+import { BOT_AGENTS } from '../../shared/bot-types'
+import { botRulesBlock, botRulesSections } from './bot-preamble'
 
 // #56222: launched sessions must share the rendered rules for each provider.
-it.each([100, 1_000])('shares two rendered rules objects across %i sessions', (sessions) => {
-  const rules = Array.from({ length: sessions }, (_, index) =>
-    botRulesSections(index % 2 === 0 ? 'claude' : 'codex')
-  )
+it.each([100, 1_000])(
+  'shares one frozen rules object per provider across %i sessions',
+  (sessions) => {
+    const rules = new Set<ReturnType<typeof botRulesSections>>()
+    for (let index = 0; index < sessions; index++) {
+      const agent = BOT_AGENTS[index % BOT_AGENTS.length]!
+      const sections = botRulesSections(agent)
+      expect(Object.isFrozen(sections)).toBe(true)
+      expect(botRulesBlock(agent)).toBe(sections.block)
+      rules.add(sections)
+    }
 
-  expect(new Set(rules).size).toBe(2)
-})
+    expect(rules.size).toBe(BOT_AGENTS.length)
+  }
+)

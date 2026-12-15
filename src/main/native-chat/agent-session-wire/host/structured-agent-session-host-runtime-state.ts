@@ -1,4 +1,7 @@
-import * as providerChild from './structured-agent-session-provider-child'
+import {
+  sameProviderChild,
+  heldProviderChildReader
+} from './structured-agent-session-provider-child'
 import { sameJournalCursor } from '../../agent-session-journal/replay/journal-cursor'
 import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import { createRestartReconciler } from '../recovery/structured-agent-session-restart-reconcile'
@@ -10,9 +13,11 @@ import {
   type DeferredStructuredAgentSessionEventSink,
   type StructuredAgentSessionSinkBarrier
 } from '../journal-ingress/structured-agent-session-event-sink'
-import type * as hostTypes from './structured-agent-session-host-types'
+import type {
+  StructuredAgentSessionHostSession,
+  StructuredAgentSessionHostDeps
+} from './structured-agent-session-host-types'
 import { StructuredAgentSessionAcquireAborts } from '../startup/structured-agent-session-acquire-aborts'
-import * as keptReconcile from '../acquisition/structured-agent-session-kept-replay-reconcile'
 import { StructuredAgentSessionStartFlights } from '../startup/structured-agent-session-start-flight'
 import { StructuredAgentSessionLeaseRenewer } from './structured-agent-session-lease-renewer'
 import { resolveStructuredSessionRecovery } from '../recovery/structured-agent-session-recovery-resolution'
@@ -21,22 +26,24 @@ import { StructuredAgentSessionStartupAttempts } from '../startup/structured-age
 
 import type { StructuredAgentSessionExpiredStartup } from '../startup/structured-agent-session-startup-tracking'
 import type { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
-import * as startupContract from '../startup/structured-agent-session-startup-attempt-contract'
+import {
+  StructuredAgentSessionStartupContractError,
+  StructuredAgentSessionStartupExpiredError
+} from '../startup/structured-agent-session-startup-attempt-contract'
 
 export class StructuredAgentSessionHostRuntimeState {
   private readonly eventSinks = new Map<string, DeferredStructuredAgentSessionEventSink>()
   readonly deliveryOrder = new StructuredAgentSessionDeliveryOrder()
   readonly acquireAborts: StructuredAgentSessionAcquireAborts
-  readonly keptReplayReconciles = new keptReconcile.StructuredAgentSessionKeptReplayReconciles()
   readonly startFlights: StructuredAgentSessionStartFlights
   readonly reconcileLeases: ReturnType<typeof createRestartReconciler>
   readonly startupAttempts: StructuredAgentSessionStartupAttempts
   private readonly leaseRenewer: StructuredAgentSessionLeaseRenewer
 
   constructor(
-    private readonly deps: hostTypes.StructuredAgentSessionHostDeps,
+    private readonly deps: StructuredAgentSessionHostDeps,
     /** Held children renew without PID probes. */
-    private readonly sessions: ReadonlyMap<string, hostTypes.StructuredAgentSessionHostSession>,
+    private readonly sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>,
     private readonly onEventSinkFailure?: (sessionId: string, error: unknown) => void,
     /** Expire published starts; still-acquiring attempts abort here. */
     onStartupExpired?: (expired: StructuredAgentSessionExpiredStartup) => void,
@@ -52,10 +59,7 @@ export class StructuredAgentSessionHostRuntimeState {
       ...(deps.startupLimits ? { limits: deps.startupLimits } : {}),
       settled: recordAgentSessionStartup,
       expire: (expired) => {
-        this.acquireAborts.abort(
-          expired.sessionId,
-          new startupContract.StructuredAgentSessionStartupExpiredError()
-        )
+        this.acquireAborts.abort(expired.sessionId, new StructuredAgentSessionStartupExpiredError())
         if (expired.child !== null) {
           onStartupExpired?.(expired)
         }
@@ -68,18 +72,14 @@ export class StructuredAgentSessionHostRuntimeState {
           attemptId,
           agent
         })
-        this.acquireAborts.abort(
-          sessionId,
-          new startupContract.StructuredAgentSessionStartupContractError(agent)
-        )
+        this.acquireAborts.abort(sessionId, new StructuredAgentSessionStartupContractError(agent))
       }
     })
-    keptReconcile.bindKeptReplayReconcileAborts(this)
     this.leaseRenewer = new StructuredAgentSessionLeaseRenewer({
       store: deps.store,
       probe: (record) => this.probeRecord(record),
       ...(deps.probeOwners ? { probeMany: deps.probeOwners } : {}),
-      holdsLiveChild: providerChild.heldProviderChildReader(sessions, deps.adapter),
+      holdsLiveChild: heldProviderChildReader(sessions, deps.adapter),
       now: () => deps.now?.() ?? Date.now(),
       // Ownership errors remain transient/visible; only sink I/O failure may force provider shutdown.
       logger: deps.logger
@@ -106,8 +106,7 @@ export class StructuredAgentSessionHostRuntimeState {
       (!!child &&
         (child.phase === 'starting' ||
           !!child.close ||
-          (!!session?.lastEndedChild &&
-            providerChild.sameProviderChild(session.lastEndedChild, child))))
+          (!!session?.lastEndedChild && sameProviderChild(session.lastEndedChild, child))))
     )
   }
 
@@ -136,7 +135,7 @@ export class StructuredAgentSessionHostRuntimeState {
 
   private async readActivity(
     sessionId: string,
-    session: hostTypes.StructuredAgentSessionHostSession
+    session: StructuredAgentSessionHostSession
   ): Promise<void> {
     const database = this.deps.journalDatabase
     try {
@@ -254,7 +253,7 @@ export class StructuredAgentSessionHostRuntimeState {
   }
 
   discardEventSink(sessionId: string): void {
-    this.keptReplayReconciles.cancel(sessionId)
+    this.acquireAborts.cancelReplay(sessionId)
     this.eventSinks.delete(sessionId)
     this.refreshActivity(sessionId)
   }
@@ -313,10 +312,14 @@ export class StructuredAgentSessionHostRuntimeState {
 
   probeOwner(sessionId: string): Promise<AgentSessionOwnerProbe> {
     const record = this.deps.store.getRecord(sessionId)
-    const idle =
-      !record || (record.lease.ownerProcess === null && record.lease.claimStatus !== 'reserved')
+    if (
+      !record ||
+      (record.lease.ownerProcess === null && record.lease.claimStatus !== 'reserved')
+    ) {
+      return Promise.resolve({ outcome: 'reservation-unused' })
+    }
     // Live reservations require strict processless proof before another writer can spawn.
-    return idle ? Promise.resolve({ outcome: 'reservation-unused' }) : this.probeRecord(record)
+    return this.probeRecord(record)
   }
 
   probeRecord(record: AgentSessionRecord): Promise<AgentSessionOwnerProbe> {

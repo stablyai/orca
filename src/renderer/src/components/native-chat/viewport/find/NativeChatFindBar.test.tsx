@@ -27,6 +27,7 @@ function Transcript({
     <NativeChatHostFindContext
       value={{
         search,
+        foldSearchVariants: true,
         items:
           botUnfolded === undefined
             ? []

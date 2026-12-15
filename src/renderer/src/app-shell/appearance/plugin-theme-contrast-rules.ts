@@ -67,11 +67,10 @@ const CONTRAST_RULE_DEFINITIONS: readonly ContrastRule[] = [
     over: '--worktree-sidebar'
   },
   { ...textPair('--host-badge', '--host-badge-foreground'), over: '--worktree-sidebar' },
-  textPair('--tab-active', '--tab-active-foreground'),
-  textPair('--tab-active', '--tab-unfocused-active-foreground'),
-  textPair('--tab-inactive', '--tab-inactive-foreground'),
+  { ...textPair('--tab-active', '--tab-active-foreground'), over: '--tab-bar' },
+  { ...textPair('--tab-inactive', '--tab-inactive-foreground'), over: '--tab-bar' },
   // Hovered inactive tabs take the active text color.
-  textPair('--tab-inactive', '--tab-active-foreground'),
+  { ...textPair('--tab-inactive', '--tab-active-foreground'), over: '--tab-bar' },
   chatPair('--chat-user-message', '--chat-foreground-strong', ['--chat-user-message']),
   ...['added', 'removed'].flatMap((side): ContrastRule[] => {
     const tint = (kind: string): ContrastRule => ({
@@ -143,11 +142,7 @@ export const CONTRAST_RULES = CONTRAST_RULE_DEFINITIONS.map((rule) => ({
 export const RINGS: readonly (readonly [string, string])[] = [
   ['--ring', '--background'],
   ['--sidebar-ring', '--sidebar'],
-  ['--worktree-sidebar-ring', '--worktree-sidebar'],
-  ['--tab-active-indicator', '--tab-active'],
-  ['--tab-unfocused-active-foreground', '--tab-active'],
-  // The same line marks the active right sidebar tool.
-  ['--tab-active-indicator', '--sidebar']
+  ['--worktree-sidebar-ring', '--worktree-sidebar']
 ]
 export const MIN_RING_CONTRAST = 2
 // Why a floor, not opaque: Orca's own dark borders are 7% white; 0 or near-0 alpha hides them.

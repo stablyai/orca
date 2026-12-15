@@ -17,6 +17,8 @@ const RECENT_DELIVERY_SKIP: Duration = Duration::from_secs(10);
 const MAX_CONSECUTIVE_MISSES: u32 = 2;
 // Match the Node watcher canary: bound persistent stalls with a crash-fuse-limited restart.
 const STALL_RESTART_AFTER: Duration = Duration::from_secs(15 * 60);
+// Shared with parcel-watcher-child-launch.ts so planned stall restarts do not latch Node fallback.
+const CANARY_STALL_RESTART_EXIT_CODE: i32 = 2;
 
 #[derive(Debug, PartialEq, Eq)]
 enum CanaryMissAction {
@@ -565,7 +567,7 @@ fn run_canary_loop(
                 eprintln!(
                     "[orca-sidecar] event delivery wedged (stalled for {secs}s); restarting watcher process"
                 );
-                std::process::exit(2);
+                std::process::exit(CANARY_STALL_RESTART_EXIT_CODE);
             }
             continue;
         }

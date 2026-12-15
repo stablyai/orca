@@ -87,6 +87,15 @@ it('ends a quiet turn with no words, whatever turns came before it', async () =>
   expect(answered?.lastAssistantMessage).toBe('The fix is in.')
 })
 
+it('ends a turn whose marker has stray characters glued on with no words', async () => {
+  const [ended] = await endTurn({
+    lastAssistantMessage: 'NO_REPLYgm\n',
+    opener: workerMail,
+    stamps: []
+  })
+  expect(ended?.lastAssistantMessage).toBeUndefined()
+})
+
 it.each(['NO_REPLY The fix is in.', 'The fix is in.\n\nNO_REPLY'])(
   'delivers the words of a worker report with a stray marker (%j)',
   async (lastAssistantMessage) => {

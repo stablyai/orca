@@ -20,6 +20,7 @@ import {
   keptRunningProviderRelayPid
 } from '../../provider-relay/provider-relay-launch-inventory'
 import { daemonMayRelayIn } from '../../provider-relay/provider-relay-spawn-request'
+import { isNewerDaemonRelayClient } from '../../daemon/providers/routing/daemon-newer-protocol-relay-clients'
 
 const CONNECT_TIMEOUT_MS = 1_000
 const TOKEN_READ_MS = 5_000
@@ -47,7 +48,8 @@ type Watched = {
   opening: Set<string>
   /** This connection's read of the daemon's token, shared by every connection it opens. */
   token: Promise<string> | null
-  /** Relay ends heard while a serve is asked: its reply may still list them. */
+  /** Relay ends heard while a serve is asked: its reply may still list them. Overlapping serves
+   *  share it, so an older reply landing after a newer serve was asked restores no ended relay. */
   ended: Set<string> | null
   /** The wait before a failed serve is asked again, and that retry while it waits. */
   retryMs: number
@@ -119,18 +121,17 @@ export class ToolRelayFronts {
     }
   }
 
-  /** Answers every daemon start's front, from each hello on (agents kept by older ones too). */
-  async serveAll(): Promise<void> {
-    const route = providerRelayRoute()
-    if (!route || this.closed) {
-      return
+  /** Answers every daemon start's front; returns true only when every start served cleanly. */
+  async serveAll(): Promise<boolean> {
+    const route = this.closed ? null : providerRelayRoute()
+    const all = route ? await route.all().catch(() => null) : null
+    let complete = all !== null
+    for (const client of all ?? []) {
+      const ok = !isNewerDaemonRelayClient(client) && (this.watch(client), await connected(client))
+      complete =
+        ok && (await this.serveOnce(client).then(Boolean.bind(null, true), () => false)) && complete
     }
-    for (const client of await route.all().catch(() => [])) {
-      this.watch(client)
-      if (await connected(client)) {
-        await this.serveOnce(client).catch(() => {})
-      }
-    }
+    return complete
   }
 
   /**
@@ -231,9 +232,8 @@ export class ToolRelayFronts {
       return watched.served
     }
     watched.servedConnection = watched.connection
-    const ended = new Set<string>()
-    watched.ended = ended
-    const served = client
+    const ended = (watched.ended ??= new Set<string>())
+    const served: Promise<void> = client
       .request<ToolRelayFrontServeResult>(
         'toolRelayFrontServe',
         undefined,
@@ -250,7 +250,7 @@ export class ToolRelayFronts {
         this.adopt(client, live)
       })
       .finally(() => {
-        if (watched.ended === ended) {
+        if (watched.served === served) {
           watched.ended = null
         }
       })
@@ -264,7 +264,8 @@ export class ToolRelayFronts {
       () => {
         // A failed serve is asked again by the next launch or hello, and meanwhile a few times on
         // its own (backing off), so agents kept under an older daemon start needn't wait for one.
-        if (watched.servedConnection !== watched.connection) {
+        // A serve a newer one replaced leaves the newer one's state alone.
+        if (watched.served !== served || watched.servedConnection !== watched.connection) {
           return
         }
         watched.servedConnection = null
@@ -361,11 +362,8 @@ export class ToolRelayFronts {
   }
 }
 
-async function connected(client: DaemonClient): Promise<boolean> {
-  try {
-    await client.ensureConnectedWithin(CONNECT_TIMEOUT_MS)
-    return true
-  } catch {
-    return false
-  }
-}
+const connected = (client: DaemonClient): Promise<boolean> =>
+  client.ensureConnectedWithin(CONNECT_TIMEOUT_MS).then(
+    () => true,
+    () => false
+  )

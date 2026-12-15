@@ -50,6 +50,7 @@ export function useMobileNativeChatPromptController({
   MobileNativeChatController,
   | 'nativeChatPermission'
   | 'nativeChatQuestion'
+  | 'nativeChatQuestionAttachTo'
   | 'nativeChatPromptKey'
   | 'handleNativeChatRespondPermission'
   | 'handleNativeChatQuestionAnswer'

@@ -8,9 +8,9 @@ import type {
 import type { AgentLaunchPlacementReceipt } from '../../../../shared/agent-launch/contracts/agent-launch-intent'
 import type { AgentLaunchPaneAddress } from '../../../../shared/agent-launch/contracts/agent-launch-pane-verdict'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { TerminalIdentityReadContext } from '../../terminal/query/terminal-identity-read-context'
+import { windowOwns } from '../person/person-workspace-target'
 
 /** Where the tab landed against where the launch asked for it, as the window reports it. */
 function placementFallback(
@@ -41,9 +41,7 @@ export abstract class OrcaRuntimeWithMainLayoutAgentLaunchTabs extends OrcaRunti
       return null
     }
     // Main's bound terminal may survive listing gaps; only certified exit frees its pane.
-    const live = ORCA_LAYOUT_OWNER_IS_MAIN
-      ? this.getPtyLivenessVerdict(pty.ptyId)?.status !== 'exited'
-      : pty.connected === true
+    const live = this.getPtyLivenessVerdict(pty.ptyId)?.status !== 'exited'
     return live ? pty.ptyId : null
   }
 
@@ -109,7 +107,11 @@ export abstract class OrcaRuntimeWithMainLayoutAgentLaunchTabs extends OrcaRunti
     request: Omit<AgentLaunchTabPublishRequest, 'requestId'>,
     shownByMain: NonNullable<AgentLaunchTabPublishRequest['shownByMain']>
   ): void {
-    if (!this.notifier?.publishAgentLaunchTab || !this.hasAuthoritativeWindow()) {
+    if (
+      !windowOwns(request.worktreeId) ||
+      !this.notifier?.publishAgentLaunchTab ||
+      !this.hasAuthoritativeWindow()
+    ) {
       return
     }
     // Window display is advisory; launch never waits or fails on it.

@@ -1,3 +1,4 @@
+import { teammateOfPty } from '../terminal/records/runtime-terminal-state-records'
 import { createHash } from 'node:crypto'
 import { isStructuredWorkerHandle } from '../../../shared/orchestration/workers/structured-worker-handle'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
@@ -13,6 +14,9 @@ import type { AgentSenderHandleReads } from './runtime-agent-sender-associations
 export type AgentSenderPane = {
   paneKey: string
   worktreeId: string
+  /** The tab list whose frames carry its row when it is not `worktreeId`: a teammate's own
+   *  workspace for their terminal (`tabListOfPty`). */
+  tabList?: string
   handle: string
   processIncarnation: string | null
   hostScope?: string | null
@@ -66,6 +70,7 @@ export function readLiveAgentSenderPanes(
     panes.set(paneKey, {
       paneKey,
       worktreeId,
+      ...(teammateOfPty(pty) ? { tabList: pty!.worktreeId } : {}),
       handle,
       processIncarnation,
       hostScope,
@@ -80,9 +85,10 @@ export function readLiveAgentSenderPanes(
     }
   }
   const readPtyHandle = deps.readPtyHandles()
-  const paneOf = ptys.size > 0 ? (deps.capturePaneOf?.() ?? deps.paneOf) : deps.paneOf
+  let paneOf: typeof deps.paneOf | null = null
   for (const pty of ptys.values()) {
     work.ptyVisits++
+    paneOf ??= deps.capturePaneOf?.() ?? deps.paneOf
     const paneKey = paneOf(pty).paneKey
     if (paneKey && !panes.has(paneKey)) {
       terminal(readPtyHandle(pty), paneKey, pty.worktreeId, pty.ptyId)

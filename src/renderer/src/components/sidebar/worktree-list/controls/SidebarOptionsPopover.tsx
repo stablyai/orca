@@ -63,10 +63,9 @@ export function SidebarOptionsPopover({
             <DropdownMenuTrigger asChild>
               <PopoverAnchor asChild>
                 <Button
-                  variant="ghost"
+                  variant="ghost-muted"
                   size="icon-xs"
                   type="button"
-                  className="text-muted-foreground"
                   aria-label={ariaLabel}
                   data-workspace-board-preserve-open={preserveOpen}
                 >

@@ -140,8 +140,9 @@ export async function currentTerminalMcpFingerprints<Pane extends FingerprintedP
 
 function adapterAndExecutable(
   input: TerminalMcpLaunchInput
-): { adapter: TerminalMcpAdapter; executable: string } | null {
-  if (!input.isFreshLaunch || input.connectionId || !input.command || !input.launchAgent) {
+): { adapter: TerminalMcpAdapter; executable: string; command: string } | null {
+  const { command } = input
+  if (!input.isFreshLaunch || input.connectionId || !command || !input.launchAgent) {
     return null
   }
   const adapter = terminalMcpAdapterFor(input.launchAgent)
@@ -149,13 +150,13 @@ function adapterAndExecutable(
     ? terminalMcpExecutable(adapter, {
         servers: [],
         token: null,
-        command: input.command,
+        command,
         shell: input.shell,
         env: input.env,
         cwd: input.cwd
       })
     : null
-  return adapter && executable ? { adapter, executable } : null
+  return adapter && executable ? { adapter, executable, command } : null
 }
 
 /**
@@ -172,7 +173,7 @@ export async function withTerminalMcpServers(
   if (!found) {
     return unchanged
   }
-  const { adapter, executable } = found
+  const { adapter, executable, command } = found
   const wsl = input.wsl ?? null
   const workspaceId = input.worktreeId ?? null
   const pane = (fingerprint: string | null, launchFile?: string): TerminalMcpPaneLaunch => ({
@@ -204,13 +205,18 @@ export async function withTerminalMcpServers(
   // Clear Orca's managed-home markers so codexSourceHome() and readUserClaudeConfigDir() read
   // the actual home/config dir this terminal launches with rather than falling back to defaults.
   const ownEnv: NodeJS.ProcessEnv = {
-    ...effectiveLaunchEnv({ env: input.env, envToDelete: input.envToDelete }),
+    ...effectiveLaunchEnv({
+      env: input.env,
+      envToDelete: input.envToDelete,
+      command,
+      shell: input.shell
+    }),
     ...(input.codexHome ? { CODEX_HOME: input.codexHome } : {}),
     ORCA_CODEX_HOME: undefined,
     [CLAUDE_INJECTED_CONFIG_DIR_ENV]: undefined,
     [CLAUDE_USER_CONFIG_DIR_ENV]: undefined
   }
-  const commandSlice = unwrapAgentCommandSlice(input.command!, input.shell)
+  const commandSlice = unwrapAgentCommandSlice(command, input.shell)
   const resolvedCwd = resolveAgentCommandCwd(commandSlice, input.cwd)
   if (!resolvedCwd.ok) {
     return { command: input.command, pane: pane(null) }
@@ -221,10 +227,7 @@ export async function withTerminalMcpServers(
   // Codex also takes servers from `-c mcp_servers.*` on the user's own command line.
   const parsed =
     adapter.agent === 'codex'
-      ? tokenizeStartupCommand(
-          input.command!.slice(commandSlice.start, commandSlice.end),
-          input.shell
-        )
+      ? tokenizeStartupCommand(command.slice(commandSlice.start, commandSlice.end), input.shell)
       : null
   const { tools, skipped } = offered.tools.beside([
     ...(ownConfig ? [...ownConfig.names, ...ownConfig.bridged] : []),
@@ -251,7 +254,7 @@ export async function withTerminalMcpServers(
       {
         servers: tools.servers,
         token: tools.env[MCP_TOKEN_ENV] ?? null,
-        command: input.command!,
+        command,
         shell: input.shell,
         env: input.env,
         envToDelete: input.envToDelete,

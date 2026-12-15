@@ -60,9 +60,13 @@ export function formatAutomationRelativeTime(
 export function formatAutomationNextRun(
   value: number | null | undefined,
   now = Date.now(),
-  t?: Translate,
+  t: Translate = translate,
   intlLocale?: string
 ): string {
+  // Why: a passed next run waits on its scheduler; "20h ago" would read as history.
+  if (value && now - value >= 60 * 1000) {
+    return t('auto.components.automations.automationPageParts.nextRunDue', 'Due')
+  }
   return (
     formatAutomationRelativeTime(value, now, t, intlLocale) ??
     formatAutomationDateTime(value, t, intlLocale)
@@ -157,7 +161,7 @@ export function AutomationRunErrorNotice({
         className
       )}
     >
-      <span className="min-w-0 flex-1">
+      <span className="min-w-0 flex-1 wrap-anywhere">
         <span className="font-medium">{label}</span> {error}
       </span>
       {action}

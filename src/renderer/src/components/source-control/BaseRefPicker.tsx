@@ -142,6 +142,10 @@ export function BaseRefPicker({
 
   const effectiveBaseRef = currentBaseRef ?? probedDefaultBranchRef(defaultBaseRef, baseRefResults)
   const labels = branchRefLabels(baseRefResults)
+  const searchPlaceholder = t(
+    'auto.components.settings.BaseRefPicker.7db7fb87e5',
+    'Search branches by name...'
+  )
 
   return (
     <div className="space-y-2.5">
@@ -190,10 +194,8 @@ export function BaseRefPicker({
       <Input
         value={baseRefQuery}
         onChange={(e) => setBaseRefQuery(e.target.value)}
-        placeholder={t(
-          'auto.components.settings.BaseRefPicker.7db7fb87e5',
-          'Search branches by name...'
-        )}
+        aria-label={searchPlaceholder}
+        placeholder={searchPlaceholder}
         className="max-w-md"
       />
 

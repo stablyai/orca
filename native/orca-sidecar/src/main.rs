@@ -2,6 +2,8 @@ mod canary;
 mod filter;
 #[cfg(target_os = "linux")]
 mod linux_inotify;
+#[cfg(any(target_os = "macos", test))]
+mod macos_path_cache;
 #[cfg(target_os = "macos")]
 mod macos_shallow_kqueue;
 mod protocol;

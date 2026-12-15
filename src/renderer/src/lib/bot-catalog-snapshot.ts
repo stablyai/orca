@@ -59,6 +59,7 @@ export function publishBots(
     threadReplies: boolean
     webhooks: boolean | undefined
     waits?: BotListWaits
+    pairedServerAskBotIds?: readonly string[]
     needsYou?: Readonly<Record<string, number>>
     needsYouOthersLast?: Readonly<Record<string, number>>
     needsYouAt?: number
@@ -80,6 +81,10 @@ export function publishBots(
     entry.threadReplies = answer.threadReplies
     entry.webhooks = answer.webhooks
     entry.waits = reuseEqualJson(entry.waits, answer.waits ?? {})
+    entry.pairedServerAskBotIds = reuseEqualJson(
+      entry.pairedServerAskBotIds,
+      answer.pairedServerAskBotIds ?? []
+    )
     if (!answer.needsYou) {
       // An older host never counts; this host counted before, so its count failed: keep the last.
       if (entry.needsYouAt === undefined) {
@@ -135,8 +140,8 @@ export function readBotNeedsYouStaleAt(hostId: ExecutionHostId): number | undefi
 }
 
 export type BotHostListing = {
-  /** Listed hosts in sidebar order, each live or offline. */
-  hosts: readonly { hostId: ExecutionHostId; state: BotHostState }[]
+  /** Listed hosts in sidebar order, each live or offline; a shared agent's with its share's row. */
+  hosts: readonly { hostId: ExecutionHostId; state: BotHostState; placeholder?: Bot }[]
   updateNeeded: readonly ExecutionHostId[]
 }
 
@@ -158,7 +163,7 @@ export function setBotHostListing(
     next.updateNeeded.some((id, index) => id !== updateNeeded[index])
   const becameLive: ExecutionHostId[] = []
   const nextHosts = new Map<ExecutionHostId, BotHostEntry>()
-  for (const { hostId, state } of next.hosts) {
+  for (const { hostId, state, placeholder } of next.hosts) {
     const previous = hosts.get(hostId)
     if (previous?.state !== state) {
       changed = true
@@ -167,6 +172,10 @@ export function setBotHostListing(
       }
     }
     const entry = previous ?? startingBotHostEntry(hostId, state)
+    // A shared agent nothing was read or kept for yet shows its share's own row until its host answers.
+    const fill = entry.listed === 'pending' && entry.bots.length === 0 ? placeholder : undefined
+    entry.bots = fill ? stampBotHostEntries(hostId, [fill]) : entry.bots
+    changed ||= fill !== undefined
     entry.state = state
     nextHosts.set(hostId, entry)
   }
@@ -195,6 +204,10 @@ export function markBotsListFailed(hostId: ExecutionHostId): void {
   }
 }
 
+/** Whether `hostId`'s first bot list read failed this session. */
+export const readBotHostListFailed = (hostId: ExecutionHostId): boolean =>
+  entryOf(hostId)?.listed === 'failed'
+
 /** Whether `hostId` answered its bot list, so a bot missing from it is gone. */
 export function readBotHostListed(hostId: ExecutionHostId): boolean {
   return entryOf(hostId)?.listed === 'read'
@@ -210,7 +223,7 @@ export function readLiveBotHostIds(): readonly ExecutionHostId[] {
   return liveHostIds
 }
 
-/** Null for a host that lists no bots here. */
+/** Null for a host that lists no bots here. Whether it can be reached: `readBotHostDown`. */
 export function readBotHostState(hostId: ExecutionHostId): BotHostState | null {
   return entryOf(hostId)?.state ?? null
 }
@@ -232,6 +245,17 @@ export function readHasBot(): boolean | null {
     pending ||= entry?.state === 'live' && entry.listed === 'pending'
   }
   return pending ? null : false
+}
+
+/**
+ * Whether every listed host has answered this session with no bot. A host shown from its kept last
+ * read, still pending (offline included) or whose read failed may have bots, so it isn't known.
+ */
+export function readKnownNoBot(): boolean {
+  return hostIds.every((id) => {
+    const entry = entryOf(id)
+    return entry?.listed === 'read' && entry.bots.length === 0
+  })
 }
 
 export function readBotThreadReplies(hostId: ExecutionHostId): boolean {
@@ -258,6 +282,13 @@ export function readBotWaits(
 ): readonly BotListWait[] {
   const waits = entryOf(bot.hostId)?.waits
   return waits && Object.hasOwn(waits, bot.id) ? waits[bot.id] : NO_WAITS
+}
+
+/** Whether the agent shows a paired server's prompt, as its host's last list read said. */
+export function readBotPairedServerAsk(
+  bot: Pick<Bot, 'id'> & { hostId: ExecutionHostId }
+): boolean {
+  return entryOf(bot.hostId)?.pairedServerAskBotIds.includes(bot.id) ?? false
 }
 
 /** Hears later changes to the list without loading it; the sidebar keeps it loaded. */

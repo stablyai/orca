@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { applyLayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-commands'
 import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import {
   loadWorkspaceLayoutParts,
   loadWorkspaceLayoutWithoutReport
 } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
+import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import type { LoadedWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import { saveWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-save'
@@ -112,7 +113,7 @@ function minimalSingleWorkspaceSession(
 
 /** Load, apply a single-workspace layout command, and merge only that workspace's maps back into the partition. */
 export function applySingleWorkspaceBrowserLayout(
-  hostId: ExecutionHostId,
+  hostId: WorkspaceSessionPartitionId,
   session: WorkspaceSessionState,
   worktreeId: string,
   command: LayoutCommand,
@@ -125,6 +126,7 @@ export function applySingleWorkspaceBrowserLayout(
 ): WorkspaceSessionState | null {
   // Shared or unplaced terminal rows may belong to another workspace; fall back to a whole load so ownership stays exact.
   if (hasSharedOrUnplacedTerminalRow(session, worktreeId)) {
+    recordLayoutFallback('serve_browser_layout.whole_partition_fallback')
     const loaded = loadWorkspaceLayoutWithoutReport(hostId, session, nameBasedLoadContext())
     const applied = applyLayoutCommand(loaded.layout, command, {
       mintId: randomUUID,

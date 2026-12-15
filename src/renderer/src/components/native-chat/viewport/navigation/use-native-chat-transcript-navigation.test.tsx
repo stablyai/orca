@@ -238,7 +238,7 @@ it('keeps the folded jump when the visual consumes the wheel', async () => {
   }
   const child = frame.contentWindow
   const document = frame.contentDocument
-  const init = frame.srcdoc.match(/<script>([\s\S]*?)<\/script>/)?.[1]
+  const init = frame.srcdoc.match(/<script(?:\s+nonce="[^"]+")?>([\s\S]*?)<\/script>/)?.[1]
   if (!init) {
     throw new Error('The visual bootstrap is missing')
   }

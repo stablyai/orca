@@ -15,8 +15,13 @@ const ActivityInbox = lazyWithRetry(() => import('../activity/inbox/ActivityInbo
  */
 export function SidebarActivityBody({
   inbox,
+  countTarget,
   ...props
-}: SidebarAgentsListProps & { inbox: boolean }): React.JSX.Element | null {
+}: SidebarAgentsListProps & {
+  inbox: boolean
+  /** The header's slot after its Activity title, for the inbox's row count. */
+  countTarget?: HTMLElement | null
+}): React.JSX.Element | null {
   const hiddenByRailPage = useAppStore(selectRailPageHidesWorkspaceList)
   if (!inbox) {
     return <SidebarAgentsList {...props} />
@@ -24,6 +29,7 @@ export function SidebarActivityBody({
   return props.active && !hiddenByRailPage ? (
     <ActivityInbox
       actionsTarget={props.optionsTarget}
+      countTarget={countTarget}
       readFilter={props.readFilter}
       setReadFilter={props.setReadFilter}
     />

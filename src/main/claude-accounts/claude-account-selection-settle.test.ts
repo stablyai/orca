@@ -48,7 +48,9 @@ it('tells chat checks only when a selection settles, and none while it is uncert
       userConfigDir: () => join(root, 'personal'),
       systemDefaultHome: () => join(root, 'personal'),
       copiedLoginIntoSystemDefault: () => false,
-      coveredBySystemDefault: () => false
+      coveredBySystemDefault: () => false,
+      userHome: '/unused',
+      systemDefaultLoginAsync: async () => null
     },
     syncForCurrentSelection: vi.fn(async () => {}),
     publishAll: vi.fn(async () => {}),
@@ -112,7 +114,6 @@ it.each([false, true])(
     )
     let settings: GlobalSettings = {
       ...getDefaultSettings('/tmp'),
-      experimentalAccountSwitching: true,
       claudeManagedAccounts: [
         account,
         { ...account, id: 'newer', email: 'newer@example.test', updatedAt: 2 }

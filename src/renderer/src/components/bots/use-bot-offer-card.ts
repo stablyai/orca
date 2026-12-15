@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { useShallow } from 'zustand/react/shallow'
-import { useAppStore } from '@/store'
+import { useShallow } from '@/store/shallow'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useTranslate } from '@/i18n/use-translate'
 import { createBot, openBotHomeTabById } from '@/lib/bot-catalog'
@@ -45,7 +45,9 @@ function useBotOfferAcceptance(
   type Answer = { key: string; value?: BotOfferSourceState | null; failed?: true }
   const [answer, setAnswer] = useState<Answer>()
   const routing = Boolean(read || editing || answer?.value)
-  const environments = useAppStore((state) => (routing ? state.runtimeEnvironments : null))
+  const environments = useAppStoreKey('runtimeEnvironments', (runtimeEnvironments) =>
+    routing ? runtimeEnvironments : null
+  )
   const statuses = useRuntimeStatusByEnvironmentId()
   const installationId = useOwnInstallation()
   const routes = useMemo(
@@ -103,6 +105,7 @@ export function useBotOfferCard({
   proposer,
   bots,
   legacyState,
+  teammate = false,
   editing,
   setEditing,
   creating: [creating, setCreating, isCreating]
@@ -111,6 +114,7 @@ export function useBotOfferCard({
   proposer: Bot
   bots: readonly Bot[]
   legacyState: OfferState
+  teammate?: boolean
   editing: boolean
   setEditing: (editing: boolean) => void
   creating: [boolean, (creating: boolean) => void, () => boolean]
@@ -119,8 +123,17 @@ export function useBotOfferCard({
   const explicit = offer.proposal.destination
   const marker = proposer.acceptedOffers?.find(({ offerId }) => offerId === offer.offerId)?.botId
   // A deleted marker may be a remote receipt; a named computer's card always reads its receipt.
-  const readReceipt = legacyState.kind === 'deleted' ? marker : explicit && true
-  const acceptance = useBotOfferAcceptance(offer, proposer.hostId, readReceipt, editing)
+  const readReceipt = teammate
+    ? undefined
+    : legacyState.kind === 'deleted'
+      ? marker
+      : explicit && true
+  const acceptance = useBotOfferAcceptance(
+    offer,
+    proposer.hostId,
+    readReceipt,
+    !teammate && editing
+  )
   const { source, destination, state: remote, key: fromOffer } = acceptance
   const pending = Boolean(remote && !remote.result)
   const targetLabel =
@@ -128,16 +141,14 @@ export function useBotOfferCard({
     (remote && remote.reservation.destinationInstallationId !== explicit?.installationId
       ? t('components.native-chat.botCreateOffer.pairedComputer', 'Paired computer')
       : explicit?.label)
-  const routeBlocked = Boolean(targetLabel && (!destination || destination.blocked))
-  const sourceBlocked = (explicit || pending) && (!source || source.blocked)
+  const routeBlocked = !teammate && Boolean(targetLabel && (!destination || destination.blocked))
+  const sourceBlocked = !teammate && (explicit || pending) && (!source || source.blocked)
   const blockedHint =
-    routeBlocked && destination?.blocked === 'no-bots'
-      ? t('bots.new.hostUpdate', 'Update Orca on {{host}}', { host: targetLabel })
-      : routeBlocked || sourceBlocked
-        ? t('bots.new.hostUnreachable', 'Can’t reach {{host}}', {
-            host: routeBlocked ? targetLabel : (source?.label ?? proposer.name)
-          })
-        : null
+    routeBlocked || sourceBlocked
+      ? t('bots.new.hostUnreachable', 'Can’t reach {{host}}', {
+          host: routeBlocked ? targetLabel : (source?.label ?? proposer.name)
+        })
+      : null
   const result = remote?.result
   const there = bots.filter((bot) => bot.hostId === destination?.hostId)
   const unaccepted = pending || (explicit && legacyState.kind !== 'created' && !marker)
@@ -227,18 +238,25 @@ export function useBotOfferCard({
       : undefined,
     hostLabel: targetLabel,
     blockedHint,
-    canOpen: Boolean(createdRef && (!remote || !routeBlocked)),
+    canOpen: !teammate && Boolean(createdRef && (!remote || !routeBlocked)),
     worktrees: remote ? undefined : offer.proposal.worktrees,
     agent,
     checkHostId: agentHostId ?? proposer.hostId,
     asked:
-      agentHostId && !pending && !blockedHint && /^(open|nameTaken)$/.test(state.kind)
+      !teammate && agentHostId && !pending && !blockedHint && /^(open|nameTaken)$/.test(state.kind)
         ? (agent ?? null)
         : null,
+    edit: () => {
+      if (!isCreating()) {
+        setEditing(true)
+      }
+    },
     accept: () => submit(createTarget, proposalCreateParams(offer.proposal, createAgent, options)),
-    createBlocked: Boolean(explicit && (!destination || blockedHint || remote !== null)),
+    createBlocked:
+      teammate || Boolean(explicit && (!destination || blockedHint || remote !== null)),
     checkCreation:
-      pending || (readReceipt && acceptance.failed && remote === undefined && !blockedHint)
+      !teammate &&
+      (pending || (readReceipt && acceptance.failed && remote === undefined && !blockedHint))
         ? () => (pending ? void runCreate(recover).catch(toastError) : acceptance.refresh())
         : null,
     openCreated: () => void openCreated().catch(toastError),

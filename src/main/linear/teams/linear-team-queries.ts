@@ -1,4 +1,4 @@
-import type { Team } from '@linear/sdk'
+import type { LinearTeamHandle } from '../requests/linear-sdk'
 import type {
   LinearLabel,
   LinearMember,
@@ -115,7 +115,7 @@ export async function listTeamsForAgent(
 async function readTeamResource<T>(
   teamId: string,
   workspaceId: string | null | undefined,
-  fetchAll: (team: Team, signal?: AbortSignal) => Promise<T[]>,
+  fetchAll: (team: LinearTeamHandle, signal?: AbortSignal) => Promise<T[]>,
   fallbackWarning?: string,
   signal?: AbortSignal
 ): Promise<T[]> {
