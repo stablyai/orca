@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { useOnLaterChange } from '@/components/settings/accounts/providers/use-on-later-change'
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
@@ -189,6 +190,33 @@ describe('useAgyAccountList usageMenu reduced mode', () => {
       latest.resolve(makeState('a2'))
     })
     expect(menu.result.current.activeAccountId).toBe('a2')
+    menu.unmount()
+  })
+
+  it('starts a new active-account baseline on reopen before the watcher answers', async () => {
+    rpcMock.call.mockResolvedValue(makeState('a2'))
+    const menu = renderHook(
+      ({ open, id }) => {
+        const list = useAgyAccountList(LOCAL, HOST, { follow: open, usageMenu: true })
+        useOnLaterChange(open ? id : null, () => void list.refresh({ fresh: true }), !open)
+        return list.state
+      },
+      { initialProps: { open: true, id: 'a1' } }
+    )
+    menu.rerender({ open: false, id: 'a1' })
+    await act(async () => {
+      menu.rerender({ open: true, id: 'a2' })
+    })
+    expect(menu.result.current).toBeNull()
+    await act(async () => {
+      rpcMock.handlers.at(-1)?.onEvent({ loginRevision: 1, followId: 'reopened' })
+    })
+    expect(menu.result.current?.activeAccountId).toBe('a2')
+    rpcMock.call.mockResolvedValue(makeState('a1'))
+    await act(async () => {
+      menu.rerender({ open: true, id: 'a1' })
+    })
+    expect(menu.result.current?.activeAccountId).toBe('a1')
     menu.unmount()
   })
 

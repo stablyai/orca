@@ -174,7 +174,11 @@ function AntigravitySwitcherForOwner({
 
   // If the usage stream reports a new active account while open (e.g. WSL or remote client switch),
   // re-list once instead of overriding store state with a potentially stale stream id.
-  useOnLaterChange(open ? streamActiveId : null, () => void refresh({ fresh: true, quiet: true }))
+  useOnLaterChange(
+    open ? streamActiveId : null,
+    () => void refresh({ fresh: true, quiet: true }),
+    darwinUsageMenu && !open
+  )
 
   const handleOpenChange = useCallback(
     (nextOpen: boolean): void => {
