@@ -138,7 +138,11 @@ export function useNativeChatViewportInset({
     const blockHidden = (event: MouseEvent): void => {
       if (isHiddenTranscriptPress(event)) {
         event.preventDefault()
-        event.stopPropagation()
+        // pointerdown still bubbles so open popovers see an outside press; handlers that respect
+        // defaultPrevented (Radix triggers) ignore it.
+        if (event.type !== 'pointerdown') {
+          event.stopPropagation()
+        }
       }
     }
     const presses = new AbortController()

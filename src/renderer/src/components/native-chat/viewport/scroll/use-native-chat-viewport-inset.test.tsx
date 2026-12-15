@@ -230,6 +230,15 @@ describe('useNativeChatViewportInset', () => {
       expect(press(link, type, 500)).toBe(true)
     }
     expect(reachedPane).toEqual(['contextmenu'])
+    // A hidden pointerdown is cancelled but still bubbles to document outside-dismiss listeners.
+    const reachedDocument: boolean[] = []
+    const onDocumentPointerDown = (event: Event): void => {
+      reachedDocument.push(event.defaultPrevented)
+    }
+    document.addEventListener('pointerdown', onDocumentPointerDown)
+    press(link, 'pointerdown', 600)
+    document.removeEventListener('pointerdown', onDocumentPointerDown)
+    expect(reachedDocument).toEqual([true])
     // The scroller's own presses (its scrollbar) still work under the dock.
     expect(press(scroller, 'mousedown', 600)).toBe(true)
   })
