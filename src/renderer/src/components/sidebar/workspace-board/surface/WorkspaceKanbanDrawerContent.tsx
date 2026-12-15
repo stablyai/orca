@@ -28,6 +28,7 @@ import {
   useWorkspaceBoardStatuses
 } from '../../workspace-status/presentation/use-workspace-board-statuses'
 import type { WorkspaceKanbanDrawerProps } from './WorkspaceKanbanDrawer'
+import { appStoreActions } from '@/store/actions'
 
 export default function WorkspaceKanbanDrawerContent({
   leftSidebarStyle,
@@ -43,18 +44,16 @@ export default function WorkspaceKanbanDrawerContent({
   const repoMap = useRepoMap()
   const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
   const activeWorkspaceExecutionHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId)
-  const updateWorktreeMeta = useAppStore((s) => s.updateWorktreeMeta)
-  const updateWorktreesMeta = useAppStore((s) => s.updateWorktreesMeta)
+  const updateWorktreeMeta = appStoreActions.updateWorktreeMeta
+  const updateWorktreesMeta = appStoreActions.updateWorktreesMeta
   const localWorkspaceStatuses = useAppStore((s) => s.workspaceStatuses)
   const boardStatuses = useWorkspaceBoardStatuses()
   const offeredStatuses = useAllOfferedWorkspaceStatuses()
-  const setWorkspaceStatuses = useAppStore((s) => s.setWorkspaceStatuses)
+  const setWorkspaceStatuses = appStoreActions.setWorkspaceStatuses
   const syncTaskStatusFromWorkspaceBoard = useAppStore((s) => s.syncTaskStatusFromWorkspaceBoard)
-  const setSyncTaskStatusFromWorkspaceBoard = useAppStore(
-    (s) => s.setSyncTaskStatusFromWorkspaceBoard
-  )
+  const setSyncTaskStatusFromWorkspaceBoard = appStoreActions.setSyncTaskStatusFromWorkspaceBoard
   const workspaceBoardColumnWidth = useAppStore((s) => s.workspaceBoardColumnWidth)
-  const setWorkspaceBoardColumnWidth = useAppStore((s) => s.setWorkspaceBoardColumnWidth)
+  const setWorkspaceBoardColumnWidth = appStoreActions.setWorkspaceBoardColumnWidth
   const sortBy = useAppStore((s) => s.sortBy)
   const sidebarOpen = useAppStore(selectWorkspaceListOpen)
   const sidebarWidth = useAppStore((s) => s.sidebarWidth)

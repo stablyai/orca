@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../src/shared/sidebar-list/feed/sidebar-inputs-switch'
 import type { useRouter } from 'expo-router'
@@ -26,7 +26,7 @@ import { isWorktreePinned } from '../../worktree/workspace-list/workspace-list-s
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import { worktreeActivate, worktreePinWrite, worktreeSleep } from '../host-screen-operations'
 import type { HostScreenState } from '../use-host-screen-state'
-import { useHostWorktreeDelete } from './use-host-worktree-delete'
+import { removeHostErrorMessage, useHostWorktreeDelete } from './use-host-worktree-delete'
 import { useHostWorktreeRowWrites } from './use-host-worktree-row-writes'
 import { useHostMutation, type HostMutationPhase } from '../../query/host-mutation'
 import { workspaceRename } from './workspace-rename-mutation'
@@ -224,19 +224,22 @@ export function useHostWorktreeActions(args: {
     } catch (error) {
       if (isPageHostRemovalUnavailable(error)) {
         // Page removal is unsupported; do not offer a confirm or retry that cannot work.
-        setActionError(error.message)
+        setActionError(removeHostErrorMessage(true))
         return
       }
       // Reopen the confirm after removal failure; ConfirmModal closes on confirm.
       setConfirmRemoveHost(true)
       // React Native Web Alert is a no-op; show a dismissible action error while keeping the list, header and confirm usable.
-      setActionError('Could not remove host. Please try again.')
+      setActionError(removeHostErrorMessage(false))
     }
   }, [hostId, router, forgetHostClient, queryClient, setActionError, setConfirmRemoveHost])
+
+  const navigationSeqRef = useRef(0)
 
   // beforeNavigate runs unless the open session holds the leave, so a held tap leaves the target untouched.
   const navigateFromHostList = useCallback(
     (target: string, selectPane = false, beforeNavigate?: () => void) => {
+      navigationSeqRef.current += 1
       if (!embedded) {
         beforeNavigate?.()
         router.push(target)
@@ -317,6 +320,7 @@ export function useHostWorktreeActions(args: {
     handleRemoveHost,
     leaveHost,
     navigateFromHostList,
+    navigationSeqRef,
     openFloatingWorkspace,
     openNewWorktreeModal,
     closeNewWorktreeModal,

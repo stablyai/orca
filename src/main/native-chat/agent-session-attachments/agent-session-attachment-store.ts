@@ -7,8 +7,9 @@ import {
 } from './agent-session-attachment-in-flight-upload'
 import { readAttachmentPreview } from './agent-session-attachment-preview-read'
 import { readAttachmentTextChunk } from './agent-session-attachment-text-read'
+import { attachmentContentUploadId } from './agent-session-attachment-content-id'
 import type { AttachmentTextRequest } from '../../../shared/attachment-text/attachment-text-source'
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { appendFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
@@ -85,11 +86,9 @@ export class AgentSessionAttachmentStore {
     byteLength: number
   }): Promise<{ uploadId: string }> {
     const name = sanitizeAgentSessionAttachmentName(args.name)
-    const uploadId = this.uploads.create((id) =>
+    const { uploadId, upload } = this.uploads.createWorking((id) =>
       createInFlightUpload({ ...args, name, uploadDir: join(this.rootDir, id) })
     )
-    const upload = this.uploads.peek(uploadId)!
-    this.uploads.begin(uploadId)
     try {
       await createUploadFolder(this.rootDir, upload.uploadDir)
       upload.owned = true
@@ -230,21 +229,12 @@ export class AgentSessionAttachmentStore {
     return finalPath
   }
 
-  /** Same bytes on the same UTC day, same path, so a re-sent image keeps one file. A reused folder is
-   *  at most a day old, so the sweep cannot have marked it. The write finishes in the background;
-   *  reads of the path wait for it through `whenWritten`. */
-  storeContent(bytes: Buffer, extension: string): string {
-    const day = Math.floor(Date.now() / (24 * 60 * 60 * 1000))
-    const digest = createHash('sha256').update(bytes).update(`:${day}`).digest('hex')
-    const uploadId = [
-      digest.slice(0, 8),
-      digest.slice(8, 12),
-      digest.slice(12, 16),
-      digest.slice(16, 20),
-      digest.slice(20, 32)
-    ].join('-')
+  /** Same bytes, same path (see `attachmentContentUploadId`), so a re-sent image keeps one file. The
+   *  write finishes in the background; reads of the path wait for it through `whenWritten`. */
+  storeContent(bytes: Buffer, extension: string, baseName = 'image', acrossDays = false): string {
+    const uploadId = attachmentContentUploadId(bytes, acrossDays)
     const uploadDir = join(this.rootDir, uploadId)
-    const path = join(uploadDir, `image${extension}`)
+    const path = join(uploadDir, `${baseName}${extension}`)
     if (this.pendingContent.has(path)) {
       return path
     }

@@ -26,7 +26,7 @@ import {
   probeOffscreenPageIdleFree,
   type OffscreenFreedPage
 } from './offscreen-page-idle-freeing'
-import { WEB_CONTENTS_MAX_LISTENERS_PER_EVENT } from '../../window/web-contents-listener-budget'
+import { ELECTRON_EMITTER_MAX_LISTENERS_PER_EVENT } from '../../window/electron-emitter-listener-budget'
 import { loadOffscreenPageUrl } from './offscreen-page-load'
 
 // orca serve has no renderer for webviews; hidden offscreen BrowserWindows host its pages.
@@ -113,7 +113,7 @@ export class OffscreenBrowserBackend implements BrowserBackend {
     // and delivering every animation frame to main costs hundreds of MB per animated tab.
     win.webContents.stopPainting()
     // Same browser subsystems watch it as a desktop guest, so the same per-event budget.
-    win.webContents.setMaxListeners(WEB_CONTENTS_MAX_LISTENERS_PER_EVENT)
+    win.webContents.setMaxListeners(ELECTRON_EMITTER_MAX_LISTENERS_PER_EVENT)
     followPublicationLeasesWithFrameRate(win.webContents)
     this.windowsByPageId.set(browserPageId, win)
     requestedUrlByWindow.set(win, params.url)

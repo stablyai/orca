@@ -11,7 +11,12 @@ import { getSshConnectionManager } from '../../ssh/targets/ssh-target-registry'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import { admitSelfInitiatedTreeKill } from '../../pty/process-retirement/own-chromium-tree-kill-guard'
 import { errorMessage } from '../../../shared/errors/error-message'
-import { decodeWindowsShellOutput } from '../../windows/windows-shell-output-decoding'
+import { sliceTailAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import { resolveHookCommand } from '../../workspace-hooks/windows-hook-command'
+import {
+  decodeShellOutputTail,
+  decodeWindowsShellOutput
+} from '../../windows/windows-shell-output-decoding'
 
 type AutomationPrecheckExecutionTarget =
   | {
@@ -35,7 +40,7 @@ function appendTail(buffer: TailBuffer, chunk: string): TailBuffer {
     return { ...buffer, content }
   }
   return {
-    content: content.slice(-MAX_AUTOMATION_PRECHECK_OUTPUT_CHARS),
+    content: sliceTailAtCodeUnitLimit(content, MAX_AUTOMATION_PRECHECK_OUTPUT_CHARS),
     truncated: true
   }
 }
@@ -48,14 +53,11 @@ function decodeByteTail(
   sink: ReturnType<typeof createOutputSink>,
   decode: (bytes: Buffer) => string
 ): TailBuffer {
-  const bytes = sink.buffer()
   const truncated = sink.truncated()
-  let start = 0
-  // Drop the rest of a UTF-8 character the cut split, or its whole line would fail UTF-8 and decode as OEM.
-  while (truncated && start < 3 && (bytes[start] & 0xc0) === 0x80) {
-    start++
-  }
-  return appendTail({ content: '', truncated }, decode(bytes.subarray(start)))
+  return appendTail(
+    { content: '', truncated },
+    decodeShellOutputTail(sink.buffer(), truncated, decode)
+  )
 }
 
 function createPrecheckResult(args: {
@@ -127,11 +129,29 @@ export function killWindowsPrecheckProcessTree(child: ChildProcess): void {
   }
 }
 
-function runLocalPrecheck(
+async function runLocalPrecheck(
   precheck: AutomationPrecheck,
   target: Extract<AutomationPrecheckExecutionTarget, { type: 'local' }>
 ): Promise<AutomationPrecheckResult> {
   const startedAt = Date.now()
+  try {
+    const runner = await resolveHookCommand(precheck.command, { failFast: false })
+    try {
+      return await spawnLocalPrecheck(precheck, target, runner.command, startedAt)
+    } finally {
+      await runner.cleanup?.()
+    }
+  } catch (error) {
+    return failedPrecheckResult(precheck, startedAt, errorMessage(error))
+  }
+}
+
+function spawnLocalPrecheck(
+  precheck: AutomationPrecheck,
+  target: Extract<AutomationPrecheckExecutionTarget, { type: 'local' }>,
+  command: string,
+  startedAt: number
+): Promise<AutomationPrecheckResult> {
   const timeoutMs = precheck.timeoutSeconds * 1000
   return new Promise((resolve) => {
     const stdout = createOutputSink(MAX_PRECHECK_OUTPUT_BYTES, 'tail')
@@ -140,7 +160,7 @@ function runLocalPrecheck(
     let settled = false
     let timeout: ReturnType<typeof setTimeout> | null = null
 
-    const child = spawn(precheck.command, {
+    const child = spawn(command, {
       cwd: target.cwd,
       detached: process.platform !== 'win32',
       env: process.env,
@@ -280,7 +300,8 @@ async function runSshPrecheck(
     return failedPrecheckResult(precheck, startedAt, 'SSH target is not connected.')
   }
   try {
-    const remoteCommand = `cd ${quotePosixShell(target.cwd)} && ${precheck.command}`
+    // Why: `cd && cmd` would still run `||`, `;` and later lines in $HOME when cd fails.
+    const remoteCommand = `cd ${quotePosixShell(target.cwd)} || exit\n${precheck.command}`
     const channel = await connection.execWithClosedStdin(remoteCommand)
     return await runSshChannelPrecheck({ precheck, channel, startedAt })
   } catch (error) {

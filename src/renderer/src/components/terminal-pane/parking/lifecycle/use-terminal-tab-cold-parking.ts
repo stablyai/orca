@@ -1,6 +1,6 @@
 /** Own per-tab park clocks, deadlines, and watcher reconciliation so the overlay consumes only the final render verdict. */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import { useAppStore } from '../../../../store/index'
 import {

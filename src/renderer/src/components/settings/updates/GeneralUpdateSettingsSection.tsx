@@ -11,18 +11,26 @@ import { UpdateDelaySetting } from './UpdateDelaySetting'
 import { AutomaticUpdatesSetting } from './AutomaticUpdatesSetting'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useNow } from '@/lib/window-activity/use-now'
-import { getOrcaCloudTeamCapabilities } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
+import {
+  getOrcaCloudTeamCapabilities,
+  teamDisablesUpdatesFor
+} from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
 import { resolveAutomaticUpdateMode } from '../../../../../shared/updater/automatic-update-mode'
 import { getBuiltInAppIconUrl } from '../appearance/app-icon-urls'
-import { resolveEffectiveUpdatePolicyLocks } from './automatic-updates-setting-state'
 import { UpdateStatusRow } from './UpdateStatusRow'
 import { getUpdateStatusRowModel } from './update-status-row-model'
+import { matchesSettingsSearch } from '../search/settings-search'
+import { getGeneralUpdatesTitleSearchEntries } from '../general/general-search'
+import { getCheckForUpdatesSearchEntry } from './updates-search'
 
 export function GeneralUpdateSettingsSection({
   headerAction
 }: { headerAction?: React.ReactNode } = {}): React.JSX.Element {
   const t = useTranslate()
   const updateStatus = useAppStore((s) => s.updateStatus)
+  // Why: searching the card's name (or its old About name) means the whole card, not rows that also match.
+  const searchQuery = useAppStore((s) => s.settingsSearchQuery)
+  const showAllRows = matchesSettingsSearch(searchQuery, getGeneralUpdatesTitleSearchEntries())
   // Older hosts omit error versions; retain the target for accurate failure copy. Derived state,
   // not a ref, so the render stays pure.
   const [retainedVersion, setRetainedVersion] = useState<string | null>(null)
@@ -46,14 +54,15 @@ export function GeneralUpdateSettingsSection({
   const teamPolicy = useAppStore(
     (s) => getOrcaCloudTeamCapabilities(s.orcaProfileAuthStatus)?.teamPolicy
   )
-  const machinePolicy = useAppStore((s) => s.orcaProfileAuthStatus?.managedUpdatePolicy)
-  const policyLocks = resolveEffectiveUpdatePolicyLocks(teamPolicy, machinePolicy, appVersion)
-  const updatesDisabledByPolicy = policyLocks.disabledBy !== null
-  // The delay only matters when something will check: hidden when policy turns updates off, or
-  // when the user turned checks off and policy neither sets a delay nor forces updates.
+  const teamDelayDays = teamPolicy?.updateDelayDays
+  const updatesDisabledByTeam = teamDisablesUpdatesFor(teamPolicy, appVersion)
+  // The delay only matters when something will check: hidden when the team turns updates off, or
+  // when the user turned checks off and the team neither sets a delay nor forces updates.
   const showUpdateDelay =
-    !updatesDisabledByPolicy &&
-    (automaticUpdateMode !== 'off' || policyLocks.delayLock !== null || policyLocks.teamForced)
+    !updatesDisabledByTeam &&
+    (automaticUpdateMode !== 'off' ||
+      teamDelayDays !== undefined ||
+      teamPolicy?.forceUpdates === true)
   const [failedRestartTarget, setFailedRestartTarget] = useState<typeof installTarget>(null)
   const showManualRestart =
     updateStatus.installOnQuit === true &&
@@ -112,8 +121,8 @@ export function GeneralUpdateSettingsSection({
   const model = getUpdateStatusRowModel(updateStatus, {
     showManualRestart,
     retainedVersion: nextRetainedVersion,
-    canSkipDelay: policyLocks.delayLock === null,
-    updatesDisabledByTeam: updatesDisabledByPolicy,
+    canSkipDelay: teamDelayDays === undefined,
+    updatesDisabledByTeam,
     now
   })
 
@@ -142,7 +151,8 @@ export function GeneralUpdateSettingsSection({
           'auto.components.settings.GeneralUpdateSettingsSection.ceb579abaf',
           'Check for app updates and install a newer Orca version.'
         )}
-        keywords={['about', 'update', 'version', 'release notes', 'download']}
+        keywords={getCheckForUpdatesSearchEntry().keywords}
+        forceVisible={showAllRows}
       >
         <UpdateStatusRow
           model={model}
@@ -153,10 +163,12 @@ export function GeneralUpdateSettingsSection({
           onRestart={handleRestartToUpdate}
         />
       </SearchableSetting>
-      {isWebClientLocation() ? null : <AutomaticUpdatesSetting appVersion={appVersion} />}
-      {showUpdateDelay ? <UpdateDelaySetting /> : null}
+      {isWebClientLocation() ? null : (
+        <AutomaticUpdatesSetting appVersion={appVersion} forceVisible={showAllRows} />
+      )}
+      {showUpdateDelay ? <UpdateDelaySetting forceVisible={showAllRows} /> : null}
       {channelSwitcherRevealed ? <ReleaseChannelSection /> : null}
-      <GeneralRemoteServerUpdates />
+      <GeneralRemoteServerUpdates forceVisible={showAllRows} />
     </SettingsGroup>
   )
 }

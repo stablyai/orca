@@ -1,5 +1,8 @@
 // What bot background work reads from a bot's chats: bounded journal windows, never a whole chat.
-import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalRenderItem,
+  AgentJournalSnapshot
+} from '../../shared/agent-session/journal/agent-session-journal-types'
 import { indexBotGroupJournal } from '../../shared/bots/bot-group'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { requireStructuredHost } from './bot-chat-session'
@@ -9,9 +12,12 @@ import { type BotChatJournal, NO_BOT_MEMORY_SOURCES } from './bot-turn-rows'
 import type { JournalSqlReads } from '../native-chat/agent-session-journal/journal-sql-reads'
 
 export type BotChatReads = {
-  /** At least every item observed at or after `since`, with the other items of their turns; callers
-   *  still filter by time. */
-  messagesSince: (sessionId: string, since: number) => Promise<readonly AgentJournalRenderItem[]>
+  /** At least every item observed at or after `since`, with the other items of their turns and
+   *  the submissions that say which sends each turn took; callers still filter by time. */
+  messagesSince: (
+    sessionId: string,
+    since: number
+  ) => Promise<Pick<AgentJournalSnapshot, 'items' | 'submissions'>>
   /** The items of the turns these group operations opened, keyed by operation. */
   turnItems: (
     sessionId: string,
@@ -50,8 +56,7 @@ export function botChatReads(runtime: OrcaRuntimeService): BotChatReads {
       .snapshot
   }
   return {
-    messagesSince: async (sessionId, since) =>
-      (await window(sessionId, { observedSince: since })).items,
+    messagesSince: (sessionId, since) => window(sessionId, { observedSince: since }),
     turnItems: async (sessionId, turns, signal) => {
       if (turns.length === 0) {
         return new Map()

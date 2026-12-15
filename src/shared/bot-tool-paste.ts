@@ -44,12 +44,16 @@ export function parseBotToolPaste(
   }
   const backslashEscapes = platform !== 'win32'
   const lines = joinLineContinuations(text, backslashEscapes)
-  const parsed = tokenizeCustomCommandTemplate(lines[0], backslashEscapes ? 'escape' : 'literal')
+  const line = lines.length === 1 && !/[\r\n]/.test(lines[0]) ? lines[0] : null
+  const parsed =
+    line !== null
+      ? tokenizeCustomCommandTemplate(line, backslashEscapes ? 'escape' : 'literal')
+      : null
   // A `claude mcp add` / `codex mcp add` line describes a server, not a program to run.
-  if (lines.length === 1 && parsed.ok && mcpAddCommandKind(parsed.tokens) !== null) {
-    return mcpAddLineServer(lines[0], parsed, backslashEscapes, t)
+  if (line !== null && parsed?.ok && mcpAddCommandKind(parsed.tokens) !== null) {
+    return mcpAddLineServer(line, parsed, backslashEscapes, t)
   }
-  if (!parsed.ok || parsed.spans.some((span) => span.divergesFromShell) || /[\r\n]/.test(text)) {
+  if (!parsed?.ok || parsed.spans.some((span) => span.divergesFromShell)) {
     throw new Error(
       t(
         'bots.tools.paste.badCommand',
@@ -90,16 +94,16 @@ function pastedConfigServers(text: string): AgentMcpConfigEntry[] | null {
       return null
     }
     return Object.entries(block).flatMap(([name, entry]) => {
-      const read = agentMcpConfigEntry(name, entry, 'mcp-json')
+      const read = agentMcpConfigEntry(name, entry, 'pasted-json')
       return read ? [read] : []
     })
   }
-  const single = agentMcpConfigEntry('', root, 'mcp-json')
+  const single = agentMcpConfigEntry('', root, 'pasted-json')
   if (single) {
     return [single]
   }
   return Object.entries(root).flatMap(([name, entry]) => {
-    const read = agentMcpConfigEntry(name, entry, 'mcp-json')
+    const read = agentMcpConfigEntry(name, entry, 'pasted-json')
     return read ? [read] : []
   })
 }

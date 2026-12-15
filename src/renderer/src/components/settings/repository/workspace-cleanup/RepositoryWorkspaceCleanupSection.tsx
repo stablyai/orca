@@ -41,6 +41,7 @@ import {
 import { getWorkspaceCleanupSettingsSearchParts } from '../../workspace-cleanup/workspace-cleanup-settings-search'
 import { useWorkspaceCleanupChangeFlow } from '../../workspace-cleanup/use-workspace-cleanup-change-flow'
 import { useWorkspaceCleanupRulePreviews } from '../../workspace-cleanup/use-workspace-cleanup-rule-previews'
+import { appStoreActions } from '@/store/actions'
 
 type Policy = RepoWorkspaceCleanupPolicy | null
 type Baseline = { currentPolicy: Policy; globalRules: WorkspaceCleanupRules }
@@ -65,7 +66,7 @@ export function RepositoryWorkspaceCleanupSection({
   const t = useTranslate()
   const searchQuery = useAppStore((state) => state.settingsSearchQuery)
   const settings = useAppStore((state) => state.settings)
-  const updateSettings = useAppStore((state) => state.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
   const owner = resolveRepoWorkspaceCleanupOwner(repo)
   const target = owner ?? { kind: 'local' as const }
   const ownerKey = owner?.kind === 'environment' ? owner.environmentId : 'local'

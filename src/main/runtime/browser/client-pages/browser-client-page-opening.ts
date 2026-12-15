@@ -190,11 +190,15 @@ export async function createBrowserPageOnPairedHost(
   browserProfileId: string,
   /** The server's own browser, used when no paired desktop takes the page. */
   fallback?: () => Promise<{ browserPageId: string }>,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  /** The caller's own resolve of `params.worktree`, reused instead of resolving again. */
+  resolvedWorktree?: Promise<ResolvedWorkspace>
 ): Promise<{ browserPageId: string }> {
   signal?.throwIfAborted()
   const { worktree: selector, ...rest } = params
-  const worktree = selector ? await host.resolveBrowserWorkspace(selector) : undefined
+  const worktree = selector
+    ? await (resolvedWorktree ?? host.resolveBrowserWorkspace(selector))
+    : undefined
   signal?.throwIfAborted()
   let lease: BrowserHostLease
   try {

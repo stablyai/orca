@@ -14,7 +14,8 @@ import {
   UPDATE_DELAY_DAY_OPTIONS
 } from '../../../../../shared/updater/update-delay'
 import { getUpdateDelayDescription, getUpdateDelayTitle } from './update-delay-copy'
-import { resolveEffectiveUpdatePolicyLocks } from './automatic-updates-setting-state'
+import { getUpdateDelaySearchEntry } from './updates-search'
+import { appStoreActions } from '@/store/actions'
 
 // Intl formatter caches key on option identity, so this must be a module constant.
 const DAY_UNIT_FORMAT: Intl.NumberFormatOptions = {
@@ -42,16 +43,16 @@ function canRecheckAfterDelayChange(status: UpdateStatus): boolean {
   )
 }
 
-export function UpdateDelaySetting(): React.JSX.Element {
+export function UpdateDelaySetting({
+  forceVisible = false
+}: { forceVisible?: boolean } = {}): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const delayDays = useAppStore((s) => normalizeUpdateDelayDays(s.settings?.updateDelayDays))
-  const teamPolicy = useAppStore(
-    (s) => getOrcaCloudTeamCapabilities(s.orcaProfileAuthStatus)?.teamPolicy
+  const teamDelayDays = useAppStore(
+    (s) => getOrcaCloudTeamCapabilities(s.orcaProfileAuthStatus)?.teamPolicy?.updateDelayDays
   )
-  const machinePolicy = useAppStore((s) => s.orcaProfileAuthStatus?.managedUpdatePolicy)
-  const { delayLock } = resolveEffectiveUpdatePolicyLocks(teamPolicy, machinePolicy, null)
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
   const updateStatus = useAppStore((s) => s.updateStatus)
   const labelId = useId()
   const descriptionId = useId()
@@ -77,23 +78,15 @@ export function UpdateDelaySetting(): React.JSX.Element {
     <SearchableSetting
       title={title}
       description={description}
-      keywords={[
-        'update',
-        'delay',
-        'cooldown',
-        'defer',
-        'wait',
-        'stable',
-        'security',
-        'supply chain'
-      ]}
+      keywords={getUpdateDelaySearchEntry().keywords}
+      forceVisible={forceVisible}
     >
       <SettingsRow
         label={title}
         labelId={labelId}
-        className={delayLock === null ? 'flex-nowrap' : undefined}
+        className={teamDelayDays === undefined ? 'flex-nowrap' : undefined}
         control={
-          delayLock === null ? (
+          teamDelayDays === undefined ? (
             <Select
               value={String(delayDays)}
               onValueChange={(value) => setDelayDays(Number(value))}
@@ -111,11 +104,9 @@ export function UpdateDelaySetting(): React.JSX.Element {
             </Select>
           ) : (
             <span className="text-sm text-muted-foreground">
-              {delayLock.source === 'organization'
-                ? t('settings.updateDelay.organizationManaged', 'Set by your organization')
-                : t('settings.updateDelay.teamManaged', 'Set by your team')}
+              {t('settings.updateDelay.teamManaged', 'Set by your team')}
               {' · '}
-              {formatDelayDays(delayLock.days, t, intlLocale)}
+              {formatDelayDays(teamDelayDays, t, intlLocale)}
             </span>
           )
         }

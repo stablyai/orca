@@ -9,7 +9,7 @@ import {
   type LineageSlotRecord
 } from './worktree-card-slot-summary'
 import { useMemo } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import { getIndexedWorktreesById } from '@/store/slices/worktrees/listing/worktree-catalog-index'
@@ -172,7 +172,17 @@ function selectLineageSlot(
   return { record, latestAt: latestAt || null }
 }
 
+const EMPTY_LINEAGE_SLOT_SUMMARY: LineageSlotRecord & { latestAt: number | null } = Object.freeze({
+  ...toLineageSlotRecord([]),
+  latestAt: null
+})
+const SELECT_EMPTY_LINEAGE_SLOT_SUMMARY = () => EMPTY_LINEAGE_SLOT_SUMMARY
+
 function createLineageSlotSummarySelector(source: WorktreeLineageSource, collapsed: boolean) {
+  // Leaf cards have zero descendants; skip projection input array allocations on every store write.
+  if (source.length === 0) {
+    return SELECT_EMPTY_LINEAGE_SLOT_SUMMARY
+  }
   let inputs: readonly unknown[] = []
   let summary: LineageSlotRecord & { latestAt: number | null } = {
     ...toLineageSlotRecord([]),

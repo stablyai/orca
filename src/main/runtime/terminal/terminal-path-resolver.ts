@@ -1,15 +1,19 @@
 import type { RuntimeNativeChatFileContext } from '../../../shared/native-chat/file-access/native-chat-file-context'
+import { nativeChatPathBase } from '../../../shared/native-chat/file-access/native-chat-path-base'
 import type { RuntimeTerminalPathResolution } from '../../../shared/terminal/runtime-terminal-file-path'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 import {
   relativePathInsideRoot,
   resolveRuntimePath
 } from '../../../shared/file-access/cross-platform-path'
+import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { resolveTerminalAbsolutePath } from './terminal-file-path'
+import { canonicalPathForArtifactComparison } from './artifacts/artifact-integrity'
 import { requireRuntimeFileProvider, runtimeFileRouteForTarget } from '../files/file-target'
 import { isSafeMobileRelativePath } from '../files/mobile-file-kind'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
+import { NOT_A_REGULAR_FILE_MESSAGE } from '../../filesystem/local-file-io/local-regular-file-read'
 import type { RuntimeFileCommandHost } from '../files/file-command-host'
 import type { RuntimeTerminalArtifacts } from './artifacts/terminal-artifacts'
 import { SSH_OUTSIDE_WORKSPACE_UNSUPPORTED_MESSAGE } from '../../../shared/terminal/runtime-terminal-file-path'
@@ -39,7 +43,8 @@ export class RuntimeTerminalPathResolver {
     clientId?: string,
     terminalHandle?: string | null,
     crossWorkspace?: boolean,
-    nativeChatContext?: RuntimeNativeChatFileContext | null
+    nativeChatContext?: RuntimeNativeChatFileContext | null,
+    existenceOnly?: boolean
   ): Promise<RuntimeTerminalPathResolution> {
     // Why: an absent store fails as runtime_unavailable before target resolution.
     this.host.requireStore()
@@ -56,7 +61,11 @@ export class RuntimeTerminalPathResolver {
     const terminalFileUriHostname = normalizedTerminalHandle
       ? await this.host.resolveTerminalFileUriHostname?.(normalizedTerminalHandle)
       : null
-    const base = terminalCwd || (cwd && cwd.trim().length > 0 ? cwd : worktree.path)
+    const explicitBase = terminalCwd || (cwd && cwd.trim().length > 0 ? cwd : null)
+    const taskFolderBase =
+      nativeChatContext && !explicitBase
+        ? nativeChatPathBase(worktree.path, null, worktree.taskFolderRoot)
+        : null
 
     const empty: RuntimeTerminalPathResolution = {
       worktree: worktree.id,
@@ -90,16 +99,70 @@ export class RuntimeTerminalPathResolver {
         : isTilde
           ? resolveRuntimePath(homedir(), pathText.slice(2))
           : pathText
-    const absolutePath = resolveTerminalAbsolutePath({
-      base,
-      expanded,
-      worktreePath: worktree.path,
-      connectionId,
-      terminalFileUriHostname
-    })
-    if (!absolutePath) {
+    const resolveAbsoluteForBase = (base: string): string | null =>
+      resolveTerminalAbsolutePath({
+        base,
+        expanded,
+        worktreePath: worktree.path,
+        connectionId,
+        terminalFileUriHostname
+      })
+    const primaryAbsolutePath = resolveAbsoluteForBase(
+      taskFolderBase ?? explicitBase ?? worktree.path
+    )
+    if (!primaryAbsolutePath) {
       return empty
     }
+    const resolveCandidate = (absolutePath: string): Promise<RuntimeTerminalPathResolution> =>
+      this.resolveAbsoluteCandidate({
+        target,
+        connectionId,
+        clientId,
+        crossWorkspace,
+        existenceOnly,
+        absolutePath,
+        empty
+      })
+    if (taskFolderBase) {
+      const fallbackAbsolutePath = resolveAbsoluteForBase(worktree.path)
+      const hasDistinctFallback =
+        fallbackAbsolutePath !== null && fallbackAbsolutePath !== primaryAbsolutePath
+      try {
+        const primaryResult = await resolveCandidate(primaryAbsolutePath)
+        if (primaryResult.exists || !hasDistinctFallback) {
+          return primaryResult
+        }
+      } catch (error) {
+        if (
+          !hasDistinctFallback ||
+          !(error instanceof Error && error.message === SSH_OUTSIDE_WORKSPACE_UNSUPPORTED_MESSAGE)
+        ) {
+          throw error
+        }
+      }
+      return resolveCandidate(fallbackAbsolutePath)
+    }
+    return resolveCandidate(primaryAbsolutePath)
+  }
+
+  private async resolveAbsoluteCandidate({
+    target,
+    connectionId,
+    clientId,
+    crossWorkspace,
+    existenceOnly,
+    absolutePath,
+    empty
+  }: {
+    target: Awaited<ReturnType<RuntimeTerminalPathHost['resolveRuntimeFileTarget']>>
+    connectionId: string | undefined
+    clientId: string | undefined
+    crossWorkspace: boolean | undefined
+    existenceOnly: boolean | undefined
+    absolutePath: string
+    empty: RuntimeTerminalPathResolution
+  }): Promise<RuntimeTerminalPathResolution> {
+    const { worktree } = target
     const relativePath = relativePathInsideRoot(worktree.path, absolutePath)
     // Cross-workspace retargeting is opt-in; older clients reuse their original workspace in files.open.
     const knownWorkspaceTarget =
@@ -159,6 +222,20 @@ export class RuntimeTerminalPathResolver {
       // Why: grants read this machine; answering absent would let the client open its own same-path file instead.
       if (connectionId) {
         throw new Error(SSH_OUTSIDE_WORKSPACE_UNSUPPORTED_MESSAGE)
+      }
+      if (existenceOnly) {
+        const canonicalPath = await canonicalPathForArtifactComparison(absolutePath)
+        const stats = await stat(canonicalPath)
+        if (!stats.isDirectory() && !stats.isFile()) {
+          throw new Error(NOT_A_REGULAR_FILE_MESSAGE)
+        }
+        return {
+          worktree: worktree.id,
+          relativePath: null,
+          absolutePath: canonicalPath,
+          exists: true,
+          isDirectory: stats.isDirectory()
+        }
       }
       // Why: any caller allowed this method can already run commands as this host's user, so no path is off limits.
       return await this.artifacts.resolveAbsoluteFileGrant({

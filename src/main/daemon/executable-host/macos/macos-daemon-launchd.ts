@@ -32,12 +32,14 @@ import {
   retireUnusedMacDaemonCopy
 } from './macos-daemon-bundle-retirement'
 import {
+  pickStagedMacDaemonLabelSuffix,
   releaseMacDaemonJob,
   readMacDaemonJobState,
   stopMacDaemonJob
 } from './macos-daemon-job-state'
 import { recoverRetiredMacDaemonJob } from './macos-retired-daemon-recovery'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
+import { startBunAotHelperHealthProbe } from '../../../runtime/bun-aot-runtime-health'
 
 type MacDaemonLaunchOptions = Omit<
   DaemonChildSpawnOptions,
@@ -45,6 +47,7 @@ type MacDaemonLaunchOptions = Omit<
 > & {
   runtimeDir: string
   macLaunchdLabelSuffix?: string
+  stagedMacHandover?: boolean
   entryFileName?: 'daemon-entry.js' | 'daemon-relay-entry.js'
 }
 
@@ -115,12 +118,16 @@ function fallBackToFork(
 }
 
 /** Recover a verified retired service whose occupied label blocks every new launch. */
-async function recoverBlockingMacDaemonJob(options: MacDaemonLaunchOptions): Promise<boolean> {
+async function recoverBlockingMacDaemonJob(
+  options: MacDaemonLaunchOptions,
+  labelSuffix?: string
+): Promise<boolean> {
   try {
     return await recoverRetiredMacDaemonJob(
       options.userDataPath,
       options.runtimeDir,
-      PROTOCOL_VERSION
+      PROTOCOL_VERSION,
+      labelSuffix
     )
   } catch (error) {
     console.warn('[daemon] Could not recover the earlier macOS terminal service', error)
@@ -149,11 +156,29 @@ export async function launchMacDaemonFromStableBundle(
     setLastMacDaemonForkReason('os-too-old')
     return null
   }
-  const label = macDaemonJobLabel(
-    options.userDataPath,
-    PROTOCOL_VERSION,
-    options.macLaunchdLabelSuffix
-  )
+  let labelSuffix = options.macLaunchdLabelSuffix
+  if (options.stagedMacHandover) {
+    const picked = await pickStagedMacDaemonLabelSuffix(
+      options.userDataPath,
+      PROTOCOL_VERSION,
+      options.macLaunchdLabelSuffix
+    )
+    if (picked) {
+      labelSuffix = picked.suffix
+    } else {
+      const primarySuffix = options.macLaunchdLabelSuffix
+      const standbySuffix = primarySuffix ? `${primarySuffix}-ho` : 'primary-ho'
+      if (await recoverBlockingMacDaemonJob(options, standbySuffix)) {
+        labelSuffix = standbySuffix
+      } else if (await recoverBlockingMacDaemonJob(options, primarySuffix)) {
+        labelSuffix = primarySuffix
+      } else {
+        setLastMacDaemonForkReason('bootstrap-refused')
+        return null
+      }
+    }
+  }
+  const label = macDaemonJobLabel(options.userDataPath, PROTOCOL_VERSION, labelSuffix)
   const domain = `gui/${process.getuid?.()}`
   const service = `${domain}/${label}`
   // Reserve time after preparation for bootstrap and readiness.
@@ -166,7 +191,9 @@ export async function launchMacDaemonFromStableBundle(
   } catch (error) {
     return fallBackToFork(prepareSignal.aborted ? 'deadline' : 'prepare-failed', error, deadlineMs)
   }
-  void retireOtherMacDaemonCopies(root, bundle.directory, MAC_DAEMON_COPY_PREFIX)
+  if (!options.stagedMacHandover) {
+    void retireOtherMacDaemonCopies(root, bundle.directory, MAC_DAEMON_COPY_PREFIX)
+  }
   // Permit fallback only after proving this job cannot start.
   const abandon = async (reason: MacStableLaunchFallbackReason, error: unknown): Promise<null> => {
     if (!(await releaseMacDaemonJob(service))) {
@@ -181,9 +208,10 @@ export async function launchMacDaemonFromStableBundle(
     Date.now() + DAEMON_SHUTDOWN_TIMEOUT_MS + 2_000,
     deadlineMs - BOOTSTRAP_TIMEOUT_MS - STARTUP_TIMEOUT_MS
   )
+  const canRecoverSlot = !labelSuffix || labelSuffix.endsWith('-ho')
   if (
     !(await releaseMacDaemonJob(service, releaseByMs)) &&
-    (options.macLaunchdLabelSuffix || !(await recoverBlockingMacDaemonJob(options)))
+    (!canRecoverSlot || !(await recoverBlockingMacDaemonJob(options, labelSuffix)))
   ) {
     throw new Error(
       'A macOS terminal service from an earlier launch is still registered. Restart terminals from Settings → Manage Sessions.'
@@ -212,6 +240,7 @@ export async function launchMacDaemonFromStableBundle(
     return fallBackToFork(prepareSignal.aborted ? 'deadline' : 'prepare-failed', error, deadlineMs)
   }
   // Do not inherit the preparation abort signal: interrupted bootstrap leaves job ownership unknown.
+  const healthProbe = startBunAotHelperHealthProbe('daemon', false)
   const bootstrap = await runProcess({
     program: '/bin/launchctl',
     args: ['bootstrap', domain, jobPath],
@@ -248,6 +277,7 @@ export async function launchMacDaemonFromStableBundle(
     const error = new DaemonEndpointOwnershipError('Another daemon owns the terminal endpoint')
     return fallBackToFork('endpoint-taken', error, deadlineMs)
   }
+  healthProbe.markReady(client.getDaemonIdentity()?.pid)
   return await holdDaemonAdoptionLease(
     { shutdown: () => stopMacDaemonJob(service) },
     {

@@ -26,6 +26,7 @@ import {
 import { useAppStore } from '@/store/index'
 import { formatOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import type { BrowserViewportPresetId } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+import { useBrowserPageAgentViewport } from '../../host-guest/viewport/browser-page-agent-viewport'
 import type {
   BrowserPageSiteDisplay,
   BrowserSiteColorScheme
@@ -37,6 +38,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { BrowserChromeOverflowMenuProps } from './browser-chrome-toolbar'
 import {
   BrowserToolbarAppearanceSub,
+  BrowserToolbarFitWidthItem,
   BrowserToolbarZoomRow
 } from './browser-toolbar-page-display-items'
 import {
@@ -80,6 +82,8 @@ type BrowserToolbarMenuDropdownProps = {
   /** Null hides Zoom and Appearance where the page's host can't report its site settings. */
   onZoomPage: ((direction: BrowserPageZoomDirection) => void) | null
   onSetSiteColorScheme: ((colorScheme: BrowserSiteColorScheme | null) => void) | null
+  /** Null where the page's host can't fit pages to width. */
+  onSetSiteFitWidth: ((fitWidth: boolean) => void) | null
   overflow: BrowserChromeOverflowMenuProps
 }
 
@@ -97,17 +101,19 @@ export function BrowserToolbarMenuDropdown({
   siteDisplay,
   onZoomPage,
   onSetSiteColorScheme,
+  onSetSiteFitWidth,
   overflow
 }: BrowserToolbarMenuDropdownProps): React.JSX.Element {
   const t = useTranslate()
   const keybindings = useAppStore((s) => s.keybindings)
+  const hasAgentViewport = useBrowserPageAgentViewport(browserPageId) !== null
   const historyShortcut = formatOptionalShortcutLabel('browser.showHistory', keybindings)
   const findShortcut = formatOptionalShortcutLabel('browser.find', keybindings)
   const hardReloadShortcut = formatOptionalShortcutLabel('browser.hardReload', keybindings)
   const menuLabel = t('auto.components.browser.pane.BrowserToolbarMenu.7b838540c7', 'Browser menu')
   const { onFind } = pageActions
   const hasPageDisplayItems = Boolean(
-    onFind || onZoomPage || onApplyViewportPreset || onSetSiteColorScheme
+    onFind || onZoomPage || onSetSiteFitWidth || onApplyViewportPreset || onSetSiteColorScheme
   )
   return (
     <>
@@ -156,6 +162,9 @@ export function BrowserToolbarMenuDropdown({
             </DropdownMenuItem>
           ) : null}
           {onZoomPage ? <BrowserToolbarZoomRow display={siteDisplay} onZoom={onZoomPage} /> : null}
+          {onSetSiteFitWidth ? (
+            <BrowserToolbarFitWidthItem display={siteDisplay} onSetFitWidth={onSetSiteFitWidth} />
+          ) : null}
           {onApplyViewportPreset ? (
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>
@@ -164,9 +173,9 @@ export function BrowserToolbarMenuDropdown({
               </DropdownMenuSubTrigger>
               <DropdownMenuPortal>
                 <DropdownMenuSubContent data-browser-page-menu-id={browserPageId}>
-                  {/* Use radio semantics for viewport selection; encode null as default because Radix values must be strings. */}
+                  {/* Use radio semantics for viewport selection; encode null as default because Radix values must be strings. An agent's size checks no item, so Default can clear it. */}
                   <DropdownMenuRadioGroup
-                    value={viewportPresetId ?? 'default'}
+                    value={hasAgentViewport ? '' : (viewportPresetId ?? 'default')}
                     onValueChange={(v) =>
                       onApplyViewportPreset(v === 'default' ? null : (v as BrowserViewportPresetId))
                     }
@@ -258,6 +267,7 @@ export function BrowserToolbarMenuDropdown({
           detectedBrowsersLoaded={cookieImport.detectedBrowsersLoaded}
           onFetchDetectedBrowsers={cookieImport.onFetchDetectedBrowsers}
           pageRoute={cookieImport.pageRoute}
+          readPageSite={cookieImport.readPageSite}
           onImportCookieFile={cookieImport.onImportFromFile}
           returnFocusRef={overflow.triggerRef}
         />

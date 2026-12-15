@@ -1,7 +1,7 @@
 import { app } from 'electron'
 import type { BrowserWindow } from 'electron'
 import { join } from 'node:path'
-import { getTrustedUIRendererWindow } from '../../ipc/ui'
+import { mainWindow } from '../../window/app-window-registry'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import { logStartupMilestone } from '../../startup/diagnostics/startup-diagnostics'
 import { normalizeUpdateDelayDays } from '../../../shared/updater/update-delay'
@@ -12,9 +12,9 @@ import {
   getActiveTeamProfileScope,
   onTeamCapabilitiesInvalidated
 } from '../../orca-profiles/cloud-auth/active-team-capabilities'
-import { getManagedPolicyState } from '../../orca-profiles/managed-policy/managed-policy-state'
 import { getOrcaProfileDirectory } from '../../orca-profiles/profile-storage-paths'
 import { loadUpdaterService } from '../updater-service-slot'
+import { memoizeSuccessfulLoad } from '../../../shared/concurrency/memoize-successful-load'
 import type { PreQuitCleanupFailureMode, UpdateInstallMode } from './updater-state'
 import type { UpdaterSetupOptions } from './updater-setup'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -23,16 +23,13 @@ import type {
   getEmergencyUpdateFloor,
   watchEmergencyUpdateFloor
 } from '../releases/updater-emergency-policy'
-import type {
-  applyEmergencyUpdateFloor,
-  mergeMachineUpdatePolicy
-} from '../releases/updater-release-policy'
+import type { applyEmergencyUpdateFloor } from '../releases/updater-release-policy'
 
 const UPDATER_SETUP_FALLBACK_MS = 15_000
 // The cold electron-updater load must not compete with the first window's other deferred startup work.
 const UPDATER_SETUP_AFTER_PAINT_MS = 3_000
 
-// Manual checks may precede deferred setup; entry points must configure first.
+// Manual checks may precede deferred setup or follow a failed one; entry points must configure first.
 let pendingAutoUpdaterSetup: (() => Promise<void>) | null = null
 
 export function ensureAutoUpdaterConfigured(): Promise<void> {
@@ -49,7 +46,6 @@ type UpdaterSetupHooks = {
 
 type UpdaterPolicyModule = {
   applyEmergencyUpdateFloor: typeof applyEmergencyUpdateFloor
-  mergeMachineUpdatePolicy: typeof mergeMachineUpdatePolicy
   getEmergencyUpdateFloor: typeof getEmergencyUpdateFloor
   watchEmergencyUpdateFloor: typeof watchEmergencyUpdateFloor
 }
@@ -60,7 +56,7 @@ function buildUpdaterSetupOptions(
   options?: UpdaterSetupHooks
 ): UpdaterSetupOptions {
   return {
-    getMainWindow: getTrustedUIRendererWindow,
+    getMainWindow: mainWindow,
     getLastUpdateCheckAt: () => nativeSettings.getUI().lastUpdateCheckAt,
     onBeforeQuit: async () => {
       try {
@@ -98,25 +94,12 @@ function buildUpdaterSetupOptions(
       const override = nativeSettings.getUI().releaseChannelOverride
       return isReleaseChannel(override) ? override : null
     },
-    getTeamUpdatePolicy: () => {
-      const state = getManagedPolicyState()
-      const machine =
-        state.status === 'invalid'
-          ? { disableUpdates: true }
-          : state.status === 'active'
-            ? state.policy.updates
-            : undefined
-      const teamPolicy = getActiveTeamCapabilities()?.teamPolicy
-      const team =
-        machine?.disableUpdates === true
-          ? teamPolicy
-          : policy.applyEmergencyUpdateFloor(
-              teamPolicy,
-              policy.getEmergencyUpdateFloor(),
-              app.getVersion()
-            )
-      return policy.mergeMachineUpdatePolicy(team, machine)
-    },
+    getTeamUpdatePolicy: () =>
+      policy.applyEmergencyUpdateFloor(
+        getActiveTeamCapabilities()?.teamPolicy,
+        policy.getEmergencyUpdateFloor(),
+        app.getVersion()
+      ),
     onTeamUpdatePolicyChanged: (listener) => {
       const syncEmergencyFloor = policy.watchEmergencyUpdateFloor(listener)
       const syncPolicies = (): void => {
@@ -133,22 +116,15 @@ function buildUpdaterSetupOptions(
     teamRestart: {
       scope: () => {
         const scope = getActiveTeamProfileScope()
-        if (scope) {
-          return {
+        return (
+          scope && {
             file: join(
               getOrcaProfileDirectory(scope.profileId, scope.root),
               'required-orca-update.json'
             ),
             accountId: scope.userId
           }
-        }
-        const state = getManagedPolicyState()
-        return state.status === 'active' && state.policy.updates?.minimumVersion
-          ? {
-              file: join(app.getPath('userData'), 'required-orca-update.json'),
-              accountId: 'machine-policy'
-            }
-          : undefined
+        )
       },
       hasWorkingAgents: options?.hasWorkingAgents ?? (() => false)
     },
@@ -170,7 +146,7 @@ async function setupAutoUpdaterWithAppProxy(
     updaterService,
     { applyProxyToElectronUpdaterSession },
     { getEmergencyUpdateFloor, watchEmergencyUpdateFloor },
-    { applyEmergencyUpdateFloor, mergeMachineUpdatePolicy }
+    { applyEmergencyUpdateFloor }
   ] = await Promise.all([
     loadUpdaterService(),
     import('./electron-updater-proxy-session'),
@@ -184,12 +160,7 @@ async function setupAutoUpdaterWithAppProxy(
     mainWindow?.isDestroyed() ? null : mainWindow,
     buildUpdaterSetupOptions(
       nativeSettings,
-      {
-        applyEmergencyUpdateFloor,
-        mergeMachineUpdatePolicy,
-        getEmergencyUpdateFloor,
-        watchEmergencyUpdateFloor
-      },
+      { applyEmergencyUpdateFloor, getEmergencyUpdateFloor, watchEmergencyUpdateFloor },
       {
         ...options,
         updateInstallMode:
@@ -231,7 +202,6 @@ export function scheduleMainWindowAutoUpdaterSetup(
   options?: UpdaterSetupHooks
 ): void {
   // Cold Windows/Defender makes electron-updater require slow (#7225); defer past paint, with a timer for crash-looping renderers.
-  let updaterSetupPromise: Promise<void> | null = null
   let updaterSetupFallback: ReturnType<typeof setTimeout> | null = null
   let updaterSetupAfterPaint: ReturnType<typeof setTimeout> | null = null
   const clearSetupTimers = (): void => {
@@ -247,24 +217,17 @@ export function scheduleMainWindowAutoUpdaterSetup(
       pendingAutoUpdaterSetup = null
     }
   }
-  const setupAutoUpdaterDeferred = (): Promise<void> => {
-    if (updaterSetupPromise) {
-      return updaterSetupPromise
-    }
-    updaterSetupPromise = setupAutoUpdaterWithAppProxy(mainWindow, nativeSettings, options)
-      .then(() => {
-        logStartupMilestone('updater-setup-done')
-      })
-      .finally(() => {
-        clearDeferredSetup()
-      })
-    return updaterSetupPromise
-  }
+  const setupAutoUpdaterDeferred = memoizeSuccessfulLoad(() =>
+    setupAutoUpdaterWithAppProxy(mainWindow, nativeSettings, options).then(() => {
+      logStartupMilestone('updater-setup-done')
+      clearDeferredSetup()
+    })
+  )
   pendingAutoUpdaterSetup = setupAutoUpdaterDeferred
   // will-quit fires only once no handler canceled the quit; a canceled quit keeps setup scheduled.
   app.once('will-quit', clearSetupTimers)
   mainWindow.once('ready-to-show', () => {
-    if (updaterSetupPromise) {
+    if (setupAutoUpdaterDeferred.peek()) {
       return
     }
     updaterSetupAfterPaint = setTimeout(() => {
@@ -283,7 +246,4 @@ export function scheduleMainWindowAutoUpdaterSetup(
     })
   }, UPDATER_SETUP_FALLBACK_MS)
   updaterSetupFallback.unref?.()
-  if (updaterSetupPromise) {
-    clearDeferredSetup()
-  }
 }

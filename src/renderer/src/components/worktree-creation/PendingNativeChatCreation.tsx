@@ -11,6 +11,7 @@ import { retryBackgroundWorktreeCreation } from '@/lib/workspace/creation/worktr
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { holdNativeChatStagedInput } from '@/components/native-chat/drafts/native-chat-draft-attachment-staging'
 import {
+  pendingCreationChatAgent,
   pendingCreationChatDraftScopeKey,
   pendingCreationHeldChatMessage,
   type PendingWorktreeCreation
@@ -36,6 +37,7 @@ import { PendingCreationQueuedMessages } from './PendingCreationQueuedMessages'
 import { PendingCreationStatusLine } from './PendingCreationStatusLine'
 import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
 import { WorktreeSetupSteps } from './WorktreeSetupSteps'
+import { useFailedSetupRepair } from '../runtime-access/rejected-host-repair'
 import { deriveWorktreeSetupSteps } from './worktree-setup-steps'
 import { useWorktreeCreationClock } from './worktree-creation-clock'
 import { pendingChatAccountOwner } from '@/lib/workspace/ownership/visible-account-surface'
@@ -89,6 +91,12 @@ export default function PendingNativeChatCreation({
   // After a send the steps card owns progress; before it, the empty state's loader line does.
   const now = useWorktreeCreationClock(status === 'creating' && held)
   const suppressFocus = entry?.request.suppressTerminalFocusOnCompletion === true
+  const repair = useFailedSetupRepair(
+    creationId,
+    entry?.request.workspaceRunContext?.hostId ?? entry?.request.executionHostId,
+    status === 'error',
+    t
+  )
 
   const transport = React.useMemo((): NativeChatStructuredComposerTransport => {
     const sendBlockedReason =
@@ -146,6 +154,7 @@ export default function PendingNativeChatCreation({
       ...(sendBlockedReason ? { sendBlockedReason } : {}),
       optionsSurface: options.surface,
       optionSnapshot: options.snapshot,
+      harnessSwitch: options.harnessSwitch,
       pendingCreationId: creationId,
       worktreeId: sourceWorktreeId,
       attachmentStagingScope: pendingCreationChatDraftScopeKey(creationId),
@@ -157,6 +166,7 @@ export default function PendingNativeChatCreation({
   }, [
     creationId,
     handedOff,
+    options.harnessSwitch,
     options.snapshot,
     options.surface,
     reportComposerError,
@@ -184,10 +194,10 @@ export default function PendingNativeChatCreation({
     return () => cancelAnimationFrame(frame)
   }, [suppressFocus])
 
-  if (!entry || entry.request.agent === null) {
+  const agent = pendingCreationChatAgent(entry)
+  if (!entry || agent === null) {
     return null
   }
-  const agent = entry.request.agent
   const agentLabel = structuredAgentLabel(agent)
   const isError = entry.status === 'error'
   const tabId = `${pendingCreationChatDraftScopeKey(creationId)}:tab`
@@ -200,9 +210,10 @@ export default function PendingNativeChatCreation({
       <WorktreeSetupSteps
         steps={deriveWorktreeSetupSteps(entry, now)}
         agentLabel={agentLabel}
-        error={isError ? failureText(entry, t) : null}
-        errorHelp={entry.errorHelp}
+        error={isError ? (repair.message ?? failureText(entry, t)) : null}
+        errorHelp={repair.state ? undefined : entry.errorHelp}
         onRetry={() => retryBackgroundWorktreeCreation(creationId)}
+        onRepair={repair.state === 'rejected' ? repair.openRepair : undefined}
         onDismiss={dismiss}
       />
     ) : null
@@ -223,15 +234,26 @@ export default function PendingNativeChatCreation({
         <NativeChatPaneFileDropSurface className="relative flex min-h-0 w-full flex-1 flex-col">
           <div
             data-native-chat-root="true"
-            className={cn(NATIVE_CHAT_APPEARANCE_ROOT_CLASS, 'flex min-h-0 w-full flex-1 flex-col')}
+            className={cn(
+              NATIVE_CHAT_APPEARANCE_ROOT_CLASS,
+              appearanceStyle.colorScheme === 'dark'
+                ? 'nc-d'
+                : appearanceStyle.colorScheme === 'light'
+                  ? 'nc-l'
+                  : undefined,
+              'flex min-h-0 w-full flex-1 flex-col [container-type:size]'
+            )}
             style={appearanceStyle}
             data-native-chat-scheme={appearanceStyle.colorScheme}
           >
             <SyntaxColorSchemeContext.Provider value={syntaxColorScheme}>
               <div className="relative flex min-h-0 flex-1 flex-col bg-chat-canvas">
                 {steps ? (
-                  <div className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable_both-edges]">
-                    <div className={nativeChatTranscriptOuterClass(false)}>
+                  <div
+                    data-native-chat-scroll=""
+                    className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable_both-edges]"
+                  >
+                    <div className={nativeChatTranscriptOuterClass()}>
                       <div className={NATIVE_CHAT_TRANSCRIPT_COLUMN_CLASS}>
                         {heldMessage !== null ? (
                           <HeldMessageRow
@@ -274,6 +296,7 @@ export default function PendingNativeChatCreation({
           </div>
         </NativeChatPaneFileDropSurface>
       </PaneCard>
+      {repair.dialog}
     </div>
   )
 }

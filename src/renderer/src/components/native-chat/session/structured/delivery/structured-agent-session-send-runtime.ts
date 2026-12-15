@@ -16,6 +16,7 @@ import {
   findStructuredAgentSessionPendingSend,
   getStructuredAgentSessionPendingSends,
   publishStructuredAgentSessionSends,
+  structuredAgentSessionsWithPendingSends,
   structuredAgentSessionSendsWatched,
   updateStructuredAgentSessionPendingSend,
   type StructuredAgentSessionPendingSend
@@ -84,6 +85,48 @@ export function stopStructuredAgentSessionPendingSend(
     return true
   }
   return false
+}
+
+let uploadTeardownInstalled = false
+
+/** Return unissued upload-backed sends to the composer draft before renderer teardown. */
+export function returnUnissuedStructuredAgentSessionUploads(): void {
+  for (const sessionId of structuredAgentSessionsWithPendingSends()) {
+    for (const entry of getStructuredAgentSessionPendingSends(sessionId)) {
+      if (entry.uploadState !== undefined && !entry.issued) {
+        try {
+          stopStructuredAgentSessionPendingSend(sessionId, entry.clientMessageId)
+        } catch (error) {
+          console.error('[native-chat-send] an unissued upload could not be returned', error)
+        }
+      }
+    }
+  }
+}
+
+/** Register once on the first upload-backed send so graceful close/reload keeps unsent drafts. */
+export function installStructuredAgentSessionUploadTeardown(): void {
+  if (
+    uploadTeardownInstalled ||
+    typeof window === 'undefined' ||
+    typeof window.addEventListener !== 'function'
+  ) {
+    return
+  }
+  uploadTeardownInstalled = true
+  // pagehide means navigation went ahead; a canceled beforeunload must not stop live uploads.
+  window.addEventListener('pagehide', returnUnissuedStructuredAgentSessionUploads)
+}
+
+export function resetStructuredAgentSessionUploadTeardownForTests(): void {
+  if (
+    uploadTeardownInstalled &&
+    typeof window !== 'undefined' &&
+    typeof window.removeEventListener === 'function'
+  ) {
+    window.removeEventListener('pagehide', returnUnissuedStructuredAgentSessionUploads)
+  }
+  uploadTeardownInstalled = false
 }
 
 export function finish(
@@ -232,6 +275,7 @@ export function beginSend(
 ): StructuredAgentSessionSent {
   const { clientMessageId, sessionId } = entry
   const owner = getStructuredAgentSessionReadOwner(sessionId, target)
+  const activity = owner.trackSend(clientMessageId)
   const afterSequence = getStructuredAgentSessionPendingSends(sessionId).reduce<number | undefined>(
     (max, item) =>
       item.recordedCursor !== undefined
@@ -245,7 +289,7 @@ export function beginSend(
   const { promise: settlement, resolve } =
     Promise.withResolvers<StructuredAgentSessionSendSettlement>()
   runtimes.set(clientMessageId, {
-    activity: owner.trackSend(clientMessageId),
+    activity,
     target,
     abort: new AbortController(),
     deadline: setTimeout(() => onDeadline(sessionId, clientMessageId), budgetMs),

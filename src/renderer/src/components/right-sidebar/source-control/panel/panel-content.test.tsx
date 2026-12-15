@@ -7,7 +7,8 @@ import type { SourceControlPanelReadyProps } from './panel-props'
 
 const mocks = vi.hoisted(() => {
   const statusProps: { hasFilteredBranchEntries: boolean }[] = []
-  return { statusProps }
+  const branchAbsentPaths: ReadonlySet<string>[] = []
+  return { statusProps, branchAbsentPaths }
 })
 
 vi.mock('@/i18n/i18n', () => ({
@@ -36,20 +37,25 @@ vi.mock('../listing/branch-section', () => ({
     label,
     sectionKey,
     headerButtonRef,
+    workingTreeAbsentPaths,
     children
   }: {
     label: string
     sectionKey: string
     headerButtonRef?: React.Ref<HTMLButtonElement>
+    workingTreeAbsentPaths: ReadonlySet<string>
     children?: React.ReactNode
-  }) => (
-    <section data-testid={`section-${sectionKey}`}>
-      <button type="button" ref={headerButtonRef}>
-        {label}
-      </button>
-      {children}
-    </section>
-  )
+  }) => {
+    mocks.branchAbsentPaths.push(workingTreeAbsentPaths)
+    return (
+      <section data-testid={`section-${sectionKey}`}>
+        <button type="button" ref={headerButtonRef}>
+          {label}
+        </button>
+        {children}
+      </section>
+    )
+  }
 }))
 
 import { SourceControlPanelContent } from './panel-content'
@@ -67,12 +73,14 @@ const BRANCH_ENTRY = { path: 'a.ts', status: 'modified' }
 afterEach(() => {
   cleanup()
   mocks.statusProps.length = 0
+  mocks.branchAbsentPaths.length = 0
 })
 
 function renderContent(
   changeScope: SourceControlChangeScope,
   commitScopeFiles: SourceControlCommitScopeFiles | null,
-  retryCommitScopeFiles = vi.fn()
+  retryCommitScopeFiles = vi.fn(),
+  entries: unknown[] = []
 ) {
   const model = {
     branchEntries: [BRANCH_ENTRY],
@@ -82,6 +90,7 @@ function renderContent(
     commitScopeFiles,
     conflictOperation: 'unknown',
     displaySections: [],
+    entries,
     fileFilterState: { tooLarge: false },
     filterQuery: '',
     filteredBranchEntries: changeScope.kind === 'all' ? [BRANCH_ENTRY] : [],
@@ -141,5 +150,14 @@ describe('SourceControlPanelContent commit scope', () => {
     act(() => retry.mock.calls[0][0]())
     expect(document.activeElement).toBe(elsewhere)
     elsewhere.remove()
+  })
+})
+
+describe('SourceControlPanelContent working-tree files', () => {
+  it('tells committed rows which paths the working tree no longer has', () => {
+    renderContent({ kind: 'all' }, null, vi.fn(), [
+      { path: 'a.ts', status: 'deleted', area: 'unstaged' }
+    ])
+    expect([...(mocks.branchAbsentPaths.at(-1) ?? [])]).toEqual(['a.ts'])
   })
 })

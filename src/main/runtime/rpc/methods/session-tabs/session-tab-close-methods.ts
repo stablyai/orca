@@ -1,6 +1,5 @@
 import { withSpan } from '../../../../observability/tracer'
 import '../../../../../shared/remote-runtime/protocol/protocol-version'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { SESSION_TAB_CLOSE_INTENT_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
 import {
@@ -134,7 +133,7 @@ export const SESSION_TAB_CLOSE_METHODS = [
             {
               person: tabTarget.person,
               reason: params.reason,
-              // COMPAT(layout-owner): session.tabs clients' publication fence on closes; remove once no supported client (phone or older desktop) speaks session.tabs.
+              // COMPAT(session-tabs-clients): session.tabs clients' publication fence on closes; remove once no supported client (phone or older desktop) speaks session.tabs.
               expectedPublicationEpoch: params.publicationEpoch,
               expectedTerminalHandle: params.terminal,
               ...(tabTarget.clientNavigationId
@@ -167,21 +166,17 @@ export const SESSION_TAB_CLOSE_METHODS = [
       )
     }
   }),
-  // Main-owned workspaces only; switch-off builds do not register or expose this method.
-  ...(ORCA_LAYOUT_OWNER_IS_MAIN
-    ? [
-        defineLayoutWriteMethod({
-          name: 'session.tabs.reopenClosed',
-          permission: 'workspace',
-          share: 'not-shared',
-          params: WorktreeTabSelector,
-          handler: async (params, { runtime, pairedDeviceId, clientKind, callerScope }) =>
-            runtime.reopenClosedSessionTab(params.worktree, {
-              pairedDeviceId,
-              clientKind,
-              person: callerTabPerson(callerScope)
-            })
-        })
-      ]
-    : [])
+  // Commits a main-owned workspace close and waits for publication.
+  defineLayoutWriteMethod({
+    name: 'session.tabs.reopenClosed',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: WorktreeTabSelector,
+    handler: async (params, { runtime, pairedDeviceId, clientKind, callerScope }) =>
+      runtime.reopenClosedSessionTab(params.worktree, {
+        pairedDeviceId,
+        clientKind,
+        person: callerTabPerson(callerScope)
+      })
+  })
 ]

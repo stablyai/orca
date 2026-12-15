@@ -2,7 +2,12 @@
 // teammate reads the shared bot without the list of whom else it is shared with.
 import type { Bot, BotDiscordLink, BotLinearLink, BotSlackLink } from '../../../shared/bot-types'
 import { botShareUsable, type BotShare } from '../../../shared/bots/bot-team-shares'
-import { botAccountDisplayName, botHome } from '../../../shared/bots/bot-home-of'
+import {
+  botAccountDisplayName,
+  botHome,
+  botHomeStartedAt,
+  type BotHomeOf
+} from '../../../shared/bots/bot-home-of'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type {
   BotShareProvisionedPhone,
@@ -66,6 +71,8 @@ export function botShareListedBots(
   scope: Pick<BotShareCallerScope, 'botId' | 'accountId' | 'viewsOwnerList'>,
   ownerName: string | null = null
 ): Bot[] {
+  // Their own Home; on their view of the owner's workspace, his.
+  const viewedHome: BotHomeOf = scope.viewsOwnerList ? 'owner' : { accountId: scope.accountId }
   return bots
     .filter((bot) => bot.id === scope.botId)
     .map((bot) => ({
@@ -87,6 +94,7 @@ export function botShareListedBots(
       notifications: { needsPermission: false, taskComplete: false, couldNotFinish: false },
       // Their own item marks, never the owner's; an empty map says this host keeps them.
       itemActivityMarks: bot.itemActivityMarksBy?.[scope.accountId] ?? {},
+      itemsCleared: bot.itemsClearedBy?.[scope.accountId],
       // Dismissed offer answers only, so a declined card stays declined without exposing owner choices.
       ...(bot.offerAnswers?.some((entry) => entry.dismissed === true)
         ? {
@@ -96,12 +104,14 @@ export function botShareListedBots(
           }
         : {}),
       ...botShareConnectorFields(bot),
-      // Their own Home; on their view of the owner's workspace, his.
-      chatSessionId: botHome(bot, scope.viewsOwnerList ? 'owner' : { accountId: scope.accountId }),
+      chatSessionId: botHome(bot, viewedHome),
+      chatStartedAt: botHomeStartedAt(bot, viewedHome),
       shareViewer: {
         accountId: scope.accountId,
         ownerName: ownerName?.trim() || null,
-        ...(bot.chatSessionId ? { ownerHomeSessionId: bot.chatSessionId } : {}),
+        ...(bot.chatSessionId
+          ? { ownerHomeSessionId: bot.chatSessionId, ownerHomeStartedAt: bot.chatStartedAt }
+          : {}),
         teammates: joinedTeammates(bot)
       }
     }))
@@ -169,7 +179,9 @@ function joinedTeammates(bot: Pick<Bot, 'shares'>): BotShareViewerTeammate[] {
             accountId: share.accountId,
             name: botAccountDisplayName(share) ?? '',
             joined: true as const,
-            ...(share.homeSessionId ? { homeSessionId: share.homeSessionId } : {})
+            ...(share.homeSessionId
+              ? { homeSessionId: share.homeSessionId, homeStartedAt: share.homeStartedAt }
+              : {})
           }
         ]
       : []

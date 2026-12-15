@@ -230,14 +230,15 @@ export const ConnectorEventSchema = z.discriminatedUnion('kind', [
   // the answer, so every retry and replay posts it once.
   ConnectorReplyEventSchema,
   // Whether orchestration workers the conversation's agent started still run, sent only to a cloud
-  // whose hello answer lists `workers`. Counts (`open`, `active`) are sent to a cloud listing
-  // `workers.status`.
+  // whose hello answer lists `workers`. Counts (`open`, `active`, `tasks`) are sent to a cloud
+  // listing `workers.status`.
   z.object({
     ...PaneEvent,
     kind: z.literal('workers'),
     running: z.boolean(),
     open: z.number().int().min(0).max(1_000).optional(),
-    active: z.number().int().min(0).max(1_000).optional()
+    active: z.number().int().min(0).max(1_000).optional(),
+    tasks: z.number().int().min(0).max(1_000).optional()
   }),
   // What a running turn is doing now, sent only to a cloud whose hello answer lists `turn.activity`,
   // a few seconds apart at most. The thread's working status shows it; an older or ended turn's
@@ -263,7 +264,8 @@ export const ConnectorEventSchema = z.discriminatedUnion('kind', [
           workers: z
             .object({
               open: z.number().int().min(0).max(1_000),
-              active: z.number().int().min(0).max(1_000)
+              active: z.number().int().min(0).max(1_000),
+              tasks: z.number().int().min(0).max(1_000).optional()
             })
             .optional()
         })

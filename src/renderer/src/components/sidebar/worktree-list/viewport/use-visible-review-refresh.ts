@@ -85,9 +85,13 @@ export function useVisiblePrRefreshReporting(args: {
       : cardProps.includes('pr') || cardProps.includes('ci'))
 
   useEffect(() => {
+    if (!enabled) {
+      publish(EMPTY_VISIBLE_REVIEW_IDS)
+      return
+    }
     const update = (): void => {
       const scroll = args.scrollRef.current
-      if (!enabled || !scroll || document.visibilityState !== 'visible') {
+      if (!scroll || document.visibilityState !== 'visible') {
         publish(EMPTY_VISIBLE_REVIEW_IDS)
         return
       }

@@ -18,6 +18,7 @@ import { FeatureWallSetupChecklist } from '../feature-wall/setup/FeatureWallSetu
 import { useSetupGuideProgress } from './use-setup-guide-progress'
 import { useSetupGuideOpenCloseTelemetry } from './use-setup-guide-telemetry'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 const SETUP_GUIDE_CLOSE_LINGER_MS = 300
 
@@ -48,9 +49,9 @@ function SetupGuideModalContent({
 }): JSX.Element {
   const t = useTranslate()
   const modalData = useAppStore((s) => s.modalData)
-  const closeModal = useAppStore((s) => s.closeModal)
+  const closeModal = appStoreActions.closeModal
   const setupGuideSidebarDismissed = useAppStore((s) => s.setupGuideSidebarDismissed)
-  const setSetupGuideSidebarDismissed = useAppStore((s) => s.setSetupGuideSidebarDismissed)
+  const setSetupGuideSidebarDismissed = appStoreActions.setSetupGuideSidebarDismissed
   const setupSteps = useMemo(() => getFeatureWallSetupSteps(), [])
   const [userSelectedStep, setUserSelectedStep] = useState(false)
   const [orchestrationSkillInstalled, setOrchestrationSkillInstalled] = useState(false)
