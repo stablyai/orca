@@ -9,72 +9,64 @@ const listed = (ids: string[]): AgentModelCatalogSuccess => ({
   complete: true,
   models: ids.map((id, i) => ({ id, label: id, isDefault: i === 0, efforts: [] }))
 })
-const modelIds = (result: { origin: string; models?: readonly { id: string }[] }) =>
-  result.origin !== 'unknown' && result.models?.map((m) => m.id)
+const modelIds = (r: { origin: string; models?: readonly { id: string }[] }) =>
+  r.origin !== 'unknown' && r.models?.map((m) => m.id)
 
-function abortable<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
-  if (!signal) {
-    return promise
-  }
-  return new Promise<T>((resolve, reject) => {
-    const onAbort = () => reject(new Error('aborted'))
-    if (signal.aborted) {
-      onAbort()
-      return
-    }
-    signal.addEventListener('abort', onAbort, { once: true })
-    promise.then(
-      (v) => (signal.removeEventListener('abort', onAbort), resolve(v)),
-      (e) => (signal.removeEventListener('abort', onAbort), reject(e))
-    )
-  })
-}
+const abortable = <T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> =>
+  !signal
+    ? promise
+    : new Promise<T>((resolve, reject) => {
+        const onAbort = () => reject(new Error('aborted'))
+        if (signal.aborted) {
+          onAbort()
+        } else {
+          signal.addEventListener('abort', onAbort, { once: true })
+          promise.then(
+            (v) => (signal.removeEventListener('abort', onAbort), resolve(v)),
+            (e) => (signal.removeEventListener('abort', onAbort), reject(e))
+          )
+        }
+      })
 
-function createAgyFixture(options?: {
+function createAgyFixture(opts?: {
   onResolveAccount?: (attempt: number) => Promise<typeof AGY_HOME>
   onProbe?: (attempt: number, signal?: AbortSignal) => Promise<AgentModelCatalogSuccess>
   workspaceMayOverrideDefaultModel?: () => Promise<boolean>
 }) {
   const store = new AgentModelCatalogStore({ now: () => 10_000 })
-  let accountResolves = 0
+  let resolves = 0
   let probes = 0
-  let currentModels = ['gemini-3.1-pro', 'gemini-3-flash']
+  let models = ['gemini-3.1-pro', 'gemini-3-flash']
   const service = createAgentModelCatalogService({
     store,
     getConversation: () => undefined,
     getRecord: () => undefined,
     drivesRecord: () => true,
     resolveAccountHome: async () =>
-      options?.onResolveAccount ? options.onResolveAccount(++accountResolves) : AGY_HOME,
-    workspaceMayOverrideDefaultModel: options?.workspaceMayOverrideDefaultModel,
+      opts?.onResolveAccount ? opts.onResolveAccount(++resolves) : AGY_HOME,
+    workspaceMayOverrideDefaultModel: opts?.workspaceMayOverrideDefaultModel,
     probes: {
-      antigravity: async (_home, opts) =>
-        options?.onProbe
-          ? options.onProbe(++probes, opts?.signal)
-          : (++probes, listed(currentModels))
+      antigravity: async (_h, o) =>
+        opts?.onProbe ? opts.onProbe(++probes, o?.signal) : (++probes, listed(models))
     }
   })
   onTestFinished(() => service.stop())
-  return {
-    service,
-    store,
-    probeCount: () => probes,
-    setModels: (n: string[]) => (currentModels = n)
-  }
+  return { service, store, probeCount: () => probes, setModels: (n: string[]) => (models = n) }
 }
 
 function twoPhaseProbes() {
-  const first = Promise.withResolvers<AgentModelCatalogSuccess>()
-  const second = Promise.withResolvers<AgentModelCatalogSuccess>()
-  const firstStarted = Promise.withResolvers<void>()
-  const secondStarted = Promise.withResolvers<void>()
-  const onProbe = async (attempt: number, signal?: AbortSignal) => {
-    const started = attempt === 1 ? firstStarted : secondStarted
-    const gate = attempt === 1 ? first : second
-    started.resolve()
-    return abortable(gate.promise, signal)
+  const gates = [0, 1].map(() => Promise.withResolvers<AgentModelCatalogSuccess>())
+  const started = [0, 1].map(() => Promise.withResolvers<void>())
+  return {
+    first: gates[0],
+    second: gates[1],
+    firstStarted: started[0],
+    secondStarted: started[1],
+    onProbe: (attempt: number, signal?: AbortSignal) => {
+      started[attempt - 1].resolve()
+      return abortable(gates[attempt - 1].promise, signal)
+    }
   }
-  return { first, second, firstStarted, secondStarted, onProbe }
 }
 
 it('a single relist probes exactly once without self-invalidating', async () => {
@@ -93,8 +85,8 @@ it('a single relist probes exactly once without self-invalidating', async () => 
 })
 
 it('supersedes a retired first demandAndRead instead of settling unknown', async () => {
-  const probeGate = Promise.withResolvers<AgentModelCatalogSuccess>()
-  const probeStarted = Promise.withResolvers<void>()
+  const gate = Promise.withResolvers<AgentModelCatalogSuccess>()
+  const started = Promise.withResolvers<void>()
   const fixture = createAgyFixture({
     onResolveAccount: async (attempt) => {
       if (attempt === 1) {
@@ -103,10 +95,7 @@ it('supersedes a retired first demandAndRead instead of settling unknown', async
       }
       return AGY_HOME
     },
-    onProbe: async (_attempt, signal) => (
-      probeStarted.resolve(),
-      abortable(probeGate.promise, signal)
-    )
+    onProbe: async (_a, signal) => (started.resolve(), abortable(gate.promise, signal))
   })
   const operation = fixture.service.captureRead({ agent: 'antigravity' })
   const demanded = await fixture.service.demandAndRead({
@@ -115,8 +104,8 @@ it('supersedes a retired first demandAndRead instead of settling unknown', async
     deadline: operation.deadline
   })
   expect(demanded.listingInProgress).toBe(true)
-  await probeStarted.promise
-  probeGate.resolve(listed(['gemini-4-neon', 'gemini-3-flash']))
+  await started.promise
+  gate.resolve(listed(['gemini-4-neon', 'gemini-3-flash']))
   const followed = await fixture.service.read({ agent: 'antigravity', waitForListing: true })
   expect(modelIds(followed)).toEqual(['gemini-4-neon', 'gemini-3-flash'])
   expect(followed.listingInProgress).toBeUndefined()
@@ -154,20 +143,16 @@ it('preserves listingInProgress and waitExpired when superseded right at the dea
   const fixture = createAgyFixture({ onProbe: probes.onProbe })
   let now = 50_000
   const nowSpy = vi.spyOn(Date, 'now').mockImplementation(() => now)
-  try {
-    const deadline = now + 5_000
-    const waiting = fixture.service.read({ agent: 'antigravity', waitForListing: true, deadline })
-    await probes.firstStarted.promise
-    now = deadline
-    fixture.store.expireAgent('antigravity')
-    const result = await waiting
-    expect(result.listingInProgress).toBe(true)
-    expect(result.waitExpired).toBe(true)
-    await probes.secondStarted.promise
-    probes.second.resolve(listed(['gemini-4-neon']))
-    const followed = await fixture.service.read({ agent: 'antigravity', waitForListing: true })
-    expect(modelIds(followed)).toEqual(['gemini-4-neon'])
-  } finally {
-    nowSpy.mockRestore()
-  }
+  onTestFinished(() => nowSpy.mockRestore())
+  const deadline = now + 5_000
+  const waiting = fixture.service.read({ agent: 'antigravity', waitForListing: true, deadline })
+  await probes.firstStarted.promise
+  now = deadline
+  fixture.store.expireAgent('antigravity')
+  const result = await waiting
+  expect([result.listingInProgress, result.waitExpired]).toEqual([true, true])
+  await probes.secondStarted.promise
+  probes.second.resolve(listed(['gemini-4-neon']))
+  const followed = await fixture.service.read({ agent: 'antigravity', waitForListing: true })
+  expect(modelIds(followed)).toEqual(['gemini-4-neon'])
 })

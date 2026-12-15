@@ -84,7 +84,8 @@ export async function readModelMenuCatalog(
           pending.delete(key)
         }
       },
-      scope.agent
+      scope.agent,
+      'retire'
     )
   }
   const current = request
