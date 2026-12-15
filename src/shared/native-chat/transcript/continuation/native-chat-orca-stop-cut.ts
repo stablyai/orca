@@ -33,6 +33,10 @@ import {
   isStructuredAgentSessionNonRequestRow,
   type StructuredAgentSessionLatestRequest
 } from '../../../agent-session/requests/structured-agent-session-latest-request'
+import {
+  isStructuredAgentSessionWakeNoticeRow,
+  isStructuredAgentSessionWakeTurn
+} from '../../../agent-session/requests/structured-agent-session-wake-turn'
 
 // Dedupe shutdown rows by stopped child; preserve the legacy prefix so older clients add no duplicate notice.
 export function orcaShutdownRowClientMessageId(
@@ -89,6 +93,7 @@ export function latestNativeChatTurnSinceRequest(
       }
     }
   }
+  let workedTurns: ReturnType<typeof workedTurnsAfter> | undefined
   for (let index = items.length - 1; index >= 0; index -= 1) {
     const item = items[index]!
     onPassed?.(item)
@@ -111,9 +116,17 @@ export function latestNativeChatTurnSinceRequest(
       return null
     }
     const turn = readAgentJournalTurn(item.body)
-    if (turn) {
-      return turnWithVerdict(item, turn)
+    if (!turn) {
+      continue
     }
+    // A wake turn holding only its task's notices answers nothing, as the host's cuts read it.
+    if (isStructuredAgentSessionWakeTurn(item.itemId, turn)) {
+      workedTurns ??= workedTurnsAfter(items)
+      if (!workedTurns.has(item.itemId, index)) {
+        continue
+      }
+    }
+    return turnWithVerdict(item, turn)
   }
   // No request or turn row in the tail, so every loaded row is newer than the host's latest turn.
   // Its command entry is off the tail too, so only its turn id can mark it as a command turn.
@@ -129,6 +142,24 @@ export function latestNativeChatTurnSinceRequest(
     { itemId, revision: 0, sequence: 0, observedAt, body: { kind: 'turn', ...turn } },
     turn
   )
+}
+
+/** Turns with agent work in the rows after a turn row, which hold its rows. Built only once the
+ *  scan reaches a wake turn and grown as it moves back, so a run of wake turns stays linear. */
+function workedTurnsAfter(items: readonly AgentJournalRenderItem[]) {
+  const worked = new Set<string>()
+  let from = items.length
+  return {
+    has(turnItemId: string, turnIndex: number): boolean {
+      for (; from > turnIndex + 1; from -= 1) {
+        const row = items[from - 1]!
+        if (row.turnScope?.kind === 'turn' && !isStructuredAgentSessionWakeNoticeRow(row)) {
+          worked.add(row.turnScope.turnItemId)
+        }
+      }
+      return worked.has(turnItemId)
+    }
+  }
 }
 
 function turnWithVerdict(
