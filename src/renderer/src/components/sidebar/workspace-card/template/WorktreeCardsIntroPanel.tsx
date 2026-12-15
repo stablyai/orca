@@ -50,6 +50,79 @@ function useAnchorLayout(anchor: HTMLElement | null): Layout | null {
   return layout
 }
 
+const CARD_ROW_SELECTOR = '[role="option"][data-worktree-id]:not([data-worktree-window-marker])'
+
+function isRowVisibleIn(row: Element, listRect: DOMRect): boolean {
+  const rowRect = row.getBoundingClientRect()
+  // Allow 1px subpixel rounding so a flush card row isn't falsely treated as clipped.
+  return (
+    rowRect.height > 0 && rowRect.top >= listRect.top - 1 && rowRect.bottom <= listRect.bottom + 1
+  )
+}
+
+function findCardList(root: Element): HTMLElement | null {
+  return (
+    root.querySelector<HTMLElement>('[data-worktree-sidebar]') ??
+    document.querySelector<HTMLElement>('[data-worktree-sidebar]')
+  )
+}
+
+function findCardTarget(root: Element): HTMLElement | null {
+  const list = findCardList(root)
+  if (!list) {
+    return null
+  }
+  const listRect = list.getBoundingClientRect()
+  const current = list.querySelector<HTMLElement>(`${CARD_ROW_SELECTOR}[aria-current="page"]`)
+  if (current && isRowVisibleIn(current, listRect)) {
+    return current
+  }
+  for (const row of list.querySelectorAll<HTMLElement>(CARD_ROW_SELECTOR)) {
+    if (row !== current && isRowVisibleIn(row, listRect)) {
+      return row
+    }
+  }
+  return null
+}
+
+/** Points the note at the active (else first visible) workspace card, not the list's header rows. */
+function useCardTarget(band: HTMLElement | null): HTMLElement | null {
+  const [target, setTarget] = useState<HTMLElement | null>(null)
+  useLayoutEffect(() => {
+    const root = band?.parentElement?.parentElement
+    if (!band || !root) {
+      return
+    }
+    let frame = 0
+    const resolve = (): void => {
+      frame = 0
+      const next = findCardTarget(root) ?? band
+      setTarget((prev) => (prev === next ? prev : next))
+    }
+    const schedule = (): void => {
+      if (frame === 0) {
+        frame = requestAnimationFrame(resolve)
+      }
+    }
+    resolve()
+    // Why: rows virtualize in after launch, scroll changes visibility, and the active card can change.
+    const observer = new MutationObserver(schedule)
+    observer.observe(root, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['aria-current']
+    })
+    root.addEventListener('scroll', schedule, { capture: true, passive: true })
+    return () => {
+      observer.disconnect()
+      root.removeEventListener('scroll', schedule, { capture: true })
+      cancelAnimationFrame(frame)
+    }
+  }, [band])
+  return target
+}
+
 function isPassiveFocus(element: Element | null): boolean {
   return element === null || element === document.body
 }
@@ -78,7 +151,8 @@ export function WorktreeCardsIntroPanel({
   children: React.ReactNode
 }): React.JSX.Element {
   const portalContainer = usePortalContainer()
-  const [anchor, setAnchor] = useState<HTMLDivElement | null>(null)
+  const [band, setBand] = useState<HTMLDivElement | null>(null)
+  const anchor = useCardTarget(band)
   const layout = useAnchorLayout(anchor)
   const panelRef = useRef<HTMLElement | null>(null)
   const arrowRef = useRef<SVGSVGElement | null>(null)
@@ -178,9 +252,9 @@ export function WorktreeCardsIntroPanel({
 
   return (
     <>
-      {/* Why an overlay anchor: a band over the list's first row, without adding a row to the list. */}
+      {/* Why an overlay band: fallback anchor before any card row mounts, without adding a row to the list. */}
       <div aria-hidden="true" className="relative h-0 shrink-0">
-        <div ref={setAnchor} className="pointer-events-none absolute inset-x-0 top-0 h-14" />
+        <div ref={setBand} className="pointer-events-none absolute inset-x-0 top-0 h-14" />
       </div>
       {createPortal(panel, portalContainer ?? document.body)}
     </>

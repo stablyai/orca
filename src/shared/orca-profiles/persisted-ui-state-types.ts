@@ -207,6 +207,10 @@ export type PersistedUIState = {
   releaseChannelOverride?: ReleaseChannel | null
   pendingUpdateNudgeId?: string | null
   dismissedUpdateNudgeId?: string | null
+  /** False until onboarding closed 2+ launches and 24h ago; absent means a profile saved before this rule, so settled. */
+  onboardingSettled?: boolean
+  /** Launches started since onboarding closed, counted only while onboardingSettled is false. */
+  launchesSinceOnboardingClosed?: number
   /** Whether Orca already tried triggering the macOS notification permission dialog; prevents re-firing every launch. */
   notificationPermissionRequested?: boolean
   /** Once the "your sessions won't be interrupted" reassurance card is seen, never show it again. */
@@ -258,6 +262,8 @@ export type PersistedUIState = {
   codexTerminalServerIsolationNoticeSeen?: boolean
   /** Windows one-shot toast for Codex moving onto ~/.codex; set when shown, so absent means not yet seen. */
   codexSharedSettingsNoticeSeen?: boolean
+  /** False until the first post-onboarding "keep main up to date" prompt was skipped; absent means a profile saved before that rule. */
+  localBaseRefSuggestionFirstSkipped?: boolean
   /** One-shot sidebar note announcing the reworked experimental worktree cards; set on first evaluation, so absent means not yet decided. */
   worktreeCardsUpdateNoticeSeen?: boolean
   /** One-shot sidebar note inviting Classic users to preview the experimental worktree cards; set when shown. */
@@ -315,6 +321,8 @@ export type PersistedUIState = {
   starNagDeferredUntil?: number | null
   /** Version that consumed the one-time value-moment ask; any saved version suppresses future attempts. Main-owned. */
   starNagAgentValueMomentAppVersion?: string | null
+  /** Clean agent completions counted toward the value-moment star ask; capped once it qualifies. */
+  starNagCleanAgentRuns?: number
   trustedOrcaHooks?: PersistedTrustedOrcaHooks
   setupScriptPromptDismissedRepoIds?: string[]
   /** Collapses the sidebar's "Moved to WSL host" list to its header. Desktop-only. */

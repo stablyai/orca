@@ -184,6 +184,17 @@ export class ProfilePreferences {
     return this[profilePreferencesContext].runtime.state.ui?.releaseChannelOverride
   }
 
+  getOnboardingProgress(): Pick<
+    PersistedState['ui'],
+    'onboardingSettled' | 'launchesSinceOnboardingClosed'
+  > {
+    const ui = this[profilePreferencesContext].runtime.state.ui
+    return {
+      onboardingSettled: ui?.onboardingSettled,
+      launchesSinceOnboardingClosed: ui?.launchesSinceOnboardingClosed
+    }
+  }
+
   getUI(): PersistedState['ui'] {
     return getPersistedUI(
       this[profilePreferencesContext].runtime.state,

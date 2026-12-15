@@ -17,21 +17,17 @@ import { logStarNagConsoleEvent } from './console-events'
 import { StarNagAgentValueMoment, type AgentValueMomentPreparation } from './agent-value-moment'
 import { deferAfterStarNagWebHandoff } from './web-handoff'
 import { runStarNagDirectStarAttempt } from './direct-star-attempt'
-import { handleStarNagOnboardingCompleted } from './onboarding-completed'
 import { ensureStarNagBaseline, shouldShowStarNagThresholdPrompt } from './threshold-trigger'
 
 const STAR_NAG_COOLDOWN_DAYS = 3
 const STAR_NAG_COOLDOWN_MS = STAR_NAG_COOLDOWN_DAYS * 24 * 60 * 60 * 1000
-type StarNagSurface = 'card' | 'toast'
 
 export class StarNagService {
   private disposeStatsListener: (() => void) | null = null
   private promptVisible = false
   private evaluating = false
   private pendingForceShow = false
-  private pendingOnboardingCompleted = false
   private promptSession: StarNagPromptSession | null = null
-  private promptSurface: StarNagSurface | null = null
   private agentValueMoment: StarNagAgentValueMoment
 
   constructor(
@@ -41,7 +37,12 @@ export class StarNagService {
     this.agentValueMoment = new StarNagAgentValueMoment({
       store,
       isEvaluating: () => this.evaluating,
-      setEvaluating: (value) => this.setEvaluating(value),
+      setEvaluating: (value) => {
+        this.evaluating = value
+        if (!value) {
+          this.flushPendingForceShow()
+        }
+      },
       isPromptVisible: () => this.promptVisible,
       isCooldownActive: (deferredUntil) => this.isCooldownActive(deferredUntil),
       markCompleted: () => this.markCompleted(),
@@ -67,12 +68,11 @@ export class StarNagService {
     ipc.handle('star-nag:later', () => this.defer('later'))
     ipc.handle('star-nag:complete', () => this.markCompleted())
     ipc.handle('star-nag:disable', () => this.disable())
-    ipc.handle('star-nag:openWeb', (event) => this.openWeb(event.sender.id))
-    ipc.handle('star-nag:starOrca', (event) => this.starOrcaFromNag(event.sender.id))
+    ipc.handle('star-nag:openWeb', () => this.openWeb())
+    ipc.handle('star-nag:starOrca', () => this.starOrcaFromNag())
     ipc.handle('star-nag:forceShow', () => this.forceShow())
     ipc.handle('star-nag:agentValueMoment', () => this.prepareAgentValueMoment())
     ipc.handle('star-nag:showAgentValueMoment', () => this.showPreparedAgentValueMoment())
-    ipc.handle('star-nag:onboardingCompleted', () => this.onboardingCompleted())
   }
 
   private handleAgentSpawned(total: number): void {
@@ -89,14 +89,11 @@ export class StarNagService {
     }
   }
 
-  private async maybeShow(
-    source: StarNagPromptSource,
-    surface: StarNagSurface = 'card'
-  ): Promise<boolean> {
+  private async maybeShow(source: StarNagPromptSource): Promise<boolean> {
     if (this.promptVisible || this.evaluating) {
       return false
     }
-    this.setEvaluating(true)
+    this.evaluating = true
     try {
       // Skip externally starred users; unknown gh state must retain browser fallback rather than a broken direct action.
       const starred = await checkOrcaStarred()
@@ -105,7 +102,7 @@ export class StarNagService {
         return false
       }
       if (starred === null) {
-        return this.broadcastShow(source, 'web', surface)
+        return this.broadcastShow(source, 'web')
       }
       if (starred) {
         this.trackAlreadyStarredSuppressed(source)
@@ -116,17 +113,10 @@ export class StarNagService {
       if (this.promptVisible) {
         return false
       }
-      return this.broadcastShow(source, 'gh', surface)
+      return this.broadcastShow(source, 'gh')
     } finally {
-      this.setEvaluating(false)
+      this.evaluating = false
       this.flushPendingForceShow()
-    }
-  }
-
-  private setEvaluating(value: boolean): void {
-    this.evaluating = value
-    if (!value) {
-      this.flushPendingOnboardingCompleted()
     }
   }
 
@@ -140,38 +130,24 @@ export class StarNagService {
     }
   }
 
-  private flushPendingOnboardingCompleted(): void {
-    if (!this.pendingOnboardingCompleted || this.evaluating) {
-      return
-    }
-    this.pendingOnboardingCompleted = false
-    void this.onboardingCompleted()
-  }
-
-  private broadcastShow(
-    source: StarNagPromptSource,
-    mode: StarNagPromptMode,
-    surface: StarNagSurface = 'card'
-  ): boolean {
+  private broadcastShow(source: StarNagPromptSource, mode: StarNagPromptMode): boolean {
     const win = mainWindow()
     if (!win || win.isDestroyed()) {
       this.promptVisible = false
       this.promptSession = null
-      this.promptSurface = null
       return false
     }
     this.promptSession = createStarNagPromptContext(this.store, this.stats, source, mode)
     this.promptVisible = true
-    this.promptSurface = surface
-    win.webContents.send('star-nag:show', { mode, surface })
+    win.webContents.send('star-nag:show', { mode })
     this.trackOutcome('shown')
     logStarNagConsoleEvent(this.store, this.stats, 'star_nag_shown', source)
     return true
   }
 
-  private broadcastHide(excludeWebContentsId?: number): void {
+  private broadcastHide(): void {
     for (const win of BrowserWindow.getAllWindows()) {
-      if (!win.isDestroyed() && win.webContents.id !== excludeWebContentsId) {
+      if (!win.isDestroyed()) {
         win.webContents.send('star-nag:hide')
       }
     }
@@ -204,31 +180,10 @@ export class StarNagService {
     this.agentValueMoment.showPrepared()
   }
 
-  private async onboardingCompleted(): Promise<void> {
-    await handleStarNagOnboardingCompleted({
-      store: this.store,
-      isCooldownActive: (deferredUntil) => this.isCooldownActive(deferredUntil),
-      isEvaluating: () => this.evaluating,
-      queueAfterEvaluation: () => {
-        this.pendingOnboardingCompleted = true
-      },
-      isPromptVisible: () => this.promptVisible,
-      clearVisiblePrompt: () => this.clearVisiblePromptForOnboarding(),
-      showToast: () => this.maybeShow('onboarding_completed', 'toast')
-    })
-  }
-
-  private clearVisiblePromptForOnboarding(): void {
-    // Onboarding completion outranks a threshold prompt potentially hidden behind the wizard.
-    this.agentValueMoment.clear()
-    this.clearPrompt()
-  }
-
-  private clearPrompt(excludeWebContentsId?: number): void {
+  private clearPrompt(): void {
     this.promptVisible = false
     this.promptSession = null
-    this.promptSurface = null
-    this.broadcastHide(excludeWebContentsId)
+    this.broadcastHide()
   }
 
   /** Keep legacy threshold fields coherent for old builds/dashboards while applying cross-version dismissal cooldown. */
@@ -266,7 +221,7 @@ export class StarNagService {
     this.markCompleted()
   }
 
-  private openWeb(senderWebContentsId?: number): void {
+  private openWeb(): void {
     const session = this.promptSession
     if (!session || session.openedRepoTracked) {
       return
@@ -275,11 +230,10 @@ export class StarNagService {
     trackStarNagSessionOutcome(session, 'opened_repo', { mode: 'web' })
     // Browser handoff is not verified success; apply cooldown without marking completed.
     deferAfterStarNagWebHandoff(this.store, this.stats, STAR_NAG_COOLDOWN_MS)
-    // Preserve the initiating onboarding toast so it can render "GitHub opened".
-    this.clearPrompt(this.promptSurface === 'toast' ? senderWebContentsId : undefined)
+    this.clearPrompt()
   }
 
-  private async starOrcaFromNag(senderWebContentsId?: number): Promise<boolean> {
+  private async starOrcaFromNag(): Promise<boolean> {
     const session = this.promptSession
     if (!session) {
       return false
@@ -287,7 +241,7 @@ export class StarNagService {
     if (session.starAttemptPromise) {
       return session.starAttemptPromise
     }
-    const attempt = this.runStarOrcaAttempt(session, senderWebContentsId)
+    const attempt = this.runStarOrcaAttempt(session)
     session.starAttemptPromise = attempt
     try {
       return await attempt
@@ -298,24 +252,19 @@ export class StarNagService {
     }
   }
 
-  private async runStarOrcaAttempt(
-    session: StarNagPromptSession,
-    senderWebContentsId?: number
-  ): Promise<boolean> {
+  private async runStarOrcaAttempt(session: StarNagPromptSession): Promise<boolean> {
     const starred = await runStarNagDirectStarAttempt(session)
     if (starred) {
-      // Preserve the initiating onboarding toast so it can render "Starred — thank you!".
-      this.markCompleted(this.promptSurface === 'toast' ? senderWebContentsId : undefined)
+      this.markCompleted()
     }
     return starred
   }
 
-  private markCompleted(excludeWebContentsId?: number): void {
+  private markCompleted(): void {
     this.store.updateUI({ starNagCompleted: true, starNagDeferredUntil: null })
     this.pendingForceShow = false
-    this.pendingOnboardingCompleted = false
     this.agentValueMoment.clear()
-    this.clearPrompt(excludeWebContentsId)
+    this.clearPrompt()
   }
 
   private isCooldownActive(deferredUntil: number | null | undefined): boolean {

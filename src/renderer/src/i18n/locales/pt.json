@@ -6035,7 +6035,6 @@
           "16a9f0446a": "Nenhuma configuração do Ghostty encontrada para importar",
           "ad19e5c916": "Importando…",
           "906c4373fe": "configurações",
-          "moreTerminalOptions": "Mais opções do terminal, como fonte, cursor e paleta, em <settings>Configurações → Terminal</settings>",
           "8ca01945f2": "Divisores"
         },
         "use": {
@@ -23006,7 +23005,6 @@
       "contextual": {
         "tours": {
           "ContextualTourControl": {
-            "186eecc34f": "Nomear espaço de trabalho automaticamente a partir da primeira mensagem do agente",
             "731c5573df": "Nomear automaticamente a partir da primeira mensagem"
           },
           "ContextualTourOverlaySurface": {
@@ -23062,15 +23060,15 @@
                     "creation": {
                       "project": {
                         "title": "Escolha um projeto",
-                        "body": "O Orca isola cada tarefa em seu próprio worktree, criado a partir da sua branch base."
+                        "body": "Cada tarefa recebe seu próprio worktree e branch."
                       },
                       "name": {
-                        "title": "Dê um nome ou comece de um trabalho existente",
-                        "body": "Comece de uma tarefa vinculada para usar um nome curto de issue ou PR. Ou deixe em branco para nomeá-lo automaticamente a partir da sua primeira mensagem ao agente."
+                        "title": "Nomeie seu espaço de trabalho",
+                        "body": "Vincule uma issue ou PR, ou deixe em branco para nomear automaticamente."
                       },
                       "agent": {
-                        "title": "Escolha qual agente inicia o trabalho",
-                        "body": "Escolha o agente que deve ser aberto quando este worktree for criado."
+                        "title": "Escolha um agente",
+                        "body": "Abre quando este worktree é criado."
                       }
                     }
                   },
@@ -23128,7 +23126,7 @@
                       },
                       "scratchpad": {
                         "title": "Ou use como rascunho",
-                        "body": "Abra agentes, terminais temporários, notas e abas do navegador sem bagunçar o worktree em que você está focado."
+                        "body": "Abra agentes, terminais, notas e abas do navegador sem poluir seu espaço de trabalho atual."
                       }
                     }
                   },
@@ -23389,22 +23387,6 @@
         "noGitLabMrsDescription": "Nenhum MR do GitLab corresponde a este filtro.",
         "noGitLabWorkTitle": "Nenhum trabalho do GitLab",
         "noGitLabWorkDescription": "Nenhum trabalho do GitLab corresponde a este filtro."
-      },
-      "star": {
-        "nag": {
-          "StarNagToastHost": {
-            "starredThanks": "Estrela dada — obrigado!",
-            "githubOpened": "GitHub aberto",
-            "opening": "Abrindo…",
-            "starring": "Dando estrela…",
-            "openGithub": "Abrir GitHub",
-            "starOnGithub": "Dar estrela no GitHub",
-            "onboardingCompleted": "Integração concluída!",
-            "body": "Se você está gostando do Orca até agora, uma estrela no GitHub ajuda outros desenvolvedores a descobri-lo.",
-            "dismiss": "Descartar",
-            "later": "Mais tarde"
-          }
-        }
       },
       "worktree": {
         "creation": {
@@ -24125,11 +24107,11 @@
           "title": "Como você deseja trabalhar com agentes?",
           "pickWhereAgentsOpen": "Escolha onde novos agentes abrem."
         },
-        "agentChat": {
-          "subtitle": "Escolha um agente com interface de chat. Agentes sem suporte a chat abrem em um terminal."
-        },
         "agentTerminal": {
           "subtitle": "O Orca funciona com todos os agentes de CLI. Escolha o que você mais usará."
+        },
+        "agentChat": {
+          "subtitleShort": "Novos agentes começam com este. Altere a qualquer momento em Configurações."
         }
       },
       "skipConfirmation": {
@@ -24144,25 +24126,21 @@
         },
         "looks": {
           "activeNow": "agora",
-          "browsePlugins": "Explorar plugins",
           "browseThemePlugins": "Explorar plugins de temas",
           "colorMode": "Modo de cor",
           "darkLook": "Visual escuro",
           "darkLooks": "Visuais escuros",
           "lightLook": "Visual claro",
           "lightLooks": "Visuais claros",
-          "moreThemes": "Mais temas",
           "next": "Mais visuais",
           "orcaDark": "Orca escuro",
           "orcaLight": "Orca claro",
-          "pluginsHint": "Há mais temas disponíveis como plugins.",
           "previous": "Visuais anteriores",
           "showsWhenDark": "Aparece quando o sistema está no modo escuro",
           "showsWhenLight": "Aparece quando o sistema está no modo claro",
           "slotLabel": "Visual a editar",
           "sourceBuiltIn": "Integrado",
-          "sourceCommunity": "Paleta do terminal",
-          "themes": "Tema"
+          "sourceCommunity": "Paleta do terminal"
         },
         "changeAnyTime": "Altere quando quiser nas Configurações."
       },
@@ -24184,9 +24162,7 @@
       },
       "agentStep": {
         "worksInChat": "Funciona na interface de chat",
-        "chatAgents": "Agentes com interface de chat",
         "terminalAgents": "Disponíveis como agentes de terminal",
-        "terminalAgentsHint": "Sem suporte à interface de chat, eles abrem em um terminal.",
         "chatAvailable": "Bate-papo disponível",
         "agentsOpenIn": "Agentes abrem em",
         "terminalUi": "Interface do terminal",
@@ -24199,7 +24175,9 @@
         "terminalTipWeb": "Você pode voltar a qualquer momento em <em>Configurações → Lista de introdução</em>. Também pode iniciar qualquer agente em um terminal pelo menu <em>+</em>.",
         "terminalTipCaption": "Clique em <em>+</em> na barra de guias e escolha um agente marcado como <em>(CLI)</em>. Se a CLI de um agente de chat estiver instalada, passe o mouse sobre sua linha e clique no ícone do terminal para usar a CLI.",
         "chatTip": "Quer usar o chat também? Ative-o a qualquer momento em <em>Configurações → Interface de chat</em>.",
-        "turnOnChat": "Ativar agora"
+        "turnOnChat": "Ativar agora",
+        "opensInTerminal": "Abre em um terminal",
+        "notInstalled": "Não instalados"
       },
       "agentSurface": {
         "chat": {
@@ -27913,6 +27891,9 @@
         },
         "split": {
           "bodyWithoutShortcut": "Clique com o botão direito no painel para opções de divisão."
+        },
+        "parallel": {
+          "folderBody": "Abra outro espaço de trabalho para manter tarefas paralelas separadas."
         }
       },
       "badgeNew": "Novo",
@@ -27927,6 +27908,17 @@
       "clientHostedBrowser": {
         "intro": {
           "teammateBody": "As abas do navegador remoto agora são renderizadas neste dispositivo. Páginas de localhost passam pelo host compartilhado; outros sites carregam pela sua rede."
+        }
+      },
+      "workspaceCreation": {
+        "project": {
+          "folderBody": "Cada espaço de trabalho abre nesta pasta."
+        },
+        "name": {
+          "folderBody": "Deixe em branco para nomear automaticamente."
+        },
+        "agent": {
+          "folderBody": "Abre quando este espaço de trabalho é criado."
         }
       }
     },

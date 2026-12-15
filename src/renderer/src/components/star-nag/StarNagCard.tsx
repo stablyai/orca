@@ -19,11 +19,6 @@ export function StarNagCard(): React.JSX.Element | null {
 
   useEffect(() => {
     const unsubscribeShow = window.api.starNag.onShow((payload) => {
-      if (payload?.surface && payload.surface !== 'card') {
-        setBusy(false)
-        setVisible(false)
-        return
-      }
       setMode(payload?.mode === 'web' ? 'web' : 'gh')
       setVisible(true)
     })

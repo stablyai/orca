@@ -8,6 +8,7 @@ import {
   getRepoExecutionHostId,
   parseExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import { MAX_SETUP_PROMPT_INSPECTION_CACHE_ENTRIES } from './setup-script-prompt-inspection-cache'
 import type { SetupScriptPromptState } from './setup-script-prompt-render-state'
 
 /** Revisiting an already-activated worktree re-inspects at most this often. */
@@ -63,6 +64,7 @@ export function useSetupScriptPromptRevalidation(input: {
   const previousWorktreeIdRef = useRef(activeWorktreeId)
   const previousRepoHostIdentityRef = useRef(activeRepoHostIdentity)
   const previousConnectionGenerationRef = useRef(repoConnectionGeneration)
+  const previousIsDismissedRef = useRef(isDismissed)
   // Remember activation/reconnect signals while inspection clears prompt state, then replay them once eligible.
   const pendingRevalidationRef = useRef(false)
   // Track first activation and throttle revisits to avoid two remote calls per workspace click.
@@ -74,22 +76,35 @@ export function useSetupScriptPromptRevalidation(input: {
   useEffect(() => {
     const worktreeChanged = previousWorktreeIdRef.current !== activeWorktreeId
     const hostChanged = previousRepoHostIdentityRef.current !== activeRepoHostIdentity
+    const unsuppressed = previousIsDismissedRef.current && !isDismissed
     // Reconnect can make an unreadable setup file readable without changing any other prompt input.
     const reconnected = repoConnectionGeneration > previousConnectionGenerationRef.current
     previousWorktreeIdRef.current = activeWorktreeId
     previousRepoHostIdentityRef.current = activeRepoHostIdentity
     previousConnectionGenerationRef.current = repoConnectionGeneration
-    if (hostChanged) {
-      // A repo/host switch runs the card's own inspection (or serves its fresh cache), so no extra pass is owed.
+    previousIsDismissedRef.current = isDismissed
+    const activated = activatedWorktreeIdsRef.current
+    const firstActivation = activeWorktreeId !== null && !activated.has(activeWorktreeId)
+    if (
+      !isDismissed &&
+      activeWorktreeId !== null &&
+      (worktreeChanged || hostChanged || unsuppressed)
+    ) {
+      activated.delete(activeWorktreeId)
+      activated.add(activeWorktreeId)
+      if (activated.size > MAX_SETUP_PROMPT_INSPECTION_CACHE_ENTRIES) {
+        const oldest = activated.values().next().value
+        if (oldest !== undefined) {
+          activated.delete(oldest)
+        }
+      }
+    }
+    if (hostChanged || unsuppressed || isDismissed) {
+      // A repo/host switch or unsuppression runs the card's own inspection, so no extra pass is owed.
       pendingRevalidationRef.current = false
     } else if (reconnected) {
       pendingRevalidationRef.current = true
     } else if (worktreeChanged) {
-      const firstActivation =
-        activeWorktreeId !== null && !activatedWorktreeIdsRef.current.has(activeWorktreeId)
-      if (activeWorktreeId !== null) {
-        activatedWorktreeIdsRef.current.add(activeWorktreeId)
-      }
       if (
         firstActivation ||
         Date.now() - lastActivationRevalidationAtRef.current >=

@@ -26,15 +26,24 @@ function ThemeStepHarness({ initialTheme }: { initialTheme: GlobalSettings['them
   )
 }
 
+const seedWithoutGhostty = () => {
+  seedPluginThemes()
+  window.api.settings.previewGhosttyImport = async () => ({
+    found: false,
+    diff: {},
+    unsupportedKeys: []
+  })
+}
+
 export const darkMode = defineFixture({
   width: 1036,
-  setup: seedPluginThemes,
+  setup: seedWithoutGhostty,
   render: () => <ThemeStepHarness initialTheme="dark" />
 })
 
 export const systemNarrow = defineFixture({
   width: 760,
-  setup: seedPluginThemes,
+  setup: seedWithoutGhostty,
   render: () => <ThemeStepHarness initialTheme="system" />
 })
 
@@ -44,14 +53,28 @@ const pickLook = (id: string) => (frame: HTMLElement) => {
 
 export const pickedPalette = defineFixture({
   width: 1036,
-  setup: seedPluginThemes,
+  setup: seedWithoutGhostty,
   interact: pickLook('terminal:Dracula'),
   render: () => <ThemeStepHarness initialTheme="dark" />
 })
 
 export const pickedPluginLight = defineFixture({
   width: 1036,
-  setup: seedPluginThemes,
+  setup: seedWithoutGhostty,
   interact: pickLook('plugin:stablyai.orca-github-vscode-theme/github-light-default'),
   render: () => <ThemeStepHarness initialTheme="light" />
+})
+
+export const systemWithGhostty = defineFixture({
+  width: 1036,
+  setup: () => {
+    seedPluginThemes()
+    window.api.settings.previewGhosttyImport = async () => ({
+      found: true,
+      configPath: '/Users/preview/.config/ghostty/config',
+      diff: { terminalThemeDark: 'Dracula' },
+      unsupportedKeys: []
+    })
+  },
+  render: () => <ThemeStepHarness initialTheme="system" />
 })

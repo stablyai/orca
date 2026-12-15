@@ -16,8 +16,7 @@ const STAR_NAG_IPC_CHANNELS = [
   'star-nag:starOrca',
   'star-nag:forceShow',
   'star-nag:agentValueMoment',
-  'star-nag:showAgentValueMoment',
-  'star-nag:onboardingCompleted'
+  'star-nag:showAgentValueMoment'
 ] as const
 
 // Headless serve has no first window; timer fallback must still sweep trash.

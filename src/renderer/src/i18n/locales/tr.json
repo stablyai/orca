@@ -18579,7 +18579,6 @@
           "16a9f0446a": "İçe aktarılacak Ghostty ayarı bulunamadı",
           "ad19e5c916": "İçe aktarılıyor…",
           "906c4373fe": "ayarlar",
-          "moreTerminalOptions": "Yazı tipi, imleç ve palet dahil daha fazla terminal seçeneği <settings>Ayarlar → Terminal</settings> bölümünde",
           "8ca01945f2": "Ayırıcılar"
         },
         "use": {
@@ -20595,7 +20594,6 @@
       "contextual": {
         "tours": {
           "ContextualTourControl": {
-            "186eecc34f": "Çalışma alanını ilk ajan mesajından otomatik adlandır",
             "731c5573df": "İlk mesajdan otomatik adlandır"
           },
           "ContextualTourOverlaySurface": {
@@ -20651,15 +20649,15 @@
                     "creation": {
                       "project": {
                         "title": "Bir proje seçin",
-                        "body": "Orca, her görevi temel branch'inizden oluşturulan kendi worktree'sinde yalıtır."
+                        "body": "Her görev kendi worktree ve branch’ine sahip olur."
                       },
                       "name": {
-                        "title": "Ad verin veya mevcut bir işten başlayın",
-                        "body": "Kısa bir sorun veya PR adı kullanmak için bağlı bir görevden başlayın. Ya da ilk ajan mesajınızdan otomatik adlandırılması için boş bırakın."
+                        "title": "Çalışma alanınızı adlandırın",
+                        "body": "Bir sorun veya PR bağlayın ya da otomatik adlandırma için boş bırakın."
                       },
                       "agent": {
-                        "title": "İşi başlatacak ajanı seçin",
-                        "body": "Bu worktree oluşturulduğunda açılacak ajanı seçin."
+                        "title": "Bir ajan seçin",
+                        "body": "Bu worktree oluşturulduğunda açılır."
                       }
                     }
                   },
@@ -20717,7 +20715,7 @@
                       },
                       "scratchpad": {
                         "title": "Ya da karalama alanı olarak kullanın",
-                        "body": "Odaklandığınız worktree'yi kalabalıklaştırmadan ajanlar, geçici terminaller, notlar ve tarayıcı sekmeleri açın."
+                        "body": "Mevcut çalışma alanınızı dağıtmadan ajanlar, terminaller, notlar ve tarayıcı sekmeleri açın."
                       }
                     }
                   },
@@ -21996,22 +21994,6 @@
       "ShortcutKeyCombo": {
         "07eb4985a1": "{{value0}} tuşuna iki kez basın"
       },
-      "star": {
-        "nag": {
-          "StarNagToastHost": {
-            "starredThanks": "Yıldızlandı, teşekkürler!",
-            "githubOpened": "GitHub açıldı",
-            "opening": "Açılıyor…",
-            "starring": "Yıldızlanıyor…",
-            "openGithub": "GitHub'ı aç",
-            "starOnGithub": "GitHub'da yıldızla",
-            "onboardingCompleted": "Kurulum tamamlandı!",
-            "body": "Orca'yı şu ana kadar beğendiyseniz bir GitHub yıldızı, diğer geliştiricilerin onu keşfetmesine yardımcı olur.",
-            "dismiss": "Kapat",
-            "later": "Daha sonra"
-          }
-        }
-      },
       "nativeChat": {
         "contextMenu": {
           "copy": "Kopyala"
@@ -22880,11 +22862,11 @@
           "title": "Ajanlarla nasıl çalışmak istersiniz?",
           "pickWhereAgentsOpen": "Yeni ajanların nerede açılacağını seçin."
         },
-        "agentChat": {
-          "subtitle": "Sohbet arayüzünü destekleyen bir ajan seçin. Sohbeti desteklemeyen ajanlar terminalde açılır."
-        },
         "agentTerminal": {
           "subtitle": "Orca tüm CLI ajanlarıyla çalışır. En sık kullanacağınız ajanı seçin."
+        },
+        "agentChat": {
+          "subtitleShort": "Yeni ajanlar bununla başlar. İstediğiniz zaman Ayarlar bölümünden değiştirebilirsiniz."
         }
       },
       "skipConfirmation": {
@@ -22899,25 +22881,21 @@
         },
         "looks": {
           "activeNow": "şimdi",
-          "browsePlugins": "Eklentilere göz at",
           "browseThemePlugins": "Tema eklentilerine göz at",
           "colorMode": "Renk modu",
           "darkLook": "Koyu görünüm",
           "darkLooks": "Koyu görünümler",
           "lightLook": "Açık görünüm",
           "lightLooks": "Açık görünümler",
-          "moreThemes": "Daha fazla tema",
           "next": "Daha fazla görünüm",
           "orcaDark": "Orca Koyu",
           "orcaLight": "Orca Açık",
-          "pluginsHint": "Daha fazla tema eklenti olarak sunulur.",
           "previous": "Önceki görünümler",
           "showsWhenDark": "Sisteminiz koyu olduğunda gösterilir",
           "showsWhenLight": "Sisteminiz açık olduğunda gösterilir",
           "slotLabel": "Düzenlenecek görünüm",
           "sourceBuiltIn": "Yerleşik",
-          "sourceCommunity": "Terminal paleti",
-          "themes": "Tema"
+          "sourceCommunity": "Terminal paleti"
         },
         "changeAnyTime": "Bu seçimi istediğiniz zaman Ayarlar’dan değiştirebilirsiniz."
       },
@@ -22939,9 +22917,7 @@
       },
       "agentStep": {
         "worksInChat": "Sohbet arayüzünde çalışır",
-        "chatAgents": "Sohbet arayüzünü destekleyen ajanlar",
         "terminalAgents": "Terminalde kullanılabilen ajanlar",
-        "terminalAgentsHint": "Bu ajanlar sohbet arayüzünü desteklemediğinden terminalde açılır.",
         "chatAvailable": "Sohbet kullanılabilir",
         "agentsOpenIn": "Ajanların açılacağı yer",
         "terminalUi": "Terminal arayüzü",
@@ -22954,7 +22930,9 @@
         "terminalTipWeb": "<em>Ayarlar → Başlangıç kontrol listesi</em> bölümünden istediğiniz zaman geri dönebilirsiniz. Ayrıca <em>+</em> menüsünden herhangi bir ajanı terminalde başlatabilirsiniz.",
         "terminalTipCaption": "Sekme çubuğunda <em>+</em> düğmesine tıklayıp <em>(CLI)</em> etiketli bir ajan seçin. Bir sohbet ajanının CLI'si kuruluysa CLI'yi kullanmak için ilgili satırın üzerine gelip terminal simgesine tıklayın.",
         "chatTip": "Sohbeti de kullanmak ister misiniz? <em>Ayarlar → Sohbet arayüzü</em> bölümünden istediğiniz zaman açabilirsiniz.",
-        "turnOnChat": "Şimdi aç"
+        "turnOnChat": "Şimdi aç",
+        "opensInTerminal": "Terminalde açılır",
+        "notInstalled": "Yüklü değil"
       },
       "agentSurface": {
         "chat": {
@@ -26548,6 +26526,9 @@
         },
         "split": {
           "bodyWithoutShortcut": "Bölme seçenekleri için bölmeye sağ tıklayın."
+        },
+        "parallel": {
+          "folderBody": "Paralel görevleri ayrı tutmak için başka bir çalışma alanı açın."
         }
       },
       "badgeNew": "Yeni",
@@ -26562,6 +26543,17 @@
       "clientHostedBrowser": {
         "intro": {
           "teammateBody": "Uzak tarayıcı sekmeleri artık bu cihazda görüntüleniyor. Localhost sayfaları paylaşılan sunucu üzerinden geçiyor; diğer siteler kendi ağınızdan yükleniyor."
+        }
+      },
+      "workspaceCreation": {
+        "project": {
+          "folderBody": "Her çalışma alanı bu klasörde açılır."
+        },
+        "name": {
+          "folderBody": "Otomatik adlandırma için boş bırakın."
+        },
+        "agent": {
+          "folderBody": "Bu çalışma alanı oluşturulduğunda açılır."
         }
       }
     },

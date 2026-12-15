@@ -3,8 +3,13 @@ import { checkOrcaStarred } from '../github/client/fetch/orca-star'
 import type { Store } from '../persistence/loading-store/store'
 import type { StarNagPromptMode } from '../../shared/telemetry/star-nag-telemetry'
 
+// Ask only after a few clean runs, so new users have seen value before a star request.
+export const STAR_NAG_VALUE_MOMENT_MIN_CLEAN_RUNS = 3
+
 export type AgentValueMomentPreparation =
   | { status: 'ready'; mode: StarNagPromptMode }
+  // Not yet eligible; the moment stays unspent so a later clean run can ask again.
+  | { status: 'waiting' }
   | { status: 'skipped' }
 
 type StarNagAgentValueMomentDeps = {
@@ -27,15 +32,25 @@ export class StarNagAgentValueMoment {
   }
 
   async prepare(): Promise<AgentValueMomentPreparation> {
-    if (this.wasConsumed() || this.deps.isEvaluating()) {
+    const ui = this.deps.store.getUI()
+    if (ui.starNagAgentValueMomentAppVersion) {
       return { status: 'skipped' }
     }
-    const ui = this.deps.store.getUI()
-    if (
-      ui.starNagCompleted ||
-      this.deps.isCooldownActive(ui.starNagDeferredUntil) ||
-      this.deps.isPromptVisible()
-    ) {
+    if (this.deps.isEvaluating()) {
+      return { status: 'waiting' }
+    }
+    if (ui.starNagCompleted) {
+      this.consumeMoment()
+      return { status: 'skipped' }
+    }
+    if (!this.recordCleanRunAndCheckEligible(ui.starNagCleanAgentRuns ?? 0)) {
+      return { status: 'waiting' }
+    }
+    // Settlement only changes at launch. Stop observing this session without spending the ask.
+    if (ui.onboardingSettled === false) {
+      return { status: 'skipped' }
+    }
+    if (this.deps.isCooldownActive(ui.starNagDeferredUntil) || this.deps.isPromptVisible()) {
       // Existing prompts and cooldowns also spend the one-time completion ask.
       this.consumeMoment()
       return { status: 'skipped' }
@@ -44,6 +59,7 @@ export class StarNagAgentValueMoment {
     try {
       const starred = await checkOrcaStarred()
       if (this.deps.store.getUI().starNagCompleted) {
+        this.consumeMoment()
         return { status: 'skipped' }
       }
       if (starred === null) {
@@ -91,6 +107,14 @@ export class StarNagAgentValueMoment {
 
   clear(): void {
     this.pendingMode = null
+  }
+
+  private recordCleanRunAndCheckEligible(runs: number): boolean {
+    if (runs < STAR_NAG_VALUE_MOMENT_MIN_CLEAN_RUNS) {
+      this.deps.store.updateUI({ starNagCleanAgentRuns: runs + 1 })
+    }
+    // Runs before onboarding settles still count; only the ask waits.
+    return runs + 1 >= STAR_NAG_VALUE_MOMENT_MIN_CLEAN_RUNS
   }
 
   private consumeMoment(): void {
