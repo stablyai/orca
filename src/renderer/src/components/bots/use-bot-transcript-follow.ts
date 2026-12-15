@@ -40,6 +40,7 @@ export function useBotTranscriptFollow({
 }) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
+  const cancelRestoreRef = useRef<(() => void) | null>(null)
   const [marks] = useState(createProgrammaticScrollMarks)
   const scrollTo = useCallback(
     (offset: number) => {
@@ -65,6 +66,7 @@ export function useBotTranscriptFollow({
         if (!scroller) {
           return
         }
+        cancelRestoreRef.current?.()
         const scrollerRect = scroller.getBoundingClientRect()
         // Unscale rect deltas when an ancestor animates with transform: scale() (e.g. popover zoom-in-95).
         const scale = scroller.offsetHeight > 0 ? scrollerRect.height / scroller.offsetHeight : 1
@@ -175,6 +177,7 @@ export function useBotTranscriptFollow({
     jumpToLatest: scroll.scrollToBottom,
     readerAtEnd: scroll.readerAtEnd,
     isFollowingEnd: scroll.isFollowingEnd,
+    cancelRestoreRef,
     leaveEnd: scroll.readerLeavesEnd,
     forwardedGesture: reader.forwardedGesture,
     transcriptRef,

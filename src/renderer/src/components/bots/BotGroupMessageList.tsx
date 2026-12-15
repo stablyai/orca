@@ -39,6 +39,7 @@ export function BotGroupMessageList({
   programmaticScrollMarks,
   readerAtEnd,
   isFollowingEnd,
+  cancelRestoreRef,
   leaveEnd,
   ownerRows,
   roomContext,
@@ -61,6 +62,7 @@ export function BotGroupMessageList({
   programmaticScrollMarks: ProgrammaticScrollMarks
   readerAtEnd: () => boolean
   isFollowingEnd: () => boolean
+  cancelRestoreRef: React.RefObject<(() => void) | null>
   leaveEnd: () => void
   ownerRows: ReadonlyMap<string, NativeChatMessage>
   roomContext: BotGroupFileContext | null
@@ -198,8 +200,9 @@ export function BotGroupMessageList({
       return
     }
     const index = messages.findIndex((message) => message.id === saved.messageId)
-    const offset = index === -1 ? undefined : virtualizer.getOffsetForIndex(index, 'start')
-    if (!offset) {
+    // getOffsetForIndex clamps the row start to the preview's current scroll range.
+    const row = index === -1 ? undefined : virtualizer.measurementsCache[index]
+    if (!row) {
       restoreRef.current = 'done'
       return
     }
@@ -207,14 +210,11 @@ export function BotGroupMessageList({
       leaveEnd()
       restoredAnchorKeyRef.current = saved.messageId
     }
-    const target = Math.max(0, offset[0] + saved.offsetInRow)
+    const target = Math.max(0, row.start + saved.offsetInRow)
     element.scrollTop = target
     const landing = element.scrollTop
     programmaticScrollMarks.mark(landing)
-    if (
-      target - landing <= 1 &&
-      (virtualizer.measurementsCache[index]?.size ?? 0) > saved.offsetInRow
-    ) {
+    if (target - landing <= 1 && row.size > saved.offsetInRow) {
       restoreRef.current = 'done'
       return
     }
@@ -222,14 +222,23 @@ export function BotGroupMessageList({
     const cancelOnScroll = (event: Event): void => {
       const { scrollTop, scrollHeight, clientHeight } = element
       if (!programmaticScrollMarks.consume(event, scrollTop, scrollHeight - clientHeight)) {
-        restoreRef.current = 'done'
-        element.removeEventListener('scroll', cancelOnScroll)
+        cancel()
       }
     }
+    const cancel = (): void => {
+      restoreRef.current = 'done'
+      restoredAnchorKeyRef.current = null
+      element.removeEventListener('scroll', cancelOnScroll)
+    }
+    cancelRestoreRef.current = cancel
     element.addEventListener('scroll', cancelOnScroll, { passive: true })
-    return () => element.removeEventListener('scroll', cancelOnScroll)
+    return () => {
+      cancelRestoreRef.current = null
+      element.removeEventListener('scroll', cancelOnScroll)
+    }
   }, [
     attachedScrollElement,
+    cancelRestoreRef,
     findActive,
     isVisible,
     isFollowingEnd,
