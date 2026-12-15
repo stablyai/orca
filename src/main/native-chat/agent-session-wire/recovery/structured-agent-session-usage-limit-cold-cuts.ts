@@ -39,6 +39,9 @@ export class UsageLimitColdCuts {
     return this.cuts.has(id)
   }
 
+  /** Unopened chats cached with a non-null usage-limit cut (including pre-reads via disposition). */
+  cutIds = (): string[] => [...this.cuts].flatMap(([id, cut]) => (cut !== null ? [id] : []))
+
   /** The cut as the journal stands now, with a switch standing in for an unknown reset. */
   async read(id: string, cold = false): Promise<HostUsageLimitCut | null> {
     const cut = await this.readJournal(id, cold)

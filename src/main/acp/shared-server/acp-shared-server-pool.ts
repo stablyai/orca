@@ -172,20 +172,21 @@ export class AcpSharedServerPool {
     predicate: (spec: serverKey.AcpSharedServerSpec) => boolean,
     scope: AcpSharedServerRetireScope = 'all'
   ): void {
+    const preserveLive =
+      typeof scope === 'object' && 'preserveLive' in scope && !!scope.preserveLive
     this.guard.recordRetire(scope)
-    for (const server of Array.from(this.servers.values())) {
-      if (predicate(server.spec)) {
-        server.drain(true, scope === 'auth')
+    Array.from(this.servers.values()).forEach(
+      (server) => predicate(server.spec) && server.drain(!preserveLive, scope === 'auth')
+    )
+    Array.from(this.starting.entries()).forEach(([key, entry]) => {
+      if (predicate(entry.spec)) {
+        entry.state.retired = true
+        this.evictStart(key, entry)
       }
-    }
-    for (const [key, entry] of Array.from(this.starting.entries())) {
-      if (!predicate(entry.spec)) {
-        continue
-      }
-      entry.state.retired = true
-      this.evictStart(key, entry)
-    }
-    this.guard.drainMatching(predicate, scope === 'auth')
+    })
+    void (preserveLive
+      ? this.guard.wakeMatching(predicate)
+      : this.guard.drainMatching(predicate, scope === 'auth'))
   }
 
   /** Subscribes this pool to a login-invalidation source, auto-unsubscribed on `closeAll()`. */
@@ -247,9 +248,8 @@ export class AcpSharedServerPool {
     }
   }
 
-  private assertOpen(input: Pick<AcpSharedServerOpenInput, 'closedBeforeSpawn' | 'signal'>): void {
+  private assertOpen = (input: Pick<AcpSharedServerOpenInput, 'closedBeforeSpawn' | 'signal'>) =>
     serverKey.assertSharedServerPoolOpen(this.closed, input.closedBeforeSpawn, input.signal)
-  }
   private attachForChat(
     server: AcpSharedServer,
     input: AcpSharedServerOpenInput

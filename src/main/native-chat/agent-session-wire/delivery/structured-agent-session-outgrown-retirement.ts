@@ -1,10 +1,12 @@
 // Replace a chat's agent the chat outgrew: before a send's handover, or after an account switch.
 
+import { manualSwitchFloorForChild } from '../recovery/structured-agent-session-manual-switch-floor'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
 import type {
   StructuredAgentSessionHostDeps,
-  StructuredAgentSessionHostSession
+  StructuredAgentSessionHostSession,
+  StructuredAgentSessionProviderChild
 } from '../host/structured-agent-session-host-types'
 import {
   launchedUnderOtherAccount,
@@ -59,8 +61,40 @@ type StructuredAgentSessionOutgrownRetirement = (
 
 type AccountReadsDeps = Pick<
   StructuredAgentSessionHostDeps,
-  'store' | 'adapter' | 'launchAccountHome'
+  'store' | 'adapter' | 'launchAccountHome' | 'usageLimitAutoContinue'
 >
+
+/** Healthy live runs stay on their launched account after an automatic switch until a later manual
+ *  choice advances the provider's switch floor past that run's launch. */
+function childStaysOnAutomaticAccountSwitch(
+  deps: Pick<StructuredAgentSessionHostDeps, 'store' | 'usageLimitAutoContinue'>,
+  sessionId: string,
+  child: StructuredAgentSessionProviderChild | null | undefined
+): boolean {
+  if (!child || child.manualSwitchRetired) {
+    return false
+  }
+  const record = deps.store.getRecord(sessionId)
+  const floor =
+    record &&
+    record.location.executionHostId === deps.store.hostId &&
+    record.location.wslDistro === null
+      ? manualSwitchFloorForChild(
+          deps.usageLimitAutoContinue?.automaticSwitchAdapters?.get(record.provider)
+        )
+      : undefined
+  if (floor === undefined) {
+    return false
+  }
+  if (
+    (child.manualSwitchFloor !== undefined && floor > child.manualSwitchFloor) ||
+    (child.launchedAt !== undefined && floor > child.launchedAt)
+  ) {
+    child.manualSwitchRetired = true
+    return false
+  }
+  return true
+}
 
 function childAccountReads(deps: AccountReadsDeps, sessionId: string) {
   return {
@@ -78,15 +112,19 @@ export function structuredAgentSessionChildOnOtherAccount(
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>,
   sessionId: string
 ): Promise<boolean> {
+  const child = sessions.get(sessionId)?.child ?? null
   const { launchAccountHome, launchAccountKey, launchAuthRetired } = childAccountReads(
     deps,
     sessionId
   )
   return launchedUnderOtherAccount(
-    sessions.get(sessionId)?.child ?? null,
+    child,
     launchAccountHome,
     launchAccountKey,
-    launchAuthRetired
+    launchAuthRetired,
+    childStaysOnAutomaticAccountSwitch(deps, sessionId, child)
+      ? { ignoreSelectionMismatch: true }
+      : undefined
   )
 }
 
@@ -130,6 +168,9 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
         return input.stopOutgrownAgent(sessionId, onlyIf)
       },
       ...childAccountReads(deps, sessionId),
+      ...(!committed && childStaysOnAutomaticAccountSwitch(deps, sessionId, session?.child)
+        ? { ignoreAutomaticAccountMismatch: true }
+        : {}),
       launchToolsChanged: async () => {
         const kept = await deps.adapter.keptLaunchOutgrown?.(
           sessionId,

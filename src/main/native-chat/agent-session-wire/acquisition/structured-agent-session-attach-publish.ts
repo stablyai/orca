@@ -1,3 +1,4 @@
+import { manualSwitchFloorForChild } from '../recovery/structured-agent-session-manual-switch-floor'
 import type { AgentModelCatalogSource } from '../../agent-model-catalog/agent-model-catalog-service-contract'
 // The attach's last commit: the child it spawned or kept becomes the session's, its sink the one
 // the session's events go through, and its open begins.
@@ -9,6 +10,7 @@ import type { AttachedOwner } from './structured-agent-session-attach-flow'
 import type { StructuredAgentSessionAttachContext } from './structured-agent-session-attach-context'
 import type { StructuredAgentSessionProviderChild } from '../host/structured-agent-session-host-types'
 import type { DeferredStructuredAgentSessionEventSink } from '../journal-ingress/structured-agent-session-event-sink'
+import { providerRelayReattached } from '../../../provider-relay/app-provider-relays'
 import { indexProviderChild } from '../host/structured-agent-session-provider-child'
 import { noteStructuredAgentSessionProviderStarted } from '../startup/structured-agent-session-provider-started'
 import type { StructuredAgentSessionStartupAttempt } from '../startup/structured-agent-session-startup-attempt-contract'
@@ -63,6 +65,26 @@ export function readBoundChildRewind(
   )
 }
 
+function childAccountTiming(context: StructuredAgentSessionAttachContext, sessionId: string) {
+  const adapters = context.deps.usageLimitAutoContinue?.automaticSwitchAdapters
+  if (!adapters?.size) {
+    return {}
+  }
+  const record = context.deps.store.getRecord(sessionId)
+  const adapter = record && adapters.get(record.provider)
+  if (!record || !adapter) {
+    return {}
+  }
+  const start = providerRelayReattached(sessionId)
+    ? record.lease.ownerProcess?.processStartTimeMs
+    : undefined
+  const manualSwitchFloor = manualSwitchFloorForChild(adapter)
+  return {
+    launchedAt: typeof start === 'number' && start > 0 ? start : context.now(),
+    ...(manualSwitchFloor === undefined ? {} : { manualSwitchFloor })
+  }
+}
+
 export async function publishAttachedChild(
   context: StructuredAgentSessionAttachContext,
   sessionId: string,
@@ -97,6 +119,7 @@ export async function publishAttachedChild(
           catalogSource: attempt.catalogSource,
           heldSends: () => context.deps.adapter.heldSends?.(sessionId),
           exitObservation: eventSink.exitObservation,
+          ...childAccountTiming(context, sessionId),
           ...(startedFor === undefined ? {} : { startedFor }),
           ...(permissionMode === undefined ? {} : { permissionMode }),
           ...(accountHome === undefined ? {} : { accountHome }),

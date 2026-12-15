@@ -184,7 +184,7 @@ export type StructuredAgentSessionHostDeps = {
   usageLimitAutoContinue?: usageLimitAccounts.UsageLimitAccountSwitching & {
     isEnabled: () => boolean
     isAccountSwitchingEnabled?: () => boolean
-    subscribe: (changed: () => void) => () => void
+    subscribe: (changed: (updates?: Record<string, unknown>) => void) => () => void
     isWorkspaceAsleep: (workspaceId: string, hostId?: ExecutionHostId) => boolean
     /** The hold scope of a launch at `home` and its polled usage; undefined when it can't hold. */
     accountUsage?: (
@@ -206,7 +206,7 @@ export type StructuredAgentSessionHostDeps = {
       accountId: string
     ) => usageLimitAccounts.UsageLimitAccountLabel | undefined
     /** Called when the provider's selected saved account changed; returns the unsubscribe. */
-    subscribeAccounts?: (changed: () => void) => () => void
+    subscribeAccounts?: (changed: (provider?: AgentSessionRecord['provider']) => void) => () => void
     /** Called when the set of providers with an open usage-limited chat changes. */
     setUsageLimitedProviders?: (providers: ReadonlySet<AgentSessionRecord['provider']>) => void
     /** Earliest reset among other cooling-down accounts when switching is on. */

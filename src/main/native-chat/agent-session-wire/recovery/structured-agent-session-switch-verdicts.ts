@@ -278,11 +278,22 @@ export function createAccountSwitchVerdicts(
       : Promise.resolve()
   }
 
+  const pendingSessionIds = (provider?: string) =>
+    new Set(
+      [...pending].flatMap((key) => {
+        const sid = entries.get(key)?.sessionId
+        return sid && (provider === undefined || deps.store.getRecord(sid)?.provider === provider)
+          ? [sid]
+          : []
+      })
+    )
+
   return {
     bind: (next: AccountSwitchRuntimeHooks) => void (hooks = next),
     active,
     cancelling: (id: string, cut: HostUsageLimitCut) => hooks.cancelling(id, cut),
     hasPending: () => pending.size > 0,
+    pendingSessionIds,
     snapshotPending: (): ReadonlySet<string> => new Set(pending),
     holdsEnd,
     isMoved,
