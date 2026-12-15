@@ -305,6 +305,9 @@ export async function initializeAcpStructuredSession(
   return {
     link,
     reportedOptions: options.observedCurrent(child.permissionModes),
+    ...(spec.dialect.steerCommand && options.hasSteerCommand
+      ? { steering: 'inject' as const }
+      : {}),
     catalogListing: options.startListing(),
     ...(permissionOutcome.fellBackFromAuto ? { permissionFallback: 'ask' as const } : {})
   }
