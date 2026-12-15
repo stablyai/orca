@@ -78,16 +78,11 @@ export const clientReadFailedPreview = defineFixture({
   width: 960,
   setup: () => {
     stageNativeChatDraftFile(SCOPE, '/Users/demo/missing-notes.txt')
-    Reflect.set(window, 'api', {
-      fs: {
-        stat: async () => {
-          throw new Error('ENOENT')
-        },
-        readFileChunk: async () => {
-          throw new Error('ENOENT')
-        }
-      },
-      ui: { writeClipboardText: async () => {} }
+    Reflect.set(window.api.fs, 'stat', async () => {
+      throw new Error('ENOENT')
+    })
+    Reflect.set(window.api.fs, 'readFileChunk', async () => {
+      throw new Error('ENOENT')
     })
   },
   render: () => (
