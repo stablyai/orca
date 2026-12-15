@@ -69,4 +69,4 @@ it('keeps status inside the requested checkout and excludes committed gitlink ra
   await expect(
     getChildCheckoutStatus(parent, 'nested', { signal: AbortSignal.abort() })
   ).rejects.toMatchObject({ name: 'AbortError' })
-}, 30000)
+})

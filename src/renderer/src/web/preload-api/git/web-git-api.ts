@@ -39,7 +39,7 @@ async function callRuntimeStatus<TResult>(
     const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
     const params = { worktree: toRuntimeWorktreeSelector(worktree.id), ...options }
     if (!controller) {
-      return callRuntimeResult<TResult>(method, params, timeout)
+      return await callRuntimeResult<TResult>(method, params, timeout)
     }
     const environment = requireActiveEnvironment()
     const response = await callAbortableRuntimeEnvironment(
