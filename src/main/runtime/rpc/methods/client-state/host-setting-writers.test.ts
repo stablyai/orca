@@ -300,13 +300,14 @@ it('keeps chat naming edits on the host and preserves unrelated recipes and comm
   await expect(update(desktop, { agentId: 'opencode' })).resolves.toMatchObject({ ok: true })
   const choice = {
     selectedModelByAgent: { codex: 'test-model', opencode: 'vendor/private-model' },
-    selectedThinkingByModel: { 'test-model': 'low' }
+    selectedThinkingByModel: { 'test-model': 'low', 'vendor/private-model': 'low' }
   }
   await expect(
     update(desktop, {
       ...recipe,
       modelEdits: [
         { agentId: 'opencode', field: 'model', value: 'vendor/private-model' },
+        { agentId: 'opencode', field: 'effort', modelId: 'vendor/private-model', value: 'low' },
         { agentId: 'codex', field: 'model', value: 'test-model' },
         { agentId: 'codex', field: 'effort', modelId: 'test-model', value: 'low' }
       ]
@@ -337,7 +338,7 @@ it('keeps chat naming edits on the host and preserves unrelated recipes and comm
     resolveSourceControlAiForOperation({ settings, operation: 'conversationName' })
   ).toMatchObject({
     ok: true,
-    value: { params: { agentId: 'opencode', model: 'vendor/private-model' } }
+    value: { params: { agentId: 'opencode', model: 'vendor/private-model', thinkingLevel: 'low' } }
   })
   expect(settings.sourceControlAi).toMatchObject({
     ...saved,

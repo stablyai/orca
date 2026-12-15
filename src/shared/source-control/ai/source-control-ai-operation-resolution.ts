@@ -20,10 +20,9 @@ import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 
 import { projectSourceControlAiToLegacyCommitMessageAi as projectLegacySettings } from './settings/source-control-ai-legacy-projection'
 import {
+  allowsUnlistedModelPick,
   getFreshAccountModelListing,
   getTextGenerationModels,
-  listsAccountModels,
-  readSourceControlAiModelChoiceForHost,
   resolveThinkingLevel,
   selectPersistedModelId
 } from './settings/source-control-ai-model-selection'
@@ -224,15 +223,8 @@ export function resolveSourceControlAiForOperation(
   const listing = getFreshAccountModelListing(source, legacy, hostKey, resolvedAgent)
   const models =
     listing ?? getTextGenerationModels(spec.models, source, legacy, hostKey, resolvedAgent)
-  // A paired desktop saves the naming pick without copying its model catalog to the host.
-  const hasNamingPick =
-    input.operation === 'conversationName' &&
-    readSourceControlAiModelChoiceForHost(
-      source.modelOverridesByOperation?.conversationName,
-      hostKey,
-      resolvedAgent
-    ) !== undefined
-  const runsUnlistedPicks = !listing && (listsAccountModels(resolvedAgent) || hasNamingPick)
+  const runsUnlistedPicks =
+    !listing && allowsUnlistedModelPick(source, hostKey, resolvedAgent, input.operation)
   const persistedModelId = selectPersistedModelId({
     source,
     legacy,
@@ -243,8 +235,9 @@ export function resolveSourceControlAiForOperation(
     // Only an account listing skips a pick; elsewhere the nearest pick stands, as before.
     isAvailable: (modelId) => !listing || listing.some((candidate) => candidate.id === modelId)
   })
+  const listedModel = models.find((candidate) => candidate.id === persistedModelId)
   const pickedModel =
-    models.find((candidate) => candidate.id === persistedModelId) ??
+    listedModel ??
     (runsUnlistedPicks && persistedModelId
       ? getCommitMessageModel(resolvedAgent, persistedModelId)
       : undefined)
@@ -263,7 +256,8 @@ export function resolveSourceControlAiForOperation(
     source,
     legacy,
     repoOverrides,
-    operation: input.operation
+    operation: input.operation,
+    unlistedAgentId: !listedModel && pickedModel ? resolvedAgent : undefined
   })
   const agentCommandOverride = input.settings.agentCmdOverrides?.[resolvedAgent]?.trim()
   return {

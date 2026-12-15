@@ -5,6 +5,7 @@ import type {
 } from '../generation/commit-message-ai-types'
 import { LOCAL_COMMIT_MESSAGE_HOST_KEY } from '../generation/commit-message-host-key'
 import { getCommitMessageAgentSpec } from '../generation/commit-message-agent-spec'
+import { isAntigravityLeveledModel } from '../../../agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import type { TuiAgent } from '../../../agent-launch/catalog/tui-agent'
 import type {
   RepoSourceControlAiOverrides,
@@ -194,6 +195,24 @@ export function listsAccountModels(agentId: TuiAgent): boolean {
   return discovery !== undefined && 'listing' in discovery
 }
 
+/** Whether a host with no fresh account listing may run a saved pick absent from its catalog. */
+export function allowsUnlistedModelPick(
+  source: SourceControlAiSettings,
+  hostKey: string,
+  agentId: TuiAgent,
+  operation: AiTextOperation
+): boolean {
+  return (
+    listsAccountModels(agentId) ||
+    (operation === 'conversationName' &&
+      readSourceControlAiModelChoiceForHost(
+        source.modelOverridesByOperation?.conversationName,
+        hostKey,
+        agentId
+      ) !== undefined)
+  )
+}
+
 // Dictated text waits on cleanup before it lands, so cleanup starts on each agent's quickest model.
 const DICTATION_CLEANUP_MODEL_BY_AGENT: Partial<Record<TuiAgent, string>> = {
   claude: 'haiku',
@@ -245,10 +264,9 @@ export function resolveThinkingLevel(args: {
   legacy: CommitMessageAiSettings | null | undefined
   repoOverrides: RepoSourceControlAiOverrides | null | undefined
   operation: AiTextOperation
+  /** Dynamic agent whose unlisted model has no catalog metadata on this host. */
+  unlistedAgentId?: TuiAgent
 }): string | undefined {
-  if (!args.model.thinkingLevels?.length) {
-    return undefined
-  }
   const persisted =
     (isGlobalAiTextAction(args.operation)
       ? undefined
@@ -260,6 +278,14 @@ export function resolveThinkingLevel(args: {
     ] ??
     args.source.selectedThinkingByModel[args.model.id] ??
     args.legacy?.selectedThinkingByModel?.[args.model.id]
+  if (!args.model.thinkingLevels?.length) {
+    const trimmed = persisted?.trim()
+    const agentId = args.unlistedAgentId
+    const acceptsEffort =
+      Boolean(agentId && getCommitMessageAgentSpec(agentId)?.effortFlag.length) &&
+      !isAntigravityLeveledModel(agentId ?? '', args.model.id)
+    return acceptsEffort && trimmed && !/\s/.test(trimmed) ? trimmed : undefined
+  }
   return args.model.thinkingLevels.some((level) => level.id === persisted)
     ? persisted
     : args.model.defaultThinkingLevel
