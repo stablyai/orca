@@ -45,6 +45,7 @@ import type {
   BrowserChromeElementTools,
   BrowserChromeNoteActions
 } from './toolbar/browser-annotate-tool-button'
+import type { BrowserScreenshotToChatAction } from '../screenshot-to-chat/use-browser-page-screenshot-to-chat'
 
 /** Binds the shared browser chrome to a browsing page: an editable address bar and session tools. */
 export function BrowserPageToolbar({
@@ -80,6 +81,7 @@ export function BrowserPageToolbar({
   markupIsActive,
   markupStart,
   markupCancel,
+  screenshotToChat,
   notes,
   onOpenFind,
   shareableArtifactFile,
@@ -120,6 +122,7 @@ export function BrowserPageToolbar({
   markupIsActive: boolean
   markupStart: () => Promise<void>
   markupCancel: () => void
+  screenshotToChat: BrowserScreenshotToChatAction
   notes: BrowserChromeNoteActions
   onOpenFind: () => void
   shareableArtifactFile: { filePath: string } | null
@@ -259,6 +262,7 @@ export function BrowserPageToolbar({
         onToggle: () => (markupIsActive ? markupCancel() : void markupStart()),
         canShowDiscoveryHint: isActive
       }}
+      screenshotToChat={screenshotToChat}
       notes={notes}
       overflowMenu={(overflow) => (
         <BrowserToolbarMenu
