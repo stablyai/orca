@@ -29362,7 +29362,14 @@
       "workspacesTitle": "Workspaces",
       "workspacesSub": "Remove merged or stale worktrees",
       "cleanUpAction": "Clean up"
-    }
+    },
+    "serverNeedsUpdateTitle": "{{host}} needs an update",
+    "serverNeedsUpdateBody": "Update Orca on {{host}} to see its resources.",
+    "ptysLocalOnly": "PTYs shows {{host}} only",
+    "cleanupLocalOnly": "Cleanup shows {{host}} only",
+    "showMachine": "Show {{host}}",
+    "killAllLocalSessionsMenu": "Kill all local sessions…",
+    "unknownValue": "Unknown"
   },
   "browserExtensions": {
     "permission": {
