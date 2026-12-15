@@ -299,8 +299,9 @@ export class StructuredAgentSessionRequestFailures {
     id: string,
     failedStart?: Source['ended']
   ): NonNullable<StructuredAgentSessionRequestFailure['turn']> {
+    // A refused send has no turn ID. Only a later turn can supersede it via turnLifetime.
     const superseded =
-      source.latestTurn !== undefined && source.latestTurn !== id
+      !failedStart && source.latestTurn !== undefined && source.latestTurn !== id
         ? AbortSignal.abort()
         : (source.turnLifetime ??= new AbortController()).signal
     const current = () =>
