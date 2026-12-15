@@ -108,14 +108,13 @@ async function persistCardPatchConfirmed(
   answerDeliveryId: string
 ): Promise<void> {
   const existing = stateStore.getPendingStatusCard(appId, messageId)
-  if (!existing) {
-    return
+  if (existing) {
+    stateStore.upsertPendingStatusCard({
+      ...existing,
+      patchedAnswerDeliveryId: answerDeliveryId,
+      patchConfirmed: true
+    })
   }
-  stateStore.upsertPendingStatusCard({
-    ...existing,
-    patchedAnswerDeliveryId: answerDeliveryId,
-    patchConfirmed: true
-  })
   // One strict flush before journal.sent() so a crash won't recall the answer card or double-post.
   await stateStore.flush({ throwOnError: true })
 }
