@@ -1,7 +1,6 @@
-import React, { useState } from 'react'
+import React from 'react'
 import {
   AlertTriangle,
-  ChevronRight,
   CircleCheck,
   CircleX,
   Copy,
@@ -20,7 +19,7 @@ import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/
 import { getGitHubPRReviewerRows } from '../../../../../../shared/github/pull-requests/pr-reviewer-display'
 import type { GitHubWorkItemDetails } from '../../../../../../shared/github/work-items/work-item-types'
 import { buildMergeabilityRecalculationCommands } from './conflict-summary'
-import { ChecksPropertyRow } from './pull-request-checks-property-row'
+import { ChecksPropertyRow, PropertyRowShell } from './pull-request-checks-property-row'
 import { copyText } from '../review-data/use-pull-request-sidebar-details'
 import type { ChecksPanelActiveContentModel } from './active-content-props'
 
@@ -34,7 +33,6 @@ type Props = {
   onReviewersChanged: () => void
 }
 const FOCUS = 'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring'
-const SHELL_BTN = `flex min-h-[34px] w-full items-center gap-2.5 rounded-md px-2 py-1 text-left text-[12.5px] transition-colors ${FOCUS}`
 const BRANCH_BTN = `flex min-w-0 flex-1 cursor-pointer items-center gap-1 rounded text-left font-mono text-[11.5px] text-foreground/90 hover:text-foreground ${FOCUS}`
 const ICON_SLOT = 'flex w-4 shrink-0 items-center justify-center'
 const CHIP = 'rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium text-muted-foreground'
@@ -43,42 +41,6 @@ const ACT_BTN = { type: 'button', variant: 'outline', size: 'xs' } as const
 const STAT_CLS = 'flex shrink-0 items-center gap-1 text-[11.5px] text-muted-foreground tabular-nums'
 const DIFF_CLS = 'flex shrink-0 items-center gap-1 font-mono text-[11px] tabular-nums'
 const NOOP = () => {}
-
-export function PropertyRowShell(props: {
-  title?: string
-  icon: React.ReactNode
-  leading?: React.ReactNode
-  summary: React.ReactNode
-  expandable?: boolean
-  onOpenChange?: (open: boolean) => void
-  children: React.ReactNode
-}): React.JSX.Element {
-  const [open, setOpen] = useState(false)
-  const can = props.expandable ?? true
-  const chev = cn(
-    'size-3.5 shrink-0 text-muted-foreground/70 transition-transform',
-    open && 'rotate-90'
-  )
-  const toggle = can ? () => (setOpen(!open), props.onOpenChange?.(!open)) : undefined
-  return (
-    <div>
-      <button
-        type="button"
-        title={props.title}
-        disabled={!can}
-        aria-expanded={can ? open : undefined}
-        onClick={toggle}
-        className={cn(SHELL_BTN, can && 'cursor-pointer hover:bg-accent/40')}
-      >
-        <span className={ICON_SLOT}>{props.icon}</span>
-        {props.leading}
-        <span className="min-w-0 flex-1">{props.summary}</span>
-        {can && <ChevronRight className={chev} />}
-      </button>
-      {open && can && <div className="pb-2.5 pl-[34px] pr-2 pt-0.5 text-xs">{props.children}</div>}
-    </div>
-  )
-}
 
 function ConflictPropertyRow({ model }: { model: Model }) {
   const t = useTranslate()

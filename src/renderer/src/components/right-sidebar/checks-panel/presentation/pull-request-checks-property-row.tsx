@@ -3,6 +3,7 @@ import {
   CircleCheck,
   CircleDashed,
   CircleX,
+  ChevronRight,
   ExternalLink,
   LoaderCircle,
   RotateCw
@@ -20,7 +21,6 @@ import { CHECK_COLOR, CHECK_ICON, checkPresentationKey } from './check-presentat
 import { CheckRunTime } from './check-run-time'
 import { useChecksListState } from '../refresh/use-checks-list-state'
 import { callSidebarGitHub } from '../review-data/use-pull-request-sidebar-details'
-import { PropertyRowShell } from './pull-request-properties'
 import type { ChecksPanelActiveContentModel } from './active-content-props'
 import type {
   PRCheckDetail,
@@ -29,6 +29,43 @@ import type {
 
 const SPIN = 'animate-spin motion-reduce:animate-none'
 const FOCUS = 'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring'
+const SHELL_BTN = `flex min-h-[34px] w-full items-center gap-2.5 rounded-md px-2 py-1 text-left text-[12.5px] transition-colors ${FOCUS}`
+
+export function PropertyRowShell(props: {
+  title?: string
+  icon: React.ReactNode
+  leading?: React.ReactNode
+  summary: React.ReactNode
+  expandable?: boolean
+  onOpenChange?: (open: boolean) => void
+  children: React.ReactNode
+}): React.JSX.Element {
+  const [open, setOpen] = useState(false)
+  const can = props.expandable ?? true
+  const chev = cn(
+    'size-3.5 shrink-0 text-muted-foreground/70 transition-transform',
+    open && 'rotate-90'
+  )
+  const toggle = can ? () => (setOpen(!open), props.onOpenChange?.(!open)) : undefined
+  return (
+    <div>
+      <button
+        type="button"
+        title={props.title}
+        disabled={!can}
+        aria-expanded={can ? open : undefined}
+        onClick={toggle}
+        className={cn(SHELL_BTN, can && 'cursor-pointer hover:bg-accent/40')}
+      >
+        <span className="flex w-4 shrink-0 items-center justify-center">{props.icon}</span>
+        {props.leading}
+        <span className="min-w-0 flex-1">{props.summary}</span>
+        {can && <ChevronRight className={chev} />}
+      </button>
+      {open && can && <div className="pb-2.5 pl-[34px] pr-2 pt-0.5 text-xs">{props.children}</div>}
+    </div>
+  )
+}
 const EXT_BTN = `shrink-0 cursor-pointer rounded p-0.5 text-muted-foreground hover:text-foreground focus-visible:opacity-100 can-hover:opacity-0 group-hover/chk:opacity-100 ${FOCUS}`
 const ROW_BTN = `flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded text-left ${FOCUS}`
 const ROW_CLS =
