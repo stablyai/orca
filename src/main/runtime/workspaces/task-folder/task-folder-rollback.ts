@@ -8,6 +8,7 @@ import { normalizeLocalBranchRef } from '../../../git/worktrees/worktree-operati
 import { removeWorktree } from '../../../git/worktrees/removal/worktree-removal'
 import type { LocalGitExecOptions } from '../../../git/refs/resolution/repo-default-base-ref'
 import { isTaskFolderGitDirty, runTaskFolderGit } from './task-folder-git'
+import { rollbackNestedLinks, type NestedCompanionLink } from './link-nested-companion'
 import { removeSymlinkOrJunction } from './task-folder-symlink'
 
 export type GitRollback = {
@@ -29,8 +30,10 @@ export async function rollbackTaskAnchor(
   repoPath: string,
   checkoutPath: string,
   deleteBranch: boolean,
-  options: LocalGitExecOptions
+  options: LocalGitExecOptions,
+  nestedLinks: readonly NestedCompanionLink[] = []
 ): Promise<void> {
+  await rollbackNestedLinks(nestedLinks)
   if (!(await isTaskFolderGitDirty(checkoutPath, true))) {
     await removeWorktree(repoPath, checkoutPath, false, { ...options, deleteBranch })
   }

@@ -199,7 +199,8 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
         repo.path,
         created.path,
         !checkoutExistingBranch,
-        localWorktreeGitOptions
+        localWorktreeGitOptions,
+        materializedTaskFolder.nestedLinks
       ).catch(() => undefined)
       await cleanupCompanionMembersForWorktree({
         taskFolderRoot: materializedTaskFolder.taskFolderRoot,
