@@ -21,6 +21,11 @@ type MainOwnedUIState =
   | 'starNagCompleted'
   | 'starNagDeferredUntil'
   | 'starNagAgentValueMomentAppVersion'
+  | 'starNagCleanAgentRuns'
+  // Decided by the desktop at launch; a paired client must not mark onboarding settled.
+  | 'onboardingSettled'
+  | 'launchesSinceOnboardingClosed'
+  | 'onboardingLastLaunchId'
   // Desktop-local replay queue: a paired client must not overwrite it.
   | 'pendingRuntimeRepoRemovals'
   // The moved-to-WSL list exists only on the desktop that moved the projects.

@@ -243,7 +243,8 @@ export class BrowserAgentActivity {
       return
     }
     const viewport = await readPageViewport(guest)
-    if (!viewport) {
+    // The agent's mark may have cleared during the async viewport read; drop obsolete pointers for both local and streamed viewers.
+    if (!viewport || !this.isExecuting(browserPageId)) {
       return
     }
     const point: BrowserAgentPointerPoint = {
@@ -254,10 +255,6 @@ export class BrowserAgentActivity {
       press
     }
     if (!renderer) {
-      // The agent's mark may have cleared during the read; a late point would light the viewer again.
-      if (!this.isExecuting(browserPageId)) {
-        return
-      }
       // A stream viewer is a network hop away, so the agent never waits for it to draw.
       for (const watcher of this.cursorWatchers.get(browserPageId) ?? []) {
         watcher(point)
