@@ -21,14 +21,18 @@ export function resolvePaletteFilterSelection(
   selection: PaletteFilterSelection,
   hostOptions: readonly Pick<SidebarHostOption, 'id' | 'mergedIntoHostId'>[],
   pickerHosts: readonly Pick<PaletteFilterModel['hosts'][number], 'id'>[]
-): PaletteFilterState {
+): PaletteFilterState | ExecutionHostId {
   if ('hostIds' in selection) {
     return selection
   }
   const row = pickerHosts.length > 1 && indexExecutionHostsById(hostOptions).get(selection.hostId)
-  return row && pickerHosts.some((host) => host.id === row.id)
-    ? { hostIds: [row.id], repoIds: [] }
-    : EMPTY_PALETTE_FILTER
+  return row && pickerHosts.some((host) => host.id === row.id) ? row.id : EMPTY_PALETTE_FILTER
+}
+
+export function paletteFilterForResolvedSelection(
+  selection: PaletteFilterState | ExecutionHostId
+): PaletteFilterState {
+  return typeof selection === 'string' ? { hostIds: [selection], repoIds: [] } : selection
 }
 
 export function isPaletteFilterActive(filter: PaletteFilterState): boolean {

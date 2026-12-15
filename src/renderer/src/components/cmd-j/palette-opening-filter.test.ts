@@ -4,8 +4,9 @@ import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import type { Bot } from '../../../../shared/bot-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { personWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
 import { worktreeWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { resolvePaletteFilterSelection } from './palette-filter'
+import { paletteFilterForResolvedSelection, resolvePaletteFilterSelection } from './palette-filter'
 import { worktreeJumpPaletteOpeningFilter } from './palette-opening-filter'
 
 const HOME = 'folder:bot-home'
@@ -50,10 +51,12 @@ it('starts with the proven view owner only when that machine has a selectable fi
     filterRepoIds: ['project']
   }
   const filter = (overrides: Partial<AppState>, bots: readonly Bot[], hosts = options) =>
-    resolvePaletteFilterSelection(
-      worktreeJumpPaletteOpeningFilter({ ...state, ...overrides }, false, bots, []),
-      hosts,
-      hosts
+    paletteFilterForResolvedSelection(
+      resolvePaletteFilterSelection(
+        worktreeJumpPaletteOpeningFilter({ ...state, ...overrides }, false, bots, []),
+        hosts,
+        hosts
+      )
     )
 
   expect(filter({}, [local, remote])).toEqual({ hostIds: ['runtime:remote'], repoIds: [] })
@@ -70,6 +73,22 @@ it('starts with the proven view owner only when that machine has a selectable fi
     filter({ activeWorkspaceKey: worktreeWorkspaceKey('repo::/project') }, [local, remote])
   ).toEqual(sidebar)
   expect(filter({ activeView: 'tasks' }, [local, remote])).toEqual(sidebar)
+  expect(filter({ activeView: 'skills' }, [local, remote])).toEqual(sidebar)
+  const teammateKey = personWorkspaceKey({
+    folderWorkspaceId: 'bot-home',
+    botId: 'bot',
+    accountId: 'teammate'
+  })
+  expect(filter({ activeWorkspaceKey: teammateKey }, [remote])).toEqual(sidebar)
   expect(filter({}, [])).toEqual(sidebar)
   expect(filter({ activeWorkspaceExecutionHostId: null }, [local, remote])).toEqual(sidebar)
+  expect(filter({ activeWorkspaceExecutionHostId: null }, [remote])).toEqual(sidebar)
+  const wsl = bot('runtime:wsl:Ubuntu')
+  expect(
+    filter(
+      { activeWorkspaceExecutionHostId: wsl.hostId },
+      [wsl],
+      [{ id: 'local' }, { id: 'runtime:wsl%3AUbuntu' }]
+    )
+  ).toEqual({ hostIds: ['runtime:wsl%3AUbuntu'], repoIds: [] })
 })

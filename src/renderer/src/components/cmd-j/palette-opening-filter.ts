@@ -4,35 +4,26 @@ import { readSharedBotPendingBot } from '@/lib/shared-bot-pending-open'
 import { pendingCreationOpensNativeChat } from '@/lib/workspace/creation/pending-worktree-creation'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import { getFixedWorkspaceOperationRoute } from '@/lib/workspace/ownership/fixed-workspace-operation-route'
-import { isTwinWorkspace } from '@/lib/workspace/ownership/resolve-owner'
+import { recordedWorkspaceOwner } from '@/lib/workspace/ownership/recorded-workspace-owner'
 import { pendingChatAccountOwner } from '@/lib/workspace/ownership/visible-account-surface'
-import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import { settledSkillDiscoveryEnvironmentId } from '@/hooks/skills/discovery/use-active-skill-discovery-runtime-target'
 import { structuredAgentSessionOwnerForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
-import {
-  getRuntimeTargetHostId,
-  runtimeTargetForOwnerEnvironment
-} from '@/runtime/rpc/targets/runtime-client-target'
 import { useAppStore } from '@/store'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import type { AppState } from '@/store/types'
 import type { Bot } from '../../../../shared/bot-types'
 import { findBotGroupRoom, type BotGroup } from '../../../../shared/bots/bot-group'
+import { resolveWorkspaceAgent } from '../../../../shared/bots/workspace-agent-resolution'
 import {
-  resolveWorkspaceAgent,
-  workspaceMayHaveAgent
-} from '../../../../shared/bots/workspace-agent-resolution'
-import {
+  canonicalExecutionHostId,
   parseRoutableExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
-import { parsePersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
-import { isTeammateViewHostId } from '../../../../shared/workspace/identity/teammate-view-owner-name'
 import {
   folderWorkspaceKey,
-  getActiveSidebarWorkspaceId
+  parseWorkspaceKey
 } from '../../../../shared/workspace/identity/workspace-scope'
+import { splitWorktreeId } from '../../../../shared/worktree/id'
 import {
   buildPaletteFilterFromSidebarScope,
   EMPTY_PALETTE_FILTER,
@@ -45,7 +36,13 @@ function workspaceViewHost(
   groups: readonly BotGroup[]
 ): ExecutionHostId | null | undefined {
   const key = state.activeWorkspaceKey ?? state.activeWorktreeId
-  const home = getActiveSidebarWorkspaceId(state.activeWorkspaceKey, state.activeWorktreeId)
+  if (!key) {
+    return null
+  }
+  const workspace = parseWorkspaceKey(key)
+  if (!workspace && (state.activeWorkspaceKey || !splitWorktreeId(key))) {
+    return null
+  }
   const tab = selectFrontTab(state)
   const selectedHost = state.activeWorkspaceExecutionHostId ?? undefined
   const tabHost = tab?.executionHostId
@@ -55,51 +52,38 @@ function workspaceViewHost(
     }
     const rooms = groups.filter(
       (group) =>
-        folderWorkspaceKey(group.folderWorkspaceId) === home &&
+        folderWorkspaceKey(group.folderWorkspaceId) === key &&
         (!selectedHost || group.hostId === selectedHost) &&
         findBotGroupRoom([group], tab.entityId)
     )
     return rooms.length === 1 ? rooms[0].hostId : null
   }
-  let chatHost: ExecutionHostId | null = null
   if (tab?.contentType === 'agent-session') {
-    // Legacy routing can default to local when no workspace record names an owner.
-    if (tabHost || getKnownExecutionHostIdForWorktree(state, tab.worktreeId)) {
-      chatHost = structuredAgentSessionOwnerForTab(state, tab)
-      if (!parsePersonWorkspaceKey(tab.worktreeId)) {
-        return chatHost
-      }
+    const owner =
+      tabHost ??
+      (state.activeWorktreeId === tab.worktreeId ? selectedHost : undefined) ??
+      (tab.worktreeId ? recordedWorkspaceOwner(state, tab.worktreeId) : null)
+    if (owner) {
+      return structuredAgentSessionOwnerForTab(state, {
+        worktreeId: tab.worktreeId,
+        executionHostId: owner
+      })
     }
   }
-  if (
-    !key ||
-    !workspaceMayHaveAgent(key) ||
-    (!selectedHost && !tabHost && isTwinWorkspace(state, home))
-  ) {
+  if (workspace?.type !== 'folder') {
     return null
   }
-  const qualifiedHost = tabHost ?? selectedHost ?? chatHost ?? undefined
-  const person = parsePersonWorkspaceKey(key)
-  const homes = person
-    ? []
-    : groups.filter(
-        (group) =>
-          folderWorkspaceKey(group.folderWorkspaceId) === home &&
-          (!qualifiedHost || group.hostId === qualifiedHost)
-      )
-  if (!qualifiedHost || isTeammateViewHostId(qualifiedHost)) {
-    const matches = bots.filter(
-      (bot) =>
-        folderWorkspaceKey(bot.folderWorkspaceId) === home && (!person || bot.id === person.botId)
-    )
-    if (matches.length + homes.length > 1) {
-      return null
-    }
+  const qualifiedHost = tabHost ?? selectedHost ?? recordedWorkspaceOwner(state, key)
+  if (!qualifiedHost) {
+    return null
   }
   const agent = resolveWorkspaceAgent(bots, key, qualifiedHost)
-  if (agent || person) {
-    return agent?.catalogHostId
+  if (agent) {
+    return agent.catalogHostId
   }
+  const homes = groups.filter(
+    (group) => folderWorkspaceKey(group.folderWorkspaceId) === key && group.hostId === qualifiedHost
+  )
   return homes.length === 1 ? homes[0].hostId : null
 }
 
@@ -119,15 +103,10 @@ export function worktreeJumpPaletteOpeningFilter(
     if (pendingCreationOpensNativeChat(state.pendingWorktreeCreations[creationId])) {
       hostId = pendingChatAccountOwner(state, creationId).hostId
     }
-  } else if (state.activeView === 'skills') {
-    const owner = settledSkillDiscoveryEnvironmentId(state)
-    if (owner !== undefined) {
-      hostId = getRuntimeTargetHostId(runtimeTargetForOwnerEnvironment(owner))
-    }
   } else if (state.activeView === 'terminal') {
     hostId = workspaceViewHost(state, bots, groups)
   }
-  const host = parseRoutableExecutionHostId(hostId)
+  const host = parseRoutableExecutionHostId(canonicalExecutionHostId(hostId))
   return host ? { hostId: host.id } : buildPaletteFilterFromSidebarScope(state)
 }
 
