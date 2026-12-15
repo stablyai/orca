@@ -4,6 +4,12 @@ import {
   normalizeLocalhostHostname
 } from '../../../../../shared/workspace/ports/localhost-worktree-labels'
 import { formatBrowserPaletteUrl } from '../palette/browser-palette-search'
+import {
+  includesComposedSearchText,
+  matchComposedSearchText,
+  toComposedSearchQuery,
+  type ComposedSearchQuery
+} from '../../../../../shared/quick-open/quick-open-path-search'
 
 /** Compared before frecency, so "the site you meant" always beats "appears somewhere". */
 export type BrowserHistoryMatchTier = 'host-prefix' | 'host-substring' | 'title' | 'url-tail'
@@ -92,9 +98,17 @@ function frecencyScore(prepared: PreparedBrowserHistoryEntry, now: number): numb
   )
 }
 
+function matchesPrefix(text: string, query: ComposedSearchQuery): boolean {
+  return (
+    matchComposedSearchText(text, query, (candidate, needle) =>
+      candidate.startsWith(needle) ? true : null
+    ) !== null
+  )
+}
+
 function matchTier(
   prepared: PreparedBrowserHistoryEntry,
-  lowerQuery: string,
+  query: ComposedSearchQuery,
   queryHasWww: boolean
 ): BrowserHistoryMatchTier | null {
   // Why the raw host for www. queries: stripping the query instead would let every non-www host
@@ -103,16 +117,16 @@ function matchTier(
   // Workspace-doc URLs are filesystem paths; their deliberate path prefixes deserve the host-prefix tier.
   const prefixTarget = host === '' ? prepared.lowerUrl : host
   // Preserve full-URL matching while ranking bare hosts by host.
-  if (prefixTarget.startsWith(lowerQuery) || prepared.lowerUrl.startsWith(lowerQuery)) {
+  if (matchesPrefix(prefixTarget, query) || matchesPrefix(prepared.lowerUrl, query)) {
     return 'host-prefix'
   }
-  if (host.includes(lowerQuery)) {
+  if (includesComposedSearchText(host, query)) {
     return 'host-substring'
   }
-  if (prepared.lowerTitle.includes(lowerQuery)) {
+  if (includesComposedSearchText(prepared.lowerTitle, query)) {
     return 'title'
   }
-  return prepared.lowerUrl.includes(lowerQuery) ? 'url-tail' : null
+  return includesComposedSearchText(prepared.lowerUrl, query) ? 'url-tail' : null
 }
 
 export function matchBrowserHistory({
@@ -129,14 +143,14 @@ export function matchBrowserHistory({
   prepared: readonly PreparedBrowserHistoryEntry[]
   query: string
 }): readonly BrowserHistoryMatch[] {
-  const lowerQuery = query.trim().toLowerCase()
-  if (lowerQuery === '' || limit <= 0 || prepared.length === 0) {
+  const foldedQuery = toComposedSearchQuery(query.trim())
+  if (foldedQuery.lower === '' || limit <= 0 || prepared.length === 0) {
     return NO_MATCHES
   }
-  const queryHasWww = lowerQuery.startsWith('www.')
+  const queryHasWww = foldedQuery.lower.startsWith('www.')
   const matches: BrowserHistoryMatch[] = []
   for (const candidate of prepared) {
-    const tier = matchTier(candidate, lowerQuery, queryHasWww)
+    const tier = matchTier(candidate, foldedQuery, queryHasWww)
     if (tier === null || (tier === 'url-tail' && !includeUrlTail)) {
       continue
     }
