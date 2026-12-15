@@ -8178,9 +8178,6 @@
           "ca4d3c522e": "Linear 이슈",
           "jiraIssue": "Jira 이슈",
           "91dfc653e8": "GitHub 티켓",
-          "bdd23b4e07": "GitHub 이슈",
-          "44713a5d04": "Linear 이슈",
-          "jiraIssues": "Jira 이슈",
           "host": "호스트",
           "cc17bd443b": "상세",
           "0f9b959b31": "PR",
@@ -8195,8 +8192,6 @@
           "projectRuntimeHost": "프로젝트 서버",
           "8d62c68b35": "메모",
           "2d74665a56": "포트",
-          "65a9820bd1": "에이전트 상태",
-          "219ebf1961": "브랜치 이름",
           "automation": "자동화",
           "folderPathIdentity": "브랜치 / 폴더 경로",
           "cli": "Orca CLI",
@@ -26646,8 +26641,21 @@
     },
     "cardProperties": {
       "agentModel": "에이전트 모델",
-      "projectBadge": "프로젝트 배지",
       "projectName": "프로젝트 이름"
+    },
+    "cardDisplay": {
+      "workspace": "워크스페이스",
+      "links": "링크",
+      "agents": "에이전트",
+      "more": "더 보기",
+      "trackers": "트래커",
+      "details": "세부 정보",
+      "issues": "이슈",
+      "projectIcon": "프로젝트 아이콘",
+      "branch": "브랜치",
+      "status": "상태",
+      "model": "모델",
+      "pr": "PR/MR"
     },
     "wslHostOffer": {
       "title": "{{distro}}을(를) 호스트로 실행(권장)",
