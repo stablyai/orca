@@ -43,10 +43,10 @@ import {
   PERSISTED_UI_WRITE_BASELINE_FIELDS
 } from './persisted-ui-write-baseline'
 import {
-  hydrateTrustedOrcaHooks,
   hydrateUnexpectedSignoutDismissal,
   sanitizeHydratedActiveView,
   sanitizePersistedRepoIds,
+  sanitizeTrustedOrcaHooks,
   sanitizeWorkspaceCleanupDismissals,
   sanitizePersistedSidebarWidth,
   keepUnchangedHydratedFields,
@@ -207,7 +207,8 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
             typeof ui.contextualToursAutoEligible === 'boolean'
               ? ui.contextualToursAutoEligible
               : null,
-          trustedOrcaHooks: hydrateTrustedOrcaHooks(ui.trustedOrcaHooks, validRepoIds),
+          // Not pruned here: a host's repos may not have loaded yet. The all-host catalog prunes once every host answers.
+          trustedOrcaHooks: sanitizeTrustedOrcaHooks(ui.trustedOrcaHooks),
           setupScriptPromptDismissedRepoIds:
             validRepoHostIdentities.size === 0
               ? sanitizeSetupScriptPromptDismissals(ui.setupScriptPromptDismissedRepoIds)

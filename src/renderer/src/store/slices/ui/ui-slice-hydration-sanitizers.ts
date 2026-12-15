@@ -1,4 +1,3 @@
-import { isProjectGroupHookTrustKey } from '../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import { normalizeExplorerDisplayRootByWorktree } from '../../../../../shared/file-listing/file-explorer-display-root'
 import type { AppState } from '../../types'
 import type { PersistedTrustedOrcaHooks } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
@@ -50,23 +49,6 @@ export function sanitizeTrustedOrcaHooks(trust: unknown): PersistedTrustedOrcaHo
       continue
     }
     next[repoId] = entry as PersistedTrustedOrcaHooks[string]
-  }
-  return next
-}
-
-export function hydrateTrustedOrcaHooks(
-  trust: unknown,
-  validRepoIds: Set<string>
-): PersistedTrustedOrcaHooks {
-  const sanitized = sanitizeTrustedOrcaHooks(trust)
-  if (validRepoIds.size === 0) {
-    return sanitized
-  }
-  const next: PersistedTrustedOrcaHooks = {}
-  for (const [repoId, entry] of Object.entries(sanitized)) {
-    if (validRepoIds.has(repoId) || isProjectGroupHookTrustKey(repoId)) {
-      next[repoId] = entry
-    }
   }
   return next
 }
