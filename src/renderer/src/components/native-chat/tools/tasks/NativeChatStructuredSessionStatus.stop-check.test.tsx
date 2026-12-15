@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import '@testing-library/jest-dom/vitest'
+import { StrictMode } from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -7,6 +8,7 @@ import type { StructuredSessionBackgroundTasksView } from '../../../../../../sha
 import type { WorkerDockSnapshot } from '../../../../../../shared/orchestration/dock/worker-dock'
 import type { WorkerDockRowView } from './dock/WorkerDockRow'
 import { NativeChatWorkerDockFrame } from './dock/NativeChatWorkerDockFrame'
+import { WorkerDockRowAction } from './dock/WorkerDockRowAction'
 import { NativeChatStructuredSessionStatus } from './NativeChatStructuredSessionStatus'
 
 const hoisted = vi.hoisted(() => {
@@ -118,8 +120,8 @@ function tree() {
   )
 }
 
-function renderDock() {
-  const view = render(tree())
+function renderDock(options?: { strict?: boolean }) {
+  const view = render(tree(), options?.strict ? { wrapper: StrictMode } : undefined)
   fireEvent.click(screen.getByRole('button', { expanded: false }))
   return { update: () => view.rerender(tree()) }
 }
@@ -141,14 +143,14 @@ function identity(patch: Partial<WorkerDockSnapshot['identities'][number]>) {
 }
 
 /** Press Stop, let it fail once, and return to the failure's Retry. */
-async function failFirstStop() {
+async function failFirstStop(options?: { strict?: boolean }) {
   hoisted.rpc.mockImplementation(async (_target, method) => {
     if (method === 'orchestration.workerDockStop' && stopCalls().length === 1) {
       throw new Error('Connection dropped')
     }
     return {}
   })
-  const dock = renderDock()
+  const dock = renderDock(options)
   fireEvent.click(screen.getByRole('button', { name: STOP }))
   await screen.findByText('Connection dropped')
   return dock
@@ -440,17 +442,20 @@ it('cancels a held Space press when the feed is replaced during it, then takes a
 })
 
 /** Retry with focus on it, holding the retried Stop open until the test rejects it. */
-async function retryHeldOpen() {
-  await failFirstStop()
+async function retryHeldOpen(beforeRetry?: () => void, options?: { strict?: boolean }) {
+  await failFirstStop(options)
   let reject: (error: Error) => void = () => {}
+  let resolve: (value: unknown) => void = () => {}
   hoisted.rpc.mockImplementation((_target, method) =>
     method === 'orchestration.workerDockStop'
-      ? new Promise((_resolve, fail) => {
+      ? new Promise((ok, fail) => {
+          resolve = ok
           reject = fail
         })
       : Promise.resolve({})
   )
   const retry = screen.getByRole('button', { name: 'Retry' })
+  beforeRetry?.()
   retry.focus()
   fireEvent.click(retry)
   await act(async () => {})
@@ -459,6 +464,9 @@ async function retryHeldOpen() {
   expect(toggle).toHaveFocus()
   return {
     toggle,
+    resolveLate: async () => {
+      await act(async () => resolve({}))
+    },
     rejectLate: async () => {
       await act(async () => reject(new Error('Connection dropped')))
       await screen.findByText('Connection dropped')
@@ -528,5 +536,317 @@ it.each([
   } finally {
     add.mockRestore()
     remove.mockRestore()
+  }
+})
+
+const builder: WorkerDockRowView = {
+  ...worker,
+  id: 'home/source/worker/slot-2',
+  dispatchId: 'attempt-2',
+  name: 'Builder',
+  title: 'Build docs'
+}
+const STOP_BUILDER = 'Stop Builder · Build docs'
+
+/** The first worker's Stop fails once, then its Retry is held open with focus parked on the
+ *  toggle, while the second worker's Stop is held open too. Each rejects when the test says. */
+async function twoAttemptsHeldOpen() {
+  hoisted.rows = [worker, builder]
+  const held = new Map<string, (error: Error) => void>()
+  hoisted.rpc.mockImplementation((_target, method, params) => {
+    if (method !== 'orchestration.workerDockStop') {
+      return Promise.resolve({})
+    }
+    if (stopCalls().length === 1) {
+      return Promise.reject(new Error('Connection dropped'))
+    }
+    const dispatch =
+      params && typeof params === 'object' && 'dispatch' in params ? String(params.dispatch) : ''
+    return new Promise((_resolve, fail) => {
+      held.set(dispatch, fail)
+    })
+  })
+  renderDock()
+  fireEvent.click(screen.getByRole('button', { name: STOP }))
+  const retry = await screen.findByRole('button', { name: 'Retry' })
+  retry.focus()
+  fireEvent.click(retry)
+  await act(async () => {})
+  fireEvent.click(screen.getByRole('button', { name: STOP_BUILDER }))
+  await act(async () => {})
+  const toggle = screen.getByRole('button', { expanded: true })
+  expect(toggle).toHaveFocus()
+  return {
+    toggle,
+    fail: async (dispatch: string, message: string) => {
+      await act(async () => held.get(dispatch)?.(new Error(message)))
+      await screen.findByText(message)
+    }
+  }
+}
+
+it("keeps another dispatch's failure from taking focus parked for a pending Retry", async () => {
+  const { toggle, fail } = await twoAttemptsHeldOpen()
+  await fail(builder.dispatchId, 'Host busy')
+  expect(toggle).toHaveFocus()
+  // The parked Retry's own next line still takes it.
+  await fail(worker.dispatchId, 'Connection dropped')
+  expect(screen.getByRole('button', { name: 'Retry' })).toHaveFocus()
+})
+
+it('hands focus back to a pending Retry whose failure reuses the line another dispatch showed', async () => {
+  const { toggle, fail } = await twoAttemptsHeldOpen()
+  // The same text and Retry state keep the line mounted, now holding the parked attempt's failure.
+  await fail(builder.dispatchId, 'Connection dropped')
+  expect(toggle).toHaveFocus()
+  await fail(worker.dispatchId, 'Connection dropped')
+  expect(screen.getByRole('button', { name: 'Retry' })).toHaveFocus()
+})
+
+it("leaves focus on the toggle after a Dismiss, even when another dispatch's Retry fails later", async () => {
+  const { toggle, fail } = await twoAttemptsHeldOpen()
+  await fail(builder.dispatchId, 'Host busy')
+  const dismiss = screen.getByRole('button', { name: 'Dismiss' })
+  dismiss.focus()
+  fireEvent.click(dismiss)
+  await act(async () => {})
+  expect(screen.queryByText('Host busy')).toBeNull()
+  expect(toggle).toHaveFocus()
+  await fail(worker.dispatchId, 'Connection dropped')
+  expect(toggle).toHaveFocus()
+})
+
+type ListenerEntry = { type: string; listener: unknown; capture: boolean }
+const sameListener = (a: ListenerEntry) => (b: ListenerEntry) =>
+  a.type === b.type && a.listener === b.listener && a.capture === b.capture
+
+/** Records registrations on a target through call-through spies, so the target keeps its own
+ *  listener store. `live` replays the calls in order with the DOM's rules: one registration per
+ *  type, callback and capture flag (adding it again is a no-op), and a removal drops it.
+ *  `since` lists what is live now and was not in an earlier `live` snapshot, so listeners other
+ *  components hold for their whole lifetime stay out of the count. */
+function recordListeners(target: EventTarget, types: readonly string[]) {
+  const add = vi.spyOn(target, 'addEventListener')
+  const remove = vi.spyOn(target, 'removeEventListener')
+  const entry = ([type, listener, options]: readonly unknown[]): ListenerEntry | null =>
+    typeof type === 'string' && types.includes(type)
+      ? {
+          type,
+          listener,
+          capture:
+            typeof options === 'boolean'
+              ? options
+              : Boolean(
+                  options && typeof options === 'object' && 'capture' in options
+                    ? options.capture
+                    : false
+                )
+        }
+      : null
+  const live = (): ListenerEntry[] => {
+    const calls = [
+      ...add.mock.calls.map((args, i) => ({
+        added: true,
+        at: add.mock.invocationCallOrder[i],
+        args
+      })),
+      ...remove.mock.calls.map((args, i) => ({
+        added: false,
+        at: remove.mock.invocationCallOrder[i],
+        args
+      }))
+    ].sort((a, b) => a.at - b.at)
+    const registered: ListenerEntry[] = []
+    for (const call of calls) {
+      const next = entry(call.args)
+      const at = next ? registered.findIndex(sameListener(next)) : -1
+      if (next && call.added && at === -1) {
+        registered.push(next)
+      } else if (next && !call.added && at !== -1) {
+        registered.splice(at, 1)
+      }
+    }
+    return registered
+  }
+  return {
+    live,
+    added: () => add.mock.calls.filter((args) => entry(args) !== null).length,
+    since: (before: readonly ListenerEntry[]) =>
+      live().filter((current) => !before.some(sameListener(current))),
+    restore: () => {
+      add.mockRestore()
+      remove.mockRestore()
+    }
+  }
+}
+
+/** One row action under a host that outlives it, so its own unmount is tested apart from any
+ *  dock or frame teardown. */
+function ActionHost({ shown }: { shown: boolean }) {
+  return (
+    <TooltipProvider>
+      <div data-testid="action-host">
+        {shown ? <WorkerDockRowAction row={worker} pending={false} onAction={vi.fn()} /> : null}
+      </div>
+    </TooltipProvider>
+  )
+}
+
+it('removes the window release listeners of a held press when only its row action unmounts', () => {
+  const release = recordListeners(window, ['pointerup', 'pointercancel'])
+  try {
+    const view = render(<ActionHost shown />)
+    const before = release.live()
+    fireEvent.pointerDown(screen.getByRole('button', { name: STOP }), { button: 0, pointerId: 1 })
+    const held = release.since(before)
+    // Grouped by callback: the CI runner can deliver one press to the handler more than once,
+    // and each delivery registers its own release callback.
+    const callbacks = [...new Set(held.map((entry) => entry.listener))]
+    expect(callbacks.length).toBeGreaterThan(0)
+    for (const callback of callbacks) {
+      // Each release callback serves both types, in the capture phase.
+      expect(held.filter((entry) => entry.listener === callback)).toEqual([
+        { type: 'pointerup', listener: callback, capture: true },
+        { type: 'pointercancel', listener: callback, capture: true }
+      ])
+    }
+    // The action unmounts mid-press; its host stays mounted.
+    view.rerender(<ActionHost shown={false} />)
+    expect(screen.queryByRole('button', { name: STOP })).toBeNull()
+    expect(screen.getByTestId('action-host')).toBeInTheDocument()
+    expect(release.since(before)).toEqual([])
+  } finally {
+    release.restore()
+  }
+})
+
+it('arms a focus claim only for a pressed Retry, and a Dismiss leaves none', async () => {
+  const focus = recordListeners(document, ['focusin'])
+  try {
+    let before: ListenerEntry[] = []
+    const { toggle, rejectLate } = await retryHeldOpen(() => {
+      before = focus.live()
+    })
+    // Control: the Retry's attempt holds focus for its next line.
+    expect(focus.since(before)).toEqual([
+      { type: 'focusin', listener: expect.any(Function), capture: true }
+    ])
+    await rejectLate()
+    expect(focus.since(before)).toEqual([])
+    const dismiss = screen.getByRole('button', { name: 'Dismiss' })
+    dismiss.focus()
+    // Count registrations directly so a claim briefly armed by Dismiss before parent cleanup
+    // releases it would still fail.
+    const addsBeforeDismiss = focus.added()
+    fireEvent.click(dismiss)
+    await act(async () => {})
+    expect(screen.queryByText('Connection dropped')).toBeNull()
+    expect(toggle).toHaveFocus()
+    expect(focus.added()).toBe(addsBeforeDismiss)
+    expect(focus.since(before)).toEqual([])
+  } finally {
+    focus.restore()
+  }
+})
+
+it('leaves no focus claim when a focused final line leaves for another attempt', async () => {
+  const focus = recordListeners(document, ['focusin'])
+  try {
+    hoisted.rows = [worker, builder]
+    hoisted.rpc.mockImplementation(async (_target, method) => {
+      if (method !== 'orchestration.workerDockStop') {
+        return {}
+      }
+      throw new Error(stopCalls().length === 1 ? 'Connection dropped' : 'Host busy')
+    })
+    const dock = renderDock()
+    const before = focus.live()
+    fireEvent.click(screen.getByRole('button', { name: STOP }))
+    await screen.findByText('Connection dropped')
+    // The worker settles with its detail evicted, so its Retry ends as a final line.
+    hoisted.rows = [builder]
+    hoisted.identities = [
+      identity({ state: 'failed', settlement: 'settled:attempt-1' }),
+      identity({ id: builder.id, dispatchId: builder.dispatchId })
+    ]
+    dock.update()
+    const retry = screen.getByRole('button', { name: 'Retry' })
+    retry.focus()
+    fireEvent.click(retry)
+    expect(await screen.findByText('Already stopped')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Dismiss' })).toHaveFocus()
+    expect(focus.since(before)).toEqual([])
+    // Another Stop clears the focused final line, which nothing continues.
+    fireEvent.click(screen.getByRole('button', { name: STOP_BUILDER }))
+    await screen.findByText('Host busy')
+    expect(screen.getByRole('button', { expanded: true })).toHaveFocus()
+    expect(focus.since(before)).toEqual([])
+  } finally {
+    focus.restore()
+  }
+})
+
+it('keeps Retry-to-failure focus stable across React.StrictMode replay, and Dismiss still clears it', async () => {
+  const focus = recordListeners(document, ['focusin'])
+  try {
+    let before: ListenerEntry[] = []
+    const { toggle, rejectLate } = await retryHeldOpen(
+      () => {
+        before = focus.live()
+      },
+      { strict: true }
+    )
+    await rejectLate()
+    expect(screen.getByRole('button', { name: 'Retry' })).toHaveFocus()
+    expect(focus.since(before)).toEqual([])
+    const dismiss = screen.getByRole('button', { name: 'Dismiss' })
+    dismiss.focus()
+    const addsBeforeDismiss = focus.added()
+    fireEvent.click(dismiss)
+    await act(async () => {})
+    expect(screen.queryByText('Connection dropped')).toBeNull()
+    expect(toggle).toHaveFocus()
+    expect(focus.added()).toBe(addsBeforeDismiss)
+    expect(focus.since(before)).toEqual([])
+  } finally {
+    focus.restore()
+  }
+})
+
+it('keeps Retry-to-settled focus stable across React.StrictMode replay', async () => {
+  const focus = recordListeners(document, ['focusin'])
+  try {
+    let before: ListenerEntry[] = []
+    const { toggle, resolveLate } = await retryHeldOpen(
+      () => {
+        before = focus.live()
+      },
+      { strict: true }
+    )
+    await resolveLate()
+    expect(screen.queryByText('Connection dropped')).toBeNull()
+    expect(toggle).toHaveFocus()
+    expect(focus.since(before)).toEqual([])
+  } finally {
+    focus.restore()
+  }
+})
+
+it('keeps Retry-to-already-stopped focus stable across React.StrictMode replay', async () => {
+  const focus = recordListeners(document, ['focusin'])
+  try {
+    const dock = await failFirstStop({ strict: true })
+    const before = focus.live()
+    hoisted.rows = []
+    hoisted.identities = [identity({ state: 'failed', settlement: 'settled:attempt-1' })]
+    dock.update()
+    const retry = screen.getByRole('button', { name: 'Retry' })
+    retry.focus()
+    fireEvent.click(retry)
+    expect(await screen.findByText('Already stopped')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Dismiss' })).toHaveFocus()
+    expect(focus.since(before)).toEqual([])
+  } finally {
+    focus.restore()
   }
 })

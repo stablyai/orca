@@ -8,17 +8,22 @@ import {
 } from './terminal-webgl-auto-policy'
 import { safeFit, safeFitAndThen } from '../terminal-fit/pane-fit'
 import { setPaneFitWebglAttachHook } from '../terminal-fit/pane-fit-webgl-attach-signal'
+import { restoreReleasedPaneWebglCanvas } from './terminal-canvas-dpr-repair'
 import {
-  repairPaneWebglCanvasDprMismatch,
-  restoreReleasedPaneWebglCanvas
-} from './terminal-canvas-dpr-repair'
-import { recordPaneWebglContextLoss } from './pane-webgl-context-loss-policy'
+  observePaneWindowsWebglContextRestored,
+  recordPaneWebglContextLoss
+} from './pane-webgl-context-loss-policy'
 import { presentPaneViewport } from './pane-viewport-present'
 import { presentEmptiedCanvas } from './terminal-render-pause-release'
 import {
   releaseWebglCanvasBackingWhileHidden,
+  shrinkHiddenWebglAtlasTextures,
   stopReleasingWebglCanvasBacking
 } from './terminal-webgl-hidden-canvas-release'
+import {
+  canReleaseHiddenWorktreeWebglBacking,
+  subscribeHiddenWorktreeSurfaceReleasable
+} from './hidden-worktree-webgl-budget'
 
 import {
   getTerminalWebglAddonConstructor,
@@ -35,6 +40,9 @@ import {
 } from './terminal-webgl-atlas-memory-rebuild'
 import { requestAtlasChangeIntegrityCheck } from './terminal-webgl-atlas-change-hints'
 import { verifyPaneWebglAtlasIntegrity } from './terminal-webgl-atlas-integrity'
+import { detachHiddenDomRenderer } from './terminal-hidden-dom-renderer'
+
+export { primeTerminalWebglAddon }
 
 export const ENABLE_WEBGL_RENDERER = true
 let suggestedRendererType: 'dom' | undefined
@@ -127,14 +135,22 @@ export function disposeWebgl(
   cancelPendingWebglRefresh(pane)
   panesAwaitingWebglAddon.delete(pane)
   untrackTerminalWebglAtlasPane(pane)
-  if (!pane.webglAddon) {
+  const hadWebgl = Boolean(pane.webglAddon)
+  if (pane.webglAddon) {
+    releaseXtermWebglContext(pane.webglAddon)
+    try {
+      pane.webglAddon.dispose()
+    } catch {}
+    pane.webglAddon = null
+  }
+  if (pane.webglAttachmentDeferred) {
+    // Disposing WebGL falls xterm back to DomRenderer (793 CSS rules per hidden pane); detach while hidden.
+    detachHiddenDomRenderer(pane.terminal)
     return
   }
-  releaseXtermWebglContext(pane.webglAddon)
-  try {
-    pane.webglAddon.dispose()
-  } catch {}
-  pane.webglAddon = null
+  if (!hadWebgl) {
+    return
+  }
   if (options?.refreshDimensions) {
     // Refit after teardown because DOM/WebGL cell metrics differ; otherwise Linux scrollbars desync and reflow jitters.
     pane.pendingWebglRefreshRafId = requestAnimationFrame(() => {
@@ -150,14 +166,9 @@ export function disposeWebgl(
 }
 
 function getXtermWebglCanvas(webglAddon: WebglAddon): HTMLCanvasElement | undefined {
-  if (!('_renderer' in webglAddon)) {
-    return undefined
-  }
-  const renderer = webglAddon._renderer
-  if (typeof renderer !== 'object' || renderer === null || !('_canvas' in renderer)) {
-    return undefined
-  }
-  const canvas = renderer._canvas
+  const renderer = '_renderer' in webglAddon ? webglAddon._renderer : null
+  const canvas =
+    renderer && typeof renderer === 'object' && '_canvas' in renderer ? renderer._canvas : null
   return typeof HTMLCanvasElement !== 'undefined' && canvas instanceof HTMLCanvasElement
     ? canvas
     : undefined
@@ -225,6 +236,7 @@ export function attachWebglAfterFitIfMissing(pane: ManagedPaneInternal): void {
     !pane.webglAddon &&
     pane.gpuRenderingEnabled &&
     !pane.webglAttachmentDeferred &&
+    !pane.webglReparentReattachPending &&
     !pane.webglDisabledAfterContextLoss &&
     !pane.webglAttachFailedSinceRecovery &&
     shouldUseTerminalWebgl(pane)
@@ -233,13 +245,10 @@ export function attachWebglAfterFitIfMissing(pane: ManagedPaneInternal): void {
   }
 }
 
-setPaneFitWebglAttachHook((pane) => {
-  attachWebglAfterFitIfMissing(pane)
-  // A fit proves a live box, the first safe chance to repair canvas DPR after a hidden-time display change.
-  repairPaneWebglCanvasDprMismatch(pane)
-})
+setPaneFitWebglAttachHook(attachWebglAfterFitIfMissing)
 
 export function attachWebgl(pane: ManagedPaneInternal): void {
+  pane.webglReparentReattachPending = false
   if (
     !ENABLE_WEBGL_RENDERER ||
     !pane.gpuRenderingEnabled ||
@@ -295,11 +304,25 @@ export function attachWebgl(pane: ManagedPaneInternal): void {
     trackTerminalWebglAtlasPane(pane)
     const canvas = getXtermWebglCanvas(addon)
     if (canvas) {
-      // Why: panes of a hidden worktree surface keep their backing so switching worktrees never pays a reallocation.
+      observePaneWindowsWebglContextRestored(canvas, pane, addon, (target) =>
+        disposeWebgl(target, { refreshDimensions: true })
+      )
+      // Why: active and prewarmed hidden worktrees keep their backing; other hidden ones release GPU surfaces after 30s.
       releaseWebglCanvasBackingWhileHidden(
         canvas,
-        () => pane.container.closest('[data-worktree-surface-hidden]') === null,
-        (devicePixelSize) => restoreReleasedPaneWebglCanvas(pane, devicePixelSize)
+        () => {
+          const hiddenSurface = pane.container.closest('[data-worktree-surface-hidden]')
+          return hiddenSurface === null || canReleaseHiddenWorktreeWebglBacking(hiddenSurface)
+        },
+        (devicePixelSize) => restoreReleasedPaneWebglCanvas(pane, devicePixelSize),
+        () => shrinkHiddenWebglAtlasTextures(addon),
+        pane.terminal,
+        (onReleasable) => {
+          const hiddenSurface = pane.container.closest('[data-worktree-surface-hidden]')
+          return hiddenSurface
+            ? subscribeHiddenWorktreeSurfaceReleasable(hiddenSurface, onReleasable)
+            : null
+        }
       )
     }
     refreshTerminalAfterWebglAttach(pane)
@@ -311,6 +334,7 @@ export function attachWebgl(pane: ManagedPaneInternal): void {
     pane.webglAttachFailedSinceRecovery = true
     console.warn('[terminal] WebGL unavailable for pane', pane.id, '— using DOM renderer:', err)
     untrackTerminalWebglAtlasPane(pane)
+    releaseXtermWebglContext(webglAddon)
     try {
       webglAddon?.dispose()
     } catch {}

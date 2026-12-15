@@ -1,4 +1,5 @@
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { dirname, join } from 'node:path'
 import { getOrcaUserDataPath } from './codex-home-paths'
@@ -13,10 +14,9 @@ import type {
 
 let cachedRegistry: CodexPaneAccountRegistryFile | null = null
 let cachedRegistryIsAuthoritative = true
+let registryReadInFlight: Promise<void> | null = null
 
-function getRegistryPath(): string {
-  return join(getOrcaUserDataPath(), 'codex-pane-accounts.json')
-}
+const getRegistryPath = (): string => join(getOrcaUserDataPath(), 'codex-pane-accounts.json')
 
 // Return uncached null on read errors; treating unreadable state as empty would erase attribution.
 function readRegistryOrNull(): CodexPaneAccountRegistryFile | null {
@@ -33,6 +33,10 @@ function readRegistryOrNull(): CodexPaneAccountRegistryFile | null {
     cachedRegistry = parseRegistry(null)
     return cachedRegistry
   }
+  return cacheRegistryJson(rawRegistry)
+}
+
+function cacheRegistryJson(rawRegistry: string): CodexPaneAccountRegistryFile {
   // Cache salvaged/corrupt parse results; rereading unchanged bytes cannot recover more state.
   const parsedRegistry = parseRegistryJson(rawRegistry)
   cachedRegistryIsAuthoritative = isAuthoritativeRegistry(parsedRegistry)
@@ -167,51 +171,84 @@ const mutations = new CodexPaneAccountRegistryMutations({
   write: writeRegistry
 })
 
-export function recordCodexPaneAccount(ptyId: string, record: CodexPaneAccountRecord | null): void {
-  // Retain one-shot spawn attribution during read failures, then merge it into recovered state.
+export const recordCodexPaneAccount = (ptyId: string, record: CodexPaneAccountRecord | null) =>
   mutations.record(ptyId, record)
+export const forgetCodexPaneAccount = (ptyId: string) => recordCodexPaneAccount(ptyId, null)
+export const getCodexPaneAccount = (ptyId: string): CodexPaneAccountRecord | null =>
+  readRegistry().panes[ptyId] ?? null
+
+export function peekCodexPaneAccount(ptyId: string): CodexPaneAccountRecord | null {
+  const pending = mutations.getPendingRecord(ptyId)
+  if (pending !== undefined) {
+    return pending
+  }
+  if (!cachedRegistry) {
+    void (registryReadInFlight ??= warmRegistryAsync())
+  }
+  return cachedRegistry?.panes[ptyId] ?? null
 }
 
-export function forgetCodexPaneAccount(ptyId: string): void {
-  recordCodexPaneAccount(ptyId, null)
-}
-
-export function getCodexPaneAccount(ptyId: string): CodexPaneAccountRecord | null {
-  return readRegistry().panes[ptyId] ?? null
-}
-
-export function isCodexPaneHomeRouteProvenAwayFromSharedHome(
+export const isCodexPaneAccountsWarm = (): boolean => cachedRegistry !== null
+export const isCodexPaneHomeRouteProvenAwayFromSharedHome = (
   route: CodexPaneHomeRoute | undefined
-): boolean {
-  return route === 'real-home' || route === 'account-home' || route === 'wsl-home'
+): boolean => route === 'real-home' || route === 'account-home' || route === 'wsl-home'
+
+export async function warmCodexPaneAccounts(): Promise<void> {
+  if (!cachedRegistry) {
+    await (registryReadInFlight ??= warmRegistryAsync())
+  }
+  if (cachedRegistry && mutations.getPendingRegistry()) {
+    await mutations.flushAsync(getRegistryPath(), () => (cachedRegistryIsAuthoritative = true))
+  }
+}
+
+export async function readCodexPaneAccount(
+  ptyId: string
+): Promise<CodexPaneAccountRecord | undefined> {
+  if (!cachedRegistry && mutations.getPendingRecord(ptyId) === undefined) {
+    await (registryReadInFlight ??= warmRegistryAsync())
+  }
+  // A spawn or teardown may have changed attribution during the read.
+  const pending = mutations.getPendingRecord(ptyId)
+  return pending === undefined ? cachedRegistry?.panes[ptyId] : (pending ?? undefined)
+}
+
+function warmRegistryAsync(): Promise<void> {
+  const read = readFile(getRegistryPath(), 'utf-8')
+    .then(
+      (rawRegistry) => {
+        if (registryReadInFlight === read && !cachedRegistry) {
+          cacheRegistryJson(rawRegistry)
+        }
+      },
+      (error: unknown) => {
+        if (registryReadInFlight === read && !cachedRegistry && isDefinitiveAbsence(error)) {
+          cachedRegistry = parseRegistry(null)
+        }
+      }
+    )
+    .finally(() => {
+      if (registryReadInFlight === read) {
+        registryReadInFlight = null
+      }
+    })
+  return read
 }
 
 // Use actual spawn lanes for account-switch prompts; edited settings no longer describe retained panes.
 export function listRecordedCodexPaneLanes(ptyIds: readonly string[]): Record<string, string> {
-  const registry = readRegistryOrThrow()
-  const lanesByPtyId: Record<string, string> = {}
-  for (const ptyId of ptyIds) {
-    const record = registry.panes[ptyId]
-    if (record) {
-      lanesByPtyId[ptyId] = record.selectionKey
-    }
-  }
-  return lanesByPtyId
+  const { panes } = readRegistryOrThrow()
+  return Object.fromEntries(
+    ptyIds.flatMap((id) => (panes[id] ? [[id, panes[id].selectionKey]] : []))
+  )
 }
 
 /** Restart decisions require authoritative attribution, not an unavailable-file fallback. */
 export function listRecordedCodexPaneAccounts(
   ptyIds: readonly string[]
 ): ReadonlyMap<string, CodexPaneAccountRecord> {
-  const registry = readRegistryOrThrow()
-  const records = new Map<string, CodexPaneAccountRecord>()
-  for (const ptyId of ptyIds) {
-    const record = registry.panes[ptyId]
-    if (record) {
-      records.set(ptyId, record)
-    }
-  }
-  return records
+  const { panes } = readRegistryOrThrow()
+  return new Map(ptyIds.flatMap((id) => (panes[id] ? [[id, panes[id]] as const] : [])))
 }
 
 export function hasRecordedLegacySharedCodexPane(): boolean {
@@ -295,6 +332,7 @@ export const _internals = {
   resetCache: (): void => {
     cachedRegistry = null
     cachedRegistryIsAuthoritative = true
+    registryReadInFlight = null
     mutations.reset()
   }
 }

@@ -4,6 +4,7 @@ import type { RuntimePairingReach } from '../../../../../shared/remote-runtime/p
 import type { PendingOfferOptions, TokenDeviceEntry } from './device-entry'
 import { validGrants } from './device-registry-row-validation'
 import type { RuntimeDeviceGrant } from '../../callers/rpc-method-permission'
+import { hashPairingToken } from './device-token-hash'
 
 export function mintDeviceCredential(): { deviceId: string; token: string } {
   return { deviceId: randomUUID(), token: randomBytes(24).toString('hex') }
@@ -15,12 +16,15 @@ export function mintTokenDevice(
   scope: DeviceScope,
   pairingReach: RuntimePairingReach,
   grants: readonly RuntimeDeviceGrant[],
-  { offerTtlMs, createdByDeviceId }: PendingOfferOptions = {}
+  { offerTtlMs, createdByDeviceId, deviceId }: PendingOfferOptions = {}
 ): TokenDeviceEntry {
   const validatedGrants = validGrants(grants, scope)
   const pairedAt = Date.now()
+  const credential = mintDeviceCredential()
   return {
-    ...mintDeviceCredential(),
+    ...credential,
+    ...(deviceId ? { deviceId } : {}),
+    tokenHash: hashPairingToken(credential.token),
     name,
     scope,
     pairedAt,

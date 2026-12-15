@@ -8,12 +8,13 @@ import {
   ContextMenuRadioItem,
   ContextMenuTrigger
 } from '@/components/ui/context-menu'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   normalizeMarkdownDefaultViewMode,
   type MarkdownDefaultViewMode
 } from '../../../../../shared/editor/markdown/markdown-default-view-mode'
+import { appStoreActions } from '@/store/actions'
 
 type MarkdownDefaultViewContextMenuProps = {
   /** Switches the right-clicked tab through the normal toggle path (leaves Changes/plugin editors). */
@@ -28,10 +29,10 @@ export function MarkdownDefaultViewContextMenu({
 }: MarkdownDefaultViewContextMenuProps): React.JSX.Element {
   const t = useTranslate()
   useTranslation()
-  const defaultViewMode = useAppStore((s) =>
-    normalizeMarkdownDefaultViewMode(s.settings?.markdownDefaultViewMode)
+  const defaultViewMode = useAppStoreKey('settings', (settings) =>
+    normalizeMarkdownDefaultViewMode(settings?.markdownDefaultViewMode)
   )
-  const setMarkdownDefaultViewMode = useAppStore((s) => s.setMarkdownDefaultViewMode)
+  const setMarkdownDefaultViewMode = appStoreActions.setMarkdownDefaultViewMode
 
   return (
     <ContextMenu>

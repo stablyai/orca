@@ -20,9 +20,9 @@ import type {
   PrepareCodexSessionResume
 } from '../host-env/types'
 import type { StablePaneOwner } from '../pane/stable-owner'
-import type { ReplacedPaneOwner } from '../pane/replaced-pane-owner'
 import type { ResolvedPtyHost } from '../provider/registry'
 import type { PtySpawnCodexResumeDeps } from '../host-env/spawn-host-env'
+import type { PtyWindowHolderRegistry } from '../delivery/pty-window-holder'
 
 export type PtySpawnIpcArgs = {
   cols: number
@@ -67,6 +67,8 @@ export type PtySpawnIpcArgs = {
   wslPassiveRestore?: unknown
   // Validate untyped launch input through AgentLaunch.safeParse.
   agentLaunch?: unknown
+  // Options `command` applies; read through readLaunchSessionOptions.
+  launchSessionOptions?: unknown
   // Main validates renderer telemetry; retain unknown input types at the IPC boundary.
   telemetry?: {
     agent_kind?: unknown
@@ -93,8 +95,8 @@ export type AdoptStablePaneArgs = {
   renderer?: boolean
   signal?: AbortSignal
   spawnFresh?: (operation: PaneSpawnOperation) => Promise<PtySpawnResult>
-  /** See StablePaneSpawnContext; adoption holds the pane's reservation through its fresh launch. */
-  keepAbsentBinding?: (dead: ReplacedPaneOwner) => void
+  /** See StablePaneSpawnContext; the kept binding rides on the fresh operation, and adoption retires it if no spawn takes it. */
+  keepAbsentBinding?: boolean
   attachOnlyView?: true
 }
 
@@ -109,6 +111,7 @@ export type AdoptStablePaneResult = {
 export type PtySpawnIpcDeps = PtySpawnCodexResumeDeps & {
   runtime?: OrcaRuntimeService
   store?: Store
+  ptyWindowHolders?: PtyWindowHolderRegistry
   getSettings?: () => GlobalSettings
   getSelectedCodexHomePath?: GetSelectedCodexHomePath
   prepareClaudeAuth?: PrepareClaudeAuth
@@ -135,5 +138,5 @@ export type PtySpawnIpcDeps = PtySpawnCodexResumeDeps & {
   trustedTerminalHandleEnv: Set<string>
   sendPtySpawnedToRenderer: (id: string) => void
   syncPtyBackgroundedDelivery: (id: string, caller: string) => void
-  stopReplacedPty: (id: string) => Promise<void>
+  stopReplacedPty: (id: string, options?: { resumesAgent?: boolean }) => Promise<void>
 }

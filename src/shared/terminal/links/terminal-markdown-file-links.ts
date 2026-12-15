@@ -1,7 +1,7 @@
 import { isWindowsAbsolutePathLike } from '../../file-access/cross-platform-path'
 import { routeNativeChatHref } from '../../native-chat/file-access/native-chat-href-routing'
 import { parseExplicitFileLinkTarget } from '../../file-links/explicit-file-link-target'
-import { detectTerminalFileUriLinks } from './terminal-file-uri-link'
+import { parseTerminalFileUriDestination } from './terminal-file-uri-link'
 import type { ParsedTerminalFileLink } from './terminal-links'
 
 const MAX_DESTINATION_LENGTH = 2048
@@ -88,19 +88,11 @@ function unescapeMarkdownDestination(destination: string): string {
   return destination.replace(MARKDOWN_ESCAPE, '$1')
 }
 
-function toMarkdownFileLink(
-  text: string,
-  destination: MarkdownDestination
-): ParsedTerminalFileLink | null {
-  const displayText = text.slice(destination.start, destination.end)
-  const href = unescapeMarkdownDestination(displayText)
+export function parseTerminalMarkdownFileHref(
+  href: string
+): Pick<ParsedTerminalFileLink, 'pathText' | 'line' | 'column'> | null {
   if (/^file:/i.test(href)) {
-    const link = detectTerminalFileUriLinks(href).find(
-      (candidate) => candidate.startIndex === 0 && candidate.endIndex === href.length
-    )
-    return link
-      ? { ...link, startIndex: destination.start, endIndex: destination.end, displayText }
-      : null
+    return parseTerminalFileUriDestination(href)
   }
   const route = routeNativeChatHref(href)
   if (route.kind !== 'file') {
@@ -113,6 +105,21 @@ function toMarkdownFileLink(
   return {
     ...target,
     line: target.line ?? route.line,
+    column: target.column ?? route.column
+  }
+}
+
+function toMarkdownFileLink(
+  text: string,
+  destination: MarkdownDestination
+): ParsedTerminalFileLink | null {
+  const displayText = text.slice(destination.start, destination.end)
+  const target = parseTerminalMarkdownFileHref(unescapeMarkdownDestination(displayText))
+  if (!target) {
+    return null
+  }
+  return {
+    ...target,
     startIndex: destination.start,
     endIndex: destination.end,
     displayText

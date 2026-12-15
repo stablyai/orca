@@ -1,10 +1,6 @@
 import { readFileSync, realpathSync, statSync } from 'node:fs'
-import {
-  registerHooks,
-  setSourceMapsSupport,
-  type LoadHookSync,
-  type ResolveHookSync
-} from 'node:module'
+import * as nodeModule from 'node:module'
+import type { LoadHookSync, ResolveHookSync } from 'node:module'
 import { relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isPluginWorkerSourcePath } from '../../../../shared/plugins/frames/plugin-frame-source-modules'
@@ -118,8 +114,54 @@ function realpathOrSelf(path: string): string {
   }
 }
 
+type BunPluginApi = {
+  plugin(definition: {
+    name: string
+    setup(build: {
+      onResolve(options: { filter: RegExp }, callback: (args: { path: string }) => unknown): void
+      onLoad(options: { filter: RegExp }, callback: (args: { path: string }) => unknown): void
+    }): void
+  }): void
+}
+
+function getBunPluginApi(): BunPluginApi | null {
+  const globalBun = 'Bun' in globalThis ? globalThis.Bun : undefined
+  if (typeof globalBun === 'object' && globalBun !== null && 'plugin' in globalBun) {
+    const pluginFn = globalBun.plugin
+    if (typeof pluginFn === 'function') {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Verified globalThis.Bun.plugin is a function at runtime.
+      return globalBun as unknown as BunPluginApi
+    }
+  }
+  return null
+}
+
 /** Installs the hooks for this host process's one plugin; stack traces map back to `.ts` lines. */
 export function registerPluginWorkerSourceHooks(pluginRoot: string): void {
-  setSourceMapsSupport(true)
-  registerHooks(createPluginWorkerSourceHooks(pluginRoot))
+  if (typeof nodeModule.setSourceMapsSupport === 'function') {
+    nodeModule.setSourceMapsSupport(true)
+  }
+  if (typeof nodeModule.registerHooks === 'function') {
+    nodeModule.registerHooks(createPluginWorkerSourceHooks(pluginRoot))
+    return
+  }
+  const bunApi = getBunPluginApi()
+  if (!bunApi) {
+    return
+  }
+  bunApi.plugin({
+    name: 'orca-plugin-worker-source-hooks',
+    setup(build) {
+      build.onResolve({ filter: /^orca(\/|$)/ }, (args) => {
+        throw new Error(pluginWorkerOrcaImportMessage(args.path))
+      })
+      build.onLoad({ filter: /\.tsx$/ }, (args) => {
+        const error: NodeJS.ErrnoException = new Error(
+          `Unknown file extension ".tsx" for ${args.path}`
+        )
+        error.code = 'ERR_UNKNOWN_FILE_EXTENSION'
+        throw error
+      })
+    }
+  })
 }

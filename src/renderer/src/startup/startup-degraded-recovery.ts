@@ -13,6 +13,7 @@ import {
 import { refreshTerminalProviderSnapshotCapabilities } from '../components/terminal/provider-snapshots/terminal-provider-snapshot-capability'
 import { collectTerminalProviderSnapshotPtyIds } from '../components/terminal/provider-snapshots/terminal-provider-snapshot-pty-inventory'
 import { probeTerminalProviderGoneSessions } from '../components/terminal/provider-snapshots/terminal-provider-gone-sessions'
+import { relaunchFromStartupNotice } from './startup-relaunch'
 
 type DegradedStartupRecoveryArgs = {
   error: unknown
@@ -49,9 +50,7 @@ function announceDegradedStartup(): void {
     dismissible: true,
     action: {
       label: translate('auto.App.caea5b51b9', 'Restart now'),
-      onClick: () => {
-        void window.api.app.relaunch()
-      }
+      onClick: relaunchFromStartupNotice
     }
   })
 }
@@ -81,7 +80,7 @@ export async function recoverFromDegradedStartup(args: DegradedStartupRecoveryAr
   // Apply defaults only if ui.get never hydrated or debounced writes clobber ui.json (#1158).
   const fallbackUI = getStartupErrorFallbackUI(uiHydrated)
   if (fallbackUI) {
-    hydratePersistedUI(fallbackUI, 'startup')
+    hydratePersistedUI(fallbackUI, 'startup-fallback')
   }
   const hostUnreachable = await isWebHostUnreachableAtStartup(error)
   if (isCancelled()) {

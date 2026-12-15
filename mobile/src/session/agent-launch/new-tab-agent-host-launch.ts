@@ -3,7 +3,7 @@ import type { MobileSessionTab } from '../tabs/mobile-session-tabs'
 import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
 import { AGENT_LAUNCH_PLACEMENT_RUNTIME_CAPABILITY } from '../../../../src/shared/agent-launch/contracts/agent-launch-runtime-capability'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { triggerError, triggerSuccess } from '../../platform/haptics/haptics'
+import { triggerError } from '../../platform/haptics/haptics'
 import { launchAgentInExistingWorkspace } from './mobile-existing-agent-launch'
 import { reserveMobileAgentLaunch } from './mobile-agent-launch-reservation'
 import { randomV4Uuid } from '../../platform/random-v4-uuid'
@@ -25,6 +25,7 @@ export const NOTES_UNCONFIRMED_MESSAGE =
 
 export type NewTabAgentLaunchOptions = MobileQuickCommandLaunch['options'] & {
   onPromptSent?: () => void
+  terminalView?: boolean
 }
 
 // Shell commands and unsent drafts require plain terminals rather than agent.launch.
@@ -69,7 +70,10 @@ export async function launchNewTabAgentThroughHost(args: {
     ? hostTabIdOf(args.getSessionTabs(), args.activeSessionTabId)
     : undefined
   // Arm selection before requesting: tabs publish before prompt delivery settles, and later user picks must win.
-  pendingSelectionRef.current = launchedSelection(args.lock, reservation, null)
+  pendingSelectionRef.current = {
+    ...launchedSelection(args.lock, reservation, null),
+    terminalView: options?.terminalView
+  }
   const launched = await launchAgentInExistingWorkspace({
     client: args.client,
     hostCapabilities: args.hostCapabilities,
@@ -146,7 +150,6 @@ export async function launchNewTabAgentThroughHost(args: {
       2400
     )
   } else if (launched.promptDelivered && options?.initialPrompt) {
-    triggerSuccess()
     showToast(
       options.successToast ?? translate('session.newTabAgentHostLaunch.notesSent', 'Notes sent')
     )

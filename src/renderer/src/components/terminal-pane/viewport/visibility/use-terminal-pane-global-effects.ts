@@ -9,7 +9,7 @@ import { useEffect, useRef } from 'react'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
 import type { IDisposable } from '@xterm/xterm'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTerminalScrollVisibilityMemory } from './use-terminal-scroll-visibility-memory'
 import { useTerminalContainerFitSync } from '../use-terminal-container-fit-sync'
 import {
@@ -18,6 +18,10 @@ import {
   type TerminalHiddenReason
 } from './terminal-visibility-resume'
 import { useTerminalWindowWakeRecovery } from './use-terminal-window-wake-recovery'
+import {
+  forgetHiddenWorktreeSurface,
+  noteWorktreeSurfaceVisibility
+} from '@/lib/pane-manager/terminal-rendering/hidden-worktree-webgl-budget'
 import { activePaneIsCoveredByNativeChat } from '../../chat/native-chat-covered-pane'
 
 type UseTerminalPaneGlobalEffectsArgs = {
@@ -69,8 +73,8 @@ export function useTerminalPaneGlobalEffects({
   const warmedWhileHiddenRef = useRef(false)
   const rendererVisible = isVisible && isWorktreeActive
   // Watch leaf → PTY rebinds even without activity/visibility changes so main grants the live PTY its interactive reserve.
-  const activeLeafPtyId = useAppStore((state) => {
-    const layout = state.terminalLayoutsByTabId[tabId]
+  const activeLeafPtyId = useAppStoreKey('terminalLayoutsByTabId', (terminalLayoutsByTabId) => {
+    const layout = terminalLayoutsByTabId[tabId]
     const activeLeafId = layout?.activeLeafId
     return activeLeafId ? (layout.ptyIdsByLeafId?.[activeLeafId] ?? null) : null
   })
@@ -94,9 +98,7 @@ export function useTerminalPaneGlobalEffects({
   })
   useTerminalWindowWakeRecovery({
     isVisible: rendererVisible,
-    isChatViewMode,
     managerRef,
-    isActiveRef,
     isVisibleRef,
     panePtyBindingsRef
   })
@@ -118,8 +120,10 @@ export function useTerminalPaneGlobalEffects({
       warmedWhileHiddenRef.current = false
     }
     manager.setAtlasRecoveryVisible?.(rendererVisible)
-    // Why: hidden-worktree panes keep their WebGL backing; tab-hidden ones may release it (pane-webgl-renderer).
-    containerRef.current?.toggleAttribute('data-worktree-surface-hidden', !isWorktreeActive)
+    // Why: active and hover/neighbor-prewarmed worktrees stay warm; other hidden ones release GPU backing after 30s.
+    const container = containerRef.current
+    container?.toggleAttribute('data-worktree-surface-hidden', !isWorktreeActive)
+    noteWorktreeSurfaceVisibility(container, isWorktreeActive || warmRendererWhileHidden)
     const wasVisible = wasVisibleRef.current
     const wasWorktreeActive = wasWorktreeActiveRef.current
     isActiveRef.current = isActive
@@ -184,6 +188,11 @@ export function useTerminalPaneGlobalEffects({
 
     wasVisibleRef.current = false
     wasWorktreeActiveRef.current = isWorktreeActive
+    return () => {
+      if (container && !container.isConnected) {
+        forgetHiddenWorktreeSurface(container)
+      }
+    }
   }, [
     isActive,
     isChatViewMode,

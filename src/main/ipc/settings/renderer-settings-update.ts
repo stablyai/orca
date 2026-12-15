@@ -21,14 +21,17 @@ export function sanitizeRendererSettingsUpdate(
   delete sanitizedArgs.pluginConsents
   delete sanitizedArgs.disabledPlugins
   delete sanitizedArgs.pluginExternalHostGrants
+  // Main-owned: frozen rollout cohorts and one-shot stamps are written only on load.
+  delete sanitizedArgs.floatingWorkspaceInSettings
+  delete sanitizedArgs.floatingTerminalDefaultedForAllUsers
+  delete sanitizedArgs.worktreeCardStyleInSettings
+  delete sanitizedArgs.workspaceBoardAvailable
+  delete sanitizedArgs.orcaChatHistoryNoticeEligible
+  delete sanitizedArgs.agentCliAutoUpdatePromptSeen
   // Only KeybindingService may change it, so live shortcut defaults never drift from the saved choice.
   delete sanitizedArgs.searchShortcutOptIn
-  // Only main's assignment writes this; other telemetry fields keep their existing handling.
-  if (sanitizedArgs.telemetry && 'browserExtensionsBanner' in sanitizedArgs.telemetry) {
-    const { browserExtensionsBanner: _mainOwned, ...telemetry } = sanitizedArgs.telemetry
-    void _mainOwned
-    sanitizedArgs.telemetry = telemetry
-  }
+  // Telemetry identity, consent, and cohorts are main-owned.
+  delete sanitizedArgs.telemetry
   if (
     'browserPasswordsFillRequiresReauth' in sanitizedArgs &&
     typeof sanitizedArgs.browserPasswordsFillRequiresReauth !== 'boolean'

@@ -40,6 +40,8 @@ export class ChildStdioMcpTransport implements Transport {
     })
     this.child.stdout.on('error', (error) => this.onerror?.(error))
     this.child.stdin.on('error', (error) => this.onerror?.(error))
+    // A child that ends its stdout can't reply any more, even if it keeps running.
+    this.child.stdout.once('end', () => void this.close())
     this.child.once('close', () => void this.close())
   }
 
@@ -49,11 +51,13 @@ export class ChildStdioMcpTransport implements Transport {
         reject(new Error('The server’s process has ended.'))
         return
       }
-      if (this.child.stdin.write(serializeMessage(message))) {
-        resolve()
-      } else {
-        this.child.stdin.once('drain', resolve)
-      }
+      this.child.stdin.write(serializeMessage(message), (error) => {
+        if (error) {
+          reject(error)
+        } else {
+          resolve()
+        }
+      })
     })
   }
 

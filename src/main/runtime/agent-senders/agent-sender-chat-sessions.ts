@@ -3,14 +3,11 @@ import '../../../shared/orchestration/workers/structured-worker-handle'
 import '../../../shared/workspace-layout/stable-pane-id'
 import '../../../shared/orchestration/workers/worker-terminal-host-scope'
 import 'zod'
-import {
-  structuredAgentSessionPaneKey,
-  structuredAgentSessionTabId
-} from '../../../shared/agent-session/view/structured-agent-session-projection'
 import type { AgentSessionRecordReader } from '../orchestration/addressing/session-lineage/structured-session-lineage'
 import { createCanonicalSessionResolver } from '../orchestration/addressing/session-lineage/structured-session-lineage'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import type { AgentSenderAssociation } from '../../../shared/orchestration/mailbox/agent-sender-associations'
+import { chatPaneKey } from '../../../shared/agent-session/view/structured-agent-session-projection'
 
 /** Chats with an open tab. Without a recorded tab table the store still knows the workspace's
  *  saved chat tabs, so closed history never counts as open; a reader that can't say counts all. */
@@ -54,27 +51,36 @@ export function readAgentSenderSessions(
   const ids =
     senderCandidates(records, visible) ?? (records?.listRecords() ?? []).map((r) => r.sessionId)
   const resolve = createCanonicalSessionResolver(records)
-  return [...ids].flatMap((sessionId) => {
+  const associations: AgentSenderAssociation[] = []
+  const destinationCache = new Map<string, { paneKey: string; worktreeId: string } | null>()
+  for (const sessionId of ids) {
     if (work) {
       work.chatRecords++
     }
     const destinationId = resolve(sessionId)
-    const destination = records?.getRecord(destinationId)
-    return !destination ||
-      // Local chats, WSL ones included, as the sidebar shows them.
-      destination.location.executionHostId !== LOCAL_EXECUTION_HOST_ID ||
-      (visible && !visible.has(destinationId))
-      ? []
-      : [
-          {
-            identity: `orca_session_id:${sessionId}`,
-            paneKey: structuredAgentSessionPaneKey(
-              structuredAgentSessionTabId(destinationId),
-              destinationId
-            ),
-            worktreeId: destination.location.workspaceId,
-            sessionId: destinationId
-          }
-        ]
-  })
+    let resolved = destinationCache.get(destinationId)
+    if (resolved === undefined) {
+      const destination = records?.getRecord(destinationId)
+      resolved =
+        !destination ||
+        // Local chats, WSL ones included, as the sidebar shows them.
+        destination.location.executionHostId !== LOCAL_EXECUTION_HOST_ID ||
+        (visible && !visible.has(destinationId))
+          ? null
+          : {
+              paneKey: chatPaneKey(destinationId),
+              worktreeId: destination.location.workspaceId
+            }
+      destinationCache.set(destinationId, resolved)
+    }
+    if (resolved) {
+      associations.push({
+        identity: `orca_session_id:${sessionId}`,
+        paneKey: resolved.paneKey,
+        worktreeId: resolved.worktreeId,
+        sessionId: destinationId
+      })
+    }
+  }
+  return associations
 }

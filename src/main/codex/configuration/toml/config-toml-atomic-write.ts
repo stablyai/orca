@@ -9,11 +9,13 @@ import {
   writeFileSync
 } from 'node:fs'
 import { dirname, join } from 'node:path'
-import '../../../filesystem/atomic-file-publication'
+import { publishFileWithoutOverwrite } from '../../../filesystem/atomic-file-publication'
 import { resolvesIntoWslShare } from '../../../wsl/filesystem/wsl-share-path-resolution'
 import { renameFileWithWindowsRetry } from '../../../../shared/file-write/windows-retry-file-operations'
 import { stageRollingFileBackup } from '../../../filesystem/rolling-file-backup'
 import { assertGuardedFileCurrent } from '../../../filesystem/concurrent-file-edit-guard'
+import { isHardLinkUnsupported } from '../../../filesystem/hard-link-unsupported-error'
+import { isPermissionError } from '../../../filesystem/permission-errors'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import {
   observeFilePublication,
@@ -42,11 +44,17 @@ export function writeTomlConfigAtomically(
   configPath: string,
   contents: string,
   computedFrom: string | null,
-  options: { backup: boolean; refuseWslTarget?: boolean } = { backup: true }
+  options: { backup: boolean; refuseWslTarget?: boolean; isCurrent?: () => boolean } = {
+    backup: true
+  }
 ): boolean {
-  const writePath = resolveTomlWritePath(configPath)
+  const resolveCurrentWritePath = (): string => resolveTomlWritePath(configPath)
+  const writePath = resolveCurrentWritePath()
+  const isTargetPermitted = (targetPath: string): boolean =>
+    !(options.refuseWslTarget && resolvesIntoWslShare(targetPath)) &&
+    (!options.isCurrent || options.isCurrent())
   // The path can become a link into a WSL guest after the caller checked it; the caller retries.
-  if (options.refuseWslTarget && resolvesIntoWslShare(writePath)) {
+  if (!isTargetPermitted(writePath)) {
     return false
   }
   const directory = dirname(writePath)
@@ -60,6 +68,18 @@ export function writeTomlConfigAtomically(
     })
     // Checked before every rename attempt, so only the re-read is left between check and rename.
     const stillCurrent = (): boolean => {
+      let currentWritePath: string
+      try {
+        currentWritePath = resolveCurrentWritePath()
+      } catch (error) {
+        if (isDefinitiveAbsence(error)) {
+          return false
+        }
+        throw error
+      }
+      if (currentWritePath !== writePath || !isTargetPermitted(currentWritePath)) {
+        return false
+      }
       assertGuardedFileCurrent(writePath)
       return readRawTomlConfig(writePath) === computedFrom
     }
@@ -83,14 +103,30 @@ export function writeTomlConfigAtomically(
       }
       backup.commit()
     }
-    if (!renameFileWithWindowsRetry(temporaryPath, writePath, stillCurrent)) {
-      return false
+    if (computedFrom === null) {
+      // Publish a fresh config without replacing a file created after the check.
+      try {
+        if (!publishFileWithoutOverwrite(temporaryPath, writePath, { repairWindowsAcl: false })) {
+          return false
+        }
+        observeFilePublication(writePath, contents)
+        return true
+      } catch (error) {
+        const sharingViolation =
+          process.platform === 'win32' && (error as NodeJS.ErrnoException).code === 'EBUSY'
+        if (!isHardLinkUnsupported(error) && !isPermissionError(error) && !sharingViolation) {
+          throw error
+        }
+        // Keep the rename retry for unavailable links and Windows sharing violations.
+      }
     }
-    observeFilePublication(writePath, contents)
-    renamed = true
-    return true
+    renamed = renameFileWithWindowsRetry(temporaryPath, writePath, stillCurrent)
+    if (renamed) {
+      observeFilePublication(writePath, contents)
+    }
+    return renamed
   } finally {
-    if (!renamed && existsSync(temporaryPath)) {
+    if (!renamed) {
       try {
         unlinkSync(temporaryPath)
       } catch {

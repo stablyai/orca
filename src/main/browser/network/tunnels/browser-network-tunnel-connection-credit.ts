@@ -53,6 +53,10 @@ export class BrowserNetworkTunnelConnectionCredit {
   private receiveGrowthBytes: number
   private readonly growthByStream = new Map<number, StreamGrowth>()
   private readonly window: { sendBytes: number; receiveBytes: number } | null
+  private readonly receiveWindowLimit: number
+  // Received bytes left unacknowledged for good, so the peer's credit (fixed by the protocol at the
+  // full window) leaves it at most the receive limit in flight.
+  private readonly withheldBytes: number
 
   constructor(
     flowControl: BrowserNetworkTunnelFlowControl,
@@ -67,9 +71,15 @@ export class BrowserNetworkTunnelConnectionCredit {
         : { sendBytes: window.toClientBytes, receiveBytes: window.toSessionBytes }
     this.sendCredit = this.window?.sendBytes ?? Number.POSITIVE_INFINITY
     this.receiveCredit = this.window?.receiveBytes ?? Number.POSITIVE_INFINITY
+    const receiveLimit = Math.min(
+      this.window?.receiveBytes ?? 0,
+      flowControl.receiveConnectionLimitBytes ?? Number.POSITIVE_INFINITY
+    )
+    this.withheldBytes = this.window ? this.window.receiveBytes - receiveLimit : 0
     // Batch acknowledgements without ever holding back enough credit to stall the sender.
-    this.acknowledgeThreshold = this.window ? Math.ceil(this.window.receiveBytes / 16) : 0
+    this.acknowledgeThreshold = this.window ? Math.ceil(receiveLimit / 16) : 0
     this.receiveGrowthBytes = this.window?.receiveBytes ?? 0
+    this.receiveWindowLimit = flowControl.receiveWindowLimitBytes ?? Number.POSITIVE_INFINITY
   }
 
   /**
@@ -98,7 +108,8 @@ export class BrowserNetworkTunnelConnectionCredit {
       stream.receiveWindowBytes -= shrink
       return -shrink
     }
-    const wanted = Math.min(consumedBytes, stream.windowBytes - stream.receiveWindowBytes)
+    const ceiling = Math.min(stream.windowBytes, this.receiveWindowLimit)
+    const wanted = Math.max(0, Math.min(consumedBytes, ceiling - stream.receiveWindowBytes))
     if (wanted > this.receiveGrowthBytes) {
       this.releaseIdleGrowth(stream.id)
     }
@@ -177,11 +188,11 @@ export class BrowserNetworkTunnelConnectionCredit {
     }
     this.receiveCredit -= charged
     this.unacknowledgedBytes += charged
-    if (this.unacknowledgedBytes < this.acknowledgeThreshold) {
+    const acknowledged = this.unacknowledgedBytes - this.withheldBytes
+    if (acknowledged < this.acknowledgeThreshold) {
       return 0
     }
-    const acknowledged = this.unacknowledgedBytes
-    this.unacknowledgedBytes = 0
+    this.unacknowledgedBytes = this.withheldBytes
     this.receiveCredit += acknowledged
     return acknowledged
   }

@@ -3,6 +3,7 @@ import {
   type LinkPreviewRequest,
   type LinkPreviewResult
 } from '../../shared/browser/link-preview'
+import { readNetworkProxySettings } from '../browser/network/execution-routes/browser-network-proxy-settings-source'
 import { fetchLinkPreviewResource } from './link-preview-page-fetch'
 import { decodeHtmlBody, readLinkPreviewMetadata } from './link-preview-page-metadata'
 
@@ -29,6 +30,13 @@ const UNAVAILABLE: LinkPreviewResult = { kind: 'unavailable' }
 type CacheEntry = { promise: Promise<LinkPreviewResult>; expiresAt: number; bytes: number }
 const cache = new Map<string, CacheEntry>()
 let cacheBytes = 0
+let lastProxyUrl = ''
+let lastProxyBypass = ''
+
+function clearCache(): void {
+  cache.clear()
+  cacheBytes = 0
+}
 
 function removeCacheEntry(key: string): void {
   cacheBytes -= cache.get(key)?.bytes ?? 0
@@ -50,6 +58,14 @@ export function getLinkPreview(request: LinkPreviewRequest): Promise<LinkPreview
   const key = cacheKey(request.url)
   if (!key) {
     return Promise.resolve(UNAVAILABLE)
+  }
+  const proxySettings = readNetworkProxySettings()
+  const proxyUrl = proxySettings?.httpProxyUrl ?? ''
+  const proxyBypass = proxySettings?.httpProxyBypassRules ?? ''
+  if (proxyUrl !== lastProxyUrl || proxyBypass !== lastProxyBypass) {
+    lastProxyUrl = proxyUrl
+    lastProxyBypass = proxyBypass
+    clearCache()
   }
   const now = Date.now()
   const cached = cache.get(key)

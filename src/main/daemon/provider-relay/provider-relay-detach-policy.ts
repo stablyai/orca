@@ -5,6 +5,7 @@ import type {
 import { jsonObject, jsonProperty } from '../../../shared/json-stream/json-value-property'
 
 const MAX_MARKERS = 32
+const MAX_FORGETTABLE = 256
 const MAX_NAME_CHARS = 128
 const MAX_PATH_DEPTH = 8
 const MAX_KEY_PARTS = 4
@@ -117,10 +118,9 @@ export function readProviderRelayDetachPolicy(value: unknown): ProviderRelayDeta
   const { idleStopMs } = policy
   const markers = Array.isArray(policy.markers) ? policy.markers.map(readMarker) : null
   const open = readOpen(policy.open)
-  const { workRequests, quiet, startApprovals } = policy
-  const names = (value: unknown): value is string[] | undefined =>
-    value === undefined ||
-    (Array.isArray(value) && value.length <= MAX_MARKERS && value.every(isName))
+  const { workRequests, quiet, startApprovals, forgettable } = policy
+  const names = (value: unknown, max = MAX_MARKERS): value is string[] | undefined =>
+    value === undefined || (Array.isArray(value) && value.length <= max && value.every(isName))
   if (
     !(idleStopMs === null || (typeof idleStopMs === 'number' && idleStopMs > 0)) ||
     !markers ||
@@ -129,7 +129,8 @@ export function readProviderRelayDetachPolicy(value: unknown): ProviderRelayDeta
     open === null ||
     !names(workRequests) ||
     !names(quiet) ||
-    !names(startApprovals)
+    !names(startApprovals) ||
+    !names(forgettable, MAX_FORGETTABLE)
   ) {
     return null
   }
@@ -139,6 +140,7 @@ export function readProviderRelayDetachPolicy(value: unknown): ProviderRelayDeta
     ...(workRequests ? { workRequests } : {}),
     ...(quiet ? { quiet } : {}),
     ...(startApprovals ? { startApprovals } : {}),
+    ...(forgettable ? { forgettable } : {}),
     ...(open ? { open } : {})
   }
 }

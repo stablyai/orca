@@ -11,6 +11,8 @@ import type {
 } from '../../shared/connectors/connector-cloud-contract'
 import { tuiAgentDisplayName } from '../../shared/agent-launch/catalog/tui-agent-display-names'
 import { refused, type Delivery } from './external-conversation-types'
+import type { AgentJournalSubmission } from '../../shared/agent-session/journal/agent-session-journal-types'
+import { queuedHandOffOutcome } from '../native-chat/agent-session-journal/projection/journal-dispatch-settlement'
 import type { JournalSqlReads } from '../native-chat/agent-session-journal/journal-sql-reads'
 import {
   personStopTookBack,
@@ -33,6 +35,7 @@ const CATEGORY_OF: Partial<Record<AgentSessionFailureKind, ConnectorFailureCateg
 
 type StopReadingChat = {
   journalReads(sessionId: string): Promise<Pick<JournalSqlReads, 'latestStop'>>
+  deps?: { store?: { getConversation(sessionId: string): { provider?: string } | null } }
 }
 
 /** The chat's latest saved Stop; unreadable reads as none, so the send keeps its failure. */
@@ -43,6 +46,19 @@ export async function savedStop(chat: StopReadingChat, sessionId: string): Promi
     console.warn('[connectors] could not read the chat’s latest Stop', error)
     return null
   }
+}
+
+/** A rejected send's recovered end, failed with why; none while its card waits in the queue
+ *  again, whose own run answers its rows. A person's Stop already told its rows when it took the
+ *  send back (journal-connector-stop-withdrawal). */
+export function rejectedSendVerdict(
+  send: AgentJournalSubmission,
+  rejectionOf: (send: AgentJournalSubmission) => { failure?: ConnectorFailure }
+): { outcome: 'failed'; failure?: ConnectorFailure } | null {
+  const queued =
+    send.keptAsQueuedMessageId !== undefined ||
+    (send.queuedMessageId !== undefined && queuedHandOffOutcome(send) === 'waiting')
+  return queued ? null : { outcome: 'failed', ...rejectionOf(send) }
 }
 
 export function connectorFailure(
@@ -73,5 +89,6 @@ export async function rejectedSendRefusal(
     }
   }
   const fact = readAgentSessionFailureFact(send?.rejection)
-  return refused('agent_not_reachable', fact && connectorFailure(fact, link.agent))
+  const agent = chat.deps?.store?.getConversation(link.sessionId)?.provider ?? link.agent
+  return refused('agent_not_reachable', fact && connectorFailure(fact, agent))
 }

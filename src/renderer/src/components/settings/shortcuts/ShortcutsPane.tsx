@@ -1,8 +1,8 @@
-import { shallow } from 'zustand/shallow'
+import { shallow } from '@/store/shallow'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import React, { useMemo, useState } from 'react'
+import React, { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { KeybindingsFileActions } from './KeybindingsFileActions'
 import { SettingsSubsectionHeader } from '../form-controls/SettingsFormControls'
 import { ShortcutFilterRail } from './ShortcutFilterRail'
@@ -17,16 +17,24 @@ import { buildShortcutRowVisibility } from './shortcut-row-visibility'
 import { KeybindingFileDiagnostics } from './KeybindingFileDiagnostics'
 import { useKeybindingActionEditor } from './use-keybinding-action-editor'
 import { useShortcutRecorderFocus } from './use-shortcut-recorder-focus'
-import type { KeybindingActionId, KeybindingInput } from '../../../../../shared/keybindings/types'
+import type {
+  KeybindingActionId,
+  KeybindingInput,
+  KeybindingOverrides
+} from '../../../../../shared/keybindings/types'
+import { appStoreActions } from '@/store/actions'
+
+const EMPTY_COMMON_OVERRIDES: KeybindingOverrides = {}
 
 export function ShortcutsPane(): React.JSX.Element {
   const t = useTranslate()
   useTranslation()
-  const searchQuery = useAppStore((state) => state.settingsSearchQuery)
-  const terminalShortcutPolicy = useAppStore(
-    (state) => state.settings?.terminalShortcutPolicy ?? 'orca-first'
+  const searchQuery = useAppStoreKey('settingsSearchQuery')
+  const terminalShortcutPolicy = useAppStoreKey(
+    'settings',
+    (settings) => settings?.terminalShortcutPolicy ?? 'orca-first'
   )
-  const disableKeybindingAction = useAppStore((state) => state.disableKeybindingAction)
+  const disableKeybindingAction = appStoreActions.disableKeybindingAction
   const {
     platform,
     catalog,
@@ -48,8 +56,9 @@ export function ShortcutsPane(): React.JSX.Element {
         policy['mobile-emulator'].state === 'enabled'
       ] as const
     }, shallow)
-  const agentDashboardEnabled = useAppStore(
-    (state) => state.settings?.experimentalAgentDashboardPopout === true
+  const agentDashboardEnabled = useAppStoreKey(
+    'settings',
+    (settings) => settings?.experimentalAgentDashboardPopout === true
   )
   const [recordingActionId, setRecordingActionId] = useState<KeybindingActionId | null>(null)
   const [recordingBindingIndex, setRecordingBindingIndex] = useState<number | null>(null)
@@ -58,16 +67,23 @@ export function ShortcutsPane(): React.JSX.Element {
   )
   const [shortcutQuery, setShortcutQuery] = useState('')
   const [shortcutFilter, setShortcutFilter] = useState<ShortcutFilter>('all')
+  const shortcutSearchRef = useRef<HTMLInputElement>(null)
 
+  if (!agentDashboardEnabled && recordingActionId === 'dashboard.toggle') {
+    setRecordingActionId(null)
+    setRecordingBindingIndex(null)
+  }
   useShortcutRecorderFocus(recordingActionId !== null)
 
   const { groups, conflictByAction } = catalog
+  const commonOverrides = keybindingSnapshot?.commonOverrides ?? EMPTY_COMMON_OVERRIDES
   const { filterCounts, shortcutRows, visibleShortcutCount, visibleShortcutGroups } = useMemo(
     () =>
       buildShortcutRowVisibility(
         {
           groups,
           keybindings,
+          commonOverrides,
           conflictByAction,
           terminalShortcutPolicy,
           platform,
@@ -82,6 +98,7 @@ export function ShortcutsPane(): React.JSX.Element {
       ),
     [
       agentDashboardEnabled,
+      commonOverrides,
       conflictByAction,
       groups,
       keybindings,
@@ -112,8 +129,19 @@ export function ShortcutsPane(): React.JSX.Element {
     await saveBindings(actionId, removeBindingAt(current, index))
   }
 
-  const resetBinding = async (actionId: KeybindingActionId): Promise<void> => {
-    await saveBindings(actionId, effectiveBindingsForAction(actionId, {}))
+  const resetBinding = async (
+    actionId: KeybindingActionId,
+    button: HTMLButtonElement
+  ): Promise<void> => {
+    const restoreFocus =
+      !agentDashboardEnabled && actionId === 'dashboard.toggle' && document.activeElement === button
+    if (
+      (await saveBindings(actionId, effectiveBindingsForAction(actionId, {}))) &&
+      restoreFocus &&
+      (document.activeElement === button || document.activeElement === document.body)
+    ) {
+      shortcutSearchRef.current?.focus({ preventScroll: true })
+    }
   }
 
   const disableBinding = async (actionId: KeybindingActionId): Promise<void> => {
@@ -124,7 +152,13 @@ export function ShortcutsPane(): React.JSX.Element {
       if (mountedRef.current) {
         setErrors((prev) => ({
           ...prev,
-          [actionId]: error instanceof Error ? error.message : 'Failed to disable shortcut.'
+          [actionId]:
+            error instanceof Error
+              ? error.message
+              : t(
+                  'auto.components.settings.ShortcutsPane.errors.disableFailed',
+                  'Failed to disable shortcut.'
+                )
         }))
       }
     }
@@ -138,8 +172,8 @@ export function ShortcutsPane(): React.JSX.Element {
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-6 overflow-hidden">
-      <section className="flex min-h-0 flex-1 flex-col space-y-3">
+    <div className="@container/shortcuts flex h-full min-h-0 flex-col gap-6 overflow-hidden">
+      <section className="flex min-h-0 flex-1 flex-col space-y-3 @max-[720px]/shortcuts:overflow-y-auto @max-[720px]/shortcuts:scrollbar-sleek">
         <ShortcutPreferencesGroup searchQuery={searchQuery} />
 
         <SettingsSubsectionHeader
@@ -165,9 +199,10 @@ export function ShortcutsPane(): React.JSX.Element {
 
         <KeybindingFileDiagnostics diagnostics={keybindingSnapshot?.diagnostics ?? []} />
 
-        {/* Below xl, give the rail only content height and the list the remaining space; equal auto rows can overlap. */}
-        <div className="grid min-h-0 flex-1 gap-6 max-xl:grid-rows-[auto_minmax(0,1fr)] xl:grid-cols-[16rem_minmax(0,1fr)]">
+        {/* Scroll filters and bindings together when stacked so short windows cannot hide the list. */}
+        <div className="grid shrink-0 grid-cols-1 gap-6 @min-[720px]/shortcuts:min-h-0 @min-[720px]/shortcuts:flex-1 @min-[720px]/shortcuts:grid-cols-[16rem_minmax(0,1fr)]">
           <ShortcutFilterRail
+            searchInputRef={shortcutSearchRef}
             query={shortcutQuery}
             onQueryChange={setShortcutQuery}
             filter={shortcutFilter}
@@ -215,9 +250,9 @@ export function ShortcutsPane(): React.JSX.Element {
               }
               void removeBinding(actionId, index)
             }}
-            onResetAction={(actionId) => {
+            onResetAction={(actionId, button) => {
               clearRecordingForAction(actionId)
-              void resetBinding(actionId)
+              void resetBinding(actionId, button)
             }}
             onDisableAction={(actionId) => {
               const current = effectiveBindingsForAction(actionId)

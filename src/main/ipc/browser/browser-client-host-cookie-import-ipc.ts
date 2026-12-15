@@ -1,4 +1,5 @@
 import { BrowserWindow, ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { browserCookieImportFailure } from '../../../shared/browser/cookies/browser-cookie-import-failure-copy'
 import type { BrowserCookieImportResult } from '../../../shared/browser/workspaces/browser-workspace-types'
 import {
@@ -10,6 +11,7 @@ import {
   sshCookieImportRoute
 } from '../../browser/cookies/client-route/client-route-cookie-import-source-store'
 import { pickCookieFile } from '../../browser/cookies/imports/cookie-file-picker'
+import { parseCookieImportSites } from '../../../shared/browser/cookies/cookie-import-sites'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 
 type ClientHostCookieImportTargetArgs = {
@@ -32,38 +34,46 @@ function clientHostCookieImportTarget(args: ClientHostCookieImportTargetArgs) {
   }
 }
 
-export function registerClientHostCookieImportHandlers(): void {
-  for (const channel of [
-    'browser:session:importFromBrowserForClientHost',
-    'browser:session:importCookiesForClientHost',
-    'browser:session:clientRouteImportSources'
-  ]) {
-    ipcMain.removeHandler(channel)
+export function registerClientHostCookieImportHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
+  if (ipc === ipcMain) {
+    for (const channel of [
+      'browser:session:importFromBrowserForClientHost',
+      'browser:session:importCookiesForClientHost',
+      'browser:session:clientRouteImportSources'
+    ]) {
+      ipcMain.removeHandler(channel)
+    }
   }
 
   // Client-hosted pages import this desktop's logins; the remote runtime is usually headless.
-  ipcMain.handle(
+  ipc.handle(
     'browser:session:importFromBrowserForClientHost',
     async (
       event,
       args: ClientHostCookieImportTargetArgs & {
         browserFamily: string
         browserProfile?: string
+        sites?: unknown
       }
     ): Promise<BrowserCookieImportResult | null> => {
       if (!isTrustedBrowserRenderer(event.sender)) {
         return browserCookieImportFailure('notAuthorized')
       }
+      const sites = parseCookieImportSites(args.sites)
+      if (!sites.ok) {
+        return { ok: false, reason: sites.reason }
+      }
       return importCookiesIntoClientRoutePartition({
         ...clientHostCookieImportTarget(args),
         browserFamily: args.browserFamily,
-        browserProfile: args.browserProfile
+        browserProfile: args.browserProfile,
+        ...(sites.sites ? { cookieImportOptions: { sites: sites.sites } } : {})
       })
     }
   )
 
   // The file comes from this desktop's picker, so no remote path is ever read here.
-  ipcMain.handle(
+  ipc.handle(
     'browser:session:importCookiesForClientHost',
     async (
       event,
@@ -80,7 +90,7 @@ export function registerClientHostCookieImportHandlers(): void {
   )
 
   // Overlay desktop imports unavailable to the server's profile records, or to an SSH host's.
-  ipcMain.handle(
+  ipc.handle(
     'browser:session:clientRouteImportSources',
     (event, args: { environmentId?: unknown; sshTargetId?: unknown }) => {
       if (!isTrustedBrowserRenderer(event.sender)) {

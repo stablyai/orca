@@ -13,7 +13,6 @@ import { Check, Download, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '@/store/index'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../../shared/orca-profiles/orca-cloud-team-policy'
 import { AgentCapabilityStatusNote, AgentCapabilityStatusPill } from './AgentCapabilityStatusBadges'
@@ -45,6 +44,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { capabilitiesSetupBusyLabel, capabilityToggleLabel } from './agent-capability-setup-copy'
 import { AGENT_CAPABILITY_SETUP_ROWS } from './agent-capability-setup-rows'
 import { track } from '@/diagnostics/telemetry/telemetry'
+import { useSettledInstallButtonAction } from './use-settled-install-button-action'
+import { appStoreActions } from '@/store/actions'
 
 type AgentCapabilitiesSetupActionProps = {
   onOrchestrationSkillInstalledChange: (installed: boolean) => void
@@ -84,7 +85,7 @@ function AgentCapabilitiesSetupForRuntime(
     [browserUseBlocked, computerUseBlocked, requestedSetup]
   )
   const [setupBusyLabel, setSetupBusyLabel] = useState<string | null>(null)
-  const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const activeRuntime = props.runtime
   const [wslSetup, setWslSetup] = useState<{
     command: string
@@ -250,6 +251,10 @@ function AgentCapabilitySetupControls(props: {
   const t = useTranslate()
   const hasSelectedFeatures = hasSelectedOnboardingFeatureSetup(props.featureSetup)
   const installState = props.skillInstall.state
+  // Why: with nothing selected the planner is off and reports loading forever; that isn't a re-plan.
+  const buttonAction = useSettledInstallButtonAction(
+    hasSelectedFeatures ? props.installAction : undefined
+  )
   const showSetupAction =
     installState.kind !== 'unsupported' &&
     props.installAction?.kind !== 'unsupported' &&
@@ -277,8 +282,8 @@ function AgentCapabilitySetupControls(props: {
       ) : showSetupAction ? (
         <div className="mt-6 flex items-center">
           <BundledSkillReplaceHint
-            action={props.installAction}
-            replacing={!props.setupBusyLabel && props.installAction?.kind === 'replace'}
+            action={buttonAction}
+            replacing={!props.setupBusyLabel && buttonAction?.kind === 'replace'}
           >
             <Button
               type="button"
@@ -298,13 +303,13 @@ function AgentCapabilitySetupControls(props: {
                 <Download className="size-4" />
               )}
               {props.setupBusyLabel ??
-                (props.installAction?.kind === 'replace'
+                (buttonAction?.kind === 'replace'
                   ? t(
                       'auto.components.settings.AgentSkillSetupPanel.replaceWithOrcaCopy',
                       'Replace with Orca’s'
                     )
-                  : props.installAction?.kind === 'run' && props.installAction.changes
-                    ? bundledSkillSetupActionLabel(props.installAction.changes, t)
+                  : buttonAction?.kind === 'run' && buttonAction.changes
+                    ? bundledSkillSetupActionLabel(buttonAction.changes, t)
                     : t(
                         'auto.components.feature.wall.AgentCapabilitiesSetupAction.installSkills',
                         'Install skills'

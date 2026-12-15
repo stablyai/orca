@@ -1,6 +1,12 @@
 import type { AgentSessionSubscribeEvent } from '../../../../../src/shared/agent-session/agent-session-wire'
 import type { StructuredAgentSessionLiveSubscribe } from '../../../../../src/shared/agent-session/view/live-read/structured-agent-session-live-read'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
+import { callAgentSession } from './mobile-structured-agent-session-rpc'
+import {
+  cachedHostSubscribeCapabilities,
+  hostSubscribeCapabilities,
+  type HostSubscribeCapabilities
+} from './mobile-structured-subscribe-capabilities'
 
 function isSubscribeEvent(value: unknown): value is AgentSessionSubscribeEvent {
   if (typeof value !== 'object' || value === null || !('type' in value)) {
@@ -10,14 +16,18 @@ function isSubscribeEvent(value: unknown): value is AgentSessionSubscribeEvent {
   return type === 'snapshot' || type === 'batch' || type === 'reset' || type === 'end'
 }
 
-// Subscribe after the hold settles even on refusal: older hosts can start on the next send, so their transcript must remain visible.
+// Subscribe after the hold settles (when a legacy host needs hold), even on refusal: older hosts can start on the next send, so their transcript must remain visible.
 export function subscribeTranscriptAfterHold(
   client: RpcClient,
-  held: Promise<unknown>,
-  isEnded: () => boolean
+  held: Promise<unknown> | null,
+  isEnded: () => boolean,
+  onOpen?: (params: Parameters<StructuredAgentSessionLiveSubscribe>[0]) => void
 ): StructuredAgentSessionLiveSubscribe {
   return async (params, onEvent, onError) => {
-    await held.catch(() => undefined)
+    onOpen?.(params)
+    if (held !== null) {
+      await held.catch(() => undefined)
+    }
     if (isEnded()) {
       return { unsubscribe: () => {} }
     }
@@ -33,4 +43,60 @@ export function subscribeTranscriptAfterHold(
     })
     return { unsubscribe: close }
   }
+}
+
+/** Skip legacy no-op agentSession.hold/release when host advertises subscribe-installs-host.v1. */
+export function startMobileTranscriptHold(
+  client: RpcClient,
+  sessionId: string,
+  holderId: string,
+  isEnded: () => boolean
+): {
+  cached: HostSubscribeCapabilities | null
+  capabilities: Promise<HostSubscribeCapabilities> | null
+  held: Promise<unknown> | null
+  release: () => void
+} {
+  const cached = cachedHostSubscribeCapabilities(client)
+  const capabilities = cached ? null : hostSubscribeCapabilities(client)
+  let heldLegacy: Promise<unknown> | null = null
+  let held: Promise<unknown> | null = null
+  if (cached) {
+    if (!cached.subscribeInstallsHost) {
+      heldLegacy = callAgentSession(client, 'agentSession.hold', { sessionId, holderId })
+      held = heldLegacy
+    }
+  } else {
+    held = capabilities!.then((caps) => {
+      if (isEnded() || caps.subscribeInstallsHost) {
+        return undefined
+      }
+      heldLegacy = callAgentSession(client, 'agentSession.hold', { sessionId, holderId })
+      return heldLegacy.catch(() => undefined)
+    })
+  }
+  return {
+    cached,
+    capabilities,
+    held,
+    release: () => releaseHeldAgentSession(client, heldLegacy, sessionId, holderId)
+  }
+}
+
+export function releaseHeldAgentSession(
+  client: RpcClient,
+  held: Promise<unknown> | null,
+  sessionId: string,
+  holderId: string
+): void {
+  if (held === null) {
+    return
+  }
+  void held
+    .then(() =>
+      callAgentSession(client, 'agentSession.release', { sessionId, holderId }, undefined, {
+        failWhenDisconnected: true
+      }).catch(() => undefined)
+    )
+    .catch(() => undefined)
 }

@@ -1,6 +1,8 @@
 // The picker's intake: the file chooser, and image paste and drop anywhere in its dialog or popover.
 // New bot's picture button and its popover picker share one intake state, each listening on its own surface.
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
+import { clipboardEventHasRealText } from '@/lib/clipboard/clipboard-real-text'
 import {
   avatarPngFromBlob,
   BotAvatarIntakeFailure,
@@ -169,7 +171,9 @@ export function useBotAvatarIntakeState({
  *  the picker draws the drop outline itself (in a dialog) or the popover does. */
 export function useBotAvatarIntakeHost(
   rootRef: React.RefObject<HTMLElement | null>,
-  intake: BotAvatarIntake
+  intake: BotAvatarIntake,
+  /** Off while there is no picture to change, so a paste or drop isn't taken into a hidden draft. */
+  enabled = true
 ): boolean {
   const [outlinePicker, setOutlinePicker] = useState(true)
   const takeFromHost = useEffectEvent(intake.take)
@@ -177,7 +181,7 @@ export function useBotAvatarIntakeHost(
   useEffect(() => {
     const root = rootRef.current
     const host = root?.closest<HTMLElement>('[role="dialog"]') ?? root
-    if (!root || !host) {
+    if (!enabled || !root || !host) {
       return
     }
     // In a popover the popover itself is the outline; in a dialog the picker is.
@@ -190,7 +194,7 @@ export function useBotAvatarIntakeHost(
     }
     const onPaste = (event: ClipboardEvent): void => {
       const image = pastedAvatarSource(event.clipboardData)
-      if (image) {
+      if (image && !(isEditableTarget(event.target) && clipboardEventHasRealText(event))) {
         event.preventDefault()
         event.stopPropagation()
         takeFromHost(image)
@@ -254,8 +258,12 @@ export function useBotAvatarIntakeHost(
       document.removeEventListener('dragend', leave, true)
       document.removeEventListener('drop', leave, true)
       host.removeAttribute(BOT_PICTURE_DROP_ATTRIBUTE)
+      // Turned off mid-drag: the drag's end won't reach this host, so its drop feedback ends here.
+      if (depth > 0) {
+        setDragging(false)
+      }
     }
-  }, [rootRef])
+  }, [rootRef, enabled])
   return outlinePicker
 }
 

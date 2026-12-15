@@ -1,4 +1,4 @@
-import { createContext } from 'react'
+import { createContext, useContext } from 'react'
 import type { MobileBotAvatarSource } from '../../bots/host-bot-row-facts'
 import type { WaitHostRead } from '../../../../src/shared/automations/automation-chat-row'
 
@@ -17,6 +17,18 @@ export type MobileNativeChatBotIdentity = {
 export const MobileNativeChatBotIdentityContext = createContext<MobileNativeChatBotIdentity | null>(
   null
 )
+
+/** Whether a bot owns this chat's workspace: its Home Chat or any other chat there, which the
+ *  identity above leaves out unless the bot owns the chat itself. */
+export const MobileNativeChatInBotChatContext = createContext(false)
+
+/** Whether agent rows here are a bot's answers: a bot owns the workspace, or a group room's turn
+ *  names its bot. As desktop's useNativeChatBotAnswers. */
+export function useMobileNativeChatBotAnswers(): boolean {
+  const inBotChat = useContext(MobileNativeChatInBotChatContext)
+  const identity = useContext(MobileNativeChatBotIdentityContext)
+  return inBotChat || identity !== null
+}
 
 /** Its host's waits still waiting, so a wait that ran or went elsewhere stops reading Waiting. Apart
  *  from the identity, so each Activity read redraws only the wait rows. */

@@ -48,6 +48,26 @@ describe('a further action on an answered offer card', () => {
     )
     expect(card.answers()).toEqual([answered])
   })
+
+  it('keeps the new answer after a lost reply, but puts the previous one back after a definite failure', async () => {
+    const lost = new Error('reply lost')
+    const card = host([answered])
+    const side = { cardId: 'card', sent: { chosen: ['side@x.com'] } }
+    const press = (error: Error) =>
+      answerBotOfferAgain(side, answered.sent, {
+        ...card.ops('Use side'),
+        send: async () => {
+          throw error
+        },
+        deliveryUnknown: (caught) => caught === lost
+      })
+
+    await expect(press(new Error('not connected'))).rejects.toThrow('not connected')
+    expect(card.answers()).toEqual([answered])
+
+    await expect(press(lost)).rejects.toThrow('reply lost')
+    expect(card.answers()).toEqual([side])
+  })
 })
 
 describe('a first answer whose send outcome is unknown', () => {

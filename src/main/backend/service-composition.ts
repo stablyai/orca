@@ -41,10 +41,13 @@ export class BackendServiceLifetime {
 /** Both hosts enter service activation here without importing an inactive service set. */
 export async function activateBackendServices<T>(options: {
   supervised: boolean
+  watchdog?: boolean
   registerCleanup: (cleanup: BackendServiceCleanup) => void
   activate: (registerCleanup: (cleanup: BackendServiceCleanup) => void) => Promise<T>
 }): Promise<T> {
-  const watchdog = startOrcadEventLoopWatchdog({ supervised: options.supervised })
-  options.registerCleanup(() => watchdog?.stop())
+  if (options.watchdog !== false) {
+    const watchdog = startOrcadEventLoopWatchdog({ supervised: options.supervised })
+    options.registerCleanup(() => watchdog?.stop())
+  }
   return options.activate(options.registerCleanup)
 }
