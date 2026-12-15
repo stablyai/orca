@@ -84,7 +84,7 @@ describe('WeixinBridge reply drain', () => {
         }
       }
     }
-    const client = new WeixinProtocolClient({
+    let client: WeixinProtocolClient | null = new WeixinProtocolClient({
       baseUrl,
       token: 'fake-token',
       allowLoopbackBase: true
@@ -118,7 +118,13 @@ describe('WeixinBridge reply drain', () => {
         const release = held
         held = null
         release?.()
-      }
+      },
+      /** The account left: its client is gone, as a disconnect leaves it. */
+      dropClient: () => {
+        client = null
+      },
+      sendAttempts: () =>
+        fake.recordedCalls().filter((call) => call.path === '/ilink/bot/sendmessage').length
     }
   }
 
@@ -155,5 +161,55 @@ describe('WeixinBridge reply drain', () => {
     await vi.waitFor(() => expect(h.acked).toEqual([DELIVERY]))
     expect(h.fake.sentMessages().map((sent) => sent.text)).toEqual(['Exactly once.'])
     expect(h.owed).toEqual([])
+  })
+
+  it('keeps no retry chain for an account that left', async () => {
+    const warns = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      const h = await harness()
+      h.owed.push(owedAnswer('A disconnected account owes nothing.'))
+      h.fake.failNext('sendmessage', { kind: 'http', status: 500 })
+      await h.bridge.drainReplies(ILINK_BOT_ID)
+      expect(h.sendAttempts()).toBe(1)
+      // The refusal armed one retry, which is right while the account still stands.
+      warns.mockClear()
+
+      // Disconnect: the client goes, and the host tells the bridge its account is gone.
+      h.dropClient()
+      h.bridge.stopAccount(ILINK_BOT_ID)
+      // ast-grep-ignore: test-no-real-time-wait -- proving a cleared retry needs a quiet window
+      await new Promise((resolve) => setTimeout(resolve, 150))
+      expect(h.sendAttempts()).toBe(1)
+      expect(warns.mock.calls.filter(([line]) => String(line).includes('weixin-bridge'))).toEqual(
+        []
+      )
+    } finally {
+      warns.mockRestore()
+    }
+  })
+
+  it('arms no retry when the host stops during a run', async () => {
+    const warns = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      const h = await harness()
+      h.owed.push(owedAnswer('The host stopped mid-run.'))
+      h.fake.failNext('sendmessage', { kind: 'http', status: 500 })
+      const inFlight = h.bridge.drainReplies(ILINK_BOT_ID)
+      warns.mockClear()
+      // A stop clears every timer; the run still holding a refused answer must not arm one again.
+      h.dropClient()
+      h.bridge.stopWatching()
+      await inFlight
+      expect(h.sendAttempts()).toBe(1)
+
+      // ast-grep-ignore: test-no-real-time-wait -- a re-armed retry would fire inside this window
+      await new Promise((resolve) => setTimeout(resolve, 150))
+      expect(h.sendAttempts()).toBe(1)
+      expect(warns.mock.calls.filter(([line]) => String(line).includes('weixin-bridge'))).toEqual(
+        []
+      )
+    } finally {
+      warns.mockRestore()
+    }
   })
 })

@@ -42,10 +42,13 @@ export class WeixinBridge {
   private readonly drainAgain = new Set<string>()
   private readonly retryTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly retryDelays = new Map<string, number>()
+  /** No watches: a stopped host arms nothing, whatever a run still in flight finds. */
+  private stopped = false
 
   constructor(private readonly deps: WeixinBridgeDeps) {}
 
   startWatching(): void {
+    this.stopped = false
     const seam = this.unwatch ? null : this.deps.seam()
     if (seam) {
       this.unwatch = seam.watch(this.deps.host(), (event) => {
@@ -59,12 +62,20 @@ export class WeixinBridge {
   stopWatching(): void {
     this.unwatch?.()
     this.unwatch = null
+    this.stopped = true
     for (const timer of this.retryTimers.values()) {
       clearTimeout(timer)
     }
     this.retryTimers.clear()
     this.retryDelays.clear()
     this.drainAgain.clear()
+  }
+
+  /** A leaving account keeps no retry chain: its client is gone, so nothing it owed is postable. */
+  stopAccount(ilinkBotId: string): void {
+    this.clearRetry(ilinkBotId)
+    this.retryDelays.delete(ilinkBotId)
+    this.drainAgain.delete(ilinkBotId)
   }
 
   async dispatchInbound(routed: WeixinRoutedMessage): Promise<void> {
@@ -105,6 +116,9 @@ export class WeixinBridge {
   }
 
   async drainReplies(ilinkBotId?: string): Promise<void> {
+    if (this.stopped) {
+      return
+    }
     const ids = ilinkBotId ? [ilinkBotId] : this.deps.listAccountIds()
     await Promise.all(ids.map((id) => this.drainAccount(id)))
   }
@@ -163,6 +177,12 @@ export class WeixinBridge {
       })
     if (drained) {
       this.retryDelays.delete(ilinkBotId)
+      return
+    }
+    // A stopped host or a leaving account has nothing to retry: its next wake starts over.
+    if (this.stopped || !this.deps.getClient(ilinkBotId)) {
+      this.retryDelays.delete(ilinkBotId)
+      this.clearRetry(ilinkBotId)
       return
     }
     const delayMs = this.nextRetryDelay(ilinkBotId)

@@ -234,6 +234,8 @@ export class WeixinHostService {
       clearOwedReplies: (id) =>
         clearOwedWeixinReplies(weixinReplyJournal(this.deps.replyJournal), id),
       onAccountDropped: (id) => {
+        // A leaving account keeps no retry chain, whatever a drain still in flight finds.
+        this.bridge.stopAccount(id)
         this.accounts.delete(id)
         this.clients.delete(id)
         this.replyProblems.delete(id)
