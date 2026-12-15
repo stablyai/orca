@@ -11,7 +11,9 @@ import {
 } from './session-scanner-antigravity-history'
 import {
   antigravityConversationIdFromTranscriptPath,
-  antigravityHistoryPathForBrainDir
+  antigravityHistoryPathForBrainDir,
+  antigravityHistoryPathFromTranscriptPath,
+  isAntigravitySessionSlotHistoryPath
 } from './session-scanner-antigravity-paths'
 import { readAntigravityOpeningPrompt } from './session-scanner-antigravity-parser'
 import { antigravitySummariesDbPath } from './session-scanner-antigravity-metadata'
@@ -83,14 +85,16 @@ export function collectAntigravityCandidateIds(
     if (discovery.agent !== 'antigravity' || discovery.orcaJournal) {
       continue
     }
-    const historyPath = antigravityHistoryPathForBrainDir(discovery.rootDir)
-    let ids = byHistoryPath.get(historyPath)
+    const fallbackHistoryPath = antigravityHistoryPathForBrainDir(discovery.rootDir)
     for (const list of [discovery.files, discovery.scopeFiles ?? []]) {
       for (const file of list) {
         const conversationId = antigravityConversationIdFromTranscriptPath(file.path)
         if (!conversationId) {
           continue
         }
+        const historyPath =
+          antigravityHistoryPathFromTranscriptPath(file.path) ?? fallbackHistoryPath
+        let ids = byHistoryPath.get(historyPath)
         if (!ids) {
           ids = new Set()
           byHistoryPath.set(historyPath, ids)
@@ -186,7 +190,7 @@ export async function withAntigravityWorkspaceScan<T>(
           EMPTY_ALREADY_RESOLVED,
           historyPath
         )
-        if (fromSummary) {
+        if (fromSummary || isAntigravitySessionSlotHistoryPath(historyPath)) {
           return fromSummary
         }
         return (await resolver.metadataTitle?.(historyPath, sessionId)) ?? null

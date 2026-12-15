@@ -38,6 +38,7 @@ export type MobileTerminalSessionTab = Partial<
   /** Host-provided launch context still parked as an unsent TUI-input draft. */
   launchDraft?: string
   launchDraftCreatedAt?: number
+  appliedSessionOptions?: RuntimeMobileSessionTerminalTab['appliedSessionOptions']
   terminalTheme?: RuntimeMobileTerminalTheme
   unread?: true
   viewMode?: 'terminal' | 'chat'
@@ -161,9 +162,8 @@ function mobileSessionTabEqual(
         a.generatedTitle === b.generatedTitle &&
         a.unread === b.unread &&
         a.viewMode === b.viewMode &&
-        JSON.stringify(a.agentStatus ?? null) === JSON.stringify(b.agentStatus ?? null) &&
-        JSON.stringify(a.nativeChatIdentity ?? null) ===
-          JSON.stringify(b.nativeChatIdentity ?? null) &&
+        JSON.stringify([a.agentStatus, a.nativeChatIdentity, a.appliedSessionOptions]) ===
+          JSON.stringify([b.agentStatus, b.nativeChatIdentity, b.appliedSessionOptions]) &&
         mobileTerminalThemesEqual(a.terminalTheme, b.terminalTheme)
       )
     case 'markdown':

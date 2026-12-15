@@ -189,7 +189,7 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
   interruptTurn: NonNullable<StructuredAgentSessionAdapter['interruptTurn']> = (request) =>
     controlActions.interruptClaudeTurnOnly(request, this.sessions, this.deps.requestTimeoutMs)
   awaitStoppedRequestEnd = claudeStoppedRequestEndWait(this.sessions)
-  routePromptCancel = claudePromptCancelRoute
+  routePromptCancel = claudePromptCancelRoute(this.sessions)
   dismissPrompt: NonNullable<StructuredAgentSessionAdapter['dismissPrompt']> = (request) =>
     settleClaudePromptFreeingChild(this.asker(request), dismissClaudeStructuredPrompt)
   private asker = <R extends { sessionId: string }>(request: R) => ({

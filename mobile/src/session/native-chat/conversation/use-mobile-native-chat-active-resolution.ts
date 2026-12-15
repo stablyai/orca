@@ -1,11 +1,12 @@
-import { useCallback, useLayoutEffect, useRef, type MutableRefObject } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, type MutableRefObject } from 'react'
 import { encodeNativeChatTranscriptIdentity } from '../../../../../src/shared/native-chat/transcript/messages/native-chat-transcript-retention'
+import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
+import { useMobileStructuredSessionHostAgent } from '../agent-session/use-mobile-structured-session-host-execution'
 import { resolveMobileNativeChat, type MobileNativeChatTab } from './mobile-native-chat-eligibility'
 import {
   useMobileSessionViewMode,
   type MobileSessionViewModeController
 } from '../../use-mobile-session-view-mode'
-import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { MobileSessionView } from '../../../storage/session-view-preferences'
 import { sendSessionViewToHost } from '../../session-view-host-sync'
 
@@ -20,6 +21,8 @@ export function useMobileNativeChatActiveResolution(args: {
   activeHandleRef: MutableRefObject<string | null>
   nativeChatTranscriptIsLocalReadable: boolean
   onSelectTerminalView?: (tabId: string) => void
+  connState?: string
+  agentSessionHostSupport?: { statusFeed?: boolean } | null
 }): {
   sessionViewReady: boolean
   isTabChatView: (tabId: string) => boolean
@@ -69,10 +72,27 @@ export function useMobileNativeChatActiveResolution(args: {
   const tabWantsChat =
     activeSessionTab?.type === 'agent-session' ||
     (activeSessionTabId ? isTabChatView(activeSessionTabId) : false)
-  const activeChatResolution =
+  const tabResolution =
     activeSessionTab && activeSessionTabId && tabWantsChat
       ? resolveMobileNativeChat(activeSessionTab, nativeChatTranscriptIsLocalReadable)
       : null
+  const activeChatSessionId = tabResolution?.sessionId ?? null
+  const activeChatStructured = tabResolution != null && activeSessionTab?.type === 'agent-session'
+  const liveStatusAgent = useMobileStructuredSessionHostAgent({
+    client,
+    sessionId: activeChatStructured ? activeChatSessionId : null,
+    enabled:
+      activeChatStructured &&
+      args.connState === 'connected' &&
+      args.agentSessionHostSupport?.statusFeed === true
+  })
+  const activeChatResolution = useMemo(
+    () =>
+      tabResolution && liveStatusAgent && liveStatusAgent !== tabResolution.agent
+        ? { ...tabResolution, agent: liveStatusAgent }
+        : tabResolution,
+    [liveStatusAgent, tabResolution]
+  )
   const showNativeChat = activeChatResolution != null
   const showNativeChatRef = useRef(showNativeChat)
   const activeChatAgent = activeChatResolution?.agent ?? null
@@ -83,9 +103,6 @@ export function useMobileNativeChatActiveResolution(args: {
     activeChatAgentRef.current = activeChatAgent
   }, [activeChatAgent, showNativeChat])
 
-  const activeChatSessionId = activeChatResolution?.sessionId ?? null
-  const activeChatStructured =
-    activeChatResolution != null && activeSessionTab?.type === 'agent-session'
   const activeTabStatus = activeSessionTab?.agentStatus
   const nativeChatStatus = activeChatResolution && !activeChatStructured ? activeTabStatus : null
   const routeKey = `${hostId}\0${worktreeId}\0${activeSessionTabId ?? ''}`

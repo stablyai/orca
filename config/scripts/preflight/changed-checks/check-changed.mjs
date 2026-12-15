@@ -211,6 +211,19 @@ function buildWorkspacePackages(root, env) {
   }
 }
 
+const MAIN_BLOCKING_RATCHET_NAMES = new Set([
+  'main-blocking-api-ratchet',
+  'main-blocking-helper-ratchet',
+  'main-sync-fs-ratchet'
+])
+const BUN_PREFERRED_RATCHETS = new Set([
+  ...MAIN_BLOCKING_RATCHET_NAMES,
+  'mobile-react-compiler-hazard-ratchet',
+  'legacy-relay-fence-ratchet',
+  'bot-card-field-reader-ratchet',
+  'layout-writer-ratchets'
+])
+
 export function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, transitive }) {
   const node = process.execPath
   const oxlint = resolveOxcCliInvocation('oxlint', 'oxlint', root)
@@ -343,13 +356,31 @@ export function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, tran
       })
     }
   }
+  const checkNames = new Set(plan.checks.map((check) => check.name))
+  const coalesceMainBlocking = [...MAIN_BLOCKING_RATCHET_NAMES].every((name) =>
+    checkNames.has(name)
+  )
+  if (coalesceMainBlocking) {
+    tasks.push({
+      name: 'main-blocking ratchets (sync-fs, api, helper)',
+      steps: [
+        step(bun(), [
+          'config/scripts/static-analysis/ratchet-runner/run-main-blocking-ratchets.mjs'
+        ])
+      ]
+    })
+  }
   for (const check of plan.checks) {
+    if (coalesceMainBlocking && MAIN_BLOCKING_RATCHET_NAMES.has(check.name)) {
+      continue
+    }
+    const useBun = check.runtime === 'bun' || BUN_PREFERRED_RATCHETS.has(check.name)
     tasks.push({
       name: check.name,
       steps: [
         check.oxlint
           ? step(oxlint.command, [...oxlint.prefixArgs, ...check.oxlint])
-          : step(check.runtime === 'bun' ? bun() : node, check.args)
+          : step(useBun ? bun() : node, check.args)
       ]
     })
   }
@@ -456,7 +487,8 @@ export async function main(root, argv) {
   const { runProcess, runProcessSync } = await import('@orca/process-host')
   const { resolvePinnedBunExecutable } =
     await import('../../tool-invocation/pinned-bun-executable.mjs')
-  const bun = () => resolvePinnedBunExecutable(root, runProcessSync) ?? 'bun'
+  let resolvedBun
+  const bun = () => (resolvedBun ??= resolvePinnedBunExecutable(root, runProcessSync) ?? 'bun')
   const tasks = buildTasks(root, plan, {
     files,
     mergeBase,

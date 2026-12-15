@@ -154,6 +154,16 @@ export const GitTargetedRemote = lazyZodSchema(() =>
   })
 )
 
+export const GitUpstreamStatusParams = lazyZodSchema(() =>
+  GitTargetedRemote.extend({
+    // Optional and tolerant so older hosts strip it and unknown values degrade safely to exact verification.
+    divergedProbeMode: z
+      .unknown()
+      .transform((value) => (value === 'fast' ? 'fast' : value === 'exact' ? 'exact' : undefined))
+      .optional()
+  })
+)
+
 export const GitForkSync = lazyZodSchema(() =>
   WorktreeSelector.extend({
     expectedUpstream: z.object({
