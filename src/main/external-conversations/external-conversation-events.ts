@@ -96,7 +96,8 @@ export type ConversationSnapshot = {
     turnId: number | null
     /** When the conversation last showed activity: its link, or its agent's latest status report. */
     activeAt: number
-    /** Why the entry reads as it does, for the snapshot's trace only; never sent. */
+    /** Why the entry reads as it does, for the snapshot's trace and for a watch that must not see a
+     *  turn heard only for its prompt (`heard: 'none'`); never sent. */
     trace?: SnapshotEntryTrace
   } & WorkersSnapshot)[]
 }

@@ -9,10 +9,14 @@ import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-sc
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { chatPaneKey, type ConversationChat } from './external-conversation-chat'
 import { DeliveryReceipts } from './external-conversation-delivery-receipts'
-import type { ConversationEvent, ConversationWatchListener } from './external-conversation-events'
+import type {
+  ConversationEvent,
+  ConversationSnapshot,
+  ConversationWatchListener
+} from './external-conversation-events'
 import type { ExternalConversationHost } from './external-conversation-host'
 import type { ExternalConversationLinkStore } from './external-conversation-link-index'
-import { asLocalBridge } from './external-conversation-watch-audiences'
+import { asLocalBridge, WatchAudiences } from './external-conversation-watch-audiences'
 import { ExternalConversationSeam } from './external-conversation-seam'
 
 const SESSION_ID = 'audience-chat-1'
@@ -162,6 +166,7 @@ function rig(pendingAtStart = false) {
       return events
     },
     seam,
+    host,
     raiseApproval: () => {
       pending = true
       for (const listener of paneListeners) {
@@ -223,13 +228,31 @@ describe('prompts of a worker-woken turn with no Orca Cloud connection', () => {
     expect(cloud).toEqual([])
   })
 
-  it('stop reaching anyone once the account is reset, though the old bridge watch never released', () => {
+  it('stop counting a local bridge watch once the account is reset, though it never released', () => {
+    const audiences = new WatchAudiences(() => false)
+    audiences.watch(
+      asLocalBridge({}),
+      () => {},
+      () => () => {}
+    )
+    expect(audiences.any()).toBe(true)
+    audiences.reset()
+    expect(audiences.any()).toBe(false)
+  })
+
+  it('give a cloud watch without prompts.audience no state of a turn shown only for its prompt', () => {
     const r = (active = rig())
     r.watch(true)
-    r.seam.resetAccount()
-    const cloud = r.watch(false)
     r.raiseApproval()
-    expect(cloud).toEqual([])
+    const snapshots: ConversationSnapshot[] = []
+    r.seam.watch(r.host, (event) => {
+      if (event.kind === 'snapshot') {
+        snapshots.push(event)
+      }
+    })
+    expect(snapshots[0]?.conversations).toEqual([
+      expect.objectContaining({ working: false, turnId: null, prompt: null })
+    ])
   })
 
   it('reach a local bridge that starts watching while the approval is already pending, once', () => {

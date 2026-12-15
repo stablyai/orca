@@ -1,4 +1,8 @@
-import type { ConversationEvent, ConversationWatchListener } from './external-conversation-events'
+import type {
+  ConversationEvent,
+  ConversationSnapshot,
+  ConversationWatchListener
+} from './external-conversation-events'
 import type { ExternalConversationHost } from './external-conversation-host'
 
 /** A local bridge's (Telegram, Feishu, iMessage) host for `seam.watch`: the bridge routes or masks
@@ -7,12 +11,37 @@ export function asLocalBridge(host: ExternalConversationHost): ExternalConversat
   return { ...host, localBridge: true }
 }
 
+/** A local bridge's watch begun afresh, then its old one released (so the count never drops to none
+ *  between): the new snapshot replays prompts pending for a client that had just connected. */
+export function rewatchLocal(
+  seam: {
+    watch: (host: ExternalConversationHost, listener: ConversationWatchListener) => () => void
+  },
+  host: ExternalConversationHost,
+  previous: (() => void) | null,
+  listener: ConversationWatchListener
+): () => void {
+  const next = seam.watch(asLocalBridge(host), listener)
+  previous?.()
+  return next
+}
+
 /** Told only to a watch that routes prompts by who raised them: a prompt Orca raised, and the start
  *  and end of a turn its conversation didn't ask for but was shown for its prompt. */
 function audienceOnly(event: ConversationEvent): boolean {
   return event.kind === 'prompt'
     ? event.prompt.raisedBy === 'orca'
     : (event.kind === 'turn-started' || event.kind === 'turn-ended') && event.adopted === true
+}
+
+/** A snapshot entry as a watch without the audience sees it: no Orca-raised prompt, and no state of
+ *  a turn shown only for its prompt. */
+function withoutAudienceOnly(entry: ConversationSnapshot['conversations'][number]) {
+  const prompt = entry.prompt?.raisedBy === 'orca' ? null : entry.prompt
+  // Heard by no one but a prompt's audience: such an entry's turn state is that adopted turn's.
+  return entry.trace?.heard === 'none'
+    ? { ...entry, prompt, working: false, turnId: null }
+    : { ...entry, prompt }
 }
 
 /**
@@ -35,7 +64,11 @@ export class WatchAudiences {
   ): () => void {
     if (!host.localBridge) {
       return start((event) => {
-        if (event.kind === 'snapshot' || this.cloud() || !audienceOnly(event)) {
+        if (this.cloud()) {
+          listener(event)
+        } else if (event.kind === 'snapshot') {
+          listener({ ...event, conversations: event.conversations.map(withoutAudienceOnly) })
+        } else if (!audienceOnly(event)) {
           listener(event)
         }
       })
