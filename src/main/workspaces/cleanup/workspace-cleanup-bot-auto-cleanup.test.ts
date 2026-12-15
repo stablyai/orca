@@ -247,10 +247,10 @@ describe('bot worktree auto-cleanup policy defaults and opt-out preservation', (
     expect(defaults.botWorkspaces.enabled).toBe(true)
     expect(defaults.merged.enabled).toBe(false)
     expect(defaults.unchanged.enabled).toBe(false)
-    expect(defaults.inactive.enabled).toBe(false)
+    expect(defaults.inactive).toEqual({ enabled: false, afterDays: 30, action: 'delete' })
     expect(defaults.automationRuns.enabled).toBe(false)
     expect(defaults.orchestrationWorkers.enabled).toBe(false)
-    expect(defaults.keepWhen).toBe('any-local-files')
+    expect(defaults.keepWhen).toBe('uncommitted')
   })
 
   it('preserves explicit botWorkspaces opt-out across normalization and 5-rule paired-client writes', () => {
@@ -265,69 +265,56 @@ describe('bot worktree auto-cleanup policy defaults and opt-out preservation', (
       orchestrationWorkers: { enabled: false },
       keepWhen: 'any-local-files' as const
     }
-    const mergedGlobal = mergeWorkspaceCleanupRulesInput(optedOut, legacyWrite)
-    expect(mergedGlobal.botWorkspaces.enabled).toBe(false)
-    expect(mergedGlobal.merged.enabled).toBe(true)
-
-    const mergedRepo = normalizeRepoWorkspaceCleanupPolicy(
-      { mode: 'custom', rules: legacyWrite },
-      { mode: 'custom', rules: optedOut }
-    )
-    expect(mergedRepo).toEqual({
-      mode: 'custom',
-      rules: { ...legacyWrite, botWorkspaces: { enabled: false } }
-    })
-
+    const expectedLegacyRules = {
+      ...legacyWrite,
+      inactive: { enabled: false, afterDays: 30, action: 'delete' as const },
+      botWorkspaces: { enabled: false }
+    }
+    const expectedRepo = { mode: 'custom' as const, rules: expectedLegacyRules }
+    expect(mergeWorkspaceCleanupRulesInput(optedOut, legacyWrite)).toEqual(expectedLegacyRules)
+    expect(
+      normalizeRepoWorkspaceCleanupPolicy(
+        { mode: 'custom', rules: legacyWrite },
+        { mode: 'custom', rules: optedOut }
+      )
+    ).toEqual(expectedRepo)
     // Older 5-rule client switching from inherited global opt-out or from 'off' must NOT silently re-enable botWorkspaces.
-    const fromGlobalOptOut = normalizeRepoWorkspaceCleanupPolicy(
-      { mode: 'custom', rules: legacyWrite },
-      undefined,
-      optedOut
-    )
-    expect(fromGlobalOptOut).toEqual({
-      mode: 'custom',
-      rules: { ...legacyWrite, botWorkspaces: { enabled: false } }
-    })
-    const fromOff = normalizeRepoWorkspaceCleanupPolicy(
-      { mode: 'custom', rules: legacyWrite },
-      { mode: 'off' },
-      getDefaultWorkspaceCleanupRules()
-    )
-    expect(fromOff).toEqual({
-      mode: 'custom',
-      rules: { ...legacyWrite, botWorkspaces: { enabled: false } }
-    })
+    expect(
+      normalizeRepoWorkspaceCleanupPolicy(
+        { mode: 'custom', rules: legacyWrite },
+        undefined,
+        optedOut
+      )
+    ).toEqual(expectedRepo)
+    expect(
+      normalizeRepoWorkspaceCleanupPolicy(
+        { mode: 'custom', rules: legacyWrite },
+        { mode: 'off' },
+        getDefaultWorkspaceCleanupRules()
+      )
+    ).toEqual(expectedRepo)
   })
 
   it('allows named-branch unpushed commits for botWorkspaces and applies keepWhen to ignored files for every rule', () => {
-    const policy = {
-      source: 'global' as const,
-      rules: { ...getDefaultWorkspaceCleanupRules(), merged: { enabled: true } },
-      inactiveActionSupported: true
-    }
-    const base = {
-      lastActivityAt: OLD_ACTIVITY,
-      git: { clean: true, upstreamAhead: 1, upstreamBehind: 0, checkedAt: NOW }
-    }
+    const rules = { ...getDefaultWorkspaceCleanupRules(), merged: { enabled: true } }
+    const git = { clean: true, upstreamAhead: 1, upstreamBehind: 0, checkedAt: NOW }
     const check = (
-      reasons: ('bot-workspace' | 'merged')[],
-      blockers: ('ignored-files' | 'unpushed-commits')[],
+      reason: 'bot-workspace' | 'merged',
+      blocker: 'ignored-files' | 'unpushed-commits',
       keepWhen: 'uncommitted' | 'any-local-files' = 'any-local-files'
     ) =>
       evaluateWorkspaceCleanup(
-        { ...base, reasons, blockers },
-        { ...policy, rules: { ...policy.rules, keepWhen } },
+        { lastActivityAt: OLD_ACTIVITY, git, reasons: [reason], blockers: [blocker] },
+        { source: 'global', rules: { ...rules, keepWhen }, inactiveActionSupported: true },
         NOW
       )
     const keep = (cause: string, reason: string) => ({ action: 'keep', cause, reason })
     const deleted = { action: 'delete', reason: 'bot-workspace' }
-    expect(check(['bot-workspace'], ['unpushed-commits'])).toEqual(deleted)
-    expect(check(['bot-workspace'], ['ignored-files'])).toEqual(
-      keep('ignored-files', 'bot-workspace')
-    )
-    expect(check(['bot-workspace'], ['ignored-files'], 'uncommitted')).toEqual(deleted)
-    expect(check(['merged'], ['ignored-files'])).toEqual(keep('ignored-files', 'merged'))
-    expect(check(['merged'], ['unpushed-commits'])).toEqual(keep('unpushed-commits', 'merged'))
+    expect(check('bot-workspace', 'unpushed-commits')).toEqual(deleted)
+    expect(check('bot-workspace', 'ignored-files')).toEqual(keep('ignored-files', 'bot-workspace'))
+    expect(check('bot-workspace', 'ignored-files', 'uncommitted')).toEqual(deleted)
+    expect(check('merged', 'ignored-files')).toEqual(keep('ignored-files', 'merged'))
+    expect(check('merged', 'unpushed-commits')).toEqual(keep('unpushed-commits', 'merged'))
   })
 })
 
@@ -537,14 +524,21 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       expect(evalAt(await collectOne(wt, branch, now8d), now8d)).toEqual(kept)
     }
 
-    // A local-only ignored file keeps the bot worktree under the default keepWhen.
+    // A local-only ignored file keeps the bot worktree when keepWhen is 'any-local-files', and allows removal under default 'uncommitted'.
     const ignored = await collectOne(ignoredOnly, 'refs/heads/bot/ignored', now8d)
+    const keepIgnored = {
+      ...ignored.workspace.policy,
+      rules: { ...ignored.workspace.policy.rules, keepWhen: 'any-local-files' as const }
+    }
     expect(ignored.workspace.input.blockers).toContain('ignored-files')
-    expect(evalAt(ignored, now8d)).toEqual({
+    expect(evaluateWorkspaceCleanup(ignored.workspace.input, keepIgnored, now8d)).toEqual({
       action: 'keep',
       cause: 'ignored-files',
       reason: 'bot-workspace'
     })
+    expect(evalAt(ignored, now8d)).toEqual(deleted)
+    expect(await removeOne(ignored)).toEqual({ outcome: 'removed', reason: 'bot-workspace' })
+    expect(existsSync(ignoredOnly.worktreePath)).toBe(false)
 
     // Recheck catches both late edits and late HEAD detachment (even with a stale summary branch).
     for (const [mutation, mutate] of [

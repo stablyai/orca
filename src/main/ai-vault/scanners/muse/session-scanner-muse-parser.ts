@@ -1,7 +1,14 @@
-import { waitForAiVaultScan } from '../../scan-lifecycle/ai-vault-scan-cancellation'
-import { wslGatedReadFile } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
+import {
+  throwIfAiVaultScanCancelled,
+  waitForAiVaultScan
+} from '../../scan-lifecycle/ai-vault-scan-cancellation'
+import { consumeCompleteJsonlLines } from '../../parsing/session-scanner-jsonl-reader'
+import {
+  MAX_SESSION_TRANSCRIPT_RECORD_BYTES,
+  type SkippedTranscriptRecord
+} from '../../transcripts/session-transcript-record-budget'
+import { withoutByteOrderMark } from '../../../../shared/text/byte-order-mark'
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import { unwrapMuseLogRecords } from '../../../../shared/agent-hook-listener/providers/muse/muse-session-log'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { FileWithMtime, SessionAccumulator } from '../../session-scanner-types'
 import type { TranscriptMessageSink } from '../../transcripts/session-transcript-consumers'
@@ -14,7 +21,7 @@ import { addSessionContent } from '../../parsing/session-scanner-messages'
 import { museSessionIdFromFilePath } from './session-scanner-muse-paths'
 import { arrayValue, asRecord } from '../../parsing/session-record-fields'
 import { extractString } from '../../../../shared/text/trimmed-string'
-import { parseJsonObject } from '../../parsing/session-json-object'
+import { readJsonObjectMembers } from '../../parsing/session-json-object'
 import { timestampMs } from '../../parsing/session-record-time'
 import { normalizeTitleText } from '../../parsing/session-scanner-text-normalization'
 import { numberValue } from '../../parsing/session-scanner-token-values'
@@ -24,12 +31,12 @@ type ParserSessionOptions = {
   executionHostPlatform?: NodeJS.Platform | null
 }
 
-type MuseRecord = {
-  recordType: string | null
-  payloadType: string | null
-  recordedAtMs: number | null
-  payload: Record<string, unknown> | null
-}
+type MuseDedupeState = { text: string | null; ms: number | null }
+
+const MUSE_ENVELOPE_FIELDS = new Set(['payload_type', 'recorded_at', 'payload', 'children'])
+const MUSE_INTENT_FIELDS = new Set(['refill_blocks', 'model_messages'])
+const MUSE_SESSION_PAYLOAD_FIELDS = new Set(['event'])
+const MUSE_EVENT_FIELDS = new Set(['kind', 'prompt', 'text', 'usage', 'model'])
 
 // Convert microsecond recorded_at values to milliseconds; preserve shared parsing for smaller values and ISO strings.
 function museTimestampMs(value: unknown): number | null {
@@ -40,18 +47,9 @@ function museTimestampMs(value: unknown): number | null {
   return Number.isFinite(parsed) ? parsed : null
 }
 
-function unwrapMuseRecords(line: string): MuseRecord[] {
-  const envelope = parseJsonObject(line)
-  if (!envelope) {
-    return []
-  }
-  // Retention markers have no payload; unwrap only retained log records.
-  return unwrapMuseLogRecords(envelope).map((record) => ({
-    recordType: extractString(record.record_type),
-    payloadType: extractString(record.payload_type),
-    recordedAtMs: museTimestampMs(record.recorded_at),
-    payload: asRecord(record.payload)
-  }))
+function parseOptionalMember(members: ReadonlyMap<string, string>, key: string): unknown {
+  const raw = members.get(key)
+  return raw === undefined ? undefined : JSON.parse(raw)
 }
 
 function firstTextBlock(value: unknown): string | null {
@@ -64,26 +62,11 @@ function firstTextBlock(value: unknown): string | null {
   return null
 }
 
-function userIntentText(payload: Record<string, unknown>): string | null {
-  return (
-    firstTextBlock(payload.refill_blocks) ??
-    (() => {
-      for (const message of arrayValue(payload.model_messages)) {
-        const text = firstTextBlock(asRecord(message)?.content)
-        if (text) {
-          return text
-        }
-      }
-      return null
-    })()
-  )
-}
-
 function foldUserTurn(
   accumulator: SessionAccumulator,
   text: string | null,
-  timestampMs: number | null,
-  dedupe: { text: string | null; ms: number | null },
+  timestamp: number | null,
+  dedupe: MuseDedupeState,
   // Deduplicate run.started fallback against accepted intent; repeated intent records still count as new turns.
   skipIfDuplicate: boolean
 ): void {
@@ -94,145 +77,214 @@ function foldUserTurn(
     skipIfDuplicate &&
     dedupe.text === text &&
     dedupe.ms !== null &&
-    timestampMs !== null &&
-    Math.abs(timestampMs - dedupe.ms) < 60_000
+    timestamp !== null &&
+    Math.abs(timestamp - dedupe.ms) < 60_000
   ) {
     return
   }
   dedupe.text = text
-  dedupe.ms = timestampMs
+  dedupe.ms = timestamp
   accumulator.messageCount++
-  const titleCandidate = normalizeTitleText(text)
-  if (titleCandidate) {
-    accumulator.title ??= titleCandidate
-  }
-  addSessionContent(accumulator, 'user', text, timestampMs ?? undefined)
+  accumulator.title ??= normalizeTitleText(text)
+  addSessionContent(accumulator, 'user', text, timestamp ?? undefined)
 }
 
-function foldMuseRecord(
+function consumeMuseIntentMembers(
   accumulator: SessionAccumulator,
-  record: MuseRecord,
-  dedupe: { text: string | null; ms: number | null }
+  payloadRaw: string,
+  recordedAtMs: number | null,
+  dedupe: MuseDedupeState
 ): void {
-  if (record.recordedAtMs !== null) {
-    updateTimeline(accumulator, record.recordedAtMs)
-  }
-  const payload = record.payload
-  if (!payload) {
+  const intentMembers = readJsonObjectMembers(payloadRaw, MUSE_INTENT_FIELDS)
+  if (!intentMembers) {
     return
   }
-  switch (record.payloadType) {
-    case 'runtime.session.metadata': {
-      // Preserve the starting cwd for History grouping and resume commands.
-      accumulator.cwd ??= extractString(asRecord(payload.record)?.workspace_root)
-      break
+  let text = firstTextBlock(parseOptionalMember(intentMembers, 'refill_blocks'))
+  if (!text) {
+    for (const message of arrayValue(parseOptionalMember(intentMembers, 'model_messages'))) {
+      text = firstTextBlock(asRecord(message)?.content)
+      if (text) {
+        break
+      }
     }
-    case 'runtime.session.route_facts': {
-      // Route facts provide a cwd fallback when session metadata has not been written.
-      accumulator.cwd ??= extractString(asRecord(payload.record)?.cwd)
-      break
-    }
-    case 'session.workspace_branch.observed': {
-      const reference = asRecord(asRecord(payload.record)?.reference)
-      accumulator.branch ??= extractString(reference?.name)
-      break
-    }
-    case 'run.model.configured': {
-      accumulator.model ??= extractString(asRecord(payload.record)?.model_id)
-      break
-    }
-    case 'runtime.user_intent.accepted': {
-      foldUserTurn(accumulator, userIntentText(payload), record.recordedAtMs, dedupe, false)
-      break
-    }
-    case 'runtime.session': {
-      foldSessionEvent(accumulator, payload, record.recordedAtMs, dedupe)
-      break
-    }
-    case null:
-    default:
-      break
   }
+  foldUserTurn(accumulator, text, recordedAtMs, dedupe, false)
 }
 
-function foldSessionEvent(
+function consumeMuseSessionEventMembers(
   accumulator: SessionAccumulator,
-  payload: Record<string, unknown>,
-  timestampMs: number | null,
-  dedupe: { text: string | null; ms: number | null }
+  payloadRaw: string,
+  recordedAtMs: number | null,
+  dedupe: MuseDedupeState
 ): void {
-  const event = asRecord(payload.event)
-  if (!event) {
+  const eventRaw = readJsonObjectMembers(payloadRaw, MUSE_SESSION_PAYLOAD_FIELDS)?.get('event')
+  const eventMembers =
+    eventRaw === undefined ? null : readJsonObjectMembers(eventRaw, MUSE_EVENT_FIELDS)
+  if (!eventMembers) {
     return
   }
-  switch (event.kind) {
-    case 'started': {
-      foldUserTurn(accumulator, extractString(event.prompt), timestampMs, dedupe, true)
+  switch (parseOptionalMember(eventMembers, 'kind')) {
+    case 'started':
+      foldUserTurn(
+        accumulator,
+        extractString(parseOptionalMember(eventMembers, 'prompt')),
+        recordedAtMs,
+        dedupe,
+        true
+      )
       break
-    }
     case 'assistant_message_committed': {
-      const text = extractString(event.text)
+      const text = extractString(parseOptionalMember(eventMembers, 'text'))
       if (text) {
         accumulator.messageCount++
-        addSessionContent(accumulator, 'assistant', text, timestampMs ?? undefined)
+        addSessionContent(accumulator, 'assistant', text, recordedAtMs ?? undefined)
       }
       break
     }
     case 'model_completed': {
-      const usage = asRecord(event.usage)
+      const usage = asRecord(parseOptionalMember(eventMembers, 'usage'))
       accumulator.totalTokens +=
         numberValue(usage?.input_tokens) + numberValue(usage?.output_tokens)
-      accumulator.model ??= extractString(event.model)
+      accumulator.model ??= extractString(parseOptionalMember(eventMembers, 'model'))
       break
     }
-    case null:
     default:
       break
   }
 }
 
-type MuseDedupeState = { text: string | null; ms: number | null }
-
-function foldMuseContent(accumulator: SessionAccumulator, content: string): void {
-  foldMuseLines(accumulator, content.split('\n'))
+function parsePayloadRecord(payloadRaw: string): Record<string, unknown> | null {
+  return asRecord(asRecord(JSON.parse(payloadRaw))?.record)
 }
 
-function foldMuseLines(
+// Parse only top-level fields needed for Session History so large tool/delta payloads never materialize on heap.
+function consumeMuseRecordJson(
   accumulator: SessionAccumulator,
-  lines: Iterable<string>,
-  dedupe: MuseDedupeState = { text: null, ms: null }
+  jsonLine: string,
+  dedupe: MuseDedupeState
 ): void {
-  for (const line of lines) {
-    if (!line.trim()) {
-      continue
-    }
-    for (const record of unwrapMuseRecords(line)) {
-      foldMuseRecord(accumulator, record, dedupe)
-    }
+  const members = readJsonObjectMembers(jsonLine, MUSE_ENVELOPE_FIELDS)
+  if (!members) {
+    return
   }
+  let recordedAtMs: number | null
+  let payloadType: string | null
+  try {
+    const childrenValue = parseOptionalMember(members, 'children')
+    if (Array.isArray(childrenValue)) {
+      for (const child of childrenValue) {
+        const raw = asRecord(child)?.record_json
+        if (typeof raw === 'string') {
+          consumeMuseRecordJson(accumulator, raw, dedupe)
+        } else if (asRecord(raw)) {
+          consumeMuseRecordJson(accumulator, JSON.stringify(raw), dedupe)
+        }
+      }
+      return
+    }
+    recordedAtMs = museTimestampMs(parseOptionalMember(members, 'recorded_at'))
+    payloadType = extractString(parseOptionalMember(members, 'payload_type'))
+  } catch {
+    return
+  }
+  if (recordedAtMs !== null) {
+    updateTimeline(accumulator, recordedAtMs)
+  }
+  const payloadRaw = members.get('payload')
+  if (payloadRaw === undefined || payloadType === null) {
+    return
+  }
+  try {
+    switch (payloadType) {
+      case 'runtime.session.metadata':
+      case 'runtime.session.route_facts':
+        accumulator.cwd ??= extractString(
+          parsePayloadRecord(payloadRaw)?.[
+            payloadType === 'runtime.session.metadata' ? 'workspace_root' : 'cwd'
+          ]
+        )
+        break
+      case 'session.workspace_branch.observed':
+        accumulator.branch ??= extractString(
+          asRecord(parsePayloadRecord(payloadRaw)?.reference)?.name
+        )
+        break
+      case 'run.model.configured':
+        accumulator.model ??= extractString(parsePayloadRecord(payloadRaw)?.model_id)
+        break
+      case 'runtime.user_intent.accepted':
+        consumeMuseIntentMembers(accumulator, payloadRaw, recordedAtMs, dedupe)
+        break
+      case 'runtime.session':
+        consumeMuseSessionEventMembers(accumulator, payloadRaw, recordedAtMs, dedupe)
+        break
+      default:
+        break
+    }
+  } catch {
+    // Ignore malformed payload fragments after recording valid timeline metadata.
+  }
+}
+
+function isOversizedMuseLine(line: string): boolean {
+  return (
+    line.length * 3 > MAX_SESSION_TRANSCRIPT_RECORD_BYTES &&
+    Buffer.byteLength(line, 'utf-8') > MAX_SESSION_TRANSCRIPT_RECORD_BYTES
+  )
+}
+
+function createMuseLineConsumer(accumulator: SessionAccumulator): (rawLine: string) => void {
+  const dedupe: MuseDedupeState = { text: null, ms: null }
+  let stripLeadingBom = true
+  return (rawLine: string): void => {
+    const line = stripLeadingBom ? withoutByteOrderMark(rawLine) : rawLine
+    stripLeadingBom = false
+    if (!line.trim() || isOversizedMuseLine(line)) {
+      return
+    }
+    consumeMuseRecordJson(accumulator, line, dedupe)
+  }
+}
+
+function createMuseAccumulator(
+  file: FileWithMtime,
+  messages?: TranscriptMessageSink
+): SessionAccumulator {
+  return createAccumulator({
+    agent: 'muse',
+    file,
+    sessionId: museSessionIdFromFilePath(file.path),
+    messages
+  })
 }
 
 export async function parseMuseSessionFile(
   file: FileWithMtime,
   platform: NodeJS.Platform = process.platform,
   messages?: TranscriptMessageSink,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  onSkippedRecords?: (records: SkippedTranscriptRecord[]) => void
 ): Promise<AiVaultSession | null> {
-  const content = await waitForAiVaultScan(
-    wslGatedReadFile(file.path, 'utf-8', 'scan', signal),
+  const accumulator = createMuseAccumulator(file, messages)
+  const consumeLine = createMuseLineConsumer(accumulator)
+  const drain = messages?.drain?.bind(messages)
+  const { trailingPartialLine, skippedRecords } = await consumeCompleteJsonlLines({
+    path: file.path,
+    start: 0,
+    onLine: consumeLine,
+    drain,
     signal
-  )
-  const accumulator = createAccumulator({
-    agent: 'muse',
-    file,
-    sessionId: museSessionIdFromFilePath(file.path),
-    messages
   })
-  const dedupe: MuseDedupeState = { text: null, ms: null }
-  for (const line of content.split('\n')) {
-    foldMuseLines(accumulator, [line], dedupe)
-    await waitForAiVaultScan(messages?.drain?.() ?? Promise.resolve(), signal)
+  if (skippedRecords.length > 0) {
+    onSkippedRecords?.(skippedRecords)
   }
+  if (trailingPartialLine) {
+    consumeLine(trailingPartialLine)
+    if (drain) {
+      await waitForAiVaultScan(drain(), signal)
+    }
+  }
+  throwIfAiVaultScanCancelled(signal)
   return finalizeSession(accumulator, platform)
 }
 
@@ -243,12 +295,18 @@ export function parseMuseSessionContent(
   options: ParserSessionOptions = {},
   messages?: TranscriptMessageSink
 ): AiVaultSession | null {
-  const accumulator = createAccumulator({
-    agent: 'muse',
-    file,
-    sessionId: museSessionIdFromFilePath(file.path),
-    messages
-  })
-  foldMuseContent(accumulator, content)
+  const accumulator = createMuseAccumulator(file, messages)
+  const consumeLine = createMuseLineConsumer(accumulator)
+  let start = 0
+  while (start <= content.length) {
+    const newline = content.indexOf('\n', start)
+    const end = newline === -1 ? content.length : newline
+    const lineEnd = end > start && content.charCodeAt(end - 1) === 13 ? end - 1 : end
+    consumeLine(content.slice(start, lineEnd))
+    if (newline === -1) {
+      break
+    }
+    start = newline + 1
+  }
   return finalizeSession(accumulator, platform, options)
 }

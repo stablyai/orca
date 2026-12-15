@@ -36,7 +36,8 @@ export function postConnectorAction(
   transport: ConnectorTransport,
   request: ConnectorActionRequest,
   signal: AbortSignal,
-  random: () => number = Math.random
+  random: () => number = Math.random,
+  proceed?: () => boolean
 ): Promise<ConnectorResult<ConnectorActionResponse>> {
   const call = {
     path: CONNECTOR_ACTIONS_PATH,
@@ -46,5 +47,5 @@ export function postConnectorAction(
   // A set whose answer was lost may have changed the issue; sending it again could undo a change made since.
   return ONCE_ONLY.has(request.verb)
     ? transport.call(call.path, call.body, call.schema, { signal })
-    : postWithRetries(transport, call, signal, random)
+    : postWithRetries(transport, call, signal, random, proceed)
 }

@@ -22,9 +22,10 @@ type IconReadState = {
 function pumpSession(
   session: IconFetchSession,
   idsRef: { readonly current: readonly string[] },
+  activeRef: { readonly current: boolean },
   setRead: (next: IconReadState) => void
 ): void {
-  if (session.disposed || session.client.getState() !== 'connected') {
+  if (session.disposed || !activeRef.current || session.client.getState() !== 'connected') {
     return
   }
   const batch = session.queue.takeNextBatch()
@@ -55,7 +56,7 @@ function pumpSession(
         const stillActive = settled.needsRequeue.filter((id) => activeIds.has(id))
         session.queue.enqueue(stillActive, now)
       }
-      pumpSession(session, idsRef, setRead)
+      pumpSession(session, idsRef, activeRef, setRead)
     })
 }
 
@@ -63,12 +64,14 @@ function pumpSession(
 export function useHostRepoIconDataUrls(
   client: RpcClient | null,
   ids: readonly string[],
-  refreshGeneration?: number
+  refreshGeneration?: number,
+  active = true
 ): ReadonlyMap<string, string | null> {
   // Keyed by client: another host's icons never show here.
   const [read, setRead] = useState<IconReadState>({ client, dataUrls: NO_DATA_URLS })
   const sessionRef = useRef<IconFetchSession | null>(null)
   const idsRef = useRef<readonly string[]>(ids)
+  const activeRef = useRef(active)
   const refreshRef = useRef<{ client: RpcClient | null; generation: number | undefined }>({
     client,
     generation: refreshGeneration
@@ -98,10 +101,13 @@ export function useHostRepoIconDataUrls(
       if (!wasConnected) {
         wasConnected = true
         session.queue.resetRetries({ clearUnavailable: true })
+        if (!activeRef.current) {
+          return
+        }
         if (session.queue.sync(idsRef.current, Date.now())) {
           setRead({ client: session.client, dataUrls: session.queue.snapshotResolved() })
         }
-        pumpSession(session, idsRef, setRead)
+        pumpSession(session, idsRef, activeRef, setRead)
       }
     })
     return () => {
@@ -115,6 +121,7 @@ export function useHostRepoIconDataUrls(
 
   useEffect(() => {
     idsRef.current = ids
+    activeRef.current = active
     const session = sessionRef.current
     if (!client || !session || session.client !== client) {
       refreshRef.current = { client, generation: refreshGeneration }
@@ -128,13 +135,13 @@ export function useHostRepoIconDataUrls(
     if (manualRefresh) {
       session.queue.resetRetries()
     }
-    if (client.getState() === 'connected') {
+    if (active && client.getState() === 'connected') {
       if (session.queue.sync(ids, Date.now())) {
         setRead({ client: session.client, dataUrls: session.queue.snapshotResolved() })
       }
-      pumpSession(session, idsRef, setRead)
+      pumpSession(session, idsRef, activeRef, setRead)
     }
-  }, [client, ids, refreshGeneration])
+  }, [client, ids, refreshGeneration, active])
 
   return read.client === client ? read.dataUrls : NO_DATA_URLS
 }

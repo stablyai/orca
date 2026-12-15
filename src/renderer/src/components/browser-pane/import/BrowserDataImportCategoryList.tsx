@@ -17,10 +17,13 @@ type BrowserDataImportCategoryListProps = {
   hasSource: boolean
   supportsChromium: boolean
   cookiesOnlyRemote: boolean
+  cookiesHostLabel: string | null
   importing: boolean
   effectiveSelection: BrowserDataImportSelection
   activeCategories: BrowserDataImportSelection
   onToggle: (category: BrowserImportCategory, checked: boolean) => void
+  /** Shown under the Cookies row while cookies are selected. */
+  cookiesDetail?: React.ReactNode
 }
 
 export function BrowserDataImportCategoryList({
@@ -28,10 +31,12 @@ export function BrowserDataImportCategoryList({
   hasSource,
   supportsChromium,
   cookiesOnlyRemote,
+  cookiesHostLabel,
   importing,
   effectiveSelection,
   activeCategories,
-  onToggle
+  onToggle,
+  cookiesDetail
 }: BrowserDataImportCategoryListProps): React.JSX.Element {
   const t = useTranslate()
 
@@ -64,6 +69,12 @@ export function BrowserDataImportCategoryList({
                   <span className="block text-2xs text-muted-foreground">
                     {t('browser.import.chromiumOnly', 'Chromium browsers only')}
                   </span>
+                ) : category === 'cookies' && cookiesHostLabel ? (
+                  <span className="block truncate text-2xs text-muted-foreground">
+                    {t('browser.import.cookiesHost', 'Imports into {{host}}', {
+                      host: cookiesHostLabel
+                    })}
+                  </span>
                 ) : null}
               </div>
             </div>
@@ -86,20 +97,12 @@ export function BrowserDataImportCategoryList({
           </>
         )
 
-        if (isRunningRow) {
-          return (
-            <div
-              key={category}
-              className="flex items-center justify-between gap-3 px-3.5 py-3 opacity-80"
-            >
-              {rowContent}
-            </div>
-          )
-        }
-
-        return (
+        const row = isRunningRow ? (
+          <div className="flex items-center justify-between gap-3 px-3.5 py-3 opacity-80">
+            {rowContent}
+          </div>
+        ) : (
           <label
-            key={category}
             htmlFor={switchId}
             className={cn(
               'flex items-center justify-between gap-3 px-3.5 py-3 transition-colors',
@@ -108,6 +111,12 @@ export function BrowserDataImportCategoryList({
           >
             {rowContent}
           </label>
+        )
+        return (
+          <div key={category}>
+            {row}
+            {category === 'cookies' && checked ? cookiesDetail : null}
+          </div>
         )
       })}
     </div>

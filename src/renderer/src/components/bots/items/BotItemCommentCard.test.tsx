@@ -254,7 +254,8 @@ const NO_ACTIONS = {
   send: () => {},
   edit: () => {},
   restore: () => true,
-  type: () => {}
+  type: () => {},
+  otherDraftsScope: (askId: string) => `bot-item-other:test:${askId}`
 }
 const replacedLabel = (): HTMLElement[] =>
   screen.queryAllByRole('button', { name: 'Replaced by a newer question' })
