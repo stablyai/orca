@@ -4,7 +4,6 @@ import {
   inlineChildren,
   inlineMarkdown,
   inlineNodesMarkdown,
-  textContent,
   trailingLineBreaks
 } from './html-inline-markdown'
 import { holdsUnownedList, listMarkdown } from './html-list-markdown'
@@ -157,7 +156,7 @@ function tableCellMarkdown(cell: Element): string {
 // Unknown block elements serialize inline content so browser-created tags cannot lose user text.
 export function blockMarkdown(node: Node, legacyChildIndent = false): string {
   if (node.nodeType === Node.TEXT_NODE) {
-    return escapeFenceLikeLines(textContent(node).trim())
+    return paragraphMarkdown([node])
   }
   if (!(node instanceof Element)) {
     return ''
