@@ -1,3 +1,4 @@
+import { holdTabPaneTree } from '../intents/layout-owner-pane-tree-holds'
 import { onTestFinished, vi } from 'vitest'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -104,4 +105,27 @@ export function setupFrames(key: string, source?: LayoutFrameSource) {
   const bind = (seq: number, set: PublishedPaneBinding[], epoch = 'epoch-1') =>
     records(seq, { bindings: { set } }, epoch)
   return { store, sync, emit, records, bind }
+}
+
+export const pane = (ptyId: string, gen: number) => ({ leafId: LEAF_A, ptyId, ptyGeneration: gen })
+export async function heldHistory() {
+  const frame = setupLocal([pane('a', 1)])
+  await frame.init()
+  const ids = () => frame.store.getState().ptyIdsByTabId[TAB_ID]
+  const end = holdTabPaneTree(TAB_ID)
+  onTestFinished(end)
+  for (const id of ['a', 'b', 'c']) {
+    frame.store.getState().updateTabPtyId(TAB_ID, id)
+  }
+  await frame.bind(2, [pane('b', 2)])
+  await frame.bind(3, [pane('c', 3)])
+  const release = () => {
+    end()
+    return flushMicrotasks()
+  }
+  const snapshot = (epoch: string, panes: PublishedPane[], seq = 5) => {
+    const layout = makeLayout(WT, panes)
+    return frame.emit({ type: 'snapshot', epoch, seq, workspaces: [{ key: WT, layout }] })
+  }
+  return { ...frame, release, ids, snapshot }
 }

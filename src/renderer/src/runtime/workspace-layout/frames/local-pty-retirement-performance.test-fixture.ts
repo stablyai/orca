@@ -1,5 +1,4 @@
 import { expect, onTestFinished } from 'vitest'
-import type { LocalWorkspace } from './frame-local-pane-observations'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import type { WorkspaceLayoutRecordChanges } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-records'
@@ -135,22 +134,6 @@ export function countReads<T>(values: T[], read: () => void, copy?: () => void):
       return Reflect.get(target, key, receiver)
     }
   })
-}
-export function countHistory(ws: LocalWorkspace, size: number) {
-  const counts = { reads: 0, visits: 0, deletes: 0 }
-  for (const { superseded } of ws.deferred.values()) {
-    expect(superseded?.size).toBe(size)
-    const map = superseded!
-    map.keys = () => {
-      counts.visits += map.size
-      return Map.prototype.keys.call(map)
-    }
-    map.delete = (id) => {
-      counts.deletes++
-      return Map.prototype.delete.call(map, id)
-    }
-  }
-  return counts
 }
 export function counted<T>(value: T, read: () => void) {
   return {

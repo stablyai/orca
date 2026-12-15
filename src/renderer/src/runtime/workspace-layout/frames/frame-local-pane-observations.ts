@@ -18,7 +18,7 @@ type Owner = {
   allHaveBindings: boolean
 }
 type Staged = PublishedPaneBinding & { superseded?: Map<string, number> }
-type Leaf = { owner: Owner; last?: { ptyId: string; generation: number } }
+type Leaf = { owner: Owner; gap?: Staged; last?: { ptyId: string; generation: number } }
 export type LocalWorkspace = {
   tabs: Map<string, Owner>
   leaves: Map<string, Leaf>
@@ -35,12 +35,12 @@ export type LocalRetirements = ReadonlyMap<
 
 function carryHistory(previous: Staged | undefined, current: PublishedPaneBinding) {
   const from = previous?.ptyGeneration
-  const to = current.ptyGeneration
-  if (from === undefined || to === undefined || from > to) {
+  const to = current.ptyGeneration ?? Infinity
+  if (from === undefined || from > to) {
     return undefined
   }
   let history = previous?.superseded
-  if (previous?.ptyId && current.ptyId && previous.ptyId !== current.ptyId && from < to) {
+  if (previous?.ptyId && previous.ptyId !== current.ptyId && from < to) {
     history ??= new Map()
     history.set(previous.ptyId, from)
   }
@@ -50,11 +50,11 @@ function carryHistory(previous: Staged | undefined, current: PublishedPaneBindin
 // Merge confirmed history only at flush so discarded deltas cannot mutate it.
 function withDeferred(previous: Staged | undefined, pane: Staged): Staged {
   const history = carryHistory(previous, pane) ?? previous?.superseded
-  if (!history || !pane.ptyId) {
+  if (!history) {
     return pane
   }
   pane.superseded?.forEach((generation, id) => history.set(id, generation))
-  if (history.has(pane.ptyId)) {
+  if (pane.ptyId && history.has(pane.ptyId)) {
     history.delete(pane.ptyId)
   }
   return { ...pane, superseded: history }
@@ -85,30 +85,29 @@ export function noteLocalRecord(
     ws.rebuild = true
     return
   }
+  function invalidate(leafId: string) {
+    if (ws.deferred.has(leafId)) {
+      ws.dirty.set(leafId, { leafId })
+    } else {
+      ws.dirty.delete(leafId)
+    }
+  }
   for (const id of change.bindings?.removed ?? []) {
     const leaf = ws.leaves.get(id)
     if (leaf) {
       leaf.owner.allHaveBindings = false
     }
-    ws.deferred.delete(id)
-    ws.dirty.delete(id)
+    invalidate(id)
   }
   for (const binding of change.bindings?.set ?? []) {
-    const prev = ws.dirty.get(binding.leafId)
-    const generation = ws.leaves.get(binding.leafId)?.last?.generation
-    if (
-      !binding.ptyId ||
-      binding.status ||
-      binding.ptyGeneration === undefined ||
-      (generation !== undefined && binding.ptyGeneration <= generation)
-    ) {
-      ws.dirty.delete(binding.leafId)
-      if (ws.deferred.has(binding.leafId)) {
-        ws.dirty.set(binding.leafId, { leafId: binding.leafId })
-      }
+    const { leafId, ptyId, ptyGeneration: gen, status } = binding
+    const last = ws.leaves.get(leafId)?.last
+    if (!ptyId || status || gen === undefined || (last && gen <= last.generation)) {
+      invalidate(leafId)
     } else {
+      const prev = ws.dirty.get(leafId)
       const superseded = carryHistory(prev, binding) ?? prev?.superseded
-      ws.dirty.set(binding.leafId, superseded ? { ...binding, superseded } : binding)
+      ws.dirty.set(leafId, superseded ? { ...binding, superseded } : binding)
     }
   }
 }
@@ -129,19 +128,21 @@ export function createLocalPaneObservations(observed: Map<string, LocalWorkspace
     let retired: Map<string, Map<string, Candidates>> | undefined
     let rowCursor: { map: Map<string, TerminalTab>; next: number } | undefined
     let attachments: Map<string, { set: Set<string>; next: number }> | undefined
-    function update(key: string, ws: LocalWorkspace, leaf: Leaf, pane: Staged): void {
+    function update(key: string, ws: LocalWorkspace, leaf: Leaf, binding: Staged, prev?: Staged) {
       const { id, entityId, rowIndex } = leaf.owner
-      const { ptyId, ptyGeneration } = pane
+      const { leafId, ptyId, ptyGeneration } = binding
       const last = leaf.last
-      if (
-        !ptyId ||
-        pane.status ||
-        typeof ptyGeneration !== 'number' ||
-        (last && ptyGeneration <= last.generation)
-      ) {
+      const live =
+        ptyId &&
+        !binding.status &&
+        typeof ptyGeneration === 'number' &&
+        (!last || ptyGeneration > last.generation)
+      if (!live && !prev && !leaf.gap) {
         return
       }
+      const pane = withDeferred(prev ?? leaf.gap, live ? binding : { leafId })
       if (
+        !live ||
         holds.keepsTerminalLayout(entityId) ||
         holds.held.isTabHeld(key, id) ||
         holds.held.isTabHeld(key, entityId)
@@ -160,11 +161,12 @@ export function createLocalPaneObservations(observed: Map<string, LocalWorkspace
               row = cursor.map.get(entityId)
             }
           }
+          const limit = live ? ptyGeneration : Infinity
           const eligible = history.size - (last && history.has(last.ptyId) ? 1 : 0)
           const next = new Map<string, number>()
           const retain = (id: string) => {
             const gen = history.get(id)
-            if (id !== last?.ptyId && gen !== undefined && gen < ptyGeneration) {
+            if (id !== last?.ptyId && gen !== undefined && gen < limit) {
               next.set(id, gen)
             }
           }
@@ -193,9 +195,13 @@ export function createLocalPaneObservations(observed: Map<string, LocalWorkspace
           pane.superseded =
             next.size === 0 ? undefined : next.size === history.size ? history : next
         }
-        ws.deferred.set(pane.leafId, pane)
+        leaf.gap = !live && pane.superseded ? pane : undefined
+        if (live) {
+          ws.deferred.set(leafId, pane)
+        }
         return
       }
+      leaf.gap = undefined
       function nominate(oldId: string): void {
         if (oldId === ptyId) {
           return
@@ -232,9 +238,9 @@ export function createLocalPaneObservations(observed: Map<string, LocalWorkspace
         for (const [id, binding] of prev.dirty) {
           const leaf = prev.leaves.get(id)
           if (leaf) {
-            const pane = withDeferred(prev.deferred.get(id), binding)
+            const deferred = prev.deferred.get(id)
             prev.deferred.delete(id)
-            update(key, prev, leaf, pane)
+            update(key, prev, leaf, binding, deferred)
           }
         }
         prev.dirty.clear()
@@ -276,8 +282,8 @@ export function createLocalPaneObservations(observed: Map<string, LocalWorkspace
           const dirty = survives && prev?.dirty.get(pane.leafId)
           const superseded = dirty ? carryHistory(dirty, pane) : undefined
           const staged = superseded ? { ...pane, superseded } : pane
-          const deferred = survives ? prev?.deferred.get(pane.leafId) : undefined
-          update(key, ws, leaf, withDeferred(deferred, staged))
+          const deferred = survives ? (prev?.deferred.get(pane.leafId) ?? old.gap) : undefined
+          update(key, ws, leaf, staged, deferred)
         }
       }
       observed.set(key, ws)

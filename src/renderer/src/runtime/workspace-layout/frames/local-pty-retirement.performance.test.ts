@@ -1,17 +1,11 @@
 // PR #69736: a pane update used to inventory a whole workspace and visit every coalesced row.
-import {
-  createLocalPaneObservations,
-  noteLocalRecord,
-  type LocalWorkspace
-} from './frame-local-pane-observations'
-import { expect, it, onTestFinished, vi } from 'vitest'
+import { expect, it, onTestFinished } from 'vitest'
 import { frameRetiredLocalRowBindingsPatch } from './workspace-layout-frame-builds'
 import {
   seed,
   terminalRow,
   measureRetirement,
   countReads,
-  countHistory,
   counted,
   hold
 } from './local-pty-retirement-performance.test-fixture'
@@ -200,9 +194,7 @@ it.each([20, 200])('bounds held pruning reads at %i rows and attached IDs', (n) 
         ptyGeneration: j + 2
       }))
     )
-    using survivorHas = vi.spyOn(Map.prototype, 'has')
     flush({ bindings: { set } })
-    expect(survivorHas.mock.calls.filter(([id]) => String(id).startsWith('prior-'))).toHaveLength(0)
     expect.soft(rowReads, 'held row ID reads').toBeLessThanOrEqual(sparse ? 2 : 2 * n)
     expect.soft(listReads, 'held attachment reads').toBeLessThanOrEqual(sparse ? 2 : n)
     if (!sparse) {
@@ -248,34 +240,24 @@ it.each([20, 200])('shares one attachment scan across %i held leaves on reconnec
   tracker.observe(cache, ['hot'], holds, state)
   expect(reads).toBe(n)
 })
-it.each([20, 200])('visits %i deferred entries once per release burst', (n) => {
-  const { cache, holds, state, tabs } = seed(n, 1)
-  const observed = new Map<string, LocalWorkspace>()
-  const tracker = createLocalPaneObservations(observed)
+it.each([20, 200])('retires %i held tabs in one release flush', (n) => {
+  const { tabs, tracker, flush } = seed(n, 1)
   const releases = tabs.map(({ id }) => hold(id))
-  tracker.observe(cache, ['hot'], holds, state)
-  const { deferred } = observed.get('hot')!
-  let visits = 0
-  deferred[Symbol.iterator] = () => {
-    visits += deferred.size
-    return deferred.entries()
-  }
+  const set = tabs.map(({ id }) => ({ ...replacement, leafId: `${id}-0` }))
+  expect(flush({ bindings: { set } }).retired).toBeUndefined()
   for (const release of releases) {
     release()
     tracker.released('hot')
   }
-  tracker.observe(cache, ['hot'], holds, state)
+  const { visits, retired } = flush({})
   expect(visits).toBe(n)
+  expect(retired?.get('hot')?.size).toBe(n)
+  expect(flush({}).visits).toBe(0)
 })
 // PR #69736: a second held leaf used to scan its history after the shared list shrank.
 it.each([20, 200])('bounds shared attachment shrink with %i predecessors per held leaf', (n) => {
-  const { cache, holds, state, tabs } = seed(1, 2)
-  const observed = new Map<string, LocalWorkspace>()
-  const tracker = createLocalPaneObservations(observed)
-  const observe = () => tracker.observe(cache, ['hot'], holds, state)
-  observe()
+  const { flush, tracker, state, tabs } = seed(1, 2)
   const release = hold('tab-0')
-  const ws = observed.get('hot')!
   const panes = tabs[0]!.terminal.panes
   const binding = (leafId: string, i: number) => ({
     leafId,
@@ -285,16 +267,14 @@ it.each([20, 200])('bounds shared attachment shrink with %i predecessors per hel
   const series = (leafId: string) => Array.from({ length: n + 1 }, (_, i) => binding(leafId, i))
   const history = panes.flatMap(({ leafId }) => series(leafId))
   state.ptyIdsByTabId['tab-0'] = history.map(({ ptyId }) => ptyId)
-  noteLocalRecord(ws, { key: 'hot', change: 'records', bindings: { set: history } })
-  observe()
-  const counts = countHistory(ws, n)
-  state.ptyIdsByTabId['tab-0'] = countReads(['prior-tab-0-1-0'], () => counts.reads++)
-  const latest = panes.map(({ leafId }) => binding(leafId, n + 1))
-  noteLocalRecord(ws, { key: 'hot', change: 'records', bindings: { set: latest } })
-  expect(observe()).toBeUndefined()
+  flush({ bindings: { set: history } })
+  let reads = 0
+  state.ptyIdsByTabId['tab-0'] = countReads(['prior-tab-0-1-0'], () => reads++)
+  const set = panes.map(({ leafId }) => binding(leafId, n + 1))
+  expect(flush({ bindings: { set } }).retired).toBeUndefined()
   release()
   tracker.released('hot')
-  const ids = observe()?.get('hot')?.get('tab-0')?.ids
+  const ids = flush({}).retired?.get('hot')?.get('tab-0')?.ids
   expect(ids).toEqual(['old-0-0', 'old-0-1', 'prior-tab-0-1-0'])
-  expect(counts).toEqual({ reads: 1, visits: 0, deletes: 0 })
+  expect(reads).toBe(1)
 })

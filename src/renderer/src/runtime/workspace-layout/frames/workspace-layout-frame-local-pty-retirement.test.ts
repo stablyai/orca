@@ -12,10 +12,11 @@ import {
   SINGLE_ROOT,
   makeLayout,
   flushMicrotasks,
+  pane,
+  heldHistory,
   setupFrames,
   setupLocal
 } from './local-pty-retirement.test-fixture'
-const pane = (ptyId: string, ptyGeneration: number) => ({ leafId: LEAF_A, ptyId, ptyGeneration })
 const REMOTE_WT = 'remote-env-1::/work/remote'
 const SPLIT_ROOT: TerminalPaneLayoutNode = {
   type: 'split',
@@ -207,35 +208,39 @@ describe('local replaced PTY retirement on workspace layout frame sync', () => {
     await bind(2, [pane('b', 2)])
     expect(store.getState().ptyIdsByTabId[TAB_ID]).toEqual([])
   })
+  const starting = { leafId: LEAF_A, status: 'starting', ptyGeneration: 4 } as const
+  it('retires held predecessors after a flushed start and replacement', async () => {
+    const { bind, release, ids } = await heldHistory()
+    await bind(4, [starting])
+    await bind(5, [pane('d', 5)])
+    expect(ids()).toEqual(['a', 'b', 'c'])
+    await release()
+    expect(ids()).toEqual([])
+  })
+  type Held = Awaited<ReturnType<typeof heldHistory>>
   it.each([
-    ['epoch-1', false, []],
-    ['epoch-2', false, ['a']],
-    ['epoch-1', true, []],
-    ['epoch-2', true, ['a', 'b']],
-    ['epoch-1', 'starting', []]
-  ] as const)('resubscribes in %s with held=%s', async (epoch, held, expected) => {
-    const { store, init, status, emit, bind } = setupLocal([pane('a', 1)])
-    await init()
-    store.getState().updateTabPtyId(TAB_ID, 'a')
-    const release = held ? holdTabPaneTree(TAB_ID) : undefined
-    if (release) {
-      onTestFinished(release)
-      store.getState().updateTabPtyId(TAB_ID, 'b')
-      await bind(2, [pane('b', 2)])
-      await bind(3, [pane('c', 3)])
-    }
-    const starting = held === 'starting'
-    if (starting) {
-      void bind(4, [{ leafId: LEAF_A, status: 'starting', ptyGeneration: 4 }])
-    }
+    ['starting', ({ bind }: Held) => bind(4, [starting])],
+    ['removed binding', ({ records }: Held) => records(4, { bindings: { removed: [LEAF_A] } })],
+    ['unbound snapshot', ({ snapshot }: Held) => snapshot('epoch-1', [{ leafId: LEAF_A }], 4)]
+  ] as const)('waits for replacement when released during %s', async (_, gap) => {
+    const frame = await heldHistory()
+    await gap(frame)
+    await frame.release()
+    expect(frame.ids()).toEqual(['a', 'b', 'c'])
+    await frame.bind(5, [pane('d', 5)])
+    expect(frame.ids()).toEqual([])
+  })
+  it.each([
+    ['epoch-1', []],
+    ['epoch-2', ['a', 'b', 'c']]
+  ] as const)('discards queued starting on loss before %s', async (epoch, expected) => {
+    const { bind, status, snapshot, release, ids } = await heldHistory()
+    void bind(4, [starting])
     status({ state: 'lost' })
     status({ state: 'connecting' })
-    const next = starting ? pane('d', 5) : held ? pane('c', 3) : pane('b', 2)
-    const layout = makeLayout(WT, [next])
-    await emit({ type: 'snapshot', epoch, seq: 5, workspaces: [{ key: WT, layout }] })
-    release?.()
-    await flushMicrotasks()
-    expect(store.getState().ptyIdsByTabId[TAB_ID]).toEqual(expected)
+    await snapshot(epoch, [pane('d', 5)])
+    await release()
+    expect(ids()).toEqual(expected)
   })
   it('handles same-id generation bump, missing generation, sleeping pane, epoch/release reset, and leaves paired projection unchanged', async () => {
     const { store, check, sync, emit, bind, init } = setupLocal([pane('pty-a', 1)])
