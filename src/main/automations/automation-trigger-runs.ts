@@ -290,7 +290,7 @@ export function latestAutomationEvent(
   store: Pick<Store, 'listAutomationRuns'>,
   automation: Automation
 ): AutomationRunEvent | undefined {
-  if (!automation.on) {
+  if (!automation.on?.length) {
     return undefined
   }
   // A run's event is the latest one folded into it, so pick by when events happened.

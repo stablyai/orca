@@ -26,6 +26,11 @@ import {
   targetInCallerChat,
   withCallerHome
 } from './runs-in-caller-chat'
+import {
+  assertBotPermissionCreateAllowed,
+  assertBotPermissionProtectedActionAllowed,
+  assertBotPermissionUpdateAllowed
+} from './automation-permission-access'
 import type { Automation } from '../../../../../shared/automations/automation-definition'
 import { onceClaimed } from '../../../../../shared/automation-once'
 
@@ -134,6 +139,7 @@ export const AUTOMATION_METHODS = [
       assertBotGroupRoomAutomationCaller(bot, caller, context)
       const { plugin } = context
       const input = { ...params, bot }
+      assertBotPermissionCreateAllowed(input, context)
       const automation = plugin
         ? await context.runtime.createAutomation(
             // Provenance comes from the in-process caller only; params cannot claim it.
@@ -159,11 +165,20 @@ export const AUTOMATION_METHODS = [
       const expectedOwner = mutationOwner(params.id, params.expectedOwner, context)
       const current = context.runtime.showAutomation(params.id, expectedOwner)
       assertBotGroupRoomAutomationCaller(current.bot, caller, context)
+      const { allowClearBotPermission } = assertBotPermissionUpdateAllowed(
+        current,
+        params.updates,
+        context
+      )
       const automation = await context.runtime.updateAutomation(params.id, params.updates, {
         expectedOwner,
         destination: params.destination,
         expectedWorkspaceMode: params.expectedWorkspaceMode,
-        unchangedSince: current
+        unchangedSince: current,
+        allowClearBotPermission,
+        beforeWrite: (latest) => {
+          assertBotPermissionUpdateAllowed(latest, params.updates, context)
+        }
       })
       recordAutomationSavedCard(caller, 'updated', automation)
       return { automation: automationForClient(automation, context) }
@@ -174,12 +189,15 @@ export const AUTOMATION_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: AutomationId,
-    handler: (params, context) =>
-      deleteAutomationRecordingCancelledWait(
-        context.runtime,
-        params.id,
-        mutationOwner(params.id, params.expectedOwner, context)
+    handler: (params, context) => {
+      const expectedOwner = mutationOwner(params.id, params.expectedOwner, context)
+      return deleteAutomationRecordingCancelledWait(context.runtime, params.id, expectedOwner, () =>
+        assertBotPermissionProtectedActionAllowed(
+          context.runtime.showAutomation(params.id, expectedOwner),
+          context
+        )
       )
+    }
   }),
   defineMethod({
     name: 'automation.runNow',
@@ -192,7 +210,8 @@ export const AUTOMATION_METHODS = [
         run: await context.runtime.runAutomationNow(
           params.id,
           mutationOwner(params.id, params.expectedOwner, context),
-          caller ? { sessionId: caller } : undefined
+          caller ? { sessionId: caller } : undefined,
+          (latest) => assertBotPermissionProtectedActionAllowed(latest, context)
         )
       }
     }

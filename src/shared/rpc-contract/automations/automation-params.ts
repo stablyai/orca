@@ -139,6 +139,15 @@ export const AutomationCreate = lazyZodSchema(() =>
       waitInCallerChat: z.literal(true).optional()
     })
     .superRefine(refuseUnknownNamedZone)
+    .superRefine((value, ctx) => {
+      if (value.bot?.permissionMode === null) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['bot', 'permissionMode'],
+          message: 'Permission mode cannot be null when creating an automation.'
+        })
+      }
+    })
 )
 
 export const AutomationUpdateFields = lazyZodSchema(() =>

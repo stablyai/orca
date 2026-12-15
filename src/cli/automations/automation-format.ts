@@ -8,6 +8,7 @@ import { getAutomationLegacyRepoId } from '../../shared/automations/history/auto
 import { formatAutomationPrecheckTimeout } from '../../shared/automations/launch/automation-precheck'
 import { formatAutomationSchedule } from '../../shared/automations/scheduling/automation-schedules'
 import { hasAutomationSchedule } from '../../shared/automation-event-triggers'
+import { formatBotAutomationPermissionSummary } from '../../shared/automations/bot-automation-permission'
 import {
   describeAutomationEventTrigger,
   formatAutomationEventTrigger
@@ -180,7 +181,9 @@ export function formatAutomationShow(result: AutomationShowPayload): string {
     `id: ${automation.id}`,
     `name: ${automation.name}`,
     `provider: ${automation.agentId}`,
-    ...(automation.bot ? [formatBotAgent(automation.bot)] : []),
+    ...(automation.bot
+      ? [formatBotAgent(automation.bot), formatBotAutomationPermissionSummary(automation)]
+      : []),
     ...(automation.extraAgentArgs ? [`extraAgentArgs: ${automation.extraAgentArgs}`] : []),
     `enabled: ${automation.enabled}`,
     ...(automation.bot

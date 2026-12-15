@@ -13,6 +13,7 @@ import {
 } from '../automation-event-triggers'
 import { sameBotAgentSetup } from '../bots/bot-agent-setup'
 import { botResultsPlace } from '../automation-bot-target'
+import { sameBotPermissionMode } from './bot-automation-permission'
 
 type PostedResultsTo = Extract<AutomationBotResultsTo, object>
 
@@ -104,7 +105,8 @@ export function isSameBotTarget(
     left.chat?.sessionId === right.chat?.sessionId &&
     resultsKey(left) === resultsKey(right) &&
     Boolean(left.letBotReact) === Boolean(right.letBotReact) &&
-    sameBotAgentSetup(left.agentSetup, right.agentSetup)
+    sameBotAgentSetup(left.agentSetup, right.agentSetup) &&
+    sameBotPermissionMode(left, right)
   )
 }
 

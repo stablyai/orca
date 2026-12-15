@@ -77,12 +77,16 @@ function waitEndingOnDelete(runtime: WaitCancelRuntime, id: string): DeletedWait
 export async function deleteAutomationRecordingCancelledWait(
   runtime: WaitCancelRuntime,
   id: string,
-  expectedOwner: AutomationOwnerPrecondition | undefined
+  expectedOwner: AutomationOwnerPrecondition | undefined,
+  beforeDelete?: () => void
 ): Promise<{ removed: boolean; id: string }> {
-  const { wait, result } = await runtime.inAutomationLane(id, async () => ({
-    wait: waitEndingOnDelete(runtime, id),
-    result: await runtime.deleteAutomation(id, expectedOwner)
-  }))
+  const { wait, result } = await runtime.inAutomationLane(id, async () => {
+    beforeDelete?.()
+    return {
+      wait: waitEndingOnDelete(runtime, id),
+      result: await runtime.deleteAutomation(id, expectedOwner)
+    }
+  })
   if (wait && result.removed) {
     if (wait.kind === 'cancelled') {
       const at = Date.now()

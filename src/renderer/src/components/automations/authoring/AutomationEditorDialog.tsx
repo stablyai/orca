@@ -32,6 +32,7 @@ import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { SetupDecision } from '../../../../../shared/worktree/create-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
+import { hasProtectedBotPermission } from '../../../../../shared/automations/bot-automation-permission'
 import { closeUnfocusedMonacoFindOrPreventDialogDismiss } from '@/components/editor/monaco/monaco-find-widget'
 import { AutomationOwnerConflictNotice } from '../hosts/AutomationOwnerConflictNotice'
 import type { AutomationActionNotice } from '../hosts/automation-row-action-dispatch'
@@ -79,7 +80,12 @@ export type AutomationDraft = {
   missedRunGraceMinutes: string
   scheduleWarning: string | null
   /** The bot automation being edited, as saved: its chat changes it, so a handoff names this, not unsaved input. */
-  savedBotAutomation?: { name: string; botId: string; on: readonly AutomationEventTrigger[] }
+  savedBotAutomation?: {
+    name: string
+    botId: string
+    on: readonly AutomationEventTrigger[]
+    once?: true
+  }
   /** Runs only on its events: saving keeps it without a schedule. */
   eventsOnly?: boolean
 }
@@ -206,10 +212,19 @@ export function AutomationEditorDialog({
     )
   }, [draft.agentId, settings?.disabledTuiAgents])
 
+  const usesSecuritySurface =
+    draft.bot !== null &&
+    (hasProtectedBotPermission(draft.bot) ||
+      (!draft.eventsOnly &&
+        !draft.savedBotAutomation?.on.length &&
+        !draft.savedBotAutomation?.once &&
+        draft.bot.runsIn === 'new'))
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        surface="panel"
+        surface={usesSecuritySurface ? 'security' : 'panel'}
+        size="flush"
         className="@container flex h-[min(880px,90vh)] w-[min(1080px,calc(100vw-2rem))] max-w-[calc(100vw-2rem)] flex-col overflow-hidden sm:max-w-[1080px]"
         aria-describedby={undefined}
         ref={dialogContentRef}

@@ -39,6 +39,10 @@ export type AutomationUpdatePreconditions = {
   expectedWorkspaceMode?: 'new_per_run'
   /** Writes only if its rules and bot target are still these; the runtime controller checks it. */
   unchangedSince?: Pick<Automation, 'on' | 'bot'>
+  /** Host-internal only: authorizes an explicit `permissionMode: null` clear from an owner app RPC. */
+  allowClearBotPermission?: boolean
+  /** Host-internal only: rechecks the latest stored record inside the write critical section. */
+  beforeWrite?: (latest: Automation) => void
 }
 
 export type AutomationOwnerFenceOperation = 'read' | 'mutate' | 'execute'

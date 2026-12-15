@@ -27,8 +27,10 @@ import type {
   AutomationOwnerPrecondition
 } from '../../../../../shared/automations/ownership/automation-owner-precondition'
 import {
+  botPermissionParamsForStatus,
   toRuntimeAutomationCreateInput,
-  toRuntimeAutomationUpdateInput
+  toRuntimeAutomationUpdateInput,
+  type AutomationWriteOptions
 } from './automation-host-client'
 import {
   assertAuthorityCapability,
@@ -94,13 +96,17 @@ export function ownerPrecondition(owner: AutomationOwnerRef): AutomationOwnerPre
 async function callAuthority<TResult>(
   authority: AutomationAuthorityRef,
   method: string,
-  params: unknown
+  params: unknown,
+  options?: AutomationWriteOptions
 ): Promise<TResult> {
   return await callRuntimeRpc<TResult>(runtimeTarget(authority), method, params, {
     timeoutMs: REQUEST_TIMEOUT_MS,
     // Why: a same-id re-pair must invalidate this request instead of retargeting it.
     ...(authority.kind === 'runtime'
-      ? { expectedEnvironmentPairingRevision: authority.pairingRevision }
+      ? {
+          expectedEnvironmentPairingRevision: authority.pairingRevision,
+          ...botPermissionParamsForStatus(params, options)
+        }
       : {})
   })
 }
@@ -224,16 +230,23 @@ async function updateFenced(
   id: string,
   updates: AutomationUpdateInput,
   expectedOwner: AutomationOwnerPrecondition,
-  destination?: AutomationDestination
+  destination?: AutomationDestination,
+  options?: AutomationWriteOptions
 ): Promise<Automation> {
   await assertOwnerFencingSupported(authority)
   const prepared = await prepareAutomationLaunchSetup(authority, updates)
-  const result = await callAuthority<{ automation: Automation }>(authority, 'automation.update', {
+  const params = {
     id,
     updates: toRuntimeAutomationUpdateInput(prepared),
     expectedOwner,
     destination
-  })
+  }
+  const result = await callAuthority<{ automation: Automation }>(
+    authority,
+    'automation.update',
+    params,
+    options
+  )
   return result.automation
 }
 
@@ -246,38 +259,32 @@ async function deleteFenced(
   await callAuthority(authority, 'automation.delete', { id, expectedOwner })
 }
 
-export async function updateAutomationForOwner(
+export const updateAutomationForOwner = (
   owner: AutomationOwnerRef,
   id: string,
   updates: AutomationUpdateInput,
-  destination?: AutomationDestination
-): Promise<Automation> {
-  return await updateFenced(owner.authority, id, updates, ownerPrecondition(owner), destination)
-}
+  destination?: AutomationDestination,
+  options?: AutomationWriteOptions
+): Promise<Automation> =>
+  updateFenced(owner.authority, id, updates, ownerPrecondition(owner), destination, options)
 
-export async function deleteAutomationForOwner(
-  owner: AutomationOwnerRef,
-  id: string
-): Promise<void> {
-  await deleteFenced(owner.authority, id, ownerPrecondition(owner))
-}
+export const deleteAutomationForOwner = (owner: AutomationOwnerRef, id: string): Promise<void> =>
+  deleteFenced(owner.authority, id, ownerPrecondition(owner))
 
 /** Fence orphan mutations with their known authority/orphan precondition and the same capability probe as owned rows. No destination is accepted. */
-export async function updateOrphanAutomation(
+export const updateOrphanAutomation = (
   authority: AutomationAuthorityRef,
   id: string,
   updates: AutomationUpdateInput,
-  destination?: AutomationDestination
-): Promise<Automation> {
-  return await updateFenced(authority, id, updates, ORPHAN_OWNER_PRECONDITION, destination)
-}
+  destination?: AutomationDestination,
+  options?: AutomationWriteOptions
+): Promise<Automation> =>
+  updateFenced(authority, id, updates, ORPHAN_OWNER_PRECONDITION, destination, options)
 
-export async function deleteOrphanAutomation(
+export const deleteOrphanAutomation = (
   authority: AutomationAuthorityRef,
   id: string
-): Promise<void> {
-  await deleteFenced(authority, id, ORPHAN_OWNER_PRECONDITION)
-}
+): Promise<void> => deleteFenced(authority, id, ORPHAN_OWNER_PRECONDITION)
 
 /** Orphans retain read-only history even though they cannot execute. */
 export async function listOrphanAutomationRuns(
@@ -311,7 +318,8 @@ export async function runAutomationNowForOwner(
 export async function createAutomationForDestination(
   authority: AutomationAuthorityRef,
   input: AutomationCreateInput,
-  destination: AutomationDestination
+  destination: AutomationDestination,
+  options?: AutomationWriteOptions
 ): Promise<Automation> {
   if (input.creationKey) {
     await assertAutomationCreateIdempotencySupported(authority)
@@ -319,9 +327,12 @@ export async function createAutomationForDestination(
   await assertOwnerFencingSupported(authority)
   // Why before create: a move is create-then-delete and must refuse before mutating anything.
   const prepared = await prepareAutomationLaunchSetup(authority, input)
-  const result = await callAuthority<{ automation: Automation }>(authority, 'automation.create', {
-    ...toRuntimeAutomationCreateInput(prepared),
-    destination
-  })
+  const params = { ...toRuntimeAutomationCreateInput(prepared), destination }
+  const result = await callAuthority<{ automation: Automation }>(
+    authority,
+    'automation.create',
+    params,
+    options
+  )
   return result.automation
 }

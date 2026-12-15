@@ -5,7 +5,6 @@ import { useEffect, useRef, useState } from 'react'
 import { Text, View } from 'react-native'
 import { Zap } from 'lucide-react-native'
 import type { AutomationOwnerPrecondition } from '../../../src/shared/automations/ownership/automation-owner-precondition'
-import type { AutomationEventSource } from '../../../src/shared/automation-event-triggers'
 import {
   botEventsHaveThreads,
   missingBotResultsPlace
@@ -32,29 +31,15 @@ import {
   botAutomationChanged,
   botAutomationDraft,
   botAutomationUpdates,
+  checkBotPermissionBeforeSave,
+  readBotPermissionHostSupported,
+  savedBotTriggers,
   type BotAutomationDraft
 } from './bot-automation-edit-draft'
 import { BotAutomationTargetRows } from './BotAutomationTargetRows'
 import { BotAutomationWhenRows } from './BotAutomationWhenRows'
 import type { PresentAutomationSheet } from './AutomationSheets'
 import type { AutomationLeaveSlot } from './AutomationEditorNavigation'
-
-type Trigger = { id: string; source: AutomationEventSource; event?: string }
-
-function savedTriggers(automation: MobileAutomation): Trigger[] {
-  const on: unknown = automation.on
-  return Array.isArray(on)
-    ? on.filter(
-        (trigger): trigger is Trigger =>
-          typeof trigger === 'object' &&
-          trigger !== null &&
-          'source' in trigger &&
-          typeof trigger.source === 'string' &&
-          'id' in trigger &&
-          typeof trigger.id === 'string'
-      )
-    : []
-}
 
 export function BotAutomationEditor(props: {
   client: RpcClient | null
@@ -84,6 +69,7 @@ export function BotAutomationEditor(props: {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [agents, setAgents] = useState<BotAgent[] | null>(null)
+  const [permissionModeSupported, setPermissionModeSupported] = useState(false)
   const [reload, setReload] = useState(0)
   // A save that lands after the editor closed must not move the page it left.
   const open = useRef(true)
@@ -118,6 +104,9 @@ export function BotAutomationEditor(props: {
         }
       })
     void readBotAgentChoices(client).then((choices) => active && setAgents(choices))
+    void readBotPermissionHostSupported(client).then(
+      (supported) => active && setPermissionModeSupported(supported)
+    )
     return () => {
       active = false
     }
@@ -125,7 +114,7 @@ export function BotAutomationEditor(props: {
 
   const target = draft?.target ?? null
   const bot = target ? (props.bots.find((entry) => entry.id === target.botId) ?? null) : null
-  const events = saved ? savedTriggers(saved) : []
+  const events = saved ? savedBotTriggers(saved) : []
   const changed = saved !== null && draft !== null && botAutomationChanged(saved, draft)
   const disabled = busy || !props.online || !draft
   const onChanged = props.sheet?.onChanged
@@ -186,6 +175,17 @@ export function BotAutomationEditor(props: {
     }
     setBusy(true)
     try {
+      const permissionError = await checkBotPermissionBeforeSave(
+        client,
+        saved,
+        draft,
+        events.length > 0,
+        t
+      )
+      if (permissionError) {
+        setError(permissionError)
+        return
+      }
       const { automation } = automationUpdateWrite.interpret(
         await automationUpdateWrite.request(
           client,
@@ -392,6 +392,10 @@ export function BotAutomationEditor(props: {
             bot={bot}
             botRow={botRow}
             agents={agents}
+            eventsOnly={draft.eventsOnly}
+            hasEvents={events.length > 0}
+            isOnce={saved.once !== undefined}
+            permissionModeSupported={permissionModeSupported}
             threadReplies={props.threadReplies}
             hasEventThread={botEventsHaveThreads(draft.eventsOnly, events)}
             present={props.present}

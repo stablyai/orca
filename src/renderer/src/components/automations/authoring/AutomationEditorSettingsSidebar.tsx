@@ -23,6 +23,7 @@ import type { AutomationDraft } from './AutomationEditorDialog'
 import type { Bot } from '../../../../../shared/bot-types'
 import { AutomationBotTargetFields } from './AutomationBotTargetFields'
 import { AutomationBotAgentField } from './AutomationBotAgentField'
+import { AutomationBotPermissionField } from './AutomationBotPermissionField'
 import { AutomationBotEventsField } from './AutomationBotEventsField'
 import { openBotHomeTab, useBotThreadReplies } from '@/lib/bot-catalog'
 import { isSameBot, type BotRef } from '@/lib/bot-hosts'
@@ -216,6 +217,18 @@ export function AutomationEditorSettingsSidebar({
               <AutomationBotAgentField
                 target={botTarget}
                 bot={targetBot}
+                onChange={(bot) => onDraftChange((current) => ({ ...current, bot }))}
+              />
+            ) : null
+          }
+          permissionField={
+            targetBot ? (
+              <AutomationBotPermissionField
+                target={botTarget}
+                bot={targetBot}
+                eventsOnly={draft.eventsOnly === true}
+                hasEvents={Boolean(saved?.on.length)}
+                isOnce={saved?.once === true}
                 onChange={(bot) => onDraftChange((current) => ({ ...current, bot }))}
               />
             ) : null

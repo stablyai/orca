@@ -230,6 +230,27 @@ const COPY: Record<
       ? t('automations.runFailures.botPaused', EN.botPaused, { bot })
       : null
   },
+  botPermissionModeUnsupportedByAgent: (params, t) => {
+    const mode = params?.mode
+    const agent = params?.agent
+    return typeof mode === 'string' && typeof agent === 'string'
+      ? t(
+          'automations.runFailures.botPermissionModeUnsupportedByAgent',
+          EN.botPermissionModeUnsupportedByAgent,
+          { mode, agent }
+        )
+      : null
+  },
+  botPermissionModeInvalid: (params, t) => {
+    const agent = params?.agent
+    return typeof agent === 'string'
+      ? t('automations.runFailures.botPermissionModeInvalid', EN.botPermissionModeInvalid, {
+          agent
+        })
+      : null
+  },
+  botPermissionModeIneligible: (_params, t) =>
+    t('automations.runFailures.botPermissionModeIneligible', EN.botPermissionModeIneligible),
   earlierRunQueued: (_params, t) =>
     t('automations.runFailures.earlierRunQueued', EN.earlierRunQueued),
   sessionBusy: (_params, t) => t('automations.runFailures.sessionBusy', EN.sessionBusy),
