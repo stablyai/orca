@@ -5,7 +5,12 @@
 import type { AppState } from '@/store/types'
 import type { WorkspaceLayoutCache } from '@/store/workspace-layout/workspace-layout-cache'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import type { WorkspaceLayoutChangeFrame } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import { sameJson } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
+import type { PublishedTerminal } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type {
+  PublishedPaneBinding,
+  WorkspaceLayoutRecordChange
+} from '../../../../../shared/workspace-layout/published-layout/workspace-layout-records'
 import { recordDraft, tabBucketDraft } from '@/store/record-transitions/keyed-record-transitions'
 import type { LayoutFrameBuildHolds } from './workspace-layout-frame-builds'
 
@@ -14,169 +19,184 @@ type RowBindingState = Pick<AppState, 'tabsByWorktree' | 'ptyIdsByTabId' | 'term
 const sameIds = (a: readonly string[] | undefined, b: readonly string[]): boolean =>
   (a?.length ?? 0) === b.length && b.every((id, index) => a?.[index] === id)
 
-export type RetiredLocalPtyIdsByTabId = ReadonlyMap<string, ReadonlySet<string>>
+type Owner = {
+  id: string
+  entityId: string
+  rowIndex: number
+  root: PublishedTerminal['root']
+  count: number
+  allHaveBindings: boolean
+}
+type Leaf = { owner: Owner; last?: { ptyId: string; generation: number } }
+export type LocalWorkspace = {
+  tabs: Map<string, Owner>
+  leaves: Map<string, Leaf>
+  dirty: Map<string, PublishedPaneBinding>
+  deferred: Map<string, PublishedPaneBinding>
+  rebuild: boolean
+}
+type Candidates = { rowIndex: number; ids: string[] }
+export type LocalRetirements = ReadonlyMap<
+  string,
+  ReadonlyMap<string, { readonly rowIndex: number; readonly ids: readonly string[] }>
+>
 
-type ObservedLocalPane = { ptyId: string; ptyGeneration: number }
-
-export function createLocalPaneRetirementTracker() {
-  const observed = new Map<string, Map<string, ObservedLocalPane>>()
-  let streamEpoch: string | undefined
-  const reset = (epoch?: string): void => {
-    observed.clear()
-    streamEpoch = epoch
+export function noteLocalRecord(
+  ws: LocalWorkspace,
+  change: Exclude<WorkspaceLayoutRecordChange, { change: 'removed' }>
+): void {
+  if (
+    change.change === 'layout' ||
+    change.tabs?.removed?.length ||
+    change.tabs?.order ||
+    change.tabs?.set?.some((tab) =>
+      tab.terminal ? ws.tabs.get(tab.id)?.entityId !== tab.entityId : ws.tabs.has(tab.id)
+    ) ||
+    change.paneTrees?.removed?.length ||
+    change.paneTrees?.set?.some((tree, _, trees) => {
+      const owner = ws.tabs.get(tree.tabId)
+      if (!owner || owner.count !== tree.panes.length) {
+        return true
+      }
+      // A single tree cannot lose a bound leaf without removing its binding.
+      const mayMove = trees.length > 1 || !owner.allHaveBindings || change.bindings?.removed?.length
+      return mayMove && !sameJson(tree.root, owner.root)
+    })
+  ) {
+    ws.rebuild = true
+    return
   }
-  return {
-    clear: (): void => observed.clear(),
-    reset: (): void => reset(),
-    pruneUndrawn: (keys: Iterable<string>, drawn: (key: string) => boolean): void => {
-      if (observed.size === 0) {
+  for (const id of change.bindings?.removed ?? []) {
+    const leaf = ws.leaves.get(id)
+    if (leaf) {
+      leaf.owner.allHaveBindings = false
+    }
+    ws.deferred.delete(id)
+    ws.dirty.delete(id)
+  }
+  for (const binding of change.bindings?.set ?? []) {
+    ws.deferred.delete(binding.leafId)
+    const generation = ws.leaves.get(binding.leafId)?.last?.generation
+    if (
+      !binding.ptyId ||
+      binding.status ||
+      binding.ptyGeneration === undefined ||
+      (generation !== undefined && binding.ptyGeneration <= generation)
+    ) {
+      ws.dirty.delete(binding.leafId)
+    } else {
+      ws.dirty.set(binding.leafId, binding)
+    }
+  }
+}
+
+export function createLocalPaneObservations(observed: Map<string, LocalWorkspace>) {
+  function released(key: string): void {
+    const ws = observed.get(key)
+    if (ws?.deferred.size) {
+      for (const [id, binding] of ws.deferred) {
+        ws.dirty.set(id, binding)
+      }
+      ws.deferred.clear()
+    }
+  }
+  function observe(
+    cache: WorkspaceLayoutCache,
+    keys: readonly string[],
+    holds: Pick<LayoutFrameBuildHolds, 'keepsTerminalLayout' | 'held'>
+  ): LocalRetirements | undefined {
+    let retired: Map<string, Map<string, Candidates>> | undefined
+    function update(key: string, ws: LocalWorkspace, leaf: Leaf, pane: PublishedPaneBinding): void {
+      const { id, entityId, rowIndex } = leaf.owner
+      const { ptyId, ptyGeneration } = pane
+      const last = leaf.last
+      if (
+        !ptyId ||
+        pane.status ||
+        typeof ptyGeneration !== 'number' ||
+        (last && ptyGeneration <= last.generation)
+      ) {
         return
       }
+      if (
+        holds.keepsTerminalLayout(entityId) ||
+        holds.held.isTabHeld(key, id) ||
+        holds.held.isTabHeld(key, entityId)
+      ) {
+        ws.deferred.set(pane.leafId, pane)
+        return
+      }
+      if (last && last.ptyId !== ptyId) {
+        retired ??= new Map()
+        const tabs = retired.get(key) ?? new Map<string, Candidates>()
+        const candidate: Candidates = tabs.get(entityId) ?? { rowIndex, ids: [] }
+        candidate.ids.push(last.ptyId)
+        tabs.set(entityId, candidate)
+        retired.set(key, tabs)
+      }
+      leaf.last = { ptyId, generation: ptyGeneration }
+    }
+    for (const key of keys) {
+      const prev = observed.get(key)
+      if (prev && !prev.rebuild) {
+        for (const [id, binding] of prev.dirty) {
+          const leaf = prev.leaves.get(id)
+          if (leaf) {
+            update(key, prev, leaf, binding)
+          }
+        }
+        prev.dirty.clear()
+        continue
+      }
+      const layout = cache[key]
+      if (!layout) {
+        observed.delete(key)
+        continue
+      }
+      // Replacing the index drops closed identities even if their pane trees are held.
+      const ws: LocalWorkspace = {
+        tabs: new Map(),
+        leaves: new Map(),
+        dirty: new Map(),
+        deferred: new Map(),
+        rebuild: false
+      }
+      for (const { id, entityId, terminal } of layout.tabs) {
+        if (!terminal) {
+          continue
+        }
+        const owner = {
+          id,
+          entityId,
+          rowIndex: ws.tabs.size,
+          root: terminal.root,
+          count: terminal.panes.length,
+          allHaveBindings: true
+        }
+        ws.tabs.set(id, owner)
+        for (const pane of terminal.panes) {
+          owner.allHaveBindings &&= pane.ptyGeneration !== undefined || !!pane.ptyId
+          const old = prev?.leaves.get(pane.leafId)
+          const leaf = { owner, last: old?.owner.entityId === entityId ? old.last : undefined }
+          ws.leaves.set(pane.leafId, leaf)
+          update(key, ws, leaf, pane)
+        }
+      }
+      observed.set(key, ws)
+    }
+    return retired
+  }
+
+  return {
+    observe,
+    released,
+    pruneUndrawn(keys: Iterable<string>, drawn: (key: string) => boolean) {
       for (const key of keys) {
         if (!drawn(key)) {
           observed.delete(key)
         }
       }
-    },
-    noteFrame: (frame: WorkspaceLayoutChangeFrame): void => {
-      if (frame.type === 'snapshot') {
-        reset(frame.epoch)
-      } else if (frame.type === 'records') {
-        if (frame.epoch !== streamEpoch) {
-          reset(frame.epoch)
-        }
-        for (const change of frame.workspaces) {
-          if (change.change === 'removed') {
-            observed.delete(change.key)
-          }
-        }
-      } else if (frame.type === 'removed') {
-        observed.delete(frame.key)
-      }
-    },
-    observe: (
-      cache: WorkspaceLayoutCache,
-      keys: readonly string[],
-      holds: Pick<LayoutFrameBuildHolds, 'keepsTerminalLayout' | 'held'>
-    ): RetiredLocalPtyIdsByTabId | undefined => {
-      let retired: Map<string, Set<string>> | undefined
-      for (const key of keys) {
-        const layout = cache[key]
-        if (!layout) {
-          observed.delete(key)
-          continue
-        }
-        const prevPanes = observed.get(key)
-        let panes = prevPanes
-        const seen = prevPanes ? new Set<string>() : null
-        const heldTabs = prevPanes ? new Set<string>() : null
-        for (const tab of layout.tabs) {
-          if (!tab.terminal) {
-            continue
-          }
-          const tabId = tab.entityId
-          if (
-            holds.keepsTerminalLayout(tabId) ||
-            holds.held.isTabHeld(key, tab.id) ||
-            holds.held.isTabHeld(key, tabId)
-          ) {
-            heldTabs?.add(tabId)
-            continue
-          }
-          for (const pane of tab.terminal.panes) {
-            const paneKey = `${tabId}\0${pane.leafId}`
-            seen?.add(paneKey)
-            if (!pane.ptyId || pane.status || typeof pane.ptyGeneration !== 'number') {
-              continue
-            }
-            const prev = panes?.get(paneKey)
-            if (!prev) {
-              if (!panes) {
-                panes = new Map()
-                observed.set(key, panes)
-              }
-              panes.set(paneKey, { ptyId: pane.ptyId, ptyGeneration: pane.ptyGeneration })
-            } else if (pane.ptyGeneration > prev.ptyGeneration) {
-              if (pane.ptyId !== prev.ptyId) {
-                retired ??= new Map()
-                const ids = retired.get(tabId) ?? new Set<string>()
-                ids.add(prev.ptyId)
-                retired.set(tabId, ids)
-              }
-              panes!.set(paneKey, { ptyId: pane.ptyId, ptyGeneration: pane.ptyGeneration })
-            }
-          }
-        }
-        if (prevPanes) {
-          for (const paneKey of prevPanes.keys()) {
-            const tabId = paneKey.slice(0, paneKey.indexOf('\0'))
-            if (
-              !seen!.has(paneKey) &&
-              !heldTabs!.has(tabId) &&
-              !holds.keepsTerminalLayout(tabId) &&
-              !holds.held.isTabHeld(key, tabId)
-            ) {
-              prevPanes.delete(paneKey)
-            }
-          }
-          if (prevPanes.size === 0) {
-            observed.delete(key)
-          }
-        }
-      }
-      return retired
     }
-  }
-}
-
-/** Remove locally replaced terminals absent from the tab's current pane bindings; never insert from frames. */
-export function frameRetiredLocalRowBindingsPatch(
-  state: RowBindingState,
-  keys: Iterable<string>,
-  retiredByTabId: RetiredLocalPtyIdsByTabId,
-  isHeld: (key: string, tabId: string) => boolean = () => false
-): Partial<RowBindingState> {
-  if (retiredByTabId.size === 0) {
-    return {}
-  }
-  const tabsByWorktree = tabBucketDraft(state.tabsByWorktree)
-  const ptyIdsByTabId = recordDraft(state.ptyIdsByTabId)
-  for (const key of keys) {
-    const rows = state.tabsByWorktree[key]
-    if (!rows) {
-      continue
-    }
-    let nextRows: TerminalTab[] | null = null
-    rows.forEach((row, index) => {
-      if (isHeld(key, row.id)) {
-        return
-      }
-      const candidates = retiredByTabId.get(row.id)
-      if (!candidates?.size) {
-        return
-      }
-      const bound = state.terminalLayoutsByTabId[row.id]?.ptyIdsByLeafId
-      const stillBound = bound ? new Set(Object.values(bound)) : null
-      const isRetired = (id: string): boolean => candidates.has(id) && !stillBound?.has(id)
-      const current = state.ptyIdsByTabId[row.id]
-      const remaining = current?.some(isRetired) ? current.filter((id) => !isRetired(id)) : current
-      if (remaining && remaining !== current) {
-        ptyIdsByTabId.set(row.id, remaining)
-      }
-      if (row.ptyId && isRetired(row.ptyId)) {
-        nextRows ??= [...rows]
-        nextRows[index] = { ...row, ptyId: remaining?.at(-1) ?? null }
-      }
-    })
-    if (nextRows) {
-      tabsByWorktree.set(key, nextRows)
-    }
-  }
-  const rows = tabsByWorktree.finish()
-  const ptyIds = ptyIdsByTabId.finish()
-  return {
-    ...(rows !== state.tabsByWorktree ? { tabsByWorktree: rows } : {}),
-    ...(ptyIds !== state.ptyIdsByTabId ? { ptyIdsByTabId: ptyIds } : {})
   }
 }
 

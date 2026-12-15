@@ -6,8 +6,10 @@ import {
   observeLayoutFrameApply,
   type LayoutFrameApplyObservation
 } from './workspace-layout-frame-apply-observer'
-import { fullLayoutFrameBuildPatch } from '../frames/workspace-layout-frame-builds'
-import { frameRetiredLocalRowBindingsPatch } from '../frames/frame-row-live-bindings'
+import {
+  fullLayoutFrameBuildPatch,
+  frameRetiredLocalRowBindingsPatch
+} from '../frames/workspace-layout-frame-builds'
 import type { LayoutFrameSlices } from '@/store/workspace-layout/frames/workspace-layout-frame-slices'
 import type { AppState } from '@/store/types'
 import { shownFlushResult, shownFullBuild } from './frame-apply-live-titles'
@@ -98,11 +100,8 @@ export function layoutFrameApplyErrors({
   }
   const retiredPatch =
     !bindsRows && retiredLocalPtyIds
-      ? frameRetiredLocalRowBindingsPatch(
-          builtState,
-          keys,
-          retiredLocalPtyIds,
-          (key, tabId) => isTabPaneTreeHeld(tabId) || held.isTabHeld(key, tabId)
+      ? frameRetiredLocalRowBindingsPatch(builtState, retiredLocalPtyIds, (key) =>
+          keys.includes(key)
         )
       : {}
   const shownBuild = selectTakenMovedTabs(Object.assign({}, builtState, retiredPatch))

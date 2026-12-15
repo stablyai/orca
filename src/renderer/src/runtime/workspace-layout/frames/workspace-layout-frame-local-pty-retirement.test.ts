@@ -431,12 +431,21 @@ describe('local replaced PTY retirement on workspace layout frame sync', () => {
       })
       expect(store.getState().ptyIdsByTabId[TAB_ID]).toEqual(['pty-a'])
 
+      store.getState().updateTabPtyId(TAB_ID, 'pty-epoch2', 'pty-a')
       await bind(1, [{ leafId: LEAF_A, ptyId: 'pty-epoch3', ptyGeneration: 5 }], 'epoch-3')
-      expect(store.getState().ptyIdsByTabId[TAB_ID]).toEqual(['pty-a'])
+      expect(store.getState().ptyIdsByTabId[TAB_ID]).toEqual(['pty-epoch2'])
+      expect(store.getState().tabsByWorktree[WT]?.[0]?.ptyId).toBe('pty-epoch2')
 
+      store.getState().updateTabPtyId(TAB_ID, 'pty-epoch3', 'pty-epoch2')
       sync.release()
       await bind(2, [{ leafId: LEAF_A, ptyId: 'pty-after-release', ptyGeneration: 6 }], 'epoch-3')
-      expect(store.getState().ptyIdsByTabId[TAB_ID]).toEqual(['pty-a'])
+      expect(store.getState().ptyIdsByTabId[TAB_ID]).toEqual(['pty-epoch3'])
+      expect(store.getState().tabsByWorktree[WT]?.[0]?.ptyId).toBe('pty-epoch3')
+
+      store.getState().updateTabPtyId(TAB_ID, 'pty-after-release', 'pty-epoch3')
+      await bind(3, [{ leafId: LEAF_A, ptyId: 'pty-final', ptyGeneration: 7 }], 'epoch-3')
+      expect(store.getState().ptyIdsByTabId[TAB_ID]).toEqual([])
+      expect(store.getState().tabsByWorktree[WT]?.[0]?.ptyId).toBeNull()
       expect(check.failures).toEqual([])
       expect(oracleErrors).toEqual([])
     } finally {

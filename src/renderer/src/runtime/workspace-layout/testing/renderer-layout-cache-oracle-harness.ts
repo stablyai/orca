@@ -13,11 +13,11 @@ import {
   MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
 } from '../../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import { isTabPaneTreeHeld } from '../intents/layout-owner-pane-tree-holds'
-import { fullLayoutFrameBuildPatch } from '../frames/workspace-layout-frame-builds'
 import {
-  frameRetiredLocalRowBindingsPatch,
-  frameRowLiveBindingsPatch
-} from '../frames/frame-row-live-bindings'
+  fullLayoutFrameBuildPatch,
+  frameRetiredLocalRowBindingsPatch
+} from '../frames/workspace-layout-frame-builds'
+import { frameRowLiveBindingsPatch } from '../frames/frame-row-live-bindings'
 import type { PendingWorkspaceChanges } from '../frames/workspace-layout-frame-pending'
 import type { LayoutFrameApplyObservation } from './workspace-layout-frame-apply-observer'
 import { shownFlushResult, shownFullBuild } from './frame-apply-live-titles'
@@ -269,7 +269,9 @@ export function verifyRendererFrameApply(observation: LayoutFrameApplyObservatio
   const boundPatch = bindsRows
     ? frameRowLiveBindingsPatch(builtState, cache, keys, isHeld, before.terminalLayoutsByTabId)
     : retiredLocalPtyIds
-      ? frameRetiredLocalRowBindingsPatch(builtState, keys, retiredLocalPtyIds, isHeld)
+      ? frameRetiredLocalRowBindingsPatch(builtState, retiredLocalPtyIds, (key) =>
+          keys.includes(key)
+        )
       : {}
   const built = shownFullBuild(
     selectTakenMovedTabs(Object.assign({}, builtState, boundPatch)),

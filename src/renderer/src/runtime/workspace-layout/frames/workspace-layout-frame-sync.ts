@@ -22,8 +22,12 @@ import {
   applyFlushWithHeldDragEnds,
   restoreHeldDragEndsForFlush
 } from './workspace-layout-frame-drag-end'
-import { hasPatchKeys, layoutFrameFlushPatch } from './workspace-layout-frame-builds'
-import { createLocalPaneRetirementTracker } from './frame-row-live-bindings'
+import {
+  hasPatchKeys,
+  layoutFrameFlushPatch,
+  createLocalPaneRetirementTracker,
+  type LayoutFrameBuildPatch
+} from './workspace-layout-frame-builds'
 import { layoutFrameSourceHolds } from './layout-frame-source-holds'
 import { heldTabGroupFocus } from '../intents/held-tab-group-follow'
 import { shownContentRekeyPatch } from '../intents/layout-owner-content-rekeys'
@@ -105,6 +109,9 @@ export function openWorkspaceLayoutFrameSync(
   const paneStartsShown = framePaneFactsShown()
 
   let selectionsTaken: FramePatchSelectionsTaken[] = []
+  const show = (patch: LayoutFrameBuildPatch, keys: readonly string[], before: AppState): void => {
+    selectionsTaken.push(showFramePatch(store, patch, keys, before))
+  }
   const resetDrawn = (): void => {
     shown.clear()
     removed.clear()
@@ -144,10 +151,9 @@ export function openWorkspaceLayoutFrameSync(
     )
     const titleLayer = shownLiveTitleStore(store)
     const titles = frameTitleChanges(titleLayer)
-    const retiredLocalPtyIds =
-      streamOpen && changed.length > 0
-        ? localRetirements?.observe(cache, changed, holds)
-        : undefined
+    const retiredLocalPtyIds = streamOpen
+      ? localRetirements?.observe(cache, changed, holds)
+      : undefined
     const patch = layoutFrameFlushPatch(
       base,
       cache,
@@ -163,7 +169,7 @@ export function openWorkspaceLayoutFrameSync(
     const liveTitles = observedApply ? liveTitlesAcrossFlush(store) : null
     markWorkspacesShown(cache, shown, unshown, paneTreeKeys, builtKeys)
     // Pane trees fold into the same store write when the stream is open.
-    const { patch: treePatch, waiting } = streamOpen
+    const trees = streamOpen
       ? framePaneTreesPatch(
           hasPatchKeys(patch) ? { ...base, ...patch } : base,
           cache,
@@ -171,11 +177,11 @@ export function openWorkspaceLayoutFrameSync(
           drawn
         )
       : { patch: {}, waiting: paneTreeKeys }
-    paneTreeKeys = waiting
+    paneTreeKeys = trees.waiting
+    const treePatch = trees.patch
     const layoutsBeforeFlush = base.terminalLayoutsByTabId
     applyFlushWithHeldDragEnds(heldDrags, () => {
-      const merged = { ...rekeyed, ...restoredDrag, ...patch, ...treePatch, ...paneStarts }
-      selectionsTaken.push(showFramePatch(store, merged, builtKeys, base))
+      show({ ...rekeyed, ...restoredDrag, ...patch, ...treePatch, ...paneStarts }, builtKeys, base)
     })
     const layoutsAfterFlush = store.getState().terminalLayoutsByTabId
     if (titleUpdates.length > 0) {
@@ -223,6 +229,7 @@ export function openWorkspaceLayoutFrameSync(
   const rebuildWorkspaces = (keys: Iterable<string>): void => {
     for (const key of keys) {
       if (shown.has(key)) {
+        localRetirements?.released(key)
         pendingWorkspaceChanges(pending, key).rebuild = true
       }
     }

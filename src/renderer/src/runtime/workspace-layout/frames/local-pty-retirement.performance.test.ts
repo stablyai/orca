@@ -1,0 +1,213 @@
+// PR #69736: a pane update used to inventory a whole workspace and visit every coalesced row.
+import { expect, it } from 'vitest'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type { WorkspaceLayoutRecordChanges } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-records'
+import type {
+  TerminalPaneLayoutNode,
+  TerminalTab
+} from '../../../../../shared/workspace-layout/terminal-tab-types'
+import { NO_HELD_TABS } from '@/store/workspace-layout/frames/workspace-layout-frame-held-tabs'
+import { holdTabPaneTree, isTabPaneTreeHeld } from '../intents/layout-owner-pane-tree-holds'
+import {
+  createLocalPaneRetirementTracker,
+  frameRetiredLocalRowBindingsPatch
+} from './workspace-layout-frame-builds'
+
+function seed(width: number, depth: number) {
+  let visits = 0
+  let paneReads = 0
+  const tabs = Array.from({ length: width }, (_, i) => {
+    const id = `tab-${i}`
+    const panes = Array.from({ length: depth }, (_, j) => ({
+      leafId: `${id}-${j}`,
+      get ptyId() {
+        paneReads++
+        return `old-${i}-${j}`
+      },
+      ptyGeneration: 1
+    }))
+    const root = panes.slice(1).reduce<TerminalPaneLayoutNode>(
+      (first, pane) => ({
+        type: 'split',
+        direction: 'vertical',
+        first,
+        second: { type: 'leaf', leafId: pane.leafId }
+      }),
+      { type: 'leaf', leafId: panes[0]!.leafId }
+    )
+    return {
+      id,
+      entityId: id,
+      kind: 'terminal',
+      createdAt: 1,
+      customTitle: null,
+      color: null,
+      executionHostId: LOCAL_EXECUTION_HOST_ID,
+      terminal: { root, panes }
+    } satisfies PublishedWorkspaceLayout['tabs'][number]
+  })
+  const layout: PublishedWorkspaceLayout = {
+    worktreeId: 'hot',
+    groups: [],
+    tabs,
+    editorFiles: [],
+    browserTabs: []
+  }
+  const tracker = createLocalPaneRetirementTracker()
+  const holds = {
+    held: NO_HELD_TABS,
+    keepsTerminalLayout: (id: string) => {
+      visits++
+      return isTabPaneTreeHeld(id)
+    }
+  }
+  const cache: Record<string, PublishedWorkspaceLayout> = { hot: layout }
+  for (const { id } of tabs) {
+    cache[id] = { ...layout, worktreeId: id, tabs: [] }
+  }
+  const keys = Object.keys(cache)
+  tracker.noteFrame({
+    type: 'snapshot',
+    epoch: 'a',
+    seq: 1,
+    workspaces: keys.map((key) => ({ key, layout: cache[key]! }))
+  })
+  tracker.observe(cache, keys, holds)
+  let seq = 1
+  function flush(changes: WorkspaceLayoutRecordChanges) {
+    visits = 0
+    paneReads = 0
+    tracker.noteFrame({
+      type: 'records',
+      epoch: 'a',
+      seq: ++seq,
+      workspaces: keys.map((key) => ({
+        key,
+        change: 'records',
+        ...(key === 'hot' ? changes : { editorDrafts: { removed: ['a'] } })
+      }))
+    })
+    const retired = tracker.observe(cache, keys, holds)
+    expect(paneReads).toBe(0)
+    return { visits, retired }
+  }
+  return { tracker, flush, layout, tabs, holds, cache }
+}
+
+const replacement = { leafId: 'tab-0-0', ptyId: 'new', ptyGeneration: 2 }
+
+it('checks one changed leaf and skips title, editor, status and repeated bindings', () => {
+  for (const [width, depth] of [
+    [20, 2],
+    [200, 2],
+    [20, 20],
+    [200, 20]
+  ] as const) {
+    const { flush, tabs } = seed(width, depth)
+    const { root, panes } = tabs[0]!.terminal
+    expect(
+      flush({
+        paneTrees: {
+          set: [
+            {
+              tabId: 'tab-0',
+              root: structuredClone(root),
+              panes: panes.map(({ leafId }) => ({ leafId, liveTitle: 'busy' }))
+            }
+          ]
+        }
+      }).visits
+    ).toBe(0)
+    expect(flush({ editorDrafts: { removed: ['a'] } }).visits).toBe(0)
+    expect(
+      flush({ bindings: { set: [{ leafId: replacement.leafId, status: 'starting' }] } }).visits
+    ).toBe(0)
+    const changed = flush({ bindings: { set: [replacement] } })
+    expect(changed.visits).toBe(1)
+    expect(changed.retired?.get('hot')?.get('tab-0')?.ids).toEqual(['old-0-0'])
+    expect(flush({ bindings: { set: [replacement] } }).visits).toBe(0)
+  }
+})
+
+it('targets one retired tab and leaves adopted bindings untouched', () => {
+  for (const width of [20, 200]) {
+    const { flush, tabs } = seed(width, 2)
+    const { retired } = flush({ bindings: { set: [replacement] } })
+    let unrelated = 0
+    const rows: TerminalTab[] = tabs.map(({ id }, i) => ({
+      get id() {
+        if (i !== 0) {
+          unrelated++
+        }
+        return id
+      },
+      worktreeId: 'hot',
+      title: id,
+      createdAt: 1,
+      sortOrder: i,
+      color: null,
+      customTitle: null,
+      get ptyId() {
+        if (i !== 0) {
+          unrelated++
+        }
+        return 'new'
+      }
+    }))
+    const buckets: Record<string, TerminalTab[]> = { hot: rows }
+    for (const tab of tabs) {
+      Object.defineProperty(buckets, tab.id, {
+        get: () => {
+          unrelated++
+          return rows
+        },
+        enumerable: true
+      })
+    }
+    const state = {
+      tabsByWorktree: buckets,
+      ptyIdsByTabId: { 'tab-0': ['old-0-0', 'new'] },
+      terminalLayoutsByTabId: {}
+    }
+    const patch = frameRetiredLocalRowBindingsPatch(state, retired!)
+    expect(patch.ptyIdsByTabId?.['tab-0']).toEqual(['new'])
+    expect(patch.tabsByWorktree).toBeUndefined()
+    const adopted = { ...state, ...patch }
+    Object.defineProperty(adopted.ptyIdsByTabId, 'other', {
+      enumerable: true,
+      get() {
+        unrelated++
+        return []
+      }
+    })
+    expect(frameRetiredLocalRowBindingsPatch(adopted, retired!)).toEqual({})
+    expect(unrelated).toBe(0)
+  }
+})
+
+it('drops closed held tabs and defers the surviving tab until release without another frame', () => {
+  for (const width of [20, 200]) {
+    const { tracker, layout, tabs, cache, holds } = seed(width * 2, 1)
+    const release = tabs.map((tab) => holdTabPaneTree(tab.id))
+    try {
+      layout.tabs = tabs.slice(0, width)
+      layout.tabs[0]!.terminal!.panes = [replacement]
+      tracker.noteFrame({ type: 'workspace', key: 'hot', layout })
+      expect(tracker.observe(cache, ['hot'], holds)).toBeUndefined()
+      for (const end of release.slice(width)) {
+        end()
+      }
+      expect(tracker.leafCount('hot')).toBe(width)
+      release[0]!()
+      tracker.released('hot')
+      const retired = tracker.observe(cache, ['hot'], holds)
+      expect(retired?.get('hot')?.get('tab-0')?.ids).toEqual(['old-0-0'])
+      expect(tracker.leafCount('hot')).toBe(width)
+    } finally {
+      for (const end of release) {
+        end()
+      }
+    }
+  }
+})

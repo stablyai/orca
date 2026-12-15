@@ -1,5 +1,11 @@
 // Full builds read window view/facts through save/Loader; workspace builds use store records. Both run restore builders only for named workspaces, merging records via workspace-layout-frame-store-patch.
 
+import {
+  recordDraft,
+  tabBucketDraft,
+  type RecordDraft
+} from '@/store/record-transitions/keyed-record-transitions'
+import { getTerminalTab } from '@/store/terminals/ownership/terminal-tab-owner-index'
 import { createDraftOverlay } from '@/store/status-transaction/draft-overlay'
 import { withoutOtherDesktopsOwnTabs } from './other-desktop-browser-tabs'
 import { readBrowserClientHostId } from '../../browser/client-hosting/browser-client-host-identity'
@@ -17,10 +23,13 @@ import {
 import { droppedTerminalTabRecordsPatch } from '@/store/workspace-layout/frames/frame-dropped-terminal-tab-records'
 import { terminalLayoutsWithFrameBindings } from './workspace-layout-frame-bindings'
 import type { FrameTitleChanges } from './frame-title-changes'
+import type { WorkspaceLayoutChangeFrame } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import {
-  frameRetiredLocalRowBindingsPatch,
   frameRowLiveBindingsPatch,
-  type RetiredLocalPtyIdsByTabId
+  type LocalRetirements,
+  type LocalWorkspace,
+  noteLocalRecord,
+  createLocalPaneObservations
 } from './frame-row-live-bindings'
 import type { HeldDrawnTabs } from '@/store/workspace-layout/frames/workspace-layout-frame-held-tabs'
 import { layoutViewAndFactsOfStore } from '@/store/workspace-layout/frames/workspace-layout-frame-store-view'
@@ -146,7 +155,7 @@ export type LayoutFrameFlushBuilds = {
   workspaceBuilt: string[]
   rebound: readonly string[]
   titles?: FrameTitleChanges
-  retiredLocalPtyIds?: RetiredLocalPtyIdsByTabId
+  retiredLocalPtyIds?: LocalRetirements
 }
 
 export function hasPatchKeys(patch: Partial<AppState>): boolean {
@@ -203,19 +212,114 @@ export function layoutFrameFlushPatch(
       patchHasKeys = true
     }
   }
-  if (holds.bindsRows || (retiredLocalPtyIds && retiredLocalPtyIds.size > 0)) {
+  if (retiredLocalPtyIds?.size && !holds.bindsRows) {
+    const current = patchHasKeys ? createDraftOverlay(state, patch) : state
+    const retired = frameRetiredLocalRowBindingsPatch(current, retiredLocalPtyIds)
+    return hasPatchKeys(retired) ? { ...patch, ...retired } : patch
+  }
+  if (holds.bindsRows) {
     const keys = [...fullBuilt, ...workspaceBuilt, ...fastPatchedKeys]
     if (keys.length > 0) {
       const current = patchHasKeys ? createDraftOverlay(state, patch) : state
       const isHeld = (key: string, tabId: string): boolean =>
         holds.keepsTerminalLayout(tabId) || holds.held.isTabHeld(key, tabId)
-      const boundPatch = holds.bindsRows
-        ? frameRowLiveBindingsPatch(current, cache, keys, isHeld, state.terminalLayoutsByTabId)
-        : frameRetiredLocalRowBindingsPatch(current, keys, retiredLocalPtyIds!, isHeld)
+      const boundPatch = frameRowLiveBindingsPatch(
+        current,
+        cache,
+        keys,
+        isHeld,
+        state.terminalLayoutsByTabId
+      )
       if (hasPatchKeys(boundPatch)) {
         patch = patchHasKeys ? { ...patch, ...boundPatch } : boundPatch
       }
     }
   }
   return patch
+}
+
+/** Only main's proven predecessors can leave the local list. A sibling may still own one. */
+export function frameRetiredLocalRowBindingsPatch(
+  state: Pick<AppState, 'tabsByWorktree' | 'ptyIdsByTabId' | 'terminalLayoutsByTabId'>,
+  retired: LocalRetirements,
+  include: (key: string) => boolean = () => true
+): LayoutFrameBuildPatch {
+  let tabs: RecordDraft<TerminalTab[]> | undefined
+  let lists: RecordDraft<string[]> | undefined
+  for (const [key, candidates] of retired) {
+    const rows = include(key) ? state.tabsByWorktree[key] : undefined
+    if (!rows) {
+      continue
+    }
+    let nextRows: TerminalTab[] | undefined
+    for (const [tabId, { rowIndex, ids }] of candidates) {
+      // Optimistic placement can differ from main's terminal order.
+      const row =
+        rows[rowIndex]?.id === tabId ? rows[rowIndex] : getTerminalTab(state.tabsByWorktree, tabId)
+      const current = state.ptyIdsByTabId[tabId]
+      if (!row || (!ids.includes(row.ptyId ?? '') && !current?.some((id) => ids.includes(id)))) {
+        continue
+      }
+      const index = rows[rowIndex] === row ? rowIndex : rows.indexOf(row)
+      if (index < 0) {
+        continue
+      }
+      const bound = Object.values(state.terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId ?? {})
+      const obsolete = (id: string) => ids.includes(id) && !bound.includes(id)
+      const remaining = current?.some(obsolete) ? current.filter((id) => !obsolete(id)) : current
+      if (remaining && remaining !== current) {
+        lists ??= recordDraft(state.ptyIdsByTabId)
+        lists.set(tabId, remaining)
+      }
+      if (row.ptyId && obsolete(row.ptyId)) {
+        nextRows ??= rows.slice()
+        nextRows[index] = { ...row, ptyId: remaining?.at(-1) ?? null }
+      }
+    }
+    if (nextRows) {
+      tabs ??= tabBucketDraft(state.tabsByWorktree)
+      tabs.set(key, nextRows)
+    }
+  }
+  return {
+    ...(tabs ? { tabsByWorktree: tabs.finish() } : {}),
+    ...(lists ? { ptyIdsByTabId: lists.finish() } : {})
+  }
+}
+
+export function createLocalPaneRetirementTracker() {
+  const observed = new Map<string, LocalWorkspace>()
+  let streamEpoch: string | undefined
+  function reset(epoch?: string): void {
+    observed.clear()
+    streamEpoch = epoch
+  }
+  function noteFrame(frame: WorkspaceLayoutChangeFrame): void {
+    if (frame.type === 'snapshot' || (frame.type === 'records' && streamEpoch !== frame.epoch)) {
+      reset(frame.epoch)
+    } else if (frame.type === 'workspace') {
+      const ws = observed.get(frame.key)
+      if (ws) {
+        ws.rebuild = true
+      }
+    } else if (frame.type === 'removed') {
+      observed.delete(frame.key)
+    } else {
+      for (const change of frame.workspaces) {
+        const ws = observed.get(change.key)
+        if (change.change === 'removed') {
+          observed.delete(change.key)
+        } else if (ws && !ws.rebuild) {
+          noteLocalRecord(ws, change)
+        }
+      }
+    }
+  }
+  return {
+    ...createLocalPaneObservations(observed),
+    reset,
+    clear: () => observed.clear(),
+    leafCount: (key: string) => observed.get(key)?.leaves.size ?? 0,
+    noteFrame
+  }
 }
