@@ -71,7 +71,8 @@ export function NativeChatQueuedMessageComposer({
   return (
     <div ref={row} data-queued-message-editor className="px-2.5 py-1.5">
       {sender || imageCount ? (
-        <div className="flex min-h-7 items-center gap-1.5 text-xs text-muted-foreground">
+        // Past the rows' 14px icon and 4px gap, so the sender stays on their text column.
+        <div className="flex min-h-7 items-center gap-1.5 pl-4.5 text-xs text-muted-foreground">
           {sender}
           {imageCount}
         </div>
