@@ -219,22 +219,13 @@ export function BotGroupMessageList({
       return
     }
     restoreRef.current = 'clamped'
-    const cancelOnScroll = (event: Event): void => {
-      const { scrollTop, scrollHeight, clientHeight } = element
-      if (!programmaticScrollMarks.consume(event, scrollTop, scrollHeight - clientHeight)) {
-        cancel()
-      }
-    }
-    const cancel = (): void => {
+    cancelRestoreRef.current = () => {
       restoreRef.current = 'done'
       restoredAnchorKeyRef.current = null
-      element.removeEventListener('scroll', cancelOnScroll)
+      cancelRestoreRef.current = null
     }
-    cancelRestoreRef.current = cancel
-    element.addEventListener('scroll', cancelOnScroll, { passive: true })
     return () => {
       cancelRestoreRef.current = null
-      element.removeEventListener('scroll', cancelOnScroll)
     }
   }, [
     attachedScrollElement,

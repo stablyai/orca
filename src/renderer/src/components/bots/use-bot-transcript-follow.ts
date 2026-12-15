@@ -99,14 +99,16 @@ export function useBotTranscriptFollow({
           Math.max(0, geometry.scrollHeight - geometry.clientHeight)
         )
         // Growing the viewport can clamp it to the tail without any reader input.
-        return (
-          marked ||
-          (preserveReaderOnViewportResize &&
-            previous !== null &&
-            geometry.clientHeight > previous.clientHeight &&
-            geometry.scrollTop < previous.scrollTop &&
-            isNearBottom(geometry, NATIVE_CHAT_FOLLOW_REARM_PX))
-        )
+        const resizeClamp =
+          (preserveReaderOnViewportResize || cancelRestoreRef.current !== null) &&
+          previous !== null &&
+          geometry.clientHeight > previous.clientHeight &&
+          geometry.scrollTop < previous.scrollTop &&
+          isNearBottom(geometry, NATIVE_CHAT_FOLLOW_REARM_PX)
+        if (!marked && !resizeClamp) {
+          cancelRestoreRef.current?.()
+        }
+        return marked || resizeClamp
       },
       [marks, preserveReaderOnViewportResize]
     ),
