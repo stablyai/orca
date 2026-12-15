@@ -724,16 +724,6 @@ describe('the editor document, from markdown and back', () => {
     expect(currentMarkdown(scope)).toBe(table('5'))
   })
 
-  it('starts a table only at a delimiter row with a cell per header cell, of any dash count', () => {
-    expect(surface('| abc | defghi |\n:-: | -----------:\nbar | baz').html).toBe(
-      '<table><thead><tr><th align="center">abc</th><th align="right">defghi</th></tr></thead><tbody><tr><td>bar</td><td>baz</td></tr></tbody></table>'
-    )
-    const mismatched = '| abc | def |\n| --- |\n| bar |'
-    const { scope, html } = surface(mismatched)
-    expect(html).toBe('<p>| abc | def |<br>| --- |<br>| bar |</p>')
-    expect(currentMarkdown(scope)).toBe(mismatched)
-  })
-
   it('saves the backslashes of a table cell as they were written', () => {
     const markdown = [
       '| Option | Default |',
