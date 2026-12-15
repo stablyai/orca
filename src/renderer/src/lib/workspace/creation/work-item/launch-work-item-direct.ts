@@ -185,11 +185,13 @@ export async function launchWorkItemDirect(
     const otherOwner = resolveCreatedWorkspaceOtherOwner(result, context.executionHostId, {
       repoId
     })
-    await assignUnassignedGitHubIssueOnStart({
+    // Why: assignment is best-effort and can wait on gh; do not delay reveal.
+    void assignUnassignedGitHubIssueOnStart({
       enabled: assignUnassignedGitHubIssueOnStartEnabled,
       item: { ...item, type: itemType, number: itemNumber },
-      repoId
-    })
+      repoId,
+      sourceContext: args.sourceContext
+    }).catch(() => undefined)
 
     const launchPreparation = await prepareDirectWorkItemAgentLaunch({
       worktreeId,
