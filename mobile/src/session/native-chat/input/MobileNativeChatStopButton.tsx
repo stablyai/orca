@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { Square } from 'lucide-react-native'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
@@ -12,11 +13,18 @@ import { useThemedStyles } from '../../../theme/themed-styles'
 // held tracks this phone’s in-flight Stop request, not the host’s stopping status.
 export function MobileNativeChatStopButton({
   onStop,
-  held
+  held,
+  ignorePressesForMs = 0
 }: {
   onStop?: () => void
   held: boolean
+  /** Presses this soon after Stop appears are dropped: in Send's spot, they were meant for Send. */
+  ignorePressesForMs?: number
 }): React.JSX.Element {
+  const shownAt = useRef<number | null>(null)
+  useEffect(() => {
+    shownAt.current = Date.now()
+  }, [])
   const styles = useThemedStyles(composerInputStylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
@@ -33,6 +41,10 @@ export function MobileNativeChatStopButton({
       }
       pending={held}
       onPress={() => {
+        const shownFor = shownAt.current === null ? 0 : Date.now() - shownAt.current
+        if (shownFor < ignorePressesForMs) {
+          return
+        }
         // Every Stop press sends; a terminal chat's Stop ends the turn at once, so it has no wait to show.
         if (onStop) {
           triggerSelection()

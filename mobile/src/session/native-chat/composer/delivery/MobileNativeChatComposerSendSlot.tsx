@@ -20,6 +20,9 @@ import { useMobileNativeChatSteerChordPreview } from '../field/use-mobile-native
 import { useMobileNativeChatDictationFailed } from '../dictation/MobileNativeChatDictationLeading'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 
+// A second tap on Send that lands just after Stop takes its spot would cancel the turn it started.
+const STOP_AFTER_SEND_SWAP_MS = 1000
+
 /** Send's slot outside a queued edit: the mic while empty or after a failed dictation, beside Send
  *  once a draft exists, beside Stop where Send can't deliver, or beside a held Cmd/Ctrl preview. */
 export function MobileNativeChatComposerSendSlot({
@@ -130,7 +133,11 @@ export function MobileNativeChatComposerSendSlot({
         <MobileNativeChatControlSwap swapKey={control}>
           {stop && control === 'stop' ? (
             // Only this phone's own request holds Stop: a repeat is how a stuck stop escalates.
-            <MobileNativeChatStopButton onStop={stop.onStop} held={stop.held} />
+            <MobileNativeChatStopButton
+              onStop={stop.onStop}
+              held={stop.held}
+              ignorePressesForMs={STOP_AFTER_SEND_SWAP_MS}
+            />
           ) : (
             <MobileNativeChatSendButton
               canSend={canSend}
