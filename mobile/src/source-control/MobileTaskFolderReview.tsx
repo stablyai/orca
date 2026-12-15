@@ -8,7 +8,7 @@ import { normalizeRuntimePathForComparison } from '../../../src/shared/file-acce
 import { useState } from 'react'
 import { ActivityIndicator, ScrollView, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { GitBranch, FileText } from 'lucide-react-native'
 import * as z from 'zod'
 import { ListGroup, ListRow } from '../components/list/ListGroup'
@@ -120,7 +120,17 @@ const taskStatus = defineHostQuery<Record<string, never>, TaskStatus>({
         normalizeRuntimePathForComparison(r.rootPath) ===
         normalizeRuntimePathForComparison(row.path)
     )?.rootPath
-    if (anchor && repositories.length === 1) {
+    // A temporarily unavailable companion may be missing from the status snapshot.
+    if (
+      anchor &&
+      repositories.length === 1 &&
+      !row.taskFolderMembers?.some(
+        (member) =>
+          member.kind === 'git' &&
+          normalizeRuntimePathForComparison(member.checkoutPath) !==
+            normalizeRuntimePathForComparison(anchor)
+      )
+    ) {
       return null
     }
     return { repositories, anchor, members: row.taskFolderMembers ?? [] }
@@ -146,8 +156,10 @@ export function MobileTaskFolderReview(props: MobileSourceControlPanelProps) {
   )
   const selected = query.data?.repositories.find((r) => r.rootPath === open?.root)
   const change = selected?.changes.find((c) => c.path === open?.path)
+  const queryClient = useQueryClient()
+  const diffKey = [...key, 'diff', open, selected?.statusToken ?? query.dataUpdatedAt]
   const diff = useQuery({
-    queryKey: [...key, 'diff', open, selected?.statusToken ?? query.dataUpdatedAt],
+    queryKey: diffKey,
     enabled: !!client && state === 'connected' && !!change,
     retry: false,
     gcTime: 0,
@@ -170,7 +182,9 @@ export function MobileTaskFolderReview(props: MobileSourceControlPanelProps) {
   })
   if (
     query.data === null ||
-    (query.data?.anchor && props.initialTab && props.initialTab !== 'changes')
+    (query.data?.anchor &&
+      (query.data.repositories.length === 1 ||
+        (props.initialTab && props.initialTab !== 'changes')))
   ) {
     return <MobileSourceControlPanel {...props} />
   }
@@ -192,10 +206,17 @@ export function MobileTaskFolderReview(props: MobileSourceControlPanelProps) {
   }
   const rows = query.isError ? undefined : query.data?.repositories
   const refresh = () => {
-    if (diff.isError && change && state === 'connected') {
-      void diff.refetch()
-    }
-    void query.refetch()
+    void query.refetch().then(({ data }) => {
+      if (
+        diff.isError &&
+        selected?.statusToken &&
+        data?.repositories.some(
+          (repo) => repo.rootPath === selected.rootPath && repo.statusToken === selected.statusToken
+        )
+      ) {
+        void queryClient.refetchQueries({ queryKey: diffKey, exact: true, type: 'active' })
+      }
+    })
   }
   const count = rows?.reduce((sum, r) => sum + r.changes.length, 0) ?? 0
   const label = (c: Change) =>
