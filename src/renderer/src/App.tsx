@@ -18,6 +18,7 @@ import { isWebClientLocation } from './app-shell/platform/web-client-location'
 import { AppBackgroundServices } from './app-shell/AppBackgroundServices'
 import { AppRootSurfaces } from './app-shell/AppRootSurfaces'
 import { AppWorkspaceShell } from './app-shell/AppWorkspaceShell'
+import { CollapsedSidebarHeaderWidthContext } from './app-shell/chrome/CollapsedSidebarHeaderSpacer'
 import { WindowControls } from './app-shell/chrome/WindowControls'
 import { TitleBarOverlaySync } from './app-shell/chrome/TitleBarOverlaySync'
 import {
@@ -98,10 +99,9 @@ function App(): React.JSX.Element {
   const windowControlsHeight = compactWorkspaceChrome
     ? 'var(--workspace-tab-row-height)'
     : WINDOW_CONTROLS_HEIGHT
-  const layoutStyle: React.CSSProperties & Record<`--${string}`, string> = {
-    '--collapsed-sidebar-header-width': `${layout.collapsedSidebarHeaderWidth}px`,
-    ...(compactWorkspaceChrome && { '--app-header-height': windowControlsHeight })
-  }
+  const layoutStyle: React.CSSProperties & Record<`--${string}`, string> = compactWorkspaceChrome
+    ? { '--app-header-height': windowControlsHeight }
+    : {}
   const floatingWorkspace = useFloatingWorkspacePanel()
   const onboardingGate = useOnboardingAndFeatureTips()
 
@@ -162,7 +162,11 @@ function App(): React.JSX.Element {
                   <UnreadDockBadgeSync floatingTerminalOpen={floatingWorkspace.open} />
                 )}
                 {desktop && <SpaceWindowStatePublisher />}
-                <AppWorkspaceShell layout={layout} floatingWorkspace={floatingWorkspace} />
+                <CollapsedSidebarHeaderWidthContext.Provider
+                  value={layout.collapsedSidebarHeaderWidth}
+                >
+                  <AppWorkspaceShell layout={layout} floatingWorkspace={floatingWorkspace} />
+                </CollapsedSidebarHeaderWidthContext.Provider>
                 {nativeControls.active && (
                   <TitleBarOverlaySync layout={layout} nativeControls={nativeControls} />
                 )}
