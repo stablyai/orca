@@ -3,6 +3,7 @@ import { botOnSetup } from '../../shared/bots/bot-agent-setup'
 import type { BotLaunch } from '../../shared/bots/bot-launch'
 import {
   botHome,
+  botHomeAgent,
   botHomes,
   withBotHome,
   withUnrecordedBotHomeAgents,
@@ -92,6 +93,7 @@ export async function saveBotHomeChange(
   const launch = typeof agentUpdate === 'object' ? agentUpdate.launch : undefined
   const bot = requireStoredBot(store, botId)
   const previousHome = botHome(bot, of)
+  const homeAgentChanged = botHomeAgent(bot, of) !== pointer.agent
   if (
     onlyIfSameHomeRoot &&
     (!previousHome || onlyIfSameHomeRoot(previousHome) !== onlyIfSameHomeRoot(pointer.sessionId))
@@ -132,6 +134,7 @@ export async function saveBotHomeChange(
   if (
     (bot.remoteOfferKickoff && bot.firstRun) ||
     previousHome !== pointer.sessionId ||
+    homeAgentChanged ||
     agentChanged ||
     launchChanged
   ) {

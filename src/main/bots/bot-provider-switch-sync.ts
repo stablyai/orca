@@ -78,18 +78,16 @@ export function createBotDefaultTargetResolver(
 ) {
   return (record: AgentSessionRecord): StructuredAgentSessionTargetSelection | undefined => {
     const bot = deps.botOfRecord(record)
-    if (!bot) {
-      return undefined
-    }
-    const rootOf = deps.rootOfSession ?? ((id: string) => id)
-    if (botHomeOfSession(bot, record.sessionId, rootOf) !== 'owner') {
-      return undefined
-    }
     if (
+      !bot ||
       bot.chatAgent === undefined ||
       bot.chatAgent !== record.provider ||
       bot.chatAgent === bot.agent
     ) {
+      return undefined
+    }
+    const rootOf = deps.rootOfSession ?? ((id: string) => id)
+    if (botHomeOfSession(bot, record.sessionId, rootOf) !== 'owner') {
       return undefined
     }
     const options = botEffectiveLaunchOptions(deps.getSettings(), bot)

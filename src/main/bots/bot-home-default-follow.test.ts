@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../shared/bot-types'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { AgentMessageSource } from '../../shared/agent-session/journal/agent-session-message-source'
+import { agentSessionMessagePayload } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { BOT_ITEM_MAIL_SENDER } from '../../shared/bots/bot-item-mail-sender'
 import { BotController } from './bot-controller'
 import { localBotHomeFilesystem, writeBotHome } from './bot-home'
@@ -42,6 +43,8 @@ async function createBotHarness(initial: Bot) {
   let savedBot: Bot = { ...initial, folder: initial.id }
   await writeBotHome(localBotHomeFilesystem, join(botsRoot, savedBot.id), savedBot)
   const agentChangedCalls: Bot[] = []
+  const flushCalls: number[] = []
+  const rootCalls: string[] = []
   const store = {
     getBots: () => [savedBot],
     saveBot: (next: Bot) => {
@@ -54,7 +57,9 @@ async function createBotHarness(initial: Bot) {
     updateFolderWorkspace: () => {},
     getRepos: () => [],
     getSettings: () => ({}),
-    flushPendingOrThrowAsync: async () => undefined
+    flushPendingOrThrowAsync: async () => {
+      flushCalls.push(Date.now())
+    }
   }
   const bots = new BotController({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow RuntimeStore subset for BotController tests.
@@ -89,13 +94,18 @@ async function createBotHarness(initial: Bot) {
       lookTurnIsQuiet: () => false
     },
     turnReplied: () => {},
-    rootOfSession: (id) => rootBySession.get(id) ?? id
+    rootOfSession: (id) => {
+      rootCalls.push(id)
+      return rootBySession.get(id) ?? id
+    }
   })
   return {
     botsRoot,
     bots,
     wiring,
     rootBySession,
+    rootCalls,
+    flushCalls,
     agentChangedCalls,
     bot: () => savedBot
   }
@@ -185,6 +195,7 @@ describe('owner Home Chat follows saved bots.update({ agent }) in-place', () => 
       expect(env.bot().agent).toBe('codex')
       expect(env.bot().chatAgent).toBe('claude')
 
+      const flushesBefore = env.flushCalls.length
       const mail = await sendMail(rig, 'owner-home', 'Worker finished task', {
         kind: 'agent',
         handle: 'orca_session_id:worker-1',
@@ -197,6 +208,7 @@ describe('owner Home Chat follows saved bots.update({ agent }) in-place', () => 
         expect(rig.store.getRecord('owner-home')?.provider).toBe('codex')
         expect(env.bot().chatAgent).toBe('codex')
       })
+      expect(env.flushCalls.length).toBeGreaterThan(flushesBefore)
       expect(rig.store.getRecord('owner-home')?.options).toEqual({
         model: 'gpt-5.4',
         effort: 'high'
@@ -700,6 +712,105 @@ describe('owner Home Chat follows saved bots.update({ agent }) in-place', () => 
         expect(rig.store.getRecord('owner-home')?.provider).toBe('codex')
         expect(env.bot().chatAgent).toBe('codex')
       })
+    } finally {
+      await rig.dispose()
+    }
+  })
+
+  it('does not trigger default-follow on empty-turn connector retry or /compact, flushes chatAgent durably, and skips rootOfSession when in sync', async () => {
+    const initial = makeTestBot({
+      id: 'bot-1',
+      agent: 'claude',
+      folderWorkspaceId: 'home-bot-1',
+      chatSessionId: 'owner-home',
+      chatAgent: 'claude'
+    })
+    const env = await createBotHarness(initial)
+    const workspaceId = folderWorkspaceKey(initial.folderWorkspaceId)
+
+    // Hot-path perf invariant: when chatAgent === bot.agent, resolveDefaultTargetSelection skips rootOfSession.
+    env.rootCalls.length = 0
+    expect(
+      env.wiring.resolveDefaultTargetSelection(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow record for resolver unit check.
+        { sessionId: 'owner-home', provider: 'claude', location: { workspaceId } } as never
+      )
+    ).toBeUndefined()
+    expect(env.rootCalls).toHaveLength(0)
+
+    const rig = await createQueuedMessageTestRig({
+      agent: 'claude',
+      sessionId: 'owner-home',
+      restartable: true,
+      location: botLocation(initial.folderWorkspaceId),
+      hostDeps: {
+        resolveSwitchAccountHome: async (target) => (target === 'codex' ? codexHome : claudeHome),
+        onProviderSwitched: env.wiring.onProviderSwitched,
+        resolveDefaultTargetSelection: env.wiring.resolveDefaultTargetSelection
+      }
+    })
+    const dispatchedProviders = trackDispatchedProviders(rig)
+    try {
+      await env.bots.update('bot-1', { agent: 'codex' })
+
+      // Empty-turn connector retry (origin: 'connector' + connectorClaim) must NOT switch providers.
+      const retryId = hostTestOperationId()
+      const retryBody = {
+        kind: 'message' as const,
+        role: 'user' as const,
+        blocks: [{ type: 'text' as const, text: 'Write the answer now.' }],
+        origin: 'connector' as const,
+        connectorClaim: { cutTurnId: 'turn-0', cutKind: 'restart' as const, origin: [] }
+      }
+      const retryRes = await rig.host.send(QUEUED_RIG_CALLER, {
+        envelope: {
+          ...rig.envelope(
+            { body: agentSessionMessagePayload(retryBody) },
+            'agentSession.send',
+            retryId
+          ),
+          sessionId: 'owner-home',
+          expectedRuntimeFence: rig.store.getConversation('owner-home')!.currentFence
+        },
+        body: retryBody,
+        continuation: true
+      })
+      expect(retryRes.ok).toBe(true)
+      await eventually(() => {
+        expect(dispatchedProviders).toEqual(['claude'])
+        expect(rig.store.getRecord('owner-home')?.provider).toBe('claude')
+      })
+      await rig.settleAccepted(retryId, 'retry-1')
+
+      // User /compact command (body.command) must NOT switch providers before command handover.
+      const compactId = hostTestOperationId()
+      const compactBody = {
+        kind: 'message' as const,
+        role: 'user' as const,
+        blocks: [{ type: 'text' as const, text: '/compact' }],
+        command: { name: 'compact' as const }
+      }
+      const compactRes = await rig.host.send(QUEUED_RIG_CALLER, {
+        envelope: {
+          ...rig.envelope(
+            { body: agentSessionMessagePayload(compactBody) },
+            'agentSession.send',
+            compactId
+          ),
+          sessionId: 'owner-home',
+          expectedRuntimeFence: rig.store.getConversation('owner-home')!.currentFence
+        },
+        body: compactBody,
+        userSend: true
+      })
+      expect(compactRes.ok).toBe(true)
+      await eventually(() => {
+        expect(
+          rig.host.collaboratorsForTests().conversationDelivery.loop.isRunning('owner-home')
+        ).toBe(false)
+      })
+      expect(rig.store.getRecord('owner-home')?.provider).toBe('claude')
+      expect(env.bot().chatAgent).toBe('claude')
     } finally {
       await rig.dispose()
     }

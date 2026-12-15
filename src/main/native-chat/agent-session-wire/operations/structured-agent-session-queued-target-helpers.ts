@@ -130,11 +130,14 @@ export async function isIndependentTargetlessTurn(
   ) {
     return false
   }
+  const body = await session.journal.reads.itemBody(
+    agentJournalSubmissionKey(submission.clientMessageId)
+  )
+  if (body?.kind !== 'message' || body.command !== undefined || body.connectorClaim !== undefined) {
+    return false
+  }
   if (submission.origin === 'host' && submission.source === undefined) {
-    const body = await session.journal.reads.itemBody(
-      agentJournalSubmissionKey(submission.clientMessageId)
-    )
-    return body?.kind === 'message' && body.origin !== undefined
+    return body.origin !== undefined
   }
   return true
 }

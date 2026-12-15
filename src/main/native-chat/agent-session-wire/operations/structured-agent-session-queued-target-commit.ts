@@ -102,6 +102,7 @@ export function createHostSwitchHandoverHooks(
       submission: AgentJournalSubmission
     ): Promise<'ready' | 'stop' | 'continue'> => {
       if (input.deps.store.isSessionUnreadable?.(sessionId)) {
+        lookups.delete(sessionId)
         return 'stop'
       }
       const released =
@@ -112,15 +113,15 @@ export function createHostSwitchHandoverHooks(
         return 'ready'
       }
       const explicitTarget = submission.targetSelection
-      const derived =
-        explicitTarget === undefined &&
-        input.deps.resolveDefaultTargetSelection !== undefined &&
-        (await isIndependentTargetlessTurn(session, submission))
-      let target =
-        explicitTarget ?? (derived ? input.deps.resolveDefaultTargetSelection?.(record) : undefined)
-      if (!target || target.agent === record.provider) {
+      const candidate = explicitTarget ?? input.deps.resolveDefaultTargetSelection?.(record)
+      if (!candidate || candidate.agent === record.provider) {
         return 'ready'
       }
+      const derived = explicitTarget === undefined
+      if (derived && !(await isIndependentTargetlessTurn(session, submission))) {
+        return 'ready'
+      }
+      let target: StructuredAgentSessionTargetSelection | undefined = candidate
       const ctx = getContext()
       if (!session.child && record.lease.unreconciled && ctx.reconcileLeases) {
         await ctx.reconcileLeases(sessionId)
