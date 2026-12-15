@@ -50,10 +50,19 @@ export function AccountSwitchRowItem({
             </>
           ) : null}
         </span>
-        <span className={cn('flex min-w-0 flex-1 flex-col', paused && 'opacity-60')}>
-          <span className="truncate">{label}</span>
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className={cn('min-w-0 truncate', paused && 'opacity-60')}>{label}</span>
+            {paused ? (
+              <span className="shrink-0 text-xs text-muted-foreground">
+                {t('auto.components.automations.AutomationsPage.paused', 'Paused')}
+              </span>
+            ) : null}
+          </span>
           {detail ? (
-            <span className="truncate text-2xs text-muted-foreground">{detail}</span>
+            <span className={cn('truncate text-2xs text-muted-foreground', paused && 'opacity-60')}>
+              {detail}
+            </span>
           ) : null}
         </span>
         {/* Why: a disabled (current) row drops hit testing, which would hide its meters' hover reasons. */}
