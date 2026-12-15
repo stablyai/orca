@@ -8,21 +8,33 @@ const LSOF_TIMEOUT_MS = 15_000
 const LSOF_MAX_OUTPUT_BYTES = 32 * 1024 * 1024
 const PROC_BATCH = 64
 const PID = /^[1-9]\d*$/
+// Apple's lsof names a cwd it could not read in place of the path: "cwd|rtd info error: <strerror>".
+const CWD_INFO_ERROR = /^cwd\|rtd info error: (.*)$/
+const KERNEL_HIDDEN = new Set(['Operation not permitted', 'Permission denied'])
 
 function inside(cwd: string, prefixes: readonly string[]): boolean {
   const path = cwd.replace(/ \(deleted\)$/, '').replace(/\/+$/, '')
   return prefixes.some((prefix) => path === prefix || path.startsWith(`${prefix}/`))
 }
 
-/** Every pid in `lsof -F pcn` output whose cwd is a prefix or inside one; unlike the diagnostic reader, never capped. */
+/**
+ * Every pid in `lsof -F pcn` output whose cwd is a prefix or inside one; unlike the diagnostic reader, never capped.
+ * Throws when lsof could see a process but not read its cwd for a reason other than the kernel hiding it.
+ */
 export function parseLsofCwdHolders(stdout: string, prefixes: readonly string[]): number[] {
   const pids = new Set<number>()
   let pid = 0
   for (const line of stdout.split(/\r?\n/)) {
     if (line.startsWith('p')) {
       pid = PID.test(line.slice(1)) ? Number(line.slice(1)) : 0
-    } else if (line.startsWith('n') && pid > 0 && inside(line.slice(1), prefixes)) {
-      pids.add(pid)
+    } else if (line.startsWith('n') && pid > 0) {
+      const unreadable = CWD_INFO_ERROR.exec(line.slice(1))?.[1]
+      if (unreadable !== undefined && !KERNEL_HIDDEN.has(unreadable)) {
+        throw new Error(`could not read the working folder of process ${pid} (${unreadable})`)
+      }
+      if (inside(line.slice(1), prefixes)) {
+        pids.add(pid)
+      }
     }
   }
   return [...pids]
@@ -37,14 +49,9 @@ async function macCwdHolders(prefixes: readonly string[]): Promise<number[]> {
     maxOutputBytes: LSOF_MAX_OUTPUT_BYTES,
     killOnOutputLimit: true
   })
-  // Under -w lsof exits 1 silently for a process the kernel hides, but prints a fatal error; a signal cut it short.
-  const onlyHiddenWarnings = result.code === 1 && !result.stderr.trim()
-  if (
-    result.timedOut ||
-    result.outputTruncated ||
-    !result.stdout ||
-    (result.code !== 0 && !onlyHiddenWarnings)
-  ) {
+  // With nothing named to search for, Apple's lsof skips processes the kernel hides and still exits 0;
+  // every exit 1 there follows an error on stderr.
+  if (result.timedOut || result.outputTruncated || !result.stdout || result.code !== 0) {
     const why = result.timedOut
       ? 'timed out'
       : result.outputTruncated
