@@ -1274,6 +1274,7 @@ import {
   SkillUploadChunkRequestSchema,
   SkillUploadCommitRequestSchema
 } from '../skills/sharing/skill-upload-session-contract'
+import { ReadAloudServerSet, ReadAloudSynthesize } from '../speech/read-aloud/read-aloud-params'
 import { NetworkPortForwardAttachParams } from '../workspace/ports/port-forward-loopback-host'
 
 // Why: the host parses params with these schemas, so a client that matches this map
@@ -2491,6 +2492,10 @@ export const RPC_PARAMS_BY_METHOD = {
   'speech.openAiKey.clear': null,
   'speech.openAiKey.set': OpenAiSpeechKeySet,
   'speech.openAiKey.status': null,
+  'speech.readAloud.synthesize': ReadAloudSynthesize,
+  'speech.readAloudServer.clear': null,
+  'speech.readAloudServer.set': ReadAloudServerSet,
+  'speech.readAloudServer.status': null,
   'ssh.addTarget': SshTargetAdd,
   'ssh.browseDir': SshBrowseDir,
   'ssh.connect': SshConnect,

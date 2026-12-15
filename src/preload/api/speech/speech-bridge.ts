@@ -13,6 +13,11 @@ import type {
   SpeechPendingEvent,
   SpeechTranscriptEvent
 } from '../../../shared/speech/speech-types'
+import type {
+  ReadAloudServerInput,
+  ReadAloudServerSetResult,
+  ReadAloudServerStatus
+} from '../../../shared/speech/read-aloud/read-aloud-params'
 import type { PreloadApi } from '../../api-types'
 
 // On-device sessions get a port to the speech process, so their audio skips main.
@@ -35,6 +40,12 @@ export const speechApi = {
     ipcRenderer.invoke('speech:saveOpenAiCompatibleProvider', provider),
   clearOpenAiCompatibleProvider: (): Promise<void> =>
     ipcRenderer.invoke('speech:clearOpenAiCompatibleProvider'),
+  getReadAloudServer: (): Promise<ReadAloudServerStatus> =>
+    ipcRenderer.invoke('speech:getReadAloudServer'),
+  saveReadAloudServer: (input: ReadAloudServerInput): Promise<ReadAloudServerSetResult> =>
+    ipcRenderer.invoke('speech:saveReadAloudServer', input),
+  clearReadAloudServer: (): Promise<ReadAloudServerStatus> =>
+    ipcRenderer.invoke('speech:clearReadAloudServer'),
   downloadModel: (modelId: string): Promise<void> =>
     ipcRenderer.invoke('speech:downloadModel', modelId),
   cancelDownload: (modelId: string): Promise<void> =>

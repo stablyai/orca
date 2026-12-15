@@ -9,8 +9,11 @@ import {
   SpeechModelDelete,
   SpeechSetupRead
 } from '../../../../../shared/rpc-contract/speech/speech-params'
+import { SPEECH_READ_ALOUD_METHODS } from './read-aloud'
 
 export const SPEECH_METHODS = [
+  // Kept in this group so the lazy 'speech.' prefix loader registers them too.
+  ...SPEECH_READ_ALOUD_METHODS,
   defineMethod({
     name: 'speech.models.list',
     permission: 'workspace',
