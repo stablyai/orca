@@ -113,10 +113,12 @@ type MemberBase = {
   onWarning?: (warning: string) => void
 }
 
+type MemberStart = { ref: string; oid?: string }
+
 const memberFetches = new RuntimeRemoteFetchController()
 
 // Only advance the new checkout. A sibling can switch to a local base during a fetch.
-async function inferRefreshedStart(args: MemberBase): Promise<string | undefined> {
+async function inferRefreshedStart(args: MemberBase): Promise<MemberStart | undefined> {
   const { repoPath } = args
   const head = await runTaskFolderGit(repoPath, ['symbolic-ref', '--quiet', 'HEAD'])
   const upstream = await runTaskFolderGit(repoPath, ['for-each-ref', '--format=%(upstream)', head])
@@ -149,10 +151,10 @@ async function inferRefreshedStart(args: MemberBase): Promise<string | undefined
   }
   const oid = await runTaskFolderGit(repoPath, ['rev-parse', '--verify', `${base.ref}^{commit}`])
   await runTaskFolderGit(repoPath, ['merge-base', '--is-ancestor', 'HEAD', oid])
-  return oid
+  return { ref: base.ref, oid }
 }
 
-async function resolveTaskFolderMemberBaseRef(args: MemberBase): Promise<string | undefined> {
+async function resolveTaskFolderMemberBaseRef(args: MemberBase): Promise<MemberStart | undefined> {
   const rawRemote = args.memberDefaultRemote?.trim()
   const remote = assertSafeGitArg(rawRemote || 'origin', 'remote')
   const expand = (ref: string | undefined): string[] => {
@@ -216,9 +218,9 @@ async function resolveTaskFolderMemberBaseRef(args: MemberBase): Promise<string 
           `Could not refresh ${base.base} in "${args.memberDisplayName}". Using the cached base, which may be out of date.`
         )
       }
-      return base.ref
+      return { ref: base.ref }
     }
-    return candidate
+    return { ref: candidate }
   }
   const required = override || projectBase
   if (required) {
@@ -256,8 +258,10 @@ export async function addTaskFolderGitMember(
     )
   }
   const requested = await resolveTaskFolderMemberBaseRef(args)
-  const start = await taskFolderCreationBase(args.repoPath, requested)
-  const base = start ?? requested
+  const start = requested?.oid
+    ? requested.ref
+    : await taskFolderCreationBase(args.repoPath, requested?.ref)
+  const base = requested?.oid ?? start ?? requested?.ref
   const distro = parseWslUncPath(args.repoPath)?.distro
   const { statPath } = getLocalWorktreePathAccess(
     distro ? { wslDistro: distro } : {},
