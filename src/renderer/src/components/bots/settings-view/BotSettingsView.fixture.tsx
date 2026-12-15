@@ -251,7 +251,6 @@ function linkedLinear(): void {
 export const root = at('panel', null)
 export const rootNarrow = at('panel', null, 260)
 export const rootPage = at('page', null, 900)
-export const agent = at('panel', 'agent')
 export const permissions = at('panel', 'permissions')
 export const computer = at('panel', 'computer')
 export const lookAround = at('panel', 'look-around')

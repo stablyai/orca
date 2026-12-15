@@ -1065,7 +1065,6 @@
       "fileChangedOnDisk": "{{file}} cambió en el disco.",
       "pictureCurrent": "Imagen actual",
       "agent": "Agente",
-      "agentModelDescription": "Se usa para las conversaciones de los bots y las automatizaciones. Los cambios de modelo y opciones se aplican a los Home Chats existentes a partir del siguiente mensaje.",
       "permissions": "Permisos",
       "permissionsDescription": "Se aplica a chats nuevos y a los Home Chats existentes.",
       "active": "Activo",
@@ -31352,14 +31351,6 @@
       "mentionLabelChat": "Bot mencionado: {{name}}, chat"
     },
     "newChatWithAgent": "Nuevo chat con {{name}} · {{agent}}",
-    "agentSwitch": {
-      "title": "¿Cambiar {{name}} a {{agent}}?",
-      "description": "El chat principal de {{name}} empieza de cero con {{agent}}. La conversación actual se queda en el historial.",
-      "kept": "Se conserva: alma, memoria, automatizaciones, conectores",
-      "notKept": "El nuevo chat no incluye la conversación actual",
-      "threads": "Los hilos de Slack con un chat de Orca existente conservan el agente de ese chat",
-      "action": "Cambiar a {{agent}}"
-    },
     "avatar": {
       "intake": {
         "tooBig": "Esa imagen supera los 10 MB.",
@@ -34273,7 +34264,6 @@
       "whoCanAsk": "Quién puede preguntar",
       "name": "Nombre del bot",
       "rename": "Cambiar el nombre de {{name}}",
-      "agent": "Agente y modelo",
       "computer": "Equipo",
       "deleteBot": "Eliminar bot…",
       "openAsFile": "Abrir como archivo",

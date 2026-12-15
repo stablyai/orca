@@ -1228,7 +1228,6 @@
       "fileChangedOnDisk": "{{file}} がディスク上で変更されました。",
       "pictureCurrent": "現在の画像",
       "agent": "Agent",
-      "agentModelDescription": "ボットの会話とオートメーションで使用します。モデルやオプションの変更は次のメッセージから既存のホームチャットに適用されます。",
       "permissions": "権限",
       "permissionsDescription": "新しいチャットと既存のホームチャットに適用されます。",
       "active": "アクティブ",
@@ -30840,14 +30839,6 @@
       "mentionLabelChat": "メンションされたボット: {{name}}、チャット"
     },
     "newChatWithAgent": "{{name}} との新規チャット · {{agent}}",
-    "agentSwitch": {
-      "title": "{{name}} を {{agent}} に切り替えますか？",
-      "description": "{{name}} のホームチャットは {{agent}} で新しく始まります。現在の会話は履歴に残ります。",
-      "kept": "保持: ソウル、メモリー、オートメーション、コネクター",
-      "notKept": "保持しない: 現在の会話",
-      "threads": "既存の Orca チャットがある Slack スレッドは、そのチャットの Agent のままです",
-      "action": "{{agent}} に切り替える"
-    },
     "avatar": {
       "intake": {
         "tooBig": "この画像は 10 MB を超えています。",
@@ -33732,7 +33723,6 @@
       "whoCanAsk": "質問できる人",
       "name": "ボット名",
       "rename": "{{name}} の名前を変更",
-      "agent": "Agent とモデル",
       "computer": "コンピュータ",
       "deleteBot": "ボットを削除…",
       "openAsFile": "ファイルとして開く",

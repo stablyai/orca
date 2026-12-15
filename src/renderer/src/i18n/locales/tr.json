@@ -2342,7 +2342,6 @@
       "fileChangedOnDisk": "{{file}} diskte değişti.",
       "pictureCurrent": "Mevcut görsel",
       "agent": "Ajan",
-      "agentModelDescription": "Bot konuşmaları ve otomasyonlar için kullanılır. Model ve seçenek değişiklikleri mevcut Ana sohbetlere bir sonraki mesajda uygulanır.",
       "permissions": "İzinler",
       "permissionsDescription": "Yeni sohbetlere ve mevcut Ana sohbetlere uygulanır.",
       "active": "Etkin",
@@ -32264,7 +32263,6 @@
       "whoCanAsk": "Kimler sorabilir",
       "name": "Bot adı",
       "rename": "{{name}} adını değiştir",
-      "agent": "Ajan ve model",
       "computer": "Bilgisayar",
       "deleteBot": "Botu sil…",
       "openAsFile": "Dosya olarak aç",
@@ -33261,14 +33259,6 @@
       "mentionLabelChat": "Bahsedilen bot: {{name}} · Sohbet"
     },
     "newChatWithAgent": "{{name}} ile yeni sohbet · {{agent}}",
-    "agentSwitch": {
-      "title": "{{name}}, {{agent}} ajanına geçirilsin mi?",
-      "description": "{{name}} botunun ana sohbeti {{agent}} ile baştan başlar. Mevcut sohbet geçmişte saklanır.",
-      "kept": "Korunanlar: ruh, bellek, otomasyonlar, bağlayıcılar",
-      "notKept": "Korunmayan: mevcut konuşma",
-      "threads": "Orca’da zaten bir sohbeti olan Slack yazışmaları aynı ajanı kullanmaya devam eder",
-      "action": "{{agent}} ajanına geç"
-    },
     "avatar": {
       "intake": {
         "tooBig": "Bu görsel 10 MB'den büyük.",

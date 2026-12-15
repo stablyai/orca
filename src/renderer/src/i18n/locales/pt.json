@@ -3514,7 +3514,6 @@
       "fileChangedOnDisk": "{{file}} alterado no disco.",
       "pictureCurrent": "Imagem atual",
       "agent": "Agente",
-      "agentModelDescription": "Usado para conversas e automações de bots. As alterações de modelo e opções são aplicadas aos Home Chats existentes na próxima mensagem.",
       "permissions": "Permissões",
       "permissionsDescription": "Aplica-se a novos chats e aos Home Chats existentes.",
       "active": "Ativo",
@@ -33482,7 +33481,6 @@
       "whoCanAsk": "Quem pode perguntar",
       "name": "Nome do bot",
       "rename": "Renomear {{name}}",
-      "agent": "Agente e modelo",
       "computer": "Computador",
       "deleteBot": "Excluir bot…",
       "openAsFile": "Abrir como arquivo",
@@ -34459,14 +34457,6 @@
       "mentionLabelChat": "Bot mencionado: {{name}}, chat"
     },
     "newChatWithAgent": "Novo chat com {{name}} · {{agent}}",
-    "agentSwitch": {
-      "title": "Trocar {{name}} para {{agent}}?",
-      "description": "O Home Chat de {{name}} começa do zero em {{agent}}. A conversa atual fica no histórico.",
-      "kept": "Mantido: alma, memória, automações, conectores",
-      "notKept": "Não mantido: a conversa atual",
-      "threads": "Threads do Slack que já têm um chat do Orca mantêm o agente desse chat",
-      "action": "Trocar para {{agent}}"
-    },
     "accessRequest": {
       "toast": "{{person}} pediu acesso a {{name}}",
       "toastMany": "{{count}} pessoas pediram acesso aos seus bots",

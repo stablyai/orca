@@ -1026,7 +1026,6 @@
       "fileChangedOnDisk": "디스크에서 {{file}} 파일이 변경되었습니다.",
       "pictureCurrent": "현재 사진",
       "agent": "에이전트",
-      "agentModelDescription": "봇 대화와 자동화에 사용됩니다. 모델 및 옵션 변경 사항은 기존 홈 채팅의 다음 메시지부터 적용됩니다.",
       "permissions": "권한",
       "permissionsDescription": "새 채팅과 기존 홈 채팅에 적용됩니다.",
       "active": "활성",
@@ -30782,14 +30781,6 @@
       "mentionLabelChat": "멘션된 봇: {{name}}, 채팅"
     },
     "newChatWithAgent": "{{name}}과(와) 새 채팅 · {{agent}}",
-    "agentSwitch": {
-      "title": "{{name}}을(를) {{agent}}(으)로 전환할까요?",
-      "description": "{{name}}의 홈 채팅이 {{agent}}에서 새로 시작됩니다. 현재 대화는 기록에 남습니다.",
-      "kept": "유지됨: 소울, 메모리, 자동화, 커넥터",
-      "notKept": "유지되지 않음: 현재 대화",
-      "threads": "이미 Orca 채팅이 있는 Slack 스레드는 그 채팅의 에이전트를 유지합니다",
-      "action": "{{agent}}(으)로 전환"
-    },
     "avatar": {
       "intake": {
         "tooBig": "이미지가 10MB를 넘습니다.",
@@ -33669,7 +33660,6 @@
       "whoCanAsk": "요청할 수 있는 사람",
       "name": "봇 이름",
       "rename": "{{name}} 이름 바꾸기",
-      "agent": "에이전트 및 모델",
       "computer": "컴퓨터",
       "deleteBot": "봇 삭제…",
       "openAsFile": "파일로 열기",
