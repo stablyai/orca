@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { onAutomaticAccountSwitchChanged } from '@/runtime/rpc/subscriptions/runtime-client-events'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -11,7 +11,6 @@ import type { PausedAccounts } from '../../../../../shared/settings/paused-accou
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import {
   useServerSettingValue,
-  type HostSetting,
   type HostSettingsReply
 } from '../../settings/host-scope/use-host-setting'
 
@@ -55,19 +54,21 @@ export function useHostPausedAccounts(
     readLocalPaused,
     null
   )
+  // Why: each open gets its own read key, so it never adopts a reply cached or sent before it opened.
+  const instance = useId()
+  const [opens, setOpens] = useState<{ owner: string | null; count: number }>({
+    owner: null,
+    count: 0
+  })
+  if (opens.owner !== remoteOwner) {
+    setOpens({ owner: remoteOwner, count: opens.count + (remoteOwner ? 1 : 0) })
+  }
   const { setting, retry } = useServerSettingValue({
     environmentId: remoteOwner,
+    connectionEpoch: `paused-menu:${instance}:${opens.count}`,
     read: readPausedState,
     updateFailedMessage: ''
   })
-  // Why: the shared reader keeps the last reply across closes, so each open waits for its own read.
-  const [opened, setOpened] = useState<{
-    owner: string | null
-    stale: HostSetting<HostPausedState> | null
-  }>({ owner: null, stale: null })
-  if (opened.owner !== remoteOwner) {
-    setOpened({ owner: remoteOwner, stale: remoteOwner ? setting : null })
-  }
   useEffect(
     () =>
       remoteOwner
@@ -81,8 +82,7 @@ export function useHostPausedAccounts(
   if (!remoteOwner) {
     return localPaused
   }
-  const fresh = opened.owner === remoteOwner && setting !== opened.stale
-  return fresh && setting.state === 'ready' && setting.value.enabled
+  return setting.state === 'ready' && setting.value.enabled
     ? (setting.value.pausedAccounts ?? null)
     : null
 }

@@ -13,8 +13,21 @@ export function PausedAccountBadge({
 }): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
+  // Why: Escape closes a keyboard-opened tooltip until focus leaves the row, so the next Escape reaches the menu.
+  const [dismissed, setDismissed] = useState(false)
+  if (dismissed && !keyboardOpen) {
+    setDismissed(false)
+  }
   return (
-    <Tooltip open={keyboardOpen || open} onOpenChange={setOpen}>
+    <Tooltip
+      open={(keyboardOpen && !dismissed) || open}
+      onOpenChange={(next) => {
+        setOpen(next)
+        if (!next && keyboardOpen) {
+          setDismissed(true)
+        }
+      }}
+    >
       <TooltipTrigger asChild>
         {/* Why a focusable span: the badge sits inside clickable rows that must not nest buttons. */}
         <Badge

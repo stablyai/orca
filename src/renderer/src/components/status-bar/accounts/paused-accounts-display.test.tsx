@@ -1,6 +1,15 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor
+} from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { useState } from 'react'
 import { DropdownMenu, DropdownMenuContent } from '@/components/ui/dropdown-menu'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store/index'
@@ -11,33 +20,38 @@ import { useAutomaticAccountSwitching } from '../../settings/accounts/providers/
 import { AccountSwitchRowItem } from './AccountSwitchRowItem'
 import { isAccountPaused, useHostPausedAccounts } from './use-host-paused-accounts'
 
-const hostReads = vi.hoisted(() => {
-  const next: Promise<HostSettings>[] = []
-  return { next }
+type HostReply = { resolve: (reply: HostSettings) => void; reject: (error: Error) => void }
+
+const host = vi.hoisted(() => {
+  const pending: HostReply[] = []
+  return { pending }
 })
 
-vi.mock('../../settings/host-scope/host-settings-read', () => ({
-  HOST_SETTINGS_TIMEOUT_MS: 15_000,
-  readHostSettings: () => ({
-    result: hostReads.next.shift() ?? Promise.reject(new Error('no reply')),
-    release: () => {}
-  })
-}))
-
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
-  callRuntimeRpc: async () => ({
-    opencode: {
-      accounts: [{ id: 'work', label: 'Work profile', integrations: [], createdAt: 1 }],
-      activeAccountId: null
+  callRuntimeRpc: (
+    _target: unknown,
+    method: string,
+    _params: unknown,
+    options?: { beforeSend?: () => void }
+  ) => {
+    if (method !== 'settings.get') {
+      return Promise.resolve({
+        opencode: {
+          accounts: [{ id: 'work', label: 'Work profile', integrations: [], createdAt: 1 }],
+          activeAccountId: null
+        }
+      })
     }
-  })
+    options?.beforeSend?.()
+    return new Promise<HostSettings>((resolve, reject) => host.pending.push({ resolve, reject }))
+  }
 }))
 
 const initialSettings = useAppStore.getState().settings
 
 afterEach(() => {
   cleanup()
-  hostReads.next = []
+  host.pending.length = 0
   useAppStore.setState({ settings: initialSettings })
 })
 
@@ -79,25 +93,30 @@ it.each([true, false])(
   }
 )
 
-it('a reopened remote switcher hides the last open pause until a fresh read confirms it', async () => {
-  hostReads.next.push(Promise.resolve(hostReply(true)))
+it('a reopened remote switcher shows pauses only from a read sent after it opened', async () => {
   const view = renderHook(({ open }) => useHostPausedAccounts('env-paused', open), {
     initialProps: { open: true }
   })
-  await act(async () => {})
+  await act(async () => host.pending[0].resolve(hostReply(true)))
   expect(isAccountPaused(view.result.current, 'codex', 'backup')).toBe(true)
 
+  // A retained reply or a failed read on reopen never brings the old pause back.
   view.rerender({ open: false })
-  hostReads.next.push(Promise.reject(new Error('host unreachable')))
   view.rerender({ open: true })
   expect(view.result.current).toBeNull()
-  await act(async () => {})
+  await act(async () => host.pending[1].reject(new Error('host unreachable')))
   expect(view.result.current).toBeNull()
 
+  // A read sent before the close must not answer the next open.
   view.rerender({ open: false })
-  hostReads.next.push(Promise.resolve(hostReply(false)))
   view.rerender({ open: true })
-  await act(async () => {})
+  const sentBeforeClose = host.pending[2]
+  view.rerender({ open: false })
+  view.rerender({ open: true })
+  expect(host.pending).toHaveLength(4)
+  await act(async () => sentBeforeClose.resolve(hostReply(true)))
+  expect(view.result.current).toBeNull()
+  await act(async () => host.pending[3].resolve(hostReply(false)))
   expect(view.result.current).toBeNull()
 })
 
@@ -122,16 +141,21 @@ it('Settings marks a paused OpenCode profile only while switching is on', async 
   expect(screen.queryByRole('img', { name: 'Paused' })).toBeNull()
 })
 
-it('keyboard focus on a paused menu row shows why it is paused', async () => {
-  render(
+function PausedMenu(): React.JSX.Element {
+  const [open, setOpen] = useState(true)
+  return (
     <TooltipProvider>
-      <DropdownMenu open modal={false}>
+      <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
         <DropdownMenuContent>
           <AccountSwitchRowItem label="Weekend backup" active={false} paused />
         </DropdownMenuContent>
       </DropdownMenu>
     </TooltipProvider>
   )
+}
+
+it('keyboard focus on a paused menu row shows why, and Escape still closes the menu', async () => {
+  render(<PausedMenu />)
   const row = await screen.findByRole('menuitem')
   fireEvent.pointerDown(row)
   act(() => row.focus())
@@ -140,4 +164,10 @@ it('keyboard focus on a paused menu row shows why it is paused', async () => {
   fireEvent.keyDown(row, { key: 'ArrowDown' })
   act(() => row.focus())
   expect((await screen.findByRole('tooltip')).textContent).toBe('Paused from automatic switching')
+
+  fireEvent.keyDown(row, { key: 'Escape' })
+  await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull())
+  expect(screen.getByRole('menuitem')).toBeTruthy()
+  fireEvent.keyDown(row, { key: 'Escape' })
+  await waitFor(() => expect(screen.queryByRole('menuitem')).toBeNull())
 })
