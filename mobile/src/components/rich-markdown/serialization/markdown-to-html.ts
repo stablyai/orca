@@ -1,16 +1,17 @@
 import { escapeLiteralHtml } from './markdown-escaping'
 import { renderInline } from './markdown-inline-render'
-import { renderListItems } from './markdown-list-render'
+import { renderItemInline, renderListItems } from './markdown-list-render'
 import { isThematicBreak, parseListTree } from './markdown-list-parse'
 import { closesFence, openingFence } from './markdown-code-fence'
-import { isTableSeparator, splitTableRow } from './markdown-table-rows'
+import { isTableSeparator, separatorAlignment, splitTableRow } from './markdown-table-rows'
 import { blockMarkdown } from './html-block-markdown'
 import type { RichMarkdownEditorScope } from '../document/document-scope'
 
-/** Whether a line opens a block of its own, which is what ends the paragraph being gathered. */
+/** Whether this line starts its own block instead of continuing a paragraph or table. */
 export function isBlockStart(line: string): boolean {
   return (
-    /^( {0,3}```| {0,3}#{1,6}\s+| {0,3}>|\s*(?:[-*+]|\d+[.)])\s+)/.test(line) ||
+    /^( {0,3}#{1,6}\s+| {0,3}>|\s*(?:[-*+]|\d+[.)])\s+)/.test(line) ||
+    openingFence(line) !== null ||
     isThematicBreak(line)
   )
 }
@@ -27,7 +28,7 @@ const unindented = (markdown: string) => markdown.replace(/^[> ]+/gm, '')
 
 type QuoteEntry = { start: number; end: number; html: string }
 
-// Use quote blocks only when they save the source (or older builds' list indent) or what the literal paragraph saves; the list reader drops continuation and lazy lines.
+// Use quote blocks only when they save the source (or older builds' list indent) or what the literal paragraph saves.
 function quoteMarkup(probe: () => Element, quote: string[], structured: string): string {
   const literal = `<p>${renderInline(quote.join('\n').trim()).replace(/\n/g, '<br />')}</p>`
   if (structured === literal) {
@@ -85,13 +86,17 @@ function resolveQuoteBlocks(probe: () => Element, quote: string[], entries: Quot
 }
 
 // Read fenced/table/list blocks by their own consumed line runs, not flat replacements; empty source still needs paragraph for placeholder.
-// Inside a list item paragraphs read `<br>` tokens, the item writer's only line-break spelling.
+// Inside a list item paragraphs read `<br>` tokens, the item writer's spelling of a typed line break.
 export function markdownToHtml(
   scope: RichMarkdownEditorScope,
   markdown: string,
   insideListItem = false
 ): string {
   let lines = markdown.replace(/\r\n?/g, '\n').split('\n')
+  // The note's final newline ends its last line; a list item's trailing blank line is content, as in CommonMark.
+  if (!insideListItem && lines.length > 1 && lines.at(-1) === '') {
+    lines.pop()
+  }
   let html: string[] = []
   let quoteEntries: QuoteEntry[] | null = null
   let index = 0
@@ -145,10 +150,12 @@ export function markdownToHtml(
       if (index < lines.length) {
         index += 1
       }
+      // A final newline draws no line, so code ending in a blank line gets one more; saving drops it.
+      const text = code.at(-1) === '' ? `${code.join('\n')}\n` : code.join('\n')
       pushBlock(
         blockStart,
         index,
-        `<pre data-language="${escapeLiteralHtml(fence.language)}"><code>${escapeLiteralHtml(code.join('\n'))}</code></pre>`
+        `<pre data-language="${escapeLiteralHtml(fence.language)}"><code>${escapeLiteralHtml(text)}</code></pre>`
       )
       continue
     }
@@ -160,20 +167,27 @@ export function markdownToHtml(
     if (
       line.includes('|') &&
       index + 1 < lines.length &&
+      !isBlockStart(line) &&
       isTableSeparator(lines[index + 1] ?? '')
     ) {
       const headers = splitTableRow(line)
+      const separators = splitTableRow(lines[index + 1] ?? '')
       index += 2
       const rows: string[][] = []
-      while (
-        index < lines.length &&
-        (lines[index] ?? '').includes('|') &&
-        (lines[index] ?? '').trim()
-      ) {
-        rows.push(splitTableRow(lines[index] ?? ''))
+      while (index < lines.length) {
+        const row = lines[index] ?? ''
+        if (!row.includes('|') || isBlockStart(row)) {
+          break
+        }
+        rows.push(splitTableRow(row))
         index += 1
       }
-      const head = headers.map((cell) => `<th>${renderInline(cell, true)}</th>`).join('')
+      const head = headers
+        .map((cell, cellIndex) => {
+          const align = separatorAlignment(separators[cellIndex] ?? '')
+          return `<th${align ? ` align="${align}"` : ''}>${renderInline(cell, true)}</th>`
+        })
+        .join('')
       // Short rows pad to the header width; wider rows keep every cell so none of their text drops on save.
       const body = rows
         .map((row) => {
@@ -237,14 +251,15 @@ export function markdownToHtml(
       index += 1
     }
     if (paragraph.length === 0) {
-      // Consume text when isBlockStart admits line no reader accepts (# /- /invalid fence language); otherwise loop never advances.
+      // Consume bare markers no reader accepts so the loop still advances.
       paragraph.push(lines[index] ?? '')
       index += 1
     }
+    const text = paragraph.join('\n')
     pushBlock(
       blockStart,
       index,
-      `<p>${renderInline(paragraph.join('\n'), insideListItem).replace(/\n/g, '<br />')}</p>`
+      `<p>${insideListItem ? renderItemInline(text) : renderInline(text).replace(/\n/g, '<br />')}</p>`
     )
   }
   return html.join('\n') || '<p class="is-empty"><br /></p>'

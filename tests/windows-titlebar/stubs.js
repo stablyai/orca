@@ -46,8 +46,9 @@ export function startNativeChatDraftLoad() {}
 export function installActiveWorktreeRemovalSuccessor() {}
 export const useFloatingWorkspacePanel = () => ({})
 export const useOnboardingAndFeatureTips = () => ({})
-export const useAppStore = (select) =>
-  select({ activePendingCreationId: null, pendingWorktreeCreations: {} })
+const state = { activePendingCreationId: null, pendingWorktreeCreations: {} }
+export const useAppStore = (select) => select(state)
+export const useAppStoreKey = (key, select = (value) => value) => select(state[key])
 export const appStoreActions = {}
 export const useTranslate = () => (_, fallback) => fallback
 export const useAppChromeLayout = () => ({
@@ -58,6 +59,8 @@ export const useAppChromeLayout = () => ({
   workspaceChromeActive: true,
   showRightSidebarControls: true
 })
+export const lazyWithRetry = () => empty
+export const RightSidebar = Object.assign(() => null, { preload: () => {} })
 export {
   empty as ContextMenu,
   empty as ContextMenuTrigger,

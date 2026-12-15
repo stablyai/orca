@@ -44,6 +44,7 @@ export type CachedGeneration = {
 export type MobileWebShellBlockedVerdict =
   | Extract<MobileWebBundleCompatVerdict, { kind: 'blocked' }>
   | PageRouteRefusalVerdict
+  | { readonly kind: 'blocked'; readonly reason: 'bundle-swap-deferred' }
 
 // page-fault fails as itself only after paint, once per build: those bytes rendered, so Try again keeps the cache.
 export type MobileWebShellReportedFailure =
@@ -148,6 +149,8 @@ export type MobileWebShellSessionEvent =
       readonly totalBytes: number
     }
   | { readonly type: 'download-staged'; readonly flow: number }
+  // The downloaded build was staged safely, but another mounted page still holds the old build and refused to swap.
+  | { readonly type: 'download-deferred'; readonly flow: number }
   | {
       readonly type: 'activated'
       readonly flow: number
@@ -172,6 +175,8 @@ export type MobileWebShellSessionEvent =
       readonly detail?: string
     }
   | { readonly type: 'retry-pressed' }
+  // The loaded document's build does not support this route's parameters (e.g. a relayed group room on an older desktop bundle).
+  | { readonly type: 'route-unsupported' }
   | { readonly type: 'document-started' }
   | { readonly type: 'document-loaded' }
   // Ready proves page code ran, not that a tree painted.
@@ -239,6 +244,10 @@ export type MobileWebShellSession = {
   readonly retryingSameBuildId: string | null
   // Manifest check confirmed the host still serves the same failed build and we reopened its verified local copy.
   readonly sameBuildReopened: boolean
+  // Latest build id confirmed as currently served by the host manifest in this session.
+  readonly confirmedHostBuildId: string | null
+  // Build id whose document already refused this route as unsupported; never reopen it from cache or loop on fallback.
+  readonly unsupportedBuildId: string | null
   // Stamp effects/results with the incremented flow to reject superseded work.
   readonly flow: number
 }
