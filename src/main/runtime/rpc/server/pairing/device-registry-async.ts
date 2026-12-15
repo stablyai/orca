@@ -7,7 +7,7 @@ import { mintTokenDevice } from './device-credential'
 import type { DeviceEntry, PendingOfferOptions, TokenDeviceEntry } from './device-entry'
 import { validGrants } from './device-registry-row-validation'
 import { DeviceRegistrySightings } from './device-registry-sightings'
-import { carryForwardInFlightSightings } from './device-registry-store-helpers'
+import { carryForwardInFlightSightings } from './device-registry-reconcile'
 import {
   reusablePairingOffer,
   withoutExpiredUnboundOffers,

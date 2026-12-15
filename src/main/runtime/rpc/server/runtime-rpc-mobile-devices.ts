@@ -9,7 +9,7 @@ import {
   type DeviceOrcaAccount,
   type PairedDeviceTypist
 } from './pairing/device-entry'
-import { expandRevocationCascade } from './pairing/device-registry-store-helpers'
+import { expandRevocationCascade } from './pairing/device-registry-reconcile'
 import type { DeviceRegistry } from './pairing/device-registry'
 import type { PairedDevicesChange } from './pairing/device-registry-store'
 import type { DeviceSelfRpcContext } from '../core'
