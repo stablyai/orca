@@ -544,12 +544,6 @@
       "findUnavailable": "Find in page is not available while this page streams from the remote host.",
       "selectionTooLargeToCopy": "The selection is too large to copy from a page streamed from the remote host."
     },
-    "userAgentMigration": {
-      "degradedDescription": "An old browser identity choice could not be inspected. Choose Cleaned or Native in Browser settings; changes take effect after a restart.",
-      "description": "Per-profile user-agent settings were removed. Choose Cleaned or Native in Browser settings; changes take effect after a restart.",
-      "title": "Browser identity is now app-wide",
-      "openSettings": "Open Settings"
-    },
     "request": {
       "pairedServerWorkspace": "This workspace runs on a paired server. Use that server's browser tabs.",
       "floatingWorkspaceDisabled": "Floating Workspace is disabled on this desktop."
@@ -2386,7 +2380,9 @@
       },
       "noDiscordBots": "No bots on Discord yet",
       "noTelegramBots": "No bots on Telegram yet",
-      "noLarkBots": "No bots on Feishu / Lark yet"
+      "noLarkBots": "No bots on Feishu / Lark yet",
+      "askAgentSwitch": "Ask before switching a bot’s agent",
+      "askAgentSwitchDescription": "Confirm before switching the agent in a bot’s Home Chat, which also changes the bot’s default agent."
     },
     "windowMaterial": {
       "description": "What shows behind translucent terminals. Requires restart.",
@@ -25285,7 +25281,7 @@
       "steer": {
         "notAnswered": "Not answered",
         "notAnsweredStop": "Not answered before Stop",
-        "unread": "Steer · waiting to be read"
+        "unread": "Waiting to be read"
       },
       "duration": {
         "seconds": "{{seconds}}s",
@@ -34311,10 +34307,8 @@
     "lark": {
       "setup": {
         "isIn": "{{name}} is in {{service}}",
-        "pendingTitle": "Waiting for admin approval",
-        "pendingBody": "{{org}} requires a {{service}} admin to approve {{name}}’s group-message permission before it can read unmentioned thread replies.",
-        "pendingDetail": "Direct messages and <code>@{{name}}</code> mentions work once the app is enabled. Follow-ups without <code>@{{name}}</code> start automatically once an admin approves.",
-        "pendingStatus": "Waiting for approval in {{org}}…",
+        "pendingMentionOnly": "Direct messages and <code>@{{name}}</code> mentions work now (mention again for each group follow-up).",
+        "pendingOptionalAdmin": "Optional: an org admin can approve thread following here.",
         "copyAdminLink": "Copy admin approval link",
         "checkAgain": "Check again",
         "useQrInstead": "Use QR code instead",
@@ -34334,7 +34328,6 @@
         "disconnectTitle": "Disconnect {{service}}?",
         "disconnectDescription": "This removes {{name}}’s {{service}} app from this host so you can connect another account.",
         "disconnectConfirm": "Disconnect",
-        "yourOrg": "Your organization",
         "tryItDmExample": "Summarize today's deploy",
         "tryItGroupExample": "@{{name}} check staging logs",
         "connectBotTitle": "Connect {{name}} to {{service}}",
@@ -34344,7 +34337,12 @@
         "getNewCode": "Get a new code",
         "linkExpired": "Link expired.",
         "waitingCountdown": "Waiting for scan · expires in {{time}}",
-        "updateCredentialsTitle": "Update {{service}} credentials"
+        "updateCredentialsTitle": "Update {{service}} credentials",
+        "pendingTitle": "Waiting for admin approval",
+        "pendingDetail": "Direct messages and <code>@{{name}}</code> mentions work once the app is enabled. Follow-ups without <code>@{{name}}</code> start automatically once an admin approves.",
+        "pendingStatus": "Waiting for approval in {{org}}…",
+        "yourOrg": "Your organization",
+        "pendingEnableBody": "{{org}} requires a {{service}} admin to enable {{name}} before anyone can message it."
       },
       "service": {
         "feishu": "Feishu",
@@ -34412,8 +34410,9 @@
         "removeNote": "Removing stops new work from {{service}} and clears its credentials from {{host}}. It does not delete the app in {{service}}.",
         "removeConfirm": "Remove",
         "howToAsk": "Send a direct message to <code>{{name}}</code>, or mention <code>@{{name}}</code> in a group to start a thread. Reply inside the thread to continue.",
-        "pendingAdmin": "Pending admin approval",
-        "pendingAdminDetail": "An org admin in {{org}} must approve group-message access before {{name}} can follow replies without <code>@{{name}}</code>.",
+        "howToAskMentionOnly": "Send a direct message to <code>{{name}}</code>, or mention <code>@{{name}}</code> in a group (mention again for each follow-up).",
+        "adminLinkCopied": "Admin approval link copied to clipboard",
+        "adminLinkCopyFailed": "Could not copy admin approval link",
         "appSettings": "{{service}} app settings",
         "exportDiagnostics": "Export diagnostics",
         "listensLocal": "Listens while {{host}} is awake.",
@@ -34429,7 +34428,9 @@
         "failedDetail": "{{service}} rejected the saved credentials. The app may have been deleted or its App Secret changed.",
         "disconnectedRetrying": "Disconnected, retrying",
         "credentialsUnreadableDetail": "Couldn’t read the saved {{service}} credentials on {{host}}. They may have been saved by another copy of Orca. Setting it up again replaces saved {{service}} apps for all agents here.",
-        "hostStartFailedDetail": "Couldn’t start {{service}} on {{host}}. Check file permissions or restart Orca."
+        "hostStartFailedDetail": "Couldn’t start {{service}} on {{host}}. Check file permissions or restart Orca.",
+        "appNotEnabled": "App not enabled",
+        "appNotEnabledDetail": "An org admin in {{org}} must enable {{name}} before direct messages or <code>@{{name}}</code> mentions work."
       }
     },
     "toolOauth": {
@@ -34513,6 +34514,21 @@
       "ownerPlaceholder": "+1 415 555 0123 or maya@example.com",
       "invalidOwner": "Enter an email or a phone number with + and the country code.",
       "sameOwner": "Use a different address from the accounts on this Mac."
+    },
+    "homeAgentSwitch": {
+      "continuesOn": "This Home Chat continues on {model}, using this computer’s {{agent}} account",
+      "changes": "Changes",
+      "default": "Becomes the bot’s default for automations, new Slack threads, Look around, Memory upkeep and new side chats",
+      "staysSame": "Stays the same",
+      "kept": "This conversation, memory, skills, tools and items",
+      "others": "Other chats and Slack threads keep their agent",
+      "title": "Switch {{name}} to {{agent}}?",
+      "action": "Switch to {{agent}}",
+      "continuesOnRemote": "This Home Chat continues on {model}, using its computer’s {{agent}} account"
+    },
+    "chatAgentSwitch": {
+      "thisChatOnly": "This chat only",
+      "defaultStays": "{{name}}’s default stays {{agent}}. Switch in Home Chat to change it."
     }
   },
   "plugins": {

@@ -2249,7 +2249,7 @@
       "steer": {
         "notAnswered": "未回复",
         "notAnsweredStop": "停止前未回复",
-        "unread": "立即发送 · 等待读取"
+        "unread": "等待读取"
       },
       "duration": {
         "hoursMinutesSeconds": "{{hours}} 小时 {{minutes}} 分 {{seconds}} 秒",

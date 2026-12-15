@@ -148,7 +148,7 @@
 8 src/main/browser/extensions/profile-storage/browser-extension-retired-profile-storage.ts
 1 src/main/browser/extensions/web-store/browser-extension-webstore-service.ts
 1 src/main/browser/guest-lifecycle/prompts/browser-system-dialogs.ts
-7 src/main/browser/identity/mode/browser-identity-mode-store.ts
+5 src/main/browser/identity/mode/browser-identity-mode-store.ts
 1 src/main/browser/import/browser-data-import-categories.ts # user-initiated import orchestrates existing cookie importer and off-main-thread history worker
 1 src/main/browser/import/import-browser-data.ts # user-initiated import looks up one browser family and shares one keychain lookup across categories
 1 src/main/browser/network/execution-routes/ssh-browser-network-execution-route.ts
@@ -783,7 +783,7 @@
 3 src/main/orca-profiles/cloud-auth/profile-cloud-code-sign-in.ts
 11 src/main/orca-profiles/cloud-auth/profile-cloud-dev-service.ts
 19 src/main/orca-profiles/cloud-auth/profile-cloud-index.ts
-30 src/main/orca-profiles/cloud-auth/profile-cloud-service.ts
+26 src/main/orca-profiles/cloud-auth/profile-cloud-service.ts
 1 src/main/orca-profiles/cloud-console/cloud-console-link.ts # click-time console link reads the profile index once
 2 src/main/orca-profiles/cloud-org/profile-cloud-org-selection.ts
 9 src/main/orca-profiles/cloud-session/profile-cloud-session-commit.ts

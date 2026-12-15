@@ -9,6 +9,8 @@ export type BotsGlobalSettings = {
   botsEnabled?: boolean
   /** Legacy preference kept optional for backwards compatibility with existing settings files. */
   skipNewHomeChatConfirm?: boolean
+  /** Switching the agent in a bot's own Home Chat switches without asking, once Don't ask again was ticked. */
+  skipBotAgentSwitchConfirm?: boolean
   /** Remove access (Share dialog and People panel) removes without asking, once the owner ticked Don't ask again. */
   skipRemoveAccessConfirm?: boolean
   /** The agent the avatar Generate tab used last; it opens on that agent while it can still run. */

@@ -16,6 +16,7 @@ import {
   sendDueUsageLimitContinues,
   sendUsageLimitContinue,
   type UsageLimitContinueSendCut as Cut,
+  type UsageLimitRestart as Restart,
   type UsageLimitTrackedAttempt as Attempt
 } from './structured-agent-session-usage-limit-send'
 
@@ -169,6 +170,7 @@ export async function runUsageLimitContinueSweep(args: {
   holds: UsageLimitAccountHolds
   cold: UsageLimitColdCuts
   attempts: Map<string, Attempt>
+  restarts: Map<string, Restart>
   candidates: Iterable<string>
   scopedIds?: ReadonlySet<string>
   activeCut: (id: string, read: HostUsageLimitCut | null) => HostUsageLimitCut | null
@@ -183,6 +185,7 @@ export async function runUsageLimitContinueSweep(args: {
     holds,
     cold,
     attempts,
+    restarts,
     candidates,
     scopedIds,
     activeCut,
@@ -292,6 +295,7 @@ export async function runUsageLimitContinueSweep(args: {
   await sendDueUsageLimitContinues({
     due,
     deps,
+    restarts,
     send: (id, cut) =>
       sendSwitchedUsageLimitContinue({ deps, holds, cold, attempts, eligible, id, cut })
   })
