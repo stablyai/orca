@@ -68,12 +68,10 @@ export function refreshLocalAgentInventory(
     !lifecycle.failedDetectContextKeys.has(publishedContextKey)
   const requestGeneration = lifecycle.localDetectionGeneration
   const exposeInflightToLegacy = (): void => {
-    if (!isolatedInventory) {
-      lifecycle.legacyRefreshContextKey = contextKey
-    }
     if (isolatedInventory) {
       return
     }
+    lifecycle.legacyRefreshContextKey = contextKey
     const state = get()
     const patch = getLegacyLoadingPatch(
       state,
