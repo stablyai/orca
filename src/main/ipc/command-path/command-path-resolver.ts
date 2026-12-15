@@ -262,12 +262,6 @@ export async function findCommandsOnLocalPath(
               options.onCandidateHit(dirIndex, command, candidate)
             } else {
               found.add(command)
-            }
-            const prune =
-              !options.onCandidateHit ||
-              dirIndex === 0 ||
-              commands.length <= DIRECT_DETECTION_COMMAND_LIMIT
-            if (prune) {
               bareCommands.delete(command)
               if (bareCommands.size === 0) {
                 allFound.resolve()

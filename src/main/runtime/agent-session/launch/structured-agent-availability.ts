@@ -106,18 +106,20 @@ async function observeChatProgram(
     const { command, env } = await chatProgram.resolve(shellEnv, settings)
     const { delimiter, isAbsolute } = process.platform === 'win32' ? win32 : posix
     if (isAbsolute(command)) {
-      const { isActiveVersionManagerShimCandidate } =
+      const { resolveActiveAgentCommandCandidate } =
         await import('../../../../shared/shell/command-resolution/version-manager-shims')
+      const explicit = isTuiAgent(agent) && hasExplicitTuiLaunchCommand(settings, agent)
       if (
-        await isActiveVersionManagerShimCandidate(command, {
+        (await resolveActiveAgentCommandCandidate(command, {
           env,
           cwd: cwd ?? env.HOME ?? env.USERPROFILE ?? homedir(),
-          useCachedOnly: cachedOnly
-        })
+          useCachedOnly: cachedOnly,
+          allowFallbackSearch: !explicit
+        })) !== null
       ) {
         return 'available'
       }
-      if (isTuiAgent(agent) && hasExplicitTuiLaunchCommand(settings, agent)) {
+      if (explicit) {
         return 'unknown'
       }
       if (isTuiAgent(agent) && managedAgentCommandFor(agent) !== null) {

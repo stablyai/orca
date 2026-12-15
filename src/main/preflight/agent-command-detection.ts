@@ -41,44 +41,49 @@ export async function detectAgentCommandsOnHost(
   const rawPath = shims.readEnvValue(effectiveEnv, 'PATH', isWin) ?? ''
   const pathDirs = rawPath.split(isWin ? ';' : ':').flatMap((d) => [d, d.trim()])
   let onPathCommands = new Set<string>()
-  const blockedOnPath = new Set<string>()
   const isExplicitPath = (c: string) => (isWin ? hasPathSeparatorToken(c) : c.includes('/'))
   const hasShimDir = shims.hasVersionManagerShimDirectory(pathDirs, { env: effectiveEnv })
   if (hasShimDir || commands.some(isExplicitPath)) {
-    const firstHits = new Map<string, { dirIndex: number; candidate: string }>()
+    const hitsByCommand = new Map<string, { dirIndex: number; candidate: string }[]>()
     const bareTokens = commands.filter((c) => !isExplicitPath(c))
     await Promise.all([
       findCommandsOnLocalPath(bareTokens, {
         env: localEnv,
         cwd,
         onCandidateHit: (dirIndex, cmd, candidate) => {
-          if (dirIndex < (firstHits.get(cmd)?.dirIndex ?? Infinity)) {
-            firstHits.set(cmd, { dirIndex, candidate })
+          const list = hitsByCommand.get(cmd)
+          if (list) {
+            list.push({ dirIndex, candidate })
+          } else {
+            hitsByCommand.set(cmd, [{ dirIndex, candidate }])
           }
         }
       }),
       ...commands.filter(isExplicitPath).map(async (cmd) => {
         const resolved = await resolveCommandOnLocalPath(cmd, { env: localEnv, cwd })
         if (resolved) {
-          firstHits.set(cmd, { dirIndex: -1, candidate: resolved })
+          hitsByCommand.set(cmd, [{ dirIndex: -1, candidate: resolved }])
         }
       })
     ])
     const shimOpts = { env: localEnv, cwd, useCachedOnly: Boolean(options.useCachedPathOnly) }
     await Promise.all(
-      [...firstHits].map(async ([cmd, { candidate }]) => {
-        ;((await shims.isActiveVersionManagerShimCandidate(candidate, shimOpts))
-          ? onPathCommands
-          : blockedOnPath
-        ).add(cmd)
+      [...hitsByCommand].map(async ([cmd, hits]) => {
+        hits.sort((a, b) => a.dirIndex - b.dirIndex)
+        for (const { candidate } of hits) {
+          if (await shims.isActiveVersionManagerShimCandidate(candidate, shimOpts)) {
+            onPathCommands.add(cmd)
+            break
+          }
+        }
       })
     )
   } else {
     onPathCommands = await findCommandsOnLocalPath(commands, { env: localEnv, cwd })
   }
-  // A path was already checked directly, and a blocked first PATH hit shadows fallback dirs.
+  // An explicit path was checked directly; bare commands with only inactive PATH shims fall through to install dirs.
   const missedCommands = commands.filter(
-    (cmd) => !onPathCommands.has(cmd) && !blockedOnPath.has(cmd) && !hasPathSeparatorToken(cmd)
+    (cmd) => !onPathCommands.has(cmd) && !hasPathSeparatorToken(cmd)
   )
   // Resolve cold-GUI install dirs once; use the same WSL-filtered PATH while retaining process PATH elsewhere.
   const guestMounts = readGuestWindowsDriveMounts()

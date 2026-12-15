@@ -1,6 +1,7 @@
 import path from 'node:path'
 import { waitForPromiseWithSignal } from '../../concurrency/abort-signal-reason'
 import { isRunnableCommandAsync } from './cli-fs-reads'
+import { resolveCliCommandAsync } from './node-cli-command-async-resolution'
 import * as sr from './version-manager-shim-roots'
 export * from './version-manager-shim-roots'
 export type ShimProbeRunner = (spec: {
@@ -239,4 +240,47 @@ export async function isActiveVersionManagerShimCandidate(
     bucket.items.set(itemKey, itemP)
   }
   return waitForPromiseWithSignal(itemP, options.signal)
+}
+
+/** Validate a matched agent command; if it is an inactive shim, keep searching later PATH entries and install dirs. */
+export async function resolveActiveAgentCommandCandidate(
+  candidatePath: string,
+  options: VersionManagerShimCheckOptions & {
+    commandName?: string
+    pathEnv?: string | null
+    extraInstallDirs?: readonly string[]
+    installDirAllowed?: (dir: string) => boolean
+    allowFallbackSearch?: boolean
+  } = {}
+): Promise<string | null> {
+  if (await isActiveVersionManagerShimCandidate(candidatePath, options)) {
+    return candidatePath
+  }
+  if (options.allowFallbackSearch === false || options.skipLocalFsInspection) {
+    return null
+  }
+  const platform = options.platform ?? process.platform
+  const isWin = platform === 'win32'
+  const api = isWin ? path.win32 : path.posix
+  const env = options.env ?? process.env
+  const homePath = sr.resolveShimHome(env, isWin, options.homePath, false)
+  const commandName =
+    options.commandName ?? sr.stripExeSuffix(api.basename(candidatePath), isWin, env)
+  if (!commandName || /^\.\.?$/.test(commandName)) {
+    return null
+  }
+  const basePath = options.pathEnv ?? sr.readEnvValue(env, 'PATH', isWin) ?? ''
+  const pathEnv =
+    options.extraInstallDirs && options.extraInstallDirs.length > 0
+      ? [basePath, ...options.extraInstallDirs].filter(Boolean).join(isWin ? ';' : ':')
+      : basePath
+  const resolved = await resolveCliCommandAsync(commandName, {
+    pathEnv,
+    platform,
+    ...(homePath ? { homePath } : {}),
+    ...(options.signal ? { signal: options.signal } : {}),
+    ...(options.installDirAllowed ? { installDirAllowed: options.installDirAllowed } : {}),
+    validateRunnable: (candidate) => isActiveVersionManagerShimCandidate(candidate, options)
+  })
+  return api.isAbsolute(resolved) ? resolved : null
 }

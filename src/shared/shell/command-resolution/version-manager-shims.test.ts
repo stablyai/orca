@@ -1,6 +1,8 @@
+import { execFile } from 'node:child_process'
 import { chmod, mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { promisify } from 'node:util'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   clearVersionManagerShimCache,
@@ -8,11 +10,16 @@ import {
   isActiveVersionManagerShimCandidate,
   NO_SHIM_AUTO_INSTALL_ENV,
   readEnvValue,
+  resolveActiveAgentCommandCandidate,
   type ShimProbeRunner
 } from './version-manager-shims'
+import { buildPosixCommandPathLookupScript } from './posix-command-path-lookup'
 import { findCommandsOnLocalPath } from '../../../main/ipc/command-path/command-path-resolver'
+import { detectAgentCommandsOnHost } from '../../../main/preflight/agent-command-detection'
 import { detectWslCommandsOnPath } from '../../../main/ipc/preflight/preflight-wsl-agent-detection'
 import { runWslProcess } from '../../../main/wsl/execution/wsl-runner'
+
+const execFileAsync = promisify(execFile)
 
 vi.mock('../../../main/wsl/execution/wsl-runner', () => ({ runWslProcess: vi.fn() }))
 
@@ -294,7 +301,7 @@ describe('version-manager-shims', () => {
     ).toBe(true)
     expect(readEnvValue({ path: 'C:\\Windows' }, 'PATH', true)).toBe('C:\\Windows')
 
-    // First PATH directory hit wins and prunes subsequent dir scans.
+    // Collects all PATH directory hits so an inactive shim at dirIndex 0 does not hide a later real binary.
     const miseDir = path.join(home, '.local', 'share', 'mise', 'shims')
     const realDir = path.join(home, 'real-bin')
     await writeExec(path.join(miseDir, 'claude'), '#!/bin/sh\n# mise\n')
@@ -304,8 +311,113 @@ describe('version-manager-shims', () => {
       env: { HOME: home, PATH: `${miseDir}:${realDir}` },
       onCandidateHit: (dirIndex, _cmd, candidate) => hits.push({ dirIndex, candidate })
     })
-    expect(hits).toEqual([{ dirIndex: 0, candidate: path.join(miseDir, 'claude') }])
+    expect(hits).toEqual([
+      { dirIndex: 0, candidate: path.join(miseDir, 'claude') },
+      { dirIndex: 1, candidate: path.join(realDir, 'claude') }
+    ])
   })
+
+  it.skipIf(process.platform === 'win32')(
+    'falls through past an inactive shim to a real binary later on PATH, in install dirs, or in WSL',
+    async () => {
+      const home = await makeTempDir()
+      const binDir = path.join(home, 'bin')
+      const miseDir = path.join(home, '.local', 'share', 'mise', 'shims')
+      const localBin = path.join(home, '.local', 'bin')
+      const fakeMise = path.join(binDir, 'mise')
+      const claudeShim = path.join(miseDir, 'claude')
+      const codexShim = path.join(miseDir, 'codex')
+      const grokShim = path.join(miseDir, 'grok')
+      const realClaude = path.join(localBin, 'claude')
+      await writeExec(
+        fakeMise,
+        '#!/bin/sh\nif [ "$1" = "settings" ]; then echo false; exit 0; fi\nif [ "$1" = "bin-paths" ]; then echo codex; exit 0; fi\nexit 1\n'
+      )
+      await mkdir(miseDir, { recursive: true })
+      await symlink(fakeMise, claudeShim)
+      await symlink(fakeMise, codexShim)
+      await symlink(fakeMise, grokShim)
+      await writeExec(realClaude)
+
+      const envWithBoth = { HOME: home, PATH: `${miseDir}:${binDir}:${localBin}` }
+      expect(
+        await resolveActiveAgentCommandCandidate(claudeShim, { env: envWithBoth, cwd: home })
+      ).toBe(realClaude)
+      expect(
+        await resolveActiveAgentCommandCandidate(codexShim, { env: envWithBoth, cwd: home })
+      ).toBe(codexShim)
+      expect(
+        await resolveActiveAgentCommandCandidate(grokShim, { env: envWithBoth, cwd: home })
+      ).toBeNull()
+      expect(
+        await resolveActiveAgentCommandCandidate(claudeShim, {
+          env: envWithBoth,
+          cwd: home,
+          allowFallbackSearch: false
+        })
+      ).toBeNull()
+
+      const prevPath = process.env.PATH
+      const prevHome = process.env.HOME
+      try {
+        process.env.HOME = home
+        process.env.PATH = `${miseDir}:${binDir}:${localBin}`
+        const onPath = await detectAgentCommandsOnHost(['claude', 'codex', 'grok'], { cwd: home })
+        expect([...onPath].sort()).toEqual(['claude', 'codex'])
+
+        // Also falls through to install dirs (~/.local/bin) when PATH only has the inactive shim.
+        process.env.PATH = `${miseDir}:${binDir}`
+        const viaInstallDir = await detectAgentCommandsOnHost(['claude', 'codex', 'grok'], {
+          cwd: home
+        })
+        expect([...viaInstallDir].sort()).toEqual(['claude', 'codex'])
+      } finally {
+        process.env.PATH = prevPath
+        process.env.HOME = prevHome
+      }
+
+      // POSIX collectAll lookup returns both earlier shim and later real binary.
+      const lookup = [
+        buildPosixCommandPathLookupScript(
+          { kind: 'literal', value: 'claude' },
+          { collectAll: true }
+        ),
+        'printf "%s\\n" "$resolved"'
+      ].join('\n')
+      const { stdout } = await execFileAsync('/bin/sh', ['-c', lookup], {
+        encoding: 'utf8',
+        env: { PATH: `${miseDir}:${localBin}` }
+      })
+      expect(stdout.trim().split('\n')).toEqual([claudeShim, realClaude])
+
+      // WSL detection accepts claude when a real guest binary follows an inactive mise shim.
+      const mockRunWsl = vi.mocked(runWslProcess)
+      mockRunWsl.mockReset()
+      mockRunWsl
+        .mockResolvedValueOnce({
+          code: 0,
+          timedOut: false,
+          environmentResolved: true,
+          stderr: '',
+          stdout: [
+            '__ORCA_AGENT_ENV__HOME=/home/wsl',
+            '__ORCA_AGENT_ENV__PATH=/home/wsl/.local/share/mise/shims:/home/wsl/.local/bin',
+            '__ORCA_AGENT_PATH__claude\t/home/wsl/.local/share/mise/shims/claude',
+            '__ORCA_AGENT_PATH__claude\t/home/wsl/.local/bin/claude',
+            '__ORCA_AGENT_PATH__grok\t/home/wsl/.local/share/mise/shims/grok'
+          ].join('\n')
+        })
+        .mockResolvedValueOnce({
+          code: 0,
+          timedOut: false,
+          environmentResolved: true,
+          stderr: '',
+          stdout: ['__ORCA_SHIM_RES__0\t0\tcodex', '__ORCA_SHIM_RES__1\t0\tfalse'].join('\n')
+        })
+      const wslFound = await detectWslCommandsOnPath({ distro: 'Ubuntu' }, ['claude', 'grok'])
+      expect([...wslFound]).toEqual(['claude'])
+    }
+  )
 
   it('batches WSL shim queries into 1 follow-up call and fails open when manager is missing', async () => {
     const mockRunWsl = vi.mocked(runWslProcess)

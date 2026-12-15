@@ -28,7 +28,7 @@ export async function detectWslCommandsOnPath(
   const lookupScript = buildPosixCommandPathLookupScript(
     { kind: 'shell-variable', name: 'cmd' },
     // Skip Windows mounts while walking so an interop binary cannot hide a later guest install (#9725).
-    { skipWindowsMountDirs: true }
+    { skipWindowsMountDirs: true, collectAll: true }
   )
   const shims = await import('../../../shared/shell/command-resolution/version-manager-shims.js')
   const envEmitLines = shims.SHIM_ENV_KEYS.map(
@@ -42,7 +42,7 @@ export async function detectWslCommandsOnPath(
     `for cmd in ${commandList}; do`,
     lookupScript,
     'if [ -n "$resolved" ]; then',
-    `printf '${WSL_AGENT_DETECTION_PREFIX}%s\\t%s\\n' "$cmd" "$resolved";`,
+    `printf '%s\\n' "$resolved" | while IFS= read -r _p; do [ -n "$_p" ] && printf '${WSL_AGENT_DETECTION_PREFIX}%s\\t%s\\n' "$cmd" "$_p"; done`,
     'fi',
     'done'
   ].join('\n')
@@ -70,24 +70,32 @@ export async function detectWslCommandsOnPath(
     const roots = shims.getVersionManagerShimRoots('linux', guestEnv, guestEnv.HOME ?? '')
     const rootByDir = new Map(roots.map((r) => [r.key, r]))
     const queries = new Map<string, readonly string[]>()
-    for (const p of pairs.values()) {
-      const root = rootByDir.get(
-        path.posix.normalize(path.posix.dirname(p)).replace(/(?<!^)\/+$/, '')
+    for (const paths of pairs.values()) {
+      const hasReal = paths.some(
+        (p) => !rootByDir.has(path.posix.normalize(path.posix.dirname(p)).replace(/(?<!^)\/+$/, ''))
       )
-      if (!root || root.manager === 'proto') {
+      if (hasReal) {
         continue
       }
-      if (root.manager === 'mise') {
-        queries.set('mise\0bin-paths\0--bin-names', ['mise', 'bin-paths', '--bin-names'])
-        queries.set('mise\0settings\0get\0shims.fallback_to_installed', [
-          'mise',
-          'settings',
-          'get',
-          'shims.fallback_to_installed'
-        ])
-      } else {
-        const name = path.posix.basename(p)
-        queries.set(`${root.manager}\0which\0${name}`, [root.manager, 'which', name])
+      for (const p of paths) {
+        const root = rootByDir.get(
+          path.posix.normalize(path.posix.dirname(p)).replace(/(?<!^)\/+$/, '')
+        )
+        if (!root || root.manager === 'proto') {
+          continue
+        }
+        if (root.manager === 'mise') {
+          queries.set('mise\0bin-paths\0--bin-names', ['mise', 'bin-paths', '--bin-names'])
+          queries.set('mise\0settings\0get\0shims.fallback_to_installed', [
+            'mise',
+            'settings',
+            'get',
+            'shims.fallback_to_installed'
+          ])
+        } else {
+          const name = path.posix.basename(p)
+          queries.set(`${root.manager}\0which\0${name}`, [root.manager, 'which', name])
+        }
       }
     }
     if (queries.size === 0) {
@@ -112,9 +120,14 @@ export async function detectWslCommandsOnPath(
       runner
     }
     const active = await Promise.all(
-      [...pairs].map(async ([c, p]) =>
-        (await shims.isActiveVersionManagerShimCandidate(p, opts)) ? c : ''
-      )
+      [...pairs].map(async ([c, paths]) => {
+        for (const p of paths) {
+          if (await shims.isActiveVersionManagerShimCandidate(p, opts)) {
+            return c
+          }
+        }
+        return ''
+      })
     )
     return new Set(active.filter(Boolean))
   } catch {
@@ -160,7 +173,7 @@ async function runWslBatchedShimQueries(
 }
 
 function parseWslDetectedCommands(stdout: string) {
-  const pairs = new Map<string, string>()
+  const pairs = new Map<string, string[]>()
   const guestEnv: Record<string, string> = {}
   for (const rawLine of stdout.split(/\r?\n/)) {
     const line = rawLine.trim()
@@ -184,7 +197,12 @@ function parseWslDetectedCommands(stdout: string) {
     const resolvedPath = payload.slice(separatorIndex + 1)
     // Guest executables resolve to POSIX-absolute paths; reject Windows-style output.
     if (path.posix.isAbsolute(resolvedPath)) {
-      pairs.set(command, resolvedPath)
+      const existing = pairs.get(command)
+      if (existing) {
+        existing.push(resolvedPath)
+      } else {
+        pairs.set(command, [resolvedPath])
+      }
     }
   }
   return { pairs, guestEnv }
