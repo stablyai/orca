@@ -12,6 +12,7 @@ import {
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
 import { isWorkspaceHostScope } from '../../../../../shared/orcad-migration/orcad-migration-client-state-value-validation'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../core'
+import { projectChatNaming } from '../../../client/settings/runtime-chat-naming'
 import { isPersonCaller } from '../orchestration/access/worker-approval-access'
 import { PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS } from '../../../../../shared/settings/host-owned-settings'
 import { keepSessionPicksOnBot } from '../../../../bots/bot-session-option-picks'
@@ -47,6 +48,21 @@ function uiForCaller(
   return isHostOwnPhone(context)
     ? { ...ui, hideWorkspacesFromOtherDevices: state.hideWorkspacesFromOtherDevices === true }
     : ui
+}
+
+function isPairedDesktop(context: RpcContext): boolean {
+  return (
+    context.callerScope?.kind === 'runtime-paired' &&
+    !context.callerScope.browser &&
+    context.caller?.kind === 'paired-device' &&
+    isPersonCaller(context)
+  )
+}
+
+function desktopNaming(context: RpcContext) {
+  return isPairedDesktop(context)
+    ? { chatNaming: projectChatNaming(context.runtime.requireStore().getSettings()) }
+    : {}
 }
 
 export const CLIENT_UI_METHODS = [
@@ -109,8 +125,8 @@ export const CLIENT_UI_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: null,
-    handler: (_params, { runtime }) => ({
-      settings: runtime.getClientSettings(),
+    handler: (_params, context) => ({
+      settings: { ...context.runtime.getClientSettings(), ...desktopNaming(context) },
       ...(botsBlockedByTeam() ? { botsBlockedByTeam: true } : {})
     })
   }),
@@ -120,16 +136,12 @@ export const CLIENT_UI_METHODS = [
     share: 'not-shared',
     params: SettingsUpdate,
     handler: async (params, context) => {
-      const { runtime, callerScope, clientKind, caller, plugin } = context
+      const { runtime, clientKind, caller, plugin } = context
       // A person at a paired desktop app: never the orca CLI (this host's or a pairing's), a phone or a browser.
       if (
-        PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS.some((key) => params[key] !== undefined) &&
-        !(
-          callerScope?.kind === 'runtime-paired' &&
-          !callerScope.browser &&
-          context.caller?.kind === 'paired-device' &&
-          isPersonCaller(context)
-        )
+        (params.chatNaming !== undefined ||
+          PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS.some((key) => params[key] !== undefined)) &&
+        !isPairedDesktop(context)
       ) {
         throw new InvalidArgumentError('Change this setting from the Orca desktop app.')
       }
@@ -149,7 +161,7 @@ export const CLIENT_UI_METHODS = [
         assertTeamAllowsBots()
       }
       return {
-        settings: await runtime.updateClientSettings(params),
+        settings: { ...(await runtime.updateClientSettings(params)), ...desktopNaming(context) },
         ...(botsBlockedByTeam() ? { botsBlockedByTeam: true } : {})
       }
     }

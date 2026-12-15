@@ -9,6 +9,7 @@ import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import type { Translate } from '@/i18n/use-translate'
+import type { HostChatNaming } from '../../../../../shared/settings/host-chat-naming'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { isConnectedRuntimeHostState } from '../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
@@ -34,6 +35,7 @@ export type HostSetting<V> =
 /** What settings.get/update answer with: this host's client-visible settings. */
 export type HostSettingsReply = Partial<GlobalSettings> & {
   hostNotifications?: Partial<HostNotificationSettings>
+  chatNaming?: HostChatNaming
 }
 
 /** Reads one value from a server's settings and writes updates back. `read` must be stable and

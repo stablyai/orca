@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { HostChatNamingUpdate } from '../../../../../shared/settings/host-chat-naming'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { SourceControlAiSettingsPatch } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
 import { normalizeSourceControlAiSettings } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings'
@@ -17,12 +18,14 @@ export function useGlobalTextActionRecipeDraft({
   actionId,
   settings,
   writeSourceControlAiSettings,
+  writeHostRecipe,
   onDirtyChange,
   onSaveError
 }: {
   actionId: GlobalAiTextActionId
   settings: GlobalSettings
   writeSourceControlAiSettings: (patch: SourceControlAiSettingsPatch) => Promise<void>
+  writeHostRecipe?: (update: HostChatNamingUpdate) => Promise<boolean>
   onDirtyChange?: (dirty: boolean) => void
   onSaveError: (error: unknown) => void
 }) {
@@ -95,23 +98,28 @@ export function useGlobalTextActionRecipeDraft({
     }
     setIsSaving(true)
     try {
-      await writeSourceControlAiSettings((current) => ({
-        actions: setSourceControlActionDefault(current.actions, actionId, {
-          commandInputTemplate: value.commandInputTemplate,
-          agentArgs: value.agentArgs
-        }),
-        ...(value.modelEdits?.length
-          ? {
-              modelOverridesByOperation: {
-                ...current.modelOverridesByOperation,
-                [actionId]: replayGlobalTextModelEdits(current, actionId, value.modelEdits)
+      const fields = {
+        commandInputTemplate: value.commandInputTemplate,
+        agentArgs: value.agentArgs
+      }
+      const saveLocal = () =>
+        writeSourceControlAiSettings((current) => ({
+          actions: setSourceControlActionDefault(current.actions, actionId, fields),
+          ...(value.modelEdits?.length
+            ? {
+                modelOverridesByOperation: {
+                  ...current.modelOverridesByOperation,
+                  [actionId]: replayGlobalTextModelEdits(current, actionId, value.modelEdits)
+                }
               }
-            }
-          : {}),
-        ...(customCommandDirty ? { customAgentCommand: customCommand } : {})
-      }))
+            : {}),
+          ...(customCommandDirty ? { customAgentCommand: customCommand } : {})
+        }))
+      const saved = writeHostRecipe
+        ? await writeHostRecipe({ ...fields, modelEdits: value.modelEdits })
+        : await saveLocal().then(() => true)
       setIsSaving(false)
-      if (!isMountedRef.current) {
+      if (!saved || !isMountedRef.current) {
         return
       }
       const latestValue = latestValueRef.current
@@ -137,6 +145,10 @@ export function useGlobalTextActionRecipeDraft({
             ? selected
             : null
     try {
+      if (writeHostRecipe) {
+        await writeHostRecipe({ agentId })
+        return
+      }
       await writeSourceControlAiSettings((current) => ({
         actions: setSourceControlActionDefault(current.actions, actionId, { agentId })
       }))

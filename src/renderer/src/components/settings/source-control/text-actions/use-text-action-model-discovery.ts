@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { readModelMenuCatalog } from '@/runtime/native-chat/model-catalogs/model-menu-catalog-read'
 import { useAppStore } from '@/store/index'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { discoverRuntimeCommitMessageModels } from '@/runtime/source-control/git/runtime-git-generation-client'
@@ -6,7 +7,10 @@ import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git
 import { resolveWorktreeModelDiscoveryRuntime } from '../../../native-chat/session/options/catalog/native-chat-session-option-discovery'
 import { getCommitMessageAgentCapability } from '../../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
 import { LOCAL_COMMIT_MESSAGE_HOST_KEY } from '../../../../../../shared/source-control/ai/generation/commit-message-host-key'
-import { normalizeSourceControlAiSettings } from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings'
+import {
+  getDefaultSourceControlAiSettings,
+  normalizeSourceControlAiSettings
+} from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings'
 import {
   getDiscoveredModels,
   savedDiscoveredModels,
@@ -68,22 +72,64 @@ function listTextModels(
 export function useTextActionModelDiscovery(
   hostKey: string,
   repoId: string | undefined,
-  writeSourceControlAiSettings?: (patch: SourceControlAiSettingsPatch) => Promise<void>
-): { listing: TuiAgent | null; discover: (agent: TuiAgent) => void } {
+  writeSourceControlAiSettings?: (patch: SourceControlAiSettingsPatch) => Promise<void>,
+  environmentId?: string
+) {
+  const [models, setModels] = useState<ReturnType<typeof withDiscoveredModels>>()
+  const request = useRef<AbortController | null>(null)
   const [listing, setListing] = useState<TuiAgent | null>(null)
   const mounted = useRef(true)
   useEffect(() => {
     mounted.current = true
     return () => {
       mounted.current = false
+      request.current?.abort()
     }
   }, [])
   const discover = useCallback(
     (agent: TuiAgent) => {
-      if (
-        !writeSourceControlAiSettings ||
-        getCommitMessageAgentCapability(agent)?.modelSource !== 'dynamic'
-      ) {
+      if (getCommitMessageAgentCapability(agent)?.modelSource !== 'dynamic') {
+        return
+      }
+      if (environmentId) {
+        // Paired hosts can list models without a repository. Keep the answer in this host's editor.
+        const target = { kind: 'environment' as const, environmentId }
+        request.current?.abort()
+        const controller = new AbortController()
+        request.current = controller
+        setListing(agent)
+        void readModelMenuCatalog({ target, agent }, true, controller.signal)
+          .then((answer) => {
+            if (!answer || answer.origin === 'unknown' || !answer.models.length) {
+              return
+            }
+            const listed = answer.models.map(
+              ({ id, label, efforts, defaultEffort, isDefault }) => ({
+                id,
+                label,
+                isDefault,
+                defaultThinkingLevel: defaultEffort,
+                thinkingLevels: efforts.map(({ value, label }) => ({ id: value, label }))
+              })
+            )
+            setModels((previous) =>
+              withDiscoveredModels(
+                { ...getDefaultSourceControlAiSettings(), ...previous },
+                agent,
+                listed,
+                hostKey
+              )
+            )
+          })
+          .catch(() => undefined)
+          .finally(() => {
+            if (!controller.signal.aborted) {
+              setListing(null)
+            }
+          })
+        return
+      }
+      if (!writeSourceControlAiSettings) {
         return
       }
       const key = `${hostKey} ${agent}`
@@ -106,7 +152,7 @@ export function useTextActionModelDiscovery(
         }
       })
     },
-    [hostKey, repoId, writeSourceControlAiSettings]
+    [hostKey, repoId, writeSourceControlAiSettings, environmentId]
   )
-  return { listing, discover }
+  return { listing, discover, models }
 }

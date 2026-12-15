@@ -3,6 +3,7 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isTaskProvider } from '../../work-items/task-providers'
 import { TASK_VIEW_PRESET_IDS } from '../../work-items/task-preset-query'
 import type { TaskProvider } from '../../work-items/task-providers'
+import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import { normalizeDisabledTuiAgents } from '../../agent-launch/catalog/tui-agent-selection'
 import {
@@ -115,6 +116,35 @@ const HostNotificationSettingsUpdate = lazyZodSchema(() =>
     .strict()
 )
 
+const ChatNamingUpdate = lazyZodSchema(() => {
+  const agent = z.custom<TuiAgent>(isTuiAgent)
+  const text = z.string().refine((value) => !value.includes('\0'))
+  const value = text.optional()
+  return z.strictObject({
+    agentId: z
+      .union([agent, z.literal('custom')])
+      .nullable()
+      .optional(),
+    commandInputTemplate: value,
+    agentArgs: value,
+    modelEdits: z
+      .array(
+        z
+          .discriminatedUnion('field', [
+            z.strictObject({ agentId: agent, field: z.literal('model'), value }),
+            z.strictObject({
+              agentId: agent,
+              field: z.literal('effort'),
+              modelId: text,
+              value
+            })
+          ])
+          .transform((edit) => ({ ...edit, value: edit.value }))
+      )
+      .optional()
+  })
+})
+
 export const SettingsUpdate = lazyZodSchema(() =>
   z
     .object({
@@ -166,6 +196,7 @@ export const SettingsUpdate = lazyZodSchema(() =>
       nativeChatQueueFollowUps: z.boolean().optional(),
       nativeChatCiResultLines: z.boolean().optional(),
       antigravityChatNaming: z.boolean().optional(),
+      chatNaming: ChatNamingUpdate.optional(),
       /** This host's own notification switches; see HOST_NOTIFICATION_SETTINGS_RUNTIME_CAPABILITY. */
       hostNotifications: HostNotificationSettingsUpdate.optional(),
       workspaceCleanupPolicy: WorkspaceCleanupRulesParam.optional(),

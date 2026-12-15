@@ -1,5 +1,7 @@
 // What a paired client reads and may write of this host's settings.
 
+import type { HostChatNamingUpdate } from '../../../../shared/settings/host-chat-naming'
+import { applyChatNaming } from './runtime-chat-naming'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type {
   HostOwnedSettings,
@@ -171,6 +173,7 @@ export type RuntimeClientSettingsUpdate = Pick<
 > & {
   workspaceCleanupPolicy?: WorkspaceCleanupRulesInput
   hostNotifications?: Partial<HostNotificationSettings>
+  chatNaming?: HostChatNamingUpdate
 } & Partial<HostOwnedSettings>
 
 export function projectHostNotificationSettings(
@@ -182,7 +185,10 @@ export function projectHostNotificationSettings(
 
 export function buildRuntimeClientSettingsPatch(
   beforeSettings: Parameters<typeof legacyLaunchTextUpdates>[0] &
-    Pick<Partial<GlobalSettings>, 'workspaceCleanupPolicy' | 'notifications'>,
+    Pick<
+      Partial<GlobalSettings>,
+      'workspaceCleanupPolicy' | 'notifications' | 'sourceControlAi' | 'commitMessageAi'
+    >,
   updates: RuntimeClientSettingsUpdate,
   platform: NodeJS.Platform
 ): Partial<GlobalSettings> {
@@ -190,11 +196,13 @@ export function buildRuntimeClientSettingsPatch(
     agentDefaultArgs,
     agentDefaultEnv,
     hostNotifications,
+    chatNaming,
     workspaceCleanupPolicy,
     ...otherUpdates
   } = updates
   return {
     ...otherUpdates,
+    ...(chatNaming ? { sourceControlAi: applyChatNaming(beforeSettings, chatNaming) } : {}),
     ...(workspaceCleanupPolicy !== undefined
       ? {
           workspaceCleanupPolicy: mergeWorkspaceCleanupRulesInput(

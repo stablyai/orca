@@ -268,3 +268,71 @@ it('lets a person, but no agent or plugin, change which server receives the Gite
   })
   expect(store.getSettings().giteaApiBaseUrl).toBeNull()
 })
+
+it('keeps chat naming edits on the host and preserves unrelated recipes and commands', async () => {
+  const dataFile = join(directory, 'state.json')
+  const store = createSqliteTestStore(Store, { dataFile })
+  const ai = store.getSettings().sourceControlAi!
+  const commitMessage = { commandInputTemplate: 'commit {basePrompt}' }
+  store.updateSettings({
+    sourceControlAi: {
+      ...ai,
+      customAgentCommand: 'private-command',
+      actions: { ...ai.actions, commitMessage }
+    }
+  })
+  const runtime = new OrcaRuntimeService(store)
+  const dispatcher = new RpcDispatcher({ runtime, methods: CLIENT_UI_METHODS })
+  const desktop = { callerScope: paired, pairedDeviceId: 'desktop', clientCapabilities: person }
+  const update = (options: RpcDispatchStreamingOptions, chatNaming: unknown) =>
+    dispatcher.dispatch(
+      { id: 'save', authToken: 'test', method: 'settings.update', params: { chatNaming } },
+      options
+    )
+  const recipe = { agentArgs: '--verbose', commandInputTemplate: 'Title for {firstPrompt}' }
+  for (const options of Object.values(refused)) {
+    await expect(update(options, recipe)).resolves.toMatchObject({ ok: false })
+  }
+  await expect(update(desktop, { customAgentCommand: 'other' })).resolves.toMatchObject({
+    ok: false
+  })
+  await expect(update(desktop, { agentId: 'codex' })).resolves.toMatchObject({ ok: true })
+  const choice = {
+    selectedModelByAgent: { codex: 'test-model' },
+    selectedThinkingByModel: { 'test-model': 'low' }
+  }
+  await expect(
+    update(desktop, {
+      ...recipe,
+      modelEdits: [
+        { agentId: 'codex', field: 'model', value: 'test-model' },
+        { agentId: 'codex', field: 'effort', modelId: 'test-model', value: 'low' }
+      ]
+    })
+  ).resolves.toMatchObject({ ok: true })
+  const read = await dispatcher.dispatch(
+    { id: 'read', authToken: 'test', method: 'settings.get' },
+    desktop
+  )
+  const saved = {
+    actions: { conversationName: { agentId: 'codex', ...recipe } },
+    modelOverridesByOperation: { conversationName: choice }
+  }
+  expect(read).toMatchObject({
+    ok: true,
+    result: { settings: { chatNaming: { sourceControlAi: saved } } }
+  })
+  expect(JSON.stringify(read)).not.toContain('private-command')
+  const browser = await dispatcher.dispatch(
+    { id: 'read', authToken: 'test', method: 'settings.get' },
+    refused['a paired browser']
+  )
+  expect(browser).toMatchObject({ ok: true })
+  expect(browser).not.toHaveProperty('result.settings.chatNaming')
+  store.flushOrThrow()
+  expect(readPersistedState(dataFile).settings.sourceControlAi).toMatchObject({
+    ...saved,
+    customAgentCommand: 'private-command',
+    actions: { commitMessage, ...saved.actions }
+  })
+})
