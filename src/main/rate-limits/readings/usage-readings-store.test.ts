@@ -6,8 +6,12 @@ import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits
 import {
   buildUsageReadingSeriesKey,
   LOCAL_USAGE_READINGS_HOST_ID,
+  hasUsageReadingResetChanged,
+  MAX_POINTS_PER_SERIES,
   parseUsageReadingsSnapshot,
-  USAGE_READINGS_RETENTION_SEC
+  thinUsageReadingPoints,
+  USAGE_READINGS_RETENTION_SEC,
+  type UsageReadingPoint
 } from '../../../shared/agent-usage/rate-limits/usage-readings-types'
 import { UsageReadingsStore } from './usage-readings-store'
 
@@ -350,6 +354,81 @@ describe('UsageReadingsStore', () => {
     expect(parsed?.snapshot.series[weeklyKey]?.points).toEqual([
       [nowSec, 28, expect.any(Number)],
       [nowSec + 60, 32, expect.any(Number)]
+    ])
+  })
+
+  it('thins a full series to the cap without shortening its history or losing a reset', () => {
+    const windowSec = 5 * 3600
+    const startSec = Math.floor(BASE_MS / 1000) - 7 * 24 * 3600
+    const points: UsageReadingPoint[] = []
+    for (let t = startSec; t < startSec + 7 * 24 * 3600; t += 600) {
+      const windowEnd = startSec + Math.ceil((t - startSec + 1) / windowSec) * windowSec
+      points.push([t, Math.round(((t - (windowEnd - windowSec)) / windowSec) * 90), windowEnd])
+    }
+    const resets = (pts: readonly UsageReadingPoint[]) =>
+      pts
+        .filter((p, i) => i > 0 && hasUsageReadingResetChanged(pts[i - 1][2], p[2]))
+        .map((p) => p[2])
+    const key = buildUsageReadingSeriesKey(
+      LOCAL_USAGE_READINGS_HOST_ID,
+      'claude',
+      'acct',
+      'session'
+    )
+
+    const parsed = parseUsageReadingsSnapshot({
+      version: 1,
+      series: { [key]: { windowMinutes: 300, points } }
+    })
+    const kept = parsed!.snapshot.series[key].points
+
+    expect(points.length).toBeGreaterThan(MAX_POINTS_PER_SERIES)
+    expect(kept.length).toBeLessThanOrEqual(MAX_POINTS_PER_SERIES)
+    expect(kept[0]).toEqual(points[0])
+    expect(kept.at(-1)).toEqual(points.at(-1))
+    expect(resets(kept)).toEqual(resets(points))
+
+    // A reset time that comes and goes is not a reset, so it never defeats thinning.
+    const blinking = points.map(([t, used, r], i): UsageReadingPoint => [t, used, i % 2 ? null : r])
+    const thinned = parseUsageReadingsSnapshot({
+      version: 1,
+      series: { [key]: { windowMinutes: 300, points: blinking } }
+    })!.snapshot.series[key].points
+    expect(thinned.length).toBeLessThan(MAX_POINTS_PER_SERIES)
+    expect(thinned[0]).toEqual(blinking[0])
+    expect(thinned.at(-1)).toEqual(blinking.at(-1))
+  })
+
+  it('thins unchanged usage across a disappearing reset timestamp', () => {
+    const start = 1_800_000_000
+    const points: UsageReadingPoint[] = [
+      [start, 50, null],
+      [start + 60, 50, start + 90],
+      [start + 120, 50, null],
+      [start + 121, 50, null],
+      ...Array.from({ length: 397 }, (_, i): UsageReadingPoint => [start + 300 + i * 180, 50, null])
+    ]
+
+    expect(thinUsageReadingPoints(points).slice(0, 2)).toEqual([
+      [start, 50, null],
+      [start + 121, 50, null]
+    ])
+  })
+
+  it('keeps both sides of a usage drop when the recent boundary repeats a timestamp', () => {
+    const start = 1_800_000_000
+    const points = Array.from({ length: 401 }, (_, i): UsageReadingPoint => {
+      const offset = i <= 300 ? Math.max(i, 4 * (i - 3)) : 1188 + i - 301
+      return [start + offset, i <= 1 ? 70 : 0, null]
+    })
+
+    const kept = thinUsageReadingPoints(points)
+
+    expect(kept).toHaveLength(400)
+    expect(kept.slice(0, 3)).toEqual([
+      [start, 70, null],
+      [start + 1, 70, null],
+      [start + 2, 0, null]
     ])
   })
 
