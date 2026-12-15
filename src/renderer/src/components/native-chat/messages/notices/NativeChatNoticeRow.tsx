@@ -51,6 +51,7 @@ import {
 import { agentSessionFailureDetailText } from '../../../../../../shared/agent-session/failures/agent-session-failure-quoted-detail'
 import { readWholeAgentSessionFailureFact } from '../../../../../../shared/agent-session/failures/agent-session-failure'
 import { nativeChatFailureNoticeText } from './native-chat-failure-notice-text'
+import { agentSessionRestartFailureDetail } from './agent-session-restart-note-text'
 import { nativeChatHostDetailText } from './native-chat-host-detail-text'
 import { NativeChatTranscriptSignInNotice } from '../../host-access/NativeChatSignInRow'
 import { nativeChatSignInHostWords } from '../../host-access/native-chat-sign-in-notice'
@@ -290,7 +291,12 @@ export function NativeChatNoticeRow({
     return <NativeChatNoticeAuthRecovery block={block} agentName={agentName} standalone />
   }
   const detail = failureDetail?.trim() !== text.trim() ? failureDetail : undefined
-  const shownDetail = detail && nativeChatHostDetailText(detail, t)
+  const shownDetail = agentSessionRestartFailureDetail(
+    block.text,
+    failure,
+    detail && nativeChatHostDetailText(detail, t),
+    agentName
+  )
   const tone = named ? 'notice' : look.kind === 'line' ? look.tone : null
   const Icon =
     tone === 'warning'
@@ -301,7 +307,7 @@ export function NativeChatNoticeRow({
           ? Info
           : null
   const details =
-    block.providerFrame || detail ? (
+    block.providerFrame || shownDetail ? (
       <Details.ProviderFrameRow
         block={block}
         detail={shownDetail}

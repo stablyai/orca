@@ -5,6 +5,7 @@ import type {
 } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { withNativeChatCutTurnNotices } from '../../../../../../shared/native-chat/transcript/turns/native-chat-cut-turn-notice'
+import { withNativeChatRestartContinuationRows } from '../../../../../../shared/native-chat/transcript/continuation/native-chat-restart-continuation-rows'
 import { useNativeChatContextClearFloor } from '../../conversation/projection/use-native-chat-context-clear-floor'
 import { useStructuredAgentSessionMessages } from '../../conversation/projection/use-structured-agent-session-messages'
 import type { StructuredAgentSessionLoadOlder } from './read/structured-agent-session-read-owner-contract'
@@ -55,9 +56,12 @@ export function useStructuredAgentSessionTranscript({
   const window = useStructuredAgentSessionHistoryWindow(target, sessionId, epoch)
   const shown = window.state
   const contextClear = useNativeChatContextClearFloor(epoch, shown?.items ?? chat.journalItems)
-  // Project since the latest /clear and add a notice only for cut turns without an explaining row.
+  // Project since the latest /clear, add a notice only for cut turns without an explaining row, and fold each restart's resume into one row.
   const transcriptItems = useMemo(
-    () => withNativeChatCutTurnNotices(contextClear.rows, { agentName }),
+    () =>
+      withNativeChatRestartContinuationRows(
+        withNativeChatCutTurnNotices(contextClear.rows, { agentName })
+      ),
     [agentName, contextClear.rows]
   )
   const submissions = shown?.submissions ?? chat.submissions
