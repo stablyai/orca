@@ -1,5 +1,5 @@
 import type { WebglAddon } from '@xterm/addon-webgl'
-import type { ManagedPaneInternal } from '../pane-manager-types'
+import type { ManagedPane, ManagedPaneInternal } from '../pane-manager-types'
 import { recordTerminalWebglDiagnostic } from '../../../../../shared/terminal/diagnostics/terminal-webgl-diagnostics'
 import { getLivePaneCensus } from '../pane-manager-registry'
 import {
@@ -51,36 +51,34 @@ import {
   setPaneHiddenDomPreserved
 } from './terminal-hidden-dom-renderer'
 
-export { primeTerminalWebglAddon }
-
 export const ENABLE_WEBGL_RENDERER = true
 let suggestedRendererType: 'dom' | undefined
 // Latch attach failures per pane to avoid repeated canvas/getContext allocation and stack warnings on title changes. Retry on rendering resume/GPU settings recovery; a global latch would strand unrelated panes on DOM.
 
-type ReleasableWebglContext = {
-  getExtension(name: 'WEBGL_lose_context'): WEBGL_lose_context | null
-  isContextLost?: () => boolean
-}
-
 type XtermWebglAddonInternals = {
   _renderer?: {
-    _gl?: ReleasableWebglContext
+    _gl?: {
+      getExtension(name: 'WEBGL_lose_context'): WEBGL_lose_context | null
+      isContextLost?: () => boolean
+    }
     _canvas?: HTMLCanvasElement
   }
 }
 
-const panesAwaitingWebglAddon = new Set<ManagedPaneInternal>()
+const panesAwaitingWebglAddon = new Map<ManagedPane['terminal'], ManagedPaneInternal>()
+export const isPaneAwaitingWebglAddon = (pane: Pick<ManagedPane, 'terminal'>): boolean =>
+  panesAwaitingWebglAddon.has(pane.terminal)
 
 setTerminalWebglAddonLoadHandlers({
   onLoaded: () => {
-    // Panes opened before lazy resolution retain DOM-measured grids; pair late attach with refit. attachWebgl removes its current Set entry safely during iteration.
-    for (const pane of panesAwaitingWebglAddon) {
+    // Panes opened before lazy resolution retain DOM-measured grids; pair late attach with refit. attachWebgl removes its current Map entry safely during iteration.
+    for (const pane of panesAwaitingWebglAddon.values()) {
       attachWebglAndRefit(pane, 'webgl-deferred-attach')
     }
   },
   onFailed: () => {
     // Latch loader failures like construction failures; retry at recovery boundaries, never every frame.
-    for (const pane of panesAwaitingWebglAddon) {
+    for (const pane of panesAwaitingWebglAddon.values()) {
       pane.webglAttachFailedSinceRecovery = true
     }
     panesAwaitingWebglAddon.clear()
@@ -142,7 +140,7 @@ export function disposeWebgl(
   options?: { refreshDimensions?: boolean; detachDomRenderer?: boolean }
 ): void {
   cancelPendingWebglRefresh(pane)
-  panesAwaitingWebglAddon.delete(pane)
+  panesAwaitingWebglAddon.delete(pane.terminal)
   untrackTerminalWebglAtlasPane(pane)
   const hadWebgl = Boolean(pane.webglAddon)
   if (pane.webglAddon) {
@@ -256,7 +254,7 @@ export function attachWebgl(pane: ManagedPaneInternal): void {
   const WebglAddonConstructor = getTerminalWebglAddonConstructor()
   if (!WebglAddonConstructor) {
     // Opening before lazy resolution parks here; the load continuation attaches, with the fit hook as backstop.
-    panesAwaitingWebglAddon.add(pane)
+    panesAwaitingWebglAddon.set(pane.terminal, pane)
     void primeTerminalWebglAddon()
     return
   }
