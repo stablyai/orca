@@ -6,8 +6,8 @@ import { defineHostQuery, useHostQuery } from '../query/host-query'
 import { ReadCrossedReconnectError } from '../query/host-query-errors'
 import { hostConnectionEpoch } from '../query/host-status-query'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { botClientId, hostBotsKey } from './host-bots-read'
-import { useHostBotEdits } from './host-bot-store'
+import { botClientId } from './host-bots-read'
+import { BOT_PURPOSES_FAMILY } from './host-bot-store'
 import { botRoster } from './bot-group-operations'
 
 const NO_PURPOSES: ReadonlyMap<string, string> = new Map()
@@ -23,7 +23,7 @@ export async function readHostBotPurposes(client: RpcClient): Promise<ReadonlyMa
 }
 
 export const botPurposesQuery = defineHostQuery({
-  family: 'bots.purposes',
+  family: BOT_PURPOSES_FAMILY,
   fetch: readHostBotPurposes,
   staleTime: 60_000,
   retry: false,
@@ -39,8 +39,7 @@ export const botPurposesQuery = defineHostQuery({
       }
       return (
         event.type === 'botsChanged' &&
-        (!event.kinds ||
-          event.kinds.some((kind) => kind === 'bot' || kind === 'settings' || kind === 'access'))
+        (!event.kinds || event.kinds.some((kind) => kind === 'bot' || kind === 'settings'))
       )
     }
   }
@@ -53,12 +52,11 @@ export function useBotPurposes(
   active = true
 ): ReadonlyMap<string, string> {
   const enabled = active && client !== null && !!pairedHostId
-  const edits = useHostBotEdits(hostBotsKey(pairedHostId ?? '', exec), enabled)
   const query = useHostQuery(
     botPurposesQuery,
     { hostId: pairedHostId ?? '', client },
     { exec },
-    { clientId: client ? botClientId(client) : null, edits },
+    { clientId: client ? botClientId(client) : null },
     { enabled, subscribed: enabled }
   )
   return query.data ?? NO_PURPOSES

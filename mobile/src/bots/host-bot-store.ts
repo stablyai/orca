@@ -1,3 +1,5 @@
+import type { QueryClient } from '@tanstack/react-query'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
 import { useSyncExternalStore } from 'react'
 import {
   createSameHostBotIndexCache,
@@ -12,7 +14,6 @@ import type { BotOthersWork } from '../../../src/shared/bots/bot-others-work'
 type HostBotsEntry = {
   listedUpdatedAt: number
   source?: number
-  edits: number
   bots: readonly PhoneBot[]
   hideBotCreated: boolean
   /** The status the host list rolled up for each bot, which its header shows too. */
@@ -92,14 +93,6 @@ export function useListedHostBots(
   )
 }
 
-export function useHostBotEdits(key: string, enabled: boolean): number {
-  return useSyncExternalStore(
-    enabled ? subscribeHostBots : subscribeToNothing,
-    () => entries.get(key)?.edits ?? 0,
-    () => 0
-  )
-}
-
 export function useAllListedHostBots(enabled: boolean): ReadonlyMap<string, readonly PhoneBot[]> {
   return useSyncExternalStore(
     enabled ? subscribeHostBots : subscribeToNothing,
@@ -125,7 +118,6 @@ export function publishHostBots(
   entries.set(key, {
     listedUpdatedAt: Date.now(),
     source,
-    edits: entries.get(key)?.edits ?? 0,
     bots,
     hideBotCreated,
     needsYou,
@@ -137,8 +129,16 @@ export function publishHostBots(
   notifyBots()
 }
 
+export const BOT_PURPOSES_FAMILY = 'bots.purposes'
+
 /** Takes a host's reply to an edit, so every screen shows it before the next read. */
-export function publishHostBot(key: string, bot: PhoneBot): void {
+export function publishHostBot(key: string, bot: PhoneBot, queryClient: QueryClient): void {
+  const [hostId, exec = LOCAL_EXECUTION_HOST_ID] = key.split('\n')
+  const filter = { queryKey: ['orca', hostId, BOT_PURPOSES_FAMILY, { exec }] }
+  // A first read in flight would otherwise absorb the invalidation and publish pre-edit purposes.
+  void queryClient.cancelQueries(filter)
+  void queryClient.invalidateQueries(filter)
+
   const entry = entries.get(key)
   if (!entry) {
     return
@@ -146,7 +146,6 @@ export function publishHostBot(key: string, bot: PhoneBot): void {
   botHostKeys.set(bot, key)
   entries.set(key, {
     ...entry,
-    edits: entry.edits + 1,
     bots: entry.bots.map((current) => (current.id === bot.id ? bot : current))
   })
   notifyBots()

@@ -100,12 +100,13 @@ it('mounts once, ignores status and work, and reuses purposes on reopen', async 
   const hiddenRenders = renders
   await act(async () => roster()[1]!.resolve({ id: 'two', ok: true, result: { bots: [] } }))
   expect(client.stateListeners()).toBe(0)
-  await act(async () => publishHostBot('desktop', { ...bot, name: 'Edited' }))
+  await act(async () => publishHostBot('desktop', { ...bot, name: 'Edited' }, cache))
   expect(renders).toBe(hiddenRenders)
   expect(roster()).toHaveLength(2)
 })
 
 it('builds the all-host snapshot only for a reader after catalog edits', async () => {
+  const cache = new QueryClient()
   const key = 'catalog'
   publishHostBots(key, { bots: [bot], hideBotCreated: false })
   const updated = listedHostBotsUpdatedAt(key)
@@ -124,7 +125,7 @@ it('builds the all-host snapshot only for a reader after catalog edits', async (
   try {
     publishHostBotStatuses(key, statuses)
     publishHostBotOthersWork(key, {})
-    publishHostBot(key, { ...bot, name: 'New' })
+    publishHostBot(key, { ...bot, name: 'New' }, cache)
   } finally {
     vi.unstubAllGlobals()
   }
@@ -142,7 +143,7 @@ it('builds the all-host snapshot only for a reader after catalog edits', async (
   expect(snapshots[0]?.get(key)?.[0]?.name).toBe('New')
   await act(async () => publishHostBotOthersWork(key, {}))
   expect(snapshots).toHaveLength(1)
-  await act(async () => publishHostBot(key, bot))
+  await act(async () => publishHostBot(key, bot, cache))
   expect(snapshots[1]?.get(key)?.[0]).toBe(bot)
 })
 
@@ -208,6 +209,7 @@ it.each([100, 1000])('keeps %i bot and member projections across ten warm opens'
     for (let i = 0; i < 15; i++) {
       now.mockReturnValue(start + i * 4000)
       stream.emit({ type: 'botsChanged', kinds: ['groups'] })
+      stream.emit({ type: 'botsChanged', kinds: ['access'] })
     }
     stream.emit({
       type: 'botsChanged',
@@ -221,17 +223,25 @@ it.each([100, 1000])('keeps %i bot and member projections across ten warm opens'
     expect(roster()).toHaveLength(1)
     expect(catalogs.size).toBe(1)
     expect(matchers.size).toBe(1)
-    await act(async () => publishHostBot(hostKey, { ...bots[0]!, name: 'Edited' }))
-    expect(roster()).toHaveLength(2)
-    await act(async () =>
-      roster()[1]!.resolve({
-        id: 'two',
-        ok: true,
-        result: { bots: [{ id: '0', specialty: 'New' }] }
-      })
-    )
-    await act(async () => menu?.opened(false))
-    expect(menu?.bots[0]).toMatchObject({ name: 'Edited', purpose: 'New' })
+    for (let edit = 1; edit <= 10; edit++) {
+      const name = `Edited ${edit}`
+      const purpose = `New ${edit}`
+      await act(async () => publishHostBot(hostKey, { ...bots[0]!, name }, cache))
+      expect(roster()).toHaveLength(edit + 1)
+      await act(async () =>
+        roster()[edit]!.resolve({
+          id: String(edit),
+          ok: true,
+          result: { bots: [{ id: '0', specialty: purpose }] }
+        })
+      )
+      await act(async () => menu?.opened(false))
+      expect(menu?.bots[0]).toMatchObject({ name, purpose })
+      await act(async () => menu?.opened(true))
+    }
+    expect(
+      cache.getQueryCache().findAll({ queryKey: ['orca', pairedHostId, 'bots.purposes'] })
+    ).toHaveLength(1)
   } finally {
     router.release()
   }
@@ -330,26 +340,42 @@ it('limits catalog edits to their source and relay changes to server purposes', 
     )
   })
   const reply = { id: 'read', ok: true as const, result: { bots: [] } }
+  await act(async () => publishHostBot(hostBotsKey('paired', 'runtime:server'), bot, cache))
+  expect(desktop.requests).toHaveLength(1)
+  expect(relay.requests).toHaveLength(2)
+  await act(async () =>
+    relay.requests[1]!.resolve({
+      ...reply,
+      result: { bots: [{ id: bot.id, specialty: 'After edit' }] }
+    })
+  )
   await act(async () => {
     for (const client of [desktop, relay]) {
       client.streams[0]!.emit({ type: 'ready' })
       client.requests[0]!.resolve(reply)
     }
   })
+  const server = cache.getQueryCache().find({
+    queryKey: ['orca', 'paired', 'bots.purposes', { exec: 'runtime:server' }],
+    exact: false
+  })
+  expect(server?.state.data).toEqual(new Map([[bot.id, 'After edit']]))
   const stream = desktop.streams[0]!
   vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 4000)
+  await act(async () => stream.emit({ type: 'botsChanged', kinds: ['access'] }))
+  expect(desktop.requests).toHaveLength(1)
   await act(async () => {
-    stream.emit({ type: 'botsChanged', kinds: ['access', 'settings'] })
+    stream.emit({ type: 'botsChanged', kinds: ['settings'] })
     stream.emit({ type: 'botsChanged', kinds: ['bot'] })
   })
   expect(desktop.requests).toHaveLength(2)
-  expect(relay.requests).toHaveLength(1)
+  expect(relay.requests).toHaveLength(2)
   await act(async () => stream.emit({ type: 'relayHostsChanged' }))
   expect(desktop.requests).toHaveLength(2)
-  expect(relay.requests).toHaveLength(2)
+  expect(relay.requests).toHaveLength(3)
   await act(async () => {
     desktop.requests[1]!.resolve(reply)
-    relay.requests[1]!.resolve(reply)
+    relay.requests[2]!.resolve(reply)
   })
 })
 
