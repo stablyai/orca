@@ -4,12 +4,16 @@ import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { connectorTurnImages } from '../external-conversations/connector-turn-images'
-import { MAX_INBOUND_FILE_BYTES } from '../external-conversations/connector-file-limits'
 import * as attachments from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { AgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { FakeWeixinServer } from './__tests__/fake-weixin-server'
 import type { WeixinCdnMediaRef, WeixinMessage, WeixinMessageItem } from './weixin-api-types'
-import { WEIXIN_MEDIA_NOTICES, prepareWeixinMedia, weixinPrompt } from './weixin-media'
+import {
+  MAX_INBOUND_FILE_BYTES,
+  WEIXIN_MEDIA_NOTICES,
+  prepareWeixinMedia,
+  weixinPrompt
+} from './weixin-media'
 
 const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=',

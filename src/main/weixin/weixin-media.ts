@@ -2,10 +2,6 @@
 // lines a turn reads: a saved path per attachment, a plain sentence for anything that failed.
 import { basename } from 'node:path'
 import { MAX_ASKER_IMAGES, imageExtension } from '../external-conversations/connector-asker-images'
-import {
-  MAX_INBOUND_FILE_BYTES,
-  MAX_INBOUND_TOTAL_BYTES
-} from '../external-conversations/connector-file-limits'
 import { getAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import type { WeixinCdnMediaRef, WeixinMessage } from './weixin-api-types'
 import { rememberWeixinImage } from './weixin-asker-images'
@@ -25,6 +21,9 @@ import {
 export type { WeixinInboundMedia, WeixinMediaKind } from './weixin-inbound-items'
 
 const MIB = 1024 * 1024
+export const MAX_INBOUND_FILE_BYTES = 20 * MIB
+/** One message's attachments share a budget, so four files cannot all arrive at the per-file maximum. */
+export const MAX_INBOUND_TOTAL_BYTES = 2 * MAX_INBOUND_FILE_BYTES
 /** One message's attachments are read in order, and the whole message has one deadline. */
 const MESSAGE_DEADLINE_MS = 30_000
 
