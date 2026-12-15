@@ -25,6 +25,12 @@ export type HostedReviewCacheEntry<T> = {
   branchLookupGitHubPRNumber?: number
   /** Lookup generation of the newest request the host answered from a provider read it stored as current. */
   providerReadGeneration?: number
+  /** Retained host fallbacks cannot clear a failed readiness read. */
+  bitbucketReadinessFailure?: {
+    reviewNumber: number
+    reviewUrl: string
+    providerReadGeneration: number
+  }
 }
 export type HostedReviewCache = Record<string, HostedReviewCacheEntry<HostedReviewInfo>>
 
