@@ -57,6 +57,8 @@ function stopPluginsAndSessions(
   core.stopTeamPolicyRefresh = null
   core.stopTeamPluginPolicy?.()
   core.stopTeamPluginPolicy = null
+  core.stopPluginWorkspaceWatch?.()
+  core.stopPluginWorkspaceWatch = null
   if (core.runtime) {
     disposeAgentCliAutoUpdate(core.runtime)
     getWorkspaceCleanupRunner(core.runtime)?.stop()

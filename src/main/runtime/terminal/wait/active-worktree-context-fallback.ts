@@ -19,6 +19,8 @@ export type ActiveWorkspaceContext = {
   path: string
   branch: string
   displayName: string
+  /** The host whose session partition holds this workspace; internal, never in a plugin payload. */
+  executionHostId?: ExecutionHostId
 }
 
 /** The scoped key is set for folder workspaces and remote focus; the legacy id alone misses those. */
