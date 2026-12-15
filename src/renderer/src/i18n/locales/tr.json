@@ -34407,21 +34407,9 @@
       "action": "{{agent}} ajanına geç"
     },
     "followUpsChangeNotice": {
-      "title": "Botlar artık takip mesajlarını daha hızlı işliyor",
-      "howItWorks": "Nasıl çalışır?"
-    },
-    "followUpsChangeDialog": {
-      "title": "Meşgul bir bota gönderilen mesajlar",
-      "description": "Bot çalışırken mesaj gönderdiğinizde ne olur?",
-      "steerTitle": "Sonraki adımda oku",
-      "steerTag": "Yeni varsayılan",
-      "steerDescription": "Düzeltmeler daha erken ulaşır. Bot görev sırasında yön değiştirebilir.",
-      "queueTitle": "Bitene kadar bekle",
-      "queueTag": "Önceki",
-      "queueDescription": "Mevcut iş kesintiye uğramaz ve mesajınız sırasını bekler.",
-      "footnote": "Slack mesajları etkilenmez. Bunu istediğiniz zaman Ayarlar › Botlar bölümünden değiştirebilirsiniz.",
-      "usePrevious": "Önceki ayarı kullan",
-      "keepNew": "Yeni varsayılanı koru"
+      "title": "Değişti: botlar mesajları daha erken okur",
+      "undo": "Geri al",
+      "undone": "Botlar iş bitene kadar bekleyecek"
     },
     "chatAgentSwitch": {
       "thisChatOnly": "Yalnızca bu sohbet",
