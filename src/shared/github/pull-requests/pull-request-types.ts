@@ -1,4 +1,5 @@
 import type { GitHubRepositoryIdentity } from '../repositories/repository-identity'
+import type { ReviewMergeQueueEntry } from './merge/review-merge-queue-entry'
 
 export type PRState = 'open' | 'closed' | 'merged' | 'draft'
 
@@ -64,6 +65,8 @@ export type PRInfo = {
   mergeQueueRequired?: boolean | null
   /** False only when GitHub reports the viewer lacks write access to the PR's repository. */
   viewerCanMerge?: boolean | null
+  /** Set only for open PRs on merge-queue branches; absent when unchecked. */
+  mergeQueueEntry?: ReviewMergeQueueEntry | null
   mergeMethodSettings?: GitHubPRMergeMethodSettings
   mergeStateStatus?: string | null
   /** GitHub-registered stack metadata. Absent for ordinary dependent PR chains. */
