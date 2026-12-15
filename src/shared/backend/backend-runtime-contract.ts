@@ -2,8 +2,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import {
   RuntimeRpcEnvelopeSchema,
-  type RuntimeRpcFailure,
-  type RuntimeRpcResponse
+  type RuntimeRpcFailure
 } from '../remote-runtime/rpc/runtime-rpc-envelope'
 import type { BackendChannelLimits } from './backend-port-rpc-limits'
 import { BACKEND_INTEGRATION_IPC_INVOKE_CHANNELS } from './backend-integration-ipc-channels'
@@ -219,11 +218,6 @@ export const BackendRuntimeStreamEventParamsSchema = lazyZodSchema(() =>
     })
     .strip()
 )
-export type BackendRuntimeStreamEventParams = {
-  connectionId: string
-  subscriptionId: string
-  response: RuntimeRpcResponse<unknown>
-}
 
 export const BackendRuntimeCleanupConnectionParamsSchema = lazyZodSchema(() =>
   z
