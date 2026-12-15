@@ -183,10 +183,8 @@ export async function activateBackendRuntime(
   const { createOrcadPairedEnvironmentOptions } =
     await import('../orcad/host-runtime/orcad-paired-environment-options')
   const pairedEnvironments = createOrcadPairedEnvironmentOptions()
-  const getAdditionalCodexHomePaths = (): readonly string[] => [
-    ...codexAccountHomes.listSessionHomes(),
-    ...(accountLaunch?.listCodexSessionHomes() ?? [])
-  ]
+  const getAdditionalCodexHomePaths = (): readonly string[] =>
+    codexAccountHomes.listSessionHomes().concat(accountLaunch?.listCodexSessionHomes() ?? [])
   const { runtime } = createSharedOrcaRuntime({
     store: profileStore,
     stats,
@@ -199,6 +197,7 @@ export async function activateBackendRuntime(
       ...accountLaunch?.runtimeDeps
     },
     pairedEnvironments: pairedEnvironments.runtimeOptions,
+    desktopHost: host.desktopTerminal,
     ptyHost: {
       canRecoverPersistentLocalPtys: () => daemonOwnsFreshPersistentPtys(),
       headlessTerminalScrollbackRows: resolveDaemonSessionScrollbackRows()
@@ -245,10 +244,11 @@ export async function activateBackendRuntime(
     async (target, launchEnv, context) =>
       (await codexAccountHomes.selectLaunchHome(target, launchEnv, context)) ??
       (accountLaunch ? accountLaunch.prepareCodexHome(target, launchEnv, context) : null),
-    () => profileStore.getSettings(),
+    getSettings,
     accountLaunch?.prepareClaudeAuth,
     profileStore,
-    accountLaunch?.prepareCodexSessionResume
+    accountLaunch?.prepareCodexSessionResume,
+    host.desktopTerminal
   )
 
   // Recover browser/orchestration authority before clients attach to the runtime graph.

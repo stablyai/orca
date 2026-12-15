@@ -10,6 +10,7 @@ import { captureTerminalNoticeExitHandler } from './pty-notice-exit'
 import { TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT } from '../../../../../../shared/terminal/replay/terminal-scrollback-limits'
 import {
   clearProcessedPtyCharTotal,
+  resetProcessedPtyCharTotals,
   exposeE2eTerminalPtyAckGate,
   getProcessedPtyCharTotals
 } from './terminal-pty-ack-gate'
@@ -22,6 +23,7 @@ import {
 import { deliverPtyExitToHandlers } from './pty-exit-delivery'
 import {
   clearReceivedPtyCharTotal,
+  resetReceivedPtyCharTotals,
   isPtyPushDeliveryBlackholed,
   startTerminalDeliveryWatchdog
 } from './terminal-delivery-watchdog'
@@ -102,6 +104,16 @@ function attachPtyPushListeners(): void {
 }
 
 function attachPtySecondaryPushListeners(unsubscribes: (() => void)[]): void {
+  const unsubscribeReconnect = window.api.pty.onReconnected?.(() => {
+    resetProcessedPtyCharTotals()
+    resetReceivedPtyCharTotals()
+    for (const recover of Array.from(ptyWriteUnavailableHandlers.values())) {
+      recover()
+    }
+  })
+  if (unsubscribeReconnect) {
+    unsubscribes.push(unsubscribeReconnect)
+  }
   const unsubscribeWriteUnavailable = window.api.pty.onWriteUnavailable?.((payload) => {
     ptyWriteUnavailableHandlers.get(payload.id)?.()
   })

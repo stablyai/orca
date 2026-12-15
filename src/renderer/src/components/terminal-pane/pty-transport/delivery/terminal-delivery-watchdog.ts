@@ -48,6 +48,11 @@ export function recordPtyDataReceived(ptyId: string, chars: number): void {
   receivedPtyCharTotals.set(ptyId, (receivedPtyCharTotals.get(ptyId) ?? 0) + chars)
 }
 
+export function resetReceivedPtyCharTotals(): void {
+  receivedPtyCharTotals.clear()
+  stallStreakTicks = 0
+}
+
 export function clearReceivedPtyCharTotal(ptyId: string): void {
   receivedPtyCharTotals.delete(ptyId)
 }

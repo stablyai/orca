@@ -579,20 +579,59 @@ it('shares an acquisition and announces only a new backend incarnation', async (
     ORCA_DESKTOP_CORE_OWNER_IS_BACKEND: true
   }))
   let incarnation = 'one'
+  const received: string[][] = []
   const ports: MockBackendPort[] = []
   vi.doMock('../../preload/backend/acquire-backend-port', () => ({
     acquireBackendPort: async () => {
       const pair = createMockPortPair()
       ports.push(pair.backendSide)
-      new BackendPortRpc(pair.backendSide.toBackendPort(), incarnation, async (method) => method)
+      const frames: string[] = []
+      received.push(frames)
+      const peers = new BackendDocumentPeers(
+        incarnation,
+        async (_binding, method) => {
+          frames.push(method)
+          return method
+        },
+        undefined,
+        {
+          onStream: (_binding, frame) => frames.push(frame.c),
+          invoke: async (_binding, method) => {
+            frames.push(method)
+            return method
+          }
+        }
+      )
+      peers.admit(
+        {
+          type: 'client',
+          incarnation,
+          document: {
+            id: crypto.randomUUID(),
+            role: 'main',
+            trust: 'full',
+            windowKey: 'main',
+            webContentsId: 1
+          }
+        },
+        pair.backendSide.toBackendPort(),
+        true
+      )
       return { port: pair.rendererSide, incarnation }
     }
   }))
   const client = await import('../../preload/usage/backend-port-client')
+  const { ptyApi } = await import('../../preload/api/terminal/pty-bridge')
+  const unsubscribe = ptyApi.onData(() => {})
+  expect(ptyApi.getPtyDataListenerCount()).toBe(1)
+  ptyApi.rendererDispatcherReady()
   const restarts: string[] = []
   const off = client.onReconnected(() => restarts.push(incarnation))
   for (const next of ['one', 'one', 'two']) {
     incarnation = next
+    if (ports.length) {
+      ipc.emit('backend:connectionChanged', {}, { connected: true })
+    }
     await expect(
       Promise.all([
         client.backendUsageTransport.invoke('claudeUsage:getSummary'),
@@ -601,6 +640,9 @@ it('shares an acquisition and announces only a new backend incarnation', async (
     ).resolves.toEqual(['claudeUsage:getSummary', 'pty:writeAccepted'])
     ports.at(-1)?.close()
   }
+  unsubscribe()
+  expect(ptyApi.getPtyDataListenerCount()).toBe(0)
+  expect(received.map((frames) => frames[0])).toEqual(Array(3).fill('pty:rendererDispatcherReady'))
   expect(ports).toHaveLength(3)
   expect(restarts).toEqual(['two'])
   off()
