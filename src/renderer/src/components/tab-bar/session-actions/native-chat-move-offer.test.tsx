@@ -4,10 +4,17 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useNativeChatMoveOffer } from './native-chat-move-offer'
 
-const revision = vi.hoisted((): { current: number | undefined; published: Set<() => void> } => ({
-  current: 7,
-  published: new Set()
-}))
+const revision = vi.hoisted(
+  (): {
+    current: number | undefined
+    published: Set<() => void>
+    answer: () => Promise<boolean>
+  } => ({
+    current: 7,
+    published: new Set(),
+    answer: async () => true
+  })
+)
 
 vi.mock('@/store/index', () => ({
   useAppStore: (select: (state: unknown) => unknown) =>
@@ -19,7 +26,7 @@ vi.mock('@/lib/agent-session/resume/history/ai-vault-resume-target', () => ({
   getAiVaultResumeWorkspaceExecutionHostId: () => undefined
 }))
 vi.mock('@/runtime/rpc/compatibility/runtime-capability-proof', () => ({
-  runtimeEnvironmentSupportsCapability: async () => true
+  runtimeEnvironmentSupportsCapability: () => revision.answer()
 }))
 vi.mock('@/runtime/rpc/environment-revisions/runtime-environment-revision', () => ({
   getRuntimeEnvironmentRevision: () => revision.current,
@@ -33,6 +40,7 @@ afterEach(() => {
   cleanup()
   revision.current = 7
   revision.published.clear()
+  revision.answer = async () => true
 })
 
 describe('useNativeChatMoveOffer', () => {
@@ -66,5 +74,28 @@ describe('useNativeChatMoveOffer', () => {
     act(() => revision.published.forEach((listener) => listener()))
     await waitFor(() => expect(result.current).not.toBeNull())
     expect(result.current?.pairingRevision).toBe(9)
+  })
+
+  it('a menu reopened after a re-pair waits for its own check before it offers the move', async () => {
+    const { result, rerender } = renderHook(
+      ({ open }: { open: boolean }) =>
+        useNativeChatMoveOffer(
+          'repo-1::/a',
+          'tab-1',
+          { sessionId: 'chat-1', agent: 'claude' },
+          open
+        ),
+      { initialProps: { open: true } }
+    )
+    await waitFor(() => expect(result.current?.pairingRevision).toBe(7))
+    rerender({ open: false })
+    expect(result.current?.pairingRevision).toBe(7)
+    revision.current = 8
+    let answer!: (canMove: boolean) => void
+    revision.answer = () => new Promise<boolean>((resolve) => (answer = resolve))
+    rerender({ open: true })
+    expect(result.current).toBeNull()
+    await act(async () => answer(true))
+    expect(result.current?.pairingRevision).toBe(8)
   })
 })
