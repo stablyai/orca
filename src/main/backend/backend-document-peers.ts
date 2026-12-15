@@ -44,6 +44,7 @@ export class BackendDocumentPeers {
       peer: BackendPortRpc
       transport: ReturnType<typeof demuxBackendPort>
       runtime: boolean
+      reason?: BackendDocumentRetirement['reason']
     }
   >()
 
@@ -111,8 +112,14 @@ export class BackendDocumentPeers {
         return this.serve(binding, method, params, signal)
       },
       () => {
-        if (this.peers.get(binding.id)?.peer === peer) {
-          this.peers.delete(binding.id)
+        const current = this.peers.get(binding.id)
+        if (current?.peer !== peer) {
+          return
+        }
+        this.peers.delete(binding.id)
+        if (runtime) {
+          // Losing the document port alone does not establish that the window closed.
+          this.direct?.onRetire?.(binding, current.reason ?? 'replaced')
         }
       },
       undefined,
@@ -137,16 +144,14 @@ export class BackendDocumentPeers {
   retire(documentId: string, reason: BackendDocumentRetirement['reason']): void {
     const current = this.peers.get(documentId)
     if (current) {
+      current.reason ??= reason
       current.peer.close()
-      if (current.runtime) {
-        this.direct?.onRetire?.(current.binding, reason)
-      }
     }
   }
 
   closeAll(): void {
-    for (const { peer } of this.peers.values()) {
-      peer.close()
+    for (const id of this.peers.keys()) {
+      this.retire(id, 'closed')
     }
   }
 }

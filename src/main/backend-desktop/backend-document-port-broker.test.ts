@@ -454,8 +454,10 @@ describe('per-document MessagePort lifecycle', () => {
 function openDocument(role: 'main' | 'popout' | 'space', runtime = true) {
   const pair = createMockPortPair()
   const received: string[] = []
+  const retired: [string, string][] = []
   const peers = new BackendDocumentPeers('one', async (_binding, method) => method, undefined, {
     invoke: async (_binding, method) => method,
+    onRetire: (binding, reason) => retired.push([binding.id, reason]),
     onStream: (_binding, frame) => received.push(frame.c)
   })
   const document = {
@@ -476,8 +478,43 @@ function openDocument(role: 'main' | 'popout' | 'space', runtime = true) {
   const rpc = new BackendPortRpc(port, 'renderer', async () => null, undefined, 'one', {
     limits: BACKEND_DOCUMENT_RPC_LIMITS
   })
-  return { port, rpc, received, peers }
+  return { port, rpc, received, peers, retired, document }
 }
+
+it.each(['replaced', 'closed'] as const)(
+  'retires the owner once with the explicit %s reason',
+  (reason) => {
+    const { peers, document, port, retired } = openDocument('main')
+    peers.retire(document.id, reason)
+    port.close()
+    peers.closeAll()
+    expect(retired).toEqual([[document.id, reason]])
+  }
+)
+
+it('cleans up a disconnected owner before late retirement and spares its successor', () => {
+  const { peers, document, port, retired } = openDocument('main')
+  port.close()
+  expect(retired).toEqual([[document.id, 'replaced']])
+  const successor = { ...document, id: crypto.randomUUID() }
+  const pair = createMockPortPair()
+  expect(
+    peers.admit(
+      { type: 'client', incarnation: 'one', document: successor },
+      pair.backendSide.toBackendPort(),
+      true
+    )
+  ).toBe(true)
+  peers.retire(document.id, 'closed')
+  expect(peers.has(successor.id)).toBe(true)
+  expect(pair.rendererSide.closed).toBe(false)
+  peers.closeAll()
+  peers.retire(successor.id, 'replaced')
+  expect(retired).toEqual([
+    [document.id, 'replaced'],
+    [successor.id, 'closed']
+  ])
+})
 
 it('keeps terminal and preview requests live during saturated usage and one-way writes', async () => {
   const { port, rpc, received } = openDocument('main')
@@ -516,9 +553,12 @@ it.each([
   { t: 'pty', c: 1 },
   { t: 'pty', c: 'pty:write', ack: '1' }
 ])('rejects malformed or misdirected frames %o', async (frame) => {
-  const { port, received, peers } = openDocument('main')
+  const { port, received, peers, retired, document } = openDocument('main')
   port.postMessage(frame)
   await Promise.resolve()
+  expect(retired).toEqual([[document.id, 'replaced']])
+  peers.retire(document.id, 'closed')
+  expect(retired).toHaveLength(1)
   expect(peers.size).toBe(0)
   expect(received).toEqual([])
 })
