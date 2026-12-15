@@ -1,9 +1,7 @@
 /** Kitty CSI-u needs current-layout characters, not US physical guesses; Chromium supplies base keys and a native snapshot adds Shift layers the web API lacks. */
 import type { LayoutMapLike } from './detect-option-as-alt'
-import type {
-  KeyboardLayoutKeyCharacters,
-  KeyboardLayoutSnapshot
-} from '../../../../shared/keybindings/keyboard-layout-snapshot'
+import type { KeyboardLayoutKeyCharacters } from '../../../../shared/keybindings/keyboard-layout-snapshot'
+import { readSnapshot, subscribeLayoutRefresh, type ReadSnapshot } from './keyboard-layout-refresh'
 import type { KeyboardLayoutChangeEvent } from '../../../../shared/keybindings/keyboard-layout-events'
 
 type NavigatorWithKeyboard = Navigator & {
@@ -21,36 +19,20 @@ let cachedLayoutCharacters: LayoutCharacterCache = {
   layoutMap: null,
   nativeKeyCharacters: null
 }
-let focusListenerAttached = false
-let attachedWindow: Window | null = null
 let unsubscribeLayoutChange: (() => void) | null = null
 let refreshGeneration = 0
 let layoutChangeGeneration = 0
 let layoutRefreshBlocked = false
 
-type KeyboardLayoutAppApi = {
-  getKeyboardLayoutSnapshot?: () => Promise<KeyboardLayoutSnapshot | null>
-  onKeyboardLayoutChanged?: (callback: (event: KeyboardLayoutChangeEvent) => void) => () => void
-}
-
-function getKeyboardLayoutAppApi(): KeyboardLayoutAppApi | undefined {
-  return (
-    globalThis as {
-      window?: { api?: { app?: KeyboardLayoutAppApi } }
-    }
-  ).window?.api?.app
-}
-
-async function refreshLayoutMap(): Promise<void> {
+async function refreshLayoutMap(read: ReadSnapshot = readSnapshot): Promise<void> {
   if (layoutRefreshBlocked) {
     return
   }
   const generation = ++refreshGeneration
   const keyboard = (window.navigator as NavigatorWithKeyboard).keyboard
-  const snapshotReader = getKeyboardLayoutAppApi()?.getKeyboardLayoutSnapshot
   const [layoutResult, snapshotResult] = await Promise.allSettled([
     keyboard?.getLayoutMap?.() ?? Promise.resolve(null),
-    snapshotReader?.() ?? Promise.resolve(null)
+    read()
   ])
   if (generation !== refreshGeneration) {
     return
@@ -64,7 +46,14 @@ async function refreshLayoutMap(): Promise<void> {
   }
 }
 
-function refreshAfterKeyboardLayoutChange(event: KeyboardLayoutChangeEvent): void {
+function refreshAfterKeyboardLayoutChange(
+  read: ReadSnapshot,
+  event?: KeyboardLayoutChangeEvent
+): void {
+  if (!event) {
+    void refreshLayoutMap(read)
+    return
+  }
   if (event.generation < layoutChangeGeneration) {
     return
   }
@@ -77,35 +66,23 @@ function refreshAfterKeyboardLayoutChange(event: KeyboardLayoutChangeEvent): voi
   }
   ++refreshGeneration
   if (event.phase === 'refresh') {
-    void refreshLayoutMap()
+    void refreshLayoutMap(read)
   }
 }
 
 /** Initialize once from terminal keyboard setup and refresh on layout changes before Option chords need the map. */
 export function prefetchLayoutCharacters(): void {
-  if (focusListenerAttached || typeof window === 'undefined') {
+  if (unsubscribeLayoutChange || typeof window === 'undefined') {
     return
   }
-  focusListenerAttached = true
-  attachedWindow = window
-  window.addEventListener('focus', refreshOnFocus)
-  unsubscribeLayoutChange =
-    getKeyboardLayoutAppApi()?.onKeyboardLayoutChanged?.(refreshAfterKeyboardLayoutChange) ?? null
-  void refreshLayoutMap()
-}
-
-function refreshOnFocus(): void {
+  unsubscribeLayoutChange = subscribeLayoutRefresh(window, refreshAfterKeyboardLayoutChange)
   void refreshLayoutMap()
 }
 
 function disposeLayoutCharacterPrefetch(): void {
-  if (attachedWindow) {
-    attachedWindow.removeEventListener('focus', refreshOnFocus)
-    attachedWindow = null
-  }
+  ++refreshGeneration
   unsubscribeLayoutChange?.()
   unsubscribeLayoutChange = null
-  focusListenerAttached = false
 }
 
 if (import.meta !== undefined && import.meta.hot) {
