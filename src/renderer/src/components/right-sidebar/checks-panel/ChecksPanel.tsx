@@ -27,6 +27,7 @@ import { useChecksPanelBranchActions } from './review-actions/use-checks-panel-b
 import { useChecksPanelCreateReview } from './review-actions/use-checks-panel-create-review'
 import { ChecksPanelEmptyContent } from './presentation/empty-content'
 import { ChecksPanelActiveContent } from './presentation/active-content'
+import { ChildWorktreeChecks } from './presentation/child-worktree-checks'
 import { ChecksPanelLoadingAnnouncement } from './presentation/checks-panel-loading-announcement'
 import { getChecksPanelRefreshErrorBannerLine } from '../hosted-review/provider-actions/github-refresh-error-copy'
 import { useTranslate } from '@/i18n/use-translate'
@@ -73,7 +74,13 @@ export function useChecksPanelModel(target: ChecksPanelHostTarget) {
 
 export type ChecksPanelModel = ReturnType<typeof useChecksPanelModel>
 
-export function ChecksPanelBody({ model }: { model: ChecksPanelModel }): React.JSX.Element {
+export function ChecksPanelBody({
+  model,
+  showChildWorktrees = false
+}: {
+  model: ChecksPanelModel
+  showChildWorktrees?: boolean
+}): React.JSX.Element {
   const t = useTranslate()
   const showActive = Boolean(model.activeWorktree && !model.isFolder && model.activeReview)
   // A classified GitHub failure says more than a manual one, so it wins; one banner either way.
@@ -96,6 +103,9 @@ export function ChecksPanelBody({ model }: { model: ChecksPanelModel }): React.J
       ? t('checksPanel.commentsUnavailable', 'Could not load comments.')
       : null)
   const coldComments = canShowLoading && !model.commentsLoaded && !commentsError
+  const childChecks = showChildWorktrees ? (
+    <ChildWorktreeChecks worktree={model.activeWorktree} isPanelVisible={model.isPanelVisible} />
+  ) : null
   return (
     <>
       <ChecksPanelLoadingAnnouncement
@@ -109,9 +119,13 @@ export function ChecksPanelBody({ model }: { model: ChecksPanelModel }): React.J
           coldChecks={coldChecks}
           coldComments={coldComments}
           commentsError={commentsError}
+          footer={childChecks}
         />
       ) : (
-        <ChecksPanelEmptyContent model={model} />
+        <div className="flex-1 overflow-auto scrollbar-sleek">
+          <ChecksPanelEmptyContent model={model} />
+          {childChecks}
+        </div>
       )}
     </>
   )
@@ -138,5 +152,5 @@ export function PullRequestTab({
 export default function ChecksPanel(): React.JSX.Element {
   const target = useSidebarChecksPanelHostTarget()
   const model = useChecksPanelModel(target)
-  return <ChecksPanelBody model={model} />
+  return <ChecksPanelBody model={model} showChildWorktrees />
 }

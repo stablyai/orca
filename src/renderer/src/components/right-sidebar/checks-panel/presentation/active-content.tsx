@@ -30,13 +30,16 @@ export function ChecksPanelActiveContent({
   refreshError,
   coldChecks,
   coldComments,
-  commentsError
+  commentsError,
+  footer
 }: {
   model: ChecksPanelActiveContentModel
   refreshError: string | null
   coldChecks: boolean
   coldComments: boolean
   commentsError: string | null
+  /** Rendered at the end of the scrolling content. */
+  footer?: React.ReactNode
 }): React.JSX.Element | null {
   const t = useTranslate()
   const {
@@ -352,6 +355,7 @@ export function ChecksPanelActiveContent({
         onSaveAgentDefault={saveLaunchActionDefault}
         {...agentComposerState?.launchContext}
       />
+      {footer}
     </div>
   )
 }
