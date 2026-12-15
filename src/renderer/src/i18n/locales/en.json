@@ -35520,5 +35520,53 @@
       "hostAsleep": "{{host}} is asleep. These forwards work again once it's woken: open a terminal on it to wake it.",
       "hostNeedsUpdate": "{{host}} needs an update on {{machine}} before these forwards work."
     }
+  },
+  "archivedWorktreeChats": {
+    "deleteDialog": {
+      "keepCheckbox": "Keep {{count}} native chat(s) in project archive"
+    },
+    "sidebar": {
+      "groupTitle": "Archived chats",
+      "resumedBadge": "Resumed",
+      "resumedBadgeTitle": "Continued before"
+    },
+    "menu": {
+      "viewHistory": "View history",
+      "continueChat": "Continue chat",
+      "removeFromArchive": "Remove from archive"
+    },
+    "resume": {
+      "inNewWorktreeDefault": "In new worktree (default)",
+      "inPrimaryWorkspace": "In primary workspace",
+      "inCurrentWorktree": "In current worktree",
+      "currentDisabledNoActive": "No active worktree selected",
+      "currentDisabledHostMismatch": "Active worktree is on a different host",
+      "currentDisabledProjectMismatch": "Active worktree belongs to another project",
+      "primaryDisabledMissing": "Primary workspace is unavailable on this host",
+      "primaryUnavailable": "Primary workspace is not available on this host.",
+      "currentUnavailable": "Select an active worktree in the same project and host first.",
+      "createWorktreeFailed": "Could not create a new worktree for continuing this chat.",
+      "fallbackDraftApplied": "Direct resume is unavailable for this archived session. History context has been placed in the new chat composer.",
+      "fallbackLaunchFailed": "Could not open a new chat tab in the target workspace."
+    },
+    "preview": {
+      "roleUser": "You",
+      "roleAssistant": "Assistant",
+      "roleSystem": "System",
+      "thinkingLabel": "Reasoning",
+      "toolCallsCount": "{{count}} tool call(s)",
+      "archivedAt": "Archived {{time}}",
+      "continueChat": "Continue chat",
+      "continueOptions": "Choose continue destination",
+      "enterWide": "Expand width",
+      "exitWide": "Default width",
+      "loading": "Loading conversation history…",
+      "remoteFallbackNotice": "Full history lives on the remote host. Showing saved summary preview.",
+      "localFallbackNotice": "Original conversation file is unavailable. Showing saved summary preview.",
+      "retry": "Retry",
+      "empty": "No archived messages could be loaded for this conversation.",
+      "readOnlyFooter": "Read-only archive preview. Continuing keeps this archive entry.",
+      "messageCount": "{{count}} message(s)"
+    }
   }
 }

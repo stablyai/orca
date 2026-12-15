@@ -1,12 +1,12 @@
 import { useLayoutEffect } from 'react'
-import type { HostSectionRow } from '../../../../../shared/sidebar-list/hosts/host-section-rows'
+import type { RenderRow } from '@/components/sidebar/worktree-list/listing/render-row'
 import {
   getRepoExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 
 type Viewport = {
-  rows: readonly HostSectionRow[]
+  rows: readonly RenderRow[]
   range: { startIndex: number; endIndex: number } | null
   stickyIndex: number | null
 }
@@ -31,7 +31,7 @@ export function nextVisibleRuntimeProject(
   hostId: ExecutionHostId,
   pending: ReadonlySet<string>
 ): string | undefined {
-  function candidate(row: HostSectionRow | undefined): string | undefined {
+  function candidate(row: RenderRow | undefined): string | undefined {
     if (row?.type !== 'item' && row?.type !== 'header') {
       return undefined
     }

@@ -21,6 +21,7 @@ import type {
   RateLimitsApi
 } from './api/agent-usage/agent-usage-api'
 import type { AiVaultApi } from './api/ai-vault/ai-vault-api'
+import type { ArchivedWorktreeChatsApi } from './api/archived-worktree-chats/archived-worktree-chats-api'
 import type { AppApi, E2EApi, PlatformApi } from './api/app-api'
 import type { AutomationsApi } from './api/automations/automation-api'
 import type { BrowserApi } from './api/browser/browser-api'
@@ -185,6 +186,7 @@ export type PreloadApi = {
   openCodeUsage: OpenCodeUsageApi
   museUsage: MuseUsageApi
   aiVault: AiVaultApi
+  archivedWorktreeChats?: ArchivedWorktreeChatsApi
   nativeChat: NativeChatApi
   fs: FilesystemApi['fs']
   git: Merged<GitInspectionApi & GitOperationApi>

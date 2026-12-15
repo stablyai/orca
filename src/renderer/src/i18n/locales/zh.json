@@ -35488,5 +35488,53 @@
       "hostAsleep": "{{host}} 已休眠。唤醒后，这些转发将恢复正常：在其上打开终端即可唤醒。",
       "hostNeedsUpdate": "需要先在 {{machine}} 上更新 {{host}}，这些转发才能正常工作。"
     }
+  },
+  "archivedWorktreeChats": {
+    "deleteDialog": {
+      "keepCheckbox": "保留 {{count}} 个会话到项目归档"
+    },
+    "sidebar": {
+      "groupTitle": "已归档会话",
+      "resumedBadge": "已续聊",
+      "resumedBadgeTitle": "此前已继续对话"
+    },
+    "menu": {
+      "viewHistory": "查看历史",
+      "continueChat": "继续对话",
+      "removeFromArchive": "从归档移除"
+    },
+    "resume": {
+      "inNewWorktreeDefault": "在新建 Worktree 中继续（默认）",
+      "inPrimaryWorkspace": "在项目主仓中继续",
+      "inCurrentWorktree": "在当前 Worktree 中继续",
+      "currentDisabledNoActive": "当前未选中活跃 Worktree",
+      "currentDisabledHostMismatch": "当前 Worktree 位于不同主机",
+      "currentDisabledProjectMismatch": "当前 Worktree 属于其他项目",
+      "primaryDisabledMissing": "该主机上无可用项目主仓",
+      "primaryUnavailable": "该主机上暂无可用的项目主仓。",
+      "currentUnavailable": "请先选中同一项目与同一主机的活跃 Worktree。",
+      "createWorktreeFailed": "无法创建新 Worktree 以继续此对话。",
+      "fallbackDraftApplied": "该归档会话暂不支持直接续聊，已将历史上下文预填至新对话输入框。",
+      "fallbackLaunchFailed": "无法在目标工作区中打开新的对话标签页。"
+    },
+    "preview": {
+      "roleUser": "你",
+      "roleAssistant": "助手",
+      "roleSystem": "系统",
+      "thinkingLabel": "思考过程",
+      "toolCallsCount": "{{count}} 次工具调用",
+      "archivedAt": "归档于 {{time}}",
+      "continueChat": "继续对话",
+      "continueOptions": "选择继续对话的目标目录",
+      "enterWide": "展开宽屏",
+      "exitWide": "恢复默认宽度",
+      "loading": "正在加载历史对话…",
+      "remoteFallbackNotice": "完整记录位于远程主机，当前展示已保存的摘要预览。",
+      "localFallbackNotice": "原会话文件已不可用，当前展示已保存的摘要预览。",
+      "retry": "重试",
+      "empty": "未能加载该归档会话的历史消息。",
+      "readOnlyFooter": "只读归档预览；继续对话后将保留此归档条目。",
+      "messageCount": "共 {{count}} 条消息"
+    }
   }
 }

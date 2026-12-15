@@ -143,6 +143,14 @@ type BrowserSiteCookieSourceRequest = {
   nowMs: number
 }
 
+type ArchivedWorktreeJournalRequest = {
+  id: number
+  kind: 'archivedWorktreeJournal'
+  dbPath: string
+  orcaSessionId: string
+  limit: number
+}
+
 export type ForeignSqliteReaderRequest =
   | CursorProfileRequest
   | OpenCodeBinderSessionsRequest
@@ -154,6 +162,7 @@ export type ForeignSqliteReaderRequest =
   | CodexStateDbIndexedThreadsRequest
   | BrowserHistoryRequest
   | BrowserSiteCookieSourceRequest
+  | ArchivedWorktreeJournalRequest
 
 export type ForeignSqliteReaderKind = ForeignSqliteReaderRequest['kind']
 
