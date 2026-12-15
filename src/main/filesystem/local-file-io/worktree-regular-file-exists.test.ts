@@ -49,6 +49,7 @@ it('keeps a registered nested checkout separate even when addressed through a li
     await writeFile(join(a, 'demo.txt'), 'a')
     await symlink(a, back, process.platform === 'win32' ? 'junction' : 'dir')
     expect(await verifyWorktreeFile(a, join(back, 'demo.txt'), store)).toBe(false)
+    expect(await verifyWorktreeFile(a, join(alias, 'back', 'demo.txt'), store)).toBe(false)
     registerWorktreeRootsForRepo(store, repo, [a, alias])
     expect(await verifyWorktreeFile(a, file, store)).toBe(false)
     expect(await verifyWorktreeFile(alias, join(alias, 'demo.txt'), store)).toBe(true)

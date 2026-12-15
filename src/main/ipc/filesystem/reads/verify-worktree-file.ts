@@ -1,4 +1,4 @@
-import { relative, resolve } from 'node:path'
+import { join, relative, resolve, sep } from 'node:path'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import { normalizeExistingPath } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import {
@@ -48,6 +48,17 @@ async function ownsWorktreeFile(
   const sourceOwner = entered && (canonical.get(entered) ?? entered)
   if (sourceOwner !== root && sourceOwner !== owner) {
     return false
+  }
+  // Two links can enter another checkout and return before the final file.
+  if (source !== file) {
+    let directory = root
+    for (const segment of relative(root, source).split(sep).slice(0, -1)) {
+      directory = await normalizeExistingPath(join(directory, segment))
+      const directoryOwner = await findRegisteredWorktreeRoot(directory, paths)
+      if (directoryOwner !== root && directoryOwner !== owner) {
+        return false
+      }
+    }
   }
   if (owner === root) {
     return true
