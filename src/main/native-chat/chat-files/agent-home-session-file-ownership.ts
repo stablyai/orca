@@ -43,6 +43,7 @@ async function readRegularFileBounded(filePath: string): Promise<{
     handle = await open(filePath, OPEN_NOFOLLOW)
     const st = await handle.stat({ bigint: true })
     if (!st.isFile() || st.size <= 0 || st.size >= MAX_SESSION_FILE_BYTES) {
+      await handle.close().catch(() => undefined)
       return null
     }
     // Bind the bytes to the file lstat saw: a swap between lstat and open must not be read
