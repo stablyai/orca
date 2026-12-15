@@ -41,6 +41,8 @@ export const botGroupTakesOverOf = (
   persons: ReadonlySet<string> | undefined
 ): BotGroupTakesOver | undefined => (persons ? (id) => persons.has(id) : undefined)
 
+export type BotGroupTurnStretch = { items: AgentJournalRenderItem[]; continuedBy?: string }
+
 type TurnTakeover = { operationId: string; at: number }
 
 /** The person posts steered into this turn, in row order, when a person's post opened it. Each
@@ -49,10 +51,10 @@ export function turnTakeovers(
   snapshot: Pick<GroupJournal, 'submissions'>,
   turnItemId: string,
   rows: readonly AgentJournalRenderItem[],
-  opener: string | null,
+  opener: AgentJournalSubmission | undefined,
   takesOver: BotGroupTakesOver | undefined
 ): TurnTakeover[] {
-  if (!takesOver || opener === null || !takesOver(opener)) {
+  if (!takesOver || !opener || !takesOver(botGroupSendOperation(opener))) {
     return []
   }
   const takeovers: TurnTakeover[] = []
@@ -73,7 +75,11 @@ export function turnTakeovers(
     // Codex may reuse the opener's provider id for a steer.
     const at =
       positions.get(promptKey) ??
-      (submission.providerItemId ? positions.get(submission.providerItemId) : undefined)
+      (submission.providerItemId &&
+      submission.providerItemId !== opener.providerItemId &&
+      submission.providerItemId !== agentJournalSubmissionKey(opener.clientMessageId)
+        ? positions.get(submission.providerItemId)
+        : undefined)
     if (at !== undefined && !seen.has(operationId)) {
       seen.add(operationId)
       takeovers.push({ operationId, at })
@@ -88,11 +94,15 @@ export function takeoverStretch(
   turnItemId: string,
   takeovers: readonly TurnTakeover[],
   operationId: string | null
-): AgentJournalRenderItem[] {
+): BotGroupTurnStretch {
   const index = takeovers.findIndex((taken) => taken.operationId === operationId)
   const from = index === -1 ? 0 : takeovers[index].at
-  const to = takeovers[index + 1]?.at ?? rows.length
-  return rows.filter((row, at) => row.itemId === turnItemId || (at >= from && at < to))
+  const next = takeovers[index + 1]
+  const to = next?.at ?? rows.length
+  return {
+    items: rows.filter((row, at) => row.itemId === turnItemId || (at >= from && at < to)),
+    ...(next ? { continuedBy: next.operationId } : {})
+  }
 }
 
 export function rowsOfTurn(snapshot: GroupJournal, turnItemId: string): AgentJournalRenderItem[] {
@@ -120,7 +130,7 @@ export function indexTurnTakeovers(
       }
     }
   }
-  const openers = new Map<string, string>()
+  const openers = new Map<string, AgentJournalSubmission>()
   if (steers.size) {
     const byAnchor = new Map<string, string[]>()
     for (const id of steers.keys()) {
@@ -142,7 +152,7 @@ export function indexTurnTakeovers(
       ]
       for (const id of ids) {
         if (id && steers.has(id) && !openers.has(id)) {
-          openers.set(id, botGroupSendOperation(send))
+          openers.set(id, send)
         }
       }
     }
@@ -155,13 +165,7 @@ export function indexTurnTakeovers(
     }
     let result = partitions.get(turnId)
     if (!result) {
-      result = turnTakeovers(
-        { submissions: sends },
-        turnId,
-        rows,
-        openers.get(turnId) ?? null,
-        takesOver
-      )
+      result = turnTakeovers({ submissions: sends }, turnId, rows, openers.get(turnId), takesOver)
       partitions.set(turnId, result)
     }
     return result

@@ -4,9 +4,10 @@ import {
   isBotGroupPersonPost,
   type BotGroupTakesOver
 } from '../../shared/bots/bot-group-turn-takeovers'
-import type { BotGroupMessage, BotGroupTurn } from '../../shared/bots/bot-group-schema'
+import type { BotGroupMessage } from '../../shared/bots/bot-group-schema'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { BotGroupRuntime } from './bot-group-runtime'
+import { groupOperationTurn, isGroupTurnStopped } from './bot-group-stopped-turn'
 import type { BotRunFields } from './bot-run-message-body'
 import {
   sendAgentTurn,
@@ -46,10 +47,10 @@ export const groupTakesOver = (groups: Pick<BotGroupRuntime, 'store'>, groupId: 
 /** A person's post joins the member's running turn, rather than waiting behind it, when bot
  *  follow-ups don't queue, the agent takes input mid-turn, and that turn answers this room's person. */
 async function personTurnToJoin(
-  groups: Pick<BotGroupRuntime, 'runtime' | 'store'>,
+  groups: BotGroupRuntime,
   host: StructuredAgentSessionHost,
   message: BotGroupMessage,
-  turn: Pick<BotGroupTurn, 'sessionId'>,
+  sessionId: string,
   run: BotRunFields | undefined
 ): Promise<string | undefined> {
   if (
@@ -59,14 +60,14 @@ async function personTurnToJoin(
   ) {
     return undefined
   }
-  const provider = host.deps.store.getRecord(turn.sessionId)?.provider
+  const provider = host.deps.store.getRecord(sessionId)?.provider
   const steering =
-    host.deps.adapter.steeringMode?.(turn.sessionId) ??
+    host.deps.adapter.steeringMode?.(sessionId) ??
     (provider ? host.deps.agents.capabilities(provider)?.steering : undefined)
   if (steering !== 'inject') {
     return undefined
   }
-  const reads = await host.journalReads(turn.sessionId)
+  const reads = await host.journalReads(sessionId)
   const running = await reads.runningRequest()
   if (running?.kind !== 'turn') {
     return undefined
@@ -77,7 +78,18 @@ async function personTurnToJoin(
     turnShape: true
   })
   const opener = botGroupTurnOperation(snapshot, running.id)
-  return opener !== null && botGroupRoomTakesOver(groups, message)(opener) ? running.id : undefined
+  const opening = opener && groupOperationTurn(groups, sessionId, opener)
+  if (
+    !opening ||
+    opening.message.groupId !== message.groupId ||
+    opening.message.threadId !== message.threadId ||
+    opening.message.sequence >= message.sequence ||
+    !isBotGroupPersonPost(opening.message) ||
+    isGroupTurnStopped(groups, opening.message, opening.turn)
+  ) {
+    return undefined
+  }
+  return running.id
 }
 
 function queuesFollowUps(groups: Pick<BotGroupRuntime, 'runtime'>): boolean {
@@ -93,7 +105,7 @@ function queuesFollowUps(groups: Pick<BotGroupRuntime, 'runtime'>): boolean {
  *  queues it. A replay after a restart may read the room differently, so when the host already
  *  holds the operation under the other mode, it is sent again in that mode. */
 export async function sendGroupTurnInMode(
-  groups: Pick<BotGroupRuntime, 'runtime' | 'store'>,
+  groups: BotGroupRuntime,
   message: BotGroupMessage,
   run: BotRunFields | undefined,
   send: Omit<StructuredSessionTurnSend, 'host' | 'turn'> & {
@@ -102,13 +114,9 @@ export async function sendGroupTurnInMode(
   }
 ): Promise<StructuredSessionTurnOutcome> {
   const { host, sessionId } = send
-  const steerIntoTurnItemId = await personTurnToJoin(
-    groups,
-    host,
-    message,
-    { sessionId },
-    run
-  ).catch(() => undefined)
+  const steerIntoTurnItemId = await personTurnToJoin(groups, host, message, sessionId, run).catch(
+    () => undefined
+  )
   const sendAs = (delivery: StructuredSessionTurn['delivery']) =>
     sendAgentTurn({
       ...send,

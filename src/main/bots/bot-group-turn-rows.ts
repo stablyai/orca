@@ -75,5 +75,5 @@ export async function readBotGroupTurnRows(
     signal,
     botGroupRoomTakesOver(groups, message)
   )
-  return items.get(operationId) ?? []
+  return items.get(operationId)?.items ?? []
 }

@@ -1,6 +1,6 @@
-import { useHostBotsEntry } from '../bots/host-bot-store'
+import { readListedHostBots, subscribeHostBots } from '../bots/host-bot-store'
 import { botHomeWorktreeId, hostBotsKey } from '../bots/host-bots-read'
-import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import Constants from 'expo-constants'
 import type { MobileSessionItemLink } from './mobile-session-item-target'
 import { readRuntimeStatusProbe } from '../transport/connection/runtime-status-probe'
@@ -70,11 +70,16 @@ export function useMobileSessionNativeChatDictation(
   })
   const runtimeProbe = client ? readRuntimeStatusProbe(client) : null
   const executionHost = useWorkspaceExecutionHost()
-  const entry = useHostBotsEntry(
-    scope.isFolderWorkspaceRoute ? hostBotsKey(hostId, executionHost) : null
+  const botHost = scope.isFolderWorkspaceRoute ? hostBotsKey(hostId, executionHost) : null
+  const botChat = useSyncExternalStore(
+    subscribeHostBots,
+    () =>
+      botHost !== null &&
+      readListedHostBots(botHost).some((bot) => botHomeWorktreeId(bot) === worktreeId),
+    () => false
   )
   const nativeChatController = useMobileNativeChatController({
-    botChat: entry?.bots.some((bot) => botHomeWorktreeId(bot) === worktreeId),
+    botChat,
     itemLink,
     client,
     pairedHostClient,

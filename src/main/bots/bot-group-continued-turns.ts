@@ -1,9 +1,8 @@
+import { botGroupCompletedReply, botGroupTurnEndFields } from '../../shared/bots/bot-group'
 import {
-  botGroupCompletedReply,
-  botGroupTurnEndFields,
-  indexBotGroupJournal
-} from '../../shared/bots/bot-group'
-import { botGroupTurnContinued } from '../../shared/bots/bot-group-journal'
+  botGroupTurnContinued,
+  indexBotGroupTurnStretches
+} from '../../shared/bots/bot-group-journal'
 import type { BotGroupTakesOver } from '../../shared/bots/bot-group-turn-takeovers'
 import { isQuietBotResult } from '../../shared/bot-quiet-result'
 import type { BotGroupRuntime } from './bot-group-runtime'
@@ -17,14 +16,13 @@ export function settleContinuedGroupTurns(
   snapshot: TurnSnapshot,
   turnItemId: string,
   sessionId: string,
-  takesOver: BotGroupTakesOver,
-  continuedBy: string
+  takesOver: BotGroupTakesOver
 ): boolean {
   const previous = botGroupTurnContinued(snapshot, turnItemId, takesOver)
   if (!previous.length) {
     return false
   }
-  const read = indexBotGroupJournal(snapshot, undefined, takesOver)
+  const read = indexBotGroupTurnStretches(snapshot, takesOver)
   let changed = false
   for (const operationId of previous) {
     const message = groups.store.operationMessage(operationId)
@@ -34,7 +32,7 @@ export function settleContinuedGroupTurns(
     if (!message || !turn || turn.continuedBy !== undefined) {
       continue
     }
-    const rows = read(operationId, turn.workerDispatchIds)
+    const { items: rows, continuedBy } = read(operationId, turn.workerDispatchIds)
     const row = rows.find((item) => item.body.kind === 'turn')
     const said = botGroupCompletedReply(rows)?.text ?? null
     const settled = {

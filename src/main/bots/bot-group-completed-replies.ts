@@ -7,7 +7,7 @@ import {
   type BotGroupMessage,
   type BotGroupTurn
 } from '../../shared/bots/bot-group'
-import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import type { BotGroupTurnStretch } from '../../shared/bots/bot-group-turn-takeovers'
 import type { AgentTurnOutcome } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
 import { isQuietBotResult, stripQuietBotMarker } from '../../shared/bot-quiet-result'
 import { botChatReads } from './bot-chat-reads'
@@ -29,15 +29,15 @@ export async function completedGroupReplies(
   )
   const reads = botChatReads(groups.runtime)
   const takesOver = room ? botGroupRoomTakesOver(groups, room) : undefined
-  const read = new Map<string, AgentJournalRenderItem[]>()
+  const read = new Map<string, BotGroupTurnStretch>()
   for (const [sessionId, sessionTurns] of unsaved) {
-    for (const [operationId, items] of await reads.turnItems(
+    for (const [operationId, stretch] of await reads.turnItems(
       sessionId,
       sessionTurns,
       undefined,
       takesOver
     )) {
-      read.set(operationId, items)
+      read.set(operationId, stretch)
     }
   }
   // Each message as it stands now: the reads above may have let an answer, error or reply land on it.
@@ -52,7 +52,7 @@ export async function completedGroupReplies(
   for (const turn of turns) {
     const rawReply =
       turn.reply === undefined
-        ? botGroupCompletedText(turn.frozenItems ?? read.get(turn.operationId) ?? [])
+        ? botGroupCompletedText(turn.frozenItems ?? read.get(turn.operationId)?.items ?? [])
         : turn.reply
     const reply = rawReply && isQuietBotResult(rawReply) ? null : rawReply
     if (reply) {
@@ -71,13 +71,17 @@ export async function completedGroupReplies(
   // for a turn that ended without one (stopped, failed). Saved on the message as it stands now.
   const settled = new Map<
     string,
-    { reply: string | null; outcome?: AgentTurnOutcome; durationMs?: number }
+    { reply: string | null; outcome?: AgentTurnOutcome; durationMs?: number; continuedBy?: string }
   >()
-  for (const [operationId, items] of read) {
+  for (const [operationId, { items, continuedBy }] of read) {
     const row = items.find((item) => item.body.kind === 'turn' && item.body.state !== 'running')
     if (replies.has(operationId) || row) {
       const end = row?.body.kind === 'turn' ? botGroupTurnEndFields(row.body) : {}
-      settled.set(operationId, { reply: replies.get(operationId) ?? null, ...end })
+      settled.set(operationId, {
+        reply: replies.get(operationId) ?? null,
+        ...(continuedBy ? { continuedBy } : {}),
+        ...end
+      })
     }
   }
   const found = (turn: BotGroupTurn) => turn.reply === undefined && settled.has(turn.operationId)

@@ -10,7 +10,8 @@ import {
   rowsOfTurn,
   takeoverStretch,
   turnTakeovers,
-  type BotGroupTakesOver
+  type BotGroupTakesOver,
+  type BotGroupTurnStretch
 } from './bot-group-turn-takeovers'
 
 export { botGroupSendOperation, type BotGroupTakesOver } from './bot-group-turn-takeovers'
@@ -100,15 +101,20 @@ function buildBotGroupJournalIndex(
     return { submission, prompt, turnId }
   }
   const takeoversOf = indexTurnTakeovers(snapshot, turnAnchors, takesOver)
-  const itemsForOperation = (
+  const readTurn = (
     operationId: string,
     workerDispatchIds: readonly string[] = []
-  ): AgentJournalRenderItem[] => {
+  ): BotGroupTurnStretch => {
     const { submission, turnId } = readOperation(operationId)
-    const withWorkers = (rows: AgentJournalRenderItem[]) => [
-      ...rows,
-      ...workerDispatchIds.flatMap((id) => workers.get(id) ?? [])
-    ]
+    const withWorkers = (stretch: BotGroupTurnStretch) => {
+      if (!workerDispatchIds.length) {
+        return stretch
+      }
+      return {
+        ...stretch,
+        items: [...stretch.items, ...workerDispatchIds.flatMap((id) => workers.get(id) ?? [])]
+      }
+    }
     if (submission?.dispatchState === 'accepted' && submission.answeredInTurn?.via === 'steer') {
       const steered = submission.answeredInTurn.turnItemId
       const rows = byTurn.get(steered) ?? []
@@ -117,17 +123,19 @@ function buildBotGroupJournalIndex(
         return withWorkers(takeoverStretch(rows, steered, takeovers, operationId))
       }
       const turn = items.get(steered)
-      return turn ? [turn] : []
+      return { items: turn ? [turn] : [] }
     }
     if (!turnId) {
-      return []
+      return { items: [] }
     }
     const rows = byTurn.get(turnId) ?? []
     const takeovers = takeoversOf(turnId, rows)
-    return withWorkers(takeovers.length ? takeoverStretch(rows, turnId, takeovers, null) : rows)
+    return withWorkers(
+      takeovers.length ? takeoverStretch(rows, turnId, takeovers, null) : { items: rows }
+    )
   }
   return {
-    itemsForOperation,
+    readTurn,
     readOperation,
     hasTurnRecord: (id: string) =>
       scopedTurnRecords?.has(id) === true || isTurnRecord(items.get(id)),
@@ -141,10 +149,7 @@ function isTurnRecord(item: AgentJournalRenderItem | undefined): boolean {
   )
 }
 
-export type BotGroupJournalLookup = Omit<
-  ReturnType<typeof buildBotGroupJournalIndex>,
-  'itemsForOperation'
->
+export type BotGroupJournalLookup = Omit<ReturnType<typeof buildBotGroupJournalIndex>, 'readTurn'>
 
 /** Native chat's own turn attribution, read per group operation: the operation's turn rows plus
  *  the workers it started. */
@@ -153,8 +158,17 @@ export function indexBotGroupJournal(
   turnAnchors?: ReadonlyMap<string, string>,
   takesOver?: BotGroupTakesOver
 ) {
-  return buildBotGroupJournalIndex(snapshot, turnAnchors, indexedSubmissionOf, takesOver)
-    .itemsForOperation
+  const { readTurn } = buildBotGroupJournalIndex(
+    snapshot,
+    turnAnchors,
+    indexedSubmissionOf,
+    takesOver
+  )
+  return (id: string, workers?: readonly string[]) => readTurn(id, workers).items
+}
+
+export function indexBotGroupTurnStretches(snapshot: GroupJournal, takesOver?: BotGroupTakesOver) {
+  return buildBotGroupJournalIndex(snapshot, undefined, indexedSubmissionOf, takesOver).readTurn
 }
 
 function turnSubmission(
@@ -173,15 +187,6 @@ function turnSubmission(
   )
 }
 
-function botGroupTurnOpener(
-  snapshot: GroupJournal,
-  turnItemId: string,
-  anchors: ReadonlyMap<string, string>
-): string | null {
-  const submission = turnSubmission(snapshot, turnItemId, anchors)
-  return submission ? botGroupSendOperation(submission) : null
-}
-
 /** The group operation whose message opened this turn, if one did; with `takesOver`, the newest
  *  person post steered into it, whose reply the turn's end is. */
 export function botGroupTurnOperation(
@@ -190,9 +195,12 @@ export function botGroupTurnOperation(
   anchors = structuredAgentTurnAnchors(snapshot.items, snapshot.submissions),
   takesOver?: BotGroupTakesOver
 ): string | null {
-  const opener = botGroupTurnOpener(snapshot, turnItemId, anchors)
+  const opener = turnSubmission(snapshot, turnItemId, anchors)
+  if (!opener) {
+    return null
+  }
   if (!takesOver) {
-    return opener
+    return botGroupSendOperation(opener)
   }
   const takeovers = turnTakeovers(
     snapshot,
@@ -201,7 +209,7 @@ export function botGroupTurnOperation(
     opener,
     takesOver
   )
-  return takeovers.at(-1)?.operationId ?? opener
+  return takeovers.at(-1)?.operationId ?? botGroupSendOperation(opener)
 }
 
 /** With `takesOver`: the posts this turn answered before its newest person post took it over. */
@@ -211,7 +219,7 @@ export function botGroupTurnContinued(
   takesOver: BotGroupTakesOver
 ): string[] {
   const anchors = structuredAgentTurnAnchors(snapshot.items, snapshot.submissions)
-  const opener = botGroupTurnOpener(snapshot, turnItemId, anchors)
+  const opener = turnSubmission(snapshot, turnItemId, anchors)
   const takeovers = turnTakeovers(
     snapshot,
     turnItemId,
@@ -219,8 +227,8 @@ export function botGroupTurnContinued(
     opener,
     takesOver
   )
-  return opener !== null && takeovers.length
-    ? [opener, ...takeovers.slice(0, -1).map((taken) => taken.operationId)]
+  return opener && takeovers.length
+    ? [botGroupSendOperation(opener), ...takeovers.slice(0, -1).map((taken) => taken.operationId)]
     : []
 }
 
@@ -275,14 +283,14 @@ export function createBotGroupJournalIndexer() {
         retained.delete(id)
       }
     }
-    const { itemsForOperation: read, ...lookup } = buildBotGroupJournalIndex(
+    const { readTurn, ...lookup } = buildBotGroupJournalIndex(
       snapshot,
       turnAnchors,
       indexedSubmissionOf,
       takesOver
     )
     const itemsForOperation = (operationId: string, workers: readonly string[] = []) => {
-      const next = read(operationId, workers)
+      const next = readTurn(operationId, workers).items
       const previous = retained.get(operationId)
       if (
         previous?.length === next.length &&
@@ -304,10 +312,8 @@ export function botGroupTurnItems(
   workerDispatchIds: readonly string[] = [],
   takesOver?: BotGroupTakesOver
 ): AgentJournalRenderItem[] {
-  return buildBotGroupJournalIndex(
-    snapshot,
-    undefined,
-    latestSubmissionOf,
-    takesOver
-  ).itemsForOperation(operationId, workerDispatchIds)
+  return buildBotGroupJournalIndex(snapshot, undefined, latestSubmissionOf, takesOver).readTurn(
+    operationId,
+    workerDispatchIds
+  ).items
 }

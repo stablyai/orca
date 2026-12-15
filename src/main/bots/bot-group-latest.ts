@@ -218,14 +218,7 @@ async function settleReply(
   let changed = false
   groups.store.transaction(() => {
     changed =
-      settleContinuedGroupTurns(
-        groups,
-        snapshot,
-        ended.itemId,
-        sessionId,
-        takesOver,
-        operationId
-      ) || changed
+      settleContinuedGroupTurns(groups, snapshot, ended.itemId, sessionId, takesOver) || changed
     const source = groups.store.operationMessage(operationId)
     const currentTurn = source?.turns.find((candidate) => candidate.operationId === operationId)
     if (!source || !currentTurn) {

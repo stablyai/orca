@@ -99,6 +99,17 @@ it("gives a person's steered post the turn's reply from its own row on", () => {
   expect(botGroupTurnContinued(snapshot, turnItemId, onlySteer)).toEqual([])
 })
 
+it('does not move earlier work to a missing steer row through a reused provider id', () => {
+  const { turnItemId, opener, steer, snapshot } = steeredTurn()
+  const partial = {
+    items: snapshot.items.filter((row) => row !== steer),
+    submissions: snapshot.submissions.map((send) => ({ ...send, providerItemId: opener.itemId }))
+  }
+  const read = indexBotGroupJournal(partial, undefined, () => true)
+  expect(read('open')).toEqual(partial.items)
+  expect(botGroupTurnOperation(partial, turnItemId, undefined, () => true)).toBe('open')
+})
+
 it('reads a turn the agent woke itself in back to the newest turn a message opened', () => {
   const chain = botGroupTurnChain(['room', null, null])
   expect(botGroupTurnOperation(chain, 'turn-2')).toBeNull()
