@@ -32,7 +32,7 @@ export async function postLarkPromptCard(
       'interactive',
       buildNoteCard('Needs attention in Orca.'),
       { replyInThreadDisabled }
-    ).catch(() => undefined)
+    )
     return null
   }
   const rawTitle =
@@ -73,7 +73,7 @@ export async function postLarkPromptCard(
       'text',
       { text: fallbackText },
       { replyInThreadDisabled }
-    ).catch(() => undefined)
+    )
     return null
   }
   return sent.messageId
@@ -162,9 +162,10 @@ export function handleLarkPromptSeamEvent(input: {
       const target =
         input.activeTarget ??
         resolveLarkDeliveryTarget(input.stateStore, input.getBotNameForApp, appId, externalId)
-      return target
-        ? postLarkPromptCard(client, target, externalId, prompt, input.replyInThreadDisabled)
-        : null
+      if (!target) {
+        throw new Error('no Lark conversation to post the prompt to')
+      }
+      return postLarkPromptCard(client, target, externalId, prompt, input.replyInThreadDisabled)
     },
     retire: (cards, why) => retireLarkPrompts(client, cards, why)
   })

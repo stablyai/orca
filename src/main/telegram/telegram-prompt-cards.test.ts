@@ -177,6 +177,12 @@ it('closes Telegram prompt cards when answered elsewhere, superseded, or their t
   h.emit(DM, { kind: 'turn-started', at: 200 })
   h.emit(DM, { kind: 'turn-ended', turnId: 100, stopReason: 'success', at: 210 })
   await vi.waitFor(() => expect(h.sent('second summary')).toHaveLength(1))
+  // Once posted, a tap still reaches Orca, so the old end left the card open.
+  h.setNextAnswer({ outcome: 'refused', reason: 'agent_not_reachable' })
+  await vi.waitFor(async () => {
+    await h.tap('second summary')
+    expect(h.answer).toHaveBeenCalledTimes(1)
+  })
   expect(h.edits('second summary')).toEqual([])
   h.emit(DM, { kind: 'turn-ended', turnId: 200, stopReason: 'success', at: 220 })
   await vi.waitFor(() =>
@@ -262,4 +268,25 @@ it('posts a Telegram card again when its first post failed', async () => {
   await vi.waitFor(() => expect(h.edits('retry summary')).toHaveLength(1))
   expect(h.sent('retry summary')).toHaveLength(2)
   warn.mockRestore()
+})
+
+it('keeps a closed Telegram card within one message when its question fills one', async () => {
+  const h = await createHarness()
+  const question = 'q'.repeat(4096)
+  h.emit(DM, {
+    kind: 'prompt',
+    prompt: {
+      promptId: 'p-long',
+      kind: 'question',
+      question,
+      options: [{ id: '1', label: 'One' }],
+      raisedBy: 'conversation'
+    }
+  })
+  await vi.waitFor(() => expect(h.sent(question)).toHaveLength(1))
+  h.emit(DM, { kind: 'turn-ended', turnId: null, stopReason: 'success', at: 300 })
+  await vi.waitFor(() => expect(h.edits('This prompt is no longer pending.')).toHaveLength(1))
+  const [closed] = h.edits('This prompt is no longer pending.')
+  expect(closed).toHaveLength(4096)
+  expect(closed!.endsWith('q\n\nThis prompt is no longer pending.')).toBe(true)
 })

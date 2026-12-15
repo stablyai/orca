@@ -518,4 +518,36 @@ describe('Lark prompt lifecycle', () => {
     })
     expect(answer).toHaveBeenCalledTimes(1)
   })
+  it('posts a Lark card again when both the card and its text fallback failed', async () => {
+    const { server, fake } = await createHarness()
+    const externalId = larkConversationExternalId(APP_SCOUT, 'oc_dm_retry')
+    const event = {
+      kind: 'prompt' as const,
+      conversation: { source: 'lark' as const, externalId },
+      worktreeId: 'folder:scout',
+      paneKey: 'pane:dm',
+      prompt: {
+        promptId: 'prompt_retry',
+        kind: 'approval' as const,
+        tool: 'Retry',
+        summary: 'run it',
+        options: [{ id: 'allow', label: 'Allow' }],
+        raisedBy: 'conversation' as const
+      }
+    }
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const send = vi
+      .spyOn(LarkRestClient.prototype, 'sendMessage')
+      .mockRejectedValueOnce(new Error('rate limited'))
+      .mockRejectedValueOnce(new Error('rate limited'))
+    fake.emit(event)
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2))
+    await vi.waitFor(() => expect(console.warn).toHaveBeenCalledTimes(2))
+    fake.emit(event)
+    await vi.waitFor(() =>
+      expect(
+        server.ops.filter((op) => op.kind === 'send' && op.content?.includes('Approve Retry'))
+      ).toHaveLength(1)
+    )
+  })
 })

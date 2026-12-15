@@ -179,7 +179,7 @@ export async function resolveTelegramCallback(params: {
   }
   prompts.drop(pending)
   const verb = pending.isApproval ? opt.label : `Selected: ${opt.label}`
-  const text = `${escapeTelegramHtml(pending.promptText)}\n\n✓ ${escapeTelegramHtml(verb)} by ${escapeTelegramHtml(cb.senderName)}`
+  const text = promptWithStatus(pending.promptText, `✓ ${verb} by ${cb.senderName}`)
   await client
     .editMessageText({
       chatId: pending.chatId,
@@ -188,6 +188,12 @@ export async function resolveTelegramCallback(params: {
       parseMode: 'HTML'
     })
     .catch(() => undefined)
+}
+
+/** A prompt card's text plus a status line, clipped so the edit still fits one message. */
+function promptWithStatus(promptText: string, status: string): string {
+  const room = Math.max(0, TELEGRAM_MAX_MESSAGE_CHARS - status.length - 2)
+  return `${escapeTelegramHtml(sliceAtCodeUnitLimit(promptText, room))}\n\n${escapeTelegramHtml(status)}`
 }
 
 /** Prompts answered in Orca, superseded, or whose turn ended lose their buttons and say so. */
@@ -209,7 +215,7 @@ export async function retireTelegramPrompts(
       .editMessageText({
         chatId: entry.chatId,
         messageId: entry.messageId,
-        text: `${escapeTelegramHtml(entry.promptText)}\n\n${escapeTelegramHtml(how)}`,
+        text: promptWithStatus(entry.promptText, how),
         parseMode: 'HTML'
       })
       .catch(() => undefined)
