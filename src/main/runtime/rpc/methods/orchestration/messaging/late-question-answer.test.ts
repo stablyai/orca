@@ -1,0 +1,89 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import { getFollowUpDispatch } from '../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
+import { createWorkerReleaseFixture } from '../worker/release/worker-release.test-fixture'
+
+afterEach(() => vi.restoreAllMocks())
+
+const ANSWER = 'Use the staging bucket.'
+
+async function askingWorker() {
+  const fixture = createWorkerReleaseFixture()
+  const { taskId, dispatchId } = await fixture.startWorker()
+  const asked = await fixture.call('orchestration.ask', {
+    from: 'term_worker',
+    question: 'Which bucket?',
+    wait: false
+  })
+  const questionId =
+    asked && typeof asked === 'object' && 'messageId' in asked ? String(asked.messageId) : ''
+  return {
+    ...fixture,
+    dispatchId,
+    answer: () =>
+      fixture.call('orchestration.reply', { from: 'term_coord', id: questionId, body: ANSWER }),
+    finish: (outcome: 'succeeded' | 'failed' = 'succeeded') =>
+      fixture.call('orchestration.send', {
+        from: 'term_worker',
+        subject: 'Completed',
+        type: 'worker_done',
+        payload: JSON.stringify({ taskId, dispatchId, outcome })
+      })
+  }
+}
+
+it.each(['after', 'before'] as const)(
+  'continues a finished terminal worker with the answer to its question replied %s its report',
+  async (reply) => {
+    const { db, dispatchId, answer, finish } = await askingWorker()
+    try {
+      if (reply === 'before') {
+        await answer()
+        await finish()
+      } else {
+        await finish()
+        await answer()
+      }
+
+      await vi.waitFor(() => expect(getFollowUpDispatch(db, dispatchId)).toBeDefined())
+      const followUp = getFollowUpDispatch(db, dispatchId)
+      expect(
+        followUp && db.getAllMessages(`dispatch:${followUp.id}`).map(({ body }) => body)
+      ).toContain(ANSWER)
+
+      // The same reply again is that answer, not new mail that marks the worker for another follow-up.
+      await vi.waitFor(() =>
+        expect(db.getDispatchContextById(dispatchId)?.follow_up_mail_at).toBeNull()
+      )
+      await answer()
+      expect(db.getDispatchContextById(dispatchId)?.follow_up_mail_at).toBeNull()
+      expect(
+        db.db.prepare('SELECT COUNT(*) AS n FROM messages WHERE body = ?').get(ANSWER)
+      ).toEqual({ n: 1 })
+    } finally {
+      db.close()
+    }
+  }
+)
+
+it.each([
+  ['a failed report', 'failed'],
+  ['its Dispatch completed over the worker', 'completed'],
+  ['no worker row', 'workerless']
+] as const)('still refuses the answer to a question closed by %s', async (_, closure) => {
+  const { db, dispatchId, answer, finish } = await askingWorker()
+  try {
+    if (closure === 'failed') {
+      await finish('failed')
+    } else if (closure === 'completed') {
+      db.completeDispatch(dispatchId)
+    } else {
+      await finish()
+      db.db.prepare('DELETE FROM worker_dispatches WHERE dispatch_id = ?').run(dispatchId)
+    }
+
+    await expect(answer()).rejects.toMatchObject({ code: 'dispatch_inactive' })
+    expect(getFollowUpDispatch(db, dispatchId)).toBeUndefined()
+  } finally {
+    db.close()
+  }
+})

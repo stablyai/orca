@@ -1,4 +1,3 @@
-import { parseOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import {
@@ -10,14 +9,8 @@ import {
   receivesMailWhole
 } from '../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import { FOLLOW_UP_MESSAGE_TYPES } from '../../../../orchestration/db/dispatch-context/worker-follow-up-plan'
-import {
-  peerCoordinatorAddress,
-  peerCoordinatorCaller,
-  type OrchestrationEntryCaller
-} from '../../../../orchestration/addressing/orchestration-caller-identity'
-import { resolveOrcaSessionParty } from '../../../../orchestration/addressing/orchestration-party'
-import { readStructuredAgentSessionRecord } from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import { createHash } from 'node:crypto'
+import { followUpSender } from './follow-up-sender'
 import { escalateWorkerFailure } from '../../../../orchestration/workers/reports/worker-failure-escalation'
 import { bounceStoppedWorkerUnreadMail } from '../../../../orchestration/workers/reports/unread-worker-mail-bounce'
 import { armRestoredHeldDispatchMail } from './send-delivery-hold'
@@ -116,13 +109,14 @@ async function continueUnreadMail(
   let outcome: WorkerFollowUpOutcome | undefined
   try {
     plan = planWorkerFollowUp(db, dispatchId, first.type)
+    const sender = followUpSender(db, first)
     outcome =
       plan?.kind === 'start'
         ? await startWorkerFollowUp({
-            ctx: { runtime, orchestrationCaller: senderCaller(db, first) },
+            ctx: { runtime, orchestrationCaller: sender.caller },
             db,
             plan,
-            from: first.from_handle,
+            from: sender.from,
             message: receivesMailWhole(plan.latest.assignee_handle)
               ? CHAT_FOLLOW_UP_TASK
               : FOLLOW_UP_TASK,
@@ -313,25 +307,4 @@ export function continueAllUnreadWorkerMail(
     // A database closed before this ran (shutdown, tests) has nothing left to continue.
     console.warn('[orchestration] restored worker mail was not scanned', error)
   }
-}
-
-/** The sender continues as itself: a session as its session, a paired Orca as the coordinator of its Run. */
-function senderCaller(
-  db: OrchestrationDb,
-  message: { from_handle: string; run_id: string }
-): OrchestrationEntryCaller | undefined {
-  const peerRun = db.getPeerRun(message.run_id)
-  if (peerRun && message.from_handle === peerCoordinatorAddress(peerRun.conversation_id)) {
-    return peerCoordinatorCaller(peerRun)
-  }
-  const from = message.from_handle
-  const sessionId = parseOrcaSessionAddress(from)
-  const record = sessionId ? readStructuredAgentSessionRecord(sessionId) : null
-  return sessionId && record
-    ? {
-        ...resolveOrcaSessionParty(sessionId, db),
-        sessionId,
-        workspaceId: record.location.workspaceId
-      }
-    : undefined
 }

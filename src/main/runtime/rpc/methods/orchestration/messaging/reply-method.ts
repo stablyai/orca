@@ -44,6 +44,7 @@ import {
   refuseLegacyAttachedRecipient
 } from './legacy-attachment-recipient-refusal'
 import { supersededReplyWarning } from './superseded-reply-warning'
+import { continueUnreadWorkerMail } from './settled-worker-follow-through'
 
 export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
   name: 'orchestration.reply',
@@ -137,9 +138,12 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
           { kind: 'federation', runId: run.id }
         )
       }
-      return recordReceiptBeforeNudge(recordMutationReceipt, receipt, () =>
+      return recordReceiptBeforeNudge(recordMutationReceipt, receipt, () => {
         deliverQuestionAnswer(runtime, question)
-      )
+        if (answered.continuesWorker) {
+          continueUnreadWorkerMail(runtime, db, question.dispatch_id)
+        }
+      })
     }
 
     const peerRoute = db.getPeerMailMessage(original.id)
