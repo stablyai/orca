@@ -220,9 +220,16 @@ export async function resolvePackageSiblingDefinitions(params: {
       ? candidates
           .filter(({ relativePath: path }) => {
             const stem = path.slice(path.lastIndexOf('/') + 1, path.lastIndexOf('.'))
-            return family === 'java'
-              ? stem === symbolName
-              : stem.length > 0 && symbolName.toLowerCase().includes(stem.toLowerCase())
+            if (family === 'java') {
+              return stem === symbolName
+            }
+            const stemCompact = stem.toLowerCase().replace(/[-_]/g, '')
+            return (
+              stem.length > 0 &&
+              (symbolName.toLowerCase().includes(stem.toLowerCase()) ||
+                (stemCompact.length > 0 &&
+                  stemCompact === symbolName.toLowerCase().replace(/[-_]/g, '')))
+            )
           })
           .slice(0, 1)
       : candidates
