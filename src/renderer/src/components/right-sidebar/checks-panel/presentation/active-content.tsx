@@ -114,6 +114,7 @@ export function ChecksPanelActiveContent({
     claimedCommentResolutionRef,
     commentResolutionLaunchAcceptedRef,
     comments,
+    commentsLoaded,
     commentsDisabledReason,
     commentsLoading,
     commentsSelectionClearRequest,
@@ -301,6 +302,7 @@ export function ChecksPanelActiveContent({
         comments={comments}
         commentsError={manualRefreshError ? null : commentsError}
         commentsLoading={commentsLoading}
+        commentsRead={commentsLoaded}
         loadingSkeleton={coldComments}
         commentsDisabled={!canTargetPRComments}
         commentsDisabledReason={commentsDisabledReason}

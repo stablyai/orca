@@ -35500,7 +35500,7 @@
     "eventChecksRunning_one": "CI running {{count}} check",
     "eventChecksRunning_other": "CI running {{count}} checks",
     "eventQueued": "Added to merge queue",
-    "eventMergedInto": "merged into",
+    "eventMergedInto": "Merged into",
     "eventOpenedBy": "Opened by",
     "eventOpened": "Opened",
     "noAgentActivity": "No agent activity yet.",

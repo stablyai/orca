@@ -81,27 +81,37 @@ function buildFeed(
   const unresolved = groups.filter((g) => !isResolvedPRCommentGroup(g)).length
   const threads: Entry[] = groups.map((group) => {
     const list = groupComments(group)
-    const time = ms((list.at(-1) ?? list[0])?.createdAt, 0)
+    const time = Math.max(0, ...list.map((c) => ms(c.createdAt, 0)))
     const agent = list.some((c) => isBotPRComment(c, bots))
     return { type: 'thread', key: `t:${getPRCommentGroupId(group)}`, t: time, agent, group }
   })
+  const cmp = (a: Entry, b: Entry) => b.t - a.t || a.key.localeCompare(b.key)
   if (filter === 'comments') {
-    return { entries: [...threads].sort((a, b) => b.t - a.t), unresolved }
+    return { entries: [...threads].sort(cmp), unresolved }
   }
   const evs: Ev[] = []
-  const now = ms(review.updatedAt, Date.now())
+  const baseT = ms(review.updatedAt, 0)
   const add = (key: string, ic: IconKey, time: number, txt: string, x?: Partial<Ev>) =>
-    evs.push({ type: 'event', key, ic, t: time, txt, agent: false, at: review.updatedAt, ...x })
+    evs.push({ type: 'event', key, ic, t: time, txt, agent: false, ...x })
   const item = details?.item
   const author = item?.author ?? null
   const base = item?.baseRefName ?? pr?.baseRefName ?? review.baseRefName ?? null
   if (review.state === 'merged') {
-    const txt = t('pullRequestSidebar.eventMergedInto', 'merged into')
-    add('e:m', 'merged', now + 30, txt, { actor: author, code: base })
+    add(
+      'e:m',
+      'merged',
+      Number.MAX_SAFE_INTEGER,
+      t('pullRequestSidebar.eventMergedInto', 'Merged into'),
+      { code: base }
+    )
   } else if (pr?.autoMergeEnabled && pr?.mergeQueueRequired) {
-    add('e:q', 'run', now + 25, t('pullRequestSidebar.eventQueued', 'Added to merge queue'), {
-      agent: true
-    })
+    add(
+      'e:q',
+      'run',
+      Number.MAX_SAFE_INTEGER - 1,
+      t('pullRequestSidebar.eventQueued', 'Added to merge queue'),
+      { agent: true }
+    )
   }
   const sum = summarizeProviderChecks(checks)
   const bad = checks.find(isFail) ?? (pipe && isFail(pipe) ? pipe : null)
@@ -110,23 +120,23 @@ function buildFeed(
   const failed = sum.failed - (sum.cancelled ?? 0) || (bad ? 1 : 0)
   const pending = sum.pending || (run ? 1 : 0)
   if (failed > 0) {
-    const at = bad?.completedAt ?? review.updatedAt
+    const at = bad?.completedAt ?? null
     const txt =
       failed === 1 && bad
         ? t('pullRequestSidebar.eventFailed', 'failed')
         : t('sidebar.windowMarker.aggregateFailed', '{{count}} failed', { count: failed })
-    add('e:f', 'bad', ms(at, now + 20), txt, {
+    add('e:f', 'bad', ms(at, baseT + 2), txt, {
       actor: failed === 1 ? bad?.name : null,
       at,
       agent: true
     })
   } else if (pending > 0) {
-    const at = run?.startedAt ?? review.updatedAt
+    const at = run?.startedAt ?? null
     const txt = t('pullRequestSidebar.eventChecksRunning', 'CI running {{count}} checks', {
       count: pending,
       defaultValue_one: 'CI running {{count}} check'
     })
-    add('e:r', 'run', ms(at, now + 20), txt, { at, agent: true })
+    add('e:r', 'run', ms(at, baseT + 2), txt, { at, agent: true })
   }
   const revs = (item?.latestReviews ?? []).filter(
     (r) => r.state === 'APPROVED' || r.state === 'CHANGES_REQUESTED'
@@ -146,19 +156,23 @@ function buildFeed(
       : ok
         ? t('components.native-chat.notices.autoReviewApproved', 'Approved')
         : t('auto.components.github.pr.merge.state.c606463dc2', 'Changes requested')
-    add(`e:r:${actor ?? 'd'}:${st}`, ok ? 'ok' : 'bad', now + 10, txt, { actor })
+    add(`e:r:${actor ?? 'd'}:${st}`, ok ? 'ok' : 'bad', baseT + 1, txt, { actor })
   }
-  const at = item?.createdAt ?? review.updatedAt
+  const createdAt = item?.createdAt ?? null
   const pre = author ? t('pullRequestSidebar.eventOpenedBy', 'Opened by') : undefined
   const openTxt = author ? '' : t('pullRequestSidebar.eventOpened', 'Opened')
-  add('e:open', 'pr', ms(at, 0) - 1000, openTxt, { pre, actor: author, at })
+  add('e:open', 'pr', createdAt ? ms(createdAt, 0) - 1000 : Number.NEGATIVE_INFINITY, openTxt, {
+    pre,
+    actor: author,
+    at: createdAt
+  })
   const all: Entry[] = [...evs, ...threads]
   const out = filter === 'agents' ? all.filter((e) => e.agent) : all
-  return { entries: out.sort((a, b) => b.t - a.t), unresolved }
+  return { entries: out.sort(cmp), unresolved }
 }
 
 export function PullRequestActivitySection(
-  p: PRCommentsListProps & FeedInput & { loadingSkeleton: boolean }
+  p: PRCommentsListProps & FeedInput & { loadingSkeleton: boolean; commentsRead?: boolean }
 ): React.JSX.Element {
   const t = useTranslate()
   const { review, pr, details, checks, gitLabPipelineCheck, comments } = p
@@ -190,10 +204,11 @@ export function PullRequestActivitySection(
       buildFeed({ review, pr, details, checks, gitLabPipelineCheck }, comments, bots, filter, t),
     [review, pr, details, checks, gitLabPipelineCheck, comments, bots, filter, t]
   )
+  const isMac = navigator.userAgent.includes('Mac')
   const ready =
     getCommentBodySubmitState(body).status === 'ready' && !imgPend.pending && !busy && !disabled
   const submit = () => {
-    if (!ready || !onAddComment) {
+    if (!ready || imgPend.pendingRef.current || !onAddComment) {
       return
     }
     setBusy(true)
@@ -211,7 +226,7 @@ export function PullRequestActivitySection(
       .finally(() => setBusy(false))
   }
   const onKey = (e: React.KeyboardEvent) => {
-    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !isImeCompositionKeyDown(e)) {
+    if ((isMac ? e.metaKey : e.ctrlKey) && e.key === 'Enter' && !isImeCompositionKeyDown(e)) {
       e.preventDefault()
       submit()
     }
@@ -243,23 +258,25 @@ export function PullRequestActivitySection(
   const qTip = p.resolveCommentsWithAIDisabled ? p.resolveCommentsWithAIDisabledReason : undefined
   const sendCls = `${IBTN} rounded-md ${ready ? 'bg-primary text-primary-foreground hover:opacity-90' : 'bg-secondary text-muted-foreground/60'}`
   const pickFile = () => fileRef.current?.click()
+  const hideEmpty =
+    Boolean(p.commentsError && comments.length === 0) ||
+    (filter === 'comments' && p.commentsRead === false)
   return (
-    <div className="flex flex-col gap-2.5 border-t border-border px-4 pb-4 pt-3">
+    <div className="flex min-w-0 flex-col gap-2.5 border-t border-border px-4 pb-4 pt-3">
       <div className="flex min-h-6 items-center gap-2">
         <span className="text-xs font-medium text-muted-foreground">
           {t('auto.components.GitHubItemDialog.timeline.activity', 'Activity')}
         </span>
         <div
           className="ml-auto inline-flex items-center gap-0.5"
-          role="tablist"
+          role="group"
           aria-label={t('pullRequestSidebar.activityFilter', 'Activity filter')}
         >
           {tabs.map(([id, lbl]) => (
             <button
               key={id}
               type="button"
-              role="tab"
-              aria-selected={filter === id}
+              aria-pressed={filter === id}
               onClick={() => setFilter(id)}
               className={cn(TAB, filter === id && 'bg-secondary text-foreground')}
             >
@@ -275,30 +292,33 @@ export function PullRequestActivitySection(
       </div>
       {sel.selectedGroups.length > 0 && onQueueAi && (
         <div className="flex items-center gap-1.5">
-          <Button
-            type="button"
-            size="xs"
-            disabled={qDis}
-            title={qTip}
-            onClick={() => onQueueAi(sel.selectedGroups)}
-          >
-            <Sparkles className="size-3" />
-            {t('pullRequestSidebar.sendQueuedToAgent', 'Send {{count}} queued to agent', {
-              count: sel.selectedGroups.length
-            })}
-          </Button>
+          <span title={qTip}>
+            <Button
+              type="button"
+              size="xs"
+              disabled={qDis}
+              onClick={() => onQueueAi(sel.selectedGroups)}
+            >
+              <Sparkles className="size-3" />
+              {t('pullRequestSidebar.sendQueuedToAgent', 'Send {{count}} queued to agent', {
+                count: sel.selectedGroups.length
+              })}
+            </Button>
+          </span>
           <Button type="button" variant="ghost" size="xs" onClick={sel.clearSelection}>
             {t('browser.googleCookieClear.clear', 'Clear')}
           </Button>
         </div>
       )}
       {p.commentsError && comments.length === 0 && (
-        <div className="text-xs text-destructive">{p.commentsError}</div>
+        <div role="alert" className="text-xs break-words text-destructive">
+          {p.commentsError}
+        </div>
       )}
       {p.loadingSkeleton ? (
         <div className="h-9 animate-pulse rounded bg-muted/40" />
       ) : entries.length > 0 ? (
-        <div className="flex flex-col gap-2.5">
+        <div className="flex min-w-0 flex-col gap-2.5">
           {entries.map((e) =>
             e.type === 'event' ? (
               <ActivityEventRow key={e.key} e={e} now={now} />
@@ -315,7 +335,7 @@ export function PullRequestActivitySection(
             )
           )}
         </div>
-      ) : (
+      ) : hideEmpty ? null : (
         <div className="py-1 text-xs text-muted-foreground/75">{emptyTxt}</div>
       )}
       {onAddComment && (
