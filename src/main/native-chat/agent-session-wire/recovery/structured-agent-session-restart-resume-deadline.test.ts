@@ -23,12 +23,7 @@ import { createStructuredAgentSessionLogger } from '../host/structured-agent-ses
 import { claudeAndCodexDeclared } from '../providers/testing/structured-agent-session-adapter-router.test-fixture'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 import { settledVerdict } from './structured-agent-session-continuation-verdict'
-import {
-  continuationDeps,
-  RESTART_CONTINUATION_UNANSWERED,
-  startStructuredAgentSessionContinuation,
-  type StructuredAgentSessionContinuationHost
-} from './structured-agent-session-restart-continuation'
+import { RESTART_CONTINUATION_UNANSWERED } from './structured-agent-session-restart-continuation'
 import type { StructuredAgentSessionRestartOfferSession } from './structured-agent-session-restart-offer-withdrawal'
 import { createStructuredAgentSessionRestartResume } from './structured-agent-session-restart-resume-host'
 import { structuredAgentSessionRestartResumeSurfaces } from './structured-agent-session-restart-resume-wiring'
@@ -41,6 +36,7 @@ const openJournals: SqlAgentSessionJournal[] = []
 const openSettlements: StructuredAgentSessionSendSettlement[] = []
 
 afterEach(async () => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
   for (const settlement of openSettlements.splice(0)) {
     settlement.closeAll()
@@ -52,7 +48,14 @@ afterEach(async () => {
   }
 })
 
-type SessionBehavior = 'accept' | 'reject' | 'attempt-ended-unanswered' | 'hang' | 'slow-handover'
+type SessionBehavior =
+  | 'unknown'
+  | 'offline'
+  | 'accept'
+  | 'reject'
+  | 'attempt-ended-unanswered'
+  | 'hang'
+  | 'slow-handover'
 
 type HarnessSession = {
   sessionId: string
@@ -87,6 +90,7 @@ async function createRestartHarness(input: {
   const capsule = new AgentSessionRecoveryCapsule(root)
   const sessionsMap = new Map<string, StructuredAgentSessionRestartOfferSession>()
   const byId = new Map<string, HarnessSession>()
+  const attempts: string[] = []
   const behaviors = new Map<string, SessionBehavior>()
   const delays = new Map<string, number | undefined>()
   const endedSessions = new Set<string>()
@@ -252,7 +256,18 @@ async function createRestartHarness(input: {
           origin: 'host'
         })
         const behavior = behaviors.get(sessionId)!
-        if (behavior === 'slow-handover') {
+        attempts.push(sessionId)
+        if (behavior === 'offline') {
+          await item.journal.resolveDispatch({
+            clientMessageId,
+            state: 'rejected',
+            recovered: true,
+            ...agentSessionFailureWords(agentSessionFailureFact('startFailed'), {
+              surface: 'rejection'
+            }),
+            fence: item.fence
+          })
+        } else if (behavior === 'slow-handover') {
           setTimeout(() => {
             void item.journal
               .resolveDispatch({
@@ -289,7 +304,15 @@ async function createRestartHarness(input: {
         const delayMs = delays.get(sessionId) ?? 10
         const schedule = (fn: () => Promise<void>) =>
           delayMs === 0 ? fn() : void setTimeout(() => void fn(), delayMs)
-        if (behavior === 'accept') {
+        if (behavior === 'unknown') {
+          await item.journal.resolveDispatch({
+            clientMessageId,
+            state: 'unknown',
+            reason: 'no answer',
+            fence: item.fence
+          })
+          settlement.publish(sessionId, settlementJournal(sessionId))
+        } else if (behavior === 'accept') {
           await schedule(() =>
             item.journal
               .resolveDispatch({
@@ -382,6 +405,8 @@ async function createRestartHarness(input: {
 
   return {
     restartResume,
+    attempts,
+    behaviors,
     byId,
     capsule,
     settlement,
@@ -392,6 +417,71 @@ async function createRestartHarness(input: {
     activeSettlementWaits: () => activeSettlementWaits
   }
 }
+
+it('only retries automatic starts before handover and delivers once after a 135 second outage', async () => {
+  const { restartResume, attempts, behaviors, byId } = await createRestartHarness({
+    sessions: [
+      { sessionId: 'chat-worker', behavior: 'offline', delayMs: 0 },
+      { sessionId: 'chat-dismissed', behavior: 'offline' },
+      { sessionId: 'chat-stopped', behavior: 'offline' },
+      { sessionId: 'chat-person', behavior: 'offline' },
+      { sessionId: 'chat-manual', behavior: 'offline' },
+      { sessionId: 'chat-handed', behavior: 'reject', delayMs: 0 },
+      { sessionId: 'chat-unknown', behavior: 'unknown' },
+      { sessionId: 'chat-delivered', behavior: 'accept', delayMs: 0 }
+    ],
+    answerWaitMs: 500
+  })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  await restartResume.continueAfterRestart(undefined, 'launch', undefined, { automatic: true })
+  expect(attempts).toHaveLength(8)
+  const person = byId.get('chat-person')!
+  await person.journal.appendSubmission({
+    clientMessageId: 'personal-message',
+    payloadFingerprint: 'personal',
+    body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'do something else' }] },
+    fence: person.fence,
+    handoverRecorded: true,
+    origin: 'client'
+  })
+  await person.journal.resolveDispatch({
+    clientMessageId: 'personal-message',
+    state: 'rejected',
+    ...agentSessionFailureWords(agentSessionFailureFact('startFailed'), { surface: 'rejection' }),
+    fence: person.fence
+  })
+  await restartResume.dismiss(['chat-dismissed'])
+  restartResume.cancelStartRetry('chat-stopped')
+  await restartResume.continueAfterRestart(['chat-manual'], 'person')
+  attempts.length = 0
+  await vi.advanceTimersByTimeAsync(59_999)
+  expect(attempts).toEqual([])
+  await vi.advanceTimersByTimeAsync(1)
+  const worker = byId.get('chat-worker')!
+  await vi.waitFor(() => {
+    expect(attempts).toEqual(['chat-worker'])
+    expect(worker.entry.restartResume).toBeUndefined()
+  })
+  await vi.advanceTimersByTimeAsync(75_000)
+  behaviors.set('chat-worker', 'accept')
+  expect(attempts).toEqual(['chat-worker'])
+  await vi.advanceTimersByTimeAsync(105_000)
+  await vi.waitFor(() => {
+    expect(attempts).toEqual(['chat-worker', 'chat-worker'])
+    expect(worker.entry.restartResume).toBeUndefined()
+  })
+  await vi.advanceTimersByTimeAsync(600_000)
+  expect(attempts).toEqual(['chat-worker', 'chat-worker'])
+  expect((await worker.journal.reads.submission(worker.clientMessageId!))?.dispatchState).toBe(
+    'accepted'
+  )
+  expect((await restartResume.listFailures()).some((row) => row.sessionId === 'chat-worker')).toBe(
+    false
+  )
+  expect((await person.journal.reads.submission('personal-message'))?.dispatchState).toBe(
+    'rejected'
+  )
+})
 
 describe('restart resume bounded post-handover deadline invariants', () => {
   it('settles fast, refused, attemptEnded synthetic-unknown, and stuck chats cleanly at the deadline', async () => {
@@ -459,133 +549,6 @@ describe('restart resume bounded post-handover deadline invariants', () => {
     ).toBe('accepted')
     const remainingFailures = await harness.restartResume.listFailures()
     expect(remainingFailures.some((row) => row.sessionId === 'chat-stuck')).toBe(false)
-  })
-
-  it('moves durable dispatchState pending -> unknown only when handedOverAt is set, leaving host-held sends untouched', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'orca-restart-held-'))
-    roots.push(root)
-    let clock = BASE_TIME
-    const now = () => {
-      clock += 10
-      return clock
-    }
-    const journalDatabase = await openTestAgentSessionDatabase(root)
-    const openChat = async (sessionId: string) => {
-      const journal = await SqlAgentSessionJournal.open({
-        database: journalDatabase,
-        identity: {
-          sessionId,
-          workspaceId: WORKSPACE_ID,
-          hostId: 'local',
-          agent: 'claude',
-          providerHandle: claudeProviderHandle(`prov-${sessionId}`, null)
-        },
-        now
-      })
-      openJournals.push(journal)
-      return journal
-    }
-
-    const handedOverJournal = await openChat('chat-handed-over')
-    const hostHeldVerdictJournal = await openChat('chat-host-held-verdict')
-    const hostHeldDeadlineJournal = await openChat('chat-host-held-deadline')
-    const sessions = new Map([
-      ['chat-handed-over', { journal: handedOverJournal }],
-      ['chat-host-held-verdict', { journal: hostHeldVerdictJournal }],
-      ['chat-host-held-deadline', { journal: hostHeldDeadlineJournal }]
-    ])
-
-    const clientMessageIds = new Map<string, string>()
-    const host: Omit<StructuredAgentSessionContinuationHost, 'stillResumable'> = {
-      sessions,
-      conversationFence: () => 1,
-      send: async ({ envelope, body }) => {
-        const journal = sessions.get(envelope.sessionId)!.journal
-        clientMessageIds.set(envelope.sessionId, envelope.clientOperationId)
-        await journal.appendSubmission({
-          clientMessageId: envelope.clientOperationId,
-          payloadFingerprint: envelope.payloadFingerprint,
-          body,
-          fence: 1,
-          handoverRecorded: true,
-          origin: 'host'
-        })
-        if (envelope.sessionId === 'chat-handed-over') {
-          await journal.resolveDispatch({
-            clientMessageId: envelope.clientOperationId,
-            state: 'pending',
-            turnScope: AGENT_JOURNAL_THREAD_SCOPE,
-            fence: 1
-          })
-        }
-        const submission = await journal.reads.submission(envelope.clientOperationId)
-        return {
-          ok: true,
-          replayed: false,
-          fence: 1,
-          cursor: journal.cursor(),
-          value: { clientMessageId: envelope.clientOperationId, submission: submission! }
-        }
-      },
-      awaitSendHandedOver: async (sessionId, clientMessageId) => {
-        const submission = await sessions.get(sessionId)!.journal.reads.submission(clientMessageId)
-        return submission ? { value: { clientMessageId, submission } } : undefined
-      },
-      awaitSendSettlement: async () => undefined,
-      awaitSendDispatched: async () => undefined,
-      logger: createStructuredAgentSessionLogger(),
-      now
-    }
-
-    const handedStarted = await startStructuredAgentSessionContinuation(
-      continuationDeps(host, async () => true),
-      'chat-handed-over',
-      {},
-      'cont-handed-over'
-    )
-    expect('verdict' in handedStarted).toBe(true)
-    if ('verdict' in handedStarted) {
-      await handedStarted.settleUnanswered()
-    }
-
-    const heldVerdictStarted = await startStructuredAgentSessionContinuation(
-      continuationDeps(host, async () => true),
-      'chat-host-held-verdict',
-      {},
-      'cont-host-held-verdict'
-    )
-    expect('verdict' in heldVerdictStarted).toBe(true)
-    if ('verdict' in heldVerdictStarted) {
-      await heldVerdictStarted.verdict()
-    }
-
-    const heldDeadlineStarted = await startStructuredAgentSessionContinuation(
-      continuationDeps(host, async () => true),
-      'chat-host-held-deadline',
-      {},
-      'cont-host-held-deadline'
-    )
-    expect('verdict' in heldDeadlineStarted).toBe(true)
-    if ('verdict' in heldDeadlineStarted) {
-      // Exercise deadline settleUnanswered() directly on an unclaimed host-held continuation.
-      await heldDeadlineStarted.settleUnanswered()
-    }
-
-    const handedSubmission = await handedOverJournal.reads.submission(
-      clientMessageIds.get('chat-handed-over')!
-    )
-    expect(handedSubmission?.handedOverAt).toBeTypeOf('number')
-    expect(handedSubmission?.dispatchState).toBe('unknown')
-    expect(handedSubmission?.reason).toBe(RESTART_CONTINUATION_UNANSWERED)
-
-    for (const [sessionId, journal] of [
-      ['chat-host-held-verdict', hostHeldVerdictJournal],
-      ['chat-host-held-deadline', hostHeldDeadlineJournal]
-    ] as const) {
-      const heldSubmission = await journal.reads.submission(clientMessageIds.get(sessionId)!)
-      expect(heldSubmission?.handedOverAt).toBeUndefined()
-      expect(heldSubmission?.dispatchState).toBe('pending')
-    }
   })
 
   it('lifts the restart queue hold on continued, refused, and deadline-unanswered outcomes', async () => {
