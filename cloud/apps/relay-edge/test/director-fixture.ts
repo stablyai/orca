@@ -7,10 +7,10 @@ import { SignJWT, exportJWK, generateKeyPair, type CryptoKey } from 'jose'
 import { vi } from 'vitest'
 import { nodeObjectSql } from './object-sqlite-fake'
 
-export const EDGE_URL = 'https://edge.relay.example'
-export const FRONT_DOOR_URL = 'https://cn.relay.example'
 export const DIRECTOR_HOST = 'director-next.relay.example'
 export const DIRECTOR_URL = `https://${DIRECTOR_HOST}`
+export const EDGE_URL = 'https://edge.relay.example'
+export const FRONT_DOOR_URL = `https://cn.${DIRECTOR_HOST}`
 
 // Every variable an object-backend Worker needs, without any DIRECTOR_* (today's environments).
 export function baseEnv(jwks: string): Record<string, unknown> {
