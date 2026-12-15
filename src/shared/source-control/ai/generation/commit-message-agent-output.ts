@@ -2,7 +2,7 @@ import {
   sliceAtCodeUnitLimit,
   sliceTailAtCodeUnitLimit
 } from '../../../text/surrogate-safe-text-slice'
-import { redactString } from '../../../observability/redactor'
+import { redactProviderTokens } from '../../../observability/redactor'
 
 /** jcode's `run --json` envelope, narrowed to the field the answer lives in. */
 type JcodeJsonResult = { text?: unknown }
@@ -204,9 +204,8 @@ function excerptFailureStream(output: string): string | null {
   if (!/\S/.test(output)) {
     return null
   }
-  // Redact the whole output before any cut: a credential clipped at a window or budget edge can
-  // fall below its pattern's minimum length. Strip ANSI first so color codes cannot split one.
-  const source = redactString(stripAnsiIfPresent(output))
+  // Redact concrete tokens before cutting so a clipped key cannot fall below its pattern length.
+  const source = redactProviderTokens(stripAnsiIfPresent(output))
 
   if (source.length <= FAILURE_EXCERPT_SCAN_WINDOW) {
     const lines = collectExcerptLines(source, Number.POSITIVE_INFINITY)
@@ -238,9 +237,8 @@ function excerptFailureStream(output: string): string | null {
 }
 
 export function sanitizeAgentFailureDetail(detail: string | null): string | null {
-  // Redact while line breaks still bound .env-style values. Cf covers bidi overrides that could
-  // visually reorder persisted, client-synced text; Cs is a lone surrogate left by an earlier cut.
-  const trimmed = (detail && redactString(detail))
+  // Cf covers bidi overrides that could visually reorder text; Cs is a lone surrogate from a cut.
+  const trimmed = (detail && redactProviderTokens(detail))
     ?.replace(/[\p{Cc}\p{Cf}\p{Cs}]+/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim()

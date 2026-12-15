@@ -13,6 +13,10 @@ import {
   TELEGRAM_MAX_CAPTION_CHARS
 } from './telegram-format'
 
+export function hasTelegramAttachments(msg: TelegramMessage): boolean {
+  return listTelegramAttachments(msg).length > 0
+}
+
 function listTelegramAttachments(msg: TelegramMessage): InboundAttachmentItem[] {
   const out: InboundAttachmentItem[] = []
   if (msg.photo && msg.photo.length > 0) {

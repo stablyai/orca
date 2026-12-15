@@ -2287,7 +2287,7 @@
       "steer": {
         "notAnswered": "Não respondida",
         "notAnsweredStop": "Não respondida antes de Parar",
-        "unread": "Orientar · aguardando leitura"
+        "unread": "Aguardando leitura"
       },
       "duration": {
         "hoursMinutesSeconds": "{{hours}}h {{minutes}}m {{seconds}}s",
@@ -8588,11 +8588,7 @@
     },
     "agentSwitch": {
       "title": "Mudar {{name}} para {{agent}}?",
-      "kept": "Mantidos: alma, memória, automações, conectores",
-      "notKept": "Não mantida: a conversa atual",
-      "threads": "Threads do Slack já em andamento continuam no {{agent}} até terminarem",
-      "action": "Mudar para {{agent}}",
-      "description": "O chat principal de {{name}} recomeça do zero no {{agent}}. A conversa atual fica no histórico."
+      "action": "Mudar para {{agent}}"
     },
     "tools": {
       "add": "Adicionar uma ferramenta",

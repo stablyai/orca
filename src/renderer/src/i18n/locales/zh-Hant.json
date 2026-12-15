@@ -530,12 +530,6 @@
       "findUnavailable": "頁面從遠端主機串流時，無法使用「在頁面中尋找」。",
       "selectionTooLargeToCopy": "所選內容過大，無法從遠端主機串流的頁面複製。"
     },
-    "userAgentMigration": {
-      "degradedDescription": "無法檢查舊版瀏覽器識別設定。請在瀏覽器設定中選擇「精簡」或「原生」；重新啟動後才會生效。",
-      "description": "已移除各設定檔的使用者代理程式設定。請在瀏覽器設定中選擇「精簡」或「原生」；重新啟動後才會生效。",
-      "title": "瀏覽器識別設定現在適用於整個應用程式",
-      "openSettings": "開啟設定"
-    },
     "request": {
       "pairedServerWorkspace": "此工作區在配對伺服器上執行。請使用該伺服器的瀏覽器分頁。",
       "floatingWorkspaceDisabled": "這台電腦已停用浮動工作區。"
@@ -2733,7 +2727,8 @@
         "automation": "刪除自動化",
         "title": "確認提示",
         "running": "關閉執行中的聊天或終端機",
-        "chat": "刪除聊天"
+        "chat": "刪除聊天",
+        "forcePush": "強制推送分支"
       },
       "pages": {
         "folder": "工作區資料夾",
@@ -2777,7 +2772,8 @@
           "about": "關於",
           "aboutTitle": "關於",
           "nest": "巢狀",
-          "nonOrca": "非 Orca"
+          "nonOrca": "非 Orca",
+          "force_push": "強制推送"
         }
       },
       "cli": {
@@ -23990,6 +23986,10 @@
         "unreported": "此工作階段無法提供上下文用量。"
       },
       "agentMessage": {
+        "automationsSender": "自動化",
+        "itemsSender": "項目",
+        "backgroundTasksSender": "背景任務",
+        "sideChatSender": "旁支聊天",
         "unnamedSender": "一個代理程式",
         "goToAgent": "前往代理程式",
         "senderReplaced": "{{name}} 已不在其終端機中執行；目前有另一個代理程式在該終端機中執行。如有需要，請從側邊欄開啟該終端機。",
@@ -25255,7 +25255,7 @@
       "steer": {
         "notAnswered": "尚未回覆",
         "notAnsweredStop": "停止前未回覆",
-        "unread": "引導 · 等待讀取"
+        "unread": "等待讀取"
       },
       "mcpApp": {
         "closed": "{{server}} 應用程式已關閉",
@@ -27398,6 +27398,11 @@
       "failedTitle": "有 {{count}} 個必要機密無法解析",
       "attentionTitle": "有 {{count}} 個必要機密需要注意",
       "configure": "設定"
+    },
+    "forcePushConfirm": {
+      "title": "強制推送",
+      "description": "這可能會覆寫 {{upstream}} 上其他人的提交。",
+      "descriptionRemote": "這可能會覆寫遠端上其他人的提交。"
     }
   },
   "agentsSidebarIntro": {
@@ -34231,10 +34236,6 @@
     "lark": {
       "setup": {
         "isIn": "{{name}} 已加入 {{service}}",
-        "pendingTitle": "等待管理員核准",
-        "pendingBody": "{{org}} 要求 {{service}} 管理員先核准 {{name}} 的群組訊息權限，才能讀取未提及它的討論串回覆。",
-        "pendingDetail": "應用程式啟用後即可使用私訊與 <code>@{{name}}</code> 提及。管理員核准後，無須 <code>@{{name}}</code> 的後續回覆也會自動生效。",
-        "pendingStatus": "正在等待 {{org}} 核准…",
         "copyAdminLink": "複製管理員核准連結",
         "checkAgain": "重新檢查",
         "useQrInstead": "改用 QR code",
@@ -34254,7 +34255,6 @@
         "disconnectTitle": "要中斷與 {{service}} 的連線嗎？",
         "disconnectDescription": "這會從此主機移除 {{name}} 的 {{service}} 應用程式，方便你連線其他帳戶。",
         "disconnectConfirm": "中斷連線",
-        "yourOrg": "你的組織",
         "tryItDmExample": "摘要今天的部署內容",
         "tryItGroupExample": "@{{name}} 檢查測試環境記錄",
         "connectBotTitle": "將 {{name}} 連線至 {{service}}",
@@ -34264,7 +34264,11 @@
         "getNewCode": "取得新條碼",
         "linkExpired": "連結已過期。",
         "waitingCountdown": "等待掃描中 · 將於 {{time}} 後過期",
-        "updateCredentialsTitle": "更新 {{service}} 憑證"
+        "updateCredentialsTitle": "更新 {{service}} 憑證",
+        "pendingTitle": "等待管理員核准",
+        "pendingDetail": "應用程式啟用後即可使用私訊與 <code>@{{name}}</code> 提及。管理員核准後，無須 <code>@{{name}}</code> 的後續回覆也會自動生效。",
+        "pendingStatus": "正在等待 {{org}} 核准…",
+        "yourOrg": "你的組織"
       },
       "service": {
         "feishu": "Feishu",
@@ -34332,8 +34336,6 @@
         "removeNote": "移除會停止接收來自 {{service}} 的新工作，並從 {{host}} 清除其憑證。這不會在 {{service}} 中刪除應用程式。",
         "removeConfirm": "移除",
         "howToAsk": "私訊 <code>{{name}}</code>，或在群組中提及 <code>@{{name}}</code> 以開啟討論串。在討論串中回覆即可繼續對話。",
-        "pendingAdmin": "等待管理員核准",
-        "pendingAdminDetail": "{{org}} 的組織管理員必須先核准群組訊息存取權限，{{name}} 才能在未提及 <code>@{{name}}</code> 的情況下追蹤回覆。",
         "appSettings": "{{service}} 應用程式設定",
         "exportDiagnostics": "匯出診斷資訊",
         "listensLocal": "在 {{host}} 未休眠時監聽。",
