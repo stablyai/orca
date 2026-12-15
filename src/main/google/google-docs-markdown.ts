@@ -113,13 +113,30 @@ function inline(line: string, offset: number, marks = INLINE): { text: string; s
   return { text: text + line.slice(last), spans }
 }
 
+/** The fence a line opens: three or more ` or ~. A backtick fence's info string has no backticks. */
+function openingFence(line: string): string | null {
+  const match = /^\s*(`{3,}|~{3,})(.*)$/.exec(line)
+  if (!match) {
+    return null
+  }
+  const [, fence = '', info = ''] = match
+  return fence.startsWith('`') && info.includes('`') ? null : fence
+}
+
+/** A closing fence is the opener's character, at least as many times, and nothing after it. */
+function closesFence(line: string, fence: string): boolean {
+  const run = /^\s*(`{3,}|~{3,})\s*$/.exec(line)?.[1]
+  return run !== undefined && run[0] === fence[0] && run.length >= fence.length
+}
+
 export function markdownToDocText(markdown: string): MarkdownText {
   const lines = markdown.replace(/\r\n?/g, '\n').split('\n')
   const paragraphs: Paragraph[] = []
   const spans: Span[] = []
   const out: string[] = []
   let length = 0
-  let inCode = false
+  // The fence the open code block started with; only a matching fence ends it.
+  let fence: string | null = null
   // A soft-wrapped line continues the paragraph above it.
   let open = false
   const push = (line: string, style: Omit<Paragraph, 'start' | 'end'> = {}, raw = false) => {
@@ -134,13 +151,17 @@ export function markdownToDocText(markdown: string): MarkdownText {
     }
   }
   for (const line of lines) {
-    if (/^\s*```/.test(line)) {
-      inCode = !inCode
-      open = false
+    if (fence !== null) {
+      if (closesFence(line, fence)) {
+        fence = null
+      } else {
+        push(line, {}, true)
+      }
       continue
     }
-    if (inCode) {
-      push(line, {}, true)
+    fence = openingFence(line)
+    if (fence !== null) {
+      open = false
       continue
     }
     const trimmed = line.trim()
