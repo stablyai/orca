@@ -19,33 +19,80 @@ import { parseRelayedWslHostEnvironmentId } from './relayed-wsl-host-id'
 import type { RelayedWslHostView } from './relayed-wsl-host-view'
 import { isFollowableRelayedWslHost } from './relayed-wsl-hosts'
 
-type DirectIdentity = { environmentId: string; installationId: string; runtimeId?: string }
+type Environments = readonly { id: string }[]
+type DirectPairings = {
+  all: string[]
+  byRuntime: Map<string | undefined, string[]>
+}
 
-/** Each directly paired server's identity, only while this client's link to it is live (the verdict
- *  bot listings use). Kept snapshots outlive the link, so a disconnected, redialling or revoked
- *  pairing has none: its relayed copy, which may be the only route that works, shows again. */
+const directIndexes = new WeakMap<
+  RuntimeStatusByEnvironmentId,
+  { environments: Environments; byInstallation: Map<string, DirectPairings> }
+>()
+
+// The same status snapshot can be viewed through different pairing catalogs.
 function directIdentities(
-  environments: readonly { id: string }[],
-  statuses: RuntimeStatusByEnvironmentId | undefined
-): DirectIdentity[] {
-  return environments.flatMap((environment) => {
-    const entry = statuses?.get(environment.id)
+  environments: Environments,
+  statuses: RuntimeStatusByEnvironmentId
+): Map<string, DirectPairings> {
+  const cached = directIndexes.get(statuses)
+  if (cached?.environments === environments) {
+    return cached.byInstallation
+  }
+  const byInstallation = new Map<string, DirectPairings>()
+  for (const { id } of environments) {
+    const entry = statuses.get(id)
     const connection = runtimeHostConnectionStateForEntry(entry)
+    // Kept snapshots outlive the link. A disconnected pairing must leave its relay visible.
     if (connection !== 'connected' && connection !== 'workspace-window-closed') {
-      return []
+      continue
     }
     const status = lastVerifiedRuntimeStatus(entry)
     const installationId = status?.hostDescriptor?.installationId
-    return installationId
-      ? [
-          {
-            environmentId: environment.id,
-            installationId,
-            ...(status.runtimeId ? { runtimeId: status.runtimeId } : {})
-          }
-        ]
-      : []
-  })
+    if (!installationId) {
+      continue
+    }
+
+    let pairings = byInstallation.get(installationId)
+    if (!pairings) {
+      pairings = { all: [], byRuntime: new Map() }
+      byInstallation.set(installationId, pairings)
+    }
+    pairings.all.push(id)
+    const runtimeId = status.runtimeId || undefined
+    const ids = pairings.byRuntime.get(runtimeId)
+    if (ids) {
+      ids.push(id)
+    } else {
+      pairings.byRuntime.set(runtimeId, [id])
+    }
+  }
+  directIndexes.set(statuses, { environments, byInstallation })
+  return byInstallation
+}
+
+function uniqueDirectCopy(pairings: DirectPairings, view: RelayedWslHostView): string | undefined {
+  // Without a runtime on either route the store alone decides.
+  const candidates =
+    view.runtimeId === undefined
+      ? [pairings.all]
+      : [pairings.byRuntime.get(view.runtimeId), pairings.byRuntime.get(undefined)]
+  let match: string | undefined
+  for (const ids of candidates) {
+    if (!ids) {
+      continue
+    }
+    for (const id of ids) {
+      if (id === view.pairedEnvironmentId) {
+        continue
+      }
+      if (match !== undefined) {
+        return undefined
+      }
+      match = id
+    }
+  }
+  return match
 }
 
 /** Relayed WSL host environment id → the directly paired environment that is the same server.
@@ -55,32 +102,24 @@ function directIdentities(
  *  which the direct pairing can't offer. */
 export function relayedWslDirectCopies(
   views: readonly RelayedWslHostView[],
-  environments: readonly { id: string }[],
+  environments: Environments,
   statuses: RuntimeStatusByEnvironmentId | undefined
 ): ReadonlyMap<string, string> {
   const copies = new Map<string, string>()
-  const directs = directIdentities(environments, statuses)
-  if (directs.length === 0) {
+  if (!statuses || views.length === 0 || environments.length === 0) {
     return copies
   }
+  const directs = directIdentities(environments, statuses)
   const claims = new Map<string, number>()
   for (const view of views) {
     if (!view.installationId || !isFollowableRelayedWslHost(view)) {
       continue
     }
-    const matches = directs.filter(
-      (direct) =>
-        // The machine relaying it is never its direct copy, even if it reports the same store.
-        direct.environmentId !== view.pairedEnvironmentId &&
-        direct.installationId === view.installationId &&
-        (direct.runtimeId === undefined ||
-          view.runtimeId === undefined ||
-          direct.runtimeId === view.runtimeId)
-    )
-    const [match] = matches
-    if (matches.length === 1 && match) {
-      copies.set(view.environmentId, match.environmentId)
-      claims.set(match.environmentId, (claims.get(match.environmentId) ?? 0) + 1)
+    const pairings = directs.get(view.installationId)
+    const match = pairings && uniqueDirectCopy(pairings, view)
+    if (match !== undefined) {
+      copies.set(view.environmentId, match)
+      claims.set(match, (claims.get(match) ?? 0) + 1)
     }
   }
   for (const [relayed, direct] of copies) {

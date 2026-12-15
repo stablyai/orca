@@ -145,6 +145,7 @@ export type AiVaultServiceChildMessage =
   | { type: 'sessionSearchRoots'; id: number }
   | {
       type: 'ready'
+      readyRssMb?: number
       protocol: typeof AI_VAULT_SERVICE_PROTOCOL_VERSION
       pid: number
     }
@@ -158,6 +159,15 @@ export type AiVaultServiceChildMessage =
   | { type: 'sessions'; id: number; sessions: AiVaultSession[] }
   // Reports whether background search indexing has settled so the parent can retire an idle child.
   | { type: 'searchState'; idle: boolean; status: AiVaultSearchStatus; epoch: number }
+
+export function aiVaultServiceReady(readyRssMb: number | undefined): AiVaultServiceChildMessage {
+  return {
+    type: 'ready',
+    protocol: AI_VAULT_SERVICE_PROTOCOL_VERSION,
+    pid: process.pid,
+    readyRssMb
+  }
+}
 
 /** Keep interactive requests from queueing behind scans and title reads. */
 export function aiVaultServiceLane(operation: AiVaultServiceOperation): AiVaultServiceLane {

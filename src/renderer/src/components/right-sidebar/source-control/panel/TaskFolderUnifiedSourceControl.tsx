@@ -76,7 +76,8 @@ export function TaskFolderUnifiedSourceControl({
     () => taskFolderReviewPlan(members, snapshot, { scope, excluded, omitted }, t),
     [members, snapshot, scope, excluded, omitted, t]
   )
-  const blocked = Boolean(running || failure || !snapshot || refreshing || legacy)
+  // The host verifies the reviewed token before each action, even during background reads.
+  const blocked = Boolean(running || failure || !snapshot || legacy)
   const draft = drafts[scope]
   const message = draft?.message ?? ''
   const needsReview = Boolean(snapshot && message && draft.reviewed !== fingerprint)

@@ -282,7 +282,7 @@ export async function launchMacDaemonFromStableBundle(
     const error = new DaemonEndpointOwnershipError('Another daemon owns the terminal endpoint')
     return fallBackToFork('endpoint-taken', error, deadlineMs)
   }
-  healthProbe.markReady(client.getDaemonIdentity()?.pid)
+  healthProbe.markReady(client.getDaemonIdentity())
   return await holdDaemonAdoptionLease(
     { shutdown: () => stopMacDaemonJob(service) },
     {

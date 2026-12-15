@@ -144,6 +144,7 @@ export async function getPRFiles(
       deletions: file.deletions,
       // GitHub also omits the patch of large text files; reading the contents detects real binaries.
       isBinary: false,
+      patchOmitted: !file.patch && (file.additions > 0 || file.deletions > 0),
       reviewCommentLineNumbers: getPRReviewCommentLineNumbersFromPatch(file.patch)
     }))
   } catch {

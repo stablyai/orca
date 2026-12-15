@@ -163,6 +163,7 @@ function parseDaemonEndpointIdentity(value: unknown): DaemonEndpointIdentity | n
     pid?: unknown
     startedAtMs?: unknown
     launchNonce?: unknown
+    readyRssMb?: unknown
     entryPath?: unknown
     appVersion?: unknown
     spawnerExecPath?: unknown
@@ -207,6 +208,7 @@ function parseDaemonEndpointIdentity(value: unknown): DaemonEndpointIdentity | n
     ...(identity.windowsReleasableHostJob === true
       ? { windowsReleasableHostJob: true as const }
       : {}),
+    ...(typeof identity.readyRssMb === 'number' ? { readyRssMb: identity.readyRssMb } : {}),
     pid: identity.pid as number,
     startedAtMs: identity.startedAtMs,
     launchNonce: identity.launchNonce,

@@ -28,62 +28,41 @@ afterEach(() => {
   }
 })
 
-describe('terminal-history-metadata concurrent sync and async writes', () => {
-  it('never corrupts meta.json or loses reopen fields when async resize-model stamping overlaps sync updates', async () => {
+describe('terminal-history-metadata concurrent writes', () => {
+  it('preserves resize, reopen, cwd and exit metadata across overlapping updates', async () => {
     const dir = createTempDir()
     const metaPath = join(dir, 'meta.json')
+    await writeTerminalHistoryMeta(dir, {
+      ...newTerminalHistoryMeta({ cwd: '/tmp/work', cols: 120, rows: 40 }, 'conpty-viewport-v1'),
+      endedAt: '2026-12-01T00:00:00.000Z',
+      exitCode: 0
+    })
+    await Promise.all([
+      stampTerminalHistoryResizeModelAsync(dir, null),
+      updateTerminalHistoryMeta(dir, { endedAt: null, exitCode: null }),
+      updateTerminalHistoryProbedCwd(dir, '/tmp/probed')
+    ])
+    const reopened = JSON.parse(readFileSync(metaPath, 'utf-8'))
+    expect(reopened).toMatchObject({ endedAt: null, exitCode: null, lastProbedCwd: '/tmp/probed' })
+    expect('resizeModel' in reopened).toBe(false)
 
-    for (let i = 0; i < 400; i++) {
-      writeTerminalHistoryMeta(dir, {
-        ...newTerminalHistoryMeta({ cwd: '/tmp/work', cols: 120, rows: 40 }, 'conpty-viewport-v1'),
-        endedAt: '2026-12-01T00:00:00.000Z',
-        exitCode: 0
-      })
-
-      const stampPromise = stampTerminalHistoryResizeModelAsync(dir, null)
-      if (i % 2 === 0) {
-        await Promise.resolve()
-      }
-      updateTerminalHistoryMeta(dir, { endedAt: null, exitCode: null })
-      await stampPromise
-
-      const parsed = JSON.parse(readFileSync(metaPath, 'utf-8'))
-      expect(parsed).toMatchObject({ endedAt: null, exitCode: null })
-      expect('resizeModel' in parsed).toBe(false)
-    }
-
-    expect(readdirSync(dir)).toEqual(['meta.json'])
-  })
-
-  it('keeps meta.json valid and preserves sync close fields when probed cwd update overlaps sync close', async () => {
-    const dir = createTempDir()
-    const metaPath = join(dir, 'meta.json')
-
-    for (let i = 0; i < 200; i++) {
-      writeTerminalHistoryMeta(
-        dir,
-        newTerminalHistoryMeta({ cwd: '/tmp/initial', cols: 100, rows: 30 }, null)
-      )
-
-      const cwdPromise = updateTerminalHistoryProbedCwd(dir, `/tmp/probed-${i}`)
-      if (i % 2 === 0) {
-        await Promise.resolve()
-      }
-      const endedAt = `2026-12-01T00:00:${String(i % 60).padStart(2, '0')}.000Z`
-      updateTerminalHistoryMeta(dir, { endedAt, exitCode: 0 })
-      await cwdPromise
-
-      const parsed = JSON.parse(readFileSync(metaPath, 'utf-8'))
-      expect(parsed).toMatchObject({ endedAt, exitCode: 0 })
-    }
-
+    const endedAt = '2026-12-01T00:01:00.000Z'
+    await Promise.all([
+      updateTerminalHistoryMeta(dir, { endedAt, exitCode: 7 }),
+      updateTerminalHistoryProbedCwd(dir, '/tmp/late')
+    ])
+    expect(JSON.parse(readFileSync(metaPath, 'utf-8'))).toMatchObject({
+      endedAt,
+      exitCode: 7,
+      lastProbedCwd: '/tmp/probed'
+    })
     expect(readdirSync(dir)).toEqual(['meta.json'])
   })
 
   it('bounds interrupted writes to a single meta.json.tmp file and replaces it on the next write', async () => {
     const dir = createTempDir()
     const metaPath = join(dir, 'meta.json')
-    writeTerminalHistoryMeta(
+    await writeTerminalHistoryMeta(
       dir,
       newTerminalHistoryMeta({ cwd: '/tmp/initial', cols: 100, rows: 30 }, null)
     )

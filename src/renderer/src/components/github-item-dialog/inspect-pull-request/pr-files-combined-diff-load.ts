@@ -213,21 +213,12 @@ export function togglePRFilesCombinedDiffSection({
 
 export function setAllPRFilesCombinedDiffSectionsCollapsed({
   collapsed,
-  setSections,
-  sectionsRef,
-  loadSection
+  setSections
 }: {
   collapsed: boolean
   setSections: React.Dispatch<React.SetStateAction<DiffSection[]>>
-  sectionsRef: { current: DiffSection[] }
-  loadSection: (index: number) => void
 }): void {
   setSections((prev) => prev.map((section) => ({ ...section, collapsed })))
-  if (!collapsed) {
-    window.requestAnimationFrame(() => {
-      sectionsRef.current.forEach((_, index) => loadSection(index))
-    })
-  }
 }
 
 export async function addPRFilesCombinedDiffLineComment({

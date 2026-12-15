@@ -116,7 +116,7 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
     let pid = typeof result.pid === 'number' && result.pid > 0 ? result.pid : null
 
     // StrictMode can spawn twice; cached cold restore must survive the second, non-new result.
-    const cachedRestore = this.recoverCachedColdRestore(sessionId, result, historyRecovery)
+    const cachedRestore = await this.recoverCachedColdRestore(sessionId, result, historyRecovery)
     if (cachedRestore?.kind === 'cold') {
       return finalizeSpawnResult({
         id: sessionId,

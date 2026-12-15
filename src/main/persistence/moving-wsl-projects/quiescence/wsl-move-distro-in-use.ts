@@ -9,6 +9,7 @@ import {
 import type { Store } from '../../loading-store/store'
 import { isLocalWslMoveRow, wslMoveHostDistro } from './wsl-move-scope-guard'
 import { defaultWslOrcadEnvironmentId } from '../../../wsl/orcad/wsl-orcad-deploy'
+import { wslMappedDriveDistroForPath } from '../../../wsl/filesystem/wsl-mapped-drive-last-known-read'
 
 /**
  * A bridge project of the distro (local, on its UNC path or a drive mapped into it, not moved) or
@@ -47,6 +48,18 @@ export async function isDistroInUse(
   }
   const mappedDrives = lastKnownMappedDrives()
   return mappedDrives === 'unverifiable' || hasBridgeProject(mappedDrives)
+}
+
+// Unknown mappings retain a user's saved choice, but cannot justify polling every ready distro.
+export function hasKnownWslBridgeProject(
+  store: Pick<Store, 'getRepos' | 'getFolderWorkspaces'>,
+  distro: string
+): boolean {
+  const key = wslMoveJournalKey(distro)
+  return hasUnmovedProjectIn(store, (path) => {
+    const owner = parseWslUncPath(path)?.distro ?? wslMappedDriveDistroForPath(path)
+    return owner !== null && wslMoveJournalKey(owner) === key
+  })
 }
 
 function hasUnmovedProjectIn(

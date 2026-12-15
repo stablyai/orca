@@ -1,6 +1,7 @@
 // Translate server layout IDs into existing mirror IDs without remount; layout.apply uses the inverse rules.
 // layout.remoteClient.v1 frames supply terminalHandle directly.
 
+import { frameTabIndex } from './server-layout-tab-index'
 import { readBrowserClientHostId } from '../../browser/client-hosting/browser-client-host-identity'
 import { withoutOtherDesktopsOwnTabs } from '../frames/other-desktop-browser-tabs'
 import { createServerHandleWaits } from './server-handle-wait'
@@ -133,11 +134,13 @@ export function createServerLayoutFrameTranslator(
     keys: () => [...server.keys()],
     // Both copies list the same tabs in the same order (serverLayoutForDesktop maps one to one).
     serverTabId: (key, desktopTabId) => {
-      const index = desktop.get(key)?.layout.tabs.findIndex((tab) => tab.id === desktopTabId) ?? -1
+      const tabs = desktop.get(key)?.layout.tabs
+      const index = tabs ? frameTabIndex(tabs, desktopTabId) : -1
       return index < 0 ? null : (shown.get(key)?.tabs[index]?.id ?? null)
     },
     desktopTabId: (key, serverTabId) => {
-      const index = shown.get(key)?.tabs.findIndex((tab) => tab.id === serverTabId) ?? -1
+      const tabs = shown.get(key)?.tabs
+      const index = tabs ? frameTabIndex(tabs, serverTabId) : -1
       return index < 0 ? serverTabId : (desktop.get(key)?.layout.tabs[index]?.id ?? serverTabId)
     },
     serverLayout: (key) => server.get(key),

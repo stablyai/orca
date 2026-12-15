@@ -1,7 +1,10 @@
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import { forEachWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import { isDescendantOrEqualExact } from '../../../filesystem/local-file-io/filesystem-path-containment'
+
+export const LOOSE_FILE_CONCURRENCY = 16
 
 export type TaskFolderRootIdentity = {
   rootPath: string
@@ -20,23 +23,6 @@ export function isCanonicalPathContained(targetPath: string, basePath: string): 
     !basePath.toLowerCase().startsWith('\\\\wsl') &&
     path.relative(basePath, targetPath) === ''
   )
-}
-
-/** Links a loose anchor entry into a TaskFolder root; unprivileged Windows falls back to an NTFS hardlink for files (#60833). */
-export async function linkLooseFile(sourcePath: string, targetPath: string): Promise<void> {
-  try {
-    await fs.symlink(sourcePath, targetPath, 'file')
-  } catch (error) {
-    const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined
-    if (process.platform !== 'win32' || (code !== 'EPERM' && code !== 'EACCES')) {
-      throw error
-    }
-    const sourceStat = await fs.stat(sourcePath)
-    if (!sourceStat.isFile()) {
-      throw error
-    }
-    await fs.link(sourcePath, targetPath)
-  }
 }
 
 /** Removes a POSIX symlink or Windows file symlink/directory junction without touching its target. */
@@ -241,6 +227,22 @@ export async function patchRealManifestFile(
   await writeRealManifestFile(identity, manifestPath, `${JSON.stringify(updated, null, 2)}\n`)
 }
 
+function checkoutPathKey(file: string): string {
+  return process.platform === 'win32' ? file.toLowerCase() : file
+}
+
+function insideCheckout(file: string, checkouts: Set<string>): boolean {
+  let current = checkoutPathKey(path.resolve(file))
+  while (!checkouts.has(current)) {
+    const parent = path.dirname(current)
+    if (parent === current) {
+      return false
+    }
+    current = parent
+  }
+  return true
+}
+
 /** Unlinks loose file links and removes empty real intermediate directories inside `identity`. */
 export async function cleanupLinkedRootEntriesAndEmptyParents(
   identity: TaskFolderRootIdentity | null,
@@ -252,22 +254,25 @@ export async function cleanupLinkedRootEntriesAndEmptyParents(
     return
   }
   const parents = new Set(memberCheckoutPaths.map((member) => path.dirname(path.resolve(member))))
-  for (const entryName of linkedRootEntries) {
+  const checkouts = new Set(
+    memberCheckoutPaths.map((member) => checkoutPathKey(path.resolve(member)))
+  )
+  await forEachWithConcurrency(linkedRootEntries, LOOSE_FILE_CONCURRENCY, async (entryName) => {
     const segments = entryName.split('/')
     if (
       segments.some((part) => !part || part === '.' || part === '..') ||
       (process.platform === 'win32' && /[\\:]/.test(entryName))
     ) {
-      continue
+      return
     }
     const candidate = path.join(taskFolderRoot, entryName)
     if (
       segments.length > 1 &&
       (segments.some((part) => part.toLowerCase() === '.git') ||
-        memberCheckoutPaths.some((member) => isCanonicalPathContained(candidate, member)) ||
+        insideCheckout(candidate, checkouts) ||
         !(await assertPathContainedWithoutIntermediateSymlinks(identity, candidate)))
     ) {
-      continue
+      return
     }
     parents.add(path.dirname(candidate))
     const stat = await fs.lstat(candidate).catch(() => null)
@@ -278,7 +283,7 @@ export async function cleanupLinkedRootEntriesAndEmptyParents(
     ) {
       await removeSymlinkOrJunction(candidate).catch(() => undefined)
     }
-  }
+  })
 
   const normalizedRoot = identity.rootPath
   for (let dir of parents) {

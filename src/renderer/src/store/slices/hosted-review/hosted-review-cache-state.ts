@@ -249,6 +249,9 @@ export function hostedReviewBranchLookupArgs(
     options?.linkedGitHubPR == null ? (options?.fallbackGitHubPR ?? null) : null
   return {
     branch,
+    ...(options?.taskFolderRoute
+      ? { taskFolderWorktreeId: options.taskFolderRoute.worktreeId }
+      : {}),
     ...(options?.force === true ? { force: true } : {}),
     ...(options?.userRefresh === true ? { userRefresh: true } : {}),
     // Only this store asks, so the Checks panel can tell a real provider read from a cached answer.
@@ -293,7 +296,8 @@ export function hostedReviewCallerSettlement(
     try {
       return await request
     } catch (error) {
-      if (options?.userRefresh) {
+      // The task badge distinguishes unavailable members from branches without a review.
+      if (options?.userRefresh || options?.taskFolderRoute) {
         throw error
       }
       const preserved = readPreserved()

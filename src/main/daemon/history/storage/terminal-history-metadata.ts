@@ -1,6 +1,5 @@
 import { existsSync, promises as fsPromises, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import { renameFileWithWindowsRetryAsync } from '../../../../shared/file-write/windows-retry-file-operations'
 import { getHistorySessionDirName } from './history-paths'
 import { isValidTerminalHistorySize } from '../restoration/terminal-history-dimensions'
@@ -103,66 +102,42 @@ export function newTerminalHistoryMeta(
   }
 }
 
-/** Restamps the model a fresh log is recorded against; null drops it (an older daemon). */
-export function stampTerminalHistoryResizeModel(dir: string, resizeModel: string | null): void {
-  const meta = readTerminalHistoryMetaFromDir(dir)
-  if (!meta || meta.resizeModel === (resizeModel ?? undefined)) {
-    return
-  }
-  const { resizeModel: _previous, ...rest } = meta
-  writeTerminalHistoryMeta(dir, resizeModel ? { ...rest, resizeModel } : rest)
+const metaQueueByDir = new Map<string, Promise<void>>()
+
+export function writeTerminalHistoryMeta(dir: string, meta: SessionMeta): Promise<void> {
+  return runSerializedMetaOp(dir, () => publishMeta(dir, meta))
 }
 
-const probedCwdQueueByDir = new Map<string, Promise<void>>()
-const syncMetaWriteVersionByDir = new Map<string, number>()
-const latestSyncMetaByDir = new Map<string, SessionMeta>()
-
-export function writeTerminalHistoryMeta(dir: string, meta: SessionMeta): void {
-  const metaPath = join(dir, 'meta.json')
-  // A write that stops partway (full disk, crash) leaves truncated JSON that reads back unreadable.
-  writeFileAtomically(metaPath, JSON.stringify(meta, null, 2), { mode: PRIVATE_FILE_MODE })
-  if (probedCwdQueueByDir.has(dir)) {
-    syncMetaWriteVersionByDir.set(dir, (syncMetaWriteVersionByDir.get(dir) ?? 0) + 1)
-    latestSyncMetaByDir.set(dir, { ...meta })
-  }
-}
-
-export function updateTerminalHistoryMeta(dir: string, updates: Partial<SessionMeta>): void {
-  const meta = readTerminalHistoryMetaFromDir(dir)
-  if (!meta) {
-    return
-  }
-  Object.assign(meta, updates)
-  writeTerminalHistoryMeta(dir, meta)
+export function updateTerminalHistoryMeta(
+  dir: string,
+  updates: Partial<SessionMeta>
+): Promise<void> {
+  return mutateMeta(dir, (meta) => ({ ...meta, ...updates }))
 }
 
 export function updateTerminalHistoryProbedCwd(dir: string, cwd: string | null): Promise<void> {
-  return runSerializedMetaOp(dir, () =>
-    applySerializedMetaMutation(dir, (meta) => {
-      if (cwd === null) {
-        if (meta.lastProbedCwd === undefined) {
-          return null
-        }
-        const { lastProbedCwd: _previous, ...rest } = meta
-        return rest
-      }
-      if (meta.endedAt !== null || meta.lastProbedCwd === cwd) {
+  return mutateMeta(dir, (meta) => {
+    if (cwd === null) {
+      if (meta.lastProbedCwd === undefined) {
         return null
       }
-      return { ...meta, lastProbedCwd: cwd }
-    })
-  )
+      const { lastProbedCwd: _previous, ...rest } = meta
+      return rest
+    }
+    if (meta.endedAt !== null || meta.lastProbedCwd === cwd) {
+      return null
+    }
+    return { ...meta, lastProbedCwd: cwd }
+  })
 }
 
 function runSerializedMetaOp(dir: string, op: () => Promise<void>): Promise<void> {
-  const previous = probedCwdQueueByDir.get(dir) ?? Promise.resolve()
+  const previous = metaQueueByDir.get(dir) ?? Promise.resolve()
   const next = previous.catch(() => {}).then(op)
-  probedCwdQueueByDir.set(dir, next)
+  metaQueueByDir.set(dir, next)
   return next.finally(() => {
-    if (probedCwdQueueByDir.get(dir) === next) {
-      probedCwdQueueByDir.delete(dir)
-      syncMetaWriteVersionByDir.delete(dir)
-      latestSyncMetaByDir.delete(dir)
+    if (metaQueueByDir.get(dir) === next) {
+      metaQueueByDir.delete(dir)
     }
   })
 }
@@ -171,59 +146,30 @@ export function stampTerminalHistoryResizeModelAsync(
   dir: string,
   resizeModel: string | null
 ): Promise<void> {
-  return runSerializedMetaOp(dir, () =>
-    applySerializedMetaMutation(dir, (meta) => {
-      if (meta.resizeModel === (resizeModel ?? undefined)) {
-        return null
-      }
-      const { resizeModel: _previous, ...rest } = meta
-      return resizeModel ? { ...rest, resizeModel } : rest
-    })
-  )
+  return mutateMeta(dir, (meta) => {
+    if (meta.resizeModel === (resizeModel ?? undefined)) {
+      return null
+    }
+    const { resizeModel: _previous, ...rest } = meta
+    return resizeModel ? { ...rest, resizeModel } : rest
+  })
 }
 
-async function applySerializedMetaMutation(
+function mutateMeta(
   dir: string,
   transform: (meta: SessionMeta) => SessionMeta | null
 ): Promise<void> {
-  const metaPath = join(dir, 'meta.json')
-  let overwroteSinceSync = false
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const versionBeforeRead = syncMetaWriteVersionByDir.get(dir) ?? 0
-    const meta = overwroteSinceSync
-      ? (latestSyncMetaByDir.get(dir) ?? (await readTerminalHistoryMetaFromDirAsync(dir)))
-      : await readTerminalHistoryMetaFromDirAsync(dir)
-    if ((syncMetaWriteVersionByDir.get(dir) ?? 0) !== versionBeforeRead) {
-      continue
+  return runSerializedMetaOp(dir, async () => {
+    const meta = await readTerminalHistoryMetaFromDirAsync(dir)
+    const next = meta && transform(meta)
+    if (next) {
+      await publishMeta(dir, next)
     }
-    if (!meta) {
-      return
-    }
-    const transformed = transform(meta)
-    const nextMeta = transformed ?? (overwroteSinceSync ? meta : null)
-    if (!nextMeta) {
-      return
-    }
-    const published = await writeTerminalHistoryMetaAtomicallyAsync(
-      metaPath,
-      nextMeta,
-      () => (syncMetaWriteVersionByDir.get(dir) ?? 0) === versionBeforeRead
-    )
-    if ((syncMetaWriteVersionByDir.get(dir) ?? 0) !== versionBeforeRead) {
-      if (published) {
-        overwroteSinceSync = true
-      }
-      continue
-    }
-    return
-  }
+  })
 }
 
-async function writeTerminalHistoryMetaAtomicallyAsync(
-  metaPath: string,
-  meta: SessionMeta,
-  isCurrent: () => boolean
-): Promise<boolean> {
+async function publishMeta(dir: string, meta: SessionMeta): Promise<void> {
+  const metaPath = join(dir, 'meta.json')
   // Serialized per directory by runSerializedMetaOp, so a fixed temp path bounds crash leftovers to one file.
   const tmpPath = `${metaPath}.tmp`
   let renamed = false
@@ -232,8 +178,7 @@ async function writeTerminalHistoryMetaAtomicallyAsync(
       mode: PRIVATE_FILE_MODE
     })
     await tightenPathModeAsync(tmpPath, PRIVATE_FILE_MODE)
-    renamed = await renameFileWithWindowsRetryAsync(tmpPath, metaPath, isCurrent)
-    return renamed
+    renamed = await renameFileWithWindowsRetryAsync(tmpPath, metaPath)
   } finally {
     if (!renamed) {
       await fsPromises.rm(tmpPath, { force: true }).catch(() => {})

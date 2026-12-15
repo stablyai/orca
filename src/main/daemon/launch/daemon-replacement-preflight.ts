@@ -23,7 +23,7 @@ import { getMacDaemonTccAttributionHealth } from '../permissions/daemon-tcc-attr
 import { inspectDaemonHostImage } from '../executable-host/linux/daemon-host-image'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import type { DaemonClient } from '../transport/client/daemon-client'
-import type { LiveHandoverAttemptResult } from './daemon-live-handover'
+import type { HandoverIncumbent, LiveHandoverAttemptResult } from './daemon-live-handover'
 
 // Cap rapid hello-reset retries as well as elapsed time to prevent a hot loop.
 export const WEDGED_DAEMON_GRACE_RETRIES = 11
@@ -50,7 +50,7 @@ type ReplacementPreflightOptions = {
   releaseAdoptionClient: () => void
   takeAdoptionClient?: () => DaemonClient | null
   preserveDaemon: PreserveDaemon
-  tryLiveHandover?: (options?: { incumbentPid?: number }) => Promise<LiveHandoverAttemptResult>
+  tryLiveHandover?: (options?: HandoverIncumbent) => Promise<LiveHandoverAttemptResult>
   launchNonce: string
 }
 
@@ -174,12 +174,13 @@ export async function prepareDaemonReplacement(
         const replacementLabel = stalePackagedBundle
           ? 'launched before the current app bundle was installed'
           : 'launched from a different app path'
-        const { cleaned } = await cleanupDaemonForProtocol(
+        const { cleaned, busyClient } = await cleanupDaemonForProtocol(
           runtimeDir,
           PROTOCOL_VERSION,
           incumbentPid,
           {
             idleOnly: true,
+            handoverDeadlineMs: tryLiveHandover ? recoveryDeadlineMs : undefined,
             ...(adoptionClientForIdleCleanup
               ? { existingClient: adoptionClientForIdleCleanup }
               : {}),
@@ -187,16 +188,20 @@ export async function prepareDaemonReplacement(
           }
         )
         if (!cleaned) {
-          const handover = await tryLiveHandover?.({ incumbentPid })
-          if (handover?.status === 'handed-over') {
-            return handover.handle
-          }
-          // Fall through only if the incumbent was proven exited before handover started; never overwrite a post-retirement staged owner.
-          if (handover?.status !== 'incumbent-exited') {
-            console.warn(
-              `[daemon] Preserving daemon ${replacementLabel} because it is not idle or could not retire cleanly`
-            )
-            return preserveDaemon()
+          try {
+            const handover = await tryLiveHandover?.({ incumbentPid, busyClient })
+            if (handover?.status === 'handed-over') {
+              return handover.handle
+            }
+            // Fall through only if the incumbent was proven exited before handover started; never overwrite a post-retirement staged owner.
+            if (handover?.status !== 'incumbent-exited') {
+              console.warn(
+                `[daemon] Preserving daemon ${replacementLabel} because it is not idle or could not retire cleanly`
+              )
+              return await preserveDaemon()
+            }
+          } finally {
+            busyClient?.disconnect()
           }
         }
         console.warn(

@@ -1,3 +1,4 @@
+import { readHelperReadyRssMb } from '../../runtime/helper-ready-rss'
 import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { setActiveSink } from '../../observability/tracer'
 import { stripInternalCompileCacheEnv } from '../../worker-threads/worker-compile-cache-env'
@@ -18,6 +19,7 @@ import {
 import {
   AI_VAULT_SERVICE_PROTOCOL_VERSION,
   aiVaultServiceLane,
+  aiVaultServiceReady,
   cacheServiceTitle,
   isAiVaultServiceRequest,
   type AiVaultServiceChildMessage,
@@ -260,7 +262,7 @@ process.on('message', (raw: AiVaultServiceParentMessage) => {
     if (raw.sessionSearch) {
       sessionSearch.apply(raw.sessionSearch)
     }
-    send({ type: 'ready', protocol: AI_VAULT_SERVICE_PROTOCOL_VERSION, pid: process.pid })
+    send(aiVaultServiceReady(readHelperReadyRssMb()))
     return
   }
   if (!initialized || shuttingDown) {

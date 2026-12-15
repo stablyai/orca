@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
+import { readHelperReadyRssMb } from '../runtime/helper-ready-rss'
 import {
   BackendBootstrapSchema,
   BACKEND_CAPABILITIES,
@@ -234,6 +235,7 @@ async function bootstrap(raw: unknown, port: BackendNativePort): Promise<void> {
   abort.signal.throwIfAborted()
   parent!.postMessage({
     type: 'ready',
+    readyRssMb: readHelperReadyRssMb(),
     protocol: 1,
     capabilities: BACKEND_CAPABILITIES,
     incarnation,

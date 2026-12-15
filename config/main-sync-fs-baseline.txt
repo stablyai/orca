@@ -168,7 +168,6 @@
 1 src/main/daemon/history/storage/history-manager.ts
 2 src/main/daemon/history/storage/terminal-history-metadata.ts
 8 src/main/daemon/history/storage/terminal-history-recovery-quarantine.ts
-1 src/main/daemon/history/storage/terminal-history-session-files.ts
 1 src/main/daemon/launch/daemon-bundle-staleness.ts
 1 src/main/daemon/launch/daemon-endpoint-adoption.ts
 1 src/main/daemon/launch/daemon-generation-liveness.ts

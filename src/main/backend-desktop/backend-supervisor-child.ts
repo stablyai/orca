@@ -189,7 +189,7 @@ export function spawnBackendChild(args: {
         incarnation = message.incarnation
         settled = true
         startupTimer.clear()
-        healthProbe.markReady(childPid ?? child.pid)
+        healthProbe.markReady(message)
         control.notePeerActivity()
         args.onReady(child, incarnation)
         resolve()

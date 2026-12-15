@@ -1,3 +1,5 @@
+import type { Worktree } from '../../worktree/types'
+
 export type GitFileStatus = 'modified' | 'added' | 'deleted' | 'renamed' | 'untracked' | 'copied'
 export type GitStagingArea = 'staged' | 'unstaged' | 'untracked'
 export type GitConflictKind =
@@ -96,6 +98,14 @@ export type GitUncommittedEntry = {
 }
 
 export type GitStatusEntry = GitUncommittedEntry
+
+export type RuntimeGitStatusResult = GitStatusResult & {
+  /** When requested, null means a plain checkout. Absent on older hosts. */
+  deferredTaskFolder?: Pick<
+    Worktree,
+    'id' | 'identity' | 'hostId' | 'taskFolderRoot' | 'taskFolderMembers'
+  > | null
+}
 
 // Merge base → working tree, deduplicated, so committing doesn't move it.
 // Matches the per-file rows rather than git: binary and >2MB untracked count zero.

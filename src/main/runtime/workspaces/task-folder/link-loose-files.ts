@@ -1,38 +1,57 @@
+import type { Dirent } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { isCanonicalPathContained, linkLooseFile } from './task-folder-symlink'
+import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import { openDirectory } from '../../../../shared/open-directory'
+import { isCanonicalPathContained, LOOSE_FILE_CONCURRENCY } from './task-folder-symlink'
+
+/** Links a loose anchor entry into a TaskFolder root; unprivileged Windows falls back to an NTFS hardlink for files (#60833). */
+async function linkLooseFile(sourcePath: string, targetPath: string): Promise<void> {
+  try {
+    await fs.symlink(sourcePath, targetPath, 'file')
+  } catch (error) {
+    const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined
+    if (process.platform !== 'win32' || (code !== 'EPERM' && code !== 'EACCES')) {
+      throw error
+    }
+    const sourceStat = await fs.stat(sourcePath)
+    if (!sourceStat.isFile()) {
+      throw error
+    }
+    await fs.link(sourcePath, targetPath)
+  }
+}
 
 async function realDirectory(dir: string): Promise<boolean> {
   return (await fs.lstat(dir)).isDirectory() && (await fs.realpath(dir)) === dir
 }
 
-async function linkRegularFile(source: string, target: string): Promise<void> {
-  if (
-    !(await fs.lstat(source)).isFile() ||
-    (await fs.realpath(source)) !== source ||
-    !(await realDirectory(path.dirname(target)))
-  ) {
-    throw new Error('Loose file or destination changed during task creation')
-  }
-  await linkLooseFile(source, target)
-}
+const SUBTREE_LIMIT = 4096
 
 // Collect before linking so a large dependency tree is skipped as a unit.
-async function looseFiles(root: string, taskRoot: string): Promise<string[]> {
+async function looseFiles(
+  root: string,
+  taskRoot: string,
+  budget: { remaining: number }
+): Promise<string[]> {
   if (isCanonicalPathContained(taskRoot, root) || isCanonicalPathContained(root, taskRoot)) {
     return []
   }
+  const floor = Math.max(0, budget.remaining - SUBTREE_LIMIT)
   const files: string[] = []
   const pending = [root]
-  let remaining = 4096
   for (const dir of pending) {
-    if (!(await realDirectory(dir))) {
+    budget.remaining -= 1
+    if (budget.remaining < floor || !(await realDirectory(dir))) {
       return []
     }
-    const entries = await fs.readdir(dir, { withFileTypes: true })
-    remaining -= entries.length + 1
-    if (remaining < 0) {
-      return []
+    const entries: Dirent[] = []
+    for await (const entry of await openDirectory(dir, { bufferSize: 128 })) {
+      budget.remaining -= 1
+      if (budget.remaining < floor) {
+        return []
+      }
+      entries.push(entry)
     }
     const names = new Set(entries.map((entry) => entry.name.toLowerCase()))
     if (
@@ -69,7 +88,9 @@ export async function linkLooseFiles(
       parent = path.posix.dirname(parent)
     }
   }
-  const linked: string[] = []
+  // Leave room for smaller siblings after an oversized dependency tree.
+  const budget = { remaining: 2 * SUBTREE_LIMIT }
+  const candidates: string[] = []
   async function visit(relativeDir: string): Promise<void> {
     const sourceDir = path.join(sourcePath, relativeDir)
     if (!(await realDirectory(sourceDir).catch(() => false))) {
@@ -98,10 +119,13 @@ export async function linkLooseFiles(
       }
       try {
         if (entry.isFile()) {
-          await linkRegularFile(source, target)
-          linked.push(relativePath)
-        } else if (entry.isDirectory() && !(await fs.lstat(target).catch(() => null))) {
-          const files = await looseFiles(source, taskPath)
+          candidates.push(relativePath)
+        } else if (
+          entry.isDirectory() &&
+          budget.remaining > 0 &&
+          !(await fs.lstat(target).catch(() => null))
+        ) {
+          const files = await looseFiles(source, taskPath, budget)
           if (!files.length) {
             continue
           }
@@ -119,8 +143,7 @@ export async function linkLooseFiles(
               await fs.mkdir(dir)
               created.add(dir)
             }
-            await linkRegularFile(file, dest)
-            linked.push(relative.split(path.sep).join('/'))
+            candidates.push(relative.split(path.sep).join('/'))
           }
         }
       } catch {
@@ -129,5 +152,30 @@ export async function linkLooseFiles(
     }
   }
   await visit('')
-  return linked
+
+  // Share only in-flight destination checks. Later writes must detect parent swaps.
+  const checking = new Map<string, Promise<boolean>>()
+  const linked = await mapWithConcurrency(candidates, LOOSE_FILE_CONCURRENCY, async (relative) => {
+    const source = path.join(sourcePath, relative)
+    const target = path.join(taskPath, relative)
+    const parent = path.dirname(target)
+    try {
+      if (!(await fs.lstat(source)).isFile() || (await fs.realpath(source)) !== source) {
+        return false
+      }
+      let check = checking.get(parent)
+      if (!check) {
+        check = realDirectory(parent).finally(() => checking.delete(parent))
+        checking.set(parent, check)
+      }
+      if (!(await check)) {
+        return false
+      }
+      await linkLooseFile(source, target)
+      return true
+    } catch {
+      return false
+    }
+  })
+  return candidates.filter((_, index) => linked[index])
 }

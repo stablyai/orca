@@ -111,7 +111,7 @@ export function spawnAiVaultServiceProcess(
       message.type === 'ready'
     ) {
       child.off('message', onScannerReadyMessage)
-      healthProbe.markReady(child.pid)
+      healthProbe.markReady(message)
     }
   }
   child.on('message', onScannerReadyMessage)

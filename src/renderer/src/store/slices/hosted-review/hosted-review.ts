@@ -104,26 +104,26 @@ export const createHostedReviewSlice: StateCreator<AppState, [], [], HostedRevie
     branch,
     options
   ): Promise<HostedReviewInfo | null> => {
-    if (options?.taskFolderRoute) {
-      const { target, worktreeId } = options.taskFolderRoute
-      // Task members can be path-only. Use their host's review cache, never a same-path repo on another host.
-      const args = {
-        ...hostedReviewBranchLookupArgs(branch, options),
-        taskFolderWorktreeId: worktreeId
-      }
-      const { review } = await requestHostedReviewForBranch(
-        target,
-        { repo: repoPath, ...args },
-        { repoPath, ...args }
-      )
-      return review
-    }
-    const repo = findHostedReviewRepoForFetch(get().repos, repoPath, options)
+    const taskRoute = options?.taskFolderRoute
+    // Path-only members must never borrow a registered repo's owner or cache.
+    const repo = taskRoute
+      ? undefined
+      : findHostedReviewRepoForFetch(get().repos, repoPath, options)
     if (repo === null) {
       return null
     }
-    const target = hostedReviewRepoOwnerTarget(repo)
+    const target = taskRoute?.target ?? hostedReviewRepoOwnerTarget(repo)
+    const taskKey = taskRoute
+      ? JSON.stringify([
+          'task-folder',
+          target.kind === 'environment' ? target.environmentId : null,
+          taskRoute.worktreeId,
+          repoPath,
+          branch
+        ])
+      : undefined
     const cacheKey =
+      taskKey ??
       options?.exactReviewKey ??
       getHostedReviewCacheKey(
         repoPath,
@@ -170,8 +170,10 @@ export const createHostedReviewSlice: StateCreator<AppState, [], [], HostedRevie
           const args = hostedReviewBranchLookupArgs(branch, options)
           const { review, readOutcome } = await requestHostedReviewForBranch(
             target,
-            { repo: repo?.id ?? options?.repoId ?? repoPath, repoPath, ...args },
-            { repoPath, ...hostedReviewOwnerIpcArgs(options), ...args },
+            taskRoute
+              ? { repo: repoPath, ...args }
+              : { repo: repo?.id ?? options?.repoId ?? repoPath, repoPath, ...args },
+            { repoPath, ...(!taskRoute && hostedReviewOwnerIpcArgs(options)), ...args },
             options?.background
           )
           if (requestGenerations.get(cacheKey) === generation) {
@@ -187,17 +189,18 @@ export const createHostedReviewSlice: StateCreator<AppState, [], [], HostedRevie
                 return state
               }
               const currentPRCache = state.prCache ?? {}
-              const prCache = options?.exactReviewKey
-                ? currentPRCache
-                : clearHostedReviewConflictingPrCache({
-                    cache: currentPRCache,
-                    review,
-                    repoPath,
-                    repoId: options?.repoId ?? repo?.id,
-                    branch,
-                    settings: get().settings,
-                    repo
-                  })
+              const prCache =
+                taskRoute || options?.exactReviewKey
+                  ? currentPRCache
+                  : clearHostedReviewConflictingPrCache({
+                      cache: currentPRCache,
+                      review,
+                      repoPath,
+                      repoId: options?.repoId ?? repo?.id,
+                      branch,
+                      settings: get().settings,
+                      repo
+                    })
               return {
                 ...(prCache === currentPRCache ? {} : { prCache }),
                 hostedReviewCache: withHostedReviewCacheEntry(state.hostedReviewCache, cacheKey, {

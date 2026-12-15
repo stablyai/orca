@@ -68,11 +68,16 @@ export const GIT_STATUS_METHODS = [
               admissionTier: params.admissionTier ?? 'status',
               ...(signal ? { signal } : {})
             }
-      const status = await (options === undefined
-        ? runtime.getRuntimeGitStatus(params.worktree, { admissionTier: 'status' })
-        : runtime.getRuntimeGitStatus(params.worktree, options))
+      const status = await runtime.getRuntimeGitStatus(
+        params.worktree,
+        options ?? { admissionTier: 'status' },
+        params.deferTaskFolder
+      )
       return {
         ...status,
+        ...(params.deferTaskFolder
+          ? { deferredTaskFolder: status.deferredTaskFolder ?? null }
+          : {}),
         conflictOperation: projectConflictOperation(status.conflictOperation, clientCapabilities)
       }
     }

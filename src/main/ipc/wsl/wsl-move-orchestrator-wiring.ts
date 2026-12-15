@@ -53,7 +53,11 @@ import { getWslHostService } from '../../wsl/host-lifecycle/wsl-host-service-ins
 import { onWslHostUserAction } from '../../wsl/host-lifecycle/wsl-host-user-actions'
 import { mainWindowWebContents } from '../../window/app-window-registry'
 import { sendToMainWindow } from '../../window/app-window-routing'
-import { isDistroInUse } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-distro-in-use'
+import {
+  isDistroInUse,
+  hasKnownWslBridgeProject
+} from '../../persistence/moving-wsl-projects/quiescence/wsl-move-distro-in-use'
+import { addWslHostThenSeedPermission, seedHostPermission } from './wsl-host-desktop-settings-push'
 import {
   answerWslMoveSleptPanes,
   noteWslMoveSleptPanesAnswerer,
@@ -110,6 +114,7 @@ function isHostReady(distro: string): boolean {
 }
 
 function prepareHost(
+  store: Pick<Store, 'getSettings'>,
   userDataPath: string,
   distro: string,
   stillWanted: () => boolean
@@ -128,7 +133,10 @@ function prepareHost(
       // Re-checked here: a block learned after the step began must still stop the add.
       add: () =>
         wslHostsAcceptNewWork()
-          ? service.add({ distro, startIfStopped: false })
+          ? addWslHostThenSeedPermission(
+              () => service.add({ distro, startIfStopped: false }),
+              (id) => seedHostPermission(userDataPath, store.getSettings(), id)
+            )
           : Promise.resolve(wslHostAddRefusal('disabled', 'newWorkPaused'))
     },
     distro,
@@ -153,7 +161,8 @@ function createOrchestrator(
     autoMoveEnabled: () => wslMoveAutoStartsEnabled(store.getSettings()),
     // Stage 2: the code's rollout for this install, unless a cached policy decides it.
     autoMovesBridgeProjects: () => wslMoveAutoMovesBridgeProjectsFor(store),
-    prepareHost: (distro, stillWanted) => prepareHost(userDataPath, distro, stillWanted),
+    hasBridgeProject: (distro) => hasKnownWslBridgeProject(store, distro),
+    prepareHost: (distro, stillWanted) => prepareHost(store, userDataPath, distro, stillWanted),
     isDistroInUse: async (distro, check) =>
       await isDistroInUse(store, userDataPath, distro, () =>
         wslMoveDistroMappedDrivesLastKnown(store, distro, check)

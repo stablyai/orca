@@ -3,7 +3,6 @@ import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { getHistorySessionDirName } from './history-paths'
 import { ensurePrivateDir } from '../../endpoint/publication/daemon-private-file-modes'
-import { clearReplayableTerminalHistorySessionFiles } from './terminal-history-session-files'
 import {
   fingerprintTerminalHistorySession,
   hasTerminalHistoryRecoveryProtection,
@@ -18,11 +17,9 @@ import {
 } from './terminal-history-session-tombstone'
 import { TerminalHistorySessionWriter } from './terminal-history-session-writer'
 import {
-  newTerminalHistoryMeta,
   stampTerminalHistoryResizeModelAsync,
   readTerminalHistoryMetaFromDir,
   updateTerminalHistoryMeta,
-  writeTerminalHistoryMeta,
   type SessionMeta
 } from './terminal-history-metadata'
 import type { PendingOutputRecord } from '../../protocol/daemon-rpc-contract'
@@ -77,16 +74,22 @@ export class HistoryManager {
       this.recoveryFreezes.release(sessionId)
       ensurePrivateDir(dir)
 
-      writeTerminalHistoryMeta(dir, newTerminalHistoryMeta(opts, this.hostingResizeModel() ?? null))
-
-      if (!opts.quarantineUnreadableRecovery) {
-        clearReplayableTerminalHistorySessionFiles(dir)
-      }
-
-      this.writers.set(
-        sessionId,
-        new TerminalHistorySessionWriter(dir, true, this.checkpointMaxBytes)
+      // An exit during publication must see the writer, but output must wait for the old log to clear.
+      const writer = TerminalHistorySessionWriter.open(
+        dir,
+        opts,
+        this.hostingResizeModel() ?? null,
+        this.checkpointMaxBytes
       )
+      this.writers.set(sessionId, writer)
+      try {
+        await this.mutations.track(sessionId, writer.ready)
+      } catch (err) {
+        if (this.writers.get(sessionId) === writer) {
+          this.writers.delete(sessionId)
+        }
+        throw err
+      }
     } catch (err) {
       if (recoveryFreeze) {
         this.abandonRecoveryFreeze(recoveryFreeze)
@@ -160,7 +163,7 @@ export class HistoryManager {
   }
 
   // Wake preserves the sleep checkpoint and clears the clean-end marker for future recovery.
-  reopenSession(sessionId: string, recoveryFreeze?: HistoryRecoveryFreeze): void {
+  async reopenSession(sessionId: string, recoveryFreeze?: HistoryRecoveryFreeze): Promise<void> {
     this.disabledSessions.delete(sessionId)
     this.registerWriter(sessionId, recoveryFreeze)
     const writer = this.writers.get(sessionId)
@@ -168,7 +171,9 @@ export class HistoryManager {
       return
     }
     try {
-      updateTerminalHistoryMeta(writer.dir, { endedAt: null, exitCode: null })
+      await this.mutations.afterPending(sessionId, () =>
+        updateTerminalHistoryMeta(writer.dir, { endedAt: null, exitCode: null })
+      )
     } catch (err) {
       this.handleWriteError(sessionId, err)
     }
@@ -254,7 +259,7 @@ export class HistoryManager {
     }
   }
 
-  async closeSession(sessionId: string, exitCode: number): Promise<void> {
+  async closeSession(sessionId: string, exitCode: number | null): Promise<void> {
     const writer = this.writers.get(sessionId)
     if (!writer) {
       return
@@ -263,9 +268,8 @@ export class HistoryManager {
     this.writers.delete(sessionId)
     // Normal exit must also release IDs disabled by transient write failures.
     this.disabledSessions.delete(sessionId)
-    await this.mutations.wait(sessionId)
     try {
-      updateTerminalHistoryMeta(writer.dir, { endedAt: new Date().toISOString(), exitCode })
+      await this.mutations.afterPending(sessionId, () => writer.end(exitCode))
     } catch (err) {
       // Missing endedAt would falsely authorize cold restore on the next launch.
       this.handleWriteError(sessionId, err)
@@ -302,18 +306,10 @@ export class HistoryManager {
   }
 
   async dispose(): Promise<void> {
-    const openWriters = [...this.writers.entries()]
-    this.writers.clear()
     this.recoveryFreezes.releaseAll()
-    await Promise.all(openWriters.map(([sessionId]) => this.mutations.wait(sessionId)))
     // Mark orderly teardown clean so ended sessions cannot trigger cold restore.
-    for (const [sessionId, writer] of openWriters) {
-      try {
-        updateTerminalHistoryMeta(writer.dir, { endedAt: new Date().toISOString(), exitCode: null })
-      } catch {
-        this.disabledSessions.add(sessionId)
-      }
-    }
+    await Promise.all([...this.writers.keys()].map((id) => this.closeSession(id, null)))
+    await this.mutations.drain()
   }
 
   // Disable best-effort history on error instead of rejecting fire-and-forget callers.

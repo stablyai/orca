@@ -1,5 +1,8 @@
 import { isRemoteExecutionHostId } from '../../shared/execution-host/execution-host'
-import type { GitStatusEntry, GitStatusResult } from '../../shared/git/status/git-status-types'
+import type {
+  GitStatusEntry,
+  RuntimeGitStatusResult
+} from '../../shared/git/status/git-status-types'
 import type {
   MultiRepoRepositoryStatus,
   MultiRepoWorkspaceStatusSnapshot
@@ -49,12 +52,18 @@ function memberEntries(repo: MultiRepoRepositoryStatus): GitStatusEntry[] {
 }
 
 export async function readFileChanges(client: RuntimeClient, selector: string) {
-  const shown = await client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
-    worktree: selector
+  const status = await client.call<RuntimeGitStatusResult>('git.status', {
+    worktree: selector,
+    deferTaskFolder: true
   })
-  const row = shown.result.worktree
-  if (!row.taskFolderRoot) {
-    const status = await client.call<GitStatusResult>('git.status', { worktree: selector })
+  let row = status.result.deferredTaskFolder
+  if (row === undefined) {
+    const shown = await client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
+      worktree: selector
+    })
+    row = shown.result.worktree
+  }
+  if (!row?.taskFolderRoot) {
     return { status, worktree: selector }
   }
   if (isRemoteExecutionHostId(row.hostId)) {

@@ -55,6 +55,7 @@ export type WslMoveOrchestratorPorts = {
   autoMoveEnabled: () => boolean
   /** Stage 2: wakes may start a move of the user's bridge projects. Stage 1: only their own act. */
   autoMovesBridgeProjects: () => boolean
+  hasBridgeProject: (distro: string) => boolean
   /**
    * Readies the distro's host for an automatic step, only if the distro is confirmed running:
    * connects or adds its host then, and never boots it (A1). A failed running-distro read is

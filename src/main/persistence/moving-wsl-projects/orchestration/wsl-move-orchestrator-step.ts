@@ -244,6 +244,9 @@ export async function runWslMoveOrchestratorStep(
   // Orca's own move sleeps the user's terminals: never while they are at the computer. Before the
   // host is touched or an attempt is spent; the caller checks again later.
   const own = trigger !== 'user' && !record.userAsked
+  if (own && !ports.hasBridgeProject(distro)) {
+    return
+  }
   const present = own ? userPresent(ports) : undefined
   if (present) {
     return present

@@ -142,6 +142,8 @@ export type GitHubPRFile = {
   deletions: number
   /** Skips the contents read. Older Orca runtimes also send true for large text files; current ones send false. */
   isBinary: boolean
+  /** GitHub omitted the patch for a file with line changes. It may be very large. */
+  patchOmitted?: boolean
   /** Modified-side line numbers that GitHub accepts for inline review comments. */
   reviewCommentLineNumbers?: number[]
   /** GitHub's per-viewer review state. DISMISSED means new changes arrived after the file was viewed. */

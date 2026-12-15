@@ -3,6 +3,7 @@ import path from 'node:path'
 import type { MultiRepoWorkspaceStatusSnapshot } from '../../../../shared/project/source-control/multi-repo-source-control-types'
 import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { getLocalTaskFolderRoots } from '../../../ipc/filesystem/access/local-task-folder-roots'
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { isCanonicalPathContained } from '../task-folder/task-folder-symlink'
@@ -11,6 +12,7 @@ import { collectMultiRepoWorkspaceStatus } from './multi-repo-status-aggregator'
 export type MultiRepoStatusRequest = {
   worktreeId?: string
   workspaceRoot: string
+  memberRootPaths?: string[]
   explicitMembers?: TaskFolderMemberCheckout[]
   discoverNested?: boolean
   maxDepth?: number
@@ -19,17 +21,23 @@ export type MultiRepoStatusRequest = {
 
 type AuthorizeOptions = { allowMissing?: boolean; allowSymlinkLeaf?: boolean }
 
+async function resolveAllowedRoots(store: RuntimeStore): Promise<string[]> {
+  const { getAllowedRoots } =
+    await import('../../../ipc/filesystem/access/filesystem-allowed-roots')
+  const allowedRoots = await getAllowedRoots(store)
+  return (
+    await Promise.all(allowedRoots.map((root) => fs.realpath(root).catch(() => null)))
+  ).filter((root): root is string => root !== null)
+}
+
 /** Status of a Task Folder or plain folder, read only inside this host's authorized roots. */
 export async function collectAuthorizedMultiRepoStatus(
   store: RuntimeStore,
   args: MultiRepoStatusRequest
 ): Promise<MultiRepoWorkspaceStatusSnapshot> {
-  const { getAllowedRoots } =
-    await import('../../../ipc/filesystem/access/filesystem-allowed-roots')
-  const allowedRoots = await getAllowedRoots(store)
-  const canonicalRoots = (
-    await Promise.all(allowedRoots.map((root) => fs.realpath(root).catch(() => null)))
-  ).filter((root): root is string => root !== null)
+  let allRoots: Promise<string[]> | undefined
+  const canonicalRoots = (): Promise<string[]> => (allRoots ??= resolveAllowedRoots(store))
+  let registeredTaskRoot: string | null = null
 
   const authorizeAsync = async (
     candidate: string,
@@ -55,7 +63,11 @@ export async function collectAuthorizedMultiRepoStatus(
         throw new Error('Access denied: path is not a directory')
       }
     }
-    const allowed = canonicalRoots.some((root) => isCanonicalPathContained(real, root))
+    // A registered task containing its checkouts needs no probes of unrelated workspaces.
+    if (registeredTaskRoot && isCanonicalPathContained(real, registeredTaskRoot)) {
+      return real
+    }
+    const allowed = (await canonicalRoots()).some((root) => isCanonicalPathContained(real, root))
     if (!allowed) {
       throw new Error('Access denied: path is outside authorized workspace roots')
     }
@@ -82,7 +94,7 @@ export async function collectAuthorizedMultiRepoStatus(
   }
 
   const discoveryOptions = {
-    authorizedRoots: canonicalRoots,
+    authorizedRoots: args.discoverNested === false ? [] : await canonicalRoots(),
     ...(args.maxDepth !== undefined ? { maxDepth: args.maxDepth } : {}),
     ...(args.ignoreRelativePaths ? { ignoreRelativePaths: args.ignoreRelativePaths } : {})
   }
@@ -92,8 +104,17 @@ export async function collectAuthorizedMultiRepoStatus(
     if (!meta?.taskFolderRoot) {
       throw new Error('Workspace metadata not found on local host')
     }
+    const root = path.resolve(meta.taskFolderRoot)
+    if (args.discoverNested === false && getLocalTaskFolderRoots(store).includes(root)) {
+      registeredTaskRoot = await fs.realpath(root).catch(() => null)
+    }
     await authorizeAsync(meta.taskFolderRoot)
-    const authorizedMembers = await authorizeMembers(meta.taskFolderMembers)
+    const selected = args.memberRootPaths && new Set(args.memberRootPaths)
+    const authorizedMembers = await authorizeMembers(
+      selected
+        ? meta.taskFolderMembers?.filter((member) => selected.has(member.checkoutPath))
+        : meta.taskFolderMembers
+    )
     return collectMultiRepoWorkspaceStatus({
       workspaceRoot: meta.taskFolderRoot,
       explicitMembers: authorizedMembers,
