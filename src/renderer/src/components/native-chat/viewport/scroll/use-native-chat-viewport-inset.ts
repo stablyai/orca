@@ -130,6 +130,7 @@ export function useNativeChatViewportInset({
         event.stopPropagation()
       }
     }
+    const presses = new AbortController()
     const pressEvents = [
       'pointerdown',
       'mousedown',
@@ -139,12 +140,10 @@ export function useNativeChatViewportInset({
       'contextmenu'
     ] as const
     for (const type of pressEvents) {
-      scroller.addEventListener(type, blockHidden, true)
+      scroller.addEventListener(type, blockHidden, { capture: true, signal: presses.signal })
     }
     return () => {
-      for (const type of pressEvents) {
-        scroller.removeEventListener(type, blockHidden, true)
-      }
+      presses.abort()
       wrapper.style.removeProperty(NATIVE_CHAT_VIEWPORT_BOTTOM_INSET_VAR)
       pane.style.removeProperty(NATIVE_CHAT_SCROLLBAR_TRACK_RESERVE_VAR)
     }
