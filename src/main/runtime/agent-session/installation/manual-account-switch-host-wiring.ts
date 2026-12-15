@@ -1,4 +1,8 @@
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import {
+  chatPaneKey,
+  chatPaneKeySessionId
+} from '../../../../shared/agent-session/view/chat-pane-address'
 import type { AutomaticAccountSwitchProvider } from '../../../../shared/settings/host-owned-settings'
 import type { AgentTransitionDetector } from '../../../agent-hooks/observations/agent-transition-detector'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -97,13 +101,14 @@ export function createHostManualAccountSwitchHandler(
         if (launched === targetAccountId) {
           continue
         }
+        const paneKey = chatPaneKey(sessionId)
         out.push({
           sessionId,
           fence,
           isWorker: host.deps.adapter.holdsDispatch?.(sessionId) === true,
           isAlreadyLimited:
-            rec?.usageLimitContinueCancel === undefined && hasLimitRow(sessionId, provider),
-          isBusy: rt.getAgentStatusRowsForPane(sessionId).some((r) => r.state === 'working')
+            rec?.usageLimitContinueCancel === undefined && hasLimitRow(paneKey, provider),
+          isBusy: rt.getAgentStatusRowsForPane(paneKey).some((r) => r.state === 'working')
         })
       }
       return out
@@ -134,7 +139,10 @@ export function createHostManualAccountSwitchHandler(
   rt.agentTransitions.subscribe((c) => {
     if (isAgentPaneIdlePhase(c.kind === 'moved' ? c.to : c.phase)) {
       void handler.onPaneSafeEdge(c.paneKey)
-      void handler.onChatSettled(c.paneKey)
+      const chatId = chatPaneKeySessionId(c.paneKey)
+      if (chatId) {
+        void handler.onChatSettled(chatId)
+      }
     }
   })
   return handler
