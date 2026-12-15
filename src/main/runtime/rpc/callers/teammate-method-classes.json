@@ -976,6 +976,7 @@
     "google.sheets.create",
     "google.sheets.read",
     "google.sheets.tabCreate",
+    "google.sheets.tabDuplicate",
     "google.sheets.tabRename",
     "google.sheets.upsert",
     "google.sheets.write",

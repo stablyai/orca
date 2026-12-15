@@ -1,14 +1,27 @@
 import { clearSheet } from '../../../google/google-sheets-clear'
-import { createSheetTab, renameSheetTab } from '../../../google/google-sheets-tab-mutations'
+import {
+  createSheetTab,
+  duplicateSheetTab,
+  renameSheetTab
+} from '../../../google/google-sheets-tab-mutations'
 import {
   SheetsClearParams,
   SheetsTabCreateParams,
-  SheetsTabRenameParams
+  SheetsTabRenameParams,
+  SheetsTabDuplicateParams
 } from '../../../../shared/rpc-contract/google-sheets-edit-params'
 import { defineMethod } from '../core'
 import { googleApiForCaller } from '../google-caller-api'
 
 export const GOOGLE_SHEETS_EDIT_METHODS = [
+  defineMethod({
+    name: 'google.sheets.tabDuplicate',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: SheetsTabDuplicateParams,
+    handler: async (params, context) =>
+      duplicateSheetTab(await googleApiForCaller(params, context), params)
+  }),
   defineMethod({
     name: 'google.sheets.tabRename',
     permission: 'workspace',

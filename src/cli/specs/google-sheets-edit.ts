@@ -9,6 +9,20 @@ const flags = (...names: string[]) => [...CLI_GLOBAL_FLAGS, 'account', 'ref', ..
 
 export const GOOGLE_SHEETS_EDIT_COMMAND_SPECS: CommandSpec[] = [
   {
+    path: ['sheets', 'tab-duplicate'],
+    summary: 'Copy a tab with its cells, formulas and formatting',
+    usage: 'orca sheets tab-duplicate <sheet> <title> [--tab <name>] [--account <email>] [--json]',
+    allowedFlags: flags('tab', 'title'),
+    valueFlags: ['tab', 'title'],
+    positionalArgs: ['ref', 'title'],
+    notes: [
+      ACCOUNT,
+      TAB,
+      "Creates a separate copy inside the same workbook using Google's tab duplication. The source remains unchanged."
+    ],
+    examples: ['orca sheets tab-duplicate <sheet> "January report" --tab Template']
+  },
+  {
     path: ['sheets', 'tab-rename'],
     summary: 'Rename a tab without changing its contents or identity',
     usage: 'orca sheets tab-rename <sheet> <title> [--tab <name>] [--account <email>] [--json]',

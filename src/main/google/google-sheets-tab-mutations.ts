@@ -29,3 +29,14 @@ export async function renameSheetTab(api: GoogleApi, args: SheetSelection & { ti
   )
   return editedSheet(api, spreadsheet, { ...tab, title: args.title }, 'Renamed tab')
 }
+
+export async function duplicateSheetTab(api: GoogleApi, args: SheetSelection & { title: string }) {
+  const { spreadsheet, tab } = await sheetTarget(api, args)
+  const created = await changeSheet(
+    api,
+    spreadsheet.spreadsheetId,
+    { duplicateSheet: { sourceSheetId: tab.sheetId, newSheetName: args.title } },
+    newTabReply('duplicateSheet')
+  )
+  return editedSheet(api, spreadsheet, created, 'Duplicated tab')
+}

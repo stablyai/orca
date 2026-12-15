@@ -28,3 +28,5 @@ export const SheetsTabCreateParams = lazyZodSchema(() =>
 )
 
 export const SheetsTabRenameParams = lazyZodSchema(() => z.object({ ...Target, title: Tab }))
+
+export const SheetsTabDuplicateParams = lazyZodSchema(() => z.object({ ...Target, title: Tab }))
