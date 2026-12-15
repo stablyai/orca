@@ -141,6 +141,7 @@ function usageLimitCutForTurn(
       chain: chainResult.chain,
       ...(fence === undefined ? {} : { fence }),
       ...(limit.resetsAt !== undefined ? { resetsAt: limit.resetsAt } : {}),
+      ...(limit.window ? { window: limit.window } : {}),
       turnEndedAt: latest.item.recoveredAt ?? latest.lifecycle.completedAt
     }
   }

@@ -133,10 +133,9 @@ export type SubmissionRejectionKind = Exclude<
   (typeof STATUS_ROW_ONLY_FAILURE_KINDS)[number]
 >
 
-export function isSubmissionRejectionKind(value: unknown): value is SubmissionRejectionKind {
+export function isSubmissionRejectionKind(key: unknown): key is SubmissionRejectionKind {
   return (
-    isAgentSessionFailureKind(value) &&
-    !STATUS_ROW_ONLY_FAILURE_KINDS.some((statusOnly) => statusOnly === value)
+    isAgentSessionFailureKind(key) && !STATUS_ROW_ONLY_FAILURE_KINDS.some((kind) => kind === key)
   )
 }
 
@@ -195,6 +194,8 @@ export type AgentSessionFailureFact = {
   argumentProblem?: AgentSessionArgumentProblem
   /** Host-only proof the provider never received the message: Stop owes stopped history and a refused carrier owes history again. Absence means unknown; clients read kind. */
   neverReachedAgent?: true
+  /** The agent's adapter gave a final answer to its start: the same start fails again until something changes. */
+  startFinal?: true
   /** On `backgroundTaskNotStopped`: one named task, or every task the Stop reached. */
   backgroundStop?: AgentSessionBackgroundStop
   /** On `startFailed`: the provider request that got no answer before Orca's deadline. */
@@ -250,6 +251,7 @@ export function agentSessionFailureFact<TKind extends AgentSessionFailureKind>(
     ...(extra.usageLimit ? { usageLimit: extra.usageLimit } : {}),
     ...(extra.argumentProblem ? { argumentProblem: extra.argumentProblem } : {}),
     ...(extra.neverReachedAgent ? { neverReachedAgent: true as const } : {}),
+    ...(extra.startFinal ? { startFinal: true as const } : {}),
     ...(extra.backgroundStop ? { backgroundStop: extra.backgroundStop } : {}),
     ...(extra.requestTimeout ? { requestTimeout: extra.requestTimeout } : {}),
     ...(kind === 'startFailed' && extra.failedMcpServer
@@ -329,6 +331,7 @@ export function readAgentSessionFailureFact(value: unknown): AgentSessionFailure
     ...(usageLimit ? { usageLimit } : {}),
     ...(argumentProblem ? { argumentProblem } : {}),
     ...(value.neverReachedAgent === true ? { neverReachedAgent: true as const } : {}),
+    ...(value.startFinal === true ? { startFinal: true as const } : {}),
     ...(value.backgroundStop === 'task' || value.backgroundStop === 'all'
       ? { backgroundStop: value.backgroundStop }
       : {}),

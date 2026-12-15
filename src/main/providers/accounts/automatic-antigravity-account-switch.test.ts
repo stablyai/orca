@@ -195,6 +195,35 @@ it('skips vault reads for expired cuts and reads the vault once across 100 eligi
   expect(reads).toBe(1)
 })
 
+it('gives guarded selection its own deadline after a slow snapshot', async () => {
+  let now = NOW
+  const h = await createAgyHarness({
+    now: () => now,
+    onVaultRead: () => {
+      now = NOW + 14_500
+    },
+    onFlushState: () => {
+      now = NOW + 15_500
+    }
+  })
+  const cut = await h.makeCut('slow-snapshot', 'a', 'gemini-4-neon-high')
+  await expect(h.runSwitch([cut])).resolves.toMatchObject({ movedTo: 'b@example.invalid' })
+})
+
+it('reports a failed rollback flush after a pre-publish conflict', async () => {
+  const h = await createAgyHarness({
+    conflictAfterBeforeWrite: true,
+    onFlushState: () => {
+      if (!h.settings().automaticAccountSwitchHandledCuts) {
+        throw new Error('rollback write failed')
+      }
+    }
+  })
+  const cut = await h.makeCut('rollback-flush', 'a', 'gemini-4-neon-high')
+  await expect(h.runSwitch([cut])).rejects.toThrow('rollback write failed')
+  expect(h.vault().selectedAccountId).toBe('a')
+})
+
 it('keeps pendingAutomaticSelection and cooldowns when a post-write readback times out', async () => {
   const onSwitched = vi.fn()
   const h = await createAgyHarness({ keychainReadbackTimeout: true, onSwitched })
@@ -552,13 +581,28 @@ it('walks GCP prediction denials and quota failures across saved order past 3 ho
     authMethod: 'gcp'
   })
   // 1-account switchOnly denial stops immediately and never replays on repeat sweep.
-  const solo = await createAgyHarness({ accounts: [gcpAccount('a')] })
+  let flushes = 0
+  const solo = await createAgyHarness({
+    accounts: [gcpAccount('a')],
+    onFlushState: () => {
+      flushes++
+    }
+  })
   const soloCut = await solo.makeCut('chat-solo', 'a', 'gemini-4-neon-high', null)
   const soloSwitchCut = { ...soloCut, cut: { ...soloCut.cut, switchOnly: true as const } }
   expect(await solo.runSwitch([soloSwitchCut])).toMatchObject({
     reasons: [{ reason: 'no-other-account' }]
   })
   expect(await solo.runSwitch([soloSwitchCut])).toBeUndefined()
+  const burst = Array.from({ length: 100 }, (_, index) => ({
+    ...soloSwitchCut,
+    id: `burst-${index}`
+  }))
+  const before = flushes
+  await solo.runSwitch(burst)
+  expect(flushes - before).toBe(1)
+  expect(await solo.runSwitch(burst)).toBeUndefined()
+  expect(flushes - before).toBe(1)
 
   // 8-account roster (mixed GCP + OAuth): denial -> quota -> denial -> ... -> exhaustion after 7 moves (N-1).
   let now = NOW
@@ -626,7 +670,12 @@ it('walks GCP prediction denials and quota failures across saved order past 3 ho
   // Coalesced switchOnly cuts each retain their source in handled walk entries with no cooldowns;
   // candidate picker bypasses group-only memoization for differing visited histories.
   const h2 = await createAgyHarness({
-    accounts: [gcpAccount('a'), storedAccount('b', DESTINATION), storedAccount('c', THIRD)]
+    accounts: [
+      gcpAccount('a'),
+      storedAccount('b', DESTINATION),
+      storedAccount('c', THIRD),
+      storedAccount('d', FOURTH)
+    ]
   })
   const c1 = {
     ...(await h2.makeCut('chat-c1', 'a', 'gemini-4-neon-high', null)),
@@ -672,13 +721,14 @@ it('walks GCP prediction denials and quota failures across saved order past 3 ho
       resetsAt: NOW + 90_000
     }
   }
+  const fresh = await h2.makeCut('fresh', 'b', 'gemini-4-neon-high', NOW + 90_000)
   const onwardMoved = await h2.runSwitch(
-    [onwardB1, onwardB2, { ...c3, onward: onwardB1.onward }],
+    [onwardB1, onwardB2, fresh, { ...c3, onward: onwardB1.onward }],
     NOW + 1_000
   )
   expect(
     onwardMoved && !('reasons' in onwardMoved) ? onwardMoved.handled?.map((x) => x.id) : []
-  ).toEqual(['chat-c1', 'chat-c2'])
+  ).toEqual(['chat-c1', 'chat-c2', 'fresh'])
   expect(h2.settings().accountCooldowns?.antigravity).toEqual({ 'b:gemini': NOW + 90_000 })
   const afterB = readAutomaticAccountSwitchHandledCuts(h2.settings(), 'antigravity')
   expect(
@@ -688,6 +738,17 @@ it('walks GCP prediction denials and quota failures across saved order past 3 ho
   expect([
     ...readHandledSwitchRoot(afterB, automaticSwitchCutIdentity(c3.id, c3.cut)).visited
   ]).toEqual(['a', 'b'])
+  const next = { accountId: 'c', signedOutAt: NOW + 2_000, cause: 'prediction-denied' as const }
+  const movedAgain = await h2.runSwitch(
+    [c1, fresh].map((cut) => ({ ...cut, launchedAccountId: 'c', onward: next })),
+    NOW + 2_000
+  )
+  expect(movedAgain && !('reasons' in movedAgain) && movedAgain.handledHops).toEqual(
+    new Map([
+      [automaticSwitchCutIdentity(c1.id, c1.cut), 3],
+      [automaticSwitchCutIdentity(fresh.id, fresh.cut), 2]
+    ])
+  )
   const pick = createAgyCandidatePicker(
     [{ account: storedAccount('b', DESTINATION) }, { account: storedAccount('c', THIRD) }],
     undefined,

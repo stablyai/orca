@@ -5,6 +5,8 @@ export type StructuredAgentSessionLiveTextViewer = {
   shown: () => boolean
   /** Calls `changed` whenever `shown` may have changed; returns what stops listening. */
   subscribeShown: (changed: () => void) => () => void
+  /** Calls `refresh` when an already-shown viewer returns to view or focus; returns what stops listening. */
+  subscribeRefresh?: (refresh: () => void) => () => void
   /** Tells the host, naming this read's viewer (one connection can carry several windows) and
    *  numbering the report, since reports can arrive out of order. */
   setShown: (viewerId: string, shown: boolean, seq: number) => Promise<unknown>
@@ -48,12 +50,15 @@ export function createLiveTextViewerReport(
     }
     retry = { timer: null, left: REPORT_RETRIES }
   }
-  const tell = (retrying = false): void => {
+  const tell = (retrying = false, forceShown = false): void => {
     if (!viewer || told === null) {
       return
     }
     const shown = viewer.shown()
-    if (shown === told) {
+    if (forceShown && !shown) {
+      return
+    }
+    if (shown === told && !forceShown) {
       return
     }
     if (!retrying) {
@@ -80,6 +85,7 @@ export function createLiveTextViewerReport(
     })
   }
   const stop = viewer?.subscribeShown(() => tell())
+  const stopRefresh = viewer?.subscribeRefresh?.(() => tell(false, true))
   return {
     id,
     /** The `shown` state for an open that asks for the viewer, or undefined for one that doesn't. */
@@ -96,8 +102,11 @@ export function createLiveTextViewerReport(
       }
     },
     dispose: (): void => {
+      told = null
+      opened = null
       cancelRetry()
       stop?.()
+      stopRefresh?.()
     }
   }
 }

@@ -2,7 +2,7 @@ import {
   automaticAccountSwitchAfter,
   cutCooldownResetAt,
   formatHandledSwitchWalkEntry,
-  parseHandledSwitchWalkEntry,
+  MAX_HANDLED_SWITCH_CUTS,
   readHandledSwitchRoot,
   readAutomaticAccountSwitchHandledCuts
 } from '../../../shared/settings/host-owned-settings'
@@ -75,7 +75,7 @@ export function readAgySwitchCuts(
   return { cuts, handled }
 }
 
-type QueuedCuts = {
+export type QueuedCuts = {
   cuts: ReturnType<typeof readAgySwitchCuts>['cuts']
   isCurrent: HostAutomaticAccountSwitchRequest['isCurrent']
 }
@@ -96,12 +96,22 @@ export function withQueuedAgyCuts<T>(
   })
 }
 
+// All cuts in one publication leave the same source, so only the FIFO survivors need encoding.
+export function agyWalkBatch(ids: readonly string[], source: string, stop = false) {
+  const unique = [...new Set(ids.toReversed())]
+  return unique
+    .slice(0, MAX_HANDLED_SWITCH_CUTS)
+    .toReversed()
+    .map((id) => formatHandledSwitchWalkEntry(id, [source], stop))
+}
+
 export function queuedAgyChanges(
   waiting: ReadonlySet<QueuedCuts>,
   source: string,
   home: AutomaticAccountSwitchCut['home'],
   settings: AccountSwitchSettings,
   now: number,
+  scanned: Set<QueuedCuts>,
   prepared?: Readonly<Record<string, number>>
 ) {
   const walkUpdates: string[] = []
@@ -109,17 +119,18 @@ export function queuedAgyChanges(
   const resets = { ...prepared }
   const after = automaticAccountSwitchAfter(settings, 'antigravity')
   const existing = settings.accountCooldowns?.antigravity
-  for (const { cuts, isCurrent } of waiting) {
+  for (const request of waiting) {
+    if (scanned.has(request)) {
+      continue
+    }
+    scanned.add(request)
+    const { cuts, isCurrent } = request
     for (const { trigger, source: account, group, cutId } of cuts) {
-      const root = readHandledSwitchRoot(handled, cutId)
       if (
         account !== source ||
         !(trigger.cut.turnEndedAt > after && trigger.cut.turnEndedAt <= now) ||
         !sameAccountHome(home, trigger.home) ||
         !isCurrent(trigger) ||
-        root.stopped ||
-        root.visited.has(source) ||
-        root.present !== Boolean(trigger.onward) ||
         (trigger.onward && (trigger.onward.cause ?? 'signed-out') === 'signed-out')
       ) {
         continue
@@ -135,7 +146,11 @@ export function queuedAgyChanges(
       if (!trigger.onward && quotaCut && at <= now) {
         continue
       }
-      walkUpdates.push(formatHandledSwitchWalkEntry(cutId, [source]))
+      const root = readHandledSwitchRoot(handled, cutId)
+      if (root.stopped || root.visited.has(source) || root.present !== !!trigger.onward) {
+        continue
+      }
+      walkUpdates.push(cutId)
       if (!quotaCut) {
         continue
       }
@@ -273,13 +288,12 @@ export function settleAgyTimedOutSelect(
 export function buildAgySwitchOutcome(
   trigger: AutomaticAccountSwitchCut,
   movedTo: string,
-  handledIds: readonly string[],
+  handledHops: ReadonlyMap<string, number | undefined>,
   reasons: readonly AutomaticAccountSwitchSkip[],
   eligibleCuts: readonly { trigger: AutomaticAccountSwitchCut }[],
   onwardMeta: { label?: string; hop?: number } | undefined
 ): AutomaticAccountSwitchResult {
-  const handledSet = new Set(handledIds.map((id) => parseHandledSwitchWalkEntry(id)?.cutId ?? id))
-  const skippedReasons = reasons.filter((e) => !handledSet.has(agyCutId(e.cut)))
+  const skippedReasons = reasons.filter((e) => !handledHops.has(agyCutId(e.cut)))
   return {
     ...trigger,
     ...(onwardMeta
@@ -290,7 +304,8 @@ export function buildAgySwitchOutcome(
         }
       : {}),
     movedTo,
-    handled: eligibleCuts.map((e) => e.trigger).filter((e) => handledSet.has(agyCutId(e))),
+    handledHops,
+    handled: eligibleCuts.map((e) => e.trigger).filter((e) => handledHops.has(agyCutId(e))),
     ...(skippedReasons.length ? { skippedReasons } : {})
   }
 }
