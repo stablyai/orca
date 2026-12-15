@@ -1,3 +1,5 @@
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 import type { WslPreflightTarget } from '../ipc/preflight/preflight-wsl-agent-detection'
 import {
   execCommandInWslOrThrow,
@@ -5,6 +7,10 @@ import {
 } from '../ipc/preflight/preflight-command-exec'
 import { ghTokenEnvVarForHost } from '../../shared/github/accounts/account-binding'
 import { quotePosixShell } from '../../shared/shell/launch/shell-argument-quoting'
+import {
+  openLocalRegularFile,
+  readLocalFileBounded
+} from '../filesystem/local-file-io/local-regular-file-read'
 import {
   getGhRateLimitBlockedUntilMs,
   ghRateLimitScopeKey,
@@ -54,6 +60,54 @@ async function hasStoredToken(
   }
 }
 
+// go-gh uses the sole configured host, otherwise github.com. Only inspect top-level keys.
+async function configuredGhHost(): Promise<string | null> {
+  const { GH_CONFIG_DIR, XDG_CONFIG_HOME } = process.env
+  const dir = GH_CONFIG_DIR || join(XDG_CONFIG_HOME || join(homedir(), '.config'), 'gh')
+  try {
+    const { handle, stats } = await openLocalRegularFile(join(dir, 'hosts.yml'))
+    const bytes = await readLocalFileBounded(handle, 256 * 1024, stats.size).finally(() =>
+      handle.close()
+    )
+    const { isMap, isScalar, parseDocument } = await import('yaml')
+    const { contents, errors } = parseDocument(bytes.toString('utf8'), { prettyErrors: false })
+    if (errors.length || (contents && !isMap(contents))) {
+      return null
+    }
+    if (!contents || contents.items.length !== 1) {
+      return 'github.com'
+    }
+    const { key } = contents.items[0]
+    return isScalar(key) && typeof key.value === 'string' ? key.value : null
+  } catch (error) {
+    return error instanceof Error && 'code' in error && error.code === 'ENOENT'
+      ? 'github.com'
+      : null
+  }
+}
+
+async function shouldSkipGhTokenRead(): Promise<boolean> {
+  const env = process.env
+  const cloud = Boolean(env.GH_TOKEN || env.GITHUB_TOKEN)
+  const enterprise = Boolean(env.GH_ENTERPRISE_TOKEN || env.GITHUB_ENTERPRISE_TOKEN)
+  const matches = (host: string) => {
+    // go-gh normalizes subdomains of github.com and github.localhost before selecting a token.
+    const normalized = host.toLowerCase().replace(/^.+\.(github\.(?:com|localhost))$/, '$1')
+    return ghTokenEnvVarForHost(normalized) === 'GH_TOKEN' ? cloud : enterprise
+  }
+  if ((cloud && enterprise) || (env.GH_HOST && matches(env.GH_HOST))) {
+    return false
+  }
+  if ((await readMacOSKeychainLock()) !== 'locked') {
+    return false
+  }
+  if (env.GH_HOST || (!cloud && !enterprise)) {
+    return true
+  }
+  const host = await configuredGhHost()
+  return !host || !matches(host)
+}
+
 // Local auth must use the verified binary, bypassing dead PATH shims; WSL resolves inside its guest (#22975).
 export async function isGhAuthenticated(
   probe: HostedCliAuthProbeTarget,
@@ -85,13 +139,8 @@ export async function isGhAuthenticated(
       if (probe.wslTarget) {
         return false
       }
-      const env = process.env
-      const hasEnvToken =
-        ghTokenEnvVarForHost(ghHost) === 'GH_TOKEN'
-          ? env.GH_TOKEN || env.GITHUB_TOKEN
-          : env.GH_ENTERPRISE_TOKEN || env.GITHUB_ENTERPRISE_TOKEN
       // Retrying a blocked keychain read can immediately open a second macOS unlock dialog.
-      if (!hasEnvToken && (await readMacOSKeychainLock()) === 'locked') {
+      if (await shouldSkipGhTokenRead()) {
         return previousAuthenticated ?? false
       }
       // gh 2.17+; only an expiring token makes it call out, as auth status does.
