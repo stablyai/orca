@@ -46,7 +46,7 @@ async function openInFileManager(
   pathValue: string,
   ownerHostId: unknown
 ): Promise<ShellOpenLocalPathResult> {
-  const target = await resolveOwnedPathTarget(pathValue, ownerHostId, store)
+  const target = await resolveOwnedPathTarget(pathValue, ownerHostId, store, 'shell')
   if (!target.ok) {
     return target
   }
@@ -99,7 +99,7 @@ async function openInExternalEditor(
     }
   }
 
-  const target = await resolveOwnedPathTarget(request.path, request.ownerHostId, store)
+  const target = await resolveOwnedPathTarget(request.path, request.ownerHostId, store, 'editor')
   if (!target.ok) {
     return target
   }
@@ -124,8 +124,7 @@ async function openWithSystemDefault(
   textInEditor: boolean,
   location?: RuntimeFileOpenPosition
 ): Promise<ShellOpenFileResult> {
-  // Why owned resolution: a WSL host's file opens in place through its `\\wsl.localhost` share (D5).
-  const target = await resolveOwnedPathTarget(pathValue, ownerHostId, store)
+  const target = await resolveOwnedPathTarget(pathValue, ownerHostId, store, 'shell')
   if (!target.ok) {
     return 'failed'
   }
