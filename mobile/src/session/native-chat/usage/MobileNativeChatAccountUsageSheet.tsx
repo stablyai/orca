@@ -1,4 +1,4 @@
-// `/usage` on the phone: the desktop card's account and usage windows for this chat's Codex account.
+import { getProviderDisplayName } from '../../../../../src/shared/agent-usage/display/usage-provider-windows'
 import { useEffect, useState } from 'react'
 import { ActivityIndicator, Text, View } from 'react-native'
 import type { AgentSessionAccountUsage } from '../../../../../src/shared/agent-session/lifecycle/accounts/agent-session-account-usage'
@@ -18,10 +18,13 @@ import type { MobileStructuredAccountUsage } from './use-mobile-structured-accou
 
 function unavailableMessage(
   result: Exclude<AgentSessionAccountUsage, { status: 'ok' }>,
+  provider: string,
   t: Translate
 ): string {
   if (result.status === 'failed') {
-    return t('components.native-chat.usage.failed', 'Codex usage couldn’t be loaded. Try again.')
+    return t('components.native-chat.usage.failed', "{{provider}} usage couldn't be loaded.", {
+      provider
+    })
   }
   return result.reason === 'codexVersion'
     ? t(
@@ -35,26 +38,34 @@ function unavailableMessage(
 }
 
 export function MobileNativeChatAccountUsageSheet({
+  agent,
   usage,
   open,
   onClose
 }: {
+  agent: string | null
   usage: MobileStructuredAccountUsage
   open: boolean
   onClose: () => void
 }): React.JSX.Element {
   return (
     <BottomDrawer visible={open} onClose={onClose}>
-      <AccountUsageBody usage={usage} onClose={onClose} />
+      <AccountUsageBody
+        provider={getProviderDisplayName(agent ?? 'codex')}
+        usage={usage}
+        onClose={onClose}
+      />
     </BottomDrawer>
   )
 }
 
 /** Mounted only while the sheet shows, so each opening reads afresh and a closed sheet ticks no clock. */
 function AccountUsageBody({
+  provider,
   usage,
   onClose
 }: {
+  provider: string
   usage: MobileStructuredAccountUsage
   onClose: () => void
 }): React.JSX.Element {
@@ -75,7 +86,7 @@ function AccountUsageBody({
   return (
     <>
       <SheetHeader
-        title={t('components.native-chat.usage.title', 'Codex usage')}
+        title={t('components.native-chat.usage.title', '{{provider}} usage', { provider })}
         onClose={onClose}
       />
       <View style={styles.body}>
@@ -83,7 +94,9 @@ function AccountUsageBody({
           <View style={styles.loading}>
             <ActivityIndicator size="small" color={colors.textMuted} />
             <Text style={styles.muted}>
-              {t('components.native-chat.usage.loading', 'Loading Codex usage…')}
+              {t('components.native-chat.usage.loading', 'Loading {{provider}} usage…', {
+                provider
+              })}
             </Text>
           </View>
         ) : result.status === 'ok' ? (
@@ -92,18 +105,19 @@ function AccountUsageBody({
               {t('components.native-chat.usage.account', 'Account used by this chat')}
             </Text>
             <Text style={styles.account} numberOfLines={1}>
-              {agentSessionUsageAccountLabel(result.account, t)}
+              {agentSessionUsageAccountLabel(result.account, t, result.rateLimits.provider)}
             </Text>
             <ProviderUsageWindows limits={result.rateLimits} now={now} />
-            <UsageStatusNote limits={result.rateLimits} />
+            <UsageStatusNote limits={result.rateLimits} chatUsage />
           </>
         ) : (
-          <Text style={styles.message}>{unavailableMessage(result, t)}</Text>
+          <Text style={styles.message}>{unavailableMessage(result, provider, t)}</Text>
         )}
       </View>
-      {result?.status === 'failed' ? (
+      {result?.status === 'failed' ||
+      (result?.status === 'ok' && result.rateLimits.status === 'error') ? (
         <ListRow
-          title={t('components.native-chat.usage.retry', 'Retry')}
+          title={t('components.native-chat.usage.retry', 'Try again')}
           onPress={() => setReads((count) => count + 1)}
         />
       ) : null}
