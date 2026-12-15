@@ -102,8 +102,9 @@ export function NativeChatTurnDiffRollup({
   diff: NativeChatTurnDiff
 }): React.JSX.Element {
   const t = useTranslate()
+  const { open, setOpen } = useNativeChatDisclosure(`turn-diff-open:${diff.turnKey}`, true)
   const { open: showAll, setOpen: setShowAll } = useNativeChatDisclosure(
-    `turn-diff-files:${diff.files[0]?.edits[0]?.target.messageId}`,
+    `turn-diff-files:${diff.turnKey}`,
     false
   )
   const { visible: files, hiddenCount: remaining } = visibleWithOverflow(
@@ -114,17 +115,28 @@ export function NativeChatTurnDiffRollup({
     <div
       className={`${NATIVE_CHAT_HIDEABLE_CARD_CLASS} rounded-lg border border-chat-code-border p-2 text-xs text-chat-foreground-faint`}
     >
-      <div className="flex min-w-0 items-center gap-1.5 px-1 pb-1">
-        <span className="min-w-0 truncate">
-          {t('components.native-chat.turnDiff.changedFiles', '{{count}} changed files', {
-            count: diff.files.length,
-            defaultValue_one: '{{count}} changed file'
-          })}
-        </span>
-        <DiffLineCounts added={diff.added} removed={diff.removed} />
-        {diff.truncated ? (
-          <span>{t('components.native-chat.turnDiff.partial', 'Partial diff')}</span>
-        ) : null}
+      <div className="flex min-w-0 items-center gap-1.5 px-1">
+        <button
+          type="button"
+          className="flex min-w-0 items-center gap-1.5 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          <span className="min-w-0 truncate">
+            {t('components.native-chat.turnDiff.changedFiles', '{{count}} changed files', {
+              count: diff.files.length,
+              defaultValue_one: '{{count}} changed file'
+            })}
+          </span>
+          <DiffLineCounts added={diff.added} removed={diff.removed} />
+          {diff.truncated ? (
+            <span>{t('components.native-chat.turnDiff.partial', 'Partial diff')}</span>
+          ) : null}
+          <ChevronRight
+            aria-hidden
+            className={open ? 'size-3.5 shrink-0 rotate-90' : 'size-3.5 shrink-0'}
+          />
+        </button>
         <NativeChatCardHideButton
           updates={{ nativeChatTurnDiffSummary: false }}
           settingSectionId={NATIVE_CHAT_TURN_DIFF_SETTING_SECTION_ID}
@@ -134,18 +146,20 @@ export function NativeChatTurnDiffRollup({
           )}
         />
       </div>
-      <div className="space-y-0.5">
-        {files.map((file) => (
-          <TurnDiffFileRow key={file.path} file={file} />
-        ))}
-        {remaining > 0 ? (
-          <Button variant="ghost" size="xs" onClick={() => setShowAll(true)}>
-            {t('components.native-chat.turnDiff.showMoreFiles', 'Show {{count}} more', {
-              count: remaining
-            })}
-          </Button>
-        ) : null}
-      </div>
+      <NativeChatExpandable open={open}>
+        <div className="space-y-0.5 pt-1">
+          {files.map((file) => (
+            <TurnDiffFileRow key={file.path} file={file} />
+          ))}
+          {remaining > 0 ? (
+            <Button variant="ghost" size="xs" onClick={() => setShowAll(true)}>
+              {t('components.native-chat.turnDiff.showMoreFiles', 'Show {{count}} more', {
+                count: remaining
+              })}
+            </Button>
+          ) : null}
+        </div>
+      </NativeChatExpandable>
     </div>
   )
 }
