@@ -22111,13 +22111,7 @@
         "dismiss": "Anladım"
       },
       "LinuxPackageInstallRecoveryCard": {
-        "e3de29c86a": "Paketi Göster",
-        "55c86654b7": "Kurulum Komutunu Kopyala",
-        "53e1559f99": "Manuel Kurulum Gerekli",
-        "a7ac6ec78b": "Orca, sistem paketini indirdi. Güncellemeyi bir terminalden tamamlamadan önce Orca'dan çıkın.",
-        "82c6dbea00": "Komutu kopyalayın, Orca'dan çıkın ve Orca'nın kurulu olduğu bilgisayarda bir sistem terminalinde çalıştırın. İşlem bittikten sonra Orca'yı yeniden açın.",
         "53c4b8e148": "Ayrıcalıklı kurulum isteğine yanıt veren kullanılabilir bir kimlik doğrulama ajanı yok.",
-        "c732bcbf8f": "Paket kontrol ediliyor...",
         "aa57fa4f80": "Komut kopyalandı. Orca'dan çıkın, {{value0}} paketini kurmak için bir sistem terminalinde çalıştırın, ardından Orca'yı yeniden açın.",
         "b7e7c5bc95": "Orca, bu komutu oluşturduğu anda indirilen dosyayı sürüm meta verileriyle karşılaştırarak kontrol eder. Sistem paketinin kendisi imza kontrolünden geçirilmez ve Orca bu noktadan sonra dosya için garanti veremez."
       },
