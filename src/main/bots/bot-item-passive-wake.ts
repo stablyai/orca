@@ -8,7 +8,14 @@ import {
 import type SyncDatabase from '../sqlite/sync-database'
 import { BotItemError } from './bot-item-error'
 import { linkWords } from './bot-items-input'
-import { integer, linkRecordOf, optionalInteger, statusOf, text } from './bot-items-rows'
+import {
+  integer,
+  itemColumns,
+  linkRecordOf,
+  optionalInteger,
+  statusOf,
+  text
+} from './bot-items-rows'
 import type { BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
 
 export type BotItemOwnerStatusTarget = {
@@ -74,14 +81,16 @@ export function ownerStatusShouldWake(
  *  only `dispatch`/`automation` links when closing without comment. */
 export function readOwnerStatusTargets(
   db: SyncDatabase,
-  linkColumns: string,
+  currentSchema: boolean,
   refs: readonly string[],
   includeWorkLinks = false
 ): { items: BotItemOwnerStatusTarget[]; workLinks: BotItemLinkRecord[] } {
   if (refs.length === 0) {
     return { items: [], workLinks: [] }
   }
-  const cols = 'uid, number, owner_bot_id, chat_id, title, status, question_event'
+  const cols = currentSchema
+    ? 'uid, number, owner_bot_id, chat_id, title, status, question_event'
+    : '*'
   const byUid = db.prepare(`SELECT ${cols} FROM items WHERE uid = ?`)
   const byNumber = db.prepare(`SELECT ${cols} FROM items WHERE number = ?`)
   const items: BotItemOwnerStatusTarget[] = []
@@ -113,7 +122,7 @@ export function readOwnerStatusTargets(
   const uids = [...new Set(items.map((item) => item.uid))]
   const workLinks = db
     .prepare(
-      `SELECT ${linkColumns} FROM item_links
+      `SELECT ${itemColumns(currentSchema).link} FROM item_links
         WHERE item_uid IN (SELECT value FROM json_each(?))
           AND kind IN ('dispatch', 'automation')
         ORDER BY added_event, ref`

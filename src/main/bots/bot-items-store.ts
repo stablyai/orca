@@ -59,7 +59,7 @@ export class BotItemsStore extends BotItemsOwner {
 
   /** Resolves owner-status targets in one worker call without reading descriptions or events. */
   ownerStatusTargets(refs: readonly string[], includeWorkLinks = false) {
-    return readOwnerStatusTargets(this.db, this.columns.link, refs, includeWorkLinks)
+    return readOwnerStatusTargets(this.db, this.canMutateSchema, refs, includeWorkLinks)
   }
 
   /** Visible Needs you counts and newest non-owner events, plus the next time to refresh. */
