@@ -58,7 +58,8 @@ export function launchTokenHash(token: string | undefined): string | null {
 /** Consume through complete newlines only; a writer may still be finishing the trailing record. */
 export function readSpoolFile(
   path: string,
-  now = Date.now()
+  now = Date.now(),
+  options?: { includePrefixHash?: boolean }
 ): { records: SpoolRecord[]; consumed: number; prefixHash?: string } {
   let bytes: Buffer
   try {
@@ -98,7 +99,7 @@ export function readSpoolFile(
     }
   }
   const prefixHash =
-    consumed > 0
+    options?.includePrefixHash && consumed > 0
       ? createHash('sha256').update(bytes.subarray(0, consumed)).digest('hex')
       : undefined
   return { records, consumed, prefixHash }
@@ -211,8 +212,11 @@ export async function drainAgentHookSpoolAsync(options: SpoolDrainOptions): Prom
   pruneHookMetadataCache(options.endpointDir, now)
   const toConsume: { path: string; consumed: number; prefixHash?: string }[] = []
   let drained = 0
+  const includePrefixHash = Boolean(options.deferConsume)
   for (const candidate of spoolCandidates(options.endpointDir)) {
-    const { records, consumed, prefixHash } = readSpoolFile(candidate.path, now)
+    const { records, consumed, prefixHash } = readSpoolFile(candidate.path, now, {
+      includePrefixHash
+    })
     for (const record of records) {
       if (matchesLaunchToken(record, options)) {
         await options.ingest({ ...record, isReplay: true })

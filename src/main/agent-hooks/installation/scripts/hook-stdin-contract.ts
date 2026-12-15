@@ -128,8 +128,17 @@ export function buildPosixHookPayloadCapture(
   ]
 }
 
+export type PosixHookSpoolOptions = {
+  /** Only the WSL guest Claude hook spools tool events for relay hand-over. */
+  spoolToolEvents?: boolean
+}
+
 /** Providers with out-of-band event names need eventNameVar for spool filtering and replay. */
-export function buildPosixHookSpoolLines(source: string, eventNameVar?: string): string[] {
+export function buildPosixHookSpoolLines(
+  source: string,
+  eventNameVar?: string,
+  options?: PosixHookSpoolOptions
+): string[] {
   // Pass substitutions as printf arguments; single-quoted formats would emit them literally.
   const eventFormat = eventNameVar ? '"hookEventName":"%s",' : ''
   const eventArg = eventNameVar ? ` "$(spool_json_escape "\${${eventNameVar}:-}")"` : ''
@@ -141,7 +150,7 @@ export function buildPosixHookSpoolLines(source: string, eventNameVar?: string):
     source,
     '")" "$spool_now" "$(spool_json_escape "${orca_agent_process:-}")" "$(spool_json_escape "${orca_tmux_pane:-}")" "$spool_payload"; } >> "$spool_file" 2>/dev/null || :'
   )
-  const isClaude = source === 'claude'
+  const spoolClaudeToolEvents = source === 'claude' && options?.spoolToolEvents === true
   const skipToolEventLine = eventNameVar
     ? `  case "\${${eventNameVar}:-}" in PreToolUse|PostToolUse|PostToolUseFailure|PostToolBatch) return 0 ;; esac`
     : // Tool events are too frequent to spool; Gemini names its own BeforeTool/AfterTool.
@@ -152,7 +161,7 @@ export function buildPosixHookSpoolLines(source: string, eventNameVar?: string):
     : '  case "$payload" in *\'"PreToolUse"\'*|*\'"PostToolUse"\'*|*\'"PostToolUseFailure"\'*|*\'"hook_event_name":"PostToolBatch"\'*|*\'"hook_event_name": "PostToolBatch"\'*) [ $((spool_size + ${#payload})) -lt 4194304 ] || return 0 ;; esac'
   return [
     'spool_hook_event() {',
-    ...(isClaude ? [] : [skipToolEventLine]),
+    ...(spoolClaudeToolEvents ? [] : [skipToolEventLine]),
     '  [ -n "${ORCA_AGENT_HOOK_ENDPOINT:-}" ] || return 0',
     // Stale endpoint variables outside Orca must not accumulate unattributed spool records.
     '  [ -n "${ORCA_PANE_KEY:-}" ] || return 0',
@@ -168,7 +177,7 @@ export function buildPosixHookSpoolLines(source: string, eventNameVar?: string):
     '  [ -f "$spool_file" ] || : > "$spool_file"',
     '  spool_size=$(wc -c < "$spool_file" 2>/dev/null || printf 0)',
     '  [ "$spool_size" -lt 5242880 ] || return 0',
-    ...(isClaude ? [claudeToolCapLine] : []),
+    ...(spoolClaudeToolEvents ? [claudeToolCapLine] : []),
     "  spool_now=$(date +%s%3N 2>/dev/null || printf '')",
     '  case "$spool_now" in \'\'|*[!0-9]*) spool_now=$(date +%s 2>/dev/null || printf 0); spool_now=$((spool_now * 1000)) ;; esac',
     // Plain IDs need no filter. sed edits one line at a time, so tr folds line breaks first;
