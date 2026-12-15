@@ -360,8 +360,9 @@ it('applies Ask, Move, Keep, and CLI uniformly to both running and limit-stopped
   expect(devinResult.keptCount).toBe(0)
 })
 
-it('reports draft-bearing terminals as blocked with terminal_draft under Ask and Move while deferring under Move', async () => {
+it('reports and defers draft-bearing terminals under both Ask->Move and Move, moving them once cleared', async () => {
   let pref: 'ask' | 'move' = 'ask'
+  let drafted = true
   const draftPane = makePane('pty-draft', 't1:draft', 'sess-draft')
   const idlePane = makePane('pty-idle', 't1:idle', 'sess-idle')
   const restarted: string[] = []
@@ -391,7 +392,7 @@ it('reports draft-bearing terminals as blocked with terminal_draft under Ask and
         prompt: '',
         connectionId: null
       }),
-      readLastTypedInputAt: (ptyId) => (ptyId === 'pty-draft' ? 200 : null),
+      readLastTypedInputAt: (ptyId) => (ptyId === 'pty-draft' && drafted ? 200 : null),
       restartAgentPaneInPlace: async (ptyId) => {
         restarted.push(ptyId)
         return { ok: true, ptyId: `${ptyId}-next` }
@@ -401,6 +402,14 @@ it('reports draft-bearing terminals as blocked with terminal_draft under Ask and
     releaseChatOffAccount: async () => 'released',
     isChatFenceLive: () => true
   })
+
+  const expectedDraftBlocked = [
+    {
+      reason: 'terminal_draft',
+      count: 1,
+      message: 'Finish or clear your draft to move this terminal.'
+    }
+  ]
 
   const ask = await handler.handleCommittedSelection({
     provider: 'claude',
@@ -412,14 +421,26 @@ it('reports draft-bearing terminals as blocked with terminal_draft under Ask and
   })
   expect(ask.decision).toBe('ask')
   expect(ask.counts).toMatchObject({ chats: 0, terminals: 1 })
-  expect(ask.blocked).toEqual([
-    {
-      reason: 'terminal_draft',
-      count: 1,
-      message: 'Finish or clear your draft to move this terminal.'
-    }
-  ])
+  expect(ask.blocked).toEqual(expectedDraftBlocked)
 
+  const answer = await handler.answerRunningSessions(
+    { askId: ask.askId!, action: 'move', remember: false },
+    'ui-1'
+  )
+  expect(answer).toMatchObject({
+    accepted: true,
+    moved: { chats: 0, terminals: 1, workers: 0 },
+    deferred: { chats: 0, terminals: 1, workers: 0 },
+    blocked: expectedDraftBlocked
+  })
+  expect(restarted).toEqual(['pty-idle'])
+
+  drafted = false
+  await handler.onPaneSafeEdge('t1:draft')
+  expect(restarted).toEqual(['pty-idle', 'pty-draft'])
+
+  restarted.length = 0
+  drafted = true
   pref = 'move'
   const move = await handler.handleCommittedSelection({
     provider: 'claude',
@@ -430,12 +451,10 @@ it('reports draft-bearing terminals as blocked with terminal_draft under Ask and
     initiatorId: 'ui-1'
   })
   expect(move.decision).toBe('move')
-  expect(move.blocked).toEqual([
-    {
-      reason: 'terminal_draft',
-      count: 1,
-      message: 'Finish or clear your draft to move this terminal.'
-    }
-  ])
+  expect(move.blocked).toEqual(expectedDraftBlocked)
   expect(restarted).toEqual(['pty-idle'])
+
+  drafted = false
+  await handler.onPaneSafeEdge('t1:draft')
+  expect(restarted).toEqual(['pty-idle', 'pty-draft'])
 })

@@ -211,7 +211,7 @@ export class ManualAccountSwitchHandler {
       initiatorId,
       targetAccountId,
       chats,
-      panes: actionablePanes.map(({ pane, isWorker, isAlreadyLimited }) => ({
+      panes: [...actionablePanes, ...draftPanes].map(({ pane, isWorker, isAlreadyLimited }) => ({
         paneKey: pane.paneKey,
         ptyId: pane.pty.ptyId,
         incarnationId: pane.pty.incarnationId ?? null,

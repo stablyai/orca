@@ -114,6 +114,12 @@ async function runBounded<T>(
   )
 }
 
+type ManualSwitchPaneEntry = {
+  pane: AutomaticSwitchTerminalPane
+  isWorker: boolean
+  isAlreadyLimited: boolean
+}
+
 export async function collectManualSwitchPanes(
   provider: AutomaticAccountSwitchProvider,
   targetAccountId: string | null,
@@ -123,13 +129,8 @@ export async function collectManualSwitchPanes(
     'holders' | 'paneMoveDeps' | 'isWorkerPane' | 'isLimitedPane'
   >
 ) {
-  const actionablePanes: {
-    pane: AutomaticSwitchTerminalPane
-    isWorker: boolean
-    isAlreadyLimited: boolean
-    isBusy: boolean
-  }[] = []
-  const draftPanes: { pane: AutomaticSwitchTerminalPane; isAlreadyLimited: boolean }[] = []
+  const actionablePanes: (ManualSwitchPaneEntry & { isBusy: boolean })[] = []
+  const draftPanes: ManualSwitchPaneEntry[] = []
   const blockedReasons: ManualAccountSwitchBlockedReason[] = []
   if (!terminal) {
     return { actionablePanes, draftPanes, blockedReasons }
@@ -157,7 +158,11 @@ export async function collectManualSwitchPanes(
       blockedReasons.push(cls.reason)
     } else if (cls.kind === 'deferred' && cls.reason === 'terminal_draft') {
       blockedReasons.push('terminal_draft')
-      draftPanes.push({ pane, isAlreadyLimited: deps.isLimitedPane?.(pane.paneKey) === true })
+      draftPanes.push({
+        pane,
+        isWorker: deps.isWorkerPane?.(pane.paneKey) === true,
+        isAlreadyLimited: deps.isLimitedPane?.(pane.paneKey) === true
+      })
     } else if (cls.kind !== 'skipped') {
       actionablePanes.push({
         pane,
@@ -226,11 +231,7 @@ export async function executeManualSwitchMove(
     generation: string
     targetAccountId: string | null
     chats: readonly LiveManualSwitchChat[]
-    panes: readonly {
-      pane: AutomaticSwitchTerminalPane
-      isWorker: boolean
-      isAlreadyLimited: boolean
-    }[]
+    panes: readonly ManualSwitchPaneEntry[]
     terminal: AutomaticSwitchTerminalAdapter | undefined
     isCurrent: () => boolean
     keepGuard: KeptAccountChildGuard
