@@ -50,7 +50,19 @@ export async function readTerminalDaemonLiveness(
     detail: 'the terminal daemon could not be verified',
     processCeiling: null
   }
-  if (view?.kind === 'uncertainty' || (view && !view.isCurrent())) {
+  if (view?.kind === 'uncertainty') {
+    const occupied = view.occupied
+    if (occupied && (await deps.inspectPid(occupied.record)) === 'exited' && occupied.isCurrent()) {
+      return {
+        verdict: 'exited',
+        pid: occupied.record.pid,
+        detail: 'the recorded daemon exited and its process ID was reused',
+        processCeiling: null
+      }
+    }
+    return unknown
+  }
+  if (view && !view.isCurrent()) {
     return unknown
   }
   if (view?.kind === 'exited') {

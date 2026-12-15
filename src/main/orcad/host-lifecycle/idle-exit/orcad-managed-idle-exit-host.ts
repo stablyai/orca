@@ -72,6 +72,7 @@ export async function createOrcadIdleTerminalPorts(): Promise<
     await import('../../../daemon/providers/lifecycle/daemon-provider-state')
   const { tracksProviderRelayOwnership } =
     await import('../../../provider-relay/provider-relay-ownership')
+  const exited = new WeakMap<readonly unknown[], () => boolean>()
   return {
     listTerminals: async () => {
       const view = await readDaemonProviderLifecycle()
@@ -89,9 +90,20 @@ export async function createOrcadIdleTerminalPorts(): Promise<
       if (!view.isCurrent()) {
         throw new Error('Daemon changed during idle check')
       }
+      if (view.kind === 'exited') {
+        exited.set(processes, view.isCurrent)
+      }
       return processes
     },
-    hasDaemon: async () => {
+    hasDaemon: async (listing) => {
+      const isCurrent = listing && exited.get(listing)
+      if (listing && isCurrent) {
+        exited.delete(listing)
+        if (!isCurrent()) {
+          throw new Error('Daemon changed during idle check')
+        }
+        return false
+      }
       const view = await readDaemonProviderLifecycle()
       if (view.kind === 'uncertainty' || !view.isCurrent()) {
         throw new Error('Terminal daemon state is unverifiable')

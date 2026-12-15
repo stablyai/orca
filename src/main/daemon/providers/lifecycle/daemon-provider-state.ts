@@ -43,7 +43,7 @@ import type { DaemonIdleRetirementResult } from '../adapter/daemon-pty-runtime-s
 let spawner: DaemonSpawner | null = null
 let adapter: DaemonProvider | null = null
 
-const exitState: DaemonExitState = { entry: null, revision: 0 }
+const exitState: DaemonExitState = { entry: null, revision: 0, listenerRevision: 0 }
 
 export function readDaemonProviderLifecycle(options?: { deadlineMs: number; signal: AbortSignal }) {
   return observeDaemonProvider(exitState, getDaemonProvider, getDaemonSpawner, options)

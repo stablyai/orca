@@ -2,17 +2,22 @@ import { readFile } from 'node:fs/promises'
 import { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import { heldNewerDaemonGenerations } from '../routing/daemon-newer-protocol-hold'
 import { sameEndpointIdentity } from '../../endpoint/identity/daemon-endpoint-incarnation'
-import { parseDaemonPidFile } from '../../endpoint/identity/daemon-pid-file-parse'
+import {
+  parseDaemonPidFile,
+  type ParsedDaemonPid
+} from '../../endpoint/identity/daemon-pid-file-parse'
 import {
   endpointIsProvenDead,
   probeSocketConnect
 } from '../../endpoint/publication/daemon-endpoint-probe'
 import {
   hasErrorCode,
-  inspectProcessSignal,
-  queryWindowsProcess
+  inspectProcessSignal
 } from '../../endpoint/identity/daemon-process-inspection'
-import { isWindowsProcessTableAvailable } from '../../../windows/windows-process-table'
+import {
+  isWindowsProcessTableAvailable,
+  readWindowsProcessIdentityTableFresh
+} from '../../../windows/windows-process-table'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 import {
   providerRelaySpawnRevision,
@@ -30,11 +35,12 @@ import { getCurrentDaemonAdapter, type DaemonProvider } from './daemon-provider-
 export type DaemonExitState = {
   entry: { identity: DaemonEndpointIdentity; matches: () => boolean } | null
   revision: number
+  listenerRevision: number
 }
 
 export type DaemonProviderLifecycleView =
   | { kind: 'never-installed'; isCurrent: () => boolean }
-  | { kind: 'uncertainty' }
+  | { kind: 'uncertainty'; occupied?: { record: ParsedDaemonPid; isCurrent: () => boolean } }
   | {
       kind: 'installed'
       provider: DaemonProvider
@@ -42,14 +48,18 @@ export type DaemonProviderLifecycleView =
     }
   | { kind: 'exited'; provider: DaemonPtyAdapter; pid: number; isCurrent: () => boolean }
 
-async function processMissing(pid: number, signal?: AbortSignal): Promise<boolean> {
+async function inspectPid(pid: number, signal?: AbortSignal) {
   if (process.platform !== 'win32') {
-    return inspectProcessSignal(pid) === 'missing'
+    return inspectProcessSignal(pid)
   }
-  return (
-    isWindowsProcessTableAvailable() &&
-    (await waitForPromiseWithSignal(queryWindowsProcess(pid), signal)).status === 'missing'
+  if (!isWindowsProcessTableAvailable()) {
+    return 'unavailable'
+  }
+  const rows = await waitForPromiseWithSignal(
+    readWindowsProcessIdentityTableFresh(undefined, signal),
+    signal
   )
+  return rows.some((row) => row.pid === pid) ? 'occupied' : 'missing'
 }
 
 // The route survives disconnect so a terminal can still recover through its original spawner.
@@ -73,16 +83,14 @@ export async function observeDaemonProvider(
   }
   const prior = state.entry
   const revision = state.revision
+  const sameRoute = () => getProvider() === provider && revision === state.revision
   const valid = () =>
-    getProvider() === provider &&
-    revision === state.revision &&
-    !signal?.aborted &&
-    (!options || Date.now() < options.deadlineMs)
+    sameRoute() && !signal?.aborted && (!options || Date.now() < options.deadlineMs)
   const installed: DaemonProviderLifecycleView = {
     kind: 'installed',
     provider,
     isCurrent: () => {
-      if (!valid()) {
+      if (!sameRoute()) {
         return false
       }
       if (!prior) {
@@ -109,6 +117,7 @@ export async function observeDaemonProvider(
   const guarded = () => {
     const now = heldNewerDaemonGenerations()
     return (
+      tracksProviderRelayOwnership() &&
       starts !== null &&
       starts === providerRelaySpawnRevision() &&
       providerRelayStartsCovered(new Set()) &&
@@ -119,6 +128,7 @@ export async function observeDaemonProvider(
       now.runtimeDir === held.runtimeDir
     )
   }
+  const listenerRevision = state.listenerRevision
   const eligible = guarded()
   const { socketPath, pidPath } = provider.getDaemonEndpointPaths()
   try {
@@ -126,15 +136,15 @@ export async function observeDaemonProvider(
       signal,
       timeoutMs: options && options.deadlineMs - Date.now()
     })
+    // A listener invalidates even the first in-flight absence read, before an entry exists.
+    if (outcome === 'connected' && getProvider() === provider) {
+      state.listenerRevision++
+    }
     throwIfSignalAborted(signal)
     if (!valid()) {
       return unknown
     }
     if (outcome === 'connected') {
-      // A listener invalidates outstanding absence reads, but only a hello can identify its owner.
-      if (prior && state.entry === prior) {
-        state.entry = { ...prior }
-      }
       return installed
     }
     if (!endpointIsProvenDead(outcome) || !eligible || !snapshot || !owner || !handle || !pidPath) {
@@ -163,14 +173,18 @@ export async function observeDaemonProvider(
         current.pidPath === pidPath
       )
     }
-    const current = () => valid() && matches() && guarded() && state.entry === prior
+    const current = () =>
+      valid() &&
+      listenerRevision === state.listenerRevision &&
+      matches() &&
+      guarded() &&
+      state.entry === prior
     if (!current()) {
       return unknown
     }
+    let record: ParsedDaemonPid | null = null
     try {
-      const record = parseDaemonPidFile(
-        await waitForPromiseWithSignal(readFile(pidPath, 'utf8'), signal)
-      )
+      record = parseDaemonPidFile(await waitForPromiseWithSignal(readFile(pidPath, 'utf8'), signal))
       if (
         !record ||
         record.pid !== identity.pid ||
@@ -185,12 +199,21 @@ export async function observeDaemonProvider(
       }
     }
     throwIfSignalAborted(signal)
-    if (!current() || (!prior && !(await processMissing(identity.pid, signal)))) {
-      return unknown
-    }
-    throwIfSignalAborted(signal)
     if (!current()) {
       return unknown
+    }
+    if (!prior) {
+      const status = await inspectPid(identity.pid, signal)
+      throwIfSignalAborted(signal)
+      if (!current()) {
+        return unknown
+      }
+      if (status !== 'missing') {
+        // A reused Linux PID can inform diagnostics, never inventory or retirement.
+        return status === 'occupied' && process.platform === 'linux' && record?.linuxStartTicks
+          ? { kind: 'uncertainty', occupied: { record, isCurrent: current } }
+          : unknown
+      }
     }
     const entry = prior ?? { identity, matches }
     if (!prior) {
@@ -203,6 +226,7 @@ export async function observeDaemonProvider(
       pid: identity.pid,
       isCurrent: () =>
         state.entry === entry &&
+        listenerRevision === state.listenerRevision &&
         matches() &&
         guarded() &&
         !signal?.aborted &&

@@ -84,6 +84,8 @@ export async function listOrcadDaemonWork(
     return null
   }
   if (
+    signal.aborted ||
+    Date.now() >= deadlineMs ||
     lifecycle.kind === 'never-installed' ||
     lifecycle.kind === 'uncertainty' ||
     lifecycle.provider !== provider
