@@ -38,6 +38,7 @@ import {
 } from './review-controls/combined-diff-skipped-conflicts'
 import { useCombinedDiffSectionActions } from './review-controls/use-combined-diff-section-actions'
 import { useCombinedDiffViewPreferences } from './review-controls/use-combined-diff-view-preferences'
+import { useCollapseTestSections } from './review-controls/use-collapse-test-sections'
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 import { appStoreActions } from '@/store/actions'
 
@@ -56,6 +57,8 @@ export default function CombinedDiffViewer({
     (s) => s.settings?.combinedDiffFileTreeVisibleByDefault
   )
   const diffDefaultView = useAppStore((s) => s.settings?.diffDefaultView)
+  const sidebarHidesTests = useAppStore((s) => s.settings?.sourceControlHideTestFiles === true)
+  const [treeHidesTests, setTreeHidesTests] = useState(false)
   const diffShowWhitespace = useAppStore((s) => s.settings?.diffShowWhitespace)
   const diffWordWrap = useAppStore((s) => s.settings?.diffWordWrap)
   const gitStatusEntries = useAppStore(
@@ -178,8 +181,13 @@ export default function CombinedDiffViewer({
         // The offset points into the body being removed; restore would land on later sections.
         anchor.offset = 0
       }
+      // A toggle takes the section back from test hiding; the hide hook re-marks its own after this.
       setSections((prev) =>
-        prev.map((s, i) => (i === index ? { ...s, collapsed: !s.collapsed } : s))
+        prev.map((s, i) =>
+          i === index
+            ? { ...s, collapsed: !s.collapsed, collapsedByHide: s.collapsedByHide && false }
+            : s
+        )
       )
       if (shouldLoadAfterExpand) {
         registry.loadSchedulerRef.current.request(index)
@@ -187,6 +195,12 @@ export default function CombinedDiffViewer({
     },
     [registry.loadSchedulerRef, registry.sectionsRef, restore.scrollAnchorRef]
   )
+  useCollapseTestSections({
+    hide: sidebarHidesTests || treeHidesTests,
+    sections,
+    setSections,
+    toggleSection
+  })
 
   const treeNavigation = useCombinedDiffTreeNavigation({
     ensureSectionLoaded,
@@ -360,6 +374,7 @@ export default function CombinedDiffViewer({
           collapsed={preferences.fileTreeCollapsed}
           onCollapsedChange={preferences.setFileTreeCollapsed}
           onNavigate={treeNavigation.handleTreeNavigate}
+          onHideTestFilesChange={setTreeHidesTests}
         />
         <CombinedDiffSectionList
           activeGroupId={activeGroupId}

@@ -14,6 +14,8 @@ export type DiffSection = {
   originalContent: string
   modifiedContent: string
   collapsed: boolean
+  /** Set while test files are hidden: whether hiding is what collapsed this section. */
+  collapsedByHide?: boolean
   loading: boolean
   loadOnDemand?: boolean
   error?: string
