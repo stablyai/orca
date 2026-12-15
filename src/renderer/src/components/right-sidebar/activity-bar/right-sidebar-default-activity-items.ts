@@ -2,6 +2,7 @@ import {
   Activity,
   Files,
   GitBranch,
+  GitPullRequest,
   House,
   ListChecks,
   MessagesSquare,
@@ -131,8 +132,8 @@ export function getDefaultRightSidebarActivityItems({
     },
     {
       id: 'checks',
-      icon: ListChecks,
-      title: t('auto.components.right.sidebar.index.83a10e3c44', 'Checks'),
+      icon: GitPullRequest,
+      title: t('auto.components.right.sidebar.index.pullRequest', 'Pull request'),
       shortcut: checksShortcut === 'Unassigned' ? '' : checksShortcut,
       gitOnly: true
     },

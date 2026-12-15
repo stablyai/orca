@@ -59,10 +59,6 @@ export function ChecksPanelEmptyContent({
     handlePublishBranch,
     handleRefresh,
     handleSyncBranch,
-    handlePullBranch,
-    handleForcePushBranch,
-    isPullingBranch,
-    isForcePushingBranch,
     hardRefreshError,
     hostedReviewCreateCopy,
     hostedReviewCreateProvider,
@@ -109,11 +105,11 @@ export function ChecksPanelEmptyContent({
   } = model
   if (!activeWorktree) {
     return (
-      <div className="px-4 py-6">
-        <div className="text-sm font-medium text-foreground">
+      <div className="flex flex-col gap-1 px-4 py-5">
+        <div className="text-[13.5px] font-semibold tracking-[-0.01em] text-foreground">
           {t('auto.components.right.sidebar.ChecksPanel.a4ef4e0832', 'No workspace selected')}
         </div>
-        <div className="mt-1 text-xs text-muted-foreground">
+        <div className="text-xs leading-[1.45] text-muted-foreground">
           {t(
             'auto.components.right.sidebar.ChecksPanel.b5dd73a105',
             'Select a workspace to view checks'
@@ -124,11 +120,11 @@ export function ChecksPanelEmptyContent({
   }
   if (isFolder) {
     return (
-      <div className="px-4 py-6">
-        <div className="text-sm font-medium text-foreground">
+      <div className="flex flex-col gap-1 px-4 py-5">
+        <div className="text-[13.5px] font-semibold tracking-[-0.01em] text-foreground">
           {t('auto.components.right.sidebar.ChecksPanel.976cefd02f', 'Checks unavailable')}
         </div>
-        <div className="mt-1 text-xs text-muted-foreground">
+        <div className="text-xs leading-[1.45] text-muted-foreground">
           {t(
             'auto.components.right.sidebar.ChecksPanel.dda5924a40',
             'Checks require a Git branch and hosted review context'
@@ -142,18 +138,18 @@ export function ChecksPanelEmptyContent({
     prNumber !== null && isGitHubPRSuppressed({ linkedPR, suppressedGitHubPR }, prNumber)
   if (!activeReview && linkedReviewNumber === null && currentGitHubPRIsSuppressed) {
     return (
-      <div className="px-4 py-6">
-        <div className="text-sm font-medium text-foreground">
+      <div className="flex flex-col gap-1 px-4 py-5">
+        <div className="text-[13.5px] font-semibold tracking-[-0.01em] text-foreground">
           {t('checksPanel.unlinked.title', 'Pull request unlinked')}
         </div>
-        <div className="mt-1 text-xs text-muted-foreground">
+        <div className="text-xs leading-[1.45] text-muted-foreground">
           {t(
             'checksPanel.unlinked.description',
             'PR #{{number}} is hidden for this workspace. Link it again to restore checks and review details.',
             { number: suppressedGitHubPR }
           )}
         </div>
-        <Button size="xs" className="mt-3" onClick={handleLinkSuppressedPullRequest}>
+        <Button size="xs" className="mt-2 self-start" onClick={handleLinkSuppressedPullRequest}>
           {t('checksPanel.unlinked.relink', 'Link PR #{{number}}', {
             number: suppressedGitHubPR
           })}
@@ -267,22 +263,28 @@ export function ChecksPanelEmptyContent({
       (reviewShowOpenReview && Boolean(reviewState.openReviewUrl)) ||
       reviewShowRetryOrRefresh
     return (
-      <div className="px-4 py-6">
+      <div className="flex flex-col gap-1 px-4 py-5">
         {detachedHeadDisplay && (
-          <div className="mb-3">
+          <div className="mb-2">
             <DetachedHeadBadge display={detachedHeadDisplay} side="bottom" />
           </div>
         )}
-        <div className="text-sm font-medium text-foreground">{emptyStateCopy.title}</div>
-        <div className="mt-1 text-xs text-muted-foreground">{emptyStateCopy.description}</div>
+        <div className="text-[13.5px] font-semibold tracking-[-0.01em] text-foreground">
+          {emptyStateCopy.title}
+        </div>
+        <div className="text-xs leading-[1.45] text-muted-foreground">
+          {emptyStateCopy.description}
+        </div>
         {!refreshFailure && reviewState.detail ? (
-          <div className="mt-1 text-xs text-muted-foreground">{reviewState.detail}</div>
+          <div className="text-xs leading-[1.45] text-muted-foreground">{reviewState.detail}</div>
         ) : null}
         {!refreshFailure && reviewStateAutoRetryText ? (
-          <div className="mt-1 text-xs text-muted-foreground">{reviewStateAutoRetryText}</div>
+          <div className="text-xs leading-[1.45] text-muted-foreground">
+            {reviewStateAutoRetryText}
+          </div>
         ) : null}
         {!operationInProgress && createComposerOpen ? (
-          <div className="mt-4 border-t border-border pt-3">
+          <div className="mt-3 border-t border-border pt-3">
             <CreateHostedReviewComposer
               key={panelContextKey}
               className="p-0"
@@ -347,13 +349,13 @@ export function ChecksPanelEmptyContent({
               reviewShowForcePushBranch={reviewShowForcePushBranch}
               isPublishingBranch={isPublishingBranch}
               isSyncingBranch={isSyncingBranch}
-              isPullingBranch={isPullingBranch}
-              isForcePushingBranch={isForcePushingBranch}
+              isPullingBranch={model.isPullingBranch}
+              isForcePushingBranch={model.isForcePushingBranch}
               isRemoteOperationActive={isRemoteOperationActive}
               onPublish={handlePublishBranch}
               onSync={handleSyncBranch}
-              onPull={handlePullBranch}
-              onForcePush={handleForcePushBranch}
+              onPull={model.handlePullBranch}
+              onForcePush={model.handleForcePushBranch}
             />
             {reviewShowOpenReview && reviewState.openReviewUrl ? (
               <Button
