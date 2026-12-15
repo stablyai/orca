@@ -59,10 +59,25 @@ export async function setupMainProcessPlugins(core: DesktopCore, store: Store): 
   let pendingRuntimeActivation = false
   let pendingTeamPolicyWake = false
   let systemToggleRevision = 0
-  // Track every pluginSystemEnabled change (RPC or desktop UI) so superseded cold/warm toggles detect ownership loss.
+  let lastKnownPluginSystemEnabled = store.getSettings().pluginSystemEnabled === true
+  let activeColdEnableRollback: { priorEnabled: boolean; revision: number } | null = null
+  // Track every pluginSystemEnabled change (RPC or desktop UI) so concurrent/superseded cold enables share rollback ownership.
   const unsubscribeToggleRevision = store.onSettingsChanged((updates) => {
     if ('pluginSystemEnabled' in updates) {
+      const nextEnabled = updates.pluginSystemEnabled === true
+      const prevEnabled = lastKnownPluginSystemEnabled
+      lastKnownPluginSystemEnabled = nextEnabled
       systemToggleRevision += 1
+      if (!core.pluginService) {
+        activeColdEnableRollback = nextEnabled
+          ? {
+              priorEnabled: activeColdEnableRollback
+                ? activeColdEnableRollback.priorEnabled
+                : prevEnabled,
+              revision: systemToggleRevision
+            }
+          : null
+      }
     }
   })
 
@@ -140,6 +155,7 @@ export async function setupMainProcessPlugins(core: DesktopCore, store: Store): 
           return null
         }
         succeeded = true
+        activeColdEnableRollback = null
         stopWatchers()
         core.onPluginsInitialized?.()
         return core.pluginService
@@ -151,7 +167,19 @@ export async function setupMainProcessPlugins(core: DesktopCore, store: Store): 
             if (inFlight === tracked) {
               inFlight = null
             }
+            const rollback = activeColdEnableRollback
+            activeColdEnableRollback = null
             if (
+              !disposed &&
+              !core.pluginService &&
+              rollback &&
+              !rollback.priorEnabled &&
+              rollback.revision === systemToggleRevision &&
+              store.getSettings().pluginSystemEnabled === true
+            ) {
+              // Roll back a failed cold enable (RPC or settings UI) so next launch stays off and MCP cleanup resumes.
+              store.updateSettings({ pluginSystemEnabled: false }, { notifyListeners: true })
+            } else if (
               !disposed &&
               !core.pluginService &&
               store.getSettings().pluginSystemEnabled !== true
@@ -185,6 +213,10 @@ export async function setupMainProcessPlugins(core: DesktopCore, store: Store): 
   })
   setPluginSystemToggleForRpc({
     getEnabled: () => store.getSettings().pluginSystemEnabled === true,
+    getColdEnablePriorEnabled: () =>
+      activeColdEnableRollback
+        ? activeColdEnableRollback.priorEnabled
+        : store.getSettings().pluginSystemEnabled === true,
     setEnabled: (pluginSystemEnabled) => {
       store.updateSettings({ pluginSystemEnabled }, { notifyListeners: true })
     },

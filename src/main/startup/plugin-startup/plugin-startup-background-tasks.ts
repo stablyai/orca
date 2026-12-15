@@ -49,6 +49,7 @@ export function createPluginAutoUpdateStartupController(input: {
   syncPluginAutoUpdate: (runNow: boolean) => void
 }): {
   start: (immediate: boolean) => void
+  syncNow: () => void
   watchRecovery: () => void
   dispose: () => void
 } {
@@ -63,14 +64,20 @@ export function createPluginAutoUpdateStartupController(input: {
     stopRecovery?.()
     stopRecovery = null
   }
+  const syncNow = (): void => {
+    if (input.core.pluginService !== input.pluginService) {
+      return
+    }
+    started = true
+    clearHandles()
+    input.syncPluginAutoUpdate(true)
+  }
   const start = (immediate: boolean): void => {
     if (started || input.core.pluginService !== input.pluginService) {
       return
     }
     if (immediate) {
-      started = true
-      clearHandles()
-      input.syncPluginAutoUpdate(true)
+      syncNow()
       return
     }
     timer ??= setTimeout(() => {
@@ -81,10 +88,16 @@ export function createPluginAutoUpdateStartupController(input: {
   }
   return {
     start,
+    syncNow,
     watchRecovery: () => {
-      if (!started && !stopRecovery && input.core.pluginService === input.pluginService) {
-        stopRecovery = input.pluginService.onChanged(() => start(true))
+      if (started || stopRecovery || input.core.pluginService !== input.pluginService) {
+        return
       }
+      if (input.pluginService.hasCompletedDiscovery()) {
+        start(true)
+        return
+      }
+      stopRecovery = input.pluginService.onDiscoveryCompleted(() => start(true))
     },
     dispose: clearHandles
   }

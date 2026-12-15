@@ -116,4 +116,54 @@ describe('main chunk isolation guard', () => {
       )
     ).toThrow(/statically contains desktop-core module/)
   })
+
+  it('rejects controller folded into index startup, backend-ready+plugin in arbitrary chunks, and plugin-startup+catalog in main-lazy-plugins', () => {
+    const startup = chunk('main-startup', 'chunks/main-startup-abc.js', {
+      modules: ['/repo/src/main/startup/main-window/main-window-controller.ts']
+    })
+    const indexEntry = chunk('index', 'index.js', {
+      isEntry: true,
+      imports: [startup.fileName],
+      modules: ['/repo/src/main/index.ts']
+    })
+    expect(() =>
+      assertDeferredPluginAndBackendReadyIsolation(
+        [startup],
+        new Map([
+          [indexEntry.fileName, indexEntry],
+          [startup.fileName, startup]
+        ]),
+        () => null,
+        [indexEntry]
+      )
+    ).toThrow(/statically contains controller\/menu\/boot module/)
+
+    const browserWithBackendAndPlugin = chunk('main-lazy-browser', 'chunks/main-lazy-browser.js', {
+      modules: [
+        '/repo/src/main/startup/main-process-ready-backend.ts',
+        '/repo/src/main/plugins/plugin-service.ts'
+      ]
+    })
+    expect(() =>
+      assertDeferredPluginAndBackendReadyIsolation(
+        [browserWithBackendAndPlugin],
+        new Map([[browserWithBackendAndPlugin.fileName, browserWithBackendAndPlugin]]),
+        () => null
+      )
+    ).toThrow(/statically contains deferred plugin module/)
+
+    const pluginsWithStartupAndCatalog = chunk('main-lazy-plugins', 'chunks/main-lazy-plugins.js', {
+      modules: [
+        '/repo/src/main/startup/plugin-startup/main-process-plugins.ts',
+        '/repo/src/main/plugins/catalog/plugin-marketplace-service.ts'
+      ]
+    })
+    expect(() =>
+      assertDeferredPluginAndBackendReadyIsolation(
+        [pluginsWithStartupAndCatalog],
+        new Map([[pluginsWithStartupAndCatalog.fileName, pluginsWithStartupAndCatalog]]),
+        () => null
+      )
+    ).toThrow(/Keep plugin startup isolated|catalog\/management module/)
+  })
 })

@@ -339,5 +339,40 @@ describe('persistent profile state write worker', () => {
     now = 270_000
     idleStop.recordReopen()
     expect(idleStop.effectiveDelayMs()).toBe(45_000)
+
+    // Delayed timer firing at 150 s + cancel() during async close must retain the original activity time.
+    vi.useFakeTimers()
+    try {
+      let stopped = false
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: schedule() only checks writer truthiness.
+      const fakeWriter = {} as ProfileStateWriteWorkerClient
+      now = 1_000_000
+      const delayedStop = new ProfileStateIdleWriterStop({
+        delay: () => 45_000,
+        maxDelay: () => 120_000,
+        now: () => now,
+        getWriter: () => fakeWriter,
+        shouldSchedule: () => false,
+        stop: () => {
+          stopped = true
+        }
+      })
+      delayedStop.recordIdleStop()
+      now = 1_015_000
+      delayedStop.recordReopen()
+      delayedStop.schedule()
+      // Timer fires late at +150 s; command arrives during async close and calls cancel() before recordIdleStop().
+      now = 1_165_000
+      vi.advanceTimersByTime(45_000)
+      expect(stopped).toBe(true)
+      delayedStop.cancel()
+      now = 1_165_010
+      delayedStop.recordIdleStop()
+      now = 1_165_020
+      delayedStop.recordReopen()
+      expect(delayedStop.effectiveDelayMs()).toBe(45_000)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

@@ -58,6 +58,29 @@ function createToggleTracker(toggle: PluginSystemToggleForRpc): {
   }
 }
 
+async function rollbackColdEnableIfOwner(
+  toggle: PluginSystemToggleForRpc,
+  tracker: { isCurrent: () => boolean },
+  priorEnabled: boolean
+): Promise<void> {
+  if (priorEnabled || !tracker.isCurrent() || !toggle.getEnabled()) {
+    return
+  }
+  const bound = getPluginServiceForRpc()
+  const beforeRollback =
+    bound && typeof bound.getLatestRefresh === 'function' ? bound.getLatestRefresh() : null
+  fallbackToggleRevision += 1
+  toggle.setEnabled(false)
+  if (!bound) {
+    return
+  }
+  const afterRollback =
+    typeof bound.getLatestRefresh === 'function' ? bound.getLatestRefresh() : null
+  await (afterRollback && afterRollback !== beforeRollback ? afterRollback : bound.refresh()).catch(
+    () => {}
+  )
+}
+
 export async function handleSetPluginSystemEnabledRpc(input: {
   enabled: boolean
   requireServiceReady: (options?: PluginRuntimeLoaderOptions) => Promise<PluginService>
@@ -74,7 +97,9 @@ export async function handleSetPluginSystemEnabledRpc(input: {
   }
   const existingService = getPluginServiceForRpc()
   if (!existingService) {
-    const priorEnabled = toggle.getEnabled()
+    const priorEnabled = toggle.getColdEnablePriorEnabled
+      ? toggle.getColdEnablePriorEnabled()
+      : toggle.getEnabled()
     fallbackToggleRevision += 1
     toggle.setEnabled(input.enabled)
     const tracker = createToggleTracker(toggle)
@@ -85,15 +110,30 @@ export async function handleSetPluginSystemEnabledRpc(input: {
         return { enabled: false, plugins: idle }
       }
     }
-    let service: PluginService
     try {
-      service = await input.requireServiceReady({ activatedAtRuntime: input.enabled })
-    } catch (error) {
-      if (input.enabled && !priorEnabled && tracker.isCurrent() && toggle.getEnabled()) {
-        // Roll back the staged setting so a failed cold enable does not persist or leave MCP cleanup dead.
-        toggle.setEnabled(false)
+      const service = await input.requireServiceReady({ activatedAtRuntime: input.enabled })
+      tracker.assertCurrent(input.enabled)
+      const initRefresh = typeof service.initialize === 'function' ? service.initialize() : null
+      const latestRefresh =
+        typeof service.getLatestRefresh === 'function' ? service.getLatestRefresh() : null
+      if (initRefresh && latestRefresh && latestRefresh !== initRefresh) {
+        await Promise.all([initRefresh, latestRefresh])
+      } else if (initRefresh) {
+        await initRefresh
+      } else if (latestRefresh) {
+        await latestRefresh
+      } else {
+        await service.whenReady()
+        await service.refresh()
       }
-      if (!input.enabled) {
+      tracker.assertCurrent(input.enabled)
+      const plugins = await input.listPlugins()
+      tracker.assertCurrent(input.enabled)
+      return { enabled: input.enabled, plugins }
+    } catch (error) {
+      if (input.enabled) {
+        await rollbackColdEnableIfOwner(toggle, tracker, priorEnabled)
+      } else {
         const idle = await listIdlePluginsForRpc()
         if (idle !== null) {
           tracker.assertCurrent(false)
@@ -102,24 +142,6 @@ export async function handleSetPluginSystemEnabledRpc(input: {
       }
       throw error
     }
-    tracker.assertCurrent(input.enabled)
-    const initRefresh = typeof service.initialize === 'function' ? service.initialize() : null
-    const latestRefresh =
-      typeof service.getLatestRefresh === 'function' ? service.getLatestRefresh() : null
-    if (initRefresh && latestRefresh && latestRefresh !== initRefresh) {
-      await Promise.all([initRefresh, latestRefresh])
-    } else if (initRefresh) {
-      await initRefresh
-    } else if (latestRefresh) {
-      await latestRefresh
-    } else {
-      await service.whenReady()
-      await service.refresh()
-    }
-    tracker.assertCurrent(input.enabled)
-    const plugins = await input.listPlugins()
-    tracker.assertCurrent(input.enabled)
-    return { enabled: input.enabled, plugins }
   }
   const previousRefresh =
     typeof existingService.getLatestRefresh === 'function'

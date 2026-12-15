@@ -25,8 +25,8 @@ export function teamPluginPolicySnapshot(): string | undefined {
     team?.flags[flags.communityPlugins],
     team?.flags[flags.allowMemberSources]
   ]
-  return policy && pluginSettings.some((value) => value !== undefined)
-    ? JSON.stringify([scope, policy.orgIds, ...pluginSettings])
+  return pluginSettings.some((value) => value !== undefined)
+    ? JSON.stringify([scope, policy?.orgIds ?? null, ...pluginSettings])
     : undefined
 }
 
@@ -43,12 +43,26 @@ export function watchTeamPluginPolicy(
   store: Store,
   options?: WatchTeamPluginPolicyOptions
 ): () => void {
-  let lastSnapshot: string | undefined
+  let lastSnapshot: string | undefined = options?.initialRefresh?.snapshot
+  let initialInstallPending = true
+  let needsRecoveryReconcile = false
+  let stopRecoveryWatch: (() => void) | null = null
   let disposed = false
   let lastAttemptAt = 0
   let pending = Promise.resolve()
   let pendingInitialRefresh = options?.initialRefresh ?? null
+  let initialRefreshFailed = false
+  if (pendingInitialRefresh) {
+    void pendingInitialRefresh.promise.catch(() => {
+      initialRefreshFailed = true
+    })
+  }
   let refreshStaleCatalogs: ((staleAfterMs: number) => Promise<void>) | null = null
+
+  const clearRecoveryWatch = (): void => {
+    stopRecoveryWatch?.()
+    stopRecoveryWatch = null
+  }
 
   const publish = (
     scope: ReturnType<typeof getActiveTeamProfileScope>,
@@ -72,23 +86,36 @@ export function watchTeamPluginPolicy(
     const scope = getActiveTeamProfileScope()
     const snapshot = teamPluginPolicySnapshot()
     const changed = snapshot !== lastSnapshot
+    const firstInstallPass = initialInstallPending && snapshot !== undefined
+    const recoveryPass = needsRecoveryReconcile && snapshot !== undefined
     const retry = policy?.requiredPlugins?.length && Date.now() - lastAttemptAt >= 15 * 60_000
-    if (!changed && !retry) {
+    if (!changed && !firstInstallPass && !recoveryPass && !retry) {
       return
     }
     if (changed) {
       publish(scope)
       options?.onPolicyChanged?.()
     }
+    initialInstallPending = false
+    needsRecoveryReconcile = false
+    clearRecoveryWatch()
     lastSnapshot = snapshot
     lastAttemptAt = Date.now()
     // Revoke activation even if the previous installer is still waiting on its catalog.
     let refreshed: Promise<void> | undefined
     if (changed) {
-      refreshed =
-        pendingInitialRefresh && pendingInitialRefresh.snapshot === snapshot
-          ? pendingInitialRefresh.promise
-          : plugins.refresh()
+      pendingInitialRefresh = null
+      refreshed = plugins.refresh()
+    } else if (firstInstallPass) {
+      if (
+        pendingInitialRefresh &&
+        !initialRefreshFailed &&
+        pendingInitialRefresh.snapshot === snapshot
+      ) {
+        refreshed = pendingInitialRefresh.promise
+      } else if (!plugins.hasCompletedDiscovery?.()) {
+        refreshed = plugins.refresh()
+      }
       pendingInitialRefresh = null
     }
     pending = Promise.allSettled([pending, refreshed])
@@ -97,6 +124,15 @@ export function watchTeamPluginPolicy(
           return
         }
         if (refresh.status === 'rejected') {
+          if (snapshot !== undefined && !disposed) {
+            needsRecoveryReconcile = true
+            stopRecoveryWatch ??=
+              plugins.onDiscoveryCompleted?.(() => {
+                if (!disposed && needsRecoveryReconcile) {
+                  reconcile()
+                }
+              }) ?? null
+          }
           throw refresh.reason
         }
         const [
@@ -152,6 +188,7 @@ export function watchTeamPluginPolicy(
   }
   return () => {
     disposed = true
+    clearRecoveryWatch()
     if (initial) {
       clearTimeout(initial)
     }

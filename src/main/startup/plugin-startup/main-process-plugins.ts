@@ -196,21 +196,37 @@ export async function initializeMainProcessPlugins(
           )
       })
     )
+    const autoUpdateStartup = createPluginAutoUpdateStartupController({
+      core,
+      pluginService,
+      delayMs: PLUGIN_AUTO_UPDATE_STARTUP_DELAY_MS,
+      syncPluginAutoUpdate
+    })
+    rollbacks.push(() => autoUpdateStartup.dispose())
+    let wasEffectivelyEnabled = isPluginSystemEffectivelyEnabled(store.getSettings())
+    const syncEffectiveEnablementChange = (forceAutoUpdate = false): void => {
+      const allowed = isPluginSystemEffectivelyEnabled(store.getSettings())
+      const becameEnabled = !wasEffectivelyEnabled && allowed
+      const changed = allowed !== wasEffectivelyEnabled
+      wasEffectivelyEnabled = allowed
+      if (becameEnabled) {
+        requestBundledPluginBootstrap()
+        requestOfficialMarketplaceSeed()
+        if (app.isPackaged) {
+          void killListService.refresh().catch(warnSafetyListRefresh)
+        }
+      }
+      if (app.isPackaged && changed) {
+        killListService.syncPeriodicRefresh(allowed)
+      }
+      if (changed || forceAutoUpdate) {
+        autoUpdateStartup.syncNow()
+      }
+    }
     rollbacks.push(
       store.onSettingsChanged((updates) => {
-        const effectivelyEnabled = isPluginSystemEffectivelyEnabled(store.getSettings())
-        if (updates.pluginSystemEnabled === true && effectivelyEnabled) {
-          requestBundledPluginBootstrap()
-          requestOfficialMarketplaceSeed()
-          if (app.isPackaged) {
-            void killListService.refresh().catch(warnSafetyListRefresh)
-          }
-        }
-        if (app.isPackaged && updates.pluginSystemEnabled !== undefined) {
-          killListService.syncPeriodicRefresh(effectivelyEnabled)
-        }
         if (updates.pluginSystemEnabled !== undefined || updates.pluginUpdatePolicy !== undefined) {
-          syncPluginAutoUpdate(true)
+          syncEffectiveEnablementChange(updates.pluginUpdatePolicy !== undefined)
         }
         if ('pluginSystemEnabled' in updates || 'devPluginPaths' in updates) {
           // Main owns lifecycle refresh even when a caller crashes before its follow-up refresh.
@@ -232,19 +248,13 @@ export async function initializeMainProcessPlugins(
       return
     }
     const effectivelyEnabled = isPluginSystemEffectivelyEnabled(store.getSettings())
+    wasEffectivelyEnabled = effectivelyEnabled
     const activatedAtRuntime = Boolean(
       (options?.consumeRuntimeActivation?.() || options?.activatedAtRuntime) && effectivelyEnabled
     )
     const reconcileTeamPolicyImmediately = Boolean(
       options?.consumeTeamPolicyWake?.() || options?.reconcileTeamPolicyImmediately
     )
-    const autoUpdateStartup = createPluginAutoUpdateStartupController({
-      core,
-      pluginService,
-      delayMs: PLUGIN_AUTO_UPDATE_STARTUP_DELAY_MS,
-      syncPluginAutoUpdate
-    })
-    rollbacks.push(() => autoUpdateStartup.dispose())
     const initialPolicySnapshot = teamPluginPolicySnapshot()
     // Initialization discovers manifests only; workers/panel reads wait for explicit triggers.
     const initialRefresh = core.pluginService.initialize()
@@ -268,17 +278,7 @@ export async function initializeMainProcessPlugins(
       store,
       {
         initialRefresh: { snapshot: initialPolicySnapshot, promise: initialRefresh },
-        onPolicyChanged: () => {
-          const allowed = isPluginSystemEffectivelyEnabled(store.getSettings())
-          if (app.isPackaged) {
-            killListService.syncPeriodicRefresh(allowed)
-          }
-          syncPluginAutoUpdate(true)
-          if (allowed) {
-            requestBundledPluginBootstrap()
-            requestOfficialMarketplaceSeed()
-          }
-        }
+        onPolicyChanged: () => syncEffectiveEnablementChange()
       }
     )
     core.stopTeamPluginPolicy = stopTeamPluginPolicy

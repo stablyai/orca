@@ -4,7 +4,8 @@ const SHORT_REOPEN_EXTENSION_THRESHOLD = 2
 
 export class ProfileStateIdleWriterStop {
   private timer: ReturnType<typeof setTimeout> | undefined
-  private idleSinceAt: number | undefined
+  private scheduledIdleSinceAt: number | undefined
+  private closingIdleSinceAt: number | undefined
   private lastIdleActivityAt: number | undefined
   private consecutiveShortReopens = 0
   private extendedDelayMs: number | undefined
@@ -40,8 +41,10 @@ export class ProfileStateIdleWriterStop {
 
   recordIdleStop(): void {
     const now = (this.options.now ?? Date.now)()
-    this.lastIdleActivityAt = this.idleSinceAt ?? Math.max(0, now - (this.effectiveDelayMs() ?? 0))
-    this.idleSinceAt = undefined
+    const idleSince = this.closingIdleSinceAt ?? this.scheduledIdleSinceAt
+    this.closingIdleSinceAt = undefined
+    this.scheduledIdleSinceAt = undefined
+    this.lastIdleActivityAt = idleSince ?? Math.max(0, now - (this.effectiveDelayMs() ?? 0))
   }
 
   recordReopen(): void {
@@ -88,12 +91,17 @@ export class ProfileStateIdleWriterStop {
     ) {
       return
     }
-    this.idleSinceAt = (this.options.now ?? Date.now)()
+    this.scheduledIdleSinceAt = (this.options.now ?? Date.now)()
     this.timer = setTimeout(() => {
       this.timer = undefined
+      // Capture activity time when the timer fires so a command arriving during async close cannot erase it via cancel().
+      this.closingIdleSinceAt = this.scheduledIdleSinceAt
+      this.scheduledIdleSinceAt = undefined
       const writer = this.options.getWriter()
       if (writer) {
         this.options.stop(writer)
+      } else {
+        this.closingIdleSinceAt = undefined
       }
     }, delay)
     this.timer.unref?.()
@@ -102,7 +110,7 @@ export class ProfileStateIdleWriterStop {
   cancel(): void {
     clearTimeout(this.timer)
     this.timer = undefined
-    this.idleSinceAt = undefined
+    this.scheduledIdleSinceAt = undefined
   }
 
   close(
@@ -110,7 +118,11 @@ export class ProfileStateIdleWriterStop {
     canStop: () => boolean,
     onClosed: (revision: number) => void
   ): Promise<void> | undefined {
-    return closeIdleProfileStateWriter(writer, canStop, onClosed)
+    const closing = closeIdleProfileStateWriter(writer, canStop, onClosed)
+    if (!closing) {
+      this.closingIdleSinceAt = undefined
+    }
+    return closing
   }
 }
 

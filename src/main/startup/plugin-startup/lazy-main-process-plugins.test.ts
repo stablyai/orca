@@ -270,19 +270,60 @@ describe('lazy main-process plugin startup invariants', () => {
     core.stopLazyPluginWatchers?.()
   })
 
-  it('rolls back cold enable on loader failure and restarts disabled MCP cleanup', async () => {
+  it('rolls back cold enable on loader failure (including concurrent enables) and restarts disabled MCP cleanup', async () => {
     const core = createTestCore()
     const store = createTestStore()
-    mocks.initializeMainProcessPlugins.mockRejectedValueOnce(new Error('protocol register failed'))
+    const initGate = Promise.withResolvers<void>()
+    mocks.initializeMainProcessPlugins.mockImplementationOnce(async () => {
+      await initGate.promise
+      throw new Error('protocol register failed')
+    })
 
     await setupMainProcessPlugins(core, store)
     expect(mocks.startDisabledPluginMcpServerReconciliation).toHaveBeenCalledTimes(1)
 
-    await expect(
-      rpcMethod('plugins.setSystemEnabled').handler({ enabled: true }, rpcContext)
-    ).rejects.toThrow('protocol register failed')
+    const enableA = rpcMethod('plugins.setSystemEnabled').handler({ enabled: true }, rpcContext)
+    const enableB = rpcMethod('plugins.setSystemEnabled').handler({ enabled: true }, rpcContext)
+    initGate.resolve()
+    await expect(enableA).rejects.toThrow('protocol register failed')
+    await expect(enableB).rejects.toThrow('protocol register failed')
     expect(store.getSettings().pluginSystemEnabled).toBe(false)
     expect(mocks.startDisabledPluginMcpServerReconciliation).toHaveBeenCalledTimes(2)
+    core.stopLazyPluginWatchers?.()
+  })
+
+  it('rolls back and reconciles bound service when initial refresh fails after cold enable', async () => {
+    const core = createTestCore()
+    const store = createTestStore()
+    const refresh = vi.fn(async () => {})
+    mocks.initializeMainProcessPlugins.mockImplementationOnce(async (c) => {
+      const initFailure = Promise.reject(new Error('discovery failed'))
+      void initFailure.catch(() => {})
+      const service = createStubPluginService({
+        options: {
+          isPluginSystemEnabled: () => store.getSettings().pluginSystemEnabled === true,
+          userDataPath: '/tmp/orca-test-userdata',
+          hostVersion: '1.0.0',
+          getDevPluginPaths: () => [],
+          getPluginConsents: () => ({}),
+          getDisabledPlugins: () => []
+        },
+        initialize: () => initFailure,
+        whenReady: async () => {},
+        getDiscovered: () => [],
+        getLatestRefresh: () => initFailure,
+        refresh
+      })
+      c.pluginService = service
+      setPluginServiceForRpc(service)
+    })
+
+    await setupMainProcessPlugins(core, store)
+    await expect(
+      rpcMethod('plugins.setSystemEnabled').handler({ enabled: true }, rpcContext)
+    ).rejects.toThrow('discovery failed')
+    expect(store.getSettings().pluginSystemEnabled).toBe(false)
+    expect(refresh).toHaveBeenCalledTimes(1)
     core.stopLazyPluginWatchers?.()
   })
 

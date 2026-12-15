@@ -4,6 +4,7 @@ import {
   FORBIDDEN_DEFERRED_PLUGIN_MODULE_SUFFIXES,
   FORBIDDEN_PLUGIN_CATALOG_MODULE_SUFFIXES,
   FORBIDDEN_PRE_READY_MODULE_SUFFIXES,
+  PLUGIN_STARTUP_ROOT_SUFFIXES,
   PRE_READY_LEAF_ROOT_SUFFIXES
 } from './main-chunk-classification'
 import {
@@ -227,7 +228,31 @@ export function assertDeferredPluginAndBackendReadyIsolation(
     }
   }
 
-  // Locate pre-ready leaf roots by module ID so folding them into another chunk or folding controller/menu into pre-ready never escapes.
+  const assertPluginStartupIsolated = (
+    chunk: OutputChunk,
+    staticClosure: readonly OutputChunk[]
+  ) => {
+    const leakedDomain = staticClosure.find((dep) => PLUGIN_STARTUP_FORBIDDEN_CHUNKS.has(dep.name))
+    if (leakedDomain) {
+      const path = findStaticChunkPath(chunk, leakedDomain.fileName, byFileName)
+      throw new Error(
+        `[main-chunk-budget-guard] "${chunk.name}" statically reaches heavy lazy chunk ` +
+          `"${leakedDomain.fileName}" via ${path.join(' -> ')}. Keep plugin startup isolated.`
+      )
+    }
+    const leakedCatalog = findForbiddenModuleInClosure(
+      staticClosure,
+      FORBIDDEN_PLUGIN_CATALOG_MODULE_SUFFIXES
+    )
+    if (leakedCatalog) {
+      throw new Error(
+        `[main-chunk-budget-guard] "${chunk.name}" statically contains catalog/management module ` +
+          `"${leakedCatalog.moduleId.split('/src/')[1] ?? leakedCatalog.moduleId}" in "${leakedCatalog.chunk.fileName}".`
+      )
+    }
+  }
+
+  // Locate pre-ready leaf, backend-ready, and plugin-startup roots by module ID so folding into another chunk never escapes.
   for (const chunk of byFileName.values()) {
     const normalizedIds = Object.keys(chunk.modules).map(normalizeModulePath)
     for (const leafSuffix of PRE_READY_LEAF_ROOT_SUFFIXES) {
@@ -244,38 +269,26 @@ export function assertDeferredPluginAndBackendReadyIsolation(
     if (
       normalizedIds.some((id) => id.endsWith('/src/main/startup/main-process-ready-backend.ts'))
     ) {
-      assertBackendReadyIsolated(chunk, collectChunkClosure(chunk, byFileName, false))
+      const closure = collectChunkClosure(chunk, byFileName, false)
+      assertBackendReadyIsolated(chunk, closure)
+      assertNoPluginLeak(chunk, closure)
+    }
+    if (PLUGIN_STARTUP_ROOT_SUFFIXES.some((s) => normalizedIds.some((id) => id.endsWith(s)))) {
+      assertPluginStartupIsolated(chunk, collectChunkClosure(chunk, byFileName, false))
     }
   }
 
   for (const entry of guardedEntryChunks) {
-    assertNoPluginLeak(entry, collectChunkClosure(entry, byFileName, false))
+    const staticClosure = collectChunkClosure(entry, byFileName, false)
+    assertNoPluginLeak(entry, staticClosure)
+    if (entry.name === 'index') {
+      assertPreReadyIsolated(entry, staticClosure)
+    }
   }
 
   for (const chunk of allMainChunks) {
     if (PLUGIN_STARTUP_CHUNK_NAMES.has(chunk.name)) {
-      const staticClosure = collectChunkClosure(chunk, byFileName, false)
-      const leakedDomain = staticClosure.find((dep) =>
-        PLUGIN_STARTUP_FORBIDDEN_CHUNKS.has(dep.name)
-      )
-      if (leakedDomain) {
-        const path = findStaticChunkPath(chunk, leakedDomain.fileName, byFileName)
-        throw new Error(
-          `[main-chunk-budget-guard] "${chunk.name}" statically reaches heavy lazy chunk ` +
-            `"${leakedDomain.fileName}" via ${path.join(' -> ')}. Keep plugin startup isolated.`
-        )
-      }
-      const leakedCatalogModule = findForbiddenModuleInClosure(
-        staticClosure,
-        FORBIDDEN_PLUGIN_CATALOG_MODULE_SUFFIXES
-      )
-      if (leakedCatalogModule) {
-        throw new Error(
-          `[main-chunk-budget-guard] "${chunk.name}" statically contains catalog/management module ` +
-            `"${leakedCatalogModule.moduleId.split('/src/')[1] ?? leakedCatalogModule.moduleId}" in ` +
-            `"${leakedCatalogModule.chunk.fileName}". Keep plugin startup isolated from catalog modules.`
-        )
-      }
+      assertPluginStartupIsolated(chunk, collectChunkClosure(chunk, byFileName, false))
       continue
     }
     if (!PLUGIN_EXCLUDED_CHUNK_NAMES.has(chunk.name)) {
