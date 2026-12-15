@@ -161,7 +161,7 @@ fn resolve_desktop_bun_aot_runtime(resources_directory: &Path) -> Option<PathBuf
     let mut roots = user_data_candidates
         .into_iter()
         .map(|path| path.join("runtime").join("bun-aot"))
-        .filter(|root| root.is_dir())
+        .skip_while(|root| !root.is_dir())
         .peekable();
     roots.peek()?;
     let version = read_packaged_version(
