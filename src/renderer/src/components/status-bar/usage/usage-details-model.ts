@@ -48,6 +48,7 @@ export type UsageDetailsAccountWindow = {
 
 export type UsageDetailsAccountRow = {
   id: string
+  readingsAccountId?: string
   label: string
   sub: string | null
   active: boolean
