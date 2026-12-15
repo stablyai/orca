@@ -8,6 +8,7 @@ import {
   makeRepo,
   testState
 } from '../persistence/persistence-test-harness'
+import * as sources from '../runtime/window-ownership/window-ownership-quiesce-sources'
 import { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { createBackendCoreIpcHost } from './backend-core-ipc-host'
 import { registerBackendCatalogIpcHandlers } from './backend-catalog-ipc-registration'
@@ -104,6 +105,22 @@ it('keeps a secondary claim after renderer recovery but releases it on unregiste
     c.visibility([windowKey])
     await c.runtime.windowOwnership.waitForOwnershipSettled()
     expect(c.runtime.windowOwnership.hasSecondaryClaims()).toBe(true)
+    // Recover while the release is awaiting its skipped source.
+    const quiesce = sources.quiesceAffectedSources
+    const pending = vi
+      .spyOn(sources, 'quiesceAffectedSources')
+      .mockImplementationOnce(async (args) => {
+        const result = await quiesce(args)
+        c.visibility([windowKey])
+        return result
+      })
+    try {
+      c.visibility([])
+      await c.runtime.windowOwnership.waitForOwnershipSettled()
+      expect(c.runtime.windowOwnership.hasSecondaryClaims()).toBe(true)
+    } finally {
+      pending.mockRestore()
+    }
     c.visibility([], false, windowKey)
     c.visibility([windowKey])
     await c.runtime.windowOwnership.waitForOwnershipSettled()
