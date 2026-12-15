@@ -1,7 +1,10 @@
 import type { FileHandle, open } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
-import { isPathInsideOrEqual } from '../../../shared/file-access/cross-platform-path'
+import {
+  isPathInsideOrEqual,
+  normalizeRuntimePathForLocalPlatform
+} from '../../../shared/file-access/cross-platform-path'
 import { extractUncShareHost } from '../../../shared/file-access/unc-host'
 import type { RustPtyHostClient } from '../../pty/rust-pty-host/rust-pty-host-client'
 import { createDaemonPtySubprocessHandle } from '../pty-subprocess/subprocess-handle'
@@ -45,9 +48,16 @@ export async function writeAllHandoverText(
 export function isHandoverPathInsideDir(candidatePath: string, expectedDir: string): boolean {
   const resolvedCandidate = resolve(candidatePath)
   const resolvedDir = resolve(expectedDir)
-  // Strictly inside: the shared helper is boundary-safe (a backslash is a filename char on
-  // POSIX) and includes equality, which the directory gate must exclude.
-  return resolvedCandidate !== resolvedDir && isPathInsideOrEqual(resolvedDir, resolvedCandidate)
+  // Strictly inside under native path semantics for this host: equality must use the same
+  // platform folding as containment, or case/Unicode variants of the dir itself slip past
+  // the strict check (shared helper folds NFC/case for every platform).
+  const platform = process.platform
+  const candidateKey = normalizeRuntimePathForLocalPlatform(resolvedCandidate, platform)
+  const dirKey = normalizeRuntimePathForLocalPlatform(resolvedDir, platform)
+  if (candidateKey === dirKey) {
+    return false
+  }
+  return isPathInsideOrEqual(resolvedDir, resolvedCandidate)
 }
 
 export function isHandoverBundleHeader(value: unknown): value is TerminalHostHandoverBundle {
