@@ -95,6 +95,9 @@ export function ProjectMembersSection({
     [projectMembers, repo]
   )
 
+  const displayMembers = members.toSorted(
+    (a, b) => Number(b.repoId === repo.id) - Number(a.repoId === repo.id)
+  )
   const repoById = useMemo(() => new Map(hostRepos.map((r) => [r.id, r])), [hostRepos])
 
   const linkedRepoIds = useMemo(
@@ -250,7 +253,7 @@ export function ProjectMembersSection({
     void persistMembers(members.filter((member) => member.id !== memberId))
   }
 
-  const sectionTitle = t('settings.project.members.title', 'Repositories & folders')
+  const sectionTitle = t('settings.project.members.title', 'Project content')
   const sectionDescription = t(
     'settings.project.members.description',
     'New workspaces include these members. Changes in linked folders are shared.'
@@ -358,7 +361,7 @@ export function ProjectMembersSection({
         </div>
 
         <div className="space-y-2.5">
-          {members.map((member) => {
+          {displayMembers.map((member) => {
             const linkedRepo = member.repoId ? repoById.get(member.repoId) : undefined
             const displayPath = member.sourcePath ?? linkedRepo?.path
             const remoteCanonicalKey =

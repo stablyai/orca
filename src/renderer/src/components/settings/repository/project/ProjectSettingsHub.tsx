@@ -57,7 +57,7 @@ export function getProjectSubPageTitle(subpage: ProjectSettingsSubpage, t: Trans
     case 'general':
       return t('settings.project.hub.general', 'General')
     case 'members':
-      return t('settings.project.hub.members', 'Repositories & folders')
+      return t('settings.project.hub.members', 'Project content')
     case 'secrets':
       return t('settings.project.hub.secrets', 'Secrets & environment')
     case 'hooks':
@@ -149,7 +149,7 @@ export function ProjectSettingsHub({
           {project ? (
             <SettingsNavigationRow
               icon={<FolderGit2 className="size-4" />}
-              title={t('settings.project.hub.members', 'Repositories & folders')}
+              title={t('settings.project.hub.members', 'Project content')}
               description={t(
                 'settings.project.hub.membersDesc',
                 'Git repositories and non-git folders included in this project'
