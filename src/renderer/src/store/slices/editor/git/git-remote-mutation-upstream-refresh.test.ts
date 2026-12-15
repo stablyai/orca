@@ -111,4 +111,35 @@ describe('upstream refresh after a remote mutation', () => {
       expect(store.getState().remoteStatusesByWorktree[worktreeId]).toEqual(diverged)
     }
   )
+
+  it('preserves exact-verified patch equivalence across fast polls only while both tips match', () => {
+    const store = createEditorStore()
+    const worktreeId = 'wt-fast-preserve'
+    const verified: GitUpstreamStatus = {
+      ...upstream(1),
+      behind: 1,
+      behindCommitsArePatchEquivalent: true,
+      headOid: 'h1',
+      upstreamOid: 'u1'
+    }
+    store.getState().setUpstreamStatus(worktreeId, verified)
+
+    store.getState().setUpstreamStatus(worktreeId, {
+      ...upstream(1),
+      behind: 1,
+      headOid: 'h1',
+      upstreamOid: 'u1'
+    })
+    expect(store.getState().remoteStatusesByWorktree[worktreeId]).toEqual(verified)
+
+    store.getState().setUpstreamStatus(worktreeId, {
+      ...upstream(1),
+      behind: 1,
+      headOid: 'h2',
+      upstreamOid: 'u1'
+    })
+    expect(
+      store.getState().remoteStatusesByWorktree[worktreeId]?.behindCommitsArePatchEquivalent
+    ).toBeUndefined()
+  })
 })

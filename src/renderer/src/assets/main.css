@@ -269,6 +269,12 @@
   inherits: false;
 }
 
+/* Only the list reads its measured height. Inheriting it restyles every result on resize. */
+@property --cmdk-list-height {
+  syntax: '*';
+  inherits: false;
+}
+
 /* Why: only the drawer that carries it reads the live sidebar width; don't restyle its subtree per drag frame. */
 @property --workspace-sidebar-live-width {
   syntax: '*';
@@ -6100,11 +6106,11 @@ body[data-tab-create-menu-open] [data-contextual-tour-overlay='workspace-agent-s
   }
 }
 
-/* Agent cursor over a browser page: it never takes input and only moves by transform/opacity. */
+/* Agent cursor over a browser page: above z-10 page surfaces, below z-20 sibling overlays. */
 .browser-agent-cursor-layer {
   position: absolute;
   inset: 0;
-  z-index: 20;
+  z-index: 15;
   overflow: hidden;
   pointer-events: none;
   contain: strict;
@@ -6115,6 +6121,9 @@ body[data-tab-create-menu-open] [data-contextual-tour-overlay='workspace-agent-s
   left: 0;
   top: 0;
   transform-origin: 0 0;
+}
+
+.browser-agent-cursor-layer[data-agent-active] > .browser-agent-cursor {
   will-change: transform, opacity;
 }
 

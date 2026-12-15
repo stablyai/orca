@@ -1,10 +1,15 @@
-import { useCallback, useEffect, useLayoutEffect } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
+import { useListedDomainParserReady } from '@/components/tab-bar/create-entry/tab-create-entry-url-classification'
+import {
+  clearPendingCmdJPreviousFocus,
+  peekPendingCmdJPreviousFocus
+} from '@/lib/workspace/search/palette/cmd-j-row-index-jump'
 import {
   ORCA_BROWSER_FOCUS_REQUEST_EVENT,
   queueBrowserFocusRequest
 } from '@/components/browser-pane/host-guest/input/browser-focus'
 import { captureCmdJActiveGroupSnapshot } from '@/components/cmd-j/quick-action-context'
-import { resolvePaletteFocusRestoreTarget } from '@/components/cmd-j/palette-focus-restore-target'
+import { usePaletteFallbackFocus } from '@/components/cmd-j/palette-focus-restore-target'
 import {
   CREATE_WORKTREE_ITEM_ID,
   getNextWorktreePaletteSelection
@@ -96,16 +101,20 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
               (workspace) => workspace.id === activeBrowserTabId
             )?.activePageId ?? null)
           : null
+      const coldPreviousFocus = peekPendingCmdJPreviousFocus()
+      clearPendingCmdJPreviousFocus()
+      const activeEl =
+        coldPreviousFocus ??
+        (document.activeElement instanceof HTMLElement && document.activeElement !== document.body
+          ? document.activeElement
+          : null)
       previousBrowserFocusTargetRef.current =
         activeTabType === 'browser' &&
-        document.activeElement instanceof HTMLElement &&
-        document.activeElement.closest('[data-orca-browser-address-bar="true"]')
+        activeEl !== null &&
+        activeEl.closest('[data-orca-browser-address-bar="true"]')
           ? 'address-bar'
           : 'webview'
-      previousFocusElementRef.current =
-        document.activeElement instanceof HTMLElement && document.activeElement !== document.body
-          ? document.activeElement
-          : null
+      previousFocusElementRef.current = activeEl
       skipRestoreFocusRef.current = false
       latestQueryRef.current = liveQueryRef.current
       selectionMovedByUserRef.current = false
@@ -167,10 +176,17 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
     },
     [setSelectedItemId]
   )
+  const listedDomainParserStatus = useListedDomainParserReady()
+  const previousParserStatusRef = useRef(listedDomainParserStatus)
   // Late cmdk callbacks can restore stale cursors; commit the new list head when deferred query changes,
   // and again when results arrive after the opening frame so a seeded query picks the full list's head.
   // The empty query clears instead: a re-run mount effect (StrictMode) would commit the head before recent tabs load.
   useLayoutEffect(() => {
+    const parserStatusChanged = previousParserStatusRef.current !== listedDomainParserStatus
+    previousParserStatusRef.current = listedDomainParserStatus
+    if (parserStatusChanged && selectionMovedByUserRef.current) {
+      return
+    }
     if (!deferredQuery) {
       setSelectedItemId('')
       return
@@ -185,8 +201,8 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
         autoSelectCreateAction: taskSourceUrl !== null
       })
     )
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- selection resets only when the deferred query or result readiness commits.
-  }, [deferredQuery, resultsReady])
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- selection resets when deferred query, result readiness, or lazy domain parser commits.
+  }, [deferredQuery, listedDomainParserStatus, resultsReady])
   useEffect(() => {
     const isCreateWorkspaceHighlighted =
       commandSelectedItemId === CREATE_WORKTREE_ITEM_ID ||
@@ -199,36 +215,24 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
   const handleQueryChange = useCallback(
     (nextQuery: string) => {
       latestQueryRef.current = nextQuery
+      selectionMovedByUserRef.current = false
       setQuery(nextQuery)
       setSelectedItemId('')
       setExpandedSectionCaps({})
       listRef.current?.scrollTo(0, 0)
     },
-    [latestQueryRef, listRef, setExpandedSectionCaps, setQuery, setSelectedItemId]
+    [
+      latestQueryRef,
+      listRef,
+      selectionMovedByUserRef,
+      setExpandedSectionCaps,
+      setQuery,
+      setSelectedItemId
+    ]
   )
-  const cancelFallbackFocusFrames = useCallback((): void => {
-    if (fallbackFocusOuterFrameRef.current !== null) {
-      cancelAnimationFrame(fallbackFocusOuterFrameRef.current)
-      fallbackFocusOuterFrameRef.current = null
-    }
-    if (fallbackFocusInnerFrameRef.current !== null) {
-      cancelAnimationFrame(fallbackFocusInnerFrameRef.current)
-      fallbackFocusInnerFrameRef.current = null
-    }
-  }, [fallbackFocusInnerFrameRef, fallbackFocusOuterFrameRef])
-  useEffect(() => cancelFallbackFocusFrames, [cancelFallbackFocusFrames])
-  const focusFallbackSurface = useCallback(
-    (preferredTarget?: HTMLElement | null) => {
-      cancelFallbackFocusFrames()
-      fallbackFocusOuterFrameRef.current = requestAnimationFrame(() => {
-        fallbackFocusOuterFrameRef.current = null
-        fallbackFocusInnerFrameRef.current = requestAnimationFrame(() => {
-          fallbackFocusInnerFrameRef.current = null
-          resolvePaletteFocusRestoreTarget(preferredTarget ?? null)?.focus({ preventScroll: true })
-        })
-      })
-    },
-    [cancelFallbackFocusFrames, fallbackFocusInnerFrameRef, fallbackFocusOuterFrameRef]
+  const focusFallbackSurface = usePaletteFallbackFocus(
+    fallbackFocusOuterFrameRef,
+    fallbackFocusInnerFrameRef
   )
   const requestBrowserFocus = useCallback(
     (detail: { pageId: string; target: 'webview' | 'address-bar' }) => {
