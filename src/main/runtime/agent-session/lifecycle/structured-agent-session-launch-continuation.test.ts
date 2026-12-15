@@ -91,10 +91,12 @@ it('answers each paired client once without taking the run from the window or an
   const row = { sessionId: 'cut-chat' } as StructuredAgentSessionResumeCandidate
   const { launch, continueAfterRestart } = deps(true)
   continueAfterRestart.mockImplementation(async (...args: unknown[]) => {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the launch passes its options fourth.
-    ;(
-      args[3] as { onReserved: (rows: StructuredAgentSessionResumeCandidate[]) => void }
-    ).onReserved([row])
+    const options = args[3]
+    if (options && typeof options === 'object' && 'onReserved' in options) {
+      if (typeof options.onReserved === 'function') {
+        options.onReserved([row])
+      }
+    }
     return { resumed: [], continued: [] }
   })
   const once = new StructuredAgentSessionLaunchContinuationOnce()
