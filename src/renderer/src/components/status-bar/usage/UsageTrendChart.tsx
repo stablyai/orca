@@ -5,6 +5,13 @@ import {
   USAGE_TREND_RANGE_MINUTES,
   type UsageWindowTrend
 } from '../../../../../shared/agent-usage/display/usage-trend'
+import {
+  buildUsageTrendAccountLines,
+  USAGE_ACCOUNT_CHART_DOT,
+  USAGE_ACCOUNT_CHART_FILL,
+  USAGE_ACCOUNT_CHART_STROKE,
+  type UsageTrendPoint
+} from './usage-trend-series'
 import { UsageTrendAxisLabels, usageTrendDayTicks } from './UsageTrendAxisLabels'
 import {
   UsageTrendResetMarkers,
@@ -18,18 +25,11 @@ const PAD_R = 8
 const PAD_T = 10
 const PAD_B = 20
 const PLOT_H = VB_H - PAD_T - PAD_B
-const SERIES_STROKE = [
-  'stroke-chart-1',
-  'stroke-chart-3',
-  'stroke-chart-4',
-  'stroke-chart-5'
-] as const
-const SERIES_DOT = ['bg-chart-1', 'bg-chart-3', 'bg-chart-4', 'bg-chart-5'] as const
-const SERIES_FILL = ['fill-chart-1', 'fill-chart-3', 'fill-chart-4', 'fill-chart-5'] as const
 
 export function fmtUsageAxisTime(tMs: number, windowMinutes: number, compact = false): string {
   const d = new Date(tMs)
-  return windowMinutes <= 360
+  // Why: windows up to a day (5h, daily quotas) read better as times than as weekdays.
+  return windowMinutes <= 1440
     ? d.toLocaleTimeString(
         [],
         compact ? { hour: 'numeric' } : { hour: 'numeric', minute: '2-digit' }
@@ -87,12 +87,14 @@ export function UsageTrendChart({
   trend,
   display,
   wide = false,
+  accountRowIds,
   highlightedAccountId = null,
   ariaLabel
 }: {
   trend: UsageWindowTrend
   display: UsagePercentageDisplay
   wide?: boolean
+  accountRowIds?: readonly string[]
   highlightedAccountId?: string | null
   ariaLabel: string
 }): React.JSX.Element {
@@ -100,7 +102,7 @@ export function UsageTrendChart({
   const gradId = useId()
   const [hoverIdx, setHoverIdx] = useState<number | null>(null)
   const [hoverReset, setHoverReset] = useState<UsageTrendResetHover | null>(null)
-  const vbW = wide ? 540 : 280
+  const vbW = wide ? 430 : 220
   const plotW = vbW - PAD_L - PAD_R
   const spanMs = Math.max(1, trend.endMs - trend.startMs)
   const xOf = (tMs: number): number =>
@@ -114,6 +116,15 @@ export function UsageTrendChart({
   )
   const pathOf = (pts: readonly { tMs: number; pooled: number }[]): string =>
     pts.map((s, i) => `${i === 0 ? 'M' : 'L'}${xOf(s.tMs)} ${yOf(s.pooled)}`).join(' ')
+  const pointsPath = (pts: readonly UsageTrendPoint[]): string =>
+    pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${xOf(p.tMs)} ${yOf(p.value)}`).join(' ')
+  const resolvedRowIds = accountRowIds ?? trend.accountOrder.map((a) => a.id)
+  const accountLines = buildUsageTrendAccountLines(trend, resolvedRowIds)
+  const highlightedLine = accountLines.find((line) => line.id === highlightedAccountId) ?? null
+  const hasHighlight = highlightedLine !== null
+  const isSingle = accountLines.length === 0
+  const mainStrokeClass = isSingle ? USAGE_ACCOUNT_CHART_STROKE[0] : 'stroke-foreground'
+  const mainFillClass = isSingle ? USAGE_ACCOUNT_CHART_FILL[0] : 'fill-foreground'
   const solidPath = pathOf(pooledSamples)
   const firstSolid = pooledSamples[0]
   const lastSolid = pooledSamples.at(-1)
@@ -122,6 +133,9 @@ export function UsageTrendChart({
       ? `${solidPath} L${xOf(lastSolid.tMs)} ${yOf(0)} L${xOf(firstSolid.tMs)} ${yOf(0)} Z`
       : ''
   const nowX = xOf(trend.nowMs)
+  const firstSample = trend.samples[0]
+  const recordStartX = firstSample ? xOf(firstSample.tMs) : nowX
+  const showRecordingSince = trend.isDayOne && firstSample !== undefined && recordStartX > PAD_L + 6
   const hoveredReset = hoverReset ? (trend.resets[hoverReset.index] ?? null) : null
   const hovered = hoverIdx !== null && !hoveredReset ? (allPoints[hoverIdx] ?? null) : null
   const hoveredX = hovered ? xOf(hovered.tMs) : null
@@ -136,7 +150,7 @@ export function UsageTrendChart({
         viewBox={`0 0 ${vbW} ${VB_H}`}
         role="img"
         aria-label={ariaLabel}
-        className="h-[120px] w-full select-none overflow-visible"
+        className="block h-[120px] w-full select-none overflow-visible"
         onMouseMove={(e) => {
           if (allPoints.length === 0) {
             return
@@ -164,8 +178,8 @@ export function UsageTrendChart({
       >
         <defs>
           <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="var(--chart-2)" stopOpacity="0.22" />
-            <stop offset="100%" stopColor="var(--chart-2)" stopOpacity="0.02" />
+            <stop offset="0%" stopColor="var(--foreground)" stopOpacity="0.1" />
+            <stop offset="100%" stopColor="var(--foreground)" stopOpacity="0.01" />
           </linearGradient>
         </defs>
         <UsageChartGrid ticks={[0, 50, 100]} yOf={yOf} vbW={vbW} />
@@ -179,31 +193,71 @@ export function UsageTrendChart({
           className="stroke-border"
         />
         {areaPath ? <path d={areaPath} fill={`url(#${gradId})`} /> : null}
-        {trend.accountOrder.length > 1 && highlightedAccountId !== null && trend.samples.length > 1
-          ? trend.accountOrder.map((acct, idx) => {
-              if (acct.id !== highlightedAccountId) {
-                return null
-              }
-              const d = trend.samples
-                .flatMap((s) => {
-                  const value = s.perAccount.find((a) => a.id === acct.id)?.value
-                  return value === undefined ? [] : [`${xOf(s.tMs)} ${yOf(value)}`]
-                })
-                .map((point, i) => `${i === 0 ? 'M' : 'L'}${point}`)
-                .join(' ')
-              return (
+        {showRecordingSince ? (
+          <line
+            x1={recordStartX}
+            y1={PAD_T}
+            x2={recordStartX}
+            y2={PAD_T + PLOT_H}
+            strokeWidth={1}
+            strokeDasharray="2 2"
+            className="stroke-border/80"
+          />
+        ) : null}
+        {accountLines.map((line) => {
+          if (highlightedLine && line.id === highlightedLine.id) {
+            return null
+          }
+          const opacity = hasHighlight ? 0.2 : 1
+          return (
+            <g key={line.id} data-usage-trend-account={line.id}>
+              {line.solidPoints.length > 1 ? (
                 <path
-                  key={acct.id}
-                  d={d}
+                  d={pointsPath(line.solidPoints)}
                   fill="none"
-                  strokeWidth={1.5}
-                  className={SERIES_STROKE[idx % SERIES_STROKE.length]}
+                  strokeWidth={1.25}
+                  className={line.strokeClass}
+                  style={{ opacity }}
                 />
-              )
-            })
-          : null}
+              ) : line.solidPoints.length === 1 ? (
+                <circle
+                  cx={xOf(line.solidPoints[0].tMs)}
+                  cy={yOf(line.solidPoints[0].value)}
+                  r={2}
+                  className={USAGE_ACCOUNT_CHART_FILL[line.colorIndex]}
+                  style={{ opacity }}
+                />
+              ) : null}
+            </g>
+          )
+        })}
         {solidPath ? (
-          <path d={solidPath} fill="none" strokeWidth={2} className="stroke-chart-2" />
+          <path
+            d={solidPath}
+            fill="none"
+            strokeWidth={2.5}
+            className={mainStrokeClass}
+            style={{ opacity: hasHighlight ? 0.45 : 1 }}
+          />
+        ) : null}
+        {highlightedLine ? (
+          <g data-usage-trend-account={highlightedLine.id} data-usage-trend-highlighted="true">
+            {highlightedLine.solidPoints.length > 1 ? (
+              <path
+                d={pointsPath(highlightedLine.solidPoints)}
+                fill="none"
+                strokeWidth={2.25}
+                className={highlightedLine.strokeClass}
+              />
+            ) : highlightedLine.solidPoints.length === 1 ? (
+              <circle
+                cx={xOf(highlightedLine.solidPoints[0].tMs)}
+                cy={yOf(highlightedLine.solidPoints[0].value)}
+                r={2.5}
+                className={USAGE_ACCOUNT_CHART_FILL[highlightedLine.colorIndex]}
+              />
+            ) : null}
+          </g>
         ) : null}
         {lastSolid ? (
           <circle
@@ -211,7 +265,8 @@ export function UsageTrendChart({
             cy={yOf(lastSolid.pooled)}
             r={3}
             strokeWidth={1.5}
-            className="fill-chart-2 stroke-popover"
+            className={`${mainFillClass} stroke-popover`}
+            style={{ opacity: hasHighlight ? 0.45 : 1 }}
           />
         ) : null}
         <UsageTrendResetMarkers
@@ -219,14 +274,9 @@ export function UsageTrendChart({
           xOf={xOf}
           yOf={yOf}
           fillClassOf={(accountId) =>
-            trend.accountOrder.length > 1
-              ? SERIES_FILL[
-                  Math.max(
-                    0,
-                    trend.accountOrder.findIndex((a) => a.id === accountId)
-                  ) % SERIES_FILL.length
-                ]
-              : 'fill-chart-2'
+            USAGE_ACCOUNT_CHART_FILL[
+              accountLines.find((line) => line.id === accountId)?.colorIndex ?? 0
+            ]
           }
           hovered={hoverReset}
           onHover={setHoverReset}
@@ -247,7 +297,7 @@ export function UsageTrendChart({
                 cy={yOf(hovered.pooled)}
                 r={3.5}
                 strokeWidth={1.5}
-                className="fill-chart-2 stroke-popover"
+                className={`${mainFillClass} stroke-popover`}
               />
             ) : null}
           </>
@@ -293,25 +343,21 @@ export function UsageTrendChart({
                 </span>
               </div>
             ) : null}
-            {trend.accountOrder.length > 1 &&
-              hovered.perAccount.map((item) => (
-                <div key={item.id} className="flex items-center justify-between gap-3">
-                  <span className="flex min-w-0 items-center gap-1.5 truncate text-muted-foreground">
-                    <span
-                      className={`inline-block size-1.5 shrink-0 rounded-full ${
-                        SERIES_DOT[
-                          Math.max(
-                            0,
-                            trend.accountOrder.findIndex((a) => a.id === item.id)
-                          ) % SERIES_DOT.length
-                        ]
-                      }`}
-                    />
-                    <span className="truncate">{item.label}</span>
-                  </span>
-                  <span>{item.value}%</span>
-                </div>
-              ))}
+            {accountLines.length > 0 &&
+              hovered.perAccount.map((item) => {
+                const dotClass =
+                  accountLines.find((line) => line.id === item.id)?.dotClass ??
+                  USAGE_ACCOUNT_CHART_DOT[0]
+                return (
+                  <div key={item.id} className="flex items-center justify-between gap-3">
+                    <span className="flex min-w-0 items-center gap-1.5 truncate text-muted-foreground">
+                      <span className={`inline-block size-1.5 shrink-0 rounded-full ${dotClass}`} />
+                      <span className="truncate">{item.label}</span>
+                    </span>
+                    <span>{item.value}%</span>
+                  </div>
+                )
+              })}
           </div>
         </div>
       ) : null}

@@ -7712,6 +7712,12 @@
             "axisNow": "Now",
             "pooledLabel": "Pooled",
             "usageLabel": "Usage",
+            "notRecorded": "Not recorded",
+            "notRecordedSince": "Not recorded · recording since {{time}}",
+            "evenPaceLabel": "Even pace",
+            "upcomingBucket": "Upcoming",
+            "pooledBurnLabel": "Pooled burn",
+            "burnLabel": "Burn",
             "resetMarker": "{{account}} reset {{time}}"
           },
           "RemoteServerUpdateStatusSegment": {
