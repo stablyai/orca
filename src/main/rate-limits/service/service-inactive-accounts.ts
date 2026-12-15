@@ -75,7 +75,7 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
       return
     }
     this.pruneInactiveCodexState()
-    if (this.inactiveCodexFetchInFlight) {
+    if (this.evictedDuringCodexPass) {
       return
     }
     const accounts = (this.inactiveCodexAccountsResolver?.() ?? []).filter(
@@ -90,7 +90,7 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
     const signal = this.providerUsageFetchSignal('codex', controller.signal)
     const isCancelled = (): boolean =>
       signal.aborted || fetchGeneration !== this.inactiveCodexAccountsGeneration
-    this.inactiveCodexFetchInFlight = true
+    this.evictedDuringCodexPass = new Set()
 
     let staggerNextProbe = false
     const concurrentReads: Promise<void>[] = []
@@ -127,7 +127,7 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
       }
     } finally {
       await Promise.all(concurrentReads)
-      this.inactiveCodexFetchInFlight = false
+      this.evictedDuringCodexPass = null
       this.finishFetchCycle(controller)
     }
     if (!isCancelled()) {
@@ -275,6 +275,7 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
 
   evictInactiveCodexCache(accountId: string): void {
     // Clear one account without invalidating sibling fetches/results.
+    this.evictedDuringCodexPass?.add(accountId)
     this.inactiveCodexCache.delete(accountId)
     this.inactiveCodexFetching.delete(accountId)
     this.pushToRenderer()
