@@ -1,5 +1,6 @@
 // Display projection for Antigravity assistant rows that echoed orchestration mail or task notices.
 import type { AgentJournalRenderItem } from '../../journal/agent-session-journal-types'
+import { withoutAntigravityInventedUserTurn } from './antigravity-invented-user-turn'
 import { antigravityMailEchoDisplayText } from './antigravity-mail-echo-display-text'
 import { antigravityAssistantMessageText } from './antigravity-orca-context-prefix'
 import { SYSTEM_MESSAGE_OPEN } from './antigravity-task-notice-parser'
@@ -11,15 +12,28 @@ export function antigravityAssistantEchoDisplayText(
     return undefined
   }
   const { body } = item
-  const first =
-    body.kind === 'message' && body.role === 'assistant' && body.blocks.length === 1
-      ? body.blocks[0]
-      : undefined
+  if (body.kind !== 'message' || body.role !== 'assistant' || body.blocks.length !== 1) {
+    return undefined
+  }
+  const [first] = body.blocks
   if (first?.type !== 'text' || first.presentation !== undefined) {
     return undefined
   }
-  const hasMail = first.text.includes('<USER_REQUEST>')
-  const hasTaskNotice = first.text.includes(SYSTEM_MESSAGE_OPEN)
+  const reply = withoutAntigravityInventedUserTurn(first.text)
+  if (reply === first.text) {
+    return echoDisplayText(item, reply)
+  }
+  // The echo unwrappers read the item, so they get the reply without the invented user turn.
+  const echo = echoDisplayText(
+    { ...item, body: { ...body, blocks: [{ ...first, text: reply }] } },
+    reply
+  )
+  return echo !== undefined ? echo : reply || null
+}
+
+function echoDisplayText(item: AgentJournalRenderItem, reply: string): string | null | undefined {
+  const hasMail = reply.includes('<USER_REQUEST>')
+  const hasTaskNotice = reply.includes(SYSTEM_MESSAGE_OPEN)
   if (!hasMail && !hasTaskNotice) {
     return undefined
   }

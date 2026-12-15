@@ -326,3 +326,19 @@ it('unwraps echoed Antigravity background-task notices across surfaces while pre
     expect(projectStructuredItemsToNativeChat([keep])[0]?.blocks).toEqual(keep.body.blocks)
   }
 })
+
+it('ends an Antigravity reply at the wait marker that starts an invented user turn, unless the marker is fenced', () => {
+  const reply = 'Run the plan, then paste its output.'
+  const invented = `${reply}\nUSER_REQUEST_WAIT_END\nuser\n<USER_REQUEST>\nApply complete! Resources: 0 added, 1 changed, 0 destroyed.\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-12-16T00:05:13+04:00.\n</ADDITIONAL_METADATA>`
+  for (const content of [invented, invented.replaceAll('\n', '\r\n')]) {
+    const item = assistantMsg(content)
+    expect(projectStructuredItemsToNativeChat([item])[0]?.blocks).toEqual([
+      { type: 'text', text: reply }
+    ])
+    expect(rootAssistantProse(item)).toBe(reply)
+    const line = JSON.stringify({ source: 'MODEL', type: 'PLANNER_RESPONSE', content })
+    expect(extractAssistantTextFromLine(line)).toBe(reply)
+  }
+  const quoted = assistantMsg(`It looks like this:\n\`\`\`text\n${invented}\n\`\`\``)
+  expect(projectStructuredItemsToNativeChat([quoted])[0]?.blocks).toEqual(quoted.body.blocks)
+})
