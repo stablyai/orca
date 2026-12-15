@@ -52,7 +52,7 @@ let hardenedDirectoryPathsThisProcess = new SecurePathHardeningCache<true>(
   DEFAULT_HARDENING_CACHE_BOUNDS
 )
 
-function hardenWindowsDirectoryOnce(dirPath: string): void {
+export function hardenWindowsDirectoryOnce(dirPath: string): void {
   // Why the floor: read paths poll at ~2/s (#4901); retrying every failure there would storm.
   if (hardenedDirectoryPathsThisProcess.get(dirPath) || !mayAttemptHardening(dirPath)) {
     return
@@ -147,7 +147,11 @@ export function writeSecureFile(
   } = {}
 ): boolean {
   const dir = dirname(targetPath)
-  ensureHardenedSecureDirSync(dir)
+  if (!existsSync(dir)) {
+    mkdirSync(dir, { recursive: true, mode: 0o700 })
+  }
+  // Windows dir hardening stays async + path-cached (it stormed the main thread, #4901); POSIX keeps the metadata cache to catch chmod/ctime drift.
+  hardenSecurePathOnce(dir, true)
 
   const tmpFile = `${targetPath}.${process.pid}.${Date.now()}.${randomBytes(4).toString('hex')}.tmp`
   try {
@@ -169,7 +173,11 @@ export function writeSecureFile(
       return false
     }
     options.onPublished?.()
-    recordPublishedSecureFile(targetPath, restricted)
+    // Cache only on confirmed success so failures retry; a success also clears the read path's backoff.
+    if (restricted) {
+      rememberHardenedPath(targetPath, false)
+      recordHardeningOutcome(targetPath, true)
+    }
     if (options.durable) {
       bestEffortFsyncDirectorySync(dir, { diagnoseOnly: options.durable === 'compatible' })
     }
@@ -178,14 +186,6 @@ export function writeSecureFile(
     rmSync(tmpFile, { force: true })
     throw error
   }
-}
-
-export function ensureHardenedSecureDirSync(dir: string): void {
-  if (!existsSync(dir)) {
-    mkdirSync(dir, { recursive: true, mode: 0o700 })
-  }
-  // Windows dir hardening stays async + path-cached (it stormed the main thread, #4901); POSIX keeps the metadata cache to catch chmod/ctime drift.
-  hardenSecurePathOnce(dir, true)
 }
 
 export function recordPublishedSecureFile(targetPath: string, restricted: boolean): void {

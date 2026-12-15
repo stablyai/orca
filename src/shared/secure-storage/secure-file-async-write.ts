@@ -4,7 +4,7 @@ import { chmod, mkdir, open, rename, rm, type FileHandle } from 'node:fs/promise
 import { dirname } from 'node:path'
 import { retryWindowsRenameWithBackoff } from '../file-write/windows-retry-file-operations'
 import {
-  ensureHardenedSecureDirSync,
+  hardenWindowsDirectoryOnce,
   isUnsupportedFsyncError,
   recordPublishedSecureFile,
   writeSecureFile,
@@ -93,7 +93,8 @@ async function writeWindowsStagedFileAsync(
   options: SecureWriteAsyncOptions
 ): Promise<boolean> {
   const dir = dirname(targetPath)
-  ensureHardenedSecureDirSync(dir)
+  await mkdir(dir, { recursive: true, mode: 0o700 })
+  hardenWindowsDirectoryOnce(dir)
   const tmpFile = `${targetPath}.${process.pid}.${Date.now()}.${randomBytes(4).toString('hex')}.tmp`
   try {
     const restricted = writeRestrictedWindowsFile(tmpFile, contents, false)

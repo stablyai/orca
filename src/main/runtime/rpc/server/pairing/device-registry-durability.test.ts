@@ -5,16 +5,16 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const fsMocks = vi.hoisted(() => ({
-  fsyncSync: null as ((fd: number, actual: (fd: number) => void) => void) | null,
-  renameSync: null as
+type FsMocks = {
+  fsyncSync: ((fd: number, actual: (fd: number) => void) => void) | null
+  renameSync:
     | ((
         oldPath: nodeFs.PathLike,
         newPath: nodeFs.PathLike,
         actual: (oldPath: nodeFs.PathLike, newPath: nodeFs.PathLike) => void
       ) => void)
-    | null,
-  openAsync: null as
+    | null
+  openAsync:
     | ((
         path: nodeFs.PathLike,
         flags: string | number | undefined,
@@ -22,6 +22,12 @@ const fsMocks = vi.hoisted(() => ({
         actual: typeof nodeFsPromises.open
       ) => Promise<nodeFsPromises.FileHandle>)
     | null
+}
+
+const fsMocks: FsMocks = vi.hoisted(() => ({
+  fsyncSync: null,
+  renameSync: null,
+  openAsync: null
 }))
 
 vi.mock('node:fs', async (importOriginal) => {
@@ -57,9 +63,7 @@ import { loadOrCreateE2EEKeypair, writeNewE2EEKeypair } from './e2ee-keypair'
 import { DEVICE_REGISTRY_FILENAME } from './mobile-pairing-files'
 
 function errnoError(code: string, message = code): NodeJS.ErrnoException {
-  const error = new Error(message) as NodeJS.ErrnoException
-  error.code = code
-  return error
+  return Object.assign(new Error(message), { code })
 }
 
 function deferred<T = void>() {
@@ -345,9 +349,9 @@ describe('pairing durability and async sighting flush invariants', () => {
 
     releaseSync.resolve()
     // Wait for async rename backoff (50ms) and completion.
-    await new Promise<void>((resolve) => setTimeout(resolve, 150))
-
-    expect(renameAttempts).toBe(2)
-    expect(new DeviceRegistry(dir).getDevice(phone.deviceId)?.lastSourceClass).toBe('private')
+    await vi.waitFor(() => {
+      expect(renameAttempts).toBe(2)
+      expect(new DeviceRegistry(dir).getDevice(phone.deviceId)?.lastSourceClass).toBe('private')
+    })
   })
 })
