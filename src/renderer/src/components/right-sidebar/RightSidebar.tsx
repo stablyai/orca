@@ -3,6 +3,7 @@ import { useSharedBotPendingBot } from '@/lib/shared-bot-pending-open'
 import { RightSidebarPendingBotChats } from './RightSidebarPendingBotChats'
 import { SidebarToggleIcon } from '@/components/icons/SidebarToggleIcon'
 import { useAppStore } from '@/store/index'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useShallow } from '@/store/shallow'
 import { cn } from '@/lib/class-names'
 import { useSidebarResize } from '@/hooks/useSidebarResize'
@@ -68,11 +69,11 @@ function RightSidebarInner(): React.JSX.Element {
     isWebClient: isPairedWebClientWindow()
   })
   const rightSidebarShortcut = useShortcutLabel('sidebar.right.toggle')
-  const rightSidebarOpen = useAppStore((s) => s.rightSidebarOpen)
-  const rightSidebarTab = useAppStore((s) => s.rightSidebarTab)
-  const routeRequestId = useAppStore((s) => s.rightSidebarRouteRequestId)
-  const routeFocusesVaultSearch = useAppStore((s) => s.rightSidebarRouteFocusesVaultSearch)
-  const settingsFocusRequested = useAppStore((s) => s.aiVaultSearchFocusRequested)
+  const rightSidebarOpen = useAppStoreKey('rightSidebarOpen')
+  const rightSidebarTab = useAppStoreKey('rightSidebarTab')
+  const routeRequestId = useAppStoreKey('rightSidebarRouteRequestId')
+  const routeFocusesVaultSearch = useAppStoreKey('rightSidebarRouteFocusesVaultSearch')
+  const settingsFocusRequested = useAppStoreKey('aiVaultSearchFocusRequested')
   const lastRouteRequestId = useRef(routeRequestId)
   const [focusVaultSearch, setFocusVaultSearch] = useState(false)
   const setRightSidebarWidth = appStoreActions.setRightSidebarWidth
@@ -83,7 +84,7 @@ function RightSidebarInner(): React.JSX.Element {
   const checksStatus = useAppStore((s) =>
     s.rightSidebarOpen && !creatingWorktree ? getActiveChecksStatus(s) : null
   )
-  const activityBarPosition = useAppStore((s) => s.activityBarPosition)
+  const activityBarPosition = useAppStoreKey('activityBarPosition')
   const setActivityBarPosition = appStoreActions.setActivityBarPosition
   const [topActivityStripWidth, setTopActivityStripWidth] = useState<number | null>(null)
   const {
@@ -103,7 +104,8 @@ function RightSidebarInner(): React.JSX.Element {
     isBotPage
   })
 
-  const { order, botOrder, hidden } = useAppStore(
+  const { order, botOrder, hidden } = useAppStoreFields(
+    ['activityBarOrder', 'activityBarBotOrder', 'activityBarHidden'],
     useShallow((s) => ({
       order: s.activityBarOrder,
       botOrder: s.activityBarBotOrder,

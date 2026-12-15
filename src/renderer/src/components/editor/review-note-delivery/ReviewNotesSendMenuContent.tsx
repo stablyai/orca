@@ -17,6 +17,7 @@ import {
   selectLivePtyIdsForWorktree
 } from '@/components/sidebar/workspace-card/activity/worktree-card-status-inputs'
 import { useAppStore } from '@/store/index'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { selectKnownWorktreeById } from '@/store/workspaces/selection/known-worktree-selection'
 import {
   useWorktreeStructuredChatTabNames,
@@ -125,7 +126,7 @@ export function ReviewNotesSendMenuContent({
     () => (ancestorFolders.length > 0 ? findParentBotAndHome(ancestorFolders, bots) : null),
     [ancestorFolders, bots]
   )
-  const tabsKey = useAppStateValue((state) => state.unifiedTabsByWorktree[worktreeId])
+  const tabsKey = useAppStoreEntry('unifiedTabsByWorktree', worktreeId)
   const chatNames = useWorktreeStructuredChatTabNames(worktree, tabsKey, true)
   const selectTargets = useMemo(() => {
     let inputs: unknown[] = []

@@ -125,19 +125,26 @@ export async function prepareWindowsCodexAccountRestart(args: {
       await runStop()
     }
   })
-  const fallbackOldSession = () => ({ keptOldAccount: true as const, prepared: prepareHome(false) })
+  const fallbackOldSession = async () => {
+    const fallback = prepareHome(false)
+    const fallbackResolved = fallback ? await fallback.preparation : null
+    if (!fallback || fallbackResolved?.outcome !== 'resume') {
+      throw new Error(CODEX_WINDOWS_RESTART_UNAVAILABLE)
+    }
+    return { keptOldAccount: true as const, prepared: fallback }
+  }
   try {
     const resolved = prepared ? await prepared.preparation : null
     if (!prepared || resolved?.outcome !== 'resume' || !args.hasStopResult()) {
       if (stopStarted && args.hasStopResult()) {
-        return fallbackOldSession()
+        return await fallbackOldSession()
       }
       throw new Error(CODEX_WINDOWS_RESTART_KEPT_RUNNING)
     }
     return { prepared, ...(resolved.windowsRestartKeptOldAccount && { keptOldAccount: true }) }
   } catch (error) {
     if (stopStarted && args.hasStopResult()) {
-      return fallbackOldSession()
+      return await fallbackOldSession()
     }
     throw error instanceof Error && error.message === CODEX_WINDOWS_RESTART_UNAVAILABLE
       ? new Error(CODEX_WINDOWS_RESTART_KEPT_RUNNING)

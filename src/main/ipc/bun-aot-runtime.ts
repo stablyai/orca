@@ -5,7 +5,12 @@ import {
 } from '../../shared/runtime/bun-aot-runtime-contract'
 import { ORCA_DISABLE_BUN_AOT_RUNTIME_ENV } from '../../shared/runtime/desktop-bun-aot-runtime'
 import type { Store } from '../persistence/loading-store/store'
-import { resolveBunAotTarget } from '../runtime/bun-aot-runtime-download'
+import {
+  bunAotRuntimeInstallPath,
+  resolveBunAotTarget,
+  syncBunAotCliMarker
+} from '../runtime/bun-aot-runtime-download'
+import { access } from 'node:fs/promises'
 import {
   createBunAotRuntimeLifecycleController,
   setBunAotRuntimePrestageHandler
@@ -77,14 +82,43 @@ export async function startBunAotRuntimeLifecycle(store: Store): Promise<BunAotR
   }
   if (!state.lifecycleStarted) {
     state.lifecycleStarted = true
+    const userDataPath = app.getPath('userData')
+    const appVersion = app.getVersion()
+    const syncMarker = (enabled: boolean, knownPresent?: boolean): void => {
+      const checkPresent =
+        knownPresent !== undefined
+          ? Promise.resolve(knownPresent)
+          : access(bunAotRuntimeInstallPath(userDataPath, appVersion)).then(
+              () => true,
+              () => false
+            )
+      void checkPresent.then((present) =>
+        syncBunAotCliMarker({ userDataPath, appVersion, enabled, binaryPresent: present })
+      )
+    }
+    syncMarker(store.getSettings().experimentalBunAotRuntime === true, binaryPresent)
+    const unsubscribeSettings = store.onSettingsChanged((updates, settings) => {
+      if ('experimentalBunAotRuntime' in updates) {
+        syncMarker(settings.experimentalBunAotRuntime === true)
+      }
+    })
+    const unsubscribeManager = manager.subscribe((status) => {
+      if (status.state === 'ready') {
+        syncMarker(store.getSettings().experimentalBunAotRuntime === true, true)
+      } else if (status.state === 'not-installed') {
+        syncMarker(false, false)
+      }
+    })
     const lifecycle = createBunAotRuntimeLifecycleController({
-      userDataPath: app.getPath('userData'),
-      appVersion: app.getVersion(),
+      userDataPath,
+      appVersion,
       isEnabled: () => store.getSettings().experimentalBunAotRuntime === true,
       manager
     })
     setBunAotRuntimePrestageHandler((nextVersion) => lifecycle.prestageForUpdate(nextVersion))
     app.once('will-quit', () => {
+      unsubscribeSettings()
+      unsubscribeManager()
       setBunAotRuntimePrestageHandler(null)
       lifecycle.dispose()
     })

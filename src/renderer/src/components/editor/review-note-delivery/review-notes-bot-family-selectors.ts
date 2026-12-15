@@ -25,9 +25,7 @@ import {
   deriveSiblingWorktreeSendTargets,
   type SiblingNotesSendAgentTarget
 } from '@/lib/agent-session/messaging/bot-family-notes-send-targets'
-import { selectSendApprovalGuardEnvironmentIds } from '@/runtime/hosts/capabilities/send-approval-guard-hosts'
 import type { StructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-tab-name'
-import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { AppState } from '@/store/types'
 import { selectKnownWorktreeById } from '@/store/workspaces/selection/known-worktree-selection'
 
@@ -36,7 +34,29 @@ export type SiblingTargetRow = {
   dotState: 'working' | 'waiting' | 'permission' | 'idle'
 }
 
-export type ExtraWorktreeLookupState = Parameters<typeof selectKnownWorktreeById>[0]
+export type ExtraWorktreeLookupState = Pick<
+  AppState,
+  | 'activeWorktreeId'
+  | 'activeWorkspaceExecutionHostId'
+  | 'worktreesByRepo'
+  | 'folderWorkspaces'
+  | 'detectedWorktreesByRepo'
+  | 'floatingWorkspacePath'
+  | 'repos'
+  | 'projectGroups'
+>
+
+export type SiblingTargetsSelectorState = Pick<
+  AppState,
+  | 'agentStatusEpoch'
+  | 'agentStatusByPaneKey'
+  | 'migrationUnsupportedByPtyId'
+  | 'tabsByWorktree'
+  | 'unifiedTabsByWorktree'
+  | 'terminalLayoutsByTabId'
+  | 'ptyIdsByTabId'
+  | 'runtimePaneTitlesByTabId'
+>
 
 export function resolveChatTreeWorkerHostId(
   worker: Pick<BotChatTreeWorker, 'hostId' | 'host'>,
@@ -117,12 +137,12 @@ export function createExtraWorktreesSelector(
 
 export function createSiblingTargetsSelector(
   siblingWorktrees: readonly Worktree[],
-  chatNames: StructuredChatTabNames
-): (state: AppState, statuses: RuntimeStatuses) => SiblingTargetRow[] {
+  chatNames: StructuredChatTabNames,
+  guardIds: ReadonlySet<string>
+): (state: SiblingTargetsSelectorState) => SiblingTargetRow[] {
   let inputs: unknown[] = []
   let previous: SiblingTargetRow[] = []
-  return (state: AppState, statuses: RuntimeStatuses) => {
-    const guardIds = selectSendApprovalGuardEnvironmentIds(statuses)
+  return (state: SiblingTargetsSelectorState) => {
     const nextInputs: unknown[] = [guardIds, state.agentStatusEpoch, chatNames]
     for (const sibling of siblingWorktrees) {
       nextInputs.push(

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type SetStateAction } from 'react'
 import { withManagedAccountDisplayNames } from '../../../../../shared/agent-accounts/managed-account-display-names'
 import { useObservedAccountUsage } from './use-observed-account-usage'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { getProviderAccountsOwnerKey } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
@@ -15,7 +15,7 @@ import {
   getAccountsOpencodeSearchEntries
 } from './accounts-search'
 import { SettingsSearchScope } from '../section-layout/settings-section-search-context'
-import { AccountDirectory, remoteAccountScopeNotice } from './account-directory'
+import { AccountDirectory } from './account-directory'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { providerAccountMatchesView } from '../../provider-accounts/provider-account-visibility'
 import { GrokAccountsSection } from './providers/GrokAccountsSection'
@@ -67,13 +67,13 @@ export function AccountsPane({
 }: AccountsPaneProps): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const searchQuery = useAppStore((s) => s.settingsSearchQuery)
-  const codexRateLimits = useAppStore((s) => s.rateLimits.codex)
-  const codexRateLimitTarget = useAppStore((s) => s.rateLimits.codexTarget)
-  const miniMaxRateLimits = useAppStore((s) => s.rateLimits.minimax)
-  const deepSeekRateLimits = useAppStore((s) => s.rateLimits.deepseek)
+  const searchQuery = useAppStoreKey('settingsSearchQuery')
+  const codexRateLimits = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.codex)
+  const codexRateLimitTarget = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.codexTarget)
+  const miniMaxRateLimits = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.minimax)
+  const deepSeekRateLimits = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.deepseek)
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
-  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const recordedOpenCodeSettingEditsRef = useRef<Set<'cookie' | 'workspaceId' | 'apiKey'>>(
     new Set()
   )
@@ -249,7 +249,6 @@ export function AccountsPane({
     localAccountRuntimeSentenceLabel,
     isRemoteAccountScope,
     remoteServerName,
-    remoteAccountScopeNotice: remoteAccountScopeNotice(isRemoteAccountScope, remoteServerName, t),
     accountRuntime,
     accountRuntimeSentenceLabel,
     accountRuntimeUnavailable,

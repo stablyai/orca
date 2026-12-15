@@ -29,9 +29,10 @@ import {
   type SiblingNotesSendAgentTarget
 } from '@/lib/agent-session/messaging/bot-family-notes-send-targets'
 import { useBotHostOffline } from '@/lib/bot-host-views'
+import { selectSendApprovalGuardEnvironmentIds } from '@/runtime/hosts/capabilities/send-approval-guard-hosts'
 import { useStructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-name-observation'
-import { useAppStateValue } from '@/store/retained-views/app-state-view'
-import { useAppStateValueWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import {
   collectChatTreeRunningWorktreeIdentitiesKey,
   createExtraWorktreesSelector,
@@ -100,7 +101,19 @@ export function ReviewNotesBotFamilyMenuItems({
     () => createExtraWorktreesSelector(chatTreeRunningWorktreeIdentitiesKey),
     [chatTreeRunningWorktreeIdentitiesKey]
   )
-  const extraWorktrees = useAppStateValue(selectExtraWorktrees)
+  const extraWorktrees = useAppStoreFields(
+    [
+      'activeWorktreeId',
+      'activeWorkspaceExecutionHostId',
+      'worktreesByRepo',
+      'folderWorkspaces',
+      'detectedWorktreesByRepo',
+      'floatingWorkspacePath',
+      'repos',
+      'projectGroups'
+    ],
+    selectExtraWorktrees
+  )
 
   const siblingWorktrees = useMemo(
     () =>
@@ -121,12 +134,26 @@ export function ReviewNotesBotFamilyMenuItems({
   )
 
   const chatNames = useStructuredChatTabNames()
+  const runtimeStatuses = useRuntimeStatusByEnvironmentId()
+  const guardIds = selectSendApprovalGuardEnvironmentIds(runtimeStatuses)
   const selectSiblingTargets = useMemo(
-    () => createSiblingTargetsSelector(siblingWorktrees, chatNames),
-    [siblingWorktrees, chatNames]
+    () => createSiblingTargetsSelector(siblingWorktrees, chatNames, guardIds),
+    [siblingWorktrees, chatNames, guardIds]
   )
 
-  const siblingRows = useAppStateValueWithHostStatuses(selectSiblingTargets)
+  const siblingRows = useAppStoreFields(
+    [
+      'agentStatusEpoch',
+      'agentStatusByPaneKey',
+      'migrationUnsupportedByPtyId',
+      'tabsByWorktree',
+      'unifiedTabsByWorktree',
+      'terminalLayoutsByTabId',
+      'ptyIdsByTabId',
+      'runtimePaneTitlesByTabId'
+    ],
+    selectSiblingTargets
+  )
 
   return (
     <ReviewNotesBotFamilyMenuSections
