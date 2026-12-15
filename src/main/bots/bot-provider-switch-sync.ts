@@ -4,9 +4,12 @@ import { botHomeOfSession } from '../../shared/bots/bot-home-of'
 import { botLaunchFromChoices, BotLaunchSchema } from '../../shared/bots/bot-launch'
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
+import type { StructuredAgentSessionTargetSelection } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { ProviderSwitchSource } from '../native-chat/agent-session-wire/operations/structured-agent-session-provider-switch-commit'
 import type { BotController } from './bot-controller'
 import { botHomeFolder } from './bot-home'
 import { linkBotOwnSkills } from './bot-own-skills'
+import { botEffectiveLaunchOptions } from './bot-start-options'
 
 export type BotProviderSwitchSyncOptions = {
   rootOfSession?: (sessionId: string) => string
@@ -21,10 +24,23 @@ export function createBotProviderSwitchSync(
   return async (
     record: AgentSessionRecord,
     _previousProvider?: string,
-    typedBy?: AgentJournalMessageItem['typedBy']
+    typedBy?: AgentJournalMessageItem['typedBy'],
+    source?: ProviderSwitchSource
   ): Promise<void> => {
     const bot = deps.botOfRecord(record)
     if (!bot || !isBotAgent(record.provider)) {
+      return
+    }
+    const rootOf = deps.rootOfSession ?? ((id: string) => id)
+    if (source === 'default-follow') {
+      if (botHomeOfSession(bot, record.sessionId, rootOf) !== 'owner') {
+        return
+      }
+      await deps.bots.setHome(bot.id, 'owner', {
+        sessionId: record.sessionId,
+        agent: record.provider,
+        onlyIfSameHomeRoot: rootOf
+      })
       return
     }
     if (
@@ -34,7 +50,6 @@ export function createBotProviderSwitchSync(
     ) {
       return
     }
-    const rootOf = deps.rootOfSession ?? ((id: string) => id)
     if (botHomeOfSession(bot, record.sessionId, rootOf) !== 'owner') {
       return
     }
@@ -52,5 +67,46 @@ export function createBotProviderSwitchSync(
         console.warn("[bots] the bot's own skills could not be linked", updated.id, error)
       }
     )
+  }
+}
+
+export function createBotDefaultTargetResolver(
+  deps: BotProviderSwitchSyncOptions & {
+    botOfRecord: (record: AgentSessionRecord) => Bot | null
+    getSettings: () => Parameters<typeof botEffectiveLaunchOptions>[0]
+  }
+) {
+  return (record: AgentSessionRecord): StructuredAgentSessionTargetSelection | undefined => {
+    const bot = deps.botOfRecord(record)
+    if (
+      !bot ||
+      bot.chatAgent === undefined ||
+      bot.chatAgent !== record.provider ||
+      bot.chatAgent === bot.agent
+    ) {
+      return undefined
+    }
+    const rootOf = deps.rootOfSession ?? ((id: string) => id)
+    if (botHomeOfSession(bot, record.sessionId, rootOf) !== 'owner') {
+      return undefined
+    }
+    const options = botEffectiveLaunchOptions(deps.getSettings(), bot)
+    return {
+      agent: bot.agent,
+      ...(Object.keys(options).length > 0 ? { options } : {})
+    }
+  }
+}
+
+export function createBotProviderSwitchWiring(
+  deps: BotProviderSwitchSyncOptions & {
+    botOfRecord: (record: AgentSessionRecord) => Bot | null
+    bots: Pick<BotController, 'setHome'>
+    getSettings: () => Parameters<typeof botEffectiveLaunchOptions>[0]
+  }
+) {
+  return {
+    onProviderSwitched: createBotProviderSwitchSync(deps),
+    resolveDefaultTargetSelection: createBotDefaultTargetResolver(deps)
   }
 }

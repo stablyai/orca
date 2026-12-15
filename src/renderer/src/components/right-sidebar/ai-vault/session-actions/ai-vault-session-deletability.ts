@@ -1,3 +1,4 @@
+import { resolveContinuedRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import {
   isAiVaultDatabaseRowAgent,
   isAiVaultDeletableAgent,
@@ -5,6 +6,7 @@ import {
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-session-deletion'
 import { isVibeUnifiedSessionPath } from '../../../../../../shared/ai-vault/session-display/vibe-unified-session-path'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import { pairingEnvironmentId } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { parseRoutableExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -24,6 +26,20 @@ export function aiVaultSessionRuntimeEnvironmentId(
 ): string | null {
   const host = parseRoutableExecutionHostId(session.executionHostId)
   return host?.kind === 'runtime' ? host.environmentId : null
+}
+
+export function aiVaultSessionDeleteTarget(
+  session: Pick<AiVaultSession, 'executionHostId' | 'hostPairingRevision'>
+) {
+  const environmentId = aiVaultSessionRuntimeEnvironmentId(session)
+  // Fence to the pairing that listed this row (or its same-host rotation), never a re-pair elsewhere.
+  const pairingRevision = environmentId
+    ? resolveContinuedRuntimeEnvironmentRevision(
+        pairingEnvironmentId(environmentId),
+        session.hostPairingRevision
+      )
+    : undefined
+  return { environmentId, pairingRevision }
 }
 
 export function aiVaultSessionHostUpdateRequiredReason(
