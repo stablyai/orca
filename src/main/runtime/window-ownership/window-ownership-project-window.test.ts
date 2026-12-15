@@ -1,4 +1,5 @@
 // Invariant tests for project-window ownership (U3: Decision 5, N6, bounded row wait, stable window numbers, closing-window guard).
+import { tmpdir } from 'node:os'
 import { describe, expect, it, vi } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import {
@@ -10,6 +11,8 @@ import {
 } from '../../../shared/window-ownership/window-claims'
 import type { WorktreeLineage } from '../../../shared/worktree/lineage-types'
 import type { Worktree } from '../../../shared/worktree/types'
+import { createProjectCatalogTestHosts } from '../mobile-desktop-relay/mobile-relay-server-project-catalogs.test-fixture'
+import { RuntimeRpcPairing } from '../rpc/server/runtime-rpc-pairing'
 import { OrcaRuntimeService } from '../orca-runtime'
 import { WindowOwnershipService, type WindowOwnershipServiceOptions } from './window-ownership'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
@@ -120,6 +123,7 @@ function makeHarness(
   const service = new WindowOwnershipService(ports, options)
   return {
     service,
+    windows: ports.windows,
     rows,
     lineageById,
     live,
@@ -292,6 +296,68 @@ describe('WindowOwnershipService project-window invariants (U3)', () => {
     }
     await closingPromise
     expect(h.service.ownerOf(ID_2)).toBe(MAIN_WINDOW_KEY)
+  })
+
+  it('transfers existing and newly listed paired project rows without taking local twins', async () => {
+    const runtime = new OrcaRuntimeService()
+    const { windowOwnership } = runtime
+    windowOwnership.setPorts({ windows: makeHarness([]).windows })
+    vi.spyOn(runtime.remoteServerLayouts, 'hasWorkspaceForRepo').mockReturnValue(true)
+    const server = new RuntimeRpcPairing({ runtime, userDataPath: tmpdir(), methods: [] })
+    const { hosts, watches } = createProjectCatalogTestHosts(['box', 'other'])
+    const worktrees = [
+      { worktreeId: WS_1, repoId: REPO_A },
+      { worktreeId: WS_B, repoId: REPO_B }
+    ]
+    server.setMobileDesktopRelayHosts({
+      ...hosts,
+      resolve: async () => null,
+      hostsBrowserPage: () => false,
+      call: async (host, method, params, options) =>
+        method === 'rpc.callInParts' || method === 'worktree.ps'
+          ? {
+              id: method,
+              ok: true,
+              _meta: { runtimeId: 'rt-box' },
+              result: { worktrees: [...worktrees] }
+            }
+          : hosts.call(host, method, params, options),
+      watchChanges: (host, expected, callbacks) => {
+        const watch = hosts.watchChanges(host, expected, callbacks)
+        callbacks.onChange({ catalog: false })
+        return watch
+      }
+    })
+    const hostId = 'runtime:box'
+    const owner = (id: string) => windowOwnership.ownerOf(workspaceIdentityOf(hostId, id))
+    try {
+      const claim = await windowOwnership.claim(
+        { kind: 'project', hostId, repoId: REPO_A },
+        'new-window',
+        { cause: 'user' }
+      )
+      if (!claim.ok) {
+        throw new Error(claim.code)
+      }
+      await vi.waitFor(() => expect(owner(WS_1)).toBe(claim.windowKey))
+      worktrees.push({ worktreeId: WS_2, repoId: REPO_A })
+      watches.get('box')?.callbacks.onChange({ catalog: false })
+      await vi.waitFor(() => expect(owner(WS_2)).toBe(claim.windowKey))
+      expect(owner(WS_B)).toBe(MAIN_WINDOW_KEY)
+      expect(windowOwnership.ownerOf(workspaceIdentityOf('runtime:other', WS_1))).toBe(
+        MAIN_WINDOW_KEY
+      )
+      expect(windowOwnership.ownerOf(ID_1)).toBe(MAIN_WINDOW_KEY)
+      await windowOwnership.handleWindowClosing(claim.windowKey, null)
+      expect(owner(WS_1)).toBe(MAIN_WINDOW_KEY)
+      expect(owner(WS_2)).toBe(MAIN_WINDOW_KEY)
+      if (!runtime.pairedServerRows) {
+        expect(watches.has('other')).toBe(false)
+        expect(watches.get('box')?.closed).toBe(true)
+      }
+    } finally {
+      server.setMobileDesktopRelayHosts(null)
+    }
   })
 
   it('runtime-level: a late initial scan landing after the 300 ms bound reconciles a committed project claim', async () => {

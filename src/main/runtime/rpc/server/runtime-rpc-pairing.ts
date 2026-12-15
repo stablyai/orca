@@ -23,6 +23,7 @@ import {
   type PairingOfferPrerequisites
 } from './pairing/pairing-offer-prerequisites'
 import { RuntimeRpcNetworkExposure } from './runtime-rpc-network-exposure'
+import { watchProjectWindowRows } from '../../window-ownership/project-window-rows'
 import { MobileDesktopRelay } from '../../mobile-desktop-relay/mobile-desktop-relay'
 import { RelayedPhoneServers } from '../../mobile-desktop-relay/relayed-phone-servers'
 import type { MobileDesktopRelayHosts } from '../../mobile-desktop-relay/mobile-desktop-relay-hosts'
@@ -174,7 +175,10 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
       : null
     const { pairedServerRows } = this.runtime
     this.detachPairedServerRows?.()
-    this.detachPairedServerRows = hosts && pairedServerRows ? pairedServerRows.attach(hosts) : null
+    this.detachPairedServerRows = hosts
+      ? (pairedServerRows?.attach(hosts) ??
+        watchProjectWindowRows(this.runtime.windowOwnership, this.runtime.ownershipRows, hosts))
+      : null
     this.mobileRelayHostCatalog = hosts
       ? new MobileRelayHostCatalog({
           hosts,
