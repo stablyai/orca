@@ -40,6 +40,7 @@ export function installPaneCapabilityReplies(session: ConnectPanePtySession): vo
         session.runtimeEnvironmentId,
         PROGRAM_STATUS_RUNTIME_CAPABILITY
       ) === true,
+    mode2031Subscribed: () => session.deps.paneMode2031Ref.current.get(session.pane.id) === true,
     ...(session.isNativeWindowsConpty ? { da1Response: CONPTY_DA1_RESPONSE } : {})
   })
   session.respondToDiscardedPixelSizeQueries = createDiscardedPixelSizeQueryResponder(

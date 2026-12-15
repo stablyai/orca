@@ -9,6 +9,11 @@ export function mode2031SequenceFor(mode: TerminalColorSchemeMode): string {
   return mode === 'dark' ? '\x1b[?997;1n' : '\x1b[?997;2n'
 }
 
+// DECRQM has no "recognized but unsupported" state: report SET while subscribed, RESET otherwise.
+export function mode2031DecrqmReply(subscribed: boolean): string {
+  return `\x1b[?2031;${subscribed ? '1' : '2'}$y`
+}
+
 export function resolveTerminalColorSchemeMode(
   settings: Pick<GlobalSettings, 'theme'> | null | undefined,
   systemPrefersDark: boolean

@@ -5,7 +5,10 @@ import {
   installTerminalCapabilityReplyHandlers,
   rescalePixelMouseReport
 } from './terminal-capability-replies'
-import { PANE_TERMINAL_WINDOW_OPTIONS } from '@/lib/pane-manager/pane-terminal-options'
+import {
+  PANE_TERMINAL_WINDOW_OPTIONS,
+  PANE_TERMINAL_VT_EXTENSIONS
+} from '@/lib/pane-manager/pane-terminal-options'
 import { stub8x16PixelCell } from '../pty-connection/test-fixtures/pty-connection-test-pixel-cell'
 
 const writeToTerminal = (terminal: Terminal, data: string): Promise<void> =>
@@ -63,6 +66,32 @@ describe('installTerminalCapabilityReplyHandlers', () => {
 
     expect(parsedReplies).toEqual(['\x1b[4;384;640t'])
     expect(scannedReplies).toEqual(parsedReplies)
+  })
+
+  it('reports Mode 2031 as recognized, tracking subscription state', async () => {
+    const terminal = new Terminal({
+      cols: 80,
+      rows: 24,
+      allowProposedApi: true,
+      windowOptions: PANE_TERMINAL_WINDOW_OPTIONS,
+      ...PANE_TERMINAL_VT_EXTENSIONS
+    })
+    let subscribed = false
+    const replies: string[] = []
+    installTerminalCapabilityReplyHandlers({
+      terminal,
+      parser: terminal.parser,
+      sendInput: (reply) => void replies.push(reply),
+      isReplaying: () => false,
+      mode2031Subscribed: () => subscribed
+    })
+
+    await writeToTerminal(terminal, '\x1b[?2031$p')
+    subscribed = true
+    await writeToTerminal(terminal, '\x1b[?2031$p')
+
+    expect(replies).toEqual(['\x1b[?2031;2$y', '\x1b[?2031;1$y'])
+    terminal.dispose()
   })
 })
 
