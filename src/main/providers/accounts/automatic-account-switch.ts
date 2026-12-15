@@ -17,8 +17,8 @@ import {
   hasClaudeNonSubscriptionSettingsEnv,
   collectRecoveryHistorySubjects
 } from './account-recovery-history'
-import { chooseQuotaGroup, recoveredQuotaResets } from './automatic-switch-quota'
-import { recordManagedSourceCooldowns } from './automatic-switch-source-recording'
+import { chooseQuotaGroup, recoveredQuotaResets, exhaustedFollow } from './automatic-switch-quota'
+import { recordManagedSourceCooldowns as recordSources } from './automatic-switch-source-recording'
 import { claudeRecoveryLogin } from './next-account-sign-in'
 import { hostCooldownAccountKey, resolveNextHostAccountLogged } from './next-account-resolution'
 import {
@@ -94,23 +94,17 @@ async function planSwitch(
       ? (p: string) => timed(hasClaudeNonSubscriptionSettingsEnv(p)).then((r) => !r.ok || r.value)
       : undefined
   // Record verified source cooldowns independently of current selection, backups, or switch outcome.
-  settings = await recordManagedSourceCooldowns(
-    provider,
-    sources,
-    after,
-    now,
-    accounts,
-    isCurrent,
-    {
-      ...deps,
-      skipHome
-    }
-  )
+  const src = { ...deps, skipHome }
+  settings = await recordSources(provider, sources, after, now, accounts, isCurrent, src)
   after = automaticAccountSwitchAfter(settings, provider)
   if (after >= now || !deps.canPrepare()) {
     return
   }
-  const id = deps.lane.hostId(settings)
+  const blocked = cuts[0]?.blockedFollowTarget
+  if (blocked && deps.lane.hostId(settings) !== blocked) {
+    return
+  }
+  const id = blocked ? (cuts[0]?.launchedAccountId ?? null) : deps.lane.hostId(settings)
   accounts = deps.lane.accounts(settings) ?? []
   let paused = readPausedAccountIds(settings, provider)
   const handled = readAutomaticAccountSwitchHandledCuts(settings, provider)
@@ -127,11 +121,14 @@ async function planSwitch(
     isCurrent
   )
   const first = pending[0]
-  const launchP = first?.record
-    ? deps.launchHome(first.record)
-    : first
-      ? deps.hostLaunchHome?.()
-      : null
+  if (!first) {
+    return
+  }
+  const launchP = blocked
+    ? first.home
+    : first.record
+      ? deps.launchHome(first.record)
+      : deps.hostLaunchHome?.()
   const launch = launchP
     ? await timed(Promise.resolve(launchP)).then((r) => (r.ok ? r.value : null))
     : null
@@ -180,7 +177,7 @@ async function planSwitch(
   }
   const otherReason = otherHostAccountsSkipReason(accounts, id, paused)
   if (otherReason) {
-    return reasonResult(otherReason)
+    return blocked ? undefined : reasonResult(otherReason)
   }
   const router = provider === 'claude' ? getClaudeProfileRouter() : undefined
   const current = () =>
@@ -229,6 +226,9 @@ async function planSwitch(
     )
     if (!preparing()) {
       return
+    }
+    if (blocked) {
+      return exhaustedFollow(next, blocked) ? reasonResult('all-cooling-down') : undefined
     }
     const handledIds = affected.map((entry) =>
       onward && id !== null ? automaticSwitchOutMarker(cutIdOf(entry), id) : cutIdOf(entry)

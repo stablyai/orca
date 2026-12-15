@@ -3,7 +3,11 @@ import {
   MANAGED_ACCOUNT_LANES,
   type AutomaticAccountSwitchCut
 } from './automatic-account-switch'
-import { exhaustedCuts } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-switch-eligibility'
+import type { AutomaticSwitchAdapter } from './automatic-switch-adapter'
+import {
+  exhaustedCuts,
+  switchDecision
+} from '../../native-chat/agent-session-wire/recovery/structured-agent-session-switch-eligibility'
 import { claudeCodexUsableStartAccount } from '../../runtime/agent-session/installation/usage-limit-usable-account'
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -661,78 +665,154 @@ it('excludes recovered and aliased launches after reorder and distinguishes a wa
   )
 })
 
-it.each([true, false])(
-  'applies the weekly model limit only to its own chat in one batch (Fable first %s)',
-  async (fableFirst) => {
-    await withClaudeAccounts(['a', 'b'], ['a', 'b'], async ({ homeOf, settings }) => {
-      const home = { variable: 'CLAUDE_CONFIG_DIR' as const, path: homeOf('a') }
-      const chat = (model: string): AutomaticAccountSwitchCut => ({
-        id: model,
-        home,
-        launchedAccountId: 'a',
-        sourceProof: { kind: 'managed', accountId: 'a' },
-        record: agentSessionRecordFixture({
-          sessionId: model,
-          provider: 'claude',
-          accountHome: home,
-          options: { model }
-        }),
-        cut: {
-          chain: 0,
-          fence: 1,
-          turnItemId: model,
-          turnEndedAt: NOW - 1000,
-          resetsAt: NOW + HOUR
-        }
-      })
-      const fable = chat('claude-fable-5')
-      const sonnet = chat('claude-sonnet')
-      const usage = sessionReading('b', 40, 2)
-      usage.fableWeekly = {
-        usedPercent: 100,
-        resetsAt: NOW + HOUR,
-        windowMinutes: 10080,
-        resetDescription: null
+it.each([
+  'batch-fable',
+  'batch-sonnet',
+  'first',
+  'late',
+  'available',
+  'history',
+  'signed-out',
+  'paused',
+  'recovered',
+  'cap'
+])('explains model exhaustion only when the roster is spent (%s)', async (mode) => {
+  await withClaudeAccounts(['a', 'b', 'c'], ['a', 'b', 'c'], async ({ homeOf, settings }) => {
+    const home = { variable: 'CLAUDE_CONFIG_DIR' as const, path: homeOf('a') }
+    const chat = (model: string): AutomaticAccountSwitchCut => ({
+      id: model,
+      home,
+      launchedAccountId: 'a',
+      sourceProof: { kind: 'managed', accountId: 'a' },
+      record: agentSessionRecordFixture({
+        sessionId: model,
+        provider: 'claude',
+        accountHome: home,
+        options: { model }
+      }),
+      cut: {
+        chain: 0,
+        fence: 1,
+        turnItemId: model,
+        turnEndedAt: NOW - 1000,
+        resetsAt: NOW + HOUR
       }
-      const observations = indexAccountUsageObservations(null, [
-        { accountId: 'b', rateLimits: usage }
-      ])
-      settings.automaticAccountSwitching = true
-      settings.activeClaudeManagedAccountIdsByRuntime = { host: 'a', wsl: {} }
-      const result = await switchAccountAfterLimit(
-        {
-          provider: 'claude',
-          cuts: fableFirst ? [fable, sonnet] : [sonnet, fable],
-          isCurrent: () => true,
-          commitAtCut: (_, run) => run()
-        },
-        {
-          lane: MANAGED_ACCOUNT_LANES.claude,
-          settings: () => settings,
-          saveState: (patch) => {
-            settings = { ...settings, ...patch }
-          },
-          rateLimits: { cachedAccountUsage: () => observations },
-          launchEnv: () => ({}),
-          launchHome: async () => home,
-          transcript: async () => undefined,
-          deferChatHistory: true,
-          canPrepare: () => true,
-          now: () => NOW,
-          select: async (id, beforeCommit) => {
-            beforeCommit(() => true)
-            settings = {
-              ...settings,
-              activeClaudeManagedAccountIdsByRuntime: { host: id, wsl: {} }
-            }
-            return { activeAccountId: id }
-          }
-        }
-      )
-      expect(result).toMatchObject({ id: sonnet.id, handled: [{ id: sonnet.id }] })
-      expect(settings.activeClaudeManagedAccountIdsByRuntime.host).toBe('b')
-      expect(exhaustedCuts(result)(sonnet)).toBe(false)
-      expect(exhaustedCuts(result)(fable)).toBe(true)
     })
-  }
-)
+    const fable = chat('claude-fable-5')
+    const sonnet = chat('claude-sonnet')
+    const usage = sessionReading('b', 40, 2)
+    usage.fableWeekly = {
+      usedPercent: 100,
+      resetsAt: NOW + HOUR,
+      windowMinutes: 10080,
+      resetDescription: null
+    }
+    const observations = indexAccountUsageObservations(null, [
+      { accountId: 'b', rateLimits: usage }
+    ])
+    settings.automaticAccountSwitching = true
+    settings.activeClaudeManagedAccountIdsByRuntime = { host: 'a', wsl: {} }
+    settings.pausedAccounts = { claude: ['c'] }
+    const adapter: AutomaticSwitchAdapter = {
+      provider: 'claude',
+      label: 'Claude',
+      idle: () => true,
+      after: () => 0,
+      stateKey: () => '',
+      accountCount: () => 3,
+      historyTarget: () => settings.activeClaudeManagedAccountIdsByRuntime!.host,
+      canFollow: async () => mode !== 'history',
+      switch: (request) =>
+        switchAccountAfterLimit(
+          { ...request, provider: 'claude' },
+          {
+            lane: MANAGED_ACCOUNT_LANES.claude,
+            settings: () => settings,
+            saveState: (patch) => {
+              settings = { ...settings, ...patch }
+            },
+            rateLimits: { cachedAccountUsage: () => observations },
+            launchEnv: () => ({}),
+            launchHome: async () => home,
+            transcript: async () => undefined,
+            deferChatHistory: true,
+            canPrepare: () => true,
+            now: () => NOW,
+            select: async (id, beforeCommit) => {
+              beforeCommit(() => true)
+              settings = {
+                ...settings,
+                activeClaudeManagedAccountIdsByRuntime: { host: id, wsl: {} }
+              }
+              return { activeAccountId: id }
+            }
+          }
+        )
+    }
+    const run = (...entries: AutomaticAccountSwitchCut[]) => {
+      const { cuts } = switchDecision(
+        adapter,
+        entries,
+        entries.map((e) => e.id),
+        NOW,
+        0,
+        () => mode === 'history'
+      )
+      return adapter.switch({
+        provider: 'claude',
+        hostId: 'host',
+        cuts,
+        isCurrent: () => true,
+        commitAtCut: (_, run) => run()
+      })
+    }
+    if (mode === 'first') {
+      expect(exhaustedCuts(await run(fable))(fable)).toBe(true)
+    }
+    const batch = mode.startsWith('batch')
+    const result = await run(
+      ...(batch ? (mode === 'batch-fable' ? [fable, sonnet] : [sonnet, fable]) : [sonnet])
+    )
+    expect(result).toMatchObject({ id: sonnet.id, handled: [{ id: sonnet.id }] })
+    expect(settings.activeClaudeManagedAccountIdsByRuntime.host).toBe('b')
+    expect(exhaustedCuts(result)(sonnet)).toBe(false)
+    if (batch) {
+      expect(exhaustedCuts(result)(fable)).toBe(true)
+      return
+    }
+    if (mode === 'available' || mode === 'recovered' || mode === 'signed-out') {
+      settings.pausedAccounts = {}
+    }
+    if (mode === 'signed-out') {
+      settings.claudeManagedAccounts = settings.claudeManagedAccounts.map((a) =>
+        a.id === 'c' ? { ...a, signedOutAt: NOW } : a
+      )
+    }
+    if (mode === 'paused') {
+      settings.pausedAccounts = { claude: ['b', 'c'] }
+    }
+    if (mode === 'history') {
+      usage.fableWeekly = null
+    }
+    if (mode === 'recovered') {
+      settings.accountCooldowns = {}
+      fable.cut.chain = 1
+      fable.home = { ...home, path: homeOf('c') }
+      fable.launchedAccountId = 'c'
+      fable.sourceProof = { kind: 'managed', accountId: 'c' }
+      fable.cut.quota = {
+        visited: [
+          { id: 'a', home: homeOf('a'), reset: NOW - 1 },
+          { id: 'c', home: homeOf('c') }
+        ],
+        retries: 0
+      }
+    }
+    if (mode === 'cap') {
+      fable.cut.chain = 5
+      fable.cut.quota = { visited: [{ id: 'a', home: homeOf('a') }], retries: 5 }
+    }
+    expect(exhaustedCuts(await run(fable))(fable)).toBe(mode === 'late' || mode === 'first')
+    expect(settings.activeClaudeManagedAccountIdsByRuntime.host).toBe('b')
+  })
+})

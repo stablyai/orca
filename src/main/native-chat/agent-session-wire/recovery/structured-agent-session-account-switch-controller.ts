@@ -127,7 +127,7 @@ export function createAccountSwitchController(
           }
           const candidateKeys = candidates.map((c) => automaticSwitchCutIdentity(c.id, c.cut))
           const now = context.now()
-          const { target, follows, initialFollow, stamp } = switchDecision(
+          const { target, follows, initialFollow, stamp, cuts } = switchDecision(
             adapter,
             candidates,
             candidateKeys,
@@ -181,7 +181,7 @@ export function createAccountSwitchController(
           inFlightAdapters.add(adapter)
           try {
             result = await adapter
-              .switch({ provider, hostId: store.hostId, cuts: candidates, isCurrent, commitAtCut })
+              .switch({ provider, hostId: store.hostId, cuts, isCurrent, commitAtCut })
               .catch((error) => {
                 failed = true
                 warn(error)

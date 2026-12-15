@@ -125,6 +125,8 @@ export type AutomaticAccountSwitchCut = {
   cut: HostUsageLimitCut & { turnEndedAt: number }
   home: AgentSessionAccountHome
   launchedAccountId?: string
+  /** Recheck the roster from the cut's source for an explanation only. */
+  blockedFollowTarget?: string
   /** Explicit attribution proof; `legacy` and `unknown` may route by home but never mark cooldowns. */
   sourceProof?: AutomaticAccountSwitchSourceProof
   /** Set when hopping onward from a switched-to account that failed sign-in on continue. */

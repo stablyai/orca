@@ -1,3 +1,4 @@
+import type { NextHostAccountResolution } from './next-account-resolution'
 import { recoveryModelWindow } from './recovery-model-window'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
@@ -55,7 +56,11 @@ export async function chooseQuotaGroup(
   const scope = (c: AutomaticAccountSwitchCut) =>
     recoveryModelWindow(c.record?.options?.model ?? c.subject?.model)
   const groups = Map.groupBy(cuts, (c) =>
-    JSON.stringify([scope(c), c.cut.quota?.visited.map((v) => [v.id, v.home])])
+    JSON.stringify([
+      scope(c),
+      c.cut.quota?.visited.map((v) => [v.id, v.home]),
+      c.blockedFollowTarget && [c.sourceProof, c.home]
+    ])
   )
   if (groups.size <= 1) {
     return choose(cuts, cuts)
@@ -115,4 +120,13 @@ export function recoveredQuotaResets(
     }
   }
   return recovered
+}
+
+export function exhaustedFollow(next: NextHostAccountResolution, target: string) {
+  return (
+    'reason' in next &&
+    next.reason === 'all-cooling-down' &&
+    !next.recoveredIds &&
+    next.skipped?.some((s) => s.id === target && s.reason === 'coolingDown')
+  )
 }
