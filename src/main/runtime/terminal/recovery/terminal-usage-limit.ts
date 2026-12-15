@@ -250,6 +250,11 @@ export class TerminalUsageLimit {
           hostLaunchHome: this.deps.hostLaunchHome,
           isCurrent
         })
+        // Antigravity serializes per service and evaluates each pane's own quota group.
+        if (agy) {
+          result = await switchPromise
+          break
+        }
         this.inFlightSwitchByProvider.set(adapter.provider, switchPromise)
         try {
           result = await switchPromise
@@ -269,11 +274,10 @@ export class TerminalUsageLimit {
         return reasonOutcome
       }
       const root = automaticSwitchCutIdentity(`terminal:${paneKey}`, originalCut)
-      const at = originalCut.turnEndedAt
       const ack =
         agy &&
         !!account &&
-        (adapter.followHostMove?.(root, account, at, !!onward, true) ??
+        (adapter.followHostMove?.(root, account, originalCut.turnEndedAt, !!onward, true) ??
           terminal.hostAccount() !== account)
       if (agy && !ack) {
         return UNMOVED
