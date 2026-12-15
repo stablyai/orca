@@ -35,7 +35,7 @@ async function callRuntimeStatus<TResult>(
   options: object
 ): Promise<TResult> {
   const budget = method === 'git.childCheckoutStatus' ? 15_000 : undefined
-  const controller = requestToken ? new AbortController() : undefined
+  const controller = requestToken || budget !== undefined ? new AbortController() : undefined
   if (requestToken && controller) {
     webGitStatusAbortControllers.get(requestToken)?.abort()
     webGitStatusAbortControllers.set(requestToken, controller)
