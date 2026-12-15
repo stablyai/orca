@@ -24,13 +24,13 @@ export type EditorBufferRecord = Pick<
   committedDiskOrder?: number
 }
 
-const orderOnlyParents = new WeakMap<EditorBufferRecords, EditorBufferRecords>()
+const orderOnlyChildren = new WeakMap<EditorBufferRecords, EditorBufferRecords>()
 const markOrderOnly = (next: EditorBufferRecords, base: EditorBufferRecords): EditorBufferRecords =>
-  orderOnlyParents.set(next, base) && next
+  orderOnlyChildren.set(base, next) && next
 export const isOrderOnlyEditorBufferWrite = (
   base: EditorBufferRecords,
   next: EditorBufferRecords
-): boolean => orderOnlyParents.get(next) === base
+): boolean => orderOnlyChildren.get(base) === next
 
 export type EditorBufferRecords = Record<string, EditorBufferRecord>
 

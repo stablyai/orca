@@ -174,16 +174,16 @@ function reconcileEditorBuffers<TState extends EditorBufferStoreState>(
   if (mirrors.size > 0) {
     changed.openFiles = openFiles.map((file) => showEditorBufferView(file, mirrors.get(file.id)))
   }
+  const baseOpenFiles = changed.openFiles ?? openFiles
+  const next = reconciledEditorBufferState(result, baseOpenFiles, state)
+  if (next.openFiles !== baseOpenFiles) {
+    changed.openFiles = next.openFiles
+  }
   if (aliases) {
     rememberEditorFileAliases(changed.openFiles ?? openFiles, aliases)
   } else if (changed.openFiles && usesLocalMacFileIdentity()) {
     // Buffer mirrors only change draft/disk state; their file paths and owners still use the same index.
     carryEditorFileAliases(openFiles, changed.openFiles)
-  }
-  const baseOpenFiles = changed.openFiles ?? openFiles
-  const next = reconciledEditorBufferState(result, baseOpenFiles, state)
-  if (next.openFiles !== baseOpenFiles) {
-    changed.openFiles = next.openFiles
   }
   if (!rejoin && isEditorBufferRejoinDue(next)) {
     scheduleRejoin()
