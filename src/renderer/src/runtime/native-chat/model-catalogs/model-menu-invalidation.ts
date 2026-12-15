@@ -7,10 +7,10 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import { ANTIGRAVITY_CHAT_SIGN_IN_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/account-runtime-capabilities'
 import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { subscribeHostAgentLaunchSettings } from '../../agent-launch-settings/agent-launch-settings-transport'
 import { subscribeRuntimeHostContactRegained } from '../../hosts/connections/runtime-host-contact-regained'
 import {
   readLocalRuntimeCapabilitiesOrUnknown,
@@ -26,19 +26,21 @@ import {
   subscribeHostStructuredAgents
 } from '../agent-catalogs/host-structured-agents'
 import { runtimeEnvironmentContinuityStamp } from '../../rpc/environment-revisions/runtime-environment-revision'
+import {
+  readPairedLaunchRevisions,
+  subscribePairedLaunchInvalidations
+} from './model-menu-paired-launch-revisions'
 
 const CLAUDE_ACCOUNT_SETTINGS = [
   'claudeManagedAccounts',
   'activeClaudeManagedAccountId',
   'activeClaudeManagedAccountIdsByRuntime'
 ] as const satisfies readonly (keyof GlobalSettings)[]
-
 const CODEX_ACCOUNT_SETTINGS = [
   'codexManagedAccounts',
   'activeCodexManagedAccountId',
   'activeCodexManagedAccountIdsByRuntime'
 ] as const satisfies readonly (keyof GlobalSettings)[]
-
 const HOST_SHELL_POLICY_SETTINGS = [
   'nativeChatInheritShellEnvironment',
   'nativeChatShellEnvironmentVariables',
@@ -47,19 +49,42 @@ const HOST_SHELL_POLICY_SETTINGS = [
   'httpProxyUrl',
   'httpProxyBypassRules'
 ] as const satisfies readonly (keyof GlobalSettings)[]
-
 const PER_AGENT_LAUNCH_SETTINGS = [
   'agentCmdOverrides',
   'agentDefaultEnv',
   'agentDefaultArgs'
 ] as const satisfies readonly (keyof GlobalSettings)[]
 
-function agentLaunchSettingMap(
+let nextObjectId = 0
+const objectIds = new WeakMap<object, number>()
+
+function objectIdentityId(value: object | undefined): number {
+  if (!value) {
+    return 0
+  }
+  const existing = objectIds.get(value)
+  if (existing !== undefined) {
+    return existing
+  }
+  const id = ++nextObjectId
+  objectIds.set(value, id)
+  return id
+}
+
+const agentLaunchSettingMap = (
   settings: GlobalSettings | null | undefined,
   key: (typeof PER_AGENT_LAUNCH_SETTINGS)[number]
-): Readonly<Record<string, unknown>> | undefined {
-  return settings?.[key]
-}
+): Readonly<Record<string, unknown>> | undefined => settings?.[key]
+
+const registeredHostAgents = (target: RuntimeClientTarget) =>
+  readHostStructuredAgentsForRuntime(
+    target.kind === 'local'
+      ? LOCAL_EXECUTION_HOST_ID
+      : toRuntimeExecutionHostId(target.environmentId),
+    target.kind === 'local'
+      ? null
+      : lastVerifiedRuntimeStatus(readRuntimeHostStatusEntry(target.environmentId))?.runtimeId
+  )
 
 function affectedAgentsForLocalSettingsChange(
   previous: GlobalSettings | null | undefined,
@@ -100,10 +125,14 @@ function localAgentContext(
   target: RuntimeClientTarget,
   agent?: string
 ): unknown {
-  const shellPolicy = HOST_SHELL_POLICY_SETTINGS.map((key) => settings?.[key])
+  const hostInputs = [
+    HOST_SHELL_POLICY_SETTINGS.map((key) => settings?.[key]),
+    readLocalRuntimeCapabilitiesOrUnknown(),
+    objectIdentityId(registeredHostAgents(target))
+  ]
   if (!agent) {
     return [
-      shellPolicy,
+      hostInputs,
       HOST_MODEL_CATALOG_ACCOUNT_SETTINGS.map((key) => settings?.[key]),
       settings?.antigravityChatAuth,
       settings?.agentDefaultArgs,
@@ -124,7 +153,7 @@ function localAgentContext(
     const map = agentLaunchSettingMap(settings, key)
     return launchKeys.map((entry) => map?.[entry])
   })
-  return [shellPolicy, account, launch]
+  return [hostInputs, account, launch]
 }
 
 export function modelMenuRequestContext(target: RuntimeClientTarget, agent?: string): string {
@@ -139,6 +168,9 @@ export function modelMenuRequestContext(target: RuntimeClientTarget, agent?: str
     status?.hostContactEpoch,
     status?.connectionGeneration,
     lastVerifiedRuntimeStatus(status)?.runtimeId,
+    state.wslHostStatuses?.[target.environmentId]?.state === 'ready',
+    objectIdentityId(registeredHostAgents(target)),
+    readPairedLaunchRevisions(target.environmentId, canonical),
     ...(!canonical || canonical === 'antigravity'
       ? [readAntigravityChatCatalogVersion(target)]
       : [])
@@ -151,20 +183,47 @@ export function subscribeModelMenuInvalidation(
   invalidate: (agents?: ReadonlySet<string>) => void,
   agent?: string
 ) {
-  const registered = () =>
-    readHostStructuredAgentsForRuntime(
-      target.kind === 'local'
-        ? LOCAL_EXECUTION_HOST_ID
-        : toRuntimeExecutionHostId(target.environmentId),
-      target.kind === 'local'
-        ? null
-        : lastVerifiedRuntimeStatus(readRuntimeHostStatusEntry(target.environmentId))?.runtimeId
-    )
-  let agents = registered()
+  let agents = registeredHostAgents(target)
+  let agyCatalogVersion = readAntigravityChatCatalogVersion(target)
+  let stopAgyObserve: (() => void) | undefined
+  let stopAgySignIn: (() => void) | undefined
+  const stopAntigravity = () => {
+    stopAgySignIn?.()
+    stopAgySignIn = undefined
+    stopAgyObserve?.()
+    stopAgyObserve = undefined
+  }
+  const syncAntigravity = () => {
+    const supported =
+      (!agent || optionCatalogAgent(agent) === 'antigravity') &&
+      (target.kind === 'local' ||
+        lastVerifiedRuntimeStatus(
+          readRuntimeHostStatusEntry(target.environmentId)
+        )?.capabilities?.includes(ANTIGRAVITY_CHAT_SIGN_IN_RUNTIME_CAPABILITY) === true) &&
+      (!!agent || !agents || agents.some((row) => row.agent === 'antigravity'))
+    if (!supported) {
+      stopAntigravity()
+      return
+    }
+    if (stopAgyObserve) {
+      return
+    }
+    agyCatalogVersion = readAntigravityChatCatalogVersion(target)
+    stopAgyObserve = observeAntigravityChatSignIn(target)
+    stopAgySignIn = subscribeAntigravityChatSignIns(() => {
+      const next = readAntigravityChatCatalogVersion(target)
+      if (next !== agyCatalogVersion) {
+        agyCatalogVersion = next
+        invalidate(new Set(['antigravity']))
+      }
+    })
+  }
+  syncAntigravity()
   const stopAgents = subscribeHostStructuredAgents(() => {
-    const next = registered()
+    const next = registeredHostAgents(target)
     if (next !== agents) {
       agents = next
+      syncAntigravity()
       invalidate()
     }
   })
@@ -177,36 +236,14 @@ export function subscribeModelMenuInvalidation(
             invalidate()
           }
         })
-      : subscribeRuntimeHostContactRegained(target.environmentId, () => invalidate())
+      : subscribeRuntimeHostContactRegained(target.environmentId, () => {
+          syncAntigravity()
+          invalidate()
+        })
   const stopLaunch =
     target.kind === 'environment'
-      ? subscribeHostAgentLaunchSettings((owner, mutation) => {
-          if (owner.environmentId !== target.environmentId) {
-            return
-          }
-          if (!mutation) {
-            invalidate()
-          } else if (
-            mutation.type === 'command' ||
-            mutation.type === 'environment-set' ||
-            mutation.type === 'environment-remove'
-          ) {
-            invalidate(new Set([optionCatalogAgent(mutation.agent)]))
-          }
-        })
+      ? subscribePairedLaunchInvalidations(target.environmentId, invalidate)
       : undefined
-  const watchesAntigravity = !agent || optionCatalogAgent(agent) === 'antigravity'
-  let agyCatalogVersion = watchesAntigravity ? readAntigravityChatCatalogVersion(target) : 0
-  const stopAgyObserve = watchesAntigravity ? observeAntigravityChatSignIn(target) : undefined
-  const stopAgySignIn = watchesAntigravity
-    ? subscribeAntigravityChatSignIns(() => {
-        const next = readAntigravityChatCatalogVersion(target)
-        if (next !== agyCatalogVersion) {
-          agyCatalogVersion = next
-          invalidate(new Set(['antigravity']))
-        }
-      })
-    : undefined
   let settings = useAppStore.getState().settings
   const stopStore = useAppStore.subscribe((state) => {
     const previous = settings
@@ -215,18 +252,15 @@ export function subscribeModelMenuInvalidation(
       return
     }
     const affected = affectedAgentsForLocalSettingsChange(previous, state.settings)
-    if (affected === 'all') {
-      invalidate()
-    } else if (affected) {
-      invalidate(affected)
+    if (affected) {
+      invalidate(affected === 'all' ? undefined : affected)
     }
   })
   return () => {
     stopAgents()
     stopHost()
     stopLaunch?.()
-    stopAgySignIn?.()
-    stopAgyObserve?.()
+    stopAntigravity()
     stopStore()
   }
 }
