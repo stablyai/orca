@@ -35042,7 +35042,10 @@
         "invalidCredentials": "{{service}} no aceptó esas credenciales. Revisa el App ID, el App Secret y la región.",
         "denied": "Se canceló el inicio de sesión en {{service}}. Escanea de nuevo o configúralo manualmente.",
         "qrDenied": "Se canceló el inicio de sesión en {{service}}.",
-        "qrGeneric": "No se pudo conectar con {{service}}."
+        "qrGeneric": "No se pudo conectar con {{service}}.",
+        "appAlreadyLinkedHost": "Esta aplicación de {{service}} ya está conectada en {{host}}. Desconéctala allí o usa una aplicación diferente.",
+        "appAlreadyLinkedLocal": "Esta aplicación de {{service}} ya está conectada en este equipo. Desconéctala primero o usa una aplicación diferente.",
+        "appAlreadyLinked": "Esta aplicación de {{service}} ya está conectada en otro equipo. Desconéctala allí o usa una aplicación diferente."
       },
       "whoCanAsk": {
         "searchIn": "Buscar personas en {{org}}",
@@ -35213,9 +35216,21 @@
       "action": "Cambiar a {{agent}}"
     },
     "followUpsChangeNotice": {
-      "title": "Cambio: los bots te leen antes",
-      "undo": "Deshacer",
-      "undone": "Los bots esperarán hasta terminar"
+      "title": "Nuevo: los bots te leen antes",
+      "details": "Detalles"
+    },
+    "followUpsChangeDialog": {
+      "title": "Mensajes a un bot ocupado",
+      "description": "¿Qué ocurre cuando envías un mensaje mientras el bot trabaja?",
+      "steerTitle": "Leer en el siguiente paso",
+      "steerTag": "Nueva opción predeterminada",
+      "steerDescription": "Las correcciones llegan antes. El bot puede cambiar de rumbo durante la tarea.",
+      "queueTitle": "Esperar a que termine",
+      "queueTag": "Anterior",
+      "queueDescription": "La tarea actual continúa sin interrupciones y tu mensaje espera su turno.",
+      "footnote": "No afecta a los mensajes de Slack. Puedes cambiarlo en cualquier momento en Ajustes › Bots.",
+      "usePrevious": "Usar la opción anterior",
+      "keepNew": "Mantener la nueva opción"
     },
     "chatAgentSwitch": {
       "thisChatOnly": "Solo este chat",

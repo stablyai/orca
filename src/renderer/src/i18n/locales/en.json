@@ -34450,7 +34450,10 @@
         "invalidCredentials": "Those credentials were not accepted by {{service}}. Check the App ID, App Secret, and region.",
         "denied": "Sign-in was cancelled in {{service}}. Scan again or set up manually.",
         "qrDenied": "Sign-in was cancelled in {{service}}.",
-        "qrGeneric": "Could not connect to {{service}}."
+        "qrGeneric": "Could not connect to {{service}}.",
+        "appAlreadyLinkedHost": "This {{service}} app is already connected on {{host}}. Disconnect it there, or use a separate app.",
+        "appAlreadyLinkedLocal": "This {{service}} app is already connected on this computer. Disconnect it first, or use a separate app.",
+        "appAlreadyLinked": "This {{service}} app is already connected on another computer. Disconnect it there, or use a separate app."
       },
       "whoCanAsk": {
         "searchIn": "Search people in {{org}}",
@@ -34588,9 +34591,21 @@
       "defaultStays": "{{name}}’s default stays {{agent}}. Switch in Home Chat to change it."
     },
     "followUpsChangeNotice": {
-      "title": "Changed: bots read follow-ups sooner",
-      "undo": "Undo",
-      "undone": "Bots will wait until done"
+      "title": "New: bots read follow-ups sooner",
+      "details": "Details"
+    },
+    "followUpsChangeDialog": {
+      "title": "Messages to a busy bot",
+      "description": "What happens when you send a message while a bot is working.",
+      "steerTitle": "Pick up at the next step",
+      "steerTag": "New default",
+      "steerDescription": "Faster, and corrections land sooner. The bot may change course mid-task.",
+      "queueTitle": "Wait until done",
+      "queueTag": "Previous",
+      "queueDescription": "Current work isn’t interrupted, but your message waits its turn.",
+      "footnote": "Slack messages aren’t affected. You can change this anytime in Settings › Bots.",
+      "usePrevious": "Use previous",
+      "keepNew": "Keep new default"
     }
   },
   "plugins": {

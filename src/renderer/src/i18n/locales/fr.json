@@ -35042,7 +35042,10 @@
         "invalidCredentials": "Ces identifiants n’ont pas été acceptés par {{service}}. Vérifiez l’App ID, l’App Secret et la région.",
         "denied": "La connexion a été annulée dans {{service}}. Scannez à nouveau ou configurez manuellement.",
         "qrDenied": "La connexion a été annulée dans {{service}}.",
-        "qrGeneric": "Impossible de se connecter à {{service}}."
+        "qrGeneric": "Impossible de se connecter à {{service}}.",
+        "appAlreadyLinkedHost": "Cette application {{service}} est déjà connectée sur {{host}}. Déconnectez-la là-bas ou utilisez une autre application.",
+        "appAlreadyLinkedLocal": "Cette application {{service}} est déjà connectée sur cet ordinateur. Déconnectez-la d’abord ou utilisez une autre application.",
+        "appAlreadyLinked": "Cette application {{service}} est déjà connectée sur un autre ordinateur. Déconnectez-la là-bas ou utilisez une autre application."
       },
       "whoCanAsk": {
         "searchIn": "Rechercher des personnes dans {{org}}",
@@ -35214,8 +35217,20 @@
     },
     "followUpsChangeNotice": {
       "title": "Nouveau : les bots lisent plus tôt",
-      "undo": "Annuler",
-      "undone": "Les bots attendront la fin"
+      "details": "Détails"
+    },
+    "followUpsChangeDialog": {
+      "title": "Messages à un bot occupé",
+      "description": "Que se passe-t-il lorsque vous envoyez un message à un bot en plein travail ?",
+      "steerTitle": "Lire à l’étape suivante",
+      "steerTag": "Nouveau réglage par défaut",
+      "steerDescription": "Les corrections arrivent plus tôt. Le bot peut changer de direction en cours de tâche.",
+      "queueTitle": "Attendre la fin de la tâche",
+      "queueTag": "Ancien réglage",
+      "queueDescription": "Le travail en cours se poursuit sans interruption et votre message attend son tour.",
+      "footnote": "Les messages Slack ne sont pas concernés. Vous pouvez modifier ce choix à tout moment dans Paramètres › Bots.",
+      "usePrevious": "Revenir à l’ancien réglage",
+      "keepNew": "Garder le nouveau réglage"
     },
     "chatAgentSwitch": {
       "thisChatOnly": "Ce chat uniquement",

@@ -34362,7 +34362,10 @@
         "invalidCredentials": "{{service}} 未接受这些凭据。请检查 App ID、App Secret 和地区。",
         "denied": "已在 {{service}} 中取消登录。请重新扫码或手动设置。",
         "qrDenied": "已在 {{service}} 中取消登录。",
-        "qrGeneric": "无法连接到 {{service}}。"
+        "qrGeneric": "无法连接到 {{service}}。",
+        "appAlreadyLinkedHost": "此 {{service}} 应用已在 {{host}} 上连接。请先在那里断开连接，或使用单独的应用。",
+        "appAlreadyLinkedLocal": "此 {{service}} 应用已在此电脑上连接。请先断开连接，或使用单独的应用。",
+        "appAlreadyLinked": "此 {{service}} 应用已在另一台电脑上连接。请先在那里断开连接，或使用单独的应用。"
       },
       "whoCanAsk": {
         "searchIn": "搜索 {{org}} 中的用户",
@@ -34527,9 +34530,21 @@
       "action": "切换到 {{agent}}"
     },
     "followUpsChangeNotice": {
-      "title": "变更：机器人会更早读取消息",
-      "undo": "撤销",
-      "undone": "机器人将等到完成后再读取"
+      "title": "新变化：机器人会更早读取消息",
+      "details": "详情"
+    },
+    "followUpsChangeDialog": {
+      "title": "给正在工作的机器人发消息",
+      "description": "机器人正在工作时，你发的新消息会如何处理？",
+      "steerTitle": "在下一步处理",
+      "steerTag": "新的默认方式",
+      "steerDescription": "机器人能更快收到更正，也可能在任务中途改变方向。",
+      "queueTitle": "等待任务完成",
+      "queueTag": "原来的方式",
+      "queueDescription": "当前任务不会中断，新消息会排队等待。",
+      "footnote": "Slack 消息不受影响。你可以随时在「设置 › 机器人」中更改此选项。",
+      "usePrevious": "恢复原来的方式",
+      "keepNew": "保留新默认方式"
     },
     "chatAgentSwitch": {
       "thisChatOnly": "仅限此聊天",

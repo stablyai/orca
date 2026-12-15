@@ -66,6 +66,8 @@ export type StructuredMailboxPointerHost = {
   mailHeld?: StructuredMailOwner['mailHeld']
   /** The chat's agent is running, not still starting. */
   agentReady?: (sessionId: string) => boolean
+  /** No agent runs in this chat and Orca removed its workspace: mail can never start it. */
+  chatGone?: (sessionId: string) => boolean
 }
 
 /** A session owner's rules for the mail it receives: what one turn carries, and admitting it. */

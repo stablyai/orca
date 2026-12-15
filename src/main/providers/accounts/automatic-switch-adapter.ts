@@ -61,6 +61,7 @@ export type AutomaticAccountSwitchResult =
       movedTo?: string
       onwardCause?: AutomaticSwitchOnwardCause
       hop?: number
+      handledHops?: ReadonlyMap<string, number | undefined>
       handled?: readonly AutomaticAccountSwitchCut[]
       skippedReasons?: readonly AutomaticAccountSwitchSkip[]
     })
@@ -129,6 +130,14 @@ export type AutomaticSwitchAdapter = {
   /** Display only: true when another saved account could take a limited chat over. */
   hasOtherAccount?: () => boolean
   holdsAcquire?: boolean
+  /** Join a concurrent host move without starting another selection. */
+  followHostMove?: (
+    cutId: string,
+    source: string,
+    at: number,
+    onward: boolean,
+    commit: boolean
+  ) => boolean
   /** Returns the currently selected host account id when `cutId` is eligible for an onward hop. */
   onwardAccount?: (
     cutId: string,

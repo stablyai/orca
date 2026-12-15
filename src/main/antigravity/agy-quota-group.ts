@@ -169,7 +169,14 @@ type AgySwitchCutLike = {
   id: string
   record?: Pick<AgentSessionRecord, 'launchedAccount' | 'providerHandleChain' | 'accountHome'>
   subject?: { kind: 'terminal'; model?: string }
-  cut: { chain: number; turnEndedAt: number; fence?: number; resetsAt?: number; turnItemId: string }
+  cut: {
+    chain: number
+    turnEndedAt: number
+    fence?: number
+    resetsAt?: number
+    turnItemId: string
+    switchOnly?: true
+  }
   home: AgentSessionRecord['accountHome']
   onward?: { accountId: string; signedOutAt: number }
 }
@@ -196,7 +203,7 @@ export function parseEligibleAgySwitchCut<T extends AgySwitchCutLike>(
     cut.chain !== 0 ||
     cut.turnEndedAt <= after ||
     cut.turnEndedAt > now ||
-    (!onward && cutCooldownResetAt(cut, now) <= now) ||
+    (!onward && !cut.switchOnly && cutCooldownResetAt(cut, now) <= now) ||
     !handledOk ||
     !deps.source ||
     !deps.sameHome ||
@@ -231,57 +238,6 @@ export function parseEligibleAgySwitchCut<T extends AgySwitchCutLike>(
         group: agyQuotaGroup(backend.model)
       }
     : undefined
-}
-
-export function collectAgyGroupResets<
-  T extends Pick<AgySwitchCutLike, 'id' | 'record' | 'subject' | 'cut'>
->(
-  cuts: readonly T[],
-  source: string,
-  group: AgyQuotaGroup,
-  cutId: string,
-  resetAt: number,
-  now: number,
-  deps: {
-    isCurrent: (cut: T) => boolean
-    launchAccountId: (cut: T) => string | undefined
-    cutIdentity: (cut: T) => string
-  }
-) {
-  const groupResets: Record<string, number> = {}
-  const handledIds = [cutId]
-  for (const other of cuts) {
-    if (
-      other.cut.chain !== 0 ||
-      other.cut.turnEndedAt > now ||
-      !deps.isCurrent(other) ||
-      deps.launchAccountId(other) !== source
-    ) {
-      continue
-    }
-    const h = other.record
-      ? agentSessionProviderHandleChainHead(other.record.providerHandleChain)?.handle
-      : undefined
-    const otherGroup = other.record
-      ? h?.agent === 'antigravity' && h.transport === 'acp'
-        ? agyQuotaGroup(readAgyConversationBackend(h.resumeCursor)?.model)
-        : null
-      : other.subject?.kind === 'terminal'
-        ? agyQuotaGroup(other.subject.model)
-        : null
-    const otherReset = otherGroup ? cutCooldownResetAt(other.cut, now) : 0
-    if (!otherGroup || otherReset <= now) {
-      continue
-    }
-    if (otherGroup === group) {
-      resetAt = Math.max(resetAt, otherReset)
-      handledIds.push(deps.cutIdentity(other))
-    } else {
-      const key = agyCooldownKey(source, otherGroup)
-      groupResets[key] = Math.max(groupResets[key] ?? 0, otherReset)
-    }
-  }
-  return { resetAt, handledIds, groupResets }
 }
 
 /** Optional veto from a fresh cached reading: only a matching group bucket at 0 remaining vetoes. */
