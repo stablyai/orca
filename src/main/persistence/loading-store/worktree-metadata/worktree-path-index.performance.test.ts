@@ -5,7 +5,7 @@ import { getLocalRepoForRegisteredWorktree } from '../../../ipc/worktrees/local-
 import { getLocalTaskFolderRoots } from '../../../ipc/filesystem/access/local-task-folder-roots'
 import { isRecordedLocalRoot } from '../../../ipc/worktrees/removal/registered-worktree-root-match'
 import { getRepoForSourceControlAi } from '../../../ipc/filesystem/source-control/filesystem-source-control-ai-targets'
-import { getIndexedCatalogWorktreeIds } from './worktree-meta-structure-index'
+import { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { local, pathStore } from './worktree-path-index.test-fixture'
 
 afterEach(() => {
@@ -27,6 +27,7 @@ it('does not enumerate 1,900 metadata rows again between activity writes and pat
     { target: local('remote::/checkout/'), meta: {} },
     { target, meta: { taskFolderRoot: path } }
   ])
+  const runtime = new OrcaRuntimeService(store)
   async function lookup() {
     expect(getLocalRepoForRegisteredWorktree(store, path, path)?.id).toBe('r')
     expect(getLocalTaskFolderRoots(store)).toEqual([path])
@@ -43,9 +44,7 @@ it('does not enumerate 1,900 metadata rows again between activity writes and pat
         })
       )?.id
     ).toBe('remote')
-    expect(
-      getIndexedCatalogWorktreeIds(store.getAllWorktreeMeta(), { repoId: 'r', worktreePath: path })
-    ).toEqual([target.id])
+    await runtime.listTerminals(`id:${target.id}`)
   }
   const metadata = store.getAllWorktreeMeta()
   const keys = vi.spyOn(Object, 'keys')
@@ -60,6 +59,9 @@ it('does not enumerate 1,900 metadata rows again between activity writes and pat
     )
   await lookup()
   expect(enumerations()).toBeGreaterThan(0)
+  // Confirm the explicit listing reached the cold catalog before measuring warm reads.
+  const unrelated = `r::${resolve('/work', '0')}`
+  expect(splitForFilesystem).toHaveBeenCalledWith(unrelated)
   vi.clearAllMocks()
   for (let i = 1; i <= 10; i++) {
     store.setWorktreeMeta(target, { lastActivityAt: i })
@@ -73,5 +75,7 @@ it('does not enumerate 1,900 metadata rows again between activity writes and pat
   expect(store.getAllWorktreeMeta()).toBe(metadata)
   expect(enumerations()).toBe(0)
   // The original for-in scans also parsed every ID without calling Object.keys.
-  expect(split.mock.calls.length + splitForFilesystem.mock.calls.length).toBeLessThan(100)
+  expect(splitForFilesystem).not.toHaveBeenCalledWith(unrelated)
+  expect(splitForFilesystem.mock.calls.length).toBeLessThan(100)
+  expect(split.mock.calls.length).toBeLessThan(100)
 })
