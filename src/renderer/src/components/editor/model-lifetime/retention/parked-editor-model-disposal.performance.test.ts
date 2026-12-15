@@ -11,7 +11,7 @@ const worktreeId = personWorkspaceKey({
   accountId: 'user'
 })
 const state = {
-  openFiles: ['other', 'one', 'two', 'alias'].map((id) =>
+  openFiles: ['alias', 'other', 'one', 'two'].map((id) =>
     makeOpenFile({ id, filePath: id === 'alias' ? '/two' : `/${id}`, worktreeId })
   ),
   editorBufferIdOf: {},
@@ -41,19 +41,25 @@ vi.mock('@/lib/editor/monaco/editor-model-registry', () => ({
 // #69925 rebuilt every unrelated model URI for each hidden group that parked.
 it('shares URI resolution across parks but rechecks live alias drafts', () => {
   let reads = 0
-  Object.defineProperty(state.openFiles[0], 'filePath', {
+  Object.defineProperty(state.openFiles[1], 'filePath', {
     get() {
       reads++
       return '/other'
     }
   })
-  disposeParkedEditorModels('one')
   state.editorDrafts = { alias: 'pending' }
   disposeParkedEditorModels('two')
-  expect(disposed).toEqual(['vscode-remote:/one'])
+  expect(reads).toBe(0)
+
+  state.editorDrafts = {}
+  disposeParkedEditorModels('one')
+  disposeParkedEditorModels('two')
+  state.editorDrafts = { alias: 'pending' }
+  disposeParkedEditorModels('two')
+  expect(disposed).toEqual(['vscode-remote:/one', 'vscode-remote:/two'])
   expect(reads).toBe(1)
 
   state.editorBufferIdOf = { alias: detachedEditorBufferId('alias') }
   disposeParkedEditorModels('two')
-  expect(disposed).toEqual(['vscode-remote:/one', 'vscode-remote:/two'])
+  expect(disposed).toEqual(['vscode-remote:/one', 'vscode-remote:/two', 'vscode-remote:/two'])
 })

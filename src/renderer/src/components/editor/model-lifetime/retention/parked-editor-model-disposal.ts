@@ -29,6 +29,7 @@ type ModelOwners = {
   epoch: object
   bufferIds: AppState['editorBufferIdOf']
   Uri: EditorModelUriFactory
+  next: number
   byUri: Map<string, OpenFile[]>
 }
 
@@ -77,29 +78,37 @@ function hasProtectedOwner(
   const bufferIds = state.editorBufferIdOf
   let owners = modelOwners.get(state.openFiles)
   if (!owners || owners.epoch !== epoch || owners.bufferIds !== bufferIds || owners.Uri !== Uri) {
-    const byUri = new Map<string, OpenFile[]>()
-    for (const file of state.openFiles) {
-      if (file.mode !== 'edit') {
-        continue
-      }
-      const uri =
-        file === target
-          ? targetUri
-          : toEditorModelUriWith(Uri, file.filePath, getEditorModelOwnerKey(file, state))
-      const views = byUri.get(uri)
-      if (views) {
-        views.push(file)
-      } else {
-        byUri.set(uri, [file])
-      }
-    }
-    owners = { epoch, bufferIds, Uri, byUri }
+    owners = { epoch, bufferIds, Uri, next: 0, byUri: new Map() }
     modelOwners.set(state.openFiles, owners)
   }
-  return (
-    owners.byUri.get(targetUri)?.some((file) => !siblings.has(file.id) && protectedView(file)) ??
-    false
-  )
+  const protectedAlias = (file: OpenFile): boolean => !siblings.has(file.id) && protectedView(file)
+  if (owners.byUri.get(targetUri)?.some(protectedAlias)) {
+    return true
+  }
+
+  // Stop at the first protected alias and resume indexing on the next lookup.
+  while (owners.next < state.openFiles.length) {
+    const file = state.openFiles[owners.next]
+    if (file.mode !== 'edit') {
+      owners.next++
+      continue
+    }
+    const uri =
+      file === target
+        ? targetUri
+        : toEditorModelUriWith(Uri, file.filePath, getEditorModelOwnerKey(file, state))
+    const views = owners.byUri.get(uri)
+    if (views) {
+      views.push(file)
+    } else {
+      owners.byUri.set(uri, [file])
+    }
+    owners.next++
+    if (uri === targetUri && protectedAlias(file)) {
+      return true
+    }
+  }
+  return false
 }
 
 /**
