@@ -313,6 +313,18 @@ it('commits on rail click for switcher variant without browseOnTab, and only bro
   expect(search().value).toBe('')
 })
 
+it('keeps typing focus in search across a rail switch, and on the tab when switched by keyboard', async () => {
+  renderDropdown({ variant: 'switcher', browseOnTab: true })
+  search().focus()
+  await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Codex' })))
+  expect(document.activeElement).toBe(search())
+
+  const claude = screen.getByRole('tab', { name: 'Claude' })
+  claude.focus()
+  await act(async () => fireEvent.click(claude))
+  expect(document.activeElement).toBe(claude)
+})
+
 it('does not crash when rendered with empty entries under React Compiler', () => {
   renderDropdown({ entries: [] })
   expect(document.querySelector('[data-agent-launch-picker]')).toBeNull()
