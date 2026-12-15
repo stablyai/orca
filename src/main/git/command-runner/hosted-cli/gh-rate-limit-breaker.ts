@@ -81,7 +81,7 @@ const GH_API_VALUE_FLAGS = new Set([
   '-p'
 ])
 
-function findGhApiEndpoint(args: readonly string[]): string | null {
+export function findGhApiEndpoint(args: readonly string[]): string | null {
   for (let i = 1; i < args.length; i++) {
     const arg = args[i]
     if (!arg.startsWith('-')) {

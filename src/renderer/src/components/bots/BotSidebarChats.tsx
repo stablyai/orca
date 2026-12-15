@@ -5,7 +5,7 @@ import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translat
 import { openBotHomeTab } from '@/lib/bot-catalog'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../shared/bot-types'
 import { botChatFoldKey, chatFoldSummary } from '../../../../shared/bots/bot-chat-tree'
 import {
@@ -85,7 +85,10 @@ export function BotSidebarChats({
     () => listed.map((chat) => botChatFoldKey(bot.hostId, bot.id, chat.chatId)),
     [listed, bot.hostId, bot.id]
   )
-  const folds = useAppStore(useShallow((s) => foldKeys.map((key) => s.botChatFolds[key])))
+  const folds = useAppStoreFields(
+    ['botChatFolds'],
+    useShallow((s) => foldKeys.map((key) => s.botChatFolds[key]))
+  )
   const view = useMemo(() => {
     const foldById = new Map(listed.map((chat, index) => [chat.chatId, folds[index]]))
     return buildBotSidebarTree({

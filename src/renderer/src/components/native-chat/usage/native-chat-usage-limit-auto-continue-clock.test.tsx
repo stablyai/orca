@@ -123,12 +123,17 @@ it.each([true, false])(
         <UsageLimitAutoSwitchButton auto={{ kind: 'off', resume }} />
       </TooltipProvider>
     )
-    const button = screen.getByRole('button', { name: 'Auto-switch' })
-    expect(button.getAttribute('aria-pressed')).toBe('false')
-    expect(button.hasAttribute('aria-haspopup')).toBe(false)
-    fireEvent.click(button)
-    expect(button.getAttribute('aria-disabled')).toBe('true')
-    fireEvent.click(button)
+    const control = screen.getByRole('switch', { name: 'Auto-switch' })
+    expect(control.getAttribute('aria-checked')).toBe('false')
+    fireEvent.keyDown(document, { key: 'Tab' })
+    control.focus()
+    const tooltip = await screen.findByRole('tooltip')
+    expect(control.getAttribute('aria-describedby')).toBe(tooltip.id)
+    expect(control.dataset.state).toBe('unchecked')
+    fireEvent.click(control)
+    expect(control.getAttribute('aria-disabled')).toBe('true')
+    expect(control.getAttribute('aria-busy')).toBe('true')
+    fireEvent.click(control)
     expect(save).toHaveBeenCalledTimes(1)
     expect(resume).not.toHaveBeenCalled()
     if (saved) {
@@ -136,7 +141,8 @@ it.each([true, false])(
     } else {
       pending.reject(new Error('Save failed'))
     }
-    await waitFor(() => expect(button.hasAttribute('aria-disabled')).toBe(false))
+    await waitFor(() => expect(control.hasAttribute('aria-disabled')).toBe(false))
+    expect(document.activeElement).toBe(control)
     expect(resume).toHaveBeenCalledTimes(saved ? 1 : 0)
     expect(save).toHaveBeenCalledWith({ automaticAccountSwitching: true })
   }
@@ -154,10 +160,10 @@ it('turns Auto-switch off back to resuming at the reset without rearming', async
       <UsageLimitAutoSwitchButton auto={{ kind: 'off', resume }} />
     </TooltipProvider>
   )
-  const button = screen.getByRole('button', { name: 'Auto-switch' })
-  expect(button.getAttribute('aria-pressed')).toBe('true')
-  fireEvent.click(button)
-  await waitFor(() => expect(button.hasAttribute('aria-disabled')).toBe(false))
+  const control = screen.getByRole('switch', { name: 'Auto-switch' })
+  expect(control.getAttribute('aria-checked')).toBe('true')
+  fireEvent.click(control)
+  await waitFor(() => expect(control.hasAttribute('aria-disabled')).toBe(false))
   expect(save).toHaveBeenCalledWith({
     nativeChatAutoContinueAfterUsageLimit: true,
     automaticAccountSwitching: false
