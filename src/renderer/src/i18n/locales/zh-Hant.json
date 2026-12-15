@@ -17443,6 +17443,7 @@
                 "commitsBehind_one": "落後 {{count}} 筆提交",
                 "commitsBehind_other": "落後 {{count}} 筆提交",
                 "baseCommitLabel": "基準提交：",
+                "pipelineFailed": "{{name}} 失敗",
                 "passingCount_other": "{{count}} 個通過",
                 "failingCount_other": "{{count}} 個失敗",
                 "pendingCount_other": "{{count}} 個等待中",

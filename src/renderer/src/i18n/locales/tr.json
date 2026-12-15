@@ -17443,6 +17443,7 @@
                 "commitsBehind_one": "{{count}} commit geride",
                 "commitsBehind_other": "{{count}} commit geride",
                 "baseCommitLabel": "temel commit:",
+                "pipelineFailed": "{{name}} başarısız oldu",
                 "passingCount_other": "{{count}} başarılı",
                 "passingCount_one": "{{count}} başarılı",
                 "failingCount_other": "{{count}} başarısız",

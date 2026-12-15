@@ -17279,6 +17279,7 @@
                 "commitsBehind_other": "{{count}} commits de retard",
                 "commitsBehind_many": "{{count}} commits de retard",
                 "baseCommitLabel": "commit de base :",
+                "pipelineFailed": "{{name}} a échoué",
                 "passingCount_one": "{{count}} réussi",
                 "passingCount_other": "{{count}} réussis",
                 "passingCount_many": "{{count}} réussis",

@@ -32,6 +32,7 @@ export type ChecksListProps = {
   detailsStickySurface?: CheckDetailsStickySurface
   getGitLabProjectRef?: () => GitLabProjectRef | null
   githubRepository?: GitHubRepositoryIdentity | null
+  initialChecksExpanded?: boolean
 }
 
 export function useChecksListState({
@@ -40,12 +41,13 @@ export function useChecksListState({
   onLoadCheckDetails,
   worktreeId: worktreeIdOverride,
   getGitLabProjectRef,
-  githubRepository
+  githubRepository,
+  initialChecksExpanded = true
 }: ChecksListProps) {
   const activeWorktree = useActiveWorktree()
   const resolvedWorktreeId = worktreeIdOverride ?? activeWorktree?.id ?? null
   const patchOpenCheckRunDetails = appStoreActions.patchOpenCheckRunDetails
-  const [checksExpanded, setChecksExpanded] = useState(true)
+  const [checksExpanded, setChecksExpanded] = useState(initialChecksExpanded)
   const [expandedCheckKeys, setExpandedCheckKeys] = useState<Set<string>>(new Set())
   const [detailsByCheckKey, setDetailsByCheckKey] = useState<Record<string, CheckDetailsLoadState>>(
     {}

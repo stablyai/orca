@@ -17440,6 +17440,7 @@
                 "commitsBehind_one": "{{count}} Commit im Rückstand",
                 "commitsBehind_other": "{{count}} Commits im Rückstand",
                 "baseCommitLabel": "Basis-Commit:",
+                "pipelineFailed": "{{name}} fehlgeschlagen",
                 "passingCount_one": "{{count}} erfolgreich",
                 "passingCount_other": "{{count}} erfolgreich",
                 "failingCount_one": "{{count}} fehlgeschlagen",

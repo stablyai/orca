@@ -17458,6 +17458,7 @@
                 "commitsBehind_one": "{{count}} commit behind",
                 "commitsBehind_other": "{{count}} commits behind",
                 "baseCommitLabel": "base commit:",
+                "pipelineFailed": "{{name}} failed",
                 "passingCount_one": "{{count}} passing",
                 "passingCount_other": "{{count}} passing",
                 "failingCount_one": "{{count}} failing",
@@ -17474,7 +17475,8 @@
                   "rebase": "Rebase",
                   "merge": "Merge",
                   "cherryPick": "Cherry-pick"
-                }
+                },
+                "unresolvedCount": "{{count}} unresolved"
               },
               "empty": {
                 "state": {
@@ -35478,7 +35480,7 @@
     "inMergeQueue": "In merge queue",
     "leaveQueue": "Leave queue",
     "checksPassed": "{{count}} passed",
-    "singleCheckFailed": "{{name}} failed",
+    "checksCancelled": "{{count}} cancelled",
     "checksLoading": "Checking status…",
     "loadingFailureLog": "Loading failure output…",
     "rerunFailed": "Rerun failed",
@@ -35489,10 +35491,8 @@
     "copyFailed": "Could not copy",
     "commitsBehindShort": "{{count}} behind",
     "baseCommit": "base {{sha}}",
-    "updateBranch": "Update branch",
-    "unresolvedShort": "{{count}} unresolved",
     "noReviewers": "No reviewers",
-    "branchCopied": "Branch copied",
-    "copyBranch": "Click to copy branch name"
+    "copyBranch": "Click to copy branch name",
+    "branchCopied": "Branch copied"
   }
 }

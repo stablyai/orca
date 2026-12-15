@@ -16395,6 +16395,7 @@
                 "commitsBehind_one": "커밋 {{count}}개 뒤처짐",
                 "commitsBehind_other": "커밋 {{count}}개 뒤처짐",
                 "baseCommitLabel": "기준 커밋:",
+                "pipelineFailed": "{{name}} 실패",
                 "passingCount_one": "{{count}}개 통과",
                 "passingCount_other": "{{count}}개 통과",
                 "failingCount_one": "{{count}}개 실패",

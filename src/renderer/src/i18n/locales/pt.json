@@ -13631,6 +13631,7 @@
                 "commitsBehind_other": "{{count}} commits atrás",
                 "commitsBehind_many": "{{count}} commits atrás",
                 "baseCommitLabel": "commit base:",
+                "pipelineFailed": "{{name}} falhou",
                 "passingCount_one": "{{count}} com sucesso",
                 "passingCount_other": "{{count}} com sucesso",
                 "passingCount_many": "{{count}} com sucesso",

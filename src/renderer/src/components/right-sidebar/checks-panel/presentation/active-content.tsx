@@ -6,7 +6,10 @@ import React, { useMemo } from 'react'
 import { DetachedHeadBadge } from '@/components/source-control/DetachedHeadBadge'
 import { GitHubPRStackMap } from '../../hosted-review/provider-actions/GitHubPRStackMap'
 import { SourceControlAgentActionDialog } from '../../source-control/ai/SourceControlAgentActionDialog'
-import { clearPendingPRCommentAiAck } from '../comments/pr-comments-ai-launch-ack'
+import {
+  checksPanelReviewStableKey,
+  clearPendingPRCommentAiAck
+} from '../comments/pr-comments-ai-launch-ack'
 import {
   getBrokenChecks,
   isBrokenCheck
@@ -142,12 +145,14 @@ export function ChecksPanelActiveContent({
     stateRequestKey
   } = model
 
+  const githubPr = activeReview?.provider === 'github' ? pr : null
   const {
     details,
     loading: detailsLoading,
     reloadDetails,
     setBody
-  } = usePullRequestSidebarDetails(repo, pr, isPanelVisible)
+  } = usePullRequestSidebarDetails(repo, githubPr, isPanelVisible)
+  const stableReviewKey = checksPanelReviewStableKey(stateRequestKey)
   const unresolvedCommentGroups = useMemo(
     () => groupPRComments(comments).filter((group) => !isResolvedPRCommentGroup(group)),
     [comments]
@@ -240,17 +245,18 @@ export function ChecksPanelActiveContent({
       )}
       <div className="h-px bg-border" />
       <PullRequestProperties
-        key={`props:${stateRequestKey}`}
+        key={`props:${stableReviewKey}`}
         model={model}
         details={details}
+        detailsLoading={detailsLoading}
         coldChecks={coldChecks}
         unresolvedCommentCount={unresolvedCommentGroups.length}
         onReviewersChanged={reloadDetails}
       />
       <PullRequestDescriptionSection
-        key={`desc:${stateRequestKey}`}
+        key={`desc:${stableReviewKey}`}
         repo={repo}
-        pr={pr}
+        pr={githubPr}
         body={details ? details.body : null}
         bodyImageUrls={details?.bodyImageUrls}
         loading={detailsLoading}

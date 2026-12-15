@@ -17989,6 +17989,7 @@
                 "commitsBehind_other": "Отставание на {{count}} коммита",
                 "commitsBehind_few": "Отставание на {{count}} коммита",
                 "commitsBehind_many": "Отставание на {{count}} коммитов",
+                "pipelineFailed": "{{name}} завершился с ошибкой",
                 "passingCount_one": "пройдено: {{count}}",
                 "passingCount_other": "пройдено: {{count}}",
                 "passingCount_few": "пройдено: {{count}}",
