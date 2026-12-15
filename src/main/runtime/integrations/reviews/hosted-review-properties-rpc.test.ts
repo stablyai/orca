@@ -2,10 +2,10 @@ import { expect, it, vi } from 'vitest'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import { glabExecFileAsync } from '../../../git/command-runner/hosted-cli/glab-exec-file'
-import type { OrcaRuntimeService } from '../../orca-runtime'
+import { OrcaRuntimeService } from '../../orca-runtime'
+import { partialRuntimeStore } from '../../construction/test-context/runtime-store-partial-fixture'
 import { RpcDispatcher } from '../../rpc/dispatcher'
-import { HOSTED_REVIEW_METHODS } from '../../rpc/methods/source-control/reviews/hosted-review'
-import { LazyRuntimeHostedReviewCommands } from '../../repositories/lazy-runtime-repository-review-commands'
+import { LAZY_INTEGRATION_RPC_METHOD_GROUPS } from '../../rpc/methods/lazy-integration-rpc-method-groups'
 
 vi.mock('../../../git/command-runner/hosted-cli/gh-exec-file', () => ({
   ghExecFileAsync: vi.fn()
@@ -29,28 +29,11 @@ it('reads the exact fork base and SSH project through the hosted review RPC', as
     executionHostId: 'ssh:lab',
     connectionId: 'lab'
   }
-  const commands = new LazyRuntimeHostedReviewCommands({
-    resolveRepo: async (selector) => {
-      if (selector === 'id:fork') {
-        return local
-      }
-      if (selector === 'id:remote') {
-        return ssh
-      }
-      throw new Error('repo_not_found')
-    },
-    resolveTarget: async () => {
-      throw new Error('unexpected worktree lookup')
-    },
-    getExecutionOptions: () => undefined,
-    recordCreated: () => {}
-  })
+  const runtime = new OrcaRuntimeService(partialRuntimeStore({ getRepos: () => [local, ssh] }))
   const dispatcher = new RpcDispatcher({
-    runtime: {
-      getRuntimeId: () => 'fixture',
-      getHostedReviewProperties: commands.getHostedReviewProperties
-    } as unknown as OrcaRuntimeService,
-    methods: HOSTED_REVIEW_METHODS
+    runtime,
+    methods: [],
+    lazyGroups: LAZY_INTEGRATION_RPC_METHOD_GROUPS
   })
   const read = (repo: string, target: unknown) =>
     dispatcher.dispatch({
