@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentPaneChange } from '../agent-hooks/observations/agent-transition-detector'
 import type { AgentStatusIpcPayload } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
@@ -14,6 +14,7 @@ import type { ExternalConversationHost } from './external-conversation-host'
 import type { ExternalConversationLinkStore } from './external-conversation-link-index'
 import { ExternalConversationSeam } from './external-conversation-seam'
 
+const FIXED_NOW = 1_800_000_000_000
 const SESSION_ID = 'next-prompt-chat-1'
 const PANE_KEY = chatPaneKey(SESSION_ID)
 const FOLDER_ID = 'next-prompt-home-1'
@@ -185,6 +186,7 @@ function rig(initial: AgentJournalRenderItem[] = []) {
 
 let active: ReturnType<typeof rig> | null = null
 afterEach(() => {
+  vi.useRealTimers()
   active?.cleanup()
   active = null
 })
@@ -268,7 +270,9 @@ describe('two prompts raised at once', () => {
     r.setPrompts([approval('approval-1')])
     r.setRow('blocked')
     r.raise('approval-1')
-    const raisedJustNow = approval('approval-2', Date.now())
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(FIXED_NOW)
+    const raisedJustNow = approval('approval-2', FIXED_NOW)
     r.setPrompts([approval('approval-1'), raisedJustNow])
 
     expect((await r.seam.answer(r.host, THREAD, 'approval-1', 'allow')).outcome).toBe('accepted')
