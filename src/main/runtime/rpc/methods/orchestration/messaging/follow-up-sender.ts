@@ -13,19 +13,24 @@ import { readStructuredAgentSessionRecord } from '../../../../orchestration/term
 type UnreadMail = { id: string; from_handle: string; run_id: string; thread_id: string | null }
 
 /** Who continues a settled worker for its unread mail; a question's answer the Run sent continues as
- *  whoever coordinates the Run now. Orca's own `run:` notices are no coordinator's mail. */
+ *  whoever coordinates the Run now, even behind an older `run:` notice, which is no coordinator's mail. */
 export function followUpSender(
   db: OrchestrationDb,
-  message: UnreadMail
+  unread: readonly UnreadMail[]
 ): { from: string; caller: OrchestrationEntryCaller | undefined } {
-  const run = db.getRun(message.run_id)
-  const answer =
-    run &&
-    message.from_handle === `run:${run.id}` &&
+  const answer = unread.find((message) => recordedRunAnswer(db, message))
+  const message = answer ?? unread[0]
+  const run = answer && db.getRun(answer.run_id)
+  const from = (run && mailboxAddressOf(runCoordinatorKey(run))) || message.from_handle
+  return { from, caller: senderCaller(db, { ...message, from_handle: from }) }
+}
+
+function recordedRunAnswer(db: OrchestrationDb, message: UnreadMail): boolean {
+  return (
+    message.from_handle === `run:${message.run_id}` &&
     message.thread_id !== null &&
     db.getQuestion(message.thread_id)?.answer_message_id === message.id
-  const from = (answer && mailboxAddressOf(runCoordinatorKey(run))) || message.from_handle
-  return { from, caller: senderCaller(db, { ...message, from_handle: from }) }
+  )
 }
 /** The sender continues as itself: a session as its session, a paired Orca as the coordinator of its Run. */
 function senderCaller(
