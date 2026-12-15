@@ -11,6 +11,7 @@ import {
   BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD,
   BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
   BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
+  BACKEND_RUNTIME_CORE_IPC_NOTIFY_METHOD,
   BACKEND_RUNTIME_JIRA_IMAGE_METHOD,
   BACKEND_RUNTIME_STREAM_EVENT_METHOD,
   BACKEND_RUNTIME_SUBSCRIBE_METHOD,
@@ -19,6 +20,7 @@ import {
   BackendRuntimeCallParamsSchema,
   BackendRuntimeCleanupConnectionParamsSchema,
   BackendRuntimeCoreIpcInvokeParamsSchema,
+  BackendRuntimeCoreIpcNotifyParamsSchema,
   BackendRuntimeSubscribeParamsSchema,
   BackendRuntimeTerminalInvokeParamsSchema,
   BackendRuntimeTerminalNotifyParamsSchema,
@@ -38,7 +40,10 @@ import { BackendCoreProfileShutdown } from './core-profile-shutdown'
 import type { BackendExposedCoreServices } from './core-runtime'
 import { activateBackendRuntime } from './core-runtime-activation'
 import { createBackendCoreIpcHost } from './backend-core-ipc-host'
-import { registerBackendCoreIpcHandlers } from './backend-core-ipc-registration'
+import {
+  installBackendAgentStatusPublisher,
+  registerBackendCoreIpcHandlers
+} from './backend-core-ipc-registration'
 import { registerBackendIntegrationIpcHandlers } from './backend-integration-ipc-registration'
 import { installBackendJiraBridge, readBackendJiraImage } from './backend-jira-bridge'
 import { createBackendTerminalIpcHost } from './backend-terminal-ipc-host'
@@ -46,6 +51,7 @@ import { prepareDesktopBackendSecrets } from './desktop-backend-secret-store'
 import type { BackendServiceCleanup } from './service-composition'
 import { configureBackendWslHostsGate, createBackendWslStartup } from './backend-wsl-startup'
 import { setDesktopCoreWslStartup } from '../orcad/profile-state/orcad-profile-state-startup'
+import { prepareBackendFirstRunEducation } from '../startup/profile-startup/onboarding-settlement'
 
 export type DesktopBackendRuntimeHost = {
   invokeControl(method: string, params: unknown, signal: AbortSignal): Promise<unknown>
@@ -78,12 +84,12 @@ export async function startDesktopBackendRuntimeHost(args: {
   // Retain profile-state runtime admission until after Store writers stop (cleanups run in reverse).
   const profileAdmission = acquireProfileStateRuntimeAdmission(config.paths.userData)
   registerCleanup(() => profileAdmission.release())
-  const hostSend = (
+  const hostSend = async (
     senderId: number | null,
     channel: BackendCoreIpcHostSendChannel,
     sendArgs: unknown[]
-  ): void => {
-    void control
+  ): Promise<void> => {
+    await control
       .call(
         BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
         { op: 'send', senderId, channel, args: sendArgs },
@@ -113,6 +119,18 @@ export async function startDesktopBackendRuntimeHost(args: {
       userDataPath: config.paths.userData,
       supervised: true,
       options: { bind: '127.0.0.1', port: 0, noPairing: true },
+      agentHookEnv: config.isPackaged ? 'production' : 'development',
+      ...(config.agentHookEndpointNamespace
+        ? { agentHookEndpointNamespace: config.agentHookEndpointNamespace }
+        : {}),
+      installDesktopAgentStatusPublisher: (runtime, agentHookServer, registerPublisherCleanup) => {
+        installBackendAgentStatusPublisher({
+          runtime,
+          agentHookServer,
+          hostSend,
+          registerCleanup: registerPublisherCleanup
+        })
+      },
       prepareCliLauncher: async () => {},
       prepareSecrets: async () => {
         await prepareDesktopBackendSecrets(
@@ -120,6 +138,7 @@ export async function startDesktopBackendRuntimeHost(args: {
           abortSignal
         )
       },
+      prepareFirstRunEducation: (store) => prepareBackendFirstRunEducation(store, config),
       runQuitHandlers,
       onProgress: progress,
       exposeRuntime(runtime, store, services) {
@@ -153,6 +172,7 @@ export async function startDesktopBackendRuntimeHost(args: {
     .catch(() => {})
   terminalIpcHost.attachRuntime(runtime)
   const hasLiveDesktopRenderer = (): boolean => coreIpcHost.syntheticSenderCount() > 0
+  let onCoreIpcSenderCleanup: ((senderId: number) => void) | undefined
   registerBackendCoreIpcHandlers({
     registrar: coreIpcHost.registrar,
     userDataPath: config.paths.userData,
@@ -163,6 +183,9 @@ export async function startDesktopBackendRuntimeHost(args: {
     hostSend,
     hostTrash: async (path) => {
       await control.call(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, { op: 'trash', path }, abortSignal)
+    },
+    onSenderCleanupRegistered: (cb) => {
+      onCoreIpcSenderCleanup = cb
     }
   })
   registerBackendIntegrationIpcHandlers({
@@ -184,12 +207,18 @@ export async function startDesktopBackendRuntimeHost(args: {
         if (senderId !== undefined) {
           terminalIpcHost.cleanupSender(senderId)
           coreIpcHost.cleanupSender(senderId)
+          onCoreIpcSenderCleanup?.(senderId)
         }
         return null
       }
       if (method === BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD) {
         const invoke = BackendRuntimeCoreIpcInvokeParamsSchema.parse(params)
         return coreIpcHost.invoke(invoke, signal)
+      }
+      if (method === BACKEND_RUNTIME_CORE_IPC_NOTIFY_METHOD) {
+        const notify = BackendRuntimeCoreIpcNotifyParamsSchema.parse(params)
+        coreIpcHost.notify(notify)
+        return null
       }
       if (method === BACKEND_RUNTIME_JIRA_IMAGE_METHOD) {
         return readBackendJiraImage(params, signal)

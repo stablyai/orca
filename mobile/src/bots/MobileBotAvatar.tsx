@@ -33,7 +33,8 @@ export function MobileBotAvatar({
   const styles = useThemedStyles(stylesSheet)
   const upload = useBotAvatarUpload(
     avatar.kind === 'upload' ? avatar.botId : null,
-    avatar.kind === 'upload' ? avatar.avatar : null
+    avatar.kind === 'upload' ? avatar.avatar : null,
+    avatar.kind === 'upload' ? avatar.hostKey : undefined
   )
   const frame = { width: size, height: size, borderRadius: circular ? size / 2 : size / 4 }
   const picture = (uri: string) => (

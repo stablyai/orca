@@ -491,7 +491,7 @@ Napi::Value CompareAndWriteGenericCredential(const Napi::CallbackInfo& info) {
 Napi::Value CreateFileWithDaclJs(const Napi::CallbackInfo& info) {
   auto env = info.Env();
   if (info.Length() < 3 || !info[0].IsString() || !info[1].IsString() ||
-      !info[2].IsTypedArray()) {
+      !IsUint8Array(info[2])) {
     return ThrowTypeError(env, "createFileWithDacl(path: string, sddl: string, data: Uint8Array)");
   }
   auto data = info[2].As<Napi::Uint8Array>();
