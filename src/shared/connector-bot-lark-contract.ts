@@ -12,6 +12,7 @@ export type LarkGroupMsgStatus = (typeof LARK_GROUP_MSG_STATUSES)[number]
 export const LarkGroupMsgStatusSchema = lazyZodSchema(() => z.enum(LARK_GROUP_MSG_STATUSES))
 
 export const BOT_LARK_OFF = 'lark_off'
+export const LARK_APP_ALREADY_LINKED = 'app_already_linked'
 
 /** The SDK's own App ID check: its WebSocket client silently never starts for any other shape. */
 export const LARK_APP_ID_PATTERN = /^cli_[0-9a-fA-F]{16}$/

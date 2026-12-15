@@ -9,7 +9,8 @@ import { completeLarkOwnerPairing, resolveLarkActorName } from './lark-identity-
 import {
   defaultLarkCredentialStorePath,
   LarkCredentialStore,
-  type LarkAppCredential
+  type LarkAppCredential,
+  type LarkAppCredentialInput
 } from './lark-credential-store'
 import { LarkRestClient } from './lark-rest-client'
 import { LarkRouter } from './lark-router'
@@ -154,6 +155,12 @@ export class LarkHostService {
         })
       }
     }
+  }
+
+  saveAppCredential(input: LarkAppCredentialInput): Promise<LarkAppCredential> {
+    return this.credentialStore.saveApp(input, (botId) =>
+      this.deps.getBots().some((bot) => bot.id === botId)
+    )
   }
 
   async connectAppWithRetry(credential: LarkAppCredential): Promise<boolean> {

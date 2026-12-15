@@ -478,6 +478,108 @@ describe('BOT_LARK_METHODS', () => {
     expect(await store.listApps()).toEqual([])
   })
 
+  it.each(['manual', 'qr'] as const)(
+    'serializes concurrent App ID claims when %s submits first',
+    async (first) => {
+      bots.push({ ...makeBot(), id: 'bot-pip' })
+      vi.spyOn(globalThis, 'fetch')
+        .mockResolvedValueOnce(jsonResponse({ ok: true }))
+        .mockResolvedValueOnce(
+          jsonResponse({
+            device_code: 'dev_duplicate',
+            verification_uri: 'https://accounts.feishu.cn/'
+          })
+        )
+        .mockResolvedValueOnce(
+          jsonResponse({
+            client_id: APP_ID,
+            client_secret: 'qr-secret',
+            user_info: { open_id: 'ou_qr_owner' }
+          })
+        )
+      vi.spyOn(LarkRestClient.prototype, 'probeAccess').mockResolvedValue({
+        status: 'connected',
+        groupMsgStatus: 'active'
+      })
+      vi.spyOn(LarkRestClient.prototype, 'getApplicationCreator').mockResolvedValue({
+        creatorId: 'ou_manual_owner'
+      })
+      const { value } = await callMethod<{ value: { sessionId: string } }>(
+        'bots.lark.startQr',
+        { botId: 'bot-pip', region: 'feishu' },
+        ctx
+      )
+
+      const winnerBotId = first === 'manual' ? 'bot-scout' : 'bot-pip'
+      const firstSave = Promise.withResolvers<void>()
+      const bothSaving = Promise.withResolvers<void>()
+      const saveApp = store.saveApp.bind(store)
+      vi.spyOn(store, 'saveApp').mockImplementation(async (...args) => {
+        if (args[0].botId === winnerBotId) {
+          firstSave.resolve()
+        } else {
+          bothSaving.resolve()
+        }
+        await bothSaving.promise
+        return saveApp(...args)
+      })
+      const link = {
+        manual: () =>
+          callMethod(
+            'bots.lark.connectManual',
+            { botId: 'bot-scout', region: 'feishu', appId: APP_ID, appSecret: APP_SECRET },
+            ctx
+          ),
+        qr: () => callMethod('bots.lark.pollQr', { sessionId: value.sessionId }, ctx)
+      }
+
+      const winner = link[first]()
+      await firstSave.promise
+      const loser = await link[first === 'manual' ? 'qr' : 'manual']()
+      expect(await winner).toMatchObject({ ok: true, value: { status: 'connected' } })
+      expect(loser).toEqual(
+        first === 'manual'
+          ? { ok: true, value: { status: 'error', error: 'app_already_linked' } }
+          : { ok: false, error: 'app_already_linked' }
+      )
+      expect(await store.getApp(APP_ID)).toMatchObject({
+        botId: winnerBotId,
+        appSecret: first === 'manual' ? APP_SECRET : 'qr-secret'
+      })
+      expect(
+        bots.filter((bot) => bot.larkApps?.some((app) => app.appId === APP_ID)).map((bot) => bot.id)
+      ).toEqual([winnerBotId])
+    }
+  )
+
+  it('reclaims an App ID whose stored owner bot was deleted', async () => {
+    await store.saveApp({
+      appId: APP_ID,
+      appSecret: 'old-secret',
+      region: 'feishu',
+      botId: 'bot-deleted',
+      ownerOpenId: 'ou_deleted_owner'
+    })
+    vi.spyOn(LarkRestClient.prototype, 'probeAccess').mockResolvedValue({
+      status: 'connected',
+      groupMsgStatus: 'active'
+    })
+    vi.spyOn(LarkRestClient.prototype, 'getApplicationCreator').mockResolvedValue({
+      creatorId: 'ou_new_owner'
+    })
+    const connected = await callMethod(
+      'bots.lark.connectManual',
+      { botId: 'bot-scout', region: 'feishu', appId: APP_ID, appSecret: APP_SECRET },
+      ctx
+    )
+    expect(connected).toMatchObject({ ok: true, value: { status: 'connected' } })
+    expect(await store.getApp(APP_ID)).toMatchObject({
+      botId: 'bot-scout',
+      appSecret: APP_SECRET,
+      ownerOpenId: 'ou_new_owner'
+    })
+  })
+
   it('connects manually without extra tenant/contact scopes, retries failed WS connect, protects auth_error approval, and scopes disconnect', async () => {
     await host.start()
 

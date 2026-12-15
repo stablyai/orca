@@ -1,11 +1,12 @@
 // Host-side setup & approval helpers for Feishu/Lark RPC methods (local and paired servers).
 import { randomUUID } from 'node:crypto'
-import type {
-  ConnectorLarkAppStatus,
-  ConnectorLarkQrPollResult,
-  ConnectorLarkQrStartResult,
-  ConnectorLarkResult,
-  LarkRegion
+import {
+  LARK_APP_ALREADY_LINKED,
+  type ConnectorLarkAppStatus,
+  type ConnectorLarkQrPollResult,
+  type ConnectorLarkQrStartResult,
+  type ConnectorLarkResult,
+  type LarkRegion
 } from '../../shared/connector-bot-lark-contract'
 import type { Bot } from '../../shared/bot-types'
 import type { LarkAppCredentialInput } from './lark-credential-store'
@@ -153,6 +154,10 @@ async function pollQrOnce(
     if (signal.aborted && error === signal.reason) {
       return { ok: true, value: { status: 'expired' } }
     }
+    if (error instanceof Error && error.message === LARK_APP_ALREADY_LINKED) {
+      qrSessions.delete(sessionId)
+      return { ok: true, value: { status: 'error', error: LARK_APP_ALREADY_LINKED } }
+    }
     return { ok: false, error: error instanceof Error ? error.message : 'connect_failed' }
   }
 }
@@ -272,7 +277,7 @@ export async function saveAndConnectLarkApp(
     // A concurrent recovery can return its ready host without writing these credentials.
     signal?.throwIfAborted()
   }
-  const saved = storedMatches ? stored : await host.credentialStore.saveApp(credInput)
+  const saved = storedMatches ? stored : await host.saveAppCredential(credInput)
   await updateBotRecord(input.botId, (existing) => ({
     larkApps: [
       ...(existing.larkApps ?? []).filter((entry) => entry.appId !== saved.appId),

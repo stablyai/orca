@@ -4,6 +4,7 @@ import { chmod, mkdir, readFile, unlink } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import * as z from 'zod'
 import {
+  LARK_APP_ALREADY_LINKED,
   LarkGroupMsgStatusSchema,
   LarkRegionSchema,
   type LarkGroupMsgStatus,
@@ -101,9 +102,16 @@ export class LarkCredentialStore {
     )
   }
 
-  saveApp(input: LarkAppCredentialInput): Promise<LarkAppCredential> {
+  saveApp(
+    input: LarkAppCredentialInput,
+    isBotLive: (botId: string) => boolean = () => true
+  ): Promise<LarkAppCredential> {
     return this.serialized(async () => {
       const map = await this.readMap()
+      const owner = map[input.appId]
+      if (owner && owner.botId !== input.botId && isBotLive(owner.botId)) {
+        throw new Error(LARK_APP_ALREADY_LINKED)
+      }
       const saved: LarkAppCredential = LarkAppCredentialSchema.parse({
         ...input,
         installationId: input.installationId ?? randomUUID(),

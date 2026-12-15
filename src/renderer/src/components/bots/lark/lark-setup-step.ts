@@ -56,7 +56,7 @@ export type LarkSetupEvent =
   | { type: 'qr_started'; session: ConnectorLarkQrStartResult }
   | { type: 'qr_domain_switched'; region: LarkRegion }
   | { type: 'qr_expired' }
-  | { type: 'qr_failed'; error: string }
+  | { type: 'qr_failed'; error: LarkSetupError }
   | { type: 'connected'; app: ConnectorLarkAppStatus }
   | { type: 'pending_admin'; app: ConnectorLarkAppStatus }
   | { type: 'pending_enable'; app: ConnectorLarkAppStatus }

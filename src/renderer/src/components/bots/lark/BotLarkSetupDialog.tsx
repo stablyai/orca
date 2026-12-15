@@ -192,6 +192,12 @@ export function BotLarkSetupDialog(p: {
         void refreshBotLark(bot.hostId)
         return dispatch({ type: v.status, app: v.app })
       }
+      if (v.status === 'error' && v.error === LARK_SETUP_ERR.appAlreadyLinked) {
+        return dispatch({
+          type: 'qr_failed',
+          error: larkAppAlreadyLinkedErrorForHost(bot.hostId)
+        })
+      }
       dispatch(
         v.status === 'expired'
           ? { type: 'qr_expired' }

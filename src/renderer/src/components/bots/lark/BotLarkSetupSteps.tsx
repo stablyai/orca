@@ -14,6 +14,7 @@ import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../BotHowToAsk'
 import { formatQrCountdown } from '../connector-qr-countdown'
 import { ConnectorQrStep } from '../ConnectorQrStep'
 import {
+  isLarkAppAlreadyLinkedError,
   LARK_SETUP_ERR,
   larkAdminApprovalUrl,
   larkAppDisplayName,
@@ -34,6 +35,8 @@ export function LarkErrorAlert(p: {
   id?: string
   error: LarkSetupError | null
   service: string
+  className?: string
+  children?: React.ReactNode
 }): React.JSX.Element | null {
   const t = useTranslate()
   if (!p.error) {
@@ -82,8 +85,9 @@ export function LarkErrorAlert(p: {
                   p
                 )
   return (
-    <p id={p.id} role="alert" className="text-sm text-destructive">
+    <p id={p.id} role="alert" className={cn('text-sm text-destructive', p.className)}>
       {message}
+      {p.children}
     </p>
   )
 }
@@ -179,7 +183,12 @@ export function LarkRegionAndQrSteps(
           time: countdown
         })
       : t('bots.lark.setup.waitingShort', 'Waiting for scan…')
-    const status = p.step.error ? (
+    const status = isLarkAppAlreadyLinkedError(p.step.error) ? (
+      <LarkErrorAlert error={p.step.error} service={p.service} className="text-xs">
+        {' '}
+        {retry}
+      </LarkErrorAlert>
+    ) : p.step.error ? (
       <p role="alert" className="text-xs text-destructive">
         {p.step.error === LARK_SETUP_ERR.denied
           ? t('bots.lark.error.qrDenied', 'Sign-in was cancelled in {{service}}.', p)

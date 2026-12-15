@@ -83,11 +83,11 @@ const APP = {
   wsState: 'connected' as const
 }
 
-function renderDialog(open: boolean, onOpenChange = vi.fn()) {
+function renderDialog(open: boolean, bot = BOT) {
   return render(
     <TooltipProvider>
       <ConfirmationDialogProvider>
-        <BotLarkSetupDialog bot={BOT} open={open} onOpenChange={onOpenChange} />
+        <BotLarkSetupDialog bot={bot} open={open} onOpenChange={vi.fn()} />
       </ConfirmationDialogProvider>
     </TooltipProvider>
   )
@@ -117,6 +117,35 @@ describe('BotLarkSetupDialog manual-finish polling', () => {
   afterEach(() => {
     cleanup()
     vi.useRealTimers()
+  })
+
+  it('shows the paired host’s dedicated duplicate App ID message after a QR scan', async () => {
+    vi.setSystemTime(1_000)
+    selectBotComputerLabelMock.mockReturnValue('Mac Studio')
+    startQrMock.mockResolvedValue({
+      ok: true,
+      value: {
+        sessionId: 'sess-duplicate-app',
+        verificationUriComplete: 'https://accounts.feishu.cn/oauth/v1/app/registration?code=TEST',
+        intervalSec: 1,
+        expiresAt: 61_000,
+        expiresInSec: 60,
+        region: 'feishu'
+      }
+    })
+    pollQrMock.mockResolvedValue({
+      ok: true,
+      value: { status: 'error', error: 'app_already_linked' }
+    })
+    renderDialog(true, stampBotHost(toRuntimeExecutionHostId('env-mac-studio'), BOT))
+    fireEvent.click(screen.getByRole('button', { name: 'Show QR code' }))
+    await screen.findByRole('button', { name: 'Open in browser' })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_100)
+    })
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'This Feishu app is already connected on Mac Studio. Disconnect it there, or use a separate app.'
+    )
   })
 
   it('polls while manual-finish is open, stops when closed, and confirms first message', async () => {
