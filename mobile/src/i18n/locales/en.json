@@ -4348,7 +4348,11 @@
       "metaLimitedAccount": "{{account}} · {{time}}",
       "autoContinue": "Auto-continue",
       "autoContinueAt": "Auto-continue at {{time}}",
-      "autoContinueFailed": "Couldn't change auto-continue. Try again."
+      "autoContinueFailed": "Couldn't change auto-continue. Try again.",
+      "providerAccounts": "{{agent}} account",
+      "providerAccountsNote": "Changes the account for every {{agent}} chat on this computer.",
+      "accountOutUntil": "Out until {{time}}",
+      "accountPercentUsed": "{{value}}% used"
     },
     "composerPlaceholder": {
       "waitingForTerminal": "Waiting for terminal…"

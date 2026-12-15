@@ -96,7 +96,8 @@ export function useMobileChatProviderAccountSheet(
     toastRef.current = onToast
   }, [onToast])
   const toast = useCallback((message: string) => toastRef.current?.(message), [])
-  const offered = provider !== null && host.hostId !== undefined && openAccounts && onToast
+  const { hostId } = host
+  const offered = provider !== null && hostId !== undefined && openAccounts && onToast
   return {
     open: offered ? open : openAccounts,
     // Mounted only while open, so a chat reads its host's accounts only when asked.
@@ -104,7 +105,7 @@ export function useMobileChatProviderAccountSheet(
       offered && visible ? (
         <MobileChatProviderAccountSheet
           provider={provider}
-          host={{ ...host, hostId: host.hostId as string }}
+          host={{ ...host, hostId }}
           onClose={close}
           onNoChoice={() => {
             close()
