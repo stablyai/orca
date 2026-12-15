@@ -1,4 +1,10 @@
 import { afterEach, expect, it } from 'vitest'
+import { acpStructuredAgentDefinition } from './acp-structured-agent-definitions'
+import { optionRefreshHost } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-option-refresh.test-fixture'
+import { settleStructuredAgentSessionOptionsReported } from '../../native-chat/agent-session-wire/startup/structured-agent-session-provider-started'
+import { structuredAgentSessionStatusSummary } from '../../native-chat/agent-session-wire/observations/structured-agent-session-status-summary'
+import { structuredStatusSummariesEqual } from '../../native-chat/agent-session-wire/observations/structured-agent-session-status-summary-equality'
+import { structuredAgentSessionOptionStamp } from '../../../shared/agent-session/options/reconciliation/structured-agent-session-option-state'
 import { HERMES_LAUNCH_SPEC } from '../../hermes/hermes-acp-launch-spec'
 import { readAcpLiveOptions } from '../options/acp-live-options'
 import { AcpStructuredOptions } from '../options/acp-structured-options'
@@ -21,7 +27,7 @@ const message = (text: string) => ({
 })
 
 async function runningHermes(advertise = true) {
-  const { session, agent, settled } = await acquireScriptedAcpRun({
+  const { session, agent, steps, settled, lifecycleEvents } = await acquireScriptedAcpRun({
     toolFree: false,
     spec: HERMES_LAUNCH_SPEC
   })
@@ -56,7 +62,7 @@ async function runningHermes(advertise = true) {
   }
   const prompts = () => agent.frames.filter((frame) => frame.method === 'session/prompt')
   const cancels = () => agent.frames.filter((frame) => frame.method === 'session/cancel')
-  return { session, agent, settled, send, prompts, cancels }
+  return { session, agent, steps, settled, lifecycleEvents, send, prompts, cancels }
 }
 
 it.each(['end_turn', 'cancelled'])(
@@ -138,4 +144,125 @@ it('hides withheld Hermes commands in any case but keeps longer names', () => {
     ['Reset', 'ResetNote', 'Resets'].map((name) => ({ name, description: name }))
   )
   expect(options.readCommands()?.map((command) => command.name)).toEqual(['ResetNote', 'Resets'])
+})
+
+it('offers injection and publishes a new option stamp only while live Hermes commands include steer', async () => {
+  const { session, agent, prompts, lifecycleEvents } = await runningHermes(false)
+  const definition = acpStructuredAgentDefinition(HERMES_LAUNCH_SPEC)
+  const host = optionRefreshHost({ provider: 'hermes', options: {}, definition })
+  expect((await host.read()).steering).toBe('queue')
+  const child = { phase: 'ready' as const, fence: 1, generation: 'g1' }
+  const hostSession = {
+    params: {
+      location: {
+        executionHostId: 'local' as const,
+        wslDistro: null,
+        workspaceId: 'ws-1',
+        workspaceKind: 'folder' as const
+      },
+      provider: 'hermes' as const
+    },
+    child
+  }
+  const summaryOf = () =>
+    structuredAgentSessionStatusSummary({
+      sessionId: 'chat-1',
+      session: hostSession,
+      lastActivityAt: 1,
+      record: null,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: summary builder reads only state.summary here.
+      state: { summary: { status: 'working', latestPrompt: 'Keep working' } } as never,
+      stopping: false,
+      childWork: {},
+      namingFailure: undefined,
+      now: () => 1
+    })
+  const summaries: ReturnType<typeof summaryOf>[] = [summaryOf()]
+  const publish = async () => {
+    const reported = lifecycleEvents.find((event) => event.type === 'options-reported')
+    if (!reported) {
+      return
+    }
+    await settleStructuredAgentSessionOptionsReported(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ready-child options-reported only reads sessions, publishStatus, and store.getRecord.
+      {
+        deps: { store: { getRecord: () => null }, logger: { warn: () => {} }, agents: {} },
+        sessions: new Map([['chat-1', hostSession]]),
+        serialize: async (_id: string, task: () => Promise<unknown>) => task(),
+        now: () => 1,
+        publishStatus: () => summaries.push(summaryOf()),
+        runtimeState: { startupAttempts: {}, acquireAborts: {} },
+        wakeDelivery: async () => {}
+      } as never,
+      reported
+    )
+  }
+  const advertiseCommands = async (names: string[]) => {
+    lifecycleEvents.length = 0
+    agent.notify('session/update', {
+      sessionId: 'agent-1',
+      update: {
+        sessionUpdate: 'available_commands_update',
+        availableCommands: names.map((name) => ({ name, description: 'Command' }))
+      }
+    })
+    await tick()
+    await publish()
+    host.live = await readAcpLiveOptions(session)
+    return (await host.read()).steering
+  }
+
+  expect(await advertiseCommands(['help'])).toBe('queue')
+  expect(summaries).toHaveLength(1)
+
+  expect(await advertiseCommands(['steer'])).toBe('inject')
+  expect(summaries).toHaveLength(2)
+  expect(structuredStatusSummariesEqual(summaries[0]!, summaries[1]!)).toBe(false)
+  expect(structuredAgentSessionOptionStamp(summaries[1])).not.toBe(
+    structuredAgentSessionOptionStamp(summaries[0])
+  )
+
+  expect(await advertiseCommands(['help'])).toBe('queue')
+  expect(summaries).toHaveLength(3)
+  expect(structuredStatusSummariesEqual(summaries[1]!, summaries[2]!)).toBe(false)
+  expect(structuredAgentSessionOptionStamp(summaries[2])).toBe(
+    structuredAgentSessionOptionStamp(summaries[0])
+  )
+  agent.reply(prompts()[0], { stopReason: 'end_turn' })
+})
+
+it.each([
+  ['standalone', 'Check the index.\u0085', 'Check the index.'],
+  ['gateway', '🙂'.repeat(81), `${'🙂'.repeat(80)}...\n`]
+])('absorbs only the in-flight Hermes %s receipt', async (_, text, preview) => {
+  const { agent, steps, send, prompts } = await runningHermes()
+  const chunk = (value: string) =>
+    agent.notify('session/update', {
+      sessionId: 'agent-1',
+      update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: value } }
+    })
+  const receipt = `⏩ Steer queued for the active turn: ${preview}`
+  send('follow-up', text)
+  await tick()
+  const prose = '⏩ Steer queued for the active turn: another example'
+  chunk('Still working. ')
+  chunk(prose)
+  chunk(receipt)
+  agent.reply(prompts()[1], { stopReason: 'end_turn' })
+  chunk(' Quoted: ')
+  chunk(receipt)
+  agent.reply(prompts()[0], { stopReason: 'end_turn' })
+  await tick()
+  expect(steps).toContainEqual(
+    expect.objectContaining({
+      resolution: expect.objectContaining({
+        kind: 'text-snapshot',
+        final: true,
+        body: expect.objectContaining({
+          role: 'assistant',
+          blocks: [{ type: 'text', text: `Still working. ${prose} Quoted: ${receipt}` }]
+        })
+      })
+    })
+  )
 })

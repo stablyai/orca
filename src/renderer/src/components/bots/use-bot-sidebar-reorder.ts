@@ -1,3 +1,16 @@
+import { dropOutsideWindow } from '@/lib/workspace/ownership/window-drop'
+import {
+  claimWindowItem,
+  currentWindowKey,
+  isMainWindow,
+  ownerWindowKeyOfWorkspace,
+  releaseWindowItem
+} from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  MAIN_WINDOW_KEY,
+  type BotWindowClaim
+} from '../../../../shared/window-ownership/window-claims'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { useCallback, useMemo } from 'react'
 import type React from 'react'
 import { toast } from 'sonner'
@@ -15,7 +28,8 @@ import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
 /** Drag-reorder controller for the Bots sidebar's single root bucket. */
 export function useBotSidebarReorder(
   entries: readonly BotSidebarSelectionEntry[],
-  listRef: React.RefObject<HTMLDivElement | null>
+  listRef: React.RefObject<HTMLDivElement | null>,
+  canReorder: boolean
 ) {
   const botIdsByBucket = useMemo(
     () => new Map([[ROOT_PROJECT_GROUP_HEADER_BUCKET, entries.map(({ id }) => id)]]),
@@ -56,10 +70,39 @@ export function useBotSidebarReorder(
     },
     [entries]
   )
-  return useFloatingProjectGroupHeaderDrag({
+  const drag = useFloatingProjectGroupHeaderDrag({
     sidebarProjectGroupHeaderIdsByBucket: botIdsByBucket,
     projectGroupById: dragItemById,
-    onCommitProjectGroupTabOrder: commitOrder,
+    onCommitProjectGroupTabOrder: canReorder ? commitOrder : () => {},
+    onWindowDrop: window.api?.ownership?.dropTarget
+      ? (event, id) =>
+          dropOutsideWindow(event, (target, dropPoint) => {
+            const entry = entries.find((candidate) => candidate.id === id)
+            if (entry?.kind !== 'bot' || readBotHostState(entry.bot.hostId) !== 'live') {
+              return
+            }
+            const { bot, home } = entry
+            const claim: BotWindowClaim = {
+              kind: 'bot',
+              hostId: bot.hostId,
+              homeWorkspaceKey: folderWorkspaceKey(home.id),
+              botId: bot.id
+            }
+            if (
+              ownerWindowKeyOfWorkspace(claim.homeWorkspaceKey, claim.hostId) !== currentWindowKey()
+            ) {
+              return
+            }
+            if (target === null && isMainWindow()) {
+              return claimWindowItem(claim, 'new-window', { dropPoint })
+            }
+            if (target === MAIN_WINDOW_KEY && !isMainWindow()) {
+              return releaseWindowItem(currentWindowKey(), claim)
+            }
+            return undefined
+          })
+      : undefined,
     getScrollContainer: () => listRef.current
   })
+  return { ...drag, offsets: canReorder ? drag.state.previewOffsetsById : undefined }
 }

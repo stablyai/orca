@@ -25,6 +25,7 @@ const PHONE_STATUS_WAKE_INTERVAL_MS = 15 * 60_000
 const FOLLOWING_STREAMS: ReadonlySet<string> = new Set([
   'runtime.clientEvents.subscribe',
   'agentSession.subscribeStatus',
+  'agentSession.subscribeAvailability',
   'agentSession.subscribeTurnCompletions'
 ])
 

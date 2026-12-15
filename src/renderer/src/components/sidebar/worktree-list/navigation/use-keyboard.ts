@@ -1,6 +1,7 @@
 import { textFieldClaimsActionKey } from '@/lib/keyboard/text-field-shortcut-policy'
 import React, { useCallback, useEffect, useRef } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { listHiddenByRailPage } from '@/components/app-rail/app-rail-navigation'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -60,7 +61,7 @@ export function useWorktreeListKeyboardNavigation({
   focusedWorkspaceExecutionHostId?: ExecutionHostId | null
   resolveDeleteIntent?: () => WorktreeContextMenuDeleteIntent | null
 }) {
-  const keybindings = useAppStore((s) => s.keybindings)
+  const keybindings = useAppStoreKey('keybindings')
   useWorkspaceNeighborPrewarm({
     rows,
     pinnedDisplayPolicy,

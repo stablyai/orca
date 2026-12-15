@@ -1,4 +1,4 @@
-import { ipcRenderer } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import type { AntigravityAccountSelectionChange } from '../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import type { AntigravityAccountsApi } from './agent-account-api'
 
@@ -8,7 +8,6 @@ export const antigravityAccountsApi = {
       _event: Electron.IpcRendererEvent,
       change: AntigravityAccountSelectionChange
     ) => callback(change)
-    ipcRenderer.on('antigravityAccounts:selectedElsewhere', listener)
-    return () => ipcRenderer.removeListener('antigravityAccounts:selectedElsewhere', listener)
+    return subscribeToIpc('antigravityAccounts:selectedElsewhere', listener)
   }
 } satisfies AntigravityAccountsApi
