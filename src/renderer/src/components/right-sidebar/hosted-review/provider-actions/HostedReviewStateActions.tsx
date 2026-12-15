@@ -17,7 +17,6 @@ export type PullRequestPrimaryAiAction = {
   disabled: boolean
   disabledReason?: string
   onClick: () => void
-  secondary?: PullRequestPrimaryAiAction
 }
 
 type MaybeAiAction = PullRequestPrimaryAiAction | false | null | undefined
@@ -33,63 +32,51 @@ export const shouldUseAutoMergePrimary = (
     (!f.directOk || autoKind === 'enable') &&
     (f.hasAi ? f.queueReq : !f.directOk || f.pending)
   )
-export const selectPullRequestAiAction = (
+export const selectPullRequestAiActions = (
   resolve: MaybeAiAction,
   fix: MaybeAiAction,
   address: MaybeAiAction
-): PullRequestPrimaryAiAction | null =>
+) =>
   resolve && (canRunAi(resolve) || !canRunAi(fix))
-    ? canRunAi(fix)
-      ? { ...resolve, secondary: fix }
-      : resolve
-    : fix || address || null
+    ? { primary: resolve, secondaryFix: canRunAi(resolve) && canRunAi(fix) ? fix : null }
+    : { primary: fix || address || null, secondaryFix: null }
 
-export function AiBlockerActionButton({ action }: { action: PullRequestPrimaryAiAction }) {
-  const items = action.secondary ? [action, action.secondary] : [action]
+export function AiBlockerActionButton(p: { action: PullRequestPrimaryAiAction; inline?: boolean }) {
+  const { action: a, inline } = p
+  const Icon = a.busy ? LoaderCircle : Sparkles
+  const v = inline ? 'outline' : 'default'
+  const sz = inline ? 'xs' : 'toolbar'
+  const ic = cn(inline ? 'size-3' : 'size-3.5', a.busy && 'animate-spin motion-reduce:animate-none')
   return (
     <TooltipProvider>
-      {items.map((item, idx) => {
-        const Icon = item.busy ? LoaderCircle : Sparkles
-        const spin = item.busy && 'animate-spin motion-reduce:animate-none'
-        return (
-          <ActionTooltip key={item.label} disabled={item.disabled} text={item.disabledReason}>
-            <Button
-              type="button"
-              variant={idx === 0 ? 'default' : 'outline'}
-              size="toolbar"
-              disabled={item.disabled}
-              onClick={item.onClick}
-            >
-              <Icon className={cn('size-3.5', spin)} />
-              <span>{item.label}</span>
-            </Button>
-          </ActionTooltip>
-        )
-      })}
+      <ActionTooltip disabled={a.disabled} text={a.disabledReason}>
+        <Button type="button" variant={v} size={sz} disabled={a.disabled} onClick={a.onClick}>
+          <Icon className={ic} />
+          <span>{a.label}</span>
+        </Button>
+      </ActionTooltip>
     </TooltipProvider>
   )
 }
 
-export function ActionTooltip(props: {
+export function ActionTooltip(p: {
   disabled: boolean
   text?: string
   className?: string
   children: React.ReactNode
 }) {
-  const tip = props.disabled && props.text
+  const tip = p.disabled && p.text
+  const cls = cn('inline-flex', p.className, p.disabled && 'cursor-not-allowed')
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span
-          tabIndex={tip ? 0 : undefined}
-          className={cn('inline-flex', props.className, props.disabled && 'cursor-not-allowed')}
-        >
-          {props.children}
+        <span tabIndex={tip ? 0 : undefined} className={cls}>
+          {p.children}
         </span>
       </TooltipTrigger>
       {tip && (
         <TooltipContent side="bottom" sideOffset={4}>
-          {props.text}
+          {p.text}
         </TooltipContent>
       )}
     </Tooltip>
@@ -104,35 +91,37 @@ export function HostedReviewActionError({
   return message ? <div className="text-[10px] text-destructive break-words">{message}</div> : null
 }
 
-export function DraftReviewActions(props: {
+export function DraftReviewActions(p: {
   isGitLab: boolean
   readying: boolean
   stateUpdating: 'open' | 'closed' | null
   actionError: string | null
   leadingAction?: React.ReactNode
   onMarkReadyForReview: () => void
-}): React.JSX.Element {
+}) {
   const t = useTranslate()
-  const Icon = props.readying ? LoaderCircle : props.isGitLab ? GitMerge : GitPullRequestArrow
-  const label = props.readying
+  const Icon = p.readying ? LoaderCircle : p.isGitLab ? GitMerge : GitPullRequestArrow
+  const label = p.readying
     ? t('auto.components.right.sidebar.HostedReviewActions.markingReady', 'Marking ready...')
     : t('auto.components.right.sidebar.HostedReviewActions.markReady', 'Mark ready for review')
+  const v = p.leadingAction ? 'outline' : 'default'
+  const dis = p.readying || p.stateUpdating !== null
   return (
     <div className="space-y-1.5">
       <div className="flex flex-wrap items-center gap-2">
-        {props.leadingAction}
+        {p.leadingAction}
         <Button
           type="button"
-          variant={props.leadingAction ? 'outline' : 'default'}
+          variant={v}
           size="toolbar"
-          onClick={props.onMarkReadyForReview}
-          disabled={props.readying || props.stateUpdating !== null}
+          onClick={p.onMarkReadyForReview}
+          disabled={dis}
         >
-          <Icon className={cn('size-3.5', props.readying && 'animate-spin')} />
+          <Icon className={cn('size-3.5', p.readying && 'animate-spin')} />
           {label}
         </Button>
       </div>
-      <HostedReviewActionError message={props.actionError} />
+      <HostedReviewActionError message={p.actionError} />
     </div>
   )
 }
@@ -208,13 +197,14 @@ export function MergedReviewActions({
   )
 }
 
-export function MergeQueueReviewActions(props: {
+export function MergeQueueReviewActions(p: {
   canLeave: boolean
   disabled: boolean
   actionError: string | null
   onLeaveQueue: () => void
 }) {
   const t = useTranslate()
+  const dis = p.disabled
   return (
     <div className="mt-3 space-y-2">
       <div className="flex min-h-7 items-center gap-2 text-xs text-foreground/85">
@@ -222,19 +212,13 @@ export function MergeQueueReviewActions(props: {
         <span className="min-w-0 flex-1 truncate font-medium text-foreground">
           {t('pullRequestSidebar.inMergeQueue', 'In merge queue')}
         </span>
-        {props.canLeave && (
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            disabled={props.disabled}
-            onClick={props.onLeaveQueue}
-          >
+        {p.canLeave && (
+          <Button type="button" variant="outline" size="xs" disabled={dis} onClick={p.onLeaveQueue}>
             {t('pullRequestSidebar.leaveQueue', 'Leave queue')}
           </Button>
         )}
       </div>
-      <HostedReviewActionError message={props.actionError} />
+      <HostedReviewActionError message={p.actionError} />
     </div>
   )
 }

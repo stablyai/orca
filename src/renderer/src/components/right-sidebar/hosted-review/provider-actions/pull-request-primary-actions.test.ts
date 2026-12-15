@@ -1,15 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { formatPullRequestHeaderAge } from '../../checks-panel/presentation/pull-request-sidebar-header'
-import { selectPullRequestAiAction, shouldUseAutoMergePrimary } from './HostedReviewStateActions'
+import { selectPullRequestAiActions, shouldUseAutoMergePrimary } from './HostedReviewStateActions'
 
 const ai = (label: string, d = false) => ({ label, busy: false, disabled: d, onClick: () => {} })
 
 describe('PR sidebar primary actions and header age', () => {
-  it('keeps Fix with AI available, preserves direct merge, and labels Updated age', () => {
-    const both = selectPullRequestAiAction(ai('Resolve'), ai('Fix'), null)
-    expect([both?.label, both?.secondary?.label]).toEqual(['Resolve', 'Fix'])
-    expect(selectPullRequestAiAction(ai('Resolve', true), ai('Fix'), null)?.label).toBe('Fix')
-    expect(selectPullRequestAiAction(ai('Resolve'), null, ai('Address'))?.secondary).toBeUndefined()
+  it('keeps one primary, exposes secondary Fix with AI, preserves merge, labels age', () => {
+    const both = selectPullRequestAiActions(ai('Resolve'), ai('Fix'), null)
+    expect([both.primary?.label, both.secondaryFix?.label]).toEqual(['Resolve', 'Fix'])
+    const fix = selectPullRequestAiActions(ai('Resolve', true), ai('Fix'), null)
+    expect([fix.primary?.label, fix.secondaryFix]).toEqual(['Fix', null])
+    expect(selectPullRequestAiActions(null, ai('Fix'), null).secondaryFix).toBeNull()
     const b = { isQueueReady: false, hasAi: false, queueReq: false, pending: true }
     const s = shouldUseAutoMergePrimary
     expect(s('disable', { ...b, directOk: true })).toBe(false)
