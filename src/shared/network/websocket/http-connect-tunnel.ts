@@ -114,7 +114,8 @@ export function openHttpConnectTunnel(
     method: 'CONNECT',
     path: authority,
     headers,
-    agent: false
+    agent: false,
+    lookup: options.lookup
   }
   const proxyRequest =
     proxyUrl.protocol === 'https:'
