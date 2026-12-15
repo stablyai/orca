@@ -68,6 +68,18 @@ export function interpolateUsedAt(points: readonly [number, number][], tMs: numb
   return last[1]
 }
 
+/** The last reading at or before tMs, carried forward; at a reset, the post-reset value. */
+export function lastUsedAt(points: readonly [number, number][], tMs: number): number {
+  let used = points[0]?.[1] ?? 0
+  for (const [t, u] of points) {
+    if (t > tMs) {
+      break
+    }
+    used = u
+  }
+  return used
+}
+
 export function computeBucketBurn(
   points: readonly [number, number][],
   fromMs: number,

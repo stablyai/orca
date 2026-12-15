@@ -52,7 +52,8 @@ export type UsageTrendAccountInput = {
 
 export type UsageTrendSample = {
   tMs: number
-  pooled: number
+  /** Null until every account has a reading; each account's last value is carried forward. */
+  pooled: number | null
   /** Only accounts with a reading at or before tMs. */
   perAccount: { id: string; label: string; value: number }[]
 }

@@ -202,7 +202,9 @@ export function UsageDetailsWindowCell({
     >
       {!hideWindowLabel ? (
         <span className="whitespace-nowrap font-medium text-foreground">
-          {wp.label}
+          {view === 'trend' && isSingleWindow
+            ? t('auto.components.status.bar.UsageDetails.lastSevenDays', 'Last 7 days')
+            : wp.label}
           {partial && wp.pool ? (
             <span className="font-normal text-muted-foreground">
               {' · '}

@@ -9,7 +9,7 @@ import {
   computeBucketBurn,
   expandResets,
   findResetDrops,
-  interpolateUsedAt,
+  lastUsedAt,
   type SeriesPoint
 } from './usage-trend-interpolation'
 import {
@@ -125,17 +125,24 @@ export function buildUsageWindowTrend(input: {
   const buildSample = (tMs: number): UsageTrendSample => {
     // Why: an account's line starts at its first reading, never stretched back before it.
     const present = accountSeries.filter((entry) => entry.firstMs <= tMs)
-    const meanUsed =
-      present.length > 0
-        ? present.reduce((sum, { all }) => sum + interpolateUsedAt(all, tMs), 0) / present.length
-        : 0
+    // Why: pooled starts once every account has a reading, so a newly seen account can't make it jump;
+    // readings are stored only when usage moves, so each holds until the next.
+    const pooled =
+      present.length === accountSeries.length && present.length > 0
+        ? Math.round(
+            toDisplayValue(
+              present.reduce((sum, { all }) => sum + lastUsedAt(all, tMs), 0) / present.length,
+              display
+            )
+          )
+        : null
     return {
       tMs,
-      pooled: Math.round(toDisplayValue(meanUsed, display)),
+      pooled,
       perAccount: present.map(({ account, all }) => ({
         id: account.id,
         label: account.label,
-        value: Math.round(toDisplayValue(interpolateUsedAt(all, tMs), display))
+        value: Math.round(toDisplayValue(lastUsedAt(all, tMs), display))
       }))
     }
   }
