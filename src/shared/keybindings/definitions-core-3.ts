@@ -110,14 +110,15 @@ export const KEYBINDING_DEFINITION_CORE_3: readonly KeybindingDefinition[] = [
     searchKeywords: ['shortcut', 'editor', 'copy', 'context'],
     defaultBindings: platformBindings(['Mod+Alt+C'])
   },
-  // Why: F7 / Shift+F7 mirror VS Code / JetBrains diff-change nav.
+  // Why: F7 / Shift+F7 mirror VS Code / JetBrains diff-change nav; function keys are safe bare/Shift, so both opt into allowBareKeybindings.
   {
     id: 'editor.previousChange',
     title: 'Go to Previous Change',
     group: 'Editors',
     scope: 'editor',
     searchKeywords: ['shortcut', 'editor', 'diff', 'change', 'hunk', 'previous'],
-    defaultBindings: platformBindings(['Shift+F7'])
+    defaultBindings: platformBindings(['Shift+F7']),
+    allowBareKeybindings: true
   },
   {
     id: 'editor.nextChange',
@@ -125,7 +126,8 @@ export const KEYBINDING_DEFINITION_CORE_3: readonly KeybindingDefinition[] = [
     group: 'Editors',
     scope: 'editor',
     searchKeywords: ['shortcut', 'editor', 'diff', 'change', 'hunk', 'next'],
-    defaultBindings: platformBindings(['F7'])
+    defaultBindings: platformBindings(['F7']),
+    allowBareKeybindings: true
   },
   {
     id: 'editor.addReviewNote',

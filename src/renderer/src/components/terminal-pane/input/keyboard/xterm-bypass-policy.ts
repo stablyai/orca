@@ -263,10 +263,11 @@ export function shouldBypassXtermKeyboardEvent(
     ? event.metaKey && !event.ctrlKey
     : event.ctrlKey && !event.metaKey
 
-  const bareOrShiftFunctionKey =
-    !event.ctrlKey && !event.altKey && !event.metaKey && isFunctionKeyName(event.key)
-
-  if (event.defaultPrevented && (platformModifierHeld || bareOrShiftFunctionKey)) {
+  if (
+    event.defaultPrevented &&
+    (platformModifierHeld ||
+      (!event.ctrlKey && !event.altKey && !event.metaKey && isFunctionKeyName(event.key)))
+  ) {
     // Already-handled app shortcuts must not also reach the shell when propagation continues.
     return true
   }

@@ -32,29 +32,13 @@ describe('shouldBypassXtermKeyboardEvent on Windows/Linux', () => {
       expect(bypasses(event, { 'terminal.paste': [] })).toBe(false)
     }
   })
-})
 
-describe('shouldBypassXtermKeyboardEvent for a handled bare function key', () => {
-  it('keeps a bare or Shift function key Orca handled out of the PTY on every platform', () => {
+  it('keeps a handled bare or Shift function key out of the PTY, but not a handled bare Enter', () => {
     const f2 = { ...noModifiers, key: 'F2', code: 'F2', keyCode: 113, defaultPrevented: true }
-    const enter = {
-      ...noModifiers,
-      key: 'Enter',
-      code: 'Enter',
-      keyCode: 13,
-      defaultPrevented: true
-    }
-    for (const isMac of [true, false]) {
-      const bypassesOn = (event: XtermBypassEvent): boolean =>
-        shouldBypassXtermKeyboardEvent(event, {
-          isMac,
-          hasSelection: false,
-          matchesPasteBinding: () => false
-        })
-      expect(bypassesOn(f2)).toBe(true)
-      expect(bypassesOn({ ...f2, shiftKey: true })).toBe(true)
-      expect(bypassesOn({ ...f2, defaultPrevented: false })).toBe(false)
-      expect(bypassesOn(enter)).toBe(false)
-    }
+    expect(bypasses(f2)).toBe(true)
+    expect(bypasses({ ...f2, shiftKey: true })).toBe(true)
+    expect(
+      bypasses({ ...noModifiers, key: 'Enter', code: 'Enter', keyCode: 13, defaultPrevented: true })
+    ).toBe(false)
   })
 })

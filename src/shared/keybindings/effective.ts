@@ -52,8 +52,7 @@ export function getDefaultBindings(
   const normalized = bindings.map((binding) => {
     const result = normalizeKeybindingWithOptions(binding, {
       allowBareKeybindings,
-      allowShiftOnlyKeybindings,
-      allowBareFunctionKeys: true
+      allowShiftOnlyKeybindings
     })
     return result.ok ? result.value : binding
   })
