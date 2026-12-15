@@ -46,6 +46,8 @@ export type WorktreeCreationRequest = {
   linkedWorkItem?: WorkspaceLinkedItem | null
   /** GitHub Start assignment only; not stored on the persisted linked task. */
   githubStartAssignees?: readonly { login?: string | null }[] | null
+  /** Captured when Start is requested so pending creation and Retry keep the same preference. */
+  githubStartAssignmentEnabled?: boolean
   linkedTaskSourceContext?: TaskSourceContext | null
   // Preserve project-first host intent for retry/diagnostics/metadata; repoId remains for older create APIs.
   workspaceRunContext?: WorkspaceRunContext | null

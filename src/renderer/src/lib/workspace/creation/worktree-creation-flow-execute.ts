@@ -158,7 +158,7 @@ export async function executeWorktreeCreation(
   releaseVmCreateCheckout(creationId)
   // Why: assignment is best-effort and can wait on gh; do not delay reveal.
   void assignUnassignedGitHubIssueOnStart({
-    enabled: useAppStore.getState().settings?.assignUnassignedGitHubIssuesOnStart === true,
+    enabled: preparedRequest.githubStartAssignmentEnabled === true,
     item: preparedRequest.linkedWorkItem
       ? {
           ...preparedRequest.linkedWorkItem,

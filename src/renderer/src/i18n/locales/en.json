@@ -13972,6 +13972,8 @@
             "cf0e3e0c2f": "provider",
             "2ec54bee51": "tasks",
             "providersDescription": "Connect task providers, install the Linear agent skill, and choose what appears in Tasks.",
+            "assignUnassignedGitHubIssuesTitle": "Assign unassigned GitHub issues to me when starting work",
+            "assignUnassignedGitHubIssuesDescription": "When you start a workspace from a GitHub issue that has no assignee, assign it to your signed-in GitHub account. Existing assignees are never changed. If assignment fails, the workspace is still created.",
             "setup": "setup",
             "apiKey": "api key",
             "skill": "skill",

@@ -65,6 +65,8 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
       handoff?: ComposerCreateHandoff,
       memberDraft?: Pick<WorktreeCreationRequest, 'memberBaseBranches' | 'selectedGitMemberIds'>
     ): Promise<void> => {
+      const githubStartAssignmentEnabledAtStart =
+        useAppStore.getState().settings?.assignUnassignedGitHubIssuesOnStart === true
       const activeProjectId =
         workspaceRunContext?.projectId ??
         (selectedWorkspaceTarget.status === 'ready'
@@ -194,6 +196,7 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
           Boolean(activeEphemeralVmRecipeId) || selectedRepoTarget?.kind === 'environment',
         taskSourceContext,
         linkedWorkItem: submitLinkedWorkItem,
+        githubStartAssignmentEnabled: githubStartAssignmentEnabledAtStart,
         workspaceRunContext,
         workspaceName,
         nameWasGenerated,
