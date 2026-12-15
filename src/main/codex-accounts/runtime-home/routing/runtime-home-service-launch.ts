@@ -9,6 +9,7 @@ import {
 } from '../../../codex/configuration/homes/codex-home-paths'
 import { syncSystemConfigIntoManagedCodexHome } from '../../../codex/configuration/settings/codex-config-mirror'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import { codexCredentialStore, readCodexKeyringAuth } from '../../credentials/codex-home-auth'
 import { normalizeCodexRuntimeSelection } from '../../account-management/runtime-selection'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import { hasCustomCodexHomeOverrideForLaunch } from '../../../codex/configuration/homes/codex-real-home-path'
@@ -136,7 +137,23 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
       }
       this.prepareAllAccountHistoryInBackground()
       this.importCodexHistoryInBackground()
-      return this.prepareForCodexLaunch(target, launchEnv, options)
+      if (process.platform === 'linux' && !this.getSelfContainedManagedHostAccount()) {
+        // A legacy mirror has a different keyring slot. Pin the system home even when
+        // an inherited CODEX_HOME would otherwise force a mirror.
+        const home = getSystemCodexHomePath()
+        const store = await codexCredentialStore(home)
+        if (store === 'auto') {
+          await readCodexKeyringAuth(home)
+        }
+        if (store !== 'file' && !this.getSelfContainedManagedHostAccount()) {
+          return this.isHostSystemDefaultRealHomeSelected(launchEnv) ? null : home
+        }
+      }
+      const home = this.prepareForCodexLaunch(target, launchEnv, options)
+      if (home && (await codexCredentialStore(home)) === 'auto') {
+        await readCodexKeyringAuth(home)
+      }
+      return home
     }
     const wslTarget = this.resolveWslDefaultTarget(target)
     // A passive restore reaches this before its hold (#35813); the probe, drain, sync and bridge

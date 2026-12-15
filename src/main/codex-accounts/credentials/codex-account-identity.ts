@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
@@ -8,6 +7,7 @@ import {
   type CodexAuthIdentity as ResolvedCodexIdentity
 } from './codex-auth-identity'
 import { ManagedCodexHomeTemporarilyUnavailableError } from '../managed-homes/host-codex-managed-home-ownership'
+import { readCodexHomeAuth } from './codex-home-auth'
 
 const API_KEY_AUTH_MODES = new Set(['apikey', 'bedrockApiKey', 'bedrockAccessKeys'])
 
@@ -60,17 +60,19 @@ export class CodexAccountIdentity {
   }
 
   /** `trustedHomePath` has already passed the managed-home ownership check. */
-  readFromTrustedHome(
+  async readFromTrustedHome(
     trustedHomePath: string,
     validate?: (auth: string) => boolean
-  ): ResolvedCodexIdentity {
-    const authFilePath = join(trustedHomePath, 'auth.json')
+  ): Promise<ResolvedCodexIdentity> {
     let contents: string
     try {
-      contents = readFileSync(authFilePath, 'utf-8')
+      contents = (await readCodexHomeAuth(trustedHomePath)).contents
     } catch (error) {
       // Preserve authenticated homes during rollback when credential reads fail transiently.
-      if (isDefinitiveAbsence(error)) {
+      if (
+        isDefinitiveAbsence(error) ||
+        error instanceof ManagedCodexHomeTemporarilyUnavailableError
+      ) {
         throw error
       }
       throw new ManagedCodexHomeTemporarilyUnavailableError(undefined, { cause: error })
@@ -83,7 +85,7 @@ export class CodexAccountIdentity {
       parsed = JSON.parse(contents)
     } catch {
       // Raw SyntaxError messages may expose credential bytes.
-      throw new Error('Codex auth.json is corrupt or not valid JSON')
+      throw new Error('The stored Codex login is corrupt or not valid JSON')
     }
     if (!hasChatGptTokenIdentity(resolveStoredAuthMode(parsed))) {
       return {
@@ -106,10 +108,10 @@ export class CodexAccountIdentity {
   }
 
   // Resolve the system default live from ~/.codex rather than stored managed-account identity.
-  resolveSystemDefault(usesProviderAuth: boolean): CodexSystemDefaultIdentity {
+  async resolveSystemDefault(usesProviderAuth: boolean): Promise<CodexSystemDefaultIdentity> {
     let contents: string
     try {
-      contents = readFileSync(join(homedir(), '.codex', 'auth.json'), 'utf-8')
+      contents = (await readCodexHomeAuth(join(homedir(), '.codex'))).contents
     } catch (error) {
       const code = (error as NodeJS.ErrnoException | null)?.code
       if (code === 'ENOENT' || code === 'ENOTDIR') {

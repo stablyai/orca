@@ -1,6 +1,7 @@
 import { access } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { readCodexKeyringAuth } from '../../../codex-accounts/credentials/codex-home-auth'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import {
   createAuthFilesystemOperation,
@@ -22,7 +23,10 @@ function isMissingPathError(error: unknown): boolean {
   return code === 'ENOENT' || code === 'ENOTDIR'
 }
 
-function getAuthPresenceProbe(authPath: string): SharedAuthFilesystemOperation<CodexAuthPresence> {
+function getAuthPresenceProbe(
+  authPath: string,
+  home?: string
+): SharedAuthFilesystemOperation<CodexAuthPresence> {
   const existing = authPresenceProbeByPath.get(authPath)
   if (existing) {
     return existing
@@ -30,7 +34,9 @@ function getAuthPresenceProbe(authPath: string): SharedAuthFilesystemOperation<C
   // Node cannot cancel issued UNC I/O; share the raw probe until settlement to prevent poll accumulation.
   const probe = createAuthFilesystemOperation(authPath, async () => {
     try {
-      await access(authPath)
+      if (!home || (await readCodexKeyringAuth(home)) === null) {
+        await access(authPath)
+      }
       return 'present'
     } catch (error) {
       return isMissingPathError(error) ? 'absent' : 'unavailable'
@@ -46,7 +52,7 @@ function getAuthPresenceProbe(authPath: string): SharedAuthFilesystemOperation<C
   return probe
 }
 
-// Avoid spawning background Codex for never-signed-in users; its auth.json gates usage probes.
+// Avoid spawning background Codex for homes without a login in the configured store.
 export async function probeCodexAuthPresence(
   codexHomePath?: string | null,
   options: CodexAuthPresenceOptions = {}
@@ -57,7 +63,7 @@ export async function probeCodexAuthPresence(
   const signal = options.signal ? AbortSignal.any([options.signal, timeoutSignal]) : timeoutSignal
   try {
     // UNC stat can block while WSL wakes/reconnects; async bounded waits keep other accounts refreshing.
-    const authPresence = await getAuthPresenceProbe(authPath).wait(signal)
+    const authPresence = await getAuthPresenceProbe(authPath, home).wait(signal)
     if (authPresence !== 'absent' || !parseWslUncPath(home)) {
       return authPresence
     }

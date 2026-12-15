@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { CodexAccountSelectionTarget } from '../../../shared/agent-accounts/codex/codex-selection-lane'
+import { codexCredentialStore } from './codex-home-auth'
 import { isCodexSubscriptionAuth } from './codex-account-identity'
 
 const AUTH_READY_TIMEOUT_MS = 1_500
@@ -41,7 +42,12 @@ export function waitForManagedCodexAuthReady(args: {
   if (isCodexHomeAuthReadyForLaunch(args)) {
     return
   }
-  return waitForStoredCodexCredential(join(args.codexHomePath!, 'auth.json'))
+  const home = args.codexHomePath!
+  // A missing file cannot establish logout in a keyring-capable home. Keep the selection
+  // and let the CLI open its configured store instead of falling back to another account.
+  return codexCredentialStore(home).then((store) =>
+    store === 'file' ? waitForStoredCodexCredential(join(home, 'auth.json')) : true
+  )
 }
 
 export function isCodexHomeAuthReadyForLaunch(args: {

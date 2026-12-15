@@ -1,7 +1,6 @@
-import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync, type Dirent } from 'node:fs'
+import { mkdirSync, realpathSync, rmSync, writeFileSync, type Dirent } from 'node:fs'
 import { readdir, rm } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import {
   WINDOWS_RM_MAX_RETRIES,
   WINDOWS_RM_RETRY_DELAY_MS
@@ -13,7 +12,6 @@ import type {
   CodexAccountAddTarget,
   ManagedCodexHomeLocation
 } from '../account-management/codex-account-service-types'
-import { writeFileAtomically } from '../../filesystem/atomic-file-publication'
 import { MERGE_PENDING_SUFFIX, removeDirectoryLink } from '../../filesystem/merged-directory-link'
 import {
   CODEX_DATABASE_FILE,
@@ -22,6 +20,11 @@ import {
   SET_ASIDE_ROLLOUTS_DIR
 } from '../../codex/history/shared-store/codex-account-history-cleanup-manifest'
 import { ManagedCodexHomeTemporarilyUnavailableError } from './host-codex-managed-home-ownership'
+import { codexCredentialStore } from '../credentials/codex-home-auth'
+import { codexKeyringEntry, codexKeyringUser } from '../credentials/codex-linux-keyring'
+import type { CodexAuthIdentity } from '../credentials/codex-auth-identity'
+import { writeFileAtomically } from '../../filesystem/atomic-file-publication'
+import { importCodexHomeAuth } from './codex-managed-auth-import'
 import type { CodexManagedHomePath } from './codex-managed-home-path'
 
 const WSL_MANAGED_HOME_TIMEOUT_MS = 5_000
@@ -133,26 +136,12 @@ export class CodexManagedHomeLifecycle {
     sourceHome: string,
     managedHomePath: string,
     accountId: string
-  ): Promise<void> {
-    const trimmed = sourceHome.trim()
-    if (!trimmed) {
-      throw new Error('A Codex home directory path is required.')
+  ): Promise<CodexAuthIdentity> {
+    const result = await importCodexHomeAuth(this.paths, sourceHome, managedHomePath, accountId)
+    if (result.file) {
+      writeFileAtomically(result.file.path, result.file.contents, { mode: 0o600 })
     }
-    const resolvedSourceHome = resolve(trimmed)
-    let sourceAuthContents: string
-    try {
-      sourceAuthContents = readFileSync(join(resolvedSourceHome, 'auth.json'), 'utf-8')
-    } catch (error) {
-      // An unreadable source cannot justify telling an authenticated user to log in again.
-      if (!isDefinitiveAbsence(error)) {
-        throw new ManagedCodexHomeTemporarilyUnavailableError(undefined, { cause: error })
-      }
-      throw new Error(
-        `No Codex credentials found in ${resolvedSourceHome}. Run \`codex login\` into this directory first.`
-      )
-    }
-    const trustedHome = await this.paths.assert(managedHomePath, accountId)
-    writeFileAtomically(join(trustedHome, 'auth.json'), sourceAuthContents, { mode: 0o600 })
+    return result.identity
   }
 
   /** Preserve an unreadable home: rollback could destroy a successful login. */
@@ -198,6 +187,17 @@ export class CodexManagedHomeLifecycle {
     }
 
     try {
+      const store = await codexCredentialStore(managedHomePath)
+      if (store !== 'file') {
+        await codexKeyringEntry(codexKeyringUser(managedHomePath), 'delete').catch(
+          (error: unknown) => {
+            if (store === 'keyring') {
+              throw error
+            }
+          }
+        )
+        this.paths.assertHostOwnership(managedHomePath, expectedAccountId)
+      }
       if (await removeManagedHomeKeepingSharedHistory(managedHomePath)) {
         return
       }

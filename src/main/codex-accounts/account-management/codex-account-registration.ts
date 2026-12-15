@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { copyFileSync, mkdirSync, rmSync } from 'node:fs'
+import { realpath } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import {
@@ -19,6 +20,8 @@ import type {
   CodexAccountReauthenticateOptions,
   ManagedCodexHomeLocation
 } from './codex-account-service-types'
+import { codexCredentialStore } from '../credentials/codex-home-auth'
+import { codexKeyringEntry, codexKeyringUser } from '../credentials/codex-linux-keyring'
 import type { CodexAccountSelection } from './codex-account-selection'
 import type { CodexConfigMirror } from '../managed-homes/codex-config-mirror'
 import type { CodexManagedHomeLifecycle } from '../managed-homes/codex-managed-home-lifecycle'
@@ -121,8 +124,7 @@ export class CodexAccountRegistration {
       undefined,
       account.id
     )
-    await this.loginThroughStagingHome(managedHomePath, account.id, login)
-    const identity = await this.dependencies.readIdentityFromHome(managedHomePath, account.id)
+    const identity = await this.loginThroughStagingHome(managedHomePath, account.id, login)
     if (!identity.email) {
       throw new Error('Codex login completed, but Orca could not resolve the account email.')
     }
@@ -170,26 +172,46 @@ export class CodexAccountRegistration {
     managedHomePath: string,
     accountId: string,
     login: (managedHomePath: string) => Promise<void>
-  ): Promise<void> {
+  ): Promise<ResolvedCodexIdentity> {
     const stagingHomePath = join(managedHomePath, REAUTH_STAGING_DIR_NAME)
+    const store = await codexCredentialStore(managedHomePath)
     removeStagingHome(stagingHomePath)
-    mkdirSync(stagingHomePath, { recursive: true })
+    mkdirSync(stagingHomePath, { mode: 0o700 })
+    const stagingUser = store === 'file' ? null : codexKeyringUser(stagingHomePath)
     try {
-      // Carry forced-workspace and credential-store settings into the login.
-      copyFileSync(join(managedHomePath, 'config.toml'), join(stagingHomePath, 'config.toml'))
-    } catch (error) {
-      if (!isDefinitiveAbsence(error)) {
-        throw error
+      try {
+        // Carry forced-workspace and credential-store settings into the login.
+        copyFileSync(join(managedHomePath, 'config.toml'), join(stagingHomePath, 'config.toml'))
+      } catch (error) {
+        if (store !== 'file' || !isDefinitiveAbsence(error)) {
+          throw error
+        }
       }
-    }
-    try {
+      // A previous crash can leave a keyring entry even after the directory is removed.
+      if (stagingUser) {
+        await codexKeyringEntry(stagingUser, 'delete')
+      }
       await login(stagingHomePath)
-      await this.dependencies.managedHomes.importAuthFromHome(
+      if (
+        stagingUser &&
+        ((await realpath(stagingHomePath)) !== stagingHomePath ||
+          (await codexCredentialStore(stagingHomePath)) !== store ||
+          (await codexCredentialStore(managedHomePath)) !== store)
+      ) {
+        throw new Error('The Codex login home or credential store changed during sign-in.')
+      }
+      return await this.dependencies.managedHomes.importAuthFromHome(
         stagingHomePath,
         managedHomePath,
         accountId
       )
     } finally {
+      if (stagingUser) {
+        // Logging out would revoke the credential just copied into the permanent home.
+        await codexKeyringEntry(stagingUser, 'delete').catch(() => {
+          console.warn('[codex-accounts] Could not clear the temporary Codex keyring entry.')
+        })
+      }
       try {
         removeStagingHome(stagingHomePath)
       } catch (error) {

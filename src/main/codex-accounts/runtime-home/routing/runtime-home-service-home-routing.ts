@@ -16,6 +16,7 @@ import {
 import { syncSystemConfigIntoManagedCodexHome } from '../../../codex/configuration/settings/codex-config-mirror'
 import { syncWslCodexConfigInDistro } from '../../../codex/configuration/settings/wsl-codex-config-sync'
 import { codexHookService } from '../../../codex/hooks/installation/hook-service'
+import { codexCredentialStore } from '../../credentials/codex-home-auth'
 import { normalizeCodexRuntimeSelection } from '../../account-management/runtime-selection'
 import {
   getWslSelectionKey,
@@ -271,9 +272,13 @@ export abstract class CodexRuntimeHomeRouting extends CodexRuntimeHomeManagedHom
       }
       this.clearSelfContainedManagedSelection(selfContainedAccount)
     }
-    if (this.isHostSystemDefaultRealHomeSelected()) {
+    const store = await codexCredentialStore(getSystemCodexHomePath())
+    if (this.getSelfContainedManagedHostAccount()) {
+      return { kind: 'skip' }
+    }
+    if (store !== 'file' || this.isHostSystemDefaultRealHomeSelected()) {
       this.copyMirrorLoginIntoEmptySystemHome()
-      if (hasRecordedLegacySharedCodexPane()) {
+      if (store === 'file' && hasRecordedLegacySharedCodexPane()) {
         this.syncLegacySharedSystemDefaultAuthForRetainedPanes()
       }
       // Pin the native home so nested Orca cannot inherit a managed-home OAuth conflict (#5370).

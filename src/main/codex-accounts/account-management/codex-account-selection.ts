@@ -40,12 +40,12 @@ type CodexAccountSelectionDependencies = {
   configMirror: CodexConfigMirror
   lifecycle: CodexAccountServiceLifecycle
   resolveSystemDefault: () => Promise<CodexSystemDefaultIdentity>
-  /** Host homes only: `list` reads them synchronously, and never a WSL home. */
+  /** Host homes only: listing must never wake a WSL distro. */
   readIdentityFromHostHome: (
     managedHomePath: string,
     expectedAccountId: string,
     validate?: (auth: string) => boolean
-  ) => ResolvedCodexIdentity
+  ) => Promise<ResolvedCodexIdentity>
   removeManagedHome: (candidatePath: string, expectedAccountId: string) => Promise<void>
   discardResetAttempts: (accountId: string) => Promise<void>
 }
@@ -55,7 +55,7 @@ export class CodexAccountSelection {
 
   async list(): Promise<CodexRateLimitAccountsState> {
     this.normalizeActiveSelection()
-    this.adoptManagedHomeIdentities()
+    await this.adoptManagedHomeIdentities()
     return this.snapshot()
   }
 
@@ -173,7 +173,7 @@ export class CodexAccountSelection {
         throw new Error('That Codex account belongs to a different runtime.')
       }
       if (beforeCommit) {
-        const identity = this.dependencies.readIdentityFromHostHome(
+        const identity = await this.dependencies.readIdentityFromHostHome(
           account.managedHomePath,
           account.id,
           hasStoredCodexSubscription
@@ -229,37 +229,49 @@ export class CodexAccountSelection {
   }
 
   // A `codex login` run inside a managed home swaps its account; label the row with what actually runs (#22284).
-  private adoptManagedHomeIdentities(): void {
+  private async adoptManagedHomeIdentities(): Promise<void> {
     const settings = this.dependencies.store.getSettings()
     let changed = false
-    const accounts = settings.codexManagedAccounts.map((account) => {
-      // WSL homes are read over UNC, which can block when the distro is stopped.
-      if (account.managedHomeRuntime === 'wsl' || parseWslUncPath(account.managedHomePath)) {
-        return account
-      }
-      let identity: ResolvedCodexIdentity
-      try {
-        identity = this.dependencies.readIdentityFromHostHome(account.managedHomePath, account.id)
-      } catch {
-        return account
-      }
-      if (!identity.email || !codexAuthIdentityContradictsAccount(identity, account)) {
-        return account
-      }
-      console.warn(
-        '[codex-accounts] Managed home holds a different Codex login; updating its label'
+    const accounts = await Promise.all(
+      settings.codexManagedAccounts.map(async (account) => {
+        // WSL homes are read over UNC, which can block when the distro is stopped.
+        if (account.managedHomeRuntime === 'wsl' || parseWslUncPath(account.managedHomePath)) {
+          return account
+        }
+        let identity: ResolvedCodexIdentity
+        try {
+          identity = await this.dependencies.readIdentityFromHostHome(
+            account.managedHomePath,
+            account.id
+          )
+        } catch {
+          return account
+        }
+        if (!identity.email || !codexAuthIdentityContradictsAccount(identity, account)) {
+          return account
+        }
+        console.warn(
+          '[codex-accounts] Managed home holds a different Codex login; updating its label'
+        )
+        changed = true
+        return {
+          ...account,
+          email: identity.email,
+          providerAccountId: identity.providerAccountId,
+          workspaceLabel: identity.workspaceLabel,
+          workspaceAccountId: identity.workspaceAccountId,
+          updatedAt: Date.now()
+        }
+      })
+    )
+    // Another account mutation may have committed while the keyring was answering.
+    if (
+      changed &&
+      isDeepStrictEqual(
+        settings.codexManagedAccounts,
+        this.dependencies.store.getSettings().codexManagedAccounts
       )
-      changed = true
-      return {
-        ...account,
-        email: identity.email,
-        providerAccountId: identity.providerAccountId,
-        workspaceLabel: identity.workspaceLabel,
-        workspaceAccountId: identity.workspaceAccountId,
-        updatedAt: Date.now()
-      }
-    })
-    if (changed) {
+    ) {
       this.saveSettings({ codexManagedAccounts: accounts })
     }
   }

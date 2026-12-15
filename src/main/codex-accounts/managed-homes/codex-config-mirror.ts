@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { codexCredentialStore } from '../credentials/codex-home-auth'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { createIntegrationStateFileCache } from '../../credentials/integration-state-file-cache'
 import {
@@ -81,6 +82,14 @@ export class CodexConfigMirror {
       await this.syncIntoManagedHome(managedHomePath, canonicalConfig, expectedAccountId)
     } catch (error) {
       console.warn('[codex-accounts] Failed to seed managed config:', error)
+    }
+    // A failed config copy must not let a Linux login silently use the CLI's file default.
+    if (
+      process.platform === 'linux' &&
+      (await codexCredentialStore(join(homedir(), '.codex'))) === 'keyring' &&
+      (await codexCredentialStore(managedHomePath)) !== 'keyring'
+    ) {
+      throw new Error('Could not configure the Linux keyring for the managed Codex login.')
     }
   }
 

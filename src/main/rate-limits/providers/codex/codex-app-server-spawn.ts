@@ -1,4 +1,5 @@
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { codexCredentialStore } from '../../../codex-accounts/credentials/codex-home-auth'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { quotePosixShell } from '../../../../shared/shell/launch/shell-argument-quoting'
 import {
@@ -136,10 +137,13 @@ export async function runCodexAppServerProbe<T>(
   }) => Promise<T>
 ): Promise<T> {
   const codexHomePath = options.codexHomePath
-  // Managed/mirror homes own auth.json; force file store so macOS system Keychain never shadows them (#59150).
-  const codexArgs = isManagedHostCodexHome(codexHomePath)
-    ? ['-c', 'cli_auth_credentials_store=file', ...CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS]
-    : [...CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS]
+  // Keep the macOS Keychain guard (#59150), but honor each Linux home's configured store.
+  const codexArgs =
+    codexHomePath &&
+    isManagedHostCodexHome(codexHomePath) &&
+    (await codexCredentialStore(codexHomePath)) === 'file'
+      ? ['-c', 'cli_auth_credentials_store=file', ...CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS]
+      : [...CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS]
   const wslCodex = codexHomePath ? buildWslCodexCommand(codexHomePath, codexArgs) : null
   const codexCommand = wslCodex ? 'codex' : await resolveCodexCommandAsync()
   const env = withCliRuntimeOnPath(
