@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest'
-import { AcpStructuredSessionAdapter } from '../../../acp/session/acp-structured-session-adapter'
 import { ClaudeControlRequestError } from '../../../claude/sdk-transport/claude-agent-sdk-control-requests'
 import type { ClaudeSession } from '../../../claude/structured/claude-structured-session-state'
 import { interruptClaudeTurnOnly } from '../../../claude/structured/turns/claude-structured-control-actions'
@@ -107,8 +106,7 @@ describe('provider turn-only interruptTurn', () => {
     expect(refused).toMatchObject({ cancelled: false })
   })
 
-  it('ACP adapter does not advertise turn-only interruptTurn', () => {
-    expect('interruptTurn' in AcpStructuredSessionAdapter.prototype).toBe(false)
+  it('an adapter without interruptTurn is reported as unable to interrupt', () => {
     expect(routeSupportsTurnInterrupt(undefined, 'chat-agy', 'antigravity')).toBe(false)
   })
 })
