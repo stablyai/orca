@@ -9,6 +9,7 @@ describe('themeComposerPaint', () => {
       properties: {},
       smoothCaret: false,
       focusEdge: false,
+      runningEdge: false,
       pulse: false
     })
   })
@@ -27,6 +28,7 @@ describe('themeComposerPaint', () => {
       },
       smoothCaret: true,
       focusEdge: true,
+      runningEdge: true,
       pulse: true
     })
     expect(
@@ -51,9 +53,18 @@ describe('themeComposerPaint', () => {
       focusEdge: { whileRunning: 'pulse' as const }
     }
     const reduced = themeComposerPaint(composer, { reduceMotion: true, windowActive: true })
-    expect([reduced.smoothCaret, reduced.pulse, reduced.focusEdge]).toEqual([false, false, true])
+    expect([reduced.smoothCaret, reduced.pulse, reduced.focusEdge, reduced.runningEdge]).toEqual([
+      false,
+      false,
+      true,
+      true
+    ])
     expect(reduced.properties).not.toHaveProperty('--orca-composer-caret-width')
     const inactive = themeComposerPaint(composer, { reduceMotion: false, windowActive: false })
-    expect([inactive.smoothCaret, inactive.pulse]).toEqual([true, false])
+    expect([inactive.smoothCaret, inactive.pulse, inactive.runningEdge]).toEqual([
+      true,
+      false,
+      true
+    ])
   })
 })

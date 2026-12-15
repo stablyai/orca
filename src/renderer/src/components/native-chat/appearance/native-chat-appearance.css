@@ -360,7 +360,7 @@
 }
 
 :root[data-theme-composer-focus-edge] .native-chat-composer-card:focus-within,
-:root[data-theme-composer-pulse] .native-chat-composer-card[data-agent-running] {
+:root[data-theme-composer-running-edge] .native-chat-composer-card[data-agent-running] {
   border-color: var(--orca-composer-focus-edge-color);
   box-shadow: 0 0 12px
     color-mix(

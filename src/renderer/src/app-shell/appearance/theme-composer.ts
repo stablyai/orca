@@ -16,11 +16,13 @@ export type ThemeComposerPaint = {
   properties: Partial<Record<ComposerProperty, string>>
   smoothCaret: boolean
   focusEdge: boolean
+  runningEdge: boolean
   pulse: boolean
 }
 
 /** The CSS custom properties and switches native-chat-appearance.css reads for a theme's `composer`; none when absent.
- *  Motion (smooth caret, pulse) is off under reduced motion; the pulse also holds while the window is inactive. */
+ *  Motion (smooth caret, pulse) is off under reduced motion; the pulse also holds while the window is
+ *  inactive. The running edge itself stays whenever the theme asks for it. */
 export function themeComposerPaint(
   composer: PluginThemeComposer | undefined,
   motion: { reduceMotion: boolean; windowActive: boolean }
@@ -43,6 +45,7 @@ export function themeComposerPaint(
     properties,
     smoothCaret: caret?.style === 'smooth' && !motion.reduceMotion,
     focusEdge: edge !== undefined,
+    runningEdge: edge?.whileRunning === 'pulse',
     pulse: edge?.whileRunning === 'pulse' && !motion.reduceMotion && motion.windowActive
   }
 }
@@ -62,5 +65,6 @@ export function applyThemeComposer(
   }
   root.toggleAttribute('data-theme-composer-smooth-caret', paint.smoothCaret)
   root.toggleAttribute('data-theme-composer-focus-edge', paint.focusEdge)
+  root.toggleAttribute('data-theme-composer-running-edge', paint.runningEdge)
   root.toggleAttribute('data-theme-composer-pulse', paint.pulse)
 }

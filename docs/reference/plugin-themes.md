@@ -183,8 +183,8 @@ An app theme may style the caret and edge of the agent chat composer (Orca 1.4.3
   focus, with a soft halo of strength `glow` (0 to 1, default 0). Omit it to keep the built-in
   edge.
 - `focusEdge.whileRunning` is `none` (default) or `pulse`: the edge shows and breathes while an
-  agent turn runs, even when the composer is not focused. The pulse stops while the window is not
-  focused and when the system asks to reduce motion.
+  agent turn runs, even when the composer is not focused. The pulse stops, and the edge stays,
+  while the window is not focused and when the system asks to reduce motion.
 - Colors are one fixed color, as in `tokens`; `var()` is refused.
 - An installed theme with a value this release does not know keeps the rest; that value reads as
   its default. Earlier releases ignore the field (`validate:plugin` on them reports it).

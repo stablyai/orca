@@ -60,7 +60,7 @@ const createFocusEdgeFields = () => ({
     .optional()
     .meta(
       pluginFieldDoc(
-        '`pulse` makes the edge breathe while an agent turn runs, focused or not. It stops while the window is not focused and when the system asks to reduce motion. Defaults to `none`.',
+        '`pulse` shows the edge and makes it breathe while an agent turn runs, focused or not. The breathing stops, and the edge stays, while the window is not focused and when the system asks to reduce motion. Defaults to `none`.',
         SINCE
       )
     )
