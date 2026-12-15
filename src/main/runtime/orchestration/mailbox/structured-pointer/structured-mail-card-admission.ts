@@ -171,7 +171,8 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
           senderSnapshot,
           cache
         )
-        if (step === 'park') {
+        // A probe's card that no longer fits sends only its first piece this wave.
+        if (step === 'park' || one.probe) {
           return step
         }
       }

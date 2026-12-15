@@ -45,8 +45,8 @@ export class StructuredMailStartRetry {
       this.armTimer(row.mailbox_handle, state.deadline, now)
       return false
     }
+    // A spent budget holds nothing: new mail goes, as a natural probe, and its acceptance recovers the rest.
     if (state.attempts >= this.delays.length) {
-      state.mode = 'rejected'
       return false
     }
     state.deadline = now + this.delays[state.attempts]!
@@ -139,7 +139,7 @@ export class StructuredMailStartRetry {
     state.attempts = 0
   }
 
-  /** Whether this owner's mail waits for its chat to recover instead of sending. */
+  /** Whether this owner's mail waits instead of sending: a final failure, or a transient budget pending. */
   held(mailboxHandle: string, sessionId: string): boolean {
     const state = this.states.get(mailboxHandle)
     return state?.sessionId === sessionId && (state.mode === 'rejected' || state.mode === 'final')
@@ -173,8 +173,11 @@ export class StructuredMailStartRetry {
 
   /** The chat's agent is running again: its final failures are probed again. */
   releaseFinal(sessionId: string, agentReady = false): void {
+    if (!agentReady) {
+      return
+    }
     for (const state of this.states.values()) {
-      if (agentReady && state.sessionId === sessionId && state.mode === 'final') {
+      if (state.sessionId === sessionId && state.mode === 'final') {
         state.mode = null
         state.released = new Set([...(state.released ?? []), ...(state.finals ?? [])])
       }

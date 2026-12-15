@@ -775,7 +775,8 @@ describe('structured mail bounded start-failure retries', () => {
     await h.waitSettled()
     for (let second = 0; second < 1_200; second += 5) {
       await vi.advanceTimersByTimeAsync(5_000)
-      if (second % 50 === 0) {
+      // Mail arriving while the budget is pending waits behind it.
+      if (second % 50 === 0 && second < 950) {
         h.post('more mail')
         h.delivery.onJournalActivity(SESSION_A)
       }
@@ -786,7 +787,14 @@ describe('structured mail bounded start-failure retries', () => {
       at: h.sends.map(({ at }) => (at - started) / 1_000),
       commits: h.commits() - seeded,
       timers: vi.getTimerCount()
-    }).toEqual({ at: [0, 10, 40, 130, 400, 1_000], commits: 12, timers: 0 })
+      // Six waves; once the budget is spent the mail that waited behind it goes once.
+    }).toEqual({ at: [0, 10, 40, 130, 400, 1_000, 1_000], commits: 14, timers: 0 })
+
+    // A spent budget holds nothing: the next arrival goes once, and a failure arms no timer.
+    h.post('after the budget')
+    h.delivery.deliverForHandle(h.mailbox)
+    await h.waitSettled()
+    expect({ sends: h.sends.length, timers: vi.getTimerCount() }).toEqual({ sends: 8, timers: 0 })
   })
 
   it('probes earlier rejected cards oldest first, one card per wave, stops at a final answer and drains when the agent runs', async () => {

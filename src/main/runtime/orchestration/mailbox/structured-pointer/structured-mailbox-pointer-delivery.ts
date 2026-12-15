@@ -137,8 +137,9 @@ export class OrchestrationStructuredMailboxPointerDelivery<
   statusChanged(sessionId: string, status: string | null): boolean {
     const fence = this.deps.host.currentFence(sessionId)
     // Only an agent that actually came up again releases a start that could not succeed.
-    this.startRetry.releaseFinal(sessionId, this.deps.host.agentReady?.(sessionId))
-    return this.settledState.statusChanged(sessionId, status, fence)
+    const changed = this.settledState.statusChanged(sessionId, status, fence)
+    this.startRetry.releaseFinal(sessionId, changed && this.deps.host.agentReady?.(sessionId))
+    return changed
   }
 
   /** Prune only this recorded session; settlement removes resolver identity and transient nulls also affect siblings. */

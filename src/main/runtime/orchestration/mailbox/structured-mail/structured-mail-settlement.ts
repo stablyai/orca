@@ -117,16 +117,17 @@ export async function settleStructuredMailSends(input: {
           ? 'released'
           : 'final'
       : undefined
-  const rejections = [...cards].flatMap(([key, rows]) => {
+  const rejections = new Map<StructuredMailSendRow, ReturnType<typeof unsettledRejection>>()
+  for (const [key, rows] of cards) {
     const state = observed.get(key)?.state
-    return state ? rows.map((row) => ({ row, kind: unsettledRejection(row, state) })) : []
-  })
+    rows.forEach((row) => rejections.set(row, state && unsettledRejection(row, state)))
+  }
   const held =
     input.retryRejected?.final?.(
-      rejections.flatMap(({ row, kind }) => (kind === 'final' ? [row] : []))
+      [...rejections].flatMap(([row, kind]) => (kind === 'final' ? [row] : []))
     ) === true
   // A released failure probes now, ahead of any transient wave.
-  const releasing = rejections.some(({ kind }) => kind === 'released')
+  const releasing = [...rejections.values()].includes('released')
   for (const [key, rows] of cards) {
     const observation = observed.get(key)
     if (!rows[0] || !observation) {
@@ -134,7 +135,7 @@ export async function settleStructuredMailSends(input: {
     }
     for (const row of rows) {
       const owed = () => owedOf(row)
-      const rejection = unsettledRejection(row, observation.state)
+      const rejection = rejections.get(row)
       const isRetryableOwed = rejection === 'transient'
       // A final failure blocks older transient rows too: none is due while it holds.
       const retryDue =
