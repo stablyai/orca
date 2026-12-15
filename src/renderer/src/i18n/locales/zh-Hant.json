@@ -24465,14 +24465,14 @@
         "recover": "檢查建立結果"
       },
       "usage": {
-        "description": "顯示此聊天所用 Codex 帳戶的用量",
-        "loading": "正在載入 Codex 用量…",
-        "failed": "無法載入 Codex 用量。請再試一次。",
+        "description": "顯示此聊天的帳戶和用量",
+        "loading": "正在載入 {{provider}} 用量…",
+        "failed": "無法載入 {{provider}} 用量。",
         "codexVersion": "此版本的 Codex 不會回報用量。請更新 Codex。",
         "apiKeyAuth": "使用 API 金鑰時無法查看 Codex 用量。請使用 ChatGPT 帳戶登入 Codex 以查看用量。",
-        "title": "Codex 用量",
+        "title": "{{provider}} 用量",
         "account": "此聊天使用的帳戶",
-        "retry": "重試",
+        "retry": "再試一次",
         "resetFailed": "無法重設 Codex 上限。請再試一次。",
         "confirmReset": "這會為 {{account}} 使用一次 Codex 速率限制重設額度，並立即重設該帳戶目前的用量限額。",
         "sharedAccount": "目前共用的帳戶",
@@ -24481,7 +24481,14 @@
           "nothingToReset": "目前沒有需要重設的項目。",
           "noCredit": "此帳戶已沒有 Codex 重設額度。",
           "alreadyRedeemed": "該重設額度已被使用。"
-        }
+        },
+        "noQuota": "無法取得此帳戶的配額。",
+        "claudeAccount": "Claude 帳戶",
+        "googleAccount": "已儲存的 Google 帳戶",
+        "customAuth": "API 金鑰或自訂端點",
+        "geminiKey": "Gemini API 金鑰",
+        "signedOut": "未登入",
+        "unknown": "帳戶無法使用"
       },
       "cardKindHidden": {
         "description": "你可以隨時在此處變更",

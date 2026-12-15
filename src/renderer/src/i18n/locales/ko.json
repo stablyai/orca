@@ -23470,12 +23470,12 @@
         "recover": "생성 상태 확인"
       },
       "usage": {
-        "description": "이 채팅의 Codex 계정 사용량 표시",
-        "loading": "Codex 사용량을 불러오는 중…",
-        "failed": "Codex 사용량을 불러오지 못했습니다. 다시 시도하세요.",
+        "description": "이 채팅의 계정 및 사용량 보기",
+        "loading": "{{provider}} 사용량 불러오는 중…",
+        "failed": "{{provider}} 사용량을 불러올 수 없습니다.",
         "codexVersion": "이 Codex 버전은 사용량을 보고하지 않습니다. Codex를 업데이트하세요.",
         "apiKeyAuth": "API 키로는 Codex 사용량을 볼 수 없습니다. 사용량을 보려면 ChatGPT 계정으로 Codex에 로그인하세요.",
-        "title": "Codex 사용량",
+        "title": "{{provider}} 사용량",
         "account": "이 채팅이 사용하는 계정",
         "retry": "다시 시도",
         "resetFailed": "Codex 한도를 초기화하지 못했습니다. 다시 시도하세요.",
@@ -23486,7 +23486,14 @@
           "nothingToReset": "지금은 초기화할 항목이 없습니다.",
           "noCredit": "이 계정에 남은 Codex 초기화 크레딧이 없습니다.",
           "alreadyRedeemed": "해당 초기화 크레딧은 이미 사용되었습니다."
-        }
+        },
+        "noQuota": "이 계정의 할당량을 확인할 수 없습니다.",
+        "claudeAccount": "Claude 계정",
+        "googleAccount": "저장된 Google 계정",
+        "customAuth": "API 키 또는 사용자 지정 엔드포인트",
+        "geminiKey": "Gemini API 키",
+        "signedOut": "로그인하지 않음",
+        "unknown": "계정을 확인할 수 없음"
       },
       "cardKindHidden": {
         "description": "다음에서 언제든 변경할 수 있습니다:",
