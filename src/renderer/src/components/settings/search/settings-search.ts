@@ -263,10 +263,10 @@ export type SettingsSearchScoreOptions = {
 
 function scoreSettingsSearchWithQuery(
   query: SettingsSearchQueryState,
-  entries: SettingsSearchEntry | SettingsSearchEntry[],
+  entries: SettingsSearchEntry | readonly SettingsSearchEntry[],
   { firstEntryIsPane = true }: SettingsSearchScoreOptions = {}
 ): number {
-  const values = Array.isArray(entries) ? entries : [entries]
+  const values: readonly SettingsSearchEntry[] = Array.isArray(entries) ? entries : [entries]
   return values.reduce((score, entry, index) => {
     // The first entry is the pane title; rank it above setting titles.
     const titleScore = index === 0 && firstEntryIsPane ? PANE_TITLE_SCORE : ENTRY_TITLE_SCORE
@@ -276,7 +276,7 @@ function scoreSettingsSearchWithQuery(
 
 export function scoreSettingsSearch(
   query: string,
-  entries: SettingsSearchEntry | SettingsSearchEntry[],
+  entries: SettingsSearchEntry | readonly SettingsSearchEntry[],
   options: SettingsSearchScoreOptions = {}
 ): number {
   if (isSettingsSearchQueryTooLarge(query)) {
@@ -309,7 +309,7 @@ export function getSettingsSectionSearchEntries(section: {
 export function rankSettingsSearchItems<T>(
   query: string,
   items: readonly T[],
-  getEntries: (item: T) => SettingsSearchEntry | SettingsSearchEntry[],
+  getEntries: (item: T) => SettingsSearchEntry | readonly SettingsSearchEntry[],
   getScoreOptions?: (item: T) => SettingsSearchScoreOptions
 ): RankedSettingsSearchItem<T>[] {
   if (isSettingsSearchQueryTooLarge(query)) {
@@ -335,7 +335,7 @@ export function rankSettingsSearchItems<T>(
 
 export function matchesSettingsSearch(
   query: string,
-  entries: SettingsSearchEntry | SettingsSearchEntry[]
+  entries: SettingsSearchEntry | readonly SettingsSearchEntry[]
 ): boolean {
   return scoreSettingsSearch(query, entries) > SETTINGS_SEARCH_NO_MATCH_SCORE
 }

@@ -11,10 +11,7 @@ import {
   liveHandoverDeclineReason,
   logKeepingRunningDaemon
 } from './daemon-live-handover-gate'
-import {
-  releaseDaemonAdoptionLease,
-  takeDaemonAdoptionLeaseRelease
-} from './daemon-endpoint-adoption'
+import { releaseDaemonAdoptionLease } from './daemon-endpoint-adoption'
 import {
   abortExportedHandover,
   canHandOverWindowsSource,
@@ -33,25 +30,6 @@ export { liveHandoverDeclineReason }
 
 const HANDOVER_CONNECT_TIMEOUT_MS = 5_000
 const HANDOVER_RPC_TIMEOUT_MS = 15_000
-
-export function createSameProtocolHandoverAttempt(
-  params: Parameters<typeof trySameProtocolDaemonHandover>[0] & {
-    leaseHandle: (handle: DaemonProcessHandle) => Promise<DaemonProcessHandle>
-  }
-): () => Promise<DaemonProcessHandle | null> {
-  return async () => {
-    const handle = await trySameProtocolDaemonHandover(params)
-    if (!handle) {
-      return null
-    }
-    const releaseStagingLease = takeDaemonAdoptionLeaseRelease(handle)
-    try {
-      return await params.leaseHandle(handle)
-    } finally {
-      releaseStagingLease?.()
-    }
-  }
-}
 
 export type StagedDaemonLaunchFn = (
   stagingSocketPath: string,
@@ -305,7 +283,13 @@ export async function tryCrossProtocolDaemonHandover(params: {
     return true
   } catch (error) {
     await abortExportedHandover(legacyClient, exportedBundlePath, keepExportedBundle)
-    trackHandover('fallback_node', classifyHandoverFailureDetail(error, stage))
+    const detail = classifyHandoverFailureDetail(error, stage)
+    // Pre-claim private_host_active from older targets lacking canImportHandover (or a TOCTOU race) is an expected decline.
+    if (stage === 'import' && !keepExportedBundle && detail === 'private_host_active') {
+      logKeepingRunningDaemon(describeHandoverDeclineReason('private_host_active'))
+      return false
+    }
+    trackHandover('fallback_node', detail)
     console.warn(
       `[daemon] Cross-protocol live handover v${params.legacy.protocolVersion} -> v${params.current.protocolVersion} skipped:`,
       error

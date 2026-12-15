@@ -6,9 +6,11 @@ import {
   parseCliVersion
 } from '../../shared/app-lifecycle/identity/app-version'
 import { parseCodexCliVersion } from '../../shared/agent-launch/startup/codex-cli-installation'
+import { isCodexDesktopAppBinaryPath } from '../../shared/shell/command-resolution/codex-app-launcher'
 import { agentSessionInstallCommand } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { isUnifiedCursorVersion } from '../acp/launch/acp-minimum-versions'
 import type { AgentCliReleaseSource } from './agent-cli-latest-release'
+import { SILENT_DOWNLOAD_UPDATER_MAX_MS, UPDATER_MAX_MS } from './agent-cli-updater-process'
 
 /** Runs `args` on the found CLI, or names a command the user runs themselves; a bare http(s) URL as `command` names a page to open. */
 export type AgentCliUpdatePlan =
@@ -19,6 +21,8 @@ type AgentCliUpdateDefinition = {
   parseVersion?: typeof parseCliVersion
   /** Its launcher runs a newer copy from elsewhere, so an unchanged file doesn't mean an unchanged version. */
   updatesOutsideLauncher?: true
+  /** Its own updater downloads without printing progress, so going quiet doesn't mean it waits on a prompt. */
+  silentDownload?: true
   latest: (
     installed: string,
     realPath: string,
@@ -84,7 +88,7 @@ function manualCodexUpdateCommand(realPath: string): string {
   )
 }
 
-export function isNpmInstall(realPath: string): boolean {
+function isNpmInstall(realPath: string): boolean {
   return /[/\\]node_modules[/\\]/.test(realPath)
 }
 
@@ -108,12 +112,15 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
   },
   codex: {
     parseVersion: parseCodexCliVersion,
+    silentDownload: true,
     // Codex's npm, Homebrew and standalone builds all publish from this release.
     latest: () => ({ kind: 'github', repo: 'openai/codex', tagPrefix: 'rust-v' }),
     plan: (installed, realPath) =>
-      compareAppVersions(installed, CODEX_UPDATE_COMMAND_SINCE) >= 0
-        ? { runnable: true, args: ['update'] }
-        : { runnable: false, command: manualCodexUpdateCommand(realPath) }
+      isCodexDesktopAppBinaryPath(realPath)
+        ? { runnable: false, command: 'https://chatgpt.com/codex' }
+        : compareAppVersions(installed, CODEX_UPDATE_COMMAND_SINCE) >= 0
+          ? { runnable: true, args: ['update'] }
+          : { runnable: false, command: manualCodexUpdateCommand(realPath) }
   },
   // Stock `grok update` follows npm's latest tag; unified agent-host installs (and Windows copies
   // whose config selects a unified channel) follow the unified feed.
@@ -170,7 +177,15 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
   hermes: {
     updatesOutsideLauncher: true,
     latest: () => ({ kind: 'github', repo: 'NousResearch/hermes-agent', tagPrefix: 'v' }),
-    plan: () => ({ runnable: false, command: 'hermes update' })
+    // Hermes dropped Homebrew and its formula no longer updates, so a keg moves to Hermes' installer.
+    plan: (_installed, realPath) => ({
+      runnable: false,
+      command:
+        homebrewOwner(realPath)?.keg === 'hermes-agent'
+          ? (agentSessionInstallCommand('hermes', process.platform) ??
+            'https://hermes-agent.nousresearch.com/docs/getting-started/installation')
+          : 'hermes update'
+    })
   },
   // `goose update` replaces its own binary with the stable release's.
   goose: {
@@ -182,9 +197,18 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
     latest: () => npm('@augmentcode/auggie'),
     plan: () => ({ runnable: false, command: 'npm install -g @augmentcode/auggie@latest' })
   },
-  // Both upgrade the way they were installed, as OpenCode 1.x does.
+  // `kilo` upgrades the way it was installed, as OpenCode 1.x does.
   kilo: { latest: () => npm('@kilocode/cli'), plan: selfUpdate('upgrade') },
-  'mimo-code': { latest: () => npm('@mimo-ai/cli'), plan: selfUpdate('upgrade') },
+  // `mimo upgrade` doesn't recognize a Homebrew install and waits on an "Install anyways?" prompt
+  // without a terminal.
+  'mimo-code': {
+    latest: () => npm('@mimo-ai/cli'),
+    plan: (_installed, realPath) =>
+      packageManagerPlan(homebrewUpgradeCommand('mimo-code', realPath)) ?? {
+        runnable: true,
+        args: ['upgrade']
+      }
+  },
   // On an npm build `qwen update` prints the command to run, which the failed update shows.
   // The standalone launcher runs the newest copy in its own folder.
   'qwen-code': {
@@ -209,7 +233,11 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
   // `codebuddy update` follows how it was installed (npm, Homebrew or its native installer).
   codebuddy: { latest: () => npm('@tencent-ai/codebuddy-code'), plan: selfUpdate('update') },
   // `agy update` installs the build Google's manifest names, as its own background updater does.
-  antigravity: { latest: () => ({ kind: 'agy' }), plan: selfUpdate('update') },
+  antigravity: {
+    silentDownload: true,
+    latest: () => ({ kind: 'agy' }),
+    plan: selfUpdate('update')
+  },
   // Official `dsh` ships via npm or bundled inside the DeepSeek Harness Desktop app.
   dsh: {
     latest: () => npm('@deepseek-ai/dsh'),
@@ -229,4 +257,17 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
 
 export function agentCliUpdateDefinition(agent: AgentCliUpdateAgent): AgentCliUpdateDefinition {
   return AGENT_CLI_UPDATE_DEFINITIONS[agent]
+}
+
+export function agentCliUpdaterLimits(
+  agent: AgentCliUpdateAgent,
+  realPath: string
+): { idleStop: boolean; timeoutMs: number } {
+  const { silentDownload } = AGENT_CLI_UPDATE_DEFINITIONS[agent]
+  // npm prints nothing while it downloads, and its install can outlast the idle stop; killing it
+  // mid-install leaves the CLI it replaced without the binary it needs.
+  return {
+    idleStop: !silentDownload && !isNpmInstall(realPath),
+    timeoutMs: silentDownload ? SILENT_DOWNLOAD_UPDATER_MAX_MS : UPDATER_MAX_MS
+  }
 }

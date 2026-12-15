@@ -744,6 +744,7 @@
       "noEffortLevels": "沒有可用的推理強度選項",
       "toggleOption": "切換{{value0}}",
       "ultra": "極致",
+      "persistent": "持續",
       "xhigh": "極高",
       "xhighShort": "極高"
     },
@@ -1561,6 +1562,23 @@
       "loadEarlierFailed": "無法載入較早的訊息",
       "tryAgain": "重試",
       "loadingEarlier": "正在載入較早的訊息"
+    },
+    "approval": {
+      "title": "允許 {{value0}}？",
+      "allow": "允許",
+      "deny": "拒絕",
+      "allowForSession": "在此工作階段中允許",
+      "stop": "停止",
+      "yes": "是",
+      "no": "否",
+      "approvePlan": "核准計畫",
+      "keepPlanning": "繼續規劃",
+      "planReviewTitle": "審查建議的計畫",
+      "applyFileChangesTitle": "要套用檔案變更嗎？",
+      "writeAccess": "寫入權限：{{value0}}",
+      "runCommandTitle": "要執行命令嗎？",
+      "approveActionTitle": "要核准此動作嗎？",
+      "allowToolCallTitle": "要允許此工具呼叫嗎？"
     }
   },
   "common": {
@@ -3009,7 +3027,15 @@
       "serverUpdatedTo": "{{server}} 已更新至 {{version}}",
       "updateComputerFirst": "請先更新 {{computer}}",
       "terminals_one": "{{count}} 個終端機",
-      "updateInstructions": "更新說明："
+      "updateInstructions": "更新說明：",
+      "failure": {
+        "restartToInstallFailedMac": "無法重新啟動以安裝更新。請結束並重新開啟 Orca，然後再試一次。",
+        "installerStartFailed": "無法啟動更新安裝程式。Orca 會保持開啟。",
+        "runningInstancesCheckFailed": "無法檢查是否有其他正在執行的 Orca 執行個體。Orca 會保持開啟，請再試一次。如果檢查一直失敗，請關閉其他 Orca 執行個體和在背景執行的 orca serve 伺服器，然後結束 Orca，讓更新在結束時安裝。完成後再重新開啟 Orca。",
+        "serveRestartPrepareFailed": "無法準備由監管程式重新啟動伺服器。Orca 會繼續執行。",
+        "serveNotSupervised": "這個 orca serve 行程不是由可處理更新的監管程式啟動的。請讓它繼續執行，並透過它的服務管理員更新 Orca。",
+        "serveUpdateIncomplete": "伺服器更新未完成：{{reason}}"
+      }
     },
     "updateNotice": {
       "toast": "{{host}} 需要較新版本的 Orca",
@@ -4487,12 +4513,16 @@
       "waitForTurn": "請等待代理程式完成回覆，或將其停止。",
       "waitMoment": "請稍候。",
       "pickDropsApprovals": "該代理程式無法在執行前詢問，而此聊天會請求核准，因此聊天會維持使用原本的代理程式。",
-      "pickUnavailable": "執行此聊天的電腦無法使用所選的代理程式，因此會維持使用目前的代理程式。請在該電腦安裝該代理程式或選擇其他代理程式。"
+      "pickUnavailable": "執行此聊天的電腦無法使用所選的代理程式，因此會維持使用目前的代理程式。請在該電腦安裝該代理程式或選擇其他代理程式。",
+      "workerTaskOpen": "此對話仍有未完成的工作任務。",
+      "waitForWorkerTask": "請在該任務結束後再試一次。"
     },
     "workerAutoClose": {
+      "badge": "工作者",
+      "badgeTooltip": "編排工作者",
       "keepOpen": "保持開啟",
-      "running": "完成後 2 分鐘關閉",
-      "finished": "{{countdown}} 後關閉"
+      "running": "完成後2分鐘關閉",
+      "finished": "{{countdown}}後關閉"
     },
     "terminalLayoutSheet": {
       "title": "終端機版面配置",
@@ -5406,7 +5436,10 @@
       "sourceControlCustomCommandEmpty": "自訂命令為空白。請在「設定 -> Git -> 原始碼控制 AI」中新增。",
       "stagedChangesReadFailed": "無法讀取已暫存的變更。",
       "timedOut": "產生作業在 {{seconds}} 秒後逾時。",
-      "windowsBatchUnsafeArguments": "{{label}} 透過 Windows 批次指令碼執行，該指令碼無法將多行提示詞作為引數接收。請在「設定」中指定代理程式的執行檔，或使用不含 {prompt} 的自訂命令，讓 Orca 透過 stdin 傳送提示詞。"
+      "windowsBatchUnsafeArguments": "{{label}} 透過 Windows 批次指令碼執行，該指令碼無法將多行提示詞作為引數接收。請在「設定」中指定代理程式的執行檔，或使用不含 {prompt} 的自訂命令，讓 Orca 透過 stdin 傳送提示詞。",
+      "agentAccountPrepareFailed": "無法準備所選代理程式帳戶來產生提交訊息。",
+      "branchNameEmptyAfterSanitization": "產生的分支名稱在清理後為空白。",
+      "dictationReturnedNoText": "{{agent}} 未傳回任何文字。"
     },
     "useMobileCommitFailureRecovery": {
       "launchFailed": "無法啟動代理程式"
@@ -5515,6 +5548,10 @@
       "connectionChanged": "Orca 伺服器連線已變更。請重試。",
       "targetCheckTimedOut": "確認執行中的 Orca 伺服器時逾時。",
       "desktopUpdateRequired": "請更新電腦版 Orca，才能編輯此項目或載入其存放庫選項。"
+    },
+    "createReviewFailure": {
+      "baseAndTitleRequired": "必須提供基底分支和標題。",
+      "withDetail": "建立 {{shortLabel}} 失敗：{{detail}}"
     }
   },
   "tasks": {
@@ -5549,7 +5586,11 @@
       "backToFilter": "返回篩選",
       "which": "範圍",
       "show": "顯示",
-      "whichAfterSearch": "範圍（清除搜尋後即可變更）"
+      "whichAfterSearch": "範圍（清除搜尋後即可變更）",
+      "gitlabInbox": "收件匣來源",
+      "gitlabInboxDefault": "預設簽出",
+      "gitlabInboxScope": "所選帳戶的所有待辦事項",
+      "gitlabInboxUnavailable": "無法使用"
     },
     "itemComments": {
       "noComments": "尚無留言",
@@ -6137,7 +6178,8 @@
       "loadLinearContextFailed": "載入 Linear 資訊失敗",
       "loadMoreGitHubTasksFailed": "載入更多 GitHub 任務失敗",
       "loadTasksFailed": "載入任務失敗",
-      "updateIssueSourceFailed": "更新議題來源失敗"
+      "updateIssueSourceFailed": "更新議題來源失敗",
+      "gitlabInboxSourceUnavailable": "所選的收件匣來源無法使用。"
     },
     "projectBoard": {
       "addProjectFailed": "新增專案失敗。",
@@ -6532,6 +6574,7 @@
       "copyRunId": "複製執行 ID",
       "copyFailed": "無法複製",
       "searchRuns": "搜尋執行記錄",
+      "searchAutomations": "搜尋自動化",
       "filter": "篩選",
       "filterActive": "篩選，已套用 {{count}} 項",
       "reset": "重設",
@@ -6598,7 +6641,19 @@
       "newWorkspaceDidNotStart": "新工作區及其代理程式未在 {{seconds}} 秒內啟動。",
       "chatDidNotTakeRun": "代理程式的聊天未在 {{seconds}} 秒內接收此執行。",
       "terminalDidNotStart": "代理程式的終端機未在 {{seconds}} 秒內啟動。",
-      "runCancelled": "在 Orca 確認其完成之前已取消。"
+      "runCancelled": "在 Orca 確認其完成之前已取消。",
+      "agentDidNotReceiveQueuedPrompt": "{{agent}} 未收到這則排入佇列的提示詞。請先開啟聊天，再重新執行。",
+      "agentCouldNotConfirmPromptOpenChatRunningItAgain": "{{agent}} 無法確認此次執行的提示詞。請先開啟聊天，再重新執行。",
+      "agentCouldNotConfirmPromptOpenChat": "{{agent}} 無法確認此次執行的提示詞。請先開啟聊天，再重新執行。",
+      "agentCouldNotConfirmPromptOpenRun": "{{agent}} 無法確認此次執行的提示詞。請先開啟此次執行，再重試。",
+      "agentInterruptedOpenChat": "{{agent}} 已中斷。請開啟聊天，或重新執行自動化。",
+      "agentDidNotComplete": "{{agent}} 未完成此次執行。請開啟聊天後重試。",
+      "agentDidNotStartSlept": "{{agent}} 未啟動（電腦可能已進入睡眠，或啟動逾時），因此從未收到此次執行的提示詞。請重新執行自動化。",
+      "agentResultNotRecorded": "Orca 在記錄此次執行的結果前已重新啟動。請開啟 {{agent}} 的聊天，查看執行結果。",
+      "agentCommandMissing": "自動化代理程式未啟動；此主機無法執行其命令（{{missingCommandLine}}）。",
+      "agentNoResultWithin6h": "{{agent}} 未在 6 小時內回報結果。請先開啟聊天，再重新執行。",
+      "agentUnconfirmedAfterRestart": "Orca 重新啟動後，{{agent}} 無法確認此次執行。請先開啟其工作區，再重新執行。",
+      "agentStoppedReporting": "{{agent}} 已停止回報此次執行的結果。請先開啟聊天，再重新執行。"
     },
     "botTarget": {
       "fieldLabel": "機器人或專案",
@@ -6867,7 +6922,45 @@
           "tokenRefreshFailed": "權杖更新失敗",
           "quotaFetchFailed": "無法取得配額（{{status}}）",
           "geminiProjectIdLoadFailed": "無法載入 Gemini 專案 ID（HTTP {{status}}）",
-          "geminiProjectIdMissingInResponse": "在 API 回應中找不到 Gemini 專案 ID"
+          "geminiProjectIdMissingInResponse": "在 API 回應中找不到 Gemini 專案 ID",
+          "codexTemporarilyRateLimited": "查詢 Codex 用量的頻率暫時受到限制。",
+          "copilotNoLocalSignIn": "這台電腦上找不到 GitHub Copilot CLI 的登入資訊：請在終端機中執行 `copilot login`。",
+          "copilotNoWslSignIn": "在 WSL（{{distro}}）中找不到 GitHub Copilot CLI 的登入資訊：請在該環境中執行 `copilot login`。",
+          "copilotUnexpectedUsageResponse": "GitHub Copilot 用量 API 傳回了非預期的回應。",
+          "copilotCreditsNotReadYet": "已找到 Copilot CLI 登入資訊，但目前還無法讀取 AI 額度。請執行任一 Copilot CLI 指令，或使用 `gh auth login` 登入同一個帳戶。",
+          "grokRefreshCancelled": "已取消重新整理 Grok 用量。",
+          "grokCapabilityCheckFailed": "Grok CLI 功能檢查失敗",
+          "grokUsageTimedOut": "Grok 用量請求逾時",
+          "grokUsageUnparseable": "無法解析 Grok 用量回應",
+          "museApiKeySignIn": "無法取得 Muse 用量。Muse 是以 API 金鑰登入，而不是訂閱方案。",
+          "museNoAllowance": "無法取得 Muse 用量。這個帳戶沒有 Muse 訂閱額度。",
+          "museAllowanceNotReported": "無法取得 Muse 用量。Muse 未回報訂閱額度。",
+          "opencodeGoFailedStatus": "OpenCode Go 用量請求失敗（{{status}}）",
+          "opencodeGoFailedNetwork": "OpenCode Go 用量請求失敗（網路錯誤）",
+          "opencodeGoFailedErrorName": "OpenCode Go 用量請求失敗（{{errorName}}）",
+          "opencodeGoUnparseable": "無法解析 OpenCode Go 用量回應",
+          "opencodeGoNoSubscription": "這個 OpenCode 帳戶沒有 OpenCode Go 訂閱。請在 opencode.ai 訂閱，即可查看 Go 用量。",
+          "opencodeConsoleSignInRejected": "OpenCode Console 拒絕了已儲存的登入資訊。請開啟 OpenCode 並執行 /connect，或在「設定」中新增 OpenCode Go 金鑰。",
+          "opencodeGoApiKeyRejected": "OpenCode Go API 金鑰遭到拒絕。請在 OpenCode 中執行 /connect，或在「設定」中更換金鑰。",
+          "opencodeGoCancelled": "已取消 OpenCode Go 用量請求",
+          "opencodeGoNoCredentials": "尚未設定 OpenCode Go API 金鑰或工作階段 Cookie",
+          "opencodeCredentialDatabaseUnreadable": "無法讀取 OpenCode 的憑證資料庫，因此未使用 OPENCODE_API_KEY；它可能是 Zen 金鑰。請在「設定」中新增你的 OpenCode Go 金鑰，或再試一次。",
+          "antigravityRateLimited": "目前無法取得 Antigravity 用量。Antigravity API 正在限制這個帳戶的請求頻率。",
+          "antigravityNotEntitled": "無法取得 Antigravity 用量。這個帳戶已登入，但沒有使用 Antigravity 配額的資格。",
+          "antigravityServerError": "目前無法取得 Antigravity 用量。Antigravity API 傳回了伺服器錯誤。",
+          "antigravityUsageCommandUnsupported": "無法取得 Antigravity 用量。這個版本的 Antigravity CLI 會把 `/usage` 當成提示詞而不是指令，因此 Orca 已停止查詢，以免耗用配額。請更新 `agy` 並重新啟動 Orca。",
+          "antigravityCliStartFailed": "無法取得 Antigravity 用量。無法啟動 Antigravity CLI：{{error}}。",
+          "antigravityUnsupportedSystemProxy": "無法取得 Antigravity 用量。作業系統的代理伺服器使用了 `agy` 不支援的通訊協定（SOCKS4/QUIC）。請在「設定 → 進階 → 網路」中設定 HTTP、HTTPS 或 SOCKS5 代理伺服器。",
+          "antigravityConflictingSystemProxy": "無法取得 Antigravity 用量。作業系統的 PAC 代理設定讓 Antigravity 的配額端點與 OAuth 端點走不同的代理伺服器，而 `agy` 無法同時表示這兩者。請在「設定 → 進階 → 網路」中設定單一代理伺服器。",
+          "antigravityProxyAuthRequired": "無法取得 Antigravity 用量。網路代理伺服器需要驗證（HTTP 407）。請在「設定 → 進階 → 網路」中設定代理伺服器憑證。",
+          "antigravityQuotaUnreadable": "無法取得 Antigravity 用量。CLI 無法讀取這個帳戶的配額。",
+          "antigravityAgyReported": "無法取得 Antigravity 用量。agy 回報：{{detail}}",
+          "antigravityAgyReportedExit": "無法取得 Antigravity 用量。agy 回報（結束代碼 {{code}}）：{{detail}}",
+          "antigravityNoQuotaReported": "無法取得 Antigravity 用量。Antigravity CLI 未回報配額。",
+          "antigravityNoQuotaReportedExit": "無法取得 Antigravity 用量。Antigravity CLI 未回報配額（結束代碼 {{code}}）。",
+          "antigravitySignedOut": "無法取得 Antigravity 用量。請使用 `agy` 登入，以回報這個帳戶的配額。",
+          "antigravityRefreshCancelled": "已取消重新整理 Antigravity 用量。",
+          "zcodeAccountChanged": "重新整理期間 ZCode Coding Plan 帳戶已變更"
         }
       },
       "codex": {
@@ -9635,6 +9728,7 @@
     "allWorkspaces": "所有工作區",
     "includingLater": "包含之後新增的工作區",
     "appliesToNewNote": "變更會套用至新的工作階段。",
+    "workspacesBotsHint": "機器人還需在各自的工具設定中開啟「{{setting}}」。",
     "allAgents": "所有代理程式",
     "agentsOf": "{{on}}/{{total}} 個",
     "workspacesAll": "全部",
@@ -9765,6 +9859,41 @@
   },
   "hostCopy": {
     "transcriptUnavailable": "無法取得對話紀錄",
-    "mcpServerRemoved": "Orca 已移除此伺服器。你的下一則訊息將在不含此伺服器的情況下重新啟動聊天。"
+    "mcpServerRemoved": "Orca 已移除此伺服器。你的下一則訊息將在不含此伺服器的情況下重新啟動聊天。",
+    "antigravitySigningInSelectLater": "Antigravity 正在登入。請在登入完成後再選擇帳戶。",
+    "antigravityIdentifyUnreachable": "無法連線至 Google 以識別 Antigravity 帳戶；未儲存任何內容。",
+    "antigravityKeychainUnanswered": "鑰匙圈沒有回應。請解鎖後再試一次。",
+    "antigravityKeychainDenied": "Orca 被拒絕存取鑰匙圈中 agy 的登入資訊。系統詢問時請允許存取，以顯示或切換帳戶。",
+    "antigravityMultipleSignInRequests": "Antigravity 發出了多個 Google 登入要求。",
+    "orcaAccountOrgPolicyInvalid": "此裝置的組織原則無效（{{error}}）。請聯絡你的 IT 管理員。",
+    "orcaAccountOrgNotApproved": "此裝置由你的組織管理。請使用屬於已核准組織的帳戶登入。",
+    "gitAmInProgress": "請先完成或中止進行中的 git am，再提交。",
+    "noMergeInProgress": "沒有進行中的合併。",
+    "googleSignInNetwork": "Orca 無法從這部電腦連線至 Google。請檢查你的 VPN、代理或 HTTPS 檢查設定，然後再試一次。",
+    "googleSignInInvalidClient": "Google 拒絕了此應用程式的用戶端密鑰。請重新下載用戶端檔案，並匯入 Orca。",
+    "googleSignInInvalidGrant": "Google 表示這次登入已使用過或已過期。請在 Orca 中重新開始。",
+    "googleSignInRefused": "Google 未完成登入。請在 Orca 中重新開始。",
+    "googleSignInNoAccount": "Google 未告知登入的是哪個帳戶。請再試一次。",
+    "googleSignInNoRefreshToken": "Google 未傳回可長期使用的登入資訊。請再試一次。",
+    "googleSignInSaveFailed": "Orca 無法在這部電腦上儲存 Google 帳戶。請再試一次。",
+    "googleSignInExpired": "Google 登入已過期。請在 Orca 中重新開始。",
+    "googleSignInCancelled": "Google 登入已取消。",
+    "googleSignInPortUnavailable": "Orca 無法開啟本機連接埠供 Google 返回。",
+    "googleSignInFailed": "Google 登入失敗。請在 Orca 中重新開始。",
+    "googleSignInNotStarted": "Google 登入未能開始。",
+    "desktopClientSteps": "在 Google Cloud Console 中開啟「憑證」（{{page}}），選擇「建立憑證」›「OAuth 用戶端 ID」›「電腦版應用程式」，然後在「已建立 OAuth 用戶端」對話方塊中按一下「下載 JSON」。",
+    "googleClientFileTooLarge": "這個檔案太大，不可能是 Google 用戶端檔案。{{steps}}",
+    "googleClientFileNotJson": "這不是 Google 用戶端檔案（不是 JSON）。{{steps}}",
+    "googleClientFileNotClient": "這不是 Google 用戶端檔案。{{steps}}",
+    "googleClientFileServiceAccount": "這是服務帳戶金鑰，無法讓使用者登入。請改選電腦版應用程式用戶端。{{steps}}",
+    "googleClientFileSavedSignIn": "這是已儲存的 Google 登入資訊，不是用戶端檔案。請勿分享；Orca 會自行為你登入。{{steps}}",
+    "googleClientFileWebClient": "這是網頁應用程式用戶端。請選擇電腦版應用程式用戶端。{{steps}}",
+    "googleClientFileNotOAuth": "這不是 Google OAuth 用戶端檔案。{{steps}}",
+    "googleClientFileNoSecret": "這個電腦版應用程式用戶端檔案沒有用戶端密鑰。Google 只會在你建立用戶端後立即下載的檔案中附上密鑰。{{steps}}",
+    "googleClientFileDamaged": "這個電腦版應用程式用戶端檔案已損壞。{{steps}}",
+    "googleReadinessUnreachable": "無法連線至 Google。",
+    "claudeUnrenderableContent": "Claude 傳送了 Orca 目前還無法顯示的內容",
+    "commandNotStarted": "命令尚未開始執行。",
+    "piDialogTooLarge": "Pi 要求的對話方塊過大，或超過可同時開啟的對話方塊上限，因此 Orca 已將其取消。"
   }
 }

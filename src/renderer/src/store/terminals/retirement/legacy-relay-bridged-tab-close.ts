@@ -14,7 +14,7 @@ export async function stopLegacyRelayBridgedShellsForTab(
   tabId: string,
   plan: TerminalTabRetirementPlan
 ): Promise<void> {
-  const api = window.api?.legacyRelayBridge
+  const api = typeof window === 'undefined' ? undefined : window.api?.legacyRelayBridge
   if (!api) {
     return
   }

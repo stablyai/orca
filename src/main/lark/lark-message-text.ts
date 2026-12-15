@@ -35,6 +35,16 @@ function postRowText(row: readonly unknown[], botMentionKeys: ReadonlySet<string
   return text
 }
 
+function postRowHasAttachment(row: unknown): boolean {
+  return (
+    Array.isArray(row) &&
+    row.some((node) => {
+      const tag = asLarkRecord(node)?.tag
+      return tag === 'img' || tag === 'media'
+    })
+  )
+}
+
 export const larkReplyAccount = (appId: string): string => `lark:${appId}`
 
 export function larkConversationExternalId(appId: string, containerId: string): string {
@@ -73,13 +83,15 @@ export function extractLarkMessageText(
     botOpenId ? mentions.filter((m) => m.openId === botOpenId).map((m) => m.key) : []
   )
   let rawText = content
+  let postRows: unknown[] | undefined
   try {
     const parsed = asLarkRecord(JSON.parse(content))
     if (msgType === 'text') {
       rawText = asLarkString(parsed?.text) ?? ''
     } else if (msgType === 'post' && parsed) {
       const title = asLarkString(parsed.title)
-      const rows = (Array.isArray(parsed.content) ? parsed.content : []).flatMap((row) =>
+      postRows = Array.isArray(parsed.content) ? parsed.content : []
+      const rows = postRows.flatMap((row) =>
         Array.isArray(row) ? [postRowText(row, botMentionKeys)] : []
       )
       rawText = [title, ...rows].filter(Boolean).join('\n')
@@ -92,5 +104,6 @@ export function extractLarkMessageText(
     const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
     cleaned = cleaned.replace(new RegExp(`${escaped}(?![A-Za-z0-9_])`, 'g'), '')
   }
-  return cleaned.trim()
+  const text = cleaned.trim()
+  return !text && postRows?.some(postRowHasAttachment) ? null : text
 }

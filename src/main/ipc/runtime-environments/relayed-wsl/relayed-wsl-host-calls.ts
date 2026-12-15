@@ -13,9 +13,15 @@ import { getRuntimeEnvironmentStatusSnapshot } from '../connections/runtime-envi
 import { relayedWslHostConnection } from './relayed-wsl-host-connection'
 import {
   noteRelayedWslHostAnswer,
+  relayedWslHostRuntimeId,
   relayedWslHostRuntimeMatches
 } from './relayed-wsl-host-runtime-ids'
+import {
+  clearRelayedWslHostIdleMark,
+  isRelayedWslHostListedIdle
+} from './relayed-wsl-host-idle-marks'
 import { clearRelayDialHolds } from '../connections/runtime-environment-relay-link'
+import type { RuntimeCapability } from '../../../../shared/remote-runtime/protocol/protocol-version'
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import type {
@@ -102,8 +108,12 @@ type RelayedCall = {
   /** Refused unless it names the runtime this host last answered with. */
   expectedEnvironmentRuntimeId?: string
   background?: boolean
+  /** A person asked for it: the one call that may reach a host its machine listed idle. */
+  wake?: boolean
   orchestrationRequestId?: string
   signal?: AbortSignal
+  /** Called once the request is on the machine's socket. */
+  onDispatched?: () => void
 }
 
 export async function callRelayedWslHost<TResult = unknown>(
@@ -148,6 +158,10 @@ export async function callRelayedWslHost<TResult = unknown>(
     environment.id,
     getPreferredPairedRuntimeConnection(environment)
   )
+  // A caller that forgot to tag its call still can't wake a host listed idle: only a person's may.
+  const idlePassive =
+    call.background === true || (call.wake !== true && isRelayedWslHostListedIdle(target))
+  const knownHostRuntimeId = relayedWslHostRuntimeId(target)
   const response = await connection.request<TResult>(
     method,
     call.params,
@@ -157,8 +171,19 @@ export async function callRelayedWslHost<TResult = unknown>(
       ...(orchestrationRequestId ? { orchestrationRequestId } : {})
     },
     call.signal,
-    { idlePassive: call.background, responseTimeoutMs: call.responseTimeoutMs }
+    { idlePassive, responseTimeoutMs: call.responseTimeoutMs, onDispatched: call.onDispatched }
   )
+  // Conservative: only an ok answer from the host's own known runtime proves it runs; the
+  // machine's own answer, or an unknown runtime, waits for the next list instead.
+  const answeredBy = response._meta?.runtimeId
+  if (
+    response.ok &&
+    answeredBy &&
+    answeredBy !== environment.runtimeId &&
+    answeredBy === knownHostRuntimeId
+  ) {
+    clearRelayedWslHostIdleMark(target)
+  }
   noteRelayedWslHostAnswer(target, environment.runtimeId, method, response)
   return machineRefusalForThisClient(response, environment)
 }
@@ -203,6 +228,8 @@ export function subscribeRelayedWslHost(
     callbacks: SharedControlSubscriptionCallbacks<unknown>
     idlePassive?: boolean
     signal?: AbortSignal
+    /** What the stream's own socket would add, as a port forward's attach declares its tunnel. */
+    channelCapabilities?: readonly RuntimeCapability[]
   }
 ): Promise<RemoteRuntimeSharedSubscription> {
   return relayedWslHostConnection(pairedEnvironmentId, pairedConnection).subscribe(
@@ -214,23 +241,34 @@ export function subscribeRelayedWslHost(
     {
       binaryChannel: true,
       executionHost,
-      channelCapabilities: remoteRuntimeClientCapabilities(
-        desktopRuntimeClientCapabilities(pairedEnvironmentId)
-      ),
+      channelCapabilities: remoteRuntimeClientCapabilities([
+        ...desktopRuntimeClientCapabilities(pairedEnvironmentId),
+        ...(stream.channelCapabilities ?? [])
+      ]),
       idlePassive: stream.idlePassive
     }
   )
 }
 
-/** Connect on a relayed host: lift its machine's Relay dial holds, then read the host's status. */
+/** Connect on a relayed host: lift its machine's Relay dial holds, then read the host's status.
+ *  For a relayed host every Connect is a person's click (status bar, Settings, composer,
+ *  add-project, outage cards), so it may wake a host its machine stopped idle. The one connect
+ *  from an effect, New bot's auto-wake of a picked sleeping host, is for local WSL hosts only and
+ *  never reaches here. Its machine wakes for a status read at most once per 15 minutes, so a call
+ *  goes first, which wakes on any machine; the status read then reaches a running host. */
 export async function connectRelayedWslHost(
   userDataPath: string,
   target: RelayedWslHostTarget,
   timeoutMs?: number
 ): Promise<RuntimeRpcResponse<RuntimeStatus>> {
   clearRelayDialHolds(target.pairedEnvironmentId)
+  // Its answer, or a timeout or unready socket, is the status read's to give: it runs regardless.
+  await callRelayedWslHost(userDataPath, target, { method: 'ui.get', timeoutMs, wake: true }).catch(
+    () => undefined
+  )
   return await callRelayedWslHost<RuntimeStatus>(userDataPath, target, {
     method: 'status.get',
-    timeoutMs
+    timeoutMs,
+    wake: true
   })
 }

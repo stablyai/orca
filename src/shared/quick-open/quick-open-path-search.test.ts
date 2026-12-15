@@ -83,6 +83,13 @@ describe('rankQuickOpenFilesWithTotalCount', () => {
     expect(ranked.paths).not.toContain('src/main/file-search.ts')
   })
 
+  it('finds a Greek name whose capital sigma precedes the extension, typed with a final sigma', () => {
+    const paths = ['docs/ΟΔΗΓΙΕΣ.md', 'src/Sigma.ts']
+    for (const query of ['ΟΔΗΓΙΕΣ', 'οδηγιες']) {
+      expect(rankWithPreparedIndex(query, paths).paths, query).toEqual(['docs/ΟΔΗΓΙΕΣ.md'])
+    }
+  })
+
   it('ranks a ./-prefixed query like the same path without it', () => {
     const paths = ['main.go', 'cmd/server/main.go', 'src/foo.ts', '.github/workflows/ci.yml']
     const cases = [

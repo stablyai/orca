@@ -69,6 +69,7 @@ export function useAgentMenuDetection(input: {
   unresolvedTarget: boolean
   open: boolean
   terminalOffered: boolean
+  revalidateStaleInventory?: boolean
 }): UseDetectedAgentsResult {
   const { acquired, detectionTarget, unresolvedTarget } = input
   // Closing the menu or leaving the workspace must not erase the known inventory.
@@ -80,6 +81,15 @@ export function useAgentMenuDetection(input: {
     input.open,
     input.terminalOffered
   )
+  const worktreeId = detectionTarget?.kind === 'local' ? detectionTarget.worktreeId : undefined
+  const local = detectionTarget?.kind === 'local'
+  const revalidateStale = input.revalidateStaleInventory !== false
+  useEffect(() => {
+    if (!input.open || !local || unresolvedTarget || !revalidateStale) {
+      return
+    }
+    void useAppStore.getState().refreshDetectedAgentsIfStale(worktreeId)
+  }, [input.open, local, unresolvedTarget, revalidateStale, worktreeId])
   return {
     ...acquired,
     detectedIds: unresolvedTarget ? [] : stoppedReason ? null : (acquired.detectedIds ?? storedIds),

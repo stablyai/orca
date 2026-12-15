@@ -1,7 +1,6 @@
 // Apply pure layout commands synchronously so runtime arrival order remains authoritative.
 
 import { clientLayoutCommand } from './client-views/workspace-layout-client-command'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from './layout-owner-switch'
 import {
   closeBrowserPage,
   openBrowserPage,
@@ -30,6 +29,7 @@ import {
 } from './commands/workspace-layout-group-commands'
 import { closeEmptyGroup, createEmptyGroup } from './commands/workspace-layout-empty-group-commands'
 import { renameEditorFiles } from './editor-tabs/workspace-layout-editor-rekey'
+import { clearEditorFileUntitled } from './editor-tabs/workspace-layout-editor-untitled'
 import { openSimulatorTab } from './commands/workspace-layout-simulator-tab'
 import { updateLegacyPersistence } from './persistence/workspace-layout-legacy-persistence'
 import { runDroppedLeafStep } from './commands/workspace-layout-dropped-leaves'
@@ -82,13 +82,13 @@ export function applyLayoutCommand(
   command: LayoutCommand,
   context: LayoutContext
 ): Applied {
-  const result = applyCommand(
-    model,
-    clientLayoutCommand(model, command, context.visibility),
-    context
-  )
+  const translated = clientLayoutCommand(model, command, context.visibility, context.mintId)
+  if (translated.type === 'refused') {
+    return refuse(translated.code)
+  }
+  const result = applyCommand(model, translated, context)
   // An unchanged model stays the same object, so callers can tell a no-op from a write.
-  if (!result.ok || (ORCA_LAYOUT_OWNER_IS_MAIN && result.model === model)) {
+  if (!result.ok || result.model === model) {
     return result
   }
   const next = updateLegacyPersistence(model, result.model)
@@ -167,6 +167,8 @@ function applyCommand(
       return openInNewGroup(model, command, (next) => openSimulatorTab(next, command, context))
     case 'promotePreviewTab':
       return promotePreviewTab(model, command)
+    case 'clearEditorFileUntitled':
+      return clearEditorFileUntitled(model, command)
     case 'moveTabToWorkspace':
       return moveTabToWorkspace(model, command, context)
     case 'renameEditorFiles':

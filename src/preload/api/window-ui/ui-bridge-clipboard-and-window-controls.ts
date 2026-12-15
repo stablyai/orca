@@ -203,6 +203,9 @@ export const uiClipboardAndWindowControlsApi = {
   setShortcutRecorderFocused: (focused: boolean): void => {
     ipcRenderer.send('ui:setShortcutRecorderFocused', focused)
   },
+  setSandboxedFrameFocused: (focused: boolean): void => {
+    ipcRenderer.send('ui:setSandboxedFrameFocused', focused)
+  },
   onRichMarkdownContextCommand: (
     callback: (payload: RichMarkdownContextMenuCommandPayload) => void
   ): (() => void) => {
@@ -253,6 +256,9 @@ export const uiClipboardAndWindowControlsApi = {
   },
   popupMenu: (): void => {
     ipcRenderer.send('menu:popup')
+  },
+  openSettings: (): void => {
+    ipcRenderer.send('ui:open-settings')
   },
   onWindowCloseRequested: (callback: (data: { isQuitting: boolean }) => void): (() => void) => {
     const listener = (

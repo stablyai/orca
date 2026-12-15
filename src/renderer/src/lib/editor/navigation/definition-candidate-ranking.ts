@@ -1,5 +1,9 @@
 import type { SearchFileResult } from '../../../../../shared/file-search/code-search-types'
 import {
+  isWindowsAbsolutePathLike,
+  normalizeRelativePath
+} from '../../../../../shared/file-access/cross-platform-path'
+import {
   resolveGrammarForFile,
   type GrammarSpec,
   type LanguageFamilyId
@@ -11,8 +15,11 @@ const TYPE_DECL_PENALTY_PATTERN = /\.d\.[^/]+$/i
 const RIPGREP_GLOB_META_PATTERN = /[*?[\]{}!,\\]/
 
 /** Returns an anchored ripgrep exclude pattern for a worktree-relative path, or undefined if it contains glob metacharacters (filtered in JS instead for Windows/POSIX safety). */
-export function buildRipgrepExcludePattern(relativePath: string): string | undefined {
-  const normalized = relativePath.replace(/\\/g, '/').replace(/^\/+/, '')
+export function buildRipgrepExcludePattern(
+  relativePath: string,
+  worktreePath: string
+): string | undefined {
+  const normalized = normalizeRelativePath(relativePath, worktreePath)
   if (!normalized || RIPGREP_GLOB_META_PATTERN.test(normalized)) {
     return undefined
   }
@@ -24,8 +31,11 @@ export function areSameFilePaths(a: string, b: string, worktreePath?: string): b
   if (a === b) {
     return true
   }
-  const normA = a.replace(/\\/g, '/')
-  const normB = b.replace(/\\/g, '/')
+  // Why: on POSIX a backslash is a file-name character; without a root, an absolute POSIX path still proves the style.
+  const separatorRoot = worktreePath ?? [a, b].find((path) => path.startsWith('/'))
+  const foldBackslashes = !separatorRoot || isWindowsAbsolutePathLike(separatorRoot)
+  const normA = foldBackslashes ? a.replace(/\\/g, '/') : a
+  const normB = foldBackslashes ? b.replace(/\\/g, '/') : b
   if (normA === normB) {
     return true
   }
@@ -139,10 +149,10 @@ export function selectRankedCrossFileCandidates(
   symbolName: string,
   maxCandidates: number
 ): RankedCrossFileCandidate[] {
-  const normalizedCurrentRel = currentRelativePath.replace(/\\/g, '/').replace(/^\/+/, '')
+  const normalizedCurrentRel = normalizeRelativePath(currentRelativePath, worktreePath)
   return files
     .map((file) => {
-      const normalizedRel = file.relativePath.replace(/\\/g, '/').replace(/^\/+/, '')
+      const normalizedRel = normalizeRelativePath(file.relativePath, worktreePath)
       if (
         areSameFilePaths(normalizedRel, normalizedCurrentRel, worktreePath) ||
         areSameFilePaths(file.filePath, currentFilePath, worktreePath)

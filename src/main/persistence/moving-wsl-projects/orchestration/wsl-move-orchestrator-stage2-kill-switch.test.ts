@@ -19,7 +19,7 @@ import {
   type Stage2Harness
 } from './wsl-move-orchestrator-stage2.test-support'
 
-const ON = { policy: { autoMoveStage2: true }, revision: 1 } as const
+const ON = { policy: { autoMoveStage2Hardened: true }, revision: 1 } as const
 
 describe('the Stage 2 kill switch', () => {
   let h: Stage2Harness
@@ -43,27 +43,33 @@ describe('the Stage 2 kill switch', () => {
 
   it('moves an install inside a percent rollout and leaves one outside it alone', async () => {
     const bucket = wslMoveAutoMoveBucket(INSTALL)!
-    await h.launch({ autoMoveStage2: bucket + 1 })
-    await h.download({ policy: { autoMoveStage2: bucket + 1 }, revision: 1 })
+    await h.launch({ autoMoveStage2Hardened: bucket + 1 })
+    await h.download({ policy: { autoMoveStage2Hardened: bucket + 1 }, revision: 1 })
     await h.orchestrator().trigger('Ubuntu', 'connect')
     expect(h.ports.start).toHaveBeenCalledTimes(1)
   })
 
   it('leaves an install just outside a percent rollout alone', async () => {
     const bucket = wslMoveAutoMoveBucket(INSTALL)!
-    await h.launch({ autoMoveStage2: bucket })
-    await h.download({ policy: { autoMoveStage2: bucket }, revision: 1 })
+    await h.launch({ autoMoveStage2Hardened: bucket })
+    await h.download({ policy: { autoMoveStage2Hardened: bucket }, revision: 1 })
     await wakeAll()
     h.expectNoMove()
   })
 
   it.each([
     ['no cached policy', null],
-    ['autoMoveStage2 false', { autoMoveStage2: false }],
-    ['autoMoveStage2 absent', {}],
-    ['a block', { wslHosts: 'block', autoMoveStage2: true }],
+    ['autoMoveStage2Hardened false', { autoMoveStage2Hardened: false }],
+    ['autoMoveStage2Hardened absent', {}],
+    ['a block', { wslHosts: 'block', autoMoveStage2Hardened: true }],
     // Builds up to v1.4.304 obey `autoMove` and can boot a stopping distro: it is never read here.
-    ['only the legacy autoMove', { autoMove: true }]
+    ['only the legacy autoMove', { autoMove: true }],
+    // v1.4.305–v1.4.309 obey `autoMoveStage2` without the Stage 2 hardening: never read here either.
+    ['only the unhardened autoMoveStage2', { autoMoveStage2: true }],
+    [
+      'autoMoveStage2 on, the new field off',
+      { autoMoveStage2: true, autoMoveStage2Hardened: false }
+    ]
   ] as const)('moves nothing with %s, cached and downloaded', async (_name, fields) => {
     await h.launch(fields)
     if (fields) {
@@ -76,14 +82,14 @@ describe('the Stage 2 kill switch', () => {
 
   it('moves nothing when the launch environment closed the gate', async () => {
     vi.stubEnv('ORCA_INTERNAL_WSL_HOSTS', '0')
-    await h.launch({ autoMoveStage2: true })
+    await h.launch({ autoMoveStage2Hardened: true })
     await h.download(ON)
     await wakeAll()
     h.expectNoMove()
   })
 
   it("waits for this run's download before moving, so a launch never races a kill switch", async () => {
-    await h.launch({ autoMoveStage2: true })
+    await h.launch({ autoMoveStage2Hardened: true })
     await wakeAll()
     h.expectNoMove()
     await h.download(ON)
@@ -96,7 +102,7 @@ describe('the Stage 2 kill switch', () => {
     ['unpublished (404)', { status: 404 }],
     ['a server error', { status: 503 }]
   ])('never trusts the cache alone when the download fails (%s)', async (_name, failure) => {
-    await h.launch({ autoMoveStage2: true })
+    await h.launch({ autoMoveStage2Hardened: true })
     await h.download(failure)
     await h.download(failure)
     await wakeAll()
@@ -104,12 +110,14 @@ describe('the Stage 2 kill switch', () => {
   })
 
   it('turns off for the run on an unreadable download, and a later good one does not restore it', async () => {
-    await h.launch({ autoMoveStage2: true })
+    await h.launch({ autoMoveStage2Hardened: true })
     await h.download(ON)
     // A kill switch published with a typo.
-    await h.download({ text: '{"version":1,"revision":2,"wslHosts":"allow","autoMoveStage2":fal' })
+    await h.download({
+      text: '{"version":1,"revision":2,"wslHosts":"allow","autoMoveStage2Hardened":fal'
+    })
     await wakeAll()
-    await h.download({ policy: { autoMoveStage2: true }, revision: 3 })
+    await h.download({ policy: { autoMoveStage2Hardened: true }, revision: 3 })
     await wakeAll()
     h.expectNoMove()
   })
@@ -118,14 +126,21 @@ describe('the Stage 2 kill switch', () => {
     ['at the cached revision', 5],
     ['at an older, replayed revision', 4]
   ])('turns off on a downloaded kill switch %s', async (_name, revision) => {
-    await h.launch({ autoMoveStage2: true }, 5)
-    await h.download({ policy: { autoMoveStage2: false }, revision })
+    await h.launch({ autoMoveStage2Hardened: true }, 5)
+    await h.download({ policy: { autoMoveStage2Hardened: false }, revision })
+    await wakeAll()
+    h.expectNoMove()
+  })
+
+  it('turns off on a download that sets only the unhardened autoMoveStage2', async () => {
+    await h.launch({ autoMoveStage2Hardened: true })
+    await h.download({ policy: { autoMoveStage2: true }, revision: 2 })
     await wakeAll()
     h.expectNoMove()
   })
 
   it('turns on once a good download follows an unreachable one', async () => {
-    await h.launch({ autoMoveStage2: true })
+    await h.launch({ autoMoveStage2Hardened: true })
     await h.download({ error: true })
     await h.download(ON)
     await h.orchestrator().trigger('Ubuntu', 'connect')
@@ -167,7 +182,7 @@ describe('the Stage 2 kill switch', () => {
 
     it('still yields to a downloaded kill switch', async () => {
       await launchWith(PRERELEASE)
-      await h.download({ policy: { autoMoveStage2: false }, revision: 1 })
+      await h.download({ policy: { autoMoveStage2Hardened: false }, revision: 1 })
       await wakeAll()
       h.expectNoMove()
     })
@@ -175,9 +190,9 @@ describe('the Stage 2 kill switch', () => {
 
   it('stops new moves when a download turns it off mid-run, and a later on does not restart them', async () => {
     await h.switchOn()
-    await h.download({ policy: { autoMoveStage2: false }, revision: 2 })
+    await h.download({ policy: { autoMoveStage2Hardened: false }, revision: 2 })
     await h.orchestrator().trigger('Ubuntu', 'connect')
-    await h.download({ policy: { autoMoveStage2: true }, revision: 3 })
+    await h.download({ policy: { autoMoveStage2Hardened: true }, revision: 3 })
     await h.orchestrator().trigger('Ubuntu', 'startup')
     expect(h.ports.prepareHost).not.toHaveBeenCalled()
     h.expectNoMove()
@@ -200,7 +215,7 @@ describe('the Stage 2 kill switch', () => {
       }
     )
     vi.mocked(h.ports.preview).mockImplementation(async (distro) => {
-      await h.download({ policy: { autoMoveStage2: false }, revision: 2 })
+      await h.download({ policy: { autoMoveStage2Hardened: false }, revision: 2 })
       return ready(distro)
     })
     await h.switchOn()

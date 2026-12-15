@@ -613,11 +613,11 @@ describe('Lark mid-turn restart recovery (fake WS/REST + real SQLite reply journ
     await service2.start()
     await server.waitForClient(APP_SCOUT)
 
-    await vi.waitFor(() =>
+    await vi.waitFor(() => {
       expect(
         server.ops.filter((op) => op.kind === 'delete' && op.messageId === 'om_orphan_card_1')
       ).toHaveLength(1)
-    )
-    expect(service2.stateStore.listPendingStatusCards(APP_SCOUT)).toEqual([])
+      expect(service2.stateStore.listPendingStatusCards(APP_SCOUT)).toEqual([])
+    })
   })
 })

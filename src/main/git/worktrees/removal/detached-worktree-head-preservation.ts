@@ -70,7 +70,7 @@ export async function preserveDetachedHeadAfterWorktreeRemoval(
   const folder = sanitizeBranchSlug(getRuntimePathBasename(worktreePath)).slice(0, 40)
   const baseName = `detached-${folder.replace(/-+$/, '') || 'workspace'}-${head.slice(0, 7)}`
   const branchName = await resolveUniqueBranchName(
-    (args) => gitExecFileAsync(args, execOptions),
+    [(args) => gitExecFileAsync(args, execOptions)],
     baseName,
     (leaf) => leaf,
     ''

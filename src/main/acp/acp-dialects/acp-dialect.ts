@@ -167,6 +167,9 @@ export type AcpDialectNotification =
       >
       /** Failure came from an assistant reply chunk; hold until turn end and flush as text if more turn output follows. */
       provisionalFailure?: true
+      /** A held provisional failure fails the turn only when the prompt fails; any other end
+       *  flushes it as text. */
+      commitOnlyOnFailure?: true
       usage?: AgentSessionContextUsage
       /** A model response completed; see `usageAwaitsResponse`. */
       responded?: true
@@ -253,6 +256,8 @@ export type AcpDialect = {
   /** A second `session/prompt` sent while one runs steers it in place without `session/cancel`;
    *  requires the agent to reply to the active prompt before emitting the steered prompt's updates. */
   promptSteers?: true
+  /** An advertised /steer command answers independently of the running prompt. */
+  steerCommand?: true
   /** Calls still running at a prompt's end were backgrounded, and the agent later resumes work
    *  unprompted to report them; that work arrives with no open turn. */
   reactiveWakeups?: true

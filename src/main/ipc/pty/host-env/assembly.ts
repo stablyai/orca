@@ -12,7 +12,7 @@ import { getLoadedWslHookRelayManager } from '../../../agent-hooks/wsl-relay/laz
 import { wslInteropHealthMonitor } from '../../../wsl/execution/wsl-interop-health'
 import { piTitlebarExtensionService } from '../../../pi/managed-extensions/titlebar-extension-service'
 import { prependOrcaCliDirToChildPath } from '../../../cli/launchers/orca-cli-child-path'
-import { appendManagedAgentDirsToChildPath } from '../../../managed-agent-cli/managed-agent-cli-registry'
+import { appendAgentFallbackDirsToChildPath } from '../../../managed-agent-cli/managed-agent-cli-registry'
 import { resolveTerminalBrowserCommand } from './terminal-browser-command'
 import { getManagedWslCliDir, getWslCliCommandName } from '../../../cli/wsl/wsl-managed-cli'
 import { stripLegacyTerminalShimEnv } from '../../../pty/shell-startup/legacy-terminal-shim-dir'
@@ -308,7 +308,9 @@ export function buildPtyHostEnv(
     userDataPath: opts.userDataPath,
     resourcesPath: opts.resourcesPath
   })
-  appendManagedAgentDirsToChildPath(baseEnv)
+  appendAgentFallbackDirsToChildPath(baseEnv, process.platform, {
+    includeCodexAppFallback: !opts.isWsl
+  })
 
   if (
     opts.routeBrowserOpensToClient === true &&

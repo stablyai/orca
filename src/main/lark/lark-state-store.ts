@@ -231,6 +231,10 @@ export class LarkStateStore {
     this.schedulePersist()
   }
 
+  hasPendingStatusCard(appId: string, messageId: string): boolean {
+    return this.pendingStatusCards.has(pairKey(appId, messageId))
+  }
+
   removePendingStatusCard(appId: string, messageId: string): boolean {
     const removed = this.pendingStatusCards.delete(pairKey(appId, messageId))
     if (removed) {

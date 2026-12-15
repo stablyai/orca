@@ -35,7 +35,7 @@ export type PtyForegroundProcessTracker = {
   /** rawFallback bypasses cached identity and process-table refreshes for cheap polling. */
   getForegroundProcess(options?: { rawFallback?: boolean; cachedOnly?: boolean }): string | null
   confirmForegroundProcess(context?: { decision?: boolean }): Promise<string | null>
-  confirmShellForeground(): Promise<boolean>
+  confirmShellForeground(context?: 'idle'): Promise<boolean>
   cachedAgent(): ForegroundAgentIdentity | null
   pendingForegroundRefresh(): Promise<unknown> | null
 }

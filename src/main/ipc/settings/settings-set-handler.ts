@@ -1,7 +1,4 @@
-import {
-  getActiveAgentCliPolicy,
-  captureAgentCliPolicy
-} from '../../orca-profiles/cloud-auth/active-team-capabilities'
+import { prepareAgentCliConsent } from '../../agent-cli-update/agent-cli-consent'
 import { nativeTheme, type IpcMainInvokeEvent } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
@@ -26,10 +23,6 @@ import {
   automaticUpdateSettingsForMode,
   normalizeAutomaticUpdateMode
 } from '../../../shared/updater/automatic-update-mode'
-import {
-  agentCliUpdateSettingsForMode,
-  resolveAgentCliUpdateMode
-} from '../../../shared/updater/agent-cli-update-mode'
 import { resolveAiVaultSearchSettings } from '../../../shared/ai-vault/search/ai-vault-search-settings'
 import { normalizeGiteaApiBaseUrlSetting } from '../../../shared/source-control/gitea-settings'
 import { normalizeDefaultWorktreeHostId } from '../../../shared/execution-host/default-worktree-host'
@@ -59,20 +52,7 @@ export async function handleSettingsSet(
   delete sanitizedArgs.automaticAccountSwitchHistory
   const changesCli =
     'agentCliUpdateMode' in sanitizedArgs || 'checkAgentCliUpdates' in sanitizedArgs
-  const fence = captureAgentCliPolicy()
-  const allowCliWrite = () =>
-    fence === captureAgentCliPolicy() && getActiveAgentCliPolicy() === 'member'
-  const managedError = 'Agent CLI updates are managed by your team'
-  let refused = false
-  if (changesCli) {
-    if (!allowCliWrite()) {
-      throw new Error(managedError)
-    }
-    Object.assign(
-      sanitizedArgs,
-      agentCliUpdateSettingsForMode(resolveAgentCliUpdateMode(sanitizedArgs))
-    )
-  }
+  const saveConsent = changesCli ? prepareAgentCliConsent(store, sanitizedArgs) : undefined
   if ('automaticUpdateMode' in sanitizedArgs) {
     Object.assign(
       sanitizedArgs,
@@ -164,25 +144,14 @@ export async function handleSettingsSet(
   const before = store.getSettings()
   const updateOptions = {
     notifyListeners: true,
-    ...(changesCli
-      ? {
-          shouldUpdate: () => {
-            refused = !allowCliWrite()
-            return !refused
-          }
-        }
-      : {}),
     originWebContentsId: event.sender.id
   }
-  const result =
-    'agentCliUpdateMode' in sanitizedArgs ||
-    'alwaysForceDeleteWorktrees' in sanitizedArgs ||
-    'alwaysForceDeletePreservedBranches' in sanitizedArgs
+  const result = saveConsent
+    ? await saveConsent(event.sender.id)
+    : 'alwaysForceDeleteWorktrees' in sanitizedArgs ||
+        'alwaysForceDeletePreservedBranches' in sanitizedArgs
       ? await store.updateSettingsAndFlush(sanitizedArgs, updateOptions)
       : store.updateSettings(sanitizedArgs, updateOptions)
-  if (refused) {
-    throw new Error(managedError)
-  }
   if (args.theme) {
     nativeTheme.themeSource = store.getSettings().theme
   }

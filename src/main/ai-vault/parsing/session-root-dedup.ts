@@ -13,7 +13,7 @@ import {
 } from '../scanners/codex/codex-session-root-dedup'
 import { sessionSortTime } from './session-scanner-accumulator'
 
-function sessionAliasKey(session: AiVaultSession): string | null {
+export function sessionAliasKey(session: AiVaultSession): string | null {
   if (isOrcaJournalSessionPath(session.filePath)) {
     return null
   }

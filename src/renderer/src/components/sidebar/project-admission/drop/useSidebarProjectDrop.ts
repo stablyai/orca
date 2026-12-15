@@ -27,6 +27,7 @@ import { resolveWslMappedDrivePath } from '../host-selection/wsl-mapped-drive-pa
 import { runWithFinally } from '@/lib/run-with-finally'
 import { isWslHostsSettingOn } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 import { appStoreActions } from '@/store/actions'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 function getWslDropHosts(state: Pick<AppState, 'runtimeEnvironments' | 'settings'>) {
   return listWslHostWindowsPathAccess(
@@ -203,7 +204,7 @@ export function useSidebarProjectDrop(): {
                   'Could not add dropped folder.'
                 ),
                 {
-                  description: error instanceof Error ? error.message : String(error)
+                  description: readIpcErrorDetail(error) ?? String(error)
                 }
               )
             }

@@ -89,7 +89,8 @@ export async function scanSameFileDefinitions(
   sourceText: string,
   symbolName: string,
   lineNumber: number,
-  column: number
+  column: number,
+  { moduleScopeImportsOnly = false }: { moduleScopeImportsOnly?: boolean } = {}
 ): Promise<SameFileDefinitionScan> {
   const unavailable: SameFileDefinitionScan = { sites: [], importStatementsText: null }
   if (!symbolName || !sourceText.includes(symbolName)) {
@@ -111,6 +112,7 @@ export async function scanSameFileDefinitions(
         return { sites, importStatementsText: null }
       }
       const importStatementsText = importNodes
+        .filter((node) => !moduleScopeImportsOnly || !isInsidePythonLocalScope(node))
         .map((node) => node.text)
         .filter((statement) => statement.includes(symbolName))
         .join('\n')
@@ -118,6 +120,15 @@ export async function scanSameFileDefinitions(
     },
     unavailable
   )
+}
+
+function isInsidePythonLocalScope(importNode: Node): boolean {
+  for (let node = importNode.parent; node; node = node.parent) {
+    if (node.type === 'function_definition' || node.type === 'class_definition') {
+      return true
+    }
+  }
+  return false
 }
 
 function isLocalToFunctionOutside(

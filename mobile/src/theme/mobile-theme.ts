@@ -49,7 +49,7 @@ const darkColors = {
   chatUserBorder: 'rgba(250, 250, 250, 0.06)',
   chatForegroundStrong: '#e3e3e3',
   // --chat-canvas: the chat's one ground, under its header, tabs, transcript and composer.
-  chatCanvas: '#161616',
+  chatCanvas: '#151515',
   // A box inside a chat or rendered Markdown: bgPanel would vanish on chatCanvas, so dark lifts it to bgRaised.
   chatPanel: '#262626',
 

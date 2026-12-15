@@ -373,7 +373,7 @@ function getActionPresentation(
   if (
     classification.kind === 'existing-file' ||
     classification.kind === 'absolute-file' ||
-    classification.kind === 'html-file-url'
+    classification.kind === 'file-url'
   ) {
     return {
       detail:

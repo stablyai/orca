@@ -40,7 +40,7 @@ export const GOOGLE_READ_HANDLERS: Record<string, CommandHandler> = {
       ...(page ? { pageToken: page } : {}),
       ...(limit !== undefined ? { limit } : {})
     })
-    printResult(result, json, (view) => formatGmailSearch(view, query))
+    printResult(result, json, (view) => formatGmailSearch(view, query, limit))
   },
   'gmail read': async ({ flags, client, json, cwd }) => {
     const download = getOptionalStringFlag(flags, 'download')

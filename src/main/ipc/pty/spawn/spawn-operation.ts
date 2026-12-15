@@ -18,6 +18,7 @@ import {
 } from '../pane/spawn-reservation'
 import { restoreProvisionalPtySize } from './spawn-options-assembly'
 import { spawnWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
+import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { listOfPty } from '../../../runtime/terminal/records/runtime-terminal-state-records'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
@@ -130,6 +131,14 @@ export async function runPtySpawn<State extends PtySpawnOperationState>(
         )
       : undefined
     const facts = adapter.facts()
+    const spawnTarget = spawnWorktreeTarget(args.worktreeId, args.connectionId)
+    if (spawnTarget && facts.sessionId) {
+      // Bind at reservation time so early provider output routes to the workspace's owner window (D11).
+      runtime?.windowOwnership?.bindPty(
+        facts.sessionId,
+        workspaceIdentityOf(spawnTarget.hostId, spawnTarget.id)
+      )
+    }
     const chooseFresh = await prepareSavedPtyResume(ctx, facts)
     await executePtySpawn(ctx, facts, chooseFresh)
     if (!ctx.resumeAdmission) {

@@ -43,6 +43,8 @@ export type AutomaticAccountSwitchSkip = {
   /** Present when an onward hop stopped on this signed-out account. */
   onwardFrom?: string
   hop?: number
+  /** For `stays-on-profile`: the profile this chat keeps and the one new chats use. */
+  profiles?: { from: string; to: string }
 }
 
 export type AutomaticAccountSwitchResult =

@@ -50,7 +50,6 @@ export default function BrowserTab({
   onActivate,
   onClose,
   onCloseOthers,
-  onCloseSplitPane,
   onDuplicate,
   onTogglePin,
   dragData,
@@ -86,8 +85,8 @@ export default function BrowserTab({
   const showAudioControl = audible || audioMuted
   const setBrowserTabAudioMuted = appStoreActions.setBrowserTabAudioMuted
   const toggleAudioMutedLabel = audioMuted
-    ? t('components.tab.bar.BrowserTab.unmuteTab', 'Unmute Tab')
-    : t('components.tab.bar.BrowserTab.muteTab', 'Mute Tab')
+    ? t('components.tab.bar.BrowserTab.unmuteTab', 'Unmute')
+    : t('components.tab.bar.BrowserTab.muteTab', 'Mute')
   const tabPageIds =
     tab.pageIds && tab.pageIds.length > 0 ? tab.pageIds : [tab.activePageId ?? tab.id]
   const agentDriving = useBrowserAgentDrivesAnyPage(tabPageIds)
@@ -264,7 +263,6 @@ export default function BrowserTab({
             onTogglePin={onTogglePin}
             onClose={onClose}
             onCloseOthers={onCloseOthers}
-            onCloseSplitPane={onCloseSplitPane}
             onOpenExternally={(url) => void window.api.shell.openUrl(url)}
           />
         </React.Suspense>

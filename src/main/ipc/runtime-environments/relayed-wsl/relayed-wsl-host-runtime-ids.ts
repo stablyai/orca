@@ -44,6 +44,11 @@ export function relayedWslHostRuntimeMatches(
   return runtimeIds.get(toRelayedWslHostEnvironmentId(target)) === expectedRuntimeId
 }
 
+/** The runtime this host last answered with, if any answer named one. */
+export function relayedWslHostRuntimeId(target: RelayedWslHostTarget): string | undefined {
+  return runtimeIds.get(toRelayedWslHostEnvironmentId(target))
+}
+
 export function clearRelayedWslHostRuntimeIdsForTests(): void {
   runtimeIds.clear()
 }

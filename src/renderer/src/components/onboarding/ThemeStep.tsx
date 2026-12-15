@@ -14,6 +14,7 @@ import { themeLookSettingsUpdate } from './onboarding-theme-look-settings'
 import { terminalConfigImportSettingsUpdate } from '../../../../shared/terminal/appearance/terminal-config-import-preview'
 import type { TerminalConfigImportPreview } from '../../../../shared/terminal/appearance/terminal-config-import-preview'
 import { getSystemPrefersDark } from '@/lib/terminal/appearance/terminal-theme'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useSystemPrefersDark } from '@/hooks/theme/use-system-prefers-dark'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { DiscoveryStatusEmitted } from '../../../../shared/onboarding/onboarding-state-types'
@@ -174,7 +175,7 @@ export function ThemeStep({
         toast.error(
           t('auto.components.onboarding.ThemeStep.699ddf83c2', 'Failed to import Ghostty settings'),
           {
-            description: err instanceof Error ? err.message : String(err)
+            description: readIpcErrorDetail(err) ?? String(err)
           }
         )
       }

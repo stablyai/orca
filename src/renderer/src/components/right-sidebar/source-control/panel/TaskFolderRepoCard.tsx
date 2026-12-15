@@ -13,6 +13,7 @@ import {
   getTaskFolderMemberDiff,
   type TaskFolderSourceControlRoute
 } from '@/runtime/source-control/git/runtime-task-folder-client'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 type TaskFolderRepoCardProps = {
   route: TaskFolderSourceControlRoute
@@ -103,7 +104,7 @@ export function TaskFolderRepoCard({
         }
         setDiffByPath((prev) => ({
           ...prev,
-          [filePath]: error instanceof Error ? error.message : String(error)
+          [filePath]: readIpcErrorDetail(error) ?? String(error)
         }))
         setLoadingDiffPath(null)
       }

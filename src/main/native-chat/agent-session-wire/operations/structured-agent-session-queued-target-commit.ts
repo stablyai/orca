@@ -16,6 +16,7 @@ import {
   type JournalWriterSettled
 } from '../../agent-session-journal/journal-sql-failure'
 import { resettleOpenStructuredAgentSessionConversation } from '../host/structured-agent-session-conversation-open'
+import { clearMatchingStagedTargetOnSwitchFailure } from './structured-agent-session-target-selection'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import {
   commitProviderSwitchOnRecord,
@@ -79,12 +80,15 @@ export async function resolveQueuedStructuredAgentSessionTarget(
 }
 
 async function failSwitch(
+  ctx: ProviderSwitchHostContext,
+  sessionId: string,
   session: StructuredAgentSessionHostSession,
   record: AgentSessionRecord,
   submission: AgentJournalSubmission,
   toAgent: StructuredAgentId,
   cause?: AgentSessionAgentSwitchFailureCause
 ): Promise<'continue'> {
+  await clearMatchingStagedTargetOnSwitchFailure(ctx, sessionId, record, toAgent)
   const fence = record.lease.runtimeFence
   const agentName = tuiAgentDisplayName(record.provider) ?? providerDisplayName(record.provider)
   const words = agentSessionFailureWords(
@@ -157,19 +161,15 @@ export function createHostSwitchHandoverHooks(
         .catch(() => {})
     }
   }
-  const getContext = (): ProviderSwitchHostContext => {
-    const { subscribers, publishGenerationEnded, readChildWork, childWorkOpen, readStopping } =
-      input.clientDelivery
-    return {
-      ...input,
-      readChildWork,
-      childWorkOpen,
-      readStopping,
-      publish: (id, journal) => subscribers.publish(id, journal),
-      publishWorkChanged: (id) => publishGenerationEnded(id),
-      now: () => input.deps.now?.() ?? Date.now()
-    }
-  }
+  const getContext = (): ProviderSwitchHostContext => ({
+    ...input,
+    readChildWork: input.clientDelivery.readChildWork,
+    childWorkOpen: input.clientDelivery.childWorkOpen,
+    readStopping: input.clientDelivery.readStopping,
+    publish: (id, journal) => input.clientDelivery.subscribers.publish(id, journal),
+    publishWorkChanged: (id) => input.clientDelivery.publishGenerationEnded(id),
+    now: () => input.deps.now?.() ?? Date.now()
+  })
   const startLookup = (
     ctx: ProviderSwitchHostContext,
     sessionId: string,
@@ -237,7 +237,7 @@ export function createHostSwitchHandoverHooks(
         if (lookups.get(sessionId)?.clientMessageId === submission.clientMessageId) {
           lookups.delete(sessionId)
         }
-        return failSwitch(session, record, submission, target.agent, initialRefusal)
+        return failSwitch(ctx, sessionId, session, record, submission, target.agent, initialRefusal)
       }
       const mode = queuedPickPermissionMode(
         target.agent,
@@ -259,7 +259,7 @@ export function createHostSwitchHandoverHooks(
       if (existing.state === 'failed' || !existing.accountHome) {
         lookups.delete(sessionId)
         const cause = existing.state === 'failed' ? existing.cause : 'noAccount'
-        return failSwitch(session, record, submission, target.agent, cause)
+        return failSwitch(ctx, sessionId, session, record, submission, target.agent, cause)
       }
       if (session.child) {
         await ctx.stopAgent(sessionId, { cause: 'evict', resting: true })
@@ -283,7 +283,7 @@ export function createHostSwitchHandoverHooks(
       const latestRefusal = refusalFor(ctx, latest, target.agent)
       if (latestRefusal) {
         lookups.delete(sessionId)
-        return failSwitch(session, latest, submission, target.agent, latestRefusal)
+        return failSwitch(ctx, sessionId, session, latest, submission, target.agent, latestRefusal)
       }
       lookups.delete(sessionId)
       await commitProviderSwitchOnRecord(ctx, sessionId, session, latest, {

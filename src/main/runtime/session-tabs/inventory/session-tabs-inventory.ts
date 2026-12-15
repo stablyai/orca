@@ -83,6 +83,10 @@ export abstract class OrcaRuntimeWithCollectMobileVisibleGraphChangedWorktrees e
     ...args: Parameters<PruneMobileSessionTabGroupLayoutMethods['collectMobileSessionTabsFrames']>
   ): ReturnType<PruneMobileSessionTabGroupLayoutMethods['collectMobileSessionTabsFrames']>
 
+  protected abstract scheduleMobileSessionTabsChanged(
+    ...args: Parameters<ScheduleMobileSessionTabsChangedMethods['scheduleMobileSessionTabsChanged']>
+  ): ReturnType<ScheduleMobileSessionTabsChangedMethods['scheduleMobileSessionTabsChanged']>
+
   protected abstract waitForSessionTabsInventoryPublication(
     ...args: Parameters<
       SessionTabsInventoryPublicationMethods['waitForSessionTabsInventoryPublication']
@@ -161,6 +165,7 @@ export abstract class OrcaRuntimeWithCollectMobileVisibleGraphChangedWorktrees e
     snapshots: RuntimeMobileSessionTabsResult[]
     ptyInventory: PtyControllerInventory | null
     changeSequence: number
+    provenCurrent: boolean
   }> {
     for (const worktreeId of this.getKnownWorkspaceSessionWorktreeIds()) {
       this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId, {
@@ -171,13 +176,13 @@ export abstract class OrcaRuntimeWithCollectMobileVisibleGraphChangedWorktrees e
     this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession()
     const ptyInventory = await this.refreshMobileSessionPtyInventory()
     this.restoreLivePairedRendererSessionOwnedMobileTerminals(null)
-    const { snapshots, changeSequence } = await this.collectMobileSessionTabsFrames(
+    const { snapshots, changeSequence, provenCurrent } = await this.collectMobileSessionTabsFrames(
       () => this.mobileSessionTabsByWorktree.values(),
       options?.includeAgentSenders,
       clientNavigationId,
-      { signal, redoOnChange: options?.redoOnChange }
+      { signal, redoOnChange: options?.redoOnChange, coalesce: true }
     )
-    return { snapshots, ptyInventory, changeSequence }
+    return { snapshots, ptyInventory, changeSequence, provenCurrent }
   }
 
   async listAllMobileSessionTabsInventory(
@@ -243,6 +248,7 @@ export abstract class OrcaRuntimeWithCollectMobileVisibleGraphChangedWorktrees e
       snapshots: RuntimeMobileSessionTabsResult[]
       ptyInventory: PtyControllerInventory | null
       changeSequence: number
+      provenCurrent: boolean
     },
     clientNavigationId?: string,
     signal?: AbortSignal,
@@ -252,16 +258,33 @@ export abstract class OrcaRuntimeWithCollectMobileVisibleGraphChangedWorktrees e
     authoritative?: true
     changeSequence: number
   }> {
-    if (this.isCompleteSessionTabsPtyCensus(inventory.ptyInventory)) {
+    if (inventory.provenCurrent && this.isCompleteSessionTabsPtyCensus(inventory.ptyInventory)) {
       return {
         snapshots: inventory.snapshots,
         authoritative: true,
         changeSequence: inventory.changeSequence
       }
     }
+    if (!inventory.provenCurrent) {
+      // Unsettled under sustained churn: never certify authoritative and schedule follow-up delivery.
+      this.scheduleFollowUpSessionTabsPublication()
+      return { snapshots: inventory.snapshots, changeSequence: inventory.changeSequence }
+    }
     const retried = await this.collectAllMobileSessionTabs(clientNavigationId, options, signal)
     this.assertSessionTabsInventoryRequestActive(signal)
+    if (!retried.provenCurrent) {
+      this.scheduleFollowUpSessionTabsPublication()
+    }
     return { snapshots: retried.snapshots, changeSequence: retried.changeSequence }
+  }
+
+  private scheduleFollowUpSessionTabsPublication(): void {
+    if (this.mobileSessionTabListeners.size === 0) {
+      return
+    }
+    for (const worktreeId of this.mobileSessionTabsByWorktree.keys()) {
+      this.scheduleMobileSessionTabsChanged(worktreeId)
+    }
   }
 
   supportsAuthoritativeSessionTabsInventory(): boolean {

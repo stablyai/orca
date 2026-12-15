@@ -7,7 +7,28 @@ import {
   BrowserExpectedUrlMismatch
 } from '../../../../shared/browser/client-hosting/browser-expected-url'
 import { BrowserError } from '../../../browser/browser-error'
+import { getActiveRpcCaller } from '../../../runtime/rpc/callers/active-call'
+import { isAgentRpcCaller } from '../../../runtime/rpc/callers/rpc-caller-identity'
 import { browserExpectedUrlMismatchError } from '../../../browser/cdp/input/browser-expected-page-url'
+
+export function buildSidecarRequestParams(
+  original: Record<string, unknown>
+): Record<string, unknown> {
+  const params: Record<string, unknown> = {
+    ...original,
+    worktree: undefined,
+    clipboardViewerId: undefined
+  }
+  if (params.captureClipboard === true) {
+    const caller = getActiveRpcCaller()
+    if (!caller || isAgentRpcCaller(caller)) {
+      params.captureClipboard = undefined
+    } else if (caller.kind === 'paired-device') {
+      params.clipboardViewerId = caller.deviceId
+    }
+  }
+  return params
+}
 
 export function assertSidecarExpectUrlSupported(
   method: string,

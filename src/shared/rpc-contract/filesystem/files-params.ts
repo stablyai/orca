@@ -1,4 +1,7 @@
-import { PATH_EXISTENCE_BATCH_MAX } from '../../file-access/path-existence-batch'
+import {
+  HOST_PATH_EXISTENCE_MAX_LENGTH,
+  PATH_EXISTENCE_BATCH_MAX
+} from '../../file-access/path-existence-batch'
 import { FILE_READ_DIR_MAX_PAGE_ENTRIES } from '../../file-listing/file-dir-page'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
@@ -9,6 +12,13 @@ import { FileOpen, WorktreeSelector } from './files-target-params'
 export const FilePathsExist = lazyZodSchema(() =>
   WorktreeSelector.extend({
     relativePaths: z.array(z.string()).max(PATH_EXISTENCE_BATCH_MAX)
+  })
+)
+
+export const HostPathsExist = lazyZodSchema(() =>
+  WorktreeSelector.extend({
+    paths: z.array(z.string().max(HOST_PATH_EXISTENCE_MAX_LENGTH)).max(PATH_EXISTENCE_BATCH_MAX),
+    filesOnly: z.boolean().optional()
   })
 )
 
@@ -45,6 +55,11 @@ export const ResolveTerminalPath = lazyZodSchema(() =>
       .nullable()
       .optional(),
     crossWorkspace: z
+      .unknown()
+      .transform((v) => v === true)
+      .optional(),
+    // Older hosts strip it and fall back to minting a grant, which callers still accept for existence checks.
+    existenceOnly: z
       .unknown()
       .transform((v) => v === true)
       .optional(),

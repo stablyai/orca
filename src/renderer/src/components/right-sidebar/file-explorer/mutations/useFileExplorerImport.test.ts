@@ -8,6 +8,7 @@ import type { PreparedDroppedPaths } from '../../../../../../shared/file-import/
 import {
   clearFileExplorerUndoHistory,
   commitFileExplorerOp,
+  getFileExplorerHistoryMark,
   undoFileExplorer
 } from './fileExplorerUndoRedo'
 import { useFileExplorerImport } from './useFileExplorerImport'
@@ -58,7 +59,7 @@ it('keeps Undo from reverting a change made before a partly failed batch import'
   }
   const undone: string[] = []
   const commitNamedOp = (name: string): void =>
-    commitFileExplorerOp({
+    commitFileExplorerOp(getFileExplorerHistoryMark(), {
       undo: async () => {
         undone.push(name)
       },

@@ -76,6 +76,7 @@ function parseClaudeCatalogModels(stdout: string): CatalogModel[] {
       label: model.label,
       ...(model.description ? { description: model.description } : {}),
       ...(model.resolvedModel ? { resolvedModel: model.resolvedModel } : {}),
+      ...(model.isDefault ? { isDefault: true } : {}),
       options: createClaudeCatalogOptions({
         effortLevelIds: model.effortLevels,
         supportsFastMode: model.supportsFastMode

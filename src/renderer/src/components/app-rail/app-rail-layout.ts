@@ -1,3 +1,4 @@
+import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { TopLevelView } from '../../../../shared/ui-chrome/ui-chrome-types'
 import type { UISlice } from '@/store/slices/ui/ui-slice-contract'
@@ -13,7 +14,8 @@ type AppRailSettingsState = {
 }
 
 export function selectAppRailVisible(state: AppRailSettingsState): boolean {
-  return state.settings?.experimentalAppRail === true
+  // Set windows (project and bot) keep a scoped sidebar without the app-wide navigation rail.
+  return isMainWindow() && state.settings?.experimentalAppRail === true
 }
 
 /** The rail is on but hidden off the left edge; it floats back over the content on hover or keyboard focus. */
@@ -57,6 +59,14 @@ export function selectWorkspaceListOpen(
   state: AppRailPageState & Pick<UISlice, 'sidebarOpen'>
 ): boolean {
   return state.sidebarOpen && !selectRailPageHidesWorkspaceList(state)
+}
+
+/** Width the rail and the workspace list take from the window together. */
+export function selectLeftColumnWidth(
+  state: AppRailPageState & Pick<UISlice, 'sidebarOpen' | 'sidebarWidth'>
+): number {
+  const listShown = isWorkspaceSidebarVisible(state.activeView, state.sidebarOpen, state.settings)
+  return selectAppRailWidth(state) + (listShown ? state.sidebarWidth : 0)
 }
 
 export const isWorkspaceSidebarVisible = (

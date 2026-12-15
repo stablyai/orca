@@ -58,6 +58,10 @@ function choice(prompt: ConnectorPrompt) {
   return { code, text, prompt, expires: 0 }
 }
 
+function isStop(text: string) {
+  return /^stop$/i.test(text.trim())
+}
+
 export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
   const { generation, botId, dedicated } = binding
   const owner = canonicalPeer(binding.owner)
@@ -107,7 +111,7 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
     const text = clean.trim() ? clip(dedicated ? clean : `${signature()} ${clean}`) : ''
     return (await call({ kind: 'reply', generation, reply: { request, id, text } })).outcome
   }
-  async function deliver(row: SelfRow): Promise<'retry' | void> {
+  async function deliver(row: SelfRow, blocked: string[]): Promise<'retry' | void> {
     const bot = current()
     if (!bot) {
       return
@@ -144,7 +148,7 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
           pending = null
         }
       }
-    } else if (/^stop$/i.test(text.trim())) {
+    } else if (isStop(text)) {
       if (seam.linkedChat(key, botId)) {
         await seam.cancel(host, key, row.key)
       }
@@ -170,7 +174,8 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       }
     }
     if (active) {
-      await call({ kind: 'ack', generation, key: row.key })
+      await call({ kind: 'ack', generation, keys: [...blocked, row.key] })
+      blocked.length = 0
     }
   }
   async function drain() {
@@ -228,10 +233,11 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       if (!rows) {
         return
       }
+      const blocked: string[] = []
       for (const row of rows) {
-        // A later answer in this batch must not overtake a refused one.
-        if ((await deliver(row)) === 'retry') {
-          break
+        // Stop acknowledges the blocked prefix together with the cancellation.
+        if ((blocked.length && !isStop(row.text)) || (await deliver(row, blocked)) === 'retry') {
+          blocked.push(row.key)
         }
       }
       await drain()

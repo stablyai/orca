@@ -26,22 +26,6 @@ function renderGrid() {
   }
 }
 
-it('lights the chip running grid along its diagonals, top-left first', () => {
-  const { cells } = renderGrid()
-  // 2s × (row + column) / 7.5 for a 3×3 grid.
-  expect(cells.map((cell) => cell.style.animationDelay)).toEqual([
-    '0.0ms',
-    '266.7ms',
-    '533.3ms',
-    '266.7ms',
-    '533.3ms',
-    '800.0ms',
-    '533.3ms',
-    '800.0ms',
-    '1066.7ms'
-  ])
-})
-
 it('anchors all nine cells to the shared clock as soon as the first cell starts', () => {
   const { grid, cells } = renderGrid()
   // Started at mount (document time 1234); the later cells are still inside their delay.

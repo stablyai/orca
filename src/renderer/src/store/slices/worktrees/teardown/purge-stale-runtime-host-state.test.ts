@@ -656,7 +656,8 @@ describe('purgeStaleRuntimeHostState', () => {
 
     const diskPartitions = new Map<ExecutionHostId, WorkspaceSessionState>()
     for (const snapshot of snapshots) {
-      diskPartitions.set(snapshot.hostId ?? 'local', snapshot.state)
+      // Main-owned layout strips local layout fields from window saves; main fills defaults on read.
+      diskPartitions.set(snapshot.hostId ?? 'local', { ...emptySession(), ...snapshot.state })
     }
     expect(diskPartitions.has(HOST_A)).toBe(false)
 
@@ -849,7 +850,7 @@ describe('purgeStaleRuntimeHostState', () => {
       // The next save must keep the survivor's folder session in its own partition.
       const payload = buildWorkspaceSessionPayload(after)
       const { snapshots } = buildWorkspaceSessionHostSnapshots(payload, after)
-      const owners = snapshots.filter((snap) => snap.state.tabsByWorktree[FOLDER_KEY]?.length)
+      const owners = snapshots.filter((snap) => snap.state.tabsByWorktree?.[FOLDER_KEY]?.length)
       expect(owners.map((snap) => snap.hostId)).toEqual([HOST_B])
     }
   })

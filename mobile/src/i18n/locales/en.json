@@ -356,7 +356,15 @@
       "serverUpdatedTo": "{{server}} updated to {{version}}",
       "sshTerminal": "SSH terminal",
       "updateComputerFirst": "Update {{computer}} first",
-      "updateInstructions": "Update instructions:"
+      "updateInstructions": "Update instructions:",
+      "failure": {
+        "restartToInstallFailedMac": "Could not restart to install the update. Quit and reopen Orca, then try again.",
+        "installerStartFailed": "Could not start the update installer. Orca remains open.",
+        "runningInstancesCheckFailed": "Could not check for other running Orca instances. Orca remains open. Try again. If the check keeps failing, close the other Orca instances and background orca serve servers, then quit Orca to let the update install on exit. Reopen Orca afterwards.",
+        "serveRestartPrepareFailed": "Could not prepare the supervised server restart. Orca remains running.",
+        "serveNotSupervised": "This orca serve process was not started by an update-capable supervisor. Keep it running and update Orca through its service manager.",
+        "serveUpdateIncomplete": "The server update did not complete: {{reason}}"
+      }
     },
     "updateNotice": {
       "toast": "Needs a newer Orca on {{host}}",
@@ -3603,6 +3611,8 @@
       "answerFirst": "Answer the question or approval first.",
       "backgroundTasksRunning": "Background tasks are still running.",
       "waitForBackgroundTasks": "Wait for the background tasks to finish.",
+      "workerTaskOpen": "This chat still has an open worker task.",
+      "waitForWorkerTask": "Try again after that task ends.",
       "messagesUnsettled": "A message you sent earlier isn't confirmed yet.",
       "settleEarlierMessage": "Wait for your earlier message to go through, or retry it.",
       "agentStillWorking": "The agent is still working.",
@@ -3639,8 +3649,10 @@
       "requestLimit": "Orca hit a request limit."
     },
     "workerAutoClose": {
+      "badge": "Worker",
+      "badgeTooltip": "Orchestration worker",
       "keepOpen": "Keep open",
-      "running": "Closes 2 min after it finishes",
+      "running": "Closes 2m after finishing",
       "finished": "Closes in {{countdown}}"
     },
     "terminalMoreKeys": {
@@ -4059,6 +4071,7 @@
       "xhigh": "Extra high",
       "max": "Max",
       "ultra": "Ultra",
+      "persistent": "Persistent",
       "minimalShort": "Min",
       "mediumShort": "Med",
       "xhighShort": "XHigh",
@@ -5035,6 +5048,23 @@
       "loadEarlierFailed": "Couldn't load earlier messages",
       "tryAgain": "Try Again",
       "loadingEarlier": "Loading earlier messages"
+    },
+    "approval": {
+      "title": "Allow {{value0}}?",
+      "allow": "Allow",
+      "deny": "Deny",
+      "allowForSession": "Allow for this session",
+      "stop": "Stop",
+      "yes": "Yes",
+      "no": "No",
+      "approvePlan": "Approve plan",
+      "keepPlanning": "Keep planning",
+      "planReviewTitle": "Review proposed plan",
+      "applyFileChangesTitle": "Apply file changes?",
+      "writeAccess": "Write access: {{value0}}",
+      "runCommandTitle": "Run a command?",
+      "approveActionTitle": "Approve this action?",
+      "allowToolCallTitle": "Allow this tool call?"
     }
   },
   "sourceControl": {
@@ -5514,7 +5544,10 @@
       "commandTemplateEmptyDictationCleanup": "Command template is empty for dictation cleanup.",
       "claudeCliCannotRunToolFree": "Claude Code needs an update.",
       "dictationCleanupAgentUnsupported": "Choose a supported agent for AI cleanup in Settings -> Voice -> Cleanup. Supported agents: {{agents}}, or Custom command.",
-      "agentCannotGenerateDictationCleanup": "Agent \"{{agent}}\" does not support dictation cleanup. Supported agents: {{agents}}, or Custom command."
+      "agentCannotGenerateDictationCleanup": "Agent \"{{agent}}\" does not support dictation cleanup. Supported agents: {{agents}}, or Custom command.",
+      "agentAccountPrepareFailed": "Failed to prepare the selected agent account for commit message generation.",
+      "branchNameEmptyAfterSanitization": "Generated branch name was empty after sanitization.",
+      "dictationReturnedNoText": "{{agent}} returned no text."
     },
     "conflictActions": {
       "resolveFile": "{{action}}: {{path}}",
@@ -5609,6 +5642,10 @@
       "connectionChanged": "The Orca server connection changed. Try again.",
       "targetCheckTimedOut": "Timed out confirming the executing Orca server.",
       "desktopUpdateRequired": "Update Orca desktop to edit this item or load its repository options."
+    },
+    "createReviewFailure": {
+      "baseAndTitleRequired": "base branch and title are required.",
+      "withDetail": "Create {{shortLabel}} failed: {{detail}}"
     }
   },
   "newWorkspace": {
@@ -6161,6 +6198,10 @@
       "teams": "Teams",
       "site": "Site",
       "backToFilter": "Back to Filter",
+      "gitlabInbox": "Inbox source",
+      "gitlabInboxDefault": "Default checkout",
+      "gitlabInboxScope": "All todos for the selected account",
+      "gitlabInboxUnavailable": "Unavailable",
       "which": "Which",
       "show": "Show",
       "whichAfterSearch": "Which (clear the search to change)"
@@ -6257,6 +6298,7 @@
       "createLinearIssueFailed": "Failed to create Linear issue",
       "createProviderIssueFailed": "Failed to create {{provider}} issue",
       "createTaskFailed": "Failed to create task",
+      "gitlabInboxSourceUnavailable": "Selected inbox source is unavailable.",
       "loadGitLabTasksFailed": "Failed to load GitLab tasks",
       "loadGitHubTasksFailed": "Failed to load GitHub tasks",
       "loadLinearContextFailed": "Failed to load Linear context",
@@ -9119,6 +9161,7 @@
       "copyRunId": "Copy run ID",
       "copyFailed": "Couldn’t copy",
       "searchRuns": "Search runs",
+      "searchAutomations": "Search automations",
       "filter": "Filter",
       "filterActive": "Filter, {{count}} active",
       "reset": "Reset",
@@ -9182,7 +9225,19 @@
       "newWorkspaceDidNotStart": "The new workspace and its agent did not start within {{seconds}} s.",
       "chatDidNotTakeRun": "The agent's chat did not take this run within {{seconds}} s.",
       "terminalDidNotStart": "The agent's terminal did not start within {{seconds}} s.",
-      "runCancelled": "Cancelled before Orca saw it finish."
+      "runCancelled": "Cancelled before Orca saw it finish.",
+      "agentDidNotReceiveQueuedPrompt": "{{agent}} did not receive this queued prompt. Open the chat before running again.",
+      "agentCouldNotConfirmPromptOpenChatRunningItAgain": "{{agent}} could not confirm this run's prompt. Open the chat before running it again.",
+      "agentCouldNotConfirmPromptOpenChat": "{{agent}} could not confirm this run's prompt. Open the chat before running again.",
+      "agentCouldNotConfirmPromptOpenRun": "{{agent}} could not confirm this run's prompt. Open the run before trying again.",
+      "agentInterruptedOpenChat": "{{agent}} was Interrupted. Open the chat or run the automation again.",
+      "agentDidNotComplete": "{{agent}} did not complete this run. Open the chat and try again.",
+      "agentDidNotStartSlept": "{{agent}} did not start (the machine may have slept or startup timed out), so it never received this run's prompt. Run the automation again.",
+      "agentResultNotRecorded": "Orca restarted before this run's result was recorded. Open {{agent}}'s chat to see how it ended.",
+      "agentCommandMissing": "Automation agent did not start; this host could not run its command ({{missingCommandLine}}).",
+      "agentNoResultWithin6h": "{{agent}} did not report a result within 6 hours. Open the chat before running again.",
+      "agentUnconfirmedAfterRestart": "{{agent}} could not confirm this run after Orca restarted. Open its workspace before running again.",
+      "agentStoppedReporting": "{{agent}} stopped reporting this run's result. Open the chat before running again."
     },
     "botTarget": {
       "fieldLabel": "Bot or project",
@@ -9451,7 +9506,45 @@
           "codexResetIdempotencyRequired": "Codex reset idempotency key is required",
           "noSubscriptionApiKeyBilling": "No subscription plan — API key billing",
           "claudeWaitingCredentialRotate": "Claude usage refresh is waiting for the live Claude terminal to rotate its credentials.",
-          "unknown": "Unknown error"
+          "unknown": "Unknown error",
+          "codexTemporarilyRateLimited": "Codex usage is temporarily rate limited.",
+          "copilotNoLocalSignIn": "No GitHub Copilot CLI sign-in found on this computer — run `copilot login` in a terminal.",
+          "copilotNoWslSignIn": "No GitHub Copilot CLI sign-in found in WSL ({{distro}}) — run `copilot login` there.",
+          "copilotUnexpectedUsageResponse": "Unexpected response from GitHub Copilot usage API.",
+          "copilotCreditsNotReadYet": "Copilot CLI login found, but AI credits could not be read yet. Run a Copilot CLI command or sign in to the same account with `gh auth login`.",
+          "grokRefreshCancelled": "Grok usage refresh was cancelled.",
+          "grokCapabilityCheckFailed": "Grok CLI capability check failed",
+          "grokUsageTimedOut": "Grok usage request timed out",
+          "grokUsageUnparseable": "Grok usage response could not be parsed",
+          "museApiKeySignIn": "Muse usage is unavailable. Muse is signed in with an API key, not a subscription.",
+          "museNoAllowance": "Muse usage is unavailable. This account has no Muse subscription allowance.",
+          "museAllowanceNotReported": "Muse usage is unavailable. Muse did not report a subscription allowance.",
+          "opencodeGoFailedStatus": "OpenCode Go usage request failed ({{status}})",
+          "opencodeGoFailedNetwork": "OpenCode Go usage request failed (network error)",
+          "opencodeGoFailedErrorName": "OpenCode Go usage request failed ({{errorName}})",
+          "opencodeGoUnparseable": "Could not parse OpenCode Go usage response",
+          "opencodeGoNoSubscription": "This OpenCode account has no OpenCode Go subscription. Subscribe at opencode.ai to see Go usage.",
+          "opencodeConsoleSignInRejected": "OpenCode Console rejected the saved sign-in. Open OpenCode and run /connect, or add an OpenCode Go key in Settings.",
+          "opencodeGoApiKeyRejected": "The OpenCode Go API key was rejected. Run /connect in OpenCode, or replace the key in Settings.",
+          "opencodeGoCancelled": "OpenCode Go usage request cancelled",
+          "opencodeGoNoCredentials": "No OpenCode Go API key or session cookie configured",
+          "opencodeCredentialDatabaseUnreadable": "Could not read OpenCode's credential database, so OPENCODE_API_KEY was not used; it may be a Zen key. Add your OpenCode Go key in Settings, or retry.",
+          "antigravityRateLimited": "Antigravity usage is not available right now. The Antigravity API is rate-limiting this account.",
+          "antigravityNotEntitled": "Antigravity usage is not available. This account is signed in but not entitled to Antigravity quota.",
+          "antigravityServerError": "Antigravity usage is not available right now. The Antigravity API returned a server error.",
+          "antigravityUsageCommandUnsupported": "Antigravity usage is not available. This version of the Antigravity CLI answers `/usage` as a prompt instead of a command, so Orca stopped asking rather than spend quota on it. Update `agy` and restart Orca.",
+          "antigravityCliStartFailed": "Antigravity usage is not available. The Antigravity CLI could not be started: {{error}}.",
+          "antigravityUnsupportedSystemProxy": "Antigravity usage is not available. The OS system proxy uses a protocol (SOCKS4/QUIC) that `agy` does not support. Configure an HTTP, HTTPS, or SOCKS5 proxy under Settings → Advanced → Network.",
+          "antigravityConflictingSystemProxy": "Antigravity usage is not available. The OS PAC proxy routes Antigravity’s quota and OAuth endpoints through different proxies, which `agy` cannot represent at once. Configure a single proxy under Settings → Advanced → Network.",
+          "antigravityProxyAuthRequired": "Antigravity usage is not available. The network proxy requires authentication (HTTP 407). Configure proxy credentials under Settings → Advanced → Network.",
+          "antigravityQuotaUnreadable": "Antigravity usage is not available. The CLI could not read this account’s quota.",
+          "antigravityAgyReported": "Antigravity usage is not available. agy reported: {{detail}}",
+          "antigravityAgyReportedExit": "Antigravity usage is not available. agy reported (exit {{code}}): {{detail}}",
+          "antigravityNoQuotaReported": "Antigravity usage is not available. The Antigravity CLI did not report a quota.",
+          "antigravityNoQuotaReportedExit": "Antigravity usage is not available. The Antigravity CLI did not report a quota (exit {{code}}).",
+          "antigravitySignedOut": "Antigravity usage is not available. Sign in with `agy` to report this account’s quota.",
+          "antigravityRefreshCancelled": "Antigravity usage refresh was cancelled.",
+          "zcodeAccountChanged": "ZCode Coding Plan account changed during refresh"
         }
       },
       "codex": {
@@ -9634,6 +9727,7 @@
     "allWorkspaces": "All workspaces",
     "includingLater": "Including ones added later",
     "appliesToNewNote": "Changes apply to new sessions.",
+    "workspacesBotsHint": "Bots also need “{{setting}}” on in each bot’s Tools settings.",
     "allAgents": "All agents",
     "agentsOf": "{{on}} of {{total}}",
     "workspacesAll": "All",
@@ -9765,6 +9859,41 @@
   },
   "hostCopy": {
     "transcriptUnavailable": "Transcript unavailable",
-    "mcpServerRemoved": "Orca removed this server. Your next message restarts the chat without it."
+    "mcpServerRemoved": "Orca removed this server. Your next message restarts the chat without it.",
+    "antigravitySigningInSelectLater": "Antigravity is signing in. Select an account after it finishes.",
+    "antigravityIdentifyUnreachable": "Could not reach Google to identify the Antigravity account; nothing was saved.",
+    "antigravityKeychainUnanswered": "The keychain didn't answer. Unlock it and try again.",
+    "antigravityKeychainDenied": "Orca was denied access to agy's login in the keychain. Allow it when asked to show or switch accounts.",
+    "antigravityMultipleSignInRequests": "Antigravity started more than one Google sign-in request.",
+    "orcaAccountOrgPolicyInvalid": "This device has an invalid organization policy ({{error}}). Contact your IT administrator.",
+    "orcaAccountOrgNotApproved": "This device is managed by your organization. Sign in with an account belonging to an approved organization.",
+    "gitAmInProgress": "Finish or abort the git am in progress before committing.",
+    "noMergeInProgress": "There is no merge in progress.",
+    "googleSignInNetwork": "Orca couldn’t reach Google from this computer. Check your VPN, proxy or HTTPS inspection, then try again.",
+    "googleSignInInvalidClient": "Google rejected this app’s client secret. Download the client file again and import it in Orca.",
+    "googleSignInInvalidGrant": "Google says this sign-in was already used or has expired. Start again in Orca.",
+    "googleSignInRefused": "Google didn’t finish the sign-in. Start again in Orca.",
+    "googleSignInNoAccount": "Google didn’t say which account signed in. Try again.",
+    "googleSignInNoRefreshToken": "Google didn’t return a lasting sign-in. Try again.",
+    "googleSignInSaveFailed": "Orca couldn’t save the Google account on this computer. Try again.",
+    "googleSignInExpired": "The Google sign-in expired. Start again in Orca.",
+    "googleSignInCancelled": "The Google sign-in was cancelled.",
+    "googleSignInPortUnavailable": "Orca couldn't open a local port for Google to return to.",
+    "googleSignInFailed": "The Google sign-in failed. Start again in Orca.",
+    "googleSignInNotStarted": "The Google sign-in did not start.",
+    "desktopClientSteps": "In Google Cloud Console, open Credentials ({{page}}), choose Create credentials › OAuth client ID › Desktop app, then click Download JSON in the \"OAuth client created\" dialog.",
+    "googleClientFileTooLarge": "This file is too large to be a Google client file. {{steps}}",
+    "googleClientFileNotJson": "This isn't a Google client file (it isn't JSON). {{steps}}",
+    "googleClientFileNotClient": "This isn't a Google client file. {{steps}}",
+    "googleClientFileServiceAccount": "This is a service-account key, which can't sign a person in. Choose a Desktop app client instead. {{steps}}",
+    "googleClientFileSavedSignIn": "This is a saved Google sign-in, not a client file. Don't share it; Orca signs you in itself. {{steps}}",
+    "googleClientFileWebClient": "This is a Web app client. Choose a Desktop app client. {{steps}}",
+    "googleClientFileNotOAuth": "This isn't a Google OAuth client file. {{steps}}",
+    "googleClientFileNoSecret": "This Desktop app client file has no client secret. Google includes it only in the file you download right after creating a client. {{steps}}",
+    "googleClientFileDamaged": "This Desktop app client file is damaged. {{steps}}",
+    "googleReadinessUnreachable": "Couldn't reach Google.",
+    "claudeUnrenderableContent": "Claude sent content Orca cannot display yet",
+    "commandNotStarted": "The command has not started yet.",
+    "piDialogTooLarge": "Pi requested a dialog that was too large or exceeded the open dialog limit, so Orca cancelled it."
   }
 }

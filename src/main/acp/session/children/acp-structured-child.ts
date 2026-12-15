@@ -47,6 +47,8 @@ export type AcpStructuredChild = Pick<
   resumed?: boolean
   /** True once an unpooled child's login was retired (e.g. account switch or direct-login change). */
   loginInvalidated?: boolean
+  /** True once an unpooled child's auth config was retired (`scope === 'auth'`). */
+  authRetired?: boolean
   closing?: Promise<boolean>
   releaseSpawnWindow?: () => void
   dispose: () => void

@@ -35,6 +35,7 @@ import {
 } from './electron-sidecar-session-tabs'
 import {
   assertSidecarExpectUrlSupported,
+  buildSidecarRequestParams,
   electronSidecarRuntimeMethodName,
   rewriteSidecarExpectUrlError,
   TARGETLESS_BROWSER_METHODS
@@ -185,10 +186,9 @@ export class ElectronServeBrowserProcess {
       typeof original.worktree === 'string'
         ? (await host.resolveBrowserWorkspace(original.worktree)).id
         : undefined
-    const params: Record<string, unknown> = { ...original, worktree: undefined }
+    const params = buildSidecarRequestParams(original)
     const requestedPageId = typeof original.page === 'string' ? original.page : undefined
     const requestedIndex = typeof original.index === 'number' ? original.index : undefined
-    let targetPage: ElectronSidecarPage | undefined
     let rpcMethod = electronSidecarRuntimeMethodName(method)
     // An older sidecar would drop `sites` and import every site; its own method makes it refuse.
     if (method === 'browserProfileImportFromBrowser' && Array.isArray(original.sites)) {
@@ -202,7 +202,7 @@ export class ElectronServeBrowserProcess {
       tabs: this.tabs,
       worktreeId
     })
-    targetPage = cookieApproval.targetPage
+    let targetPage = cookieApproval.targetPage
     if (method === 'browserTabCreate') {
       if (requestedPageId) {
         const existing = this.tabs.find(requestedPageId)

@@ -17,11 +17,20 @@ import {
   getAccountsMiniMaxSearchEntries
 } from './accounts-minimax-search'
 import { getRunningSessionSwitchSearchEntries } from './running-session-switch-search'
+import {
+  ACCOUNTS_ZCODE_SECTION_ID,
+  getAccountsZcodePlanSearchEntries
+} from './accounts-zcode-plan-search'
 
-export { getAccountsDeepSeekSearchEntries, getAccountsMiniMaxSearchEntries }
+export {
+  getAccountsDeepSeekSearchEntries,
+  getAccountsMiniMaxSearchEntries,
+  getAccountsZcodePlanSearchEntries
+}
 
 export const ACCOUNTS_SECTION_IDS = {
   codex: 'accounts-codex',
+  zcode: ACCOUNTS_ZCODE_SECTION_ID,
   minimax: ACCOUNTS_MINIMAX_SECTION_ID,
   grok: 'accounts-grok',
   antigravity: 'accounts-antigravity',
@@ -220,7 +229,7 @@ export const getAccountsAntigravitySearchEntries = createLocalizedCatalog(() => 
     ]
   },
   {
-    targetSectionId: ACCOUNTS_SECTION_IDS.antigravity,
+    targetSectionId: 'accounts-antigravity-terminals',
     ...getRunningSessionSwitchSearchEntries().antigravity
   }
 ])
@@ -258,50 +267,35 @@ export const getAccountsCursorSearchEntries = createLocalizedCatalog(() => [
   }
 ])
 
-export const getAccountsZcodePlanSearchEntries = createLocalizedCatalog(() => [
-  {
-    title: translate(
-      'auto.components.settings.accounts.search.zcodePlan.0db9d0465f',
-      'GLM coding plan'
-    ),
-    description: translate(
-      'auto.components.settings.accounts.search.zcodePlan.description',
-      'Track Z.AI or Zhipu (BigModel) GLM Coding Plan usage. Pick the site and save the plan API key.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.accounts.search.zcodePlan.kw.glm', 'glm'),
-      ...translateSearchKeyword('auto.components.settings.accounts.search.zcodePlan.kw.zai', 'zai'),
-      ...translateSearchKeyword(
-        'auto.components.settings.accounts.search.zcodePlan.kw.zhipu',
-        'zhipu'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.accounts.search.zcodePlan.kw.bigmodel',
-        'bigmodel'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.accounts.search.zcodePlan.kw.codingPlan',
-        'coding plan'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.accounts.search.zcodePlan.kw.rateLimit',
-        'rate limit'
-      )
-    ]
-  }
-])
+function buildAccountsPaneSearchEntries(includeZcodeCliSetup: boolean): SettingsSearchEntry[] {
+  return [
+    ...getAccountsLocationSearchEntries(),
+    ...getAccountsClaudeSearchEntries(),
+    ...getAccountsCodexSearchEntries(),
+    ...getAccountsOpencodeSearchEntries(),
+    ...getAccountsMiniMaxSearchEntries(),
+    ...getAccountsGrokSearchEntries(),
+    ...getAccountsAntigravitySearchEntries(),
+    ...getAccountsGeminiSearchEntries(),
+    ...getAccountsCursorSearchEntries(),
+    ...getAccountsCopilotSearchEntries(),
+    ...getAccountsZcodePlanSearchEntries({ includeCliSetup: includeZcodeCliSetup }),
+    ...getAccountsDeepSeekSearchEntries()
+  ]
+}
 
-export const getAccountsPaneSearchEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
-  ...getAccountsLocationSearchEntries(),
-  ...getAccountsClaudeSearchEntries(),
-  ...getAccountsCodexSearchEntries(),
-  ...getAccountsOpencodeSearchEntries(),
-  ...getAccountsMiniMaxSearchEntries(),
-  ...getAccountsGrokSearchEntries(),
-  ...getAccountsAntigravitySearchEntries(),
-  ...getAccountsGeminiSearchEntries(),
-  ...getAccountsCursorSearchEntries(),
-  ...getAccountsCopilotSearchEntries(),
-  ...getAccountsZcodePlanSearchEntries(),
-  ...getAccountsDeepSeekSearchEntries()
-])
+const getAccountsPaneSearchEntriesWithoutZcodeCli = createLocalizedCatalog(() =>
+  buildAccountsPaneSearchEntries(false)
+)
+
+const getAccountsPaneSearchEntriesWithZcodeCli = createLocalizedCatalog(() =>
+  buildAccountsPaneSearchEntries(true)
+)
+
+export function getAccountsPaneSearchEntries(options?: {
+  includeZcodeCliSetup?: boolean
+}): SettingsSearchEntry[] {
+  return options?.includeZcodeCliSetup
+    ? getAccountsPaneSearchEntriesWithZcodeCli()
+    : getAccountsPaneSearchEntriesWithoutZcodeCli()
+}

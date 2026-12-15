@@ -14,6 +14,7 @@ import type {
 } from '../../../../../shared/git/history/git-history-types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { readGitCommandFailureMessage } from '@/components/right-sidebar/source-control/commit/git-command-failure-message'
 
 type GitGraphFilterProps = {
   worktreeId: string
@@ -127,7 +128,7 @@ function GitGraphFilterForOwner({
           }
         } catch (cause) {
           if (live) {
-            setSearch({ owner, query, error: String(cause) })
+            setSearch({ owner, query, error: readGitCommandFailureMessage(cause) ?? String(cause) })
           }
         }
       }
@@ -147,6 +148,7 @@ function GitGraphFilterForOwner({
     setDraft(undefined)
     setSearch(undefined)
   }
+  const searchRefsLabel = t('gitGraph.searchRefs', 'Search branches and tags')
   return (
     <div className="flex min-w-0 items-center gap-3">
       <Popover
@@ -189,7 +191,8 @@ function GitGraphFilterForOwner({
             <Input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder={t('gitGraph.searchRefs', 'Search branches and tags')}
+              placeholder={searchRefsLabel}
+              aria-label={searchRefsLabel}
             />
             {error && <p className="text-xs text-destructive [overflow-wrap:anywhere]">{error}</p>}
             <div className="max-h-72 overflow-auto scrollbar-sleek">

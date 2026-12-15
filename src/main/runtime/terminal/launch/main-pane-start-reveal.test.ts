@@ -8,10 +8,6 @@ import {
   setupMainOwnedWorkspace
 } from '../layout/main-owned-workspace-runtime-fixture'
 
-vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: true
-}))
-
 const TAB = 'tab-seeded'
 const LEAF = '44444444-4444-4444-8444-444444444444'
 

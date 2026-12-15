@@ -27,9 +27,8 @@ import {
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../shared/orchestration/orchestration-runtime-capabilities'
 import type { RuntimeRpcResponse } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { setNetworkProxySettingsSource } from '../browser/network/execution-routes/browser-network-proxy-settings-source'
-import { DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES } from '../ipc/runtime-client/desktop-renderer-runtime-capabilities'
+import { desktopRuntimeDispatchOptions } from '../ipc/runtime-client/desktop-renderer-runtime-capabilities'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { DESKTOP_RPC_CALLER } from '../runtime/rpc/callers/rpc-caller-identity'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import { DEFAULT_RPC_DISPATCH_CONFIG } from '../runtime/rpc/methods/eager-rpc-method-registry'
 import { invokeHostUsageAnalytics } from '../usage/host-usage-analytics'
@@ -176,14 +175,6 @@ export async function startDesktopBackendRuntimeHost(args: {
     hostSend
   })
   const dispatcher = new RpcDispatcher({ runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
-  const dispatchOptions = (connectionId: string, signal: AbortSignal) => ({
-    signal,
-    clientId: 'desktop-renderer',
-    caller: DESKTOP_RPC_CALLER,
-    clientKind: 'runtime' as const,
-    connectionId,
-    clientCapabilities: DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES
-  })
 
   return {
     async invokeControl(method, params, signal) {
@@ -224,7 +215,7 @@ export async function startDesktopBackendRuntimeHost(args: {
             method: rpc.method,
             params: rpc.params
           },
-          dispatchOptions(rpc.connectionId, signal)
+          desktopRuntimeDispatchOptions(rpc.connectionId, signal, rpc.method)
         )
       }
       if (method === BACKEND_RUNTIME_SUBSCRIBE_METHOD) {
@@ -260,7 +251,7 @@ export async function startDesktopBackendRuntimeHost(args: {
               } catch {}
             })
           },
-          dispatchOptions(rpc.connectionId, signal)
+          desktopRuntimeDispatchOptions(rpc.connectionId, signal)
         )
         if (emittedError) {
           await eventTail

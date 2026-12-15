@@ -15,6 +15,8 @@ import {
 } from './startup/main-window/main-window-actions'
 import { openMainWindow as openMainWindowController } from './startup/main-window/main-window-controller'
 import { mainProcessState as state } from './startup/main-process-state'
+import { mainWindow } from './window/app-window-registry'
+import { sendToMainWindow } from './window/app-window-routing'
 import { runMainProcessPreflight } from './startup/main-process-preflight'
 import { runWslHolderUninstallPreflight } from './startup/uninstall/wsl-holder-uninstall-preflight'
 import { runAgentHooksUninstallPreflight } from './startup/uninstall/agent-hooks-uninstall-preflight'
@@ -73,6 +75,7 @@ import { installStdioWriteErrorSink } from './startup/process-failure/main-proce
 import { installWorkerThreadDiagnostics } from './worker-threads/worker-thread-diagnostics'
 import { installNativeSha256Digest } from './startup/native-sha256'
 import { installAppImageMountExit } from './startup/quit/appimage-mount-exit'
+import { ELECTRON_EMITTER_MAX_LISTENERS_PER_EVENT } from './window/electron-emitter-listener-budget'
 
 // Before anything spawns, so no daemon, PTY or agent inherits it outside e2e.
 dropE2eSpawnLogOutsideE2e()
@@ -82,6 +85,8 @@ installFatalSignalListenerGuard()
 installStdioWriteErrorSink()
 installWorkerThreadDiagnostics()
 installNativeSha256Digest()
+// Each subsystem registers its own will-quit cleanup, more than Node's default cap of 10.
+app.setMaxListeners(ELECTRON_EMITTER_MAX_LISTENERS_PER_EVENT)
 if (process.platform === 'linux') {
   // Register the exit hook synchronously before preflight can call app.exit(1); /proc discovery runs async.
   void installAppImageMountExit()
@@ -97,7 +102,7 @@ ipcMain.handle('ui:consumePendingOpenMobilePairing', (e) =>
   consumePendingOpenMobilePairing(e.sender.id)
 )
 setMobilePairingUiOpener((envId) =>
-  dispatchMobilePairingUiOpen(state.mainWindow, envId, focusExistingWindow)
+  dispatchMobilePairingUiOpen(mainWindow(), envId, focusExistingWindow)
 )
 
 function focusExistingWindow(request: DesktopActivationRequest = {}): void {
@@ -109,22 +114,18 @@ const requestDesktopHandoff = createDesktopHandoff({
 })
 
 function publishDeepLink(link: DeepLink): void {
-  const window = state.mainWindow
-  if (!window || window.isDestroyed()) {
-    return
-  }
   if (link.kind === 'skill-share') {
-    window.webContents.send('ui:openSkillShare', link.shareId)
+    sendToMainWindow('ui:openSkillShare', link.shareId)
   } else {
     // Only a doorbell: the renderer pulls the link, so it is delivered exactly once.
-    window.webContents.send('ui:botLinkPending')
+    sendToMainWindow('ui:botLinkPending')
   }
 }
 
 function requestDesktopActivation(argv: readonly string[] = []): void {
   state.deepLinks.capture(argv, publishDeepLink)
   state.pluginInstallLinks.capture(argv, (link) => {
-    state.mainWindow?.webContents.send('ui:openPluginInstallLink', link)
+    sendToMainWindow('ui:openPluginInstallLink', link)
   })
   state.osOpenedDocuments.capture(argv, publishOsOpenedDocuments)
   // Duplicate serve launches must not activate a desktop on a headless server (#11935).
@@ -143,8 +144,8 @@ function requestDesktopActivation(argv: readonly string[] = []): void {
 
 /** Buffer documents until listener readiness; webContents.send silently drops unhandled messages. */
 function publishOsOpenedDocuments(): void {
-  const targetWindow = state.mainWindow
-  if (!state.osDocumentOpenListenerReady || !targetWindow || targetWindow.isDestroyed()) {
+  const targetWindow = mainWindow()
+  if (!state.osDocumentOpenListenerReady || !targetWindow) {
     return
   }
   // Consume before awaiting to prevent duplicate renderer pulls; restore if delivery fails.
@@ -169,7 +170,7 @@ function publishOsOpenedDocuments(): void {
 }
 
 const handleMacAppActivation = createMacAppActivationHandler({
-  getWindow: () => state.mainWindow,
+  getWindow: () => mainWindow(),
   requestActivation: requestDesktopActivation
 })
 
@@ -250,9 +251,13 @@ if (preflightReady) {
         formatProfileStateStartupFailure(error) ?? `Orca could not finish starting: ${detail}`
       const failureClass = profileStateStartupFailureClass(error)
       if (failureClass !== undefined) {
-        recordDurableCrashBreadcrumb('profile_state_startup_failed', {
-          failure_class: failureClass
-        })
+        recordDurableCrashBreadcrumb(
+          'profile_state_startup_failed',
+          { failure_class: failureClass },
+          undefined,
+          undefined,
+          'sync'
+        )
       }
       console.error(`[profile-state] ${message}`)
       if (!state.isServeMode && !isBackgroundLaunch()) {

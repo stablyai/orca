@@ -28,6 +28,7 @@ export function buildManagedWorktreeCreateArgs(
   params: WorktreeCreateParams,
   provenance: CreateProvenance,
   origin?: Parameters<typeof terminalImageViewerSupported>[0] & {
+    windowKey?: string
     callerScope?: { kind: string }
   }
 ): ManagedWorktreeCreateArgs {
@@ -38,6 +39,7 @@ export function buildManagedWorktreeCreateArgs(
     provenance.automationProvenance !== undefined &&
     provenance.automationProvenance.origin !== 'client'
   return {
+    ...(origin?.windowKey ? { creatorWindowKey: origin.windowKey } : {}),
     repoSelector: worktreeCreateRepoSelector(params),
     // A phone's retry key is the identity of its creation.
     creationId: params.creationId ?? params.clientMutationId,

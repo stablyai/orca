@@ -31,7 +31,7 @@ import { trackResourceManagerOpen } from './resource-manager-open-request'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 
-let lastSelectedResourceTab: 'resources' | 'ptys' = 'resources'
+let lastSelectedResourceTab: 'resources' | 'ptys' | 'cleanup' = 'resources'
 
 const POLL_MS = 2_000
 
@@ -53,15 +53,16 @@ export function useResourceUsageStatusController() {
   const [selectedTab, setSelectedTabState] = useState(lastSelectedResourceTab)
   useEffect(() => (open ? trackResourceManagerOpen() : undefined), [open])
   const setSelectedTab = (tab: string): void => {
-    if (tab !== 'resources' && tab !== 'ptys') {
-      return
+    if (tab === 'resources' || tab === 'ptys' || tab === 'cleanup') {
+      lastSelectedResourceTab = tab
+      setSelectedTabState(tab)
     }
-    lastSelectedResourceTab = tab
-    setSelectedTabState(tab)
   }
   const windowVisible = useResourceViewVisible()
-  const resourceViewActive = windowVisible && open && selectedTab === 'resources'
-  const ptyViewActive = windowVisible && open && selectedTab === 'ptys'
+  const tabActive = windowVisible && open
+  const resourceViewActive = tabActive && selectedTab === 'resources'
+  const ptyViewActive = tabActive && selectedTab === 'ptys'
+  const cleanupViewActive = tabActive && selectedTab === 'cleanup'
   const viewActive = resourceViewActive || ptyViewActive
   const fetchSnapshot = useResourceMemorySnapshot(resourceViewActive)
   const localPtyInventory = useResourceSessionInventory(workspaceSessionReady, ptyViewActive, true)
@@ -79,17 +80,15 @@ export function useResourceUsageStatusController() {
     clearSessionsError,
     removeSession,
     removeSessions
-  } = useResourceSessionInventory(workspaceSessionReady, resourceViewActive)
+  } = useResourceSessionInventory(workspaceSessionReady, resourceViewActive || cleanupViewActive)
   const sessions = sessionInventory.sessions
   const [killConfirm, setKillConfirm] = useState<UnifiedSessionRow | null>(null)
   const [killing, setKilling] = useState(false)
-  const [spaceScanSnapshot, setSpaceScanSnapshot] = useState<ResourceUsageSpaceScanSnapshot>(
-    () => ({
-      ready: false,
-      previousScanning: workspaceSpaceScanning,
-      lastSeenScannedAt: workspaceSpaceScannedAt
-    })
-  )
+  const [spaceScanSnapshot, setSpaceScanSnapshot] = useState<ResourceUsageSpaceScanSnapshot>({
+    ready: false,
+    previousScanning: workspaceSpaceScanning,
+    lastSeenScannedAt: workspaceSpaceScannedAt
+  })
   // Why: tab titles churn on every keystroke; only the PTYs tab reads the whole map. Resource rows watch their own title.
   const runtimePaneTitlesByTabId = useLiveRuntimePaneTitlesRecord(
     useAppStore((s) => openSlices.getResourceUsageRuntimePaneTitlesByTabId(s, ptyViewActive)),
@@ -114,9 +113,7 @@ export function useResourceUsageStatusController() {
     () => [...gitWorktrees, ...folders.map(folderWorkspaceToWorktree)],
     [gitWorktrees, folders]
   )
-  const tabsByWorktree = useAppStore((s) =>
-    openSlices.getResourceUsageTabsByWorktree(s, viewActive)
-  )
+  const tabsByWorktree = useAppStore((s) => openSlices.getResourceUsageTabsByWorktree(s, tabActive))
   const [selectPtyTabBindings] = useState(createPtyTabBindingSelector)
   const ptyTabsByWorktree = useAppStore((s) =>
     selectPtyTabBindings(openSlices.getResourceUsageTabsByWorktree(s, ptyViewActive))
@@ -125,15 +122,14 @@ export function useResourceUsageStatusController() {
     openSlices.getResourceUsageBrowserTabsByWorktree(s, viewActive)
   )
   // Why: full binding maps stay behind open sentinels so unchanged counts don't rerender the closed segment.
-  const ptyIdsByTabId = useAppStore((s) => openSlices.getResourceUsagePtyIdsByTabId(s, viewActive))
+  const ptyIdsByTabId = useAppStore((s) => openSlices.getResourceUsagePtyIdsByTabId(s, tabActive))
   const terminalLayoutsByTabId = useAppStore((s) =>
-    openSlices.getResourceUsageTerminalLayoutsByTabId(s, viewActive)
+    openSlices.getResourceUsageTerminalLayoutsByTabId(s, tabActive)
   )
   // Why: sessions awaiting SSH reattach are live on the remote host with no other binding.
   const deferredSshSessionIdsByTabId = useAppStore((s) =>
-    openSlices.getResourceUsageDeferredSshSessionIdsByTabId(s, viewActive)
+    openSlices.getResourceUsageDeferredSshSessionIdsByTabId(s, tabActive)
   )
-  const resourceSnapshot = snapshot
   const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
   const runtimeEnvironmentIds = useMemo(
     () =>
@@ -236,7 +232,8 @@ export function useResourceUsageStatusController() {
 
   const derived = useResourceUsageDerivedModel({
     open: resourceViewActive,
-    resourceSnapshot,
+    orphansActive: tabActive,
+    resourceSnapshot: snapshot,
     runtimeHostResources,
     sessions,
     resourceSessionBindings,
@@ -296,6 +293,7 @@ export function useResourceUsageStatusController() {
       void fetchSnapshot()
       void refreshSessions()
     },
+    refreshCleanupSessions: () => void refreshSessions(),
     sortOption,
     setSortOption,
     collapsedRepos,
@@ -308,8 +306,8 @@ export function useResourceUsageStatusController() {
     killing,
     setPopoverBodyNode,
     daemonActions,
-    resourceSnapshot,
-    memoryUnavailable: resourceSnapshot === null && memorySnapshotError !== null,
+    resourceSnapshot: snapshot,
+    memoryUnavailable: snapshot === null && memorySnapshotError !== null,
     runtimeHostResources,
     runtimeHostNotices,
     spaceScanReady,

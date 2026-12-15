@@ -64,6 +64,16 @@ describe('telegram-format', () => {
     expect(stripTelegramHtml(html)).toContain('const ok = a < b && c > d')
   })
 
+  it('keeps emphasis delimiters that do not touch text literal', () => {
+    const literal = '2 * 3 * 4, *.ts and *.tsx, 2 ** 3 ** 2, a ~~ b ~~ c, _ and _'
+    expect(markdownToTelegramHtml(literal)).toBe(literal)
+    expect(markdownToTelegramHtml('w * h, *w* is **the width**, ~~not~~ _height_')).toBe(
+      'w * h, <i>w</i> is <b>the width</b>, <s>not</s> <i>height</i>'
+    )
+    expect(markdownToTelegramHtml('**** a**')).toBe('**** a**')
+    expect(markdownToTelegramHtml('***bold italic***')).toBe('<i><b>bold italic</b></i>')
+  })
+
   it('splits long HTML under 4,096 chars and balances open <pre><code> tags across chunks', () => {
     const codeLines = Array.from({ length: 120 }, (_, i) => `line_${i} = "value_${i}_abcdef"`).join(
       '\n'
@@ -86,6 +96,24 @@ describe('telegram-format', () => {
         (c) => c.length <= TELEGRAM_MAX_MESSAGE_CHARS
       )
     ).toBe(true)
+  })
+
+  it('converts a table whose delimiter cells have fewer than three hyphens (GFM spec example)', () => {
+    expect(markdownToTelegramHtml('| abc | defghi |\n:-: | -----------:\nbar | baz')).toBe(
+      '• <b>bar</b>\n  defghi: baz'
+    )
+  })
+
+  it('keeps a header-only table and a delimiter row with a different cell count as text', () => {
+    expect(markdownToTelegramHtml('| **a** | b |\n|-|-|\n\nnext')).toBe(
+      '| <b>a</b> | b |\n|-|-|\n\nnext'
+    )
+    expect(markdownToTelegramHtml('| a | b |\n|-|-|-|\n| 1 | 2 |')).toBe(
+      '| a | b |\n|-|-|-|\n| 1 | 2 |'
+    )
+    expect(chunkTelegramHtml(markdownToTelegramHtml('| a | b |\n|-|-|'))).toEqual([
+      '| a | b |\n|-|-|'
+    ])
   })
 
   it('keeps escaped table pipes, non-closing fence lines, and code inside link destinations literal', () => {

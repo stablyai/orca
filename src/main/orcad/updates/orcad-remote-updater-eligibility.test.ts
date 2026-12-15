@@ -15,6 +15,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { orcadPendingActivationPath } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import {
   classifyStandaloneOrcadInstall,
+  orcadRemoteUpdaterLaunchArch,
   writePendingOrcadActivationIntent
 } from './orcad-remote-updater-eligibility'
 
@@ -69,6 +70,29 @@ describe('classifyStandaloneOrcadInstall', () => {
     await expect(classifyStandaloneOrcadInstall(await realpath(slot), alias)).resolves.toBe(
       'activated-slot'
     )
+  })
+})
+
+describe('orcadRemoteUpdaterLaunchArch', () => {
+  it('allows supervised Linux x64 launches and gates arm64 off', () => {
+    expect(
+      orcadRemoteUpdaterLaunchArch({
+        platform: 'linux',
+        arch: 'x64',
+        supervisorOwned: true,
+        managed: false,
+        appImage: false
+      })
+    ).toBe('x64')
+    expect(
+      orcadRemoteUpdaterLaunchArch({
+        platform: 'linux',
+        arch: 'arm64',
+        supervisorOwned: true,
+        managed: false,
+        appImage: false
+      })
+    ).toBeNull()
   })
 })
 

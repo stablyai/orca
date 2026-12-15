@@ -1,6 +1,11 @@
 import type { Node } from '@vscode/tree-sitter-wasm'
 import type { TreeSitterGrammarId } from './language-grammar-registry'
 import { nodeToSite, withParsedTree, type SymbolDefinitionSite } from './tree-sitter-runtime'
+import {
+  classifyDocumentSymbolKind,
+  isClassFieldDeclarator,
+  resolveDeclarationNode
+} from './tree-sitter-document-symbol-kinds'
 
 export type DocumentSymbolKindName =
   | 'function'
@@ -18,6 +23,8 @@ export type DocumentSymbolKindName =
 export type DocumentSymbolItem = SymbolDefinitionSite & {
   name: string
   kind: DocumentSymbolKindName
+  /** From an `@outline_name` capture: listed in Go to Symbol, never a definition target. */
+  outlineOnly: boolean
   /** Full enclosing declaration range (1-based). */
   rangeStartLine: number
   rangeStartColumn: number
@@ -53,12 +60,22 @@ export async function findAllDefinitionsInText(
     (tree, grammar) => {
       const seen = new Set<string>()
       const items: DocumentSymbolItem[] = []
+      // Fields only fill capacity left by other declarations so they never displace methods.
+      const fields: DocumentSymbolItem[] = []
       for (const capture of grammar.query.captures(tree.rootNode)) {
-        if (capture.name !== 'name') {
+        if (capture.name !== 'name' && capture.name !== 'outline_name') {
           continue
         }
-        const name = capture.node.text
-        if (!name || !shouldIncludeDocumentSymbol(capture.node)) {
+        const declNode = resolveDeclarationNode(capture.node)
+        const name =
+          declNode.type === 'destructor_declaration' ? `~${capture.node.text}` : capture.node.text
+        if (!name) {
+          continue
+        }
+        const isField = isClassFieldDeclarator(declNode)
+        if (
+          isField ? fields.length >= MAX_DOCUMENT_SYMBOLS : !shouldIncludeDocumentSymbol(declNode)
+        ) {
           continue
         }
         const site = nodeToSite(capture.node)
@@ -67,21 +84,28 @@ export async function findAllDefinitionsInText(
           continue
         }
         seen.add(key)
-        const declNode = resolveDeclarationNode(capture.node)
-        items.push({
+        const item: DocumentSymbolItem = {
           name,
-          kind: classifyDocumentSymbolKind(declNode),
+          kind: isField ? 'property' : classifyDocumentSymbolKind(declNode),
+          outlineOnly: capture.name === 'outline_name',
           ...site,
           rangeStartLine: declNode.startPosition.row + 1,
           rangeStartColumn: declNode.startPosition.column + 1,
           rangeEndLine: declNode.endPosition.row + 1,
           rangeEndColumn: declNode.endPosition.column + 1
-        })
+        }
+        if (isField) {
+          fields.push(item)
+          continue
+        }
+        items.push(item)
         if (items.length >= MAX_DOCUMENT_SYMBOLS) {
           break
         }
       }
-      return items
+      return [...items, ...fields.slice(0, MAX_DOCUMENT_SYMBOLS - items.length)].sort(
+        (a, b) => a.line - b.line || a.column - b.column
+      )
     },
     []
   )
@@ -201,25 +225,8 @@ function isInsideCommentOrString(node: Node): boolean {
   return false
 }
 
-function resolveDeclarationNode(captureNode: Node): Node {
-  let current = captureNode.parent ?? captureNode
-  // Walk up from destructuring patterns (`const { a } = obj`) to the enclosing `variable_declarator`.
-  while (
-    current.parent &&
-    (current.type === 'object_pattern' ||
-      current.type === 'array_pattern' ||
-      current.type === 'pair_pattern' ||
-      current.type === 'assignment_pattern' ||
-      current.type === 'rest_pattern')
-  ) {
-    current = current.parent
-  }
-  return current
-}
-
 /** Excludes function-local `const`/`let` bindings from `Cmd+Shift+O` outline while keeping module-level & function bindings. */
-function shouldIncludeDocumentSymbol(captureNode: Node): boolean {
-  const decl = resolveDeclarationNode(captureNode)
+function shouldIncludeDocumentSymbol(decl: Node): boolean {
   if (decl.type !== 'variable_declarator') {
     return true
   }
@@ -238,60 +245,4 @@ function shouldIncludeDocumentSymbol(captureNode: Node): boolean {
     scopeParent.type === 'module' ||
     (scopeParent.type === 'statement_block' && scopeParent.parent?.type === 'internal_module')
   )
-}
-
-function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindName {
-  const parentType = declNode.type
-  if (parentType === 'variable_declarator') {
-    const valueType = declNode.childForFieldName('value')?.type ?? ''
-    if (/function|arrow/.test(valueType)) {
-      return 'function'
-    }
-    if (/class/.test(valueType)) {
-      return 'class'
-    }
-    const container = declNode.parent
-    if (container?.type === 'lexical_declaration' && container.firstChild?.text === 'const') {
-      return 'constant'
-    }
-    return 'variable'
-  }
-  if (
-    parentType === 'function_definition' &&
-    declNode.parent?.type === 'block' &&
-    declNode.parent.parent?.type === 'class_definition'
-  ) {
-    return 'method'
-  }
-  if (/interface|trait/.test(parentType)) {
-    return 'interface'
-  }
-  if (/class/.test(parentType)) {
-    return 'class'
-  }
-  if (/struct|record/.test(parentType)) {
-    return 'struct'
-  }
-  if (/enum/.test(parentType)) {
-    return 'enum'
-  }
-  if (/method|constructor/.test(parentType)) {
-    return 'method'
-  }
-  if (/function|macro/.test(parentType)) {
-    return 'function'
-  }
-  if (/type_|alias/.test(parentType)) {
-    return 'type'
-  }
-  if (/module|namespace|mod_/.test(parentType)) {
-    return 'module'
-  }
-  if (/const|preproc/.test(parentType)) {
-    return 'constant'
-  }
-  if (/field|property/.test(parentType)) {
-    return 'property'
-  }
-  return 'variable'
 }

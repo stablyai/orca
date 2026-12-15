@@ -49,6 +49,8 @@ export type ContinueRebaseResult = {
   outcome: ContinueRebaseOutcome
   // Git's own output, kept for diagnostics.
   message?: string
+  /** Set only when `message` is Orca's own sentence; readers translate by it. */
+  messageCode?: string
   // The stop the rebase is at after this call, when it is still paused.
   stop?: RebaseStopToken
   indexObservation?: string

@@ -299,7 +299,7 @@ export function UsageOverviewPane(): React.JSX.Element {
                 )}
               </div>
             ) : overview.hasAnyData ? (
-              <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
+              <div className="mt-4 grid gap-4 @min-[580px]:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
                 <DailyIntensityGrid days={recentDays} bestDay={overview.bestDay} />
                 <TokenMixBar overview={overview} />
               </div>
@@ -308,7 +308,7 @@ export function UsageOverviewPane(): React.JSX.Element {
         ) : null}
       </section>
 
-      <section className="space-y-3">
+      <section className="@container space-y-3">
         <div className="flex items-center justify-between gap-3">
           <div>
             <h4 className="text-sm font-semibold text-foreground">
@@ -333,7 +333,7 @@ export function UsageOverviewPane(): React.JSX.Element {
             })}
           </Badge>
         </div>
-        <div className="grid gap-3 xl:grid-cols-2">
+        <div className="grid gap-3 @min-[580px]:grid-cols-2">
           {overview.providers.map((provider) => (
             <ProviderUsageRow
               key={provider.id}

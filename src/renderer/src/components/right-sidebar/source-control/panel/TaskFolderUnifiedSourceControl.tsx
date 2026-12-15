@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import type { TaskFolderMemberCheckout } from '../../../../../../shared/project/task-folder/task-folder-types'
 import { openSystemHttpLink } from '@/lib/browser/navigation/http-link-routing'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -34,6 +35,7 @@ export function TaskFolderUnifiedSourceControl({
   anchorContent
 }: TaskFolderUnifiedSourceControlProps): React.JSX.Element {
   const t = useTranslate()
+  const commitPlaceholder = t('sourceControl.multiRepo.commitPlaceholder', 'Commit message')
   const [selectedRepoRoot, setSelectedRepoRoot] = useState<string>('all')
   const [excludedRoots, setExcludedRoots] = useState<Record<string, boolean>>({})
   const [batchMessage, setBatchMessage] = useState('')
@@ -93,7 +95,7 @@ export function TaskFolderUnifiedSourceControl({
       await loadStatus()
       setCommittingRoot(null)
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error))
+      toast.error(readIpcErrorDetail(error) ?? String(error))
       setCommittingRoot(null)
     }
   }
@@ -118,7 +120,7 @@ export function TaskFolderUnifiedSourceControl({
       await loadStatus()
       setPushingRoot(null)
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error))
+      toast.error(readIpcErrorDetail(error) ?? String(error))
       setPushingRoot(null)
     }
   }
@@ -142,9 +144,7 @@ export function TaskFolderUnifiedSourceControl({
         })
         committedNames.push(`${repo.displayName} (${res.commitHash})`)
       } catch (error) {
-        failures.push(
-          `${repo.displayName}: ${error instanceof Error ? error.message : String(error)}`
-        )
+        failures.push(`${repo.displayName}: ${readIpcErrorDetail(error) ?? String(error)}`)
       }
     }
     if (committedNames.length > 0) {
@@ -177,9 +177,7 @@ export function TaskFolderUnifiedSourceControl({
           await openSystemHttpLink(res.compareUrl)
         }
       } catch (error) {
-        failures.push(
-          `${repo.displayName}: ${error instanceof Error ? error.message : String(error)}`
-        )
+        failures.push(`${repo.displayName}: ${readIpcErrorDetail(error) ?? String(error)}`)
       }
     }
     if (pushedNames.length > 0) {
@@ -296,7 +294,8 @@ export function TaskFolderUnifiedSourceControl({
                   }
                 }
               }}
-              placeholder={t('sourceControl.multiRepo.commitPlaceholder', 'Commit message')}
+              aria-label={commitPlaceholder}
+              placeholder={commitPlaceholder}
               disabled={
                 focusedRepo
                   ? blocked ||

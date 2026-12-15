@@ -261,11 +261,24 @@ function separatedTextBlocks(blocks: ContentBlock[], contextBlocks: number): Con
   )
 }
 
+// oxlint-disable-next-line no-control-regex -- Python str.strip() also consumes U+001C through U+001F.
+const COMMAND_SPACE = /[\p{White_Space}\u0085\u001C-\u001F\uFEFF]/u
+const LEADING_SPACE = new RegExp(`^${COMMAND_SPACE.source}+`, 'u')
+
+export function acpCommandText(body: AgentJournalMessageItem): string {
+  const [block] = body.blocks
+  return block?.type === 'text' && body.blocks.length === 1
+    ? block.text.replace(LEADING_SPACE, '')
+    : ''
+}
+
 function isWithheldCommand(body: AgentJournalMessageItem, withheld: readonly string[]): boolean {
-  const [block, ...rest] = body.blocks
-  const text = block?.type === 'text' && rest.length === 0 ? block.text.trim() : ''
+  const text = acpCommandText(body)
   // Neither arguments nor case make a withheld command safe, e.g. `/allow-all on`, `/CLEAR`.
-  return text.startsWith('/') && withheld.includes(text.slice(1).split(/\s/, 1)[0].toLowerCase())
+  return (
+    text.startsWith('/') &&
+    withheld.includes(text.slice(1).split(COMMAND_SPACE, 1)[0].toLowerCase())
+  )
 }
 
 export async function acpDispatchPrompt(

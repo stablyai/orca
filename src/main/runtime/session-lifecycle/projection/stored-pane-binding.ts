@@ -1,5 +1,4 @@
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { collectPersistedTerminalLeafIds } from '../../terminal/surface/mobile-session-layout-projection'
 import type { RestoredPane } from '../../terminal/recovery/restored-pane-start'
 
@@ -14,11 +13,7 @@ export function storedPaneBindingIn(
   }
   const layout = session?.terminalLayoutsByTabId?.[tabId]
   // A pane closed out of a split is gone though its sibling keeps the tab.
-  if (
-    ORCA_LAYOUT_OWNER_IS_MAIN &&
-    layout?.root &&
-    !collectPersistedTerminalLeafIds(layout).includes(leafId)
-  ) {
+  if (layout?.root && !collectPersistedTerminalLeafIds(layout).includes(leafId)) {
     return null
   }
   // Why: a tab saved with no layout is one pane, the one the projection lists for it.

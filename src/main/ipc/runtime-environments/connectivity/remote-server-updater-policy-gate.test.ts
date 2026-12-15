@@ -98,10 +98,10 @@ class TestHostUpdater extends UpdaterRemoteStatus {
 }
 
 describe('enforceRemoteServerUpdaterPolicy', () => {
-  it('pins updater.check to the policy-resolved targetTag and strips overridden caller flags', async () => {
+  it('pins an untargeted updater.check to the policy-resolved targetTag and strips overridden caller flags', async () => {
     const decision = await enforceRemoteServerUpdaterPolicy({
       method: 'updater.check',
-      params: { targetTag: 'v9.9.9', includePrerelease: true, includePerfPrerelease: true },
+      params: { includePrerelease: true, includePerfPrerelease: true },
       runtimeId: 'rt_host',
       getPolicyContext: () => ({
         teamPolicy: { orgIds: ['org'], updateChannel: 'stable', updateDelayDays: 7 },

@@ -93,8 +93,13 @@ export const BROWSER_COOKIE_HANDLERS: Record<string, CommandHandler> = {
     }
     Object.assign(params, await getBrowserCommandTarget(flags, cwd, client))
     const result = await client.call<BrowserCookieDeleteResult>('browser.cookie.delete', params)
-    printResult(result, json, (v) =>
-      v.deleted === false ? `No cookie "${name}" found` : `Cookie "${name}" deleted`
+    const deleted = result.result.deleted !== false
+    printResult(result, json, () =>
+      deleted ? `Cookie "${name}" deleted` : `No cookie "${name}" found`
     )
+    // No matching cookie means nothing was deleted, so `cookie delete && next` stops.
+    if (!deleted) {
+      process.exitCode = 1
+    }
   }
 }

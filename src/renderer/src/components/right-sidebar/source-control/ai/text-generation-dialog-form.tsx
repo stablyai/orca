@@ -177,6 +177,10 @@ export function SourceControlTextGenerationDialogForm({
     )
   )
   const showSaveRecipeControl = Boolean(selectedSaveTarget && !allSaveTargetsAlreadySaved)
+  const recipeText = t(
+    'auto.components.right.sidebar.SourceControlTextGenerationDialogForm.d91b0a189d',
+    'Save recipe'
+  )
 
   const saveCurrentDefaults = useCallback(
     async (
@@ -354,7 +358,7 @@ export function SourceControlTextGenerationDialogForm({
               )}
             </Label>
             <Select value={saveTargetKey} onValueChange={setSaveTargetKey}>
-              <SelectTrigger size="sm" className="h-8 w-full text-xs">
+              <SelectTrigger size="sm" density="compact" className="w-full" aria-label={recipeText}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

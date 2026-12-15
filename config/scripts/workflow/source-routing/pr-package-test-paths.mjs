@@ -224,7 +224,8 @@ export const WINDOWS_BOUNDARY_TESTS = [
   'src/main/cli/launchers/cli-dev-launcher.win32.test.ts',
   'src/main/native-chat/checkpoints/git-checkpoint-blocking-ancestor.test.ts',
   'src/main/native-chat/checkpoints/git-checkpoint-restore-preflight.test.ts',
-  'src/main/managed-server/install/remote-windows-script-file.windows.test.ts'
+  'src/main/managed-server/install/remote-windows-script-file.windows.test.ts',
+  'src/main/plugins/workers/plugin-host-entry.test.ts'
 ]
 
 const WINDOWS_BOUNDARY_PREFIXES = [
@@ -275,6 +276,7 @@ const WINDOWS_BOUNDARY_PREFIXES = [
   'src/main/managed-server/install/remote-windows-script-file',
   'src/main/orca-profiles/',
   'src/main/persistence/profile-state/',
+  'src/main/plugins/workers/',
   'src/main/runtime/files/watch/windows-file-watch',
   'src/main/runtime/rpc/server/pairing/',
   'src/main/ssh/remote-exec/ssh-remote-powershell',
@@ -284,6 +286,7 @@ const WINDOWS_BOUNDARY_PREFIXES = [
   'src/shared/file-watch/windows-',
   'src/shared/file-write/windows-',
   'src/shared/orca-profiles/',
+  'src/shared/plugins/workers/plugin-host-protocol.ts',
   'src/shared/secure-storage/'
 ]
 

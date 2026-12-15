@@ -128,6 +128,7 @@ import {
   addRepoNestedImportResultSchema,
   addRepoNestedScanResultSchema,
   addRepoSetupStepActionEventSchema,
+  multiRepoProjectChangedSchema,
   setupScriptPromptActionSchema,
   setupScriptPromptShownSchema,
   workspaceCreateFailedSchema
@@ -179,6 +180,7 @@ export const eventSchemas = {
   add_repo_nested_scan_result: addRepoNestedScanResultSchema,
   add_repo_nested_import_action: addRepoNestedImportActionSchema,
   add_repo_nested_import_result: addRepoNestedImportResultSchema,
+  multi_repo_project_changed: multiRepoProjectChangedSchema,
   workspace_created: workspaceCreatedSchema,
   workspace_create_failed: workspaceCreateFailedSchema,
   workspace_create_more: workspaceCreateMoreSchema,

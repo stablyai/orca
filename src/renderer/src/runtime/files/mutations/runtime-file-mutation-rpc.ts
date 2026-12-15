@@ -140,16 +140,20 @@ export function createRuntimeImportSessionGuard(
   }
 }
 
-export function callRuntimeFileImportMutation<TResult>(
+// Async so a stale session rejects rather than throws: cleanup's `.catch(() => {})` must see it.
+export async function callRuntimeFileImportMutation<TResult>(
   session: RuntimeFileImportSession,
   method: string,
   params: unknown,
-  timeoutMs: number
+  timeoutMs: number,
+  /** Cleanup nobody asked for: it must never wake a host Orca stopped idle. */
+  options?: { background?: boolean }
 ): Promise<TResult> {
   session.assertCurrent()
   return callRuntimeRpc<TResult>(session.target, method, params, {
     timeoutMs,
     expectedEnvironmentPairingRevision: session.expectedEnvironmentPairingRevision,
-    expectedEnvironmentRuntimeId: session.expectedEnvironmentRuntimeId
+    expectedEnvironmentRuntimeId: session.expectedEnvironmentRuntimeId,
+    ...(options?.background ? { background: true } : {})
   })
 }
