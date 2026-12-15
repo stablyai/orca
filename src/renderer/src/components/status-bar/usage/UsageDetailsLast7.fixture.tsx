@@ -222,3 +222,20 @@ export const last7ClaudeHeavy5h = defineFixture({
     />
   )
 })
+
+export const pausedAccount = defineFixture({
+  width: 1024,
+  render: () => {
+    const base = codex()
+    return (
+      <Last7Dialog
+        sections={[
+          {
+            ...base,
+            accounts: base.accounts.map((a) => (a.id === 'ada' ? { ...a, paused: true } : a))
+          }
+        ]}
+      />
+    )
+  }
+})
