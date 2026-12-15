@@ -131,8 +131,9 @@ describe('mergeLargeHunkWithAnchors', () => {
     const edit1End = edit1Start + edit1Target.length
 
     // ours modifies the first 128 chars of mid so rightAnchor of edit0 lands at BOUNDARY_ANCHOR_
-    // ending exactly at edit1Start; edit1's leftAnchor then overlaps window 0 in base coordinates
-    const ours = `${prefix}${edit0Target}${'Y'.repeat(128)}BOUNDARY_ANCHOR_${edit1Target}${suffix}`
+    // ending exactly at edit1Start; a second BOUNDARY_ANCHOR_ after edit1Target lets edit1's
+    // leftAnchor resolve at oursIdx >= oursCursor while still overlapping window 0 in base coordinates
+    const ours = `${prefix}${edit0Target}${'Y'.repeat(128)}BOUNDARY_ANCHOR_${edit1Target}BOUNDARY_ANCHOR_${suffix}`
     const theirsEdits: BaseEdit<string>[] = [
       { start: edit0Start, end: edit0End, replacement: 'NEW0' },
       { start: edit1Start, end: edit1End, replacement: 'NEW1' }
