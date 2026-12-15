@@ -1,7 +1,24 @@
 import { useCallback, useLayoutEffect, type CSSProperties } from 'react'
-import { Columns2, Grid2X2, Maximize2, Minimize2, RotateCcw, Rows2, X } from 'lucide-react'
+import {
+  Columns2,
+  Ellipsis,
+  Grid2X2,
+  Maximize2,
+  Minimize2,
+  RotateCcw,
+  Rows2,
+  X
+} from 'lucide-react'
 import { WorkspaceChatSplitGrid } from './WorkspaceChatSplitGrid'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
+import { TruncatedSidebarLabel } from '@/components/ui/truncated-sidebar-label'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
@@ -63,68 +80,93 @@ function WorkspaceChatSplitPane({
   const bodyStyle: CSSProperties & { anchorName: string } = {
     anchorName: tabGroupBodyAnchorName(anchorId)
   }
+  const chatName = entry.tab.customLabel || entry.tab.generatedLabel || entry.tab.label
+  const identity = [workspaceName, hostName, chatName].filter(Boolean).join(' · ')
+  const menuLabel = t('workspaceChatSplit.actions', 'Chat actions for {{name}}', { name: identity })
+  const actions = [
+    {
+      icon: ExpandIcon,
+      label: expandLabel,
+      run: () => {
+        focusWorkspaceChatSplitPane(entry)
+        if (useWorkspaceChatSplitStore.getState().split === split) {
+          useWorkspaceChatSplitStore.setState({ split: { ...split, expanded: !split.expanded } })
+        }
+      }
+    },
+    { icon: X, label: removeLabel, run: () => removeWorkspaceChatSplitPane(entry) }
+  ]
   return (
-    <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-background text-foreground">
+    <section className="@container/chat-pane flex min-h-0 min-w-0 flex-1 flex-col bg-background text-foreground">
       <div
         className={cn(
-          'flex shrink-0 items-center border-b p-1',
+          'flex shrink-0 items-center justify-center border-b p-1',
           entry.isFocusedGroup && 'bg-accent'
         )}
       >
         <Button
           variant="ghost"
-          size="sm"
-          className="h-auto min-w-0 flex-1 text-left"
+          size="xs"
+          className="h-auto min-w-0 flex-1 text-left @max-[5rem]/chat-pane:hidden"
+          aria-label={identity}
           onClick={() => focusWorkspaceChatSplitPane(entry)}
           aria-pressed={entry.isFocusedGroup}
         >
           <span className="flex w-full min-w-0 flex-col gap-0.5">
             <span className="flex w-full min-w-0 items-center gap-2 text-xs">
-              <span className="truncate">{workspaceName}</span>
-              <span className="ml-auto truncate text-muted-foreground">{hostName}</span>
+              <TruncatedSidebarLabel text={workspaceName} tooltipSide="top" tooltipSideOffset={4} />
+              <span className="ml-auto truncate text-muted-foreground @max-[10rem]/chat-pane:hidden">
+                {hostName}
+              </span>
             </span>
-            <span className="w-full truncate text-xs text-muted-foreground">
-              {entry.tab.customLabel || entry.tab.generatedLabel || entry.tab.label}
-            </span>
+            <span className="w-full truncate text-xs text-muted-foreground">{chatName}</span>
           </span>
         </Button>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label={expandLabel}
-              onClick={() => {
-                focusWorkspaceChatSplitPane(entry)
-                if (useWorkspaceChatSplitStore.getState().split === split) {
-                  useWorkspaceChatSplitStore.setState({
-                    split: { ...split, expanded: !split.expanded }
-                  })
-                }
-              }}
-            >
-              <ExpandIcon />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="top" sideOffset={4}>
-            {expandLabel}
-          </TooltipContent>
-        </Tooltip>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label={removeLabel}
-              onClick={() => removeWorkspaceChatSplitPane(entry)}
-            >
-              <X />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="top" sideOffset={4}>
-            {removeLabel}
-          </TooltipContent>
-        </Tooltip>
+        <div className="flex @max-[10rem]/chat-pane:hidden">
+          {actions.map(({ icon: Icon, label, run }) => (
+            <Tooltip key={label}>
+              <TooltipTrigger asChild>
+                <Button variant="ghost" size="icon-xs" aria-label={label} onClick={run}>
+                  <Icon />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="top" sideOffset={4}>
+                {label}
+              </TooltipContent>
+            </Tooltip>
+          ))}
+        </div>
+        <DropdownMenu>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  className="h-8.5 @max-[5rem]/chat-pane:w-full @min-[10rem]/chat-pane:hidden"
+                  aria-label={menuLabel}
+                >
+                  <Ellipsis />
+                </Button>
+              </DropdownMenuTrigger>
+            </TooltipTrigger>
+            <TooltipContent side="top" sideOffset={4} className="max-w-80 break-words">
+              {menuLabel}
+            </TooltipContent>
+          </Tooltip>
+          <DropdownMenuContent align="end" className="max-w-80">
+            <DropdownMenuItem onSelect={() => focusWorkspaceChatSplitPane(entry)}>
+              <span className="min-w-0 whitespace-normal break-words">{identity}</span>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            {actions.map(({ icon: Icon, label, run }) => (
+              <DropdownMenuItem key={label} onSelect={run}>
+                <Icon />
+                {label}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
       <div ref={setBodyRef} className="min-h-0 flex-1" style={bodyStyle} />
     </section>

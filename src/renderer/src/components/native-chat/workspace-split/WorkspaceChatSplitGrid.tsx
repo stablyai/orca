@@ -5,6 +5,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useWorkspaceChatSplitStore, type WorkspaceChatSplit } from './workspace-chat-split'
 
+const SNAP_PX = 6
+
 type Axis = 'columns' | 'rows'
 type Drag = {
   pointerId: number
@@ -91,9 +93,10 @@ export function WorkspaceChatSplitGrid({
         if (available <= 0) {
           return position
         }
-        // Equal tracks can fall between pixels. Let the nearest pointer pixel restore them.
         const edge = pixel - i - offset
-        return clamp(Math.abs(edge - equal * available) <= 0.5 ? equal : edge / available)
+        // Keep fractional equal positions reachable even during fine adjustment.
+        const tolerance = event.altKey ? 0.5 : SNAP_PX
+        return clamp(Math.abs(edge - equal * available) <= tolerance ? equal : edge / available)
       }
       const percent = Math.round(position * 100)
       return (
