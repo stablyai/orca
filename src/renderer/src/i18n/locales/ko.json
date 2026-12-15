@@ -33098,7 +33098,7 @@
       "retryFailed": "다시 시도할 수 없습니다. 잠시 후 시도하세요.",
       "failed": "설정을 마치지 못했습니다",
       "tryAgain": "다시 시도",
-      "subtitle": "새 봇 · {{agent}} 실행",
+      "subtitle": "{{agent}}로 설정 중",
       "reading": "설정을 파악하는 중…",
       "read": "설정을 파악하는 중",
       "notSignedInOnHost": "{{host}}에서 {{agent}}에 로그인되어 있지 않습니다.",

@@ -1,3 +1,4 @@
+import { Plus, SearchX } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -14,17 +15,18 @@ export function BotTemplatesEmpty({
   const t = useTranslate()
   const trimmed = query.trim()
   return (
-    <div className="flex min-h-full flex-col items-center justify-center gap-3 px-4 py-6 text-center">
+    <div className="flex min-h-full flex-col items-center justify-center gap-2 px-4 py-6 text-center">
+      <SearchX aria-hidden className="mb-1 size-7 text-muted-foreground" />
       <p
         role="status"
-        className="line-clamp-3 max-w-sm text-sm font-medium text-foreground [overflow-wrap:anywhere]"
+        className="line-clamp-3 max-w-sm text-sm font-medium text-balance [overflow-wrap:anywhere]"
       >
         {t('bots.templates.noMatch', 'No templates match “{{query}}”', { query: trimmed })}
       </p>
-      <p className="max-w-xs text-xs text-muted-foreground">
+      <p className="max-w-xs text-xs text-balance text-muted-foreground">
         {t('bots.templates.useSearch', 'Start with your search in the Identity field.')}
       </p>
-      <div className="flex flex-wrap justify-center gap-2">
+      <div className="mt-2 flex flex-wrap justify-center gap-2">
         <Button size="sm" variant="outline" onClick={onClear}>
           {t('bots.templates.clearSearch', 'Clear search')}
         </Button>
@@ -33,6 +35,7 @@ export function BotTemplatesEmpty({
           aria-label={t('bots.templates.blankFor', 'Blank bot for “{{query}}”', { query: trimmed })}
           onClick={onBlank}
         >
+          <Plus aria-hidden />
           {t('bots.templates.blank', 'Blank bot')}
         </Button>
       </div>

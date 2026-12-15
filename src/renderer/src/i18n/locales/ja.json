@@ -33156,7 +33156,7 @@
       "retryFailed": "再試行できませんでした。少し待ってからお試しください。",
       "failed": "設定を完了できませんでした",
       "tryAgain": "再試行",
-      "subtitle": "新規ボット · {{agent}} で動作",
+      "subtitle": "{{agent}} で設定中",
       "reading": "環境を把握しています…",
       "read": "環境を把握しています",
       "notSignedInOnHost": "{{host}} で {{agent}} にサインインしていません。",

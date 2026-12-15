@@ -32862,7 +32862,7 @@
       "retryFailed": "無法重試。請稍後再試。",
       "failed": "無法完成設定",
       "tryAgain": "重試",
-      "subtitle": "你的新機器人 · 執行你的 {{agent}}",
+      "subtitle": "正在使用 {{agent}} 設定",
       "reading": "正在瞭解你的環境…",
       "read": "正在瞭解你的環境",
       "notSignedInOnHost": "{{agent}} 尚未在 {{host}} 上登入。",

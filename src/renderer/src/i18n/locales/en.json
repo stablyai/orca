@@ -31801,7 +31801,7 @@
       "retryFailed": "Could not try again. Try in a moment.",
       "failed": "Couldn’t finish setting up",
       "tryAgain": "Try again",
-      "subtitle": "Your new bot · runs your {{agent}}",
+      "subtitle": "Setting up with {{agent}}",
       "reading": "Getting to know your setup…",
       "read": "Getting to know your setup"
     },

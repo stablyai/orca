@@ -32850,7 +32850,7 @@
       "retryFailed": "Erneuter Versuch nicht möglich. Versuche es gleich noch einmal.",
       "failed": "Einrichtung konnte nicht abgeschlossen werden",
       "tryAgain": "Erneut versuchen",
-      "subtitle": "Dein neuer Bot · nutzt dein {{agent}}",
+      "subtitle": "Einrichtung mit {{agent}}",
       "reading": "Dein Bot lernt deine Arbeitsumgebung kennen…",
       "read": "Dein Bot lernt deine Arbeitsumgebung kennen",
       "notSignedInOnHost": "{{agent}} ist auf {{host}} nicht angemeldet.",

@@ -35,8 +35,8 @@ export function BotTemplateRow({
       onClick={onSelect}
       onDoubleClick={onUse}
       className={cn(
-        'group -mx-2 flex cursor-pointer items-center gap-3 rounded-md px-2 py-2.5 outline-none hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring',
-        current && 'bg-accent hover:bg-accent'
+        'group -mx-2 flex cursor-pointer items-center gap-3 rounded-md px-2 py-2.5 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring',
+        current && 'bg-accent'
       )}
     >
       <BotTemplateMascot template={template} className="size-8 shrink-0 rounded-lg" />
@@ -45,7 +45,7 @@ export function BotTemplateRow({
           <span className="text-sm font-medium [overflow-wrap:anywhere]">{name}</span>
           {template.needsSetup ? <BotTemplateNeedsSetupBadge /> : null}
         </span>
-        <p className="text-xs leading-5 text-muted-foreground [overflow-wrap:anywhere]">
+        <p className="mt-0.5 text-xs leading-4 text-muted-foreground [overflow-wrap:anywhere]">
           {botTemplateWord(template, 'line', t)}
         </p>
       </div>
