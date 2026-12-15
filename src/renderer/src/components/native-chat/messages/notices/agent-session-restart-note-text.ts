@@ -1,6 +1,7 @@
 // The host journals restart notes in English, so chats saved earlier and older servers carry the same text.
 
 import type { Translate } from '@/i18n/use-translate'
+import { quotedProviderDetail } from '../../../../../../shared/agent-session/failures/agent-session-failure-quoted-detail'
 import type { AgentSessionFailureFact } from '../../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureSentence } from '../../../../../../shared/agent-session/failures/agent-session-failure-words'
 import { sayAgentSessionFailureTranslated } from './agent-session-failure-words-text'
@@ -41,5 +42,6 @@ export function agentSessionRestartFailureDetail(
     { agentName, retryControl: true },
     sayAgentSessionFailureTranslated
   )
-  return detail ? `${cause}\n\n${detail}` : cause
+  // A cause that quotes the provider's words already says them.
+  return detail && !cause.includes(quotedProviderDetail(detail)) ? `${cause}\n\n${detail}` : cause
 }
