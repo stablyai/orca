@@ -32081,7 +32081,6 @@
         "previous": "前の項目",
         "place": "{{index}} / {{total}}",
         "next": "次の項目",
-        "subWhere": "項目 {{number}} · {{chat}}",
         "showEarlier": "以前のものを表示"
       },
       "activity": {
@@ -32349,7 +32348,8 @@
         "pick": "担当者：{{name}}",
         "paused": "一時停止中"
       },
-      "commentTextLimit": "コメントは最大 {{max}} 文字まで入力できます。短くしてから、もう一度お試しください。"
+      "commentTextLimit": "コメントは最大 {{max}} 文字まで入力できます。短くしてから、もう一度お試しください。",
+      "readFailedEarlier": "以前のアクティビティを読み込めませんでした。"
     },
     "search": {
       "open": "ボットを検索",

@@ -31764,7 +31764,6 @@
         "previous": "Vorheriges Element",
         "place": "{{index}} / {{total}}",
         "next": "Nächstes Element",
-        "subWhere": "Element {{number}} · {{chat}}",
         "showEarlier": "Frühere anzeigen"
       },
       "activity": {
@@ -32032,7 +32031,8 @@
         "pick": "Zugewiesen an: {{name}}",
         "paused": "Pausiert"
       },
-      "commentTextLimit": "Ein Kommentar darf bis zu {{max}} Zeichen lang sein. Kürze ihn und versuche es erneut."
+      "commentTextLimit": "Ein Kommentar darf bis zu {{max}} Zeichen lang sein. Kürze ihn und versuche es erneut.",
+      "readFailedEarlier": "Frühere Aktivitäten konnten nicht geladen werden."
     },
     "search": {
       "open": "Bots suchen",

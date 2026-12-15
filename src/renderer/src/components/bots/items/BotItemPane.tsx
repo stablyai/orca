@@ -11,6 +11,7 @@ import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import { BotItemView } from './BotItemView'
+import { BotItemToolbarContext } from './BotItemJumpToLatest'
 import type { BotItemCommentBoxHandle } from './use-bot-item-comment-box-handle'
 import { canBotItemPaneTakeFocus, handleBotItemPaneKeyDown } from './bot-item-comment-typing'
 import { registerDictationInputOwner } from '../../dictation/dictation-insertion-target'
@@ -86,6 +87,7 @@ export function BotItemPaneFrame({
   children: (slots: BotItemPaneSlots) => React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
+  const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null)
   const root = useRef<HTMLDivElement | null>(null)
   const comment = useRef<BotItemCommentBoxHandle | null>(null)
   const announcer = useRef<BotItemAnnouncerHandle | null>(null)
@@ -153,16 +155,17 @@ export function BotItemPaneFrame({
       ? registerDictationInputOwner(pane, { focusInput: () => comment.current?.focus() })
       : undefined
   }, [])
-  const nav = walk.place ? (
-    <BotItemStepper
-      pane={root}
-      place={walk.place}
-      loading={loading}
-      offline={offline}
-      canStep={walk.canStep}
-      onStep={step}
-    />
-  ) : null
+  const nav =
+    walk.place && walk.place.total > 1 ? (
+      <BotItemStepper
+        pane={root}
+        place={walk.place}
+        loading={loading}
+        offline={offline}
+        canStep={walk.canStep}
+        onStep={step}
+      />
+    ) : null
   return (
     <div
       ref={root}
@@ -171,7 +174,7 @@ export function BotItemPaneFrame({
       className="@container/item-pane flex min-h-0 flex-1 flex-col pt-2 outline-none"
       onKeyDown={(event) => handleBotItemPaneKeyDown(event, root.current, comment.current, onBack)}
     >
-      <div className="flex items-center gap-1 px-3.5 pb-1 text-xs text-muted-foreground">
+      <div className="flex items-center gap-1 px-3.5 pb-1 text-xs text-muted-foreground @max-[288px]/item-pane:px-1.5">
         <Button variant="ghost" size="xs" onClick={onBack}>
           <ArrowLeft />
           {t('bots.items.tab', 'Home')}
@@ -179,14 +182,19 @@ export function BotItemPaneFrame({
         {owner ? (
           <span className="flex min-w-0 items-center gap-1.5 px-1 text-foreground">
             <BotAvatar bot={owner} className="size-4 shrink-0 rounded-full text-[9px]" />
-            <span className="min-w-0 truncate">{owner.name}</span>
+            <span className="min-w-0 truncate" title={owner.name}>
+              {owner.name}
+            </span>
           </span>
         ) : null}
+        <div ref={setToolbar} className="ml-auto flex max-w-1/2 shrink-0 [&>button]:max-w-full" />
       </div>
-      {walk.failed ? <BotItemsReadFailed onRetry={walk.retry} closedPage /> : null}
+      {walk.failed ? <BotItemsReadFailed onRetry={walk.retry} page="closed" /> : null}
       {/* min-w-0: a fieldset is never narrower than its content, so one long unwrapped line widened the item. */}
       <fieldset disabled={offline} className="flex min-h-0 min-w-0 flex-1 flex-col">
-        {children({ comment, nav, onShown, onLoading })}
+        <BotItemToolbarContext value={toolbar}>
+          {children({ comment, nav, onShown, onLoading })}
+        </BotItemToolbarContext>
       </fieldset>
       <BotItemAnnouncer ref={announcer} />
     </div>

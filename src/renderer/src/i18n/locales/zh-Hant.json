@@ -31825,7 +31825,6 @@
         "place": "{{index}} / {{total}}",
         "next": "下一個項目",
         "loading": "正在載入項目…",
-        "subWhere": "項目 {{number}} · {{chat}}",
         "showEarlier": "顯示較早的"
       },
       "activity": {
@@ -32093,7 +32092,8 @@
         "pick": "負責人：{{name}}",
         "paused": "已暫停"
       },
-      "commentTextLimit": "留言最多可輸入 {{max}} 個字元。請縮短內容後再試一次。"
+      "commentTextLimit": "留言最多可輸入 {{max}} 個字元。請縮短內容後再試一次。",
+      "readFailedEarlier": "無法載入較早的活動。"
     },
     "search": {
       "open": "搜尋機器人",

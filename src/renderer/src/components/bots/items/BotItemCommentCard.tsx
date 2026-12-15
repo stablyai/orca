@@ -1,12 +1,13 @@
 // A comment in an item's Activity: one quiet surface for every author, with avatar, name and time, then
 // the text as Markdown, its images and its file links. An agent's Needs you question is a comment too:
 // its body and attachments, then its question footer (BotItemQuestionLines). A reply to a question quotes it, and leads back to it.
-// Older plain comments clamp to 3 lines behind an Underlined Show more control; the latest bot comment shows whole. Asks always show whole:
+// Older plain comments clamp to 3 lines behind Show more; the latest bot comment shows whole. Asks always show whole:
 // an open ask's context reads muted over the bold question and its reply rows, a Needs you tag by its name.
 // Answered, a one-question ask folds to "Answered <question>", which opens the whole comment again;
 // the owner's answer stays its own card.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ChevronRight, CornerDownRight } from 'lucide-react'
+import { CornerDownRight } from 'lucide-react'
+import { BotFoldChevron } from '../BotFoldChevron'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -64,6 +65,7 @@ export function BotItemCommentCard({
   onRetry,
   onDiscard,
   quickReplies,
+  onToggle,
   latest = false
 }: {
   bot: Bot
@@ -78,6 +80,7 @@ export function BotItemCommentCard({
   onDiscard?: () => void
   /** On the question the item waits on, until the owner replies. */
   quickReplies?: BotItemQuickReplyActions
+  onToggle?: () => void
   /** The newest bot comment in the Activity: shows in full without clamping. */
   latest?: boolean
 }): React.JSX.Element {
@@ -192,19 +195,19 @@ export function BotItemCommentCard({
           <span className="min-w-0 truncate">{replyTo.text}</span>
         </button>
       ) : null}
-      {folded ? (
+      {done ? (
         <button
           type="button"
-          aria-expanded={false}
+          aria-expanded={unfolded}
           title={total === 1 ? `${shape.decisions[0]!.question}: ${lineWords[0]}` : undefined}
-          className="group/fold -mx-1 flex w-[calc(100%+var(--spacing)*2)] min-w-0 items-center gap-1 rounded-sm px-1 text-left text-[13px] leading-[19px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+          className="-mx-1 flex w-[calc(100%+var(--spacing)*2)] min-w-0 items-center gap-1 rounded-sm px-1 text-left text-[13px] leading-[19px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
           ref={summary}
           onClick={() => {
-            setUnfolded(true)
-            // The summary goes; focus stays in the pane, on the card it opened.
-            article.current?.focus({ preventScroll: true })
+            onToggle?.()
+            setUnfolded(!unfolded)
           }}
         >
+          <BotFoldChevron open={unfolded} className="size-3.5" />
           {total === 1 ? (
             <>
               <span className="shrink-0">{t('bots.items.ask.answered', 'Answered')}</span>
@@ -220,23 +223,16 @@ export function BotItemCommentCard({
               })}
             </span>
           )}
-          <ChevronRight className="size-3.5 shrink-0 opacity-0 group-hover/fold:opacity-100 group-focus-visible/fold:opacity-100" />
         </button>
       ) : null}
-      <div ref={body} className={folded ? 'hidden' : undefined}>
+      <div ref={body} className={cn(folded && 'hidden', done && unfolded && 'mt-2')}>
         {words.trim() ? (
           total === 0 && !waiting && !latest ? (
-            <BotItemClampedText text={words} clampClassName="max-h-[57px]" variant="underlined" />
+            <BotItemClampedText text={words} onToggle={onToggle} />
           ) : (
             <BotItemMarkdown
               text={words}
-              // On the card's edge: list markers stay inside it. Margin, not padding: long ordered
-              // lists widen their own start padding.
-              className={
-                rows
-                  ? 'text-muted-foreground [&_*]:text-muted-foreground [&_ol]:ms-9 [&_ul]:ms-9'
-                  : undefined
-              }
+              className={rows ? 'text-muted-foreground [&_ol]:ms-7' : undefined}
             />
           )
         ) : null}

@@ -31,13 +31,13 @@ export function useBotItemCommentStacked(
     observer.observe(node)
     return () => observer.disconnect()
   }, [stacked, field])
-  const height = 'max-h-[min(132px,25cqh)] min-h-8'
+  const height = 'min-h-[1lh] max-h-[min(6lh,round(down,25cqh,1lh))]'
   if (stacked) {
     return {
       slot: 'order-first basis-full',
       inset: leads ? `px-0 pt-0 ${BOT_ITEM_BOX_NARROW_LEAD}` : 'px-0',
       arrows: 'flex-1',
-      height: leads ? `${height} min-h-7` : height
+      height
     }
   }
   return {
@@ -46,6 +46,6 @@ export function useBotItemCommentStacked(
       ? `px-1 @max-[520px]/item-pane:px-0 @max-[520px]/item-pane:pt-0 ${BOT_ITEM_BOX_NARROW_LEAD}`
       : 'px-1 @max-[520px]/item-pane:px-0',
     arrows: 'shrink-0 @max-[520px]/item-pane:flex-1',
-    height: leads ? `${height} @max-[520px]/item-pane:min-h-7` : height
+    height
   }
 }

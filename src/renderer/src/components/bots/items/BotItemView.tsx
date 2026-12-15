@@ -5,7 +5,6 @@
 // or picked from the question's quick replies.
 import { startTransition, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { Button } from '@/components/ui/button'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotItemViewFileContext, useBotItemWebLinkSource } from './bot-item-link-context'
@@ -15,7 +14,6 @@ import type { BotItem } from '../../../../../shared/bots/bot-items'
 import { useBotItemQuestionSteps } from './use-bot-item-question-steps'
 import { botItemOtherDraftsScope } from './bot-item-other-drafts'
 import type { BotItemHeldAnswer } from '../../../../../shared/bots/bot-item-held-answers'
-import { NativeChatJumpToLatest } from '../../native-chat/viewport/scroll/NativeChatJumpToLatest'
 import { NativeChatPaneFileDropSurface } from '../../native-chat/attachments/intake/NativeChatPaneFileDropSurface'
 import {
   NativeChatMarkdownImageOwnerContext,
@@ -31,7 +29,7 @@ import {
   NativeChatLinkClickContext
 } from '../../native-chat/links/actions/native-chat-link-click-context'
 import { NativeChatLinkPeekProvider } from '../../native-chat/links/previews/native-chat-link-peek-context'
-import { BotItemActivityList } from './BotItemActivityList'
+import { BotItemActivityHeading, BotItemActivityList } from './BotItemActivityList'
 import { useBotItemStatusNotes } from './BotItemStatusNoteDialog'
 import { BotItemClampedText } from './BotItemClampedText'
 import { BotItemCommentBox, type BotItemCommentBoxHandle } from './BotItemCommentBox'
@@ -56,7 +54,7 @@ import {
 import { BotItemChatLink } from './BotItemChatLink'
 import { botItemChatTarget } from './bot-item-chat-target'
 import { useBotItemLinkHost } from './bot-item-link-opened'
-import { BOT_ITEM_GUTTER as GUTTER } from './bot-item-gutter'
+import { BOT_ITEM_GUTTER as GUTTER, BOT_ITEM_PROPERTIES } from './bot-item-gutter'
 
 export function BotItemView({
   bot,
@@ -285,6 +283,11 @@ export function BotItemBody({
     follow.scrollMessageToTop
   )
   const waitingOn = waitingLine ? { ...waitingLine, asker: item.owner.name ?? bot.name } : null
+  const showEarlier = (): void => {
+    leaveEnd()
+    pane.current?.focus({ preventScroll: true })
+    view.loadEarlier()
+  }
   const links = useBotItemLinkHost(fileContext?.fileLinkContext ?? null, pane, resolveWebLinkSource)
   return (
     <div
@@ -297,6 +300,9 @@ export function BotItemBody({
     >
       {notice}
       {view.failed ? <BotItemsReadFailed onRetry={view.retry} /> : null}
+      {view.earlier === 'failed' ? (
+        <BotItemsReadFailed onRetry={showEarlier} page="earlier" />
+      ) : null}
       {/* Pasted-text and file pills open their preview from the bot's host; files drop anywhere here. */}
       <NativeChatMarkdownImageOwnerContext value={imageOwner}>
         <NativeChatTextAttachmentScope enabled>
@@ -314,6 +320,7 @@ export function BotItemBody({
                       <div
                         ref={scrollRef}
                         {...scrollerProps}
+                        data-bot-item-activity-scroll=""
                         className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto [overflow-anchor:none]"
                       >
                         <BotItemHeader
@@ -322,6 +329,7 @@ export function BotItemBody({
                           chatTitle={chatTitle}
                           deleted={deleted}
                           onStatus={(to) => notes.move([item], to)}
+                          onJumpToLatest={showJump ? jumpToLatest : undefined}
                           snoozing={snoozing}
                           headerRef={headerRef}
                         />
@@ -329,7 +337,6 @@ export function BotItemBody({
                           {item.description ? (
                             <BotItemClampedText
                               text={item.description}
-                              clampClassName="max-h-[57px]"
                               // Opening the description above the Activity must not follow it to the end.
                               onToggle={leaveEnd}
                             />
@@ -337,7 +344,7 @@ export function BotItemBody({
                           {item.status === 'canceled' || item.status === 'done' ? (
                             <BotItemCloseNote item={item} />
                           ) : null}
-                          <dl className="grid grid-cols-[84px_minmax(0,1fr)] items-start gap-x-2 gap-y-1 text-xs @max-[284px]:grid-cols-[72px_minmax(0,1fr)]">
+                          <dl className={BOT_ITEM_PROPERTIES}>
                             <BotItemAssigneeRow bot={bot} item={item} disabled={deleted} />
                             <dt className="leading-6 text-muted-foreground">
                               {t('bots.items.field.chat', 'Chat')}
@@ -357,14 +364,7 @@ export function BotItemBody({
                             ) : null}
                           </dl>
                           <section className="pb-2">
-                            <h3 className="mb-1.5 text-xs text-muted-foreground">
-                              {t('bots.items.view.activity', 'Activity')}
-                            </h3>
-                            {view.hasEarlier ? (
-                              <Button variant="ghost" size="xs" onClick={view.loadEarlier}>
-                                {t('bots.items.view.showEarlier', 'Show earlier')}
-                              </Button>
-                            ) : null}
+                            <BotItemActivityHeading view={view} onLoad={showEarlier} />
                             {/* From the list's row, the Activity shows once read: never a false "No comments". */}
                             {view.eventsRead && activityMounted ? (
                               <BotItemBotNamesContext value={botNames}>
@@ -374,6 +374,7 @@ export function BotItemBody({
                                   events={view.events}
                                   pending={pending}
                                   quickReplies={quickReplies}
+                                  onToggle={leaveEnd}
                                 />
                               </BotItemBotNamesContext>
                             ) : null}
@@ -381,11 +382,12 @@ export function BotItemBody({
                         </div>
                       </div>
                       {/* A soft edge over the comment box: activity scrolling under it reads as more below. */}
-                      <div
-                        aria-hidden
-                        className="pointer-events-none absolute inset-x-0 bottom-0 h-4 bg-linear-to-b from-transparent to-[var(--bot-item-surface,var(--sidebar))]"
-                      />
-                      <NativeChatJumpToLatest visible={showJump} onJump={jumpToLatest} />
+                      {showJump ? (
+                        <div
+                          aria-hidden
+                          className="pointer-events-none absolute inset-x-0 bottom-0 h-4 bg-linear-to-b from-transparent to-[var(--bot-item-surface,var(--sidebar))]"
+                        />
+                      ) : null}
                     </div>
                   </NativeChatLinkActionRequestContext>
                 </NativeChatLinkClickContext>

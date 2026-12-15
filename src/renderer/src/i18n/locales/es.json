@@ -32604,7 +32604,6 @@
         "previous": "Elemento anterior",
         "place": "{{index}} / {{total}}",
         "next": "Elemento siguiente",
-        "subWhere": "Elemento {{number}} · {{chat}}",
         "showEarlier": "Mostrar anteriores"
       },
       "activity": {
@@ -32875,7 +32874,8 @@
         "pick": "Asignado: {{name}}",
         "paused": "En pausa"
       },
-      "commentTextLimit": "Un comentario admite hasta {{max}} caracteres. Acórtalo e inténtalo de nuevo."
+      "commentTextLimit": "Un comentario admite hasta {{max}} caracteres. Acórtalo e inténtalo de nuevo.",
+      "readFailedEarlier": "No se pudo cargar la actividad anterior."
     },
     "search": {
       "open": "Buscar bots",

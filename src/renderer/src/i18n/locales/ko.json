@@ -32023,7 +32023,6 @@
         "place": "{{index}} / {{total}}",
         "next": "다음 항목",
         "loading": "항목 로드 중…",
-        "subWhere": "항목 {{number}} · {{chat}}",
         "showEarlier": "이전 활동 보기"
       },
       "activity": {
@@ -32291,7 +32290,8 @@
         "pick": "담당자: {{name}}",
         "paused": "일시 중지됨"
       },
-      "commentTextLimit": "댓글은 최대 {{max}}자까지 입력할 수 있습니다. 내용을 줄인 후 다시 시도하세요."
+      "commentTextLimit": "댓글은 최대 {{max}}자까지 입력할 수 있습니다. 내용을 줄인 후 다시 시도하세요.",
+      "readFailedEarlier": "이전 활동을 불러오지 못했습니다."
     },
     "search": {
       "open": "봇 검색",

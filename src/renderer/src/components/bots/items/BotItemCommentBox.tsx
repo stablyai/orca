@@ -373,7 +373,7 @@ function BotItemCommentField({
         ) : null}
         <div className={cn('flex flex-wrap items-end gap-0.5', nav && BOT_ITEM_TOOL_ROW_TOUCH_FIT)}>
           {takesFiles ? <NativeChatAttachButton onAttach={fileDrops.pickAttachments} /> : null}
-          <div ref={field} className={cn('min-w-0 flex-1', layout.slot)}>
+          <div ref={field} className={cn('min-w-0 flex-1 py-1.5', layout.slot, layout.inset)}>
             <NativeChatTextAttachmentScope enabled draftScopeKey={scopeKey}>
               <NativeChatPromptEditor
                 key={scopeKey}
@@ -395,8 +395,7 @@ function BotItemCommentField({
                 onCompositionEnd={editorCompositionEnd}
                 onBlur={editorBlur}
                 className={cn(
-                  'scrollbar-sleek block overflow-y-auto bg-transparent py-1.5 text-[13px] leading-5 text-chat-foreground-strong outline-none [&_p.is-editor-empty:only-child]:before:!h-auto [&_p.is-editor-empty:only-child]:before:mr-[-100%] [&_p.is-editor-empty:only-child]:before:w-full [&_p.is-editor-empty:only-child]:before:truncate',
-                  layout.inset,
+                  'scrollbar-sleek block overflow-y-auto bg-transparent text-[13px] leading-5 text-chat-foreground-strong outline-none [&_p.is-editor-empty:only-child]:before:!h-auto [&_p.is-editor-empty:only-child]:before:mr-[-100%] [&_p.is-editor-empty:only-child]:before:w-full [&_p.is-editor-empty:only-child]:before:truncate',
                   layout.height
                 )}
               />

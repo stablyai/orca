@@ -1,6 +1,10 @@
 // Brings an Activity comment card into view: centred, so the sticky header never covers it. A quote's
 // jump focuses the card; the comment box's "Replying to" only lights it, so typing stays in the box.
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
+import {
+  motionSafeScrollBehavior,
+  readPrefersReducedMotion
+} from '@/hooks/theme/usePrefersReducedMotion'
 import type { BotItemViewRead } from './use-bot-item-view'
 import { useScrollPaddingBelow } from './use-bot-item-scroll-padding'
 import {
@@ -18,6 +22,24 @@ const FLASH_FADE_MS = 600
 /** With reduced motion the highlight holds, then goes with no fade. */
 const FLASH_STILL_MS = 1600
 const flashTimers = new WeakMap<HTMLElement, number>()
+
+const PROMPT = '[data-bot-item-prompt]'
+
+function roomBelowHeader(scroller: HTMLElement): number {
+  return scroller.clientHeight - (Number.parseFloat(scroller.style.scrollPaddingTop) || 0)
+}
+
+// A step can grow above and below the focused answer. Keep the question and Send visible together when possible.
+export function revealBotItemStep(node: HTMLElement): void {
+  const scroller = node.closest<HTMLElement>('[data-bot-item-activity-scroll]')
+  const question = node.closest<HTMLElement>('[data-bot-item-question="waiting"]')
+  if (scroller && question && question.offsetHeight + 16 <= roomBelowHeader(scroller)) {
+    question.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  } else {
+    node.closest<HTMLElement>(PROMPT)?.scrollIntoView({ block: 'start', inline: 'nearest' })
+    node.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }
+}
 
 function flash(target: HTMLElement, still: boolean): void {
   const later = (ms: number, run: () => void): void => {
@@ -59,14 +81,17 @@ export function revealBotItemComment(
   if (!target) {
     return
   }
-  const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  // The active prompt can sit hundreds of lines below the start of the comment.
+  const prompt = target.querySelector<HTMLElement>(PROMPT)
+  const anchor = prompt ?? target
+  const block = prompt ? 'start' : 'center'
   if (drawn) {
-    target.scrollIntoView({ block: 'center', behavior: still ? 'auto' : 'smooth' })
+    anchor.scrollIntoView({ block, behavior: motionSafeScrollBehavior() })
   } else {
     // Rows drawn around it take their real heights over the next frames: centred again after each.
     const centre = (frames: number): void => {
-      if (target.isConnected) {
-        target.scrollIntoView({ block: 'center' })
+      if (anchor.isConnected) {
+        anchor.scrollIntoView({ block })
       }
       if (frames > 0) {
         requestAnimationFrame(() => centre(frames - 1))
@@ -78,7 +103,7 @@ export function revealBotItemComment(
     target.focus({ preventScroll: true })
     return
   }
-  flash(target, still)
+  flash(target, readPrefersReducedMotion())
 }
 
 /** Loads earlier pages if needed and scrolls the active Needs you question card below the sticky header on open,
@@ -117,7 +142,10 @@ export function useScrollToInitialBotItemQuestion(
       readerMoved.current = true
     }
     // Presses and typing count anywhere in the item's pane, comment box included; scrolling only in the scroller.
-    const pane = scroller.closest<HTMLElement>('[data-bot-item-focus-home]') ?? scroller
+    const pane =
+      scroller.closest<HTMLElement>('[data-bot-item-pane]') ??
+      scroller.closest<HTMLElement>('[data-bot-item-focus-home]') ??
+      scroller
     scroller.addEventListener('wheel', moved, { passive: true })
     scroller.addEventListener('touchstart', moved, { passive: true })
     pane.addEventListener('pointerdown', moved)
@@ -162,9 +190,15 @@ export function useScrollToInitialBotItemQuestion(
     // Why: a card taller than the room below the header (less the 8px inset) would hide its question and quick
     // replies; show its end.
     const scroller = scrollRef.current
-    const room = scroller
-      ? scroller.clientHeight - (Number.parseFloat(scroller.style.scrollPaddingTop) || 0)
-      : Number.POSITIVE_INFINITY
+    const room = scroller ? roomBelowHeader(scroller) : Number.POSITIVE_INFINITY
+    const prompt = target.querySelector<HTMLElement>(PROMPT)
+    if (
+      prompt &&
+      target.getBoundingClientRect().bottom - prompt.getBoundingClientRect().top + 8 > room
+    ) {
+      scrollMessageToTop(prompt, 'start', 8)
+      return
+    }
     scrollMessageToTop(target, target.offsetHeight > room - 8 ? 'end' : undefined, 8)
   }, [
     questionId,

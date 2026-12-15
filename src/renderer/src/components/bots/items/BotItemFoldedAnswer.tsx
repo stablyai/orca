@@ -1,14 +1,14 @@
-// A line's answer folded to one row on the waiting ask's card ("✓ Label: answer"), and what a
+// A line’s answer on the waiting ask’s card and what a
 // held answer carries besides its words: its images as the comment box's thumbnails, numbered as in
 // the box, and its files as the comment card's file links.
 import { useContext } from 'react'
 import { Check, Minus } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { basename } from '@/lib/path'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { botItemQuestionLine } from '../../../../../shared/bots/bot-item-ask'
-import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import {
   botItemHeldAnswerShown,
   type BotItemHeldAnswer
@@ -38,17 +38,6 @@ export function botItemShownAnswer(answer: BotItemHeldAnswer | string): {
   }
 }
 
-/** The question's first line as an answered line's label, cut short so the answer keeps the room. */
-function shortLabel(question: string): string {
-  // "Ship it?: yes" reads badly: the question mark goes before the colon.
-  const line = botItemQuestionLine(question).replace(/[?:：？\s]+$/u, '')
-  return line.length > LABEL_MAX ? `${sliceAtCodeUnitLimit(line, LABEL_MAX - 1).trimEnd()}…` : line
-}
-const LABEL_MAX = 24
-
-/** "✓ Label: answer", muted, wrapping to 2 lines at most; the whole of it in the title. A pick shows
- *  Change on hover or focus (always on touch); an answer given or on its way doesn't. A held answer's
- *  images and files show under it. A line skipped here reads "– Label: Skipped". */
 export function BotItemFoldedLine({
   question,
   answer = '',
@@ -61,13 +50,13 @@ export function BotItemFoldedLine({
   onOpen?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const label = shortLabel(question)
+  const label = botItemQuestionLine(question)
   const shown = botItemShownAnswer(answer)
   const { images, files } = shown
   const words = skipped ? t('bots.items.ask.skipped', 'Skipped') : shown.words
   return (
-    <div className="group/answer">
-      <div className="flex min-h-7 w-full min-w-0 items-start gap-2.5 py-1 text-[13px] leading-[19px]">
+    <div>
+      <div className="flex min-h-7 w-full min-w-0 items-start gap-2.5 py-1 text-[13px] leading-[19px] @max-[252px]/item-activity:py-0">
         {/* On the key column: the check's box matches the reply rows' key width and gap. */}
         <span className="flex h-[19px] w-4.5 shrink-0 items-center justify-center">
           {skipped ? (
@@ -76,33 +65,37 @@ export function BotItemFoldedLine({
             <Check aria-hidden className="size-3.5 text-theme-accent" />
           )}
         </span>
-        <span
-          title={`${botItemQuestionLine(question)}: ${words}`}
-          className={cn(
-            'line-clamp-2 min-w-0 flex-1 [overflow-wrap:anywhere]',
-            skipped ? 'text-muted-foreground' : 'text-foreground'
-          )}
-        >
-          <span className="text-muted-foreground">{label}:</span> {words}
-        </span>
-        {onOpen ? (
-          <button
-            type="button"
-            aria-label={t(
-              'bots.items.ask.changeAnswer',
-              '{{question}}: {{answer}}. Change answer',
-              {
-                question: label,
-                answer: words
-              }
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2 text-xs leading-[19px]">
+            <span className="min-w-0 flex-1 truncate text-muted-foreground" title={label}>
+              {label}
+            </span>
+            {onOpen ? (
+              <Button
+                type="button"
+                size="inlineText"
+                variant="link-muted"
+                aria-label={t(
+                  'bots.items.ask.changeAnswer',
+                  '{{question}}: {{answer}}. Change answer',
+                  { question: label.replace(/[?:：？\s]+$/u, ''), answer: words }
+                )}
+                onClick={onOpen}
+              >
+                {t('bots.items.ask.change', 'Change')}
+              </Button>
+            ) : null}
+          </div>
+          <span
+            title={words}
+            className={cn(
+              'line-clamp-2 [overflow-wrap:anywhere]',
+              skipped ? 'text-muted-foreground' : 'text-foreground'
             )}
-            // Takes no room until hover or focus, so a short answer keeps one line; always shown on touch.
-            className="sr-only -mr-1 shrink-0 rounded-sm px-1 text-xs leading-[19px] text-muted-foreground outline-none group-focus-within/answer:not-sr-only group-hover/answer:not-sr-only hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 [@media(hover:none)]:not-sr-only"
-            onClick={onOpen}
           >
-            {t('bots.items.ask.change', 'Change')}
-          </button>
-        ) : null}
+            {words}
+          </span>
+        </div>
       </div>
       {/* Under the answer, past the check. */}
       <BotItemHeldAnswerAttachments images={images} files={files} className="pl-7" />

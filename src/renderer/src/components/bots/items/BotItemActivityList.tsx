@@ -1,5 +1,7 @@
 import { useCallback } from 'react'
-import { Play } from 'lucide-react'
+import { ArrowUp, LoaderCircle, Play } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import type { BotItemViewRead } from './use-bot-item-view'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
@@ -34,6 +36,40 @@ import type { BotItemPendingComments } from '../../../../../shared/bots/bot-item
 import { botItemPendingCommentRow } from '../../../../../shared/bots/bot-item-pending-comment-row'
 import { NATIVE_CHAT_QUOTE_SOURCE_PROPS } from '../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 import { NativeChatMessageTimestamp } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
+
+export function BotItemActivityHeading({
+  view,
+  onLoad
+}: {
+  view: BotItemViewRead
+  onLoad: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const reading = !view.eventsRead && !view.failed && !view.deleted
+  const loading = view.earlier === 'loading'
+  return (
+    <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1 text-xs text-muted-foreground">
+      <h3 aria-busy={reading}>{t('bots.items.view.activity', 'Activity')}</h3>
+      {reading ? <LoaderCircle aria-hidden className="size-3.5 motion-safe:animate-spin" /> : null}
+      {view.hasEarlier && view.earlier !== 'failed' ? (
+        <Button
+          variant="ghost-muted"
+          size="xs"
+          disabled={loading}
+          aria-busy={loading}
+          onClick={onLoad}
+        >
+          {loading ? (
+            <LoaderCircle aria-hidden className="motion-safe:animate-spin" />
+          ) : (
+            <ArrowUp aria-hidden />
+          )}
+          {t('bots.items.view.showEarlier', 'Show earlier')}
+        </Button>
+      ) : null}
+    </div>
+  )
+}
 
 type WorkerEntry = Extract<BotItemActivityEntry, { kind: 'worker' }>
 
@@ -145,7 +181,8 @@ export function BotItemActivityList({
   item,
   events,
   pending,
-  quickReplies
+  quickReplies,
+  onToggle
 }: {
   bot: Bot
   item: BotItem
@@ -154,6 +191,7 @@ export function BotItemActivityList({
   pending?: BotItemPendingComments
   /** What the waiting question's quick replies do; absent where the item takes no comment (deleted). */
   quickReplies?: BotItemQuickReplyActions
+  onToggle?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const entries = botItemActivity(item, events)
@@ -205,6 +243,7 @@ export function BotItemActivityList({
           onJump={jump}
           liveAskId={liveAskId}
           quickReplies={quickReplies}
+          onToggle={onToggle}
           latest={entry.key === latestBotCommentKey}
         />
       )
@@ -240,7 +279,7 @@ export function BotItemActivityList({
         onPointerDownCapture={keepTouched}
         onKeyDownCapture={keepTouched}
         onClickCapture={keepTouched}
-        className="@container/item-activity relative flex flex-col before:absolute before:inset-y-2.5 before:left-[25.5px] before:w-px before:bg-foreground/12"
+        className="@container/item-activity relative flex flex-col before:absolute before:inset-y-2.5 before:left-[25.5px] before:w-px @max-[288px]/item-pane:before:left-[21.5px] before:bg-foreground/12"
       >
         {shown.map((entry, index) => {
           const row = rows[index]!

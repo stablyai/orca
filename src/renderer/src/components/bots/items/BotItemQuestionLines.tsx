@@ -110,7 +110,7 @@ export function BotItemQuestionLines({
     }
     return true
   }
-  const spacing = shape.body.trim() ? 'mt-4' : undefined
+  const spacing = cn('scroll-mt-2 scroll-mb-4', shape.body.trim() && 'mt-4')
   if (waiting && several && steps && actions) {
     return (
       <div data-bot-item-question="waiting" className={spacing}>
@@ -205,7 +205,11 @@ export function BotItemQuestionLines({
           }
           return (
             // A decision's question is unique within its ask.
-            <div key={decision.question}>
+            <div
+              key={decision.question}
+              data-bot-item-prompt={open ? '' : undefined}
+              className="scroll-mt-2"
+            >
               <div
                 className={cn(
                   open
