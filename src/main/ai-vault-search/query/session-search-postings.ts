@@ -45,15 +45,16 @@ export class SessionSearchPostings {
     if (window.complete || this.exhausted) {
       return
     }
+    // Why: LEFT JOINs keep tool and orphaned postings, so every posting spends the budget.
     const statement = this.db.prepare(
-      `SELECT rowid FROM messages_fts WHERE messages_fts MATCH ?
-       ${window.after === null ? '' : 'AND rowid < CAST(? AS INTEGER)'} ORDER BY rowid DESC`
+      `SELECT messages_fts.rowid, s.id AS session_row_id, m.role, m.ts FROM messages_fts
+       LEFT JOIN messages m ON m.id = messages_fts.rowid AND m.role != 'tool'
+       LEFT JOIN sessions s ON s.id = m.session_row_id
+       WHERE messages_fts MATCH ?
+       ${window.after === null ? '' : 'AND messages_fts.rowid < CAST(? AS INTEGER)'}
+       ORDER BY messages_fts.rowid DESC`
     )
     const values = window.after === null ? [expression] : [expression, window.after]
-    const message = this.db.prepare(
-      `SELECT m.id AS rowid, m.session_row_id, m.role, m.ts FROM messages m
-       JOIN sessions s ON s.id = m.session_row_id WHERE m.id = ? AND m.role != 'tool'`
-    )
     const scoped = this.db.prepare(
       'SELECT rowid FROM messages_fts WHERE messages_fts MATCH ? AND rowid IN (SELECT ?)'
     )
@@ -62,8 +63,7 @@ export class SessionSearchPostings {
         return
       }
       window.after = Number(posting.rowid)
-      const row = message.get(window.after)
-      if (!row || !this.acceptsSession(Number(row.session_row_id))) {
+      if (posting.session_row_id === null || !this.acceptsSession(Number(posting.session_row_id))) {
         continue
       }
       if (
@@ -74,9 +74,9 @@ export class SessionSearchPostings {
       }
       const match: MessageRow = {
         rowid: window.after,
-        session_row_id: Number(row.session_row_id),
-        role: String(row.role),
-        ts: typeof row.ts === 'string' ? row.ts : null,
+        session_row_id: Number(posting.session_row_id),
+        role: String(posting.role),
+        ts: typeof posting.ts === 'string' ? posting.ts : null,
         score: 0
       }
       window.rows.push(match)

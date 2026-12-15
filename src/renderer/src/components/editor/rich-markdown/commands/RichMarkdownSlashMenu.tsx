@@ -106,8 +106,11 @@ export function RichMarkdownSlashMenu({
                   aria-selected={index === selectedIndex}
                   className={cn('rich-markdown-slash-item', index === selectedIndex && 'is-active')}
                   onMouseDown={(event) => event.preventDefault()}
+                  // A click while an IME composes would run the command and then the IME's own commit.
                   onClick={() =>
-                    editor && runSlashCommand(editor, slashMenu, command, onImagePick, onEmojiPick)
+                    editor &&
+                    !editor.view.composing &&
+                    runSlashCommand(editor, slashMenu, command, onImagePick, onEmojiPick)
                   }
                 >
                   <span className="rich-markdown-slash-icon">

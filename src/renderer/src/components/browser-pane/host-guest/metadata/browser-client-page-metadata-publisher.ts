@@ -1,7 +1,10 @@
-import type {
-  BrowserClientPageMetadataParams,
-  BrowserClientPageMetadataPublishOutcome
+import {
+  isChromeExtensionSchemeUrl,
+  redactExtensionClientPageMetadata,
+  type BrowserClientPageMetadataParams,
+  type BrowserClientPageMetadataPublishOutcome
 } from '../../../../../../shared/browser/client-hosting/browser-client-page-metadata-protocol'
+import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
 import type { RuntimeBrowserClientPlacement } from '../../../../../../shared/browser/client-hosting/runtime-browser-placement'
 import { remoteTabFaviconUrl } from '../../../../../../shared/browser/browser-favicon-url'
 
@@ -57,6 +60,7 @@ export function createBrowserClientPageMetadataPublisher(options: {
 
   const send = (snapshot: PublishedMetadata): void => {
     inFlight = true
+    const wireSnapshot = redactExtensionClientPageMetadata(snapshot)
     let request: Promise<BrowserClientPageMetadataPublishOutcome>
     try {
       // Mint revisions inside try: detach can make the counter throw, and an uncaught throw would wedge the in-flight slot.
@@ -66,8 +70,8 @@ export function createBrowserClientPageMetadataPublisher(options: {
         browserPageId: options.browserPageId,
         pageHostGeneration: options.placement.pageHostGeneration,
         revision: options.nextRevision(),
-        ...snapshot,
-        title: snapshot.title.slice(0, 4096)
+        ...wireSnapshot,
+        title: sliceAtCodeUnitLimit(wireSnapshot.title, 4096)
       })
     } catch (error) {
       request = Promise.reject(error)
@@ -116,7 +120,7 @@ export function createBrowserClientPageMetadataPublisher(options: {
       const arrivedOrCleared = (safe === null) !== (faviconUrl === null)
       faviconUrl = safe
       // Animated icons swap many times a second, so a swap rides the next metadata publish.
-      if (arrivedOrCleared && last) {
+      if (arrivedOrCleared && last && !isChromeExtensionSchemeUrl(last.url)) {
         publish(last)
       }
     },

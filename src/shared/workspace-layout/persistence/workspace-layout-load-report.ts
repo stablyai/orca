@@ -132,15 +132,103 @@ export function diskRecords(session: WorkspaceSessionState): DiskRecords {
   return records
 }
 
+function isJsonRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
 /** JSON with object keys sorted, so key order is not a change. */
 export function stableJson(value: unknown): string {
-  return JSON.stringify(value, (_key, inner: unknown) =>
-    inner && typeof inner === 'object' && !Array.isArray(inner)
-      ? Object.fromEntries(
-          Object.entries(inner).sort(([left], [right]) => left.localeCompare(right, 'en'))
-        )
-      : inner
-  )
+  return JSON.stringify(value, (_key, inner: unknown) => {
+    if (!isJsonRecord(inner)) {
+      return inner
+    }
+    const keys = Object.keys(inner)
+    if (keys.length <= 1) {
+      return inner
+    }
+    keys.sort()
+    const sorted: Record<string, unknown> = Object.create(null)
+    for (let i = 0; i < keys.length; i++) {
+      const key = keys[i]!
+      sorted[key] = inner[key]
+    }
+    return sorted
+  })
+}
+
+/** Deep equality where key order and undefined-valued keys do not count, matching `stableJson`. */
+export function sameJson(left: unknown, right: unknown): boolean {
+  if (left === right) {
+    return true
+  }
+  if (Array.isArray(left)) {
+    if (!Array.isArray(right) || left.length !== right.length) {
+      return false
+    }
+    for (let i = 0; i < left.length; i++) {
+      const av: unknown = left[i] === undefined ? null : left[i]
+      const bv: unknown = right[i] === undefined ? null : right[i]
+      if (!sameJson(av, bv)) {
+        return false
+      }
+    }
+    return true
+  }
+  if (!isJsonRecord(left) || !isJsonRecord(right)) {
+    return false
+  }
+  let leftCount = 0
+  for (const key in left) {
+    if (!Object.hasOwn(left, key)) {
+      continue
+    }
+    const av = left[key]
+    if (av === undefined) {
+      continue
+    }
+    leftCount++
+    if (!Object.hasOwn(right, key) || !sameJson(av, right[key])) {
+      return false
+    }
+  }
+  let rightCount = 0
+  for (const key in right) {
+    if (Object.hasOwn(right, key) && right[key] !== undefined) {
+      rightCount++
+    }
+  }
+  return leftCount === rightCount
+}
+
+/** Deep equality on two JSON objects, ignoring top-level keys in `excluded`. */
+export function sameJsonExcluding(
+  left: unknown,
+  right: unknown,
+  excluded: ReadonlySet<string>
+): boolean {
+  if (left === right) {
+    return true
+  }
+  if (!isJsonRecord(left) || !isJsonRecord(right)) {
+    return false
+  }
+  let leftCount = 0
+  for (const key in left) {
+    if (!Object.hasOwn(left, key) || excluded.has(key) || left[key] === undefined) {
+      continue
+    }
+    leftCount++
+    if (!Object.hasOwn(right, key) || !sameJson(left[key], right[key])) {
+      return false
+    }
+  }
+  let rightCount = 0
+  for (const key in right) {
+    if (Object.hasOwn(right, key) && !excluded.has(key) && right[key] !== undefined) {
+      rightCount++
+    }
+  }
+  return leftCount === rightCount
 }
 
 export function diffStoredSession(

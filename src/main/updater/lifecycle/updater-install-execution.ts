@@ -1,4 +1,5 @@
-import { releaseSessionsForInstaller } from './updater-installer-session-release'
+import { app } from 'electron'
+import * as installerSessionRelease from './updater-installer-session-release'
 import { withUpdaterSpan } from '../../observability/instrumentation'
 import { runWithLaunchPath } from '../../startup/shell-environment/hydrate-shell-path'
 import {
@@ -15,10 +16,21 @@ import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
 import { requestServeUpdateHandoff, failServeUpdateHandoff } from '../serve-update-handoff'
 import { UpdaterMacInstallPreflight } from '../mac-install/updater-mac-install-preflight'
 import { prepareThisProcessShipItStaging } from '../mac-install/shipit-leftover-recovery'
-import { MAC_DEFERRED_STAGING_TIMEOUT_MS } from './updater-state'
+import { MAC_DEFERRED_STAGING_TIMEOUT_MS, type UpdateInstallTrigger } from './updater-state'
+import { requiresTeamRelease } from '../releases/updater-release-policy'
 
 export abstract class UpdaterInstallExecution extends UpdaterMacInstallPreflight {
-  protected async performQuitAndInstall(automatic = false): Promise<void> {
+  protected isRequiredTeamUpdate(version: string): boolean {
+    return (
+      requiresTeamRelease(this.getTeamUpdatePolicy?.(), app.getVersion(), version) &&
+      this.allowsCurrentTeamUpdate(version)
+    )
+  }
+
+  protected async performQuitAndInstall(
+    trigger: UpdateInstallTrigger,
+    isCurrentTeamRestart?: () => boolean
+  ): Promise<void> {
     if (this.quitAndInstallInProgress) {
       recordUpdaterLifecycle('quit_and_install_ignored', { reason: 'already-in-progress' })
       return
@@ -30,6 +42,14 @@ export abstract class UpdaterInstallExecution extends UpdaterMacInstallPreflight
     }
 
     const pendingVersion = this.getPendingInstallVersion()
+    const canProceed = (): boolean => {
+      if (isCurrentTeamRestart && !isCurrentTeamRestart()) {
+        this.cancelAutomaticInstall(pendingVersion)
+        this.sendToMainWindow('updater:quitAndInstallAborted')
+        return false
+      }
+      return this.canProceedWithInstall(pendingVersion, trigger)
+    }
     if (this.deferHeadlessServeInstall('install', pendingVersion)) {
       return
     }
@@ -58,7 +78,7 @@ export abstract class UpdaterInstallExecution extends UpdaterMacInstallPreflight
       })
       return
     }
-    if (!this.canProceedWithInstall(pendingVersion, automatic)) {
+    if (!canProceed()) {
       return
     }
     this.finishActiveUpdateCheckAttempt()
@@ -67,6 +87,7 @@ export abstract class UpdaterInstallExecution extends UpdaterMacInstallPreflight
 
     // Block activate before any work so the old bundle cannot reopen during ShipIt replacement.
     this.quittingForUpdate = true
+    let preparingProfile = false
 
     try {
       this.sendStatus(
@@ -80,40 +101,22 @@ export abstract class UpdaterInstallExecution extends UpdaterMacInstallPreflight
       await withUpdaterSpan({ stage: 'install' }, async (span) => {
         span.setAttribute('updater.version', pendingVersion || 'unknown')
         span.setAttribute('updater.platform', process.platform)
-        span.setAttribute(
-          'updater.macosInstallerReady',
-          process.platform === 'darwin' ? isMacInstallerReady() : true
-        )
+        const macInstallerReady = process.platform === 'darwin' ? isMacInstallerReady() : true
+        span.setAttribute('updater.macosInstallerReady', macInstallerReady)
         recordUpdaterLifecycle('quit_and_install_started', {
           version: pendingVersion || null,
-          macInstallerReady: process.platform === 'darwin' ? isMacInstallerReady() : true
+          trigger,
+          macInstallerReady
         })
         span.addEvent('pre_quit_cleanup_start')
+        preparingProfile = true
         await this.runBeforeUpdateQuitCleanup()
+        preparingProfile = false
         span.addEvent('pre_quit_cleanup_done')
-        if (
-          this.updateInstallMode === 'supervised-headless-serve' &&
-          !requestServeUpdateHandoff(pendingVersion)
-        ) {
-          recordUpdaterLifecycle(
-            'headless_serve_handoff_failed',
-            { version: pendingVersion || null },
-            {
-              level: 'warn',
-              message: 'Could not persist supervised serve update handoff'
-            }
-          )
-          this.sendErrorStatus(
-            'Could not prepare the supervised server restart. Orca remains running.',
-            true
-          )
-          this.resetQuitForUpdateState()
-          // Mark the span failed; returning alone would trace an aborted handoff as success.
-          span.fail('Could not persist the supervised serve update handoff')
+        if (trigger !== 'manual' && !(await this.prepareRendererForInstall(pendingVersion))) {
           return
         }
-
-        if (automatic && !(await this.prepareAutomaticInstall(pendingVersion))) {
+        if (!canProceed()) {
           return
         }
         await commitServeSupervisorPark(() => getMacUpdateRunningInstances())
@@ -126,15 +129,37 @@ export abstract class UpdaterInstallExecution extends UpdaterMacInstallPreflight
         if (!this.quitAndInstallInProgress) {
           return
         }
-        if (!this.canProceedWithInstall(pendingVersion, automatic)) {
+        if (!canProceed()) {
           return
         }
+        if (
+          this.updateInstallMode === 'supervised-headless-serve' &&
+          // Linux supervisors watch the AppImage file instead of a handoff record.
+          process.platform === 'darwin' &&
+          !requestServeUpdateHandoff(pendingVersion)
+        ) {
+          recordUpdaterLifecycle(
+            'headless_serve_handoff_failed',
+            { version: pendingVersion || null },
+            {
+              level: 'warn',
+              message: 'Could not persist supervised serve update handoff'
+            }
+          )
+          this.sendErrorStatus(updaterCodedMessage('serveRestartPrepareFailed'), true)
+          this.resetQuitForUpdateState()
+          // Mark the span failed; returning alone would trace an aborted handoff as success.
+          span.fail('Could not persist the supervised serve update handoff')
+          return
+        }
+
         // Mark before native invoke so synchronous errors can recover; pre-native errors cannot.
         setMacInstallPreflightInProgress(false)
         this.quitAndInstallNativeInvoked = true
+        installerSessionRelease.freezeWindowListForInstaller()
         // Invoke before destroying PTYs/close guards so synchronous failure leaves the app usable.
         const supervisorOwnsRelaunch = this.updateInstallMode === 'supervised-headless-serve'
-        const silent = automatic || supervisorOwnsRelaunch
+        const silent = trigger !== 'manual' || supervisorOwnsRelaunch
         runWithLaunchPath(() =>
           this.getAutoUpdater().quitAndInstall(silent, !supervisorOwnsRelaunch)
         )
@@ -173,7 +198,7 @@ export abstract class UpdaterInstallExecution extends UpdaterMacInstallPreflight
           return
         }
 
-        const windowCount = releaseSessionsForInstaller()
+        const windowCount = installerSessionRelease.releaseSessionsForInstaller()
         span.addEvent('local_pty_kill_all')
         span.addEvent('window_close_listeners_removed', { windowCount })
 
@@ -185,14 +210,7 @@ export abstract class UpdaterInstallExecution extends UpdaterMacInstallPreflight
     } catch (error) {
       // Past commit the installer is waiting for this process to exit; keep the handoff and watchdog intact.
       if (this.updateInstallCommitted) {
-        recordUpdaterLifecycle(
-          'post_commit_cleanup_failed',
-          { errorType: error instanceof Error ? error.name : typeof error },
-          {
-            level: 'warn',
-            message: 'Update install cleanup failed after commit; install already applied'
-          }
-        )
+        this.recordPostCommitCleanupFailure(error)
         return
       }
       const quitAndInstallNativeInvokedBeforeReset = this.quitAndInstallNativeInvoked
@@ -206,19 +224,32 @@ export abstract class UpdaterInstallExecution extends UpdaterMacInstallPreflight
           message: 'Could not start update install'
         }
       )
+      if (preparingProfile && pendingVersion) {
+        this.sendInstallFailureStatus({
+          state: 'error',
+          version: pendingVersion,
+          ...(this.canInstallOnNormalQuit(pendingVersion) ? { installOnQuit: true } : {}),
+          retryAction: 'install',
+          message: this.withInstallFailureCause('Could not prepare the session for restart.', error)
+        })
+        return
+      }
       this.sendInstallFailureStatus({
         state: 'error',
         // A synchronous throw carries the same installer text the 'error' event would have.
-        message: quitAndInstallNativeInvokedBeforeReset
-          ? this.withInstallFailureCause(this.getPreCommitInstallFailureMessage(), error)
-          : 'Could not restart to install the update. Quit and reopen Orca, then try again.'
+        ...(quitAndInstallNativeInvokedBeforeReset
+          ? this.getPreCommitInstallFailure(error)
+          : updaterCodedMessage('restartToInstallFailedMac'))
       })
     }
   }
 
-  // Supervised serve disables autoInstallOnAppQuit; MacUpdater only stages inside quitAndInstall, so waiting first deadlocks.
+  // These downloads reach Squirrel inside quitAndInstall, after the final policy check.
   protected isMacStagingDeferredToInstall(): boolean {
-    return process.platform === 'darwin' && this.updateInstallMode === 'supervised-headless-serve'
+    return (
+      process.platform === 'darwin' &&
+      (this.macTeamDownloadDeferred || this.updateInstallMode === 'supervised-headless-serve')
+    )
   }
 
   protected isAwaitingMacStaging(): boolean {
@@ -242,17 +273,21 @@ export abstract class UpdaterInstallExecution extends UpdaterMacInstallPreflight
       version: this.getPendingInstallVersion() || null
     })
     try {
-      releaseSessionsForInstaller()
+      installerSessionRelease.releaseSessionsForInstaller()
     } catch (error) {
-      recordUpdaterLifecycle(
-        'post_commit_cleanup_failed',
-        { errorType: error instanceof Error ? error.name : typeof error },
-        {
-          level: 'warn',
-          message: 'Update install cleanup failed after commit; install already applied'
-        }
-      )
+      this.recordPostCommitCleanupFailure(error)
     }
+  }
+
+  private recordPostCommitCleanupFailure(error: unknown): void {
+    recordUpdaterLifecycle(
+      'post_commit_cleanup_failed',
+      { errorType: error instanceof Error ? error.name : typeof error },
+      {
+        level: 'warn',
+        message: 'Update install cleanup failed after commit; install already applied'
+      }
+    )
   }
 
   // Only Squirrel errors end staging; unrelated background-check errors must leave it active.
@@ -290,10 +325,7 @@ export abstract class UpdaterInstallExecution extends UpdaterMacInstallPreflight
         message: 'Update install could not start; recovered app state'
       }
     )
-    this.sendInstallFailureStatus({
-      state: 'error',
-      message: this.withInstallFailureCause(this.getPreCommitInstallFailureMessage(), error)
-    })
+    this.sendInstallFailureStatus({ state: 'error', ...this.getPreCommitInstallFailure(error) })
     return true
   }
 }

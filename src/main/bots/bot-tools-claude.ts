@@ -3,10 +3,9 @@
 // would hand them to every session). Sign-ins need a configured server, so each bot has a sign-in
 // folder of its own, made a git repo so Claude keys it to itself, mirroring the bot's servers; Claude
 // keeps a token by server name and URL, so the chats' launch config finds it.
-import type { BotLaunchTools } from './bot-launch-tools'
+import type { SessionMcpTools } from '../mcp-servers/session-mcp-tools'
 import type { McpHttpServerConfig, McpStdioServerConfig } from '@anthropic-ai/claude-agent-sdk'
 import { readFile } from 'node:fs/promises'
-import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -15,10 +14,9 @@ import {
   type BotToolProblem,
   type BotToolServer
 } from '../../shared/bot-tools'
-import {
-  resolveClaudeGlobalConfigFile,
-  toClaudeTrustKey
-} from '../claude/configuration/claude-folder-trust-file'
+import { toClaudeTrustKey } from '../claude/configuration/claude-folder-trust-file'
+import { resolveClaudeGlobalConfigFileAsync } from '../claude/configuration/claude-folder-trust-file-async'
+import { withoutByteOrderMark } from '../../shared/text/byte-order-mark'
 
 const style = process.platform === 'win32' ? 'win32' : 'posix'
 
@@ -30,19 +28,18 @@ function record(value: unknown): Record<string, unknown> {
 
 async function readJson(path: string): Promise<Record<string, unknown>> {
   try {
-    return record(JSON.parse(await readFile(path, 'utf8')))
+    return record(JSON.parse(withoutByteOrderMark(await readFile(path, 'utf8'))))
   } catch {
     return {}
   }
 }
 
 /** Claude's global config file for the account whose config dir is `configDir` (null: the default). */
-export function claudeAccountConfigFile(configDir: string | null): string {
-  return resolveClaudeGlobalConfigFile({
+export function claudeAccountConfigFile(configDir: string | null): Promise<string> {
+  return resolveClaudeGlobalConfigFileAsync({
     env: configDir ? { CLAUDE_CONFIG_DIR: configDir } : {},
     homeDir: homedir(),
-    style,
-    exists: existsSync
+    style
   })
 }
 
@@ -50,13 +47,34 @@ export function claudeAccountConfigFile(configDir: string | null): string {
 export async function readClaudeInheritedTools(
   configDir: string | null
 ): Promise<BotInheritedTool[]> {
-  const config = await readJson(claudeAccountConfigFile(configDir))
+  const config = await readJson(await claudeAccountConfigFile(configDir))
   const settings = await readJson(join(configDir ?? join(homedir(), '.claude'), 'settings.json'))
   const plugins = Object.entries(record(settings.enabledPlugins)).flatMap(([key, on]) =>
     on === true ? [{ name: key.split('@')[0] ?? key, plugin: true as const }] : []
   )
   const servers = Object.keys(record(config.mcpServers)).map((name) => ({ name }))
   return [...servers, ...plugins]
+}
+
+/**
+ * The names of the servers Claude already loads in `cwd` for the account in `configDir`: its user
+ * servers, its local ones for that folder and the folder's `.mcp.json`. A server from Orca of the
+ * same name would shadow or be shadowed by one of them.
+ */
+export async function claudeOwnServerNames(
+  configDir: string | null,
+  cwd: string
+): Promise<string[]> {
+  // The account file holds both the user servers and the folder's local ones: one read serves both.
+  const [config, project] = await Promise.all([
+    claudeAccountConfigFile(configDir).then(readJson),
+    readJson(join(cwd, '.mcp.json'))
+  ])
+  return [
+    ...Object.keys(record(config.mcpServers)),
+    ...Object.keys(claudeMirrorIn(config, cwd)),
+    ...Object.keys(record(project.mcpServers))
+  ]
 }
 
 // npm's launchers are .cmd shims on Windows, which Claude Code can only start through cmd.
@@ -72,6 +90,17 @@ export function cmdShimArgument(arg: string): string {
   return arg === '' || /[\s"]/.test(arg) ? arg : arg.replace(CMD_SPECIAL, '^^^$&')
 }
 
+/** A command server's program and args as a CLI that starts it with Node's spawn can run it. */
+export function cmdShimmedCommand(
+  server: { command: string; args: readonly string[] },
+  platform: NodeJS.Platform = process.platform
+): { command: string; args: string[] } {
+  const shim = platform === 'win32' && WINDOWS_CMD_SHIMS.has(server.command.toLowerCase())
+  return shim
+    ? { command: 'cmd', args: ['/c', server.command, ...server.args.map(cmdShimArgument)] }
+    : { command: server.command, args: [...server.args] }
+}
+
 /** The servers as Claude's own config writes them. */
 export function claudeServerConfig(
   server: BotToolServer,
@@ -80,18 +109,16 @@ export function claudeServerConfig(
   if ('url' in server) {
     return { type: 'http', url: server.url, ...(server.headers ? { headers: server.headers } : {}) }
   }
-  const shim = platform === 'win32' && WINDOWS_CMD_SHIMS.has(server.command.toLowerCase())
   return {
     type: 'stdio',
-    command: shim ? 'cmd' : server.command,
-    args: shim ? ['/c', server.command, ...server.args.map(cmdShimArgument)] : server.args,
+    ...cmdShimmedCommand(server, platform),
     ...(server.env ? { env: server.env } : {})
   }
 }
 
 /** The bot's servers for a chat's launch, added to the owner's own (never strict). */
 export function claudeLaunchServers(
-  tools: BotLaunchTools
+  tools: SessionMcpTools
 ): Record<string, McpHttpServerConfig | McpStdioServerConfig> {
   return Object.fromEntries(
     tools.servers.map((server) => [server.name, claudeServerConfig(server)])
@@ -103,7 +130,10 @@ export async function readClaudeMirror(
   configDir: string | null,
   folder: string
 ): Promise<Record<string, unknown>> {
-  const config = await readJson(claudeAccountConfigFile(configDir))
+  return claudeMirrorIn(await readJson(await claudeAccountConfigFile(configDir)), folder)
+}
+
+function claudeMirrorIn(config: Record<string, unknown>, folder: string): Record<string, unknown> {
   return record(record(record(config.projects)[toClaudeTrustKey(folder, style)]).mcpServers)
 }
 

@@ -1,9 +1,4 @@
-import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
-import {
-  trustedCodexResumeHomes,
-  type CodexSessionResumePreparation
-} from './codex-session-resume-home'
+import { trustedCodexResumeHomes } from './codex-session-resume-home'
 import { prepareCodexSessionResume } from './codex-session-resume-preparation'
 import {
   prepareCodexAccountRestartResume,
@@ -11,6 +6,7 @@ import {
   settleLegacySessionCopyBeforeResume
 } from './codex-legacy-session-resume'
 import { ManagedCodexHomeTemporarilyUnavailableError } from '../../../codex-accounts/managed-homes/host-codex-managed-home-ownership'
+import { isCodexHistorySharedAcrossAccounts } from '../../../codex-accounts/runtime-home/routing/codex-history-sharing'
 import { codexHookService } from '../../hooks/installation/hook-service'
 import { reconcileCodexHooksForLaunch } from '../../hooks/reconciliation/codex-hook-reconcile'
 import { ensureCodexDaemonSocketGuard } from '../../configuration/settings/codex-config-mirror'
@@ -23,10 +19,65 @@ import {
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import type { CodexRuntimeHomeService } from '../../../codex-accounts/runtime-home-service'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import { CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE } from '../../../ipc/pty/host-env/codex-home'
+import type { PrepareCodexSessionResume } from '../../../ipc/pty/host-env/types'
+import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
+import { startCodexThreadLockProbe, WRITER_LOCKS } from '../shared-store/codex-thread-writer-locks'
+import { join } from 'node:path'
+import { mkdir, realpath } from 'node:fs/promises'
+import { CODEX_WINDOWS_RESTART_UNAVAILABLE } from '../../../ipc/pty/host-env/codex-resume'
+import { parseCodexRolloutThreadId } from '../rollouts/codex-rollout-thread-id'
+import { threadIdsOf } from '../bridges/codex-legacy-session-copy-writer-locks'
+import {
+  assertCodexAutomaticResumeOwnerEligible,
+  assertCrossHomeSharingAllowed,
+  isCodexHostHomeBlocked,
+  resolveEligibleSelectedCodexTarget,
+  type CodexResumeBlockedSelectionInput
+} from './codex-resume-account-eligibility'
+
+async function resolveWriterLockDirs(homes: string[], create: boolean) {
+  const dirs = new Map<string, string>()
+  for (const home of new Set(homes)) {
+    const locks = join(home, WRITER_LOCKS)
+    if (create) {
+      await mkdir(locks, { recursive: true })
+    }
+    const physical = await realpath(locks)
+    dirs.set(normalizeRuntimePathForComparison(physical), physical)
+  }
+  return [...dirs.values()]
+}
+
+async function probeWindowsCodexThreadWriter(
+  dirs: string[],
+  threadIds: string[],
+  mode: 'check' | 'wait'
+) {
+  try {
+    return (
+      await startCodexThreadLockProbe(dirs, false, [], undefined, threadIds, {
+        windowsWriterProbe: mode
+      })
+    )?.answer
+  } catch {
+    return undefined
+  }
+}
 
 export function createCodexSessionResumeLaunchPreparation(deps: {
-  getRuntimeHome: () => CodexRuntimeHomeService | null
+  getRuntimeHome: () => Pick<
+    CodexRuntimeHomeService,
+    | 'getHostCodexHomePathsForSessionDiscovery'
+    | 'getRetainedHostCodexHookHomePaths'
+    | 'isHostSystemDefaultRealHomeSelected'
+    | 'prepareAccountHistoryForPinnedHome'
+    | 'resolveSelectedHostAccountCodexHomePathForResume'
+  > | null
   getSettings: () => GlobalSettings | undefined
+  getRateLimits?: () => Pick<RateLimitService, 'cachedAccountUsage'> | null | undefined
+  advanceBlockedSelection?: (input: CodexResumeBlockedSelectionInput) => Promise<boolean>
+  now?: () => number
 }) {
   // Pinned homes bypass the selected-account preparation done by pane spawn.
   async function prepareCodexPinnedLaunchHome(
@@ -56,24 +107,46 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
     }
   }
 
-  async function prepareCodexSessionResumeForLaunch(args: {
-    providerSession: AgentProviderSessionMetadata
-    target: CodexAccountSelectionTarget
-    launchEnv?: NodeJS.ProcessEnv
-    useSelectedAccount?: boolean
-  }): Promise<CodexSessionResumePreparation | null> {
+  const prepareCodexSessionResumeForLaunch: PrepareCodexSessionResume = async (args) => {
     const runtimeHome = deps.getRuntimeHome()
-    if (args.target.runtime === 'wsl' || !runtimeHome || !deps.getSettings()) {
+    const initialSettings = deps.getSettings()
+    if (args.target.runtime === 'wsl' || !runtimeHome || !initialSettings) {
       return null
     }
     const systemHomePath = getSystemCodexHomePath()
     const trustedHomes = trustedCodexResumeHomes(runtimeHome, systemHomePath)
+    const automaticSwitching = initialSettings.automaticAccountSwitching === true
+    const sharingEnabled = isCodexHistorySharedAcrossAccounts(initialSettings)
+    const preserveSourceHome = args.useSelectedAccount === false
+    const effectiveUseSelectedAccount =
+      args.useSelectedAccount === true
+        ? sharingEnabled
+        : !preserveSourceHome && automaticSwitching && sharingEnabled
     // Refuse unreadable selections before provenance matching can choose another account.
-    const selectedAccountCodexHome = runtimeHome.resolveSelectedHostAccountCodexHomePathForResume()
+    let selectedAccountCodexHome = runtimeHome.resolveSelectedHostAccountCodexHomePathForResume()
+    let targetHome = selectedAccountCodexHome ?? systemHomePath
     await settleLegacySessionCopyBeforeResume(
       args.providerSession.transcriptPath,
       resolveOrcaManagedCodexHomePath()
     )
+    const observations = () => deps.getRateLimits?.()?.cachedAccountUsage('codex', true)
+    const now = () => (deps.now ?? Date.now)()
+    const isHomeBlocked = (homePath: string | null): boolean =>
+      isCodexHostHomeBlocked(homePath, systemHomePath, deps.getSettings(), observations(), now())
+    let keptOldAccount = false
+    let expectedSelectedAccountId: string | null | undefined
+    let requireEligibleAutomaticAccount = false
+    let requireCrossHomeSharing = false
+    const assertAutomaticOwnerEligible = (launchCodexHomePath: string | null): void =>
+      assertCodexAutomaticResumeOwnerEligible({
+        launchCodexHomePath,
+        systemCodexHomePath: systemHomePath,
+        expectedSelectedAccountId,
+        requireSharing: requireCrossHomeSharing,
+        settings: deps.getSettings(),
+        observations: observations(),
+        now: (deps.now ?? Date.now)()
+      })
     const preparation = await prepareCodexSessionResume({
       sessionId: args.providerSession.id,
       transcriptPath: args.providerSession.transcriptPath,
@@ -82,6 +155,79 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
       systemCodexHomePath: systemHomePath,
       sharedRuntimeCodexHomePath: getOrcaManagedCodexHomePath(),
       resolveVerifiedResumeHome: async (sessionSource) => {
+        if (args.accountRestart) {
+          if (automaticSwitching && isHomeBlocked(targetHome)) {
+            throw new Error(CODEX_WINDOWS_RESTART_UNAVAILABLE)
+          }
+          const { ptyId, homeRoute, stop } = args.accountRestart
+          const rollout = parseCodexRolloutThreadId(sessionSource.transcriptPath)
+          if (rollout?.threadId !== args.providerSession.id.toLowerCase()) {
+            throw new Error(CODEX_WINDOWS_RESTART_UNAVAILABLE)
+          }
+          const originalHomes =
+            homeRoute === 'real-home'
+              ? [systemHomePath]
+              : homeRoute
+                ? runtimeHome.getRetainedHostCodexHookHomePaths([ptyId])
+                : [sessionSource.homePath]
+          const oldHome = originalHomes[0] ?? sessionSource.homePath
+          const threadIds = threadIdsOf(sessionSource.transcriptPath)
+          const originalDirs = await resolveWriterLockDirs(originalHomes, false).catch(() => [])
+          // A missing lock alone cannot distinguish an exited writer from a client without locks,
+          // except on a fallback PTY whose prior stop already proved writer locks are active.
+          const preStopAnswer =
+            originalDirs.length === 0
+              ? undefined
+              : await probeWindowsCodexThreadWriter(originalDirs, threadIds, 'check')
+          if (
+            preStopAnswer !== 'held' &&
+            !(args.accountRestart.allowIdlePreStopCheck && preStopAnswer === 'idle')
+          ) {
+            throw new Error(CODEX_WINDOWS_RESTART_UNAVAILABLE)
+          }
+          const destinationHomes = [sessionSource.homePath, targetHome]
+          if (!(await resolveWriterLockDirs(destinationHomes, true).catch(() => null))) {
+            throw new Error(CODEX_WINDOWS_RESTART_UNAVAILABLE)
+          }
+          await stop()
+          // The existing probe watchdog bounds the wait after the PTY stop.
+          const writerDirs = await resolveWriterLockDirs(
+            [...originalHomes, ...destinationHomes],
+            false
+          ).catch(() => [])
+          if (
+            writerDirs.length === 0 ||
+            (await probeWindowsCodexThreadWriter(writerDirs, threadIds, 'wait')) !== 'idle'
+          ) {
+            if (automaticSwitching) {
+              if (isHomeBlocked(oldHome)) {
+                throw new Error(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
+              }
+              requireEligibleAutomaticAccount = true
+            }
+            // The old PTY is already stopped: resume in its eligible original account home instead of stranding the pane.
+            keptOldAccount = true
+            await prepareCodexPinnedLaunchHome(oldHome, systemHomePath)
+            return oldHome
+          }
+        }
+        if (effectiveUseSelectedAccount && automaticSwitching) {
+          const resolved = await resolveEligibleSelectedCodexTarget({
+            sourceHome: sessionSource.homePath,
+            transcriptPath: sessionSource.transcriptPath,
+            systemHomePath,
+            canAdvance: !args.accountRestart,
+            getSettings: deps.getSettings,
+            resolveSelectedHome: () =>
+              runtimeHome.resolveSelectedHostAccountCodexHomePathForResume(),
+            observations,
+            advanceBlockedSelection: deps.advanceBlockedSelection,
+            now
+          })
+          ;({ selectedAccountCodexHome, targetHome } = resolved)
+          expectedSelectedAccountId = resolved.owner
+          requireEligibleAutomaticAccount = true
+        }
         let migrated = { useRealCodexHome: false }
         try {
           migrated = await prepareLegacySharedCodexSessionResume(
@@ -95,7 +241,7 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
               isHostSystemDefaultRealHomeSelected: () =>
                 runtimeHome.isHostSystemDefaultRealHomeSelected(),
               systemCodexHomePath: systemHomePath,
-              leaveSwapToAccountRestart: args.useSelectedAccount === true
+              leaveSwapToAccountRestart: effectiveUseSelectedAccount
             }
           )
         } catch (error) {
@@ -109,28 +255,57 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
             error
           )
         }
-        const resumeHome = args.useSelectedAccount
+        if (effectiveUseSelectedAccount) {
+          requireCrossHomeSharing = assertCrossHomeSharingAllowed(
+            sessionSource.homePath,
+            targetHome,
+            deps.getSettings()
+          )
+        }
+        const resumeHome = effectiveUseSelectedAccount
           ? await prepareCodexAccountRestartResume({
               sourceHome: sessionSource.homePath,
               transcriptPath: sessionSource.transcriptPath,
-              targetHome: selectedAccountCodexHome ?? systemHomePath,
+              targetHome,
               systemCodexHomePath: systemHomePath
             })
           : migrated.useRealCodexHome
             ? systemHomePath
             : sessionSource.homePath
+        if (!effectiveUseSelectedAccount && automaticSwitching) {
+          if (isHomeBlocked(resumeHome)) {
+            throw new Error(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
+          }
+          requireEligibleAutomaticAccount = true
+        }
         await prepareCodexPinnedLaunchHome(resumeHome, systemHomePath)
+        if (requireEligibleAutomaticAccount || requireCrossHomeSharing) {
+          assertAutomaticOwnerEligible(resumeHome)
+        }
         return resumeHome
       }
     })
-    return preparation.outcome === 'resume'
-      ? {
-          ...preparation,
-          reconcileSharedRuntimeAuth:
-            normalizeRuntimePathForComparison(preparation.codexHomePath) ===
-            normalizeRuntimePathForComparison(getOrcaManagedCodexHomePath())
-        }
-      : preparation
+    if (
+      preparation.outcome === 'fresh' &&
+      automaticSwitching &&
+      args.useSelectedAccount === true &&
+      (preparation.claimedCodexProvenance || !args.providerSession.transcriptPath)
+    ) {
+      throw new Error(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
+    }
+    if (preparation.outcome === 'fresh') {
+      return preparation
+    }
+    return {
+      ...preparation,
+      ...(keptOldAccount ? { windowsRestartKeptOldAccount: true } : {}),
+      ...(requireEligibleAutomaticAccount || requireCrossHomeSharing
+        ? { validateDispatch: assertAutomaticOwnerEligible }
+        : {}),
+      reconcileSharedRuntimeAuth:
+        normalizeRuntimePathForComparison(preparation.codexHomePath) ===
+        normalizeRuntimePathForComparison(getOrcaManagedCodexHomePath())
+    }
   }
 
   return { prepareCodexSessionResumeForLaunch, prepareCodexPinnedLaunchHome }

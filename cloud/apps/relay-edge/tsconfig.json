@@ -14,7 +14,6 @@
     "noEmit": true,
     "skipLibCheck": true,
     "allowImportingTsExtensions": false,
-    "baseUrl": ".",
     "paths": {
       "@orca-cloud/relay-contract": [
         "../../packages/relay-contract/src/index.ts"

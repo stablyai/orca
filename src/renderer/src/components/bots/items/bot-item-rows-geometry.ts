@@ -52,6 +52,15 @@ export function mixedGeometry(tall: readonly boolean[], sizes: RowSizes): Geomet
 export type RowSizesKnown = { row: boolean; placed: boolean }
 export const NO_ROW_SIZES_KNOWN: RowSizesKnown = { row: false, placed: false }
 
+/** Typography and scale key for cached row heights: changes only on font-size or DPI/zoom shifts. */
+export function readRowSizeEnvironment(element: HTMLElement): string {
+  const fontSize = getComputedStyle(element).fontSize
+  const rootFontSize =
+    typeof document === 'undefined' ? '' : getComputedStyle(document.documentElement).fontSize
+  const dpr = typeof window === 'undefined' ? 1 : window.devicePixelRatio
+  return `${fontSize}|${rootFontSize}|${dpr}`
+}
+
 /** Which kinds of row the drawn rows `start`..`end` include, from the rows' chat-line flags ('' when no
  *  row can have one): known without reading the page. */
 function drawnRowKinds(tallKey: string, start: number, end: number): RowSizesKnown {

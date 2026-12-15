@@ -21,12 +21,52 @@ const e2eTerminalAckGatePtyIds = new Set<string>()
 const e2eTerminalAckGateHeldChars = new Map<string, number>()
 // Cumulative processed-character ACKs recover lost messages; clear on PTY exit/reload to align reused IDs with main’s fresh totals.
 const processedPtyCharTotals = new Map<string, number>()
+// Coalesce multi-chunk drain bursts within one microtask turn into a single IPC per PTY.
+const ACK_COALESCE_FLUSH_CHARS = 32 * 1024
+const pendingAckDeltas = new Map<string, number>()
+let ackFlushScheduled = false
+
+function flushPtyAck(ptyId: string): void {
+  const delta = pendingAckDeltas.get(ptyId)
+  if (!delta) {
+    return
+  }
+  pendingAckDeltas.delete(ptyId)
+  const processedChars = processedPtyCharTotals.get(ptyId)
+  if (processedChars === undefined) {
+    return
+  }
+  // Keep per-chunk deltas for older main during mixed-version hot reload.
+  window.api.pty.ackData?.(ptyId, delta, processedChars)
+}
+
+function flushPendingPtyAcks(): void {
+  ackFlushScheduled = false
+  if (pendingAckDeltas.size === 0) {
+    return
+  }
+  for (const [ptyId, delta] of pendingAckDeltas) {
+    const processedChars = processedPtyCharTotals.get(ptyId)
+    if (processedChars !== undefined) {
+      window.api.pty.ackData?.(ptyId, delta, processedChars)
+    }
+  }
+  pendingAckDeltas.clear()
+}
 
 function sendPtyAck(ptyId: string, chars: number): void {
   const processedChars = (processedPtyCharTotals.get(ptyId) ?? 0) + chars
   processedPtyCharTotals.set(ptyId, processedChars)
-  // Keep per-chunk deltas for older main during mixed-version hot reload.
-  window.api.pty.ackData?.(ptyId, chars, processedChars)
+  const nextDelta = (pendingAckDeltas.get(ptyId) ?? 0) + chars
+  pendingAckDeltas.set(ptyId, nextDelta)
+  if (nextDelta >= ACK_COALESCE_FLUSH_CHARS) {
+    flushPtyAck(ptyId)
+    return
+  }
+  if (!ackFlushScheduled) {
+    ackFlushScheduled = true
+    queueMicrotask(flushPendingPtyAcks)
+  }
 }
 
 function releaseE2eTerminalAckGate(): void {
@@ -36,6 +76,7 @@ function releaseE2eTerminalAckGate(): void {
   for (const [ptyId, chars] of held) {
     sendPtyAck(ptyId, chars)
   }
+  flushPendingPtyAcks()
 }
 
 export function exposeE2eTerminalPtyAckGate(): void {
@@ -91,5 +132,6 @@ export function getProcessedPtyCharTotals(): Record<string, number> {
 }
 
 export function clearProcessedPtyCharTotal(ptyId: string): void {
+  pendingAckDeltas.delete(ptyId)
   processedPtyCharTotals.delete(ptyId)
 }

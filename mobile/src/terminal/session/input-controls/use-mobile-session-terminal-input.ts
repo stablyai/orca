@@ -31,6 +31,7 @@ export function useMobileSessionTerminalInput(scope: MobileSessionFileActionsMod
     deviceTokenRef,
     clientRef,
     connStateRef,
+    terminalRefs,
     terminalUnsubsRef,
     activeHandleRef,
     activeSessionTabTypeRef,
@@ -106,6 +107,7 @@ export function useMobileSessionTerminalInput(scope: MobileSessionFileActionsMod
       }
       try {
         // Drop queued gesture arrows on disconnect so reconnect cannot move the TUI long after the swipe.
+        terminalRefs.current.get(handle)?.resetPredictiveEcho?.()
         await sendTerminalOrderedInput(
           rpc,
           buildTerminalSendParams({

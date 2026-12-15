@@ -168,6 +168,25 @@ export function isUserKeptWorkerTerminal(
 export const USER_KEPT_WORKER_TERMINAL_SQL =
   "release_state = 'retained' AND retained_reason = 'user_kept'"
 
+export type WorkerKeepOpenReason = Extract<
+  WorkerTerminalRetainedReason,
+  'user_requested' | 'user_kept'
+>
+
+/** Keep open, from the user or the coordinator, belongs to the worker rather than one terminal. */
+export const KEPT_OPEN_WORKER_TERMINAL_SQL =
+  "release_state = 'retained' AND retained_reason IN ('user_kept', 'user_requested')"
+
+export function workerKeepOpenReason(
+  resource: Pick<WorkerTerminalResourceRow, 'ownership_state' | 'release_state' | 'retained_reason'>
+): WorkerKeepOpenReason | null {
+  return resource.ownership_state === 'owned' &&
+    resource.release_state === 'retained' &&
+    (resource.retained_reason === 'user_requested' || resource.retained_reason === 'user_kept')
+    ? resource.retained_reason
+    : null
+}
+
 /** SQL form of the table's `proceed` arm, for the compare-and-set race guard on the same row. */
 export const WORKER_TERMINAL_RELEASABLE_ROW_SQL =
   "ownership_state = 'owned' AND release_state <> 'released'"

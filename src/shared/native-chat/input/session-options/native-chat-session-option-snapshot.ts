@@ -18,6 +18,8 @@ import {
   type NativeChatSessionOptionRecord,
   type TrackedNativeChatSessionOption
 } from './native-chat-session-option-state'
+import { nativeChatOptionsWithoutModel } from './native-chat-session-option-values-without-model'
+import { disambiguateModelChoiceLabels } from './native-chat-model-choice-labels'
 
 export type NativeChatSessionOptionMode = 'draft' | 'live'
 
@@ -166,10 +168,10 @@ export function withTrackedNativeChatModel(
   catalog: AgentSessionOptionCatalog,
   models: readonly CatalogModel[],
   record: Pick<NativeChatSessionOptionRecord, 'agent' | 'model'>
-): CatalogModel[] {
+): readonly CatalogModel[] {
   const trackedId = typeof record.model?.value === 'string' ? record.model.value : null
   if (!trackedId || models.some((model) => model.id === trackedId)) {
-    return [...models]
+    return models
   }
   const seeded = catalog.models.find((model) => model.id === trackedId)
   return [
@@ -233,9 +235,10 @@ export function nativeChatSessionOptionDescriptors(args: {
   // Callers reconcile tracked models into choices first; the trigger must never show an unlisted selection.
   // Legacy rows fold away like the launch picker's; a picker opens the section when the chat is on one.
   const { legacy, hidden } = classifyAgentModels(agent, args.legacyInventory ?? models)
-  const modelChoices = models.map(({ id, label, description }) => ({
+  const labels = disambiguateModelChoiceLabels(models)
+  const modelChoices = models.map(({ id, description }, index) => ({
     value: id,
-    label,
+    label: labels[index] ?? id,
     ...(description ? { description } : {}),
     ...(legacy.has(id) ? { legacy: true as const } : {}),
     ...(hidden.has(id) && id !== model.currentId ? { hidden: true as const } : {})
@@ -293,6 +296,9 @@ export function buildNativeChatSessionOptionSnapshot(args: {
   const defaultModelId = cliDefaultModelId(catalog, models, trackedModelId)
   const effectiveModelId = trackedModelId ?? defaultModelId
   const model = models.find((candidate) => candidate.id === effectiveModelId)
+  const values = trackedModelId
+    ? (record.valuesByModel[trackedModelId] ?? {})
+    : (record.valuesWithoutModel ?? {})
   return nativeChatSessionOptionDescriptors({
     ...args,
     agent: record.agent,
@@ -301,8 +307,11 @@ export function buildNativeChatSessionOptionSnapshot(args: {
       valueSource: record.model?.source ?? (defaultModelId ? 'default' : 'unknown'),
       tracked: record.model
     },
-    controls: effectiveModelId ? (model?.options ?? []) : [],
-    values: effectiveModelId ? (record.valuesByModel[effectiveModelId] ?? {}) : {},
+    controls: effectiveModelId
+      ? (model?.options ?? [])
+      : // Only held values show, so a launch without an effort gets no empty Effort row.
+        nativeChatOptionsWithoutModel(catalog).filter((option) => values[option.id] !== undefined),
+    values,
     modelIsCliDefault: effectiveModelId === defaultModelId
   })
 }

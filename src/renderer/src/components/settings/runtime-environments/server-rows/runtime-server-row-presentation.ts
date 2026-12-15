@@ -8,8 +8,8 @@ import {
 import type {
   RemoteServerUpdateEntry,
   RemoteServerUpdatePhase
-} from '@/runtime/hosts/updates/remote-server-update-coordinator'
-import { getRemoteServerNewerThanClientVersion } from '@/runtime/hosts/updates/remote-server-version-skew'
+} from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
+import { getRemoteServerNewerThanClientVersion } from '../../../../../../shared/remote-runtime/host-updates/remote-server-version-skew'
 import { getRuntimeServerConnectionLabel } from '../catalog/runtime-environment-host-details'
 
 import { getRemoteServerUpdatePhaseLabel } from '../updates/RemoteServerUpdateStatus'
@@ -37,6 +37,8 @@ export type RuntimeServerStatusInput = {
   remoteUpdate: RemoteServerUpdateEntry | undefined
   /** A managed server whose loaded status has no active version. */
   managedNotRunning?: boolean
+  /** An Update of a managed server from this row's menu is running. */
+  managedUpdating?: boolean
 }
 
 export function getRuntimeServerStatusIndicator(
@@ -56,6 +58,13 @@ export function getRuntimeServerStatusIndicator(
   if (input.remoteUpdate && isRemoteServerUpdateInFlight(input.remoteUpdate)) {
     return {
       label: getRemoteServerUpdatePhaseLabel(input.remoteUpdate.phase, t),
+      tone: 'muted',
+      busy: true
+    }
+  }
+  if (input.managedUpdating) {
+    return {
+      label: t('auto.components.settings.managedServers.row.updating', 'Updating…'),
       tone: 'muted',
       busy: true
     }
