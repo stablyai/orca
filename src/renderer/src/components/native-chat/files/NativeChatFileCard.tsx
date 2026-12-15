@@ -78,9 +78,7 @@ export function NativeChatFileCard({
       ) : (
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-sm text-chat-foreground">{name}</span>
-          <span className={cn('truncate text-xs', uploadFailed && 'text-destructive/80')}>
-            {meta}
-          </span>
+          <span className="truncate text-xs">{meta}</span>
         </span>
       )}
     </>
