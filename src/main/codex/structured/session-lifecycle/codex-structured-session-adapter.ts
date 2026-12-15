@@ -45,6 +45,7 @@ import { openCodexStart, recoverCodexRewindAtStart } from './codex-structured-st
 import { CodexComposerPredictions } from '../turns/codex-composer-predictions'
 import { codexHoldsLiveProviderProcess } from './codex-live-provider-process'
 import { prepareCodexSessionDelete } from './codex-structured-session-close'
+import * as cliFreshness from '../launch/codex-launched-cli-freshness'
 
 export class CodexStructuredSessionAdapter implements SessionAdapter {
   private readonly sessions = new Map<string, CodexSession>()
@@ -163,6 +164,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
       if (event.method === CODEX_SKILLS_CHANGED_METHOD) {
         session.skillReport?.refresh(true)
       }
+      cliFreshness.observeCodexNotificationModelNotFound(session, event.method, event.params)
     }
     const admission = session.translator?.handle(event) ?? { accepted: true }
     if (!admission.accepted) {
@@ -196,6 +198,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
   heldSends = (id: string) => this.sessions.get(id)?.dispatchEchoes.heldSends()
 
   holdsLiveProviderProcess = codexHoldsLiveProviderProcess(this.sessions, this.acquisitions)
+  requiresCliUpgradeRestart = cliFreshness.codexCliUpgradeRestart(this.sessions)
 
   backgroundTaskStops: NonNullable<SessionAdapter['backgroundTaskStops']> = (sessionId) =>
     backgroundStops.codexBackgroundTaskStops(this.sessions.get(sessionId))
