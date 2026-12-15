@@ -164,7 +164,7 @@ export type RuntimeHookAgentRowLookup = {
   live: HookLiveAgentRow | null
   /** Latest nonterminal row hydrated across a host restart: unverifiable, never live. */
   restored: HookLiveAgentRow | null
-  /** Newest reported model, stale or not: it belongs to the session, not the turn (#26191). */
+  /** The newest row's model, stale or not: it belongs to the session, not the turn (#26191). */
   model: Pick<AgentStatusIpcPayload, 'agentType' | 'model' | 'modelSwitchCommand'> | null
 }
 
@@ -176,7 +176,7 @@ export function selectRuntimeHookAgentRowForPane(
   let agent: AgentStatusIpcPayload | null = null
   let live: AgentStatusIpcPayload | null = null
   let restored: AgentStatusIpcPayload | null = null
-  let model: AgentStatusIpcPayload | null = null
+  let newest: AgentStatusIpcPayload | null = null
   let confirmedReceivedAt = -Infinity
   const now = Date.now()
   const freshAfter = now - AGENT_STATUS_STALE_AFTER_MS
@@ -193,12 +193,8 @@ export function selectRuntimeHookAgentRowForPane(
     ) {
       agent = entry
     }
-    if (
-      entry.model &&
-      entry.providerSessionOnly !== true &&
-      (!model || entry.receivedAt > model.receivedAt)
-    ) {
-      model = entry
+    if (entry.providerSessionOnly !== true && (!newest || entry.receivedAt > newest.receivedAt)) {
+      newest = entry
     }
     if (entry.providerSessionOnly !== true && entry.restoredUnconfirmed !== true) {
       confirmedReceivedAt = Math.max(confirmedReceivedAt, entry.receivedAt)
@@ -235,11 +231,11 @@ export function selectRuntimeHookAgentRowForPane(
     agentIsLive: agent != null && agent.state !== 'done',
     live: live ? toHookLiveAgentRow(live) : null,
     restored: restored ? toHookLiveAgentRow(restored) : null,
-    model: model
+    model: newest?.model
       ? {
-          agentType: model.agentType,
-          model: model.model,
-          ...(model.modelSwitchCommand ? { modelSwitchCommand: model.modelSwitchCommand } : {})
+          agentType: newest.agentType,
+          model: newest.model,
+          ...(newest.modelSwitchCommand ? { modelSwitchCommand: newest.modelSwitchCommand } : {})
         }
       : null
   }

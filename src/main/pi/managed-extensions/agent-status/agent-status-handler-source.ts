@@ -31,7 +31,7 @@ export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind): string[] 
           "    if (event.reason === 'reload') return",
           `    if (isOmpRuntime() && (${ompRunStarted})) return`,
           '    clearToolCallInputState()',
-          "    post('session_start')",
+          "    post('session_start', isOmpRuntime() ? ompUnwrittenSessionFields() : {})",
           ...(kind === 'pi'
             ? [
                 '    replyFinishedAt = undefined',
@@ -48,10 +48,22 @@ export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind): string[] 
           "  onStatus('session_start', (_event, ctx) => {",
           '    updateRuntimeOmpSessionMetadata(ctx)',
           `    if (${ompRunStarted}) return`,
-          "    post('session_start')",
+          "    post('session_start', ompUnwrittenSessionFields())",
           '  })',
           ''
         ]
+
+  // OMP writes its session file with the first reply; until then the path cannot be resumed.
+  const ompUnwrittenSessionFieldsSourceLines = [
+    'function ompUnwrittenSessionFields(): Record<string, unknown> {',
+    '  const file = getPostSessionMetadata(true).session_file',
+    '  try {',
+    "    if (typeof file === 'string' && require('fs').existsSync(file)) return {}",
+    '  } catch {}',
+    '  return { session_id: undefined, session_file: undefined }',
+    '}',
+    ''
+  ]
 
   // OMP switches in-process, so every post needs current session identity.
   const ctxParam = ', ctx'
@@ -141,6 +153,7 @@ export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind): string[] 
     '  }',
     '}',
     '',
+    ...ompUnwrittenSessionFieldsSourceLines,
     '// Inherited pane identity permits only the lead process; PID equality retains in-process reloads.',
     'export default function (pi): void {',
     ...primeDaemonWorkerGuard,
