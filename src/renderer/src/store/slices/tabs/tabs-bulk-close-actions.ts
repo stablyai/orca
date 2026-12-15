@@ -33,14 +33,14 @@ export function createTabsBulkCloseActions(
       // Tabs closed here retire (and tell a mirrored host) now, as when none waits on main: a
       // server tab closing on its layout beside them must not hold their host close until its frame
       // redrew them (#68892). Retirement reads `before`, so building it after the closes is the same.
-      const waiting = tabs.filter((tab) => isPendingTab(tab.id))
-      if (waiting.length < tabs.length) {
-        editorTabsRetirement(
-          set,
-          get,
-          before,
-          tabs.filter((tab) => !waiting.includes(tab))
-        )()
+      const waiting: typeof tabs = []
+      const immediate: typeof tabs = []
+      for (const tab of tabs) {
+        const batch = isPendingTab(tab.id) ? waiting : immediate
+        batch.push(tab)
+      }
+      if (immediate.length > 0) {
+        editorTabsRetirement(set, get, before, immediate)()
       }
       if (waiting.length === 0) {
         return

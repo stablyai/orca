@@ -1,6 +1,7 @@
 // A server tab its session.tabs lists no row for (a combined diff, a virtual view) closes on that
 // server's layout: session.tabs.close answers tab_not_found and the frames draw the tab again.
 
+import { frameTabIndex } from './server-layout-tab-index'
 import { sessionTabsListNoRow } from '../../../../../shared/workspace-layout/published-layout/session-tabs-rowless-tabs'
 import { serverLayoutApplyRoute } from './server-layout-apply-routes'
 
@@ -16,6 +17,6 @@ export function closesOnServerLayout(
     return false
   }
   const layout = route?.serverLayout?.()
-  const tab = layout?.tabs.find((candidate) => candidate.id === serverTabId)
+  const tab = layout?.tabs[frameTabIndex(layout.tabs, serverTabId)]
   return layout !== undefined && tab !== undefined && sessionTabsListNoRow(tab, layout)
 }
