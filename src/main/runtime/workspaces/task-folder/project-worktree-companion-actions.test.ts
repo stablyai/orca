@@ -12,6 +12,12 @@ import {
 } from './project-worktree-companion-actions'
 import type * as TaskFolderGit from './task-folder-git'
 
+const detectForge = vi.hoisted(() => vi.fn(async (): Promise<string> => 'unsupported'))
+
+vi.mock('../../../source-control/forge-provider-detection', () => ({
+  detectHostedReviewProvider: detectForge
+}))
+
 const forgeRemote = vi.hoisted(() => {
   const state: { url: string | null } = { url: null }
   return state
@@ -33,6 +39,8 @@ const tempDirs: string[] = []
 
 afterEach(async () => {
   forgeRemote.url = null
+  detectForge.mockReset()
+  detectForge.mockResolvedValue('unsupported')
   for (const dir of tempDirs.splice(0)) {
     await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined)
   }
@@ -276,3 +284,64 @@ it.each([
 
   expect(result.compareUrl).toBe(expected)
 })
+
+async function pushReportingRemote(remoteUrl: string): Promise<string | null> {
+  const parent = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'orca-companion-push-')))
+  tempDirs.push(parent)
+  const remote = path.join(parent, 'remote.git')
+  const root = path.join(parent, 'web')
+  git(parent, 'init', '-q', '--bare', remote)
+  git(parent, 'init', '-q', '-b', 'feature/login', root)
+  git(root, 'commit', '-q', '--allow-empty', '-m', 'init')
+  git(root, 'remote', 'add', 'origin', remote)
+  forgeRemote.url = remoteUrl
+  const result = await pushCompanionMember({
+    expectedStatus: await readStatusToken(root),
+    store: companionStore(root),
+    worktreeId: 'task-ws',
+    memberRootPath: root
+  })
+  return result.compareUrl
+}
+
+// A self-hosted GitLab whose host name lacks "gitlab" got GitHub's compare page.
+it('opens the merge-request page of a GitLab the app detects on any host', async () => {
+  detectForge.mockResolvedValue('gitlab')
+
+  await expect(pushReportingRemote('git@git.company.com:team/app.git')).resolves.toBe(
+    'https://git.company.com/team/app/-/merge_requests/new?merge_request[source_branch]=feature%2Flogin'
+  )
+  expect(detectForge).toHaveBeenCalledWith(
+    expect.objectContaining({ repoPath: expect.stringMatching(/web$/) })
+  )
+})
+
+it.each([
+  {
+    detected: 'github',
+    remoteUrl: 'git@github.com:team/app.git',
+    expected: 'https://github.com/team/app/compare/feature%2Flogin?expand=1'
+  },
+  {
+    detected: 'unsupported',
+    remoteUrl: 'git@git.company.com:team/app.git',
+    expected: 'https://git.company.com/team/app/compare/feature%2Flogin?expand=1'
+  },
+  {
+    detected: new Error('glab failed'),
+    remoteUrl: 'git@gitlab.com:team/app.git',
+    expected:
+      'https://gitlab.com/team/app/-/merge_requests/new?merge_request[source_branch]=feature%2Flogin'
+  }
+])(
+  'keeps github.com, and the host-name guess when detection gives $detected',
+  async ({ detected, remoteUrl, expected }) => {
+    if (detected instanceof Error) {
+      detectForge.mockRejectedValue(detected)
+    } else {
+      detectForge.mockResolvedValue(detected)
+    }
+
+    await expect(pushReportingRemote(remoteUrl)).resolves.toBe(expected)
+  }
+)

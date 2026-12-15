@@ -1,11 +1,38 @@
 import { normalizeForgeWebHost } from '../../../../shared/git/remotes/git-remote-host-alias'
+import type { HostedReviewProvider } from '../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { parseAzureDevOpsRepoRef } from '../../../azure-devops/repository-ref'
+import { detectHostedReviewProvider } from '../../../source-control/forge-provider-detection'
+
+/** The create-review page for a pushed member branch, on the forge the app detects for origin. */
+export async function buildCompanionCompareUrl(
+  checkoutPath: string,
+  remote: string,
+  remoteUrl: string,
+  branch: string
+): Promise<string | null> {
+  // Detection describes origin; a push to another remote keeps the host-name guess.
+  // The push already succeeded, so a failed detection only falls back to that guess.
+  const provider =
+    remote === 'origin'
+      ? await detectHostedReviewProvider({
+          repoPath: checkoutPath,
+          executionHostId: LOCAL_EXECUTION_HOST_ID
+        }).catch(() => undefined)
+      : undefined
+  return buildComparePrUrl(remoteUrl, branch, provider)
+}
 
 function normalizeRepoPath(rawPath: string): string {
   return rawPath.replace(/^\/+|\/+$/g, '').replace(/\.git$/i, '')
 }
 
-export function buildComparePrUrl(remoteUrl: string, branch: string): string | null {
+/** `provider` is the forge the app detected; without one, the host name decides. */
+function buildComparePrUrl(
+  remoteUrl: string,
+  branch: string,
+  provider?: HostedReviewProvider
+): string | null {
   const trimmed = remoteUrl.trim().replace(/^git\+/i, '')
   let protocol: 'http:' | 'https:' = 'https:'
   let host: string | undefined
@@ -37,10 +64,18 @@ export function buildComparePrUrl(remoteUrl: string, branch: string): string | n
     return null
   }
   const encodedBranch = encodeURIComponent(branch)
+  const forge =
+    provider && provider !== 'unsupported'
+      ? provider
+      : host.includes('gitlab')
+        ? 'gitlab'
+        : host.includes('bitbucket')
+          ? 'bitbucket'
+          : undefined
   let candidate: string
-  if (host.includes('gitlab')) {
+  if (forge === 'gitlab') {
     candidate = `${protocol}//${host}/${repoPath}/-/merge_requests/new?merge_request[source_branch]=${encodedBranch}`
-  } else if (host.includes('bitbucket')) {
+  } else if (forge === 'bitbucket') {
     candidate = `${protocol}//${host}/${repoPath}/pull-requests/new?source=${encodedBranch}`
   } else {
     // Why: Azure has no /compare/ page and ssh.dev.azure.com serves no web pages; it follows GitLab and Bitbucket because `_git` can appear in their paths.
