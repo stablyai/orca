@@ -62,11 +62,7 @@ export class RuntimeLinearReadCommands extends RuntimeLinearContextCommands {
       const members = await getLinearTeamMembersOrThrow(team.id, team.workspaceId)
       return {
         team: this.linearTeamSummary(team),
-        members: members.map((member) => ({
-          id: member.id,
-          displayName: member.displayName,
-          avatarUrl: member.avatarUrl
-        })),
+        members,
         meta: { workspaceId: team.workspaceId, returned: members.length }
       }
     } catch (error) {
@@ -135,6 +131,9 @@ export class RuntimeLinearReadCommands extends RuntimeLinearContextCommands {
         message: sanitizeLinearErrorMessage(error.message)
       }))
       const hasMore = result.hasMore === true || result.items.length > projects.length
+      if (projects.length === 0 && !hasMore && !result.errors?.length) {
+        await requireConnectedWorkspaces()
+      }
       return {
         projects,
         truncated: hasMore,

@@ -21,6 +21,7 @@ import {
   resolveOrcadSlotIdentity
 } from './orcad-recovery-slot'
 import { reconcileOrcadDecommission } from '../lifecycle/orcad-decommission-recovery'
+import { recoverFencedOrcadStop } from '../lifecycle/orcad-decommission-stop'
 import {
   recoverOrcadIncumbent,
   type OrcadIncumbentRecoveryOptions
@@ -29,6 +30,10 @@ import type { OrcadManagedRefusal } from '../../../shared/remote-runtime/orcad-l
 import { resumeInterruptedOrcadCandidate } from './orcad-interrupted-candidate-resume'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { isOrcadLaunchFailure } from './orcad-launch-failure'
+import {
+  clearOrcadActivationFailure,
+  lastOrcadActivationFailure
+} from './orcad-activation-failure-note'
 
 export type OrcadActivationRecoveryResult =
   | { outcome: 'none' }
@@ -72,17 +77,22 @@ export async function recoverInterruptedOrcadActivation(
       const result = await reconcileOrcadTransaction(options, transaction)
       if (result.outcome !== 'recovered') {
         lock.retain()
+      } else {
+        clearOrcadActivationFailure(options)
       }
       return result
     })
   } catch (error) {
     if (error instanceof RemoteInstallLockBusyError) {
+      // The fence may be the one this desktop's failed run left: its cause is the real error.
+      const lastFailure = lastOrcadActivationFailure(options)
+      const failed = lastFailure
+        ? `The last activation from this desktop failed: ${lastFailure} `
+        : ''
       return {
         outcome: 'pending',
         code: 'orcad_recovery_transaction_still_fresh',
-        reason:
-          'The activation fence is held by a run that may still be working. Retry after the ' +
-          'install lock recovery window.'
+        reason: `The activation fence is held by a run that may still be working. ${failed}Retry after the install lock recovery window.`
       }
     }
     return {
@@ -110,6 +120,30 @@ async function reconcileOrcadTransaction(
   const plan = planOrcadTransactionRecovery(transaction, await readOrcadActivationRecord(options))
   if (plan.action === 'refuse') {
     return { outcome: 'refused', verdict: 'unverifiable', code: plan.code, reason: plan.reason }
+  }
+  if (plan.action === 'undo' && transaction.operation === 'rollback' && transaction.stopRequest) {
+    const stop = await recoverFencedOrcadStop(options, transaction.stopRequest)
+    if (stop.state === 'unsettled') {
+      return {
+        outcome: 'refused',
+        verdict: stop.verdict,
+        code: 'orcad_recovery_rollback_stop_unsettled',
+        reason: stop.reason
+      }
+    }
+    // Recovery resumes the incumbent without applying the older snapshot.
+    if (options.skipIncumbentLaunch) {
+      return {
+        outcome: 'recovered',
+        resolution: 'restored-incumbent',
+        activeVersion: transaction.incumbentVersion,
+        readiness: null
+      }
+    }
+    return reconcileOrcadDecommission(options, {
+      action: 'keep-serving',
+      version: transaction.incumbentVersion
+    })
   }
   if (
     plan.action === 'confirm-decommissioned' ||
@@ -173,12 +207,13 @@ async function reconcileOrcadTransaction(
       }
     }
   }
+  const fallbackIncumbent = await options.fallbackIncumbent?.(transaction.recordBefore)
   const recovery = await recoverOrcadIncumbent(options, {
     transactionStartedAt: transaction.startedAt,
     launchedVersion: plan.launchedVersion,
-    incumbent: plan.activeVersion
-      ? await resolveOrcadSlotIdentity(options, plan.activeVersion)
-      : ((await options.fallbackIncumbent?.()) ?? null),
+    incumbent:
+      fallbackIncumbent ??
+      (plan.activeVersion ? await resolveOrcadSlotIdentity(options, plan.activeVersion) : null),
     restoreState: plan.restoreState,
     launchedFromState: plan.launchedFromState,
     candidateProcess:
@@ -189,7 +224,7 @@ async function reconcileOrcadTransaction(
     : {
         outcome: 'recovered',
         resolution: 'restored-incumbent',
-        activeVersion: plan.activeVersion,
+        activeVersion: fallbackIncumbent ? null : plan.activeVersion,
         readiness: recovery.readiness
       }
 }

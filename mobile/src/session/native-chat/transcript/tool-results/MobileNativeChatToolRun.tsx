@@ -71,6 +71,8 @@ export function ToolRun({
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const locale = intlLocaleFor(useMobileUiLocale())
+  // On a narrow phone the latest call's preview would cut to a stub beside the sentence.
+  const showsLatest = useWindowDimensions().width >= LATEST_CALL_MIN_WIDTH
   const runKey = disclosureId === undefined ? undefined : `run:${disclosureId}`
   const header = useMemo(
     () =>
@@ -129,7 +131,7 @@ export function ToolRun({
             {` · ${marks.join(', ')}`}
           </Text>
         ) : null}
-        {latestCallLabel ? (
+        {latestCallLabel && showsLatest ? (
           <Text style={[styles.headerLatest, type.meta]} numberOfLines={1}>
             {latestCallLabel}
           </Text>

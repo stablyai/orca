@@ -1,7 +1,8 @@
 // Settings › MCP servers on the picked host: its list, or one server's page. A host that doesn't serve
 // MCP servers (an older Orca, or one with them off) or is offline says so instead.
+import { SettingsSubpageHeading } from '@/components/settings/navigation/SettingsBackButton'
 import React, { useCallback } from 'react'
-import { ChevronLeft, Loader2, RefreshCw } from 'lucide-react'
+import { Loader2, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -35,17 +36,28 @@ export function McpServersSettings({
   )
   const back = useCallback(() => onSubPage(null), [onSubPage])
 
+  const heading = subPage ? (
+    <SettingsSubpageHeading
+      title={subPage.title}
+      label={t('settings.mcpServers.backToList', 'Back to MCP servers')}
+      onBack={back}
+    />
+  ) : null
   if (support === 'checking') {
     return (
-      <div className="flex items-center gap-2 px-1 text-sm text-muted-foreground" role="status">
-        <Loader2 className="size-4 animate-spin" />
-        <span>{t('settings.mcpServers.loading', 'Reading MCP servers…')}</span>
-      </div>
+      <>
+        {heading}
+        <div className="flex items-center gap-2 px-1 text-sm text-muted-foreground" role="status">
+          <Loader2 className="size-4 animate-spin" />
+          <span>{t('settings.mcpServers.loading', 'Reading MCP servers…')}</span>
+        </div>
+      </>
     )
   }
   if (support === 'unreachable') {
     return (
       <div className="space-y-3 px-1" role="status">
+        {heading}
         <p className="text-sm text-muted-foreground">
           {t(
             'settings.mcpServers.unreachable',
@@ -58,12 +70,6 @@ export function McpServersSettings({
             <RefreshCw />
             {t('settings.mcpServers.retry', 'Retry')}
           </Button>
-          {subPage ? (
-            <Button variant="ghost" size="sm" onClick={back}>
-              <ChevronLeft />
-              {t('settings.mcpServers.backToList', 'Back to MCP servers')}
-            </Button>
-          ) : null}
         </div>
       </div>
     )
@@ -71,17 +77,12 @@ export function McpServersSettings({
   if (support !== 'supported') {
     return (
       <div className="space-y-3 px-1" role="status">
+        {heading}
         <p className="text-sm text-muted-foreground">
           {t('settings.mcpServers.unsupported', 'MCP servers aren’t available on {{host}}.', {
             host: hostName
           })}
         </p>
-        {subPage ? (
-          <Button variant="ghost" size="sm" onClick={back}>
-            <ChevronLeft />
-            {t('settings.mcpServers.backToList', 'Back to MCP servers')}
-          </Button>
-        ) : null}
       </div>
     )
   }
@@ -91,6 +92,7 @@ export function McpServersSettings({
       target={target}
       hostName={hostName}
       serverId={subPage.id}
+      enterKey={subPage.enterKey === true}
       onTitle={onTitle}
       onBack={back}
     />
@@ -98,7 +100,9 @@ export function McpServersSettings({
     <McpServersPane
       target={target}
       hostName={hostName}
-      onOpenServer={(id, title) => onSubPage({ id, title, host })}
+      onOpenServer={(id, title, intent) =>
+        onSubPage({ id, title, host, ...(intent?.enterKey ? { enterKey: true } : {}) })
+      }
     />
   )
 }

@@ -18,6 +18,7 @@ import type { MobileBotAvatarSource } from '../host-bot-row-facts'
 import { BOT_HERO_FACE, BOT_INLINE_FACE } from '../MobileBotAvatar'
 import { MobileBotShareHero } from './MobileBotShareHero'
 import { MobileBotTextButton } from '../MobileBotTextButton'
+import { MobileShareLinkCopyButton } from './MobileShareLinkCopyButton'
 import {
   botShareDate,
   botShareErrorMessage,
@@ -48,6 +49,7 @@ export type ShareFlowProps = {
   bot: { id: string; name: string }
   avatar: MobileBotAvatarSource
   linkState: PhoneShareLinkState
+  sharingOffered?: boolean
   hostName: string
   online: boolean
   banner: ReactNode
@@ -193,7 +195,11 @@ export function MobileBotShareFlow(props: ShareFlowProps) {
   const levelNode = (): ReactNode => {
     if (page && ctx) {
       const backLabel =
-        nav.length > 1 ? pageTitle(nav.at(-2)!) : t('bots.share.shareBot', 'Share bot…')
+        nav.length > 1
+          ? pageTitle(nav.at(-2)!)
+          : props.sharingOffered
+            ? t('bots.share.shareCopy', 'Send a copy…')
+            : t('bots.share.shareBot', 'Share bot…')
       return (
         <>
           <SheetHeader
@@ -278,13 +284,7 @@ export function MobileBotShareFlow(props: ShareFlowProps) {
                       .filter(Boolean)
                       .join(' · ')
               }
-              accessory={
-                <MobileBotTextButton
-                  label={t('bots.share.copy', 'Copy')}
-                  accessibilityLabel={t('bots.share.copyLink', 'Copy link')}
-                  onPress={() => void copy(link.url)}
-                />
-              }
+              accessory={<MobileShareLinkCopyButton onPress={() => void copy(link.url)} />}
             />
           </SettingsSection>
         ) : null}

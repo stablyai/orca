@@ -95,6 +95,10 @@ export function prepareLoadedProfileSettings(
   if (parsed.settings?.pluginSystemDefaultedOn !== true) {
     markNeedsSave()
   }
+  // normalizeLoadedGlobalSettings applies the WSL hosts default-on rollout; persist its guard.
+  if (parsed.settings?.experimentalWslHostsDefaultedOn !== true) {
+    markNeedsSave()
+  }
   // normalizeLoadedGlobalSettings applies the usage-limit continue flip; this saves its stamp.
   if (parsed.settings?.nativeChatAutoContinueAfterUsageLimitDefaultedOn !== true) {
     markNeedsSave()

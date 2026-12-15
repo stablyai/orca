@@ -248,7 +248,7 @@ export function ConversationTab({
       onCommentAdded(
         isReviewThreadReply ? attachPRReviewReplyParent(result.comment, comment) : result.comment
       )
-      setReplyingTo(null)
+      setReplyingTo((current) => (current === comment.id ? null : current))
       toast.success(translate('auto.components.GitHubItemDialog.10f4ff5be8', 'Reply posted.'))
       return true
     },

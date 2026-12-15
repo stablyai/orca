@@ -16,6 +16,15 @@ import { browserPopupPageId, browserPopupPageWebContentsId } from '../popups/bro
 import { readGuestNavigationState } from '../navigation/browser-guest-navigation-state'
 
 export abstract class BrowserManagerQueries extends BrowserManagerRegistration {
+  /** A window page's row fields changed: main-written rows take them (layout-owner path). */
+  setWindowPageRowChangedListener(listener: ((worktreeId: string) => void) | null): void {
+    this.windowPageRows.setListener(listener)
+  }
+
+  isBrowserTabAudioMuted(browserTabId: string): boolean {
+    return this.windowPageRows.isTabMuted(browserTabId)
+  }
+
   isGuestMemoryProtected(browserPageId: string): boolean {
     const guestId = this.webContentsIdByTabId.get(browserPageId)
     if (
@@ -117,6 +126,28 @@ export abstract class BrowserManagerQueries extends BrowserManagerRegistration {
     return this.sessionProfileIdByPageId.get(this.getOwningTabIdForPage(browserTabId)) ?? null
   }
 
+  /** True for a live popup that must be listed as a streamed session tab for paired viewers. */
+  isListedServerPopupPage(browserPageId: string): boolean {
+    const webContentsId = this.resolvePopupPageWebContentsId(browserPageId)
+    return webContentsId !== null && this.isListedAsServerPage(webContentsId)
+  }
+
+  /** Fast O(popups) check used by session-tab notifications to avoid tabList() when no popups exist. */
+  hasListedServerPopupPages(worktreeId?: string): boolean {
+    if (this.popupOwnerContextByGuestId.size === 0) {
+      return false
+    }
+    for (const [guestId, owner] of this.popupOwnerContextByGuestId) {
+      if (
+        this.isListedAsServerPage(guestId) &&
+        (worktreeId === undefined || this.worktreeIdByTabId.get(owner.browserTabId) === worktreeId)
+      ) {
+        return true
+      }
+    }
+    return false
+  }
+
   /** Native popups (OAuth, payment) keep their opener, so agents reach them as pages beside their tab. */
   getPopupPages(): BrowserPopupPage[] {
     const popupWebContentsIds = new Set([
@@ -198,6 +229,13 @@ export abstract class BrowserManagerQueries extends BrowserManagerRegistration {
     }
   }
 
+  /** The registered pages of a browser tab (its workspace). */
+  getPageIdsOfTab(browserTabId: string): string[] {
+    return [...this.workspaceIdByPageId].flatMap(([pageId, tab]) =>
+      tab === browserTabId ? [pageId] : []
+    )
+  }
+
   getBrowserPageCertificateFailure(browserPageId: string): BrowserCertificateFailure | null {
     return this.certificateTrustController?.getFailure(browserPageId) ?? null
   }
@@ -250,8 +288,8 @@ export abstract class BrowserManagerQueries extends BrowserManagerRegistration {
     if (!browserPageId) {
       return
     }
+    this.notifyBrowserGuestStateChanged(webContentsId)
     if (this.offscreenGuestIds.has(webContentsId)) {
-      this.notifyBrowserGuestStateChanged(webContentsId)
       return
     }
     const renderer = this.resolveRendererForBrowserTab(browserPageId)
@@ -260,14 +298,16 @@ export abstract class BrowserManagerQueries extends BrowserManagerRegistration {
 
   protected notifyBrowserGuestStateChanged(webContentsId: number): void {
     this.offscreenGuestStateNotices.cancel(String(webContentsId))
-    if (!this.isListedAsServerPage(webContentsId)) {
-      return
-    }
     const browserPageId = this.resolveBrowserTabIdForGuestWebContentsId(webContentsId)
     const worktreeId = browserPageId ? this.worktreeIdByTabId.get(browserPageId) : null
-    if (worktreeId) {
-      this.notifyWorktreeBrowserGuestStateChanged(worktreeId)
+    if (!worktreeId) {
+      return
     }
+    if (this.isListedAsServerPage(webContentsId)) {
+      this.notifyWorktreeBrowserGuestStateChanged(worktreeId)
+      return
+    }
+    this.windowPageRows.changed(worktreeId)
   }
 
   notifyPermissionDenied(args: {

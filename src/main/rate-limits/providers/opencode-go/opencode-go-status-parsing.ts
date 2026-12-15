@@ -2,6 +2,7 @@ import type {
   ExtraUsageBalance,
   RateLimitWindow
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { parseUsageNumber } from '../usage-number'
 
 const SESSION_WINDOW_MINUTES = 300
 const WEEKLY_WINDOW_MINUTES = 10_080
@@ -18,21 +19,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function parseMicroCents(value: unknown): number | null {
-  if (typeof value === 'number') {
-    return Number.isFinite(value) ? value : null
-  }
-  if (typeof value !== 'string') {
-    return null
-  }
-  const trimmed = value.trim()
-  if (!trimmed) {
-    return null
-  }
-  const parsed = Number(trimmed)
-  return Number.isFinite(parsed) ? parsed : null
-}
-
 function parseResetsAt(value: unknown): number | null {
   if (typeof value !== 'string' || value.trim() === '') {
     return null
@@ -45,8 +31,8 @@ function meterToWindow(meter: unknown, windowMinutes: number): RateLimitWindow |
   if (!isRecord(meter)) {
     return null
   }
-  const used = parseMicroCents(meter.usedMicroCents)
-  const limit = parseMicroCents(meter.limitMicroCents)
+  const used = parseUsageNumber(meter.usedMicroCents)
+  const limit = parseUsageNumber(meter.limitMicroCents)
   if (used === null || limit === null || limit <= 0) {
     return null
   }

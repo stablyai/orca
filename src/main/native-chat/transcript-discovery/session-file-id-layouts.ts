@@ -4,7 +4,13 @@ import { GROK_AGENT_TRANSCRIPTS_DIR } from '../../../shared/agent-hook-listener/
 import { isClaudeProjectBucketDirectory } from '../../ai-vault/scanners/claude/claude-project-dir-encoding'
 import { isOmpConversationDirectory } from '../../ai-vault/scanners/omp/session-scanner-omp-subagent-transcripts'
 
-export type SessionIdLookupAgent = 'claude' | 'codex' | 'grok' | 'grok-agent-host' | 'omp'
+export type SessionIdLookupAgent =
+  | 'claude'
+  | 'codex'
+  | 'copilot'
+  | 'grok'
+  | 'grok-agent-host'
+  | 'omp'
 
 export type SessionFileIdLayout = {
   fileMatchesId: (path: string, sessionId: string) => boolean
@@ -27,6 +33,11 @@ export const SESSION_FILE_ID_LAYOUTS: Record<SessionIdLookupAgent, SessionFileId
       const name = stem(path)
       return name === id || name.endsWith(`-${id}`)
     }
+  },
+  copilot: {
+    fileMatchesId: (path, id) =>
+      win32.basename(path) === 'events.jsonl' && win32.basename(win32.dirname(path)) === id,
+    directoryPredicate: (name, depth, wanted) => depth === 0 && wanted(name)
   },
   grok: {
     fileMatchesId: (path, id) =>

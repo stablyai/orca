@@ -1,13 +1,6 @@
 import React from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from '@/components/ui/select'
 import { SettingsSubsectionHeader } from '@/components/settings/form-controls/SettingsFormControls'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostLabel } from '../use-bot-host-label'
@@ -19,10 +12,8 @@ import { connectAnotherAccount, useConnectorConnect } from '@/lib/connector-conn
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { refreshBotLinear, useBotLinear } from '@/lib/bot-linear-state'
 import type { ConnectorLinearWorkspace } from '../../../../../shared/connector-bot-linear-contract'
+import { ConnectorDefaultBotPicker } from '../ConnectorDefaultBotPicker'
 import { botLinearErrorMessage, linearWorkspaceLabel } from './bot-linear-copy'
-
-// Select items need a non-empty value.
-const ASK_EACH_TIME = 'ask'
 
 function DefaultBotPicker({
   hostId,
@@ -37,17 +28,10 @@ function DefaultBotPicker({
   const onLinear = useHostBots(hostId).filter(
     (bot) => bot.linear?.workspaceId === workspace.workspaceId
   )
-  const label = t('bots.linear.account.defaultBot', 'Default bot for my requests')
-  // The default is the account's, so it may be a bot another of the owner's computers hosts.
-  const elsewhere =
-    workspace.defaultBotId && !onLinear.some((bot) => bot.id === workspace.defaultBotId)
-      ? workspace.defaultBotId
-      : null
-
-  const choose = async (value: string): Promise<void> => {
+  const choose = async (botId: string | null): Promise<void> => {
     const result = await botLinearCalls(hostId).setDefaultBot({
       workspaceId: workspace.workspaceId,
-      botId: value === ASK_EACH_TIME ? null : value
+      botId
     })
     if (!result.ok) {
       toast.error(botLinearErrorMessage(result.error, hostName))
@@ -56,26 +40,12 @@ function DefaultBotPicker({
   }
 
   return (
-    <Select value={workspace.defaultBotId ?? ASK_EACH_TIME} onValueChange={(v) => void choose(v)}>
-      <SelectTrigger size="sm" aria-label={label} className="min-w-40">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value={ASK_EACH_TIME}>
-          {t('bots.linear.account.askEachTime', 'Ask which bot')}
-        </SelectItem>
-        {onLinear.map((bot) => (
-          <SelectItem key={bot.id} value={bot.id}>
-            {bot.name}
-          </SelectItem>
-        ))}
-        {elsewhere ? (
-          <SelectItem value={elsewhere}>
-            {t('bots.linear.account.otherComputer', 'A bot on another computer')}
-          </SelectItem>
-        ) : null}
-      </SelectContent>
-    </Select>
+    <ConnectorDefaultBotPicker
+      bots={onLinear}
+      defaultBotId={workspace.defaultBotId}
+      ariaLabel={t('bots.linear.account.defaultBot', 'Default bot for my requests')}
+      onChoose={choose}
+    />
   )
 }
 

@@ -17,14 +17,11 @@ export function CombinedDiffCommitHeader({
           {commitCompare.subject && (
             <Tooltip>
               <TooltipTrigger asChild>
-                <div
-                  className="truncate text-sm font-semibold text-foreground"
-                  title={commitCompare.subject}
-                >
+                <div className="truncate text-sm font-semibold text-foreground">
                   {commitCompare.subject}
                 </div>
               </TooltipTrigger>
-              <TooltipContent side="bottom" sideOffset={6} className="max-w-96">
+              <TooltipContent side="bottom" sideOffset={6} className="max-w-96 break-words">
                 {commitCompare.subject}
               </TooltipContent>
             </Tooltip>

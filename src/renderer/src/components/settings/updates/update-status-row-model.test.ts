@@ -128,6 +128,12 @@ describe('getUpdateStatusRowModel', () => {
     ).toEqual({ kind: 'failed', phase: 'update' })
   })
 
+  it('shows a pending release as a neutral line with a plain check, not a failure', () => {
+    expect(
+      row({ state: 'error', message: 'release files pending', messageCode: 'releaseNotReady' })
+    ).toEqual(['release-not-ready', 'check', false, 'message'])
+  })
+
   // A host that reports the failed step is believed even without a version; only older hosts
   // that omit it fall back to inferring the step from a known target.
   it('takes the failed step from the host before inferring it from the version', () => {

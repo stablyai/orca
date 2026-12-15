@@ -18,8 +18,9 @@ export async function callStructuredAgentSession<TResult>(
   options: {
     skipCompatibilityCheck?: true
     beforeSend?: () => void
-    /** Cancels a paired host's work; a local call only stops waiting. */
+    /** Cancels a paired host's work; a local call only stops waiting unless abortableLocal is set. */
     signal?: AbortSignal
+    abortableLocal?: boolean
     expectedEnvironmentRuntimeId?: string
     expectedEnvironmentPairingRevision?: number
   } = {}

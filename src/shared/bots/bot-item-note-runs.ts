@@ -1,12 +1,10 @@
-// How a chat draws item changes: the item mail the bot reads stays hidden (its note shows the change),
-// the agent's note that only links workers to items joins those workers' Started rows next to it,
-// the owner's quick changes to one item, with nothing shown between them, fold into the first, and the
-// bot's notes in one turn, with only tool work between them, fold into the first (its row stays put
-// while a live turn adds to it, and shows the latest note's time).
+// How a chat draws item changes: the item mail the bot reads stays hidden, the agent's note that
+// only links workers to items joins those workers' Started rows next to it, and every item note
+// that asks nothing leaves the chat (the item's Activity keeps comments and status moves).
 import type { NativeChatMessage } from '../native-chat/native-chat-types'
 import { isNativeChatOrcaCard } from '../native-chat/native-chat-orca-card'
 import { nativeChatRowRendersContent } from '../native-chat/transcript/row-content/native-chat-row-content'
-import { nativeChatRowRendersProse } from '../native-chat/transcript/folding/native-chat-trailing-run'
+import { nativeChatBotNoteAskedItems } from '../native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import { isBotItemMailSource } from './bot-item-owner'
 import type { BotItemNoteItem, BotItemNoteView } from './bot-item-note'
 
@@ -15,13 +13,6 @@ export const BOT_ITEM_MAIL_ID_PREFIX = 'msg_item_'
 
 export function isBotItemMail(message: NativeChatMessage): boolean {
   return isBotItemMailSource(message.from)
-}
-
-/** The item one owner status change moved, or null. */
-function ownerMoveOf(message: NativeChatMessage): string | null {
-  const note = message.botItemNote
-  const entry = note?.by === 'owner' && note.entries.length === 1 ? note.entries[0] : undefined
-  return entry?.event === 'status' ? entry.uid : null
 }
 
 /** Item mail, a folded note, or a row with nothing to draw. */
@@ -51,55 +42,21 @@ export function foldBotItemNotes<T extends readonly NativeChatMessage[]>(
   if (!messages.some((message) => message.botItemNote || isBotItemMail(message))) {
     return messages
   }
-  const out = messages.map((message) => (isBotItemMail(message) ? hidden(message) : message))
+  const out = messages.map((message) =>
+    isBotItemMail(message) ||
+    (message.botItemNote &&
+      nativeChatBotNoteAskedItems(message.botItemNote).length === 0 &&
+      !linkedDispatches(message))
+      ? hidden(message)
+      : message
+  )
   joinWorkerLinksToStarts(out, turnKeys)
-  foldOwnerMoves(messages, out)
-  foldBotTurnNotes(out, turnKeys)
   for (const [index, row] of out.entries()) {
-    if (row !== messages[index]) {
-      out[index] = lastFolded(messages[index]!, row)
+    if (row.botItemNote && nativeChatBotNoteAskedItems(row.botItemNote).length === 0) {
+      out[index] = hidden(messages[index]!)
     }
   }
   return out
-}
-
-/** Each source row's folded row as last built, so rebuilding unchanged history keeps row identity. */
-const foldedRows = new WeakMap<NativeChatMessage, NativeChatMessage>()
-
-function lastFolded(source: NativeChatMessage, row: NativeChatMessage): NativeChatMessage {
-  const last = foldedRows.get(source)
-  if (last && sameFolded(last, row, 0)) {
-    return last
-  }
-  foldedRows.set(source, row)
-  return row
-}
-
-/** Folds rebuild a row's note a few levels down from parts they reuse, so deeper parts compare by reference. */
-function sameFolded(a: unknown, b: unknown, depth: number): boolean {
-  if (Object.is(a, b)) {
-    return true
-  }
-  if (depth > 3 || !isObject(a) || !isObject(b)) {
-    return false
-  }
-  if (Array.isArray(a) || Array.isArray(b)) {
-    return (
-      Array.isArray(a) &&
-      Array.isArray(b) &&
-      a.length === b.length &&
-      a.every((item, index) => sameFolded(item, b[index], depth + 1))
-    )
-  }
-  const keys = Object.keys(a)
-  return (
-    keys.length === Object.keys(b).length &&
-    keys.every((key) => Object.hasOwn(b, key) && sameFolded(a[key], b[key], depth + 1))
-  )
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 const DISPATCH_REF = 'dispatch:'
@@ -205,69 +162,4 @@ function linkedItems(note: BotItemNoteView, ref: string): BotItemNoteItem[] {
     }
   }
   return [...items.values()]
-}
-
-function foldOwnerMoves(messages: readonly NativeChatMessage[], out: NativeChatMessage[]): void {
-  let lead = -1
-  for (let index = 0; index < out.length; index++) {
-    const message = out[index]!
-    const uid = ownerMoveOf(message)
-    const leader = lead >= 0 ? out[lead]! : null
-    if (uid !== null && leader && ownerMoveOf(messages[lead]!) === uid && leader.botItemNote) {
-      const { run = [{ ...messages[lead]!.botItemNote! }], ...note } = leader.botItemNote
-      out[lead] = { ...leader, botItemNote: { ...note, run: [...run, message.botItemNote!] } }
-      out[index] = hidden(message)
-      continue
-    }
-    if (uid !== null) {
-      lead = index
-    } else if (!rowDrawsNothing(message)) {
-      lead = -1
-    }
-  }
-}
-
-/** Tool calls and reasoning between two notes keep them one row; prose, a person or another card don't. */
-function breaksRun(message: NativeChatMessage): boolean {
-  return (
-    message.role === 'user' || isNativeChatOrcaCard(message) || nativeChatRowRendersProse(message)
-  )
-}
-
-function foldBotTurnNotes(
-  out: NativeChatMessage[],
-  turnKeys: readonly (string | undefined)[]
-): void {
-  let lead = -1
-  for (let index = 0; index < out.length; index++) {
-    const message = out[index]!
-    const turn = turnKeys[index]
-    const note = message.botItemNote
-    if (note?.by === 'bot' && turn !== undefined) {
-      const leader = lead >= 0 ? out[lead]! : null
-      if (leader?.botItemNote && turnKeys[lead] === turn) {
-        const entries = [...leader.botItemNote.entries, ...note.entries]
-        const at = message.timestamp ?? leader.botItemNote.at
-        const position = message.journalPosition ?? leader.botItemNote.position
-        out[lead] = {
-          ...leader,
-          botItemNote: {
-            ...leader.botItemNote,
-            entries,
-            ...(at != null ? { at } : {}),
-            ...(position ? { position } : {})
-          }
-        }
-        out[index] = hidden(message)
-      } else {
-        lead = index
-      }
-    } else if (
-      lead >= 0 &&
-      !rowDrawsNothing(message) &&
-      (turn !== turnKeys[lead] || breaksRun(message))
-    ) {
-      lead = -1
-    }
-  }
 }

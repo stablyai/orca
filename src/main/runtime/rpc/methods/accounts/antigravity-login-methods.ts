@@ -40,6 +40,7 @@ export const ANTIGRAVITY_LOGIN_METHODS = [
     // also subscribe on the host while blocked.
     name: 'accounts.antigravityLoginSubscribe',
     permission: 'accounts-admin',
+    share: 'not-shared',
     params: null,
     handler: async (_, ctx, emit) => {
       const frame = ctx.requestId ? `:${ctx.requestId}` : ''
@@ -64,6 +65,7 @@ export const ANTIGRAVITY_LOGIN_METHODS = [
   defineMethod({
     name: 'accounts.antigravityLoginUnsubscribe',
     permission: 'accounts-admin',
+    share: 'not-shared',
     params: AntigravityLoginUnsubscribeParams,
     handler: async ({ subscriptionId }, ctx) => {
       ctx.runtime.releaseSubscriptionByRequest(ctx.connectionId, subscriptionId)

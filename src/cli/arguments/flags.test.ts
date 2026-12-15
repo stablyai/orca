@@ -11,4 +11,10 @@ describe('getOptionalMouseButtonFlag', () => {
       '--button must be one of: left, right, middle, back, forward'
     )
   })
+
+  it('rejects an empty button instead of letting the browser press left', () => {
+    expect(() => getOptionalMouseButtonFlag(new Map([['button', '']]), 'button')).toThrow(
+      '--button must be one of: left, right, middle, back, forward'
+    )
+  })
 })

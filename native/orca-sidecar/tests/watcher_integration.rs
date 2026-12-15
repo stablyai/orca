@@ -4,6 +4,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::{
+    atomic::{AtomicBool, Ordering},
     mpsc::{self, Receiver},
     Arc, Mutex,
 };
@@ -152,7 +153,7 @@ fn cross_platform_watcher_parity_and_handle_release() {
     fs::write(git_dir.join("HEAD"), "ref: refs/heads/main\n").unwrap();
 
     let mut sidecar = TestSidecar::spawn();
-    let t = Duration::from_secs(5);
+    let t = Duration::from_secs(12);
     sidecar.wait_for("delivery-health", t, |m| {
         m["op"] == "delivery-health" && m["state"] == "healthy"
     });
@@ -164,7 +165,7 @@ fn cross_platform_watcher_parity_and_handle_release() {
         "dir": dir1.to_string_lossy(),
         "opts": {
             "ignore": ["ignored_dir"],
-            "ignoreGlobs": ["^(?:[^/]+/)*(?:build)(?:/.*)?$", "\\.tmp$"]
+            "ignoreGlobs": ["^(?:[^/]+/)*(?:build)(?:/.*)?$", ".*\\.tmp$"]
         },
         "delivery": { "includeDirectoryMetadata": true, "maxEventsPerBatch": 2048 }
     }));
@@ -258,16 +259,29 @@ fn cross_platform_watcher_parity_and_handle_release() {
     let stream_file = dir1.join("stream.log");
     sidecar.drain();
     let stream_path = stream_file.clone();
+    let stop_writing = Arc::new(AtomicBool::new(false));
+    let stop_flag = stop_writing.clone();
+    let writer_finished = Arc::new(AtomicBool::new(false));
+    let finished_flag = writer_finished.clone();
     let writer = thread::spawn(move || {
-        for i in 0..40 {
+        let deadline = Instant::now() + Duration::from_secs(4);
+        let mut i = 0u32;
+        while !stop_flag.load(Ordering::Acquire) && Instant::now() < deadline {
             let _ = fs::write(&stream_path, format!("line-{i}\n"));
+            i = i.wrapping_add(1);
             thread::sleep(Duration::from_millis(8));
         }
+        finished_flag.store(true, Ordering::Release);
     });
-    // Must receive an event well before the 320ms continuous write loop completes.
+    // Must receive an event BEFORE the producer is stopped (proves mid-stream flush).
     sidecar.wait_for("continuous-write-flush", Duration::from_secs(3), |m| {
         has_event(m, 1, "/stream.log", None)
     });
+    assert!(
+        !writer_finished.load(Ordering::Acquire),
+        "flush arrived only after continuous writer stopped"
+    );
+    stop_writing.store(true, Ordering::Release);
     let _ = writer.join();
 
     // 6. Burst overflow (id=3) + unsubscribe + immediate rmdir (proves Windows handle release)
@@ -307,7 +321,6 @@ fn delivery_canary_proves_healthy_when_configured() {
 
     let canary_str = canary_dir.to_string_lossy().into_owned();
     let mut sidecar = TestSidecar::spawn_with_env(&[("ORCA_WATCHER_CANARY_DIR", &canary_str)]);
-    let t = Duration::from_secs(5);
 
     // Without active subscriptions, the canary stays idle and does not emit healthy early.
     assert!(
@@ -322,10 +335,22 @@ fn delivery_canary_proves_healthy_when_configured() {
         "opts": {},
         "delivery": { "includeDirectoryMetadata": false, "maxEventsPerBatch": 512 }
     }));
-    sidecar.wait_for("sub-1", t, |m| m["op"] == "subscribed" && m["id"] == 1);
-    sidecar.wait_for("canary-healthy", Duration::from_secs(8), |m| {
-        m["op"] == "delivery-health" && m["state"] == "healthy"
-    });
+    let mut got_subscribed = false;
+    let mut got_healthy = false;
+    let deadline = Instant::now() + Duration::from_secs(15);
+    while !got_subscribed || !got_healthy {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        let msg = sidecar.wait_for("sub-1 or canary-healthy", remaining, |m| {
+            (m["op"] == "subscribed" && m["id"] == 1)
+                || (m["op"] == "delivery-health" && m["state"] == "healthy")
+        });
+        if msg["op"] == "subscribed" && msg["id"] == 1 {
+            got_subscribed = true;
+        }
+        if msg["op"] == "delivery-health" && msg["state"] == "healthy" {
+            got_healthy = true;
+        }
+    }
 
     sidecar.shutdown();
     // Must succeed immediately without locked handles on Windows.

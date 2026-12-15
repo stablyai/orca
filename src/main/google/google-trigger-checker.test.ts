@@ -124,13 +124,11 @@ describe('Calendar timers follow their rule', () => {
     await checker.tick()
     expect(runs).toHaveLength(1)
     bot = { ...bot, googleAccounts: ['b@x.com'] }
-    runs[0]?.()
-    await Promise.resolve()
+    await runs[0]?.()
     expect(runForEvent).not.toHaveBeenCalled()
     // Given back before the timer fires, the account starts its run.
     bot = { ...bot, googleAccounts: ['A@x.com'] }
-    runs[0]?.()
-    await Promise.resolve()
+    await runs[0]?.()
     expect(runForEvent).toHaveBeenCalledTimes(1)
     checker.stop()
   })
@@ -182,6 +180,125 @@ describe('Calendar timers follow their rule', () => {
     // r2 still waits on a without being set again; r1 moved to b.
     expect(siblingTimer.every((timer) => pending.has(timer))).toBe(true)
     checker.stop()
+  })
+
+  const accountless: AutomationGoogleTrigger = {
+    id: 'r1',
+    source: 'calendar',
+    event: 'starting_soon',
+    minutesBefore: 10
+  }
+  it.each([
+    {
+      change: 'its delay',
+      edited: { ...accountless, minutesBefore: 5 },
+      fallback: 'a@x.com',
+      runs: 0
+    },
+    {
+      change: 'its calendar',
+      edited: { ...accountless, calendar: 'team@x.com' },
+      fallback: 'a@x.com',
+      runs: 0
+    },
+    { change: 'the default account', edited: accountless, fallback: 'b@x.com', runs: 0 },
+    { change: 'nothing', edited: accountless, fallback: 'a@x.com', runs: 1 }
+  ])(
+    'checks the current rule when a timer fires after $change changed',
+    async ({ edited, fallback, runs }) => {
+      let current = accountless
+      let defaultAccount = 'a@x.com'
+      const timers: (() => void | Promise<void>)[] = []
+      const runForEvent = vi.fn(async () => undefined)
+      const checker = new GoogleTriggerChecker({
+        automations: () => [
+          {
+            id: 'auto',
+            enabled: true,
+            bot: { botId: 'b1', runsIn: 'new', resultsTo: 'chat' },
+            on: [current]
+          }
+        ],
+        bots: () => [{ id: 'b1', google: true }],
+        accounts: () => ['a@x.com', 'b@x.com'],
+        defaultAccount: async () => ({ email: defaultAccount }),
+        api: (account) => calendarApi(account),
+        runForEvent,
+        readState: () => ({ accounts: {}, listeners: {} }),
+        writeState: () => {},
+        now: () => NOW,
+        tickMs: 120_000,
+        setTimer: (run) => {
+          timers.push(run)
+          return setTimeout(() => {}, 0)
+        }
+      })
+      await checker.tick()
+      expect(timers).toHaveLength(1)
+      current = edited
+      defaultAccount = fallback
+      await timers[0]?.()
+      expect(runForEvent).toHaveBeenCalledTimes(runs)
+      checker.stop()
+    }
+  )
+})
+
+describe('Calendar reminders after a slow schedule read', () => {
+  // The meeting starts at NOW + 10:50; the schedule read moves the clock by `readMs`.
+  async function checkWithSlowRead(minutesBefore: number, checkAt: number, readMs: number) {
+    let clock = checkAt
+    const api = calendarApi('a@x.com')
+    const readPage = api.get
+    api.get = async (service, url, read) => {
+      const page = await readPage(service, url, read)
+      if (new URL(url).searchParams.has('timeMin')) {
+        clock += readMs
+      }
+      return page
+    }
+    const timerDelays: number[] = []
+    const runForEvent = vi.fn(async () => undefined)
+    const checker = new GoogleTriggerChecker({
+      automations: () => [
+        {
+          id: 'auto',
+          enabled: true,
+          bot: { botId: 'b1', runsIn: 'new', resultsTo: 'chat' },
+          on: [rule('r1', 'a@x.com', minutesBefore)]
+        }
+      ],
+      bots: () => [{ id: 'b1', google: true }],
+      accounts: () => ['a@x.com'],
+      defaultAccount: async () => ({ email: 'a@x.com' }),
+      api: () => api,
+      runForEvent,
+      readState: () => ({ accounts: {}, listeners: {} }),
+      writeState: () => {},
+      now: () => clock,
+      tickMs: 60_000,
+      setTimer: (_run, ms) => {
+        timerDelays.push(ms)
+        return setTimeout(() => {}, 0)
+      }
+    })
+    await checker.tick()
+    checker.stop()
+    return { timerDelays, runs: runForEvent.mock.calls.length }
+  }
+
+  it('waits only for what is left of the reminder after the read', async () => {
+    // Due at NOW + 50 s; the read ends at NOW + 20 s.
+    expect(await checkWithSlowRead(10, NOW, 20_000)).toEqual({ timerDelays: [30_000], runs: 0 })
+  })
+
+  it('starts a reminder that came due during the read right away', async () => {
+    // A zero-minute reminder due at NOW + 10:50; the check began 5 s before and the read took 10 s.
+    const startMs = NOW + 10 * 60_000 + 50_000
+    expect(await checkWithSlowRead(0, startMs - 5_000, 10_000)).toEqual({
+      timerDelays: [],
+      runs: 1
+    })
   })
 })
 

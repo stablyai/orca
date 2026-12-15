@@ -1,5 +1,6 @@
 import { Fragment } from 'react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isMac } from '@/app-shell/chrome/app-window-chrome'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -10,6 +11,7 @@ import {
   SEARCH_ENGINE_LABELS,
   type SearchEngine
 } from '../../../../../../shared/browser/navigation/browser-url'
+import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
 import type { BrowserPageContextMenuState } from '../../describe-page/browser-page-types'
 import { BrowserPageExtensionMenuItems } from '../extensions/browser-page-extension-menu-items'
 
@@ -53,7 +55,7 @@ export type BrowserPageContextMenuActions = {
 function searchLabelText(selection: string): string {
   const collapsed = selection.replace(/\s+/g, ' ').trim()
   return collapsed.length > SEARCH_LABEL_MAX_CHARS
-    ? `${collapsed.slice(0, SEARCH_LABEL_MAX_CHARS - 1)}…`
+    ? `${sliceAtCodeUnitLimit(collapsed, SEARCH_LABEL_MAX_CHARS - 1)}…`
     : collapsed
 }
 
@@ -281,7 +283,7 @@ export function BrowserPageContextMenuItems(
   props: BrowserPageContextMenuItemsProps
 ): React.JSX.Element {
   const t = useTranslate()
-  const searchEngine = useAppStore((s) => s.browserDefaultSearchEngine) ?? DEFAULT_SEARCH_ENGINE
+  const searchEngine = useAppStoreKey('browserDefaultSearchEngine') ?? DEFAULT_SEARCH_ENGINE
   const sections = buildMenuSections({ ...props, searchEngine }, t)
   const { extensionMenu } = props.menu
   return (
