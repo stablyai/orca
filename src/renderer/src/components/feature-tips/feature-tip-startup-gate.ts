@@ -41,11 +41,12 @@ export function isSessionSearchFeatureTipCompleted(
 }
 
 /** Bots are on and this client can make one; a paired web client cannot list or create bots. */
-function botsTipAudience(
+export function botsTipAudience(
   settings: FeatureTipSettings | null | undefined,
-  webClient: boolean
+  webClient: boolean,
+  botsEnabled?: boolean
 ): boolean {
-  return !webClient && isBotsEnabled(settings)
+  return !webClient && (botsEnabled ?? isBotsEnabled(settings))
 }
 
 /** Unseen tips whose feature the user has not already set up, in display order. */
@@ -58,6 +59,7 @@ export function getPendingFeatureTips(args: {
   chatUiLaunchTipVariant: ChatUiLaunchTipVariant
   settings: FeatureTipSettings | null | undefined
   webClient: boolean
+  botsEnabled?: boolean
 }): FeatureTip[] {
   return getOrderedUnseenFeatureTips({
     seenTipIds: new Set(args.seenTipIds),
@@ -71,7 +73,8 @@ export function getPendingFeatureTips(args: {
         args.chatUiLaunchTipVariant === 'none' ||
         // Why: recorded on Chat UI at the launch snapshot, so either still on it or switched back on purpose.
         args.chatUiLaunchTipVariant === 'chat-ui-on',
-      botsTipCompleted: !botsTipAudience(args.settings, args.webClient) || args.hasBot !== false,
+      botsTipCompleted:
+        !botsTipAudience(args.settings, args.webClient, args.botsEnabled) || args.hasBot !== false,
       featureInteractions: args.featureInteractions
     })
   })
@@ -86,11 +89,15 @@ export function getFeatureTipsAppOpenDecision(args: {
   /** Null until main answers. */
   chatUiLaunchTipVariant: ChatUiLaunchTipVariant | null
   onboarding: OnboardingState | null
+  /** Main marks onboarding settled at launch; launch tips wait for it. */
+  onboardingSettled: boolean
+  contextualTourActive: boolean
   persistedUIReady: boolean
   promptedThisSession: boolean
   settings: FeatureTipSettings | null | undefined
   suppressedByOnboardingThisSession: boolean
   webClient: boolean
+  botsEnabled?: boolean
 }): FeatureTipsAppOpenDecision {
   if (args.onboarding !== null && shouldShowOnboarding(args.onboarding)) {
     return { kind: 'suppress-for-onboarding' }
@@ -99,6 +106,8 @@ export function getFeatureTipsAppOpenDecision(args: {
   if (
     args.promptedThisSession ||
     args.suppressedByOnboardingThisSession ||
+    !args.onboardingSettled ||
+    args.contextualTourActive ||
     !args.persistedUIReady ||
     !args.settings ||
     args.onboarding === null ||
@@ -107,7 +116,7 @@ export function getFeatureTipsAppOpenDecision(args: {
     args.chatUiLaunchTipVariant === null ||
     (args.hasBot === null &&
       !args.featureTipsSeenIds.includes('bots-teammate') &&
-      botsTipAudience(args.settings, args.webClient)) ||
+      botsTipAudience(args.settings, args.webClient, args.botsEnabled)) ||
     shouldShowOnboarding(args.onboarding)
   ) {
     return { kind: 'skip' }
@@ -120,7 +129,8 @@ export function getFeatureTipsAppOpenDecision(args: {
     featureInteractions: args.featureInteractions,
     chatUiLaunchTipVariant: args.chatUiLaunchTipVariant,
     settings: args.settings,
-    webClient: args.webClient
+    webClient: args.webClient,
+    botsEnabled: args.botsEnabled
   })[0]
   return nextTip ? { kind: 'open', tipId: nextTip.id } : { kind: 'skip' }
 }

@@ -7,17 +7,20 @@ import {
   type SetStateAction
 } from 'react'
 import type { TerminalQuickCommand } from '../../../../shared/terminal/quick-commands/terminal-quick-command-types'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import { listedAgentIds } from '../../../../shared/agent-launch/picker/agent-launch-picker-listing'
 import {
   isTerminalAgentQuickCommand,
   supportsTerminalAgentQuickCommand
 } from '../../../../shared/terminal/quick-commands/terminal-quick-commands'
-import {
-  formatKilobytes,
-  type TerminalQuickCommandBodySize
-} from '../../../../shared/terminal/quick-commands/terminal-quick-command-prompt-limit'
+import type { TerminalQuickCommandBodySize } from '../../../../shared/terminal/quick-commands/terminal-quick-command-prompt-limit'
+import { formatFileSize } from '../../../../shared/text/format-bytes'
 import { Label } from '@/components/ui/label'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
+import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
+import { agentDetectionTargetForHost } from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 import type { NewTabAgentMenuModel } from '../agent/launch-menu/new-tab-agent-menu-model'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
@@ -29,22 +32,12 @@ import type { TerminalQuickCommandDialogDraftMemory } from './terminal-quick-com
 import { TerminalQuickCommandAppendEnterSwitch } from './TerminalQuickCommandAppendEnterSwitch'
 
 const QUICK_COMMAND_AGENT_OPTIONS = getTerminalQuickCommandAgentOptions()
-const QUICK_COMMAND_PICKER_MODEL: NewTabAgentMenuModel = {
-  state: 'settled',
-  rows: QUICK_COMMAND_AGENT_OPTIONS.map(({ id }) => ({ agent: id, kind: 'cli' })),
-  detection: {
-    detectedIds: [],
-    isLoading: false,
-    isRefreshing: false,
-    detectionFailed: false,
-    needsServerUpdate: false,
-    refresh: async () => []
-  }
-}
 // Why: long pastes are the common way to hit the cap, so the count appears before Save disables.
 const BODY_LENGTH_COUNTER_THRESHOLD = 0.8
 
 type TerminalQuickCommandContentSectionProps = {
+  open: boolean
+  hostId?: ExecutionHostId
   disabled: boolean
   draft: TerminalQuickCommand
   isAgentAction: boolean
@@ -64,7 +57,7 @@ function getBodyLengthLabel(
     return t(
       'auto.components.terminal.quick.commands.TerminalQuickCommandDialog.size_count',
       '{{value0}} / {{value1}}',
-      { value0: formatKilobytes(bodySize.used), value1: formatKilobytes(bodySize.max) }
+      { value0: formatFileSize(bodySize.used), value1: formatFileSize(bodySize.max) }
     )
   }
   return t(
@@ -90,6 +83,8 @@ function getBodyRefusalLabel(belowCurrentPromptCap: boolean, t: Translate = tran
 }
 
 export function TerminalQuickCommandContentSection({
+  open,
+  hostId,
   disabled,
   draft,
   isAgentAction,
@@ -102,27 +97,69 @@ export function TerminalQuickCommandContentSection({
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   useUiLanguageRevision()
+  const disabledTuiAgents = useAppStoreKey('settings', (settings) => settings?.disabledTuiAgents)
+  const detectionTarget = useMemo(
+    () =>
+      !open || !isAgentAction
+        ? undefined
+        : (agentDetectionTargetForHost(hostId) ?? { kind: 'local' as const }),
+    [open, isAgentAction, hostId]
+  )
+  const detection = useDetectedAgents(detectionTarget, 'enabled')
+  const readyAgentIds = useMemo(
+    () => new Set(listedAgentIds({ detected: detection.detectedIds, disabled: disabledTuiAgents })),
+    [detection.detectedIds, disabledTuiAgents]
+  )
   const unsupportedLabel = t(
     'auto.components.terminal.quick.commands.TerminalQuickCommandDialog.026cfb232a',
     'Does not support prompt commands'
   )
-  const entries = useMemo<AgentPickerEntry[]>(
+  const unreadyReason = detection.detectedIds === null ? 'check-failed' : 'not-installed'
+  const entries = useMemo<AgentPickerEntry[]>(() => {
+    const built = QUICK_COMMAND_AGENT_OPTIONS.map(({ id, label }): AgentPickerEntry => {
+      const supported = supportsTerminalAgentQuickCommand(id)
+      const ready = supported && readyAgentIds.has(id)
+      return {
+        agent: id,
+        label,
+        description: supported ? undefined : unsupportedLabel,
+        rows: [
+          ready
+            ? { agent: id, kind: 'cli', executionHostId: hostId }
+            : {
+                agent: id,
+                kind: 'chat-unavailable',
+                reason: unreadyReason,
+                executionHostId: hostId
+              }
+        ],
+        surfaces: supported ? ['terminal'] : [],
+        defaultSurface: 'terminal',
+        terminal: {},
+        structured: {},
+        catalog: { origin: 'unknown' }
+      }
+    })
+    return [
+      ...built.filter((entry) => readyAgentIds.has(entry.agent) && entry.surfaces.length > 0),
+      ...built.filter((entry) => !readyAgentIds.has(entry.agent) || entry.surfaces.length === 0)
+    ]
+  }, [readyAgentIds, unsupportedLabel, hostId, unreadyReason])
+  const detectionLoading =
+    detectionTarget !== undefined &&
+    detection.detectedIds === null &&
+    !detection.detectionFailed &&
+    !detection.needsServerUpdate
+  const pickerModel = useMemo<NewTabAgentMenuModel>(
     () =>
-      QUICK_COMMAND_AGENT_OPTIONS.map(({ id, label }) => {
-        const supported = supportsTerminalAgentQuickCommand(id)
-        return {
-          agent: id,
-          label,
-          description: supported ? undefined : unsupportedLabel,
-          rows: [{ agent: id, kind: 'cli' }],
-          surfaces: supported ? ['terminal'] : [],
-          defaultSurface: 'terminal',
-          terminal: {},
-          structured: {},
-          catalog: { origin: 'unknown' }
-        }
-      }),
-    [unsupportedLabel]
+      detectionLoading
+        ? { state: 'loading', placeholderCount: 2 }
+        : {
+            state: 'settled',
+            rows: entries.flatMap((entry) => entry.rows),
+            detection
+          },
+    [detectionLoading, entries, detection]
   )
   const selectAgent = useCallback(
     (nextAgent: TuiAgent) => {
@@ -155,15 +192,16 @@ export function TerminalQuickCommandContentSection({
           keeps the fixed dialog from snapping between content heights. */}
       <div
         className={cn(
-          'grid overflow-hidden transition-[grid-template-rows] duration-200 ease-out',
+          'grid overflow-hidden transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none',
           isAgentAction ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
         )}
         aria-hidden={!isAgentAction}
+        inert={!isAgentAction}
       >
         <div className="min-h-0">
           <div
             className={cn(
-              'space-y-2 px-1 pt-1 pb-1 transition-[opacity,transform] duration-150 ease-out',
+              'space-y-2 px-1 pt-1 pb-1 transition-[opacity,transform] duration-150 ease-out motion-reduce:transition-none',
               isAgentAction
                 ? 'translate-y-0 opacity-100 delay-200'
                 : '-translate-y-1 opacity-0 delay-0'
@@ -176,7 +214,7 @@ export function TerminalQuickCommandContentSection({
               )}
             </Label>
             <AgentLaunchPicker
-              model={QUICK_COMMAND_PICKER_MODEL}
+              model={pickerModel}
               entries={entries}
               agent={selectedAgent}
               emptyLabel={t(

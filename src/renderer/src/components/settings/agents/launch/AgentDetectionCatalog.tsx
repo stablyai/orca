@@ -92,18 +92,13 @@ export function AgentDetectionCatalog({
         }
         id={AGENTS_INSTALLED_SECTION_ID}
         tabIndex={-1}
-        className="space-y-8 scroll-mt-8 outline-none"
+        className="space-y-10 scroll-mt-8 outline-none"
       >
         {sections.map(({ agents, installed }) => (
           <SettingsGroup
             key={installed ? 'installed' : 'available'}
             bodyRef={installed ? installedBody : availableBody}
             className="has-[[data-settings-group-body]:empty]:hidden"
-            scrollLabel={
-              installed
-                ? t('settings.agents.installedRegion', 'Installed agents')
-                : t('settings.agents.availableRegion', 'Agents available to install')
-            }
             title={
               installed ? (
                 <span className="flex flex-wrap items-center gap-2">

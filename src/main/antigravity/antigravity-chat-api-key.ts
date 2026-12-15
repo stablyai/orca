@@ -8,6 +8,7 @@ import {
   hasAntigravityChatApiKey,
   saveAntigravityChatApiKey
 } from './antigravity-chat-api-key-store'
+import { envHasGeminiApiKey } from './antigravity-chat-credential'
 
 const MODELS_URL = 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1'
 
@@ -33,7 +34,7 @@ export async function readAntigravityChatApiKeyStatus(
   launchEnv: () => Promise<Readonly<Record<string, string>>>
 ): Promise<AntigravityChatApiKeyStatus> {
   const [saved, env] = await Promise.all([hasAntigravityChatApiKey(), launchEnv()])
-  return { saved, inEnvironment: Boolean(env.GEMINI_API_KEY?.trim()) }
+  return { saved, inEnvironment: envHasGeminiApiKey(env) }
 }
 
 export async function storeAntigravityChatApiKey(apiKey: string): Promise<void> {

@@ -57,9 +57,12 @@ export function reconcileMissingWorkerTerminal(
     const activeDispatch = dispatch.status === 'pending' || dispatch.status === 'dispatched'
     const stopWasPending = worker.state === 'stopping' || worker.state === 'stop_unknown'
     if (activeDispatch) {
-      const failureCount = dispatch.failure_count + 1
+      // A pending stop ends as asked, as settleWorkerStop settles it: never a failure toward the circuit breaker.
+      const failureCount = dispatch.failure_count + (stopWasPending ? 0 : 1)
       const dispatchStatus: DispatchStatus =
-        failureCount >= DISPATCH_CIRCUIT_BREAK_FAILURES ? 'circuit_broken' : 'failed'
+        !stopWasPending && failureCount >= DISPATCH_CIRCUIT_BREAK_FAILURES
+          ? 'circuit_broken'
+          : 'failed'
       transitionLifecycleWithDb(this.db, {
         entity: 'dispatch',
         id: dispatchId,
@@ -67,13 +70,13 @@ export function reconcileMissingWorkerTerminal(
         to: dispatchStatus,
         projection: {
           failure_count: failureCount,
-          last_failure: reason,
+          last_failure: stopWasPending ? 'stopped' : reason,
           completed_at: new Date().toISOString(),
           capability_revoked_at: dispatch.capability_revoked_at ?? new Date().toISOString()
         }
       })
+      reconcileTaskAfterDispatchInterruption(this, dispatch.task_id, dispatchId)
       if (!stopWasPending) {
-        reconcileTaskAfterDispatchInterruption(this, dispatch.task_id, dispatchId)
         settleTaskAfterLostWorker(
           this,
           dispatch.task_id,

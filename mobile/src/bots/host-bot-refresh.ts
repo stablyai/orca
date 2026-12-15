@@ -19,7 +19,8 @@ export function startHostBotRefresh({
   appState,
   refresh,
   listed,
-  interest
+  interest,
+  eventsFromThisHost = true
 }: {
   client: Pick<RpcClient, 'subscribe'>
   appState: HostAppState
@@ -30,6 +31,8 @@ export function startHostBotRefresh({
   /** Read per notice: the bot and kinds of change the view shows; without it, every notice reads. A
    *  notice from an older host names none, and reads. */
   interest?: () => BotChangeInterest
+  /** False for relayed servers whose botsChanged events the paired desktop stream does not carry. */
+  eventsFromThisHost?: boolean
 }): () => void {
   let streamReady = false
   const refreshInForeground = (changed?: BotChangeScope): void => {
@@ -43,7 +46,7 @@ export function startHostBotRefresh({
     }
   })
   const interval = setInterval(() => {
-    if (!listed() || !streamReady) {
+    if (!listed() || !streamReady || !eventsFromThisHost) {
       refreshInForeground()
     }
   }, HOST_REFRESH_FALLBACK_MS)
@@ -58,7 +61,7 @@ export function startHostBotRefresh({
       streamReady = false
     },
     onEvent: (event) => {
-      if (event.type !== 'botsChanged') {
+      if (!eventsFromThisHost || event.type !== 'botsChanged') {
         return
       }
       const changed = readBotChangeScope(event)

@@ -1,13 +1,15 @@
 import type { StatementResultingChanges } from 'node:sqlite'
 import { SqliteIntegerReader } from './sqlite-integer-reader'
 import type { SqliteBindings, SqliteRow, SqliteStatement } from './sqlite-statement'
+import { enterSyncCall, exitSyncCall } from '../diagnostics/main-sync-calls'
 
 // SQLite retains bound text/blob values until rebinding or statement finalization.
 const LARGE_BINDING_BYTES = 64 * 1024
 
 function hasLargeBinding(parameters: SqliteBindings): boolean {
   let bytes = 0
-  for (const value of parameters) {
+  for (let i = 0; i < parameters.length; i += 1) {
+    const value = parameters[i]
     bytes +=
       typeof value === 'string' ? value.length : ArrayBuffer.isView(value) ? value.byteLength : 0
     if (bytes > LARGE_BINDING_BYTES) {
@@ -18,11 +20,18 @@ function hasLargeBinding(parameters: SqliteBindings): boolean {
 }
 
 export class NodeSqliteStatement implements SqliteStatement {
-  private readonly integers = new SqliteIntegerReader()
+  private readonly integers: SqliteIntegerReader
 
-  private readonly statement: SqliteStatement
+  private statement: SqliteStatement | undefined
 
-  constructor(private readonly prepare: () => SqliteStatement) {
+  constructor(
+    private readonly prepare: () => SqliteStatement,
+    /** Database and SQL named in main-thread stall reports. */
+    private readonly database = '',
+    private readonly sql = '',
+    readBigInts = false
+  ) {
+    this.integers = new SqliteIntegerReader(readBigInts)
     this.statement = this.prepareStatement()
   }
 
@@ -33,42 +42,104 @@ export class NodeSqliteStatement implements SqliteStatement {
     return statement
   }
 
-  private execution(parameters: SqliteBindings): SqliteStatement {
-    return hasLargeBinding(parameters) ? this.prepareStatement() : this.statement
+  private activeStatement(): SqliteStatement {
+    return (this.statement ??= this.prepareStatement())
   }
 
   all(...parameters: SqliteBindings): SqliteRow[] {
-    const rows = this.execution(parameters).all(...parameters)
-    for (const row of rows) {
-      this.integers.row(row)
+    const call = enterSyncCall(this.database, this.sql)
+    let rows: SqliteRow[]
+    let ephemeral: SqliteStatement | undefined
+    try {
+      const statement = hasLargeBinding(parameters)
+        ? (ephemeral = this.prepareStatement())
+        : this.activeStatement()
+      rows = statement.all(...parameters)
+    } finally {
+      ephemeral?.close?.()
+      exitSyncCall(call, this.database, this.sql)
+    }
+    if (!this.integers.readBigInts) {
+      for (let i = 0; i < rows.length; i += 1) {
+        this.integers.row(rows[i])
+      }
     }
     return rows
   }
 
   get(...parameters: SqliteBindings): SqliteRow | undefined {
-    const row = this.execution(parameters).get(...parameters)
+    const call = enterSyncCall(this.database, this.sql)
+    let row: SqliteRow | undefined
+    let ephemeral: SqliteStatement | undefined
+    try {
+      const statement = hasLargeBinding(parameters)
+        ? (ephemeral = this.prepareStatement())
+        : this.activeStatement()
+      row = statement.get(...parameters)
+    } finally {
+      ephemeral?.close?.()
+      exitSyncCall(call, this.database, this.sql)
+    }
     return row === undefined ? undefined : this.integers.row(row)
   }
 
   run(...parameters: SqliteBindings): StatementResultingChanges {
-    return this.integers.result(this.execution(parameters).run(...parameters))
+    const call = enterSyncCall(this.database, this.sql)
+    let ephemeral: SqliteStatement | undefined
+    try {
+      const statement = hasLargeBinding(parameters)
+        ? (ephemeral = this.prepareStatement())
+        : this.activeStatement()
+      return this.integers.result(statement.run(...parameters))
+    } finally {
+      ephemeral?.close?.()
+      exitSyncCall(call, this.database, this.sql)
+    }
   }
 
   *iterate(...parameters: SqliteBindings): IterableIterator<SqliteRow> {
     let rows: IterableIterator<SqliteRow> | undefined
+    let ephemeral: SqliteStatement | undefined
+    let finished = false
     try {
-      rows = this.execution(parameters).iterate(...parameters)
+      const statement = hasLargeBinding(parameters)
+        ? (ephemeral = this.prepareStatement())
+        : this.activeStatement()
+      rows = statement.iterate(...parameters)
       parameters.length = 0
-      for (const row of rows) {
-        yield this.integers.row(row)
+      while (true) {
+        // Each step runs SQLite synchronously, so a stall report can name it like get() and all().
+        const call = enterSyncCall(this.database, this.sql)
+        let step: IteratorResult<SqliteRow>
+        try {
+          step = rows.next()
+        } finally {
+          exitSyncCall(call, this.database, this.sql)
+        }
+        if (step.done) {
+          finished = true
+          break
+        }
+        yield this.integers.row(step.value)
       }
     } finally {
+      // A consumer that stops early must still reset the statement, or its read snapshot stays pinned.
+      if (!finished) {
+        rows?.return?.()
+      }
       rows = undefined
+      ephemeral?.close?.()
       parameters.length = 0
     }
   }
 
   setReadBigInts(enabled: boolean): void {
     this.integers.readBigInts = enabled
+  }
+
+  close(): void {
+    const cached = this.statement
+    this.statement = undefined
+    cached?.close?.()
   }
 }

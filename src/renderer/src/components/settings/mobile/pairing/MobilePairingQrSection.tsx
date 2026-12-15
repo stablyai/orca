@@ -131,7 +131,7 @@ export function MobilePairingQrSection({
             </span>
           </p>
         ) : (
-          <p className="text-muted-foreground max-w-xs text-center text-xs">
+          <p className="text-muted-foreground px-4 text-center text-xs">
             {t(
               'auto.components.settings.MobilePane.310924ad2c',
               'Scan this code with the Orca mobile app. Each code creates a unique device token.'

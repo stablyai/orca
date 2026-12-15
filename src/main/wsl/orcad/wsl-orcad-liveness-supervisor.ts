@@ -5,18 +5,20 @@ import { isNoBootRefusal } from './wsl-orcad-connection-errors'
 import type { WslOrcadConnectIntent, WslOrcadConnectionStatus } from './wsl-orcad-connection-status'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 import { recoverWslOrcad, type WslOrcadRecoveryReason } from './wsl-orcad-liveness-recovery'
-import { confirmsRunning, gatherWslLivenessEvidence } from './wsl-orcad-liveness-evidence'
+import { confirmsRunning, gatherWslLivenessEvidence, revives } from './wsl-orcad-liveness-evidence'
 import {
   attachSupervisedWatch,
   cancellableWait,
   defaultSchedule,
   ensureHolderQuietly,
+  livenessRunningTarget,
   probeOrcadPort,
   scheduleSupervisedHeartbeat,
   scheduleSupervisedVerify,
   subscribeWake
 } from './wsl-orcad-liveness-monitor'
 import {
+  deferSupervisedUntilRunning,
   disarmSupervised,
   isSupervisedSettling,
   isWatchOrHolderExit,
@@ -213,7 +215,7 @@ export class WslOrcadLivenessSupervisor {
 
   private async run(entry: Supervised, trigger: Trigger): Promise<void> {
     const generation = entry.generation
-    let running = await this.deps.readRunning({ distro: entry.distro })
+    let running = await this.deps.readRunning(livenessRunningTarget(entry, trigger))
     if (entry.generation !== generation) {
       return
     }
@@ -276,13 +278,12 @@ export class WslOrcadLivenessSupervisor {
         return
       case 'distro-stopped':
         return this.onDistroStopped(entry)
+      // A restarted distro, like an exited orcad, relaunches only for visible work and never after an idle stop.
       case 'distro-restarted':
-        disarmSupervised(entry)
-        return this.recover(entry, 'distro-restarted')
       case 'orcad-exited': {
         disarmSupervised(entry)
         const generation = entry.generation
-        const visible = await this.deps.hasUserVisibleWork(entry.distro)
+        const visible = await revives(this.deps, entry.distro)
         if (entry.generation !== generation) {
           return
         }
@@ -291,7 +292,7 @@ export class WslOrcadLivenessSupervisor {
           this.publish(entry, { state: 'idle', terminals: 'unverifiable' })
           return this.deps.manager.retireListener(entry.distro)
         }
-        return this.recover(entry, 'orcad-exited')
+        return this.recover(entry, verdict.kind)
       }
     }
   }
@@ -308,7 +309,7 @@ export class WslOrcadLivenessSupervisor {
     // A confirmed stop stays down, even with visible work, until the user or a running distro (E9).
     const verify = () =>
       entry.generation === generation && this.trigger(entry, { source: 'verify' })
-    this.deps.deferUntilRunning(entry.distro, `wsl-orcad-liveness:${entry.key}`, verify)
+    deferSupervisedUntilRunning(entry, this.deps, verify)
   }
 
   private async recover(entry: Supervised, reason: WslOrcadRecoveryReason): Promise<void> {

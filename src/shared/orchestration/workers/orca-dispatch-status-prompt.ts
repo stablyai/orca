@@ -1,4 +1,10 @@
 // Compact multi-KB dispatch boilerplate so preamble identity, task id and task-body fallback all fit AGENT_STATUS_MAX_FIELD_LENGTH.
+import {
+  buildWindowsDispatchBriefPointer,
+  getOrcaDispatchBriefPointerDispatchId
+} from './dispatch-brief-pointer'
+
+export { getOrcaDispatchBriefPointerDispatchId }
 
 export const ORCA_DISPATCH_STATUS_PREAMBLE_PREFIX =
   'You are working inside Orca, a multi-agent IDE.'
@@ -50,7 +56,14 @@ export function compactDispatchPromptForStatus(
 ): string | null {
   const start = findOrcaDispatchPreambleStart(value)
   if (start === -1) {
-    return null
+    const briefDispatchId = getOrcaDispatchBriefPointerDispatchId(value)
+    if (!briefDispatchId) {
+      return null
+    }
+    const normalized = normalizeSingleLine(value, maxLength)
+    return getOrcaDispatchBriefPointerDispatchId(normalized) === briefDispatchId
+      ? normalized
+      : normalizeSingleLine(buildWindowsDispatchBriefPointer(briefDispatchId), maxLength)
   }
   const scan = value.slice(start, Math.min(value.length, ORCA_DISPATCH_STATUS_SOURCE_SCAN_LIMIT))
 

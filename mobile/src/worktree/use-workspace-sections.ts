@@ -68,18 +68,19 @@ export function useWorkspaceSections(args: {
   } = args
 
   const uniqueRepos = useMemo(
-    () => buildFilterRepos(filterCatalogRepos, displayWorktrees),
+    () => buildFilterRepos(filterCatalogRepos, displayWorktrees, t),
     [filterCatalogRepos, displayWorktrees, t]
   )
 
   const repoById = useMemo(
-    () => buildSectionRepoMap(projectCatalog.repos, displayWorktrees),
+    () => buildSectionRepoMap(projectCatalog.repos, displayWorktrees, t),
     [projectCatalog.repos, displayWorktrees, t]
   )
 
   const plan = useMemo(
     () =>
       buildMobileWorkspacePlan(
+        t,
         displayWorktrees,
         sortMode,
         filters,
@@ -115,13 +116,16 @@ export function useWorkspaceSections(args: {
     [plan, collapsedGroups, hostContextOf]
   )
 
+  const isSearching = search.trim().length > 0
   const sections = useMemo(
     () =>
-      rawSections.map((s) => ({
-        ...s,
-        data: collapsedGroups.has(s.key) ? [] : s.data
-      })),
-    [rawSections, collapsedGroups]
+      isSearching
+        ? rawSections
+        : rawSections.map((s) => ({
+            ...s,
+            data: collapsedGroups.has(s.key) ? [] : s.data
+          })),
+    [rawSections, collapsedGroups, isSearching]
   )
 
   return { sections, rawSections, uniqueRepos, repoById }

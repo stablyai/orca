@@ -8,6 +8,7 @@ import { useActiveTerminalRepair } from './use-active-terminal-repair'
 import { scheduleBackgroundTerminalWorktreeMeasure } from './background-terminal-worktree-visibility'
 import {
   applyBackgroundMountTabRestriction,
+  BackgroundMountTabOwners,
   revealActivationDeferredTabs,
   takeAllPendingBackgroundTerminalWorktreeMounts,
   takePendingBackgroundTerminalWorktreeMount
@@ -65,8 +66,12 @@ export function useTerminalParkingFoundation(controller: TerminalEditorCloseCont
     ReadonlySet<string>
   >(() => new Set())
   const parkedCaptureDoneRef = useRef(new Set<string>())
-  const backgroundMountTabIdsByWorktreeRef = useRef(new Map<string, ReadonlySet<string>>())
-  const activationDeferredMountTabIdsByWorktreeRef = useRef(new Map<string, ReadonlySet<string>>())
+  const backgroundMountTabIdsByWorktreeRef = useRef<Map<string, ReadonlySet<string>>>(
+    new BackgroundMountTabOwners()
+  )
+  const activationDeferredMountTabIdsByWorktreeRef = useRef<Map<string, ReadonlySet<string>>>(
+    new BackgroundMountTabOwners()
+  )
   const lastActivationWorktreeIdRef = useRef<string | null>(null)
   const prewarmLeasesRef = useRef(new Map<string, TerminalPrewarmStage>())
   const startupTerminalTabHoldRef = useRef<StartupTerminalTabHold | null>(null)

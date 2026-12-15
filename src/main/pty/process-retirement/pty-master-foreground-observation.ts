@@ -106,6 +106,28 @@ export function resolvePtyForegroundMembers(
   }
 }
 
+export async function readPtyForegroundGroupLive(
+  proc: unknown
+): Promise<number | null | undefined> {
+  if (isRetiredPtyMaster(proc)) {
+    return null
+  }
+  if (
+    proc &&
+    typeof proc === 'object' &&
+    'getForegroundProcessGroupAsync' in proc &&
+    typeof proc.getForegroundProcessGroupAsync === 'function'
+  ) {
+    try {
+      const group: unknown = await proc.getForegroundProcessGroupAsync()
+      return typeof group === 'number' && Number.isSafeInteger(group) && group > 0 ? group : null
+    } catch {
+      return null
+    }
+  }
+  return readPtyForegroundGroup(proc)
+}
+
 /** Bound both coherence attempts to one decision deadline; never poll until a program appears. */
 export async function observePtyForeground(
   proc: { pid: number },
@@ -124,7 +146,7 @@ export async function observePtyForeground(
     if (!alive()) {
       return unknown('session_changed')
     }
-    const group = readPtyForegroundGroup(proc)
+    const group = await readPtyForegroundGroupLive(proc)
     if (group === null) {
       return unknown('master_unavailable')
     }
@@ -162,7 +184,7 @@ export async function observePtyForeground(
         ? match && normalizePtyTty(match[2]) === normalizePtyTty(tty)
           ? Number(match[1])
           : null
-        : readPtyForegroundGroup(proc)
+        : await readPtyForegroundGroupLive(proc)
     if (!alive() || Date.now() > deadlineMs) {
       return unknown('session_changed')
     }

@@ -8,6 +8,10 @@ import ProjectPicker from '../picker/ProjectPicker'
 import type { ProjectViewTableState } from './useProjectViewTable'
 import { githubProjectHost } from '../../../../../shared/github/projects/project-identity'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
+import { textInputOwnsComposition } from '../../../../../shared/keybindings/text-input-shortcut-policy'
+import { useAppStore } from '@/store'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
 export function ProjectViewToolbar({ tableState }: { tableState: ProjectViewTableState }) {
@@ -143,6 +147,10 @@ function ProjectSearchInput({
   onApply: (nextOverride: string | undefined) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const searchLabel = t(
+    'auto.components.github.project.ProjectViewWrapper.067119985c',
+    'GitHub search, e.g. assignee:@me is:open'
+  )
   const applied = appliedOverride !== undefined ? appliedOverride : viewFilter
   const [value, setValue] = useState(applied)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -151,8 +159,15 @@ function ProjectSearchInput({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
-      const modifierPressed = navigator.userAgent.includes('Mac') ? event.metaKey : event.ctrlKey
-      if (!modifierPressed || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'f') {
+      if (
+        textInputOwnsComposition(event) ||
+        !keybindingMatchesAction(
+          'page.search',
+          event,
+          getShortcutPlatform(),
+          useAppStore.getState().keybindings
+        )
+      ) {
         return
       }
       if (document.querySelector('[role="dialog"]')) {
@@ -187,6 +202,7 @@ function ProjectSearchInput({
       <Input
         ref={inputRef}
         data-github-project-search-input
+        aria-label={searchLabel}
         value={value}
         onChange={(event) => setValue(event.target.value)}
         onKeyDown={(event) => {
@@ -203,13 +219,7 @@ function ProjectSearchInput({
             apply(value)
           }
         }}
-        placeholder={
-          viewFilter ||
-          t(
-            'auto.components.github.project.ProjectViewWrapper.067119985c',
-            'GitHub search, e.g. assignee:@me is:open'
-          )
-        }
+        placeholder={viewFilter || searchLabel}
         title={
           viewFilter
             ? t(

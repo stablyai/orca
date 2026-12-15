@@ -1,3 +1,6 @@
+import { createMarkdownFenceTracker } from '../../../markdown/markdown-fence-scanner'
+import { replaceInlineCodeSpans } from '../../../markdown/markdown-inline-code-spans'
+
 /** Longer lines are cut: the row truncates far sooner, and the whole line is its button's name. */
 const PREVIEW_MAX_CHARS = 200
 
@@ -12,14 +15,10 @@ export type AgentMessagePreviewLine = {
  *  dropped, on one line. */
 export function agentMessagePreviewLine(text: string): AgentMessagePreviewLine {
   const whole = text.trim()
-  let fenced = false
+  const fences = createMarkdownFenceTracker()
   for (const raw of whole.split('\n')) {
     const line = raw.trim()
-    if (line.startsWith('```') || line.startsWith('~~~')) {
-      fenced = !fenced
-      continue
-    }
-    if (fenced) {
+    if (fences.consume(line) || fences.insideFence) {
       continue
     }
     const plain = plainMarkdownLine(line)
@@ -34,16 +33,21 @@ export function agentMessagePreviewLine(text: string): AgentMessagePreviewLine {
 }
 
 function plainMarkdownLine(line: string): string {
+  const unmarked = line
+    .replace(/^(?:#{1,6}|>+|[-*+]|\d+[.)])\s+/, '')
+    .replace(/^\[[ xX]\]\s+/, '')
+    // Images and links keep their words; their addresses (which may hold parentheses) stay in
+    // the open message.
+    .replace(/!?\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)/g, '$1')
+    // Only marks paired around words, so globs such as src/**/*.ts and *.ts,*.js keep their stars.
+    .replace(/(\*\*|~~)(?=[^\s*/])(.+?)(?<=[^\s*/])\1/g, '$2')
+    // The body never spans another __, so a refused close cannot rescan the rest of the line.
+    .replace(
+      /(?<![\p{L}\p{N}_])__(?=[^\s*/])((?:(?!__).)+?)(?<=[^\s*/])__(?!_*[\p{L}\p{N}])/gu,
+      '$1'
+    )
   return (
-    line
-      .replace(/^(?:#{1,6}|>+|[-*+]|\d+[.)])\s+/, '')
-      .replace(/^\[[ xX]\]\s+/, '')
-      // Images and links keep their words; their addresses (which may hold parentheses) stay in
-      // the open message.
-      .replace(/!?\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)/g, '$1')
-      // Only marks paired around words, so globs such as src/**/*.ts and *.ts,*.js keep their stars.
-      .replace(/(\*\*|__|~~)(?=[^\s*/])(.+?)(?<=[^\s*/])\1/g, '$2')
-      .replace(/`([^`]+)`/g, '$1')
+    replaceInlineCodeSpans(unmarked, (code) => code)
       // Single emphasis, as in *Done*, but not a lone star such as 5 * 3.
       .replace(/(^|[^\w*])\*(?=[\p{L}\p{N}])([^*]*?[\p{L}\p{N}])\*(?![\w*])/gu, '$1$2')
       // Single underscore emphasis, as in _Done_, but not the underscores inside names such as term_0.

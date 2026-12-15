@@ -52,6 +52,7 @@ export function useNativeChatComposerRevealFocus({
     }
     return undefined
   }, [composerReady, composerRef, surfaceReady, tabId])
+  const claimedTabIdRef = useRef<string | null>(null)
   const claimedRef = useRef(false)
   // An explicit tab activation takes focus from inside the pane too, short of a text field.
   const explicitRef = useRef(false)
@@ -60,6 +61,7 @@ export function useNativeChatComposerRevealFocus({
 
   useLayoutEffect(
     () => () => {
+      claimedTabIdRef.current = null
       claimedRef.current = false
       explicitRef.current = false
       sourceOverlaysRef.current = []
@@ -138,10 +140,15 @@ export function useNativeChatComposerRevealFocus({
 
   useEffect(() => {
     if (!revealed || !composerReady) {
+      claimedTabIdRef.current = null
       claimedRef.current = false
       explicitRef.current = false
       sourceOverlaysRef.current = []
       return
+    }
+    if (claimedTabIdRef.current !== tabId) {
+      claimedTabIdRef.current = tabId
+      claimedRef.current = false
     }
     if (claimedRef.current) {
       return
@@ -218,5 +225,5 @@ export function useNativeChatComposerRevealFocus({
       cancelled = true
       stopWatchingUserIntent()
     }
-  }, [composerReady, composerRef, reclaimCount, revealed, rootRef, scheduleFrame])
+  }, [composerReady, composerRef, reclaimCount, revealed, rootRef, scheduleFrame, tabId])
 }
