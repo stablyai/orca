@@ -1,3 +1,5 @@
+import { focusedTabSelectionKey } from '@/store/slices/tabs/focused-tab-selection-key'
+import { buildFrameDrawnTabSelectionPatch } from '@/store/slices/tabs/frame-drawn-follow-selection'
 import { insertUnifiedTabAfterAnchor } from '../../../lib/workspace/tabs/unified-tab-anchor-insertion'
 import { useAppStore } from '../../../store/index'
 import { isServerFrameDrawnWorkspace } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
@@ -52,12 +54,21 @@ export async function activateFrameDrawnCreatedTerminal(
   }
 }
 
+export function captureFrameDrawnTerminalSelection(
+  environmentId: string,
+  worktreeId: string
+): string | undefined {
+  return isServerFrameDrawnWorkspace(environmentId, worktreeId)
+    ? focusedTabSelectionKey(useAppStore.getState(), worktreeId)
+    : undefined
+}
+
 /** Settle the placement once the mirrored tab exists (bounded poll), then consume the record. */
 export async function settleWebRuntimeTerminalPlacement(
   environmentId: string,
   worktreeId: string,
   hostTabId: string,
-  placement: { groupId?: string; afterTabId?: string; activate: boolean }
+  placement: { groupId?: string; afterTabId?: string; activate: boolean; selection?: string }
 ): Promise<void> {
   const unifiedTabId = toWebTerminalSurfaceTabId(hostTabId)
   try {
@@ -79,12 +90,23 @@ export async function settleWebRuntimeTerminalPlacement(
     if (!targetGroup) {
       return
     }
+    // Caller navigation yields to a tab or group the user selected while the host was creating it.
+    const activate =
+      placement.activate &&
+      (placement.selection === undefined ||
+        (state.activeWorktreeId === worktreeId &&
+          placement.selection === captureFrameDrawnTerminalSelection(environmentId, worktreeId)))
     if (tab.groupId !== targetGroup.id) {
       // Snapshot may beat placement recording; repair through the same client-owned move as user drags.
       state.moveUnifiedTabToGroup(unifiedTabId, targetGroup.id, {
-        activate: placement.activate,
+        activate,
         recordInteraction: false
       })
+    } else if (activate && placement.selection !== undefined) {
+      const patch = buildFrameDrawnTabSelectionPatch(state, worktreeId, tab)
+      if (Object.keys(patch).length > 0) {
+        useAppStore.setState(patch)
+      }
     }
     if (anchorId) {
       // The create caller owns this insertion; subsequent host snapshots preserve client order.
