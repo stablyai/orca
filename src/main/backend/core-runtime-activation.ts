@@ -38,6 +38,7 @@ import { installOrcadConnectorHost } from '../orcad/orcad-orca-account'
 import {
   attachOrcadRuntimeServices,
   installOrcadDaemonProviderRelayRoute,
+  maintainOrcadOrchestrationDbAtQuit,
   publishOrcadRuntimeGraph,
   registerOrcadRuntimeShutdownSteps,
   repairOrcadDuplicatePtyPanes,
@@ -216,13 +217,10 @@ export async function activateBackendRuntime(
   const relay = await attachOrcadRuntimeServices({
     runtime,
     store: profileStore,
+    userDataPath: runtimeUserDataPath,
     registerCleanup,
     attachAccounts: () => accountLaunch?.attachToRuntime(runtime)
   })
-  // A headless host dials its own paired servers; one removed by `orca environment rm` must stop.
-  const { watchRemovedRuntimeEnvironmentTransports } =
-    await import('../ipc/runtime-environments/catalog/runtime-environment-removed-transports')
-  registerCleanup(watchRemovedRuntimeEnvironmentTransports(runtimeUserDataPath))
   // Restore prior desktop-pushed account selection before automations or CLI launches.
   const { restoreOrcadHostAccountLaunchEnv } =
     await import('../orcad/account-launch/orcad-host-account-launch-env-store')
@@ -258,16 +256,16 @@ export async function activateBackendRuntime(
   runtime.agentTransitions.seedRestoredRows()
   void runtime.sidebarFacts?.reconcileSortStampTiers(getLocalPtyProvider())
 
-  registerOrcadRuntimeShutdownSteps(runtime, registerCleanup)
-  returnFreePagesAtStop = async () => {
-    const { maintainOrchestrationDbAtQuit } =
-      await import('../runtime/orchestration/db/maintenance/orchestration-db-incremental-conversion')
-    await maintainOrchestrationDbAtQuit(runtime, { convert: false })
-  }
-
-  // Recovery establishes terminal/dispatch identities before fencing observations.
-  observedStatusCapture.attach(runtime)
-  bindSharedRuntimeAgentHooks(runtime, agentHookServer, observedPaneIdentities)
+  registerOrcadRuntimeShutdownSteps(runtime, profileStore, registerCleanup)
+  returnFreePagesAtStop = () => maintainOrcadOrchestrationDbAtQuit(runtime)
+  // Recovery establishes terminal/dispatch identities before fencing observations; replay startup statuses into the resume recorder too.
+  const hooks = bindSharedRuntimeAgentHooks(
+    runtime,
+    agentHookServer,
+    observedPaneIdentities,
+    observedStatusCapture
+  )
+  registerCleanup(hooks)
   await publishOrcadRuntimeGraph(runtime)
 
   const connector = await installOrcadConnectorHost(runtime, profileStore, registerCleanup)
