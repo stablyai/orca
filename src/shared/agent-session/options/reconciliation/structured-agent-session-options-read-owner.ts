@@ -196,7 +196,8 @@ export function createStructuredAgentSessionOptionsReadOwner(
     updateOptionState,
     invalidate,
     /** Its view moved to another chat: the answer stays to show on return, but the process may restart
-     * and the options move meanwhile, so its reports and accepted inputs wait for the next answer. */
+     * and the options move meanwhile, so its reports and accepted inputs wait for the next answer. A held
+     * conversation stays held: only the host's next answer may let its agent change. */
     markAway() {
       const current = snapshot.optionState
       snapshot = {
@@ -208,7 +209,6 @@ export function createStructuredAgentSessionOptionsReadOwner(
           reportedEffort: undefined,
           fallbackModel: undefined,
           sessionNeverStarted: undefined,
-          holdsProviderConversation: undefined,
           catalogNamesConfiguredModel: undefined,
           ...(current.acceptedInputSources
             ? { acceptedInputSources: {}, acceptedInputsStale: true as const }
@@ -230,8 +230,7 @@ export function createStructuredAgentSessionOptionsReadOwner(
                 reportedPermissionMode: undefined,
                 reportedEffort: undefined,
                 fallbackModel: undefined,
-                sessionNeverStarted: undefined,
-                holdsProviderConversation: undefined
+                sessionNeverStarted: undefined
               }
             : context.seed()
         // Support stays tagged with its session; consumers filter by session, so it bridges a re-pair.

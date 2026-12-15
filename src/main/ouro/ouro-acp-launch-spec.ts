@@ -122,8 +122,9 @@ export const OURO_LAUNCH_SPEC: AcpLaunchSpec = {
   },
   // Its ACP server ignores `session/new` mcpServers.
   botToolsOff: "Ouro doesn't load the tools Orca passes to its chats",
-  // No `instructions`: an Ouro agent keeps its own system prompt, and acp-serve takes none. Plain
-  // chats pass no standing instructions, so they start; a bot's chat would not, so bots don't run here.
+  // No `instructions`: an Ouro agent keeps its own system prompt, and acp-serve takes none. Standing
+  // instructions, linked-project skills included, come only from a bot (bot-structured-session-wiring),
+  // and BOT_HELD_BACK_AGENTS keeps bots off Ouro, so a plain chat starts without any.
   transcriptImport: null,
   sessionHistory: OURO_SESSION_HISTORY,
   // No session/delete, and the agent is a live one: Orca never sends it a naming or listing prompt.
