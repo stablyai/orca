@@ -310,13 +310,14 @@ export function MobileBotGroupRoom({
               const sent = photos.images
               photos.clearSent(sent.map((image) => image.id))
               try {
-                const queueFollowUps = await readCurrentBotQueueFollowUps(pairedHostClient)
                 const result = await sendGroupPost(client, {
                   groupId,
                   revision: group.revision,
                   threadId: threads.threadId,
                   text,
-                  queueFollowUps,
+                  queueFollowUps: executionHost
+                    ? await readCurrentBotQueueFollowUps(pairedHostClient)
+                    : null,
                   images: sent.map((image) => image.path)
                 })
                 apply({ kind: 'sent', message: result.message })
