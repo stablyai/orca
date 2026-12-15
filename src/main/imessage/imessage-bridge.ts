@@ -12,7 +12,8 @@ import type {
 import {
   deliverLocalMessage,
   localTurnAwayNotice,
-  localSenderRole
+  localSenderRole,
+  takeLocalNotice
 } from '../external-conversations/local-connector-admission'
 import {
   drainLocalReplies,
@@ -79,7 +80,7 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
   let active = true
   let pending: ReturnType<typeof choice> = null
   const pendingReports: Extract<ConversationEvent, { kind: 'turn-ended' }>[] = []
-  let pausedNoticeAt = -Infinity
+  const pausedNoticeAt = new Map<string, number>()
   const bound = () => {
     const bot = deps.bot()
     return active && !seam.signal.aborted && bot?.id === botId ? bot : undefined
@@ -146,8 +147,7 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
     const control = /^([12]) ([A-F0-9]{6})$/i.exec(text)
     if (bot.paused) {
       // Dropped, as Slack drops a paused bot's messages.
-      if (pausedNoticeAt + 3_600_000 <= now()) {
-        pausedNoticeAt = now()
+      if (takeLocalNotice(pausedNoticeAt, 'paused', now())) {
         await reply(row.key, `paused:${row.key}`, localTurnAwayNotice(bot, 'owner')!)
       }
     } else if (control) {

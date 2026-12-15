@@ -93,3 +93,12 @@ export function localTurnAwayNotice(
   }
   return `Only the owner or invited people can ask ${bot.name}.`
 }
+
+/** At most one notice per key an hour; true when this one may go out. */
+export function takeLocalNotice(sentAt: Map<string, number>, key: string, now: number): boolean {
+  if ((sentAt.get(key) ?? -Infinity) + 3_600_000 > now) {
+    return false
+  }
+  sentAt.set(key, now)
+  return true
+}

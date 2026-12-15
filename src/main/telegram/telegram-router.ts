@@ -1,7 +1,8 @@
 // 1:1 telegramBotId -> botId router: DMs, groups, reply chains, forum topics, auth & callbacks.
 import {
   localTurnAwayNotice,
-  localSenderRole
+  localSenderRole,
+  takeLocalNotice
 } from '../external-conversations/local-connector-admission'
 import type { Bot } from '../../shared/bot-types'
 import type { TelegramMessage, TelegramUpdate, TelegramUser } from './telegram-api-types'
@@ -23,7 +24,6 @@ import { hasTelegramAttachments } from './telegram-media'
 import type { TelegramRecentContext } from './telegram-recent-context'
 import type { TelegramStateStore } from './telegram-state-store'
 
-const UNAUTH_COOLDOWN_MS = 3_600_000
 const DM_MAX_AGE_SEC = 86_400
 const GROUP_MAX_AGE_SEC = 1_800
 const ANDROID_TOPIC_WINDOW_MS = 10_000
@@ -136,7 +136,7 @@ export class TelegramRouter {
         this.privateTopics.delete(topicKey)
       }
       if (!role || bot.paused) {
-        return this.maybeNotice(botRef, bot, role, msg, senderId, now, threadId)
+        return this.maybeNotice(botRef, bot, role, msg, now, threadId)
       }
       if (rawText === '/start') {
         return {
@@ -197,10 +197,10 @@ export class TelegramRouter {
     if (!addressed && !bound) {
       return { kind: 'ignore' }
     }
-    if (bot.paused || (!role && addressed)) {
-      return this.maybeNotice(botRef, bot, role, msg, senderId, now, topicId)
-    }
     if (!role) {
+      if (addressed) {
+        return this.maybeNotice(botRef, bot, role, msg, now, topicId)
+      }
       if (isTopic && bound && rawText) {
         this.deps.recentContext.pushTeammate(bound.conversationId, {
           userId: senderId,
@@ -216,6 +216,9 @@ export class TelegramRouter {
       (isTopic && !addressed && bound && addressesOther(msg, botId, botRef.botUsername))
     ) {
       return { kind: 'ignore' }
+    }
+    if (bot.paused) {
+      return this.maybeNotice(botRef, bot, role, msg, now, topicId)
     }
     const text = stripMention(rawText, botRef.botUsername) || (hasMedia ? '' : rawText)
     const rootMessageId = bound?.rootMessageId ?? msg.message_id
@@ -291,16 +294,14 @@ export class TelegramRouter {
     bot: Bot,
     role: 'owner' | 'member' | null,
     msg: TelegramMessage,
-    senderId: string,
     now: number,
     threadId?: number
   ): TelegramRouteDecision {
     const text = localTurnAwayNotice(bot, role)
-    const key = `${bot.paused ? 'paused:' : ''}${botRef.telegramBotId}:${msg.chat.id}:${senderId}`
-    if (!text || (this.noticeAt.get(key) ?? -Infinity) + UNAUTH_COOLDOWN_MS > now) {
+    const key = `${bot.paused ? 'paused:' : ''}${botRef.telegramBotId}:${msg.chat.id}:${msg.from?.id}`
+    if (!text || !takeLocalNotice(this.noticeAt, key, now)) {
       return { kind: 'ignore' }
     }
-    this.noticeAt.set(key, now)
     return {
       kind: 'notice',
       botRef,

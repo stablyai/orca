@@ -136,7 +136,7 @@ export class LarkRouter {
     const role = localSenderRole(bot, 'lark', app.appId, app.ownerOpenId, event.senderOpenId)
 
     if (event.chatType === 'p2p') {
-      if (text !== null && (await this.tryManualOwnerPairing(app, event, text))) {
+      if (text !== null && !bot.paused && (await this.tryManualOwnerPairing(app, event, text))) {
         return
       }
       await this.routeTopLevel(app, bot, event, text, role, false)
