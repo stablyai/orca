@@ -123,8 +123,14 @@ export function ProjectsDirectorySetting({
         <Button
           variant="outline"
           size="sm"
-          onPointerDown={() => {
-            skipNextBlurCommitRef.current = true
+          onPointerDown={(e) => {
+            // Why: only a primary press leads to a click that runs Browse; other buttons must still save on blur.
+            if (e.button === 0) {
+              skipNextBlurCommitRef.current = true
+            }
+          }}
+          onPointerCancel={() => {
+            skipNextBlurCommitRef.current = false
           }}
           onClick={() => void handleBrowse()}
           className="shrink-0"
