@@ -21,6 +21,7 @@ import {
   isSignedOutContinueBlockedOnHost,
   onwardAdapterMethods
 } from './automatic-switch-onward'
+import { followAgyHostMove } from './automatic-antigravity-follow'
 import { prepareAgyOnwardCut } from './automatic-switch-onward-cuts'
 import {
   rememberTerminalOnward,
@@ -580,6 +581,19 @@ describe('automatic-switch-onward invariants', () => {
       stop: false
     })
 
+    expect(
+      isSignedOutContinueBlockedOnHost(
+        { ...settings, automaticAccountSwitching: true },
+        'antigravity',
+        ANTIGRAVITY_AUTH_ACCOUNT_IDS.geminiApiKey,
+        0,
+        NOW,
+        'acct-2',
+        cutId,
+        'quota'
+      )
+    ).toBe(false)
+
     // Null selection stays blocked for non-auth causes; rollback aborts if handledCuts changed concurrently.
     expect(
       isSignedOutContinueBlockedOnHost(
@@ -620,4 +634,31 @@ describe('automatic-switch-onward invariants', () => {
       )
     ).toBeNull()
   })
+})
+
+it('joins only fresh concurrent departures and refuses a previously visited target', () => {
+  const settings = {
+    ...getDefaultSettings('/tmp'),
+    automaticAccountSwitching: true,
+    automaticAccountSwitchFloors: { antigravity: 100 }
+  }
+  let target = 'B'
+  const follow = followAgyHostMove(
+    {
+      settings: () => settings,
+      isAgyHost: () => true,
+      requireStore: () => ({
+        getSettings: () => settings,
+        updateSettings: (patch) => Object.assign(settings, patch)
+      })
+    },
+    () => target
+  )
+  expect(follow('root', 'A', 99, false, true)).toBe(false)
+  expect(follow('root', 'A', 101, true, true)).toBe(false)
+  expect(follow('root', 'A', 101, false, true)).toBe(true)
+  target = 'C'
+  expect(follow('root', 'B', 102, true, true)).toBe(true)
+  target = 'A'
+  expect(follow('root', 'C', 103, true, true)).toBe(false)
 })

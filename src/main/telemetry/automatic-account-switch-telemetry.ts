@@ -233,7 +233,7 @@ type PendingContinuation = {
 }
 
 export function continuedReleaseResult(
-  keepCut: { signedOut?: { cause?: string } } | null | undefined
+  keepCut: { signedOut?: unknown } | null | undefined
 ): AutomaticAccountSwitchContinuedResult {
   if (!keepCut) {
     return 'not_continued'
@@ -241,7 +241,10 @@ export function continuedReleaseResult(
   if (!keepCut.signedOut) {
     return 'limit_again'
   }
-  const cause = keepCut.signedOut.cause ?? 'signed-out'
+  const cause =
+    typeof keepCut.signedOut === 'object' && 'cause' in keepCut.signedOut
+      ? (keepCut.signedOut.cause ?? 'signed-out')
+      : 'signed-out'
   return cause === 'signed-out'
     ? 'signed_out_onward'
     : cause === 'quota'

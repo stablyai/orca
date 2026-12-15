@@ -148,6 +148,7 @@ export function isSignedOutContinueBlockedOnHost(
       cutId
     )
     const manual =
+      (provider === 'antigravity' && selectedId.startsWith('auth:')) ||
       settings.automaticAccountSwitching !== true ||
       automaticAccountSwitchAfter(settings, provider) > signedOutAt
     return root.visited.has(selectedId) || (!manual && (!root.present || root.stopped))

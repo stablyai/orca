@@ -122,6 +122,14 @@ export type AutomaticSwitchAdapter = {
   /** Display only: true when another saved account could take a limited chat over. */
   hasOtherAccount?: () => boolean
   holdsAcquire?: boolean
+  /** Join a concurrent host move without starting another selection. */
+  followHostMove?: (
+    cutId: string,
+    source: string,
+    at: number,
+    onward: boolean,
+    commit: boolean
+  ) => boolean
   /** Returns the currently selected host account id when `cutId` is eligible for an onward hop. */
   onwardAccount?: (
     cutId: string,
