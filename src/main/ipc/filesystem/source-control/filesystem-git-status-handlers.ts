@@ -144,8 +144,7 @@ export async function registerFilesystemGitStatusHandlers(
           store,
           args.worktreePath,
           false,
-          (worktreePath, options) => {
-            const repo = getLocalRepoForRegisteredWorktree(store, args.worktreePath, worktreePath)
+          (worktreePath, options, repo) => {
             if (repo && isFolderRepo(repo)) {
               throw new Error('Git status is unavailable for folder projects')
             }
