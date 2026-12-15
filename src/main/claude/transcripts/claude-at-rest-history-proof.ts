@@ -1,14 +1,11 @@
-import type { StructuredAgentSessionGoneRun as Run } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
+import type { StructuredAgentSessionExternalHistoryAdvanceInput as Advance } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
 import type { AtRestHistoryFileProof as Proof } from '../../native-chat/agent-session-wire/host/structured-agent-session-at-rest-history-source'
 import { claudeTranscriptItemKeys } from './claude-transcript-item-reader'
 import { readClaudeTranscriptTail, type ClaudeTranscriptTail } from './claude-transcript-tail'
 import { isClaudeTranscriptFinalReply } from './claude-transcript-turn-end'
 
-export async function proveClaudeExternalHistoryAdvance(input: {
-  journal: Run['journal']
-  committedAt: number
+type ProofInput = Advance & {
   signal: AbortSignal
-  assertCurrent?: Run['assertCurrent']
   providerSessionId: string
   leafUuid: string
   proof: Proof
@@ -18,7 +15,8 @@ export async function proveClaudeExternalHistoryAdvance(input: {
   validateTail: (tail: ClaudeTranscriptTail) => boolean
   current: () => Promise<boolean>
   save: (clean: boolean) => void
-}): Promise<boolean> {
+}
+export async function proveClaudeExternalHistoryAdvance(input: ProofInput): Promise<boolean> {
   const { signal, committedAt, proof, previous, save } = input
   if ((previous && proof.size <= previous.size) || proof.mtimeMs <= committedAt) {
     save(proof.mtimeMs <= committedAt)
@@ -54,9 +52,6 @@ export async function proveClaudeExternalHistoryAdvance(input: {
   const rows = keys.length > 0 ? await input.journal.reads.historyItems(keys, { signal }) : []
   check()
   const seen = new Set(rows.filter((e) => e.item !== null || e.removed).map((e) => e.key))
-  if (groups.some((g) => g.every((k) => !seen.has(k)))) {
-    return input.current()
-  }
-  save(true)
-  return false
+  const unseen = groups.some((g) => g.every((k) => !seen.has(k)))
+  return unseen ? input.current() : (save(true), false)
 }

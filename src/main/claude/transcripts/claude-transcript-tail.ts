@@ -1,3 +1,4 @@
+import { isClaudeTranscriptRootPrompt } from './claude-transcript-root-prompt'
 import { createClaudeReusedMessageIdObserver } from './claude-reused-message-ids'
 import { isClaudeConversationEntry } from './claude-conversation-fork-boundary'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
@@ -65,11 +66,19 @@ export async function readClaudeTranscriptTail(input: {
         const tail = mainChain(newestFirst.toReversed(), input.leafUuid)
         if (strictSuffix) {
           const ids = createClaudeReusedMessageIdObserver()
-          ids.observe(row)
-          for (const entry of tail.rows) {
-            ids.observe(entry)
-            if (ids.has(String(claudeRecord(entry.message)?.id))) {
-              delete entry.apiBlockIndex
+          const firstTurn = new Map<string, number>()
+          let turn = 0
+          for (const entry of [row, ...tail.rows]) {
+            if (isClaudeTranscriptRootPrompt(entry)) {
+              turn++
+            }
+            const id = entry.type === 'assistant' && claudeRecord(entry.message)?.id
+            if (typeof id === 'string' && id) {
+              ids.observe(entry)
+              firstTurn.set(id, firstTurn.get(id) ?? turn)
+              if (ids.has(id) || firstTurn.get(id) !== turn) {
+                delete entry.apiBlockIndex
+              }
             }
           }
         }
