@@ -50,6 +50,9 @@ import {
   peekCodexPaneAccount,
   warmCodexPaneAccounts
 } from '../../../codex/configuration/homes/codex-pane-account-registry'
+import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
+import type { TerminalUsageLimit } from '../../terminal/recovery/terminal-usage-limit'
+import { subscribeTerminalLimitAvailability } from '../../terminal/recovery/terminal-waiting-queue'
 import {
   createAutomaticSwitchStateKey,
   createHostAutomaticSwitchAdapters
@@ -61,6 +64,10 @@ type CreateSupport = OrcaRuntimeWithGetStructuredAgentSessionCreateSupport
 
 export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTuiIdleVisibleReadProbe {
   abstract readonly agentTransitions: Pick<AgentTransitionDetector, 'subscribe' | 'phaseOf'>
+  protected abstract readonly terminalUsageLimit: Pick<
+    TerminalUsageLimit,
+    'notePtyExited' | 'notifyAvailabilityChanged' | 'registerDisposer'
+  >
   private cachedAutomaticSwitch?: ReturnType<
     RuntimeStructuredAgentHost['buildAutomaticSwitchRuntime']
   >
@@ -138,6 +145,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
 
   protected override retirePtyAgentLaunchAuthority(ptyId: string, confirmedExit?: boolean): void {
     this.cachedAutomaticSwitch?.paneMover.notePtyExited(ptyId)
+    this.terminalUsageLimit.notePtyExited(ptyId)
     super.retirePtyAgentLaunchAuthority(ptyId, confirmedExit)
   }
 
@@ -166,11 +174,12 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       restartRefusalBeforeStop: (pty) => this.restartRefusalBeforeStop(pty),
       restartAgentPaneInPlace: (...args) => this.restartAgentPaneInPlace(...args)
     })
-    this.requireStore().onSettingsChanged?.((updates) => {
-      if ('automaticAccountSwitching' in updates && updates.automaticAccountSwitching !== true) {
-        paneMover.clearHolderSnapshots()
-      }
-    })
+    subscribeTerminalLimitAvailability(
+      this.requireStore(),
+      AGY_HOST_SELECTION,
+      this.terminalUsageLimit,
+      paneMover
+    )
     const adapters = createHostAutomaticSwitchAdapters({
       settings,
       isAgyHost: () => agyHost,
