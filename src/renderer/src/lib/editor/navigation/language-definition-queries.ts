@@ -129,7 +129,11 @@ export const CSHARP_DEFINITIONS = `
 
 export const RUBY_DEFINITIONS = `
   (method name: (identifier) @name)
+  (method name: (operator) @name)
+  (method name: (setter) @name)
   (singleton_method name: (identifier) @name)
+  (singleton_method name: (operator) @name)
+  (singleton_method name: (setter) @name)
   (class name: (constant) @name)
   (class name: (scope_resolution name: (constant) @name))
   (module name: (constant) @name)
