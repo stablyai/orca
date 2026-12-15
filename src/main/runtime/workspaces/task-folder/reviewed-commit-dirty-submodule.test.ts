@@ -43,6 +43,9 @@ async function memberWithSubmodule(): Promise<{ root: string; lib: string }> {
   git(lib, 'init', '-q', '-b', 'main')
   git(lib, 'commit', '--allow-empty', '-qm', 'lib')
   git(root, 'init', '-q', '-b', 'main')
+  // Orca's own commit runs without the fixture's -c identity; CI runners have none globally.
+  git(root, 'config', 'user.name', 'Test')
+  git(root, 'config', 'user.email', 'test@example.invalid')
   await fs.writeFile(path.join(root, 'app.ts'), 'one\n')
   git(root, 'add', 'app.ts')
   git(root, 'submodule', 'add', '-q', lib, 'lib')
