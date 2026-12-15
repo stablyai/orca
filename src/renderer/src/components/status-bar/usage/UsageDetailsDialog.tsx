@@ -18,6 +18,7 @@ import {
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
 import { isUsageDialogTarget } from './ProviderDetailsMenu'
+import { isUsageOptionsMenuTarget } from './UsageOptionsMenu'
 import type { OwnerUsageRateLimits } from './use-owner-usage-rate-limits'
 import type { UsageMachineView } from './use-usage-host-options'
 import { canOfferReset } from './usage-row-actions'
@@ -382,9 +383,10 @@ export function UsageDetailsDialogFrame({
       onCloseAutoFocus={onCloseAutoFocus}
       onInteractOutside={(event) => {
         if (
-          isUsageDialogTarget(event.target) &&
-          event.target instanceof Element &&
-          !event.target.classList.contains('group/usage-details')
+          isUsageOptionsMenuTarget(event.target) ||
+          (isUsageDialogTarget(event.target) &&
+            event.target instanceof Element &&
+            !event.target.classList.contains('group/usage-details'))
         ) {
           event.preventDefault()
         }

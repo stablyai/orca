@@ -8,6 +8,7 @@ import {
   findLinkForPane,
   linksOf,
   readLinks,
+  removeLink,
   sameConversation,
   writeLink,
   type ExternalConversationLinkStore,
@@ -21,6 +22,8 @@ export function writeLinkFact(
   store: ExternalConversationLinkStore,
   key: ConversationKey,
   fact:
+    | Pick<ExternalConversationLink, 'agent' | 'agentSwitchFence' | 'pendingAgentSwitch'>
+    | Pick<ExternalConversationLink, 'pendingAgentSwitch'>
     | Pick<ExternalConversationLink, 'place'>
     | Pick<ExternalConversationLink, 'lastTurn'>
     | Pick<ExternalConversationLink, 'adoptedTurn'>
@@ -33,13 +36,23 @@ export function writeLinkFact(
   const next = linked && { ...linked.link, ...fact }
   if (
     !next ||
-    (next.place === linked.link.place &&
+    (next.agent === linked.link.agent &&
+      next.agentSwitchFence === linked.link.agentSwitchFence &&
+      next.pendingAgentSwitch?.agent === linked.link.pendingAgentSwitch?.agent &&
+      next.pendingAgentSwitch?.baseFence === linked.link.pendingAgentSwitch?.baseFence &&
+      next.place === linked.link.place &&
       next.lastTurn === linked.link.lastTurn &&
       next.adoptedTurn === linked.link.adoptedTurn &&
       next.muted === linked.link.muted &&
       next.leaveLine === linked.link.leaveLine)
   ) {
     return false
+  }
+  if (next.agentSwitchFence === undefined) {
+    delete next.agentSwitchFence
+  }
+  if (next.pendingAgentSwitch === undefined) {
+    delete next.pendingAgentSwitch
   }
   if (next.adoptedTurn === undefined) {
     delete next.adoptedTurn
@@ -108,10 +121,12 @@ export function writeChatLink(
   text?: string
 ): LinkedConversation | null {
   const { worktreeId, sessionId } = chat
-  const existing = findLink(store, key)
-  if (existing?.link.sessionId === sessionId && existing.workspace.worktreeId === worktreeId) {
+  const found = findLink(store, key)
+  if (found?.link.sessionId === sessionId && found.workspace.worktreeId === worktreeId) {
     return null
   }
+  const movedBot = Boolean(found?.link.bot && chat.bot && found.link.bot.botId !== chat.bot.botId)
+  const existing = movedBot ? null : found
   const title =
     existing?.link.title ?? (text === undefined ? '' : externalConversationTitle(key.source, text))
   // Sends follow the first link found, and events and replies name a chat's conversation by its pane.
@@ -144,6 +159,9 @@ export function writeChatLink(
   }
   if (!chat.bot && (existing || findLinkForPane(store, link.paneKey) !== null)) {
     throw new Error('external_conversation_already_linked')
+  }
+  if (movedBot) {
+    removeLink(store, key)
   }
   writeLink(store, workspace, link)
   return { workspace, link }

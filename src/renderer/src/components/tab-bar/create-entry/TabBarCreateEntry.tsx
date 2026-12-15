@@ -1,3 +1,4 @@
+import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/class-names'
@@ -107,7 +108,8 @@ function TabBarCreateEntrySession({
   )
   const allowAbsolutePaths = useAppStore(allowAbsolutePathsSelector)
   // Deduplicate using the workspace filesystem; the client platform cannot establish path case sensitivity.
-  const worktreePath = useFileListWorktree(menuOpen ? worktreeId : null)?.path ?? null
+  const worktree = useFileListWorktree(menuOpen ? worktreeId : null)
+  const worktreePath = workspaceFileRoot(worktree)
   const localPlatform = getRendererAppPlatform() === 'win32' ? 'windows' : 'posix'
   const searchEngine = useAppStore(
     (state) => state.browserDefaultSearchEngine ?? DEFAULT_SEARCH_ENGINE
@@ -126,6 +128,8 @@ function TabBarCreateEntrySession({
     const entryOptions = dropFileEntriesCoveredByTabResults(
       getTabEntryOptions(query, fileList, 4, {
         allowAbsolutePaths,
+        taskMembers:
+          worktreePath === worktree?.taskFolderRoot ? worktree?.taskFolderMembers : undefined,
         localPlatform,
         searchEngine
       }),
@@ -145,6 +149,7 @@ function TabBarCreateEntrySession({
     query,
     searchEngine,
     tabResults,
+    worktree,
     worktreePath
   ])
   const historyRows = useOmniboxBrowserHistory({

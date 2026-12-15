@@ -131,12 +131,31 @@ async function readCodexStructuredInvocation(
 }
 
 /** The host compares this with the selection to move an idle chat to a newly picked account. */
-export function codexLaunchedAccountHome(launch: Pick<CodexStructuredLaunch, 'codexHome'>): {
+export function codexRunAccount(
+  launch: Pick<CodexStructuredLaunch, 'codexHome'>,
+  relay?: { readonly reattached: boolean; readonly rebuilt?: boolean }
+): {
   accountHome?: AgentSessionAccountHome
+  reattached?: true
 } {
+  const reattached = relay?.reattached === true || relay?.rebuilt === true
+  if (reattached) {
+    return { reattached: true }
+  }
   return launch.codexHome
     ? { accountHome: agentSessionAccountHome(CODEX_STRUCTURED_AGENT, launch.codexHome) }
     : {}
+}
+
+export function withLaunchModel(
+  resolved: CodexStructuredLaunch,
+  options: Readonly<Record<string, string>> | undefined
+): CodexStructuredLaunch {
+  if (options === undefined) {
+    return resolved
+  }
+  const { model: _savedNextModel, ...settings } = resolved
+  return { ...settings, ...(options.model ? { model: options.model } : {}) }
 }
 
 /** Derive resume identity from the durable record and the account from the selection. */
@@ -208,11 +227,11 @@ export function codexStructuredLaunchPart(
         : null
     // Codex saves a thread at its first turn; one that exchanged a turn lost its history, not nothing.
     // Turns written since this thread's creation fence ran on it, even before Codex echoed the send.
-    // Tool-free ephemeral threads are never saved to disk, so a cold retry always replaces them.
+    // Ephemeral read-only threads are never saved to disk, so a cold retry always replaces them.
     const supersedeIfUnsaved =
       resumeThreadId !== null &&
       head?.origin === 'created' &&
-      (basis.toolFree ||
+      (basis.readOnly !== null ||
         (await nothingExchangedOn(
           deps.savedSession,
           record.sessionId,
@@ -251,7 +270,7 @@ export function codexStructuredLaunchPart(
           : {}),
         ...(threadConfig ? { threadConfig } : {}),
         ...(basis.readOnly && threadConfig ? { readOnly: basis.readOnly } : {}),
-        ...(basis.toolFree ? { ephemeral: true as const } : {})
+        ...(basis.readOnly ? { ephemeral: true as const } : {})
       },
       env: withNativeChatVisualsEnv(
         withSessionMcpToolsEnv(

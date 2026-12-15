@@ -128,6 +128,12 @@ async function openOptions(): Promise<void> {
   await settle()
 }
 
+async function openSwitcher(): Promise<void> {
+  await settle()
+  document.querySelector<HTMLElement>('[data-usage-machine-trigger]')?.click()
+  await settle()
+}
+
 function optionsFixture(
   view: UsageDetailsView,
   store: Partial<AppState>,
@@ -150,6 +156,6 @@ const MACHINES_REMOTE: Partial<AppState> = { ...MACHINES_LOCAL, usageMachine: BU
 
 export const header = optionsFixture('ring', MACHINES_LOCAL)
 export const menuOpen = optionsFixture('ring', MACHINES_LOCAL, openOptions)
+export const switcherOpen = optionsFixture('ring', MACHINES_LOCAL, openSwitcher)
 export const remotePickedTrend = optionsFixture('trend', MACHINES_REMOTE)
 export const remotePickedPace = optionsFixture('pace', MACHINES_REMOTE)
-export const remotePickedMenu = optionsFixture('trend', MACHINES_REMOTE, openOptions)

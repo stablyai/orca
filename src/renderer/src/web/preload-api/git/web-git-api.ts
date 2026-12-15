@@ -145,11 +145,12 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
         commitId
       })
     },
-    upstreamStatus: async ({ worktreePath, pushTarget }) => {
+    upstreamStatus: async ({ worktreePath, pushTarget, divergedProbeMode }) => {
       const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
       return callRuntimeResult('git.upstreamStatus', {
         worktree: toRuntimeWorktreeSelector(worktree.id),
-        pushTarget
+        pushTarget,
+        ...(divergedProbeMode ? { divergedProbeMode } : {})
       })
     },
     fetch: ({ worktreePath, pushTarget }) =>

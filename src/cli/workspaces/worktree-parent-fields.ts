@@ -5,6 +5,7 @@ import type {
   CrossStoreParentRef
 } from '../../shared/worktree/lineage-types'
 import type { WorkspaceBotOwner } from '../../shared/worktree/types'
+import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import {
   assertFolderParentSetSupported,
   supportsCrossStoreLineage
@@ -16,7 +17,7 @@ import { resolveWorktreeCreateCwdContext } from '../workspace-selection/workspac
 import { mayNameFolderWorkspace } from '../workspace-selection/folder-workspace-selector'
 import { parentCwdNextSteps, withWorktreeSelectorRecovery } from './worktree-selector-recovery'
 import { getOptionalParentSelector } from '../workspace-selection/caller-folder-workspace'
-import type { CreateParentSelector } from './worktree-create-parent-selector'
+import { getEnvParentWorkspace, type CreateParentSelector } from './worktree-create-parent-selector'
 import {
   resolveCrossEnvironmentParent,
   resolveParentEnvironment
@@ -67,17 +68,21 @@ export async function resolveCreateParentFields(
     noParent
   }
   if (client.isRemote) {
+    const callerAgentSessionId = readInjectedAgentSessionId()
     const inferParent =
       !explicitParent.parentWorktree && !explicitParent.parentWorkspace && !noParent
+    const caller = {
+      envParentWorkspace: inferParent ? inferredParent : getEnvParentWorkspace(),
+      callerTerminalHandle: args.callerTerminalHandle,
+      ...(callerAgentSessionId ? { callerAgentSessionId } : {})
+    }
     return {
       ...targetParent,
       ...(inferParent
-        ? await inferCallerCrossStoreParent(
-            client,
-            { envParentWorkspace: inferredParent, callerTerminalHandle: args.callerTerminalHandle },
-            args.cwd
-          )
-        : {})
+        ? await inferCallerCrossStoreParent(client, caller, args.cwd)
+        : noParent
+          ? await resolveRemoteNoParentBotOwner(client, caller)
+          : {})
     }
   }
   return {
@@ -90,12 +95,18 @@ export async function resolveCreateParentFields(
   }
 }
 
+type RemoteCallerContext = {
+  envParentWorkspace?: string
+  callerTerminalHandle?: string
+  callerAgentSessionId?: string
+}
+
 /** No parent flag against a server: this machine's Orca resolves the caller's env, terminal and cwd
  * context exactly as its same-machine create would. Short of a valid parent it creates unnested with
  * one note, and noParent keeps the server's own create-time inference from nesting it anyway. */
 async function inferCallerCrossStoreParent(
   client: RuntimeClient,
-  context: { envParentWorkspace: string | undefined; callerTerminalHandle: string | undefined },
+  context: RemoteCallerContext,
   cwd: string
 ): Promise<Record<string, unknown>> {
   // Optional nesting must not hold up the server create behind a stalled Orca on this machine.
@@ -114,7 +125,12 @@ async function inferCallerCrossStoreParent(
       return {}
     }
   )
-  if (!context.envParentWorkspace && !context.callerTerminalHandle && !cwdContext.parentWorktree) {
+  if (
+    !context.envParentWorkspace &&
+    !context.callerTerminalHandle &&
+    !context.callerAgentSessionId &&
+    !cwdContext.parentWorktree
+  ) {
     return {}
   }
   const notNested = (reason: string): Record<string, unknown> => {
@@ -160,6 +176,31 @@ async function inferCallerCrossStoreParent(
   } catch (error) {
     return notNested(error instanceof Error ? error.message : String(error))
   }
+}
+
+/** Remote `--no-parent`: carry durable `botOwner` with `placement: 'top-level'` when an agent runs it. */
+async function resolveRemoteNoParentBotOwner(
+  client: RuntimeClient,
+  ctx: RemoteCallerContext
+): Promise<Record<string, unknown>> {
+  if (!ctx.envParentWorkspace && !ctx.callerTerminalHandle && !ctx.callerAgentSessionId) {
+    return {}
+  }
+  const ms = CALLER_PARENT_INFERENCE_BUDGET_MS
+  const local = new RuntimeClient(client.userDataPath, ms, null, null)
+  const r = await local
+    .call<{ botOwner?: WorkspaceBotOwner } | { reason: string }>(
+      'worktree.resolveCallerParent',
+      ctx,
+      { timeoutMs: ms }
+    )
+    .then(
+      (res) => res.result,
+      () => null
+    )
+  return r && !('reason' in r) && r.botOwner
+    ? { botOwner: { ...r.botOwner, placement: 'top-level' as const } }
+    : {}
 }
 
 /** `worktree set`'s parent; one in another environment is sent as a verified cross-store ref. */

@@ -1,10 +1,12 @@
 import { Buffer } from 'node:buffer'
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
+import { availableParallelism } from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import { transform } from 'oxc-transform-react'
+import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
+import { transformSync } from 'oxc-transform-react'
 import {
   diffCounts,
   formatCountBaseline,
@@ -46,7 +48,8 @@ const COMPILER_OPTIONS = {
   reactCompiler: { target: '19', reportDiagnostics: true },
   sourcemap: false
 }
-const IN_FLIGHT = 32
+const WORKER_MIN_FILES = 256
+const MAX_WORKERS = 12
 const BAILOUT_HEADER = [
   '# React Compiler diagnostics (functions it skips) per renderer file. Generated; never hand-edit.',
   `# Lower after a fix: ${COMMAND} --prune. Regenerate (compiler bump, reviewed exception): --update`
@@ -130,19 +133,28 @@ export function findStaleUncompiledFiles(uncompiled, exists) {
   return [...uncompiled].filter((rel) => !rel.startsWith(`${SCAN_ROOT}/`) || !exists(rel))
 }
 
+const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const frontierRegex = (names) => new RegExp(`\\b(?:${[...names].map(escapeRegex).join('|')})\\b`)
+
 /** Virtualizer hooks plus every hook that returns one, followed through wrappers of wrappers. */
 function collectVirtualizerHooks(sources) {
   const hooks = new Map(VIRTUALIZER_HOOKS)
-  for (let grew = true; grew;) {
-    grew = false
+  let frontier = new Set(hooks.keys())
+  while (frontier.size > 0) {
+    const pattern = frontierRegex(frontier)
+    const next = new Set()
     for (const [rel, text] of sources) {
+      if (!pattern.test(text)) {
+        continue
+      }
       for (const { name, shape } of findVirtualizerWrappers(rel, text, hooks)) {
         if (!hooks.has(name)) {
           hooks.set(name, shape)
-          grew = true
+          next.add(name)
         }
       }
     }
+    frontier = next
   }
   return hooks
 }
@@ -150,16 +162,22 @@ function collectVirtualizerHooks(sources) {
 /** Live module-state readers plus every plain function that calls one, followed through wrappers. */
 function collectLiveReaders(sources) {
   const readers = new Set(LIVE_MODULE_READERS)
-  for (let grew = true; grew;) {
-    grew = false
+  let frontier = new Set(readers)
+  while (frontier.size > 0) {
+    const pattern = frontierRegex(frontier)
+    const next = new Set()
     for (const [rel, text] of sources) {
+      if (!pattern.test(text)) {
+        continue
+      }
       for (const name of findLiveReadWrappers(rel, text, readers)) {
         if (!readers.has(name)) {
           readers.add(name)
-          grew = true
+          next.add(name)
         }
       }
     }
+    frontier = next
   }
   return readers
 }
@@ -169,8 +187,8 @@ function sourceLineOf(text, snippet) {
   return index === -1 ? '?' : index + 1
 }
 
-async function scanFile(rel, text, result) {
-  const output = await transform(rel, text, COMPILER_OPTIONS)
+function scanFile(rel, text, result) {
+  const output = transformSync(rel, text, COMPILER_OPTIONS)
   if (output.fatal) {
     addTo(result.diagnostics, rel, { line: 0, message: output.errors[0]?.message ?? 'fatal' })
     return
@@ -223,11 +241,56 @@ async function scanFile(rel, text, result) {
   }
 }
 
+function scanSlice(slice, state) {
+  const part = {
+    compiled: 0,
+    diagnostics: new Map(),
+    hazards: new Map(),
+    uncompiled: state.uncompiled,
+    virtualizerHooks: state.virtualizerHooks,
+    liveReaders: state.liveReaders
+  }
+  for (const [rel, text] of slice) {
+    scanFile(rel, text, part)
+  }
+  return { compiled: part.compiled, diagnostics: part.diagnostics, hazards: part.hazards }
+}
+
+function mergeScanPart(target, part) {
+  target.compiled += part.compiled
+  for (const [key, values] of part.diagnostics) {
+    for (const value of values) {
+      addTo(target.diagnostics, key, value)
+    }
+  }
+  for (const [key, values] of part.hazards) {
+    for (const value of values) {
+      addTo(target.hazards, key, value)
+    }
+  }
+}
+
+function runWorkerSlice(slice, shared) {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL(import.meta.url), {
+      execArgv: [],
+      workerData: { reactCompilerCompatWorker: true, slice, ...shared }
+    })
+    worker.once('message', resolve)
+    worker.once('error', reject)
+    worker.once('exit', (code) => {
+      if (code !== 0) {
+        reject(new Error(`react-compiler-compat worker exited with code ${code}`))
+      }
+    })
+  })
+}
+
 export async function scanRenderer(root = process.cwd()) {
   const sources = [...readTrackedSources(root, [SCAN_ROOT], isScannedPath)]
   const uncompiled = readUncompiledFiles(root)
   const result = {
-    files: 0,
+    files: sources.length,
     compiled: 0,
     diagnostics: new Map(),
     hazards: new Map(),
@@ -236,16 +299,27 @@ export async function scanRenderer(root = process.cwd()) {
     virtualizerHooks: collectVirtualizerHooks(sources),
     liveReaders: collectLiveReaders(sources)
   }
-  const pending = [...sources]
-  result.files = pending.length
-  await Promise.all(
-    Array.from({ length: IN_FLIGHT }, async () => {
-      while (pending.length > 0) {
-        const [rel, text] = pending.shift()
-        await scanFile(rel, text, result)
-      }
-    })
-  )
+  const workerCount =
+    sources.length >= WORKER_MIN_FILES
+      ? Math.min(MAX_WORKERS, Math.max(1, availableParallelism()))
+      : 1
+  if (workerCount <= 1) {
+    mergeScanPart(result, scanSlice(sources, result))
+    return result
+  }
+  const buckets = Array.from({ length: workerCount }, () => [])
+  for (let i = 0; i < sources.length; i += 1) {
+    buckets[i % workerCount].push(sources[i])
+  }
+  const shared = {
+    uncompiled,
+    virtualizerHooks: result.virtualizerHooks,
+    liveReaders: result.liveReaders
+  }
+  const parts = await Promise.all(buckets.map((slice) => runWorkerSlice(slice, shared)))
+  for (const part of parts) {
+    mergeScanPart(result, part)
+  }
   return result
 }
 
@@ -382,6 +456,9 @@ export async function main(root = process.cwd(), arg = undefined) {
   return 0
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (!isMainThread && workerData?.reactCompilerCompatWorker) {
+  const { slice, uncompiled, virtualizerHooks, liveReaders } = workerData
+  parentPort.postMessage(scanSlice(slice, { uncompiled, virtualizerHooks, liveReaders }))
+} else if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   process.exit(await main(process.cwd(), process.argv[2]))
 }

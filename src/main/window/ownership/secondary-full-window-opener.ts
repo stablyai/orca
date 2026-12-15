@@ -11,7 +11,10 @@ import {
   type BotWindowClaim,
   type WindowClaim
 } from '../../../shared/window-ownership/window-claims'
-import type { WindowBoundsRect } from '../../../shared/window-ownership/window-ownership-contracts'
+import type {
+  WindowBoundsRect,
+  WindowDropPoint
+} from '../../../shared/window-ownership/window-ownership-contracts'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import { translateMain } from '../../i18n/main-i18n'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -30,10 +33,12 @@ import {
   resolveInitialSecondaryWindowChromeUI
 } from './secondary-window-initial-bounds'
 import { seedMovedBotsFoldState } from './bot-fold-carryover-sync'
+import { installSecondaryWindowQuitCloseLifecycle } from './secondary-window-quit-close'
 
 export function seedAndResolveNewSecondaryWindowBounds(params: {
   readonly kind: SecondaryAppWindowKind
   readonly windowKey: string
+  readonly dropPoint?: WindowDropPoint
   readonly requestedBounds?: WindowBoundsRect | null
   readonly nativeSettings: NativeSettingsProjection | null
   readonly claims?: readonly WindowClaim[]
@@ -65,7 +70,17 @@ export function seedAndResolveNewSecondaryWindowBounds(params: {
     requestedBounds,
     sourceBounds,
     minimum: minimumSizeForAppWindowKind(kind),
-    workArea: resolveDisplayWorkAreaForBounds(sourceBounds)
+    dropPoint: params.dropPoint,
+    workArea: resolveDisplayWorkAreaForBounds(
+      params.dropPoint
+        ? {
+            x: Math.round(params.dropPoint.x),
+            y: Math.round(params.dropPoint.y),
+            width: 1,
+            height: 1
+          }
+        : sourceBounds
+    )
   })
   const initialWidth = resolvedBounds?.width ?? DEFAULT_SECONDARY_WINDOW_SIZE[kind].width
   const mainEditorZoom = clampEditorFontZoomLevel(nativeSettings?.getUI().editorFontZoomLevel ?? 0)
@@ -106,10 +121,12 @@ export function createSecondaryFullWindowOpener(deps: {
   readonly runtime: OrcaRuntimeService
   readonly nativeSettings: NativeSettingsProjection | null
   readonly isQuitting: () => boolean
+  readonly onQuitAborted?: () => void
   readonly bypassCloseKeys: Set<string>
   readonly getKeybindings?: () => KeybindingOverrides | undefined
 }) {
-  const { runtime, nativeSettings, isQuitting, bypassCloseKeys, getKeybindings } = deps
+  const { runtime, nativeSettings, isQuitting, onQuitAborted, bypassCloseKeys, getKeybindings } =
+    deps
   const wiredCloseWindows = new WeakSet<BrowserWindow>()
   const closingInFlight = new Set<string>()
 
@@ -118,8 +135,17 @@ export function createSecondaryFullWindowOpener(deps: {
       return
     }
     wiredCloseWindows.add(window)
+    const quitClose = installSecondaryWindowQuitCloseLifecycle({
+      window,
+      isQuitting,
+      onQuitAborted
+    })
     window.on('close', (event) => {
-      if (bypassCloseKeys.has(windowKey) || isQuitting()) {
+      if (bypassCloseKeys.has(windowKey)) {
+        return
+      }
+      if (isQuitting()) {
+        quitClose.handleQuitClose(event)
         return
       }
       // Prevent default so quiesce can flush drafts and confirm transfer before destroying the window (§6.1).

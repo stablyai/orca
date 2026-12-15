@@ -95,10 +95,16 @@ function inRun(state: BotLookState, sessionId: string): LookAroundRun | undefine
   return state.runs.find((run) => run.sessionId === sessionId)
 }
 
-/** The newest look, stopped by its usage limit: continuing its session (at the reset, or by the
- *  owner) finishes that look, so it may still suggest. An older one would replace a newer list. */
-export function continuable(state: BotLookState, run: LookAroundRun): boolean {
-  return run.endedAt !== undefined && run.usageLimited !== undefined && state.runs.at(-1) === run
+/** The newest saved look stopped by its usage limit: continuing its session finishes that look,
+ *  so it may still suggest. Ephemeral looks have no saved provider thread to resume. */
+export function continuable(state: BotLookState, run?: LookAroundRun): run is LookAroundRun {
+  return Boolean(
+    run &&
+    run.endedAt !== undefined &&
+    run.usageLimited &&
+    !run.ephemeral &&
+    state.runs.at(-1) === run
+  )
 }
 
 /** Open suggestions past their age become replaced; resolved ones past the dismiss window go. */
@@ -119,7 +125,7 @@ export function expired(state: BotLookState, now: number): BotLookState {
 }
 
 export function beginRun(state: BotLookState, sessionId: string, now: number): BotLookState {
-  return withBackgroundRun(state, sessionId, now, MAX_RUNS)
+  return withBackgroundRun(state, sessionId, now, MAX_RUNS, true)
 }
 
 /** A finished look replaces the open list with what it suggested; a failed one only adds. */

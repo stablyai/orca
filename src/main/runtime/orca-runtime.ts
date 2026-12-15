@@ -59,7 +59,7 @@ import {
   notifyAgentQuestionLazy,
   startRestoredWorkerMailLazy
 } from './orchestration/restored-worker-mail-startup'
-import type { scrubBotToolSecrets } from './rpc/methods/bots-tools'
+import type { Bot, BotAgent } from '../../shared/bot-types'
 import type { PeerServerAnswerStatus } from './orchestration/federation/peer-mail/peer-mail-relay'
 import { LazyPeerMailRelay } from './orchestration/federation/peer-mail/lazy-peer-mail-relay'
 import { runtimeBotChatTreeIndex } from '../bots/bot-chat-tree-host'
@@ -96,9 +96,9 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
   }
 
   /** Moves a bot's saved tool values out of its folder and Claude's config before its CLI runs. */
-  protected override async scrubBotToolSecrets(bot: Parameters<typeof scrubBotToolSecrets>[1]) {
+  protected override async scrubBotToolSecrets(bot: Bot, agent?: BotAgent) {
     const { scrubBotToolSecrets: scrub } = await import('./rpc/methods/bots-tools')
-    return scrub(this, bot)
+    return scrub(this, bot, agent)
   }
 
   // Lazy: the database can open, and arm relays, while the runtime is still constructing.
