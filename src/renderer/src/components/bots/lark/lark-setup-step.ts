@@ -7,31 +7,48 @@ import {
   type LarkRegion
 } from '../../../../../shared/connector-bot-lark-contract'
 
+export type LarkAppAlreadyLinkedError = {
+  code: typeof LARK_SETUP_ERR.appAlreadyLinked
+  where: 'local' | 'unknown' | { host: string }
+}
+
+export type LarkSetupError = string | LarkAppAlreadyLinkedError
+
 export type LarkSetupStep =
-  | { kind: 'region'; region: LarkRegion; error: string | null }
+  | { kind: 'region'; region: LarkRegion; error: LarkSetupError | null }
   | {
       kind: 'qr'
       region: LarkRegion
       session: ConnectorLarkQrStartResult
       expired: boolean
-      error: string | null
+      error: LarkSetupError | null
     }
-  | { kind: 'connected'; region: LarkRegion; app: ConnectorLarkAppStatus; error: string | null }
-  | { kind: 'pending-admin'; region: LarkRegion; app: ConnectorLarkAppStatus; error: string | null }
+  | {
+      kind: 'connected'
+      region: LarkRegion
+      app: ConnectorLarkAppStatus
+      error: LarkSetupError | null
+    }
+  | {
+      kind: 'pending-admin'
+      region: LarkRegion
+      app: ConnectorLarkAppStatus
+      error: LarkSetupError | null
+    }
   | {
       kind: 'pending-enable'
       region: LarkRegion
       app: ConnectorLarkAppStatus
-      error: string | null
+      error: LarkSetupError | null
     }
-  | { kind: 'manual'; region: LarkRegion; error: string | null }
+  | { kind: 'manual'; region: LarkRegion; error: LarkSetupError | null }
   | {
       kind: 'manual-finish'
       region: LarkRegion
       app: ConnectorLarkAppStatus
       connectedAt: number
       pairingCode?: string
-      error: string | null
+      error: LarkSetupError | null
     }
 
 export type LarkSetupEvent =
@@ -54,13 +71,22 @@ export type LarkSetupEvent =
   | { type: 'open_region' }
   | { type: 'not_you' }
   | { type: 'reset' }
-  | { type: 'error'; error: string }
+  | { type: 'clear_error' }
+  | { type: 'error'; error: LarkSetupError }
 
 export const LARK_SETUP_ERR = {
   invalidCredentials: 'invalid_credentials',
   denied: 'denied',
+  appAlreadyLinked: 'app_already_linked',
   generic: 'generic'
 } as const
+
+export function isLarkAppAlreadyLinkedError(error: LarkSetupError | null): boolean {
+  return (
+    error === LARK_SETUP_ERR.appAlreadyLinked ||
+    (typeof error === 'object' && error !== null && error.code === LARK_SETUP_ERR.appAlreadyLinked)
+  )
+}
 
 // Lark international one-click creation is broken upstream (larksuite/cli#2873, #2949).
 export const LARK_INTERNATIONAL_QR_ENABLED = false
@@ -125,6 +151,8 @@ export function reduceLarkSetupStep(state: LarkSetupStep, event: LarkSetupEvent)
       return { kind: 'region', region: state.region, error: null }
     case 'reset':
       return INITIAL_LARK_SETUP_STEP
+    case 'clear_error':
+      return state.error === null ? state : { ...state, error: null }
     case 'error':
       return { ...state, error: event.error }
   }

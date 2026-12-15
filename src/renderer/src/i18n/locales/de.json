@@ -6310,7 +6310,6 @@
                 "c377a4f06a": "Suche",
                 "c392c749a6": "REST-API",
                 "bb227706a6": "REST",
-                "budget_scope_prefix": "Geltungsbereich des Kontingents",
                 "remainingOfLimitResetsIn": "{{remaining}} von {{limit}} übrig · Zurücksetzung in {{reset}}"
               }
             }
@@ -14408,8 +14407,6 @@
               "cards": {
                 "c90f2ef419": "Erneut prüfen",
                 "dd3529015d": "Verbindung mit {{value0}} trennen",
-                "8b2408a8e5": "Jira ist für diese Laufzeitumgebung verbunden. Erneut prüfen, wenn die Liste verbundener Sites veraltet erscheint.",
-                "8c20e76308": "Für jede verbundene Jira-Site speichert die aktive Laufzeitumgebung einen Token.",
                 "c24e56c532": "Testen",
                 "3e7c10d286": "Wird getestet…",
                 "a2c0015fb8": "Überprüft",
@@ -14417,16 +14414,11 @@
                 "60996beda6": "Jira-Site hinzufügen",
                 "7ca5ffffdb": "Issues aus Jira Cloud durchsuchen, erstellen und als Ausgangspunkt für die Arbeit verwenden.",
                 "a1093a06c7": "Der Jira-Zugriff wird geprüft, bevor Einrichtungsaktionen angezeigt werden.",
-                "cef18762a2": "Zugriff mit einem persönlichen API-Schlüssel aus den Linear-Einstellungen hinzufügen. Schlüssel mit Vollzugriff können alle Teams einsehen, auf die der Schlüsselinhaber Zugriff hat.",
-                "6224fe9d34": "Für jeden verbundenen Linear-Arbeitsbereich speichert die aktive Laufzeitumgebung einen Schlüssel. Schlüssel mit Vollzugriff können alle Teams abdecken, auf die der Schlüsselinhaber Zugriff hat; eingeschränkte Schlüssel können jederzeit ersetzt werden.",
                 "1a12e33fe5": "Linear-Zugriff hinzufügen",
                 "622c224082": "Zugriff auf Arbeitsbereich hinzufügen",
                 "eae4a9f16b": "Linear-Zugriff hinzufügen, um Issues zu durchsuchen und zu verknüpfen.",
                 "fe9231215b": "Der Linear-Zugriff wird geprüft, bevor Einrichtungsaktionen angezeigt werden.",
                 "disconnect_all": "Verbindung trennen",
-                "account_scope_prefix": "Kontogeltungsbereich",
-                "2d60ec7921": "Eine Jira Cloud-Site mit einem API-Token oder eine selbst gehostete Jira-Instanz mit einem persönlichen Zugriffstoken oder Benutzernamen und Passwort verbinden. Die Zugangsdaten werden an die ausgewählte entfernte Laufzeitumgebung gesendet und dort mit der von ihr unterstützten Verschlüsselung gespeichert.",
-                "977e360b71": "Eine Jira Cloud-Site mit einem API-Token oder eine selbst gehostete Jira-Instanz mit einem persönlichen Zugriffstoken oder Benutzernamen und Passwort verbinden. Die Zugangsdaten werden lokal gespeichert und verschlüsselt, sofern der lokale Laufzeitspeicher dies unterstützt.",
                 "statusConnected": "Verbunden",
                 "statusNotConnected": "Nicht verbunden",
                 "linearTokenName": "Linear-API-Token",
@@ -14775,10 +14767,8 @@
                   "installed": "Installiert",
                   "notInstalled": "Nicht installiert",
                   "recheck": "Erneut prüfen",
-                  "description": "Ermöglicht Agenten, Linear-Aufgaben zu lesen und zu bearbeiten. Die vollständige geführte Einrichtung (Verbindung + Skill + Sichtbarkeit) befindet sich unter Einstellungen → Aufgabenquellen.",
                   "copyFailed": "Der Befehl konnte nicht kopiert werden.",
                   "copyCommand": "Befehl kopieren",
-                  "installedDescription": "Agenten-Skill installiert. Zum Aktualisieren folgenden Befehl ausführen:",
                   "copiedCommand": "Befehl kopiert."
                 }
               },
@@ -18969,7 +18959,6 @@
                 "14e144f7a7": "GitLab-API-Kontingent",
                 "0a891e8935": "REST-API",
                 "953f7c6062": "Dieser GitLab-Host hat keine Header zum Ratenlimit zurückgegeben.",
-                "budget_scope_prefix": "Geltungsbereich des Kontingents",
                 "resetUnknown": "unbekannt",
                 "remainingOfLimit": "{{remaining}} von {{limit}} übrig, Zurücksetzung in {{reset}}"
               }
@@ -22108,13 +22097,7 @@
         "dismiss": "Verstanden"
       },
       "LinuxPackageInstallRecoveryCard": {
-        "e3de29c86a": "Paket anzeigen",
-        "55c86654b7": "Installationsbefehl kopieren",
-        "53e1559f99": "Manuelle Installation erforderlich",
-        "a7ac6ec78b": "Orca hat das Systempaket heruntergeladen. Orca beenden, bevor das Update über ein Terminal abgeschlossen wird.",
-        "82c6dbea00": "Den Befehl kopieren, Orca beenden und den Befehl in einem Systemterminal auf dem Computer ausführen, auf dem Orca installiert ist. Anschließend Orca erneut öffnen.",
         "53c4b8e148": "Kein verwendbarer Authentifizierungsagent hat auf die Installationsanfrage mit erhöhten Rechten geantwortet.",
-        "c732bcbf8f": "Paket wird geprüft…",
         "aa57fa4f80": "Befehl kopiert. Orca beenden, den Befehl in einem Systemterminal ausführen, um {{value0}} zu installieren, und anschließend Orca erneut öffnen.",
         "b7e7c5bc95": "Orca gleicht die heruntergeladene Datei beim Erstellen dieses Befehls mit den Release-Metadaten ab. Die Signatur des Systempakets selbst wird nicht geprüft, und Orca kann danach nicht mehr für die Datei bürgen."
       },
@@ -22918,7 +22901,6 @@
       "agentStep": {
         "worksInChat": "Funktioniert in der Chat-Oberfläche",
         "terminalAgents": "Als Terminal-Agenten verfügbar",
-        "chatAvailable": "Chat verfügbar",
         "agentsOpenIn": "Agenten starten in der",
         "terminalUi": "Terminal-Oberfläche",
         "noAgentsForChat": "<em>Keine Agenten in deinem PATH gefunden.</em> Die Chat-Oberfläche funktioniert mit {{agents}}. Installiere einen oder fahre fort und füge später einen Agenten hinzu.",
@@ -26679,7 +26661,6 @@
           "stopAgentInWorkspaceTitle": "Den Agenten in „{{name}}“ stoppen?",
           "stopRunningCommandTitle": "Laufenden Befehl stoppen?",
           "agentWorkStops": "Die aktuelle Arbeit wird gestoppt und nicht fortgesetzt.",
-          "sleepWorkspaceInstead": "Arbeitsbereich in Ruhezustand versetzen",
           "stopAgentSentence": "Agenten stoppen",
           "stopAndClose": "Stoppen und schließen"
         }
@@ -26718,13 +26699,11 @@
     "integrations": {
       "linear": {
         "disconnectFailed": "Linear konnte nicht getrennt werden.",
-        "updateHostToChange": "Aktualisiere Orca auf {{host}}, um den Linear-Zugriff von hier aus zu ändern.",
-        "hostUnreachable": "Linear-Zugriff konnte von {{host}} nicht gelesen werden. Stattdessen wird nichts von diesem Computer angezeigt."
+        "updateHostToChange": "Aktualisiere Orca auf {{host}}, um den Linear-Zugriff von hier aus zu ändern."
       },
       "jira": {
         "disconnectFailed": "Jira konnte nicht getrennt werden.",
-        "updateHostToChange": "Aktualisiere Orca auf {{host}}, um den Jira-Zugriff von hier aus zu ändern.",
-        "hostUnreachable": "Jira-Zugriff konnte von {{host}} nicht gelesen werden. Stattdessen wird nichts von diesem Computer angezeigt."
+        "updateHostToChange": "Aktualisiere Orca auf {{host}}, um den Jira-Zugriff von hier aus zu ändern."
       },
       "statusUnavailable": "Nicht verfügbar",
       "bitbucket": {
@@ -34018,7 +33997,7 @@
     },
     "discord": {
       "errors": {
-        "capacityReached": "Die Discord-Beta ist derzeit ausgelastet. Wir geben Bescheid, sobald wieder Plätze frei sind.",
+        "capacityReached": "Orca kann derzeit keinen weiteren Discord-Servern hinzugefügt werden. Versuche es später erneut.",
         "off": "Discord ist noch nicht verfügbar.",
         "notAllowed": "Discord ist für dieses Orca-Konto noch nicht aktiviert.",
         "notLinked": "Verknüpfe zuerst dein Discord-Konto und versuche es dann erneut.",
@@ -34319,7 +34298,10 @@
         "invalidCredentials": "Diese Zugangsdaten wurden von {{service}} nicht akzeptiert. Prüfe App ID, App Secret und Region.",
         "denied": "Anmeldung in {{service}} abgebrochen. Scanne erneut oder richte es manuell ein.",
         "qrDenied": "Anmeldung in {{service}} abgebrochen.",
-        "qrGeneric": "Verbindung zu {{service}} fehlgeschlagen."
+        "qrGeneric": "Verbindung zu {{service}} fehlgeschlagen.",
+        "appAlreadyLinkedHost": "Diese {{service}}-App ist bereits auf {{host}} verbunden. Trenne sie dort oder verwende eine separate App.",
+        "appAlreadyLinkedLocal": "Diese {{service}}-App ist bereits auf diesem Computer verbunden. Trenne sie zuerst oder verwende eine separate App.",
+        "appAlreadyLinked": "Diese {{service}}-App ist bereits auf einem anderen Computer verbunden. Trenne sie dort oder verwende eine separate App."
       },
       "whoCanAsk": {
         "searchIn": "Personen in {{org}} suchen",
@@ -34484,8 +34466,8 @@
       "action": "Zu {{agent}} wechseln"
     },
     "followUpsChangeNotice": {
-      "title": "Bots bearbeiten Folgenachrichten jetzt schneller",
-      "howItWorks": "So funktioniert’s"
+      "title": "Neu: Bots lesen Nachrichten früher",
+      "details": "Details"
     },
     "followUpsChangeDialog": {
       "title": "Nachrichten an einen beschäftigten Bot",

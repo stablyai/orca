@@ -1,4 +1,5 @@
-import { type BrowserWindow, ipcMain } from 'electron'
+import type { BrowserWindow } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { Store } from '../../persistence/loading-store/store'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { RepoHostTarget } from '../../../shared/repository/repo-host-identity'
@@ -15,7 +16,7 @@ import {
   normalizeGhAccountBinding,
   type GhAccountBinding
 } from '../../../shared/github/accounts/account-binding'
-import { normalizeRepoAgentAccounts } from '../../../shared/claude/project-claude-account-preference'
+import { sanitizeRepoAgentAccountsUpdate } from '../../../shared/claude/project-claude-account-preference'
 import type { RepoAgentAccounts } from '../../../shared/claude/project-claude-account-preference'
 
 import { normalizeRepoSourceControlAiOverrides } from '../../../shared/source-control/ai/settings/source-control-ai-repo-settings'
@@ -34,9 +35,9 @@ import {
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 
 export function registerRepoUpdateHandler(
-  mainWindow: BrowserWindow,
+  mainWindow: BrowserWindow | null,
   store: Store,
-  ipc: Pick<typeof ipcMain, 'handle'> = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   ipc.handle(
     'repos:update',
@@ -121,13 +122,7 @@ export function registerRepoUpdateHandler(
           }
         }
       }
-      if ('agentAccounts' in updates) {
-        const raw = updates.agentAccounts
-        updates.agentAccounts = raw == null ? null : normalizeRepoAgentAccounts(raw)
-        if (raw != null && !updates.agentAccounts) {
-          delete updates.agentAccounts
-        }
-      }
+      sanitizeRepoAgentAccountsUpdate(updates)
       // Worktree materialization trims each path; reject malformed arrays at the IPC boundary.
       if ('symlinkPaths' in updates && updates.symlinkPaths !== undefined) {
         const v = updates.symlinkPaths as unknown

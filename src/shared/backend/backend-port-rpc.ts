@@ -122,7 +122,7 @@ export class BackendPortRpc {
     if (signal?.aborted) {
       return Promise.reject(cancelled())
     }
-    const bucket = this.pendingBudget.tryAcquire(method)
+    const bucket = this.pendingBudget.tryAcquireOutgoing(method)
     if (bucket === null) {
       const channel = this.pendingBudget.bucketFor(method).key
       return Promise.reject(
@@ -278,6 +278,9 @@ export class BackendPortRpc {
     this.admitted.set(request.id, { bucket, state: cancel })
     let reply
     try {
+      if (!this.admittedBudget.takeRateCredit(bucket)) {
+        throw new Error(`Too many ${bucket} requests. Try again shortly.`)
+      }
       reply = {
         id: request.id,
         ok: true,

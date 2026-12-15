@@ -47,6 +47,8 @@ type UseFileExplorerInlineInputResult = {
   startNew: (type: 'file' | 'folder', parentPath: string, depth: number) => void
   startRename: (node: TreeNode) => void
   dismissInlineInput: () => void
+  /** Closes the input without moving focus to the tree, for when the user went elsewhere. */
+  clearInlineInput: () => void
   handleInlineSubmit: (value: string) => void
 }
 
@@ -178,6 +180,8 @@ export function useFileExplorerInlineInput({
     []
   )
 
+  const clearInlineInput = useCallback(() => setInlineInput(null), [])
+
   const dismissInlineInput = useCallback(() => {
     setInlineInput(null)
     scheduleScrollFocus()
@@ -289,6 +293,7 @@ export function useFileExplorerInlineInput({
     startNew,
     startRename,
     dismissInlineInput,
+    clearInlineInput,
     handleInlineSubmit
   }
 }

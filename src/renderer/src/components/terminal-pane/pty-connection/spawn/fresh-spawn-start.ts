@@ -80,18 +80,16 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
     const activeStartup = coldRestoreOverride ?? effectiveStartup
     const outputCallbacks = session.captureTransportOutputCallbacks(
       (message, startup) => {
-        if (isClosedPaneRefusal(message)) {
-          paneClosed = true
-          return
-        }
         ownerRefused ||= isPaneOwnerRefusal(message)
-        paneClosed ||= codexRestart.handleWindowsCodexRestartError(
-          message,
-          claimedReplacedPtyId,
-          session,
-          () => (keptReplacedPtyId = claimedReplacedPtyId),
-          startup
-        )
+        paneClosed ||=
+          isClosedPaneRefusal(message) ||
+          codexRestart.handleWindowsCodexRestartError(
+            message,
+            claimedReplacedPtyId,
+            session,
+            () => (keptReplacedPtyId = claimedReplacedPtyId),
+            startup
+          )
       },
       toProcessExitStartup(activeStartup),
       activeStartup
@@ -111,10 +109,11 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
         outputCallbacks.generation,
         cleanupUnbound
       )
+    const { cols, rows } = session.pane.terminal
     const spawnedRaw = session.transport.connect({
       url: '',
-      cols: session.cols,
-      rows: session.rows,
+      cols,
+      rows,
       // One writer per start: a pane that types its startup command itself doesn't also hand it to the shell.
       ...(startupOverride?.command &&
       session.pendingStartupCommand?.command !== startupOverride.command
@@ -259,7 +258,7 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
           activeStartup,
           session.transportOptions
         )
-        session.reconcilePtySizeAfterSpawn(resolvedPtyId, session.cols, session.rows)
+        session.reconcilePtySizeAfterSpawn(resolvedPtyId, cols, rows)
         const gen = await preSignalPromise
         // Bound PTYs own their serializer even after rejected declaration; generation only settles pending declaration state.
         if (!isRemoteRuntimePtyId(resolvedPtyId) || !hasPtySerializer(resolvedPtyId)) {

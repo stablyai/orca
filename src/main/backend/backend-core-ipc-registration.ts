@@ -83,6 +83,24 @@ function syncBackendSyntheticTitle(
   }
 }
 
+export function agentStatusPublisher(
+  hostSend: RegisterBackendCoreIpcOptions['hostSend'],
+  getStore: () => Pick<Store, 'getWorkspaceSession'> | undefined
+) {
+  return (
+    runtime: OrcaRuntimeService,
+    agentHookServer: AgentHookServer,
+    registerCleanup: (cleanup: BackendServiceCleanup) => void
+  ): void =>
+    installBackendAgentStatusPublisher({
+      runtime,
+      agentHookServer,
+      hostSend,
+      registerCleanup,
+      getStore
+    })
+}
+
 /** Installs desktop status/clear/migration/awake-lease push bridges on backend's `agentHookServer`. */
 export function installBackendAgentStatusPublisher(opts: {
   runtime: OrcaRuntimeService
