@@ -3,7 +3,8 @@ import { isNoUpstreamError } from './git-remote-error'
 import type { GitUpstreamStatus } from '../status/git-status-types'
 import {
   getConfiguredBranchRemoteUpstream,
-  hasConfiguredBranchPushTarget
+  hasConfiguredBranchPushTarget,
+  resolveConfiguredPushRemote
 } from './git-configured-branch-target'
 import { splitRemoteBranchName } from './git-remote-branch-name'
 import { parseGitRevListAheadBehindCounts } from '../refs/git-rev-list-output'
@@ -210,14 +211,30 @@ export async function getEffectiveGitUpstreamStatus(
     }
   }
 
-  return getGitUpstreamStatusForUpstreamName(runGit, upstream.upstreamName, probeDivergedUpstream)
+  return getGitUpstreamStatusForUpstreamName(
+    runGit,
+    upstream.upstreamName,
+    probeDivergedUpstream,
+    currentBranchName ?? undefined
+  )
+}
+
+/** Only `<pushRemote>/<branch>` equal to the upstream counts; unknown or URL-only remotes read as elsewhere. */
+async function pushDestinationIsUpstream(
+  runGit: GitCommandRunner,
+  branch: string,
+  upstreamName: string
+): Promise<boolean> {
+  const push = await resolveConfiguredPushRemote(runGit, branch).catch(() => null)
+  return push !== null && upstreamName === `${push.remote}/${branch}`
 }
 
 /** Refresh ahead/behind with one rev-list when branch/config-derived upstream resolution is already cached. */
 export async function getGitUpstreamStatusForUpstreamName(
   runGit: GitCommandRunner,
   upstreamName: string,
-  probeDivergedUpstream?: (upstreamName: string) => Promise<DivergedUpstreamProbe>
+  probeDivergedUpstream?: (upstreamName: string) => Promise<DivergedUpstreamProbe>,
+  currentBranchName?: string
 ): Promise<GitUpstreamStatus> {
   const { stdout } = await runGit(['rev-list', '--left-right', '--count', `HEAD...${upstreamName}`])
   const counts = parseGitRevListAheadBehindCounts(stdout)
@@ -232,6 +249,11 @@ export async function getGitUpstreamStatusForUpstreamName(
     counts.ahead > 0 && counts.behind > 0 && probeDivergedUpstream
       ? await probeDivergedUpstream(upstreamName)
       : undefined
+  // Config reads come from the caller's config snapshot, and only twins need to know where Force Push lands.
+  const pushesToUpstream =
+    diverged?.hasPatchIdCollision === true && currentBranchName
+      ? await pushDestinationIsUpstream(runGit, currentBranchName, upstreamName)
+      : false
 
   return {
     hasUpstream: true,
@@ -244,6 +266,7 @@ export async function getGitUpstreamStatusForUpstreamName(
             ? { behindCommitsArePatchEquivalent: diverged.behindCommitsArePatchEquivalent }
             : {}),
           ...(diverged.hasPatchIdCollision ? { hasPatchIdCollision: true } : {}),
+          ...(pushesToUpstream ? { pushesToUpstream: true } : {}),
           ...(diverged.headOid ? { headOid: diverged.headOid } : {}),
           ...(diverged.upstreamOid ? { upstreamOid: diverged.upstreamOid } : {})
         }

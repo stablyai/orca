@@ -289,8 +289,9 @@ export function checksPanelDivergedTwins(
     return undefined
   }
   // Force Push alone resolves the twins only when it lands on the upstream the copy names.
-  const pushesToUpstream =
-    !pushTarget || `${pushTarget.remoteName}/${pushTarget.branchName}` === remoteStatus.upstreamName
+  const pushesToUpstream = pushTarget
+    ? `${pushTarget.remoteName}/${pushTarget.branchName}` === remoteStatus.upstreamName
+    : remoteStatus.pushesToUpstream === true
   return {
     action:
       pushesToUpstream && orcaRebaseMarkerMatchesCollisionHead(orcaRebase, branch, remoteStatus)

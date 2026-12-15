@@ -64,6 +64,7 @@ describe('getUpstreamStatus exact twin-diff proof', () => {
       behind: 1,
       behindCommitsArePatchEquivalent: false,
       hasPatchIdCollision: true,
+      pushesToUpstream: true,
       headOid: localTip,
       upstreamOid: remoteTip
     })
@@ -171,6 +172,7 @@ describe('getUpstreamStatus exact twin-diff proof', () => {
       behind: 1,
       behindCommitsArePatchEquivalent: false,
       hasPatchIdCollision: true,
+      pushesToUpstream: true,
       headOid: localTip,
       upstreamOid: remoteTip
     })

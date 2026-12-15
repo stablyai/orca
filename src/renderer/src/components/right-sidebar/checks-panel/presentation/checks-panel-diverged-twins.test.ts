@@ -11,6 +11,7 @@ const twins: GitUpstreamStatus = {
   ahead: 1,
   behind: 1,
   hasPatchIdCollision: true,
+  pushesToUpstream: true,
   headOid: 'h1',
   upstreamOid: 'u1'
 }
@@ -56,6 +57,8 @@ describe('Checks panel diverged twins', () => {
     })
     expect(stateFor({ ...twins, headOid: 'moved' }).workflowAction).toBe('pull_branch')
     // A push target other than the upstream would leave the twins in place, so Force Push is not the one step.
+    // Unknown or configured-elsewhere push destination (e.g. branch.topic.pushRemote=fork) keeps Pull.
+    expect(stateFor({ ...twins, pushesToUpstream: undefined }).workflowAction).toBe('pull_branch')
     const fork = { remoteName: 'fork', branchName: 'topic' }
     expect(stateFor(twins, marker, fork).workflowAction).toBe('pull_branch')
     expect(
