@@ -36,9 +36,33 @@ export class PaneLiveFacts<T> {
     }
   }
 
+  get size(): number {
+    return this.byPaneKey.size
+  }
+
+  *entries(): IterableIterator<[string, T]> {
+    for (const [paneKey, entry] of this.byPaneKey) {
+      yield [paneKey, entry.fact]
+    }
+  }
+
   /** The fact as set, without pinning it to a binding (tests and logs). */
   peek(paneKey: string): T | null {
     return this.byPaneKey.get(paneKey)?.fact ?? null
+  }
+
+  /** The fact unless the pane has since bound a terminal other than the one it was published with. */
+  peekBoundTo(paneKey: string, ptyId: string | undefined): T | null {
+    const entry = this.byPaneKey.get(paneKey)
+    if (!entry) {
+      return null
+    }
+    const publishedPtyId =
+      entry.binding?.slice(0, entry.binding.lastIndexOf('#')) ?? entry.awaits?.ptyId
+    if (publishedPtyId !== undefined && publishedPtyId !== (ptyId ?? '')) {
+      return null
+    }
+    return entry.fact
   }
 
   /** The fact while the pane keeps the binding it was first published with; a new bind ends it. */

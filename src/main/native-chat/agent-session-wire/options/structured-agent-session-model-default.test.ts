@@ -32,7 +32,7 @@ async function openRigTurnFor(
     throw new Error('Expected the test conversation to be open')
   }
   const turnId = `turn-of-${id}`
-  const now = Date.now()
+  const now = 1_700_000_000_000
   await journal.appendItem(
     { provider: 'codex', threadId: THREAD, turnId, ordinal: 0 },
     {
@@ -86,6 +86,7 @@ function catalog(namesConfigured: boolean) {
     captureRead: hostTestCatalogReadOperation,
     snapshot: () => ({ origin: 'unknown', models: [] }),
     demand: async () => {},
+    demandAndRead: async () => ({ origin: 'unknown', models: [] }),
     prepareSaved: read,
     captureSource: () => () => true,
     retireContext: () => {},
@@ -128,7 +129,7 @@ it('keeps the model a Default chat first ran on as its default, never as a pick'
 })
 
 it("moves a chat that ran to the agent's configured model for its next message", async () => {
-  const first = await rig.workingSend({ model: 'picked-model' })
+  const first = await rig.workingSend({ carried: { model: 'picked-model' } })
   await rig.settleAccepted(first, 'first')
   await openRigTurnFor(rig, first)
   catalog(true)
@@ -146,7 +147,7 @@ it("moves a chat that ran to the agent's configured model for its next message",
 })
 
 it("refuses a chat that ran when the host can't name the configured model", async () => {
-  await rig.workingSend({ model: 'picked-model' })
+  await rig.workingSend({ carried: { model: 'picked-model' } })
   catalog(false)
   expect(await pick('model', null)).toMatchObject({ ok: false })
   expect(rig.store.getRecord(SESSION)?.defaultModelOptions).toBeUndefined()

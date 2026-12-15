@@ -21,6 +21,7 @@ import {
   isWslMoveProjectBlocked,
   wslMoveProjectRefForWorkspace
 } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import { isOwnerPty } from '../../terminal/records/pty-audience'
 
 type Runtime = OrcaRuntimeWithWslMoveTerminalFacts
 
@@ -38,9 +39,11 @@ export abstract class OrcaRuntimeWithWindowlessTerminalActivity extends OrcaRunt
   ): ReturnType<Runtime['createTerminal']> {
     const created = await super.createTerminal(...args)
     const opts = args[1]
-    // A reattach, a saved session's resume, or a pane started again is no new work in the workspace.
+    // A reattach, a saved session's resume, or a pane started again is no new work in the workspace;
+    // a teammate's own terminal is none of the owner's Recent.
     if (
       this.stampsTerminalActivity() &&
+      (!created.ptyId || this.isOwnerPtyId(created.ptyId)) &&
       !created.isReattach &&
       !isRestoreSpawnIntent(opts?.spawnIntent) &&
       !opts?.reopensPane
@@ -69,7 +72,11 @@ export abstract class OrcaRuntimeWithWindowlessTerminalActivity extends OrcaRunt
   protected override notePtyEndedOnItsOwn(pty: RuntimePtyWorktreeRecord): void {
     super.notePtyEndedOnItsOwn(pty)
     // A paired server's terminal is that server's to record.
-    if (this.stampsTerminalActivity() && !isRemoteRuntimePtyId(pty.ptyId)) {
+    if (
+      this.stampsTerminalActivity() &&
+      !isRemoteRuntimePtyId(pty.ptyId) &&
+      isOwnerPty(pty.ptyId, pty)
+    ) {
       this.stampTerminalActivity(agentPaneWorkspace(pty.worktreeId, pty.connectionId))
     }
   }
@@ -92,7 +99,7 @@ export abstract class OrcaRuntimeWithWindowlessTerminalActivity extends OrcaRunt
 
   private stampSplit(split: RuntimeTerminalSplit): RuntimeTerminalSplit {
     const pty = this.stampsTerminalActivity() ? this.getLivePtyForHandle(split.handle)?.pty : null
-    if (pty) {
+    if (pty && isOwnerPty(pty.ptyId, pty)) {
       this.stampTerminalActivity(agentPaneWorkspace(pty.worktreeId, pty.connectionId))
     }
     return split

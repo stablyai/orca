@@ -1,16 +1,12 @@
 import { app } from 'electron'
-import {
-  fetchLatestStableReleaseTag,
-  fetchNewerReleaseTagsWithReadiness
-} from './updater-prerelease-feed'
+import { holdForDaemonProtocol } from './updater-daemon-protocol-hold'
 import { getReleaseDownloadUrl } from './updater-release-readiness'
-import { toDelayedUpdate } from './updater-release-delay'
-import { updateDelayDaysToMs } from '../../../shared/updater/update-delay'
-import { isMissingUpdateManifestFailure, isPrereleaseVersion } from './updater-fallback'
+import { isMissingUpdateManifestFailure } from './updater-fallback'
+import { resolveDefaultReleaseFeed } from './resolve-default-release-feed'
 import type { CheckFailureSource } from '../lifecycle/updater-state'
 import type { UpdateCheckVariant } from '../lifecycle/updater-types'
-import { ReleaseFeedPreflightError } from '../lifecycle/updater-state'
 import { UpdaterInstallExecution } from '../lifecycle/updater-install-execution'
+import { getGenericUpdateFeedOptions } from '../updater-generic-feed-options'
 
 export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
   protected clearPrereleaseFallbackContextIfSettled(): void {
@@ -117,143 +113,60 @@ export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
     variant: UpdateCheckVariant = 'default'
   ): Promise<'ready' | 'not-available'> {
     const attemptId = this.activeUpdateCheckAttemptId
-    const autoUpdater = this.getAutoUpdater()
     // Pin the concrete tag because latest/download can move between check and download; stable checks exclude prereleases.
     const currentVersion = app.getVersion()
-    const isPerfCheck = variant === 'perf'
-    const includePrerelease =
-      isPerfCheck || this.includePrereleaseActive || isPrereleaseVersion(currentVersion)
-    // Perf builds are explicit one-off opt-ins; "install now" consumes its bypass on this pin.
-    const delayDays = isPerfCheck || this.ignoreUpdateDelayOnce ? 0 : this.readUpdateDelayDays()
-    this.ignoreUpdateDelayOnce = false
-    const now = Date.now()
-    const releaseTagsResult = await fetchNewerReleaseTagsWithReadiness(
-      currentVersion,
-      includePrerelease ? 2 : 1,
-      {
-        includePrerelease,
-        ...(isPerfCheck ? { releaseFilter: 'perf' as const } : {}),
-        ...(delayDays > 0 ? { minReleaseAgeMs: updateDelayDaysToMs(delayDays), now } : {})
-      }
-    )
-    // Timed-out preflight must never replace a newer attempt's feed.
-    if (attemptId === null || !this.isActiveUpdateCheckAttempt(attemptId)) {
-      return 'not-available'
-    }
-    const releaseDelay = releaseTagsResult.releaseDelay
-    this.delayedUpdate = toDelayedUpdate(releaseDelay?.heldRelease, delayDays)
-    if (delayDays > 0 && !releaseDelay) {
-      throw new ReleaseFeedPreflightError('manifest-unavailable', variant, 'Unknown release age')
-    }
-    const newerTag = releaseTagsResult.tags[0] ?? null
-    const fallbackTag = includePrerelease ? (releaseTagsResult.tags[1] ?? null) : null
-    this.pendingPrereleaseFallback =
-      includePrerelease && newerTag && fallbackTag
-        ? {
-            primaryTag: newerTag,
-            fallbackTag,
-            userInitiated: false,
-            suppressedPrimaryPromiseFailureKey: null,
-            suppressedPrimaryEventFailure: null,
-            suppressedFallbackPromiseFailureKey: null,
-            suppressedFallbackEventFailureKey: null,
-            fallbackResultHandled: false,
-            fallbackCheckingForUpdateSeen: false,
-            retryLaunched: false
-          }
-        : null
-    if (newerTag) {
-      this.clearPublishingWindowLastGoodCheck()
-      const url = getReleaseDownloadUrl(newerTag)
-      console.info(
-        `[updater] release feed pinned: current=${currentVersion} includePrerelease=${includePrerelease} → ${url}`
-      )
-      autoUpdater.setFeedURL({ provider: 'generic', url })
-      return 'ready'
-    }
-    if (releaseTagsResult.state === 'not-ready') {
-      this.clearPrereleaseFallbackContext()
-      if (releaseTagsResult.lastGoodTag) {
-        // While the newest tag publishes, a verified last-good feed lets electron-updater emit a real result.
-        const url = getReleaseDownloadUrl(releaseTagsResult.lastGoodTag)
-        console.info(
-          `[updater] release feed pinned to last-good: current=${currentVersion} includePrerelease=${includePrerelease} → ${url}`
-        )
-        this.publishingWindowLastGoodCheck = { lastGoodTag: releaseTagsResult.lastGoodTag }
-        autoUpdater.setFeedURL({ provider: 'generic', url })
-        return 'ready'
-      }
-      this.clearPublishingWindowLastGoodCheck()
-      console.info(
-        `[updater] release feed deferred: current=${currentVersion} includePrerelease=${includePrerelease}; newest release assets are not ready`
-      )
-      throw new ReleaseFeedPreflightError(
-        'release-not-ready',
-        isPerfCheck ? 'perf' : includePrerelease ? 'prerelease' : 'default',
-        'Latest release artifacts are not ready'
-      )
-    }
-    if (
-      releaseTagsResult.state === 'unavailable' &&
-      releaseTagsResult.unavailableReason === 'manifest' &&
-      !includePrerelease
-    ) {
-      this.clearPrereleaseFallbackContext()
-      this.clearPublishingWindowLastGoodCheck()
-      throw new ReleaseFeedPreflightError(
-        'manifest-unavailable',
-        'default',
-        'Unable to find latest version on GitHub'
-      )
-    }
-    if (isPerfCheck) {
-      this.clearPrereleaseFallbackContext()
-      this.clearPublishingWindowLastGoodCheck()
-      if (releaseTagsResult.state === 'no-newer') {
-        console.info(
-          `[updater] perf release not found: current=${currentVersion} includePrerelease=${includePrerelease}`
-        )
-        return 'not-available'
-      }
-      throw new Error('Could not resolve perf update feed')
-    }
-    this.clearPrereleaseFallbackContext()
-    this.clearPublishingWindowLastGoodCheck()
-    if (releaseDelay?.heldRelease) {
-      // Everything newer is still inside the delay; the stable fallback would offer it anyway.
-      console.info(
-        `[updater] release ${releaseDelay.heldRelease.tag} held by ${delayDays}-day update delay`
-      )
-      return 'not-available'
-    }
-    const stableTag = await fetchLatestStableReleaseTag()
-    if (!this.isActiveUpdateCheckAttempt(attemptId)) {
-      return 'not-available'
-    }
-    if (stableTag && releaseDelay && !releaseDelay.isTagOldEnough(stableTag)) {
-      console.info(`[updater] stable fallback ${stableTag} held by ${delayDays}-day update delay`)
-      return 'not-available'
-    }
-    if (!stableTag) {
-      throw new ReleaseFeedPreflightError(
-        'manifest-unavailable',
-        'default',
-        'Unable to resolve a ready stable release on GitHub'
-      )
-    }
-    const url = getReleaseDownloadUrl(stableTag)
-    console.info(`[updater] stable fallback feed pinned: current=${currentVersion} → ${url}`)
-    autoUpdater.setFeedURL({ provider: 'generic', url })
-    return 'ready'
-  }
-
-  private readUpdateDelayDays(): number {
+    const team = this.getTeamUpdatePolicy?.()
+    let resolved
     try {
-      return this.getUpdateDelayDays?.() ?? 0
-    } catch {
-      // A settings read failure must not block updates entirely.
-      return 0
+      resolved = await resolveDefaultReleaseFeed({
+        currentVersion,
+        team,
+        variant,
+        includePrerelease: this.includePrereleaseActive,
+        memberChannel: this.getReleaseChannelOverride?.() ?? null,
+        ignoreDelay: this.ignoreUpdateDelayOnce,
+        getUpdateDelayDays: this.getUpdateDelayDays,
+        isStillActive: () => attemptId !== null && this.isActiveUpdateCheckAttempt(attemptId),
+        onPolicyResolved: ({ includePrerelease }) => {
+          this.configureTeamReleaseChannel(team, includePrerelease)
+          this.ignoreUpdateDelayOnce = false
+        },
+        onDelayResolved: (delayedUpdate) => {
+          this.delayedUpdate = delayedUpdate
+        }
+      })
+    } catch (error) {
+      this.clearPrereleaseFallbackContext()
+      this.clearPublishingWindowLastGoodCheck()
+      throw error
     }
+    if (resolved.kind === 'cancelled') {
+      return 'not-available'
+    }
+    if (resolved.kind === 'not-available') {
+      this.clearPrereleaseFallbackContext()
+      this.clearPublishingWindowLastGoodCheck()
+      return resolved.daemonProtocolHeldTag
+        ? holdForDaemonProtocol(resolved.daemonProtocolHeldTag, currentVersion)
+        : 'not-available'
+    }
+    this.pendingPrereleaseFallback = resolved.prereleaseFallback
+    if (resolved.lastGoodTag) {
+      // While the newest tag publishes, a verified last-good feed lets electron-updater emit a real result.
+      this.publishingWindowLastGoodCheck = { lastGoodTag: resolved.lastGoodTag }
+      console.info(
+        `[updater] release feed pinned to last-good: current=${currentVersion} includePrerelease=${resolved.includePrerelease} → ${resolved.url}`
+      )
+    } else {
+      this.clearPublishingWindowLastGoodCheck()
+      const label =
+        resolved.source === 'stable-fallback'
+          ? `stable fallback feed pinned: current=${currentVersion}`
+          : `release feed pinned: current=${currentVersion} includePrerelease=${resolved.includePrerelease}`
+      console.info(`[updater] ${label} → ${resolved.url}`)
+    }
+    this.pinTeamApprovedReleaseFeed(resolved.url, team, resolved.tags)
+    return 'ready'
   }
 
   protected retryPrereleaseFallbackAfterMissingManifest(
@@ -288,7 +201,7 @@ export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
       `[updater] prerelease manifest missing for ${primaryTag}; retrying once against ${url}`
     )
     const autoUpdater = this.getAutoUpdater()
-    autoUpdater.setFeedURL({ provider: 'generic', url })
+    autoUpdater.setFeedURL(getGenericUpdateFeedOptions(url))
     this.userInitiatedCheck = Boolean(userInitiated)
     this.backgroundCheckLaunchPending = !userInitiated
     this.armUpdateCheckStallTimer(attemptId)

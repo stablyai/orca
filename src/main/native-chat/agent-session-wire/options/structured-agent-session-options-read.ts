@@ -7,6 +7,7 @@ import {
   independentAgentModelCatalog,
   fillsLiveModelsFromCatalog
 } from '../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { savedEffectiveEffort } from '../../../../shared/agent-session/options/reconciliation/structured-agent-session-effective-effort'
 import {
   readStructuredAgentSessionOptionsAtRest,
   type StructuredAgentSessionOptionsReader
@@ -15,10 +16,7 @@ import {
 import { structuredAgentSessionThreadGoalReport } from '../operations/structured-agent-session-thread-goal'
 // Saved choices, catalog defaults and actual execution reports remain separate facts.
 
-import type {
-  AgentSessionOptionsResult,
-  AgentSessionAcceptedInputSources
-} from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
+import type * as optionsResult from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
 import { journalOpenReadRefusal } from '../../agent-session-journal/replay/journal-open-failure'
 import {
   confirmedCurrentOptions,
@@ -41,7 +39,7 @@ export async function readStructuredAgentSessionOptions(
     Partial<Pick<StructuredAgentSessionMutationContext, 'deliveryOrder'>>,
   sessionId: string,
   reader: StructuredAgentSessionOptionsReader
-): Promise<AgentSessionOptionsResult> {
+): Promise<optionsResult.AgentSessionOptionsResult> {
   reader = reader.readsWithoutModel
     ? reader
     : { ...reader, deadline: reader.deadline ?? Date.now() + AGENT_MODEL_CATALOG_PICKER_WAIT_MS }
@@ -113,7 +111,7 @@ export async function readStructuredAgentSessionOptions(
       reader,
       catalogScope
     ))
-  let options: Omit<AgentSessionOptionsResult, 'rewind'>
+  let options: Omit<optionsResult.AgentSessionOptionsResult, 'rewind'>
   if (live) {
     const { catalogListing, effortFixed: _fixed, projectCurrent: _project, ...answer } = live
     options = answer
@@ -163,15 +161,25 @@ export async function readStructuredAgentSessionOptions(
           (row) => row.isDefault
         )?.id
       : undefined
-  const saved = (record && effectiveAgentSessionOptions(record)) ?? {}
-  const model = saved.model ?? (options.current.model || selected.current.model || displayDefault)
+  const stored = (record && effectiveAgentSessionOptions(record)) ?? {}
+  const { effort: storedEffort, ...choices } =
+    agents.definition(agent)?.restingOptions.listedSelection?.(stored, options.models) ?? stored
+  const model = choices.model ?? (options.current.model || selected.current.model || displayDefault)
+  // A saved effort the saved model's listing lacks is no input; that model's own default runs.
+  const effort = savedEffectiveEffort({ model, effort: storedEffort }, agent, restingOptions)
+  const saved: Readonly<Record<string, string>> = effort ? { ...choices, effort } : choices
   const projected = live?.projectCurrent?.({ ...saved, ...(model ? { model } : {}) })
   const reportedEffort = projected?.confirmed?.includes('effort') ? projected.effort : undefined
   const current = {
     ...selected.current,
     ...options.current,
     ...(model !== undefined ? { model } : {}),
-    effort: saved.effort ?? options.current.effort,
+    // Another running model's reported effort counts only if the selected model's listing offers it.
+    effort:
+      effort ??
+      (model === options.current.model
+        ? options.current.effort
+        : savedEffectiveEffort({ model, effort: options.current.effort }, agent, restingOptions)),
     // A running model's Fast says nothing about another selected model, which keeps its own default.
     fastMode:
       selected.current.fastMode ??
@@ -196,7 +204,7 @@ export async function readStructuredAgentSessionOptions(
   const defaulted = (['model', 'effort'] as const).filter(
     (key) => saved[key] === undefined && defaultedBy(key)
   )
-  const acceptedInputSources: AgentSessionAcceptedInputSources = {}
+  const acceptedInputSources: optionsResult.AgentSessionAcceptedInputSources = {}
   for (const key of ['model', 'effort', 'fastMode', 'serviceTier', 'interactionMode'] as const) {
     if (current[key] !== undefined && saved[key] !== undefined) {
       acceptedInputSources[key] = 'saved'
@@ -246,7 +254,9 @@ export async function readStructuredAgentSessionOptions(
     ...options,
     ...recovery,
     forkSupport:
-      capabilities?.fork === 'checkpoint'
+      capabilities?.fork === 'checkpoint' ||
+      capabilities?.fork === 'portable' ||
+      capabilities?.portableFork
         ? 'supported'
         : capabilities?.fork === 'tip'
           ? (live?.forkSupport ?? readAcpForkSupport(agent))
@@ -286,13 +296,18 @@ export async function readStructuredAgentSessionOptions(
     ...(capabilities?.compact && capabilities.compactInstructions
       ? { compactInstructions: true }
       : {}),
-    // Live children may narrow declared capabilities, never expand them.
+    // Live children may narrow declared capabilities, never expand them — except adapters whose
+    // steering command is confirmed only by the running agent's command list.
     acceptsImages: capabilities?.imagePrompts === true && options.acceptsImages !== false,
-    ...structuredAgentSessionThreadGoalReport(
-      capabilities?.threadGoal === true,
-      goalSource.goal,
-      contextFloor
-    ),
+    steering: agents.definition(agent)?.liveSteerCommand
+      ? (live?.steering ?? 'queue')
+      : capabilities?.steering === 'inject' && options.steering === 'queue'
+        ? 'queue'
+        : capabilities?.steering,
+    ...structuredAgentSessionThreadGoalReport(capabilities?.threadGoal === true, goalSource, {
+      ...contextFloor,
+      afterFence: record?.providerContextBoundary?.afterFence
+    }),
     ...(contextUsage ? { contextUsage: { current: contextUsage, ...contextFloor } } : {})
   }
 }

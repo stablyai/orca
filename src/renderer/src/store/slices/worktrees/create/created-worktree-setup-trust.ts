@@ -2,6 +2,7 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { AppState } from '@/store/types'
 import { confirmCreatedWorktreeSetupContent } from '@/runtime/repo-hooks/ensure-hooks-confirmed'
+import { showHookSkippedWarningToast } from '@/runtime/repo-hooks/hook-script-confirmation'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
@@ -92,28 +93,23 @@ function showSetupSkippedToast(
   scriptContent: string,
   reason: 'declined' | 'changed-again' = 'declined'
 ): void {
-  toast.warning(
-    reason === 'changed-again'
-      ? translate(
-          'worktree.setupTrust.changedAgain',
-          "Setup didn't run: this workspace's orca.yaml changed again since you reviewed it."
-        )
-      : translate(
-          'worktree.setupTrust.createdBranchSkipped',
-          "Setup didn't run: this workspace's branch has different orca.yaml setup commands than the ones you approved."
-        ),
-    {
-      duration: SETUP_SKIPPED_TOAST_MS,
-      action: {
-        label: translate('worktree.setupTrust.reviewAction', 'Review setup'),
-        onClick: () => reviewCreatedWorktreeSetup(review, scriptContent)
-      }
+  showHookSkippedWarningToast({
+    message:
+      reason === 'changed-again'
+        ? translate(
+            'worktree.setupTrust.changedAgain',
+            "Setup didn't run: this workspace's orca.yaml changed again since you reviewed it."
+          )
+        : translate(
+            'worktree.setupTrust.createdBranchSkipped',
+            "Setup didn't run: this workspace's branch has different orca.yaml setup commands than the ones you approved."
+          ),
+    action: {
+      label: translate('worktree.setupTrust.reviewAction', 'Review setup'),
+      onClick: () => reviewCreatedWorktreeSetup(review, scriptContent)
     }
-  )
+  })
 }
-
-// Long enough to reach the action; the workspace itself is already usable.
-const SETUP_SKIPPED_TOAST_MS = 15_000
 
 async function runApprovedWorktreeSetup(
   target: RuntimeClientTarget,

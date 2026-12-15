@@ -1,13 +1,17 @@
 import { useEffect, useState } from 'react'
+import { Copy, RefreshCw } from 'lucide-react'
+import { DropdownMenuItem, DropdownMenuSeparator } from '../../../ui/dropdown-menu'
+import { AddAccountDropdown } from '../add-account-dropdown'
+import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   ManagedDataAccountProvider,
+  ManagedDataAccountSummary,
   ManagedDataAccountsState
 } from '../../../../../../shared/agent-accounts/managed-account-types'
 import { Button } from '../../../ui/button'
-import { Badge } from '../../../ui/badge'
 import {
   Dialog,
   DialogContent,
@@ -16,9 +20,17 @@ import {
   DialogDescription,
   DialogFooter
 } from '../../../ui/dialog'
-import { SettingsGroup } from '../../section-layout/SettingsGroup'
+import { AccountProvider, useAccountFilter } from '../account-provider'
+import { AccountRowMoreMenu } from '../account-row-more-menu'
+import { joinAccountDetails } from '../scope/accounts-pane-runtime'
+import { AccountCard } from '../account-card'
+import { SavedAccountList } from '../provider-account-list'
 
 type Snapshot = { opencode?: ManagedDataAccountsState; devin?: ManagedDataAccountsState }
+
+function accountSearchText(account: ManagedDataAccountSummary): string {
+  return [account.label, ...account.integrations].join(' ')
+}
 
 export function ManagedDataAccountsSection({
   provider,
@@ -28,9 +40,18 @@ export function ManagedDataAccountsSection({
   target: RuntimeClientTarget
 }): React.JSX.Element {
   const t = useTranslate()
+  const name =
+    provider === 'opencode'
+      ? t('auto.lib.agent.catalog.e7a4ca5103', 'OpenCode')
+      : t('auto.lib.agent.catalog.fc80296033', 'Devin')
+  const { query, match } = useAccountFilter(name)
   const [state, setState] = useState<ManagedDataAccountsState | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
+  const [pending, setPending] = useState<'refresh' | 'remove' | { select: string | null } | null>(
+    null
+  )
+  const busy = pending !== null
+  const selecting = pending && typeof pending === 'object' ? pending.select : undefined
   const [removeId, setRemoveId] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const environmentId = target.kind === 'environment' ? target.environmentId : null
@@ -57,7 +78,7 @@ export function ManagedDataAccountsSection({
   }, [provider, environmentId])
 
   async function refresh(): Promise<void> {
-    setBusy(true)
+    setPending('refresh')
     setError(null)
     try {
       const snapshot = await callRuntimeRpc<Snapshot>(target, 'accounts.listData')
@@ -65,12 +86,12 @@ export function ManagedDataAccountsSection({
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause))
     } finally {
-      setBusy(false)
+      setPending(null)
     }
   }
 
   async function mutate(action: 'select' | 'remove', accountId: string | null): Promise<void> {
-    setBusy(true)
+    setPending(action === 'select' ? { select: accountId } : action)
     setError(null)
     try {
       setState(
@@ -82,119 +103,156 @@ export function ManagedDataAccountsSection({
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause))
     } finally {
-      setBusy(false)
+      setPending(null)
     }
   }
 
   const command = `orca account add --agent ${provider}`
+  const system = t('accounts.managedData.system', 'System default')
+  const saved = state?.accounts ?? []
+  const accounts = saved.map((account) => {
+    const duplicate =
+      account.label === system ||
+      saved.some((other) => other.id !== account.id && other.label === account.label)
+    return duplicate
+      ? { ...account, label: joinAccountDetails([account.label, account.id.slice(-6)]) }
+      : account
+  })
+  const current =
+    state?.activeAccountId === null
+      ? system
+      : accounts.find((account) => account.id === state?.activeAccountId)?.label
+  const showSystem = state && match(system)
+  const showSetup = !query || match(name)
+  const removing = accounts.find((account) => account.id === removeId)
+
   return (
-    <SettingsGroup
+    <AccountProvider
+      id={`accounts-${provider}`}
       title={
-        provider === 'opencode'
-          ? t('auto.lib.agent.catalog.e7a4ca5103', 'OpenCode')
-          : t('auto.lib.agent.catalog.fc80296033', 'Devin')
+        <span className="flex items-center gap-2">
+          <AgentIcon agent={provider} size={16} />
+          {name}
+        </span>
       }
-      description={t(
-        'accounts.managedData.description',
-        'Add accounts by running this command in a terminal on the Orca host. Selection applies to new explicit agent launches on that host; direct SSH relay and Windows-hosted WSL launches use their own credentials.'
-      )}
-    >
-      <div className="space-y-3 py-3">
-        <code className="text-xs">{command}</code>
-        <div className="flex gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
+      name={name}
+      count={state ? accounts.length : undefined}
+      headerAction={
+        <AddAccountDropdown provider={name} onOpenChange={() => setCopied(false)}>
+          <div className="w-72 max-w-full space-y-2 px-2 py-2 text-xs text-muted-foreground">
+            <code className="text-foreground [overflow-wrap:anywhere]">{command}</code>
+            <p>
+              {t(
+                'accounts.managedData.description',
+                'Add accounts by running this command in a terminal on the Orca host. Selection applies to new explicit agent launches on that host; direct SSH relay and Windows-hosted WSL launches use their own credentials.'
+              )}
+            </p>
+            {!state && !error && (
+              <p>
+                {t(
+                  'accounts.managedData.upgrade',
+                  'If accounts do not appear, update or restart the Orca host.'
+                )}
+              </p>
+            )}
+            {error && (
+              <p role="alert" className="text-destructive">
+                {error}
+              </p>
+            )}
+          </div>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            onSelect={(event) => {
+              event.preventDefault()
               void window.api.ui
                 .writeClipboardText(command)
                 .then(() => setCopied(true))
                 .catch((cause: unknown) => setError(String(cause)))
             }}
           >
+            <Copy />
             {copied
               ? t('accounts.managedData.copied', 'Copied')
               : t('accounts.managedData.add', 'Copy setup command')}
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
+          </DropdownMenuItem>
+          <DropdownMenuItem
             disabled={busy}
-            onClick={() => {
+            onSelect={(event) => {
+              event.preventDefault()
               void refresh()
             }}
           >
+            <RefreshCw />
             {t('accounts.managedData.refresh', 'Refresh accounts')}
-          </Button>
-        </div>
-        {!state && !error && (
-          <p className="text-xs text-muted-foreground">
-            {t(
-              'accounts.managedData.upgrade',
-              'If accounts do not appear, update or restart the Orca host.'
-            )}
-          </p>
-        )}
-        {error && (
-          <p role="alert" className="text-xs text-destructive">
-            {error}
-          </p>
-        )}
-      </div>
-      {state && (
-        <>
-          <div data-settings-row="" className="flex items-center justify-between gap-3 py-2">
-            <span className="text-xs">{t('accounts.managedData.system', 'System default')}</span>
-            <Button
-              variant="ghost"
-              size="xs"
-              disabled={busy || state.activeAccountId === null}
-              onClick={() => {
-                void mutate('select', null)
-              }}
-            >
-              {state.activeAccountId === null
-                ? t('accounts.managedData.active', 'Active')
-                : t('accounts.managedData.select', 'Select')}
-            </Button>
-          </div>
-          {state.accounts.map((account) => (
-            <div
+          </DropdownMenuItem>
+        </AddAccountDropdown>
+      }
+      current={
+        error && !state ? t('accounts.directory.loadError', 'Could not load accounts') : current
+      }
+      configured={accounts.length > 0 || Boolean(error)}
+      matches={Boolean(showSystem || showSetup)}
+      matchedCount={
+        query ? accounts.filter((account) => match(accountSearchText(account))).length : undefined
+      }
+    >
+      {!state && !error && (
+        <p className="py-2 text-settings-detail text-muted-foreground">
+          {t(
+            'accounts.managedData.upgrade',
+            'If accounts do not appear, update or restart the Orca host.'
+          )}
+        </p>
+      )}
+      {error && (
+        <p role="alert" className="py-2 text-settings-detail text-destructive break-words">
+          {error}
+        </p>
+      )}
+      <SavedAccountList
+        accounts={accounts}
+        resetKey={`${provider}:${environmentId ?? 'local'}`}
+        t={t}
+        getSearchText={accountSearchText}
+        renderAccount={(account) => {
+          const isActive = state?.activeAccountId === account.id
+          const integrations = account.integrations.join(', ')
+          const label = joinAccountDetails([name, account.label, integrations])
+          return (
+            <AccountCard
               key={account.id}
-              data-settings-row=""
-              className="flex items-center justify-between gap-3 py-2"
-            >
-              <div className="space-y-1">
-                <span className="text-xs">{account.label}</span>
-                <p className="text-xs text-muted-foreground">{account.integrations.join(', ')}</p>
-              </div>
-              <div className="flex items-center gap-2">
-                {state.activeAccountId === account.id ? (
-                  <Badge variant="secondary">{t('accounts.managedData.active', 'Active')}</Badge>
-                ) : (
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    disabled={busy}
-                    onClick={() => {
-                      void mutate('select', account.id)
-                    }}
-                  >
-                    {t('accounts.managedData.select', 'Select')}
-                  </Button>
-                )}
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  disabled={busy}
-                  onClick={() => setRemoveId(account.id)}
-                >
-                  {t('accounts.managedData.remove', 'Remove')}
-                </Button>
-              </div>
-            </div>
-          ))}
-        </>
+              title={account.label}
+              label={label}
+              active={isActive}
+              detail={integrations || undefined}
+              onSelect={() => void mutate('select', account.id)}
+              selecting={selecting === account.id}
+              selectDisabled={busy || isActive}
+              actions={
+                <AccountRowMoreMenu
+                  accountLabel={label}
+                  t={t}
+                  remove={{
+                    label: t('accounts.managedData.remove', 'Remove'),
+                    disabled: busy,
+                    onRemove: () => setRemoveId(account.id)
+                  }}
+                />
+              }
+            />
+          )
+        }}
+      />
+      {showSystem && (
+        <AccountCard
+          title={system}
+          label={joinAccountDetails([name, system])}
+          active={state.activeAccountId === null}
+          onSelect={() => void mutate('select', null)}
+          selecting={selecting === null}
+          selectDisabled={busy || state.activeAccountId === null}
+        />
       )}
       <Dialog
         open={removeId !== null}
@@ -209,6 +267,11 @@ export function ManagedDataAccountsSection({
             <DialogTitle>
               {t('accounts.managedData.removeTitle', 'Remove managed account?')}
             </DialogTitle>
+            {removing && (
+              <p className="text-sm font-medium break-words">
+                {joinAccountDetails([name, removing.label])}
+              </p>
+            )}
             <DialogDescription>
               {t(
                 'accounts.managedData.removeDescription',
@@ -217,7 +280,7 @@ export function ManagedDataAccountsSection({
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setRemoveId(null)}>
+            <Button variant="ghost" onClick={() => setRemoveId(null)}>
               {t('accounts.managedData.cancel', 'Cancel')}
             </Button>
             <Button
@@ -235,6 +298,6 @@ export function ManagedDataAccountsSection({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </SettingsGroup>
+    </AccountProvider>
   )
 }

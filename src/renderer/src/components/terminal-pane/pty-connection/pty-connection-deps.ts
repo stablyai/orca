@@ -1,3 +1,4 @@
+import type { TerminalPaneErrorOptions } from '../errors/terminal-error-display'
 import type { isGeminiTerminalTitle } from '../../../../../shared/agent-status/title/agent-title-core'
 import type { isClaudeAgent } from '../../../../../shared/agent-status/title/agent-title-identity'
 import type { detectAgentStatusFromTitle } from '../../../../../shared/agent-status/title/agent-title-status'
@@ -36,6 +37,8 @@ export type PtyConnectionDeps = {
   startup?: PtyPaneStartup
   /** The pane's previous PTY; main stops it before this connection's first fresh spawn. */
   replacesPtyId?: string
+  /** The user's Restart of this pane, even when its terminal already exited (no `replacesPtyId`). */
+  restartsPane?: true
   /** Ownership acquired before clearing the old binding; released on spawn settlement or disposal. */
   releaseResumeInPlace?: () => void
   restoredLeafId?: string | null
@@ -55,7 +58,9 @@ export type PtyConnectionDeps = {
   isVisibleRef: React.RefObject<boolean>
   onPtyExitRef: React.RefObject<(ptyId: string, exitCode?: number) => void>
   onAgentExitedRef: React.RefObject<(leafId: string) => void>
-  onPtyErrorRef?: React.RefObject<(paneId: number, message: string) => void>
+  onPtyErrorRef?: React.RefObject<
+    (paneId: number, message: string, options?: TerminalPaneErrorOptions) => void
+  >
   onPtyErrorClearedRef?: React.RefObject<(paneId: number, message?: string) => void>
   onPaneProcessDied?: (processExit: PaneProcessExit) => void
   onPtyRecoveryStateRef?: React.RefObject<
@@ -71,7 +76,7 @@ export type PtyConnectionDeps = {
     tabId: string,
     paneId: number,
     title: string,
-    options?: { alsoTabTitle?: boolean }
+    options?: { alsoTabTitle?: boolean; rawTitle?: string; syncRuntimeGraph?: boolean }
   ) => void
   clearRuntimePaneTitle: (tabId: string, paneId: number) => void
   updateTabPtyId: (tabId: string, ptyId: string, replacedPtyId?: string) => void

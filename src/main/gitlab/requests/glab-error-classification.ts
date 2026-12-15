@@ -28,31 +28,47 @@ export function classifyGlabError(stderr: string): ClassifiedError {
   return classified('unknown', 'issueUpdateFailed', trimmed)
 }
 
-const LIST_READ_FAILURE = 'Failed to load issues'
+type ListedItems = 'issues' | 'merge requests'
+
+// A bare "401" would also match a port or host in the request URL of a network failure.
+const REJECTED_TOKEN = /http 401\b|\b401 unauthorized\b|invalid_token|token is expired/
+
+export function isRejectedGlabToken(message: string): boolean {
+  return REJECTED_TOKEN.test(message.toLowerCase())
+}
+
+const REJECTED_TOKEN_MESSAGE =
+  'GitLab rejected the request (HTTP 401). Your glab token may be expired, revoked or missing; run `glab auth login` or update GITLAB_TOKEN.'
 
 // Reuse classification with read-specific copy for listing banners.
-export function classifyListIssuesError(stderr: string): ClassifiedError {
+function classifyListError(stderr: string, items: ListedItems): ClassifiedError {
+  // Checked first: the 401 line can carry a URL whose host or path says "network" or "forbidden".
+  if (isRejectedGlabToken(stderr)) {
+    return { type: 'permission_denied', message: REJECTED_TOKEN_MESSAGE }
+  }
   const c = classifyGlabError(stderr)
   const trimmed = stderr.trim()
   const readMessages: Record<ClassifiedError['type'], string> = {
-    permission_denied:
-      "You don't have permission to read issues for this project. Check your GitLab token scopes.",
+    permission_denied: `You don't have permission to read ${items} for this project. Check your GitLab token scopes.`,
     not_found: 'Project not found.',
     issues_disabled: 'Issues are disabled on this project.',
     validation_error: `Invalid request — ${trimmed}`,
     rate_limited: 'GitLab rate limit hit. Try again in a few minutes.',
     network_error: 'Network error — check your connection.',
-    unknown: `${LIST_READ_FAILURE}: ${trimmed}`
+    unknown: `Failed to load ${items}: ${trimmed}`
   }
   return { type: c.type, message: readMessages[c.type] }
 }
 
 // Opaque content is not diagnostic; a title mentioning network timeout must not replace its body.
-export function classifyListFetchError(err: unknown): ClassifiedError {
+export function classifyListFetchError(
+  err: unknown,
+  items: ListedItems = 'issues'
+): ClassifiedError {
   if (err instanceof GlabNonListResponseError) {
-    return { type: 'unknown', message: `${LIST_READ_FAILURE}: ${err.message}` }
+    return { type: 'unknown', message: `Failed to load ${items}: ${err.message}` }
   }
-  return classifyListIssuesError(err instanceof Error ? err.message : String(err))
+  return classifyListError(err instanceof Error ? err.message : String(err), items)
 }
 
 // Job-trace errors need Checks copy rather than issue-edit wording.

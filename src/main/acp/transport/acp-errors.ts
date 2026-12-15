@@ -1,4 +1,5 @@
 import type { AuthMethod } from '../generated/acp-protocol.generated'
+import { findInErrorChain } from '../../provider-process/provider-error-chain'
 import { withProviderRequestTimeout } from '../../provider-process/provider-request-timeout'
 import {
   providerDiagnostic,
@@ -37,16 +38,21 @@ export class AcpAgentError extends AcpRpcError {
 
 /** Only an agent-declared temporary answer permits retrying a saved conversation. */
 export function temporaryAcpProviderAnswer(error: unknown): boolean {
-  return (
-    error instanceof AcpAgentError &&
-    error.code === -32603 &&
+  if (!(error instanceof AcpAgentError) || error.code !== -32603) {
+    return false
+  }
+  if (
     typeof error.data === 'object' &&
     error.data !== null &&
     'errorName' in error.data &&
     (error.data.errorName === 'ServerUnavailable' ||
       error.data.errorName === 'CatalogNotReady' ||
       error.data.errorName === 'ServiceUnavailableError')
-  )
+  ) {
+    return true
+  }
+  // A mid-turn busy refusal clears once the active turn finishes, so it is temporary.
+  return error.message === 'session_busy' || /\bwhen the session is idle\b/iu.test(error.message)
 }
 
 export class AcpAuthRequiredError extends AcpAgentError {
@@ -71,6 +77,23 @@ export function acpAuthRequiredError(
   return error instanceof AcpSignInPromptError
     ? error
     : new AcpAuthRequiredError(error.message, error.data, authMethods)
+}
+
+const acpAuthenticateFailures = new WeakSet<Error>()
+
+/** Marks a failure from ACP `authenticate` so session reopen never replaces a saved conversation. */
+export function markAcpAuthenticateFailure<T>(error: T): T {
+  if (error instanceof Error) {
+    acpAuthenticateFailures.add(error)
+  }
+  return error
+}
+
+export function isAcpAuthenticateFailure(error: unknown): boolean {
+  return (
+    findInErrorChain(error, (inner) => (acpAuthenticateFailures.has(inner) ? true : undefined)) ===
+    true
+  )
 }
 
 /** Retains the raw answer in `data` and validation failures in `issues`. */
@@ -102,6 +125,20 @@ export class AcpConnectionClosedError extends Error {
   constructor(message = 'ACP connection closed') {
     super(message)
     this.name = 'AcpConnectionClosedError'
+  }
+}
+
+/** Side-channel compaction helper did not prove exit; retires the session so no turn races it. */
+export class AcpCompactionExitUnprovenError extends AcpAgentError {
+  readonly retryClose?: () => Promise<boolean>
+
+  constructor(message: string, options?: ErrorOptions & { retryClose?: () => Promise<boolean> }) {
+    super(-32603, message)
+    if (options?.cause !== undefined) {
+      this.cause = options.cause
+    }
+    this.name = 'AcpCompactionExitUnprovenError'
+    this.retryClose = options?.retryClose
   }
 }
 

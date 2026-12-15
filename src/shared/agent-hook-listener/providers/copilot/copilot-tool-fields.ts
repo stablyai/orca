@@ -81,6 +81,10 @@ export function resolveCopilotEventName(
   return eventName
 }
 
+export function parseJsonArgs(value: unknown): unknown {
+  return parseJsonObjectString(value) ?? value
+}
+
 export function readCopilotToolCall(hookPayload: Record<string, unknown>): {
   toolName?: string
   toolInputSource?: unknown
@@ -96,11 +100,7 @@ export function readCopilotToolCall(hookPayload: Record<string, unknown>): {
   const record = first as Record<string, unknown>
   return {
     toolName: readFirstString(record, ['name', 'toolName', 'tool_name']),
-    toolInputSource:
-      parseJsonObjectString(record.args) ??
-      record.args ??
-      parseJsonObjectString(record.arguments) ??
-      record.arguments
+    toolInputSource: parseJsonArgs(record.args) ?? parseJsonArgs(record.arguments)
   }
 }
 
@@ -126,9 +126,9 @@ export function extractCopilotToolFields(
     const toolInput =
       deriveToolInputPreview(toolName, hookPayload.tool_input) ??
       deriveToolInputPreview(toolName, hookPayload.toolInput) ??
-      deriveToolInputPreview(toolName, hookPayload.toolArgs) ??
+      deriveToolInputPreview(toolName, parseJsonArgs(hookPayload.toolArgs)) ??
       deriveToolInputPreview(toolName, hookPayload.input) ??
-      deriveToolInputPreview(toolName, hookPayload.arguments) ??
+      deriveToolInputPreview(toolName, parseJsonArgs(hookPayload.arguments)) ??
       deriveToolInputPreview(toolName, copilotToolCall.toolInputSource)
     Object.assign(
       update,

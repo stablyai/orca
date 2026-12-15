@@ -157,25 +157,24 @@ export function parseTomlStringValue(source: string, offset: number): ParsedToml
     index += 1
   }
 
-  const delimiter = source.startsWith('"""', index)
-    ? '"""'
-    : source.startsWith("'''", index)
-      ? "'''"
-      : null
-  if (!delimiter) {
+  const quote = source.startsWith('"""', index) ? '"' : source.startsWith("'''", index) ? "'" : null
+  if (!quote) {
     return parseTomlSingleLineStringValue(source, offset)
   }
 
   const start = index
-  index += delimiter.length
-  index = skipInitialTomlMultilineNewline(source, index)
+  index = skipInitialTomlMultilineNewline(source, index + 3)
   let value = ''
   while (index < source.length) {
-    if (source.startsWith(delimiter, index)) {
-      return { value, start, end: index + delimiter.length }
+    const closer = getTomlMultilineCloserLength(source, index, quote)
+    if (closer !== null) {
+      // A sixth quote cannot be content or closer, so the TOML is invalid.
+      return source[index + closer] === quote
+        ? null
+        : { value: value + quote.repeat(closer - 3), start, end: index + closer }
     }
 
-    if (delimiter === '"""' && source[index] === '\\') {
+    if (quote === '"' && source[index] === '\\') {
       const continuationEnd = getTomlMultilineContinuationEnd(source, index)
       if (continuationEnd !== null) {
         index = continuationEnd

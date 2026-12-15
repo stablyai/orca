@@ -15,6 +15,7 @@ import { finishJournalSqlCommand, journalSqlInputCoordinates } from './journal-s
 import { applyJournalSqlItemCommand } from './journal-sql-item-command'
 
 import { applyJournalDomainSubmission } from './journal-domain-submission-admission'
+import { admitJournalQueueBatch } from './journal-domain-queue-batch'
 
 import { applyJournalDomainDispatchCommand } from './journal-domain-dispatch-command'
 
@@ -33,6 +34,7 @@ import { applyJournalDomainGenerationSettlement } from './journal-domain-generat
 import { applyJournalDomainLifecycleOperation } from './journal-domain-taken-stop'
 
 import { applyJournalDomainPromptMutation } from './journal-domain-prompt-mutation'
+import { applyJournalDomainPromptDelivered } from './journal-domain-prompt-delivered'
 
 import { applyJournalSqlStepCommand } from './journal-sql-step-command'
 
@@ -89,17 +91,23 @@ export async function runJournalSqlCommand(
     case 'item':
     case 'item-claiming':
       return applyJournalSqlItemCommand(db, stateDirectory, { ...command, operation }, savedAt)
+    case 'queue-batch':
     case 'submission': {
       if (!command.facts) {
         throw new Error('journal submission omitted its identity facts')
       }
+      const batch =
+        operation.kind === 'queue-batch'
+          ? admitJournalQueueBatch(db, target, operation, command.facts, savedAt)
+          : undefined
       const result = applyJournalDomainSubmission(
         db,
         stateDirectory,
         target,
-        operation,
+        operation.kind === 'submission' ? operation : { kind: 'submission', input: batch!.input },
         command.facts,
-        savedAt
+        savedAt,
+        batch?.rows
       )
       return finishJournalSqlCommand(
         db,
@@ -165,6 +173,7 @@ export async function runJournalSqlCommand(
     case 'queue-insert':
     case 'queue-update':
     case 'queue-hold':
+    case 'queue-return':
     case 'queue-withdraw':
     case 'queue-move':
     case 'queue-steer': {
@@ -227,13 +236,22 @@ export async function runJournalSqlCommand(
       )
     }
     case 'prompt-mutate': {
-      const result = applyJournalDomainPromptMutation(
-        db,
-        target,
-        operation.input,
-        savedAt,
-        command.facts?.stopSettle
-      )
+      const result =
+        'delivered' in operation.input
+          ? applyJournalDomainPromptDelivered(
+              db,
+              target,
+              operation.input,
+              savedAt,
+              command.facts?.stopSettle
+            )
+          : applyJournalDomainPromptMutation(
+              db,
+              target,
+              operation.input,
+              savedAt,
+              command.facts?.stopSettle
+            )
       return finishJournalSqlCommand(
         db,
         stateDirectory,
