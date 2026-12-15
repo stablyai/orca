@@ -159,6 +159,7 @@ export function UsageDetailsAccountTable({
   onOpenRowTipKeyChange: (updater: (prev: string | null) => string | null) => void
   onSuppressedResetKeyChange: (updater: (prev: string | null) => string | null) => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const matchedPool =
     selectedWindowKey !== undefined
       ? section.pools.find((p) => p.key === selectedWindowKey)
@@ -214,15 +215,29 @@ export function UsageDetailsAccountTable({
                 account.paused && 'opacity-60'
               )}
             />
-            <span className={cn('flex min-w-0 flex-1 flex-col', account.paused && 'opacity-60')}>
-              <span className="flex min-w-0 items-center gap-1">
-                <span className="truncate">{account.label || section.name}</span>
-                {account.active ? (
-                  <Check aria-hidden className="size-3 shrink-0 text-muted-foreground" />
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="flex min-w-0 items-center gap-1.5">
+                <span
+                  className={cn('flex min-w-0 items-center gap-1', account.paused && 'opacity-60')}
+                >
+                  <span className="truncate">{account.label || section.name}</span>
+                  {account.active ? (
+                    <Check aria-hidden className="size-3 shrink-0 text-muted-foreground" />
+                  ) : null}
+                </span>
+                {account.paused ? (
+                  <span className="shrink-0 text-xs text-muted-foreground">
+                    {t('auto.components.automations.AutomationsPage.paused', 'Paused')}
+                  </span>
                 ) : null}
               </span>
               {account.sub ? (
-                <span className="truncate text-3xs leading-tight text-muted-foreground">
+                <span
+                  className={cn(
+                    'truncate text-3xs leading-tight text-muted-foreground',
+                    account.paused && 'opacity-60'
+                  )}
+                >
                   {account.sub}
                 </span>
               ) : null}
