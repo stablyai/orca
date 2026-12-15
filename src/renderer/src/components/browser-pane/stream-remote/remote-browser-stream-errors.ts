@@ -132,7 +132,7 @@ export function resolveRemoteBrowserStreamFailure(
       phase === 'opening'
         ? remoteBrowserStreamUnreachableNotice()
         : remoteBrowserStreamLostNotice(),
-    shouldRetry: !code?.startsWith('browser_'),
+    shouldRetry: code === 'browser_error' || !code?.startsWith('browser_'),
     transport: isRecoverableRemoteRuntimeConnectionError(toRemoteRuntimeClientErrorLike(error)),
     logRawError: true
   }

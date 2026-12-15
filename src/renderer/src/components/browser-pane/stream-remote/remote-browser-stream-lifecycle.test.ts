@@ -396,6 +396,17 @@ describe('RemoteBrowserStreamLifecycle transport error', () => {
     expect(harness.rpcLog.filter((m) => m === 'browser.tabCreate')).toHaveLength(1)
   })
 
+  it('bounds retries for an unqualified browser error from the stream', async () => {
+    const harness = createHarness()
+    await openStreamAndConfirmReady(harness)
+    harness.failEverySubscribe(rpcError('browser_error', 'unknown'))
+    harness.streams[0].emitStreamError('unknown')
+    expect(harness.currentStatusKind).toBe('retrying')
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(harness.subscribeAttempts).toBe(6)
+    expect(harness.reconnectOffered).toBe(true)
+  })
+
   it('keeps the stored page on helper loss and closes it once on confirmed absence', async () => {
     const harness = createHarness()
     const handle = { environmentId: 'env-1', remotePageId: 'page-1' }
@@ -408,8 +419,12 @@ describe('RemoteBrowserStreamLifecycle transport error', () => {
     await settle()
     expect(harness.storedHandle).toEqual(handle)
     expect(harness.closedPages).toEqual([])
+    const openMiss = harness.holdNextTabShow()
     harness.lifecycle.contactRegained()
+    openMiss.fail(rpcError('browser_tab_not_found', 'client-only inventory'))
     await settle()
+    expect(harness.storedHandle).toEqual(handle)
+    expect(harness.closedPages).toEqual([])
     harness.streams[0].emitReady()
     const legacyMiss = harness.holdNextTabShow()
     harness.streams[0].emitClose()

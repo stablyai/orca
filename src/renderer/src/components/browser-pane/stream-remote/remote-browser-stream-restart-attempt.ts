@@ -37,6 +37,9 @@ export function openRemoteBrowserPage(
   const { session, tokens, attach, reportStreamFailure } = deps
   const existing = session.existingPage(token)
   const openPage = async (passive: boolean, previous?: unknown): Promise<void> => {
+    if (passive && existing && existing !== 'row') {
+      return attach({ ...token, remotePageId: existing.remotePageId }, true, true)
+    }
     const ensured = existing ? await session.readExistingPage(token, existing, passive) : undefined
     if (ensured === null || !tokens.isCurrent(token)) {
       return
