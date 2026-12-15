@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { BotLarkApp } from '../../../../../shared/bot-types'
 import { botConnectorEntries } from '../../../../../shared/bots/bot-connector-entries'
+import { botConnectorEntries as desktopBotConnectorEntries } from '../bot-connector-entries'
 import { localConnectorAvailable } from '../bot-connectors'
 import { larkCardFace } from './bot-lark-card-face'
 
@@ -73,15 +74,99 @@ describe('larkCardFace', () => {
               ...APP,
               botId: 'bot-scout',
               wsState: 'connected',
-              groupMsgStatus: 'pending_admin'
+              groupMsgStatus: 'pending_admin',
+              appEnabled: true
             }
           ]
         }
       })
     ).toMatchObject({
       kind: 'pending-admin',
-      status: { tone: 'warning', listOnly: true }
+      status: null
     })
+
+    // Unapproved group-read stays quiet only when enablement is confirmed; unknown/disabled keeps warning + Needs you.
+    const testBot = {
+      id: 'bot-scout',
+      name: 'Scout',
+      hostId: 'local',
+      folder: 'scout',
+      folderWorkspaceId: 'ws-scout',
+      agent: 'claude',
+      avatar: null,
+      paused: false,
+      notifications: { needsPermission: true, taskComplete: false, couldNotFinish: false },
+      members: [],
+      slack: null,
+      linear: null,
+      github: null,
+      larkApps: [APP],
+      chatSessionId: null,
+      createdAt: 0,
+      updatedAt: 0
+    } as const
+    const entriesFor = (appEnabled?: boolean) =>
+      desktopBotConnectorEntries(
+        { ...testBot, members: [], larkApps: [APP] },
+        {
+          slack: { status: 'loading' },
+          linear: { status: 'loading' },
+          lark: {
+            status: 'ready',
+            lark: {
+              apps: [
+                {
+                  ...APP,
+                  botId: 'bot-scout',
+                  wsState: 'connected',
+                  groupMsgStatus: 'pending_admin',
+                  ...(appEnabled !== undefined ? { appEnabled } : {})
+                }
+              ]
+            }
+          },
+          github: { status: 'off' },
+          google: { status: 'loading' },
+          composio: { status: null, connections: null, error: null },
+          tools: { status: 'loading' }
+        }
+      )
+    expect(entriesFor(true).find((entry) => entry.kind === 'lark')?.needsOwner).toBe(false)
+
+    const unknownEnableFace = larkCardFace(APP, {
+      status: 'ready',
+      lark: {
+        apps: [
+          { ...APP, botId: 'bot-scout', wsState: 'connected', groupMsgStatus: 'pending_admin' }
+        ]
+      }
+    })
+    expect(unknownEnableFace).toMatchObject({
+      kind: 'pending-enable',
+      status: { label: 'App not enabled', tone: 'attention' }
+    })
+    expect(entriesFor(undefined).find((entry) => entry.kind === 'lark')?.needsOwner).toBe(true)
+
+    const notEnabledFace = larkCardFace(APP, {
+      status: 'ready',
+      lark: {
+        apps: [
+          {
+            ...APP,
+            botId: 'bot-scout',
+            wsState: 'connected',
+            groupMsgStatus: 'pending_admin',
+            appEnabled: false
+          }
+        ]
+      }
+    })
+    expect(notEnabledFace).toMatchObject({
+      kind: 'pending-enable',
+      status: { label: 'App not enabled', tone: 'attention' }
+    })
+    expect(notEnabledFace.status?.listOnly).toBeUndefined()
+    expect(entriesFor(false).find((entry) => entry.kind === 'lark')?.needsOwner).toBe(true)
 
     expect(
       larkCardFace(APP, {

@@ -185,36 +185,48 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
     this.updateState({ ...this.state, zcode: this.pendingOrDisabledSnapshot('zcode') })
   }
 
+  private async finishAccountChange(
+    p: 'claude' | 'codex',
+    outId: string | null | undefined,
+    sameTarget: boolean,
+    skip?: boolean
+  ): Promise<RateLimitState> {
+    const prev = this.state[p]
+    if (outId && prev && sameTarget && this.hasOutgoingAccountUsage(p, outId)) {
+      ;(p === 'claude' ? this.inactiveClaudeCache : this.inactiveCodexCache).set(outId, prev)
+    }
+    this.activeFailureStreakByProvider[p] = 0
+    this.clearAccountObservationState(p)
+    this.providerUsageGate.clearSuspendedReading(p)
+    const on = this.isProviderUsageEnabled(p)
+    const next = on
+      ? skip
+        ? null
+        : this.withFetchingStatus(null, p)
+      : providerDisabledUsageSnapshot(p)
+    this.updateState({ ...this.state, [p]: next })
+    if (on && skip) {
+      this[p === 'claude' ? 'claudeOnlyFetchQueued' : 'codexOnlyFetchQueued'] = false
+    } else if (on) {
+      await (p === 'claude'
+        ? this.fetchClaudeOnly({ force: true })
+        : this.fetchCodexOnly({ force: true }))
+    }
+    return this.getState()
+  }
+
   async refreshForCodexAccountChange(
     outgoingAccountId?: string | null,
-    target?: CodexAccountSelectionTarget
+    target?: CodexAccountSelectionTarget,
+    options?: { skipFetch?: boolean }
   ): Promise<RateLimitState> {
     const nextTarget = normalizeCodexAccountSelectionTarget(target)
-    // Weekly-only and monthly-only plans still need outgoing switcher snapshots.
-    if (
-      outgoingAccountId &&
-      this.state.codex &&
-      this.hasOutgoingAccountUsage('codex', outgoingAccountId) &&
-      this.isSameCodexTarget(this.codexFetchTarget, nextTarget)
-    ) {
-      this.inactiveCodexCache.set(outgoingAccountId, this.state.codex)
-    }
+    const same = this.isSameCodexTarget(this.codexFetchTarget, nextTarget)
     this.codexFetchTarget = nextTarget
     this.codexFetchGeneration += 1
-    this.activeFailureStreakByProvider.codex = 0
-    this.clearAccountObservationState('codex')
-    this.providerUsageGate.clearSuspendedReading('codex')
     this.inactiveCodexAccountsGeneration += 1
     this.pruneInactiveCodexState()
-    if (!this.isProviderUsageEnabled('codex')) {
-      this.updateState({ ...this.state, codex: providerDisabledUsageSnapshot('codex') })
-      return this.getState()
-    }
-    // Preserve inactive debounce: probing every live credential home on each switch risks rotating tokens.
-    // Clear active usage immediately so outgoing figures cannot appear under the new account.
-    this.updateState({ ...this.state, codex: this.withFetchingStatus(null, 'codex') })
-    await this.fetchCodexOnly({ force: true })
-    return this.getState()
+    return this.finishAccountChange('codex', outgoingAccountId, same, options?.skipFetch)
   }
 
   async refreshCodexForTarget(
@@ -283,35 +295,20 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
 
   async refreshForClaudeAccountChange(
     outgoingAccountId?: string | null,
-    target?: ClaudeAccountSelectionTarget
+    target?: ClaudeAccountSelectionTarget,
+    options?: { skipFetch?: boolean }
   ): Promise<RateLimitState> {
+    this.claudeUsageAbortController.abort()
+    this.claudeUsageAbortController = new AbortController()
     const nextTarget = normalizeClaudeAccountSelectionTarget(target)
-    // Seed outgoing switcher data before clearing; a weekly-only kept snapshot still counts.
-    if (
-      outgoingAccountId &&
-      this.state.claude &&
-      this.hasOutgoingAccountUsage('claude', outgoingAccountId) &&
-      this.isSameClaudeTarget(this.claudeFetchTarget, nextTarget)
-    ) {
-      this.inactiveClaudeCache.set(outgoingAccountId, this.state.claude)
-    }
+    const same = this.isSameClaudeTarget(this.claudeFetchTarget, nextTarget)
     this.claudeFetchTarget = nextTarget
     this.inactiveClaudeAccountsGeneration += 1
     this.pruneInactiveClaudeState()
     this.claudeFetchGeneration += 1
     this.lastClaudeCheckCompletedAt = null
-    this.activeFailureStreakByProvider.claude = 0
-    this.providerUsageGate.clearSuspendedReading('claude')
-    // Outgoing statusline posts must not land on the incoming account during the switch.
-    this.clearAccountObservationState('claude')
     this.lastInactiveClaudeFetchAt = 0
-    if (!this.isProviderUsageEnabled('claude')) {
-      this.updateState({ ...this.state, claude: providerDisabledUsageSnapshot('claude') })
-      return this.getState()
-    }
-    this.updateState({ ...this.state, claude: this.withFetchingStatus(null, 'claude') })
-    await this.fetchClaudeOnly({ force: true })
-    return this.getState()
+    return this.finishAccountChange('claude', outgoingAccountId, same, options?.skipFetch)
   }
 
   async refreshClaudeForTarget(

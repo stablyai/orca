@@ -2,7 +2,7 @@
 // names its bot and is taken once, by that bot's panel, however often panels remount.
 import { useEffect, useSyncExternalStore } from 'react'
 import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
-import { openBotHome, readBots } from '@/lib/bot-catalog'
+import { openBotHome, readBots, refreshBotHost } from '@/lib/bot-catalog'
 import { runBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { withBotThreadOpenNavigation } from '@/lib/agent-session/open/bot-thread-open-navigation'
 import { readHostBots } from '@/lib/bot-catalog-snapshot'
@@ -79,8 +79,18 @@ export async function openBotItemNumber(
   if (shown === undefined) {
     return 'unreachable'
   }
-  const target = shown && botItemPanel(home, shown.item.owner.botId, readHostBots(home.bot.hostId))
-  if (!shown || !target) {
+  if (!shown) {
+    return 'missing'
+  }
+  let target = botItemPanel(home, shown.item.owner.botId, readHostBots(home.bot.hostId))
+  if (!target) {
+    await refreshBotHost(home.bot.hostId)
+    if (options.signal?.aborted) {
+      return 'cancelled'
+    }
+    target = botItemPanel(home, shown.item.owner.botId, readHostBots(home.bot.hostId))
+  }
+  if (!target) {
     return 'missing'
   }
   const isSameHomeBot = target.panel.hostId === home.bot.hostId && target.panel.id === home.bot.id
@@ -109,12 +119,16 @@ export async function openBotItemNumber(
  *  back. `openPage` shows a bot's page as the link's own navigation, which doesn't cancel it. */
 export function runBotItemLinkOpen(
   key: readonly (string | number)[],
-  open: (signal: AbortSignal, openPage: (bot: Bot) => boolean) => Promise<void>
+  open: (signal: AbortSignal, openPage: (bot: Bot) => boolean) => Promise<void>,
+  options?: { supersede?: boolean }
 ): Promise<void> {
-  return runBotThreadOpen(JSON.stringify(key), (signal) =>
-    withBotThreadOpenNavigation(signal, (navigate) =>
-      open(signal, (bot) => navigate(() => openBotHome(bot)))
-    )
+  return runBotThreadOpen(
+    JSON.stringify(key),
+    (signal) =>
+      withBotThreadOpenNavigation(signal, (navigate) =>
+        open(signal, (bot) => navigate(() => openBotHome(bot)))
+      ),
+    options
   )
 }
 

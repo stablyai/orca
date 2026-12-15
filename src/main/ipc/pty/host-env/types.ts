@@ -31,6 +31,8 @@ export type BuildPtyHostEnvOptions = {
   /** CLIs found on this host's PATH; a plain shell installs only these agents' plugins. */
   agentsOnPath?: ReadonlySet<TuiAgent>
   claudeSubagentNavigationEnabled?: boolean
+  /** True when Claude managed settings (`disableSideloadFlags: true`) refuse Orca plugin dirs. */
+  claudeSideloadRefused?: boolean
   /** Per-agent opt-out; disabled agents must not receive managed extensions. */
   disabledTuiAgents?: Iterable<unknown> | null
   networkProxySettings?: NetworkProxySettings

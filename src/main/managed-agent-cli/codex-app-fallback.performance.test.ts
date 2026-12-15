@@ -1,11 +1,6 @@
-// Perf contracts for STA-27748 (regression from #67579) and STA-27812 (regression from #67695):
-// - Opening an ordinary local terminal on macOS or Windows triggers zero awaited Codex desktop-app
-//   discovery I/O.
-// - Codex launches on macOS and Windows with `codex` deep in PATH never walk PATH file by file,
-//   share one bounded probe across parallel cold launches, perform zero I/O on repeat launches
-//   within the TTL (even across differing child PATHs), and skip `reg.exe` when MSIX families are
-//   absent or already resolved via alias.
-// - TTL cache hits (including fallback lookups from background hook reconciliation) do not re-stat.
+// Perf contracts for STA-27748 (#67579), STA-27812 (#67695), and STA-27908 (#67825):
+// - PTY env assembly is synchronous with zero Codex desktop-app discovery I/O on all spawns.
+// - Off-spawn fallback lookups serve TTL cache hits with zero re-statting and skip reg.exe on alias hits.
 import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -95,6 +90,10 @@ afterEach(() => {
   }
 })
 
+function flushAsyncWork(): Promise<void> {
+  return new Promise((resolve) => setImmediate(resolve))
+}
+
 const hasSystemMacOsCodexApp = (): boolean =>
   [
     '/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex',
@@ -103,32 +102,32 @@ const hasSystemMacOsCodexApp = (): boolean =>
     '/Applications/Codex.app/Contents/Resources/codex'
   ].some((candidate) => existsSync(candidate))
 
-describe('Codex desktop-app terminal-spawn perf contract (STA-27748 / STA-27812)', () => {
+describe('Codex desktop-app terminal-spawn perf contract (STA-27748 / STA-27812 / STA-27908)', () => {
   it('performs zero Codex desktop-app discovery I/O on ordinary macOS and Windows terminals', async () => {
     const home = makeTempDir()
     const bundledMac = join(home, 'Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex')
     writeExecutable(bundledMac)
 
-    const findSpy = vi.spyOn(codexAppLauncher, 'findCodexAppBinDirectory')
     resetFsCounts()
 
     const macEnv: Record<string, string> = { HOME: home, PATH: join(home, 'empty-bin') }
-    await appendAgentFallbackDirsToChildPath(macEnv, 'darwin', { includeCodexAppFallback: true })
+    appendAgentFallbackDirsToChildPath(macEnv, 'darwin', { includeCodexAppFallback: true })
     expect(macEnv.ORCA_MANAGED_AGENT_PATH).toBeUndefined()
 
     const winEnv: Record<string, string> = {
       USERPROFILE: home,
       PATH: 'C:\\Windows\\System32'
     }
-    await appendAgentFallbackDirsToChildPath(winEnv, 'win32', { includeCodexAppFallback: true })
+    appendAgentFallbackDirsToChildPath(winEnv, 'win32', { includeCodexAppFallback: true })
     expect(winEnv.ORCA_MANAGED_AGENT_PATH).toBeUndefined()
 
-    expect(findSpy).toHaveBeenCalledTimes(0)
+    await flushAsyncWork()
     expect(fsCounts).toEqual({ stat: 0, access: 0, readdir: 0, readlink: 0 })
+    expect(processCounts.runProcess).toBe(0)
   })
 
   it.skipIf(process.platform === 'win32')(
-    'gates buildPtyHostEnv discovery strictly to non-WSL Codex launches and preserves PATH precedence',
+    'performs zero I/O in buildPtyHostEnv on cold and TTL-expired Codex launches while appending warmed fallbacks synchronously (STA-27908)',
     async () => {
       vi.useFakeTimers({ toFake: ['Date'] })
       vi.setSystemTime(50_000)
@@ -136,13 +135,14 @@ describe('Codex desktop-app terminal-spawn perf contract (STA-27748 / STA-27812)
       const home = makeTempDir()
       const userDataPath = join(home, 'user-data')
       const emptyPath = join(home, 'empty-bin')
+      const pathBin = join(home, 'user-bin')
+      writeExecutable(join(pathBin, 'codex'))
       const bundledMac = join(
         home,
         'Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex'
       )
       writeExecutable(bundledMac)
 
-      const findSpy = vi.spyOn(codexAppLauncher, 'findCodexAppBinDirectory')
       const baseOpts = {
         isPackaged: false,
         userDataPath,
@@ -150,83 +150,101 @@ describe('Codex desktop-app terminal-spawn perf contract (STA-27748 / STA-27812)
         agentStatusHooksEnabled: false
       }
 
-      // Plain shell and non-Codex agent spawns must never invoke desktop-app discovery.
+      // Plain shell, non-Codex agent, WSL Codex, and cold non-WSL Codex launches must stay
+      // synchronous and perform zero desktop-app discovery I/O on the PTY spawn hot path.
       resetFsCounts()
       const plainEnv: Record<string, string> = { HOME: home, PATH: emptyPath }
-      await buildPtyHostEnv('pty-plain', plainEnv, baseOpts)
+      expect(buildPtyHostEnv('pty-plain', plainEnv, baseOpts)).toBe(plainEnv)
       expect(plainEnv.ORCA_MANAGED_AGENT_PATH).toBeUndefined()
 
       const claudeEnv: Record<string, string> = { HOME: home, PATH: emptyPath }
-      await buildPtyHostEnv('pty-claude', claudeEnv, {
+      buildPtyHostEnv('pty-claude', claudeEnv, {
         ...baseOpts,
         launchAgent: 'claude',
         launchCommand: 'claude'
       })
       expect(claudeEnv.ORCA_MANAGED_AGENT_PATH).toBeUndefined()
-      expect(findSpy).toHaveBeenCalledTimes(0)
-      expect(fsCounts).toEqual({ stat: 0, access: 0, readdir: 0, readlink: 0 })
 
-      // WSL Codex launches must never touch host desktop-app discovery.
-      resetFsCounts()
       const wslCodexEnv: Record<string, string> = { HOME: home, PATH: emptyPath }
-      await buildPtyHostEnv('pty-wsl-codex', wslCodexEnv, {
+      buildPtyHostEnv('pty-wsl-codex', wslCodexEnv, {
         ...baseOpts,
         isWsl: true,
         launchAgent: 'codex',
         launchCommand: 'codex'
       })
       expect(wslCodexEnv.ORCA_MANAGED_AGENT_PATH).toBeUndefined()
-      expect(findSpy).toHaveBeenCalledTimes(0)
-      expect(fsCounts).toEqual({ stat: 0, access: 0, readdir: 0, readlink: 0 })
 
-      // Codex launch discovers the bundled CLI once without walking PATH, appending fallback last
-      // so any standalone `codex` earlier on PATH still wins.
-      const pathBin = join(home, 'user-bin')
-      writeExecutable(join(pathBin, 'codex'))
+      const coldCodexEnv: Record<string, string> = { HOME: home, PATH: pathBin }
+      expect(
+        buildPtyHostEnv('pty-cold-codex', coldCodexEnv, {
+          ...baseOpts,
+          launchAgent: 'codex',
+          launchCommand: 'codex'
+        })
+      ).toBe(coldCodexEnv)
+      expect(coldCodexEnv.ORCA_MANAGED_AGENT_PATH).toBeUndefined()
+      await flushAsyncWork()
+      expect(fsCounts).toEqual({ stat: 0, access: 0, readdir: 0, readlink: 0 })
+      expect(processCounts.runProcess).toBe(0)
+
+      // Off-spawn fallback discovery warms the in-memory desktop-app cache hermetically.
+      expect(
+        await runCliFsReadsAsync(
+          codexAppLauncher.firstCodexAppFallback('codex', 'darwin', home, ['codex'])
+        )
+      ).toBe(bundledMac)
+
+      // Once warmed, Codex launches and plain shells synchronously append the fallback dir last on
+      // PATH (so standalone `codex` still wins) with zero I/O, even after TTL expiry; WSL skips it.
       resetFsCounts()
-      const codexOnPathEnv: Record<string, string> = { HOME: home, PATH: pathBin }
-      await buildPtyHostEnv('pty-codex-on-path', codexOnPathEnv, {
+      const warmedCodexEnv: Record<string, string> = { HOME: home, PATH: pathBin }
+      buildPtyHostEnv('pty-warmed-codex', warmedCodexEnv, {
         ...baseOpts,
         launchAgent: 'codex',
         launchCommand: 'codex'
       })
-      expect(codexOnPathEnv.ORCA_MANAGED_AGENT_PATH).toBe(dirname(bundledMac))
-      const codexPathParts = codexOnPathEnv.PATH.split(':')
+      expect(warmedCodexEnv.ORCA_MANAGED_AGENT_PATH).toBe(dirname(bundledMac))
+      const codexPathParts = warmedCodexEnv.PATH.split(':')
       expect(codexPathParts.indexOf(pathBin)).toBeLessThan(
         codexPathParts.indexOf(dirname(bundledMac))
       )
-      expect(findSpy).toHaveBeenCalledTimes(1)
-      expect(fsCounts).toEqual({ stat: 1, access: 1, readdir: 0, readlink: 0 })
 
-      // Subsequent Codex launch hits the fresh TTL cache with zero I/O even when PATH differs.
-      resetFsCounts()
-      const codexCachedEnv: Record<string, string> = { HOME: home, PATH: emptyPath }
-      await buildPtyHostEnv('pty-codex-cached', codexCachedEnv, {
+      const warmedPlainEnv: Record<string, string> = { HOME: home, PATH: emptyPath }
+      buildPtyHostEnv('pty-warmed-plain', warmedPlainEnv, baseOpts)
+      expect(warmedPlainEnv.ORCA_MANAGED_AGENT_PATH).toBe(dirname(bundledMac))
+
+      const warmedWslEnv: Record<string, string> = { HOME: home, PATH: emptyPath }
+      buildPtyHostEnv('pty-warmed-wsl', warmedWslEnv, {
+        ...baseOpts,
+        isWsl: true,
+        launchAgent: 'codex',
+        launchCommand: 'codex'
+      })
+      expect(warmedWslEnv.ORCA_MANAGED_AGENT_PATH).toBeUndefined()
+
+      // Past the 30s TTL: Codex launches still append the last-known fallback dir with zero I/O.
+      vi.setSystemTime(90_000)
+      const staleCodexEnv: Record<string, string> = { HOME: home, PATH: pathBin }
+      buildPtyHostEnv('pty-stale-codex', staleCodexEnv, {
         ...baseOpts,
         launchAgent: 'codex',
         launchCommand: 'codex'
       })
-      expect(codexCachedEnv.ORCA_MANAGED_AGENT_PATH).toBe(dirname(bundledMac))
-      expect(findSpy).toHaveBeenCalledTimes(1)
+      expect(staleCodexEnv.ORCA_MANAGED_AGENT_PATH).toBe(dirname(bundledMac))
+      await flushAsyncWork()
       expect(fsCounts).toEqual({ stat: 0, access: 0, readdir: 0, readlink: 0 })
-
-      // Once cached, subsequent plain shells inherit the fallback synchronously with zero I/O.
-      resetFsCounts()
-      const warmedPlainEnv: Record<string, string> = { HOME: home, PATH: emptyPath }
-      await buildPtyHostEnv('pty-plain-warmed', warmedPlainEnv, baseOpts)
-      expect(warmedPlainEnv.ORCA_MANAGED_AGENT_PATH).toBe(dirname(bundledMac))
-      expect(findSpy).toHaveBeenCalledTimes(1)
-      expect(fsCounts).toEqual({ stat: 0, access: 0, readdir: 0, readlink: 0 })
+      expect(processCounts.runProcess).toBe(0)
     }
   )
 
-  it.skipIf(process.platform === 'win32' || hasSystemMacOsCodexApp())(
-    'never walks PATH on repeated or parallel Codex launches when codex is deep in PATH (STA-27812)',
+  it.skipIf(process.platform === 'win32')(
+    'performs zero FS, PATH, registry, or reg.exe I/O on cold, burst, repeat, and >30s-expired Codex launches (STA-27812 / STA-27908)',
     async () => {
       vi.useFakeTimers({ toFake: ['Date'] })
       vi.setSystemTime(50_000)
 
       const home = makeTempDir()
+      const userDataPath = join(home, 'user-data')
       const pathDirs = Array.from({ length: 20 }, (_, i) => {
         const dir = join(home, `bin-${String(i + 1).padStart(2, '0')}`)
         mkdirSync(dir, { recursive: true })
@@ -236,71 +254,80 @@ describe('Codex desktop-app terminal-spawn perf contract (STA-27748 / STA-27812)
       writeExecutable(join(pathDirs[19], 'codex.exe'))
       const macPath = pathDirs.join(':')
       const winPath = pathDirs.join(';')
-
-      // macOS: 4 parallel cold Codex launches share one bounded desktop-app check (8 stats total,
-      // never a 20-entry PATH walk × 4), and 10 repeat launches (including varying PATHs) do 0 I/O.
-      resetFsCounts()
-      await Promise.all(
-        Array.from({ length: 4 }, () =>
-          appendAgentFallbackDirsToChildPath({ HOME: home, PATH: macPath }, 'darwin', {
-            includeCodexAppFallback: true,
-            discoverCodexAppFallback: true
-          })
-        )
-      )
-      expect(fsCounts).toEqual({ stat: 8, access: 0, readdir: 0, readlink: 0 })
-
-      resetFsCounts()
-      for (let i = 0; i < 10; i += 1) {
-        vi.setSystemTime(50_000 + (i + 1) * 1_000)
-        const env: Record<string, string> = {
-          HOME: home,
-          PATH: `${join(home, `worktree-${i}/.venv/bin`)}:${macPath}`
-        }
-        await appendAgentFallbackDirsToChildPath(env, 'darwin', {
-          includeCodexAppFallback: true,
-          discoverCodexAppFallback: true
-        })
-        expect(env.ORCA_MANAGED_AGENT_PATH).toBeUndefined()
+      const baseOpts = {
+        isPackaged: false,
+        userDataPath,
+        selectedCodexHomePath: null,
+        agentStatusHooksEnabled: false,
+        launchAgent: 'codex' as const,
+        launchCommand: 'codex'
       }
-      expect(fsCounts).toEqual({ stat: 0, access: 0, readdir: 0, readlink: 0 })
 
-      // Windows: with native registry reader reporting absent MSIX families, 4 parallel cold Codex
-      // launches perform 0 stats, 0 reg.exe spawns, and 1 shared WindowsApps readdir (never
-      // 78 stats × 4), and 10 repeat launches perform 0 I/O.
-      const platformSpy = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
-      codexAppLauncher.provideWindowsCodexAppRegistryReader({ readHkcuKey: () => null })
+      // macOS: burst of cold Codex launches, 10 repeats across varying PATHs, and a launch after
+      // >30s TTL expiry all perform zero FS/PATH I/O.
+      const macPlatformSpy = vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+      try {
+        resetFsCounts()
+        for (let i = 0; i < 4; i += 1) {
+          buildPtyHostEnv(`pty-mac-cold-${i}`, { HOME: home, PATH: macPath }, baseOpts)
+        }
+        for (let i = 0; i < 10; i += 1) {
+          vi.setSystemTime(50_000 + (i + 1) * 1_000)
+          const env: Record<string, string> = {
+            HOME: home,
+            PATH: `${join(home, `worktree-${i}/.venv/bin`)}:${macPath}`
+          }
+          buildPtyHostEnv(`pty-mac-repeat-${i}`, env, baseOpts)
+          expect(env.ORCA_MANAGED_AGENT_PATH).toBeUndefined()
+        }
+        vi.setSystemTime(90_000)
+        const macExpiredEnv: Record<string, string> = { HOME: home, PATH: macPath }
+        buildPtyHostEnv('pty-mac-expired', macExpiredEnv, baseOpts)
+        expect(macExpiredEnv.ORCA_MANAGED_AGENT_PATH).toBeUndefined()
+        await flushAsyncWork()
+        expect(fsCounts).toEqual({ stat: 0, access: 0, readdir: 0, readlink: 0 })
+        expect(processCounts.runProcess).toBe(0)
+      } finally {
+        macPlatformSpy.mockRestore()
+      }
+
+      // Windows: burst of cold Codex launches, 10 repeats across varying PATHs, and a launch after
+      // >30s TTL expiry all perform zero FS, native registry, or reg.exe I/O (with or without a
+      // native registry reader).
+      let registryReads = 0
+      const winPlatformSpy = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+      codexAppLauncher.provideWindowsCodexAppRegistryReader({
+        readHkcuKey: () => {
+          registryReads += 1
+          return null
+        }
+      })
       try {
         vi.setSystemTime(100_000)
         resetFsCounts()
-        await Promise.all(
-          Array.from({ length: 4 }, () =>
-            appendAgentFallbackDirsToChildPath({ USERPROFILE: home, PATH: winPath }, 'win32', {
-              includeCodexAppFallback: true,
-              discoverCodexAppFallback: true
-            })
-          )
-        )
-        expect(fsCounts).toEqual({ stat: 0, access: 0, readdir: 1, readlink: 0 })
-        expect(processCounts.runProcess).toBe(0)
-
-        resetFsCounts()
+        for (let i = 0; i < 4; i += 1) {
+          buildPtyHostEnv(`pty-win-cold-${i}`, { USERPROFILE: home, PATH: winPath }, baseOpts)
+        }
         for (let i = 0; i < 10; i += 1) {
           vi.setSystemTime(100_000 + (i + 1) * 1_000)
           const env: Record<string, string> = {
             USERPROFILE: home,
             PATH: `${join(home, `worktree-${i}\\.venv\\Scripts`)};${winPath}`
           }
-          await appendAgentFallbackDirsToChildPath(env, 'win32', {
-            includeCodexAppFallback: true,
-            discoverCodexAppFallback: true
-          })
+          buildPtyHostEnv(`pty-win-repeat-${i}`, env, baseOpts)
           expect(env.ORCA_MANAGED_AGENT_PATH).toBeUndefined()
         }
+        vi.setSystemTime(140_000)
+        codexAppLauncher.provideWindowsCodexAppRegistryReader(null)
+        const winExpiredEnv: Record<string, string> = { USERPROFILE: home, PATH: winPath }
+        buildPtyHostEnv('pty-win-expired', winExpiredEnv, baseOpts)
+        expect(winExpiredEnv.ORCA_MANAGED_AGENT_PATH).toBeUndefined()
+        await flushAsyncWork()
         expect(fsCounts).toEqual({ stat: 0, access: 0, readdir: 0, readlink: 0 })
+        expect(registryReads).toBe(0)
         expect(processCounts.runProcess).toBe(0)
       } finally {
-        platformSpy.mockRestore()
+        winPlatformSpy.mockRestore()
         codexAppLauncher.provideWindowsCodexAppRegistryReader(null)
       }
     }
@@ -342,7 +369,7 @@ describe('Codex desktop-app terminal-spawn perf contract (STA-27748 / STA-27812)
   )
 
   it.skipIf(process.platform === 'win32')(
-    'serves positive TTL cache hits with zero stat/access revalidation and shares one in-flight probe',
+    'serves positive TTL cache hits with zero stat/access revalidation',
     async () => {
       vi.useFakeTimers({ toFake: ['Date'] })
       vi.setSystemTime(50_000)
@@ -355,30 +382,28 @@ describe('Codex desktop-app terminal-spawn perf contract (STA-27748 / STA-27812)
       writeExecutable(bundledMac)
 
       resetFsCounts()
-
-      // Concurrent cold callers must share a single probe.
-      const [first, second, third] = await Promise.all([
-        codexAppLauncher.findCodexAppBinDirectory('darwin', home),
-        codexAppLauncher.findCodexAppBinDirectory('darwin', home),
-        codexAppLauncher.findCodexAppBinDirectory('darwin', home)
-      ])
-      expect(first).toBe(dirname(bundledMac))
-      expect(second).toBe(dirname(bundledMac))
-      expect(third).toBe(dirname(bundledMac))
+      expect(
+        await runCliFsReadsAsync(
+          codexAppLauncher.firstCodexAppFallback('codex', 'darwin', home, ['codex'])
+        )
+      ).toBe(bundledMac)
+      expect(codexAppLauncher.peekCachedCodexAppBinDirectory('darwin', home)).toBe(
+        dirname(bundledMac)
+      )
       expect(fsCounts).toEqual({ stat: 1, access: 1, readdir: 0, readlink: 0 })
 
       // Repeated calls within the 30s TTL must perform zero filesystem revalidation.
       resetFsCounts()
       for (let i = 0; i < 10; i += 1) {
         vi.setSystemTime(50_000 + (i + 1) * 1_000)
-        expect(await codexAppLauncher.findCodexAppBinDirectory('darwin', home)).toBe(
-          dirname(bundledMac)
-        )
         expect(
           await runCliFsReadsAsync(
             codexAppLauncher.firstCodexAppFallback('codex', 'darwin', home, ['codex'])
           )
         ).toBe(bundledMac)
+        expect(codexAppLauncher.peekCachedCodexAppBinDirectory('darwin', home)).toBe(
+          dirname(bundledMac)
+        )
       }
       expect(fsCounts).toEqual({ stat: 0, access: 0, readdir: 0, readlink: 0 })
     }

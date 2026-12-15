@@ -10,11 +10,12 @@ import { readOptionalGitRawStdout, readOptionalGitStdout } from './git-optional-
 
 const SQUASH_PATCH_SCAN_LIMIT = 200
 
-async function hasBranchOnlyMergeCommits(
+/** Null when Git could not count them. */
+async function countBranchOnlyMergeCommits(
   runGit: GitBranchCleanupExec,
   targetOid: string,
   branchRef: string
-): Promise<boolean> {
+): Promise<number | null> {
   const stdout = await readOptionalGitStdout(runGit, [
     'rev-list',
     '--right-only',
@@ -22,7 +23,7 @@ async function hasBranchOnlyMergeCommits(
     '--count',
     `${targetOid}...${branchRef}`
   ])
-  return Number(stdout ?? 0) > 0
+  return stdout !== null && /^\d+$/.test(stdout) ? Number(stdout) : null
 }
 
 function parsePatchId(stdout: string | null): string | null {
@@ -180,7 +181,12 @@ export async function branchLandsInTarget(
   ) {
     return true
   }
-  if (await hasBranchOnlyMergeCommits(runGit, targetOid, branchOid)) {
+  const branchOnlyMerges = await countBranchOnlyMergeCommits(runGit, targetOid, branchOid)
+  // Why: the commit proof below skips merges, so it may run only when Git says there are none.
+  if (branchOnlyMerges === null) {
+    return false
+  }
+  if (branchOnlyMerges > 0) {
     return branchNetPatchMatchesTargetSquashCommit(
       runGit,
       targetOid,
