@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
+import { parseRoutableExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { AgentChoiceMenu } from './launch-settings/AgentChoiceMenu'
 import type {
   AgentPickerDraft,
@@ -23,15 +24,21 @@ function useCodexProfiles(entry: AgentPickerEntry): readonly string[] {
   const offered = entry.agent === 'codex' && entry.surfaces.includes('terminal')
   useEffect(() => {
     setProfiles([])
-    const target = offered ? structuredAgentSessionTargetForHost(executionHostId) : null
-    if (!target) {
+    const host = offered ? parseRoutableExecutionHostId(executionHostId) : null
+    const target = ipcOrRuntimeTargetForHostId(host?.id)
+    // Only a qualified workspace lets local preflight forward the read to a managed SSH host.
+    if (!target || (host?.kind === 'ssh' && !worktreeId)) {
       return
     }
     let current = true
     callRuntimeRpc<{ profiles: string[] }>(
       target,
       'preflight.codexProfiles',
-      worktreeId ? { worktreeId } : repoId ? { repoId } : {},
+      worktreeId
+        ? { worktreeId, ...(host?.kind === 'ssh' ? { worktreeHostId: host.id } : {}) }
+        : repoId
+          ? { repoId }
+          : {},
       { background: true }
     ).then(
       (listed) => {
