@@ -19,3 +19,11 @@ export const OPENCODE_LAUNCH_OPTION_CATALOG: AgentSessionOptionCatalog = {
     )
   }
 }
+
+// OpenCode 2 applies worker choices to its ACP session before the first task.
+export const OPENCODE2_WORKER_LAUNCH_OPTION_CATALOG: AgentSessionOptionCatalog = {
+  supportsWorkerLaunchPreferences: true,
+  sessionValidatedEffort: true,
+  models: [],
+  modelApply: {}
+}

@@ -97,7 +97,7 @@ export async function prepareAcpMessageOptions(
       key === 'effort' &&
       value !== undefined &&
       confirmsListedEffortAtSend(session.spec.agent) &&
-      session.options.refusesEffort(value)
+      !session.options.offersEffort(value)
     ) {
       const detail = `the selected model has no ${value} reasoning effort. Choose another effort and send again`
       throw withProviderDiagnostic(
