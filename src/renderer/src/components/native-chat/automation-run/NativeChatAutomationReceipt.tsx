@@ -103,7 +103,7 @@ function ReceiptRow({ item }: { item: NativeChatReceiptItem }): React.JSX.Elemen
 /** The receipt for automations saved one after another in a chat; a lone one is a receipt of one. */
 export function NativeChatAutomationReceipt({
   items,
-  captionFor = items.map((item) => item.saved)
+  captionFor
 }: {
   items: readonly NativeChatReceiptItem[]
   /** What the caption counts: the whole run when it spans several receipts; null on a receipt that
@@ -111,7 +111,9 @@ export function NativeChatAutomationReceipt({
   captionFor?: readonly AutomationSaved[] | null
 }): React.JSX.Element {
   useTranslation()
-  const caption = useCaption(captionFor ?? [])
+  const caption = useCaption(
+    captionFor === undefined ? items.map((item) => item.saved) : (captionFor ?? [])
+  )
   return (
     // Rows that continue the receipt above run on from it, without the 6 px gap between activity rows.
     <div className={cn('@container -mx-2 max-w-120 font-sans', captionFor === null && '-mt-1.5')}>
