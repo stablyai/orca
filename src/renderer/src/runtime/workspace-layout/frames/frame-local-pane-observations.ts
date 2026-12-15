@@ -163,7 +163,7 @@ export function createLocalPaneObservations(observed: Map<string, LocalWorkspace
           const eligible = history.size - (last && history.has(last.ptyId) ? 1 : 0)
           const next = new Map<string, number>()
           const retain = (id: string) => {
-            const gen = next.has(id) ? undefined : history.get(id)
+            const gen = history.get(id)
             if (id !== last?.ptyId && gen !== undefined && gen < ptyGeneration) {
               next.set(id, gen)
             }

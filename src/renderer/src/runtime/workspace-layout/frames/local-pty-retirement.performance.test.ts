@@ -4,7 +4,7 @@ import {
   noteLocalRecord,
   type LocalWorkspace
 } from './frame-local-pane-observations'
-import { expect, it, onTestFinished } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
 import { frameRetiredLocalRowBindingsPatch } from './workspace-layout-frame-builds'
 import {
   seed,
@@ -200,7 +200,9 @@ it.each([20, 200])('bounds held pruning reads at %i rows and attached IDs', (n) 
         ptyGeneration: j + 2
       }))
     )
+    using survivorHas = vi.spyOn(Map.prototype, 'has')
     flush({ bindings: { set } })
+    expect(survivorHas.mock.calls.filter(([id]) => String(id).startsWith('prior-'))).toHaveLength(0)
     expect.soft(rowReads, 'held row ID reads').toBeLessThanOrEqual(sparse ? 2 : 2 * n)
     expect.soft(listReads, 'held attachment reads').toBeLessThanOrEqual(sparse ? 2 : n)
     if (!sparse) {
@@ -238,11 +240,8 @@ it.each([20, 200])('shares one attachment scan across %i held leaves on reconnec
   const terminal = layout.tabs[0]!.terminal!
   const set = terminal.panes.map(({ leafId }, i) => ({ ...replacement, leafId, ptyId: String(i) }))
   let reads = 0
-  const read = () => reads++
-  state.ptyIdsByTabId['tab-0'] = countReads(
-    set.map(({ ptyId }) => ptyId),
-    read
-  )
+  const ids = set.map(({ ptyId }) => ptyId)
+  state.ptyIdsByTabId['tab-0'] = countReads(ids, () => reads++)
   flush({ bindings: { set } })
   terminal.panes = set.map(({ leafId }) => ({ leafId, ptyId: `new-${leafId}`, ptyGeneration: 3 }))
   tracker.noteFrame({ type: 'snapshot', epoch: 'a', seq: 3, workspaces: [{ key: 'hot', layout }] })
