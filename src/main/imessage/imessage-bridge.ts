@@ -163,7 +163,8 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       if (seam.linkedChat(key, botId)) {
         await seam.cancel(host, key, row.key)
       }
-    } else if (!/^\s*>?\s*[12](?:\s+[a-z0-9]{4,8})?\s*$/i.test(text)) {
+    } else if (!pending || !/^\s*>?\s*[12](?:\s+[a-z0-9]{4,8})?\s*$/i.test(text)) {
+      // Only an open prompt's stray answers are dropped; otherwise "2" may answer the agent's prose.
       const asker = {
         userId: generation,
         role: 'owner' as const,
