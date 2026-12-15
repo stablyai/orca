@@ -3,6 +3,7 @@ import { assertCsvTableEditBytes } from './csv-table-edit-budget'
 import { CSV_RECORD_BYTES } from './csv-byte-index'
 import { csvRecordTokens } from './csv-source-record'
 import { serializeCsvRecord } from './csv-serialization'
+import { detectCsvDelimiter } from './csv-delimiter-detection'
 import type { CsvCellEdit, CsvTextDocument } from './csv-text-document'
 import { CsvPreviewError } from '../csv-preview-error'
 
@@ -50,16 +51,35 @@ export function editCsvTextCells(
       ).byteLength,
     document.byteLength
   )
+  // Match Auto's first nonempty record: edited values, and delimiter-only records count.
+  const headerIndex = document.rows.findIndex((row, index) => {
+    const values = changed.get(index) ?? row
+    return (
+      values.some((value) => value.trim()) || (document.delimiter !== '\t' && values.length > 1)
+    )
+  })
   let previousEnd = 0
   const parts: string[] = []
+  let bareHeader: { part: number; record: string } | undefined
   for (const [index, values] of entries) {
     const original = document.rows[index]!
     const record = serializeCsvRecord(
       values,
       document.delimiter,
       original,
-      csvRecordTokens(document, index)
+      csvRecordTokens(document, index),
+      false,
+      index === headerIndex && document.delimiter !== ','
     )
+    if (index === headerIndex) {
+      const bare = serializeCsvRecord(
+        values,
+        document.delimiter,
+        original,
+        csvRecordTokens(document, index)
+      )
+      bareHeader = bare === record ? undefined : { part: parts.length + 1, record: bare }
+    }
     cells += values.length - original.length
     bytes += measureUtf8ByteLength(record).byteLength
     if (!preservePendingDraft) {
@@ -78,5 +98,13 @@ export function editCsvTextCells(
     return document.source
   }
   parts.push(document.source.slice(previousEnd))
-  return parts.join('')
+  const result = parts.join('')
+  // Quoting header commas usually keeps Auto on the file's delimiter, but a bare comma left in
+  // another header cell can make the quoted form the one Auto misreads; keep whichever reopens.
+  if (!bareHeader || detectCsvDelimiter('', result) === document.delimiter) {
+    return result
+  }
+  parts[bareHeader.part] = bareHeader.record
+  const bareResult = parts.join('')
+  return detectCsvDelimiter('', bareResult) === document.delimiter ? bareResult : result
 }

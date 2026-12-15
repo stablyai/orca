@@ -30,6 +30,54 @@ describe('CSV text mutations', () => {
       ['a;b']
     ])
   })
+  it.each(['Price, EUR', 'City, State, Zip'])(
+    'keeps a semicolon file semicolon-separated after a header edit adds %s',
+    (header) => {
+      const document = parseCsvTextDocument('Item;Price\nTea;1,50\nCoffee;2,75\n', ';')
+      const result = mutateCsvTextDocument(document, {
+        kind: 'cells',
+        edits: [{ row: 0, column: 1, value: header }]
+      })
+      expect(parseCsv(result, detectCsvDelimiter('orders.csv', result)).rows).toEqual([
+        ['Item', header],
+        ['Tea', '1,50'],
+        ['Coffee', '2,75']
+      ])
+    }
+  )
+  it('keeps a ragged semicolon file semicolon when another header cell has a bare comma', () => {
+    const document = parseCsvTextDocument('Price, EUR;City, State;Z;X\n1;1,25;x;y\n2;3,5;z\n', ';')
+    const result = mutateCsvTextDocument(document, {
+      kind: 'cells',
+      edits: [{ row: 0, column: 0, value: 'Cost, EUR' }]
+    })
+    expect(result).toBe('Cost, EUR;City, State;Z;X\n1;1,25;x;y\n2;3,5;z\n')
+    expect(detectCsvDelimiter('orders.csv', result)).toBe(';')
+  })
+  it('quotes a header comma when a bare one elsewhere would tie decimal-comma rows', () => {
+    const document = parseCsvTextDocument(
+      'Price;City, State;Tax\nTea;1,50;0,25\nCoffee;2,75;0,50',
+      ';'
+    )
+    const result = mutateCsvTextDocument(document, {
+      kind: 'cells',
+      edits: [{ row: 0, column: 0, value: 'Price, EUR' }]
+    })
+    expect(result).toBe('"Price, EUR";City, State;Tax\nTea;1,50;0,25\nCoffee;2,75;0,50')
+    expect(detectCsvDelimiter('orders.csv', result)).toBe(';')
+  })
+  it('quotes a comma typed into an empty-label semicolon header', () => {
+    const document = parseCsvTextDocument(';\nTea;1,50\nCoffee;2,75\n', ';')
+    const result = mutateCsvTextDocument(document, {
+      kind: 'cells',
+      edits: [{ row: 0, column: 1, value: 'Price, EUR' }]
+    })
+    expect(parseCsv(result, detectCsvDelimiter('orders.csv', result)).rows).toEqual([
+      ['', 'Price, EUR'],
+      ['Tea', '1,50'],
+      ['Coffee', '2,75']
+    ])
+  })
   it('retains other tokens, BOM, mixed record endings and absent final newline', () => {
     const source = '\ufeff"name",note\r\n"Ada","a""b"\nBob,"two\r\nlines"\rEnd,last'
     const document = parseCsvTextDocument(source, ',')
