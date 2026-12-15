@@ -70,6 +70,8 @@ If group privacy is still on, turn it off in `@BotFather` with `/setprivacy` or 
 
 Each bot gets its own Slack app, so people see it as `@bot-name` and can mention it in a channel or DM it. When they do, the bot starts working on its computer.
 
+Use a one-on-one DM or a channel the bot has joined. The Slack app does not request the `mpim:read` and `mpim:history` permissions needed to read a group DM or start a new message there.
+
 The first time you add a bot to a Slack workspace, Orca asks for a Slack **App Configuration Token**. This is a token Slack gives you so a tool can create apps for you; Orca uses it to make one Slack app per bot, with its own name and picture.
 
 1. In Orca, select **Get your configuration token**. In Slack app settings, find **Your App Configuration Tokens** and choose **Generate Token**.

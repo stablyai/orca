@@ -95,7 +95,15 @@ export async function callAct(
         : error
     })
   if (!answer.result.ok) {
-    const { refusal, message, reason, scope } = answer.result
+    const { refusal, message: detail, reason, scope } = answer.result
+    // Some Slack post refusals name the missing scope only in the cloud message.
+    const groupDm = scope
+      ? /^mpim:(read|history)$/.test(scope)
+      : /\bmpim:(read|history)\b/.test(detail)
+    const message =
+      groupDm && (params.verb === 'read' || params.verb === 'post')
+        ? `${detail} The bot cannot read or start messages in a group DM. Use a channel the bot has joined or a one-on-one DM.`
+        : detail
     const slackRead =
       params.verb === 'read' && params.ref !== undefined && !isOtherSource(params.ref.trim())
     if (!slackRead) {
