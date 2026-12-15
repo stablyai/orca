@@ -25304,7 +25304,8 @@
           "moveToSplit": "Move to split",
           "closeOthers": "Close others",
           "muteTab": "Mute",
-          "unmuteTab": "Unmute"
+          "unmuteTab": "Unmute",
+          "copyBrowserTabId": "Copy browser tab id"
         },
         "EditorFileTabContextMenu": {
           "closeOthers": "Close Others"
