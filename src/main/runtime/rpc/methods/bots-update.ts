@@ -80,18 +80,18 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   const bot = await context.runtime.bots.update(params.botId, (current) => {
     prior.setup = { agent: current.agent, ...(current.launch ? { launch: current.launch } : {}) }
     const normalized = normalizeBotProjectUpdate(current.projectId, params.updates)
-    const named = normalized.lookAround?.custom
-    if (normalized.lookAround && named) {
-      // Merged onto the hours as saved now, so a client's stale view never writes a field back.
-      const merged = lookAroundCustomForUpdate(botLookAround(current), named)
-      if ('problem' in merged) {
-        throw new InvalidArgumentError(merged.problem)
-      }
-      return { ...normalized, lookAround: { ...normalized.lookAround, custom: merged.custom } }
-    }
     projectChanged =
       params.updates.projectId !== undefined && current.projectId !== normalized.projectId
-    return normalized
+    const named = normalized.lookAround?.custom
+    if (!normalized.lookAround || !named) {
+      return normalized
+    }
+    // Merged onto the hours as saved now, so a client's stale view never writes a field back.
+    const merged = lookAroundCustomForUpdate(botLookAround(current), named)
+    if ('problem' in merged) {
+      throw new InvalidArgumentError(merged.problem)
+    }
+    return { ...normalized, lookAround: { ...normalized.lookAround, custom: merged.custom } }
   })
   const launchChanged =
     params.updates.launch !== undefined &&

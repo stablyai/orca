@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotLookAround } from '../../../../shared/bots/bot-look-around'
 import { applyBotUpdates, BotUpdate } from '../../../../shared/rpc-contract/bots-params'
@@ -6,6 +6,29 @@ import { BotLookAroundSet } from '../../../../shared/rpc-contract/bots-look-arou
 import type { RpcContext } from '../core'
 import { setLookAround as setLookAroundOnHost } from './bots-look-around'
 import { updateBot } from './bots-update'
+
+const { revokeHostMcp } = vi.hoisted(() => ({ revokeHostMcp: vi.fn(async () => {}) }))
+vi.mock('../../../bots/tool-relay/bot-tool-relay', async (original) => ({
+  ...(await original<object>()),
+  botToolRelay: { revokeHostMcp }
+}))
+vi.mock('../../../bots/bot-tools-revision', async (original) => ({
+  ...(await original<object>()),
+  advanceBotToolsEpoch: () => {}
+}))
+vi.mock('../../../bots/bot-home', async (original) => ({
+  ...(await original<object>()),
+  botHomeFolder: () => '/home/bot-a'
+}))
+vi.mock('../../../bots/bot-skill-projects', async (original) => ({
+  ...(await original<object>()),
+  relinkBotSkills: async () => {}
+}))
+vi.mock('../../../bots/bot-project-runtime-env', async (original) => ({
+  ...(await original<object>()),
+  getBotProjectDisabledSkills: () => [],
+  mergeBotEffectiveSkillRepoIds: () => []
+}))
 
 function botWith(lookAround: BotLookAround): Bot {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these methods read only agent and lookAround.
@@ -29,7 +52,11 @@ function hostWith(lookAround: BotLookAround) {
           return held.bot
         }
       },
-      lookAround: { botOfLook: () => null }
+      lookAround: { botOfLook: () => null },
+      listRepos: () => [],
+      listProjects: () => [],
+      listVisibleProjectHostSetups: () => [],
+      notifyMcpServersChanged: () => {}
     }
   } as unknown as RpcContext
   return { held, context }
@@ -49,8 +76,12 @@ async function setLookAround(host: ReturnType<typeof hostWith>, params: object) 
   await setLookAroundOnHost(BotLookAroundSet.parse({ botId: 'bot-a', ...params }), host.context)
 }
 
-async function updateLookAround(host: ReturnType<typeof hostWith>, lookAround: object) {
-  const params = BotUpdate.parse({ botId: 'bot-a', updates: { lookAround } })
+async function updateLookAround(
+  host: ReturnType<typeof hostWith>,
+  lookAround: object,
+  more: object = {}
+) {
+  const params = BotUpdate.parse({ botId: 'bot-a', updates: { lookAround, ...more } })
   await updateBot(params, host.context)
 }
 
@@ -104,5 +135,14 @@ describe('bots.update lookAround.custom', () => {
     const none = hostWith({ ...custom, custom: undefined })
     await updateLookAround(none, { custom: { on: true } })
     expect(none.held.bot.lookAround?.custom).toEqual({ ...hours, to: '18:00' })
+  })
+
+  it('still drops the old project’s host MCP reach when the same update changes the project', async () => {
+    revokeHostMcp.mockClear()
+    const host = hostWith(custom)
+    await updateLookAround(host, { custom: { from: '10:00' } }, { projectId: 'project-b' })
+    expect(host.held.bot.projectId).toBe('project-b')
+    expect(host.held.bot.lookAround?.custom).toEqual({ ...hours, from: '10:00' })
+    expect(revokeHostMcp).toHaveBeenCalledTimes(1)
   })
 })
