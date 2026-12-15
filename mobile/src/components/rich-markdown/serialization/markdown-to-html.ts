@@ -168,9 +168,10 @@ export function markdownToHtml(
       )
       continue
     }
-    // Indented code can't interrupt a paragraph, a quote's included (its lazy continuation).
+    // Indented code can't interrupt a paragraph, a quote's included (its lazy continuation) unless it ended blank.
     const afterParagraph =
-      /^<(?:p|blockquote)[ >]/.test(html.at(-1) ?? '') && /[^ \t]/.test(lines[index - 1] ?? '')
+      /^<(?:p|blockquote)[ >]/.test(html.at(-1) ?? '') &&
+      /[^ \t]/.test((lines[index - 1] ?? '').replace(/^ {0,3}>/, ''))
     const indentedCode = afterParagraph || listContinues ? null : readIndentedCode(lines, index)
     if (indentedCode) {
       index = indentedCode.end

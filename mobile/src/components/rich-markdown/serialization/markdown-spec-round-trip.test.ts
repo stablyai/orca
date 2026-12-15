@@ -74,7 +74,8 @@ const CORPUS: readonly string[] = [
   'Run this:\n\n    # install deps\n    - not a list\n    x = a * b * c',
   'Run this:\n\n\t# install deps\n\t- not a list',
   '    a\n \t- literal\n  \t\tdeeper',
-  '    a\n    \u2003'
+  '    a\n    \u2003',
+  '> a\n>\n    *b*'
 ]
 
 const reference = new MarkdownIt()
