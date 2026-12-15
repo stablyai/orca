@@ -133,10 +133,9 @@ export type SubmissionRejectionKind = Exclude<
   (typeof STATUS_ROW_ONLY_FAILURE_KINDS)[number]
 >
 
-export function isSubmissionRejectionKind(value: unknown): value is SubmissionRejectionKind {
+export function isSubmissionRejectionKind(key: unknown): key is SubmissionRejectionKind {
   return (
-    isAgentSessionFailureKind(value) &&
-    !STATUS_ROW_ONLY_FAILURE_KINDS.some((statusOnly) => statusOnly === value)
+    isAgentSessionFailureKind(key) && !STATUS_ROW_ONLY_FAILURE_KINDS.some((kind) => kind === key)
   )
 }
 
