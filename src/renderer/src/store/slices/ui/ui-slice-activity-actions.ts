@@ -1,6 +1,7 @@
 import type { StoredAgentAttentionUnread } from '@/attention/agent-attention-contract'
 import { emitAgentSubjectReads } from '@/attention/agent-subject-read-actions'
 import { readManualUnreadProtectionTurn } from '@/attention/agent-attention-acknowledgement'
+import { chatPaneKeySessionId } from '../../../../../shared/agent-session/view/chat-pane-address'
 import { recordDraft } from '@/store/record-transitions/keyed-record-transitions'
 import {
   deleteChatReadMark,
@@ -17,6 +18,7 @@ import {
 
 type ActivityActions = Pick<
   UISlice,
+  | 'chatCompletionBaselineAt'
   | 'acknowledgedAgentsByPaneKey'
   | 'acknowledgeAgents'
   | 'unacknowledgeAgents'
@@ -30,6 +32,7 @@ const ACKNOWLEDGEMENT_REFRESH_MS = 24 * 60 * 60 * 1000
 
 export function createUiActivityActions(set: UISliceSet, _get: UISliceGet): ActivityActions {
   return {
+    chatCompletionBaselineAt: 0,
     acknowledgedAgentsByPaneKey: {},
     acknowledgeAgents: (paneKeys, reads, intent) => {
       emitAgentSubjectReads(paneKeys, reads, intent)
@@ -130,11 +133,35 @@ export function createUiActivityActions(set: UISliceSet, _get: UISliceGet): Acti
     clearManuallyUnreadTurns: (paneKeys) =>
       set((s) => {
         const manual = recordDraft(s.manuallyUnreadTurnsByPaneKey)
+        const ack = recordDraft(s.acknowledgedAgentsByPaneKey)
         for (const key of paneKeys) {
+          if (s.chatCompletionBaselineAt > 0 && chatPaneKeySessionId(key) !== null) {
+            const currentTurn = readManualUnreadProtectionTurn(
+              { liveTurns: s.agentStatusByPaneKey },
+              key
+            )
+            // Restored marks can arrive before the turn they protect.
+            if (currentTurn === null) {
+              continue
+            }
+            if (
+              currentTurn <= s.chatCompletionBaselineAt &&
+              readWebChatMark(s, 'manuallyUnreadTurnsByPaneKey', key, currentTurn) !== undefined &&
+              readWebChatMark(s, 'acknowledgedAgentsByPaneKey', key) === undefined
+            ) {
+              const stamp = currentTurn - 1
+              if (stamp <= 0 || stamp >= currentTurn) {
+                continue
+              }
+              ack.set(key, stamp)
+            }
+          }
           deleteChatReadMark(manual, 'manuallyUnreadTurnsByPaneKey', key)
         }
         const next = manual.finish()
-        return next === s.manuallyUnreadTurnsByPaneKey ? s : { manuallyUnreadTurnsByPaneKey: next }
+        return next === s.manuallyUnreadTurnsByPaneKey
+          ? s
+          : { manuallyUnreadTurnsByPaneKey: next, acknowledgedAgentsByPaneKey: ack.finish() }
       }),
     activityClearedAtByPaneKey: {},
     applyActivityClearedAt: (patch) =>

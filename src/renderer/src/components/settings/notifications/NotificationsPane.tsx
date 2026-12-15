@@ -3,6 +3,7 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { Button } from '../../ui/button'
 import { BellRing, Bot, CircleDot, EyeOff, MessageCircleQuestion, Siren } from 'lucide-react'
+import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 import { isMac } from '@/app-shell/chrome/app-window-chrome'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useAppStore } from '@/store/index'
@@ -238,6 +239,26 @@ export function NotificationsPane({
             }
           />
         ) : null}
+
+        {getRendererAppPlatform() === 'win32' && !isWebClientLocation() && (
+          <NotificationSettingToggle
+            icon={<CircleDot className="size-4" />}
+            label={t(
+              'settings.notifications.taskbarUnreadBadge.label',
+              'Unread chats on taskbar icon'
+            )}
+            description={t(
+              'settings.notifications.taskbarUnreadBadge.description',
+              'Show the number of chats with an unread completed turn.'
+            )}
+            checked={notificationSettings.taskbarUnreadBadge !== false}
+            onToggle={() =>
+              void updateNotificationSettings({
+                taskbarUnreadBadge: notificationSettings.taskbarUnreadBadge === false
+              })
+            }
+          />
+        )}
 
         <NotificationSoundSection
           notificationSettings={notificationSettings}

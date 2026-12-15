@@ -25,6 +25,7 @@ export function KeyedSummary({
     `groups\0${worktreeId}`,
     useCallback((p) => p.display.summary(worktreeId), [worktreeId])
   )
+  const unreadChats = useAgentPresentation('unread-chats', (p) => p.unreadChats())
   const projection = useAppStateValue((s) => s.agentStatusByPaneKey.projection)
   const revision = useAgentPresentation(
     `list\0${worktreeId}`,
@@ -55,6 +56,7 @@ export function KeyedSummary({
       agents={rootRows}
       groups={rootRows ? undefined : groups}
       unreadByPaneKey={unreadByPaneKey}
+      unreadChats={unreadChats}
       subjectLabel={t('sidebar.agentSummary.agentCount', '{{count}} agents', {
         count: roots.length,
         defaultValue_one: '{{count}} agent'

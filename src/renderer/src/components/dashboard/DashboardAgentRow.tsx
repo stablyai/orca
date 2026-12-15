@@ -30,6 +30,7 @@ import { formatCompactDuration } from '../../../../shared/agent-status/presentat
 import { agentStatusEvidenceObservedAt } from '../../../../shared/agent-status/contracts/agent-status-freshness'
 import {
   agentRowDisplayDotState,
+  isUnreadChatCompletion,
   agentRowDotState as asDotState
 } from '../../../../shared/agent-row-dot-state'
 import {
@@ -340,6 +341,7 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
                 title={null}
                 progress={presentation.progress}
                 unread={isUnvisited}
+                unreadChatCompletion={isUnreadChatCompletion(agent.paneKey, dotState, isUnvisited)}
               />
             </span>
           </TooltipTrigger>

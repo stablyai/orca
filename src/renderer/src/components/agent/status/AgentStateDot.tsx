@@ -58,8 +58,8 @@ type Props = {
   tooltipSide?: StateIndicatorTooltipSide
   /** Program-reported 0–100; live states then draw a filling ring instead of the spinner/glyph. */
   progress?: number
-  /** Unread completion is spoken in the label only; the card's status lane owns the one unread dot. */
   unread?: boolean
+  unreadChatCompletion?: boolean
 }
 
 type ProgressRing = { tone: AgentProgressRingTone; percent: number }
@@ -98,7 +98,8 @@ export const AgentStateDot = React.memo(function AgentStateDot({
   title,
   tooltipSide,
   progress,
-  unread = false
+  unread = false,
+  unreadChatCompletion = false
 }: Props): React.JSX.Element {
   const t = useTranslate()
   const box = size === 'md' ? 'h-3 w-3' : 'h-2.5 w-2.5'
@@ -155,7 +156,11 @@ export const AgentStateDot = React.memo(function AgentStateDot({
         className={cn('inline-flex shrink-0 items-center justify-center', box, className)}
         aria-label={label}
       >
-        <CircleCheck className={cn('text-emerald-500', icon)} aria-hidden="true" />
+        {unreadChatCompletion ? (
+          <span className={cn('rounded-full bg-muted-foreground', inner)} aria-hidden="true" />
+        ) : (
+          <CircleCheck className={cn('text-emerald-500', icon)} aria-hidden="true" />
+        )}
       </span>
     )
   } else if (state === 'unverifiable' || state === 'unconfirmed') {

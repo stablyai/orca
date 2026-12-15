@@ -22,7 +22,7 @@ import {
 } from '../startup/quit/installed-bundle-replacement'
 import { setWindowMaterialSuppressed } from '../window/presentation/window-material-suppression'
 import { resolveSenderWindow } from '../window/app-window-routing'
-import { isFullTrustUIRenderer } from './ui'
+import { isFullTrustUIRenderer, isFullTrustUIRendererMainFrame } from './ui'
 import { handleAppQuitRequest } from './renderer-requests/app-quit-request'
 import {
   isOrcaAppWindowRenderer,
@@ -31,6 +31,7 @@ import {
 import { quitProcess } from '../startup/quit/process-quit-request'
 import type { Store } from '../persistence/loading-store/store'
 import { getDevInstanceIdentity } from '../startup/profile-startup/dev-instance-identity'
+import { registerUnreadTaskbarBadgeHandler } from '../windows/taskbar-unread-badge'
 import { reportUnreadDockBadgeCount } from '../dock/unread-dock-badge-coordinator'
 import {
   destroySystemTray,
@@ -310,6 +311,8 @@ export function registerAppHandlers(store: Store, options: RegisterAppHandlersOp
   })
 
   registerMacSymbolicHotkeysProbeHandler(readCommandStdout)
+
+  registerUnreadTaskbarBadgeHandler(isFullTrustUIRendererMainFrame, resolveSenderWindow)
 
   ipcMain.handle('app:setUnreadDockBadgeCount', (event, count: number) => {
     reportUnreadDockBadgeCount(event.sender.id, count)

@@ -15,6 +15,7 @@ export function captureProjectionState(
   captured.activeDashboardOwners = data.activeDashboardOwners
     ? new Set(data.activeDashboardOwners)
     : null
+  captured.unreadChats = data.unreadChats
   captured.dashboardTotals = data.dashboardTotals
   captured.inputs = data.inputs
   captured.remoteRows = data.remoteRows

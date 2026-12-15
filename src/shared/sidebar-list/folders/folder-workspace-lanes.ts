@@ -27,8 +27,7 @@ export function getRenderableFolderWorkspaces(
   const renderable: RenderableFolderWorkspace[] = []
   for (const folderWorkspace of folderWorkspaces) {
     const projectGroup = projectGroupsById.get(folderWorkspace.projectGroupId)
-    // A group filtered out for host visibility legitimately hides its workspaces.
-    if (!projectGroup) {
+    if (!projectGroup || folderWorkspace.isArchived) {
       continue
     }
     // Stamp an unstamped folder the way catalog adoption does, so its card, label and section name

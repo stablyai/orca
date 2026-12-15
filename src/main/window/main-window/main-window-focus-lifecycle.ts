@@ -14,6 +14,7 @@ import { registerRendererDocumentNavigation } from '../security/renderer-documen
 import { createLazyRendererRecoveryReloadWatchdog } from '../renderer-recovery/lazy-renderer-recovery-reload-watchdog'
 import { createRendererLaunchFailureBackoff } from '../renderer-recovery/renderer-launch-failure-backoff'
 import { trackRendererLivenessAtDeath } from '../renderer-recovery/renderer-liveness-at-death'
+import { setUnreadTaskbarBadgeCount } from '../../windows/taskbar-unread-badge'
 import { dropUnreadDockBadgeWindow } from '../../dock/unread-dock-badge-coordinator'
 
 export type MainWindowFocusLifecycle = {
@@ -187,6 +188,7 @@ export function installMainWindowFocusLifecycle(args: {
     resetAllFocus()
     // Why: the dead renderer can no longer correct the count; hand off to another full window or clear to 0.
     dropUnreadDockBadgeWindow(rendererWebContentsId)
+    setUnreadTaskbarBadgeCount(mainWindow, 0)
     // macOS reports close teardown as renderer killed/SIGKILL; do not treat window-close noise as a crash.
     if (!isWindowClosing()) {
       // Let the recorder classify crashes so expected-teardown evidence remains reachable.

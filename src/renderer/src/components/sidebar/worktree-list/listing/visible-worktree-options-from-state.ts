@@ -18,13 +18,20 @@ import {
 import { getWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 import { indexHiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'
 
+export function getSidebarVisibilityContext(
+  settings: ReturnType<typeof useAppStore.getState>['settings'],
+  repos: readonly Repo[]
+) {
+  const defaultHostId = getSettingsFocusedExecutionHostId(settings)
+  return { defaultHostId, hiddenProjects: indexHiddenProjects(repos, defaultHostId) }
+}
+
 /** Isolate store reads so sidebar, palette and keyboard shortcuts can share the pure visibility filter. */
 export function buildVisibleWorktreeOptionsFromState(
   state: ReturnType<typeof useAppStore.getState>,
   statuses: RuntimeStatuses,
   repoMap: Map<string, Repo>
 ): VisibleWorktreeOptions {
-  const defaultHostId = getSettingsFocusedExecutionHostId(state.settings)
   const windowKind = typeof window !== 'undefined' ? window.api?.ownership?.windowKind : undefined
   const thisWindowKey =
     windowKind === 'workspace' || windowKind === 'tab' ? MAIN_WINDOW_KEY : currentWindowKey()
@@ -57,10 +64,9 @@ export function buildVisibleWorktreeOptionsFromState(
       : EMPTY_PAIRED_DEVICE_IDS_BY_ENVIRONMENT,
     alwaysShowDefaultBranchWorkspace: state.alwaysShowDefaultBranchWorkspace,
     repoMap,
-    hiddenProjects: indexHiddenProjects(state.repos, defaultHostId),
+    ...getSidebarVisibilityContext(state.settings, state.repos),
     workspaceHostScope: state.workspaceHostScope,
     visibleWorkspaceHostIds: state.visibleWorkspaceHostIds,
-    defaultHostId,
     worktreeLineageById: state.worktreeLineageById,
     lineageParentIdentities: selectSidebarLineageParentIdentities(state, statuses),
     preserveLineageParentOrder: state.sortBy === 'manual'

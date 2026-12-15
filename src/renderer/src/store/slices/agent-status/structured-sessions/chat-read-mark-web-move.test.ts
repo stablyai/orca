@@ -85,6 +85,74 @@ it('keeps the live-turn alias at the cap when the startup move fails', () => {
   expect(readWebChatMark(store.getState(), 'manuallyUnreadTurnsByPaneKey', CHAT, 100)).toBe(100)
 })
 
+it('keeps the live pre-upgrade turn unread after manual protection lapses with conflicting marks', () => {
+  const marks = browserChatMarks({ manuallyUnreadTurnsByPaneKey: { [OLD]: 100, [CHAT]: 200 } })
+  marks.localStorage.setItem.mockImplementationOnce(() => {
+    throw new Error('Storage quota reached')
+  })
+  const { store } = marks.open({ ...marks.stored(), chatCompletionBaselineAt: 300 }, 100)
+
+  store.getState().clearManuallyUnreadTurns([CHAT])
+
+  expect(store.getState().manuallyUnreadTurnsByPaneKey).toEqual({})
+  expect(store.getState().acknowledgedAgentsByPaneKey).toEqual({ [CHAT]: 99 })
+})
+
+it('defers pruning conflicting marks until the hidden chat publishes its live turn', () => {
+  const manual = { [OLD]: 100, [CHAT]: 200 }
+  const marks = browserChatMarks({ manuallyUnreadTurnsByPaneKey: manual })
+  marks.localStorage.setItem.mockImplementationOnce(() => {
+    throw new Error('Storage quota reached')
+  })
+  const { store } = marks.open({ ...marks.stored(), chatCompletionBaselineAt: 300 })
+  const prune = () => {
+    const state = store.getState()
+    state.clearManuallyUnreadTurns(
+      computeLapsedManualUnreadProtections(
+        {
+          liveTurns: state.agentStatusByPaneKey,
+          manuallyUnreadTurnStartedAt: state.manuallyUnreadTurnsByPaneKey
+        },
+        new Set([chatPaneKey('other-session')])
+      )
+    )
+  }
+
+  expect(store.getState().manuallyUnreadTurnsByPaneKey).toEqual(manual)
+  prune()
+  expect(store.getState().manuallyUnreadTurnsByPaneKey).toEqual(manual)
+  expect(store.getState().acknowledgedAgentsByPaneKey).toEqual({})
+
+  store.setState({
+    agentStatusByPaneKey: store.getState().agentStatusByPaneKey.replace([
+      [
+        CHAT,
+        {
+          paneKey: CHAT,
+          state: 'done',
+          stateStartedAt: 100,
+          updatedAt: 100,
+          prompt: '',
+          stateHistory: []
+        }
+      ]
+    ])
+  })
+  prune()
+  expect(store.getState().manuallyUnreadTurnsByPaneKey).toEqual({})
+  expect(store.getState().acknowledgedAgentsByPaneKey).toEqual({ [CHAT]: 99 })
+})
+
+it('discards a stale manual mark without making a different pre-upgrade completion unread', () => {
+  const marks = browserChatMarks({ manuallyUnreadTurnsByPaneKey: { [CHAT]: 100 } })
+  const { store } = marks.open({ ...marks.stored(), chatCompletionBaselineAt: 300 }, 200)
+
+  store.getState().clearManuallyUnreadTurns([CHAT])
+
+  expect(store.getState().manuallyUnreadTurnsByPaneKey).toEqual({})
+  expect(store.getState().acknowledgedAgentsByPaneKey).toEqual({})
+})
+
 it('preserves tied cutoffs when chats with pending aliases move in separate receipts', () => {
   const terminals: Record<string, number> = {}
   for (let index = 1; index <= 498; index++) {

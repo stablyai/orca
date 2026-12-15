@@ -167,7 +167,8 @@ export type UISliceCore = {
   /** Open Changes and its notes menu only when the selected copy has a sendable note. */
   openDiffNotesSendMenuForActiveWorktree: () => boolean
   consumeDiffNotesSendMenuOpenRequest: (request: DiffNotesSendMenuOpenRequest) => boolean
-  /** Persisted read timestamps by pane; absent ack or newer stateStartedAt makes the row unvisited. */
+  chatCompletionBaselineAt: number
+  /** Persisted read timestamps by pane. */
   acknowledgedAgentsByPaneKey: Record<string, number>
   /** `explicit` only from a user action on the row (Mark read, a jump, a dashboard ack). */
   acknowledgeAgents: (

@@ -1,4 +1,5 @@
 import React, { useCallback, useMemo } from 'react'
+import { useAgentPresentation } from './useWorktreeAgentRows'
 import { Activity, ChevronDown, MoreHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
@@ -6,221 +7,17 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
-import { agentRowDisplayDotState } from '../../../../../../shared/agent-row-dot-state'
-import { resolveRowProgramStatus } from '@/lib/program-status/agent-row-presentation'
 import { buildAgentRowLineageTree } from '@/components/dashboard/rows/agent-row-lineage-model'
 import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
 import { useWorktreeAgentExpansionState } from './worktree-card-agents-expansion-state'
 import { useWorktreeCardAgentSignals } from '../surface/worktree-card-title-status'
-import type { SlotAgentLine } from '../slots/worktree-card-slot-agent-signals'
-import type { SlotLineSignal } from '../slots/worktree-card-slot-signal'
 import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
 import { createIndicatorHoverHandlers } from '../identity/worktree-card-header-items'
-import { SUMMARY_STATE_ORDER, summarizeAgentStates } from './worktree-card-agent-summary'
-
-type MarkBadgeKind = 'needs' | 'failed' | 'working' | 'monitoring' | null
-
-type AgentMarkEntry = {
-  paneKey: string
-  kind: DashboardAgentRow['agentType']
-  badge: MarkBadgeKind
-}
-
-export type AgentMarkStackSummary = {
-  marks: readonly AgentMarkEntry[]
-  totalCount: number
-  overflowBadge: MarkBadgeKind
-  rootDotStates: readonly AgentDotState[]
-}
-
-const MAX_DISPLAYED_AGENTS = 4
-const EMPTY_MARK_STACK_SUMMARY: AgentMarkStackSummary = {
-  marks: [],
-  totalCount: 0,
-  overflowBadge: null,
-  rootDotStates: []
-}
-
-const MARK_BADGE_PRIORITY: Record<Exclude<MarkBadgeKind, null>, number> = {
-  needs: 0,
-  failed: 1,
-  working: 2,
-  monitoring: 3
-}
-
-function moreUrgentBadge(a: MarkBadgeKind, b: MarkBadgeKind): MarkBadgeKind {
-  if (!a) {
-    return b
-  }
-  if (!b) {
-    return a
-  }
-  return MARK_BADGE_PRIORITY[a] <= MARK_BADGE_PRIORITY[b] ? a : b
-}
-
-function signalToMarkBadge(signal: SlotLineSignal | undefined): MarkBadgeKind {
-  if (!signal) {
-    return null
-  }
-  if (signal.kind === 'needs') {
-    return 'needs'
-  }
-  if (signal.kind === 'failed') {
-    return 'failed'
-  }
-  if (signal.kind === 'working') {
-    return signal.monitoring ? 'monitoring' : 'working'
-  }
-  return null
-}
-
-function rowFallbackBadge(row: DashboardAgentRow): MarkBadgeKind {
-  const { presentation, dotStateOverride } = resolveRowProgramStatus(row)
-  const dotState = dotStateOverride ?? agentRowDisplayDotState(row)
-  if (
-    presentation.attention ||
-    dotState === 'waiting' ||
-    dotState === 'blocked' ||
-    dotState === 'permission'
-  ) {
-    return 'needs'
-  }
-  if (dotState === 'failed') {
-    return 'failed'
-  }
-  if (dotState === 'working') {
-    return 'working'
-  }
-  if (dotState === 'monitoring') {
-    return 'monitoring'
-  }
-  return null
-}
-
-function lookupRowBadge(
-  row: DashboardAgentRow,
-  index: number | null,
-  signalLines: readonly SlotAgentLine[] | undefined,
-  getSignalByPaneKey: () => Map<string, SlotLineSignal>
-): MarkBadgeKind {
-  if (!signalLines?.length) {
-    return rowFallbackBadge(row)
-  }
-  if (index !== null) {
-    const aligned = signalLines[index]
-    if (aligned && aligned.agent === row) {
-      return signalToMarkBadge(aligned.signal)
-    }
-  }
-  return signalToMarkBadge(getSignalByPaneKey().get(row.paneKey))
-}
-
-function resolveSubtreeBadge(
-  root: DashboardAgentRow,
-  index: number,
-  signalLines: readonly SlotAgentLine[] | undefined,
-  getSignalByPaneKey: () => Map<string, SlotLineSignal>,
-  childrenByParentPaneKey: ReadonlyMap<string, readonly DashboardAgentRow[]> | undefined
-): MarkBadgeKind {
-  let badge = lookupRowBadge(root, index, signalLines, getSignalByPaneKey)
-  const directChildren = childrenByParentPaneKey?.get(root.paneKey)
-  if (!directChildren?.length) {
-    return badge
-  }
-  const visited = new Set<string>([root.paneKey])
-  const stack: DashboardAgentRow[] = [...directChildren]
-  while (stack.length > 0) {
-    const node = stack.pop()!
-    if (visited.has(node.paneKey)) {
-      continue
-    }
-    visited.add(node.paneKey)
-    badge = moreUrgentBadge(badge, lookupRowBadge(node, null, signalLines, getSignalByPaneKey))
-    if (badge === 'needs') {
-      return badge
-    }
-    const children = childrenByParentPaneKey?.get(node.paneKey)
-    if (children?.length) {
-      for (const child of children) {
-        stack.push(child)
-      }
-    }
-  }
-  return badge
-}
-
-const BADGE_MIN_DOT_STATE: Record<Exclude<MarkBadgeKind, null>, AgentDotState> = {
-  needs: 'permission',
-  failed: 'failed',
-  working: 'working',
-  monitoring: 'monitoring'
-}
-
-const DOT_STATE_RANK = new Map(SUMMARY_STATE_ORDER.map((state, index) => [state, index]))
-
-function rowEffectiveDotState(row: DashboardAgentRow): AgentDotState {
-  const { presentation, dotStateOverride } = resolveRowProgramStatus(row)
-  const dotState = dotStateOverride ?? agentRowDisplayDotState(row)
-  return presentation.attention ? promoteDotStateForBadge(dotState, 'needs') : dotState
-}
-
-function promoteDotStateForBadge(dotState: AgentDotState, badge: MarkBadgeKind): AgentDotState {
-  if (!badge) {
-    return dotState
-  }
-  const badgeState = BADGE_MIN_DOT_STATE[badge]
-  return (DOT_STATE_RANK.get(dotState) ?? Infinity) <= (DOT_STATE_RANK.get(badgeState) ?? Infinity)
-    ? dotState
-    : badgeState
-}
-
-/** Single-pass top-4 agent summary in stable row order; rolls up subagent and overflow badges. */
-export function buildAgentMarkStackSummary(
-  rootRows: readonly DashboardAgentRow[],
-  signalLines: readonly SlotAgentLine[] | undefined,
-  childrenByParentPaneKey?: ReadonlyMap<string, readonly DashboardAgentRow[]>
-): AgentMarkStackSummary {
-  const totalCount = rootRows.length
-  if (totalCount === 0) {
-    return EMPTY_MARK_STACK_SUMMARY
-  }
-
-  let signalByPaneKey: Map<string, SlotLineSignal> | null = null
-  const getSignalByPaneKey = (): Map<string, SlotLineSignal> => {
-    if (!signalByPaneKey) {
-      signalByPaneKey = new Map<string, SlotLineSignal>()
-      if (signalLines) {
-        for (const line of signalLines) {
-          signalByPaneKey.set(line.agent.paneKey, line.signal)
-        }
-      }
-    }
-    return signalByPaneKey
-  }
-
-  const displayCount = Math.min(totalCount, MAX_DISPLAYED_AGENTS)
-  const marks: AgentMarkEntry[] = []
-  const rootDotStates: AgentDotState[] = []
-  let overflowBadge: MarkBadgeKind = null
-  for (let index = 0; index < totalCount; index++) {
-    const row = rootRows[index]
-    const badge = resolveSubtreeBadge(
-      row,
-      index,
-      signalLines,
-      getSignalByPaneKey,
-      childrenByParentPaneKey
-    )
-    if (index < displayCount) {
-      marks.push({ paneKey: row.paneKey, kind: row.agentType, badge })
-    } else {
-      overflowBadge = moreUrgentBadge(overflowBadge, badge)
-    }
-    rootDotStates.push(promoteDotStateForBadge(rowEffectiveDotState(row), badge))
-  }
-
-  return { marks, totalCount, overflowBadge, rootDotStates }
-}
+import { summarizeAgentStates } from './worktree-card-agent-summary'
+import {
+  buildAgentMarkStackSummary,
+  type MarkBadgeKind
+} from './worktree-card-agent-mark-stack-summary'
 
 function hasMultipleDotStates(dotStates: readonly AgentDotState[]): boolean {
   if (dotStates.length <= 1) {
@@ -254,7 +51,8 @@ function MarkBadgeGlyph({ badge }: { badge: Exclude<MarkBadgeKind, null> }): Rea
         'pointer-events-none absolute -right-0.5 -bottom-0.5 block size-1.5 rounded-full',
         badge === 'working' && 'bg-agent-working',
         badge === 'needs' && 'bg-agent-question',
-        badge === 'failed' && 'bg-destructive'
+        badge === 'failed' && 'bg-destructive',
+        badge === 'unread' && 'bg-muted-foreground'
       )}
     />
   )
@@ -287,9 +85,16 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
   const childrenByParentPaneKey =
     sharedSignals?.childrenByParentPaneKey ?? fallbackTree!.childrenByParentPaneKey
 
-  const { marks, totalCount, overflowBadge, rootDotStates } = useMemo(
-    () => buildAgentMarkStackSummary(rootRows, sharedSignals?.lines, childrenByParentPaneKey),
-    [rootRows, sharedSignals, childrenByParentPaneKey]
+  const unreadChats = useAgentPresentation('unread-chats', (p) => p.unreadChats())
+  const { marks, totalCount, unreadCount, overflowBadge, rootDotStates } = useMemo(
+    () =>
+      buildAgentMarkStackSummary(
+        rootRows,
+        sharedSignals?.lines,
+        childrenByParentPaneKey,
+        unreadChats
+      ),
+    [rootRows, sharedSignals, childrenByParentPaneKey, unreadChats]
   )
   const accessibleSummary = useMemo(() => {
     if (rootRows.length === 0) {
@@ -299,13 +104,22 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
       ...new Set(rootRows.map((row) => formatAgentTypeLabel(row.agentType)))
     ].join(', ')
     const statusSummary = summarizeAgentStates(rootDotStates, agentTypes, t)
-    return hasMultipleDotStates(rootDotStates)
+    const summary = hasMultipleDotStates(rootDotStates)
       ? statusSummary
       : t('sidebar.agentMarkStack.summary', '{{agents}} · {{status}}', {
           agents: agentTypes,
           status: statusSummary
         })
-  }, [rootDotStates, rootRows, t])
+    return unreadCount
+      ? [
+          summary,
+          t('auto.components.activity.ActivityTitlebarControls.unreadCount', '{{count}} unread', {
+            count: unreadCount,
+            defaultValue_one: '{{count}} unread'
+          })
+        ].join(', ')
+      : summary
+  }, [rootDotStates, rootRows, t, unreadCount])
 
   const hover = useMemo(
     () =>

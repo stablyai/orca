@@ -68,6 +68,9 @@ export function isAgentStatusProjectionNoop(
     state.runtimeAgentOrchestrationByPaneKey !== previous.runtimeAgentOrchestrationByPaneKey ||
     state.migrationUnsupportedByPtyId !== previous.migrationUnsupportedByPtyId ||
     state.agentSenderPublicationsByHost !== previous.agentSenderPublicationsByHost ||
+    state.chatCompletionBaselineAt !== previous.chatCompletionBaselineAt ||
+    state.manuallyUnreadTurnsByPaneKey !== previous.manuallyUnreadTurnsByPaneKey ||
+    state.unreadAgentCompletionPanes !== previous.unreadAgentCompletionPanes ||
     state.acknowledgedAgentsByPaneKey !== previous.acknowledgedAgentsByPaneKey ||
     state.repos !== previous.repos ||
     selectWorktreesByRepo(state) !== selectWorktreesByRepo(previous) ||

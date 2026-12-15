@@ -1,4 +1,10 @@
+import {
+  agentRowDisplayDotState,
+  isUnreadChatCompletion
+} from '../../../../../../shared/agent-row-dot-state'
+import { agentAttentionTurnAt } from '@/attention/agent-attention-acknowledgement'
 import { useAppStateView, useAppStateViewActive } from '@/store/retained-views/app-state-view'
+import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import { useStore } from 'zustand'
 import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
@@ -61,4 +67,35 @@ export function useWorktreeAgentRow(paneKey: string): DashboardAgentRow | undefi
     `row\0${paneKey}`,
     useCallback((p) => p.row(paneKey), [paneKey])
   )
+}
+
+export function useRowUnread(paneKey: string, row: DashboardAgentRow | undefined): boolean {
+  const chat = row && isUnreadChatCompletion(paneKey, agentRowDisplayDotState(row), true)
+  const unreadChat = useAgentPresentation(
+    'unread-chats',
+    useCallback((p) => p.unreadChats().has(paneKey), [paneKey]),
+    Boolean(chat)
+  )
+  const store = useAppStateView()
+  const active = useAppStateViewActive()
+  const liveAcknowledgedAt = useAppStoreKeyWhen(
+    active && !chat,
+    'acknowledgedAgentsByPaneKey',
+    (map) => map[paneKey] ?? 0,
+    0
+  )
+  const readRetained = !active && !chat
+  const readRetainedAcknowledgedAt = useCallback(
+    () => (readRetained ? (store.getState().acknowledgedAgentsByPaneKey[paneKey] ?? 0) : 0),
+    [paneKey, readRetained, store]
+  )
+  const retainedAcknowledgedAt = useSyncExternalStore(
+    readRetained ? store.subscribe : subscribeToNothing,
+    readRetainedAcknowledgedAt,
+    readRetainedAcknowledgedAt
+  )
+  const acknowledgedAt = active ? liveAcknowledgedAt : retainedAcknowledgedAt
+  return chat
+    ? unreadChat
+    : row?.rowSource === 'live' && acknowledgedAt < agentAttentionTurnAt(row.entry)
 }

@@ -74,7 +74,12 @@ function rowFacts(hiddenProjects: HiddenProjects): WorkspaceRowFactReader<Worktr
 }
 
 /** The sidebar as the user sees it: project headers, then each row indented by its nesting depth. */
-function renderedSidebar(repos: Repo[], rows: Worktree[], parentOf: [Worktree, Worktree][]) {
+function renderedSidebar(
+  repos: Repo[],
+  rows: Worktree[],
+  parentOf: [Worktree, Worktree][],
+  filterRepoIds: readonly string[] = []
+) {
   const lineageById = Object.fromEntries(
     parentOf.map(([child, parent]) => [child.id, lineageUnder(child, parent)])
   )
@@ -83,11 +88,11 @@ function renderedSidebar(repos: Repo[], rows: Worktree[], parentOf: [Worktree, W
     rows,
     ancestorByIdentity: new Map(rows.map((row) => [getWorktreeHostIdentity(row), row])),
     rankOf: () => undefined,
-    filters: NO_WORKSPACE_ROW_FILTERS,
+    filters: { ...NO_WORKSPACE_ROW_FILTERS, filterRepoIds },
     facts: rowFacts(hiddenProjects),
     worktreeLineageById: lineageById,
     isFolderProjectAnchor: hiddenProjects.isFolderProjectAnchor,
-    filterRepoIds: []
+    filterRepoIds
   })
   return planSidebarRows({
     groupBy: 'repo',
@@ -109,7 +114,7 @@ function renderedSidebar(repos: Repo[], rows: Worktree[], parentOf: [Worktree, W
     folderWorkspaces: [],
     defaultHostId: 'local',
     pinnedDisplayPolicy: 'single-location',
-    filterRepoIds: [],
+    filterRepoIds,
     hiddenProjects
   })
     .render(new Set())
@@ -128,6 +133,19 @@ function renderedSidebar(repos: Repo[], rows: Worktree[], parentOf: [Worktree, W
       }
     })
 }
+
+it('preserves visible lineage when the selected project is hidden', () => {
+  const parent = worktree('parent', 'visible')
+  const child = worktree('child', 'visible')
+  expect(
+    renderedSidebar(
+      [repo('hidden', { hiddenAt: 1 }), repo('visible')],
+      [worktree('hidden-main', 'hidden'), parent, child],
+      [[child, parent]],
+      ['hidden']
+    )
+  ).toEqual(['header visible', 'item parent', '  item child'])
+})
 
 // A plain folder project's checkout is the parent; the Git project's checkouts nest under it (#64345).
 describe('a hidden project nested under a folder project', () => {

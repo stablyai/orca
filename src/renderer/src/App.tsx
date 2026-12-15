@@ -13,6 +13,9 @@ import PinnedTabCloseDialog from './components/terminal-pane/layout/close/Pinned
 import RunningTerminalCloseDialog from './components/terminal-pane/layout/close/RunningTerminalCloseDialog'
 import WorktreeBaseFallbackDialog from './components/sidebar/workspace-creation/base-ref-update/WorktreeBaseFallbackDialog'
 import AccountSwitchDialog from './components/provider-accounts/account-switch/AccountSwitchDialog'
+import { UnreadTaskbarBadgeSync } from './attention/unread/UnreadTaskbarBadgeSync'
+import { getRendererAppPlatform } from './app-shell/platform/renderer-app-platform'
+import { isMainWindow } from './lib/workspace/ownership/window-ownership-identity'
 import { UnreadDockBadgeSync } from './attention/unread/UnreadDockBadgeSync'
 import { isWebClientLocation } from './app-shell/platform/web-client-location'
 import { AppBackgroundServices } from './app-shell/AppBackgroundServices'
@@ -160,6 +163,9 @@ function App(): React.JSX.Element {
                 <AppBackgroundServices />
                 {showsDockBadge && (
                   <UnreadDockBadgeSync floatingTerminalOpen={floatingWorkspace.open} />
+                )}
+                {desktop && getRendererAppPlatform() === 'win32' && isMainWindow() && (
+                  <UnreadTaskbarBadgeSync />
                 )}
                 {desktop && <SpaceWindowStatePublisher />}
                 <AppWorkspaceShell layout={layout} floatingWorkspace={floatingWorkspace} />

@@ -20,6 +20,20 @@ import {
 import type { AgentStatusProjectionState } from './agent-status-projection-state'
 import type { ProjectionRows } from './agent-status-projection-rows'
 
+import {
+  agentRowDisplayDotState,
+  isUnreadChatCompletion
+} from '../../../../../../shared/agent-row-dot-state'
+import { resolveRowProgramStatus } from '@/lib/program-status/agent-row-presentation'
+
+import { getStructuredAgentSessionTabsByPaneKey } from '@/components/native-chat/session/status/structured-agent-session-tabs'
+import { agentAttentionTurnAt } from '@/attention/agent-attention-acknowledgement'
+import { readWebChatMark } from '../structured-sessions/chat-read-mark-aliases'
+import {
+  legacyChatReadMarkLeaf,
+  paneKeyLeaf
+} from '../../../../../../shared/agent-session/view/chat-read-mark-move'
+
 const EMPTY_ACTIVE_OWNERS: ReadonlySet<string> = new Set()
 
 export function stageProjectionCounts(
@@ -37,21 +51,52 @@ export function stageProjectionCounts(
       countRows.set(row.paneKey, { row, owner: next.worktreeId })
     }
   }
-  if (state.acknowledgedAgentsByPaneKey !== previous?.acknowledgedAgentsByPaneKey) {
-    const diff = previous
-      ? readRecordChanges(state.acknowledgedAgentsByPaneKey, previous.acknowledgedAgentsByPaneKey)
-      : null
-    const keys =
-      diff?.kind === 'addressed'
-        ? diff.keys
-        : new Set([
-            ...Object.keys(state.acknowledgedAgentsByPaneKey ?? {}),
-            ...Object.keys(previous?.acknowledgedAgentsByPaneKey ?? {})
-          ])
-    for (const key of keys) {
-      if (!countRows.has(key)) {
-        const row = data.rows.get(key)
-        countRows.set(key, row ? { row, owner: data.ownerForSource.get(key) } : undefined)
+  // The first profile hydration supplies the cutoff; later sparse mark updates affect only their subjects.
+  const reconsider = (key: string) => {
+    if (!countRows.has(key)) {
+      const row = data.rows.get(key)
+      if (row) {
+        countRows.set(key, { row, owner: data.ownerForSource.get(key) })
+      }
+    }
+  }
+  if (previous && previous.chatCompletionBaselineAt !== state.chatCompletionBaselineAt) {
+    for (const key of data.countedRows.keys()) {
+      reconsider(key)
+    }
+  }
+  let changedLegacyLeaves: Set<string> | undefined
+  for (const field of [
+    'acknowledgedAgentsByPaneKey',
+    'manuallyUnreadTurnsByPaneKey',
+    'unreadAgentCompletionPanes'
+  ] as const) {
+    if (previous && state[field] !== previous[field]) {
+      const before = previous[field] ?? {}
+      const after = state[field] ?? {}
+      const diff = readRecordChanges(after, before)
+      const keys =
+        diff?.kind === 'addressed'
+          ? diff.keys
+          : new Set([...Object.keys(before), ...Object.keys(after)])
+      for (const key of keys) {
+        if (before[key] !== after[key]) {
+          reconsider(key)
+          if (field !== 'unreadAgentCompletionPanes') {
+            const leaf = legacyChatReadMarkLeaf(key)
+            if (leaf !== null) {
+              changedLegacyLeaves ??= new Set()
+              changedLegacyLeaves.add(leaf)
+            }
+          }
+        }
+      }
+    }
+  }
+  if (changedLegacyLeaves) {
+    for (const key of data.countedRows.keys()) {
+      if (changedLegacyLeaves.has(paneKeyLeaf(key))) {
+        reconsider(key)
       }
     }
   }
@@ -60,6 +105,7 @@ export function stageProjectionCounts(
     previous.repos === state.repos &&
     selectWorktreesByRepo(previous) === selectWorktreesByRepo(state) &&
     selectFolderWorkspaces(previous) === selectFolderWorkspaces(state)
+  let unreadChats: Map<string, string> | undefined
   const countUpdates = new Map<string, CountedRow | undefined>()
   const ownerCounts = new Map<string, Record<DashboardBucket, number>>()
   const adjust = (row: CountedRow, delta: number) => {
@@ -78,14 +124,35 @@ export function stageProjectionCounts(
       const row = value?.row
       const owner = value?.owner
       const before = data.countedRows.get(key)
-      const after =
-        row && owner && row.rowSource !== 'subagent'
-          ? {
-              owner,
-              bucket: dashboardRowBucketProjection(row, turnRecords).bucket
-            }
-          : undefined
-      if (before?.owner === after?.owner && before?.bucket === after?.bucket) {
+      let after: CountedRow | undefined
+      if (row && owner && row.rowSource !== 'subagent') {
+        const { bucket, unseen } = dashboardRowBucketProjection(row, turnRecords)
+        const turn = agentAttentionTurnAt(row.entry)
+        let unreadChat = false
+        if (
+          isUnreadChatCompletion(
+            key,
+            agentRowDisplayDotState(row),
+            unseen && row.rowSource === 'live'
+          ) &&
+          !resolveRowProgramStatus(row).dotStateOverride &&
+          getStructuredAgentSessionTabsByPaneKey(state.unifiedTabsByWorktree?.[owner]).has(key)
+        ) {
+          const acknowledgedAt = readWebChatMark(state, 'acknowledgedAgentsByPaneKey', key)
+          unreadChat =
+            (acknowledgedAt ?? 0) < turn &&
+            (turn > (state.chatCompletionBaselineAt ?? 0) ||
+              acknowledgedAt !== undefined ||
+              readWebChatMark(state, 'manuallyUnreadTurnsByPaneKey', key, turn) !== undefined ||
+              Boolean(state.unreadAgentCompletionPanes?.[key]))
+        }
+        after = { owner, bucket, unreadChat }
+      }
+      if (
+        before?.owner === after?.owner &&
+        before?.bucket === after?.bucket &&
+        before?.unreadChat === after?.unreadChat
+      ) {
         continue
       }
       if (before) {
@@ -93,6 +160,17 @@ export function stageProjectionCounts(
       }
       if (after) {
         adjust(after, 1)
+      }
+      if (
+        (before?.unreadChat || after?.unreadChat) &&
+        (before?.unreadChat !== after?.unreadChat || before?.owner !== after?.owner)
+      ) {
+        unreadChats ??= new Map(data.unreadChats)
+        if (after?.unreadChat) {
+          unreadChats.set(key, after.owner)
+        } else {
+          unreadChats.delete(key)
+        }
       }
       countUpdates.set(key, after)
     }
@@ -148,6 +226,10 @@ export function stageProjectionCounts(
     }
   }
   return () => {
+    if (unreadChats) {
+      data.unreadChats = unreadChats
+      data.notices.add('unread-chats')
+    }
     data.activeDashboardOwners = nextActiveOwners
     for (const [key, row] of countUpdates) {
       if (row) {

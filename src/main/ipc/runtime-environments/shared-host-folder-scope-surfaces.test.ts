@@ -38,7 +38,8 @@ const TEST_NOTIFICATION_SETTINGS: NotificationSettings = {
   customSoundVolume: 1,
   mutedNotificationSourceIds: [],
   notifyHiddenWorkspaces: true,
-  dockUnreadBadge: true
+  dockUnreadBadge: true,
+  taskbarUnreadBadge: true
 }
 
 const hoisted = vi.hoisted(() => {
