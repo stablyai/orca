@@ -1,4 +1,8 @@
 import { expect, it } from 'vitest'
+import antigravityOptionsFixture from '../acp/fixtures/antigravity-v1.4.3-options.json'
+import { ANTIGRAVITY_LAUNCH_SPEC } from './antigravity-acp-launch-spec'
+import { AcpStructuredOptions } from '../acp/options/acp-structured-options'
+import { completeAcpHandshakeLink } from '../acp/options/acp-resume-cursor-sync'
 import { AGY_CONVERSATION_BACKEND, readAgyConversationBackend } from './agy-conversation-backend'
 
 it('records only the auth route and reported model', () => {
@@ -636,4 +640,182 @@ it('preserves grouped gateway selectors with non-standard sibling levels, single
   expect(
     AGY_CONVERSATION_BACKEND.offeredResumeModel?.(customEffortRecorded, customLiveEffort)
   ).toBe('gemini-4-neon-turbo')
+})
+
+it('preserves active bare family, grouped alias, overlapping prefix, and colon-effort cursors across config-only to dual-field handshakes', async () => {
+  const resumeHandshake = async (
+    cursor: string | undefined,
+    response: Parameters<typeof completeAcpHandshakeLink>[1]['response']
+  ) => {
+    const options = new AcpStructuredOptions(ANTIGRAVITY_LAUNCH_SPEC.dialect)
+    options.adoptSession(response)
+    const writes: string[] = []
+    const connection = {
+      kept: null,
+      exited: false,
+      closed: false,
+      setConfigOption: async (id: string, value: string) => {
+        writes.push(`${id}=${value}`)
+        return { configOptions: response.configOptions }
+      },
+      setModel: async () => ({})
+    }
+    const result = await completeAcpHandshakeLink(
+      {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handshake reads only these launch fields.
+        launch: {
+          spec: ANTIGRAVITY_LAUNCH_SPEC,
+          cwd: '/tmp',
+          env: {},
+          resume: { sessionId: 'native-family', key: 'k', cursor, lossKeys: [] }
+        } as unknown as Parameters<typeof completeAcpHandshakeLink>[0]['launch'],
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handshake reads only these connection members.
+        connection: connection as unknown as Parameters<
+          typeof completeAcpHandshakeLink
+        >[0]['connection'],
+        options,
+        acquire: { fence: 2 },
+        deps: {},
+        signal: new AbortController().signal
+      },
+      { kind: 'resume', sessionId: 'native-family', response },
+      null
+    )
+    return { result, writes }
+  }
+
+  const dualField = antigravityOptionsFixture.session as unknown as Parameters<
+    typeof AGY_CONVERSATION_BACKEND.record
+  >[1]
+  const bareCursor = AGY_CONVERSATION_BACKEND.record({}, { configOptions: dualField.configOptions })
+  expect(bareCursor).toBe('{"v":1,"auth":"agy-login","model":"gemini-3.8-flash","mcp":[]}')
+  expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(bareCursor, dualField)).toBe(false)
+  const resumed = await resumeHandshake(bareCursor, dualField)
+  expect(resumed.writes).toEqual([])
+  expect(resumed.result.resumeCursor).toBe(
+    '{"v":1,"auth":"agy-login","model":"gemini-3.8-flash-high","mcp":[]}'
+  )
+  const driftedDualField = {
+    ...dualField,
+    configOptions: dualField.configOptions?.map((opt) =>
+      opt.id === 'model' && opt.type === 'select' ? { ...opt, currentValue: 'gemini-3.1-pro' } : opt
+    )
+  }
+  expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(bareCursor, driftedDualField)).toBe(true)
+  expect(
+    AGY_CONVERSATION_BACKEND.offeredResumeModel?.(bareCursor, driftedDualField)
+  ).toBeUndefined()
+
+  const groupedConfig = [
+    {
+      id: 'model',
+      category: 'model' as const,
+      name: 'Model',
+      type: 'select' as const,
+      currentValue: 'gemini-4-neon-·-copilot',
+      options: [{ value: 'gemini-4-neon-·-copilot', name: 'Gemini 4 Neon · Copilot' }]
+    },
+    {
+      id: 'thought_level',
+      category: 'thought_level' as const,
+      name: 'Thought Level',
+      type: 'select' as const,
+      currentValue: 'low',
+      options: [{ value: 'low', name: 'Low' }]
+    }
+  ]
+  const aliasCursor = AGY_CONVERSATION_BACKEND.record({}, { configOptions: groupedConfig })
+  const groupedDual = {
+    models: {
+      currentModelId: 'copilot/gemini-4-neon:low',
+      availableModels: [
+        { modelId: 'copilot/gemini-4-neon:low', name: 'Gemini 4 Neon · Copilot (Low)' }
+      ]
+    },
+    configOptions: groupedConfig
+  }
+  expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(aliasCursor, groupedDual)).toBe(false)
+  const aliasResumed = await resumeHandshake(aliasCursor, groupedDual)
+  expect(aliasResumed.writes).toEqual([])
+  expect(aliasResumed.result.resumeCursor).toBe(
+    '{"v":1,"auth":"agy-login","model":"copilot/gemini-4-neon:low","mcp":[]}'
+  )
+
+  const overlapConfig = [
+    {
+      id: 'model',
+      category: 'model' as const,
+      name: 'Model',
+      type: 'select' as const,
+      currentValue: 'foo-extra',
+      options: [
+        { value: 'foo', name: 'Foo' },
+        { value: 'foo-extra', name: 'Foo Extra' }
+      ]
+    },
+    {
+      id: 'thought_level',
+      category: 'thought_level' as const,
+      name: 'Thought Level',
+      type: 'select' as const,
+      currentValue: 'high',
+      options: [
+        { value: 'high', name: 'High' },
+        { value: 'extra-high', name: 'Extra High' }
+      ]
+    }
+  ]
+  const overlapCursor = AGY_CONVERSATION_BACKEND.record({}, { configOptions: overlapConfig })
+  const overlapDual = {
+    models: {
+      currentModelId: 'foo-extra-high',
+      availableModels: [{ modelId: 'foo-extra-high', name: 'Foo Extra High' }]
+    },
+    configOptions: overlapConfig
+  }
+  expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(overlapCursor, overlapDual)).toBe(false)
+  const overlapResumed = await resumeHandshake(overlapCursor, overlapDual)
+  expect(overlapResumed.writes).toEqual([])
+  expect(overlapResumed.result.resumeCursor).toBe(
+    '{"v":1,"auth":"agy-login","model":"foo-extra-high","mcp":[]}'
+  )
+  expect(
+    AGY_CONVERSATION_BACKEND.movedAfterResume?.(overlapCursor, {
+      ...overlapDual,
+      configOptions: overlapConfig.map((opt) =>
+        opt.id === 'model' ? { ...opt, currentValue: 'foo' } : opt
+      )
+    })
+  ).toBe(true)
+
+  const colonEffortDual = {
+    models: {
+      currentModelId: 'foo:custom:high',
+      availableModels: [{ modelId: 'foo:custom:high', name: 'Foo Custom High' }]
+    },
+    configOptions: [
+      {
+        id: 'model',
+        category: 'model' as const,
+        name: 'Model',
+        type: 'select' as const,
+        currentValue: 'foo',
+        options: [{ value: 'foo', name: 'Foo' }]
+      },
+      {
+        id: 'thought_level',
+        category: 'thought_level' as const,
+        name: 'Thought Level',
+        type: 'select' as const,
+        currentValue: 'custom:high',
+        options: [{ value: 'custom:high', name: 'Custom High' }]
+      }
+    ]
+  }
+  const colonCursor = AGY_CONVERSATION_BACKEND.record({}, colonEffortDual)
+  expect(colonCursor).toBe('{"v":1,"auth":"agy-login","model":"foo:custom:high","mcp":[]}')
+  expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(colonCursor, colonEffortDual)).toBe(false)
+  expect(AGY_CONVERSATION_BACKEND.offeredResumeModel?.(colonCursor, colonEffortDual)).toBe(
+    'foo:custom:high'
+  )
 })

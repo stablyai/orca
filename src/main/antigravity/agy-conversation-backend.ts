@@ -108,27 +108,37 @@ const AGY_MODEL_DIALECT = {
 }
 
 type AgyResponse = Parameters<AcpConversationBackend['record']>[1]
-type ResumeInventory = { concrete: Set<string>; expanded: Set<string>; current?: string }
+type ResumeInventory = {
+  concrete: Set<string>
+  expanded: Set<string>
+  current?: string
+  startup?: string | null
+}
 const inventoryCache = new WeakMap<object, { c: unknown; m: unknown; v: ResumeInventory }>()
 
-function variantFamily(
+function collectAnchoredVariants(
   id: string,
   cfg: ReadonlySet<string>,
   avail: ReadonlySet<string>,
-  efforts: ReadonlySet<string>
-): string | undefined {
-  const c = id.lastIndexOf(':')
-  if (c > 0 && cfg.has(id.slice(0, c)) && efforts.has(id.slice(c + 1))) {
-    return id.slice(0, c)
+  efforts: ReadonlySet<string>,
+  concrete: Set<string>,
+  expanded: Set<string>
+): void {
+  for (let i = id.indexOf(':'); i > 0; i = id.indexOf(':', i + 1)) {
+    const fam = id.slice(0, i)
+    if (cfg.has(fam) && efforts.has(id.slice(i + 1))) {
+      concrete.add(id)
+      expanded.add(fam)
+    }
   }
   for (let i = id.indexOf('-'); i > 0; i = id.indexOf('-', i + 1)) {
     const fam = id.slice(0, i)
     const suf = id.slice(i + 1)
     if (cfg.has(fam) && !avail.has(fam) && efforts.has(suf) && !avail.has(`${fam}:${suf}`)) {
-      return fam
+      concrete.add(id)
+      expanded.add(fam)
     }
   }
-  return undefined
 }
 
 function resumeModelInventory(response: AgyResponse): ResumeInventory {
@@ -156,11 +166,7 @@ function resumeModelInventory(response: AgyResponse): ResumeInventory {
         ...(effortOpt?.currentValue ? [effortOpt.currentValue] : [])
       ])
       for (const { modelId } of available) {
-        const fam = variantFamily(modelId, cfg, avail, efforts)
-        if (fam) {
-          concrete.add(modelId)
-          expanded.add(fam)
-        }
+        collectAnchoredVariants(modelId, cfg, avail, efforts, concrete, expanded)
       }
       const selectors = new Set([...cfg].filter((id) => !avail.has(id)))
       if (selectors.size > 0) {
@@ -183,7 +189,11 @@ function resolveOfferedModel(model: string, inv: ResumeInventory, response: AgyR
   if (inv.concrete.has(model)) {
     return model
   }
-  return inv.expanded.has(model) && inv.current === model ? startupCursorModel(response) : undefined
+  if (!inv.expanded.has(model) || inv.current !== model) {
+    return undefined
+  }
+  inv.startup ??= startupCursorModel(response) ?? null
+  return inv.startup ?? undefined
 }
 
 function startupCursorModel(response: AgyResponse): string | undefined {

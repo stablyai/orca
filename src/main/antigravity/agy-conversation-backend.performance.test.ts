@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { AGY_CONVERSATION_BACKEND } from './agy-conversation-backend'
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
@@ -112,12 +112,18 @@ function measureSparseDisjoint(size: number) {
     ]
   }
   const cursor = '{"v":1,"auth":"agy-login","model":"cfg-0","mcp":[]}'
-  expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(cursor, response)).toBe(false)
-  expect(AGY_CONVERSATION_BACKEND.offeredResumeModel?.(cursor, response)).toBe('cfg-0')
-  return {
-    optionReads: optionsProxy.reads(),
-    availableReads: availableProxy.reads(),
-    effortReads: effortProxy.reads()
+  const setHasSpy = vi.spyOn(Set.prototype, 'has')
+  try {
+    expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(cursor, response)).toBe(false)
+    expect(AGY_CONVERSATION_BACKEND.offeredResumeModel?.(cursor, response)).toBe('cfg-0')
+    return {
+      optionReads: optionsProxy.reads(),
+      availableReads: availableProxy.reads(),
+      effortReads: effortProxy.reads(),
+      setLookups: setHasSpy.mock.calls.length
+    }
+  } finally {
+    setHasSpy.mockRestore()
   }
 }
 
@@ -139,11 +145,13 @@ it('scales linearly with models, availableModels, and live efforts while reusing
   expect(small.effortReads).toBeLessThanOrEqual(EFFORTS.length * 2)
   expect(large.effortReads).toBeLessThanOrEqual(EFFORTS.length * 2)
 
-  // Independently growing M = A = E = 20 vs 200 stays linear (no M * E cross-product).
+  // Independently growing M = A = E = 20 vs 200 stays linear in both reads and Set.has lookups (no M * E cross-product).
   const sparseSmall = measureSparseDisjoint(20)
   const sparseLarge = measureSparseDisjoint(200)
   expect(sparseLarge.optionReads).toBeLessThanOrEqual(200 * 2)
   expect(sparseLarge.availableReads).toBeLessThanOrEqual(200 * 4)
   expect(sparseLarge.effortReads).toBeLessThanOrEqual(200 * 2)
   expect(sparseLarge.effortReads / sparseSmall.effortReads).toBeLessThanOrEqual(11)
+  expect(sparseLarge.setLookups).toBeLessThanOrEqual(200 * 25)
+  expect(sparseLarge.setLookups / sparseSmall.setLookups).toBeLessThanOrEqual(11)
 })
