@@ -262,3 +262,71 @@ it('adds a late scoped image once across resume', async () => {
   expect(await resume(chat, [f.resumeTurn('turn-1', 10, items)])).toBe(true)
   expect(chat.journal.cursor()).toEqual(cur)
 })
+
+it('requires a newer unseen completion beyond a valid boundary to retire a live lease', async () => {
+  const chat = await f.setup()
+  const rec = createCodexAtRestHistoryReconciler()
+  const input = {
+    record: chat.view,
+    journal: chat.journal,
+    logger: chat.logger,
+    committedAt: f.NOW + 7000
+  }
+  const stamp = new Date(f.NOW + 30000)
+  const late = f.itemEv(18, 'turn-0', {
+    type: 'ImageGeneration',
+    id: 'late',
+    status: 'completed',
+    result: PNG
+  })
+  for (const rows of [
+    [...f.BASE, late],
+    [...f.BASE, ...f.turn('old', 1, 'Old', 'Old reply')],
+    [...f.BASE, ...f.turn('partial', 10, 'Pending', '', { complete: false })],
+    [f.meta(f.PARENT), ...f.EXT.slice(1)],
+    [...f.EXT, f.ev(20, { type: 'thread_rolled_back', num_turns: 1 })],
+    f.EXT.filter((_, i) => i !== f.BASE.length + 2)
+  ]) {
+    await f.writeRows(chat.file, rows)
+    await utimes(chat.file, stamp, stamp)
+    expect(await rec.proveAdvance(input)).toBe(false)
+  }
+  await writeFile(
+    chat.file,
+    f.toJsonl(f.BASE) + f.toJsonl(f.EXT.slice(f.BASE.length), f.BASE.length + 1)
+  )
+  await utimes(chat.file, stamp, stamp)
+  expect(await rec.proveAdvance(input)).toBe(false)
+  await f.writeRows(chat.file, [...f.EXT, late])
+  await utimes(chat.file, stamp, stamp)
+  expect(await rec.proveAdvance(input)).toBe(true)
+  expect(await f.texts(chat.journal)).toEqual(INIT)
+})
+
+it('proves growth across compressed and plain twins and repeats the proof after idle confirmation', async () => {
+  let now = 0
+  const rec = createCodexAtRestHistoryReconciler({ now: () => now })
+  const chat = await f.setup()
+  const input = {
+    record: chat.view,
+    journal: chat.journal,
+    logger: chat.logger,
+    committedAt: f.NOW + 7000
+  }
+  const compressed = rolloutTwinPath(chat.file)
+  const time = new Date(f.NOW + 20000)
+  await utimes(chat.file, new Date(f.NOW), new Date(f.NOW))
+  expect(await rec.proveAdvance(input)).toBe(false)
+  await f.writeRows(compressed, f.EXT, { zst: true })
+  await utimes(compressed, time, time)
+  now += 30000
+  expect(await rec.proveAdvance(input)).toBe(true)
+  expect(await rec.proveAdvance(input)).toBe(true)
+  await unlink(chat.file)
+  await f.writeRows(compressed, f.BASE, { zst: true })
+  await utimes(compressed, new Date(f.NOW), new Date(f.NOW))
+  expect(await rec.proveAdvance(input)).toBe(false)
+  await f.writeRows(chat.file, f.EXT)
+  await utimes(chat.file, time, time)
+  expect(await rec.proveAdvance(input)).toBe(true)
+})

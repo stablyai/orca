@@ -170,3 +170,44 @@ it('rediscovers newer compressed history after the plain cooldown', async () => 
   await f.sync(chat, rec)
   expect(await f.texts(chat.journal)).toContain('Ext reply')
 })
+
+it('checks unchanged warm leases with one stat, refreshes local baselines and never writes during proof', async () => {
+  const chat = await f.setup()
+  const rec = createCodexAtRestHistoryReconciler()
+  const write = async (rows: typeof f.BASE, seconds: number) => {
+    await f.writeRows(chat.file, rows)
+    const time = f.NOW / 1000 + seconds
+    await utimes(chat.file, time, time)
+  }
+  const input = {
+    record: chat.view,
+    journal: chat.journal,
+    logger: chat.logger,
+    committedAt: f.NOW + 7000
+  }
+  const append = vi.spyOn(chat.journal, 'appendSteps')
+  await write(f.BASE, 6)
+  expect(await rec.proveAdvance(input)).toBe(false)
+  reset()
+  expect(await rec.proveAdvance(input)).toBe(false)
+  expect(fsCalls).toEqual(ONE_STAT)
+  await write(f.EXT, 16)
+  const onRevalidate = vi.fn<(verify: (signal: AbortSignal) => Promise<boolean>) => void>()
+  expect(await rec.proveAdvance({ ...input, onRevalidate })).toBe(true)
+  const verify = onRevalidate.mock.calls[0]![0]
+  reset()
+  expect(await verify(new AbortController().signal)).toBe(true)
+  expect(fsCalls).toEqual({ ...ONE_STAT, stat: 2 })
+  expect(append).not.toHaveBeenCalled()
+  await f.appendOrcaTurn(chat.journal, chat.view.sessionId, 'turn-1', 'Ext prompt', 'Ext reply')
+  input.committedAt += 10000
+  reset()
+  expect(await rec.proveAdvance(input)).toBe(false)
+  await write(f.EXT, 18)
+  expect(await rec.proveAdvance(input)).toBe(false)
+  expect(fsCalls).toEqual({ ...ONE_STAT, stat: 2 })
+  await write([...f.EXT, ...f.turn('turn-2', 20, 'New', 'Next')], 27)
+  expect(await rec.proveAdvance(input)).toBe(true)
+  rec.clear()
+  expect(rec.cacheSize).toBe(0)
+})

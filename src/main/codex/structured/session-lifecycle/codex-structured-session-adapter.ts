@@ -95,6 +95,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
 
   readonly atRestCommands: CodexStructuredSessionAdapterDeps['atRestCommands']
   reconcileAtRestHistory = this.atRestHistory.reconcile
+  proveExternalHistoryAdvance = this.atRestHistory.proveAdvance
   forgetAtRestHistory = this.atRestHistory.forget
 
   renameProviderSession: NonNullable<SessionAdapter['renameProviderSession']> = (input) =>
