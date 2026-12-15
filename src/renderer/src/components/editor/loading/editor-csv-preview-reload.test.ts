@@ -39,7 +39,6 @@ describe('CSV preview reload', () => {
     const { result } = renderHook(() =>
       useEditorPanelFileContentLoader({
         fileLoadRetryAttemptsRef: { current: {} },
-        fileReadGenerationCounterRef: { current: 0 },
         fileReadGenerationRef: { current: {} },
         openFilesRef: { current: [] },
         outstandingFileReadsRef: { current: {} },

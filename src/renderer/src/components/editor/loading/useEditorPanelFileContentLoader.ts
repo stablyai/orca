@@ -19,6 +19,7 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import {
   WORKTREE_OWNER_NOT_READY_ERROR,
+  nextEditorFileReadGeneration,
   type EditorPanelFileContentLoader,
   type UseEditorPanelFileContentLoaderParams
 } from './editor-panel-content-types'
@@ -43,7 +44,6 @@ import { whenFloatingWorkspacePathResolved } from './when-floating-workspace-pat
 
 export function useEditorPanelFileContentLoader({
   fileLoadRetryAttemptsRef,
-  fileReadGenerationCounterRef,
   fileReadGenerationRef,
   openFilesRef,
   outstandingFileReadsRef,
@@ -51,7 +51,7 @@ export function useEditorPanelFileContentLoader({
 }: UseEditorPanelFileContentLoaderParams): EditorPanelFileContentLoader {
   return useCallback<EditorPanelFileContentLoader>(
     async (filePath, id, worktreeId, relativePath, options) => {
-      const generation = ++fileReadGenerationCounterRef.current
+      const generation = nextEditorFileReadGeneration()
       fileReadGenerationRef.current[id] = generation
       outstandingFileReadsRef.current[id] = generation
       let readConnectionId: string | undefined
@@ -122,7 +122,7 @@ export function useEditorPanelFileContentLoader({
           if (fileReadGenerationRef.current[id] !== generation) {
             return
           }
-          fileReadGenerationRef.current[id] = ++fileReadGenerationCounterRef.current
+          fileReadGenerationRef.current[id] = nextEditorFileReadGeneration()
           setFileContents((prev) => {
             const next = { ...prev }
             delete next[id]
@@ -272,7 +272,7 @@ export function useEditorPanelFileContentLoader({
         setFileContents((prev) =>
           requestCurrent() ? { ...prev, [id]: keepShownCsvPreview(prev[id], loaded) } : prev
         )
-        stampCleanTabDiskBaseline(id, result)
+        stampCleanTabDiskBaseline(id, result, undefined, generation)
       } catch (err) {
         if (!requestCurrent()) {
           return
@@ -302,7 +302,6 @@ export function useEditorPanelFileContentLoader({
     },
     [
       fileLoadRetryAttemptsRef,
-      fileReadGenerationCounterRef,
       fileReadGenerationRef,
       openFilesRef,
       outstandingFileReadsRef,
