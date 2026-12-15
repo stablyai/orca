@@ -20,7 +20,7 @@ const PACKAGE_MANAGER_LOCKFILES = [
 
 export async function inspectPackageManagerSetupCandidate(
   readFile: SetupScriptImportFileRead,
-  fileExists?: SetupScriptImportFileExists
+  fileExists: SetupScriptImportFileExists
 ): Promise<SetupScriptImportCandidate | null> {
   const packageJsonContent = await readFile(PACKAGE_JSON_PATH)
   const packageJson = parseJsonObject(packageJsonContent)
@@ -40,11 +40,10 @@ export async function inspectPackageManagerSetupCandidate(
     }
   }
 
-  const checkFileExists = fileExists ?? fallbackFileExists(readFile)
   const lockfileReads = await Promise.all(
     PACKAGE_MANAGER_LOCKFILES.map(async (entry) => ({
       ...entry,
-      exists: await checkFileExists(entry.path)
+      exists: await fileExists(entry.path)
     }))
   )
   const lockfiles = lockfileReads.filter((entry) => entry.exists)
@@ -62,10 +61,6 @@ export async function inspectPackageManagerSetupCandidate(
     setup,
     unsupportedFields: []
   }
-}
-
-function fallbackFileExists(readFile: SetupScriptImportFileRead): SetupScriptImportFileExists {
-  return async (relativePath) => (await readFile(relativePath)) !== null
 }
 
 function getPackageManagerName(value: unknown): PackageManagerName | null {

@@ -44,6 +44,9 @@ export async function inspectSetupScriptImportCandidates(
     const content = await readFile(relativePath)
     return content !== null && isSetupScriptImportTextWithinLimit(content) ? content : null
   }
+  // The read cap is for parsing; lockfiles routinely exceed it yet still exist.
+  const fileExists: SetupScriptImportFileExists =
+    options?.fileExists ?? (async (relativePath) => (await readFile(relativePath)) !== null)
   // Order is precedence: the prompt offers the first match. Workspace-tool configs come first. CI
   // runner and container setups target a disposable machine, so they rank below the lockfile guess.
   const candidates = await Promise.all([
@@ -53,7 +56,7 @@ export async function inspectSetupScriptImportCandidates(
     inspectCmuxConfig(boundedReadFile),
     inspectCursorEnvironmentConfig(boundedReadFile),
     inspectCapySetupConfig(boundedReadFile),
-    inspectPackageManagerSetupCandidate(boundedReadFile, options?.fileExists),
+    inspectPackageManagerSetupCandidate(boundedReadFile, fileExists),
     inspectCopilotSetupStepsConfig(boundedReadFile),
     inspectDevcontainerConfig(boundedReadFile)
   ])
