@@ -63,6 +63,15 @@ class SnapshotCodecTest {
     }
 
     @Test
+    fun aDataItemAfterAPhoneClockStepBackStillReplacesTheCacheButAStaleReplyDoesNot() {
+        val cached = checkNotNull(SnapshotCodec.decode(phoneSnapshot))
+        val afterRewind = cached.copy(generatedAt = cached.generatedAt - 3_600_000)
+        assertTrue(afterRewind.replaces(cached, fromRefreshReply = false))
+        assertTrue(!afterRewind.replaces(cached, fromRefreshReply = true))
+        assertTrue(cached.replaces(afterRewind, fromRefreshReply = true))
+    }
+
+    @Test
     fun theCacheRoundTripKeepsEverythingTheWatchShows() {
         val snapshot = checkNotNull(SnapshotCodec.decode(phoneSnapshot))
         assertEquals(snapshot, SnapshotCodec.decode(SnapshotCodec.encode(snapshot)))

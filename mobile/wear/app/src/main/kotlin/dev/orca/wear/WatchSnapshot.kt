@@ -81,6 +81,14 @@ object SnapshotCodec {
     }.getOrNull()?.takeIf { it.v == SNAPSHOT_VERSION }
 }
 
-/** Data Layer redelivery can reorder, so an older snapshot never replaces a newer one. */
+/** A refresh reply can race a Data Item, so an older reply never replaces a newer snapshot. */
 fun WatchSnapshot.supersedes(current: WatchSnapshot?): Boolean =
     current == null || generatedAt >= current.generatedAt
+
+/**
+ * Data Items are last-writer-wins on the Data Layer, so the newest one is the phone's latest word even
+ * when its clock stepped back; ordering by generatedAt would pin the watch to the pre-step snapshot.
+ * Only a refresh reply, which has no such ordering from the Data Layer, is checked against the cache.
+ */
+fun WatchSnapshot.replaces(current: WatchSnapshot?, fromRefreshReply: Boolean): Boolean =
+    !fromRefreshReply || supersedes(current)

@@ -21,9 +21,9 @@ object SnapshotStore {
     fun current(context: Context): WatchSnapshot? = flow(context).value
 
     @Synchronized
-    fun save(context: Context, incoming: WatchSnapshot) {
+    fun save(context: Context, incoming: WatchSnapshot, fromRefreshReply: Boolean = false) {
         load(context)
-        if (!incoming.supersedes(state.value)) return
+        if (!incoming.replaces(state.value, fromRefreshReply)) return
         prefs(context).edit().putString(KEY, SnapshotCodec.encode(incoming)).apply()
         state.value = incoming
         SurfaceRefresh.requestAll(context)

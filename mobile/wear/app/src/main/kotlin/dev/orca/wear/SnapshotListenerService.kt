@@ -19,6 +19,6 @@ class SnapshotListenerService : WearableListenerService() {
     override fun onMessageReceived(event: MessageEvent) {
         if (event.path != WatchWire.REPLY_PATH) return
         SnapshotCodec.decodeReply(String(event.data, Charsets.UTF_8))
-            ?.let { SnapshotStore.save(applicationContext, it) }
+            ?.let { SnapshotStore.save(applicationContext, it, fromRefreshReply = true) }
     }
 }
