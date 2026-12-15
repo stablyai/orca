@@ -241,6 +241,127 @@ describe('readDocPreviewFile granted remote fallback', () => {
     })
   })
 
+  it('rejects a rewrite that changes only ctime between granted chunks', async () => {
+    const html = Buffer.from(`<!doctype html><body>${'f'.repeat(900 * 1024)}</body>`, 'utf8')
+    mockGrantedAttachmentHost({
+      bytes: html,
+      onStat: (callIndex) => (callIndex === 0 ? undefined : { ctime: 2000 })
+    })
+
+    expect(await readDocPreviewFile(grantedAttachmentGrant(), 'mock.html')).toEqual({
+      ok: false,
+      status: 404,
+      reason: 'unreadable',
+      message: DOC_PREVIEW_FILE_CHANGED_MESSAGE
+    })
+  })
+
+  it('rejects a rewrite that changes only size between granted chunks', async () => {
+    const html = Buffer.from(`<!doctype html><body>${'g'.repeat(900 * 1024)}</body>`, 'utf8')
+    mockGrantedAttachmentHost({
+      bytes: html,
+      onStat: (callIndex) => (callIndex === 0 ? undefined : { size: html.byteLength + 1 })
+    })
+
+    expect(await readDocPreviewFile(grantedAttachmentGrant(), 'mock.html')).toEqual({
+      ok: false,
+      status: 404,
+      reason: 'unreadable',
+      message: DOC_PREVIEW_FILE_CHANGED_MESSAGE
+    })
+  })
+
+  it('rejects a rewrite that lands only before the last granted chunk check', async () => {
+    const html = Buffer.from(`<!doctype html><body>${'h'.repeat(900 * 1024)}</body>`, 'utf8')
+    // 900 KiB pages in 4 chunks (256 KiB each): stats 0..4 pin and clear chunks 0..3;
+    // changing mtime only from stat 4 onward means only the final chunk's check can catch it.
+    mockGrantedAttachmentHost({
+      bytes: html,
+      onStat: (callIndex) => (callIndex < 4 ? undefined : { mtime: 2000 })
+    })
+
+    expect(await readDocPreviewFile(grantedAttachmentGrant(), 'mock.html')).toEqual({
+      ok: false,
+      status: 404,
+      reason: 'unreadable',
+      message: DOC_PREVIEW_FILE_CHANGED_MESSAGE
+    })
+  })
+
+  it('does not stat again after the grant is revoked during a chunk read', async () => {
+    // The version check must refuse before statting once revoked; counting stats after the
+    // revoke point catches a check that only runs after the RPC.
+    const grant = grantedAttachmentGrant()
+    let revoked = false
+    let statsAfterRevoke = 0
+    mockGrantedAttachmentHost({
+      bytes: Buffer.from(`<!doctype html><body>${'i'.repeat(900 * 1024)}</body>`, 'utf8'),
+      onChunk: (callIndex) => {
+        if (callIndex === 1) {
+          revoked = true
+          revokeDocPreviewGrant(grant.id)
+        }
+        return undefined
+      },
+      onStat: () => {
+        if (revoked) {
+          statsAfterRevoke += 1
+        }
+        return undefined
+      }
+    })
+
+    expect(await readDocPreviewFile(grant, 'mock.html')).toEqual({
+      ok: false,
+      status: 404,
+      reason: 'unreadable',
+      message: 'Not found'
+    })
+    expect(revoked).toBe(true)
+    expect(statsAfterRevoke).toBe(0)
+  })
+
+  it('does not open granted media after the grant is revoked during its first stat', async () => {
+    const grant = grantedAttachmentGrant()
+    let revoked = false
+    let chunkReadsAfterRevoke = 0
+    mockGrantedAttachmentHost({
+      bytes: Buffer.alloc(300 * 1024, 0x61),
+      onStat: (callIndex) => {
+        if (callIndex === 0) {
+          revoked = true
+          revokeDocPreviewGrant(grant.id)
+        }
+        return undefined
+      },
+      onChunk: () => {
+        if (revoked) {
+          chunkReadsAfterRevoke += 1
+        }
+        return undefined
+      }
+    })
+
+    await expect(
+      openGrantedDocPreviewMedia(
+        grant,
+        {
+          environmentId: 'env-remote',
+          worktree: 'id:wt-1',
+          grantId: 'grant-1',
+          absolutePath: `${ATTACHMENT_DIR}/mock.mp4`,
+          expectedEnvironmentPairingRevision: 1
+        },
+        {
+          firstRead: { offset: 0, length: 1 },
+          signal: new AbortController().signal
+        },
+        { wake: true }
+      )
+    ).rejects.toThrow('Not found')
+    expect(chunkReadsAfterRevoke).toBe(0)
+  })
+
   it('stops paging on grant revocation, rejects mid-read changes, and sniffs binary text', async () => {
     const html = Buffer.from(`<!doctype html><body>${'b'.repeat(600 * 1024)}</body>`, 'utf8')
 

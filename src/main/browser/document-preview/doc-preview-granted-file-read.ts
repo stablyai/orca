@@ -73,10 +73,13 @@ export async function openGrantedDocPreviewMedia(
   intent: DocPreviewReadIntent
 ): Promise<DocPreviewMediaSource> {
   const { signal, close } = mediaReadLifetime(request)
+  assertGrantLive(grant)
   const first = await statRemotePreviewFile(address, signal, intent)
+  assertGrantLive(grant)
   // Why: hosts that stat granted files can still lack their range reads; fail here, not mid-body.
   if (first.size > 0) {
     await assertRemoteChunkReadsSupported(address, signal, intent)
+    assertGrantLive(grant)
   }
   return {
     size: first.size,
