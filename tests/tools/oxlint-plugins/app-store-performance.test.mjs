@@ -8,6 +8,41 @@ describe('app-store-performance oxlint rules', () => {
     cleanup()
   })
 
+  it('tracks store bindings through aliases, joined views and local selector helpers', () => {
+    const scoped = createAppStoreLintHarness({ wildcard: true })
+    try {
+      const diagnostics = scoped.lintSnippet(
+        'src/renderer/src/components/reads.tsx',
+        `
+import { useAppStore as store } from '@/store'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { useShallow } from '@/store/shallow'
+import { useAppStateView } from '@/store/retained-views/app-state-view'
+import { useAppStoreWithHostStatusesWhen as joined } from './use-runtime-status-view'
+const keys = ['tabsByWorktree', 'activeTabId'] as const
+const hidden = () => store.getState().activeTabId
+useAppStoreKey('settings', () => hidden())
+useAppStoreFields(keys, s => s)
+useAppStoreFields(keys, useShallow(s => ({ ...s })))
+useAppStoreFields(keys, s => s.tabsByWorktree[id])
+joined(enabled, (_, statuses) => statuses, null)
+useAppStateView()(s => s.activeTabId)
+useAppStateView().getState()
+`
+      )
+      expect(diagnostics.map((d) => d.code).sort()).toEqual([
+        'app-store-performance(no-hidden-selector-read)',
+        'app-store-performance(no-whole-hot-map-selector)',
+        'app-store-performance(no-whole-hot-map-selector)',
+        'app-store-performance(no-whole-hot-map-selector)',
+        'app-store-performance(no-wildcard-subscription)',
+        'app-store-performance(no-wildcard-subscription)'
+      ])
+    } finally {
+      scoped.cleanup()
+    }
+  })
+
   it('catches action keys, fresh allocations, nested shallow allocations, and whole hot maps on useAppStoreKey* hooks', () => {
     const diagnostics = lintSnippet(
       'src/renderer/src/components/bad-key-hooks.tsx',

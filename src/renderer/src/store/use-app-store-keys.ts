@@ -4,7 +4,6 @@ import type { AppStoreActions } from './actions'
 import { useAppStore } from './index'
 import { subscribeRecordEntry } from './keyed-subscriptions/record-entry-subscriptions'
 import { useAppStateView, type AppStateView } from './retained-views/app-state-view'
-import { useShallow } from './shallow'
 import type { AppState } from './types'
 
 export type AppStoreKey = Exclude<keyof AppState, keyof AppStoreActions>
@@ -124,7 +123,9 @@ function useFields<K extends AppStoreKey, R>(
   paused?: () => R
 ): R {
   const view = useAppStateView()
-  const keys = useShallow<readonly K[], readonly K[]>(identity)(fields)
+  const signature = fields.join('\0')
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: store field names cannot contain NUL.
+  const keys = useMemo(() => signature.split('\0') as K[], [signature])
   const pick = useMemo(() => createPicker(keys), [keys])
   const subscribe = useCallback(
     (listener: () => void) => subscribeAppStoreKeys(keys, listener),

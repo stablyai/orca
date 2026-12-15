@@ -54,6 +54,7 @@ export function subscribeRecordEntry<K extends string, T extends Record<K, Keyed
   id: string,
   listener: () => void
 ): () => void {
+  const subscription = { listener, value: entry(store.getState()[field] ?? emptyRecord, id) }
   let fields = fieldsByStore.get(store)
   if (!fields) {
     fieldsByStore.set(store, (fields = new Map()))
@@ -66,9 +67,9 @@ export function subscribeRecordEntry<K extends string, T extends Record<K, Keyed
   if (!bucket) {
     route.byId.set(id, (bucket = new Set()))
   }
-  const subscription = { listener, value: entry(store.getState()[field] ?? emptyRecord, id) }
   bucket.add(subscription)
   return () => {
+    subscription.value = undefined
     if (!bucket.delete(subscription) || bucket.size > 0) {
       return
     }
