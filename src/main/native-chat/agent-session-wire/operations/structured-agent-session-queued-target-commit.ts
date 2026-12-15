@@ -294,7 +294,8 @@ export function createHostSwitchHandoverHooks(
           target.agent,
           target.permissionMode,
           latest.permissionMode
-        )
+        ),
+        clientMessageId: submission.clientMessageId
       })
       return 'ready'
     },
