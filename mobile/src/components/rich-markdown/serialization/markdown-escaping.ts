@@ -50,23 +50,41 @@ export function encodeLiteralEntities(value: string): string {
   return value.replace(ENTITY_REFERENCE, '&amp;$1;')
 }
 
-/** Leaves code spans as written because the reader shows their references verbatim. */
-export function encodeLiteralEntitiesOutsideCode(value: string): string {
-  if (!value.includes('&') || !value.includes('`')) {
-    return encodeLiteralEntities(value)
-  }
+function encodeOutsideCode(value: string, encode: (plain: string) => string): string {
   const codeSpans = createRawMarkdownCodeSpanScanner(value)
   let encoded = ''
   let plainStart = 0
   for (const run of value.matchAll(/`+/g)) {
     const spanEnd = run.index < plainStart ? null : codeSpans.findSpanEnd(run.index)
     if (spanEnd !== null) {
-      encoded += encodeLiteralEntities(value.slice(plainStart, run.index))
+      encoded += encode(value.slice(plainStart, run.index))
       encoded += value.slice(run.index, spanEnd)
       plainStart = spanEnd
     }
   }
-  return encoded + encodeLiteralEntities(value.slice(plainStart))
+  return encoded + encode(value.slice(plainStart))
+}
+
+/** Leaves code spans as written because the reader shows their references verbatim. */
+export function encodeLiteralEntitiesOutsideCode(value: string): string {
+  if (!value.includes('&')) {
+    return value
+  }
+  return value.includes('`')
+    ? encodeOutsideCode(value, encodeLiteralEntities)
+    : encodeLiteralEntities(value)
+}
+
+/** Outside code spans, spell out brackets that would end or nest a link label on the next read. */
+export function encodeLinkLabelText(value: string): string {
+  const encode = (plain: string) =>
+    encodeLiteralEntities(plain).replace(/[[\]]/g, (char) => (char === '[' ? '&#91;' : '&#93;'))
+  return value.includes('`') ? encodeOutsideCode(value, encode) : encode(value)
+}
+
+/** An image alt ends at its first closing bracket, so that bracket is kept as a reference. */
+export function encodeImageAltText(value: string): string {
+  return encodeLiteralEntities(value).replace(/\]/g, '&#93;')
 }
 
 export function escapeLiteralHtml(value: string): string {

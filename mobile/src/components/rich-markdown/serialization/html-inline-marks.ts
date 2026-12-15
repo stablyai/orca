@@ -18,7 +18,7 @@ import {
   type InlineLineBreaks
 } from './html-inline-elements'
 import { finalizeMarks } from './html-mark-boundaries'
-import { encodeLiteralEntitiesOutsideCode } from './markdown-escaping'
+import { encodeLinkLabelText, encodeLiteralEntitiesOutsideCode } from './markdown-escaping'
 import { UNDERSCORE_DELIMITER_ATTRIBUTE } from './markdown-inline-render'
 
 const PART_PLAIN = 0
@@ -31,7 +31,7 @@ const M_PRESERVED = 2
 const M_BLOCKED = 4
 
 // Single-pass closure serializer: keeps all state in lexical locals (zero per-call state object).
-export function runInline(nodes: Iterable<Node>, breaks: InlineLineBreaks): string {
+export function runInline(nodes: Iterable<Node>, breaks: InlineLineBreaks, label = false): string {
   const parts: string[] = []
   const kinds: number[] = []
   let marks: number[] | null = null
@@ -100,7 +100,7 @@ export function runInline(nodes: Iterable<Node>, breaks: InlineLineBreaks): stri
       return
     }
     // Before oneLine: the `&lt;br>` it writes is markup, not text to encode.
-    const literal = encodeLiteralEntitiesOutsideCode(raw)
+    const literal = label ? encodeLinkLabelText(raw) : encodeLiteralEntitiesOutsideCode(raw)
     let value = breaks === 'newline' ? literal : oneLine(literal)
     if (underDepth > 0 && value.includes('_') && hasRawUnder(value)) {
       hasUnder = true
@@ -277,7 +277,7 @@ export function runInline(nodes: Iterable<Node>, breaks: InlineLineBreaks): stri
         flushPending()
         const [md, resetBsAt] = anchorMd(
           child,
-          runInline(child.childNodes, breaks),
+          runInline(child.childNodes, breaks, true),
           parts,
           kinds,
           !ws && !(prevBlock && emitted && !prevBreak),
@@ -288,7 +288,7 @@ export function runInline(nodes: Iterable<Node>, breaks: InlineLineBreaks): stri
         }
         emitChunk(md, false, false, PART_OTHER)
       } else if (breaks === 'item' && (tag === 'p' || tag === 'div')) {
-        const md = runInline(child.childNodes, breaks).trim()
+        const md = runInline(child.childNodes, breaks, label).trim()
         if (md) {
           flushPending()
           emitChunk(md, true, endsBreak(child), PART_OTHER)

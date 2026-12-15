@@ -1,6 +1,6 @@
 import { encodeStars, isBareUrl } from './html-emphasis-delimiter'
 import { codeFenceFor } from './markdown-code-fence'
-import { encodeLiteralEntities } from './markdown-escaping'
+import { encodeImageAltText, encodeLiteralEntities } from './markdown-escaping'
 import { WORKSPACE_IMAGE_PATH_ATTRIBUTE } from './markdown-inline-render'
 
 export type InlineLineBreaks = 'newline' | 'cell' | 'item'
@@ -70,8 +70,8 @@ export function markTag(tag: string): 'strong' | 'em' | 'strike' | null {
 
 export function imgMd(el: Element): string {
   const path = el.getAttribute(WORKSPACE_IMAGE_PATH_ATTRIBUTE) ?? el.getAttribute('src') ?? ''
-  const alt = el.getAttribute('alt') ?? ''
-  return `![${encodeLiteralEntities(alt)}](${encodeLiteralEntities(path)}${titleMarkdown(el)})`
+  const alt = encodeImageAltText(el.getAttribute('alt') ?? '')
+  return `![${alt}](${encodeLiteralEntities(path)}${titleMarkdown(el)})`
 }
 
 export function anchorMd(

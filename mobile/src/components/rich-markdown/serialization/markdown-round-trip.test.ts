@@ -847,6 +847,33 @@ describe('the editor document, from markdown and back', () => {
     expect(surface(saved).html).toBe(pasted.editor.innerHTML)
   })
 
+  it('keeps square brackets in a link label and image alt through save and reopen', () => {
+    const pasted = surface('')
+    pasted.editor.innerHTML =
+      '<p><a href="https://x.com">see [draft] and [x](y)</a> <a href="https://y.com"><b>a [b]</b> c</a></p>' +
+      '<p><img src="https://x.com/a.png" alt="a ] b [c]"></p>'
+    const saved = currentMarkdown(pasted.scope)
+
+    expect(saved).toBe(
+      '[see &#91;draft&#93; and &#91;x&#93;(y)](https://x.com) [**a &#91;b&#93;** c](https://y.com)\n\n' +
+        '![a &#93; b [c&#93;](https://x.com/a.png)'
+    )
+    const reopened = surface(saved)
+    const links = reopened.editor.querySelectorAll('a')
+    expect(Array.from(links, (link) => link.textContent)).toEqual([
+      'see [draft] and [x](y)',
+      'a [b] c'
+    ])
+    expect(Array.from(links, (link) => link.getAttribute('href'))).toEqual([
+      'https://x.com',
+      'https://y.com'
+    ])
+    const image = reopened.editor.querySelector('img')!
+    expect(image.getAttribute('src')).toBe('https://x.com/a.png')
+    expect(image.getAttribute('alt')).toBe('a ] b [c]')
+    expect(currentMarkdown(reopened.scope)).toBe(saved)
+  })
+
   it('keeps a javascript: link or image as the text it was written as', () => {
     const markdown =
       'Drag [Reader mode](javascript:void(0)) or ![pixel](javascript:alert(1)) beside [docs](https://example.com)'
