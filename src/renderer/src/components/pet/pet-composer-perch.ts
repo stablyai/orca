@@ -18,20 +18,23 @@ export const PET_PERCH_INITIAL_WALK: PetPerchWalk = {
 type ViewportRect = { left: number; top: number; width: number; height: number }
 
 /** The edge on top of the composer's whole stack: the tray rows above it when any show, else the composer column
- *  (its notices, joined card and box); null when the composer is not laid out. */
+ *  (its notices, joined card and box). Null when the composer is not laid out, or when the edge lies outside
+ *  `visible` (the dock's box, which clips its rows once it scrolls). */
 export function composerStackPerchEdge(
   composerColumn: ViewportRect,
-  trayColumn: ViewportRect | null
+  trayColumn: ViewportRect | null,
+  visible: ViewportRect | null
 ): PetPerchRect | null {
   if (composerColumn.width <= 0 || composerColumn.height <= 0) {
     return null
   }
   const trayShown = trayColumn !== null && trayColumn.height > 0
-  return {
-    left: composerColumn.left,
-    top: trayShown ? Math.min(trayColumn.top, composerColumn.top) : composerColumn.top,
-    width: composerColumn.width
+  const top = trayShown ? Math.min(trayColumn.top, composerColumn.top) : composerColumn.top
+  // Sub-pixel layout can put an unclipped edge a fraction above the dock's top.
+  if (visible && (top < visible.top - 0.5 || top > visible.top + visible.height)) {
+    return null
   }
+  return { left: composerColumn.left, top, width: composerColumn.width }
 }
 
 /** The pet's drawn box inside its `size` square overlay, which keeps it right-aligned and vertically centred. */

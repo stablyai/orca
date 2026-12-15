@@ -7,7 +7,7 @@ import { NativeChatFocusedSurfaceRootContext } from '../native-chat/native-chat-
 
 /** Returns the ref for the composer's column (its notices, joined card and box). While perching is on, `enabled` and
  *  the column's chat surface is the focused pane, keeps the top edge of the composer's stack (the column plus its
- *  dock's tray rows) registered under `paneKey`; removes it when any of those turns off or on unmount. It re-reads the
+ *  dock's tray rows) registered under `paneKey` while the dock shows it; removes it when any of those turns off or on unmount. It re-reads the
  *  edge when the column or its pane root resizes and when the column moves without resizing, e.g. a pane reorder. */
 export function usePetPerchComposerColumn(
   enabled: boolean,
@@ -22,16 +22,15 @@ export function usePetPerchComposerColumn(
     if (!perchOn || !surfaceRoot || !element) {
       return
     }
-    const tray =
-      element
-        .closest('[data-native-chat-dock]')
-        ?.querySelector<HTMLElement>('[data-native-chat-composer-tray-column]') ?? null
+    const dock = element.closest<HTMLElement>('[data-native-chat-dock]')
+    const tray = dock?.querySelector<HTMLElement>('[data-native-chat-composer-tray-column]') ?? null
     const report = (): void => {
       appStoreActions.setPetPerchComposerRect(
         paneKey,
         composerStackPerchEdge(
           element.getBoundingClientRect(),
-          tray ? tray.getBoundingClientRect() : null
+          tray ? tray.getBoundingClientRect() : null,
+          dock ? dock.getBoundingClientRect() : null
         )
       )
     }

@@ -46,8 +46,10 @@ describe('composerStackPerchEdge', () => {
   const column = { left: 40, top: 600, width: 500, height: 120 }
 
   it('stands on the composer column when no tray rows show', () => {
-    expect(composerStackPerchEdge(column, null)).toEqual({ left: 40, top: 600, width: 500 })
-    expect(composerStackPerchEdge(column, { left: 40, top: 600, width: 500, height: 0 })).toEqual({
+    expect(composerStackPerchEdge(column, null, null)).toEqual({ left: 40, top: 600, width: 500 })
+    expect(
+      composerStackPerchEdge(column, { left: 40, top: 600, width: 500, height: 0 }, null)
+    ).toEqual({
       left: 40,
       top: 600,
       width: 500
@@ -55,17 +57,24 @@ describe('composerStackPerchEdge', () => {
   })
 
   it('stands on the tray rows above the composer when they show', () => {
-    expect(composerStackPerchEdge(column, { left: 40, top: 480, width: 500, height: 120 })).toEqual(
-      {
-        left: 40,
-        top: 480,
-        width: 500
-      }
-    )
+    expect(
+      composerStackPerchEdge(column, { left: 40, top: 480, width: 500, height: 120 }, null)
+    ).toEqual({
+      left: 40,
+      top: 480,
+      width: 500
+    })
+  })
+
+  it('has no edge while a scrolled dock hides it, and has it again once the dock shows it', () => {
+    const dock = { left: 0, top: 560, width: 600, height: 200 }
+    const scrolledPast = { ...column, top: 520 }
+    expect(composerStackPerchEdge(scrolledPast, null, dock)).toBeNull()
+    expect(composerStackPerchEdge(column, null, dock)).toEqual({ left: 40, top: 600, width: 500 })
   })
 
   it('has no edge while the composer is not laid out', () => {
-    expect(composerStackPerchEdge({ left: 0, top: 0, width: 0, height: 0 }, null)).toBeNull()
+    expect(composerStackPerchEdge({ left: 0, top: 0, width: 0, height: 0 }, null, null)).toBeNull()
   })
 })
 
