@@ -12,7 +12,7 @@ export type AgentModelCatalogReadOperation = {
   deadline?: number
   retirement: number
   signal: AbortSignal
-  current: (options?: { ignoreDeadline: true }) => boolean
+  current: (options?: { ignoreDeadline?: true; ignoreRetirement?: true }) => boolean
   controller: AbortController
 }
 
@@ -20,7 +20,8 @@ export type AgentModelCatalogReadOperation = {
 export function captureAgentModelCatalogRead(
   deps: AgentModelCatalogServiceDeps,
   lifetime: AbortSignal,
-  params: AgentModelCatalogReadParams
+  params: AgentModelCatalogReadParams,
+  parentSignal?: AbortSignal
 ): AgentModelCatalogReadOperation {
   const deadline =
     params.deadline ??
@@ -29,7 +30,9 @@ export function captureAgentModelCatalogRead(
   const original = { ...params, records: undefined, operation: undefined }
   const identity = agentModelCatalogRequestKey(deps, original)
   const controller = new AbortController()
-  const signal = AbortSignal.any([lifetime, controller.signal])
+  const signal = parentSignal
+    ? AbortSignal.any([lifetime, parentSignal, controller.signal])
+    : AbortSignal.any([lifetime, controller.signal])
   return {
     deadline,
     retirement,
@@ -38,7 +41,7 @@ export function captureAgentModelCatalogRead(
     current: (options) =>
       !signal.aborted &&
       (options?.ignoreDeadline || deadline === undefined || Date.now() < deadline) &&
-      deps.store.retirementRevision(params.agent) === retirement &&
+      (options?.ignoreRetirement || deps.store.retirementRevision(params.agent) === retirement) &&
       agentModelCatalogRequestKey(deps, original) === identity
   }
 }

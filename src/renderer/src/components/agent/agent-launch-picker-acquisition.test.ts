@@ -293,3 +293,75 @@ it('a failed launch support read keeps the listed default once host settings alr
   expect(state.currentModel).toBe('gemini-4-neon')
   stop()
 })
+
+it('scoped invalidation requeues only matching canonical agents and leaves unrelated rows intact', async () => {
+  const claudeEntry: AgentPickerEntry = {
+    ...ENTRY,
+    agent: 'claude',
+    label: 'Claude'
+  }
+  const teamsEntry: AgentPickerEntry = {
+    ...ENTRY,
+    agent: 'claude-agent-teams',
+    label: 'Claude Teams'
+  }
+  const codexEntry: AgentPickerEntry = {
+    ...ENTRY,
+    agent: 'codex',
+    label: 'Codex'
+  }
+  const agyEntry: AgentPickerEntry = {
+    ...ENTRY,
+    agent: 'antigravity',
+    label: 'Antigravity'
+  }
+  let invalidate: ((agents?: ReadonlySet<string>) => void) | undefined
+  const counts = new Map<string, number>()
+  let shown: AgentPickerEntry[] = []
+  const stop = observeAgentPickerAcquisition(
+    'scoped-invalidation',
+    [claudeEntry, teamsEntry, codexEntry, agyEntry],
+    {
+      catalog: async (entry) => {
+        const next = (counts.get(entry.agent) ?? 0) + 1
+        counts.set(entry.agent, next)
+        return catalog(`${entry.agent}-v${next}`)
+      },
+      subscribeInvalidation: (listener) => {
+        invalidate = listener
+        return () => {
+          invalidate = undefined
+        }
+      },
+      support: async () => undefined
+    },
+    { publish: (entries) => (shown = entries), selected: () => 'antigravity' }
+  )
+  for (let i = 0; i < 4; i++) {
+    await settle()
+  }
+  expect(
+    shown.map((e) => (e.catalog.origin !== 'unknown' ? e.catalog.models[0].id : null))
+  ).toEqual(['claude-v1', 'claude-agent-teams-v1', 'codex-v1', 'antigravity-v1'])
+
+  // Scoped antigravity invalidation refreshes only antigravity.
+  invalidate?.(new Set(['antigravity']))
+  expect(shown[2].catalog.origin !== 'unknown' && shown[2].catalog.models[0].id).toBe('codex-v1')
+  expect(shown[3].catalogRead).toBe('pending')
+  await settle()
+  expect(
+    shown.map((e) => (e.catalog.origin !== 'unknown' ? e.catalog.models[0].id : null))
+  ).toEqual(['claude-v1', 'claude-agent-teams-v1', 'codex-v1', 'antigravity-v2'])
+
+  // Scoped claude invalidation refreshes both claude and claude-agent-teams via canonical optionCatalogAgent.
+  invalidate?.(new Set(['claude']))
+  expect(shown[2].catalog.origin !== 'unknown' && shown[2].catalog.models[0].id).toBe('codex-v1')
+  expect(shown[3].catalog.origin !== 'unknown' && shown[3].catalog.models[0].id).toBe(
+    'antigravity-v2'
+  )
+  await settle()
+  expect(
+    shown.map((e) => (e.catalog.origin !== 'unknown' ? e.catalog.models[0].id : null))
+  ).toEqual(['claude-v2', 'claude-agent-teams-v2', 'codex-v1', 'antigravity-v2'])
+  stop()
+})

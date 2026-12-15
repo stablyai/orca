@@ -171,6 +171,8 @@ export function installHostModelCatalogSnapshotsSync(): () => void {
     if (accountSettingsChanged(state, previous)) {
       forgetHostModelCatalogSnapshots(LOCAL)
       void preloadLocal(true)
+    } else if (state.settings?.antigravityChatAuth !== previous.settings?.antigravityChatAuth) {
+      forgetHostModelCatalogSnapshots(LOCAL, ['antigravity'])
     }
   })
   return () => {

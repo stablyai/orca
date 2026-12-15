@@ -1,4 +1,5 @@
 import type { AgentSessionModelCatalogResult } from '../../../../../shared/agent-session/agent-session-wire'
+import { optionCatalogAgent } from '../../../../../shared/agent-session/options/option-catalog-agent'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { callStructuredAgentSession } from '../requests/structured-agent-session-call'
 import { modelMenuRequestContext, subscribeModelMenuInvalidation } from './model-menu-invalidation'
@@ -33,7 +34,7 @@ export async function readModelMenuCatalog(
     scope.worktree,
     scope.selectedModel,
     scope.relist === true,
-    modelMenuRequestContext(scope.target),
+    modelMenuRequestContext(scope.target, scope.agent),
     waited
   ])
   let request = pending.get(key)
@@ -71,12 +72,20 @@ export async function readModelMenuCatalog(
     }
     request = record
     pending.set(key, record)
-    const stop = subscribeModelMenuInvalidation(scope.target, () => {
-      record.live = false
-      if (pending.get(key) === record) {
-        pending.delete(key)
-      }
-    })
+    const canonicalAgent = optionCatalogAgent(scope.agent)
+    const stop = subscribeModelMenuInvalidation(
+      scope.target,
+      (agents) => {
+        if (agents && !agents.has(canonicalAgent)) {
+          return
+        }
+        record.live = false
+        if (pending.get(key) === record) {
+          pending.delete(key)
+        }
+      },
+      scope.agent
+    )
   }
   const current = request
   const claim = { signal }

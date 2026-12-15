@@ -6,7 +6,10 @@ import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle
 import { readAccountList } from './agent-model-catalog-account-list'
 import { captureAgentModelCatalogRead } from './agent-model-catalog-operation'
 import { createAgentModelCatalogLookup } from './agent-model-catalog-lookup'
-import { createAgentModelCatalogRefreshes } from './agent-model-catalog-refresh'
+import {
+  createAgentModelCatalogRefreshes,
+  type AgentModelCatalogRefresh
+} from './agent-model-catalog-refresh'
 import { createAgentModelCatalogLiveListings } from './agent-model-catalog-live-listings'
 import { prewarmAgentModelCatalog } from './agent-model-catalog-prewarm'
 import { agentModelCatalogSessionPeek } from './agent-model-catalog-session-peek'
@@ -84,8 +87,30 @@ export function createAgentModelCatalogService(
     () => lifetime.signal.aborted
   )
 
-  const captureRead = (params: AgentModelCatalogReadParams) =>
-    captureAgentModelCatalogRead(deps, lifetime.signal, params)
+  const captureRead = (params: AgentModelCatalogReadParams, parentSignal?: AbortSignal) =>
+    captureAgentModelCatalogRead(deps, lifetime.signal, params, parentSignal)
+  const canSupersede = (
+    params: AgentModelCatalogReadParams,
+    joined: AgentModelCatalogRefresh | undefined,
+    attempt: number
+  ): boolean => {
+    if (lifetime.signal.aborted) {
+      return false
+    }
+    if (joined?.superseded() === true) {
+      return (
+        params.operation === undefined ||
+        params.operation.current({ ignoreDeadline: true, ignoreRetirement: true })
+      )
+    }
+    return (
+      !joined &&
+      attempt === 0 &&
+      params.operation !== undefined &&
+      !params.operation.current() &&
+      params.operation.current({ ignoreRetirement: true })
+    )
+  }
   // The read asks for the shared refresh and waits on it only within its own budget.
   const demand = async (params: AgentModelCatalogReadParams): Promise<void> => {
     const operation = params.operation ?? captureRead(params)
@@ -98,7 +123,7 @@ export function createAgentModelCatalogService(
     }
   }
   return {
-    captureRead,
+    captureRead: (params) => captureRead(params),
     snapshot: (params) => {
       flush(params)
       return snapshot(params)
@@ -124,22 +149,49 @@ export function createAgentModelCatalogService(
     async read(params) {
       const waits = !params.savedOnly && params.waitForListing
       const deadline = params.deadline ?? Date.now() + AGENT_MODEL_CATALOG_PICKER_WAIT_MS
+      let readParams = params
       if (waits) {
-        const operation = params.operation ?? captureRead({ ...params, deadline })
-        await waitForAgentModelCatalogRead({
-          params,
-          reader: { deadline, signal: operation.signal },
-          store: deps.store,
-          refresh: () => lookup.request(params, operation),
-          binding: () => bindings.get(requestKey(params))
-        })
+        const maxAttempts = 8
+        for (let attempt = 0; attempt < maxAttempts; attempt++) {
+          const attemptParams =
+            attempt === 0 ? params : { ...params, operation: undefined, relist: undefined }
+          const operation =
+            attemptParams.operation ??
+            captureRead({ ...attemptParams, deadline }, params.operation?.signal)
+          let joined: AgentModelCatalogRefresh | undefined
+          await waitForAgentModelCatalogRead({
+            params: attemptParams,
+            reader: { deadline, signal: operation.signal },
+            store: deps.store,
+            refresh: () => {
+              joined = lookup.request(attemptParams, operation)
+              return joined
+            },
+            binding: () => bindings.get(requestKey(attemptParams))
+          })
+          readParams = attempt === 0 ? params : { ...attemptParams, operation }
+          if (!canSupersede(params, joined, attempt)) {
+            break
+          }
+          if (Date.now() >= deadline || attempt + 1 >= maxAttempts) {
+            // Superseding at the deadline still leaves demand for the replacement scope.
+            const replacementParams = { ...params, operation: undefined, relist: undefined }
+            const replacementOp = captureRead(
+              { ...replacementParams, deadline: undefined },
+              params.operation?.signal
+            )
+            lookup.request(replacementParams, replacementOp)
+            readParams = replacementParams
+            break
+          }
+        }
       }
       const expired = waits && Date.now() >= deadline
       // Expiry ends the wait, but a still-current scope can describe the listing left behind.
       const answerParams =
-        expired && params.operation?.current({ ignoreDeadline: true })
-          ? { ...params, operation: undefined }
-          : params
+        expired && readParams.operation?.current({ ignoreDeadline: true })
+          ? { ...readParams, operation: undefined }
+          : readParams
       flush(answerParams)
       const result = snapshot(answerParams)
       const answer = lifetime.signal.aborted
@@ -157,23 +209,52 @@ export function createAgentModelCatalogService(
       return { ...answer, waitExpired: true }
     },
     async demandAndRead(params) {
-      const operation = params.operation ?? captureRead(params)
-      const refresh = lookup.request(params, operation)
-      let inputsChecked = !refresh
-      void refresh?.inputsChecked.then(() => {
-        inputsChecked = true
-      })
-      // Inputs this refresh finds changed already report their listing; the listing is never waited on.
-      const inputCheckDeadline = Date.now() + AGENT_MODEL_CATALOG_INPUT_CHECK_WAIT_MS
-      await waitWithinAgentModelCatalogRead(
-        {
-          deadline: Math.min(operation.deadline ?? Infinity, inputCheckDeadline),
-          signal: operation.signal
-        },
-        refresh?.inputsChecked
+      const readDeadline = params.operation?.deadline ?? params.deadline
+      const inputCheckDeadline = Math.min(
+        readDeadline ?? Infinity,
+        Date.now() + AGENT_MODEL_CATALOG_INPUT_CHECK_WAIT_MS
       )
-      const settled = inputsChecked || !operation.current()
-      const answer = await this.read(params)
+      let readParams = params
+      let settled = false
+      const maxAttempts = 8
+      for (let attempt = 0; attempt < maxAttempts; attempt++) {
+        const attemptParams =
+          attempt === 0 ? params : { ...params, operation: undefined, relist: undefined }
+        const operation =
+          attemptParams.operation ??
+          captureRead({ ...attemptParams, deadline: readDeadline }, params.operation?.signal)
+        const refresh = lookup.request(attemptParams, operation)
+        let inputsChecked = !refresh
+        void refresh?.inputsChecked.then(() => {
+          inputsChecked = true
+        })
+        // Inputs this refresh finds changed already report their listing; the listing is never waited on.
+        await waitWithinAgentModelCatalogRead(
+          {
+            deadline: Math.min(operation.deadline ?? Infinity, inputCheckDeadline),
+            signal: operation.signal
+          },
+          refresh?.inputsChecked
+        )
+        readParams = attempt === 0 ? params : { ...attemptParams, operation }
+        if (canSupersede(params, refresh, attempt)) {
+          if (Date.now() < inputCheckDeadline && attempt + 1 < maxAttempts) {
+            continue
+          }
+          const replacementParams = { ...params, operation: undefined, relist: undefined }
+          const replacementOp = captureRead(
+            { ...replacementParams, deadline: readDeadline },
+            params.operation?.signal
+          )
+          lookup.request(replacementParams, replacementOp)
+          readParams = { ...replacementParams, operation: replacementOp }
+          settled = false
+          break
+        }
+        settled = inputsChecked || !operation.current()
+        break
+      }
+      const answer = await this.read(readParams)
       // The refresh may still find its inputs changed, so the client follows with a waiting read.
       return settled ? answer : { ...answer, listingInProgress: true }
     },

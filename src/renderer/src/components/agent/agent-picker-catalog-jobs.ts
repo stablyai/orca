@@ -33,12 +33,17 @@ export function requeueAgentPickerCatalogs(
   jobs: AgentPickerCatalogJob[],
   queued: { catalog: Set<number>; refresh: Set<number> },
   matches: (view: AgentPickerEntry) => boolean,
-  mode?: 'relist' | 'invalidate'
+  mode?: 'relist' | 'invalidate',
+  inFlight?: { catalog: Set<AgentPickerCatalogJob>; refresh: Set<AgentPickerCatalogJob> }
 ): AgentPickerEntry[] {
   return jobs.reduce((next, job, index) => {
     const view = next[job.index]
     if ((!mode && view.catalogRead === 'pending') || !matches(view)) {
       return next
+    }
+    if (mode && inFlight) {
+      inFlight.catalog.delete(job)
+      inFlight.refresh.delete(job)
     }
     jobs[index] =
       mode === 'invalidate'
@@ -102,6 +107,51 @@ export function advanceAgentPickerJobModel(
     }
   }
   return false
+}
+export function agentPickerCatalogNeedsRead(view: AgentPickerEntry): boolean {
+  return (
+    view.catalog.origin === 'unknown' ||
+    view.catalogRead === 'failed' ||
+    view.catalogRead === 'unsupported' ||
+    view.catalog.unavailable !== undefined ||
+    view.catalog.listingInProgress === true
+  )
+}
+export function pickAgentPickerQueuedIndex(
+  queued: ReadonlySet<number>,
+  entries: readonly AgentPickerEntry[],
+  jobs: readonly AgentPickerCatalogJob[],
+  isSupport: boolean,
+  priorities: readonly (string | undefined)[]
+): number | undefined {
+  const usable = [...queued]
+  return (
+    usable.find((index) =>
+      priorities.includes(entries[isSupport ? index : jobs[index].index].agent)
+    ) ?? usable[0]
+  )
+}
+export function createAgentPickerSupports(
+  entries: readonly AgentPickerEntry[]
+): Map<number, AgentPickerSupportRead> {
+  const supports = new Map<number, AgentPickerSupportRead>()
+  for (const [i, entry] of entries.entries()) {
+    if (entry.structuredDefaultsPending) {
+      supports.set(i, { state: 'queued' })
+    }
+  }
+  return supports
+}
+export function requeueAgentPickerSupports(
+  supports: Map<number, AgentPickerSupportRead>,
+  queued: Set<number>
+): void {
+  for (const [i, read] of supports) {
+    if (read.state === 'settled' || read.state === 'failed') {
+      supports.set(i, { state: 'queued' })
+      queued.add(i)
+    }
+  }
 }
 export function agentPickerCatalogJobs(entries: AgentPickerEntry[]): AgentPickerCatalogJob[] {
   return entries.flatMap((entry, index) =>

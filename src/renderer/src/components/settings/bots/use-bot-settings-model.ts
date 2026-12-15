@@ -37,7 +37,7 @@ export function useBotSettingsModel(
     const controller = new AbortController()
     const lookup: NonNullable<typeof request.current> = { scope }
     request.current = lookup
-    const context = modelMenuRequestContext(target)
+    const context = modelMenuRequestContext(target, agent)
     const worktree = `id:${worktreeId}`
     void Promise.all([
       readModelMenuCatalog({ target, agent, worktree }, true, controller.signal).catch(
@@ -46,7 +46,7 @@ export function useBotSettingsModel(
       readAgentPickerLaunchSupport(target, worktree, agent)
     ])
       .then(([catalog, seed]) => {
-        if (!controller.signal.aborted && context === modelMenuRequestContext(target)) {
+        if (!controller.signal.aborted && context === modelMenuRequestContext(target, agent)) {
           const model = botSettingsModelLabel(agent, catalog, seed?.model, lookup.observedModel)
           setAnswer({ scope, context, model })
         }
@@ -63,7 +63,7 @@ export function useBotSettingsModel(
     }
   }, [agent, inherited, scope, target, worktreeId])
   const model =
-    answer?.scope === scope && answer.context === modelMenuRequestContext(target)
+    answer?.scope === scope && answer.context === modelMenuRequestContext(target, agent)
       ? answer.model
       : undefined
   return inherited ? { model, observeModel } : undefined
