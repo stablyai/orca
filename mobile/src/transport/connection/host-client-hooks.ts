@@ -17,43 +17,48 @@ export function useHostClient(hostId: string | undefined): {
     hostId ? (ctx.getKnownState(hostId) ?? 'connecting') : 'disconnected'
   )
   const clientRef = useRef<RpcClient | null>(null)
+  const clientIdRef = useRef<string | null>(null)
   const clientHostIdRef = useRef<string | undefined>(hostId)
   const acquisitionRef = useRef<HostClientAcquisition>({})
 
   useEffect(() => {
     if (!hostId) {
       clientRef.current = null
+      clientIdRef.current = null
       clientHostIdRef.current = undefined
       setState('disconnected')
       return
     }
     clientHostIdRef.current = hostId
     let cancelled = false
+    const syncClient = (explicitClient?: RpcClient | null) => {
+      const nextClient =
+        explicitClient ??
+        ctx.getAllClients().find((entry) => entry.hostId === hostId)?.client ??
+        null
+      const nextClientId = nextClient ? ctx.getClientId(hostId) : null
+      if (nextClient !== clientRef.current || nextClientId !== clientIdRef.current) {
+        clientRef.current = nextClient
+        clientIdRef.current = nextClientId
+        force((n) => n + 1)
+      }
+    }
     const unsub = ctx.subscribeHostState(hostId, (next) => {
       if (cancelled) {
         return
       }
       setState(next)
-      const found = ctx.getAllClients().find((entry) => entry.hostId === hostId)
-      if (found && found.client !== clientRef.current) {
-        clientRef.current = found.client
-        force((n) => n + 1)
-      } else if (!found && clientRef.current) {
-        clientRef.current = null
-        force((n) => n + 1)
-      }
+      syncClient()
     })
     const initial = ctx.acquire(hostId, acquisitionRef.current)
-    clientRef.current = initial
+    syncClient(initial)
     setState(ctx.getKnownState(hostId) ?? 'connecting')
-    if (initial) {
-      force((n) => n + 1)
-    }
     return () => {
       cancelled = true
       unsub()
       ctx.release(hostId, acquisitionRef.current)
       clientRef.current = null
+      clientIdRef.current = null
       clientHostIdRef.current = undefined
     }
   }, [ctx, hostId])
