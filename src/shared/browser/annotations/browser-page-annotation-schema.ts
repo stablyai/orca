@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import type { BrowserPageAnnotation } from '../element-grab/browser-grab-types'
+import { GRAB_BUDGET, type BrowserPageAnnotation } from '../element-grab/browser-grab-types'
 import { redactBrowserMetadata } from '../browser-metadata-redaction'
 
 const rectSchema = lazyZodSchema(() =>
@@ -82,6 +82,10 @@ export const browserPageAnnotationSchema: z.ZodType<BrowserPageAnnotation> = laz
     priority: z.enum(['blocking', 'important', 'suggestion']),
     createdAt: z.string(),
     payload: payloadSchema,
+    additionalPayloads: z
+      .array(payloadSchema)
+      .max(GRAB_BUDGET.maxSelectedElements - 1)
+      .optional(),
     imagePaths: z.array(z.string()).optional()
   })
 )

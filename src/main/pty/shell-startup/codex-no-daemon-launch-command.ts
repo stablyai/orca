@@ -1,6 +1,7 @@
 import { isAbsolute, win32 as pathWin32 } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { tokenizeStartupCommand } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
+import { startupProgramTokenIndex } from '../../../shared/agent-launch/startup/powershell-call-operator'
 import { CODEX_EXECUTABLE } from '../../../shared/agent-launch/startup/codex-startup-image-command'
 import { resolveLocalWindowsAgentStartupShell } from '../../../shared/shell/launch/windows-terminal-shell'
 import { resolveCachedWindowsTerminalShell } from './git-bash'
@@ -38,11 +39,15 @@ export function planCodexNoDaemonLaunch(launch: LocalCodexLaunch): Promise<strin
       terminalWindowsShell: resolveCachedWindowsTerminalShell(launch.shellOverride)
     }) ?? 'posix'
   const parsed = tokenizeStartupCommand(command, shell)
-  const executableSpan = parsed.ok ? parsed.spans[0] : undefined
-  if (!parsed.ok || !executableSpan || executableSpan.divergesFromShell) {
+  if (!parsed.ok) {
     return null
   }
-  const [executable, ...args] = parsed.tokens
+  const head = startupProgramTokenIndex(parsed.tokens, shell)
+  const executableSpan = parsed.spans[head]
+  if (!executableSpan || executableSpan.divergesFromShell) {
+    return null
+  }
+  const [executable, ...args] = parsed.tokens.slice(head)
   if (
     !CODEX_EXECUTABLE.test(pathWin32.basename(executable)) ||
     (shell !== 'cmd' && !isAbsolute(executable))

@@ -1,9 +1,11 @@
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
 import { normalizeSidebarBotsHeight } from '../../../../../shared/sidebar-bots-height'
 import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../../../shared/bots/bot-sidebar-view'
+import { normalizeVisibleExecutionHostIds } from '../../../../../shared/execution-host/execution-host'
 import { botChatFoldKey, withBotChatFold } from '../../../../../shared/bots/bot-chat-tree'
 import { BOT_ITEM_ACTIVITY_MARKS_MAX } from '../../../../../shared/bots/bot-item-activity-marks'
 import { writeBotItemActivityMarks } from './bot-item-activity-marks-write'
+import { withActivityMarkSeeds } from '../../../../../shared/agent-status/activity-marks/activity-mark-seeds'
 
 /** The bot sidebar's persisted preferences: its height, view, chat folds and hidden bot workspaces. */
 export function createUiBotPreferenceActions(set: UISliceSet, get: UISliceGet): Partial<UISlice> {
@@ -18,6 +20,12 @@ export function createUiBotPreferenceActions(set: UISliceSet, get: UISliceGet): 
       const botSidebarView = { ...get().botSidebarView, ...patch }
       set({ botSidebarView })
       window.api.ui.set({ botSidebarView }).catch(console.error)
+    },
+    botsVisibleHostIds: null,
+    setBotsVisibleHostIds: (ids) => {
+      const botsVisibleHostIds = normalizeVisibleExecutionHostIds(ids)
+      set({ botsVisibleHostIds })
+      window.api.ui.set({ botsVisibleHostIds }).catch(console.error)
     },
     botChatFolds: {},
     botChatFold: (hostId, botId, chatId) =>
@@ -54,6 +62,19 @@ export function createUiBotPreferenceActions(set: UISliceSet, get: UISliceGet): 
       }
       set({ botItemActivityMarks: next })
       writeBotItemActivityMarks(next)
+    },
+    activityMarkSeeds: [],
+    addActivityMarkSeed: (key) => {
+      const current = get().activityMarkSeeds
+      if (current.includes(key)) {
+        return
+      }
+      const activityMarkSeeds = withActivityMarkSeeds(current, [key])
+      set({ activityMarkSeeds })
+      // Called from sync code paths: a throwing bridge must not break them.
+      new Promise<unknown>((resolve) =>
+        resolve(window.api.ui.set({ activityMarkSeeds: [...activityMarkSeeds] }))
+      ).catch(console.error)
     },
     sidebarBotsHeight: null,
     setSidebarBotsHeight: (height) => {

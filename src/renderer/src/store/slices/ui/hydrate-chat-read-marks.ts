@@ -15,7 +15,8 @@ import {
 import type { AppState } from '../../types'
 import type { PersistedUIWriteBaseline } from './persisted-ui-write-baseline'
 
-function livePaneKeysToRetain(state: AppState): Record<string, number> | undefined {
+/** Panes open in this window (by status or chat tab), whose marks no cap may drop. */
+export function livePaneKeysToRetain(state: AppState): Record<string, number> | undefined {
   let retained: Record<string, number> | undefined
   if (state.agentStatusByPaneKey) {
     for (const paneKey of state.agentStatusByPaneKey.keys()) {

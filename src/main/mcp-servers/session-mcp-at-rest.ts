@@ -132,11 +132,19 @@ async function knownRows(
   const cwd = await launch.cwd()
   const config = await agentOwnMcpConfig(launch.agent, env, cwd)
   const ompNames = launch.agent === 'omp' ? await readOmpOwnMcpNames(env, cwd) : []
+  const directBridged = acpLaunchSpecFor(launch.agent)?.directBridgedMcp === true
+  const suppressed: ReadonlyMap<string, AgentSessionMcpServerStatus> = directBridged
+    ? new Map([
+        ...config.restrictedBridged.map((name) => [name, status] as const),
+        ...config.disabledBridged.map((name) => [name, 'disabled'] as const)
+      ])
+    : new Map()
   const orca = await orcaRows(
     launch,
     new Set([...config.names, ...ompNames]),
-    new Set(config.bridged),
-    status
+    new Set(directBridged ? [] : config.bridged),
+    status,
+    suppressed
   )
   // One row per file entry, Orca's own bridges left out (they show under Orca).
   const own = new Map<string, AgentSessionMcpServer>()
@@ -164,13 +172,14 @@ async function orcaRows(
   launch: KnownMcpLaunch,
   taken: ReadonlySet<string>,
   bridged: ReadonlySet<string> = new Set(),
-  status: RowStatus = 'not-started'
+  status: RowStatus = 'not-started',
+  suppressed: ReadonlyMap<string, AgentSessionMcpServerStatus> = new Map()
 ): Promise<AgentSessionMcpServer[]> {
   const delivered = launch.running ? sessionHostMcpDelivered(launch.sessionId) : undefined
   // Its settings refuse them, it ignores a session's servers, or its launch got none.
   if (
     delivered === 'ignored' ||
-    (delivered?.size === 0 && bridged.size === 0) ||
+    (delivered?.size === 0 && bridged.size === 0 && suppressed.size === 0) ||
     isMcpAgentBlocked(launch.agent) ||
     acpLaunchSpecFor(launch.agent)?.botToolsOff
   ) {
@@ -181,24 +190,28 @@ async function orcaRows(
   const { entries } = await mcpServerEntriesForLaunch(launch.agent, { key }, folder)
   const servers = entries.map(({ server }) => server)
   // A running agent keeps what it launched with until it restarts, whatever the list says now.
+  const heldNames = delivered
+    ? servers.flatMap(({ name }) => (!taken.has(name) && suppressed.has(name) ? [name] : []))
+    : []
   const names = delivered
-    ? [...new Set([...delivered, ...bridged])]
+    ? [...new Set([...delivered, ...bridged, ...heldNames])]
     : servers.flatMap(({ name }) => (!taken.has(name) || bridged.has(name) ? [name] : []))
   const shown = new Set(names)
-  // Sign-ins read for the rows shown only: each one opens a sealed entry.
+  const heldStatus = (name: string): AgentSessionMcpServerStatus | undefined =>
+    delivered?.has(name) || bridged.has(name) ? undefined : suppressed.get(name)
+  // Sign-ins read for active rows only: each one opens a sealed entry.
   const signIns = readSignInsByName(
-    servers.filter(({ name }) => shown.has(name)),
+    servers.filter(({ name }) => shown.has(name) && !heldStatus(name)),
     folder
   )
   // The client checks at-rest rows and signs in to Orca-OAuth rows (at rest or running), by id.
   const orcaMeta = orcaMetaByName(entries, signIns)
   return names.map((name) => {
+    const held = heldStatus(name)
     const signIn = signIns.get(name)
-    const orca = orcaMeta.get(name)
-    return {
-      ...row(name, ORCA_MCP_SOURCE, signIn && signIn.state !== 'signed-in' ? 'needs-auth' : status),
-      ...(orca ? { orca } : {})
-    }
+    const orca = held ? undefined : orcaMeta.get(name)
+    const rowStatus = held ?? (signIn && signIn.state !== 'signed-in' ? 'needs-auth' : status)
+    return { ...row(name, ORCA_MCP_SOURCE, rowStatus), ...(orca ? { orca } : {}) }
   })
 }
 

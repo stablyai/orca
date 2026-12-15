@@ -6,6 +6,7 @@ import { parseExecutionHostId, type ExecutionHostId } from '../execution-host/ex
 import { isTuiAgent } from '../agent-launch/catalog/tui-agent-config'
 import { tabContentTypeSchema } from './workspace-session-tab-type-schema'
 import { isStructuredAgentId } from '../agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { AI_VAULT_TITLE_AGENTS } from '../ai-vault/contracts/ai-vault-session-title'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 export const executionHostIdSchema = lazyZodSchema(() =>
@@ -24,7 +25,7 @@ export const terminalTabSchema = lazyZodSchema(() =>
     generatedTitle: z.string().nullable().optional(),
     aiVaultTitle: z
       .object({
-        agent: z.enum(['claude', 'codex']),
+        agent: z.enum(AI_VAULT_TITLE_AGENTS),
         sessionId: z.string(),
         title: z.string(),
         kind: z.enum(['named', 'fallback']).optional().catch(undefined)
@@ -42,6 +43,9 @@ export const terminalTabSchema = lazyZodSchema(() =>
     createdAt: z.number(),
     generation: z.number().optional(),
     startupCwd: z.string().min(1).optional(),
+    // The tab's chosen Windows shell; without it a restart respawns the pane, and its resume, in the default shell.
+    shellOverride: z.string().min(1).optional().catch(undefined),
+    forceHostRuntime: z.boolean().optional().catch(undefined),
     // Retain the idle agent icon before hooks fire; unknown IDs degrade to absent without resetting the session.
     launchAgent: z
       .custom<TuiAgent>((v) => isTuiAgent(v))
@@ -68,7 +72,7 @@ export const tabSchema = lazyZodSchema(() =>
     generatedLabel: z.string().nullable().optional(),
     aiVaultTitle: z
       .object({
-        agent: z.enum(['claude', 'codex']),
+        agent: z.enum(AI_VAULT_TITLE_AGENTS),
         sessionId: z.string(),
         title: z.string(),
         kind: z.enum(['named', 'fallback']).optional().catch(undefined)

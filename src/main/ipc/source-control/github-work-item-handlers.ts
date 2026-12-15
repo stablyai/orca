@@ -1,6 +1,5 @@
 import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
 import { OptionalGhAccountExpectation } from '../../../shared/rpc-contract/github/github-repo-target-params'
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../shared/github/repositories/repository-identity'
 import type { GitHubPRFile } from '../../../shared/github/pull-requests/pull-request-types'
@@ -22,15 +21,12 @@ import {
   readGitHubRepoUnlessWslStopped,
   type GitHubRepoScopedArgs
 } from './github-repo-routing'
-import { broadcastGitHubWorkItemMutation } from './github-work-item-mutation-events'
+import { broadcastGitHubWorkItemMutation } from '../../github/work-items/github-work-item-mutation-port'
 
 // A sidebar card's issue retry is a background read too, so the refusal can't promise one.
 const NO_WAKING_RETRY = { retryStartsIt: false }
 
-export function registerGitHubWorkItemHandlers(
-  store: Store,
-  ipc: IpcHandleRegistrar = ipcMain
-): void {
+export function registerGitHubWorkItemHandlers(store: Store, ipc: IpcHandleRegistrar): void {
   ipc.handle(
     'gh:issue',
     (

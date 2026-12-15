@@ -24,9 +24,15 @@ import {
   type PhoneConnectorNeed
 } from '../connectors/phone-connector-needs'
 import type { RouteBot } from '../use-route-bot'
+import { botOthersWorkScope, type BotOthersWork } from '../../../../src/shared/bots/bot-others-work'
+import { isOthersAsk } from './phone-ask-owner'
 import type { PhoneBotItems } from './use-phone-bot-items'
 import { chatSessionId, useChatPrompts, type PhoneChatPrompt } from './use-phone-chat-prompts'
-import { afterNeedsYouAnswers, useNeedsYouUnanswered } from './needs-you-held-answers'
+import {
+  afterNeedsYouAnswers,
+  useNeedsYouUnanswered,
+  type NeedsYouWorkerTarget
+} from './needs-you-held-answers'
 
 export type PhoneAsk = {
   key: string
@@ -207,6 +213,11 @@ function openAsk(ask: PhoneAsk, openers: PhoneAskOpeners): void {
  *  time or question, so it shows again. */
 export const needsYouAskKey = (ask: PhoneAsk): string => `${ask.key}@${ask.at ?? ''}`
 
+export const needsYouAskWorker = (ask: PhoneAsk): NeedsYouWorkerTarget | null =>
+  ask.open && 'worker' in ask.open && ask.open.worker.dispatchId
+    ? { coordinator: ask.open.coordinator, dispatchId: ask.open.worker.dispatchId }
+    : null
+
 export const needsYouItemKey = (item: BotItem): string =>
   `item:${item.uid}@${item.question?.eventId ?? ''}`
 
@@ -225,7 +236,8 @@ export function usePhoneNeedsYouAsks({
   access,
   connectors = NO_CONNECTORS,
   pairedAsks = NO_PAIRED_ASKS,
-  itemCount
+  itemCount,
+  others
 }: {
   /** The bot host's client, whose status feed says which chats wait on an approval; null while the
    *  panel is closed, so it reads none. */
@@ -243,6 +255,8 @@ export function usePhoneNeedsYouAsks({
   pairedAsks?: readonly PairedServerAskCard[]
   /** Needs you items that aren't stale, unfiltered. */
   itemCount: number
+  /** Other people's work, which the count leaves out; the list keeps every ask. */
+  others?: BotOthersWork
 }): { asks: readonly PhoneAsk[]; count: number } {
   const chatPrompt = useChatPrompts(client, chats)
   const accessRequests = access?.requests
@@ -259,9 +273,11 @@ export function usePhoneNeedsYouAsks({
       pairedAsks
     )
   }, [chats, workers, items, chatPrompt, connectors, accessRequests, pairedAsks])
-  // Answered here: gone from the list and its count until the reads move on.
-  const asks = useNeedsYouUnanswered(all, needsYouAskKey)
-  return { asks, count: botNeedsYouCount(asks.length, itemCount) }
+  // Answered here: gone from the list and its count until the reads move on or a newer approval opens.
+  const asks = useNeedsYouUnanswered(all, needsYouAskKey, needsYouAskWorker)
+  const scope = useMemo(() => botOthersWorkScope(others), [others])
+  const own = asks.filter((ask) => !isOthersAsk(ask, scope)).length
+  return { asks, count: botNeedsYouCount(own, itemCount) }
 }
 
 /** The bot panel's asks and Items tab count, with its connectors. */
@@ -278,7 +294,7 @@ export function usePhonePanelNeedsYouAsks({
   client: RpcClient | null
   chats: readonly BotChatTreeChat[] | null
   panel: {
-    routeBot: Pick<RouteBot, 'bot' | 'activity' | 'reads' | 'hostKey'>
+    routeBot: Pick<RouteBot, 'bot' | 'activity' | 'reads' | 'hostKey' | 'othersWork'>
     hostName: string
     online: boolean
     accessRequests: Pick<BotAccessRequests, 'requests'> | null
@@ -290,6 +306,7 @@ export function usePhonePanelNeedsYouAsks({
   now: number
 }): { asks: readonly PhoneAsk[]; count: number } {
   const { routeBot, hostName } = panel
+  const others = routeBot.othersWork
   const read = items.read?.items
   const unanswered = useNeedsYouUnanswered(read ?? NO_ITEMS, needsYouItemKey)
   return usePhoneNeedsYouAsks({
@@ -299,6 +316,7 @@ export function usePhonePanelNeedsYouAsks({
     items: read,
     access: panel.accessRequests,
     connectors: usePhoneConnectorNeeds({ client, hostName, ...routeBot }),
+    ...(others ? { others } : {}),
     pairedAsks: useMobilePairedServerAsks({
       client,
       connected: panel.online,

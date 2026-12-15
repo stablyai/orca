@@ -8,6 +8,7 @@ import {
   type NativeChatLineDecoder
 } from '../../../../native-chat/transcript-tail-reader'
 import { decodeClaudeTranscriptLine } from '../../../../native-chat/transcript-decoding/transcript-line-decoders-claude'
+import { decodeOmpTranscriptLine } from '../../../../native-chat/transcript-decoding/transcript-line-decoders-omp'
 import {
   boundWorkerTranscriptMessages,
   boundWorkerTranscriptNewest,
@@ -72,7 +73,9 @@ export async function readWorkerTranscript(args: {
   const decode =
     transcriptAgent === 'claude'
       ? decodeClaudeTranscriptLine
-      : nativeChatLineDecoderForAgent(args.agent)
+      : transcriptAgent === 'omp'
+        ? decodeOmpTranscriptLine
+        : nativeChatLineDecoderForAgent(args.agent)
   if (!decode) {
     return { ok: false, reason: 'provider_unsupported', warnings: [] }
   }
@@ -80,7 +83,8 @@ export async function readWorkerTranscript(args: {
   try {
     filePath = await resolveSessionFilePath(args.agent, args.sessionId, {
       transcriptPath: args.transcriptPath,
-      wslDistro: args.wslDistro
+      wslDistro: args.wslDistro,
+      includeCompressedCodex: true
     })
   } catch {
     return { ok: false, reason: 'transcript_unreadable', warnings: [] }

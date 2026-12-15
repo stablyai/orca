@@ -22,13 +22,22 @@ import { LIST_LEADING_INSET, ListGroup } from '../../../../components/list/ListG
 import { MobileBotWorkerRow } from '../../../../bots/MobileBotWorkerRow'
 import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
 import { MobileNativeChatEventIcon } from '../../transcript/messages/MobileNativeChatEventRow'
-import { spacing, typography } from '../../../../theme/mobile-theme'
+import { spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { MobileAgentMessageOpenContext } from '../../transcript/agent-messages/mobile-agent-message-context'
 import { dispatchOpener } from '../prompts/MobileNativeChatWorkerApproval'
 import type { MobileWorkerApproval } from '../prompts/use-mobile-worker-approvals'
 import { trayStripStylesSheet, useTrayStripListStyle } from './mobile-native-chat-tray-strip-styles'
+import {
+  nativeChatFontScale,
+  useNativeChatTextSettings
+} from '../../preferences/native-chat-text-settings'
+import {
+  scaledTranscriptGlyphSize,
+  scaledType,
+  TRANSCRIPT_TEXT_INDENT
+} from '../../transcript/messages/mobile-native-chat-message-styles'
 
 type DockRow = WorkerDockEntry & { question?: string }
 
@@ -146,6 +155,7 @@ function MobileNativeChatWorkerDockImpl({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const openSender = useContext(MobileAgentMessageOpenContext)
+  const fontScale = nativeChatFontScale(useNativeChatTextSettings().size)
   const [open, setOpen] = useState(false)
   // The worker opens once the sheet is gone, as the tabs sheet's new tab does.
   const afterClose = useRef<(() => void) | null>(null)
@@ -246,6 +256,7 @@ function MobileNativeChatWorkerDockImpl({
     </BottomDrawer>
   )
   const line = shown.length > 0 ? summary(t, shown) : null
+  const statusSize = scaledTranscriptGlyphSize(fontScale, WORKER_DOCK_STATUS_SIZE)
   return (
     <>
       {line === null ? null : (
@@ -255,11 +266,17 @@ function MobileNativeChatWorkerDockImpl({
               accessibilityRole="button"
               accessibilityLabel={line}
               hitSlop={spacing.xs}
-              style={({ pressed }) => [strip.header, pressed && strip.pressed]}
+              style={({ pressed }) => [strip.header, styles.header, pressed && strip.pressed]}
               onPress={() => setOpen(true)}
             >
-              <AgentStateDot state={dotState(shown[0].state)} decorative />
-              <Text style={styles.line} numberOfLines={1} ellipsizeMode="tail">
+              <View style={styles.dotSlot}>
+                <AgentStateDot state={dotState(shown[0].state)} size={statusSize} decorative />
+              </View>
+              <Text
+                style={[styles.line, scaledType(LINE_SIZE, fontScale, 5)]}
+                numberOfLines={1}
+                ellipsizeMode="tail"
+              >
                 {line}
               </Text>
               <ChevronRight size={14} color={colors.textMuted} strokeWidth={2} />
@@ -274,12 +291,26 @@ function MobileNativeChatWorkerDockImpl({
 
 export const MobileNativeChatWorkerDock = memo(MobileNativeChatWorkerDockImpl)
 
+const LINE_SIZE = 17
+const WORKER_DOCK_STATUS_SIZE = 14
+// Symmetric inset + gap around the status mark so the label stays on the transcript's text column.
+const WORKER_DOCK_EDGE_INSET = (TRANSCRIPT_TEXT_INDENT - WORKER_DOCK_STATUS_SIZE) / 2
+
 const stylesSheet = themedStyleSheet((colors) => ({
+  header: {
+    minHeight: 44,
+    paddingLeft: WORKER_DOCK_EDGE_INSET,
+    gap: WORKER_DOCK_EDGE_INSET
+  },
+  dotSlot: {
+    minWidth: WORKER_DOCK_STATUS_SIZE,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
   line: {
     flex: 1,
     minWidth: 0,
     color: colors.textPrimary,
-    fontSize: typography.metaSize,
     fontWeight: '500'
   },
   body: { paddingBottom: spacing.lg },

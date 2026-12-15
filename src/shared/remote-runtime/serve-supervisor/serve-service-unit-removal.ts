@@ -2,6 +2,7 @@ import { access, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { SERVE_LAUNCHD_LABEL_PREFIX } from './serve-bundle-coordination'
+import { resolveSystemdServeUnitDirectory } from './systemd-serve-unit-directory'
 
 /** One `orca serve service install` unit; profiles other than the default carry a hash suffix. */
 export type InstalledServeServiceUnit = {
@@ -28,10 +29,6 @@ function launchdDir(homeDir: string): string {
   return join(homeDir, 'Library', 'LaunchAgents')
 }
 
-function systemdDir(homeDir: string): string {
-  return join(homeDir, '.config', 'systemd', 'user')
-}
-
 async function listNames(dir: string, matches: (file: string) => boolean): Promise<string[]> {
   try {
     return (await readdir(dir)).filter(matches)
@@ -42,7 +39,8 @@ async function listNames(dir: string, matches: (file: string) => boolean): Promi
 
 export async function listInstalledServeServiceUnits(
   platform: NodeJS.Platform,
-  homeDir: string
+  homeDir: string,
+  options: { runtimeDir?: string; run?: ServeServiceRun } = {}
 ): Promise<InstalledServeServiceUnit[]> {
   if (platform === 'darwin') {
     const dir = launchdDir(homeDir)
@@ -58,7 +56,11 @@ export async function listInstalledServeServiceUnits(
     )
   }
   if (platform === 'linux') {
-    const dir = systemdDir(homeDir)
+    const dir = await resolveSystemdServeUnitDirectory(
+      homeDir,
+      options.runtimeDir ?? process.env.XDG_RUNTIME_DIR,
+      options.run ?? runServeServiceManager
+    )
     return (await listNames(dir, (file) => /^orca-serve(-[0-9a-f]{8})?\.service$/.test(file))).map(
       (file): InstalledServeServiceUnit => ({
         manager: 'systemd',

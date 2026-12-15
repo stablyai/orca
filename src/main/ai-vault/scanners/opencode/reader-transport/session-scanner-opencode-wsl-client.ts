@@ -5,8 +5,8 @@ import {
 } from '../../../../../shared/concurrency/abort-signal-reason'
 import { buildWslExecArgs } from '../../../../../shared/shell/wsl/wsl-login-shell-command'
 import { parseWslUncPath } from '../../../../../shared/file-access/wsl-paths'
-import { resolveWslExecutablePath } from '../../../../wsl/execution/wsl-executable-path'
-import { resolveWslInteropSpawnCwd } from '../../../../wsl/execution/wsl-interop-spawn-directory'
+import { resolveWslExecutablePathAsync } from '../../../../wsl/execution/wsl-executable-path'
+import { resolveWslInteropSpawnCwdAsync } from '../../../../wsl/execution/wsl-interop-spawn-directory'
 import { admitWslTranscriptPath } from '../../../../native-chat/transcript-filesystem/wsl-transcript-running-admission'
 import { noteWslDistroMayHaveStopped } from '../../../../wsl/discovery/wsl-background-distro-gate'
 import { createOpenCodeSqliteProcessClient } from './session-scanner-opencode-sqlite-process-client'
@@ -46,8 +46,32 @@ export function configureOpenCodeWslReaders(entries: readonly OpenCodeWslRuntime
   }
 }
 
+/** Add or upgrade WSL readers for title lookups without evicting other distros or downgrading ready clients. */
+export function mergeOpenCodeWslReaders(entries: readonly OpenCodeWslRuntime[]): void {
+  for (const entry of entries) {
+    const key = entry.distro.toLowerCase()
+    const prev = runtimes.get(key)
+    if (prev?.executable && !entry.executable) {
+      continue
+    }
+    if (
+      prev?.executable !== entry.executable ||
+      prev?.readerPath !== entry.readerPath ||
+      prev?.error !== entry.error
+    ) {
+      clients.get(key)?.dispose()
+      clients.delete(key)
+      runtimes.set(key, entry)
+    }
+  }
+}
+
 export function openCodeWslPath(path: string): ReturnType<typeof parseWslUncPath> {
   return process.platform === 'win32' ? parseWslUncPath(path) : null
+}
+
+export function existingOpenCodeWslClient(distro: string): OpenCodeSqliteWorkerClient | undefined {
+  return clients.get(distro.toLowerCase())
 }
 
 export async function openCodeWslClient(
@@ -69,19 +93,30 @@ export async function openCodeWslClient(
   }
   let client = clients.get(key)
   if (!client) {
-    client = createOpenCodeSqliteProcessClient({
-      executable: resolveWslExecutablePath(),
-      args: buildWslExecArgs(distro, [runtime.executable, runtime.readerPath]),
-      cwd: resolveWslInteropSpawnCwd(),
-      env: { ...buildRelayAiVaultServiceEnv(), WSL_UTF8: '1' },
-      async beforeSpawn(spawnSignal) {
-        // A `--exec` of a stopped distro boots it; every respawn asks again.
-        await waitForPromiseWithSignal(admitWslTranscriptPath(dbPath), spawnSignal)
-      },
-      // The reader dying may mean its distro stopped: a respawn must not trust an older running read.
-      onUnexpectedExit: () => noteWslDistroMayHaveStopped(distro)
-    })
-    clients.set(key, client)
+    const [executable, cwd] = await Promise.all([
+      resolveWslExecutablePathAsync(),
+      resolveWslInteropSpawnCwdAsync()
+    ])
+    throwIfSignalAborted(signal)
+    if (runtimes.get(key) !== runtime) {
+      return openCodeWslClient(distro, dbPath, signal)
+    }
+    client = clients.get(key)
+    if (!client) {
+      client = createOpenCodeSqliteProcessClient({
+        executable,
+        args: buildWslExecArgs(distro, [runtime.executable, runtime.readerPath]),
+        cwd,
+        env: { ...buildRelayAiVaultServiceEnv(), WSL_UTF8: '1' },
+        async beforeSpawn(spawnSignal) {
+          // A `--exec` of a stopped distro boots it; every respawn asks again.
+          await waitForPromiseWithSignal(admitWslTranscriptPath(dbPath), spawnSignal)
+        },
+        // The reader dying may mean its distro stopped: a respawn must not trust an older running read.
+        onUnexpectedExit: () => noteWslDistroMayHaveStopped(distro)
+      })
+      clients.set(key, client)
+    }
   }
   return client
 }

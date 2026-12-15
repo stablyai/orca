@@ -39,8 +39,15 @@ const ReplySchema = z.looseObject({
   rowsFromBase: z.array(z.unknown()).optional(),
   worktrees: z.array(z.unknown()).optional()
 })
+const PlainReplySchema = z.object({ worktrees: z.array(z.looseObject({})) })
 
-function serverRow(index: number, agentState = 'idle') {
+type ServerRow = Record<string, unknown>
+
+function lastOutputAt(row: ServerRow): number {
+  return typeof row.lastOutputAt === 'number' ? row.lastOutputAt : -1
+}
+
+function serverRow(index: number, agentState = 'idle'): ServerRow {
   return {
     worktreeId: `repo-1::/srv/wt-${index}`,
     repoId: 'repo-1',
@@ -56,6 +63,9 @@ function serverRow(index: number, agentState = 'idle') {
 
 function relayedServer() {
   let rows = Array.from({ length: WORKTREES }, (_, index) => serverRow(index))
+  // The server ranks its rows by exact last output, as its one-shot worktree.ps reply does.
+  const ranked = (): ServerRow[] =>
+    [...rows].sort((left, right) => lastOutputAt(right) - lastOutputAt(left))
   const listing: MobileDesktopRelayListing = {
     environments: [
       {
@@ -87,7 +97,7 @@ function relayedServer() {
     id: 'call',
     ok: true as const,
     // Each server reply is freshly parsed, so no row keeps its object across fetches.
-    result: { worktrees: JSON.parse(JSON.stringify(rows)) },
+    result: { worktrees: JSON.parse(JSON.stringify(ranked())) },
     _meta: { runtimeId: 'rt-1' }
   }))
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the on-demand rows read only list and call.
@@ -117,10 +127,23 @@ function relayedServer() {
         ctx
       )
     )
+  // An older phone sends only the host id.
+  const readPlain = async () =>
+    PlainReplySchema.parse(
+      await worktreesMethod.handler(
+        MobileRelayHostWorktreesParamsSchema.parse({ hostId: 'runtime:env-1' }),
+        ctx
+      )
+    )
   const changeOneRow = (index: number) => {
     rows = rows.map((row, at) => (at === index ? serverRow(index, 'working') : row))
   }
-  return { read, changeOneRow, call }
+  const printOutput = (index: number, at: number, preview: string) => {
+    rows = rows.map((row, rowIndex) =>
+      rowIndex === index ? { ...row, lastOutputAt: at, preview } : row
+    )
+  }
+  return { read, readPlain, changeOneRow, printOutput, call }
 }
 
 describe('mobileRelay.hosts.worktrees row hashing', () => {
@@ -159,5 +182,51 @@ describe('mobileRelay.hosts.worktrees row hashing', () => {
         agents: [{ id: 'agent-3', state: 'working' }]
       })
     ])
+  })
+
+  // Guards the relayed-row coarsening: a server terminal printing must not move the phone's snapshot every poll.
+  it('answers unchanged while server terminals print inside one activity bucket', async () => {
+    const { read, printOutput } = relayedServer()
+    printOutput(5, 600_001, 'first tail')
+    printOutput(9, 600_002, 'other tail')
+    const first = await read(null)
+    expect(first.worktrees?.slice(0, 2)).toEqual([
+      expect.objectContaining({
+        worktreeId: 'repo-1::/srv/wt-5',
+        lastOutputAt: 600_000,
+        preview: ''
+      }),
+      expect.objectContaining({
+        worktreeId: 'repo-1::/srv/wt-9',
+        lastOutputAt: 600_000,
+        preview: ''
+      })
+    ])
+
+    // Both print again, and the server now ranks row 5 above row 9.
+    printOutput(5, 620_000, 'newer tail')
+    printOutput(9, 610_000, 'newer other tail')
+    expect(await read(first.snapshotId)).toEqual({ unchanged: true, snapshotId: first.snapshotId })
+
+    // Crossing into the next bucket is a real change, sent as that one row.
+    printOutput(9, 630_005, 'latest tail')
+    const crossed = await read(first.snapshotId)
+    expect(crossed.rowsFromBase?.filter((entry) => typeof entry !== 'number')).toEqual([
+      expect.objectContaining({
+        worktreeId: 'repo-1::/srv/wt-9',
+        lastOutputAt: 630_000,
+        preview: ''
+      })
+    ])
+  })
+
+  it('keeps exact activity for a phone that sends no snapshot fields', async () => {
+    const { readPlain, printOutput } = relayedServer()
+    printOutput(5, 600_001, 'first tail')
+    expect((await readPlain()).worktrees[0]).toMatchObject({
+      worktreeId: 'repo-1::/srv/wt-5',
+      lastOutputAt: 600_001,
+      preview: 'first tail'
+    })
   })
 })

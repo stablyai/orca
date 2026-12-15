@@ -151,11 +151,22 @@ export function updateContextMenuItem(
     }
   }
   const next = items.map((item) => ({ ...item }))
+  // Chromium ignores unchecking a radio: its run must keep one item checked.
+  const unchecksRadio =
+    properties.checked === false && (properties.type ?? next[index].type) === 'radio'
   const definedChanges = Object.fromEntries(
-    Object.entries(properties).filter(([, value]) => value !== undefined)
+    Object.entries(properties).filter(
+      ([key, value]) => value !== undefined && !(unchecksRadio && key === 'checked')
+    )
   )
-  next[index] = { ...next[index], ...definedChanges, id: next[index].id }
-  return settleRadios(next, next[index], properties.checked === true)
+  const updated = { ...next[index], ...definedChanges, id: next[index].id }
+  if (properties.parentId === undefined) {
+    next[index] = updated
+  } else {
+    next.splice(index, 1)
+    next.push(updated)
+  }
+  return settleRadios(next, updated, properties.checked === true)
 }
 
 export function removeContextMenuItem(

@@ -1,5 +1,9 @@
-import { resolveCliCommandAsync } from '../../shared/shell/command-resolution/node-cli-command-async-resolution'
+import {
+  resolveCliCommandAsync,
+  type AsyncResolveCommandOptions
+} from '../../shared/shell/command-resolution/node-cli-command-async-resolution'
 import { resolveCliCommand } from '../../shared/shell/command-resolution/node-cli-command-resolution'
+import { isCodexAppFallback } from '../../shared/shell/command-resolution/codex-app-launcher'
 import {
   readGuestWindowsDriveMountsAsync,
   resolveGuestNativeProgram,
@@ -41,7 +45,7 @@ export function resolveGuestNativeAgentCommand(
 
 export async function resolveGuestNativeAgentCommandAsync(
   name: string,
-  options: ResolveCommandOptions = {},
+  options: AsyncResolveCommandOptions = {},
   mounts?: readonly string[]
 ): Promise<string> {
   return (
@@ -50,21 +54,38 @@ export async function resolveGuestNativeAgentCommandAsync(
   )
 }
 
-/** The user's own install wins; Orca's copy serves hosts that have none. */
-function orUseManagedCopy(agent: ManagedAgentCliId, resolved: string): string {
-  return isAbsolute(resolved) && !resolved.startsWith(WINDOWS_ONLY_AGENT_CLI_DIR)
+/** The user's own install wins; Orca's copy serves hosts that have none (and precedes desktop-app fallbacks). */
+function orUseManagedCopy(
+  agent: ManagedAgentCliId,
+  resolved: string,
+  pathEnv?: string | null,
+  platform?: NodeJS.Platform
+): string {
+  return isAbsolute(resolved) &&
+    !resolved.startsWith(WINDOWS_ONLY_AGENT_CLI_DIR) &&
+    !(agent === 'codex' && isCodexAppFallback(resolved, pathEnv, platform))
     ? resolved
     : (managedAgentCommand(agent) ?? resolved)
 }
 
 export function resolveCodexCommand(options: ResolveCommandOptions = {}): string {
-  return orUseManagedCopy('codex', resolveGuestNativeAgentCommand('codex', options))
+  return orUseManagedCopy(
+    'codex',
+    resolveGuestNativeAgentCommand('codex', options),
+    options.pathEnv,
+    options.platform
+  )
 }
 
 export async function resolveCodexCommandAsync(
-  options: ResolveCommandOptions = {}
+  options: AsyncResolveCommandOptions = {}
 ): Promise<string> {
-  return orUseManagedCopy('codex', await resolveGuestNativeAgentCommandAsync('codex', options))
+  return orUseManagedCopy(
+    'codex',
+    await resolveGuestNativeAgentCommandAsync('codex', options),
+    options.pathEnv,
+    options.platform
+  )
 }
 
 /** Per-spawn lookup off the event loop across all platforms. */

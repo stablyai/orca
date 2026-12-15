@@ -10,6 +10,10 @@ import {
   type CodexAppServerRequestError
 } from '../../app-server/codex-app-server-request-error'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
+import {
+  waitForCodexThreadClosings,
+  waitForCodexWriterRelease
+} from '../../app-server/codex-thread-closings'
 import type { CodexStructuredPermissionPolicy } from '../../../../shared/agent-launch/permissions/codex-permission-policy'
 import { readCodexThreadId } from '../../app-server/codex-structured-thread-facts'
 import {
@@ -28,6 +32,7 @@ export type CodexOpenedThread = {
   /** Present, including null, only when this app-server reports the effective tier. */
   serviceTier?: string | null
   sandbox?: CodexSandboxPolicy
+  ephemeral?: true
 }
 
 function nonEmptyString(value: unknown): string | null {
@@ -60,6 +65,18 @@ function isCodexArchivedThreadError(
   )
 }
 
+function isCodexActiveWriterError(
+  error: unknown,
+  threadId: string
+): error is CodexAppServerRequestError {
+  return (
+    isCodexAppServerRequestError(error) &&
+    error.method === 'thread/resume' &&
+    error.code === -32600 &&
+    /\bthread\s+(\S+)\s+already has an active writer\b/i.exec(error.message)?.[1] === threadId
+  )
+}
+
 /** Set keys merge after Codex's inheritance filter, preserving Orca identity under inherit = core. */
 function shellEnvironmentSetConfig(
   env: Record<string, string> | undefined
@@ -68,6 +85,9 @@ function shellEnvironmentSetConfig(
     Object.entries(env ?? {}).map(([key, value]) => [`shell_environment_policy.set.${key}`, value])
   )
 }
+
+/** What the opens of one start learned about the saved thread they resume. */
+export type CodexResumeEvidence = { archived: boolean }
 
 export async function openCodexThread(
   connection: Pick<CodexAppServerConnection, 'request'>,
@@ -81,6 +101,8 @@ export async function openCodexThread(
     threadConfig?: Record<string, unknown>
     commandEnv?: Record<string, string>
     developerInstructions?: string
+    ephemeral?: boolean
+    resumeEvidence?: CodexResumeEvidence
   },
   /** null: no deadline; the start that opens the thread bounds it (`signal`). */
   timeoutMs: number | null | undefined,
@@ -101,6 +123,7 @@ export async function openCodexThread(
         ...threadSettings,
         // Codex shows a server's form in Full Access only on a user thread.
         threadSource: 'user',
+        ...(launch.ephemeral ? { ephemeral: true } : {}),
         ...(launch.model ? { model: launch.model } : {}),
         // A resumed thread keeps the instructions it started with; Codex ignores new ones.
         ...(launch.developerInstructions
@@ -120,7 +143,7 @@ export async function openCodexThread(
       threadId: resumeThreadId,
       ...threadSettings
     }
-    const resume = (): Promise<unknown> => {
+    const requestResume = (): Promise<unknown> => {
       throwIfSignalAborted(signal)
       return connection.request(
         'thread/resume',
@@ -128,14 +151,36 @@ export async function openCodexThread(
         { timeoutMs }
       )
     }
-    // An archived thread was saved, so it is never replaced by a new one.
-    let archived = false
+    let retriedClosing = false
+    let retriedWriter = false
+    const resume = (): Promise<unknown> =>
+      requestResume().catch(async (error: unknown) => {
+        if (
+          !retriedClosing &&
+          isCodexAppServerRequestError(error) &&
+          error.method === 'thread/resume' &&
+          error.code === -32600 &&
+          /\bthread\s+(\S+)\s+is closing\b/i.exec(error.message)?.[1] === resumeThreadId
+        ) {
+          retriedClosing = true
+          await waitForCodexThreadClosings(resumeThreadId, signal)
+          return resume()
+        }
+        if (!retriedWriter && isCodexActiveWriterError(error, resumeThreadId)) {
+          retriedWriter = true
+          await waitForCodexWriterRelease(resumeThreadId, signal)
+          return resume()
+        }
+        throw error
+      })
+    // A retry without a refused MCP server must still protect an archived conversation.
+    const evidence = launch.resumeEvidence ?? { archived: false }
     try {
       opened = await resume().catch(async (error: unknown) => {
         if (!isCodexArchivedThreadError(error, resumeThreadId)) {
           throw error
         }
-        archived = true
+        evidence.archived = true
         throwIfSignalAborted(signal)
         await connection
           .request('thread/unarchive', { threadId: resumeThreadId }, { timeoutMs })
@@ -152,13 +197,7 @@ export async function openCodexThread(
       })
     } catch (error) {
       throwIfSignalAborted(signal)
-      if (
-        isCodexAppServerRequestError(error) &&
-        error.method === 'thread/resume' &&
-        error.code === -32600 &&
-        /\bthread\s+(\S+)\s+already has an active writer\b/i.exec(error.message)?.[1] ===
-          resumeThreadId
-      ) {
+      if (isCodexActiveWriterError(error, resumeThreadId)) {
         throw withProviderDiagnostic(
           Object.assign(
             new AgentSessionAcquisitionRefusal(error.message, 'conversationOpenElsewhere'),
@@ -170,7 +209,7 @@ export async function openCodexThread(
       if (!isCodexNoRolloutError(error, resumeThreadId)) {
         throw error
       }
-      if (!launch.supersedeIfUnsaved || archived) {
+      if (!launch.supersedeIfUnsaved || evidence.archived) {
         throw withProviderDiagnostic(
           Object.assign(
             new AgentSessionAcquisitionRefusal(error.message, 'savedConversationMissing'),
@@ -200,11 +239,15 @@ export async function openCodexThread(
   const serviceTierKnown = Object.hasOwn(result, 'serviceTier')
   const serviceTier = nonEmptyString(result.serviceTier)
   const sandbox = readCodexSandboxPolicy(result.sandbox)
+  const ephemeral =
+    thread.ephemeral === true ||
+    (launch.ephemeral === true && (!resumeThreadId || supersededThreadId !== undefined))
   return {
     threadId,
     reportedPermissionMode: reportedCodexPermissionMode(result),
     ...(supersededThreadId === undefined ? {} : { supersededThreadId }),
     thread,
+    ...(ephemeral ? { ephemeral: true as const } : {}),
     ...(thread.historyMode === 'legacy' || thread.historyMode === 'paginated'
       ? { historyMode: thread.historyMode }
       : {}),

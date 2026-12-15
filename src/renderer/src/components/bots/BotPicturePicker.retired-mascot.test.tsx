@@ -12,7 +12,7 @@ afterEach(() => {
 
 describe('BotPicturePicker on a retired mascot', () => {
   it('keeps the bot on S2 and lets it wear an outfit', async () => {
-    // A ready agent, so the picker has a Generate face to seed.
+    // A ready agent: Generate never takes the retired mascot's tile.
     Reflect.set(window, 'api', {
       avatarGeneration: {
         capability: async () => ({ agents: [{ agent: 'codex', status: 'ready' }] })
@@ -45,11 +45,39 @@ describe('BotPicturePicker on a retired mascot', () => {
     expect(document.querySelector('[data-position="current"]')?.getAttribute('data-face')).toBe(
       'custom'
     )
-    expect(document.querySelector('[data-face="generate"] img')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Outfit' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Tie' }))
 
     expect(onOutfitChange).toHaveBeenCalledWith('tie')
     expect(onChange).not.toHaveBeenCalled()
+  })
+})
+
+describe('BotPicturePicker with no image agent found', () => {
+  it('still offers Generate, and Esc puts the colors back', async () => {
+    Reflect.set(window, 'api', { avatarGeneration: { capability: async () => ({ agents: [] }) } })
+    render(
+      <TooltipProvider>
+        <BotPicturePicker
+          value={{ kind: 'mascot', index: 0 }}
+          custom={null}
+          onChange={() => {}}
+          onUpload={() => {}}
+          color={null}
+          onColorChange={() => {}}
+        />
+      </TooltipProvider>
+    )
+    const generate = screen.getByRole('button', { name: 'Generate', pressed: false })
+    fireEvent.click(generate)
+    const field = screen.getByRole('textbox', { name: 'Picture description' })
+    fireEvent.change(field, { target: { value: 'a fox' } })
+
+    await waitFor(() => expect(readAvatarCapability()).toEqual([]))
+    expect(screen.getByText('Needs Codex or Grok signed in.')).toBeTruthy()
+    const send = screen.getAllByRole('button', { name: 'Generate' }).find((b) => b !== generate)
+    expect(send?.hasAttribute('disabled')).toBe(true)
+    fireEvent.keyDown(field, { key: 'Escape' })
+    expect(generate.getAttribute('aria-pressed')).toBe('false')
   })
 })

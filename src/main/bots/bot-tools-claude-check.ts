@@ -1,5 +1,8 @@
 import { setTimeout as delay } from 'node:timers/promises'
-import { openClaudeStreamJsonConnection } from '../claude/claude-stream-json-connection'
+import {
+  openClaudeStreamJsonConnection,
+  type ClaudeStreamJsonLaunch
+} from '../claude/claude-stream-json-connection'
 import type { BotToolProblem } from '../../shared/bot-tools'
 import { claudeLaunchServers } from './bot-tools-claude'
 import type { BotToolsCli } from './bot-tools-host'
@@ -7,8 +10,13 @@ import { noteClaudeMcpConfigRefused } from '../mcp-servers/mcp-agent-problems'
 import type { SessionMcpTools } from '../mcp-servers/session-mcp-tools'
 import {
   CLAUDE_MCP_CONFIG_FLAG,
+  claudeCliFlagSupport,
   claudeManagedSettingsRefuse
 } from '../claude/cli-capabilities/claude-cli-flag-support'
+import {
+  claudeMcpServersDelivery,
+  learnClaudeMcpServersDeliveryRefusal
+} from '../claude/structured/launch/claude-structured-launch-flags'
 
 /** Why the bot's tools are off when its owner's organization refuses --mcp-config. */
 const REFUSED_BY_MANAGED_SETTINGS =
@@ -20,9 +28,16 @@ export async function claudeBotToolProblems(
   signal?: AbortSignal
 ): Promise<Map<string, BotToolProblem>> {
   const servers = tools.servers
-  // A check let go of while its launch was prepared starts no CLI.
-  signal?.throwIfAborted()
-  const connection = await openClaudeStreamJsonConnection({
+  const cliLaunch = {
+    command: cli.command,
+    prefixArgs: cli.prefixArgs,
+    cwd: cli.folder,
+    env: cli.env
+  }
+  const mcpServersDelivery = await claudeMcpServersDelivery((flag, ...budget) =>
+    claudeCliFlagSupport.check(flag, cliLaunch, ...budget)
+  )
+  const launch: ClaudeStreamJsonLaunch = {
     pathToClaudeCodeExecutable: cli.command,
     prefixArgs: cli.prefixArgs,
     cwd: cli.folder,
@@ -31,9 +46,16 @@ export async function claudeBotToolProblems(
       settingSources: ['user', 'project', 'local'],
       settings: { disableAllHooks: true },
       mcpServers: claudeLaunchServers(tools),
-      mcpServersDelivery: 'argv'
+      mcpServersDelivery
     }
+  }
+  // A check let go of while its launch was prepared starts no CLI.
+  signal?.throwIfAborted()
+  // A CLI that refuses the servers' delivery is remembered, so the next check sends them on argv.
+  const connection = await openClaudeStreamJsonConnection(launch, {
+    onExit: (error) => claudeCliFlagSupport.observeExit(cliLaunch, error)
   })
+  learnClaudeMcpServersDeliveryRefusal(claudeCliFlagSupport, launch, connection)
   // Aborting closes the CLI at once, failing a status request still under way.
   const closeOnAbort = (): void => void connection.close()
   signal?.addEventListener('abort', closeOnAbort, { once: true })
@@ -45,7 +67,7 @@ export async function claudeBotToolProblems(
       signal?.throwIfAborted()
       problems = new Map(servers.map((server) => [server.name, { kind: 'unconfirmed' }]))
       const statuses = await connection.mcpServerStatus()
-      // Claude took --mcp-config and answered: managed settings don't refuse Orca's servers now.
+      // Claude took the servers and answered: managed settings don't refuse Orca's servers now.
       noteClaudeMcpConfigRefused(false)
       for (const server of statuses) {
         if (!problems.has(server.name)) {

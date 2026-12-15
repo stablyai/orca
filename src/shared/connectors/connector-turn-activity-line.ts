@@ -28,7 +28,7 @@ const TOOL_VERBS: Record<string, string> = {
   agent: 'Handing off:'
 }
 
-const PLAN_TOOLS = new Set(['todowrite', 'updateplan'])
+const PLAN_TOOLS = new Set(['todowrite', 'updateplan', 'updatesteps'])
 
 const toolKey = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, '')
 

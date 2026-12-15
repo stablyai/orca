@@ -19,6 +19,45 @@ const withTrailingDot = (value: string): string => {
   return `${value.slice(0, end)}.`
 }
 
+// Why: Chromium matches with RE2; JS misreads or rejects RE2-only syntax, so such a condition is
+// not filtered on rather than dropping events Chromium delivers.
+const re2OnlySyntax = /(?<!\\)(?:\\\\)*(?:\\[ACPQpz]|\\x\{|\(\?P<)|\[:[a-z]+:\]/
+type CompiledPattern = RegExp | 'unsupported' | 'invalid'
+const compiledPatterns = new Map<string, CompiledPattern>()
+const compilePattern = (pattern: string): CompiledPattern => {
+  if (re2OnlySyntax.test(pattern)) {
+    return 'unsupported'
+  }
+  const flags = /^\(\?([ims]+)\)/.exec(pattern)
+  try {
+    return flags ? new RegExp(pattern.slice(flags[0].length), flags[1]) : new RegExp(pattern)
+  } catch {
+    return 'invalid'
+  }
+}
+const matchesPattern = (pattern: string, input: string, invalidResult: boolean): boolean => {
+  let regex = compiledPatterns.get(pattern)
+  if (regex === undefined) {
+    regex = compilePattern(pattern)
+    compiledPatterns.set(pattern, regex)
+  }
+  if (regex === 'unsupported') {
+    return true
+  }
+  return regex === 'invalid' ? invalidResult : regex.test(input)
+}
+
+// Chromium's originAndPathMatches input: the URL without credentials, query and fragment. Not
+// `origin + pathname`, since origin is 'null' for file: and other opaque-origin URLs.
+const toOriginAndPath = (url: URL): string => {
+  const stripped = new URL(url)
+  stripped.username = ''
+  stripped.password = ''
+  stripped.search = ''
+  stripped.hash = ''
+  return stripped.href
+}
+
 const matchesUrlFilter = (rawUrl: string, filter: unknown): boolean => {
   if (!isObject(filter)) {
     return true
@@ -58,7 +97,10 @@ const matchesUrlFilter = (rawUrl: string, filter: unknown): boolean => {
     urlEquals: (value) => plain === value,
     urlPrefix: (value) => plain.startsWith(value),
     urlSuffix: (value) => plain.endsWith(value),
-    urlMatches: (value) => new RegExp(value).test(plain)
+    // Why: Chromium never delivers to an invalid urlMatches regex; originAndPathMatches fails open so a
+    // JS-rejected RE2 pattern drops nothing.
+    urlMatches: (value) => matchesPattern(value, plain, false),
+    originAndPathMatches: (value) => matchesPattern(value, toOriginAndPath(url), true)
   }
   for (const [key, value] of Object.entries(filter)) {
     if (key === 'schemes' && Array.isArray(value) && !value.includes(url.protocol.slice(0, -1))) {
@@ -96,10 +138,14 @@ const passesRequestFilter = (args: unknown[], filter: unknown): boolean => {
   if (Array.isArray(filter.types) && !filter.types.includes(details.type)) {
     return false
   }
-  if (typeof filter.tabId === 'number' && filter.tabId !== details.tabId) {
+  if (typeof filter.tabId === 'number' && filter.tabId !== -1 && filter.tabId !== details.tabId) {
     return false
   }
-  return typeof filter.windowId !== 'number' || filter.windowId === details.windowId
+  return (
+    typeof filter.windowId !== 'number' ||
+    filter.windowId === -1 ||
+    filter.windowId === details.windowId
+  )
 }
 export const passesBrowserExtensionEventFilter = (
   namespace: string,

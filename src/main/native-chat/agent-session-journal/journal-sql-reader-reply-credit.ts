@@ -129,3 +129,15 @@ export function forceJournalReaderReplyCredit(
   Atomics.add(counters, TOTAL, bytes)
   Atomics.add(counters, 2 + grant.index, bytes)
 }
+
+export function parseJournalReaderReplyCreditGrant(
+  value: unknown
+): JournalReaderReplyCreditGrant | undefined {
+  if (typeof value === 'object' && value !== null && 'index' in value && 'credit' in value) {
+    const { index, credit } = value
+    if (typeof index === 'number' && credit instanceof SharedArrayBuffer) {
+      return { index, credit }
+    }
+  }
+  return undefined
+}

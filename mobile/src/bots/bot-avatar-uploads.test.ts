@@ -13,7 +13,7 @@ describe('bot avatar uploads', () => {
     const client = createFakeRpcClient()
     const shown = new Map<string, string | null>()
     function Avatar({ botId }: { botId: string }) {
-      shown.set(botId, useBotAvatarUpload(botId, `upload:${botId}`))
+      shown.set(botId, useBotAvatarUpload(botId, `upload:${botId}`, 'host-1'))
       return null
     }
     const settle = () => act(async () => {})
@@ -70,4 +70,74 @@ describe('bot avatar uploads', () => {
     expect(reads()).toEqual([2, 1, 1])
     act(() => renderer.unmount())
   })
+
+  it.each([
+    ['listed after mount, A first', 'after', ['A', 'B']],
+    ['listed after mount, B first', 'after', ['B', 'A']],
+    ['listed before mount, A first', 'before', ['A', 'B']],
+    ['listed before mount, B first', 'before', ['B', 'A']]
+  ] as const)(
+    'reads a shared bot id and version from each host only for its own key; no key draws none (%s)',
+    async (_label, listing, order) => {
+      const tag = `${listing}-${order.join('')}`
+      const botId = `twin-${tag}`
+      const hosts = {
+        A: { key: `host-a-${tag}\nlocal`, client: createFakeRpcClient(), png: 'AAAA' },
+        B: { key: `host-b-${tag}\nlocal`, client: createFakeRpcClient(), png: 'BBBB' }
+      }
+      const shown = new Map<string, string | null>()
+      function Avatar({ name, hostKey }: { name: string; hostKey?: string }) {
+        shown.set(name, useBotAvatarUpload(botId, 'upload:v1', hostKey))
+        return null
+      }
+      const settle = () => act(async () => {})
+      const list = (host: 'A' | 'B') =>
+        noteListedBots(hosts[host].client, hosts[host].key, [{ id: botId, avatar: 'upload:v1' }])
+      const answered = new Set<string>()
+      const expectShown = () => {
+        for (const host of ['A', 'B'] as const) {
+          const picture = `data:image/png;base64,${hosts[host].png}`
+          expect(shown.get(host)).toBe(answered.has(host) ? picture : null)
+        }
+        expect(shown.get('none')).toBeNull()
+      }
+
+      if (listing === 'before') {
+        order.forEach(list)
+      }
+      let renderer!: ReactTestRenderer
+      act(() => {
+        renderer = create(
+          createElement(
+            'View',
+            null,
+            createElement(Avatar, { key: 'A', name: 'A', hostKey: hosts.A.key }),
+            createElement(Avatar, { key: 'B', name: 'B', hostKey: hosts.B.key }),
+            createElement(Avatar, { key: 'none', name: 'none' })
+          )
+        )
+      })
+      await settle()
+      // Listed before mount, reads go one at a time in mount order; otherwise each waits for its own host.
+      for (const host of listing === 'before' ? (['A', 'B'] as const) : order) {
+        if (listing === 'after') {
+          expect(hosts[host].client.requests).toHaveLength(0)
+          list(host)
+          await settle()
+        }
+        expect(hosts[host].client.requests.map((request) => request.args[1])).toEqual([{ botId }])
+        hosts[host].client.requests[0]?.resolve({
+          id: host,
+          ok: true,
+          result: { png: hosts[host].png }
+        })
+        answered.add(host)
+        await settle()
+        expectShown()
+      }
+      expect(hosts.A.client.requests).toHaveLength(1)
+      expect(hosts.B.client.requests).toHaveLength(1)
+      act(() => renderer.unmount())
+    }
+  )
 })

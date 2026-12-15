@@ -1,3 +1,4 @@
+import { translate } from '../../i18n/mobile-i18n'
 import { withGitHubTargetOperation } from '../../source-control/review/github-operations/github-work-item-operation'
 import { githubTaskKey, requireGitHubTaskTarget } from './github-task-identity'
 import {
@@ -145,7 +146,7 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
         )
         const details = gitlabItemDetailRead.interpret(reply)
         if (!details) {
-          throw new Error('Details not found')
+          throw new Error(translate('tasks.itemDetail.notFound', 'Details not found'))
         }
         if (!stale) {
           setDetailPayload({
@@ -266,7 +267,7 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
       const accepted = linearIssueCommentsRead.interpret(commentsReply)
       const comments = accepted.accepted ? (accepted.value ?? []) : []
       if (!issue) {
-        throw new Error('Details not found')
+        throw new Error(translate('tasks.itemDetail.notFound', 'Details not found'))
       }
       if (!stale) {
         setDetailPayload({
@@ -298,7 +299,11 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
     void loadDetails()
       .catch((err) => {
         if (!stale) {
-          setDetailError(err instanceof Error ? err.message : 'Failed to load details')
+          setDetailError(
+            err instanceof Error
+              ? err.message
+              : translate('tasks.itemDetail.loadFailed', 'Failed to load details')
+          )
         }
       })
       .finally(() => {

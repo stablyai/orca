@@ -20,9 +20,16 @@ import {
 import { ORCA_STRUCTURED_SESSION_ENV } from '../../../../shared/agent-launch/environment/structured-session-marker'
 import { withCliRuntimeOnPath } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { withCliRuntimeOnPathAsync } from '../../../../shared/shell/command-resolution/node-cli-command-async-resolution'
+import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
+import { isValidEnvironmentVariableName } from '../../../../shared/shell/launch/environment-overlay'
+import { withSelectedCodexHomeForOtherAgent } from './structured-chat-codex-home-env'
 import { prependOrcaCliDirToChildPath } from '../../../cli/launchers/orca-cli-child-path'
 import { AGENT_HOOK_RUNTIME_ENV_KEYS } from '../../../ipc/pty/host-env/spawn-env-keys'
 import { REMOTE_RUNTIME_SELECTOR_ENV_KEYS } from '../../../ipc/pty/host-env/inherited-orca-identity-env'
+import {
+  LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
+  NATIVE_CHAT_SCRATCH_DIR_ENV
+} from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import { resolveStructuredWorkerIdentityForSession } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 
 /** Remove inherited pane identity so hooks and the CLI cannot attribute the chat to the host's launching pane; the seal keeps a worker's own handle. */
@@ -151,7 +158,97 @@ export function sealSharedToolProcessChild(
   env: Readonly<Record<string, string>>,
   envToDelete: readonly string[]
 ): { env: Record<string, string>; envToDelete: string[] } {
-  const sealed: Record<string, string> = { ...env, [ORCA_STRUCTURED_SESSION_ENV]: '1' }
+  const caseInsensitive = process.platform === 'win32'
+  const scratchKeys = new Set([NATIVE_CHAT_SCRATCH_DIR_ENV, LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV])
+  const sealed: Record<string, string> = {
+    ...Object.fromEntries(
+      Object.entries(env).filter(
+        ([key]) => !scratchKeys.has(caseInsensitive ? key.toUpperCase() : key)
+      )
+    ),
+    [ORCA_STRUCTURED_SESSION_ENV]: '1'
+  }
   applyThisAppCli(sealed)
-  return withoutCallerIdentity(sealed, [...envToDelete, ...STRUCTURED_CHILD_ENV_TO_DELETE])
+  return withoutCallerIdentity(sealed, [
+    ...envToDelete,
+    ...STRUCTURED_CHILD_ENV_TO_DELETE,
+    NATIVE_CHAT_SCRATCH_DIR_ENV,
+    LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV
+  ])
+}
+
+/** Layer session-scoped project env under agent env without resurrecting scrubbed keys. */
+export function mergeSessionEnvironment(
+  sessionEnv: Readonly<Record<string, string>> | null,
+  agentEnv: Record<string, string>,
+  inheritedEnvToDelete: readonly string[],
+  platform: NodeJS.Platform = process.platform
+): { env: Record<string, string>; inheritedEnvToDelete: readonly string[] } {
+  if (!sessionEnv || Object.keys(sessionEnv).length === 0) {
+    return { env: agentEnv, inheritedEnvToDelete }
+  }
+  const caseInsensitive = platform === 'win32'
+  const normalize = (key: string): string => (caseInsensitive ? key.toUpperCase() : key)
+  const shadowed = new Set(Object.keys(agentEnv).map(normalize))
+  const blocked = new Set(inheritedEnvToDelete.map(normalize))
+  const filtered: Record<string, string> = {}
+  const deletedKeys = new Set<string>(inheritedEnvToDelete)
+  for (const [key, value] of Object.entries(sessionEnv)) {
+    if (!isValidEnvironmentVariableName(key)) {
+      continue
+    }
+    const normalized = normalize(key)
+    if (shadowed.has(normalized)) {
+      continue
+    }
+    if (blocked.has(normalized)) {
+      deletedKeys.add(key)
+      continue
+    }
+    filtered[key] = value
+  }
+  return {
+    env: { ...filtered, ...agentEnv },
+    inheritedEnvToDelete: [...deletedKeys]
+  }
+}
+
+/** Merge project env, apply selected non-Codex CODEX_HOME, and seal the child process env. */
+export async function sealStructuredLaunchChildAsync(input: {
+  agent: string
+  sessionId: string
+  spawnToken: string
+  env: Record<string, string>
+  inheritedEnvToDelete: readonly string[]
+  explicitLaunchEnv: Readonly<Record<string, string>>
+  sessionEnv: Readonly<Record<string, string>> | null
+  cliRuntimeCommand?: string
+  prepareSelectedCodexHomeForChat?: () => Promise<string | null>
+  logger?: Pick<StructuredAgentSessionLogger, 'warn'>
+}): Promise<SealedStructuredSessionChild> {
+  // Enforce scrubbed keys and Windows case precedence when project env merges after part().
+  const merged = mergeSessionEnvironment(input.sessionEnv, input.env, input.inheritedEnvToDelete)
+  const withCodexHome = await withSelectedCodexHomeForOtherAgent({
+    agent: input.agent,
+    env: merged.env,
+    envBeforeSessionMerge: input.env,
+    inheritedEnvToDelete: merged.inheritedEnvToDelete,
+    explicitLaunchEnv: input.explicitLaunchEnv,
+    sessionEnv: input.sessionEnv,
+    prepareSelectedCodexHomeForChat: input.prepareSelectedCodexHomeForChat,
+    onPreparationError: (error) => {
+      input.logger?.warn('selected Codex account home could not be prepared for chat launch', {
+        scope: 'structured-launch-codex-home',
+        agent: input.agent,
+        error
+      })
+    }
+  })
+  return sealStructuredSessionChildAsync({
+    sessionId: input.sessionId,
+    spawnToken: input.spawnToken,
+    env: withCodexHome.env,
+    inheritedEnvToDelete: withCodexHome.inheritedEnvToDelete,
+    ...(input.cliRuntimeCommand ? { cliRuntimeCommand: input.cliRuntimeCommand } : {})
+  })
 }

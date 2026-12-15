@@ -1,19 +1,16 @@
-import { join } from 'node:path'
 import { invalidateDeletedAiVaultSessionPaths } from '../../../ai-vault/deletion/host-session-delete'
 import { resolveOrcaManagedCodexHomePath } from '../../configuration/homes/codex-home-paths'
-import { codexRolloutThreadId, rolloutNames, rolloutStem } from './codex-rollout-names'
+import { codexRolloutThreadId, resolveRolloutStem, rolloutNames } from './codex-rollout-names'
 import {
   checkFoundRolloutNamesEligible,
-  freedBytesOf,
-  readNames,
-  removeRolloutCopyMarker,
-  unlinkVerifiedRolloutNames,
-  type NameState
+  finalizeDeletedRollout,
+  readNames
 } from './codex-rollout-name-states'
 import { holdCodexRolloutForDeletion } from '../rollouts/codex-rollout-deletion-guard'
 import { legacyCopyAsideNames } from './codex-rollout-legacy-copy-names'
 import { forgetCodexHistoryDiskUsage } from '../disk-usage/codex-history-disk-usage'
 import {
+  checkCodexWriterLockStatus,
   createCodexWriterLockSession,
   extractCodexLockIds,
   type CodexWriterLockSession
@@ -27,37 +24,56 @@ import {
 import { codexRolloutHistoryCachePath } from './codex-rollout-history-references-client'
 import { resolveProtectedRoots, type RolloutHomes } from './codex-rollout-protected-roots'
 import {
+  createBackfillUnlinkGuard,
+  referencedByChild,
+  type RolloutWaitKey
+} from './codex-rollout-unlink-guard'
+import {
   createCodexRolloutDeleteKeptCounts,
   resolveCodexSweepReferences,
   type CodexRolloutDeleteKeptCounts,
   type RolloutTarget
 } from './codex-rollout-workspace-references'
 
+import {
+  createCodexRolloutStateReconciler,
+  type CodexRolloutStateReconciler,
+  type CodexSessionCliDeleter
+} from './codex-rollout-state-reconciliation'
+import {
+  createPendingThreadTracker,
+  type RolloutDeleteTotals
+} from './codex-rollout-reconcile-checks'
+import { reconcileAndUnlinkRollout } from './codex-rollout-reconcile-unlink'
+
 export { createCodexRolloutDeleteKeptCounts, type CodexRolloutDeleteKeptCounts, type RolloutTarget }
 
-export type DeleteResult = { deleted: number; failed: number; freedBytes: number }
+export type DeleteResult = RolloutDeleteTotals
 
 export type CodexRolloutDeleteOptions = {
   referenceScope?: 'workspace' | 'backfill'
   writerLocks?: CodexWriterLockSession
+  reconciler?: CodexRolloutStateReconciler
+  reconcileSession?: CodexSessionCliDeleter
   kept?: CodexRolloutDeleteKeptCounts
   signal?: AbortSignal
 }
 
-type WaitKey = `rollout:${string}` | `attached:${string}`
-type DeleteOutcome = 'done' | { waitOn: WaitKey }
+type DeleteOutcome = 'done' | { waitOn: RolloutWaitKey }
 
 type DeleteRolloutContext = {
   listHomes: () => Promise<RolloutHomes>
   shouldDelete: (target: RolloutTarget) => Promise<boolean>
   stillAllowed: () => Promise<boolean>
   writerLocks: CodexWriterLockSession
+  reconciler: CodexRolloutStateReconciler
+  isPendingTargetThread: (threadId: string) => boolean
   references: CodexRolloutHistoryReferences | null
   historyModes: ReadonlyMap<string, RolloutHistoryMode>
   result: DeleteResult
   kept: CodexRolloutDeleteKeptCounts
   deletedPaths: string[]
-  released: WaitKey[]
+  released: RolloutWaitKey[]
   signal?: AbortSignal
 }
 
@@ -65,18 +81,21 @@ async function deleteRollout(
   target: RolloutTarget,
   ctx: DeleteRolloutContext
 ): Promise<DeleteOutcome> {
+  ctx.signal?.throwIfAborted()
   const release = await holdCodexRolloutForDeletion(target.filePath)
   try {
+    ctx.signal?.throwIfAborted()
     const listed = await ctx.listHomes()
     const { homes } = listed
-    const stem = rolloutStem(homes, target.filePath)
+    const stem = resolveRolloutStem(homes, target.filePath)
     if (!stem) {
       ctx.kept.invalidStem += 1
       ctx.result.failed += 1
       return 'done'
     }
-    if (await ctx.writerLocks.isOpen(homes, stem, ctx.signal)) {
-      ctx.kept.openInCodex += 1
+    const lockStatus = await checkCodexWriterLockStatus(ctx.writerLocks, homes, stem, ctx.signal)
+    if (lockStatus !== 'free') {
+      ctx.kept[lockStatus] += 1
       return 'done'
     }
     const names = [
@@ -90,9 +109,10 @@ async function deleteRollout(
       ctx.kept.invalidStem += 1
       return 'done'
     }
-    if (ctx.references && ctx.historyModes.get(rolloutId) !== 'legacy') {
-      if (!(await ctx.references.scan(homes))) {
-        const reasons = (await ctx.references.getIncompleteReasons?.()) ?? []
+    const references = ctx.historyModes.get(rolloutId) === 'legacy' ? null : ctx.references
+    if (references) {
+      if (!(await references.scan(homes))) {
+        const reasons = (await references.getIncompleteReasons?.()) ?? []
         if (reasons.includes('emptyPlainWithCompressedSibling')) {
           ctx.kept.emptyPlainWithCompressedSibling += 1
         }
@@ -104,11 +124,9 @@ async function deleteRollout(
         }
         return 'done'
       }
-      if (threadId && (await ctx.references.hasAttachedChild(threadId))) {
-        return { waitOn: `attached:${threadId}` }
-      }
-      if (await ctx.references.isReferenced(rolloutId)) {
-        return { waitOn: `rollout:${rolloutId}` }
+      const waiting = await referencedByChild(references, rolloutId, threadId)
+      if (waiting) {
+        return waiting
       }
     }
     const found = await readNames(names)
@@ -132,51 +150,31 @@ async function deleteRollout(
       ctx.kept.changedMidCheck += 1
       return 'done'
     }
-    if (!(await ctx.stillAllowed())) {
+    const unlinkGuard = references?.refresh
+      ? createBackfillUnlinkGuard(references, homes, rolloutId, threadId, ctx.stillAllowed)
+      : undefined
+    if (!unlinkGuard && !(await ctx.stillAllowed())) {
       ctx.kept.stillAllowedFalse += 1
       return 'done'
     }
-    const removed: NameState[] = []
-    let outcome: 'ok' | 'changed' | 'open' | 'protected' = 'ok'
-    try {
-      const unlinked = await unlinkVerifiedRolloutNames({
-        found,
-        versions,
-        protectedRoots,
-        isOpen: () => ctx.writerLocks.isOpen(homes, stem, ctx.signal),
-        onRemoved: (state) => {
-          removed.push(state)
-          ctx.deletedPaths.push(state.path)
-        }
+    const shared = { ...ctx, names, stem, rolloutId, threadId, protectedRoots, references }
+    const outcome = await reconcileAndUnlinkRollout({
+      ...shared,
+      homes,
+      filePath: target.filePath,
+      found,
+      versions,
+      shouldDeletePath: (filePath) => ctx.shouldDelete({ agent: 'codex', filePath }),
+      isOpen: () => ctx.writerLocks.isOpen(homes, stem, ctx.signal),
+      ...(unlinkGuard ?? {
+        beforeUnlink: async () => ((await ctx.stillAllowed()) ? null : 'stillAllowedFalse')
       })
-      outcome = unlinked.outcome
-    } finally {
-      ctx.result.freedBytes += freedBytesOf(removed)
-    }
-    if (outcome === 'changed' || outcome === 'open') {
-      ctx.kept[outcome === 'changed' ? 'changedMidCheck' : 'openInCodex'] += 1
-      return 'done'
-    }
-    if (removed.length === 0) {
-      if (outcome === 'protected') {
-        ctx.kept.protectedRoot += 1
-      }
-      return 'done'
+    })
+    if (outcome !== 'deleted' && outcome !== 'deletedUnreconciled') {
+      return outcome === 'kept' ? 'done' : outcome
     }
     ctx.result.deleted += 1
-    if (ctx.references && (await readNames(names)).length === 0) {
-      const { base, attachedParent } = await ctx.references.forget(rolloutId, threadId)
-      if (base) {
-        ctx.released.push(`rollout:${base}`)
-      }
-      if (attachedParent) {
-        ctx.released.push(`attached:${attachedParent}`)
-      }
-    }
-    await removeRolloutCopyMarker(
-      join(resolveOrcaManagedCodexHomePath(), '.orca-session-copies', `${stem}.json`),
-      protectedRoots
-    ).catch(() => undefined)
+    await finalizeDeletedRollout({ ...shared, releaseSpawn: outcome === 'deleted' })
   } catch (error) {
     if (error instanceof Error && error.name === 'AbortError') {
       throw error
@@ -220,6 +218,9 @@ export async function deleteCodexRolloutsPermanently(
   const kept = options.kept ?? createCodexRolloutDeleteKeptCounts()
   const referenceScope = options.referenceScope ?? 'backfill'
   const writerLocks = options.writerLocks ?? createCodexWriterLockSession()
+  const reconciler =
+    options.reconciler ??
+    createCodexRolloutStateReconciler({ deleteSession: options.reconcileSession })
   const historyModes = new Map<string, RolloutHistoryMode>()
   let ownedReferences: CodexRolloutHistoryReferences | null = null
 
@@ -243,7 +244,7 @@ export async function deleteCodexRolloutsPermanently(
       historyModes,
       sweepReferences,
       isOpen: async (homes, filePath) => {
-        const stem = rolloutStem(homes, filePath)
+        const stem = resolveRolloutStem(homes, filePath)
         return !stem || writerLocks.isOpen(homes, stem, options.signal)
       },
       createBackfillReferences: () =>
@@ -252,15 +253,18 @@ export async function deleteCodexRolloutsPermanently(
     })
     ownedReferences = resolved.ownedReferences
 
+    const pendingThreads = createPendingThreadTracker(targets)
     let pending = [...targets]
-    const waiting = new Map<WaitKey, RolloutTarget[]>()
+    const waiting = new Map<RolloutWaitKey, RolloutTarget[]>()
     while (pending.length > 0) {
-      const released: WaitKey[] = []
+      const released: RolloutWaitKey[] = []
       const ctx: DeleteRolloutContext = {
         listHomes,
         shouldDelete,
         stillAllowed,
         writerLocks,
+        reconciler,
+        isPendingTargetThread: pendingThreads.isPending,
         references: resolved.references,
         historyModes,
         result,
@@ -271,7 +275,9 @@ export async function deleteCodexRolloutsPermanently(
       }
       for (const target of pending) {
         const outcome = await deleteRollout(target, ctx)
-        if (outcome !== 'done') {
+        if (outcome === 'done') {
+          pendingThreads.markDone(target.filePath)
+        } else {
           const list = waiting.get(outcome.waitOn) ?? []
           list.push(target)
           waiting.set(outcome.waitOn, list)
@@ -287,7 +293,12 @@ export async function deleteCodexRolloutsPermanently(
       pending = [...next]
     }
     for (const [key, stillWaiting] of waiting) {
-      kept[key.startsWith('attached:') ? 'attachedChild' : 'forkReferenced'] += stillWaiting.length
+      const field = key.startsWith('attached:')
+        ? 'attachedChild'
+        : key.startsWith('spawn:')
+          ? 'spawnedChild'
+          : 'forkReferenced'
+      kept[field] += stillWaiting.length
     }
   } finally {
     if (ownedReferences) {

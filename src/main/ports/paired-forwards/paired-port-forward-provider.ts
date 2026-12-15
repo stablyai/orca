@@ -58,7 +58,13 @@ export class PairedPortForwardProvider implements SshPortForwardProvider<PairedP
           pipeUpstreamToClient(upstream, socket)
           socket.resume()
         },
-        () => socket.destroy()
+        (error: unknown) => {
+          console.warn(
+            `[port-forwards] Paired forward :${socket.localPort ?? options.localPort} -> ${target.host}:${target.port} failed:`,
+            error instanceof Error ? error.message : String(error)
+          )
+          socket.destroy()
+        }
       )
     }
     const accept = (socket: Socket): void => {

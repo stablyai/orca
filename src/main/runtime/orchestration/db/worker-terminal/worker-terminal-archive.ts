@@ -3,9 +3,11 @@ import type {
   WorkerTerminalResourceRow,
   WorkerTerminalArchiveRow,
   WorkerTerminalArchiveStatus,
+  WorkerKeepOpenReason,
   WorkerTerminalRetainedReason
 } from '../../terminal-authority/release/worker-terminal-ownership'
 import { OrchestrationError } from '../../orchestration-error'
+import { everyColumnOf } from '../row-column-lists'
 import type { OrchestrationDb } from '../orchestration-db'
 import { retainTerminalResourceInTransaction } from './worker-terminal-retain'
 
@@ -119,12 +121,21 @@ export function commitWorkerTerminalArchiveForRelease(
   }
 }
 
+const ARCHIVE_COLUMNS = everyColumnOf<WorkerTerminalArchiveRow>()([
+  'dispatch_id',
+  'resource_id',
+  'kind',
+  'content',
+  'created_at'
+])
+
 export function getWorkerTerminalArchive(
   this: OrchestrationDb,
   dispatchId: string
 ): WorkerTerminalArchiveRow | undefined {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: explicit columns match WorkerTerminalArchiveRow.
   return this.db
-    .prepare('SELECT * FROM worker_terminal_archives WHERE dispatch_id = ?')
+    .prepare(`SELECT ${ARCHIVE_COLUMNS} FROM worker_terminal_archives WHERE dispatch_id = ?`)
     .get(dispatchId) as WorkerTerminalArchiveRow | undefined
 }
 
@@ -196,21 +207,27 @@ type WorkerTerminalRetainResult =
 
 export function retainWorkerTerminalResource(
   this: OrchestrationDb,
-  dispatchId: string
+  dispatchId: string,
+  reason?: WorkerKeepOpenReason
 ): WorkerTerminalRetainResult {
-  return retainOwnedTerminalResource(this, dispatchId, () => {
-    const dispatch = this.getDispatchContextById(dispatchId)
-    if (!dispatch) {
-      throw new OrchestrationError('dispatch_not_found', `Dispatch ${dispatchId} was not found.`)
-    }
-    const worker = this.getWorkerDispatch(dispatchId)
-    if (!worker && !['completed', 'failed', 'circuit_broken'].includes(dispatch.status)) {
-      throw new OrchestrationError(
-        'dispatch_inactive',
-        `Dispatch ${dispatchId} is ${dispatch.status}; only a settled dispatch can retain.`
-      )
-    }
-  })
+  return retainOwnedTerminalResource(
+    this,
+    dispatchId,
+    () => {
+      const dispatch = this.getDispatchContextById(dispatchId)
+      if (!dispatch) {
+        throw new OrchestrationError('dispatch_not_found', `Dispatch ${dispatchId} was not found.`)
+      }
+      const worker = this.getWorkerDispatch(dispatchId)
+      if (!worker && !['completed', 'failed', 'circuit_broken'].includes(dispatch.status)) {
+        throw new OrchestrationError(
+          'dispatch_inactive',
+          `Dispatch ${dispatchId} is ${dispatch.status}; only a settled dispatch can retain.`
+        )
+      }
+    },
+    reason
+  )
 }
 
 /** The execution host's half of a forwarded worker-keep-open. */
@@ -231,7 +248,8 @@ export function retainRemoteAttachmentTerminalResource(
 function retainOwnedTerminalResource(
   database: OrchestrationDb,
   dispatchId: string,
-  assertRetainable: () => void
+  assertRetainable: () => void,
+  reason?: WorkerKeepOpenReason
 ): WorkerTerminalRetainResult {
   database.db.exec('BEGIN IMMEDIATE')
   try {
@@ -245,7 +263,13 @@ function retainOwnedTerminalResource(
       database.db.exec('COMMIT')
       return { disposition: 'already_released', resource }
     }
-    const retained = retainTerminalResourceInTransaction(database, resource.id, dispatchId)
+    const retained = retainTerminalResourceInTransaction(
+      database,
+      resource.id,
+      dispatchId,
+      undefined,
+      reason
+    )
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the row was read under this transaction's write lock, so it still exists.
     const updated = database.getWorkerTerminalResource(resource.id) as WorkerTerminalResourceRow
     database.db.exec('COMMIT')

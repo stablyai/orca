@@ -9,6 +9,7 @@ import { ORCHESTRATION_FEDERATION_CONTROL_MAIL_PROTOCOL_VERSION } from '../../..
 import { recordReceiptBeforeNudge } from '../../rpc/methods/orchestration/messaging/mutation-replay-nudge'
 import type { SendParams } from '../../rpc/methods/orchestration/messaging/send-params'
 import type { SendRecipientWarning } from '../../rpc/methods/orchestration/messaging/recipient-routing'
+import { relayedDeliveryUnknownWarning } from '../../rpc/methods/orchestration/messaging/send-delivery-hold'
 import type { z } from 'zod'
 
 type SendParamsInput = z.infer<typeof SendParams>
@@ -63,6 +64,13 @@ export function sendFederatedControlMail(args: {
       `Federated Dispatch ${dispatchId} does not support --interrupt; start a fresh worker after updating its Orca server.`
     )
   }
+  if (params.delivery === 'immediate') {
+    throw new OrchestrationError(
+      'unsupported_capability',
+      `Federated Dispatch ${dispatchId} does not support --delivery immediate because its live turn state runs on another server. No message was sent.`,
+      { effectsApplied: false }
+    )
+  }
   if (params.type === 'worker_done' || params.type === 'heartbeat') {
     throw new OrchestrationError(
       'invalid_argument',
@@ -86,7 +94,7 @@ export function sendFederatedControlMail(args: {
       payload: callerPayload ?? null
     })
   })
-  const receipt = withSendWarnings({
+  const relayed = withSendWarnings({
     relay: {
       messageId: relay.message_id,
       sequence: relay.sequence,
@@ -95,6 +103,10 @@ export function sendFederatedControlMail(args: {
       accepted: true
     }
   })
+  const receipt = {
+    ...relayed,
+    warnings: [...(relayed.warnings ?? []), relayedDeliveryUnknownWarning(to)]
+  }
   return recordReceiptBeforeNudge(
     recordMutationReceipt,
     receipt,

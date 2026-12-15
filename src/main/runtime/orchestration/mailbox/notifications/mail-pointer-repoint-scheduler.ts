@@ -1,6 +1,9 @@
+import { isHostShuttingDown } from '../../../../startup/quit/host-shutdown-state'
 import { federationRelayRetryDelayMs } from '../../federation/relay/federation-relay-scheduler'
 
 const MAIL_POINTER_REPOINT_DELAY_MS = 2_000
+const GONE_REPORT_RETRY_BASE_MS = 60_000
+const GONE_REPORT_RETRY_MAX_MS = 60 * GONE_REPORT_RETRY_BASE_MS
 
 export type EscalationRetryConditions = {
   release?: () => void
@@ -25,7 +28,8 @@ export class MailPointerRepointScheduler {
   retryEscalation(
     id: string,
     retry: (conditions?: EscalationRetryConditions) => Promise<boolean>,
-    conditions?: EscalationRetryConditions
+    conditions?: EscalationRetryConditions,
+    delayMs = federationRelayRetryDelayMs
   ): void {
     const key = `escalation:${id}`
     if (conditions) {
@@ -35,7 +39,7 @@ export class MailPointerRepointScheduler {
       return
     }
     const schedule = (failures: number) => {
-      this.setTimer(key, federationRelayRetryDelayMs(failures), (timer) => {
+      this.setTimer(key, delayMs(failures), (timer) => {
         void retry(this.refusals.get(id)).then(
           (again) => {
             if (this.timers.get(key) !== timer) {
@@ -60,6 +64,18 @@ export class MailPointerRepointScheduler {
       })
     }
     schedule(0)
+  }
+
+  retryGoneReport(dispatchId: string, retry: () => Promise<boolean>): void {
+    if (isHostShuttingDown()) {
+      return
+    }
+    this.retryEscalation(
+      `gone-report:${dispatchId}`,
+      async () => (isHostShuttingDown() ? false : retry()),
+      undefined,
+      (failures) => Math.min(GONE_REPORT_RETRY_MAX_MS, GONE_REPORT_RETRY_BASE_MS * 2 ** failures)
+    )
   }
 
   cancelEscalation(id: string): void {

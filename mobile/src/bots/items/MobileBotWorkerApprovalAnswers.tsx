@@ -1,43 +1,48 @@
-// A worker's permission prompt on its Needs you row: Allow, then Deny. The list keeps one approvals
-// stream per coordinator chat with a waiting worker on it, as a recorded worker's dot may not say it
-// waits; each of that chat's worker rows reads its own prompt from it, and only they wake on a change.
-import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
+// A worker's permission prompt on its Needs you row: bound summary/detail, then Allow and Deny.
+// The list keeps one approvals stream per coordinator chat with a visible waiting worker (plus any
+// coordinator with an active held worker approval so a same-timestamp follow-up shows immediately).
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { Text, View } from 'react-native'
+import { approvalRecordTool } from '../../../../src/shared/agent-session/requests/prompts/agent-session-approval-tool'
 import type { BotChatTreeWorker } from '../../../../src/shared/bots/bot-chat-tree'
-import type { WorkerApprovalDecision } from '../../../../src/shared/orchestration/approvals/worker-approval-payload'
+import { LIST_LEADING_INSET, LIST_ROW_PADDING } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import {
   useMobileWorkerApprovals,
   type MobileWorkerApproval
 } from '../../session/native-chat/input/prompts/use-mobile-worker-approvals'
+import { spacing, type } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { NeedsYouChips, sent, somethingWrong, type RowAnswers } from './MobileBotNeedsYouChips'
+import {
+  NeedsYouApprovalContext,
+  NeedsYouChips,
+  sent,
+  somethingWrong,
+  type InlineApprovalConsent,
+  type RowAnswers
+} from './MobileBotNeedsYouChips'
+import {
+  useHeldWorkerApprovalCoordinators,
+  useHeldWorkerApprovalIds
+} from './needs-you-held-answers'
 import type { PhoneAsk } from './phone-needs-you-asks'
-
-type CoordinatorApprovals = {
-  open: readonly MobileWorkerApproval[]
-  /** What went wrong; null once the host took it. */
-  answer: (entry: MobileWorkerApproval, decision: WorkerApprovalDecision) => Promise<string | null>
-}
-
-const streams = new Map<string, CoordinatorApprovals>()
-const listeners = new Set<() => void>()
-
-// Each row's snapshot is its coordinator's entry, so another coordinator's change renders none of them.
-function publish(sessionId: string, approvals: CoordinatorApprovals | null): void {
-  if (approvals) {
-    streams.set(sessionId, approvals)
-  } else {
-    streams.delete(sessionId)
-  }
-  listeners.forEach((listener) => listener())
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
+import {
+  getWorkerApprovalStream,
+  publishWorkerApprovalStream,
+  subscribeWorkerApprovalStreams,
+  unpublishWorkerApprovalStream,
+  type CoordinatorApprovals
+} from './worker-approval-stream-store'
 
 type StreamProps = { client: RpcClient | null; disabled: boolean }
+
+export type WorkerApprovalPrompt = {
+  approvals: CoordinatorApprovals
+  entry: MobileWorkerApproval
+  summaryLine: string
+  consent: InlineApprovalConsent
+}
 
 /** One stream per coordinator chat with a waiting worker among the rows shown (not the folded ones). */
 export function WorkerApprovalStreams({
@@ -57,57 +62,148 @@ export function WorkerApprovalStreams({
   ))
 }
 
-function CoordinatorApprovalStream({
+/** Keeps streams alive only for coordinators with an active held/sent worker approval, so a second
+ *  approval at the same timestamp surfaces immediately even after the last visible row hid. */
+export function HeldWorkerApprovalStreams(props: StreamProps) {
+  const coordinators = useHeldWorkerApprovalCoordinators()
+  return coordinators.map((id) => <CoordinatorApprovalStream key={id} sessionId={id} {...props} />)
+}
+
+export function CoordinatorApprovalStream({
   sessionId,
   client,
   disabled
 }: StreamProps & { sessionId: string }) {
   const t = useMobileTranslation()
+  const [publisher] = useState(() => Symbol())
   const answerError = useRef<string | null>(null)
   const onAnswerError = useCallback((message: string) => {
     answerError.current = message
   }, [])
   const connState = disabled ? 'disconnected' : 'connected'
   const { open, answer } = useMobileWorkerApprovals({ client, connState, sessionId, onAnswerError })
+  const answerEntry = useCallback(
+    async (
+      entry: MobileWorkerApproval,
+      decision: Parameters<CoordinatorApprovals['answer']>[1]
+    ) => {
+      answerError.current = null
+      return (await answer(entry, decision)) ? null : (answerError.current ?? somethingWrong(t))
+    },
+    [answer, t]
+  )
   useEffect(() => {
-    publish(sessionId, {
-      open,
-      answer: async (entry, decision) => {
-        answerError.current = null
-        return (await answer(entry, decision)) ? null : (answerError.current ?? somethingWrong(t))
-      }
-    })
-  }, [sessionId, open, answer, t])
-  useEffect(() => () => publish(sessionId, null), [sessionId])
+    publishWorkerApprovalStream(sessionId, publisher, { open, answer: answerEntry })
+  }, [sessionId, publisher, open, answerEntry])
+  useEffect(() => () => unpublishWorkerApprovalStream(sessionId, publisher), [sessionId, publisher])
   return null
+}
+
+/** Live unanswered worker approval prompt bound to the coordinator stream, with its display summary. */
+export function useWorkerApprovalPrompt(
+  coordinatorSessionId: string,
+  dispatchId: string,
+  askKey: string
+): WorkerApprovalPrompt | null {
+  const t = useMobileTranslation()
+  const read = useCallback(
+    () => getWorkerApprovalStream(coordinatorSessionId),
+    [coordinatorSessionId]
+  )
+  const approvals = useSyncExternalStore(subscribeWorkerApprovalStreams, read, read)
+  const heldIds = useHeldWorkerApprovalIds(askKey)
+  const entry = approvals?.open.find(
+    ({ approval }) => approval.worker.dispatchId === dispatchId && !heldIds.has(approval.approvalId)
+  )
+  if (!approvals || !entry) {
+    return null
+  }
+  const { summary } = entry.approval
+  const tool = approvalRecordTool(summary.tool, summary.title)
+  const summaryLine = summary.tool
+    ? t('chat.workerApproval.allowFor', 'Allow {{tool}} for {{worker}}?', {
+        tool,
+        worker: entry.worker.label
+      })
+    : t('chat.workerApproval.title', '{{worker}} · {{title}}', {
+        worker: entry.worker.label,
+        title: summary.title
+      })
+  const consent: InlineApprovalConsent = {
+    toolName: tool,
+    ...(summary.reason ? { decisionReason: summary.reason } : {}),
+    ...(summary.detail ? { detail: summary.detail } : {})
+  }
+  return { approvals, entry, summaryLine, consent }
 }
 
 export function WorkerApprovalAnswers({
   worker,
   coordinatorSessionId,
+  askKey,
+  prompt: providedPrompt,
+  summaryShownInRow = false,
   title,
   disabled,
   answer
-}: RowAnswers & { worker: BotChatTreeWorker; coordinatorSessionId: string }) {
+}: RowAnswers & {
+  worker: BotChatTreeWorker
+  coordinatorSessionId: string
+  askKey?: string
+  prompt?: WorkerApprovalPrompt | null
+  /** True when the enclosing row already renders `prompt.summaryLine` as its subtitle. */
+  summaryShownInRow?: boolean
+}) {
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const read = useCallback(() => streams.get(coordinatorSessionId), [coordinatorSessionId])
-  const approvals = useSyncExternalStore(subscribe, read, read)
-  const entry = approvals?.open.find(
-    ({ approval }) => approval.worker.dispatchId === worker.dispatchId
+  const livePrompt = useWorkerApprovalPrompt(
+    coordinatorSessionId,
+    worker.dispatchId ?? '',
+    askKey ?? `worker:${worker.key}@`
   )
-  if (!approvals || !entry) {
+  const prompt = providedPrompt !== undefined ? providedPrompt : livePrompt
+  if (!prompt) {
     return null
   }
+  const { approvals, entry, summaryLine, consent } = prompt
   const choices = entry.approval.allowedActions.map((decision) => {
     const label =
       decision === 'allow'
         ? t('chat.workerApproval.allow', 'Allow')
         : t('chat.workerApproval.deny', 'Deny')
     return {
+      key: `${entry.approval.approvalId}:${decision}`,
       label,
       quiet: decision !== 'allow',
-      onPress: () => answer(sent(t, label), () => approvals.answer(entry, decision))
+      onPress: () =>
+        answer(sent(t, label), () => approvals.answer(entry, decision), {
+          workerApproval: {
+            approvalId: entry.approval.approvalId,
+            coordinatorSessionId,
+            dispatchId: entry.approval.worker.dispatchId
+          }
+        })
     }
   })
-  return <NeedsYouChips choices={choices} title={title} disabled={disabled} />
+  return (
+    <View>
+      {!summaryShownInRow ? (
+        <Text testID="needs-you-worker-approval-summary" style={styles.summary}>
+          {summaryLine}
+        </Text>
+      ) : null}
+      <NeedsYouApprovalContext consent={consent} />
+      <NeedsYouChips choices={choices} title={title} disabled={disabled} />
+    </View>
+  )
 }
+
+const stylesSheet = themedStyleSheet((colors) => ({
+  summary: {
+    ...type.rowSubtitle,
+    color: colors.textSecondary,
+    paddingLeft: LIST_LEADING_INSET,
+    paddingRight: LIST_ROW_PADDING,
+    paddingBottom: spacing.xs
+  }
+}))

@@ -67,12 +67,18 @@ it('reads only the new settled row on a repeated query in a 100k-row chat', asyn
       return {
         kind: 'find-texts',
         epoch: 'e1',
-        texts: itemIds.map((itemId) => ({ itemId, revision: 1, text }))
+        consumed: itemIds.length,
+        texts: itemIds.map((itemId) =>
+          itemId === 'oversized'
+            ? { itemId, revision: 1, count: null }
+            : { itemId, revision: 1, text }
+        )
       }
     }
   }
   const text = `needle ${'x'.repeat(1000)}`
-  const find = (query: string) => findInStructuredAgentSession(reads, 'perf-100k', { query })
+  const find = (query: string, range?: { from: number; to: number }) =>
+    findInStructuredAgentSession(reads, 'perf-100k', { query, range })
 
   expect((await find('needle')).totalMatches).toBe(100_000)
   expect(textReads).toHaveLength(100_000)
@@ -81,4 +87,44 @@ it('reads only the new settled row on a repeated query in a 100k-row chat', asyn
   rows.push({ itemId: 'm100001', sequence: 100_001, sequenceIndex: 0, ordinal: 0, revision: 1 })
   expect((await find('needle')).totalMatches).toBe(100_001)
   expect(textReads).toEqual(['m100001'])
+
+  textReads.length = 0
+  rows.push({ itemId: 'oversized', sequence: 100_002, sequenceIndex: 0, ordinal: 0, revision: 1 })
+  await expect(find('needle')).rejects.toThrow('Could not search the entire chat history')
+  expect(textReads).toEqual(['oversized'])
+
+  textReads.length = 0
+  await expect(find('needle', { from: 100_000, to: 100_001 })).rejects.toThrow(
+    'Could not search the entire chat history'
+  )
+  expect(textReads).toHaveLength(0)
+
+  rows.push({ itemId: 'm100003', sequence: 100_003, sequenceIndex: 0, ordinal: 0, revision: 1 })
+  await expect(find('needle')).rejects.toThrow('Could not search the entire chat history')
+  expect(textReads).toEqual(['m100003'])
 })
+
+// The real Markdown parse of a 9 MiB message can exceed the default timeout on a shared runner.
+it('reuses a large row projection across concurrent and consecutive queries after canceling', async () => {
+  const current = (journal = findJournal())
+  current.say(1, 'assistant', `${'x'.repeat(9 * 2 ** 20)} needle other`)
+  const controller = new AbortController()
+  const readTexts = current.reads.findTexts
+  current.reads.findTexts = async (...args) => {
+    const page = await readTexts(...args)
+    setImmediate(() => controller.abort(new Error('Find closed')))
+    return page
+  }
+  const find = (query: string, signal?: AbortSignal) =>
+    findInStructuredAgentSession(current.reads, 'large-projection', { query }, signal)
+
+  const [canceled, concurrent] = await Promise.allSettled([
+    find('absent', controller.signal),
+    find('needle')
+  ])
+  expect(canceled).toMatchObject({ status: 'rejected', reason: new Error('Find closed') })
+  expect(concurrent).toMatchObject({ status: 'fulfilled', value: { totalMatches: 1 } })
+  expect((await find('other')).totalMatches).toBe(1)
+  expect(current.textReads).toEqual(['m1'])
+  expect(current.countReads).toEqual([])
+}, 30_000)

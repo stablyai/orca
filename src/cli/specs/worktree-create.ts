@@ -38,6 +38,7 @@ export const WORKTREE_CREATE_COMMAND_SPEC: CommandSpec = {
     'run-hooks',
     'activate'
   ],
+  booleanFlags: ['no-parent'],
   notes: [
     'Repeat --reference to attach full issue or review URLs, or Jira issue keys, before setup or agent startup. Use --reference-site to choose the Jira site for keys. Other providers require full URLs. Cannot combine with legacy link flags.',
     'This creates a new checkout. For a fresh agent in an existing worktree, use `orca agent launch` instead.',

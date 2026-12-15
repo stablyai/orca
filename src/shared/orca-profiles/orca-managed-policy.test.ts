@@ -57,10 +57,8 @@ describe('parseRawManagedPolicy', () => {
         source: 'linux-etc'
       }
     })
-    expect(evaluateManagedAuthGate(parsed, { state: 'local' })).toMatchObject({
-      managed: true,
-      blocked: false
-    })
+    // Telemetry-only policies must not raise an auth gate (no sign-in copy, no gating).
+    expect(evaluateManagedAuthGate(parsed, { state: 'local' })).toBeUndefined()
   })
 
   it('fails closed on contradictory or malformed policies', () => {
@@ -75,6 +73,57 @@ describe('parseRawManagedPolicy', () => {
       parseRawManagedPolicy({ requireSignIn: true, offlineGraceHours: 0 }, 'macos-mdm').status
     ).toBe('invalid')
     expect(parseRawManagedPolicy('not-an-object', 'linux-etc').status).toBe('invalid')
+  })
+
+  it('codes policy-value errors and keeps their English for RPC refusals', () => {
+    const state = parseRawManagedPolicy({ requireSignIn: true, offlineGraceHours: 0 }, 'macos-mdm')
+    expect(state).toEqual({
+      status: 'invalid',
+      source: 'macos-mdm',
+      error: 'offlineGraceHours must be an integer between 1 and 720.',
+      errorCode: 'invalid-offline-grace-hours'
+    })
+    expect(evaluateManagedAuthGate(state, { state: 'connected' })).toMatchObject({
+      error: 'offlineGraceHours must be an integer between 1 and 720.',
+      errorCode: 'invalid-offline-grace-hours'
+    })
+  })
+
+  it('ignores unknown keys including removed update keys without error', () => {
+    expect(
+      parseRawManagedPolicy(
+        {
+          disableUpdates: true,
+          updateChannel: 'stable',
+          minimumVersion: '1.4.260',
+          updateDelayDays: 14,
+          unknownFutureKey: null
+        },
+        'linux-etc'
+      )
+    ).toEqual({ status: 'none' })
+
+    expect(
+      parseRawManagedPolicy(
+        {
+          requireSignIn: true,
+          allowedOrgIds: ['org_acme'],
+          disableUpdates: 'invalid',
+          updateChannel: null,
+          minimumVersion: 'not-a-version',
+          updateDelayDays: 999
+        },
+        'macos-mdm'
+      )
+    ).toEqual({
+      status: 'active',
+      policy: {
+        requireSignIn: true,
+        allowedOrgIds: ['org_acme'],
+        offlineGraceHours: DEFAULT_MANAGED_OFFLINE_GRACE_HOURS,
+        source: 'macos-mdm'
+      }
+    })
   })
 })
 

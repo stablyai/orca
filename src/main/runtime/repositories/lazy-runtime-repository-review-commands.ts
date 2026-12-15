@@ -11,6 +11,7 @@ export type HostedReviewCommandName =
   | 'getRepoSlug'
   | 'getRepoUpstream'
   | 'getRepoPRForBranch'
+  | 'detectHostedReviewProvider'
   | 'getHostedReviewForBranch'
   | 'getHostedReviewCreationEligibility'
   | 'createHostedReview'
@@ -69,6 +70,10 @@ export class LazyRuntimeHostedReviewCommands implements RuntimeHostedReviewSurfa
 
   getRepoPRForBranch: RuntimeHostedReviewSurface['getRepoPRForBranch'] = async (...args) =>
     (await this.load()).getRepoPRForBranch(...args)
+
+  detectHostedReviewProvider: RuntimeHostedReviewSurface['detectHostedReviewProvider'] = async (
+    ...args
+  ) => (await this.load()).detectHostedReviewProvider(...args)
 
   getHostedReviewForBranch: RuntimeHostedReviewSurface['getHostedReviewForBranch'] = async (
     ...args

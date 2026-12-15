@@ -73,6 +73,7 @@ function heldPageHost(): { host: RuntimeBrowserCommandHost; openReadiness: () =>
     serveBrowserTabs: {
       start: () => started,
       hasStartable: () => true,
+      isStarting: () => false,
       savedWorktreeOf: () => undefined,
       opened: () => {}
     }

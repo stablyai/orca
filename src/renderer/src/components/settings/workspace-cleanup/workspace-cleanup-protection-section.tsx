@@ -10,11 +10,15 @@ import { getWorkspaceCleanupSettingsSearchParts } from './workspace-cleanup-sett
 export function WorkspaceCleanupProtectionSection({
   rules,
   disabled,
+  bodyClassName,
+  forceVisible,
   supportsHiddenExternal,
   onChangeRules
 }: {
   rules: WorkspaceCleanupRules
   disabled: boolean
+  bodyClassName?: string
+  forceVisible?: boolean
   supportsHiddenExternal: boolean
   onChangeRules: (
     change: (rules: WorkspaceCleanupRules) => WorkspaceCleanupRules,
@@ -26,16 +30,19 @@ export function WorkspaceCleanupProtectionSection({
   const keepIgnoredFiles = rules.keepWhen === 'any-local-files'
   const includeHidden = rules.includeHiddenExternalWorktrees === true
   return (
-    <SettingsGroup title={t('components.settings.workspaceCleanup.protection.title', 'Protection')}>
+    <SettingsGroup
+      title={t('components.settings.workspaceCleanup.protection.title', 'Protection')}
+      bodyClassName={bodyClassName}
+    >
       <SettingsRow
         label={t('components.settings.workspaceCleanup.protection.alwaysKeptLabel', 'Always kept')}
         description={t(
           'components.settings.workspaceCleanup.protection.alwaysKeptList',
-          'Pinned workspaces, running agents or terminals, unsaved editor changes, uncommitted changes, unpushed commits.'
+          'Pinned workspaces, running agents or terminals, unsaved editor changes, uncommitted changes, and unpushed commits (bot workspaces on a named branch keep their branch).'
         )}
         control={null}
       />
-      <SearchableSetting {...search.keepIgnoredFiles}>
+      <SearchableSetting {...search.keepIgnoredFiles} forceVisible={forceVisible}>
         <SettingsSwitchRow
           label={search.keepIgnoredFiles.title}
           description={search.keepIgnoredFiles.description}

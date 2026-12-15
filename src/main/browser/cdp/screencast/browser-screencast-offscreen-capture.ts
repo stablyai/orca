@@ -83,59 +83,75 @@ export function registerOffscreenNativeCapture(
   }
 }
 
-/** Waits for an active offscreen capture on `webContents` up to its page-wide settle deadline from submit. */
+/** Waits for an active offscreen capture up to its settle deadline; returns false if `deadlineAt` expires first. */
 export async function waitForOffscreenCaptureBeforeViewportChange(
-  webContents: WebContents
-): Promise<void> {
+  webContents: WebContents,
+  deadlineAt?: number
+): Promise<boolean> {
   if (webContents.isDestroyed() || webContents.isOffscreen?.() !== true) {
-    return
+    return true
   }
   const entry = activeOffscreenCaptures.get(webContents)
   if (entry) {
     if (entry.isSettled()) {
-      return
+      return true
     }
-    const remainingMs = entry.deadlineAt - Date.now()
-    if (remainingMs <= 0) {
-      return
+    const now = Date.now()
+    const settleRemainingMs = entry.deadlineAt - now
+    if (settleRemainingMs <= 0) {
+      return true
     }
-    await new Promise<void>((resolve) => {
+    const budgetTruncated = deadlineAt !== undefined && deadlineAt < entry.deadlineAt
+    const waitMs = budgetTruncated ? deadlineAt - now : settleRemainingMs
+    if (waitMs <= 0) {
+      return false
+    }
+    return await new Promise<boolean>((resolve) => {
       let done = false
-      const finish = (): void => {
+      const finish = (ready: boolean): void => {
         if (done) {
           return
         }
         done = true
         clearTimeout(timer)
-        resolve()
+        resolve(ready)
       }
-      const timer = setTimeout(finish, remainingMs)
-      void entry.settled.then(finish, finish)
+      const timer = setTimeout(() => finish(!budgetTruncated), waitMs)
+      void entry.settled.then(
+        () => finish(true),
+        () => finish(true)
+      )
     })
-    return
   }
   if (!isNativeCaptureBusy(webContents)) {
-    return
+    return true
   }
-  const foreignRemainingMs =
-    observeForeignLaneStart(webContents) + OFFSCREEN_CAPTURE_SETTLE_DEADLINE_MS - Date.now()
-  if (foreignRemainingMs <= 0) {
-    return
+  const now = Date.now()
+  const foreignDeadlineAt =
+    observeForeignLaneStart(webContents) + OFFSCREEN_CAPTURE_SETTLE_DEADLINE_MS
+  const settleRemainingMs = foreignDeadlineAt - now
+  if (settleRemainingMs <= 0) {
+    return true
   }
-  await new Promise<void>((resolve) => {
+  const budgetTruncated = deadlineAt !== undefined && deadlineAt < foreignDeadlineAt
+  const waitMs = budgetTruncated ? deadlineAt - now : settleRemainingMs
+  if (waitMs <= 0) {
+    return false
+  }
+  return await new Promise<boolean>((resolve) => {
     let done = false
     let cancelWait: () => void = () => {}
-    const finish = (): void => {
+    const finish = (ready: boolean): void => {
       if (done) {
         return
       }
       done = true
       clearTimeout(timer)
       cancelWait()
-      resolve()
+      resolve(ready)
     }
-    const timer = setTimeout(finish, foreignRemainingMs)
-    const cancel = whenNativeCaptureLaneFree(webContents, finish)
+    const timer = setTimeout(() => finish(!budgetTruncated), waitMs)
+    const cancel = whenNativeCaptureLaneFree(webContents, () => finish(true))
     if (done) {
       cancel()
     } else {

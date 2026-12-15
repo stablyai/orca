@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { PickedMobileImage } from '../../platform/media-picking/media-picker-contract'
 import type { RpcResponse, RpcSuccess } from '../../transport/rpc/rpc-wire-types'
-import { attachMobileImageToTerminal } from './mobile-image-attachment'
+import {
+  attachMobileImageToTerminal,
+  PartialMobileImageAttachmentError
+} from './mobile-image-attachment'
 import type { MobileClipboardImageRpcSender } from './mobile-clipboard-image-operations'
 
 const ok = (id: string, result: unknown): RpcSuccess => ({ id, ok: true, result })
@@ -126,8 +129,9 @@ describe('attachMobileImageToTerminal', () => {
       throw new Error('Clipboard image is too large')
     }
 
-    await expect(
-      attachMobileImageToTerminal('library', {
+    let thrown: unknown = null
+    try {
+      await attachMobileImageToTerminal('library', {
         client,
         agent: 'claude',
         terminal: 'term-partial',
@@ -135,9 +139,47 @@ describe('attachMobileImageToTerminal', () => {
         getConnectionId: async () => null,
         pickImages: () => failingSecond()
       })
-    ).rejects.toThrow('Clipboard image is too large')
+    } catch (error) {
+      thrown = error
+    }
 
+    expect(thrown).toBeInstanceOf(PartialMobileImageAttachmentError)
+    if (thrown instanceof PartialMobileImageAttachmentError) {
+      expect(thrown.attachedCount).toBe(1)
+      expect(thrown.message).toBe('Clipboard image is too large')
+    }
     expect(sentTerminalTexts(client.calls)).toEqual(['\x1b[200~/tmp/kept.png\x1b[201~ '])
+  })
+
+  it('reports pasted count when a later terminal write is rejected after pasting earlier images', async () => {
+    const client = scriptedClient([
+      noChunkedUpload,
+      ok('save-1', '/tmp/first.png'),
+      noChunkedUpload,
+      ok('save-2', '/tmp/second.png'),
+      ok('send-1', { send: { accepted: true } }),
+      ok('send-2', { send: { accepted: false } })
+    ])
+
+    let thrown: unknown = null
+    try {
+      await attachMobileImageToTerminal('library', {
+        client,
+        agent: 'claude',
+        terminal: 'term-partial-write',
+        deviceToken: null,
+        getConnectionId: async () => null,
+        pickImages: () => [{ base64: 'AAAA' }, { base64: 'BBBB' }]
+      })
+    } catch (error) {
+      thrown = error
+    }
+
+    expect(thrown).toBeInstanceOf(PartialMobileImageAttachmentError)
+    if (thrown instanceof PartialMobileImageAttachmentError) {
+      expect(thrown.attachedCount).toBe(1)
+      expect(thrown.message).toBe('Terminal input was not accepted')
+    }
   })
 
   it('surfaces a partial upload failure even if beforeTerminalSend declines the paste', async () => {
