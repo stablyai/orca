@@ -43,7 +43,7 @@ export function AntigravityChatAuthMethodRow({
         owner={owner}
         auth={auth}
         method={auth.editing}
-        onSaved={onSaved}
+        onSaved={(applied) => (applied ? onSaved() : setError(null))}
       />
     )
   }

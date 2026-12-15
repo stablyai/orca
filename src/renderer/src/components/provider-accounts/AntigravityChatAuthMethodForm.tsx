@@ -25,7 +25,8 @@ export function AntigravityChatAuthMethodForm({
   owner: RuntimeClientTarget
   auth: AntigravityChatAuth
   method: Exclude<AntigravityChatAuthMethod, 'oauth-personal'>
-  onSaved: () => void
+  /** `applied`: the method was saved, not only its key. */
+  onSaved: (applied: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const id = useId()
@@ -57,21 +58,20 @@ export function AntigravityChatAuthMethodForm({
   } catch {
     complete = false
   }
+  const close = (applied: boolean): void => {
+    onSaved(applied)
+    auth.edit(null)
+  }
   const submit = (): void => {
     setError(null)
     auth.save(draft).then(
-      (current) => {
-        if (current && mounted.current) {
-          onSaved()
-          auth.edit(null)
-        }
-      },
+      (current) => current && mounted.current && close(true),
       (cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause))
     )
   }
   const apiKey = method === 'gemini-api-key'
   // Saving the key already moves chats on an active key method to it; only a switch applies.
-  const keySaved = (): void => (saved ? auth.edit(null) : submit())
+  const keySaved = (): void => (saved ? close(false) : submit())
   // A pasted key saves with its own button; Save here only adopts a key the host already has.
   const showSave = apiKey
     ? keyStatus !== null &&

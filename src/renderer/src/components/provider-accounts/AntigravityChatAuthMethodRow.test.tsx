@@ -17,7 +17,7 @@ import {
 } from '@/runtime/provider-accounts/sign-in/runtime-antigravity-accounts-client'
 
 vi.mock('@/runtime/provider-accounts/sign-in/runtime-antigravity-accounts-client', () => ({
-  callAntigravityChatApiKey: vi.fn(() => new Promise(() => {})),
+  callAntigravityChatApiKey: vi.fn(async () => ({ saved: true, inEnvironment: false })),
   callAntigravityChatAuthConfig: vi.fn()
 }))
 vi.mock('@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability', () => ({
@@ -83,7 +83,11 @@ it('shows a key method as a row with no Switch or Active tag, and switches back 
   open('More actions for Gemini API key')
   await act(async () => fireEvent.click(screen.getByText('Use Google account instead')))
   expect(screen.getByText('Switch failed')).toBeTruthy()
-  onSaved.show({ ...chat, config: { method: 'agent-platform' } })
+  // Replacing the active key clears it too, though the saved method doesn't change.
+  onSaved.show({ ...chat, editing: 'gemini-api-key' })
+  fireEvent.change(screen.getByLabelText('Gemini API key'), { target: { value: 'k' } })
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save' })))
+  onSaved.show(chat)
   expect(screen.queryByText('Switch failed')).toBeNull()
 })
 
@@ -103,7 +107,6 @@ it('offers Edit settings for a project method, a Retry after a failed read, noth
 })
 
 it('replacing an active key stores only the key: no method apply and no account re-read', async () => {
-  vi.mocked(callAntigravityChatApiKey).mockResolvedValue({ saved: true, inEnvironment: false })
   const chat = auth({ method: 'gemini-api-key' }, { editing: 'gemini-api-key' })
   const onSaved = renderRow(chat)
   fireEvent.change(screen.getByLabelText('Gemini API key'), { target: { value: 'new-key' } })
