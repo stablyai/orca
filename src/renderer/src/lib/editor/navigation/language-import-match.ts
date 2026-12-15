@@ -66,10 +66,16 @@ export async function findLanguageImportMatch(
     )
   }
   if (family === 'python') {
-    const roots = discoverPythonRoots
-      ? await discoverPythonImportRoots(worktreePath, { readFile, listDir }, cacheScopeKey)
-      : []
-    return findPythonAbsoluteSymbolImport(importText, symbolName, roots)
+    const match = findPythonAbsoluteSymbolImport(importText, symbolName)
+    if (!match || !discoverPythonRoots) {
+      return match
+    }
+    const roots = await discoverPythonImportRoots(
+      worktreePath,
+      { readFile, listDir },
+      cacheScopeKey
+    )
+    return roots.length > 0 ? findPythonAbsoluteSymbolImport(importText, symbolName, roots) : match
   }
   if (family === 'java') {
     return findJavaLocalSymbolImport(sourceText, relativePath, symbolName)

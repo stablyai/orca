@@ -26,13 +26,43 @@ export function clearPythonImportRootsCache(): void {
   rootsInFlight.clear()
 }
 
+function stripTomlComments(text: string): string {
+  let out = ''
+  let quote: '"' | "'" | null = null
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!
+    if (quote) {
+      out += ch
+      if (ch === quote && text[i - 1] !== '\\') {
+        quote = null
+      }
+      continue
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch
+      out += ch
+      continue
+    }
+    if (ch === '#') {
+      while (i < text.length && text[i] !== '\n') {
+        i++
+      }
+      out += '\n'
+      continue
+    }
+    out += ch
+  }
+  return out
+}
+
 /** `[tool.uv.workspace] members = [...]` of a pyproject.toml, as written (globs included). */
 export function parsePyprojectWorkspaceMembers(toml: string): string[] {
-  const header = /^[ \t]*\[tool\.uv\.workspace\][ \t]*(?:#.*)?$/m.exec(toml)
+  const cleaned = stripTomlComments(toml)
+  const header = /^[ \t]*\[tool\.uv\.workspace\][ \t]*$/m.exec(cleaned)
   if (!header) {
     return []
   }
-  const after = toml.slice(header.index + header[0].length)
+  const after = cleaned.slice(header.index + header[0].length)
   const nextSection = /\n[ \t]*\[/.exec(after)
   const section = nextSection ? after.slice(0, nextSection.index) : after
   const members = /\bmembers\s*=\s*\[([\s\S]*?)\]/.exec(section)
@@ -149,7 +179,8 @@ async function addPthRoots(
         } else if (/^\/|^[A-Za-z]:\//.test(slashed)) {
           continue // an editable install of this checkout: any other absolute path is outside the worktree
         } else {
-          add(slashed)
+          // Relative entries are relative to the directory holding the .pth file (site-packages), as Python reads them.
+          add(`${dir}/${slashed}`)
         }
       }
     }

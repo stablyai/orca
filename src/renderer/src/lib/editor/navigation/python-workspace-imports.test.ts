@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { findLanguageImportMatch } from './language-import-match'
 import { listDirOf } from './navigation-host.test-fixture'
 import {
   clearPythonImportRootsCache,
@@ -133,6 +134,41 @@ describe('Python import roots in monorepo workspaces', () => {
     expect(targets.map((t) => `${t.relativePath}:${t.line}`)).toEqual([
       'services/billing/src/billing/app/users.py:1'
     ])
+  })
+
+  it('resolves a relative .pth entry from the site-packages directory, as Python does', async () => {
+    const files: Record<string, string> = {
+      '/repo/.venv/lib/python3.12/site-packages/editable.pth': '../../../../libs/acme-auth\n',
+      '/repo/libs/acme-auth/acme/auth/models.py': 'class Model:\n    pass\n'
+    }
+    const targets = await definitionAt(
+      files,
+      'app/main.py',
+      'from acme.auth import models\nmodels.Model()\n',
+      'models',
+      1
+    )
+    expect(targets.map((t) => `${t.relativePath}:${t.line}`)).toEqual([
+      'libs/acme-auth/acme/auth/models.py:1'
+    ])
+  })
+
+  it('does not read workspace metadata when no absolute import binds the symbol', async () => {
+    const readFile = vi.fn(async () => ({ content: 'unused' }))
+    const result = await findLanguageImportMatch(
+      'python',
+      '/repo',
+      'src/app.py',
+      'x = 1\n',
+      'x = 1\n',
+      'nope',
+      readFile,
+      'scope',
+      async () => [],
+      true
+    )
+    expect(result).toBeNull()
+    expect(readFile).not.toHaveBeenCalled()
   })
 
   it('supports flat workspace members without a src directory', async () => {
