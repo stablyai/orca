@@ -250,13 +250,8 @@ export function usePRFileSectionLoader(args: {
   const setAllSectionsCollapsed = useCallback(
     (collapsed: boolean) => {
       setSections((prev) => prev.map((section) => ({ ...section, collapsed })))
-      if (!collapsed) {
-        window.requestAnimationFrame(() => {
-          sectionsRef.current.forEach((_, index) => loadSection(index))
-        })
-      }
     },
-    [loadSection, sectionsRef, setSections]
+    [setSections]
   )
 
   return { loadSection, retrySection, toggleSection, setAllSectionsCollapsed }

@@ -30,7 +30,8 @@ export function getPRFilesCombinedDiffSignature({
       status: file.status,
       additions: file.additions,
       deletions: file.deletions,
-      isBinary: file.isBinary
+      isBinary: file.isBinary,
+      patchOmitted: file.patchOmitted
     }))
   })
 }

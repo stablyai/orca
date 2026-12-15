@@ -20,7 +20,6 @@ import { resolveGitHubRepoExecution } from '../../repositories/github-api-reposi
 import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
 import { isMaxBufferOverflowError } from '../../../git/command-runner/process-capture/max-buffer-overflow'
 import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../../api/rate-limit'
-import { assertRateLimitBudget } from '../../client/lookup/pr-lookup-rate-limit'
 
 const GITHUB_RAW_CONTENT_MAX_BUFFER_BYTES = 8 * 1024 * 1024
 const IMMUTABLE_SHA_RE = /^[0-9a-f]{40}$/i
@@ -29,6 +28,15 @@ type PRFileRefContent = { content: string; isBinary: boolean; tooLarge?: boolean
 
 const prFileContentInFlight = new InFlightPromiseDedupe<PRFileRefContent>(60_000)
 const mergeBaseByCommits = new BoundedMap<string, Promise<string>>({ maxEntries: 128 })
+
+async function withFileReadSlot<T>(read: () => Promise<T>): Promise<T> {
+  await acquire()
+  try {
+    return await read()
+  } finally {
+    release()
+  }
+}
 
 function encodeGitHubContentPath(path: string): string {
   return path.split('/').map(encodeURIComponent).join('/')
@@ -47,36 +55,37 @@ async function fetchContentAtRef(args: {
     ...githubHostExecOptions(args.ownerRepo),
     maxBuffer: GITHUB_RAW_CONTENT_MAX_BUFFER_BYTES
   }
-  const load = async (): Promise<PRFileRefContent> => {
-    const guard = repositoryRateLimitGuard(args.ownerRepo, 'core', ghOptions)
-    if (guard.blocked) {
-      throw createGhRateLimitBlockedError('core', guard.resetAt * 1000)
-    }
-    try {
-      noteRepositoryRateLimitSpend(args.ownerRepo, 'core', 1, ghOptions)
-      const { stdout } = await ghExecFileAsync(
-        [
-          'api',
-          '--cache',
-          '300s',
-          '-H',
-          'Accept: application/vnd.github.raw',
-          `repos/${args.ownerRepo.owner}/${args.ownerRepo.repo}/contents/${encodeGitHubContentPath(args.path)}?ref=${encodeURIComponent(args.ref)}`
-        ],
-        ghOptions
-      )
-      const sample = stdout.slice(0, 2048)
-      return sample.includes('\u0000')
-        ? { content: '', isBinary: true }
-        : { content: stdout, isBinary: false }
-    } catch (error) {
-      if (isMaxBufferOverflowError(error)) {
-        return { content: '', isBinary: false, tooLarge: true }
+  const load = (): Promise<PRFileRefContent> =>
+    withFileReadSlot(async (): Promise<PRFileRefContent> => {
+      const guard = repositoryRateLimitGuard(args.ownerRepo, 'core', ghOptions)
+      if (guard.blocked) {
+        throw createGhRateLimitBlockedError('core', guard.resetAt * 1000)
       }
-      // Empty text here would show the whole file as added or deleted.
-      throw error
-    }
-  }
+      try {
+        noteRepositoryRateLimitSpend(args.ownerRepo, 'core', 1, ghOptions)
+        const { stdout } = await ghExecFileAsync(
+          [
+            'api',
+            '--cache',
+            '300s',
+            '-H',
+            'Accept: application/vnd.github.raw',
+            `repos/${args.ownerRepo.owner}/${args.ownerRepo.repo}/contents/${encodeGitHubContentPath(args.path)}?ref=${encodeURIComponent(args.ref)}`
+          ],
+          ghOptions
+        )
+        const sample = stdout.slice(0, 2048)
+        return sample.includes('\u0000')
+          ? { content: '', isBinary: true }
+          : { content: stdout, isBinary: false }
+      } catch (error) {
+        if (isMaxBufferOverflowError(error)) {
+          return { content: '', isBinary: false, tooLarge: true }
+        }
+        // Empty text here would show the whole file as added or deleted.
+        throw error
+      }
+    })
   // An unbound CLI can switch accounts without changing the execution environment.
   if (!ghOptions.ghAccount || !IMMUTABLE_SHA_RE.test(args.ref)) {
     return load()
@@ -104,13 +113,36 @@ type PRCommitRange = {
   headSha: string
 }
 
+function mergeBaseKey(
+  { host, owner, repo }: GitHubApiRepository,
+  baseSha: string,
+  headSha: string
+): string {
+  return JSON.stringify([host, owner, repo, baseSha, headSha])
+}
+
+export function rememberPRMergeBase(
+  repository: GitHubApiRepository,
+  baseSha: string,
+  headSha: string,
+  mergeBase: string
+): void {
+  const key = mergeBaseKey(repository, baseSha, headSha)
+  if (!mergeBaseByCommits.has(key)) {
+    mergeBaseByCommits.set(key, Promise.resolve(mergeBase))
+  }
+}
+
 async function fetchMergeBase(args: PRCommitRange): Promise<string> {
   const { ownerRepo } = args
   const ghOptions = {
     ...ghRepoExecOptions(githubRepoContext(args.repoPath, args.connectionId, args.localGitOptions)),
     ...githubHostExecOptions(ownerRepo)
   }
-  await assertRateLimitBudget('core', ownerRepo, ghOptions)
+  const guard = repositoryRateLimitGuard(ownerRepo, 'core', ghOptions)
+  if (guard.blocked) {
+    throw createGhRateLimitBlockedError('core', guard.resetAt * 1000)
+  }
   noteRepositoryRateLimitSpend(ownerRepo, 'core', 1, ghOptions)
   const { stdout } = await ghExecFileAsync(
     [
@@ -131,13 +163,12 @@ async function fetchMergeBase(args: PRCommitRange): Promise<string> {
 
 /** The PR's `baseSha` is the base branch tip; diffing from it shows newer base commits as reverted. */
 function resolveMergeBase(args: PRCommitRange): Promise<string> {
-  const { host, owner, repo } = args.ownerRepo
-  const key = JSON.stringify([host, owner, repo, args.baseSha, args.headSha])
+  const key = mergeBaseKey(args.ownerRepo, args.baseSha, args.headSha)
   const known = mergeBaseByCommits.get(key)
   if (known) {
     return known
   }
-  const request = fetchMergeBase(args).catch((error) => {
+  const request = withFileReadSlot(() => fetchMergeBase(args)).catch((error) => {
     mergeBaseByCommits.delete(key)
     throw error
   })
@@ -177,54 +208,39 @@ export async function getPRFileContents(args: {
         }
       }
 
-      await acquire()
-      try {
-        const needsOriginal = args.status !== 'added'
-        const needsModified = args.status !== 'removed'
-        const originalPath = args.oldPath ?? args.path
-        const reads = [
-          needsOriginal
-            ? resolveMergeBase({ ...args, ownerRepo }).then((ref) =>
-                fetchContentAtRef({
-                  repoPath: args.repoPath,
-                  connectionId: args.connectionId,
-                  localGitOptions: args.localGitOptions,
-                  ownerRepo,
-                  path: originalPath,
-                  ref
-                })
-              )
-            : Promise.resolve<{ content: string; isBinary: boolean; tooLarge?: boolean }>({
-                content: '',
-                isBinary: false
-              }),
-          needsModified
-            ? fetchContentAtRef({
-                repoPath: args.repoPath,
-                connectionId: args.connectionId,
-                localGitOptions: args.localGitOptions,
-                ownerRepo,
-                path: args.path,
-                ref: args.headSha
-              })
-            : Promise.resolve<{ content: string; isBinary: boolean; tooLarge?: boolean }>({
-                content: '',
-                isBinary: false
-              })
-        ] as const
-        // A failed side must not free this slot while the other read still runs.
-        await Promise.allSettled(reads)
-        const [original, modified] = await Promise.all(reads)
-        return {
-          original: original.content,
-          modified: modified.content,
-          originalIsBinary: original.isBinary,
-          modifiedIsBinary: modified.isBinary,
-          originalTooLarge: original.tooLarge,
-          modifiedTooLarge: modified.tooLarge
+      const read = async (
+        path: string,
+        ref: string | Promise<string> | null
+      ): Promise<PRFileRefContent> => {
+        if (ref === null) {
+          return { content: '', isBinary: false }
         }
-      } finally {
-        release()
+        return fetchContentAtRef({
+          repoPath: args.repoPath,
+          connectionId: args.connectionId,
+          localGitOptions: args.localGitOptions,
+          ownerRepo,
+          path,
+          ref: await ref
+        })
+      }
+      const reads = [
+        read(
+          args.oldPath ?? args.path,
+          args.status === 'added' ? null : resolveMergeBase({ ...args, ownerRepo })
+        ),
+        read(args.path, args.status === 'removed' ? null : args.headSha)
+      ] as const
+      // Don't let retries race a still-running side.
+      await Promise.allSettled(reads)
+      const [original, modified] = await Promise.all(reads)
+      return {
+        original: original.content,
+        modified: modified.content,
+        originalIsBinary: original.isBinary,
+        modifiedIsBinary: modified.isBinary,
+        originalTooLarge: original.tooLarge,
+        modifiedTooLarge: modified.tooLarge
       }
     }
   )

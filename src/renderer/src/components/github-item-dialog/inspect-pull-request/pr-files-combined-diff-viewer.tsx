@@ -97,6 +97,7 @@ function PRFilesCombinedDiffSections({
   const [entries] = useState<GitBranchChangeEntry[]>(() =>
     getCombinedDiffBranchEntriesInTreeOrder('commit', files.map(gitHubPRFileToBranchEntry))
   )
+  const { fileByPath, viewedSectionKeys } = useMemo(() => indexPRFiles(files), [files])
   const [sections, setSections] = useState<DiffSection[]>(() =>
     entries.map((entry) => ({
       key: getPRFileSectionKey(entry.path),
@@ -107,7 +108,7 @@ function PRFilesCombinedDiffSections({
       removed: entry.removed,
       originalContent: '',
       modifiedContent: '',
-      collapsed: false,
+      collapsed: fileByPath.get(entry.path)?.patchOmitted ?? false,
       loading: true,
       error: undefined,
       dirty: false,
@@ -115,7 +116,6 @@ function PRFilesCombinedDiffSections({
       largeDiffRenderLimit: null
     }))
   )
-  const { fileByPath, viewedSectionKeys } = useMemo(() => indexPRFiles(files), [files])
   // Why: an inline arrow here re-keys every mounted row's comment decorator on every render.
   const getCommentableLineNumbers = useCallback(
     (section: DiffSection): readonly number[] | undefined =>
@@ -187,17 +187,9 @@ function PRFilesCombinedDiffSections({
     [loadSection]
   )
 
-  const setAllSectionsCollapsed = useCallback(
-    (collapsed: boolean) => {
-      setAllPRFilesCombinedDiffSectionsCollapsed({
-        collapsed,
-        setSections,
-        sectionsRef,
-        loadSection
-      })
-    },
-    [loadSection]
-  )
+  const setAllSectionsCollapsed = useCallback((collapsed: boolean) => {
+    setAllPRFilesCombinedDiffSectionsCollapsed({ collapsed, setSections })
+  }, [])
 
   const allSectionsCollapsed = sections.length > 0 && sections.every((section) => section.collapsed)
   const sectionIndexByKey = useCombinedDiffSectionIndexMap({ entrySignature: signature, sections })

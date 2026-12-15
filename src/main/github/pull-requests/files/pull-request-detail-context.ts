@@ -17,12 +17,17 @@ import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../.
 import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../../api/rate-limit'
 import { getWorkItemParticipants } from '../../work-items/work-item-participants'
 import { githubBodyImageCandidates } from '../../attachments/body-image-urls'
+import { rememberPRMergeBase } from './pull-request-file-contents'
 import type { PRDetailMetadata } from './pull-request-file-data'
 
 function detailContextQuery(includeContext: boolean): string {
   const context = includeContext
     ? `pullRequest(number: $number) {
-      body headRefOid baseRefOid
+      body headRefOid baseRefOid state
+      commits(first: 16) {
+        totalCount
+        nodes { commit { oid parents(first: 1) { totalCount nodes { oid } } } }
+      }
       participants(first: 100) {
         nodes { login avatarUrl(size: 48) ... on User { name } }
       }
@@ -73,6 +78,41 @@ const metadataSchema = lazyZodSchema(() =>
     baseRefOid: z.string().min(1)
   })
 )
+const linearHistorySchema = lazyZodSchema(() => {
+  const oid = z.string().regex(/^[0-9a-f]{40}$/i)
+  return z.object({
+    totalCount: z.number(),
+    nodes: z.array(
+      z.object({
+        commit: z.object({
+          oid,
+          parents: z.object({ totalCount: z.literal(1), nodes: z.tuple([z.object({ oid })]) })
+        })
+      })
+    )
+  })
+})
+
+// Only a complete, single-parent chain back from the head proves where the branch diverged.
+function linearMergeBase(commits: unknown, headSha: string): string | undefined {
+  const history = linearHistorySchema.safeParse(commits)
+  if (
+    !history.success ||
+    history.data.totalCount !== history.data.nodes.length ||
+    !history.data.totalCount
+  ) {
+    return undefined
+  }
+  let current = headSha
+  for (const { commit } of history.data.nodes.toReversed()) {
+    if (commit.oid !== current) {
+      return undefined
+    }
+    current = commit.parents.nodes[0].oid
+  }
+  return current
+}
+
 const filesSchema = lazyZodSchema(() =>
   z.object({
     id: z.string(),
@@ -176,6 +216,17 @@ async function readPRDetailContext(
           )
         }
         const metadata = metadataSchema.safeParse(pr)
+        if (
+          metadata.success &&
+          pr?.state === 'OPEN' &&
+          !sourceFailed(envelope, 'pullRequest', 'headRefOid', 'baseRefOid', 'state', 'commits')
+        ) {
+          const { baseRefOid, headRefOid } = metadata.data
+          const mergeBase = linearMergeBase(pr.commits, headRefOid)
+          if (mergeBase) {
+            rememberPRMergeBase(repository, baseRefOid, headRefOid, mergeBase)
+          }
+        }
         // Attachment URLs still need the rendered body from the REST read.
         if (
           metadata.success &&

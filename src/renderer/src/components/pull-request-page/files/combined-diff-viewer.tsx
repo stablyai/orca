@@ -71,7 +71,8 @@ export function PRFilesCombinedDiffViewer({
           status: file.status,
           additions: file.additions,
           deletions: file.deletions,
-          isBinary: file.isBinary
+          isBinary: file.isBinary,
+          patchOmitted: file.patchOmitted
         }))
       ),
     [files]
@@ -137,9 +138,9 @@ export function PRFilesCombinedDiffViewer({
   })
 
   // Why: viewed state seeds the fold once per entry set; later toggles fold their own section.
-  const isFileViewedAtLoad = useEffectEvent((path: string): boolean => {
+  const isFileCollapsedAtLoad = useEffectEvent((path: string): boolean => {
     const file = fileByPath.get(path)
-    return file ? isPRFileViewed(file) : false
+    return file ? file.patchOmitted || isPRFileViewed(file) : false
   })
 
   useEffect(() => {
@@ -176,7 +177,7 @@ export function PRFilesCombinedDiffViewer({
         removed: entry.removed,
         originalContent: '',
         modifiedContent: '',
-        collapsed: isFileViewedAtLoad(entry.path),
+        collapsed: isFileCollapsedAtLoad(entry.path),
         loading: true,
         error: undefined,
         dirty: false,
