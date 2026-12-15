@@ -94,6 +94,10 @@ export function markdownToHtml(
   insideListItem = false
 ): string {
   let lines = markdown.replace(/\r\n?/g, '\n').split('\n')
+  // The note's final newline ends its last line; a list item's trailing blank line is content, as in CommonMark.
+  if (!insideListItem && lines.length > 1 && lines.at(-1) === '') {
+    lines.pop()
+  }
   let html: string[] = []
   let quoteEntries: QuoteEntry[] | null = null
   let index = 0
@@ -154,10 +158,12 @@ export function markdownToHtml(
       if (index < lines.length) {
         index += 1
       }
+      // A final newline draws no line, so code ending in a blank line gets one more; saving drops it.
+      const text = code.at(-1) === '' ? `${code.join('\n')}\n` : code.join('\n')
       pushBlock(
         blockStart,
         index,
-        `<pre data-language="${escapeLiteralHtml(fence.language)}"><code>${escapeLiteralHtml(code.join('\n'))}</code></pre>`
+        `<pre data-language="${escapeLiteralHtml(fence.language)}"><code>${escapeLiteralHtml(text)}</code></pre>`
       )
       continue
     }
