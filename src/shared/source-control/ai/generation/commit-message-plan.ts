@@ -153,28 +153,27 @@ export function planCommitMessageGeneration(
   if (!spec) {
     return { ok: false, ...textGenerationFailure('planAgentUnsupported', { agent: input.agentId }) }
   }
-  const model = getCommitMessageModel(input.agentId, input.model)
+  const listed = spec.models.find((m) => m.id === input.model)
+  const model = listed ?? getCommitMessageModel(input.agentId, input.model)
   if (!model) {
     return {
       ok: false,
       ...textGenerationFailure('planModelUnavailable', { model: input.model, label: spec.label })
     }
   }
-  if (input.thinkingLevel) {
-    if (!model.thinkingLevels && spec.modelSource !== 'dynamic') {
-      return {
-        ok: false,
-        ...textGenerationFailure('planModelWithoutThinking', { model: model.label })
-      }
+  if (input.thinkingLevel && !model.thinkingLevels && spec.modelSource !== 'dynamic') {
+    return {
+      ok: false,
+      ...textGenerationFailure('planModelWithoutThinking', { model: model.label })
     }
-    if (model.thinkingLevels && !model.thinkingLevels.some((l) => l.id === input.thinkingLevel)) {
-      return {
-        ok: false,
-        ...textGenerationFailure('planThinkingLevelInvalid', {
-          level: input.thinkingLevel,
-          model: model.label
-        })
-      }
+  }
+  if (input.thinkingLevel && listed?.thinkingLevels?.every((l) => l.id !== input.thinkingLevel)) {
+    return {
+      ok: false,
+      ...textGenerationFailure('planThinkingLevelInvalid', {
+        level: input.thinkingLevel,
+        model: model.label
+      })
     }
   }
 

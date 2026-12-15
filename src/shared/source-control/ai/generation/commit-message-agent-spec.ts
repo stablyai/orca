@@ -220,7 +220,9 @@ export function getCommitMessageModel(
   return {
     id: modelId,
     label: labelFromModelId(modelId),
-    ...withOpenAiThinking(modelId)
+    ...(agentId === 'pi' || agentId === 'omp' || agentId === 'antigravity'
+      ? {}
+      : withOpenAiThinking(modelId))
   }
 }
 

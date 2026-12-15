@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { CLI_AGENT_CALLER_CLIENT_CAPABILITY } from '../../../../../shared/remote-runtime/cli-agent-caller-capability'
 import { PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS } from '../../../../../shared/settings/host-owned-settings'
+import { planCommitMessageGeneration } from '../../../../../shared/source-control/ai/generation/commit-message-plan'
 import { resolveSourceControlAiForOperation } from '../../../../../shared/source-control/ai/source-control-ai-operation-resolution'
 import { ArtifactCloudService } from '../../../../artifacts/artifact-cloud-service'
 import { Store } from '../../../../persistence/loading-store/store'
@@ -299,8 +300,16 @@ it('keeps chat naming edits on the host and preserves unrelated recipes and comm
   })
   await expect(update(desktop, { agentId: 'opencode' })).resolves.toMatchObject({ ok: true })
   const choice = {
-    selectedModelByAgent: { codex: 'test-model', opencode: 'vendor/private-model' },
-    selectedThinkingByModel: { 'test-model': 'low', 'vendor/private-model': 'low' }
+    selectedModelByAgent: {
+      codex: 'test-model',
+      opencode: 'vendor/private-model',
+      pi: 'openai/gpt-5.4'
+    },
+    selectedThinkingByModel: {
+      'test-model': 'low',
+      'vendor/private-model': 'low',
+      'openai/gpt-5.4': 'off'
+    }
   }
   await expect(
     update(desktop, {
@@ -308,6 +317,8 @@ it('keeps chat naming edits on the host and preserves unrelated recipes and comm
       modelEdits: [
         { agentId: 'opencode', field: 'model', value: 'vendor/private-model' },
         { agentId: 'opencode', field: 'effort', modelId: 'vendor/private-model', value: 'low' },
+        { agentId: 'pi', field: 'model', value: 'openai/gpt-5.4' },
+        { agentId: 'pi', field: 'effort', modelId: 'openai/gpt-5.4', value: 'off' },
         { agentId: 'codex', field: 'model', value: 'test-model' },
         { agentId: 'codex', field: 'effort', modelId: 'test-model', value: 'low' }
       ]
@@ -339,6 +350,32 @@ it('keeps chat naming edits on the host and preserves unrelated recipes and comm
   ).toMatchObject({
     ok: true,
     value: { params: { agentId: 'opencode', model: 'vendor/private-model', thinkingLevel: 'low' } }
+  })
+  const piResolved = resolveSourceControlAiForOperation({
+    settings: {
+      ...settings,
+      sourceControlAi: {
+        ...settings.sourceControlAi!,
+        actions: {
+          ...settings.sourceControlAi!.actions,
+          conversationName: { ...recipe, agentId: 'pi' }
+        }
+      }
+    },
+    operation: 'conversationName'
+  })
+  expect(piResolved).toMatchObject({
+    ok: true,
+    value: { params: { agentId: 'pi', model: 'openai/gpt-5.4', thinkingLevel: 'off' } }
+  })
+  expect(
+    planCommitMessageGeneration(
+      piResolved.ok ? piResolved.value.params : { agentId: 'pi', model: '' },
+      'Title'
+    )
+  ).toMatchObject({
+    ok: true,
+    plan: { args: expect.arrayContaining(['--model', 'openai/gpt-5.4', '--thinking', 'off']) }
   })
   expect(settings.sourceControlAi).toMatchObject({
     ...saved,

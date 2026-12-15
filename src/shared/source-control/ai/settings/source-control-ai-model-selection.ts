@@ -278,13 +278,18 @@ export function resolveThinkingLevel(args: {
     ] ??
     args.source.selectedThinkingByModel[args.model.id] ??
     args.legacy?.selectedThinkingByModel?.[args.model.id]
-  if (!args.model.thinkingLevels?.length) {
-    const trimmed = persisted?.trim()
-    const agentId = args.unlistedAgentId
+  if (args.unlistedAgentId) {
     const acceptsEffort =
-      Boolean(agentId && getCommitMessageAgentSpec(agentId)?.effortFlag.length) &&
-      !isAntigravityLeveledModel(agentId ?? '', args.model.id)
-    return acceptsEffort && trimmed && !/\s/.test(trimmed) ? trimmed : undefined
+      Boolean(getCommitMessageAgentSpec(args.unlistedAgentId)?.effortFlag.length) &&
+      !isAntigravityLeveledModel(args.unlistedAgentId, args.model.id)
+    if (!acceptsEffort) {
+      return undefined
+    }
+    const trimmed = persisted?.trim()
+    return trimmed && !/\s/.test(trimmed) ? trimmed : args.model.defaultThinkingLevel
+  }
+  if (!args.model.thinkingLevels?.length) {
+    return undefined
   }
   return args.model.thinkingLevels.some((level) => level.id === persisted)
     ? persisted
