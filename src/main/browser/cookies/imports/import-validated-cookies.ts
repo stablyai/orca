@@ -8,6 +8,8 @@ import {
   isNonTransplantableCookieDomain
 } from '../policy/cookie-import-exclusions'
 import { normalizeCookieImportDomain } from '../policy/cookie-domain'
+import { cookieImportSiteFilter } from '../policy/cookie-import-site-filter'
+import { browserCookieImportFailure } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
 import { acquireCookieMutationLock } from '../mutation/cookie-mutation-lock'
 import {
   emptyImportWritePhase,
@@ -25,12 +27,19 @@ import {
 import type { CookieImportTarget, CookieImportOptions } from './cookie-import-contracts'
 
 export async function importValidatedCookies(
-  cookies: ValidatedCookie[],
-  totalInput: number,
+  sourceCookies: ValidatedCookie[],
+  sourceTotal: number,
   target: CookieImportTarget,
   options: CookieImportOptions = {}
 ): Promise<BrowserCookieImportResult> {
   const targetPartition = target.partition
+  const inSites = cookieImportSiteFilter(options.sites)
+  const cookies = inSites ? sourceCookies.filter((cookie) => inSites(cookie.domain)) : sourceCookies
+  // Out-of-scope cookies are neither imported nor skipped.
+  const totalInput = sourceTotal - (sourceCookies.length - cookies.length)
+  if (options.sites && cookies.length === 0) {
+    return browserCookieImportFailure('noCookiesForSites', { sites: options.sites.join(', ') })
+  }
   const importDomainCache = new Map<string, boolean>()
   const validDomainCookies = cookies.filter((cookie) => {
     let valid = importDomainCache.get(cookie.domain)
@@ -93,6 +102,9 @@ export async function importValidatedCookies(
   if (cookieClearStore) {
     const releaseMutationLock = await acquireCookieMutationLock(target.mutationLockOwner)
     try {
+      if (options.shouldWrite && !options.shouldWrite()) {
+        return browserCookieImportFailure('noRefreshSource')
+      }
       phase = await writeImportedCookies(cookieClearStore, writable, {
         log: diag,
         protectedSlots

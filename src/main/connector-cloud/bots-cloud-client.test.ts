@@ -61,6 +61,20 @@ describe('setting up an agent’s Slack app', () => {
     }
   })
 
+  it('keeps the cloud reason on unmapped refusals such as other_host', async () => {
+    const message = 'This bot runs on another computer; change its Slack setup on that computer.'
+    const otherHost = await clientAnswering(403, {
+      error: 'other_host',
+      message
+    }).slackState('agent-1')
+    expect(otherHost).toStrictEqual({ ok: false, error: 'other_host', detail: message })
+
+    const unmappedCode = await clientAnswering(403, {
+      error: 'host_key_mismatch'
+    }).slackState('agent-1')
+    expect(unmappedCode).toStrictEqual({ ok: false, error: 'host_key_mismatch' })
+  })
+
   it('answers a set-up app unchanged', async () => {
     const app = { appId: 'A1', authorizeUrl: 'https://slack.com/oauth/v2/authorize?x=1' }
     const result = await clientAnswering(200, app).setUpSlackApp('agent-1', 'T1')

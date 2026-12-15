@@ -179,6 +179,15 @@ export class ClaudeSlashCommandCatalog {
     return this.entries
   }
 
+  /** Descriptors list a user command or skill under `name`, which Claude runs instead of a built-in
+   *  of that name. Name-only frames carry no builtin flag, so they never prove one. */
+  hasUserCommand(name: string): boolean {
+    return (
+      this.descriptorNames.has(name) &&
+      this.entries?.some((entry) => entry.name === name && entry.builtin !== true) === true
+    )
+  }
+
   /** Initialize can land after a streamed catalog; it respells those rows to descriptor names and
    *  attaches description, hint and builtin copy unless a newer descriptor list already did. */
   adoptInitialization(initialization: unknown): void {

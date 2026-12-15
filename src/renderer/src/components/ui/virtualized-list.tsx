@@ -69,7 +69,8 @@ export function VirtualizedList<TRow>({
   announceListPosition = false,
   hasUnloadedRows,
   stickyRowKeys,
-  stickyRowHeightPx = 0
+  stickyRowHeightPx = 0,
+  fixedRowHeight = false
 }: {
   rows: readonly TRow[]
   getRowKey: (row: TRow) => string
@@ -91,14 +92,19 @@ export function VirtualizedList<TRow>({
   stickyRowKeys?: ReadonlySet<string>
   // Height a pinned heading covers, so revealing a row never parks it underneath.
   stickyRowHeightPx?: number
+  // Skip ResizeObserver measurement when every row renders at estimateRowHeightPx.
+  fixedRowHeight?: boolean
 }): React.JSX.Element {
   const containerRef = useRef<HTMLDivElement>(null)
   // The row last revealed, and in which scroller, so a list that reattaches reveals again.
   const revealedRef = useRef<{ key: string; scrollElement: HTMLDivElement } | null>(null)
   const [scrollMargin, setScrollMargin] = useState(0)
   const virtualize = rows.length >= minimumRows
-  const activeIndex =
-    activeRowKey === undefined ? -1 : rows.findIndex((row) => getRowKey(row) === activeRowKey)
+  const activeIndex = useMemo(
+    () =>
+      activeRowKey === undefined ? -1 : rows.findIndex((row) => getRowKey(row) === activeRowKey),
+    [activeRowKey, getRowKey, rows]
+  )
   const stickyIndexes = useMemo(() => {
     if (!stickyRowKeys || stickyRowKeys.size === 0) {
       return []
@@ -158,23 +164,30 @@ export function VirtualizedList<TRow>({
     return observeVirtualizedListScrollMargin(container, scrollElement, updateMargin)
   }, [scrollElement, virtualize])
 
+  // TanStack rebuilds measurements when getItemKey changes, so tie it to the rows and height estimate.
+  const measurementOptions = useMemo(
+    () => ({
+      estimateSize: () => estimateRowHeightPx,
+      getItemKey: (index: number) => {
+        const row = rows[index]
+        return row === undefined ? index : getRowKey(row)
+      }
+    }),
+    [estimateRowHeightPx, getRowKey, rows]
+  )
   const virtualizer = useVirtualizer({
+    ...measurementOptions,
     count: rows.length,
     // Why the null half: disabled nulls scrollOffset, so initialOffset() cannot latch 0 pre-attach.
     enabled: virtualize && scrollElement !== null,
     getScrollElement: () => scrollElement,
-    estimateSize: () => estimateRowHeightPx,
     overscan: VIRTUALIZED_LIST_OVERSCAN,
     rangeExtractor,
     scrollMargin,
     scrollPaddingStart: stickyIndexes.length > 0 ? stickyRowHeightPx : 0,
     // Threshold crossing first attaches the virtualizer; preserve current scroll position instead of its initial zero.
     initialOffset: () => scrollElement?.scrollTop ?? 0,
-    // Stable keys preserve item identity across status polls instead of remounting rows.
-    getItemKey: (index) => {
-      const row = rows[index]
-      return row === undefined ? index : getRowKey(row)
-    }
+    useFlushSync: false
   })
 
   useLayoutEffect(() => {
@@ -233,7 +246,7 @@ export function VirtualizedList<TRow>({
         return (
           <div
             key={item.key}
-            ref={virtualizer.measureElement}
+            ref={fixedRowHeight ? undefined : virtualizer.measureElement}
             data-index={item.index}
             role={announceListPosition ? 'listitem' : undefined}
             aria-setsize={announceListPosition ? announcedSetSize : undefined}
@@ -241,7 +254,16 @@ export function VirtualizedList<TRow>({
             className={pinned ? 'sticky top-0 z-10 w-full' : 'absolute top-0 left-0 w-full'}
             // Item positions include scroller-wide scrollMargin; subtract it for container-relative placement.
             // The pinned heading stays in flow at the container top so `sticky` holds it against the scroller.
-            style={pinned ? undefined : { transform: `translateY(${item.start - scrollMargin}px)` }}
+            style={
+              pinned
+                ? undefined
+                : fixedRowHeight
+                  ? {
+                      height: item.size,
+                      transform: `translateY(${item.start - scrollMargin}px)`
+                    }
+                  : { transform: `translateY(${item.start - scrollMargin}px)` }
+            }
           >
             {renderRow(row)}
           </div>

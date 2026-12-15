@@ -44,4 +44,10 @@ describe('getProxyBypassRulesFromEnvironment', () => {
     )
     expect(getProxyBypassRulesFromEnvironment({ NO_PROXY: '   ' })).toBe('')
   })
+
+  it('splits NO_PROXY entries separated by blanks', () => {
+    expect(
+      getProxyBypassRulesFromEnvironment({ NO_PROXY: 'localhost 127.0.0.1\t.corp.example' })
+    ).toBe('localhost;127.0.0.1;.corp.example')
+  })
 })

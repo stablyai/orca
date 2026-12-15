@@ -49,7 +49,8 @@ export function MobileBotShareReviewPage(props: { page: ReviewPage; ctx: ReviewC
                   flag
                     ? undefined
                     : t('bots.share.review.files', '{{count}} files', {
-                        count: reviewPartFiles(review, `skill:${name}`).length
+                        count: reviewPartFiles(review, `skill:${name}`).length,
+                        defaultValue_one: '{{count}} file'
                       })
                 }
                 detail={

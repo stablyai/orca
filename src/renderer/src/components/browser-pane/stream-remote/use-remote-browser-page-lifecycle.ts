@@ -31,6 +31,7 @@ import {
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { remoteBrowserPagePromptAsks } from './remote-browser-page-prompt-asks'
 import { useRemoteBrowserStreamViewerState } from './use-remote-browser-stream-viewer-state'
+import { appStoreActions } from '@/store/actions'
 
 export function useRemoteBrowserPageLifecycle({
   browserTab,
@@ -72,8 +73,8 @@ export function useRemoteBrowserPageLifecycle({
   const streamBridgeRef = useRef<RemoteBrowserStreamBridge>(NO_REMOTE_BROWSER_STREAM_BRIDGE)
   const lifecycleRef = useRef<RemoteBrowserStreamLifecycle | null>(null)
   const viewer = useRemoteBrowserStreamViewerState(() => currentBrowserTabIdRef.current)
-  const closeBrowserPage = useAppStore((s) => s.closeBrowserPage)
-  const closeBrowserTab = useAppStore((s) => s.closeBrowserTab)
+  const closeBrowserPage = appStoreActions.closeBrowserPage
+  const closeBrowserTab = appStoreActions.closeBrowserTab
   // Stable for the provider's life, so the once-built lifecycle may hold it.
   const confirm = useConfirmationDialog()
 

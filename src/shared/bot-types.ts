@@ -228,21 +228,38 @@ export function gitHubMembersOf(
   )
 }
 
-/** Drops unreadable records rather than failing the whole profile load. */
-export function normalizePersistedBots(value: unknown): Bot[] {
-  if (!Array.isArray(value)) {
-    return []
-  }
+/** Keep the original rows for share migration and preserve rejected data without exposing it as a Bot. */
+export function partitionPersistedBots(
+  records: readonly unknown[],
+  retry: readonly unknown[]
+): {
+  bots: Bot[]
+  shareRecords: unknown[]
+  unreadable: unknown[]
+} {
   const bots: Bot[] = []
+  const shareRecords: unknown[] = []
+  const unreadable: unknown[] = []
   const seen = new Set<string>()
-  for (const candidate of value) {
-    const parsed = BotSchema.safeParse(candidate)
-    if (parsed.success && !seen.has(parsed.data.id)) {
-      seen.add(parsed.data.id)
-      bots.push(withSlackMembersTagged(parsed.data))
+  for (const source of [records, retry]) {
+    for (const candidate of source) {
+      const parsed = BotSchema.safeParse(candidate)
+      if (!parsed.success) {
+        unreadable.push(candidate)
+        continue
+      }
+      const duplicate = seen.has(parsed.data.id)
+      // Old previews merged shares from duplicate live records, but a recovered copy must not grant access.
+      if (!duplicate || source === records) {
+        shareRecords.push(candidate)
+      }
+      if (!duplicate) {
+        seen.add(parsed.data.id)
+        bots.push(withSlackMembersTagged(parsed.data))
+      }
     }
   }
-  return bots
+  return { bots, shareRecords, unreadable }
 }
 
 export { botFolderName } from './bots/bot-folder-name'

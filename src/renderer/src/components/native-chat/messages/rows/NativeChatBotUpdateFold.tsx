@@ -21,7 +21,7 @@ import { FoldedIconStack } from './NativeChatFoldedMailIcons'
 import {
   nativeChatBotUpdateLine,
   type NativeChatBotUpdateMark
-} from './native-chat-bot-update-line'
+} from '../../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-update-line'
 import {
   useNativeChatCalmFoldHead,
   type NativeChatBotFoldMark

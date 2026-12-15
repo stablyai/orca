@@ -10,6 +10,7 @@ import type {
 import { botItemStatusName } from './bot-item-status-name'
 import {
   botAct,
+  separateBotQuestions,
   botItemNoteAskPreview,
   NOTE_LINE_CHAT as CHAT,
   NOTE_LINE_ITEMS as ITEMS,
@@ -174,7 +175,8 @@ function actKey({ added, ...act }: { added: boolean } & BotAct): string {
 function botLines(
   entries: readonly BotItemNoteEntry[],
   t: Translate,
-  by?: BotItemNoteChat | 'other-agent' | null
+  by?: BotItemNoteChat | 'other-agent' | null,
+  separateQuestions = false
 ): BotItemNoteLine[] {
   const sentence = (act: { added: boolean } & BotAct): Around => {
     if (by === undefined) {
@@ -193,6 +195,11 @@ function botLines(
   const lines = new Map<string, BotItemNoteLine & { kind: 'line' }>()
   for (const itemEntries of byItem(entries)) {
     const act = botAct(itemEntries)
+    const questions = separateQuestions && separateBotQuestions(itemEntries, act, sentence)
+    if (questions && questions.length) {
+      questions.forEach((line, index) => lines.set(`ask:${line.items[0]!.uid}:${index}`, line))
+      continue
+    }
     const key = actKey(act)
     const same = lines.get(key)
     if (same) {
@@ -278,14 +285,18 @@ function ownerLines(entries: readonly BotItemNoteEntry[], t: Translate): BotItem
   return lines
 }
 
-export function botItemNoteLines(note: BotItemNoteView, t: Translate): BotItemNoteLine[] {
+export function botItemNoteLines(
+  note: BotItemNoteView,
+  t: Translate,
+  options?: { separateQuestions: boolean }
+): BotItemNoteLine[] {
   const { by } = note
   if (by === 'owner') {
     return ownerLines(note.entries, t)
   }
-  return by === 'bot'
-    ? botLines(note.entries, t)
-    : botLines(note.entries, t, typeof by === 'object' || by === 'other-agent' ? by : null)
+  const author =
+    by === 'bot' ? undefined : typeof by === 'object' || by === 'other-agent' ? by : null
+  return botLines(note.entries, t, author, options?.separateQuestions)
 }
 
 /** A folded run of the owner's quick changes to one item: first → last status and how many. */
