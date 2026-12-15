@@ -1,6 +1,7 @@
 export type BackendChannelLimits = {
   /** Concurrency limit for channels not listed in `channels`. Defaults to 32. */
   defaultLimit?: number
+  requestsPerSecond?: Readonly<Record<string, number>>
   /** Isolated per-channel concurrency limits, keyed by channel name. */
   channels?: Readonly<Record<string, number>>
   /** Maps an RPC method name to its channel name. Defaults to the prefix before `:` or `.`. */
@@ -59,6 +60,7 @@ export class BackendRpcChannelBudget {
   private readonly defaultLimit: number
   private readonly channelLimits = new Map<string, number>()
   private readonly resolveChannel: (method: string) => string
+  private readonly rates = new Map<string, { limit: number; start: number; used: number }>()
   private readonly counts = new Map<string, number>()
 
   constructor(limits?: BackendChannelLimits) {
@@ -71,6 +73,10 @@ export class BackendRpcChannelBudget {
       for (const [channel, limit] of Object.entries(limits.channels)) {
         if (channel.length === 0) {
           throw new RangeError('BackendPortRpc channel name must be non-empty.')
+        }
+        const rate = limits.requestsPerSecond?.[channel]
+        if (rate !== undefined) {
+          this.rates.set(channel, { limit: validateLimit(rate, channel), start: 0, used: 0 })
         }
         this.channelLimits.set(channel, validateLimit(limit, `channel "${channel}"`))
       }
@@ -85,6 +91,15 @@ export class BackendRpcChannelBudget {
       : { key: DEFAULT_CHANNEL_BUCKET, limit: this.defaultLimit }
   }
 
+  tryAcquireOutgoing(method: string): string | null {
+    const bucket = this.tryAcquire(method)
+    if (bucket !== null && !this.takeRateCredit(bucket)) {
+      this.release(bucket)
+      return null
+    }
+    return bucket
+  }
+
   tryAcquire(method: string): string | null {
     const bucket = this.bucketFor(method)
     const active = this.counts.get(bucket.key) ?? 0
@@ -93,6 +108,22 @@ export class BackendRpcChannelBudget {
     }
     this.counts.set(bucket.key, active + 1)
     return bucket.key
+  }
+
+  takeRateCredit(bucket: string): boolean {
+    const rate = this.rates.get(bucket)
+    if (rate) {
+      const now = performance.now()
+      if (now - rate.start >= 1000) {
+        rate.start = now
+        rate.used = 0
+      }
+      if (rate.used >= rate.limit) {
+        return false
+      }
+      rate.used++
+    }
+    return true
   }
 
   release(bucket: string): void {

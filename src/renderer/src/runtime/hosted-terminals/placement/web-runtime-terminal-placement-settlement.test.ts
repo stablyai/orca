@@ -92,3 +92,62 @@ it.each([
     }
   }
 )
+
+it.each([
+  ['stays on bot home', false, created],
+  ['switches tab mid-create', true, 'page']
+])(
+  'activates when a workspace becomes frame-drawn mid-create (%s)',
+  async (_label, switchesAway, expected) => {
+    const botHome = 'structured-agent-session-bot-home'
+    const tab = (id: string, groupId: string) =>
+      makeUnifiedTab({
+        id,
+        groupId,
+        worktreeId,
+        contentType: id === botHome ? 'agent-session' : id === 'page' ? 'browser' : 'terminal'
+      })
+    const tabs = [tab(botHome, 'left'), tab('page', 'left')]
+    const groups = [{ id: 'left', worktreeId, activeTabId: botHome, tabOrder: [botHome, 'page'] }]
+    useAppStore.setState({
+      activeWorktreeId: worktreeId,
+      groupsByWorktree: { [worktreeId]: groups },
+      unifiedTabsByWorktree: { [worktreeId]: tabs }
+    })
+    useAppStore.getState().focusGroup(worktreeId, 'left')
+    expect(useAppStore.getState().activeTabType).toBe('agent-session')
+
+    // Start non-frame-drawn, then transition to frame-drawn before the create settles.
+    const call = async () => ({ ok: true, result: { tab: { id: 'new' } } })
+    vi.stubGlobal('window', { api: { runtimeEnvironments: { call } } })
+    const pending = createWebRuntimeSessionTerminalResult({
+      environmentId,
+      worktreeId,
+      selectWorktree: false,
+      activate: true,
+      targetGroupId: 'left'
+    })
+    if (switchesAway) {
+      useAppStore.getState().activateTab('page', { worktreeId })
+      useAppStore.getState().focusGroup(worktreeId, 'left')
+    }
+    setFrameDrawnServerWorkspaces(environmentId, new Set([worktreeId]))
+    useAppStore.setState((state) => ({
+      unifiedTabsByWorktree: { [worktreeId]: [...tabs, tab(created, 'left')] },
+      groupsByWorktree: {
+        [worktreeId]: state.groupsByWorktree[worktreeId].map((group) =>
+          group.id === 'left' ? { ...group, tabOrder: [...group.tabOrder, created] } : group
+        )
+      }
+    }))
+    expect((await pending).outcome.status).toBe('created')
+    const state = useAppStore.getState()
+    expect(state.groupsByWorktree[worktreeId][0]?.activeTabId).toBe(expected)
+    expect(state.activeTabType).toBe(expected === 'page' ? 'browser' : 'terminal')
+    expect(state.activeTabTypeByWorktree[worktreeId]).toBe(state.activeTabType)
+    if (expected === created) {
+      expect(state.activeTabId).toBe(created)
+      expect(state.activeTabIdByWorktree[worktreeId]).toBe(created)
+    }
+  }
+)

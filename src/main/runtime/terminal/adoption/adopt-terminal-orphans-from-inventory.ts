@@ -8,6 +8,10 @@ import type {
 import { OrcaRuntimeWithSubscribeToTerminalResize } from '../layout/terminal-resize-listeners'
 import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
+  RuntimeMobileSessionClientTab,
+  RuntimeMobileSessionTerminalClientTab
+} from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type {
   RuntimeTerminalOrphanAdoptionRequest,
   RuntimeTerminalOrphanAdoptionResult
 } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
@@ -144,34 +148,37 @@ export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends O
     })
   }
 
+  // The terminal tab a window shows in the worktree (or in any worktree when null).
+  private async findShownTerminal(worktreeId: string | null): Promise<string | null> {
+    const snapshots = worktreeId
+      ? [
+          await this.getMobileSessionTabsForWorktree(worktreeId, undefined, {
+            includeAgentSenders: false
+          })
+        ]
+      : await this.listAllMobileSessionTabs(undefined, { includeAgentSenders: false })
+    for (const snapshot of snapshots) {
+      const shown = snapshot.tabs.find(isShownReadyTerminalTab)
+      if (shown) {
+        return shown.terminal
+      }
+    }
+    return null
+  }
+
   // Omitted --terminal follows the current worktree's active terminal, like browser active-tab resolution.
   async resolveActiveTerminal(
     worktreeSelector?: string,
     options: { requireUnambiguous?: boolean } = {}
   ): Promise<string> {
+    const targetWorktreeId = worktreeSelector
+      ? (await this.resolveWorkspaceSelector(worktreeSelector)).id
+      : null
     if (this.graphStatus !== 'ready') {
-      const targetWorktreeId = worktreeSelector
-        ? (await this.resolveWorkspaceSelector(worktreeSelector)).id
-        : null
-      const snapshots = targetWorktreeId
-        ? [
-            await this.getMobileSessionTabsForWorktree(targetWorktreeId, undefined, {
-              includeAgentSenders: false
-            })
-          ]
-        : await this.listAllMobileSessionTabs(undefined, { includeAgentSenders: false })
+      const shown = await this.findShownTerminal(targetWorktreeId)
       // Active-tab focus cannot establish the caller's identity.
-      for (const snapshot of options.requireUnambiguous ? [] : snapshots) {
-        const activeTerminal = snapshot.tabs.find(
-          (tab) =>
-            tab.type === 'terminal' &&
-            tab.isActive &&
-            tab.status === 'ready' &&
-            typeof tab.terminal === 'string'
-        )
-        if (activeTerminal?.type === 'terminal' && activeTerminal.terminal) {
-          return activeTerminal.terminal
-        }
+      if (shown && !options.requireUnambiguous) {
+        return shown
       }
       const listed = await this.listTerminals(worktreeSelector, undefined, {
         includeVisualLayouts: false
@@ -188,9 +195,14 @@ export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends O
     }
     this.assertGraphReady()
 
-    const targetWorktreeId = worktreeSelector
-      ? (await this.resolveWorkspaceSelector(worktreeSelector)).id
-      : null
+    // Why: every terminal tab has an activeLeafId, so the tab loop alone picks the leftmost tab.
+    const shown =
+      targetWorktreeId && !options.requireUnambiguous
+        ? await this.findShownTerminal(targetWorktreeId)
+        : null
+    if (shown) {
+      return shown
+    }
 
     // Prefer last-focused panes only outside identity claims.
     for (const tab of options.requireUnambiguous ? [] : this.tabs.values()) {
@@ -297,4 +309,10 @@ export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends O
       this.forgetHookAgentExitFn?.(this.collectAgentStatusPaneKeysForPty(ptyId))
     }
   }
+}
+
+function isShownReadyTerminalTab(
+  tab: RuntimeMobileSessionClientTab
+): tab is Extract<RuntimeMobileSessionTerminalClientTab, { status: 'ready' }> {
+  return tab.type === 'terminal' && tab.isActive && tab.status === 'ready'
 }
