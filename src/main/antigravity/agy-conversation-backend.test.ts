@@ -832,4 +832,25 @@ it('preserves active bare family, grouped alias, overlapping prefix, and colon-e
   expect(
     AGY_CONVERSATION_BACKEND.movedAfterResume?.(concreteColonCursor, concreteColonEffort)
   ).toBe(false)
+
+  const matchingOverlap = {
+    models: makeModels('foo:high:high', [['foo:high:high', 'Foo High High']]),
+    configOptions: makeCfg(
+      'foo:high',
+      [
+        ['foo:low', 'Foo Low'],
+        ['foo:high', 'Foo High']
+      ],
+      'high',
+      ['low', 'high']
+    )
+  }
+  const overlapMatchedCursor = AGY_CONVERSATION_BACKEND.record({}, matchingOverlap)
+  expect(overlapMatchedCursor).toBe('{"v":1,"auth":"agy-login","model":"foo:high:high","mcp":[]}')
+  expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(overlapMatchedCursor, matchingOverlap)).toBe(
+    false
+  )
+  expect(AGY_CONVERSATION_BACKEND.offeredResumeModel?.(overlapMatchedCursor, matchingOverlap)).toBe(
+    'foo:high:high'
+  )
 })
