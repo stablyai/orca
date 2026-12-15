@@ -130,6 +130,8 @@ export function createUiTrustActions(set: UISliceSet, _get: UISliceGet): Partial
         window.api.ui.set({ statusBarCompactChangeNoticeDismissed: true }).catch(console.error)
         return { statusBarCompactChangeNoticeDismissed: true }
       }),
+    // Why default false: no later nudge may show before hydration reads the persisted flag.
+    onboardingSettled: false,
     usageEmptyStateDismissed: false,
     dismissUsageEmptyState: () =>
       set((s) => {
@@ -157,6 +159,16 @@ export function createUiTrustActions(set: UISliceSet, _get: UISliceGet): Partial
         }
         window.api.ui.set({ botFollowUpsChangeNoticeSeen: true }).catch(console.error)
         return { botFollowUpsChangeNoticeSeen: true }
+      }),
+    // Why default true: only a hydrated new profile's explicit false holds back the first prompt.
+    localBaseRefSuggestionFirstSkipped: true,
+    markLocalBaseRefSuggestionFirstSkipped: () =>
+      set((s) => {
+        if (s.localBaseRefSuggestionFirstSkipped) {
+          return s
+        }
+        window.api.ui.set({ localBaseRefSuggestionFirstSkipped: true }).catch(console.error)
+        return { localBaseRefSuggestionFirstSkipped: true }
       }),
     codexSharedSettingsNoticeSeen: true,
     markCodexSharedSettingsNoticeSeen: () =>

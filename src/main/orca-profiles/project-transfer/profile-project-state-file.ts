@@ -18,8 +18,7 @@ import type { SparsePreset } from '../../../shared/worktree/create-types'
 import type { RetiredNameRegistry } from '../../../shared/worktree/naming/retired-name-registry'
 import '../profile-index-store'
 import {
-  NEW_PROFILE_CHANGE_NOTICES,
-  NEW_PROFILE_WORKTREE_CARD_NOTICES,
+  NEW_PROFILE_UI_SEEDS,
   TELEMETRY_ONLY_PROFILE_COHORT_SEEDS,
   isTelemetryOnlyProfile,
   newProfileSeededState
@@ -173,9 +172,7 @@ export function normalizeProfileProjectState(parsed: Partial<PersistedState>): P
       : { ...settingsDefaults, ...cohortSeeds }) as PersistedState['settings'],
     ui: {
       ...defaults.ui,
-      ...(telemetryOnly
-        ? { ...NEW_PROFILE_WORKTREE_CARD_NOTICES, ...NEW_PROFILE_CHANGE_NOTICES }
-        : recordOrEmpty(parsed.ui))
+      ...(telemetryOnly ? NEW_PROFILE_UI_SEEDS : recordOrEmpty(parsed.ui))
     },
     githubCache: isRecord(parsed.githubCache)
       ? {

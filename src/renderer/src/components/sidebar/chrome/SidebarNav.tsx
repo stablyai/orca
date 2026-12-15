@@ -1,6 +1,5 @@
 import React from 'react'
 import { BookOpen, CalendarClock, EyeOff, Files, Search, Smartphone } from 'lucide-react'
-import { useTranslation } from 'react-i18next'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
@@ -70,8 +69,6 @@ const SidebarNav = React.memo(function SidebarNav({
 }) {
   const t = useTranslate()
   const botsEnabled = useBotsEnabled()
-  // Subscribe across this memo boundary; translate still handles pseudo-localization.
-  useTranslation()
   const projectClaim = useCurrentWindowProjectClaim()
   const repos = useAppStoreKey('repos')
   const projectName = React.useMemo(() => {

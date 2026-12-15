@@ -18,8 +18,7 @@ import {
   EXISTING_PROFILE_ON_COHORT_KEYS,
   isTelemetryOnlyProfile,
   NEW_PROFILE_COHORT_SEEDS,
-  NEW_PROFILE_CHANGE_NOTICES,
-  NEW_PROFILE_WORKTREE_CARD_NOTICES,
+  NEW_PROFILE_UI_SEEDS,
   ONE_SHOT_MIGRATION_MARKERS
 } from './new-profile-cohort-seeds'
 
@@ -153,7 +152,7 @@ export class LoadedCohortMigrationOperations {
       this.runtime.loadNeedsSave = true
       return {
         ...state,
-        ui: { ...state.ui, ...NEW_PROFILE_WORKTREE_CARD_NOTICES, ...NEW_PROFILE_CHANGE_NOTICES }
+        ui: { ...state.ui, ...NEW_PROFILE_UI_SEEDS }
       }
     }
     const saved = isRecord(savedProfile.settings) ? savedProfile.settings : undefined

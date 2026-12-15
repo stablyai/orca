@@ -18581,7 +18581,6 @@
           "16a9f0446a": "找不到要匯入的 Ghostty 設定",
           "ad19e5c916": "匯入中…",
           "906c4373fe": "設定",
-          "moreTerminalOptions": "更多終端機選項（包括字型、游標和配色）位於 <settings>設定 → 終端機</settings>",
           "8ca01945f2": "分隔線"
         },
         "use": {
@@ -20597,7 +20596,6 @@
       "contextual": {
         "tours": {
           "ContextualTourControl": {
-            "186eecc34f": "根據第一則代理程式訊息自動命名工作區",
             "731c5573df": "根據第一則訊息自動命名"
           },
           "ContextualTourOverlaySurface": {
@@ -20653,15 +20651,15 @@
                     "creation": {
                       "project": {
                         "title": "選擇專案",
-                        "body": "Orca 會從基底分支建立獨立的工作樹，將各項任務隔離。"
+                        "body": "每個任務都有各自的工作樹與分支。"
                       },
                       "name": {
-                        "title": "命名，或從現有工作開始",
-                        "body": "從已連結的任務開始，即可使用簡短的議題或 PR 名稱。也可留白，依傳給代理程式的第一則訊息自動命名。"
+                        "title": "為工作區命名",
+                        "body": "連結議題或 PR，或留白以自動命名。"
                       },
                       "agent": {
-                        "title": "選擇開始工作的代理程式",
-                        "body": "選擇建立此工作樹時要開啟的代理程式。"
+                        "title": "選擇代理程式",
+                        "body": "建立此工作樹時會自動開啟。"
                       }
                     }
                   },
@@ -20719,7 +20717,7 @@
                       },
                       "scratchpad": {
                         "title": "或當作草稿區使用",
-                        "body": "開啟代理程式、臨時終端機、筆記和瀏覽器分頁，讓正在專注處理的工作樹保持整潔。"
+                        "body": "開啟代理程式、終端機、筆記與瀏覽器分頁，而不打亂目前的工作區。"
                       }
                     }
                   },
@@ -21998,22 +21996,6 @@
       "ShortcutKeyCombo": {
         "07eb4985a1": "連按兩下 {{value0}}"
       },
-      "star": {
-        "nag": {
-          "StarNagToastHost": {
-            "starredThanks": "已加星，謝謝！",
-            "githubOpened": "已開啟 GitHub",
-            "opening": "正在開啟…",
-            "starring": "正在加星…",
-            "openGithub": "開啟 GitHub",
-            "starOnGithub": "在 GitHub 上加星",
-            "onboardingCompleted": "入門流程已完成！",
-            "body": "如果你目前喜歡 Orca，在 GitHub 上加星可以幫助其他開發者發現它。",
-            "dismiss": "關閉",
-            "later": "稍後"
-          }
-        }
-      },
       "nativeChat": {
         "contextMenu": {
           "copy": "複製"
@@ -22882,11 +22864,11 @@
           "title": "你想如何與代理程式協作？",
           "pickWhereAgentsOpen": "選擇新代理程式要在哪裡開啟。"
         },
-        "agentChat": {
-          "subtitle": "選擇一個聊天介面代理程式。不支援聊天的代理程式會改在終端機中開啟。"
-        },
         "agentTerminal": {
           "subtitle": "Orca 支援所有 CLI 代理程式。選擇你最常用的那一個。"
+        },
+        "agentChat": {
+          "subtitleShort": "新代理程式將預設使用此項目，隨時可在設定中變更。"
         }
       },
       "skipConfirmation": {
@@ -22901,25 +22883,21 @@
         },
         "looks": {
           "activeNow": "目前",
-          "browsePlugins": "瀏覽外掛程式",
           "browseThemePlugins": "瀏覽主題外掛程式",
           "colorMode": "色彩模式",
           "darkLook": "深色外觀",
           "darkLooks": "深色外觀",
           "lightLook": "淺色外觀",
           "lightLooks": "淺色外觀",
-          "moreThemes": "更多主題",
           "next": "更多外觀",
           "orcaDark": "Orca 深色",
           "orcaLight": "Orca 淺色",
-          "pluginsHint": "更多主題以外掛程式形式提供。",
           "previous": "上一組外觀",
           "showsWhenDark": "系統為深色時顯示",
           "showsWhenLight": "系統為淺色時顯示",
           "slotLabel": "要編輯的外觀",
           "sourceBuiltIn": "內建",
-          "sourceCommunity": "終端機調色盤",
-          "themes": "主題"
+          "sourceCommunity": "終端機調色盤"
         },
         "changeAnyTime": "隨時可在「設定」中變更。"
       },
@@ -22937,13 +22915,12 @@
         "useAgentOwnSettings": "使用 {{agent}} 自己的設定",
         "useOwnSettings": "使用此代理程式自己的設定",
         "saveError": "無法變更權限。請再試一次。",
+        "overridePrecedence": "個別代理程式的權限可以覆寫此開關。",
         "ownSettingsDescription": "關閉時會使用各代理程式自己的設定。個別代理程式的權限可以覆寫此開關。"
       },
       "agentStep": {
         "worksInChat": "可在聊天介面中使用",
-        "chatAgents": "聊天介面代理程式",
         "terminalAgents": "可作為終端機代理程式使用",
-        "terminalAgentsHint": "不支援聊天介面，因此會改用終端機。",
         "chatAvailable": "支援聊天",
         "agentsOpenIn": "代理程式的開啟方式",
         "terminalUi": "終端機介面",
@@ -22956,7 +22933,9 @@
         "terminalTipWeb": "隨時可在<em>設定 → 入門清單</em>中切換回來。你也可以從 <em>+</em> 選單在終端機中啟動任何代理程式。",
         "terminalTipCaption": "按一下分頁列中的 <em>+</em>，然後選擇標示 <em>(CLI)</em> 的代理程式。如果已安裝聊天代理程式的 CLI，將游標移到該列上，再按一下終端機圖示即可使用 CLI。",
         "chatTip": "也想使用聊天？隨時可在<em>設定 → 聊天介面</em>中開啟。",
-        "turnOnChat": "立即開啟"
+        "turnOnChat": "立即開啟",
+        "opensInTerminal": "在終端機中開啟",
+        "notInstalled": "未安裝"
       },
       "agentSurface": {
         "chat": {
@@ -26576,6 +26555,9 @@
         "splitChatPane": {
           "title": "在聊天旁開啟窗格",
           "action": "分割窗格"
+        },
+        "parallel": {
+          "folderBody": "開啟另一個工作區，讓平行任務保持分離。"
         }
       },
       "badgeNew": "新功能",
@@ -26590,6 +26572,17 @@
       "clientHostedBrowser": {
         "intro": {
           "teammateBody": "遠端瀏覽器分頁現在在此裝置上呈現。localhost 頁面透過共用主機；其他網站從你的網路載入。"
+        }
+      },
+      "workspaceCreation": {
+        "project": {
+          "folderBody": "選擇此工作區所屬的專案。"
+        },
+        "name": {
+          "folderBody": "留白即可自動命名。"
+        },
+        "agent": {
+          "folderBody": "建立此工作區時會自動開啟。"
         }
       }
     },
