@@ -45,10 +45,6 @@ function sanitizeWindowsCmdEnvValue(value: string): string {
   return value.replaceAll(/["\r\n]/g, '').replaceAll('%', '%%')
 }
 
-function escapeWindowsCmdEchoText(value: string): string {
-  return value.replaceAll(/([&|<>^%!])/g, '^$1').replaceAll(/[\r\n]/g, ' ')
-}
-
 function windowsCmdQuote(value: string): string {
   return `"${value.replaceAll(/["\r\n]/g, '').replaceAll('%', '%%')}"`
 }
@@ -191,11 +187,16 @@ function chainWindowsCmdSteps(
     addSubroutine(anchorScript)
   }
   for (const step of companionSteps) {
-    calls.push(`echo ==^> [${escapeWindowsCmdEchoText(step.displayName)}] Running setup script`)
+    calls.push(`echo ==^> [Repository ${subroutines.length + 1}] Running setup script`)
     calls.push(`pushd ${windowsCmdQuote(step.checkoutPath)} || exit /b 1`)
+    const rootPath = sanitizeWindowsCmdEnvValue(step.sourcePath)
+    const checkoutPath = sanitizeWindowsCmdEnvValue(step.checkoutPath)
     addSubroutine(
-      `set "ORCA_ROOT_PATH=${sanitizeWindowsCmdEnvValue(step.sourcePath)}"`,
-      `set "ORCA_WORKTREE_PATH=${sanitizeWindowsCmdEnvValue(step.checkoutPath)}"`,
+      `set "ORCA_ROOT_PATH=${rootPath}"`,
+      `set "ORCA_WORKTREE_PATH=${checkoutPath}"`,
+      `set "CONDUCTOR_ROOT_PATH=${rootPath}"`,
+      `set "CONDUCTOR_WORKSPACE_PATH=${checkoutPath}"`,
+      `set "GHOSTX_ROOT_PATH=${rootPath}"`,
       step.script
     )
     calls.push('popd')

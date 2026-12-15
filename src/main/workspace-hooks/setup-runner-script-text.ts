@@ -1,3 +1,4 @@
+import { iterateLfScriptLines, normalizeCrlfScriptLineEndings } from './setup-runner-script-lines'
 import {
   isShebangLine,
   parseSetupScriptShebang,
@@ -38,7 +39,7 @@ export function buildWindowsRunnerScript(script: string, failFast = true): strin
   let state: CmdParseState = {
     blockDepth: 0,
     inForSet: false,
-    scopedExit: script.startsWith(WINDOWS_SETUP_CHAIN_LABEL + '\r\n')
+    scopedExit: script.startsWith(`${WINDOWS_SETUP_CHAIN_LABEL}\r\n`)
   }
   let continuedCommand = ''
 
@@ -196,7 +197,9 @@ function callEachCommand(
       continue
     }
     atCommandStart = false
-    if (char !== ')' && !NOT_CALLED_WORDS.has(word)) {
+    // CALL expands %variables% a second time, which can redirect a literal checkout path.
+    const nativePathCommand = state.scopedExit && (word === 'pushd' || word === 'set')
+    if (char !== ')' && !NOT_CALLED_WORDS.has(word) && !nativePathCommand) {
       text += `${line.slice(copied, index)}call `
       copied = index
       // Change only the command token, never an argument (e.g. cmd /c exit 3) or an existing /b.
@@ -326,23 +329,6 @@ function keywordEnd(line: string, from: number, keyword: string): number {
   return end === line.length || ' \t('.includes(line[end]) ? end : -1
 }
 
-export function* iterateLfScriptLines(script: string): Generator<string> {
-  let lineStart = 0
-
-  for (let index = 0; index < script.length; index++) {
-    if (script.charCodeAt(index) !== 10) {
-      continue
-    }
-    const lineEnd = index > lineStart && script.charCodeAt(index - 1) === 13 ? index - 1 : index
-    yield script.slice(lineStart, lineEnd)
-    lineStart = index + 1
-  }
-
-  if (lineStart <= script.length) {
-    yield script.slice(lineStart)
-  }
-}
-
 export function buildPosixRunnerScript(script: string): string {
   // bash <path> ignores shebang flags; replay them explicitly.
   const shebang = parseSetupScriptShebang(script)
@@ -351,25 +337,4 @@ export function buildPosixRunnerScript(script: string): string {
     : ''
   const body = shebang ? stripLeadingShebangLine(script) : script
   return `#!/usr/bin/env bash\nset -e\n${declaredOptions}${normalizeCrlfScriptLineEndings(body)}\n`
-}
-
-function normalizeCrlfScriptLineEndings(script: string): string {
-  let crlfStart = script.indexOf('\r\n')
-  if (crlfStart === -1) {
-    return script
-  }
-
-  let normalized = script.slice(0, crlfStart)
-  let chunkStart = crlfStart + 2
-  normalized += '\n'
-  crlfStart = script.indexOf('\r\n', chunkStart)
-
-  while (crlfStart !== -1) {
-    normalized += script.slice(chunkStart, crlfStart)
-    normalized += '\n'
-    chunkStart = crlfStart + 2
-    crlfStart = script.indexOf('\r\n', chunkStart)
-  }
-
-  return `${normalized}${script.slice(chunkStart)}`
 }

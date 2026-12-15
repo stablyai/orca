@@ -9,7 +9,7 @@ import type { WorkspaceHookOwner } from '../../shared/workspace-setup/hooks/work
 import { blockedWslDistroForPath } from '../wsl/filesystem/wsl-unc-access-gate'
 import { wslBridgeOfflineDistroOfPath } from '../wsl/host-lifecycle/wsl-bridge-offline'
 import { orcaYamlPath } from './hooks'
-import { iterateLfScriptLines } from './setup-runner-script-text'
+import { iterateLfScriptLines } from './setup-runner-script-lines'
 
 // Unknown keys suggest a newer config format; let the UI offer an update.
 const RECOGNIZED_ORCA_YAML_KEYS = new Set<string>(ORCA_YAML_TOP_LEVEL_KEYS)
