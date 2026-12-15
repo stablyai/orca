@@ -174,11 +174,10 @@ export function dispatchDelivery(
     }
   }
   const isRequest = delivery.kind === 'start' || delivery.kind === 'send'
-  if (isRequest) {
-    seam.noteSlackPlace(
-      delivery.conversation,
-      opaqueSlackPlaceFromRef(delivery.conversation, delivery.asker?.messageRef)
-    )
+  const noted =
+    isRequest && opaqueSlackPlaceFromRef(delivery.conversation, delivery.asker?.messageRef)
+  if (noted) {
+    seam.noteSlackPlace(delivery.conversation, noted)
   }
   const knownRequest = isRequest && seam.receipts.known(delivery.conversation, deliveryId)
   if (isRequest && !knownRequest) {
@@ -215,11 +214,14 @@ export function dispatchDelivery(
     }
   }
   const key = delivery.conversation
-  const slackPlace =
+  const reply = connectorDeliveryReply(
+    outboxAccount,
+    delivery,
+    later,
     outboxAccount && isRequest && key.source === 'slack' && parseSlackPlace(key.externalId) === null
       ? seam.slackPlaceOf(key)
       : null
-  const reply = connectorDeliveryReply(outboxAccount, delivery, later, slackPlace)
+  )
   const prepareAutomations = (request: RequestDelivery) =>
     request.automations?.length || laterAutomations.length
       ? (machine.turnAutomations?.([...(request.automations ?? []), ...laterAutomations]) ?? null)
