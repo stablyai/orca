@@ -88,7 +88,7 @@ describe('native chat intake refusals & upload failures', () => {
     expect(dropped).toEqual(['c1', 'c2', 'c3'])
     expect(setNotice).not.toHaveBeenCalled()
     expect(getIntakeRefusals(SCOPE).map(({ id: _id, ...rest }) => rest)).toEqual([
-      { kind: 'over-limit', name: 'big.mov', byteLength: AGENT_SESSION_ATTACHMENT_MAX_BYTES + 1 },
+      { kind: 'over-limit', name: 'big.mov' },
       { kind: 'missing', name: 'missing.pdf' },
       { kind: 'permission-denied', name: 'locked.zip' }
     ])
@@ -96,7 +96,7 @@ describe('native chat intake refusals & upload failures', () => {
 
   it('renders up to 3 refusal rows, collapses >3 into N more, and clears on dismiss or send', () => {
     addIntakeRefusals(SCOPE, [
-      { kind: 'over-limit', name: 'demo-recording.mov', byteLength: 212 * 1024 * 1024 },
+      { kind: 'over-limit', name: 'demo-recording.mov' },
       { kind: 'missing', name: 'design-notes.pdf' },
       { kind: 'permission-denied', name: 'server-logs.zip' }
     ])
@@ -106,15 +106,15 @@ describe('native chat intake refusals & upload failures', () => {
       onDismissOverflow: () => dismissOverflowIntakeRefusals(SCOPE)
     })
     expect(three.map((n) => n.text)).toEqual([
-      'demo-recording.mov is 212 MB, over the 50 MB limit. Attach a smaller copy.',
-      'design-notes.pdf is no longer at its original path. Attach it again.',
-      "Orca can't read server-logs.zip. Allow Orca to read it, then attach it again."
+      'demo-recording.mov is too large (max 50 MB)',
+      "design-notes.pdf can't be found",
+      "Can't read server-logs.zip"
     ])
     expect(three.every((n) => n.onDismiss !== undefined)).toBe(true)
 
     addIntakeRefusals(SCOPE, [
-      { kind: 'over-limit', name: 'screen-capture.mp4', byteLength: 96_000_000 },
-      { kind: 'over-limit', name: 'test-data.tar', byteLength: 1_400_000_000 }
+      { kind: 'over-limit', name: 'screen-capture.mp4' },
+      { kind: 'over-limit', name: 'test-data.tar' }
     ])
     const five = buildComposerUploadNotices({
       intakeRefusals: getIntakeRefusals(SCOPE),
@@ -122,7 +122,7 @@ describe('native chat intake refusals & upload failures', () => {
       onDismissOverflow: () => dismissOverflowIntakeRefusals(SCOPE)
     })
     expect(five).toHaveLength(3)
-    expect(five[2]?.text).toBe("3 more files weren't attached.")
+    expect(five[2]?.text).toBe("3 more files weren't attached")
     five[2]?.onDismiss?.()
     expect(getIntakeRefusals(SCOPE)).toHaveLength(2)
 
@@ -154,7 +154,7 @@ describe('native chat intake refusals & upload failures', () => {
       onUpdateHost: (env) => updated.push(env)
     })
     expect(rows).toHaveLength(1)
-    expect(rows[0]?.text).toBe('demo-server needs a newer Orca to receive files.')
+    expect(rows[0]?.text).toBe("demo-server can't receive files. Update Orca on it.")
     expect(rows[0]?.action?.label).toBe('Update…')
     rows[0]?.action?.onClick()
     expect(updated).toEqual(['env-demo'])

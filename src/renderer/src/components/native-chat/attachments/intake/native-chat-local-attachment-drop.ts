@@ -118,7 +118,7 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
           continue
         }
         if (owner.kind === 'runtime-session' && stats.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
-          refused.push({ kind: 'over-limit', name: basename(entry.path), byteLength: stats.size })
+          refused.push({ kind: 'over-limit', name: basename(entry.path) })
           chips.drop(entry.chipId)
           releaseBrowserAttachmentFiles([entry.path])
           continue

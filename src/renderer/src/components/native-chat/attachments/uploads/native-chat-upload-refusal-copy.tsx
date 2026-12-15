@@ -19,18 +19,10 @@ import type { StructuredAgentSessionUploadFailureReason } from '../../session/st
 export { NativeChatComposerHostOfflineContext }
 type Failed = Extract<Staged.NativeChatStagedUploadState, { status: 'failed' }>
 export type IntakeRefusalInput =
-  | { kind: 'over-limit'; name: string; byteLength: number }
-  | { kind: 'missing' | 'permission-denied'; name: string }
+  | { kind: 'over-limit' | 'missing' | 'permission-denied'; name: string }
   | { kind: 'old-host'; environmentId: string }
 export type IntakeRefusal = IntakeRefusalInput & { id: number }
-const formatByteCeiling = (bytes: number): string => {
-  const mib = 1024 * 1024
-  const gib = mib * 1024
-  return bytes >= gib
-    ? `${(Math.ceil((bytes / gib) * 10) / 10).toFixed(1).replace(/\.0$/, '')} GB`
-    : `${Math.max(1, Math.ceil(bytes / mib))} MB`
-}
-const LIMIT = formatByteCeiling(Att.AGENT_SESSION_ATTACHMENT_MAX_BYTES)
+const LIMIT = `${Math.max(1, Math.ceil(Att.AGENT_SESSION_ATTACHMENT_MAX_BYTES / (1024 * 1024)))} MB`
 const EMPTY_REFUSALS: readonly IntakeRefusal[] = []
 const EMPTY_FAILED: { path: string; state: Failed }[] = []
 const refusalsByScope = new Map<string, readonly IntakeRefusal[]>()
@@ -96,14 +88,14 @@ export function openServerUpdateSettings(environmentId: string): void {
   state.openSettingsPage()
   state.openSettingsTarget({ pane: 'servers', repoId: null, sectionId: environmentId })
 }
-const nowrap = (s: string, t?: string) => {
+const nowrap = (s: string, t?: string, bold?: boolean) => {
   const i = t ? s.indexOf(t) : -1
   return i < 0 || !t ? (
     s
   ) : (
     <>
       {s.slice(0, i)}
-      <span className="whitespace-nowrap">{t}</span>
+      <span className={bold ? 'whitespace-nowrap font-semibold' : 'whitespace-nowrap'}>{t}</span>
       {s.slice(i + t.length)}
     </>
   )
@@ -149,29 +141,31 @@ export function nativeChatUploadDeliveryNoticeView(
 }
 function intakeRefusalNotice(
   r: Exclude<IntakeRefusal, { kind: 'old-host' }>,
-  onDismiss: () => void
+  onDismiss: () => void,
+  t: Translate
 ): NativeChatComposerNotice {
-  const [before, after, next] =
+  const text =
     r.kind === 'over-limit'
-      ? [
-          '',
-          ` is ${formatByteCeiling(r.byteLength)}, over the ${LIMIT} limit.`,
-          'Attach a smaller copy.'
-        ]
+      ? t(
+          'components.native-chat.composer.uploadTooLarge',
+          '{{name}} is too large (max {{limit}})',
+          {
+            name: r.name,
+            limit: LIMIT
+          }
+        )
       : r.kind === 'missing'
-        ? ['', ' is no longer at its original path.', 'Attach it again.']
-        : ["Orca can't read ", '.', 'Allow Orca to read it, then attach it again.']
+        ? t('components.native-chat.composer.uploadMissing', "{{name}} can't be found", {
+            name: r.name
+          })
+        : t('components.native-chat.composer.uploadUnreadable', "Can't read {{name}}", {
+            name: r.name
+          })
   return {
     key: `upload-intake:${r.id}`,
     kind: 'error',
-    text: `${before}${r.name}${after} ${next}`,
-    content: (
-      <>
-        {before}
-        <span className="whitespace-nowrap font-semibold">{r.name}</span>
-        {after} <span className="text-muted-foreground">{next}</span>
-      </>
-    ),
+    text,
+    content: nowrap(text, r.name, true),
     onDismiss
   }
 }
@@ -202,10 +196,14 @@ export function buildComposerUploadNotices({
   )
   const shown = fileRefusals.length > 3 ? fileRefusals.slice(0, 2) : fileRefusals
   for (const r of shown) {
-    notices.push(intakeRefusalNotice(r, () => onDismissIntake?.(r.id)))
+    notices.push(intakeRefusalNotice(r, () => onDismissIntake?.(r.id), t))
   }
   if (fileRefusals.length > 3) {
-    const text = `${fileRefusals.length - 2} more files weren't attached.`
+    const text = t(
+      'components.native-chat.composer.uploadMoreNotAttached',
+      "{{count}} more files weren't attached",
+      { count: fileRefusals.length - 2 }
+    )
     notices.push({
       key: 'upload-intake-overflow',
       kind: 'error',
@@ -219,7 +217,11 @@ export function buildComposerUploadNotices({
       continue
     }
     const host = hostLabel(r.environmentId)
-    const text = `${host} needs a newer Orca to receive files.`
+    const text = t(
+      'components.native-chat.composer.uploadOldHost',
+      "{{host}} can't receive files. Update Orca on it.",
+      { host }
+    )
     notices.push({
       key: `upload-old-host:${r.environmentId}`,
       kind: 'error',
