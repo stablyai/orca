@@ -2,6 +2,7 @@
 
 import { pruneGroupLayout } from '../../../../../shared/workspace-session/workspace-session-terminal-tab-close'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { LayoutContentFacts } from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 
 /** Main's own frames hide every tab another desktop hosts; a paired server's, only other desktops' own tabs. */
@@ -16,17 +17,28 @@ export function hostedTabsHiddenBy(target: RuntimeClientTarget): 'desktopOnly' |
 export function withoutOtherDesktopsOwnTabs(
   layout: PublishedWorkspaceLayout,
   ownHostClientId: string | null,
-  hides: 'desktopOnly' | 'everyHosted' = 'desktopOnly'
+  hides: 'desktopOnly' | 'everyHosted' = 'desktopOnly',
+  desktopFacts?: LayoutContentFacts
 ): PublishedWorkspaceLayout {
-  const hidden = new Set(
-    layout.browserTabs.flatMap((tab) =>
-      tab.clientHost &&
-      (tab.clientHost.desktopOnly || hides === 'everyHosted') &&
-      tab.clientHost.browserHostClientId !== ownHostClientId
-        ? [tab.id]
-        : []
-    )
-  )
+  const hidden = new Set<string>()
+  for (const tab of layout.browserTabs) {
+    const host = tab.clientHost
+    if (!host || (!host.desktopOnly && hides !== 'everyHosted')) {
+      continue
+    }
+    // A paired server retains placement, but only the desktop knows whether the page still exists.
+    if (
+      host.browserHostClientId !== ownHostClientId ||
+      (desktopFacts &&
+        host.desktopOnly &&
+        !desktopFacts.browserTabs[layout.worktreeId]?.[tab.id] &&
+        !desktopFacts.browserPagesByWorkspace?.[tab.id]?.length &&
+        !layout.browserTabStates?.[tab.id] &&
+        !layout.browserPagesByWorkspace?.[tab.id]?.length)
+    ) {
+      hidden.add(tab.id)
+    }
+  }
   if (hidden.size === 0) {
     return layout
   }

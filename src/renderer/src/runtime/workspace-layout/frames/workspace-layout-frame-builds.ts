@@ -58,6 +58,8 @@ function sliceInput(
   { view, facts }: { view: DesktopLayoutView; facts: LayoutContentFacts },
   holds: LayoutFrameBuildHolds
 ): LayoutFrameSliceInput {
+  // A newly opened desktop page has pending facts until its first frame draws it.
+  const currentFacts = withPendingTabFacts(facts, keys)
   return {
     // A removed workspace builds empty, so its records leave the store.
     layouts: Object.fromEntries(
@@ -69,15 +71,15 @@ function sliceInput(
                 withoutOtherDesktopsOwnTabs(
                   cache[key],
                   readBrowserClientHostId(),
-                  holds.hidesHosted
+                  holds.hidesHosted,
+                  holds.hidesHosted === 'desktopOnly' ? currentFacts : undefined
                 )
               ]
             ]
           : []
       )
     ),
-    // A tab this window asked main to open draws with the window's facts for it.
-    facts: withPendingTabFacts(facts, keys),
+    facts: currentFacts,
     view
   }
 }
