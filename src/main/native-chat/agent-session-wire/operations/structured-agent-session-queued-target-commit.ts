@@ -15,13 +15,14 @@ import {
   filterSupportedSwitchOptions,
   queuedPickPermissionMode
 } from './structured-agent-session-provider-handoff'
+import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import {
   failSwitch,
   isIndependentTargetlessTurn,
   refusalFor,
   resolveQueuedStructuredAgentSessionTarget,
   switchLookupFailureCause
-} from './structured-agent-session-queued-target-helpers'
+} from './structured-agent-session-queued-target-resolution'
 
 export { resolveQueuedStructuredAgentSessionTarget }
 
@@ -113,7 +114,11 @@ export function createHostSwitchHandoverHooks(
         return 'ready'
       }
       const explicitTarget = submission.targetSelection
-      const candidate = explicitTarget ?? input.deps.resolveDefaultTargetSelection?.(record)
+      const candidate =
+        explicitTarget ??
+        (record.stagedTargetSelection === undefined
+          ? input.deps.resolveDefaultTargetSelection?.(record)
+          : undefined)
       if (!candidate || candidate.agent === record.provider) {
         return 'ready'
       }
@@ -123,6 +128,16 @@ export function createHostSwitchHandoverHooks(
       }
       let target: StructuredAgentSessionTargetSelection | undefined = candidate
       const ctx = getContext()
+      if (derived) {
+        const { state } = await readHostStructuredAgentSessionWork(
+          { store: ctx.deps.store, sessions: ctx.sessions },
+          sessionId,
+          { kind: 'state' }
+        )
+        if (state.activeTurn !== null) {
+          return 'ready'
+        }
+      }
       if (!session.child && record.lease.unreconciled && ctx.reconcileLeases) {
         await ctx.reconcileLeases(sessionId)
         await resettleOpenStructuredAgentSessionConversation(ctx.deps, sessionId, session)
@@ -138,7 +153,10 @@ export function createHostSwitchHandoverHooks(
           return 'stop'
         }
         if (derived) {
-          target = ctx.deps.resolveDefaultTargetSelection?.(record)
+          target =
+            record.stagedTargetSelection === undefined
+              ? ctx.deps.resolveDefaultTargetSelection?.(record)
+              : undefined
         }
         if (!target || target.agent === record.provider) {
           return 'ready'
@@ -196,7 +214,10 @@ export function createHostSwitchHandoverHooks(
         return 'stop'
       }
       if (derived) {
-        const rechecked = ctx.deps.resolveDefaultTargetSelection?.(latest)
+        const rechecked =
+          latest.stagedTargetSelection === undefined
+            ? ctx.deps.resolveDefaultTargetSelection?.(latest)
+            : undefined
         if (!rechecked || rechecked.agent === latest.provider) {
           lookups.delete(sessionId)
           return 'ready'

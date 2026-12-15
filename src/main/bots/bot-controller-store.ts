@@ -93,7 +93,8 @@ export async function saveBotHomeChange(
   const launch = typeof agentUpdate === 'object' ? agentUpdate.launch : undefined
   const bot = requireStoredBot(store, botId)
   const previousHome = botHome(bot, of)
-  const homeAgentChanged = botHomeAgent(bot, of) !== pointer.agent
+  const previousHomeAgent = botHomeAgent(bot, of)
+  const homeAgentChanged = previousHomeAgent !== undefined && previousHomeAgent !== pointer.agent
   if (
     onlyIfSameHomeRoot &&
     (!previousHome || onlyIfSameHomeRoot(previousHome) !== onlyIfSameHomeRoot(pointer.sessionId))

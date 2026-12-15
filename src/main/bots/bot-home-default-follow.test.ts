@@ -43,7 +43,7 @@ async function createBotHarness(initial: Bot) {
   let savedBot: Bot = { ...initial, folder: initial.id }
   await writeBotHome(localBotHomeFilesystem, join(botsRoot, savedBot.id), savedBot)
   const agentChangedCalls: Bot[] = []
-  const flushCalls: number[] = []
+  let flushCount = 0
   const rootCalls: string[] = []
   const store = {
     getBots: () => [savedBot],
@@ -58,7 +58,7 @@ async function createBotHarness(initial: Bot) {
     getRepos: () => [],
     getSettings: () => ({}),
     flushPendingOrThrowAsync: async () => {
-      flushCalls.push(Date.now())
+      flushCount += 1
     }
   }
   const bots = new BotController({
@@ -105,7 +105,7 @@ async function createBotHarness(initial: Bot) {
     wiring,
     rootBySession,
     rootCalls,
-    flushCalls,
+    flushes: () => flushCount,
     agentChangedCalls,
     bot: () => savedBot
   }
@@ -195,7 +195,7 @@ describe('owner Home Chat follows saved bots.update({ agent }) in-place', () => 
       expect(env.bot().agent).toBe('codex')
       expect(env.bot().chatAgent).toBe('claude')
 
-      const flushesBefore = env.flushCalls.length
+      const flushesBefore = env.flushes()
       const mail = await sendMail(rig, 'owner-home', 'Worker finished task', {
         kind: 'agent',
         handle: 'orca_session_id:worker-1',
@@ -208,7 +208,7 @@ describe('owner Home Chat follows saved bots.update({ agent }) in-place', () => 
         expect(rig.store.getRecord('owner-home')?.provider).toBe('codex')
         expect(env.bot().chatAgent).toBe('codex')
       })
-      expect(env.flushCalls.length).toBeGreaterThan(flushesBefore)
+      expect(env.flushes()).toBeGreaterThan(flushesBefore)
       expect(rig.store.getRecord('owner-home')?.options).toEqual({
         model: 'gpt-5.4',
         effort: 'high'
