@@ -28470,7 +28470,8 @@
       "configAndLoginFolder": "Config and login folder",
       "configFolder": "Config folder",
       "changeConfigFolder": "Change",
-      "useDefaultConfigFolder": "Use default"
+      "useDefaultConfigFolder": "Use default",
+      "configFolderBlocksChats": "Chats on this account won't start until you change it."
     },
     "codex": {
       "signInAgain": "Sign in again",
