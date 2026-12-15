@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { Mic } from 'lucide-react'
 import type { SpeechModelManifest, VoiceSettings } from '../../../../../shared/speech/speech-types'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useVoiceMicrophoneTest } from './use-voice-microphone-test'
 import { VoiceMicrophoneTestPanel } from './VoiceMicrophoneTestPanel'
 import { Button } from '../../ui/button'
@@ -78,7 +78,10 @@ export function VoiceMicrophoneSetting({
   const t = useTranslate()
   const test = useVoiceMicrophoneTest(voiceSettings, readyModel)
   // Keeps the test's model load and microphone from competing with a live dictation.
-  const dictationActive = useAppStore((s) => s.dictationState !== 'idle')
+  const dictationActive = useAppStoreKey(
+    'dictationState',
+    (dictationState) => dictationState !== 'idle'
+  )
   const languageRevision = useUiLanguageRevision()
   // Rescan when dictation enables because permission and real device labels may arrive with that toggle.
   const { devices, devicesKnown, refreshDevices } = useVoiceMicrophoneDevices(voiceSettings.enabled)
@@ -254,7 +257,7 @@ export function VoiceMicrophoneSetting({
             </div>
           )}
         </div>
-        <div className="flex min-w-0 max-w-full items-center gap-2">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
           <Select
             value={selectedValue}
             disabled={!voiceSettings.enabled}
@@ -281,7 +284,7 @@ export function VoiceMicrophoneSetting({
           >
             <SelectTrigger
               size="xs"
-              className="w-52 min-w-0 shrink"
+              className="max-w-full min-w-[min(100%,13rem)] h-auto! text-left whitespace-normal wrap-anywhere"
               aria-label={t('auto.components.settings.VoiceMicrophoneSetting.label', 'Microphone')}
             >
               <SelectValue />
@@ -296,7 +299,7 @@ export function VoiceMicrophoneSetting({
           </Select>
           <Button
             variant="outline"
-            size="sm"
+            size="xs"
             className="shrink-0"
             disabled={testBusy || dictationActive}
             onClick={() => void test.start()}

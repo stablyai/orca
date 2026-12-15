@@ -1,6 +1,4 @@
-import { useTranslation } from 'react-i18next'
-import React, { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react'
-import { toast } from 'sonner'
+import React, { createContext, useCallback, useContext, useMemo, useState } from 'react'
 import { useRepoSshGate } from '@/lib/workspace/catalog/use-repo-ssh-gate'
 import { Ellipsis, Plus } from 'lucide-react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
@@ -21,7 +19,7 @@ import {
   stopRepoHeaderKeyboardToggle
 } from './header-event-guards'
 import {
-  fetchProjectHeaderWindowEntries,
+  getProjectHeaderWindowEntries,
   type ResolvedProjectWindowEntry
 } from './RepoHeaderWindowMenuItems'
 
@@ -68,13 +66,11 @@ export function RepoHeaderMenuScope({
   actions: RepoHeaderProjectActions
   children: React.ReactNode
 }): React.JSX.Element {
-  const t = useTranslate()
   const [open, setOpen] = useState(false)
   const [anchorPoint, setAnchorPoint] = useState<{ x: number; y: number } | null>(null)
   const [resolvedWindowEntries, setResolvedWindowEntries] = useState<
     readonly ResolvedProjectWindowEntry[] | null
   >(null)
-  const openRequestIdRef = useRef(0)
   const hasOpenedContextMenu = useLatchedOpen(open && anchorPoint !== null)
 
   const requestOpen = useCallback(
@@ -82,38 +78,16 @@ export function RepoHeaderMenuScope({
       if (!repo) {
         return
       }
-      const requestId = openRequestIdRef.current + 1
-      openRequestIdRef.current = requestId
-      void fetchProjectHeaderWindowEntries(repo, hostRepos)
-        .then((entries) => {
-          if (openRequestIdRef.current !== requestId) {
-            return
-          }
-          setResolvedWindowEntries(entries)
-          setAnchorPoint(point)
-          setOpen(true)
-        })
-        .catch((error: unknown) => {
-          if (openRequestIdRef.current !== requestId) {
-            return
-          }
-          toast.error(
-            error instanceof Error
-              ? error.message
-              : t('sidebar.windowMenu.destinationsFailed', 'Could not load window actions.')
-          )
-          setResolvedWindowEntries(null)
-          setAnchorPoint(point)
-          setOpen(true)
-        })
+      setResolvedWindowEntries(getProjectHeaderWindowEntries(repo, hostRepos))
+      setAnchorPoint(point)
+      setOpen(true)
     },
-    [hostRepos, repo, t]
+    [hostRepos, repo]
   )
 
   const handleOpenChange = useCallback(
     (nextOpen: boolean): void => {
       if (!nextOpen) {
-        openRequestIdRef.current += 1
         setOpen(false)
         setAnchorPoint(null)
         setResolvedWindowEntries(null)
@@ -201,39 +175,20 @@ export const RepoHeaderProjectActionsMenu = React.memo(function RepoHeaderProjec
   actions: RepoHeaderProjectActions
 }): React.JSX.Element {
   const t = useTranslate()
-  // Memoized: subscribe so a language change still repaints its labels.
-  useTranslation()
   const scope = useContext(RepoHeaderMenuContext)
   const [localOpen, setLocalOpen] = useState(false)
   const [localResolved, setLocalResolved] = useState<readonly ResolvedProjectWindowEntry[] | null>(
     null
   )
-  const localRequestIdRef = useRef(0)
 
   const handleLocalOpenChange = (nextOpen: boolean): void => {
     if (!nextOpen) {
-      localRequestIdRef.current += 1
       setLocalOpen(false)
       setLocalResolved(null)
       return
     }
-    const requestId = localRequestIdRef.current + 1
-    localRequestIdRef.current = requestId
-    void fetchProjectHeaderWindowEntries(repo, hostRepos)
-      .then((entries) => {
-        if (localRequestIdRef.current !== requestId) {
-          return
-        }
-        setLocalResolved(entries)
-        setLocalOpen(true)
-      })
-      .catch(() => {
-        if (localRequestIdRef.current !== requestId) {
-          return
-        }
-        setLocalResolved(null)
-        setLocalOpen(true)
-      })
+    setLocalResolved(getProjectHeaderWindowEntries(repo, hostRepos))
+    setLocalOpen(true)
   }
 
   const open = scope ? scope.buttonMenuOpen : localOpen
@@ -338,8 +293,6 @@ export const RepoHeaderCreateWorkspaceButton = React.memo(function RepoHeaderCre
   onCreateForRepo: RepoHeaderProjectActions['onCreateForRepo']
 }): React.JSX.Element {
   const t = useTranslate()
-  // Memoized: subscribe so a language change still repaints its labels.
-  useTranslation()
   const sshGate = useRepoSshGate(repo)
   const createState = getRepoHeaderCreateState({ repo, label, sshGate }, t)
   const fallbackLabel = t(

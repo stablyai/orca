@@ -201,28 +201,33 @@ function ClaudeAccounts({
                 }
                 detail={
                   <span className="truncate">
-                    {skipsWslLanes || shownLaneBlocked
+                    {shownLaneBlocked
                       ? t(
                           'accounts.selection.claudeWslLanesNotReset',
                           "WSL Claude accounts can't be reset from here yet."
                         )
-                      : systemClaudeNeedsSignIn
-                        ? systemDefaultAuthWarning === 'missing'
-                          ? t(
-                              'accounts.claude.systemDefaultMissingSignIn',
-                              'No Claude sign-in was found for {{value0}}.',
-                              { value0: accountRuntimeSentenceLabel }
-                            )
+                      : skipsWslLanes
+                        ? t(
+                            'accounts.selection.claudeSwitchesHostOnly',
+                            'Switches the host only. WSL keeps its current Claude account.'
+                          )
+                        : systemClaudeNeedsSignIn
+                          ? systemDefaultAuthWarning === 'missing'
+                            ? t(
+                                'accounts.claude.systemDefaultMissingSignIn',
+                                'No Claude sign-in was found for {{value0}}.',
+                                { value0: accountRuntimeSentenceLabel }
+                              )
+                            : t(
+                                'accounts.claude.systemDefaultExpiredSignIn',
+                                'The Claude login for {{value0}} needs a fresh sign-in.',
+                                { value0: accountRuntimeSentenceLabel }
+                              )
                           : t(
-                              'accounts.claude.systemDefaultExpiredSignIn',
-                              'The Claude login for {{value0}} needs a fresh sign-in.',
+                              'auto.components.settings.AccountsPane.e05d0ff737',
+                              'Use the Claude login on {{value0}}.',
                               { value0: accountRuntimeSentenceLabel }
-                            )
-                        : t(
-                            'auto.components.settings.AccountsPane.e05d0ff737',
-                            'Use the Claude login on {{value0}}.',
-                            { value0: accountRuntimeSentenceLabel }
-                          )}
+                            )}
                   </span>
                 }
                 onSelect={() =>

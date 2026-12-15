@@ -243,6 +243,7 @@ export function BrowserExtensionsSection({
             <Button
               variant="outline"
               size="xs"
+              className="h-auto min-h-6 max-w-full whitespace-normal"
               disabled={!active || busyId !== null}
               onClick={() => void loadUnpacked()}
             >

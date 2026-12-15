@@ -12,6 +12,7 @@ import {
   type WorkspaceWindowClaim
 } from '../../../../../shared/window-ownership/window-claims'
 import type { ProjectWindowScope } from '../../../../../shared/sidebar-list/project-window-scope'
+import type { WindowMoveDestinationsResult } from '../../../../../shared/window-ownership/window-ownership-contracts'
 import {
   canHidePoppedOut,
   currentWindowKey,
@@ -39,6 +40,10 @@ import {
 } from './window-ownership-snapshot-queries'
 import { resolveWindowSidebarScope } from './window-sidebar-scope'
 import { attachWindowOwnershipClientSync } from './window-ownership-rpc'
+import {
+  resolveWindowMoveDestinationsFromSnapshot,
+  type ResolveWindowMoveDestinationsOptions
+} from './window-move-destinations-from-snapshot'
 
 export {
   canHidePoppedOut,
@@ -57,10 +62,8 @@ export {
 }
 
 export {
-  MENU_WINDOW_DESTINATIONS_TIMEOUT_MS,
   claimWindowItem,
   claimWindowItems,
-  fetchWindowMoveDestinations,
   focusWindowByKey,
   releaseWindowItem,
   releaseWindowItems
@@ -197,6 +200,20 @@ export const primaryClaimForCurrentWindow = (
 export function hasWindowOwnershipSnapshotHydrated(): boolean {
   return ownershipSnapshotHydrated
 }
+
+export const getWindowMoveDestinations = (
+  item: WindowClaim,
+  options?: Pick<
+    ResolveWindowMoveDestinationsOptions,
+    'isBotHome' | 'enclosingProjectWindow' | 'describeWindow'
+  >
+): WindowMoveDestinationsResult | null =>
+  resolveWindowMoveDestinationsFromSnapshot(item, currentSnapshot, {
+    hasDesktopWindowRpc:
+      typeof window !== 'undefined' && typeof window.api?.runtime?.call === 'function',
+    hydrated: ownershipSnapshotHydrated,
+    ...options
+  })
 
 export function setWindowOwnershipSnapshot(
   snapshot: WindowOwnershipSnapshot,

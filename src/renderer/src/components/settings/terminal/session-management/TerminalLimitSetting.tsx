@@ -1,3 +1,4 @@
+import { runtimeHostContactForEntry } from '../../../../../../shared/remote-runtime/host-status/runtime-host-contact'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   terminalLimitInputMaximum,
@@ -8,8 +9,10 @@ import { Button } from '../../../ui/button'
 import { SettingsRow } from '../../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import type { SettingsHostScope } from '../../host-scope/settings-host-scope'
-import { useSettingsHostContact } from '../../host-scope/use-settings-host-contact'
 import { readTerminalLimit, saveTerminalLimit } from './terminal-limit-transport'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
 import {
   captureHostIdentityFence,
   isHostIdentityFenceCurrent,
@@ -20,8 +23,29 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { getTerminalLimitSearchKeywords } from '../platform/terminal-advanced-platform-search'
 
 export function TerminalLimitSetting({ scope }: { scope: SettingsHostScope }): React.JSX.Element {
-  const contact = useSettingsHostContact(scope)
-  return <TerminalLimitField key={contact.key} scope={contact.scope} />
+  const environmentId = scope.target.kind === 'environment' ? scope.target.environmentId : null
+  const pairing = useAppStoreKey('runtimeEnvironments', (runtimeEnvironments) => {
+    const host = runtimeEnvironments.find((item) => item.id === environmentId)
+    return host?.pairingRevision ?? host?.createdAt ?? 0
+  })
+  // The connection generation advances with this host's status writes, so it is read with its entry.
+  const contact = useRuntimeHostStatusSelector(
+    environmentId,
+    (entry) =>
+      `${environmentId ? getRuntimeEnvironmentConnectionGeneration(environmentId) : 0}:${entry?.hostContactEpoch ?? 0}`
+  )
+  const revision = `${pairing}:${contact}`
+  const contacted = useRuntimeHostStatusSelector(
+    environmentId,
+    (entry) => environmentId === null || runtimeHostContactForEntry(entry).verdict === 'live'
+  )
+  const available = scope.available && contacted
+  return (
+    <TerminalLimitField
+      key={`${environmentId ?? 'local'}:${revision}:${available}`}
+      scope={{ ...scope, available }}
+    />
+  )
 }
 
 function TerminalLimitField({ scope }: { scope: SettingsHostScope }): React.JSX.Element {
@@ -152,6 +176,7 @@ function TerminalLimitField({ scope }: { scope: SettingsHostScope }): React.JSX.
     >
       <SettingsRow
         alignTop
+        className="[&>div:first-child]:basis-48"
         label={label}
         labelId="terminal-running-limit-label"
         description={

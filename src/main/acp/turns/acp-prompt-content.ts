@@ -1,3 +1,4 @@
+import { acpCommandName } from '../../../shared/agent-session/requests/acp-command-text'
 import { isAbsolute } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
@@ -22,6 +23,7 @@ import {
 } from '../../../shared/file-content/node-bounded-file-reader'
 import type { AgentSessionPrependedContext } from '../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
+import { isAcpWithheldCommand } from '../options/acp-session-slash-command'
 import { ACP_MAX_LINE_BYTES } from '../transport/acp-peer-limits'
 import { acpAgentName } from '../session/acp-structured-agent-definitions'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
@@ -261,26 +263,6 @@ function separatedTextBlocks(blocks: ContentBlock[], contextBlocks: number): Con
   )
 }
 
-// oxlint-disable-next-line no-control-regex -- Python str.strip() also consumes U+001C through U+001F.
-const COMMAND_SPACE = /[\p{White_Space}\u0085\u001C-\u001F\uFEFF]/u
-const LEADING_SPACE = new RegExp(`^${COMMAND_SPACE.source}+`, 'u')
-
-export function acpCommandText(body: AgentJournalMessageItem): string {
-  const [block] = body.blocks
-  return block?.type === 'text' && body.blocks.length === 1
-    ? block.text.replace(LEADING_SPACE, '')
-    : ''
-}
-
-function isWithheldCommand(body: AgentJournalMessageItem, withheld: readonly string[]): boolean {
-  const text = acpCommandText(body)
-  // Neither arguments nor case make a withheld command safe, e.g. `/allow-all on`, `/CLEAR`.
-  return (
-    text.startsWith('/') &&
-    withheld.includes(text.slice(1).split(COMMAND_SPACE, 1)[0].toLowerCase())
-  )
-}
-
 export async function acpDispatchPrompt(
   body: AgentJournalMessageItem,
   session: {
@@ -290,7 +272,8 @@ export async function acpDispatchPrompt(
   },
   prependedContext?: AgentSessionPrependedContext
 ): Promise<ContentBlock[] | AgentJournalDispatchRejection> {
-  if (isWithheldCommand(body, session.spec.dialect.withheldCommands ?? [])) {
+  const command = acpCommandName(body)
+  if (command && isAcpWithheldCommand(session.spec.dialect, command)) {
     return agentSessionFailureWords(agentSessionFailureFact('commandUnavailable'), {
       surface: 'rejection',
       agentName: acpAgentName(session.spec.agent)

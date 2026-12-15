@@ -18,10 +18,7 @@ import { sidebarFactsRuntime } from './sidebar-inputs/orca-runtime-sidebar-tempo
 import { OrcaRuntimeWithWindowOwnership } from './window-ownership/orca-runtime-window-ownership'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import type { RuntimeCommandSurfaceHost } from './construction/runtime-installed-command-surfaces'
-import type {
-  AgentLaunchTabPublished,
-  AgentLaunchTabPublishRequest
-} from '../../shared/agent-launch/contracts/agent-launch-tab-publication'
+import type * as tabPublication from '../../shared/agent-launch/contracts/agent-launch-tab-publication'
 import type {
   AgentLaunchPaneAddress,
   AgentLaunchPaneVerdict
@@ -55,8 +52,11 @@ import { requireSwitchedOn } from './construction/require-sidebar-inputs-enabled
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { getHostDisplayLabelOverrides } from '../../shared/execution-host/host-setting-overrides'
 import type { OrchestrationDb } from './orchestration/db/orchestration-db'
-import * as restoredMail from './orchestration/restored-worker-mail-startup'
-import type { scrubBotToolSecrets } from './rpc/methods/bots-tools'
+import {
+  notifyAgentQuestionLazy,
+  startRestoredWorkerMailLazy
+} from './orchestration/restored-worker-mail-startup'
+import type { Bot, BotAgent } from '../../shared/bot-types'
 import type { PeerServerAnswerStatus } from './orchestration/federation/peer-mail/peer-mail-relay'
 import { LazyPeerMailRelay } from './orchestration/federation/peer-mail/lazy-peer-mail-relay'
 import { runtimeBotChatTreeIndex } from '../bots/bot-chat-tree-host'
@@ -93,9 +93,9 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
   }
 
   /** Moves a bot's saved tool values out of its folder and Claude's config before its CLI runs. */
-  protected override async scrubBotToolSecrets(bot: Parameters<typeof scrubBotToolSecrets>[1]) {
+  protected override async scrubBotToolSecrets(bot: Bot, agent?: BotAgent) {
     const { scrubBotToolSecrets: scrub } = await import('./rpc/methods/bots-tools')
-    return scrub(this, bot)
+    return scrub(this, bot, agent)
   }
 
   // Lazy: the database can open, and arm relays, while the runtime is still constructing.
@@ -242,8 +242,8 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
 
   /** Publish before spawn when a window owns the layout; otherwise return null. */
   publishAgentLaunchTab = (
-    request: Omit<AgentLaunchTabPublishRequest, 'requestId'>
-  ): Promise<AgentLaunchTabPublished> | null =>
+    request: Omit<tabPublication.AgentLaunchTabPublishRequest, 'requestId'>
+  ): Promise<tabPublication.AgentLaunchTabPublished> | null =>
     this.hasAuthoritativeWindow()
       ? (this.windowNotifierFor(request.worktreeId)?.publishAgentLaunchTab?.(request) ?? null)
       : null
@@ -304,10 +304,10 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
 
   protected continueRestoredWorkerMail(db: OrchestrationDb): void {
     const isCurrent = () => this._orchestrationDb === db
-    restoredMail.startRestoredWorkerMailLazy(this, db, isCurrent)
+    startRestoredWorkerMailLazy(this, db, isCurrent)
     botGroups.startBotGroupsSoon(this, isCurrent)
     this.startQuestionReconciler(db, (taker, ids, chat) =>
-      restoredMail.notifyAgentQuestionLazy(this, taker, ids, chat)
+      notifyAgentQuestionLazy(this, taker, ids, chat)
     )
   }
 

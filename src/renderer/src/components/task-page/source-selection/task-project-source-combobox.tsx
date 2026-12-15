@@ -244,7 +244,6 @@ export default function TaskProjectSourceCombobox({
           <CommandInput
             autoFocus
             placeholder={searchLabel}
-            aria-label={searchLabel}
             value={query}
             onValueChange={setQuery}
             className="text-xs"

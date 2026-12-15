@@ -45,6 +45,9 @@ export function registerMainProcessIpcHandlers(): void {
     sendToAllFullWindows('app:agentSessionUploadRemoved', uploadDir)
   })
   ipcMain.handle('app:recoverLegacyWorkerTerminalsForRendererStartup', async (_event, options) => {
+    if (!state.core.runtime) {
+      return
+    }
     const { recoverLegacyWorkerTerminalsForRendererStartup } =
       await import('./pty-startup/legacy-worker-renderer-recovery')
     return recoverLegacyWorkerTerminalsForRendererStartup({

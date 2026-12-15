@@ -148,7 +148,6 @@ export function SidebarProjectFilterPanel({
       <CommandInput
         ref={inputRef}
         placeholder={searchLabel}
-        aria-label={searchLabel}
         value={query}
         onValueChange={setQuery}
         onKeyDown={handleInputKeyDown}

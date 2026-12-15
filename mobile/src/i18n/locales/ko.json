@@ -875,7 +875,7 @@
       "searchedWeb": "웹 검색",
       "searching": "검색 중",
       "searchingWeb": "웹 검색 중",
-      "subagent": "서브에이전트",
+      "subagent": "하위 에이전트",
       "triedEdit": "수정 시도",
       "triedFetch": "가져오기 시도",
       "triedList": "목록 표시 시도",
@@ -932,7 +932,8 @@
       "permissionOwnNextMessage": "{{agent}} 설정은 다음 메시지부터 적용됩니다. 지금 적용하려면 이 응답을 중지하세요.",
       "codexModelRerouted": "Codex가 모델을 전환했습니다: {{from}} → {{to}}.",
       "verifyGoogleAccount": "Google 계정 인증",
-      "googleVerificationHelp": "Google 인증 도움말"
+      "googleVerificationHelp": "Google 인증 도움말",
+      "harnessSwitched": "{{from}}에서 {{to}}(으)로 전환됨"
     },
     "ciResultLine": {
       "failingLead": "CI 실패:",
@@ -974,7 +975,7 @@
       "denyAndSend": "거부하고 보내기",
       "sendAndKeepPlanning": "보내고 계속 계획하기",
       "declineWords": "대신 {{agent}}에게 알리기…",
-      "declineWordsPlan": "또는 {{agent}}에게 변경할 내용을 알려주세요…",
+      "declineWordsPlan": "또는 {{agent}}에게 변경할 내용을 알리기…",
       "declineWordsHint": "메모가 {{option}}과(와) 함께 전송됩니다",
       "runCommandTitle": "이 명령을 실행할까요?",
       "allowForSession": "세션 동안 허용",
@@ -1034,7 +1035,7 @@
       "resolved": "해결됨",
       "resolver": "{{device}}에서 답변됨",
       "unavailable": "선택한 답변을 사용할 수 없습니다.",
-      "thisPhone": "이 휴대전화",
+      "thisPhone": "이 휴대폰",
       "computer": "컴퓨터",
       "otherDevice": "다른 기기",
       "questionCancelled": "질문 취소됨",
@@ -1105,7 +1106,9 @@
       "permissionsLabel": "권한, {{value}}",
       "settingsLocked": "이번 턴이 끝나면 모델 설정을 변경할 수 있습니다.",
       "workingAnnouncement": "에이전트가 작업 중입니다. 이번 턴이 끝나면 모델 설정을 변경할 수 있습니다.",
-      "title": "채팅 옵션"
+      "title": "채팅 옵션",
+      "agent": "에이전트",
+      "agentLabel": "에이전트, {{value}}"
     },
     "sessionOptionRows": {
       "defaultMarker": "기본값",
@@ -1243,7 +1246,7 @@
       "sendAfterStop": "중지 후에 실행할 메시지 보내기",
       "stopping": "중지하는 중…",
       "thinking": "생각 중",
-      "toggleDetails": "턴 세부정보 전환",
+      "toggleDetails": "턴 세부 정보 표시 전환",
       "workedFor": "{{value0}} 작업 완료",
       "working": "작업 중…",
       "workingFor": "{{value0}} 작업 중",
@@ -1292,13 +1295,13 @@
       "connectionChanged": "연결이 변경되었습니다. 첨부 파일을 다시 열어 보세요.",
       "hostChanged": "첨부 파일의 호스트가 변경되었습니다. 닫은 후 다시 여세요.",
       "readFailed": "첨부 파일을 읽을 수 없습니다. 다시 연결한 후 시도하세요. 파일이 삭제되었거나 변경되었을 수 있습니다.",
-      "copyFrame": "이 첨부 파일을 전체 복사하려면 예정된 휴대전화 업데이트가 필요합니다.",
+      "copyFrame": "이 첨부 파일을 전체 복사하려면 예정된 휴대폰 업데이트가 필요합니다.",
       "copyFailed": "첨부 파일을 복사할 수 없습니다. 다시 시도하세요.",
       "pastedText": "붙여넣은 텍스트",
       "textAttachment": "텍스트 첨부 파일",
       "byteSize": "{{size}}바이트",
-      "saveUpdate": "저장 기능은 휴대전화 업데이트에서 제공될 예정입니다.",
-      "fullCopySaveUpdate": "이 첨부 파일의 전체 복사와 저장 기능은 휴대전화 업데이트에서 제공될 예정입니다.",
+      "saveUpdate": "저장 기능은 휴대폰 업데이트에서 제공될 예정입니다.",
+      "fullCopySaveUpdate": "이 첨부 파일의 전체 복사와 저장 기능은 휴대폰 업데이트에서 제공될 예정입니다.",
       "hostUpdateFeature": "텍스트 첨부 파일을 사용하려면 더 최신 버전이 필요합니다."
     },
     "agentMessage": {
@@ -1395,9 +1398,9 @@
       "unavailableCaptureFailed": "이 메시지의 파일 스냅샷을 저장하지 못했습니다.",
       "unavailableNoCheckpoint": "이 메시지에 저장된 파일 스냅샷이 없습니다.",
       "unavailableExpired": "이 메시지의 파일 스냅샷을 더 이상 사용할 수 없습니다.",
-      "confirmationBase": "이 메시지와 이후의 모든 내용을 삭제합니다. 메시지가 입력란으로 돌아와 수정한 뒤 다시 보낼 수 있습니다.",
-      "confirmWithFiles": "채팅 및 파일 되돌리기",
-      "restoreFilesLabel": "워크스페이스 파일도 함께 되돌리기",
+      "confirmationBase": "이 메시지와 이후의 모든 내용을 버립니다. 메시지가 입력창으로 돌아와 편집한 뒤 다시 보낼 수 있습니다.",
+      "confirmWithFiles": "채팅 및 파일 되감기",
+      "restoreFilesLabel": "워크스페이스 파일도 함께 되감기",
       "restoreFilesDescription": "이 턴 이후에 에이전트와 사용자가 직접 수정한 파일 변경 사항을 모두 되돌립니다.",
       "checkingSnapshot": "파일 스냅샷 확인 중...",
       "filesRestoreFailedAfterRewind": "채팅은 되돌렸지만 워크스페이스 파일을 복원하지 못했습니다. 디스크의 파일 변경 사항은 유지되었습니다.",
@@ -1579,6 +1582,17 @@
       "runCommandTitle": "명령을 실행할까요?",
       "approveActionTitle": "이 작업을 승인할까요?",
       "allowToolCallTitle": "이 도구 호출을 허용할까요?"
+    },
+    "harnessSwitch": {
+      "pendingNextTurn": "다음 메시지부터 {{agent}}(으)로 전환됩니다",
+      "queuedMessageSwitchesTo": "대기열의 메시지가 {{agent}}(으)로 전환됩니다",
+      "currentAgent": "현재",
+      "pillLabelWithModel": "다음 메시지에서 {{agent}}(으)로 전환됩니다, {{model}}",
+      "hostOutdated": "전환하려면 {{host}}에 더 최신 버전이 필요합니다",
+      "hostUnsupported": "{{host}}에서는 아직 에이전트를 전환할 수 없음",
+      "serverUnsupported": "이 서버에서는 아직 에이전트를 전환할 수 없음",
+      "hostUnreachable": "{{host}}에 연결할 수 없습니다",
+      "loadFailed": "에이전트를 불러올 수 없습니다"
     }
   },
   "common": {
@@ -2176,7 +2190,13 @@
         "permissionFromAgentSettings": "{{mode}}, {{agent}} 설정에서",
         "mcpSkillConnecting": "연결 중… 준비되면 스킬이 표시됩니다.",
         "mcpSkillNeedsSignIn": "로그인이 필요합니다. 스킬을 사용하려면 /mcp에서 로그인하세요.",
-        "mcpSkillSignInNotShared": "채팅에서 이 서버의 스킬을 확인할 수 없습니다. Claude Code가 로그인 정보를 보유하고 있습니다."
+        "mcpSkillSignInNotShared": "채팅에서 이 서버의 스킬을 확인할 수 없습니다. Claude Code가 로그인 정보를 보유하고 있습니다.",
+        "commands": "명령",
+        "skills": "스킬",
+        "agents": "에이전트",
+        "recent": "최근",
+        "bots": "봇",
+        "files": "파일"
       },
       "slackMirror": {
         "retry": "다시 시도",
@@ -2244,7 +2264,7 @@
       "steer": {
         "notAnswered": "응답 없음",
         "notAnsweredStop": "중지 전 응답 없음",
-        "unread": "지금 보내기 · 읽기 대기 중"
+        "unread": "읽기 대기 중"
       },
       "duration": {
         "hoursMinutesSeconds": "{{hours}}시간 {{minutes}}분 {{seconds}}초",
@@ -2290,9 +2310,9 @@
       "backToDiff": "차이점으로 돌아가기"
     },
     "desktopLinkPairing": {
-      "message": "이 휴대전화는 다른 Orca 앱용 링크로 페어링되어 채팅이 숨겨져 있습니다. 컴퓨터의 설정 → 모바일에 있는 코드로 다시 페어링하거나, 서버에서 orca pair --mobile을 실행하세요.",
+      "message": "이 휴대폰은 다른 Orca 앱용 링크로 페어링되어 채팅이 숨겨져 있습니다. 컴퓨터의 설정 → 모바일에 있는 코드로 다시 페어링하거나, 서버에서 orca pair --mobile을 실행하세요.",
       "repair": "다시 페어링",
-      "title": "이 휴대전화에서는 채팅이 숨겨져 있습니다"
+      "title": "이 휴대폰에서는 채팅이 숨겨져 있습니다"
     },
     "terminalToolbarSettings": {
       "toolbar": "도구 모음",
@@ -2832,11 +2852,11 @@
       "offManyBody": "봇을 켜려면 각 컴퓨터에서 Orca를 열고 설정 › Bots › 봇 활성화로 이동하세요.",
       "waits": {
         "questions_other": "질문 {{count}}개",
-        "access_other": "접근 요청 {{count}}개",
+        "access_other": "접근 요청 {{count}}건",
         "workers_other": "워커 {{count}}개",
         "items_other": "항목 {{count}}개",
         "questions_one": "질문 {{count}}개",
-        "access_one": "액세스 요청 {{count}}개",
+        "access_one": "접근 요청 {{count}}건",
         "workers_one": "워커 {{count}}개",
         "items_one": "항목 {{count}}개"
       },
@@ -2966,7 +2986,8 @@
       "couldNotSave": "이 컴퓨터를 저장하지 못했습니다.",
       "save": "저장",
       "removeComputer": "컴퓨터 제거",
-      "updateStepsDesktop": "컴퓨터에서 Orca를 열고 업데이트를 확인하세요."
+      "updateStepsDesktop": "컴퓨터에서 Orca를 열고 업데이트를 확인하세요.",
+      "updateStepsServerOld": "이 서버는 다른 기기에서의 업데이트를 지원하지 않는 구버전을 실행 중입니다. 서버에서 직접 한 번 업데이트하면 이후에는 여기에서 업데이트할 수 있습니다."
     },
     "updates": {
       "cliFailedTitle": "{{product}} 업데이트 실패",
@@ -3952,6 +3973,7 @@
       "notSignedIn": "{{agent}}에 로그인되어 있지 않습니다.",
       "previousExitUnverifiable": "이전에 실행된 {{agent}}을(를) 중지하지 못했습니다.",
       "sessionBackendChanged": "Antigravity에 이전과 다르게 로그인되어 있어 이 채팅은 이전 메시지가 포함된 새 대화에서 이어집니다.",
+      "sessionReplacedForMcpServers": "저장된 대화의 MCP 서버 설정이 오래되었을 수 있어 이 채팅은 이전 메시지를 포함한 새 대화에서 계속됩니다.",
       "sessionRestoredWithHistory": "{{agent}}에서 이전 세션을 다시 열지 못해 이 채팅은 이전 메시지를 포함한 새 대화에서 계속됩니다.",
       "providerExitedAnswer": "{{agent}}이(가) 중지되어 답변이 전송되지 않았습니다. 계속하려면 메시지를 보내세요.",
       "providerExitedRejection": "이 메시지가 전송되기 전에 {{agent}}이(가) 중지되었습니다.",
@@ -4019,7 +4041,8 @@
       "mcpServerFailed": "{{server}} MCP 서버에 연결하지 못했습니다. 다시 연결하거나 제거하세요.",
       "codexSystemHomeMissing": "이 채팅을 시작하려 할 때 Codex의 시스템 기본 폴더가 없었습니다. 이 채팅을 실행하는 컴퓨터에서 이 채팅과 같은 HOME을 사용하는 터미널을 열고 지원되는 동일한 Codex 설치로 `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server`를 실행하세요. Codex가 ~/.codex를 생성하면 해당 명령을 중지하고 채팅을 다시 시도하세요.",
       "conversationOpenElsewhere": "다른 Codex 창, 터미널 또는 채팅에서 이 대화가 열려 있습니다. 해당 위치에서 닫고 다시 시도하세요.",
-      "permissionCheckUnavailable": "{{agent}}이(가) 도구 권한을 확인하지 못했습니다. 일부 작업이 실행되지 않았습니다. 이 채팅에서 계속할 수 있습니다."
+      "permissionCheckUnavailable": "{{agent}}이(가) 도구 권한을 확인하지 못했습니다. 일부 작업이 실행되지 않았습니다. 이 채팅에서 계속할 수 있습니다.",
+      "antigravityAuthUnreachable": "Antigravity가 Google에 연결하지 못해 로그인을 확인할 수 없습니다."
     },
     "fileReader": {
       "copyReviewNotes": "리뷰 메모 복사",
@@ -4215,6 +4238,7 @@
       "chat": "채팅",
       "cli": "CLI",
       "cliOnly": "CLI 전용",
+      "chatOnly": "채팅 전용",
       "saveChangesTo": "{{name}}의 변경 사항을 저장할까요?",
       "saveChangesToNotes": "노트 {{count}}개의 변경 사항을 저장할까요?",
       "editsOnPhone": "편집한 내용은 이 휴대폰에만 있습니다.",
@@ -4876,11 +4900,11 @@
       "troubleReceivingAlerts": "알림 수신에 문제가 있습니까?",
       "troubleshooting": "문제 해결",
       "localTitle": "테스트 알림",
-      "localBody": "이 휴대전화의 로컬 알림 테스트입니다.",
+      "localBody": "이 휴대폰의 로컬 알림 테스트입니다.",
       "localScheduled": "{{reason}} 로컬 테스트를 예약했습니다. 알림을 확인하세요. 이 테스트는 표시만 확인하며 에이전트 알림 전달은 확인하지 않습니다.",
       "disabled": "Orca에서 알림이 꺼져 있습니다. 알림을 켜고 다시 시도하세요.",
       "osDisabled": "시스템 설정에서 알림이 꺼져 있습니다. 알림을 허용하고 다시 시도하세요.",
-      "noToken": "이 휴대전화에서 사용할 수 있는 푸시 토큰이 없습니다.",
+      "noToken": "이 휴대폰에서 사용할 수 있는 푸시 토큰이 없습니다.",
       "registrationPending": "이 데스크톱의 푸시 등록이 아직 준비되지 않았습니다. 잠시 후 다시 시도하세요.",
       "liveFallbackScheduled": "{{reason}} 로컬 테스트를 예약했습니다. 알림을 확인하세요. Orca가 실행 중이고 연결되어 있는 동안 실시간 알림을 받을 수 있습니다.",
       "needsNewerOrca": "푸시 알림을 받으려면 더 최신 버전이 필요합니다."
@@ -5462,7 +5486,7 @@
       "commitFailed": "커밋 실패"
     },
     "conflictActions": {
-      "needsNewerHost": "휴대전화에서 병합 충돌을 해결하려면 이 워크스페이스를 실행 중인 컴퓨터의 Orca를 업데이트하세요.",
+      "needsNewerHost": "휴대폰에서 병합 충돌을 해결하려면 이 워크스페이스를 실행 중인 컴퓨터의 Orca를 업데이트하세요.",
       "markResolved": "해결됨으로 표시",
       "keepFile": "파일 유지",
       "keepDeletion": "삭제 유지",
@@ -6465,8 +6489,8 @@
       "output": "출력",
       "noOutput": "볼 수 있는 출력이 없습니다.",
       "outputTruncated": "호스트에서 출력이 잘림",
-      "loadingRuns": "실행 로드 중…",
-      "loading": "로드 중…",
+      "loadingRuns": "실행 불러오는 중…",
+      "loading": "불러오는 중…",
       "hourly": "매시간",
       "daily": "매일",
       "weekdays": "평일",
@@ -6515,14 +6539,14 @@
       "checkTheExtraAgentArguments": "추가 에이전트 인수를 확인하세요.",
       "enterAValidCronOrRRULESchedule": "유효한 Cron 또는 RRULE 일정을 입력하세요.",
       "enterAValidTimeZoneSuchAsAmericaLosAngeles": "America/Los_Angeles와 같은 유효한 시간대를 입력하세요.",
-      "missedRunGraceMustBeZeroOrAPositiveNumberOfMinutes": "유예 시간은 0 또는 양수의 분이어야 합니다.",
+      "missedRunGraceMustBeZeroOrAPositiveNumberOfMinutes": "놓친 실행 유예 시간은 0 또는 양수(분)여야 합니다.",
       "precheckTimeoutRange": "사전 검사 제한 시간은 1~{{maximum}}초여야 합니다.",
       "outcomeUnknown": "호스트가 이 작업을 적용했을 수 있습니다. 다시 시도하기 전에 새로고침해 확인하세요.",
       "ownerChanged": "이 자동화의 호스트가 변경되었습니다. 계속하기 전에 다시 불러오세요.",
       "targetRemoved": "이 자동화의 SSH 호스트가 제거되어 실행할 수 없습니다. 자동화를 삭제하거나 해당 호스트를 다시 추가하세요.",
       "fencingRequired": "이 자동화는 SSH 호스트에 고정되어 있으므로 요청에 예상 호스트를 지정해야 합니다.",
       "invalidDestination": "이 관리 주체에서 해당 호스트를 더 이상 사용할 수 없습니다. 호스트를 선택하고 다시 시도하세요.",
-      "agentDiscoveryUnavailable": "이 프로젝트 호스트에서 에이전트 검색을 사용할 수 없습니다. 저장된 선택은 유지됩니다.",
+      "agentDiscoveryUnavailable": "이 프로젝트 호스트에서 에이전트 검색을 사용할 수 없습니다. 저장된 에이전트 선택은 유지됩니다.",
       "agentVerificationUnavailable": "이 호스트는 이 프로젝트의 에이전트를 확인할 수 없습니다. 호스트를 업데이트하고 다시 시도하세요.",
       "hostUnavailable": "이 호스트에서 자동화를 사용할 수 없습니다. 해당 호스트의 Orca를 업데이트하고 다시 연결하세요.",
       "hostUnreachable": "이 호스트에 연결하지 못했습니다. 다시 연결한 후 새로고침해 현재 상태를 확인하세요.",
@@ -6582,6 +6606,7 @@
       "copyRunId": "실행 ID 복사",
       "copyFailed": "복사하지 못함",
       "searchRuns": "실행 검색",
+      "searchAutomations": "자동화 검색",
       "filter": "필터",
       "filterActive": "필터, {{count}}개 적용 중",
       "reset": "재설정",
@@ -6598,7 +6623,7 @@
       "projectUnverified": "여기에서 프로젝트를 확인할 수 없어 호스트가 확인되지 않았습니다.",
       "scheduledElsewhere": "여기에 저장되어 있지만 원격 런타임에서 실행되도록 예약되어 있습니다.",
       "targetMissing": "SSH 호스트가 더 이상 등록되어 있지 않습니다.",
-      "targetReplaced": "SSH 호스트가 삭제된 후 다시 추가되었으므로 이 자동화를 다시 인계받아야 합니다.",
+      "targetReplaced": "SSH 호스트가 제거된 후 다시 추가되었으므로 이 자동화를 다시 연결해야 합니다.",
       "workspaceHostAmbiguous": "워크스페이스가 여러 호스트에 걸쳐 있어 소유자를 하나로 정할 수 없습니다."
     },
     "runFailures": {
@@ -6647,18 +6672,18 @@
       "chatDidNotTakeRun": "에이전트의 채팅이 {{seconds}}초 안에 이 실행을 받지 않았습니다.",
       "terminalDidNotStart": "에이전트의 터미널이 {{seconds}}초 안에 시작되지 않았습니다.",
       "runCancelled": "Orca가 완료를 확인하기 전에 취소되었습니다.",
-      "agentDidNotReceiveQueuedPrompt": "{{agent}}가 대기열의 프롬프트를 받지 못했습니다. 다시 실행하기 전에 채팅을 열어 확인하세요.",
-      "agentCouldNotConfirmPromptOpenChatRunningItAgain": "{{agent}}가 이번 실행의 프롬프트를 확인하지 못했습니다. 다시 실행하기 전에 채팅을 열어 확인하세요.",
-      "agentCouldNotConfirmPromptOpenChat": "{{agent}}가 이번 실행의 프롬프트를 확인하지 못했습니다. 다시 실행하기 전에 채팅을 열어 확인하세요.",
-      "agentCouldNotConfirmPromptOpenRun": "{{agent}}가 이번 실행의 프롬프트를 확인하지 못했습니다. 다시 시도하기 전에 실행을 열어 확인하세요.",
-      "agentInterruptedOpenChat": "{{agent}}가 중단되었습니다. 채팅을 열거나 자동화를 다시 실행하세요.",
-      "agentDidNotComplete": "{{agent}}가 이번 실행을 완료하지 못했습니다. 채팅을 열고 다시 시도하세요.",
-      "agentDidNotStartSlept": "{{agent}}가 시작되지 않아(기기가 절전 상태였거나 시작 시간이 초과되었을 수 있음) 이번 실행의 프롬프트를 받지 못했습니다. 자동화를 다시 실행하세요.",
+      "agentDidNotReceiveQueuedPrompt": "{{agent}}이(가) 대기열의 프롬프트를 받지 못했습니다. 다시 실행하기 전에 채팅을 열어 확인하세요.",
+      "agentCouldNotConfirmPromptOpenChatRunningItAgain": "{{agent}}이(가) 이번 실행의 프롬프트를 확인하지 못했습니다. 다시 실행하기 전에 채팅을 열어 확인하세요.",
+      "agentCouldNotConfirmPromptOpenChat": "{{agent}}이(가) 이번 실행의 프롬프트를 확인하지 못했습니다. 다시 실행하기 전에 채팅을 열어 확인하세요.",
+      "agentCouldNotConfirmPromptOpenRun": "{{agent}}이(가) 이번 실행의 프롬프트를 확인하지 못했습니다. 다시 시도하기 전에 실행을 열어 확인하세요.",
+      "agentInterruptedOpenChat": "{{agent}}이(가) 중단되었습니다. 채팅을 열거나 자동화를 다시 실행하세요.",
+      "agentDidNotComplete": "{{agent}}이(가) 이번 실행을 완료하지 못했습니다. 채팅을 열고 다시 시도하세요.",
+      "agentDidNotStartSlept": "{{agent}}이(가) 시작되지 않아(기기가 절전 상태였거나 시작 시간이 초과되었을 수 있음) 이번 실행의 프롬프트를 받지 못했습니다. 자동화를 다시 실행하세요.",
       "agentResultNotRecorded": "이번 실행 결과가 기록되기 전에 Orca가 다시 시작되었습니다. {{agent}}의 채팅을 열어 어떻게 종료되었는지 확인하세요.",
       "agentCommandMissing": "자동화 에이전트가 시작되지 않았습니다. 이 호스트에서 해당 명령({{missingCommandLine}})을 실행하지 못했습니다.",
-      "agentNoResultWithin6h": "{{agent}}가 6시간 이내에 결과를 보고하지 않았습니다. 다시 실행하기 전에 채팅을 열어 확인하세요.",
-      "agentUnconfirmedAfterRestart": "Orca가 다시 시작된 후 {{agent}}가 이번 실행을 확인하지 못했습니다. 다시 실행하기 전에 해당 워크스페이스를 열어 확인하세요.",
-      "agentStoppedReporting": "{{agent}}가 이번 실행 결과 보고를 중단했습니다. 다시 실행하기 전에 채팅을 열어 확인하세요."
+      "agentNoResultWithin6h": "{{agent}}이(가) 6시간 이내에 결과를 보고하지 않았습니다. 다시 실행하기 전에 채팅을 열어 확인하세요.",
+      "agentUnconfirmedAfterRestart": "Orca가 다시 시작된 후 {{agent}}이(가) 이번 실행을 확인하지 못했습니다. 다시 실행하기 전에 해당 워크스페이스를 열어 확인하세요.",
+      "agentStoppedReporting": "{{agent}}이(가) 이번 실행 결과 보고를 중단했습니다. 다시 실행하기 전에 채팅을 열어 확인하세요."
     },
     "botTarget": {
       "fieldLabel": "봇 또는 프로젝트",
@@ -6979,7 +7004,6 @@
   },
   "agents": {
     "list": {
-      "idleCount": "{{count}}개 유휴",
       "offlineTitle": "{{desktop}}이(가) 오프라인입니다",
       "offlineMessage": "이 에이전트를 열려면 데스크톱을 다시 연결하세요.",
       "actions": "{{title}} 관련 작업",
@@ -6994,7 +7018,17 @@
       "pairComputer": "여기에서 에이전트를 보려면 컴퓨터를 페어링하세요.",
       "noComputerTitle": "연결된 컴퓨터 없음",
       "noComputerBody": "컴퓨터가 연결되면 에이전트가 여기에 표시됩니다.",
-      "loading": "에이전트 불러오는 중…"
+      "loading": "에이전트 불러오는 중…",
+      "showMore": "{{shown}}개 더 보기",
+      "remaining": "{{left}}개 남음",
+      "showMoreWorkspaces_one": "워크스페이스 {{count}}개 더 보기",
+      "showMoreWorkspaces_other": "워크스페이스 {{count}}개 더 보기",
+      "showMoreProjects_one": "프로젝트 {{count}}개 더 보기",
+      "showMoreProjects_other": "프로젝트 {{count}}개 더 보기",
+      "showMoreAgents_one": "에이전트 {{count}}개 더 보기",
+      "showMoreAgents_other": "에이전트 {{count}}개 더 보기",
+      "showMoreComputers_one": "컴퓨터 {{count}}대 더 보기",
+      "showMoreComputers_other": "컴퓨터 {{count}}대 더 보기"
     },
     "actions": {
       "offlineHint": "이 에이전트의 데스크톱이 오프라인입니다.",
@@ -7035,7 +7069,11 @@
       "offlineSeenJustNow": "오프라인 · 방금 확인",
       "seenAgo": "{{ago}} 전 확인",
       "seenJustNow": "방금 확인",
-      "clear": "지우기"
+      "clear": "지우기",
+      "idle": "유휴",
+      "results": "결과",
+      "needYouCount_one": "{{count}}개 확인 필요",
+      "needYouCount_other": "{{count}}개 확인 필요"
     },
     "swipe": {
       "read": "읽음",
@@ -7182,20 +7220,20 @@
       "openFailed": "이 링크를 열 수 없습니다",
       "ambiguous": "이 봇은 {{names}}에 있습니다. 원하는 컴퓨터의 Orca에서 채팅을 여세요.",
       "ambiguousUnnamed": "이 봇은 여러 컴퓨터에 있습니다. 원하는 컴퓨터의 Orca에서 채팅을 여세요.",
-      "computer": "사용자의 컴퓨터",
+      "computer": "내 컴퓨터",
       "updateNeeded": "이 링크를 열려면 {{names}}에서 Orca를 업데이트하세요.",
-      "updateNeededUnnamed": "이 링크를 열려면 사용자의 컴퓨터에서 Orca를 업데이트하세요.",
+      "updateNeededUnnamed": "이 링크를 열려면 내 컴퓨터에서 Orca를 업데이트하세요.",
       "unreachable": "{{names}}에 연결할 수 없습니다. 컴퓨터 중 하나에서 Orca가 실행 중인지 확인한 다음 다시 시도하세요.",
-      "unreachableUnnamed": "사용자의 컴퓨터에 연결할 수 없습니다. 해당 컴퓨터에서 Orca가 실행 중인지 확인한 다음 다시 시도하세요.",
-      "unreachableUnnamedMany": "사용자의 컴퓨터에 연결할 수 없습니다. 컴퓨터 중 하나에서 Orca가 실행 중인지 확인한 다음 다시 시도하세요.",
+      "unreachableUnnamed": "내 컴퓨터에 연결할 수 없습니다. 해당 컴퓨터에서 Orca가 실행 중인지 확인한 다음 다시 시도하세요.",
+      "unreachableUnnamedMany": "내 컴퓨터에 연결할 수 없습니다. 컴퓨터 중 하나에서 Orca가 실행 중인지 확인한 다음 다시 시도하세요.",
       "missing": "페어링된 컴퓨터에 이 봇이 없습니다.",
       "offline": "{{name}}이(가) 오프라인입니다. 다시 연결되면 링크를 다시 여세요.",
-      "offlineUnnamed": "사용자의 컴퓨터가 오프라인입니다. 다시 연결되면 링크를 다시 여세요.",
+      "offlineUnnamed": "내 컴퓨터가 오프라인입니다. 다시 연결되면 링크를 다시 여세요.",
       "chatOpenFailed": "{{name}}에서 이 채팅을 열 수 없습니다. 링크를 다시 시도하세요.",
-      "chatOpenFailedUnnamed": "사용자의 컴퓨터에서 이 채팅을 열 수 없습니다. 링크를 다시 시도하세요.",
+      "chatOpenFailedUnnamed": "내 컴퓨터에서 이 채팅을 열 수 없습니다. 링크를 다시 시도하세요.",
       "unreachableSingle": "{{name}}에 연결할 수 없습니다. 해당 컴퓨터에서 Orca가 실행 중인지 확인한 다음 다시 시도하세요.",
       "workspaceUnavailable": "이 채팅의 워크스페이스를 {{name}}에서 더 이상 사용할 수 없습니다.",
-      "workspaceUnavailableUnnamed": "이 채팅의 워크스페이스를 사용자의 컴퓨터에서 더 이상 사용할 수 없습니다.",
+      "workspaceUnavailableUnnamed": "이 채팅의 워크스페이스를 내 컴퓨터에서 더 이상 사용할 수 없습니다.",
       "needsNewerOrca": "이 링크를 열려면 더 최신 버전이 필요합니다.",
       "itemNotOpened": "열 수 없습니다",
       "itemNotOwner": "이 작업은 소유자의 Orca에서 추적됩니다. 에이전트의 소유자만 열 수 있습니다.",
@@ -7606,8 +7644,8 @@
       "copyPath": "경로 복사",
       "pathCopied": "경로 복사됨",
       "withAccess": "{{service}}: 접근 가능한 사람 {{people}}명",
-      "requests_one": "요청 {{count}}개",
-      "requests_other": "요청 {{count}}개",
+      "requests_one": "요청 {{count}}건",
+      "requests_other": "요청 {{count}}건",
       "onlyYou": "나만",
       "model": "모델",
       "effort": "추론 수준",
@@ -7625,7 +7663,7 @@
       "sameAsChatsDetail": "채팅 권한 설정을 사용합니다.",
       "notifications": "알림",
       "needsPermission": "권한 필요",
-      "needsPermissionDetail": "봇이나 워커가 내 승인을 필요로 할 때.",
+      "needsPermissionDetail": "봇이나 워커가 내 승인을 받아야 할 때.",
       "taskComplete": "작업 완료",
       "taskCompleteDetail": "스레드, 자동화, 워커가 끝날 때.",
       "couldNotFinish": "완료하지 못함",
@@ -7645,7 +7683,8 @@
       "action": "새 홈 채팅",
       "hint": "새로 시작",
       "title": "새 홈 채팅을 시작할까요?",
-      "description": "{{name}}은(는) 소울과 메모리는 유지하지만 이 대화는 유지하지 않습니다."
+      "description": "{{name}}은(는) 소울과 메모리는 유지하지만 이 대화는 유지하지 않습니다.",
+      "sheetLabel": "홈 채팅"
     },
     "sideChatsWith": "{{name}}과(와) 사이드 채팅",
     "newAgentChat": "새 {{agent}} 채팅",
@@ -7690,7 +7729,7 @@
       "addGitHubAccess": "컴퓨터에서 Orca를 열고 이 채팅의 카드에서 저장소 또는 조직을 추가하세요.",
       "addWorkspace": "컴퓨터에서 Orca를 열고 이 채팅의 카드에서 다른 워크스페이스를 추가하세요.",
       "slack": "Slack 채널과 다이렉트 메시지에서 봇과 채팅하세요.",
-      "google": "봇이 Gmail, 캘린더, Drive에서 작업하게 하고, 새 메일로 자동화를 시작하세요.",
+      "google": "봇이 Gmail, 캘린더, Drive에서 작업할 수 있게 하고, 새 메일로 자동화를 시작하세요.",
       "linear": "봇을 @멘션하거나 할당해 이슈를 맡기고, Linear 이벤트로 자동화를 시작하세요.",
       "github": "봇을 @멘션해 작업을 맡기고, GitHub 이벤트로 자동화를 시작하세요.",
       "heading": "서비스 연결",
@@ -7747,7 +7786,7 @@
       "newThreadTab": "새 스레드",
       "newThreadHint": "새로 시작",
       "newThread": "{{name}}의 새 스레드",
-      "peerReadItems": "{{bot}}이(가) 자기 항목의 업데이트를 읽음",
+      "peerReadItems": "{{bot}}이(가) 자신의 항목 업데이트를 읽음",
       "remoteReplied": "{{computer}}에서 답변함",
       "remoteNotice": "{{computer}}에서 응답하지 않음",
       "remoteNotSent": "{{computer}}(으)로 전송되지 않음",
@@ -7796,7 +7835,8 @@
       "peerNeedsNewerOrca": "해당 봇을 그룹에 추가하려면 더 최신 버전이 필요합니다.",
       "memberAgents_one": "에이전트 {{count}}개",
       "stoppedBeforeReply": "응답하기 전에 중단됨",
-      "noReply": "응답 없이 종료됨"
+      "noReply": "응답 없이 종료됨",
+      "continuedInNextMessage": "다음 메시지에서 이어서 답변함"
     },
     "templates": {
       "title": "봇 템플릿",
@@ -8862,7 +8902,7 @@
       "colorWhite": "흰색",
       "colorPink": "분홍색",
       "nameLabel": "봇 이름",
-      "mascotN": "마스코트 {{total}}개 중 {{n}}",
+      "mascotN": "마스코트 {{total}}개 중 {{n}}번",
       "tooBig": "이미지가 10MB를 넘습니다.",
       "tooSmall": "너무 작습니다. 128px 이상인 이미지를 사용하세요.",
       "colorLavender": "라벤더",
@@ -8892,11 +8932,13 @@
     },
     "agentSwitch": {
       "title": "{{name}}을(를) {{agent}}(으)로 전환할까요?",
-      "kept": "유지됨: 소울, 메모리, 자동화, 커넥터",
-      "notKept": "유지되지 않음: 현재 대화",
-      "threads": "이미 실행 중인 Slack 스레드는 끝날 때까지 {{agent}}에 남습니다",
       "action": "{{agent}}(으)로 전환",
-      "description": "{{name}}의 홈 채팅이 {{agent}}에서 새로 시작됩니다. 현재 대화는 기록에 남습니다."
+      "changesHeading": "변경되는 항목",
+      "homeChatContinuesOn": "홈 채팅은 {{agent}}에서 계속됩니다",
+      "newChatsUse": "새 채팅 및 자동화는 {{agent}}을(를) 사용합니다",
+      "staysSameHeading": "유지되는 항목",
+      "keptItems": "홈 채팅 기록, 메모리, 스킬 및 도구",
+      "otherChatsKeep": "다른 채팅은 기존 에이전트를 유지합니다"
     },
     "tools": {
       "add": "도구 추가",
@@ -9017,14 +9059,14 @@
     "handToBot": {
       "title": "{{name}}을(를) 봇에게 넘기기",
       "noAgents": "실행 중인 에이전트가 없습니다.",
-      "oneAgent": "그 에이전트는 계속 실행되며 봇을 위해 일합니다.",
-      "agents": "그 {{n}}개 에이전트는 계속 실행되며 봇을 위해 일합니다.",
+      "oneAgent": "에이전트는 계속 실행되며 봇을 위해 작업합니다.",
+      "agents": "에이전트 {{n}}개는 계속 실행되며 봇을 위해 작업합니다.",
       "newBot": "새 봇…",
       "newBotNote": "이 워크스페이스용으로 설정",
       "hasIt": "넘겨받음",
-      "goal": "이걸로 무엇을 해야 하나요?",
+      "goal": "봇이 무엇을 하면 될까요?",
       "optional": "(선택 사항)",
-      "goalPlaceholder": "예: 금요일까지 병합되게 하기",
+      "goalPlaceholder": "예: 금요일까지 병합하기",
       "moveNote": "이제 {{owner}}이(가) 이 워크스페이스를 맡고 있습니다. 넘기면 에이전트와 함께 {{bot}}(으)로 옮겨집니다.",
       "moveTo": "{{bot}}(으)로 이동",
       "handOver": "넘기기",
@@ -9206,7 +9248,7 @@
       "toolSavedValueGone": "그 저장된 값을 더 이상 사용할 수 없습니다. 다시 입력하거나 해당 행을 삭제하세요.",
       "toolValueMissing": "각 행에 값을 입력하거나 행을 삭제하세요.",
       "toolCredentialsUnreadable": "봇에 저장된 도구 자격 증명을 읽을 수 없습니다. 도구의 값을 다시 입력하세요.",
-      "toolSignInManaged": "이 도구는 Orca가 로그인합니다. 대신 로그인하거나 로그아웃하세요.",
+      "toolSignInManaged": "이 도구의 로그인은 Orca가 관리합니다. 대신 로그인하거나 로그아웃하세요.",
       "toolCredentialsRaced": "다른 Orca에서 봇의 도구 자격 증명이 바뀌었습니다. 다시 시도하세요.",
       "toolSourceManaged": "이 도구는 Orca가 관리합니다. 설정한 곳에서 변경하세요.",
       "toolValuesUnmoved": "저장된 값을 아직 가진 도구가 있습니다. 봇의 도구를 다시 열어 옮기세요.",
@@ -9672,10 +9714,10 @@
     "turnAllOff": "모두 끄기",
     "connecting": "{{host}}에 연결 중…",
     "addedMany": "서버 {{count}}개를 추가했습니다",
-    "workspacesAddedLater": "나중에 추가하는 워크스페이스",
-    "appliesBusy_other": "새 세션에 적용됨 · 사용 중인 세션 {{count}}개",
-    "appliesWithBusy": "새 세션에 적용됨 · {{count}}개 사용 중",
-    "restartSkippedOnly_other": "세션 {{count}}개를 다시 시작하지 못했습니다(사용 중이거나 닫힘)",
+    "workspacesAddedLater": "나중에 추가되는 워크스페이스",
+    "appliesBusy_other": "새 세션부터 적용됨 · 작업 중인 세션 {{count}}개",
+    "appliesWithBusy": "새 세션부터 적용됨 · {{count}}개 작업 중",
+    "restartSkippedOnly_other": "세션 {{count}}개를 다시 시작하지 못했습니다(작업 중이거나 닫힘)",
     "restartNoneLeft": "다시 시작할 세션이 없습니다",
     "restartedWithSkipped_other": "세션 {{count}}개를 다시 시작했습니다 · {{skipped}}개 건너뜀",
     "restarted_other": "세션 {{count}}개를 다시 시작했습니다",
