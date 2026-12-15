@@ -250,7 +250,7 @@ export async function deliverTelegramAnswer(p: {
   durationSec?: number
   /** Chunks a failed earlier try already posted; they are not sent again. */
   fromChunk?: number
-  onChunkSent?: () => void
+  onChunkSent?: () => void | Promise<void>
 }): Promise<TelegramMessage[]> {
   const dur = p.durationSec !== undefined ? ` · ${p.durationSec}s` : ''
   const footer = isPrivateTelegramChatId(p.target.chatId)
@@ -311,7 +311,7 @@ export async function deliverTelegramAnswer(p: {
         replyToMessageId: i === 0 ? reply : undefined
       })
     )
-    p.onChunkSent?.()
+    await p.onChunkSent?.()
     sent.push(msg)
     await p.stateStore.addMessageToThread(p.target.telegramBotId, p.externalId, msg.message_id)
   }

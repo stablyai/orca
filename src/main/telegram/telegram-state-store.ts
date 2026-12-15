@@ -1,20 +1,27 @@
 // Atomic async JSON state store for local Telegram bots.
-import { chmod, mkdir, open, readFile, rename, rm } from 'node:fs/promises'
-import { randomBytes } from 'node:crypto'
-import { dirname, join } from 'node:path'
+import { readFile, rename } from 'node:fs/promises'
+import { join } from 'node:path'
 import { connectorStateFolder } from '../bots/profile-state-root'
 import {
   emptyTelegramBotState,
   parsePersistedTelegramState,
   pruneSeenMessages,
+  recordSentAnswerProgress,
   TELEGRAM_SEEN_MESSAGE_TTL_MS,
+  writeAtomicStateFile,
   type PersistedTelegramState,
   type TelegramBotRuntimeState,
   type TelegramSeenPerson,
+  type TelegramSentAnswerProgress,
   type TelegramTrackedThread
 } from './telegram-state-codec'
 
-export { TELEGRAM_SEEN_MESSAGE_TTL_MS, type TelegramSeenPerson, type TelegramTrackedThread }
+export {
+  TELEGRAM_SEEN_MESSAGE_TTL_MS,
+  type TelegramSeenPerson,
+  type TelegramSentAnswerProgress,
+  type TelegramTrackedThread
+}
 
 const MAX_THREADS_PER_BOT = 1_000
 const MAX_MESSAGE_IDS_PER_THREAD = 200
@@ -257,6 +264,21 @@ export class TelegramStateStore {
     return migrated
   }
 
+  getAnswerProgress(telegramBotId: string, answerKey: string) {
+    return this.state.bots[telegramBotId]?.sentAnswers[answerKey]
+  }
+
+  async saveAnswerProgress(
+    telegramBotId: string,
+    answerKey: string,
+    progress: { chunksSent: number; posted: boolean },
+    now = Date.now()
+  ): Promise<void> {
+    await this.load()
+    recordSentAnswerProgress(this.ensureBot(telegramBotId).sentAnswers, answerKey, progress, now)
+    this.schedulePersist()
+  }
+
   async purgeBot(telegramBotId: string): Promise<void> {
     await this.load()
     if (!(telegramBotId in this.state.bots)) {
@@ -299,26 +321,7 @@ export class TelegramStateStore {
 
   private persist(): Promise<void> {
     const snapshot = JSON.stringify(this.state)
-    const run = async () => {
-      const dir = dirname(this.filePath)
-      await mkdir(dir, { recursive: true, mode: 0o700 })
-      try {
-        await chmod(dir, 0o700)
-      } catch {}
-      const temp = `${this.filePath}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`
-      try {
-        const handle = await open(temp, 'wx', 0o600)
-        try {
-          await handle.writeFile(snapshot, 'utf8')
-          await handle.chmod(0o600)
-        } finally {
-          await handle.close()
-        }
-        await rename(temp, this.filePath)
-      } finally {
-        await rm(temp, { force: true }).catch(() => undefined)
-      }
-    }
+    const run = () => writeAtomicStateFile(this.filePath, snapshot)
     this.writeQueue = this.writeQueue.then(run, run)
     return this.writeQueue
   }

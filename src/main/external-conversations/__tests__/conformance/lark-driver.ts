@@ -76,7 +76,10 @@ export const larkDriverFactory: ConformanceDriverFactory = {
       paused: Boolean(setup?.paused),
       members
     })
-    const seamCtrl = createStubSeam('lark', () => nowMs)
+    let wakeService: (() => void) | undefined
+    const seamCtrl = createStubSeam('lark', () => nowMs, {
+      onRepliesSaved: () => wakeService?.()
+    })
     const credPath = join(dir, 'apps.enc')
     const statePath = join(dir, 'lark-state.json')
     await new LarkCredentialStore(credPath).saveApp({
@@ -135,6 +138,7 @@ export const larkDriverFactory: ConformanceDriverFactory = {
       })
 
     let service = makeService()
+    wakeService = () => service.repliesFilled()
     await service.start()
     await server.waitForClient(LARK_APP_SCOUT)
     await vi.waitFor(() => {
@@ -188,6 +192,7 @@ export const larkDriverFactory: ConformanceDriverFactory = {
             throw new Error('waiting for Lark WS connected state')
           }
         })
+        await seamCtrl.flushLocalTurnReplies()
         await service.bridge.drainReplies(LARK_APP_SCOUT)
       }
     }
@@ -221,6 +226,7 @@ export const larkDriverFactory: ConformanceDriverFactory = {
         for (const gate of slowGates.values()) {
           gate.resolve()
         }
+        seamCtrl.dispose()
         fetchSpy.mockRestore()
         service.stop()
         await service.stateStore.flush().catch(() => undefined)

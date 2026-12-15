@@ -10,11 +10,9 @@ import {
   type ConversationChatHost,
   chatTurnFacts,
   runningTurnAnswerDeliveryId,
-  sessionProviderOf,
-  watchChatNews
+  sessionProviderOf
 } from './external-conversation-chat'
 import { answerConversation } from './external-conversation-answer'
-import { chatPromptFacts } from './external-conversation-chat-prompts'
 import { botChatFor } from './external-conversation-bots'
 import {
   ChatDeliveries,
@@ -25,16 +23,13 @@ import { cancelConversation } from './external-conversation-cancel'
 import { resumeRefusal } from './external-conversation-resume'
 import { ConversationChain, type QueuedWork } from './external-conversation-chain'
 import { GoneChats } from './external-conversation-gone-chats'
-import { ConversationEvents, type ConversationWatchListener } from './external-conversation-events'
+import type { ConversationEvents, ConversationWatchListener } from './external-conversation-events'
 import { WatchAudiences } from './external-conversation-watch-audiences'
 import { conversationOwnsTurn } from './external-conversation-chat-turns'
-import { conversationWorkerActivities } from './external-conversation-workers'
-import { chatPromptReads } from './external-conversation-prompt-standing'
 import type { DeliveryReceipts } from './external-conversation-delivery-receipts'
-import {
-  HOST_CLOCK,
-  type ExternalConversationHost,
-  type ExternalConversationSeamDeps
+import type {
+  ExternalConversationHost,
+  ExternalConversationSeamDeps
 } from './external-conversation-host'
 import {
   findLink,
@@ -59,6 +54,7 @@ import {
 
 import { fetchAskerImages } from './connector-asker-images'
 import { recordAdmittedTurn, recordLastTurn } from './external-conversation-last-turn'
+import { createSeamEvents, unwatchedLocalTurnEndHandler } from './local-turn-reply-queue'
 export type { ExternalConversationSeamDeps } from './external-conversation-host'
 
 /** One enabled period: disabling settles queued work and aborts running work at its next boundary. */
@@ -89,6 +85,12 @@ export class ExternalConversationSeam {
         }
       }
     })
+    if (deps.unwatchedChatHost) {
+      this.chatDeliveries.followUnwatched(
+        deps.unwatchedChatHost,
+        unwatchedLocalTurnEndHandler({ ...deps, signal: this.abort.signal })
+      )
+    }
   }
 
   dispose(reason: 'connectors_disabled'): void {
@@ -166,28 +168,13 @@ export class ExternalConversationSeam {
     if (this.abort.signal.aborted) {
       throw new Error('connectors_disabled')
     }
-    const events = (this.events ??= new ConversationEvents({
-      store: this.deps.store,
-      readHookRow: this.deps.readHookRow,
-      onAgentPaneChange: this.deps.onAgentPaneChange,
-      agentOf: (id) => sessionProviderOf(host.chat, id),
-      ...chatPromptReads(host.chat),
-      onChatNews: (listener) => (host.chat ? watchChatNews(host.chat, listener) : () => {}),
-      onWatchDisposed: () => this.chatDeliveries.followUnwatched(host.chat),
-      chatTurnOrigin: (sessionId, turnAt) => this.chatDeliveries.origin(sessionId, turnAt),
-      ...(this.deps.actsForOf ? { actsForOf: this.deps.actsForOf } : {}),
-      chatTurnDelivered: this.turnFacts(host.chat).delivered,
-      runningTurnReported: this.turnFacts(host.chat).reported,
-      chatTurnDelivery: (sessionId, turnAt) => this.chatDeliveries.started(sessionId, turnAt),
-      chatTurnWaiting: (sessionId) => this.chatDeliveries.waiting(sessionId),
-      workLinks: async (link) => (await host.bots?.workLinks(link)) ?? [],
-      workerActivities: (links, options) => conversationWorkerActivities(host, links, options),
-      promptsAudience: this.audiences.any,
-      mirrorTurn: (sessionId) => this.deps.slackMirror?.()?.turnEnded(sessionId) ?? null,
-      replyFill: () => this.deps.replyFill?.() ?? null,
-      ...chatPromptFacts(host.chat),
-      ...HOST_CLOCK
-    }))
+    const events = (this.events ??= createSeamEvents(
+      this.deps,
+      this.chatDeliveries,
+      this.abort.signal,
+      host,
+      this.audiences.any
+    ))
     this.chatDeliveries.stopFollowing()
     return this.audiences.watch(host, listener, (heard) => events.watch(heard), this.deps.watched)
   }

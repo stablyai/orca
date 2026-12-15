@@ -237,6 +237,7 @@ export async function runTelegramStep(ctx: TelegramStepContext, step: ScenarioSt
         ...(step.stateOnly ? { stateOnly: true as const } : {}),
         at: ctx.getNow()
       })
+      await ctx.seamCtrl.flushLocalTurnReplies()
       await vi
         .waitFor(
           () => {

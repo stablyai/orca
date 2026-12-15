@@ -265,7 +265,7 @@ export class TelegramBridge {
     const { externalId } = event.conversation
     const target = parseTelegramConversationExternalId(externalId)
     const client = target ? this.deps.getClient(target.telegramBotId) : null
-    if (!target || (!client && event.kind !== 'turn-ended')) {
+    if (!target || !client) {
       return
     }
     if (
@@ -299,14 +299,10 @@ export class TelegramBridge {
       await handleTelegramTurnEndReply({
         client,
         stateStore: this.deps.stateStore,
-        replyJournal: this.deps.replyJournal?.(),
         target,
         bot: this.deps.getBotForTelegramId(target.telegramBotId),
         event
       })
-      if (!client) {
-        return
-      }
       const head = this.slots.turns.get(externalId)?.[0]
       await this.drainReplies(target.telegramBotId)
       // Same head means the drain answered nothing here; otherwise the head is the next queued message.

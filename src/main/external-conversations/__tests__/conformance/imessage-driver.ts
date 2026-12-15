@@ -156,6 +156,7 @@ export const imessageDriverFactory: ConformanceDriverFactory = {
         await call({ kind: 'open' })
         bridge = makeBridge()
         stopped = false
+        await seamCtrl.flushLocalTurnReplies()
         await bridge.poll()
       },
       async restartBridge(sendSnapshot) {
@@ -169,6 +170,7 @@ export const imessageDriverFactory: ConformanceDriverFactory = {
         if (sendSnapshot) {
           seamCtrl.emitSnapshot()
         }
+        await seamCtrl.flushLocalTurnReplies()
         await bridge.poll()
       }
     }
@@ -213,6 +215,7 @@ export const imessageDriverFactory: ConformanceDriverFactory = {
       },
       async cleanup() {
         bridge.stop()
+        seamCtrl.dispose()
       }
     }
   }

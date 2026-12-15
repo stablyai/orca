@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { chatPaneKeySessionId } from '../../shared/agent-session/view/chat-pane-address'
 import {
   JOURNAL_CONNECTOR_REPLY_PROSE_BYTES,
+  type JournalConnectorFilledReply,
   type JournalConnectorReplyRow
 } from '../../shared/agent-session/journal/journal-connector-reply'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
@@ -116,17 +117,16 @@ export function localOwnedTurnReplyProse(
     : undefined
 }
 
-/** Persists a non-outbox owned turn-end reply into the reply outbox so it survives restarts. */
-export async function enqueueLocalTurnReply(
-  journal: ConnectorReplyJournal | null | undefined,
-  account: string,
+/** Builds the filled outbox row for a desktop owned turn-ended event, or null if not applicable. */
+export function localTurnReplyEntry(
   event: Extract<ConversationEvent, { kind: 'turn-ended' }>
-): Promise<boolean> {
+): JournalConnectorFilledReply | null {
+  const account = localReplyAccount(event.conversation)
   const prose = localOwnedTurnReplyProse(event)
-  if (!prose || !journal?.enqueueFilled) {
-    return false
+  if (!account || !prose) {
+    return null
   }
-  return await journal.enqueueFilled({
+  return {
     account,
     deliveryId: localTurnReplyDeliveryId(
       event.conversation.externalId,
@@ -139,7 +139,7 @@ export async function enqueueLocalTurnReply(
     prose: capAnswer(prose, JOURNAL_CONNECTOR_REPLY_PROSE_BYTES),
     filledAt: event.at,
     ...(event.turnId !== null ? { turnStartedAt: event.turnId } : {})
-  })
+  }
 }
 
 /** Why a row's turn failed, as Slack words it, when the chat could tell; else null. */

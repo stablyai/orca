@@ -5,18 +5,13 @@ import type { ConnectorPrompt } from '../../shared/connector-prompt-contract'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
-import type {
-  ConversationEvent,
-  ConversationWatchListener
-} from '../external-conversations/external-conversation-events'
+import type { ConversationWatchListener } from '../external-conversations/external-conversation-events'
 import { deliverLocalMessage } from '../external-conversations/local-connector-admission'
 import { LocalConnectorAdmission } from '../local-connectors/admission'
 import { LOCAL_CHAT_ADAPTERS } from '../local-connectors/chat-adapter'
 import {
   drainLocalReplies,
-  enqueueLocalTurnReply,
   LOCAL_REPORT_DELIVERY_PREFIX,
-  localOwnedTurnReplyProse,
   localReplyText
 } from '../external-conversations/local-connector-replies'
 import type { Binding, Transport } from './imessage-transport'
@@ -76,7 +71,6 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
   let after: string | null = null
   let active = true
   let pending: ReturnType<typeof choice> = null
-  const pendingReports: Extract<ConversationEvent, { kind: 'turn-ended' }>[] = []
   const admission = new LocalConnectorAdmission(LOCAL_CHAT_ADAPTERS.imessage, now)
   const bound = () => {
     const bot = deps.bot()
@@ -100,10 +94,9 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
     }
     if ('kind' in item && (item.kind === 'unlinked' || item.kind === 'turn-ended')) {
       pending = null
-    }
-    if ('kind' in item && item.kind === 'turn-ended' && localOwnedTurnReplyProse(item)) {
-      pendingReports.push(item)
-      void drain().catch(() => undefined)
+      if (item.kind === 'turn-ended') {
+        void drain().catch(() => undefined)
+      }
     }
     if (!('prompt' in item)) {
       return
@@ -231,16 +224,6 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
   }
   async function drainOnce() {
     const journal = deps.journal()
-    if (journal) {
-      while (pendingReports.length > 0) {
-        if (
-          !(await enqueueLocalTurnReply(journal, account, pendingReports[0]!).catch(() => false))
-        ) {
-          break
-        }
-        pendingReports.shift()
-      }
-    }
     const chat = seam.linkedChat(key, botId)
     if (!current() || !journal || !chat) {
       return
@@ -262,8 +245,9 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
     }
     const page = await journal.readOwed(account, after, 50)
     after = page.length === 50 ? page[49].deliveryId : null
+    let halted = false
     await drainLocalReplies(journal, account, key.source, page, async (row) => {
-      if (!current() || !same(row.conversation)) {
+      if (halted || !current() || !same(row.conversation)) {
         return false
       }
       const text = localReplyText(row.fill, current()?.name)
@@ -273,13 +257,17 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       const id = row.fill.answerDeliveryId
       const request = id.startsWith(LOCAL_REPORT_DELIVERY_PREFIX) ? undefined : id
       const result = await post(request, `answer:${id}`, text)
-      return result === 'submitted' || result === 'already-attempted'
+      if (result === 'submitted' || result === 'already-attempted') {
+        return true
+      }
+      // Preserve single-chat FIFO order: never post a later row ahead of a deferred/blocked earlier row.
+      halted = true
+      return false
     })
   }
   function stop() {
     active = false
     pending = null
-    pendingReports.length = 0
     release()
   }
   return {

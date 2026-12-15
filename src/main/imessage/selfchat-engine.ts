@@ -148,12 +148,13 @@ export async function attemptReply(
     if (state.prepare('SELECT 1 FROM attempt WHERE reply=?').get(id)) {
       return 'already-attempted'
     }
-    const requestKey =
-      request !== undefined
-        ? state.prepare('SELECT key FROM request WHERE key=?').get(request)?.key
-        : state.prepare('SELECT key FROM request ORDER BY created DESC LIMIT 1').get()?.key
-    if (typeof requestKey !== 'string') {
-      return 'unknown-request'
+    let requestKey: string | null = null
+    if (request !== undefined) {
+      const found = state.prepare('SELECT key FROM request WHERE key=?').get(request)?.key
+      if (typeof found !== 'string') {
+        return 'unknown-request'
+      }
+      requestKey = found
     }
     const usage = state
       .prepare(

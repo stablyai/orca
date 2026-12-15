@@ -5,7 +5,6 @@ import { outcomeSentence } from '../connector-cloud/connector-reply-outcome-sent
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import {
-  enqueueLocalTurnReply,
   localFailureText,
   LOCAL_REPORT_DELIVERY_PREFIX,
   localOwnedTurnReplyProse
@@ -84,42 +83,32 @@ export type DrainTelegramOutboxParams = {
   now: () => number
 }
 
-/** Persists or delivers a non-outbox Telegram turn-end reply (e.g. a worker report). */
+/** Delivers read-only fallback or mirrored Telegram turn-end replies; durable reports use the outbox. */
 export async function handleTelegramTurnEndReply(input: {
   client: TelegramBotApiClient | null
   stateStore: TelegramStateStore
-  replyJournal: ConnectorReplyJournal | null | undefined
   target: TelegramConversationTarget
   bot: Bot | null
   event: Extract<ConversationEvent, { kind: 'turn-ended' }>
 }): Promise<void> {
-  const { client, stateStore, replyJournal, target, bot, event } = input
+  const { client, stateStore, target, bot, event } = input
+  if (!client) {
+    return
+  }
   const { externalId } = event.conversation
   const ownedReply = localOwnedTurnReplyProse(event)
   if (ownedReply) {
-    const queued = await enqueueLocalTurnReply(
-      replyJournal,
-      telegramReplyAccount(target.telegramBotId),
-      event
-    ).catch(() => false)
-    if (!queued && client) {
-      await deliverTelegramAnswer({
-        client,
-        stateStore,
-        externalId,
-        target,
-        markdown: ownedReply,
-        botName: bot?.name ?? 'Orca'
-      }).catch(() => undefined)
-    }
+    await deliverTelegramAnswer({
+      client,
+      stateStore,
+      externalId,
+      target,
+      markdown: ownedReply,
+      botName: bot?.name ?? 'Orca'
+    }).catch(() => undefined)
     return
   }
-  if (
-    client &&
-    event.origin === 'local' &&
-    bot?.telegramMirror &&
-    event.lastAssistantMessage?.trim()
-  ) {
+  if (event.origin === 'local' && bot?.telegramMirror && event.lastAssistantMessage?.trim()) {
     await deliverTelegramAnswer({
       client,
       stateStore,
@@ -133,6 +122,7 @@ export async function handleTelegramTurnEndReply(input: {
 
 /** Reads every page; false when a failure stopped it (a retry is then scheduled). */
 export async function drainTelegramOutboxForBot(p: DrainTelegramOutboxParams): Promise<boolean> {
+  await p.stateStore.load().catch(() => undefined)
   let after: string | null = null
   for (;;) {
     let page: JournalConnectorReplyRow[]
@@ -151,7 +141,7 @@ export async function drainTelegramOutboxForBot(p: DrainTelegramOutboxParams): P
       }
     }
     for (const [key, group] of groups) {
-      const outcome = await drainAnswer(p, p.progress.get(key), group)
+      const outcome = await drainAnswer(p, key, p.progress.get(key), group)
       if (outcome === 'stop') {
         return false
       }
@@ -164,9 +154,15 @@ export async function drainTelegramOutboxForBot(p: DrainTelegramOutboxParams): P
 
 async function drainAnswer(
   p: DrainTelegramOutboxParams,
+  answerKey: string,
   progress: AnswerProgress,
   group: JournalConnectorReplyRow[]
 ): Promise<'done' | 'next' | 'stop'> {
+  const saved = p.stateStore.getAnswerProgress(p.telegramBotId, answerKey)
+  if (saved) {
+    progress.chunksSent = Math.max(progress.chunksSent, saved.chunksSent)
+    progress.posted = progress.posted || saved.posted
+  }
   const first = group[0]!
   const externalId = first.conversation.externalId
   const target = parseTelegramConversationExternalId(externalId)!
@@ -184,7 +180,8 @@ async function drainAnswer(
   const ack = () =>
     p.journal.sent(group.map((r) => ({ account: r.account, deliveryId: r.deliveryId })))
   try {
-    if (!progress.posted && !SILENT_OUTCOMES.has(fill.outcome)) {
+    const needsPost = !progress.posted && !SILENT_OUTCOMES.has(fill.outcome)
+    if (needsPost) {
       const botName = p.getBot()?.name ?? 'Orca'
       const durationSec =
         fill.tookMs !== undefined
@@ -207,12 +204,31 @@ async function drainAnswer(
         replyToMessageId: progress.slot?.replyToMessageId,
         durationSec,
         fromChunk: progress.chunksSent,
-        onChunkSent: () => {
+        onChunkSent: async () => {
           progress.chunksSent += 1
+          await p.stateStore
+            .saveAnswerProgress(
+              p.telegramBotId,
+              answerKey,
+              { chunksSent: progress.chunksSent, posted: false },
+              p.now()
+            )
+            .catch(() => undefined)
         }
       })
     }
     progress.posted = true
+    if (needsPost) {
+      await p.stateStore
+        .saveAnswerProgress(
+          p.telegramBotId,
+          answerKey,
+          { chunksSent: progress.chunksSent, posted: true },
+          p.now()
+        )
+        .then(() => p.stateStore.flush())
+        .catch(() => undefined)
+    }
     await ack()
     return 'done'
   } catch (error) {

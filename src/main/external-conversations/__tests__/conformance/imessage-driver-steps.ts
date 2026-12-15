@@ -201,8 +201,7 @@ export async function runIMessageStep(ctx: IMessageStepContext, step: ScenarioSt
         ...(step.stateOnly ? { stateOnly: true as const } : {}),
         at: ctx.getNow()
       })
-      await Promise.resolve()
-      await Promise.resolve()
+      await ctx.seamCtrl.flushLocalTurnReplies()
       if (!ctx.isStopped() && !step.failJournalEnqueueOnce) {
         ctx.advanceNow(2_500)
         await ctx.pollBridge()
