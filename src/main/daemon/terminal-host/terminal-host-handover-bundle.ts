@@ -3,6 +3,7 @@ import { resolve } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import { normalizeRuntimePathForLocalPlatform } from '../../../shared/file-access/cross-platform-path'
 import { extractUncShareHost } from '../../../shared/file-access/unc-host'
+import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
 import type { RustPtyHostClient } from '../../pty/rust-pty-host/rust-pty-host-client'
 import { createDaemonPtySubprocessHandle } from '../pty-subprocess/subprocess-handle'
 import {
@@ -49,6 +50,11 @@ export function isHandoverPathInsideDir(candidatePath: string, expectedDir: stri
   // folding), win32 folds case, darwin folds Unicode. The shared cross-platform helper folds
   // NFC everywhere, which would merge distinct Linux paths.
   const platform = process.platform
+  // The local-platform normalizer maps WSL aliases to //wsl/<distro>/, which collides with a
+  // plain UNC host literally named "wsl"; never compare across those kinds.
+  if (isWslUncPath(resolvedCandidate) !== isWslUncPath(resolvedDir)) {
+    return false
+  }
   const candidateKey = normalizeRuntimePathForLocalPlatform(resolvedCandidate, platform)
   const dirKey = normalizeRuntimePathForLocalPlatform(resolvedDir, platform)
   if (candidateKey === dirKey) {
