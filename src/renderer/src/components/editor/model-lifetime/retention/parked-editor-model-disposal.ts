@@ -1,7 +1,18 @@
 import { editorModelRegistry } from '@/lib/editor/monaco/editor-model-registry'
 import { useAppStore } from '@/store/index'
+import { editorBufferRouteEpochOf } from '@/store/slices/editor/buffers/editor-buffer-identity-cache'
+import {
+  firstOpenFileById,
+  openFilesGroupedById,
+  openFileIndex
+} from '@/store/slices/editor/tabs/workspace-editor-files'
+import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import type { AppState } from '@/store/types'
 import { isKeptEditorBufferView } from '@/store/slices/editor/buffers/editor-buffer-kept'
-import { editorBufferSiblingViewIds } from '@/store/slices/editor/buffers/editor-buffer-views'
+import {
+  editorBufferIdOfView,
+  editorBufferSiblingViewIds
+} from '@/store/slices/editor/buffers/editor-buffer-views'
 import {
   disposeUnattachedMonacoModelsByPathPrefixes,
   getDiffViewerMonacoModelPathPrefixes,
@@ -12,7 +23,72 @@ import {
   hasPendingEditorBufferChange
 } from '../../save/flush/editor-pending-flush'
 import { getEditorModelOwnerKey } from '../identity/editor-model-owner'
-import { toEditorModelUriWith } from '../identity/editor-model-uri-core'
+import { toEditorModelUriWith, type EditorModelUriFactory } from '../identity/editor-model-uri-core'
+
+type ModelOwners = {
+  epoch: object
+  bufferIds: AppState['editorBufferIdOf']
+  Uri: EditorModelUriFactory
+  byUri: Map<string | null, OpenFile[]>
+}
+
+const modelOwners = new WeakMap<OpenFile[], ModelOwners>()
+
+function hasProtectedOwner(
+  state: AppState,
+  fileId: string,
+  targetUri: string,
+  Uri: EditorModelUriFactory
+): boolean {
+  // The initial flush check already covers all views of the target buffer.
+  const checkedBuffers = new Set([editorBufferIdOfView(state, fileId)])
+  const protectedView = (file: OpenFile): boolean => {
+    if (
+      file.isDirty === true ||
+      file.isUntitled === true ||
+      state.editorDrafts[file.id] !== undefined ||
+      isKeptEditorBufferView(state.editorBufferKept, file.id)
+    ) {
+      return true
+    }
+    const bufferId = editorBufferIdOfView(state, file.id)
+    if (checkedBuffers.has(bufferId)) {
+      return false
+    }
+    checkedBuffers.add(bufferId)
+    return hasEditorFrameFlush(state, file.id) || hasPendingEditorBufferChange(state, file.id)
+  }
+
+  const files = openFileIndex(state.openFiles)
+  const groups =
+    files.size === state.openFiles.length ? undefined : openFilesGroupedById(state.openFiles)
+  const siblings = new Set(editorBufferSiblingViewIds(state, fileId))
+  siblings.add(fileId)
+  for (const id of siblings) {
+    const file = files.get(id)
+    if (groups ? groups.get(id)?.some(protectedView) : file && protectedView(file)) {
+      return true
+    }
+  }
+
+  // Different buffer records can still alias the same Monaco URI. Only cache membership.
+  const epoch = editorBufferRouteEpochOf(state)
+  const bufferIds = state.editorBufferIdOf
+  let owners = modelOwners.get(state.openFiles)
+  if (!owners || owners.epoch !== epoch || owners.bufferIds !== bufferIds || owners.Uri !== Uri) {
+    const byUri = Map.groupBy(state.openFiles, (file) =>
+      file.mode === 'edit'
+        ? toEditorModelUriWith(Uri, file.filePath, getEditorModelOwnerKey(file, state))
+        : null
+    )
+    owners = { epoch, bufferIds, Uri, byUri }
+    modelOwners.set(state.openFiles, owners)
+  }
+  return (
+    owners.byUri.get(targetUri)?.some((file) => !siblings.has(file.id) && protectedView(file)) ??
+    false
+  )
+}
 
 /**
  * Releases clean, unattached Monaco models when a hidden worktree editor parks.
@@ -25,7 +101,7 @@ export function disposeParkedEditorModels(fileId: string): void {
     return
   }
   const state = useAppStore.getState()
-  const file = state.openFiles.find((openFile) => openFile.id === fileId)
+  const file = firstOpenFileById(state.openFiles, fileId)
   if (!file) {
     return
   }
@@ -39,41 +115,17 @@ export function disposeParkedEditorModels(fileId: string): void {
       file.filePath,
       getEditorModelOwnerKey(file, state)
     )
-    const siblingIds = new Set(editorBufferSiblingViewIds(state, fileId))
-    siblingIds.add(fileId)
-    const hasProtectedOwner = state.openFiles.some((openFile) => {
-      const sharesModel =
-        siblingIds.has(openFile.id) ||
-        (openFile.mode === 'edit' &&
-          toEditorModelUriWith(
-            registry.Uri,
-            openFile.filePath,
-            getEditorModelOwnerKey(openFile, state)
-          ) === targetUri)
-      if (!sharesModel) {
-        return false
-      }
-      return (
-        openFile.isDirty === true ||
-        openFile.isUntitled === true ||
-        state.editorDrafts[openFile.id] !== undefined ||
-        isKeptEditorBufferView(state.editorBufferKept, openFile.id) ||
-        hasEditorFrameFlush(state, openFile.id) ||
-        hasPendingEditorBufferChange(state, openFile.id)
-      )
-    })
-    if (!hasProtectedOwner) {
-      const model = registry.editor.getModel(registry.Uri.parse(targetUri))
-      // Preserve models with undo/redo history: Monaco's closed-model undo retention is size-bounded.
-      if (
-        model &&
-        !model.isDisposed() &&
-        !model.isAttachedToEditor() &&
-        !model.canUndo() &&
-        !model.canRedo()
-      ) {
-        model.dispose()
-      }
+    const model = registry.editor.getModel(registry.Uri.parse(targetUri))
+    // Preserve models with undo/redo history: Monaco's closed-model undo retention is size-bounded.
+    if (
+      model &&
+      !model.isDisposed() &&
+      !model.isAttachedToEditor() &&
+      !model.canUndo() &&
+      !model.canRedo() &&
+      !hasProtectedOwner(state, fileId, targetUri, registry.Uri)
+    ) {
+      model.dispose()
     }
   }
 
