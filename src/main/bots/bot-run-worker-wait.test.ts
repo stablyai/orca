@@ -108,16 +108,11 @@ describe('STA-26075 PR 2b settle rule, attribution, alerts and restart continuat
     })
     const wakeOpener = agentJournalSubmissionKey('mail-1')
     const m1 = { ...none, matchedMailMessageIds: new Set(['m1']) }
-    expect(
-      res(
-        {
-          submissions: [sub('run-msg'), sub('mail-1')],
-          items: [...base.items, mailRow(wakeOpener, 'm1')]
-        },
-        sent,
-        m1
-      )
-    ).toMatchObject({ waiting: true, turnItemId: 'turn-1' })
+    const pend = {
+      submissions: [sub('run-msg'), sub('mail-1')],
+      items: [...base.items, mailRow(wakeOpener, 'm1')]
+    }
+    expect(res(pend, sent, m1)).toMatchObject({ waiting: true, turnItemId: 'turn-1' })
     const t2 = doneTurn('t2', { userItemId: 'claude:p2', startedAt: 5_000, completedAt: 6_000 })
     const withWake = {
       submissions: [sub('run-msg'), sub('mail-1', 'claude:p2')],
@@ -253,10 +248,7 @@ describe('STA-26075 PR 2b settle rule, attribution, alerts and restart continuat
     await vi.advanceTimersByTimeAsync(2_100)
     expect(await endedPromise).toEqual({ outcome: 'success', message: 'Late answer.' })
 
-    awake = 0
-    wall = 10_000
-    items.length = 2
-    alerts.length = 0
+    ;[awake, wall, items.length, alerts.length] = [0, 10_000, 2, 0]
     let failReads = 0
     const ended2 = runWatch(() => ((failReads += 1), Promise.reject(new Error('down'))))
     await vi.advanceTimersByTimeAsync(10 * 60_000)
