@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BotSchema, type Bot } from '../../shared/bot-types'
 import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
+import { notifyConnectorRepliesFilled } from '../external-conversations/connector-replies-filled'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { FakeWeixinServer } from './__tests__/fake-weixin-server'
@@ -27,6 +28,12 @@ type SeamHold = {
   release: () => void
 }
 
+/** One outbox page read, held open so a fill can land while the drain that read it runs. */
+type ReadHold = {
+  horizon: JournalConnectorReplyRow[] | null
+  release: (() => void) | null
+}
+
 type Harness = {
   fake: FakeWeixinServer
   baseUrl: string
@@ -43,6 +50,12 @@ type Harness = {
   clock: { now: number }
   hold: SeamHold
   makeHost: () => WeixinHostService
+  /** The turn ended with the outbox as it stands now; the next page read holds at that horizon. */
+  holdNextRead: () => void
+  readHeld: () => boolean
+  releaseRead: () => void
+  /** A turn-ended the seam would tell: a delivery's own turn, so no mirror. */
+  emitTurnEnded: () => void
 }
 
 const dummyHost = (): ExternalConversationHost => ({})
@@ -129,10 +142,22 @@ describe('WeixinHostService', () => {
       })
     }
     const knownDeliveries = new Set<string>()
+    const readHold: ReadHold = { horizon: null, release: null }
     const journal: ConnectorReplyJournal = {
       read: async () => [],
       fillOutcomes: async () => false,
-      readOwed: async () => [...owed],
+      readOwed: async () => {
+        const horizon = readHold.horizon
+        if (!horizon) {
+          return [...owed]
+        }
+        // The page this drain read, fixed at the moment it asked: a later fill is not on it.
+        readHold.horizon = null
+        await new Promise<void>((resolve) => {
+          readHold.release = resolve
+        })
+        return horizon
+      },
       sent: async (keys) => {
         for (const key of keys) {
           acked.push(key.deliveryId)
@@ -145,11 +170,20 @@ describe('WeixinHostService', () => {
     }
     const shouldThrow = [...(options?.startShouldThrow ?? [])]
     const linked = new Set<string>()
+    const watched: ((event: unknown) => void)[] = []
     const seamStub = {
       receipts: {
         known: (_key: unknown, deliveryId: string) => knownDeliveries.has(deliveryId)
       },
-      watch: () => () => undefined,
+      watch: (_host: unknown, listener: (event: unknown) => void) => {
+        watched.push(listener)
+        return () => {
+          const index = watched.indexOf(listener)
+          if (index !== -1) {
+            watched.splice(index, 1)
+          }
+        }
+      },
       linkedChat: (key: { externalId: string }) =>
         linked.has(key.externalId) ? { sessionId: 's-1', worktreeId: 'ws-scout' } : null,
       send: async (
@@ -226,7 +260,31 @@ describe('WeixinHostService', () => {
       sentProblems,
       clock,
       hold,
-      makeHost: host
+      makeHost: host,
+      holdNextRead: () => {
+        readHold.horizon = [...owed]
+      },
+      readHeld: () => readHold.release !== null,
+      releaseRead: () => {
+        const release = readHold.release
+        readHold.release = null
+        release?.()
+      },
+      emitTurnEnded: () => {
+        const event = {
+          kind: 'turn-ended' as const,
+          conversation: { source: 'weixin' as const, externalId: 'weixin:ilink-1:wxid_owner' },
+          worktreeId: 'ws-scout',
+          paneKey: 'chat:pane-1',
+          turnId: 1,
+          stopReason: 'success' as const,
+          at: clock.now,
+          origin: 'delivery' as const
+        }
+        for (const listener of watched) {
+          listener(event)
+        }
+      }
     }
   }
 
@@ -293,6 +351,47 @@ describe('WeixinHostService', () => {
       expect(h.starts).toHaveLength(1)
     } finally {
       restarted.stop()
+    }
+  })
+
+  it('posts an answer whose row fills while the turn-ended drain is still reading the outbox', async () => {
+    const h = await harness()
+    const host = h.makeHost()
+    try {
+      h.fake.queueUpdates([ownerMessage()], 'cursor-1')
+      await host.start()
+      await waitFor(() => h.starts.length === 1)
+
+      // The turn ends before its row is filled: its drain reads the outbox as it stands now.
+      h.holdNextRead()
+      h.emitTurnEnded()
+      await waitFor(() => h.readHeld())
+
+      // The fill lands during that read, and its wake must not be lost to the run already going.
+      h.owed.push({
+        account: weixinReplyAccount('ilink-1'),
+        deliveryId: weixinDeliveryId('ilink-1', 'm:501'),
+        conversation: { source: 'weixin', externalId: 'weixin:ilink-1:wxid_owner' },
+        sessionId: 's-1',
+        epoch: 'e-1',
+        messageId: 'm-1',
+        queued: false,
+        fill: {
+          answerDeliveryId: weixinDeliveryId('ilink-1', 'm:501'),
+          outcome: 'answered',
+          prose: 'It is green.',
+          filledAt: NOW
+        }
+      })
+      notifyConnectorRepliesFilled({ weixin: { service: host } })
+      h.releaseRead()
+
+      await waitFor(() => h.acked.length === 1)
+      expect(h.fake.sentMessages()).toMatchObject([
+        { toUserId: 'wxid_owner', text: 'It is green.', contextToken: 'ctx-1' }
+      ])
+    } finally {
+      host.stop()
     }
   })
 

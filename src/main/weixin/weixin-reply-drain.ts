@@ -227,7 +227,12 @@ export class WeixinReplyDrain {
           await this.ack(group)
           return true
         }
-        // Network or timeout: the rows stay owed and are tried again.
+        // Network, timeout or an HTTP status the API refused: the rows stay owed and tried again.
+        console.warn('[weixin-reply-drain] answer send failed; the answer stays owed', {
+          kind: error instanceof WeixinApiError ? error.kind : 'unknown',
+          status: error instanceof WeixinApiError ? error.httpStatus : undefined,
+          message: error instanceof Error ? error.message : String(error)
+        })
         return false
       }
     }

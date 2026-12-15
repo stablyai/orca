@@ -27,12 +27,21 @@ export type WeixinBridgeDeps = {
   replyJournal?: () => ConnectorReplyJournal | null
   onReplyProblem?: (ilinkBotId: string, problem: WeixinReplyProblem) => void
   onReplyDelivered?: (ilinkBotId: string) => void
+  /** Test seam: how long a drain that left rows owed waits before trying them again. */
+  retryDelayMs?: number
   now?: () => number
 }
+
+const RETRY_MIN_MS = 5_000
+const RETRY_MAX_MS = 5 * 60_000
 
 export class WeixinBridge {
   private unwatch: (() => void) | null = null
   private readonly draining = new Map<string, Promise<void>>()
+  /** A wake that arrives mid-drain: the page that run read predates its rows. */
+  private readonly drainAgain = new Set<string>()
+  private readonly retryTimers = new Map<string, ReturnType<typeof setTimeout>>()
+  private readonly retryDelays = new Map<string, number>()
 
   constructor(private readonly deps: WeixinBridgeDeps) {}
 
@@ -50,6 +59,12 @@ export class WeixinBridge {
   stopWatching(): void {
     this.unwatch?.()
     this.unwatch = null
+    for (const timer of this.retryTimers.values()) {
+      clearTimeout(timer)
+    }
+    this.retryTimers.clear()
+    this.retryDelays.clear()
+    this.drainAgain.clear()
   }
 
   async dispatchInbound(routed: WeixinRoutedMessage): Promise<void> {
@@ -97,31 +112,91 @@ export class WeixinBridge {
   private drainAccount(ilinkBotId: string): Promise<void> {
     const running = this.draining.get(ilinkBotId)
     if (running) {
+      this.drainAgain.add(ilinkBotId)
       return running
     }
     const run = (async () => {
       try {
-        const journal = this.deps.replyJournal?.() ?? null
-        const client = this.deps.getClient(ilinkBotId)
-        if (!journal || !client) {
-          return
-        }
-        await new WeixinReplyDrain({
-          journal,
-          ilinkBotId,
-          client,
-          stateStore: this.deps.stateStore,
-          getBot: () => this.deps.getBotForAccount(ilinkBotId),
-          ...(this.deps.now ? { now: this.deps.now } : {}),
-          onProblem: (problem) => this.deps.onReplyProblem?.(ilinkBotId, problem),
-          onDelivered: () => this.deps.onReplyDelivered?.(ilinkBotId)
-        }).drain()
+        do {
+          this.drainAgain.delete(ilinkBotId)
+          await this.drainOnce(ilinkBotId)
+          // A pending retry timer is this account's own deadline; it drains when it fires.
+        } while (this.drainAgain.has(ilinkBotId) && !this.retryTimers.has(ilinkBotId))
       } finally {
+        // In the same step as the last check, so a wake after it starts a run of its own.
         this.draining.delete(ilinkBotId)
+        this.drainAgain.delete(ilinkBotId)
       }
     })()
     this.draining.set(ilinkBotId, run)
     return run
+  }
+
+  /** One run; rows it could not post stay owed and this account retries them on a timer. */
+  private async drainOnce(ilinkBotId: string): Promise<void> {
+    const journal = this.deps.replyJournal?.() ?? null
+    const client = this.deps.getClient(ilinkBotId)
+    if (!journal || !client) {
+      console.warn('[weixin-bridge] reply drain skipped: nothing to post with', {
+        ilinkBotId,
+        hasJournal: journal !== null,
+        hasClient: client !== null
+      })
+      return
+    }
+    // This wake names rows a pending retry would wait for: post them now, keeping its backoff step.
+    this.clearRetry(ilinkBotId)
+    const drained = await new WeixinReplyDrain({
+      journal,
+      ilinkBotId,
+      client,
+      stateStore: this.deps.stateStore,
+      getBot: () => this.deps.getBotForAccount(ilinkBotId),
+      ...(this.deps.now ? { now: this.deps.now } : {}),
+      onProblem: (problem) => this.deps.onReplyProblem?.(ilinkBotId, problem),
+      onDelivered: () => this.deps.onReplyDelivered?.(ilinkBotId)
+    })
+      .drain()
+      .catch((error: unknown) => {
+        console.warn('[weixin-bridge] reply drain failed', error)
+        return false
+      })
+    if (drained) {
+      this.retryDelays.delete(ilinkBotId)
+      return
+    }
+    const delayMs = this.nextRetryDelay(ilinkBotId)
+    console.warn('[weixin-bridge] answers still owed after a drain; retrying', {
+      ilinkBotId,
+      retryInMs: delayMs
+    })
+    this.scheduleRetry(ilinkBotId, delayMs)
+  }
+
+  private nextRetryDelay(ilinkBotId: string): number {
+    const base = this.deps.retryDelayMs ?? RETRY_MIN_MS
+    const attempt = this.retryDelays.get(ilinkBotId) ?? 0
+    const next = Math.min(RETRY_MAX_MS, Math.max(100, base) * 2 ** attempt)
+    this.retryDelays.set(ilinkBotId, attempt + 1)
+    return next
+  }
+
+  private scheduleRetry(ilinkBotId: string, delayMs: number): void {
+    this.clearRetry(ilinkBotId)
+    const timer = setTimeout(() => {
+      this.retryTimers.delete(ilinkBotId)
+      void this.drainReplies(ilinkBotId)
+    }, delayMs)
+    timer.unref?.()
+    this.retryTimers.set(ilinkBotId, timer)
+  }
+
+  private clearRetry(ilinkBotId: string): void {
+    const pending = this.retryTimers.get(ilinkBotId)
+    if (pending) {
+      clearTimeout(pending)
+      this.retryTimers.delete(ilinkBotId)
+    }
   }
 
   private async handleSeamEvent(event: ConversationEvent | ConversationSnapshot): Promise<void> {

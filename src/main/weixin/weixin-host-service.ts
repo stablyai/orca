@@ -8,7 +8,6 @@ import {
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
-import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { weixinAccountStatus } from './weixin-account-status'
 import {
   attachWeixinLoginAccount,
@@ -28,6 +27,7 @@ import { WeixinLoginCoordinator } from './weixin-host-login'
 import type { WeixinLoginAccount } from './weixin-login-session'
 import { handleWeixinMessages } from './weixin-host-messages'
 import { clearOwedWeixinReplies } from './weixin-reply-drain'
+import { weixinReplyJournal } from './weixin-reply-journal'
 import { retryWeixinAccount, type WeixinRetryOutcome } from './weixin-host-recovery'
 import { WeixinPollerManager, type WeixinPollerDiagnostics } from './weixin-poller'
 import {
@@ -98,9 +98,7 @@ export class WeixinHostService {
           ? (this.deps.getBots().find((bot) => bot.id === credential.botId) ?? null)
           : null
       },
-      replyJournal:
-        deps.replyJournal ??
-        (() => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null),
+      replyJournal: () => weixinReplyJournal(this.deps.replyJournal),
       onReplyProblem: (ilinkBotId, problem) => {
         this.replyProblems.set(ilinkBotId, problem)
         this.deps.onStateChanged?.()
@@ -233,7 +231,8 @@ export class WeixinHostService {
       getBots: this.deps.getBots,
       ...(this.deps.updateBot ? { updateBot: this.deps.updateBot } : {}),
       stopPoller: (id) => this.poller.stopAccount(id),
-      clearOwedReplies: (id) => clearOwedWeixinReplies(this.deps.replyJournal?.() ?? null, id),
+      clearOwedReplies: (id) =>
+        clearOwedWeixinReplies(weixinReplyJournal(this.deps.replyJournal), id),
       onAccountDropped: (id) => {
         this.accounts.delete(id)
         this.clients.delete(id)

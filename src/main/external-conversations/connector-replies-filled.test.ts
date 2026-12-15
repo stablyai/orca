@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { notifyConnectorRepliesFilled } from './external-conversations-install'
+import { notifyConnectorRepliesFilled } from './connector-replies-filled'
 
 describe('notifyConnectorRepliesFilled', () => {
   it('wakes every connector that posts from the outbox, including a local Weixin host', () => {
@@ -26,5 +26,23 @@ describe('notifyConnectorRepliesFilled', () => {
       weixin: { service: null }
     })
     expect(called).toEqual(['telegram'])
+  })
+
+  it('still wakes the connectors behind one whose wake throws', () => {
+    const called: string[] = []
+    notifyConnectorRepliesFilled({
+      getConnectorCloud: () => ({
+        repliesFilled: () => {
+          throw new Error('cloud down')
+        }
+      }),
+      weixin: {
+        service: {
+          repliesFilled: () => called.push('weixin')
+        }
+      }
+    })
+    // A late fill reaches Weixin even when an earlier connector's own drain fails.
+    expect(called).toEqual(['weixin'])
   })
 })

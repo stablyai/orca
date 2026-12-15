@@ -31,6 +31,10 @@ import {
   journalAskedByOwner,
   type ConversationReplyFill
 } from './external-conversation-reply-fill'
+import {
+  notifyConnectorRepliesFilled,
+  type ConnectorReplyFilledTargets
+} from './connector-replies-filled'
 import { usageLimitReplyPause } from './external-conversation-reply-pause'
 import { liveEmptyTurnRetry } from './external-conversation-reply-empty-retry'
 import { ConnectorReplyRecovery } from './external-conversation-reply-recovery'
@@ -202,28 +206,6 @@ export function installExternalConversations(
         runtime.onConversationLinked?.()
       }
     }
-  }
-}
-
-/** Who hears that an answer was filled: every connector that posts answers from the outbox. */
-export type ConnectorReplyFilledTargets = {
-  getConnectorCloud?: () => { repliesFilled(): void } | null
-  telegramHost?: { repliesFilled(): void } | null
-  larkHost?: { repliesFilled(): void } | null
-  /** The local Weixin host, whose accounts drain their own outbox rows. */
-  weixin?: { service: { repliesFilled(): void } | null } | null
-}
-
-/** Called after a fill, so a late answer is posted without waiting for another message. */
-export function notifyConnectorRepliesFilled(runtime: ConnectorReplyFilledTargets): void {
-  const hosts = [
-    runtime.getConnectorCloud?.(),
-    runtime.telegramHost,
-    runtime.larkHost,
-    runtime.weixin?.service
-  ]
-  for (const host of hosts) {
-    host?.repliesFilled()
   }
 }
 
