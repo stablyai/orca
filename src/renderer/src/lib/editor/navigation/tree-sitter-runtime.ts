@@ -224,7 +224,12 @@ export function collectSymbolCaptures(
   for (const { name, node } of grammar.query.captures(tree.rootNode)) {
     if (name === 'import') {
       importNodes.push(node)
-    } else if (name === 'name' && node.text === symbolName && !seen.has(node.startIndex)) {
+    } else if (
+      name === 'name' &&
+      node.text === symbolName &&
+      !seen.has(node.startIndex) &&
+      !(node.parent && isOverloadSignature(node.parent))
+    ) {
       seen.add(node.startIndex)
       definitionNodes.push(node)
     }
@@ -232,37 +237,17 @@ export function collectSymbolCaptures(
   return { definitionNodes, importNodes }
 }
 
-const DEFAULT_EXPORT_LINE_PATTERN = /\bexport\s+default\b/
-
-/** Locates an `export default` declaration site in JS/TS source text for default-import jumps. */
-export async function findDefaultExportInText(
-  grammarId: TreeSitterGrammarId,
-  sourceText: string
-): Promise<SymbolDefinitionSite[]> {
-  if (!DEFAULT_EXPORT_LINE_PATTERN.test(sourceText)) {
-    return []
+/** TypeScript treats a function signature as a declaration only in ambient context; elsewhere it overloads the implementation that follows it. */
+export function isOverloadSignature(decl: Node): boolean {
+  if (decl.type !== 'function_signature') {
+    return false
   }
-  return withParsedTree(
-    grammarId,
-    sourceText,
-    (tree) => {
-      for (const child of tree.rootNode.namedChildren) {
-        if (!child || child.type !== 'export_statement') {
-          continue
-        }
-        if (!child.children.some((part) => part?.type === 'default')) {
-          continue
-        }
-        const targetNode =
-          child.childForFieldName('declaration')?.childForFieldName('name') ??
-          child.childForFieldName('value') ??
-          child
-        return [nodeToSite(targetNode)]
-      }
-      return []
-    },
-    []
-  )
+  for (let ancestor = decl.parent; ancestor; ancestor = ancestor.parent) {
+    if (ancestor.type === 'ambient_declaration') {
+      return false
+    }
+  }
+  return true
 }
 
 export function nodeToSite(node: Node): SymbolDefinitionSite {

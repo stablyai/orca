@@ -4,7 +4,7 @@ import type { PtyManagementSession } from '../../../../../../preload/api/termina
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { getManageSessionsSearchEntries } from './manage-sessions-search'
-import { useAppStore } from '../../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-focus-pane'
 import { useDaemonActions, DaemonActionDialog } from '../../../shared/useDaemonActions'
@@ -19,6 +19,7 @@ import { TerminalTccAttributionNotice } from '../../developer-permissions/Termin
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 type ConfirmKind = 'killOne'
 
@@ -35,8 +36,8 @@ export function ManageSessionsSection(): React.JSX.Element {
   const mutationInFlight = useRef(false)
   const notifyingOwnInvalidation = useRef(false)
 
-  const tabsByWorktree = useAppStore((s) => s.tabsByWorktree)
-  const ptyIdsByTabId = useAppStore((s) => s.ptyIdsByTabId)
+  const tabsByWorktree = useAppStoreKey('tabsByWorktree')
+  const ptyIdsByTabId = useAppStoreKey('ptyIdsByTabId')
   const setActiveView = appStoreActions.setActiveView
   const closeSettingsPage = appStoreActions.closeSettingsPage
 
@@ -98,7 +99,7 @@ export function ManageSessionsSection(): React.JSX.Element {
             'Couldn’t load sessions.'
           ),
           {
-            description: err instanceof Error ? err.message : undefined
+            description: readIpcErrorDetail(err)
           }
         )
       }
@@ -194,7 +195,7 @@ export function ManageSessionsSection(): React.JSX.Element {
             'Couldn’t kill session.'
           ),
           {
-            description: err instanceof Error ? err.message : undefined
+            description: readIpcErrorDetail(err)
           }
         )
       } finally {

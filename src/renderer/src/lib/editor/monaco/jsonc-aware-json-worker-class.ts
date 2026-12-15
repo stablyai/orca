@@ -1,7 +1,8 @@
 import { JSONWorker } from 'monaco-editor/esm/vs/language/json/jsonWorker.js'
 
-// VS Code's JSON-with-comments files: the .jsonc extension and TypeScript's tsconfig/jsconfig family.
-const JSONC_MODEL_PATH = /(?:\.jsonc|(?:^|[/\\])[jt]sconfig(?:[.-][^/\\]*)?\.json)$/i
+// VS Code's JSONC files whose tools accept comments; bare settings.json/keybindings.json stay strict because Claude Code and Orca parse them as plain JSON.
+const JSONC_MODEL_PATH =
+  /(?:\.jsonc|(?:^|[/\\])(?:[jt]sconfig(?:[.-][^/\\]*)?\.json|\.vscode[/\\][^/\\]+\.json|\.?devcontainer\.json|\.eslintrc(?:\.json)?|\.babelrc(?:\.json)?|babel\.config\.json|\.jshintrc|typedoc\.json))$/i
 const DIFF_MODEL_URI = /^(?:diff|diff-section):/i
 
 function safeDecode(value: string): string {

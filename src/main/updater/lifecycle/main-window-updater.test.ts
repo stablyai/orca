@@ -8,7 +8,7 @@ const loadUpdaterService = vi.fn<() => Promise<unknown>>(() => new Promise<never
 const electronApp = Object.assign(new EventEmitter(), { getVersion: () => '1.0.0' })
 
 vi.mock('electron', () => ({ app: electronApp }))
-vi.mock('../../ipc/ui', () => ({ getTrustedUIRendererWindow: () => null }))
+vi.mock('../../window/app-window-registry', () => ({ mainWindow: () => null }))
 vi.mock('../../startup/diagnostics/startup-diagnostics', () => ({ logStartupMilestone: vi.fn() }))
 vi.mock('../../orca-profiles/cloud-auth/active-team-capabilities', () => ({}))
 vi.mock('../../orca-profiles/profile-storage-paths', () => ({}))

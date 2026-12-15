@@ -9,7 +9,8 @@ import { canonicalOrcaSessionId } from '../../addressing/session-lineage/canonic
 import {
   buildChatWorkerRequestError,
   chatWorkerErrorEscalationId,
-  isSenderOwnRejection
+  isSenderOwnRejection,
+  REPEATABLE_START_FAILURES
 } from './chat-worker-error-words'
 import { readChatRequestError, unrecordedChatRequestError } from './chat-request-error-read'
 import type { OrchestrationDb } from '../../db/orchestration-db'
@@ -69,9 +70,6 @@ function movedOnSince(db: OrchestrationDb, dispatchId: string, seen: number | un
   const now = readWorkerPresence(db, dispatchId)
   return now !== null && now.generation !== seen && !now.fence?.startsWith(REQUEST_FENCE)
 }
-
-// A start that fails again with nothing new sent is the same news, however often the mailbox retries it.
-const REPEATABLE_START_FAILURES = new Set(['providerStartFailed', 'startFailed', 'restartFailed'])
 
 /** This Dispatch's latest mail to its coordinator is its escalation of this same failure kind, and the
  *  worker was sent nothing since: no new work met it. A stall reminder is no new cutoff. */
@@ -178,7 +176,7 @@ export async function escalateChatWorkerError(
     if (limit === 'moved') {
       return
     }
-    const baseRequestError = buildChatWorkerRequestError(request, { text, detail, kind }, limit)
+    const baseRequestError = buildChatWorkerRequestError(request, { ...error, text, detail }, limit)
     const turnFailure =
       request.kind === 'turn' &&
       request.outcome === 'failure' &&

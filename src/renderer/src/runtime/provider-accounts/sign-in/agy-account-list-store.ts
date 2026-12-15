@@ -7,6 +7,7 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import { useAgyLoginChange } from '@/components/settings/accounts/providers/use-agy-login-change'
 import { callAntigravityAccounts } from './runtime-antigravity-accounts-client'
 import { translate } from '@/i18n/i18n'
+import { hostRpcErrorText } from '@/lib/host-copy/host-copy-text'
 
 export type AgyAccountListSnapshot = { state: AntigravityAccountState | null; error: string | null }
 export type AgyAccountIdFallback = {
@@ -149,7 +150,7 @@ export function refreshAgyAccountList(
         if (!quiet && entry.writeSequence === sequence) {
           const message =
             cause instanceof Error
-              ? cause.message
+              ? hostRpcErrorText(cause)
               : translate(
                   'accounts.antigravity.errors.accountsLoadFailed',
                   'Antigravity accounts could not be loaded.'

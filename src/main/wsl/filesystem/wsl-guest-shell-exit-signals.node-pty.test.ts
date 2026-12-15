@@ -123,6 +123,12 @@ function startShell(shell: string, wsl: boolean) {
     },
     kill: (): void => proc.kill('SIGKILL'),
     printed: (text: string): Promise<void> => until(() => output.includes(text) || !!ended),
+    /** `text` printed after the first `anchor`, or the shell ended. */
+    printedAfter: (anchor: string, text: string): Promise<void> =>
+      until(() => {
+        const at = output.indexOf(anchor)
+        return (at !== -1 && output.includes(text, at + anchor.length)) || !!ended
+      }),
     output: (): string => output,
     ended: async (): Promise<Ended> => {
       await until(() => !!ended)
@@ -130,6 +136,16 @@ function startShell(shell: string, wsl: boolean) {
     },
     isRunning: (): boolean => !ended
   }
+}
+
+// Set a recognizable prompt (avoiding the literal in the echoed line) so Ctrl-D is sent only once
+// the shell's line editor has disabled ICANON; on Linux n_tty, VEOF sent during ICANON is lost.
+// Its next appearance also shows the shell is idle again after a command.
+const IDLE_PROMPT_AFTER_FAILURE: Record<string, string> = {
+  bash: `PS1="\${PS1}"'PR''OMPT> '; false`,
+  sh: `PS1="\${PS1}"'PR''OMPT> '; false`,
+  zsh: `PS1="\${PS1}"'PR''OMPT> '; false`,
+  fish: `function fish_prompt; printf 'PR%sMPT> ' O; end; false`
 }
 
 // What the shell itself would do on a signal: its traps (fish: its signal handlers).
@@ -151,25 +167,18 @@ async function signalAfterFailure(shell: string, wsl: boolean, signal: NodeJS.Si
   pane.write(`printf 'HAN%sERS<' DL; ${LIST_SIGNAL_HANDLERS[shell]}; printf '>EN%s\\n' D`)
   await pane.printed('>END')
   const handlers = /HANDLERS<([\s\S]*?)>END/.exec(pane.output())![1]
-  pane.write("false; printf 'RE%sDY\\n' A")
-  await pane.printed('READY')
+  pane.write(IDLE_PROMPT_AFTER_FAILURE[shell])
+  await pane.printed('PROMPT> ')
   pane.signal(signal)
-  // A shell that ignores the signal answers this; one that dies of it never does.
   pane.write("printf 'AF%sER\\n' T")
-  await pane.printed('AFTER')
+  // A shell can defer a fatal signal and still run this line, already queued, before dying of it
+  // (bash under load). Only its next prompt means it survived the signal; killing it on AFTER
+  // alone raced that deferred death.
+  await pane.printedAfter('AFTER', 'PROMPT> ')
   if (pane.isRunning()) {
     pane.kill()
   }
   return { ...(await pane.ended()), handlers }
-}
-
-// Set a recognizable prompt (avoiding the literal in the echoed line) so Ctrl-D is sent only once
-// the shell's line editor has disabled ICANON; on Linux n_tty, VEOF sent during ICANON is lost.
-const IDLE_PROMPT_AFTER_FAILURE: Record<string, string> = {
-  bash: `PS1="\${PS1}"'PR''OMPT> '; false`,
-  sh: `PS1="\${PS1}"'PR''OMPT> '; false`,
-  zsh: `PS1="\${PS1}"'PR''OMPT> '; false`,
-  fish: `function fish_prompt; printf 'PR%sMPT> ' O; end; false`
 }
 
 // A SIGSTOP that lands before the child has exec'd sleep can be lost (it keeps running), so each

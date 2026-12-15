@@ -101,5 +101,5 @@ export function createRoutedWebSocketAgentSelector(
   }
   liveAgents.add(new WeakRef(secure))
   liveAgents.add(new WeakRef(plain))
-  return (url) => (url.startsWith('wss:') ? secure : plain)
+  return (url) => (/^wss:/i.test(url) ? secure : plain)
 }

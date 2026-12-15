@@ -24,11 +24,11 @@ import {
   type StructuredAgentSessionCloseCause
 } from './structured-agent-session-host-lifetime'
 
-import type { StructuredAgentSessionStopEnding } from './structured-agent-session-host-stop-event'
-import type {
-  StructuredAgentSessionHostSession,
-  StructuredAgentSessionProviderChildIdentity
-} from '../host/structured-agent-session-host-types'
+import {
+  drainStructuredAgentSessionProviderEvidence,
+  type StructuredAgentSessionStopEnding
+} from './structured-agent-session-host-stop-event'
+import type * as Host from '../host/structured-agent-session-host-types'
 import { StructuredAgentSessionIdleSweep } from './structured-agent-session-idle-sweep'
 import '../operations/structured-agent-session-mutation-admission'
 import { AGENT_SESSION_NOT_ATTACHED } from '../operations/structured-agent-session-mutation-refusals'
@@ -132,6 +132,7 @@ export function createStructuredAgentSessionConversationLifetime(
         return null
       }
       await (admit && admitClosingStructuredAgentSession(host, sessionId, admit))
+      host.cancelStartRetry?.(sessionId)
       readRefusals.forget(sessionId)
       const record = deps().store.getConversation(sessionId)
       if (!record) {
@@ -190,8 +191,13 @@ export function createStructuredAgentSessionConversationLifetime(
     hasOpenDispatch,
     providerHoldsDispatch,
     confirmIdle: (sessionId) => deps().adapter.confirmIdle?.(sessionId),
+    reconcileStaleChildWork: (sessionId) =>
+      deps().adapter.reconcileStaleChildWork?.(sessionId) ?? false,
+    drainProviderEvidence: (sessionId) =>
+      drainStructuredAgentSessionProviderEvidence(host.context().runtimeState, sessionId),
     // Host eviction is reportable interruption, not personal cancellation.
-    stopAgent: (sessionId) => stopAgent(sessionId, { cause: 'evict', resting: true }),
+    stopAgent: (sessionId, onlyIf) =>
+      stopAgent(sessionId, { cause: 'evict', resting: true, onlyIf }),
     // Word handed-over and queued startup failures from the same hostStopped fact.
     stopStartingAgent: (sessionId) => stopAgent(sessionId, { cause: 'host-stop' }),
     startTimed: (id, child) => host.context().runtimeState.startupAttempts.onClock(id, child),
@@ -213,7 +219,7 @@ export function createStructuredAgentSessionConversationLifetime(
      *  replaced, stopped or closed child only retires its owner. */
     failStartingChild: (
       sessionId: string,
-      failed: StructuredAgentSessionProviderChildIdentity,
+      failed: Host.StructuredAgentSessionProviderChildIdentity,
       verdict: AgentSessionStartFailure,
       openMs: number
     ): Promise<void> =>
@@ -267,7 +273,7 @@ export function createStructuredAgentSessionConversationLifetime(
       host.context().runtimeState.startupAttempts.dispose()
     },
     /** Reuse open handles without waiting for startup; serialize new opens. Use before await because close may drop them. */
-    conversation: async (sessionId: string): Promise<StructuredAgentSessionHostSession> => {
+    conversation: async (sessionId: string): Promise<Host.StructuredAgentSessionHostSession> => {
       const open = sessions.get(sessionId)
       if (open) {
         readRefusals.forget(sessionId)
@@ -300,14 +306,17 @@ export function createStructuredAgentSessionConversationLifetime(
     close: (
       sessionId: string,
       cause: StructuredAgentSessionCloseCause,
-      admit?: (work: StructuredAgentSessionCloseWork) => boolean
+      admit?: (work: StructuredAgentSessionCloseWork) => boolean,
+      keepPersonInputAfter?: number
     ) => {
       if (!admit) {
         cutClosingStructuredAgentSession(host, sessionId)
+        host.cancelStartRetry?.(sessionId, cause)
       }
       return serialize(sessionId, async () => {
         if (admit) {
-          await admitClosingStructuredAgentSession(host, sessionId, admit)
+          await admitClosingStructuredAgentSession(host, sessionId, admit, keepPersonInputAfter)
+          host.cancelStartRetry?.(sessionId, cause)
         }
         readRefusals.forget(sessionId)
         if (deps().store.selectWritableRecord(sessionId).kind !== 'unreadable') {

@@ -216,7 +216,7 @@ export function listedPathMatches(
 }
 
 /** A workspace search's paths as rows, each naming its folder; `dir/` paths are folders. */
-export function searchResultRows(paths: readonly string[]): TreeNode[] {
+export function searchResultRows(paths: readonly string[], cache?: DirectoryCache): TreeNode[] {
   return paths.flatMap((path) => {
     const isDirectory = path.endsWith('/')
     const relativePath = isDirectory ? path.slice(0, -1) : path
@@ -225,6 +225,10 @@ export function searchResultRows(paths: readonly string[]): TreeNode[] {
     if (!shouldIncludeMobileFileExplorerEntry({ name, isDirectory })) {
       return []
     }
+    const folder = slash === -1 ? '' : relativePath.slice(0, slash)
+    const cachedEntry = cache
+      ? getDirectoryCacheState(cache, folder)?.entries.find((entry) => entry.name === name)
+      : undefined
     return [
       {
         id: `${isDirectory ? 'dir' : 'file'}:${relativePath}`,
@@ -232,7 +236,8 @@ export function searchResultRows(paths: readonly string[]): TreeNode[] {
         relativePath,
         depth: 0,
         kind: isDirectory ? 'directory' : getMobileFileKind(relativePath),
-        folder: slash === -1 ? '' : relativePath.slice(0, slash)
+        ...(cachedEntry?.isSymlink ? { isSymlink: true } : {}),
+        folder
       }
     ]
   })

@@ -146,6 +146,8 @@ export function useSettingsNavigationActions(
         }
         releaseNativeAccounts()
       }
+      setProjectSubPage(result.entry.projectSubPage ?? null)
+      setMcpServerSubPage(null)
       cancelSettingsListReveal()
       setHighlightedSettingsTarget(null)
       cancelPendingSettingsTargetFocus({ pendingFocusTargetRef, pendingFocusWatchRef })
@@ -163,6 +165,8 @@ export function useSettingsNavigationActions(
       pendingFocusWatchRef,
       releaseNativeAccounts,
       setHighlightedSettingsTarget,
+      setProjectSubPage,
+      setMcpServerSubPage,
       setPendingNavRequestTick
     ]
   )

@@ -149,12 +149,13 @@ const createSlice = (
             checkOptions
           )
           const previousEntry = previous.get(environment.id)
-          // Only an explicit check or a changed offer retires a failed update and its error.
+          // Only an explicit check or a changed offer/runtime retires a failed update and its error.
           const keepFailure =
             !checkOptions &&
             entry.phase === 'available' &&
             previousEntry?.phase === 'failed' &&
-            previousEntry.targetVersion === entry.targetVersion
+            previousEntry.targetVersion === entry.targetVersion &&
+            previousEntry.runtimeId === entry.runtimeId
           replaceOwnEntry(
             get,
             set,
@@ -233,7 +234,7 @@ const createSlice = (
           let shown = queued.get(entry.environmentId)!
           await runRemoteServerUpdate(
             entry,
-            createTransport(pairings),
+            createTransport(pairings, undefined, entry.runtimeId?.trim() || undefined),
             (progress) => {
               replaceOwnEntry(get, set, shown, progress)
               shown = progress

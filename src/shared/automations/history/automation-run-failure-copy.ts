@@ -35,6 +35,28 @@ export const AUTOMATION_RUN_FAILURE_COPY = {
   agentNoCompletion: 'Automation agent did not report completion.',
   agentInterrupted: 'The agent was interrupted before it finished this run.',
   watchTimedOut: 'Orca stopped watching this run after 6h without a completion signal.',
+  agentDidNotReceiveQueuedPrompt:
+    '{{agent}} did not receive this queued prompt. Open the chat before running again.',
+  agentCouldNotConfirmPromptOpenChatRunningItAgain:
+    "{{agent}} could not confirm this run's prompt. Open the chat before running it again.",
+  agentCouldNotConfirmPromptOpenChat:
+    "{{agent}} could not confirm this run's prompt. Open the chat before running again.",
+  agentCouldNotConfirmPromptOpenRun:
+    "{{agent}} could not confirm this run's prompt. Open the run before trying again.",
+  agentInterruptedOpenChat: '{{agent}} was Interrupted. Open the chat or run the automation again.',
+  agentDidNotComplete: '{{agent}} did not complete this run. Open the chat and try again.',
+  agentDidNotStartSlept:
+    "{{agent}} did not start (the machine may have slept or startup timed out), so it never received this run's prompt. Run the automation again.",
+  agentResultNotRecorded:
+    "Orca restarted before this run's result was recorded. Open {{agent}}'s chat to see how it ended.",
+  agentCommandMissing:
+    'Automation agent did not start; this host could not run its command ({{missingCommandLine}}).',
+  agentNoResultWithin6h:
+    '{{agent}} did not report a result within 6 hours. Open the chat before running again.',
+  agentUnconfirmedAfterRestart:
+    '{{agent}} could not confirm this run after Orca restarted. Open its workspace before running again.',
+  agentStoppedReporting:
+    "{{agent}} stopped reporting this run's result. Open the chat before running again.",
   runCancelled: 'Cancelled before Orca saw it finish.',
   wslDistroStopped:
     'The WSL distro {{distro}} is stopped, so this scheduled run did not start it. Start the distro or use Run now; later runs go ahead while it runs.',
@@ -63,6 +85,20 @@ export type AutomationLaunchStepTimeoutCode =
   | 'chatDidNotTakeRun'
   | 'terminalDidNotStart'
 
+/** Chat-run outcomes that name the agent, e.g. "Claude". */
+export type AutomationAgentNamedFailureCode =
+  | 'agentDidNotReceiveQueuedPrompt'
+  | 'agentCouldNotConfirmPromptOpenChatRunningItAgain'
+  | 'agentCouldNotConfirmPromptOpenChat'
+  | 'agentCouldNotConfirmPromptOpenRun'
+  | 'agentInterruptedOpenChat'
+  | 'agentDidNotComplete'
+  | 'agentDidNotStartSlept'
+  | 'agentResultNotRecorded'
+  | 'agentNoResultWithin6h'
+  | 'agentUnconfirmedAfterRestart'
+  | 'agentStoppedReporting'
+
 /** Optional wire/persisted fields next to the English `error`; absent on older hosts and records. */
 export type AutomationRunFailureCodeFields = {
   errorCode?: string
@@ -80,6 +116,8 @@ export function automationRunFailure(
     | 'managedHostServer'
     | 'botPaused'
     | AutomationLaunchStepTimeoutCode
+    | AutomationAgentNamedFailureCode
+    | 'agentCommandMissing'
   >
 ): AutomationRunFailure
 export function automationRunFailure(
@@ -101,6 +139,14 @@ export function automationRunFailure(
 export function automationRunFailure(
   errorCode: AutomationLaunchStepTimeoutCode,
   params: { seconds: string }
+): AutomationRunFailure
+export function automationRunFailure(
+  errorCode: AutomationAgentNamedFailureCode,
+  params: { agent: string }
+): AutomationRunFailure
+export function automationRunFailure(
+  errorCode: 'agentCommandMissing',
+  params: { missingCommandLine: string }
 ): AutomationRunFailure
 export function automationRunFailure(
   errorCode: AutomationRunFailureCode,

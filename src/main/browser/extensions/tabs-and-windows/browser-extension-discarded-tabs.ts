@@ -21,6 +21,7 @@ import {
 import { getBrowserExtensionMainWindow } from './browser-extension-window-model'
 import {
   forgetBrowserPageGuestsGone,
+  noteBrowserPageGuestEvicted,
   noteBrowserPageGuestGone,
   unloadedPageIds
 } from './browser-extension-unloaded-pages'
@@ -238,4 +239,4 @@ export function takeDiscardedBrowserTabId(
   return assigned
 }
 
-export { forgetBrowserPageGuestsGone, noteBrowserPageGuestGone }
+export { forgetBrowserPageGuestsGone, noteBrowserPageGuestEvicted, noteBrowserPageGuestGone }

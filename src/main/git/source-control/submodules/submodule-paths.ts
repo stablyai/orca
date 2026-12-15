@@ -280,11 +280,10 @@ function hasAncestorInSet(gitPath: string, directories: ReadonlySet<string>): bo
   return false
 }
 
-export function findContainingSubmodule(submodulePaths: string[], filePath: string): string | null {
-  const normalized = filePath.replace(/\\/g, '/').replace(/\/+$/, '')
+export function findContainingSubmodule(submodulePaths: string[], gitPath: string): string | null {
   let best: string | null = null
   for (const sub of submodulePaths) {
-    if (normalized === sub || normalized.startsWith(`${sub}/`)) {
+    if (gitPath === sub || gitPath.startsWith(`${sub}/`)) {
       if (!best || sub.length > best.length) {
         best = sub
       }

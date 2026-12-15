@@ -46,8 +46,7 @@ import {
 
 export type { OrcadRemoteUpdaterController } from './orcad-remote-updater-eligibility'
 
-// P12 turns this on together with the supervisor's cutover; until then no client is told to call here.
-const ADVERTISES_CAPABILITY = false
+const ADVERTISES_CAPABILITY = true
 const INSTALL_SHUTDOWN_DELAY_MS = 150
 const SUPPORT: RemoteServerUpdateSupport = {
   installMode: 'supervised-headless-serve',

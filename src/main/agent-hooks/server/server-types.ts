@@ -53,6 +53,8 @@ export type IncomingAgentHookEvent = AgentHookEventPayload & {
   rooted?: true
   /** Lifts a deferred tokenless restart fence once status admission commits the row. */
   liftRestartTokenFence?: () => void
+  /** Guest-clock age of a spooled relay event handed over on attach. */
+  spooledAgeMs?: number
 }
 
 export type EnrichedAgentHookEventPayload = AgentHookEventPayload & {

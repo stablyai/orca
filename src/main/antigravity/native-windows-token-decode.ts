@@ -14,7 +14,7 @@ const storedStrings = [
 ]
 const tokenStrings = ['access_token', 'token_type', 'refresh_token']
 type Token = { strings: Map<string, string>; idToken: string | null; expiry?: string }
-type StoredToken = { token: Token | null; strings: Map<string, string> }
+type StoredToken = { token: Token | null; strings: Map<string, string>; unified?: boolean }
 
 // The host decoder replaces each invalid UTF-8 byte, rather than a truncated sequence.
 function decodeBytes(bytes: Uint8Array): string {
@@ -211,13 +211,23 @@ export function decodeAntigravityWindowsToken(bytes: Uint8Array): StoredToken | 
         modern.token ??= token()
         valid = decodeToken(value, modern.token, text) && valid
       }
+    } else if (name === 'unified') {
+      if (value.type === 'boolean') {
+        modern.unified = value.value === true
+      } else {
+        valid = value.type === 'null' && valid
+      }
     }
   })
   if (object && valid) {
     if (!modern.strings.get('id_token_email') && modern.strings.get('id_token')) {
       modern.strings.set('id_token_email', claimsEmail(modern.strings.get('id_token') ?? ''))
     }
-    if (modern.token || storedStrings.slice(1, -1).some((name) => modern.strings.get(name))) {
+    if (
+      modern.token ||
+      modern.unified ||
+      storedStrings.slice(1, -1).some((name) => modern.strings.get(name))
+    ) {
       return modern
     }
   }
@@ -251,6 +261,7 @@ export function projectAntigravityWindowsToken(
     accessToken: decoded.token?.strings.get('access_token') ?? '',
     refreshToken: decoded.token?.strings.get('refresh_token') ?? null,
     idToken: decoded.strings.get('id_token') ?? decoded.token?.idToken,
-    expiry: decoded.token?.expiry
+    expiry: decoded.token?.expiry,
+    unified: decoded.unified === true
   })
 }

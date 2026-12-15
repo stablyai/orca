@@ -65,7 +65,7 @@ export function NativeChatSubagentSheetHeader({
   const parentId = chain.at(-2)
   const entry = entries.get(agentId)
   const state = entry ? normalizeSubagentState(entry.state) : null
-  const role = subagentRoleLabel(entry?.agentType)
+  const role = subagentRoleLabel(entry?.agentType, t)
   const runsOn = entry ? subagentEntryRunsOn(entry, sayOption) : null
   const { waiting } = controls
   const counting = state === 'working'
