@@ -62,6 +62,7 @@ const WORKTREE_PS_LIMIT = 100_000
 export type WorkspaceCleanupWorkspace = {
   ref: WorkspaceCleanupWorkspaceRef
   repo: Repo
+  includeSidebarHidden?: boolean
   policy: ResolvedWorkspaceCleanupPolicy
   input: WorkspaceCleanupEvaluationInput
   paneAgentStates: WorkspaceCleanupPaneAgentStates
@@ -309,6 +310,7 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
           path: summary.path
         },
         repo,
+        includeSidebarHidden: globalRules.includeHiddenExternalWorktrees === true,
         policy: policies.get(summary.repoId)!,
         input,
         paneAgentStates: workspaceCleanupPaneAgentStates(summary),

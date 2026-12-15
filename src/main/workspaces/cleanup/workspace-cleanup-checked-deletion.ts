@@ -177,7 +177,7 @@ export async function deleteCheckedWorkspace(args: {
       const evidence = await readWorkspaceCleanupRemovalEvidence(
         runtime,
         worktreeId,
-        workspace.policy.rules.includeHiddenExternalWorktrees === true
+        workspace.includeSidebarHidden === true
       )
       assertCleanupRunning(signal)
       if (!evidence) {
