@@ -23,20 +23,21 @@ export const MAX_NATIVE_CHAT_DISCLOSURES = 512
 const NO_DISCLOSURES: ReadonlyMap<string, boolean> = new Map()
 
 /**
- * The entry to drop at capacity, never `kept`. With turn details open by default, none: details
- * then start open or closed by kind, so dropping any choice could flip that detail on its next
- * mount. The map grows only by reader clicks then.
+ * The oldest entries to drop to get back to capacity, never `kept`. With turn details open by
+ * default, none: details then start open or closed by kind, so dropping any choice could flip
+ * that detail on its next mount. The map grows only by reader clicks then, so once the setting
+ * is off again more than one entry can be over the cap.
  */
-export function nativeChatDisclosureToEvict(
+export function nativeChatDisclosuresToEvict(
   current: ReadonlyMap<string, boolean>,
   kept: string,
   detailsOpenByDefault: boolean
-): string | undefined {
-  if (detailsOpenByDefault) {
-    return undefined
+): string[] {
+  const excess = current.size - MAX_NATIVE_CHAT_DISCLOSURES
+  if (detailsOpenByDefault || excess <= 0) {
+    return []
   }
-  const oldest = current.keys().next().value
-  return oldest === kept ? undefined : oldest
+  return [...current.keys()].filter((key) => key !== kept).slice(0, excess)
 }
 
 /** `memoryKey` names the transcript within its chat tab, so a released chat view returns with its disclosures. */
@@ -65,11 +66,8 @@ export function useNativeChatDisclosures(memoryKey?: string): NativeChatDisclosu
           updated.set(other, false)
         }
         updated.set(key, next)
-        if (updated.size > MAX_NATIVE_CHAT_DISCLOSURES) {
-          const evicted = nativeChatDisclosureToEvict(updated, key, detailsOpenByDefault)
-          if (evicted !== undefined) {
-            updated.delete(evicted)
-          }
+        for (const evicted of nativeChatDisclosuresToEvict(updated, key, detailsOpenByDefault)) {
+          updated.delete(evicted)
         }
         return updated
       })
