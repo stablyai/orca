@@ -1,6 +1,12 @@
 import type { MouseEvent, ReactNode } from 'react'
+import { AlertCircle } from 'lucide-react'
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
 import { cn } from '@/lib/class-names'
+import {
+  uploadProgressPercent,
+  type NativeChatStagedUploadState
+} from '../drafts/native-chat-staged-uploads'
+import { NativeChatUploadProgressRing } from './NativeChatUploadProgressRing'
 
 /** The card's single open target; its label starts the card's accessible name and its tooltip says where it goes. */
 export type NativeChatFileCardAction = {
@@ -19,6 +25,7 @@ export function NativeChatFileCard({
   name,
   detail,
   meta,
+  uploadState,
   action
 }: {
   variant: 'row' | 'card'
@@ -27,9 +34,12 @@ export function NativeChatFileCard({
   /** The directory shown after the name in a row. */
   detail?: string
   meta: ReactNode
+  uploadState?: NativeChatStagedUploadState
   action: NativeChatFileCardAction | null
 }): React.JSX.Element {
   const row = variant === 'row'
+  const uploadFailed = uploadState?.status === 'failed'
+  const uploadActive = uploadState?.status === 'uploading'
   const content = (
     <>
       <span
@@ -38,7 +48,16 @@ export function NativeChatFileCard({
           row ? 'size-5 rounded' : 'size-8 rounded-md'
         )}
       >
-        <FileTypeIcon filePath={path} className={row ? 'size-3.5' : 'size-4'} />
+        {uploadFailed ? (
+          <AlertCircle
+            className={cn(row ? 'size-3.5' : 'size-4', 'text-destructive')}
+            aria-hidden
+          />
+        ) : uploadActive ? (
+          <NativeChatUploadProgressRing state={uploadState} size="sm" label={name} />
+        ) : (
+          <FileTypeIcon filePath={path} className={row ? 'size-3.5' : 'size-4'} />
+        )}
       </span>
       {row ? (
         <>
@@ -50,7 +69,9 @@ export function NativeChatFileCard({
       ) : (
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-sm text-chat-foreground">{name}</span>
-          <span className="truncate text-xs">{meta}</span>
+          <span className={cn('truncate text-xs', uploadFailed && 'text-destructive/80')}>
+            {meta}
+          </span>
         </span>
       )}
     </>
@@ -60,11 +81,20 @@ export function NativeChatFileCard({
     row
       ? 'h-6 flex-1 gap-2 rounded-md pl-1.5 pr-2'
       : // Never wider than its column, so a long name truncates instead of overflowing a narrow chat.
-        'max-w-[min(18rem,100%)] gap-2.5 rounded-lg border border-chat-code-border px-2.5 py-2'
+        cn(
+          'max-w-[min(18rem,100%)] gap-2.5 rounded-lg border px-2.5 py-2',
+          uploadFailed ? 'border-destructive/70' : 'border-chat-code-border'
+        )
   )
   if (!action) {
+    const uploadProgress = uploadProgressPercent(uploadState)
+    const title = uploadFailed
+      ? uploadState.reason
+      : uploadProgress !== undefined
+        ? `${name} (${uploadProgress}%)`
+        : path
     return (
-      <div className={className} aria-disabled title={path}>
+      <div className={className} aria-disabled title={title}>
         {content}
       </div>
     )

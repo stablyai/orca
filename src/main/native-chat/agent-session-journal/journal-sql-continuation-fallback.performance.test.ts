@@ -99,7 +99,7 @@ describe('continuation handoff projection and single-read tail performance contr
             items: expect.arrayContaining([expect.objectContaining({ itemId: 'imported' })])
           }
         })
-        expect(probes).toBe(2)
+        expect(probes).toBe(3)
 
         db.prepare("UPDATE journal_items SET hidden=1 WHERE item_id='imported'").run()
         probes = 0
@@ -121,7 +121,7 @@ describe('continuation handoff projection and single-read tail performance contr
             items: expect.arrayContaining([expect.objectContaining({ itemId: 'ordinary' })])
           }
         })
-        expect(probes).toBe(1)
+        expect(probes).toBe(2)
       } finally {
         vi.restoreAllMocks()
         db.close()

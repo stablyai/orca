@@ -3,12 +3,110 @@ import { appendAgentSessionProviderHandleLink } from '../../../shared/agent-sess
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/antigravity-acp-launch-spec'
 import { AcpStructuredOptions } from './acp-structured-options'
 import { applyAcpSessionOption } from './acp-session-option-write'
-import { buildAcpHandshakeLink, syncAcpResumeCursor } from './acp-resume-cursor-sync'
+import {
+  buildAcpHandshakeLink,
+  completeAcpHandshakeLink,
+  syncAcpResumeCursor
+} from './acp-resume-cursor-sync'
 import { initializeAcpStructuredSession } from '../session/start/acp-structured-handshake'
 import { AcpStructuredChildren } from '../session/children/acp-structured-child-lifecycle'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
 
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve))
+
+describe('Antigravity grouped selector cold resume', () => {
+  const savedModel = 'copilot/gemini-4-neon:low'
+  const groupedAlias = 'gemini-4-neon-·-copilot'
+  const cursor = `{"v":1,"auth":"agy-login","model":"${savedModel}","mcp":[]}`
+  const makeConfig = (modelValue: string, effort: string) => [
+    {
+      id: 'model',
+      category: 'model' as const,
+      name: 'Model',
+      type: 'select' as const,
+      currentValue: modelValue,
+      options: [{ value: groupedAlias, name: 'Gemini 4 Neon · Copilot' }]
+    },
+    {
+      id: 'thought_level',
+      category: 'thought_level' as const,
+      name: 'Thought Level',
+      type: 'select' as const,
+      currentValue: effort,
+      options: [
+        { value: 'low', name: 'Low' },
+        { value: 'high', name: 'High' }
+      ]
+    }
+  ]
+
+  const resumeWith = async (configOptions: ReturnType<typeof makeConfig>, kept = false) => {
+    const writes: string[] = []
+    const response = {
+      models: {
+        currentModelId: savedModel,
+        availableModels: [
+          { modelId: savedModel, name: 'Gemini 4 Neon · Copilot (Low)' },
+          { modelId: 'copilot/gemini-4-neon:high', name: 'Gemini 4 Neon · Copilot (High)' }
+        ]
+      },
+      configOptions
+    }
+    const options = new AcpStructuredOptions(ANTIGRAVITY_LAUNCH_SPEC.dialect)
+    options.adoptSession(response)
+    const connection = {
+      kept: kept ? {} : null,
+      exited: false,
+      closed: false,
+      setConfigOption: async (id: string, value: string) => {
+        writes.push(`${id}=${value}`)
+        return { configOptions }
+      },
+      setModel: async () => ({})
+    }
+    const result = await completeAcpHandshakeLink(
+      {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handshake reads only these launch fields.
+        launch: {
+          spec: ANTIGRAVITY_LAUNCH_SPEC,
+          cwd: '/tmp',
+          env: {},
+          resume: { sessionId: 'native-grouped', key: 'k', cursor, lossKeys: [] }
+        } as unknown as Parameters<typeof completeAcpHandshakeLink>[0]['launch'],
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handshake reads only these connection members.
+        connection: connection as unknown as Parameters<
+          typeof completeAcpHandshakeLink
+        >[0]['connection'],
+        options,
+        acquire: { fence: 2 },
+        deps: {},
+        signal: new AbortController().signal
+      },
+      { kind: 'resume', sessionId: 'native-grouped', response },
+      null
+    )
+    return { result, options, writes }
+  }
+
+  it('accepts an already-active grouped model without writes and preserves the cursor on reattach', async () => {
+    const { result, options, writes } = await resumeWith(makeConfig(groupedAlias, 'low'))
+    expect(writes).toEqual([])
+    expect(result.resumeCursor).toBe(cursor)
+    expect(options.matchesNativeRestoredOption('model', savedModel)).toBe(true)
+
+    const reattached = await resumeWith(makeConfig(groupedAlias, 'low'), true)
+    expect(reattached.result.resumeCursor).toBe(cursor)
+  })
+
+  it('rejects genuine effort mismatches on both grouped and concrete resume responses', async () => {
+    await expect(resumeWith(makeConfig(groupedAlias, 'high'))).rejects.toThrow(
+      `antigravity did not restore the saved model ${savedModel}`
+    )
+    await expect(resumeWith(makeConfig(savedModel, 'high'))).rejects.toThrow(
+      `antigravity did not restore the saved model ${savedModel}`
+    )
+  })
+})
 
 describe('mid-session ACP resumeCursor sync', () => {
   it('syncs resumeCursor.model on model and effort switches so cold resume keeps B when A leaves catalog', async () => {

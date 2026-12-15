@@ -3,7 +3,12 @@
 // seen cursor on its host also advances once every listed item of that bot is read.
 import { useAppStore } from '@/store'
 import { botRefKey } from '@/lib/bot-hosts'
-import { markBotItemsSeen, readBotItemsSeen } from '@/lib/bot-items-seen'
+import {
+  markBotItemsSeen,
+  readBotItemsCleared,
+  readBotItemsSeen,
+  resendBotItemsCleared
+} from '@/lib/bot-items-seen'
 import { queueBotItemMarkPrunes } from '@/lib/bot-item-mark-host-sync'
 import { isBotItemsReadCurrent } from '@/components/bots/items/use-bot-items'
 import { botHostTakes } from '@/components/bots/bot-host-capability'
@@ -131,10 +136,11 @@ export function buildBotItemEntries(
     }
     // An older host keeps no mark the inbox can read: its items are to-dos, listed until answered.
     const todo = seen === null
+    const botCleared = readBotItemsCleared(bot)
     for (const item of items ?? []) {
       const key = itemEntryKey(bot, item)
       const mark = readBotItemMark(marks, bot, item)
-      const cleared = !todo && isBotItemCleared(mark, item)
+      const cleared = !todo && isBotItemCleared(mark, item, botCleared)
       if (cleared && openedKey !== key) {
         continue
       }
@@ -154,7 +160,7 @@ export function buildBotItemEntries(
 }
 
 /** The bot's report, when its list is current as of now: only such a list may move shared state. */
-function currentBotItems(
+export function currentBotItems(
   itemsByBot: BotItemsByBot,
   bot: Bot
 ): (BotItemsNeedingYou & { items: BotItem[]; open: BotItem[] }) | null {
@@ -176,13 +182,16 @@ export function advanceBotItemCursors(
   marks: BotItemActivityMarks
 ): void {
   for (const bot of bots) {
+    // A clear a failed or offline send left out goes again once the bot list shows its host without it.
+    resendBotItemsCleared(bot)
     const state = currentBotItems(itemsByBot, bot)
     if (!state?.items.length || state.seen === null) {
       continue
     }
+    const botCleared = readBotItemsCleared(bot)
     const done = state.items.every((item) => {
       const mark = readBotItemMark(marks, bot, item)
-      return isBotItemCleared(mark, item) || !isBotItemUnread(item, state.seen, mark)
+      return isBotItemCleared(mark, item, botCleared) || !isBotItemUnread(item, state.seen, mark)
     })
     if (!done) {
       continue

@@ -10,6 +10,7 @@ import {
   type MarkdownReviewNote
 } from '@/lib/editor/markdown/review-notes/markdown-review-notes'
 import { installOpenDraftAddReviewNoteGuard } from '../../commands/editor-shortcuts'
+import { useActiveEditorTransientDraft } from '../../../diff-comments/active-diff-comment-drafts'
 import { NotesSendMenu } from '../../review-note-delivery/NotesSendMenu'
 import { runWithFinally } from '@/lib/run-with-finally'
 
@@ -70,6 +71,7 @@ export function MarkdownPreviewAnnotationComposer({
   const [submitting, setSubmitting] = useState(false)
   const mountedRef = useMountedRef()
   const composerRef = useRef<HTMLDivElement | null>(null)
+  useActiveEditorTransientDraft(true, composerRef)
 
   useEffect(() => {
     const composer = composerRef.current
@@ -134,7 +136,12 @@ export function MarkdownPreviewAnnotationComposer({
             onCancel()
             return
           }
-          if (event.key === 'Enter' && !event.nativeEvent.isComposing && !event.shiftKey) {
+          if (
+            event.key === 'Enter' &&
+            !event.nativeEvent.isComposing &&
+            !event.shiftKey &&
+            !event.altKey
+          ) {
             event.preventDefault()
             void submit()
           }

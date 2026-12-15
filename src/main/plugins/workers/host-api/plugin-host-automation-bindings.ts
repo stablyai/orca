@@ -18,6 +18,7 @@ import {
 import { resolvePluginProject } from './plugin-host-project-target'
 import { PluginHostCallError } from './plugin-host-call-scope'
 import { buildWorkspaceRunContext } from '../../../../shared/work-items/task-source-context'
+import { botGroupRoomSeatOfTarget } from '../../../../shared/bots/bot-group'
 import {
   automationAnswer,
   automationRunsElevated,
@@ -151,6 +152,12 @@ export const PLUGIN_AUTOMATION_HANDLERS = {
     const startsNewRun =
       prompt !== undefined || schedule !== undefined || timezone !== undefined || enabled === true
     const refused = await pluginAutomationRefusal(ctx, automationId, (current, own) => {
+      if (botGroupRoomSeatOfTarget(current.bot)) {
+        throw new PluginHostCallError(
+          'not_permitted',
+          'plugins cannot edit an automation that runs in a group room seat'
+        )
+      }
       const elevated = automationRunsElevated(current) && startsNewRun
       return own && !elevated
         ? null

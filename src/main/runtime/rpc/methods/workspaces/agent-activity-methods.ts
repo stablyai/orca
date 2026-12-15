@@ -62,7 +62,10 @@ const WINDOWLESS_ERRORS: ReadonlySet<string> = new Set([
 
 async function applyOrMarkWithoutWindow(
   context: Parameters<typeof callerActivityMarks>[0] & {
-    runtime: { applyAgentPaneActivity: (change: AgentPaneActivityChange) => Promise<void> }
+    runtime: {
+      applyAgentPaneActivity: (change: AgentPaneActivityChange) => Promise<void>
+      noteAgentListFallback: (patch: ActivityMarkPatch) => void
+    }
   },
   change: AgentPaneActivityChange,
   /** The marks to apply without a window, stamped at `requestedAt`, given the caller's marks now. */
@@ -93,6 +96,8 @@ async function applyOrMarkWithoutWindow(
       throw error
     }
     registry.apply(patch)
+    // The window's verdicts predate this: worktree.ps shows it over them until the window publishes these panes.
+    runtime.noteAgentListFallback(patch)
   }
 }
 

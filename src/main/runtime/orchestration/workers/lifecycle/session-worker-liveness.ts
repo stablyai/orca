@@ -151,6 +151,13 @@ export function createSessionWorkerLivenessReader(
     const running = resolveSession(sessionId)
     if (observed.status === 'exited') {
       if (
+        running.kind === 'here' &&
+        running.record.ownerObservation.deathEvidence?.evictedIdle === true &&
+        structuredWorkerOwned(running)
+      ) {
+        return { status: 'exited', evictedIdle: true }
+      }
+      if (
         options.includeResumeGuidance &&
         running.kind === 'here' &&
         running.record.ownerObservation.deathEvidence?.resumeByMail === true &&

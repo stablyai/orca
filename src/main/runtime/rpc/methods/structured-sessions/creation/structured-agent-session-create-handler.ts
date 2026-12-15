@@ -9,10 +9,12 @@ import { withAttachPerson } from './structured-agent-session-create-tab-person'
 import { chatAuthorOf } from '../../../../../bots/team-share/bot-share-chats'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
 import type { z } from 'zod'
+import { hasRuntimeRpcErrorCode } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { agentSessionRefusalError } from '../../../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { agentSessionFingerprintConflict } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import { AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import type { RpcContext } from '../../../core'
+import { isPersonRpcCaller } from '../../../callers/rpc-caller-identity'
 import {
   ensureStructuredHostInstalled as ensureHostInstalled,
   requireStructuredHost as requireHost,
@@ -32,7 +34,7 @@ import {
   structuredAgentSessionCreateIntentFingerprint
 } from './structured-agent-session-create'
 import { resolveUncommittedStructuredCreate } from './structured-agent-session-precommit-refusal'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
+import { expectingCreatorToReadPromptSuggestions } from './structured-agent-session-creator-reads'
 import { projectReceiptDeviceAttach } from '../subscriptions/structured-agent-session-receipt-devices'
 import {
   structuredAgentSessionClosedBeforeCreate,
@@ -148,10 +150,7 @@ async function resolveAndCommitStructuredAgentSessionCreate(
   }
   try {
     // Nothing is created yet, so a close that came first refuses the create outright.
-    if (
-      ORCA_LAYOUT_OWNER_IS_MAIN &&
-      structuredAgentSessionClosedBeforeCreate(params.envelope.sessionId)
-    ) {
+    if (structuredAgentSessionClosedBeforeCreate(params.envelope.sessionId)) {
       return { ok: false, refusal: structuredAgentSessionClosedBeforeCreateRefusal() }
     }
     const workspaceId = prepared.tab?.workspaceId
@@ -164,7 +163,9 @@ async function resolveAndCommitStructuredAgentSessionCreate(
     const created = await commitStructuredAgentSessionCreate({
       runtime: ctx.runtime,
       caller: callerFor(ctx),
-      prepared,
+      prepared: isPersonRpcCaller(ctx)
+        ? expectingCreatorToReadPromptSuggestions(prepared)
+        : prepared,
       activate: selects,
       person: callerTabPerson(ctx.callerScope),
       stampsActsFor: true,
@@ -201,19 +202,40 @@ async function pickForCaller(
     .catch((error: unknown) => console.warn('[agent-session] picking a new chat failed:', error))
 }
 
+function resolveCreateSupport(params: z.infer<typeof CreateSupportParams>, ctx: RpcContext) {
+  const options = { resumesConversation: params.resumeFrom !== undefined }
+  const createSupportAt = (place: string | { repo: string }) =>
+    ctx.runtime.getStructuredAgentSessionCreateSupport(place, params.agent, options)
+  return createSupportAt(params.worktree).catch((error: unknown) => {
+    // New-workspace pickers send path:<repo.path>, which is ambiguous across folder-project sessions.
+    if (
+      params.resumeFrom !== undefined ||
+      !params.worktree.startsWith('path:') ||
+      !hasRuntimeRpcErrorCode(error, 'selector_ambiguous')
+    ) {
+      throw error
+    }
+    return createSupportAt({ repo: params.worktree }).catch((fallbackError: unknown) => {
+      throw hasRuntimeRpcErrorCode(fallbackError, 'selector_ambiguous') ||
+        hasRuntimeRpcErrorCode(fallbackError, 'repo_not_found')
+        ? error
+        : fallbackError
+    })
+  })
+}
+
 export async function handleStructuredAgentSessionCreateSupport(
   params: z.infer<typeof CreateSupportParams>,
   ctx: RpcContext
 ) {
   requireStructuredCreateSupportAdmission(ctx, params.agent, params.resumeFrom !== undefined)
   // The installed release stays host-side: the reply keeps its released shape.
-  const { installation: _installation, ...support } =
-    await ctx.runtime.getStructuredAgentSessionCreateSupport(params.worktree, params.agent)
+  const { installation: _installation, ...support } = await resolveCreateSupport(params, ctx)
   if (support.supported && params.resumeFrom) {
     if (!structuredAgentRuntimeMetadata(params.agent)?.transcriptImport) {
       return { supported: false, reason: 'hostUnsupported' } as const
     }
-    // Create refuses the same writer and folder; asked here, the client refuses before it closes or opens anything.
+    // Validate the handoff before the client closes the terminal or opens the chat.
     await Promise.all([
       ctx.runtime.assertStructuredAdoptionTerminalWritersExited(
         params.agent,
@@ -224,7 +246,14 @@ export async function handleStructuredAgentSessionCreateSupport(
         params.worktree,
         params.agent,
         params.resumeFrom.providerSessionId
-      )
+      ),
+      params.agent === 'antigravity' && params.resumeFrom.closingPaneKeys?.length
+        ? ctx.runtime.assertAntigravityAdoptionTranscript(
+            params.worktree,
+            params.resumeFrom.providerSessionId,
+            ctx.signal
+          )
+        : undefined
     ])
   }
   // Optional: older clients ignore it, and a client seeds its picker with what create will use.

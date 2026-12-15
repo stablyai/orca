@@ -1,7 +1,7 @@
 import { FolderKanban, KeyRound } from 'lucide-react'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   Select,
@@ -11,6 +11,7 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
+import { BotProjectMark } from '../BotProjectPicker'
 import { SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
 
 type BotProjectBindingGroupProps = {
@@ -25,7 +26,7 @@ export function BotProjectBindingGroup({
   update
 }: BotProjectBindingGroupProps): React.JSX.Element {
   const t = useTranslate()
-  const projects = useAppStore((state) => state.projects)
+  const projects = useAppStoreKey('projects')
   const boundProject = projects.find((entry) => entry.id === bot.projectId) ?? null
   const declaredSecrets = boundProject?.config?.secretDeclarations ?? []
   const grantedSet = new Set(bot.projectSecretGrants ?? [])
@@ -49,19 +50,20 @@ export function BotProjectBindingGroup({
   return (
     <SettingsInsetGroup title={t('bots.settingsView.project', 'Project')}>
       <SettingsInsetRow
-        icon={<FolderKanban />}
+        icon={boundProject ? <BotProjectMark project={boundProject} /> : <FolderKanban />}
         title={t('bots.settingsView.boundProject', 'Bound project')}
         detail={t(
           'bots.settingsView.boundProjectDetail',
           'Optional. Leave unset to keep this bot as a standalone folder bot.'
         )}
         wrapDetail
+        wrapEnd="select"
         end={
           <Select
             value={boundProject ? boundProject.id : STANDALONE_VALUE}
             onValueChange={handleProjectChange}
           >
-            <SelectTrigger className="w-48">
+            <SelectTrigger size="xs" className="max-w-40">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -69,8 +71,11 @@ export function BotProjectBindingGroup({
                 {t('bots.settingsView.standaloneBot', 'None (standalone)')}
               </SelectItem>
               {projects.map((project) => (
-                <SelectItem key={project.id} value={project.id}>
-                  {project.displayName}
+                <SelectItem key={project.id} value={project.id} textValue={project.displayName}>
+                  <span className="inline-flex items-center gap-2">
+                    <BotProjectMark project={project} />
+                    <span className="truncate">{project.displayName}</span>
+                  </span>
                 </SelectItem>
               ))}
             </SelectContent>

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { publishWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import {
@@ -7,10 +7,6 @@ import {
   WS
 } from '../../../../../shared/workspace-layout/commands/workspace-layout-command.test-fixture'
 import { hostedTabsHiddenBy, withoutOtherDesktopsOwnTabs } from './other-desktop-browser-tabs'
-
-vi.mock('../../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: true
-}))
 
 /** A server's workspace holding its own page, desktop A's hosted page, and desktop A's own tab. */
 function serverLayout() {

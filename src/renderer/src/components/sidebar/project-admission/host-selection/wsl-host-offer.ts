@@ -16,6 +16,8 @@ import { isWslHostsSettingOn } from '../../../../../../shared/remote-runtime/wsl
 export type WslHostOfferGate = {
   /** WSL hosts can take new work here: Windows (or its e2e fake), gate open, server files shipped. */
   gateOpen: boolean
+  /** The WSL hosts switch is on. */
+  settingOn: boolean
   dismissed: boolean
 }
 
@@ -24,9 +26,9 @@ export function wslHostOfferDistro(path: string): string | null {
   return parseWslUncPath(path)?.distro ?? null
 }
 
-// Ignores the setting: with it on by default, an unhosted distro would otherwise land on the legacy bridge.
+// With the setting on, "Add on this computer" keeps only that add on Windows, not every later one.
 export function shouldOfferWslHost(gate: WslHostOfferGate): boolean {
-  return gate.gateOpen && !gate.dismissed
+  return gate.gateOpen && (gate.settingOn || !gate.dismissed)
 }
 
 export function readWslHostOfferGate(
@@ -37,6 +39,7 @@ export function readWslHostOfferGate(
   return {
     gateOpen:
       wslHostsAvailable() && state.wslHostsAcceptNewWork && state.wslHostServerFiles !== 'missing',
+    settingOn: isWslHostsSettingOn(state.settings),
     dismissed: state.settings?.wslHostOfferDismissed === true
   }
 }

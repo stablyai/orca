@@ -46,10 +46,10 @@ export function installBrowserGlobals(userAgent = 'Linux'): {
     removeEventListener: vi.fn(),
     atob: (value: string) => Buffer.from(value, 'base64').toString('binary'),
     btoa: (value: string) => Buffer.from(value, 'binary').toString('base64')
-  } as unknown as Window & typeof globalThis
+  }
   vi.stubGlobal('window', windowStub)
   vi.stubGlobal('navigator', { userAgent, hardwareConcurrency: 8 })
-  return { window: windowStub, storage }
+  return { window, storage }
 }
 
 export async function installApi(userAgent?: string): Promise<{

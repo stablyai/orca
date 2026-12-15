@@ -2,12 +2,15 @@
 import { Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import { afterEach, describe, expect, it } from 'vitest'
+import { applyNativeChatMention } from './native-chat-composer-input'
 import { nativeChatPromptPills, promptText } from './native-chat-prompt-document'
 import {
   BOT_MENTION_NODE,
   promptTextContent,
   restorePromptBotMentions
 } from './native-chat-prompt-document-text'
+import { createNativeChatPromptInput } from './native-chat-prompt-input-adapter'
+import { createPromptTextPositionTracking } from './native-chat-prompt-text-position'
 
 const CLIENT = '[Bot: 4HC3](bot:00349ff4-aa@client:dd185177-ed26)'
 const TEXT = `ask ${CLIENT} and [Bot: Local](bot:b1) and [Bot: Far](bot:b2@env-1) now`
@@ -47,5 +50,26 @@ describe('a bot mention on a paired computer in the composer', () => {
     editor = new Editor({ extensions: [StarterKit, ...nativeChatPromptPills], content: restored })
     expect(mentions(editor.state.doc)[0]).toMatchObject({ client: 'dd185177-ed26' })
     expect(promptText(editor.state.doc)).toBe(TEXT)
+  })
+})
+
+describe('a bot picked under @ right after a CJK word', () => {
+  it('goes in with its separating space as one undo step', () => {
+    const typed = '请@Lo'
+    editor = new Editor({ extensions: [StarterKit, ...nativeChatPromptPills] })
+    editor.commands.insertContent(typed)
+    const input = createNativeChatPromptInput({
+      editor,
+      scopeKey: undefined,
+      adopted: { current: undefined },
+      applyPosition: () => {},
+      textPositions: createPromptTextPositionTracking()
+    })
+    const picked = applyNativeChatMention(input, typed, typed.length, '', '[Bot: Local](bot:b1)')
+    input.value = picked.draft
+
+    expect(promptText(editor.state.doc)).toBe('请 [Bot: Local](bot:b1) ')
+    editor.commands.undo()
+    expect(promptText(editor.state.doc)).toBe(typed)
   })
 })

@@ -14,6 +14,7 @@ import { evaluateAgentStateRules } from '../../agent-state-rules/agent-state-rul
 import { findAntigravityComposerIndex } from '../../agent-state-rules/antigravity-text-composer'
 import {
   hasAntigravityAnnouncementBanner,
+  hasAntigravityWorkingComposerBox,
   isAntigravityScreenInputVeto,
   isAntigravitySigningInScreen
 } from './antigravity-readiness-screen'
@@ -787,5 +788,27 @@ describe('Antigravity announcement banner prompt submission (#51191)', () => {
     } finally {
       await runtime.onPtyExit('pty-win-agy-3', 0)
     }
+  })
+
+  it('classifies working vs idle/picker Antigravity composer boxes including custom statusLine', () => {
+    expect(hasAntigravityWorkingComposerBox([RULE, '>', RULE, 'esc to cancel'])).toBe(true)
+    expect(
+      hasAntigravityWorkingComposerBox(['⣷ Running command...', RULE, '>', RULE, 'branch: main'])
+    ).toBe(true)
+    expect(hasAntigravityWorkingComposerBox(['All done.', RULE, '>', RULE, 'branch: main'])).toBe(
+      false
+    )
+    expect(hasAntigravityWorkingComposerBox(['⣷ Done', RULE, '>', RULE, '? for shortcuts'])).toBe(
+      false
+    )
+    expect(
+      hasAntigravityWorkingComposerBox([
+        RULE,
+        '> Pick',
+        RULE,
+        '↑/↓ Navigate · enter Select',
+        'esc to cancel'
+      ])
+    ).toBe(false)
   })
 })

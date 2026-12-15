@@ -88,7 +88,7 @@ export function assertWindowsHostCanInstallNodeRuntime(probe: string): void {
 // Alpine is the one supported family that ships without libstdc++ by default.
 function installHint(library: string): string {
   return library.startsWith('libstdc++')
-    ? 'Install it (Alpine: apk add libstdc++; Debian/Ubuntu: apt install libstdc++6; Fedora: dnf install libstdc++).'
+    ? 'Install it (Alpine: apk add libstdc++; Debian/Ubuntu: apt install libstdc++6; Fedora: dnf install libstdc++; SLES/openSUSE: zypper install libstdc++6).'
     : 'Install the package that provides it.'
 }
 

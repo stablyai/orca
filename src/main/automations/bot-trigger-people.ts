@@ -216,12 +216,15 @@ async function person(
   if (found === null) {
     throw new Error(`Orca Cloud couldn't look up "${written}" right now. Try again in a moment.`)
   }
+  // One id is one person, however many of the bot's workspaces list them (a Slack Enterprise Grid user).
   const exact = found.filter((person) => person.name.toLowerCase() === query.toLowerCase())
   const [only] = exact
-  if (only && exact.length === 1) {
+  if (only && exact.every((person) => person.id === only.id)) {
     return only
   }
-  const listed = (exact.length > 0 ? exact : found)
+  const listed = [
+    ...new Map((exact.length > 0 ? exact : found).map((person) => [person.id, person])).values()
+  ]
     .slice(0, 10)
     .map((person) => `${person.id} (${person.name})`)
   throw new Error(
@@ -233,7 +236,7 @@ async function person(
 
 /**
  * The people each of the bot's connectors lists, through Orca Cloud, in every workspace it is in; one
- * name in two workspaces is two people. Null only when no workspace could say.
+ * name under two ids is two people. Null only when no workspace could say.
  */
 export function cloudTriggerPeopleSearch(
   client: BotsCloudClient,

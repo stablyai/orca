@@ -9,7 +9,12 @@ import {
   type MobileFilePreviewRouter
 } from '../../files/preview/mobile-file-preview-navigation'
 import type { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { splitFilePathLineSuffix } from '../../components/markdown/links/markdown-file-path-detection'
+import {
+  normalizeFilePath,
+  splitFilePathLineSuffix
+} from '../../components/markdown/links/markdown-file-path-detection'
+import { displayNameFromPreviewPath } from '../../files/preview/mobile-file-preview-route'
+import { isWindowsAbsolutePathLike } from '../../../../src/shared/file-access/cross-platform-path'
 
 /** Opens a file an item links or a comment attaches, from the bot's home (`worktreeId`); a path
  *  outside the bot's folder, or an attachment with no phone preview, is refused with a toast. */
@@ -55,8 +60,8 @@ export function openBotItemFile(input: {
       hostId,
       ...workspaceRouteParams(relayed),
       worktreeId,
-      relativePath: filePath.replace(/^\.\//, ''),
-      name: filePath.split('/').at(-1) ?? filePath,
+      relativePath: normalizeFilePath(filePath),
+      name: displayNameFromPreviewPath(filePath),
       ...(line !== null ? { line: String(line) } : {}),
       ...(column !== null ? { column: String(column) } : {})
     },
@@ -64,7 +69,9 @@ export function openBotItemFile(input: {
   )
 }
 
-/** A link to a file in the bot's folder: relative, never climbing out of it. */
+/** A link to a file in the bot's folder: relative (no root, drive or UNC), never climbing out of it. */
 function isBotFolderPath(path: string): boolean {
-  return !path.startsWith('/') && !path.startsWith('~') && !path.split(/[\\/]/).includes('..')
+  return (
+    !/^[\\/~]/.test(path) && !isWindowsAbsolutePathLike(path) && !path.split(/[\\/]/).includes('..')
+  )
 }

@@ -14,6 +14,7 @@ import type { ConnectAcpAgent } from '../process/acp-structured-connection'
 import type { AcpSharedServerPool } from '../shared-server/acp-shared-server-pool'
 import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { AgentChatPermissionChoice } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { AgentSessionUserNameExpectation } from '../../runtime/agent-session/records/agent-session-record-conversation-name'
 
 // Grace begins at cancellation, before process close.
 export const ACP_STOP_GRACE_MS = 4_000
@@ -41,11 +42,25 @@ export type AcpStructuredSessionAdapterDeps = {
   sharedServerPool?: AcpSharedServerPool
   /** The chat's running turn and its latest unanswered send, for a kept agent to carry on, and
    *  when the prompt it owes was sent. */
-  keptWork?: (
-    sessionId: string
-  ) => Promise<{ turnId: string | null; unansweredSendId: string | null; sentAt?: number | null }>
+  keptWork?: (sessionId: string) => Promise<{
+    turnId: string | null
+    unansweredSendId: string | null
+    unansweredSendIds?: readonly string[]
+    sentAt?: number | null
+  }>
   readProcessStartTime?: (pid: number) => Promise<number | null>
   onEvent?: (event: StructuredAgentSessionLifecycleEvent) => void
+  onTitleChanged?: (
+    sessionId: string,
+    name: string,
+    options?: { explicitRename?: boolean; expectation?: AgentSessionUserNameExpectation }
+  ) => Promise<boolean | void> | boolean | void
+  /** Persisted last title per provider session so restarts ignore unchanged snapshots. */
+  providerTitle?: {
+    read: (sessionId: string, providerSessionId: string) => string | undefined
+    write: (sessionId: string, providerSessionId: string, title: string) => Promise<void> | void
+    readNameExpectation?: (sessionId: string) => AgentSessionUserNameExpectation | undefined
+  }
   /** `producer` is the reporting child's sink for durable changes. */
   onChildWorkEvidence?: (
     sessionId: string,

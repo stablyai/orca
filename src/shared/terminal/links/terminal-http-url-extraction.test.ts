@@ -13,7 +13,15 @@ const CASES: [line: string, url: string][] = [
   ['https://example.com(note)', 'https://example.com'],
   ['https://example.com/a(b c)', 'https://example.com/a'],
   ['https://x.com/a]b', 'https://x.com/a]b'],
-  ['https://x.com/a_(b)]', 'https://x.com/a_(b)']
+  ['https://x.com/a_(b)]', 'https://x.com/a_(b)'],
+  ['see http://x.com/a!', 'http://x.com/a'],
+  ['http://localhost:4200/#!/projects/42', 'http://localhost:4200/#!/projects/42'],
+  ['https://example.com/a!b', 'https://example.com/a!b'],
+  ['See http://localhost:4200/#!/projects/42!', 'http://localhost:4200/#!/projects/42'],
+  ['http://[::1]:4200#!/projects/42.', 'http://[::1]:4200#!/projects/42'],
+  ['https://example.com/a_(b!)', 'https://example.com/a_(b!)'],
+  ['**Done: https://x.com/pr/1!**', 'https://x.com/pr/1'],
+  ['see https://x.com!Next', 'https://x.com']
 ]
 
 const MARKDOWN_LINK_CASES: [line: string, urls: string[]][] = [
@@ -33,6 +41,28 @@ describe('terminal http url parentheses', () => {
     expect(links.map((link) => line.slice(link.startIndex, link.endIndex))).toEqual(urls)
     const globalRegex = new RegExp(TERMINAL_HTTP_URL_REGEX.source, 'giu')
     expect(Array.from(line.matchAll(globalRegex), (match) => match[0])).toEqual(urls)
+  })
+
+  it.each([
+    [2040, '!!!!!!!!!!'],
+    [2048, '. next'],
+    [2048, '!! next'],
+    [2048, '..']
+  ])('keeps a %i-char URL whose trailing punctuation crosses the limit', (length, suffix) => {
+    const prefix = 'https://example.com/'
+    const url = prefix + 'a'.repeat(length - prefix.length)
+    expect(extractTerminalHttpLinks(`${url}${suffix}`).map((link) => link.url)).toEqual([url])
+  })
+
+  it('drops a URL that continues past the limit', () => {
+    const prefix = 'https://example.com/'
+    const url = prefix + 'a'.repeat(2048 - prefix.length)
+    const nextUrl = 'https://example.com/next'
+    for (const suffix of ['a.', '.more', '..more', '!!more', `${'.'.repeat(4096)}a`]) {
+      expect(
+        extractTerminalHttpLinks(`${url}${suffix} ${nextUrl}`).map((link) => link.url)
+      ).toEqual([nextUrl])
+    }
   })
 
   it.each(['const prefix = "https://" + host', 'https://. ', 'https://? x', 'https://[ '])(

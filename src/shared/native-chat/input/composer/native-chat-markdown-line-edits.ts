@@ -91,16 +91,50 @@ function indentCode(
   }
 }
 
+export type MarkdownKey = 'Enter' | 'Tab' | 'ArrowDown' | 'ArrowRight'
+
+/** Moves below a closing fence at the end of the draft, since its line sits inside the code frame. */
+function exitTrailingCodeBlock(
+  text: string,
+  start: number,
+  end: number,
+  key: 'ArrowDown' | 'ArrowRight',
+  shift: boolean
+): MarkdownTextEdit | null {
+  if (shift || start !== end) {
+    return null
+  }
+  const line = lineAt(text, start)
+  if (line.end !== text.length || (key === 'ArrowRight' && start !== line.end)) {
+    return null
+  }
+  for (const entry of fencedLines(text)) {
+    if (entry.line.start === line.start) {
+      return entry.closes
+        ? {
+            changes: [{ from: text.length, to: text.length, text: '\n' }],
+            selection: { start: text.length + 1, end: text.length + 1 }
+          }
+        : null
+    }
+  }
+  return null
+}
+
 /** Enter in a fenced code block adds a line instead of sending; Shift+Enter (a phone's Return) also
  *  continues a list. Tab and Shift+Tab indent a code block's selected lines or nest the list item at
- *  the caret. Null leaves the key's default: send, a plain newline, or focus moving. */
+ *  the caret. ArrowDown/ArrowRight on a trailing closing fence steps below the block. Null leaves
+ *  the key's default: send, a plain newline, cursor move, or focus moving. */
 export function markdownKeyEdit(
   text: string,
   start: number,
   end: number,
-  key: 'Enter' | 'Tab',
+  key: MarkdownKey,
   shift: boolean
 ): MarkdownTextEdit | null {
+  if (key === 'ArrowDown' || key === 'ArrowRight') {
+    return exitTrailingCodeBlock(text, start, end, key, shift)
+  }
   const block = codeBlockAt(text, start)
   let changes: MarkdownTextChange[] | null = null
   if (block) {

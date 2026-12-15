@@ -3,9 +3,12 @@ import { RuntimeCommandCodeCompletion } from './terminal-command-code-completion
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 
 import {
+  OSC7_PREFIX,
   extractLastOsc7Uri,
-  extractOscScanTail
+  extractOscScanTail,
+  osc7ScanTailMayContinue
 } from '../../../daemon/emulation/osc7-uri-extraction'
+import { createTrailingMarkerPrefixFinder } from '../../../../shared/terminal/output/trailing-marker-prefix'
 import { parseFileUriPathParts } from '../../../daemon/emulation/osc7-file-uri'
 import { extractUncShareHost } from '../../../../shared/file-access/unc-host'
 import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
@@ -24,6 +27,7 @@ const PROGRAM_STATUS_LEASE_RENEWAL_MS = 10 * 60 * 1000
 // A Pi hook row still listing live children outranks this settle (see programStatusHookYieldEndsAt).
 const PROGRAM_STATUS_CHILD_HOLD_LAPSE_MS =
   AGENT_STATUS_STALE_AFTER_MS - PROGRAM_STATUS_LEASE_RENEWAL_MS
+const findOsc7PrefixCarry = createTrailingMarkerPrefixFinder(OSC7_PREFIX)
 
 export abstract class OrcaRuntimeWithCreateTerminalSideEffectCommandCodeDetector extends RuntimeCommandCodeCompletion {
   /** Each live OSC 7501 program's latest row payload; renewed while its PTY keeps a live facet. */
@@ -37,8 +41,18 @@ export abstract class OrcaRuntimeWithCreateTerminalSideEffectCommandCodeDetector
     ptyId: string,
     data: string
   ): { path: string; hostname: string } | null {
-    const previousTail = this.osc7ScanTailByPtyId.get(ptyId)
-    if (!previousTail && !data.includes('\x1b]7;')) {
+    let previousTail = this.osc7ScanTailByPtyId.get(ptyId)
+    if (previousTail && !osc7ScanTailMayContinue(previousTail, data)) {
+      // A dead introducer fragment holds no report; drop it so this chunk keeps the fast path.
+      this.osc7ScanTailByPtyId.delete(ptyId)
+      previousTail = undefined
+    }
+    if (!previousTail && !data.includes(OSC7_PREFIX)) {
+      // Carry a split introducer so the next chunk can complete the report.
+      const prefixFragment = findOsc7PrefixCarry(data)
+      if (prefixFragment) {
+        this.osc7ScanTailByPtyId.set(ptyId, prefixFragment)
+      }
       return null
     }
     const input = `${previousTail ?? ''}${data}`

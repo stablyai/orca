@@ -116,21 +116,12 @@ export function UsageOverviewPane({
           size="sm"
           onClick={() => void refresh()}
           disabled={isRefreshing}
-          aria-busy={isRefreshing}
           aria-label={t('stats.usage.history.refresh', 'Refresh historical usage')}
         >
-          <RefreshCw className={isRefreshing ? 'size-3.5 motion-safe:animate-spin' : 'size-3.5'} />
+          <RefreshCw className="size-3.5" />
           {t('stats.usage.refresh', 'Refresh')}
         </Button>
       </div>
-      {isRefreshing ? (
-        <p role="status" className="text-xs text-muted-foreground">
-          {t(
-            'stats.usage.history.refreshing',
-            'Updating historical usage… Recorded totals stay visible while logs are scanned.'
-          )}
-        </p>
-      ) : null}
       <UsageHistoryFilters
         allRows={allRows}
         selection={datedSelection}
@@ -254,7 +245,7 @@ export function UsageOverviewPane({
                     ? t('stats.usage.source.failed', 'Historical source unavailable')
                     : !source.enabled
                       ? t('stats.usage.source.disabled', 'Tracking disabled')
-                      : source.isScanning
+                      : source.isScanning || isRefreshing
                         ? t('stats.usage.source.scanning', 'Scanning logs…')
                         : source.lastScanCompletedAt === null
                           ? t('stats.usage.source.neverScanned', 'Not scanned yet')
@@ -315,7 +306,6 @@ export function UsageOverviewPane({
             range={selection.range}
             selectedDay={selection.day}
             today={today}
-            updating={isRefreshing}
             onDay={(day) => setSelection((current) => ({ ...current, day }))}
           />
           <UsageHistoryBreakdowns

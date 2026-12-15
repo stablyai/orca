@@ -14,8 +14,6 @@ import {
 } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
 import type { ManagedDataAccountsState } from '../../../../shared/agent-accounts/managed-account-types'
 import type { BackendConnectionPurpose } from '../../../../shared/backend/backend-service-contract'
-import { usageApiForHost } from '../../store/slices/usage/usage-host'
-import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 
 const HISTORY_REFRESH_TIMEOUT_MS = 15 * 60_000
 
@@ -66,32 +64,8 @@ export async function supportsUsageHistory(target: RuntimeClientTarget): Promise
 }
 
 export function usageHistoryApi(target: RuntimeClientTarget, provider: UsageHistoryProvider) {
-  const providerKey = {
-    claude: 'claudeUsage',
-    codex: 'codexUsage',
-    opencode: 'openCodeUsage',
-    muse: 'museUsage'
-  } as const
-  const api = usageApiForHost(target, providerKey[provider])
   if (target.kind === 'environment' || isWebClientLocation()) {
     return {
-      getScanState: async (_purpose?: BackendConnectionPurpose) => {
-        try {
-          return await api.getScanState('recovery')
-        } catch (error) {
-          if (!(error instanceof RuntimeRpcCallError) || error.code !== 'method_not_found') {
-            throw error
-          }
-          // Older history hosts lack usage.call; a small existing snapshot still proves their state.
-          const snapshot = await callRuntimeRpc<UsageHistorySnapshot>(target, 'usage.getSnapshot', {
-            provider,
-            scope: 'all',
-            range: '7d',
-            limit: 0
-          })
-          return snapshot.scanState
-        }
-      },
       onConnectionChanged: undefined,
       getSnapshot: (query: UsageSnapshotQuery, _purpose?: BackendConnectionPurpose) =>
         callRuntimeRpc<UsageHistorySnapshot>(target, 'usage.getSnapshot', { provider, ...query }),
@@ -108,5 +82,14 @@ export function usageHistoryApi(target: RuntimeClientTarget, provider: UsageHist
         callRuntimeRpc(target, 'usage.setEnabled', { provider, enabled })
     }
   }
-  return api
+  switch (provider) {
+    case 'claude':
+      return window.api.claudeUsage
+    case 'codex':
+      return window.api.codexUsage
+    case 'opencode':
+      return window.api.openCodeUsage
+    case 'muse':
+      return window.api.museUsage
+  }
 }

@@ -5,8 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { RpcDispatcher } from '../dispatcher'
 import { USAGE_HISTORY_METHODS } from './usage-history'
-import { installOrcadUsageService } from '../../../orcad/host-runtime/orcad-usage-service'
-import { bindHostUsageHistory, invokeHostUsageAnalytics } from '../../../usage/host-usage-analytics'
+import { startOrcadUsageHistory } from '../../../orcad/orcad-usage-history'
 import type { BackendServiceCleanup as OrcadRuntimeCleanup } from '../../../backend/service-composition'
 import { codexUsageAggregation } from '../../../codex-usage/codex-usage-aggregation'
 import type { CodexUsageAttributedEvent } from '../../../codex-usage/types'
@@ -57,15 +56,16 @@ function event(day: string): CodexUsageAttributedEvent {
 }
 
 function boot(
-  store: Parameters<typeof installOrcadUsageService>[0] = {
+  store: Parameters<typeof startOrcadUsageHistory>[1] = {
     getRepos: () => [],
     getAllWorktreeMeta: () => ({}),
     onWorktreeMetaWritten: () => () => {}
   }
 ) {
   const runtime = new OrcaRuntimeService()
-  installOrcadUsageService(store, directory, (cleanup) => cleanups.push(cleanup))
-  bindHostUsageHistory(runtime.usageHistory)
+  startOrcadUsageHistory(directory, store, runtime.usageHistory, (cleanup) =>
+    cleanups.push(cleanup)
+  )
   const dispatcher = new RpcDispatcher({ runtime, methods: USAGE_HISTORY_METHODS })
   return {
     history: runtime.usageHistory,
@@ -188,10 +188,6 @@ describe('owner historical usage RPC', () => {
     vi.mocked(scanCodexUsageFilesViaWorker).mockReturnValue(scan.promise)
     const request = host.call('usage.refresh', { provider: 'codex', force: true })
     await vi.waitFor(() => expect(scanCodexUsageFilesViaWorker).toHaveBeenCalled())
-    expect(await invokeHostUsageAnalytics({ method: 'codexUsage:getScanState' })).toMatchObject({
-      enabled: true,
-      isScanning: true
-    })
     const released = vi.fn()
     const shutdown = stop().then(released)
     await new Promise((resolve) => setImmediate(resolve))

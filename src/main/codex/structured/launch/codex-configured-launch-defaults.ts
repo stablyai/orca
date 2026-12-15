@@ -1,4 +1,5 @@
 import type { AgentSessionModelOption } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import { isFastServiceTier } from '../../../../shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 
 // Bound config reads so a slow app-server cannot hold the model listing.
@@ -10,6 +11,7 @@ type CodexConfiguredLaunchDefaults = {
   personality?: string
   serviceTier?: string
   authCredentialStore?: string
+  usesLocalModelCatalog?: true
 }
 
 function configuredText(value: unknown): string | null {
@@ -48,10 +50,13 @@ export async function readCodexConfiguredLaunchDefaults(
       'cli_auth_credentials_store' in config
         ? configuredText(config.cli_auth_credentials_store)
         : null
+    const modelCatalogJson =
+      'model_catalog_json' in config ? configuredText(config.model_catalog_json) : null
     return {
       ...(personality ? { personality } : {}),
       ...(serviceTier ? { serviceTier } : {}),
       ...(authCredentialStore ? { authCredentialStore } : {}),
+      ...(modelCatalogJson ? { usesLocalModelCatalog: true as const } : {}),
       model: 'model' in config ? configuredText(config.model) : null,
       effort:
         'model_reasoning_effort' in config ? configuredText(config.model_reasoning_effort) : null
@@ -72,13 +77,30 @@ export function applyCodexConfiguredLaunchDefaults(
     : undefined
   if (configured?.model && !configuredModel) {
     // Codex runs a configured model the listing omits, so no listed row is what a launch runs.
-    return models.map((model) => ({ ...model, isDefault: false }))
+    return models.map(({ defaultFastMode: _priorFast, ...model }) => ({
+      ...model,
+      isDefault: false
+    }))
   }
   const defaultModel = configuredModel ?? models.find((model) => model.isDefault)
   const effort = configured?.effort ?? null
   const defaultEffort =
     effort && defaultModel?.efforts.some((choice) => choice.value === effort) ? effort : null
-  if (!configuredModel && !defaultEffort) {
+  const configuredTier = configured?.serviceTier ?? null
+  const defaultFast =
+    configuredTier !== null &&
+    (defaultModel?.serviceTiers?.some(
+      (tier) =>
+        isFastServiceTier(tier) &&
+        (tier.value === configuredTier ||
+          configuredTier === 'priority' ||
+          configuredTier === 'fast')
+    ) === true ||
+      ((configuredTier === 'priority' || configuredTier === 'fast') &&
+        defaultModel?.supportsFastMode === true))
+  const clearFast =
+    configured !== null && !defaultFast && models.some((model) => model.defaultFastMode)
+  if (!configuredModel && !defaultEffort && !defaultFast && !clearFast) {
     return effort && defaultModel
       ? models.map((model) =>
           model === defaultModel ? { ...model, declaredDefaultEffort: null } : model
@@ -87,8 +109,15 @@ export function applyCodexConfiguredLaunchDefaults(
   }
   return models.map((model) => {
     const isDefault = model === defaultModel
+    const { defaultFastMode: _priorFast, ...base } = model
+    const fast = isDefault && defaultFast ? { defaultFastMode: true as const } : {}
     return isDefault && defaultEffort
-      ? { ...model, isDefault, defaultEffort, declaredDefaultEffort: defaultEffort }
-      : { ...model, isDefault, ...(isDefault && effort ? { declaredDefaultEffort: null } : {}) }
+      ? { ...base, isDefault, defaultEffort, declaredDefaultEffort: defaultEffort, ...fast }
+      : {
+          ...base,
+          isDefault,
+          ...(isDefault && effort ? { declaredDefaultEffort: null } : {}),
+          ...fast
+        }
   })
 }

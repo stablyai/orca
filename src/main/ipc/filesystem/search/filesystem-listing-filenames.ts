@@ -30,26 +30,27 @@ export function resolveListingRelativePath(
   )
 }
 
+/** Visits each NUL-terminated name in `names`; returns true when `visit` asks to stop. */
 export function readListingFilenameChunk(
-  buffer: string,
+  names: string,
   checkUnicode: boolean,
   visit: (rawLine: string, chunkIsLowercase: boolean, chunkIsComposed: boolean) => boolean
-): string | null {
+): boolean {
   let start = 0
-  let delimiter = buffer.indexOf('\0')
+  let delimiter = names.indexOf('\0')
   if (delimiter === -1) {
-    return buffer
+    return false
   }
   // A composed chunk proves every NUL-delimited name in it is composed, without normalizing per file.
-  const loweredChunk = checkUnicode ? buffer.toLowerCase() : ''
-  const isLowercase = loweredChunk === buffer
+  const loweredChunk = checkUnicode ? names.toLowerCase() : ''
+  const isLowercase = loweredChunk === names
   const isComposed = loweredChunk !== '' && loweredChunk.normalize('NFC') === loweredChunk
   while (delimiter !== -1) {
-    if (visit(buffer.substring(start, delimiter), isLowercase, isComposed)) {
-      return null
+    if (visit(names.substring(start, delimiter), isLowercase, isComposed)) {
+      return true
     }
     start = delimiter + 1
-    delimiter = buffer.indexOf('\0', start)
+    delimiter = names.indexOf('\0', start)
   }
-  return start < buffer.length ? buffer.substring(start) : ''
+  return false
 }

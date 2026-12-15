@@ -82,7 +82,7 @@ export const PROVIDER_FRAME_CLASSIFICATIONS = {
     'item/reasoning/summaryPartAdded': 'stream-into-item',
     'item/reasoning/textDelta': 'stream-into-item',
     'thread/compacted': 'timeline-substantive',
-    'model/rerouted': 'status-chrome',
+    'model/rerouted': 'timeline-substantive',
     'model/verification': 'status-chrome',
     'modelProvider/authRecoveryStarted': 'status-chrome',
     'modelProvider/authRecoveryCompleted': 'status-chrome',

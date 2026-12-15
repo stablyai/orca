@@ -22,8 +22,20 @@ it('opens a link with a line-range fragment at its first line', () => {
     absolutePath: '/repo/docs/b.md',
     relativePath: 'docs/b.md',
     line: undefined,
-    column: undefined
+    column: undefined,
+    anchor: 'L10-install'
   })
+})
+
+it('keeps the heading fragment of a markdown link and nothing else', () => {
+  const anchorOf = (href: string): string | undefined => {
+    const target = resolveMarkdownLinkTarget(href, '/repo/README.md', '/repo')
+    return target?.kind === 'markdown' ? target.anchor : undefined
+  }
+  expect(anchorOf('docs/guide.md#install')).toBe('install')
+  expect(anchorOf('docs/guide.md#L10')).toBeUndefined()
+  expect(anchorOf('docs/guide.md#')).toBeUndefined()
+  expect(anchorOf('docs/guide.md')).toBeUndefined()
 })
 
 describe('strips a trailing :line when the fragment carries a line', () => {
@@ -96,4 +108,28 @@ it('decodes percent-escapes in a Windows drive-path link like its /C:/ spelling'
   for (const href of ['C:/Users/John%20Smith/a.ts#L3', '/C:/Users/John%20Smith/a.ts#L3']) {
     expect(resolveMarkdownLinkTarget(href, String.raw`C:\repo\README.md`, null)).toEqual(expected)
   }
+})
+
+describe('refuses trailing :line links that leave no file name', () => {
+  it.each([
+    [':30#L5', '/repo/README.md', '/repo'],
+    [':30', '/repo/README.md', '/repo'],
+    [':30:5', '/repo/README.md', '/repo'],
+    ['docs/:30#L5', '/repo/README.md', '/repo'],
+    ['docs/:30', '/repo/README.md', '/repo'],
+    [String.raw`C:\repo\:30#L5`, String.raw`C:\repo\README.md`, null]
+  ])('returns null for %s', (href, source, root) => {
+    expect(resolveMarkdownLinkTarget(href, source, root)).toBeNull()
+  })
+
+  it('keeps normal :line links that name a file', () => {
+    expect(resolveMarkdownLinkTarget('src/a.ts:30', '/repo/README.md', '/repo')).toEqual({
+      kind: 'file',
+      uri: 'file:///repo/src/a.ts',
+      absolutePath: '/repo/src/a.ts',
+      relativePath: 'src/a.ts',
+      line: 30,
+      column: undefined
+    })
+  })
 })
