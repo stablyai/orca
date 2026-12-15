@@ -201,10 +201,25 @@ export function useFileExplorerKeys(opts: {
         return
       }
 
-      // A key bound to Open file outranks the tree's own navigation and search keys.
-      const wantsOpen = keybindingMatchesAction('fileExplorer.open', e, platform, keybindings)
+      const inToolbar =
+        document.activeElement instanceof Element &&
+        document.activeElement.closest('[data-explorer-toolbar]') !== null
+      const focused = findFocusedIndex()
+      const node =
+        (focused !== null ? rowProjectionRef.current.getRowAtIndex(focused) : null) ??
+        selectedNodeRef.current
+      // A key bound to Open file outranks the tree's navigation and search keys when a row can open.
+      const opensRow =
+        !inToolbar &&
+        node !== null &&
+        keybindingMatchesAction('fileExplorer.open', e, platform, keybindings)
+      if (opensRow && e.repeat) {
+        // Holding the key would toggle a folder on every repeat, or fall through to rename.
+        e.preventDefault()
+        return
+      }
       if (
-        !wantsOpen &&
+        !opensRow &&
         applyFileExplorerNavigation(
           {
             rowProjection: rowProjectionRef.current,
@@ -226,18 +241,11 @@ export function useFileExplorerKeys(opts: {
         return
       }
 
-      if (!wantsOpen && tryHandleFileExplorerSearchShortcut(e, onOpenSearchRef.current)) {
+      if (!opensRow && tryHandleFileExplorerSearchShortcut(e, onOpenSearchRef.current)) {
         return
       }
 
-      const inToolbar =
-        document.activeElement instanceof Element &&
-        document.activeElement.closest('[data-explorer-toolbar]') !== null
-      const focused = findFocusedIndex()
-      const node =
-        (focused !== null ? rowProjectionRef.current.getRowAtIndex(focused) : null) ??
-        selectedNodeRef.current
-      if (!inToolbar && node && ((e.key === ' ' && !e.shiftKey) || wantsOpen)) {
+      if (!inToolbar && node && ((e.key === ' ' && !e.shiftKey) || opensRow)) {
         e.preventDefault()
         activateNodeRef.current(node)
         return
