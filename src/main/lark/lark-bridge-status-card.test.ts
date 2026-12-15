@@ -80,6 +80,26 @@ function memoryJournal(owed: JournalConnectorReplyRow[]) {
         .filter((row) => after === null || row.deliveryId > after)
         .slice(0, limit),
     fillOutcomes: async () => true,
+    enqueueFilled: async (entry) => {
+      if (!owed.some((row) => row.deliveryId === entry.deliveryId)) {
+        owed.push({
+          account: entry.account,
+          deliveryId: entry.deliveryId,
+          conversation: entry.conversation,
+          sessionId: entry.sessionId,
+          epoch: 'e1',
+          messageId: entry.deliveryId,
+          queued: false,
+          fill: {
+            outcome: 'answered',
+            answerDeliveryId: entry.deliveryId,
+            prose: entry.prose,
+            filledAt: entry.filledAt
+          }
+        })
+      }
+      return true
+    },
     sent: async (keys) => {
       keys.forEach((key) => sent.add(key.deliveryId))
     }
@@ -146,13 +166,14 @@ function setup(send: { outcome: 'accepted'; inTurn?: boolean }) {
       teammateContext: []
     }) as unknown as LarkRoutedMessage
   const externalId = larkConversationExternalId(APP, 'oc_dm')
-  const endTurn = () => {
+  const endTurn = (overrides?: Record<string, unknown>) => {
     for (const listener of listeners) {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bridge reads only kind, conversation and stateOnly
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bridge reads only kind, conversation and turn-ended fields
       listener({
         kind: 'turn-ended',
         conversation: { source: 'lark', externalId },
-        stateOnly: true
+        stateOnly: true,
+        ...overrides
       } as never)
     }
   }
@@ -179,6 +200,7 @@ function setup(send: { outcome: 'accepted'; inTurn?: boolean }) {
     owed,
     sent,
     deleted,
+    journal,
     endTurn,
     emitActivity,
     advanceNow,
@@ -385,6 +407,52 @@ describe('LarkBridge status card recall', () => {
         })
       })
     )
+    close()
+  })
+
+  it('delivers a non-outbox owned turn-ended reply once via the outbox without also patching the active status card', async () => {
+    const { bridge, routed, deleted, raw, endTurn, close } = setup({ outcome: 'accepted' })
+    await bridge.dispatchInbound(routed('om_msg_0001'))
+    const sendsBefore = raw.sendMessage.mock.calls.length
+
+    endTurn({
+      stateOnly: false,
+      origin: 'delivery',
+      paneKey: 'pane:1',
+      turnId: 7,
+      at: 1_700_000_005_000,
+      lastAssistantMessage: 'single-owner worker report'
+    })
+
+    await vi.waitFor(() => expect(raw.sendMessage).toHaveBeenCalledTimes(sendsBefore + 1))
+    expect(deleted).toEqual(['om_card_1'])
+    expect(raw.patchCardMessage).not.toHaveBeenCalled()
+    expect(JSON.stringify(raw.sendMessage.mock.calls.at(-1))).toContain(
+      'single-owner worker report'
+    )
+    close()
+  })
+
+  it('falls back to direct delivery once when enqueueFilled rejects', async () => {
+    const { bridge, routed, journal, raw, endTurn, close } = setup({ outcome: 'accepted' })
+    await bridge.dispatchInbound(routed('om_msg_0001'))
+    const sendsBefore = raw.sendMessage.mock.calls.length
+    vi.spyOn(journal, 'enqueueFilled').mockRejectedValueOnce(new Error('journal_write_failed'))
+
+    endTurn({
+      stateOnly: false,
+      origin: 'delivery',
+      paneKey: 'pane:1',
+      turnId: 8,
+      at: 1_700_000_006_000,
+      lastAssistantMessage: 'fallback-delivered report'
+    })
+
+    await vi.waitFor(() => expect(raw.patchCardMessage).toHaveBeenCalledTimes(1))
+    expect(JSON.stringify(raw.patchCardMessage.mock.calls[0])).toContain(
+      'fallback-delivered report'
+    )
+    expect(raw.sendMessage).toHaveBeenCalledTimes(sendsBefore)
     close()
   })
 })

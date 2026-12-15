@@ -15,6 +15,7 @@ import {
   listEnvironments,
   resolveEnvironment
 } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { pairingEnvironmentId } from '../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { callRuntimeEnvironment } from '../../ipc/runtime-environments/requests/runtime-environment-transport-routing'
 import type {
   AiVaultPrepareSessionResumeRequest,
@@ -213,7 +214,7 @@ async function savedPairingRevision(
   environmentId: string
 ): Promise<number | undefined> {
   try {
-    const environment = await resolveEnvironment(userDataPath, environmentId)
+    const environment = await resolveEnvironment(userDataPath, pairingEnvironmentId(environmentId))
     return environment.pairingRevision ?? environment.createdAt
   } catch {
     return undefined

@@ -1,20 +1,29 @@
 // Drains filled Feishu/Lark rows from Orca's shared journal reply outbox with bounded backoff retry.
 import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
+import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import {
   drainLocalReplies,
-  localReplyText
+  enqueueLocalTurnReply,
+  localOwnedTurnReplyProse,
+  localReplyText,
+  localTurnReplyDeliveryId
 } from '../external-conversations/local-connector-replies'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import {
   deliverLarkAnswer,
   deliverLarkCard,
-  resolveLarkDeliveryTarget
+  resolveLarkDeliveryTarget,
+  type ActiveLarkTurnUi
 } from './lark-bridge-delivery'
 import { buildNoteCard, type LarkCard2 } from './lark-cards'
 import { larkReplyAccount } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkStateStore } from './lark-state-store'
-import { updateOrRecallStatusCard, type ClaimedLarkStatusCard } from './lark-status-cards'
+import {
+  settleTurnEndStatusCard,
+  updateOrRecallStatusCard,
+  type ClaimedLarkStatusCard
+} from './lark-status-cards'
 
 export { larkReplyAccount } from './lark-message-text'
 
@@ -242,6 +251,52 @@ export class LarkReplyDrainer {
     } finally {
       claimed?.release()
     }
+  }
+
+  /** Owns turn-ended reply delivery: outbox when queued, status card settle if active, else direct. */
+  async handleTurnEnded(
+    appId: string,
+    event: Extract<ConversationEvent, { kind: 'turn-ended' }>,
+    ended: ActiveLarkTurnUi | undefined,
+    nowMs: number
+  ): Promise<void> {
+    const { stateStore, getBotNameForApp, replyInThreadDisabled } = this.deps
+    const client = this.deps.getClient(appId)
+    const journal = this.deps.replyJournal?.()
+    const markdown = localOwnedTurnReplyProse(event)
+    const queued = markdown
+      ? await enqueueLocalTurnReply(journal, larkReplyAccount(appId), event).catch(() => false)
+      : false
+    if (client && ended) {
+      await settleTurnEndStatusCard({
+        client,
+        stateStore,
+        turn: ended,
+        stateOnly: Boolean(event.stateOnly),
+        // Outbox owns queued non-outbox replies; never also patch/post them via the status card.
+        markdown: queued ? undefined : markdown,
+        nowMs,
+        replyInThreadDisabled,
+        drainOutbox: journal ? () => void this.drain(ended.appId) : undefined
+      })
+    }
+    if (queued && client) {
+      await this.drain(appId)
+    }
+    if (queued || !client || !markdown || ended) {
+      return
+    }
+    const { externalId } = event.conversation
+    const target = resolveLarkDeliveryTarget(stateStore, getBotNameForApp, appId, externalId)
+    if (!target) {
+      return
+    }
+    await deliverLarkAnswer(client, target, markdown, target.botName, {
+      replyInThreadDisabled,
+      uuid: localTurnReplyDeliveryId(externalId, event.turnId, event.at, markdown)
+    }).catch((error: unknown) =>
+      console.warn('[lark-bridge] direct turn-end delivery failed', error)
+    )
   }
 
   private scheduleRetry(appId: string): void {

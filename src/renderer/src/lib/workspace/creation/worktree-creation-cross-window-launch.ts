@@ -7,11 +7,11 @@ import {
   pendingCreationChatDraftScopeKey,
   pendingCreationHeldChatMessage,
   pendingCreationOpensNativeChat,
-  withPendingChatInput,
   type PendingQueuedChatMessage,
   type PendingWorktreeCreation,
   type WorktreeCreationRequest
 } from '@/lib/workspace/creation/pending-worktree-creation'
+import { projectPendingStructuredWorktreeRequest } from '@/lib/workspace/creation/pending-worktree-structured-request'
 import { snapshotCrossWindowComposerDraft } from '@/lib/workspace/creation/worktree-creation-cross-window-input-sync'
 import type { WorktreeStartupPayload } from '@/lib/workspace/creation/worktree-startup-payload'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
@@ -47,30 +47,6 @@ function serializeQueuedMessages(messages: readonly PendingQueuedChatMessage[] |
       : {}),
     ...(skills?.length ? { skills } : {})
   }))
-}
-
-function mergePendingStructuredRequest(
-  pending: PendingWorktreeCreation | undefined,
-  request: WorktreeCreationRequest
-): WorktreeCreationRequest {
-  const mergedChatSessionOptions =
-    request.launchInputs?.chatSessionOptions || pending?.request.launchInputs?.chatSessionOptions
-      ? {
-          ...request.launchInputs?.chatSessionOptions,
-          ...pending?.request.launchInputs?.chatSessionOptions
-        }
-      : undefined
-  const mergedLaunchInputs = pending?.request.launchInputs
-    ? {
-        ...request.launchInputs,
-        ...pending.request.launchInputs,
-        ...(mergedChatSessionOptions ? { chatSessionOptions: mergedChatSessionOptions } : {})
-      }
-    : request.launchInputs
-  return withPendingChatInput(pending, {
-    ...request,
-    ...(mergedLaunchInputs ? { launchInputs: mergedLaunchInputs } : {})
-  })
 }
 
 function buildRecoverablePrompt(
@@ -114,12 +90,10 @@ export async function dispatchWorktreeCreationInOwnerWindow(args: {
   const hasExplicitTerminalWork = Boolean(
     startupOpt || result.setup || request.issueCommand || defaultTabs
   )
-  if (
-    !(
-      (structuredLaunch && agent !== null) ||
-      (!structuredLaunch && (agent !== null || hasExplicitTerminalWork))
-    )
-  ) {
+  if (!(
+    (structuredLaunch && agent !== null) ||
+    (!structuredLaunch && (agent !== null || hasExplicitTerminalWork))
+  )) {
     return
   }
 
@@ -138,7 +112,7 @@ export async function dispatchWorktreeCreationInOwnerWindow(args: {
       target,
       recoverablePrompt: () => {
         const currentPending = useAppStore.getState().pendingWorktreeCreations[creationId]
-        const currentRequest = mergePendingStructuredRequest(currentPending, request)
+        const currentRequest = projectPendingStructuredWorktreeRequest(currentPending, request)
         return buildRecoverablePrompt(
           currentRequest,
           currentPending,
@@ -164,7 +138,7 @@ export async function dispatchWorktreeCreationInOwnerWindow(args: {
     return
   }
   const effectiveRequest = structuredLaunch
-    ? mergePendingStructuredRequest(pending, request)
+    ? projectPendingStructuredWorktreeRequest(pending, request)
     : request
   const finalDraft = usesPendingNativeChat
     ? snapshotCrossWindowComposerDraft(sourceScope)
@@ -172,7 +146,7 @@ export async function dispatchWorktreeCreationInOwnerWindow(args: {
   const sentHeld = Boolean(
     usesPendingNativeChat &&
     pending &&
-    pendingCreationHeldChatMessage({ ...pending, request }) !== null
+    pendingCreationHeldChatMessage({ ...pending, request: effectiveRequest }) !== null
   )
   const finalQueuedMessages = usesPendingNativeChat ? (pending?.queuedChatMessages ?? []) : []
   const serializedQueuedMessages = serializeQueuedMessages(finalQueuedMessages)
@@ -245,7 +219,7 @@ export async function dispatchWorktreeCreationInOwnerWindow(args: {
       kind: 'worktree-creation',
       creationId,
       repoId: effectiveRequest.repoId,
-      agent,
+      agent: effectiveRequest.agent,
       ...(agentLaunchRoute ? { agentLaunchRoute } : {}),
       structuredLaunch,
       ...(result.setup ? { setup: result.setup } : {}),

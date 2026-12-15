@@ -1,6 +1,9 @@
 // A conversation's native chat (structured session): its deliveries, prompts, turns and Stop.
 import { randomUUID } from 'node:crypto'
-import { opensConversationReport } from './external-conversation-turn-opener'
+import {
+  openerAnswerDeliveryId,
+  opensConversationReport
+} from './external-conversation-turn-opener'
 import {
   endedTurn,
   endedTurnAttribution,
@@ -12,6 +15,7 @@ import { computeAgentSessionPayloadFingerprint } from '../../shared/agent-sessio
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionMutationEnvelope } from '../../shared/agent-session/agent-session-wire'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import { isNativeChatAgent } from '../../shared/agent-launch/permissions/agent-chat-permission-support'
 import {
   findLinkForSession,
   sameConversation,
@@ -48,7 +52,7 @@ export type ConversationChat = StructuredAgentTurnHost &
   > & {
     deps: {
       store: {
-        getConversation(sessionId: string): { currentFence: number } | null
+        getConversation(sessionId: string): { currentFence: number; provider?: string } | null
         getRecord?(sessionId: string): ConversationSwitchRecord | null
       }
     }
@@ -77,6 +81,23 @@ export function runtimeChatHost(runtime: {
 
 export function currentChat(chats: ConversationChatHost | undefined): ConversationChat | null {
   return chats?.current() ?? null
+}
+
+/** Live provider of a linked chat, falling back to the agent recorded on its link. */
+export function liveLinkAgent(
+  agentOf: ((sessionId: string) => string | undefined) | undefined,
+  link: Pick<ExternalConversationLink, 'sessionId' | 'agent'>
+): ExternalConversationLink['agent'] {
+  const live = agentOf?.(link.sessionId)
+  return live && isNativeChatAgent(live) ? live : link.agent
+}
+
+/** Live provider of a session on `chats`, or undefined when absent. */
+export function sessionProviderOf(
+  chats: ConversationChatHost | undefined,
+  sessionId: string
+): string | undefined {
+  return chats?.current()?.deps?.store?.getConversation(sessionId)?.provider
 }
 
 /** A chat's prompt raised or turn ended, as its host's own feed reports it. */
@@ -152,6 +173,16 @@ export function runningTurnOpenedByConversationReport(
 ): boolean {
   const opener = currentChat(chats)?.publishedWork(sessionId)?.activeTurnOpener
   return Boolean(opener && link && opensConversationReport(opener.body, link))
+}
+
+/** The single connector delivery the chat's running turn answers, if any. */
+export function runningTurnAnswerDeliveryId(
+  chats: ConversationChatHost | undefined,
+  sessionId: string,
+  link: Pick<ExternalConversationLink, 'source' | 'externalId'> | undefined
+): string | undefined {
+  const opener = currentChat(chats)?.publishedWork(sessionId)?.activeTurnOpener
+  return opener && link ? openerAnswerDeliveryId(opener.body, link) : undefined
 }
 
 /** Whether a chat's running turn is its conversation's (conversationOwnsTurn): a delivery it took

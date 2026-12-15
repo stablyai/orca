@@ -13,6 +13,7 @@ import type {
 } from '../../../../shared/github/pull-requests/pull-request-types'
 import { acquire, release } from '../../execution/github-operation-slots'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
+import { createGhRateLimitBlockedError } from '../../../git/command-runner/hosted-cli/gh-rate-limit-breaker'
 
 import { githubHostExecOptions } from '../../repositories/github-repository-host'
 import { resolveGitHubRepoExecution } from '../../repositories/github-api-repository'
@@ -47,8 +48,9 @@ async function fetchContentAtRef(args: {
     maxBuffer: GITHUB_RAW_CONTENT_MAX_BUFFER_BYTES
   }
   const load = async (): Promise<PRFileRefContent> => {
-    if (repositoryRateLimitGuard(args.ownerRepo, 'core', ghOptions).blocked) {
-      return { content: '', isBinary: false }
+    const guard = repositoryRateLimitGuard(args.ownerRepo, 'core', ghOptions)
+    if (guard.blocked) {
+      throw createGhRateLimitBlockedError('core', guard.resetAt * 1000)
     }
     try {
       noteRepositoryRateLimitSpend(args.ownerRepo, 'core', 1, ghOptions)
@@ -71,7 +73,8 @@ async function fetchContentAtRef(args: {
       if (isMaxBufferOverflowError(error)) {
         return { content: '', isBinary: false, tooLarge: true }
       }
-      return { content: '', isBinary: false }
+      // Empty text here would show the whole file as added or deleted.
+      throw error
     }
   }
   // An unbound CLI can switch accounts without changing the execution environment.
@@ -179,7 +182,7 @@ export async function getPRFileContents(args: {
         const needsOriginal = args.status !== 'added'
         const needsModified = args.status !== 'removed'
         const originalPath = args.oldPath ?? args.path
-        const [original, modified] = await Promise.all([
+        const reads = [
           needsOriginal
             ? resolveMergeBase({ ...args, ownerRepo }).then((ref) =>
                 fetchContentAtRef({
@@ -208,7 +211,10 @@ export async function getPRFileContents(args: {
                 content: '',
                 isBinary: false
               })
-        ])
+        ] as const
+        // A failed side must not free this slot while the other read still runs.
+        await Promise.allSettled(reads)
+        const [original, modified] = await Promise.all(reads)
         return {
           original: original.content,
           modified: modified.content,
