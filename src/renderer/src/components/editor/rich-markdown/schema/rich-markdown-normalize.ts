@@ -1,6 +1,8 @@
 import type { Editor } from '@tiptap/core'
 import { Fragment, type Node as PmNode } from '@tiptap/pm/model'
 
+export const RICH_MARKDOWN_NORMALIZE_META = 'richMarkdownNormalize'
+
 type NormalizeOptions = {
   splitSoftBreakParagraphs: boolean
 }
@@ -112,5 +114,12 @@ function normalizeRichMarkdownDocument(editor: Editor, options: NormalizeOptions
   }
 
   // Structural load normalization must not become a user undo step.
-  editor.view.dispatch(tr.setMeta('addToHistory', false))
+  editor.view.dispatch(
+    tr
+      .setMeta('addToHistory', false)
+      .setMeta(
+        RICH_MARKDOWN_NORMALIZE_META,
+        options.splitSoftBreakParagraphs ? 'soft-breaks' : 'empty-list-items'
+      )
+  )
 }

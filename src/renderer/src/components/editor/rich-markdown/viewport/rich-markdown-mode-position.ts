@@ -44,10 +44,13 @@ export function sourceLineToRichMarkdownPos(
   const bodyLine = Math.max(1, rawLine - markdownSourceLineOffset)
   const blocks = positionBlocks(editor)
   const block = blocks.find((item) => item.endLine >= bodyLine) ?? blocks.at(-1)
-  const pos = block
-    ? interpolate(bodyLine, block.startLine, block.endLine, block.from, block.to)
-    : 0
   const { doc } = editor.state
+  // Fallback comment ranges can end between blocks, where Selection.near favors the next block.
+  const endPos =
+    block && block.to > block.from && doc.resolve(Math.min(block.to, doc.content.size)).depth === 0
+      ? block.to - 1
+      : (block?.to ?? 0)
+  const pos = block ? interpolate(bodyLine, block.startLine, block.endLine, block.from, endPos) : 0
   return Selection.near(doc.resolve(Math.min(Math.max(0, pos), doc.content.size))).from
 }
 

@@ -91,7 +91,7 @@ export function getRichMarkdownSourceLineBlocks(
     const startLine = nextLine
     const endLine = startLine + countNewlines(block.source)
     const from = nodeOffset + 1
-    const to = from + Math.max(0, node.nodeSize - 1)
+    const to = from + Math.max(0, node.nodeSize - 2)
     nodeOffset += node.nodeSize
     nextLine = endLine + Math.max(1, countNewlines(block.separator))
     return { startLine, endLine, from, to }

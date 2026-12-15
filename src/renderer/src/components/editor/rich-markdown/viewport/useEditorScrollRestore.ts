@@ -5,6 +5,7 @@ import {
   scrollTopCache,
   setWithLRU
 } from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
+import { RICH_MARKDOWN_NORMALIZE_META } from '../schema/rich-markdown-normalize'
 import { getRichMarkdownSerializationDocument } from '../schema/rich-markdown-trailing-paragraph'
 import {
   applyRichMarkdownModePosition,
@@ -95,8 +96,8 @@ export function useEditorScrollRestore(
       }
 
       handoffPendingRef.current = true
-      const initialDoc = editor.state.doc
-      const initialSelection = editor.state.selection
+      let initialDoc = editor.state.doc
+      let initialSelection = editor.state.selection
       const initialScrollTop = container.scrollTop
       let cancelled = false
       let frameId = 0
@@ -129,6 +130,15 @@ export function useEditorScrollRestore(
         }
       }
       const onTransaction = ({ transaction }: EditorEvents['transaction']): void => {
+        if (
+          !cancelled &&
+          transaction.getMeta(RICH_MARKDOWN_NORMALIZE_META) === 'empty-list-items' &&
+          !transaction.selectionSet
+        ) {
+          initialDoc = transaction.doc
+          initialSelection = transaction.selection
+          return
+        }
         if (!cancelled && (transaction.docChanged || !transaction.selection.eq(initialSelection))) {
           cancelPendingHandoff(true)
         }

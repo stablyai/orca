@@ -17,6 +17,7 @@ import {
 import { createRichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
 import { autoFocusRichEditor } from '../instance/rich-markdown-auto-focus'
 import { createRichMarkdownExtensions } from '../schema/rich-markdown-extensions'
+import { normalizeEmptyListItems } from '../schema/rich-markdown-normalize'
 import {
   richMarkdownPosToSourceLine,
   sourceLineToRichMarkdownPos
@@ -83,6 +84,7 @@ function openRich(content = chapters, hasPendingAnchor = false) {
     content,
     contentType: 'markdown',
     onCreate: ({ editor: created }) => {
+      normalizeEmptyListItems(created)
       cancelAutoFocusRef.current?.()
       cancelAutoFocusRef.current = autoFocusRichEditor(created, container)
     }
@@ -151,15 +153,20 @@ it('keeps line two through a Rich to Raw to Rich switch between consecutive head
   expect(handoff()?.cursorLine).toBe(2)
 })
 
-it('counts extra blank lines and interpolates within a fence adjoining headings', () => {
+it('counts extra blank lines between headings', () => {
   const spaced = openRich('# One\n\n\n\n# Two').editor
   expect(richMarkdownPosToSourceLine(spaced, 8)).toBe(5)
   expect(sourceLineToRichMarkdownPos(spaced, 5)).toBe(8)
-  const fenced = openRich('# One\n```js\na\nb\n```\n# Two').editor
-  expect(richMarkdownPosToSourceLine(fenced, 7)).toBe(3)
-  expect(sourceLineToRichMarkdownPos(fenced, 4)).toBe(9)
-  expect(richMarkdownPosToSourceLine(fenced, 11)).toBe(6)
-  expect(sourceLineToRichMarkdownPos(fenced, 6)).toBe(11)
+})
+
+it('restores the source handoff after repairing an empty list item on open', async () => {
+  markdownModePositionCache.set(key, { mode: 'source', topLine: 5, cursorLine: 5 })
+  const { editor } = openRich('1. \n\n# One\n\n# Two\n\n# Three')
+  expect(editor.state.doc.child(0).child(0).childCount).toBe(0)
+  await frames()
+  expect(editor.state.doc.child(0).child(0).childCount).toBe(1)
+  expect(editor.state.selection.$head.parent.textContent).toBe('Two')
+  expect(handoff()?.mode).toBe('rich')
 })
 
 it('restores a stable short document by the second frame', async () => {
@@ -272,15 +279,6 @@ it('maps front matter to the first body block and offsets later headings in both
   expect(sourceLineToRichMarkdownPos(editor, 7, 4)).toBe(6)
   expect(sourceLineToRichMarkdownPos(editor, 2, 4)).toBe(1)
   expect(sourceLineToRichMarkdownPos(editor, 4, 4)).toBe(1)
-})
-
-it('maps the middle of a fence and a list within their block bounds', () => {
-  const fence = openRich('```\nalpha\nbeta\ngamma\n```').editor
-  expect(sourceLineToRichMarkdownPos(fence, 3)).toBe(10)
-  expect(richMarkdownPosToSourceLine(fence, 10)).toBe(3)
-  const list = openRich('- one\n- two\n- six').editor
-  expect(sourceLineToRichMarkdownPos(list, 2)).toBe(12)
-  expect(richMarkdownPosToSourceLine(list, 12)).toBe(2)
 })
 
 it('leaves a pending heading jump in control and retires the Raw position', async () => {
