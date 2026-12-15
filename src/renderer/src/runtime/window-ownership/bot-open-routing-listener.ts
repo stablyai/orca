@@ -11,6 +11,10 @@ import { openBotChatTab, startAndOpenBotChat } from '@/components/bots/bot-sessi
 import { openBotConnectorsTab, openBotSettings } from '@/components/bots/bot-settings-open'
 import { findBotByWorkspace } from '@/components/bots/bot-workspace'
 import { openBotItem, openBotItemNumber } from '@/components/bots/items/bot-item-open'
+import {
+  openRoutedBotItemFile,
+  showBotItemFileOpenFailedToast
+} from '@/components/bots/items/bot-item-file-open'
 import { sayBotItemNotOpened } from '@/lib/bot-link-open'
 import { requestNativeChatComposerFocus } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
 import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
@@ -35,10 +39,14 @@ async function resolveTargetBot(request: BotOpenRequest) {
 /** Apply an owner-routed bot open locally without bouncing it back to main. */
 export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void> {
   const bot = await resolveTargetBot(request)
+  const { target } = request
   if (!bot) {
+    // Why: this window just came forward for the file, so a silent miss would look like a hang.
+    if (target.kind === 'file') {
+      showBotItemFileOpenFailedToast(target.path)
+    }
     return
   }
-  const { target } = request
   switch (target.kind) {
     case 'chat': {
       if (target.itemId) {
@@ -86,6 +94,9 @@ export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void
       return
     case 'connectors':
       runFromOwnerRouting(() => openBotConnectorsTab(bot, target.entryKey))
+      return
+    case 'file':
+      runFromOwnerRouting(() => openRoutedBotItemFile(bot, target))
       return
     case 'people': {
       runFromOwnerRouting(() => {
