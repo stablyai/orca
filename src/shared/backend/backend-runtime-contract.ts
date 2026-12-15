@@ -162,6 +162,11 @@ export const BACKEND_CORE_IPC_HOST_SEND_CHANNELS = [
 
 export type BackendCoreIpcHostSendChannel = (typeof BACKEND_CORE_IPC_HOST_SEND_CHANNELS)[number]
 
+export const BACKEND_DOCUMENT_RPC_LIMITS: BackendChannelLimits = {
+  channels: { pty: 64, terminalPreview: 32 },
+  requestsPerSecond: { pty: 1024, terminalPreview: 512 }
+}
+
 /** Isolated per-channel concurrency budgets for the runtime control port so streams never starve unary calls or secrets. */
 export const BACKEND_RUNTIME_RPC_LIMITS: BackendChannelLimits = {
   channels: {
