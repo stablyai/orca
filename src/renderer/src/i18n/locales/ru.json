@@ -936,9 +936,18 @@
       "importing": "Импорт…",
       "submit": "Импортировать",
       "result": {
-        "passwordsCount": "Добавлено паролей: {{count}}",
-        "cookiesCount": "Импортировано файлов cookie: {{count}}",
-        "historyCount": "Импортировано страниц: {{count}}",
+        "passwordsCount_one": "Добавлен {{count}} пароль",
+        "passwordsCount_few": "Добавлено {{count}} пароля",
+        "passwordsCount_many": "Добавлено {{count}} паролей",
+        "passwordsCount_other": "Добавлено {{count}} пароля",
+        "cookiesCount_one": "Импортирован {{count}} файл cookie",
+        "cookiesCount_few": "Импортировано {{count}} файла cookie",
+        "cookiesCount_many": "Импортировано {{count}} файлов cookie",
+        "cookiesCount_other": "Импортировано {{count}} файла cookie",
+        "historyCount_one": "Импортирована {{count}} страница",
+        "historyCount_few": "Импортировано {{count}} страницы",
+        "historyCount_many": "Импортировано {{count}} страниц",
+        "historyCount_other": "Импортировано {{count}} страницы",
         "extensionsCount": "Установлено расширений: {{count}}",
         "extensionsAlready": "Уже установлено: {{count}}"
       },
@@ -2360,7 +2369,9 @@
       },
       "noDiscordBots": "Ботов в Discord пока нет",
       "noTelegramBots": "Ботов в Telegram пока нет",
-      "noLarkBots": "Ботов в Feishu / Lark пока нет"
+      "noLarkBots": "Ботов в Feishu / Lark пока нет",
+      "askAgentSwitch": "Спрашивать перед переключением агента бота",
+      "askAgentSwitchDescription": "Запрашивать подтверждение перед переключением агента в главном чате бота, поскольку это также меняет агента бота по умолчанию."
     },
     "automaticUpdates": {
       "title": "Автоматические обновления",
@@ -10914,7 +10925,6 @@
           "9fec52de4b": "Как скопировать cookie",
           "remoteServerFallback": "удалённом сервере",
           "loadAccountsFailed": "Не удалось загрузить учётные записи провайдеров.",
-          "accountScopePrefix": "Расположение учётных записей",
           "accountScopeRemoteServerUnnamed": "Удалённый сервер",
           "remoteEmptyClaudeAccounts": "На {{value0}} нет управляемых учётных записей Claude. Используется системная учётная запись Claude по умолчанию; добавьте учётные записи на этом сервере.",
           "remoteEmptyCodexAccounts": "На {{value0}} нет управляемых учётных записей Codex. Используется системная учётная запись Codex по умолчанию; добавьте учётные записи на этом сервере.",
@@ -10958,7 +10968,6 @@
               "9447604f08": "API-ключ OpenCode Go"
             }
           },
-          "remoteScopeLocalAccountsKeptHostPicker": "Учётные записи на этом компьютере не изменились. Чтобы увидеть их, выберите этот компьютер в меню «Сервер» вверху настроек.",
           "apiKeyUpdateFailed": "Не удалось обновить API-ключ MiniMax.",
           "91a1b78e67": "Расположение учётных записей",
           "699680a328": "Удалить учётную запись",
@@ -19677,7 +19686,6 @@
             "eb88125c6f": "✓ Проверено — кнопка бесплатного пробного периода работает.",
             "051c97d15a": ".pp-card[data-card=\"starter\"] .pp-cta",
             "4fa59ca545": "✓ Обновлено",
-            "1bec24acc1": "@keyframes browserFlash { 0% { opacity: 0; } 20% { opacity: 0.85; } 100% { opacity: 0; } } @keyframes browserTabIn { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: none; } } @keyframes browserViewIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }",
             "73bbb46073": "/pricing",
             "f39be6ca14": "/signup",
             "capturingPage": "(захват страницы)",
@@ -19706,8 +19714,7 @@
             "22ae7b4d9d": "Короткая заметка для команды — собираем оставшиеся дела перед выпуском.",
             "5a55c00a81": "План запуска",
             "218503f9f3": "сохранено автоматически",
-            "cda56c5915": "notes / launch-plan.md",
-            "e16479c1c5": "[data-slash-menu] [data-slash-row].slash-active { background: rgba(24,24,27,0.07); box-shadow: inset 0 0 0 1px rgba(24,24,27,0.06); } [data-md-active-line][data-role=\"active\"] { color: rgb(113 113 122); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; } [data-md-active-line][data-role=\"h1\"] { color: inherit; font-family: inherit; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; margin-top: 6px; } [data-md-caret] { display: inline-block; width: 1.5px; height: 1em; background: currentColor; vertical-align: -2px; margin-left: 1px; animation: md-caret-blink 1.05s steps(1) infinite; } @keyframes md-caret-blink { 0%, 50% { opacity: 1 } 51%, 100% { opacity: 0 } } @keyframes md-block-in { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: none; } } @keyframes md-cursor-ripple { 0% { transform: scale(0.4); opacity: 0.9; } 100% { transform: scale(1.4); opacity: 0; } } [data-clicking=\"1\"] [data-cursor-ripple] { animation: md-cursor-ripple 460ms ease-out forwards; }"
+            "cda56c5915": "notes / launch-plan.md"
           },
           "FeatureWallBody": {
             "25ec5356d6": "Настройка"
@@ -23885,7 +23892,8 @@
         "agentSwitchNoAccount": "Не удалось переключиться на {{targetAgent}}: здесь не выполнен вход. Войдите в учётную запись {{targetAgent}} и отправьте это сообщение ещё раз. Чат остаётся с агентом {{agent}}.",
         "agentSwitchDropsApprovals": "Агент {{targetAgent}} не может запрашивать одобрение перед действием, поэтому чат остаётся с агентом {{agent}}, пока тот запрашивает одобрение.",
         "agentSwitchFailed": "Не удалось сменить агента, поэтому чат остаётся с агентом {{agent}}.",
-        "permissionCheckUnavailable": "Агент {{agent}} не смог проверить разрешения для инструментов. Некоторые действия не выполнены. Вы можете продолжить в этом чате."
+        "permissionCheckUnavailable": "Агент {{agent}} не смог проверить разрешения для инструментов. Некоторые действия не выполнены. Вы можете продолжить в этом чате.",
+        "antigravityAuthUnreachable": "Antigravity не удалось связаться с Google, чтобы подтвердить ваш вход."
       },
       "writeNotice": {
         "notDoneReadHistory": "Не удалось загрузить историю этого чата.",
@@ -28000,6 +28008,14 @@
       "title": "Пул-реквест отвязан",
       "description": "PR #{{number}} скрыт для этого рабочего пространства. Свяжите его заново для восстановления проверок и сведений о ревью.",
       "relink": "Связать PR #{{number}}"
+    },
+    "diverged": {
+      "title": "Ветка разошлась",
+      "body": "В {{upstream}} есть другая версия вашего коммита. Получите и слейте, чтобы объединить обе, или сделайте Force Push, чтобы оставить свою.",
+      "afterRebase": "Сделайте Force Push, чтобы обновить {{upstream}} после rebase."
+    },
+    "pull": {
+      "pending": "Получение…"
     }
   },
   "sourceControl": {
@@ -35450,7 +35466,10 @@
         "pendingTitle": "Ожидание одобрения администратора",
         "pendingDetail": "Личные сообщения и упоминания <code>@{{name}}</code> заработают сразу после включения приложения. Ответы без <code>@{{name}}</code> начнут обрабатываться автоматически после одобрения администратора.",
         "pendingStatus": "Ожидание одобрения в {{org}}…",
-        "yourOrg": "Ваша организация"
+        "yourOrg": "Ваша организация",
+        "pendingMentionOnly": "Личные сообщения и упоминания <code>@{{name}}</code> уже работают (в группах упоминайте снова для каждого продолжения).",
+        "pendingOptionalAdmin": "Необязательно: администратор организации может одобрить отслеживание обсуждений здесь.",
+        "pendingEnableBody": "{{org}} требует, чтобы администратор {{service}} включил {{name}}, прежде чем кто-либо сможет писать ему."
       },
       "service": {
         "feishu": "Feishu",
@@ -35533,7 +35552,12 @@
         "failedDetail": "{{service}} отклонил сохранённые учётные данные. Возможно, приложение было удалено или его App Secret изменился.",
         "disconnectedRetrying": "Отключено, повторная попытка",
         "credentialsUnreadableDetail": "Не удалось прочитать сохранённые учётные данные {{service}} на {{host}}. Возможно, их сохранила другая копия Orca. Повторная настройка заменит сохранённые приложения {{service}} у всех агентов на этом компьютере.",
-        "hostStartFailedDetail": "Не удалось запустить {{service}} на {{host}}. Проверьте права доступа к файлам или перезапустите Orca."
+        "hostStartFailedDetail": "Не удалось запустить {{service}} на {{host}}. Проверьте права доступа к файлам или перезапустите Orca.",
+        "howToAskMentionOnly": "Напишите в личные сообщения <code>{{name}}</code> или упомяните <code>@{{name}}</code> в группе (упоминайте снова для каждого продолжения).",
+        "adminLinkCopied": "Ссылка для одобрения администратором скопирована в буфер обмена",
+        "adminLinkCopyFailed": "Не удалось скопировать ссылку для одобрения администратором",
+        "appNotEnabled": "Приложение не включено",
+        "appNotEnabledDetail": "Администратор организации {{org}} должен включить {{name}}, прежде чем заработают личные сообщения или упоминания <code>@{{name}}</code>."
       }
     },
     "toolOauth": {
@@ -35621,6 +35645,21 @@
       "ownerPlaceholder": "+1 415 555 0123 или maya@example.com",
       "invalidOwner": "Введите адрес электронной почты или номер телефона с символом + и кодом страны.",
       "sameOwner": "Используйте адрес, отличный от учётных записей на этом Mac."
+    },
+    "homeAgentSwitch": {
+      "continuesOn": "Этот главный чат продолжится на {model} с использованием учётной записи {{agent}} этого компьютера",
+      "changes": "Изменения",
+      "default": "Станет агентом бота по умолчанию для автоматизаций, новых веток Slack, «Осмотра», «Ухода за памятью» и новых побочных чатов",
+      "staysSame": "Остаётся прежним",
+      "kept": "Этот разговор, память, навыки, инструменты и элементы",
+      "others": "Другие чаты и ветки Slack сохраняют своего агента",
+      "continuesOnRemote": "Этот главный чат продолжится на {model} с использованием учётной записи {{agent}} его компьютера",
+      "title": "Переключить {{name}} на {{agent}}?",
+      "action": "Переключить на {{agent}}"
+    },
+    "chatAgentSwitch": {
+      "thisChatOnly": "Только этот чат",
+      "defaultStays": "Агентом {{name}} по умолчанию остаётся {{agent}}. Чтобы изменить его, переключите в главном чате."
     }
   },
   "plugins": {
