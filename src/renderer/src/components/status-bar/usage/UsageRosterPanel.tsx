@@ -1,3 +1,4 @@
+import { UsageCommandWarning } from './UsageCommandWarning'
 import React from 'react'
 import { ChevronRight } from 'lucide-react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
@@ -124,6 +125,7 @@ export function UsageRow({
 
   return (
     <div data-usage-mode={mode} className="flex min-w-0 flex-1 flex-col gap-1">
+      <UsageCommandWarning p={p} />
       <div className="flex items-center gap-2.5">
         <span className="flex size-5 shrink-0 items-center justify-center rounded-md border border-border bg-secondary">
           <ProviderIcon provider={p.provider} />

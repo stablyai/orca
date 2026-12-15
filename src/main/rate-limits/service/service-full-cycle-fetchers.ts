@@ -1,3 +1,4 @@
+import type { StructuredAgentCommandSettings } from '../../native-chat/agent-launch/structured-agent-command-resolution'
 import { createHash } from 'node:crypto'
 import type {
   ProviderRateLimits,
@@ -103,6 +104,7 @@ export type StartFullCycleProviderFetchesArgs = {
   allowClaudeUsagePanelSupplement: boolean
   codexDisabled: boolean
   codexFetchGated: boolean
+  commandSettings?: StructuredAgentCommandSettings
   codexHomePath: string | null
   codexReadingAccount: UsageReadingAccount | undefined
   missingWslCodexHome: ProviderRateLimits | null
@@ -255,6 +257,7 @@ export function startFullCycleProviderFetches(
             ? providerDisabledUsageSnapshot('codex')
             : fetchCodexRateLimits({
                 codexHomePath: args.codexHomePath,
+                commandSettings: args.commandSettings,
                 readingAccount: args.codexReadingAccount,
                 networkProxySettings: args.networkProxySettings,
                 signal: codexSignal

@@ -1,3 +1,8 @@
+import {
+  resolveStructuredAgentCommandAsync,
+  type StructuredAgentCommandSettings
+} from '../../../native-chat/agent-launch/structured-agent-command-resolution'
+import { hasExplicitTuiLaunchCommand } from '../../../../shared/agent-launch/startup/tui-agent-launch-command-override'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { quotePosixShell } from '../../../../shared/shell/launch/shell-argument-quoting'
@@ -121,6 +126,7 @@ const WSL_RPC_INIT_TIMEOUT_MS = 40_000
 export async function runCodexAppServerProbe<T>(
   options: {
     codexHomePath?: string | null
+    commandSettings?: StructuredAgentCommandSettings
     networkProxySettings?: NetworkProxySettings
     envOverride?: NodeJS.ProcessEnv
     signal?: AbortSignal
@@ -141,7 +147,16 @@ export async function runCodexAppServerProbe<T>(
     ? ['-c', 'cli_auth_credentials_store=file', ...CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS]
     : [...CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS]
   const wslCodex = codexHomePath ? buildWslCodexCommand(codexHomePath, codexArgs) : null
-  const codexCommand = wslCodex ? 'codex' : await resolveCodexCommandAsync()
+  // WSL resolves inside the guest; a desktop host's configured path cannot run there.
+  const configured =
+    !wslCodex && hasExplicitTuiLaunchCommand(options.commandSettings, 'codex')
+      ? await resolveStructuredAgentCommandAsync('codex', options.commandSettings ?? {}, {
+          signal: options.signal
+        })
+      : null
+  const codexCommand = wslCodex
+    ? 'codex'
+    : (configured?.command ?? (await resolveCodexCommandAsync()))
   const env = withCliRuntimeOnPath(
     codexCommand,
     options.envOverride ?? {
@@ -155,7 +170,7 @@ export async function runCodexAppServerProbe<T>(
     let spawnError: Error | null = null
     const child = spawnProcessOnWorkerThread({
       program: wslCodex ? wslCodex.command : codexCommand,
-      args: wslCodex ? wslCodex.args : codexArgs,
+      args: wslCodex ? wslCodex.args : [...(configured?.prefixArgs ?? []), ...codexArgs],
       cwd,
       env
     })

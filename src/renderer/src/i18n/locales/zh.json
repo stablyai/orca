@@ -35493,5 +35493,9 @@
       "hostAsleep": "{{host}} 已休眠。唤醒后，这些转发将恢复正常：在其上打开终端即可唤醒。",
       "hostNeedsUpdate": "需要先在 {{machine}} 上更新 {{host}}，这些转发才能正常工作。"
     }
+  },
+  "codexUsageCommand": {
+    "unavailable": "Codex 命令不可用，请在设置中修正命令。",
+    "webFallback": "用量来自网络备用查询。"
   }
 }

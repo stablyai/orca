@@ -1,3 +1,4 @@
+import { getPanelCommandNotice } from './UsageCommandWarning'
 import { antigravityChatBillingSource } from '@/components/provider-accounts/antigravity-chat-billing-words'
 import type {
   ProviderRateLimits,
@@ -265,6 +266,7 @@ export function ProviderPanel({
   }
 
   const name = getProviderDisplayName(p.provider)
+  const { warning, commandError } = getPanelCommandNotice(p, t, signInRequired)
 
   if (p.status === 'unavailable') {
     return (
@@ -287,6 +289,7 @@ export function ProviderPanel({
   if (p.status === 'error' && (signInRequired || !hasUsageData(p))) {
     return (
       <div className={`text-xs ${className ?? 'w-full'}`}>
+        {warning}
         {embedded ? null : (
           <div className="flex items-center justify-between gap-2">
             <div className={`flex items-center gap-1.5 font-medium ${textClass}`}>
@@ -299,7 +302,7 @@ export function ProviderPanel({
         <div className={embedded ? undefined : 'mt-2'}>
           <ProviderUsageErrorMessage
             label={getProviderUsageStatusLabel(p, t)}
-            message={usageSignInHint ?? getProviderUsageErrorMessage(p, t)}
+            message={usageSignInHint ?? commandError ?? getProviderUsageErrorMessage(p, t)}
             detail={signInRequired ? (p.error ?? undefined) : undefined}
             inverted={inverted}
           />
@@ -308,6 +311,8 @@ export function ProviderPanel({
     )
   }
 
+  const deepSeekSignInRequired =
+    p.provider === 'deepseek' && p.usageMetadata?.failureKind === 'stale-token'
   const updatedAt = p.updatedAt
   // Why: both labels read Date.now(); recomputeOn ties React Compiler's cache to the clock tick.
   const updatedAgo = updatedAt
@@ -404,18 +409,14 @@ export function ProviderPanel({
         />
       ) : null}
 
+      {warning}
       {p.error ? (
         <ProviderUsageErrorMessage
-          label={
-            p.provider === 'deepseek' && p.usageMetadata?.failureKind === 'stale-token'
-              ? getProviderUsageStatusLabel(p, t)
-              : undefined
-          }
+          label={deepSeekSignInRequired ? getProviderUsageStatusLabel(p, t) : undefined}
           message={
+            commandError ??
             formatKimiSessionExpired(p, t) ??
-            (p.provider === 'deepseek' && p.usageMetadata?.failureKind === 'stale-token'
-              ? getProviderUsageErrorMessage(p, t)
-              : p.error)
+            (deepSeekSignInRequired ? getProviderUsageErrorMessage(p, t) : p.error)
           }
           stale={hasUsageData(p)}
           inverted={inverted}

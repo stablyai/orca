@@ -220,7 +220,7 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
         this.claudeUsageAbortController.signal,
         providerSignals.claude
       ]),
-      networkProxySettings: this.networkProxySettingsResolver?.(),
+      ...this.codexFetchOptions(),
       claudeDisabled,
       claudeFetchGated,
       claudeAuthPreparation,

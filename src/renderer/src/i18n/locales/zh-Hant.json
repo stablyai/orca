@@ -35493,5 +35493,9 @@
       "hostAsleep": "{{host}} 已休眠。喚醒後，這些轉送將恢復正常：在其上開啟終端機即可喚醒。",
       "hostNeedsUpdate": "需要先在 {{machine}} 上更新 {{host}}，這些轉送才能正常運作。"
     }
+  },
+  "codexUsageCommand": {
+    "unavailable": "Codex 命令無法使用，請在設定中修正命令。",
+    "webFallback": "用量來自網路備用查詢。"
   }
 }

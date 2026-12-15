@@ -96,6 +96,8 @@ export type UsageReadingAccount = {
 }
 
 export type UsageRateLimitMetadata = {
+  /** Codex command diagnostic from this attempt; never inherited from a cached reading. */
+  commandWarning?: string
   source?: UsageRateLimitSource
   attemptedSources?: UsageRateLimitSource[]
   failureKind?: UsageRateLimitFailureKind

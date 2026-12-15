@@ -1,3 +1,4 @@
+import { isAgentSessionPreSpawnError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type {
   CodexRateLimitResetOutcome,
   ProviderRateLimits
@@ -89,6 +90,7 @@ async function fetchViaRpc(
             {
               codexHomePath,
               networkProxySettings: options?.networkProxySettings,
+              commandSettings: options?.commandSettings,
               envOverride: attemptEnv,
               signal: options?.signal,
               rpcTimeoutMs: RPC_TIMEOUT_MS
@@ -145,11 +147,42 @@ export async function consumeCodexRateLimitResetCredit(options: {
 export async function fetchCodexRateLimits(
   options?: CodexRateLimitFetchOptions
 ): Promise<ProviderRateLimits> {
-  return withUsageReadingAccount(await readCodexRateLimits(options), options?.readingAccount)
+  let commandError: string | undefined
+  const readViaRpc: typeof fetchViaRpc = async (...args) => {
+    try {
+      return await fetchViaRpc(...args)
+    } catch (error) {
+      if (isAgentSessionPreSpawnError(error) && error.reason === 'agentCommandNotRunnable') {
+        commandError = error.message
+      }
+      throw error
+    }
+  }
+  let result = await readCodexRateLimits(options, readViaRpc)
+  if (commandError && !options?.signal?.aborted) {
+    result =
+      result.status === 'ok'
+        ? {
+            ...result,
+            usageMetadata: {
+              ...result.usageMetadata,
+              source: 'web',
+              commandWarning: commandError
+            }
+          }
+        : {
+            ...result,
+            error: commandError,
+            status: 'error',
+            usageMetadata: { ...result.usageMetadata, commandWarning: commandError }
+          }
+  }
+  return withUsageReadingAccount(result, options?.readingAccount)
 }
 
 async function readCodexRateLimits(
-  options?: CodexRateLimitFetchOptions
+  options: CodexRateLimitFetchOptions | undefined,
+  readViaRpc: typeof fetchViaRpc
 ): Promise<ProviderRateLimits> {
   if (options?.signal?.aborted) {
     return abortedCodexRateLimitResult()
@@ -168,7 +201,7 @@ async function readCodexRateLimits(
   }
 
   if (options?.backendUsageOnly) {
-    return readUnselectedSystemDefaultCodexUsage(options, fetchViaRpc)
+    return readUnselectedSystemDefaultCodexUsage(options, readViaRpc)
   }
 
   const home = options?.codexHomePath
@@ -203,7 +236,7 @@ async function readCodexRateLimits(
 
   let rpcFailure: ProviderRateLimits
   try {
-    const rpcResult = (await fetchViaRpc(options)) ?? codexUnavailable('RPC failed', 'error')
+    const rpcResult = (await readViaRpc(options)) ?? codexUnavailable('RPC failed', 'error')
     if (options?.signal?.aborted) {
       return abortedCodexRateLimitResult()
     }

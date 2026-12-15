@@ -159,7 +159,7 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
       codexHomePath: home.managedHomePath,
       readingAccount: account.readingAccount,
       ...(backendUsageOnly ? { backendUsageOnly: true } : {}),
-      networkProxySettings: this.networkProxySettingsResolver?.(),
+      ...this.codexFetchOptions(),
       signal
     })
   }

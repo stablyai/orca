@@ -1,3 +1,4 @@
+import type { StructuredAgentCommandSettings } from '../../native-chat/agent-launch/structured-agent-command-resolution'
 import type { BrowserWindow } from 'electron'
 import type { LocalAccountRuntimeTarget } from '../../../shared/agent-accounts/local-account-runtime'
 import type {
@@ -183,6 +184,7 @@ export abstract class RateLimitServiceState {
   protected antigravityAccounts: AntigravityAccountUsage[] = []
   protected inactiveClaudeAccountsResolver: (() => InactiveClaudeAccount[]) | null = null
   protected inactiveCodexAccountsResolver: (() => InactiveCodexAccountInfo[]) | null = null
+  protected codexCommandSettingsResolver: (() => StructuredAgentCommandSettings) | null = null
   protected networkProxySettingsResolver: (() => NetworkProxySettings) | null = null
   protected inactiveClaudeCache = new Map<string, ProviderRateLimits>()
   protected inactiveCodexCache = new Map<string, ProviderRateLimits>()
@@ -305,5 +307,13 @@ export abstract class RateLimitServiceState {
 
   getAccountRefreshGenerations(): readonly [claude: number, codex: number] {
     return [this.claudeFetchGeneration, this.codexFetchGeneration]
+  }
+
+  /** Read both settings on the owning host for every Codex probe request. */
+  protected codexFetchOptions() {
+    return {
+      commandSettings: this.codexCommandSettingsResolver?.(),
+      networkProxySettings: this.networkProxySettingsResolver?.()
+    }
   }
 }

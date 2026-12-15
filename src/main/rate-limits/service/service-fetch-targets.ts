@@ -187,7 +187,7 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
         const { fetchCodexRateLimits } = await import('../providers/codex/codex-fetcher')
         fresh = await fetchCodexRateLimits({
           codexHomePath,
-          networkProxySettings: this.networkProxySettingsResolver?.(),
+          ...this.codexFetchOptions(),
           signal: controller.signal
         })
       } catch (error) {

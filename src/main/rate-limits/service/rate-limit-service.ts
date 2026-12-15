@@ -1,3 +1,4 @@
+import type { StructuredAgentCommandSettings } from '../../native-chat/agent-launch/structured-agent-command-resolution'
 import type { BrowserWindow } from 'electron'
 import { RateLimitServiceTargetUsageRead } from './service-target-usage-read'
 import {
@@ -54,6 +55,10 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     }
     this.lastOwnerReturnAt = now
     return this.refreshIfWatched()
+  }
+
+  setCodexCommandSettingsResolver(resolver: () => StructuredAgentCommandSettings): void {
+    this.codexCommandSettingsResolver = resolver
   }
 
   setCodexHomePathResolver(resolver: CodexHomePathResolver): void {
