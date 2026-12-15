@@ -229,12 +229,16 @@ describe('owner inbox methods', () => {
       ).rejects.toMatchObject({ code: 'answer_conflict' })
     })
 
-    it('takes back an answer its asking launch ended without reading, and keeps one it read', async () => {
+    it('takes back an answer its asking launch ended without reading, even of a removed question, and keeps one it read', async () => {
       const unread = await ask(PANE_A, 'Merge now?')
       const read = await ask(PANE_A, 'Delete branch?')
+      const removed = await ask(PANE_A, 'Rebase?')
       const owner = context('owner')
       await answer(unread.id, 'Wait', owner)
       await answer(read.id, 'Yes', owner)
+      await answer(removed.id, 'No', owner)
+      // The agent removes a question without having read its mail.
+      await call('questions.remove', { id: removed.id }, asAgentIn(PANE_A))
       db.markAsRead([questionAnswerMailId(read.id)], { kind: 'terminal', handle: 'term_live_a' })
 
       // The launch that asked ends: another agent now runs in the same pane and handle.
@@ -244,6 +248,7 @@ describe('owner inbox methods', () => {
       expect(db.getUnreadMessages('term_live_a')).toEqual([])
       expect(db.getOwnerInboxEntry(unread.id)).toMatchObject({ state: 'open', answerText: null })
       expect(db.getOwnerInboxEntry(read.id)).toMatchObject({ state: 'answered', answerText: 'Yes' })
+      expect(db.getOwnerInboxEntry(removed.id)).toMatchObject({ state: 'removed' })
       await expect(
         Promise.resolve().then(() => answer(unread.id, 'Wait', owner))
       ).rejects.toMatchObject({ code: 'asker_unavailable' })
