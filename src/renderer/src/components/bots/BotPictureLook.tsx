@@ -44,7 +44,10 @@ function BotPictureColors({
     <div
       role="group"
       aria-label={t('bots.new.pictureColor', 'Background color')}
-      className="mt-2 flex flex-wrap items-center justify-center gap-1.5"
+      className={cn(
+        'mt-3 flex flex-wrap items-center justify-center gap-1.5 @min-[280px]:max-w-full',
+        isCustom ? 'max-w-38' : 'max-w-32'
+      )}
     >
       {BOT_AVATAR_COLORS.map((swatch) => (
         <button
@@ -235,7 +238,7 @@ export function BotPictureLook({
     security: t('bots.new.outfitSecurity', 'Security')
   }
   return (
-    <Collapsible open={outfitsOpen} className="flex flex-col items-center">
+    <Collapsible open={outfitsOpen} className="@container flex flex-col items-center">
       {onColorChange ? <BotPictureColors color={color} onChange={onColorChange} /> : null}
       {onOutfitChange ? (
         <CollapsibleContent
@@ -248,7 +251,7 @@ export function BotPictureLook({
             }
           }}
         >
-          <div ref={revealUnanimatedOutfits} className="scroll-mb-2 pt-1">
+          <div ref={revealUnanimatedOutfits} className="scroll-mb-2 pt-2">
             <BotPictureOutfitGrid
               id={id}
               color={color}

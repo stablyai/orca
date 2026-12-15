@@ -32159,7 +32159,6 @@
       "updateDraft": "{{app}} içindeki {{name}} kaynağına eklenen yenilikleri aktarın.",
       "title": "Başka bir uygulamadan içe aktar",
       "description": "Yeni botunuz eskisini okur ve kendini kurar.",
-      "exportDescription": "Eski botunuzdan kendisinin bir kopyasını isteyin, ardından kopyayı yeni botunuza verin.",
       "back": "Geri",
       "copyMessage": "Mesajı kopyala",
       "copyFailed": "Mesaj kopyalanamadı",
@@ -32174,7 +32173,6 @@
       "removePath": "{{name}} öğesini kaldır",
       "sendStep": "Eski botunuza bu mesajı gönderin",
       "copied": "Kopyalandı",
-      "seeMessage": "Mesajı gör",
       "addStep": "Oluşturduğu klasörü ekle",
       "replyLabel": "Yanıtı",
       "rowDetail": "{{app}} {{kind}}",
@@ -32186,8 +32184,10 @@
       "updateInChat": "{{bot}} sohbetinde bir güncelleme isteği taslağı hazırlayın veya ayrı bir bot oluşturmak için yeni bir ad girin.",
       "sourcesFailed": "Botlar aranamadı. Yeniden denemek için pencereyi tekrar açın veya dışa aktarılan verileri kullanın.",
       "noneFoundExport": "OpenClaw, Hermes veya OpenBot’ta bot bulunamadı. Dışa aktarılan verileri kullanın.",
+      "exportSetup": "Yeni bir bot kurmak için eski botunuzdan bir klasör kullanın.",
       "checking": "Botlar aranıyor…",
-      "openChat": "Sohbeti aç"
+      "openChat": "Sohbeti aç",
+      "preview": "Önizleme"
     },
     "section": {
       "scrollLeft": "Sola kaydır · {{amount}} gizli",

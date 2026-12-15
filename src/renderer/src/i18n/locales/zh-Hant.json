@@ -33107,7 +33107,6 @@
       "updateDraft": "把 {{name}} 在 {{app}} 中的新內容都遷移過來。",
       "title": "從其他應用程式匯入",
       "description": "你的新機器人會讀取舊機器人，並自行完成設定。",
-      "exportDescription": "請舊機器人提供它自己的副本，再把副本交給新機器人。",
       "copyMessage": "複製訊息",
       "copyFailed": "複製訊息失敗",
       "dropHint": "拖放到這裡，或",
@@ -33122,7 +33121,6 @@
       "removePath": "移除 {{name}}",
       "sendStep": "把這則訊息傳給舊機器人",
       "copied": "已複製",
-      "seeMessage": "檢視訊息",
       "addStep": "加入它建立的資料夾",
       "replyLabel": "它的回覆",
       "rowDetail": "{{app}} {{kind}}",
@@ -33135,8 +33133,10 @@
       "updateInChat": "在 {{bot}} 的聊天中草擬更新要求，或輸入新名稱來建立另一個機器人。",
       "sourcesFailed": "無法搜尋機器人。請重新開啟視窗以重試，或使用匯出資料。",
       "noneFoundExport": "在 OpenClaw、Hermes 和 OpenBot 中都找不到機器人。請改用匯出資料。",
+      "exportSetup": "使用舊機器人的資料夾來設定新機器人。",
       "checking": "正在搜尋機器人…",
-      "openChat": "開啟聊天"
+      "openChat": "開啟聊天",
+      "preview": "預覽"
     },
     "composio": {
       "connectedAs": "已以 {{label}} 身分連線",

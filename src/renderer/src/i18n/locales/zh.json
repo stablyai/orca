@@ -33322,7 +33322,6 @@
       "updateDraft": "把 {{name}} 在 {{app}} 中的新内容都迁移过来",
       "title": "从其他应用导入",
       "description": "新 bot 会读取旧 bot，并自行完成设置",
-      "exportDescription": "让旧 bot 生成一份自己的副本，再把副本交给新 bot",
       "back": "返回",
       "copyMessage": "复制消息",
       "copyFailed": "复制消息失败",
@@ -33338,7 +33337,6 @@
       "removePath": "移除 {{name}}",
       "sendStep": "把这条消息发给旧 bot",
       "copied": "已复制",
-      "seeMessage": "查看消息",
       "addStep": "添加它生成的文件夹",
       "replyLabel": "它的回复",
       "rowDetail": "{{app}} {{kind}}",
@@ -33350,8 +33348,10 @@
       "updateInChat": "在 {{bot}} 的聊天中起草更新请求，或输入新名称以创建另一个 bot。",
       "sourcesFailed": "无法查找 bot。请重新打开窗口重试，或使用导出的数据。",
       "noneFoundExport": "在 OpenClaw、Hermes 和 OpenBot 中均未找到 bot。请使用导出的数据。",
+      "exportSetup": "使用旧 bot 的文件夹设置新 bot。",
       "checking": "正在查找 bot…",
-      "openChat": "打开聊天"
+      "openChat": "打开聊天",
+      "preview": "预览"
     },
     "avatar": {
       "intake": {

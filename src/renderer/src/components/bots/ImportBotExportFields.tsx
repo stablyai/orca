@@ -1,6 +1,6 @@
 // Copy the request for an export, then give the new bot the folder and optional reply.
 import React, { useRef, useState } from 'react'
-import { Check, ChevronDown, File, Folder, X } from 'lucide-react'
+import { Check, ChevronRight, Copy, File, Folder, FolderOpen, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -55,9 +55,9 @@ function Step({
     <li className="flex gap-2.5">
       <span
         data-done={done || undefined}
-        className="flex size-5 shrink-0 items-center justify-center rounded-full border border-border text-2xs font-semibold text-muted-foreground data-[done]:border-primary data-[done]:bg-primary data-[done]:text-primary-foreground"
+        className="flex size-5 shrink-0 items-center justify-center rounded-full border border-border text-2xs font-semibold text-muted-foreground data-[done]:bg-secondary data-[done]:text-secondary-foreground"
       >
-        {done ? <Check className="size-3" strokeWidth={3} /> : n}
+        {done ? <Check className="size-3.5" /> : n}
       </span>
       <div className="min-w-0 flex-1 space-y-1.5">
         <p className="text-sm font-medium">{title}</p>
@@ -83,7 +83,7 @@ function PathChip({
   return (
     <div className="flex items-center gap-2 rounded-lg border border-border py-1 pr-1 pl-2.5 text-xs">
       <Icon className="size-3.5 shrink-0 text-muted-foreground" />
-      <span className="min-w-0 flex-1 truncate" title={path}>
+      <span className="min-w-0 flex-1 truncate font-mono" title={path}>
         {basename}
       </span>
       <Tooltip>
@@ -164,8 +164,8 @@ export function ImportBotExportFields({
   }
   const chosen = exportImportPaths(value) !== null
   return (
-    <fieldset disabled={disabled} className="min-w-0">
-      <ol className="space-y-2.5">
+    <fieldset disabled={disabled} className="min-w-0 border-t border-border pt-4">
+      <ol className="space-y-4">
         <Step
           n={1}
           done={copied}
@@ -188,6 +188,7 @@ export function ImportBotExportFields({
                   )
                 }}
               >
+                {copied ? <Check /> : <Copy />}
                 <span className="grid">
                   <span
                     aria-hidden={copied}
@@ -204,9 +205,9 @@ export function ImportBotExportFields({
                 </span>
               </Button>
               <CollapsibleTrigger asChild>
-                <Button type="button" variant="disclosure" size="xs" className="group">
-                  {t('bots.import.seeMessage', 'See the message')}
-                  <ChevronDown className="transition-transform group-data-[state=open]:rotate-180 motion-reduce:transition-none" />
+                <Button type="button" variant="ghost-muted" size="xs" className="group">
+                  <ChevronRight className="transition-transform group-data-[state=open]:rotate-90 motion-reduce:transition-none" />
+                  {t('bots.import.preview', 'Preview')}
                 </Button>
               </CollapsibleTrigger>
             </div>
@@ -266,7 +267,8 @@ export function ImportBotExportFields({
                 className="h-auto w-full whitespace-normal"
                 onClick={() => void pick()}
               >
-                <span className="py-2.5">
+                <FolderOpen className="text-muted-foreground" />
+                <span className="py-3 text-balance">
                   <span className="font-normal text-muted-foreground">
                     {t('bots.import.dropHint', 'Drop it here, or')}
                   </span>{' '}

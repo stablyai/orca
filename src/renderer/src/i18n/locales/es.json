@@ -33836,7 +33836,6 @@
       "updateDraft": "Trae todo lo nuevo de {{name}} en {{app}}.",
       "title": "Importar desde otra app",
       "description": "Tu nuevo bot lee el antiguo y se configura solo.",
-      "exportDescription": "Pide a tu bot antiguo una copia de sí mismo y luego entrégasela a tu nuevo bot.",
       "copyMessage": "Copiar mensaje",
       "copyFailed": "No se pudo copiar el mensaje",
       "dropHint": "Suéltala aquí o",
@@ -33851,7 +33850,6 @@
       "removePath": "Quitar {{name}}",
       "sendStep": "Envía este mensaje a tu bot antiguo",
       "copied": "Copiado",
-      "seeMessage": "Ver el mensaje",
       "addStep": "Agregar la carpeta que creó",
       "replyLabel": "Su respuesta",
       "rowDetail": "{{kind}} de {{app}}",
@@ -33864,8 +33862,10 @@
       "updateInChat": "Redacta una solicitud de actualización en el chat de {{bot}} o escribe otro nombre para crear un bot aparte.",
       "sourcesFailed": "No se pudieron buscar bots. Vuelve a abrir el diálogo para reintentar o usa una exportación.",
       "noneFoundExport": "No se encontraron bots en OpenClaw, Hermes ni OpenBot. Usa una exportación.",
+      "exportSetup": "Usa una carpeta de tu bot anterior para configurar uno nuevo.",
       "checking": "Buscando bots…",
-      "openChat": "Abrir chat"
+      "openChat": "Abrir chat",
+      "preview": "Vista previa"
     },
     "composio": {
       "connectedAs": "Conectada como {{label}}",
