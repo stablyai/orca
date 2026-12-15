@@ -94,7 +94,10 @@ export const telegramDriverFactory: ConformanceDriverFactory = {
       paused: Boolean(setup?.paused),
       members
     })
-    const seamCtrl = createStubSeam('telegram', () => nowMs)
+    let wakeHost: (() => void) | undefined
+    const seamCtrl = createStubSeam('telegram', () => nowMs, {
+      onRepliesSaved: () => wakeHost?.()
+    })
     const sentRecords: TelegramSentRecord[] = []
     const promptIdByCallbackQueryId = new Map<string, string>()
     const preRestartStatusMessageIds = new Set<number>()
@@ -171,6 +174,7 @@ export const telegramDriverFactory: ConformanceDriverFactory = {
       })
 
     let host = makeHost()
+    wakeHost = () => host.repliesFilled()
     await host.start()
     await host.attachBot({
       telegramBotId: TG_BOT_ID,
@@ -225,6 +229,7 @@ export const telegramDriverFactory: ConformanceDriverFactory = {
       async startHost() {
         host = makeHost()
         await host.start()
+        await seamCtrl.flushLocalTurnReplies()
         await host.bridge.drainReplies(TG_BOT_ID)
       }
     }
@@ -256,6 +261,7 @@ export const telegramDriverFactory: ConformanceDriverFactory = {
         for (const gate of slowGates.values()) {
           gate.resolve()
         }
+        seamCtrl.dispose()
         host.stop()
         await host.poller.stopAll()
         await host.stateStore.flush().catch(() => undefined)

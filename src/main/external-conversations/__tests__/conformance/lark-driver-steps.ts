@@ -269,6 +269,7 @@ export async function runLarkStep(ctx: LarkStepContext, step: ScenarioStep): Pro
         ...(step.stateOnly ? { stateOnly: true as const } : {}),
         at: ctx.getNow()
       })
+      await ctx.seamCtrl.flushLocalTurnReplies()
       await vi
         .waitFor(
           () => {

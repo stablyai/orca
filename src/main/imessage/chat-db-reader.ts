@@ -240,6 +240,7 @@ export function scan(
             .prepare('UPDATE checkpoint SET cursor = ? WHERE generation = ?')
             .run(through, generation)
           state.prepare('DELETE FROM observed WHERE created < ?').run(now - RETENTION_MS)
+          state.prepare('DELETE FROM attempt WHERE sent < ?').run(now - RETENTION_MS)
         }
         return { accepted, invalid: batch.invalid, more: through < source.high }
       })

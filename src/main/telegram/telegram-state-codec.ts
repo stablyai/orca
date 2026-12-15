@@ -1,6 +1,13 @@
 // Serialization/validation helpers for ~/.orca/telegram/state.json.
 export const TELEGRAM_SEEN_MESSAGE_TTL_MS = 7 * 24 * 60 * 60 * 1000
 export const MAX_SEEN_MESSAGES_PER_BOT = 5_000
+export const MAX_SENT_ANSWERS_PER_BOT = 500
+
+export type TelegramSentAnswerProgress = {
+  chunksSent: number
+  posted: boolean
+  updatedAt: number
+}
 
 export type TelegramSeenPerson = {
   userId: string
@@ -26,6 +33,7 @@ export type TelegramBotRuntimeState = {
   seenPeople: Record<string, TelegramSeenPerson>
   seenMessages: Record<string, number>
   knownGroupChatIds: number[]
+  sentAnswers: Record<string, TelegramSentAnswerProgress>
 }
 
 export type PersistedTelegramState = {
@@ -39,7 +47,8 @@ export function emptyTelegramBotState(): TelegramBotRuntimeState {
     threads: {},
     seenPeople: {},
     seenMessages: {},
-    knownGroupChatIds: []
+    knownGroupChatIds: [],
+    sentAnswers: {}
   }
 }
 
@@ -79,7 +88,8 @@ export function parsePersistedTelegramState(raw: string): ParsedTelegramStateRes
       seenMessages: parseSeenMessages(entry.seenMessages),
       knownGroupChatIds: Array.isArray(entry.knownGroupChatIds)
         ? entry.knownGroupChatIds.filter((v): v is number => typeof v === 'number')
-        : []
+        : [],
+      sentAnswers: parseSentAnswers(entry.sentAnswers)
     }
   }
   return { ok: true, state: { version: 1, bots } }
@@ -97,6 +107,39 @@ export function pruneSeenMessages(map: Record<string, number>, now: number): voi
   }
   for (const [key, ts] of kept) {
     map[key] = ts
+  }
+}
+
+export function pruneSentAnswers(
+  map: Record<string, TelegramSentAnswerProgress>,
+  now: number
+): void {
+  const cutoff = now - TELEGRAM_SEEN_MESSAGE_TTL_MS
+  const entries = Object.entries(map).filter(([, entry]) => entry.updatedAt >= cutoff)
+  const kept =
+    entries.length > MAX_SENT_ANSWERS_PER_BOT
+      ? entries.sort((a, b) => b[1].updatedAt - a[1].updatedAt).slice(0, MAX_SENT_ANSWERS_PER_BOT)
+      : entries
+  for (const key of Object.keys(map)) {
+    delete map[key]
+  }
+  for (const [key, entry] of kept) {
+    map[key] = entry
+  }
+}
+
+export function recordSentAnswerProgress(
+  map: Record<string, TelegramSentAnswerProgress>,
+  answerKey: string,
+  progress: { chunksSent: number; posted: boolean },
+  now: number
+): void {
+  pruneSentAnswers(map, now)
+  const prev = map[answerKey]
+  map[answerKey] = {
+    chunksSent: Math.max(prev?.chunksSent ?? 0, progress.chunksSent),
+    posted: Boolean(prev?.posted || progress.posted),
+    updatedAt: now
   }
 }
 
@@ -156,6 +199,24 @@ function parseSeenMessages(raw: unknown): Record<string, number> {
   for (const [k, v] of Object.entries(raw)) {
     if (typeof v === 'number') {
       out[k] = v
+    }
+  }
+  return out
+}
+
+function parseSentAnswers(raw: unknown): Record<string, TelegramSentAnswerProgress> {
+  if (!isObjectRecord(raw)) {
+    return {}
+  }
+  const out: Record<string, TelegramSentAnswerProgress> = {}
+  for (const [k, v] of Object.entries(raw)) {
+    if (
+      isObjectRecord(v) &&
+      typeof v.chunksSent === 'number' &&
+      typeof v.posted === 'boolean' &&
+      typeof v.updatedAt === 'number'
+    ) {
+      out[k] = { chunksSent: v.chunksSent, posted: v.posted, updatedAt: v.updatedAt }
     }
   }
   return out

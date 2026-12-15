@@ -20,6 +20,7 @@ import type {
   ConversationKey,
   Delivery
 } from '../../external-conversation-types'
+import { LocalTurnReplyQueue } from '../../local-turn-reply-queue'
 import type { RecordedSeamAnswer, RecordedSeamCancel, RecordedSeamMessage } from './contract'
 import { createStubJournal } from './stub-journal'
 
@@ -57,9 +58,15 @@ export type StubSeamController = {
     turnId: number
   }): void
   clearOwedDeliveries(account: string): void
+  flushLocalTurnReplies(): Promise<void>
+  dispose(): void
 }
 
-export function createStubSeam(source: ConnectorSource, now: () => number): StubSeamController {
+export function createStubSeam(
+  source: ConnectorSource,
+  now: () => number,
+  options?: { onRepliesSaved?: () => void }
+): StubSeamController {
   const abort = new AbortController()
   const listeners = new Set<ConversationWatchListener>()
   const linked = new Map<string, { sessionId: string; worktreeId: string }>()
@@ -75,13 +82,21 @@ export function createStubSeam(source: ConnectorSource, now: () => number): Stub
   const journalCtrl = createStubJournal(now, () => {
     agentReplyOccurred = true
   })
+  const localTurnReplies = new LocalTurnReplyQueue({
+    journal: () => journalCtrl.journal,
+    onSaved: options?.onRepliesSaved
+  })
 
   const emit = (event: ConversationEvent): void => {
     if (event.kind === 'turn-ended' && event.lastAssistantMessage?.trim()) {
       agentReplyOccurred = true
     }
+    const delivered =
+      event.kind === 'turn-ended' && localTurnReplies.enqueue(event)
+        ? { ...event, stateOnly: true as const }
+        : event
     for (const listener of listeners) {
-      listener(event)
+      listener(delivered)
     }
   }
 
@@ -115,6 +130,7 @@ export function createStubSeam(source: ConnectorSource, now: () => number): Stub
     },
     watch: (_host: ExternalConversationHost, listener: ConversationWatchListener) => {
       listeners.add(listener)
+      void localTurnReplies.flush()
       return () => {
         listeners.delete(listener)
       }
@@ -262,6 +278,8 @@ export function createStubSeam(source: ConnectorSource, now: () => number): Stub
         sessionId: linked.get(input.externalId)?.sessionId ?? 'sess_1'
       })
     },
-    clearOwedDeliveries: (account) => journalCtrl.clearOwedDeliveries(account)
+    clearOwedDeliveries: (account) => journalCtrl.clearOwedDeliveries(account),
+    flushLocalTurnReplies: () => localTurnReplies.flush(),
+    dispose: () => localTurnReplies.dispose()
   }
 }

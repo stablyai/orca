@@ -181,4 +181,57 @@ describe('TelegramStateStore & TelegramRecentContext', () => {
     ctx.migrateChat('100001001', -20, -2000)
     expect(ctx.readExcluding('100001001', -2000, 0)).toHaveLength(1)
   })
+
+  it('loads legacy v1 state files without sentAnswers and persists monotonic answer progress with TTL pruning', async () => {
+    const filePath = makeStatePath()
+    // Pre-step-5 v1 state file without sentAnswers field.
+    writeFileSync(
+      filePath,
+      JSON.stringify({
+        version: 1,
+        bots: {
+          '100001001': {
+            updateOffset: 88,
+            threads: {},
+            seenPeople: {},
+            seenMessages: { 'u:1': 1_700_000_000_000 },
+            knownGroupChatIds: [-1001]
+          }
+        }
+      }),
+      'utf8'
+    )
+    const store = new TelegramStateStore(filePath)
+    await store.load()
+    expect(store.getOffset('100001001')).toBe(88)
+    expect(store.getAnswerProgress('100001001', 'dm\0ans-1')).toBeUndefined()
+
+    const t0 = 1_700_000_000_000
+    await store.saveAnswerProgress('100001001', 'dm\0ans-1', { chunksSent: 2, posted: false }, t0)
+    await store.saveAnswerProgress(
+      '100001001',
+      'dm\0ans-1',
+      { chunksSent: 1, posted: true },
+      t0 + 1
+    )
+    await store.flush()
+
+    const reloaded = new TelegramStateStore(filePath)
+    await reloaded.load()
+    expect(reloaded.getAnswerProgress('100001001', 'dm\0ans-1')).toEqual({
+      chunksSent: 2,
+      posted: true,
+      updatedAt: t0 + 1
+    })
+
+    // Expired answer progress is pruned after TTL.
+    await reloaded.saveAnswerProgress(
+      '100001001',
+      'dm\0ans-2',
+      { chunksSent: 1, posted: true },
+      t0 + TELEGRAM_SEEN_MESSAGE_TTL_MS + 10
+    )
+    expect(reloaded.getAnswerProgress('100001001', 'dm\0ans-1')).toBeUndefined()
+    expect(reloaded.getAnswerProgress('100001001', 'dm\0ans-2')?.posted).toBe(true)
+  })
 })

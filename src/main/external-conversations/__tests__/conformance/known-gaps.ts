@@ -67,7 +67,7 @@ export const KNOWN_GAPS: readonly KnownGap[] = [
     summary: 'Feishu does not detect or report health conflict when another client takes events.'
   },
 
-  // Telegram (12 known gaps)
+  // Telegram (11 known gaps)
   {
     adapter: 'telegram',
     scenario: 'admission.teammate-context',
@@ -99,13 +99,6 @@ export const KNOWN_GAPS: readonly KnownGap[] = [
     scenario: 'prompts.survives-restart',
     issue: 'item 1235 (step 9, matrix row 11)',
     summary: 'Telegram keeps open prompt cards only in memory and ignores restart snapshots.'
-  },
-  {
-    adapter: 'telegram',
-    scenario: 'delivery.answer-posts-once-across-crash',
-    issue: 'item 1235 (step 5, matrix row 31)',
-    summary:
-      'Telegram send progress is in-memory only, so a crash between send and journal ack posts the answer twice.'
   },
   {
     adapter: 'telegram',
@@ -171,13 +164,6 @@ export const KNOWN_GAPS: readonly KnownGap[] = [
     issue: 'item 1235 (step 9, matrix row 11)',
     summary:
       'iMessage keeps the active typed-code prompt only in memory and loses it across restart.'
-  },
-  {
-    adapter: 'imessage',
-    scenario: 'delivery.worker-report-survives-stop',
-    issue: 'item 1235 (step 5, matrix row 31)',
-    summary:
-      'iMessage clears in-memory pending reports on stop, dropping a report whose outbox write transiently failed.'
   },
   {
     adapter: 'imessage',
