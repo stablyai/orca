@@ -70,3 +70,19 @@ it('strips the compatibility layer Windows applied to Orca.exe before spawning a
 
   expect(env.__COMPAT_LAYER).toBeUndefined()
 })
+
+it('advertises an xterm.js terminal brand only for Grok panes (#10613)', () => {
+  const daemonEnv = (opts: Partial<PtySubprocessOptions>): Record<string, string> =>
+    createDaemonPtyEnvironment({ sessionId: 'pane', cols: 80, rows: 24, ...opts })
+
+  for (const opts of [{ launchAgent: 'grok' as const }, { command: 'grok --model fast' }]) {
+    const env = daemonEnv(opts)
+    expect(env.TERM_PROGRAM).toBe('vscode')
+    expect(env.ORCA_TERM_PROGRAM).toBe('Orca')
+  }
+  for (const opts of [{ launchAgent: 'claude' as const }, { command: 'claude --resume abc' }, {}]) {
+    const env = daemonEnv(opts)
+    expect(env.TERM_PROGRAM).toBe('Orca')
+    expect(env.ORCA_TERM_PROGRAM).toBe('Orca')
+  }
+})
