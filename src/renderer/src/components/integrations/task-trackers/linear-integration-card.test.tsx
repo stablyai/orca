@@ -285,4 +285,12 @@ it('shows the Host menu in Getting started only when a server is saved and omits
     </TooltipProvider>
   )
   expect(screen.queryByRole('combobox', { name: 'Host' })).toBeNull()
+
+  act(() => useAppStore.setState({ runtimeEnvironments: [] }))
+  rerender(
+    <TooltipProvider>
+      <ConnectIntegrationsList />
+    </TooltipProvider>
+  )
+  expect(screen.queryByRole('combobox', { name: 'Host' })).toBeNull()
 })
