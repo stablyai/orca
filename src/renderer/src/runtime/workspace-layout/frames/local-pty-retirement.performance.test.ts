@@ -186,6 +186,119 @@ it('targets one retired tab and leaves adopted bindings untouched', () => {
   }
 })
 
+function terminalRow(
+  id: string,
+  worktreeId: string,
+  sortOrder: number,
+  ptyId: string
+): TerminalTab {
+  return {
+    id,
+    worktreeId,
+    title: id,
+    createdAt: 1,
+    sortOrder,
+    color: null,
+    customTitle: null,
+    ptyId
+  }
+}
+
+it.each([20, 200])(
+  'leaves %i unrelated workspaces unread for a displaced already-absent PTY',
+  (workspaceCount) => {
+    const { flush, tabs } = seed(20, 2)
+    const { retired } = flush({ bindings: { set: [replacement] } })
+    const rows = tabs.map(({ id }, i) => terminalRow(id, 'hot', i, 'new')).toReversed()
+    let bucketReads = 0
+    let rowReads = 0
+    const buckets: Record<string, TerminalTab[]> = { hot: rows }
+    for (let i = 0; i < workspaceCount; i++) {
+      const key = `unrelated-${i}`
+      const row = {
+        ...terminalRow(key, key, 0, key),
+        get id() {
+          rowReads++
+          return key
+        }
+      }
+      const bucket = [row]
+      Object.defineProperty(buckets, key, {
+        enumerable: true,
+        get() {
+          bucketReads++
+          return bucket
+        }
+      })
+    }
+    const ids = ['new']
+    const ptyIdsByTabId = { 'tab-0': ids }
+    const state = { tabsByWorktree: buckets, ptyIdsByTabId, terminalLayoutsByTabId: {} }
+    const patch = frameRetiredLocalRowBindingsPatch(state, retired!)
+    expect(patch).toEqual({})
+    const applied = { ...state, ...patch }
+    expect(applied.tabsByWorktree).toBe(buckets)
+    expect(applied.tabsByWorktree.hot).toBe(rows)
+    expect(applied.ptyIdsByTabId).toBe(ptyIdsByTabId)
+    expect(applied.ptyIdsByTabId['tab-0']).toBe(ids)
+    expect({ bucketReads, rowReads }).toEqual({ bucketReads: 0, rowReads: 0 })
+  }
+)
+
+it.each([20, 200])('bounds row reads for %i displaced coalesced candidates', (width) => {
+  const { flush, tabs } = seed(width, 2)
+  const { retired } = flush({
+    bindings: {
+      set: tabs.map(({ id }) => ({ leafId: `${id}-0`, ptyId: `new-${id}`, ptyGeneration: 2 }))
+    }
+  })
+  const oldId = (i: number) => `old-${i}-0`
+  const rows = tabs
+    .map(({ id }, i) => terminalRow(id, 'hot', i, i % 2 === 0 ? oldId(i) : `new-${id}`))
+    .toReversed()
+  let rowReads = 0
+  const countedRows = new Proxy(rows, {
+    get(target, key, receiver) {
+      if (typeof key === 'string' && /^\d+$/.test(key)) {
+        rowReads++
+      }
+      return Reflect.get(target, key, receiver)
+    }
+  })
+  const ptyIdsByTabId = Object.fromEntries(tabs.map(({ id }, i) => [id, [oldId(i), `new-${id}`]]))
+  const terminalLayoutsByTabId = Object.fromEntries(
+    tabs.flatMap(({ id }, i) =>
+      i % 2 === 0
+        ? [
+            [
+              id,
+              {
+                root: null,
+                activeLeafId: null,
+                expandedLeafId: null,
+                ptyIdsByLeafId: { [`${id}-1`]: oldId(i) }
+              }
+            ]
+          ]
+        : []
+    )
+  )
+  const patch = frameRetiredLocalRowBindingsPatch(
+    { tabsByWorktree: { hot: countedRows }, ptyIdsByTabId, terminalLayoutsByTabId },
+    retired!
+  )
+  expect(patch.tabsByWorktree).toBeUndefined()
+  for (const [i, { id }] of tabs.entries()) {
+    if (i % 2 === 0) {
+      expect(patch.ptyIdsByTabId?.[id]).toBe(ptyIdsByTabId[id])
+    } else {
+      expect(patch.ptyIdsByTabId?.[id]).toEqual([`new-${id}`])
+    }
+  }
+  // One bucket pass and two reads per eligible candidate. Still-bound candidates skip row lookup.
+  expect(rowReads).toBeLessThanOrEqual(width + 2 * (width / 2))
+})
+
 it('drops closed held tabs and defers the surviving tab until release without another frame', () => {
   for (const width of [20, 200]) {
     const { tracker, layout, tabs, cache, holds } = seed(width * 2, 1)

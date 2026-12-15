@@ -1,11 +1,5 @@
 // Full builds read window view/facts through save/Loader; workspace builds use store records. Both run restore builders only for named workspaces, merging records via workspace-layout-frame-store-patch.
 
-import {
-  recordDraft,
-  tabBucketDraft,
-  type RecordDraft
-} from '@/store/record-transitions/keyed-record-transitions'
-import { getTerminalTab } from '@/store/terminals/ownership/terminal-tab-owner-index'
 import { createDraftOverlay } from '@/store/status-transaction/draft-overlay'
 import { withoutOtherDesktopsOwnTabs } from './other-desktop-browser-tabs'
 import { readBrowserClientHostId } from '../../browser/client-hosting/browser-client-host-identity'
@@ -22,6 +16,7 @@ import {
 } from '@/store/workspace-layout/frames/workspace-layout-frame-store-patch'
 import { droppedTerminalTabRecordsPatch } from '@/store/workspace-layout/frames/frame-dropped-terminal-tab-records'
 import { terminalLayoutsWithFrameBindings } from './workspace-layout-frame-bindings'
+import { frameRetiredLocalRowBindingsPatch } from './frame-retired-local-row-bindings'
 import type { FrameTitleChanges } from './frame-title-changes'
 import type { WorkspaceLayoutChangeFrame } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import {
@@ -48,6 +43,8 @@ import { loadWorkspaceLayoutWithoutReport } from '../../../../../shared/workspac
 import { nameBasedLoadContext } from '../../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import { withPendingTabFacts } from '../intents/layout-owner-pending-tab-facts'
 import { heldWithLocalEmptyGroups } from '../server/empty-group-holders'
+
+export { frameRetiredLocalRowBindingsPatch }
 
 /** What the window's own commands hold as drawn; see buildLayoutFrameStorePatch. */
 export type LayoutFrameBuildHolds = {
@@ -236,55 +233,6 @@ export function layoutFrameFlushPatch(
     }
   }
   return patch
-}
-
-/** Only main's proven predecessors can leave the local list. A sibling may still own one. */
-export function frameRetiredLocalRowBindingsPatch(
-  state: Pick<AppState, 'tabsByWorktree' | 'ptyIdsByTabId' | 'terminalLayoutsByTabId'>,
-  retired: LocalRetirements,
-  include: (key: string) => boolean = () => true
-): LayoutFrameBuildPatch {
-  let tabs: RecordDraft<TerminalTab[]> | undefined
-  let lists: RecordDraft<string[]> | undefined
-  for (const [key, candidates] of retired) {
-    const rows = include(key) ? state.tabsByWorktree[key] : undefined
-    if (!rows) {
-      continue
-    }
-    let nextRows: TerminalTab[] | undefined
-    for (const [tabId, { rowIndex, ids }] of candidates) {
-      // Optimistic placement can differ from main's terminal order.
-      const row =
-        rows[rowIndex]?.id === tabId ? rows[rowIndex] : getTerminalTab(state.tabsByWorktree, tabId)
-      const current = state.ptyIdsByTabId[tabId]
-      if (!row || (!ids.includes(row.ptyId ?? '') && !current?.some((id) => ids.includes(id)))) {
-        continue
-      }
-      const index = rows[rowIndex] === row ? rowIndex : rows.indexOf(row)
-      if (index < 0) {
-        continue
-      }
-      const bound = Object.values(state.terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId ?? {})
-      const obsolete = (id: string) => ids.includes(id) && !bound.includes(id)
-      const remaining = current?.some(obsolete) ? current.filter((id) => !obsolete(id)) : current
-      if (remaining && remaining !== current) {
-        lists ??= recordDraft(state.ptyIdsByTabId)
-        lists.set(tabId, remaining)
-      }
-      if (row.ptyId && obsolete(row.ptyId)) {
-        nextRows ??= rows.slice()
-        nextRows[index] = { ...row, ptyId: remaining?.at(-1) ?? null }
-      }
-    }
-    if (nextRows) {
-      tabs ??= tabBucketDraft(state.tabsByWorktree)
-      tabs.set(key, nextRows)
-    }
-  }
-  return {
-    ...(tabs ? { tabsByWorktree: tabs.finish() } : {}),
-    ...(lists ? { ptyIdsByTabId: lists.finish() } : {})
-  }
 }
 
 export function createLocalPaneRetirementTracker() {
