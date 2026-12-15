@@ -26,7 +26,6 @@ import {
   collectManualSwitchPanes,
   emptyManualSwitchResult,
   executeManualSwitchMove,
-  recoverAlreadyLimitedManualSessions,
   resolveLivePendingPanes,
   zeroManualSwitchCounts,
   type DeferredManualSwitchChat,
@@ -76,27 +75,6 @@ export class ManualAccountSwitchHandler {
     this.pendingByProvider.forEach(
       (p, k) => p.initiatorId === initiatorId && this.pendingByProvider.delete(k)
     )
-  deferLimitedPane(input: {
-    provider: AutomaticAccountSwitchProvider
-    terminal: AutomaticSwitchTerminalAdapter
-    pane: AutomaticSwitchTerminalPane
-    targetAccount: string | null
-  }): void {
-    const generation = this.genByProvider.get(input.provider)
-    if (generation && input.pane.session) {
-      this.deferredPanes.defer({
-        provider: input.provider,
-        paneKey: input.pane.paneKey,
-        ptyId: input.pane.pty.ptyId,
-        incarnationId: input.pane.pty.incarnationId ?? null,
-        sessionId: input.pane.session.id,
-        targetAccount: input.targetAccount,
-        generation,
-        continueAfterLimit: true,
-        terminal: input.terminal
-      })
-    }
-  }
 
   async onChatSettled(sessionId: string): Promise<void> {
     const e = this.deferredChats.get(sessionId)
@@ -138,7 +116,7 @@ export class ManualAccountSwitchHandler {
     if (!ok()) {
       return noop()
     }
-    const { limitedPanes, actionablePanes, blockedReasons } = await collectManualSwitchPanes(
+    const { actionablePanes, blockedReasons } = await collectManualSwitchPanes(
       provider,
       targetAccountId,
       terminal,
@@ -147,33 +125,24 @@ export class ManualAccountSwitchHandler {
     if (!ok()) {
       return noop()
     }
-    const limitedMoved = await recoverAlreadyLimitedManualSessions({
-      provider,
-      targetAccountId,
-      chats,
-      limitedPanes,
-      terminal,
-      keepGuard: this.keepGuard,
-      recoverChat: this.deps.recoverAlreadyLimitedChat,
-      recoverPane: this.deps.recoverAlreadyLimitedPane
-    })
-    if (!ok()) {
-      return noop()
-    }
     input.beforeDismissLimitFloor?.()
-    const normalChats = chats.filter((c) => !c.isAlreadyLimited)
     const counts: ManualAccountSwitchCounts = {
-      chats: normalChats.length,
+      chats: chats.length,
       terminals: actionablePanes.length,
       workers:
-        normalChats.filter((c) => c.isWorker).length +
-        actionablePanes.filter((p) => p.isWorker).length
+        chats.filter((c) => c.isWorker).length + actionablePanes.filter((p) => p.isWorker).length,
+      limitStopped:
+        chats.filter((c) => c.isAlreadyLimited).length +
+        actionablePanes.filter((p) => p.isAlreadyLimited).length,
+      busy:
+        chats.filter((c) => c.isBusy === true).length +
+        actionablePanes.filter((p) => p.isBusy).length
     }
     const total = counts.chats + counts.terminals
     const blocked = groupManualAccountSwitchBlocked(blockedReasons)
-    const base = { provider, generation, targetAccountId, targetLabel, counts, limitedMoved }
+    const base = { provider, generation, targetAccountId, targetLabel, counts }
     const keepChats = () =>
-      normalChats.forEach((c) => this.keepGuard.keep(c.sessionId, c.fence, provider))
+      chats.forEach((c) => this.keepGuard.keep(c.sessionId, c.fence, provider))
     if (mode === 'cli' || total === 0) {
       if (mode === 'cli') {
         keepChats()
@@ -182,20 +151,27 @@ export class ManualAccountSwitchHandler {
         ...base,
         decision: mode === 'cli' && total > 0 ? 'keep' : 'none',
         blocked,
+        limitedMoved: 0,
         keptCount: (mode === 'cli' ? total : 0) + blockedReasons.length
       }
     }
     const pref = resolveAccountSwitchRunningSessions(this.deps.readRawSettings())
     if (pref === 'keep' || (pref === 'ask' && mode !== 'interactive')) {
       keepChats()
-      return { ...base, decision: 'keep', blocked, keptCount: total + blockedReasons.length }
+      return {
+        ...base,
+        decision: 'keep',
+        blocked,
+        limitedMoved: 0,
+        keptCount: total + blockedReasons.length
+      }
     }
     if (pref === 'move') {
       const exec = await this.runMove(
         provider,
         generation,
         targetAccountId,
-        normalChats,
+        chats,
         actionablePanes,
         terminal
       )
@@ -203,6 +179,7 @@ export class ManualAccountSwitchHandler {
         ...base,
         decision: 'move',
         blocked: groupManualAccountSwitchBlocked([...blockedReasons, ...exec.lateBlocked]),
+        limitedMoved: exec.limitedMoved,
         keptCount: blockedReasons.length + exec.lateBlocked.length
       }
     }
@@ -213,19 +190,21 @@ export class ManualAccountSwitchHandler {
       generation,
       initiatorId,
       targetAccountId,
-      chats: normalChats.map(({ sessionId, fence, isWorker }) => ({ sessionId, fence, isWorker })),
-      panes: actionablePanes.map(({ pane, isWorker }) => ({
+      chats,
+      panes: actionablePanes.map(({ pane, isWorker, isAlreadyLimited }) => ({
         paneKey: pane.paneKey,
         ptyId: pane.pty.ptyId,
         incarnationId: pane.pty.incarnationId ?? null,
         sessionId: pane.session!.id,
-        isWorker
+        isWorker,
+        isAlreadyLimited
       }))
     })
     return {
       ...base,
       decision: 'ask',
       blocked,
+      limitedMoved: 0,
       keptCount: total + blockedReasons.length,
       askId: generation
     }
@@ -284,8 +263,12 @@ export class ManualAccountSwitchHandler {
     provider: AutomaticAccountSwitchProvider,
     generation: string,
     targetAccountId: string | null,
-    chats: PendingManualSwitchAsk['chats'],
-    panes: readonly { pane: AutomaticSwitchTerminalPane; isWorker: boolean }[],
+    chats: readonly LiveManualSwitchChat[],
+    panes: readonly {
+      pane: AutomaticSwitchTerminalPane
+      isWorker: boolean
+      isAlreadyLimited: boolean
+    }[],
     terminal: AutomaticSwitchTerminalAdapter | undefined
   ) {
     return executeManualSwitchMove({

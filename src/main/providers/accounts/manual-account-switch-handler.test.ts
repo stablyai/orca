@@ -167,7 +167,13 @@ it('enforces initiator authority, once-only answer, save-failure fallback, A->B-
     initiatorId: 'client-1'
   })
   expect(ask.decision).toBe('ask')
-  expect(ask.counts).toEqual({ chats: 1, terminals: 1, workers: 1 })
+  expect(ask.counts).toEqual({
+    chats: 1,
+    terminals: 1,
+    workers: 1,
+    limitStopped: 0,
+    busy: 0
+  })
   expect(ask.blocked).toHaveLength(1)
   expect(ask.blocked[0]?.reason).toBe('unverified_conversation')
   expect(keepGuard.isKept('chat-1', 7)).toBe(true)
@@ -213,8 +219,10 @@ it('enforces initiator authority, once-only answer, save-failure fallback, A->B-
   ).toMatchObject({ accepted: false, stale: true })
 })
 
-it('recovers already-limited sessions immediately under every mode, keeps CLI sessions, and formats CLI output', async () => {
-  const order: string[] = []
+it('applies Ask, Move, Keep, and CLI uniformly to both running and limit-stopped sessions', async () => {
+  let pref: 'ask' | 'move' | 'keep' = 'keep'
+  const recoveredChats: string[] = []
+  const restartedPanes: { ptyId: string; followupPrompt?: string }[] = []
   const limitedChat: LiveManualSwitchChat = {
     sessionId: 'chat-lim',
     fence: 2,
@@ -225,42 +233,119 @@ it('recovers already-limited sessions immediately under every mode, keeps CLI se
     sessionId: 'chat-live',
     fence: 3,
     isWorker: false,
-    isAlreadyLimited: false
+    isAlreadyLimited: false,
+    isBusy: true
   }
+  const limitedPane = makePane('pty-lim', 't1:lim', 'sess-lim')
+  const terminal: AutomaticSwitchTerminalAdapter = {
+    agents: ['claude'],
+    resumes: true,
+    hostAccount: () => 'acct-b',
+    panes: async () => [limitedPane],
+    paneForKey: (k) => (k === 't1:lim' ? limitedPane : null),
+    paneAccount: () => 'acct-a'
+  }
+  const keepGuard = new KeptAccountChildGuard()
   const handler = new ManualAccountSwitchHandler({
-    readRawSettings: () => ({ accountSwitchRunningSessions: 'move' }),
+    readRawSettings: () => ({ accountSwitchRunningSessions: pref }),
     savePreference: vi.fn(),
-    terminalAdapter: () => undefined,
+    terminalAdapter: () => terminal,
     currentHostAccount: () => 'acct-b',
-    keepGuard: new KeptAccountChildGuard(),
+    keepGuard,
     paneMoveDeps: {
+      continuesAfterUsageLimit: () => true,
       phaseOf: () => 'done',
       restartRefusalBeforeStop: () => null,
-      restartAgentPaneInPlace: async () => ({ ok: false, reason: 'busy' })
+      restartAgentPaneInPlace: async (ptyId, session) => {
+        restartedPanes.push({ ptyId, followupPrompt: session.followupPrompt })
+        return { ok: true, ptyId: `${ptyId}-next` }
+      }
     },
+    isLimitedPane: (k) => k === 't1:lim',
     listLiveOffAccountChats: async () => [limitedChat, normalChat],
     releaseChatOffAccount: async () => 'released',
     isChatFenceLive: () => true,
     recoverAlreadyLimitedChat: async (id) => {
-      order.push(`recover:${id}`)
+      recoveredChats.push(id)
       return true
     }
   })
 
-  // CLI mode keeps non-limited sessions even when host preference is 'move', and recovers limited before floor dismissal.
+  // Keep and CLI leave limit-stopped sessions in place alongside running ones.
+  const keepResult = await handler.handleCommittedSelection({
+    provider: 'claude',
+    previousAccountId: 'acct-a',
+    targetAccountId: 'acct-b',
+    targetLabel: 'b@example.test',
+    mode: 'interactive',
+    initiatorId: 'ui-1'
+  })
+  expect(keepResult).toMatchObject({
+    decision: 'keep',
+    counts: { chats: 2, terminals: 1, workers: 0, limitStopped: 2, busy: 1 },
+    limitedMoved: 0,
+    keptCount: 3
+  })
+  expect(keepGuard.isKept('chat-lim', 2)).toBe(true)
+  expect(recoveredChats).toEqual([])
+  expect(restartedPanes).toEqual([])
+
+  pref = 'move'
   const cliResult = await handler.handleCommittedSelection({
     provider: 'claude',
     previousAccountId: 'acct-a',
     targetAccountId: 'acct-b',
     targetLabel: 'b@example.test',
     mode: 'cli',
-    initiatorId: 'cli-1',
-    beforeDismissLimitFloor: () => order.push('dismiss-floor')
+    initiatorId: 'cli-1'
   })
-  expect(order).toEqual(['recover:chat-lim', 'dismiss-floor'])
-  expect(cliResult.decision).toBe('keep')
-  expect(cliResult.limitedMoved).toBe(1)
-  expect(cliResult.keptCount).toBe(1)
+  expect(cliResult).toMatchObject({ decision: 'keep', limitedMoved: 0, keptCount: 3 })
+  expect(recoveredChats).toEqual([])
+  expect(restartedPanes).toEqual([])
+
+  // Ask includes limit-stopped sessions in the counts and moves + continues them only if answered Move.
+  pref = 'ask'
+  const askResult = await handler.handleCommittedSelection({
+    provider: 'claude',
+    previousAccountId: 'acct-a',
+    targetAccountId: 'acct-b',
+    targetLabel: 'b@example.test',
+    mode: 'interactive',
+    initiatorId: 'ui-1'
+  })
+  expect(askResult).toMatchObject({
+    decision: 'ask',
+    counts: { chats: 2, terminals: 1, workers: 0, limitStopped: 2, busy: 1 },
+    limitedMoved: 0,
+    keptCount: 3
+  })
+  expect(recoveredChats).toEqual([])
+  expect(restartedPanes).toEqual([])
+
+  const movedAns = await handler.answerRunningSessions(
+    { askId: askResult.askId!, action: 'move' },
+    'ui-1'
+  )
+  expect(movedAns).toMatchObject({ accepted: true, moved: { chats: 2, terminals: 1, workers: 0 } })
+  expect(recoveredChats).toEqual(['chat-lim'])
+  expect(restartedPanes).toHaveLength(1)
+  expect(restartedPanes[0]?.followupPrompt).toBeTruthy()
+
+  // Move moves and continues limit-stopped sessions immediately.
+  recoveredChats.length = 0
+  restartedPanes.length = 0
+  pref = 'move'
+  const moveResult = await handler.handleCommittedSelection({
+    provider: 'claude',
+    previousAccountId: 'acct-a',
+    targetAccountId: 'acct-b',
+    targetLabel: 'b@example.test',
+    mode: 'interactive',
+    initiatorId: 'ui-1'
+  })
+  expect(moveResult).toMatchObject({ decision: 'move', limitedMoved: 2, keptCount: 0 })
+  expect(recoveredChats).toEqual(['chat-lim'])
+  expect(restartedPanes[0]?.followupPrompt).toBeTruthy()
 
   // Devin is explicitly excluded.
   const devinResult = await handler.handleCommittedSelection({
