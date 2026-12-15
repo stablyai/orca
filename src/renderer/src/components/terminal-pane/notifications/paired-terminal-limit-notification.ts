@@ -18,7 +18,6 @@ export type PairedLimitDeliver = {
   reasonText?: string
   mobileDeliveredByHost?: true
 }
-
 export function queryPairedTerminalLimit(
   environmentId: string | null | undefined,
   event: TerminalNotificationEvent,
@@ -60,7 +59,8 @@ export function queryPairedTerminalLimit(
         workspaceId: worktreeId,
         surfaceKey: paneKey
       })
-    if (viewed || (s.acknowledgedAgentsByPaneKey?.[paneKey] ?? 0) >= (sAt ?? 0)) {
+    const ackAt = s.acknowledgedAgentsByPaneKey?.[paneKey]
+    if (viewed || (ackAt !== undefined && ackAt >= (sAt ?? eAt ?? 0))) {
       return event.onDispatchResult?.({ delivered: false, reason: 'already-read' })
     }
     attention.applyAgentAttention(decision, {
