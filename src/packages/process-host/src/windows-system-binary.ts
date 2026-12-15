@@ -3,6 +3,8 @@ import { win32 as pathWin32 } from 'node:path'
 
 const WINDOWS_DRIVE_PREFIX = /^[a-z]:[\\/]/i
 
+let warnedInvalidComSpec = false
+
 function readCaseInsensitiveEnv(
   env: NodeJS.ProcessEnv | undefined,
   lowerKey: string
@@ -49,7 +51,14 @@ export function windowsComSpec(
   if (candidate && WINDOWS_DRIVE_PREFIX.test(candidate)) {
     return candidate
   }
-  return pathWin32.join(windowsSystemRoot(env, fallbackEnv), 'System32', 'cmd.exe')
+  const fallback = pathWin32.join(windowsSystemRoot(env, fallbackEnv), 'System32', 'cmd.exe')
+  if (candidate && !warnedInvalidComSpec) {
+    warnedInvalidComSpec = true
+    console.warn(
+      `[process-host] ComSpec "${candidate}" is not drive-rooted; falling back to ${fallback}`
+    )
+  }
+  return fallback
 }
 
 export function windowsPowerShellPath(env: NodeJS.ProcessEnv = process.env): string {
