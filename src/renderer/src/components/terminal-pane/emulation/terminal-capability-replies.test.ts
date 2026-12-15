@@ -64,6 +64,27 @@ describe('installTerminalCapabilityReplyHandlers', () => {
     expect(parsedReplies).toEqual(['\x1b[4;384;640t'])
     expect(scannedReplies).toEqual(parsedReplies)
   })
+
+  it('answers DECRQM for mode 2031 as recognized SET or RESET (#66860)', async () => {
+    const terminal = createPixelTerminal()
+    const replies: string[] = []
+    let subscribed = false
+    installTerminalCapabilityReplyHandlers({
+      terminal,
+      parser: terminal.parser,
+      sendInput: (reply) => void replies.push(reply),
+      isReplaying: () => false,
+      isMode2031Subscribed: () => subscribed
+    })
+
+    await writeToTerminal(terminal, '\x1b[?2031$p')
+    expect(replies).toEqual(['\x1b[?2031;2$y'])
+
+    replies.length = 0
+    subscribed = true
+    await writeToTerminal(terminal, '\x1b[?2031$p')
+    expect(replies).toEqual(['\x1b[?2031;1$y'])
+  })
 })
 
 describe('rescalePixelMouseReport', () => {

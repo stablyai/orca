@@ -38,6 +38,8 @@ type TerminalCapabilityRepliesDeps = {
   skipOscColorQueryReplies?: () => boolean
   /** False while the pane's execution host cannot read OSC 7501 (see PROGRAM_STATUS_RUNTIME_CAPABILITY). */
   answerProgramStatusQueries?: () => boolean
+  /** True while this pane has an active mode-2031 subscription (DECSET 2031). */
+  isMode2031Subscribed?: () => boolean
 }
 
 // Adds Sixel to a DA1 response so DA1-detecting image tools emit Sixel; idempotent.
@@ -262,6 +264,21 @@ export function installTerminalCapabilityReplyHandlers(
         }
         if (!deps.isReplaying()) {
           deps.sendInput(terminalThemeColorSchemeReport(deps.terminal.options.theme))
+        }
+        return true
+      })
+    ),
+    // xterm's DECRQM never reports mode 2031 (and colorSchemeQuery:false would skip it anyway); claim it (#66860).
+    deps.parser.registerCsiHandler(
+      { prefix: '?', intermediates: '$', final: 'p' },
+      guardParserHandler('csi-decrqm-2031', (params) => {
+        if (params[0] !== 2031) {
+          return false
+        }
+        if (!deps.isReplaying()) {
+          // 1=SET, 2=RESET — both mean recognized so Codex/Contour can subscribe.
+          const value = deps.isMode2031Subscribed?.() === true ? 1 : 2
+          deps.sendInput(`\x1b[?2031;${value}$y`)
         }
         return true
       })
