@@ -255,34 +255,37 @@ function AgentSwitchDetails({ agent }: { agent: BotAgent }) {
     'bots.agentSwitch.homeChatContinues',
     'Home Chat continues on {agent}'
   ).split(AGENT_SLOT)
-  const group = (title: string, items: ReactNode[]) => (
-    <View>
-      <Text style={styles.label}>{title}</Text>
-      {items.map((item, index) => (
-        <View key={index} style={styles.item}>
-          <View style={styles.dot} />
-          <Text style={styles.itemText}>{item}</Text>
-        </View>
-      ))}
+  const bullet = (content: ReactNode) => (
+    <View style={styles.item}>
+      <View style={styles.dot} />
+      <Text style={styles.itemText}>{content}</Text>
     </View>
   )
   return (
     <View style={styles.groups}>
-      {group(t('bots.agentSwitch.changes', 'Changes'), [
-        <>
-          {before}
-          <View style={styles.mark}>
-            <MobileAgentIcon agentId={agent} size={14} />
-          </View>
-          {label}
-          {after}
-        </>,
-        t('bots.agentSwitch.newChats', 'New chats and automations use {{agent}}', { agent: label })
-      ])}
-      {group(t('bots.agentSwitch.staysSame', 'Stays the same'), [
-        t('bots.agentSwitch.kept', 'Home Chat history, memory, skills and tools'),
-        t('bots.agentSwitch.others', 'Other chats keep their agent')
-      ])}
+      <View>
+        <Text style={styles.label}>{t('bots.agentSwitch.changes', 'Changes')}</Text>
+        {bullet(
+          <>
+            {before}
+            <View style={styles.mark}>
+              <MobileAgentIcon agentId={agent} size={14} />
+            </View>
+            {label}
+            {after}
+          </>
+        )}
+        {bullet(
+          t('bots.agentSwitch.newChats', 'New chats and automations use {{agent}}', {
+            agent: label
+          })
+        )}
+      </View>
+      <View>
+        <Text style={styles.label}>{t('bots.agentSwitch.staysSame', 'Stays the same')}</Text>
+        {bullet(t('bots.agentSwitch.kept', 'Home Chat history, memory, skills and tools'))}
+        {bullet(t('bots.agentSwitch.others', 'Other chats keep their agent'))}
+      </View>
     </View>
   )
 }
