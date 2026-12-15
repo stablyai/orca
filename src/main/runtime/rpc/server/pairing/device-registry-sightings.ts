@@ -180,55 +180,41 @@ export class DeviceRegistrySightings extends DeviceRegistryStore {
     const batchWriteGeneration = this.writeGeneration
     const batchDirtyGeneration = this.dirtyGeneration
     const batchRetryEpoch = this.retryEpoch
+    const settleFlush = (outcome: 'published' | 'stale' | 'failed'): void => {
+      if (this.inFlightLastSeenFlush === pending) {
+        this.inFlightLastSeenFlush = null
+      }
+      const urgent = this.queuedUrgentFlush
+      this.queuedUrgentFlush = false
+      const dirty = this.dirtyGeneration > this.persistedGeneration
+      const hasNewWork = this.dirtyGeneration > batchDirtyGeneration
+      if (dirty && (hasNewWork || outcome === 'stale')) {
+        const delay =
+          urgent || outcome === 'stale'
+            ? LAST_SEEN_FLUSH_DELAY_MS
+            : this.recomputeQueuedTimestampOnlyDelayMs(Date.now())
+        this.queuedTimestampOnlyDeviceIds.clear()
+        this.scheduleLastSeenFlush(delay, urgent)
+        return
+      }
+      this.queuedTimestampOnlyDeviceIds.clear()
+      if (this.deferredRetryPending && (outcome === 'stale' || outcome === 'failed')) {
+        this.scheduleLastSeenFlush(
+          outcome === 'stale' ? LAST_SEEN_FLUSH_DELAY_MS : FIRST_SIGHTING_RETRY_MS,
+          true
+        )
+      }
+    }
     const pending = this.saveDeferredAsync(
       snapshotDevices,
       batchWriteGeneration,
       batchDirtyGeneration,
       batchRetryEpoch
     ).then(
-      (result) => {
-        if (this.inFlightLastSeenFlush === pending) {
-          this.inFlightLastSeenFlush = null
-        }
-        const urgent = this.queuedUrgentFlush
-        this.queuedUrgentFlush = false
-        const hasPendingWork = this.dirtyGeneration > this.persistedGeneration
-        if (hasPendingWork && (this.dirtyGeneration > batchDirtyGeneration || result === 'stale')) {
-          const delay =
-            urgent || result === 'stale'
-              ? LAST_SEEN_FLUSH_DELAY_MS
-              : this.recomputeQueuedTimestampOnlyDelayMs(Date.now())
-          this.queuedTimestampOnlyDeviceIds.clear()
-          this.scheduleLastSeenFlush(delay, urgent)
-        } else {
-          this.queuedTimestampOnlyDeviceIds.clear()
-          if (result === 'stale' && this.deferredRetryPending) {
-            this.scheduleLastSeenFlush(LAST_SEEN_FLUSH_DELAY_MS, true)
-          }
-        }
-      },
+      (result) => settleFlush(result),
       (error) => {
-        if (this.inFlightLastSeenFlush === pending) {
-          this.inFlightLastSeenFlush = null
-        }
-        const urgent = this.queuedUrgentFlush
-        this.queuedUrgentFlush = false
         console.error('[runtime] Failed to persist device lastSeen:', error)
-        if (
-          this.dirtyGeneration > this.persistedGeneration &&
-          this.dirtyGeneration > batchDirtyGeneration
-        ) {
-          const delay = urgent
-            ? LAST_SEEN_FLUSH_DELAY_MS
-            : this.recomputeQueuedTimestampOnlyDelayMs(Date.now())
-          this.queuedTimestampOnlyDeviceIds.clear()
-          this.scheduleLastSeenFlush(delay, urgent)
-        } else {
-          this.queuedTimestampOnlyDeviceIds.clear()
-          if (this.deferredRetryPending) {
-            this.scheduleLastSeenFlush(FIRST_SIGHTING_RETRY_MS, true)
-          }
-        }
+        settleFlush('failed')
       }
     )
     this.inFlightLastSeenFlush = pending

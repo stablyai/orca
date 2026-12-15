@@ -67,24 +67,25 @@ export class DeviceRegistryAsync extends DeviceRegistrySightings {
     return published
   }
 
-  protected async replaceRowAsync(
+  protected replaceRowAsync(
     deviceId: string,
     update: (device: DeviceEntry) => DeviceEntry
   ): Promise<boolean> {
-    return this.runSerializedForegroundSave(async () => {
-      const index = this.devices.findIndex((candidate) => candidate.deviceId === deviceId)
-      if (index === -1) {
-        return false
-      }
-      const nextDevices = this.devices.map((device, candidateIndex) =>
-        candidateIndex === index ? update(device) : device
-      )
-      await this.saveAsync(nextDevices)
-      return this.devices.some((candidate) => candidate.deviceId === deviceId)
-    })
+    return this.runSerializedForegroundSave(() => this.replaceRowLockedAsync(deviceId, update))
   }
 
-  /** The offer re-advertisement under `offerTtlMs` would reuse (only when its token is still in memory). */
+  private async replaceRowLockedAsync(
+    deviceId: string,
+    update: (device: DeviceEntry) => DeviceEntry
+  ): Promise<boolean> {
+    const index = this.devices.findIndex((candidate) => candidate.deviceId === deviceId)
+    if (index === -1) {
+      return false
+    }
+    await this.saveAsync(this.devices.map((d, i) => (i === index ? update(d) : d)))
+    return this.devices.some((candidate) => candidate.deviceId === deviceId)
+  }
+
   getPendingDevice(
     scope: DeviceScope = 'mobile',
     offerTtlMs?: number,
@@ -100,7 +101,7 @@ export class DeviceRegistryAsync extends DeviceRegistrySightings {
     )
   }
 
-  private async createAndPersistDeviceAsync(
+  private async persistNewOfferAsync(
     existingDevices: DeviceEntry[],
     name: string,
     scope: DeviceScope,
@@ -125,11 +126,9 @@ export class DeviceRegistryAsync extends DeviceRegistrySightings {
       this.adoptExternalEdits({ fresh: true })
       const live = withoutExpiredUnboundOffers(this.devices, this.seenDeviceIds)
       if (live !== this.devices) {
-        try {
-          await this.saveAsync(live)
-        } catch (error) {
-          console.error('[runtime] Failed to prune expired pairing offers:', error)
-        }
+        await this.saveAsync(live).catch((e) =>
+          console.error('[runtime] Failed to prune expired pairing offers:', e)
+        )
       }
       const existing = this.getPendingDevice(
         scope,
@@ -140,7 +139,7 @@ export class DeviceRegistryAsync extends DeviceRegistrySightings {
       if (existing) {
         const widen = pairingReach === 'network' && existing.pairingReach !== 'network'
         const offered = widen
-          ? (await this.replaceRowAsync(existing.deviceId, () => ({
+          ? (await this.replaceRowLockedAsync(existing.deviceId, () => ({
               ...existing,
               pairingReach: 'network'
             })))
@@ -149,7 +148,7 @@ export class DeviceRegistryAsync extends DeviceRegistrySightings {
           : existing
         return (
           offered ??
-          this.createAndPersistDeviceAsync(this.devices, name, scope, pairingReach, grants, options)
+          this.persistNewOfferAsync(this.devices, name, scope, pairingReach, grants, options)
         )
       }
       const retained = withoutStaleUnreusableUnboundOffers(
@@ -161,7 +160,7 @@ export class DeviceRegistryAsync extends DeviceRegistrySightings {
         options.createdByDeviceId,
         (device) => this.sessionTokens.has(device.deviceId) || device.token !== undefined
       )
-      return this.createAndPersistDeviceAsync(retained, name, scope, pairingReach, grants, options)
+      return this.persistNewOfferAsync(retained, name, scope, pairingReach, grants, options)
     })
   }
 
@@ -177,8 +176,14 @@ export class DeviceRegistryAsync extends DeviceRegistrySightings {
         this.listPendingDevices(scope, options.createdByDeviceId)
       )
       this.dropSessionTokens([...pending].map((d) => d.deviceId))
-      const retained = this.devices.filter((d) => !pending.has(d))
-      return this.createAndPersistDeviceAsync(retained, name, scope, pairingReach, grants, options)
+      return this.persistNewOfferAsync(
+        this.devices.filter((d) => !pending.has(d)),
+        name,
+        scope,
+        pairingReach,
+        grants,
+        options
+      )
     })
   }
 
@@ -189,11 +194,11 @@ export class DeviceRegistryAsync extends DeviceRegistrySightings {
   removeDevicesAsync(deviceIds: ReadonlySet<string>): Promise<boolean> {
     return this.runSerializedForegroundSave(async () => {
       this.dropSessionTokens(deviceIds)
-      const nextDevices = this.devices.filter((device) => !deviceIds.has(device.deviceId))
-      if (nextDevices.length === this.devices.length) {
+      const next = this.devices.filter((device) => !deviceIds.has(device.deviceId))
+      if (next.length === this.devices.length) {
         return false
       }
-      await this.saveAsync(nextDevices)
+      await this.saveAsync(next)
       return true
     })
   }
@@ -209,10 +214,7 @@ export class DeviceRegistryAsync extends DeviceRegistrySightings {
     mode: MobilePairingConnectionMode
   ): Promise<boolean> {
     return this.getDevice(deviceId)?.scope === 'mobile'
-      ? this.replaceRowAsync(deviceId, (device) => ({
-          ...device,
-          mobilePairingConnectionMode: mode
-        }))
+      ? this.replaceRowAsync(deviceId, (d) => ({ ...d, mobilePairingConnectionMode: mode }))
       : Promise.resolve(false)
   }
 }

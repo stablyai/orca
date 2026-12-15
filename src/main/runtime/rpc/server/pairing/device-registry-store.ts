@@ -3,12 +3,9 @@ import { removeStaleDurableWriteTempFiles } from '../../../../filesystem/durable
 import { DEVICE_REGISTRY_FILENAME } from './mobile-pairing-files'
 import { withoutEphemeralRows } from './ephemeral-device-rows'
 import { DeviceRegistryWriter, mergeDeviceRegistrySave } from './device-registry-disk-merge'
-import type { DeviceEntry, TokenDeviceEntry } from './device-entry'
+import { isPairedMobileDevice, type DeviceEntry, type TokenDeviceEntry } from './device-entry'
 import { hasPlaintextTokens, matchesDeviceToken } from './device-token-hash'
-import {
-  pairedDevicesLabelsKeyOf,
-  pairedDevicesStructuralKeyOf
-} from './device-registry-store-helpers'
+import { usesLegacyE2EE } from './device-sighting'
 
 export type PairedDevicesChange = {
   /** True when only paired mobile display names changed; skips browser-row and relay-roster rebuilds. */
@@ -314,4 +311,25 @@ export class DeviceRegistryStore {
       console.error('[runtime] Paired device change listener failed:', error)
     }
   }
+}
+
+// Leaves out lastSeenAt and mobile labels: structural changes govern browser rows and relay rosters.
+function pairedDevicesStructuralKeyOf(devices: readonly DeviceEntry[]): string {
+  return JSON.stringify(
+    devices
+      .filter((device) => device.scope === 'runtime' || isPairedMobileDevice(device))
+      .map((device) =>
+        device.scope === 'runtime'
+          ? device.deviceId
+          : [device.deviceId, usesLegacyE2EE(device), device.bearerRetired === true]
+      )
+  )
+}
+
+function pairedDevicesLabelsKeyOf(devices: readonly DeviceEntry[]): string {
+  return JSON.stringify(
+    devices
+      .filter((device) => isPairedMobileDevice(device))
+      .map((device) => [device.deviceId, device.name])
+  )
 }

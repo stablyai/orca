@@ -1,5 +1,4 @@
-import { isPairedMobileDevice, isSupersededMobileTokenRow, type DeviceEntry } from './device-entry'
-import { usesLegacyE2EE } from './device-sighting'
+import { isSupersededMobileTokenRow, type DeviceEntry } from './device-entry'
 
 export function carryForwardInFlightSightings(
   written: readonly DeviceEntry[],
@@ -21,27 +20,6 @@ export function carryForwardInFlightSightings(
   })
 }
 
-// Leaves out lastSeenAt and mobile labels: structural changes govern browser rows and relay rosters.
-export function pairedDevicesStructuralKeyOf(devices: readonly DeviceEntry[]): string {
-  return JSON.stringify(
-    devices
-      .filter((device) => device.scope === 'runtime' || isPairedMobileDevice(device))
-      .map((device) =>
-        device.scope === 'runtime'
-          ? device.deviceId
-          : [device.deviceId, usesLegacyE2EE(device), device.bearerRetired === true]
-      )
-  )
-}
-
-export function pairedDevicesLabelsKeyOf(devices: readonly DeviceEntry[]): string {
-  return JSON.stringify(
-    devices
-      .filter((device) => isPairedMobileDevice(device))
-      .map((device) => [device.deviceId, device.name])
-  )
-}
-
 export function expandRevocationCascade(
   allDevices: readonly DeviceEntry[],
   roots: readonly DeviceEntry[]
@@ -50,12 +28,9 @@ export function expandRevocationCascade(
   for (const device of allDevices) {
     for (const parent of [device.parentDeviceId, device.forkedFrom, device.createdByDeviceId]) {
       if (parent !== undefined) {
-        const children = childrenByDeviceId.get(parent)
-        if (children) {
-          children.push(device)
-        } else {
-          childrenByDeviceId.set(parent, [device])
-        }
+        const list = childrenByDeviceId.get(parent) ?? []
+        list.push(device)
+        childrenByDeviceId.set(parent, list)
       }
     }
   }
@@ -63,30 +38,27 @@ export function expandRevocationCascade(
   const revokedIds = new Set<string>()
   const remaining = [...roots]
   const expand = (): void => {
-    for (let index = 0; index < remaining.length; index++) {
-      const device = remaining[index]
+    for (let i = 0; i < remaining.length; i++) {
+      const device = remaining[i]
       if (!revokedIds.has(device.deviceId)) {
         revokedIds.add(device.deviceId)
         plan.push(device)
-        for (const child of childrenByDeviceId.get(device.deviceId) ?? []) {
-          remaining.push(child)
-        }
+        remaining.push(...(childrenByDeviceId.get(device.deviceId) ?? []))
       }
     }
   }
   expand()
-  // Hidden mobile bearer anchors have no separate UI row; revoking their last fork cleans up the anchor, Relay binding, and push registration.
   for (const device of allDevices) {
     if (
       !revokedIds.has(device.deviceId) &&
       isSupersededMobileTokenRow(device, allDevices) &&
       allDevices
         .filter(
-          (candidate) =>
-            candidate.scope === 'mobile' &&
-            candidate.credentialKind === 'device-key' &&
-            candidate.ephemeral !== true &&
-            candidate.forkedFrom === device.deviceId
+          (c) =>
+            c.scope === 'mobile' &&
+            c.credentialKind === 'device-key' &&
+            c.ephemeral !== true &&
+            c.forkedFrom === device.deviceId
         )
         .every((fork) => revokedIds.has(fork.deviceId))
     ) {
