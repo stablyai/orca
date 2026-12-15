@@ -18,7 +18,7 @@ import {
 const GITHUB_SAVED_FILTER_LIMITS = {
   maxFilters: MAX_GITHUB_SAVED_FILTERS,
   maxNameLength: MAX_GITHUB_SAVED_FILTER_NAME_LENGTH,
-  maxQueryBytes: MAX_GITHUB_SAVED_FILTER_QUERY_LENGTH
+  maxQueryChars: MAX_GITHUB_SAVED_FILTER_QUERY_LENGTH
 }
 
 type SavedFiltersMutation = (current: GitHubSavedFilter[]) => GitHubSavedFilter[]
@@ -79,6 +79,7 @@ export function TaskPageGitHubSavedFilters({
       currentQuery={currentQuery}
       limits={GITHUB_SAVED_FILTER_LIMITS}
       fieldIdPrefix="github"
+      editStoredQuery
       disabled={pending}
       error={error}
       copy={{

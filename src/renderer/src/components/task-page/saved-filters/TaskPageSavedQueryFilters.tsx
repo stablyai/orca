@@ -40,7 +40,16 @@ type SavedFilterDraft = SavedQueryFilterInput & {
 export type SavedQueryFilterLimits = {
   maxFilters: number
   maxNameLength: number
-  maxQueryBytes: number
+} & (
+  | { maxQueryBytes: number; maxQueryChars?: never }
+  /** GitHub stores queries by character count, not UTF-8 bytes. */
+  | { maxQueryChars: number; maxQueryBytes?: never }
+)
+
+function isQueryWithinLimit(query: string, limits: SavedQueryFilterLimits): boolean {
+  return limits.maxQueryChars !== undefined
+    ? query.length <= limits.maxQueryChars
+    : isUtf8ByteLengthWithinLimit(query, limits.maxQueryBytes)
 }
 
 /** Provider-specific dialog copy, already translated by the caller. */
@@ -59,6 +68,8 @@ type TaskPageSavedQueryFiltersProps = {
   copy: SavedQueryFilterCopy
   /** Keeps form field ids unique when more than one provider renders this menu. */
   fieldIdPrefix: string
+  /** Edit the stored query, not the applied search text. GitHub scopes the applied text by tab. */
+  editStoredQuery?: boolean
   disabled?: boolean
   loading?: boolean
   error?: string | null
@@ -80,6 +91,7 @@ export function TaskPageSavedQueryFilters({
   limits,
   copy,
   fieldIdPrefix,
+  editStoredQuery = false,
   onApply,
   onCreate,
   onUpdate,
@@ -103,7 +115,7 @@ export function TaskPageSavedQueryFilters({
     draft?.name.trim() &&
     draft.name.length <= limits.maxNameLength &&
     draft.query.trim() &&
-    isUtf8ByteLengthWithinLimit(draft.query, limits.maxQueryBytes) &&
+    isQueryWithinLimit(draft.query, limits) &&
     !duplicateName
   )
 
@@ -118,7 +130,7 @@ export function TaskPageSavedQueryFilters({
       mode: 'edit',
       id: filter.id,
       name: filter.name,
-      query: filter.id === activeFilterId ? currentQuery.trim() : filter.query
+      query: !editStoredQuery && filter.id === activeFilterId ? currentQuery.trim() : filter.query
     })
   }
 
@@ -155,9 +167,11 @@ export function TaskPageSavedQueryFilters({
               <p role="alert" className="text-xs text-destructive">
                 {error}
               </p>
-              <Button size="xs" variant="outline" onClick={onRetry}>
-                {t('jira.savedFilters.retry', 'Retry')}
-              </Button>
+              {onRetry ? (
+                <Button size="xs" variant="outline" onClick={onRetry}>
+                  {t('jira.savedFilters.retry', 'Retry')}
+                </Button>
+              ) : null}
             </div>
           ) : null}
           <Command filter={composedCommandFilter}>
@@ -212,6 +226,12 @@ export function TaskPageSavedQueryFilters({
                         onClick={(event) => {
                           event.stopPropagation()
                           openEditDialog(filter)
+                        }}
+                        onKeyDown={(event) => {
+                          // Why: cmdk selects the highlighted row on a bubbling Enter, which would apply a filter.
+                          if (event.key === 'Enter') {
+                            event.stopPropagation()
+                          }
                         }}
                         disabled={disabled}
                       >
@@ -271,6 +291,7 @@ export function TaskPageSavedQueryFilters({
                 autoFocus
                 required
                 maxLength={limits.maxNameLength}
+                disabled={disabled}
                 value={draft?.name ?? ''}
                 aria-invalid={duplicateName || undefined}
                 onChange={(event) =>
@@ -295,7 +316,8 @@ export function TaskPageSavedQueryFilters({
                 id={`${fieldIdPrefix}-saved-filter-query`}
                 required
                 rows={5}
-                maxLength={limits.maxQueryBytes}
+                maxLength={limits.maxQueryChars ?? limits.maxQueryBytes}
+                disabled={disabled}
                 value={draft?.query ?? ''}
                 onChange={(event) =>
                   setDraft((current) =>
