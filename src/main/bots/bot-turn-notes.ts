@@ -117,9 +117,16 @@ export function joinedTurnSections(
     }
     // No delivery yet: say every eligible slot, including after a launch resets the key.
     // Once a key was delivered, diff against that, not the last read, so a missed send retries.
+    // When delivery is still null, `before` is only the last read (memo), not a confirmed send —
+    // so an unconfirmed nothing-live must still be said again after resume or a failed plan.
     const heard = delivered === null ? (before[index]?.key ?? null) : (delivered[index] ?? null)
-    if (section.key === NOTHING_LIVE_KEY && (heard ?? NOTHING_LIVE_KEY) === NOTHING_LIVE_KEY) {
-      return false
+    if (section.key === NOTHING_LIVE_KEY) {
+      if (heard === null) {
+        return false
+      }
+      if (heard === NOTHING_LIVE_KEY) {
+        return delivered === null
+      }
     }
     return delivered === null || section.key !== heard
   })

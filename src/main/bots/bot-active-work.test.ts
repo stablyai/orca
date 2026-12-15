@@ -259,6 +259,17 @@ describe('joined turn sections', () => {
     expect(joinedTurnSections(memo, 'home', cleared, first?.key ?? null)?.text).toBe('NONE')
   })
 
+  it('says the nothing-live notice again after resume when delivery is still null', () => {
+    const memo: TurnSectionsMemo = new Map()
+    const recent = section('recent-a', 'RECENT_A')
+    joinedTurnSections(memo, 'home', [recent, section('work-a', 'WORK_A')], null)
+    const cleared = [recent, { key: '[]', text: 'NONE' }] as const
+    // Resume clears the delivered key; the first plan may also resend recent chats, but must
+    // include the clear notice. given() never runs, so the next plan must still say NONE.
+    expect(joinedTurnSections(memo, 'home', cleared, null)?.text).toContain('NONE')
+    expect(joinedTurnSections(memo, 'home', cleared, null)?.text).toContain('NONE')
+  })
+
   it('does not resend a list whose read was empty while another list changed', () => {
     const memo: TurnSectionsMemo = new Map()
     const first = joinedTurnSections(
