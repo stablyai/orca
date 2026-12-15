@@ -10,7 +10,7 @@ type BrowserWritable = {
 
 type SaveFilePicker = (options: {
   suggestedName: string
-}) => Promise<{ createWritable: () => Promise<BrowserWritable> }>
+}) => Promise<{ name: string; createWritable: () => Promise<BrowserWritable> }>
 
 type BrowserDownload =
   | { kind: 'stream'; name: string; writable: BrowserWritable }
@@ -40,12 +40,15 @@ export function triggerBrowserDownload(name: string, parts: BlobPart[]): void {
   }
 }
 
+function hasSaveFilePicker(scope: object): scope is { showSaveFilePicker: SaveFilePicker } {
+  return typeof Reflect.get(scope, 'showSaveFilePicker') === 'function'
+}
+
 async function openBrowserDownload(name: string): Promise<BrowserDownload | null> {
-  const picker = (globalThis as { showSaveFilePicker?: SaveFilePicker }).showSaveFilePicker
-  if (picker) {
+  if (hasSaveFilePicker(globalThis)) {
     try {
-      const handle = await picker({ suggestedName: name })
-      return { kind: 'stream', name, writable: await handle.createWritable() }
+      const handle = await globalThis.showSaveFilePicker({ suggestedName: name })
+      return { kind: 'stream', name: handle.name, writable: await handle.createWritable() }
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') {
         return null
@@ -77,8 +80,8 @@ export function createWebDownloadMethods(): WebDownloadMethods {
         return { canceled: true }
       }
       if (download.kind === 'blob') {
-        triggerBrowserDownload(suggestedName, [bytes])
-        return { canceled: false, destinationPath: suggestedName }
+        triggerBrowserDownload(download.name, [bytes])
+        return { canceled: false, destinationPath: download.name }
       }
       try {
         await download.writable.write(bytes)
@@ -87,7 +90,7 @@ export function createWebDownloadMethods(): WebDownloadMethods {
         await download.writable.abort().catch(() => {})
         throw error
       }
-      return { canceled: false, destinationPath: suggestedName }
+      return { canceled: false, destinationPath: download.name }
     },
     startDownloadedFile: async ({ suggestedName }) => {
       const download = await openBrowserDownload(suggestedName)
@@ -96,7 +99,7 @@ export function createWebDownloadMethods(): WebDownloadMethods {
       }
       const transferId = createNonSecureContextUuid()
       downloads.set(transferId, download)
-      return { canceled: false, transferId, destinationPath: suggestedName }
+      return { canceled: false, transferId, destinationPath: download.name }
     },
     appendDownloadedFileChunk: async ({ transferId, contentBase64 }) => {
       const download = take(transferId)

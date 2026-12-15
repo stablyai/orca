@@ -7,13 +7,16 @@ import {
   uploadBrowserFileToRuntime
 } from './web-browser-file-upload'
 
-const mocks = vi.hoisted(() => ({ callEnvironmentEnvelope: vi.fn() }))
+type ChunkParams = { relativePath: string; contentBase64: string; append: boolean }
+
+const mocks = vi.hoisted(() => ({
+  callEnvironmentEnvelope:
+    vi.fn<(selector: string, method: string, params: ChunkParams) => Promise<unknown>>()
+}))
 
 vi.mock('../../runtime/client/web-runtime-calls', () => ({
   callEnvironmentEnvelope: mocks.callEnvironmentEnvelope
 }))
-
-type ChunkParams = { relativePath: string; contentBase64: string; append: boolean }
 
 async function stageAndUpload(file: File): Promise<Uint8Array> {
   const [token] = holdBrowserAttachmentFiles([file])
@@ -32,8 +35,7 @@ async function stageAndUpload(file: File): Promise<Uint8Array> {
     relativePath: 'dir/.upload.tmp'
   })
   let written: Uint8Array<ArrayBuffer>[] = []
-  for (const [, , params] of mocks.callEnvironmentEnvelope.mock.calls) {
-    const chunk = params as ChunkParams
+  for (const [, , chunk] of mocks.callEnvironmentEnvelope.mock.calls) {
     expect(chunk.relativePath).toBe('dir/.upload.tmp')
     if (!chunk.append) {
       written = []
