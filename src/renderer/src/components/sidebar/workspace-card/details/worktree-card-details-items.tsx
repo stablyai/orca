@@ -1,6 +1,7 @@
 import React from 'react'
 import { useComposedRefs } from 'radix-ui/internal'
 import { getReadonlyWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
+import { isTaskIntegrationVisible } from '../../../../../../shared/work-items/task-providers'
 import type { WorkspaceAttachment } from '../../../../../../shared/worktree/types'
 import { WorktreeCardDetailsHover } from './WorktreeCardMeta'
 import { WorktreeCardMetaBadges } from '../metadata/WorktreeCardMetaBadges'
@@ -50,7 +51,10 @@ export function renderWorktreeCardIndicators(
   let referenceItems: WorkspaceAttachment[] | null = null
   for (let index = 0; index < attachments.length; index += 1) {
     const item = attachments[index]
-    if (newCardStyleV2 && item.type !== 'issue') {
+    if (
+      !isTaskIntegrationVisible(card.settings, item.provider) ||
+      (newCardStyleV2 && item.type !== 'issue')
+    ) {
       continue
     }
     detailItemCount += 1

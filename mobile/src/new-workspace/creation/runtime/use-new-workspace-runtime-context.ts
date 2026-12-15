@@ -152,10 +152,12 @@ export function useNewWorkspaceRuntimeContext(
     let refreshed = false
     // Only update source choices. Replaying the rest of the startup reads could overwrite the draft.
     const unsubscribe = subscribeSharedClientEvents(client, (event) => {
-      if (
-        event.type !== 'settingsChanged' ||
-        (Array.isArray(event.keys) && !event.keys.some((key) => providerKeys.has(key)))
-      ) {
+      // A real ready catches changes missed while reconnecting or before the stream first opened.
+      const streamOpened = event.type === 'ready' && !('joined' in event)
+      const providersChanged =
+        event.type === 'settingsChanged' &&
+        (!Array.isArray(event.keys) || event.keys.some((key) => providerKeys.has(key)))
+      if (!streamOpened && !providersChanged) {
         return
       }
       const request = ++revision
