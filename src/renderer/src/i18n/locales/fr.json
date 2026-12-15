@@ -200,12 +200,6 @@
       "findUnavailable": "Rechercher dans la page n'est pas disponible pendant la diffusion de cette page à partir de l'hôte distant.",
       "selectionTooLargeToCopy": "La sélection est trop volumineuse pour être copiée depuis une page diffusée par l’hôte distant."
     },
-    "userAgentMigration": {
-      "degradedDescription": "Un ancien choix d'identité de navigateur n'a pas pu être inspecté. Choisissez Nettoyé ou Natif dans les paramètres du navigateur ; les modifications prennent effet après un redémarrage.",
-      "description": "Les paramètres de l'agent utilisateur par profil ont été supprimés. Choisissez Nettoyé ou Natif dans les paramètres du navigateur ; les modifications prennent effet après un redémarrage.",
-      "title": "L'identité du navigateur est désormais à l'échelle de l'application",
-      "openSettings": "Ouvrir les paramètres"
-    },
     "request": {
       "pairedServerWorkspace": "Cet espace de travail s'exécute sur un serveur appairé. Utilisez les onglets de navigateur de ce serveur.",
       "floatingWorkspaceDisabled": "L’espace de travail flottant est désactivé sur cet ordinateur."
@@ -25119,7 +25113,7 @@
       "steer": {
         "notAnswered": "Sans réponse",
         "notAnsweredStop": "Sans réponse avant l’arrêt",
-        "unread": "Orienter · en attente de lecture"
+        "unread": "En attente de lecture"
       },
       "mcpApp": {
         "closed": "L'application {{server}} a été fermée",
@@ -34924,10 +34918,6 @@
     "lark": {
       "setup": {
         "isIn": "{{name}} est sur {{service}}",
-        "pendingTitle": "En attente d’approbation par un administrateur",
-        "pendingBody": "{{org}} exige qu’un administrateur {{service}} approuve l’autorisation de messages de groupe de {{name}} avant qu’il puisse lire les réponses de fil sans mention.",
-        "pendingDetail": "Les messages privés et les mentions <code>@{{name}}</code> fonctionnent dès que l’application est activée. Les suivis sans <code>@{{name}}</code> démarrent automatiquement dès qu’un administrateur approuve.",
-        "pendingStatus": "En attente d’approbation dans {{org}}…",
         "copyAdminLink": "Copier le lien d’approbation administrateur",
         "checkAgain": "Vérifier à nouveau",
         "useQrInstead": "Utiliser plutôt le QR code",
@@ -34947,7 +34937,6 @@
         "disconnectTitle": "Déconnecter {{service}} ?",
         "disconnectDescription": "Cette action retire l’application {{service}} de {{name}} de cet hôte afin que vous puissiez connecter un autre compte.",
         "disconnectConfirm": "Déconnecter",
-        "yourOrg": "Votre organisation",
         "tryItDmExample": "Résume le déploiement d’aujourd’hui",
         "tryItGroupExample": "@{{name}} vérifie les journaux de staging",
         "connectBotTitle": "Connecter {{name}} à {{service}}",
@@ -34957,7 +34946,11 @@
         "getNewCode": "Obtenir un nouveau code",
         "linkExpired": "Lien expiré.",
         "waitingCountdown": "En attente du scan · expire dans {{time}}",
-        "updateCredentialsTitle": "Mettre à jour les identifiants {{service}}"
+        "updateCredentialsTitle": "Mettre à jour les identifiants {{service}}",
+        "pendingTitle": "En attente d’approbation par un administrateur",
+        "pendingDetail": "Les messages privés et les mentions <code>@{{name}}</code> fonctionnent dès que l’application est activée. Les suivis sans <code>@{{name}}</code> démarrent automatiquement dès qu’un administrateur approuve.",
+        "pendingStatus": "En attente d’approbation dans {{org}}…",
+        "yourOrg": "Votre organisation"
       },
       "service": {
         "feishu": "Feishu",
@@ -35025,8 +35018,6 @@
         "removeNote": "Le retrait arrête les nouvelles tâches depuis {{service}} et efface ses identifiants de {{host}}. Cela ne supprime pas l’application dans {{service}}.",
         "removeConfirm": "Retirer",
         "howToAsk": "Envoyez un message privé à <code>{{name}}</code> ou mentionnez <code>@{{name}}</code> dans un groupe pour démarrer un fil. Répondez dans le fil pour continuer.",
-        "pendingAdmin": "En attente d’approbation administrateur",
-        "pendingAdminDetail": "Un administrateur d’organisation dans {{org}} doit approuver l’accès aux messages de groupe avant que {{name}} puisse suivre les réponses sans <code>@{{name}}</code>.",
         "appSettings": "Paramètres de l’application {{service}}",
         "exportDiagnostics": "Exporter les diagnostics",
         "listensLocal": "Écoute tant que {{host}} est éveillé.",

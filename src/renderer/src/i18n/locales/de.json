@@ -530,12 +530,6 @@
       "findUnavailable": "Die Seitensuche ist nicht verfügbar, während diese Seite vom Remote-Host gestreamt wird.",
       "selectionTooLargeToCopy": "Die Auswahl ist zu groß, um sie von einer vom Remote-Host gestreamten Seite zu kopieren."
     },
-    "userAgentMigration": {
-      "degradedDescription": "Eine frühere Einstellung der Browser-Identität konnte nicht geprüft werden. In den Browser-Einstellungen „Bereinigt“ oder „Nativ“ auswählen. Änderungen werden nach einem Neustart wirksam.",
-      "description": "Die User-Agent-Einstellungen pro Profil wurden entfernt. In den Browser-Einstellungen „Bereinigt“ oder „Nativ“ auswählen. Änderungen werden nach einem Neustart wirksam.",
-      "title": "Browser-Identität gilt jetzt für die gesamte App",
-      "openSettings": "Einstellungen öffnen"
-    },
     "request": {
       "pairedServerWorkspace": "Dieser Arbeitsbereich läuft auf einem gekoppelten Server. Die Browser-Tabs dieses Servers verwenden.",
       "floatingWorkspaceDisabled": "Schwebender Arbeitsbereich ist auf diesem Desktop deaktiviert."
@@ -25252,7 +25246,7 @@
       "steer": {
         "notAnswered": "Nicht beantwortet",
         "notAnsweredStop": "Vor dem Stoppen nicht beantwortet",
-        "unread": "Steuern · noch ungelesen"
+        "unread": "Noch ungelesen"
       },
       "mcpApp": {
         "closed": "Die {{server}}-App wurde geschlossen",
@@ -34184,10 +34178,6 @@
     "lark": {
       "setup": {
         "isIn": "{{name}} ist in {{service}}",
-        "pendingTitle": "Warten auf Admin-Genehmigung",
-        "pendingBody": "{{org}} verlangt, dass ein {{service}}-Admin die Gruppennachrichten-Berechtigung von {{name}} genehmigt, bevor Antworten in Threads ohne Erwähnung gelesen werden können.",
-        "pendingDetail": "Direktnachrichten und <code>@{{name}}</code>-Erwähnungen funktionieren, sobald die App aktiviert ist. Folgeantworten ohne <code>@{{name}}</code> starten automatisch nach der Admin-Genehmigung.",
-        "pendingStatus": "Warten auf Genehmigung in {{org}}…",
         "copyAdminLink": "Link für Admin-Genehmigung kopieren",
         "checkAgain": "Erneut prüfen",
         "useQrInstead": "Stattdessen QR-Code verwenden",
@@ -34207,7 +34197,6 @@
         "disconnectTitle": "{{service}} trennen?",
         "disconnectDescription": "Dadurch wird die {{service}}-App von {{name}} von diesem Host entfernt, damit du ein anderes Konto verbinden kannst.",
         "disconnectConfirm": "Trennen",
-        "yourOrg": "Deine Organisation",
         "tryItDmExample": "Heutiges Deployment zusammenfassen",
         "tryItGroupExample": "@{{name}} Staging-Logs prüfen",
         "connectBotTitle": "{{name}} mit {{service}} verbinden",
@@ -34217,7 +34206,11 @@
         "getNewCode": "Neuen Code anfordern",
         "linkExpired": "Link abgelaufen.",
         "waitingCountdown": "Warten auf Scan · läuft in {{time}} ab",
-        "updateCredentialsTitle": "{{service}}-Zugangsdaten aktualisieren"
+        "updateCredentialsTitle": "{{service}}-Zugangsdaten aktualisieren",
+        "pendingTitle": "Warten auf Admin-Genehmigung",
+        "pendingDetail": "Direktnachrichten und <code>@{{name}}</code>-Erwähnungen funktionieren, sobald die App aktiviert ist. Folgeantworten ohne <code>@{{name}}</code> starten automatisch nach der Admin-Genehmigung.",
+        "pendingStatus": "Warten auf Genehmigung in {{org}}…",
+        "yourOrg": "Deine Organisation"
       },
       "service": {
         "feishu": "Feishu",
@@ -34285,8 +34278,6 @@
         "removeNote": "Durch das Entfernen werden neue Aufgaben aus {{service}} gestoppt und die Zugangsdaten von {{host}} gelöscht. Die App in {{service}} wird nicht gelöscht.",
         "removeConfirm": "Entfernen",
         "howToAsk": "Sende eine Direktnachricht an <code>{{name}}</code> oder erwähne <code>@{{name}}</code> in einer Gruppe, um einen Thread zu starten. Antworte im Thread, um fortzufahren.",
-        "pendingAdmin": "Admin-Genehmigung ausstehend",
-        "pendingAdminDetail": "Ein Organisations-Admin in {{org}} muss den Zugriff auf Gruppennachrichten genehmigen, bevor {{name}} Antworten ohne <code>@{{name}}</code> folgen kann.",
         "appSettings": "{{service}}-App-Einstellungen",
         "exportDiagnostics": "Diagnosedaten exportieren",
         "listensLocal": "Lauscht, solange {{host}} aktiv ist.",

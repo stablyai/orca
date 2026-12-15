@@ -530,12 +530,6 @@
       "findUnavailable": "Bu sayfa uzak sunucudan akışla geldiğinde sayfada bulma kullanılamaz.",
       "selectionTooLargeToCopy": "Seçim, uzak sunucudan akışla gelen bir sayfadan kopyalanamayacak kadar büyük."
     },
-    "userAgentMigration": {
-      "degradedDescription": "Eski bir tarayıcı kimliği seçimi incelenemedi. Tarayıcı ayarlarından Temizlenmiş veya Yerel seçin; değişiklikler yeniden başlatmadan sonra etkin olur.",
-      "description": "Profil bazlı user-agent ayarları kaldırıldı. Tarayıcı ayarlarından Temizlenmiş veya Yerel seçin; değişiklikler yeniden başlatmadan sonra etkin olur.",
-      "title": "Tarayıcı kimliği artık uygulama genelinde",
-      "openSettings": "Ayarları Aç"
-    },
     "request": {
       "pairedServerWorkspace": "Bu çalışma alanı eşleştirilmiş bir sunucuda çalışıyor. O sunucunun tarayıcı sekmelerini kullanın.",
       "floatingWorkspaceDisabled": "Floating Workspace bu masaüstünde devre dışı."
@@ -25255,7 +25249,7 @@
       "steer": {
         "notAnswered": "Yanıtlanmadı",
         "notAnsweredStop": "Durdurulmadan önce yanıtlanmadı",
-        "unread": "Yönlendir · okunması bekleniyor"
+        "unread": "Okunması bekleniyor"
       },
       "mcpApp": {
         "loading": "{{server}} uygulaması yükleniyor",
@@ -34108,10 +34102,6 @@
     "lark": {
       "setup": {
         "isIn": "{{name}}, {{service}} üzerinde",
-        "pendingTitle": "Yönetici onayı bekleniyor",
-        "pendingBody": "{{org}}, {{name}} adlı botun etiketlenmemiş ileti dizisi yanıtlarını okuyabilmesi için bir {{service}} yöneticisinin grup mesajı iznini onaylamasını gerektiriyor.",
-        "pendingDetail": "Uygulama etkinleştirildiğinde doğrudan mesajlar ve <code>@{{name}}</code> etiketleri çalışır. Bir yönetici onayladıktan sonra <code>@{{name}}</code> olmadan devam yanıtları otomatik olarak başlar.",
-        "pendingStatus": "{{org}} içinde onay bekleniyor…",
         "copyAdminLink": "Yönetici onay bağlantısını kopyala",
         "checkAgain": "Yeniden kontrol et",
         "useQrInstead": "Bunun yerine QR kodu kullan",
@@ -34131,7 +34121,6 @@
         "disconnectTitle": "{{service}} bağlantısı kesilsin mi?",
         "disconnectDescription": "Bu işlem, başka bir hesap bağlayabilmeniz için {{name}} adlı botun {{service}} uygulamasını bu ana makineden kaldırır.",
         "disconnectConfirm": "Bağlantıyı kes",
-        "yourOrg": "Kuruluşunuz",
         "tryItDmExample": "Bugünkü dağıtımı özetle",
         "tryItGroupExample": "@{{name}} staging günlüklerini kontrol et",
         "connectBotTitle": "{{name}} adlı botu {{service}} ile bağla",
@@ -34141,7 +34130,11 @@
         "getNewCode": "Yeni kod al",
         "linkExpired": "Bağlantının süresi doldu.",
         "waitingCountdown": "Tarama bekleniyor · {{time}} içinde sona erecek",
-        "updateCredentialsTitle": "{{service}} kimlik bilgilerini güncelle"
+        "updateCredentialsTitle": "{{service}} kimlik bilgilerini güncelle",
+        "pendingTitle": "Yönetici onayı bekleniyor",
+        "pendingDetail": "Uygulama etkinleştirildiğinde doğrudan mesajlar ve <code>@{{name}}</code> etiketleri çalışır. Bir yönetici onayladıktan sonra <code>@{{name}}</code> olmadan devam yanıtları otomatik olarak başlar.",
+        "pendingStatus": "{{org}} içinde onay bekleniyor…",
+        "yourOrg": "Kuruluşunuz"
       },
       "service": {
         "feishu": "Feishu",
@@ -34209,8 +34202,6 @@
         "removeNote": "Kaldırmak {{service}} üzerinden gelen yeni işleri durdurur ve kimlik bilgilerini {{host}} üzerinden temizler. {{service}} içindeki uygulamayı silmez.",
         "removeConfirm": "Kaldır",
         "howToAsk": "<code>{{name}}</code> adlı bota doğrudan mesaj gönderin veya bir ileti dizisi başlatmak için bir grupta <code>@{{name}}</code> etiketini kullanın. Devam etmek için ileti dizisinde yanıt verin.",
-        "pendingAdmin": "Yönetici onayı bekleniyor",
-        "pendingAdminDetail": "{{name}} adlı botun <code>@{{name}}</code> olmadan yanıtları takip edebilmesi için {{org}} içindeki bir kuruluş yöneticisinin grup mesajı erişimini onaylaması gerekir.",
         "appSettings": "{{service}} uygulama ayarları",
         "exportDiagnostics": "Tanılama verilerini dışa aktar",
         "listensLocal": "{{host}} uyanıkken dinler.",
