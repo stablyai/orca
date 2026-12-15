@@ -43,8 +43,9 @@ export function serializeDevinHooksConfig(
     return `${JSON.stringify(nextConfig, null, 2)}\n`
   }
 
-  const previous = parseJsonc(withoutByteOrderMark(originalText)) as HooksConfig | undefined
-  const previousHooks = isPlainObject(previous?.hooks) ? (previous.hooks ?? {}) : {}
+  const previous: unknown = parseJsonc(withoutByteOrderMark(originalText))
+  const previousHooks =
+    isPlainObject(previous) && isPlainObject(previous.hooks) ? previous.hooks : {}
   const nextHooks = nextConfig.hooks ?? {}
 
   let text = originalText

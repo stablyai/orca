@@ -37,8 +37,8 @@ import { CLAUDE_AGENT_VIEW_PLUGIN } from '../../../shared/agent-hook-listener/pr
 export function installClaudeAgentView(configPath: string): boolean {
   const configDir = dirname(configPath)
   const keybindings = join(configDir, 'keybindings.json')
-  const { raw } = readHooksJsonWithRaw(keybindings)
-  const config = raw === null ? readHooksJson(keybindings) : parseClaudeAgentViewBindings(raw)
+  const { raw, config: rawConfig } = readHooksJsonWithRaw(keybindings)
+  const config = raw === null ? rawConfig : parseClaudeAgentViewBindings(raw)
   if (!config) {
     return false
   }
@@ -71,8 +71,8 @@ export function removeClaudeAgentView(configPath: string): void {
     return
   }
   const keybindings = join(configDir, 'keybindings.json')
-  const { raw } = readHooksJsonWithRaw(keybindings)
-  const config = raw === null ? readHooksJson(keybindings) : parseClaudeAgentViewBindings(raw)
+  const { raw, config: rawConfig } = readHooksJsonWithRaw(keybindings)
+  const config = raw === null ? rawConfig : parseClaudeAgentViewBindings(raw)
   const plan = planClaudeAgentViewDisable(config, marker)
   writeHooksJson(markerPath, plan.marker)
   if (raw !== null && plan.config && plan.removals.length > 0) {

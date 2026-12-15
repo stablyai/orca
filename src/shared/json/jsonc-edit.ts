@@ -273,6 +273,10 @@ export function editJsoncPath(
     return raw
   }
 
+  if (errors.length > 0 && skipTrivia(text, 0) !== text.length) {
+    return raw
+  }
+
   const isMinified =
     Boolean(tree && (tree.children?.length ?? 0) > 0) && !/[\r\n]/.test(text.trim())
   const effectiveOptions: ModificationOptions = isMinified
