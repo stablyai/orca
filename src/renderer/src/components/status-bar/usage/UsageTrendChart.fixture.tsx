@@ -38,7 +38,7 @@ function chart(accounts: SeededAccount[]): React.JSX.Element {
     nowMs: NOW,
     accounts: accounts.map((a) => ({
       id: a.id,
-      label: `${a.id}@example.test`,
+      label: a.id[0].toUpperCase() + a.id.slice(1),
       usedPercent: a.used,
       resetsAt: NOW + a.resetsInHours * HOUR,
       updatedAt: NOW,
