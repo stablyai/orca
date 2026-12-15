@@ -175,9 +175,8 @@ async function walkDivergedUpstream(
     if (isMaxBufferOverflowError(error)) {
       return {
         behindCommitsArePatchEquivalent: false,
-        ...(ranExactDiffRead ? { hasPatchIdCollision: true } : {}),
-        headOid,
-        upstreamOid
+        // A truncated cherry walk cannot certify either tip for a later Pull.
+        ...(ranExactDiffRead ? { hasPatchIdCollision: true, headOid, upstreamOid } : {})
       }
     }
     throw error

@@ -8,6 +8,7 @@ import type { GitPullResult } from '../../../shared/git/status/git-status-types'
 import { getGitCurrentBranchName } from '../../../shared/git/refs/git-current-branch'
 import {
   type GitCommandRunner,
+  getGitUpstreamStatusForUpstreamName,
   resolveEffectiveGitUpstream
 } from '../../../shared/git/remotes/git-effective-upstream'
 import { resolveConfiguredGitPushTarget } from '../../../shared/git/remotes/git-push-target-resolution'
@@ -41,6 +42,7 @@ import {
   recordSyncFetch,
   canReuseSyncComparison
 } from '../source-control/upstream/upstream'
+import { probeDivergedUpstream } from '../source-control/upstream/diverged-upstream-probe'
 import { nativeAndWslGitUpstreamStatusReadOwner } from '../source-control/upstream/git-upstream-status-read-owner'
 import { runWithGitWorktreeOperationLock } from '../../../shared/git/worktrees/git-worktree-operation-lock'
 import { trackGitOperationWriters } from '../command-runner/git-writer-lifetime'
@@ -187,7 +189,11 @@ async function gitPullWithArgs(
     ) {
       const exact = { ...options, divergedProbeMode: 'exact' as const }
       nativeAndWslGitUpstreamStatusReadOwner.invalidate()
-      let status = await getUpstreamStatus(worktreePath, target, exact)
+      let status = upstream
+        ? await getGitUpstreamStatusForUpstreamName(runGit, upstream.upstreamName, (name) =>
+            probeDivergedUpstream(worktreePath, name, exact)
+          )
+        : await getUpstreamStatus(worktreePath, target, exact)
       if (
         !status.hasPatchIdCollision &&
         (status.ahead > 0 || (!status.hasUpstream && (target || status.hasConfiguredPushTarget)))

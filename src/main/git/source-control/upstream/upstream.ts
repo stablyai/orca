@@ -82,19 +82,24 @@ export async function canReuseSyncComparison(
         'rev-parse',
         'HEAD^{commit}',
         `refs/remotes/${remoteName}/${branchName}^{commit}`,
+        'FETCH_HEAD^{commit}',
         '--symbolic-full-name',
         'HEAD'
       ])
     ])
-    if ([...config.keys()].some((key) => key === 'include.path' || key.startsWith('includeif.'))) {
+    if (
+      config.has('extensions.worktreeconfig') ||
+      [...config.keys()].some((key) => key === 'include.path' || key.startsWith('includeif.'))
+    ) {
       return false
     }
-    const [head, tip, branch] = stdout.trim().split(/\s+/)
+    const [head, tip, fetchedTip, branch] = stdout.trim().split(/\s+/)
     const only = (key: string, value: string) =>
       config.get(key)?.length === 1 && config.get(key)?.[0] === value
     return (
       head === checked.headOid &&
       tip === checked.upstreamOid &&
+      tip === fetchedTip &&
       branch === `refs/heads/${branchName}` &&
       only(`branch.${branchName}.remote`, remoteName) &&
       only(`branch.${branchName}.merge`, `refs/heads/${branchName}`) &&

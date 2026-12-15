@@ -124,6 +124,49 @@ describe('diverged upstream probe memo', () => {
     }
   )
 
+  it('falls back when a worktree override disappeared after fetching another remote', async () => {
+    git(work, ['config', 'pull.rebase', 'true'])
+    git(work, ['remote', 'add', 'other', join(root, 'remote.git')])
+    git(work, ['reset', '--hard', 'main'])
+    await commitFile('stale.txt', 'old tip')
+    git(work, ['update-ref', 'refs/remotes/origin/feature', 'HEAD'])
+    git(work, ['reset', '--hard', 'main'])
+    await commitFile('feature.txt', 'fea ture')
+    git(work, ['config', 'extensions.worktreeConfig', 'true'])
+    git(work, ['config', '--worktree', 'branch.feature.remote', 'other'])
+    settle()
+    const spawned = recordGit()
+    await gitFetch(work)
+    await rm(join(work, '.git', 'config.worktree'))
+    await getUpstreamStatus(work)
+    await expect(gitPull(work, undefined, {}, true)).rejects.toThrow()
+    expect(spawned.filter((args) => args[0] === 'fetch')).toHaveLength(2)
+    expect(git(work, ['rev-parse', 'MERGE_HEAD'])).toBe(git(work, ['rev-parse', 'origin/feature']))
+  })
+
+  it('never rebases after a truncated cherry walk', async () => {
+    git(work, ['config', 'pull.rebase', 'true'])
+    git(work, ['reset', '--hard', 'main'])
+    await commitFile('feature.txt', 'fea ture')
+    settle()
+    const original = gitRunner.gitExecFileAsync
+    vi.spyOn(gitRunner, 'gitExecFileAsync').mockImplementation((args, options) => {
+      if (args.includes('--cherry-mark')) {
+        return Promise.reject(
+          Object.assign(new Error('stdout maxBuffer length exceeded'), {
+            code: 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER'
+          })
+        )
+      }
+      return original(args, options)
+    })
+    const head = git(work, ['rev-parse', 'HEAD'])
+    await gitFetch(work)
+    await getUpstreamStatus(work)
+    await expect(gitPull(work, undefined, {}, true)).rejects.toThrow()
+    expect(git(work, ['rev-parse', 'HEAD'])).toBe(head)
+  })
+
   it('does not reuse a fetch from another branch after checkout', async () => {
     git(work, ['config', 'pull.rebase', 'true'])
     git(work, ['remote', 'add', 'other', join(root, 'remote.git')])
