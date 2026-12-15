@@ -77,6 +77,7 @@ export function scanWeixinMedia(message: WeixinMessage): WeixinMediaScan {
     if (kind === 'rejected') {
       rejected += 1
     } else if (kind) {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: readableKind proved this entry is an item
       items.push({ kind, index, item: entry as WeixinMessageItem })
     }
   }

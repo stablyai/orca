@@ -42,6 +42,7 @@ describe('weixinCdnDownloadUrl', () => {
       )
     ).toBeNull()
     expect(weixinCdnDownloadUrl({})).toBeNull()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a number where the wire says string is the case under test
     expect(weixinCdnDownloadUrl({ encrypt_query_param: 123 as unknown as string })).toBeNull()
     expect(weixinCdnDownloadUrl({ encrypt_query_param: '   ' })).toBeNull()
   })
