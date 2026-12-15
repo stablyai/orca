@@ -1,8 +1,14 @@
 import { once } from 'node:events'
 import type * as http from 'node:http'
-import { createServer, request, type RequestListener, type Server } from 'node:http'
-import type { Socket } from 'node:net'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  createServer,
+  IncomingMessage,
+  request,
+  type RequestListener,
+  type Server
+} from 'node:http'
+import { Socket } from 'node:net'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import {
   setDefaultProxySessionResolver,
   type ProxySession
@@ -274,14 +280,17 @@ describe('fetchRelayUpstream', () => {
     expect(new Headers(sentInitsToMainClient[0]?.headers).get('x-custom')).toBe('1')
 
     const seenInits: RequestInit[] = []
-    const req = {
+    const req = Object.assign(new IncomingMessage(new Socket()), {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
         cookie: 'TCSESSIONID=ambient',
         authorization: 'Bearer relay-token'
       }
-    } as unknown as http.IncomingMessage
+    })
+    onTestFinished(() => {
+      req.socket.destroy()
+    })
     await sendUpstream(
       async (_url, init) => {
         seenInits.push(init)

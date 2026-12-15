@@ -1,7 +1,11 @@
 import { createServer } from 'node:http'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { StreamableHTTPError } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js'
+import {
+  isJSONRPCNotification,
+  isJSONRPCRequest,
+  type JSONRPCMessage
+} from '@modelcontextprotocol/sdk/types.js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { HttpBridge } from './mcp-connect-bridge'
 import type { UpstreamTransport } from './mcp-http-bridge'
@@ -823,23 +827,20 @@ describe('HttpBridge reply routing', () => {
         authorization: headers.get('authorization')
       })
       if (init?.method === 'POST') {
-        const body = JSON.parse(String(init.body)) as { method?: string; id?: number }
-        if (body.method === 'notifications/initialized') {
+        const body: unknown = JSON.parse(String(init.body))
+        if (isJSONRPCNotification(body) && body.method === 'notifications/initialized') {
           return new Response(null, { status: 202 })
         }
-        return new Response(
-          JSON.stringify({
+        if (!isJSONRPCRequest(body) || body.method !== 'initialize') {
+          throw new Error('Expected a JSON-RPC initialize request')
+        }
+        return Response.json(
+          {
             jsonrpc: '2.0',
             id: body.id,
             result: { protocolVersion: '2025-11-25' }
-          }),
-          {
-            status: 200,
-            headers: {
-              'content-type': 'application/json',
-              'mcp-session-id': 'sess-1'
-            }
-          }
+          },
+          { headers: { 'mcp-session-id': 'sess-1' } }
         )
       }
       if (init?.method === 'GET') {
