@@ -183,7 +183,13 @@ export function CommitArea({
     'More commit and remote actions'
   )
   const dropdownMenuContent = (
-    <DropdownMenuContent align="end" className="w-58 max-w-[calc(100vw-1rem)]">
+    <DropdownMenuContent
+      align="end"
+      className={cn(
+        'max-w-[calc(100vw-1rem)]',
+        divergedTwinsNotice ? 'w-max min-w-[min(14.5rem,100vw-1rem)]' : 'w-58'
+      )}
+    >
       {dropdownItems.map((entry) =>
         entry.kind === 'separator' ? (
           <DropdownMenuSeparator key={entry.id} />
