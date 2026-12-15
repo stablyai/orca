@@ -10,6 +10,7 @@ import {
   joinWorktreePath,
   normalizePosixUnderRoot
 } from './import-candidate-paths'
+import { parseJsonWithoutByteOrderMark } from '../../../../../shared/text/byte-order-mark'
 
 export type PackageSubpathRule = {
   prefix: string
@@ -52,7 +53,7 @@ export function parsePackageSubpathImportsJson(
 ): PackageSubpathConfig {
   let parsed: unknown
   try {
-    parsed = JSON.parse(jsonText)
+    parsed = parseJsonWithoutByteOrderMark(jsonText)
   } catch {
     return { pkgDirRel, rules: [] }
   }
