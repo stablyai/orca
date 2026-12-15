@@ -1,5 +1,6 @@
 import type { BrowserActionEffects } from '../../../../shared/browser/runtime/runtime-browser-contracts'
 import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
+import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 
 // Results travel to remote clients with a 768 KB budget; agents read them in their context.
 const PAGE_CHARS = 6_000
@@ -53,7 +54,7 @@ function clipLine(line: string): string {
   if (line.length <= LINE_CHARS) {
     return line
   }
-  const head = line.slice(0, LINE_CHARS)
+  const head = sliceAtCodeUnitLimit(line, LINE_CHARS)
   const ref = /\bref=e\d+/.exec(line)?.[0]
   return ref && !head.includes(ref) ? `${head}… [${ref}]` : `${head}…`
 }

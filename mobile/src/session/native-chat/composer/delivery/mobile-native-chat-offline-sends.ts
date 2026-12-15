@@ -1,6 +1,7 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import { createNonSecureContextUuid as createUuidV4 } from '../../../../../../src/shared/identifiers/non-secure-context-uuid'
 import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
+import type { StructuredAgentSessionTargetSelection } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { PendingNativeChatImage } from '../attachments/mobile-native-chat-image-attachment'
 import type { PendingNativeChatFile } from '../attachments/mobile-native-chat-file-attachment'
 import { saveMobileNativeChatDraft } from '../drafts/mobile-native-chat-draft-persistence'
@@ -26,6 +27,7 @@ export type MobileNativeChatOfflineSend = {
   readonly files: readonly PendingNativeChatFile[]
   readonly skills: readonly AgentJournalSkillRef[]
   readonly skillOrigin: string | null
+  readonly targetSelection?: StructuredAgentSessionTargetSelection
   /** Set once it may only go on a tap: its send didn't go through, or Orca closed before it went. */
   readonly paused?: 'failed' | 'closed'
   /** On its way: it keeps its place until the send settles, but takes no new action. */
@@ -97,6 +99,30 @@ export function returnMobileNativeChatOfflineSend(
   })
 }
 
+export function returnMobileNativeChatInFlightToOfflineQueue(
+  scope: string,
+  active: boolean,
+  { id, text, skills, images, files, targetSelection }: MobileNativeChatInFlightSend
+): boolean {
+  if (!targetSelection) {
+    return false
+  }
+  if (active) {
+    // Ahead of everything queued, restored saved messages included: it left before any of them.
+    returnMobileNativeChatOfflineSend(scope, {
+      id,
+      seq: Number.NEGATIVE_INFINITY,
+      text,
+      skills,
+      skillOrigin: null,
+      images: restoredImages(images),
+      files: restoredFiles(files),
+      targetSelection
+    })
+  }
+  return true
+}
+
 /** What the chat draft row keeps; a message on its way is saved once, as in flight. */
 export function savedMobileNativeChatOfflineSends(
   scope: string,
@@ -113,7 +139,8 @@ export function savedMobileNativeChatOfflineSends(
             skills: send.skills,
             skillOrigin: send.skillOrigin,
             images: send.images.map(({ path }) => ({ path })),
-            files: savedMobileNativeChatFiles(send.files)
+            files: savedMobileNativeChatFiles(send.files),
+            ...(send.targetSelection ? { targetSelection: send.targetSelection } : {})
           }
         ]
   )
@@ -148,18 +175,22 @@ export function restoreMobileNativeChatOfflineSends(
   scope: string,
   saved: readonly MobileNativeChatSavedQueuedSend[]
 ): void {
-  write(scope, (current) =>
-    current.length > 0 || saved.length === 0
-      ? current
-      : saved.map((send) => ({
-          ...send,
-          images: restoredImages(send.images),
-          files: restoredFiles(send.files),
-          id: createUuidV4(),
-          seq: nextSeq++,
-          paused: 'closed'
-        }))
-  )
+  write(scope, (current) => {
+    if (saved.length === 0) {
+      return current
+    }
+    // Sent before anything queued while they loaded, so they go first.
+    const first = Math.min(nextSeq, ...current.map((send) => send.seq).filter(Number.isFinite))
+    const restored = saved.map((send, index) => ({
+      ...send,
+      images: restoredImages(send.images),
+      files: restoredFiles(send.files),
+      id: createUuidV4(),
+      seq: first - saved.length + index,
+      paused: 'closed' as const
+    }))
+    return [...current, ...restored].sort((a, b) => a.seq - b.seq)
+  })
 }
 
 /** A closed tab's queue goes with it, as its draft does. */

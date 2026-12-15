@@ -8,6 +8,10 @@ import {
   parseBotItemPrRef,
   type BotItem
 } from '../../../../shared/bots/bot-items'
+import {
+  terminalItemLinkRefusal,
+  terminalWorkerTargetOfRef
+} from '../../../../shared/bots/bot-item-terminal-ref'
 import type { BotItemAskAdvice } from '../../../../shared/bots/bot-item-ask-advice'
 import { botNotFound } from '../../../bots/bot-request-policy'
 import { BotItemError } from '../../../bots/bot-item-error'
@@ -16,11 +20,17 @@ import type { BotItemsRemote } from '../../../bots/bot-items-ops'
 import type { BotItemRecord } from '../../../bots/bot-items-schema'
 import { noteBotItemWrite } from '../../../bots/bot-item-chat-notes'
 import { notifyBotItemQuestion } from '../../../bots/bot-item-question-notice'
+import {
+  botItemStatusResolution,
+  postBotItemQuestionToOrigin,
+  settleBotItemQuestionOrigin
+} from '../../../bots/bot-item-question-origin-post'
+import { runtimeBotItemQuestionOrigin } from '../../../bots/bot-item-question-origin-runtime'
 import { runtimeBotOwnerNotice } from '../../../bots/bot-could-not-finish'
 import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
-import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { RpcContext } from '../core'
 import { itemsWriter, type BotItemWriter } from './bots-items-caller'
+import { botItemsForClient } from './bots-items-waiting-compat'
 
 export type BotItemWriteResult = {
   item: BotItem
@@ -68,17 +78,23 @@ export async function resolveItem(store: BotItemsRemote, ref: string): Promise<B
 /** What a write answers with: the item as it is now, and what the write did. The writer's chat shows
  *  the write as an item note; a write that asks the owner tells them. */
 export async function writeResult(
-  runtime: OrcaRuntimeService,
+  context: Pick<RpcContext, 'runtime' | 'clientKind' | 'clientCapabilities'>,
   outcome: BotItemWriteOutcome,
   writer: BotItemWriter
 ): Promise<BotItemWriteResult> {
+  const { runtime } = context
   const store = runtime.botItems.store()
   const record = await store.get(outcome.uid)
   if (!record) {
     throw new BotItemError('not_found', 'The item is gone.')
   }
+  const origin = runtimeBotItemQuestionOrigin(runtime)
+  // Snapshot the tracked origin card alongside `record` so awaits below cannot settle a newer ask.
+  const tracked = origin.posted.get(record.uid)
+  runtime.botItems.numbers.saw(record.number)
   runtime.botItems.changed([record])
-  const [item] = await runtime.botItems.views([record])
+  const [view] = await runtime.botItems.views([record])
+  const [item] = botItemsForClient([view!], context)
   if (outcome.eventId !== null) {
     const write = await noteBotItemWrite(
       store,
@@ -89,6 +105,31 @@ export async function writeResult(
     )
     const owner = runtime.bots.list().find((bot) => bot.id === record.ownerBotId)
     notifyBotItemQuestion(runtimeBotOwnerNotice(runtime), owner, item!, write)
+    if (tracked) {
+      const asked = write.findLast(
+        (event) => event.kind === 'status' && event.data.to === 'needs_you'
+      )
+      const currentAskId = record.questionEvent ?? asked?.id ?? null
+      if (record.status !== 'needs_you') {
+        void settleBotItemQuestionOrigin(
+          origin,
+          record.uid,
+          tracked.askEventId,
+          botItemStatusResolution(record.status),
+          record.title
+        )
+      } else if (currentAskId !== null && currentAskId !== tracked.askEventId) {
+        void settleBotItemQuestionOrigin(
+          origin,
+          record.uid,
+          tracked.askEventId,
+          'moved_on',
+          record.title
+        )
+      }
+    }
+    // Off the write's path: the CLI answers before the thread hears.
+    void postBotItemQuestionToOrigin(origin, owner, item!, record, write)
   }
   // A write from another chat of the bot owes the item's chat a mail.
   await runtime.botItems.sendOwedMail()
@@ -106,14 +147,14 @@ export function botNamed(value: string, writer: Bot, bots: readonly Bot[]): Bot 
   return bot
 }
 
-/** `dispatch:<id>`, `pr:<owner/repo#n>`, a URL (a GitHub PR URL is that PR), or a path. One form per
- *  thing, so `item list --link` finds it however it was written. */
+/** `dispatch:<id>`, `automation:<id>`, `pr:<owner/repo#n>`, a URL (a GitHub PR URL is that PR), or a
+ *  path. One form per thing, so `item list --link` finds it however it was written. */
 export function parseItemLink(ref: string): BotItemLinkInput {
   const value = ref.trim()
   const [scheme = '', ...rest] = value.split(':')
   const body = rest.join(':')
-  if (scheme === 'dispatch' && body) {
-    return { kind: 'dispatch', ref: body }
+  if ((scheme === 'dispatch' || scheme === 'automation') && body) {
+    return { kind: scheme, ref: body }
   }
   if (scheme === 'pr') {
     if (!parseBotItemPrRef(body)) {
@@ -129,6 +170,22 @@ export function parseItemLink(ref: string): BotItemLinkInput {
     throw new BotItemError('invalid_argument', 'An empty link.')
   }
   return { kind: 'file', ref: scheme === 'file' && body ? body : value }
+}
+
+/** Like `parseItemLink`, but refuses terminal handles and agent session IDs. Explicit `file:` refs
+ *  (which the CLI sends when a matching bare file exists in the caller's folder) are kept. */
+export function parseWritableItemLink(ref: string, item: number | string): BotItemLinkInput {
+  const parsed = parseItemLink(ref)
+  const value = ref.trim()
+  const [scheme = '', ...rest] = value.split(':')
+  const explicitFile = scheme === 'file' && rest.join(':').length > 0
+  if (parsed.kind === 'file' && !explicitFile) {
+    const terminal = terminalWorkerTargetOfRef(value)
+    if (terminal !== null) {
+      throw new BotItemError('invalid_argument', terminalItemLinkRefusal(terminal, item))
+    }
+  }
+  return parsed
 }
 
 /** A list cursor as a list printed it. */

@@ -2,10 +2,6 @@ import { reportBrowserGuestVisibility } from '../browser-guest-activity'
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
 import { refreshBrowserGuestMetadata } from '../metadata/browser-guest-metadata-cache'
 import { redactKagiSessionToken } from '../../../../../../shared/browser/navigation/browser-url'
-import {
-  browserViewportPresetToOverride,
-  getBrowserViewportPreset
-} from '../../../../../../shared/browser/guest-lifecycle/browser-viewport-presets'
 import type {
   BrowserLoadError,
   BrowserViewportPresetId
@@ -18,17 +14,19 @@ import {
   createBrowserPageGuestRecovery,
   type BrowserPageGuestRecovery
 } from '../recovery/browser-page-guest-recovery'
-import { registeredWebContentsIds, webviewRegistry } from '../webview-registry'
+import {
+  isBrowserGuestDiscardPending,
+  registeredWebContentsIds,
+  webviewRegistry
+} from '../webview-registry'
 import { replacePersistentWebview } from '../browser-webview-disposal'
 import { browserPageExists } from '../../describe-page/browser-page-load-error'
-import {
-  setBrowserPageAgentViewportSize,
-  setBrowserPageViewportPresetSize
-} from '../viewport/browser-page-viewport'
+import { reapplyBrowserPageViewportOnLoad } from '../viewport/browser-page-viewport-load-reapply'
 import type {
   BrowserPageRecoveryNavigationValidation,
   BrowserTabPageState
 } from '../../describe-page/browser-page-types'
+import { isBrowserPageAttachWaiting } from './browser-page-deferred-attach'
 
 export type BrowserPageWebviewGuestSessionArgs = {
   webview: Electron.WebviewTag
@@ -145,7 +143,8 @@ export function createBrowserPageWebviewGuestSession({
   const guestRecovery = createBrowserPageGuestRecovery({
     webview,
     browserPageExists: () => browserPageExists(browserTabId),
-    shouldValidate: () => isPaintableRef.current,
+    // A page still waiting for its profile's extensions has no guest yet; that is not a crash.
+    shouldValidate: () => isPaintableRef.current && !isBrowserPageAttachWaiting(webview),
     isCurrentWebview: () => webviewRef.current === webview,
     isPending: () => guestRecoveryPendingRef.current,
     setPending: (pending) => {
@@ -263,25 +262,12 @@ export function createBrowserPageWebviewGuestSession({
     if (!queuedAnnotationViewportBridgeSync) {
       syncBrowserAnnotationViewportBridge()
     }
-    // Why: CDP viewport overrides are scoped to the debugger session and don't survive cross-origin nav, so reapply (idempotently) on dom-ready.
-    const presetId = viewportPresetIdRef.current
-    const preset = getBrowserViewportPreset(presetId)
-    // Why: reapply even null so CDP matches store state; setDeviceMetricsOverride persists across same-origin nav and would leave a stale viewport.
-    // The box resets with it, dropping an agent's viewport the reset clears.
-    setBrowserPageAgentViewportSize(browserTabId, null)
-    setBrowserPageViewportPresetSize(
-      browserTabId,
-      preset ? { width: preset.width, height: preset.height } : null
-    )
-    void window.api.browser.setViewportOverride({
-      browserPageId: browserTabId,
-      override: preset ? browserViewportPresetToOverride(preset) : null
-    })
+    reapplyBrowserPageViewportOnLoad(browserTabId, viewportPresetIdRef.current)
   }
 
   const handleGuestDestroyed = (): void => {
     // Guest close or detach races can destroy without render-process-gone; recover only while still connected, excluding intentional teardown.
-    if (webview.isConnected) {
+    if (webview.isConnected && !isBrowserGuestDiscardPending(webview)) {
       guestRecovery.recoverRenderer()
     }
   }

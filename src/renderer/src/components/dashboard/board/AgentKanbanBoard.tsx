@@ -9,6 +9,8 @@ import {
 } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
 import type { RepoIcon } from '../../../../../shared/repository/appearance/repo-icon'
 import { cn } from '@/lib/class-names'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { keyTokenFromInput } from '../../../../../shared/keybindings/input-key-identities'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { AgentKanbanLaneCardList } from './AgentKanbanLaneCardList'
@@ -116,7 +118,7 @@ type AgentKanbanBoardProps = {
   /** In-window hosts provide a close control; pop-outs use native window controls. */
   onClose?: () => void
   onBrowserForeground?: () => void
-  /** In-window settings controls; the pop-out renderer has no store to drive them. */
+  /** Board settings controls; the pop-out's store writes them through settings IPC. */
   headerActions?: React.ReactNode
 }
 
@@ -159,10 +161,9 @@ export function AgentKanbanBoard({
 
   useEffect(() => {
     const handleSearchShortcut = (event: KeyboardEvent): void => {
-      const usesPlatformModifier = navigator.userAgent.includes('Mac')
-        ? event.metaKey
-        : event.ctrlKey
-      if (!usesPlatformModifier || event.key.toLowerCase() !== 'k') {
+      const platform = getShortcutPlatform()
+      const usesPlatformModifier = platform === 'darwin' ? event.metaKey : event.ctrlKey
+      if (!usesPlatformModifier || event.altKey || keyTokenFromInput(event, platform) !== 'K') {
         return
       }
       if (

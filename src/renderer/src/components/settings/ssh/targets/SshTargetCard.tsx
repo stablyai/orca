@@ -15,6 +15,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '../../../ui/dropdown-menu'
+import { TruncatedSidebarLabel } from '../../../ui/truncated-sidebar-label'
 import { isConnectingSshStatus } from '../../../../ssh/ssh-connection-recoverability'
 import type { SshTargetBusyAction } from './ssh-target-action-state'
 import { sshIdentityFileName } from './ssh-target-list-model'
@@ -192,7 +193,7 @@ export function SshTargetCard({
     }
     // Reveal repetitive Connect labels on hover/focus while retaining width to avoid shifts.
     return (
-      <span className="opacity-0 transition-opacity group-hover/row:opacity-100 [[class~='group/row']:has(:focus-visible)_&]:opacity-100">
+      <span className="opacity-0 transition-opacity group-hover/row:opacity-100 @max-md/host:opacity-100 any-pointer-coarse:opacity-100 [[class~='group/row']:has(:focus-visible)_&]:opacity-100">
         {button}
       </span>
     )
@@ -204,7 +205,7 @@ export function SshTargetCard({
       data-ssh-target-card=""
       data-ssh-target-label={target.label}
       data-selected={selected ? 'true' : undefined}
-      className="group/row flex items-start gap-3 px-3 py-2 transition-colors hover:bg-accent/40 data-[selected=true]:bg-accent/60 has-[[data-slot=checkbox]:focus-visible]:ring-2 has-[[data-slot=checkbox]:focus-visible]:ring-ring/60 has-[[data-slot=checkbox]:focus-visible]:ring-inset"
+      className="group/row @container/host flex flex-wrap items-start gap-x-3 gap-y-1.5 px-3 py-2 transition-colors hover:bg-accent/40 data-[selected=true]:bg-accent/60 has-[[data-slot=checkbox]:focus-visible]:ring-2 has-[[data-slot=checkbox]:focus-visible]:ring-ring/60 has-[[data-slot=checkbox]:focus-visible]:ring-inset"
     >
       {onSelectClick ? (
         <Checkbox
@@ -221,16 +222,18 @@ export function SshTargetCard({
         />
       ) : null}
 
-      <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 items-baseline gap-2">
-          <span className="truncate text-sm font-medium">{target.label}</span>
+      <div className="min-w-0 grow basis-52">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <span className="min-w-0 max-w-full text-sm font-medium">
+            <TruncatedSidebarLabel text={target.label} tooltipSide="top" tooltipSideOffset={4} />
+          </span>
           {servedByOrcaServer ? (
             <Badge variant="hostContext" className="self-center">
               {t('auto.components.settings.SshTargetCard.orcaServer', 'Orca server')}
             </Badge>
           ) : null}
           {/* Keep the separator outside monospace spans so its width stays compact. */}
-          <span className="min-w-0 truncate text-xs text-muted-foreground">
+          <span className="min-w-0 text-xs text-muted-foreground wrap-anywhere">
             <span className="font-mono">{endpoint}</span>
             {keyName ? (
               <>
@@ -248,7 +251,7 @@ export function SshTargetCard({
         <SshTargetServerStatusLine target={target} state={state} onOpenDialog={setServerDialog} />
       </div>
 
-      <div className="flex shrink-0 items-center gap-2">
+      <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
         {renderStatus()}
         {renderPrimaryAction()}
         <DropdownMenu modal={false}>

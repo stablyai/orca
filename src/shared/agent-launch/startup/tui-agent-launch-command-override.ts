@@ -1,8 +1,13 @@
 import type { GlobalSettings } from '../../settings/global-settings-types'
 import type { TuiAgent } from '../catalog/tui-agent'
+import { SHELL_SYNTAX } from '../../source-control/ai/generation/commit-message-prompt'
 import { parseAgentCommand } from './agent-command-plan'
 
-/** Literal program and prefix; chat never evaluates shell syntax. */
+// Why: PowerShell sign-in resolves a bare program with `Get-Command`, which reads these as wildcards even quoted.
+const PROGRAM_WILDCARD = /[*?[\]]/
+
+/** Literal program and prefix; chat never evaluates shell syntax. Quoted program text is a literal path
+ *  (`"C:\Program Files (x86)\…"`), but arguments refuse shell syntax even quoted. */
 export function structuredAgentCommandPlan(command: string, platform?: NodeJS.Platform) {
   const input = command.trim()
   if (!input || /[\0\r\n$`]/.test(input)) {
@@ -18,7 +23,9 @@ export function structuredAgentCommandPlan(command: string, platform?: NodeJS.Pl
     !parsed.ok ||
     parsed.env ||
     parsed.divergesFromShell ||
-    [parsed.binary, ...parsed.prefixArgs].some((token) => /[|&;<>(){}[\]*?!]/.test(token))
+    parsed.binaryHasUnquotedShellSyntax ||
+    PROGRAM_WILDCARD.test(parsed.binary) ||
+    parsed.prefixArgs.some((token) => SHELL_SYNTAX.test(token))
   ) {
     return null
   }

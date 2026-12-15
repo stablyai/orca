@@ -8,10 +8,8 @@ import {
 } from '../../../../shared/workspace-attachments/workspace-reference-identity'
 import {
   getLinearIssueWorkspaceName,
-  getLinkedWorkItemWorkspaceName,
-  getLinkedWorkItemSuggestedName
+  getLinkedWorkItemWorkspaceName
 } from '../../../../shared/workspace/naming/workspace-name'
-import '@/lib/workspace/creation/new-workspace'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
 
 import { buildLinearWorkspaceSource } from '../../../../shared/new-workspace/workspace-source'
@@ -96,8 +94,7 @@ export function openCmdJTask(result: CmdJTaskSearchResult, createWorkspace = fal
         ? getLinearIssueWorkspaceName(task.issue)
         : task.provider === 'jira'
           ? getJiraIssueWorkspaceSeed(task.issue)
-          : (getLinkedWorkItemWorkspaceName(linkedWorkItem)?.seedName ??
-            getLinkedWorkItemSuggestedName(linkedWorkItem))
+          : getLinkedWorkItemWorkspaceName(linkedWorkItem).seedName
     queueMicrotask(() =>
       useAppStore.getState().openModal('new-workspace-composer', {
         linkedWorkItem,

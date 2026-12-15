@@ -6,6 +6,8 @@ const SET_OPTION_FLAG_PATTERN = /^[-+][abefhkmnptuvxBCHP]+$/
 // Require a name after -o/-euo or set would print its option table into the terminal.
 const SET_LONG_OPTION_FLAG_PATTERN = /^[-+][abefhkmnptuvxBCHP]*o$/
 const SHELL_OPTION_NAME_PATTERN = /^[a-z_]+$/
+const EXECUTION_SUPPRESSING_SHORT_FLAGS = /[nt]/g
+const EXECUTION_SUPPRESSING_LONG_OPTIONS = new Set(['noexec', 'onecmd'])
 
 export type SetupScriptShebang = {
   /** Lowercased interpreter basename, e.g. `bash` for `#!/usr/bin/env -S bash -e`. */
@@ -32,9 +34,12 @@ export function parseSetupScriptShebang(script: string): SetupScriptShebang | nu
     return null
   }
 
+  const interpreter = executableBasename(tokens[interpreterIndex])
   return {
-    interpreter: executableBasename(tokens[interpreterIndex]),
-    shellOptions: parseShellOptions(tokens.slice(interpreterIndex + 1))
+    interpreter,
+    shellOptions: POSIX_SHELL_BASENAMES.has(interpreter)
+      ? parseShellOptions(tokens.slice(interpreterIndex + 1))
+      : []
   }
 }
 
@@ -72,16 +77,26 @@ function parseShellOptions(tokens: string[]): string[] {
     if (SET_LONG_OPTION_FLAG_PATTERN.test(token)) {
       const optionName = tokens[index + 1]
       if (optionName && SHELL_OPTION_NAME_PATTERN.test(optionName)) {
-        options.push(token, optionName)
+        options.push(
+          ...(EXECUTION_SUPPRESSING_LONG_OPTIONS.has(optionName)
+            ? withoutExecutionSuppressingFlags(token.slice(0, -1))
+            : [...withoutExecutionSuppressingFlags(token), optionName])
+        )
         index++
       }
       continue
     }
     if (SET_OPTION_FLAG_PATTERN.test(token)) {
-      options.push(token)
+      options.push(...withoutExecutionSuppressingFlags(token))
     }
   }
   return options
+}
+
+/** `-n` (noexec) and `-t` (onecmd) skip body lines and still report success; companion flags stay. */
+function withoutExecutionSuppressingFlags(flags: string): string[] {
+  const kept = flags.replace(EXECUTION_SUPPRESSING_SHORT_FLAGS, '')
+  return kept.length > 1 ? [kept] : []
 }
 
 function executableBasename(token: string): string {

@@ -60,10 +60,13 @@ export function useMobileNativeChatComposerGoalMode(
         return intent ? send(text, intent) : send(text)
       }
       const sentFrom = entered
-      // Keep the caller's choice, such as Steer for an agent-owned /goal sent mid-turn.
-      const accepted = await send(text, { ...intent, goal: true })
-      if (accepted) {
+      const exitSentFrom = (): void =>
         setEntered((current) => (current === sentFrom ? null : current))
+      // Keep the caller's choice, such as Steer for an agent-owned /goal sent mid-turn.
+      // Goals stay off until the agent's config changes, so the kept draft goes out as a message next.
+      const accepted = await send(text, { ...intent, goal: true, onGoalsDisabled: exitSentFrom })
+      if (accepted) {
+        exitSentFrom()
       }
       return accepted
     },

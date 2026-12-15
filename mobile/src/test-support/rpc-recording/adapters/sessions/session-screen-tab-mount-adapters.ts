@@ -1,4 +1,5 @@
 import type * as UseMobileSessionContentCreateActionsModule from '../../../../session/use-mobile-session-content-create-actions'
+import { toastContent, type ToastContent } from '../../../../components/feedback/toast-content'
 import type * as UseMobileSessionCloseActionsModule from '../../../../session/tabs/use-mobile-session-close-actions'
 import { hookMount, performHookAction } from '../../react-mounting/hook-mount'
 import type { MobileSessionTab } from '../../../../session/tabs/mobile-session-tabs'
@@ -48,7 +49,8 @@ export function sessionScreenTabMountAdapters(
             scheduleDelayedAction: (callback: () => void, delayMs: number) => {
               timers.push(setTimeout(callback, delayMs))
             },
-            showToast: (message: string) => effect('toast', { message }),
+            showToast: (toast: string | ToastContent) =>
+              effect('toast', { message: toastContent(toast).message }),
             fetchSessionTabs: () => {
               effect('fetch-session-tabs', {})
               return Promise.resolve()
@@ -121,6 +123,8 @@ export function sessionScreenTabMountAdapters(
             },
             forgetLastSessionTab: () => {},
             closedTabTombstonesRef: { current: new Map() },
+            closingTerminalTabsRef: { current: new Set() },
+            terminalRowHandlesRef: { current: new Map() },
             setActiveHandle: (value) => {
               activeHandle = typeof value === 'function' ? value(activeHandle) : value
             },
@@ -134,7 +138,8 @@ export function sessionScreenTabMountAdapters(
             pendingSelectionRef: { current: null },
             pendingBrowserFocusPageIdRef: { current: null },
             unsubscribeTerminal: (handle: string) => effect('unsubscribe-terminal', { handle }),
-            showToast: (message: string) => effect('toast', { message }),
+            showToast: (toast: string | ToastContent) =>
+              effect('toast', { message: toastContent(toast).message }),
             subscribeToTerminal: (handle: string) => {
               effect('subscribe-terminal', { handle })
               return true

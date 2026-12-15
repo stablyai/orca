@@ -53,7 +53,7 @@ function ToolLineDetail({
       ? diffFromText(block.output)
       : null
   return (
-    <div className="ml-6 space-y-1.5 py-1">
+    <div className="ml-5 space-y-1.5 py-1">
       {results.length > 0 ? <NativeChatSearchResults results={results} /> : null}
       {diff ? <NativeChatDiffView lines={diff} /> : null}
       {!diff && fullCommand ? (
