@@ -12,6 +12,17 @@ export class TerminalHistoryMutationTracker {
     return operation
   }
 
+  // Register the close before yielding so a racing recovery freeze also waits for the end marker.
+  afterPending(sessionId: string, operation: () => Promise<void>): Promise<void> {
+    const pending = this.pending.get(sessionId)
+    const ready = pending ? Promise.allSettled(pending) : Promise.resolve()
+    return this.track(sessionId, ready.then(operation))
+  }
+
+  async drain(): Promise<void> {
+    await Promise.all([...this.pending.keys()].map((id) => this.wait(id)))
+  }
+
   async wait(sessionId: string): Promise<void> {
     while (this.pending.has(sessionId)) {
       await Promise.allSettled(this.pending.get(sessionId)!)

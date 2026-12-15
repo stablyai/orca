@@ -8,6 +8,9 @@ import {
   LOG_HEADER_BYTES
 } from './terminal-history-log'
 import {
+  newTerminalHistoryMeta,
+  writeTerminalHistoryMeta,
+  updateTerminalHistoryMeta,
   readTerminalHistoryMetaFromDirAsync,
   updateTerminalHistoryProbedCwd
 } from './terminal-history-metadata'
@@ -20,7 +23,11 @@ import {
   PRIVATE_FILE_MODE,
   tightenPathModeAsync
 } from '../../endpoint/publication/daemon-private-file-modes'
-import { tightenTerminalHistorySessionDirMode } from './terminal-history-session-files'
+import type { OpenSessionOptions } from './terminal-history-manager-options'
+import {
+  clearReplayableTerminalHistorySessionFiles,
+  tightenTerminalHistorySessionDirMode
+} from './terminal-history-session-files'
 
 // Bound replay work and disk use; a full log requests a checkpoint before accepting more output.
 const LOG_MAX_BYTES = 5 * 1024 * 1024
@@ -36,7 +43,8 @@ export class TerminalHistorySessionWriter {
   constructor(
     readonly dir: string,
     fresh: boolean,
-    private readonly checkpointMaxBytes = TERMINAL_HISTORY_CHECKPOINT_MAX_BYTES
+    private readonly checkpointMaxBytes = TERMINAL_HISTORY_CHECKPOINT_MAX_BYTES,
+    readonly ready: Promise<void> = Promise.resolve()
   ) {
     this.checkpointPath = join(dir, 'checkpoint.json')
     this.logPath = join(dir, 'output.log')
@@ -46,10 +54,32 @@ export class TerminalHistorySessionWriter {
     tightenTerminalHistorySessionDirMode(dir)
   }
 
+  static open(
+    dir: string,
+    opts: OpenSessionOptions,
+    resizeModel: string | null,
+    checkpointMaxBytes: number
+  ): TerminalHistorySessionWriter {
+    const ready = writeTerminalHistoryMeta(dir, newTerminalHistoryMeta(opts, resizeModel)).then(
+      async () => {
+        if (!opts.quarantineUnreadableRecovery) {
+          await clearReplayableTerminalHistorySessionFiles(dir)
+        }
+      }
+    )
+    return new TerminalHistorySessionWriter(dir, true, checkpointMaxBytes, ready)
+  }
+
+  async end(exitCode: number | null): Promise<void> {
+    await this.ready
+    await updateTerminalHistoryMeta(this.dir, { endedAt: new Date().toISOString(), exitCode })
+  }
+
   async appendIncrements(
     seq: number,
     records: PendingOutputRecord[]
   ): Promise<'ok' | 'needs-checkpoint'> {
+    await this.ready
     await this.resolveLogState()
     const batch = encodeLogBatch(seq, records)
     const projectedBytes = Math.max(this.logBytes ?? 0, LOG_HEADER_BYTES) + batch.length
@@ -71,6 +101,7 @@ export class TerminalHistorySessionWriter {
     snapshot: TerminalSnapshot,
     opts?: { pendingOutputSeq?: number }
   ): Promise<{ result: 'committed' } | { result: 'retryable'; error: Error }> {
+    await this.ready
     const meta = await readTerminalHistoryMetaFromDirAsync(this.dir)
     // Preserve probed or metadata cwd until the shell sends OSC 7.
     const effectiveCwd = snapshot.cwd ?? meta?.lastProbedCwd ?? meta?.cwd ?? null
@@ -117,6 +148,7 @@ export class TerminalHistorySessionWriter {
   }
 
   async recordProbedCwd(cwd: string): Promise<void> {
+    await this.ready
     if (this.lastRecordedCwd === null) {
       const meta = await readTerminalHistoryMetaFromDirAsync(this.dir)
       if (this.lastRecordedCwd === null) {

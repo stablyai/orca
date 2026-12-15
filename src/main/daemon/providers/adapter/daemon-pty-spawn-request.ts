@@ -108,7 +108,7 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
     scrollbackRows?: number
   ): Promise<NonNullable<GetSnapshotResult['snapshot']>>
 
-  protected recoverCachedColdRestore(
+  protected async recoverCachedColdRestore(
     sessionId: string,
     result: CreateOrAttachResult,
     historyRecovery: HistoryRecoveryContext
@@ -127,12 +127,12 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
       if (historyRecovery.unreadableSessionId === sessionId) {
         this.historyManager.suspendSession(sessionId, recoveryFreeze)
       } else {
-        this.historyManager.reopenSession(sessionId, recoveryFreeze)
         if (result.isNew) {
           // Commit the replacement's full screen before appending incremental output.
           this.sessionsNeedingFullCheckpoint.add(sessionId)
           this.lastFullCheckpointAt.delete(sessionId)
         }
+        await this.historyManager.reopenSession(sessionId, recoveryFreeze)
       }
     }
     return cached

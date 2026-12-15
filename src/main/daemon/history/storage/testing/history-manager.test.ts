@@ -70,6 +70,17 @@ describe('HistoryManager', () => {
   })
 
   describe('openSession', () => {
+    it('keeps the latest end marker when an exit and wake race history initialization', async () => {
+      const sessionId = 'early-exit'
+      const recoveryFreeze = await mgr.freezeForRecovery(sessionId)
+      await Promise.all([
+        mgr.openSession(sessionId, { cwd: '/new', cols: 80, rows: 24, recoveryFreeze }),
+        mgr.closeSession(sessionId, 7),
+        mgr.reopenSession(sessionId)
+      ])
+      expect(mgr.readMeta(sessionId)).toMatchObject({ cwd: '/new', endedAt: null, exitCode: null })
+    })
+
     it('quarantines the complete unreadable generation before opening a replacement', async () => {
       const sessionId = 'unreadable-recovery'
       await mgr.openSession(sessionId, { cwd: '/old', cols: 80, rows: 24 })
