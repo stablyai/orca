@@ -13,26 +13,43 @@ const mailBodies = new WeakMap<
   { key: string; text: string | undefined }
 >()
 
+function singleTextWithImages(blocks: readonly NativeChatBlock[]): string | undefined {
+  let text: string | undefined
+  for (const block of blocks) {
+    if (block.type === 'image-ref') {
+      continue
+    }
+    if (block.type !== 'text' || text !== undefined) {
+      return undefined
+    }
+    text = block.text
+  }
+  return text
+}
+
 /** Display only: providers, queue editors and context readers retain the original input. */
 export function agentMessageDisplayText(
   blocks: readonly NativeChatBlock[],
   from?: AgentMessageSource,
-  shortened = false
+  shortened = false,
+  showJson = false
 ): string | undefined {
   if (from?.orchestration?.message === 'mail-notice') {
     const mail = from.orchestration.messages
-    if (mail.length === 0 || blocks.length !== 1 || blocks[0].type !== 'text') {
+    const envelope = singleTextWithImages(blocks)
+    if (mail.length === 0 || envelope === undefined) {
       return undefined
     }
     const key = JSON.stringify([
       mail.map(({ messageId, from: sender, content }) => [messageId, sender, content]),
-      shortened
+      shortened,
+      showJson
     ])
     const cached = mailBodies.get(blocks)
     if (cached?.key === key) {
       return cached.text
     }
-    const text = foldedMailDisplayText(blocks[0].text, mail, from.senders, shortened)
+    const text = foldedMailDisplayText(envelope, mail, from.senders, shortened, showJson)
     mailBodies.set(blocks, { key, text })
     return text
   }
@@ -42,12 +59,7 @@ export function agentMessageDisplayText(
   if (taskBodies.has(blocks)) {
     return taskBodies.get(blocks)
   }
-  if (blocks.some((block) => block.type !== 'text' && block.type !== 'image-ref')) {
-    taskBodies.set(blocks, undefined)
-    return undefined
-  }
-  const texts = blocks.filter((block) => block.type === 'text')
-  const text = texts.length === 1 ? texts[0].text : undefined
+  const text = singleTextWithImages(blocks)
   const offset = text === undefined ? undefined : orcaDispatchTaskBodyOffset(text)
   const body = offset === undefined ? undefined : text?.slice(offset)
   taskBodies.set(blocks, body)
@@ -60,10 +72,11 @@ function foldedMailDisplayText(
   text: string,
   mail: readonly OrchestrationMailMessage[],
   senders: AgentMessageSource['senders'],
-  shortened: boolean
+  shortened: boolean,
+  showJson: boolean
 ): string | undefined {
   if (mail.length === 1) {
-    return orchestrationMailDisplayText(text, mail[0], shortened)
+    return orchestrationMailDisplayText(text, mail[0], shortened, showJson)
   }
   // Several senders on one card: each message says whose it is.
   const named = new Set(mail.map((member) => member.from)).size > 1
@@ -71,14 +84,16 @@ function foldedMailDisplayText(
     senders.find((sender) => sender.party.address === address)?.name ?? address
   const parts: string[] = []
   for (const member of mail) {
-    const body = orchestrationMailDisplayText(text, member, false)
+    const body = orchestrationMailDisplayText(text, member, false, showJson)
     const part = body === undefined || !named ? body : `**${label(member.from)}**\n\n${body}`
     if (part === undefined) {
       if (!shortened) {
         return undefined
       }
       parts.push(
-        parts.length === 0 ? (orchestrationMailDisplayText(text, member, true) ?? '…') : '…'
+        parts.length === 0
+          ? (orchestrationMailDisplayText(text, member, true, showJson) ?? '…')
+          : '…'
       )
       break
     }
@@ -90,7 +105,10 @@ function foldedMailDisplayText(
 export function agentMessageTranscriptText(
   blocks: NativeChatBlock[],
   from?: AgentMessageSource,
-  shortened = false
+  shortened = false,
+  showJson = false
 ): string {
-  return agentMessageDisplayText(blocks, from, shortened) ?? nativeChatProseToMarkdown(blocks)
+  return (
+    agentMessageDisplayText(blocks, from, shortened, showJson) ?? nativeChatProseToMarkdown(blocks)
+  )
 }

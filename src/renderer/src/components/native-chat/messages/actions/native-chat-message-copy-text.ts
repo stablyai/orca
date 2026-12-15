@@ -1,3 +1,4 @@
+import { useAppStore } from '@/store/index'
 import { translate } from '@/i18n/i18n'
 import { agentMessageTranscriptText } from '../../../../../../shared/agent-session/view/messages/agent-message-display-text'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
@@ -41,7 +42,12 @@ export function nativeChatRowCopyText(message: NativeChatMessage): string {
   if (!message.from || !(message.role === 'user' || message.agentStart)) {
     return nativeChatMessageCopyText(message, nativeChatStoppedBeforeStartLabel())
   }
-  const text = agentMessageTranscriptText(message.blocks, message.from, message.shortened)
+  const text = agentMessageTranscriptText(
+    message.blocks,
+    message.from,
+    message.shortened,
+    useAppStore.getState().settings?.nativeChatShowMailJson === true
+  )
   const items = message.agentStartItems ?? []
   if (items.length === 0) {
     return text

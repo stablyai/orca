@@ -11,6 +11,7 @@ export type NativeChatFindInput = {
   firstOnly?: true
   /** Fold quote variants and ς with σ, as the renderer's highlights do; older hosts reject it. */
   foldSearchVariants?: true
+  showMailJson?: true
 }
 
 export type NativeChatFindEntry = {

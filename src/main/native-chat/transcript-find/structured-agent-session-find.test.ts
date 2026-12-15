@@ -110,3 +110,49 @@ it('cancels a first-hit scan during a single oversized row', async () => {
   })
   expect(result.totalMatches).toBe(1_048_575)
 })
+
+it('separates cached mail text and match counts by JSON visibility', async () => {
+  journal = findJournal()
+  journal.seedItem({
+    itemId: 'mail',
+    revision: 1,
+    sequence: 1,
+    observedAt: 1,
+    turnScope: { kind: 'thread' },
+    body: {
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: 'Subject Body {"taskId":1}' }],
+      from: {
+        kind: 'agent',
+        senders: [],
+        orchestration: {
+          message: 'mail-notice',
+          mailbox: 'term_reader',
+          dispatchId: null,
+          messages: [
+            {
+              messageId: 'm1',
+              runId: 'r1',
+              from: 'term_worker',
+              content: { subject: [0, 7], body: [8, 12], payload: [13, 25] }
+            }
+          ]
+        }
+      }
+    }
+  })
+  journal.say(2, 'user', 'Another row')
+  const search = async (showMailJson?: true, query = 'taskId') =>
+    (
+      await findInStructuredAgentSession(journal.reads, 'mail-chat', {
+        query,
+        showMailJson,
+        range: { from: 2, to: 2 }
+      })
+    ).totalMatches
+  expect(await search()).toBe(0)
+  expect(await search(true)).toBe(1)
+  expect(await search()).toBe(0)
+  expect(await search(undefined, 'Body')).toBe(1)
+})

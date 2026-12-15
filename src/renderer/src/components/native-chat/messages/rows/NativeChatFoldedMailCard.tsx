@@ -1,3 +1,4 @@
+import { useAppStore } from '@/store/index'
 import { Fragment, memo, useContext, useState } from 'react'
 import { ChevronRight, ListTodo } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
@@ -90,6 +91,7 @@ const FoldedMailCardContent = memo(function FoldedMailCardContent({
   onRefolded,
   badge
 }: FoldedMailCardProps & { badge: WorkerActivityBadge | null }): React.JSX.Element {
+  const showJson = useAppStore((state) => state.settings?.nativeChatShowMailJson === true)
   const t = useTranslate()
   const heading = agentMessageHeading(from, message)
   const lead = agentMessageRowLead(heading, t)
@@ -240,7 +242,12 @@ const FoldedMailCardContent = memo(function FoldedMailCardContent({
             <div className="mt-1 rounded-md bg-foreground/[0.035] px-2 py-1.5 text-sm dark:bg-foreground/[0.045]">
               <NativeChatMarkdown
                 rowKey={message.id}
-                content={agentMessageTranscriptText(message.blocks, from, message.shortened)}
+                content={agentMessageTranscriptText(
+                  message.blocks,
+                  from,
+                  message.shortened,
+                  showJson
+                )}
                 variant="document"
                 className="text-sm"
                 renderCodeBlock={NativeChatCodeBlock}

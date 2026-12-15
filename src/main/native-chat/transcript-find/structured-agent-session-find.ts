@@ -32,18 +32,21 @@ function compareRowPosition(a: JournalFindRow, b: JournalFindRow): number {
 async function countRows(
   cache: ReturnType<typeof holdFindCache>['cache'],
   opened: Awaited<ReturnType<typeof openFindRows>>,
-  { query, foldSearchVariants }: NativeChatFindInput,
+  { query, foldSearchVariants, showMailJson }: NativeChatFindInput,
   rows: readonly JournalFindRow[],
   firstOnly: boolean,
   signal?: AbortSignal
 ): Promise<{ counts: number[] | Int32Array; complete: boolean }> {
   signal?.throwIfAborted()
-  const variants = foldSearchVariants === true
-  const folded = findFoldedText(query, variants)
+  const options = {
+    foldSearchVariants: foldSearchVariants === true,
+    showMailJson: showMailJson === true
+  }
+  const folded = findFoldedText(query, options.foldSearchVariants)
   if (!folded || folded.includes(NATIVE_CHAT_FIND_SEGMENT_BREAK)) {
     return { counts: rows.map(() => 0), complete: true }
   }
-  const counts = findCounts(cache, JSON.stringify([folded, variants]))
+  const counts = findCounts(cache, JSON.stringify([folded, options]))
   const snapshotKey =
     !firstOnly && rows.length <= MAX_CACHED_COUNT_ROWS ? opened.snapshotKey : undefined
   if (snapshotKey !== undefined && counts.snapshot?.key === snapshotKey) {
@@ -77,7 +80,7 @@ async function countRows(
       if (cached !== undefined) {
         return { row, key: '', cached }
       }
-      const key = findRowKey(opened.epoch, row, variants)
+      const key = findRowKey(opened.epoch, row, options)
       return { row, key, cached: counts.byRow.get(key) }
     })
     const missing = chunk.filter(({ cached }) => cached === undefined)
@@ -86,7 +89,7 @@ async function countRows(
     for (const { key, cached } of chunk) {
       if (cached === undefined && !texts?.has(key)) {
         texts = undefined
-        texts = await opened.readTexts(missing.slice(missingAt), folded, variants)
+        texts = await opened.readTexts(missing.slice(missingAt), folded, options)
       }
       let count = cached ?? 0
       const text = cached === undefined ? texts?.get(key) : undefined
