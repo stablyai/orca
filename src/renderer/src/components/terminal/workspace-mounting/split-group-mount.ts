@@ -10,10 +10,16 @@ export class MountedTerminalWorktrees extends Set<string> {
     watcher: new Set<string>(),
     retention: new Set<string>()
   }
+  private readonly deleteListeners = new Set<(id: string) => void>()
   private _membershipRevision = 0
 
   get membershipRevision(): number {
     return this._membershipRevision
+  }
+
+  onDelete(listener: (id: string) => void): () => void {
+    this.deleteListeners.add(listener)
+    return () => this.deleteListeners.delete(listener)
   }
 
   private markChanged(id: string): void {
@@ -45,6 +51,9 @@ export class MountedTerminalWorktrees extends Set<string> {
       return false
     }
     this.markChanged(id)
+    for (const listener of this.deleteListeners) {
+      listener(id)
+    }
     return true
   }
 

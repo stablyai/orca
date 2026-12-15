@@ -14,6 +14,13 @@ import { hasRegisteredRuntimeTerminalTab } from '../../../runtime/hosted-termina
 import { getClientHostedBrowserRows } from '../../../runtime/browser/client-hosting/client-hosted-browser-row-state'
 import { layoutHoldsOnlyOverlayViews } from '../workbench/released-layout-eligibility'
 import { getUnparkedEditorSlotPresenceRevision } from '../workbench/unparked-editor-slot-presence'
+import {
+  createEvictedWorktreeCoverageTracker,
+  forgetEvictedWorktreeForCoverage,
+  reconcileEvictedMountedWorktreeCoverage,
+  recordEvictedWorktreeForCoverage,
+  type EvictedWorktreeCoverageTracker
+} from './evicted-worktree-coverage'
 import { MountedTerminalWorktrees } from './split-group-mount'
 import type { TerminalParkingFoundation } from './use-terminal-parking-foundation'
 
@@ -23,8 +30,7 @@ const MOUNTED_WORKTREE_LRU_LIMIT = 8
 type MountedWorktreeRecency = {
   seq: number
   touched: Map<string, number>
-  evicted: Set<string>
-  lastCoverageInputs: readonly unknown[] | null
+  coverage: EvictedWorktreeCoverageTracker
   lastEvictionInputs: readonly unknown[] | null
 }
 
@@ -94,12 +100,18 @@ function allWorktreeTabsParkedInOverlay(
 function getMountedWorktreeRecency(mountSet: ReadonlySet<string>): MountedWorktreeRecency {
   let recency = recencyByMountSet.get(mountSet)
   if (!recency) {
+    const touched = new Map<string, number>()
     recency = {
       seq: 0,
-      touched: new Map(),
-      evicted: new Set(),
-      lastCoverageInputs: null,
+      touched,
+      coverage: createEvictedWorktreeCoverageTracker(),
       lastEvictionInputs: null
+    }
+    // Clear recency on every mount-set deletion (including pruning) while keeping evicted coverage records separate.
+    if (mountSet instanceof MountedTerminalWorktrees) {
+      mountSet.onDelete((id) => {
+        touched.delete(id)
+      })
     }
     recencyByMountSet.set(mountSet, recency)
   }
@@ -112,7 +124,6 @@ export function touchMountedWorktreeRecency(
 ): void {
   const recency = getMountedWorktreeRecency(mountSet)
   recency.touched.set(worktreeId, ++recency.seq)
-  recency.evicted.delete(worktreeId)
   clearPreservedParkedWatcherEviction(worktreeId)
 }
 
@@ -122,64 +133,14 @@ export function forgetMountedWorktreeRecency(
 ): void {
   const recency = recencyByMountSet.get(mountSet)
   recency?.touched.delete(worktreeId)
-  recency?.evicted.delete(worktreeId)
+  if (recency) {
+    forgetEvictedWorktreeForCoverage(recency.coverage, worktreeId)
+  }
   clearPreservedParkedWatcherEviction(worktreeId)
 }
 
 function getMembershipRevision(mountSet: ReadonlySet<string>): number {
   return mountSet instanceof MountedTerminalWorktrees ? mountSet.membershipRevision : mountSet.size
-}
-
-/** Re-admit previously evicted live workspaces whenever watcher coverage drops (e.g. terminalSshViewParking turned off). */
-function reconcileEvictedMountedWorktreeCoverage(
-  controller: TerminalParkingFoundation,
-  recency: MountedWorktreeRecency,
-  storeState: ReturnType<typeof useAppStore.getState>
-): void {
-  if (recency.evicted.size === 0) {
-    recency.lastCoverageInputs = null
-    return
-  }
-  const mountedWorktreeIds = controller.mountedWorktreeIdsRef.current
-  for (const id of Array.from(recency.evicted)) {
-    if (!controller.workspaceSurfaceIdSet.has(id) || mountedWorktreeIds.has(id)) {
-      recency.evicted.delete(id)
-      clearPreservedParkedWatcherEviction(id)
-    }
-  }
-  if (recency.evicted.size === 0) {
-    recency.lastCoverageInputs = null
-    return
-  }
-  const coverageInputs = [
-    recency.evicted.size,
-    controller.terminalParkingEnabled,
-    controller.terminalSshParkingEnabled,
-    controller.pairedRuntimeParkingEnvironmentIds,
-    controller.terminalProviderSnapshotCapabilityRevision,
-    controller.tabsByWorktree,
-    storeState.terminalLayoutsByTabId,
-    storeState.ptyIdsByTabId,
-    storeState.lastKnownRelayPtyIdByTabId,
-    storeState.sleepingAgentSessionsByPaneKey
-  ]
-  if (inputsEqual(recency.lastCoverageInputs, coverageInputs)) {
-    return
-  }
-  for (const id of Array.from(recency.evicted)) {
-    const worktreeTabs = controller.tabsByWorktree[id] ?? []
-    if (
-      worktreeTabs.length > 0 &&
-      (!controller.terminalParkingEnabled ||
-        worktreeTabs.some((tab) => !canWatcherCoverParkedTerminalTab(id, tab)))
-    ) {
-      mountedWorktreeIds.add(id)
-      recency.evicted.delete(id)
-      clearPreservedParkedWatcherEviction(id)
-    }
-  }
-  coverageInputs[0] = recency.evicted.size
-  recency.lastCoverageInputs = coverageInputs
 }
 
 export function reconcileMountedWorktreeLruEviction(
@@ -189,7 +150,12 @@ export function reconcileMountedWorktreeLruEviction(
   const mountedWorktreeIds = controller.mountedWorktreeIdsRef.current
   const recency = getMountedWorktreeRecency(mountedWorktreeIds)
   const storeState = useAppStore.getState()
-  reconcileEvictedMountedWorktreeCoverage(controller, recency, storeState)
+  reconcileEvictedMountedWorktreeCoverage(
+    controller,
+    recency.coverage,
+    storeState,
+    getMembershipRevision(mountedWorktreeIds)
+  )
   if (
     !controller.terminalParkingEnabled ||
     mountedWorktreeIds.size <= MOUNTED_WORKTREE_LRU_LIMIT ||
@@ -279,7 +245,11 @@ export function reconcileMountedWorktreeLruEviction(
       controller.backgroundMountTabIdsByWorktreeRef.current.delete(candidate.id)
       controller.activationDeferredMountTabIdsByWorktreeRef.current.delete(candidate.id)
       recency.touched.delete(candidate.id)
-      recency.evicted.add(candidate.id)
+      recordEvictedWorktreeForCoverage(
+        recency.coverage,
+        candidate.id,
+        controller.tabsByWorktree[candidate.id] ?? []
+      )
       excess -= 1
     }
     evictionInputs[0] = getMembershipRevision(mountedWorktreeIds)
