@@ -2,37 +2,62 @@ import { useCallback } from 'react'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { persistConfirmationSkipPreference } from '@/components/dismiss/confirmation/confirmation-skip-preference'
 import { useTranslate } from '@/i18n/use-translate'
+import { getRuntimeGitStatus } from '@/runtime/source-control/git/runtime-git-status-client'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
+import { tryResolveGitOperationTarget } from '@/store/slices/editor/git/git-operation-target'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { GitPushTarget } from '../../../../../../shared/worktree/types'
 
 export const FORCE_PUSH_CONFIRM_SETTINGS_SECTION_ID = 'general-skip-force-push-confirm'
 
-/** Every desktop Force Push asks first; settles false when dismissed so callers stop before mutating. */
-export function useConfirmForcePush(): (
-  pushTarget: GitPushTarget | undefined,
-  upstreamName: string | undefined
-) => Promise<boolean> {
+export type ForcePushConfirmRequest = {
+  worktreeId: string
+  worktreePath: string
+  connectionId?: string
+  runtimeTarget?: RuntimeClientTarget | null
+  pushTarget?: GitPushTarget
+  /** The branch the user saw when asking; read from Git when the caller does not know it. */
+  branch?: string | null
+}
+
+const shortBranch = (branch: string | null | undefined): string | null =>
+  branch ? branch.replace(/^refs\/heads\//, '') : null
+
+/** Every desktop Force Push asks first; settles false when dismissed or HEAD moved while asking. */
+export function useConfirmForcePush(): (request: ForcePushConfirmRequest) => Promise<boolean> {
   const confirm = useConfirmationDialog()
   const t = useTranslate()
   return useCallback(
-    (pushTarget, upstreamName) => {
+    async ({ worktreeId, worktreePath, connectionId, runtimeTarget, pushTarget, branch }) => {
       // Read at call time so an opt-out or reset in another surface applies immediately.
       if (useAppStore.getState().settings?.skipForcePushConfirm) {
-        return Promise.resolve(true)
+        return true
       }
-      // Name where the push lands: a fork push target overrides the tracked upstream.
-      const upstream = pushTarget
-        ? `${pushTarget.remoteName}/${pushTarget.branchName}`
-        : upstreamName
+      const target = tryResolveGitOperationTarget(useAppStore.getState(), worktreeId, {
+        runtimeTarget: runtimeTarget ?? undefined
+      })
+      const readBranch = async (): Promise<string | null> => {
+        if (!target) {
+          return null
+        }
+        const context = { target, worktreeId, worktreePath, connectionId }
+        const status = await getRuntimeGitStatus(context, {
+          admissionTier: 'interactive',
+          includeLineStats: false
+        })
+        return shortBranch(status.branch)
+      }
+      const branchAtOpen = shortBranch(branch) ?? (await readBranch().catch(() => null))
       const label = t('sourceControl.forcePushConfirm.title', 'Force Push')
-      return confirm({
+      const confirmed = await confirm({
         title: label,
-        description: upstream
+        // Only an explicit push target is certainly where the push lands; a configured pushRemote can differ from upstream.
+        description: pushTarget
           ? t(
               'sourceControl.forcePushConfirm.description',
               'This can overwrite other people’s commits on {{upstream}}.',
-              { upstream }
+              { upstream: `${pushTarget.remoteName}/${pushTarget.branchName}` }
             )
           : t(
               'sourceControl.forcePushConfirm.descriptionRemote',
@@ -51,6 +76,13 @@ export function useConfirmForcePush(): (
             })
         }
       })
+      // An unresolved host is refused out loud by the push itself.
+      if (!confirmed || !target) {
+        return confirmed
+      }
+      // The dialog widens the click-to-push window; a branch switched meanwhile must not be pushed.
+      const branchNow = await readBranch().catch(() => null)
+      return branchNow !== null && branchNow === branchAtOpen
     },
     [confirm, t]
   )

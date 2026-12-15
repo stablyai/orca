@@ -83,7 +83,6 @@ export function useSourceControlRemoteActionRunner({
 }) {
   const scope = useSourceControlScope()
   const confirmForcePush = useConfirmForcePush()
-  const activeUpstreamName = (remoteStatusForActions ?? remoteStatus)?.upstreamName
   const runRemoteAction = useCallback(
     async (
       kind: SourceControlRemoteActionKind,
@@ -107,8 +106,9 @@ export function useSourceControlRemoteActionRunner({
         return { status: 'skipped' }
       }
       // Asked before any sequence, error or busy change, so Cancel leaves the panel untouched.
-      const upstreamName = target.worktreeId === activeWorktreeId ? activeUpstreamName : undefined
-      if (kind === 'force_push' && !(await confirmForcePush(target.pushTarget, upstreamName))) {
+      const branch = target.worktreeId === activeWorktreeId ? branchName : undefined
+      const confirmRequest = { ...target, runtimeTarget: target.target, branch }
+      if (kind === 'force_push' && !(await confirmForcePush(confirmRequest))) {
         return { status: 'cancelled' }
       }
       const sequence = operationStore.getState().remoteActionSequence + 1
@@ -284,7 +284,6 @@ export function useSourceControlRemoteActionRunner({
       refreshActiveGitStatusAfterMutation,
       refreshBranchCompareRef,
       refreshGitHistoryRef,
-      activeUpstreamName,
       syncBranch,
       worktreePath
     ]

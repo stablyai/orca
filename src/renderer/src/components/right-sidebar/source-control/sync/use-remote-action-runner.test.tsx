@@ -7,6 +7,11 @@ import { useAppStore } from '@/store'
 import { getWorktreeOperationStore } from '../panel/worktree-operation-store'
 import { useSourceControlRemoteActionRunner } from './use-remote-action-runner'
 
+const gitStatus = vi.hoisted(() => ({ branch: 'refs/heads/feature' as string | undefined }))
+vi.mock('@/runtime/source-control/git/runtime-git-status-client', () => ({
+  getRuntimeGitStatus: vi.fn(async () => ({ entries: [], branch: gitStatus.branch }))
+}))
+
 vi.mock('./remote-refresh', () => ({
   refreshSourceControlAfterRemoteAction: vi.fn(),
   resolveRemoteActionError: () => 'Push failed'
@@ -19,6 +24,7 @@ const initialSettings = useAppStore.getState().settings
 afterEach(() => {
   cleanup()
   useAppStore.setState({ settings: initialSettings })
+  gitStatus.branch = 'refs/heads/feature'
 })
 
 function renderRunner(
@@ -118,7 +124,8 @@ it('Force Push asks first; Cancel leaves the remote and panel alone and keeps th
   expect(confirm).toHaveBeenCalledTimes(2)
   expect(confirm.mock.calls[0][0]).toMatchObject({
     title: 'Force Push',
-    description: 'This can overwrite other people’s commits on origin/topic.',
+    // The tracked upstream is not certainly the push destination (pushRemote), so no name.
+    description: 'This can overwrite other people’s commits on the remote.',
     confirmVariant: 'destructive'
   })
   expect(confirm.mock.calls[0][0]).toHaveProperty('dontAskAgain.onConfirmed')
@@ -141,4 +148,31 @@ it('Force Push runs with lease once confirmed, and skips the dialog after Don’
   await expect(runRemoteAction('force_push')).resolves.toEqual({ status: 'ok' })
   expect(confirm).toHaveBeenCalledTimes(1)
   expect(pushBranch).toHaveBeenCalledTimes(2)
+})
+
+it('names an explicit push target, and stops quietly if the branch changed while asking', async () => {
+  const pushBranch = vi.fn(async (..._args: unknown[]) => {})
+  const confirm = vi.fn(async (_options: unknown) => {
+    gitStatus.branch = 'refs/heads/other'
+    return true
+  })
+  const { operationStore, runRemoteAction } = renderRunner(
+    'wt-force-moved',
+    { pushBranch },
+    confirm
+  )
+  const sequence = operationStore.getState().remoteActionSequence
+  const target = {
+    target: { kind: 'local' as const },
+    worktreeId: 'wt-force-moved',
+    worktreePath: '/repo/wt-force-moved',
+    pushTarget: { remoteName: 'fork', branchName: 'feature' }
+  }
+
+  await expect(runRemoteAction('force_push', { target })).resolves.toEqual({ status: 'cancelled' })
+  expect(confirm.mock.calls[0][0]).toMatchObject({
+    description: 'This can overwrite other people’s commits on fork/feature.'
+  })
+  expect(pushBranch).not.toHaveBeenCalled()
+  expect(operationStore.getState().remoteActionSequence).toBe(sequence)
 })
