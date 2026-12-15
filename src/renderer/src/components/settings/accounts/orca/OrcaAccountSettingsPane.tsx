@@ -7,7 +7,7 @@ import { useOrcaProfileAuthStatusRefresh } from '@/components/orca-profiles/use-
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { OrcaProfileSignOutConfirmDialog } from '../../../orca-profiles/OrcaProfileSignOutConfirmDialog'
 import { OrcaSignInButton, OrcaSignInWaitNotice } from '../../../orca-profiles/OrcaSignInProgress'
 import { isOrcaCloudConsoleAvailable } from '../../../../../../shared/orca-cloud-console'
@@ -111,7 +111,7 @@ export function OrcaAccountHeader({
 export function OrcaAccountSettingsPane(): React.JSX.Element {
   const t = useTranslate()
   const locale = useIntlLocale()
-  const authStatus = useAppStore((state) => state.orcaProfileAuthStatus)
+  const authStatus = useAppStoreKey('orcaProfileAuthStatus')
   const signOut = appStoreActions.signOutCurrentOrcaProfile
   const [signOutOpen, setSignOutOpen] = useState(false)
   const [signingOut, setSigningOut] = useState(false)

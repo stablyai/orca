@@ -26,6 +26,7 @@ import { useTabDragHoverPreview, type HoveredTabDropTarget } from './tab-drag-ho
 import { commitTabDragDrop } from './tab-drag-drop-commit'
 import { resolveTabDragCollisions } from './tab-drag-collision'
 import { useHeldTabDragEnd } from './use-held-tab-drag-end'
+import { dropTabOutsideWindow } from './tab-window-drop'
 import { appStoreActions } from '@/store/actions'
 
 // Allow click jitter because tab activation waits until pointerup.
@@ -128,6 +129,7 @@ export function useTabDragSplit({
   // Why memoized: fresh options rebuild every tab's drag listeners and wake every tab through dnd-kit's context.
   const pointerSensorOptions = useMemo<TabDragPointerSensorOptions>(
     () => ({
+      onWindowDrop: dropTabOutsideWindow,
       activationConstraint: { distance: activationDistance },
       ...(holdDragEnd ? { onHoldEnd: holdDragEnd } : {})
     }),
