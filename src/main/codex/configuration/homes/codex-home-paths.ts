@@ -238,9 +238,10 @@ function copySystemCodexResourceAsOwnedFallback(
     markCopiedResource(managedHomePath, entryName, sourcePath)
   } catch (copyError) {
     // Roll back unmarked copies; later sync cannot safely refresh or remove them.
-    // A target that already existed is not this copy's, so it stays.
+    // A target that already existed is not this copy's, so it stays: cpSync refuses an existing
+    // file, folder or link with one of these codes before it writes.
     try {
-      if (Object(copyError).code !== 'ERR_FS_CP_EEXIST') {
+      if (!/^(EEXIST|ERR_FS_CP_(EEXIST|(NON_)?DIR_TO_(NON_)?DIR))$/.test(Object(copyError).code)) {
         rmSync(targetPath, { recursive: true, force: true })
       }
     } catch (cleanupError) {
