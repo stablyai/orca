@@ -1,4 +1,5 @@
 import { captureNativeChatEditDraftDestination } from '../../drafts/native-chat-composer-draft-memory'
+import { nativeChatDraftScopeSupportsStagedRemoteUploads } from '../../drafts/native-chat-draft-scope'
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import { useAppStore } from '@/store/index'
 import { NATIVE_FILE_DROP_MAX_PATHS } from '../../../../../../shared/file-import/native-file-drop'
@@ -21,7 +22,8 @@ import {
 import {
   resolveNativeChatAttachmentOwner,
   resolveNativeChatAttachmentOwnerForWorktree,
-  resolveNativeChatRuntimeSessionAttachmentOwner
+  resolveNativeChatRuntimeSessionAttachmentOwner,
+  structuredChatTabRunsLocally
 } from '../uploads/native-chat-attachment-owner'
 import type {
   NativeChatAttachmentOwner,
@@ -124,11 +126,13 @@ export function useNativeChatExternalAttachments({
     if (!structuredWorktreeId) {
       return resolveNativeChatAttachmentOwner(useAppStore.getState(), terminalTabId)
     }
-    const owner = resolveNativeChatAttachmentOwnerForWorktree(
-      useAppStore.getState(),
-      structuredWorktreeId
-    )
-    return owner.kind === 'local' && structuredSession
+    const state = useAppStore.getState()
+    const owner = resolveNativeChatAttachmentOwnerForWorktree(state, structuredWorktreeId)
+    // A local chat saves into Orca's chat store, so it need not wait for its new worktree's listing.
+    return structuredSession &&
+      (owner.kind === 'local' ||
+        (owner.kind === 'not-ready' &&
+          structuredChatTabRunsLocally(state, structuredWorktreeId, structuredSession.sessionId)))
       ? { kind: 'local', structuredSessionId: structuredSession.sessionId }
       : owner
   }, [])
@@ -172,12 +176,16 @@ export function useNativeChatExternalAttachments({
         return ownerStillCurrent() ? null : nativeChatAttachmentOwnerChangedNotice()
       }
       const claimedPaths = new Set<string>()
+      const stagedRemote =
+        owner.kind === 'runtime-session' &&
+        draftScopeKey !== undefined &&
+        nativeChatDraftScopeSupportsStagedRemoteUploads(draftScopeKey)
       const run = (picked: NativeChatReservedAttachment[]): Promise<void> =>
         attachConvertingImages(picked, {
           destination:
-            owner.kind !== 'local'
+            owner.kind === 'remote' || (owner.kind === 'runtime-session' && !stagedRemote)
               ? 'temp'
-              : owner.structuredSessionId
+              : owner.kind === 'local' && owner.structuredSessionId
                 ? 'chat-store'
                 : 'paste-folder',
           isAbandoned: abandoned,
@@ -188,40 +196,24 @@ export function useNativeChatExternalAttachments({
         reserved: NativeChatReservedAttachment[],
         setNotice: (notice: string | null) => void
       ): Promise<void> => {
-        if (owner.kind === 'runtime-session') {
-          await attachNativeChatSessionAttachmentPaths({
-            pending: reserved,
-            owner,
-            chips,
-            options,
-            isAbandoned: abandoned,
-            ownerStillCurrent,
-            setNotice
-          })
-          return
+        const common = { chips, options, isAbandoned: abandoned, ownerStillCurrent, setNotice }
+        if (owner.kind === 'runtime-session' && !stagedRemote) {
+          return attachNativeChatSessionAttachmentPaths({ pending: reserved, owner, ...common })
         }
         if (owner.kind === 'remote' && owner.staging) {
-          await attachNativeChatStagedAgentPaths({
+          return attachNativeChatStagedAgentPaths({
             pending: reserved,
             staging: owner.staging,
-            chips,
-            options,
-            isAbandoned: abandoned,
-            ownerStillCurrent,
-            setNotice
+            ...common
           })
-          return
         }
-        await attachNativeChatLocalAttachmentPaths({
+        return attachNativeChatLocalAttachmentPaths({
           reserved,
           owner,
-          chips,
-          options,
+          draftScopeKey,
           claimedPaths,
-          isAbandoned: abandoned,
-          ownerStillCurrent,
           attachResolvedPaths,
-          setNotice
+          ...common
         })
       }
       return {

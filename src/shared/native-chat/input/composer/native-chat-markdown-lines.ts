@@ -52,14 +52,14 @@ export function openingFence(line: string): Fence | null {
   return { marker: match[2], column: columns(match[1]) }
 }
 
-/** Indented more than three columns past its opening fence, a fence line is code, not a close. */
-export function closesFence(line: string, open: Fence): boolean {
+/** A closer may sit three columns into its container, or as deep as its opening fence. */
+function closesFence(line: string, open: Fence, container: number): boolean {
   const match = /^([ \t]*)(`{3,}|~{3,})[ \t]*$/.exec(line)
   return (
     match !== null &&
     match[2][0] === open.marker[0] &&
     match[2].length >= open.marker.length &&
-    columns(match[1]) <= open.column + 3
+    columns(match[1]) <= Math.max(open.column, container + 3)
   )
 }
 
@@ -127,7 +127,7 @@ export function* fencedLines(text: string, from = 0): Generator<FencedLine> {
       block = null
     }
     if (block) {
-      const closes = closesFence(line.text, block.fence)
+      const closes = closesFence(line.text, block.fence, block.container)
       yield { line, index, block, closes }
       block = closes ? null : block
       paragraph = false

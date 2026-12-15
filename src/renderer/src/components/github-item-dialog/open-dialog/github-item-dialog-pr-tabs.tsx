@@ -79,6 +79,11 @@ export function GitHubItemDialogPRTabs({
   const canUseFilesRepoContext = canUseGitHubRepoContext(repoPath, sourceContext)
   const checks = details?.checks ?? []
 
+  const hasFiles = canUseFilesRepoContext && files.length > 0
+  const prRepo = React.useMemo(
+    () => (hasFiles ? resolvePullRequestRepo(workItem, projectOrigin) : null),
+    [hasFiles, workItem, projectOrigin]
+  )
   return (
     <Tabs
       value={tab}
@@ -222,7 +227,7 @@ export function GitHubItemDialogPRTabs({
                   repoId={effectiveRepoId ?? ''}
                   sourceContext={sourceContext}
                   prNumber={workItem.number}
-                  prRepo={resolvePullRequestRepo(workItem, projectOrigin)}
+                  prRepo={prRepo}
                   prUrl={workItem.url}
                   headSha={details?.headSha}
                   baseSha={details?.baseSha}

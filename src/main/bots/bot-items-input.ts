@@ -111,6 +111,20 @@ export type BotItemAddInput = {
   actsFor?: readonly BotRequestAsker[]
 }
 
+/** A chat's async question (its journal row) that a bot's item ask carries. */
+export type BotItemChatQuestion = { sessionId: string; itemId: string }
+
+export function isBotItemChatQuestion(value: unknown): value is BotItemChatQuestion {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'sessionId' in value &&
+    typeof value.sessionId === 'string' &&
+    'itemId' in value &&
+    typeof value.itemId === 'string'
+  )
+}
+
 export type BotItemSetInput = {
   expectedVersion?: number
   title?: string
@@ -132,6 +146,9 @@ export type BotItemSetInput = {
   /** Set by the host, never a client: the chat whose conversation's turn asked `ask`, so the
    *  owner's answer goes back to that conversation. */
   askedInConversation?: string
+  /** Set by the host, never a client: the asking chat's open async question, which the owner's
+   *  answer to this ask (or to a later ask replacing it) settles in that chat. */
+  chatQuestion?: BotItemChatQuestion
   /** Set by the host, never a client: whom the chat that closes the item acts for, kept on the
    *  close so the journal says whose work it was. */
   closedFor?: readonly BotRequestAsker[]

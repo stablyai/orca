@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { FileText, Image as ImageIcon, ImageOff, X } from 'lucide-react'
+import { FileText, Image as ImageIcon, ImageOff, RotateCw, X } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { basename } from '@/lib/path'
@@ -9,6 +9,16 @@ import { observeTranscriptVisibility } from '../../media/images/native-chat-imag
 import { NativeChatMediaViewer } from '../../media/notes/NativeChatMediaViewer'
 import { nativeChatSentNotesNumberMax } from '../../media/notes/native-chat-media-notes'
 import { readNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
+import {
+  NativeChatUploadPendingDisc,
+  NativeChatUploadProgressRing
+} from '../../files/NativeChatUploadProgressRing'
+import { useIsNativeChatStagedFileInScope } from '../../drafts/native-chat-draft-attachment-staging'
+import {
+  retryNativeChatStagedUpload,
+  uploadProgressPercent,
+  useNativeChatStagedUploadState
+} from '../../drafts/native-chat-staged-uploads'
 import {
   copyableNativeChatImageSrc,
   keepPreviewOpenForChatMenu
@@ -22,7 +32,9 @@ import type { NativeChatComposerImageAttachment } from './native-chat-image-atta
 import { isAgentSessionAttachmentStorePath } from '../../../../../../shared/agent-session/agent-session-attachments'
 import { chatImageAccess } from '@/lib/files/access/local-file-access'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
+import { listedRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { nativeChatImageNumberLabel } from '../../composer/editor/NativeChatImageReferencePill'
 
 type Props = {
@@ -175,21 +187,39 @@ function NativeChatImageThumbnail({
     })
   }, [isNearViewport])
   const isPending = attachment.pending === true
+  const uploadState = useNativeChatStagedUploadState(attachment.path || undefined)
+  const uploadProgress = uploadProgressPercent(uploadState)
+  const uploadFailed = uploadState?.status === 'failed'
+  const stagedInScope = useIsNativeChatStagedFileInScope(notesScopeKey, attachment.path)
+  const isPairedClientStagedImage = Boolean(hostEnvironmentId && notesScopeKey && stagedInScope)
   // A stored attachment is a path on the paired server, read back through that server.
   const readEnvironmentId =
-    hostEnvironmentId && isAgentSessionAttachmentStorePath(attachment.path)
+    hostEnvironmentId &&
+    isAgentSessionAttachmentStorePath(attachment.path) &&
+    !(notesScopeKey && stagedInScope)
       ? hostEnvironmentId
       : undefined
+  const expectedEnvironmentPairingRevision = useAppStoreKey(
+    'runtimeEnvironments',
+    (runtimeEnvironments) => {
+      if (!readEnvironmentId) {
+        return undefined
+      }
+      const environment = runtimeEnvironments.find((entry) => entry.id === readEnvironmentId)
+      return listedRuntimeEnvironmentRevision(environment, readEnvironmentId)
+    }
+  )
   const hostReadContext = useMemo(
     () =>
       readEnvironmentId
         ? {
             target: runtimeTargetForOwnerEnvironment(readEnvironmentId),
             worktreeId: null,
-            worktreePath: null
+            worktreePath: null,
+            expectedEnvironmentPairingRevision
           }
         : undefined,
-    [readEnvironmentId]
+    [expectedEnvironmentPairingRevision, readEnvironmentId]
   )
   const localSrc = useLocalImageSrc(
     !isPending && (isNearViewport || isOpen) ? localImagePathToSrc(attachment.path) : undefined,
@@ -241,36 +271,57 @@ function NativeChatImageThumbnail({
             t
           )}
           aria-busy={isPending}
-          title={label}
+          title={
+            uploadFailed
+              ? uploadState.reason
+              : uploadProgress !== undefined
+                ? `${label} (${uploadProgress}%)`
+                : label
+          }
           data-native-chat-copy-image-src={copySrc}
           onClick={() => setIsOpen(true)}
-          className="flex size-full items-center justify-center overflow-hidden rounded-md border border-border bg-chat-canvas transition-colors hover:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className={`flex size-full items-center justify-center overflow-hidden rounded-md border bg-chat-canvas transition-colors hover:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring${uploadFailed ? ' border-destructive/70' : ' border-border'}`}
         >
           {thumbnailSrc ? (
             <img
               src={thumbnailSrc}
               alt={label}
-              className={`size-full object-cover${isPending ? ' opacity-50' : ''}`}
+              className={`size-full object-cover transition-opacity duration-200${isPending || uploadProgress !== undefined || uploadFailed ? ' opacity-55' : ''}`}
             />
           ) : isPending ? (
-            <span className="flex max-w-full flex-col items-center gap-1 px-1">
-              <LoadingSpinner className="size-4 shrink-0 text-muted-foreground" />
-              {attachment.pendingName && (!converting || number === undefined) ? (
-                <span className="max-w-full truncate text-xs text-muted-foreground">
-                  {attachment.pendingName}
-                </span>
-              ) : null}
-            </span>
+            <NativeChatUploadPendingDisc />
           ) : (
             <KindIcon className="size-5 text-muted-foreground" />
           )}
         </button>
         {isPending && thumbnailSrc ? (
-          <span className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center rounded-b-md bg-chat-canvas/90 py-0.5">
-            <LoadingSpinner className="size-3 text-muted-foreground" />
-          </span>
-        ) : null}
-        <ImageNumberBadge number={number} />
+          <NativeChatUploadPendingDisc className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2" />
+        ) : uploadFailed ? (
+          <>
+            <span role="alert" className="sr-only">
+              {uploadState.reason}
+            </span>
+            {/* The same Retry as a file chip's. */}
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => retryNativeChatStagedUpload(attachment.path)}
+              title={uploadState.reason}
+              aria-label={t('components.native-chat.composer.retryUpload', 'Retry upload')}
+              className="absolute left-1/2 top-1/2 inline-flex -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center gap-0.5 rounded bg-background/85 px-1 text-2xs font-medium text-destructive hover:bg-background focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            >
+              <RotateCw className="size-2.5" aria-hidden />
+              {t('common.retry', 'Retry')}
+            </button>
+          </>
+        ) : (
+          <NativeChatUploadProgressRing
+            state={uploadState}
+            label={label}
+            className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
+          />
+        )}
+        {uploadFailed ? null : <ImageNumberBadge number={number} />}
         {onRemove ? <RemoveAttachmentButton onRemove={() => onRemove(attachment.id)} /> : null}
       </div>
       <NativeChatMediaViewer
@@ -283,8 +334,9 @@ function NativeChatImageThumbnail({
           ...(attachment.connectionId ? { connectionId: attachment.connectionId } : {})
         }}
         opener={thumbnailRef}
-        // Notes go into this chat's message box as a marked copy and text; elsewhere it only views.
-        annotatable={Boolean(onRemove && notesScopeKey)}
+        // Notes go into this chat's message box as a marked copy and text; paired staged images stay view-only.
+        annotatable={Boolean(onRemove && notesScopeKey) && !isPairedClientStagedImage}
+        annotateHidden={isPairedClientStagedImage}
         // Numbering goes on after the notes already in the message, as it does for a sent message.
         offset={
           isOpen && notesScopeKey

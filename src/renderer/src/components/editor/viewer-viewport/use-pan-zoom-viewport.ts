@@ -1,7 +1,18 @@
 import type React from 'react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { type PanZoomGeometry, settleView, usePanZoomWheel } from './use-pan-zoom-wheel'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import {
+  type PanZoomCursor,
+  type PanZoomGeometry,
+  type PanZoomViewport,
+  fittedPanZoomView,
+  settleView,
+  usePanZoomAltHeld,
+  usePanZoomViewportSize,
+  usePanZoomWheel
+} from './use-pan-zoom-wheel'
+export type { PanZoomCursor, PanZoomViewport } from './use-pan-zoom-wheel'
+import {
+  type PanZoomInsets,
   type PanZoomPoint,
   type PanZoomSize,
   type PanZoomView,
@@ -33,34 +44,13 @@ type PointerGesture = {
 // Pinch zoom back to the fit lands near, not on, 1.
 const FIT_ZOOM_EPSILON = 1e-3
 
-export type PanZoomCursor = 'zoom-in' | 'zoom-out' | 'grab' | 'grabbing'
-
-export type PanZoomViewport = {
-  canvas: HTMLDivElement | null
-  setCanvas: (canvas: HTMLDivElement | null) => void
-  canvasHandlers: Pick<
-    React.HTMLAttributes<HTMLDivElement>,
-    'onPointerDown' | 'onPointerMove' | 'onPointerUp' | 'onPointerCancel' | 'onLostPointerCapture'
-  >
-  /** What a click or drag would do here; null when it does nothing. */
-  cursor: PanZoomCursor | null
-  /** Rendered pixels per content unit; 1 is actual size. */
-  scale: number
-  offset: PanZoomPoint | null
-  isFitted: boolean
-  canZoomIn: boolean
-  canZoomOut: boolean
-  zoomBy: (factor: number) => void
-  fit: () => void
-  showActualSize: () => void
-}
-
 /** Fit, wheel/pinch zoom at the cursor, click to toggle fit and actual size, and Alt-drag to pan. */
 export function usePanZoomViewport({
   content,
   upscale = false,
   contain = false,
   fitPadding,
+  insets,
   actualSizeClickZoom,
   zoomedDragPans = false,
   metaWheelZooms = false,
@@ -73,6 +63,8 @@ export function usePanZoomViewport({
   contain?: boolean
   /** Margin kept around fitted content, in pixels. */
   fitPadding?: number
+  /** Viewport edge insets covered by floating chrome; contained content can pan clear of them. */
+  insets?: PanZoomInsets
   /** Zoom (relative to the fit) a click reaches when the fit already shows actual size. */
   actualSizeClickZoom?: number
   /** Once zoomed in, a plain drag pans; at the fit it still does nothing. */
@@ -85,11 +77,11 @@ export function usePanZoomViewport({
   // State, not a ref: a dialog's portal canvas mounts after this component's first effects.
   const [canvas, setCanvas] = useState<HTMLDivElement | null>(null)
   const gestureRef = useRef<PointerGesture | null>(null)
-  const [viewport, setViewport] = useState<PanZoomSize | null>(null)
+  const viewport = usePanZoomViewportSize(canvas)
   // null is the fitted view, so it follows the canvas as it resizes.
   const [manualView, setManualView] = useState<PanZoomView | null>(null)
   const [dragging, setDragging] = useState(false)
-  const [altHeld, setAltHeld] = useState(false)
+  const [altHeld, setAltHeld] = usePanZoomAltHeld(canvas !== null)
 
   const [viewContent, setViewContent] = useState(content)
   if (
@@ -101,17 +93,36 @@ export function usePanZoomViewport({
     setManualView(null)
   }
 
+  const insetTop = insets?.top ?? 0
+  const insetRight = insets?.right ?? 0
+  const insetBottom = insets?.bottom ?? 0
+  const insetLeft = insets?.left ?? 0
   const geometry = useMemo<PanZoomGeometry | null>(() => {
     if (!content || !viewport) {
       return null
     }
+    const resolvedInsets =
+      insetTop || insetRight || insetBottom || insetLeft
+        ? { top: insetTop, right: insetRight, bottom: insetBottom, left: insetLeft }
+        : undefined
     return {
       content,
       viewport,
-      fitScale: getPanZoomFitScale(content, viewport, fitPadding, upscale),
-      contain
+      fitScale: getPanZoomFitScale(content, viewport, fitPadding, upscale, resolvedInsets),
+      contain,
+      insets: resolvedInsets
     }
-  }, [content, viewport, fitPadding, upscale, contain])
+  }, [
+    content,
+    viewport,
+    fitPadding,
+    upscale,
+    contain,
+    insetTop,
+    insetRight,
+    insetBottom,
+    insetLeft
+  ])
 
   // Zoom commands that arrive before the image has a size; diff sides must stay in step.
   const [pendingZoom, setPendingZoom] = useState<ZoomStep[]>([])
@@ -126,46 +137,20 @@ export function usePanZoomViewport({
             nextZoom: getNextZoom(from.zoom, geometry.fitScale),
             anchor: { x: geometry.viewport.width / 2, y: geometry.viewport.height / 2 }
           }),
-        current ? settleView(current, geometry) : getFittedPanZoomView(geometry.content)
+        current ? settleView(current, geometry) : fittedPanZoomView(geometry)
       )
     )
   }
   const view =
     manualView && geometry
       ? settleView(manualView, geometry)
-      : (manualView ?? (content ? getFittedPanZoomView(content) : null))
+      : geometry
+        ? fittedPanZoomView(geometry)
+        : (manualView ?? (content ? getFittedPanZoomView(content) : null))
   const scale = geometry && view ? geometry.fitScale * view.zoom : 0
   const offset = geometry && view ? getPanZoomViewOffset(view, geometry.viewport, scale) : null
 
-  useEffect(() => {
-    if (!canvas) {
-      return
-    }
-    // observe() delivers the initial size, so no synchronous measure is needed.
-    const observer = new ResizeObserver(() =>
-      setViewport({ width: canvas.clientWidth, height: canvas.clientHeight })
-    )
-    observer.observe(canvas)
-    return () => observer.disconnect()
-  }, [canvas])
-
   usePanZoomWheel(canvas, geometry, setManualView, metaWheelZooms)
-
-  useEffect(() => {
-    if (!canvas) {
-      return
-    }
-    const onKey = (event: KeyboardEvent): void => setAltHeld(event.altKey)
-    const onBlur = (): void => setAltHeld(false)
-    window.addEventListener('keydown', onKey, true)
-    window.addEventListener('keyup', onKey, true)
-    window.addEventListener('blur', onBlur)
-    return () => {
-      window.removeEventListener('keydown', onKey, true)
-      window.removeEventListener('keyup', onKey, true)
-      window.removeEventListener('blur', onBlur)
-    }
-  }, [canvas])
 
   const zoomTo = useCallback(
     (getNextZoom: ZoomStep) => {
@@ -174,9 +159,7 @@ export function usePanZoomViewport({
         return
       }
       setManualView((current) => {
-        const from = current
-          ? settleView(current, geometry)
-          : getFittedPanZoomView(geometry.content)
+        const from = current ? settleView(current, geometry) : fittedPanZoomView(geometry)
         return zoomViewAt({
           ...geometry,
           view: from,
@@ -219,7 +202,7 @@ export function usePanZoomViewport({
       setManualView((current) =>
         zoomViewAt({
           ...geometry,
-          view: current ? settleView(current, geometry) : getFittedPanZoomView(geometry.content),
+          view: current ? settleView(current, geometry) : fittedPanZoomView(geometry),
           nextZoom: clickZoom,
           anchor
         })
@@ -268,15 +251,14 @@ export function usePanZoomViewport({
         const delta = { x: event.clientX - last.x, y: event.clientY - last.y }
         // Compose every pointer move even when several arrive before React renders.
         setManualView((current) => {
-          const from = current
-            ? settleView(current, geometry)
-            : getFittedPanZoomView(geometry.content)
+          const from = current ? settleView(current, geometry) : fittedPanZoomView(geometry)
           return panView(
             from,
             delta,
             geometry.fitScale * from.zoom,
             geometry.content,
-            geometry.contain ? geometry.viewport : null
+            geometry.contain ? geometry.viewport : null,
+            geometry.insets
           )
         })
       },
@@ -306,7 +288,17 @@ export function usePanZoomViewport({
       onPointerCancel: (event) => ownGesture(event) && endDrag(),
       onLostPointerCapture: (event) => ownGesture(event) && endDrag()
     }),
-    [atFit, endDrag, geometry, offset, onClickOutsideContent, scale, toggleZoomAt, zoomedDragPans]
+    [
+      atFit,
+      endDrag,
+      geometry,
+      offset,
+      onClickOutsideContent,
+      scale,
+      setAltHeld,
+      toggleZoomAt,
+      zoomedDragPans
+    ]
   )
 
   let cursor: PanZoomCursor | null = null
@@ -326,6 +318,7 @@ export function usePanZoomViewport({
     canvasHandlers,
     cursor,
     scale,
+    zoom: view?.zoom ?? 1,
     offset,
     isFitted: manualView === null,
     canZoomIn: !!geometry && !!view && view.zoom < getMaxPanZoom(geometry.fitScale),

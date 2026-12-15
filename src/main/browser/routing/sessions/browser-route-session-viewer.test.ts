@@ -26,6 +26,7 @@ it('refuses a page that asks for a teammate’s partition as one of your own com
     retirePageAuthority: () => true,
     bindingStore: {
       get: (partition) => bindings.get(partition) ?? null,
+      listBindings: () => new Map(),
       set: (partition, fingerprint) => (bindings.set(partition, fingerprint), []),
       touch: () => {},
       findPartitionByFingerprint: () => null,

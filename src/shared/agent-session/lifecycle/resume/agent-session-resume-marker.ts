@@ -60,14 +60,24 @@ export type AgentSessionResumeMarker = {
 }
 
 const MAX_FIELD_LENGTH = 512
+/** Journal item keys combine two 1024-char components plus prefix/delimiters. */
+export const MAX_RESUME_MARKER_ITEM_ID_LENGTH = 2560
+/** Matches MAX_NEUTRAL_HANDLE_KEY_LENGTH for providerHandleRoot (`transport/agent:JSON(nativeId)`). */
+const MAX_PROVIDER_HANDLE_ROOT_LENGTH = 8192
 
 /** Bounded because a marker is read back from a file this process did not necessarily write. */
 const markerField = lazyZodSchema(() => z.string().min(1).max(MAX_FIELD_LENGTH))
+const markerItemIdField = lazyZodSchema(() =>
+  z.string().min(1).max(MAX_RESUME_MARKER_ITEM_ID_LENGTH)
+)
+const markerProviderHandleRootField = lazyZodSchema(() =>
+  z.string().min(1).max(MAX_PROVIDER_HANDLE_ROOT_LENGTH)
+)
 
 const agentSessionResumeWorkSchema = lazyZodSchema(() =>
   z.object({
     kind: z.enum(['turn', 'submission']),
-    id: markerField
+    id: markerItemIdField
   })
 )
 
@@ -93,10 +103,10 @@ const agentSessionResumeMarkerSchema = lazyZodSchema(() =>
   z.object({
     sessionId: markerField,
     work: agentSessionResumeWorkSchema,
-    latestUserItemId: markerField.nullable().optional(),
+    latestUserItemId: markerItemIdField.nullable().optional(),
     recordedAt: z.number().int().nonnegative(),
     trigger: z.enum(AGENT_SESSION_RESUME_MARKER_TRIGGERS),
-    providerHandleRoot: markerField,
+    providerHandleRoot: markerProviderHandleRootField,
     teardownId: markerField,
     /** A crash offer is stored as a quit plus this, since released builds reject a capsule naming an
      *  unknown trigger but strip unknown keys; a rollback then still reads every offer. */

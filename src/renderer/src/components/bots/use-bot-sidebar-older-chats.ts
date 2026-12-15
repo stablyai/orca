@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useNowSnapshot } from '@/lib/window-activity/use-now'
 import { useAppStore } from '@/store'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import type { Bot } from '../../../../shared/bot-types'
 import {
@@ -18,7 +19,7 @@ import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/perso
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import type { Worktree } from '../../../../shared/worktree/types'
 import type { AppState } from '@/store/types'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { createWatchedAttentionReader } from './bot-sidebar-attention'
 
 /** How often fold times are compared with the clock; a chat folds up to this late. */
@@ -42,8 +43,8 @@ export function tabOfBotHost(tab: Tab, hostId: string): boolean {
   )
 }
 
-/** The chat tab in front of the bot's home, read once for the whole list: its rows' current marker and
- *  the fold's hold both use it, so no row scans the tabs itself. */
+/** The chat tab in front of the bot's home, read once for the whole list. The list hands each row its
+ *  current marker from it (by chat id, any host), and the fold holds its chat (this host or none). */
 export type BotHomeFrontTab = Pick<Tab, 'id' | 'entityId' | 'executionHostId'>
 
 export function useBotHomeFrontTab(folderWorkspaceId: string): BotHomeFrontTab | null {
@@ -86,7 +87,7 @@ export function useBotSidebarOlderChats(input: {
 }): OlderBotSidebarChats<Worktree> {
   const { bot, entryKey, views, workspaces, lineageChildrenByParentIdentity, fresh, front } = input
   const homeKey = useMemo(() => folderWorkspaceKey(bot.folderWorkspaceId), [bot.folderWorkspaceId])
-  const homeTabs = useAppStore((s) => s.unifiedTabsByWorktree[homeKey])
+  const homeTabs = useAppStoreEntry('unifiedTabsByWorktree', homeKey)
   // A front tab of unknown host holds conservatively; one stamped with another host never does.
   const frontSessionId =
     front && (!front.executionHostId || front.executionHostId === bot.hostId)

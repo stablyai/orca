@@ -35,3 +35,49 @@ it('keeps the saved account a launch ran on, in the home it ran in, as a record 
   // Neither a home nor a saved account: nothing is claimed about where this fence ran.
   expect(launchedAgentSessionAccount(started, { fence: 5 })).toBeUndefined()
 })
+
+it('names the saved Claude account a managed launch ran on', () => {
+  const profile = { variable: 'CLAUDE_CONFIG_DIR', path: '/profiles/work/home' }
+  const started = record([{ handle: { nativeId: 's1' } }])
+  expect(
+    launchedAgentSessionAccount(started, {
+      fence: 6,
+      launchedAccountHome: profile,
+      accountAcquisition: { recipe: { route: 'managed', accountId: 'work', home: profile.path } }
+    })
+  ).toEqual({ fence: 6, accountHome: profile, accountId: 'work' })
+  expect(
+    launchedAgentSessionAccount(started, {
+      fence: 7,
+      launchedAccountHome: profile,
+      accountAcquisition: { recipe: { route: 'system', home: profile.path, configDir: null } }
+    })
+  ).toEqual({ fence: 7, accountHome: profile })
+})
+
+it('keeps the account a reattached agent launched under, whatever the launch resolved now names', () => {
+  const lovecast = { variable: 'CLAUDE_CONFIG_DIR', path: '/profiles/lovecast/home' }
+  const selectedNow = { variable: 'CLAUDE_CONFIG_DIR', path: '/profiles/other/home' }
+  const kept = {
+    ...record([{ handle: { nativeId: 's1' } }]),
+    launchedAccount: { fence: 8, accountHome: lovecast, accountId: 'lovecast' }
+  }
+  expect(
+    launchedAgentSessionAccount(kept, {
+      fence: 10,
+      launchedAccountHome: selectedNow,
+      reattached: true
+    })
+  ).toEqual({ fence: 10, accountHome: lovecast, accountId: 'lovecast' })
+  // No record of its own launch: nothing is claimed, so its limit is charged to no account.
+  expect(
+    launchedAgentSessionAccount(record([]), {
+      fence: 10,
+      launchedAccountHome: selectedNow,
+      reattached: true
+    })
+  ).toBeUndefined()
+  expect(
+    launchedAgentSessionAccount(kept, { fence: 10, launchedAccountHome: selectedNow })
+  ).toEqual({ fence: 10, accountHome: selectedNow })
+})

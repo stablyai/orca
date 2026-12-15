@@ -67,6 +67,8 @@ export type WebSessionTabsSnapshotApplyOptions = {
   contentScope?: 'all' | 'agent-session'
   requestReceivedFrame?: number
   preserveLocalLayout?: boolean
+  /** Leave pending focus intent intact for frame-drawn workspaces whose snapshot tab patch is dropped. */
+  preserveFocusIntent?: boolean
   terminalPtyMode?: 'local' | 'remote'
   reconcileBrowserPage?: {
     page: BrowserPage

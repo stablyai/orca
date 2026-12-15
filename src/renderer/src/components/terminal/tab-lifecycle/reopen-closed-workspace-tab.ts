@@ -2,7 +2,6 @@ import { isViewEntry } from '@/store/slices/ui/workspace-navigation-history'
 import { useAppStore } from '@/store'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { runtimeEnvironmentIdForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 
 export function reopenClosedWorkspaceTab(activeWorktreeId: string | null): void {
   const state = useAppStore.getState()
@@ -19,10 +18,8 @@ export function reopenClosedWorkspaceTab(activeWorktreeId: string | null): void 
       activateAndRevealWorkspace(worktreeId, { navigationIntent: 'user-open' })
     }
   }
-  // Switch point: a server workspace's closed tabs are its main's to reopen.
-  const owner = ORCA_LAYOUT_OWNER_IS_MAIN
-    ? runtimeEnvironmentIdForWorkspaceOwner(state, { workspaceId: worktreeId })
-    : null
+  // A server workspace's closed tabs are its main's to reopen.
+  const owner = runtimeEnvironmentIdForWorkspaceOwner(state, { workspaceId: worktreeId })
   const environmentId = owner?.kind === 'resolved' ? owner.environmentId?.trim() : undefined
   if (!environmentId) {
     if (state.reopenClosedTab(worktreeId)) {

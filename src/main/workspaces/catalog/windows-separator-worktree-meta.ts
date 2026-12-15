@@ -127,7 +127,8 @@ function newerPassiveFields(
 export function adoptWindowsSeparatorWorktreeMeta(
   store: AdoptStore,
   repo: Repo,
-  gitWorktrees: readonly Pick<GitWorktreeInfo, 'path'>[]
+  gitWorktrees: readonly Pick<GitWorktreeInfo, 'path'>[],
+  markChecked = true
 ): boolean {
   if (
     !store.adoptWorktreeIdentity ||
@@ -147,7 +148,9 @@ export function adoptWindowsSeparatorWorktreeMeta(
   // Only the separator may differ: the runtime catalog collapses case-only Windows rows before
   // adoption runs, and stale removed rows can differ only by case or Unicode form too.
   const adopted = adoptListedSpellings(store, repo, gitWorktrees)
-  checked.add(repo.id)
+  if (markChecked) {
+    checked.add(repo.id)
+  }
   return adopted
 }
 

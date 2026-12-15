@@ -1,5 +1,4 @@
 import { getUtf8ByteLengthForCodePoint, readUtf8CodePointAt } from '../../text/utf8-byte-limits'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../workspace-layout/layout-owner-switch'
 import {
   BRACKETED_PASTE_END,
   BRACKETED_PASTE_START,
@@ -34,20 +33,17 @@ export function* iterateAgentDraftPasteContentChunks(
     const characterBytes = getUtf8ByteLengthForCodePoint(
       sanitizedEscape ? AGENT_DRAFT_PASTE_INERT_ESCAPE_CODE_POINT : codePoint
     )
+    if (codeUnitLength === 2) {
+      index += 1
+    }
     if (chunk && chunkBytes + characterBytes > safeMaxChunkBytes) {
       yield chunk
       chunk = sanitized
       chunkBytes = characterBytes
-      if (ORCA_LAYOUT_OWNER_IS_MAIN && codeUnitLength === 2) {
-        index += 1
-      }
       continue
     }
     chunk += sanitized
     chunkBytes += characterBytes
-    if (codeUnitLength === 2) {
-      index += 1
-    }
   }
 
   if (chunk) {

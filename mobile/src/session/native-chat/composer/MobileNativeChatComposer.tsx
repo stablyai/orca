@@ -10,11 +10,9 @@ import { MobileNativeChatComposerAllocation } from './field/MobileNativeChatComp
 import { useRef } from 'react'
 import { Keyboard, View, type HostInstance, type TextInputInstance } from 'react-native'
 import Animated from 'react-native-reanimated'
-import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { MobileNativeChatComposerSuggestions } from './menus/MobileNativeChatComposerMenu'
-import { MobileNativeChatComposerField } from './field/MobileNativeChatComposerField'
-import { MobileNativeChatComposerPillPlaceholder as PillPlaceholder } from './field/MobileNativeChatComposerPillPlaceholder'
+import { MobileNativeChatComposerPromptSuggestionSurface } from './field/MobileNativeChatComposerPromptSuggestionSurface'
 import { MobileNativeChatComposerModeRow } from './field/MobileNativeChatComposerModeRow'
 import { MobileNativeChatComposerAttachments } from './attachments/MobileNativeChatComposerAttachments'
 import type { PendingNativeChatFile } from './attachments/mobile-native-chat-file-attachment'
@@ -80,6 +78,7 @@ export function MobileNativeChatComposer({
   onAttachImage,
   onPasteImages,
   attachments = NO_ATTACHMENTS,
+  imageSource,
   onRemoveAttachment,
   isAttaching = false,
   onMicPress,
@@ -93,6 +92,7 @@ export function MobileNativeChatComposer({
   offline = false,
   sendDisabled = false,
   placeholder,
+  promptSuggestion = null,
   filePaths = NO_FILE_PATHS,
   roomMentions,
   onNeedFiles,
@@ -105,7 +105,6 @@ export function MobileNativeChatComposer({
 }: Props): React.JSX.Element {
   const inputStyles = useThemedStyles(inputStylesSheet)
   const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const fallbackInputRef = useRef<TextInputInstance>(null)
   const fieldRef = inputRef ?? fallbackInputRef
@@ -116,7 +115,6 @@ export function MobileNativeChatComposer({
   const pickerState = useMobileNativeChatPickerPresentation(
     sessionOptions?.controller.optionPickerRequest
   )
-  const picker = pickerState[0]
   const files = structured?.files ?? NO_FILES
   const attachmentCount = attachments.length + files.length
   const hidden = useMobileNativeChatHiddenCharacters(draftScopeKey, value, attachmentCount)
@@ -148,9 +146,7 @@ export function MobileNativeChatComposer({
       onChangeText(text)
     },
     onPickSkill: (skill) => {
-      if (onPickSkill && skill.path) {
-        onPickSkill({ name: skill.token.slice(1), path: skill.path })
-      }
+      onPickSkill?.({ name: skill.token.slice(1), token: skill.token, path: skill.path })
       if (!editSession) {
         recordMobileNativeChatSkillPick(sendSurfaceId, skill)
       }
@@ -255,23 +251,29 @@ export function MobileNativeChatComposer({
     />
   ) : null
   const dictationFailed = useMobileNativeChatDictationFailed()
-  // Idle and empty, the composer is one pill; focus, a draft, an attachment, an open picker or a context warning keeps it whole.
-  const collapsed =
+  const composerIdle =
     !editSession &&
-    !focused &&
     value === '' &&
     attachmentCount === 0 &&
     !isAttaching &&
     !micLive &&
+    menu.rows.length === 0
+  // Idle and empty, the composer is one pill; focus, a draft, an attachment, an open picker or a context warning keeps it whole.
+  const collapsed =
+    composerIdle &&
+    !focused &&
     !dictationFailed &&
-    picker == null &&
-    menu.rows.length === 0 &&
+    pickerState[0] == null &&
     !mobileNativeChatContextNearLimit(modes.context.usage)
   const collapse = useMobileNativeChatComposerCollapse(collapsed)
   const fieldPlaceholder =
     goal.placeholder ?? placeholder ?? t('chat.composer.askAnything', 'Ask anything')
   const followUp = goal.sendFollowUp(sendFollowUp)
   const headChord = goal.holdsFollowUp ? undefined : steerHead
+  const composerPromptSuggestion =
+    composerIdle && !disabled && !offline && !sendDisabled && !sending && !goal.chip && !stop
+      ? promptSuggestion
+      : null
   const content = (
     <View ref={groupRef} testID="native-chat-composer-group">
       <MobileNativeChatComposerSuggestions
@@ -293,22 +295,25 @@ export function MobileNativeChatComposer({
           >
             {collapsed ? null : <MobileNativeChatContextLimitLine {...modes.context} />}
             <MobileNativeChatComposerAttachments
-              images={attachments}
-              files={files}
+              {...{ images: attachments, files, imageSource }}
               onRemoveImage={editSession?.locked ? undefined : onRemoveAttachment}
               onRemoveFile={editSession?.locked ? undefined : structured?.onRemoveFile}
             />
             <Animated.View style={[collapse.field, collapse.fade]}>
-              <MobileNativeChatComposerField
+              <MobileNativeChatComposerPromptSuggestionSurface
                 ref={fieldRef}
+                collapsed={collapsed}
+                fieldPlaceholder={fieldPlaceholder}
+                promptSuggestion={composerPromptSuggestion}
+                onAcceptSuggestion={menu.acceptSuggestion}
                 value={menu.display.text}
                 skillToken={menu.skillToken}
                 onChangeText={menu.onFieldChange}
                 onKeyboardSubmit={() => {
-                  const first = menu.rows[0]
-                  if (first) {
-                    menu.pick(first)
-                  } else if (editSession || value.trim() !== '' || attachmentCount > 0) {
+                  if (menu.submit()) {
+                    return
+                  }
+                  if (editSession || value.trim() !== '' || attachmentCount > 0) {
                     void handleSend(editSession ? undefined : { alternate: true }, true)
                   } else {
                     // Nothing of its own to send, so the head card goes; the queue decides whether it may.
@@ -324,19 +329,8 @@ export function MobileNativeChatComposer({
                   dictation.readSelection(menu.dictationAnchor(e))
                   menu.onSelectionChange(e.nativeEvent.selection)
                 }}
-                // The pill draws its own one-line placeholder; an empty field sizes to its placeholder.
-                placeholder={collapsed ? undefined : fieldPlaceholder}
-                accessibilityLabel={collapsed ? fieldPlaceholder : undefined}
-                placeholderTextColor={colors.textMuted}
-                selectionColor={colors.accentBlue}
-                multiline
                 editable={!editSession?.locked}
-                // Why: never revoke `editable` — iOS resigns first responder on a focused
-                // field, so a transient lock would yank the keyboard mid-typing (#10681).
-                // The lock gates sending; the draft survives and rides the next send.
-                textAlignVertical="top"
               />
-              {collapsed && !dictation.preview && <PillPlaceholder text={fieldPlaceholder} />}
             </Animated.View>
             <View
               style={[inputStyles.actionRow, collapsed && styles.pillActionRow]}

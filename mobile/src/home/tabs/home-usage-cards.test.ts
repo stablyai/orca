@@ -324,4 +324,40 @@ describe('selectHomeUsageSections', () => {
       }))
     ).toEqual([{ label: 'Claude/GPT · 5h', wide: true }])
   })
+
+  it('includes a signed-in Grok Build 2.0 unsupported-usage notice as an unmetered card', () => {
+    const snap = snapshot(null, null, {
+      accounts: [],
+      extraRateLimits: {
+        grok: {
+          provider: 'grok',
+          session: null,
+          weekly: null,
+          updatedAt: 5_000,
+          error: 'Grok usage is not available yet for Grok Build 2.0 sign-ins',
+          status: 'unavailable',
+          usageMetadata: { unsupportedUsage: true }
+        },
+        kimi: {
+          provider: 'kimi',
+          session: null,
+          weekly: null,
+          updatedAt: 5_000,
+          error: 'Not signed in to Kimi Code',
+          status: 'unavailable'
+        }
+      }
+    })
+
+    const sections = selectHomeUsageSections(snap)
+    expect(sections).toHaveLength(1)
+    expect(sections[0]?.id).toBe('other')
+    expect(sections[0]?.cards).toHaveLength(1)
+    expect(sections[0]?.cards[0]).toMatchObject({
+      provider: 'grok',
+      managedProvider: false,
+      metered: false,
+      updatedAt: null
+    })
+  })
 })

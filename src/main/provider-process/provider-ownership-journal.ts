@@ -172,7 +172,7 @@ async function scanOwnership(directory: string, bootId: string): Promise<void> {
       continue
     }
     const path = join(directory, entry.name)
-    const record = await readProviderOwnershipRecord(path)
+    const record = await readRecord(path)
     if (!record || record.statePath !== directory) {
       continue
     }
@@ -228,10 +228,7 @@ async function scanOwnership(directory: string, bootId: string): Promise<void> {
   }
 }
 
-/** One journal record, or null unless it is a private, well-formed file of this user's. */
-export async function readProviderOwnershipRecord(
-  path: string
-): Promise<z.infer<typeof recordSchema> | null> {
+async function readRecord(path: string): Promise<z.infer<typeof recordSchema> | null> {
   try {
     const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW)
     try {

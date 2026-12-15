@@ -19,6 +19,10 @@ import { botTurnFor } from '../../../../bots/bot-turn-for'
 import { sessionCallerOf } from '../../../orchestration/addressing/orchestration-caller-identity'
 import { CONNECTOR_ACT_METHOD } from '../connector-act'
 import { connectorPostAttempts } from '../../../../external-conversations/connector-post-attempts'
+import {
+  connectorAcknowledgement,
+  observeSlackAction
+} from '../../../../external-conversations/connector-acknowledgement'
 import { CONNECTOR_REACT_METHOD } from '../connector-react'
 import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { CONNECTOR_LEAVE_THREAD_METHOD } from '../connector-leave-thread'
@@ -28,6 +32,7 @@ import { botOfSession } from '../../../../bots/bot-session-tabs'
 import { botSessionAgent } from '../../../../bots/bot-preamble'
 import { botBackgroundCompletionStartsTurn } from '../../../../bots/bot-background-completion-wakeup'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { requireStructuredHost } from '../../../../bots/bot-chat-session'
 
 export function requireSeam(
   runtime: Pick<OrcaRuntimeService, 'getExternalConversationSeam'>
@@ -68,6 +73,11 @@ export const CONNECTOR_METHODS = [
       if (target.turnId === null) {
         throw new Error('no_current_turn')
       }
+      const cloud = context.runtime.getConnectorCloud()
+      const acknowledge =
+        cloud && 'sessionId' in params
+          ? connectorAcknowledgement(params.sessionId, target)
+          : undefined
       const turnFor =
         'sessionId' in params
           ? await botTurnFor(context.runtime, params.sessionId, {
@@ -75,7 +85,6 @@ export const CONNECTOR_METHODS = [
             })
           : // A terminal pane's reply names no chat whose turn Orca can read.
             'someone_else'
-      const cloud = context.runtime.getConnectorCloud()
       // Slack shows a whole page as an .html file; a caller that asked resends it with the page attached.
       const features = cloud?.cloudFeatures()
       if (
@@ -98,21 +107,33 @@ export const CONNECTOR_METHODS = [
           ? { answerDeliveryId: target.answerDeliveryId }
           : {}
       const refused = connectorPostAttempts.attempted(paneKey, replyId, target.key.externalId)
-      const sent = await cloud?.reply({
-        replyId,
-        conversation,
-        turnId: target.turnId,
-        text,
-        turnFor,
-        ...(review ? { review } : {}),
-        ...keyed
-      })
+      const refusedAcknowledgement = await acknowledge?.()
+      let observed: ReturnType<typeof observeSlackAction> | undefined
+      const sent = await cloud?.reply(
+        {
+          replyId,
+          conversation,
+          turnId: target.turnId,
+          text,
+          turnFor,
+          ...(review ? { review } : {}),
+          ...keyed
+        },
+        undefined,
+        refusedAcknowledgement
+          ? (transport) => (observed = observeSlackAction(transport)).transport
+          : undefined
+      )
       // Never sent, or refused outright: nothing reached the thread. A lost answer may have posted.
-      if (
+      const certain =
         !sent ||
         (!sent.ok && sent.status !== null && sent.status < 500 && sent.error !== 'post_uncertain')
-      ) {
+      if (certain) {
         refused()
+      }
+      // A stopped client's reply never left; only a request that may have reached Slack keeps it.
+      if (!observed?.uncertain() && (certain || (observed && !observed.delivered()))) {
+        await refusedAcknowledgement?.()
       }
       if (!sent) {
         throw new Error('connector_not_connected')
@@ -140,14 +161,15 @@ export const CONNECTOR_METHODS = [
       }
       const seam = runtime.getExternalConversationSeam()
       const target = seam?.replyTarget(chatPaneKey(sessionId)) ?? null
-      const delivered = seam?.deliveredTurn(sessionId) ?? false
       // The note explains a later turn of its own, so an agent not known to start one gets none.
       const provider =
         getStructuredAgentSessionHost()?.deps?.store.getConversation(sessionId)?.provider
       if (!botBackgroundCompletionStartsTurn(botSessionAgent(bot.agent, provider))) {
         return { place: null }
       }
-      const placed = await wakeReplyPlace(bot.id, target, delivered, () =>
+      const answered = (conversation: { source: string; externalId: string }) =>
+        runningTurnAnswersConversation(runtime, sessionId, conversation).catch(() => false)
+      const placed = await wakeReplyPlace(bot.id, target, answered, () =>
         readBotTurnOrigin(runtime, runtime.getOrchestrationDb(), sessionId).catch(() => null)
       )
       return placed ?? { place: null }
@@ -157,3 +179,19 @@ export const CONNECTOR_METHODS = [
   CONNECTOR_REACT_METHOD,
   CONNECTOR_LEAVE_THREAD_METHOD
 ]
+
+/** Whether the chat's running turn answered a message of `conversation`, checked on the journal
+ *  reader (opener first, stopping at the first matching steer); false when no turn runs. */
+async function runningTurnAnswersConversation(
+  runtime: OrcaRuntimeService,
+  sessionId: string,
+  conversation: { source: string; externalId: string }
+): Promise<boolean> {
+  const host = await requireStructuredHost(runtime)
+  const turn = host.publishedWork(sessionId)?.activeTurn
+  if (!turn) {
+    return false
+  }
+  const reads = await host.journalReads(sessionId)
+  return reads.turnAnswersConversation(turn.turnId, conversation)
+}

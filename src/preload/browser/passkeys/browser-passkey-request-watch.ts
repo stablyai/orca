@@ -58,9 +58,7 @@ export function installBrowserPasskeyRequestWatch(
           : controller.signal
         // Swap only the signal; every other member reads from the page's own object.
         const withSignal = new Proxy(options, {
-          get: (target, key) =>
-            // oxlint-disable-next-line anti-slop/no-reflect-get -- Proxy `get` trap: raw string|symbol pass-through; the receiver stays the page's object on purpose.
-            key === 'signal' ? signal : Reflect.get(target, key)
+          get: (target, key) => (key === 'signal' ? signal : Reflect.get(target, key))
         })
         if (mayAskSystem()) {
           for (const stale of held) {
@@ -96,16 +94,24 @@ export function installBrowserPasskeyRequestWatch(
   const credentials = CredentialsContainer.prototype
   credentials.get = watch(credentials.get)
   credentials.create = watch(credentials.create)
-  // A removed iframe's pending promise may never settle; clear its pending report on teardown.
+  // A removed iframe's pending promise may never settle; clear and abort on genuine teardown only.
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-    window.addEventListener('pagehide', () => {
-      if (pending.size === 0) {
-        return
-      }
-      pending.clear()
-      held.clear()
-      report(false)
-    })
+    window.addEventListener(
+      'pagehide',
+      (event) => {
+        if (!event.isTrusted || pending.size === 0) {
+          return
+        }
+        const controllers = [...pending]
+        pending.clear()
+        held.clear()
+        report(false)
+        for (const controller of controllers) {
+          controller.abort(cancelled())
+        }
+      },
+      true
+    )
   }
   return () => {
     for (const controller of pending) {

@@ -4,7 +4,6 @@ import type { RuntimePtyTabCloseAuthority } from '../../terminal/records/runtime
 import type { TeammateTabListKey } from '../../../bots/team-share/teammate-rules'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WindowLayoutCommand } from '../../terminal/layout/runtime-layout-apply'
 import { closeMainOwnedPaneByHandle } from '../layout/main-handle-close'
@@ -58,26 +57,25 @@ export abstract class OrcaRuntimeWithStopExplicitlyClosedTabPtys extends OrcaRun
   }
 
   async closeTerminal(handle: string): Promise<RuntimeTerminalClose> {
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      const mainClose = await closeMainOwnedPaneByHandle(
-        {
-          runtime: this,
-          livePty: () => this.getLivePtyForHandle(handle)?.pty ?? null,
-          liveLeaf: () => this.getLiveLeafForHandle(handle).leaf,
-          remoteSessionIdOf: (worktreeId, tabId) =>
-            this.getWorkspaceSessionForWorktree(worktreeId)?.remoteSessionIdsByTabId?.[tabId],
-          applyLayoutCommand: (command) => this.applyLayoutCommand(command),
-          stop: (ptyIds, addressed) => this.stopExplicitlyClosedTabPtys(ptyIds, addressed),
-          describe: (...args) => this.describeTerminalClose(...args)
-        },
-        handle,
-        false
-      )
-      if (mainClose) {
-        this.claudeAgentTeams.removeTeamForLeaderHandle(handle)
-        return mainClose
-      }
+    const mainClose = await closeMainOwnedPaneByHandle(
+      {
+        runtime: this,
+        livePty: () => this.getLivePtyForHandle(handle)?.pty ?? null,
+        liveLeaf: () => this.getLiveLeafForHandle(handle).leaf,
+        remoteSessionIdOf: (worktreeId, tabId) =>
+          this.getWorkspaceSessionForWorktree(worktreeId)?.remoteSessionIdsByTabId?.[tabId],
+        applyLayoutCommand: (command) => this.applyLayoutCommand(command),
+        stop: (ptyIds, addressed) => this.stopExplicitlyClosedTabPtys(ptyIds, addressed),
+        describe: (...args) => this.describeTerminalClose(...args)
+      },
+      handle,
+      false
+    )
+    if (mainClose) {
+      this.claudeAgentTeams.removeTeamForLeaderHandle(handle)
+      return mainClose
     }
+
     const pty = this.getLivePtyForHandle(handle)
     this.claudeAgentTeams.removeTeamForLeaderHandle(handle)
     if (pty) {
@@ -258,26 +256,25 @@ export abstract class OrcaRuntimeWithStopExplicitlyClosedTabPtys extends OrcaRun
   }
 
   async closeTerminalTab(handle: string): Promise<RuntimeTerminalClose> {
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      const mainClose = await closeMainOwnedPaneByHandle(
-        {
-          runtime: this,
-          livePty: () => this.getLivePtyForHandle(handle)?.pty ?? null,
-          liveLeaf: () => this.getLiveLeafForHandle(handle).leaf,
-          remoteSessionIdOf: (worktreeId, tabId) =>
-            this.getWorkspaceSessionForWorktree(worktreeId)?.remoteSessionIdsByTabId?.[tabId],
-          applyLayoutCommand: (command) => this.applyLayoutCommand(command),
-          stop: (ptyIds, addressed) => this.stopExplicitlyClosedTabPtys(ptyIds, addressed),
-          describe: (...args) => this.describeTerminalClose(...args)
-        },
-        handle,
-        true
-      )
-      if (mainClose) {
-        this.claudeAgentTeams.removeTeamForLeaderHandle(handle)
-        return mainClose
-      }
+    const mainClose = await closeMainOwnedPaneByHandle(
+      {
+        runtime: this,
+        livePty: () => this.getLivePtyForHandle(handle)?.pty ?? null,
+        liveLeaf: () => this.getLiveLeafForHandle(handle).leaf,
+        remoteSessionIdOf: (worktreeId, tabId) =>
+          this.getWorkspaceSessionForWorktree(worktreeId)?.remoteSessionIdsByTabId?.[tabId],
+        applyLayoutCommand: (command) => this.applyLayoutCommand(command),
+        stop: (ptyIds, addressed) => this.stopExplicitlyClosedTabPtys(ptyIds, addressed),
+        describe: (...args) => this.describeTerminalClose(...args)
+      },
+      handle,
+      true
+    )
+    if (mainClose) {
+      this.claudeAgentTeams.removeTeamForLeaderHandle(handle)
+      return mainClose
     }
+
     const pty = this.getLivePtyForHandle(handle)
     if (pty) {
       const closeAuthority: RuntimePtyTabCloseAuthority = {

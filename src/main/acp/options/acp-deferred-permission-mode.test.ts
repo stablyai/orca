@@ -152,9 +152,14 @@ describe('deferred ACP permission mode lifecycle', () => {
   ) {
     const fake = makeFakeSession(initialNativeMode, selector)
     const launch = launchedFullAccess ? 'full-access' : 'ask'
+    const sharedSpec = {
+      ...ANTIGRAVITY_LAUNCH_SPEC,
+      sharedServer: { stripArgs: ['--dangerously-skip-permissions'] }
+    }
     Object.assign(
       fake.session,
-      acpLaunchPermission(ANTIGRAVITY_LAUNCH_SPEC, launchedFullAccess, launch)
+      { spec: sharedSpec },
+      acpLaunchPermission(sharedSpec, launchedFullAccess, launch)
     )
     Object.assign(fake.session.connection, { shared: true })
     fake.setBusy(false)

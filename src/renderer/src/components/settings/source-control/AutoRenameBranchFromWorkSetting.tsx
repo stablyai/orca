@@ -12,7 +12,7 @@ import {
   setSourceControlActionDefault
 } from '../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '../../ui/button'
 import { SourceControlActionVariableChips } from '../../source-control/SourceControlActionVariableChips'
 import { Collapse } from '../../ui/collapse'
@@ -22,7 +22,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '../../ui/popover'
 import { Switch } from '../../ui/switch'
 import {
   AUTO_RENAME_BRANCH_TEMPLATE_SETTING_ID,
-  getAutoRenameBranchAdvancedSearchEntries
+  getAutoRenameBranchAdvancedSearchEntries,
+  getAutoRenameBranchParentSearchEntry
 } from './auto-rename-branch-search'
 import { useSettingsTargetReveal } from '../section-layout/settings-target-highlight'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
@@ -66,7 +67,7 @@ export function AutoRenameBranchFromWorkSetting({
   settingsSearchQuery
 }: AutoRenameBranchFromWorkSettingProps): React.JSX.Element {
   const t = useTranslate()
-  const storeSearchQuery = useAppStore((state) => state.settingsSearchQuery)
+  const storeSearchQuery = useAppStoreKey('settingsSearchQuery')
   const searchQuery = settingsSearchQuery ?? storeSearchQuery
   const config = readSourceControlSettings(settings)
   const [optionsOpen, setOptionsOpen] = useState(false)
@@ -134,18 +135,7 @@ export function AutoRenameBranchFromWorkSetting({
         'auto.components.settings.AutoRenameBranchFromWorkSetting.6a051586d2',
         'Rename the auto-generated branch based on the work once an agent starts.'
       )}
-      keywords={[
-        'branch',
-        'rename',
-        'auto',
-        'creature name',
-        'agent',
-        'prompt',
-        'command',
-        'template',
-        'worktree',
-        'slug'
-      ]}
+      keywords={getAutoRenameBranchParentSearchEntry().keywords}
       forceVisible={forceVisible || branchNamePromptDirty || advancedSearchOpen}
       className="space-y-3 py-3"
     >

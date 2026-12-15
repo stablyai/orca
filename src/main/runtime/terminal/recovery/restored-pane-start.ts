@@ -3,6 +3,7 @@
 import { isPtyIdMintedForAnotherWorkspace } from './foreign-pane-bindings'
 import type { RuntimeMobileSessionCreateTerminalResult as CreatedTerminal } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import type { PaneResumeHint } from '../../../../shared/agent-session/lifecycle/resume/pane-resume-hint'
 import { NEWER_DAEMON_HOLD_ERROR } from '../../../../shared/terminal/daemon/newer-daemon-hold'
 
 export type StartedPty = Pick<CreatedTerminal, 'startupCwdFallback'> & { id: string }
@@ -24,6 +25,8 @@ export type RestoredPaneTrigger = {
   launchToken?: string
   /** A layout command's start (Restart, wake, startPane): the command already ruled on a spent start. */
   byLayoutCommand?: true
+  /** A user open's client-held conversation, resumed only when the host holds no record. */
+  resumeHint?: PaneResumeHint
 }
 
 export type RestoredPaneStartPorts = {
@@ -40,6 +43,8 @@ export type RestoredPaneStartPorts = {
   failed?: (pane: RestoredPane, error: unknown) => void
   /** A start that ended without binding or failing the pane (a closed pane) stops showing it starting. */
   startEnded?: (pane: RestoredPane) => void
+  /** The pane already has a live terminal or is no longer held: clear any stale start status. */
+  clearStatus?: (pane: RestoredPane) => void
   /** Starts the pane in place, resuming its recorded agent; resolves to the terminal bound to it. */
   start: (
     pane: RestoredPane,
@@ -80,15 +85,18 @@ export class PaneStarter {
     const bound = this.ports.boundPtyId(pane)
     if (bound === null) {
       this.started.delete(key)
+      this.ports.clearStatus?.(pane)
       return Promise.resolve(null)
     }
     if (this.isOwnLive(pane, bound)) {
       this.started.delete(key)
+      this.ports.clearStatus?.(pane)
       return Promise.resolve({ id: bound })
     }
     const started = this.started.get(key)
     // Why: until the started terminal's binding is written, the stored layout still names the old one.
     if (started && this.ports.isLive(started.id)) {
+      this.ports.clearStatus?.(pane)
       return Promise.resolve(started)
     }
     // A window tab's command that ended on its own stays ended: only a layout command's ruling runs it again.
@@ -112,9 +120,14 @@ export class PaneStarter {
       .catch((error: unknown) => {
         const winner = this.ports.boundPtyId(pane)
         if (this.isOwnLive(pane, winner)) {
+          this.ports.clearStatus?.(pane)
           return { id: winner }
         }
-        this.ports.failed?.(pane, error)
+        if (winner === null) {
+          this.ports.startEnded?.(pane)
+        } else {
+          this.ports.failed?.(pane, error)
+        }
         throw error
       })
       .finally(() => {
