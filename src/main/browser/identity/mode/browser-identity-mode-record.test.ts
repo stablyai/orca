@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -6,6 +6,10 @@ import {
   browserIdentityModeRecordPath,
   readBrowserIdentityModeRecord
 } from './browser-identity-mode-record'
+import {
+  initializeBrowserIdentityModeStore,
+  setBrowserIdentityMode
+} from './browser-identity-mode-store'
 
 describe('readBrowserIdentityModeRecord', () => {
   const tempDirs: string[] = []
@@ -91,5 +95,27 @@ describe('readBrowserIdentityModeRecord', () => {
       'utf-8'
     )
     expect(readBrowserIdentityModeRecord(corruptDir).state).toBe('corrupt')
+  })
+
+  it('writes records that still match the older build schema with migrationNoticePending: false', async () => {
+    const dir = createTempUserData()
+    initializeBrowserIdentityModeStore(dir)
+
+    const result = await setBrowserIdentityMode('clean')
+    expect(result.ok).toBe(true)
+
+    const written = JSON.parse(readFileSync(browserIdentityModeRecordPath(dir), 'utf-8'))
+    expect(written).toEqual({
+      version: 1,
+      mode: 'clean',
+      explicitSelection: true,
+      migrationNoticePending: false
+    })
+    expect(readBrowserIdentityModeRecord(dir)).toEqual({
+      state: 'valid',
+      appliedMode: 'clean',
+      configuredMode: 'clean',
+      explicitSelection: true
+    })
   })
 })

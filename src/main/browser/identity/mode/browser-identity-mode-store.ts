@@ -130,7 +130,9 @@ export async function setBrowserIdentityMode(
   const record: BrowserIdentityModeRecord = {
     version: BROWSER_IDENTITY_MODE_VERSION,
     mode,
-    explicitSelection: true
+    explicitSelection: true,
+    // Kept for older builds that parse records without migrationNoticePending as corrupt.
+    migrationNoticePending: false
   }
   try {
     writeRecord(store.userDataPath, record)

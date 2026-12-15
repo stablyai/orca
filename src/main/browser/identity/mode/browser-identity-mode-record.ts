@@ -13,6 +13,8 @@ export type BrowserIdentityModeRecord = {
   version: typeof BROWSER_IDENTITY_MODE_VERSION
   mode: BrowserUserAgentMode
   explicitSelection: boolean
+  // Kept for older builds that reject records missing boolean migrationNoticePending.
+  migrationNoticePending: false
 }
 
 type HealthyBrowserIdentityModeReadResult = {
