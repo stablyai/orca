@@ -51,10 +51,10 @@ export const NATIVE_CHAT_APPEARANCE_ROOT_CLASS = 'native-chat-appearance bg-chat
 // One fixed 32px bottom gap under the last row; rail padding covers its 34px macOS overlay.
 /** A subagent sheet's header already tops its transcript, so it pads like the sheet's body. */
 export function nativeChatTranscriptOuterClass(inSheet = false): string {
-  // The end keeps room for the worker chip floating over it (0 without one) plus the dock extension.
+  // The end keeps room for the worker chip floating over it (0 without one).
   return inSheet
     ? 'overflow-x-clip px-4 py-3'
-    : 'native-chat-transcript-inset overflow-x-clip px-3 sm:px-4 pt-10 pb-[calc(var(--spacing)*8+var(--native-chat-worker-chip-room,0px)+var(--native-chat-viewport-bottom-inset,0px))]'
+    : 'native-chat-transcript-inset overflow-x-clip px-3 sm:px-4 pt-10 pb-[calc(var(--spacing)*8+var(--native-chat-worker-chip-room,0px))]'
 }
 export const NATIVE_CHAT_TRANSCRIPT_COLUMN_CLASS =
   'mx-auto flex w-full max-w-(--chat-content-max-width) flex-col gap-4 px-[5px]'
