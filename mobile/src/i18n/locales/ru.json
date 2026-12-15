@@ -4510,6 +4510,7 @@
       "renameChatFailed": "Не удалось переименовать чат. {{reason}}",
       "cli": "CLI",
       "cliOnly": "Только CLI",
+      "chatOnly": "Только чат",
       "saveChangesTo": "Сохранить изменения в заметке «{{name}}»?",
       "saveChangesToNotes": "Сохранить изменения в заметках ({{count}})?",
       "editsOnPhone": "Ваши правки есть только на этом телефоне.",
@@ -7599,7 +7600,8 @@
       "membersHere_other": "{{names}} здесь.",
       "peerNeedsNewerOrca": "Чтобы добавить его ботов в группу, нужна более новая версия.",
       "stoppedBeforeReply": "Остановлен до ответа",
-      "noReply": "Завершён без ответа"
+      "noReply": "Завершён без ответа",
+      "continuedInNextMessage": "Продолжено в вашем следующем сообщении"
     },
     "templates": {
       "title": "Шаблоны ботов",

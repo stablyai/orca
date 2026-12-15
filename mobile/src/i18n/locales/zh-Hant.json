@@ -4231,6 +4231,7 @@
       "chat": "聊天",
       "cli": "CLI",
       "cliOnly": "僅限 CLI",
+      "chatOnly": "僅限聊天",
       "saveChangesTo": "要儲存對 {{name}} 的變更嗎？",
       "saveChangesToNotes": "要儲存對 {{count}} 則筆記的變更嗎？",
       "editsOnPhone": "你的編輯內容只存在這支手機上。",
@@ -7359,7 +7360,8 @@
       "moreCount_one": "另外 {{count}} 個",
       "membersHere_one": "{{names}} 在這裡。",
       "stoppedBeforeReply": "回覆前已停止",
-      "noReply": "已結束，未回覆"
+      "noReply": "已結束，未回覆",
+      "continuedInNextMessage": "已在你的下一則訊息中繼續"
     },
     "templates": {
       "title": "機器人範本",

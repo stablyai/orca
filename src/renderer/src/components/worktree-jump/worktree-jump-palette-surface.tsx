@@ -4,6 +4,7 @@ import { useRef } from 'react'
 import type React from 'react'
 import { X } from 'lucide-react'
 import { CommandDialog, CommandEmpty, CommandInput, CommandList } from '@/components/ui/command'
+import { nonLatinCmdkVimLetter } from '@/components/ui/command-vim-keys'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import PaletteFilterMenu, {
   type PaletteFilterMenuHandle
@@ -14,6 +15,7 @@ import { getPaletteFilterSelectionCount } from '@/components/cmd-j/palette-filte
 import { hasPaletteFilterChoices } from '@/components/cmd-j/palette-filter-options'
 import { useTranslate } from '@/i18n/use-translate'
 import { isCommandInputCaretKey } from '@/lib/keyboard/command-input-caret-keys'
+import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { WorkspaceEmojiSuggestionPopover } from '@/components/workspace-emoji/WorkspaceEmojiSuggestionPopover'
 import type { WorktreeJumpPaletteController } from './use-worktree-jump-palette-controller'
 import { WorktreeJumpPaletteEntry } from './rows/worktree-jump-palette-entry'
@@ -87,6 +89,7 @@ export function WorktreeJumpPaletteSurface({
             )
       }
       surface="palette"
+      skipOpenAnimation={controller.wasColdLoaded}
       contentClassName="@container/palette top-[min(10%,4rem)] w-[900px] max-w-[96vw] max-h-[min(90vh,calc(100vh-1.5rem))] overflow-hidden"
       commandProps={{
         loop: true,
@@ -110,16 +113,24 @@ export function WorktreeJumpPaletteSurface({
             return
           }
           const switchSearchShortcut = acceptSearchShortcutRef.current
-          if (modEnter && switchSearchShortcut) {
+          // An IME's own Enter confirms composition; it must not save the shortcut choice.
+          if (modEnter && switchSearchShortcut && !isImeCompositionKeyDown(event)) {
             event.preventDefault()
             event.stopPropagation()
             switchSearchShortcut.click()
             return
           }
+          const isVimListNav =
+            event.ctrlKey &&
+            !event.metaKey &&
+            !event.altKey &&
+            (['n', 'j', 'p', 'k'].includes(event.key.toLowerCase()) ||
+              nonLatinCmdkVimLetter(event) !== null)
           if (
             controller.selectionMovedByUserRef &&
-            ['ArrowDown', 'ArrowUp', 'Home', 'End', 'PageDown', 'PageUp'].includes(event.key) &&
-            !(event.target instanceof HTMLInputElement && isCommandInputCaretKey(event))
+            (isVimListNav ||
+              (['ArrowDown', 'ArrowUp', 'Home', 'End', 'PageDown', 'PageUp'].includes(event.key) &&
+                !(event.target instanceof HTMLInputElement && isCommandInputCaretKey(event))))
           ) {
             controller.selectionMovedByUserRef.current = true
           }

@@ -1405,6 +1405,8 @@
       "noDiscordBots": "Aún no hay bots en Discord",
       "noTelegramBots": "Aún no hay bots en Telegram",
       "noLarkBots": "Aún no hay bots en Feishu / Lark",
+      "queueFollowUps": "Poner los mensajes en cola mientras el bot trabaja",
+      "queueFollowUpsDescription": "Si activas esta opción, el mensaje espera a que el bot termine. Si la desactivas, el bot lo lee en el siguiente paso. No afecta a los mensajes de Slack.",
       "askAgentSwitch": "Preguntar antes de cambiar el agente de un bot",
       "askAgentSwitchDescription": "Confirmar antes de cambiar el agente en el Home Chat de un bot, lo que también cambia el agente predeterminado del bot."
     },
@@ -17798,7 +17800,6 @@
           "16a9f0446a": "No se encontraron configuraciones de Ghostty para importar",
           "ad19e5c916": "Importando…",
           "906c4373fe": "ajustes",
-          "moreTerminalOptions": "Más opciones del terminal, como fuente, cursor y paleta, en <settings>Ajustes → Terminal</settings>",
           "8ca01945f2": "Divisores"
         },
         "use": {
@@ -19829,7 +19830,6 @@
       "contextual": {
         "tours": {
           "ContextualTourControl": {
-            "186eecc34f": "Nombre automático del espacio de trabajo desde el primer mensaje del agente",
             "731c5573df": "Nombre automático desde el primer mensaje"
           },
           "ContextualTourOverlaySurface": {
@@ -19885,15 +19885,15 @@
                     "creation": {
                       "project": {
                         "title": "Elige un proyecto",
-                        "body": "Orca aísla cada tarea en su propio worktree, creado a partir de tu rama base."
+                        "body": "Cada tarea tiene su propio worktree y rama."
                       },
                       "name": {
-                        "title": "Ponle nombre o usa un elemento de trabajo existente",
-                        "body": "Parte de una tarea vinculada para usar un nombre corto de incidencia o PR. O déjalo en blanco para nombrarlo automáticamente a partir de tu primer mensaje al agente."
+                        "title": "Nombra tu espacio de trabajo",
+                        "body": "Vincula una incidencia o PR, o déjalo en blanco para nombrarlo automáticamente."
                       },
                       "agent": {
-                        "title": "Elige qué agente empieza el trabajo",
-                        "body": "Elige el agente que debe abrirse cuando se cree este worktree."
+                        "title": "Elige un agente",
+                        "body": "Se abre al crear este worktree."
                       }
                     }
                   },
@@ -19951,7 +19951,7 @@
                       },
                       "scratchpad": {
                         "title": "O úsalo como bloc de notas",
-                        "body": "Abre agentes, terminales temporales, notas y pestañas del navegador sin saturar el worktree en el que estás concentrado."
+                        "body": "Abre agentes, terminales, notas y pestañas del navegador sin saturar tu espacio de trabajo actual."
                       }
                     }
                   },
@@ -21261,22 +21261,6 @@
       },
       "ShortcutKeyCombo": {
         "07eb4985a1": "Doble toque en {{value0}}"
-      },
-      "star": {
-        "nag": {
-          "StarNagToastHost": {
-            "starredThanks": "Star enviada — ¡gracias!",
-            "githubOpened": "GitHub abierto",
-            "opening": "Abriendo…",
-            "starring": "Enviando star…",
-            "openGithub": "Abrir GitHub",
-            "starOnGithub": "Dar star en GitHub",
-            "onboardingCompleted": "¡Onboarding completado!",
-            "body": "Si Orca te está gustando, una star en GitHub ayuda a que otros desarrolladores lo descubran.",
-            "dismiss": "Descartar",
-            "later": "Más tarde"
-          }
-        }
       },
       "nativeChat": {
         "contextMenu": {
@@ -25626,11 +25610,11 @@
           "title": "¿Cómo quieres trabajar con los agentes?",
           "pickWhereAgentsOpen": "Elige dónde se abren los agentes nuevos."
         },
-        "agentChat": {
-          "subtitle": "Elige un agente para la interfaz de chat. Los agentes sin soporte de chat se abren en un terminal."
-        },
         "agentTerminal": {
           "subtitle": "Orca funciona con cualquier agente de CLI. Elige el que vayas a usar más."
+        },
+        "agentChat": {
+          "subtitleShort": "Los nuevos agentes empiezan con este. Cámbialo cuando quieras en Ajustes."
         }
       },
       "skipConfirmation": {
@@ -25645,25 +25629,21 @@
         },
         "looks": {
           "activeNow": "ahora",
-          "browsePlugins": "Explorar plugins",
           "browseThemePlugins": "Explorar plugins de temas",
           "colorMode": "Modo de color",
           "darkLook": "Estilo oscuro",
           "darkLooks": "Estilos oscuros",
           "lightLook": "Estilo claro",
           "lightLooks": "Estilos claros",
-          "moreThemes": "Más temas",
           "next": "Más estilos",
           "orcaDark": "Orca oscuro",
           "orcaLight": "Orca claro",
-          "pluginsHint": "Hay más temas disponibles como plugins.",
           "previous": "Estilos anteriores",
           "showsWhenDark": "Se muestra cuando tu sistema está en modo oscuro",
           "showsWhenLight": "Se muestra cuando tu sistema está en modo claro",
           "slotLabel": "Estilo a editar",
           "sourceBuiltIn": "Integrado",
-          "sourceCommunity": "Paleta de terminal",
-          "themes": "Tema"
+          "sourceCommunity": "Paleta de terminal"
         },
         "changeAnyTime": "Puedes cambiarlo cuando quieras en Ajustes."
       },
@@ -25681,13 +25661,12 @@
         "useAgentOwnSettings": "Usar los ajustes propios de {{agent}}",
         "useOwnSettings": "Usar ajustes propios",
         "saveError": "No se pudieron cambiar los permisos. Vuelve a intentarlo.",
+        "overridePrecedence": "Los permisos individuales de un agente pueden tener prioridad sobre este interruptor.",
         "ownSettingsDescription": "Desactivado usa los ajustes propios de cada agente. Los permisos individuales de un agente pueden tener prioridad sobre este interruptor."
       },
       "agentStep": {
         "worksInChat": "Funciona en la interfaz de chat",
-        "chatAgents": "Agentes de la interfaz de chat",
         "terminalAgents": "Disponibles como agentes de terminal",
-        "terminalAgentsHint": "Sin soporte para la interfaz de chat, así que se abren en un terminal.",
         "chatAvailable": "Chat disponible",
         "agentsOpenIn": "Los agentes se abren en",
         "terminalUi": "Interfaz de terminal",
@@ -25700,7 +25679,9 @@
         "terminalTipWeb": "Puedes volver a cambiarlo cuando quieras en <em>Ajustes → Lista de configuración inicial</em>. También puedes iniciar cualquier agente en un terminal desde el menú <em>+</em>.",
         "terminalTipCaption": "Haz clic en <em>+</em> en la barra de pestañas y elige un agente marcado como <em>(CLI)</em>. Si la CLI de un agente de chat está instalada, pasa el cursor por su fila y haz clic en el icono del terminal para usar la CLI.",
         "chatTip": "¿También quieres chat? Actívalo cuando quieras en <em>Ajustes → Interfaz de chat</em>.",
-        "turnOnChat": "Activar ahora"
+        "turnOnChat": "Activar ahora",
+        "opensInTerminal": "Se abre en un terminal",
+        "notInstalled": "No instalados"
       },
       "agentSurface": {
         "chat": {
@@ -26008,6 +25989,9 @@
         },
         "split": {
           "bodyWithoutShortcut": "Haz clic derecho en el panel para ver las opciones de división."
+        },
+        "parallel": {
+          "folderBody": "Abre otro espacio de trabajo para mantener separadas las tareas en paralelo."
         }
       },
       "badgeNew": "Nuevo",
@@ -26022,6 +26006,17 @@
       "clientHostedBrowser": {
         "intro": {
           "teammateBody": "Las pestañas del navegador remoto ahora se representan en este dispositivo. Las páginas de localhost pasan por el host compartido; los demás sitios se cargan desde tu red."
+        }
+      },
+      "workspaceCreation": {
+        "project": {
+          "folderBody": "Elige el proyecto para este espacio de trabajo."
+        },
+        "name": {
+          "folderBody": "Déjalo en blanco para nombrarlo automáticamente."
+        },
+        "agent": {
+          "folderBody": "Se abre al crear este espacio de trabajo."
         }
       }
     },
@@ -33848,6 +33843,7 @@
       "deliveryUnconfirmed": "Entrega sin confirmar",
       "starting": "Iniciando…",
       "notStarted": "Sin iniciar",
+      "continuedInNextMessage": "Continuó con tu siguiente mensaje",
       "renameThreadNeedsHostUpdate": "Actualiza Orca en {{host}} para renombrar hilos.",
       "claimWindowFailed": "No se pudo añadir este grupo a esta ventana.",
       "attachmentsHostUnreachable": "No se puede conectar con {{host}}. Comprueba que esté en línea y conectado e inténtalo de nuevo."
@@ -35236,6 +35232,23 @@
       "continuesOnRemote": "Este Home Chat continúa en {model}, usando la cuenta de {{agent}} de su equipo",
       "title": "¿Cambiar {{name}} a {{agent}}?",
       "action": "Cambiar a {{agent}}"
+    },
+    "followUpsChangeNotice": {
+      "title": "Los bots ahora procesan más rápido los mensajes de seguimiento",
+      "howItWorks": "Cómo funciona"
+    },
+    "followUpsChangeDialog": {
+      "title": "Mensajes a un bot ocupado",
+      "description": "¿Qué ocurre cuando envías un mensaje mientras el bot trabaja?",
+      "steerTitle": "Leer en el siguiente paso",
+      "steerTag": "Nueva opción predeterminada",
+      "steerDescription": "Las correcciones llegan antes. El bot puede cambiar de rumbo durante la tarea.",
+      "queueTitle": "Esperar a que termine",
+      "queueTag": "Anterior",
+      "queueDescription": "La tarea actual continúa sin interrupciones y tu mensaje espera su turno.",
+      "footnote": "No afecta a los mensajes de Slack. Puedes cambiarlo en cualquier momento en Ajustes › Bots.",
+      "usePrevious": "Usar la opción anterior",
+      "keepNew": "Mantener la nueva opción"
     },
     "chatAgentSwitch": {
       "thisChatOnly": "Solo este chat",
