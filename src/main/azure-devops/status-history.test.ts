@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { setMainHttpClient } from '../network/http-client'
 
 vi.mock('./repository-ref', () => ({
   getAzureDevOpsRepoRef: async () => ({
@@ -13,7 +14,7 @@ vi.mock('./repository-ref', () => ({
 import { getAzureDevOpsPullRequest } from './client'
 
 afterEach(() => {
-  vi.unstubAllGlobals()
+  setMainHttpClient(null)
   vi.unstubAllEnvs()
 })
 
@@ -37,24 +38,29 @@ function serveStatuses({
   continuationToken?: string
 }): void {
   vi.stubEnv('ORCA_AZURE_DEVOPS_API_BASE_URL', '')
-  vi.stubGlobal('fetch', async (input: string | URL) => {
-    const url = new URL(input)
-    if (url.pathname.endsWith('/pullRequests/1/statuses')) {
+  setMainHttpClient({
+    fetch: async (input: string | URL) => {
+      const url = new URL(input)
+      if (url.pathname.endsWith('/pullRequests/1/statuses')) {
+        return Response.json(
+          { value: pullRequest },
+          continuationToken
+            ? { headers: { 'x-ms-continuationtoken': continuationToken } }
+            : undefined
+        )
+      }
+      if (url.pathname.endsWith('/commits/head/statuses')) {
+        return Response.json({
+          value: url.searchParams.get('latestOnly') === 'true' ? latestCommit : commit
+        })
+      }
       return Response.json(
-        { value: pullRequest },
-        continuationToken ? { headers: { 'x-ms-continuationtoken': continuationToken } } : undefined
+        url.pathname.endsWith('/pullRequests/1')
+          ? { pullRequestId: 1, title: 'A change', lastMergeSourceCommit: { commitId: 'head' } }
+          : { id: 'repo' }
       )
-    }
-    if (url.pathname.endsWith('/commits/head/statuses')) {
-      return Response.json({
-        value: url.searchParams.get('latestOnly') === 'true' ? latestCommit : commit
-      })
-    }
-    return Response.json(
-      url.pathname.endsWith('/pullRequests/1')
-        ? { pullRequestId: 1, title: 'A change', lastMergeSourceCommit: { commitId: 'head' } }
-        : { id: 'repo' }
-    )
+    },
+    proxySession: () => null
   })
 }
 

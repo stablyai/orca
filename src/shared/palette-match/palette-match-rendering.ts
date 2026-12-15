@@ -46,5 +46,10 @@ export function buildRangesByField(
       byField.set(assignment.fieldId, [...assignment.ranges])
     }
   }
-  return new Map([...byField].map(([id, ranges]) => [id, mergeMatchRanges(ranges)]))
+  for (const [id, ranges] of byField) {
+    if (ranges.length > 1) {
+      byField.set(id, mergeMatchRanges(ranges))
+    }
+  }
+  return byField
 }

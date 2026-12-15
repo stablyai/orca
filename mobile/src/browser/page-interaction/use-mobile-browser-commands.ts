@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useRef } from 'react'
 import type { Dispatch, SetStateAction } from 'react'
 import { translate } from '../../i18n/mobile-i18n'
+import {
+  sendMobileFallbackPointerClick,
+  sendMobileKeypressWithClipboard,
+  useMobileBrowserClipboard
+} from './mobile-browser-streamed-clipboard'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import { RpcRefusedError } from '../../transport/rpc/rpc-refused-error'
@@ -9,11 +14,7 @@ import {
   browserDialogAccept,
   browserDialogDismiss,
   browserInsertText,
-  browserKeypress,
-  browserPointerClick,
-  browserPointerDown,
-  browserPointerMove,
-  browserPointerUp
+  browserPointerClick
 } from './mobile-browser-command-operations'
 import type { BrowserPageCommandSend, BrowserPageParams } from './use-mobile-browser-request'
 import {
@@ -36,6 +37,7 @@ type SendBrowserRequest = (
 type MobileBrowserCommandArgs = {
   client: RpcClient | null
   frameMetadataRef: { current: BrowserScreencastFrameMetadata | null }
+  isAppActive?: () => boolean
   layoutRef: { current: BrowserTouchLayout | null }
   onToast: (message: string, durationMs?: number) => void
   pageParams: () => BrowserPageParams | null
@@ -49,6 +51,7 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
   const {
     client,
     frameMetadataRef,
+    isAppActive,
     layoutRef,
     onToast,
     pageParams,
@@ -58,15 +61,17 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
     zoomRef
   } = args
 
+  const writeClipboard = useMobileBrowserClipboard(onToast, isAppActive)
   const dialogAnswerTokenRef = useRef(0)
-  const { commandGenerationRef, commandsMountedRef, sendWheel } = useMobileBrowserWheelQueue({
-    client,
-    frameMetadataRef,
-    layoutRef,
-    pageParams,
-    setError,
-    zoomRef
-  })
+  const { commandGenerationRef, commandsMountedRef, sendWheel, retireWheels } =
+    useMobileBrowserWheelQueue({
+      client,
+      frameMetadataRef,
+      layoutRef,
+      pageParams,
+      setError,
+      zoomRef
+    })
   const mountedRef = useRef(true)
   useEffect(() => {
     mountedRef.current = true
@@ -81,9 +86,10 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
       if (!commandsMountedRef.current || !client || !base) {
         return
       }
+      retireWheels()
       const generation = commandGenerationRef.current
       try {
-        browserPointerClick.interpret(
+        const result = browserPointerClick.interpret(
           await browserPointerClick.request(
             client,
             {
@@ -95,6 +101,7 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
               fileChooserRefusal: 1,
               ...(button === 'left'
                 ? {
+                    captureClipboard: true,
                     radius: computeBrowserTouchClickRadiusCss(
                       layoutRef.current,
                       frameMetadataRef.current,
@@ -108,6 +115,9 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
           )
         )
         if (generation === commandGenerationRef.current) {
+          if (button === 'left') {
+            await writeClipboard(result)
+          }
           setError(null)
         }
         return
@@ -123,21 +133,18 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
         }
       }
       try {
-        const moveReply = await browserPointerMove.request(client, {
-          ...base,
-          x: point.x,
-          y: point.y
-        })
-        browserPointerMove.interpret(moveReply)
-        if (generation !== commandGenerationRef.current) {
-          return
-        }
-        const downReply = await browserPointerDown.request(client, { ...base, button })
-        browserPointerDown.interpret(downReply)
-        // Release an admitted press even when its pane retired while mouseDown was pending.
-        const upReply = await browserPointerUp.request(client, { ...base, button })
-        browserPointerUp.interpret(upReply)
-        if (generation === commandGenerationRef.current) {
+        retireWheels()
+        const isCurrent = () => generation === commandGenerationRef.current
+        if (
+          await sendMobileFallbackPointerClick(
+            client,
+            base,
+            point,
+            button,
+            isCurrent,
+            writeClipboard
+          )
+        ) {
           setError(null)
         }
       } catch (error) {
@@ -147,7 +154,7 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
         // Other pointer failures race navigation; keep stream and surface actionable failures through navigation/stream paths.
       }
     },
-    [client, onToast, pageParams]
+    [client, onToast, pageParams, retireWheels, writeClipboard]
   )
 
   const mapTouchPoint = useCallback(
@@ -214,12 +221,16 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
 
   const sendKeypress = useCallback(
     async (key: string): Promise<boolean> => {
+      const generation = commandGenerationRef.current
       let unconfirmed = false
       let toasted = false
       const result = await sendBrowserRequest(
         async (rpc, page, options) => {
           try {
-            browserKeypress.interpret(await browserKeypress.request(rpc, { ...page, key }, options))
+            const reply = await sendMobileKeypressWithClipboard(rpc, page, key, options)
+            if (mountedRef.current && generation === commandGenerationRef.current) {
+              await writeClipboard(reply)
+            }
             return true
           } catch (error) {
             if (isFileChooserRefusal(error)) {
@@ -240,15 +251,18 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
       }
       return true
     },
-    [onToast, reportTypingFailure, sendBrowserRequest]
+    [onToast, reportTypingFailure, sendBrowserRequest, writeClipboard]
   )
 
   const pageInput = useMobileBrowserPageInputQueue({ sendText, sendKeypress, mountedRef })
 
   const sendPointerClick = useCallback(
-    (point: BrowserPoint, button: 'left' | 'right') =>
-      pageInput.queue([{ run: () => clickPage(point, button) }]),
-    [clickPage, pageInput]
+    (point: BrowserPoint, button: 'left' | 'right') => {
+      // Typing can hold the tap in the queue while earlier wheels finish.
+      retireWheels()
+      return pageInput.queue([{ run: () => clickPage(point, button) }])
+    },
+    [clickPage, pageInput, retireWheels]
   )
 
   // Card represents page’s actual block; only host dialogClosed proves answer applied, not button press.
@@ -296,7 +310,8 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
     pageInput,
     sendDialogCommand,
     sendPointerClick,
-    sendWheel
+    sendWheel,
+    retireWheels
   }
 }
 

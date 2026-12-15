@@ -1,5 +1,6 @@
 // Bounded, cancellable, non-promoting cold usage-limit wait hold for workspace cleanup.
 // Runs ONLY for workspaces that have already passed all cheaper checks and would otherwise be removed.
+import { access } from 'node:fs/promises'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
@@ -11,7 +12,10 @@ import {
 import { isUsageLimitChatOpen } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-disposition'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { structuredAgentSessionHostRefusal } from '../../runtime/agent-session/installation/structured-agent-session-host-refusal'
-import { hasPersistedStructuredAgentSessionDatabaseFile } from '../../runtime/agent-session/records/persisted-agent-session-database-file'
+import {
+  journalDatabasePath,
+  journalDomainDatabasePath
+} from '../../native-chat/agent-session-journal/database/journal-host-database'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import {
   createOpenWorkspaceChatIndex,
@@ -68,6 +72,28 @@ export function resolveCandidateChatWslDistros(
   return [...distros]
 }
 
+async function isExistingFile(candidate: string): Promise<boolean> {
+  try {
+    await access(candidate)
+    return true
+  } catch (error) {
+    const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined
+    if (code === 'ENOENT' || code === 'ENOTDIR') {
+      return false
+    }
+    throw error
+  }
+}
+
+/** Returns false only when both chat DB paths are absent (ENOENT/ENOTDIR); real FS errors rethrow to fail closed. */
+export async function checkPersistedChatDatabaseExists(stateDirectory: string): Promise<boolean> {
+  const [domain, legacy] = await Promise.all([
+    isExistingFile(journalDomainDatabasePath(stateDirectory)),
+    isExistingFile(journalDatabasePath(stateDirectory))
+  ])
+  return domain || legacy
+}
+
 /**
  * Creates a per-run checker for active/scheduled usage-limit waits in a worktree's open chats.
  * Never installs or promotes the chat host, never promotes legacy journal conversions, and
@@ -85,8 +111,7 @@ export function createBotUsageLimitHoldChecker(args: {
   const getHost = args.getHost ?? (() => getStructuredAgentSessionHost())
   const getHostRefusal = args.getHostRefusal ?? structuredAgentSessionHostRefusal
   const hasPersistedChatDb =
-    args.hasPersistedChatDb ??
-    (() => hasPersistedStructuredAgentSessionDatabaseFile(getProfileUserDataPath()))
+    args.hasPersistedChatDb ?? (() => checkPersistedChatDatabaseExists(getProfileUserDataPath()))
   let coldReads = 0
   let persistedChatDbKnown: boolean | 'unreadable' | null = null
   const openChatIndex = createOpenWorkspaceChatIndex(args.signal)

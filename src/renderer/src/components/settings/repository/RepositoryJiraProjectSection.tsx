@@ -7,6 +7,7 @@ import { useAppStore } from '@/store/index'
 import { useJiraProjectInventory } from '../../task-page/jira/project-selection/use-jira-project-inventory'
 import { JiraProjectPicker } from '../../task-page/jira/project-selection/jira-project-picker'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
+import { searchKeywords } from '../search/settings-search-keywords'
 import { useTranslate } from '@/i18n/use-translate'
 
 export function RepositoryJiraProjectSection({
@@ -67,7 +68,14 @@ export function RepositoryJiraProjectSection({
         'components.RepositoryJiraProjectSection.description',
         'Default the Jira issue picker and Tasks list to this project. You can change it for each worktree.'
       )}
-      keywords={['jira', 'project', repo.displayName]}
+      keywords={searchKeywords(
+        [
+          { key: 'components.RepositoryJiraProjectSection.keywordJira', fallback: 'jira' },
+          { key: 'auto.components.settings.repository.search.6469de5368', fallback: 'project' },
+          repo.displayName
+        ],
+        t
+      )}
       forceVisible={forceVisible}
       className="space-y-2 py-3"
     >

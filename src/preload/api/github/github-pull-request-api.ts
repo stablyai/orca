@@ -63,6 +63,7 @@ export type GithubPullRequestApi = {
     candidates: GitHubPRRefreshCandidate[]
     generation: number
   }) => Promise<boolean>
+  onPRRefreshBackendReady?: (listener: () => void) => () => void
   onPRRefreshEvent: (callback: (event: GitHubPRRefreshEvent) => void) => () => void
   prFileContents: (
     args: GitHubRepoSelectorArgs & {

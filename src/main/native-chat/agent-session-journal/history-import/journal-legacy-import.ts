@@ -13,7 +13,8 @@ import { prepareAntigravityImport } from './journal-antigravity-import'
 import { prepareDroidImport } from './journal-droid-import'
 import { prepareKimiImport } from './journal-kimi-import'
 import { prepareDshImport } from './journal-dsh-import'
-import { replacementItems } from './journal-replacement-items'
+import { createNewestItemWindow } from './journal-newest-item-window'
+import { replacementItem } from './journal-replacement-items'
 import { decodeJsonlReplacementItems } from './journal-jsonl-import'
 import {
   LEGACY_IMPORT_BLOCK_LIMITS,
@@ -170,16 +171,24 @@ async function prepareOpenCodeImport(input: {
   if ('error' in read) {
     return { ok: false, error: read.error }
   }
-  const identities = read.messages.map((message): ids.AgentJournalItemIdentity => ({
-    provider: 'legacy',
-    agent: input.agent,
-    sessionId: input.sessionId,
-    recordId: message.id
-  }))
-  const items = replacementItems(read.messages, identities, input.limits)
+  const retained = createNewestItemWindow(MAX_LEGACY_IMPORT_RETAINED_BYTES)
+  for (const message of read.messages) {
+    retained.push(
+      replacementItem(
+        message,
+        {
+          provider: 'legacy',
+          agent: input.agent,
+          sessionId: input.sessionId,
+          recordId: message.id
+        },
+        input.limits
+      )
+    )
+  }
   return {
     ok: true,
-    items,
+    items: retained.items(),
     sourceEmpty: read.sourceEmpty === true,
     forkTipItemIds: read.forkTipItemIds?.map((recordId) =>
       agentJournalItemKey({

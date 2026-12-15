@@ -214,9 +214,11 @@ function MobileNativeChatBackgroundTasksImpl({
                 <View key={segment.kind ?? 'total'} style={styles.segment}>
                   {index > 0 ? <Text style={styles.separator}>·</Text> : null}
                   {segment.kind ? (
-                    <View style={view.isMonitoring ? undefined : styles.dimmed}>
-                      <BackgroundTaskKindIcon kind={segment.kind} size={12} />
-                    </View>
+                    <BackgroundTaskKindIcon
+                      kind={segment.kind}
+                      size={14}
+                      color={segment.kind === 'monitor' ? undefined : colors.textSecondary}
+                    />
                   ) : null}
                   <Text style={styles.segmentText} numberOfLines={1} ellipsizeMode="tail">
                     {segment.text}
@@ -314,9 +316,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexShrink: 1,
     color: colors.textMuted,
     fontSize: typography.metaSize
-  },
-  dimmed: {
-    opacity: 0.4
   },
   body: {
     maxHeight: 220,

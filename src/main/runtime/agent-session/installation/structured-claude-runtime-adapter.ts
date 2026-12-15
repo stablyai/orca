@@ -77,6 +77,7 @@ export function structuredClaudeLifecycleEvent(
       ...(event.failure ? { failure: event.failure } : {}),
       cause: event.cause,
       ...(event.deathEvidenceKind ? { deathEvidenceKind: event.deathEvidenceKind } : {}),
+      ...(event.outcomeLost ? { outcomeLost: true as const } : {}),
       fence: event.fence,
       acquisitionGeneration: event.acquisitionGeneration,
       // The instant the translator ended the open turn at; the host reads the exit's turn by it.
@@ -121,8 +122,11 @@ export function createStructuredClaudeRuntimeAdapter(
       const record = store.getRecord(sessionId)
       const currentFence = record?.lease.runtimeFence ?? fence
       const head = record ? agentSessionProviderHandleChainHead(record.providerHandleChain) : null
+      if (!head) {
+        // Only a start's created/adopted link opens a chain; nothing was committed, so there is no resume point to advance.
+        return
+      }
       if (
-        head &&
         agentSessionProviderHandlesEqual(
           head.handle,
           claudeProviderHandle(providerSessionId, leafUuid)

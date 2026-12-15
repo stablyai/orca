@@ -1,3 +1,4 @@
+import { translate } from '../../../i18n/mobile-i18n'
 import { agentSessionForkSourceFailureWords } from '../../../../../src/shared/agent-session/failures/agent-session-fork-source-failure-words'
 import { sayMobileAgentSessionFailure } from './agent-session-failure-copy'
 import type { TuiAgent } from '../../../../../src/shared/agent-launch/catalog/tui-agent'
@@ -93,13 +94,17 @@ function unknownCreateResult(agent: TuiAgent, error: unknown): MobileStructuredA
   return { kind: 'unknown', message: message || unconfirmedMessage(agent) }
 }
 
-function unconfirmedMessage(agent: TuiAgent): string {
-  return `The ${TUI_AGENT_DISPLAY_NAMES[agent]} chat result could not be confirmed.`
-}
+const unconfirmedMessage = (agent: TuiAgent): string =>
+  translate(
+    'chat.agentSession.launchUnconfirmed',
+    'The {{agent}} chat result could not be confirmed.',
+    { agent: TUI_AGENT_DISPLAY_NAMES[agent] }
+  )
 
-function failedMessage(agent: TuiAgent): string {
-  return `Could not open ${TUI_AGENT_DISPLAY_NAMES[agent]} chat.`
-}
+const failedMessage = (agent: TuiAgent): string =>
+  translate('chat.agentSession.launchFailed', 'Could not open {{agent}} chat.', {
+    agent: TUI_AGENT_DISPLAY_NAMES[agent]
+  })
 
 // Only definitive refusal permits failure/fallback; uncertain creates may already own a session and must not create a sibling.
 function classifyCreateRefusal(

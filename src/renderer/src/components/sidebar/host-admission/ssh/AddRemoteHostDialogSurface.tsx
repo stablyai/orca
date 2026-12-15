@@ -2,7 +2,6 @@ import { useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
 import { EMPTY_FORM, type EditingTarget } from '../../../ssh-host-form/ssh-target-draft'
 import type { SshConfigHostSummary } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
 import { parseHostAccessLink } from '../../../../../../shared/remote-runtime/pairing/remote-pairing-address'
@@ -21,7 +20,9 @@ import {
   prefillFormFromSshConfigHost,
   saveNewSshHostFromForm
 } from './add-remote-host-ssh-actions'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { appStoreActions } from '@/store/actions'
 
 export type AddRemoteHostMode = 'ssh' | 'server' | 'wsl'
 
@@ -70,11 +71,11 @@ export function AddRemoteHostDialog({
     serverName.trim() !== '' &&
     parsedServerLink.ok &&
     (parsedServerLink.value.endpointKind !== 'loopback' || allowLoopback)
-  const setSshTargetsMetadata = useAppStore((s) => s.setSshTargetsMetadata)
-  const recordSshRepoReadoptions = useAppStore((s) => s.recordSshRepoReadoptions)
-  const setRuntimeEnvironments = useAppStore((s) => s.setRuntimeEnvironments)
-  const readRuntimeHostStatusSnapshots = useAppStore((s) => s.readRuntimeHostStatusSnapshots)
-  const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
+  const setSshTargetsMetadata = appStoreActions.setSshTargetsMetadata
+  const recordSshRepoReadoptions = appStoreActions.recordSshRepoReadoptions
+  const setRuntimeEnvironments = appStoreActions.setRuntimeEnvironments
+  const readRuntimeHostStatusSnapshots = appStoreActions.readRuntimeHostStatusSnapshots
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
 
   const busy = isSaving || isBulkImporting || resolvingConfigAlias !== null
 
@@ -182,12 +183,11 @@ export function AddRemoteHostDialog({
       }
       setResolvingConfigAlias(null)
       toast.error(
-        error instanceof Error
-          ? error.message
-          : t(
-              'auto.components.sidebar.AddRemoteHostDialog.sshConfigPickerResolveFailed',
-              'Failed to resolve that SSH config host.'
-            )
+        readIpcErrorDetail(error) ??
+          t(
+            'auto.components.sidebar.AddRemoteHostDialog.sshConfigPickerResolveFailed',
+            'Failed to resolve that SSH config host.'
+          )
       )
       return
     }
@@ -305,12 +305,11 @@ export function AddRemoteHostDialog({
           onOpenChange(null)
         } catch (error) {
           toast.error(
-            error instanceof Error
-              ? error.message
-              : t(
-                  'auto.components.sidebar.AddRemoteHostDialog.serverSaveFailed',
-                  'Failed to add remote server.'
-                )
+            readIpcErrorDetail(error) ??
+              t(
+                'auto.components.sidebar.AddRemoteHostDialog.serverSaveFailed',
+                'Failed to add remote server.'
+              )
           )
         }
       },

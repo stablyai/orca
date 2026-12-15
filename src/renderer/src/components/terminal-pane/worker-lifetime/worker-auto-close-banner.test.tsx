@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import type { Translate } from '@/i18n/use-translate'
 import type { WorkerAutoCloseState } from '../../../../../shared/orchestration/workers/worker-auto-close'
 import { PaneTopBanner } from '../appearance/pane-top-banner/PaneTopWarningBanner'
@@ -17,7 +18,11 @@ function bannerAt(state: WorkerAutoCloseState, nowIso: string): React.JSX.Elemen
   if (!props) {
     throw new Error('expected a banner')
   }
-  return <PaneTopBanner {...props} />
+  return (
+    <TooltipProvider>
+      <PaneTopBanner {...props} />
+    </TooltipProvider>
+  )
 }
 
 afterEach(() => {

@@ -4,8 +4,10 @@ import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type {
   AcpConversationBackend,
   AcpConversationBackendLaunch,
+  AcpConversationBackendReplacementDetail,
   AcpConversationBackendReplacementReason
 } from '../acp/launch/acp-launch-contract'
+import { isAntigravityPlaceholderModel } from '../acp/acp-dialects/antigravity-executor-error'
 import { parseAntigravityLevelModelId } from '../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import { savedChatAuthOverridesAgyHost } from './antigravity-chat-route'
 
@@ -111,72 +113,125 @@ function resumeModelInventory(response: Parameters<AcpConversationBackend['recor
   return { ids: modelSelectOptionIds(option), current: option?.currentValue }
 }
 
-function replacementReasonBeforeResume(
+type ReplacementDiagnosis = {
+  reason: AcpConversationBackendReplacementReason
+  detail: AcpConversationBackendReplacementDetail
+}
+
+function diagnoseReplacementBeforeResume(
   cursor: string | undefined,
   launch: AcpConversationBackendLaunch
-): AcpConversationBackendReplacementReason | undefined {
+): ReplacementDiagnosis | undefined {
   const recorded = readAgyConversationBackend(cursor)
   if (recorded !== undefined && recorded.auth !== authRoute(launch)) {
-    return 'backend-changed'
+    return { reason: 'backend-changed', detail: 'auth-changed' }
   }
   const currentHashes = launchMcpNameHashes(launch)
   const recordedMcp = recorded?.mcp
   if (recordedMcp === undefined) {
-    // Any pre-fix Orca cursor (recorded without `mcp`) or untracked bot/MCP launch may hold stale
-    // un-suffixed MCP servers in agy's conversation DB, even if the current server list is empty.
-    return recorded !== undefined || launch.botScopedMcp === true || currentHashes.length > 0
-      ? 'mcp-servers-changed'
+    if (cursor != null && cursor !== '' && recorded === undefined) {
+      // A present but malformed, oversized, or newer-schema cursor must fail closed.
+      return { reason: 'backend-changed', detail: 'unrecognized-cursor' }
+    }
+    if (launch.botScopedMcp === true) {
+      return {
+        reason: 'mcp-servers-changed',
+        detail: recorded !== undefined ? 'pre-mcp-cursor' : 'cursorless-bot-scope'
+      }
+    }
+    if (recorded !== undefined) {
+      // Pre-fix non-bot sessions on a host with absent MCP config cannot hold stale Orca servers.
+      return launch.hostMcpConfigAbsent === true && currentHashes.length === 0
+        ? undefined
+        : { reason: 'mcp-servers-changed', detail: 'pre-mcp-cursor' }
+    }
+    // Adopted external conversations never had Orca MCP servers attached; adding current ones is additive.
+    if (launch.adopted === true) {
+      return undefined
+    }
+    return currentHashes.length > 0
+      ? { reason: 'mcp-servers-changed', detail: 'cursorless-with-mcp' }
       : undefined
   }
   if (Array.isArray(recordedMcp)) {
     const currentSet = new Set(currentHashes)
-    return recordedMcp.some((hash) => !currentSet.has(hash)) ? 'mcp-servers-changed' : undefined
+    return recordedMcp.some((hash) => !currentSet.has(hash))
+      ? { reason: 'mcp-servers-changed', detail: 'mcp-server-removed' }
+      : undefined
   }
-  return encodeMcpState(currentHashes) !== recordedMcp ? 'mcp-servers-changed' : undefined
+  return encodeMcpState(currentHashes) !== recordedMcp
+    ? { reason: 'mcp-servers-changed', detail: 'mcp-digest-changed' }
+    : undefined
+}
+
+function replacementReasonBeforeResume(
+  cursor: string | undefined,
+  launch: AcpConversationBackendLaunch
+): AcpConversationBackendReplacementReason | undefined {
+  return diagnoseReplacementBeforeResume(cursor, launch)?.reason
+}
+
+function replacementDetailBeforeResume(
+  cursor: string | undefined,
+  launch: AcpConversationBackendLaunch
+): AcpConversationBackendReplacementDetail | undefined {
+  return diagnoseReplacementBeforeResume(cursor, launch)?.detail
+}
+
+function validCursorModel(value: string | undefined): string | undefined {
+  const trimmed = value?.trim()
+  return trimmed && trimmed.length <= 256 && !isAntigravityPlaceholderModel(trimmed)
+    ? trimmed
+    : undefined
 }
 
 export const AGY_CONVERSATION_BACKEND: AcpConversationBackend = {
   record: (launch, response, cursor, reattach) => {
     const recorded = readAgyConversationBackend(cursor)
     const option = modelSelectOption(response)
-    const startupModel = response.models?.currentModelId || option?.currentValue
+    const startupModel =
+      validCursorModel(response.models?.currentModelId) ?? validCursorModel(option?.currentValue)
+    const effectiveModel = validCursorModel(reattach?.effectiveModel)
+    const recordedModel = validCursorModel(recorded?.model)
     const model = reattach?.kept
-      ? reattach.effectiveModel && reattach.effectiveModel !== startupModel
-        ? reattach.effectiveModel
-        : (recorded?.model ?? reattach.effectiveModel ?? startupModel)
-      : startupModel || recorded?.model
+      ? effectiveModel && effectiveModel !== startupModel
+        ? effectiveModel
+        : (recordedModel ?? effectiveModel ?? startupModel)
+      : (startupModel ?? recordedModel)
     const mcp = reattach?.kept ? recorded?.mcp : recordedMcpForLaunch(launch, recorded?.mcp)
     return JSON.stringify({
       v: 1,
       auth: recorded?.auth ?? authRoute(launch),
-      ...(model && model.length <= 256 ? { model } : {}),
+      ...(model ? { model } : {}),
       ...(mcp !== undefined ? { mcp } : {})
     })
   },
   withModel: (cursor, model) => {
     const recorded = readAgyConversationBackend(cursor)
-    if (!recorded || !model || model.length > 256 || recorded.model === model) {
+    const valid = validCursorModel(model)
+    if (!recorded || !valid || recorded.model === valid) {
       return undefined
     }
-    return JSON.stringify({ ...recorded, model })
+    return JSON.stringify({ ...recorded, model: valid })
   },
   recordedModel: (cursor, effort) => {
-    const model = readAgyConversationBackend(cursor)?.model
+    const model = validCursorModel(readAgyConversationBackend(cursor)?.model)
     const parsed = model && effort ? parseAntigravityLevelModelId(model) : null
     return parsed ? `${parsed.family}${parsed.separator}${effort}` : model
   },
   replacementReasonBeforeResume,
+  replacementDetailBeforeResume,
   movedBeforeResume: (cursor, launch) =>
     replacementReasonBeforeResume(cursor, launch) !== undefined,
   movedAfterResume: (cursor, response) => {
-    const model = readAgyConversationBackend(cursor)?.model
+    const model = validCursorModel(readAgyConversationBackend(cursor)?.model)
     const { ids, current } = resumeModelInventory(response)
     return Boolean(
       ids.length && ((model && !ids.includes(model)) || (current && !ids.includes(current)))
     )
   },
   offeredResumeModel: (cursor, response) => {
-    const model = readAgyConversationBackend(cursor)?.model
+    const model = validCursorModel(readAgyConversationBackend(cursor)?.model)
     return model && resumeModelInventory(response).ids.includes(model) ? model : undefined
   }
 }

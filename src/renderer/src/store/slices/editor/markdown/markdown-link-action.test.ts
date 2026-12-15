@@ -22,6 +22,9 @@ const setMarkdownViewMode = vi.fn()
 function click(rawHref: string): Promise<void> {
   const state = {
     activeGroupIdByWorktree: { 'wt-1': 'group-1' },
+    // Why: a link outside the worktree opens only once the catalog proves the source is local.
+    repos: [{ id: 'repo', path: '/repo' }],
+    worktreesByRepo: { repo: [{ id: 'wt-1', repoId: 'repo', path: '/repo', hostId: 'local' }] },
     openFile,
     setPendingMarkdownAnchor,
     setMarkdownViewMode
@@ -46,11 +49,14 @@ describe('activateMarkdownLink', () => {
     openFile.mockReturnValue('file-guide')
   })
 
-  it('opens a file.md#heading link as a file and schedules its heading anchor', async () => {
-    await click('guide.md#install')
+  it.each([
+    ['guide.md#install', '/repo/docs/guide.md'],
+    ['../../notes/guide.md#install', '/notes/guide.md']
+  ])('opens %s as a file and schedules its heading anchor', async (href, filePath) => {
+    await click(href)
 
     expect(openFile).toHaveBeenCalledWith(
-      expect.objectContaining({ filePath: '/repo/docs/guide.md', mode: 'edit' }),
+      expect.objectContaining({ filePath, mode: 'edit' }),
       expect.anything()
     )
     expect(setPendingMarkdownAnchor).toHaveBeenCalledWith({
@@ -61,14 +67,17 @@ describe('activateMarkdownLink', () => {
     expect(scheduleEditorLineRevealMock).not.toHaveBeenCalled()
   })
 
-  it('keeps a #L line fragment on the source editor reveal', async () => {
-    await click('guide.md#L10')
+  it.each([
+    ['guide.md#L10', '/repo/docs/guide.md'],
+    ['../../notes/guide.md#L10', '/notes/guide.md']
+  ])('keeps the %s line fragment on the source editor reveal', async (href, filePath) => {
+    await click(href)
 
     expect(openFile).toHaveBeenCalledTimes(1)
     expect(setPendingMarkdownAnchor).not.toHaveBeenCalled()
     expect(scheduleEditorLineRevealMock).toHaveBeenCalledWith(
       expect.anything(),
-      '/repo/docs/guide.md',
+      filePath,
       10,
       undefined,
       'file-guide'

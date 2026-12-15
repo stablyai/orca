@@ -212,7 +212,7 @@ export async function shareDrive(
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error)
       throw new GoogleToolError(
-        `${shared.length ? `Shared with ${shared.join(', ')}; ` : ''}not with ${email}: ${reason}`
+        `${shared.length ? `Shared with ${shared.join(', ')}; ` : ''}stopped at ${email}: ${reason}`
       )
     }
     shared.push(email)

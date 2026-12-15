@@ -1,7 +1,7 @@
 'use client'
 
 import * as React from 'react'
-import { cva, type VariantProps } from 'class-variance-authority'
+import type { VariantProps } from 'class-variance-authority'
 import { Command as CommandPrimitive } from 'cmdk'
 import { SearchIcon } from 'lucide-react'
 import * as DialogPrimitive from 'radix-ui/dialog'
@@ -15,6 +15,7 @@ import { OverlayFocusScope, useOverlayFocusScope } from './use-overlay-focus-sco
 import { useTranslate } from '@/i18n/use-translate'
 import { handleImeOverlayEscape } from '@/lib/text-input/ime/ime-overlay-escape'
 import { useImeTextFieldProps } from '@/lib/text-input/ime/ime-text-field'
+import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { isCommandInputCaretKey } from '@/lib/keyboard/command-input-caret-keys'
 import { DialogOverlay } from '@/components/ui/dialog'
 import { observeCommandPaletteScrollbarGutter } from './command-palette-gutter'
@@ -23,60 +24,48 @@ import {
   commandGroupVariants,
   commandInputVariants,
   commandItemVariants,
-  commandSeparatorVariants
+  commandSeparatorVariants,
+  commandVariants,
+  getCommandDialogContentMotionClass
 } from './command-list-variants'
-
-// Why outline-none: a list without a search field takes focus itself; its highlighted row shows focus.
-const commandVariants = cva('flex h-full w-full flex-col overflow-hidden rounded-md outline-none', {
-  variants: {
-    surface: {
-      default: 'bg-popover text-popover-foreground',
-      inline: 'bg-transparent text-foreground',
-      menu: 'rounded-none bg-transparent text-foreground'
-    },
-    density: {
-      default: '',
-      // Why: matches DropdownMenuItem type so a searchable picker reads like its sibling menus.
-      menu: '[&_[cmdk-item]]:py-[4px] [&_[cmdk-item]]:text-[12px]',
-      // Why: the agent picker's compact list: inset pill search over rounded 32px model rows.
-      model: [
-        '[&_[cmdk-group]]:p-1',
-        '[&_[cmdk-item]]:h-8 [&_[cmdk-item]]:rounded-md [&_[cmdk-item]]:px-2 [&_[cmdk-item]]:py-0 [&_[cmdk-item]]:text-[13px]'
-      ],
-      // Why: the in-chat switcher's full-bleed 36px square rows matching the approved mock.
-      switcher:
-        'rounded-none [&_[cmdk-group]]:p-0 [&_[cmdk-item]]:h-9 [&_[cmdk-item]]:cursor-pointer [&_[cmdk-item]]:gap-2 [&_[cmdk-item]]:rounded-none [&_[cmdk-item]]:px-2.5 [&_[cmdk-item]]:py-0 [&_[cmdk-item]]:text-[13px] [&_[cmdk-item]]:leading-[18.57px]',
-      // Why: a flat launcher card (split-pane landing): field on a divider over a fixed-height list of 36px rows.
-      card: [
-        'rounded-[12px] border border-border',
-        // Field height, list padding, list height (5 rows + padding) and field inset (list padding + row px, so icons align) move as one set.
-        '[&_[data-cmdk-input-wrapper]]:h-10 [&_[cmdk-list]]:p-2 [&_[cmdk-list]]:h-[196px] [&_[data-cmdk-input-wrapper]]:px-[18px]',
-        '[&_[data-cmdk-input-wrapper]]:gap-2.5 [&_[data-cmdk-input-wrapper]]:bg-transparent [&_[data-cmdk-input-wrapper]]:py-0 [&_[data-cmdk-input-wrapper]>svg]:mr-0 [&_[data-cmdk-input-wrapper]>svg]:opacity-80',
-        '[&_[cmdk-input]]:h-full [&_[cmdk-input]]:py-0 [&_[cmdk-input]]:leading-none [&_[cmdk-input]]:text-ellipsis [&_[cmdk-group]]:p-0',
-        '[&_[cmdk-item]]:h-9 [&_[cmdk-item]]:gap-2.5 [&_[cmdk-item]]:rounded-[7px] [&_[cmdk-item]]:px-2.5 [&_[cmdk-item]]:py-0'
-      ]
-    }
-  },
-  compoundVariants: [
-    {
-      density: 'menu',
-      className:
-        '[&_[cmdk-empty]]:text-[12px] [&_[cmdk-input-wrapper]_svg]:size-3.5 [&_[cmdk-input]]:h-8 [&_[cmdk-input]]:text-[12px] [&_[cmdk-item]]:rounded-md [&_[cmdk-item]]:leading-[17px] [&_[cmdk-item]]:font-[450]'
-    }
-  ],
-  defaultVariants: { surface: 'default', density: 'default' }
-})
+import { nonLatinCmdkVimLetter } from './command-vim-keys'
 
 export function Command({
   className,
   surface,
   density,
+  vimBindings = true,
+  onKeyDown,
   ...props
 }: React.ComponentProps<typeof CommandPrimitive> & VariantProps<typeof commandVariants>) {
   return (
     <CommandPrimitive
       data-slot="command"
       className={cn(commandVariants({ surface, density }), className)}
+      vimBindings={vimBindings}
+      onKeyDown={(event) => {
+        onKeyDown?.(event)
+        if (!vimBindings || event.defaultPrevented || isImeCompositionKeyDown(event)) {
+          return
+        }
+        const letter = nonLatinCmdkVimLetter(event)
+        if (!letter) {
+          return
+        }
+        event.preventDefault()
+        // cmdk only reads Latin letters in `key`, so replay the press as the Ctrl+letter a Latin layout sends,
+        // from the original target so text-field shortcut policies still see the focused input.
+        event.target.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: letter,
+            code: event.code,
+            ctrlKey: true,
+            repeat: event.repeat,
+            bubbles: true,
+            cancelable: true
+          })
+        )
+      }}
       {...props}
     />
   )
@@ -92,6 +81,7 @@ export function CommandDialog({
   contentClassName,
   overlayClassName,
   surface = 'default',
+  skipOpenAnimation = false,
   commandProps,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Root> & {
@@ -104,6 +94,8 @@ export function CommandDialog({
   overlayClassName?: string
   /** `palette` is the larger full-search surface (worktree jump palette). */
   surface?: 'default' | 'palette'
+  /** Omit open fade-in when handing off directly from a Suspense fallback shell. */
+  skipOpenAnimation?: boolean
   commandProps?: React.ComponentProps<typeof CommandPrimitive>
 }) {
   const t = useTranslate()
@@ -114,18 +106,16 @@ export function CommandDialog({
   return (
     <DialogPrimitive.Root {...props}>
       <DialogPrimitive.Portal container={usePortalContainer() ?? undefined}>
-        <DialogOverlay className={overlayClassName} />
+        <DialogOverlay className={overlayClassName} skipOpenAnimation={skipOpenAnimation} />
         <OverlayFocusScope value={scope}>
           <DialogPrimitive.Content
             data-slot="command-dialog-content"
             ref={focusScopeRef}
             // Match DialogContent’s surface/border/shadow recipe so the palette remains distinct in dark mode.
             className={cn(
-              'fixed top-[20%] left-[50%] z-50 w-[660px] max-w-[90vw] translate-x-[-50%] rounded-lg border border-floating-border bg-dialog-surface text-foreground shadow-[0_20px_60px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.08)] outline-none dark:shadow-[0_24px_72px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.06)] data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0',
+              'fixed top-[20%] left-[50%] z-50 w-[660px] max-w-[90vw] translate-x-[-50%] rounded-lg border border-floating-border bg-dialog-surface text-foreground shadow-[0_20px_60px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.08)] outline-none dark:shadow-[0_24px_72px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.06)] data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95',
               insidePopover && 'z-[65]',
-              surface === 'palette'
-                ? 'rounded-xl border-floating-border/70 shadow-[0_26px_84px_rgba(0,0,0,0.32)] data-[state=open]:duration-100'
-                : 'data-[state=open]:zoom-in-95',
+              getCommandDialogContentMotionClass(surface, skipOpenAnimation),
               contentClassName
             )}
             onEscapeKeyDown={(event) => handleImeOverlayEscape(event)}
@@ -186,8 +176,10 @@ export function CommandInput({
 }) {
   const imeProps = useImeTextFieldProps<HTMLInputElement>(props)
   const placeholderHint = truncatePlaceholder ? props.placeholder : props['aria-placeholder']
+  // Why: cmdk always points aria-labelledby at its own label, which is empty unless Command gets `label`.
+  const accessibleName = props['aria-label'] ?? props.placeholder
   const repeatsName =
-    withoutTrailingEllipsis(placeholderHint) === withoutTrailingEllipsis(props['aria-label'])
+    withoutTrailingEllipsis(placeholderHint) === withoutTrailingEllipsis(accessibleName)
   const input = (
     <CommandPrimitive.Input
       ref={ref}
@@ -211,6 +203,7 @@ export function CommandInput({
         imeProps.onKeyDown?.(event)
       }}
       placeholder={truncatePlaceholder ? undefined : props.placeholder}
+      aria-label={accessibleName}
       aria-placeholder={repeatsName ? undefined : placeholderHint}
     />
   )
@@ -260,6 +253,7 @@ export function CommandList({
   className,
   animateHeight = false,
   variant = 'default',
+  label,
   ref,
   ...props
 }: React.ComponentProps<typeof CommandPrimitive.List> & {
@@ -267,6 +261,7 @@ export function CommandList({
   animateHeight?: boolean
   variant?: 'default' | 'palette'
 }) {
+  const t = useTranslate()
   const internalRef = React.useRef<HTMLDivElement>(null)
 
   // Radix dialog scroll-lock cancels wheel defaults on external portals; a non-passive list listener restores scrolling.
@@ -308,6 +303,7 @@ export function CommandList({
     <CommandPrimitive.List
       ref={mergedRef}
       data-slot="command-list"
+      label={label ?? t('auto.components.ui.command.suggestions', 'Suggestions')}
       className={cn(
         'max-h-[min(400px,60vh)] overflow-y-auto overflow-x-hidden scrollbar-sleek scroll-pb-4 scroll-pt-4',
         variant === 'palette' &&

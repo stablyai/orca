@@ -23,7 +23,7 @@ import {
   type PhoneMcpServer,
   type PhoneMcpServerList
 } from './mcp-server-operations'
-import { McpDetailRow, McpStatusDot } from './mcp-server-row-parts'
+import { mcpDetailRows, McpStatusDot } from './mcp-server-row-parts'
 import { McpPageFrame } from './McpPageFrame'
 import { MobileMcpSecretSheet } from './MobileMcpSecretSheet'
 import {
@@ -64,17 +64,18 @@ export function MobileMcpServerPage(props: {
   const [savingSecret, setSavingSecret] = useState(false)
   const savingSecretRef = useRef(false)
   const signIn = server.signIn
-  const needsSignIn = signIn !== undefined && signIn.state !== 'signed-in'
+  const keyMissing = server.keyMissing === true
+  const needsSignIn = !keyMissing && signIn !== undefined && signIn.state !== 'signed-in'
   const unreadable = botToolSignInUnreadable(signIn)
   const canSignIn = needsSignIn && server.transport === 'http'
-  const canRecoverSecret = unreadable && details !== null && !server.plugin
+  const canRecoverSecret = (unreadable || keyMissing) && details !== null && !server.plugin
   const locked = !props.online
   const agents = props.agents ?? []
   const off = agents.filter((agent) => server.agentsOff.includes(agent))
   const allOn = agents.length > 0 && off.length === 0
   // An entry that doesn't open has no sign-in to sign out of; the footer signs in over it.
   const menu =
-    signIn && signIn.state !== 'signed-out' && !unreadable
+    signIn && !keyMissing && signIn.state !== 'signed-out' && !unreadable
       ? [
           {
             id: 'again',
@@ -148,40 +149,44 @@ export function MobileMcpServerPage(props: {
         ) : undefined
       }
     >
-      {signIn ? (
+      {signIn || keyMissing ? (
         <SettingsSection first>
           <ListRow
             key="account"
             title={
-              unreadable
+              unreadable || keyMissing
                 ? t('mcpServers.credentials', 'Credentials')
                 : t('mcpServers.account', 'Account')
             }
             subtitle={
-              unreadable
-                ? server.transport === 'command'
-                  ? t(
-                      'mcpServers.unreadableCommand',
-                      'Saved environment values can’t be opened. Re-enter them below.'
-                    )
-                  : t(
-                      'mcpServers.unreadableHttp',
-                      'Saved sign-in or key can’t be opened. Sign in again, or re-enter its headers below.'
-                    )
-                : needsSignIn
-                  ? t('mcpServers.needsSignIn', 'Needs sign-in')
-                  : undefined
+              keyMissing
+                ? t('bots.tools.keyMissing', 'Saved key is missing')
+                : unreadable
+                  ? server.transport === 'command'
+                    ? t(
+                        'mcpServers.unreadableCommand',
+                        'Saved environment values can’t be opened. Re-enter them below.'
+                      )
+                    : t(
+                        'mcpServers.unreadableHttp',
+                        'Saved sign-in or key can’t be opened. Sign in again, or re-enter its headers below.'
+                      )
+                  : signIn?.state === 'lost'
+                    ? t('mcpServers.signInAgain', 'Sign in again')
+                    : needsSignIn
+                      ? t('mcpServers.needsSignIn', 'Needs sign-in')
+                      : undefined
             }
-            subtitleIcon={needsSignIn ? <McpStatusDot tone="amber" /> : undefined}
+            subtitleIcon={needsSignIn || keyMissing ? <McpStatusDot tone="amber" /> : undefined}
             subtitleLines={3}
-            value={needsSignIn ? undefined : t('mcpServers.signedIn', 'Signed in')}
+            value={needsSignIn || keyMissing ? undefined : t('mcpServers.signedIn', 'Signed in')}
           />
-          {unreadable ? null : workspacesRow}
+          {unreadable || keyMissing ? null : workspacesRow}
         </SettingsSection>
       ) : null}
       {details ? (
-        <SettingsSection first={!signIn}>
-          {detailRows(details, t)}
+        <SettingsSection first={!signIn && !keyMissing}>
+          {mcpDetailRows(details, t)}
           {canRecoverSecret ? (
             <ListRow
               key="reenter-secret"
@@ -204,8 +209,10 @@ export function MobileMcpServerPage(props: {
           ) : null}
         </SettingsSection>
       ) : null}
-      {!signIn || unreadable ? (
-        <SettingsSection first={!signIn && !details}>{workspacesRow}</SettingsSection>
+      {!signIn || unreadable || keyMissing ? (
+        <SettingsSection first={!signIn && !keyMissing && !details}>
+          {workspacesRow}
+        </SettingsSection>
       ) : null}
       {props.agentsFailed ? (
         <>
@@ -330,38 +337,6 @@ export function MobileMcpServerPage(props: {
   )
 }
 
-/** How a server Orca doesn't sign in to runs: its command or address, with secrets as names only. */
-function detailRows(details: BotToolDetails, t: ReturnType<typeof useMobileTranslation>) {
-  const { server } = details
-  if ('url' in server) {
-    return [
-      <McpDetailRow key="url" label={t('mcpServers.url', 'URL')} value={server.url} />,
-      ...server.headers.map((header) => (
-        <McpDetailRow key={`h:${header.key}`} label={header.key} value="" secret />
-      ))
-    ]
-  }
-  return [
-    <McpDetailRow
-      key="command"
-      label={t('mcpServers.command', 'Command')}
-      value={server.command}
-    />,
-    ...(server.args.length > 0
-      ? [
-          <McpDetailRow
-            key="args"
-            label={t('mcpServers.arguments', 'Arguments')}
-            value={server.args.join(' ')}
-          />
-        ]
-      : []),
-    ...server.env.map((env) => (
-      <McpDetailRow key={`e:${env.key}`} label={env.key} value="" secret />
-    ))
-  ]
-}
-
 /** The saved command or address, read when needed and retried when connection returns; null until read. */
 function useServerDetails(
   client: RpcClient | null,
@@ -370,7 +345,10 @@ function useServerDetails(
   revision: number
 ): BotToolDetails | null {
   const [loaded, setLoaded] = useState<{ key: string; details: BotToolDetails } | null>(null)
-  const readsDetails = server.signIn === undefined || botToolSignInUnreadable(server.signIn)
+  const readsDetails =
+    server.signIn === undefined ||
+    server.keyMissing === true ||
+    botToolSignInUnreadable(server.signIn)
   const key = `${server.id}\0${server.detail}\0${revision}`
   const succeeded = useRef<{ client: RpcClient; key: string } | null>(null)
   useEffect(() => {

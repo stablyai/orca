@@ -1,11 +1,11 @@
 import { ProjectGroupHooksSection } from '../repository/hooks/ProjectGroupHooksSection'
 import { RepoIconGlyph } from '../../repo/repo-icon'
 import { projectGroupHookOwner } from '../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
-import {
-  getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID
-} from '../../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
+import { showsProjectRuntimeSetting } from '../repository/runtime/project-runtime-setting-visibility'
 import { getRepoHostIdentity } from '../../../../../shared/repository/repo-host-identity'
+import { getProjectSubPageTitle } from '../repository/project/ProjectSettingsHub'
 import { RepositoryPane } from '../repository/RepositoryPane'
 import {
   formatProjectHeaderSummary,
@@ -27,6 +27,14 @@ export function renderProjectSettingsSections(
   t: Translate = translate
 ): React.ReactNode {
   const { model, navigation, terminal, view, interactions, actions } = context
+  const subPage =
+    model.projectSubPage && !model.settingsSearchQuery.trim() ? model.projectSubPage : null
+  const projectSettingsBack = {
+    label: t('settings.breadcrumb.back', 'Back to {{label}}', {
+      label: t('settings.breadcrumb.projectSettings', 'Project Settings')
+    }),
+    onBack: () => void actions.scrollToSection(PROJECT_SETTINGS_SECTION_ID)
+  }
   return (
     <>
       <SettingsSection
@@ -58,6 +66,7 @@ export function renderProjectSettingsSections(
           <SettingsSection
             key={id}
             id={id}
+            back={projectSettingsBack}
             title={group.settingsLabel ?? group.name}
             description={owner.path}
             searchEntries={navigation.getSectionSearchEntries(id)}
@@ -75,11 +84,15 @@ export function renderProjectSettingsSections(
           model.settingsProjectHostSelection,
           model.settingsProjectSetupSelection
         )
+        const fallbackHostId = model.settingsHostScope
+          ? getRuntimeTargetHostId(model.settingsHostScope.target)
+          : undefined
         const repo = getSettingsProjectHostRepo(
           settingsProject,
           model.repos,
           hostSelection.hostId,
-          hostSelection.setupId
+          hostSelection.setupId,
+          fallbackHostId
         )
         if (!repo) {
           return null
@@ -94,16 +107,30 @@ export function renderProjectSettingsSections(
           <SettingsSection
             key={repoSectionId}
             id={repoSectionId}
+            back={
+              subPage
+                ? {
+                    label: t('settings.breadcrumb.back', 'Back to {{label}}', {
+                      label: projectTitle
+                    }),
+                    onBack: () => model.setProjectSubPage(null)
+                  }
+                : projectSettingsBack
+            }
             title={
-              <>
-                <RepoIconGlyph
-                  repoIcon={repo.repoIcon}
-                  color={repo.badgeColor}
-                  className="size-6 shrink-0 text-muted-foreground"
-                  iconClassName="size-5"
-                />
-                <span>{projectTitle}</span>
-              </>
+              subPage ? (
+                getProjectSubPageTitle(subPage, t)
+              ) : (
+                <>
+                  <RepoIconGlyph
+                    repoIcon={repo.repoIcon}
+                    color={repo.badgeColor}
+                    className="size-6 shrink-0 text-muted-foreground"
+                    iconClassName="size-5"
+                  />
+                  <span>{projectTitle}</span>
+                </>
+              )
             }
             description={formatProjectHeaderSummary(project, repo, t)}
             searchEntries={navigation.getSectionSearchEntries(repoSectionId)}
@@ -121,13 +148,14 @@ export function renderProjectSettingsSections(
                 removeProject={() => void model.removeProjectAllHosts(settingsProject.setups)}
                 project={project}
                 removalSetups={settingsProject.setups}
-                isLocalWindowsProject={
-                  getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
-                  terminal.isWindowsTerminalHost
-                }
-                wslAvailable={terminal.windowsTerminalCapabilities.wslAvailable}
-                wslDistros={terminal.windowsTerminalCapabilities.wslDistros}
-                wslCapabilitiesLoading={terminal.windowsTerminalCapabilities.isLoading}
+                // Local projects live on this desktop, whichever host the Settings scope shows.
+                isLocalWindowsProject={showsProjectRuntimeSetting(
+                  repo,
+                  terminal.localWslSupportedPlatform
+                )}
+                wslAvailable={terminal.localWindowsRuntimeCapabilities.wslAvailable}
+                wslDistros={terminal.localWindowsRuntimeCapabilities.wslDistros}
+                wslCapabilitiesLoading={terminal.localWindowsRuntimeCapabilities.isLoading}
                 updateProject={(projectId, updates) =>
                   model.updateProject(projectId, updates, getRepoExecutionHostId(repo))
                 }

@@ -203,3 +203,14 @@ describe('PiRpcDialogCallbacks size and count budget', () => {
     expect(h.sent.at(-1)).toEqual({ type: 'extension_ui_response', id: 'd-2', cancelled: true })
   })
 })
+
+describe('PiRpcDialogCallbacks withdrawal cause', () => {
+  it('records that the agent ended for dialogs its exit closed', () => {
+    const h = harness()
+    h.dialogs.receive({ type: 'extension_ui_request', id: 'd-1', method: 'confirm', title: 'Go?' })
+    h.dialogs.close()
+    expect(h.transitions.at(-1)).toMatchObject({
+      steps: [{ resolution: { kind: 'request-withdrawn', cause: 'agentEnded' } }]
+    })
+  })
+})
