@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { watchGatewayEnabled, watchLinkEnabled } from './watch-gateway-availability'
+import {
+  initialWatchPresence,
+  watchGatewayEnabled,
+  watchLinkEnabled
+} from './watch-gateway-availability'
 
 describe('watch gateway availability', () => {
   const linked = { start() {} }
@@ -11,11 +15,19 @@ describe('watch gateway availability', () => {
     expect(watchGatewayEnabled('web', linked)).toBe(false)
   })
 
-  it('opens host RPC for the watch link on iOS and Android, never on web or without the module', () => {
-    expect(watchLinkEnabled('ios', linked)).toBe(true)
-    expect(watchLinkEnabled('android', linked)).toBe(true)
-    expect(watchLinkEnabled('android', null)).toBe(false)
-    expect(watchLinkEnabled('web', linked)).toBe(false)
-    expect(watchLinkEnabled('web', null)).toBe(false)
+  it('opens host RPC for the watch link on iOS and Android only while a watch is present', () => {
+    expect(watchLinkEnabled('ios', linked, true)).toBe(true)
+    expect(watchLinkEnabled('android', linked, true)).toBe(true)
+    expect(watchLinkEnabled('android', linked, false)).toBe(false)
+    expect(watchLinkEnabled('android', null, true)).toBe(false)
+    expect(watchLinkEnabled('web', linked, true)).toBe(false)
+    expect(watchLinkEnabled('web', null, true)).toBe(false)
+  })
+
+  it('takes the presence a module reports, and stays on for one that reports none', () => {
+    expect(initialWatchPresence({ watchAvailable: () => false })).toBe(false)
+    expect(initialWatchPresence({ watchAvailable: () => true })).toBe(true)
+    expect(initialWatchPresence({})).toBe(true)
+    expect(initialWatchPresence(null)).toBe(true)
   })
 })

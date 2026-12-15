@@ -7,7 +7,7 @@ import type { ConnectionState } from '../transport/connection/connection-state'
 import { useAllHostClients } from '../transport/connection/use-all-host-clients'
 import { useOpenNotificationRoute } from '../notifications/navigation/use-open-notification-route'
 import type { WatchHost } from './watch-contract'
-import { watchLinkEnabled } from './watch-gateway-availability'
+import { initialWatchPresence, watchLinkEnabled } from './watch-gateway-availability'
 import { startWatchGateway, type WatchLiveHost } from './watch-gateway-live'
 import { setWatchPromptResponseHandler } from './watch-prompt-actions'
 
@@ -28,11 +28,29 @@ function plainSnapshot(snapshot: unknown): Record<string, unknown> {
     : {}
 }
 
+function useWatchPresent(): boolean {
+  const [present, setPresent] = useState(() => initialWatchPresence(OrcaWatchConnectivity))
+  useEffect(() => {
+    const native = OrcaWatchConnectivity
+    if (!native?.watchAvailable) {
+      return
+    }
+    const subscription = native.addListener('onWatchAvailability', (event) =>
+      setPresent(event.available)
+    )
+    // The native answer may have changed between first render and this subscription.
+    setPresent(native.watchAvailable())
+    return () => subscription.remove()
+  }, [])
+  return present
+}
+
 export function WatchGatewayHost() {
   const openNotificationRoute = useOpenNotificationRoute()
   const openRouteRef = useRef(openNotificationRoute)
   openRouteRef.current = openNotificationRoute
-  const enabled = watchLinkEnabled(Platform.OS, OrcaWatchConnectivity)
+  const watchPresent = useWatchPresent()
+  const enabled = watchLinkEnabled(Platform.OS, OrcaWatchConnectivity, watchPresent)
   const [catalog, setCatalog] = useState<Array<{ id: string; name: string }>>([])
   const clients = useAllHostClients(enabled ? catalog.map((host) => host.id) : [])
   const gatewayRef = useRef<ReturnType<typeof startWatchGateway> | null>(null)

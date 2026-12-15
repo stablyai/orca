@@ -3,10 +3,12 @@ package expo.modules.orcawatchconnectivity
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import com.google.android.gms.wearable.CapabilityClient
 import com.google.android.gms.wearable.PutDataMapRequest
 import com.google.android.gms.wearable.Wearable
 import dev.orca.watchwire.PushKind
 import dev.orca.watchwire.SnapshotGate
+import dev.orca.watchwire.WatchAvailability
 import dev.orca.watchwire.WatchPayload
 import dev.orca.watchwire.WatchWire
 import java.util.UUID
@@ -29,6 +31,40 @@ object WatchLink {
   }
 
   fun detach() = synchronized(lock) { emitter = null }
+
+  @Volatile private var watchPresent = false
+  private var capabilityListener: CapabilityClient.OnCapabilityChangedListener? = null
+
+  fun watchAvailable(): Boolean = watchPresent
+
+  /** Follows whether a paired watch has the Orca app, so JS opens host clients only when one does. */
+  fun trackWatch(context: Context, onChange: (Boolean) -> Unit) {
+    val client = Wearable.getCapabilityClient(context)
+    fun update(ids: Collection<String>) {
+      val present = WatchAvailability.present(ids)
+      if (present != watchPresent) {
+        watchPresent = present
+        onChange(present)
+      }
+    }
+    val listener = CapabilityClient.OnCapabilityChangedListener { info ->
+      update(info.nodes.map { it.id })
+    }
+    synchronized(lock) {
+      capabilityListener?.let { client.removeListener(it) }
+      capabilityListener = listener
+    }
+    client.addListener(listener, WatchWire.WATCH_CAPABILITY)
+    client.getCapability(WatchWire.WATCH_CAPABILITY, CapabilityClient.FILTER_ALL)
+      .addOnSuccessListener { info -> update(info.nodes.map { it.id }) }
+    // No Wear API on this phone: no watch. The default stays false.
+  }
+
+  fun stopTrackingWatch(context: Context) {
+    val listener = synchronized(lock) { capabilityListener.also { capabilityListener = null } } ?: return
+    Wearable.getCapabilityClient(context).removeListener(listener)
+    watchPresent = false
+  }
 
   fun pushSnapshot(context: Context, snapshot: Map<String, Any?>) {
     val json = WatchPayload.toJson(snapshot)

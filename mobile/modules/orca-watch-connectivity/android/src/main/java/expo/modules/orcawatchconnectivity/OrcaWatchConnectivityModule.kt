@@ -7,7 +7,7 @@ class OrcaWatchConnectivityModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("OrcaWatchConnectivity")
 
-    Events("onCommand")
+    Events("onCommand", "onWatchAvailability")
 
     Function("start") {
       WatchLink.attach { payload -> sendEvent("onCommand", payload) }
@@ -21,6 +21,19 @@ class OrcaWatchConnectivityModule : Module() {
       appContext.reactContext?.applicationContext?.let { WatchLink.pushSnapshot(it, context) }
     }
 
-    OnDestroy { WatchLink.detach() }
+    Function("watchAvailable") { WatchLink.watchAvailable() }
+
+    OnCreate {
+      appContext.reactContext?.applicationContext?.let { context ->
+        WatchLink.trackWatch(context) { present ->
+          sendEvent("onWatchAvailability", mapOf("available" to present))
+        }
+      }
+    }
+
+    OnDestroy {
+      appContext.reactContext?.applicationContext?.let { WatchLink.stopTrackingWatch(it) }
+      WatchLink.detach()
+    }
   }
 }
