@@ -25617,7 +25617,6 @@
           "stopAgentInWorkspaceTitle": "“{{name}}”의 에이전트를 중지할까요?",
           "stopRunningCommandTitle": "실행 중인 명령을 중지할까요?",
           "agentWorkStops": "현재 작업이 중지되며 다시 시작되지 않습니다.",
-          "sleepWorkspaceInstead": "워크스페이스 절전",
           "stopAgentSentence": "에이전트 중지",
           "stopAndClose": "중지하고 닫기"
         }

@@ -26600,7 +26600,6 @@
           "stopAgentInWorkspaceTitle": "“{{name}}” içindeki ajan durdurulsun mu?",
           "stopRunningCommandTitle": "Çalışan komut durdurulsun mu?",
           "agentWorkStops": "Mevcut çalışması durur ve devam etmez.",
-          "sleepWorkspaceInstead": "Çalışma alanını uyut",
           "stopAgentSentence": "Ajanı durdur",
           "stopAndClose": "Durdur ve kapat"
         }

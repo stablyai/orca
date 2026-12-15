@@ -28009,7 +28009,6 @@
           "stopAgentInWorkspaceTitle": "Parar o agente em “{{name}}”?",
           "stopRunningCommandTitle": "Parar o comando em execução?",
           "agentWorkStops": "O trabalho atual para e não será retomado.",
-          "sleepWorkspaceInstead": "Suspender espaço de trabalho",
           "stopAgentSentence": "Parar agente",
           "stopAndClose": "Parar e fechar"
         }

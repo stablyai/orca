@@ -27634,7 +27634,6 @@
           "stopAgentInWorkspaceTitle": "Остановить агента в «{{name}}»?",
           "stopRunningCommandTitle": "Остановить выполняемую команду?",
           "agentWorkStops": "Текущая работа остановится и не возобновится.",
-          "sleepWorkspaceInstead": "Перевести рабочее пространство в сон",
           "stopAgentSentence": "Остановить агента",
           "stopAndClose": "Остановить и закрыть"
         }
