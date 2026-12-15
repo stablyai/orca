@@ -1,6 +1,9 @@
 import { extractString } from '../../shared/text/trimmed-string'
 import { CODEX_PROFILE_SESSION_OPTION_ID } from '../../shared/agent-launch/startup/codex-profile'
-import { readCodexProfileThreadConfig } from './structured/launch/codex-profile-thread-config'
+import {
+  codexProfileConfigUnderOrca,
+  readCodexProfileThreadConfig
+} from './structured/launch/codex-profile-thread-config'
 import {
   AgentConversationCopyStartError,
   agentConversationCopyRefusal
@@ -38,5 +41,8 @@ export async function codexForkThreadOverrides(
         throw refusal
       })
     : undefined
-  return { ...codexForkModelOverrides(options?.model, sourceThread), ...(config ? { config } : {}) }
+  return {
+    ...codexForkModelOverrides(options?.model, sourceThread),
+    ...(config ? { config: codexProfileConfigUnderOrca(config, {}) } : {})
+  }
 }

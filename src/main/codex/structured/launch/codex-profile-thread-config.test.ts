@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
+import { codexForkThreadOverrides } from '../../codex-fork-model-overrides'
 import { readCodexProfileThreadConfig } from './codex-profile-thread-config'
 
 let home: string | undefined
@@ -22,6 +23,14 @@ it('reads a profile file as the config a chat thread runs with, and refuses one 
     model: 'm',
     model_provider: 'p',
     model_providers: { p: { base_url: 'http://127.0.0.1:9/v1' } }
+  })
+  // A fork must leave other fields of the base provider intact, just like start and resume.
+  await expect(codexForkThreadOverrides(home, { profile: 'local' }, null)).resolves.toEqual({
+    config: {
+      model: 'm',
+      model_provider: 'p',
+      'model_providers.p.base_url': 'http://127.0.0.1:9/v1'
+    }
   })
   // Without the file Codex would run the thread on its default provider.
   await expect(readCodexProfileThreadConfig(home, 'missing')).rejects.toThrow(
