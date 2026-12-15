@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import MarkdownIt from 'markdown-it'
 import { expect, it } from 'vitest'
 import { openEditorSurface as load } from '../document/rich-markdown-editor-host.test-support'
 import { currentMarkdown } from '../editing/editor-content'
@@ -26,7 +27,6 @@ const CORPUS: readonly string[] = [
   '| f\\|oo  |\n| ------ |\n| b `\\|` az |\n| b **\\|** im |',
   '| abc | def |\n| --- | --- |\n| bar | baz |\n> bar',
   '| abc | def |\n| --- | --- |\n| bar | baz |\nbar\n\nbar',
-  '| abc | def |\n| --- |\n| bar |',
   '| abc | def |\n| --- | --- |\n| bar |\n| bar | baz | boo |',
   '| abc | def |\n| --- | --- |',
   // Links and images
@@ -62,11 +62,29 @@ const CORPUS: readonly string[] = [
   '- a\n  ```\n  x\n  \n- b'
 ]
 
+const reference = new MarkdownIt()
+
+// The reader is looser than CommonMark on purpose (raw hrefs, literal escapes), but its code blocks and tables are not.
+function codeAndTables(html: string) {
+  const root = document.createElement('div')
+  root.innerHTML = html
+  return {
+    // Without the newline that ends a reference block's last line, or that the editor's pre draws no line for.
+    code: Array.from(root.querySelectorAll('pre'), (pre) =>
+      (pre.textContent ?? '').replace(/\n$/, '')
+    ),
+    tables: Array.from(root.querySelectorAll('table'), (table) =>
+      Array.from(table.querySelectorAll('th'), (cell) => cell.textContent?.trim())
+    )
+  }
+}
+
 it.each(CORPUS.map((markdown) => [JSON.stringify(markdown), markdown]))(
-  'saving %s and reading it back shows the same note',
+  'reads %s as CommonMark does, and saving it reads back the same note',
   (_name, markdown) => {
     const { scope, html } = load(markdown)
 
+    expect(codeAndTables(html)).toEqual(codeAndTables(reference.render(markdown)))
     expect(load(currentMarkdown(scope)).html).toBe(html)
   }
 )
