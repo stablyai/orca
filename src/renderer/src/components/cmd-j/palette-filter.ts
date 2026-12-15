@@ -15,7 +15,10 @@ export type PaletteFilterState = {
 
 export const EMPTY_PALETTE_FILTER: PaletteFilterState = { hostIds: [], repoIds: [] }
 
-export type PaletteFilterSelection = PaletteFilterState | { hostId: ExecutionHostId }
+export type PaletteFilterSelection =
+  | PaletteFilterState
+  | { hostId: ExecutionHostId }
+  | { sidebar: PaletteFilterState }
 
 export function resolvePaletteFilterSelection(
   selection: PaletteFilterSelection,
@@ -25,7 +28,13 @@ export function resolvePaletteFilterSelection(
   if ('hostIds' in selection) {
     return selection
   }
-  const row = pickerHosts.length > 1 && indexExecutionHostsById(hostOptions).get(selection.hostId)
+  if (pickerHosts.length <= 1) {
+    return EMPTY_PALETTE_FILTER
+  }
+  if ('sidebar' in selection) {
+    return selection.sidebar
+  }
+  const row = indexExecutionHostsById(hostOptions).get(selection.hostId)
   return row && pickerHosts.some((host) => host.id === row.id) ? row.id : EMPTY_PALETTE_FILTER
 }
 

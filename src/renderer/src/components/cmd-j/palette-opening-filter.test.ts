@@ -1,42 +1,27 @@
 import { expect, it } from 'vitest'
-import { stampBotHost } from '@/lib/bot-catalog-snapshot'
+import { stampBotGroupHost } from '@/lib/bot-group-catalog-snapshot'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
-import type { Bot } from '../../../../shared/bot-types'
+import type { BotGroup } from '../../../../shared/bots/bot-group'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { personWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
 import { worktreeWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+import {
+  makeFolderWorkspace,
+  makeGroup,
+  makeUnifiedTab
+} from '../worktree-jump/worktree-jump-palette-test-fixtures'
 import { paletteFilterForResolvedSelection, resolvePaletteFilterSelection } from './palette-filter'
 import { worktreeJumpPaletteOpeningFilter } from './palette-opening-filter'
 
-const HOME = 'folder:bot-home'
-
-function bot(hostId: ExecutionHostId): Bot {
-  return stampBotHost(hostId, {
-    id: 'bot',
-    name: 'Demo bot',
-    folder: 'bot-home',
-    folderWorkspaceId: 'bot-home',
-    hostId: 'local',
-    chatSessionId: null,
-    agent: 'codex',
-    avatar: '',
-    paused: false,
-    notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
-    members: [],
-    slack: null,
-    linear: null,
-    github: null,
-    createdAt: 0,
-    updatedAt: 0
-  })
-}
-
-it('starts with the proven view owner only when that machine has a selectable filter', () => {
-  const remote = bot('runtime:remote')
-  const local = bot('local')
-  const shared = bot('runtime:shared')
-  const options: { id: ExecutionHostId }[] = [
+it('seeds the focused workspace machine, or the sidebar on a global view', () => {
+  const workspaceId = 'repo::/project'
+  const folder = 'folder:home'
+  const remote = { hostIds: ['runtime:remote'], repoIds: [] }
+  const sidebar = { hostIds: ['local', 'runtime:other'], repoIds: ['project'] }
+  const empty = { hostIds: [], repoIds: [] }
+  const hosts: { id: ExecutionHostId }[] = [
     { id: 'local' },
     { id: 'runtime:other' },
     { id: 'runtime:remote' }
@@ -44,51 +29,81 @@ it('starts with the proven view owner only when that machine has a selectable fi
   const state: AppState = {
     ...useAppStore.getInitialState(),
     activeView: 'terminal',
-    activeWorkspaceKey: HOME,
-    activeWorktreeId: HOME,
-    activeWorkspaceExecutionHostId: remote.hostId,
+    activeWorkspaceKey: worktreeWorkspaceKey(workspaceId),
+    activeWorktreeId: workspaceId,
+    activeWorkspaceExecutionHostId: 'runtime:remote',
     visibleWorkspaceHostIds: ['local', 'runtime:other'],
     filterRepoIds: ['project']
   }
-  const filter = (overrides: Partial<AppState>, bots: readonly Bot[], hosts = options) =>
+  const filter = (
+    overrides: Partial<AppState> = {},
+    groups: readonly BotGroup[] = [],
+    picker = hosts,
+    sharedBotPending = false
+  ) =>
     paletteFilterForResolvedSelection(
       resolvePaletteFilterSelection(
-        worktreeJumpPaletteOpeningFilter({ ...state, ...overrides }, false, bots, []),
-        hosts,
-        hosts
+        worktreeJumpPaletteOpeningFilter({ ...state, ...overrides }, sharedBotPending, groups),
+        picker,
+        picker
       )
     )
+  const focused = (
+    id: string,
+    contentType: Tab['contentType'],
+    executionHostId?: ExecutionHostId
+  ) => {
+    const tab = { ...makeUnifiedTab('tab', id, 'thread', 'Front'), contentType, executionHostId }
+    return {
+      unifiedTabsByWorktree: { [id]: [tab] },
+      groupsByWorktree: { [id]: [makeGroup(id, [tab.id])] },
+      activeGroupIdByWorktree: { [id]: tab.groupId }
+    }
+  }
+  const selectedFolder = { activeWorkspaceKey: folder, activeWorktreeId: folder } as const
+  for (const type of ['terminal', 'editor', 'diff', 'browser', 'agent-session'] as const) {
+    expect(filter(focused(workspaceId, type))).toEqual(remote)
+  }
+  expect(filter(focused(workspaceId, 'agent-session', 'local'))).toEqual({
+    hostIds: ['local'],
+    repoIds: []
+  })
+  expect(filter(selectedFolder)).toEqual(remote)
+  const localFolder = makeFolderWorkspace({ id: 'home', executionHostId: 'local' })
+  const remoteFolder = makeFolderWorkspace({ id: 'home', executionHostId: 'runtime:remote' })
+  const noSelectionHost = { ...selectedFolder, activeWorkspaceExecutionHostId: null }
+  expect(filter({ ...noSelectionHost, folderWorkspaces: [remoteFolder] })).toEqual(remote)
+  expect(filter({ ...noSelectionHost, folderWorkspaces: [localFolder, remoteFolder] })).toEqual(
+    empty
+  )
 
-  expect(filter({}, [local, remote])).toEqual({ hostIds: ['runtime:remote'], repoIds: [] })
-  expect(filter({ activeWorkspaceExecutionHostId: local.hostId }, [local], [options[0]])).toEqual({
-    hostIds: [],
-    repoIds: []
+  const room = stampBotGroupHost('runtime:remote', {
+    id: 'room',
+    name: 'Room',
+    hostId: 'local',
+    folder: 'home',
+    folderWorkspaceId: 'home',
+    revision: 1,
+    createdAt: 1,
+    members: [],
+    replyMode: { kind: 'all' },
+    threads: [{ id: 'thread', createdAt: 1, members: [] }]
   })
-  expect(filter({ activeWorkspaceExecutionHostId: shared.hostId }, [shared])).toEqual({
-    hostIds: [],
-    repoIds: []
-  })
-  const sidebar = { hostIds: ['local', 'runtime:other'], repoIds: ['project'] }
+  expect(filter({ ...noSelectionHost, ...focused(folder, 'room') }, [room])).toEqual(remote)
+  expect(filter({ activeView: 'tasks' })).toEqual(sidebar)
+  expect(filter({ activeWorkspaceKey: null, activeWorktreeId: null })).toEqual(sidebar)
+  expect(filter({ activeView: 'skills' })).toEqual(empty)
   expect(
-    filter({ activeWorkspaceKey: worktreeWorkspaceKey('repo::/project') }, [local, remote])
-  ).toEqual(sidebar)
-  expect(filter({ activeView: 'tasks' }, [local, remote])).toEqual(sidebar)
-  expect(filter({ activeView: 'skills' }, [local, remote])).toEqual(sidebar)
-  const teammateKey = personWorkspaceKey({
-    folderWorkspaceId: 'bot-home',
-    botId: 'bot',
-    accountId: 'teammate'
-  })
-  expect(filter({ activeWorkspaceKey: teammateKey }, [remote])).toEqual(sidebar)
-  expect(filter({}, [])).toEqual(sidebar)
-  expect(filter({ activeWorkspaceExecutionHostId: null }, [local, remote])).toEqual(sidebar)
-  expect(filter({ activeWorkspaceExecutionHostId: null }, [remote])).toEqual(sidebar)
-  const wsl = bot('runtime:wsl:Ubuntu')
-  expect(
-    filter(
-      { activeWorkspaceExecutionHostId: wsl.hostId },
-      [wsl],
-      [{ id: 'local' }, { id: 'runtime:wsl%3AUbuntu' }]
-    )
-  ).toEqual({ hostIds: ['runtime:wsl%3AUbuntu'], repoIds: [] })
+    filter({
+      activeWorkspaceKey: personWorkspaceKey({
+        folderWorkspaceId: 'home',
+        botId: 'bot',
+        accountId: 'teammate'
+      })
+    })
+  ).toEqual(empty)
+  expect(filter({ activeWorkspaceExecutionHostId: 'runtime:shared' })).toEqual(empty)
+  expect(filter({}, [], hosts, true)).toEqual(empty)
+  expect(filter({ activeView: 'tasks' }, [], hosts.slice(0, 1))).toEqual(empty)
+  expect(resolvePaletteFilterSelection(sidebar, hosts, hosts.slice(0, 1))).toBe(sidebar)
 })
