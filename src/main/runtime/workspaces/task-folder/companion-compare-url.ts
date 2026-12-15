@@ -14,17 +14,29 @@ export async function buildCompanionCompareUrl(
 ): Promise<string | null> {
   // Detection reads origin's fetch URL; a push elsewhere (another remote or push host) keeps the host-name guess.
   // The push already succeeded, so a failed detection only falls back to that guess.
-  const fetchHost = parseRemoteWebAddress(fetchUrl)?.host.replace(/:\d+$/, '')
   const provider =
-    remote === 'origin' &&
-    fetchHost &&
-    fetchHost === parseRemoteWebAddress(remoteUrl)?.host.replace(/:\d+$/, '')
+    remote === 'origin' && isSameForgeService(fetchUrl, remoteUrl)
       ? await detectHostedReviewProvider({
           repoPath: checkoutPath,
           executionHostId: LOCAL_EXECUTION_HOST_ID
         }).catch(() => undefined)
       : undefined
   return buildComparePrUrl(remoteUrl, branch, provider)
+}
+
+const HTTP_REMOTE = /^(?:git\+)?https?:\/\//i
+
+/** Two HTTP(S) remotes are one service only on the same port; an SSH remote's port is its transport, not the forge's. */
+function isSameForgeService(fetchUrl: string, pushUrl: string): boolean {
+  const fetchHost = parseRemoteWebAddress(fetchUrl)?.host
+  const pushHost = parseRemoteWebAddress(pushUrl)?.host
+  if (!fetchHost || !pushHost) {
+    return false
+  }
+  if (HTTP_REMOTE.test(fetchUrl.trim()) && HTTP_REMOTE.test(pushUrl.trim())) {
+    return fetchHost === pushHost
+  }
+  return fetchHost.replace(/:\d+$/, '') === pushHost.replace(/:\d+$/, '')
 }
 
 function normalizeRepoPath(rawPath: string): string {
