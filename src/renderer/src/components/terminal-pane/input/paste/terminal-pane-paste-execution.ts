@@ -114,22 +114,29 @@ export function createTerminalPanePasteExecution(
     pane: ManagedPane
   ): TerminalPasteTextOptions | undefined => {
     const state = useAppStore.getState()
+    const transport = paneTransportsRef.current.get(pane.id) ?? null
+    const ptyId = transport?.getPtyId() ?? null
     const options = resolveProtectedMultilinePasteOptionsForPane({
       isWindowsClient: forceBracketedMultilineTextPaste,
+      clientPlatform: shortcutPlatform,
       hostPlatform: resolveTerminalInputHostPlatform({
         clientPlatform: shortcutPlatform,
         state,
         statuses: readRuntimeStatuses(),
         worktreeId,
-        transport: paneTransportsRef.current.get(pane.id) ?? null
+        transport
       }),
+      connectionId: getConnectionId(worktreeId) ?? null,
+      ptyId,
       agentStatusByPaneKey: state.agentStatusByPaneKey,
       paneForegroundAgentByPaneKey: state.paneForegroundAgentByPaneKey,
       tabId,
       leafId: pane.leafId
     })
-    // Why: non-Windows clients keep xterm's own bracketing; only the Windows input-record contract is added.
-    return forceBracketedMultilineTextPaste || options?.windowsInputRecordNewline
+    // Why: local clients rely on xterm's DECSET 2004 unless replay/remote protection or Windows input-record applies.
+    return forceBracketedMultilineTextPaste ||
+      options?.windowsInputRecordNewline ||
+      options?.forceBracketedPasteForMultiline
       ? options
       : undefined
   }
