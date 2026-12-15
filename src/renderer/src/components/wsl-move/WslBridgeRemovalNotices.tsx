@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react'
-import { toast } from 'sonner'
 import { Info } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -59,9 +59,11 @@ export function WslBridgeRemovalNoticeCard({
           )
   const act = (): void => {
     if (cohort === 'wsl1') {
-      void window.api.ui
-        .writeClipboardText(wslSetVersion2Command(distro))
-        .then(() => toast.success(t('wslMove.removalNotice.copied', 'Command copied')))
+      void copyClipboardText({
+        text: wslSetVersion2Command(distro),
+        successMessage: t('wslMove.removalNotice.copied', 'Command copied'),
+        failureMessage: t('browser.grabToast.copyFailed', "Couldn't copy")
+      })
       return
     }
     if (cohort === 'switch-off') {

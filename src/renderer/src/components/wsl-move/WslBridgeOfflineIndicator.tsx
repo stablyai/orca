@@ -1,5 +1,4 @@
 import React from 'react'
-import { toast } from 'sonner'
 import { Unplug } from 'lucide-react'
 import {
   DropdownMenu,
@@ -10,6 +9,7 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isWslHostsSettingOn } from '../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
@@ -85,9 +85,11 @@ export function WslBridgeOfflineIndicator({
           <>
             <DropdownMenuItem
               onSelect={() =>
-                void window.api.ui
-                  .writeClipboardText(wslSetVersion2Command(distro))
-                  .then(() => toast.success(t('wslMove.removalNotice.copied', 'Command copied')))
+                void copyClipboardText({
+                  text: wslSetVersion2Command(distro),
+                  successMessage: t('wslMove.removalNotice.copied', 'Command copied'),
+                  failureMessage: t('browser.grabToast.copyFailed', "Couldn't copy")
+                })
               }
             >
               {t('wslMove.offline.copyCommand', 'Copy {{command}}', {
