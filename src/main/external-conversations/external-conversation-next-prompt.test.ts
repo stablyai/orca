@@ -10,7 +10,7 @@ import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { chatPaneKey, type ConversationChat } from './external-conversation-chat'
 import { DeliveryReceipts } from './external-conversation-delivery-receipts'
 import type { ConversationEvent } from './external-conversation-events'
-import type { ExternalConversationHost } from './external-conversation-host'
+import { HOST_CLOCK, type ExternalConversationHost } from './external-conversation-host'
 import type { ExternalConversationLinkStore } from './external-conversation-link-index'
 import { ExternalConversationSeam } from './external-conversation-seam'
 
@@ -186,7 +186,7 @@ function rig(initial: AgentJournalRenderItem[] = []) {
 
 let active: ReturnType<typeof rig> | null = null
 afterEach(() => {
-  vi.useRealTimers()
+  vi.restoreAllMocks()
   active?.cleanup()
   active = null
 })
@@ -264,14 +264,14 @@ describe('two prompts raised at once', () => {
   })
 
   it('keeps a later prompt in its own attention hold after the first is answered', async () => {
+    // The seam reads HOST_CLOCK.now, copied when the watch starts, so it is fixed before the rig.
+    vi.spyOn(HOST_CLOCK, 'now').mockReturnValue(FIXED_NOW)
     const r = (active = rig())
     await r.seam.send(r.host, THREAD, 'delivery-1', { text: 'tidy both folders' })
     r.setRow('working')
     r.setPrompts([approval('approval-1')])
     r.setRow('blocked')
     r.raise('approval-1')
-    vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(FIXED_NOW)
     const raisedJustNow = approval('approval-2', FIXED_NOW)
     r.setPrompts([approval('approval-1'), raisedJustNow])
 
