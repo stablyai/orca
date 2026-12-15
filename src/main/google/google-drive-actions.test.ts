@@ -9,8 +9,9 @@ vi.mock('node:os', async (actual) => ({ ...(await actual<typeof os>()), homedir:
 
 const { saveGoogleAccount } = await import('./google-credential-store')
 const { googleApi } = await import('./google-api-client')
-const { renameDrive } = await import('./google-drive-actions')
-const { DriveRenameParams } = await import('../../shared/rpc-contract/google-drive-actions-params')
+const { renameDrive, copyDrive } = await import('./google-drive-actions')
+const { DriveRenameParams, DriveCopyParams } =
+  await import('../../shared/rpc-contract/google-drive-actions-params')
 
 const NOW = 1_800_000_000_000
 const EMAIL = 'owner@example.com'
@@ -73,4 +74,62 @@ it('renames a link-shared file without replacing its identity, bytes or parents'
     bytes: 'keep me'
   })
   expect(writes).toEqual([{ method: 'PATCH', body: { name: '最終版 "Q4".txt' } }])
+})
+
+it('copies bytes into a separate destination file while preserving both link resource keys', async () => {
+  const folderId = '1FolderForSharedDestination'
+  const folderKey = '0-folder-key'
+  const original = {
+    id: ID,
+    name: 'Template',
+    mimeType: 'application/vnd.google-apps.document',
+    parents: ['old'],
+    bytes: 'original text'
+  }
+  let copied: unknown
+  const api = await googleApi(EMAIL, {
+    now: () => NOW,
+    http: async (input, init) => {
+      const url = new URL(String(input))
+      const keys = new Headers(init?.headers).get('X-Goog-Drive-Resource-Keys')
+      if (init?.method === 'GET') {
+        if (url.pathname.endsWith(folderId) && keys === `${folderId}/${folderKey}`) {
+          return Response.json({
+            id: folderId,
+            name: 'Shared',
+            mimeType: 'application/vnd.google-apps.folder'
+          })
+        }
+        if (url.pathname.endsWith(ID) && keys === `${ID}/${KEY}`) {
+          return Response.json(original)
+        }
+        return Response.json({ error: { code: 404 } }, { status: 404 })
+      }
+      expect(url.pathname).toBe(`/drive/v3/files/${ID}/copy`)
+      expect(url.searchParams.get('supportsAllDrives')).toBe('true')
+      expect(keys).toBe(`${ID}/${KEY},${folderId}/${folderKey}`)
+      expect(init?.method).toBe('POST')
+      const metadata = JSON.parse(String(init?.body))
+      expect(metadata).toEqual({ name: 'Working copy', parents: [folderId] })
+      copied = { ...original, ...metadata, id: 'new-file' }
+      return Response.json(copied)
+    }
+  })
+  const result = await copyDrive(
+    api,
+    DriveCopyParams.parse({
+      ref: REF,
+      name: 'Working copy',
+      folder: `https://drive.google.com/drive/folders/${folderId}?resourcekey=${folderKey}`
+    })
+  )
+  expect(result.file).toMatchObject({ id: 'new-file', name: 'Working copy' })
+  expect(copied).toMatchObject({ bytes: 'original text', parents: [folderId] })
+  expect(original).toEqual({
+    id: ID,
+    name: 'Template',
+    mimeType: 'application/vnd.google-apps.document',
+    parents: ['old'],
+    bytes: 'original text'
+  })
 })

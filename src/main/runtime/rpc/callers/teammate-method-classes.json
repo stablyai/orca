@@ -957,6 +957,7 @@
     "google.docs.create",
     "google.docs.read",
     "google.docs.replace",
+    "google.drive.copy",
     "google.drive.download",
     "google.drive.list",
     "google.drive.mkdir",

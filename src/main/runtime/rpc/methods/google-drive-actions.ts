@@ -1,9 +1,19 @@
-import { renameDrive } from '../../../google/google-drive-actions'
-import { DriveRenameParams } from '../../../../shared/rpc-contract/google-drive-actions-params'
+import { renameDrive, copyDrive } from '../../../google/google-drive-actions'
+import {
+  DriveRenameParams,
+  DriveCopyParams
+} from '../../../../shared/rpc-contract/google-drive-actions-params'
 import { defineMethod } from '../core'
 import { googleApiForCaller } from '../google-caller-api'
 
 export const GOOGLE_DRIVE_ACTION_METHODS = [
+  defineMethod({
+    name: 'google.drive.copy',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: DriveCopyParams,
+    handler: async (params, context) => copyDrive(await googleApiForCaller(params, context), params)
+  }),
   defineMethod({
     name: 'google.drive.rename',
     permission: 'workspace',

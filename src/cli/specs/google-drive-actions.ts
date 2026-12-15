@@ -9,6 +9,19 @@ const FILE =
 
 export const GOOGLE_DRIVE_ACTION_COMMAND_SPECS: CommandSpec[] = [
   {
+    path: ['drive', 'copy'],
+    summary: 'Copy a Drive file without downloading it',
+    usage: 'orca drive copy <file> <name> [--folder <folder>] [--account <email>] [--json]',
+    allowedFlags: flags('ref', 'name', 'folder'),
+    positionalArgs: ['ref', 'name'],
+    notes: [
+      ACCOUNT,
+      FILE,
+      'Creates a separate file with the new name, in My Drive unless --folder is given. The source is unchanged. Folder trees cannot be copied. Permissions follow Google’s destination-folder rules.'
+    ],
+    examples: ['orca drive copy 1AbC…xyz "Budget working copy" --folder "Finance"']
+  },
+  {
     path: ['drive', 'rename'],
     summary: 'Rename a Drive file or folder',
     usage: 'orca drive rename <file> <name> [--account <email>] [--json]',

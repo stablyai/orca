@@ -1,11 +1,20 @@
 import type { DriveWriteView } from '../../shared/google/google-files-types'
 import type { CommandHandler } from '../dispatch/dispatch'
-import { getRequiredStringFlag } from '../arguments/flags'
+import { getPresentStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { callGoogle, googleCallParams } from './google-call'
 import { formatDriveWrite } from './google-files-format'
 
 export const GOOGLE_DRIVE_ACTION_HANDLERS: Record<string, CommandHandler> = {
+  'drive copy': async ({ flags, client, json }) => {
+    const result = await callGoogle<DriveWriteView>(client, 'google.drive.copy', {
+      ...googleCallParams(flags),
+      ref: getRequiredStringFlag(flags, 'ref'),
+      name: getRequiredStringFlag(flags, 'name'),
+      folder: getPresentStringFlag(flags, 'folder')
+    })
+    printResult(result, json, formatDriveWrite)
+  },
   'drive rename': async ({ flags, client, json }) => {
     const result = await callGoogle<DriveWriteView>(client, 'google.drive.rename', {
       ...googleCallParams(flags),
