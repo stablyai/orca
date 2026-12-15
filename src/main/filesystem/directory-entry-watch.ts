@@ -8,6 +8,8 @@ export type DirectoryEntryWatch = { close: () => void; ready: Promise<void> }
 
 // The child registers shallow watches behind any deep crawl it is running, which can take seconds.
 const READY_TIMEOUT_MS = 2_000
+// Past this a stalled registration fails, so callers fall back to their own retry or polling.
+const STALL_TIMEOUT_MS = 30_000
 
 // Lazy so importers don't pull the watcher child's launch graph (and its import-time probe) into theirs.
 const subscribeViaWatcherChild: typeof subscribeViaWatcherProcess = async (...args) =>
@@ -45,6 +47,8 @@ export function watchDirectoryEntries(
       onError()
     }
   }
+  const stall = setTimeout(fail, STALL_TIMEOUT_MS)
+  stall.unref?.()
   subscribe(
     dir,
     (error, events) => {
@@ -70,6 +74,6 @@ export function watchDirectoryEntries(
         onChange(null)
       }
     }, fail)
-    .finally(() => (clearTimeout(timeout), markReady()))
+    .finally(() => (clearTimeout(timeout), clearTimeout(stall), markReady()))
   return { close, ready }
 }
