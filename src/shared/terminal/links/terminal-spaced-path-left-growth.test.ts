@@ -1,0 +1,28 @@
+import { describe, expect, it } from 'vitest'
+import { readingsAt } from './terminal-file-link-readings.test-support'
+
+// rg, grep and git grep print these paths unquoted; the reading must start at the first folder.
+describe('relative paths whose first folder contains a space', () => {
+  it.each([
+    ['My Docs/a.txt:1:hello', 'a.txt', 'My Docs/a.txt', 1],
+    ['My Docs/report.md:hello', 'report.md', 'My Docs/report.md', null],
+    ['rg: My Docs/report.md:3:miss', 'report.md', 'My Docs/report.md', 3]
+  ])(
+    'reads the first folder a tool prints before the relative path in %s',
+    (lineText, tapText, pathText, line) => {
+      expect(readingsAt(lineText, lineText.indexOf(tapText))).toContainEqual({
+        pathText,
+        line,
+        column: null
+      })
+    }
+  )
+
+  it('does not join a dense list of relative paths into one path', () => {
+    expect(
+      readingsAt('src/a.ts src/b.ts', 'src/a.ts src/b.ts'.indexOf('b.ts')).map(
+        (reading) => reading.pathText
+      )
+    ).not.toContain('src/a.ts src/b.ts')
+  })
+})
