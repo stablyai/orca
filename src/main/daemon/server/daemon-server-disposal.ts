@@ -16,6 +16,27 @@ import { DaemonSessionBackgroundRouting } from './daemon-session-background-rout
 import type { DaemonSessionAttachments } from './daemon-session-attachments'
 import type { DaemonServerLifecycle } from './daemon-server-lifecycle'
 import type { DaemonTerminalAdmission } from './daemon-terminal-admission'
+import type { DaemonHandoverController } from './daemon-handover-requests'
+
+/** A daemon retires only with no in-flight spawn, handover, session, client, or relay. */
+export function isDaemonServerIdle(
+  admission: Pick<DaemonTerminalAdmission, 'inFlight'>,
+  handover: Pick<DaemonHandoverController, 'isExporting' | 'hasInFlightImport'>,
+  host: Pick<TerminalHost, 'hasLiveSessions'>,
+  endpoint: Pick<DaemonEndpointLifecycle, 'lost'>,
+  connections: Pick<DaemonClientConnections, 'transportCount' | 'size'>,
+  relays: Pick<ProviderRelayHost, 'idle'>
+): boolean {
+  const noClients = connections.transportCount === 0 && connections.size === 0
+  return (
+    admission.inFlight === 0 &&
+    !handover.isExporting &&
+    !handover.hasInFlightImport &&
+    !host.hasLiveSessions() &&
+    (endpoint.lost || noClients) &&
+    relays.idle()
+  )
+}
 
 export function createDaemonServerRequestRouter(deps: {
   host: TerminalHost

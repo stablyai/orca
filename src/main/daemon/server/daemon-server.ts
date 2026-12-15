@@ -12,8 +12,9 @@ import { answerProviderRequest } from './daemon-provider-requests'
 import type { ProviderRelayHost } from '../provider-relay/provider-relay-host'
 import { answerProviderRelayRequest } from '../provider-relay/provider-relay-requests'
 import { createDaemonProviderRelays } from '../provider-relay/daemon-provider-relays'
-import { DaemonServerLifecycle } from './daemon-server-lifecycle'
+import { DaemonServerLifecycle, daemonLifecycleWallClock } from './daemon-server-lifecycle'
 import type { DaemonServerOptions } from './daemon-server-options'
+import { createIdleRetirement } from './daemon-idle-session-retirement'
 import type { DaemonSessionAttachments } from './daemon-session-attachments'
 import {
   daemonClientBacklogSampler,
@@ -38,7 +39,8 @@ import { DaemonHandoverController } from './daemon-handover-requests'
 import {
   buildDaemonHandoverContext,
   createDaemonServerRequestRouter,
-  disposeDaemonServerResources
+  disposeDaemonServerResources,
+  isDaemonServerIdle
 } from './daemon-server-disposal'
 
 export class DaemonServer {
@@ -49,7 +51,7 @@ export class DaemonServer {
   readonly host: TerminalHost
   private readonly transientFactRelay: BackgroundTransientFactRelay
   private readonly streamDataBatcher: DaemonStreamDataBatcher
-  private readonly attachments: DaemonSessionAttachments
+  readonly attachments: DaemonSessionAttachments
   private readonly historySeedTransfers = new TerminalHistorySeedTransferRegistry()
   private readonly preparations: DaemonPtySpawnPreparations
   private readonly connections: DaemonClientConnections
@@ -64,6 +66,7 @@ export class DaemonServer {
   private terminalPolicyNonce = ''
   private readonly handover = new DaemonHandoverController()
   private readonly handoverCtx: ReturnType<typeof buildDaemonHandoverContext>
+  private readonly idleRetirement: ReturnType<typeof createIdleRetirement>
 
   constructor(options: DaemonServerOptions) {
     this.log = options.log ?? createNoopDaemonFileLog()
@@ -185,11 +188,7 @@ export class DaemonServer {
       isServing: () => this.lifecycle.isAcceptingWork(),
       onOwnershipLost: () => this.lifecycle.onEndpointOwnershipLost()
     })
-    const lifecycleClock = options.initialAdoptionTestConfig?.clock ?? {
-      setTimeout: (cb: () => void, ms: number) => setTimeout(cb, ms).unref(),
-      clearTimeout: (handle: unknown) => clearTimeout(handle as ReturnType<typeof setTimeout>),
-      now: () => Date.now()
-    }
+    const lifecycleClock = options.initialAdoptionTestConfig?.clock ?? daemonLifecycleWallClock
     this.lifecycle = new DaemonServerLifecycle({
       protocolVersion,
       initialAdoptionTimeoutMs:
@@ -241,6 +240,7 @@ export class DaemonServer {
     this.stopStreamBacklogProbe = startDaemonStreamBacklogProbe(
       daemonClientBacklogSampler(this.connections, this.streamDataBatcher, this.transientFactRelay)
     )
+    this.idleRetirement = createIdleRetirement(this.host, this.attachments, this.log, options)
   }
 
   async start(): Promise<void> {
@@ -255,24 +255,25 @@ export class DaemonServer {
       throw error
     }
     this.automaticWork.start()
+    this.idleRetirement.start()
   }
 
   shutdown = (): Promise<void> => this.lifecycle.shutdown()
 
   private isIdle(): boolean {
-    const noClients = this.connections.transportCount === 0 && this.connections.size === 0
-    return (
-      this.admission.inFlight === 0 &&
-      !this.handover.isExporting &&
-      !this.handover.hasInFlightImport &&
-      !this.host.hasLiveSessions() &&
-      (this.endpoint.lost || noClients) &&
-      this.relays.idle()
+    return isDaemonServerIdle(
+      this.admission,
+      this.handover,
+      this.host,
+      this.endpoint,
+      this.connections,
+      this.relays
     )
   }
 
-  private disposeResources = (): Promise<void> =>
-    disposeDaemonServerResources({
+  private disposeResources = (): Promise<void> => {
+    this.idleRetirement.stop()
+    return disposeDaemonServerResources({
       terminalPolicy: this.terminalPolicy,
       endpoint: this.endpoint,
       stopStreamBacklogProbe: this.stopStreamBacklogProbe,
@@ -286,6 +287,7 @@ export class DaemonServer {
       automaticWork: this.automaticWork,
       connections: this.connections
     })
+  }
 
   private handleRequest(socket: Socket, clientId: string, request: DaemonRequest): Promise<void> {
     return answerDaemonControlRequest(

@@ -5,6 +5,13 @@ import { CLEAN_DISCONNECT_PROTOCOL_VERSION } from '../protocol/daemon-protocol-v
 
 type PendingShutdownReply = { start: () => void }
 
+/** Unref'd wall clock so lifecycle timers never hold the process open. */
+export const daemonLifecycleWallClock = {
+  setTimeout: (callback: () => void, delayMs: number) => setTimeout(callback, delayMs).unref(),
+  clearTimeout: (handle: unknown) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+  now: () => Date.now()
+}
+
 type DaemonServerLifecycleOptions = {
   protocolVersion: number
   initialAdoptionTimeoutMs: number
