@@ -394,6 +394,19 @@ describe('terminal WebGL hidden GPU release and retention invariants', () => {
     releaseMod.stopReleasingWebglCanvasBacking(canvas)
   })
 
+  it.each(['Windows', 'Linux'])('retains six panes on %s', async (userAgent) => {
+    vi.stubGlobal('navigator', { userAgent })
+    const control = await import('./pane-rendering-control')
+    const panes = Array.from({ length: 6 }, () => createFakePane())
+    for (const pane of panes) {
+      control.suspendPaneManagerRendering(pane, () => [pane], true, 'tab')
+    }
+    for (const pane of panes) {
+      control.resumeLightTabPaneRendering([pane], pane)
+      expect(pane.webglAddon).not.toBeNull()
+    }
+  })
+
   it('enforces platform LRU cap, preserves order on worktree hide, protects DEC-2026 & destination reveal, and keeps floating tabs fast', async () => {
     vi.stubGlobal('navigator', {
       userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Electron',
