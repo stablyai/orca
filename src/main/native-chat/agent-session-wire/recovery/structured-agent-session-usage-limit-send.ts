@@ -79,8 +79,16 @@ export async function sendUsageLimitContinue(args: {
   ) {
     return
   }
+  const selectionUsable = () => {
+    const record = deps.host.store.getRecord(id)
+    return (
+      !holds.hasUsableSelection(id, cut) ||
+      (record &&
+        deps.host.usageLimitAutoContinue?.usableStartAccount?.(record, deps.now()) !== null)
+    )
+  }
   // The reading is live: one that arrived during earlier sends holds this one.
-  if (!holds.ready(id, cut, deps.now())) {
+  if (!selectionUsable() || !holds.ready(id, cut, deps.now())) {
     deps.publish(id)
     return
   }
@@ -109,7 +117,11 @@ export async function sendUsageLimitContinue(args: {
           attemptIdentity(current) !== attemptIdentity(cut) ||
           !eligible(id, current) ||
           (await holds.moveBlocked(id, current)) ||
+          (holds.movedForCut(id, current) &&
+            deps.accountSwitch &&
+            !deps.accountSwitch.history.admit(id, current)) ||
           !holds.bindingHolds(id, deps.host, binding) ||
+          !selectionUsable() ||
           !holds.ready(id, current, deps.now())
         ) {
           throw new RestartContinuationSupersededError()

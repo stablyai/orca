@@ -1,3 +1,4 @@
+import { claudeCodexUsableStartAccount } from '../../runtime/agent-session/installation/usage-limit-usable-account'
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -255,6 +256,19 @@ it('skips a candidate sharing System default quota and applies Fable veto only t
       await expect(pick('claude-fable-5')).resolves.toBeUndefined()
       await expect(pick('claude-sonnet')).resolves.toMatchObject({ id: 'next' })
 
+      const follow = (model: string) =>
+        claudeCodexUsableStartAccount(
+          agentSessionRecordFixture({
+            sessionId: 'follow',
+            provider: 'claude',
+            options: { model }
+          }),
+          { ...settings, activeClaudeManagedAccountIdsByRuntime: { host: 'next', wsl: {} } },
+          { cachedAccountUsage: () => observations },
+          NOW
+        )
+      expect(follow('claude-fable-5')).toBeNull()
+      expect(follow('claude-sonnet')).toBeTruthy()
       // System-default shared cooldown key skips any covered destination candidate.
       const systemKey = hostCooldownAccountKey('claude', null, false)
       expect(hostCooldownAccountKey('claude', 'covered', true)).toBe(systemKey)

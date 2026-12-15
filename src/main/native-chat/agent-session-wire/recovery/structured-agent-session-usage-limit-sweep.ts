@@ -169,7 +169,10 @@ export async function runUsageLimitContinueSweep(args: {
   const automatic = deps.accountSwitch?.begin(
     (id, cut) => holds.withSwitchReset(id, cut).resetFromSwitch === true,
     scopedIds,
-    args.onDeferredSwitchWake
+    args.onDeferredSwitchWake,
+    (id, cut) =>
+      holds.hasUsableSelection(id, cut) &&
+      holds.bindingHolds(id, deps.host, holds.attributionBinding(id))
   )
   const due: { id: string; cut: Cut; at: number }[] = []
   const discardedIds: string[] = []

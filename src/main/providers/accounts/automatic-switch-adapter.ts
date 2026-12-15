@@ -158,6 +158,7 @@ export type AutomaticAccountSwitchResult =
       reasons: readonly AutomaticAccountSwitchSkip[]
       /** Not decided this attempt (agy was busy): the sweep tries them again. Never also in `reasons`. */
       deferred?: readonly AutomaticAccountSwitchCut[]
+      settled?: Promise<void>
     }
 
 export type AutomaticSwitchTerminalPane = {
@@ -209,6 +210,7 @@ export type AutomaticSwitchAdapter = {
   label: string
   after(): number
   idle(): boolean
+  pendingMutation?: () => Promise<void> | undefined
   stateKey(now: number): string
   /** Display only: true when another saved account could take a limited chat over. */
   hasOtherAccount?: () => boolean
