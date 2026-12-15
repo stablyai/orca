@@ -13,7 +13,7 @@ export type NativeChatComposerControl = {
   overflow?: (close: () => void) => ReactNode
 }
 
-type Layout = { compact: boolean; hidden: string[]; terminal: boolean }
+type Layout = { folded: boolean; compact: boolean; hidden: string[]; terminal: boolean }
 
 export function NativeChatComposerToolbar({
   left,
@@ -30,7 +30,12 @@ export function NativeChatComposerToolbar({
   const root = useRef<HTMLDivElement>(null)
   const primaryRef = useRef<HTMLDivElement>(null)
   const moreRef = useRef<HTMLDivElement>(null)
-  const [layout, setLayout] = useState<Layout>({ compact: false, hidden: [], terminal: false })
+  const [layout, setLayout] = useState<Layout>({
+    folded: false,
+    compact: false,
+    hidden: [],
+    terminal: false
+  })
   const [open, setOpen] = useState(false)
   const menuControls = useRef<string[]>([])
   const focusReturn = useNativeChatPickerFocusReturn(focusComposer, true)
@@ -65,14 +70,23 @@ export function NativeChatComposerToolbar({
         (leading.length > 0 || more ? groupGap : 0)
       )
     }
-    let next: Layout = { compact: false, hidden: [], terminal: false }
+    let next: Layout = { folded: false, compact: false, hidden: [], terminal: false }
     // Probe the same mounted controls before paint; hidden controls retain their natural measure.
-    for (const compact of open ? [true] : [false, true]) {
+    // Fold labels give way before every label compacts.
+    const stages = open
+      ? ([[true, true]] as const)
+      : ([
+          [false, false],
+          [true, false],
+          [true, true]
+        ] as const)
+    for (const [folded, compact] of stages) {
+      bar.dataset.folded = String(folded)
       bar.dataset.compact = String(compact)
       for (const node of nodes) {
         widths.set(node.dataset.composerControl!, node.getBoundingClientRect().width)
       }
-      next = { compact, hidden: open ? [...menuControls.current] : [], terminal: false }
+      next = { folded, compact, hidden: open ? [...menuControls.current] : [], terminal: false }
       if (required(next.hidden) <= bar.clientWidth) {
         break
       }
@@ -111,8 +125,10 @@ export function NativeChatComposerToolbar({
     if (open) {
       menuControls.current = next.hidden
     }
+    bar.dataset.folded = String(next.folded)
     bar.dataset.compact = String(next.compact)
     setLayout((previous) =>
+      previous.folded === next.folded &&
       previous.compact === next.compact &&
       previous.hidden.join() === next.hidden.join() &&
       previous.terminal === next.terminal
@@ -180,9 +196,10 @@ export function NativeChatComposerToolbar({
   return (
     <div
       ref={root}
+      data-folded={layout.folded}
       data-compact={layout.compact}
       data-terminal={layout.terminal}
-      className="group/toolbar flex w-full items-center justify-between gap-2 text-chat-foreground-faint data-[terminal=true]:flex-wrap data-[terminal=true]:justify-end data-[terminal=true]:[&_[data-composer-primary-label]]:hidden data-[terminal=true]:[&_[data-composer-primary-icon]]:block data-[terminal=false]:[&_[data-composer-primary-icon]]:hidden data-[compact=true]:[&_[data-composer-label]]:invisible data-[compact=true]:[&_[data-composer-label]]:absolute data-[compact=true]:[&_[data-composer-label]]:w-max data-[compact=true]:[&_[data-composer-compact-icon]]:block data-[compact=false]:[&_[data-composer-compact-icon]]:hidden"
+      className="group/toolbar flex w-full items-center justify-between gap-2 text-chat-foreground-faint data-[terminal=true]:flex-wrap data-[terminal=true]:justify-end data-[terminal=true]:[&_[data-composer-primary-label]]:hidden data-[terminal=true]:[&_[data-composer-primary-icon]]:block data-[terminal=false]:[&_[data-composer-primary-icon]]:hidden data-[compact=true]:[&_[data-composer-label]]:invisible data-[compact=true]:[&_[data-composer-label]]:absolute data-[compact=true]:[&_[data-composer-label]]:w-max data-[compact=true]:[&_[data-composer-compact-icon]]:block data-[compact=false]:[&_[data-composer-compact-icon]]:hidden data-[folded=true]:[&_[data-composer-fold-label]]:hidden"
     >
       <div className="flex shrink-0 items-center gap-0.5 group-data-[terminal=true]/toolbar:contents">
         {left.map(renderControl)}

@@ -146,25 +146,28 @@ function permissionFixture({
       if (!pill) {
         throw new Error('The composer must show the permission pill')
       }
-      // The closed pill is the mode's neutral icon alone at every width; the name lives in its
-      // accessible name and tooltip.
+      // The closed pill names the mode beside its icon, folding to the icon alone when the row is tight.
       const glyphs = Array.from(pill.querySelectorAll('svg'))
-      if (
-        pill.innerText.trim() !== '' ||
-        glyphs.length !== 1 ||
-        getComputedStyle(glyphs[0]).visibility !== 'visible'
-      ) {
-        throw new Error('The permission pill must show only its icon')
+      if (glyphs.length !== 1 || getComputedStyle(glyphs[0]).visibility !== 'visible') {
+        throw new Error('The permission pill must show the mode icon')
+      }
+      const shownName = pill.innerText.trim()
+      const folded = shownName === ''
+      if (width >= 720 && folded) {
+        throw new Error('The permission pill must name its mode when the row has room')
+      }
+      if (language === 'en' && !folded && shownName !== state.name) {
+        throw new Error(`The permission pill must read "${state.name}"`)
       }
       const accessibleName = pill.getAttribute('aria-label') ?? ''
       if (language === 'en' ? !accessibleName.includes(state.name) : accessibleName === '') {
         throw new Error(`The permission pill must be named "${state.name}" for assistive tech`)
       }
       const pillBox = pill.getBoundingClientRect()
-      if (Math.abs(pillBox.width - 28) > 0.5 || Math.abs(pillBox.height - 28) > 0.5) {
-        throw new Error('The permission pill must be a 28px square')
+      if (Math.abs(pillBox.height - 28) > 0.5 || (folded && Math.abs(pillBox.width - 28) > 0.5)) {
+        throw new Error('The permission pill must be 28px tall, and square when folded')
       }
-      // The narrower pill leaves room for the model name even in the narrowest composer.
+      // The name folds before the model name does, even in the narrowest composer.
       const model = host.querySelector<HTMLElement>('[data-composer-control="model"] button')
       if (!model?.innerText.includes('Opus 5.5')) {
         throw new Error('The model name must stay visible beside the permission pill')
@@ -174,7 +177,7 @@ function permissionFixture({
       const attachBox = attach.getBoundingClientRect()
       const centerY = (box: DOMRect): number => box.top + box.height / 2
       if (
-        Math.abs(icon.left - pillBox.left - (pillBox.right - icon.right)) > 0.5 ||
+        (folded && Math.abs(icon.left - pillBox.left - (pillBox.right - icon.right)) > 0.5) ||
         Math.abs(centerY(icon) - centerY(pillBox)) > 0.5 ||
         Math.abs(centerY(pillBox) - centerY(attachBox)) > 0.5
       ) {
@@ -183,9 +186,10 @@ function permissionFixture({
       if (!glyphs[0].classList.contains(`lucide-${state.icon}`)) {
         throw new Error(`The permission pill must show the ${state.icon} icon`)
       }
-      // Every mode, Full access included, shares Attach's neutral colour on the closed pill.
-      if (getComputedStyle(glyphs[0]).color !== getComputedStyle(attach).color) {
-        throw new Error('The permission icon must stay neutral like its neighbours')
+      // The pill matches the menu: only Full access takes the caution tint.
+      const tinted = getComputedStyle(glyphs[0]).color !== getComputedStyle(attach).color
+      if (tinted !== (state.current === 'full-access')) {
+        throw new Error('Only Full access may tint the permission pill')
       }
       if (accessibleName.split(/\s+/).filter((word) => word === 'Permissions').length > 1) {
         throw new Error('The permission pill must not repeat its title in its accessible name')
@@ -343,7 +347,7 @@ export const zhFallbackKeyboardNarrow = permissionFixture({
 })
 
 // Outside the composer (Settings > Chat when per-agent permissions are unsupported) the picker keeps
-// its name; only the composer asks for the icon-only pill.
+// its chevron and never folds.
 export const settingsPicker = defineFixture({
   width: 320,
   render: () => (

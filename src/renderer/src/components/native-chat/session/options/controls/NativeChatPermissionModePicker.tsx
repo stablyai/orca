@@ -50,7 +50,7 @@ export function NativeChatPermissionModeName(props: {
     <>
       <Icon className="size-3.5 shrink-0" aria-hidden />
       {props.truncate ? (
-        <span data-composer-label className="truncate">
+        <span data-composer-fold-label className="truncate">
           {label}
         </span>
       ) : (
@@ -101,8 +101,8 @@ export type NativeChatPermissionModePickerProps = {
   agent?: string | null
   disabled?: boolean
   currentLabel?: string
-  /** `icon` is the composer pill: the mode's neutral icon alone, named by its tooltip. */
-  appearance?: 'icon' | 'compact' | 'form'
+  /** `composer` is the footer pill: the mode's name, folding to its icon in a tight row. */
+  appearance?: 'composer' | 'compact' | 'form'
   activeValue?: string
   onSelect: (mode: AgentChatPermissionMode) => void
   /** A first choice that sets no mode; shown as current while `current` is absent. */
@@ -186,11 +186,9 @@ function NativeChatPermissionModePickerInner({
             { agent: settingsAgent }
           )
         : null
-  // The icon-only pill shows no name, so its tooltip always names the mode before any hint.
-  const iconOnly = appearance === 'icon'
-  const TriggerIcon = isAgentChatPermissionMode(shown)
-    ? NATIVE_CHAT_PERMISSION_MODE_ICONS[shown]
-    : Icon
+  // The composer pill can fold to its icon, so its tooltip always names the mode before any hint.
+  const composer = appearance === 'composer'
+  const name = composer ? selectedLabel : label
   return (
     <DropdownMenu>
       <Tooltip>
@@ -199,7 +197,7 @@ function NativeChatPermissionModePickerInner({
             <Button
               type="button"
               variant={appearance === 'form' ? 'outline' : 'ghost'}
-              size={iconOnly ? 'icon-sm' : 'xs'}
+              size="xs"
               aria-label={
                 // An unrecognized value falls back to the title, which must not be said twice.
                 described === title
@@ -216,22 +214,22 @@ function NativeChatPermissionModePickerInner({
               className={
                 appearance === 'form'
                   ? 'h-8 w-64 max-w-full justify-between'
-                  : iconOnly
-                    ? 'size-7 pointer-coarse:size-11'
+                  : composer
+                    ? 'h-7 pointer-coarse:h-11 group-data-[folded=true]/toolbar:aspect-square group-data-[folded=true]/toolbar:px-0'
                     : 'min-w-0 shrink'
               }
             >
-              {iconOnly ? (
-                <TriggerIcon className="size-3.5 shrink-0" aria-hidden />
-              ) : isAgentChatPermissionMode(shown) ? (
-                <NativeChatPermissionModeName mode={shown} label={label} truncate />
+              {isAgentChatPermissionMode(shown) ? (
+                <NativeChatPermissionModeName mode={shown} label={name} truncate />
               ) : (
                 <>
                   <Icon className="size-3.5 shrink-0" aria-hidden />
-                  <span className="truncate">{label}</span>
+                  <span data-composer-fold-label className="truncate">
+                    {name}
+                  </span>
                 </>
               )}
-              {iconOnly ? null : <ChevronDown className="size-3" />}
+              {composer ? null : <ChevronDown className="size-3" />}
             </Button>
           </DropdownMenuTrigger>
         </TooltipTrigger>
@@ -242,9 +240,9 @@ function NativeChatPermissionModePickerInner({
           className="max-w-(--radix-tooltip-content-available-width)"
         >
           <span className="block max-w-72 break-words">
-            {iconOnly ? described : (hintLabel ?? described)}
+            {composer ? described : (hintLabel ?? described)}
           </span>
-          {iconOnly && hintLabel ? (
+          {composer && hintLabel ? (
             <span className="block max-w-72 break-words opacity-70">{hintLabel}</span>
           ) : null}
         </TooltipContent>
@@ -325,7 +323,7 @@ export function NativeChatComposerPermissionPicker({
           : current
       }
       reported={switchSupport ? undefined : descriptor.kind.reportedValue}
-      appearance="icon"
+      appearance="composer"
       modes={modes}
       activeValue={descriptor.valueSource === 'dispatched' ? descriptor.activeValue : undefined}
       agent={agent ?? descriptor.kind.settingsAgent ?? null}
