@@ -19,7 +19,6 @@ import {
 import {
   buildLocalWatcherSubscribeOptions,
   normalizeWatcherEventPath,
-  rememberDocumentWatcherEntryPath,
   watchedRootPayload
 } from './filesystem-watcher-paths'
 import { watcherLifecycleState } from './filesystem-watcher-lifecycle-state'
@@ -270,9 +269,9 @@ export async function createLocalWatcher(
     subscription: null!,
     listeners: new Map(),
     batch: createDebouncedBatch(),
-    rootPath: document?.documentPath ?? rootPath
+    rootPath: document?.documentPath ?? rootPath,
+    ...(document ? { documentPath: document.documentPath } : {})
   }
-  rememberDocumentWatcherEntryPath(root, document?.documentPath)
 
   try {
     // Errors can precede subscribe resolution; retain cleanup evidence to retire the orphan handle.

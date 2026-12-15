@@ -212,7 +212,7 @@ export async function installLocalWatcher(
       }
       if (isWatcherCrashFuseFailure(error)) {
         // WSL has no crash fuse to wait on.
-        if (isWslPath(worktreePath)) {
+        if (wslPath) {
           return 'unavailable'
         }
         scheduleRetry(cancelToken.listeners, waitForWatcherCrashFuseCooldown)

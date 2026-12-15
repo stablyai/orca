@@ -21,6 +21,8 @@ export type WatchedRoot = {
   batch: DebouncedBatch
   // Renderer paths must use real spelling, never folded comparison keys.
   rootPath: string
+  /** Set when this subscription watches a single local document shallowly. */
+  documentPath?: string
 }
 
 export type WslWatcherDeps = {

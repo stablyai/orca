@@ -9,6 +9,8 @@ import {
   watcherLifecycleState
 } from './filesystem-watcher-lifecycle-state'
 import { cancelLocalBatchFlush } from './filesystem-watcher-batch-control'
+import { forgetLocalWatchPauseState } from './filesystem-watcher-pause-state'
+import { isDocumentWatcherKey } from './filesystem-watcher-paths'
 import { captureWatcherSenderLifetime } from './filesystem-watcher-sender-lifetime'
 
 export function rememberUnwatchableRoot(rootKey: string): void {
@@ -115,6 +117,9 @@ export function clearLocalCapacityRetry(rootKey: string): void {
   retry?.cancelWait()
   watcherLifecycleState.pendingLocalCapacityRetries.delete(rootKey)
   watcherLifecycleState.localSubscribeTimeoutAttempts.delete(rootKey)
+  if (isDocumentWatcherKey(rootKey)) {
+    forgetLocalWatchPauseState(rootKey)
+  }
 }
 
 export function addLocalWatchListener(rootKey: string, sender: WebContents): void {
@@ -129,11 +134,12 @@ export function addLocalWatchListener(rootKey: string, sender: WebContents): voi
 export function addCancelledInstallWaiter(
   waitersByKey: CancelledInstallWaiters,
   key: string,
-  sender: WebContents
+  sender: WebContents,
+  documentPath?: string
 ): symbol {
   const token = Symbol('cancelled-install-wait')
   const waiters = waitersByKey.get(key) ?? new Map<number, CancelledInstallWaiter>()
-  waiters.set(sender.id, { token, sender })
+  waiters.set(sender.id, { token, sender, ...(documentPath ? { documentPath } : {}) })
   waitersByKey.set(key, waiters)
   return token
 }
@@ -195,6 +201,9 @@ function cleanupLocalWatchersForSender(senderId: number): void {
       cancelLocalBatchFlush(watchedRoot)
       trackDetachedLocalUnsubscribe(key, watchedRoot)
       watcherLifecycleState.watchedRoots.delete(key)
+      if (isDocumentWatcherKey(key)) {
+        forgetLocalWatchPauseState(key)
+      }
     }
   }
 }

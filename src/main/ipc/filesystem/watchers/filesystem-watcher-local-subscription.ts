@@ -6,11 +6,7 @@ import {
   WATCHER_TEARDOWN_GRACE_MS,
   watcherLifecycleState
 } from './filesystem-watcher-lifecycle-state'
-import {
-  getLocalWatcherRoot,
-  isDocumentWatcherKey,
-  rememberDocumentWatcherEntryPath
-} from './filesystem-watcher-paths'
+import { getLocalWatcherRoot, isDocumentWatcherKey } from './filesystem-watcher-paths'
 import {
   addCancelledInstallWaiter,
   addInFlightLocalInstallListener,
@@ -30,7 +26,11 @@ import { undeliveredBatchPayload } from './filesystem-watcher-local-events'
 import { isCurrentWatcherSender } from './filesystem-watcher-sender-lifetime'
 import type { WatchWorktreeResult } from '../../../../shared/file-watch/watch-worktree-result'
 import type { FsChangedPayload } from '../../../../shared/file-watch/filesystem-change-event'
-import { publishLocalWatchPause, sendLocalWatchPauseTo } from './filesystem-watcher-pause-state'
+import {
+  forgetLocalWatchPauseState,
+  publishLocalWatchPause,
+  sendLocalWatchPauseTo
+} from './filesystem-watcher-pause-state'
 
 const cancelledInstallWaiters = watcherLifecycleState.cancelledLocalInstallWaiters
 
@@ -137,13 +137,7 @@ async function subscribeWhileRemovalAllowed(
     }
     const waitToken = canJoinInstall
       ? null
-      : addCancelledInstallWaiter(cancelledInstallWaiters, rootKey, sender)
-    if (waitToken !== null) {
-      const waiters = cancelledInstallWaiters.get(rootKey)
-      if (waiters) {
-        rememberDocumentWatcherEntryPath(waiters, target.documentPath)
-      }
-    }
+      : addCancelledInstallWaiter(cancelledInstallWaiters, rootKey, sender, target.documentPath)
     const result = await pendingInstall
     const stillWanted =
       waitToken === null ||
@@ -217,9 +211,9 @@ async function subscribeWhileRemovalAllowed(
   const cancelToken: LocalWatcherInstallToken = {
     cancelled: false,
     listeners: new Map(),
-    abortController: new AbortController()
+    abortController: new AbortController(),
+    ...(target.documentPath ? { documentPath: target.documentPath } : {})
   }
-  rememberDocumentWatcherEntryPath(cancelToken, target.documentPath)
   watcherLifecycleState.inFlightLocalInstalls.set(rootKey, cancelToken)
   for (const listener of capacityRetryListeners) {
     addInFlightLocalInstallListener(cancelToken, listener)
@@ -304,6 +298,7 @@ export function unsubscribeLocalWatcher(
       void trackDetachedLocalUnsubscribe(rootKey, root)
       cancelLocalBatchFlush(root)
       watcherLifecycleState.watchedRoots.delete(rootKey)
+      forgetLocalWatchPauseState(rootKey)
       return undelivered
     }
     // Duplicate unwatch calls must not overwrite and leak existing grace timers.

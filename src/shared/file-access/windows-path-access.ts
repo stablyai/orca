@@ -11,7 +11,8 @@ export const isWindowsReservedDeviceEntryName = (name: string): boolean =>
 
 /** True when a path is a local non-UNC/non-device file path safe for exact document watching. */
 export function isSafeLocalDocumentPathText(p: string, flavor?: 'posix' | 'windows'): boolean {
-  if (!p || p.includes('\0') || isWslUncPath(p) || /^[/\\]{2}/.test(p)) {
+  const uncOrDevice = flavor === 'posix' ? p.startsWith('//') : /^[/\\]{2}/.test(p)
+  if (!p || p.includes('\0') || isWslUncPath(p) || uncOrDevice) {
     return false
   }
   const win = /^[A-Za-z]:[\\/]/.test(p)

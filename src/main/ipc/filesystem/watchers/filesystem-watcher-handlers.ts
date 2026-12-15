@@ -10,7 +10,18 @@ import type {
 } from '../../../../shared/file-watch/filesystem-change-event'
 import { PATH_ACCESS_DENIED_MESSAGE } from '../access/filesystem-auth'
 import { resolveLocalFileRequestPath } from '../access/local-file-access-resolution'
-import { isSafeLocalDocumentWatchPath } from './filesystem-watcher-paths'
+import {
+  addCancelledInstallWaiter,
+  forgetCancelledInstallWaiter,
+  registerWatcherSenderCleanup,
+  takeCancelledInstallWaiter
+} from './filesystem-watcher-listener-lifecycle'
+import { isCurrentWatcherSender } from './filesystem-watcher-sender-lifetime'
+import {
+  getLocalWatcherRoot,
+  isSafeLocalDocumentWatchPath,
+  resolveSafeLocalDocumentPath
+} from './filesystem-watcher-paths'
 
 let localSubscriptionModule: typeof FilesystemWatcherLocalSubscription | null = null
 
@@ -23,24 +34,54 @@ export function registerFilesystemWatcherHandlers(store?: RuntimeStore): void {
         return undefined
       }
       const { worktreePath, documentPath: doc, access } = args
+      if (doc !== undefined && (!isSafeLocalDocumentWatchPath(doc) || !store)) {
+        throw new Error(PATH_ACCESS_DENIED_MESSAGE)
+      }
+      // Reopen synchronously before any await so shutdown/unwatch racing with auth is never undone.
+      watcherLifecycleState.localWatchersClosed = false
+      const generation = watcherLifecycleState.localWatcherLifecycleGeneration
+      const senderSignal = registerWatcherSenderCleanup(event.sender)
       if (doc !== undefined) {
-        const scope = access?.kind === 'user-file' ? ({ kind: 'user-file' } as const) : undefined
+        const target = getLocalWatcherRoot(worktreePath, doc)
+        const waiters = watcherLifecycleState.cancelledLocalInstallWaiters
+        const authToken = addCancelledInstallWaiter(
+          waiters,
+          target.key,
+          event.sender,
+          target.documentPath
+        )
+        let resolved: string
+        try {
+          const scope = access?.kind === 'user-file' ? ({ kind: 'user-file' } as const) : undefined
+          resolved = await resolveLocalFileRequestPath(doc, scope, store!)
+          if (!(await resolveSafeLocalDocumentPath(resolved))) {
+            throw new Error(PATH_ACCESS_DENIED_MESSAGE)
+          }
+        } catch (error) {
+          takeCancelledInstallWaiter(waiters, target.key, event.sender.id, authToken)
+          throw error
+        }
+        const stillWanted = takeCancelledInstallWaiter(
+          waiters,
+          target.key,
+          event.sender.id,
+          authToken
+        )
         if (
-          !isSafeLocalDocumentWatchPath(doc) ||
-          !store ||
-          !isSafeLocalDocumentWatchPath(await resolveLocalFileRequestPath(doc, scope, store))
+          !stillWanted ||
+          watcherLifecycleState.localWatchersClosed ||
+          generation !== watcherLifecycleState.localWatcherLifecycleGeneration ||
+          !isCurrentWatcherSender(event.sender, senderSignal)
         ) {
-          throw new Error(PATH_ACCESS_DENIED_MESSAGE)
+          return 'unavailable'
         }
       }
-      // Reopen for post-shutdown attachment; older callers retain the retired generation.
-      watcherLifecycleState.localWatchersClosed = false
       localSubscriptionModule ??= await import('./filesystem-watcher-local-subscription')
       await localSubscriptionModule.subscribeLocalWatcher(
         worktreePath,
         event.sender,
-        undefined,
-        undefined,
+        generation,
+        senderSignal,
         doc
       )
       // Why: an unwatchable or capacity-deferred root resolves the same way, so callers that hand off coverage need the outcome.
@@ -53,6 +94,14 @@ export function registerFilesystemWatcherHandlers(store?: RuntimeStore): void {
     (event, args: UnwatchWorktreeArgs): FsChangedPayload | undefined => {
       if (args.connectionId) {
         return undefined
+      }
+      if (args.documentPath !== undefined && !localSubscriptionModule) {
+        const { key } = getLocalWatcherRoot(args.worktreePath, args.documentPath)
+        forgetCancelledInstallWaiter(
+          watcherLifecycleState.cancelledLocalInstallWaiters,
+          key,
+          event.sender.id
+        )
       }
       return localSubscriptionModule?.unsubscribeLocalWatcher(
         args.worktreePath,

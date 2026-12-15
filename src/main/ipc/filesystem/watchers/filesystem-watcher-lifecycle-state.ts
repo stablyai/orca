@@ -5,6 +5,7 @@ export type LocalWatcherInstallToken = {
   cancelled: boolean
   listeners: Map<number, WebContents>
   abortController: AbortController
+  documentPath?: string
 }
 
 // 'capacity': retry scheduled for capacity, an unavailable root, or a stopped WSL distro.
@@ -13,6 +14,7 @@ export type LocalWatcherInstallResult = 'installed' | 'unavailable' | 'capacity'
 export type LocalWatcherCapacityRetry = {
   listeners: Map<number, WebContents>
   cancelWait: () => void
+  documentPath?: string
 }
 
 // Cache failed roots to suppress repeated creation attempts and error spam on switches.
@@ -21,7 +23,7 @@ export const UNWATCHABLE_ROOT_CACHE_MAX = 256
 export const WATCHER_TEARDOWN_GRACE_MS = 30_000
 
 // Cancelled-install waiters need separate ownership while absent from listener maps.
-export type CancelledInstallWaiter = { token: symbol; sender: WebContents }
+export type CancelledInstallWaiter = { token: symbol; sender: WebContents; documentPath?: string }
 export type CancelledInstallWaiters = Map<string, Map<number, CancelledInstallWaiter>>
 
 export const watcherLifecycleState = {

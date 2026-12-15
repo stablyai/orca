@@ -8,7 +8,6 @@ import {
 } from '../../../workspaces/removal/watcher-removal-drain'
 import {
   collectLocalTreeKeys,
-  getDocumentWatcherEntryPath,
   getLocalWatcherPayloadScope,
   localWatchPayload
 } from './filesystem-watcher-paths'
@@ -50,11 +49,9 @@ export async function closeLocalWatcherForWorktreePath(
   const pathOf = (k: string) =>
     s.watchedRoots.get(k)?.rootPath ??
     s.suspendedLocalWatcherListeners.get(k)?.worktreePath ??
-    getDocumentWatcherEntryPath(
-      s.inFlightLocalInstalls.get(k) ??
-        s.pendingLocalCapacityRetries.get(k) ??
-        s.cancelledLocalInstallWaiters.get(k)
-    ) ??
+    s.inFlightLocalInstalls.get(k)?.documentPath ??
+    s.pendingLocalCapacityRetries.get(k)?.documentPath ??
+    s.cancelledLocalInstallWaiters.get(k)?.values().next().value?.documentPath ??
     worktreePath
   await runAllSettledOrThrow(keys.map((k) => closeLocalWatcherRoot(k, pathOf(k), deadline)))
 }

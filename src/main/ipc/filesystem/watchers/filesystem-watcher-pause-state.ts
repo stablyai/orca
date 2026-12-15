@@ -116,6 +116,13 @@ export function setLocalWatcherDeliveryStalled(stalled: boolean): void {
   }
 }
 
+export function forgetLocalWatchPauseState(rootKey: string): void {
+  if (rootListeners(rootKey).size === 0) {
+    lastPublished.delete(rootKey)
+    erroredRoots.delete(rootKey)
+  }
+}
+
 export function resetLocalWatchPauseState(): void {
   lastPublished.clear()
   erroredRoots.clear()

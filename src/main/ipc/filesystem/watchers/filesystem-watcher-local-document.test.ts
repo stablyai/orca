@@ -1,5 +1,5 @@
 import type * as FsPromises from 'node:fs/promises'
-import { mkdtemp, rename, rm, unlink, writeFile } from 'node:fs/promises'
+import { mkdtemp, rename, rm, symlink, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -39,7 +39,12 @@ import {
 } from './filesystem-watcher-local-removal'
 import { isSafeLocalDocumentWatchPath } from './filesystem-watcher-paths'
 import { WatcherChildCapacityError } from '../watcher-process/child-lifecycle/parcel-watcher-child-registry'
-import { startShallowWatcher } from '../watcher-process/native-subscriptions/parcel-watcher-shallow-subscription'
+import { WatcherProcessFailure } from '../watcher-process/parcel-watcher-process-failure'
+import {
+  startShallowDirectoryWatcher,
+  startShallowWatcher
+} from '../watcher-process/native-subscriptions/parcel-watcher-shallow-subscription'
+import { watcherLifecycleState } from './filesystem-watcher-lifecycle-state'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 
 type WatchCallback = (err: Error | null, events: { type: string; path: string }[]) => void
@@ -97,6 +102,7 @@ describe('local single-document shallow watches', () => {
   it('rejects unsafe raw/resolved paths and restricts access scope', async () => {
     // Pure text checks cover both POSIX and Windows flavors regardless of host OS.
     expect(isSafeLocalDocumentPathText('/tmp/a\\b.md', 'posix')).toBe(true)
+    expect(isSafeLocalDocumentPathText('/\\note.md', 'posix')).toBe(true)
     expect(isSafeLocalDocumentPathText('/a.md', 'posix')).toBe(true)
     expect(isSafeLocalDocumentPathText('C:\\root.md', 'windows')).toBe(true)
     for (const bad of [
@@ -168,6 +174,27 @@ describe('local single-document shallow watches', () => {
     await expect(
       watch(sender, { worktreePath: repoDir, documentPath: docInIgnored })
     ).rejects.toThrow()
+
+    // Real symlink pointing to an unsafe UNC path is rejected even under user-file access.
+    if (!isWin) {
+      vi.useRealTimers()
+      registerFilesystemWatcherHandlers(fakeStore)
+      const dir = await mkdtemp(join(tmpdir(), 'orca-doc-link-'))
+      const linkPath = join(dir, 'evil-link')
+      await symlink('//attacker/share/secret', linkPath)
+      try {
+        await expect(
+          watch(sender, {
+            worktreePath: dir,
+            documentPath: join(linkPath, 'note.md'),
+            access: { kind: 'user-file' }
+          })
+        ).rejects.toThrow()
+      } finally {
+        await rm(dir, { recursive: true, force: true })
+        vi.useFakeTimers()
+      }
+    }
   })
 
   it('allows drive-root parents only for shallow document watches and shares/releases immediately', async () => {
@@ -280,12 +307,59 @@ describe('local single-document shallow watches', () => {
     expect(unsubscribes[2]).toHaveBeenCalledTimes(1)
     expect(unsubscribes[1]).not.toHaveBeenCalled()
 
+    // Dot-dot worktree paths still match and close document watches under the normalized tree.
+    await watch(sender, { worktreePath: repoDir, documentPath: docInIgnored })
+    const unsubBeforeDotDot = unsubscribes.at(-1)!
+    await closeLocalWatcherForWorktreePath(join(repoDir, 'sub', '..'))
+    expect(unsubBeforeDotDot).toHaveBeenCalledTimes(1)
+
     // Forget clears suspended snapshot so a subsequent restore does not re-subscribe.
-    await closeLocalWatcherForWorktreePath(repoDir)
     forgetLocalWatcherRemovalSnapshot(repoDir)
     const callsBeforeForgetRestore = subscribeMock.mock.calls.length
     await restoreLocalWatcherAfterFailedRemoval(repoDir)
     expect(subscribeMock).toHaveBeenCalledTimes(callsBeforeForgetRestore)
+  })
+
+  it('cancels in-flight auth cleanly on concurrent unwatch or shutdown and recovers crash fuse on WSL worktreePath', async () => {
+    const sender = makeSender(1)
+    let releaseAuth!: (resolved: string) => void
+    resolveLocalFileMock.mockImplementationOnce(
+      () => new Promise<string>((resolve) => (releaseAuth = resolve))
+    )
+    const pendingWatch = watch(sender, {
+      worktreePath: repoDir,
+      documentPath: docInIgnored
+    })
+    unwatch(sender, { worktreePath: repoDir, documentPath: docInIgnored })
+    releaseAuth(docInIgnored)
+    expect(await pendingWatch).toBe('unavailable')
+    expect(subscribeMock).not.toHaveBeenCalled()
+
+    // Shutdown racing with pending auth must neither reopen localWatchersClosed nor subscribe.
+    resolveLocalFileMock.mockImplementationOnce(
+      () => new Promise<string>((resolve) => (releaseAuth = resolve))
+    )
+    const pendingShutdownWatch = watch(sender, {
+      worktreePath: repoDir,
+      documentPath: docInIgnored
+    })
+    await closeAllWatchers()
+    releaseAuth(docInIgnored)
+    expect(await pendingShutdownWatch).toBe('unavailable')
+    expect(watcherLifecycleState.localWatchersClosed).toBe(true)
+    expect(subscribeMock).not.toHaveBeenCalled()
+
+    // Crash fuse on a local document opened from a WSL worktree schedules cooldown retry, not unavailable.
+    subscribeMock.mockRejectedValueOnce(
+      new WatcherProcessFailure('watcher unavailable', 'supervisor', 'process_unavailable')
+    )
+    expect(
+      await watch(sender, {
+        worktreePath: '\\\\wsl.localhost\\Ubuntu\\home\\me\\repo',
+        documentPath: docInIgnored,
+        access: { kind: 'user-file' }
+      })
+    ).toBe('deferred')
   })
 
   it('isolates capacity retry and pause notifications to the single document path', async () => {
@@ -348,6 +422,25 @@ describe('local single-document shallow watches', () => {
       await waitFor(() => seen.some((e) => e.path === target))
       // Node directory shallow watcher reports update on delete on Linux/Windows; macOS file watcher reports delete.
       expect(['update', 'delete']).toContain(seen[0].type)
+
+      // Windows case-folded shallow directory matching accepts NTFS casing differences.
+      const upper = join(dir, 'README.md')
+      await writeFile(upper, 'v1')
+      const winSeen: { type: string; path: string }[] = []
+      const winSub = startShallowDirectoryWatcher(
+        dir,
+        ['readme.md'],
+        (events) => winSeen.push(...events),
+        () => {},
+        'win32'
+      )
+      try {
+        await pause()
+        await writeFile(upper, 'v2')
+        await waitFor(() => winSeen.some((e) => e.path === join(dir, 'readme.md')))
+      } finally {
+        await winSub.unsubscribe()
+      }
     } finally {
       await sub.unsubscribe()
       await rm(dir, { recursive: true, force: true })

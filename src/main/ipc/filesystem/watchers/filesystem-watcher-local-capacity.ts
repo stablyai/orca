@@ -15,8 +15,7 @@ import { publishLocalWatchPause, sendLocalWatchPauseTo } from './filesystem-watc
 import {
   getLocalWatcherPayloadScope,
   getLocalWatcherRoot,
-  localWatchPayload,
-  rememberDocumentWatcherEntryPath
+  localWatchPayload
 } from './filesystem-watcher-paths'
 import { startCrashFuseResync } from './filesystem-watcher-crash-fuse-resync'
 
@@ -55,7 +54,7 @@ export function scheduleLocalCapacityRetry(
   const pausePath = target.documentPath ?? target.path
   const existing = watcherLifecycleState.pendingLocalCapacityRetries.get(rootKey)
   if (existing) {
-    rememberDocumentWatcherEntryPath(existing, target.documentPath)
+    existing.documentPath ??= target.documentPath
     for (const listener of listeners.values()) {
       if (!listener.isDestroyed()) {
         existing.listeners.set(listener.id, listener)
@@ -113,8 +112,11 @@ export function scheduleLocalCapacityRetry(
     },
     { rootKey, run: resync }
   )
-  retry = { listeners: new Map(), cancelWait }
-  rememberDocumentWatcherEntryPath(retry, target.documentPath)
+  retry = {
+    listeners: new Map(),
+    cancelWait,
+    ...(target.documentPath ? { documentPath: target.documentPath } : {})
+  }
   watcherLifecycleState.pendingLocalCapacityRetries.set(rootKey, retry)
   for (const listener of listeners.values()) {
     if (!listener.isDestroyed()) {
