@@ -282,7 +282,7 @@ export function MobileNativeChatHarnessSwitchFooter({
           { agent: mobileTuiAgentLabel(harnessSwitch.pendingSwitch.agent) }
         )}
         actionLabel={t('common.cancel', 'Cancel')}
-        disabled={harnessSwitch.switching}
+        disabled={harnessSwitch.switching || harnessSwitch.unavailableReason === 'host-unreachable'}
         onAction={() => void harnessSwitch.cancelSwitch()}
       />
     )
@@ -343,7 +343,12 @@ export function MobileNativeChatAgentSubPage(props: {
                   : undefined
               }
               selected={entry.agent === selectedAgent}
-              disabled={props.busy || switching || (unavailableReason != null && !isCurrent)}
+              disabled={
+                props.busy ||
+                switching ||
+                unavailableReason === 'host-unreachable' ||
+                (unavailableReason != null && !isCurrent)
+              }
               onPress={() => {
                 if (entry.agent !== selectedAgent) {
                   void (isCurrent
