@@ -77,9 +77,11 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     )
   }
   if (u.claudeAccountId !== undefined) {
-    // Like its model, not its permissions: the CLI may set it; a teammate's Orca may not.
+    // Like permissions: an agent's CLI could move a bot onto another account's tools.
+    const refusal = "Only your owner changes a bot's Claude account, in Orca."
+    ownerOnly(context, refusal)
     if (isTeammate) {
-      throw new InvalidArgumentError("Only the owner can change a bot's Claude account")
+      throw new InvalidArgumentError(refusal)
     }
     if (
       u.claudeAccountId !== null &&

@@ -266,12 +266,3 @@ export async function listAgentAccounts(ctx: HandlerContext, agentFlag: unknown)
   }
   await providerAccounts(ctx, agentFlag).list()
 }
-
-/** `orca bot set --account`: a saved Claude account id, or `system` for the System default. */
-export async function resolveBotClaudeAccount(ctx: HandlerContext, query: string): Promise<string> {
-  if (query === 'system') {
-    return 'system'
-  }
-  const provider = providerAccounts(ctx, 'claude')
-  return resolveSavedAccountId(provider.label, await provider.choices(), query)
-}

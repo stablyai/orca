@@ -34607,6 +34607,11 @@
       "footnote": "Slack messages aren’t affected. You can change this anytime in Settings › Bots.",
       "usePrevious": "Use previous",
       "keepNew": "Keep new default"
+    },
+    "accountMark": {
+      "pinned": "Claude account: {{name}} (pinned to this bot)",
+      "follows": "Claude account: {{name}} (follows the selected account)",
+      "personal": "Personal"
     }
   },
   "plugins": {
