@@ -99,7 +99,8 @@ export function layoutViewAndFactsOfStore(
     activeWorktreeId: state.activeWorktreeId,
     activeTabId: state.activeTabId,
     activeTabIdByWorktree: state.activeTabIdByWorktree,
-    activeGroupIdByWorktree: tabBar.activeGroupIdByWorktree,
+    // The window's own focus as-is: the slices check it against main's groups, empty ones included.
+    activeGroupIdByWorktree,
     activeFileIdByWorktree: editor.activeFileIdByWorktree,
     activeBrowserTabIdByWorktree: state.activeBrowserTabIdByWorktree,
     activeTabTypeByWorktree: editor.activeTabTypeByWorktree,

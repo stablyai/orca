@@ -9,9 +9,9 @@ import { StructuredAgentSessionTaskQueue } from './structured-agent-session-task
 import { StructuredAgentSessionHostRuntimeState } from './structured-agent-session-host-runtime-state'
 import { structuredAgentSessionEntryDelegates } from '../acquisition/structured-agent-session-entry-delegates'
 import { claimStructuredAgentSessionAgent as claimAgent } from '../startup/structured-agent-session-agent-start'
-import * as mutationWiring from './structured-agent-session-host-mutation-wiring'
+import * as mutations from './structured-agent-session-host-mutation-wiring'
 import * as lifetime from '../termination/structured-agent-session-conversation-lifetime'
-import { createStructuredAgentSessionTabSurface as createTabs } from './structured-agent-session-host-tabs'
+import { createStructuredAgentSessionTabSurface as tabsFor } from './structured-agent-session-host-tabs'
 import { flushStructuredAgentSessionHost } from '../termination/structured-agent-session-host-teardown'
 import type * as HostTypes from './structured-agent-session-host-types'
 import { StructuredAgentSessionEventRecovery as EventRecovery } from '../termination/structured-agent-session-event-recovery'
@@ -19,27 +19,28 @@ import { StructuredAgentSessionBackgroundTaskChannel as Background } from '../pu
 import { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
 import { createStructuredAgentSessionPublicationWiring } from './structured-agent-session-publication-wiring'
 import * as resume from '../recovery/structured-agent-session-restart-resume-host'
-import type { StructuredAgentSessionRestartResume } from '../recovery/structured-agent-session-restart-resume-contract'
-import { structuredAgentSessionRestartResumeSurfaces } from '../recovery/structured-agent-session-restart-resume-wiring'
+import { structuredAgentSessionHostRestartResumeSurfaces } from '../recovery/structured-agent-session-restart-resume-wiring'
 import * as conversation from '../delivery/structured-agent-session-host-delivery'
 import { wireStructuredAgentSessionQueuedMessages as wireQueuedMessages } from '../delivery/structured-agent-session-queued-wiring'
 import * as sessionLogger from './structured-agent-session-logger'
 import { createStructuredAgentSessionWorkspaceSleeper } from '../termination/structured-agent-session-workspace-sleep'
+import { createStructuredAgentSessionRewindCheckpoints as createCheckpoints } from '../../checkpoints/rewind-checkpoint-host'
 
 export class StructuredAgentSessionHost {
   private readonly conversationCommands = new CommandController(() => this.mutationContext(), this)
   private readonly sessions = createStructuredAgentSessionPublicationWiring({
-    client: () => this.clientDelivery,
+    client: () => this.delivery,
     delivery: () => this.conversationDelivery,
     opened: (id) => usageLimit.opened(this.usageLimitContinue, this.queued, id),
     workChanged: (id) => this.runtimeState.refreshActivity(id),
     logger: () => this.deps.logger,
     now: () => this.now(),
-    observeRows: () => this.deps.observeCommittedRows
+    observeRows: () =>
+      this.rewindCheckpoints.wrapObserveCommittedRows(this.deps.observeCommittedRows)
   })
   private readonly queued = wireQueuedMessages(this.sessions, () => this.mutationContext())
   // Journal publication renews idle activity.
-  private readonly clientDelivery = new StructuredAgentSessionClientDelivery(
+  private readonly delivery = new StructuredAgentSessionClientDelivery(
     this.sessions,
     () => this.now(),
     () => this.deps,
@@ -49,8 +50,8 @@ export class StructuredAgentSessionHost {
     (sessionId) => this.background.read(sessionId),
     (sessionId) => this.runtimeState?.startFlights.projectsStarting(sessionId) ?? false,
     this.sessions,
-    (sessionId, cut) => usageLimit.published(this, sessionId, cut),
-    (sessionId, readers) => this.runtimeState?.currentEventSink(sessionId)?.liveText(readers) ?? []
+    usageLimit.deliveryHooks(this),
+    (id, readers) => this.runtimeState?.currentEventSink(id)?.liveText(readers) ?? []
   )
   private readonly tasks = new StructuredAgentSessionTaskQueue()
   private readonly runtimeState: StructuredAgentSessionHostRuntimeState
@@ -58,23 +59,25 @@ export class StructuredAgentSessionHost {
   readonly reconcileRestartLeases = () => this.startup.reconcileRestartLeases()
   private readonly lifetime: HostTypes.StructuredAgentSessionConversationLifetime
   private readonly conversationDelivery: conversation.StructuredAgentSessionConversationDelivery
-  private readonly eventRecovery: EventRecovery
+  readonly eventRecovery: EventRecovery
   private readonly background: Background
-  readonly restartResume: StructuredAgentSessionRestartResume
+  private readonly rewindCheckpoints = createCheckpoints(() => this.collaborators())
+  readonly restartResume: ReturnType<typeof resume.createStructuredAgentSessionRestartResume>
 
   readonly usageLimitContinue: ReturnType<typeof usageLimit.start>
 
   constructor(readonly deps: HostTypes.StructuredAgentSessionHostDeps) {
     // Collaborators share a logger wrapper that cannot fail the operation it reports.
     this.deps = deps = sessionLogger.withNeverThrowingLogger(deps)
-    this.clientDelivery.watchAtRestCommands(deps.adapter)
+    deps.rewindCheckpoints = this.rewindCheckpoints
+    this.delivery.watchAtRestCommands(deps.adapter)
     this.background = new Background(
       deps,
       this.sessions,
-      this.clientDelivery.subscribers,
+      this.delivery.subscribers,
       (sessionId) => this.lifetime.conversation(sessionId),
-      this.clientDelivery.readCurrentWork,
-      this.clientDelivery
+      this.delivery.readCurrentWork,
+      this.delivery
     )
     this.runtimeState = new StructuredAgentSessionHostRuntimeState(
       deps,
@@ -82,7 +85,7 @@ export class StructuredAgentSessionHost {
       (id, e) => this.eventRecovery.recoverAfterSinkFailure(id, e),
       (expired) => this.lifetime.expireStartup(expired),
       (id) => this.conversationDelivery?.loop.isRunning(id) ?? false,
-      this.clientDelivery
+      this.delivery
     )
     this.conversationDelivery = conversation.createStructuredAgentSessionConversationDelivery({
       deps,
@@ -94,7 +97,8 @@ export class StructuredAgentSessionHost {
       startProviderChild: (id, startedFor) => claimAgent(this.attachContext(), id, startedFor),
       readiness: (id, child) => this.runtimeState.startupAttempts.readiness(id, child),
       stopAgent: (id, ending) => this.lifetime.stopAgent(id, ending),
-      clientDelivery: this.clientDelivery
+      clientDelivery: this.delivery,
+      captureTurnBaseline: this.rewindCheckpoints.captureTurnBaseline
     })
     this.startup = createStartupRecovery(deps, this.runtimeState.reconcileLeases, this.runtimeState)
     this.eventRecovery = new EventRecovery({
@@ -102,8 +106,8 @@ export class StructuredAgentSessionHost {
       store: deps.store,
       sessions: this.sessions,
       flushLifecycle: (sessionId) => this.runtimeState.lifecycleBarrier(sessionId),
-      publishStatus: this.clientDelivery.publishStatusAndSettlement,
-      generationEnded: this.clientDelivery.publishGenerationEnded,
+      publishStatus: this.delivery.publishStatusAndSettlement,
+      generationEnded: this.delivery.publishGenerationEnded,
       serialize: (sessionId, task) => this.tasks.trackAttach(this.serialize(sessionId, task)),
       now: () => this.now(),
       runtimeState: this.runtimeState,
@@ -111,12 +115,11 @@ export class StructuredAgentSessionHost {
       failStartingChild: (...args) => this.lifetime.failStartingChild(...args),
       trackOpen: (open) => this.tasks.trackAttach(open)
     })
-    this.restartResume = resume.createStructuredAgentSessionRestartResume(deps, this.sessions, {
-      ...structuredAgentSessionRestartResumeSurfaces(this, this.now),
-      readChildWork: this.clientDelivery.readChildWork,
-      childWorkOpen: this.clientDelivery.childWorkOpen,
-      publishStatus: this.clientDelivery.publishStatusAndSettlement
-    })
+    this.restartResume = resume.createStructuredAgentSessionRestartResume(
+      deps,
+      this.sessions,
+      structuredAgentSessionHostRestartResumeSurfaces(this, this.delivery, this.now)
+    )
     this.lifetime = lifetime.createStructuredAgentSessionConversationLifetime({
       context: () => this.lifetimeContext(),
       sessions: this.sessions,
@@ -124,12 +127,12 @@ export class StructuredAgentSessionHost {
       open: (sessionId) => this.conversationDelivery.open(sessionId),
       // In-flight starts count as execution before a child is indexed.
       deliveryActive: (id) => this.runtimeState.hasDeliveryWork(id),
-      closeStatus: (sessionId, options) => this.clientDelivery.closeSession(sessionId, options),
-      childWorkOpen: this.clientDelivery.childWorkOpen,
-      viewed: (sessionId) => this.clientDelivery.subscribers.subscriberCount(sessionId) > 0
+      closeStatus: (sessionId, options) => this.delivery.closeSession(sessionId, options),
+      childWorkOpen: this.delivery.childWorkOpen,
+      viewed: (sessionId) => this.delivery.subscribers.subscriberCount(sessionId) > 0
     })
     this.continuationContext = contextReader(deps, this.lifetime.conversation)
-    this.usageLimitContinue = usageLimit.start(this.mutationContext(), this, this.clientDelivery)
+    this.usageLimitContinue = usageLimit.start(this.mutationContext(), this, this.collaborators())
     this.runtimeState.startLeaseRenewal()
     this.lifetime.idleSweep.start()
   }
@@ -143,7 +146,7 @@ export class StructuredAgentSessionHost {
     ...this.lifetimeContext(),
     serialize: this.serialize,
     seal: (id) => this.runtimeState.sealEventSink(id),
-    readCommands: this.clientDelivery.readCommandsSettled,
+    clientDelivery: this.delivery,
     conversation: (sessionId) => this.lifetime.conversation(sessionId)
   }))
   sessionAgent = this.reads.sessionAgent
@@ -162,15 +165,15 @@ export class StructuredAgentSessionHost {
       runtimeState: this.runtimeState,
       sessions: this.sessions,
       now: () => this.now(),
-      publishStatus: this.clientDelivery.publishStatus,
-      generationEnded: this.clientDelivery.publishGenerationEnded,
+      publishStatus: this.delivery.publishStatus,
+      generationEnded: this.delivery.publishGenerationEnded,
       wakeDelivery: (sessionId: string) => this.conversationDelivery.loop.wake(sessionId),
       endExitedChild: this.eventRecovery.endExitedChildUnderSerialize
     }) satisfies HostTypes.StructuredAgentSessionLifetimeContext
 
   private attachContext = (): HostTypes.StructuredAgentSessionAttachContext => ({
     ...this.lifetimeContext(),
-    subscribers: this.clientDelivery.subscribers,
+    subscribers: this.delivery.subscribers,
     tasks: this.tasks,
     reconcileLeases: (sessionId) => this.runtimeState.reconcileLeases(sessionId),
     serialize: (sessionId, task) => this.serialize(sessionId, task),
@@ -182,7 +185,8 @@ export class StructuredAgentSessionHost {
 
   /** Stop a finished background run's agent now, as the idle sweep would; owed work keeps it, and
    *  so does a viewer unless `anyway`. */
-  releaseIdleSession = (id: string, anyway?: boolean) => this.lifetime.idleSweep.release(id, anyway)
+  releaseIdleSession = (id: string, anyway?: boolean, onlyAccountKey?: string) =>
+    this.lifetime.idleSweep.release(id, anyway, onlyAccountKey)
 
   /** Stop hidden children too, using one bounded host snapshot. */
   sleepWorkspace = createStructuredAgentSessionWorkspaceSleeper(() => this.collaborators())
@@ -192,9 +196,7 @@ export class StructuredAgentSessionHost {
   supportsCreate = this.reads.supportsCreate
   knownAgentIds = this.reads.knownAgentIds
 
-  private readonly tabs = createTabs(this, this.sessions, this.clientDelivery, (ids) =>
-    this.startup.recover(ids)
-  )
+  readonly tabs = tabsFor(this, this.sessions, this.delivery, (ids) => this.startup.recover(ids))
   listSessionTabs = this.tabs.listSessionTabs
   isSessionTabVisible = this.tabs.isSessionTabVisible
   getPersistedVisibleSessionTabIndex = this.tabs.getPersistedVisibleSessionTabIndex
@@ -208,7 +210,7 @@ export class StructuredAgentSessionHost {
 
   seedSessionTabs = this.tabs.seedSessionTabs
 
-  drainStatusWrites = this.clientDelivery.drainStatusWrites
+  drainStatusWrites = this.delivery.drainStatusWrites
 
   revealSession = this.reads.revealSession
 
@@ -225,12 +227,12 @@ export class StructuredAgentSessionHost {
 
   /** Quit stops delivery and queued-card handover. */
   stopDelivery = () => {
-    this.sessions.endPublications()
+    this.delivery.stopDelivery()
     ;[this.conversationDelivery, this.queued.drain, this.background].forEach((d) => d.dispose())
-    this.usageLimitContinue.dispose()
+    ;[this.usageLimitContinue, this.idleCompaction].forEach((d) => d.dispose())
   }
 
-  async flushAllStreamedEvents(options?: { trigger?: 'quit' | 'update' }): Promise<void> {
+  async flushAllStreamedEvents(options?: { trigger?: 'quit' | 'update' }) {
     this.stopDelivery()
     await flushStructuredAgentSessionHost({
       ...this.lifetimeContext(),
@@ -239,38 +241,32 @@ export class StructuredAgentSessionHost {
       restartResume: this.restartResume,
       serialize: this.serialize,
       trigger: options?.trigger ?? 'quit'
-    }).finally(() => this.clientDelivery.closeAll())
+    }).finally(() => this.delivery.closeAll())
   }
 
   private mutationContext = () =>
-    mutationWiring.createStructuredAgentSessionHostMutationContext({
-      deps: this.deps,
-      sessions: this.sessions,
-      lifetime: this.lifetime,
-      clientDelivery: this.clientDelivery,
-      conversationDelivery: this.conversationDelivery,
+    mutations.createStructuredAgentSessionHostMutationContext({
+      ...this.collaborators(),
       queued: this.queued,
-      runtimeState: this.runtimeState,
       attachContext: () => this.attachContext(),
-      trackProviderOperation: (operation) => this.tasks.trackAttach(operation),
-      serialize: (sessionId, task) => this.serialize(sessionId, task),
-      now: () => this.now()
+      trackProviderOperation: (operation) => this.tasks.trackAttach(operation)
     })
 
   send = this.conversationCommands.send
 
   queuedMessageSend = this.queued.queuedMessageSend
+  queuedMessagesSendAll = this.queued.queuedMessagesSendAll
   queuedMessageDelete = this.queued.queuedMessageDelete
   queuedMessageMove = this.queued.queuedMessageMove
   queuedMessagesResume = this.queued.queuedMessagesResume
   queuedMessageUpdate = this.queued.queuedMessageUpdate
   queuedMessageEditHold = this.queued.queuedMessageEditHold
 
-  waitForSendSettlement = this.clientDelivery.waitForSendSettlement
+  waitForSendSettlement = this.delivery.waitForSendSettlement
 
-  readonly mutations = mutationWiring.structuredAgentSessionMutationDelegates(
-    () => this.mutationContext(),
-    () => this.attachContext()
+  readonly mutations = mutations.structuredAgentSessionMutationDelegates(
+    this.mutationContext,
+    this.attachContext
   )
   cancel = this.mutations.cancel
   respondToPrompt = this.mutations.respondToPrompt
@@ -280,6 +276,8 @@ export class StructuredAgentSessionHost {
   readOptions = this.mutations.readOptions
 
   rewind = this.mutations.rewind
+  checkRewindCheckpoint = this.rewindCheckpoints.checkRewindCheckpoint
+  deleteSessionCheckpoints = this.rewindCheckpoints.deleteSessionCheckpoints
 
   conversationCommand = this.conversationCommands.run
   readCommands = this.reads.readCommands
@@ -307,40 +305,41 @@ export class StructuredAgentSessionHost {
   sendAnswer = this.reads.sendAnswer
   mailObservation = this.reads.mailObservation
   holdMailSources = this.reads.holdMailSources
-  wakeQueuedMessages = (sessionId: string) => this.queued.refresh(sessionId)
+  wakeQueuedMessages = this.queued.refresh
 
   private readonly startJournal = structuredAgentStartJournal(() => this.deps, this.conversation)
   captureAgentStartDestination = this.startJournal.captureAgentStartDestination
   appendAgentStart = this.startJournal.appendAgentStart
 
-  currentWork = this.clientDelivery.readCurrentWork
+  currentWork = this.delivery.readCurrentWork
   currentWorkAtRest = this.reads.currentWorkAtRest
   readCurrentRequests: Background['currentRequests'] = (req) => this.background.currentRequests(req)
 
-  observeJournalPublications = this.clientDelivery.observeJournalPublications
+  observeJournalPublications = this.delivery.observeJournalPublications
 
-  subscribe: Background['subscribe'] = (input) => this.background.subscribe(input)
+  subscribe: Background['subscribe'] = (i) => this.reads.subscribe(i, this.background)
 
   settleLateDispatch = this.mutations.settleLateDispatch
-  publishWorkChanged: (sessionId: string) => void = this.clientDelivery.publishGenerationEnded
+  publishWorkChanged: (sessionId: string) => void = this.delivery.publishGenerationEnded
   publishBackgroundTasks = (sessionId: string): void => this.background.publish(sessionId)
   commandDetail: Background['commandDetail'] = (...a) => this.background.commandDetail(...a)
 
-  publishChildWorkEvidence = this.clientDelivery.publishChildWork
-  unsubscribe = (id: string, key: string): void => this.clientDelivery.subscribers.close(id, key)
+  publishChildWorkEvidence = this.delivery.publishChildWork
+  unsubscribe = (id: string, key: string): void => this.delivery.subscribers.close(id, key)
 
-  subscribeStatus = this.clientDelivery.subscribeStatus
-  publishConversationName = this.clientDelivery.publishConversationName
+  subscribeStatus = this.delivery.subscribeStatus
+  publishConversationName = this.delivery.publishConversationName
   regenerateConversationName = this.reads.regenerateConversationName
   setUserConversationName = this.reads.setUserConversationName
   skipAsyncQuestions = this.reads.skipAsyncQuestions
 
-  subscribeTurnCompletions = this.clientDelivery.subscribeTurnCompletions
-  readStatusSummary = this.clientDelivery.readStatusSummary
+  subscribeTurnCompletions = this.delivery.subscribeTurnCompletions
+  private readonly idleCompaction = usageLimit.startIdleCompaction(this.mutationContext, this)
+  readStatusSummary = this.delivery.readStatusSummary
   /** The usage-limit continue as the journal stands now, ahead of the next status publish. */
   readUsageLimitContinue = async (id: string) =>
-    this.usageLimitContinue.readState(id, await this.clientDelivery.readUsageLimitCut(id))
-  publishedWork = this.clientDelivery.readPublishedWork
+    this.usageLimitContinue.readState(id, await this.delivery.readUsageLimitCut(id))
+  publishedWork = this.delivery.readPublishedWork
 
   private collaborators = () => ({
     deps: this.deps,
@@ -349,9 +348,10 @@ export class StructuredAgentSessionHost {
     sessions: this.sessions,
     conversationDelivery: this.conversationDelivery,
     runtimeState: this.runtimeState,
-    clientDelivery: this.clientDelivery,
-    subscribers: this.clientDelivery.subscribers,
-    serialize: this.serialize
+    clientDelivery: this.delivery,
+    subscribers: this.delivery.subscribers,
+    serialize: this.serialize,
+    now: () => this.now()
   })
   collaboratorsForTests = this.collaborators
 }

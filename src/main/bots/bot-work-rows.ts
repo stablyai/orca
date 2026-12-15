@@ -37,6 +37,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS bot_work_current_address
   ON bot_work (bot_id, source, external_id) WHERE closed_at IS NULL AND current = 1;
 CREATE INDEX IF NOT EXISTS idx_bot_work_live_bot
   ON bot_work (bot_id) WHERE closed_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_bot_work_closed_at
+  ON bot_work (closed_at) WHERE closed_at IS NOT NULL;
 -- From builds that tracked each row's pull request and woke the bot on it.
 DROP INDEX IF EXISTS bot_work_live_pr;
 DROP TABLE IF EXISTS bot_pr_wakes;

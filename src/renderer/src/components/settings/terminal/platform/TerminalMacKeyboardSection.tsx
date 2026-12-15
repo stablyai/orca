@@ -3,6 +3,7 @@ import { joinSentences } from '../../../../../../shared/text/sentence-joining'
 import { useDetectedOptionAsAlt } from '@/lib/keyboard-layout/use-effective-mac-option-as-alt'
 import { useTranslate } from '@/i18n/use-translate'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { searchKeywords } from '../../search/settings-search-keywords'
 import { TERMINAL_MAC_YEN_SETTING_ID } from './terminal-advanced-platform-search'
 import {
   SettingsRow,
@@ -42,21 +43,30 @@ export function TerminalMacKeyboardSection({
           'auto.components.settings.TerminalPane.2561d3fc1b',
           'Controls whether the macOS Option key sends Alt/Esc sequences or composes characters.'
         )}
-        keywords={[
-          'terminal',
-          'option',
-          'alt',
-          'key',
-          'meta',
-          'compose',
-          'mac',
-          'macos',
-          'keyboard',
-          'german',
-          'international',
-          'readline',
-          'ghostty'
-        ]}
+        keywords={searchKeywords(
+          [
+            { key: 'auto.components.settings.terminal.search.f66a7cf715', fallback: 'terminal' },
+            { key: 'auto.components.settings.terminal.search.b37edfc65a', fallback: 'option' },
+            { key: 'auto.components.settings.terminal.search.c4427dc5ff', fallback: 'alt' },
+            { key: 'auto.components.settings.terminal.search.38f1b4f4cb', fallback: 'key' },
+            { key: 'auto.components.settings.terminal.search.7ace5beec9', fallback: 'meta' },
+            { key: 'auto.components.settings.terminal.search.983d45cf4c', fallback: 'compose' },
+            { key: 'auto.components.settings.terminal.search.1ab57a0fbd', fallback: 'mac' },
+            { key: 'auto.components.settings.terminal.search.d8d6f7a3c5', fallback: 'macos' },
+            { key: 'auto.components.settings.terminal.search.abaa24752d', fallback: 'keyboard' },
+            { key: 'auto.components.settings.terminal.search.dd4f6cb541', fallback: 'german' },
+            {
+              key: 'auto.components.settings.terminal.search.b3b94cfcb5',
+              fallback: 'international'
+            },
+            {
+              key: 'auto.components.settings.terminal.search.fae142a354',
+              fallback: 'readline',
+              aliases: ['ghostty']
+            }
+          ],
+          t
+        )}
       >
         <SettingsRow
           alignTop
@@ -92,6 +102,7 @@ export function TerminalMacKeyboardSection({
           ])}
           control={
             <SettingsSegmentedControl
+              wrap
               ariaLabel={t('auto.components.settings.TerminalPane.0a10420e1a', 'Option as Alt')}
               value={settings.terminalMacOptionAsAlt}
               onChange={(option) => updateSettings({ terminalMacOptionAsAlt: option })}
@@ -132,17 +143,20 @@ export function TerminalMacKeyboardSection({
           'auto.components.settings.TerminalPane.1c337bef4a',
           'Controls whether pressing the JIS Yen (¥) key sends a backslash (\\\\) instead.'
         )}
-        keywords={[
-          'terminal',
-          'yen',
-          'backslash',
-          'japanese',
-          'keyboard',
-          'mac',
-          'macos',
-          'jis',
-          'intl'
-        ]}
+        keywords={searchKeywords(
+          [
+            { key: 'auto.components.settings.terminal.search.f66a7cf715', fallback: 'terminal' },
+            { key: 'auto.components.settings.terminal.search.9c35f56625', fallback: 'yen' },
+            { key: 'auto.components.settings.terminal.search.98059d0944', fallback: 'backslash' },
+            { key: 'auto.components.settings.terminal.search.24f7977756', fallback: 'japanese' },
+            { key: 'auto.components.settings.terminal.search.abaa24752d', fallback: 'keyboard' },
+            { key: 'auto.components.settings.terminal.search.1ab57a0fbd', fallback: 'mac' },
+            { key: 'auto.components.settings.terminal.search.d8d6f7a3c5', fallback: 'macos' },
+            { key: 'auto.components.settings.terminal.search.b495dc6a9f', fallback: 'jis' },
+            { key: 'auto.components.settings.terminal.search.4cec42dbf7', fallback: 'intl' }
+          ],
+          t
+        )}
       >
         <SettingsSwitchRow
           label={t(

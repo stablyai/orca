@@ -1,4 +1,6 @@
+import { stat } from 'node:fs/promises'
 import type { HookListenerState } from '../../listener-state'
+import { readLastUserPromptFromTranscriptAsync } from '../../transcript-lines'
 
 export type AntigravityTranscriptOrigin = 'root' | 'child' | 'unknown'
 
@@ -82,6 +84,48 @@ export function rememberAntigravityTranscriptPrompt(
   setBoundedCacheEntry(state.antigravityTranscriptCache.prompts, transcriptPath, entry)
 }
 
+export async function readAntigravityUserPromptWithStatCache(
+  state: HookListenerState,
+  transcriptPath: string,
+  keepReading: () => boolean
+): Promise<string | undefined> {
+  const stats = await stat(transcriptPath).catch(() => undefined)
+  if (!stats?.isFile() || !keepReading()) {
+    return undefined
+  }
+  const cached = state.antigravityTranscriptCache.prompts.get(transcriptPath)
+  if (
+    cached &&
+    cached.ino === stats.ino &&
+    cached.size === stats.size &&
+    cached.mtimeMs === stats.mtimeMs
+  ) {
+    return cached.prompt
+  }
+  // Why: Windows reports ino 0 on some network and FAT volumes, which proves nothing about file identity.
+  const incremental =
+    cached !== undefined && cached.ino !== 0 && cached.ino === stats.ino && stats.size > cached.size
+  let hadError = false
+  const found = await readLastUserPromptFromTranscriptAsync(
+    transcriptPath,
+    keepReading,
+    incremental ? cached.size : undefined,
+    () => {
+      hadError = true
+    }
+  )
+  const prompt = found ?? (incremental && !hadError ? cached.prompt : undefined)
+  if (!hadError && keepReading()) {
+    rememberAntigravityTranscriptPrompt(state, transcriptPath, {
+      ino: stats.ino,
+      size: stats.size,
+      mtimeMs: stats.mtimeMs,
+      prompt
+    })
+  }
+  return prompt
+}
+
 /** Antigravity transcript reads done off the event loop before a hook is normalized; sync readers use them instead of blocking. */
 export type PrefetchedAntigravityTranscriptReads = {
   /** Set once the hook stopped waiting; a closed prefetch starts no further reads. */
@@ -90,6 +134,7 @@ export type PrefetchedAntigravityTranscriptReads = {
   userPrompts: Map<string, string | undefined>
   /** Present only when the caller requested Stop-reply prefetching (e.g. relay spool replay). */
   stopReplies?: Map<string, string | undefined>
+  sideConversationId?: string
 }
 
 let prefetched: PrefetchedAntigravityTranscriptReads | undefined
@@ -148,4 +193,8 @@ export function prefetchedAntigravityStopReply(
         ? prefetched.stopReplies.get(transcriptPath)
         : undefined
   }
+}
+
+export function prefetchedAntigravitySideConversation(id: string | undefined): boolean {
+  return id !== undefined && prefetched?.sideConversationId === id
 }

@@ -10,10 +10,7 @@ import {
   createManagedCommandMatcher,
   removeManagedCommands
 } from '../agent-hooks/installation/commands/managed-hook-command-matching'
-import {
-  readHooksJson,
-  readHooksJsonWithRaw
-} from '../agent-hooks/installation/configuration/hooks-json-read'
+import { readHooksJson } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
 import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
@@ -116,14 +113,13 @@ export class CopilotHookService {
   install(): AgentHookInstallStatus {
     const configPath = getConfigPath()
     const scriptPath = getManagedScriptPath()
-    const { config, failureKind } = readHooksJsonWithRaw(configPath)
+    const config = readHooksJson(configPath)
     if (!config) {
       return {
         agent: 'copilot',
         state: 'error',
         configPath,
         managedHooksPresent: false,
-        failureKind,
         detail: 'Could not parse Copilot hooks/orca.json'
       }
     }

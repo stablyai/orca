@@ -1,18 +1,17 @@
 import React, { useId } from 'react'
-import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { ChevronRight, MessageSquare, Undo2, X } from 'lucide-react'
-import { useShallow } from 'zustand/react/shallow'
+import { ChevronRight, MessageSquare, X } from 'lucide-react'
+import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   canHideWslMovedEntry,
   selectListedWslMovedChatWorkspaces,
   selectWslMovedChatWorkspaces
 } from '@/store/repos/wsl-moved-projects'
+import { selectStableWslMovedTabs } from './wsl-moved-section-tabs'
 import { activateWslMovedWorkspace } from '@/lib/workspace/activation/wsl-moved-chat-activation'
-import { bringWslMovedProjectBack } from '@/lib/workspace/ownership/wsl-moved-project-use-here'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
@@ -35,8 +34,8 @@ function hideMovedProject(project: WslMovedProject, t: ReturnType<typeof useTran
     }),
     {
       description: t(
-        'sidebar.wslMoved.hiddenToastDescription',
-        '“Use on this computer again” stays in its menu under the {{distro}} host.',
+        'sidebar.wslMoved.hiddenToastStillOnHost',
+        'It stays listed under the {{distro}} host.',
         { distro: project.distro }
       )
     }
@@ -45,12 +44,9 @@ function hideMovedProject(project: WslMovedProject, t: ReturnType<typeof useTran
 
 const WslMovedProjectsSectionSurface = React.memo(function WslMovedProjectsSectionSurface() {
   const t = useTranslate()
-  // Own language subscription: this memo boundary would otherwise keep the boot language.
-  useTranslation()
-  const confirm = useConfirmationDialog()
   const listId = useId()
-  const collapsed = useAppStore((state) => state.wslMovedSectionCollapsed)
-  const hiddenKeys = useAppStore((state) => state.hiddenWslMovedProjectKeys)
+  const collapsed = useAppStoreKey('wslMovedSectionCollapsed')
+  const hiddenKeys = useAppStoreKey('hiddenWslMovedProjectKeys')
   const catalog = useAppStore(
     useShallow((state) =>
       // Why: with nothing moved, tab and catalog churn must not re-render this section.
@@ -60,33 +56,40 @@ const WslMovedProjectsSectionSurface = React.memo(function WslMovedProjectsSecti
             wslMovedProjects: state.wslMovedProjects,
             worktreesByRepo: selectWorktreesByRepo(state),
             folderWorkspaces: selectFolderWorkspaces(state),
-            // oxlint-disable-next-line app-store-performance/no-whole-hot-map-selector -- lists chats across all moved WSL projects; only mounted while wslMovedProjects is non-empty
-            unifiedTabsByWorktree: state.unifiedTabsByWorktree,
             repos: state.repos,
             runtimeEnvironments: state.runtimeEnvironments,
             projectGroups: state.projectGroups
           }
     )
   )
-  const activeWorktreeId = useAppStore((state) => state.activeWorktreeId)
-  const activeTabId = useAppStore((state) => {
-    const key = state.activeWorktreeId
-    const groupId = key ? state.activeGroupIdByWorktree[key] : undefined
-    return key
-      ? (state.groupsByWorktree[key]?.find((g) => g.id === groupId)?.activeTabId ?? null)
-      : null
-  })
-  const groups = React.useMemo(
-    () =>
-      catalog
-        ? selectListedWslMovedChatWorkspaces(
-            selectWslMovedChatWorkspaces(catalog),
-            hiddenKeys,
-            catalog
-          ).map((entry) => ({ ...entry, canHide: canHideWslMovedEntry(catalog, entry) }))
-        : [],
-    [catalog, hiddenKeys]
+  // Why: only the moved workspaces' tab lists feed the section; other tab churn keeps this object.
+  const movedTabs = useAppStoreFields(['wslMovedProjects', 'unifiedTabsByWorktree'], (state) =>
+    state.wslMovedProjects.length === 0
+      ? null
+      : selectStableWslMovedTabs(state.wslMovedProjects, state.unifiedTabsByWorktree)
   )
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
+  const activeTabId = useAppStoreFields(
+    ['activeWorktreeId', 'activeGroupIdByWorktree', 'groupsByWorktree'],
+    (state) => {
+      const key = state.activeWorktreeId
+      const groupId = key ? state.activeGroupIdByWorktree[key] : undefined
+      return key
+        ? (state.groupsByWorktree[key]?.find((g) => g.id === groupId)?.activeTabId ?? null)
+        : null
+    }
+  )
+  const groups = React.useMemo(() => {
+    if (!catalog || !movedTabs) {
+      return []
+    }
+    return selectListedWslMovedChatWorkspaces(
+      selectWslMovedChatWorkspaces(catalog, movedTabs),
+      hiddenKeys,
+      catalog
+      // Why: the hide button shows only when expanded; the count needs just the hidden filter.
+    ).map((entry) => ({ ...entry, canHide: !collapsed && canHideWslMovedEntry(catalog, entry) }))
+  }, [catalog, movedTabs, hiddenKeys, collapsed])
   if (groups.length === 0) {
     return null
   }
@@ -123,23 +126,6 @@ const WslMovedProjectsSectionSurface = React.memo(function WslMovedProjectsSecti
               <div className="min-w-0 flex-1 truncate text-[13px] font-semibold leading-none">
                 {project.displayName}
               </div>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-xs"
-                    data-testid="wsl-moved-use-here"
-                    aria-label={t('sidebar.wslMoved.useHere', 'Use on this computer again')}
-                    onClick={() => void bringWslMovedProjectBack(project, confirm)}
-                  >
-                    <Undo2 />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent side="top" sideOffset={4}>
-                  {t('sidebar.wslMoved.useHere', 'Use on this computer again')}
-                </TooltipContent>
-              </Tooltip>
               {canHide ? (
                 <Tooltip>
                   <TooltipTrigger asChild>

@@ -21,11 +21,29 @@ export const BotGroupCreate = lazyZodSchema(() =>
   })
 )
 
-export const BotGroupRead = lazyZodSchema(() =>
-  Room.extend({
-    beforeSequence: z.number().int().positive().optional()
+export const BotGroupReplyPosition = lazyZodSchema(() =>
+  z.object({ anchor: z.number().int().nonnegative(), id: z.number().int().nonnegative() })
+)
+const BotGroupReplyRangeSchema = lazyZodSchema(() =>
+  z.object({
+    first: z.number().int().positive(),
+    last: z.number().int().positive(),
+    afterId: z.number().int().nonnegative().optional(),
+    throughId: z.number().int().nonnegative(),
+    after: BotGroupReplyPosition.optional()
   })
 )
+export type BotGroupReplyRange = z.infer<typeof BotGroupReplyRangeSchema>
+
+export const BotGroupRead = lazyZodSchema(() =>
+  Room.extend({
+    beforeSequence: z.number().int().positive().optional(),
+    includeReplies: z.boolean().optional(),
+    replyRange: BotGroupReplyRangeSchema.optional()
+  })
+)
+
+export const BotGroupTurnRows = lazyZodSchema(() => Room.extend({ operationId: z.string().min(1) }))
 
 export const BotGroupUpdate = lazyZodSchema(() =>
   Revision.extend({
@@ -45,6 +63,7 @@ export const BotGroupSend = lazyZodSchema(() =>
   Revision.extend({
     threadId: Room.shape.threadId,
     messageId: z.string().uuid(),
+    followUps: z.enum(['steer', 'queue']).optional(),
     text: z.string().trim().max(100_000),
     images: z
       .array(z.string().min(1).max(4096))

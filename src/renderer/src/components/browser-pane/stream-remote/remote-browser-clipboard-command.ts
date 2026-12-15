@@ -14,6 +14,8 @@ export type RemoteBrowserClipboardCommandResult = {
   /** Focus is in a frame the page script cannot reach. */
   forwardKeypress: boolean
   tooLarge: boolean
+  /** Copy found no live text selection outside editable targets, so the grab chord may take it. */
+  grabEligible: boolean
 }
 
 const PENDING_CUT_KEY = `Symbol.for('orca.remoteBrowserPendingCut')`
@@ -28,20 +30,26 @@ export function buildRemoteClipboardCommandExpression(
   cutId: string
 ): string {
   return `(() => {
-    let doc = document;
-    let target = doc.activeElement || doc.body;
-    // Why: editors inside shadow roots or same-origin iframes hold the real focus and selection.
-    for (;;) {
-      if (target.shadowRoot && target.shadowRoot.activeElement) {
-        target = target.shadowRoot.activeElement;
-      } else if (target.contentDocument && target.contentDocument.activeElement) {
-        doc = target.contentDocument;
-        target = doc.activeElement;
-      } else {
-        break;
+    const resolveFocus = () => {
+      let doc = document;
+      let target = doc.activeElement || doc.body;
+      // Why: editors inside shadow roots or same-origin iframes hold the real focus and selection.
+      for (;;) {
+        if (target && target.shadowRoot && target.shadowRoot.activeElement) {
+          target = target.shadowRoot.activeElement;
+        } else if (target && target.contentDocument && target.contentDocument.activeElement) {
+          doc = target.contentDocument;
+          target = doc.activeElement;
+        } else {
+          break;
+        }
       }
-    }
-    if (['IFRAME', 'FRAME', 'FENCEDFRAME', 'OBJECT', 'EMBED'].includes(target.tagName)) {
+      return { doc, target };
+    };
+    const isEmbeddedFrame = (el) =>
+      Boolean(el && ['IFRAME', 'FRAME', 'FENCEDFRAME', 'OBJECT', 'EMBED'].includes(el.tagName));
+    const { doc, target } = resolveFocus();
+    if (!target || isEmbeddedFrame(target)) {
       return JSON.stringify({ forwardKeypress: true });
     }
     const view = doc.defaultView;
@@ -75,7 +83,20 @@ export function buildRemoteClipboardCommandExpression(
       }
       const text = readSelection();
       if (command === 'copy') {
-        return { text };
+        const current = resolveFocus();
+        const currentView = current.doc.defaultView;
+        const currentTarget = current.target;
+        const currentSelection = String(current.doc.getSelection?.() ?? '');
+        const editable = Boolean(
+          !currentTarget ||
+          isEmbeddedFrame(currentTarget) ||
+          (currentView &&
+            (currentTarget instanceof currentView.HTMLInputElement ||
+              currentTarget instanceof currentView.HTMLTextAreaElement)) ||
+          currentTarget.isContentEditable ||
+          currentTarget.tagName === 'SELECT'
+        );
+        return { text, grabEligible: !text && !currentSelection && !editable };
       }
       // Like native cut, only an editable selection is cut.
       if (!text || !doc.queryCommandEnabled('delete')) {
@@ -135,7 +156,13 @@ export function buildRemoteCutDeleteExpression(cutId: string): string {
 export function readRemoteClipboardCommandResult(
   result: unknown
 ): RemoteBrowserClipboardCommandResult {
-  const empty = { text: '', cutPending: false, forwardKeypress: false, tooLarge: false }
+  const empty = {
+    text: '',
+    cutPending: false,
+    forwardKeypress: false,
+    tooLarge: false,
+    grabEligible: false
+  }
   const raw = result && typeof result === 'object' && 'result' in result ? result.result : null
   if (typeof raw !== 'string') {
     return empty
@@ -149,7 +176,8 @@ export function readRemoteClipboardCommandResult(
       text: 'text' in parsed && typeof parsed.text === 'string' ? parsed.text : '',
       cutPending: 'cutPending' in parsed && parsed.cutPending === true,
       forwardKeypress: 'forwardKeypress' in parsed && parsed.forwardKeypress === true,
-      tooLarge: 'tooLarge' in parsed && parsed.tooLarge === true
+      tooLarge: 'tooLarge' in parsed && parsed.tooLarge === true,
+      grabEligible: 'grabEligible' in parsed && parsed.grabEligible === true
     }
   } catch {
     return empty

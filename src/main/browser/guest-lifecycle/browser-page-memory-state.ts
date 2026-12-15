@@ -14,6 +14,7 @@ export type Page = {
   releaseThrottle: (() => void) | null
   history: History | null
   restoring: Promise<void> | null
+  discardAbort?: AbortController | null
   retired: Map<number, { guest: Electron.WebContents; rendererId: number }>
   token: string | null
   invalidation?: { guest: Electron.WebContents; notify: () => void }

@@ -1,5 +1,6 @@
 import { Fragment, useState } from 'react'
 import { ChevronRight, TriangleAlert } from 'lucide-react'
+import { Collapse } from '@/components/ui/collapse'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
@@ -165,11 +166,14 @@ function ActivityRun({
         <span className="flex h-5 shrink-0 items-center text-muted-foreground">
           <ChevronRight
             aria-hidden="true"
-            className={cn('size-3.5 transition-transform', open && 'rotate-90')}
+            className={cn(
+              'size-3.5 transition-transform motion-reduce:transition-none',
+              open && 'rotate-90'
+            )}
           />
         </span>
       </button>
-      {open ? (
+      <Collapse open={open}>
         <div className="mt-1">
           {run.error ? <ErrorLine message={run.error} /> : null}
           {removed.length > 0 ? (
@@ -208,7 +212,7 @@ function ActivityRun({
             </>
           ) : null}
         </div>
-      ) : null}
+      </Collapse>
     </div>
   )
 }

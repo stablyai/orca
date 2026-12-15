@@ -24,6 +24,13 @@ describe('parseProcNetTcp', () => {
     ])
   })
 
+  it('reports IPv4-mapped tcp6 listeners by their IPv4 address', () => {
+    const tcp6 = `  sl  local_address                         remote_address                        st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode
+   0: 0000000000000000FFFF00000100007F:1F90 00000000000000000000000000000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 41400 1 0000000000000000 100 0 0 10 0
+`
+    expect(parseProcNetTcp(tcp6, 1000)).toEqual([{ host: '127.0.0.1', port: 8080, inode: 41400 }])
+  })
+
   it('keeps every listener when the scanning host runs as root', () => {
     expect(parseProcNetTcp(PROC_NET_TCP, 0).map((listener) => listener.port)).toEqual([
       8080, 8081, 22, 5432, 11111, 3000, 8009

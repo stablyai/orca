@@ -118,6 +118,7 @@ describe('on the director hostname', () => {
       expect((await h.send(DIRECTOR_HOST, path, upgrade)).status).toBe(404)
     }
     expect((await h.send(DIRECTOR_HOST, '/v1/regions', { method: 'POST' })).status).toBe(404)
+    expect((await h.send(DIRECTOR_HOST, '/v1/regions', { method: 'HEAD' })).status).toBe(200)
     expect((await h.send(DIRECTOR_HOST, '/health')).body).toBe(JSON.stringify({ ok: true, connectionCapacityProtocol: 2 }))
     expect(h.calls).toEqual([])
     expect(h.metrics).toContain('director:regions:200')

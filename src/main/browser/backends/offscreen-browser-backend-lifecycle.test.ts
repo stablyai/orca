@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ExtensionPageStart from '../extensions/profile-sessions/browser-extension-page-start'
+import { OffscreenPageIdleClock } from './offscreen-page-idle-freeing'
 
 const mocks = vi.hoisted(() => {
   const state: { extensionsReady: Promise<void> | null } = { extensionsReady: null }
@@ -115,6 +116,27 @@ describe('OffscreenBrowserBackend lifecycle', () => {
       this.isDestroyed = window.isDestroyed.bind(window)
       this.destroy = window.destroy.bind(window)
     })
+  })
+
+  it('lets a paused idle check stay quiescent until navigation starts a new idle period', () => {
+    vi.useFakeTimers()
+    const guest = new MockWebContents(42)
+    const clock = new OffscreenPageIdleClock(() => 100)
+    const onIdle = vi.fn()
+    try {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: idle clock only observes navigation and the existing lease signal.
+      clock.track('offscreen-page', guest as never, onIdle)
+      vi.advanceTimersByTime(100)
+      expect(onIdle).toHaveBeenCalledTimes(1)
+      vi.advanceTimersByTime(2_000)
+      expect(onIdle).toHaveBeenCalledTimes(1)
+      guest.emit('did-navigate')
+      vi.advanceTimersByTime(100)
+      expect(onIdle).toHaveBeenCalledTimes(2)
+    } finally {
+      clock.untrack('offscreen-page')
+      vi.useRealTimers()
+    }
   })
 
   it('publishes safe page metadata while the offscreen guest retains its native URL', async () => {

@@ -5,6 +5,7 @@ import { createWslOrcadHostTransport } from './wsl-orcad-host-transport'
 import { pinnedWslHostLinuxUser } from './wsl-orcad-host-user'
 import { orcadPublicKeyCommand } from '../host-lifecycle/wsl-host-ssh-orcad-conflict'
 import type { WslOrcadHostTarget } from './wsl-orcad-host-target'
+import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 
 const USER_MARKER = '__ORCA_WSL_USER__ '
 const KEY_MARKER = '__ORCA_WSL_KEY__ '
@@ -12,17 +13,35 @@ const PEER_MARKER = '__ORCA_WSL_PEER__ '
 // Every managed orcad's argv names its entry this way; the probe's own argv runs as this account.
 const ORCAD_ARGV = '/orcad.js --json --bind '
 
-/** Test seam: where the probe reads the process list. */
-type FactsSources = { processes: string }
+/** Test seams: where the probe reads the process list, and the /proc it falls back to. */
+type FactsSources = { processes: string; procRoot: string }
+
+/**
+ * `uid args` per process. Minimal distros ship no ps (#65477): there, read each process's
+ * effective uid from /proc/<pid>/status and its argv from /proc/<pid>/cmdline.
+ */
+function procProcessesFunction(procRoot: string): string {
+  return (
+    `_orca_proc_processes() { for _orca_p in ${quotePosixShell(procRoot)}/[0-9]*; do _orca_u=; ` +
+    'while read -r _orca_k _orca_r _orca_e _orca_rest; do ' +
+    'if [ "$_orca_k" = Uid: ]; then _orca_u=$_orca_e; break; fi; ' +
+    'done 2>/dev/null < "$_orca_p/status"; [ -n "$_orca_u" ] || continue; ' +
+    'printf \'%s %s\\n\' "$_orca_u" "$(tr \'\\000\' \' \' 2>/dev/null < "$_orca_p/cmdline")"; done; };'
+  )
+}
+
+const PROCESSES = '{ ps -eo uid=,args= 2>/dev/null || _orca_proc_processes; }'
 
 /** Account and key lines, then the first other account running a managed orcad here, if any. */
-export function wslAccountFactsCommand(
-  sources: FactsSources = { processes: 'ps -eo uid=,args= 2>/dev/null' }
-): string {
+export function wslAccountFactsCommand(sources: Partial<FactsSources> = {}): string {
   return [
+    procProcessesFunction(sources.procRoot ?? '/proc'),
     `_orca_me=$(id -u); printf '${USER_MARKER}%s %s\\n' "$_orca_me" "$(id -un 2>/dev/null)";`,
     `printf '${KEY_MARKER}%s\\n' "$(${orcadPublicKeyCommand('$HOME')})";`,
-    `_orca_peer=$(${sources.processes} | awk -v me="$_orca_me" '$1 != me && index($0, "${ORCAD_ARGV}") { print $1; exit }');`,
+    // Builtins only: minimal distros ship no awk (#65477).
+    `_orca_peer=$(${sources.processes ?? PROCESSES} | while read -r _orca_uid _orca_args; do`,
+    `[ "$_orca_uid" != "$_orca_me" ] || continue;`,
+    `case "$_orca_uid $_orca_args" in (*${quotePosixShell(ORCAD_ARGV)}*) printf %s "$_orca_uid"; break;; esac; done);`,
     `printf '${PEER_MARKER}%s %s\\n' "$_orca_peer" "$([ -n "$_orca_peer" ] && getent passwd "$_orca_peer" | cut -d: -f1)"`
   ].join(' ')
 }

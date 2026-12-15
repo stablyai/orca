@@ -343,17 +343,17 @@ export function MobileTasksLegacySurface({ model }: { model: ConnectionPresentat
           visible={taskUiReady && pendingHostedStateChange != null}
           title={
             pendingHostedStateChange
-              ? getHostedStateConfirmTitle(pendingHostedStateChange)
+              ? getHostedStateConfirmTitle(pendingHostedStateChange, t)
               : t('tasks.legacySurface.updateItemTitle', 'Update Item')
           }
           message={
             pendingHostedStateChange
-              ? getHostedStateConfirmMessage(pendingHostedStateChange)
+              ? getHostedStateConfirmMessage(pendingHostedStateChange, t)
               : undefined
           }
           confirmLabel={
             pendingHostedStateChange
-              ? getHostedStateConfirmLabel(pendingHostedStateChange)
+              ? getHostedStateConfirmLabel(pendingHostedStateChange, t)
               : t('common.confirm', 'Confirm')
           }
           destructive={pendingHostedStateChange?.nextState === 'closed'}

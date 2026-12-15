@@ -34,6 +34,7 @@ function agents(state: State): NativeChatSubagentEntry[] {
       tokens: 191_300,
       startedAt: T0,
       agentType: 'Explore',
+      model: 'claude-haiku-5-5',
       ...settled,
       ...(state === 'completed'
         ? {
@@ -115,7 +116,9 @@ function session(state: State, assignment = true): NativeChatLiveSession {
             state: 'working',
             tokens: 12_400,
             startedAt: T0 + 60_000,
-            agentType: 'Explore'
+            agentType: 'Explore',
+            model: 'claude-haiku-5-5',
+            effort: 'high'
           }
         ]
       }

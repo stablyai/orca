@@ -15,6 +15,7 @@ import { structuredAgentSessionIdFromTabId } from '../../../../shared/agent-sess
 import type { RuntimeWorktreeAgentSource } from './runtime-worktree-agent-source'
 import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import { isHeldRestoredPermission } from './runtime-hook-agent-row-selection'
 
 export type ConnectedPtyEvidence = {
   tabIds: ReadonlySet<string>
@@ -50,6 +51,8 @@ export function collectRuntimeWorktreePtyAgentSources(args: {
   connectedPtyEvidence: ConnectedPtyEvidence
   /** A chat's /clear root: the Orca session ID its row names. Defaults to this host's records. */
   chatOrcaSessionId?: (sessionId: string) => string
+  /** Whether a live PTY's screen may still show the dialog its restored hook row waits on (#35962). */
+  screenMayHoldDialog: (ptyId: string) => boolean
 }): RuntimeWorktreeAgentSource[] {
   const rowSources = new Map<
     string,
@@ -61,21 +64,28 @@ export function collectRuntimeWorktreePtyAgentSources(args: {
       ? null
       : paneAgentIdentity({ paneKey: source.paneKey, row: source })
     const entry = source.structuredHost ? source : identity?.status
-    if (
-      !entry ||
-      identity?.ended ||
-      entry.restoredUnconfirmed === true ||
-      source.providerSessionOnly === true
-    ) {
+    if (!entry || identity?.ended || source.providerSessionOnly === true) {
       continue
     }
-    const hookPayload = pickParsedAgentStatusPayload(entry)
-    const children = publishedStructuredChildren(entry, args.readStructuredSummary)
     const terminalHandle =
       entry.terminalHandle ??
       (entry.structuredHost
         ? undefined
         : args.connectedPtyEvidence.terminalHandleByPaneKey.get(entry.paneKey))
+    const ptyId = terminalHandle
+      ? args.connectedPtyEvidence.ptyIdByTerminalHandle.get(terminalHandle)
+      : undefined
+    if (
+      entry.restoredUnconfirmed === true &&
+      (ptyId === undefined ||
+        !isHeldRestoredPermission(entry, {
+          screenMayHoldDialog: () => args.screenMayHoldDialog(ptyId)
+        }))
+    ) {
+      continue
+    }
+    const hookPayload = pickParsedAgentStatusPayload(entry)
+    const children = publishedStructuredChildren(entry, args.readStructuredSummary)
     const chatSessionId =
       entry.structuredHost && entry.connectionId === null && entry.tabId
         ? structuredAgentSessionIdFromTabId(entry.tabId)
@@ -87,9 +97,7 @@ export function collectRuntimeWorktreePtyAgentSources(args: {
         : undefined)
     rowSources.set(entry.paneKey, {
       paneKey: entry.paneKey,
-      ptyId: terminalHandle
-        ? args.connectedPtyEvidence.ptyIdByTerminalHandle.get(terminalHandle)
-        : undefined,
+      ptyId,
       terminalHandle,
       tabId: entry.tabId,
       worktreeId: entry.worktreeId,

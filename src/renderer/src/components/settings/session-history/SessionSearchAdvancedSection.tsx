@@ -91,10 +91,15 @@ export function SessionSearchAdvancedSection({
         <CollapsibleTrigger asChild>
           <Button type="button" variant="ghost" size="xs">
             {t('sessionHistory.settings.advanced', 'Advanced')}
-            <ChevronDown className={cn('size-4 transition-transform', open && 'rotate-180')} />
+            <ChevronDown
+              className={cn(
+                'size-4 transition-transform motion-reduce:transition-none',
+                open && 'rotate-180'
+              )}
+            />
           </Button>
         </CollapsibleTrigger>
-        <CollapsibleContent>
+        <CollapsibleContent animation="height">
           <SettingsRow
             label={t('sessionHistory.settings.deleteIndexCopy', 'Clear search data')}
             description={sessionSearchClearDescription(enabled, t)}

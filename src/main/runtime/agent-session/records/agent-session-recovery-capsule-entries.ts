@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import {
   AGENT_SESSION_RESUME_FAILURE_OUTCOMES,
+  MAX_RESUME_MARKER_ITEM_ID_LENGTH,
   parseAgentSessionResumeMarker,
   type AgentSessionResumeFailureOutcome,
   type AgentSessionResumeMarker
@@ -34,7 +35,7 @@ const failureSchema = lazyZodSchema(() =>
     reason: z.string().max(MAX_FAILURE_FIELD_LENGTH),
     details: z.unknown().optional(),
     latestPrompt: z.string().max(MAX_FAILURE_FIELD_LENGTH),
-    latestUserItemId: z.string().max(MAX_FAILURE_FIELD_LENGTH).nullable()
+    latestUserItemId: z.string().max(MAX_RESUME_MARKER_ITEM_ID_LENGTH).nullable()
   })
 )
 // Keep failures in a separate optional key: older builds reject new entry states but ignore unknown keys.

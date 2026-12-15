@@ -7,6 +7,12 @@ import { classifyTerminalProcessInspectionFailure } from '../../../../../shared/
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { getRemoteRuntimePtyOwner } from '../identity/remote-runtime-pty-owner'
 import { recordRuntimeTerminalInputForPtyId } from './runtime-terminal-input-recording'
+import {
+  isOwnershipReleaseHeld,
+  isPtyDetachedFromWindow,
+  writeAcceptedPtyBatchOrHoldDuringRelease,
+  writeAcceptedPtyOrHoldDuringRelease
+} from '../../window-ownership/pty-ownership-release-hold'
 
 const DESKTOP_RUNTIME_CLIENT = { id: 'orca-desktop', type: 'desktop' } as const
 
@@ -30,6 +36,16 @@ export async function sendRuntimePtyInputVerified(
   }
   const owner = getRemoteRuntimePtyOwner(ptyId)
   if (!owner) {
+    if (!options?.requireWriteSettlement && isOwnershipReleaseHeld(ptyId)) {
+      const accepted = await writeAcceptedPtyOrHoldDuringRelease(ptyId, data, inputKind)
+      if (accepted) {
+        recordRuntimeTerminalInputForPtyId(ptyId)
+      }
+      return accepted
+    }
+    if (isPtyDetachedFromWindow(ptyId)) {
+      return false
+    }
     if (options?.requireWriteSettlement) {
       // Why: an answer that dismisses its card must not fall back to an unacknowledged write.
       const accepted = await window.api.pty.writeAccepted(ptyId, data, inputKind, options)
@@ -40,6 +56,17 @@ export async function sendRuntimePtyInputVerified(
     }
     const accepted = await window.api.pty.writeAccepted(ptyId, data, inputKind)
     if (!accepted) {
+      // Never fall back to a dropped fire-and-forget write once this window detached from the PTY.
+      if (isPtyDetachedFromWindow(ptyId)) {
+        return false
+      }
+      if (isOwnershipReleaseHeld(ptyId)) {
+        const heldAccepted = await writeAcceptedPtyOrHoldDuringRelease(ptyId, data, inputKind)
+        if (heldAccepted) {
+          recordRuntimeTerminalInputForPtyId(ptyId)
+        }
+        return heldAccepted
+      }
       window.api.pty.write(ptyId, data, inputKind)
       // SSH/local fallback writes are fire-and-forget; boolean advances UX while hook telemetry proves actual turns.
       recordRuntimeTerminalInputForPtyId(ptyId)
@@ -79,4 +106,31 @@ export async function sendRuntimePtyInputVerified(
     }
     throw error
   }
+}
+
+/** Keep a multi-chunk local write transaction together in one held batch so detach cannot split it. */
+export async function sendRuntimePtyInputBatchVerified(
+  ptyId: string,
+  chunks: readonly string[],
+  inputKind: TerminalInputKind
+): Promise<boolean> {
+  if (isPtyDetachedFromWindow(ptyId)) {
+    return false
+  }
+  if (inputKind === 'driving') {
+    noteTerminalWebglAtlasTyping()
+  }
+  if (!getRemoteRuntimePtyOwner(ptyId) && isOwnershipReleaseHeld(ptyId)) {
+    const accepted = await writeAcceptedPtyBatchOrHoldDuringRelease(ptyId, chunks, inputKind)
+    if (accepted) {
+      recordRuntimeTerminalInputForPtyId(ptyId)
+    }
+    return accepted
+  }
+  for (const chunk of chunks) {
+    if (!(await sendRuntimePtyInputVerified(ptyId, chunk, inputKind))) {
+      return false
+    }
+  }
+  return true
 }
