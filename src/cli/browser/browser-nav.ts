@@ -11,7 +11,12 @@ import type {
   BrowserWaitResult
 } from '../../shared/browser/runtime/runtime-browser-contracts'
 import type { CommandHandler } from '../dispatch/dispatch'
-import { formatScreenshot, formatSnapshot, saveBrowserScreenshot } from './browser-format'
+import {
+  formatScreenshot,
+  formatSnapshot,
+  saveBrowserPdf,
+  saveBrowserScreenshot
+} from './browser-format'
 import { printResult } from '../output/command-result-output'
 import {
   getOptionalImageFormatFlag,
@@ -131,7 +136,7 @@ export const BROWSER_NAV_HANDLERS: Record<string, CommandHandler> = {
   pdf: async ({ flags, client, cwd, json }) => {
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call<BrowserPdfResult>('browser.pdf', target)
-    printResult(result, json, (v) => `PDF exported (${v.data.length} bytes base64)`)
+    printResult(saveBrowserPdf(result), json, (v) => `PDF saved to ${v.path}`)
   },
   'full-screenshot': async ({ flags, client, cwd, json }) => {
     const format = getOptionalImageFormatFlag(flags, 'format') ?? 'png'

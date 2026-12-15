@@ -1,4 +1,8 @@
 import {
+  deriveRepoSlug,
+  type PasteRepoCandidate
+} from '../../source-selection/smart-source-paste-intent'
+import {
   getRepoExecutionHostId,
   parseExecutionHostId,
   type ExecutionHostId
@@ -34,4 +38,18 @@ export function resolveFormHost(args: {
     executionHostId: args.selectedRepo ? getRepoExecutionHostId(args.selectedRepo) : 'local',
     client: repoServer ? (args.serverClients?.get(repoServer) ?? null) : args.desktopClient
   }
+}
+
+// A pasted source can only switch to another repo served by this client.
+export function formHostRepos(
+  repos: readonly MobileWorkspaceRepo[],
+  server: ExecutionHostId | undefined
+) {
+  const hostRepos = repos.filter((repo) => serverOf(repo) === server)
+  const pasteRepos: PasteRepoCandidate[] = hostRepos.map((repo) => ({
+    id: repo.id,
+    displayName: repo.displayName,
+    slug: deriveRepoSlug(repo)
+  }))
+  return { hostRepos, pasteRepos }
 }
