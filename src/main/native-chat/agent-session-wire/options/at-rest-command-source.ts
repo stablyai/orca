@@ -33,8 +33,8 @@ export type AtRestCommandSource = {
   evictUnreadMs?: number | null
   missingWorkspaceIsFailure?: boolean
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
-  /** The account a start uses now, read at scan time; absent scans the chat's saved account. */
-  resolveAccountHome?: () => Promise<AgentSessionAccountHome>
+  /** The account this chat's start uses now, read at scan time; absent scans its saved account. */
+  resolveAccountHome?: (record: AgentSessionRecord) => Promise<AgentSessionAccountHome>
   label: string
   now?: () => number
   dispose?: () => void

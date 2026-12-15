@@ -1,3 +1,4 @@
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { registerAcpRelayAgent } from '../../../acp/process/acp-relay-work-markers'
 import { AcpAtRestCommandCatalog } from '../../../acp/discovery/acp-at-rest-commands'
 import { resolveNativeChatVisualsSkillLocation } from '../../../native-chat/conversation-files/native-chat-visuals-skill-location'
@@ -132,7 +133,7 @@ function createClaudeAdapter(
 ): StructuredAgentRuntimeAdapter {
   const { deps, store, followUps, host } = context
   const overlay = claudeLaunchEnvOverlay(deps).resolveEnv
-  const resolveAccountHome = deps.resolveAgentAccountHome
+  const resolveAccountHome = deps.resolveChatCatalogAccountHome
   return createStructuredClaudeRuntimeAdapter({
     store,
     ...(deps.bindClaudeRateLimits ? { bindAccountRateLimits: deps.bindClaudeRateLimits } : {}),
@@ -142,7 +143,7 @@ function createClaudeAdapter(
       deps.resolveClaudeCommand
     ),
     resolveWorkspacePath: deps.resolveWorkspacePath,
-    ...(resolveAccountHome ? { resolveAccountHome: () => resolveAccountHome('claude') } : {}),
+    ...(resolveAccountHome ? { resolveAccountHome } : {}),
     resolveLaunch: composeStructuredLaunch(
       CLAUDE_STRUCTURED_AGENT,
       structuredAgentLaunchSources(context),
@@ -151,6 +152,12 @@ function createClaudeAdapter(
           resolveLaunchArgs: () => deps.resolveLaunchArgs('claude'),
           ...(deps.resolveClaudeCommand ? { resolveCommand: deps.resolveClaudeCommand } : {}),
           resolveAuthPolicy: deps.resolveClaudeAuthPolicy,
+          ...(deps.resolveSessionAccountId
+            ? {
+                resolveSessionAccountId: (record: AgentSessionRecord) =>
+                  deps.resolveSessionAccountId?.(record, 'claude') ?? null
+              }
+            : {}),
           ...(deps.nativeChatClaudeArtifactTool
             ? { artifactTool: deps.nativeChatClaudeArtifactTool }
             : {}),

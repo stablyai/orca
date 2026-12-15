@@ -153,7 +153,7 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
   private key(record: AgentSessionRecord): string {
     return JSON.stringify([
       record.provider,
-      // A selected account changes through retireContext, not per chat.
+      // A selected account changes through retireContext; a bot's own follows the workspace below.
       this.source.resolveAccountHome ? null : record.accountHome,
       record.location.workspaceId,
       agentSessionPinnedLaunchDirectory(record)
@@ -248,9 +248,8 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
         }
         throw error
       })
-      const accountHome =
-        (await wait(Promise.resolve(this.source.resolveAccountHome?.()))) ?? record.accountHome
-      const chat = { ...record, accountHome }
+      const home = await wait(Promise.resolve(this.source.resolveAccountHome?.(record)))
+      const chat = { ...record, accountHome: home ?? record.accountHome }
       attempt.signal.throwIfAborted()
       if (!directory?.isDirectory()) {
         if (this.source.missingWorkspaceIsFailure) {

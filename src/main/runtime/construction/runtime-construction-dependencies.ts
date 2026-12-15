@@ -107,9 +107,12 @@ export type RuntimeConstructionDependencies = {
   prepareCodexStructuredLaunch?: (input: {
     launchEnv: NodeJS.ProcessEnv
     pollWindowsSandboxMarker?: boolean
+    /** The chat's own saved account (its bot's); absent follows the selection. */
+    accountId?: string
   }) => string | null | Promise<string | null>
   resolveCodexStructuredLaunchHome?: (input: {
     launchEnv: NodeJS.ProcessEnv
+    accountId?: string
   }) => string | null | Promise<string | null>
   prepareCodexCatalogProbeHome?: (homePath: string) => void | Promise<void>
   buildAgentHookPtyEnv?: () => Record<string, string>

@@ -1,6 +1,11 @@
-import { defaultClaudeConfigDir, claudeConfigDirEnvPatch } from './claude-config-dir-pin'
+import {
+  defaultClaudeConfigDir,
+  claudeConfigDirEnvPatch,
+  resetClaudeConfigDirEnv
+} from './claude-config-dir-pin'
 import type { ClaudeAccountRecipe } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import type { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
+import { claudeRoutedHomeAsync } from '../../../claude-accounts/profiles/routing/claude-profile-routed-home'
 import { applyClaudeEnvPatch } from '../../../claude-accounts/runtime-auth/environment'
 import { resolveStructuredClaudeAccountHomePath } from '../../../runtime/agent-session/environment/structured-agent-account-home'
 import { CLAUDE_PROFILE_POINTER_ENV } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
@@ -25,21 +30,28 @@ export async function prepareClaudeLaunchAccount(
   router: ClaudeProfileRouter | undefined,
   env: Record<string, string>,
   recordHome: string,
-  followDesktopSelection = false
+  followDesktopSelection = false,
+  /** The session's own saved account (its bot's); absent follows the selection. */
+  accountId: string | null = null
 ): Promise<ClaudeAccountRecipe> {
   if (!router) {
     const home = followDesktopSelection ? defaultClaudeConfigDir(env) : recordHome
     return { route: 'system', home, configDir: env.CLAUDE_CONFIG_DIR ?? null }
   }
-  const preparation = await router.prepareLaunch()
-  const home =
-    preparation.provenance === 'system'
-      ? await resolveStructuredClaudeAccountHomePath({
-          launchEnv: env,
-          wslDistro: null,
-          getClaudeConfigDirectory: () => router.systemDefaultHome()
-        })
-      : preparation.configDir
+  const preparation = await router.prepareLaunch(accountId)
+  const followsSelection = preparation.provenance === 'system' && !accountId
+  if (accountId && preparation.provenance === 'system') {
+    // An own account without its own login runs in the default folder that holds its login,
+    // whatever folder the launch env names.
+    resetClaudeConfigDirEnv(env, router.userConfigDir(true))
+  }
+  const home = followsSelection
+    ? await resolveStructuredClaudeAccountHomePath({
+        launchEnv: env,
+        wslDistro: null,
+        getClaudeConfigDirectory: () => router.systemDefaultHome()
+      })
+    : preparation.configDir
   applyClaudeEnvPatch(env, preparation.envPatch)
   return preparation.provenance.startsWith('profile:')
     ? { route: 'managed', accountId: preparation.provenance.slice('profile:'.length), home }
@@ -52,13 +64,21 @@ export async function withClaudeLaunchAccountPin(
   router: ClaudeProfileRouter | undefined,
   env: Record<string, string>,
   recordHome: string,
-  followDesktopSelection = false
+  followDesktopSelection = false,
+  accountId: string | null = null
 ): Promise<Record<string, string>> {
+  if (router && accountId && !(await claudeRoutedHomeAsync(router, 'identity', accountId))) {
+    // As prepareClaudeLaunchAccount: the default folder holds this account's login.
+    const pinned = { ...env }
+    resetClaudeConfigDirEnv(pinned, router.userConfigDir(true))
+    return pinned
+  }
   const home = router
     ? await resolveStructuredClaudeAccountHomePath({
         launchEnv: env,
         wslDistro: null,
         purpose: 'identity',
+        accountId,
         getClaudeConfigDirectory: () => router.systemDefaultHome()
       })
     : followDesktopSelection

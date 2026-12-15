@@ -115,8 +115,9 @@ export class UsageLimitAccountHolds {
     try {
       // WSL readings never reach this host, so a WSL launch keeps the cut's own reset.
       if (record && record.location.wslDistro === null) {
-        // Off WSL a launch home follows only the provider's selection, never the chat.
-        const target = JSON.stringify([binding.witness, record.provider])
+        // Per chat: a bot's chat launches on its bot's account, not the provider's selection.
+        // Usage readings below are still shared by home.
+        const target = JSON.stringify([binding.witness, record.provider, id])
         const launch =
           this.launchHomes.get(target) ??
           Promise.resolve(host.launchAccountHome?.(record)).then((h) => h ?? null)

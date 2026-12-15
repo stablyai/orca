@@ -92,8 +92,47 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     return this.getRuntimeHomePath()
   }
 
+  /** The trusted home of a saved host account that is not the selection (a bot's own account);
+   *  null when it was removed or its home cannot be used. Reads only. */
+  resolveOwnAccountHome(accountId: string | undefined): string | null {
+    const account = accountId
+      ? this.store.getSettings().codexManagedAccounts.find((saved) => saved.id === accountId)
+      : undefined
+    return account && !this.getWslManagedHomePath(account)
+      ? this.getTrustedSelfContainedManagedHomePath(account)
+      : null
+  }
+
+  /** That home with history linked and resources and config brought up to date, as a selected
+   *  account's is, without touching the selection or what it last synced. */
+  private async prepareOwnAccountHomeForLaunch(
+    accountId: string | undefined,
+    deferConfigSync: CodexHomeLaunchOptions['deferConfigSync']
+  ): Promise<string | null> {
+    const home = this.resolveOwnAccountHome(accountId)
+    if (!home) {
+      return null
+    }
+    await this.prepareAccountHistory(home, { forLaunch: true })
+    syncSystemCodexResourcesIntoManagedHome(home)
+    const mirrorHomes = { runtimeHomePath: home, systemHomePath: getSystemCodexHomePath() }
+    if (deferConfigSync) {
+      deferConfigSync(mirrorHomes)
+    } else {
+      syncSystemConfigIntoManagedCodexHome(mirrorHomes)
+    }
+    return home
+  }
+
   /** Resolve the launch home without side effects for catalog reads; null means real ~/.codex. */
-  resolveHostCodexHomePathForLaunchReadOnly(launchEnv?: NodeJS.ProcessEnv): string | null {
+  resolveHostCodexHomePathForLaunchReadOnly(
+    launchEnv?: NodeJS.ProcessEnv,
+    ownAccountId?: string
+  ): string | null {
+    const ownHome = this.resolveOwnAccountHome(ownAccountId)
+    if (ownHome) {
+      return ownHome
+    }
     const selfContainedAccount = this.getSelfContainedManagedHostAccount()
     if (selfContainedAccount) {
       const resolved = this.resolveSelfContainedManagedHome(selfContainedAccount)
@@ -121,6 +160,13 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     options?: CodexHomeLaunchOptions
   ): Promise<string | null> {
     if (target?.runtime !== 'wsl') {
+      const ownHome = await this.prepareOwnAccountHomeForLaunch(
+        options?.ownAccountId,
+        options?.deferConfigSync
+      )
+      if (ownHome) {
+        return ownHome
+      }
       // Codex must start on linked history, so the launched home's pass finishes first; the
       // selection or the setting may change while it runs, so prepare until both held still.
       let prepared: string | null = null

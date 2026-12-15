@@ -1,6 +1,11 @@
 // `bots.update`: the owner-only fields refused to anyone else, then the update and what follows it.
 import type { BotUpdateParams } from '../../../../shared/rpc-contract/bots-params'
 import { ownerOnly } from './bots-caller-gates'
+import {
+  BOT_ACCOUNT_PROVIDERS,
+  BOT_ACCOUNT_PROVIDER_LABELS
+} from '../../../../shared/bots/bot-accounts'
+import { botAccountAvailable } from '../../../bots/bot-session-account'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
 import { dropUnreadBotRequests } from './orchestration/messaging/bot-request-outcome'
 import { releaseHeldBotMail } from '../../../bots/bot-paused-mail'
@@ -73,6 +78,21 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     throw new InvalidArgumentError(
       'Only the owner can change connector bindings through bots.update.'
     )
+  }
+  if (u.accounts !== undefined) {
+    // Which subscription the host bills is the host's choice, like `orca account select`.
+    if (botShareScopeOf(context)) {
+      throw new InvalidArgumentError("Only this agent's owner picks the account it runs on.")
+    }
+    const settings = context.runtime.savedBotAccounts()
+    for (const provider of BOT_ACCOUNT_PROVIDERS) {
+      const accountId = u.accounts[provider]
+      if (accountId && !botAccountAvailable(settings, provider, accountId)) {
+        throw new InvalidArgumentError(
+          `No saved ${BOT_ACCOUNT_PROVIDER_LABELS[provider]} account on this computer has id "${accountId}". Run orca account list --agent ${provider}.`
+        )
+      }
+    }
   }
   let projectChanged = false
   const prior: { setup: Pick<Bot, 'agent' | 'launch'> | null } = { setup: null }

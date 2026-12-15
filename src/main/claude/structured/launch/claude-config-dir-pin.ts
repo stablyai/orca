@@ -22,6 +22,22 @@ export function withoutInheritedClaudeConfigDir(
   return next
 }
 
+/** Point `env` back at the user's own default folder: their shell's spelling of it, or no pin. */
+export function resetClaudeConfigDirEnv(
+  env: Record<string, string>,
+  userConfigDir: string | undefined,
+  platform: NodeJS.Platform = process.platform
+): void {
+  for (const key of Object.keys(env)) {
+    if ((platform === 'win32' ? key.toUpperCase() : key) === 'CLAUDE_CONFIG_DIR') {
+      delete env[key]
+    }
+  }
+  if (userConfigDir) {
+    env.CLAUDE_CONFIG_DIR = userConfigDir
+  }
+}
+
 export function defaultClaudeConfigDir(
   env: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform
