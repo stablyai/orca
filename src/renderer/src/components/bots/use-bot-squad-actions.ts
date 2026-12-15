@@ -6,6 +6,7 @@ import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
 import { refreshBotGroups } from '@/lib/bot-group-list'
 import { callBotGroupRpc } from '@/lib/bot-group-rpc'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import {
@@ -136,7 +137,7 @@ async function runOpenOrCreateSquadChat(params: {
 /** Opens or creates a Squad's linked group chat, and deletes a Squad without losing its member bots. */
 export function useBotSquadActions({ onOpenBot }: { onOpenBot: () => void }) {
   const t = useTranslate()
-  const setBotSquads = useAppStore((s) => s.setBotSquads)
+  const setBotSquads = appStoreActions.setBotSquads
 
   const openOrCreateSquadChat = useCallback(
     (squad: BotSquad, linkedGroup: BotGroup | null, allBots: readonly Bot[]) =>

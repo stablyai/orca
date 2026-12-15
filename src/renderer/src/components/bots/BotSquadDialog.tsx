@@ -13,7 +13,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import {
@@ -48,8 +49,8 @@ export function BotSquadDialog({
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const squads = useAppStore((s) => s.botSquads)
-  const setBotSquads = useAppStore((s) => s.setBotSquads)
+  const squads = useAppStoreKey('botSquads')
+  const setBotSquads = appStoreActions.setBotSquads
   const editing = mode.kind === 'edit' ? mode.squad : null
 
   const [name, setName] = useState(editing?.name ?? '')
