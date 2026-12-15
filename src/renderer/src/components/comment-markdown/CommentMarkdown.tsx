@@ -62,9 +62,10 @@ const commentMarkdownFileUriUrlTransform: UrlTransform = (value, key, node) => {
 
 function remarkNativeChatFileLinks(
   exists: FileLinkExists,
-  windowsHost: boolean
+  windowsHost: boolean,
+  rootName: string | undefined
 ): () => (tree: Parameters<typeof linkNativeChatFilePaths>[0]) => void {
-  return () => (tree) => linkNativeChatFilePaths(tree, exists, windowsHost)
+  return () => (tree) => linkNativeChatFilePaths(tree, exists, windowsHost, rootName)
 }
 
 export function remarkGitHubReferences(
@@ -120,6 +121,8 @@ type CommentMarkdownProps = React.ComponentPropsWithoutRef<'div'> & {
   fileLinkExists?: FileLinkExists
   /** Detected file paths are read as Windows paths; POSIX when unset. */
   fileLinkWindowsHost?: boolean
+  /** The folder name detected relative paths resolve from. */
+  fileLinkRootName?: string
   expandImages?: boolean
   renderCodeBlock?: DocumentCodeBlockRenderer
   renderMermaid?: boolean
@@ -159,6 +162,7 @@ const CommentMarkdown = React.memo(
       allowFileUriLinks = false,
       fileLinkExists,
       fileLinkWindowsHost = false,
+      fileLinkRootName,
       expandImages = false,
       renderCodeBlock,
       renderMermaid = true,
@@ -220,7 +224,10 @@ const CommentMarkdown = React.memo(
         ? htmlPlugins
         : [...htmlPlugins, doubleTildeStrikethrough]
       const plugins = fileLinkExists
-        ? [...basePlugins, remarkNativeChatFileLinks(fileLinkExists, fileLinkWindowsHost)]
+        ? [
+            ...basePlugins,
+            remarkNativeChatFileLinks(fileLinkExists, fileLinkWindowsHost, fileLinkRootName)
+          ]
         : basePlugins
       const withMath: RemarkPlugins = math ? [...plugins, remarkChatMath] : plugins
       const withFences = trackCodeFences ? [...withMath, remarkMarkdownClosingFence] : withMath
@@ -231,6 +238,7 @@ const CommentMarkdown = React.memo(
     }, [
       extension,
       fileLinkExists,
+      fileLinkRootName,
       fileLinkWindowsHost,
       githubRepo,
       linkQualifiedGitHubReferences,

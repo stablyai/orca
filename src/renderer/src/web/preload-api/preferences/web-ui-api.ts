@@ -186,8 +186,12 @@ export function createWebUiApi(): WebUiApi {
     performNativePaste: () => {
       document.execCommand?.('paste')
     },
-    performNativeSelectionAction: (action) => {
-      document.execCommand?.(action === 'copy' ? 'copy' : 'selectAll')
+    performNativeSelectionAction: async (action) => {
+      try {
+        return document.execCommand?.(action === 'copy' ? 'copy' : 'selectAll') === true
+      } catch {
+        return false
+      }
     },
     onExportPdfRequested: () => noopUnsubscribe,
     onAppMenuPaste: () => noopUnsubscribe,
@@ -219,7 +223,7 @@ export function createWebUiApi(): WebUiApi {
     onToggleWorktreePalette: () => noopUnsubscribe,
     onToggleFloatingTerminal: () => noopUnsubscribe,
     onTerminalShortcutCaptured: () => noopUnsubscribe,
-    onOpenQuickOpen: () => noopUnsubscribe,
+    onToggleQuickOpen: () => noopUnsubscribe,
     onToggleQuickCommandsMenu: () => noopUnsubscribe,
     onOpenTasks: () => noopUnsubscribe,
     onOpenNewWorkspace: () => noopUnsubscribe,
@@ -255,6 +259,7 @@ export function createWebUiApi(): WebUiApi {
     onCtrlTabKeyDown: () => noopUnsubscribe,
     onCtrlTabKeyUp: () => noopUnsubscribe,
     onToggleStatusBar: () => noopUnsubscribe,
+    onMoveActiveTabToNewWindow: () => noopUnsubscribe,
     onDictationKeyDown: () => noopUnsubscribe,
     onActivateWorktree: () => noopUnsubscribe,
     onCreateTerminal: () => noopUnsubscribe,

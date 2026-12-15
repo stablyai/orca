@@ -41,7 +41,7 @@ function reachable(inputs: DropdownActionInputs): string[] {
     }
   }
   const primary = inputs.primaryActionKind
-  const forced = inputs.upstreamStatus?.behindCommitsArePatchEquivalent === true
+  const forced = inputs.primaryRequiresForceWithLease === true
   if (primary === 'push') {
     kinds.add(forced ? 'force_push' : 'push')
   } else if (primary === 'create_pr_intent') {
@@ -114,6 +114,27 @@ describe('resolveDropdownItems owner-approved differences from main', () => {
     const staged = { ...CHANGED_STATES.orcaRebased, stagedCount: 3, hasMessage: true }
     expect(menuRows(staged)).toContain('commit_push')
     expect(menuRows(staged)).not.toContain('commit_sync')
+  })
+
+  it('shows Sync and Commit & Sync disabled with Pull first on whitespace twins', () => {
+    expect(menuRows(CHANGED_STATES.twins)).toEqual([
+      'push ↑1',
+      'sync Pull first',
+      'fast_forward May fail',
+      '---',
+      'force_push Replaces ↓1',
+      'fetch'
+    ])
+    const dirty = {
+      ...CHANGED_STATES.twins,
+      hasUnstagedChanges: true,
+      primaryActionKind: 'stage' as const
+    }
+    expect(menuRows(dirty)).toEqual(expect.arrayContaining(['commit_sync Pull first', 'pull ↓1']))
+  })
+
+  it('keeps Pull but not Force Push in the menu once Force Push is primary after Orca rebased', () => {
+    expect(menuRows(CHANGED_STATES.twinsAfterOrcaRebase)).toEqual(['pull ↓1', '---', 'fetch'])
   })
 
   it('limits a paused rebase to Abort, Continue once resolved, and Fetch', () => {

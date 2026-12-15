@@ -41,7 +41,7 @@ export function TaskPageGitLabItemList({
           <span />
         </div>
         {gitlabError ? (
-          <div className="border-b border-border px-4 py-4 text-sm text-destructive">
+          <div className="border-b border-border px-4 py-4 text-sm text-destructive wrap-anywhere">
             {gitlabError}
           </div>
         ) : null}

@@ -8,7 +8,7 @@ import {
   readInjectedBotToken
 } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import type { CommandHandler } from '../dispatch/dispatch'
-import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import { getPresentNonBlankStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
 import { isLaunchedByAnotherRuntime } from '../runtime/connection/runtime-source-fence'
@@ -72,7 +72,7 @@ const connect: CommandHandler = async ({ flags, client, cwd }) => {
   const id = getRequiredStringFlag(flags, 'id')
   const agent = getRequiredStringFlag(flags, 'agent')
   const given = {
-    workspace: getOptionalStringFlag(flags, 'workspace'),
+    workspace: getPresentNonBlankStringFlag(flags, 'workspace'),
     outside: flags.get('outside-workspace') === true
   }
   let initial = true

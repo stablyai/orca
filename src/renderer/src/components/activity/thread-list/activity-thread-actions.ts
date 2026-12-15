@@ -1,3 +1,8 @@
+import {
+  selectWorktreesByRepo,
+  selectDetectedWorktreesByRepo,
+  selectFolderWorkspaces
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-focus-pane'
 import { revealFloatingWorkspacePanel } from '@/components/floating-terminal/workspace/floating-workspace-panel-reveal'
 import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
@@ -30,11 +35,20 @@ function getActivityThreadExecutionHostId(
 type ActivityThreadWorkspaceCatalog = Pick<
   AppState,
   'worktreesByRepo' | 'detectedWorktreesByRepo' | 'folderWorkspaces' | 'floatingWorkspacePath'
-> & { defaultHostId: ExecutionHostId }
+> &
+  Partial<Pick<AppState, 'repos' | 'projectGroups'>> & { defaultHostId: ExecutionHostId }
 
 function readActivityThreadWorkspaceCatalog(): ActivityThreadWorkspaceCatalog {
   const state = useAppStore.getState()
-  return { ...state, defaultHostId: getSettingsFocusedExecutionHostId(state.settings) }
+  return {
+    repos: state.repos,
+    projectGroups: state.projectGroups,
+    worktreesByRepo: selectWorktreesByRepo(state),
+    detectedWorktreesByRepo: selectDetectedWorktreesByRepo(state),
+    folderWorkspaces: selectFolderWorkspaces(state),
+    floatingWorkspacePath: state.floatingWorkspacePath,
+    defaultHostId: getSettingsFocusedExecutionHostId(state.settings)
+  }
 }
 
 export function hasActivityThreadWorkspace(

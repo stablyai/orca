@@ -122,4 +122,17 @@ describe('planBrowserWorkspaceTabClose', () => {
       both: KNOWN_HOST_CLOSE
     })
   })
+
+  it("closes locally a tab on a removed machine's relayed WSL host, catalog unread or not", () => {
+    // The machine's own WSL host reaches this window only through it, so it went with it.
+    const relayed = 'relayed-wsl:desk-pc:wsl%3AUbuntu'
+    const state = {
+      ...stateWith({ ws: [relayed] }),
+      removedRuntimeEnvironmentIds: new Set(['desk-pc'])
+    }
+    expect([
+      plan(state, 'ws'),
+      plan({ ...state, runtimeEnvironmentCatalogHydrated: false, runtimeEnvironments: [] }, 'ws')
+    ]).toEqual([LOCAL_CLOSE, LOCAL_CLOSE])
+  })
 })

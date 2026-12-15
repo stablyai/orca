@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OrcaRuntimeService } from '../../../orca-runtime'
+import { partialRuntimeStore } from '../../../construction/test-context/runtime-store-partial-fixture'
+import { registerBoundPty } from '../../../terminal/layout/bind-first-pane.test-fixture'
 import { RpcDispatcher } from '../../dispatcher'
 import { AGENT_CONVERSATION_METHODS } from './agent-conversation-methods'
 import type { AgentListResult } from '../../../../../shared/agent-conversations/agent-conversation-contracts'
@@ -43,14 +45,14 @@ type Internals = {
 
 /** A Claude session left on a question when Orca restarted: its process and PTY survived. */
 async function listAfterRestart(state: 'waiting' | 'working', screen: string) {
-  const store = {
-    getRepos: () => [REPO],
-    getRepo: () => REPO,
-    getSettings: () => ({ workspaceDir: '/home/user/orca/workspaces', nestWorkspaces: true }),
+  const store = partialRuntimeStore({
+    getRepos: () => [fake(REPO)],
+    getRepo: () => fake(REPO),
+    getSettings: () => fake({ workspaceDir: '/home/user/orca/workspaces', nestWorkspaces: true }),
     getAllWorktreeMeta: () => ({}),
     getWorktreeMeta: () => undefined,
     getFolderWorkspaces: () => []
-  }
+  })
   // Hydration marks every saved row that is not done as restoredUnconfirmed.
   const restoredRow = fake<AgentStatusIpcPayload>({
     paneKey: PANE_KEY,
@@ -65,7 +67,7 @@ async function listAfterRestart(state: 'waiting' | 'working', screen: string) {
     receivedAt: FIXED_NOW - 2 * 60 * 60_000,
     stateStartedAt: FIXED_NOW - 2 * 60 * 60_000
   })
-  const runtime = new OrcaRuntimeService(fake(store), undefined, {
+  const runtime = new OrcaRuntimeService(store, undefined, {
     getAgentStatusSnapshot: () => [restoredRow]
   })
   runtime.setPtyController({
@@ -97,7 +99,11 @@ async function listAfterRestart(state: 'waiting' | 'working', screen: string) {
     ],
     platformByRepoId: new Map([[REPO.id, 'linux']])
   })
-  runtime.registerPty('pty-1', WORKTREE, null, { tabId: TAB, leafId: LEAF, terminalHandle: HANDLE })
+  registerBoundPty(runtime, 'pty-1', WORKTREE, null, {
+    tabId: TAB,
+    leafId: LEAF,
+    terminalHandle: HANDLE
+  })
   const internals = fake<Internals>(runtime)
   internals.ptysById.get('pty-1')!.spawnPaneKey = PANE_KEY
   runtime.onPtyData('pty-1', `\x1b[2J\x1b[H${screen}`, FIXED_NOW)

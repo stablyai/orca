@@ -20,10 +20,7 @@ import type {
 import type { AgentSessionRewindReason } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind-reasons'
 // The host owns journal/lease authority; adapters report delivery uncertainty without guessing.
 
-import type {
-  AgentJournalAnsweredTurnIdentity,
-  AgentJournalTurnItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalTurnItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionProviderHandleLink } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
@@ -41,7 +38,10 @@ import type { StructuredAgentSessionGoneRun } from '../host/structured-agent-ses
 /** `unknown` (no timely, correlated answer) skips this idle stop and asks again later. */
 export type AgentSessionIdleConfirmation = 'idle' | 'busy' | 'unknown'
 
-import type { AgentJournalDispatchRejection } from '../../../../shared/agent-session/failures/agent-session-failure-words'
+import type {
+  AgentSessionCommandAdmission,
+  AgentSessionDispatchOutcome
+} from './structured-agent-session-dispatch-outcome'
 import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
 import type { AgentSessionPromptResponse } from '../../../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import type {
@@ -69,6 +69,8 @@ export type AgentSessionAcquisition = {
   acquisitionGeneration: string
   /** The account home this child launched under, when its launch follows the selection. */
   accountHome?: AgentSessionAccountHome
+  /** A kept agent was reattached: it still runs under the account of its own launch. */
+  reattached?: true
   /** The home a chat with no conversation yet moved to at this launch, which it keeps. */
   movedAccountHome?: AgentSessionAccountHome
   /** Which saved account this child launched on, when the home alone can't say (see
@@ -91,30 +93,11 @@ export type StructuredAgentSessionCommandRun = {
   idle?: true
 }
 
-/** Commands may answer in place without echoing provider items. */
-export type AgentSessionCommandAdmission =
-  | AgentSessionDispatchOutcome
-  | { state: 'accepted'; providerIdentity: null }
-
-/** Execution evidence only, never picker defaults; steers report their running turn’s choices. */
-export type AgentSessionRanOptionsEvidence = { ranOptions?: Readonly<Record<string, string>> }
-
-export type AgentSessionDispatchOutcome =
-  | ({
-      state: 'accepted'
-      providerIdentity: AgentJournalItemIdentity
-      /** The running turn it joined, which another send opened. */
-      answeredInTurn?: AgentJournalAnsweredTurnIdentity
-    } & AgentSessionRanOptionsEvidence)
-  /** Transport admission stays pending until provider acknowledgement; elapsed time never proves unknown delivery. */
-  | ({ state: 'admitted' } & AgentSessionRanOptionsEvidence)
-  /** Generate rejection words with agentSessionFailureWords; answeredInTurn identifies an already-ended answering turn. */
-  | ({
-      state: 'rejected'
-      answeredInTurn?: AgentJournalAnsweredTurnIdentity
-    } & AgentJournalDispatchRejection)
-  /** Unsettled calls never authorize automatic resend. */
-  | { state: 'unknown'; reason: string }
+export type {
+  AgentSessionCommandAdmission,
+  AgentSessionDispatchOutcome,
+  AgentSessionRanOptionsEvidence
+} from './structured-agent-session-dispatch-outcome'
 
 export type StructuredAgentSessionEndedEvent = {
   type: 'ended'
@@ -273,6 +256,8 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   holdsDispatch?(sessionId: string): boolean
   /** Fresh answer before an idle stop: provider-declared work keeps the child; undefined has none to ask. */
   confirmIdle?(sessionId: string): Promise<AgentSessionIdleConfirmation> | undefined
+  /** Settle provider child work whose bounded idle hold elapsed; true when new evidence was queued. */
+  reconcileStaleChildWork?(sessionId: string): boolean
   /** The root turn the live child is running, null when idle; absent when the agent cannot say. */
   liveTurnId?(sessionId: string): string | null | undefined
   /** Narrow declared steering to the live acquisition's negotiated support. */
@@ -286,6 +271,13 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     fence: number
     executionOptions?: AgentSessionExecutionOptions
   }): boolean
+  /** The live child runs an older CLI binary or version than the currently installed one;
+   *  `'pending'` means a reattached replay must finish acking before replacement. */
+  requiresCliUpgradeRestart?(
+    sessionId: string,
+    fence: number,
+    owesWork: () => Promise<boolean>
+  ): Promise<boolean | 'pending'> | boolean
   /** Captures only this input's pending answer/output in the supplied live acquisition. */
   capturePendingOutput?(input: {
     sessionId: string
@@ -375,6 +367,8 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   stopProviderNaming?(): void
   /** The session gained its first, or lost its last, reader that shows prompt suggestions. */
   promptSuggestionInterestChanged?(sessionId: string, wanted: boolean): void
+  /** A person's client is starting the session's agent and may subscribe only after it has launched. */
+  promptSuggestionReaderExpected?(sessionId: string): void
   /** Prepare an open provider session for chat deletion before closing it (e.g. interrupt/unsubscribe subtree). */
   prepareChatDelete?(sessionId: string, rootThreadIds?: readonly string[]): Promise<void>
   /** True proves child exit; root/processless verdicts throw only after finalization (stopAgentSessionProviderRoot). */

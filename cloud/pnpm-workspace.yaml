@@ -3,10 +3,21 @@ packages:
   - packages/*
 
 minimumReleaseAge: 4320
+minimumReleaseAgeExclude:
+  - 'tsrs@7.1.0-rc.3'
+  - '@tsrs/darwin-arm64@7.1.0-rc.3'
+  - '@tsrs/darwin-x64@7.1.0-rc.3'
+  - '@tsrs/linux-arm64-gnu@7.1.0-rc.3'
+  - '@tsrs/linux-arm64-musl@7.1.0-rc.3'
+  - '@tsrs/linux-x64-gnu@7.1.0-rc.3'
+  - '@tsrs/linux-x64-musl@7.1.0-rc.3'
+  - '@tsrs/win32-arm64@7.1.0-rc.3'
+  - '@tsrs/win32-x64@7.1.0-rc.3'
 engineStrict: false
 
 # pnpm 10 skipped this unlisted build script; keep the binary-only install it produced.
 allowBuilds:
+  bun: true
   esbuild: false
   # relay-edge (Wrangler): the platform binary comes from an optional dependency.
   workerd: false

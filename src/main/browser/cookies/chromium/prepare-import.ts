@@ -14,6 +14,7 @@ import type { CookieImportOptions } from '../imports/cookie-import-contracts'
 import type { ChromiumImportContext } from './import-context'
 import type { Session } from 'electron'
 import { getEncryptionKey } from '../sources/browser-cookie-key'
+import { cookieImportSiteFilter } from '../policy/cookie-import-site-filter'
 import { isMacPrivacyDenial } from '../sources/browser-cookie-macos-privacy-denial'
 
 export type ChromiumImportPreparation =
@@ -47,18 +48,28 @@ export async function prepareChromiumCookieImport(
         .all()
         .flatMap((column) => (typeof column.name === 'string' ? [column.name] : []))
     )
-    const sourceRows = sourceDb.prepare('SELECT * FROM cookies ORDER BY rowid').all() as Record<
+    const allSourceRows = sourceDb.prepare('SELECT * FROM cookies ORDER BY rowid').all() as Record<
       string,
       unknown
     >[]
     const sourceSchemaVersion = readCookieSchemaVersion(sourceDb)
     sourceDb.close()
     sourceDb = null
+    // Out-of-scope rows are never decrypted or counted.
+    const inSites = cookieImportSiteFilter(options.sites)
+    const sourceRows = inSites
+      ? allSourceRows.filter((row) => typeof row.host_key === 'string' && inSites(row.host_key))
+      : allSourceRows
     diag(
-      `  source has ${sourceRows.length} cookies, schema version ${sourceSchemaVersion ?? 'unknown'}`
+      `  source has ${allSourceRows.length} cookies, ${sourceRows.length} in scope, schema version ${sourceSchemaVersion ?? 'unknown'}`
     )
     if (sourceRows.length === 0) {
-      return { result: browserCookieImportFailure('noCookies', { browser: browser.label }) }
+      return {
+        result:
+          options.sites && allSourceRows.length > 0
+            ? browserCookieImportFailure('noCookiesForSites', { sites: options.sites.join(', ') })
+            : browserCookieImportFailure('noCookies', { browser: browser.label })
+      }
     }
 
     // Plan partition skips before decryption so an unreadable value cannot hide a skipped family.

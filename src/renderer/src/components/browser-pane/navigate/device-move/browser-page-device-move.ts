@@ -16,7 +16,6 @@ import {
   resolveHostTabDropTarget
 } from '@/runtime/web-session-tabs-sync/actions/web-runtime-session-tab-move'
 import { isDesktopCreatedTabInFrameDrawnServerWorkspace } from '@/store/workspace-layout/frames/frame-drawn-desktop-created-tabs'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { normalizeBrowserNavigationUrl } from '../../../../../../shared/browser/navigation/browser-url'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../../../shared/browser/browser-blank-page'
@@ -251,8 +250,7 @@ async function keepServerTabOrder(
     !tab ||
     !group?.tabOrder.includes(tab.id) ||
     // As a drag does: main's frames place tabs the server never owned.
-    (ORCA_LAYOUT_OWNER_IS_MAIN &&
-      isDesktopCreatedTabInFrameDrawnServerWorkspace(worktreeId, tab.id))
+    isDesktopCreatedTabInFrameDrawnServerWorkspace(worktreeId, tab.id)
   ) {
     return
   }

@@ -21,8 +21,9 @@ export type RemoteServerUpdateSupport = {
     | 'updater-unavailable'
     | 'pinned-update-unsupported'
     | 'updates-disabled-by-policy'
-    // Legacy reason kept for wire compatibility with older servers.
     | 'disabled-by-host-policy'
+  /** Set by current orcad builds that cannot update remotely (arm64, Bun, AppImage, unwritable store). */
+  manualOnly?: true
 }
 
 export type RemoteServerUpdateInstallOptions = {

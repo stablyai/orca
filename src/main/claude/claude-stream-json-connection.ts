@@ -43,6 +43,8 @@ export type ClaudeStreamJsonLaunch = {
   env?: Record<string, string>
   /** Delete these keys after merging inherited and launch env. */
   envToDelete?: readonly string[]
+  /** Runs with the child's final cwd and env just before it spawns. */
+  beforeSpawn?: (cwd: string, env: Record<string, string>) => Promise<void>
   /** The chat whose agent runs under the terminal daemon where it can, so it outlives a restart. */
   relayChatKey?: string
 }
@@ -58,6 +60,8 @@ export type ClaudeStreamJsonConnectionHandlers = {
   canUseTool?: CanUseTool
   /** `request_user_dialog` control; the CLI only emits kinds declared in `supportedDialogKinds`. */
   onUserDialog?: OnUserDialog
+  /** An MCP server's request for input; without it the SDK declines every one. */
+  onElicitation?: ClaudeAgentSdk.OnElicitation
   /** A transport/process fault; a physical root exit arrives marked observed and is followed by onExit. */
   onFault?: (error: Error) => void
   /** Report observed root exit once; expected stays true even after an unproven close attempt. */
@@ -78,6 +82,8 @@ export type ClaudeStreamJsonConnection = ClaudeControlSurface & {
   /** Settles once the CLI starts or its launch fails. */
   readonly spawned?: Promise<void>
   readonly closed: boolean
+  /** Its transport failed while no close was asked for and its agent was not seen to exit. */
+  readonly faulted?: boolean
   /** What the ladder has observed so far; read after a `close()` that returned false. */
   readonly exitVerdict: ClaudeChildExitVerdict
   readonly executableMissing?: boolean
@@ -102,12 +108,11 @@ export async function openClaudeStreamJsonConnection(
   const startup = claudeStartupAnswerObservation(handlers.onStdout)
   const spawner = createClaudeCodeProcessSpawn(spawnImpl, process.platform, launch, startup.feed)
   // Always supply scrubbed env to prevent ambient auth leaks; only launch.env may pin CLAUDE_CONFIG_DIR.
+  const inheritedEnv = withoutInheritedClaudeConfigDir(process.env)
   const env = await withoutRejectedClaudeApiKey(
-    buildClaudeChildProcessEnv(launch.env, {
-      inheritedEnv: withoutInheritedClaudeConfigDir(process.env),
-      envToDelete: launch.envToDelete
-    })
+    buildClaudeChildProcessEnv(launch.env, { inheritedEnv, envToDelete: launch.envToDelete })
   )
+  await launch.beforeSpawn?.(launch.cwd, env)
   const inbox = createClaudeUserMessageQueue()
   const session = (queryImpl ?? query)({
     prompt: inbox.messages,
@@ -118,6 +123,7 @@ export async function openClaudeStreamJsonConnection(
       pathToClaudeCodeExecutable: launch.pathToClaudeCodeExecutable,
       spawnClaudeCodeProcess: spawner.spawn,
       ...spawner.agentEndedCanUseTool(handlers.canUseTool),
+      ...spawner.agentEndedOnElicitation(handlers.onElicitation),
       ...(handlers.onUserDialog ? { onUserDialog: handlers.onUserDialog } : {})
     }
   })
@@ -134,21 +140,18 @@ export async function openClaudeStreamJsonConnection(
   let faultReported = false
   let exitReported = false
   let closePromise: Promise<boolean> | null = null
-  let readingBarrier: Promise<void> | null = null
-  let releaseReadingBarrier: (() => void) | null = null
+  let readingBarrier: PromiseWithResolvers<void> | null = null
   const pauseReading = (): void => {
     if (closing || managed.rootVerdict === 'exited' || terminalError || readingBarrier) {
       return
     }
-    ;({ promise: readingBarrier, resolve: releaseReadingBarrier } = Promise.withResolvers<void>())
+    readingBarrier = Promise.withResolvers<void>()
   }
   const resumeReading = (): void => {
-    const release = releaseReadingBarrier
+    readingBarrier?.resolve()
     readingBarrier = null
-    releaseReadingBarrier = null
-    release?.()
   }
-  const waitUntilReadable = (): Promise<void> => readingBarrier ?? Promise.resolve()
+  const waitUntilReadable = (): Promise<void> => readingBarrier?.promise ?? Promise.resolve()
   // Share descendant evidence across close retries and fault cleanup.
   const rootSettled = (): boolean => managed.rootVerdict === 'exited'
   const tree = spawner.treeReaper(rootSettled)
@@ -312,6 +315,9 @@ export async function openClaudeStreamJsonConnection(
     },
     get closed() {
       return closing || managed.rootVerdict === 'exited' || terminalError !== null
+    },
+    get faulted() {
+      return terminalError !== null && !closing && managed.rootVerdict !== 'exited'
     },
     get executableMissing() {
       return managed.executableMissing

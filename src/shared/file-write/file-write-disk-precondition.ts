@@ -159,6 +159,9 @@ export const FILE_ALREADY_EXISTS_DIFFERENTLY_MESSAGE =
 /** Electron drops custom error types, so a refused local rename travels as data. */
 export type LocalFileRenameResult = void | { ok: false; message: string }
 
+/** RPC error code for a FileWriteRefusedError, so a remote client can rebuild the refusal. */
+export const FILE_WRITE_REFUSED_CODE = 'file_write_refused'
+
 /** A write the host refused before writing anything, so retrying it later is safe. */
 export class FileWriteRefusedError extends Error {
   constructor(message = FILE_ALREADY_EXISTS_DIFFERENTLY_MESSAGE) {

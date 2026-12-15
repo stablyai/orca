@@ -180,6 +180,12 @@ export function isBareStructuredAgentSessionCompactCommand(text: string): boolea
   return command?.name === 'compact' && command.argument === ''
 }
 
+/** `/clear` (or `/new` where it aliases host `clear`) with nothing after it. */
+export function isBareStructuredAgentSessionClearCommand(text: string, agent?: AgentType): boolean {
+  const command = commandParts(text, agent)
+  return command?.name === 'clear' && command.argument === ''
+}
+
 function unavailable(name: string): StructuredAgentSessionCommandOutcome {
   return {
     handled: true,

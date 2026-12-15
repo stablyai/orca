@@ -1,7 +1,7 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { toast } from 'sonner'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { track } from '@/diagnostics/telemetry/telemetry'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import {
@@ -36,6 +36,7 @@ import { getRepoHostIdentity } from '../../../../../shared/repository/repo-host-
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { useWorktreeById } from '@/store/workspaces/selection/use-selected-worktree'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { appStoreActions } from '@/store/actions'
 
 const SetupScriptPromptCardShell = lazy(() =>
   import('./SetupScriptPromptCardShell').then((module) => ({
@@ -46,18 +47,18 @@ const SetupScriptPromptCardShell = lazy(() =>
 function SetupScriptPromptCard(): React.JSX.Element | null {
   const t = useTranslate()
   useUiLanguageRevision()
-  const sidebarOpen = useAppStore((s) => s.sidebarOpen)
-  const repos = useAppStore((s) => s.repos)
-  const activeRepoId = useAppStore((s) => s.activeRepoId)
-  const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
+  const sidebarOpen = useAppStoreKey('sidebarOpen')
+  const repos = useAppStoreKey('repos')
+  const activeRepoId = useAppStoreKey('activeRepoId')
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   const activeWorktree = useWorktreeById(activeWorktreeId)
-  const settings = useAppStore((s) => s.settings)
-  const updateRepo = useAppStore((s) => s.updateRepo)
-  const openSettingsPage = useAppStore((s) => s.openSettingsPage)
-  const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
-  const setSettingsSearchQuery = useAppStore((s) => s.setSettingsSearchQuery)
-  const dismissedRepoIds = useAppStore((s) => s.setupScriptPromptDismissedRepoIds)
-  const dismissSetupScriptPrompt = useAppStore((s) => s.dismissSetupScriptPrompt)
+  const settings = useAppStoreKey('settings')
+  const updateRepo = appStoreActions.updateRepo
+  const openSettingsPage = appStoreActions.openSettingsPage
+  const openSettingsTarget = appStoreActions.openSettingsTarget
+  const setSettingsSearchQuery = appStoreActions.setSettingsSearchQuery
+  const dismissedRepoIds = useAppStoreKey('setupScriptPromptDismissedRepoIds')
+  const dismissSetupScriptPrompt = appStoreActions.dismissSetupScriptPrompt
   const [promptState, setPromptState] = useState<SetupScriptPromptState | null>(null)
   const [setupDraftEdit, setSetupDraftEdit] = useState<SetupScriptDraftEdit | null>(null)
   const [importingRepoHostIdentity, setImportingRepoHostIdentity] = useState<string | null>(null)

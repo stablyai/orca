@@ -24,7 +24,7 @@ const REDUCED_CLEAN_FADE_MS = 150
 // The clean state settles in when a commit empties the list; on load it is simply there.
 function CleanStateFade({ animate, children }: { animate: boolean; children: ReactNode }) {
   const styles = useThemedStyles(hubStylesSheet)
-  const reducedMotion = useReduceMotion() === true
+  const reducedMotion = useReduceMotion()
   const shown = useRef(new Animated.Value(animate ? 0 : 1)).current
   useEffect(() => {
     if (!animate) {

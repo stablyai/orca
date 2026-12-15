@@ -201,6 +201,10 @@ export const fsApi = {
     path: string
     which: 'first' | 'deepest'
   }): Promise<string | null> => ipcRenderer.invoke('fs:findSymlinkBelowRoot', args),
+  resolveSymlinkedFiles: (args: {
+    rootPath: string
+    filePaths: string[]
+  }): Promise<(string | null)[]> => ipcRenderer.invoke('fs:resolveSymlinkedFiles', args),
   pathsExist: (args: {
     filePaths: string[]
     connectionId?: string
@@ -237,6 +241,7 @@ export const fsApi = {
     includePattern?: string
     excludePattern?: string
     maxResults?: number
+    searchLane?: 'sidebar' | 'navigation' | 'quick-open'
     connectionId?: string
   }): Promise<SearchResult> => ipcRenderer.invoke('fs:search', args),
   importExternalPaths: (

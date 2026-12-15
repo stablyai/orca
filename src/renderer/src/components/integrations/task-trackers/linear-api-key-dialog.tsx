@@ -10,7 +10,7 @@ import {
   buildLinearWorkspaceApiSettingsUrl
 } from '../../../../../shared/linear/links'
 import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { Button } from '@/components/ui/button'
 import {
@@ -31,6 +31,7 @@ import {
 } from './linear-api-key-dialog-state'
 import { useTranslate } from '@/i18n/use-translate'
 import type { LinearConnectResult } from '@/runtime/linear/runtime-linear-client'
+import { appStoreActions } from '@/store/actions'
 
 /** An explicitly picked host that takes the key, in place of the default host. */
 export type LinearApiKeyDialogHost = {
@@ -65,8 +66,8 @@ export function LinearApiKeyDialog({
   host
 }: LinearApiKeyDialogProps): React.JSX.Element {
   const t = useTranslate()
-  const settings = useAppStore((s) => s.settings)
-  const connectLinear = useAppStore((s) => s.connectLinear)
+  const settings = useAppStoreKey('settings')
+  const connectLinear = appStoreActions.connectLinear
   const mountedRef = useMountedRef()
   const apiKeyInputId = useId()
   const apiKeyErrorId = useId()
@@ -210,7 +211,7 @@ export function LinearApiKeyDialog({
             />
           </div>
           {connectState === 'error' && connectError ? (
-            <p id={apiKeyErrorId} className="text-xs text-destructive">
+            <p id={apiKeyErrorId} className="text-xs text-destructive wrap-anywhere">
               {connectError}
             </p>
           ) : null}

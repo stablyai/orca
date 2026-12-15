@@ -374,4 +374,6 @@ export type ClaudeAcquireCallbacks = {
   finishClose: (sessionId: string, attempt: ClaudeAcquisitionAttempt) => void
   trackBackgroundWrite?: (write: Promise<void>) => void
   settleExit: (sessionId: string, exit: ClaudeSessionExit) => Promise<void>
+  /** Whether a reader shows the session's prompt suggestions, or its creator just started it. */
+  promptSuggestionsRead?: (sessionId: string) => boolean
 }

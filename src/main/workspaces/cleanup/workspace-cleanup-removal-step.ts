@@ -175,6 +175,7 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
   removals: readonly CleanupRemovalTarget<TRef>[]
   now: () => number
   readAutomationIndex?: () => BotAutomationIndex
+  expectedBranches?: Readonly<Record<string, string>>
   signal?: AbortSignal
 }): Promise<
   { ref: TRef; reason: NonNullable<WorkspaceCleanupRunRow['reason']>; outcome: RemovalOutcome }[]
@@ -249,6 +250,12 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
           const allGoing =
             fresh.length > 0 &&
             evaluations.every((entry) => entry.action !== 'keep') &&
+            (!args.expectedBranches ||
+              fresh.every(
+                (candidate) =>
+                  !(candidate.ref.worktreeId in args.expectedBranches!) ||
+                  candidate.ref.branch === args.expectedBranches![candidate.ref.worktreeId]
+              )) &&
             expectedIds.every((id) => {
               const entry = byId.get(id)
               return (

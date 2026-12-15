@@ -17,8 +17,8 @@ import {
   getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
   getPresentNonBlankStringFlag,
+  getPresentNonBlankRepeatedStringFlag,
   getPresentStringFlag,
-  getRepeatedStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
@@ -30,7 +30,7 @@ import {
   formatGmailSend
 } from './google-write-format'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { callGoogle, googleCallParams } from './google-call'
+import { calendarTarget, callGoogle, googleCallParams } from './google-call'
 import { attachedFile } from '../slack/slack-action-files'
 
 type Flags = HandlerContext['flags']
@@ -81,12 +81,6 @@ function optional(
   )
 }
 
-/** A blank --calendar must fail: the host reads a missing one as the owner's primary calendar. */
-function calendarTarget(flags: Flags): { calendar?: string } {
-  const calendar = getPresentNonBlankStringFlag(flags, 'calendar')
-  return calendar === undefined ? {} : { calendar }
-}
-
 const on = (flags: Flags, name: string) => flags.get(name) === true
 
 /** The flags every event write shares. */
@@ -112,7 +106,7 @@ async function modify(
 ) {
   const result = await callGoogle<GmailModifyView>(client, 'google.gmail.modify', {
     ...googleCallParams(flags),
-    refs: getRepeatedStringFlag(flags, 'ref'),
+    refs: getPresentNonBlankRepeatedStringFlag(flags, 'ref'),
     ...labels
   })
   printResult(result, json, (view) => formatGmailModify(view, done))
@@ -131,7 +125,7 @@ export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
     const attachments: { name: string; data: string }[] = []
     // The files travel as base64 in one request, which a paired server caps; they share the cap.
     let room = GMAIL_DRAFT_ATTACH_MAX_BYTES
-    for (const path of getRepeatedStringFlag(flags, 'attach')) {
+    for (const path of getPresentNonBlankRepeatedStringFlag(flags, 'attach')) {
       const file = await attachedFile(cwd, path, {
         maxBytes: room,
         verb: 'a draft (share a Drive link for bigger files)'

@@ -41,6 +41,7 @@ export const MAIN_BUILD_ENTRY_POINTS: Record<string, string> = {
   'agent-identity-worker-entry': resolve(
     'src/main/agent-hooks/identity/agent-identity-worker-entry.ts'
   ),
+  'imessage-worker-entry': resolve('src/main/imessage/imessage-worker-entry.ts'),
   'bots-db-worker-entry': resolve('src/main/bots/db-worker/bots-db-worker-entry.ts'),
   'orchestration-reader-entry': resolve(
     'src/main/runtime/orchestration/db/reader-worker/orchestration-reader-entry.ts'
@@ -90,6 +91,10 @@ export const MAIN_BUILD_ENTRY_POINTS: Record<string, string> = {
   // Tiled screenshot decoding, stitching, and PNG encoding would otherwise stall main.
   'cdp-screenshot-stitch-worker-entry': resolve(
     'src/main/browser/cdp/commands/cdp-screenshot-stitch-worker-entry.ts'
+  ),
+  // Copies and reads another browser's cookie store to list its sites.
+  'browser-cookie-source-sites-worker-entry': resolve(
+    'src/main/browser/cookies/sources/source-sites/browser-cookie-source-sites-worker-entry.ts'
   ),
   // Why: a first account setup can merge a large history tree with sync fs calls.
   'claude-profile-setup-worker-entry': resolve(

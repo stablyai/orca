@@ -1,8 +1,9 @@
 // Commit pending/settlement around an external provider call so concurrent sends remain acceptable.
 
 import {
-  cancelledDispatch,
+  abortedDispatch,
   dispatchSafely,
+  effectiveHandoverExecutionOptions,
   runPreDispatchBaseline
 } from './structured-agent-session-handover-dispatch'
 import type { UnsentSendHold } from '../../agent-session-journal/queued-messages/journal-unsent-send-hold'
@@ -77,6 +78,7 @@ export async function beginSubmissionHandover(
   const turnScope = await readContextStructuredAgentSessionTurnScope(ctx)
   // Notify before registering handover abort/finalizer so a throwing listener cannot strand Close.
   tellPickedMessageAdmitted(ctx, submission, body, turnScope.kind !== 'thread')
+  const executionOptions = effectiveHandoverExecutionOptions(ctx.record?.(), submission)
   let carried: StoppedHistoryDelivery | null = null
   let providerHandoffText: string | null = null
   let providerHandoffPending = false
@@ -206,7 +208,7 @@ export async function beginSubmissionHandover(
               }
               unwritten = attempt?.signal.aborted === true
               outcome = unwritten
-                ? cancelledDispatch(queued)
+                ? abortedDispatch(ctx, attempt?.signal, queued)
                 : ownsChild()
                   ? await dispatchSafely(
                       ctx,
@@ -214,7 +216,7 @@ export async function beginSubmissionHandover(
                       outgoing(),
                       body,
                       requestedAt,
-                      submission.options,
+                      executionOptions,
                       queued,
                       ownsChild,
                       prepareFresh,
@@ -289,7 +291,7 @@ export async function beginSubmissionHandover(
           }
           if (outcome?.state === 'accepted' || outcome?.state === 'admitted') {
             await ctx.recordRanOptions?.({
-              message: submission.options,
+              message: executionOptions,
               executed: outcome.ranOptions
             })
             await rideAlong.taken(ctx.fence)

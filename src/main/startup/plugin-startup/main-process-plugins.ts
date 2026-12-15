@@ -33,6 +33,7 @@ import {
 } from '../../plugins/runtime/plugin-runtime-binding'
 import { emitPluginWorktreeLifecycle } from '../pty-startup/main-process-pty-startup'
 import { mainProcessState as state } from '../main-process-state'
+import { mainWindow } from '../../window/app-window-registry'
 import type { DesktopCore } from '../../core-desktop/desktop-core'
 import type { Store } from '../../persistence/loading-store/store'
 import { isWorkspaceBoardAvailable } from '../../../shared/settings/workspace-board-availability'
@@ -237,7 +238,7 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
   // Bound here, not in the IPC handlers: a headless serve never opens a window to register them.
   const pluginDelegate = bindPluginRuntime(pluginService, runtime, agentHookServer)
   bindPluginRpcServices(store, pluginService, ensureMarketplaceServices)
-  bindPluginDesktopViews(state.isServeMode, pluginService, () => state.mainWindow)
+  bindPluginDesktopViews(state.isServeMode, pluginService, () => mainWindow())
   // Initialization discovers manifests only; workers/panel reads wait for explicit triggers.
   void core.pluginService
     .initialize()

@@ -1,12 +1,16 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { observeElementOffset, observeElementRect, type Range } from '@tanstack/react-virtual'
+import { revealElementInScrollContainer } from '@/components/sidebar/worktree-list/navigation/worktree-sidebar-reveal'
 import { useSidebarRowsVirtualizer } from '@/components/sidebar/worktree-list/viewport/use-virtualizer'
-import { extractPinnedVirtualRange } from '@/lib/list-interaction/pinned-virtual-range'
 import {
   hasLayoutBox,
   measureVirtualRowRetainingHiddenSize
 } from '@/lib/list-interaction/virtualized-hidden-row-measurement'
-import { botSidebarVirtualScrollers } from './bot-sidebar-virtual-scroll'
+import {
+  botSidebarVirtualScrollers,
+  getBotSidebarVirtualIndexes
+} from './bot-sidebar-virtual-scroll'
+import { findBotsRevealElement } from './bots-sidebar-reveal-dom'
 
 const ESTIMATED_ENTRY_HEIGHT = 48
 
@@ -29,11 +33,13 @@ export function BotSidebarVirtualRows<Entry extends { id: string }>({
   entries,
   draggingId,
   revealId,
+  previewId,
   renderEntry
 }: {
   entries: readonly Entry[]
   draggingId: string | null
   revealId: string | undefined
+  previewId?: string
   renderEntry: (entry: Entry, index: number) => ReactNode
 }): React.JSX.Element {
   const [focusedId, setFocusedId] = useState<string | null>(null)
@@ -47,11 +53,8 @@ export function BotSidebarVirtualRows<Entry extends { id: string }>({
   const indexById = useMemo(() => new Map(entries.map(({ id }, index) => [id, index])), [entries])
   const rangeExtractor = useCallback(
     (range: Range) =>
-      extractPinnedVirtualRange(
-        range,
-        [draggingId, revealId, focusedId].map((id) => (id ? indexById.get(id) : undefined))
-      ),
-    [draggingId, revealId, focusedId, indexById]
+      getBotSidebarVirtualIndexes(range, indexById, { draggingId, revealId, focusedId, previewId }),
+    [indexById, draggingId, revealId, focusedId, previewId]
   )
   const getItemKey = useCallback((index: number) => entries[index]!.id, [entries])
   const { virtualizer, totalSize, virtualRows } = useSidebarRowsVirtualizer<Element>({
@@ -101,6 +104,16 @@ export function BotSidebarVirtualRows<Entry extends { id: string }>({
       botSidebarVirtualScrollers.delete(list)
     }
   }, [getList, indexById, virtualizer])
+  useLayoutEffect(() => {
+    const list = previewId ? getList() : null
+    if (previewId && list && list.clientHeight > 0) {
+      // The pinned row and its current spacers are committed before we measure and scroll.
+      const row = findBotsRevealElement(list, { entryKey: previewId }, 1)
+      if (row) {
+        revealElementInScrollContainer(list, row, 'instant')
+      }
+    }
+  }, [getList, previewId, virtualRows])
 
   // Rendered entries sit in normal flow, with spacers standing in for the rows not rendered. A
   // bot's entry grows after its first measure (its chats load, it unfolds); placed at a measured

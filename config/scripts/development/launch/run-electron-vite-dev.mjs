@@ -525,7 +525,7 @@ function prepareDevWebClient() {
       viteCli,
       'build',
       '--config',
-      path.join(repoRoot, 'vite.web.config.ts'),
+      path.join(repoRoot, 'config', 'vite.web.config.ts'),
       '--outDir',
       stagingDir,
       '--logLevel',
