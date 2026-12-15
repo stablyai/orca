@@ -159,6 +159,7 @@ export function useMobileNativeChatTurnDisclosure({
       stopping
     ]
   )
+  const activeBar = brief && isWorking ? null : active
   const liveReasoningId = line?.reasoning?.message.id
   const { fold, trailingRunIndex, workRuns, activityJoins } = useMobileNativeChatTranscriptRows({
     enabled,
@@ -170,10 +171,10 @@ export function useMobileNativeChatTurnDisclosure({
     expandedTurnKeys: expandedTurnIds,
     liveReasoningId,
     turnDiffs: summaries,
-    turnBars: { bars, quiet, active, activeTurnKey }
+    turnBars: { bars, quiet, active: activeBar, activeTurnKey }
   })
   const linePlacement = mobileNativeChatLiveLinePlacement(line, {
-    active,
+    active: activeBar,
     activeTurnKey,
     bars,
     quiet,
@@ -213,9 +214,7 @@ export function useMobileNativeChatTurnDisclosure({
       const turnStatus =
         enabled && turnKey !== undefined && bar?.index === index && !quiet?.turns.has(turnKey)
           ? turnKey === activeTurnKey
-            ? brief
-              ? null
-              : active
+            ? activeBar
             : (completedByTurn[turnKey] ?? null)
           : null
       return {
@@ -272,8 +271,7 @@ export function useMobileNativeChatTurnDisclosure({
       bars,
       enabled,
       activeTurnKey,
-      brief,
-      active,
+      activeBar,
       linePlacement,
       completedByTurn,
       expandedTurnIds,

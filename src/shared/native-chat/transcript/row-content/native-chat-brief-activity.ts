@@ -17,10 +17,12 @@ export function briefNativeChatMessage(message: NativeChatMessage): NativeChatMe
   if (message.role === 'reasoning') {
     return null
   }
-  const { asks } = nativeChatAskRunBlocks(message.blocks)
+  const { asks, work } = nativeChatAskRunBlocks(message.blocks)
+  const otherWork = asks.length ? new Set(work) : null
   const blocks = message.blocks.filter((block) => {
     if (block.type === 'tool-call' || block.type === 'tool-result') {
-      return asks.includes(block)
+      // The ask helper removes both the question and its paired result from work.
+      return otherWork !== null && !otherWork.has(block)
     }
     if (block.type !== 'text') {
       return true
@@ -55,14 +57,14 @@ function spokenUpdate(message: NativeChatMessage): string | undefined {
   if (block?.type !== 'text' || block.failure || block.tone === 'error') {
     return undefined
   }
-  const first = block.text.trim().split(/\n|(?<=[.!?])\s/u, 1)[0]
+  const first = block.text.trim().split(/\n|(?<=[.!?])\s|(?<=[。！？])/u, 1)[0]
   if (
     !first ||
     first.length > 120 ||
-    !/^\p{Lu}/u.test(first) ||
-    !/[.!…]$/u.test(first) ||
+    !/^[\p{Lu}\p{Lt}\p{Lo}]/u.test(first) ||
+    !/[.!…。！।]$/u.test(first) ||
     /[`{}<>$|=[\]/\\]|https?:|::|--\w/u.test(first) ||
-    first.split(/\s+/).length < 3
+    (first.split(/\s+/).length < 3 && !/\p{Lo}{3}/u.test(first))
   ) {
     return undefined
   }
