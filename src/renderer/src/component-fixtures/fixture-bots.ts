@@ -29,8 +29,11 @@ export function stubBots(
   publishBots(bots)
   const results: Record<string, unknown> = {
     ...rosterResult(bots, purposes),
+    'status.get': createCompatibleRuntimeStatusResponse('local').result,
     'bots.list': { bots },
     'bots.groups.list': { groups: [] },
+    'pairedServerAsks.list': { cards: [] },
+    'pairedServerAsks.servers': { servers: [] },
     'bots.upNext.unseen': { unseen: {} },
     'bots.chatTree': { chats: [], workspaceChats: {} },
     ...calls.results
@@ -84,6 +87,8 @@ export function stubServerBots(
         'status.get': createCompatibleRuntimeStatusResponse(selector).result,
         'bots.list': { bots },
         'bots.groups.list': { groups: [] },
+        'pairedServerAsks.list': { cards: [] },
+        'pairedServerAsks.servers': { servers: [] },
         'bots.upNext.unseen': { unseen: {} },
         'bots.chatTree': { chats: [], workspaceChats: {} }
       }
