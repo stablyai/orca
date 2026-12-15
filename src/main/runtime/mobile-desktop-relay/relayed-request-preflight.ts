@@ -1,3 +1,4 @@
+import { verifyRelayedTerminalInstallation } from './relayed-terminal-installation'
 import { relayedLaneOpen } from './relayed-binary-lanes'
 import { GITHUB_EXACT_OPERATION_UNSUPPORTED } from '../../../shared/github/work-items/work-item-target'
 import type { RemoteRuntimePassthroughSocket } from '../../../shared/remote-runtime/remote-runtime-passthrough-socket'
@@ -74,6 +75,20 @@ export async function runRelayedRequestPreflight(args: {
       }))
     ) {
       return null
+    }
+    if (request.method === 'terminal.send') {
+      const frame = verifyRelayedTerminalInstallation(
+        outgoing,
+        socket,
+        link.replies,
+        timeoutMs,
+        link.abortController.signal
+      )
+      if (!frame) {
+        return outgoing
+      }
+      const verified = await frame
+      return isActive() ? verified : null
     }
     const verifyArgs = {
       method: request.method,
