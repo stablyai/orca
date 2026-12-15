@@ -97,7 +97,7 @@ const ACTION_KEY_LIST = [
   'markClaudeDiffPanelNoticeSeen markCodexRestartNotices markCodexSharedSettingsNoticeSeen',
   'markCodexTerminalServerIsolationNoticeSeen markContextualToursSeen',
   'markDefaultTerminalTabsApplied markDiffCommentsSent markEnvironmentSshStateStale',
-  'markFeatureTipsSeen markFileDirty markMacosUpdateRequirementSeen',
+  'markFeatureTipsSeen markFileDirty markLocalBaseRefSuggestionFirstSkipped markMacosUpdateRequirementSeen',
   'markNativeChatLaunchDraftAdopted markNativeChatLaunchPromptFailed',
   'markOrcaHookRepoAlwaysTrusted markOrcaHookScriptConfirmed markPtySourceDisowned',
   'markSetupGuideBrowserMilestoneMigrated markTerminalBell markUnverifiedPtyLoss',

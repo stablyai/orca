@@ -181,7 +181,7 @@ function releaseXtermWebglContext(webglAddon: ManagedPaneInternal['webglAddon'])
     if (renderer?._canvas) {
       stopReleasingWebglCanvasBacking(renderer._canvas)
     }
-    renderer?._gl?.getExtension('WEBGL_lose_context')?.loseContext()
+    // WebglRenderer.dispose() calls WEBGL_lose_context.loseContext(); zero canvas dimensions here to release backing memory promptly.
     if (renderer?._canvas) {
       renderer._canvas.width = 0
       renderer._canvas.height = 0

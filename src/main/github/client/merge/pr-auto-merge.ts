@@ -71,10 +71,7 @@ export async function runPRAutoMergeCommand(
   if (ownerRepo) {
     args.push('--repo', `${ownerRepo.owner}/${ownerRepo.repo}`)
   }
-  await ghExecFileAsync(args, {
-    ...ghOptions,
-    env: { ...process.env, GH_PROMPT_DISABLED: '1' }
-  })
+  await ghExecFileAsync(args, ghOptions)
 }
 
 async function resolveMergeQueueAutoMergePath(
@@ -115,10 +112,7 @@ async function enqueuePullRequest(
   if (pr.headRefOid) {
     args.push('-f', `expectedHeadOid=${pr.headRefOid}`)
   }
-  await ghExecFileAsync(args, {
-    ...ghOptions,
-    env: { ...process.env, GH_PROMPT_DISABLED: '1' }
-  })
+  await ghExecFileAsync(args, ghOptions)
 }
 
 export async function enablePRAutoMerge(
@@ -128,17 +122,25 @@ export async function enablePRAutoMerge(
   ghOptions: GhExecOptions,
   executionScope?: string
 ): Promise<{ ok: true } | { ok: false; error: string }> {
+  let prFromRest: PRAutoMergeIdentity | null = null
   if (ownerRepo) {
     try {
       const restData = await getRestPRByNumber(ownerRepo, prNumber, ghOptions)
       if (restData.stack) {
         return codeHostFailure('github.stackAutoMergeUnsupported')
       }
+      if (restData.id) {
+        prFromRest = {
+          id: restData.id,
+          headRefOid: restData.headRefOid,
+          baseRefName: restData.baseRefName
+        }
+      }
     } catch {
       // GitHub remains authoritative when stack metadata cannot be read.
     }
   }
-  const pr = await getPRAutoMergeIdentity(prNumber, ownerRepo, ghOptions)
+  const pr = prFromRest ?? (await getPRAutoMergeIdentity(prNumber, ownerRepo, ghOptions))
   if (!pr?.id) {
     return codeHostFailure('github.pullRequestIdUnresolved')
   }
@@ -185,10 +187,7 @@ export async function enablePRAutoMerge(
     args.push('-f', `expectedHeadOid=${pr.headRefOid}`)
   }
   // Request auto-merge through the mutation; gh pr merge --auto can merge immediately.
-  await ghExecFileAsync(args, {
-    ...ghOptions,
-    env: { ...process.env, GH_PROMPT_DISABLED: '1' }
-  })
+  await ghExecFileAsync(args, ghOptions)
   return { ok: true }
 }
 
@@ -226,10 +225,7 @@ export async function setPRAutoMerge(
     if (ownerRepo) {
       args.push('--repo', `${ownerRepo.owner}/${ownerRepo.repo}`)
     }
-    await ghExecFileAsync(args, {
-      ...ghOptions,
-      env: { ...process.env, GH_PROMPT_DISABLED: '1' }
-    })
+    await ghExecFileAsync(args, ghOptions)
     return { ok: true }
   } catch (err) {
     const message =

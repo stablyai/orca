@@ -59,6 +59,8 @@ import { useRightSidebarPanelWidth } from './layout/use-right-sidebar-panel-widt
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import { appStoreActions } from '@/store/actions'
 
+const RIGHT_SIDEBAR_POINTER_SENSOR_OPTIONS = { activationConstraint: { distance: 5 } }
+
 function RightSidebarInner(): React.JSX.Element {
   const t = useTranslate()
   const contextPlugin = useActivityBarContextPlugin()
@@ -123,10 +125,11 @@ function RightSidebarInner(): React.JSX.Element {
     () => orderedItems.filter((item) => !hidden.includes(item.id) || !item.pluginKey),
     [orderedItems, hidden]
   )
+  const visibleItemIds = useMemo(() => visibleItems.map((item) => item.id), [visibleItems])
   const hiddenActiveItem = orderedItems.find(
     (item) => item.id === effectiveTab && hidden.includes(item.id) && item.pluginKey
   )
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
+  const sensors = useSensors(useSensor(PointerSensor, RIGHT_SIDEBAR_POINTER_SENSOR_OPTIONS))
   useEffect(() => cancelActivityBarFocusHandoff, [])
 
   useEffect(() => {
@@ -375,10 +378,7 @@ function RightSidebarInner(): React.JSX.Element {
             >
               <div className="flex flex-col items-center w-10 min-w-[40px] bg-app-canvas side-activity-bar-windows-inset">
                 <TooltipProvider>
-                  <SortableContext
-                    items={visibleItems.map((item) => item.id)}
-                    strategy={verticalListSortingStrategy}
-                  >
+                  <SortableContext items={visibleItemIds} strategy={verticalListSortingStrategy}>
                     {sideActivityBarIcons}
                   </SortableContext>
                   {hiddenActiveItem && (
