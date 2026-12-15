@@ -54,6 +54,66 @@ describe('claude release source', () => {
   })
 })
 
+// An install in the agent's own keg is compared with Homebrew; its own update runs only where it drives brew.
+describe('Homebrew-owned installs', () => {
+  const BREW = '/home/linuxbrew/.linuxbrew'
+  const cask = (name: string) => ({ kind: 'homebrew-cask', cask: name })
+  const formula = (name: string) => ({ kind: 'homebrew-formula', formula: name })
+  const npm = (name: string) => ({ kind: 'npm', package: name })
+  const brew = (keg: string) => ({ runnable: false, command: `brew upgrade ${keg}` })
+  const UPGRADE = { runnable: true, args: ['upgrade'] }
+  const CODEX_RELEASE = { kind: 'github', repo: 'openai/codex', tagPrefix: 'rust-v' }
+  const CODEX_CASK = 'Caskroom/codex/0.177.4/bin/codex'
+  const KIMI =
+    'Cellar/kimi-code/2.10.0/libexec/lib/node_modules/@moonshot-ai/kimi-code/dist/main.mjs'
+
+  it.each([
+    ['codex', 'darwin', '0.177.4', `/opt/homebrew/${CODEX_CASK}`, cask('codex'), SELF_UPDATE],
+    ['codex', 'darwin', '0.177.4', `/usr/local/${CODEX_CASK}`, cask('codex'), SELF_UPDATE],
+    [
+      'codex',
+      'darwin',
+      '0.177.4',
+      `/Users/a/brew/${CODEX_CASK}`,
+      cask('codex'),
+      brew('--cask codex')
+    ],
+    ['codex', 'linux', '0.177.4', `${BREW}/${CODEX_CASK}`, cask('codex'), brew('--cask codex')],
+    // npm's global folder under Homebrew's prefix belongs to npm.
+    [
+      'codex',
+      'darwin',
+      '0.177.4',
+      '/opt/homebrew/lib/node_modules/@openai/codex/bin/codex.js',
+      CODEX_RELEASE,
+      SELF_UPDATE
+    ],
+    [
+      'opencode',
+      'linux',
+      '2.5.0',
+      `${BREW}/Cellar/opencode/2.5.0/bin/opencode`,
+      formula('opencode'),
+      UPGRADE
+    ],
+    // The tap's OpenCode 1 shares the keg name and never moves to Homebrew Core's 2.x.
+    [
+      'opencode',
+      'darwin',
+      '1.19.5',
+      '/opt/homebrew/Cellar/opencode/1.19.5/bin/opencode',
+      npm('opencode-ai'),
+      UPGRADE
+    ],
+    ['kimi', 'linux', '2.10.0', `${BREW}/${KIMI}`, formula('kimi-code'), brew('kimi-code')]
+  ] as const)('%s on %s, %s at %s', (agent, os, installed, realPath, source, plan) => {
+    Object.defineProperty(process, 'platform', { configurable: true, value: os })
+    const definition = agentCliUpdateDefinition(agent)
+    expect(definition.latest(installed, realPath)).toEqual(source)
+    expect(definition.plan(installed, realPath)).toEqual(plan)
+  })
+})
+
 // A host plan whose command is a bare URL reaches clients as a page to open, not a terminal command.
 describe('manual updates clients read from host plans', () => {
   function manual(agent: AgentCliUpdateAgent, installed: string, realPath: string) {
@@ -143,20 +203,6 @@ describe('Volta-owned installs', () => {
     ]
   ] as const)('%s %s at %s', (agent, installed, realPath, plan) => {
     expect(agentCliUpdateDefinition(agent).plan(installed, realPath)).toEqual(plan)
-  })
-})
-
-describe('mimo-code update plan', () => {
-  const mimo = agentCliUpdateDefinition('mimo-code')
-
-  it.each([
-    [
-      '/opt/homebrew/Cellar/mimo-code/0.1.18/bin/mimo',
-      { runnable: false, command: 'brew upgrade mimo-code' }
-    ],
-    ['/opt/homebrew/Cellar/mise/2026.11.0/bin/mise', { runnable: true, args: ['upgrade'] }]
-  ])('%s', (realPath, plan) => {
-    expect(mimo.plan('0.1.15', realPath)).toEqual(plan)
   })
 })
 

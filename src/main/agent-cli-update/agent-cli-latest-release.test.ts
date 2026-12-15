@@ -51,6 +51,24 @@ describe('npm-installed Claude Code release', () => {
   })
 })
 
+// formulae.brew.sh nests a formula's version where a cask's is top-level.
+describe('Homebrew formula release', () => {
+  it('reads the stable version brew upgrade installs', async () => {
+    fetch.mockImplementation(async (url: string) =>
+      url === 'https://formulae.brew.sh/api/formula/qwen-code.json'
+        ? new Response(
+            JSON.stringify({ name: 'qwen-code', versions: { stable: '0.30.0', head: null } })
+          )
+        : new Response('not found', { status: 404 })
+    )
+    const { latestAgentCliRelease } = await import('./agent-cli-latest-release')
+
+    expect(await latestAgentCliRelease({ kind: 'homebrew-formula', formula: 'qwen-code' })).toBe(
+      '0.30.0'
+    )
+  })
+})
+
 describe('unified Grok/Cursor CLI release lookup', () => {
   const platform = process.platform
   let grokHome: string
