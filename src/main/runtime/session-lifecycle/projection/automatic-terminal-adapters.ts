@@ -15,11 +15,7 @@ import {
   detectClaudeTerminalUsageLimit
 } from '../../terminal/recovery/terminal-usage-limit-detect'
 import { warmTerminalPaneAccounts } from '../../terminal/identity/terminal-pane-account-registry'
-import {
-  isLocalLivePty,
-  noteClaudeOffHostCooldown,
-  type PersistedPaneAccountOps
-} from '../../terminal/identity/terminal-pane-account-match'
+import * as paneAccounts from '../../terminal/identity/terminal-pane-account-match'
 import type {
   AutomaticSwitchTerminalAdapter,
   AutomaticSwitchTerminalPane
@@ -73,13 +69,17 @@ export type AutomaticTerminalRuntime = {
   agyTerminalOf(pty: RuntimePtyWorktreeRecord): PaneRecord | null
   agyInFront(ptyId: string): Promise<boolean | 'unchecked' | 'team'>
   forgetAgyInvocation(ptyId: string): void
-  readonly persistedPaneAccounts?: PersistedPaneAccountOps
+  readonly persistedPaneAccounts?: paneAccounts.PersistedPaneAccountOps
 }
 
-const liveSnapshotGuards = (rt: AutomaticTerminalRuntime, agent: 'claude' | 'antigravity') => ({
+export const liveSnapshotGuards = (
+  rt: Pick<AutomaticTerminalRuntime, 'ptysById' | 'getAgentStatusRowsForSessionId'>,
+  agent: 'claude' | 'antigravity' | 'codex',
+  excludePty?: (id: string) => boolean
+) => ({
   ptyIds: function* (): Iterable<string> {
     for (const [ptyId, pty] of rt.ptysById) {
-      if (isLocalLivePty(pty)) {
+      if (paneAccounts.isLocalLivePty(pty) && !excludePty?.(ptyId)) {
         yield ptyId
       }
     }
@@ -127,14 +127,14 @@ export function createClaudeAutomaticTerminalAdapter(
     resumes: true,
     limit: detectClaudeTerminalUsageLimit,
     noteOffHostLimit: (accountId, resetAt, now) =>
-      noteClaudeOffHostCooldown(rt.store(), accountId, resetAt, now),
+      paneAccounts.noteClaudeOffHostCooldown(rt.store(), accountId, resetAt, now),
     hostAccount: () => {
       const host = getSnapshot()
       return claudeLaunchAccountId(host, host.activeAccountId)
     },
     paneForKey: (paneKey) => {
       const pty = rt.getPtyRecordForPaneKey?.(paneKey)
-      const pane = isLocalLivePty(pty) ? rt.claudePaneOf(pty) : null
+      const pane = paneAccounts.isLocalLivePty(pty) ? rt.claudePaneOf(pty) : null
       return pane ? toClaudePane(pane, paneKey) : null
     },
     ...(rt.persistedPaneAccounts ? { warm: () => warmTerminalPaneAccounts() } : {}),
@@ -224,7 +224,7 @@ export function createAntigravityAutomaticTerminalAdapter(
       ).some((g) => (cooldowns?.[agyCooldownKey(accountId, g)] ?? 0) > now),
     paneForKey: (paneKey) => {
       const pty = rt.getPtyRecordForPaneKey?.(paneKey)
-      const terminal = isLocalLivePty(pty) ? rt.agyTerminalOf(pty) : null
+      const terminal = paneAccounts.isLocalLivePty(pty) ? rt.agyTerminalOf(pty) : null
       return terminal ? toAgyPane(terminal, paneKey) : null
     },
     ...(rt.persistedPaneAccounts ? { warm: () => warmTerminalPaneAccounts() } : {}),

@@ -318,7 +318,6 @@ describe('automatic-switch-onward invariants', () => {
     let currentPane = { ...pane, pty: { ptyId: 'pty-a', incarnationId: 'inc-1' } }
     const switchFn = vi.fn<AutomaticSwitchAdapter['switch']>(async () => {
       activeHost = 'b'
-      currentPane = { ...pane, pty: { ptyId: 'pty-b', incarnationId: 'inc-2' } }
       return {
         id: 'terminal:tab:leaf',
         cut: orig,
@@ -340,10 +339,10 @@ describe('automatic-switch-onward invariants', () => {
       paneMover: () =>
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal mover stub for TerminalUsageLimit
         ({
-          movePane: async () => ({
-            moved: true,
-            followupAccepted: Promise.resolve(followupResult)
-          }),
+          movePane: async () => {
+            currentPane = { ...pane, pty: { ptyId: 'pty-b', incarnationId: 'inc-2' } }
+            return { moved: true, followupAccepted: Promise.resolve(followupResult) }
+          },
           clearHolderSnapshots: () => {}
         }) as never,
       adapters: () =>
