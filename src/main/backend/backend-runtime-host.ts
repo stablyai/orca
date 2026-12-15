@@ -1,3 +1,4 @@
+import { registerBackendCatalogIpcHandlers } from './backend-catalog-ipc-registration'
 import type { BackendPortRpc } from '../../shared/backend/backend-port-rpc'
 import {
   BACKEND_PUBLIC_USAGE_METHOD,
@@ -173,14 +174,17 @@ export async function startDesktopBackendRuntimeHost(args: {
   terminalIpcHost.attachRuntime(runtime)
   const hasLiveDesktopRenderer = (): boolean => coreIpcHost.syntheticSenderCount() > 0
   let onCoreIpcSenderCleanup: ((senderId: number) => void) | undefined
-  registerBackendCoreIpcHandlers({
+  const ipcOptions = {
     registrar: coreIpcHost.registrar,
-    userDataPath: config.paths.userData,
     runtime,
     store,
     services: activatedServices,
     hasLiveDesktopRenderer,
-    hostSend,
+    hostSend
+  }
+  registerBackendCoreIpcHandlers({
+    ...ipcOptions,
+    userDataPath: config.paths.userData,
     hostTrash: async (path) => {
       await control.call(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, { op: 'trash', path }, abortSignal)
     },
@@ -188,14 +192,10 @@ export async function startDesktopBackendRuntimeHost(args: {
       onCoreIpcSenderCleanup = cb
     }
   })
+  registerCleanup(registerBackendCatalogIpcHandlers(ipcOptions))
   registerBackendIntegrationIpcHandlers({
-    registrar: coreIpcHost.registrar,
-    runtime,
-    store,
-    services: activatedServices,
-    hasLiveDesktopRenderer,
-    hasLiveSender: (senderId) => coreIpcHost.hasLiveSender(senderId),
-    hostSend
+    ...ipcOptions,
+    hasLiveSender: (senderId) => coreIpcHost.hasLiveSender(senderId)
   })
   const dispatcher = new RpcDispatcher({ runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
 

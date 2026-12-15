@@ -171,8 +171,8 @@ describe('app window IPC routing', () => {
     >()
     registerRepoFolderPickerHandlers(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only passed through to dialog.showOpenDialog
-      main as unknown as BrowserWindow,
-      { getRepos: () => [] },
+      () => main as unknown as BrowserWindow,
+      () => undefined,
       {
         handle: (channel, listener) => {
           pickerHandlers.set(channel, listener)

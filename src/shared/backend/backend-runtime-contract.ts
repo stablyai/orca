@@ -1,3 +1,4 @@
+import { BACKEND_CATALOG_IPC_INVOKE_CHANNELS } from './backend-catalog-ipc-channels'
 import { z } from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import {
@@ -64,6 +65,7 @@ export type BackendTerminalNotifyChannel = (typeof BACKEND_TERMINAL_NOTIFY_CHANN
 
 /** Row 7a invoke channels: stats, automations, worktree hooks, and AI session history/search. */
 export const BACKEND_CORE_IPC_INVOKE_CHANNELS = [
+  ...BACKEND_CATALOG_IPC_INVOKE_CHANNELS,
   'stats:summary',
   'automations:listExternalManagerForOwner',
   'automations:runExternalActionForOwner',
@@ -112,6 +114,10 @@ export type BackendCoreIpcNotifyChannel = (typeof BACKEND_CORE_IPC_NOTIFY_CHANNE
 
 /** Allow-listed renderer push channels the backend may ask main to deliver via `runtime-ipc.host`. */
 export const BACKEND_CORE_IPC_HOST_SEND_CHANNELS = [
+  'repos:changed',
+  'sparsePresets:changed',
+  'repos:clone-progress',
+  'projectGroups:scanNestedProgress',
   'aiVault:scanProgress',
   'aiVault:scanPartialSessions',
   'gh:prRefreshEvent',

@@ -1,3 +1,4 @@
+import { routeCatalogHostSend } from './backend-catalog-forwarding'
 import { BrowserWindow, ipcMain, shell, webContents, type WebContents } from 'electron'
 import {
   BACKEND_RUNTIME_CALL_METHOD,
@@ -238,7 +239,7 @@ export function createBackendRuntimeForwarder(
           }
           return null
         }
-        if (routeAgentStatusHostSend(parsed.channel, parsed.args)) {
+        if (routeCatalogHostSend(parsed) || routeAgentStatusHostSend(parsed.channel, parsed.args)) {
           return null
         }
         if (parsed.channel === 'aiVault:scanProgress') {
