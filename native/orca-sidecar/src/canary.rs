@@ -196,7 +196,9 @@ impl DeliveryCanary {
             let mask = WatchMask::CREATE
                 | WatchMask::MODIFY
                 | WatchMask::CLOSE_WRITE
-                | WatchMask::ATTRIB;
+                | WatchMask::ATTRIB
+                | WatchMask::ONLYDIR
+                | WatchMask::DONT_FOLLOW;
             if inotify.watches().add(&canary_dir, mask).is_err() {
                 return None;
             }
@@ -416,12 +418,25 @@ fn run_linux_canary_reader(
         if stop.load(Ordering::Acquire) || (pfds[1].revents & libc::POLLIN) != 0 {
             break;
         }
-        if (pfds[0].revents & libc::POLLIN) != 0 && inotify.read_events(&mut buf).is_ok() {
-            last_delivery_ms.store(elapsed_ms(epoch), Ordering::Release);
-            canary_delivery_seq.fetch_add(1, Ordering::AcqRel);
-            let (lock, cv) = &*shared;
-            if let Ok(_g) = lock.lock() {
-                cv.notify_all();
+        if (pfds[0].revents & (libc::POLLERR | libc::POLLNVAL)) != 0 {
+            break;
+        }
+        if (pfds[0].revents & libc::POLLIN) != 0 {
+            match inotify.read_events(&mut buf) {
+                Ok(_) => {
+                    last_delivery_ms.store(elapsed_ms(epoch), Ordering::Release);
+                    canary_delivery_seq.fetch_add(1, Ordering::AcqRel);
+                    let (lock, cv) = &*shared;
+                    if let Ok(_g) = lock.lock() {
+                        cv.notify_all();
+                    }
+                }
+                Err(err)
+                    if matches!(
+                        err.kind(),
+                        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::Interrupted
+                    ) => {}
+                Err(_) => break,
             }
         }
     }

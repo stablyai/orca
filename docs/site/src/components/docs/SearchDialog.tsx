@@ -106,8 +106,8 @@ const POPULAR_SEARCHES: {
 
 export default function SearchDialog({ dialogId = 'docs-search-dialog', onClose }: Props) {
   const { search, setSearch, query } = useDocsSearch({
-    type: 'fetch',
-    api: '/docs/api/search'
+    type: 'static',
+    from: '/docs/api/search'
   })
   const [activeIndex, setActiveIndex] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
