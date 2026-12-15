@@ -423,6 +423,7 @@ async function createRestartHarness(input: {
   }
 }
 
+// Fifty real SQL journals open and durably settle two waves on slow CI disks.
 it('reserves the whole fleet once per wave and drops pending reports at quit', async () => {
   const sessions = Array.from({ length: 50 }, (_, i) => ({
     sessionId: `chat-worker-${i}`,
