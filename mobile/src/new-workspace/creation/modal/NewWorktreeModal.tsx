@@ -184,6 +184,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     retiredNamesRefreshKey
   )
   const selection = useWorkspaceRepos(
+    visible,
     client,
     hostId,
     visible && !group && !selectedRepoConnectionId ? selectedRepo : null,

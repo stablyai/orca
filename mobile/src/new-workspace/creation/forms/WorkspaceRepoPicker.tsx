@@ -1,5 +1,5 @@
 import type { MobileComposerCreateSelection } from '../../source-selection/mobile-composer-source-types'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, View, Text, TextInput } from 'react-native'
 import { useQuery } from '@tanstack/react-query'
 import { createOrcaQueryClient } from '../../../query/orca-query-client'
@@ -55,6 +55,7 @@ type Choice = { included: boolean; base: string }
 type Choices = Map<string, Choice>
 
 export function useWorkspaceRepos(
+  visible: boolean,
   client: RpcClient | null,
   hostId: string | undefined,
   repo: MobileWorkspaceRepo | null,
@@ -70,6 +71,11 @@ export function useWorkspaceRepos(
           (source.item.type === 'pr' || source.item.type === 'mr'))))
   // The form remounts on each opening. Keep visited hosts and edits until then, even across group switches.
   const [catalogs] = useState(createOrcaQueryClient)
+  useEffect(() => {
+    if (!visible) {
+      catalogs.clear()
+    }
+  }, [catalogs, visible])
   const [edits, setEdits] = useState(() => new Map<string, Choices>())
   const exec = repo ? getRepoExecutionHostId(repo) : null
   const queryKey = ['create-repos', hostId, exec]
@@ -134,7 +140,7 @@ export function useWorkspaceRepos(
     ...(choices.get(m.id) ?? { included: true, base: '' })
   }))
   const picked = rows.filter((m) => m.included)
-  const params: RepoChoices | undefined = rows.length
+  const params: RepoChoices | undefined = choices.size
     ? {
         selectedGitMemberIds: picked.map((m) => m.id),
         memberBaseBranches: Object.fromEntries(
@@ -157,6 +163,7 @@ export function useWorkspaceRepos(
     hasSource,
     rows,
     params,
+    count: picked.length,
     edit,
     pending: query.isLoading,
     error: query.isError && !query.data,
@@ -174,7 +181,7 @@ export function WorkspaceRepoPicker({
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const [expanded, setExpanded] = useState(false)
-  const { rows, edit, params, hasSource } = selection
+  const { rows, edit, count, hasSource } = selection
   const title = t('workspaceRepos.title', 'Repos')
   const leading = <GitFork size={18} color={colors.textSecondary} />
   if (selection.pending) {
@@ -215,7 +222,6 @@ export function WorkspaceRepoPicker({
       />
     )
   }
-  const count = params?.selectedGitMemberIds?.length ?? 0
   return (
     <>
       <ListRow
@@ -234,7 +240,7 @@ export function WorkspaceRepoPicker({
       <AutoHeight open={expanded}>
         <ListGroup style={{ marginLeft: LIST_LEADING_INSET - LIST_ROW_PADDING }}>
           {rows.map((m) => {
-            const required = m.anchor || (m.included && params?.selectedGitMemberIds?.length === 1)
+            const required = m.anchor || (m.included && count === 1)
             return (
               <View key={m.id}>
                 <ListRow
