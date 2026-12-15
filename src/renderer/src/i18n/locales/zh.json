@@ -32654,6 +32654,8 @@
       "onlyWhenMentioned": "仅在被提及时",
       "stopValue": "停止 {{value0}}",
       "replyToValue": "回复 {{value0}}",
+      "stop": "停止",
+      "reply": "回复",
       "manageMembersMenu": "管理成员…",
       "removingDefault": "移除 {{name}} 后，“回复”将改为“仅在被提及时”",
       "unavailableBot": "不可用的 bot",

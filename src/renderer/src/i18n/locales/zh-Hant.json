@@ -32851,6 +32851,8 @@
       "onlyWhenMentioned": "僅在被提及時",
       "stopValue": "停止 {{value0}}",
       "replyToValue": "回覆 {{value0}}",
+      "stop": "停止",
+      "reply": "回覆",
       "manageMembersMenu": "管理成員…",
       "removingDefault": "移除 {{name}} 會將「回覆」改為「僅在被提及時」。",
       "unavailableBot": "無法使用的機器人",

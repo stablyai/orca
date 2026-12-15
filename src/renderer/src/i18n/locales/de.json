@@ -32839,6 +32839,8 @@
       "onlyWhenMentioned": "Nur bei Erwähnung",
       "stopValue": "{{value0}} stoppen",
       "replyToValue": "{{value0}} antworten",
+      "stop": "Stoppen",
+      "reply": "Antworten",
       "manageMembersMenu": "Mitglieder verwalten…",
       "removingDefault": "Wenn du {{name}} entfernst, wechselt die Einstellung „Antworten“ zu „Nur bei Erwähnung“.",
       "unavailableBot": "Nicht verfügbarer Bot",

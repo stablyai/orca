@@ -33145,6 +33145,8 @@
       "onlyWhenMentioned": "メンションされたときのみ",
       "stopValue": "{{value0}} を停止",
       "replyToValue": "{{value0}} に返信",
+      "stop": "停止",
+      "reply": "返信",
       "manageMembersMenu": "メンバーを管理…",
       "removingDefault": "{{name}} を削除すると、返信は「メンションされたときのみ」に変わります。",
       "unavailableBot": "利用できないボット",

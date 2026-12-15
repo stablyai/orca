@@ -301,12 +301,14 @@ export const BotGroupTurn = memo(function BotGroupTurn({
       : noReplyKind === 'no-reply'
         ? t('components.native-chat.subagents.noReply', 'Ended without a reply')
         : null
-  const stopLabel = t('bots.groups.stopValue', 'Stop {{value0}}', {
+  const stopAriaLabel = t('bots.groups.stopValue', 'Stop {{value0}}', {
     value0: turn.botName
   })
-  const replyLabel = t('bots.groups.replyToValue', 'Reply to {{value0}}', {
+  const stopTooltipLabel = t('bots.groups.stop', 'Stop')
+  const replyAriaLabel = t('bots.groups.replyToValue', 'Reply to {{value0}}', {
     value0: turn.botName
   })
+  const replyTooltipLabel = t('bots.groups.reply', 'Reply')
   if (quiet) {
     return null
   }
@@ -345,14 +347,14 @@ export const BotGroupTurn = memo(function BotGroupTurn({
                       <Button
                         variant="ghost"
                         size="icon-xs"
-                        aria-label={stopLabel}
+                        aria-label={stopAriaLabel}
                         onClick={() => onStop(turn.botId)}
                       >
                         <Square className="size-3" />
                       </Button>
                     </TooltipTrigger>
                     <TooltipContent side="top" sideOffset={4} collisionPadding={8}>
-                      {stopLabel}
+                      {stopTooltipLabel}
                     </TooltipContent>
                   </Tooltip>
                 ) : null}
@@ -361,14 +363,14 @@ export const BotGroupTurn = memo(function BotGroupTurn({
                     <Button
                       variant="ghost"
                       size="icon-xs"
-                      aria-label={replyLabel}
+                      aria-label={replyAriaLabel}
                       onClick={() => onReply(turn.botId)}
                     >
                       <Reply className="size-3.5" />
                     </Button>
                   </TooltipTrigger>
                   <TooltipContent side="top" sideOffset={4} collisionPadding={8}>
-                    {replyLabel}
+                    {replyTooltipLabel}
                   </TooltipContent>
                 </Tooltip>
               </>

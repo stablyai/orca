@@ -33193,6 +33193,8 @@
       "onlyWhenMentioned": "Только при упоминании",
       "stopValue": "Остановить {{value0}}",
       "replyToValue": "Ответить {{value0}}",
+      "stop": "Остановить",
+      "reply": "Ответить",
       "manageMembersMenu": "Управление участниками…",
       "removingDefault": "Удаление {{name}} меняет «Ответы» на «Только при упоминании».",
       "unavailableBot": "Недоступный бот",

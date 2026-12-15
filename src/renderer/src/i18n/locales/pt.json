@@ -33058,6 +33058,8 @@
       "onlyWhenMentioned": "Somente quando mencionado",
       "stopValue": "Parar {{value0}}",
       "replyToValue": "Responder a {{value0}}",
+      "stop": "Parar",
+      "reply": "Responder",
       "manageMembersMenu": "Gerenciar membros…",
       "removingDefault": "Remover {{name}} muda Respostas para Somente quando mencionado.",
       "unavailableBot": "Bot indisponível",

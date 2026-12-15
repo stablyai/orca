@@ -31756,6 +31756,8 @@
       "onlyWhenMentioned": "Only when mentioned",
       "stopValue": "Stop {{value0}}",
       "replyToValue": "Reply to {{value0}}",
+      "stop": "Stop",
+      "reply": "Reply",
       "manageMembersMenu": "Manage members…",
       "removingDefault": "Removing {{name}} changes Replies to Only when mentioned.",
       "unavailableBot": "Unavailable bot",

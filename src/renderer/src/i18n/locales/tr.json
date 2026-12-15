@@ -31983,6 +31983,8 @@
       "onlyWhenMentioned": "Yalnızca bahsedildiğinde",
       "stopValue": "{{value0}} öğesini durdur",
       "replyToValue": "{{value0}} kullanıcısına yanıtla",
+      "stop": "Durdur",
+      "reply": "Yanıtla",
       "manageMembersMenu": "Üyeleri yönet…",
       "removingDefault": "{{name}} kaldırılırsa “Yanıtlar” ayarı “Yalnızca bottan bahsedildiğinde” olarak değişir.",
       "unavailableBot": "Bot kullanılamıyor",

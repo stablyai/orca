@@ -33675,6 +33675,8 @@
       "onlyWhenMentioned": "Solo cuando se les menciona",
       "stopValue": "Detener {{value0}}",
       "replyToValue": "Responder a {{value0}}",
+      "stop": "Detener",
+      "reply": "Responder",
       "manageMembersMenu": "Gestionar miembros…",
       "removingDefault": "Quitar a {{name}} cambia Respuestas a Solo cuando se les menciona.",
       "unavailableBot": "Bot no disponible",

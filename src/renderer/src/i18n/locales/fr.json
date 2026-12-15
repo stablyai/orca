@@ -33227,6 +33227,8 @@
       "onlyWhenMentioned": "Sur mention uniquement",
       "stopValue": "Arrêter {{value0}}",
       "replyToValue": "Répondre à {{value0}}",
+      "stop": "Arrêter",
+      "reply": "Répondre",
       "manageMembersMenu": "Gérer les membres…",
       "removingDefault": "Si vous retirez {{name}}, le réglage « Réponses » passera à « Sur mention uniquement ».",
       "unavailableBot": "Bot indisponible",
