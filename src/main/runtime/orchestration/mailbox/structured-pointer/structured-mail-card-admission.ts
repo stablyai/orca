@@ -264,7 +264,8 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
   switch (outcome.kind) {
     case 'unattached':
     case 'refused': {
-      const retry = retryRefusal()
+      // A final refusal arms no escalation retry either: the mailbox's next edge decides.
+      const retry = 'final' in outcome ? undefined : retryRefusal()
       for (const attempt of attempts) {
         if (!retry || !escalationIds?.has(attempt.message_id)) {
           continue

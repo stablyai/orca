@@ -52,7 +52,10 @@ import {
 import Database from '../../../../sqlite/sync-database'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import { currentRunCoordinatorOrcaSessionId } from '../../db/runs/run-coordinator-orca-session'
-import { DEFAULT_STRUCTURED_MAIL_START_RETRY_DELAYS_MS } from '../structured-mail/structured-mail-start-retry'
+import {
+  DEFAULT_STRUCTURED_MAIL_START_RETRY_DELAYS_MS,
+  StructuredMailStartRetry
+} from '../structured-mail/structured-mail-start-retry'
 import { offerMailToAnyAgent, offerRestoredMailOnlyToRunningAgent } from './restored-mail-admission'
 import { OrchestrationStructuredMailboxPointerDelivery } from './structured-mailbox-pointer-delivery'
 import type { StructuredPointerSendOutcome } from './structured-mailbox-pointer-host-contract'
@@ -241,54 +244,28 @@ describe('structured mail bounded start-failure retries', () => {
     await h.delivery.withdrawStale([restored.mailbox])
     expect(vi.getTimerCount()).toBe(0)
 
-    expect(
+    const transient = (rejection: { kind: string }, handedOverAt?: number) =>
       dispatchRejectedByTransientStartFailure({
         dispatchState: 'rejected',
         reason: null,
-        rejection: { kind: 'providerStartFailed' }
+        rejection,
+        ...(handedOverAt ? { handedOverAt } : {})
       })
-    ).toBe(true)
     expect(
-      dispatchRejectedByTransientStartFailure({
-        dispatchState: 'rejected',
-        reason: null,
-        rejection: { kind: 'chatClosed' }
-      })
-    ).toBe(false)
-    expect(
-      dispatchRejectedByTransientStartFailure({
-        dispatchState: 'rejected',
-        reason: null,
-        rejection: { kind: 'notSignedIn' }
-      })
-    ).toBe(false)
-    expect(
-      dispatchRejectedByTransientStartFailure({
-        dispatchState: 'rejected',
-        reason: null,
-        rejection: { kind: 'unconfirmed' }
-      })
-    ).toBe(false)
+      [
+        'providerStartFailed',
+        'chatClosed',
+        'notSignedIn',
+        'unconfirmed',
+        'conversationOpenElsewhere'
+      ].map((kind) => transient({ kind }))
+    ).toEqual([true, false, false, false, true])
+    expect(transient({ kind: 'conversationOpenElsewhere' }, 1_700_000_000_000)).toBe(false)
     expect(wireRefusalIsTransientStartFailure({ code: 'agent_session_ownership_unknown' })).toBe(
       true
     )
     expect(wireRefusalIsTransientStartFailure({ code: 'execution_owner_reconciling' })).toBe(true)
     expect(wireRefusalIsTransientStartFailure({ code: 'agent_session_conflict' })).toBe(false)
-    expect(
-      dispatchRejectedByTransientStartFailure({
-        dispatchState: 'rejected',
-        reason: null,
-        rejection: { kind: 'conversationOpenElsewhere' }
-      })
-    ).toBe(true)
-    expect(
-      dispatchRejectedByTransientStartFailure({
-        dispatchState: 'rejected',
-        reason: null,
-        rejection: { kind: 'conversationOpenElsewhere' },
-        handedOverAt: 1_700_000_000_000
-      })
-    ).toBe(false)
   })
 
   function createHostWiredHarness(options?: {
@@ -697,14 +674,12 @@ describe('structured mail bounded start-failure retries', () => {
   })
 
   it('sends a chat whose agent cannot start one card, holds its mail across edges and relaunch, and drains once the agent runs', async () => {
-    expect(missingProvider().failure).toMatchObject({
-      kind: 'providerStartFailed',
-      startFinal: true
-    })
-    expect(exitedWhileStarting().failure).toEqual({ kind: 'providerStartFailed' })
+    // Any adapter's final answer marks it; an exit with no answer does not.
     expect(
-      agentSessionStartFailure(new Error('no such model'), () => 'final').fact.startFinal
-    ).toBe(true)
+      [agentSessionStartFailure(new Error('x'), () => 'final'), exitedWhileStarting()].map((f) =>
+        'fact' in f ? f.fact.startFinal : f.failure.startFinal
+      )
+    ).toEqual([true, undefined])
 
     const h = createHostWiredHarness()
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
@@ -855,5 +830,34 @@ describe('structured mail bounded start-failure retries', () => {
     await h.waitSettled()
     expect(h.unread()).toBe(0)
     expect(h.dispatches).toHaveLength(h.sends.length - 3)
+  })
+
+  it('releases a final hold when the agent came up before the hold was recorded, and a final refusal keeps no retry timer', async () => {
+    const h = createHostWiredHarness()
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    h.setStartFailure(missingProvider)
+    h.delivery.deliverForHandle(h.mailbox)
+    await h.waitSettled()
+    expect(h.sends).toHaveLength(1)
+
+    // Relaunched with the provider fixed, the agent reported running before the first settle.
+    const relaunched = createHostWiredHarness({
+      reuse: { db: h.db, journal: h.journal, mailbox: h.mailbox, message: h.message },
+      agentReady: () => true
+    })
+    relaunched.setWriterBusy(false)
+    relaunched.delivery.statusChanged(SESSION_A, 'idle')
+    relaunched.post('after relaunch')
+    relaunched.delivery.withdrawStale()
+    await relaunched.waitSettled()
+    relaunched.delivery.onJournalActivity(SESSION_A)
+    await relaunched.waitSettled()
+    expect(relaunched.unread()).toBe(0)
+    // A final refusal also ends an earlier transient refusal's timer.
+    const retry = new StructuredMailStartRetry(() => {})
+    retry.scheduleRefused('mailbox', SESSION_A)
+    expect(vi.getTimerCount()).toBe(1)
+    retry.scheduleRefused('mailbox', SESSION_A, true)
+    expect(vi.getTimerCount()).toBe(0)
   })
 })

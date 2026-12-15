@@ -47,8 +47,9 @@ export async function resendStructuredMailCards<TWaiter extends OrchestrationMes
   let probed = false
   for (const card of [...cards.values()].toSorted((a, b) => a.first - b.first)) {
     const probe = card.rows.some((again) => again.probe)
+    // Later cards, probes or not, wait behind the one probe, in order.
     if (probe && probed) {
-      continue
+      break
     }
     probed ||= probe
     if (

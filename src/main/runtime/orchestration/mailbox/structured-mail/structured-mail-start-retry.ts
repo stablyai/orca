@@ -24,12 +24,14 @@ type MailboxRetryState = {
 export class StructuredMailStartRetry {
   private readonly states = new Map<string, MailboxRetryState>()
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>()
+  /** Sessions whose agent came up with no final hold yet to release: the next one recorded is released once. */
+  private readonly readySessions = new Set<string>()
   private readonly delays: readonly number[]
 
   constructor(
     private readonly recheck: (mailboxHandle: string) => void,
     delaysMs: readonly number[] = DEFAULT_STRUCTURED_MAIL_START_RETRY_DELAYS_MS,
-    private readonly host?: Pick<StructuredMailboxPointerHost, 'mailHeld'>
+    private readonly host?: Pick<StructuredMailboxPointerHost, 'mailHeld' | 'agentReady'>
   ) {
     this.delays = delaysMs
   }
@@ -91,6 +93,10 @@ export class StructuredMailStartRetry {
     now = Date.now()
   ): boolean {
     if (final) {
+      // An earlier transient refusal's timer would only replay it.
+      if (this.states.get(mailboxHandle)?.mode === 'refused') {
+        this.clearDeadline(mailboxHandle)
+      }
       return false
     }
     const state = this.stateFor(mailboxHandle, sessionId)
@@ -164,6 +170,12 @@ export class StructuredMailStartRetry {
       return false
     }
     const held = this.stateFor(mailboxHandle, live[0]!.session_id)
+    // A running agent seen before this hold was recorded (a race, or a relaunch) releases it once.
+    if (owner && this.readySessions.delete(owner)) {
+      held.mode = null
+      held.released = new Set([...(held.released ?? []), ...live.map((row) => row.operation_id)])
+      return false
+    }
     held.mode = 'final'
     held.finals = live.map((row) => row.operation_id)
     held.deadline = null
@@ -171,16 +183,25 @@ export class StructuredMailStartRetry {
     return true
   }
 
-  /** The chat's agent is running again: its final failures are probed again. */
-  releaseFinal(sessionId: string, agentReady = false): void {
-    if (!agentReady) {
+  /** A changed status: an agent running again releases its final holds, or the next one recorded; else that mark ends. */
+  statusEdge(sessionId: string, changed: boolean): void {
+    if (!changed) {
       return
     }
+    if (!this.host?.agentReady?.(sessionId)) {
+      this.readySessions.delete(sessionId)
+      return
+    }
+    let released = false
     for (const state of this.states.values()) {
       if (state.sessionId === sessionId && state.mode === 'final') {
         state.mode = null
         state.released = new Set([...(state.released ?? []), ...(state.finals ?? [])])
+        released = true
       }
+    }
+    if (!released) {
+      this.readySessions.add(sessionId)
     }
   }
 
@@ -222,6 +243,7 @@ export class StructuredMailStartRetry {
   }
 
   forgetSession(sessionId: string): void {
+    this.readySessions.delete(sessionId)
     for (const [mailboxHandle, state] of this.states) {
       if (state.sessionId === sessionId) {
         this.forget(mailboxHandle)
