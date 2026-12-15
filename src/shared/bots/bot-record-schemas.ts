@@ -253,6 +253,9 @@ export const BotSchema = lazyZodSchema(() =>
     /** Days an untouched item waits before it moves to Stale, or never;
      *  absent is 5. Older hosts drop it. */
     itemsStale: BotItemsStaleSchema.optional().catch(undefined),
+    /** Whether the item rules and the unanswered-question reminder are in its instructions; absent is on.
+     *  Takes effect for chats launched after the change. Older hosts drop it. */
+    itemRules: z.boolean().optional().catch(undefined),
     /** The newest item event its owner has seen in its Items tab; absent is none. Older hosts drop it. */
     itemsSeen: z.number().int().nonnegative().optional().catch(undefined),
     /** Activity's clear of the bot's items through this event: a Needs you item with no newer event, the owner's

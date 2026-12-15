@@ -38,7 +38,7 @@ export type BotTurnNoteSources = {
   /** How many of the chat's turns have ended; rejects when the journal can't say. */
   endedTurns: (sessionId: string) => Promise<number>
   /** The agent, for who typed a turn's message (`botMessageTypist`). */
-  bot: (botId: string) => Pick<Bot, 'shares'> | null
+  bot: (botId: string) => Pick<Bot, 'shares' | 'itemRules'> | null
   /** Routes idle items to the chat they belong to; undefined while the chat records can't say. */
   routeIdleItems: (
     botId: string,
@@ -149,7 +149,7 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
       const agent = sources.agent(botId, sessionId)
       const automationRun = Boolean(message?.automationRun)
       const [unanswered, work] = await Promise.all([
-        scope.ownerAsks && !automationRun
+        scope.ownerAsks && !automationRun && sources.bot(botId)?.itemRules !== false
           ? withTimeout(
               unansweredQuestionNote(sessionId).catch(() => null),
               BOT_WORK_NOTE_TIMEOUT_MS,
