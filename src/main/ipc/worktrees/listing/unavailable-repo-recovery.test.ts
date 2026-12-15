@@ -25,7 +25,7 @@ import { registerWorktreeChangeInvalidator } from './worktree-change-invalidator
 import { invalidateDetectedWorktreeScanCache } from './detected-worktree-scan-cache'
 import { closeAllWatchers } from '../../filesystem/watchers/filesystem-watcher-shutdown'
 import { registerFilesystemWatcherHandlers } from '../../filesystem/watchers/filesystem-watcher-handlers'
-import { rewatchLocalRootAfterRemount } from '../../filesystem/watchers/filesystem-watcher-local-subscription'
+import { rewatchLocalRootAfterRemount } from '../../filesystem/watchers/filesystem-watcher-local-removal'
 import { WatcherProcessFailure } from '../../filesystem/watcher-process/parcel-watcher-process-failure'
 
 const { subscribeViaWatcherProcess } = vi.hoisted(() => ({

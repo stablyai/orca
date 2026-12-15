@@ -66,9 +66,12 @@ export function registerFilesystemWatcherHandlers(store?: RuntimeStore): void {
         tokens.set(event.sender.id, authToken)
         watcherLifecycleState.pendingLocalDocumentAuths.set(authKey, tokens)
         try {
+          if (!(await resolveSafeLocalDocumentPath(doc))) {
+            throw new Error(PATH_ACCESS_DENIED_MESSAGE)
+          }
           const scope = access?.kind === 'user-file' ? ({ kind: 'user-file' } as const) : undefined
           const resolved = await resolveLocalFileRequestPath(doc, scope, store!)
-          if (!(await resolveSafeLocalDocumentPath(resolved))) {
+          if (!isSafeLocalDocumentWatchPath(resolved)) {
             throw new Error(PATH_ACCESS_DENIED_MESSAGE)
           }
           localSubscriptionModule ??= await import('./filesystem-watcher-local-subscription')

@@ -322,44 +322,54 @@ describe('local single-document shallow watches', () => {
 
   it('cancels in-flight auth cleanly on concurrent unwatch or shutdown and recovers crash fuse on WSL worktreePath', async () => {
     const sender = makeSender(1)
-    let releaseAuth!: (resolved: string) => void
-    resolveLocalFileMock.mockImplementationOnce(
-      () => new Promise<string>((resolve) => (releaseAuth = resolve))
-    )
+    const deferAuth = () => {
+      let release!: (resolved: string) => void
+      let reject!: (err: Error) => void
+      let entered!: () => void
+      const ready = new Promise<void>((r) => (entered = r))
+      resolveLocalFileMock.mockImplementationOnce(() => {
+        entered()
+        return new Promise<string>((res, rej) => {
+          release = res
+          reject = rej
+        })
+      })
+      return { ready, release: (p: string) => release(p), reject: (e: Error) => reject(e) }
+    }
+
+    const first = deferAuth()
     const pendingWatch = watch(sender, {
       worktreePath: repoDir,
       documentPath: docInIgnored
     })
+    await first.ready
     unwatch(sender, { worktreePath: repoDir, documentPath: docInIgnored })
-    releaseAuth(docInIgnored)
+    first.release(docInIgnored)
     expect(await pendingWatch).toBe('unavailable')
     expect(subscribeMock).not.toHaveBeenCalled()
 
     // Shutdown racing with pending auth must neither reopen localWatchersClosed nor subscribe.
-    resolveLocalFileMock.mockImplementationOnce(
-      () => new Promise<string>((resolve) => (releaseAuth = resolve))
-    )
+    const second = deferAuth()
     const pendingShutdownWatch = watch(sender, {
       worktreePath: repoDir,
       documentPath: docInIgnored
     })
+    await second.ready
     await closeAllWatchers()
-    releaseAuth(docInIgnored)
+    second.release(docInIgnored)
     expect(await pendingShutdownWatch).toBe('unavailable')
     expect(watcherLifecycleState.localWatchersClosed).toBe(true)
     expect(subscribeMock).not.toHaveBeenCalled()
 
     // Removal racing with pending auth cancels pre-auth request without snapshotting it for failed-removal restore.
-    let rejectAuth!: (err: Error) => void
-    resolveLocalFileMock.mockImplementationOnce(
-      () => new Promise<string>((_resolve, reject) => (rejectAuth = reject))
-    )
+    const third = deferAuth()
     const pendingRemovalWatch = watch(sender, {
       worktreePath: repoDir,
       documentPath: docInIgnored
     })
+    await third.ready
     await closeLocalWatcherForWorktreePath(repoDir)
-    rejectAuth(new Error('Access denied'))
+    third.reject(new Error('Access denied'))
     await expect(pendingRemovalWatch).rejects.toThrow('Access denied')
     await restoreLocalWatcherAfterFailedRemoval(repoDir)
     expect(subscribeMock).not.toHaveBeenCalled()
@@ -408,33 +418,38 @@ describe('local single-document shallow watches', () => {
       (events) => seen.push(...events),
       () => {}
     )
-    const waitFor = async (predicate: () => boolean): Promise<void> => {
-      const deadline = Date.now() + 4_000
-      while (!predicate() && Date.now() < deadline) {
-        await new Promise((r) => setTimeout(r, 25))
-      }
-      expect(predicate()).toBe(true)
+    const waitForSeen = async (
+      events: readonly { type: string; path: string }[],
+      expectedPath: string
+    ): Promise<void> => {
+      await vi.waitFor(
+        () => {
+          expect(events.some((e) => e.path === expectedPath)).toBe(true)
+        },
+        { timeout: 4_000, interval: 25 }
+      )
     }
 
     try {
-      const pause = () => new Promise((r) => setTimeout(r, 80))
-      await pause()
+      // ast-grep-ignore: test-no-real-time-wait -- OS fs.watch needs brief settle pauses so inotify does not coalesce adjacent disk mutations
+      const settleOsWatcher = () => new Promise((r) => setTimeout(r, 80))
+      await settleOsWatcher()
       await writeFile(sibling, 's2')
       await writeFile(target, 'v2-inplace')
-      await waitFor(() => seen.some((e) => e.path === target))
+      await waitForSeen(seen, target)
       expect(seen.every((e) => e.path === target)).toBe(true)
 
-      await pause()
+      await settleOsWatcher()
       seen.length = 0
       await writeFile(staging, 'v3-atomic')
       await rename(staging, target)
-      await waitFor(() => seen.some((e) => e.path === target))
+      await waitForSeen(seen, target)
       expect(seen.every((e) => e.path === target)).toBe(true)
 
-      await pause()
+      await settleOsWatcher()
       seen.length = 0
       await unlink(target)
-      await waitFor(() => seen.some((e) => e.path === target))
+      await waitForSeen(seen, target)
       // Node directory shallow watcher reports update on delete on Linux/Windows; macOS file watcher reports delete.
       expect(['update', 'delete']).toContain(seen[0].type)
 
@@ -450,9 +465,9 @@ describe('local single-document shallow watches', () => {
         'win32'
       )
       try {
-        await pause()
+        await settleOsWatcher()
         await writeFile(upper, 'v2')
-        await waitFor(() => winSeen.some((e) => e.path === join(dir, 'readme.md')))
+        await waitForSeen(winSeen, join(dir, 'readme.md'))
       } finally {
         await winSub.unsubscribe()
       }

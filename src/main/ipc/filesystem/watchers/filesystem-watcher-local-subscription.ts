@@ -82,8 +82,6 @@ export async function subscribeLocalWatcher(
   }
 }
 
-export { rewatchLocalRootAfterRemount } from './filesystem-watcher-local-removal'
-
 async function subscribeWhileRemovalAllowed(
   worktreePath: string,
   sender: WebContents,
