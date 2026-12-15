@@ -28197,9 +28197,7 @@
     },
     "pause": {
       "pause": "Hesabı otomatik geçişten duraklat",
-      "resume": "Hesabı otomatik geçiş için sürdür",
-      "badge": "Duraklatıldı",
-      "badgeTooltip": "Otomatik geçişten duraklatıldı"
+      "resume": "Hesabı otomatik geçiş için sürdür"
     },
     "rowMenu": {
       "moreActions": "Diğer işlemler",

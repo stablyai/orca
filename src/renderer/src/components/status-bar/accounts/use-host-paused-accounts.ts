@@ -1,5 +1,5 @@
-import { useEffect } from 'react'
-import { useAppStore } from '@/store'
+import { useEffect, useState } from 'react'
+import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { onAutomaticAccountSwitchChanged } from '@/runtime/rpc/subscriptions/runtime-client-events'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import {
@@ -8,8 +8,10 @@ import {
   type AutomaticAccountSwitchProvider
 } from '../../../../../shared/settings/host-owned-settings'
 import type { PausedAccounts } from '../../../../../shared/settings/paused-accounts'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import {
   useServerSettingValue,
+  type HostSetting,
   type HostSettingsReply
 } from '../../settings/host-scope/use-host-setting'
 
@@ -19,6 +21,11 @@ type HostPausedState = {
   enabled: boolean
   pausedAccounts?: PausedAccounts
 }
+
+const readLocalPaused = (settings: GlobalSettings | null): PausedAccounts | null =>
+  settings?.automaticAccountSwitching === true
+    ? (settings.pausedAccounts ?? EMPTY_PAUSED_ACCOUNTS)
+    : null
 
 const readPausedState = (settings: HostSettingsReply | undefined): HostPausedState | undefined => {
   if (!settings || typeof settings !== 'object') {
@@ -42,16 +49,25 @@ export function useHostPausedAccounts(
   enabled: boolean
 ): PausedAccounts | null {
   const remoteOwner = enabled ? environmentId : null
-  const localPaused = useAppStore((s) =>
-    enabled && !environmentId && s.settings?.automaticAccountSwitching === true
-      ? (s.settings.pausedAccounts ?? EMPTY_PAUSED_ACCOUNTS)
-      : null
+  const localPaused = useAppStoreKeyWhen(
+    enabled && !environmentId,
+    'settings',
+    readLocalPaused,
+    null
   )
   const { setting, retry } = useServerSettingValue({
     environmentId: remoteOwner,
     read: readPausedState,
     updateFailedMessage: ''
   })
+  // Why: the shared reader keeps the last reply across closes, so each open waits for its own read.
+  const [opened, setOpened] = useState<{
+    owner: string | null
+    stale: HostSetting<HostPausedState> | null
+  }>({ owner: null, stale: null })
+  if (opened.owner !== remoteOwner) {
+    setOpened({ owner: remoteOwner, stale: remoteOwner ? setting : null })
+  }
   useEffect(
     () =>
       remoteOwner
@@ -65,7 +81,8 @@ export function useHostPausedAccounts(
   if (!remoteOwner) {
     return localPaused
   }
-  return setting.state === 'ready' && setting.value.enabled
+  const fresh = opened.owner === remoteOwner && setting !== opened.stale
+  return fresh && setting.state === 'ready' && setting.value.enabled
     ? (setting.value.pausedAccounts ?? null)
     : null
 }

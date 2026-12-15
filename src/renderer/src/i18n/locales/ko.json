@@ -27975,9 +27975,7 @@
     },
     "pause": {
       "pause": "자동 전환에서 계정 일시 중지",
-      "resume": "자동 전환용 계정 재개",
-      "badge": "일시 중지됨",
-      "badgeTooltip": "자동 전환에서 일시 중지됨"
+      "resume": "자동 전환용 계정 재개"
     },
     "rowMenu": {
       "moreActions": "추가 작업",

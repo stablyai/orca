@@ -1,9 +1,11 @@
 import { Check } from 'lucide-react'
-import React from 'react'
+import React, { useRef, useState } from 'react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { isKeyboardOrVirtualFocus } from '@/lib/keyboard/keyboard-input-modality'
 import { PausedAccountBadge } from '../../settings/accounts/paused-account-badge'
+import { useFitEllipsisWidth } from './use-fit-ellipsis-width'
 
 export function AccountSwitchRowItem({
   label,
@@ -13,6 +15,8 @@ export function AccountSwitchRowItem({
   children,
   action,
   className,
+  onFocus,
+  onBlur,
   ...props
 }: Omit<React.ComponentProps<typeof DropdownMenuItem>, 'children'> & {
   label: string
@@ -26,6 +30,9 @@ export function AccountSwitchRowItem({
   action?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
+  const [keyboardFocused, setKeyboardFocused] = useState(false)
+  const labelRef = useRef<HTMLSpanElement>(null)
+  useFitEllipsisWidth(labelRef, paused, label)
   return (
     // Why the wrapper owns the fill: the row and its action are two menu items that must hover as one.
     <div
@@ -36,6 +43,16 @@ export function AccountSwitchRowItem({
       <DropdownMenuItem
         title={detail ? `${label}\n${detail}` : label}
         {...props}
+        onFocus={(event) => {
+          onFocus?.(event)
+          if (paused) {
+            setKeyboardFocused(isKeyboardOrVirtualFocus())
+          }
+        }}
+        onBlur={(event) => {
+          onBlur?.(event)
+          setKeyboardFocused(false)
+        }}
         aria-current={active ? 'true' : undefined}
         data-current={active ? 'true' : undefined}
         variant="account-row"
@@ -53,8 +70,10 @@ export function AccountSwitchRowItem({
         </span>
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex min-w-0 items-center gap-1.5">
-            <span className={cn('min-w-0 truncate', paused && 'opacity-60')}>{label}</span>
-            {paused ? <PausedAccountBadge /> : null}
+            <span ref={labelRef} className={cn('min-w-0 truncate', paused && 'opacity-60')}>
+              {label}
+            </span>
+            {paused ? <PausedAccountBadge keyboardOpen={keyboardFocused} /> : null}
           </span>
           {detail ? (
             <span className={cn('truncate text-2xs text-muted-foreground', paused && 'opacity-60')}>

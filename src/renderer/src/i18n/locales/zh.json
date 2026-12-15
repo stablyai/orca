@@ -27968,9 +27968,7 @@
     },
     "pause": {
       "pause": "暂停将此账户用于自动切换",
-      "resume": "恢复将此账户用于自动切换",
-      "badge": "已暂停",
-      "badgeTooltip": "已暂停自动切换"
+      "resume": "恢复将此账户用于自动切换"
     },
     "lastSignedInTooltip": "上次登录：{{value0}}",
     "search": {
