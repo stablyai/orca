@@ -1,5 +1,8 @@
-import { afterEach, describe, expect, it } from 'vitest'
-import { createAutomationLaunchGate } from './launch/automation-launch-gate'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  AutomationLaunchWithdrawnError,
+  createAutomationLaunchGate
+} from './launch/automation-launch-gate'
 import type {
   Automation,
   AutomationBotTarget
@@ -99,6 +102,9 @@ async function launch(
   overrides?: {
     automation?: Partial<Automation>
     run?: Partial<AutomationRun>
+    showTab?: BotAutomationSessions['showTab']
+    /** False withdraws the opening once its conversation started. */
+    stillWaitingAfterStart?: boolean
   }
 ) {
   const sent: {
@@ -109,8 +115,10 @@ async function launch(
     notStarted?: BotRequestAsker[]
   } = {}
   const send = { sessionId: 's-1', clientMessageId: 'm-1', fingerprint: 'f' }
+  let waiting = true
   const sessions: BotAutomationSessions = {
     startConversation: async (_bot, input) => {
+      waiting = overrides?.stillWaitingAfterStart ?? true
       sent.actsFor = [...input.actsFor.actsFor]
       sent.run = input.run
       sent.text = input.text
@@ -125,7 +133,8 @@ async function launch(
       sent.text = text
       return send
     },
-    homeOf: (_bot, saved) => (saved ? automationHomeOf(saved, () => 'owner') : 'owner')
+    homeOf: (_bot, saved) => (saved ? automationHomeOf(saved, () => 'owner') : 'owner'),
+    ...(overrides?.showTab ? { showTab: overrides.showTab } : {})
   }
   const dispatch = createBotAutomationDispatcher(sessions, {
     watch: async () => ({ next: () => new Promise(() => {}), dispose: () => {} }),
@@ -152,7 +161,7 @@ async function launch(
     automation,
     run,
     target: { ok: true, cwd: '/', bot, workspaceId: 'w1', runsIn: target.runsIn },
-    gate: createAutomationLaunchGate(() => true)
+    gate: createAutomationLaunchGate(() => waiting)
   })
   return sent
 }
@@ -328,5 +337,47 @@ describe('wait deadline and 7-day expiry prompts', () => {
       `Check the build.\n\n[Orca: the deadline ${new Date(explicitBy).toISOString()} came before the event you were waiting for. This is the wait's only run.]`
     )
     expect(deadline.run?.automationRun?.wait).toEqual({ kind: 'deadline', at: explicitBy })
+  })
+})
+
+describe('a one-time run in a new conversation lists under the bot', () => {
+  const ONCE = { automation: { once: {} } }
+
+  it('shows the run chat’s tab once; recurring and Home Chat runs do not', async () => {
+    const showTab = vi.fn(async () => {})
+    await launch(TARGET('new'), { ...ONCE, showTab })
+    expect(showTab).toHaveBeenCalledTimes(1)
+    expect(showTab).toHaveBeenCalledWith(bot, 's-1')
+
+    showTab.mockClear()
+    await launch(TARGET('new'), { showTab })
+    await launch(TARGET('chat'), { ...ONCE, showTab })
+    expect(showTab).not.toHaveBeenCalled()
+  })
+
+  it('neither waits on nor fails with the tab', async () => {
+    const pending = launch(TARGET('new'), { ...ONCE, showTab: () => new Promise(() => {}) })
+    await expect(pending).resolves.toBeDefined()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const rejected = launch(TARGET('new'), {
+        ...ONCE,
+        showTab: async () => {
+          throw new Error('no tab')
+        }
+      })
+      await expect(rejected).resolves.toBeDefined()
+      await vi.waitFor(() => expect(warn).toHaveBeenCalled())
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  it('shows nothing for a withdrawn opening', async () => {
+    const showTab = vi.fn(async () => {})
+    await expect(
+      launch(TARGET('new'), { ...ONCE, showTab, stillWaitingAfterStart: false })
+    ).rejects.toThrow(AutomationLaunchWithdrawnError)
+    expect(showTab).not.toHaveBeenCalled()
   })
 })

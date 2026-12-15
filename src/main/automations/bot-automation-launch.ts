@@ -63,6 +63,8 @@ export type BotAutomationSessions = {
     sessionId: string,
     reconcile?: { automationId: string; bot: Bot; scheduledFor: number; succeeded: boolean }
   ): Promise<void>
+  /** Publishes a run conversation's tab in the bot's home without focus, so it lists under the bot. */
+  showTab?(bot: Bot, sessionId: string): Promise<void>
   /** That person's Home Chat, created on first use. */
   sendToChat(bot: Bot, home: BotHomeOf, text: string, run?: BotRunFields): Promise<BotRunSend>
   /** Whose Home an automation's "chat" runs use. */
@@ -91,6 +93,7 @@ export type BotRunChat =
 
 // Shown word for word; bounded like the chat's other recorded errors.
 const MAX_NOT_STARTED_ERROR_LENGTH = 2000
+const warnNoRunTab = (error: unknown) => console.warn('[bots] could not show a run chat tab', error)
 
 /** Links a run's chat to the cloud conversation its event came in; false when it couldn't. */
 export type BotRunThreads = {
@@ -307,10 +310,7 @@ export function createBotAutomationDispatcher(
                   title: run.title,
                   run: fields,
                   beforeDelivery: gate.open,
-                  actsFor: {
-                    actsFor,
-                    ...(run.triggeredBy ? { triggeredBy: run.triggeredBy } : {})
-                  }
+                  actsFor: { actsFor, ...(run.triggeredBy ? { triggeredBy: run.triggeredBy } : {}) }
                 })
     } catch (error) {
       // The run already took this launch: its turn watch reports the refused send.
@@ -344,6 +344,10 @@ export function createBotAutomationDispatcher(
     if (!gate.open()) {
       turns.dispose()
       gate.check()
+    }
+    // A one-time run's own chat lists under the bot like a handoff's; recurring runs stay in Activity.
+    if (automation.once && runsIn === 'new' && route.kind === 'take') {
+      void sessions.showTab?.(target.bot, send.sessionId).catch(warnNoRunTab)
     }
     return launchFor(send)
   }
