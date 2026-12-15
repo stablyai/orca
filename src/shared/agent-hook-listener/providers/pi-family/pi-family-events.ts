@@ -130,10 +130,12 @@ function normalizeOmpSessionStart(
   model: string | undefined,
   modelSwitchCommand: 'orca-model' | undefined
 ): ParsedAgentStatusPayload | null {
-  // Older extensions replay it to late-loaded extensions mid-turn; a live row is not at rest.
   const previous = state.lastStatusByPaneKey.get(paneKey)?.payload
-  if (previous?.agentType === 'omp' && previous.state !== 'done') {
-    return null
+  if (previous?.agentType === 'omp') {
+    // Older extensions replay it mid-turn, and a resumed pane keeps its last turn; only the model is new.
+    return previous.state === 'done' && model
+      ? normalizeAgentStatusPayload({ ...previous, model, modelSwitchCommand })
+      : null
   }
   clearPaneTurnCacheState(state, paneKey)
   return normalizeAgentStatusPayload({
