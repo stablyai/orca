@@ -17,10 +17,13 @@ export type NativeChatTimedRowPlacement = {
 const FIELD = '\u0000'
 const ROW = '\u0001'
 
+/** Each joined member counts, so a row keeps the member it follows even when timestamps run backwards. */
 function datedMessages(slots: readonly NativeChatTranscriptSlot[]): { id: string; at: number }[] {
   return slots.flatMap((slot) =>
-    slot.kind === 'message' && slot.message.timestamp !== null
-      ? [{ id: slot.message.id, at: slot.message.timestamp }]
+    slot.kind === 'message'
+      ? (slot.itemNotes ?? [slot.message]).flatMap((message) =>
+          message.timestamp === null ? [] : [{ id: message.id, at: message.timestamp }]
+        )
       : []
   )
 }
