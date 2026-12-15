@@ -26297,7 +26297,8 @@
         "loadFailed": "Could not load settings for this host.",
         "updateHostToChange": "Update Orca on {{host}} to change this setting there.",
         "updateFailed": "Couldn't update the setting on {{host}}.",
-        "thisComputer": "This computer"
+        "thisComputer": "This computer",
+        "aRemoteServer": "a remote server"
       },
       "git": {
         "branchPrefixHostGitUsername": "Git username on {{host}}"
@@ -26344,6 +26345,10 @@
         "styleUnderline": "Underline",
         "styleDim": "Dim",
         "styleNone": "None"
+      },
+      "accounts": {
+        "hostBadgeShowing": "Showing accounts from {{value0}}.",
+        "hostBadgeLocalUnchanged": "Accounts on this computer are unchanged."
       }
     },
     "agentChildRow": {
