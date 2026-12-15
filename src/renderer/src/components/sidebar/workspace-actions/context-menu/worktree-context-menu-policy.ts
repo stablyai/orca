@@ -6,6 +6,12 @@ import {
 import type { AppState } from '@/store/types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import '@/lib/workspace/creation/new-workspace-composer-repo'
 import { getNewWorkspaceDialogEligibleRepos } from '../../../../../../shared/new-workspace/new-workspace-dialog-repo'
 import type {
   WorkspaceStatus,
@@ -34,6 +40,20 @@ const DELETE_POSITION_RESTORE_STABLE_FRAMES = 6
 export const PARENT_PICKER_EXIT_ANIMATION_MS = 200
 
 export const EMPTY_CYCLIC_LINEAGE_IDS: ReadonlySet<string> = new Set()
+
+/** Twin hosts share one worktree id bucket, so a row's copy menu offers only that row's host, keeping unstamped legacy tabs. */
+export function agentSessionTabsOfRow(
+  tabs: readonly Tab[],
+  rowHostId: ExecutionHostId | null | undefined
+): readonly Tab[] {
+  const hostId = rowHostId ?? LOCAL_EXECUTION_HOST_ID
+  return tabs.filter(
+    (tab) =>
+      tab.contentType === 'agent-session' &&
+      tab.entityId.trim() !== '' &&
+      (!tab.executionHostId || tab.executionHostId === hostId)
+  )
+}
 
 // Reveal Developer on Option/Alt at right-click; altKey works across macOS, Windows and Linux.
 export function shouldRevealWorktreeDeveloperMenu(args: {
