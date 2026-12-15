@@ -99,6 +99,8 @@ export function useSourceControlActionModel({
     return grouped.staged.some((entry) => unstagedPaths.has(entry.path))
   }, [grouped.staged, grouped.unstaged])
 
+  const branchCommitsAhead =
+    branchSummary?.status === 'ready' ? (branchSummary.commitsAhead ?? 0) : undefined
   const primaryAction = useMemo(
     () =>
       resolveCommitAreaPrimaryAction({
@@ -116,8 +118,7 @@ export function useSourceControlActionModel({
         inFlightRemoteOpKind,
         isRemoteOperationInAnotherWorktree,
         hostedReviewCreation: createReviewEligibility,
-        branchCommitsAhead:
-          branchSummary?.status === 'ready' ? (branchSummary.commitsAhead ?? 0) : undefined,
+        branchCommitsAhead,
         hasCurrentBranch: Boolean(branchName),
         canPushLinkedReviewWithoutUpstream: canUseHostedReviewPushTarget,
         isPrIntentInFlight: isCreatePrIntentInFlight,
@@ -142,8 +143,7 @@ export function useSourceControlActionModel({
       hostedReviewStateForActions,
       canUseHostedReviewPushTarget,
       isCreatePrIntentInFlight,
-      branchSummary?.commitsAhead,
-      branchSummary?.status,
+      branchCommitsAhead,
       branchName,
       remoteStatusForActions,
       unresolvedConflictCount
@@ -247,8 +247,7 @@ export function useSourceControlActionModel({
         inFlightRemoteOpKind,
         hostedReviewCreation: createReviewEligibility,
         isPullRequestOperationActive: prGenerating || isCreatingPr || isCreatePrIntentInFlight,
-        branchCommitsAhead:
-          branchSummary?.status === 'ready' ? (branchSummary.commitsAhead ?? 0) : undefined,
+        branchCommitsAhead,
         hasCurrentBranch: Boolean(branchName),
         canPushLinkedReviewWithoutUpstream: canUseHostedReviewPushTarget,
         rebaseBaseRef: effectiveBaseRef,
@@ -257,7 +256,8 @@ export function useSourceControlActionModel({
         rebaseContinueReady: rebaseContinueState === 'ready',
         suppressPullAfterRebase,
         divergedTwinsNextStep,
-        primaryActionKind: primaryAction.disabled ? undefined : primaryAction.kind,
+        primaryActionKind:
+          !primaryAction.disabled || primaryAction.kind === 'pull' ? primaryAction.kind : undefined,
         primaryRequiresForceWithLease: primaryAction.requiresForceWithLease === true
       }),
     [
@@ -284,8 +284,7 @@ export function useSourceControlActionModel({
       hostedReviewStateForActions,
       prGenerating,
       canUseHostedReviewPushTarget,
-      branchSummary?.commitsAhead,
-      branchSummary?.status,
+      branchCommitsAhead,
       branchName,
       effectiveBaseRef,
       remoteStatusForActions,

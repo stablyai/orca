@@ -136,9 +136,19 @@ describe('resolveDropdownItems owner-approved differences from main', () => {
   it('disables Sync on clean tree and Pull, Sync, Commit & Sync on dirty tree with Fast-forward only hint on ff-only twins', () => {
     const ffOnlyClean = {
       ...CHANGED_STATES.twins,
-      divergedTwinsNextStep: 'ff_only' as const
+      divergedTwinsNextStep: 'ff_only' as const,
+      // Disabled Pull primary can arrive with primaryActionKind omitted; clean tree still omits Pull from the menu.
+      primaryActionKind: undefined
     }
     expect(menuRows(ffOnlyClean)).toEqual([
+      'push ↑1',
+      'sync Fast-forward only',
+      'fast_forward May fail',
+      '---',
+      'force_push Replaces ↓1',
+      'fetch'
+    ])
+    expect(menuRows({ ...ffOnlyClean, primaryActionKind: 'pull' as const })).toEqual([
       'push ↑1',
       'sync Fast-forward only',
       'fast_forward May fail',

@@ -209,15 +209,14 @@ export function resolveDropdownItems(
     buildRemoteDropdownItems(ctx, localizedRemoteCopy(t))
   const { createPR, pushCreatePR } = buildHostedReviewDropdownItems(ctx, t)
   const { conflictOperation, isPullRequestOperationActive, globalBusy } = ctx
-  const hiddenPrimaryKind = primaryDropdownKind(
-    inputs.primaryActionKind,
-    inputs.primaryRequiresForceWithLease === true
-  )
   const twinsStep =
     !globalBusy &&
     (inputs.divergedTwinsNextStep === 'pull' || inputs.divergedTwinsNextStep === 'ff_only')
       ? inputs.divergedTwinsNextStep
       : null
+  const hiddenPrimaryKind =
+    primaryDropdownKind(inputs.primaryActionKind, inputs.primaryRequiresForceWithLease === true) ??
+    (twinsStep === 'ff_only' && !ctx.hasDirtyLocalChanges ? 'pull' : null)
   const disabledTwinsRow = (item: DropdownItem): DropdownItem => ({
     ...item,
     disabled: true,
@@ -240,7 +239,9 @@ export function resolveDropdownItems(
       ? [
           'sync',
           ...(ctx.hasDirtyLocalChanges ? (['commit_sync'] as const) : []),
-          ...(twinsStep === 'ff_only' && hiddenPrimaryKind !== 'pull' ? (['pull'] as const) : [])
+          ...(twinsStep === 'ff_only' && ctx.hasDirtyLocalChanges && hiddenPrimaryKind !== 'pull'
+            ? (['pull'] as const)
+            : [])
         ]
       : []
   )
