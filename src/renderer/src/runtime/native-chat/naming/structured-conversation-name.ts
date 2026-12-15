@@ -27,6 +27,7 @@ import {
 import { defaultAgentChatLabel } from '../../../../../shared/agent-session/conversation-naming/agent-session-chat-label'
 import {
   readNativeChatComposerDraft,
+  setNativeChatComposerTargetSelection,
   subscribeToNativeChatComposerDraft
 } from '@/components/native-chat/drafts/native-chat-composer-draft-store'
 import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
@@ -239,6 +240,16 @@ export function useStructuredChatTabPreWorkStagedAgent(
   ) {
     setHostClear({ sessionId, lastHost: nextLastHost, suppressedDraft })
   }
+  // Clear the stale local draft pick itself so unmounting/remounting an offscreen tab row cannot resurrect it.
+  useEffect(() => {
+    if (
+      scopeKey &&
+      suppressedDraft !== null &&
+      readNativeChatComposerDraft(scopeKey).targetSelection?.agent === suppressedDraft
+    ) {
+      setNativeChatComposerTargetSelection(scopeKey, undefined)
+    }
+  }, [scopeKey, suppressedDraft])
   if (hostState === null) {
     return null
   }

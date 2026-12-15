@@ -124,9 +124,9 @@ describe('useStructuredChatTabPreWorkStagedAgent', () => {
     expect(result.current).toBeNull()
   })
 
-  it('stops showing a stale local draft when another window clears stagedTargetSelection on the host', () => {
+  it('clears a stale local draft on host clear so unmount/remount cannot resurrect it while new optimistic picks still work', () => {
     const scope = structuredAgentSessionDraftScopeKey(TAB.entityId)
-    const { result } = renderHook(() => useStructuredChatTabPreWorkStagedAgent(TAB))
+    const first = renderHook(() => useStructuredChatTabPreWorkStagedAgent(TAB))
 
     // Local pick is echoed by host while composer is mounted.
     act(() => {
@@ -141,9 +141,9 @@ describe('useStructuredChatTabPreWorkStagedAgent', () => {
         updatedAt: 1
       })
     })
-    expect(result.current).toBe('codex')
+    expect(first.result.current).toBe('codex')
 
-    // Another window clears stagedTargetSelection on the host while this window's composer is unmounted (local draft stays stale).
+    // Another window clears stagedTargetSelection on the host while this window's composer is unmounted.
     act(() => {
       mocks.emit(TAB.entityId, {
         sessionId: TAB.entityId,
@@ -154,13 +154,18 @@ describe('useStructuredChatTabPreWorkStagedAgent', () => {
         updatedAt: 2
       })
     })
-    expect(result.current).toBeNull()
+    expect(first.result.current).toBeNull()
 
-    // A new optimistic local pick still updates immediately before the host echoes it.
+    // Windowed tab strip unmounts the offscreen tab row and remounts it on scroll-back: stale draft must not return.
+    first.unmount()
+    const remounted = renderHook(() => useStructuredChatTabPreWorkStagedAgent(TAB))
+    expect(remounted.result.current).toBeNull()
+
+    // A new optimistic local pick afterward still updates immediately before the host echoes it.
     act(() => {
       setNativeChatComposerTargetSelection(scope, { agent: 'gemini', pickedFromAgent: 'claude' })
     })
-    expect(result.current).toBe('gemini')
+    expect(remounted.result.current).toBe('gemini')
   })
 })
 
