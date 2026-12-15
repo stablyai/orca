@@ -204,7 +204,7 @@ export async function startRemoteOwnedWorker(
     },
     (sessionId) => botOfSession(runtime.bots, sessionId) !== null
   )
-  const startCard = prepareWorkerStartCard(runtime, ctx.orchestrationCaller)
+  const startCard = await prepareWorkerStartCard(runtime, ctx.orchestrationCaller)
   const baseParams = {
     ...options,
     // A retry names the server's existing Task, whose ordinary retry checks refuse a spec.
