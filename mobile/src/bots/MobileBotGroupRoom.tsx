@@ -28,7 +28,7 @@ import { botGroupReplyDraft } from '../../../src/shared/bots/bot-group-mentions'
 import { useMobileBotGroupComposer } from './use-mobile-bot-group-composer'
 import { MobileBotGroupDeleteConfirm } from './MobileBotGroupDeleteConfirm'
 import { botGroupMenuActions } from './bot-group-menu-actions'
-import { useMobileBotQueueFollowUps } from '../session/native-chat/preferences/use-mobile-native-chat-queue-follow-ups'
+import { readCurrentBotQueueFollowUps } from '../session/native-chat/preferences/mobile-native-chat-host-preference-operations'
 import { groupNewThread, sendGroupPost, groupStop } from './bot-group-operations'
 import { MobileBotGroupRoomBar } from './MobileBotGroupRoomBar'
 import { useMobileBotGroupThreads } from './use-closed-bot-group-threads'
@@ -92,7 +92,6 @@ export function MobileBotGroupRoom({
   )
   // The original room, or one of the group's threads.
   const threads = useMobileBotGroupThreads(hostId, groupId, executionHost, initialThreadId)
-  const queueFollowUps = useMobileBotQueueFollowUps(pairedHostClient, visible && connected)
   const roomId = threads.threadId ?? groupId
   const composerDraft = useMobileBotGroupDraft(hostId, groupId, roomId, executionHost)
   const { text: draft, edit: setDraft } = composerDraft
@@ -311,6 +310,7 @@ export function MobileBotGroupRoom({
               const sent = photos.images
               photos.clearSent(sent.map((image) => image.id))
               try {
+                const queueFollowUps = await readCurrentBotQueueFollowUps(pairedHostClient)
                 const result = await sendGroupPost(client, {
                   groupId,
                   revision: group.revision,

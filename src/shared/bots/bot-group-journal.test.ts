@@ -99,6 +99,17 @@ it("gives a person's steered post the turn's reply from its own row on", () => {
   expect(botGroupTurnContinued(snapshot, turnItemId, onlySteer)).toEqual([])
 })
 
+it('keeps the same follow-up boundary when the room pages its opener back in', () => {
+  const { snapshot, turn, steer, tool, reply } = steeredTurn()
+  const index = createBotGroupJournalIndexer()
+  const page = index(snapshot, ['steer'], undefined, (id) => id === 'steer')
+  expect(page('steer')).toEqual([turn, steer, tool, reply])
+  const whole = index(snapshot, ['open', 'steer'], undefined, () => true)
+  expect(whole.stretch('open').continuedBy).toBe('steer')
+  expect(whole('steer')).toBe(page('steer'))
+  expect(whole.stretch('steer').continuedBy).toBeUndefined()
+})
+
 it('does not move earlier work to a missing steer row through a reused provider id', () => {
   const { turnItemId, opener, steer, snapshot } = steeredTurn()
   const partial = {

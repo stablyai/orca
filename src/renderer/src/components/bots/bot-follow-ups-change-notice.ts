@@ -2,14 +2,15 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useBotsEnabled, subscribeToBotCatalog } from '@/lib/bot-catalog'
-import { readBots, readKnownNoBot } from '@/lib/bot-catalog-snapshot'
+import { isBotHostListingHydrated, readBots, readKnownNoBot } from '@/lib/bot-catalog-snapshot'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { openBotFollowUpsChangeDialog } from './bot-follow-ups-change-dialog-state'
 
 const idle = () => () => {}
-const existingBots = () => (readBots().length > 0 ? true : readKnownNoBot() ? false : null)
+const existingBots = () =>
+  readBots().length > 0 ? true : isBotHostListingHydrated() && readKnownNoBot() ? false : null
 
 const NOTICE_TOAST_ID = 'bot-follow-ups-change-notice'
 

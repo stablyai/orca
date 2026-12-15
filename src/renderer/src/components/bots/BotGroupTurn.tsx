@@ -25,6 +25,7 @@ import {
   botGroupSavedTurnNoReplyKind,
   botGroupSavedTurnStatus,
   botGroupTurnHasSavedEnd,
+  readBotGroupDisplayTurn,
   type BotGroupMessage,
   type BotGroupTurn as Turn,
   withBotGroupTurnAnswer
@@ -53,7 +54,7 @@ export const BotGroupTurn = memo(function BotGroupTurn({
   hostId,
   groupId,
   threadId,
-  turn,
+  turn: savedTurn,
   line,
   detached,
   session,
@@ -87,6 +88,11 @@ export const BotGroupTurn = memo(function BotGroupTurn({
 }): React.JSX.Element | null {
   const t = useTranslate()
   useUiLanguageRevision()
+  const readTurn = session?.groupTurnItems
+  const { turn, journalItems } = useMemo(
+    () => readBotGroupDisplayTurn(savedTurn, readTurn),
+    [savedTurn, readTurn]
+  )
   const bot = useMemo(
     () => ({
       hostId,
@@ -104,11 +110,6 @@ export const BotGroupTurn = memo(function BotGroupTurn({
     [turn.botId, turn.botName]
   )
   const submissions = session?.submissions ?? noItems
-  const readTurn = session?.groupTurnItems
-  const journalItems = useMemo(
-    () => turn.frozenItems ?? readTurn?.(turn.operationId, turn.workerDispatchIds) ?? noItems,
-    [turn.frozenItems, turn.operationId, turn.workerDispatchIds, readTurn]
-  )
   const { items, expanded, toggleExpanded } = useBotGroupTurnRows({
     hostId,
     groupId,

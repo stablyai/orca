@@ -1,4 +1,8 @@
-import type { AgentJournalTurnItem } from '../agent-session/journal/agent-session-journal-types'
+import type { BotGroupLiveReader } from './bot-group-journal'
+import type {
+  AgentJournalRenderItem,
+  AgentJournalTurnItem
+} from '../agent-session/journal/agent-session-journal-types'
 import { readAgentJournalTurnOutcome } from '../agent-session/lifecycle/records/agent-session-turn-record'
 import {
   agentTurnVerdict,
@@ -77,4 +81,21 @@ export function botGroupSavedTurnNoReplyKind(
     turn.outcome === 'interruption'
     ? 'stopped'
     : 'no-reply'
+}
+
+const EMPTY_ITEMS: AgentJournalRenderItem[] = []
+
+/** Only the latest post is still working while the shared turn runs. */
+export function readBotGroupDisplayTurn(saved: BotGroupTurn, read?: BotGroupLiveReader) {
+  if (saved.frozenItems || !read) {
+    return { turn: saved, journalItems: saved.frozenItems ?? EMPTY_ITEMS }
+  }
+  const { operationId, workerDispatchIds } = saved
+  const stretch = read.stretch?.(operationId, workerDispatchIds)
+  const journalItems = stretch?.items ?? read(operationId, workerDispatchIds)
+  const turn =
+    stretch?.continuedBy && saved.reply === undefined
+      ? { ...saved, continuedBy: stretch.continuedBy, reply: null }
+      : saved
+  return { turn, journalItems }
 }

@@ -115,7 +115,15 @@ export default function BotFollowUpsChangeDialogSurface(): React.JSX.Element {
           <Button type="button" variant="outline" size="sm" onClick={usePrevious}>
             {t('bots.followUpsChangeDialog.usePrevious', 'Use previous')}
           </Button>
-          <Button type="button" size="sm" autoFocus onClick={closeBotFollowUpsChangeDialog}>
+          <Button
+            type="button"
+            size="sm"
+            autoFocus
+            onClick={() => {
+              void appStoreActions.updateSettings({ botFollowUps: 'steer' })
+              closeBotFollowUpsChangeDialog()
+            }}
+          >
             {t('bots.followUpsChangeDialog.keepNew', 'Keep new default')}
           </Button>
         </DialogFooter>

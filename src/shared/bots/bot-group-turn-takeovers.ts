@@ -34,7 +34,7 @@ export function isBotGroupPersonPost(
 
 /** Whether a room operation is a person's own post, whose steer into a turn a person's post opened
  *  takes that turn's reply from there on. Absent: no operation does, and steers keep the opener's. */
-export type BotGroupTakesOver = (operationId: string) => boolean
+export type BotGroupTakesOver = (operationId: string, role?: 'opener' | 'steer') => boolean
 
 /** The takeover rule over a set of person post operations; none without one. */
 export const botGroupTakesOverOf = (
@@ -54,7 +54,7 @@ export function turnTakeovers(
   opener: AgentJournalSubmission | undefined,
   takesOver: BotGroupTakesOver | undefined
 ): TurnTakeover[] {
-  if (!takesOver || !opener || !takesOver(botGroupSendOperation(opener))) {
+  if (!takesOver || !opener || !takesOver(botGroupSendOperation(opener), 'opener')) {
     return []
   }
   const takeovers: TurnTakeover[] = []
@@ -66,7 +66,7 @@ export function turnTakeovers(
       submission.dispatchState !== 'accepted' ||
       submission.answeredInTurn?.via !== 'steer' ||
       submission.answeredInTurn.turnItemId !== turnItemId ||
-      !takesOver(operationId)
+      !takesOver(operationId, 'steer')
     ) {
       continue
     }

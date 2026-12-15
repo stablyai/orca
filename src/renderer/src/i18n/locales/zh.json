@@ -1566,6 +1566,7 @@
       "noTelegramBots": "Telegram 上还没有 bots",
       "noLarkBots": "飞书 / Lark 上还没有 bots",
       "queueFollowUps": "bot 工作时将后续消息排队",
+      "queueFollowUpsDescription": "开启后，机器人会等当前任务完成再处理新消息。关闭后，机器人会在下一步处理新消息。Slack 消息不受影响。",
       "askAgentSwitch": "切换 bot 的智能体前询问",
       "askAgentSwitchDescription": "在 bot 的主聊天中切换智能体前先确认，这也会更改该 bot 的默认智能体。"
     },
@@ -34552,6 +34553,23 @@
       "continuesOnRemote": "此主聊天将使用其所在电脑的 {{agent}} 账户，在 {model} 上继续",
       "title": "将 {{name}} 切换到 {{agent}}？",
       "action": "切换到 {{agent}}"
+    },
+    "followUpsChangeNotice": {
+      "title": "机器人现在能更快处理后续消息",
+      "howItWorks": "了解详情"
+    },
+    "followUpsChangeDialog": {
+      "title": "给正在工作的机器人发消息",
+      "description": "机器人正在工作时，你发的新消息会如何处理？",
+      "steerTitle": "在下一步处理",
+      "steerTag": "新的默认方式",
+      "steerDescription": "机器人能更快收到更正，也可能在任务中途改变方向。",
+      "queueTitle": "等待任务完成",
+      "queueTag": "原来的方式",
+      "queueDescription": "当前任务不会中断，新消息会排队等待。",
+      "footnote": "Slack 消息不受影响。你可以随时在「设置 › 机器人」中更改此选项。",
+      "usePrevious": "恢复原来的方式",
+      "keepNew": "保留新默认方式"
     },
     "chatAgentSwitch": {
       "thisChatOnly": "仅限此聊天",

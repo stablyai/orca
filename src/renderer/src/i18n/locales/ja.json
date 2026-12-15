@@ -1557,6 +1557,7 @@
       "noTelegramBots": "Telegram にボットはまだありません",
       "noLarkBots": "Feishu / Lark にボットはまだありません",
       "queueFollowUps": "ボットの作業中は追加メッセージをキューに入れる",
+      "queueFollowUpsDescription": "オンにすると、ボットは作業を終えてから新しいメッセージを処理します。オフにすると、次のステップで処理します。Slack のメッセージには影響しません。",
       "askAgentSwitch": "ボットの Agent を切り替える前に確認する",
       "askAgentSwitchDescription": "ボットのホームチャットで Agent を切り替える前に確認します。この操作ではボットのデフォルト Agent も変更されます。"
     },
@@ -34689,6 +34690,23 @@
       "continuesOnRemote": "このホームチャットは、そのコンピューターの {{agent}} アカウントを使って {model} で続行します",
       "title": "{{name}} を {{agent}} に切り替えますか？",
       "action": "{{agent}} に切り替える"
+    },
+    "followUpsChangeNotice": {
+      "title": "ボットが追加メッセージにすばやく対応できるようになりました",
+      "howItWorks": "仕組みを見る"
+    },
+    "followUpsChangeDialog": {
+      "title": "作業中のボットへのメッセージ",
+      "description": "ボットの作業中に送ったメッセージの処理方法です。",
+      "steerTitle": "次のステップで処理",
+      "steerTag": "新しい既定の動作",
+      "steerDescription": "修正が早く反映されます。ボットが作業の途中で方針を変えることがあります。",
+      "queueTitle": "作業の完了を待つ",
+      "queueTag": "従来の動作",
+      "queueDescription": "現在の作業は中断されず、メッセージは順番待ちになります。",
+      "footnote": "Slack のメッセージには影響しません。「設定 › ボット」でいつでも変更できます。",
+      "usePrevious": "従来の動作に戻す",
+      "keepNew": "新しい既定の動作を使う"
     },
     "chatAgentSwitch": {
       "thisChatOnly": "このチャットのみ",

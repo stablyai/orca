@@ -2,7 +2,6 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { memo, useCallback, useEffect, useMemo, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { folderWorkspaceKey } from '../../../src/shared/workspace/identity/workspace-scope'
-import type { AgentJournalRenderItem } from '../../../src/shared/agent-session/journal/agent-session-journal-types'
 import { useMobileNativeChatVisualRenderer } from '../session/native-chat/visual/MobileNativeChatVisual'
 import { MobileNativeChatVisualContext } from '../session/native-chat/visual/mobile-native-chat-visual-context'
 import { MobileNativeChatItemSourceContext } from '../session/native-chat/transcript/projection/mobile-native-chat-item-read'
@@ -13,7 +12,8 @@ import { foldMobileNativeChatMessages } from '../session/native-chat/transcript/
 import {
   botGroupOperationAdmitted,
   createBotGroupJournalIndexer,
-  type indexBotGroupJournal,
+  type BotGroupLiveReader,
+  readBotGroupDisplayTurn,
   type BotGroupMessage,
   type BotGroupTurn,
   withBotGroupTurnAnswer
@@ -57,10 +57,8 @@ import {
 } from './use-mobile-bot-group-turn-rows'
 import { useThemedStyles } from '../theme/themed-styles'
 
-const NO_ITEMS: AgentJournalRenderItem[] = []
-
 export type MobileBotGroupSession = StructuredMobileSession & {
-  groupTurnItems: ReturnType<typeof indexBotGroupJournal>
+  groupTurnItems: BotGroupLiveReader
 }
 
 export function useMobileBotGroupSessions() {
@@ -157,7 +155,7 @@ export const MobileBotGroupReader = memo(function Reader({
 export function MobileBotGroupTurn({
   groupId,
   threadId,
-  turn,
+  turn: savedTurn,
   line,
   detached,
   session,
@@ -186,16 +184,15 @@ export function MobileBotGroupTurn({
   onStop: () => void
   onReply: () => void
 }) {
+  const readTurn = session?.groupTurnItems
+  const { turn, journalItems } = useMemo(
+    () => readBotGroupDisplayTurn(savedTurn, readTurn),
+    [savedTurn, readTurn]
+  )
   const styles = useThemedStyles(groupStylesSheet)
   const messageStyles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const journalItems = useMemo(
-    () =>
-      turn.frozenItems ??
-      (session ? session.groupTurnItems(turn.operationId, turn.workerDispatchIds) : NO_ITEMS),
-    [turn.frozenItems, session?.groupTurnItems, turn.operationId, turn.workerDispatchIds]
-  )
   const { items, expanded, toggleExpanded } = useMobileBotGroupTurnRows({
     client,
     groupId,

@@ -270,7 +270,7 @@ export function botGroupOperationAdmitted(snapshot: GroupJournal, operationId: s
 }
 
 export function createBotGroupJournalIndexer() {
-  const retained = new Map<string, AgentJournalRenderItem[]>()
+  const retained = new Map<string, BotGroupTurnStretch>()
   return (
     snapshot: GroupJournal,
     operationIds: readonly string[],
@@ -283,25 +283,31 @@ export function createBotGroupJournalIndexer() {
         retained.delete(id)
       }
     }
+    // A visible person steer can outlive its opener on a paged room. The host already checked the opener.
     const { readTurn, ...lookup } = buildBotGroupJournalIndex(
       snapshot,
       turnAnchors,
       indexedSubmissionOf,
       takesOver
+        ? (id, role) => (role === 'opener' && !allowed.has(id)) || takesOver(id, role)
+        : undefined
     )
-    const itemsForOperation = (operationId: string, workers: readonly string[] = []) => {
-      const next = readTurn(operationId, workers).items
+    const stretch = (operationId: string, workers: readonly string[] = []) => {
+      const next = readTurn(operationId, workers)
       const previous = retained.get(operationId)
       if (
-        previous?.length === next.length &&
-        next.every((item, index) => item === previous[index])
+        previous?.items.length === next.items.length &&
+        previous.continuedBy === next.continuedBy &&
+        next.items.every((item, index) => item === previous.items[index])
       ) {
         return previous
       }
       retained.set(operationId, next)
       return next
     }
-    return Object.assign(itemsForOperation, lookup)
+    const itemsForOperation = (id: string, workers?: readonly string[]) =>
+      stretch(id, workers).items
+    return Object.assign(itemsForOperation, lookup, { stretch })
   }
 }
 
@@ -316,4 +322,8 @@ export function botGroupTurnItems(
     operationId,
     workerDispatchIds
   ).items
+}
+
+export type BotGroupLiveReader = ReturnType<typeof indexBotGroupJournal> & {
+  stretch?: (operationId: string, workers?: readonly string[]) => BotGroupTurnStretch
 }

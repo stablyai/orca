@@ -2575,6 +2575,7 @@
       "noTelegramBots": "Telegram'da henüz bot yok",
       "noLarkBots": "Feishu / Lark üzerinde henüz bot yok",
       "queueFollowUps": "Bot çalışırken takip mesajlarını sıraya al",
+      "queueFollowUpsDescription": "Açıksa mesajınız botun işini bitirmesini bekler. Kapalıysa bot mesajı bir sonraki adımda okur. Slack mesajları etkilenmez.",
       "askAgentSwitch": "Bir botun ajanını değiştirmeden önce sor",
       "askAgentSwitchDescription": "Bir botun Ana sohbetinde ajanı değiştirmeden önce onay iste; bu işlem botun varsayılan ajanını da değiştirir."
     },
@@ -34412,6 +34413,23 @@
       "continuesOnRemote": "Bu Ana sohbet, ilgili bilgisayarın {{agent}} hesabını kullanarak {model} üzerinde devam eder",
       "title": "{{name}}, {{agent}} ajanına geçirilsin mi?",
       "action": "{{agent}} ajanına geç"
+    },
+    "followUpsChangeNotice": {
+      "title": "Botlar artık takip mesajlarını daha hızlı işliyor",
+      "howItWorks": "Nasıl çalışır?"
+    },
+    "followUpsChangeDialog": {
+      "title": "Meşgul bir bota gönderilen mesajlar",
+      "description": "Bot çalışırken mesaj gönderdiğinizde ne olur?",
+      "steerTitle": "Sonraki adımda oku",
+      "steerTag": "Yeni varsayılan",
+      "steerDescription": "Düzeltmeler daha erken ulaşır. Bot görev sırasında yön değiştirebilir.",
+      "queueTitle": "Bitene kadar bekle",
+      "queueTag": "Önceki",
+      "queueDescription": "Mevcut iş kesintiye uğramaz ve mesajınız sırasını bekler.",
+      "footnote": "Slack mesajları etkilenmez. Bunu istediğiniz zaman Ayarlar › Botlar bölümünden değiştirebilirsiniz.",
+      "usePrevious": "Önceki ayarı kullan",
+      "keepNew": "Yeni varsayılanı koru"
     },
     "chatAgentSwitch": {
       "thisChatOnly": "Yalnızca bu sohbet",

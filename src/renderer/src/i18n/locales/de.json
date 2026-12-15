@@ -2585,6 +2585,7 @@
       "noTelegramBots": "Noch keine Bots auf Telegram",
       "noLarkBots": "Noch keine Bots auf Feishu / Lark",
       "queueFollowUps": "Folgenachrichten bei laufender Bot-Aufgabe einreihen",
+      "queueFollowUpsDescription": "Wenn aktiviert, wartet deine Nachricht, bis der Bot fertig ist. Sonst liest er sie beim nächsten Schritt. Slack-Nachrichten sind davon ausgenommen.",
       "askAgentSwitch": "Vor dem Wechseln des Agenten eines Bots nachfragen",
       "askAgentSwitchDescription": "Vor dem Wechseln des Agenten im Home-Chat eines Bots bestätigen, da dadurch auch der Standard-Agent des Bots geändert wird."
     },
@@ -34488,6 +34489,23 @@
       "continuesOnRemote": "Dieser Home-Chat wird mit {model} fortgesetzt und nutzt das {{agent}}-Konto seines Computers",
       "title": "{{name}} zu {{agent}} wechseln?",
       "action": "Zu {{agent}} wechseln"
+    },
+    "followUpsChangeNotice": {
+      "title": "Bots bearbeiten Folgenachrichten jetzt schneller",
+      "howItWorks": "So funktioniert’s"
+    },
+    "followUpsChangeDialog": {
+      "title": "Nachrichten an einen beschäftigten Bot",
+      "description": "Was passiert, wenn du einem Bot während der Arbeit schreibst?",
+      "steerTitle": "Beim nächsten Schritt lesen",
+      "steerTag": "Neuer Standard",
+      "steerDescription": "Korrekturen kommen früher an. Der Bot kann sein Vorgehen während der Arbeit ändern.",
+      "queueTitle": "Bis zum Abschluss warten",
+      "queueTag": "Bisher",
+      "queueDescription": "Die aktuelle Arbeit läuft ungestört weiter. Deine Nachricht wartet, bis sie an der Reihe ist.",
+      "footnote": "Slack-Nachrichten sind davon ausgenommen. Du kannst dies jederzeit unter Einstellungen › Bots ändern.",
+      "usePrevious": "Bisherige Option verwenden",
+      "keepNew": "Neuen Standard behalten"
     },
     "chatAgentSwitch": {
       "thisChatOnly": "Nur dieser Chat",
