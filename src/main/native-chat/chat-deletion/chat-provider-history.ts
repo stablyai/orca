@@ -1,5 +1,8 @@
 // Keeps provider history operations on the owning host and outside the Orca chat transaction.
-import type { ProviderHistoryChange } from '../../../shared/agent-session/chat-deletion/orca-chat-delete'
+import type {
+  OrcaChatDeleteOptions,
+  ProviderHistoryChange
+} from '../../../shared/agent-session/chat-deletion/orca-chat-delete'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { dirname } from 'node:path'
 import { resolveClaudeCommandAsync } from '../../codex-cli/command'
@@ -7,9 +10,8 @@ import { claudeHistoryWriterAbsent } from './claude-history-writer-status'
 import { claudeProjectsRootDirs } from '../../ai-vault/discovery/session-scanner-roots'
 import { deleteAiVaultSessionForRemoteClient } from '../../ai-vault/deletion/host-session-delete'
 import {
-  codexHistoryActions,
   applyCodexChatHistoryAction,
-  canManageCodexChatHistory
+  availableCodexHistoryActions
 } from '../../codex/history/cleanup/codex-chat-provider-history'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { resolveSessionFilePath } from '../session-file-resolver'
@@ -82,32 +84,33 @@ export function eligibleHistoryActions(
   return provider === 'claude' ? ['delete'] : []
 }
 
-export async function availableHistoryActions(
+export async function availableHistoryOptions(
   runtime: OrcaRuntimeService,
   records: readonly AgentSessionRecord[],
-  conversations: readonly DeletedChatConversation[]
-): Promise<readonly ProviderHistoryChange[]> {
+  conversations: readonly DeletedChatConversation[],
+  requestedAction?: ProviderHistoryChange
+): Promise<OrcaChatDeleteOptions> {
   const eligible = eligibleHistoryActions(records, conversations)
-  if (eligible.length === 0) {
-    return []
+  if (eligible.length === 0 || (requestedAction && !eligible.includes(requestedAction))) {
+    return { actions: [] }
   }
   const ids = [...new Set(conversations.map(({ providerSessionId }) => providerSessionId))]
   try {
     if (!eligible.includes('archive')) {
       for (const id of ids) {
         if ((await claudeHistoryFiles(id)).size === 0) {
-          return []
+          return { actions: [] }
         }
       }
-      return eligible
+      return { actions: eligible }
     }
-    const commands = await codexHistoryActions()
-    return commands.length > 0 &&
-      (await canManageCodexChatHistory(runtime.requireStore().getSettings(), ids))
-      ? commands
-      : []
+    return await availableCodexHistoryActions(
+      runtime.requireStore().getSettings(),
+      ids,
+      requestedAction
+    )
   } catch {
-    return []
+    return { actions: [], historyCheckUnavailable: true }
   }
 }
 

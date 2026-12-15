@@ -38,6 +38,7 @@ export type OrcaChatDeleteTarget = {
   sessionId: string
   /** The pairing that listed the chat (Session History's row); else the current one when asked. */
   pairingRevision?: number
+  onDeleted?: () => void
 }
 
 const SETTINGS_SECTION_ID = 'general-skip-delete-chat-confirm'
@@ -148,32 +149,47 @@ export function useDeleteOrcaChat(): (target: OrcaChatDeleteTarget) => Promise<b
       }
       const callOptions =
         pairingRevision !== undefined ? { expectedEnvironmentPairingRevision: pairingRevision } : {}
-      const offersProviderHistory =
-        !environmentId ||
-        (await runtimeEnvironmentSupportsCapability(
-          environmentId,
-          AGENT_SESSION_PROVIDER_HISTORY_RUNTIME_CAPABILITY
-        ).catch(() => false))
-      const { actions } = offersProviderHistory
-        ? await callStructuredAgentSession<OrcaChatDeleteOptions>(
+      let options: OrcaChatDeleteOptions = { actions: [] }
+      try {
+        if (
+          !environmentId ||
+          (await runtimeEnvironmentSupportsCapability(
+            environmentId,
+            AGENT_SESSION_PROVIDER_HISTORY_RUNTIME_CAPABILITY
+          ))
+        ) {
+          options = await callStructuredAgentSession<OrcaChatDeleteOptions>(
             callTarget,
             'agentSession.deleteOptions',
             { sessionId: target.sessionId },
             callOptions
-          ).catch((): OrcaChatDeleteOptions => ({ actions: [] }))
-        : { actions: [] }
+          )
+        }
+      } catch {
+        options = { actions: [], historyCheckUnavailable: true }
+      }
+      const { actions, historyCheckUnavailable } = options
       const choice: { action: ProviderHistoryAction } = { action: 'keep' }
-      if (actions.length > 0 || !state.settings?.skipDeleteChatConfirm) {
+      if (actions.length > 0 || historyCheckUnavailable || !state.settings?.skipDeleteChatConfirm) {
+        const description = hostLabel
+          ? translate(
+              'chats.delete.descriptionHost',
+              "Removes this chat from {{host}}. This can't be undone.",
+              { host: hostLabel }
+            )
+          : translate('chats.delete.undone', "This can't be undone.")
         const confirmed = await confirm({
           title: translate('chats.delete.title', 'Delete this chat?'),
-          description: hostLabel
-            ? translate(
-                'chats.delete.descriptionHost',
-                "Removes this chat from {{host}}. This can't be undone.",
-                { host: hostLabel }
-              )
-            : translate('chats.delete.undone', "This can't be undone."),
-          confirmLabel: translate('chats.delete.action', 'Delete'),
+          description: historyCheckUnavailable
+            ? `${description} ${translate(
+                'chats.delete.historyOptionsFailed',
+                "Orca couldn't verify every saved agent session option."
+              )}`
+            : description,
+          confirmLabel:
+            historyCheckUnavailable && actions.length === 0
+              ? translate('chats.delete.keepUnverifiedAction', 'Delete chat and keep saved session')
+              : translate('chats.delete.action', 'Delete'),
           confirmVariant: 'destructive',
           ...(actions.length > 0
             ? {
@@ -186,28 +202,32 @@ export function useDeleteOrcaChat(): (target: OrcaChatDeleteTarget) => Promise<b
                   />
                 )
               }
-            : {
-                dontAskAgain: {
-                  onConfirmed: () =>
-                    persistConfirmationSkipPreference({
-                      updates: { skipDeleteChatConfirm: true },
-                      settingsSectionId: SETTINGS_SECTION_ID,
-                      // The throwing write, so a failed save says so instead of claiming it.
-                      updateSettings: state.updateSettingsOrThrow,
-                      openSettingsPage: state.openSettingsPage,
-                      openSettingsTarget: state.openSettingsTarget
-                    })
-                }
-              })
+            : historyCheckUnavailable
+              ? {}
+              : {
+                  dontAskAgain: {
+                    onConfirmed: () =>
+                      persistConfirmationSkipPreference({
+                        updates: { skipDeleteChatConfirm: true },
+                        settingsSectionId: SETTINGS_SECTION_ID,
+                        // The throwing write, so a failed save says so instead of claiming it.
+                        updateSettings: state.updateSettingsOrThrow,
+                        openSettingsPage: state.openSettingsPage,
+                        openSettingsTarget: state.openSettingsTarget
+                      })
+                  }
+                })
         })
         if (!confirmed) {
           return false
         }
       }
       const providerAction = choice.action
+      let delivered = false
       const runDelete = async (): Promise<boolean> => {
+        let result: OrcaChatDeleteResult
         try {
-          const result = await callStructuredAgentSession<OrcaChatDeleteResult>(
+          result = await callStructuredAgentSession<OrcaChatDeleteResult>(
             callTarget,
             'agentSession.delete',
             {
@@ -216,37 +236,6 @@ export function useDeleteOrcaChat(): (target: OrcaChatDeleteTarget) => Promise<b
             },
             callOptions
           )
-          if (result.outcome === 'deleted') {
-            if (result.providerHistory === 'pending') {
-              toast.error(
-                translate(
-                  'chats.delete.providerHistoryPending',
-                  'Chat deleted. The saved agent session could not be fully cleaned up.'
-                ),
-                {
-                  duration: Infinity,
-                  action: {
-                    label: translate('common.retry', 'Retry'),
-                    onClick: () => void runDelete()
-                  }
-                }
-              )
-            } else if (result.providerHistory === 'complete') {
-              toast.success(
-                providerAction === 'archive'
-                  ? translate(
-                      'chats.delete.historyArchived',
-                      'Chat deleted and saved session archived'
-                    )
-                  : translate('chats.delete.historyDeleted', 'Chat and saved session deleted')
-              )
-            }
-            return true
-          }
-          if (result.reason === 'not-found') {
-            return true
-          }
-          toast.error(orcaChatDeleteRefusalText(translate, result.reason))
         } catch {
           // The host can commit the deletion before the response is lost.
           toast.error(
@@ -259,8 +248,41 @@ export function useDeleteOrcaChat(): (target: OrcaChatDeleteTarget) => Promise<b
               }
             }
           )
+          return false
         }
-        return false
+
+        if (result.outcome === 'refused' && result.reason !== 'not-found') {
+          toast.error(orcaChatDeleteRefusalText(translate, result.reason))
+          return false
+        }
+
+        if (result.outcome === 'deleted' && result.providerHistory === 'pending') {
+          toast.error(
+            translate(
+              'chats.delete.providerHistoryPending',
+              'Chat deleted. The saved agent session could not be fully cleaned up.'
+            ),
+            {
+              duration: Infinity,
+              action: {
+                label: translate('common.retry', 'Retry'),
+                onClick: () => void runDelete()
+              }
+            }
+          )
+        } else if (result.outcome === 'deleted' && result.providerHistory === 'complete') {
+          toast.success(
+            providerAction === 'archive'
+              ? translate('chats.delete.historyArchived', 'Chat deleted and saved session archived')
+              : translate('chats.delete.historyDeleted', 'Chat and saved session deleted')
+          )
+        }
+
+        if (!delivered) {
+          delivered = true
+          target.onDeleted?.()
+        }
+        return true
       }
       return runDelete()
     },

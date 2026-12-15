@@ -35110,6 +35110,8 @@
       "deleteHistory": "Delete saved agent session",
       "providerHistoryUnavailable": "The selected action is unavailable for the saved agent session.",
       "providerHistoryPending": "Chat deleted. The saved agent session could not be fully cleaned up.",
+      "historyOptionsFailed": "Orca couldn't verify every saved agent session option.",
+      "keepUnverifiedAction": "Delete chat and keep saved session",
       "historyArchived": "Chat deleted and saved session archived",
       "historyDeleted": "Chat and saved session deleted"
     }

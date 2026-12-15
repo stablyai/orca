@@ -13,7 +13,7 @@ import type {
 } from '../../../shared/agent-session/chat-deletion/orca-chat-delete'
 import {
   applyDeletedChatProviderHistory,
-  availableHistoryActions,
+  availableHistoryOptions,
   chatConversations,
   eligibleHistoryActions,
   historyIsExclusive
@@ -70,11 +70,9 @@ export async function readOrcaChatDeleteOptions(
   }
   const conversations = chatConversations(chat.records)
   const sessionIds = chat.records.map((record) => record.sessionId)
-  return {
-    actions: historyIsExclusive(host.deps.store.listRecords(), sessionIds, conversations)
-      ? await availableHistoryActions(runtime, chat.records, conversations)
-      : []
-  }
+  return historyIsExclusive(host.deps.store.listRecords(), sessionIds, conversations)
+    ? availableHistoryOptions(runtime, chat.records, conversations)
+    : { actions: [] }
 }
 
 async function finishProviderHistory(
@@ -212,9 +210,9 @@ export async function deleteOrcaChat(
         chat.records.map((record) => record.sessionId),
         conversations
       ) ||
-      !(await availableHistoryActions(runtime, chat.records, conversations)).includes(
-        providerAction
-      )
+      !(
+        await availableHistoryOptions(runtime, chat.records, conversations, providerAction)
+      ).actions.includes(providerAction)
     ) {
       return { outcome: 'refused', reason: 'provider-history-unavailable' }
     }

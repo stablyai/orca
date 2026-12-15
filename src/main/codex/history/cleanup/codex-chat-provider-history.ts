@@ -5,7 +5,10 @@ import { configuredAdditionalCodexHomePaths } from '../../../ai-vault/discovery/
 import { installedManagedAgentCommand } from '../../../managed-agent-cli/managed-agent-cli-registry'
 import { WINDOWS_ONLY_AGENT_CLI_DIR } from '../../../codex-cli/windows-only-agent-cli'
 import { rolloutMatchesThread } from './codex-provider-history-rollout-id'
-import type { ProviderHistoryChange } from '../../../../shared/agent-session/chat-deletion/orca-chat-delete'
+import type {
+  OrcaChatDeleteOptions,
+  ProviderHistoryChange
+} from '../../../../shared/agent-session/chat-deletion/orca-chat-delete'
 import { codexPhysicalRolloutId } from '../../../native-chat/transcript-history/codex/codex-rollout-history-source'
 import { forEachSessionFile } from '../../../ai-vault/discovery/session-scanner-discovery'
 import { invalidateDeletedAiVaultSessionPaths } from '../../../ai-vault/deletion/host-session-delete'
@@ -18,6 +21,7 @@ import { createCodexWriterLockSession, extractCodexLockIds } from './codex-rollo
 import { holdCodexRolloutForDeletion } from '../rollouts/codex-rollout-deletion-guard'
 
 const COMMAND_TIMEOUT_MS = 15_000
+const HISTORY_OPTIONS_TIMEOUT_MS = 75_000
 const CLEANUP_TIMEOUT_MS = 90_000
 const CODEX_EXTENSIONS = new Set(['.jsonl', '.zst'])
 const UUID_PATTERN = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
@@ -31,7 +35,9 @@ async function resolveHistoryCommand(
     : (installedManagedAgentCommand('codex') ?? resolved)
 }
 
-export async function codexHistoryActions(): Promise<ProviderHistoryChange[]> {
+async function supportedCodexHistoryActions(
+  actions: readonly ProviderHistoryChange[]
+): Promise<OrcaChatDeleteOptions> {
   const references = createCodexRolloutHistoryReferencesClient(
     AbortSignal.timeout(COMMAND_TIMEOUT_MS)
   )
@@ -41,15 +47,25 @@ export async function codexHistoryActions(): Promise<ProviderHistoryChange[]> {
   } finally {
     await references.close()
   }
-  const actions: ProviderHistoryChange[] = ['archive', 'delete']
   const supported = await Promise.all(
     actions.map(async (action) =>
       runProcess({ program, args: [action, '--help'], timeoutMs: COMMAND_TIMEOUT_MS })
-        .then(({ code, stdout }) => code === 0 && stdout.includes(`codex ${action} `))
-        .catch(() => false)
+        .then(({ code, stdout, stderr, timedOut, outputTruncated }) => {
+          if (timedOut || outputTruncated) {
+            return null
+          }
+          if (code === 0 && stdout.includes(`codex ${action} `)) {
+            return true
+          }
+          return stderr.includes(`unrecognized subcommand '${action}'`) ? false : null
+        })
+        .catch(() => null)
     )
   )
-  return actions.filter((_, index) => supported[index])
+  return {
+    actions: actions.filter((_, index) => supported[index] === true),
+    ...(supported.includes(null) ? { historyCheckUnavailable: true } : {})
+  }
 }
 
 async function listThreadFiles(
@@ -80,18 +96,27 @@ async function listThreadFiles(
   return files
 }
 
-export async function canManageCodexChatHistory(
+export async function availableCodexHistoryActions(
   settings: CodexHistorySettings,
-  ids: readonly string[]
-): Promise<boolean> {
+  ids: readonly string[],
+  requestedAction?: ProviderHistoryChange
+): Promise<OrcaChatDeleteOptions> {
+  const commandOptions = await supportedCodexHistoryActions(
+    requestedAction ? [requestedAction] : ['archive', 'delete']
+  )
+  const { actions: commands } = commandOptions
+  if (commands.length === 0 || ids.length === 0) {
+    return { ...commandOptions, actions: [] }
+  }
   const references = createCodexRolloutHistoryReferencesClient(
-    AbortSignal.timeout(COMMAND_TIMEOUT_MS)
+    AbortSignal.timeout(HISTORY_OPTIONS_TIMEOUT_MS)
   )
   try {
     const ownership = await references.listHistoryHomes(
       settings,
       configuredAdditionalCodexHomePaths()
     )
+    const threads: { id: string; path: string }[] = []
     for (const rawId of ids) {
       const id = rawId.toLowerCase()
       let found = false
@@ -99,19 +124,52 @@ export async function canManageCodexChatHistory(
         const row = await references.readHistoryThread(home, id)
         if (row) {
           if (!(await references.isHistoryThreadSafe(row, home, id, ownership))) {
-            return false
+            return { ...commandOptions, actions: [] }
           }
           found = true
+          threads.push({ id, path: row.filePath })
         }
       }
       if (!found) {
-        return false
+        return { ...commandOptions, actions: [] }
       }
     }
-    return ids.length > 0
+    if (!commands.includes('delete')) {
+      return commandOptions
+    }
+    const forkCheck = await checkCodexHistoryForks(references, ownership.homes, threads).catch(
+      () => 'unavailable' as const
+    )
+    return forkCheck === 'clear'
+      ? commandOptions
+      : {
+          ...commandOptions,
+          actions: commands.filter((action) => action !== 'delete'),
+          ...(forkCheck === 'unavailable' ? { historyCheckUnavailable: true } : {})
+        }
   } finally {
     await references.close()
   }
+}
+
+async function checkCodexHistoryForks(
+  references: ReturnType<typeof createCodexRolloutHistoryReferencesClient>,
+  homes: readonly string[],
+  threads: readonly { id: string; path: string }[]
+): Promise<'clear' | 'blocked' | 'unavailable'> {
+  if (!(await references.scan(homes)) || (await references.refresh?.(homes)) !== true) {
+    return 'unavailable'
+  }
+  for (const { id, path } of threads) {
+    const physicalId = codexPhysicalRolloutId(path)
+    if (!physicalId) {
+      return 'unavailable'
+    }
+    if ((await references.hasAttachedChild(id)) || (await references.isReferenced(physicalId))) {
+      return 'blocked'
+    }
+  }
+  return 'clear'
 }
 
 function sameIndexedThread(
@@ -156,16 +214,13 @@ export async function applyCodexChatHistoryAction(
         }
         const release = await holdCodexRolloutForDeletion(indexed.filePath)
         try {
-          const physicalId = codexPhysicalRolloutId(indexed.filePath)
           await writerLocks.prepare(homes, extractCodexLockIds(indexed.filePath), signal)
           if (
             !(await references.isHistoryThreadSafe(indexed, home, id, ownership)) ||
             (action === 'delete' &&
-              (!physicalId ||
-                !(await references.scan(homes)) ||
-                (await references.refresh?.(homes)) !== true ||
-                (await references.hasAttachedChild(id)) ||
-                (await references.isReferenced(physicalId)))) ||
+              (await checkCodexHistoryForks(references, homes, [
+                { id, path: indexed.filePath }
+              ])) !== 'clear') ||
             (await writerLocks.isOpen(homes, indexed.filePath, signal)) ||
             !sameIndexedThread(await references.readHistoryThread(home, id), indexed) ||
             !stillExclusive()

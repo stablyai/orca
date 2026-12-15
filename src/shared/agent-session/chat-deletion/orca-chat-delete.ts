@@ -9,6 +9,7 @@ export type ProviderHistoryChange = Exclude<ProviderHistoryAction, 'keep'>
 
 export type OrcaChatDeleteOptions = {
   actions: readonly ProviderHistoryChange[]
+  historyCheckUnavailable?: true
 }
 
 export function isProviderHistoryChange(value: unknown): value is ProviderHistoryChange {
