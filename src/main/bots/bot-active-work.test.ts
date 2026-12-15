@@ -259,6 +259,13 @@ describe('joined turn sections', () => {
     expect(joinedTurnSections(memo, 'home', cleared, first?.key ?? null)?.text).toBe('NONE')
   })
 
+  it('does not invent a clear notice after two ordinary empty live-work reads', () => {
+    const memo: TurnSectionsMemo = new Map()
+    const empty = [null, { key: '[]', text: 'NONE' }] as const
+    expect(joinedTurnSections(memo, 'home', empty, null)).toBeNull()
+    expect(joinedTurnSections(memo, 'home', empty, null)).toBeNull()
+  })
+
   it('says the nothing-live notice again after resume when delivery is still null', () => {
     const memo: TurnSectionsMemo = new Map()
     const recent = section('recent-a', 'RECENT_A')

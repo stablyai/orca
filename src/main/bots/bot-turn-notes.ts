@@ -105,11 +105,6 @@ export function joinedTurnSections(
   const slots = fresh.map((section, index) =>
     section === undefined ? (before[index] ?? null) : section
   )
-  memo.delete(sessionId)
-  memo.set(sessionId, slots)
-  if (memo.size > FEEDS_MEMO_MAX) {
-    memo.delete(memo.keys().next().value ?? '')
-  }
   const delivered = deliveredSlotKeys(deliveredKey)
   const said = slots.filter((section, index): section is BotActiveWorkSection => {
     if (section === null) {
@@ -130,6 +125,23 @@ export function joinedTurnSections(
     }
     return delivered === null || section.key !== heard
   })
+  // An ordinary empty read that never cleared live work must not look like a pending clear.
+  const stored = slots.map((section, index) => {
+    if (
+      section !== null &&
+      section.key === NOTHING_LIVE_KEY &&
+      !said.includes(section) &&
+      (delivered === null ? (before[index]?.key ?? null) : (delivered[index] ?? null)) === null
+    ) {
+      return null
+    }
+    return section
+  })
+  memo.delete(sessionId)
+  memo.set(sessionId, stored)
+  if (memo.size > FEEDS_MEMO_MAX) {
+    memo.delete(memo.keys().next().value ?? '')
+  }
   return said.length === 0
     ? null
     : {
