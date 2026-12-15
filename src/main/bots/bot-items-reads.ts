@@ -213,7 +213,7 @@ export class BotItemsReads extends BotItemsTables {
     if (!query.cursor) {
       const items = this.db
         .prepare(
-          `SELECT items.* FROM ${baseWhere}${activeAtMost}
+          `SELECT ${this.columns.items} FROM ${baseWhere}${activeAtMost}
            ORDER BY ${activity} ${dir}, number ${dir} LIMIT ?`
         )
         .all(...baseArgs, ...activeAtMostArgs, query.limit)
@@ -225,7 +225,7 @@ export class BotItemsReads extends BotItemsTables {
       query.activeAtMost === undefined || query.cursor.at <= query.activeAtMost
         ? this.db
             .prepare(
-              `SELECT items.* FROM ${baseWhere} AND ${activity} = ? AND number ${cmp} ?
+              `SELECT ${this.columns.items} FROM ${baseWhere} AND ${activity} = ? AND number ${cmp} ?
                ORDER BY number ${dir} LIMIT ?`
             )
             .all(...baseArgs, query.cursor.at, query.cursor.number, query.limit)
@@ -236,7 +236,7 @@ export class BotItemsReads extends BotItemsTables {
       (!asc || query.activeAtMost === undefined || query.cursor.at < query.activeAtMost)
         ? this.db
             .prepare(
-              `SELECT items.* FROM ${baseWhere} AND ${activity} ${cmp} ?${activeAtMost}
+              `SELECT ${this.columns.items} FROM ${baseWhere} AND ${activity} ${cmp} ?${activeAtMost}
                ORDER BY ${activity} ${dir}, number ${dir} LIMIT ?`
             )
             .all(...baseArgs, query.cursor.at, ...activeAtMostArgs, remaining)
@@ -344,7 +344,9 @@ export class BotItemsReads extends BotItemsTables {
     try {
       return { rows: this.viewRows([uid]), events: this.events(uid, afterId, limit) }
     } finally {
-      this.db.exec('ROLLBACK')
+      if (this.db.isTransaction) {
+        this.db.exec('ROLLBACK')
+      }
     }
   }
 }

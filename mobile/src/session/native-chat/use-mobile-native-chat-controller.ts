@@ -19,6 +19,7 @@ import { mobileNativeChatScopeKey } from './conversation/mobile-native-chat-scop
 import { useMobileNativeChatCiResultLines } from './preferences/use-mobile-native-chat-ci-result-lines'
 
 type ControllerArgs = Parameters<typeof useMobileNativeChatActiveResolution>[0] & {
+  botChat?: boolean
   itemLink?: Parameters<typeof useMobileNativeChatSessionLane>[0]['itemLink']
   client: RpcClient | null
   /** The route's paired host; differs from `client` only when a server executes the workspace. */
@@ -28,6 +29,9 @@ type ControllerArgs = Parameters<typeof useMobileNativeChatActiveResolution>[0] 
   /** Live socket state; the lease collapses on disconnect but one render later. */
   connState: ConnectionState
   agentSessionHostSupport?: StructuredAgentSessionHostSupport | null
+  hostCapabilities?: readonly string[] | null
+  hostAppVersion?: string | null
+  clientAppVersion?: string | null
   onSendError: Parameters<typeof useMobileNativeChatSessionLane>[0]['onSendError']
   // Any accepted chat write clears the held failure banner, including answers and permission replies.
   onQueuedEditNotice?: (message: string) => void
@@ -35,20 +39,9 @@ type ControllerArgs = Parameters<typeof useMobileNativeChatActiveResolution>[0] 
 }
 
 export function useMobileNativeChatController(args: ControllerArgs): MobileNativeChatController {
-  const {
-    client,
-    hostId,
-    worktreeId,
-    activeSessionTab,
-    activeSessionTabId,
-    activeHandleRef,
-    deviceTokenRef,
-    nativeChatInputLeaseReady,
-    connState,
-    agentSessionHostSupport = null,
-    onSendError,
-    onSendResolved
-  } = args
+  const { client, hostId, worktreeId, activeSessionTab, activeSessionTabId } = args
+  const { activeHandleRef, deviceTokenRef, nativeChatInputLeaseReady, connState } = args
+  const { agentSessionHostSupport = null, onSendError, onSendResolved } = args
   const {
     activeChatAgent,
     activeChatAgentConfirmed,
@@ -220,8 +213,14 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
       activeChatStructured,
       activeSessionTabId,
       agent: activeChatResolution?.agent ?? null,
+      appliedSessionOptions:
+        activeSessionTab?.launchAgent === activeChatResolution?.agent
+          ? activeSessionTab?.appliedSessionOptions
+          : undefined,
       dispatchCommand: handleNativeChatDispatchCommand,
       hostId,
+      connected: connState === 'connected',
+      hostCapabilities: args.hostCapabilities,
       isTabChatView,
       isWorking: activeTurn.isWorking,
       reportedStatus: activeSessionTab?.agentStatus,
@@ -234,6 +233,7 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
         pendingId: structuredNativeChat.pendingOptionId,
         appliesOnAttach: structuredNativeChat.appliesOnAttach,
         heldPick: structuredNativeChat.heldPick,
+        harnessSwitch: structuredNativeChat.harnessSwitch,
         setOption: structuredNativeChat.setStructuredOption,
         invokeAction: structuredNativeChat.invokeStructuredOption
       },

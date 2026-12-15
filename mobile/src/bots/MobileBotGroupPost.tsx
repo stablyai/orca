@@ -19,6 +19,7 @@ import { MobileBotGroupTurn, type MobileBotGroupSession } from './MobileBotGroup
 export function MobileBotGroupPost({
   message,
   client,
+  hostKey,
   visible = true,
   botFolderById,
   sessions,
@@ -28,6 +29,7 @@ export function MobileBotGroupPost({
 }: {
   message: BotGroupRoomRow
   client: RpcClient
+  hostKey?: string
   visible?: boolean
   botFolderById: ReadonlyMap<string, string | undefined>
   sessions: ReadonlyMap<string, MobileBotGroupSession>
@@ -77,6 +79,7 @@ export function MobileBotGroupPost({
           line={message.fromItems && message.turns.length === 1 ? message : undefined}
           detached={message.detached}
           client={client}
+          hostKey={hostKey}
           visible={visible}
           folderId={botFolderById.get(turn.botId)}
           session={sessions.get(turn.sessionId)}
