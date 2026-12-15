@@ -39,6 +39,21 @@ export function nativeChatReadableViewportRect(scroller: Element): DOMRect {
     : rect
 }
 
+/** A press on extended-transcript content hidden under the dock: the mask keeps that content
+ *  hit-testable (so wheel input there still scrolls), but it must not act on presses. */
+function isHiddenTranscriptPress(event: MouseEvent): boolean {
+  const target = event.target
+  if (!(target instanceof Element)) {
+    return false
+  }
+  const scroller = target.closest(`[${NATIVE_CHAT_VIEWPORT_ATTR}] > [data-native-chat-scroll]`)
+  return (
+    scroller !== null &&
+    scroller !== target &&
+    event.clientY > nativeChatReadableViewportRect(scroller).bottom
+  )
+}
+
 /** TanStack Virtualizer rect observer that reports the readable wrapper's height while keeping the scroller's inner width. */
 export function observeNativeChatReadableViewportRect<TItemElement extends Element>(
   instance: Virtualizer<HTMLDivElement, TItemElement>,
@@ -119,36 +134,24 @@ export function useNativeChatViewportInset({
     if (!wrapper || !dockTranscript || !pane || !scroller) {
       return
     }
-    // The mask hides the transcript under the dock but keeps its hit-testing (so wheel input there
-    // still scrolls); presses on that hidden content must not reach links, menus or selections.
-    // Window capture runs before any ancestor's capture handler, such as the pane's context menu.
+    // Presses on transcript content hidden under the dock must not reach links or start selections.
     const blockHidden = (event: MouseEvent): void => {
-      const target = event.target
-      if (
-        target !== scroller &&
-        target instanceof Node &&
-        scroller.contains(target) &&
-        event.clientY > nativeChatReadableViewportRect(scroller).bottom
-      ) {
+      if (isHiddenTranscriptPress(event)) {
         event.preventDefault()
         event.stopPropagation()
       }
     }
     const presses = new AbortController()
-    const pressEvents = [
-      'pointerdown',
-      'mousedown',
-      'click',
-      'auxclick',
-      'dblclick',
-      'contextmenu'
-    ] as const
+    const pressEvents = ['pointerdown', 'mousedown', 'click', 'auxclick', 'dblclick'] as const
     for (const type of pressEvents) {
-      scroller.ownerDocument.defaultView?.addEventListener(type, blockHidden, {
-        capture: true,
-        signal: presses.signal
-      })
+      scroller.addEventListener(type, blockHidden, { capture: true, signal: presses.signal })
     }
+    // The pane's context menu takes the press in its own capture handler, above the scroller, so
+    // only the window's capture phase runs first; other press types keep their outside listeners.
+    scroller.ownerDocument.defaultView?.addEventListener('contextmenu', blockHidden, {
+      capture: true,
+      signal: presses.signal
+    })
     return () => {
       presses.abort()
       wrapper.style.removeProperty(NATIVE_CHAT_VIEWPORT_BOTTOM_INSET_VAR)

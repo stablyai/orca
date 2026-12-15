@@ -210,7 +210,7 @@ describe('useNativeChatViewportInset', () => {
     const scroller = container.querySelector<HTMLElement>('[data-native-chat-scroll]')!
     const link = container.querySelector<HTMLElement>('[data-testid="transcript-link"]')!
     setBox(viewport, { top: 0, bottom: 560, width: 800 })
-    // An ancestor's capture handler (the pane's context menu) must not see hidden presses either.
+    // The pane's own capture handler (its context menu) must never see a hidden press.
     const reachedPane: string[] = []
     container
       .querySelector('[data-native-chat-root]')!
