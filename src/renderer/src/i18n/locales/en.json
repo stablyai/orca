@@ -17219,6 +17219,7 @@
             "createPrIntentPushing": "Pushing commits…",
             "createPrIntentFastForwarding": "Updating branch…",
             "createPrIntentRemoteFailed": "Could not update the remote branch. Retry Create PR.",
+            "createPrIntentAutostashConflict": "Your uncommitted changes conflict with the updated branch. Resolve the conflicts, then retry Create PR.",
             "createPrIntentGeneratingDetails": "Generating review details…",
             "createPrIntentBranchChangedDuringDetails": "Branch changed while generating review details. Retry Create PR.",
             "createPrIntentCreatingReview": "Creating review…",
@@ -17347,7 +17348,8 @@
             "operationRunChangedDescription": "The operation changed after Abort was chosen. Check its current state and try again.",
             "operationRunUnknown": "Can't tell which run is paused, so Abort is off here. Refresh Source Control, or abort it in a terminal.",
             "generateCommitFailed": "Failed to generate commit message",
-            "loadCommitsFailed": "Failed to load commits"
+            "loadCommitsFailed": "Failed to load commits",
+            "pullAutostashConflict": "Pulled. Your uncommitted changes didn't reapply cleanly; they're saved in the stash."
           },
           "SourceControlAgentActionDialog": {
             "8e856842d1": "Could not start the selected agent.",
