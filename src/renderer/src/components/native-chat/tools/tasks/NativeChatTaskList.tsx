@@ -127,18 +127,24 @@ function Checklist({
   composer?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  return list.tasks.length === 0 ? (
-    <p className={cn('text-xs', composer && 'py-1 leading-[1.45]')}>
-      {t('components.native-chat.taskList.empty', 'No tasks')}
-    </p>
-  ) : (
+  if (list.tasks.length === 0) {
+    return (
+      <p className={cn('text-xs', composer && 'py-1 leading-[1.45]')}>
+        {t('components.native-chat.taskList.empty', 'No tasks')}
+      </p>
+    )
+  }
+  const seen = new Map<string, number>()
+  return (
     <ul
       aria-label={t('components.native-chat.taskList.title', 'Tasks')}
       className={cn('space-y-1', composer ? 'pt-0.5' : 'py-1')}
     >
-      {list.tasks.map((task, index) => (
-        <TaskRow key={`${task.content}:${index}`} task={task} composer={composer} />
-      ))}
+      {list.tasks.map((task) => {
+        const occurrence = seen.get(task.content) ?? 0
+        seen.set(task.content, occurrence + 1)
+        return <TaskRow key={`${task.content}:${occurrence}`} task={task} composer={composer} />
+      })}
     </ul>
   )
 }
