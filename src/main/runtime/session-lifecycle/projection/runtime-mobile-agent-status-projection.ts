@@ -68,9 +68,14 @@ export function renewRuntimeMobileAgentStatusFromPtyTitle(
     pty.lastAgentStatus !== 'permission'
   ) {
     const updatedAt = Math.max(status.updatedAt, ptyStatusEvidenceAt(pty, titleEvidenceAt ?? 0))
+    // A shell title means the agent quit, so its model can no longer be switched (#26191).
+    const current =
+      status.modelSwitchCommand && terminalTitleBlocksExplicitAgentStatus(pty.lastOscTitle)
+        ? { ...status, modelSwitchCommand: undefined }
+        : status
     return updatedAt === status.updatedAt
-      ? status
-      : { ...status, updatedAt, evidenceObservedAt: agentStatusAuthorityObservedAt(status) }
+      ? current
+      : { ...current, updatedAt, evidenceObservedAt: agentStatusAuthorityObservedAt(status) }
   }
   if (titleEvidenceAt === null) {
     return richStatusCanOwnTitleInterval ? status : null

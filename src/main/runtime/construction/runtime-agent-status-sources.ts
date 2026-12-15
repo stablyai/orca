@@ -10,6 +10,8 @@ import type { RuntimeConstructionBindings as HostBindings } from './runtime-cons
 import { OrcaRuntimeWithTerminalDrivers } from '../terminal/driver/terminal-driver-resources'
 
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentStatusEntry } from '../../../shared/agent-status/contracts/agent-status-types'
+import { windowStatusReplicaPool } from '../session-graph/window-status-replica-pool'
 
 export abstract class RuntimeAgentStatusSources extends OrcaRuntimeWithTerminalDrivers {
   protected getPaneAgentIdentityFn: HostBindings['getPaneAgentIdentity'] | null = null
@@ -31,6 +33,19 @@ export abstract class RuntimeAgentStatusSources extends OrcaRuntimeWithTerminalD
           savedRecord: savedRecord ?? undefined,
           worktreeId: savedRecord?.worktreeId
         })
+  }
+
+  /** Hook rows own the live switch command; a Done row the renderer keeps after its agent exited cannot switch (#26191). */
+  protected mobileRendererStatus(
+    paneKey: string
+  ): { row: AgentStatusEntry | undefined } | undefined {
+    const status = this.authoritativeWindowId
+      ? windowStatusReplicaPool(this).get(paneKey)
+      : undefined
+    return status?.row?.modelSwitchCommand &&
+      this.getAgentProviderSessionRowsForPaneFn?.(paneKey).length === 0
+      ? { row: { ...status.row, modelSwitchCommand: undefined } }
+      : status
   }
 
   protected paneAgentStatuses(
