@@ -252,7 +252,8 @@ export function PullRequestPrimaryActionRow(props: {
     ['DIRTY', 'BEHIND', 'BLOCKED'].includes(review.mergeStateStatus ?? '')
   const queueEligible = !actions.isGitLab && Boolean(review.mergeQueueRequired) && !queueBlocked
   const autoAction = mergePresentation.autoMergeAction
-  if (queueEligible && review.autoMergeEnabled && !aiBlocker) {
+  const directOk = mergePresentation.directMergeAvailable
+  if (queueEligible && review.autoMergeEnabled && !aiBlocker && !directOk) {
     return (
       <MergeQueueReviewActions
         canLeave={Boolean(autoAction)}
@@ -262,7 +263,6 @@ export function PullRequestPrimaryActionRow(props: {
       />
     )
   }
-  const directOk = mergePresentation.directMergeAvailable
   const isQueueReady =
     queueEligible && !review.autoMergeEnabled && !hasPendingChecks && Boolean(autoAction)
   const useGreenMerge = !aiBlocker && (isQueueReady || (directOk && !hasPendingChecks))

@@ -28,7 +28,11 @@ export const shouldUseAutoMergePrimary = (
   f: Record<'isQueueReady' | 'hasAi' | 'queueReq' | 'pending' | 'directOk', boolean>
 ): boolean =>
   f.isQueueReady ||
-  Boolean(autoKind && (f.hasAi ? f.queueReq : !f.directOk || (f.pending && autoKind === 'enable')))
+  Boolean(
+    autoKind &&
+    (!f.directOk || autoKind === 'enable') &&
+    (f.hasAi ? f.queueReq : !f.directOk || f.pending)
+  )
 export const selectPullRequestAiAction = (
   resolve: MaybeAiAction,
   fix: MaybeAiAction,

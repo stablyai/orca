@@ -77,6 +77,7 @@ export function PullRequestSidebarHeader(props: {
             i.type === 'pr' &&
             i.repoId === repoId &&
             i.number === prNum &&
+            i.author &&
             (!review.url || i.url === review.url)
         )
         if (hit?.author) {
@@ -168,35 +169,35 @@ export function PullRequestSidebarHeader(props: {
               {t('auto.components.right.sidebar.ChecksPanel.7f4489f370', 'Refresh')}
             </DropdownMenuItem>
             {review.url && (
-              <DropdownMenuItem onSelect={() => model.handleOpenPR()}>
-                <ExternalLink /> {openLabel}
-              </DropdownMenuItem>
-            )}
-            {review.url && (
-              <DropdownMenuItem onSelect={copyLink}>
-                <Copy /> {t('pullRequestSidebar.copyLink', 'Copy link')}
-              </DropdownMenuItem>
-            )}
-            {!props.hideLinkActions && <DropdownMenuSeparator />}
-            {!props.hideLinkActions && (
-              <DropdownMenuItem onSelect={model.handleLinkAnotherReview}>
-                <Link />
-                {isGitLab
-                  ? t(
-                      'auto.components.right.sidebar.ChecksPanel.gitlabLinkAnother',
-                      'Link another MR'
-                    )
-                  : t('auto.components.right.sidebar.ChecksPanel.07871c0589', 'Link another PR')}
-              </DropdownMenuItem>
+              <>
+                <DropdownMenuItem onSelect={() => model.handleOpenPR()}>
+                  <ExternalLink /> {openLabel}
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={copyLink}>
+                  <Copy /> {t('pullRequestSidebar.copyLink', 'Copy link')}
+                </DropdownMenuItem>
+              </>
             )}
             {!props.hideLinkActions && (
-              <HostedReviewUnlinkMenuItem
-                reviewLabel={shortLabel}
-                reviewIdentifier={numberLabel}
-                providerLabel={hostLabel}
-                disabled={review.provider !== 'github' && model.linkedGitLabMR === null}
-                onSelect={model.handleUnlinkReview}
-              />
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={model.handleLinkAnotherReview}>
+                  <Link />
+                  {isGitLab
+                    ? t(
+                        'auto.components.right.sidebar.ChecksPanel.gitlabLinkAnother',
+                        'Link another MR'
+                      )
+                    : t('auto.components.right.sidebar.ChecksPanel.07871c0589', 'Link another PR')}
+                </DropdownMenuItem>
+                <HostedReviewUnlinkMenuItem
+                  reviewLabel={shortLabel}
+                  reviewIdentifier={numberLabel}
+                  providerLabel={hostLabel}
+                  disabled={review.provider !== 'github' && model.linkedGitLabMR === null}
+                  onSelect={model.handleUnlinkReview}
+                />
+              </>
             )}
             {onCloseReview && (review.state === 'open' || review.state === 'draft') && (
               <>

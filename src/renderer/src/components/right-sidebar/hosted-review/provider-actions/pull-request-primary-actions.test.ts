@@ -10,10 +10,13 @@ describe('PR sidebar primary actions and header age', () => {
     expect([both?.label, both?.secondary?.label]).toEqual(['Resolve', 'Fix'])
     expect(selectPullRequestAiAction(ai('Resolve', true), ai('Fix'), null)?.label).toBe('Fix')
     expect(selectPullRequestAiAction(ai('Resolve'), null, ai('Address'))?.secondary).toBeUndefined()
-    const base = { isQueueReady: false, hasAi: false, queueReq: false, pending: true }
-    expect(shouldUseAutoMergePrimary('disable', { ...base, directOk: true })).toBe(false)
-    expect(shouldUseAutoMergePrimary('enable', { ...base, directOk: true })).toBe(true)
-    expect(shouldUseAutoMergePrimary('disable', { ...base, directOk: false })).toBe(true)
+    const b = { isQueueReady: false, hasAi: false, queueReq: false, pending: true }
+    expect(shouldUseAutoMergePrimary('disable', { ...b, directOk: true })).toBe(false)
+    expect(
+      shouldUseAutoMergePrimary('disable', { ...b, hasAi: true, queueReq: true, directOk: true })
+    ).toBe(false)
+    expect(shouldUseAutoMergePrimary('enable', { ...b, directOk: true })).toBe(true)
+    expect(shouldUseAutoMergePrimary('disable', { ...b, directOk: false })).toBe(true)
     const fmt = (_k: string, fb: string, v?: Record<string, string>) =>
       fb.replace('{{time}}', v?.time ?? '')
     expect(formatPullRequestHeaderAge('2h', fmt)).toBe('Updated 2h')
