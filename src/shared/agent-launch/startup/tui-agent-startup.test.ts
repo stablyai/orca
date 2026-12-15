@@ -129,6 +129,31 @@ describe('argv prompt separator (#48072)', () => {
     expect(launch?.slice(-launchTail.length)).toBe(launchTail)
   })
 
+  it.each(['fix the failing tests', 'Reply OK'])(
+    'keeps a plain Pi prompt without `--`, which Pi 0.84.2 and older read as a flag (%s)',
+    (prompt) => {
+      const launch = buildAgentStartupPlan({
+        agent: 'pi',
+        prompt,
+        cmdOverrides: {},
+        platform: 'darwin',
+        shell: 'posix'
+      })?.launchCommand
+      expect(launch?.endsWith(`pi '${prompt}'`)).toBe(true)
+    }
+  )
+
+  it('still separates a `--word` Pi prompt', () => {
+    const launch = buildAgentStartupPlan({
+      agent: 'pi',
+      prompt: '--help me fix this',
+      cmdOverrides: {},
+      platform: 'darwin',
+      shell: 'posix'
+    })?.launchCommand
+    expect(launch?.endsWith("pi '--' '--help me fix this'")).toBe(true)
+  })
+
   it('adds no separator when a Claude override wrapper is not claude itself', () => {
     // Happy appends `--settings <hooks.json>` after the forwarded args.
     expect(promptLaunch('--disallowedTools Agent', 'posix', 'claude', 'happy')).toBe(
