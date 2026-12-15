@@ -10,6 +10,7 @@ import {
 } from '../search/settings-search'
 import {
   isWithinOneSettingsSearchEdit,
+  splitSettingsSearchWords,
   tokenizeSettingsSearchQuery
 } from '../search/settings-search-fuzzy'
 import { getSettingsTitleTargetId } from '../section-layout/settings-target-highlight'
@@ -127,8 +128,12 @@ function collectFoldedTokenRanges(folded: string, needle: string): MatchRange[] 
   }
   const wordSpans: { text: string; start: number; end: number }[] = []
   for (const match of folded.matchAll(FOLDED_WORD_SPAN_RE)) {
-    const start = match.index
-    wordSpans.push({ text: match[0], start, end: start + match[0].length })
+    let start = match.index
+    for (const word of splitSettingsSearchWords(match[0])) {
+      const end = start + word.length
+      wordSpans.push({ text: word, start, end })
+      start = end
+    }
   }
   const ordered = [...tokens].sort((a, b) => b.text.length - a.text.length)
   const used = new Set<number>()
