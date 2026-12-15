@@ -17,7 +17,7 @@ import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
 import { resolveHookCommandSourcePolicy } from '../../../../../../shared/workspace-setup/hooks/hook-command-source-policy'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
@@ -78,8 +78,8 @@ export function RepositoryHooksSection({
 }: RepositoryHooksSectionProps): React.JSX.Element {
   const t = useTranslate()
   useTranslation()
-  const settingsSearchQuery = useAppStore((state) => state.settingsSearchQuery)
-  const repos = useAppStore((state) => state.repos)
+  const settingsSearchQuery = useAppStoreKey('settingsSearchQuery')
+  const repos = useAppStoreKey('repos')
   const isRepoIdOnSeveralHosts = useMemo(
     () => isOrcaHookRepoIdOnSeveralHosts(repos, repo.id),
     [repos, repo.id]

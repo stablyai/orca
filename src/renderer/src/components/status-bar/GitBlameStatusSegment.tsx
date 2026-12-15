@@ -2,6 +2,7 @@ import { GitCommitHorizontal } from 'lucide-react'
 import { toast } from 'sonner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store/index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { getRuntimeGitCommitCompare } from '@/runtime/source-control/git/runtime-git-diff-client'
 import { readGitCommandFailureMessage } from '../right-sidebar/source-control/commit/git-command-failure-message'
@@ -41,7 +42,8 @@ export function GitBlameStatusSegment(): React.JSX.Element | null {
   const t = useTranslate()
   const blame = useFocusedLineBlame()
   // Derived, not stored: only the visible editor's blame shows, so switching worktrees or tabs hides it.
-  const visible = useAppStore(
+  const visible = useAppStoreFields(
+    ['activeTabType', 'activeFileId'],
     (state) =>
       !!blame &&
       !blame.released &&

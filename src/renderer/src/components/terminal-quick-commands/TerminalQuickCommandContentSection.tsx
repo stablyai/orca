@@ -20,7 +20,7 @@ import { Label } from '@/components/ui/label'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
 import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import { agentDetectionTargetForHost } from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 import type { NewTabAgentMenuModel } from '../agent/launch-menu/new-tab-agent-menu-model'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
@@ -97,7 +97,7 @@ export function TerminalQuickCommandContentSection({
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   useUiLanguageRevision()
-  const disabledTuiAgents = useAppStore((state) => state.settings?.disabledTuiAgents)
+  const disabledTuiAgents = useAppStoreKey('settings', (settings) => settings?.disabledTuiAgents)
   const detectionTarget = useMemo(
     () =>
       !open || !isAgentAction
