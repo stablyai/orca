@@ -38,6 +38,18 @@ function readItem<T extends Nodes>(node: T, text: string): T | undefined {
   return { ...node, children }
 }
 
+function hasNestedBlockInOpenItem(item: ListItem | undefined): boolean {
+  // A bare list marker or unfinished fence opener can still become paragraph text.
+  return (
+    item?.children.some((node) => {
+      if (node.type === 'list') {
+        return node.children.length > 1 || node.children[0]?.children.length > 0
+      }
+      return node.type === 'code' && node.position?.start.line !== node.position?.end.line
+    }) ?? false
+  )
+}
+
 export function appendToTightList(
   previous: MarkdownBlockSplit,
   source: string,
@@ -65,6 +77,13 @@ export function appendToTightList(
   const previousItem = list.children.at(-2)
   const open = previousItem?.position?.start
   if (!open?.offset || open.column !== 1 || open.line !== list.children.length - 1) {
+    return
+  }
+  // Avoid retrying a known unsupported tail on every reveal.
+  if (
+    previousItem?.children.some((node) => node.type !== 'paragraph') ||
+    hasNestedBlockInOpenItem(list.children.at(-1))
+  ) {
     return
   }
 
