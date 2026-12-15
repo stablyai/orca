@@ -2,12 +2,14 @@
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
+import { readAgentSender } from '@/runtime/native-chat/agent-senders/agent-sender-index'
 import * as botCatalogSnapshot from '@/lib/bot-catalog-snapshot'
 import * as crossHostResolver from './resolve-cross-host-sender-bot'
 import { makeUnifiedTab } from '@/store/slices/tabs/tab-group.test-fixture'
 import {
   clearBotHostListing,
   listTwinBots,
+  localBackupBot,
   movedBot,
   PAIRED_HOST
 } from '@/components/bots/bot-host-twins.test-fixture'
@@ -274,4 +276,40 @@ it('requires local session evidence before taking a live bot name or avatar', ()
   const worker = { ...peer, bot: undefined }
   expect(resolve(worker, 'missing').bot).toBeNull()
   expect(resolve(worker, 'start').bot).toBe(movedBot)
+})
+
+it('excludes the receiving host even when a peer label names an attached chat', () => {
+  listTwinBots([])
+  const principal = { peerFingerprint: 'exec', homePeerFingerprint: 'home' }
+  const publication = { revision: { epoch: 'test', revision: 1 }, associations: [] }
+  const attachment = {
+    identity: sender.party.address,
+    paneKey: 'chat',
+    worktreeId: HOME,
+    sessionId: WORKER,
+    homePeerFingerprint: principal.homePeerFingerprint
+  }
+  useAppStore.setState({
+    agentSenderPublicationsByHost: {
+      local: { '*': { ...publication, principals: [principal], attachments: [] } },
+      [PAIRED_HOST]: {
+        '*': {
+          ...publication,
+          peerFingerprint: principal.peerFingerprint,
+          principals: [],
+          attachments: [attachment]
+        }
+      }
+    }
+  })
+  expect(readAgentSender(useAppStore.getState(), 'local', attachment.identity)?.host).toBe(
+    PAIRED_HOST
+  )
+  const peer = {
+    ...sender,
+    party: { ...sender.party, orcaSessionId: null },
+    botId: localBackupBot.id
+  }
+  const { result } = renderHook(() => useAgentMessageSenderBot(peer, HOME, { kind: 'local' }))
+  expect(result.current).toBeNull()
 })
