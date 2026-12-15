@@ -246,7 +246,16 @@ function readJournalDomainChatBytes(
   sessionIds: readonly string[]
 ): [string, number][] {
   const totals = new Map(sessionIds.map((sessionId) => [sessionId, 0]))
-  const parameters = sessionIds.map(() => '?').join(',')
+  // NULL cannot match an ID here. Bucketing 1–32 IDs keeps all 15 tables within the statement cache.
+  let width = 1
+  while (width < sessionIds.length) {
+    width *= 2
+  }
+  const ids =
+    width === sessionIds.length
+      ? sessionIds
+      : [...sessionIds, ...Array<null>(width - sessionIds.length).fill(null)]
+  const parameters = ids.map(() => '?').join(',')
   for (const { name, key, payload } of JOURNAL_EPOCH_TABLES) {
     const sizes = journalRowSizeExpression([
       'session_id',
@@ -257,7 +266,7 @@ function readJournalDomainChatBytes(
     const rows = db
       .prepare(`SELECT session_id,SUM(${sizes}) AS bytes FROM ${name}
         WHERE session_id IN (${parameters}) GROUP BY session_id`)
-      .all(...sessionIds)
+      .all(...ids)
     for (const row of rows) {
       const id = String(row.session_id)
       totals.set(id, (totals.get(id) ?? 0) + Number(row.bytes))

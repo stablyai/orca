@@ -3,6 +3,7 @@
 // record; changes to it are numbered migrations (migrate-v48).
 import type { MessageRow } from '../orchestration-records'
 import type { MessageInsert } from '../messages/message-insert'
+import { everyColumnOf } from '../row-column-lists'
 import type { OrchestrationDb } from '../orchestration-db'
 import type { BotRequestPurpose } from '../../../../bots/bot-request-policy'
 
@@ -196,11 +197,25 @@ function insertRequestRow(
     )
 }
 
+const BOT_REQUEST_COLUMNS = everyColumnOf<BotRequestRow>()([
+  'message_id',
+  'root_key',
+  'from_bot_id',
+  'to_bot_id',
+  'purpose',
+  'depth',
+  'record',
+  'created_at',
+  'send_key'
+])
+
 export function getBotRequest(this: OrchestrationDb, messageId: string): BotRequestRow | undefined {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * from the bot_requests schema above returns its columns, as BotRequestRow names them.
-  return this.db.prepare('SELECT * FROM bot_requests WHERE message_id = ?').get(messageId) as
-    | BotRequestRow
-    | undefined
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: BOT_REQUEST_COLUMNS names every column of BotRequestRow.
+  return this.db
+    .prepare(
+      `SELECT ${BOT_REQUEST_COLUMNS}, taken_by, awaiting FROM bot_requests WHERE message_id = ?`
+    )
+    .get(messageId) as BotRequestRow | undefined
 }
 
 /** Prunes settled/dropped bot requests and outcomes involving a deleted bot; unsettled ones stay. */

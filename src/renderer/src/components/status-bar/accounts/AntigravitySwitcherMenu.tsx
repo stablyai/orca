@@ -13,7 +13,6 @@ import {
 import { selectAntigravityAccount } from '@/runtime/provider-accounts/sign-in/runtime-antigravity-accounts-client'
 import { useAgyAccountList } from '@/runtime/provider-accounts/sign-in/agy-account-list-store'
 import type { AccountOwner } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
-import { useAppStore } from '../../../store/index'
 import { ACCOUNTS_SECTION_IDS } from '../../settings/accounts/accounts-search'
 import { useOnLaterChange } from '../../settings/accounts/providers/use-on-later-change'
 import type {
@@ -31,10 +30,13 @@ import { formatResetCreditExpiry, formatTimeAgo } from '../usage/provider-usage-
 import { ProviderDetailsMenu } from '../usage/ProviderDetailsMenu'
 import type { OwnerUsageRateLimits } from '../usage/use-owner-usage-rate-limits'
 import { AccountSwitchSection } from './AccountSwitchList'
+import { antigravityChatBillingSource } from '@/components/provider-accounts/antigravity-chat-billing-words'
 import { AccountSwitchRowItem } from './AccountSwitchRowItem'
 import { AccountUsageGauge } from './AccountUsageGauge'
+import { AntigravityUnreadUsage, antigravityUnreadStatusResolver } from './AntigravityUnreadUsage'
 import { CodexResetCredits } from './CodexResetCredits'
 import { getAccountOwnerKey } from './owner-account-rows'
+import { appStoreActions } from '@/store/actions'
 
 const noop = (): void => {}
 
@@ -134,11 +136,9 @@ function AntigravitySwitcherForOwner({
   const t = useTranslate()
   const [open, setOpen] = useState(false)
   const [isSwitching, setIsSwitching] = useState(false)
-  const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
-  const openSettingsPage = useAppStore((s) => s.openSettingsPage)
-  const fetchInactiveAntigravityAccountUsage = useAppStore(
-    (s) => s.fetchInactiveAntigravityAccountUsage
-  )
+  const openSettingsTarget = appStoreActions.openSettingsTarget
+  const openSettingsPage = appStoreActions.openSettingsPage
+  const fetchInactiveAntigravityAccountUsage = appStoreActions.fetchInactiveAntigravityAccountUsage
 
   const targetRuntime = runtimeTarget.runtime
   const streamAccounts = antigravity.usageMetadata?.unverifiableOwner
@@ -224,6 +224,11 @@ function AntigravitySwitcherForOwner({
     )
   }
 
+  const unreadStatusFor = antigravityUnreadStatusResolver(
+    antigravity.usageMetadata?.unverifiableOwner
+      ? undefined
+      : ownerUsage.rateLimits.inactiveAntigravityReads
+  )
   const { launchesUse, changed } = antigravityDriftNotes(state)
 
   const sourceAccounts = state
@@ -271,6 +276,7 @@ function AntigravitySwitcherForOwner({
   const liveReadingRow = liveAccountId ? rows.find((row) => row.id === liveAccountId) : undefined
   const activeRow = rows.find((row) => row.active)
   const accountLabel =
+    antigravityChatBillingSource(antigravity.usageMetadata?.chatBilledMethod, t)?.name ??
     liveReadingRow?.inlineLabel ??
     antigravity.usageMetadata?.account?.email ??
     activeRow?.inlineLabel ??
@@ -279,7 +285,8 @@ function AntigravitySwitcherForOwner({
 
   const renderRowUsage = (row: AntigravitySwitcherRow): React.ReactNode => {
     const showsLiveReading = row.active && (liveAccountId === null || liveAccountId === row.id)
-    if (showsLiveReading) {
+    // Chats billing Google Cloud leave the live reading without windows; the account keeps its own.
+    if (showsLiveReading && !(antigravity.usageMetadata?.chatBilledMethod && row.cachedUsage)) {
       if (antigravity.status === 'fetching' && !hasUsageData(antigravity)) {
         return <InlineUsageSkeleton />
       }
@@ -290,15 +297,8 @@ function AntigravitySwitcherForOwner({
     if (row.cachedUsage) {
       return <AccountUsageGauge limits={row.cachedUsage} isFetching={false} />
     }
-    return (
-      <span
-        data-usage-not-read=""
-        title={t('accounts.antigravity.notReadYetHint', 'Updates when this account is active')}
-        className="flex justify-end text-[11px] text-muted-foreground"
-      >
-        {t('accounts.antigravity.notReadYet', 'Not read yet')}
-      </span>
-    )
+    const unread = unreadStatusFor(row.id)
+    return unread === null ? null : <AntigravityUnreadUsage status={unread} />
   }
 
   const resetCreditCount = antigravity.rateLimitResetCredits?.availableCount ?? 0

@@ -3,9 +3,9 @@ import { sha256Hex } from '../media/plugin-image-cache'
 import type { CheckedPluginImage } from '../media/plugin-image-read'
 import {
   PLUGIN_GIT_DOWNLOAD_TOO_LARGE,
-  readPluginGitCommit,
-  type PluginGitObjectFetcher
+  readPluginGitCommit
 } from '../installation/plugin-git-repository'
+import type { PluginGitObjectFetcher } from '../installation/plugin-git-tree'
 import type * as GitRepository from '../installation/plugin-git-repository'
 import type * as FetchRound from './plugin-catalog-fetch-round'
 import type { CatalogFile } from './plugin-catalog-fetch-round'

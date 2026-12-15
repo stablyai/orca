@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { acpStructuredLaunchPart } from '../acp/launch/acp-structured-launch-resolution'
 import { SessionMcpTools } from '../mcp-servers/session-mcp-tools'
 import { argumentProblemOf } from '../native-chat/agent-launch/structured-agent-arguments-error'
@@ -194,9 +195,10 @@ describe('Antigravity CLI settings and ACP user launch args', () => {
     const resolveLaunch = async (
       accountHome: AgentSessionAccountHome,
       launchArgs: string[],
-      overrides: Partial<StructuredAgentLaunchBasis> = {}
+      overrides: Partial<StructuredAgentLaunchBasis> = {},
+      spec: AcpLaunchSpec = ANTIGRAVITY_LAUNCH_SPEC
     ) => {
-      const part = acpStructuredLaunchPart(ANTIGRAVITY_LAUNCH_SPEC, {
+      const part = acpStructuredLaunchPart(spec, {
         savedSession: { hasProviderTurn: async () => false },
         resolveCommand: () => '/usr/local/bin/agy',
         resolveLaunchArgs: () => launchArgs,
@@ -261,17 +263,62 @@ describe('Antigravity CLI settings and ACP user launch args', () => {
     ])
 
     // Read-only and tool-free runs withhold both own full-access and user launch args.
+    const scratchDir = join(stateDir, 'chat-scratch', '0123456789abcdef0123456789abcdef')
+    const visuals = {
+      folder: scratchDir,
+      skill: {
+        skillsRoot: join(stateDir, 'skills'),
+        pluginDir: join(stateDir, 'plugin')
+      }
+    }
+    const hostVisuals = await resolveLaunch(
+      antigravityHostAccountHome(home),
+      ['--add-dir', '/extra'],
+      {
+        permissionMode: 'ask',
+        visuals: async () => visuals
+      }
+    )
+    expect(hostVisuals.args).toEqual(['acp', '--add-dir', scratchDir, '--add-dir', '/extra'])
+    expect(hostVisuals.additionalDirectories).toEqual([scratchDir])
+
+    const orcaVisuals = await resolveLaunch(antigravityAgyOrcaAccountHome(stateDir), [], {
+      permissionMode: 'ask',
+      commandSettings: () => ({ antigravityChatAuth: { method: 'gemini-api-key' } }),
+      visuals: async () => visuals
+    })
+    expect(orcaVisuals.args).toEqual([
+      'acp',
+      '--add-dir',
+      scratchDir,
+      '--gemini-dir',
+      join(stateDir, ANTIGRAVITY_AGY_CHAT_HOME_FOLDER),
+      '--app-data-dir',
+      'antigravity-acp'
+    ])
+    expect(orcaVisuals.additionalDirectories).toEqual([scratchDir])
+
+    // Shared servers keep per-chat scratch out of process args and deliver it per session over ACP.
+    const sharedLaunch = await resolveLaunch(
+      antigravityHostAccountHome(home),
+      [],
+      { permissionMode: 'ask', visuals: async () => visuals },
+      { ...ANTIGRAVITY_LAUNCH_SPEC, hostBackend: undefined, sharedServer: true }
+    )
+    expect(sharedLaunch.args).toEqual(['acp'])
+    expect(sharedLaunch.additionalDirectories).toEqual([scratchDir])
+
     for (const guarded of [
       { readOnly: 'look-around' as const, permissionMode: 'ask' as const },
       { toolFree: true, permissionMode: 'own' as const }
     ]) {
-      const res = await resolveLaunch(
-        antigravityHostAccountHome(home),
-        ['--add-dir', '/extra'],
-        guarded
-      )
+      const res = await resolveLaunch(antigravityHostAccountHome(home), ['--add-dir', '/extra'], {
+        visuals: async () => visuals,
+        ...guarded
+      })
       expect(res.fullAccess).toBe(false)
       expect(res.args).toEqual(['acp'])
+      expect(res.additionalDirectories).toBeUndefined()
     }
   })
 })

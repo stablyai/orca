@@ -44,13 +44,15 @@ import { readWslDistroRegistrations } from '../../wsl/discovery/wsl-distro-regis
 import {
   wslHostsAcceptNewWork,
   wslHostsGateOpen,
-  wslHostsOptedIn
+  wslHostsOptedIn,
+  wslMoveAutoStartsEnabled
 } from '../../wsl/host-lifecycle/wsl-host-gate'
 import { wslHostAddRefusal } from '../../wsl/host-lifecycle/wsl-host-add-admission'
 import { runAsWslUserAct } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { getWslHostService } from '../../wsl/host-lifecycle/wsl-host-service-instance'
 import { onWslHostUserAction } from '../../wsl/host-lifecycle/wsl-host-user-actions'
-import { getTrustedUIRendererWebContents, getTrustedUIRendererWindow } from '../ui'
+import { mainWindowWebContents } from '../../window/app-window-registry'
+import { sendToMainWindow } from '../../window/app-window-routing'
 import { isDistroInUse } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-distro-in-use'
 import {
   answerWslMoveSleptPanes,
@@ -58,14 +60,14 @@ import {
   requestSleptPanes
 } from './wsl-move-orchestrator-slept-panes'
 import { wslHostRemovalPending } from './wsl-move-host-connect'
+import { wslMoveUserPresence } from './wsl-move-user-away'
+import { runWslMoveNotingPause } from './wsl-move-orchestrator-paused-start'
 import { wslMoveAutoMovesBridgeProjectsFor } from '../../wsl/host-lifecycle/wsl-move-auto-move-policy'
 import {
   currentWslMoveOrchestrator,
   noteWslMoveProjectOpened,
   startWslMoveOrchestratorWithHostService
 } from './wsl-move-orchestrator-start'
-
-export const WSL_MOVE_ORCHESTRATOR_AUTO_ENV = 'ORCA_WSL_MOVE_AUTO'
 
 export const WSL_MOVE_ORCHESTRATOR_HANDLER_CHANNELS = [
   'wslMoveOrchestrator:list',
@@ -82,7 +84,8 @@ const USER_ACTIONS: WslMoveOrchestratorUserAction[] = [
   'not-now',
   'decline',
   'remove-not-found',
-  'added-on-host'
+  'added-on-host',
+  'notice-seen'
 ]
 
 function finishedWslMove(userDataPath: string, distro: string): WslMoveFinishedMove | null {
@@ -134,10 +137,7 @@ function prepareHost(
 }
 
 function publish(records: WslMoveOrchestratorRecord[], choicesLoaded: boolean): void {
-  const window = getTrustedUIRendererWindow()
-  if (window && !window.isDestroyed() && !window.webContents.isDestroyed()) {
-    window.webContents.send(WSL_MOVE_ORCHESTRATOR_STATUS_CHANNEL, records, choicesLoaded)
-  }
+  sendToMainWindow(WSL_MOVE_ORCHESTRATOR_STATUS_CHANNEL, records, choicesLoaded)
 }
 
 function createOrchestrator(
@@ -150,9 +150,8 @@ function createOrchestrator(
     now: () => Date.now(),
     appVersion: app.getVersion(),
     // A block learned this run, or the setting turned off, stops automatic moves at once.
-    autoMoveEnabled: () =>
-      process.env[WSL_MOVE_ORCHESTRATOR_AUTO_ENV] !== '0' && wslHostsOptedIn(store.getSettings()),
-    // Stage 2, from the remote policy.
+    autoMoveEnabled: () => wslMoveAutoStartsEnabled(store.getSettings()),
+    // Stage 2: the code's rollout for this install, unless a cached policy decides it.
     autoMovesBridgeProjects: () => wslMoveAutoMovesBridgeProjectsFor(store),
     prepareHost: (distro, stillWanted) => prepareHost(userDataPath, distro, stillWanted),
     isDistroInUse: async (distro, check) =>
@@ -164,6 +163,7 @@ function createOrchestrator(
       (await getWslHostService()?.recordForEnvironment(defaultWslOrcadEnvironmentId(distro))) !=
       null,
     isHostReady,
+    presence: wslMoveUserPresence,
     preview: async (distro, userAsked) =>
       previewWslMove(
         driverDeps(),
@@ -177,8 +177,11 @@ function createOrchestrator(
         return { outcome: 'refused', code: 'wsl_move_cancelled' }
       }
       await prepare?.()
-      return runTrackedWslMove(driverDeps(), initiator, (deps) =>
-        moveProjectsToWslHost(deps, { distro, sleptPanes, ...fromPreview })
+      // Asked again once the move is prepared, right before it pauses anything.
+      return runWslMoveNotingPause({ ...driverDeps(), mayPause: stillWanted }, (deps) =>
+        runTrackedWslMove(deps, initiator, (tracked) =>
+          moveProjectsToWslHost(tracked, { distro, sleptPanes, ...fromPreview })
+        )
       )
     },
     finishedMove: (distro) => finishedWslMove(userDataPath, distro),
@@ -197,8 +200,8 @@ function createOrchestrator(
       timer.unref?.()
       return () => clearTimeout(timer)
     },
-    track: (trigger, record, cause) =>
-      trackWslMoveOrchestrator(wslMoveOrchestratorEventProps(trigger, record, cause)),
+    track: (trigger, record, cause, event) =>
+      trackWslMoveOrchestrator(wslMoveOrchestratorEventProps(trigger, record, cause, event)),
     publish,
     runAsUserAct: runAsWslUserAct
   })
@@ -213,7 +216,7 @@ export function registerWslMoveOrchestrator(
     ipcMain.removeHandler(channel)
   }
   const isMainWindow = (sender: WebContents | undefined): boolean =>
-    !!sender && getTrustedUIRendererWebContents()?.id === sender.id
+    !!sender && mainWindowWebContents()?.id === sender.id
   // Not setting-gated: a move already in flight when the setting turns off stays visible.
   // Null before construction or while the sidecar is unread: the first full publish is the snapshot.
   ipcMain.handle('wslMoveOrchestrator:list', (): WslMoveOrchestratorRecord[] | null => {

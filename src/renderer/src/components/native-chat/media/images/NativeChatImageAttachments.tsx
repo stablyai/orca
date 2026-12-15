@@ -1,5 +1,9 @@
-import { useContext, useLayoutEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { cn } from '../../../../lib/class-names'
+import { getRuntimeEnvironmentRegistration } from '../../../../runtime/rpc/environment-revisions/runtime-environment-revision'
+import { resolveImageAbsolutePath } from '../../../editor/markdown/link-routing/markdown-preview-links'
+import { isCommittedAgentSessionAttachmentPath } from '../../../../../../shared/agent-session/agent-session-attachments'
+import { useNativeChatVisualOwner } from '../visuals/native-chat-visual-owner'
 import { useTranslate } from '../../../../i18n/use-translate'
 import { basename } from '../../../../lib/path'
 import type { NativeChatBlock } from '../../../../../../shared/native-chat/native-chat-types'
@@ -26,9 +30,15 @@ import {
   classifyRemoteImageRefBlock,
   isApprovedRemoteChatImageUrl
 } from '../../../../../../shared/native-chat/media/remote-chat-image-url'
+import {
+  useIsNativeChatStagedFileInScope,
+  useNativeChatStagedScopePaths
+} from '../../drafts/native-chat-draft-attachment-staging'
 import { NativeChatImageTile } from './NativeChatImageTile'
 import {
   ImageLabelChip,
+  isStagedTranscriptImage,
+  LOCAL_STAGED_IMAGE_CONTEXT,
   renderableImageSource,
   TRANSCRIPT_IMAGE_ACCESS,
   transcriptImageIdentity,
@@ -63,6 +73,7 @@ export function NativeChatImageViewer({
   index,
   onIndexChange,
   runtimeContext,
+  stagedScope,
   opener,
   notesOffset = 0,
   startAnnotating = false
@@ -72,6 +83,7 @@ export function NativeChatImageViewer({
   index: number | null
   onIndexChange: (index: number | null) => void
   runtimeContext: RuntimeFileOperationArgs | null | undefined
+  stagedScope?: string | null
   /** An element inside the chat, used to find its message box for notes; without one, view only. */
   opener?: React.RefObject<Element | null>
   /** Marks already drawn into these images when they are sent marked copies; new ones follow. */
@@ -80,7 +92,29 @@ export function NativeChatImageViewer({
   startAnnotating?: boolean
 }): React.JSX.Element {
   const block = index === null ? undefined : blocks[index]
-  const read = useTranscriptImageSrc(block, runtimeContext, block !== undefined)
+  const inStagedScope = useIsNativeChatStagedFileInScope(
+    block?.path ? stagedScope : null,
+    block?.path ?? ''
+  )
+  const stagedNow = Boolean(block?.path && !block.url?.trim()) && inStagedScope
+  const [wasStagedPath, setWasStagedPath] = useState<string | null>(null)
+  if (stagedNow && block?.path && wasStagedPath !== block.path) {
+    setWasStagedPath(block.path)
+  } else if (block === undefined && wasStagedPath !== null) {
+    setWasStagedPath(null)
+  }
+  const stagedExpired = Boolean(block?.path && wasStagedPath === block.path && !stagedNow)
+  useEffect(() => {
+    if (stagedExpired) {
+      onIndexChange(null)
+    }
+  }, [stagedExpired, onIndexChange])
+  const effectiveContext = stagedNow
+    ? LOCAL_STAGED_IMAGE_CONTEXT
+    : stagedExpired
+      ? null
+      : runtimeContext
+  const read = useTranscriptImageSrc(block, effectiveContext, block !== undefined && !stagedExpired)
   // The read keeps the last image's source until the next one's loads: never show it under this name.
   const [left, setLeft] = useState<{ index: number; src: string | undefined } | null>(null)
   const displaySrc =
@@ -104,10 +138,11 @@ export function NativeChatImageViewer({
       onOpenChange={(open) => !open && onIndexChange(null)}
       src={displaySrc ?? null}
       title={label}
-      source={notesSource(block, runtimeContext)}
+      source={notesSource(block, effectiveContext)}
       opener={opener ?? NO_OPENER}
       // Web images would need a cross-origin read to draw, so they are view-only.
-      annotatable={opener !== undefined && !read.external}
+      annotatable={opener !== undefined && !read.external && !stagedNow}
+      annotateHidden={stagedNow}
       offset={notesOffset}
       startAnnotating={startAnnotating}
       onPrevious={step(-1)}
@@ -162,14 +197,73 @@ function galleryAttachment(
     : null
 }
 
+/** Whether the path the tile reads, after URL parsing drops any query or fragment, is a stored chat file. */
+function readsFromChatStore(block: ImageRef): boolean {
+  if (block.url?.trim() || !block.path) {
+    return false
+  }
+  const read = resolveImageAbsolutePath(transcriptImageLocalRawSrc(block), block.path)
+  return read !== null && isCommittedAgentSessionAttachmentPath(read)
+}
+
+/** A sent image is stored with its chat, so when the chat's workspace does not resolve, a chat on
+ *  another computer reads its stored images from that computer. Every other image keeps `runtimeContext`. */
+function useStoredImageContexts(
+  images: readonly ImageRef[],
+  runtimeContext: RuntimeFileOperationArgs | null | undefined,
+  stagedScope?: string | null
+): (block: ImageRef | undefined) => RuntimeFileOperationArgs | null | undefined {
+  const stagedPaths = useNativeChatStagedScopePaths(stagedScope)
+  const target = useNativeChatVisualOwner()?.target
+  const environmentId =
+    runtimeContext === null && target?.kind === 'environment' ? target.environmentId : null
+  // The revision the resolved context will carry, so a workspace row arriving later keeps each image's
+  // cache key: a paired server's pairing, none for a shared agent's host.
+  const revision =
+    environmentId === null ? undefined : getRuntimeEnvironmentRegistration(environmentId)?.revision
+  const stored = useMemo<RuntimeFileOperationArgs | null>(
+    () =>
+      environmentId === null
+        ? null
+        : {
+            target: { kind: 'environment', environmentId },
+            worktreeId: null,
+            worktreePath: null,
+            ...(revision === undefined ? {} : { expectedEnvironmentPairingRevision: revision })
+          },
+    [environmentId, revision]
+  )
+  const [seenStaged] = useState(() => new Set<string>())
+  for (const block of images) {
+    if (isStagedTranscriptImage(block, stagedPaths) && block.path) {
+      seenStaged.add(block.path)
+    }
+  }
+  const storedImages = stored ? new Set(images.filter(readsFromChatStore)) : null
+  return (block) => {
+    if (isStagedTranscriptImage(block, stagedPaths)) {
+      return LOCAL_STAGED_IMAGE_CONTEXT
+    }
+    if (stagedScope && block?.path && !block.url?.trim() && seenStaged.has(block.path)) {
+      return null
+    }
+    if (stored && block && storedImages?.has(block)) {
+      return stored
+    }
+    return runtimeContext
+  }
+}
+
 export function NativeChatImageAttachments({
   blocks,
   runtimeContext,
+  stagedScope,
   enablePreview: enablePreviewProp,
   className
 }: {
   blocks: NativeChatBlock[]
   runtimeContext?: RuntimeFileOperationArgs | null
+  stagedScope?: string | null
   /** Callers without an image owner get label-only chips. */
   enablePreview?: boolean
   className?: string
@@ -191,6 +285,7 @@ export function NativeChatImageAttachments({
     }
   }, [])
   const images = blocks.filter((block) => block.type === 'image-ref')
+  const contextOf = useStoredImageContexts(images, runtimeContext, stagedScope)
   const isImageViewable = (block: ImageRef): boolean => {
     const remote = classifyRemoteImageRefBlock(block)
     return (
@@ -215,7 +310,7 @@ export function NativeChatImageAttachments({
   // Only images a tile can show join, so a label chip never becomes a step.
   const shown = enablePreview
     ? images.flatMap((block) => {
-        const image = galleryAttachment(block, runtimeContext, loadedRemoteUrls)
+        const image = galleryAttachment(block, contextOf(block), loadedRemoteUrls)
         return image ? [{ block, image }] : []
       })
     : []
@@ -280,13 +375,13 @@ export function NativeChatImageAttachments({
       className={cn('mb-2 flex flex-wrap gap-1.5', className)}
     >
       {images.map((image) => {
-        const { key } = nextImageKey(image, `-${transcriptImageIdentity(image, runtimeContext)}`)
+        const { key } = nextImageKey(image, `-${transcriptImageIdentity(image, contextOf(image))}`)
         const remote = classifyRemoteImageRefBlock(image)
         return (
           <NativeChatImageTile
             key={key}
             block={image}
-            runtimeContext={runtimeContext}
+            runtimeContext={contextOf(image)}
             remoteLoaded={
               remote
                 ? loadedRemoteUrls.has(remote.url) || isApprovedRemoteChatImageUrl(remote.url)
@@ -313,7 +408,7 @@ export function NativeChatImageAttachments({
             setAnnotateOnOpen(false)
           }
         }}
-        runtimeContext={runtimeContext}
+        runtimeContext={contextOf(viewing === null ? undefined : viewableImages[viewing])}
         opener={group}
         startAnnotating={annotateOnOpen}
         notesOffset={nativeChatSentNotesNumberMax(

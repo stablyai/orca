@@ -309,5 +309,9 @@ export async function getHostedReviewUpstreamStatus(
   options: HostedReviewExecutionOptions = {}
 ): Promise<GitUpstreamStatus> {
   requireReachableGitRoute(executionHostId)
-  return getUpstreamStatus(repoPath, undefined, getHostedReviewLocalGitOptions(options))
+  // Review creation only inspects hasUpstream/ahead/behind, never exact twin diffs.
+  return getUpstreamStatus(repoPath, undefined, {
+    ...getHostedReviewLocalGitOptions(options),
+    divergedProbeMode: 'fast'
+  })
 }

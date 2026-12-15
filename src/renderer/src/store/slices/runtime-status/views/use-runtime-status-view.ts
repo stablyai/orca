@@ -11,6 +11,7 @@ import {
 
 export {
   useAppStoreWithHostStatuses,
+  useAppStoreWithHostStatusesWhen,
   useAppStateValueWithHostStatuses
 } from './use-app-store-with-host-statuses'
 

@@ -111,5 +111,15 @@ export const emulatorApi = {
     ) => callback(data)
     ipcRenderer.on('ui:emulatorAutoAttach', listener)
     return () => ipcRenderer.removeListener('ui:emulatorAutoAttach', listener)
+  },
+  onSessionEnded: (
+    callback: (data: { worktreeId: string; deviceUdid: string; deviceStopped: boolean }) => void
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      data: { worktreeId: string; deviceUdid: string; deviceStopped: boolean }
+    ) => callback(data)
+    ipcRenderer.on('emulator:session-ended', listener)
+    return () => ipcRenderer.removeListener('emulator:session-ended', listener)
   }
 } satisfies PreloadApi['emulator']

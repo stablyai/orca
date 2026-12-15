@@ -7,6 +7,7 @@ import { afterEach, expect, it } from 'vitest'
 import { getRemoteFetchRefspecs } from '../refs/fork-remotes/fork-remote-refspec'
 import { hasBranchConfigUsingRemote, type GitRemoteExec } from './worktree-push-target-cleanup'
 import { migrateForkRemoteRefspecsWithExec } from './worktree-push-target-refspec-migration'
+import { configureCreatedWorktreePushTargetWithExec } from './worktree-push-target-setup'
 
 const execFileAsync = promisify(execFile)
 const tempPaths: string[] = []
@@ -73,4 +74,24 @@ it('counts a preserved branch that shares a tag name as existing', async () => {
       { requireExistingBranch: true }
     )
   ).resolves.toBe(true)
+})
+
+it('skips upstream when the PR branch has no tracking ref and sets it when it does', async () => {
+  const { repoPath, git, execGit } = createRealGitRepo('orca-pr-head-')
+  git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--allow-empty', '-qm', 'init')
+  git('remote', 'add', 'origin', 'https://github.com/alice/orca.git')
+  git('branch', 'topic-2')
+  const target = { remoteName: 'origin', branchName: 'topic' }
+  const configure = () =>
+    configureCreatedWorktreePushTargetWithExec(execGit, repoPath, 'topic-2', target)
+  const upstream = async (): Promise<string> => {
+    const args = ['for-each-ref', '--format=%(upstream)', 'refs/heads/topic-2']
+    return (await execGit(args, repoPath)).stdout.trim()
+  }
+
+  await expect(configure()).resolves.toEqual({ remoteName: 'origin', branchName: 'topic' })
+  expect(await upstream()).toBe('')
+  git('update-ref', 'refs/remotes/origin/topic', 'HEAD')
+  await configure()
+  expect(await upstream()).toBe('refs/remotes/origin/topic')
 })

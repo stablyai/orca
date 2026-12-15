@@ -14,8 +14,11 @@ import {
 import {
   CODEX_COMMAND_APPROVAL_METHOD,
   CODEX_FILE_CHANGE_APPROVAL_METHOD,
-  CODEX_MCP_ELICITATION_METHOD
+  CODEX_MCP_ELICITATION_METHOD,
+  CODEX_USER_INPUT_METHOD,
+  type CodexPendingPrompt
 } from './codex-prompt-registry'
+import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   codexJournalPromptIdPart,
   encodeCodexJournalQuestionOptionId
@@ -224,6 +227,27 @@ function questionOptions(
     }
   }
   return mapped
+}
+
+/** The journal items one reply answers: each question of a request, else the answered row. */
+export function codexRepliedItemIds(
+  prompt: Pick<
+    CodexPendingPrompt,
+    'method' | 'formReply' | 'questionIds' | 'threadId' | 'promptKey'
+  >,
+  itemId: string
+): string[] {
+  return prompt.method === CODEX_USER_INPUT_METHOD && !prompt.formReply
+    ? prompt.questionIds.map((questionId) =>
+        agentJournalItemKey(
+          codexPromptIdentity({
+            threadId: prompt.threadId,
+            promptKey: prompt.promptKey,
+            questionId
+          })
+        )
+      )
+    : [itemId]
 }
 
 /** Use Orca keys for nonpersisted prompts; one tool item can issue several distinct asks. */

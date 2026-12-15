@@ -174,8 +174,10 @@ export function CommandInput({
 }) {
   const imeProps = useImeTextFieldProps<HTMLInputElement>(props)
   const placeholderHint = truncatePlaceholder ? props.placeholder : props['aria-placeholder']
+  // Why: cmdk always points aria-labelledby at its own label, which is empty unless Command gets `label`.
+  const accessibleName = props['aria-label'] ?? props.placeholder
   const repeatsName =
-    withoutTrailingEllipsis(placeholderHint) === withoutTrailingEllipsis(props['aria-label'])
+    withoutTrailingEllipsis(placeholderHint) === withoutTrailingEllipsis(accessibleName)
   const input = (
     <CommandPrimitive.Input
       ref={ref}
@@ -199,6 +201,7 @@ export function CommandInput({
         imeProps.onKeyDown?.(event)
       }}
       placeholder={truncatePlaceholder ? undefined : props.placeholder}
+      aria-label={accessibleName}
       aria-placeholder={repeatsName ? undefined : placeholderHint}
     />
   )
@@ -248,6 +251,7 @@ export function CommandList({
   className,
   animateHeight = false,
   variant = 'default',
+  label,
   ref,
   ...props
 }: React.ComponentProps<typeof CommandPrimitive.List> & {
@@ -255,6 +259,7 @@ export function CommandList({
   animateHeight?: boolean
   variant?: 'default' | 'palette'
 }) {
+  const t = useTranslate()
   const internalRef = React.useRef<HTMLDivElement>(null)
 
   // Radix dialog scroll-lock cancels wheel defaults on external portals; a non-passive list listener restores scrolling.
@@ -296,6 +301,7 @@ export function CommandList({
     <CommandPrimitive.List
       ref={mergedRef}
       data-slot="command-list"
+      label={label ?? t('auto.components.ui.command.suggestions', 'Suggestions')}
       className={cn(
         'max-h-[min(400px,60vh)] overflow-y-auto overflow-x-hidden scrollbar-sleek scroll-pb-4 scroll-pt-4',
         variant === 'palette' &&

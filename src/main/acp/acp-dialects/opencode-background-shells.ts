@@ -20,6 +20,7 @@ const backgroundShellSchema = lazyZodSchema(() =>
 const shellCommandInputSchema = lazyZodSchema(() =>
   z.looseObject({ command: z.string().trim().min(1) })
 )
+const cancelInputSchema = lazyZodSchema(() => z.object({ ids: z.array(z.string()) }))
 const STOPPED_SHELL_STATUSES = new Set(['killed', 'cancelled'])
 const FAILED_SHELL_STATUSES = new Set(['failed', 'timeout'])
 const DONE_SHELL_STATUSES = new Set(['completed', 'exited'])
@@ -52,6 +53,40 @@ function shellTerminalState(
     : undefined
 }
 
+function settledShell(
+  taskId: string,
+  state: NonNullable<ReturnType<typeof shellTerminalState>>,
+  at: number | undefined
+): AcpBackgroundTaskUpdate {
+  return { taskId, state, knownOnly: true, ...(at === undefined ? {} : { settledAt: at }) }
+}
+
+// OpenCode's quiet cancel suppresses the shell's wake; its result has one line per distinct input ID, in order.
+function quietlyCancelledShells(
+  update: ToolCallUpdate,
+  tool: AgentJournalToolCallItem,
+  at: number | undefined
+): AcpBackgroundTaskUpdate[] {
+  const input = cancelInputSchema.safeParse(tool.input).data
+  const [part] = update.content ?? []
+  if (
+    !input ||
+    update.content?.length !== 1 ||
+    part?.type !== 'content' ||
+    part.content.type !== 'text'
+  ) {
+    return []
+  }
+  const lines = part.content.text.split('\n')
+  const ids = [...new Set(input.ids)]
+  if (lines.length !== ids.length) {
+    return []
+  }
+  return ids.flatMap((taskId, i) =>
+    lines[i] === `Cancelled ${taskId}.` ? [settledShell(taskId, 'idle', at)] : []
+  )
+}
+
 export function opencodeToolReceiptRunning(update: ToolCallUpdate): string | false {
   if (update.status !== 'completed') {
     return false
@@ -69,6 +104,9 @@ export function opencodeToolBackgroundTasks(
 ): AcpBackgroundTaskUpdate[] {
   if (update.status !== 'completed' && update.status !== 'failed') {
     return []
+  }
+  if (tool.name === 'cancel' && update.status === 'completed') {
+    return quietlyCancelledShells(update, tool, at)
   }
   const metadata = parseShellMetadata(update.rawOutput)
   if (!metadata?.shellID) {
@@ -90,14 +128,5 @@ export function opencodeToolBackgroundTasks(
     ]
   }
   const state = shellTerminalState(metadata)
-  return state
-    ? [
-        {
-          taskId: metadata.shellID,
-          state,
-          knownOnly: true,
-          ...(at === undefined ? {} : { settledAt: at })
-        }
-      ]
-    : []
+  return state ? [settledShell(metadata.shellID, state, at)] : []
 }

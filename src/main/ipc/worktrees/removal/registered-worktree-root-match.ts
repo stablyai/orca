@@ -1,5 +1,5 @@
 import { resolve } from 'node:path'
-import { isDescendantOrEqual } from '../../../filesystem/local-file-io/filesystem-path-containment'
+import { isDescendantOrEqualAsync } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 import { getLocalTaskFolderRoots } from '../../filesystem/access/local-task-folder-roots'
@@ -27,13 +27,17 @@ export function hasDirtyRegisteredOwner(owners: Iterable<{ dirty: boolean }>): b
   return false
 }
 
-export function findRegisteredWorktreeRoot(
+export async function findRegisteredWorktreeRoot(
   targetPath: string,
   registeredWorktreeRoots: Iterable<string>
-): string | null {
+): Promise<string | null> {
   let bestRoot: string | null = null
-  for (const root of registeredWorktreeRoots) {
-    if (isDescendantOrEqual(targetPath, root) && (!bestRoot || root.length > bestRoot.length)) {
+  // Snapshot before awaiting: the registry is live.
+  for (const root of Array.from(registeredWorktreeRoots)) {
+    if (
+      (!bestRoot || root.length > bestRoot.length) &&
+      (await isDescendantOrEqualAsync(targetPath, root))
+    ) {
       bestRoot = root
     }
   }

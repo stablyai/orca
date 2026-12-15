@@ -34,7 +34,7 @@ import { GitHubMarkdownImageInput } from './github-markdown-image-input'
 import { useImageInput } from '@/components/github/use-image-input'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../shared/github/repositories/repository-identity'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   getRichMarkdownSpellcheckAttribute,
   useRichMarkdownSpellcheckAttribute
@@ -82,8 +82,9 @@ export function GitHubMarkdownComposer({
   const disabledRef = useRef(disabled)
   const isEditingLinkRef = useRef(false)
   const mirroredMarkdownFocusRef = useRef(false)
-  const richMarkdownSpellcheckEnabled = useAppStore(
-    (s) => s.settings?.richMarkdownSpellcheckEnabled ?? true
+  const richMarkdownSpellcheckEnabled = useAppStoreKey(
+    'settings',
+    (settings) => settings?.richMarkdownSpellcheckEnabled ?? true
   )
   const [activeTab, setActiveTab] = useState<ComposerTab>('write')
   const [linkBubble, setLinkBubble] = useState<LinkBubbleState | null>(null)

@@ -57,6 +57,7 @@ type WorktreeEventActivationOptions = {
   allowRuntimeEnvironment: boolean
   executionHostId?: ExecutionHostId
   isCurrent?: () => boolean
+  fromOwnerRouting?: boolean
 }
 
 export type WorktreeEventRuntime = {
@@ -314,7 +315,8 @@ export function createWorktreeEventRuntime(
       ...(!existedBeforeFetch && existsAfterFetch ? { sidebarRevealBehavior: 'auto' } : {}),
       // Do not echo runtime-stream activation back to its host or selection can loop.
       notifyHostRuntime: false,
-      ...(options.executionHostId ? { executionHostId: options.executionHostId } : {})
+      ...(options.executionHostId ? { executionHostId: options.executionHostId } : {}),
+      ...(options.fromOwnerRouting ? { fromOwnerRouting: true } : {})
     })
   }
 

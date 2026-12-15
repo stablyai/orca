@@ -58,6 +58,24 @@ const responses = new BoundedMap<string, { at: number; value: unknown }>({
   sizeOf: (value, key) => Buffer.byteLength(key) + Buffer.byteLength(JSON.stringify(value))
 })
 
+let evictExpired: NodeJS.Timeout | undefined
+
+function rememberResponse(key: string, response: SearchResponse<unknown>): void {
+  if (!responses.set(key, response)) {
+    return
+  }
+  // Every response has expired one TTL after the last write.
+  if (evictExpired) {
+    evictExpired.refresh()
+    return
+  }
+  evictExpired = setTimeout(() => {
+    evictExpired = undefined
+    responses.clear()
+  }, WORK_ITEM_SEARCH_CACHE_MS)
+  evictExpired.unref()
+}
+
 function responseKey(
   scope: string,
   request: Pick<SearchRequest, 'search' | 'searchType' | 'first' | 'after' | 'selection'>
@@ -99,7 +117,7 @@ function rememberCount(
   })
   const previous = responses.get(key)
   if (!previous || previous.at <= response.at) {
-    responses.set(key, { at: response.at, value: count })
+    rememberResponse(key, { at: response.at, value: count })
   }
 }
 
@@ -128,7 +146,7 @@ export function requestWorkItemSearch<T>(request: SearchRequest): Promise<Search
     const response = { at: Date.now(), value }
     if (!request.noCache && ownsKey()) {
       if (request.cacheResults !== false) {
-        responses.set(key, response)
+        rememberResponse(key, response)
       }
       rememberCount(scope, request, response)
     }

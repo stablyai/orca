@@ -51,6 +51,11 @@ export function envWithoutAppImageRuntime(env: NodeJS.ProcessEnv): Record<string
   return copy
 }
 
+export function removeOwnAppImageMountFromPath(value: string): string {
+  const appDir = process.platform === 'linux' ? normalizeAppDir(process.env.APPDIR) : null
+  return appDir ? (removeAppDirPathEntries(value, appDir) ?? '') : value
+}
+
 export function removeAppImageRuntimeEnv(env: NodeJS.ProcessEnv): void {
   if (process.platform !== 'linux' || (!env.APPIMAGE && !env.APPDIR && !env.ARGV0)) {
     return

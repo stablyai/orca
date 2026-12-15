@@ -7,13 +7,15 @@ type AcpWaitingSteersReadPoint = { readonly reached: boolean; cleared(): void }
 export class AcpWaitingSteers {
   readonly list: AcpInFlightTurn[] = []
   private readonly members = new Set<AcpInFlightTurn>()
+  private readAtStop = false
 
   /** `point` is told when no steer waits any longer, however the last one left. */
   constructor(private readonly point: AcpWaitingSteersReadPoint) {}
 
-  /** The agent has read the steers waiting now, though they are not released yet. */
+  /** The agent had read the steers waiting when Stop came, though they are not released yet.
+   *  Output after a Stop does not count. */
   get read(): boolean {
-    return this.point.reached
+    return this.readAtStop
   }
 
   get newest(): AcpInFlightTurn | undefined {
@@ -24,6 +26,10 @@ export class AcpWaitingSteers {
   get newestUnanswered(): boolean {
     const { newest } = this
     return newest !== undefined && !newest.settled
+  }
+
+  stopped(): void {
+    this.readAtStop = this.point.reached
   }
 
   has(entry: AcpInFlightTurn): boolean {

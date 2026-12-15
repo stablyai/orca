@@ -2,11 +2,13 @@ import { ipcRenderer } from 'electron'
 import type { PreloadApi } from '../../api-types'
 import {
   ORCA_PROFILE_AUTH_STATUS_CHANGED_CHANNEL,
-  ORCA_PROFILE_SIGN_IN_PROGRESS_CHANGED_CHANNEL,
-  type OrcaCloudSignInProgress,
-  type OrcaProfileListResult,
-  type SwitchOrcaProfileResult,
-  type TransferOrcaProfileProjectResult
+  ORCA_PROFILE_SIGN_IN_PROGRESS_CHANGED_CHANNEL
+} from '../../../shared/orca-profiles/orca-profile-channels'
+import type {
+  OrcaCloudSignInProgress,
+  OrcaProfileListResult,
+  SwitchOrcaProfileResult,
+  TransferOrcaProfileProjectResult
 } from '../../../shared/orca-profiles/orca-profiles'
 import { prepareAndInvokeAppRestart } from '../../renderer/restart/renderer-restart-wiring'
 import { awaitBeforeUnloadCheckpoint } from '../../renderer/renderer-runtime'
@@ -61,11 +63,6 @@ export const orcaProfilesApi = {
   refreshAuth: () => ipcRenderer.invoke('orcaProfiles:refreshAuth'),
   signOutCurrent: () => ipcRenderer.invoke('orcaProfiles:signOutCurrent'),
   selectOrg: (args) => ipcRenderer.invoke('orcaProfiles:selectOrg', args),
-  orgMembersList: (args) => ipcRenderer.invoke('orcaProfiles:orgMembersList', args),
-  orgMemberInvite: (args) => ipcRenderer.invoke('orcaProfiles:orgMemberInvite', args),
-  orgInviteRevoke: (args) => ipcRenderer.invoke('orcaProfiles:orgInviteRevoke', args),
-  orgMemberChangeRole: (args) => ipcRenderer.invoke('orcaProfiles:orgMemberChangeRole', args),
-  orgMemberRemove: (args) => ipcRenderer.invoke('orcaProfiles:orgMemberRemove', args),
   openCloudConsole: (args) => ipcRenderer.invoke('orcaProfiles:openCloudConsole', args),
   accountDeletionPreview: () => ipcRenderer.invoke('orcaProfiles:accountDeletionPreview'),
   accountDeletionStart: (args) => ipcRenderer.invoke('orcaProfiles:accountDeletionStart', args)

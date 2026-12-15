@@ -23,7 +23,7 @@ import { useThemedStyles } from '../../theme/themed-styles'
 import { styles as stylesSheet } from './mobile-bot-item-activity-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { pressedStyle } from '../../theme/mobile-theme'
-import { useReducedMotionEnabled } from '../../platform/accessibility/use-reduced-motion'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'
 import { MobileBotTextButton } from '../MobileBotTextButton'
 import {
@@ -82,7 +82,7 @@ export function MobileBotItemActivity({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const time = useMobileMessageTime()
-  const still = useReducedMotionEnabled() === true
+  const still = useReduceMotion()
   const cards = useRef(new Map<string, HostInstance>())
   const [flash, setFlash] = useState<{ id: string; at: number } | null>(null)
   // Latch fold once initial activity (and any paged-back waiting ask) loads; open once that ask stops waiting.

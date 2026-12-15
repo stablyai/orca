@@ -58,7 +58,12 @@ export function mergeWorktreeMetaForWrite(
     Boolean(existing?.instanceId) &&
     Boolean(nextInstanceId) &&
     existing!.instanceId !== nextInstanceId
-  for (const key of ['botOwner', 'automationProvenance', 'cliProvenance'] as const) {
+  for (const key of [
+    'botOwner',
+    'automationProvenance',
+    'cliProvenance',
+    'orchestrationProvenance'
+  ] as const) {
     if (
       (rotatingInstance && metaUpdates[key] === undefined) ||
       (Object.hasOwn(metaUpdates, key) && metaUpdates[key] === undefined)

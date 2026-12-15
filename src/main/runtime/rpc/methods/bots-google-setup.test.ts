@@ -265,6 +265,44 @@ describe('bots.googleSetup.start from Orca with newApp', () => {
   })
 })
 
+describe('a path the owner has not picked yet', () => {
+  it("refuses the bot's Do it for me and puts the path card back at the bottom", async () => {
+    await start.handler({ botId: BOT.id, from: 'add-connector' }, context)
+    await expect(
+      write.handler(
+        { botToken: 't', change: { action: 'answer', card: 'path', values: ['do-it-for-me'] } },
+        context
+      )
+    ).rejects.toThrow(
+      "pick it on the Google setup card in the Home Chat where the setup's cards are"
+    )
+    expect(runs.get(BOT.id)).toMatchObject({ mode: 'unchosen', answers: {} })
+    expect(state.rewritten).toEqual(['path'])
+  })
+
+  it("refuses the bot's typed import and puts the path card back at the bottom", async () => {
+    await start.handler({ botId: BOT.id, from: 'add-connector' }, context)
+    await expect(
+      write.handler(
+        { botToken: 't', change: { action: 'answer', card: 'path', values: ['import'] } },
+        context
+      )
+    ).rejects.toThrow('Only your owner imports a setup file or stops the setup.')
+    expect(state.rewritten).toEqual(['path'])
+  })
+
+  it("posts no card for the bot's own mistake", async () => {
+    await start.handler({ botId: BOT.id, from: 'add-connector' }, context)
+    await expect(
+      write.handler(
+        { botToken: 't', change: { action: 'answer', card: 'path', values: ['typo'] } },
+        context
+      )
+    ).rejects.toThrow('Choose do-it-for-me, guide-here or guide-browser.')
+    expect(state.rewritten).toEqual([])
+  })
+})
+
 describe('Stop setup', () => {
   const waitingOnPublish = (): void => {
     runs.apply(BOT.id, 'owner', { action: 'start' })

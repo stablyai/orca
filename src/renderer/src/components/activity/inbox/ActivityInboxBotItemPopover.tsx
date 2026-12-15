@@ -5,6 +5,8 @@ import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } f
 import { ExternalLink, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
+import { overlayFocusContains } from '@/lib/overlay-interaction/overlay-focus-ownership'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
@@ -17,6 +19,7 @@ import {
 } from '@/components/bots/items/bot-item-comment-typing'
 import { registerDictationInputOwner } from '@/components/dictation/dictation-insertion-target'
 import { BotItemAnswerSentContext } from '@/components/bots/items/bot-item-answer-sent'
+import { BotItemLinkOpenedContext } from '@/components/bots/items/bot-item-link-opened'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import {
@@ -30,8 +33,32 @@ import {
 const KEEP_OPEN_OUTSIDE_SELECTOR =
   '[data-sonner-toaster], [data-activity-inbox-item-row], [data-activity-inbox-item-row-controls]'
 
+const NESTED_HOVER_CARD_SELECTOR = '[data-slot="hover-card-content"][data-inside-popover]'
+
+function eventTargetElement(target: EventTarget | null): Element | null {
+  return target instanceof Element ? target : target instanceof Node ? target.parentElement : null
+}
+
 function shouldIgnoreOutsideInteraction(target: EventTarget | null): boolean {
-  return target instanceof Element && target.closest(KEEP_OPEN_OUTSIDE_SELECTOR) !== null
+  const element = eventTargetElement(target)
+  return element !== null && element.closest(KEEP_OPEN_OUTSIDE_SELECTOR) !== null
+}
+
+function isEmbeddedPageElement(target: EventTarget | null): target is HTMLElement {
+  return (
+    target instanceof HTMLElement && (target.tagName === 'WEBVIEW' || target.tagName === 'IFRAME')
+  )
+}
+
+function isOwnedPopoverTarget(content: HTMLElement, target: EventTarget | null): boolean {
+  if (target instanceof Node && content.contains(target)) {
+    return true
+  }
+  const element = eventTargetElement(target)
+  return (
+    element !== null &&
+    (overlayFocusContains(content, element) || element.closest(NESTED_HOVER_CARD_SELECTOR) !== null)
+  )
 }
 
 export function ActivityInboxBotItemPopover({
@@ -96,6 +123,7 @@ export function ActivityInboxBotItemPopoverFrame({
 }): React.JSX.Element {
   const contentId = useId()
   const anchorRef = useRef<HTMLDivElement | null>(null)
+  const contentRef = useRef<HTMLDivElement | null>(null)
   const paneRef = useRef<HTMLDivElement | null>(null)
   const commentRef = useRef<BotItemCommentBoxHandle | null>(null)
   // Radix fires onCloseAutoFocus in a setTimeout after unmount, so record inside-dismissal intent before closing.
@@ -113,10 +141,62 @@ export function ActivityInboxBotItemPopoverFrame({
     [headerHeight]
   )
 
-  const closeFromInside = (): void => {
+  const closeFromInside = useLatestHandler((): void => {
     dismissedFromInsideRef.current = true
     onOpenChange(false)
-  }
+  })
+
+  const closeFromOutside = useLatestHandler((): void => {
+    dismissedFromInsideRef.current = false
+    onOpenChange(false)
+  })
+
+  // Radix defers outside-press dismissal to click and skips it when propagation stops or focus enters a guest <webview>/<iframe>.
+  useEffect(() => {
+    if (!open) {
+      return
+    }
+    const isBlockedByHigherModal = (content: HTMLElement): boolean =>
+      content.style.pointerEvents === 'none'
+    const onPointerDown = (event: PointerEvent): void => {
+      const content = contentRef.current
+      if (
+        !content ||
+        isBlockedByHigherModal(content) ||
+        isOwnedPopoverTarget(content, event.target) ||
+        shouldIgnoreOutsideInteraction(event.target)
+      ) {
+        return
+      }
+      closeFromOutside()
+    }
+    const dismissForEmbeddedPage = (target: EventTarget | null): void => {
+      const content = contentRef.current
+      if (
+        !content ||
+        isBlockedByHigherModal(content) ||
+        !isEmbeddedPageElement(target) ||
+        isOwnedPopoverTarget(content, target)
+      ) {
+        return
+      }
+      closeFromOutside()
+    }
+    const onFocusIn = (event: FocusEvent): void => {
+      dismissForEmbeddedPage(event.target)
+    }
+    const onWindowBlur = (): void => {
+      dismissForEmbeddedPage(document.activeElement)
+    }
+    window.addEventListener('pointerdown', onPointerDown, true)
+    document.addEventListener('focusin', onFocusIn, true)
+    window.addEventListener('blur', onWindowBlur)
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown, true)
+      document.removeEventListener('focusin', onFocusIn, true)
+      window.removeEventListener('blur', onWindowBlur)
+    }
+  }, [open, closeFromOutside])
 
   const openInBot = (): void => {
     dismissedFromInsideRef.current = false
@@ -127,6 +207,7 @@ export function ActivityInboxBotItemPopoverFrame({
     <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverAnchor asChild>{renderAnchor(contentId, anchorRef)}</PopoverAnchor>
       <PopoverContent
+        ref={contentRef}
         id={contentId}
         aria-label={itemTitle}
         tone="panel"
@@ -264,8 +345,12 @@ function ActivityInboxBotItemPopoverPane({
         </Button>
       </div>
       <fieldset disabled={offline} className="flex min-h-0 min-w-0 flex-1 flex-col">
-        {/* An answer sent closes the popover and hands focus back to its row, as the X does. */}
-        <BotItemAnswerSentContext value={onClose}>{children(commentRef)}</BotItemAnswerSentContext>
+        {/* Sending an answer or opening a link closes the popover and returns focus to its row when idle. */}
+        <BotItemAnswerSentContext value={onClose}>
+          <BotItemLinkOpenedContext value={onClose}>
+            {children(commentRef)}
+          </BotItemLinkOpenedContext>
+        </BotItemAnswerSentContext>
       </fieldset>
     </div>
   )

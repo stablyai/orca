@@ -20,16 +20,17 @@ type DaemonServerLifecycleOptions = {
   onIdleShutdown: () => void
   onRpcShutdown: () => void
   onShutdownRequested: () => void
+  onParkWithoutExit?: () => void
 }
 
 export class DaemonServerLifecycle {
   private static readonly SHUTDOWN_REPLY_FLUSH_TIMEOUT_MS = 1_000
   private server: Server | null = null
-  private startupFailure: Error | null = null
   private state: 'running' | 'idle-shutdown-pending' | 'shutting-down' = 'running'
   private initialAdoptionTimer: unknown = null
   private initialAdoptionDeadlineMs: number | null = null
   private retirementRequested = false
+  private rebindInFlight = false
   private shutdownPromise: Promise<void> | null = null
   private ordinaryShutdownServerClose: Promise<void> | null = null
   private readonly pendingShutdownReplies = new Map<string, PendingShutdownReply>()
@@ -41,84 +42,83 @@ export class DaemonServerLifecycle {
   }
 
   async start(handleConnection: (socket: Socket) => void): Promise<void> {
-    return new Promise((resolve, reject) => {
-      this.server = createServer(handleConnection)
-      let startupSettled = false
-      const onServerError = (error: Error): void => {
-        if (startupSettled) {
-          this.options.log.log('server-error', { message: error.message })
-          console.warn(`[daemon] Socket server error: ${error.message}`)
-          return
-        }
-        startupSettled = true
-        this.startupFailure = error
-        reject(error)
-      }
-      this.server.on('error', onServerError)
-      const bindPath = this.options.endpoint.bindPath()
-      this.server.listen(bindPath, () => {
-        this.options.endpoint.secureBindPath(bindPath)
-        const abandonStartup = (error: unknown): void => {
-          startupSettled = true
-          const server = this.server
-          this.server = null
-          reject(error)
-          server?.close()
-          this.options.endpoint.abandonBindPath(bindPath)
-        }
-        void this.options.endpoint.publish(bindPath).then(() => {
-          if (this.startupFailure) {
-            this.options.endpoint.retireUnstarted()
-            this.cancelInitialAdoptionTimer()
-            abandonStartup(this.startupFailure)
-            return
-          }
-          if (this.options.protocolVersion >= CLEAN_DISCONNECT_PROTOCOL_VERSION) {
-            this.armInitialAdoptionTimeout()
-          }
-          this.options.endpoint.startOwnershipWatch()
-          startupSettled = true
-          resolve()
-        }, abandonStartup)
-      })
-    })
+    this.server = await this.listenAndPublish(handleConnection)
+    if (this.options.protocolVersion >= CLEAN_DISCONNECT_PROTOCOL_VERSION) {
+      this.armInitialAdoptionTimeout()
+    }
+    this.options.endpoint.startOwnershipWatch()
   }
 
   async rebind(
     params: { socketPath: string; tokenPath: string; pidPath?: string },
     handleConnection: (socket: Socket) => void
   ): Promise<void> {
-    const cleanupOldArtifacts = this.options.endpoint.rebindTarget(params)
+    if (this.options.endpoint.isPublishedAt(params)) {
+      return
+    }
+    if (this.rebindInFlight) {
+      throw new Error('Daemon endpoint rebind already in progress')
+    }
+    this.rebindInFlight = true
+    const { cleanupOldArtifacts, restorePrevious } = this.options.endpoint.rebindTarget(params)
     const previousServer = this.server
-    await new Promise<void>((resolve, reject) => {
-      const nextServer = createServer(handleConnection)
+    try {
+      this.server = await this.listenAndPublish(handleConnection)
+      this.options.endpoint.startOwnershipWatch()
+      cleanupOldArtifacts()
+      previousServer?.close()
+    } catch (error) {
+      restorePrevious()
+      throw error
+    } finally {
+      this.rebindInFlight = false
+    }
+  }
+
+  private listenAndPublish(handleConnection: (socket: Socket) => void): Promise<Server> {
+    return new Promise((resolve, reject) => {
+      const server = createServer(handleConnection)
       let settled = false
-      nextServer.on('error', (error: Error) => {
+      let failedError: unknown = null
+      let publishing = false
+      const settle = (err?: unknown): void => {
         if (!settled) {
           settled = true
-          reject(error)
-        } else {
+          if (err) {
+            reject(err)
+          } else {
+            resolve(server)
+          }
+        }
+      }
+      server.on('error', (error: Error) => {
+        if (settled) {
           this.options.log.log('server-error', { message: error.message })
+          console.warn(`[daemon] Socket server error: ${error.message}`)
+          return
+        }
+        failedError ??= error
+        // If publish() is in flight, wait for it to observe isCancelled and exit before rejecting/restoring.
+        if (!publishing) {
+          settle(error)
         }
       })
       const bindPath = this.options.endpoint.bindPath()
-      nextServer.listen(bindPath, () => {
+      const failBind = (err: unknown): void => {
+        server.close()
+        this.options.endpoint.abandonBindPath(bindPath)
+        settle(err)
+      }
+      server.listen(bindPath, () => {
+        if (failedError !== null) {
+          failBind(failedError)
+          return
+        }
         this.options.endpoint.secureBindPath(bindPath)
-        void this.options.endpoint.publish(bindPath).then(
-          () => {
-            this.server = nextServer
-            this.options.endpoint.startOwnershipWatch()
-            cleanupOldArtifacts()
-            previousServer?.close()
-            settled = true
-            resolve()
-          },
-          (error) => {
-            settled = true
-            nextServer.close()
-            this.options.endpoint.abandonBindPath(bindPath)
-            reject(error)
-          }
+        publishing = true
+        this.options.endpoint.publish(bindPath, { isCancelled: () => failedError !== null }).then(
+          () => (failedError !== null ? failBind(failedError) : settle()),
+          (error: unknown) => failBind(failedError ?? error)
         )
       })
     })
@@ -196,20 +196,29 @@ export class DaemonServerLifecycle {
     return this.ordinaryShutdownServerClose
   }
 
+  unlinkOwnedArtifacts(): void {
+    this.options.endpoint.unlinkOwnedArtifacts()
+  }
+
   deferRpcShutdownUntilReply(
     clientId: string,
     requestId: string,
     socket: Socket,
     serverClose: Promise<void>
   ): void {
-    this.deferShutdownUntilReply(clientId, requestId, socket, () =>
-      this.finishRpcShutdown(serverClose)
-    )
+    const finish = () => this.finishRpcShutdown(serverClose)
+    this.deferShutdownUntilReply(clientId, requestId, socket, finish)
   }
   finishRpcShutdownWithoutReply(serverClose: Promise<void>): void {
     this.shutdownPromise ??= this.finishRpcShutdown(serverClose)
   }
-
+  parkAfterFailedJobRelease(serverClose: Promise<void>): void {
+    this.shutdownPromise = new Promise<void>(() => {})
+    this.options.onParkWithoutExit?.()
+    void serverClose.finally(() => this.options.endpoint.unlinkOwnedArtifacts())
+    const hold = (): void => void setTimeout(hold, 2_147_483_647)
+    hold()
+  }
   retireAfterIdleReply(clientId: string, requestId: string, socket: Socket): void {
     this.options.onShutdownRequested()
     this.state = 'shutting-down'
@@ -223,7 +232,7 @@ export class DaemonServerLifecycle {
   }
 
   startPendingShutdownReply(clientId: string, requestId: string): void {
-    this.pendingShutdownReplies.get(this.shutdownReplyKey(clientId, requestId))?.start()
+    this.pendingShutdownReplies.get(`${clientId}\u0000${requestId}`)?.start()
   }
 
   private armInitialAdoptionTimeout(): void {
@@ -269,9 +278,7 @@ export class DaemonServerLifecycle {
   }
 
   private async finishIdleShutdown(serverClose: Promise<void>): Promise<void> {
-    this.options.endpoint.unlinkOwnedArtifacts()
-    await this.disposeResources()
-    await serverClose
+    await this.finishOrdinaryShutdown(serverClose)
     this.options.onIdleShutdown()
   }
 
@@ -295,7 +302,7 @@ export class DaemonServerLifecycle {
     socket: Socket,
     finish: () => Promise<void>
   ): void {
-    const key = this.shutdownReplyKey(clientId, requestId)
+    const key = `${clientId}\u0000${requestId}`
     let started = false
     let timer: ReturnType<typeof setTimeout>
     const start = (): void => {
@@ -314,9 +321,5 @@ export class DaemonServerLifecycle {
     socket.once('close', start)
     socket.once('error', start)
     this.pendingShutdownReplies.set(key, { start })
-  }
-
-  private shutdownReplyKey(clientId: string, requestId: string): string {
-    return `${clientId}\u0000${requestId}`
   }
 }

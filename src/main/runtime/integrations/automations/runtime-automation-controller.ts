@@ -5,7 +5,10 @@ import type {
   Automation,
   AutomationUpdateInput
 } from '../../../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../../../shared/automations/history/automation-run'
+import type {
+  AutomationRun,
+  AutomationRunStarter
+} from '../../../../shared/automations/history/automation-run'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { AutomationRunEvent } from '../../../../shared/automation-event-triggers'
@@ -70,39 +73,36 @@ export class RuntimeAutomationController {
     return wrap ? wrap(run) : run()
   }
 
+  private unavailable(): never {
+    throw new Error('runtime_unavailable')
+  }
+
   list(): Automation[] {
-    if (!this.store?.listAutomations) {
-      throw new Error('runtime_unavailable')
-    }
-    return this.store.listAutomations()
+    return this.store?.listAutomations ? this.store.listAutomations() : this.unavailable()
   }
 
   listRuns(automationId?: string) {
-    if (!this.store?.listAutomationRuns) {
-      throw new Error('runtime_unavailable')
-    }
-    return this.store.listAutomationRuns(automationId)
+    return this.store?.listAutomationRuns
+      ? this.store.listAutomationRuns(automationId)
+      : this.unavailable()
   }
 
   listRunsByAutomation(automationIds: readonly string[]) {
-    if (!this.store?.listAutomationRunsByAutomation) {
-      throw new Error('runtime_unavailable')
-    }
-    return this.store.listAutomationRunsByAutomation(automationIds)
+    return this.store?.listAutomationRunsByAutomation
+      ? this.store.listAutomationRunsByAutomation(automationIds)
+      : this.unavailable()
   }
 
   listRunsPage(automationId?: string, limit?: number, cursor?: string) {
-    if (this.store?.listAutomationRunsPage) {
-      return this.store.listAutomationRunsPage(automationId, limit, cursor)
-    }
-    return paginateAutomationRuns(this.listRuns(automationId), limit, cursor)
+    return this.store?.listAutomationRunsPage
+      ? this.store.listAutomationRunsPage(automationId, limit, cursor)
+      : paginateAutomationRuns(this.listRuns(automationId), limit, cursor)
   }
 
   listForScope(params: AutomationListParams = {}): AutomationListResult {
-    if (!this.store?.listAutomationsForScope) {
-      throw new Error('runtime_unavailable')
-    }
-    return this.store.listAutomationsForScope(params)
+    return this.store?.listAutomationsForScope
+      ? this.store.listAutomationsForScope(params)
+      : this.unavailable()
   }
 
   ownerPrecondition(id: string): AutomationOwnerPrecondition | null {
@@ -241,12 +241,12 @@ export class RuntimeAutomationController {
       if (patch.reuseSession === true && target.workspaceMode !== 'existing') {
         throw new Error('Session reuse requires an existing workspace target.')
       }
-      patch.projectId = target.projectId
-      patch.workspaceMode = target.workspaceMode
-      patch.workspaceId = target.workspaceId
-      if (target.workspaceMode !== 'existing') {
-        patch.reuseSession = false
-      }
+      Object.assign(patch, {
+        projectId: target.projectId,
+        workspaceMode: target.workspaceMode,
+        workspaceId: target.workspaceId,
+        ...(target.workspaceMode !== 'existing' ? { reuseSession: false } : {})
+      })
     }
     if (
       !targetChanged &&
@@ -284,37 +284,39 @@ export class RuntimeAutomationController {
     return BatchUpdate.updateRuntimeAutomations(this.store, entries)
   }
 
+  private requireService(): AutomationService {
+    return this.service ?? this.unavailable()
+  }
+
   async delete(
     id: string,
     expectedOwner?: AutomationOwnerPrecondition
   ): Promise<{ removed: boolean; id: string }> {
-    if (!this.store?.deleteAutomation) {
-      throw new Error('runtime_unavailable')
-    }
+    const deleteAutomation = this.store?.deleteAutomation ?? this.unavailable()
     this.show(id)
-    this.store.deleteAutomation(id, expectedOwner ? { expectedOwner } : undefined)
-    await this.store.flushPendingOrThrowAsync?.({ drainToStableGeneration: false })
+    deleteAutomation.call(this.store, id, expectedOwner ? { expectedOwner } : undefined)
+    await this.store?.flushPendingOrThrowAsync?.({ drainToStableGeneration: false })
     return { removed: true, id }
   }
 
-  async runNow(id: string, expectedOwner?: AutomationOwnerPrecondition): Promise<AutomationRun> {
-    if (!this.service) {
-      throw new Error('runtime_unavailable')
-    }
+  async runNow(
+    id: string,
+    expectedOwner?: AutomationOwnerPrecondition,
+    startedBy?: AutomationRunStarter
+  ): Promise<AutomationRun> {
+    const service = this.requireService()
     const { runAutomationNowFenced } =
       await import('../../../automations/dispatch/refused-manual-run')
     return await runAutomationNowFenced({
       automationId: id,
-      service: this.service,
+      service,
+      startedBy,
       fence: () => this.assertOwner(id, expectedOwner, 'execute')
     })
   }
 
   async runForEvent(id: string, event: AutomationRunEvent, gate?: EventRunOptions) {
-    if (!this.service) {
-      throw new Error('runtime_unavailable')
-    }
-    return await this.service.runForEvent(id, event, gate)
+    return await this.requireService().runForEvent(id, event, gate)
   }
 
   assertOwner(

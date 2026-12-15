@@ -1,7 +1,7 @@
 import type { WebSocket } from 'ws'
 import {
-  DESKTOP_PROTOCOL_VERSION,
-  MIN_COMPATIBLE_MOBILE_VERSION
+  RUNTIME_PROTOCOL_VERSION,
+  MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION
 } from '../../src/shared/remote-runtime/protocol/protocol-version'
 import {
   applyTerminalQuickCommandMutation,
@@ -168,8 +168,8 @@ export function handleRequest(
       respond(
         success(request.id, {
           runtimeId: 'mock-runtime',
-          protocolVersion: DESKTOP_PROTOCOL_VERSION,
-          minCompatibleMobileVersion: MIN_COMPATIBLE_MOBILE_VERSION,
+          protocolVersion: RUNTIME_PROTOCOL_VERSION,
+          minCompatibleMobileVersion: MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION,
           capabilities: ['accounts.codex-reset-credit.v1', 'mobile.tasks.v1'],
           graphStatus: 'ready',
           windowCount: 1,

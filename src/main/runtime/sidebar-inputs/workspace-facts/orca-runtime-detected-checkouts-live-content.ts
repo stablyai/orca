@@ -25,10 +25,18 @@ export abstract class OrcaRuntimeWithDetectedCheckoutsAndLiveContent extends Orc
   }
 
   private readWorkspaceLiveContent(worktreeId: string): WorkspaceLiveContent {
-    const hasAttachedPty = [...this.leaves.values()].some(
-      (leaf) =>
-        leaf.connected && leaf.ptyId !== null && worktreeIdsEqual(leaf.worktreeId, worktreeId)
-    )
+    let hasAttachedPty = false
+    for (const group of this.leavesByPtyId.values()) {
+      for (const leaf of group) {
+        if (leaf.connected && worktreeIdsEqual(leaf.worktreeId, worktreeId)) {
+          hasAttachedPty = true
+          break
+        }
+      }
+      if (hasAttachedPty) {
+        break
+      }
+    }
     return {
       liveTerminalCount: this.getLivePtyIdsForWorktree(worktreeId, 'host').size,
       hasAttachedPty

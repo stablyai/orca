@@ -13,6 +13,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { AGENT_CHILD_WORK_LAST_MESSAGE_MAX_LENGTH } from '../../../shared/agent-status/child-work/agent-status-child-work'
 import type { NativeChatSubagentState } from '../../../shared/native-chat/native-chat-types'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import type {
   AcpChildSessionReport,
   AcpDialect,
@@ -129,7 +130,10 @@ export class AcpChildSessions {
       this.replies.delete(child.agentId)
     }
     const latest = this.replies.get(child.agentId)
-    const reply = child.state === 'completed' && latest?.final ? latest.text : undefined
+    const reply =
+      child.state === 'completed' && latest?.final
+        ? sliceAtCodeUnitLimit(latest.text, AGENT_CHILD_WORK_LAST_MESSAGE_MAX_LENGTH)
+        : undefined
     // Plain frames for a known child carry no lifecycle, so they publish no evidence.
     const events =
       child.updateOnly || (known && child.state === undefined && child.tokens === undefined)
@@ -258,10 +262,10 @@ export class AcpChildSessions {
   private recordReply(agentId: string, item: string, text: string): void {
     const reply = this.replies.get(agentId)
     const prior = reply?.item === item ? reply.text : ''
-    // The record keeps a bounded preview, so only its prefix is worth holding.
+    // One unit past the cap lets the read see a pair split at the cap and drop it whole.
     this.replies.set(agentId, {
       item,
-      text: prior + text.slice(0, AGENT_CHILD_WORK_LAST_MESSAGE_MAX_LENGTH - prior.length),
+      text: prior + text.slice(0, AGENT_CHILD_WORK_LAST_MESSAGE_MAX_LENGTH + 1 - prior.length),
       final: true
     })
   }

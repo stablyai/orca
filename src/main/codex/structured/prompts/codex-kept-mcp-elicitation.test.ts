@@ -161,6 +161,7 @@ function createFakeCodexServer(options: {
               turn: { id: TURN, status: 'completed' }
             })
           })
+          return true
         },
         respondWithError: () => {},
         close: async () => {
@@ -745,7 +746,7 @@ describe('Codex kept-relay MCP elicitation identity and legacy healing', () => {
       closed: false,
       request: async () => ({}),
       notify: () => {},
-      respond: () => {},
+      respond: () => true,
       respondWithError: () => {},
       close: async () => true,
       relay: codexConnectionRelay(

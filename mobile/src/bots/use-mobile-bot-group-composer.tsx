@@ -74,5 +74,6 @@ export function useMobileBotGroupComposer(
   const audience = group ? formatBotGroupAudience(draftAudience, group, bots, t) : ''
   /** Opens the photo library; undefined hides the composer's +. */
   const attachPhotos = uploadTo ? () => void photos.attach() : undefined
-  return { recipientId, roomMentions, faces, audience, photos, attachPhotos }
+  const imageSource = useMemo(() => ({ client, worktreeId: '' }), [client])
+  return { recipientId, roomMentions, faces, audience, photos, attachPhotos, imageSource }
 }

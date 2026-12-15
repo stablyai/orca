@@ -51,6 +51,11 @@ class ClaudeKeptAgentControlMethods implements ClaudeControlQuery {
     return this.initialization
   }
 
+  /** A raw control request, as the SDK's query sends one it has no method for (`mcp_call`). */
+  request(request: ControlRequest): Promise<ControlAnswer> {
+    return this.sendControl(request)
+  }
+
   async supportedModels(): ReturnType<Query['supportedModels']> {
     return (await this.initialization).models
   }
@@ -73,8 +78,12 @@ class ClaudeKeptAgentControlMethods implements ClaudeControlQuery {
     }
   }
 
-  async setPermissionMode(mode: Parameters<Query['setPermissionMode']>[0]): Promise<void> {
-    await this.sendControl({ subtype: 'set_permission_mode', mode })
+  async setPermissionMode(
+    mode: Parameters<Query['setPermissionMode']>[0]
+  ): ReturnType<Query['setPermissionMode']> {
+    const answer = await this.sendControl({ subtype: 'set_permission_mode', mode })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the CLI's own answer, returned as the SDK returns it.
+    return answer.response as Awaited<ReturnType<Query['setPermissionMode']>>
   }
 
   async setModel(model?: string): Promise<void> {
@@ -119,6 +128,17 @@ class ClaudeKeptAgentControlMethods implements ClaudeControlQuery {
 
   async toggleMcpServer(serverName: string, enabled: boolean): Promise<void> {
     await this.sendControl({ subtype: 'mcp_toggle', serverName, enabled })
+  }
+
+  async readMcpResource(serverName: string, uri: string): ReturnType<Query['readMcpResource']> {
+    const contents = responseField(
+      await this.sendControl({ subtype: 'mcp_read_resource', serverName, uri }),
+      'contents'
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the CLI's own reply, returned as the SDK returns it.
+    return { contents: Array.isArray(contents) ? contents : [] } as Awaited<
+      ReturnType<Query['readMcpResource']>
+    >
   }
 
   async mcpAuthenticate(serverName: string, redirectUri?: string): Promise<unknown> {

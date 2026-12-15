@@ -83,6 +83,18 @@ it.each([
   expect(call).not.toHaveBeenCalled()
 })
 
+it.each([
+  { name: 'to', args: ['--to', ''] },
+  { name: 'cc', args: ['--cc', 'a@x.com', '--cc', ''] }
+])('rejects an empty draft --$name in $args before calling Google', async ({ name, args }) => {
+  const { done, call } = run('draft', ['--draft', 'gmail:draft:r-1', ...args])
+  await expect(done).rejects.toMatchObject({
+    code: 'invalid_argument',
+    message: `--${name} "" doesn't list anything.`
+  })
+  expect(call).not.toHaveBeenCalled()
+})
+
 it.each(['draft', 'reply-to', 'forward'])(
   'rejects an empty --%s before calling Google',
   async (name) => {

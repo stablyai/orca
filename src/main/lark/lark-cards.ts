@@ -5,7 +5,7 @@ export const LARK_CARD_MAX_BYTES = 24 * 1024
 
 export type LarkCard2 = {
   schema: '2.0'
-  config: { wide_screen_mode: true; update_multi: true }
+  config: { wide_screen_mode: true; update_multi: true; summary?: { content: string } }
   header?: {
     title: { tag: 'plain_text'; content: string }
     template?: 'blue' | 'wathet' | 'turquoise' | 'green' | 'yellow' | 'orange' | 'red' | 'grey'
@@ -23,10 +23,18 @@ export type LarkAnswerDelivery =
   | { mode: 'card'; card: LarkCard2 }
   | { mode: 'file_upload'; summaryCard: LarkCard2; fileName: string; fileBytes: Buffer }
 
-function makeCard(elements: Record<string, unknown>[], header?: LarkCard2['header']): LarkCard2 {
+function makeCard(
+  elements: Record<string, unknown>[],
+  header?: LarkCard2['header'],
+  summary?: string
+): LarkCard2 {
   return {
     schema: '2.0',
-    config: { wide_screen_mode: true, update_multi: true },
+    config: {
+      wide_screen_mode: true,
+      update_multi: true,
+      ...(summary ? { summary: { content: summary } } : {})
+    },
     ...(header ? { header } : {}),
     body: { elements }
   }
@@ -35,6 +43,11 @@ function makeCard(elements: Record<string, unknown>[], header?: LarkCard2['heade
 function footerElement(text: string): Record<string, unknown> {
   const escaped = text.replace(/[<>&]/g, (c) => (c === '<' ? '&lt;' : c === '>' ? '&gt;' : '&amp;'))
   return { tag: 'markdown', content: `<font color="grey">${escaped}</font>` }
+}
+
+/** Compact Card JSON 2.0 grey subtext note (Lark has no unboxed context line). */
+export function buildNoteCard(text: string): LarkCard2 {
+  return makeCard([footerElement(text)], undefined, text)
 }
 
 export function buildStatusCard(input: {
@@ -62,6 +75,32 @@ export function buildStatusCard(input: {
   return makeCard(elements)
 }
 
+const LARK_CARD_TITLE_MAX_BYTES = 256
+const LARK_CARD_FOOTER_MAX_BYTES = 256
+const LARK_CARD_OPTION_MAX_BYTES = 128
+
+function fitCardBodyToLimit(
+  text: string,
+  make: (bodyText: string) => LarkCard2,
+  emptyFallback: string = ''
+): LarkCard2 {
+  let card = make(text)
+  if (serializedCardByteLength(card) <= LARK_CARD_MAX_BYTES) {
+    return card
+  }
+  let budget = Math.max(256, LARK_CARD_MAX_BYTES - 2048)
+  card = make(truncateUtf8(text, budget))
+  while (serializedCardByteLength(card) > LARK_CARD_MAX_BYTES && budget > 128) {
+    budget = Math.floor(budget * 0.75)
+    card = make(truncateUtf8(text, budget))
+  }
+  return serializedCardByteLength(card) <= LARK_CARD_MAX_BYTES ? card : make(emptyFallback)
+}
+
+function escapeLegendText(text: string): string {
+  return text.replace(/[<>&]/g, (c) => (c === '<' ? '&lt;' : c === '>' ? '&gt;' : '&amp;'))
+}
+
 export function buildPromptCard(input: {
   promptId: string
   kind: 'approval' | 'question'
@@ -70,29 +109,58 @@ export function buildPromptCard(input: {
   options: readonly LarkCardButtonOption[]
   footerText?: string
 }): LarkCard2 {
-  const elements: Record<string, unknown>[] = input.body.trim()
-    ? [{ tag: 'markdown', content: input.body }]
-    : []
-  for (const option of input.options) {
-    elements.push({
-      tag: 'button',
-      type: option.style ?? 'default',
-      text: { tag: 'plain_text', content: option.label },
-      behaviors: [
-        {
-          type: 'callback',
-          value: { action: 'answer', promptId: input.promptId, optionId: option.id }
-        }
+  const title = truncateUtf8(input.title, LARK_CARD_TITLE_MAX_BYTES)
+  const footerText = input.footerText
+    ? truncateUtf8(input.footerText, LARK_CARD_FOOTER_MAX_BYTES)
+    : undefined
+  const rawClippedLabels = input.options.map((option) =>
+    truncateUtf8(option.label, LARK_CARD_OPTION_MAX_BYTES)
+  )
+  const hasClippedCollision =
+    new Set(rawClippedLabels).size < rawClippedLabels.length &&
+    rawClippedLabels.some((label, index) => label !== input.options[index]!.label)
+  const buttonLabels = hasClippedCollision
+    ? input.options.map((option, index) =>
+        truncateUtf8(`${index + 1}. ${option.label}`, LARK_CARD_OPTION_MAX_BYTES)
+      )
+    : rawClippedLabels
+  const fullBody = hasClippedCollision
+    ? [
+        input.body.trim(),
+        input.options
+          .map((option, index) => `${index + 1}. ${escapeLegendText(option.label)}`)
+          .join('\n')
       ]
+        .filter(Boolean)
+        .join('\n\n')
+    : input.body
+
+  const make = (bodyText: string): LarkCard2 => {
+    const elements: Record<string, unknown>[] = bodyText.trim()
+      ? [{ tag: 'markdown', content: bodyText }]
+      : []
+    input.options.forEach((option, index) => {
+      elements.push({
+        tag: 'button',
+        type: option.style ?? 'default',
+        text: { tag: 'plain_text', content: buttonLabels[index]! },
+        behaviors: [
+          {
+            type: 'callback',
+            value: { action: 'answer', promptId: input.promptId, optionId: option.id }
+          }
+        ]
+      })
+    })
+    if (footerText) {
+      elements.push(footerElement(footerText))
+    }
+    return makeCard(elements, {
+      title: { tag: 'plain_text', content: title },
+      template: input.kind === 'approval' ? 'orange' : 'blue'
     })
   }
-  if (input.footerText) {
-    elements.push(footerElement(input.footerText))
-  }
-  return makeCard(elements, {
-    title: { tag: 'plain_text', content: input.title },
-    template: input.kind === 'approval' ? 'orange' : 'blue'
-  })
+  return fitCardBodyToLimit(fullBody, make)
 }
 
 export function buildResolvedPromptCard(input: {
@@ -100,14 +168,22 @@ export function buildResolvedPromptCard(input: {
   resolutionText: string
   footerText?: string
 }): LarkCard2 {
-  const elements: Record<string, unknown>[] = [
-    { tag: 'markdown', content: input.resolutionText },
-    ...(input.footerText ? [footerElement(input.footerText)] : [])
-  ]
-  return makeCard(elements, {
-    title: { tag: 'plain_text', content: input.title },
-    template: 'grey'
-  })
+  const title = truncateUtf8(input.title, LARK_CARD_TITLE_MAX_BYTES)
+  const footerText = input.footerText
+    ? truncateUtf8(input.footerText, LARK_CARD_FOOTER_MAX_BYTES)
+    : undefined
+  const make = (resolutionText: string): LarkCard2 =>
+    makeCard(
+      [
+        { tag: 'markdown', content: resolutionText },
+        ...(footerText ? [footerElement(footerText)] : [])
+      ],
+      {
+        title: { tag: 'plain_text', content: title },
+        template: 'grey'
+      }
+    )
+  return fitCardBodyToLimit(input.resolutionText, make, 'Answered.')
 }
 
 export function buildAnswerCard(input: { markdown: string; footerText?: string }): LarkCard2 {

@@ -45,14 +45,14 @@ const PROBLEM_VERDICTS: ReadonlySet<ConnectionVerdict['kind']> = new Set([
 ])
 
 function worktreeSummaries(info: HostWorktreeInfo | undefined, t: Translate) {
-  const visual = homeHostWorktreeSummary(info)
+  const visual = homeHostWorktreeSummary(info, t)
   const accessibility =
     info && info.activeCount > 0 && (!info.catalogUnavailable || info.staleCounts)
       ? t(
           'components.hostCard.worktreeAccessibilitySummary',
           '{{summary}}, {{activeCount}} active',
           {
-            summary: homeHostWorktreeSummary({ ...info, activeCount: 0 }),
+            summary: homeHostWorktreeSummary({ ...info, activeCount: 0 }, t),
             activeCount: info.activeCount
           }
         )
