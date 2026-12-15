@@ -1,4 +1,11 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useSyncExternalStore
+} from 'react'
 import { defaultRangeExtractor, elementScroll, type Range } from '@tanstack/react-virtual'
 import { useWindowedVirtualizer } from '@/lib/list-interaction/use-windowed-command-virtualizer'
 import type { ProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
@@ -16,6 +23,7 @@ import type { BotGroupSession } from './BotGroupSessionReader'
 import type { BotGroupTranscriptRows } from './bot-group-transcript-rows'
 import { BotGroupPeerRequestLine } from './BotGroupPeerRequestLine'
 import { BotGroupTurn } from './BotGroupTurn'
+import { botGroupRowsToMount } from './bot-group-preload'
 import { BotGroupRemoteAsk } from './BotGroupRemoteAsk'
 
 const BOT_GROUP_WINDOW_OVERSCAN = 6
@@ -35,6 +43,7 @@ export function BotGroupMessageList({
   tabId,
   isVisible,
   findActive,
+  quotedMessageId,
   scrollRef,
   programmaticScrollMarks,
   readerAtEnd,
@@ -58,6 +67,7 @@ export function BotGroupMessageList({
   tabId: string
   isVisible: boolean
   findActive: boolean
+  quotedMessageId: string | undefined
   scrollRef: React.RefObject<HTMLDivElement | null>
   programmaticScrollMarks: ProgrammaticScrollMarks
   readerAtEnd: () => boolean
@@ -104,7 +114,11 @@ export function BotGroupMessageList({
     'bot-group-reading-anchor'
   )
   const restoredAnchorKeyRef = useRef<string | null>(null)
-  const { virtualizer, virtualItems, totalSize } = useWindowedVirtualizer(
+  const {
+    virtualizer,
+    virtualItems: candidates,
+    totalSize
+  } = useWindowedVirtualizer(
     {
       count: messages.length,
       getScrollElement: () => scrollRef.current,
@@ -243,6 +257,18 @@ export function BotGroupMessageList({
     totalSize
   ])
 
+  // A reply can jump to its source only while that turn is mounted.
+  const missingTurn = useSyncExternalStore(roomRows.subscribe, () =>
+    Boolean(
+      quotedMessageId &&
+      !ownerRows.has(quotedMessageId) &&
+      !roomRows.messageReplyBot(quotedMessageId)
+    )
+  )
+  const virtualItems =
+    findActive || missingTurn
+      ? candidates
+      : botGroupRowsToMount(virtualizer, candidates, messages, quotedMessageId)
   const measureRow = useNativeChatRowMeasure(virtualizer, isVisible)
 
   return (

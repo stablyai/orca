@@ -31,6 +31,7 @@ export function useBotGroupComposerRoom(
 ): {
   room: NativeChatComposerRoom | undefined
   mentionNames: string[]
+  quotedMessageId: string | undefined
   recipientId: string | null
   localBots: readonly Bot[]
 } {
@@ -39,7 +40,8 @@ export function useBotGroupComposerRoom(
     (listener: () => void) => subscribeToNativeChatComposerDraft(draftScope, listener),
     [draftScope]
   )
-  const replyBotId = useNativeChatReplyTarget(draftScope)?.groupBotId
+  const reply = useNativeChatReplyTarget(draftScope)
+  const replyBotId = reply?.groupBotId
   const localBots = useMemo(
     () =>
       bots.filter(
@@ -104,7 +106,7 @@ export function useBotGroupComposerRoom(
       },
     [changeGroup, group, localBots, memberBots, sentDraft, t]
   )
-  return { room, mentionNames, recipientId, localBots }
+  return { room, mentionNames, recipientId, localBots, quotedMessageId: reply?.messageId }
 }
 
 const NO_NOTICES: readonly NativeChatComposerNotice[] = []

@@ -102,7 +102,7 @@ export function BotGroupChat({
   )
   const readers = useBotGroupReaders(group, bots, messages)
   const roomScope = `${BOT_GROUP_DRAFT_SCOPE_PREFIX}${roomId}`
-  const { room, mentionNames, recipientId, localBots } = useBotGroupComposerRoom(
+  const { room, mentionNames, recipientId, localBots, quotedMessageId } = useBotGroupComposerRoom(
     roomScope,
     group,
     bots,
@@ -298,6 +298,7 @@ export function BotGroupChat({
                       threadId={threadId}
                       tabId={tabId}
                       isVisible={isVisible}
+                      quotedMessageId={quotedMessageId}
                       findActive={
                         surface.find.isOpen && nativeChatFindQuery(surface.find.query).length > 0
                       }
