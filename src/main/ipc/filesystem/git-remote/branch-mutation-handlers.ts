@@ -4,7 +4,6 @@ import type { GitPushTarget } from '../../../../shared/worktree/types'
 import { gitFastForward, gitPull, gitPush } from '../../../git/remotes/remote'
 import { gitPullRebaseFromBase } from '../../../git/remotes/remote-rebase'
 import type {
-  GitUpstreamStatus,
   GitPullResult,
   RebaseFromBaseResult
 } from '../../../../shared/git/status/git-status-types'
@@ -80,7 +79,7 @@ export function registerGitRemoteBranchMutationHandlers(
         worktreeId?: string
         connectionId?: string
         pushTarget?: GitPushTarget
-        afterFetch?: Pick<GitUpstreamStatus, 'headOid' | 'upstreamOid'>
+        afterFetch?: boolean
       }
     ): Promise<GitPullResult> => {
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))

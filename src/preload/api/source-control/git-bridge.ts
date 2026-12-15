@@ -140,7 +140,7 @@ export const gitApi = {
     worktreeId?: string
     connectionId?: string
     pushTarget?: GitPushTarget
-    afterFetch?: Pick<GitUpstreamStatus, 'headOid' | 'upstreamOid'>
+    afterFetch?: boolean
   }): Promise<GitPullResult> => ipcRenderer.invoke('git:pull', args),
   fastForward: (args: {
     worktreePath: string

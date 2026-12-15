@@ -14,7 +14,6 @@ import type {
   ContinueRebaseRequest,
   ContinueRebaseResult,
   RebaseFromBaseResult,
-  GitUpstreamStatus,
   GitPullResult
 } from '../../../shared/git/status/git-status-types'
 import type { GitPushTarget } from '../../../shared/worktree/types'
@@ -63,7 +62,7 @@ export type GitOperationApi = {
     worktreePath: string
     connectionId?: string
     pushTarget?: GitPushTarget
-    afterFetch?: Pick<GitUpstreamStatus, 'headOid' | 'upstreamOid'>
+    afterFetch?: boolean
   }) => Promise<GitPullResult>
   fastForward: (args: {
     worktreePath: string

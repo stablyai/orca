@@ -132,7 +132,7 @@ export type IGitProvider = {
   pullBranch(
     worktreePath: string,
     pushTarget?: GitPushTarget,
-    afterFetch?: Pick<GitUpstreamStatus, 'headOid' | 'upstreamOid'>
+    afterFetch?: boolean
   ): Promise<GitPullResult>
   fastForwardBranch(worktreePath: string, pushTarget?: GitPushTarget): Promise<GitPullResult>
   rebaseFromBase(worktreePath: string, baseRef: string): Promise<RebaseFromBaseResult>

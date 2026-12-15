@@ -142,7 +142,7 @@ export async function syncRuntimeGitForkDefaultBranch(
 export async function pullRuntimeGit(
   context: RuntimeGitContext,
   pushTarget?: GitPushTarget,
-  afterFetch?: Pick<GitUpstreamStatus, 'headOid' | 'upstreamOid'>
+  afterFetch?: boolean
 ): Promise<GitPullResult> {
   const target = context.target
   if (target.kind === 'local' || !context.worktreeId) {

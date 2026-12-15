@@ -201,7 +201,7 @@ export class RuntimeGitSyncCommands {
   async pullRuntimeGit(
     worktreeSelector: string,
     pushTarget?: GitPushTarget,
-    afterFetch?: Pick<GitUpstreamStatus, 'headOid' | 'upstreamOid'>
+    afterFetch?: boolean
   ): Promise<{ ok: true } & GitPullResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
     const sync = await this.prepareRemoteSync(target, pushTarget)

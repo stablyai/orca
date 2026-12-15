@@ -33,6 +33,7 @@ import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import { fetchForkRemoteWithStaleRefspecRepair } from '../refs/fork-remotes/fork-remote-stale-branch-refspec'
 import {
   runWithGitReadCacheInvalidation,
+  gitDiffReadDedupe,
   invalidateGitStatusReads,
   statusReadLeaseOwner
 } from '../source-control/git-read-cache-invalidation'
@@ -42,7 +43,11 @@ import {
 } from '../source-control/mutations/git-conflict-operation'
 import { clearEffectiveUpstreamStatusCachesForWorktree } from '../source-control/upstream/effective-upstream-status-cache'
 import { probeDivergedUpstream } from '../source-control/upstream/diverged-upstream-probe'
-import { invalidateGitUpstreamStatusReads } from '../source-control/upstream/upstream'
+import {
+  invalidateGitUpstreamStatusReads,
+  recordSyncFetch,
+  takeSyncFetch
+} from '../source-control/upstream/upstream'
 import { nativeAndWslGitUpstreamStatusReadOwner } from '../source-control/upstream/git-upstream-status-read-owner'
 import { runWithGitWorktreeOperationLock } from '../../../shared/git/worktrees/git-worktree-operation-lock'
 import { trackGitOperationWriters } from '../command-runner/git-writer-lifetime'
@@ -94,13 +99,11 @@ export async function gitPush(
   }
 }
 
-async function isPullRebaseConfigured(
-  runGit: GitCommandRunner,
-  branch: string | null
-): Promise<boolean> {
+async function isPullRebaseConfigured(runGit: GitCommandRunner): Promise<boolean> {
   try {
     const keys = '^(pull|branch\\..*)\\.rebase$'
     const { stdout } = await runGit(['config', '--null', '--get-regexp', keys])
+    const branch = stdout.includes('branch.') ? await getGitCurrentBranchName(runGit) : null
     let global: boolean | undefined
     let override: boolean | undefined
     for (const record of stdout.split('\0')) {
@@ -177,7 +180,7 @@ async function gitPullWithArgs(
   pullArgs: string[],
   pushTarget?: GitPushTarget,
   options: GitRuntimeOptions = {},
-  afterFetch?: Pick<GitUpstreamStatus, 'headOid' | 'upstreamOid'>
+  afterFetch?: boolean
 ): Promise<GitPullResult> {
   // Pulling under any paused operation (including git am, which Git allows) would move HEAD mid-operation.
   const operation = await readOperationInProgress(worktreePath, options)
@@ -187,19 +190,19 @@ async function gitPullWithArgs(
   try {
     const runGit: GitCommandRunner = (args) =>
       gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options))
-    const checkRebase = !pullArgsSpecifyReconciliation(pullArgs)
-    const branch =
-      checkRebase || !pushTarget ? getGitCurrentBranchName(runGit) : Promise.resolve(null)
     const target = pushTarget
       ? await validateGitPushTarget(worktreePath, pushTarget, options)
       : undefined
-    let upstream = target ? null : await resolveEffectiveGitUpstream(runGit, branch)
+    let upstream = target ? null : await resolveEffectiveGitUpstream(runGit)
+    const fetched = afterFetch
+      ? await takeSyncFetch(worktreePath, target, options, runGit)
+      : undefined
     let effectivePullArgs = pullArgs
     const trackingRef = () => (target ? getPublishTargetRemoteRef(target) : upstream?.upstreamName)
     if (
-      checkRebase &&
-      !(await matchesCheckedTips(runGit, trackingRef(), afterFetch)) &&
-      (await isPullRebaseConfigured(runGit, await branch))
+      !pullArgsSpecifyReconciliation(pullArgs) &&
+      !(await matchesCheckedTips(runGit, trackingRef(), fetched?.checked)) &&
+      (await isPullRebaseConfigured(runGit))
     ) {
       const probe = (name: string) => probeDivergedUpstream(worktreePath, name, options)
       const initial = target
@@ -208,17 +211,15 @@ async function gitPullWithArgs(
           ? await getGitUpstreamStatusForUpstreamName(runGit, upstream.upstreamName, probe)
           : undefined
       let collision = initial?.hasPatchIdCollision
-      const currentBranch = await branch
+      const currentBranch = !initial && !fetched ? await getGitCurrentBranchName(runGit) : null
       const missingTarget = target && !initial?.hasUpstream
       const missingUpstream =
-        !afterFetch &&
-        !initial &&
         currentBranch &&
         (await hasConfiguredBranchPushTarget(createGitConfigSnapshotRunner(runGit), currentBranch))
-      if (!collision && (missingTarget || missingUpstream || (!afterFetch && initial?.ahead))) {
+      if (!collision && (missingTarget || missingUpstream || (!fetched && initial?.ahead))) {
         await runGitFetch(worktreePath, target, options, { prune: false })
         if (!target) {
-          upstream = await resolveEffectiveGitUpstream(runGit, branch)
+          upstream = await resolveEffectiveGitUpstream(runGit)
         }
         const ref = trackingRef()
         if (ref && !(await matchesCheckedTips(runGit, ref, initial))) {
@@ -247,6 +248,7 @@ async function gitPullWithArgs(
   } catch (error) {
     throw new Error(normalizeGitErrorMessage(error, 'pull'))
   } finally {
+    gitDiffReadDedupe.clear()
     invalidateGitStatusReads([worktreePath])
     nativeAndWslGitUpstreamStatusReadOwner.invalidate()
     // Pull fetches and can create origin/<branch> for a branch with no upstream; drop cached upstream answers for this repo.
@@ -258,7 +260,7 @@ export async function gitPull(
   worktreePath: string,
   pushTarget?: GitPushTarget,
   options: GitRuntimeOptions = {},
-  afterFetch?: Pick<GitUpstreamStatus, 'headOid' | 'upstreamOid'>
+  afterFetch?: boolean
 ): Promise<GitPullResult> {
   // Respect the configured pull strategy and surface conflicts through the existing resolution flow.
   postponeRepoRefMaintenance()
@@ -313,6 +315,7 @@ export async function gitFetch(
       () => runGitFetch(worktreePath, pushTarget, lifetime.options, { prune: true }),
       lifetime.waitForWriters
     )
+    recordSyncFetch(worktreePath, pushTarget, options)
   } catch (error) {
     throw new Error(normalizeGitErrorMessage(error, 'fetch'))
   }

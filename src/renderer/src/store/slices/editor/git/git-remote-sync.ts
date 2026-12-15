@@ -51,12 +51,7 @@ export function createGitRemoteSync(
           )
         }
         autostashConflict =
-          (
-            await pullRuntimeGit(context, pushTarget, {
-              headOid: upstreamStatusBeforePull.headOid,
-              upstreamOid: upstreamStatusBeforePull.upstreamOid
-            })
-          ).autostashConflict === true
+          (await pullRuntimeGit(context, pushTarget, true)).autostashConflict === true
         // Skip a no-op push after a pure fast-forward; only ahead count is read here.
         const upstreamStatus = await getRuntimeGitUpstreamStatus(context, pushTarget, {
           divergedProbeMode: 'fast'

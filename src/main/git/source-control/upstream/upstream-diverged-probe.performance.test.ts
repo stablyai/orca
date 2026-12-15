@@ -80,10 +80,36 @@ describe('diverged upstream probe memo', () => {
     const spawned = recordGit()
     await gitFetch(work)
     const checked = await getUpstreamStatus(work)
-    await gitPull(work, undefined, {}, checked)
+    await gitPull(work, undefined, {}, true)
     expect(spawned.filter((args) => args[0] === 'fetch')).toHaveLength(1)
     expect(walks(spawned)).toBe(1)
     expect(git(work, ['rev-parse', 'HEAD^'])).toBe(checked.upstreamOid)
+  })
+
+  it('does not trust a fast poll as a collision check after fetching', async () => {
+    git(work, ['config', 'pull.rebase', 'true'])
+    git(work, ['reset', '--hard', 'main'])
+    await commitFile('feature.txt', 'fea ture')
+    const spawned = recordGit()
+    await gitFetch(work)
+    await getUpstreamStatus(work, undefined, { divergedProbeMode: 'fast' })
+    await expect(gitPull(work, undefined, {}, true)).rejects.toThrow()
+    expect(walks(spawned)).toBe(1)
+    expect(git(work, ['rev-parse', 'MERGE_HEAD'])).toBe(git(work, ['rev-parse', 'origin/feature']))
+  })
+
+  it('refreshes a stale explicit target excluded by the fetch refspec', async () => {
+    git(work, ['config', 'pull.rebase', 'true'])
+    git(work, ['push', '-q', 'origin', 'main'])
+    git(work, ['config', 'remote.origin.fetch', '+refs/heads/main:refs/remotes/origin/main'])
+    git(work, ['update-ref', 'refs/remotes/origin/feature', 'main'])
+    git(work, ['reset', '--hard', 'main'])
+    await commitFile('feature.txt', 'fea ture')
+    const target = { remoteName: 'origin', branchName: 'feature' }
+    await gitFetch(work, target)
+    await getUpstreamStatus(work, target)
+    await expect(gitPull(work, target, {}, true)).rejects.toThrow()
+    expect(git(work, ['rev-parse', 'MERGE_HEAD'])).toBe(git(work, ['rev-parse', 'origin/feature']))
   })
 
   it('walks patch ids once per pair of tips and again when either tip moves', async () => {
