@@ -314,9 +314,12 @@ orca bot list --json
 orca bot set --bot <name> --model <provider/model-id> --effort high --json
 orca bot chats --bot <name> --json
 orca bot chats open <chat-id> --bot <name> --json
+orca bot remove --bot <name> --yes --json
 ```
 
 `orca bot set` changes an existing bot's model, reasoning effort, or both. Omit a flag to keep its current value; pass `--model`, `--effort`, or both. On hosts that sync bot settings to open chats, chats using the bot's defaults pick up the change on their next turn.
+
+`orca bot remove` (alias `orca bot delete`) permanently deletes a bot, its home folder and memory, and its group and automation assignments. It asks for confirmation in a terminal unless you pass `--yes`; `--json` and non-interactive runs require `--yes`. Worktrees assigned to the bot are kept.
 
 ## Chats
 

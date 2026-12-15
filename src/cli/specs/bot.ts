@@ -6,6 +6,7 @@ import {
 import type { CommandSpec } from '../discovery/command-spec'
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import { SLACK_MARKDOWN, SLACK_MENTION, TEXT_FILE } from './slack'
+import { BOT_REMOVE_COMMAND_SPEC } from './bot-remove'
 
 const BOT_NOTES = ['A bot lives on the computer that runs the command, in ~/.orca/bots/<name>.']
 
@@ -53,20 +54,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       "It also lists paired servers' bots (`--on <server>`) and, on a paired server, its connected paired computers with the bots each lets this Orca ask (`--on-client <computer>`)."
     ]
   },
-  {
-    path: ['bot', 'remove'],
-    aliases: [['bot', 'delete']],
-    destructive: true,
-    summary: 'Stop and remove a bot and its home folder, memory, and assignments',
-    usage: 'orca bot remove --bot <name|id> [--yes] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'yes'],
-    notes: [
-      'This permanently removes the bot home, including its SOUL.md and memory, stops its home workspace, and removes its automation and group assignments.',
-      'Asks for confirmation in a terminal; pass --yes to skip the prompt. JSON and non-interactive runs require --yes.',
-      'The runtime refuses removal when the bot home has unsaved drafts. Worktrees assigned to the bot are retained.'
-    ],
-    examples: ['orca bot remove --bot ranger', 'orca bot delete --bot 2f9e... --yes --json']
-  },
+  BOT_REMOVE_COMMAND_SPEC,
   {
     path: ['bot', 'set'],
     summary: 'Set the model or reasoning effort an existing bot uses',

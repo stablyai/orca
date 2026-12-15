@@ -26,7 +26,7 @@ export const BOT_REMOVE_HANDLERS: Record<string, CommandHandler> = {
     if (!bot) {
       throw new RuntimeClientError(
         'not_found',
-        `No bot named ${JSON.stringify(selector)} or with that id exists on this computer.`
+        `No bot named ${JSON.stringify(selector)} or with that id exists on this host.`
       )
     }
 
