@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import { getAiVaultResumeWorkspaceExecutionHostId } from '@/lib/agent-session/resume/history/ai-vault-resume-target'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
+import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseRoutableExecutionHostId,
@@ -16,6 +17,9 @@ const MOVABLE_AGENTS = ['claude', 'codex'] as const
 export type NativeChatMoveOffer = {
   hostId: ExecutionHostId
   agent: (typeof MOVABLE_AGENTS)[number]
+  /** The pairing that offered the move. The move is pinned to it, so a host re-paired to
+   *  another machine while the dialog is open refuses it. */
+  pairingRevision?: number
 }
 
 /** What the tab menu's Move to Project needs, or null while the chat can't move from its tab:
@@ -37,7 +41,11 @@ export function useNativeChatMoveOffer(
       LOCAL_EXECUTION_HOST_ID
   )
   // Keyed by host, so a tab that changes host never shows the old host's answer.
-  const [proof, setProof] = useState<{ hostId: ExecutionHostId; canMove: boolean } | null>(null)
+  const [proof, setProof] = useState<{
+    hostId: ExecutionHostId
+    canMove: boolean
+    pairingRevision?: number
+  } | null>(null)
   const runtimeHost = parseRoutableExecutionHostId(hostId)
   const environmentId = runtimeHost?.kind === 'runtime' ? runtimeHost.environmentId : null
   useEffect(() => {
@@ -46,11 +54,13 @@ export function useNativeChatMoveOffer(
       return
     }
     let current = true
+    // Read before the ask, so the offer names the pairing that answered it.
+    const pairingRevision = getRuntimeEnvironmentRevision(environmentId)
     void runtimeEnvironmentSupportsCapability(
       environmentId,
       AGENT_SESSION_MOVE_OPEN_RUNTIME_CAPABILITY
     )
-      .then((canMove) => current && setProof({ hostId, canMove }))
+      .then((canMove) => current && setProof({ hostId, canMove, pairingRevision }))
       .catch(() => {})
     return () => {
       current = false
@@ -58,5 +68,9 @@ export function useNativeChatMoveOffer(
   }, [hostId, environmentId, menuOpen])
   const hostCanMove =
     hostId === LOCAL_EXECUTION_HOST_ID || (proof?.hostId === hostId && proof.canMove)
-  return agent && hostCanMove ? { hostId, agent } : null
+  if (!agent || !hostCanMove) {
+    return null
+  }
+  const pairingRevision = proof?.hostId === hostId ? proof.pairingRevision : undefined
+  return pairingRevision !== undefined ? { hostId, agent, pairingRevision } : { hostId, agent }
 }

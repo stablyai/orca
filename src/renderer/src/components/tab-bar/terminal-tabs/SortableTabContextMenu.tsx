@@ -201,7 +201,13 @@ export function SortableTabContextMenu({
       {moveOffer && nativeChat ? (
         <AiVaultSessionMoveDialog
           closeOpen
-          session={{ agent: moveOffer.agent, executionHostId: moveOffer.hostId }}
+          session={{
+            agent: moveOffer.agent,
+            executionHostId: moveOffer.hostId,
+            ...(moveOffer.pairingRevision !== undefined
+              ? { hostPairingRevision: moveOffer.pairingRevision }
+              : {})
+          }}
           sessionId={nativeChat.sessionId}
           currentWorkspaceId={tab.worktreeId}
           open={moveOpen}
