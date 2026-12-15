@@ -37,6 +37,7 @@ import {
   type WithAnnotatedHostScope
 } from '../hosts/omitted-host-scope-selectors'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { followUpServerFlag } from '../hosts/remote-server-selection'
 import {
   isSupportedWindowsShellOverride,
   listSupportedWindowsShellOverrides
@@ -253,9 +254,10 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
         status.result.runtime.capabilities?.includes(TERMINAL_SPLIT_RETRY_RUNTIME_CAPABILITY) !==
         true
       ) {
+        const serverFlag = followUpServerFlag(flags)
         throw new RuntimeClientError(
           'incompatible_runtime',
-          'This Orca host does not support --retry-split and would split again. Nothing was split; check `orca terminal list --json` for the pane instead.'
+          `This Orca host does not support --retry-split and would split again. Nothing was split; check \`orca terminal list --json${serverFlag ? ` ${serverFlag}` : ''}\` for the pane instead.`
         )
       }
     }
