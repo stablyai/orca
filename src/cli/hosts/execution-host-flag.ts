@@ -20,6 +20,7 @@ import {
 import { normalizeTypedName, stripWrappingQuotes } from '../../shared/text/typed-name-normalization'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { isPairedRelayedWslSelector } from './relayed-wsl-refusal'
 import { isLocalEnvironmentSelector } from './local-environment-selector'
 
 export type HostFlagRoutingSelection = {
@@ -295,6 +296,9 @@ export async function resolveEnvironmentSelectorForStore(
   listSshTargetsForSuggestion: () => Promise<SshTargetSummary[]>
 ): Promise<string> {
   const environments = await readEnvironmentSummaries()
+  if (isPairedRelayedWslSelector(selector, environments)) {
+    return selector
+  }
   const found = findEnvironmentByName(environments, selector)
   if (found) {
     return found.id === selector || found.name === selector ? selector : found.id

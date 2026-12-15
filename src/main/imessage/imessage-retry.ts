@@ -26,3 +26,18 @@ export function retryRead<T>(read: () => T): T {
     }
   }
 }
+
+export function readProblem(error: unknown) {
+  if (error instanceof Error) {
+    if ('code' in error && ['EPERM', 'EACCES'].includes(String(error.code))) {
+      return 'permission'
+    }
+    if (error.message === 'IMESSAGE_DATABASE_CHANGED') {
+      return 'database'
+    }
+    if (['IMESSAGE_CHAT_CHANGED', 'IMESSAGE_PARTICIPANTS_CHANGED'].includes(error.message)) {
+      return 'chat'
+    }
+  }
+  return undefined
+}

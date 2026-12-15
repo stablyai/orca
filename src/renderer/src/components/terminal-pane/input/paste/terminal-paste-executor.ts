@@ -12,6 +12,8 @@ import {
 } from './terminal-paste-limits'
 import { runTerminalPasteOperationWithTimeout } from './terminal-paste-operation-timeout'
 import { runTerminalPtyInputTransaction } from './terminal-pty-input-transaction'
+import { getRemoteRuntimePtyOwner } from '@/runtime/hosted-terminals/identity/remote-runtime-pty-owner'
+import { isOwnershipReleaseHeld } from '@/runtime/window-ownership/pty-ownership-release-hold'
 import type {
   TerminalPasteExecutionReason,
   TerminalPasteExecutionResult,
@@ -22,6 +24,7 @@ import type {
 type ExecuteTerminalPastePlanArgs = {
   pasteText: (text: string, options?: TerminalPasteTextOptions) => void | Promise<void>
   writePty?: (data: string, signal?: AbortSignal) => boolean | Promise<boolean>
+  writePtyBatch?: (chunks: readonly string[], signal?: AbortSignal) => boolean | Promise<boolean>
   isTargetCurrent?: () => boolean
   canContinue?: () => boolean
   yieldToEventLoop?: () => Promise<void>
@@ -43,6 +46,7 @@ async function executeTerminalPastePlanNow(
   {
     pasteText,
     writePty,
+    writePtyBatch,
     isTargetCurrent,
     canContinue,
     yieldToEventLoop = yieldToEventLoopTask,
@@ -111,12 +115,38 @@ async function executeTerminalPastePlanNow(
   }
 
   const writeChunks = async (): Promise<ChunkedPasteOutcome> => {
-    for (const chunk of iterateTerminalPastePlanChunks(plan)) {
+    const chunks = iterateTerminalPastePlanChunks(plan)
+    for (const chunk of chunks) {
       if (isTargetCurrent && !isTargetCurrent()) {
         return { status: 'cancelled', reason: 'stale-target' }
       }
       if (canContinue && !canContinue()) {
         return { status: 'cancelled', reason: 'target-disconnected' }
+      }
+      if (
+        plan.target.ptyId &&
+        !getRemoteRuntimePtyOwner(plan.target.ptyId) &&
+        isOwnershipReleaseHeld(plan.target.ptyId)
+      ) {
+        if (!writePtyBatch) {
+          // Without an atomic batch handoff, refuse before emitting a partial bracketed paste frame.
+          return { status: 'cancelled', reason: 'target-disconnected' }
+        }
+        const remaining = [chunk, ...chunks]
+        const batchResult = await runTerminalPasteOperationWithTimeout(
+          (signal) => writePtyBatch(remaining, signal),
+          operationTimeoutMs
+        )
+        // Remaining chunks already include any closing bracket; skip duplicate closer in finally.
+        bracketedPasteOpen = false
+        if (batchResult.timedOut) {
+          return { status: 'cancelled', reason: 'operation-timeout' }
+        }
+        if (!batchResult.value) {
+          return { status: 'cancelled', reason: 'target-disconnected' }
+        }
+        chunksWritten += remaining.length
+        return { status: 'pasted' }
       }
       const writeResult = await runTerminalPasteOperationWithTimeout(
         (signal) => writePty(chunk, signal),

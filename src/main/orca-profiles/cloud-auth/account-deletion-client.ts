@@ -1,3 +1,4 @@
+import { mainSessionFetch } from '../../network/main-session-fetch'
 import type {
   AccountDeletionBlockerReason,
   AccountDeletionPreview,
@@ -129,7 +130,7 @@ async function readAccountDeletionError(
 export async function fetchOrcaAccountDeletionPreview(
   config: Pick<OrcaCloudAuthConfig, 'apiBaseUrl'>,
   session: Pick<OrcaCloudSession, 'accessToken'>,
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = mainSessionFetch
 ): Promise<AccountDeletionPreview> {
   const response = await fetchImpl(accountDeletionUrl(config), {
     method: 'GET',
@@ -151,7 +152,7 @@ export async function startOrcaAccountDeletion(
   config: Pick<OrcaCloudAuthConfig, 'apiBaseUrl'>,
   session: Pick<OrcaCloudSession, 'accessToken' | 'refreshToken'>,
   email: string,
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = mainSessionFetch
 ): Promise<AccountDeletionStartResponse> {
   const response = await fetchImpl(accountDeletionUrl(config), {
     method: 'POST',

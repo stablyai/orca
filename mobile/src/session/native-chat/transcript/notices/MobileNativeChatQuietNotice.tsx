@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react'
 import { Pressable, Text } from 'react-native'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
-import { pressedStyle, type } from '../../../../theme/mobile-theme'
+import { pressedStyle } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import {
+  chatRowType,
   noticeLineHit,
-  scaledType,
   TRANSCRIPT_TEXT_INDENT
 } from '../messages/mobile-native-chat-message-styles'
 import { useMobileNativeChatDisclosure } from '../viewport/mobile-native-chat-disclosure-store'
@@ -28,7 +28,6 @@ export function MobileNativeChatQuietNotice({
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const [whole, setWhole] = useMobileNativeChatDisclosure(disclosureKey, false)
-  const { fontSize } = type.chatMeta
   return (
     <Pressable
       accessibilityRole="button"
@@ -41,7 +40,7 @@ export function MobileNativeChatQuietNotice({
         // Selectable text would take the tap that opens the line.
         selectable={whole && INLINE_TEXT_SELECTION}
         numberOfLines={whole ? undefined : 1}
-        style={[styles.notice, scaledType(fontSize, fontScale, type.chatRow.lineHeight - fontSize)]}
+        style={[styles.notice, chatRowType(fontScale)]}
       >
         {children}
       </Text>

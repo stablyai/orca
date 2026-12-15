@@ -1,3 +1,4 @@
+import { onAgentCliUpdateFinished } from './agent-cli-update-events'
 import type * as FsPromises from 'node:fs/promises'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -182,6 +183,7 @@ it.skipIf(process.platform === 'win32')('revokes queued admission on opt-out', a
     return { ok: false, output: 'deferred' }
   })
   await runner.evaluate()
+  expect((await runner.receipts()).receipts).toEqual([])
   expect(aborted).toBe(true)
   expect(admitted).toBe(false)
   expect(changed).not.toHaveBeenCalled()
@@ -277,6 +279,100 @@ describe.skipIf(process.platform === 'win32')('host auto updates', () => {
   const retry = { ...base, requestId: 'second', retryOfRequestId: 'first' }
   const receipts = () => join(root, 'agent-cli-auto-update-receipts.json')
 
+  it('arms only in Auto, coalesces triggers and publishes scheduled receipts after settlement', async () => {
+    vi.useFakeTimers({ now: 1000 })
+    const { runner, settings, busy, changed } = setup()
+    settings.agentCliUpdateMode = 'off'
+    await runner.activate()
+    expect(vi.getTimerCount()).toBe(0)
+    settings.agentCliUpdateMode = 'remind'
+    runner.schedule()
+    expect(vi.getTimerCount()).toBe(0)
+    settings.agentCliUpdateMode = 'auto'
+    runner.schedule()
+    runner.schedule()
+    expect(vi.getTimerCount()).toBe(1)
+    expect(runner.installing()).toBe(false)
+    busy.mockReturnValue(true)
+    await vi.advanceTimersByTimeAsync(45000)
+    expect(find).not.toHaveBeenCalled()
+    expect((await runner.receipts()).receipts).toEqual([])
+    busy.mockReturnValue(false)
+    const settled = Promise.withResolvers<void>()
+    const stop = onAgentCliUpdateFinished(() => settled.resolve())
+    try {
+      await vi.advanceTimersByTimeAsync(3569000)
+      expect(run).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(62000)
+      await settled.promise
+      await vi.advanceTimersByTimeAsync(0)
+      const snapshot = await runner.receipts()
+      expect(snapshot.receipts).toMatchObject([
+        { outcome: 'failed', retryable: true, previousVersion: '1.0.0', failure: 'verification' }
+      ])
+      expect(snapshot.receipts[0]).not.toHaveProperty('installKey')
+      expect(snapshot.token).toBe(runner.token())
+      const restarted = setup().runner
+      expect(await restarted.receipts()).toEqual(snapshot)
+      restarted.dispose()
+      expect(changed).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'failed' }))
+      expect(run).toHaveBeenCalledOnce()
+      expect(vi.getTimerCount()).toBe(1)
+      mode = 'pending'
+      await vi.advanceTimersByTimeAsync(3640000)
+      expect(run).toHaveBeenCalledOnce()
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      stop()
+      runner.dispose()
+    }
+  })
+
+  it('withdraws receipt-backed queued work without cancelling a spawned installer', async () => {
+    const { runner } = setup()
+    let cancelled = false
+    vi.mocked(runAgentCliUpdate).mockImplementationOnce(async (_agent, _settings, auto) => {
+      runner.cancel()
+      cancelled = !!auto?.signal.aborted
+      return { ok: false, output: 'deferred' }
+    })
+    expect((await runner.autoRun(base)).outcome).toBe('deferred')
+    expect(cancelled).toBe(true)
+    const original = root
+    let aborted, busy, published
+    const stop = onAgentCliUpdateFinished(() => {
+      published = { busy: runner.installing(), token: runner.token() }
+    })
+    vi.mocked(runAgentCliUpdate).mockImplementationOnce(async (_agent, _settings, auto) => {
+      if (!auto || !(await auto.admit(cli, '1.0.0'))) {
+        throw new Error('not admitted')
+      }
+      auto.onStart()
+      root = join(original, 'other-profile')
+      runner.dispose()
+      busy = runner.installing()
+      aborted = auto.signal.aborted
+      return { ok: true }
+    })
+    try {
+      expect((await runner.autoRun({ ...base, requestId: 'spawned' })).outcome).toBe('succeeded')
+      expect(busy).toBe(true)
+      expect(aborted).toBe(false)
+      expect(runner.installing()).toBe(false)
+      expect(published).toEqual({ busy: true, token: runner.token() })
+      expect(await readAgentCliAutoUpdateAttempt(install)).toBeUndefined()
+      await expect(readFile(receipts())).rejects.toMatchObject({ code: 'ENOENT' })
+    } finally {
+      root = original
+      stop()
+    }
+    expect(await readAgentCliAutoUpdateAttempt(install)).toMatchObject({ outcome: 'succeeded' })
+    expect(await readFile(receipts(), 'utf8')).toContain('succeeded')
+    expect(await readFile(join(root, 'agent-cli-auto-update-details.json'), 'utf8')).toContain(
+      'spawned'
+    )
+  })
+
   it.each(['off', 'remind', 'pending'] as const)(
     'enforces host %s for planning, retries and invitations',
     async (decision) => {
@@ -292,10 +388,9 @@ describe.skipIf(process.platform === 'win32')('host auto updates', () => {
     }
   )
 
-  it('applies explicit Auto over both personal Off and the app veto without changing settings', async () => {
+  it('applies explicit Auto over personal Off without changing settings', async () => {
     const { runner, settings } = setup()
     mode = 'auto'
-    policy.mockReturnValue({ teamPolicy: { disableUpdates: true } })
     settings.checkAgentCliUpdates = false
     await runner.evaluate()
     expect(eligible).toHaveBeenCalledWith(
@@ -364,6 +459,144 @@ describe.skipIf(process.platform === 'win32')('host auto updates', () => {
     })
   }
 
+  it('retries initial receipt recovery after a read error without another install', async () => {
+    const first = setup().runner
+    await first.autoRun(base)
+    const snapshot = await first.receipts()
+    first.dispose()
+    const restarted = setup().runner
+    failNextReceiptRead()
+    await expect(restarted.receipts()).rejects.toThrow('receipt read failed')
+    expect(restarted.token()).toBeUndefined()
+    expect(await restarted.receipts()).toEqual(snapshot)
+    expect(run).toHaveBeenCalledOnce()
+  })
+
+  it.each(['ledger', 'receipt'])('retries only the unfinished terminal %s write', async (stage) => {
+    vi.useFakeTimers({ now: 1000 })
+    const { runner, changed } = setup()
+    const finished = vi.fn()
+    const stop = onAgentCliUpdateFinished(finished)
+    const failed = Promise.withResolvers<void>()
+    const write = durable.writeDurableSecureJsonFile
+    let blocked = false
+    const writes = vi
+      .spyOn(durable, 'writeDurableSecureJsonFile')
+      .mockImplementation(async (file, value) => {
+        const target =
+          stage === 'receipt' ? receipts() : join(root, 'agent-cli-auto-update-attempts.json')
+        if (!blocked && file === target && JSON.stringify(value).includes('"failed"')) {
+          blocked = true
+          failed.resolve()
+          throw new Error('EIO')
+        }
+        return write(file, value)
+      })
+    try {
+      const done = runner.evaluate()
+      await failed.promise
+      await vi.advanceTimersByTimeAsync(0)
+      expect(runner.installing()).toBe(true)
+      expect(changed).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'running' }))
+      const { requestId } = (await runner.receipts()).receipts[0]
+      expect((await runner.autoRun({ ...base, requestId })).outcome).toBe('pending')
+      expect(finished).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1000)
+      await done
+      expect(run).toHaveBeenCalledOnce()
+      expect(runner.installing()).toBe(false)
+      expect(finished).toHaveBeenCalledExactlyOnceWith('claude')
+      expect(changed).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'failed' }))
+      expect((await runner.receipts()).receipts[0]).toMatchObject({
+        outcome: 'failed',
+        retryable: true
+      })
+      expect(await readAgentCliAutoUpdateAttempt(install)).toMatchObject({ outcome: 'failed' })
+      expect(JSON.parse(await readFile(receipts(), 'utf8'))).toMatchObject([{ outcome: 'failed' }])
+      expect(writes.mock.calls.filter(([file]) => file.endsWith('attempts.json'))).toHaveLength(
+        stage === 'receipt' ? 2 : 3
+      )
+    } finally {
+      stop()
+      writes.mockRestore()
+      runner.dispose()
+    }
+  })
+
+  it.each(['conflict', 'unavailable'])(
+    'releases the host after terminal storage is %s',
+    async (failure) => {
+      vi.useFakeTimers({ now: 1000 })
+      const { runner, changed } = setup()
+      const finished = vi.fn()
+      const stop = onAgentCliUpdateFinished(finished)
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const record = attempts.recordAgentCliAutoUpdateAttempt
+      const save = attempts.saveReceipt
+      let failures = 0
+      const first = Promise.withResolvers<void>()
+      const ledger = vi
+        .spyOn(attempts, 'recordAgentCliAutoUpdateAttempt')
+        .mockImplementation(async (...args) => {
+          if (failure === 'conflict' && args[1].outcome === 'failed') {
+            failures++
+            first.resolve()
+            return false
+          }
+          return record(...args)
+        })
+      const receipt = vi.spyOn(attempts, 'saveReceipt').mockImplementation(async (...args) => {
+        if (failure === 'unavailable' && args[0].outcome === 'failed') {
+          failures++
+          first.resolve()
+          throw new Error('EIO')
+        }
+        return save(...args)
+      })
+      try {
+        const done = runner.evaluate()
+        await first.promise
+        await vi.advanceTimersByTimeAsync(0)
+        if (failure === 'unavailable') {
+          await vi.advanceTimersByTimeAsync(6999)
+          expect(runner.installing()).toBe(true)
+          await vi.advanceTimersByTimeAsync(1)
+        }
+        await done
+        expect(failures).toBe(failure === 'conflict' ? 1 : 4)
+        expect(vi.getTimerCount()).toBe(0)
+        expect(warn).toHaveBeenCalledOnce()
+        expect(finished).not.toHaveBeenCalled()
+        expect(changed).toHaveBeenLastCalledWith({ agent: 'claude', status: 'idle' })
+        expect(runner.installing()).toBe(false)
+        if (failure === 'unavailable') {
+          await vi.advanceTimersByTimeAsync(60000)
+          receipt.mockImplementation(save).mockClear()
+          ledger.mockClear()
+          const [snapshot] = await Promise.all([runner.receipts(), runner.receipts()])
+          expect(snapshot.receipts[0].outcome).toBe('failed')
+          expect(receipt).toHaveBeenCalledOnce()
+          expect(ledger).not.toHaveBeenCalled()
+          expect(finished).toHaveBeenCalledExactlyOnceWith('claude')
+        }
+        runner.dispose()
+        const restarted = setup().runner
+        expect((await restarted.receipts()).receipts[0].outcome).toBe(
+          failure === 'conflict' ? 'interrupted' : 'failed'
+        )
+        await restarted.evaluate()
+        expect(run).toHaveBeenCalledOnce()
+        restarted.dispose()
+      } finally {
+        ledger.mockRestore()
+        receipt.mockRestore()
+        warn.mockRestore()
+        stop()
+        runner.dispose()
+      }
+    }
+  )
+
   it('preserves history and request bindings across transient lookup and save failures', async () => {
     const { runner } = setup()
     const failed = await runner.autoRun(base)
@@ -403,6 +636,8 @@ describe.skipIf(process.platform === 'win32')('host auto updates', () => {
     failNextReceiptRead()
     find.mockResolvedValueOnce({ ...cli, program: '/other/claude' })
     const first = setup().runner
+    await expect(first.receipts()).rejects.toThrow('receipt read failed')
+    expect((await readAgentCliAutoUpdateAttempt(install))?.outcome).toBe('pending')
     await first.evaluate()
     expect(run).toHaveBeenCalledOnce()
     expect(await first.autoResult(base.requestId)).toMatchObject({ outcome: 'interrupted' })
@@ -419,7 +654,7 @@ describe.skipIf(process.platform === 'win32')('host auto updates', () => {
       await runner.autoRun(base)
       const file = join(root, 'agent-cli-auto-update-attempts.json')
       const key = attempts.installKey(install)
-      expect(write.mock.calls).toMatchObject([
+      expect(write.mock.calls.slice(0, 4)).toMatchObject([
         [receipts(), [{ outcome: 'pending' }]],
         [file, { [key]: { outcome: 'pending' } }],
         [file, { [key]: { outcome: 'failed' } }],
@@ -455,9 +690,20 @@ describe.skipIf(process.platform === 'win32')('host auto updates', () => {
     expect(run).toHaveBeenCalledOnce()
   })
 
-  it('uses host admission and the fresh pin without desktop mode or notifications', async () => {
-    const { runner, settings, changed } = setup()
-    settings.agentCliUpdateMode = 'off'
+  it.each(['off', 'remind'] as const)(
+    'blocks planning, runs and retries for personal %s',
+    async (choice) => {
+      const { runner, settings } = setup()
+      settings.agentCliUpdateMode = choice
+      expect(await runner.autoPlan()).toBeNull()
+      expect(await runner.autoRun(base)).toMatchObject({ outcome: 'deferred' })
+      expect(await runner.autoRun(retry)).toMatchObject({ outcome: 'deferred' })
+      expect(find).not.toHaveBeenCalled()
+    }
+  )
+
+  it('uses host admission and the fresh pin without desktop notifications', async () => {
+    const { runner, changed } = setup()
     expect(await runner.autoPlan()).toEqual({ agent: 'claude', targetVersion })
     expect(
       await runner.autoRun({ ...base, requestId: 'wrong', targetVersion: '9.0.0' })
@@ -492,8 +738,11 @@ describe.skipIf(process.platform === 'win32')('host auto updates', () => {
   it('claims one retry before admission and restores the claim on manual takeover', async () => {
     const { runner } = setup()
     await runner.autoRun(base)
+    const before = await runner.receipts()
+    let pending
     const observations: unknown[] = []
     vi.mocked(runAgentCliUpdate).mockImplementationOnce(async (_agent, _settings, auto) => {
+      pending = await runner.receipts()
       observations.push(
         await runner.autoResult('first'),
         await runner.autoResult('second'),
@@ -504,6 +753,15 @@ describe.skipIf(process.platform === 'win32')('host auto updates', () => {
       return { ok: true, output: 'manual' }
     })
     expect(await runner.autoRun(retry)).toMatchObject({ outcome: 'deferred' })
+    expect(pending).toMatchObject({
+      token: expect.not.stringMatching(before.token),
+      receipts: [{ retryUsed: true, pendingRetry: true, retryable: false }, { outcome: 'pending' }]
+    })
+    expect((await runner.receipts()).receipts[0]).toMatchObject({
+      retryUsed: false,
+      pendingRetry: false,
+      retryable: true
+    })
     expect(observations).toMatchObject([
       { retryUsed: true },
       { outcome: 'pending', attemptedAt: 1001 },

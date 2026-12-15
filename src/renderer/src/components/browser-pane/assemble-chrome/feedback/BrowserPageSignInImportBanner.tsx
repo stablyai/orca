@@ -11,6 +11,7 @@ import { useBrowserAgentDrivesAnyPage } from '../../agent-cursor/browser-agent-a
 import { useBrowserPageCookieImport } from '../profile-routing/use-browser-page-cookie-import'
 import {
   BrowserSignInImportBanner,
+  shortBrowserLabel,
   type BrowserSignInImportBannerPhase
 } from './BrowserSignInImportBanner'
 import {
@@ -139,7 +140,7 @@ function SignInImportOfferBanner({
       t('browser.signInImport.imported', 'Imported {{count}} {{site}} cookies from {{browser}}', {
         count: result.summary.importedCookies,
         site,
-        browser: source.browserLabel,
+        browser: shortBrowserLabel(source.browserLabel),
         defaultValue_one: 'Imported {{count}} {{site}} cookie from {{browser}}'
       }),
       result

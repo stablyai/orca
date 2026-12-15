@@ -2,10 +2,12 @@
 
 import { runProcess, spawnProcess } from '@orca/process-host'
 
-// One waiting on a prompt goes quiet for good; npm installs, silent while downloading, opt out.
+// One waiting on a prompt goes quiet for good; installs silent while downloading opt out.
 export const UPDATER_IDLE_MS = 3 * 60_000
 // A working update on a slow link can take minutes; past this it stops regardless.
 export const UPDATER_MAX_MS = 10 * 60_000
+// One that downloads without printing progress has no idle stop, so a slow link gets longer.
+export const SILENT_DOWNLOAD_UPDATER_MAX_MS = 30 * 60_000
 // A child the updater left behind can hold its output open; its exit is what says it finished.
 const AFTER_EXIT_MS = 5_000
 const OUTPUT_BYTES = 64 * 1024
@@ -20,12 +22,13 @@ export async function runAgentCliUpdater(spec: {
   args: readonly string[]
   cwd: string
   env: Record<string, string>
-  /** False for an installer that stays silent while it downloads; the hard limit still applies. */
   valid: () => boolean
   onStart: () => void
+  /** False for an installer that stays silent while it downloads; the hard limit still applies. */
   idleStop?: boolean
+  timeoutMs?: number
 }): Promise<UpdaterRun> {
-  const { idleStop = true, valid, onStart, ...run } = spec
+  const { idleStop = true, timeoutMs = UPDATER_MAX_MS, valid, onStart, ...run } = spec
   const stop = new AbortController()
   let stoppedBecause: string | null = null
   let idle: ReturnType<typeof setTimeout> | undefined
@@ -49,7 +52,7 @@ export async function runAgentCliUpdater(spec: {
       {
         ...run,
         args: [...run.args],
-        timeoutMs: UPDATER_MAX_MS,
+        timeoutMs,
         maxOutputBytes: OUTPUT_BYTES,
         terminationBarrier: true,
         signal: stop.signal,
@@ -80,7 +83,7 @@ export async function runAgentCliUpdater(spec: {
     return {
       ...result,
       stoppedBecause: result.timedOut
-        ? `Stopped after ${UPDATER_MAX_MS / 60_000} minutes without finishing.`
+        ? `Stopped after ${timeoutMs / 60_000} minutes without finishing.`
         : stoppedBecause
     }
   } finally {

@@ -23,8 +23,10 @@ import { resolveQualifiedIndexedFolderWorkspace } from '@/store/folder-workspace
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import {
+  parseExecutionHostId,
   toRuntimeExecutionHostId,
-  toSshExecutionHostId
+  toSshExecutionHostId,
+  type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { appStoreActions } from '@/store/actions'
 
@@ -139,16 +141,41 @@ export function useMarkdownPreviewSourceFoundation({
       runtimeEnvironmentId: resolvedSourceRuntimeEnvironmentId,
       externalSshTargetId: sourceOpenFile?.externalSshTargetId
     })
+  const sourceGeneration = sourceOpenFile?.operationProvenance?.generation
+  const sourceAuthority = sourceGeneration?.authority
+  const sourceRoute = sourceGeneration?.route
+  const parsedSourceRouteHost =
+    runtimeOwnerId && sourceRoute?.runtimeEnvironmentId?.trim() === runtimeOwnerId
+      ? parseExecutionHostId(sourceRoute.executionHostId)
+      : null
+  const sourceRuntimeExecutionHostId: ExecutionHostId | undefined =
+    runtimeOwnerId &&
+    sourceAuthority?.endpoint.kind === 'environment' &&
+    sourceAuthority.endpoint.environmentId === runtimeOwnerId &&
+    sourceAuthority.at !== 'local'
+      ? sourceAuthority.at
+      : parsedSourceRouteHost?.kind === 'ssh'
+        ? parsedSourceRouteHost.id
+        : parsedSourceRouteHost?.kind === 'runtime' &&
+            parsedSourceRouteHost.environmentId === runtimeOwnerId
+          ? toRuntimeExecutionHostId(runtimeOwnerId)
+          : undefined
   const sourceOwner = useMemo<HttpLinkSourceOwner>(
     () =>
       runtimeOwnerId
-        ? { kind: 'runtime', runtimeEnvironmentId: runtimeOwnerId }
+        ? {
+            kind: 'runtime',
+            runtimeEnvironmentId: runtimeOwnerId,
+            ...(sourceRuntimeExecutionHostId
+              ? { executionHostId: sourceRuntimeExecutionHostId }
+              : {})
+          }
         : sourceConnectionId === undefined
           ? { kind: 'unknown' }
           : sourceConnectionId === null
             ? { kind: 'local' }
             : { kind: 'ssh', connectionId: sourceConnectionId },
-    [runtimeOwnerId, sourceConnectionId]
+    [runtimeOwnerId, sourceConnectionId, sourceRuntimeExecutionHostId]
   )
   const sourceRelativePath = useMemo(() => {
     if (!sourceWorktree) {

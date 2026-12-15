@@ -261,6 +261,10 @@ function applyTranscriptLine(
   if (!parsedRecord || isDamagedConversationRecord(parsedRecord)) {
     return { ok: false, reason: 'malformed' }
   }
+  if (antigravityDecoder.isAntigravitySystemMessageRecord(parsedRecord)) {
+    turnOverlay.recordTranscriptSystemMessage(overlay)
+    return null
+  }
   const decoded = antigravityDecoder.decodeAntigravityTranscriptRecord(parsedRecord)
   if (!decoded || (decoded.message.role !== 'user' && decoded.message.role !== 'assistant')) {
     return null

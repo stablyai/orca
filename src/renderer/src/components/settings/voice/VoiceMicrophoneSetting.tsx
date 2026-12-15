@@ -204,8 +204,8 @@ export function VoiceMicrophoneSetting({
 
   return (
     <div data-settings-row="" className="space-y-2 py-3">
-      <div className="flex items-center justify-between gap-4">
-        <div className="min-w-0 flex-1 space-y-1">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0 grow basis-44 space-y-1">
           <Label>{t('components.settings.voice.input.title', 'Input')}</Label>
           <p
             className={cn(
@@ -254,54 +254,57 @@ export function VoiceMicrophoneSetting({
             </div>
           )}
         </div>
-        <Select
-          value={selectedValue}
-          disabled={!voiceSettings.enabled}
-          onOpenChange={(open) => {
-            if (open) {
-              void refreshDevices()
-            }
-          }}
-          onValueChange={(value) => {
-            const deviceId = microphoneDeviceIdFromSelectValue(value)
-            if (!deviceId) {
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+          <Select
+            value={selectedValue}
+            disabled={!voiceSettings.enabled}
+            onOpenChange={(open) => {
+              if (open) {
+                void refreshDevices()
+              }
+            }}
+            onValueChange={(value) => {
+              const deviceId = microphoneDeviceIdFromSelectValue(value)
+              if (!deviceId) {
+                onUpdateVoiceSettings({
+                  microphoneDeviceId: null,
+                  microphoneDeviceLabel: null
+                })
+                return
+              }
+              const match = devices.find((device) => device.deviceId === deviceId)
               onUpdateVoiceSettings({
-                microphoneDeviceId: null,
-                microphoneDeviceLabel: null
+                microphoneDeviceId: deviceId,
+                microphoneDeviceLabel: match?.label ?? voiceSettings.microphoneDeviceLabel
               })
-              return
-            }
-            const match = devices.find((device) => device.deviceId === deviceId)
-            onUpdateVoiceSettings({
-              microphoneDeviceId: deviceId,
-              microphoneDeviceLabel: match?.label ?? voiceSettings.microphoneDeviceLabel
-            })
-          }}
-        >
-          <SelectTrigger
-            className={`h-7 w-52 shrink-0 text-xs ${!voiceSettings.enabled ? 'opacity-50' : ''}`}
-            aria-label={t('auto.components.settings.VoiceMicrophoneSetting.label', 'Microphone')}
+            }}
           >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {options.map((option) => (
-              <SelectItem key={option.value} value={option.value} className="text-xs">
-                {option.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Button
-          variant="outline"
-          size="sm"
-          className="shrink-0"
-          disabled={testBusy || dictationActive}
-          onClick={() => void test.start()}
-        >
-          <Mic />
-          {t('components.settings.voice.micTest.test', 'Test')}
-        </Button>
+            <SelectTrigger
+              size="xs"
+              className="max-w-full min-w-[min(100%,13rem)] h-auto! text-left whitespace-normal wrap-anywhere"
+              aria-label={t('auto.components.settings.VoiceMicrophoneSetting.label', 'Microphone')}
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {options.map((option) => (
+                <SelectItem key={option.value} value={option.value} className="text-xs">
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Button
+            variant="outline"
+            size="xs"
+            className="shrink-0"
+            disabled={testBusy || dictationActive}
+            onClick={() => void test.start()}
+          >
+            <Mic />
+            {t('components.settings.voice.micTest.test', 'Test')}
+          </Button>
+        </div>
       </div>
       <VoiceMicrophoneTestPanel
         phase={test.phase}

@@ -35,6 +35,7 @@ const CATEGORY_OF: Partial<Record<AgentSessionFailureKind, ConnectorFailureCateg
 
 type StopReadingChat = {
   journalReads(sessionId: string): Promise<Pick<JournalSqlReads, 'latestStop'>>
+  deps?: { store?: { getConversation(sessionId: string): { provider?: string } | null } }
 }
 
 /** The chat's latest saved Stop; unreadable reads as none, so the send keeps its failure. */
@@ -88,5 +89,6 @@ export async function rejectedSendRefusal(
     }
   }
   const fact = readAgentSessionFailureFact(send?.rejection)
-  return refused('agent_not_reachable', fact && connectorFailure(fact, link.agent))
+  const agent = chat.deps?.store?.getConversation(link.sessionId)?.provider ?? link.agent
+  return refused('agent_not_reachable', fact && connectorFailure(fact, agent))
 }

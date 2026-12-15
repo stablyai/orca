@@ -19,6 +19,7 @@ import {
 } from '../../../../../shared/bots/bot-item-pending-comment-row'
 import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { useNativeChatMessageTimeLabel } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
+import { NativeChatTextAttachmentScope } from '../../native-chat/media/text/NativeChatTextAttachments'
 import { BotItemCommentImages } from './BotItemCommentImages'
 import { BotItemCommentFiles } from './BotItemCommentFiles'
 import { stripSentImagePromptMarkers } from '../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
@@ -226,17 +227,33 @@ export function BotItemCommentCard({
           ) : (
             <BotItemMarkdown
               text={words}
-              // On the card's edge: list markers stay inside it.
+              // On the card's edge: list markers stay inside it. Margin, not padding: long ordered
+              // lists widen their own start padding.
               className={
                 rows
-                  ? 'text-muted-foreground [&_*]:text-muted-foreground [&_ol]:pl-4 [&_ul]:pl-4'
+                  ? 'text-muted-foreground [&_*]:text-muted-foreground [&_ol]:ms-9 [&_ul]:ms-9'
                   : undefined
               }
             />
           )
         ) : null}
-        <BotItemCommentImages images={images} />
-        <BotItemCommentFiles paths={files} />
+        <BotItemCommentImages
+          images={images}
+          stagedScope={notice ? botItemCommentDraftScope(bot, item.uid) : undefined}
+        />
+        {notice ? (
+          <NativeChatTextAttachmentScope
+            enabled
+            draftScopeKey={botItemCommentDraftScope(bot, item.uid)}
+          >
+            <BotItemCommentFiles
+              paths={files}
+              stagedScope={botItemCommentDraftScope(bot, item.uid)}
+            />
+          </NativeChatTextAttachmentScope>
+        ) : (
+          <BotItemCommentFiles paths={files} />
+        )}
         {shape.decisions.length > 0 ? (
           <BotItemQuestionLines
             shape={shape}

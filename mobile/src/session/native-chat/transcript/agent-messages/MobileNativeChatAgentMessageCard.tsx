@@ -30,7 +30,7 @@ import { MobileNativeChatMessageTime } from '../messages/MobileNativeChatMessage
 import { MobileAgentMessageSenderMark } from './MobileAgentMessageSenderMark'
 import { MobileSourceCopyButton } from '../../../../components/code-presentation/MobileSourceCopyButton'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { pressedStyle, spacing, typography } from '../../../../theme/mobile-theme'
+import { pressedStyle, spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import {
   MobileAgentMessageOpenContext,
@@ -43,7 +43,7 @@ import {
   MobileNativeChatEventName,
   MobileNativeChatEventRow
 } from '../messages/MobileNativeChatEventRow'
-import { chatMetaType } from '../messages/mobile-native-chat-message-styles'
+import { chatMetaType, chatRowType } from '../messages/mobile-native-chat-message-styles'
 import { MobileFoldedMailCard } from './MobileFoldedMailCard'
 import {
   mobileAgentMessageKind,
@@ -216,12 +216,12 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
                 <View key={earlier.id} style={styles.mergedEntry}>
                   <View style={styles.mergedMeta}>
                     {earlierHeading && mobileAgentMessageLead(earlierHeading, t) !== words ? (
-                      <Text style={styles.mergedWords}>
+                      <Text style={[styles.mergedWords, chatRowType(fontScale)]}>
                         {mobileAgentMessageLead(earlierHeading, t, true)}
                       </Text>
                     ) : null}
                     {earlier.agentStartItems?.length ? (
-                      <Text style={styles.mergedWords}>
+                      <Text style={[styles.mergedWords, chatRowType(fontScale)]}>
                         {`${t('chat.agentMessage.row.forItems', 'for')} ${earlier.agentStartItems
                           .map((item) => item.title)
                           .join(', ')}`}
@@ -351,7 +351,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   waiting: { opacity: 0.7 },
   mergedEntry: { gap: spacing.xs },
   mergedMeta: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  mergedWords: { color: colors.textMuted, fontSize: typography.metaSize, flexShrink: 1 },
+  mergedWords: { color: colors.textMuted, flexShrink: 1 },
   // Its 44 pt links reach up to the row, so they add little height and cover no text.
   senders: {
     flexDirection: 'row',

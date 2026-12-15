@@ -19,6 +19,7 @@ import { RemoteServerAboutRow } from './RemoteServerAboutRow'
 import { ServerUpdateSummary } from './ServerUpdateSummary'
 import { ServerRestartButton } from './ServerRestartButton'
 import { getServerRestartQuestion } from './server-restart-copy'
+import { getRemoteServerUpdatesSearchEntry } from './updates-search'
 import { appStoreActions } from '@/store/actions'
 
 const isEligible = (entry: RemoteServerUpdateEntry): boolean =>
@@ -346,7 +347,7 @@ export function GeneralRemoteServerUpdates({
         'auto.components.settings.GeneralRemoteServerUpdates.description',
         'Check and update paired Orca servers from this client.'
       )}
-      keywords={['remote server', 'update all', 'paired', 'version']}
+      keywords={getRemoteServerUpdatesSearchEntry().keywords}
       forceVisible={forceVisible}
       className="@container/about-servers"
     >
@@ -356,7 +357,6 @@ export function GeneralRemoteServerUpdates({
         summary={<ServerUpdateSummary entries={entries} armed={allArmed} />}
         open={open}
         onOpenChange={setOpenAndRefresh}
-        nestedClassName="max-h-60 overflow-y-auto overscroll-contain scrollbar-sleek scroll-py-2"
         control={
           <div
             ref={actionRef}
@@ -384,19 +384,22 @@ export function GeneralRemoteServerUpdates({
           </div>
         }
       >
-        {open
-          ? entries.map((entry) => (
-              <RemoteServerAboutRow
-                key={entry.environmentId}
-                entry={entry}
-                armed={armed?.serverId === entry.environmentId}
-                disabled={updatesBlocked}
-                onArm={() => arm(entry.environmentId)}
-                onDisarm={disarm}
-                onConfirm={() => confirm(entry.environmentId)}
-              />
-            ))
-          : null}
+        {/* Scrolls inside the card; reaches 3px past the rows so right-edge focus rings aren't clipped. */}
+        <div className="-me-[3px] max-h-60 divide-y divide-border overflow-x-hidden overflow-y-auto overscroll-contain pe-[3px] scrollbar-sleek scroll-py-2">
+          {open
+            ? entries.map((entry) => (
+                <RemoteServerAboutRow
+                  key={entry.environmentId}
+                  entry={entry}
+                  armed={armed?.serverId === entry.environmentId}
+                  disabled={updatesBlocked}
+                  onArm={() => arm(entry.environmentId)}
+                  onDisarm={disarm}
+                  onConfirm={() => confirm(entry.environmentId)}
+                />
+              ))
+            : null}
+        </div>
       </AboutDisclosureRow>
     </SearchableSetting>
   )

@@ -115,7 +115,7 @@ export function MobileBotGroupRoom({
     [bots]
   )
   const group = data?.group
-  const { recipientId, roomMentions, faces, audience, photos, attachPhotos } =
+  const { recipientId, roomMentions, faces, audience, photos, attachPhotos, imageSource } =
     useMobileBotGroupComposer(group, bots, composerDraft, client, takesPhotos, setError)
   const dictation = useMobileBotGroupDictation({
     client,
@@ -280,7 +280,7 @@ export function MobileBotGroupRoom({
             )}
             disabled={!connected}
             onAttachImage={attachPhotos}
-            attachments={[...photos.images]}
+            {...{ attachments: [...photos.images], imageSource }}
             onRemoveAttachment={photos.remove}
             isAttaching={photos.uploading}
             roomMentions={roomMentions}

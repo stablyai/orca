@@ -9,6 +9,7 @@ vi.mock('react-native', () => ({
   View: 'View'
 }))
 vi.mock('lucide-react-native', () => ({
+  Check: 'Check',
   ChevronRight: 'ChevronRight',
   MessageCircleQuestion: 'MessageCircleQuestion',
   X: 'X'
@@ -48,4 +49,31 @@ it('large text hides the preview until the row opens', () => {
   expect(shown(tree)).toBe(false)
   act(() => tree.root.findByProps({ accessibilityRole: 'button' }).props.onPress())
   expect(shown(tree)).toBe(true)
+})
+
+it('renders a green check badge for passed and a red X badge for failed', () => {
+  act(() => {
+    renderer = create(
+      <MobileNativeChatEventRow icon={null} badge="passed" label="CI green on orca#3" fontScale={1}>
+        CI green on orca#3
+      </MobileNativeChatEventRow>
+    )
+  })
+  const passed = renderer!.root.findByProps({ testID: 'event-badge-passed' })
+  expect(passed.findAll((node) => String(node.type) === 'Check')).toHaveLength(1)
+
+  act(() => {
+    renderer!.update(
+      <MobileNativeChatEventRow
+        icon={null}
+        badge="failed"
+        label="CI failing on orca#3"
+        fontScale={1}
+      >
+        CI failing on orca#3
+      </MobileNativeChatEventRow>
+    )
+  })
+  const failed = renderer!.root.findByProps({ testID: 'event-badge-failed' })
+  expect(failed.findAll((node) => String(node.type) === 'X')).toHaveLength(1)
 })

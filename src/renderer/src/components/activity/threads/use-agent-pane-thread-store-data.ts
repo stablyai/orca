@@ -1,5 +1,9 @@
+import {
+  SEAM_TAB_MAP_FIELDS,
+  SEAM_SCOPED_TAB_RECORD_FIELDS
+} from '@/store/workspace-layout/seam-record-fields'
 import { selectVisibleAgentOrchestration } from '@/runtime/agent-orchestration/visible-agent-orchestration'
-import { sameStructuredAgentSessionOwnerInputs } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import {
   getStructuredAgentSessionTabs,
   type StructuredTab
@@ -80,25 +84,30 @@ function selectActivityTabs(raw: AppState['unifiedTabsByWorktree']): ActivityTab
   return projected
 }
 
-/** Zero-allocation gate covering every AppState field read by the Activity thread projection. */
+export const activityProjectionKeys: readonly (keyof AppState)[] = [
+  'agentStatusEpoch',
+  'agentStatusByPaneKey',
+  'runtimeAgentOrchestrationByPaneKey',
+  'remoteAgentOrchestrationByHost',
+  'migrationUnsupportedByPtyId',
+  ...SEAM_TAB_MAP_FIELDS,
+  SEAM_SCOPED_TAB_RECORD_FIELDS[0],
+  'floatingWorkspacePath',
+  'getKnownWorktreeById',
+  'acknowledgedAgentsByPaneKey',
+  'activityClearedAtByPaneKey',
+  'acknowledgeAgents',
+  'unacknowledgeAgents',
+  ...workspaceOwnerKeys
+]
+
 export function sameActivityProjectionStoreInputs(a: AppState, b: AppState): boolean {
-  return (
-    a.agentStatusEpoch === b.agentStatusEpoch &&
-    a.agentStatusByPaneKey === b.agentStatusByPaneKey &&
-    a.runtimeAgentOrchestrationByPaneKey === b.runtimeAgentOrchestrationByPaneKey &&
-    a.remoteAgentOrchestrationByHost === b.remoteAgentOrchestrationByHost &&
-    a.migrationUnsupportedByPtyId === b.migrationUnsupportedByPtyId &&
-    a.tabsByWorktree === b.tabsByWorktree &&
-    a.ptyIdsByTabId === b.ptyIdsByTabId &&
-    a.unifiedTabsByWorktree === b.unifiedTabsByWorktree &&
-    a.floatingWorkspacePath === b.floatingWorkspacePath &&
-    a.getKnownWorktreeById === b.getKnownWorktreeById &&
-    a.acknowledgedAgentsByPaneKey === b.acknowledgedAgentsByPaneKey &&
-    a.activityClearedAtByPaneKey === b.activityClearedAtByPaneKey &&
-    a.acknowledgeAgents === b.acknowledgeAgents &&
-    a.unacknowledgeAgents === b.unacknowledgeAgents &&
-    sameStructuredAgentSessionOwnerInputs(a, b)
-  )
+  for (const key of activityProjectionKeys) {
+    if (a[key] !== b[key]) {
+      return false
+    }
+  }
+  return true
 }
 
 /** Store inputs for every Activity thread, before any view scope; compare shallowly. */

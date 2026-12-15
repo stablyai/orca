@@ -30,6 +30,11 @@ describe('mobile file syntax highlighting and display clipping', () => {
     ['row.hbs', '<div class="card"></div>\n', { text: '"card"', kind: 'string' }],
     ['page.liquid', '<div class="card"></div>\n', { text: '"card"', kind: 'string' }],
     ['base.twig', '<div class="card"></div>\n', { text: '"card"', kind: 'string' }],
+    ['Index.ets', 'export const count: number = 1\n', { text: 'export', kind: 'keyword' }],
+    ['types.d.ets', 'export type Name = string\n', { text: 'export', kind: 'keyword' }],
+    ['page.j2', '<div class="card">{{ name }}</div>\n', { text: '"card"', kind: 'string' }],
+    ['page.jinja', '<div class="card">{{ name }}</div>\n', { text: '"card"', kind: 'string' }],
+    ['page.jinja2', '<div class="card">{{ name }}</div>\n', { text: '"card"', kind: 'string' }],
     ['Dockerfile', '# base\nRUN echo "ready"\n', { text: '# base', kind: 'comment' }],
     ['Dockerfile.dev', '# base\nRUN echo "ready"\n', { text: '# base', kind: 'comment' }]
   ] as const)('highlights %s', (filePath, source, token) => {

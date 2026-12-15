@@ -23,7 +23,10 @@ import { getClaudeStatusActiveId } from '../accounts/status-bar-claude-accounts'
 import { getCodexStatusActiveId } from '../accounts/status-bar-codex-accounts'
 import { isProviderConfigured } from '../composition/status-bar-provider-visibility'
 import { isSetUpHere, type OwnerUsageState } from './owner-usage-rate-limits'
-import { useWslAntigravityOwnerUsage } from './use-wsl-antigravity-owner-usage'
+import {
+  isChatBillingOnlyPush,
+  useWslAntigravityOwnerUsage
+} from './use-wsl-antigravity-owner-usage'
 import { wslOwnerRateLimits, type WslProviderState } from './wsl-owner-rate-limits'
 
 // Why: a timer firing a hair early must still find the reading due.
@@ -169,8 +172,9 @@ export function useWslOwnerUsage(
     if (local === lastLocalRef.current) {
       return
     }
+    const billingOnly = isChatBillingOnlyPush(lastLocalRef.current, local)
     lastLocalRef.current = local
-    if (distro && anyKey && isOrcaWindowForegroundFocused()) {
+    if (distro && anyKey && !billingOnly && isOrcaWindowForegroundFocused()) {
       void requestWslOwnerUsage(distro, selection)
     }
   }, [distro, anyKey, selection, local])

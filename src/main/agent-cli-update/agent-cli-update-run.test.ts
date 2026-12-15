@@ -1,3 +1,4 @@
+import { onAgentCliUpdateFinished } from './agent-cli-update-events'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const {
@@ -288,7 +289,11 @@ it.each([null, '1.9.0', '2.0.0', '2.0.1'])(
         onDisk.delete(found)
       }
     }
+    const finished = vi.fn()
+    const stop = onAgentCliUpdateFinished(finished)
     const result = await runAgentCliUpdate('claude', {}, unattended())
+    stop()
+    expect(finished).not.toHaveBeenCalled()
     expect(expire).toHaveBeenCalledOnce()
     expect(result.ok).toBe(after === '2.0.0' || after === '2.0.1')
     if (!after) {
@@ -372,6 +377,8 @@ it.each(['busy', 'opt-out', 'admitted'])(
       }
     )
     await queued.promise
+    const finished = vi.fn()
+    const stop = onAgentCliUpdateFinished(finished)
     const manual = runAgentCliUpdate('claude', {})
     if (reason === 'opt-out') {
       controller.abort()
@@ -379,6 +386,8 @@ it.each(['busy', 'opt-out', 'admitted'])(
     resume.resolve()
     expect(await manual).toEqual({ ok: true })
     await auto
+    stop()
+    expect(finished).toHaveBeenCalledExactlyOnceWith('claude')
     expect(onStart).not.toHaveBeenCalled()
     expect(runProcess).toHaveBeenCalledOnce()
   }

@@ -24,7 +24,8 @@ import {
   scaledTranscriptGlyphSize,
   TRANSCRIPT_GLYPH_SLOT,
   PREVIEW_MAX_SCALE,
-  TRANSCRIPT_TEXT_INDENT
+  TRANSCRIPT_TEXT_INDENT,
+  TRANSCRIPT_CHEVRON_SIZE
 } from './mobile-native-chat-message-styles'
 import { MOBILE_NATIVE_CHAT_ACTIVITY_ROW_GAP } from './mobile-native-chat-activity-join'
 import { useMobileNativeChatMessageTimeLabel } from './MobileNativeChatMessageTime'
@@ -87,7 +88,7 @@ export function MobileBotUpdateGroupRow({
         {label}
       </Text>
       <View style={open ? styles.open : undefined}>
-        <ChevronRight size={13 * fontScale} color={colors.textMuted} />
+        <ChevronRight size={TRANSCRIPT_CHEVRON_SIZE * fontScale} color={colors.textMuted} />
       </View>
       <Text numberOfLines={1} style={[styles.preview, words]}>
         {open || fontScale >= PREVIEW_MAX_SCALE ? null : preview}

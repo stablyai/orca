@@ -14,12 +14,8 @@ const folderRepo: Repo = {
 
 it('indexes a local C:\\ folder runtime setting while Settings is scoped to a WSL host', () => {
   // The Settings host picker is on a WSL host: its probe reports Linux; the desktop is Windows.
-  const options: Pick<
-    SettingsNavigationBuildOptions,
-    'isLocalWindowsHost' | 'isWindowsTerminalHost' | 'repos'
-  > = {
+  const options: Pick<SettingsNavigationBuildOptions, 'isLocalWindowsHost' | 'repos'> = {
     isLocalWindowsHost: true,
-    isWindowsTerminalHost: false,
     repos: [folderRepo]
   }
   const sections = buildProjectSettingsSections(
