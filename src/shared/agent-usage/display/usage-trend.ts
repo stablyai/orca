@@ -28,6 +28,9 @@ export const USAGE_TREND_RANGE_MINUTES = 7 * 24 * 60
 const RANGE_MS = USAGE_TREND_RANGE_MINUTES * MIN_MS
 const SAMPLE_STEP_MS = 60 * MIN_MS
 const DAY_ONE_THRESHOLD_SHARE = 0.05
+// Below this reading span an account line is a lone dot on Now; a fifth of the window keeps 5h lines.
+const MIN_HISTORY_MS = 3 * 60 * MIN_MS
+const MIN_HISTORY_WINDOW_SHARE = 0.2
 
 function toDisplayValue(usedPercent: number, display: UsagePercentageDisplay): number {
   return display === 'remaining'
@@ -94,6 +97,7 @@ export function buildUsageWindowTrend(input: {
   const { hostId, provider, readingWindowKey, windowMinutes, display, nowMs, accounts, readings } =
     input
   const windowMs = Math.max(1, Number.isFinite(windowMinutes) ? windowMinutes : 1) * MIN_MS
+  const minHistoryMs = Math.min(MIN_HISTORY_MS, windowMs * MIN_HISTORY_WINDOW_SHARE)
   const activeAccounts = accounts.filter(
     (a) => a.usedPercent !== null && Number.isFinite(a.usedPercent)
   )
@@ -220,6 +224,10 @@ export function buildUsageWindowTrend(input: {
     paceBuckets,
     evenPacePerBucket: +((100 * bucketSpanMs) / windowMs).toFixed(1),
     nextRefill: computeUsageNextRefill(activeAccounts, nowMs),
-    accountOrder: activeAccounts.map((a) => ({ id: a.id, label: a.label }))
+    accountOrder: accountSeries.map(({ account, all }) => ({
+      id: account.id,
+      label: account.label,
+      hasHistory: all.length > 1 && all.at(-1)![0] - all[0][0] >= minHistoryMs
+    }))
   }
 }
