@@ -1,7 +1,9 @@
 // Direct 1:1 appId -> botId router, Who-can-ask authorization, 1/hr notice cap, and card callbacks.
 import {
   canActOnLocalConversation,
-  localSenderRole
+  localTurnAwayNotice,
+  localSenderRole,
+  takeLocalNotice
 } from '../external-conversations/local-connector-admission'
 import type { Bot } from '../../shared/bot-types'
 import { UNSUPPORTED_ATTACHMENT_NOTICE } from '../external-conversations/connector-inbound-attachments'
@@ -124,7 +126,6 @@ export class LarkRouter {
     if (
       !app ||
       !bot ||
-      bot.paused ||
       event.senderType !== 'user' ||
       !event.senderOpenId ||
       event.senderOpenId === app.botOpenId
@@ -136,7 +137,7 @@ export class LarkRouter {
     const role = localSenderRole(bot, 'lark', app.appId, app.ownerOpenId, event.senderOpenId)
 
     if (event.chatType === 'p2p') {
-      if (text !== null && (await this.tryManualOwnerPairing(app, event, text))) {
+      if (text !== null && !bot.paused && (await this.tryManualOwnerPairing(app, event, text))) {
         return
       }
       await this.routeTopLevel(app, bot, event, text, role, false)
@@ -160,9 +161,12 @@ export class LarkRouter {
       return
     }
     const ctxKey = `${app.appId}:${thread.threadId}`
+    if (bot.paused) {
+      return this.maybeSendNotice(app, bot, role, event)
+    }
     if (!role) {
       if (mentionedBot) {
-        await this.maybeSendUnauthorizedNotice(app, bot, event)
+        await this.maybeSendNotice(app, bot, role, event)
       } else if (text) {
         const list = this.teammateContext.get(ctxKey) ?? []
         list.push({ userId: event.senderOpenId, text })
@@ -272,8 +276,8 @@ export class LarkRouter {
     role: 'owner' | 'member' | null,
     isGroup: boolean
   ): Promise<void> {
-    if (!role) {
-      await this.maybeSendUnauthorizedNotice(app, bot, event)
+    if (!role || bot.paused) {
+      await this.maybeSendNotice(app, bot, role, event)
       return
     }
     const attachments = listLarkMessageAttachments(event.msgType, event.content)
@@ -294,23 +298,25 @@ export class LarkRouter {
     })
   }
 
-  private async maybeSendUnauthorizedNotice(
+  private async maybeSendNotice(
     app: LarkAppCredential,
     bot: Bot,
+    role: 'owner' | 'member' | null,
     event: LarkInboundMessageEvent
   ): Promise<void> {
-    const key = `${app.appId}:${event.chatId}:${event.senderOpenId}:unauthorized`
+    const text = localTurnAwayNotice(bot, role)
+    const key = `${app.appId}:${event.chatId}:${event.senderOpenId}:${bot.paused ? 'paused' : 'unauthorized'}`
     const now = this.now()
     for (const [k, sentAt] of this.noticeCooldown) {
       if (now - sentAt >= NOTICE_COOLDOWN_MS) {
         this.noticeCooldown.delete(k)
       }
     }
-    const lastSent = this.noticeCooldown.get(key)
-    if (lastSent !== undefined && now - lastSent < NOTICE_COOLDOWN_MS) {
+    if (!text || !takeLocalNotice(this.noticeCooldown, key, now)) {
       return
     }
-    this.noticeCooldown.set(key, now)
-    await this.deps.sendNotice(app, event, `Only the owner or invited people can ask ${bot.name}.`)
+    if ((await this.deps.sendNotice(app, event, text)) === false) {
+      this.noticeCooldown.delete(key)
+    }
   }
 }
