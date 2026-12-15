@@ -302,6 +302,40 @@ describe('pairing durability and async sighting flush invariants', () => {
     expect(diskLastSeen()).toBe(t0 + 181_000)
   })
 
+  it('does not let urgency already persisted by a foreground save shorten later timestamp spacing', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    let now = 1_700_000_000_000
+    vi.spyOn(Date, 'now').mockImplementation(() => now)
+    const registry = new DeviceRegistry(dir)
+    const phone = registry.addDevice('Phone', 'mobile')
+    registry.updateLastSeen(phone.deviceId, 'private')
+    const diskPhone = () => new DeviceRegistry(dir).getDevice(phone.deviceId)
+
+    now += 120_000
+    const fileGate = gateAsyncSync((p) => p.endsWith('.tmp'))
+    registry.updateLastSeenDeferred(phone.deviceId, 'private')
+    await vi.advanceTimersByTimeAsync(60_000)
+    await fileGate.started
+    now += 1_000
+    registry.updateLastSeenDeferred(phone.deviceId, 'loopback')
+    now += 1_000
+    registry.getOrCreatePendingDevice('Offer', 'mobile')
+    const publishedAt = now
+    expect(diskPhone()?.lastSourceClass).toBe('loopback')
+    now += 1_000
+    registry.updateLastSeenDeferred(phone.deviceId, 'loopback')
+    fileGate.release()
+    await vi.waitFor(() => expect(registry['inFlightLastSeenFlush']).toBeNull())
+    fsMocks.openAsync = null
+    expect(registry['pendingLastSeenFlushDueAt']).toBe(publishedAt + 60_000)
+
+    // Metadata arriving after that save still writes promptly.
+    registry.updateLastSeenDeferred(phone.deviceId, 'private')
+    expect(registry['pendingLastSeenFlushDueAt']).toBe(now + 250)
+    await vi.advanceTimersByTimeAsync(300)
+    await vi.waitFor(() => expect(diskPhone()?.lastSourceClass).toBe('private'))
+  })
+
   it('keeps offer creation and first sighting inline on Windows and moves repeat sightings off-thread', async () => {
     Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
     let syncFsyncCount = 0

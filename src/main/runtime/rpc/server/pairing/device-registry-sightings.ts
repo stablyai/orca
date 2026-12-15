@@ -19,7 +19,8 @@ export class DeviceRegistrySightings extends DeviceRegistryStore {
   /** First sightings this session, kept even when their persist failed. */
   protected readonly seenDeviceIds = new Set<string>()
   private readonly pendingFirstPairingNotifications = new Set<string>()
-  private queuedUrgentFlush = false
+  /** Dirty generation of the newest urgent change queued during a flush; stale once persisted. */
+  private queuedUrgentGeneration = 0
   private readonly queuedTimestampOnlyDeviceIds = new Set<string>()
 
   /** A paired client's offers only when `createdByDeviceId` is given; the owner's call sees every one. */
@@ -149,7 +150,7 @@ export class DeviceRegistrySightings extends DeviceRegistryStore {
   private scheduleLastSeenFlush(delayMs: number, urgent: boolean): void {
     if (this.inFlightLastSeenFlush) {
       if (urgent) {
-        this.queuedUrgentFlush = true
+        this.queuedUrgentGeneration = this.dirtyGeneration
       }
       return
     }
@@ -184,8 +185,8 @@ export class DeviceRegistrySightings extends DeviceRegistryStore {
       if (this.inFlightLastSeenFlush === pending) {
         this.inFlightLastSeenFlush = null
       }
-      const urgent = this.queuedUrgentFlush
-      this.queuedUrgentFlush = false
+      const urgent = this.queuedUrgentGeneration > this.persistedGeneration
+      this.queuedUrgentGeneration = 0
       const dirty = this.dirtyGeneration > this.persistedGeneration
       const hasNewWork = this.dirtyGeneration > batchDirtyGeneration
       if (dirty && (hasNewWork || outcome === 'stale')) {
@@ -232,7 +233,7 @@ export class DeviceRegistrySightings extends DeviceRegistryStore {
       return
     }
     this.cancelPendingLastSeenFlush()
-    this.queuedUrgentFlush = false
+    this.queuedUrgentGeneration = 0
     this.queuedTimestampOnlyDeviceIds.clear()
     if (this.dirtyGeneration <= this.persistedGeneration && !this.deferredRetryPending) {
       this.writeGeneration++
