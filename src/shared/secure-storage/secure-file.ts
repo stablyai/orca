@@ -32,7 +32,14 @@ import {
   type HardenedPathCacheEntry
 } from './secure-path-metadata-snapshot'
 
-const UNSUPPORTED_DIRECTORY_FSYNC_CODES = new Set(['EINVAL', 'ENOTSUP', 'EOPNOTSUPP'])
+const UNSUPPORTED_FSYNC_CODES = new Set(['EINVAL', 'ENOTSUP', 'EOPNOTSUPP'])
+
+export type SecureFileDurability = boolean | 'compatible'
+
+export function isUnsupportedFsyncError(error: unknown): boolean {
+  const code = error instanceof Error && 'code' in error ? error.code : undefined
+  return typeof code === 'string' && UNSUPPORTED_FSYNC_CODES.has(code)
+}
 
 // Why: read paths poll (~2/s, #4901); a metadata-keyed cache keeps an unchanged file from being re-verified and re-logged.
 let hardenedPathsThisProcess = new SecurePathHardeningCache<HardenedPathCacheEntry>(
@@ -107,7 +114,11 @@ function hardenExistingWindowsFile(targetPath: string): boolean {
 export function writeSecureJsonFile(
   targetPath: string,
   value: unknown,
-  options: { shouldPublish?: () => boolean } = {}
+  options: {
+    durable?: SecureFileDurability
+    shouldPublish?: () => boolean
+    onPublished?: () => void
+  } = {}
 ): boolean {
   return writeSecureFile(targetPath, JSON.stringify(value, null, 2), options)
 }
@@ -116,7 +127,7 @@ export function writeSecureJsonFile(
 export function writeDurableSecureJsonFile(
   targetPath: string,
   value: unknown,
-  options: { shouldPublish?: () => boolean } = {}
+  options: { shouldPublish?: () => boolean; onPublished?: () => void } = {}
 ): boolean {
   return writeSecureFile(targetPath, JSON.stringify(value, null, 2), { ...options, durable: true })
 }
@@ -129,18 +140,14 @@ export function writeSecureFile(
   contents: string,
   // ownerOnly: publish only a file owner-only permissions hold for, else nothing and false.
   options: {
-    durable?: boolean
+    durable?: SecureFileDurability
     shouldPublish?: () => boolean
     onPublished?: () => void
     ownerOnly?: boolean
   } = {}
 ): boolean {
   const dir = dirname(targetPath)
-  if (!existsSync(dir)) {
-    mkdirSync(dir, { recursive: true, mode: 0o700 })
-  }
-  // Windows dir hardening stays async + path-cached (it stormed the main thread, #4901); POSIX keeps the metadata cache to catch chmod/ctime drift.
-  hardenSecurePathOnce(dir, true)
+  ensureHardenedSecureDirSync(dir)
 
   const tmpFile = `${targetPath}.${process.pid}.${Date.now()}.${randomBytes(4).toString('hex')}.tmp`
   try {
@@ -154,7 +161,7 @@ export function writeSecureFile(
       return false
     }
     if (options.durable) {
-      fsyncFileSync(tmpFile)
+      fsyncFileSync(tmpFile, { allowUnsupported: options.durable === 'compatible' })
     }
     // Recheck after hardening and before each Windows retry; the check and rename are separate operations.
     if (!renameFileWithWindowsRetry(tmpFile, targetPath, options.shouldPublish)) {
@@ -162,18 +169,30 @@ export function writeSecureFile(
       return false
     }
     options.onPublished?.()
-    // Cache only on confirmed success so failures retry; a success also clears the read path's backoff.
-    if (restricted) {
-      rememberHardenedPath(targetPath, false)
-      recordHardeningOutcome(targetPath, true)
-    }
+    recordPublishedSecureFile(targetPath, restricted)
     if (options.durable) {
-      bestEffortFsyncDirectorySync(dir)
+      bestEffortFsyncDirectorySync(dir, { diagnoseOnly: options.durable === 'compatible' })
     }
     return restricted
   } catch (error) {
     rmSync(tmpFile, { force: true })
     throw error
+  }
+}
+
+export function ensureHardenedSecureDirSync(dir: string): void {
+  if (!existsSync(dir)) {
+    mkdirSync(dir, { recursive: true, mode: 0o700 })
+  }
+  // Windows dir hardening stays async + path-cached (it stormed the main thread, #4901); POSIX keeps the metadata cache to catch chmod/ctime drift.
+  hardenSecurePathOnce(dir, true)
+}
+
+export function recordPublishedSecureFile(targetPath: string, restricted: boolean): void {
+  // Cache only on confirmed success so failures retry; a success also clears the read path's backoff.
+  if (restricted) {
+    rememberHardenedPath(targetPath, false)
+    recordHardeningOutcome(targetPath, true)
   }
 }
 
@@ -184,31 +203,46 @@ function writeModeRestrictedFile(tmpFile: string, contents: string): boolean {
   return true
 }
 
-function fsyncPathSync(path: string, flags: 'r' | 'r+'): void {
+function fsyncPathSync(path: string, flags: 'r' | 'r+', allowUnsupported = false): void {
   const descriptor = openSync(path, flags)
   try {
-    fsyncSync(descriptor)
+    try {
+      fsyncSync(descriptor)
+    } catch (error) {
+      if (allowUnsupported && isUnsupportedFsyncError(error)) {
+        console.warn(
+          `[secure-file] File sync unsupported for ${path}; continuing without flush:`,
+          error
+        )
+        return
+      }
+      throw error
+    }
   } finally {
     closeSync(descriptor)
   }
 }
 
-export function fsyncFileSync(path: string): void {
+export function fsyncFileSync(path: string, options: { allowUnsupported?: boolean } = {}): void {
   // FlushFileBuffers requires a write-capable handle on Windows.
-  fsyncPathSync(path, process.platform === 'win32' ? 'r+' : 'r')
+  fsyncPathSync(path, process.platform === 'win32' ? 'r+' : 'r', options.allowUnsupported)
 }
 
-export function bestEffortFsyncDirectorySync(directory: string): void {
+export function bestEffortFsyncDirectorySync(
+  directory: string,
+  options: { diagnoseOnly?: boolean } = {}
+): void {
   if (process.platform === 'win32') {
     return
   }
   try {
     fsyncPathSync(directory, 'r')
   } catch (error) {
-    if (
-      error instanceof Error &&
-      UNSUPPORTED_DIRECTORY_FSYNC_CODES.has((error as NodeJS.ErrnoException).code ?? '')
-    ) {
+    if (isUnsupportedFsyncError(error)) {
+      return
+    }
+    if (options.diagnoseOnly) {
+      console.warn(`[secure-file] Directory sync failed after publishing to ${directory}:`, error)
       return
     }
     throw error

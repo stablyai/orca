@@ -9,6 +9,8 @@ import { mobileDeviceLabelSpecificity } from '../../../../../shared/remote-runti
 
 // Coalesce reconnect bookkeeping: each Windows save otherwise spawns synchronous ACL PowerShell twice.
 const LAST_SEEN_FLUSH_DELAY_MS = 250
+// Throttle repeat lastSeenAt-only disk rewrites to bound fsync/disk churn on reconnect storms.
+const REPEAT_LAST_SEEN_THROTTLE_MS = 60_000
 // Unpersisted, a restart would refuse and prune a signed-in row as an expired unused offer.
 const FIRST_SIGHTING_RETRY_MS = 60_000
 
@@ -17,6 +19,7 @@ export class DeviceRegistrySightings extends DeviceRegistryStore {
   /** First sightings this session, kept even when their persist failed. */
   protected readonly seenDeviceIds = new Set<string>()
   private readonly pendingFirstPairingNotifications = new Set<string>()
+  private queuedFlushDelayMs = Number.POSITIVE_INFINITY
 
   /** A paired client's offers only when `createdByDeviceId` is given; the owner's call sees every one. */
   listPendingDevices(scope: DeviceScope, createdByDeviceId?: string): DeviceEntry[] {
@@ -54,6 +57,8 @@ export class DeviceRegistrySightings extends DeviceRegistryStore {
     } catch (error) {
       // Keep the sighting in memory so any later save writes it, and retry until one lands.
       this.devices = this.devices.map((d) => (d.deviceId === deviceId ? sight(d) : d))
+      this.dirtyGeneration++
+      this.retryEpoch++
       this.deferredRetryPending = true
       this.scheduleLastSeenFlush(FIRST_SIGHTING_RETRY_MS)
       throw error
@@ -84,12 +89,19 @@ export class DeviceRegistrySightings extends DeviceRegistryStore {
       return this.pendingFirstPairingNotifications.delete(deviceId) ? existing : null
     }
     const seenAt = Date.now()
-    this.devices = this.devices.map((device) =>
-      device === existing
-        ? withDeviceSighting(seen(device, seenAt, sourceClass), seenAt, framing)
-        : device
-    )
-    this.scheduleLastSeenFlush(LAST_SEEN_FLUSH_DELAY_MS)
+    const updated = withDeviceSighting(seen(existing, seenAt, sourceClass), seenAt, framing)
+    const metadataChanged =
+      updated.lastSourceClass !== existing.lastSourceClass ||
+      updated.legacyE2EEAuthAt !== existing.legacyE2EEAuthAt
+    this.devices = this.devices.map((device) => (device === existing ? updated : device))
+    this.dirtyGeneration++
+    const lastPersistedAt = this.lastPersistedSightingAt.get(deviceId) ?? existing.lastSeenAt
+    const elapsedMs = seenAt - lastPersistedAt
+    const delayMs =
+      metadataChanged || elapsedMs >= REPEAT_LAST_SEEN_THROTTLE_MS
+        ? LAST_SEEN_FLUSH_DELAY_MS
+        : Math.max(LAST_SEEN_FLUSH_DELAY_MS, REPEAT_LAST_SEEN_THROTTLE_MS - Math.max(0, elapsedMs))
+    this.scheduleLastSeenFlush(delayMs)
     return this.pendingFirstPairingNotifications.delete(deviceId) ? existing : null
   }
 
@@ -103,6 +115,8 @@ export class DeviceRegistrySightings extends DeviceRegistryStore {
     this.devices = this.devices.map((device) =>
       device.deviceId === deviceId ? { ...device, name: nextName } : device
     )
+    this.dirtyGeneration++
+    this.retryEpoch++
     this.deferredRetryPending = true
     this.scheduleLastSeenFlush(LAST_SEEN_FLUSH_DELAY_MS)
     this.publishPairedDevicesChange(this.devices)
@@ -110,17 +124,91 @@ export class DeviceRegistrySightings extends DeviceRegistryStore {
   }
 
   private scheduleLastSeenFlush(delayMs: number): void {
-    if (!this.pendingLastSeenFlush) {
-      this.pendingLastSeenFlush = setTimeout(() => this.flushPendingLastSeen(), delayMs)
-      this.pendingLastSeenFlush.unref?.()
+    if (this.inFlightLastSeenFlush) {
+      this.queuedFlushDelayMs = Math.min(this.queuedFlushDelayMs, delayMs)
+      return
     }
+    const dueAt = Date.now() + delayMs
+    if (this.pendingLastSeenFlush) {
+      if (dueAt >= this.pendingLastSeenFlushDueAt) {
+        return
+      }
+      this.cancelPendingLastSeenFlush()
+    }
+    this.pendingLastSeenFlushDueAt = dueAt
+    this.pendingLastSeenFlush = setTimeout(() => {
+      this.pendingLastSeenFlush = null
+      this.pendingLastSeenFlushDueAt = Number.POSITIVE_INFINITY
+      this.startAsyncLastSeenFlush()
+    }, delayMs)
+    this.pendingLastSeenFlush.unref?.()
+  }
+
+  private startAsyncLastSeenFlush(): void {
+    if (this.inFlightLastSeenFlush) {
+      return
+    }
+    if (this.dirtyGeneration <= this.persistedGeneration && !this.deferredRetryPending) {
+      return
+    }
+    const snapshotDevices = [...this.devices]
+    const batchWriteGeneration = this.writeGeneration
+    const batchDirtyGeneration = this.dirtyGeneration
+    const batchRetryEpoch = this.retryEpoch
+    const pending = this.saveDeferredAsync(
+      snapshotDevices,
+      batchWriteGeneration,
+      batchDirtyGeneration,
+      batchRetryEpoch
+    ).then(
+      (result) => {
+        if (this.inFlightLastSeenFlush === pending) {
+          this.inFlightLastSeenFlush = null
+        }
+        const nextDelay = this.queuedFlushDelayMs
+        this.queuedFlushDelayMs = Number.POSITIVE_INFINITY
+        if (
+          this.dirtyGeneration > batchDirtyGeneration ||
+          (result === 'stale' &&
+            (this.dirtyGeneration > this.persistedGeneration || this.deferredRetryPending))
+        ) {
+          this.scheduleLastSeenFlush(
+            Number.isFinite(nextDelay) ? nextDelay : LAST_SEEN_FLUSH_DELAY_MS
+          )
+        }
+      },
+      (error) => {
+        if (this.inFlightLastSeenFlush === pending) {
+          this.inFlightLastSeenFlush = null
+        }
+        const nextDelay = this.queuedFlushDelayMs
+        this.queuedFlushDelayMs = Number.POSITIVE_INFINITY
+        console.error('[runtime] Failed to persist device lastSeen:', error)
+        if (this.dirtyGeneration > batchDirtyGeneration) {
+          this.scheduleLastSeenFlush(
+            Number.isFinite(nextDelay) ? nextDelay : LAST_SEEN_FLUSH_DELAY_MS
+          )
+        } else if (this.deferredRetryPending) {
+          this.scheduleLastSeenFlush(FIRST_SIGHTING_RETRY_MS)
+        }
+      }
+    )
+    this.inFlightLastSeenFlush = pending
   }
 
   flushPendingLastSeen(): void {
-    if (!this.pendingLastSeenFlush) {
+    const hasPendingWork =
+      this.pendingLastSeenFlush !== null ||
+      this.inFlightLastSeenFlush !== null ||
+      this.dirtyGeneration > this.persistedGeneration
+    if (!hasPendingWork) {
       return
     }
     this.cancelPendingLastSeenFlush()
+    if (this.dirtyGeneration <= this.persistedGeneration && !this.deferredRetryPending) {
+      this.writeGeneration++
+      return
+    }
     // Failed bookkeeping must not terminate the runtime.
     try {
       this.devices = this.save(this.devices)

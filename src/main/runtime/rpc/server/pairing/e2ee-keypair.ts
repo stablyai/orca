@@ -70,10 +70,13 @@ export function loadOrCreateE2EEKeypair(userDataPath: string): E2EEKeypair {
   return writeNewE2EEKeypair(userDataPath)
 }
 
+const writeDefaultE2EEKeypair = (path: string, value: unknown): boolean =>
+  writeSecureJsonFile(path, value, { durable: 'compatible' })
+
 /** Atomically replaces any stored keypair with a fresh one. */
 export function writeNewE2EEKeypair(
   userDataPath: string,
-  write: (path: string, value: unknown) => boolean = writeSecureJsonFile
+  write: (path: string, value: unknown) => boolean = writeDefaultE2EEKeypair
 ): E2EEKeypair {
   const keypair = nacl.box.keyPair()
   const publicKeyB64 = Buffer.from(keypair.publicKey).toString('base64')
