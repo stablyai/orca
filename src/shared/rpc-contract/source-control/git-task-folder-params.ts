@@ -3,6 +3,12 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { WorktreeSelector } from './git-core-params'
 
 // Member paths are only matched against the host's own Task Folder metadata, never run as given.
+export const GitTaskFolderStatus = lazyZodSchema(() =>
+  WorktreeSelector.extend({
+    memberRootPaths: z.array(z.string().min(1)).optional()
+  })
+)
+
 export const GitTaskFolderMember = lazyZodSchema(() =>
   WorktreeSelector.extend({
     expectedStatus: z.string().optional(),

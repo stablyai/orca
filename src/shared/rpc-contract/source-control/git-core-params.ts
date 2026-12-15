@@ -16,6 +16,7 @@ export const WorktreeSelector = lazyZodSchema(() =>
 
 export const GitStatusParams = lazyZodSchema(() =>
   WorktreeSelector.extend({
+    deferTaskFolder: z.boolean().optional(),
     admissionTier: OptionalGitAdmissionTier,
     includeIgnored: z.boolean().optional(),
     includeLineStats: z.boolean().optional(),

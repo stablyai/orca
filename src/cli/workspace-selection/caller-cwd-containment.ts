@@ -1,4 +1,4 @@
-import { resolve as resolvePath } from 'node:path'
+import { dirname, resolve as resolvePath } from 'node:path'
 import {
   isPathInsideOrEqual,
   normalizeRuntimePathForComparison
@@ -16,7 +16,13 @@ const realPaths = new Map<string, string>()
 function realPathOf(lexical: string): string {
   let real = realPaths.get(lexical)
   if (real === undefined) {
-    real = resolveRealPathSync(lexical) ?? lexical
+    const resolved = resolveRealPathSync(lexical)
+    // A canonical anchor proves its parent (the task root) too. Aliases and misses prove nothing.
+    if (resolved === lexical) {
+      const parent = dirname(lexical)
+      realPaths.set(parent, parent)
+    }
+    real = resolved ?? lexical
     realPaths.set(lexical, real)
   }
   return real

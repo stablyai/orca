@@ -12,7 +12,8 @@ import {
 import type {
   GitConflictOperation,
   GitStagingArea,
-  GitStatusResult
+  GitStatusResult,
+  RuntimeGitStatusResult
 } from '../../../../shared/git/status/git-status-types'
 import type {
   RuntimeGitSwitchResult,
@@ -51,10 +52,25 @@ export class RuntimeGitStatusCommands {
 
   async getRuntimeGitStatus(
     worktreeSelector: string,
-    options?: GitProviderStatusOptions
-  ): Promise<GitStatusResult> {
+    options?: GitProviderStatusOptions,
+    deferTaskFolder = false
+  ): Promise<RuntimeGitStatusResult> {
     // A client showing this workspace is a user act; its status is the implicit wake (E9).
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    if (deferTaskFolder && target.worktree.taskFolderRoot) {
+      const { id, identity, taskFolderRoot, taskFolderMembers } = target.worktree
+      return {
+        entries: [],
+        conflictOperation: 'unknown',
+        deferredTaskFolder: {
+          id,
+          identity,
+          taskFolderRoot,
+          taskFolderMembers,
+          hostId: target.executionHostId
+        }
+      }
+    }
     // Git would report an enclosing repo's changes, with ../ paths, for a folder project inside it;
     // answer as Git does for a plain folder so clients keep skipping repository-only reads.
     // The repo row may be another host's fallback; only this host's folder row proves the target is a folder.
