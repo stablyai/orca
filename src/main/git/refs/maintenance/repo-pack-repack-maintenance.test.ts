@@ -38,6 +38,7 @@ describe('supportsGeometricMaintenance', () => {
     expect(supportsGeometricMaintenance('git version 2.56.GIT')).toBe(false)
     expect(supportsGeometricMaintenance('git version 2.56.0')).toBe(true)
     expect(supportsGeometricMaintenance('git version 2.56.1.windows.1')).toBe(true)
+    expect(supportsGeometricMaintenance('git version 2.56.1.vfs.0.0')).toBe(true)
     expect(supportsGeometricMaintenance('git version 2.56.0 (Apple Git-160)')).toBe(true)
     expect(supportsGeometricMaintenance('git version 2.98.0')).toBe(true)
     expect(supportsGeometricMaintenance('git version 3.0.0')).toBe(true)

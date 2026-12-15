@@ -27,10 +27,11 @@ export const GEOMETRIC_MAINTENANCE_MIN_VERSION = [2, 56] as const
 const GC_PID_FRESHNESS_MS = 12 * 60 * 60_000
 
 export function supportsGeometricMaintenance(versionOutput: string): boolean {
-  // Require a complete stable major.minor.patch token (allows vendor suffixes like `.windows.1` or `(Apple Git-...)`, rejects `-rc`, `.GIT`, truncated `2.56`).
-  const match = /^git version (\d+)\.(\d+)\.(\d+)(?:\.(?:windows|vfs)\.\d+)?(?:$|[ \t])/.exec(
-    versionOutput.trim()
-  )
+  // Stable x.y.z (no `-rc`, `.GIT`) plus `.windows.1`, microsoft/git `.vfs.0.0` or `(Apple Git-…)`.
+  const match =
+    /^git version (\d+)\.(\d+)\.(\d+)(?:\.windows\.\d+|\.vfs\.\d+(?:\.\d+)?)?(?:$|[ \t])/.exec(
+      versionOutput.trim()
+    )
   if (!match) {
     return false
   }
