@@ -292,7 +292,7 @@ export function useMobileStructuredAgentSession(
       busy: busy || sendsOut.sending(),
       send: rewindState.sendWithOutcome
     }),
-    unresolvedFailureRows: useMobileUnresolvedFailureRows(state.items),
+    unresolvedFailureRows: useMobileUnresolvedFailureRows(transcriptItems),
     promptSuggestion: sessionState.promptSuggestion,
     preWorkAgent: preWorkAgent(sessionState, transcript, busy, queued, harnessSwitchBase),
     harnessSwitch: {

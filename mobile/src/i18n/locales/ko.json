@@ -2287,6 +2287,15 @@
         "role": {
           "generalPurpose": "범용"
         }
+      },
+      "botContext": {
+        "soul": "업데이트된 소울 적용됨",
+        "memory": "이 채팅 밖에서 편집된 메모리"
+      },
+      "tidyUp": {
+        "changes_one": "변경 {{count}}개",
+        "changes_other": "변경 {{count}}개",
+        "tidiedMemory": "메모리 정리됨"
       }
     },
     "hostOfflineBanner": {

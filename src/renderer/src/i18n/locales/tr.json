@@ -14491,12 +14491,8 @@
         },
         "providerAccountScope": {
           "remoteServer": "Uzak sunucu: {{value0}}",
-          "remoteServerRateLimit": "{{value0}} API bütçesi bu uzak sunucudaki CLI'den alınır. Başka bir ana makinenin bütçesini görmek için Ayarlar'ın üst kısmındaki Ana Makine menüsünden onu seçin.",
-          "localRateLimit": "{{value0}} API bütçesi bu masaüstü istemcisindeki CLI'den alınır. Bir sunucunun bütçesini görmek için Ayarlar'ın üst kısmındaki Ana Makine menüsünden onu seçin.",
           "remoteServerCredentialsDefaultHost": "Bu sağlayıcının kimlik bilgileri ve hesap kontrolleri bu uzak sunucuya aittir. Başka bir ana makine kullanmak için Ayarlar > Uzak Orca Sunucuları bölümünde varsayılan ana makineyi değiştirin.",
-          "localCredentialsDefaultHost": "Bu sağlayıcının kimlik bilgileri ve hesap kontrolleri bu masaüstü istemcisine aittir. Bir sunucu kullanmak için Ayarlar > Uzak Orca Sunucuları bölümünde varsayılan ana makineyi değiştirin.",
-          "remoteServerIntegration": "Bu hesap bu uzak sunucuya kaydedilir ve buradaki değişiklikler orada yapılır. Başka bir ana makine seçmek için Ayarlar bölümünün üst kısmındaki Ana Makine menüsünü kullanın.",
-          "localIntegration": "Bu hesap bu masaüstü istemcisinde kayıtlı. Sunucunun hesabını görmek için Ayarlar bölümünün üst kısmındaki Ana Makine menüsünden bir sunucu seçin."
+          "localCredentialsDefaultHost": "Bu sağlayıcının kimlik bilgileri ve hesap kontrolleri bu masaüstü istemcisine aittir. Bir sunucu kullanmak için Ayarlar > Uzak Orca Sunucuları bölümünde varsayılan ana makineyi değiştirin."
         },
         "settingOwnership": {
           "clientDefault": "İstemci varsayılanı",
@@ -25205,8 +25201,7 @@
         "notHeld": "Yeniden gönderilemedi"
       },
       "needsYou": {
-        "tag": "Sizden işlem bekliyor",
-        "open": "Aç"
+        "tag": "Sizden işlem bekliyor"
       },
       "botFold": {
         "count": "{{count}} güncelleme",
@@ -34379,15 +34374,9 @@
       "sameOwner": "Bu Mac’teki hesaplardan farklı bir adres kullanın."
     },
     "homeAgentSwitch": {
-      "continuesOn": "Bu Ana sohbet, bu bilgisayarın {{agent}} hesabını kullanarak {model} üzerinde devam eder",
-      "changes": "Değişiklikler",
-      "default": "Otomasyonlar, yeni Slack ileti dizileri, Etrafa göz at, Bellek bakımı ve yeni yan sohbetler için botun varsayılanı olur",
-      "staysSame": "Aynı kalır",
-      "kept": "Bu konuşma, bellek, beceriler, araçlar ve öğeler",
-      "others": "Diğer sohbetler ve Slack ileti dizileri kendi ajanlarını korur",
-      "continuesOnRemote": "Bu Ana sohbet, ilgili bilgisayarın {{agent}} hesabını kullanarak {model} üzerinde devam eder",
       "title": "{{name}}, {{agent}} ajanına geçirilsin mi?",
-      "action": "{{agent}} ajanına geç"
+      "action": "{{agent}} ajanına geç",
+      "body": "Bu sohbet, yeni sohbetler ve otomasyonlar {{agent}} kullanacak. Diğer sohbetler ve Slack yazışmaları değişmeyecek."
     },
     "followUpsChangeNotice": {
       "title": "Yeni: botlar mesajları erken okur",

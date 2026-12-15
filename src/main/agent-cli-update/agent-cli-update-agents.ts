@@ -125,8 +125,14 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
   codex: {
     parseVersion: parseCodexCliVersion,
     silentDownload: true,
-    // Codex's npm, Homebrew and standalone builds all publish from this release.
-    latest: () => ({ kind: 'github', repo: 'openai/codex', tagPrefix: 'rust-v' }),
+    // `codex update` on a cask install runs `brew upgrade --cask codex`, whose cask trails the
+    // release its npm and standalone builds publish from.
+    latest: (_installed, realPath) => {
+      const owner = homebrewOwner(realPath)
+      return owner?.cask && owner.keg === 'codex'
+        ? { kind: 'homebrew-cask', cask: 'codex' }
+        : { kind: 'github', repo: 'openai/codex', tagPrefix: 'rust-v' }
+    },
     plan: (installed, realPath) =>
       isCodexDesktopAppBinaryPath(realPath)
         ? { runnable: false, command: 'https://chatgpt.com/codex' }
