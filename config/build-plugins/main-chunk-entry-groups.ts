@@ -87,19 +87,20 @@ export const ZOD_LIGHT_WORKER_ENTRY_NAMES = [
 ] as const
 
 export const PACKED_LAZY_CHUNK_PREFIX = 'main-lazy-'
+export const PACKED_BACKEND_LAZY_CHUNK_PREFIX = 'packed-backend-lazy-'
 
 export const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }[] = [
   { chunk: `${PACKED_LAZY_CHUNK_PREFIX}pdf`, pattern: /\/node_modules\/pdfjs-dist\// },
   {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}agents`,
     pattern:
-      /\/src\/(?:main|shared)\/(?:native-chat|claude|claude-accounts|codex|antigravity|copilot|cursor|droid|grok|hermes|opencode|pi|agent-session|agent-accounts|agent-hooks|agent-launch|agent-status)\//
+      /\/src\/(?:main|shared)\/(?:native-chat|acp|claude|claude-accounts|codex|codex-accounts|antigravity|copilot|cursor|droid|grok|hermes|opencode|pi|agent-session|agent-accounts|agent-hooks|agent-launch|agent-status)\/|\/src\/main\/window\/capture\/native-chat-frame-capture\.ts$/
   },
   {
     // Keep cloud startup’s shared bots separate from the on-demand bot deep link.
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}bots`,
     pattern:
-      /\/src\/(?:main|shared)\/(?:bots(?!\/shared-)|automations|orchestration|runtime\/orchestration)\//
+      /\/src\/(?:main|shared)\/(?:bots(?!\/shared-)|automations|orchestration|runtime\/orchestration|lark|telegram|external-conversations|connector-cloud)\//
   },
   {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}integrations`,
@@ -109,7 +110,7 @@ export const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }
   {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}browser`,
     pattern:
-      /\/src\/(?:main|shared)\/(?:browser|computer)\/(?!extensions\/declarative-net-request\/)/
+      /\/src\/(?:main|shared)\/(?:browser|computer|emulator)\/(?!extensions\/declarative-net-request\/)/
   },
   {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}browser-dnr`,
@@ -117,7 +118,8 @@ export const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }
   },
   {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}plugins`,
-    pattern: /\/src\/(?:main|shared)\/(?:plugins|skills)\//
+    pattern:
+      /\/src\/(?:main|shared)\/(?:plugins|skills|startup\/plugin-startup|ipc\/(?:plugins|skills|skill-delete)|rpc-contract\/(?:plugins|skills)|runtime\/integrations\/skill|runtime\/rpc\/methods\/(?:plugins|skills))\//
   },
   {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}dictation-words`,
@@ -144,6 +146,11 @@ export const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }
   }
 ]
 
+export const PACKED_BACKEND_LAZY_DOMAIN_CHUNKS: readonly string[] = MAIN_LAZY_DOMAIN_RULES.map(
+  (rule) =>
+    `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}${rule.chunk.slice(PACKED_LAZY_CHUNK_PREFIX.length)}`
+)
+
 export const UNPACKED_CHUNK_PREFIX = 'node-'
 
 // Priority-ordered downward-closed chunk tiers so Rolldown's default recursive dependency
@@ -151,6 +158,7 @@ export const UNPACKED_CHUNK_PREFIX = 'node-'
 export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: `${UNPACKED_CHUNK_PREFIX}worker-core`, priority: 68 },
   { name: `${UNPACKED_CHUNK_PREFIX}zod`, priority: 67 },
+  { name: `${UNPACKED_CHUNK_PREFIX}yaml`, priority: 66.5 },
   { name: `${UNPACKED_CHUNK_PREFIX}worker-daemon`, priority: 66 },
   { name: `${UNPACKED_CHUNK_PREFIX}worker-watchdog`, priority: 65 },
   { name: `${UNPACKED_CHUNK_PREFIX}worker-shared`, priority: 64 },
@@ -160,7 +168,6 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: `${UNPACKED_CHUNK_PREFIX}session-scanner`, priority: 62 },
   { name: `${UNPACKED_CHUNK_PREFIX}daemon-zodfree-shared`, priority: 61.5 },
   { name: `${UNPACKED_CHUNK_PREFIX}worker-zodfree`, priority: 61 },
-  { name: `${UNPACKED_CHUNK_PREFIX}daemon-zod-light`, priority: 60.8 },
   { name: `${UNPACKED_CHUNK_PREFIX}cli-zod-light`, priority: 60.7 },
   { name: `${UNPACKED_CHUNK_PREFIX}workers-zod-light-startup`, priority: 60.6 },
   { name: `${UNPACKED_CHUNK_PREFIX}workers-zod-light`, priority: 60.5 },
@@ -171,7 +178,9 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: `${UNPACKED_CHUNK_PREFIX}workers-zod-startup`, priority: 53.5 },
   { name: `${UNPACKED_CHUNK_PREFIX}workers-zod`, priority: 53 },
   { name: `${UNPACKED_CHUNK_PREFIX}workers-zod-lazy`, priority: 52.5 },
+  { name: `${UNPACKED_CHUNK_PREFIX}cli-profile-startup`, priority: 50.5 },
   { name: `${UNPACKED_CHUNK_PREFIX}cli-startup`, priority: 50 },
+  { name: `${UNPACKED_CHUNK_PREFIX}cli-workers`, priority: 47 },
   { name: `${UNPACKED_CHUNK_PREFIX}cli`, priority: 45 },
   { name: `${UNPACKED_CHUNK_PREFIX}workers-startup`, priority: 40 },
   { name: `${UNPACKED_CHUNK_PREFIX}workers`, priority: 35 },
@@ -182,17 +191,36 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: 'packed-workers-pdf', priority: 30 },
   { name: 'packed-workers-startup', priority: 28 },
   { name: 'packed-workers', priority: 25 },
-  { name: 'packed-backend-bootstrap', priority: 24.6 },
-  { name: 'packed-backend-usage', priority: 24.4 },
-  { name: 'packed-backend-startup', priority: 24 },
-  { name: 'packed-backend', priority: 23 },
+  { name: 'packed-backend-bootstrap', priority: 24.8 },
+  { name: 'packed-backend-usage', priority: 24.6 },
+  { name: 'packed-backend-startup', priority: 24.4 },
+  { name: 'packed-backend-ready', priority: 24.2 },
+  { name: 'packed-backend', priority: 24 },
+  { name: 'packed-backend-deferred', priority: 23.95 },
+  { name: 'packed-backend-plugin-startup', priority: 23.92 },
+  ...PACKED_BACKEND_LAZY_DOMAIN_CHUNKS.filter(
+    (name) => name !== `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}plugins`
+  ).map((name, index) => ({
+    name,
+    priority: 23.9 - index * 0.1
+  })),
+  { name: `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}misc`, priority: 22.5 },
+  // Keep plugin chunks below misc so shared helpers never get pulled into plugins and force non-plugin chunks to require them.
+  { name: `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}plugins`, priority: 22.4 },
   { name: 'packed-backend-runtime', priority: 22 },
   { name: 'main-startup', priority: 20 },
-  ...MAIN_LAZY_DOMAIN_RULES.map((rule, index) => ({
+  { name: `${PACKED_LAZY_CHUNK_PREFIX}backend-ready`, priority: 19.8 },
+  { name: `${PACKED_LAZY_CHUNK_PREFIX}boot`, priority: 19.5 },
+  { name: `${PACKED_LAZY_CHUNK_PREFIX}deferred`, priority: 19.3 },
+  { name: `${PACKED_LAZY_CHUNK_PREFIX}plugin-startup`, priority: 19.2 },
+  ...MAIN_LAZY_DOMAIN_RULES.filter(
+    (rule) => rule.chunk !== `${PACKED_LAZY_CHUNK_PREFIX}plugins`
+  ).map((rule, index) => ({
     name: rule.chunk,
     priority: 19 - index
   })),
-  { name: `${PACKED_LAZY_CHUNK_PREFIX}misc`, priority: 5 }
+  { name: `${PACKED_LAZY_CHUNK_PREFIX}misc`, priority: 6 },
+  { name: `${PACKED_LAZY_CHUNK_PREFIX}plugins`, priority: 5 }
 ]
 
 // Larger Zod-using SQLite workers isolated from CLI/daemon startup bundles while sharing `node-zod`.
@@ -241,4 +269,14 @@ export function classifyMainLazyChunk(id: string): string {
     }
   }
   return `${PACKED_LAZY_CHUNK_PREFIX}misc`
+}
+
+export function classifyPackedBackendLazyChunk(id: string): string {
+  const normalized = normalizeModulePath(id)
+  for (const rule of MAIN_LAZY_DOMAIN_RULES) {
+    if (rule.pattern.test(normalized)) {
+      return `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}${rule.chunk.slice(PACKED_LAZY_CHUNK_PREFIX.length)}`
+    }
+  }
+  return `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}misc`
 }

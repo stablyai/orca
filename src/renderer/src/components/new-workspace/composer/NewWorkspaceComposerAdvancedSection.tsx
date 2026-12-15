@@ -140,7 +140,6 @@ export function NewWorkspaceComposerAdvancedSection({
   } else if (!hasMoreValues && prevHasMoreValues) {
     setPrevHasMoreValues(false)
   }
-  const hasOpenedMore = useLatchedOpen(advancedOpen && moreOpen)
 
   const handleNotePaste = React.useCallback((event: React.ClipboardEvent<HTMLTextAreaElement>) => {
     const text = event.clipboardData.getData('text/plain')
@@ -182,12 +181,13 @@ export function NewWorkspaceComposerAdvancedSection({
     (!smartNameSelection || smartNameSelection.kind === 'branch')
   const showSetupRow = setupControlsEnabled && Boolean(setupConfig)
   const showNestUnderRow = selectedRepoIsGit && branchesEnabled && Boolean(onParentWorktreeIdChange)
-  const showCheckoutRow = sparseControlsEnabled
-  const checkoutDisabledReason = !selectedRepoIsGit
-    ? t('auto.components.NewWorkspaceComposerCard.needsGitRepo', 'Needs a git repo')
-    : !canUseSparseCheckout
-      ? t('auto.components.NewWorkspaceComposerCard.localOnly', 'Local only')
-      : undefined
+  const showCheckoutRow = sparseControlsEnabled && selectedRepoIsGit
+  // Folder and group targets only have Note below the fold, so a toggle would just add a click.
+  const showMoreToggle =
+    (Boolean(smartNameSelection) || showBranchRow || showSetupRow) &&
+    (showNestUnderRow || showCheckoutRow)
+  const moreExpanded = moreOpen || !showMoreToggle
+  const hasOpenedMore = useLatchedOpen(advancedOpen && moreExpanded)
 
   return (
     <div
@@ -274,7 +274,7 @@ export function NewWorkspaceComposerAdvancedSection({
               />
             ) : null}
 
-            <Collapse open={moreOpen} keepMounted overflowVisibleWhenOpen={sparseEditorActive}>
+            <Collapse open={moreExpanded} keepMounted overflowVisibleWhenOpen={sparseEditorActive}>
               <div className="flex flex-col">
                 {hasOpenedMore ? (
                   <>
@@ -295,7 +295,7 @@ export function NewWorkspaceComposerAdvancedSection({
                               value={parentWorktreeId}
                               onChange={onParentWorktreeIdChange}
                               activeFolderWorkspaceId={activeFolderWorkspaceId}
-                              disabled={!advancedOpen || !moreOpen}
+                              disabled={!advancedOpen || !moreExpanded}
                               labelId={nestUnderLabelId}
                               compact
                             />
@@ -347,7 +347,6 @@ export function NewWorkspaceComposerAdvancedSection({
                               selectedPresetId={sparseSelectedPresetId}
                               onSelectPreset={onSparseSelectPreset}
                               disabled={!canUseSparseCheckout}
-                              disabledReason={checkoutDisabledReason}
                               labelId={checkoutLabelId}
                               compact
                             />
@@ -361,25 +360,27 @@ export function NewWorkspaceComposerAdvancedSection({
             </Collapse>
           </div>
 
-          <div className="flex items-center justify-between gap-2">
-            <button
-              type="button"
-              aria-expanded={moreOpen}
-              onClick={() => setMoreOpen((open) => !open)}
-              className="-ml-1 inline-flex cursor-pointer items-center gap-1 rounded px-1 py-0.5 text-[11.5px] font-medium text-muted-foreground transition-colors outline-none hover:bg-foreground/[0.04] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
-            >
-              <span>
-                {moreOpen
-                  ? t('auto.components.NewWorkspaceComposerCard.fewerOptions', 'Fewer options')
-                  : t('auto.components.NewWorkspaceComposerCard.moreOptions', 'More options')}
-              </span>
-              <ChevronDown
-                className={cn(
-                  'size-3 shrink-0 transition-transform motion-reduce:transition-none',
-                  moreOpen && 'rotate-180'
-                )}
-              />
-            </button>
+          <div className="flex items-center justify-between gap-2 empty:hidden">
+            {showMoreToggle ? (
+              <button
+                type="button"
+                aria-expanded={moreOpen}
+                onClick={() => setMoreOpen((open) => !open)}
+                className="-ml-1 inline-flex cursor-pointer items-center gap-1 rounded px-1 py-0.5 text-[11.5px] font-medium text-muted-foreground transition-colors outline-none hover:bg-foreground/[0.04] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+              >
+                <span>
+                  {moreOpen
+                    ? t('auto.components.NewWorkspaceComposerCard.fewerOptions', 'Fewer options')
+                    : t('auto.components.NewWorkspaceComposerCard.moreOptions', 'More options')}
+                </span>
+                <ChevronDown
+                  className={cn(
+                    'size-3 shrink-0 transition-transform motion-reduce:transition-none',
+                    moreOpen && 'rotate-180'
+                  )}
+                />
+              </button>
+            ) : null}
             {sparseDraftState === 'unsaved' ? (
               <span className="text-xs text-muted-foreground">
                 {t('auto.components.NewWorkspaceComposerCard.unsavedChanges', 'Unsaved changes')}

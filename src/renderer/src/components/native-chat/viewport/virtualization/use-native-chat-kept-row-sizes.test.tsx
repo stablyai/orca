@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { Activity, useLayoutEffect, useRef } from 'react'
+import { Activity, useLayoutEffect } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { render } from '@testing-library/react'
 import type { VirtualItem, Virtualizer } from '@tanstack/react-virtual'
@@ -97,10 +97,8 @@ function RetiredHarness({
   virtualizer: FakeVirtualizer
   transcriptKey: string
 }): null {
-  const scrollRef = useRef<HTMLDivElement | null>(null)
   useNativeChatRetiredMeasurements({
     itemKeys,
-    scrollRef,
     virtualizer: asVirtualizer(virtualizer),
     transcriptKey
   })
@@ -524,7 +522,10 @@ describe('use-native-chat-kept-row-sizes invariants', () => {
       <RetiredHarness itemKeys={['keep-0']} virtualizer={virtualizer} transcriptKey="chat-a" />
     )
 
-    expect(virtualizer.measure).toHaveBeenCalledTimes(1)
+    expect(virtualizer.measure).not.toHaveBeenCalled()
+    expect(virtualizer.resizeItem).not.toHaveBeenCalled()
+    expect(virtualizer.itemSizeCache.has('retired-0')).toBe(false)
+    expect(virtualizer.itemSizeCache.get('keep-0')).toBe(80)
     expect(mermaidDiagramCountChanged(handle, 'retired-0')).toBe(false)
     expect(mermaidDiagramCountChanged(handle, 'keep-0')).toBe(true)
     const returning = document.createElement('div')
