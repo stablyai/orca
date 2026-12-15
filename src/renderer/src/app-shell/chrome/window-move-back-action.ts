@@ -14,6 +14,7 @@ import {
   useWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
@@ -66,7 +67,7 @@ export function useMoveBackDestinationLabel(): string {
   const ref = currentWindowWorkspaceRef(snapshot)
   const worktreesByRepo = useAppStore(selectWorktreesByRepo)
   const folderWorkspaces = useAppStore(selectFolderWorkspaces)
-  const worktreeLineageById = useAppStore((s) => s.worktreeLineageById)
+  const worktreeLineageById = useAppStoreKey('worktreeLineageById')
 
   return useMemo(() => {
     if (projectOrBot) {

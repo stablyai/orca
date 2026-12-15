@@ -9,7 +9,6 @@ import {
 import { useNativeChatReaderScrollInput } from '../native-chat/viewport/scroll/native-chat-reader-scroll-input'
 import { useNativeChatToolRunScroll } from '../native-chat/viewport/scroll/native-chat-transcript-scroll-context'
 import { useNativeChatTranscriptScroll } from '../native-chat/viewport/scroll/use-native-chat-transcript-scroll'
-import { nativeChatReadableViewportHeight } from '../native-chat/viewport/scroll/use-native-chat-viewport-inset'
 import {
   announceNativeChatMessagesChanged,
   useNativeChatMessageRevealAnswer,
@@ -74,9 +73,7 @@ export function useBotTranscriptFollow({
         const rowTop = layoutDelta + scroller.scrollTop
         if (edge === 'end') {
           // The row's end at the viewport's bottom, for a row taller than the room below the header.
-          scrollTo(
-            Math.max(0, rowTop + row.offsetHeight - nativeChatReadableViewportHeight(scroller))
-          )
+          scrollTo(Math.max(0, rowTop + row.offsetHeight - scroller.clientHeight))
           return
         }
         const stickyTop = Number.parseFloat(scroller.style.scrollPaddingTop) || 0

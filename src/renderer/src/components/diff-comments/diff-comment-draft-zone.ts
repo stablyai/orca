@@ -1,16 +1,16 @@
 import type { GitHubImageIntake } from '@/components/github/use-github-image-uploads'
 import { useCallback, useEffect, useRef } from 'react'
 import type { editor as monacoEditor } from 'monaco-editor'
-import { createRoot } from 'react-dom/client'
-import { installDiffCommentZoneMouseDownStopper } from './diff-comment-zone-mouse-events'
 import { renderDiffCommentDraftCard } from './diff-comment-zone-card'
+import { remapDiffCommentDraft } from './diff-comment-draft-remap'
+import { useEditorScopedDraftProtection } from './active-diff-comment-drafts'
 import {
+  createDiffCommentDraftZoneEntry,
   resizeDiffCommentZone,
   snapshotDiffCommentDraft,
+  teardownDiffCommentDraftZone,
   type CarriedDiffCommentDraft,
   type OpenDiffCommentDraft,
-  type RestoreDiffCommentDraft,
-  DRAFT_ZONE_DEFAULT_HEIGHT,
   type DraftZoneEntry
 } from './diff-comment-view-zone-entry'
 
@@ -67,6 +67,14 @@ export function useDiffCommentDraftZone({
   const unmountedRef = useRef(false)
   const onCreateCommentRef = useRef(onCreateComment)
   const onLegacyAddCommentClickRef = useRef(onAddCommentClick)
+  const getEditorDomNode = useCallback(() => editor?.getDomNode?.() ?? null, [editor])
+  const setDraftProtection = useEditorScopedDraftProtection(editor ? getEditorDomNode : null)
+  const syncDraftProtection = useCallback(
+    (node?: Element | null): void => {
+      setDraftProtection(draftZoneRef.current !== null || pendingDraftRef.current !== null, node)
+    },
+    [setDraftProtection]
+  )
 
   useEffect(() => {
     unmountedRef.current = false
@@ -90,91 +98,70 @@ export function useDiffCommentDraftZone({
     reanchorFrameRef.current = null
   }, [])
 
-  const disposeDraftZone = useCallback((focusEditor = false): void => {
-    const entry = draftZoneRef.current
-    if (!entry) {
-      return
-    }
-    draftZoneRef.current = null
-    if (entry.editor.getModel()) {
-      entry.editor.changeViewZones((accessor) => accessor.removeZone(entry.zoneId))
-    }
-    entry.disposeMouseDownStopper()
-    queueMicrotask(() => entry.root.unmount())
-    if (focusEditor) {
-      entry.editor.focus()
-    }
-  }, [])
+  const disposeDraftZone = useCallback(
+    (focusEditor = false): void => {
+      const entry = draftZoneRef.current
+      if (!entry) {
+        return
+      }
+      draftZoneRef.current = null
+      teardownDiffCommentDraftZone(entry, focusEditor)
+      syncDraftProtection()
+    },
+    [syncDraftProtection]
+  )
 
   // Re-anchor frames and settling submits need the latest opener.
-  const openDraftRef = useRef<OpenDiffCommentDraft>(() => false)
+  const reopenDraftRef = useRef<(pending: CarriedDiffCommentDraft) => boolean>(() => false)
 
   // Restore failed submissions after teardown unless another card now owns the composer; the toast covers displaced failures.
-  const restoreFailedSubmit = useCallback<RestoreDiffCommentDraft>((draft, body, createComment) => {
-    if (
-      unmountedRef.current ||
-      draftZoneRef.current ||
-      openDraftRef.current(draft, body, createComment)
-    ) {
-      return
-    }
-    pendingDraftRef.current = { draft, body, createComment }
-  }, [])
+  const restoreFailedSubmit = useCallback(
+    (pending: CarriedDiffCommentDraft) => {
+      if (
+        unmountedRef.current ||
+        draftZoneRef.current ||
+        pendingDraftRef.current ||
+        reopenDraftRef.current(pending)
+      ) {
+        return
+      }
+      pendingDraftRef.current = pending
+      syncDraftProtection()
+    },
+    [syncDraftProtection]
+  )
 
   const openDraft = useCallback<OpenDiffCommentDraft>(
-    (draft, initialBody = '', capturedCreateComment = onCreateCommentRef.current) => {
-      if (!editor || !editor.getModel() || !capturedCreateComment || !canOpenDraft) {
+    (
+      requestedDraft,
+      initialBody = '',
+      capturedCreateComment = onCreateCommentRef.current,
+      restore
+    ) => {
+      const model = editor?.getModel()
+      if (!editor || !model || !capturedCreateComment || !canOpenDraft) {
         return false
       }
 
+      const baseLines = model.getLinesContent()
+      const draft = restore
+        ? remapDiffCommentDraft(requestedDraft, restore.baseLines, baseLines)
+        : requestedDraft
       disposeDraftZone()
       editor.changeViewZones((accessor) => {
-        const dom = document.createElement('div')
-        dom.className = 'orca-diff-comment-inline'
-        const marginDom = document.createElement('div')
-        marginDom.className = 'orca-diff-comment-draft-margin'
-        const disposeDomMouseDownStopper = installDiffCommentZoneMouseDownStopper(dom)
-        const disposeMarginMouseDownStopper = installDiffCommentZoneMouseDownStopper(marginDom)
-        const root = createRoot(dom)
-        let didFocus = false
-        const delegate: monacoEditor.IViewZone = {
-          afterLineNumber: draft.lineNumber,
-          heightInPx: DRAFT_ZONE_DEFAULT_HEIGHT,
-          domNode: dom,
-          marginDomNode: marginDom,
-          suppressMouseDown: false,
-          onDomNodeTop: () => {
-            if (didFocus) {
-              return
-            }
-            const textarea = dom.querySelector<HTMLTextAreaElement>('textarea')
-            if (!textarea) {
-              return
-            }
-            didFocus = true
-            textarea.focus()
-          }
-        }
-        const zoneId = accessor.addZone(delegate)
-        const entry: DraftZoneEntry = {
+        const entry = createDiffCommentDraftZoneEntry(
           editor,
-          zoneId,
-          domNode: dom,
-          marginDomNode: marginDom,
-          delegate,
-          root,
+          accessor,
           draft,
-          body: initialBody,
-          createComment: capturedCreateComment,
-          submitting: false,
-          disposeMouseDownStopper: () => {
-            disposeDomMouseDownStopper()
-            disposeMarginMouseDownStopper()
-          }
-        }
+          baseLines,
+          initialBody,
+          capturedCreateComment,
+          restore
+        )
         draftZoneRef.current = entry
+        syncDraftProtection(editor.getDomNode?.() ?? null)
 
-        renderDiffCommentDraftCard(root, draft, {
+        renderDiffCommentDraftCard(entry.root, draft, {
           imageUploadAddress,
           placeholder: draftPlaceholder,
           submitLabel: draftSubmitLabel,
@@ -186,6 +173,8 @@ export function useDiffCommentDraftZone({
           },
           resizeZone: () => {
             if (draftZoneRef.current === entry) {
+              // Monaco calls onDomNodeTop before unhiding the zone, so the card's first layout is the first focusable point.
+              entry.delegate.focusDraft()
               resizeDiffCommentZone(editor, entry)
             }
           },
@@ -215,7 +204,7 @@ export function useDiffCommentDraftZone({
                   disposeDraftZone(entry.domNode.contains(document.activeElement))
                 }
               } else if (draftZoneRef.current !== entry) {
-                restoreFailedSubmit(draft, body, entry.createComment)
+                restoreFailedSubmit(snapshotDiffCommentDraft(entry))
               }
             }
           }
@@ -232,12 +221,14 @@ export function useDiffCommentDraftZone({
       draftPlaceholder,
       draftSubmitLabel,
       editor,
-      restoreFailedSubmit
+      restoreFailedSubmit,
+      syncDraftProtection
     ]
   )
 
   useEffect(() => {
-    openDraftRef.current = openDraft
+    reopenDraftRef.current = (pending) =>
+      openDraft(pending.draft, pending.body, pending.createComment, pending)
   }, [openDraft])
 
   // Keep the stash until mounting succeeds; the editor may still be refreshing on the first frame.
@@ -248,11 +239,12 @@ export function useDiffCommentDraftZone({
     reanchorFrameRef.current = requestAnimationFrame(() => {
       reanchorFrameRef.current = null
       const pending = pendingDraftRef.current
-      if (pending && openDraftRef.current(pending.draft, pending.body, pending.createComment)) {
+      if (pending && reopenDraftRef.current(pending)) {
         pendingDraftRef.current = null
+        syncDraftProtection()
       }
     })
-  }, [])
+  }, [syncDraftProtection])
 
   const openDraftFromArgs = useCallback(
     (args: { lineNumber: number; startLine?: number; top: number }): void => {
@@ -280,8 +272,9 @@ export function useDiffCommentDraftZone({
       ) {
         pendingDraftRef.current = pending
       }
+      syncDraftProtection()
     },
-    [canOpenDraft, cancelReanchorFrame, openDraft]
+    [canOpenDraft, cancelReanchorFrame, openDraft, syncDraftProtection]
   )
 
   useEffect(() => {

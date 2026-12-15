@@ -233,10 +233,14 @@ export async function registerRuntimeEnvironmentHandlers(
         await import('./pairing/runtime-environment-managed-pairing-refusal')
       return await recoverRefusedManagedPairing(getUserDataPath(), environmentId)
     },
-    sharedControl: async (environmentId) => {
+    sharedControl: async (environmentId, refusedPairingKey) => {
       const { handleManagedSharedControlRefusal } =
         await import('./pairing/runtime-environment-managed-pairing-refusal')
-      return await handleManagedSharedControlRefusal(getUserDataPath(), environmentId)
+      return await handleManagedSharedControlRefusal(
+        getUserDataPath(),
+        environmentId,
+        refusedPairingKey
+      )
     },
     connectRequested: (environmentId) =>
       forgetManagedOrcadAutomaticFailures(getUserDataPath(), environmentId)

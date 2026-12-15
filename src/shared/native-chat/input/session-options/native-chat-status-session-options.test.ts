@@ -17,7 +17,7 @@ function chip(scopeKey: string, dispatchCommand: () => Promise<void> = async () 
     modelLabel: 'Model',
     dispatchCommand
   })!
-  const report = (model: string, effort: string, sessionId = 'session-a') => {
+  const report = (model: string, effort?: string, sessionId = 'session-a') => {
     const reported = takeNativeChatStatusReport(memory, scopeKey, 'claude', claude, claude.models, {
       model,
       providerSession: { id: sessionId, effort }
@@ -26,12 +26,35 @@ function chip(scopeKey: string, dispatchCommand: () => Promise<void> = async () 
       surface.reportSessionOptions(reported.values, reported.forNewModel)
     }
   }
-  const shown = (id: string) => {
-    const kind = surface.getSnapshot().find((row) => row.id === id)?.kind
-    return kind?.type === 'select' ? kind.currentValue : undefined
-  }
-  return { surface, report, shown }
+  const row = (id: string) => surface.getSnapshot().find((option) => option.id === id)
+  const shown = (id: string) => row(id)?.kind.currentValue
+  const source = (id: string) => row(id)?.valueSource
+  return { surface, report, shown, source }
 }
+
+it('fills only the options a chat holds no value for from the launch', async () => {
+  const launch = { model: 'opus', effort: 'high', fastMode: 'true' }
+  const empty = chip('launch-fill-empty')
+  empty.surface.fillAppliedSessionOptions(launch)
+  expect([empty.shown('model'), empty.shown('effort'), empty.source('effort')]).toEqual([
+    'opus',
+    'high',
+    'applied'
+  ])
+  // A toggle flips from what the chat believes, so an unconfirmed launch value is never its baseline.
+  expect(empty.source('fastMode')).toBe('unknown')
+
+  const picked = chip('launch-fill-pick')
+  await picked.surface.setOption('effort', 'low')
+  picked.surface.fillAppliedSessionOptions(launch)
+  expect([picked.shown('effort'), picked.source('effort')]).toEqual(['low', 'dispatched'])
+
+  // A launch naming no model lands its effort on the model the agent reported.
+  const reported = chip('launch-fill-reported')
+  reported.report('claude-opus-5-5')
+  reported.surface.fillAppliedSessionOptions({ effort: 'high' })
+  expect([reported.shown('effort'), reported.source('effort')]).toEqual(['high', 'applied'])
+})
 
 it('shows the live Claude effort with its model and follows an /effort change', () => {
   const { report, shown } = chip('status-report-effort')
