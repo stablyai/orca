@@ -1,3 +1,4 @@
+import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
 import { followAgyHostMove } from '../../../providers/accounts/automatic-antigravity-follow'
 import type { OrderedAccountProvider } from '../../../../shared/agent-accounts/provider-account-order'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
@@ -201,7 +202,7 @@ export function createHostAutomaticSwitchAdapters(
       deps.stateKey('antigravity', now, `:${antigravityChatSignIn.get().revision}`),
     ...onwardAdapterMethods('antigravity', deps.settings, deps.launchAccountId),
     terminal: agyTerminal,
-    followHostMove: followAgyHostMove(deps, agyTerminal.hostAccount),
+    followHostMove: followAgyHostMove(deps, AGY_HOST_SELECTION.target),
     switch: async (input) => {
       const store = deps.requireStore()
       if (
