@@ -1,3 +1,5 @@
+import { settleDeletedChat } from '../lifecycle/chat-end'
+import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { OrcaRuntimeWithGetPtyRecordForPaneKey } from '../../mailbox/routing/terminal-pane-mail-routing'
 import { escalateChatWorkerError } from './chat-worker-error-escalation'
 import type {
@@ -69,6 +71,17 @@ export abstract class RuntimeChatWorkerEvents extends RuntimeStructuredAgentHost
   abstract onStructuredSessionStatusForMail(
     ...args: Parameters<OrcaRuntimeWithGetPtyRecordForPaneKey['onStructuredSessionStatusForMail']>
   ): ReturnType<OrcaRuntimeWithGetPtyRecordForPaneKey['onStructuredSessionStatusForMail']>
+
+  settleDeletedChat(root: string, ids: readonly string[], after?: () => Promise<void>) {
+    const deps = {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this routing layer belongs to OrcaRuntimeService.
+      runtime: this as unknown as OrcaRuntimeService,
+      reports: this.workerTurnStopReportDeps,
+      scheduler: this.mailPointerRepointScheduler,
+      terminals: this.orchestrationMailboxDeliveryTarget
+    }
+    return settleDeletedChat(deps, root, ids, after)
+  }
 
   abstract onStructuredSessionTabHidden(
     ...args: Parameters<OrcaRuntimeWithGetPtyRecordForPaneKey['onStructuredSessionTabHidden']>

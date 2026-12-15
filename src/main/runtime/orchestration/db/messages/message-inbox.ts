@@ -1,3 +1,4 @@
+import { deferMailEffect } from '../committed-mail-effects'
 import { undeliveredInboxQuery, type UndeliveredInboxOptions } from './undelivered-inbox-query'
 import { noteQuestionEdge } from './question-edges'
 import { schedulePruneReadMessagesFromAudienceCache } from './run-mailbox-audience-cache'
@@ -53,7 +54,9 @@ function runBatchedMessageMutation(
   }
   if (readMailboxes.length > 0) {
     try {
-      db.mailReadListener?.(readMailboxes)
+      if (!deferMailEffect(() => db.mailReadListener?.(readMailboxes))) {
+        db.mailReadListener?.(readMailboxes)
+      }
     } catch {
       // A listener fault cannot undo a committed read.
     }

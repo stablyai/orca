@@ -233,11 +233,12 @@ export function runsBoundToCoordinator(
 export function unbindOtherRunsForCoordinator(
   this: OrchestrationDb,
   caller: OrchestrationCoordinatorKey,
-  exceptRunId: string
+  exceptRunId: string,
+  eligible: (run: RunRow) => boolean = () => true
 ): string[] {
   const changed: string[] = []
   for (const run of this.runsBoundToCoordinator(caller)) {
-    if (run.id !== exceptRunId) {
+    if (run.id !== exceptRunId && eligible(run)) {
       const address = mailboxAddressOf(runCoordinatorKey(run))
       if (address !== null && this.routeAllUnreadDirectMessagesToRunMailbox(run.id, address) > 0) {
         changed.push(address)

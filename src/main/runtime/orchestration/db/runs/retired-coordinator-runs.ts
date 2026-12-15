@@ -15,6 +15,10 @@ function retireCoordinatorRuns(
   const changed = runLifecycleWriteTransaction(db.db, 'retire_coordinator_runs', () =>
     db.unbindOtherRunsForCoordinator(coordinator, '')
   )
+  publishRetiredRuns(db, changed)
+}
+
+export function publishRetiredRuns(db: OrchestrationDb, changed: string[]): void {
   if (changed.length > 0) {
     db.crewChanges.notify(
       Object.assign(new Set(['topology'] as const), { trafficAddresses: new Set(changed) })

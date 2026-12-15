@@ -61,6 +61,7 @@ it('drops a deleted chat from status readers subscribed, offline at the delete, 
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: deleteOrcaChat reads only these runtime members; its orchestration-db steps catch this throw.
   const runtime = {
     ensureStructuredAgentSessionHost: async () => {},
+    settleDeletedChat: async () => {},
     bots: { list: () => [] },
     chatTabPeople: () => [],
     // Only the host's list holds the chat here.
@@ -111,6 +112,7 @@ it('drops Orca queued follow-ups before stopping the provider when deleting a ch
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: deleteOrcaChat reads only these runtime members; its orchestration-db steps catch this throw.
   const runtime = {
     ensureStructuredAgentSessionHost: async () => {},
+    settleDeletedChat: async () => {},
     bots: { list: () => [] },
     chatTabPeople: () => [],
     closeChatTabs: async () => ({ hostList: true }),

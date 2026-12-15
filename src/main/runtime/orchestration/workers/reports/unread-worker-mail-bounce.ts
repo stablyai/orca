@@ -1,3 +1,7 @@
+import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { structuredWorkerSessionForgotten } from '../../terminal-authority/structured-sessions/structured-worker-session-forgotten'
+import { structuredWorkerProcessIncarnation } from '../../terminal-authority/structured-sessions/structured-worker-incarnation'
+import { FOLLOW_UP_MESSAGE_TYPES } from '../../db/dispatch-context/worker-follow-up-plan'
 import { createHash } from 'node:crypto'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { dispatchReportMailbox } from './dispatch-report-mailbox'
@@ -109,6 +113,28 @@ export function bounceUnreadWorkerMail(
     payload: { dispatchId, kind, reason, unreadCount: count, latestMessageId: latest.id }
   }
   return escalateWorkerFailure(db, dispatch, opts, notify) !== null
+}
+
+export async function bounceRestoredStoppedMail(
+  rt: StrandedWorkerMailRuntime & { notifyMessageArrived: NotifyFn },
+  db: OrchestrationDb,
+  dispatchId: string
+) {
+  const session = db.getDispatchContextById(dispatchId)?.assignee_orca_session_id
+  if (
+    session &&
+    (getStructuredAgentSessionHost()?.deps.store.deletedChats?.hasSession(session) ||
+      (await structuredWorkerSessionForgotten(structuredWorkerProcessIncarnation(session)))) &&
+    db
+      .getUnreadMessages(`dispatch:${dispatchId}`, [...FOLLOW_UP_MESSAGE_TYPES])
+      .every(
+        (m) =>
+          m.delivered_at && !m.pointer_enter_pending && !db.getStructuredMailSend(m.to_handle, m.id)
+      )
+  ) {
+    return
+  }
+  bounceStoppedWorkerUnreadMail(rt, db, dispatchId)
 }
 
 export const bounceStoppedWorkerUnreadMail = (

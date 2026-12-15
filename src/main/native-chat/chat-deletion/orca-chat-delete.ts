@@ -22,7 +22,6 @@ import { getStructuredAgentSessionHost } from '../agent-session-wire/host/struct
 import { forgetHostChatFiles } from '../chat-files/chat-file-cleanup'
 import { withdrawClientAsksOf } from '../../runtime/orchestration/federation/client-asks/client-ask-queue'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../shared/agent-session/identity/orca-session-address-prefix'
-import { retireChatRuns } from '../../runtime/orchestration/db/runs/retired-coordinator-runs'
 import {
   dropListedProviderRelay,
   keptProviderRelay,
@@ -276,10 +275,18 @@ export async function deleteOrcaChat(
       reason: 'deleted'
     })
   }
+  await runtime.settleDeletedChat(
+    chat.root,
+    chat.records.map((record) => record.sessionId),
+    async () => {
+      if (bot) {
+        for (const record of chat.records) {
+          await dropUnreadBotRequests(runtime, bot.id, 'chat-deleted', record.sessionId)
+        }
+      }
+    }
+  )
   for (const record of chat.records) {
-    // It never reads for its Runs again: their open worker asks are told now.
-    // After a bot handover no Run is bound here, so this only covers an early return.
-    retireChatRuns(runtime, record.sessionId)
     // An agent the terminal host still keeps for it (or its kept output) goes with it.
     dropListedProviderRelay(record.sessionId)
     dropMcpAppModelContext(record.sessionId)
@@ -290,11 +297,5 @@ export async function deleteOrcaChat(
       await forgetHostChatFiles(host, record).catch(() => {})
     }
   })()
-  if (bot) {
-    for (const record of chat.records) {
-      // Mail it never read goes unanswered, and its senders hear so.
-      await dropUnreadBotRequests(runtime, bot.id, 'chat-deleted', record.sessionId)
-    }
-  }
   return { outcome: 'deleted' }
 }

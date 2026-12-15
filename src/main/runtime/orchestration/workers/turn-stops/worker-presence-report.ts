@@ -222,7 +222,7 @@ function isDispatchOpen(db: OrchestrationDb, target: WorkerTurnStopDispatch): bo
   return target.kind === 'remote' || status === 'pending' || status === 'dispatched'
 }
 
-function storedReport(
+export function storedReport(
   report: RestReport,
   legacy: { legacyStopKey: string; legacyReportId?: string }
 ): string {

@@ -1,3 +1,4 @@
+import { deferMailEffect } from '../committed-mail-effects'
 import { dropReaderlessRunQuestions } from '../questions/readerless-run-questions'
 import type { OrchestrationDb } from '../orchestration-db'
 import { noteRoutedMessagesToRunMailbox } from './run-mailbox-audience-cache'
@@ -58,6 +59,9 @@ export function handHelperMailToRun(db: OrchestrationDb, dispatchId: string): vo
   db.fenceUnacknowledgedMailboxDeliveries(mailbox)
   noteRoutedMessagesToRunMailbox(db, handBack.mailbox, handBack.messageIds)
   dropReaderlessRunQuestions(db, runId)
+  if (deferMailEffect(() => db.mailHandBackListener?.(handBack))) {
+    return
+  }
   db.pendingMailHandBacks.push(handBack)
   if (db.pendingMailHandBacks.length === 1) {
     // Synchronous settlement lets this microtask run after the outermost commit or rollback.

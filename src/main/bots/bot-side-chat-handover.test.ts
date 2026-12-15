@@ -1,3 +1,5 @@
+import { settleDeletedChat } from '../runtime/orchestration/workers/lifecycle/chat-end'
+import { MailPointerRepointScheduler } from '../runtime/orchestration/mailbox/notifications/mail-pointer-repoint-scheduler'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -237,6 +239,25 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
       chatTabPersonOf: () => 'no-one' as const,
       closeChatTabs: async () => ({ hostList: true }),
       getOrchestrationDb: () => d,
+      getExistingOrchestrationDb: () => d,
+      forgetStructuredSessionMail: () => {},
+      settleDeletedChat(root: string, ids: string[], after: () => Promise<void>) {
+        return settleDeletedChat(
+          {
+            runtime: asRuntime(this),
+            reports: {
+              getDb: () => d,
+              isWaitingForMail: () => false,
+              notify: this.notifyMessageArrived
+            },
+            scheduler: new MailPointerRepointScheduler(() => {}),
+            terminals: { resolveTerminal: () => null, reachesOpenTerminal: () => false }
+          },
+          root,
+          ids,
+          after
+        )
+      },
       lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
       botItems: { existingStore: async () => asyncItemsRemote(store) },
       notifyMessageArrived: (to: string, type: string) => notified.push([to, type])

@@ -161,6 +161,9 @@ export async function forgetHostNativeChats(
       console.warn('[workspace-cleanup] Deleting a chat of a deleted workspace failed', error)
       result.failed += 1
     }
+    if (forgotten === true) {
+      host.deps.onSessionTabHidden?.(sessionId, undefined, true)
+    }
     result.deleted += forgotten === true ? 1 : 0
     if (forgotten === 'uncopied') {
       ;(result.skipped ??= []).push(sessionId)

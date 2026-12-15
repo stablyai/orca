@@ -238,7 +238,7 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         getOrchestrationDb: context.getOrchestrationDb
       }),
       conversationNaming: nameChat,
-      onSessionTabHidden: (sessionId) => context.onStructuredSessionTabHidden(sessionId),
+      onSessionTabHidden: context.onStructuredSessionTabHidden,
       queuedAgentMessageOwed: (sessionId, from) => context.structuredChatMailOwed(sessionId, from),
       assertNoTerminalWriter: (record) => context.assertStructuredChatAcquireAdmissible(record),
       attentionDelivery: createStructuredAttentionMobileDelivery({

@@ -229,7 +229,11 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
   }
 
   /** A closed chat ends its workers' Dispatches as a closed terminal does; /clear successors retain their work. */
-  onStructuredSessionTabHidden(sessionId: string): void {
+  onStructuredSessionTabHidden(sessionId: string, _tabId?: string, forgotten?: true): void {
+    if (forgotten) {
+      void this.settleDeletedChat(sessionId, [sessionId])
+      return
+    }
     try {
       const db = this.getExistingOrchestrationDb()
       for (const worker of db ? closedChatWorkersForSession(sessionId, db) : []) {

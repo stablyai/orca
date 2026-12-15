@@ -76,6 +76,7 @@ export async function waitForQuestionAnswer(args: {
     connectionLost: false
   })
   const deadline = Date.now() + timeoutMs
+  const alreadyTold = args.readQuestion()?.told
   while (true) {
     const current = args.readQuestion()
     // A departed or replaced caller must not take the answer: leave it unread and wake the worker with it.
@@ -124,6 +125,16 @@ export async function waitForQuestionAnswer(args: {
       return {
         ...unanswered,
         notice: notice.body,
+        told: current.told,
+        timedOut: false,
+        cancelled: false,
+        connectionLost: false
+      }
+    }
+    if (!alreadyTold && current.told === 'dropped') {
+      return {
+        ...unanswered,
+        notice: 'The chat closed. Do not wait for a reply.',
         told: current.told,
         timedOut: false,
         cancelled: false,

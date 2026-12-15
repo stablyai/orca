@@ -275,7 +275,7 @@ export type StructuredAgentSessionHostDeps = {
   /** A message the session took: one that opens its turn or joins its running one; must not throw. */
   onMessageAdmitted?: (message: AdmittedMessage) => void
   /** Advisory tab-hidden notice; failures are logged. */
-  onSessionTabHidden?: (sessionId: string, tabId?: string) => void
+  onSessionTabHidden?: (sessionId: string, tabId?: string, forgotten?: true) => void
   /** A permission pick committed, by `callerKey`; must not throw. */
   onPermissionPicked?: (sessionId: string, callerKey: string) => void
   /** Throws while a terminal may still write the record's head conversation; run before a spawn. */

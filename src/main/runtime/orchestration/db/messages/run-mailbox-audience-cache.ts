@@ -1,3 +1,4 @@
+import { deferMailEffect } from '../committed-mail-effects'
 import type { OrchestrationDb } from '../orchestration-db'
 import type { MessageType } from '../orchestration-records'
 
@@ -246,6 +247,9 @@ export function schedulePruneReadMessagesFromAudienceCache(
   }
   if (!db.db.isTransaction) {
     pruneReadMessagesFromAudienceCache(db, ids)
+    return
+  }
+  if (deferMailEffect(() => pruneReadMessagesFromAudienceCache(db, ids))) {
     return
   }
   const copy = [...ids]

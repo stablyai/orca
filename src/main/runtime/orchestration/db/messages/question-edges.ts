@@ -1,3 +1,4 @@
+import { deferMailEffect } from '../committed-mail-effects'
 // The writes an agent question's notice decision depends on, told after the write that made them
 // commits (node:sqlite is synchronous, so a microtask runs after it, or after its rollback).
 
@@ -24,6 +25,9 @@ export function listenForQuestionEdges(listener: (edge: QuestionEdge) => void): 
 
 export function noteQuestionEdge(edge: QuestionEdge): void {
   if (listeners.size === 0) {
+    return
+  }
+  if (deferMailEffect(() => noteQuestionEdge(edge))) {
     return
   }
   queueMicrotask(() => {
