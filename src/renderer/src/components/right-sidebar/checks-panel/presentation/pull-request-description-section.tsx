@@ -186,6 +186,11 @@ export function PullRequestDescriptionSection(props: {
                   !expanded && 'max-h-[240px] overflow-hidden',
                   !expanded && overflow && CLAMP_MASK
                 )}
+                onBlur={(event) => {
+                  if (document.hasFocus() && !event.currentTarget.contains(event.relatedTarget)) {
+                    event.currentTarget.scrollTop = 0
+                  }
+                }}
               >
                 <CommentMarkdown content={loadedBody} bodyImageUrls={bodyImageUrls} />
               </div>

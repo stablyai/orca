@@ -31,6 +31,8 @@ export type PullRequestHeaderOverflowAction = {
   disabled?: boolean
   icon?: React.ReactNode
   onSelect: () => void
+  minWidth?: number
+  extraItems?: React.ReactNode
 }
 
 export function usePullRequestHeaderActions(props: {
@@ -104,7 +106,7 @@ export function usePullRequestHeaderActions(props: {
         inlineActions: aiButton ? (
           <>
             {aiButton}
-            <span className="hidden shrink-0 @[288px]:inline-flex">{readyBtn}</span>
+            <span className="hidden shrink-0 @[368px]:inline-flex">{readyBtn}</span>
           </>
         ) : (
           readyBtn
@@ -114,7 +116,8 @@ export function usePullRequestHeaderActions(props: {
               label: readyLabel,
               disabled: readyDis,
               icon: <ReadyIcon className={cn(readying && 'animate-spin')} />,
-              onSelect: () => void actions.handleMarkReadyForReview()
+              onSelect: () => void actions.handleMarkReadyForReview(),
+              minWidth: 400
             }
           : null,
         actionError
@@ -131,17 +134,27 @@ export function usePullRequestHeaderActions(props: {
   const directOk = mergePresentation.directMergeAvailable
   if (queueEligible && review.autoMergeEnabled && !aiBlocker && !directOk) {
     return {
-      inlineActions: autoAction ? (
-        <Button
-          type="button"
-          variant="outline"
-          size="toolbar"
-          disabled={menuDisabled}
-          onClick={() => void actions.handleAutoMerge()}
-        >
-          {t('pullRequestSidebar.leaveQueue', 'Leave queue')}
-        </Button>
-      ) : null,
+      inlineActions: (
+        <div className="flex shrink-0 items-center gap-1.5">
+          <span className="inline-flex h-7 items-center gap-1.5 text-xs font-medium text-muted-foreground">
+            <LoaderCircle className="size-3.5 shrink-0 animate-spin text-status-warning-text motion-reduce:animate-none" />
+            <span className="hidden @[288px]:inline">
+              {t('pullRequestSidebar.inMergeQueue', 'In merge queue')}
+            </span>
+          </span>
+          {autoAction && (
+            <Button
+              type="button"
+              variant="outline"
+              size="toolbar"
+              disabled={menuDisabled}
+              onClick={() => void actions.handleAutoMerge()}
+            >
+              {t('pullRequestSidebar.leaveQueue', 'Leave queue')}
+            </Button>
+          )}
+        </div>
+      ),
       overflowAction: null,
       actionError
     }
@@ -176,6 +189,31 @@ export function usePullRequestHeaderActions(props: {
   const divCls = cn(
     'w-px shrink-0 self-stretch bg-workspace-status-review',
     mergeDisabled && 'opacity-50'
+  )
+  const mergeMenuItems = (
+    <>
+      {showMethodItems && (
+        <DropdownMenuLabel>{t('pullRequestSidebar.mergeMethod', 'Merge method')}</DropdownMenuLabel>
+      )}
+      {showMethodItems &&
+        mergeMethods.methods.map((method) => (
+          <DropdownMenuItem
+            key={method}
+            disabled={menuDisabled}
+            onSelect={() => setSelectedMergeMethod(method)}
+          >
+            <Check className={cn('size-3', selectedMergeMethod !== method && 'invisible')} />
+            {getPullRequestMergeMethodLabel(method, t)}
+          </DropdownMenuItem>
+        ))}
+      {autoAction && showMethodItems && <DropdownMenuSeparator />}
+      {autoAction && (
+        <DropdownMenuItem disabled={menuDisabled} onSelect={() => void actions.handleAutoMerge()}>
+          <Check className={cn('size-3', !review.autoMergeEnabled && 'invisible')} />
+          {autoAction.label}
+        </DropdownMenuItem>
+      )}
+    </>
   )
   const mergeSplit = (
     <TooltipProvider>
@@ -216,34 +254,7 @@ export function usePullRequestHeaderActions(props: {
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-52">
-              {showMethodItems && (
-                <DropdownMenuLabel>
-                  {t('pullRequestSidebar.mergeMethod', 'Merge method')}
-                </DropdownMenuLabel>
-              )}
-              {showMethodItems &&
-                mergeMethods.methods.map((method) => (
-                  <DropdownMenuItem
-                    key={method}
-                    disabled={menuDisabled}
-                    onSelect={() => setSelectedMergeMethod(method)}
-                  >
-                    <Check
-                      className={cn('size-3', selectedMergeMethod !== method && 'invisible')}
-                    />
-                    {getPullRequestMergeMethodLabel(method, t)}
-                  </DropdownMenuItem>
-                ))}
-              {autoAction && showMethodItems && <DropdownMenuSeparator />}
-              {autoAction && (
-                <DropdownMenuItem
-                  disabled={menuDisabled}
-                  onSelect={() => void actions.handleAutoMerge()}
-                >
-                  <Check className={cn('size-3', !review.autoMergeEnabled && 'invisible')} />
-                  {autoAction.label}
-                </DropdownMenuItem>
-              )}
+              {mergeMenuItems}
             </DropdownMenuContent>
           </DropdownMenu>
         )}
@@ -264,7 +275,8 @@ export function usePullRequestHeaderActions(props: {
           label: mergeLabel,
           disabled: mergeDisabled,
           icon: <MergeIcon className={cn(spin)} />,
-          onSelect: onPrimaryMerge
+          onSelect: onPrimaryMerge,
+          extraItems: hasMenuItems ? mergeMenuItems : undefined
         }
       : null,
     actionError

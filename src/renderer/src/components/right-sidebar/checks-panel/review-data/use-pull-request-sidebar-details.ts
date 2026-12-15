@@ -71,7 +71,8 @@ export function usePullRequestSidebarDetails(
   const [nonce, setNonce] = useState(0)
   const same = Boolean(prPrefix && st.key?.startsWith(prPrefix))
   const details = same ? st.details : null
-  const error = same && !details ? st.error : null
+  const error = reqKey && st.key === reqKey && !details ? st.error : null
+  const loading = Boolean(reqKey && !details && !error)
   const ref = useRef({ repo, pr, has: false })
   const fetched = useRef<string | null>(null)
   useEffect(() => {
@@ -121,5 +122,5 @@ export function usePullRequestSidebarDetails(
     const patch = bodyImageUrls ? { body, bodyImageUrls } : { body }
     setSt((x) => (x.details ? { ...x, details: { ...x.details, ...patch } } : x))
   }, [])
-  return { details, loading: Boolean(reqKey && !same), error, reloadDetails, setBody }
+  return { details, loading, error, reloadDetails, setBody }
 }

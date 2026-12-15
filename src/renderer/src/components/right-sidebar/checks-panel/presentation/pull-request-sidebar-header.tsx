@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import {
   ArrowLeft,
   Check,
@@ -24,11 +24,13 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { HostedReviewUnlinkMenuItem } from '@/components/source-control/HostedReviewUnlinkMenuItem'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
-import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { observeElementResize } from '@/lib/dom/shared-resize-observer'
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import { useNow } from '@/lib/window-activity/use-now'
-import { formatCompactDuration } from '../../../../../../shared/agent-status/presentation/agent-row-decay-state'
+import type { CopyTranslate } from '../../../../../../shared/i18n/english-translate'
+import { formatPrCommentRelativeTime } from '../../../../../../shared/source-control/review-comments/pr-comment-time'
 import { parseGitHubItemRepository } from '../../../../../../shared/github/work-items/work-item-target'
 import type { HostedReviewInfo as ChecksPanelReview } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import {
@@ -48,23 +50,12 @@ const SPIN = 'animate-spin motion-reduce:animate-none'
 export function formatPullRequestHeaderAge(
   iso: string | null | undefined,
   now: number,
-  t: Pick<Translate, never> &
-    ((key: string, fallback: string, vars?: Record<string, string>) => string)
+  t?: CopyTranslate
 ): string | null {
   if (!iso) {
     return null
   }
-  const ts = Date.parse(iso)
-  if (!Number.isFinite(ts)) {
-    return null
-  }
-  const delta = Math.max(0, now - ts)
-  if (delta < 60_000) {
-    return t('auto.components.dashboard.DashboardAgentRow.justNow', 'just now')
-  }
-  return t('auto.components.dashboard.DashboardAgentRow.timeAgo', '{{duration}} ago', {
-    duration: formatCompactDuration(delta)
-  })
+  return formatPrCommentRelativeTime(iso, now, t) || null
 }
 
 export function PullRequestSidebarHeader(props: {
@@ -84,7 +75,18 @@ export function PullRequestSidebarHeader(props: {
   const intlLocale = useIntlLocale()
   const now = useNow(60_000)
   const containerRef = useRef<HTMLDivElement | null>(null)
+  const [menuOpen, setMenuOpen] = useState(false)
   const [compactMenu, setCompactMenu] = useState(false)
+  const overflowMinWidth = props.overflowAction?.minWidth ?? COMPACT_HEADER_WIDTH
+  useEffect(() => {
+    const el = containerRef.current
+    if (!menuOpen || !el) {
+      return
+    }
+    const update = () => setCompactMenu(el.getBoundingClientRect().width < overflowMinWidth)
+    update()
+    return observeElementResize(el, update)
+  }, [menuOpen, overflowMinWidth])
   const isGitLab = review.provider === 'gitlab'
   const [numberLabel, hostLabel, shortLabel] = isGitLab
     ? [`!${review.number}`, 'GitLab', 'MR']
@@ -154,15 +156,18 @@ export function PullRequestSidebarHeader(props: {
           <div className="flex shrink-0 items-center gap-1.5">{props.inlineActions}</div>
         )}
         <DropdownMenu
+          open={menuOpen}
           onOpenChange={(open) => {
-            if (open) {
-              setCompactMenu((containerRef.current?.clientWidth ?? 0) < COMPACT_HEADER_WIDTH)
+            setMenuOpen(open)
+            if (open && containerRef.current) {
+              setCompactMenu(containerRef.current.getBoundingClientRect().width < overflowMinWidth)
             }
           }}
         >
           <DropdownMenuTrigger asChild>
             <Button
-              {...iconBtn}
+              type="button"
+              size="icon-toolbar"
               variant="ghost-muted"
               className="shrink-0"
               aria-label={moreLabel}
@@ -181,6 +186,7 @@ export function PullRequestSidebarHeader(props: {
                   {props.overflowAction.icon}
                   {props.overflowAction.label}
                 </DropdownMenuItem>
+                {props.overflowAction.extraItems}
                 <DropdownMenuSeparator />
               </>
             )}
