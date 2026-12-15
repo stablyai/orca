@@ -40,6 +40,8 @@ export type DesktopCoreShutdownNative = {
   retireBrowserClientHosts(): NamedQuitTeardown[]
   /** Dev-parent death leaves its temporary profile ownerless, so the daemon is shut down instead. */
   isDevParentShutdown(): boolean
+  /** Complete quit ends the daemons that belong to this desktop profile. */
+  stopLocalDaemons: boolean
 }
 
 function stopPluginsAndSessions(
@@ -182,6 +184,21 @@ export function beginDesktopCoreShutdown(
     runtime?.bots.slackIcons.shownRecords.finalSave() ?? Promise.resolve()
   const browserJoins = native.retireBrowsers()
   const emulatorShutdown = runtime?.getEmulatorBridge()?.destroyAllSessions() ?? Promise.resolve()
+  // Chat agents handed to the daemon need their detach to arrive before the client goes.
+  const daemonTeardown = Promise.all([
+    removalQuiescence,
+    providerRelayDetachesSettled(structuredAgentSessionShutdown)
+  ]).then(() => {
+    if (native.stopLocalDaemons) {
+      return daemon
+        .disconnectDaemon({ stopLocalDaemonsForProfile: getCanonicalUserDataPath() })
+        .catch((error: unknown) => {
+          console.error('[quit] Failed to stop local daemons:', error)
+          throw error
+        })
+    }
+    return native.isDevParentShutdown() ? daemon.shutdownDaemon() : daemon.disconnectDaemon()
+  })
   const finalStore = profile.store
   const beginSshShutdownAndFinalSave = (removalStopped: boolean) => {
     // Mark SSH leases detached synchronously immediately before final flush; no await may separate mutation from save.
@@ -195,7 +212,15 @@ export function beginDesktopCoreShutdown(
       try {
         await finalStore.flushFinalOrThrowAsync()
         await finalStore.freezeWritesAsync()
-        if (removalStopped) {
+        // Another owner must not start this profile while complete quit is stopping its daemons.
+        if (
+          removalStopped &&
+          (!native.stopLocalDaemons ||
+            (await daemonTeardown.then(
+              () => true,
+              () => false
+            )))
+        ) {
           profile.releaseAdmission()
         }
       } catch (error) {
@@ -243,14 +268,6 @@ export function beginDesktopCoreShutdown(
     structuredAgentSessionShutdown,
     rpcStopAndClear
   ]).then(() => runtime?.closeNotificationDismissals())
-  // Normal quits preserve the detached daemon for warm reattach.
-  // Chat agents handed to the daemon need their detach to arrive before the client goes.
-  const daemonTeardown = Promise.all([
-    removalQuiescence,
-    providerRelayDetachesSettled(structuredAgentSessionShutdown)
-  ]).then(() =>
-    native.isDevParentShutdown() ? daemon.shutdownDaemon() : daemon.disconnectDaemon()
-  )
   return [
     { name: 'worktree-removals', promise: removalShutdown },
     { name: 'state-checkpoint', promise: profileCheckpoint },

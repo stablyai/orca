@@ -1,4 +1,4 @@
-import { unlinkSync } from 'node:fs'
+import { unlink } from 'node:fs/promises'
 import { DaemonClient } from '../transport/client/daemon-client'
 import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import { probeDaemonSocket as probeSocket } from './daemon-launch-paths'
@@ -109,7 +109,7 @@ export async function cleanupDaemonForProtocol(
           return { cleaned: false, killedCount: 0 }
         }
         try {
-          unlinkSync(pidPath)
+          await unlink(pidPath)
         } catch {
           // Old-protocol PID cleanup is best-effort.
         }
@@ -225,7 +225,7 @@ export async function cleanupDaemonForProtocol(
   }
 
   try {
-    unlinkSync(pidPath)
+    await unlink(pidPath)
   } catch {
     // PID cleanup must not turn successful shutdown into failure.
   }

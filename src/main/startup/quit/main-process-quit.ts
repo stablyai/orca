@@ -33,9 +33,21 @@ import { installedBundleRestart } from './installed-bundle-restart'
 
 // First will-quit pass awaits teardown; the re-fired pass must exit without starting writes again.
 let daemonDisconnectDone = false
+let requestingCompleteQuit = false
+let completeQuitInProgress = false
+
+export function quitCompletely(): void {
+  requestingCompleteQuit = true
+  try {
+    app.quit()
+  } finally {
+    requestingCompleteQuit = false
+  }
+}
 
 export function abortMainProcessQuit(): void {
   state.isQuitting = false
+  completeQuitInProgress = false
   quitAttemptCoordinator.abortAttempt()
   clearExpectedRendererReload()
   appWindowList.resumeAfterQuitAborted()
@@ -50,6 +62,8 @@ function installBeforeQuitHandler(): void {
     if (event.defaultPrevented) {
       return
     }
+    // A deferred macOS install can prevent before-quit, while a renderer close veto can abort later.
+    completeQuitInProgress ||= requestingCompleteQuit
     applyTeamPolicyBeforeQuit()
     if (isQuittingForUpdate()) {
       recordUpdaterLifecycle('before_quit_allowed', undefined, {
@@ -179,7 +193,8 @@ function installWillQuitHandler(): void {
                 }
               ]
             },
-            isDevParentShutdown: isDevParentShutdownRequested
+            isDevParentShutdown: isDevParentShutdownRequested,
+            stopLocalDaemons: completeQuitInProgress && !updateQuitInProgress
           }
         )
         // Bound unsettled transports so quit cannot hang (#9447); atomic swaps preserve old files if a debounce is lost.

@@ -123,11 +123,21 @@ export function replaceDaemonProvider(newAdapter: DaemonProvider): void {
   setLocalPtyProvider(newAdapter)
 }
 
-// Preserve warm sessions and unclean history so crashes while Orca is closed remain recoverable.
-export async function disconnectDaemon(): Promise<void> {
-  await adapter?.disconnectOnly()
+export async function disconnectDaemon(options?: {
+  stopLocalDaemonsForProfile: string
+}): Promise<void> {
+  if (options) {
+    // Close respawn admission before stopping the daemons through their authenticated endpoints.
+    adapter?.dispose()
+  } else {
+    await adapter?.disconnectOnly()
+  }
   adapter = null
   await shutdownLazyRelayClient()
+  if (options) {
+    const { stopLocalTerminalDaemons } = await import('../../launch/local-terminal-daemon-stop')
+    await stopLocalTerminalDaemons(options.stopLocalDaemonsForProfile)
+  }
 }
 
 /** Kill the daemon and all its sessions. Use for full cleanup only. */

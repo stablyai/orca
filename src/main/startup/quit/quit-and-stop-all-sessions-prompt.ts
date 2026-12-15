@@ -26,7 +26,7 @@ export async function confirmQuitAndStopAllSessions(
     ),
     detail: translateMain(
       'quitAndStopAllSessions.detail',
-      "Orca closes every terminal tab and stops its session, including agents running in terminals, then quits. Plain Quit keeps them running so Orca reattaches on next launch. Terminal sessions on remote hosts may keep running there. Unsaved terminal work is lost, and the closed tabs don't come back on next launch. This can't be undone."
+      "Orca closes every terminal tab and stops its session, including agents running in terminals, then quits. It also stops local bot agents and their background work. Plain Quit keeps them running so Orca reattaches on next launch. Terminal sessions on remote hosts may keep running there. Unsaved terminal work is lost, and the closed tabs don't come back on next launch. This can't be undone."
     )
   })
   return response === CONFIRM_BUTTON_INDEX

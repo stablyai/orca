@@ -29138,7 +29138,7 @@
     "cancel": "İptal",
     "title": "Tamamen çık",
     "message": "Tüm terminal oturumları durdurulup Orca'dan çıkılsın mı?",
-    "detail": "Orca tüm terminal sekmelerini kapatır, bu oturumları ve terminallerde çalışan ajanları durdurur, ardından çıkar. Yalnızca Çık seçildiğinde oturumlar çalışmaya devam eder ve Orca bir sonraki açılışta yeniden bağlanır. Uzak sunuculardaki terminal oturumları orada çalışmaya devam edebilir. Terminaldeki kaydedilmemiş çalışmalar kaybolur ve kapatılan sekmeler bir sonraki açılışta geri gelmez. Bu işlem geri alınamaz.",
+    "detail": "Orca tüm terminal sekmelerini kapatır, bu oturumları ve terminallerde çalışan ajanları durdurur, ardından çıkar. Orca ayrıca yerel bot ajanlarını ve arka plan görevlerini durdurur. Yalnızca Çık seçildiğinde oturumlar çalışmaya devam eder ve Orca bir sonraki açılışta yeniden bağlanır. Uzak sunuculardaki terminal oturumları orada çalışmaya devam edebilir. Terminaldeki kaydedilmemiş çalışmalar kaybolur ve kapatılan sekmeler bir sonraki açılışta geri gelmez. Bu işlem geri alınamaz.",
     "failed": "Tüm terminal oturumları durdurulamadığı için Orca açık kaldı.",
     "stopping": "Terminal oturumları durduruluyor, ardından çıkılacak…",
     "ok": "Tamam",

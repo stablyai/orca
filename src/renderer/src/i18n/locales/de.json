@@ -29401,7 +29401,7 @@
     "cancel": "Abbrechen",
     "title": "Vollständig beenden",
     "message": "Alle Terminal-Sitzungen stoppen und Orca beenden?",
-    "detail": "Orca schließt alle Terminal-Tabs und stoppt ihre Sitzungen, einschließlich der in Terminals laufenden Agenten, und beendet sich dann. Beim normalen Beenden laufen die Sitzungen weiter, sodass Orca beim nächsten Start die Verbindung wiederherstellt. Terminal-Sitzungen auf entfernten Hosts laufen dort möglicherweise weiter. Nicht gespeicherte Arbeit in Terminals geht verloren, und die geschlossenen Tabs werden beim nächsten Start nicht wiederhergestellt. Dies kann nicht rückgängig gemacht werden.",
+    "detail": "Orca schließt alle Terminal-Tabs und stoppt ihre Sitzungen, einschließlich der in Terminals laufenden Agenten, und beendet sich dann. Orca stoppt auch lokale Bot-Agenten und ihre Hintergrundaufgaben. Beim normalen Beenden laufen die Sitzungen weiter, sodass Orca beim nächsten Start die Verbindung wiederherstellt. Terminal-Sitzungen auf entfernten Hosts laufen dort möglicherweise weiter. Nicht gespeicherte Arbeit in Terminals geht verloren, und die geschlossenen Tabs werden beim nächsten Start nicht wiederhergestellt. Dies kann nicht rückgängig gemacht werden.",
     "failed": "Nicht alle Terminal-Sitzungen konnten gestoppt werden, daher blieb Orca geöffnet.",
     "stopping": "Terminal-Sitzungen werden gestoppt, anschließend wird Orca beendet…",
     "ok": "OK",
