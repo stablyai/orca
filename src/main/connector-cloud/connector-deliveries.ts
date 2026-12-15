@@ -5,7 +5,7 @@ import {
   type ConnectorConversation,
   type ConnectorDeliveryResult
 } from '../../shared/connectors/connector-cloud-contract'
-import { opaqueSlackPlaceFromRef } from '../../shared/connectors/slack-place'
+import { opaqueSlackPlaceFromRef, parseSlackPlace } from '../../shared/connectors/slack-place'
 import { teamSharingOn } from '../bots/team-share/team-sharing-switch'
 import { parseBotItemAskChoice } from '../bots/bot-item-question-origin-card'
 import {
@@ -173,16 +173,15 @@ export function dispatchDelivery(
       return { deliveryId, received: false, done }
     }
   }
-  if (delivery.kind === 'start' || delivery.kind === 'send') {
-    const place = opaqueSlackPlaceFromRef(delivery.conversation, delivery.asker?.messageRef)
-    if (place) {
-      seam.noteSlackPlace(delivery.conversation, place)
-    }
+  const isRequest = delivery.kind === 'start' || delivery.kind === 'send'
+  if (isRequest) {
+    seam.noteSlackPlace(
+      delivery.conversation,
+      opaqueSlackPlaceFromRef(delivery.conversation, delivery.asker?.messageRef)
+    )
   }
-  const knownRequest =
-    (delivery.kind === 'start' || delivery.kind === 'send') &&
-    seam.receipts.known(delivery.conversation, deliveryId)
-  if ((delivery.kind === 'start' || delivery.kind === 'send') && !knownRequest) {
+  const knownRequest = isRequest && seam.receipts.known(delivery.conversation, deliveryId)
+  if (isRequest && !knownRequest) {
     const [method, args] =
       delivery.kind === 'start'
         ? (['connector.start', [delivery.agent, startTarget, delivery.prompt]] as const)
@@ -216,7 +215,11 @@ export function dispatchDelivery(
     }
   }
   const key = delivery.conversation
-  const reply = connectorDeliveryReply(outboxAccount, delivery, later)
+  const slackPlace =
+    outboxAccount && isRequest && key.source === 'slack' && parseSlackPlace(key.externalId) === null
+      ? seam.slackPlaceOf(key)
+      : null
+  const reply = connectorDeliveryReply(outboxAccount, delivery, later, slackPlace)
   const prepareAutomations = (request: RequestDelivery) =>
     request.automations?.length || laterAutomations.length
       ? (machine.turnAutomations?.([...(request.automations ?? []), ...laterAutomations]) ?? null)
