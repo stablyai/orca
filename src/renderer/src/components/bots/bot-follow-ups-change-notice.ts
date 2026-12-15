@@ -6,26 +6,22 @@ import { readBots, readKnownNoBot } from '@/lib/bot-catalog-snapshot'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { openBotFollowUpsChangeDialog } from './bot-follow-ups-change-dialog-state'
 
 const idle = () => () => {}
 const existingBots = () => (readBots().length > 0 ? true : readKnownNoBot() ? false : null)
 
-function showBotFollowUpsChangeNotice(): void {
-  toast.info(
-    translate('bots.followUpsChangeNotice.title', 'Bots now take your follow-ups right away'),
-    {
-      id: 'bot-follow-ups-change-notice',
-      description: translate(
-        'bots.followUpsChangeNotice.description',
-        'A message you send in Orca while a bot is working joins what it’s doing instead of waiting for it to finish. Slack is unchanged. You can change this in Settings › Bots.'
-      ),
-      duration: Infinity,
-      action: {
-        label: translate('bots.followUpsChangeNotice.keepQueueing', 'Keep queueing'),
-        onClick: () => void appStoreActions.updateSettings({ botFollowUps: 'queue' })
-      }
+const NOTICE_TOAST_ID = 'bot-follow-ups-change-notice'
+
+export function showBotFollowUpsChangeNotice(): void {
+  toast.info(translate('bots.followUpsChangeNotice.title', 'Bots now handle follow-ups faster'), {
+    id: NOTICE_TOAST_ID,
+    duration: Infinity,
+    action: {
+      label: translate('bots.followUpsChangeNotice.howItWorks', 'How it works'),
+      onClick: openBotFollowUpsChangeDialog
     }
-  )
+  })
 }
 
 /** Tells an owner who already has bots, once, that bots stopped queueing follow-ups. */

@@ -1566,7 +1566,6 @@
       "noTelegramBots": "Telegram 上还没有 bots",
       "noLarkBots": "飞书 / Lark 上还没有 bots",
       "queueFollowUps": "bot 工作时将后续消息排队",
-      "queueFollowUpsDescription": "开启后，你在 Orca 中发送的新消息会等到 bot 完成当前任务后再送达。关闭后，消息会加入当前任务。Slack 消息不受影响。",
       "askAgentSwitch": "切换 bot 的智能体前询问",
       "askAgentSwitchDescription": "在 bot 的主聊天中切换智能体前先确认，这也会更改该 bot 的默认智能体。"
     },
@@ -34553,11 +34552,6 @@
       "continuesOnRemote": "此主聊天将使用其所在电脑的 {{agent}} 账户，在 {model} 上继续",
       "title": "将 {{name}} 切换到 {{agent}}？",
       "action": "切换到 {{agent}}"
-    },
-    "followUpsChangeNotice": {
-      "title": "bot 现在会立即接收后续消息",
-      "description": "bot 工作时，你在 Orca 中发送的消息会加入当前任务，无需等待。Slack 不受影响。你可以在“设置 › bot”中更改此选项。",
-      "keepQueueing": "继续排队"
     },
     "chatAgentSwitch": {
       "thisChatOnly": "仅限此聊天",

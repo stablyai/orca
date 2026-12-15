@@ -2029,7 +2029,6 @@
       "noTelegramBots": "Aucun bot sur Telegram pour le moment",
       "noLarkBots": "Aucun bot sur Feishu / Lark pour le moment",
       "queueFollowUps": "Mettre les messages en attente pendant le travail du bot",
-      "queueFollowUpsDescription": "Les messages envoyés dans Orca attendent que le bot termine. Si vous désactivez cette option, ils rejoignent la tâche en cours. Slack reste inchangé.",
       "askAgentSwitch": "Demander avant de changer l’agent d’un bot",
       "askAgentSwitchDescription": "Confirmer avant de changer l’agent dans le Home Chat d’un bot, ce qui modifie aussi l’agent par défaut du bot."
     },
@@ -35239,11 +35238,6 @@
       "continuesOnRemote": "Ce Home Chat continue sur {model}, en utilisant le compte {{agent}} de son ordinateur",
       "title": "Passer {{name}} à {{agent}} ?",
       "action": "Passer à {{agent}}"
-    },
-    "followUpsChangeNotice": {
-      "title": "Les bots reçoivent désormais vos messages de suivi immédiatement",
-      "description": "Les messages envoyés dans Orca pendant que le bot travaille rejoignent la tâche en cours sans attendre. Slack reste inchangé. Vous pouvez modifier ce réglage dans Paramètres › Bots.",
-      "keepQueueing": "Garder la file d’attente"
     },
     "chatAgentSwitch": {
       "thisChatOnly": "Ce chat uniquement",

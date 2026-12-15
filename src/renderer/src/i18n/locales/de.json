@@ -2585,7 +2585,6 @@
       "noTelegramBots": "Noch keine Bots auf Telegram",
       "noLarkBots": "Noch keine Bots auf Feishu / Lark",
       "queueFollowUps": "Folgenachrichten bei laufender Bot-Aufgabe einreihen",
-      "queueFollowUpsDescription": "Nachrichten in Orca warten, bis der Bot fertig ist. Ist die Option aus, fließen sie in die laufende Aufgabe ein. Slack bleibt unverändert.",
       "askAgentSwitch": "Vor dem Wechseln des Agenten eines Bots nachfragen",
       "askAgentSwitchDescription": "Vor dem Wechseln des Agenten im Home-Chat eines Bots bestätigen, da dadurch auch der Standard-Agent des Bots geändert wird."
     },
@@ -34489,11 +34488,6 @@
       "continuesOnRemote": "Dieser Home-Chat wird mit {model} fortgesetzt und nutzt das {{agent}}-Konto seines Computers",
       "title": "{{name}} zu {{agent}} wechseln?",
       "action": "Zu {{agent}} wechseln"
-    },
-    "followUpsChangeNotice": {
-      "title": "Bots erhalten Folgenachrichten jetzt sofort",
-      "description": "Nachrichten in Orca fließen direkt in die laufende Aufgabe des Bots ein. Slack bleibt unverändert. Du kannst das unter Einstellungen › Bots ändern.",
-      "keepQueueing": "Weiter einreihen"
     },
     "chatAgentSwitch": {
       "thisChatOnly": "Nur dieser Chat",

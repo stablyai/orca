@@ -1557,7 +1557,6 @@
       "noTelegramBots": "Telegram にボットはまだありません",
       "noLarkBots": "Feishu / Lark にボットはまだありません",
       "queueFollowUps": "ボットの作業中は追加メッセージをキューに入れる",
-      "queueFollowUpsDescription": "オンにすると、Orca で送ったメッセージはボットの作業が終わるまで待機します。オフにすると、現在の作業に追加されます。Slack のメッセージには影響しません。",
       "askAgentSwitch": "ボットの Agent を切り替える前に確認する",
       "askAgentSwitchDescription": "ボットのホームチャットで Agent を切り替える前に確認します。この操作ではボットのデフォルト Agent も変更されます。"
     },
@@ -34690,11 +34689,6 @@
       "continuesOnRemote": "このホームチャットは、そのコンピューターの {{agent}} アカウントを使って {model} で続行します",
       "title": "{{name}} を {{agent}} に切り替えますか？",
       "action": "{{agent}} に切り替える"
-    },
-    "followUpsChangeNotice": {
-      "title": "ボットが追加メッセージをすぐに受け取るようになりました",
-      "description": "ボットの作業中に Orca で送ったメッセージは、完了を待たずに現在の作業に追加されます。Slack に変更はありません。「設定 › ボット」で変更できます。",
-      "keepQueueing": "引き続きキューに入れる"
     },
     "chatAgentSwitch": {
       "thisChatOnly": "このチャットのみ",

@@ -2575,7 +2575,6 @@
       "noTelegramBots": "Telegram'da henüz bot yok",
       "noLarkBots": "Feishu / Lark üzerinde henüz bot yok",
       "queueFollowUps": "Bot çalışırken takip mesajlarını sıraya al",
-      "queueFollowUpsDescription": "Orca’dan gönderdiğiniz mesajlar botun işini bitirmesini bekler. Bu seçenek kapalıyken mesajlar devam eden göreve eklenir. Slack etkilenmez.",
       "askAgentSwitch": "Bir botun ajanını değiştirmeden önce sor",
       "askAgentSwitchDescription": "Bir botun Ana sohbetinde ajanı değiştirmeden önce onay iste; bu işlem botun varsayılan ajanını da değiştirir."
     },
@@ -34413,11 +34412,6 @@
       "continuesOnRemote": "Bu Ana sohbet, ilgili bilgisayarın {{agent}} hesabını kullanarak {model} üzerinde devam eder",
       "title": "{{name}}, {{agent}} ajanına geçirilsin mi?",
       "action": "{{agent}} ajanına geç"
-    },
-    "followUpsChangeNotice": {
-      "title": "Botlar artık takip mesajlarınızı hemen alıyor",
-      "description": "Bot çalışırken Orca’dan gönderdiğiniz mesajlar beklemeden devam eden göreve eklenir. Slack’te değişiklik yok. Bu seçeneği Ayarlar › Botlar bölümünden değiştirebilirsiniz.",
-      "keepQueueing": "Sıraya almaya devam et"
     },
     "chatAgentSwitch": {
       "thisChatOnly": "Yalnızca bu sohbet",

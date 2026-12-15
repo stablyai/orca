@@ -78,7 +78,7 @@ export function BotsSettingsPane({
             label={t('settings.bots.queueFollowUps', 'Queue follow-ups while a bot works')}
             description={t(
               'settings.bots.queueFollowUpsDescription',
-              'A message you send in Orca while a bot is working waits until it finishes. Off, it joins what the bot is doing. Messages from Slack aren’t affected.'
+              'On, a message you send while a bot is working waits until it finishes. Off, the bot picks it up at its next step. Slack messages aren’t affected.'
             )}
             checked={botQueueFollowUps(settings)}
             onChange={() =>
