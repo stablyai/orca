@@ -159,3 +159,8 @@ export function useNativeChatFileLinkExists(
 export function useNativeChatFileLinkWindowsHost(): boolean {
   return useContext(NativeChatFileLinkExistenceContext)?.windowsHost ?? false
 }
+
+/** The folder name this chat's relative paths resolve from. */
+export function useNativeChatFileLinkRootName(): string | undefined {
+  return useContext(NativeChatFileLinkExistenceContext)?.rootName
+}

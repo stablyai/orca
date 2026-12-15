@@ -265,7 +265,9 @@
       "agentCount_one": "{{count}} 個代理程式"
     },
     "cardProperties": {
-      "agentModel": "代理程式模型"
+      "agentModel": "代理程式模型",
+      "projectBadge": "專案徽章",
+      "projectName": "專案名稱"
     },
     "wslHostOffer": {
       "title": "將 {{distro}} 作為主機執行（建議）",
@@ -642,7 +644,7 @@
         "importedCount_one": "已匯入 {{countLabel}} 個 Cookie"
       },
       "sshPage": {
-        "stored": "已儲存到 {{host}} 的瀏覽器。",
+        "stored": "已為 {{host}} 儲存。",
         "googleCookiesSkipped": "未匯入 Google Cookie。請開啟一個透過 {{host}} 瀏覽的頁面，然後登入 Google。"
       },
       "agentPrompt": {
@@ -4212,8 +4214,8 @@
               "cookiesSkipped": "已略過 {{value0}} 個 Cookie。",
               "partitionSkippedCounts": "網站分割區無法讀取的 Cookie：{{value0}} 個。連帶略過的 Cookie：{{value1}} 個。重新登入前，請先在此設定檔中檢查這些網站。",
               "partitionSkipped": "有 {{value0}} 個 Cookie 因無法讀取其網站分割區而未匯入。請在 Orca 中重新登入這些網站。",
-              "locationClientHosted": "從此裝置讀取並儲存在此處以供 {{value0}} 工作區使用。",
-              "locationRemoteHost": "從 {{value0}} 上的瀏覽器讀取並儲存在那裡。",
+              "locationClientHosted": "已在此裝置上為 {{value0}} 儲存。",
+              "locationRemoteHost": "已在 {{value0}} 上讀取並儲存。",
               "googleCookiesSkippedLocal": "未匯入 Google Cookie。使用此設定檔在 Orca 中開啟瀏覽器，然後登入 Google。",
               "googleCookiesSkippedClientHosted": "未匯入 Google Cookie。使用此設定檔在 {{value0}} 工作區中開啟瀏覽器分頁 — 它在此裝置上開啟 — 然後登入 Google。",
               "googleCookiesSkippedRemoteWorkspace": "未匯入 Google Cookie。使用此設定檔在 {{value0}} 工作區中開啟瀏覽器分頁，然後登入 Google。"
@@ -5328,7 +5330,6 @@
         "setupFailedShort": "失敗",
         "setupExitCode": "結束代碼 {{code}}",
         "localOnly": "僅限本機",
-        "needsGitRepo": "需要 Git 存放庫",
         "editingPreset": "正在編輯稀疏檢出預設",
         "unsavedChanges": "未儲存的變更",
         "unsavedPresetCreateHint": "稀疏檢出預設有未儲存的變更。請在「進階」中儲存或取消變更，再建立工作區。"
@@ -14373,17 +14374,13 @@
                   "d5b3be8ecd": "重新檢查",
                   "8cbc39f862": "瞭解更多",
                   "707180d09c": "glab auth login",
-                  "4be0616873": "GitLab CLI 已安裝但尚未通過身分驗證。請在終端機中執行此命令：",
                   "54a640af7a": "安裝 GitLab CLI",
-                  "b56fd5676a": "安裝 GitLab CLI 以啟用合併要求、議題和管線。",
                   "faddeb763d": "此執行環境尚無法提供 GitLab CLI 狀態。",
                   "a47f71e357": "CLI。",
                   "2a6b359e75": "glab",
                   "1f2b347bd3": "處理合併要求、議題、待辦事項和管線時可使用",
                   "8d90249d22": "gh auth login",
-                  "2e44dda68a": "GitHub CLI 已安裝但尚未通過身分驗證。請在終端機中執行此命令：",
                   "7755c28af5": "安裝 GitHub CLI",
-                  "23cb5a0dee": "安裝 GitHub CLI 以啟用 PR、議題和檢查。",
                   "6f30fc4216": "此執行環境尚無法提供 GitHub CLI 狀態。",
                   "6b2cfb52b4": "gh",
                   "b4d900e7f1": "處理 PR、議題和檢查時可使用",
@@ -15506,15 +15503,11 @@
               "authModeToken": "存取權杖",
               "authModeBasic": "電子郵件和 API 權杖",
               "disconnect": "斷開 Bitbucket 連線",
-              "envManaged": "透過環境變數設定。取消設定 ORCA_BITBUCKET_* 變數以在 Orca 中管理此憑證。",
               "storedAuthFailed": "無法使用已儲存的 Bitbucket 憑證驗證身分。請編輯憑證，或確認權杖仍具備 PR 存取權限。",
-              "storedCredential": "儲存在本機上的 Orca 中。ORCA_BITBUCKET_* 環境變數在設定時優先。",
-              "notConfigured": "連結 Bitbucket Cloud 帳戶時，請使用 Atlassian API 權杖或存取權杖。也可以使用 ORCA_BITBUCKET_* 環境變數，且其優先順序較高。",
               "disconnectFailed": "無法刪除已儲存的 Bitbucket 憑證。",
               "statusLoadFailed": "無法確認是否有已儲存的 Bitbucket 憑證。",
               "replaceCredentials": "管理認證資料",
               "credentialName": "你的 Bitbucket 憑證",
-              "storedCredentialRemote": "儲存在所選伺服器上的 Orca 中。該伺服器上的 ORCA_BITBUCKET_* 環境變數在設定時優先。",
               "account_scope_prefix": "帳戶範圍",
               "scopeFollowsWorkspace": "在執行目前開啟工作區的主機上檢查。在此儲存的憑證會儲存在該主機上。"
             }
@@ -15938,7 +15931,8 @@
           "submit": "重新配對",
           "success": "已與 {{name}} 重新配對",
           "failed": "重新配對失敗",
-          "descriptionShareComputer": "{{name}} 已不再接受這臺電腦連線。請在 {{name}} 上開啟「設定 → 遠端 Orca 伺服器 → 共用這臺電腦」，建立供另一個 Orca 使用的連結，再貼到這裡。"
+          "descriptionShareComputer": "{{name}} 已不再接受這臺電腦連線。請在 {{name}} 上開啟「設定 → 遠端 Orca 伺服器 → 共用這臺電腦」，建立供另一個 Orca 使用的連結，再貼到這裡。",
+          "accessLinkHelp": "在沒有螢幕的伺服器上，請在該伺服器上執行 `orca pair` 以取得連結。"
         },
         "usageCredentialHost": {
           "outdated": "請更新 {{host}} 上的 Orca，才能將此金鑰儲存在該主機上。",
@@ -22643,7 +22637,9 @@
         "resumedCount_one": "已恢復 {{count}} 個",
         "groupNeedsYou_one": "需要你 · {{count}}",
         "groupResuming_one": "正在恢復 · {{count}}",
-        "groupStopped_one": "已停止 · {{count}}"
+        "groupStopped_one": "已停止 · {{count}}",
+        "didntResumeOn_one": "{{machine}} 上有 {{count}} 個代理程式未能恢復。",
+        "didntResumeOn_other": "{{machine}} 上有 {{count}} 個代理程式未能恢復。"
       },
       "RunTargetCombobox": {
         "noWslDistros": "找不到 WSL 發行版",
@@ -22691,6 +22687,12 @@
         "statusErrorTitle": "無法驗證組織存取權限",
         "statusErrorDescription": "Orca 無法檢查你的組織登入狀態。請再試一次以繼續。",
         "retryStatusCheck": "重試"
+      },
+      "runtimeAccess": {
+        "rejectedHost": {
+          "message": "{{name}} 不再接受這台電腦。請重新配對以繼續。",
+          "repaired": "已與 {{name}} 重新配對。"
+        }
       }
     },
     "i18n": {
@@ -24402,7 +24404,10 @@
         "hostUpdate": "此主機目前無法開啟文字附件。請更新該主機上的 Orca，然後重試。",
         "hostUnavailable": "附件所在的主機無法使用。請重新連線後重試。",
         "connectionChanged": "連線已變更。請關閉並重新開啟此附件。",
-        "readFailed": "無法在主機上讀取此附件。請重新連線後再試一次。檔案可能已被移除或變更。"
+        "readFailed": "無法在主機上讀取此附件。請重新連線後再試一次。檔案可能已被移除或變更。",
+        "stagedExpired": "此檔案在此處已無法使用。請重新附加。",
+        "stagedChanged": "此檔案在載入時已變更。請重新開啟。",
+        "stagedReadFailed": "Orca 無法讀取此檔案。它可能已被移動或變更。請重新附加。"
       },
       "composerWorkspace": {
         "copyFailed": "複製失敗",
@@ -26245,7 +26250,8 @@
         "loadFailed": "無法載入此主機的設定。",
         "updateHostToChange": "請更新 {{host}} 上的 Orca，才能在該處變更此設定。",
         "updateFailed": "無法更新 {{host}} 上的設定。",
-        "thisComputer": "這台電腦"
+        "thisComputer": "這台電腦",
+        "aRemoteServer": "遠端伺服器"
       },
       "orcaAccount": {
         "server": {
@@ -26335,6 +26341,14 @@
         "styleUnderline": "底線",
         "styleDim": "淡化",
         "styleNone": "無"
+      },
+      "accounts": {
+        "hostBadgeShowing": "正在顯示來自 {{value0}} 的帳戶。",
+        "hostBadgeLocalUnchanged": "這台電腦上的帳戶保持不變。"
+      },
+      "integrations": {
+        "hostBadgeShowing": "正在顯示來自 {{value0}} 的整合。",
+        "hostBadgeLocalUnchanged": "這台電腦上的登入狀態保持不變。"
       }
     },
     "agentChildRow": {
@@ -26714,7 +26728,12 @@
         "updateHostToChange": "請更新 {{host}} 上的 Orca，才能從這裡變更其 Jira 存取權限。",
         "hostUnreachable": "無法從 {{host}} 讀取 Jira 存取權限。這裡不會改為顯示這台電腦的資料。"
       },
-      "statusUnavailable": "無法使用"
+      "statusUnavailable": "無法使用",
+      "bitbucket": {
+        "updateHostToChange": "請更新 {{host}} 上的 Orca，才能從這裡變更其 Bitbucket 認證。",
+        "envSource": "環境變數"
+      },
+      "hostUnreachable": "無法連線到 {{host}}。"
     },
     "mobile": {
       "web": {
@@ -29050,7 +29069,14 @@
       "tab": "清理",
       "workspacesSub": "移除已合併或過時的工作樹",
       "workspacesTitle": "工作區"
-    }
+    },
+    "serverNeedsUpdateTitle": "{{host}} 需要更新",
+    "serverNeedsUpdateBody": "更新 {{host}} 上的 Orca 以檢視其資源。",
+    "ptysLocalOnly": "PTY 僅顯示 {{host}}",
+    "cleanupLocalOnly": "清理僅顯示 {{host}}",
+    "showMachine": "顯示 {{host}}",
+    "killAllLocalSessionsMenu": "強制結束所有本機工作階段…",
+    "unknownValue": "未知"
   },
   "browserExtensions": {
     "permission": {
@@ -31964,7 +31990,8 @@
         "serverPr": "伺服器上的工作目前不顯示 PR",
         "automation": "自動化",
         "automationOn": "會為這個項目喚醒代理程式",
-        "watchingPr": "正在關注 PR #{{number}}"
+        "watchingPr": "正在關注 PR #{{number}}",
+        "fileOpenFailed": "無法開啟 {{file}}"
       },
       "menu": {
         "waiting": "等待中…"

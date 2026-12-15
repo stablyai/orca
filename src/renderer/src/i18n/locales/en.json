@@ -279,7 +279,9 @@
       "showIdleChildren": "Show {{count}} idle child agents"
     },
     "cardProperties": {
-      "agentModel": "Agent model"
+      "agentModel": "Agent model",
+      "projectBadge": "Project badge",
+      "projectName": "Project name"
     },
     "wslHostOffer": {
       "title": "Run {{distro}} as a host (recommended)",
@@ -5342,7 +5344,6 @@
         "setupFailedShort": "Failed",
         "setupExitCode": "Exit code {{code}}",
         "localOnly": "Local only",
-        "needsGitRepo": "Needs a git repo",
         "editingPreset": "Editing preset",
         "unsavedChanges": "Unsaved changes",
         "unsavedPresetCreateHint": "Unsaved preset changes. Save or cancel in Advanced to create."
@@ -14387,17 +14388,13 @@
                   "d5b3be8ecd": "Re-check",
                   "8cbc39f862": "Learn more",
                   "707180d09c": "glab auth login",
-                  "4be0616873": "The GitLab CLI is installed but not authenticated. Run this command in a terminal:",
                   "54a640af7a": "Install GitLab CLI",
-                  "b56fd5676a": "Install the GitLab CLI to enable merge requests, issues, and pipelines.",
                   "faddeb763d": "GitLab CLI status is not available in this runtime yet.",
                   "a47f71e357": "CLI.",
                   "2a6b359e75": "glab",
                   "1f2b347bd3": "Merge requests, issues, todos, and pipelines via the",
                   "8d90249d22": "gh auth login",
-                  "2e44dda68a": "The GitHub CLI is installed but not authenticated. Run this command in a terminal:",
                   "7755c28af5": "Install GitHub CLI",
-                  "23cb5a0dee": "Install the GitHub CLI to enable pull requests, issues, and checks.",
                   "6f30fc4216": "GitHub CLI status is not available in this runtime yet.",
                   "6b2cfb52b4": "gh",
                   "b4d900e7f1": "Pull requests, issues, and checks via the",
@@ -15520,15 +15517,11 @@
               "authModeToken": "Access token",
               "authModeBasic": "Email & API token",
               "disconnect": "Disconnect Bitbucket",
-              "envManaged": "Configured via environment variables. Unset the ORCA_BITBUCKET_* variables to manage this credential in Orca.",
               "storedAuthFailed": "The saved Bitbucket credential could not authenticate. Edit it, or check that the token still has pull request access.",
-              "storedCredential": "Saved in Orca on this machine. ORCA_BITBUCKET_* environment variables take precedence when set.",
-              "notConfigured": "Connect a Bitbucket Cloud account with an Atlassian API token or an access token. ORCA_BITBUCKET_* environment variables work too and take precedence.",
               "disconnectFailed": "Could not remove the saved Bitbucket credential.",
               "statusLoadFailed": "Could not check for a saved Bitbucket credential.",
               "replaceCredentials": "Manage credentials",
               "credentialName": "Your Bitbucket credential",
-              "storedCredentialRemote": "Saved in Orca on the selected server. ORCA_BITBUCKET_* environment variables there take precedence when set.",
               "account_scope_prefix": "Account scope",
               "scopeFollowsWorkspace": "Checked on the host that runs the open workspace. Credentials saved here are stored on that host."
             }
@@ -25738,6 +25731,8 @@
         "composerDetailsSearchRow": "bottom row",
         "composerDetailsSearchBranch": "branch",
         "composerDetailsSearchFolder": "folder",
+        "continueInTerminalButtonTitle": "Show Continue in terminal button",
+        "continueInTerminalButtonSearchCli": "CLI",
         "composerMarkdownTitle": "Format Markdown as you type",
         "composerMarkdownCopy": "Shows bold, lists, headings and code blocks styled in the message box. The agent still gets exactly the Markdown you typed.",
         "composerMarkdownSearchMarkdown": "markdown",
@@ -26366,6 +26361,10 @@
       "accounts": {
         "hostBadgeShowing": "Showing accounts from {{value0}}.",
         "hostBadgeLocalUnchanged": "Accounts on this computer are unchanged."
+      },
+      "integrations": {
+        "hostBadgeShowing": "Showing integrations from {{value0}}.",
+        "hostBadgeLocalUnchanged": "Sign-ins on this computer are unchanged."
       }
     },
     "agentChildRow": {
@@ -26743,12 +26742,10 @@
       },
       "bitbucket": {
         "updateHostToChange": "Update Orca on {{host}} to change its Bitbucket credentials from here.",
-        "hostUnreachable": "Couldn't read Bitbucket credentials from {{host}}."
+        "envSource": "Environment variables"
       },
-      "reviewProviders": {
-        "hostUnreachable": "Couldn't read review provider status from {{host}}."
-      },
-      "statusUnavailable": "Unavailable"
+      "statusUnavailable": "Unavailable",
+      "hostUnreachable": "Couldn't reach {{host}}."
     },
     "paneResize": {
       "resizeSplit": "Resize split",

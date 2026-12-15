@@ -3176,8 +3176,8 @@
               "cookiesSkipped": "{{value0}} 件の Cookie をスキップしました。",
               "partitionSkippedCounts": "サイト パーティションを読み取れない Cookie: {{value0}}。同時にスキップされた関連 Cookie: {{value1}}。再度ログインする前に、このプロファイルでこれらのサイトを確認してください。",
               "partitionSkipped": "{{value0}} Cookie は、サイトパーティションを読み取れなかったため、インポートされませんでした。 Orca でこれらのサイトに再度サインインします。",
-              "locationClientHosted": "このデバイスから読み取り、{{value0}} ワークスペース用にここに保存されます。",
-              "locationRemoteHost": "{{value0}} 上のブラウザから読み取り、そこに保存されます。",
+              "locationClientHosted": "{{value0}} 用にこのデバイスに保存しました。",
+              "locationRemoteHost": "{{value0}} で読み取り、保存しました。",
               "googleCookiesSkippedLocal": "Google Cookie はインポートされませんでした。このプロファイルを使用して Orca でブラウザを開き、Google にサインインします。",
               "googleCookiesSkippedClientHosted": "Google Cookie はインポートされませんでした。このプロファイルを使用して {{value0}} ワークスペースのブラウザタブを開き、このデバイスで開きます。次に、Google にサインインします。",
               "googleCookiesSkippedRemoteWorkspace": "Google Cookie はインポートされませんでした。このプロファイルを使用して {{value0}} ワークスペースのブラウザタブを開き、Google にサインインします。",
@@ -4296,7 +4296,6 @@
         "setupFailedShort": "失敗",
         "setupExitCode": "終了コード {{code}}",
         "localOnly": "ローカルのみ",
-        "needsGitRepo": "Git リポジトリが必要です",
         "editingPreset": "プリセットを編集中",
         "unsavedChanges": "未保存の変更",
         "unsavedPresetCreateHint": "未保存のプリセット変更があります。作成するには「詳細設定」で保存またはキャンセルしてください。"
@@ -13335,17 +13334,13 @@
                   "d5b3be8ecd": "再確認",
                   "8cbc39f862": "詳しく見る",
                   "707180d09c": "glab auth login",
-                  "4be0616873": "GitLab CLI はインストールされていますが、認証されていません。ターミナルで次のコマンドを実行してください:",
                   "54a640af7a": "GitLab CLI をインストール",
-                  "b56fd5676a": "GitLab CLI をインストールして MR、Issue、パイプラインを有効にします。",
                   "faddeb763d": "このランタイムでは、GitLab CLI の状態をまだ取得できません。",
                   "a47f71e357": "CLI。",
                   "2a6b359e75": "glab",
                   "1f2b347bd3": "MR、Issue、ToDo、パイプラインは",
                   "8d90249d22": "gh auth login",
-                  "2e44dda68a": "GitHub CLI はインストールされていますが、認証されていません。ターミナルで次のコマンドを実行してください:",
                   "7755c28af5": "GitHub CLI をインストール",
-                  "23cb5a0dee": "GitHub CLI をインストールして PR、Issue、チェックを有効にします。",
                   "6f30fc4216": "このランタイムでは、GitHub CLI の状態をまだ取得できません。",
                   "6b2cfb52b4": "gh",
                   "b4d900e7f1": "PR、Issue、チェックは",
@@ -14521,15 +14516,11 @@
               "authModeToken": "アクセストークン",
               "authModeBasic": "メールとAPIトークン",
               "disconnect": "Bitbucket の切断",
-              "envManaged": "環境変数を介して設定されます。 Orca でこの認証情報を管理するには、ORCA_BITBUCKET_* 変数の設定を解除します。",
               "storedAuthFailed": "保存された Bitbucket 認証情報は認証できませんでした。編集するか、トークンにまだ PR へのアクセス権があることを確認してください。",
-              "storedCredential": "このマシンの Orca に保存されます。 ORCA_BITBUCKET_* 環境変数が設定されると優先されます。",
-              "notConfigured": "Bitbucket Cloud アカウントを Atlassian API トークンまたはアクセストークンに接続します。 ORCA_BITBUCKET_* 環境変数も機能し、優先されます。",
               "disconnectFailed": "保存された Bitbucket 認証情報を削除できませんでした。",
               "statusLoadFailed": "保存された Bitbucket 認証情報を確認できませんでした。",
               "replaceCredentials": "認証情報を管理",
               "credentialName": "Bitbucket 認証情報",
-              "storedCredentialRemote": "選択したサーバーの Orca に保存されています。そのサーバーで ORCA_BITBUCKET_* 環境変数が設定されている場合は、そちらが優先されます。",
               "account_scope_prefix": "アカウントスコープ",
               "scopeFollowsWorkspace": "開いているワークスペースを実行しているホストで確認されます。ここで保存した認証情報は、そのホストに保存されます。"
             }
@@ -14933,7 +14924,8 @@
           "submit": "再ペアリング",
           "success": "{{name}} と再ペアリングしました",
           "failed": "再ペアリングに失敗しました",
-          "descriptionShareComputer": "{{name}} はこのコンピューターを受け付けなくなりました。{{name}} で「設定 → リモート Orca サーバー → このコンピューターを共有」を開き、別の Orca 用のリンクを作成してここに貼り付けてください。"
+          "descriptionShareComputer": "{{name}} はこのコンピューターを受け付けなくなりました。{{name}} で「設定 → リモート Orca サーバー → このコンピューターを共有」を開き、別の Orca 用のリンクを作成してここに貼り付けてください。",
+          "accessLinkHelp": "画面のないサーバーでは、そのサーバーで `orca pair` を実行してリンクを取得してください。"
         },
         "usageCredentialHost": {
           "outdated": "このキーを {{host}} に保存するには、そのホストの Orca を更新してください。",
@@ -21611,7 +21603,9 @@
         "resumedCount_one": "{{count}} 件を再開",
         "groupNeedsYou_one": "要確認 · {{count}}",
         "groupResuming_one": "再開中 · {{count}}",
-        "groupStopped_one": "停止 · {{count}}"
+        "groupStopped_one": "停止 · {{count}}",
+        "didntResumeOn_one": "{{machine}} で {{count}} 件の Agent が再開されませんでした。",
+        "didntResumeOn_other": "{{machine}} で {{count}} 件の Agent が再開されませんでした。"
       },
       "RunTargetCombobox": {
         "noWslDistros": "WSL ディストリビューションが見つかりません",
@@ -21659,6 +21653,12 @@
         "statusErrorTitle": "組織アクセスを確認できません",
         "statusErrorDescription": "組織のサインイン状態を確認できませんでした。続行するには再試行してください。",
         "retryStatusCheck": "再試行"
+      },
+      "runtimeAccess": {
+        "rejectedHost": {
+          "message": "{{name}} はこのコンピューターを受け入れなくなりました。続行するには再ペアリングしてください。",
+          "repaired": "{{name}} と再ペアリングしました。"
+        }
       }
     },
     "i18n": {
@@ -23422,7 +23422,10 @@
         "hostUpdate": "このホストではまだテキストの添付ファイルを開けません。ホストの Orca を更新してから再試行してください。",
         "hostUnavailable": "添付ファイルのホストを利用できません。再接続して再試行してください。",
         "connectionChanged": "接続が変更されました。添付ファイルを閉じてから開き直してください。",
-        "readFailed": "ホスト上の添付ファイルを読み取れません。再接続してもう一度お試しください。ファイルが削除または変更された可能性があります。"
+        "readFailed": "ホスト上の添付ファイルを読み取れません。再接続してもう一度お試しください。ファイルが削除または変更された可能性があります。",
+        "stagedExpired": "このファイルはここでは利用できなくなりました。もう一度添付してください。",
+        "stagedChanged": "読み込み中にこのファイルが変更されました。もう一度開いてください。",
+        "stagedReadFailed": "Orca はこのファイルを読み取れません。移動または変更された可能性があります。もう一度添付してください。"
       },
       "composerWorkspace": {
         "copyFailed": "コピーできませんでした",
@@ -24981,7 +24984,8 @@
         "loadFailed": "このホストの設定を読み込めませんでした。",
         "updateHostToChange": "この設定を変更するには、{{host}} の Orca を更新してください。",
         "updateFailed": "{{host}} の設定を更新できませんでした。",
-        "thisComputer": "このコンピューター"
+        "thisComputer": "このコンピューター",
+        "aRemoteServer": "リモートサーバー"
       },
       "git": {
         "branchPrefixHostGitUsername": "{{host}} の Git ユーザー名"
@@ -25298,6 +25302,14 @@
         "styleUnderline": "下線",
         "styleDim": "薄く表示",
         "styleNone": "なし"
+      },
+      "accounts": {
+        "hostBadgeShowing": "{{value0}} のアカウントを表示しています。",
+        "hostBadgeLocalUnchanged": "このコンピューター上のアカウントは変更されません。"
+      },
+      "integrations": {
+        "hostBadgeShowing": "{{value0}} の連携を表示しています。",
+        "hostBadgeLocalUnchanged": "このコンピューター上のサインインは変更されません。"
       }
     },
     "agentChildRow": {
@@ -25682,7 +25694,12 @@
         "updateHostToChange": "ここから Jira アクセスを変更するには、{{host}} の Orca を更新してください。",
         "hostUnreachable": "{{host}} から Jira アクセスを読み取れませんでした。代わりにこのコンピューターの設定は表示されません。"
       },
-      "statusUnavailable": "利用不可"
+      "statusUnavailable": "利用不可",
+      "bitbucket": {
+        "updateHostToChange": "ここから Bitbucket の認証情報を変更するには、{{host}} 上の Orca を更新してください。",
+        "envSource": "環境変数"
+      },
+      "hostUnreachable": "{{host}} に接続できませんでした。"
     },
     "mobile": {
       "web": {
@@ -26035,7 +26052,7 @@
         "importedCount_one": "{{countLabel}} 件の Cookie をインポートしました"
       },
       "sshPage": {
-        "stored": "{{host}} 用のブラウザに保存しました。",
+        "stored": "{{host}} 用に保存しました。",
         "googleCookiesSkipped": "Google の Cookie はインポートされませんでした。{{host}} 経由で閲覧するページを開き、Google にサインインしてください。"
       },
       "agentPrompt": {
@@ -26630,7 +26647,9 @@
       "agentCount_one": "{{count}} 個の Agent"
     },
     "cardProperties": {
-      "agentModel": "Agent のモデル"
+      "agentModel": "Agent のモデル",
+      "projectBadge": "プロジェクトバッジ",
+      "projectName": "プロジェクト名"
     },
     "wslHostOffer": {
       "title": "{{distro}} をホストとして実行（推奨）",
@@ -28987,7 +29006,14 @@
       "tab": "クリーンアップ",
       "workspacesSub": "マージ済みまたは古い worktree を削除",
       "workspacesTitle": "ワークスペース"
-    }
+    },
+    "serverNeedsUpdateTitle": "{{host}} の更新が必要です",
+    "serverNeedsUpdateBody": "リソースを表示するには、{{host}} 上の Orca を更新してください。",
+    "ptysLocalOnly": "PTY は {{host}} のみ表示します",
+    "cleanupLocalOnly": "クリーンアップは {{host}} のみ表示します",
+    "showMachine": "{{host}} を表示",
+    "killAllLocalSessionsMenu": "すべてのローカルセッションを強制終了…",
+    "unknownValue": "不明"
   },
   "workspaceSpace": {
     "table": {
@@ -32220,7 +32246,8 @@
         "serverPr": "サーバーでの作業の PR はまだ表示されません",
         "automation": "オートメーション",
         "automationOn": "この項目のために Agent を起こします",
-        "watchingPr": "PR #{{number}} を監視中"
+        "watchingPr": "PR #{{number}} を監視中",
+        "fileOpenFailed": "{{file}} を開けませんでした"
       },
       "menu": {
         "waiting": "待機中…"
