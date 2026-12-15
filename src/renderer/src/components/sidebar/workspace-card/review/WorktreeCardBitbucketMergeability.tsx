@@ -3,6 +3,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import { getWorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { WorkspaceAttachment, Worktree } from '../../../../../../shared/worktree/types'
 import type { WorktreeCardPrDisplay } from './worktree-card-pr-display'
@@ -15,10 +16,12 @@ export function WorktreeCardBitbucketMergeability({
   workspace,
   item,
   review,
+  cacheSource,
   stale
 }: {
   workspace: Worktree
   item: WorkspaceAttachment
+  cacheSource: 'branch' | 'reference'
   stale?: boolean
   review: WorktreeCardPrDisplay | null
 }): React.JSX.Element {
@@ -40,11 +43,14 @@ export function WorktreeCardBitbucketMergeability({
     setRefreshing(true)
     setFailed(false)
     try {
-      await appStoreActions.fetchHostedReviewForBranch(repo.path, workspace.branch, {
-        exactReviewKey: request.key,
+      const identity = getWorktreeGitIdentityDisplay(workspace)
+      const branch = identity?.kind === 'branch' ? identity.branchName : ''
+      await appStoreActions.fetchHostedReviewForBranch(repo.path, branch, {
+        ...(cacheSource === 'reference'
+          ? { exactReviewKey: request.key, linkedBitbucketPR: item.number }
+          : { currentHeadOid: workspace.head }),
         repoId: repo.id,
         repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
-        linkedBitbucketPR: item.number,
         active: true,
         userRefresh: true,
         wakeWslDistro: true

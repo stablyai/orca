@@ -195,6 +195,7 @@ export function WorktreeCardLinkedItemsSection({
                           <WorktreeCardBitbucketMergeability
                             workspace={workspace}
                             item={row.storedItem ?? item}
+                            cacheSource={row.storedItem ? 'reference' : 'branch'}
                             review={live}
                             stale={detail?.stale}
                           />
