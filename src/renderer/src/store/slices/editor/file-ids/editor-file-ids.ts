@@ -109,7 +109,7 @@ export function findReusableEditorFile(
     }
     if (
       !pathSpellingMatch &&
-      (canReuseLocalWslAlias(state, open, file, runtimeEnvironmentId) ||
+      (canReuseLocalWslAlias(state, open, file, runtimeEnvironmentId, options?.executionHostId) ||
         (fileWindowsKey !== undefined &&
           canReuseWindowsPathSpellingAlias(
             state,

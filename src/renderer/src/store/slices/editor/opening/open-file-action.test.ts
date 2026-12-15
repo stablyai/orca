@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { createEditorTabsStore } from '../editor-slice-test-harness'
 import { captureEditorOpenLinkIntent } from '../tabs/editor-open-target-group'
 import { findReusableEditorFile, mayShareEditorBackingFile } from '../file-ids/editor-file-ids'
+import { decisionTab } from '@/components/editor/external-changes/reload-from-disk/editor-reload-tab-state'
 import { resolveTerminalFileLink } from '../../../../../../shared/terminal/links/terminal-links'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { makeWorktree } from '../../worktrees/worktree.test-fixture'
@@ -358,6 +359,7 @@ it('keeps remote POSIX paths, cross-host tabs, grants, and cross-worktree previe
   expect(previews[0]?.markdownPreviewSourceFileId).toBe(editGuideId)
   expect(previews[0]?.filePath).toBe('C:/proj/docs/guide.md')
   expect(previews[0]?.relativePath).toBe('C:/proj/docs/guide.md')
+  expect(decisionTab(previewStore.getState(), previews[0]!).id).toBe(editGuideId)
 
   previewStore.getState().openMarkdownPreview(
     {

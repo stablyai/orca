@@ -63,17 +63,27 @@ export function canReuseLocalWslAlias(
     | 'runtimeEnvironmentId'
     | 'externalSshTargetId'
     | 'terminalArtifactGrantId'
+    | 'operationProvenance'
   >,
-  runtimeEnvironmentId: string | null | undefined
+  runtimeEnvironmentId: string | null | undefined,
+  executionHostId?: string
 ): boolean {
-  return (
-    isLocalWindowsDesktopClient() &&
-    (runtimeEnvironmentId?.trim() || null) === null &&
-    !existing.externalSshTargetId?.trim() &&
-    !file.externalSshTargetId?.trim() &&
+  if (
+    !isLocalWindowsDesktopClient() ||
+    (runtimeEnvironmentId?.trim() || null) !== null ||
+    existing.externalSshTargetId?.trim() ||
+    file.externalSshTargetId?.trim() ||
     // Terminal artifact grants bind an exact canonical path string on the host.
-    !existing.terminalArtifactGrantId &&
-    !file.terminalArtifactGrantId &&
+    existing.terminalArtifactGrantId ||
+    file.terminalArtifactGrantId
+  ) {
+    return false
+  }
+  const existingHost = executionHostKey(existing)
+  const fileHost = executionHostKey(file, executionHostId)
+  return (
+    (!existingHost || existingHost === LOCAL_EXECUTION_HOST_ID) &&
+    (!fileHost || fileHost === LOCAL_EXECUTION_HOST_ID) &&
     areLocalWindowsWslPathAliases(existing.filePath, file.filePath) &&
     getConnectionIdForFileFromState(state, file.worktreeId, file.filePath) === null &&
     getConnectionIdForFileFromState(state, existing.worktreeId, existing.filePath) === null
