@@ -249,7 +249,8 @@ export function useNativeChatHarnessSwitch(args: {
         target,
         ...(worktreeId ? { worktreeId } : {}),
         unavailable,
-        switchTo
+        switchTo,
+        ...(hidePendingSwitchNotice ? { hidePendingSwitchNotice: true } : {})
       }
     }
     if (!supported) {

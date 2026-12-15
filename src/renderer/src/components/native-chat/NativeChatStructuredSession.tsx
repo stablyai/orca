@@ -157,6 +157,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   // An owned prompt keeps its card; otherwise a missing program leaves the composer disabled.
   const sessionActive = hostExecution.phase === 'ready' || controller.turnId !== null
   const installLayout = viewState.kind === 'empty' ? 'hero' : 'strip'
+  const hidePreWorkSwitchUi = isPreWorkEmptyStructuredChat(historyPhase, viewState, controller)
   const harnessSwitch = useNativeChatHarnessSwitch({
     sessionId: props.sessionId,
     target: props.target,
@@ -166,7 +167,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     worktreeId: ownerWorktreeId ?? undefined,
     transportEnabled: provisionalLaunch.transportEnabled,
     queuedCards: submits.queuedMessages.cards,
-    hidePendingSwitchNotice: isPreWorkEmptyStructuredChat(historyPhase, viewState, controller)
+    hidePendingSwitchNotice: hidePreWorkSwitchUi
   })
   const install = useNativeChatInstallSlot(activeProps, installLayout, sessionActive, harnessSwitch)
   const surface = useNativeChatSurface({
@@ -377,10 +378,9 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                 controller={submits.queuedMessages}
                 chatWorktreeId={ownerWorktreeId ?? null}
                 agentName={agentLabel}
-                statedFailures={startFailures}
                 steerHeld={bot.stopControls.stopping || hostHeld}
-                hideSwitchBadge={harnessSwitch?.hidePendingSwitchNotice}
-                focusComposer={focusComposer}
+                hideSwitchBadge={hidePreWorkSwitchUi}
+                {...{ statedFailures: startFailures, focusComposer }}
                 editAttachTo={{ terminalTabId: props.tabId, agent: activeAgent, transport }}
               />
               <NativeChatStructuredDockFooter
