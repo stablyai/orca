@@ -246,6 +246,9 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     agent:
       '--agent <id>           Agent ID from orca agent installed (omit to list all installed agents)'
   },
+  'bot chats rename': {
+    title: '--title <text>        New title for the chat'
+  },
   'chat rename': {
     session: '--session <id>        Chat session id (defaults to the chat this runs in)',
     name: '--name <text>         New name for the chat'

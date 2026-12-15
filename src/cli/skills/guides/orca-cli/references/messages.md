@@ -23,7 +23,7 @@ ORCA terminal rename --terminal <handle> --title '<name>' --json
 ORCA terminal set-pane-title --terminal <handle> --title '<name>' --json
 ```
 
-A chat has no terminal handle, so only the first works on it. The second names a whole tab, the third one pane of a split tab.
+A chat has no terminal handle, so only the first works on it. A bot renames one of its chats by the id `ORCA bot chats` prints: `ORCA bot chats rename <chat-id> --title '<name>'`. The second names a whole tab, the third one pane of a split tab.
 
 ## After you send
 
