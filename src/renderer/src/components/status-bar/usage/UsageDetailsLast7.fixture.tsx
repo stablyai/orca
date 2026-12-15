@@ -15,7 +15,9 @@ import { UsageDetailsDialogFrame } from './UsageDetailsDialog'
 import { UsageDetailsSubContentView } from './UsageDetailsSubContent'
 import { buildAccountRowFromLimits, buildUsageDetailsSection } from './usage-details-model'
 
-const NOW = Date.now()
+const NOW = new Date(2026, 11, 14, 12).getTime()
+// Why: the dialog header reads the real clock, so its "Updated" time stays relative to it.
+const UPDATED_AT = Date.now() - 2 * 60_000
 const MIN = 60_000
 const HOUR = 60 * MIN
 const noop = (): void => {}
@@ -61,8 +63,13 @@ function section(rows: [id: string, sub: string | null, ProviderRateLimits][]): 
 }
 
 // Hourly readings over the last 8 days: weekly windows ramp up to each past reset, 5h windows are
-// used in every third window, and `freshIds` accounts only started reporting 18 hours ago.
-function buildReadings(sections: readonly Section[], freshIds: ReadonlySet<string>) {
+// used in every third window (every window, read each half hour, when heavy), and `freshIds`
+// accounts only started reporting 18 hours ago.
+function buildReadings(
+  sections: readonly Section[],
+  freshIds: ReadonlySet<string>,
+  heavy: boolean
+) {
   const series: UsageReadingsSnapshot['series'] = {}
   for (const sec of sections) {
     sec.accounts.forEach((account, accountIdx) => {
@@ -78,7 +85,8 @@ function buildReadings(sections: readonly Section[], freshIds: ReadonlySet<strin
         const windowMs = w.windowMinutes * MIN
         const currentStart = w.resetsAt - windowMs
         const points: [number, number, number][] = []
-        for (let t = NOW - (fresh ? 18 : 192) * HOUR; t < NOW; t += fresh ? 6 * HOUR : HOUR) {
+        const step = fresh ? 6 * HOUR : heavy ? HOUR / 2 : HOUR
+        for (let t = NOW - (fresh ? 18 : 192) * HOUR; t < NOW; t += step) {
           const back = Math.max(0, Math.ceil((currentStart - t) / windowMs))
           const start = currentStart - back * windowMs
           const share = (t - start) / windowMs
@@ -87,7 +95,7 @@ function buildReadings(sections: readonly Section[], freshIds: ReadonlySet<strin
               ? (w.usedPercent * (t - start)) / Math.max(1, NOW - start)
               : windowMs >= 24 * HOUR
                 ? Math.min(100, 55 + accountIdx * 12 + back * 9) * share
-                : back % 3 === 0
+                : heavy || back % 3 === 0
                   ? (30 + ((back * 17 + accountIdx * 11) % 55)) * share
                   : 0
           points.push([
@@ -104,7 +112,15 @@ function buildReadings(sections: readonly Section[], freshIds: ReadonlySet<strin
   return { version: 1 as const, series }
 }
 
-function Last7Dialog({ sections, freshIds }: { sections: Section[]; freshIds?: Set<string> }) {
+function Last7Dialog({
+  sections,
+  freshIds,
+  heavy = false
+}: {
+  sections: Section[]
+  freshIds?: Set<string>
+  heavy?: boolean
+}) {
   const [view, setView] = useState<'ring' | 'trend' | 'pace'>('trend')
   return (
     <TooltipProvider>
@@ -113,13 +129,13 @@ function Last7Dialog({ sections, freshIds }: { sections: Section[]; freshIds?: S
           view={view}
           onViewChange={setView}
           hasCharts
-          lastUpdatedAt={NOW - 2 * MIN}
+          lastUpdatedAt={UPDATED_AT}
         >
           <UsageDetailsSubContentView
             sections={sections}
             display="used"
             view={view}
-            readings={buildReadings(sections, freshIds ?? new Set())}
+            readings={buildReadings(sections, freshIds ?? new Set(), heavy)}
             now={NOW}
             canSignIn={() => true}
             onSignIn={noop}
@@ -186,8 +202,23 @@ export const last7ResetHover = defineFixture({
   width: 1024,
   render: () => <Last7Dialog sections={[codex()]} />,
   interact: async () => {
-    const marker = document.querySelector('[data-usage-trend-reset] circle')
+    const marker = document.querySelector('[data-usage-trend-reset="ada"] circle')
     marker?.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
     await new Promise((resolve) => setTimeout(resolve, 50))
   }
+})
+
+export const last7ClaudeHeavy5h = defineFixture({
+  width: 1024,
+  render: () => (
+    <Last7Dialog
+      sections={[
+        section([
+          ['mia', 'Max', limits('claude', { session: win(36, 300, 155) })],
+          ['lee', 'Pro', limits('claude', { session: win(58, 300, 95) })]
+        ])
+      ]}
+      heavy
+    />
+  )
 })
