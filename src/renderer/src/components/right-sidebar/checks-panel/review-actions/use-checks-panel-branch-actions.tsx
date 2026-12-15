@@ -170,7 +170,13 @@ export function useChecksPanelBranchActions(model: ChecksPanelBranchActionsInput
   ])
   // Diverged twins: Pull merges both versions; a conflict surfaces through the git status refresh.
   const handlePullBranch = useCallback(async (): Promise<void> => {
-    if (!activeWorktreeId || !activeWorktree?.path || isPullingBranch || isRemoteOperationActive) {
+    if (
+      !activeWorktreeId ||
+      !activeWorktree?.path ||
+      isPullingBranch ||
+      isForcePushingBranch ||
+      isRemoteOperationActive
+    ) {
       return
     }
     const connectionId = activeConnectionId ?? undefined
@@ -198,6 +204,7 @@ export function useChecksPanelBranchActions(model: ChecksPanelBranchActionsInput
     activeWorktree,
     activeWorktreeId,
     activeConnectionId,
+    isForcePushingBranch,
     isPullingBranch,
     isRemoteOperationActive,
     ownerTarget,
@@ -209,6 +216,7 @@ export function useChecksPanelBranchActions(model: ChecksPanelBranchActionsInput
       !activeWorktreeId ||
       !activeWorktree?.path ||
       isForcePushingBranch ||
+      isPullingBranch ||
       isRemoteOperationActive
     ) {
       return
@@ -248,6 +256,7 @@ export function useChecksPanelBranchActions(model: ChecksPanelBranchActionsInput
     activeConnectionId,
     fetchUpstreamStatus,
     isForcePushingBranch,
+    isPullingBranch,
     isRemoteOperationActive,
     ownerTarget,
     pushBranch,

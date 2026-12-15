@@ -61,7 +61,7 @@ export function ChecksPanelBranchActionButtons({
       {reviewShowPullBranch && (
         <Button
           size="xs"
-          disabled={isPullingBranch || isRemoteOperationActive}
+          disabled={isPullingBranch || isForcePushingBranch || isRemoteOperationActive}
           onClick={() => void onPull()}
         >
           {isPullingBranch
@@ -73,7 +73,7 @@ export function ChecksPanelBranchActionButtons({
         <Button
           size="xs"
           variant={reviewShowPullBranch ? 'outline' : undefined}
-          disabled={isForcePushingBranch || isRemoteOperationActive}
+          disabled={isForcePushingBranch || isPullingBranch || isRemoteOperationActive}
           onClick={() => void onForcePush()}
         >
           {isForcePushingBranch
